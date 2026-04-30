@@ -1,0 +1,68 @@
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: sipuhh_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       sipuhh
+      POSTGRES_USER:     sipuhh_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib di-set di .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sipuhh_user -d sipuhh"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Flask Backend ───────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sipuhh_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL:    postgresql://sipuhh_user:${DB_PASSWORD:?DB_PASSWORD wajib di-set di .env}@db:5432/sipuhh
+      SECRET_KEY:      ${SECRET_KEY:?SECRET_KEY wajib di-set di .env}
+      JWT_SECRET_KEY:  ${JWT_SECRET_KEY:?JWT_SECRET_KEY wajib di-set di .env}
+      FLASK_ENV:       ${FLASK_ENV:-production}
+      FONNTE_TOKEN:    ${FONNTE_TOKEN:-}
+      CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost,http://localhost:3000}
+    volumes:
+      - ./backend:/app
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    expose:
+      - "5000"
+    command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 120 app:app
+
+  # ── Nginx reverse proxy ─────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: sipuhh_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - nginx_logs:/var/log/nginx
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  uploads:
+  nginx_logs:

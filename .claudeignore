@@ -1,0 +1,72 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv
+env/
+
+# --- Frontend build & deps ---
+frontend/node_modules/
+frontend/dist/
+*.lock
+package-lock.json
+yarn.lock
+
+# --- Build artifacts ---
+build/
+dist/
+
+# --- Uploads & generated files ---
+uploads/
+*.pdf
+*.docx
+*.doc
+
+# --- Data Kehutanan (Excel/CSV bisa ribuan baris) ---
+*.csv
+*.xlsx
+*.xls
+*.xlsm
+*.xlsb
+
+# --- Database & Logs ---
+*.db
+*.sqlite3
+*.log
+*.sql
+*.bak
+
+# --- Environment & secrets ---
+.env
+.env.*
+
+# --- GIS & binary media ---
+*.shp
+*.shx
+*.dbf
+*.prj
+*.sbn
+*.sbx
+*.cpg
+*.tif
+*.tiff
+*.jpg
+*.jpeg
+*.png
+*.kmz
+*.kml
+*.las
+*.laz
+
+# --- System & IDE ---
+.vscode/
+.idea/
+.git/
+.gitignore
+Thumbs.db
+.DS_Store
+
+# --- Temporary ---
+~*
+*.tmp

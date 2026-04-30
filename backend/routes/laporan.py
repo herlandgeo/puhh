@@ -1,0 +1,1321 @@
+"""
+routes/laporan.py — Modul Laporan SIPUHH v2
+GET  /api/laporan/lmkb              — kalkulasi LMKB JSON
+GET  /api/laporan/lmkb/download     — download LMKB .docx/.xlsx
+POST /api/laporan/bap               — buat BAP baru (SERAH_TERIMA | PENGUKURAN_BERSAMA)
+GET  /api/laporan/bap               — daftar BAP
+GET  /api/laporan/bap/<id>          — detail BAP
+GET  /api/laporan/bap/<id>/download — download BAP .docx
+GET  /api/laporan/bap/<id>/lampiran — download lampiran BAPB .xlsx
+GET  /api/laporan/psdh              — rekap PSDH/DR
+POST /api/laporan/psdh/input        — input billing + NTPN
+GET  /api/laporan/rekap-skshhk/<no>/download
+"""
+import datetime, io, re
+from flask import Blueprint, jsonify, request, send_file
+from flask_jwt_extended import jwt_required, get_jwt_identity
+from database import query, execute, execute_returning
+from utils.auth_helper import role_required
+
+
+def _no_urut_dari_no_ba(no_ba: str) -> str:
+    """Ekstrak nomor urut dari no_ba untuk nama file download.
+    '130-BA-08042026'  → '130'
+    'BA-20260408-125'  → '125'
+    """
+    s = str(no_ba or '')
+    m = re.match(r'^(\d+)-BA-\d{8}$', s)
+    if m:
+        return m.group(1)
+    m = re.match(r'^BA-\d{8}-(\d+)$', s)
+    if m:
+        return m.group(1)
+    return s.split('-')[-1]
+from services.lmkb_service import hitung_lmkb
+from services.docx_service import buat_lmkb
+from services.lmkb_excel_service import buat_lmkb_xlsx, TPK_LOKASI
+from services.rekap_excel_service import buat_rekap_xlsx
+from services.rekap_penjualan_service import daftar_pembeli
+# Renderer terpadu — pakai template file jika ada, fallback ke kode
+from services.template_renderer import (
+    render_bap_bastk, render_bap_bapb,
+    render_rekap_skshhk, render_rekap_penjualan,
+    render_lampiran_bapb,
+)
+from services.email_service import kirim_email, config_tersedia
+from services.sipashut_service import hitung_sipashut
+from services.sipashut_excel_service import buat_sipashut_xlsx
+
+bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")
+BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
+            "Juli","Agustus","September","Oktober","November","Desember"]
+TARIF = {"Meranti":{"psdh":17920,"dr_usd":16},"RC":{"psdh":10125,"dr_usd":9}}
+KURS_USD = 16000
+
+# Form kode per TPK (untuk filename download)
+FORM_KODE = {
+    "TPK-HTN-KM41": "ITCI.FRM.PUH.01.03.00",
+    "TPK-HTN-KM88": "ITCI.FRM.PUH.01.03.00",
+    "TPK-ANT-KM88": "ITCI.FRM.PUH.01.05.00",
+}
+
+_TMPL_LMKB = __import__("pathlib").Path(__file__).parent.parent / "templates" / "lmkb"
+
+# LMKB JSON
+@bp_laporan.route("/lmkb")
+@jwt_required()
+def get_lmkb():
+    tahun = int(request.args.get("tahun", datetime.date.today().year))
+    bulan = int(request.args.get("bulan", datetime.date.today().month))
+    tpk   = request.args.get("tpk") or None
+    if not (1<=bulan<=12): return jsonify({"error":"Bulan harus 1-12"}),400
+    return jsonify(hitung_lmkb(tahun, bulan, tpk))
+
+# Master petugas — untuk dropdown TTD
+@bp_laporan.route("/petugas")
+@jwt_required()
+def get_petugas():
+    jenis  = request.args.get("jenis")
+    sql    = "SELECT id, nama, jabatan, no_reg, jenis FROM m_petugas WHERE status='Aktif'"
+    params = []
+    if jenis:
+        sql   += " AND jenis=%s"
+        params = [jenis]
+    sql += " ORDER BY jenis, nama"
+    return jsonify(query(sql, params) or [])
+
+
+# LMKB Download — Excel (menggunakan template resmi + font FF Din)
+@bp_laporan.route("/lmkb/download")
+@jwt_required()
+def download_lmkb():
+    tahun          = int(request.args.get("tahun", datetime.date.today().year))
+    bulan          = int(request.args.get("bulan", datetime.date.today().month))
+    tpk            = request.args.get("tpk", "TPK-HTN-KM88")
+    fmt            = request.args.get("format", "xlsx")   # "xlsx" atau "docx"
+    ttd_kasie_id   = request.args.get("ttd_kasie_id") or None
+    ttd_manager_id = request.args.get("ttd_manager_id") or None
+    if not (1 <= bulan <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+
+    if fmt == "docx":
+        # fallback: Word sederhana
+        hasil = hitung_lmkb(tahun, bulan, tpk)
+        buf   = buat_lmkb(hasil)
+        return send_file(io.BytesIO(buf), as_attachment=True,
+                         download_name=f"LMKB_{BULAN_ID[bulan]}_{tahun}.docx",
+                         mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+    # Default: Excel template resmi
+    no_urut = request.args.get("no_urut")
+    no_urut = int(no_urut) if no_urut else None
+    try:
+        buf = buat_lmkb_xlsx(tahun, bulan, tpk, no_urut=no_urut,
+                             ttd_kasie_id=ttd_kasie_id,
+                             ttd_manager_id=ttd_manager_id)
+    except (ValueError, FileNotFoundError) as e:
+        return jsonify({"error": str(e)}), 400
+
+    nama_tpk  = TPK_LOKASI.get(tpk, tpk.replace("-", " "))
+    form_kode = FORM_KODE.get(tpk, "ITCI.FRM.PUH.01.03.00")
+    return send_file(
+        io.BytesIO(buf),
+        as_attachment=True,
+        download_name=f"{bulan:02d}. {form_kode} - Laporan Mutasi Kayu Bulat {nama_tpk}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# Rekapitulasi Mutasi Kayu Bulat — isi template xlsx dengan data DB
+@bp_laporan.route("/lmkb/rekap-download")
+@jwt_required()
+def download_lmkb_rekap():
+    bulan          = int(request.args.get("bulan", datetime.date.today().month))
+    tahun          = int(request.args.get("tahun", datetime.date.today().year))
+    ttd_kasie_id   = request.args.get("ttd_kasie_id") or None
+    ttd_manager_id = request.args.get("ttd_manager_id") or None
+    if not (1 <= bulan <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+    try:
+        buf = buat_rekap_xlsx(tahun, bulan,
+                              ttd_kasie_id=ttd_kasie_id,
+                              ttd_manager_id=ttd_manager_id)
+    except (ValueError, FileNotFoundError) as e:
+        return jsonify({"error": str(e)}), 400
+
+    fname = f"{bulan:02d}. ITCI.FRM.PUH.01.14.00 - Daftar dan Rekapitulasi Mutasi Kayu Bulat.xlsx"
+    return send_file(
+        io.BytesIO(buf), as_attachment=True, download_name=fname,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# Surat Pengantar LMKB — replace bulan di template docx sesuai pilihan
+@bp_laporan.route("/lmkb/surat-download")
+@jwt_required()
+def download_lmkb_surat():
+    import calendar
+    from docx import Document as _Doc
+    bulan = int(request.args.get("bulan", datetime.date.today().month))
+    tahun = int(request.args.get("tahun", datetime.date.today().year))
+    if not (1 <= bulan <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+
+    tmpl = _TMPL_LMKB / "SURAT_PENGANTAR_LMKB.docx"
+    if not tmpl.exists():
+        return jsonify({"error": "Template Surat Pengantar tidak ditemukan"}), 404
+
+    last_day  = calendar.monthrange(tahun, bulan)[1]
+    nama_bulan = BULAN_ID[bulan]
+
+    # Teks sumber di template (Maret 2026, last day 31)
+    SRC_BULAN = "Maret"
+    SRC_TAHUN = "2026"
+    SRC_DAY   = "31"
+    SRC_DDMM  = "3103"
+
+    replacements = [
+        (f"{SRC_DAY} {SRC_BULAN} {SRC_TAHUN}", f"{last_day} {nama_bulan} {tahun}"),
+        (SRC_DDMM,  f"{last_day:02d}{bulan:02d}"),
+        (SRC_BULAN, nama_bulan),
+        (SRC_TAHUN, str(tahun)),
+    ]
+
+    def _replace_para(para):
+        full = para.text
+        new  = full
+        for old, new_val in replacements:
+            new = new.replace(old, new_val)
+        if new == full:
+            return
+        # Tulis ulang: simpan format run pertama, kosongkan sisanya
+        if para.runs:
+            para.runs[0].text = new
+            for run in para.runs[1:]:
+                run.text = ""
+
+    doc = _Doc(str(tmpl))
+    for para in doc.paragraphs:
+        _replace_para(para)
+    for tbl in doc.tables:
+        for row in tbl.rows:
+            for cell in row.cells:
+                for para in cell.paragraphs:
+                    _replace_para(para)
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    fname = f"{bulan:02d}. ({tahun}) TQ_Surat Pengantar LMKB - {nama_bulan} {tahun}.docx"
+    return send_file(buf, as_attachment=True, download_name=fname,
+                     mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+# BAP List
+@bp_laporan.route("/bap")
+@jwt_required()
+def list_bap():
+    limit=min(100,int(request.args.get("limit",50)))
+    pembeli=request.args.get("pembeli",""); tgl_dari=request.args.get("tgl_dari",""); tgl_ke=request.args.get("tgl_ke","")
+    where,params=["1=1"],[]
+    if pembeli:  where.append("perihal ILIKE %s");  params.append(f"%{pembeli}%")
+    if tgl_dari: where.append("tanggal_ba>=%s");    params.append(tgl_dari)
+    if tgl_ke:   where.append("tanggal_ba<=%s");    params.append(tgl_ke)
+    rows=query(f"""SELECT no_ba AS id_ba,nomor_ba,tanggal_ba,jenis_ba,perihal,pihak_pertama,pihak_kedua,
+               total_batang AS jumlah_batang,total_volume AS total_volume_m3,status,created_at FROM t_berita_acara
+               WHERE {' AND '.join(where)} ORDER BY tanggal_ba DESC, created_at DESC LIMIT %s""",params+[limit])
+    return jsonify(rows)
+
+# ── helper data BAP ───────────────────────────────────────────────────
+def _fetch_bap_data(ba):
+    """Ambil data lengkap BAP: batang (LHP + bucking) + info SKSHHK + TPK + pembeli."""
+    ba_id = ba["id"]
+
+    # UNION: log utuh (via t_lhp_batang) + potongan bucking (via t_bucking + parent lhp)
+    # Keterangan: utamakan l.keterangan (t_lhp_batang = source of truth dari pengukuran),
+    #             fallback ke d.keterangan (t_ba_detail), default 'BAIK : 0'
+    batang = query("""
+        SELECT d.id_kayu, d.volume_m3,
+               COALESCE(NULLIF(TRIM(l.keterangan),''), NULLIF(TRIM(d.keterangan),''), 'BAIK : 0') AS keterangan,
+               l.id_barcode, l.jenis, l.kelompok_jenis,
+               l.diameter_pangkal_cm, l.diameter_ujung_cm, l.diameter_rata_cm,
+               l.panjang_m, FALSE AS is_bucking
+        FROM t_ba_detail d
+        JOIN t_lhp_batang l ON l.id_kayu = d.id_kayu
+        WHERE d.id_ba = %s
+
+        UNION ALL
+
+        SELECT d.id_kayu, d.volume_m3,
+               COALESCE(NULLIF(TRIM(b.keterangan),''), NULLIF(TRIM(lp.keterangan),''),
+                        NULLIF(TRIM(d.keterangan),''), 'BAIK : 0') AS keterangan,
+               b.id_barcode_potongan AS id_barcode,
+               lp.jenis, lp.kelompok_jenis,
+               b.diameter_pangkal_cm, b.diameter_ujung_cm, b.diameter_rata_cm,
+               b.panjang_m, TRUE AS is_bucking
+        FROM t_ba_detail d
+        JOIN t_bucking b ON b.id_potongan = d.id_kayu
+        JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk
+        WHERE d.id_ba = %s
+
+        ORDER BY kelompok_jenis, id_kayu
+    """, (ba_id, ba_id))
+
+    sk = query("""
+        SELECT p.no_skshhk, p.no_dkb, p.pembeli, p.kode_pembeli,
+               MAX(p.po_perjanjian) AS po_perjanjian
+        FROM t_ba_detail d
+        JOIN t_penjualan p ON p.id_kayu = d.id_kayu
+        WHERE d.id_ba = %s
+        GROUP BY p.no_skshhk, p.no_dkb, p.pembeli, p.kode_pembeli
+        LIMIT 1
+    """, (ba_id,), one=True)
+
+    tpk = query("SELECT nama_tpk, lokasi FROM m_tpk WHERE kode_tpk = %s",
+                (ba.get("kode_tpk"),), one=True) if ba.get("kode_tpk") else None
+
+    pembeli_info = None
+    if sk and sk.get("kode_pembeli"):
+        pembeli_info = query(
+            "SELECT nama_pembeli, alamat FROM m_pembeli WHERE kode_pembeli = %s",
+            (sk["kode_pembeli"],), one=True
+        )
+
+    return batang, sk, tpk, pembeli_info
+
+
+# BAP Buat
+@bp_laporan.route("/bap", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def buat_bap_endpoint():
+    d   = request.get_json() or {}
+    uid = int(get_jwt_identity())
+    for f, lbl in [("no_skshhk","No. SKSHHK"), ("tanggal_ba","Tanggal"),
+                   ("pihak_pertama","Pihak Pertama"), ("pihak_kedua","Pihak Kedua"),
+                   ("nomor_urut","Nomor Urut")]:
+        if not d.get(f):
+            return jsonify({"error": f"{lbl} wajib diisi"}), 400
+
+    no_sk  = d["no_skshhk"]
+    jenis  = 'BASTK_BAPB'
+
+    # UNION: log utuh (LHP) + potongan bucking
+    batang = query("""
+        SELECT p.id_kayu, p.volume_jual, p.pembeli, p.no_dkb,
+               l.jenis, l.kelompok_jenis, l.diameter_rata_cm, l.panjang_m,
+               l.volume_m3, l.kode_blok, l.keterangan
+        FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
+        WHERE p.no_skshhk = %s AND p.is_bucking = FALSE
+
+        UNION ALL
+
+        SELECT p.id_kayu, p.volume_jual, p.pembeli, p.no_dkb,
+               lp.jenis, lp.kelompok_jenis, b.diameter_rata_cm, b.panjang_m,
+               b.volume_m3, lp.kode_blok,
+               COALESCE(b.keterangan, lp.keterangan) AS keterangan
+        FROM t_penjualan p
+        JOIN t_bucking b      ON b.id_potongan   = p.id_kayu
+        JOIN t_lhp_batang lp  ON lp.id_kayu      = b.id_batang_induk
+        WHERE p.no_skshhk = %s AND p.is_bucking = TRUE
+
+        ORDER BY kelompok_jenis, id_kayu
+    """, (no_sk, no_sk))
+    if not batang:
+        return jsonify({"error": f"SKSHHK '{no_sk}' tidak ditemukan"}), 404
+
+    total_vol = round(sum(float(b["volume_jual"] or 0) for b in batang), 4)
+    tgl       = d["tanggal_ba"]
+    tgl_obj   = datetime.date.fromisoformat(tgl[:10])
+
+    prefix      = "BASTK-KB"
+    nomor_urut  = d["nomor_urut"].strip()
+    no_ba       = d.get("no_ba")    or f"{nomor_urut}-BA-{tgl_obj.strftime('%d%m%Y')}"
+    nomor_ba    = d.get("nomor_ba") or f"{nomor_urut}/{prefix}/{tgl_obj.strftime('%d%m')}/{tgl_obj.year}"
+
+    # Cek keunikan nomor_urut dalam tahun yang sama
+    existing = query(
+        "SELECT no_ba FROM t_berita_acara WHERE no_ba LIKE %s",
+        (f"{nomor_urut}-BA-____{tgl_obj.year}",), one=True
+    )
+    if existing:
+        return jsonify({
+            "error": f"Nomor urut {nomor_urut} sudah dipakai di tahun {tgl_obj.year} "
+                     f"(No. BA: {existing['no_ba']}). Gunakan nomor lain."
+        }), 400
+
+    perihal = f"Serah Terima Kayu — {no_sk} — {batang[0]['pembeli']}"
+
+    ba = execute_returning("""
+        INSERT INTO t_berita_acara
+            (no_ba, nomor_ba, tanggal_ba, jenis_ba, perihal,
+             pihak_pertama, pihak_kedua, total_batang, total_volume,
+             kode_tpk, petugas_p2lhp, keterangan, status, created_by,
+             alamat_pembeli, lokasi_bongkar, tujuan_pembeli)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Draft',%s,%s,%s,%s)
+        RETURNING id, no_ba AS id_ba, nomor_ba, tanggal_ba, jenis_ba, status
+    """, (
+        no_ba, nomor_ba, tgl, jenis, perihal,
+        d["pihak_pertama"], d["pihak_kedua"],
+        len(batang), total_vol,
+        d.get("kode_tpk", "TPK-ANT-KM88"),
+        d.get("petugas_ganisph") or d["pihak_pertama"],
+        d.get("no_reg_ganisph", ""),
+        uid,
+        d.get("alamat_pembeli") or None,
+        d.get("lokasi_bongkar") or None,
+        d.get("tujuan_pembeli") or None,
+    ))
+
+    ba_id = ba["id"]
+    for b in batang:
+        ket = (b.get("keterangan") or "BAIK : 0").strip()
+        execute(
+            "INSERT INTO t_ba_detail(id_ba,id_kayu,volume_m3,keterangan) VALUES(%s,%s,%s,%s)",
+            (ba_id, b["id_kayu"], b["volume_jual"], ket)
+        )
+
+    return jsonify({
+        "ok": True, "ba": ba,
+        "total_batang": len(batang), "total_volume": total_vol,
+        "pembeli": batang[0]["pembeli"]
+    }), 201
+
+
+# BAP Detail
+@bp_laporan.route("/bap/<id_ba>")
+@jwt_required()
+def detail_bap(id_ba):
+    ba = query("SELECT * FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    batang = query("""
+        -- LHP batang utuh
+        SELECT d.id_kayu, d.volume_m3, d.keterangan,
+               l.id_barcode, l.jenis, l.kelompok_jenis,
+               l.diameter_pangkal_cm, l.diameter_ujung_cm, l.diameter_rata_cm,
+               l.panjang_m, p.no_skshhk, p.pembeli
+        FROM t_ba_detail d
+        JOIN t_lhp_batang l ON l.id_kayu = d.id_kayu
+        LEFT JOIN t_penjualan p ON p.id_kayu = d.id_kayu
+        WHERE d.id_ba = %s
+
+        UNION ALL
+
+        -- Potongan bucking
+        SELECT d.id_kayu, d.volume_m3, d.keterangan,
+               b.id_barcode_potongan AS id_barcode,
+               lp.jenis, lp.kelompok_jenis,
+               b.diameter_pangkal_cm, b.diameter_ujung_cm, b.diameter_rata_cm,
+               b.panjang_m,
+               p.no_skshhk, p.pembeli
+        FROM t_ba_detail d
+        JOIN t_bucking b ON b.id_potongan = d.id_kayu
+        JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk
+        LEFT JOIN t_penjualan p ON p.id_kayu = d.id_kayu
+        WHERE d.id_ba = %s
+
+        ORDER BY kelompok_jenis, id_kayu
+    """, (ba["id"], ba["id"]))
+    return jsonify({**ba, "batang": batang})
+
+
+# BAP Download (.docx)
+@bp_laporan.route("/bap/<id_ba>/download")
+@jwt_required()
+def download_bap(id_ba):
+    ba = query("SELECT * FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+
+    batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
+
+    nama_tpk  = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM88")
+    no_reg    = ba.get("keterangan", "")  # no_reg_ganisph disimpan di keterangan
+
+    # Ambil data GM Operasi dari master
+    gm = query("SELECT nama, jabatan FROM m_petugas WHERE jenis='pimpinan' AND status='Aktif' ORDER BY id LIMIT 1", one=True)
+
+    common = {
+        "no_ba":          ba["no_ba"],
+        "nomor_ba":       ba.get("nomor_ba", ba["no_ba"]),
+        "tanggal_ba":     str(ba["tanggal_ba"]),
+        "no_skshhk":      sk["no_skshhk"]      if sk else "-",
+        "no_dkb":         sk["no_dkb"]          if sk else "-",
+        "pembeli":        sk["pembeli"]          if sk else "",
+        "po_perjanjian":  sk["po_perjanjian"]   if sk else "-",
+        "kode_tpk":       ba.get("kode_tpk", ""),
+        "nama_tpk":       nama_tpk,
+        "pihak_pertama":  ba["pihak_pertama"],
+        "pihak_kedua":    ba["pihak_kedua"],
+        "no_reg_ganisph": no_reg,
+        "gm_operasi":     gm["nama"]    if gm else "Jurianto",
+        "gm_jabatan":     gm["jabatan"] if gm else "GM Operasi",
+        "batang":         [dict(b) for b in batang],
+    }
+
+    buf = render_bap_bastk(common)
+
+    nomor = _no_urut_dari_no_ba(ba["no_ba"])
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"No. {nomor} - ITCI.FRM.PUH.01.09.00 - Form Berita Acara Serah Terima Kayu.docx",
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+
+
+# BAP BAPB Word (.docx)
+@bp_laporan.route("/bap/<id_ba>/bapb")
+@jwt_required()
+def download_bapb(id_ba):
+    ba = query("SELECT * FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+
+    batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
+
+    nama_tpk  = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM88")
+    no_reg    = ba.get("keterangan", "")
+
+    common = {
+        "no_ba":         ba["no_ba"],
+        "nomor_ba":      ba.get("nomor_ba", ba["no_ba"]),
+        "tanggal_ba":    str(ba["tanggal_ba"]),
+        "no_skshhk":     sk["no_skshhk"] if sk else "-",
+        "no_dkb":        sk["no_dkb"]    if sk else "-",
+        "pembeli":       sk["pembeli"]   if sk else "",
+        "kode_tpk":      ba.get("kode_tpk", ""),
+        "nama_tpk":      nama_tpk,
+        "pihak_pertama": ba["pihak_pertama"],
+        "pihak_kedua":   ba["pihak_kedua"],
+        "no_reg_ganisph": no_reg,
+        "batang":        [dict(b) for b in batang],
+    }
+
+    buf = render_bap_bapb(common)
+    nomor = _no_urut_dari_no_ba(ba["no_ba"])
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"No. {nomor} - ITCI.FRM.PUH.01.10.00 - Form Berita Acara Pengukuran Bersama.docx",
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+
+
+# BAP Lampiran BAPB (.xlsx)
+@bp_laporan.route("/bap/<id_ba>/lampiran")
+@jwt_required()
+def download_lampiran_bapb(id_ba):
+    ba = query("SELECT * FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+
+    batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
+
+    nama_tpk = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM88")
+    no_reg   = ba.get("keterangan", "")
+
+    buf = render_lampiran_bapb({
+        "no_ba":            ba["no_ba"],
+        "nomor_ba":         ba.get("nomor_ba", ba["no_ba"]),
+        "tanggal_ba":       str(ba["tanggal_ba"]),
+        "nama_tpk":         nama_tpk,
+        "total_volume":     float(ba.get("total_volume") or 0),
+        "nama_pembeli":     sk["pembeli"]                                       if sk else "",
+        "alamat_pembeli":   ba.get("alamat_pembeli") or (pembeli_info["alamat"] if pembeli_info else ""),
+        "tujuan_pembeli":   ba.get("tujuan_pembeli") or (sk["pembeli"]          if sk else ""),
+        "lokasi_bongkar":   ba.get("lokasi_bongkar") or (pembeli_info["alamat"] if pembeli_info else ""),
+        "petugas_ganisph":  ba.get("pihak_pertama", ""),
+        "no_reg_ganisph":   no_reg,
+        "nama_pembeli_ttd": ba.get("pihak_kedua", ""),
+        "batang":           [dict(b) for b in batang],
+    })
+
+    nomor = _no_urut_dari_no_ba(ba["no_ba"])
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"No. {nomor} - ITCI.FRM.PUH.01.10.00 - Lampiran Form BA Pengukuran Bersama.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
+# BAP Delete
+@bp_laporan.route("/bap/<id_ba>", methods=["DELETE"])
+@jwt_required()
+@role_required("superadmin")
+def delete_bap(id_ba):
+    ba = query("SELECT id, status FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    if ba["status"] != "Draft":
+        return jsonify({"error": "Hanya BAP berstatus Draft yang bisa dihapus"}), 400
+    execute("DELETE FROM t_ba_detail WHERE id_ba=%s", (ba["id"],))
+    execute("DELETE FROM t_berita_acara WHERE id=%s", (ba["id"],))
+    return jsonify({"ok": True, "pesan": f"BAP {id_ba} berhasil dihapus"})
+
+
+# PSDH List
+@bp_laporan.route("/psdh")
+@jwt_required()
+def list_psdh():
+    tgl_dari=request.args.get("tgl_dari",""); tgl_ke=request.args.get("tgl_ke",""); status=request.args.get("status","")
+    where,params=["p.is_bucking=FALSE"],[]
+    if tgl_dari: where.append("p.tanggal_skshhk>=%s"); params.append(tgl_dari)
+    if tgl_ke:   where.append("p.tanggal_skshhk<=%s"); params.append(tgl_ke)
+    rows=query(f"""SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.sortimen,
+               COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric,4) AS volume_m3,
+               MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
+               MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
+               MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr,
+               CASE WHEN MAX(d.ntpn_psdh) IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_psdh,
+               CASE WHEN MAX(d.ntpn_dr) IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_dr
+               FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
+               LEFT JOIN t_dr_psdh d ON d.id_barcode_ref IN(
+                   SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=p.id_kayu AND id_barcode IS NOT NULL)
+               WHERE {' AND '.join(where)}
+               GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.sortimen
+               ORDER BY p.tanggal_skshhk DESC,p.no_skshhk""",params)
+    if status: rows=[r for r in rows if r["status_psdh"]==status]
+    for r in rows:
+        t=TARIF.get(r.get("kelompok_jenis","RC"),TARIF["RC"]); vol=float(r.get("volume_m3") or 0)
+        r["estimasi_psdh_idr"]=round(vol*t["psdh"]); r["estimasi_dr_usd"]=round(vol*t["dr_usd"],2)
+        r["estimasi_dr_idr"]=round(vol*t["dr_usd"]*KURS_USD)
+    total_vol=sum(float(r["volume_m3"] or 0) for r in rows)
+    return jsonify({"summary":{"total_skshhk":len(rows),"belum_bayar":sum(1 for r in rows if r["status_psdh"]=="Belum"),
+                   "total_volume":round(total_vol,4),"estimasi_psdh":sum(r["estimasi_psdh_idr"] for r in rows),
+                   "estimasi_dr":sum(r["estimasi_dr_idr"] for r in rows)},"rows":rows})
+
+# PSDH Input
+@bp_laporan.route("/psdh/input", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def input_psdh():
+    d=request.get_json() or {}
+    if not d.get("no_skshhk"): return jsonify({"error":"no_skshhk wajib"}),400
+    barcodes=query("""SELECT l.id_barcode,l.id_kayu FROM t_penjualan p
+               JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
+               WHERE p.no_skshhk=%s AND p.is_bucking=FALSE AND l.id_barcode IS NOT NULL""",(d["no_skshhk"],))
+    if not barcodes: return jsonify({"error":"SKSHHK tidak ditemukan"}),404
+    updated=0
+    for b in barcodes:
+        if query("SELECT id FROM t_dr_psdh WHERE id_barcode_ref=%s",(b["id_barcode"],),one=True):
+            execute("""UPDATE t_dr_psdh SET kode_billing_psdh=%s,ntpn_psdh=%s,tanggal_psdh=%s,
+                       kode_billing_dr=%s,ntpn_dr=%s,tanggal_dr=%s WHERE id_barcode_ref=%s""",
+                    (d.get("kode_billing_psdh"),d.get("ntpn_psdh"),d.get("tanggal_psdh"),
+                     d.get("kode_billing_dr"),d.get("ntpn_dr"),d.get("tanggal_dr"),b["id_barcode"]))
+        else:
+            execute("""INSERT INTO t_dr_psdh(kode_billing_psdh,ntpn_psdh,tanggal_psdh,
+                       kode_billing_dr,ntpn_dr,tanggal_dr,nomor_elhp,id_barcode_ref)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (d.get("kode_billing_psdh"),d.get("ntpn_psdh"),d.get("tanggal_psdh"),
+                     d.get("kode_billing_dr"),d.get("ntpn_dr"),d.get("tanggal_dr"),
+                     d.get("nomor_elhp",""),b["id_barcode"]))
+        updated+=1
+    return jsonify({"ok":True,"no_skshhk":d["no_skshhk"],"updated":updated})
+
+# Rekap Penjualan — daftar pembeli
+@bp_laporan.route("/rekap-penjualan/pembeli")
+@jwt_required()
+def get_pembeli():
+    return jsonify(daftar_pembeli())
+
+# Rekap Penjualan — download Excel
+@bp_laporan.route("/rekap-penjualan/download")
+@jwt_required()
+def download_rekap_penjualan():
+    tgl_dari        = request.args.get("tgl_dari")
+    tgl_ke          = request.args.get("tgl_ke")
+    pembeli         = request.args.get("pembeli") or None
+    ttd_ganisph_id  = request.args.get("ttd_ganisph_id") or None
+    ttd_kasie_id    = request.args.get("ttd_kasie_id") or None
+
+    if not tgl_dari or not tgl_ke:
+        return jsonify({"error": "tgl_dari dan tgl_ke wajib diisi"}), 400
+    try:
+        datetime.date.fromisoformat(tgl_dari)
+        datetime.date.fromisoformat(tgl_ke)
+    except ValueError:
+        return jsonify({"error": "Format tanggal harus YYYY-MM-DD"}), 400
+
+    import logging, hashlib
+    logger = logging.getLogger(__name__)
+    try:
+        buf = render_rekap_penjualan(tgl_dari, tgl_ke, pembeli,
+                                     ttd_ganisph_id=ttd_ganisph_id,
+                                     ttd_kasie_id=ttd_kasie_id)
+    except Exception as exc:
+        logger.error("render_rekap_penjualan GAGAL: %s | tgl=%s~%s pembeli=%r",
+                     exc, tgl_dari, tgl_ke, pembeli, exc_info=True)
+        raise
+    logger.info("rekap_xlsx OK: %d bytes sha=%s | tgl=%s~%s pembeli=%r",
+                len(buf), hashlib.md5(buf).hexdigest()[:8], tgl_dari, tgl_ke, pembeli)
+
+    safe_pbl = (pembeli or "Semua").replace(" ", "_").replace(".", "").replace("/", "-")[:30]
+    tgl_str  = tgl_ke.replace("-", "")
+    fname    = f"Rekap_Penjualan_{safe_pbl}_{tgl_str}.xlsx"
+
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=fname,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+# ── SIPASHUT ─────────────────────────────────────────────────────────────────
+
+@bp_laporan.route("/sipashut")
+@jwt_required()
+def get_sipashut():
+    tahun       = int(request.args.get("tahun", datetime.date.today().year))
+    bulan_arg   = request.args.get("bulan")
+    bulan_akhir = int(bulan_arg) if bulan_arg else None
+    if bulan_akhir and not (1 <= bulan_akhir <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+    try:
+        return jsonify(hitung_sipashut(tahun, bulan_akhir))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp_laporan.route("/sipashut/download")
+@jwt_required()
+def download_sipashut():
+    tahun       = int(request.args.get("tahun", datetime.date.today().year))
+    bulan_arg   = request.args.get("bulan")
+    bulan_akhir = int(bulan_arg) if bulan_arg else None
+    if bulan_akhir and not (1 <= bulan_akhir <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+    try:
+        buf = buat_sipashut_xlsx(tahun, bulan_akhir)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    suffix = f"_sd_{BULAN_ID[bulan_akhir]}" if bulan_akhir else ""
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"SIPASHUT_{tahun}{suffix}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# Rekap SKSHHK Download
+@bp_laporan.route("/rekap-skshhk/<no_skshhk>/download")
+@jwt_required()
+def download_rekap_skshhk(no_skshhk):
+    rows=query("""SELECT p.id_kayu, p.volume_jual, p.pembeli, p.tanggal_skshhk, p.no_dkb,
+               COALESCE(lb.jenis, l.jenis) AS jenis,
+               COALESCE(lb.kelompok_jenis, l.kelompok_jenis) AS kelompok_jenis,
+               COALESCE(bk.diameter_rata_cm, l.diameter_rata_cm) AS diameter_rata_cm,
+               COALESCE(bk.panjang_m, l.panjang_m) AS panjang_m,
+               p.volume_jual AS volume_m3
+               FROM t_penjualan p
+               LEFT JOIN t_lhp_batang l  ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
+               LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
+               LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk
+               WHERE p.no_skshhk=%s ORDER BY p.id""",(no_skshhk,))
+    if not rows: return jsonify({"error":"SKSHHK tidak ditemukan"}),404
+    buf=render_rekap_skshhk({"no_skshhk":no_skshhk,"pembeli":rows[0]["pembeli"],
+                              "tanggal":str(rows[0]["tanggal_skshhk"]),"no_dkb":rows[0]["no_dkb"],
+                              "batang":[dict(r) for r in rows]})
+    return send_file(io.BytesIO(buf),as_attachment=True,
+                     download_name=f"Rekap_{no_skshhk.replace('/','_')}.docx",
+                     mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+# ═══════════════════════════════════════════════════════════
+# SASARAN MUTU
+# ═══════════════════════════════════════════════════════════
+def _build_sasaran_mutu(tahun: str):
+    """Bangun semua data perbandingan sasaran mutu. Dipanggil oleh endpoint JSON maupun Excel."""
+    where_t, params_t = ["1=1"], []
+    where_l, params_l = ["1=1"], []
+    where_h, params_h = ["status_baris != 'VOID'"], []
+    where_u, params_u = ["1=1"], []
+    if tahun:
+        where_t.append("EXTRACT(YEAR FROM p.tanggal) = %s");             params_t.append(tahun)
+        where_l.append("EXTRACT(YEAR FROM l.tanggal_lhc) = %s");         params_l.append(tahun)
+        where_h.append("EXTRACT(YEAR FROM tanggal_lhp) = %s");           params_h.append(tahun)
+        where_u.append("EXTRACT(YEAR FROM u.tanggal_pengukuran) = %s");  params_u.append(tahun)
+
+    # ── Penarikan per blok+petak ──────────────────────────────────────
+    penarikan = query(f"""
+        SELECT p.kode_blok, p.id_petak,
+               b.nama_blok,
+               SUM(p.jumlah_pohon) AS tarik_pohon,
+               ROUND(SUM(p.volume_m3)::numeric, 4) AS tarik_vol
+        FROM t_penarikan_kayu p
+        LEFT JOIN m_blok_rkt b ON b.kode_blok = p.kode_blok
+        WHERE {' AND '.join(where_t)}
+        GROUP BY p.kode_blok, p.id_petak, b.nama_blok
+        ORDER BY p.kode_blok, p.id_petak
+    """, params_t)
+
+    # ── LHC per blok+petak ────────────────────────────────────────────
+    lhc = query(f"""
+        SELECT l.kode_blok, l.id_petak,
+               b.nama_blok, b.luas_ha,
+               COUNT(*) AS lhc_pohon,
+               ROUND(SUM(l.volume_m3)::numeric, 4) AS lhc_vol
+        FROM t_lhc l
+        LEFT JOIN m_blok_rkt b ON b.kode_blok = l.kode_blok
+        WHERE {' AND '.join(where_l)}
+        GROUP BY l.kode_blok, l.id_petak, b.nama_blok, b.luas_ha
+        ORDER BY l.kode_blok, l.id_petak
+    """, params_l)
+
+    # ── LHP per blok ──────────────────────────────────────────────────
+    lhp = query(f"""
+        SELECT kode_blok,
+               COUNT(*) AS lhp_pohon,
+               ROUND(SUM(volume_m3)::numeric, 4) AS lhp_vol
+        FROM t_lhp_batang
+        WHERE {' AND '.join(where_h)}
+        GROUP BY kode_blok
+        ORDER BY kode_blok
+    """, params_h)
+
+    # ── Pengukuran per blok+petak (perband3 & perband4) ─────────────
+    pengukuran_petak = query(f"""
+        SELECT u.kode_blok,
+               u.petak AS id_petak,
+               COUNT(*) AS ukur_batang,
+               ROUND(SUM(u.volume_m3)::numeric, 4) AS ukur_vol
+        FROM t_lhc_pengukuran u
+        WHERE {' AND '.join(where_u)}
+        GROUP BY u.kode_blok, u.petak
+        ORDER BY u.kode_blok, u.petak
+    """, params_u)
+
+    # ── LHP per blok+petak (perband4 & perband5) ─────────────────────
+    lhp_petak = query(f"""
+        SELECT kode_blok,
+               petak AS id_petak,
+               COUNT(*) AS lhp_batang,
+               ROUND(SUM(volume_m3)::numeric, 4) AS lhp_vol
+        FROM t_lhp_batang
+        WHERE {' AND '.join(where_h)} AND petak IS NOT NULL
+        GROUP BY kode_blok, petak
+        ORDER BY kode_blok, petak
+    """, params_h)
+
+    # ── Bangun index ──────────────────────────────────────────────────
+    tarik_idx   = {(r["kode_blok"], r["id_petak"]): r for r in penarikan}
+    lhc_idx     = {(r["kode_blok"], r["id_petak"]): r for r in lhc}
+    lhp_idx     = {r["kode_blok"]: r for r in lhp}
+    ukur_pt_idx = {(r["kode_blok"], r["id_petak"]): r for r in pengukuran_petak}
+    lhp_pt_idx  = {(r["kode_blok"], r["id_petak"]): r for r in lhp_petak}
+
+    all_keys = sorted(set(list(tarik_idx.keys()) + list(lhc_idx.keys())))
+
+    # ── Perbandingan 1: Penarikan vs LHC per blok+petak ──────────────
+    perband1 = []
+    for key in all_keys:
+        blok, petak = key
+        t  = tarik_idx.get(key, {})
+        l2 = lhc_idx.get(key, {})
+        tarik_vol  = float(t.get("tarik_vol") or 0)
+        lhc_vol    = float(l2.get("lhc_vol")  or 0)
+        tarik_phn  = int(t.get("tarik_pohon") or 0)
+        lhc_phn    = int(l2.get("lhc_pohon")  or 0)
+        perband1.append({
+            "kode_blok":    blok,
+            "id_petak":     petak,
+            "nama_blok":    l2.get("nama_blok") or t.get("nama_blok") or blok,
+            "luas_ha":      l2.get("luas_ha"),
+            "lhc_pohon":    lhc_phn,
+            "lhc_vol":      lhc_vol,
+            "tarik_pohon":  tarik_phn,
+            "tarik_vol":    tarik_vol,
+            "persen_pohon": round(tarik_phn / lhc_phn * 100, 2) if lhc_phn else None,
+            "persen_vol":   round(tarik_vol / lhc_vol * 100, 2) if lhc_vol else None,
+        })
+
+    # ── Perbandingan 2: LHC vs LHP per blok ──────────────────────────
+    blok_keys2 = sorted(set(r["kode_blok"] for r in lhc) | set(r["kode_blok"] for r in lhp))
+    perband2   = []
+    for blok in blok_keys2:
+        lhc_blok = query("""
+            SELECT MAX(b.nama_blok) AS nama_blok,
+                   COUNT(*) AS lhc_pohon,
+                   ROUND(SUM(l.volume_m3)::numeric, 4) AS lhc_vol
+            FROM t_lhc l
+            LEFT JOIN m_blok_rkt b ON b.kode_blok = l.kode_blok
+            WHERE l.kode_blok = %s
+        """ + (" AND EXTRACT(YEAR FROM l.tanggal_lhc) = %s" if tahun else ""),
+            ([blok, tahun] if tahun else [blok]), one=True)
+        h     = lhp_idx.get(blok, {})
+        lhc_v = float(lhc_blok.get("lhc_vol") or 0) if lhc_blok else 0
+        lhp_v = float(h.get("lhp_vol") or 0)
+        lhc_p = int(lhc_blok.get("lhc_pohon") or 0) if lhc_blok else 0
+        lhp_p = int(h.get("lhp_pohon") or 0)
+        perband2.append({
+            "kode_blok":    blok,
+            "nama_blok":    (lhc_blok.get("nama_blok") if lhc_blok else None) or blok,
+            "lhc_pohon":    lhc_p,
+            "lhc_vol":      lhc_v,
+            "lhp_pohon":    lhp_p,
+            "lhp_vol":      lhp_v,
+            "persen_pohon": round(lhp_p / lhc_p * 100, 2) if lhc_p else None,
+            "persen_vol":   round(lhp_v / lhc_v * 100, 2) if lhc_v else None,
+        })
+
+    # ── Perbandingan 3: Penarikan vs Pengukuran per blok+petak ──────────
+    all_keys3 = sorted(set(tarik_idx.keys()) | set(ukur_pt_idx.keys()))
+    perband3  = []
+    for key in all_keys3:
+        blok, petak = key
+        tb = tarik_idx.get(key, {})
+        ub = ukur_pt_idx.get(key, {})
+        t_phn = int(tb.get("tarik_pohon") or 0)
+        t_vol = float(tb.get("tarik_vol") or 0)
+        u_btg = int(ub.get("ukur_batang") or 0)
+        u_vol = float(ub.get("ukur_vol") or 0)
+        nama  = tb.get("nama_blok") or blok
+        perband3.append({
+            "kode_blok":    blok,
+            "id_petak":     petak,
+            "nama_blok":    nama,
+            "tarik_pohon":  t_phn,
+            "tarik_vol":    t_vol,
+            "ukur_batang":  u_btg,
+            "ukur_vol":     u_vol,
+            "persen_pohon": round(u_btg / t_phn * 100, 2) if t_phn else None,
+            "persen_vol":   round(u_vol / t_vol * 100, 2) if t_vol else None,
+        })
+
+    # ── Perbandingan 4: Pengukuran vs LHP per blok+petak (batang) ──────
+    all_keys4 = sorted(set(ukur_pt_idx.keys()) | set(lhp_pt_idx.keys()))
+    perband4  = []
+    for key in all_keys4:
+        blok, petak = key
+        ub = ukur_pt_idx.get(key, {})
+        hb = lhp_pt_idx.get(key, {})
+        u_btg = int(ub.get("ukur_batang") or 0)
+        u_vol = float(ub.get("ukur_vol") or 0)
+        h_btg = int(hb.get("lhp_batang") or 0)
+        h_vol = float(hb.get("lhp_vol") or 0)
+        # ambil nama_blok dari LHC index jika ada
+        nama = (lhc_idx.get((blok, petak), {}) or {}).get("nama_blok") or blok
+        perband4.append({
+            "kode_blok":     blok,
+            "id_petak":      petak,
+            "nama_blok":     nama,
+            "ukur_batang":   u_btg,
+            "ukur_vol":      u_vol,
+            "lhp_batang":    h_btg,
+            "lhp_vol":       h_vol,
+            "persen_batang": round(h_btg / u_btg * 100, 2) if u_btg else None,
+            "persen_vol":    round(h_vol / u_vol * 100, 2) if u_vol else None,
+        })
+
+    # ── Perbandingan 5: LHC vs LHP per blok+petak ───────────────────
+    all_keys5 = sorted(set(lhc_idx.keys()) | set(lhp_pt_idx.keys()))
+    perband5  = []
+    for key in all_keys5:
+        blok, petak = key
+        lc = lhc_idx.get(key, {})
+        hb = lhp_pt_idx.get(key, {})
+        lhc_phn = int(lc.get("lhc_pohon") or 0)
+        lhc_vol = float(lc.get("lhc_vol") or 0)
+        lhp_btg = int(hb.get("lhp_batang") or 0)
+        lhp_vol = float(hb.get("lhp_vol") or 0)
+        perband5.append({
+            "kode_blok":    blok,
+            "id_petak":     petak,
+            "nama_blok":    lc.get("nama_blok") or blok,
+            "luas_ha":      lc.get("luas_ha"),
+            "lhc_pohon":    lhc_phn,
+            "lhc_vol":      lhc_vol,
+            "lhp_batang":   lhp_btg,
+            "lhp_vol":      lhp_vol,
+            "persen_pohon": round(lhp_btg / lhc_phn * 100, 2) if lhc_phn else None,
+            "persen_vol":   round(lhp_vol / lhc_vol * 100, 2) if lhc_vol else None,
+        })
+
+    return perband1, perband2, perband3, perband4, perband5
+
+
+@bp_laporan.route("/sasaran-mutu", methods=["GET"])
+@jwt_required()
+def sasaran_mutu():
+    tahun = request.args.get("tahun", "")
+    p1, p2, p3, p4, p5 = _build_sasaran_mutu(tahun)
+    return jsonify({
+        "tahun":    tahun or "semua",
+        "perband1": p1,
+        "perband2": p2,
+        "perband3": p3,
+        "perband4": p4,
+        "perband5": p5,
+    })
+
+
+@bp_laporan.route("/sasaran-mutu/excel", methods=["GET"])
+@jwt_required()
+def sasaran_mutu_excel():
+    """Export Sasaran Mutu ke Excel — 4 sheet perbandingan."""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+    tahun = request.args.get("tahun", "")
+    p1, p2, p3, p4, p5 = _build_sasaran_mutu(tahun)
+    today = datetime.date.today().strftime("%d-%m-%Y")
+    label_tahun = f"Tahun {tahun}" if tahun else "Semua Tahun"
+
+    C_NAV  = PatternFill("solid", fgColor="1E3A5F")
+    C_NAV2 = PatternFill("solid", fgColor="2D6A9F")
+    C_TOT  = PatternFill("solid", fgColor="E0F2F1")
+    C_GRP  = PatternFill("solid", fgColor="F0F7FF")
+    thin   = Border(left=Side(style="thin"), right=Side(style="thin"),
+                    top=Side(style="thin"),  bottom=Side(style="thin"))
+    CTR = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    RGT = Alignment(horizontal="right",  vertical="center")
+    LFT = Alignment(horizontal="left",   vertical="center")
+    FNT_HDR  = lambda bold=True: Font(bold=bold, size=9,  color="FFFFFF", name="Calibri")
+    FNT_DATA = lambda bold=False: Font(bold=bold, size=9, name="Calibri")
+    FNT_TOT  = lambda: Font(bold=True, size=9, name="Calibri")
+
+    def _pct_color(v):
+        if v is None: return "888888"
+        if v >= 90:   return "166534"
+        if v >= 70:   return "92400E"
+        return "991B1B"
+
+    def _nav_row(ws, rn, txt, fill, bold, size, h, height):
+        nc = ws.max_column or 1
+        end = openpyxl.utils.get_column_letter(nc)
+        ws.merge_cells(f"A{rn}:{end}{rn}")
+        c = ws.cell(row=rn, column=1, value=txt)
+        c.fill = fill; c.alignment = Alignment(horizontal=h, vertical="center")
+        c.font = Font(bold=bold, size=size, color="FFFFFF", name="Calibri")
+        ws.row_dimensions[rn].height = height
+
+    def _hdr_cell(ws, row, col, val, height=22):
+        c = ws.cell(row=row, column=col, value=val)
+        c.fill = C_NAV; c.font = FNT_HDR(); c.alignment = CTR; c.border = thin
+        ws.row_dimensions[row].height = height
+        return c
+
+    def _tot_row(ws, rn, vals, ncols):
+        ws.row_dimensions[rn].height = 16
+        for ci, val in enumerate(vals, 1):
+            c = ws.cell(row=rn, column=ci, value=val)
+            c.fill = C_TOT; c.border = thin; c.font = FNT_TOT()
+            c.alignment = CTR if ci == 1 else (RGT if isinstance(val, (int, float)) else LFT)
+
+    def _ket_row(ws, rn, txt, ncols):
+        ws.row_dimensions[rn].height = 13
+        ws.merge_cells(f"A{rn}:{openpyxl.utils.get_column_letter(ncols)}{rn}")
+        c = ws.cell(row=rn, column=1, value=txt)
+        c.font = Font(italic=True, size=8, color="444444", name="Calibri")
+        c.alignment = LFT
+
+    wb = openpyxl.Workbook()
+
+    # ════════════════════════════════════════════════════
+    # SHEET 1 — Penarikan vs LHC
+    # ════════════════════════════════════════════════════
+    ws1 = wb.active
+    ws1.title = "1. Penarikan vs LHC"
+    ws1.sheet_view.showGridLines = False
+    cols1 = ["Blok RKT","Petak","Luas (ha)","Pohon LHC","Vol LHC (m³)",
+             "Pohon Penarikan","Vol Penarikan (m³)","% Pohon","% Volume"]
+    widths1 = [30,10,10,12,14,16,18,10,10]
+    for ci, w in enumerate(widths1, 1):
+        ws1.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
+    _nav_row(ws1, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
+    _nav_row(ws1, 2, "SASARAN MUTU — PENARIKAN KAYU vs LHC (CRUISING)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws1, 3, label_tahun, C_NAV2, False, 9, "left", 13)
+    _nav_row(ws1, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
+    for ci, (h, w) in enumerate(zip(cols1, widths1), 1):
+        _hdr_cell(ws1, 5, ci, h)
+    ws1.freeze_panes = "A6"
+    rn = 6
+    tot = dict(lhc_phn=0, lhc_vol=0.0, t_phn=0, t_vol=0.0)
+    for r in p1:
+        ws1.row_dimensions[rn].height = 14
+        pct_phn = r["persen_pohon"]
+        pct_vol = r["persen_vol"]
+        vals = [r["nama_blok"], r["id_petak"],
+                float(r["luas_ha"]) if r["luas_ha"] else None,
+                r["lhc_pohon"],  round(float(r["lhc_vol"] or 0), 2),
+                r["tarik_pohon"], round(float(r["tarik_vol"] or 0), 2),
+                float(pct_phn) if pct_phn is not None else None,
+                float(pct_vol) if pct_vol is not None else None]
+        for ci, val in enumerate(vals, 1):
+            c = ws1.cell(row=rn, column=ci, value=val)
+            c.border = thin; c.font = FNT_DATA()
+            c.alignment = RGT if ci in (3,4,5,6,7,8,9) else LFT
+            if ci in (3,5,7): c.number_format = '#,##0.00'
+            if ci in (8,9):
+                c.number_format = '#,##0.00"%"'
+                fc = _pct_color(val)
+                c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+        tot["lhc_phn"] += r["lhc_pohon"] or 0
+        tot["lhc_vol"] += float(r["lhc_vol"] or 0)
+        tot["t_phn"]   += r["tarik_pohon"] or 0
+        tot["t_vol"]   += float(r["tarik_vol"] or 0)
+        rn += 1
+    pp = round(tot["t_phn"] / tot["lhc_phn"] * 100, 2) if tot["lhc_phn"] else None
+    pv = round(tot["t_vol"] / tot["lhc_vol"] * 100, 2) if tot["lhc_vol"] else None
+    _tot_row(ws1, rn, ["TOTAL", "", None, tot["lhc_phn"], round(tot["lhc_vol"],2),
+                        tot["t_phn"], round(tot["t_vol"],2), pp, pv], 9)
+    for ci in (8, 9):
+        c = ws1.cell(row=rn, column=ci)
+        c.number_format = '#,##0.00"%"'
+        fc = _pct_color(c.value)
+        c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+    rn += 2
+    kets1 = [
+        "Keterangan:",
+        "• LHC (Cruising): Data inventarisasi/sensus pohon di lapangan sebelum penebangan.",
+        "• Penarikan Kayu: Realisasi penarikan/ekstraksi kayu dari petak LHC ke TPn.",
+        "• % Realisasi: Persentase volume/jumlah pohon yang berhasil ditarik terhadap potensi LHC.",
+        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+    ]
+    for k in kets1:
+        _ket_row(ws1, rn, k, 9); rn += 1
+
+    # ════════════════════════════════════════════════════
+    # SHEET 2 — LHC vs LHP
+    # ════════════════════════════════════════════════════
+    ws2 = wb.create_sheet("2. LHC vs LHP")
+    ws2.sheet_view.showGridLines = False
+    cols2   = ["Blok RKT","Pohon LHC","Vol LHC (m³)","Pohon LHP","Vol LHP (m³)","% Pohon","% Volume"]
+    widths2 = [30,12,14,12,14,10,10]
+    for ci, w in enumerate(widths2, 1):
+        ws2.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
+    _nav_row(ws2, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
+    _nav_row(ws2, 2, "SASARAN MUTU — LHC (CRUISING) vs LHP (PRODUKSI)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws2, 3, label_tahun, C_NAV2, False, 9, "left", 13)
+    _nav_row(ws2, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
+    for ci, h in enumerate(cols2, 1):
+        _hdr_cell(ws2, 5, ci, h)
+    ws2.freeze_panes = "A6"
+    rn = 6
+    tot2 = dict(lhc_phn=0, lhc_vol=0.0, lhp_phn=0, lhp_vol=0.0)
+    for r in p2:
+        ws2.row_dimensions[rn].height = 14
+        pct_phn = r["persen_pohon"]; pct_vol = r["persen_vol"]
+        vals = [r["nama_blok"],
+                r["lhc_pohon"], round(float(r["lhc_vol"] or 0), 2),
+                r["lhp_pohon"], round(float(r["lhp_vol"] or 0), 2),
+                float(pct_phn) if pct_phn is not None else None,
+                float(pct_vol) if pct_vol is not None else None]
+        for ci, val in enumerate(vals, 1):
+            c = ws2.cell(row=rn, column=ci, value=val)
+            c.border = thin; c.font = FNT_DATA()
+            c.alignment = RGT if ci > 1 else LFT
+            if ci in (3,5): c.number_format = '#,##0.00'
+            if ci in (6,7):
+                c.number_format = '#,##0.00"%"'
+                fc = _pct_color(val)
+                c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+        tot2["lhc_phn"] += r["lhc_pohon"] or 0
+        tot2["lhc_vol"] += float(r["lhc_vol"] or 0)
+        tot2["lhp_phn"] += r["lhp_pohon"] or 0
+        tot2["lhp_vol"] += float(r["lhp_vol"] or 0)
+        rn += 1
+    pp2 = round(tot2["lhp_phn"] / tot2["lhc_phn"] * 100, 2) if tot2["lhc_phn"] else None
+    pv2 = round(tot2["lhp_vol"] / tot2["lhc_vol"] * 100, 2) if tot2["lhc_vol"] else None
+    _tot_row(ws2, rn, ["TOTAL", tot2["lhc_phn"], round(tot2["lhc_vol"],2),
+                        tot2["lhp_phn"], round(tot2["lhp_vol"],2), pp2, pv2], 7)
+    for ci in (6, 7):
+        c = ws2.cell(row=rn, column=ci)
+        c.number_format = '#,##0.00"%"'
+        fc = _pct_color(c.value)
+        c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+    rn += 2
+    kets2 = [
+        "Keterangan:",
+        "• LHC (Cruising): Data inventarisasi pohon di lapangan.",
+        "• LHP (Produksi): Laporan Hasil Penebangan yang telah diterbitkan.",
+        "• % Realisasi: Persentase volume/pohon LHP terhadap LHC (target realisasi produksi).",
+        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+    ]
+    for k in kets2:
+        _ket_row(ws2, rn, k, 7); rn += 1
+
+    # ════════════════════════════════════════════════════
+    # SHEET 3 — Penarikan vs Pengukuran (per blok+petak)
+    # ════════════════════════════════════════════════════
+    ws3 = wb.create_sheet("3. Penarikan vs Pengukuran")
+    ws3.sheet_view.showGridLines = False
+    cols3   = ["Blok RKT","Petak","Pohon Penarikan","Vol Penarikan (m³)",
+               "Batang Pengukuran","Vol Pengukuran (m³)","% Batang/Pohon","% Volume"]
+    widths3 = [30,10,14,18,16,18,14,10]
+    for ci, w in enumerate(widths3, 1):
+        ws3.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
+    _nav_row(ws3, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
+    _nav_row(ws3, 2, "SASARAN MUTU — PENARIKAN KAYU vs PENGUKURAN (Per Petak)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws3, 3, label_tahun, C_NAV2, False, 9, "left", 13)
+    _nav_row(ws3, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
+    for ci, h in enumerate(cols3, 1):
+        _hdr_cell(ws3, 5, ci, h)
+    ws3.freeze_panes = "A6"
+    rn = 6
+    tot3 = dict(t_phn=0, t_vol=0.0, u_btg=0, u_vol=0.0)
+    for r in p3:
+        ws3.row_dimensions[rn].height = 14
+        pct_phn = r["persen_pohon"]; pct_vol = r["persen_vol"]
+        vals = [r["nama_blok"], r["id_petak"],
+                r["tarik_pohon"],  round(float(r["tarik_vol"]  or 0), 2),
+                r["ukur_batang"],  round(float(r["ukur_vol"]   or 0), 2),
+                float(pct_phn) if pct_phn is not None else None,
+                float(pct_vol) if pct_vol is not None else None]
+        for ci, val in enumerate(vals, 1):
+            c = ws3.cell(row=rn, column=ci, value=val)
+            c.border = thin; c.font = FNT_DATA()
+            c.alignment = CTR if ci == 2 else (RGT if ci > 2 else LFT)
+            if ci in (4, 6): c.number_format = '#,##0.00'
+            if ci in (7, 8):
+                c.number_format = '#,##0.00"%"'
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+        tot3["t_phn"] += r["tarik_pohon"] or 0
+        tot3["t_vol"] += float(r["tarik_vol"] or 0)
+        tot3["u_btg"] += r["ukur_batang"] or 0
+        tot3["u_vol"] += float(r["ukur_vol"] or 0)
+        rn += 1
+    pp3 = round(tot3["u_btg"] / tot3["t_phn"] * 100, 2) if tot3["t_phn"] else None
+    pv3 = round(tot3["u_vol"] / tot3["t_vol"] * 100, 2) if tot3["t_vol"] else None
+    _tot_row(ws3, rn, ["TOTAL", "", tot3["t_phn"], round(tot3["t_vol"],2),
+                        tot3["u_btg"], round(tot3["u_vol"],2), pp3, pv3], 8)
+    for ci in (7, 8):
+        c = ws3.cell(row=rn, column=ci)
+        c.number_format = '#,##0.00"%"'
+        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="Calibri")
+    rn += 2
+    kets3 = [
+        "Keterangan:",
+        "• Penarikan Kayu: Realisasi ekstraksi/penarikan kayu dari petak ke TPn (satuan: pohon).",
+        "• Pengukuran: Batang kayu yang telah diukur per petak setelah penarikan.",
+        "• % Batang/Pohon: Persentase batang terukur terhadap pohon yang ditarik.",
+        "• % Volume: Persentase volume terukur terhadap volume yang ditarik.",
+        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+    ]
+    for k in kets3:
+        _ket_row(ws3, rn, k, 8); rn += 1
+
+    # ════════════════════════════════════════════════════
+    # SHEET 4 — Pengukuran vs LHP (per petak)
+    # ════════════════════════════════════════════════════
+    ws4 = wb.create_sheet("4. Pengukuran vs LHP")
+    ws4.sheet_view.showGridLines = False
+    cols4   = ["Blok RKT","Petak","Batang Pengukuran","Vol Pengukuran (m³)",
+               "Batang LHP","Vol LHP (m³)","% Batang","% Volume"]
+    widths4 = [30,10,16,18,12,14,10,10]
+    for ci, w in enumerate(widths4, 1):
+        ws4.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
+    _nav_row(ws4, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
+    _nav_row(ws4, 2, "SASARAN MUTU — PENGUKURAN vs LHP (PRODUKSI) — Per Petak", C_NAV, True, 11, "center", 18)
+    _nav_row(ws4, 3, label_tahun, C_NAV2, False, 9, "left", 13)
+    _nav_row(ws4, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
+    for ci, h in enumerate(cols4, 1):
+        _hdr_cell(ws4, 5, ci, h)
+    ws4.freeze_panes = "A6"
+    rn = 6
+    tot4 = dict(u_btg=0, u_vol=0.0, h_btg=0, h_vol=0.0)
+    for r in p4:
+        ws4.row_dimensions[rn].height = 14
+        pct_btg = r["persen_batang"]; pct_vol = r["persen_vol"]
+        vals = [r["nama_blok"], r["id_petak"],
+                r["ukur_batang"],  round(float(r["ukur_vol"]  or 0), 2),
+                r["lhp_batang"],   round(float(r["lhp_vol"]   or 0), 2),
+                float(pct_btg) if pct_btg is not None else None,
+                float(pct_vol) if pct_vol is not None else None]
+        for ci, val in enumerate(vals, 1):
+            c = ws4.cell(row=rn, column=ci, value=val)
+            c.border = thin; c.font = FNT_DATA()
+            c.alignment = CTR if ci == 2 else (RGT if ci > 2 else LFT)
+            if ci in (4, 6): c.number_format = '#,##0.00'
+            if ci in (7, 8):
+                c.number_format = '#,##0.00"%"'
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+        tot4["u_btg"] += r["ukur_batang"] or 0
+        tot4["u_vol"] += float(r["ukur_vol"] or 0)
+        tot4["h_btg"] += r["lhp_batang"] or 0
+        tot4["h_vol"] += float(r["lhp_vol"] or 0)
+        rn += 1
+    pp4 = round(tot4["h_btg"] / tot4["u_btg"] * 100, 2) if tot4["u_btg"] else None
+    pv4 = round(tot4["h_vol"] / tot4["u_vol"] * 100, 2) if tot4["u_vol"] else None
+    _tot_row(ws4, rn, ["TOTAL", "", tot4["u_btg"], round(tot4["u_vol"],2),
+                        tot4["h_btg"], round(tot4["h_vol"],2), pp4, pv4], 8)
+    for ci in (7, 8):
+        c = ws4.cell(row=rn, column=ci)
+        c.number_format = '#,##0.00"%"'
+        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="Calibri")
+    rn += 2
+    kets4 = [
+        "Keterangan:",
+        "• Pengukuran: Jumlah batang yang telah diukur per petak setelah penarikan.",
+        "• LHP (Produksi): Jumlah batang dalam Laporan Hasil Penebangan per petak.",
+        "• % Batang: Persentase batang LHP terhadap batang terukur per petak.",
+        "• % Volume: Persentase volume LHP terhadap volume terukur per petak.",
+        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+    ]
+    for k in kets4:
+        _ket_row(ws4, rn, k, 8); rn += 1
+
+    # ════════════════════════════════════════════════════
+    # SHEET 5 — LHC vs LHP per petak
+    # ════════════════════════════════════════════════════
+    ws5 = wb.create_sheet("5. LHC vs LHP Per Petak")
+    ws5.sheet_view.showGridLines = False
+    cols5   = ["Blok RKT","Petak","Luas (ha)","Pohon LHC","Vol LHC (m³)",
+               "Batang LHP","Vol LHP (m³)","% Pohon/Batang","% Volume"]
+    widths5 = [30,10,10,12,14,12,14,14,10]
+    for ci, w in enumerate(widths5, 1):
+        ws5.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
+    _nav_row(ws5, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
+    _nav_row(ws5, 2, "SASARAN MUTU — LHC (CRUISING) vs LHP (PRODUKSI) — Per Petak", C_NAV, True, 11, "center", 18)
+    _nav_row(ws5, 3, label_tahun, C_NAV2, False, 9, "left", 13)
+    _nav_row(ws5, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
+    for ci, h in enumerate(cols5, 1):
+        _hdr_cell(ws5, 5, ci, h)
+    ws5.freeze_panes = "A6"
+    rn = 6
+    tot5 = dict(lhc_phn=0, lhc_vol=0.0, lhp_btg=0, lhp_vol=0.0)
+    for r in p5:
+        ws5.row_dimensions[rn].height = 14
+        pct_phn = r["persen_pohon"]; pct_vol = r["persen_vol"]
+        vals = [r["nama_blok"], r["id_petak"],
+                float(r["luas_ha"]) if r["luas_ha"] else None,
+                r["lhc_pohon"],  round(float(r["lhc_vol"] or 0), 2),
+                r["lhp_batang"], round(float(r["lhp_vol"] or 0), 2),
+                float(pct_phn) if pct_phn is not None else None,
+                float(pct_vol) if pct_vol is not None else None]
+        for ci, val in enumerate(vals, 1):
+            c = ws5.cell(row=rn, column=ci, value=val)
+            c.border = thin; c.font = FNT_DATA()
+            c.alignment = CTR if ci == 2 else (RGT if ci > 2 else LFT)
+            if ci in (3, 5, 7): c.number_format = '#,##0.00'
+            if ci in (8, 9):
+                c.number_format = '#,##0.00"%"'
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+        tot5["lhc_phn"] += r["lhc_pohon"] or 0
+        tot5["lhc_vol"] += float(r["lhc_vol"] or 0)
+        tot5["lhp_btg"] += r["lhp_batang"] or 0
+        tot5["lhp_vol"] += float(r["lhp_vol"] or 0)
+        rn += 1
+    pp5 = round(tot5["lhp_btg"] / tot5["lhc_phn"] * 100, 2) if tot5["lhc_phn"] else None
+    pv5 = round(tot5["lhp_vol"] / tot5["lhc_vol"] * 100, 2) if tot5["lhc_vol"] else None
+    _tot_row(ws5, rn, ["TOTAL", "", None, tot5["lhc_phn"], round(tot5["lhc_vol"],2),
+                        tot5["lhp_btg"], round(tot5["lhp_vol"],2), pp5, pv5], 9)
+    for ci in (8, 9):
+        c = ws5.cell(row=rn, column=ci)
+        c.number_format = '#,##0.00"%"'
+        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="Calibri")
+    rn += 2
+    kets5 = [
+        "Keterangan:",
+        "• LHC (Cruising): Data inventarisasi/sensus pohon di lapangan per petak, sebelum penebangan.",
+        "• LHP (Produksi): Laporan Hasil Penebangan per petak yang telah diterbitkan (satuan: batang).",
+        "• % Pohon/Batang: Persentase batang LHP terhadap pohon LHC per petak.",
+        "• % Volume: Persentase volume LHP terhadap volume LHC per petak.",
+        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+    ]
+    for k in kets5:
+        _ket_row(ws5, rn, k, 9); rn += 1
+
+    buf = io.BytesIO()
+    wb.save(buf); buf.seek(0)
+    fname = f"SasaranMutu_{tahun or 'Semua'}_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    return send_file(buf,
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                     as_attachment=True, download_name=fname)

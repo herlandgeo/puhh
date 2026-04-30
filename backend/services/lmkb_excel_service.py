@@ -1,0 +1,529 @@
+"""
+services/lmkb_excel_service.py
+Generate LMKB (Laporan Mutasi Kayu Bulat) Excel satu sheet dari template resmi.
+
+Struktur laporan (sesuai template):
+  Penambahan : LHP (H/I)  +  Bucking (J/K)
+  Pengurangan: TPK Antara (L/M) | Penjualan (N/O) | DKDS (P/Q) | WO (R/S) | Industri (T/U)
+  Stock Akhir: V/W  ← formula Excel  =(F+H+J)-(L+N+P+R+T) / =(G+I+K)-(M+O+Q+S+U)
+
+Sumber data:
+  Stock Awal    = batang AKTIF/TERJUAL di akhir bulan lalu
+                  + potongan bucking dari bulan lalu yg belum terjual
+  Masuk LHP     = t_lhp_batang.created_at dalam bulan ini
+  Masuk Bucking = selisih (volume LHP induk − total volume potongan bucking) untuk batang
+                  yang tanggal_bucking-nya dalam bulan ini  (susut/penyusutan bucking)
+  Penjualan     = t_penjualan is_bucking=FALSE  AND  pembeli bukan IUI/ITCI
+                + t_penjualan is_bucking=TRUE   (penjualan potongan bucking)
+  Industri      = t_penjualan is_bucking=FALSE  AND  pembeli IUI/ITCI
+  Stok Akhir    = dihitung formula Excel (tidak ditulis manual)
+
+Identifikasi Industri: pembeli ILIKE '%ITCI%' OR '%IUI%'
+Filter TPK: via l.tpk_hutan; jika semua NULL → tampilkan semua
+"""
+import io
+import calendar
+from pathlib import Path
+import openpyxl
+from database import query
+
+# ── Paths & Maps ───────────────────────────────────────────────────────
+TEMPLATE_DIR = Path(__file__).parent.parent / "templates" / "lmkb"
+
+TEMPLATE_MAP = {
+    "TPK-HTN-KM41": "LMKB_KM41.xlsx",
+    "TPK-HTN-KM88": "LMKB_KM88.xlsx",
+    "TPK-ANT-KM88": "LMKB_ANTARA.xlsx",
+}
+
+TPK_LOKASI = {
+    "TPK-HTN-KM41": "TPK Hutan KM 41",
+    "TPK-HTN-KM88": "TPK Hutan KM 88",
+    "TPK-ANT-KM88": "TPK Antara KM 0",
+}
+
+BULAN_ID = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+            "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+
+JENIS_NOMOR = {
+    "TPK-HTN-KM41": "TPK Hutan",
+    "TPK-HTN-KM88": "TPK Hutan",
+    "TPK-ANT-KM88": "TPK Antara",
+}
+
+# ── Layout template ────────────────────────────────────────────────────
+ROW_GROUPS = {
+    "Meranti": 11,   # baris 11–16 detail, 17 = SUM formula
+    "RC":      18,   # baris 18–23 detail, 24 = SUM formula
+    "KI":      25,   # baris 25–30 detail (Kayu Indah – selalu 0)
+}
+
+DIAM_OFFSET = {
+    "KBK":   0,   # ≤ 19 cm
+    "KBS":   1,   # 20–29 cm
+    "KB_30": 2,   # 30–39 cm
+    "KB_40": 3,   # 40–49 cm
+    "KB_50": 4,   # 50–59 cm
+    "KB_60": 5,   # ≥ 60 cm
+}
+DIAM_ORDER = list(DIAM_OFFSET.keys())
+
+# Layout Stapel Meter (row per kelompok jenis, col per kolom data)
+SM_ROW = {"Meranti": 53, "Rimba Campuran": 54, "Kayu Indah": 55}
+
+SM_COL = {
+    "sa":    7,   # G  Stock Awal (m³)
+    "masuk": 9,   # I  Penambahan/LHP (m³)
+    "ant":  11,   # K  TPK Antara
+    "jual": 13,   # M  Penjualan
+    "dkds": 15,   # O  DKDS
+    "wo":   17,   # Q  WO
+    "ind":  19,   # S  Industri
+    # U (21) = Stock Akhir — formula Excel, skip
+}
+
+# Kolom data (1-based)
+COL = {
+    "sa_b":    6,   # F  Stock Awal Pcs
+    "sa_v":    7,   # G  Stock Awal Vol
+    "lhp_b":   8,   # H  Penambahan LHP Pcs
+    "lhp_v":   9,   # I  Penambahan LHP Vol
+    "bck_b":  10,   # J  Penambahan Bucking Pcs
+    "bck_v":  11,   # K  Penambahan Bucking Vol
+    "ant_b":  12,   # L  Pengurangan TPK Antara Pcs
+    "ant_v":  13,   # M  Pengurangan TPK Antara Vol
+    "jual_b": 14,   # N  Pengurangan Penjualan Pcs
+    "jual_v": 15,   # O  Pengurangan Penjualan Vol
+    "dkds_b": 16,   # P  Pengurangan DKDS Pcs
+    "dkds_v": 17,   # Q  Pengurangan DKDS Vol
+    "wo_b":   18,   # R  Pengurangan WO Pcs
+    "wo_v":   19,   # S  Pengurangan WO Vol
+    "ind_b":  20,   # T  Pengurangan Industri Pcs
+    "ind_v":  21,   # U  Pengurangan Industri Vol
+    # V (22) & W (23) = Stock Akhir — formula Excel, TIDAK ditulis manual
+}
+
+# ── SQL Helpers ────────────────────────────────────────────────────────
+# Kelas diameter dari kolom log (t_lhp_batang)
+_DIAM_LOG = """
+    CASE
+        WHEN l.diameter_rata_cm <= 19 THEN 'KBK'
+        WHEN l.diameter_rata_cm <= 29 THEN 'KBS'
+        WHEN l.diameter_rata_cm <= 39 THEN 'KB_30'
+        WHEN l.diameter_rata_cm <= 49 THEN 'KB_40'
+        WHEN l.diameter_rata_cm <= 59 THEN 'KB_50'
+        ELSE 'KB_60'
+    END
+"""
+# Kelas diameter dari kolom potongan bucking (t_bucking)
+_DIAM_BCK = """
+    CASE
+        WHEN b.diameter_rata_cm <= 19 THEN 'KBK'
+        WHEN b.diameter_rata_cm <= 29 THEN 'KBS'
+        WHEN b.diameter_rata_cm <= 39 THEN 'KB_30'
+        WHEN b.diameter_rata_cm <= 49 THEN 'KB_40'
+        WHEN b.diameter_rata_cm <= 59 THEN 'KB_50'
+        ELSE 'KB_60'
+    END
+"""
+# Kondisi Industri (double-% agar psycopg2 tidak anggap placeholder)
+_IS_IUI = "(COALESCE(p.pembeli,'') ILIKE '%%ITCI%%' OR COALESCE(p.pembeli,'') ILIKE '%%IUI%%')"
+
+
+def _to_dict(rows: list) -> dict:
+    """Ubah rows ke {(kelompok_jenis, kelas_diam): {b, v}}."""
+    d = {}
+    for r in rows:
+        key = (r["kelompok_jenis"], r["kelas_diam"])
+        d[key] = {
+            "b": int(r["batang"] or 0),
+            "v": float(r["volume"] or 0),
+        }
+    return d
+
+
+def _add(a: dict, b: dict) -> dict:
+    """Gabung dua dict {key: {b,v}} dengan menjumlahkan nilai."""
+    result = dict(a)
+    for k, v in b.items():
+        if k in result:
+            result[k] = {"b": result[k]["b"] + v["b"],
+                         "v": round(result[k]["v"] + v["v"], 4)}
+        else:
+            result[k] = v
+    return result
+
+
+def _get(d: dict, kelompok: str, diam: str, field: str):
+    return d.get((kelompok, diam), {}).get(field, 0)
+
+
+def _tpk_filter(kode_tpk: str):
+    """
+    Return (has_tpk, where_lhp, param_lhp).
+    Jika semua tpk_hutan NULL → filter dimatikan, tampilkan semua (backward compat).
+    Jika ada data bertag TPK → selalu filter; TPK tanpa data hasilnya 0 baris.
+    """
+    has_any = bool(query(
+        "SELECT 1 FROM t_lhp_batang WHERE tpk_hutan IS NOT NULL LIMIT 1"
+    ))
+    if not has_any:
+        return False, "", None
+    return True, "AND l.tpk_hutan = %s", kode_tpk
+
+
+def _query_data(tahun: int, bulan: int, kode_tpk: str):
+    """
+    Return tuple (d_sa, d_lhp, d_bck, d_jual, d_ind) — masing-masing
+    dict keyed {(kelompok_jenis, kelas_diam): {b, v}}.
+    """
+    tgl_awal = f"{tahun}-{bulan:02d}-01"
+    _, tpk_cond, tpk_val = _tpk_filter(kode_tpk)
+
+    def _p(*extras):
+        """Buat tuple params: tambahkan tpk_val jika filter aktif."""
+        base = list(extras)
+        if tpk_val:
+            # sisipkan tpk_val setelah parameter pertama (tgl_awal biasanya)
+            base.append(tpk_val)
+        return tuple(base)
+
+    # ── 1. Stock Awal — log (t_lhp_batang) ─────────────────────────
+    # Log dianggap ada di stok awal jika:
+    #   a) AKTIF (belum terjual, belum dibucking)
+    #   b) TERJUAL tapi tanggal jual >= awal bulan ini (dijual DALAM bulan ini)
+    #   c) DIBUCKING tapi tanggal_bucking >= awal bulan ini (dibucking DALAM bulan ini,
+    #      artinya di awal bulan masih berupa batang utuh)
+    sa_log = _to_dict(query(f"""
+        SELECT l.kelompok_jenis,
+               ({_DIAM_LOG}) AS kelas_diam,
+               COUNT(*)                            AS batang,
+               ROUND(SUM(l.volume_m3)::numeric, 4) AS volume
+        FROM t_lhp_batang l
+        WHERE l.tanggal_lhp < %s::date
+          {tpk_cond}
+          AND (
+              l.status_baris = 'AKTIF'
+              OR (l.status_baris = 'TERJUAL'
+                  AND EXISTS (
+                      SELECT 1 FROM t_penjualan p
+                      WHERE p.id_kayu = l.id_kayu
+                        AND p.is_bucking = FALSE
+                        AND p.tanggal_skshhk >= %s::date
+                  ))
+              OR (l.status_baris = 'DIBUCKING'
+                  AND EXISTS (
+                      SELECT 1 FROM t_bucking bk
+                      WHERE bk.id_batang_induk = l.id_kayu
+                        AND bk.tanggal_bucking >= %s::date
+                  ))
+          )
+        GROUP BY l.kelompok_jenis, kelas_diam
+    """, (tgl_awal, tpk_val, tgl_awal, tgl_awal) if tpk_val else (tgl_awal, tgl_awal, tgl_awal)))
+
+    # ── 2. Stock Awal — potongan bucking yang belum terjual ─────────
+    sa_bck = _to_dict(query(f"""
+        SELECT l.kelompok_jenis,
+               ({_DIAM_BCK}) AS kelas_diam,
+               COUNT(*)                            AS batang,
+               ROUND(SUM(b.volume_m3)::numeric, 4) AS volume
+        FROM t_bucking b
+        JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
+        WHERE b.tanggal_bucking < %s::date
+          {tpk_cond}
+          AND (
+              NOT EXISTS (
+                  SELECT 1 FROM t_penjualan p
+                  WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
+              )
+              OR EXISTS (
+                  SELECT 1 FROM t_penjualan p
+                  WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
+                    AND p.tanggal_skshhk >= %s::date
+              )
+          )
+        GROUP BY l.kelompok_jenis, kelas_diam
+    """, (tgl_awal, tpk_val, tgl_awal) if tpk_val else (tgl_awal, tgl_awal)))
+
+    d_sa = _add(sa_log, sa_bck)
+
+    # ── 3. Masuk LHP — pakai tanggal_lhp (bukan created_at) ────────
+    d_lhp = _to_dict(query(f"""
+        SELECT l.kelompok_jenis,
+               ({_DIAM_LOG}) AS kelas_diam,
+               COUNT(*)                            AS batang,
+               ROUND(SUM(l.volume_m3)::numeric, 4) AS volume
+        FROM t_lhp_batang l
+        WHERE DATE_TRUNC('month', l.tanggal_lhp) = DATE_TRUNC('month', %s::date)
+          {tpk_cond}
+        GROUP BY l.kelompok_jenis, kelas_diam
+    """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
+
+    # ── 4. Masuk Bucking ────────────────────────────────────────────────────
+    #   Pcs   : jumlah potongan − jumlah batang induk   (net pecahan baru)
+    #   Volume: vol total potongan − vol LHP induk      (negatif = susut bucking)
+    #   Efek di formula Excel: SA + LHP + Bucking(−) − Jual = Stock Akhir balance
+    d_bck = _to_dict(query(f"""
+        SELECT l.kelompok_jenis,
+               ({_DIAM_LOG}) AS kelas_diam,
+               (SUM(b_agg.n_potong) - COUNT(l.id_kayu))                          AS batang,
+               ROUND((SUM(b_agg.vol_potong) - SUM(l.volume_m3))::numeric, 4)     AS volume
+        FROM t_lhp_batang l
+        JOIN (
+            SELECT b.id_batang_induk,
+                   COUNT(*)         AS n_potong,
+                   SUM(b.volume_m3) AS vol_potong
+            FROM t_bucking b
+            WHERE DATE_TRUNC('month', b.tanggal_bucking) = DATE_TRUNC('month', %s::date)
+            GROUP BY b.id_batang_induk
+        ) b_agg ON b_agg.id_batang_induk = l.id_kayu
+        WHERE 1=1
+          {tpk_cond}
+        GROUP BY l.kelompok_jenis, kelas_diam
+    """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
+
+    # ── 5. Keluar Penjualan — log biasa (is_bucking=FALSE, non-IUI) ─
+    jual_log = _to_dict(query(f"""
+        SELECT l.kelompok_jenis,
+               ({_DIAM_LOG}) AS kelas_diam,
+               COUNT(*)                              AS batang,
+               ROUND(SUM(p.volume_jual)::numeric, 4) AS volume
+        FROM t_penjualan p
+        JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
+        WHERE p.is_bucking = FALSE
+          AND NOT {_IS_IUI}
+          AND DATE_TRUNC('month', p.tanggal_skshhk) = DATE_TRUNC('month', %s::date)
+          {tpk_cond}
+        GROUP BY l.kelompok_jenis, kelas_diam
+    """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
+
+    # ── 6. Keluar Penjualan — potongan bucking terjual (non-IUI) ────
+    jual_bck = _to_dict(query(f"""
+        SELECT l.kelompok_jenis,
+               ({_DIAM_BCK}) AS kelas_diam,
+               COUNT(*)                              AS batang,
+               ROUND(SUM(p.volume_jual)::numeric, 4) AS volume
+        FROM t_penjualan p
+        JOIN t_bucking b ON b.id_potongan = p.id_kayu
+        JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
+        WHERE p.is_bucking = TRUE
+          AND NOT {_IS_IUI}
+          AND DATE_TRUNC('month', p.tanggal_skshhk) = DATE_TRUNC('month', %s::date)
+          {tpk_cond}
+        GROUP BY l.kelompok_jenis, kelas_diam
+    """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
+
+    d_jual = _add(jual_log, jual_bck)
+
+    # ── 7. Keluar Industri — IUI/ITCI (is_bucking=FALSE saja) ───────
+    d_ind = _to_dict(query(f"""
+        SELECT l.kelompok_jenis,
+               ({_DIAM_LOG}) AS kelas_diam,
+               COUNT(*)                              AS batang,
+               ROUND(SUM(p.volume_jual)::numeric, 4) AS volume
+        FROM t_penjualan p
+        JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
+        WHERE p.is_bucking = FALSE
+          AND {_IS_IUI}
+          AND DATE_TRUNC('month', p.tanggal_skshhk) = DATE_TRUNC('month', %s::date)
+          {tpk_cond}
+        GROUP BY l.kelompok_jenis, kelas_diam
+    """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
+
+    return d_sa, d_lhp, d_bck, d_jual, d_ind
+
+
+# ── Nomor LMKB ─────────────────────────────────────────────────────────
+def _nomor_lmkb(bulan: int, tahun: int, kode_tpk: str, no_urut: int = None) -> str:
+    """
+    Hasilkan nomor LMKB.
+    Format: {no_urut:02d}/LMKB-{jenis}/{last_day:02d}{bulan:02d}/{tahun}
+    Contoh: 02/LMKB-TPK Hutan/2802/2026
+    """
+    last_day = calendar.monthrange(tahun, bulan)[1]
+    jenis = JENIS_NOMOR.get(kode_tpk, "TPK Hutan")
+    urut = no_urut if no_urut else bulan
+    return f"{urut:02d}/LMKB-{jenis}/{last_day:02d}{bulan:02d}/{tahun}"
+
+
+def _nomor_lmksm(bulan: int, tahun: int, kode_tpk: str, no_urut: int = None) -> str:
+    last_day = calendar.monthrange(tahun, bulan)[1]
+    jenis = JENIS_NOMOR.get(kode_tpk, "TPK Hutan")
+    urut = no_urut if no_urut else bulan
+    return f"{urut:02d}/LMKSM-{jenis}/{last_day:02d}{bulan:02d}/{tahun}"
+
+
+def _query_stapel(tahun: int, bulan: int):
+    """Return (d_sa, d_masuk, d_jual) — dict {jenis_group: volume_m3}."""
+    tgl_awal = f"{tahun}-{bulan:02d}-01"
+    _JENIS_SM = """
+        CASE
+            WHEN COALESCE(kelompok_jenis, jenis) ILIKE '%%meranti%%' THEN 'Meranti'
+            WHEN COALESCE(kelompok_jenis, jenis) IN ('RC','Rimba Campuran')
+              OR COALESCE(kelompok_jenis, jenis) ILIKE '%%rimba%%' THEN 'Rimba Campuran'
+            ELSE 'Kayu Indah'
+        END
+    """
+    _JENIS_JUAL = """
+        CASE
+            WHEN jenis ILIKE '%%meranti%%' THEN 'Meranti'
+            WHEN jenis IN ('RC','Rimba Campuran') OR jenis ILIKE '%%rimba%%' THEN 'Rimba Campuran'
+            ELSE 'Kayu Indah'
+        END
+    """
+    sa = query(f"""
+        SELECT ({_JENIS_SM}) AS grp,
+               ROUND(SUM(volume_konversi)::numeric, 2) AS volume
+        FROM t_stapel_meter
+        WHERE tanggal < %s::date
+        GROUP BY grp
+    """, (tgl_awal,))
+    masuk = query(f"""
+        SELECT ({_JENIS_SM}) AS grp,
+               ROUND(SUM(volume_konversi)::numeric, 2) AS volume
+        FROM t_stapel_meter
+        WHERE DATE_TRUNC('month', tanggal) = DATE_TRUNC('month', %s::date)
+        GROUP BY grp
+    """, (tgl_awal,))
+    jual = query(f"""
+        SELECT ({_JENIS_JUAL}) AS grp,
+               ROUND(SUM(volume)::numeric, 2) AS volume
+        FROM t_penjualan_stapel
+        WHERE DATE_TRUNC('month', tanggal) = DATE_TRUNC('month', %s::date)
+        GROUP BY grp
+    """, (tgl_awal,))
+
+    def _d(rows):
+        return {r["grp"]: float(r["volume"] or 0) for r in rows}
+    return _d(sa), _d(masuk), _d(jual)
+
+
+# ── Main ────────────────────────────────────────────────────────────────
+def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
+                   no_urut: int = None,
+                   ttd_kasie_id=None, ttd_manager_id=None) -> bytes:
+    """
+    Isi template LMKB Excel (1 sheet) dengan data dari database.
+    Stock Akhir dibiarkan sebagai formula Excel (tidak ditulis manual).
+    Return: bytes xlsx siap download.
+    """
+    tmpl_name = TEMPLATE_MAP.get(kode_tpk)
+    if not tmpl_name:
+        raise ValueError(f"Tidak ada template untuk TPK: {kode_tpk}")
+    tmpl_path = TEMPLATE_DIR / tmpl_name
+    if not tmpl_path.exists():
+        raise FileNotFoundError(f"Template tidak ditemukan: {tmpl_path}")
+
+    # Load workbook
+    wb = openpyxl.load_workbook(str(tmpl_path))
+    sheet_name = f"{bulan:02d}"
+    if sheet_name not in wb.sheetnames:
+        raise ValueError(f"Sheet '{sheet_name}' tidak ada dalam template")
+
+    # Hapus sheet lain → output 1 sheet
+    for sn in list(wb.sheetnames):
+        if sn != sheet_name:
+            del wb[sn]
+
+    ws = wb[sheet_name]
+
+    # Update header
+    ws["E6"]  = f"{BULAN_ID[bulan]} {tahun}"
+    ws["E49"] = f"{BULAN_ID[bulan]} {tahun}"   # form Staple Meter
+    ws["G5"]  = f"Nomor : {_nomor_lmkb(bulan, tahun, kode_tpk, no_urut)}"
+
+    # Format number: volume bisa negatif (kolom Bucking = susut)
+    FMT_V = r'_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)'
+    FMT_B = r'_ * #,##0_ ;_ * -#,##0_ ;_ * "-"??_ ;_ @_ '
+
+    def _set(row, col_key, val, fmt):
+        c = ws.cell(row=row, column=COL[col_key])
+        c.value = val
+        c.number_format = fmt
+
+    # Query semua data dari database
+    d_sa, d_lhp, d_bck, d_jual, d_ind = _query_data(tahun, bulan, kode_tpk)
+
+    # Isi baris detail per kelompok × diameter class
+    for kelompok, start_row in ROW_GROUPS.items():
+        for diam in DIAM_ORDER:
+            row = start_row + DIAM_OFFSET[diam]
+
+            if kelompok == "KI":
+                sa_b = sa_v = lhp_b = lhp_v = bck_b = bck_v = 0
+                jual_b = jual_v = ind_b = ind_v = 0
+            else:
+                sa_b   = _get(d_sa,   kelompok, diam, "b")
+                sa_v   = _get(d_sa,   kelompok, diam, "v")
+                lhp_b  = _get(d_lhp,  kelompok, diam, "b")
+                lhp_v  = _get(d_lhp,  kelompok, diam, "v")
+                bck_b  = _get(d_bck,  kelompok, diam, "b")
+                bck_v  = _get(d_bck,  kelompok, diam, "v")
+                jual_b = _get(d_jual, kelompok, diam, "b")
+                jual_v = _get(d_jual, kelompok, diam, "v")
+                ind_b  = _get(d_ind,  kelompok, diam, "b")
+                ind_v  = _get(d_ind,  kelompok, diam, "v")
+
+            _set(row, "sa_b",   sa_b,   FMT_B)
+            _set(row, "sa_v",   sa_v,   FMT_V)
+            _set(row, "lhp_b",  lhp_b,  FMT_B)
+            _set(row, "lhp_v",  lhp_v,  FMT_V)
+            _set(row, "bck_b",  bck_b,  FMT_B)   # bisa positif (net tambah pecahan)
+            _set(row, "bck_v",  bck_v,  FMT_V)   # bisa negatif (susut bucking)
+            _set(row, "ant_b",  0,      FMT_B)
+            _set(row, "ant_v",  0,      FMT_V)
+            _set(row, "jual_b", jual_b, FMT_B)
+            _set(row, "jual_v", jual_v, FMT_V)
+            _set(row, "dkds_b", 0,      FMT_B)
+            _set(row, "dkds_v", 0,      FMT_V)
+            _set(row, "wo_b",   0,      FMT_B)
+            _set(row, "wo_v",   0,      FMT_V)
+            _set(row, "ind_b",  ind_b,  FMT_B)
+            _set(row, "ind_v",  ind_v,  FMT_V)
+            # V (sk_b) & W (sk_v) = formula Excel → TIDAK ditulis di sini
+
+    # ── Stapel Meter section ─────────────────────────────────────────────
+    ws["G48"] = f"Nomor : {_nomor_lmksm(bulan, tahun, kode_tpk, no_urut)}"
+    ws["E50"] = TPK_LOKASI.get(kode_tpk, kode_tpk)
+
+    # Hanya KM88 yang punya aktivitas stapel meter
+    if kode_tpk == "TPK-HTN-KM88":
+        d_sm_sa, d_sm_masuk, d_sm_jual = _query_stapel(tahun, bulan)
+    else:
+        d_sm_sa, d_sm_masuk, d_sm_jual = {}, {}, {}
+
+    for jenis_grp, sm_row in SM_ROW.items():
+        is_ki = (jenis_grp == "Kayu Indah")
+        sa_v    = 0.0 if is_ki else d_sm_sa.get(jenis_grp, 0.0)
+        masuk_v = 0.0 if is_ki else d_sm_masuk.get(jenis_grp, 0.0)
+        jual_v  = 0.0 if is_ki else d_sm_jual.get(jenis_grp, 0.0)
+        for col_key, col_idx in SM_COL.items():
+            c = ws.cell(row=sm_row, column=col_idx)
+            if col_key == "sa":
+                c.value = sa_v
+            elif col_key == "masuk":
+                c.value = masuk_v
+            elif col_key == "jual":
+                c.value = jual_v
+            else:
+                c.value = 0.0
+            c.number_format = FMT_V
+
+    # ── TTD ──────────────────────────────────────────────────────────────
+    # LMKB template: nama Kasie di E40/E64, nama Manager di T40/T64
+    if ttd_kasie_id or ttd_manager_id:
+        kasie   = query("SELECT nama FROM m_petugas WHERE id=%s",
+                        (ttd_kasie_id,), one=True) if ttd_kasie_id else None
+        manager = query("SELECT nama FROM m_petugas WHERE id=%s",
+                        (ttd_manager_id,), one=True) if ttd_manager_id else None
+        if kasie:
+            ws.cell(row=40, column=5).value  = kasie["nama"].upper()
+            ws.cell(row=64, column=5).value  = kasie["nama"].upper()
+        if manager:
+            ws.cell(row=40, column=20).value = manager["nama"].upper()
+            ws.cell(row=64, column=20).value = manager["nama"].upper()
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf.read()

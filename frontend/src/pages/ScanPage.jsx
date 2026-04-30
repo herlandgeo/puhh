@@ -1,0 +1,549 @@
+/**
+ * ScanPage.jsx — QR & Scan TPK
+ * Proses scan masuk/keluar, riwayat, generate QR
+ */
+import { useEffect, useState, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  QrCode, Send, RefreshCw, Download, X,
+  CheckCircle2, XCircle, ChevronLeft, ChevronRight, Wifi,
+  ShoppingCart, AlertCircle, DownloadCloud, Layers, Save, Clock,
+  Trash2, ChevronDown, ChevronUp, Edit2, Check
+} from 'lucide-react'
+import api from '../utils/api'
+import { useAuth } from '../hooks/useAuth.jsx'
+
+const fmtV   = n => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:4,maximumFractionDigits:4})
+const fmtTglJ = s => { if(!s)return'—'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`}catch{return s}}
+
+const TPK_LIST = ['TPK-ANT-KM88','TPK-HTN-KM88']
+
+export default function ScanPage() {
+  const { user } = useAuth()
+  const [tab, setTab] = useState('scan')
+  return (
+    <div className="page-enter space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="font-display font-bold text-2xl tracking-wide" style={{color:'var(--c-text)'}}>QR & SCAN</h1>
+          <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Scan masuk/keluar TPK · Generate QR</p>
+        </div>
+      </div>
+      <div className="flex gap-1 p-1 rounded-xl w-fit" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
+        {[
+          {id:'scan', label:'Proses Scan', icon:Send},
+          {id:'qr',   label:'Generate QR', icon:QrCode},
+        ].map(t=>(
+          <button key={t.id} onClick={()=>setTab(t.id)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+            style={{background:tab===t.id?'var(--c-surface)':'transparent',
+                    color:tab===t.id?'var(--c-accent)':'var(--c-text2)',
+                    boxShadow:tab===t.id?'var(--shadow-sm)':'none'}}>
+            <t.icon size={14}/>{t.label}
+          </button>
+        ))}
+      </div>
+      {tab==='scan' && <TabScan user={user}/>}
+      {tab==='qr'   && <TabGenerateQR/>}
+    </div>
+  )
+}
+
+// ── Tab Scan ─────────────────────────────────────────────
+function TabScan({ user }) {
+  const [form, setForm]     = useState({barcode:'',aksi:'MASUK',kode_tpk:TPK_LIST[0],petugas:user?.nama||''})
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const inputRef = useRef()
+
+  useEffect(() => { inputRef.current?.focus() }, [])
+
+  const doScan = async () => {
+    if (!form.barcode.trim()) return
+    setLoading(true); setResult(null)
+    try {
+      const {data} = await api.post('/qr/scan', {
+        barcode: form.barcode.trim().toUpperCase(),
+        aksi: form.aksi, kode_tpk: form.kode_tpk, petugas: form.petugas,
+      })
+      setResult({ok:true,...data})
+      setForm(f=>({...f,barcode:''}))
+      setTimeout(()=>inputRef.current?.focus(), 100)
+    } catch(e) {
+      setResult({ok:false,msg:e.response?.data?.error||'Scan gagal',
+                 last_aksi:e.response?.data?.last_aksi})
+    } finally { setLoading(false) }
+  }
+
+  const handleKey = e => { if(e.key==='Enter') doScan() }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Form scan */}
+      <div className="card p-5 space-y-4">
+        <div className="font-display font-bold text-sm uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
+          Input Scan
+        </div>
+        <div>
+          <label className="label">ID Barcode / ID Kayu</label>
+          <input ref={inputRef} className="input font-mono text-lg" placeholder="Scan atau ketik ID…"
+            value={form.barcode} onChange={e=>setForm(f=>({...f,barcode:e.target.value.toUpperCase()}))}
+            onKeyDown={handleKey} autoComplete="off"/>
+          <div className="text-xs mt-1" style={{color:'var(--c-text3)'}}>Tekan Enter untuk proses scan</div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Aksi</label>
+            <div className="flex gap-2">
+              {['MASUK','KELUAR'].map(a=>(
+                <button key={a} onClick={()=>setForm(f=>({...f,aksi:a}))}
+                  className="flex-1 py-2.5 rounded-xl font-bold text-sm transition-all"
+                  style={{
+                    background: form.aksi===a ? (a==='MASUK'?'var(--c-success)':'var(--c-danger)') : 'var(--c-surface2)',
+                    color: form.aksi===a ? '#fff' : 'var(--c-text2)',
+                    border: `2px solid ${form.aksi===a?(a==='MASUK'?'var(--c-success)':'var(--c-danger)'):'var(--c-border)'}`,
+                  }}>{a}</button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="label">TPK</label>
+            <select className="input" value={form.kode_tpk} onChange={e=>setForm(f=>({...f,kode_tpk:e.target.value}))}>
+              {TPK_LIST.map(t=><option key={t}>{t}</option>)}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className="label">Petugas</label>
+          <input className="input" value={form.petugas} onChange={e=>setForm(f=>({...f,petugas:e.target.value}))}/>
+        </div>
+        <button onClick={doScan} disabled={loading||!form.barcode.trim()} className="btn btn-primary w-full">
+          {loading?<><RefreshCw size={14} className="animate-spin"/> Memproses…</>
+                  :<><Send size={14}/> Proses Scan {form.aksi}</>}
+        </button>
+      </div>
+
+      {/* Hasil scan */}
+      <div className="card p-5 flex flex-col">
+        <div className="font-display font-bold text-sm uppercase tracking-widest mb-4" style={{color:'var(--c-text2)'}}>
+          Hasil Scan
+        </div>
+        {!result ? (
+          <div className="flex-1 flex flex-col items-center justify-center py-12" style={{color:'var(--c-text3)'}}>
+            <QrCode size={48} className="mb-3 opacity-30"/>
+            <div className="text-sm">Scan barcode untuk melihat hasil</div>
+          </div>
+        ) : result.ok ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 p-4 rounded-xl"
+              style={{background:'var(--c-success-bg)',border:'1px solid #86efac'}}>
+              <CheckCircle2 size={28} style={{color:'var(--c-success)'}} className="flex-shrink-0"/>
+              <div>
+                <div className="font-bold" style={{color:'var(--c-success)'}}>
+                  Scan {result.aksi} berhasil
+                </div>
+                <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>{fmtTglJ(result.scan_at)}</div>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {[
+                ['ID Kayu',  result.id_kayu,   'var(--c-accent)'],
+                ['Jenis',    result.jenis,      'var(--c-text)'],
+                ['TPK',      result.kode_tpk,   'var(--c-text2)'],
+              ].map(([l,v,c])=>(
+                <div key={l} className="flex justify-between py-2" style={{borderBottom:'1px solid var(--c-border)'}}>
+                  <span className="text-sm" style={{color:'var(--c-text2)'}}>{l}</span>
+                  <span className="font-bold font-mono text-sm" style={{color:c}}>{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3 p-4 rounded-xl"
+            style={{background:'var(--c-danger-bg)',border:'1px solid #fca5a5'}}>
+            <XCircle size={28} style={{color:'var(--c-danger)'}} className="flex-shrink-0"/>
+            <div>
+              <div className="font-bold" style={{color:'var(--c-danger)'}}>Scan Gagal</div>
+              <div className="text-sm mt-0.5" style={{color:'var(--c-text2)'}}>{result.msg}</div>
+              {result.last_aksi && (
+                <div className="text-xs mt-1" style={{color:'var(--c-text3)'}}>Status terakhir: {result.last_aksi}</div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Format tanggal ringkas ────────────────────────────────
+const fmtTgl = s => {
+  if (!s) return '—'
+  try {
+    const d = new Date(s)
+    return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`
+  } catch { return s }
+}
+
+// ── Grid QR Cards (reusable) ─────────────────────────────
+function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onSimpanPending, saving }) {
+  const validCount = results.filter(r => r.qr_base64).length
+  const errorCount = results.filter(r => r.error).length
+  if (!results.length) return null
+  return (
+    <div className="space-y-3">
+      {/* Action bar */}
+      <div className="card p-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4 text-sm">
+          <span className="flex items-center gap-1.5 font-semibold" style={{color:'var(--c-success)'}}>
+            <CheckCircle2 size={15}/> {validCount} berhasil
+          </span>
+          {errorCount > 0 && (
+            <span className="flex items-center gap-1.5 font-semibold" style={{color:'var(--c-danger)'}}>
+              <XCircle size={15}/> {errorCount} tidak ditemukan
+            </span>
+          )}
+        </div>
+        {validCount > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onDownloadSemua} className="btn btn-secondary btn-sm">
+              <DownloadCloud size={13}/> Download Semua
+            </button>
+            {onSimpanPending && (
+              <button onClick={onSimpanPending} disabled={saving} className="btn btn-secondary btn-sm"
+                style={{color:'var(--c-accent)',borderColor:'var(--c-accent2)'}}>
+                {saving ? <><RefreshCw size={12} className="animate-spin"/> Menyimpan…</> : <><Save size={13}/> Simpan Pending</>}
+              </button>
+            )}
+            <button onClick={onKirimPenjualan} className="btn btn-primary btn-sm">
+              <ShoppingCart size={13}/> Kirim ke Penjualan
+            </button>
+          </div>
+        )}
+      </div>
+      {/* Grid kartu */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+        {results.map(item => (
+          <div key={item.id_kayu} className="card p-3 flex flex-col items-center gap-2"
+            style={{border: item.error ? '1px solid #fca5a5' : '1px solid var(--c-border)'}}>
+            {item.error ? (
+              <>
+                <div className="w-full h-24 rounded-lg flex items-center justify-center"
+                  style={{background:'var(--c-danger-bg)'}}>
+                  <XCircle size={28} style={{color:'var(--c-danger)',opacity:0.7}}/>
+                </div>
+                <div className="text-center w-full">
+                  <div className="font-mono font-bold text-xs truncate w-full" style={{color:'var(--c-danger)'}}>{item.id_kayu}</div>
+                  <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>{item.error}</div>
+                </div>
+              </>
+            ) : (
+              <>
+                <img src={item.qr_base64} alt={item.id_kayu} className="w-24 h-24 rounded-lg"
+                  style={{border:'2px solid var(--c-border)'}}/>
+                <div className="text-center w-full space-y-0.5">
+                  <div className="font-mono font-bold text-xs truncate" style={{color:'var(--c-accent)'}}>{item.id_kayu}</div>
+                  {item.batang?.id_barcode && (
+                    <div className="font-mono truncate" style={{color:'var(--c-text3)',fontSize:'10px'}}>{item.batang.id_barcode}</div>
+                  )}
+                  <div className="text-xs" style={{color:'var(--c-text2)'}}>{item.batang?.jenis||'—'}</div>
+                  <div className="text-xs font-mono" style={{color:'var(--c-text3)'}}>
+                    {item.batang?.volume_m3==null?'—':Number(item.batang.volume_m3).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})} m³
+                  </div>
+                  {item.batang?.status_baris && (
+                    <span style={{
+                      display:'inline-block',padding:'1px 7px',borderRadius:'99px',fontSize:'10px',fontWeight:700,
+                      background: item.batang.status_baris==='AKTIF'?'var(--c-success-bg)':
+                                  item.batang.status_baris==='TERJUAL'?'var(--c-accent3)':
+                                  item.batang.status_baris==='DIBUCKING'?'var(--c-warn-bg)':
+                                  'var(--c-danger-bg)',
+                      color: item.batang.status_baris==='AKTIF'?'var(--c-success)':
+                             item.batang.status_baris==='TERJUAL'?'var(--c-accent)':
+                             item.batang.status_baris==='DIBUCKING'?'var(--c-warn)':
+                             'var(--c-danger)'
+                    }}>
+                      {item.batang.status_baris}
+                    </span>
+                  )}
+                </div>
+                <button onClick={() => onDownloadOne(item)} className="btn btn-secondary btn-sm w-full text-xs py-1">
+                  <Download size={11}/> Simpan
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ── Panel Daftar Pending ──────────────────────────────────
+function PanelPending({ onRefresh, refreshSignal }) {
+  const navigate = useNavigate()
+  const [list,    setList]    = useState([])
+  const [loading, setLoading] = useState(true)
+  const [openId,  setOpenId]  = useState(null)   // batch yang dibuka
+  const [detail,  setDetail]  = useState(null)   // {batch, items}
+  const [loadDet, setLoadDet] = useState(false)
+  const [editId,  setEditId]  = useState(null)
+  const [editNama,setEditNama]= useState('')
+  const [konfirm, setKonfirm] = useState(null)   // id batch yang mau dihapus
+
+  const load = () => {
+    setLoading(true)
+    api.get('/qr/batch-pending').then(r=>setList(r.data)).catch(()=>{}).finally(()=>setLoading(false))
+  }
+  useEffect(() => { load() }, [refreshSignal])
+
+  const openDetail = async (id) => {
+    if (openId === id) { setOpenId(null); setDetail(null); return }
+    setOpenId(id); setDetail(null); setLoadDet(true)
+    try {
+      const {data} = await api.get(`/qr/batch-pending/${id}`)
+      setDetail(data)
+    } catch {} finally { setLoadDet(false) }
+  }
+
+  const downloadOne = (item) => {
+    if (!item.qr_base64) return
+    const a = document.createElement('a')
+    a.href = item.qr_base64; a.download = `QR_${item.id_kayu}.png`; a.click()
+  }
+  const downloadSemua = (items) => {
+    items.filter(r=>r.qr_base64).forEach((item,i) => setTimeout(()=>downloadOne(item), i*200))
+  }
+  const kirimPenjualan = async (batch) => {
+    const ids = (batch.ids_kayu || []).join('\n')
+    // Tandai terkirim
+    await api.post(`/qr/batch-pending/${batch.id}/kirim`).catch(()=>{})
+    sessionStorage.setItem('sipuhh_qr_ids', ids)
+    navigate('/penjualan')
+  }
+  const simpanNama = async (id) => {
+    await api.put(`/qr/batch-pending/${id}`, {nama: editNama}).catch(()=>{})
+    setEditId(null)
+    load()
+  }
+  const hapus = async (id) => {
+    await api.delete(`/qr/batch-pending/${id}`).catch(()=>{})
+    setKonfirm(null)
+    if (openId === id) { setOpenId(null); setDetail(null) }
+    load()
+  }
+
+  if (loading) return (
+    <div className="card p-6 text-center"><RefreshCw size={18} className="animate-spin mx-auto" style={{color:'var(--c-text3)'}}/></div>
+  )
+  if (!list.length) return (
+    <div className="card p-8 text-center" style={{color:'var(--c-text3)'}}>
+      <Clock size={36} className="mx-auto mb-2 opacity-20"/>
+      <div className="text-sm">Belum ada batch pending tersimpan</div>
+    </div>
+  )
+
+  return (
+    <div className="space-y-2">
+      {list.map(b => (
+        <div key={b.id} className="card overflow-hidden">
+          {/* Header baris */}
+          <div className="flex items-center gap-3 p-3 cursor-pointer select-none"
+            onClick={() => openDetail(b.id)}
+            style={{borderBottom: openId===b.id ? '1px solid var(--c-border)' : 'none'}}>
+            <div className="flex-1 min-w-0">
+              {editId===b.id ? (
+                <div className="flex items-center gap-2" onClick={e=>e.stopPropagation()}>
+                  <input className="input text-sm py-1 flex-1" value={editNama}
+                    onChange={e=>setEditNama(e.target.value)}
+                    onKeyDown={e=>e.key==='Enter'&&simpanNama(b.id)}
+                    autoFocus/>
+                  <button onClick={()=>simpanNama(b.id)} className="btn btn-primary btn-sm px-2"><Check size={13}/></button>
+                  <button onClick={()=>setEditId(null)} className="btn btn-secondary btn-sm px-2"><X size={13}/></button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm truncate" style={{color:'var(--c-text)'}}>{b.nama}</span>
+                  <button onClick={e=>{e.stopPropagation();setEditId(b.id);setEditNama(b.nama)}}
+                    className="p-1 rounded opacity-40 hover:opacity-100 flex-shrink-0" style={{color:'var(--c-text2)'}}>
+                    <Edit2 size={11}/>
+                  </button>
+                </div>
+              )}
+              <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>
+                {b.jumlah} ID · {fmtTgl(b.created_at)} · oleh {b.created_by_nama||'—'}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <span className="text-xs px-2 py-0.5 rounded-full font-bold"
+                style={{background:'var(--c-accent3)',color:'var(--c-accent)',border:'1px solid var(--c-accent2)'}}>
+                PENDING
+              </span>
+              {konfirm===b.id ? (
+                <div className="flex gap-1" onClick={e=>e.stopPropagation()}>
+                  <button onClick={()=>hapus(b.id)} className="btn btn-sm px-2"
+                    style={{background:'var(--c-danger)',color:'#fff'}}>Hapus</button>
+                  <button onClick={()=>setKonfirm(null)} className="btn btn-secondary btn-sm px-2">Batal</button>
+                </div>
+              ) : (
+                <button onClick={e=>{e.stopPropagation();setKonfirm(b.id)}}
+                  className="p-1.5 rounded-lg opacity-40 hover:opacity-100" style={{color:'var(--c-danger)'}}>
+                  <Trash2 size={14}/>
+                </button>
+              )}
+              {openId===b.id ? <ChevronUp size={16} style={{color:'var(--c-text3)'}}/> : <ChevronDown size={16} style={{color:'var(--c-text3)'}}/>}
+            </div>
+          </div>
+
+          {/* Detail yang dibuka */}
+          {openId===b.id && (
+            <div className="p-3 space-y-3">
+              {loadDet ? (
+                <div className="text-center py-6"><RefreshCw size={16} className="animate-spin mx-auto" style={{color:'var(--c-text3)'}}/></div>
+              ) : detail ? (
+                <QRGrid
+                  results={detail.items}
+                  onDownloadOne={downloadOne}
+                  onDownloadSemua={() => downloadSemua(detail.items)}
+                  onKirimPenjualan={() => kirimPenjualan(detail.batch)}
+                />
+              ) : null}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ── Tab Generate QR (Bulk) ───────────────────────────────
+function TabGenerateQR() {
+  const navigate  = useNavigate()
+  const [rawInput,  setRawInput]  = useState('')
+  const [results,   setResults]   = useState([])
+  const [loading,   setLoading]   = useState(false)
+  const [error,     setError]     = useState('')
+  const [saving,    setSaving]    = useState(false)
+  const [savedMsg,  setSavedMsg]  = useState('')
+  const [pendingRefresh, setPendingRefresh] = useState(0)
+
+  const parsedIds = rawInput.split(/[\n,;\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+  const uniqueIds = [...new Set(parsedIds)]
+
+  const handleGenerate = async () => {
+    if (!uniqueIds.length) return
+    setLoading(true); setError(''); setResults([]); setSavedMsg('')
+    try {
+      const {data} = await api.post('/qr/generate-batch', {ids: uniqueIds})
+      setResults(data)
+    } catch(e) {
+      setError(e.response?.data?.error || 'Gagal generate QR')
+    } finally { setLoading(false) }
+  }
+
+  const downloadOne = (item) => {
+    if (!item.qr_base64) return
+    const a = document.createElement('a')
+    a.href = item.qr_base64; a.download = `QR_${item.id_kayu}.png`; a.click()
+  }
+  const downloadSemua = () => {
+    results.filter(r=>r.qr_base64).forEach((item,i) => setTimeout(()=>downloadOne(item), i*200))
+  }
+  const kirimPenjualan = () => {
+    const ids = results.filter(r=>r.qr_base64).map(r=>r.id_kayu)
+    if (!ids.length) return
+    sessionStorage.setItem('sipuhh_qr_ids', ids.join('\n'))
+    navigate('/penjualan')
+  }
+  const simpanPending = async () => {
+    const ids = results.filter(r=>r.qr_base64).map(r=>r.id_kayu)
+    if (!ids.length) return
+    setSaving(true)
+    try {
+      await api.post('/qr/batch-pending', {ids})
+      setSavedMsg(`${ids.length} ID disimpan sebagai Pending`)
+      setResults([]); setRawInput('')
+      setPendingRefresh(v => v+1)
+    } catch(e) {
+      setError(e.response?.data?.error || 'Gagal menyimpan')
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Input panel */}
+      <div className="card p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="font-display font-bold text-sm uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
+            Generate QR Code — Massal
+          </div>
+          {uniqueIds.length > 0 && (
+            <span className="text-xs px-2.5 py-1 rounded-full font-bold"
+              style={{background:'var(--c-accent3)',color:'var(--c-accent)',border:'1px solid var(--c-accent2)'}}>
+              {uniqueIds.length} ID terdeteksi
+            </span>
+          )}
+        </div>
+        <div>
+          <label className="label">ID Kayu / ID Potongan / ID Stapel <span style={{color:'var(--c-text3)',fontWeight:400}}>(pisahkan dengan Enter, koma, atau spasi)</span></label>
+          <textarea className="input font-mono resize-none" rows={4}
+            placeholder={"Kayu: K448 A3166\nPotongan: K448.01 A3166.02\nStapel: SM260001"}
+            value={rawInput} onChange={e=>setRawInput(e.target.value.toUpperCase())}
+            style={{lineHeight:'1.6'}}/>
+        </div>
+        {error && (
+          <div className="text-sm px-3 py-2 rounded-xl flex items-center gap-2"
+            style={{background:'var(--c-danger-bg)',color:'var(--c-danger)'}}>
+            <AlertCircle size={14}/>{error}
+          </div>
+        )}
+        {savedMsg && (
+          <div className="text-sm px-3 py-2 rounded-xl flex items-center gap-2"
+            style={{background:'var(--c-success-bg)',color:'var(--c-success)'}}>
+            <CheckCircle2 size={14}/>{savedMsg}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button onClick={handleGenerate} disabled={loading||!uniqueIds.length} className="btn btn-primary flex-1">
+            {loading
+              ? <><RefreshCw size={14} className="animate-spin"/> Memuat…</>
+              : <><Layers size={14}/> Generate {uniqueIds.length>0?`${uniqueIds.length} QR`:'QR'}</>}
+          </button>
+          {results.length > 0 && (
+            <button onClick={()=>{setResults([]);setRawInput('');setSavedMsg('')}} className="btn btn-secondary px-3">
+              <X size={14}/>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Grid hasil generate */}
+      <QRGrid
+        results={results}
+        onDownloadOne={downloadOne}
+        onDownloadSemua={downloadSemua}
+        onKirimPenjualan={kirimPenjualan}
+        onSimpanPending={simpanPending}
+        saving={saving}
+      />
+
+      {/* Panel daftar pending */}
+      <div>
+        <div className="flex items-center gap-2 mb-2 px-1">
+          <Clock size={14} style={{color:'var(--c-text3)'}}/>
+          <span className="font-display font-bold text-sm uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
+            Batch Pending Tersimpan
+          </span>
+        </div>
+        <PanelPending refreshSignal={pendingRefresh}/>
+      </div>
+
+      {/* Empty state (hanya saat hasil kosong) */}
+      {results.length===0 && !loading && (
+        <div className="card p-8 text-center" style={{color:'var(--c-text3)'}}>
+          <QrCode size={40} className="mx-auto mb-2 opacity-20"/>
+          <div className="text-sm">Masukkan ID Kayu di atas lalu klik Generate</div>
+        </div>
+      )}
+    </div>
+  )
+}

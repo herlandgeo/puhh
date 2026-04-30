@@ -1,0 +1,140 @@
+"""
+app.py — SIPUHH v2 Flask Application
+PT. ITCI Kartika Utama
+"""
+
+import os
+from flask import Flask, jsonify, send_from_directory
+from flask_jwt_extended import JWTManager
+from flask_cors import CORS
+from dotenv import load_dotenv
+
+# Load .env
+load_dotenv()
+
+# ── Inisialisasi app ───────────────────────────────────────
+app = Flask(__name__, static_folder="../frontend/dist", static_url_path="")
+
+_secret = os.environ.get("SECRET_KEY", "")
+_jwt_secret = os.environ.get("JWT_SECRET_KEY", "")
+if not _secret or not _jwt_secret:
+    raise RuntimeError("SECRET_KEY dan JWT_SECRET_KEY wajib di-set di .env — jangan pakai default!")
+
+app.config.update(
+    SECRET_KEY            = _secret,
+    JWT_SECRET_KEY        = _jwt_secret,
+    JWT_ACCESS_TOKEN_EXPIRES  = __import__("datetime").timedelta(hours=8),
+    JWT_REFRESH_TOKEN_EXPIRES = __import__("datetime").timedelta(days=30),
+    JWT_TOKEN_LOCATION    = ["headers", "cookies"],
+    JWT_COOKIE_SECURE     = os.environ.get("JWT_COOKIE_SECURE", "false").lower() == "true",
+    JWT_COOKIE_CSRF_PROTECT = os.environ.get("JWT_CSRF_PROTECT", "false").lower() == "true",
+    MAX_CONTENT_LENGTH    = 50 * 1024 * 1024,  # 50MB upload
+)
+
+# ── Extensions ─────────────────────────────────────────────
+jwt  = JWTManager(app)
+cors_origins = os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
+CORS(app, resources={r"/api/*": {"origins": cors_origins}},
+     supports_credentials=True)
+
+from extensions import limiter
+limiter.init_app(app)
+
+# ── Database pool init ─────────────────────────────────────
+from database import init_pool
+with app.app_context():
+    try:
+        init_pool(os.environ.get("DATABASE_URL"))
+        app.logger.info("✓ PostgreSQL pool terhubung")
+    except Exception as e:
+        app.logger.error(f"✗ PostgreSQL gagal: {e}")
+
+# ── Register Blueprints ────────────────────────────────────
+from routes.auth      import bp_auth
+from routes.dashboard import bp_dashboard
+from routes.lhp       import bp_lhp
+from routes.penjualan import bp_penjualan
+from routes.laporan   import bp_laporan
+from routes.master    import bp_master
+from routes.qr        import bp_qr
+from routes.pengukuran import bp_pengukuran
+from routes.lhc        import bp_lhc
+from routes.customer      import bp_customer
+from routes.bucking       import bp_bucking
+from routes.email_laporan import bp_email
+from routes.template      import bp_template
+from routes.audit         import bp_audit
+from routes.admin         import bp_admin
+from routes.gis           import bp_gis
+from routes.stapel_meter  import bp_stapel
+from routes.penarikan     import bp_penarikan
+
+for bp in [bp_auth, bp_dashboard, bp_lhp, bp_penjualan,
+           bp_laporan, bp_master, bp_qr, bp_pengukuran, bp_lhc, bp_customer,
+           bp_bucking, bp_email, bp_template, bp_audit, bp_admin, bp_gis,
+           bp_stapel, bp_penarikan]:
+    app.register_blueprint(bp)
+
+# ── JWT error handlers ─────────────────────────────────────
+@jwt.unauthorized_loader
+def unauthorized(reason):
+    return jsonify({"error": "Token tidak ada", "detail": reason}), 401
+
+@jwt.invalid_token_loader
+def invalid_token(reason):
+    return jsonify({"error": "Token tidak valid", "detail": reason}), 401
+
+@jwt.expired_token_loader
+def expired_token(jwt_header, jwt_payload):
+    return jsonify({"error": "Token kedaluwarsa, silakan login ulang"}), 401
+
+# ── Health check ───────────────────────────────────────────
+@app.route("/api/ping")
+def ping():
+    from database import query
+    try:
+        r = query("SELECT COUNT(*) AS n FROM t_lhp_batang", one=True)
+        return jsonify({"status": "ok", "db": "PostgreSQL",
+                        "total_batang": r["n"], "version": "2.0"})
+    except Exception as e:
+        return jsonify({"status": "error", "detail": str(e)}), 500
+
+# ── Serve React SPA ────────────────────────────────────────
+@app.route("/", defaults={"path": ""})
+@app.route("/<path:path>")
+def serve_react(path):
+    dist = os.path.join(app.root_path, "../frontend/dist")
+    # Jika file static ada (js, css, assets), serve langsung
+    full = os.path.join(dist, path)
+    if path and os.path.exists(full):
+        return send_from_directory(dist, path)
+    # Semua route lain → index.html (React Router)
+    index = os.path.join(dist, "index.html")
+    if os.path.exists(index):
+        return send_from_directory(dist, "index.html")
+    # Development fallback
+    return jsonify({"status": "SIPUHH v2 Backend", "frontend": "belum di-build"}), 200
+
+# ── Run (development) ──────────────────────────────────────
+
+# ── Health Check ───────────────────────────────────────────
+@app.route("/api/health")
+def health_check():
+    from database import query
+    try:
+        r = query("SELECT 1 AS ok, NOW() AS ts, COUNT(*) AS batang FROM t_lhp_batang", one=True)
+        return jsonify({"status":"ok","db":"connected","batang":r["batang"],"ts":str(r["ts"])}), 200
+    except Exception as e:
+        return jsonify({"status":"error","db":str(e)}), 503
+
+@app.route("/api/version")
+def version():
+    return jsonify({"app":"SIPUHH","version":"2.0.0","company":"PT. ITCI Kartika Utama"})
+
+if __name__ == "__main__":
+    print("=" * 55)
+    print("  SIPUHH v2 — PT. ITCI Kartika Utama")
+    print("  http://localhost:5000")
+    print("=" * 55)
+    debug = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
+    app.run(debug=debug, host="0.0.0.0", port=5000)

@@ -1,0 +1,397 @@
+"""
+routes/customer.py — Master Customer + PO/Kontrak per customer
+"""
+from flask import Blueprint, jsonify, request
+from flask_jwt_extended import jwt_required
+from database import query, execute, execute_returning
+from utils.auth_helper import role_required
+
+bp_customer = Blueprint("customer", __name__, url_prefix="/api/customer")
+
+_EDITABLE = [
+    "nama_customer","no_iui","no_siup","no_npwp",
+    "no_kontrak","tgl_kontrak","tgl_kontrak_berakhir","nilai_kontrak",
+    "no_po","tgl_po","alamat","kota","provinsi",
+    "no_hp","no_fax","email","nama_pic","jabatan_pic","hp_pic",
+    "status","keterangan"
+]
+
+
+# ── LIST & DETAIL CUSTOMER ────────────────────────────────
+
+@bp_customer.route("", methods=["GET"])
+@jwt_required()
+def list_customer():
+    search = request.args.get("q","").strip()
+    status = request.args.get("status","Aktif")
+    where, params = [], []
+    if search:
+        where.append("(nama_customer ILIKE %s OR kode_customer ILIKE %s)")
+        params += [f"%{search}%"]*2
+    if status and status != "semua":
+        where.append("status=%s"); params.append(status)
+    w = ("WHERE "+" AND ".join(where)) if where else ""
+    rows = query(f"SELECT * FROM m_customer {w} ORDER BY nama_customer", params)
+    return jsonify(rows)
+
+
+@bp_customer.route("/<int:id_cust>", methods=["GET"])
+@jwt_required()
+def detail_customer(id_cust):
+    c = query("SELECT * FROM m_customer WHERE id=%s", (id_cust,), one=True)
+    if not c: return jsonify({"error":"Tidak ditemukan"}), 404
+    return jsonify(c)
+
+
+# ── REKAP PO ─────────────────────────────────────────────
+
+@bp_customer.route("/<int:id_cust>/rekap_po", methods=["GET"])
+@jwt_required()
+def rekap_po_customer(id_cust):
+    """Rekapitulasi volume penjualan per No. PO/Kontrak dari tabel m_customer_po."""
+    c = query("SELECT id, nama_customer FROM m_customer WHERE id=%s", (id_cust,), one=True)
+    if not c: return jsonify({"error":"Tidak ditemukan"}), 404
+
+    # Ambil daftar PO yang terdaftar untuk customer ini
+    pos = query("""
+        SELECT id, no_po_kontrak, volume_meranti_m3, volume_rc_m3,
+               volume_stapel_meranti_m3, volume_stapel_rc_m3,
+               tgl_mulai, tgl_berakhir, status, keterangan
+        FROM m_customer_po WHERE id_customer=%s ORDER BY created_at
+    """, (id_cust,))
+
+    def _pct(vol, kontrak):
+        if not kontrak or not vol: return None
+        return round(float(vol) / float(kontrak) * 100, 1)
+
+    def _warn(pct, status_po):
+        if status_po == 'Nonaktif': return "selesai"
+        if pct is None: return None
+        if pct >= 90:   return "kritis"
+        if pct >= 75:   return "hampir"
+        return None
+
+    result = []
+    total_meranti = 0.0
+    total_rc      = 0.0
+
+    for po in pos:
+        # Hitung volume terjual yang cocok dengan no_po_kontrak ini
+        sold = query("""
+            SELECT
+                COUNT(DISTINCT p.no_skshhk)                              AS jml_skshhk,
+                COUNT(*)                                                  AS batang,
+                ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)        AS volume_total,
+                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4) AS volume_meranti,
+                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4)      AS volume_rc
+            FROM t_penjualan p
+            LEFT JOIN t_lhp_batang l  ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
+            LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
+            LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk
+            WHERE LOWER(TRIM(p.pembeli))      = LOWER(TRIM(%s))
+              AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM(%s))
+        """, (c["nama_customer"], po["no_po_kontrak"]), one=True)
+
+        sold_stapel = query("""
+            SELECT
+                ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%%meranti%%'),0)::numeric,4) AS volume_stapel_meranti,
+                ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis NOT ILIKE '%%meranti%%'),0)::numeric,4) AS volume_stapel_rc,
+                ROUND(COALESCE(SUM(ps.volume),0)::numeric,4) AS volume_stapel
+            FROM t_penjualan_stapel ps
+            WHERE (
+                (ps.id_customer = %s AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM(%s)))
+                OR
+                (ps.id_customer IS NULL
+                 AND LOWER(TRIM(ps.tujuan)) = LOWER(TRIM(%s))
+                 AND LOWER(TRIM(ps.no_po))  = LOWER(TRIM(%s)))
+            )
+        """, (id_cust, po["no_po_kontrak"], c["nama_customer"], po["no_po_kontrak"]), one=True)
+
+        vm  = float(sold["volume_meranti"] or 0)
+        vr  = float(sold["volume_rc"]      or 0)
+        vsm = float(sold_stapel["volume_stapel_meranti"] or 0)
+        vsr = float(sold_stapel["volume_stapel_rc"]      or 0)
+        vs  = float(sold_stapel["volume_stapel"]         or 0)
+        total_meranti += vm
+        total_rc      += vr
+
+        pct_m  = _pct(vm,  po["volume_meranti_m3"])
+        pct_r  = _pct(vr,  po["volume_rc_m3"])
+        pct_sm = _pct(vsm, po["volume_stapel_meranti_m3"])
+        pct_sr = _pct(vsr, po["volume_stapel_rc_m3"])
+        st     = po["status"]
+
+        result.append({
+            "id":             po["id"],
+            "no_po_kontrak":  po["no_po_kontrak"],
+            "status_po":      st,
+            "tgl_mulai":      str(po["tgl_mulai"])    if po["tgl_mulai"]    else None,
+            "tgl_berakhir":   str(po["tgl_berakhir"]) if po["tgl_berakhir"] else None,
+            "keterangan":     po["keterangan"],
+            "volume_kontrak_meranti":        float(po["volume_meranti_m3"])         if po["volume_meranti_m3"]         else None,
+            "volume_kontrak_rc":             float(po["volume_rc_m3"])              if po["volume_rc_m3"]              else None,
+            "volume_kontrak_stapel_meranti": float(po["volume_stapel_meranti_m3"])  if po["volume_stapel_meranti_m3"]  else None,
+            "volume_kontrak_stapel_rc":      float(po["volume_stapel_rc_m3"])       if po["volume_stapel_rc_m3"]       else None,
+            "jml_skshhk":     sold["jml_skshhk"],
+            "batang":         sold["batang"],
+            "volume_meranti": vm,
+            "volume_rc":      vr,
+            "volume_stapel_meranti": vsm,
+            "volume_stapel_rc":      vsr,
+            "volume_stapel":  vs,
+            "pct_meranti":    pct_m,  "warning_meranti":        _warn(pct_m,  st),
+            "pct_rc":         pct_r,  "warning_rc":             _warn(pct_r,  st),
+            "pct_stapel_meranti": pct_sm, "warning_stapel_meranti": _warn(pct_sm, st),
+            "pct_stapel_rc":      pct_sr, "warning_stapel_rc":      _warn(pct_sr, st),
+        })
+
+    return jsonify({
+        "total_meranti": round(total_meranti, 4),
+        "total_rc":      round(total_rc, 4),
+        "per_po":        result,
+    })
+
+
+# ── CRUD PO/KONTRAK ───────────────────────────────────────
+
+@bp_customer.route("/<int:id_cust>/po", methods=["GET"])
+@jwt_required()
+def list_po(id_cust):
+    rows = query("""
+        SELECT * FROM m_customer_po WHERE id_customer=%s ORDER BY created_at
+    """, (id_cust,))
+    return jsonify(rows)
+
+
+@bp_customer.route("/<int:id_cust>/po", methods=["POST"])
+@jwt_required()
+@role_required("admin")
+def tambah_po(id_cust):
+    if not query("SELECT 1 FROM m_customer WHERE id=%s",(id_cust,),one=True):
+        return jsonify({"error":"Customer tidak ditemukan"}), 404
+    d = request.get_json() or {}
+    if not d.get("no_po_kontrak"):
+        return jsonify({"error":"No. PO/Kontrak wajib diisi"}), 400
+    r = execute_returning("""
+        INSERT INTO m_customer_po
+          (id_customer, no_po_kontrak, volume_meranti_m3, volume_rc_m3,
+           volume_stapel_meranti_m3, volume_stapel_rc_m3,
+           tgl_mulai, tgl_berakhir, status, keterangan)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (
+        id_cust,
+        d["no_po_kontrak"],
+        d.get("volume_meranti_m3")         or None,
+        d.get("volume_rc_m3")              or None,
+        d.get("volume_stapel_meranti_m3")  or None,
+        d.get("volume_stapel_rc_m3")       or None,
+        d.get("tgl_mulai")                 or None,
+        d.get("tgl_berakhir")              or None,
+        d.get("status","Aktif"),
+        d.get("keterangan"),
+    ))
+    return jsonify({"ok":True,"data":r}), 201
+
+
+@bp_customer.route("/<int:id_cust>/po/<int:po_id>", methods=["PUT"])
+@jwt_required()
+@role_required("superadmin")
+def edit_po(id_cust, po_id):
+    if not query("SELECT 1 FROM m_customer_po WHERE id=%s AND id_customer=%s",(po_id,id_cust),one=True):
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    d = request.get_json() or {}
+    fields = ["no_po_kontrak","volume_meranti_m3","volume_rc_m3",
+              "volume_stapel_meranti_m3","volume_stapel_rc_m3",
+              "tgl_mulai","tgl_berakhir","status","keterangan"]
+    sets, vals = [], []
+    for f in fields:
+        if f in d:
+            sets.append(f"{f}=%s")
+            vals.append(d[f] if d[f] != "" else None)
+    if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
+    sets.append("updated_at=NOW()")
+    vals.append(po_id)
+    execute(f"UPDATE m_customer_po SET {','.join(sets)} WHERE id=%s", vals)
+    return jsonify({"ok":True,"data":query("SELECT * FROM m_customer_po WHERE id=%s",(po_id,),one=True)})
+
+
+@bp_customer.route("/<int:id_cust>/po/<int:po_id>", methods=["DELETE"])
+@jwt_required()
+@role_required("superadmin")
+def delete_po(id_cust, po_id):
+    if not query("SELECT 1 FROM m_customer_po WHERE id=%s AND id_customer=%s",(po_id,id_cust),one=True):
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    execute("DELETE FROM m_customer_po WHERE id=%s", (po_id,))
+    return jsonify({"ok":True})
+
+
+# ── CRUD CUSTOMER ─────────────────────────────────────────
+
+@bp_customer.route("", methods=["POST"])
+@jwt_required()
+@role_required("admin")
+def tambah_customer():
+    d = request.get_json() or {}
+    for f,l in [("kode_customer","Kode Customer"),("nama_customer","Nama Customer")]:
+        if not d.get(f): return jsonify({"error":f"{l} wajib diisi"}), 400
+    if query("SELECT 1 FROM m_customer WHERE kode_customer=%s",(d["kode_customer"],),one=True):
+        return jsonify({"error":"Kode customer sudah ada"}), 409
+    r = execute_returning("""
+        INSERT INTO m_customer
+          (kode_customer, nama_customer, no_iui, no_siup, no_npwp,
+           no_kontrak, tgl_kontrak, tgl_kontrak_berakhir, nilai_kontrak,
+           no_po, tgl_po, alamat, kota, provinsi,
+           no_hp, no_fax, email, nama_pic, jabatan_pic, hp_pic,
+           status, keterangan)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        RETURNING *
+    """, (
+        d["kode_customer"], d["nama_customer"],
+        d.get("no_iui"), d.get("no_siup"), d.get("no_npwp"),
+        d.get("no_kontrak"), d.get("tgl_kontrak") or None,
+        d.get("tgl_kontrak_berakhir") or None, d.get("nilai_kontrak") or None,
+        d.get("no_po"), d.get("tgl_po") or None,
+        d.get("alamat"), d.get("kota"), d.get("provinsi"),
+        d.get("no_hp"), d.get("no_fax"), d.get("email"),
+        d.get("nama_pic"), d.get("jabatan_pic"), d.get("hp_pic"),
+        d.get("status","Aktif"), d.get("keterangan"),
+    ))
+    return jsonify({"ok":True,"data":r}), 201
+
+
+@bp_customer.route("/<int:id_cust>", methods=["PUT"])
+@jwt_required()
+@role_required("superadmin")
+def edit_customer(id_cust):
+    d = request.get_json() or {}
+    if not query("SELECT 1 FROM m_customer WHERE id=%s",(id_cust,),one=True):
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    sets, vals = [], []
+    for f in _EDITABLE:
+        if f in d:
+            sets.append(f"{f}=%s")
+            vals.append(d[f] if d[f] != "" else None)
+    if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
+    sets.append("updated_at=NOW()")
+    vals.append(id_cust)
+    execute(f"UPDATE m_customer SET {','.join(sets)} WHERE id=%s", vals)
+    return jsonify({"ok":True,"data":query("SELECT * FROM m_customer WHERE id=%s",(id_cust,),one=True)})
+
+
+@bp_customer.route("/<int:id_cust>", methods=["DELETE"])
+@jwt_required()
+@role_required("superadmin")
+def delete_customer(id_cust):
+    c = query("SELECT nama_customer FROM m_customer WHERE id=%s",(id_cust,),one=True)
+    if not c: return jsonify({"error":"Tidak ditemukan"}), 404
+    has_tx = query("SELECT 1 FROM t_penjualan WHERE LOWER(TRIM(pembeli))=LOWER(TRIM(%s)) LIMIT 1",
+                   (c["nama_customer"],), one=True)
+    if has_tx:
+        execute("UPDATE m_customer SET status='Nonaktif',updated_at=NOW() WHERE id=%s",(id_cust,))
+        return jsonify({"ok":True,"pesan":"Dinonaktifkan (ada transaksi penjualan)"})
+    execute("DELETE FROM m_customer WHERE id=%s",(id_cust,))
+    return jsonify({"ok":True})
+
+
+@bp_customer.route("/dropdown", methods=["GET"])
+@jwt_required()
+def dropdown():
+    rows = query("""
+        SELECT
+            c.id AS value,
+            c.nama_customer AS label,
+            c.kode_customer,
+            c.no_iui,
+            c.no_kontrak,
+            c.no_po,
+            COALESCE(
+                json_agg(
+                    json_build_object('id', p.id, 'no', p.no_po_kontrak,
+                                      'tgl_mulai', p.tgl_mulai, 'tgl_berakhir', p.tgl_berakhir,
+                                      'status', p.status)
+                    ORDER BY p.created_at
+                ) FILTER (WHERE p.id IS NOT NULL),
+                '[]'::json
+            ) AS po_list,
+            COALESCE(
+                (SELECT json_agg(
+                    json_build_object('id', l.id, 'jenis', l.jenis,
+                                      'label', l.label, 'nilai', l.nilai,
+                                      'urutan', l.urutan)
+                    ORDER BY l.jenis, l.urutan, l.id
+                ) FROM m_customer_lokasi l
+                WHERE l.id_customer = c.id AND l.aktif = TRUE),
+                '[]'::json
+            ) AS lokasi_list
+        FROM m_customer c
+        LEFT JOIN m_customer_po p ON p.id_customer = c.id AND p.status = 'Aktif'
+        WHERE c.status = 'Aktif'
+        GROUP BY c.id
+        ORDER BY c.nama_customer
+    """)
+    return jsonify(rows)
+
+
+# ── CRUD LOKASI per CUSTOMER ──────────────────────────────
+
+@bp_customer.route("/<int:id_cust>/lokasi", methods=["GET"])
+@jwt_required()
+def list_lokasi(id_cust):
+    rows = query(
+        "SELECT * FROM m_customer_lokasi WHERE id_customer=%s ORDER BY jenis, urutan, id",
+        (id_cust,)
+    )
+    return jsonify(rows)
+
+
+@bp_customer.route("/<int:id_cust>/lokasi", methods=["POST"])
+@jwt_required()
+@role_required("admin")
+def tambah_lokasi(id_cust):
+    if not query("SELECT 1 FROM m_customer WHERE id=%s", (id_cust,), one=True):
+        return jsonify({"error": "Customer tidak ditemukan"}), 404
+    d = request.get_json() or {}
+    if not d.get("jenis") or d["jenis"] not in ("alamat", "lokasi_bongkar", "tujuan"):
+        return jsonify({"error": "Jenis harus: alamat / lokasi_bongkar / tujuan"}), 400
+    if not d.get("label") or not d.get("nilai"):
+        return jsonify({"error": "Label dan Nilai wajib diisi"}), 400
+    r = execute_returning("""
+        INSERT INTO m_customer_lokasi (id_customer, jenis, label, nilai, urutan, aktif)
+        VALUES (%s,%s,%s,%s,%s,TRUE) RETURNING *
+    """, (id_cust, d["jenis"], d["label"], d["nilai"], int(d.get("urutan") or 0)))
+    return jsonify({"ok": True, "data": r}), 201
+
+
+@bp_customer.route("/<int:id_cust>/lokasi/<int:lok_id>", methods=["PUT"])
+@jwt_required()
+@role_required("superadmin")
+def edit_lokasi(id_cust, lok_id):
+    if not query("SELECT 1 FROM m_customer_lokasi WHERE id=%s AND id_customer=%s",
+                 (lok_id, id_cust), one=True):
+        return jsonify({"error": "Tidak ditemukan"}), 404
+    d = request.get_json() or {}
+    fields = ["jenis", "label", "nilai", "urutan", "aktif"]
+    sets, vals = [], []
+    for f in fields:
+        if f in d:
+            sets.append(f"{f}=%s")
+            vals.append(d[f] if d[f] != "" else None)
+    if not sets:
+        return jsonify({"error": "Tidak ada perubahan"}), 400
+    vals.append(lok_id)
+    execute(f"UPDATE m_customer_lokasi SET {','.join(sets)} WHERE id=%s", vals)
+    return jsonify({"ok": True, "data": query(
+        "SELECT * FROM m_customer_lokasi WHERE id=%s", (lok_id,), one=True)})
+
+
+@bp_customer.route("/<int:id_cust>/lokasi/<int:lok_id>", methods=["DELETE"])
+@jwt_required()
+@role_required("superadmin")
+def delete_lokasi(id_cust, lok_id):
+    if not query("SELECT 1 FROM m_customer_lokasi WHERE id=%s AND id_customer=%s",
+                 (lok_id, id_cust), one=True):
+        return jsonify({"error": "Tidak ditemukan"}), 404
+    execute("DELETE FROM m_customer_lokasi WHERE id=%s", (lok_id,))
+    return jsonify({"ok": True})

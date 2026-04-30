@@ -1,0 +1,353 @@
+"""
+routes/admin.py — Superadmin: Query Editor + Landing Config
+"""
+import os, re, io
+from flask import Blueprint, jsonify, request, send_from_directory
+from flask_jwt_extended import jwt_required, get_jwt_identity
+from database import query, execute, execute_returning
+from utils.auth_helper import role_required
+from werkzeug.utils import secure_filename
+
+bp_admin = Blueprint("admin", __name__, url_prefix="/api/admin")
+
+UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+ALLOWED_IMG   = {"jpg", "jpeg", "png", "webp", "gif"}
+ALLOWED_AUDIO = {"mp3", "ogg", "wav", "m4a"}
+
+def _ext(filename):
+    return filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+
+# ─────────────────────────────────────────────────────────
+# SERVE UPLOADS
+# ─────────────────────────────────────────────────────────
+@bp_admin.route("/uploads/<path:filename>", methods=["GET"])
+def serve_upload(filename):
+    return send_from_directory(UPLOAD_DIR, filename)
+
+
+# ─────────────────────────────────────────────────────────
+# LANDING CONFIG
+# ─────────────────────────────────────────────────────────
+@bp_admin.route("/landing-config", methods=["GET"])
+def landing_config():
+    rows = query("SELECT key, value FROM t_app_config WHERE key LIKE 'landing_%%'") or []
+    cfg  = {r["key"]: r["value"] for r in rows}
+    return jsonify({
+        "photo_url":     cfg.get("landing_photo_url", ""),
+        "audio_url":     cfg.get("landing_audio_url", ""),
+        "audio_enabled": cfg.get("landing_audio_enabled", "true") == "true",
+    })
+
+
+@bp_admin.route("/landing-photo", methods=["POST"])
+@jwt_required()
+@role_required("superadmin")
+def upload_landing_photo():
+    if "file" not in request.files:
+        return jsonify({"error": "File tidak ada"}), 400
+    f = request.files["file"]
+    if _ext(f.filename) not in ALLOWED_IMG:
+        return jsonify({"error": "Format gambar tidak didukung (jpg/png/webp/gif)"}), 400
+
+    filename = "landing_photo." + _ext(f.filename)
+    # Remove old photos with different extension
+    for fn in os.listdir(UPLOAD_DIR):
+        if fn.startswith("landing_photo."):
+            try: os.remove(os.path.join(UPLOAD_DIR, fn))
+            except: pass
+    f.save(os.path.join(UPLOAD_DIR, filename))
+
+    url = f"/api/admin/uploads/{filename}"
+    execute("UPDATE t_app_config SET value=%s, updated_at=NOW() WHERE key='landing_photo_url'", (url,))
+    return jsonify({"ok": True, "url": url})
+
+
+@bp_admin.route("/landing-audio", methods=["POST"])
+@jwt_required()
+@role_required("superadmin")
+def upload_landing_audio():
+    if "file" not in request.files:
+        return jsonify({"error": "File tidak ada"}), 400
+    f = request.files["file"]
+    if _ext(f.filename) not in ALLOWED_AUDIO:
+        return jsonify({"error": "Format audio tidak didukung (mp3/ogg/wav/m4a)"}), 400
+
+    filename = "landing_audio." + _ext(f.filename)
+    for fn in os.listdir(UPLOAD_DIR):
+        if fn.startswith("landing_audio."):
+            try: os.remove(os.path.join(UPLOAD_DIR, fn))
+            except: pass
+    f.save(os.path.join(UPLOAD_DIR, filename))
+
+    url = f"/api/admin/uploads/{filename}"
+    execute("UPDATE t_app_config SET value=%s, updated_at=NOW() WHERE key='landing_audio_url'", (url,))
+    return jsonify({"ok": True, "url": url})
+
+
+@bp_admin.route("/landing-audio-toggle", methods=["POST"])
+@jwt_required()
+@role_required("superadmin")
+def toggle_landing_audio():
+    enabled = (request.get_json() or {}).get("enabled", True)
+    execute("UPDATE t_app_config SET value=%s, updated_at=NOW() WHERE key='landing_audio_enabled'",
+            ("true" if enabled else "false",))
+    return jsonify({"ok": True, "enabled": enabled})
+
+
+# ─────────────────────────────────────────────────────────
+# QUERY EDITOR — Superadmin only, SELECT only
+# ─────────────────────────────────────────────────────────
+_FORBIDDEN = re.compile(
+    r"\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|EXEC|EXECUTE|"
+    r"COPY|VACUUM|ANALYZE|REINDEX|CLUSTER|COMMENT|RULE|TRIGGER|FUNCTION|PROCEDURE|"
+    r"SEQUENCE|SCHEMA|DATABASE|ROLE|USER|INDEX|VIEW|MATERIALIZED)\b",
+    re.IGNORECASE
+)
+
+def _safe_sql(sql: str) -> str | None:
+    """Return error message if SQL is unsafe, else None."""
+    s = sql.strip()
+    if not s:
+        return "Query kosong"
+    # Harus diawali SELECT
+    if not re.match(r"^\s*SELECT\b", s, re.IGNORECASE):
+        return "Hanya SELECT yang diizinkan"
+    if _FORBIDDEN.search(s):
+        return "Query mengandung kata kunci terlarang"
+    return None
+
+
+@bp_admin.route("/query", methods=["POST"])
+@jwt_required()
+@role_required("superadmin")
+def run_query():
+    d    = request.get_json() or {}
+    sql  = (d.get("sql") or "").strip()
+    limit = min(int(d.get("limit", 5000)), 10000)
+
+    err = _safe_sql(sql)
+    if err:
+        return jsonify({"error": err}), 400
+
+    # Tambahkan LIMIT jika belum ada
+    if not re.search(r"\bLIMIT\b", sql, re.IGNORECASE):
+        sql = f"{sql} LIMIT {limit}"
+
+    try:
+        rows = query(sql) or []
+        return jsonify({
+            "ok":    True,
+            "rows":  rows,
+            "count": len(rows),
+            "sql":   sql,
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@bp_admin.route("/query/export", methods=["POST"])
+@jwt_required()
+@role_required("superadmin")
+def export_query():
+    d      = request.get_json() or {}
+    sql    = (d.get("sql") or "").strip()
+    fmt    = d.get("format", "xlsx")  # xlsx | csv
+    limit  = min(int(d.get("limit", 50000)), 50000)
+
+    err = _safe_sql(sql)
+    if err:
+        return jsonify({"error": err}), 400
+
+    if not re.search(r"\bLIMIT\b", sql, re.IGNORECASE):
+        sql = f"{sql} LIMIT {limit}"
+
+    try:
+        rows = query(sql) or []
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+    if fmt == "csv":
+        import csv
+        buf = io.StringIO()
+        if rows:
+            writer = csv.DictWriter(buf, fieldnames=list(rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(rows)
+        from flask import Response
+        return Response(
+            buf.getvalue().encode("utf-8-sig"),
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=query_result.csv"}
+        )
+
+    # Default: xlsx
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import PatternFill, Font, Alignment
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Query Result"
+
+        if rows:
+            headers = list(rows[0].keys())
+            # Header row
+            hdr_fill = PatternFill("solid", fgColor="0D7A6E")
+            hdr_font = Font(name="Calibri", bold=True, color="FFFFFF", size=10)
+            for ci, h in enumerate(headers, 1):
+                c = ws.cell(row=1, column=ci, value=h)
+                c.fill = hdr_fill
+                c.font = hdr_font
+                c.alignment = Alignment(horizontal="center")
+
+            # Data rows
+            for ri, row in enumerate(rows, 2):
+                for ci, h in enumerate(headers, 1):
+                    ws.cell(row=ri, column=ci, value=row.get(h))
+
+            # Auto width
+            for ci, h in enumerate(headers, 1):
+                ws.column_dimensions[ws.cell(1, ci).column_letter].width = max(12, min(40, len(str(h))+4))
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        from flask import send_file
+        return send_file(buf,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            as_attachment=True, download_name="query_result.xlsx")
+    except ImportError:
+        return jsonify({"error": "openpyxl tidak terinstall"}), 500
+
+
+# ─────────────────────────────────────────────────────────
+# DAFTAR TABEL — untuk autocomplete query editor
+# ─────────────────────────────────────────────────────────
+@bp_admin.route("/tables", methods=["GET"])
+@jwt_required()
+@role_required("superadmin")
+def list_tables():
+    rows = query("""
+        SELECT table_name,
+               (SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_name = t.table_name AND table_schema='public') AS col_count
+        FROM information_schema.tables t
+        WHERE table_schema='public' AND table_type='BASE TABLE'
+        ORDER BY table_name
+    """) or []
+    cols = query("""
+        SELECT table_name, column_name, data_type
+        FROM information_schema.columns
+        WHERE table_schema='public'
+        ORDER BY table_name, ordinal_position
+    """) or []
+    col_map = {}
+    for c in cols:
+        col_map.setdefault(c["table_name"], []).append({
+            "name": c["column_name"], "type": c["data_type"]
+        })
+    return jsonify({
+        "tables": [{"name": r["table_name"], "col_count": r["col_count"],
+                    "columns": col_map.get(r["table_name"], [])} for r in rows]
+    })
+
+
+# ─────────────────────────────────────────────────────────
+# MANAJEMEN HAK AKSES (m_role_permission)
+# ─────────────────────────────────────────────────────────
+
+@bp_admin.route("/permissions", methods=["GET"])
+@jwt_required()
+@role_required("admin")
+def get_permissions():
+    rows = query("""
+        SELECT feature_key, feature_label, feature_group,
+               viewer, operator, admin_role, superadmin,
+               is_locked, lock_note
+        FROM m_role_permission
+        ORDER BY id
+    """)
+    return jsonify(rows or [])
+
+
+# ─────────────────────────────────────────────────────────
+# BACKUP DATA — export semua tabel ke ZIP berisi CSV
+# ─────────────────────────────────────────────────────────
+@bp_admin.route("/backup", methods=["GET"])
+@jwt_required()
+@role_required("admin")
+def backup_data():
+    import csv, datetime as dt, subprocess
+    from io import StringIO
+    from zipfile import ZipFile, ZIP_DEFLATED
+    from flask import send_file as _sf
+
+    tables = query("""
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema='public' AND table_type='BASE TABLE'
+        ORDER BY table_name
+    """) or []
+
+    today = dt.date.today().isoformat().replace("-", "")
+    db_url = os.environ.get("DATABASE_URL", "")
+
+    buf = io.BytesIO()
+    with ZipFile(buf, 'w', compression=ZIP_DEFLATED) as zf:
+        # ── CSV per tabel ──────────────────────────────────────
+        for tbl in tables:
+            tname = tbl["table_name"]
+            try:
+                rows = query(f'SELECT * FROM "{tname}" LIMIT 200000') or []
+            except Exception:
+                continue
+            if not rows:
+                continue
+            csv_buf = StringIO()
+            writer  = csv.DictWriter(csv_buf, fieldnames=list(rows[0].keys()))
+            writer.writeheader()
+            for r in rows:
+                writer.writerow({k: (str(v) if v is not None else '') for k, v in r.items()})
+            zf.writestr(f"csv/{tname}.csv", csv_buf.getvalue())
+
+        # ── SQL dump via pg_dump ───────────────────────────────
+        if db_url:
+            try:
+                result = subprocess.run(
+                    ["pg_dump", "--no-password", db_url],
+                    capture_output=True, timeout=120
+                )
+                if result.returncode == 0:
+                    zf.writestr(f"sipuhh_dump_{today}.sql", result.stdout)
+            except Exception:
+                pass
+
+    buf.seek(0)
+    return _sf(buf, as_attachment=True,
+               download_name=f"backup_sipuhh_{today}.zip",
+               mimetype="application/zip")
+
+
+@bp_admin.route("/permissions/<feature_key>", methods=["PUT"])
+@jwt_required()
+@role_required("superadmin")
+def update_permission(feature_key):
+    uid = int(get_jwt_identity())
+    row = query("SELECT * FROM m_role_permission WHERE feature_key=%s", (feature_key,), one=True)
+    if not row:
+        return jsonify({"error": "Feature tidak ditemukan"}), 404
+    if row.get("is_locked"):
+        return jsonify({"error": "Permission ini dikunci dan tidak dapat diubah"}), 403
+
+    d = request.get_json() or {}
+    sets, vals = [], []
+    for col in ("viewer", "operator", "admin_role", "superadmin"):
+        if col in d:
+            sets.append(f"{col}=%s")
+            vals.append(bool(d[col]))
+    if not sets:
+        return jsonify({"ok": True})
+    sets += ["updated_at=NOW()", "updated_by=%s"]
+    vals += [uid, feature_key]
+    execute(f"UPDATE m_role_permission SET {', '.join(sets)} WHERE feature_key=%s", vals)
+    return jsonify({"ok": True})

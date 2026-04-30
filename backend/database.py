@@ -1,0 +1,105 @@
+"""
+database.py — Koneksi PostgreSQL untuk SIPUHH v2
+Menggunakan psycopg2 dengan connection pool sederhana.
+"""
+
+import os
+import psycopg2
+import psycopg2.pool
+import psycopg2.extras
+from contextlib import contextmanager
+
+# Connection pool — min 2, max 20 koneksi
+_pool: psycopg2.pool.ThreadedConnectionPool = None
+
+def init_pool(database_url: str = None):
+    global _pool
+    url = database_url or os.environ["DATABASE_URL"]
+    _pool = psycopg2.pool.ThreadedConnectionPool(
+        minconn=2, maxconn=20, dsn=url
+    )
+    return _pool
+
+
+def get_pool():
+    global _pool
+    if _pool is None:
+        init_pool()
+    return _pool
+
+
+@contextmanager
+def get_conn():
+    """Context manager — ambil koneksi dari pool, kembalikan setelah selesai."""
+    pool = get_pool()
+    conn = pool.getconn()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        pool.putconn(conn)
+
+
+def query(sql: str, params=None, one: bool = False):
+    """Jalankan SELECT, kembalikan list dict atau satu dict."""
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(sql, params or ())
+        if one:
+            row = cur.fetchone()
+            return dict(row) if row else None
+        rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+
+def execute(sql: str, params=None):
+    """Jalankan INSERT/UPDATE/DELETE, kembalikan rowcount."""
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(sql, params or ())
+        return cur.rowcount
+
+
+def execute_returning(sql: str, params=None):
+    """Jalankan INSERT ... RETURNING, kembalikan dict row pertama."""
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(sql, params or ())
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def execute_many(sql: str, params_list: list):
+    """Bulk insert dengan executemany."""
+    with get_conn() as conn:
+        cur = conn.cursor()
+        psycopg2.extras.execute_batch(cur, sql, params_list, page_size=500)
+        return cur.rowcount
+
+
+@contextmanager
+def transaction():
+    """
+    Context manager untuk operasi multi-statement yang harus atomic.
+    Semua query di dalam blok ini berbagi satu koneksi dan satu transaksi.
+
+    Contoh pakai:
+        with transaction() as conn:
+            cur = conn.cursor()
+            cur.execute("INSERT ...")
+            cur.execute("UPDATE ...")
+        # commit otomatis di sini; rollback jika ada exception
+    """
+    pool = get_pool()
+    conn = pool.getconn()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        pool.putconn(conn)

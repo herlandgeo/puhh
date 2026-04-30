@@ -1,0 +1,84 @@
+import { createContext, useCallback, useContext, useState } from 'react'
+import { AlertTriangle, AlertCircle, Info } from 'lucide-react'
+
+const ConfirmCtx = createContext(null)
+
+const VARIANT = {
+  danger: { color: '#ef4444', bg: 'rgba(239,68,68,0.1)', icon: AlertTriangle, btn: 'bg-red-600 hover:bg-red-700 text-white' },
+  warn:   { color: '#f59e0b', bg: 'rgba(245,158,11,0.1)', icon: AlertCircle,   btn: 'bg-amber-600 hover:bg-amber-700 text-white' },
+  info:   { color: '#3b82f6', bg: 'rgba(59,130,246,0.1)', icon: Info,          btn: 'bg-blue-600 hover:bg-blue-700 text-white' },
+}
+
+export function ConfirmProvider({ children }) {
+  const [state, setState] = useState(null)
+
+  const confirm = useCallback((opts) => new Promise((resolve) => {
+    const o = typeof opts === 'string' ? { message: opts } : (opts || {})
+    setState({
+      title:       o.title       || 'Konfirmasi',
+      message:     o.message     || 'Anda yakin?',
+      confirmText: o.confirmText || 'Ya, Lanjutkan',
+      cancelText:  o.cancelText  || 'Batal',
+      variant:     o.variant     || 'danger',
+      resolve,
+    })
+  }), [])
+
+  const close = (val) => {
+    state?.resolve(val)
+    setState(null)
+  }
+
+  const v = VARIANT[state?.variant] || VARIANT.danger
+  const Icon = v.icon
+
+  return (
+    <ConfirmCtx.Provider value={confirm}>
+      {children}
+      {state && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+          onKeyDown={(e) => { if (e.key === 'Escape') close(false); if (e.key === 'Enter') close(true) }}
+          tabIndex={-1}
+          ref={el => el?.focus()}>
+          <div className="absolute inset-0 bg-black/70" onClick={() => close(false)} />
+          <div className="relative card w-full max-w-sm shadow-2xl overflow-hidden animate-in">
+            <div className="p-5">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+                  style={{ background: v.bg, color: v.color }}>
+                  <Icon size={20}/>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-display font-bold text-base mb-1" style={{ color: 'var(--c-text)' }}>
+                    {state.title}
+                  </h3>
+                  <p className="text-sm whitespace-pre-line" style={{ color: 'var(--c-text2)' }}>
+                    {state.message}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2 px-5 py-3 justify-end"
+              style={{ background: 'var(--c-surface2)', borderTop: '1px solid var(--c-border)' }}>
+              <button onClick={() => close(false)}
+                className="px-4 py-1.5 rounded text-sm font-medium border transition-colors"
+                style={{ borderColor: 'var(--c-border)', color: 'var(--c-text2)' }}>
+                {state.cancelText}
+              </button>
+              <button onClick={() => close(true)} autoFocus
+                className={`px-4 py-1.5 rounded text-sm font-semibold transition-colors ${v.btn}`}>
+                {state.confirmText}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ConfirmCtx.Provider>
+  )
+}
+
+export function useConfirm() {
+  const ctx = useContext(ConfirmCtx)
+  if (!ctx) throw new Error('useConfirm must be used inside <ConfirmProvider>')
+  return ctx
+}

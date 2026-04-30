@@ -1,0 +1,35 @@
+# ── Secrets & environment ─────────────────────────────────
+.env
+.aider*
+
+# ── Python ────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.venv/
+venv/
+*.bak
+*.bak_*
+
+# ── Node / Frontend build ─────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ── Logs & OS ─────────────────────────────────────────────
+*.log
+.DS_Store
+Thumbs.db
+
+# ── Docker volumes & local data ───────────────────────────
+backups/
+data/
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# ── Editor ────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp

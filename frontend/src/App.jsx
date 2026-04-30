@@ -1,0 +1,118 @@
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider, useAuth } from './hooks/useAuth.jsx'
+import { ConfirmProvider } from './components/ConfirmModal'
+import Layout               from './components/Layout'
+import LandingPage          from './pages/LandingPage'
+import LoginPage            from './pages/LoginPage'
+import Dashboard            from './pages/Dashboard'
+import LHCPage              from './pages/LHCPage'
+import PengukuranPage       from './pages/PengukuranPage'
+import LHPPage              from './pages/LHPPage'
+import PenjualanPage        from './pages/PenjualanPage'
+import LaporanPage          from './pages/LaporanPage'
+import ScanPage             from './pages/ScanPage'
+import MasterPage           from './pages/MasterPage'
+import CustomerPage         from './pages/CustomerPage'
+import UserPage             from './pages/UserPage'
+import AuditLogPage         from './pages/AuditLogPage'
+import QueryEditorPage      from './pages/QueryEditorPage'
+import LandingSettingsPage  from './pages/LandingSettingsPage'
+import PengaturanPage       from './pages/PengaturanPage'
+import MapPage              from './pages/MapPage'
+import StapelPage           from './pages/StapelPage'
+import PenarikanPage        from './pages/PenarikanPage'
+import Spinner              from './components/Spinner'
+
+function RolesRoute({ children, roles }) {
+  const { user, loading } = useAuth()
+  if (loading) return (
+    <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
+      <Spinner size={36} />
+    </div>
+  )
+  if (!user) return <Navigate to="/" replace />
+  if (!roles.includes(user.role)) return (
+    <div className="flex items-center justify-center text-center" style={{ minHeight: '60vh' }}>
+      <div>
+        <p className="font-display text-2xl font-bold" style={{ color: 'var(--c-danger)' }}>AKSES DITOLAK</p>
+        <p className="mt-2 text-sm" style={{ color: 'var(--c-text2)' }}>
+          Halaman ini hanya untuk <strong style={{ color: 'var(--c-text)' }}>Operator</strong> dan <strong style={{ color: 'var(--c-text)' }}>Superadmin</strong>.
+        </p>
+      </div>
+    </div>
+  )
+  return children
+}
+
+function ProtectedRoute({ children, minRole }) {
+  const { user, loading, hasRole } = useAuth()
+  if (loading) return (
+    <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
+      <Spinner size={36} />
+    </div>
+  )
+  if (!user) return <Navigate to="/" replace />
+  if (minRole && !hasRole(minRole)) return (
+    <div className="flex items-center justify-center text-center" style={{ minHeight: '60vh' }}>
+      <div>
+        <p className="font-display text-2xl font-bold" style={{ color: 'var(--c-danger)' }}>AKSES DITOLAK</p>
+        <p className="mt-2 text-sm" style={{ color: 'var(--c-text2)' }}>
+          Role minimal: <strong style={{ color: 'var(--c-text)' }}>{minRole}</strong>
+        </p>
+      </div>
+    </div>
+  )
+  return children
+}
+
+function AppRoutes() {
+  const { user, loading } = useAuth()
+
+  if (loading) return (
+    <div className="flex items-center justify-center" style={{ minHeight: '100vh', background: 'var(--c-bg)' }}>
+      <Spinner size={40} />
+    </div>
+  )
+
+  return (
+    <Routes>
+      {/* Landing page — selalu accessible (login maupun belum) */}
+      <Route path="/"      element={<LandingPage />} />
+      <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+
+      {/* App layout — hanya jika sudah login */}
+      <Route element={user ? <Layout /> : <Navigate to="/" replace />}>
+        <Route path="dashboard"        element={<Dashboard />} />
+        <Route path="lhc"              element={<LHCPage />} />
+        <Route path="pengukuran"       element={<PengukuranPage />} />
+        <Route path="lhp"              element={<LHPPage />} />
+        <Route path="penjualan"        element={<PenjualanPage />} />
+        <Route path="bucking"          element={<Navigate to="/lhp" replace />} />
+        <Route path="customer"         element={<ProtectedRoute minRole="operator"><CustomerPage /></ProtectedRoute>} />
+        <Route path="stapel"           element={<StapelPage />} />
+        <Route path="penarikan"        element={<ProtectedRoute minRole="viewer"><PenarikanPage /></ProtectedRoute>} />
+        <Route path="laporan"          element={<ProtectedRoute minRole="viewer"><LaporanPage /></ProtectedRoute>} />
+        <Route path="scan"             element={<RolesRoute roles={['operator','superadmin']}><ScanPage /></RolesRoute>} />
+        <Route path="map"              element={<MapPage />} />
+        <Route path="master"           element={<ProtectedRoute minRole="admin"><MasterPage /></ProtectedRoute>} />
+        <Route path="users"            element={<ProtectedRoute minRole="admin"><UserPage /></ProtectedRoute>} />
+        <Route path="audit-log"        element={<ProtectedRoute minRole="operator"><AuditLogPage /></ProtectedRoute>} />
+        <Route path="query-editor"     element={<ProtectedRoute minRole="superadmin"><QueryEditorPage /></ProtectedRoute>} />
+        <Route path="landing-settings" element={<ProtectedRoute minRole="superadmin"><LandingSettingsPage /></ProtectedRoute>} />
+        <Route path="pengaturan"       element={<ProtectedRoute minRole="admin"><PengaturanPage /></ProtectedRoute>} />
+      </Route>
+
+      <Route path="*" element={<Navigate to={user ? "/dashboard" : "/"} replace />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <ConfirmProvider>
+        <AppRoutes />
+      </ConfirmProvider>
+    </AuthProvider>
+  )
+}
