@@ -33,3 +33,7 @@ backend/uploads/*
 .vscode/
 .idea/
 *.swp
+
+# ── Binary templates (terlalu besar untuk HuggingFace) ────
+backend/templates/lmkb/*.xlsx
+scripts/*.pdf
