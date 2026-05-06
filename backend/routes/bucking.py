@@ -278,7 +278,7 @@ def export_bucking():
                b.no_urut_potongan, b.tanggal_bucking, b.panjang_m,
                b.diameter_pangkal_cm, b.diameter_ujung_cm, b.diameter_rata_cm,
                b.volume_m3, b.keterangan, b.status, b.created_at,
-               l.jenis, l.kelompok_jenis, l.kode_blok, l.petak
+               l.jenis, l.kelompok_jenis, l.kode_blok, l.petak, l.no_lhp
         FROM t_bucking b
         LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
         WHERE {w}
@@ -311,15 +311,15 @@ def export_bucking():
     ws.cell(row=2, column=1).font = Font(size=9, italic=True, color="666666")
     ws.cell(row=3, column=1, value=f"Total: {len(rows)} potongan")
     ws.cell(row=3, column=1).font = Font(size=9, color="444444")
-    ws.merge_cells("A1:R1")
-    ws.merge_cells("A2:R2")
-    ws.merge_cells("A3:R3")
+    ws.merge_cells("A1:S1")
+    ws.merge_cells("A2:S2")
+    ws.merge_cells("A3:S3")
     ws.row_dimensions[1].height = 20
     ws.row_dimensions[2].height = 14
     ws.row_dimensions[3].height = 14
 
     headers = [
-        "No", "ID Potongan", "Batang Induk", "ID Barcode",
+        "No", "ID Potongan", "Batang Induk", "No. LHP", "ID Barcode",
         "Jenis", "Kel. Jenis", "Blok / RKT", "Petak",
         "Tgl Bucking", "Urut",
         "Panjang (m)", "D.Pangkal (cm)", "D.Ujung (cm)", "D.Rata (cm)",
@@ -343,6 +343,7 @@ def export_bucking():
             i,
             r.get("id_potongan"),
             r.get("id_batang_induk"),
+            r.get("no_lhp") or "",
             r.get("id_barcode_potongan") or "",
             r.get("jenis") or "",
             r.get("kelompok_jenis") or "",
@@ -363,30 +364,30 @@ def export_bucking():
         for col, v in enumerate(vals, 1):
             cell = ws.cell(row=row_num, column=col, value=v)
             cell.border = thin
-            if col in (11, 12, 13, 14, 15):
+            if col in (12, 13, 14, 15, 16):
                 cell.alignment = Alignment(horizontal="right")
-            elif col in (1, 8, 9, 10):
+            elif col in (1, 9, 10, 11):
                 cell.alignment = Alignment(horizontal="center")
         # Highlight status
         st = r.get("status")
         if st in STATUS_FILL:
-            ws.cell(row=row_num, column=16).fill = STATUS_FILL[st]
-            ws.cell(row=row_num, column=16).alignment = Alignment(horizontal="center")
+            ws.cell(row=row_num, column=17).fill = STATUS_FILL[st]
+            ws.cell(row=row_num, column=17).alignment = Alignment(horizontal="center")
         # Bold volume
-        ws.cell(row=row_num, column=15).font = Font(bold=True)
+        ws.cell(row=row_num, column=16).font = Font(bold=True)
         ws.cell(row=row_num, column=2).font = Font(bold=True, color="0A7566")
 
     # Totals row
     total_vol = sum(float(r.get("volume_m3") or 0) for r in rows)
     tot_row = len(rows) + 6
     ws.cell(row=tot_row, column=1, value="TOTAL").font = Font(bold=True)
-    ws.cell(row=tot_row, column=15, value=round(total_vol, 4)).font = Font(bold=True)
-    for col in range(1, 19):
+    ws.cell(row=tot_row, column=16, value=round(total_vol, 4)).font = Font(bold=True)
+    for col in range(1, 20):
         ws.cell(row=tot_row, column=col).fill = PatternFill("solid", fgColor="E0F2F1")
         ws.cell(row=tot_row, column=col).border = thin
 
     # Column widths
-    col_widths = [5, 18, 14, 22, 18, 12, 18, 8, 13, 6, 11, 13, 11, 11, 12, 10, 25, 20]
+    col_widths = [5, 18, 14, 15, 22, 18, 12, 18, 8, 13, 6, 11, 13, 11, 11, 12, 10, 25, 20]
     for col_idx, cw in enumerate(col_widths, 1):
         ws.column_dimensions[ws.cell(row=5, column=col_idx).column_letter].width = cw
 

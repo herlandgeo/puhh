@@ -1717,7 +1717,8 @@ export default function PenjualanPage() {
       a.download = `penjualan_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
-    } catch { toast('Gagal export Excel', 'error') }
+      toast.success('File berhasil diunduh')
+    } catch { toast.error('Gagal export Excel') }
     finally  { setExporting(false) }
   }
 
@@ -1734,7 +1735,8 @@ export default function PenjualanPage() {
       a.download = `DaftarKayuBulat_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
-    } catch { toast('Gagal export Daftar Kayu Bulat', 'error') }
+      toast.success('File berhasil diunduh')
+    } catch { toast.error('Gagal export Daftar Kayu Bulat') }
     finally  { setExporting(false) }
   }
 

@@ -5,6 +5,7 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Truck,
+  WifiOff,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import api from '../utils/api'
@@ -309,7 +310,16 @@ export default function Layout() {
   const [showSearch,   setShowSearch]   = useState(false)
   const [showMobile,   setShowMobile]   = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
+  const [isOnline,     setIsOnline]     = useState(navigator.onLine)
   const userMenuRef = useRef()
+
+  useEffect(() => {
+    const goOn  = () => setIsOnline(true)
+    const goOff = () => setIsOnline(false)
+    window.addEventListener('online',  goOn)
+    window.addEventListener('offline', goOff)
+    return () => { window.removeEventListener('online', goOn); window.removeEventListener('offline', goOff) }
+  }, [])
 
   useEffect(() => {
     api.get('/dashboard/alert').then(r => {
@@ -340,8 +350,22 @@ export default function Layout() {
   return (
     <div style={{ background: 'var(--c-bg)' }}>
 
+      {/* ── Offline Banner ── */}
+      {!isOnline && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
+          background: '#b45309', color: '#fff',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          gap: 6, fontSize: 12, fontWeight: 600, padding: '5px 0',
+          letterSpacing: '0.04em',
+        }}>
+          <WifiOff size={13} />
+          OFFLINE — Menampilkan data cache terakhir. Penyimpanan diblokir hingga koneksi pulih.
+        </div>
+      )}
+
       {/* ── Top Navigation ── */}
-      <nav className="topnav">
+      <nav className="topnav" style={{ marginTop: !isOnline ? 30 : 0 }}>
         <div className="topnav-inner">
 
           {/* Logo / brand */}
@@ -477,7 +501,7 @@ export default function Layout() {
       </nav>
 
       {/* ── Page Content ── */}
-      <main style={{ paddingTop: 58, minHeight: '100vh' }}>
+      <main style={{ paddingTop: isOnline ? 58 : 88, minHeight: '100vh' }}>
         <div style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 20px' }}>
           <Outlet />
         </div>

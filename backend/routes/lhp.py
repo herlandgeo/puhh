@@ -923,9 +923,12 @@ def export_stok():
     """, pb)
 
     potongan_rows = query(f"""
-        SELECT b.id_potongan, b.id_batang_induk, b.panjang_m,
-               b.diameter_rata_cm, b.volume_m3, b.status, b.tanggal_bucking,
-               l.jenis, l.kelompok_jenis, l.kode_blok, l.no_lhp, l.kelompok_diameter
+        SELECT b.id_potongan, b.id_barcode_potongan, b.id_batang_induk,
+               b.no_urut_potongan, b.panjang_m,
+               b.diameter_pangkal_cm, b.diameter_ujung_cm, b.diameter_rata_cm,
+               b.volume_m3, b.status, b.tanggal_bucking, b.keterangan,
+               l.jenis, l.kelompok_jenis, l.kode_blok, l.petak,
+               l.no_lhp, l.no_pohon, l.kelompok_diameter, l.id_barcode AS barcode_induk
         FROM t_bucking b
         LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
         WHERE {" AND ".join(wp_c)}
@@ -1059,41 +1062,63 @@ def export_stok():
     # ── Sheet 2: Potongan Bucking ─────────────────────────
     ws2 = wb.create_sheet("Potongan Bucking")
     tv2_pre = round(sum(float(r.get("volume_m3") or 0) for r in potongan_rows), 4)
-    write_info(ws2, 12, "LAPORAN STOK KAYU BULAT — POTONGAN BUCKING",
+    write_info(ws2, 20, "LAPORAN STOK KAYU BULAT — POTONGAN BUCKING",
                f"{len(potongan_rows)} potongan  |  Volume : {tv2_pre} m³")
 
-    hdr2 = ["No","ID Potongan","Batang Induk","Jenis","Kel. Jenis","Blok","No. LHP","Tgl Bucking","Panjang (m)","D.Rata (cm)","Volume (m³)","Kel. Diam"]
+    hdr2 = [
+        "No", "ID Potongan", "ID Barcode", "No. Urut", "Batang Induk",
+        "No. LHP", "Blok", "Petak", "Jenis", "Kel. Jenis",
+        "No. Pohon", "Panjang (m)", "D.Pangkal (cm)", "D.Ujung (cm)", "D.Rata (cm)",
+        "Volume (m³)", "Kel. Diameter", "Status", "Tgl Bucking", "Keterangan",
+    ]
     for ci, h in enumerate(hdr2, 1):
         cell = ws2.cell(row=5, column=ci, value=h)
         cell.fill = H_FILL; cell.font = H_FONT
         cell.alignment = C_ALIGN; cell.border = thin
-    ws2.row_dimensions[5].height = 24
+    ws2.row_dimensions[5].height = 28
 
     for i, r in enumerate(potongan_rows, 1):
         blok_v = (r.get("kode_blok") or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
-        vals = [i, r.get("id_potongan"), r.get("id_batang_induk"), r.get("jenis") or "",
-                r.get("kelompok_jenis") or "", blok_v, r.get("no_lhp") or "",
-                str(r.get("tanggal_bucking") or ""),
-                r.get("panjang_m"), r.get("diameter_rata_cm"), r.get("volume_m3"),
-                r.get("kelompok_diameter") or ""]
+        vals = [
+            i,
+            r.get("id_potongan"),
+            r.get("id_barcode_potongan") or "",
+            r.get("no_urut_potongan"),
+            r.get("id_batang_induk"),
+            r.get("no_lhp") or "",
+            blok_v,
+            r.get("petak") or "",
+            r.get("jenis") or "",
+            r.get("kelompok_jenis") or "",
+            r.get("no_pohon") or "",
+            r.get("panjang_m"),
+            r.get("diameter_pangkal_cm"),
+            r.get("diameter_ujung_cm"),
+            r.get("diameter_rata_cm"),
+            r.get("volume_m3"),
+            r.get("kelompok_diameter") or "",
+            r.get("status") or "",
+            str(r.get("tanggal_bucking") or ""),
+            r.get("keterangan") or "",
+        ]
         rn = i + 5
         for ci, v in enumerate(vals, 1):
             cell = ws2.cell(row=rn, column=ci, value=v)
             cell.border = thin
-            if ci in (9, 10, 11): cell.alignment = Alignment(horizontal="right")
-            elif ci in (1,): cell.alignment = Alignment(horizontal="center")
+            if ci in (12, 13, 14, 15, 16): cell.alignment = Alignment(horizontal="right")
+            elif ci in (1, 4, 18):          cell.alignment = Alignment(horizontal="center")
         ws2.cell(row=rn, column=2).font = Font(bold=True, color="0A7566")
-        ws2.cell(row=rn, column=11).font = Font(bold=True)
+        ws2.cell(row=rn, column=16).font = Font(bold=True)
 
     tv2 = sum(float(r.get("volume_m3") or 0) for r in potongan_rows)
     tr2 = len(potongan_rows) + 6
     ws2.cell(row=tr2, column=1, value="TOTAL").font = Font(bold=True)
-    ws2.cell(row=tr2, column=11, value=round(tv2, 4)).font = Font(bold=True)
-    for c in range(1, 13):
+    ws2.cell(row=tr2, column=16, value=round(tv2, 4)).font = Font(bold=True)
+    for c in range(1, 21):
         ws2.cell(row=tr2, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws2.cell(row=tr2, column=c).border = thin
 
-    for ci, cw in enumerate([5,18,15,18,12,18,18,13,10,10,12,14], 1):
+    for ci, cw in enumerate([5,18,18,8,16,16,16,8,18,12,10,10,13,13,12,12,13,10,13,22], 1):
         ws2.column_dimensions[ws2.cell(row=5,column=ci).column_letter].width = cw
     ws2.freeze_panes = "A6"
 
@@ -1303,27 +1328,23 @@ def export_rekap_daftar():
                 COALESCE(no_lhp,'—') AS no_lhp,
                 tanggal_lhp,
                 COALESCE(kelompok_jenis,'—') AS kelompok_jenis,
-                SUM(CASE WHEN kelompok_diameter='10-19 cm' THEN 1 ELSE 0 END) AS b_10,
-                ROUND(SUM(CASE WHEN kelompok_diameter='10-19 cm'
+                SUM(CASE WHEN diameter_rata_cm >= 10 AND diameter_rata_cm < 20 THEN 1 ELSE 0 END) AS b_10,
+                ROUND(SUM(CASE WHEN diameter_rata_cm >= 10 AND diameter_rata_cm < 20
                     THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_10,
-                SUM(CASE WHEN kelompok_diameter='20-29 cm' THEN 1 ELSE 0 END) AS b_20,
-                ROUND(SUM(CASE WHEN kelompok_diameter='20-29 cm'
+                SUM(CASE WHEN diameter_rata_cm >= 20 AND diameter_rata_cm < 30 THEN 1 ELSE 0 END) AS b_20,
+                ROUND(SUM(CASE WHEN diameter_rata_cm >= 20 AND diameter_rata_cm < 30
                     THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_20,
-                SUM(CASE WHEN kelompok_diameter='30-39 cm' THEN 1 ELSE 0 END) AS b_30,
-                ROUND(SUM(CASE WHEN kelompok_diameter='30-39 cm'
+                SUM(CASE WHEN diameter_rata_cm >= 30 AND diameter_rata_cm < 40 THEN 1 ELSE 0 END) AS b_30,
+                ROUND(SUM(CASE WHEN diameter_rata_cm >= 30 AND diameter_rata_cm < 40
                     THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_30,
-                SUM(CASE WHEN kelompok_diameter='40-49 cm' THEN 1 ELSE 0 END) AS b_40,
-                ROUND(SUM(CASE WHEN kelompok_diameter='40-49 cm'
+                SUM(CASE WHEN diameter_rata_cm >= 40 AND diameter_rata_cm < 50 THEN 1 ELSE 0 END) AS b_40,
+                ROUND(SUM(CASE WHEN diameter_rata_cm >= 40 AND diameter_rata_cm < 50
                     THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_40,
-                SUM(CASE WHEN kelompok_diameter='50-59 cm' THEN 1 ELSE 0 END) AS b_50,
-                ROUND(SUM(CASE WHEN kelompok_diameter='50-59 cm'
+                SUM(CASE WHEN diameter_rata_cm >= 50 AND diameter_rata_cm < 60 THEN 1 ELSE 0 END) AS b_50,
+                ROUND(SUM(CASE WHEN diameter_rata_cm >= 50 AND diameter_rata_cm < 60
                     THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_50,
-                SUM(CASE WHEN kelompok_diameter NOT IN
-                    ('10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm')
-                    AND COALESCE(kelompok_diameter,'') != '' THEN 1 ELSE 0 END) AS b_60,
-                ROUND(SUM(CASE WHEN kelompok_diameter NOT IN
-                    ('10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm')
-                    AND COALESCE(kelompok_diameter,'') != ''
+                SUM(CASE WHEN diameter_rata_cm >= 60 THEN 1 ELSE 0 END) AS b_60,
+                ROUND(SUM(CASE WHEN diameter_rata_cm >= 60
                     THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_60,
                 COUNT(*) AS total_batang,
                 ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS total_volume

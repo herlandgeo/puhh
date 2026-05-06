@@ -282,6 +282,15 @@ def backup_data():
     from io import StringIO
     from zipfile import ZipFile, ZIP_DEFLATED
     from flask import send_file as _sf
+    from urllib.parse import urlparse, unquote
+
+    # Tabel besar (>50K rows) — batasi CSV agar tidak timeout
+    LARGE_TABLE_LIMIT = {
+        "t_lhc": 10000,
+        "t_lhc_backup": 0,      # skip
+        "audit_log": 5000,
+    }
+    DEFAULT_LIMIT = 50000
 
     tables = query("""
         SELECT table_name FROM information_schema.tables
@@ -289,20 +298,27 @@ def backup_data():
         ORDER BY table_name
     """) or []
 
-    today = dt.date.today().isoformat().replace("-", "")
+    today  = dt.date.today().isoformat().replace("-", "")
     db_url = os.environ.get("DATABASE_URL", "")
 
     buf = io.BytesIO()
     with ZipFile(buf, 'w', compression=ZIP_DEFLATED) as zf:
-        # ── CSV per tabel ──────────────────────────────────────
+        # ── Kumpulkan data sekaligus (CSV + SQLite pakai data yg sama) ─
+        import sqlite3
+        table_cache = {}
+
         for tbl in tables:
             tname = tbl["table_name"]
+            limit = LARGE_TABLE_LIMIT.get(tname, DEFAULT_LIMIT)
+            if limit == 0:
+                continue
             try:
-                rows = query(f'SELECT * FROM "{tname}" LIMIT 200000') or []
+                rows = query(f'SELECT * FROM "{tname}" LIMIT {limit}') or []
             except Exception:
                 continue
             if not rows:
                 continue
+            table_cache[tname] = rows
             csv_buf = StringIO()
             writer  = csv.DictWriter(csv_buf, fieldnames=list(rows[0].keys()))
             writer.writeheader()
@@ -310,14 +326,48 @@ def backup_data():
                 writer.writerow({k: (str(v) if v is not None else '') for k, v in r.items()})
             zf.writestr(f"csv/{tname}.csv", csv_buf.getvalue())
 
+        # ── SQLite .db (in-memory, serialize ke bytes) ────────
+        try:
+            sc = sqlite3.connect(':memory:')
+            for tname, rows in table_cache.items():
+                cols     = list(rows[0].keys())
+                col_defs = ', '.join(f'"{c}" TEXT' for c in cols)
+                sc.execute(f'CREATE TABLE "{tname}" ({col_defs})')
+                sc.executemany(
+                    f'INSERT INTO "{tname}" VALUES ({", ".join("?" * len(cols))})',
+                    [[str(v) if v is not None else None for v in r.values()] for r in rows],
+                )
+            sc.commit()
+            db_bytes = sc.serialize()   # Python 3.11+ — hasilkan binary .db
+            sc.close()
+            zf.writestr(f"sipuhh_data_{today}.db", db_bytes)
+        except Exception as _e:
+            import logging
+            logging.warning(f"SQLite backup gagal: {_e}")
+
         # ── SQL dump via pg_dump ───────────────────────────────
         if db_url:
             try:
+                # Decode URL untuk pg_dump (handle %40 → @, dll.)
+                parsed = urlparse(db_url)
+                pg_env = os.environ.copy()
+                pg_env["PGPASSWORD"] = unquote(parsed.password or "")
+                pg_env["PGSSLMODE"]  = "require"
+                pg_args = [
+                    "pg_dump",
+                    f"--host={parsed.hostname}",
+                    f"--port={parsed.port or 5432}",
+                    f"--username={unquote(parsed.username or '')}",
+                    f"--dbname={parsed.path.lstrip('/')}",
+                    "--no-password",
+                    "--data-only",
+                    "--no-privileges",
+                    "--no-owner",
+                ]
                 result = subprocess.run(
-                    ["pg_dump", "--no-password", db_url],
-                    capture_output=True, timeout=120
+                    pg_args, capture_output=True, timeout=240, env=pg_env
                 )
-                if result.returncode == 0:
+                if result.returncode == 0 and result.stdout:
                     zf.writestr(f"sipuhh_dump_{today}.sql", result.stdout)
             except Exception:
                 pass

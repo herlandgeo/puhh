@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sipuhh
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/ping
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # isi manual di Render dashboard
+      - key: SECRET_KEY
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: FLASK_ENV
+        value: production
+      - key: FONNTE_TOKEN
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://sipuhh.onrender.com

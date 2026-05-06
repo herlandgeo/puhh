@@ -908,6 +908,7 @@ function StokKayuPanel() {
       a.download = `stok_kayu_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
     } catch { toast.error('Gagal export stok') } finally { setExporting(false) }
   }
 
@@ -924,6 +925,7 @@ function StokKayuPanel() {
       a.download = `rekap_daftar_lhp_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
     } catch { toast.error('Gagal export rekap LHP') } finally { setExportingRekap(false) }
   }
 
@@ -1917,6 +1919,7 @@ export default function LHPPage() {
       a.download = `data_lhp_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
     } catch { toast.error('Gagal export data') } finally { setExporting(false) }
   }
 

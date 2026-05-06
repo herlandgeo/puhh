@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx'
 import { ConfirmProvider } from './components/ConfirmModal'
 import Layout               from './components/Layout'
@@ -22,6 +23,36 @@ import MapPage              from './pages/MapPage'
 import StapelPage           from './pages/StapelPage'
 import PenarikanPage        from './pages/PenarikanPage'
 import Spinner              from './components/Spinner'
+
+function DbOfflineBanner() {
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    fetch('/api/health')
+      .then(r => r.json())
+      .then(d => { if (!d.db) setShow(true) })
+      .catch(() => setShow(true))
+  }, [])
+  if (!show) return null
+  return (
+    <div style={{
+      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
+      background: '#b91c1c', color: '#fff',
+      padding: '10px 16px', fontSize: '13px',
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    }}>
+      <span>
+        ⚠ Tidak dapat terhubung ke database — pastikan internet aktif, lalu tutup dan buka ulang aplikasi.
+      </span>
+      <button
+        onClick={() => window.location.reload()}
+        style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.4)',
+          color: '#fff', padding: '3px 10px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}
+      >
+        Coba Lagi
+      </button>
+    </div>
+  )
+}
 
 function RolesRoute({ children, roles }) {
   const { user, loading } = useAuth()
@@ -111,6 +142,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ConfirmProvider>
+        <DbOfflineBanner />
         <AppRoutes />
       </ConfirmProvider>
     </AuthProvider>

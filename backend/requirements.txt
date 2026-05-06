@@ -17,3 +17,4 @@ docxtpl==0.20.2
 htmldocx==0.0.6
 mammoth==1.9.0
 pyshp==2.3.1
+psutil==6.1.1

@@ -1,0 +1,113 @@
+use std::net::TcpStream;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::Manager;
+use tauri_plugin_shell::{process::CommandChild, ShellExt};
+
+static SIDECAR: Mutex<Option<CommandChild>> = Mutex::new(None);
+
+fn wait_for_port(port: u16, timeout_secs: u64) -> bool {
+    let addr = format!("127.0.0.1:{}", port);
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    while Instant::now() < deadline {
+        if TcpStream::connect(&addr).is_ok() {
+            std::thread::sleep(Duration::from_millis(800));
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    false
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .setup(|app| {
+            let (_rx, child) = app
+                .shell()
+                .sidecar("sipuhh-backend")
+                .expect("sipuhh-backend sidecar tidak ditemukan")
+                .spawn()
+                .expect("Gagal menjalankan sipuhh-backend");
+
+            *SIDECAR.lock().unwrap() = Some(child);
+
+            // Tampilkan splash loading sebelum Flask siap
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.eval(concat!(
+                    "document.documentElement.style.background='#1E3A5F';",
+                    "document.body.style.cssText='margin:0;background:#1E3A5F;",
+                        "display:flex;align-items:center;justify-content:center;",
+                        "height:100vh;font-family:sans-serif;color:#fff;flex-direction:column;';",
+                    "document.body.innerHTML='",
+                        "<div style=\"text-align:center\">",
+                            "<div style=\"font-size:64px;font-weight:900;letter-spacing:4px;color:#fff\">PUHH</div>",
+                            "<div style=\"font-size:13px;color:#90caf9;margin-top:4px;letter-spacing:2px\">",
+                                "PENATAUSAHAAN HASIL HUTAN",
+                            "</div>",
+                            "<div style=\"font-size:11px;color:#64b5f6;margin-top:2px\">",
+                                "PT. ITCI KARTIKA UTAMA",
+                            "</div>",
+                            "<div style=\"margin-top:32px;width:40px;height:40px;border:3px solid #90caf9;",
+                                "border-top-color:#fff;border-radius:50%;animation:spin 0.8s linear infinite;",
+                                "display:inline-block\"></div>",
+                            "<style>@keyframes spin{to{transform:rotate(360deg)}}</style>",
+                            "<div style=\"font-size:10px;color:#64b5f6;margin-top:48px\">",
+                                "powered by Herlan",
+                            "</div>",
+                        "</div>",
+                    "';"
+                ));
+                let _ = window.show();
+            }
+
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                if wait_for_port(5000, 60) {
+                    if let Some(window) = handle.get_webview_window("main") {
+                        // Timestamp di URL bypass service worker precache lama
+                        let ts = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs();
+                        let _ = window.eval(&format!(
+                            "window.location.href='http://127.0.0.1:5000?_t={ts}'"
+                        ));
+                        let _ = window.set_focus();
+                    }
+                } else {
+                    // Flask gagal connect ke Supabase atau port konflik
+                    if let Some(window) = handle.get_webview_window("main") {
+                        let _ = window.eval(concat!(
+                            "document.documentElement.style.background='#fff';",
+                            "document.body.style.cssText='margin:0;font-family:sans-serif;",
+                                "display:flex;align-items:center;justify-content:center;height:100vh;';",
+                            "document.body.innerHTML='",
+                                "<div style=\"text-align:center;padding:40px\">",
+                                    "<div style=\"font-size:48px\">&#9888;</div>",
+                                    "<h2 style=\"color:#c0392b;margin:8px 0\">Backend Gagal Start</h2>",
+                                    "<p style=\"color:#555\">Pastikan koneksi internet aktif.</p>",
+                                    "<p style=\"color:#555\">Tutup semua jendela PUHH lalu buka ulang.</p>",
+                                    "<div style=\"font-size:10px;color:#aaa;margin-top:32px\">powered by Herlan</div>",
+                                "</div>",
+                            "';"
+                        ));
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .on_window_event(|_window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Ok(mut guard) = SIDECAR.lock() {
+                    if let Some(child) = guard.take() {
+                        let _ = child.kill();
+                    }
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error saat menjalankan aplikasi SIPUHH");
+}

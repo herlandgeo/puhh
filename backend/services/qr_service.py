@@ -21,7 +21,7 @@ def buat_qr_png(data: str, size: int = 300) -> bytes:
     """
     try:
         import qrcode
-        from qrcode.image.pure import PyPNGImage
+        from qrcode.image.pil import PilImage
         qr = qrcode.QRCode(
             version=None,
             error_correction=qrcode.constants.ERROR_CORRECT_M,
@@ -30,11 +30,12 @@ def buat_qr_png(data: str, size: int = 300) -> bytes:
         )
         qr.add_data(data)
         qr.make(fit=True)
-        img = qr.make_image(image_factory=PyPNGImage)
+        img = qr.make_image(image_factory=PilImage)
         buf = io.BytesIO()
-        img.save(buf)
+        img.save(buf, format='PNG')
+        buf.seek(0)
         return buf.getvalue()
-    except ImportError:
+    except Exception:
         pass
 
     try:

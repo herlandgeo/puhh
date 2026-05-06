@@ -4,7 +4,7 @@ PT. ITCI Kartika Utama
 """
 
 import os
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, send_from_directory, send_file
 from flask_jwt_extended import JWTManager
 from flask_cors import CORS
 from dotenv import load_dotenv
@@ -13,7 +13,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ── Inisialisasi app ───────────────────────────────────────
-app = Flask(__name__, static_folder="../frontend/dist", static_url_path="")
+# SIPUHH_DIST di-set oleh run_server.py saat bundle PyInstaller/Tauri
+app = Flask(__name__)
 
 _secret = os.environ.get("SECRET_KEY", "")
 _jwt_secret = os.environ.get("JWT_SECRET_KEY", "")
@@ -27,6 +28,7 @@ app.config.update(
     JWT_REFRESH_TOKEN_EXPIRES = __import__("datetime").timedelta(days=30),
     JWT_TOKEN_LOCATION    = ["headers", "cookies"],
     JWT_COOKIE_SECURE     = os.environ.get("JWT_COOKIE_SECURE", "false").lower() == "true",
+    JWT_COOKIE_SAMESITE   = os.environ.get("JWT_COOKIE_SAMESITE", "Lax"),
     JWT_COOKIE_CSRF_PROTECT = os.environ.get("JWT_CSRF_PROTECT", "false").lower() == "true",
     MAX_CONTENT_LENGTH    = 50 * 1024 * 1024,  # 50MB upload
 )
@@ -41,10 +43,12 @@ from extensions import limiter
 limiter.init_app(app)
 
 # ── Database pool init ─────────────────────────────────────
+_db_ok = False
 from database import init_pool
 with app.app_context():
     try:
         init_pool(os.environ.get("DATABASE_URL"))
+        _db_ok = True
         app.logger.info("✓ PostgreSQL pool terhubung")
     except Exception as e:
         app.logger.error(f"✗ PostgreSQL gagal: {e}")
@@ -103,16 +107,17 @@ def ping():
 @app.route("/", defaults={"path": ""})
 @app.route("/<path:path>")
 def serve_react(path):
-    dist = os.path.join(app.root_path, "../frontend/dist")
-    # Jika file static ada (js, css, assets), serve langsung
-    full = os.path.join(dist, path)
-    if path and os.path.exists(full):
-        return send_from_directory(dist, path)
-    # Semua route lain → index.html (React Router)
+    dist = os.environ.get('SIPUHH_DIST') or os.path.join(app.root_path, "../frontend/dist")
+    dist = os.path.abspath(dist)
+    # Static assets (js, css, assets/) — serve langsung pakai send_file
+    if path:
+        full = os.path.join(dist, path.replace("/", os.sep))
+        if os.path.isfile(full):
+            return send_file(full)
+    # Semua route lain → index.html (React Router handle di client)
     index = os.path.join(dist, "index.html")
-    if os.path.exists(index):
-        return send_from_directory(dist, "index.html")
-    # Development fallback
+    if os.path.isfile(index):
+        return send_file(index)
     return jsonify({"status": "SIPUHH v2 Backend", "frontend": "belum di-build"}), 200
 
 # ── Run (development) ──────────────────────────────────────
@@ -130,6 +135,11 @@ def health_check():
 @app.route("/api/version")
 def version():
     return jsonify({"app":"SIPUHH","version":"2.0.0","company":"PT. ITCI Kartika Utama"})
+
+@app.route("/api/status")
+def status():
+    """Ringan — dipakai frontend untuk deteksi online/offline."""
+    return jsonify({"online": True, "ts": __import__("datetime").datetime.utcnow().isoformat()}), 200
 
 if __name__ == "__main__":
     print("=" * 55)

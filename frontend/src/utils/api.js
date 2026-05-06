@@ -2,14 +2,28 @@ import axios from 'axios'
 import toast from 'react-hot-toast'
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: (import.meta.env.VITE_API_URL || '') + '/api',
   withCredentials: true,   // kirim cookie otomatis di setiap request
-  timeout: 30000,
+  timeout: 60000,
 })
 
 // Flag untuk mencegah multiple refresh sekaligus
 let refreshing = false
 let waitQueue  = []
+
+// ── Request interceptor: timeout blob + blokir write saat offline ──
+api.interceptors.request.use(config => {
+  if (config.responseType === 'blob') {
+    config.timeout = 120000  // 2 menit untuk download file besar
+  }
+  const method = (config.method || 'get').toLowerCase()
+  if (!navigator.onLine && ['post', 'put', 'patch', 'delete'].includes(method)) {
+    const err = new Error('Tidak ada koneksi internet. Data tidak dapat disimpan saat offline.')
+    err.isOfflineBlock = true
+    return Promise.reject(err)
+  }
+  return config
+})
 
 // Fungsi redirect ke login — bersihkan semua antrian dulu, lalu stop total
 function redirectToLogin() {
@@ -48,6 +62,12 @@ api.interceptors.response.use(
   res => res,
   async err => {
     const orig = err.config || {}
+
+    // Offline write block — tampilkan toast, jangan retry
+    if (err.isOfflineBlock) {
+      _toastError(err.message)
+      return Promise.reject(err)
+    }
 
     // Kalau bukan 401, atau request ini sudah pernah dicoba ulang → langsung reject
     if (err.response?.status !== 401 || orig._retry) {

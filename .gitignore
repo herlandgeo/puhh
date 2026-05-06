@@ -37,3 +37,15 @@ backend/uploads/*
 # ── Binary templates (terlalu besar untuk HuggingFace) ────
 backend/templates/lmkb/*.xlsx
 scripts/*.pdf
+
+# ── Desktop build artifacts ───────────────────────────────
+# Rust/Tauri build output — sangat besar (>1GB)
+frontend/src-tauri/target/
+# PyInstaller output
+backend/dist/
+backend/build/
+backend/__pycache__/
+# Data dump SQL (produksi — jangan masuk repo)
+scripts/missing*.sql
+scripts/sipuhh_data.sql
+scripts/penjualan_data.sql

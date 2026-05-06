@@ -716,6 +716,7 @@ export default function BuckingPage({ embedded = false }) {
       a.download = `data_bucking_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
     } catch { toast.error('Gagal export data') } finally { setExporting(false) }
   }
 

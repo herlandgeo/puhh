@@ -42,7 +42,7 @@ export default function PengaturanPage() {
           Backup Data
         </div>
         <p className="text-xs text-[var(--c-text2)] leading-relaxed">
-          Export seluruh data database ke file ZIP berisi CSV per tabel.
+          Export seluruh data database ke file ZIP berisi CSV per tabel, file SQLite (.db), dan SQL dump.
           File ini dapat digunakan untuk keperluan arsip atau pemulihan data.
         </p>
 

@@ -16,7 +16,7 @@ CREATE TYPE role_user      AS ENUM ('superadmin','admin','operator','viewer');
 CREATE TYPE status_aktif   AS ENUM ('Aktif','Nonaktif');
 CREATE TYPE jenis_tpk_enum AS ENUM ('Hutan','Antara','Industri');
 CREATE TYPE aksi_scan      AS ENUM ('MASUK','KELUAR','CEK');
-CREATE TYPE status_batang  AS ENUM ('AKTIF','TERJUAL','VOID');
+CREATE TYPE status_batang  AS ENUM ('AKTIF','TERJUAL','DIBUCKING','VOID');
 
 -- ════════════════════════════════════════════════════════
 -- MASTER TABLES
@@ -101,9 +101,9 @@ CREATE TABLE m_petugas (
     jenis       VARCHAR(50)  NOT NULL DEFAULT 'petugas',
     no_reg      VARCHAR(100),
     status      VARCHAR(20)  DEFAULT 'Aktif',
-    created_at  TIMESTAMP    DEFAULT NOW(),
-    UNIQUE (LOWER(nama), LOWER(jabatan))
+    created_at  TIMESTAMP    DEFAULT NOW()
 );
+CREATE UNIQUE INDEX uq_petugas_nama_jabatan ON m_petugas (LOWER(nama), LOWER(jabatan));
 
 -- ════════════════════════════════════════════════════════
 -- MASTER — CUSTOMER (lebih lengkap dari m_pembeli)
@@ -261,7 +261,12 @@ CREATE TABLE t_lhc_pengukuran (
     id_lhp_kayu         VARCHAR(50),
     tgl_lhp             TIMESTAMP,
     created_by_lhp      INTEGER,
-    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    -- Tambahan dari lapangan
+    kontraktor          VARCHAR(150),
+    gr                  NUMERIC(8,2)  DEFAULT 0,
+    pct_gr              NUMERIC(6,2)  DEFAULT 0,
+    vol_gr              NUMERIC(10,4) DEFAULT 0
 );
 
 -- ════════════════════════════════════════════════════════
@@ -532,12 +537,17 @@ CREATE TABLE IF NOT EXISTS t_stapel_meter (
     konversi         NUMERIC(6,4)  NOT NULL DEFAULT 0.63,
     volume_konversi  NUMERIC(12,2) NOT NULL DEFAULT 0,
     keterangan       TEXT,
+    kelompok_jenis   VARCHAR(20),
+    id_stapel        VARCHAR(30),
+    id_barcode       VARCHAR(60),
     created_by       INTEGER REFERENCES m_user(id),
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     updated_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_stapel_meter_tanggal ON t_stapel_meter(tanggal);
-CREATE INDEX IF NOT EXISTS idx_stapel_meter_jenis   ON t_stapel_meter(jenis);
+CREATE INDEX IF NOT EXISTS idx_stapel_meter_tanggal  ON t_stapel_meter(tanggal);
+CREATE INDEX IF NOT EXISTS idx_stapel_meter_jenis    ON t_stapel_meter(jenis);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_stapel_meter_id_stapel
+    ON t_stapel_meter(id_stapel) WHERE id_stapel IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS t_stapel_meter_lhp (
     id               SERIAL PRIMARY KEY,
@@ -563,12 +573,132 @@ CREATE TABLE IF NOT EXISTS t_penjualan_stapel (
     jenis            VARCHAR(100)  NOT NULL,
     volume           NUMERIC(12,2) NOT NULL CHECK (volume > 0),
     keterangan       TEXT,
+    no_po            VARCHAR(50),
+    alamat           TEXT,
+    lokasi_bongkar   VARCHAR(200),
+    id_customer      INTEGER,
     created_by       INTEGER REFERENCES m_user(id),
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     updated_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_penjualan_stapel_skshhk  ON t_penjualan_stapel(no_skshhk);
 CREATE INDEX IF NOT EXISTS idx_penjualan_stapel_tanggal ON t_penjualan_stapel(tanggal);
+
+-- ════════════════════════════════════════════════════════
+-- BUKU UKUR
+-- ════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS t_buku_ukur (
+    id            SERIAL PRIMARY KEY,
+    id_batang     VARCHAR(100) NOT NULL,
+    no_buku_ukur  VARCHAR(100) NOT NULL,
+    tanggal       DATE,
+    status        VARCHAR(20) DEFAULT 'belum_lhp'
+                  CHECK (status IN ('sudah_lhp','belum_lhp')),
+    keterangan    TEXT,
+    created_at    TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_buku_ukur_id_batang ON t_buku_ukur(id_batang);
+
+-- ════════════════════════════════════════════════════════
+-- PENARIKAN KAYU
+-- ════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS t_penarikan_kayu (
+    id               SERIAL PRIMARY KEY,
+    kode_blok        VARCHAR(50),
+    id_petak         VARCHAR(20),
+    tanggal          DATE NOT NULL,
+    luas_ha          NUMERIC(10,2),
+    jumlah_pohon     INTEGER,
+    volume_m3        NUMERIC(12,4),
+    keterangan       TEXT,
+    no_bap           VARCHAR(50),
+    kode_kontraktor  VARCHAR(20),
+    created_by       VARCHAR(50),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (kode_blok) REFERENCES m_blok_rkt(kode_blok) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_penarikan_kode_blok ON t_penarikan_kayu(kode_blok);
+CREATE INDEX IF NOT EXISTS idx_penarikan_id_petak  ON t_penarikan_kayu(id_petak);
+CREATE INDEX IF NOT EXISTS idx_penarikan_tanggal   ON t_penarikan_kayu(tanggal);
+
+-- ════════════════════════════════════════════════════════
+-- APP CONFIG (landing page settings)
+-- ════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS t_app_config (
+    key        VARCHAR(100) PRIMARY KEY,
+    value      TEXT,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+INSERT INTO t_app_config (key, value) VALUES
+    ('landing_photo_url',    ''),
+    ('landing_audio_url',    ''),
+    ('landing_audio_enabled','true')
+ON CONFLICT (key) DO NOTHING;
+
+-- ════════════════════════════════════════════════════════
+-- GIS LAYERS
+-- ════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS t_gis_layers (
+    id          SERIAL PRIMARY KEY,
+    name        VARCHAR(200) NOT NULL,
+    geojson     TEXT,
+    style       JSONB,
+    created_by  INTEGER,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_gis_layers_created ON t_gis_layers(created_at);
+
+-- ════════════════════════════════════════════════════════
+-- ROLE PERMISSION
+-- ════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS m_role_permission (
+    id            SERIAL PRIMARY KEY,
+    feature_key   VARCHAR(100) NOT NULL UNIQUE,
+    feature_label VARCHAR(200) NOT NULL,
+    feature_group VARCHAR(100) NOT NULL,
+    viewer        BOOLEAN NOT NULL DEFAULT FALSE,
+    operator      BOOLEAN NOT NULL DEFAULT FALSE,
+    admin_role    BOOLEAN NOT NULL DEFAULT FALSE,
+    superadmin    BOOLEAN NOT NULL DEFAULT TRUE,
+    is_locked     BOOLEAN NOT NULL DEFAULT FALSE,
+    lock_note     TEXT,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by    INTEGER
+);
+INSERT INTO m_role_permission
+    (feature_key, feature_label, feature_group, viewer, operator, admin_role, superadmin, is_locked, lock_note)
+VALUES
+    ('view_dashboard',   'Lihat Dashboard & Stok',         'Data & Stok',      true,  true,  true,  true,  false, NULL),
+    ('view_lhc_lhp',     'Lihat Data LHC / LHP / BCK',     'Data & Stok',      true,  true,  true,  true,  false, NULL),
+    ('view_stapel',      'Lihat Data Stapel Meter',         'Data & Stok',      true,  true,  true,  true,  false, NULL),
+    ('view_penjualan',   'Lihat Data Penjualan',            'Data & Stok',      true,  true,  true,  true,  false, NULL),
+    ('input_lhc',        'Input LHC (Upload / Manual)',     'Data & Stok',      false, true,  true,  true,  false, NULL),
+    ('input_lhp',        'Input LHP & Bucking',             'Data & Stok',      false, true,  true,  true,  false, NULL),
+    ('input_stapel',     'Input Stapel Meter',              'Data & Stok',      false, true,  true,  true,  false, NULL),
+    ('input_penjualan',  'Input Penjualan',                 'Data & Stok',      false, true,  true,  true,  false, NULL),
+    ('edit_lhc_lhp',     'Edit Data LHC / LHP / BCK',      'Edit & Hapus',     false, true,  false, true,  true,  'Admin diblokir (audit trail)'),
+    ('edit_penjualan',   'Edit / Batal Penjualan',          'Edit & Hapus',     false, true,  false, true,  true,  'Admin diblokir (audit trail)'),
+    ('hapus_bucking',    'Hapus Potongan Bucking',          'Edit & Hapus',     false, true,  false, true,  false, NULL),
+    ('void_batang',      'Void Batang LHP',                 'Edit & Hapus',     false, true,  false, true,  false, NULL),
+    ('generate_laporan', 'Generate LMKB / BAP / SIPASHUT', 'Laporan & Master', false, true,  true,  true,  false, NULL),
+    ('download_psdh',    'Download PSDH / DR',              'Laporan & Master', false, true,  true,  true,  false, NULL),
+    ('kirim_email',      'Kirim Email Laporan',             'Laporan & Master', false, true,  true,  true,  false, NULL),
+    ('master_data',      'Master Data (Jenis, Blok…)',      'Laporan & Master', false, false, true,  true,  false, NULL),
+    ('master_customer',  'Master Customer',                 'Laporan & Master', false, false, true,  true,  false, NULL),
+    ('lihat_audit',      'Lihat Audit Log',                 'Administrasi',     false, false, true,  true,  false, NULL),
+    ('export_audit',     'Export Audit Log',                'Administrasi',     false, false, true,  true,  false, NULL),
+    ('lihat_users',      'Lihat Daftar User',               'Administrasi',     false, false, true,  true,  false, NULL),
+    ('tambah_user',      'Tambah / Edit User',              'Administrasi',     false, false, false, true,  false, NULL),
+    ('reset_password',   'Reset Password User',             'Administrasi',     false, false, false, true,  false, NULL),
+    ('nonaktif_user',    'Nonaktifkan User',                'Administrasi',     false, false, false, true,  false, NULL)
+ON CONFLICT (feature_key) DO NOTHING;
 
 -- ════════════════════════════════════════════════════════
 -- VIEWS

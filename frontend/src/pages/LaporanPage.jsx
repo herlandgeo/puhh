@@ -89,7 +89,26 @@ function TabLMKB() {
     finally  { setLoading(false) }
   }
 
-  const dl = (url) => window.open(url, '_blank')
+  const [dlLoading, setDlLoading] = useState('')
+
+  const dl = async (url) => {
+    if (dlLoading) return
+    setDlLoading(url)
+    try {
+      const path = url.startsWith('/api') ? url.slice(4) : url
+      const resp = await api.get(path, { responseType: 'blob' })
+      const cd   = resp.headers?.['content-disposition'] || ''
+      const m    = cd.match(/filename[^;=\n]*=["']?([^"'\n]+)/)
+      const fname = m ? m[1].trim() : 'laporan_sipuhh'
+      const blobUrl = URL.createObjectURL(resp.data)
+      const a = document.createElement('a')
+      a.href = blobUrl; a.download = fname; a.click()
+      URL.revokeObjectURL(blobUrl)
+      toast.success(`Berhasil diunduh: ${fname}`)
+    } catch { /* toast ditampilkan oleh api.js */ }
+    finally { setDlLoading('') }
+  }
+
   const ttdQ = `${ttdKasie ? `&ttd_kasie_id=${ttdKasie}` : ''}${ttdManager ? `&ttd_manager_id=${ttdManager}` : ''}`
   const p    = `tahun=${tahun}&bulan=${bulan}${ttdQ}`
 
@@ -186,8 +205,9 @@ function TabLMKB() {
           <div className="flex flex-col gap-1.5">
             {DOKUMEN.map((d,i) => (
               <button key={i} onClick={() => dl(d.url())}
+                disabled={!!dlLoading}
                 className={`btn ${d.color} btn-sm justify-start text-left gap-2`}>
-                <Download size={12} className="flex-shrink-0"/>
+                {dlLoading === d.url() ? <Spinner size={12}/> : <Download size={12} className="flex-shrink-0"/>}
                 <span className="flex flex-col leading-tight">
                   <span className="font-medium">{d.label}</span>
                   <span className="text-[10px] opacity-70 font-normal">{d.sub}</span>
@@ -475,8 +495,18 @@ function TabBAP() {
     } catch { toast.error('Gagal memuat detail BAP') }
   }
 
-  const downloadFile = (path) => {
-    window.open(`/api${path}`, '_blank')
+  const downloadFile = async (path) => {
+    try {
+      const resp = await api.get(path, { responseType: 'blob' })
+      const cd   = resp.headers?.['content-disposition'] || ''
+      const m    = cd.match(/filename[^;=\n]*=["']?([^"'\n]+)/)
+      const fname = m ? m[1].trim() : 'bap_sipuhh'
+      const blobUrl = URL.createObjectURL(resp.data)
+      const a = document.createElement('a')
+      a.href = blobUrl; a.download = fname; a.click()
+      URL.revokeObjectURL(blobUrl)
+      toast.success(`Berhasil diunduh: ${fname}`)
+    } catch { /* toast ditampilkan oleh api.js */ }
   }
 
   const deleteBap = async (id_ba) => {
@@ -780,15 +810,15 @@ function BAPSuccessPanel({ ba, onClose }) {
         </div>
         <div className="space-y-2">
           <button className="btn btn-amber w-full flex items-center gap-2"
-            onClick={() => window.open(`/api/laporan/bap/${encodeURIComponent(ba?.no_ba)}/download`, '_blank')}>
+            onClick={() => downloadFile(`/laporan/bap/${encodeURIComponent(ba?.no_ba)}/download`)}>
             <Download size={15}/> BA Serah Terima Kayu (.docx)
           </button>
           <button className="btn btn-secondary w-full flex items-center gap-2"
-            onClick={() => window.open(`/api/laporan/bap/${encodeURIComponent(ba?.no_ba)}/bapb`, '_blank')}>
+            onClick={() => downloadFile(`/laporan/bap/${encodeURIComponent(ba?.no_ba)}/bapb`)}>
             <Download size={15}/> BA Pengukuran Bersama (.docx)
           </button>
           <button className="btn btn-primary w-full flex items-center gap-2"
-            onClick={() => window.open(`/api/laporan/bap/${encodeURIComponent(ba?.no_ba)}/lampiran`, '_blank')}>
+            onClick={() => downloadFile(`/laporan/bap/${encodeURIComponent(ba?.no_ba)}/lampiran`)}>
             <FileSpreadsheet size={15}/> Lampiran Daftar Kayu (.xlsx)
           </button>
         </div>

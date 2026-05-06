@@ -15,8 +15,12 @@ _pool: psycopg2.pool.ThreadedConnectionPool = None
 def init_pool(database_url: str = None):
     global _pool
     url = database_url or os.environ["DATABASE_URL"]
+    # Fail fast (5s) when Supabase unreachable — prevents 30s+ startup freeze
+    if 'connect_timeout' not in url:
+        sep = '&' if '?' in url else '?'
+        url = f"{url}{sep}connect_timeout=5"
     _pool = psycopg2.pool.ThreadedConnectionPool(
-        minconn=2, maxconn=20, dsn=url
+        minconn=1, maxconn=8, dsn=url
     )
     return _pool
 

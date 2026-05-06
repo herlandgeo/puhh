@@ -115,6 +115,11 @@ def download_lmkb():
                              ttd_manager_id=ttd_manager_id)
     except (ValueError, FileNotFoundError) as e:
         return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        import traceback
+        from flask import current_app
+        current_app.logger.error(f"LMKB download error: {traceback.format_exc()}")
+        return jsonify({"error": f"Gagal generate LMKB: {type(e).__name__}: {e}"}), 500
 
     nama_tpk  = TPK_LOKASI.get(tpk, tpk.replace("-", " "))
     form_kode = FORM_KODE.get(tpk, "ITCI.FRM.PUH.01.03.00")
@@ -454,7 +459,13 @@ def download_bap(id_ba):
         "batang":         [dict(b) for b in batang],
     }
 
-    buf = render_bap_bastk(common)
+    try:
+        buf = render_bap_bastk(common)
+    except Exception as e:
+        import traceback
+        from flask import current_app
+        current_app.logger.error(f"BAP BASTK error: {traceback.format_exc()}")
+        return jsonify({"error": f"Gagal generate BAP: {type(e).__name__}: {e}"}), 500
 
     nomor = _no_urut_dari_no_ba(ba["no_ba"])
     return send_file(
@@ -492,7 +503,14 @@ def download_bapb(id_ba):
         "batang":        [dict(b) for b in batang],
     }
 
-    buf = render_bap_bapb(common)
+    try:
+        buf = render_bap_bapb(common)
+    except Exception as e:
+        import traceback
+        from flask import current_app
+        current_app.logger.error(f"BAP BAPB error: {traceback.format_exc()}")
+        return jsonify({"error": f"Gagal generate BAPB: {type(e).__name__}: {e}"}), 500
+
     nomor = _no_urut_dari_no_ba(ba["no_ba"])
     return send_file(
         io.BytesIO(buf), as_attachment=True,
@@ -514,21 +532,27 @@ def download_lampiran_bapb(id_ba):
     nama_tpk = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM88")
     no_reg   = ba.get("keterangan", "")
 
-    buf = render_lampiran_bapb({
-        "no_ba":            ba["no_ba"],
-        "nomor_ba":         ba.get("nomor_ba", ba["no_ba"]),
-        "tanggal_ba":       str(ba["tanggal_ba"]),
-        "nama_tpk":         nama_tpk,
-        "total_volume":     float(ba.get("total_volume") or 0),
-        "nama_pembeli":     sk["pembeli"]                                       if sk else "",
-        "alamat_pembeli":   ba.get("alamat_pembeli") or (pembeli_info["alamat"] if pembeli_info else ""),
-        "tujuan_pembeli":   ba.get("tujuan_pembeli") or (sk["pembeli"]          if sk else ""),
-        "lokasi_bongkar":   ba.get("lokasi_bongkar") or (pembeli_info["alamat"] if pembeli_info else ""),
-        "petugas_ganisph":  ba.get("pihak_pertama", ""),
-        "no_reg_ganisph":   no_reg,
-        "nama_pembeli_ttd": ba.get("pihak_kedua", ""),
-        "batang":           [dict(b) for b in batang],
-    })
+    try:
+        buf = render_lampiran_bapb({
+            "no_ba":            ba["no_ba"],
+            "nomor_ba":         ba.get("nomor_ba", ba["no_ba"]),
+            "tanggal_ba":       str(ba["tanggal_ba"]),
+            "nama_tpk":         nama_tpk,
+            "total_volume":     float(ba.get("total_volume") or 0),
+            "nama_pembeli":     sk["pembeli"]                                       if sk else "",
+            "alamat_pembeli":   ba.get("alamat_pembeli") or (pembeli_info["alamat"] if pembeli_info else ""),
+            "tujuan_pembeli":   ba.get("tujuan_pembeli") or (sk["pembeli"]          if sk else ""),
+            "lokasi_bongkar":   ba.get("lokasi_bongkar") or (pembeli_info["alamat"] if pembeli_info else ""),
+            "petugas_ganisph":  ba.get("pihak_pertama", ""),
+            "no_reg_ganisph":   no_reg,
+            "nama_pembeli_ttd": ba.get("pihak_kedua", ""),
+            "batang":           [dict(b) for b in batang],
+        })
+    except Exception as e:
+        import traceback
+        from flask import current_app
+        current_app.logger.error(f"Lampiran BAPB error: {traceback.format_exc()}")
+        return jsonify({"error": f"Gagal generate Lampiran: {type(e).__name__}: {e}"}), 500
 
     nomor = _no_urut_dari_no_ba(ba["no_ba"])
     return send_file(
@@ -1312,6 +1336,191 @@ def sasaran_mutu_excel():
     ]
     for k in kets5:
         _ket_row(ws5, rn, k, 9); rn += 1
+
+    # ════════════════════════════════════════════════════
+    # SHEET 6 — Pengukuran vs LHP (Bulanan)
+    # ════════════════════════════════════════════════════
+    where_um = ["1=1"]; params_um = []
+    where_hm = ["status_baris != 'VOID'"]; params_hm = []
+    if tahun:
+        where_um.append("EXTRACT(YEAR FROM tanggal_pengukuran) = %s"); params_um.append(tahun)
+        where_hm.append("EXTRACT(YEAR FROM tanggal_lhp) = %s");        params_hm.append(tahun)
+
+    ukur_monthly = query(f"""
+        SELECT kode_blok, petak AS id_petak,
+               EXTRACT(MONTH FROM tanggal_pengukuran)::int AS bulan,
+               COUNT(*) AS ukur_batang,
+               ROUND(SUM(volume_m3)::numeric, 4) AS ukur_vol
+        FROM t_lhc_pengukuran
+        WHERE {' AND '.join(where_um)} AND tanggal_pengukuran IS NOT NULL
+        GROUP BY kode_blok, petak, bulan
+    """, params_um) or []
+
+    lhp_monthly = query(f"""
+        SELECT kode_blok, petak AS id_petak,
+               EXTRACT(MONTH FROM tanggal_lhp)::int AS bulan,
+               COUNT(*) AS lhp_batang,
+               ROUND(SUM(volume_m3)::numeric, 4) AS lhp_vol
+        FROM t_lhp_batang
+        WHERE {' AND '.join(where_hm)} AND tanggal_lhp IS NOT NULL AND petak IS NOT NULL
+        GROUP BY kode_blok, petak, bulan
+    """, params_hm) or []
+
+    active_months = sorted(set(
+        [r["bulan"] for r in ukur_monthly] + [r["bulan"] for r in lhp_monthly]
+    ))
+    BULAN_ID = {1:"Jan",2:"Feb",3:"Mar",4:"Apr",5:"Mei",6:"Jun",
+                7:"Jul",8:"Agu",9:"Sep",10:"Okt",11:"Nov",12:"Des"}
+
+    ukur_m_idx = {(r["kode_blok"], r["id_petak"], r["bulan"]): r for r in ukur_monthly}
+    lhp_m_idx  = {(r["kode_blok"], r["id_petak"], r["bulan"]): r for r in lhp_monthly}
+    all_keys6  = sorted(set(
+        [(r["kode_blok"], r["id_petak"]) for r in ukur_monthly] +
+        [(r["kode_blok"], r["id_petak"]) for r in lhp_monthly]
+    ))
+
+    ws6 = wb.create_sheet("6. Pengukuran vs LHP Bulanan")
+    ws6.sheet_view.showGridLines = False
+
+    N_FIXED = 2; N_SUB = 6
+    SUB_HDRS = ["Ukur Btg", "Ukur Vol", "LHP Btg", "LHP Vol", "% Btg", "% Vol"]
+    total_cols6 = N_FIXED + len(active_months) * N_SUB + N_SUB
+
+    ws6.column_dimensions[openpyxl.utils.get_column_letter(1)].width = 30
+    ws6.column_dimensions[openpyxl.utils.get_column_letter(2)].width = 10
+    for i in range(len(active_months)):
+        for j in range(N_SUB):
+            ws6.column_dimensions[openpyxl.utils.get_column_letter(N_FIXED + i*N_SUB + j + 1)].width = 10
+    for j in range(N_SUB):
+        ws6.column_dimensions[openpyxl.utils.get_column_letter(N_FIXED + len(active_months)*N_SUB + j + 1)].width = 11
+
+    _nav_row(ws6, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
+    _nav_row(ws6, 2, "SASARAN MUTU — PENGUKURAN vs LHP BULANAN (Per Petak)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws6, 3, label_tahun, C_NAV2, False, 9, "left", 13)
+    _nav_row(ws6, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
+    ws6.row_dimensions[5].height = 18
+    ws6.row_dimensions[6].height = 22
+
+    # Row 5 fixed headers (span rows 5-6)
+    for col, lbl in [(1,"Blok RKT"), (2,"Petak")]:
+        cl = openpyxl.utils.get_column_letter(col)
+        ws6.merge_cells(f"{cl}5:{cl}6")
+        c = ws6.cell(row=5, column=col, value=lbl)
+        c.fill = C_NAV; c.font = FNT_HDR(); c.alignment = CTR; c.border = thin
+
+    # Row 5 month merged headers + row 6 sub-headers
+    for i, m in enumerate(active_months):
+        base = N_FIXED + i * N_SUB + 1
+        cl_s = openpyxl.utils.get_column_letter(base)
+        cl_e = openpyxl.utils.get_column_letter(base + N_SUB - 1)
+        ws6.merge_cells(f"{cl_s}5:{cl_e}5")
+        c = ws6.cell(row=5, column=base, value=BULAN_ID[m])
+        c.fill = C_NAV; c.font = FNT_HDR(); c.alignment = CTR; c.border = thin
+        for j, sh in enumerate(SUB_HDRS):
+            c2 = ws6.cell(row=6, column=base+j, value=sh)
+            c2.fill = C_NAV2; c2.font = FNT_HDR(); c2.alignment = CTR; c2.border = thin
+
+    # Row 5 TOTAL merged + row 6 sub-headers
+    base_tot6 = N_FIXED + len(active_months) * N_SUB + 1
+    cl_s = openpyxl.utils.get_column_letter(base_tot6)
+    cl_e = openpyxl.utils.get_column_letter(base_tot6 + N_SUB - 1)
+    ws6.merge_cells(f"{cl_s}5:{cl_e}5")
+    ct = ws6.cell(row=5, column=base_tot6, value="TOTAL")
+    ct.fill = C_TOT; ct.font = Font(bold=True, size=9, color="1E3A5F", name="Calibri")
+    ct.alignment = CTR; ct.border = thin
+    for j, sh in enumerate(SUB_HDRS):
+        c2 = ws6.cell(row=6, column=base_tot6+j, value=sh)
+        c2.fill = C_TOT; c2.font = Font(bold=True, size=9, color="1E3A5F", name="Calibri")
+        c2.alignment = CTR; c2.border = thin
+
+    ws6.freeze_panes = "C7"
+    rn6 = 7
+    gt6 = dict(u_btg=0, u_vol=0.0, h_btg=0, h_vol=0.0)
+
+    for blok, petak in all_keys6:
+        blok_v = (blok or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        ws6.row_dimensions[rn6].height = 14
+        for col, val, aln in [(1, blok_v, LFT), (2, petak, CTR)]:
+            c = ws6.cell(row=rn6, column=col, value=val)
+            c.border = thin; c.font = FNT_DATA(); c.alignment = aln
+
+        row_u_btg = 0; row_u_vol = 0.0; row_h_btg = 0; row_h_vol = 0.0
+        for i, m in enumerate(active_months):
+            base = N_FIXED + i * N_SUB + 1
+            uk = ukur_m_idx.get((blok, petak, m), {})
+            lh = lhp_m_idx.get((blok, petak, m), {})
+            u_btg = int(uk.get("ukur_batang") or 0)
+            u_vol = float(uk.get("ukur_vol") or 0)
+            h_btg = int(lh.get("lhp_batang") or 0)
+            h_vol = float(lh.get("lhp_vol") or 0)
+            pct_btg = round(h_btg / u_btg * 100, 2) if u_btg else None
+            pct_vol = round(h_vol / u_vol * 100, 2) if u_vol else None
+            for j, val in enumerate([u_btg or None, round(u_vol,2) if u_vol else None,
+                                      h_btg or None, round(h_vol,2) if h_vol else None,
+                                      pct_btg, pct_vol]):
+                c = ws6.cell(row=rn6, column=base+j, value=val)
+                c.border = thin; c.font = FNT_DATA(); c.alignment = RGT
+                if j in (1, 3): c.number_format = '#,##0.00'
+                if j in (4, 5) and val is not None:
+                    c.number_format = '#,##0.00"%"'
+                    c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+            row_u_btg += u_btg; row_u_vol += u_vol
+            row_h_btg += h_btg; row_h_vol += h_vol
+
+        rt_pct_btg = round(row_h_btg / row_u_btg * 100, 2) if row_u_btg else None
+        rt_pct_vol = round(row_h_vol / row_u_vol * 100, 2) if row_u_vol else None
+        for j, val in enumerate([row_u_btg or None, round(row_u_vol,2) if row_u_vol else None,
+                                  row_h_btg or None, round(row_h_vol,2) if row_h_vol else None,
+                                  rt_pct_btg, rt_pct_vol]):
+            c = ws6.cell(row=rn6, column=base_tot6+j, value=val)
+            c.fill = PatternFill("solid", fgColor="F0F7FF")
+            c.border = thin; c.font = Font(bold=True, size=9, name="Calibri"); c.alignment = RGT
+            if j in (1, 3): c.number_format = '#,##0.00'
+            if j in (4, 5) and val is not None:
+                c.number_format = '#,##0.00"%"'
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+
+        gt6["u_btg"] += row_u_btg; gt6["u_vol"] += row_u_vol
+        gt6["h_btg"] += row_h_btg; gt6["h_vol"] += row_h_vol
+        rn6 += 1
+
+    # Grand total row
+    ws6.row_dimensions[rn6].height = 16
+    for col in range(1, total_cols6 + 1):
+        ws6.cell(row=rn6, column=col).fill = C_TOT
+        ws6.cell(row=rn6, column=col).border = thin
+    ws6.cell(row=rn6, column=1, value="TOTAL").font = Font(bold=True, size=9, name="Calibri")
+    ws6.cell(row=rn6, column=1).alignment = CTR
+
+    for i, m in enumerate(active_months):
+        base = N_FIXED + i * N_SUB + 1
+        m_u_btg = sum(int((ukur_m_idx.get((b,p,m)) or {}).get("ukur_batang") or 0) for b,p in all_keys6)
+        m_u_vol = sum(float((ukur_m_idx.get((b,p,m)) or {}).get("ukur_vol") or 0) for b,p in all_keys6)
+        m_h_btg = sum(int((lhp_m_idx.get((b,p,m)) or {}).get("lhp_batang") or 0) for b,p in all_keys6)
+        m_h_vol = sum(float((lhp_m_idx.get((b,p,m)) or {}).get("lhp_vol") or 0) for b,p in all_keys6)
+        m_pct_btg = round(m_h_btg / m_u_btg * 100, 2) if m_u_btg else None
+        m_pct_vol = round(m_h_vol / m_u_vol * 100, 2) if m_u_vol else None
+        for j, val in enumerate([m_u_btg or None, round(m_u_vol,2) if m_u_vol else None,
+                                  m_h_btg or None, round(m_h_vol,2) if m_h_vol else None,
+                                  m_pct_btg, m_pct_vol]):
+            c = ws6.cell(row=rn6, column=base+j, value=val)
+            c.fill = C_TOT; c.border = thin; c.font = FNT_TOT(); c.alignment = RGT
+            if j in (1, 3): c.number_format = '#,##0.00'
+            if j in (4, 5) and val is not None:
+                c.number_format = '#,##0.00"%"'
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+
+    gt_pct_btg = round(gt6["h_btg"] / gt6["u_btg"] * 100, 2) if gt6["u_btg"] else None
+    gt_pct_vol = round(gt6["h_vol"] / gt6["u_vol"] * 100, 2) if gt6["u_vol"] else None
+    for j, val in enumerate([gt6["u_btg"] or None, round(gt6["u_vol"],2) if gt6["u_vol"] else None,
+                              gt6["h_btg"] or None, round(gt6["h_vol"],2) if gt6["h_vol"] else None,
+                              gt_pct_btg, gt_pct_vol]):
+        c = ws6.cell(row=rn6, column=base_tot6+j, value=val)
+        c.fill = C_TOT; c.border = thin; c.font = FNT_TOT(); c.alignment = RGT
+        if j in (1, 3): c.number_format = '#,##0.00'
+        if j in (4, 5) and val is not None:
+            c.number_format = '#,##0.00"%"'
+            c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)

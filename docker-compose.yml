@@ -1,25 +1,5 @@
 services:
 
-  # ── PostgreSQL ──────────────────────────────────────────
-  db:
-    image: postgres:16-alpine
-    container_name: sipuhh_db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB:       sipuhh
-      POSTGRES_USER:     sipuhh_user
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib di-set di .env}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    ports:
-      - "5432:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sipuhh_user -d sipuhh"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   # ── Flask Backend ───────────────────────────────────────
   backend:
     build:
@@ -28,7 +8,7 @@ services:
     container_name: sipuhh_backend
     restart: unless-stopped
     environment:
-      DATABASE_URL:    postgresql://sipuhh_user:${DB_PASSWORD:?DB_PASSWORD wajib di-set di .env}@db:5432/sipuhh
+      DATABASE_URL:    ${DATABASE_URL:?DATABASE_URL wajib di-set di .env}
       SECRET_KEY:      ${SECRET_KEY:?SECRET_KEY wajib di-set di .env}
       JWT_SECRET_KEY:  ${JWT_SECRET_KEY:?JWT_SECRET_KEY wajib di-set di .env}
       FLASK_ENV:       ${FLASK_ENV:-production}
@@ -37,15 +17,15 @@ services:
     volumes:
       - ./backend:/app
       - uploads:/app/uploads
-    depends_on:
-      db:
-        condition: service_healthy
     dns:
       - 8.8.8.8
       - 8.8.4.4
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=1
+      - net.ipv6.conf.default.disable_ipv6=1
     expose:
       - "5000"
-    command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 120 app:app
+    command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 300 app:app
 
   # ── Nginx reverse proxy ─────────────────────────────────
   nginx:
@@ -63,6 +43,5 @@ services:
       - backend
 
 volumes:
-  pgdata:
   uploads:
   nginx_logs:
