@@ -34,9 +34,14 @@ cd frontend && npm run build
 # Backend dev — pakai docker-compose.dev.yml (PostgreSQL lokal, flask --debug)
 docker compose -f docker-compose.dev.yml up
 
+# Backend dev — tanpa Docker (butuh DATABASE_URL di .env)
+cd backend && python run_server.py
+
 # Frontend dev — Vite dev server (HMR)
 cd frontend && npm run dev
 ```
+
+Dev URLs: backend `http://127.0.0.1:5000`, frontend (Vite proxy) `http://localhost:5173`.
 
 ### Tauri Desktop Build Pipeline
 
@@ -49,9 +54,12 @@ cd frontend && npm run build
 # 2. Rebuild sidecar PyInstaller (embed dist/ baru ke dalam binary)
 cd backend && python -m PyInstaller sipuhh-backend.spec --noconfirm
 
-# 3. Copy sidecar ke Tauri
+# 3. Copy sidecar ke Tauri (bash / Git Bash)
 cp backend/dist/sipuhh-backend-x86_64-pc-windows-msvc.exe \
    frontend/src-tauri/binaries/sipuhh-backend-x86_64-pc-windows-msvc.exe
+# Windows PowerShell:
+# Copy-Item backend\dist\sipuhh-backend-x86_64-pc-windows-msvc.exe `
+#   frontend\src-tauri\binaries\sipuhh-backend-x86_64-pc-windows-msvc.exe -Force
 
 # 4. Build Tauri installer
 cd frontend && npm run tauri build
@@ -92,13 +100,13 @@ Start-Process explorer
 ## Database Schema
 
 ### Master (`m_*`)
-`m_user` (roles: superadmin/admin/operator/viewer) · `m_blok_rkt` · `m_jenis_kayu` (Meranti/RC) · `m_petugas` (jenis: ganisph/pimpinan/petugas, field: no_reg) · `m_pembeli` · `m_kontraktor` · `m_tpk` · `m_customer` (+ PO + lokasi) · `m_wa_config` · `m_app_config`
+`m_user` (roles: superadmin/admin/operator/viewer) · `m_blok_rkt` · `m_jenis_kayu` (Meranti/RC/KI) · `m_petugas` (jenis: ganisph/pimpinan/petugas, field: no_reg) · `m_pembeli` · `m_kontraktor` · `m_tpk` · `m_customer` (+ PO + lokasi) · `m_wa_config` · `m_app_config`
 
 ### Transaksi (`t_*`)
 `t_lhc` · `t_lhc_pengukuran` · `t_lhp_batang` · `t_bucking` · `t_penjualan` · `t_berita_acara` · `t_lmkb` · `t_stapel_meter` · `t_scan_log` · `t_penarikan_kayu` · `audit_log`
 
 ### Field penting `t_lhp_batang`
-`kelompok_jenis` (Meranti/RC) · `kelompok_diameter` (10-19/20-29/30-39/40-49/50-59/60 cm Up) · `sortimen` (KBK/KBS/KB) · `status_baris` (AKTIF/TERJUAL/DIBUCKING/VOID) · `gr` · `vol_gr`
+`kelompok_jenis` (Meranti/RC/KI) · `kelompok_diameter` (10-19/20-29/30-39/40-49/50-59/60 cm Up) · `sortimen` (KBK/KBS/KB) · `status_baris` (AKTIF/TERJUAL/DIBUCKING/VOID) · `gr` · `vol_gr`
 
 ### Sortimen ↔ Diameter
 | Diameter | Sortimen |
@@ -121,6 +129,18 @@ Start-Process explorer
 | `github_token` | Personal Access Token GitHub (untuk repo private) |
 
 ### Migrasi (Alembic)
+
+```bash
+# Jalankan semua migrasi pending
+cd backend && flask db upgrade
+
+# Buat migrasi baru (setelah ubah models)
+flask db migrate -m "deskripsi singkat"
+
+# Rollback satu versi
+flask db downgrade
+```
+
 | Versi | Isi |
 |---|---|
 | 0001 | Baseline schema lengkap |
@@ -129,6 +149,8 @@ Start-Process explorer
 | 0004 | Tabel stapel_meter |
 | 0005 | Label kelompok_diameter |
 | 0006 | Kolom gr/vol_gr di t_lhp_batang |
+
+> **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `flask db upgrade`.
 
 ---
 
@@ -150,6 +172,30 @@ Start-Process explorer
 - Icon: `lucide-react`, `size={13}` tombol kecil, `size={16-18}` inline.
 - CSS: `card` · `btn btn-primary` · `btn btn-secondary` · `btn-sm` · `input` · `tbl` · `badge` · `badge-teal` · `badge-blue` · `num` (right-align angka).
 - Logo app di sidebar/topnav: `<img src="/puhh-logo.png">` (transparan PNG) — **bukan** icon lucide-react.
+
+### Arsitektur Laporan & Template
+
+Dua jalur output laporan:
+
+**Excel** — `openpyxl` langsung (tidak pakai template file):
+| Service | Output |
+|---|---|
+| `lmkb_excel_service.py` | LMKB Excel (mutasi kayu) |
+| `bap_excel_service.py` | Lampiran BAPB Excel |
+| `rekap_excel_service.py` | Rekap SKSHHK Excel |
+| `sipashut_excel_service.py` | Sipashut PSDH/DR Excel |
+
+**Word (.docx)** — via `template_renderer.py` yang pilih jalur:
+1. Jika file `.docx` tersimpan di `backend/templates/` → pakai `docxtpl` render Jinja2
+2. Jika tidak ada file → fallback ke `docx_service.py` (generate dari kode, `python-docx`)
+
+Template file dikelola via `routes/template.py` (8 managed templates, endpoint `/api/template/files`). Di frontend, `MasterPage.jsx` tab **Template Laporan** (`TabTemplateFiles`) menyediakan:
+- **Edit** → buka WYSIWYG editor langsung di browser (Word-like untuk .docx, spreadsheet untuk .xlsx via SheetJS/TipTap di `TemplateEditorModals.jsx`). Jika template belum ada, auto-generate default dulu.
+- **Generate** → buat file template default dari kode (mode `hybrid`)
+- **Upload** → ganti file dari desktop Word/Excel
+- **DL** → download untuk edit manual di desktop
+
+TARIF PSDH/DR per kelompok jenis (di `routes/laporan.py`): Meranti `psdh=17920, dr_usd=16` · RC `psdh=10125, dr_usd=9` · KI `psdh=10125, dr_usd=9` (TODO: verifikasi tarif KI aktual).
 
 ### `run_server.py` — psutil compat
 Port cleanup pakai `psutil.net_connections(kind='inet')` (module-level), bukan `proc.connections()` per-process yang deprecated di psutil ≥6.0. Jangan kembalikan ke pola lama.
