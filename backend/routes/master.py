@@ -3,6 +3,7 @@ routes/master.py — Master Data
 Pembeli, Blok RKT, Jenis Kayu, TPK, Kontraktor
 + endpoint untuk sync blok/jenis dari data pengukuran
 """
+import logging
 import datetime
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
@@ -10,6 +11,7 @@ from database import query, execute, execute_returning
 from utils.auth_helper import role_required
 
 bp_master = Blueprint("master", __name__, url_prefix="/api/master")
+logger = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────────────
@@ -214,7 +216,8 @@ def sync_jenis_dari_pengukuran():
         n = 1
         if last:
             try: n = int(last["kode_jenis"].replace(prefix+"-","")) + 1
-            except: pass
+            except Exception:
+                logger.warning("Gagal parse suffix kode_jenis '%s', fallback n=1", last["kode_jenis"], exc_info=True)
         kode = f"{prefix}-{n:02d}"
         execute("""
             INSERT INTO m_jenis_kayu(kode_jenis,nama_jenis,kelompok)

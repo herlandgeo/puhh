@@ -9,6 +9,8 @@ import {
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import api from '../utils/api'
+import useUpdateCheck from '../hooks/useUpdateCheck'
+import UpdateBanner from './UpdateBanner'
 
 /* ── Search Modal ───────────────────────────────────────────── */
 function SearchModal({ onClose }) {
@@ -238,9 +240,9 @@ function MobileDrawer({ onClose, hasRole, userRole }) {
         <div className="flex items-center justify-between px-5 py-4"
           style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl flex items-center justify-center"
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden"
               style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.15)' }}>
-              <TreePine size={16} className="text-white" />
+              <img src="/puhh-logo.png" alt="PUHH" className="w-7 h-7 object-contain" />
             </div>
             <span className="font-display font-bold text-base tracking-widest text-white">PUHH</span>
           </div>
@@ -344,6 +346,8 @@ export default function Layout() {
     return () => document.removeEventListener('mousedown', fn)
   }, [showUserMenu])
 
+  const { updateInfo, dismiss: dismissUpdate } = useUpdateCheck()
+
   const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
@@ -370,9 +374,9 @@ export default function Layout() {
 
           {/* Logo / brand */}
           <NavLink to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, marginRight: 12, flexShrink: 0 }}>
-            <div className="w-8 h-8 rounded-xl flex items-center justify-center"
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden"
               style={{ background: 'linear-gradient(135deg, #0a7566, #0d9a86)' }}>
-              <TreePine size={15} className="text-white" />
+              <img src="/puhh-logo.png" alt="PUHH" className="w-7 h-7 object-contain" />
             </div>
             <span className="font-display font-bold text-base tracking-widest text-white hidden sm:block">PUHH</span>
           </NavLink>
@@ -502,6 +506,7 @@ export default function Layout() {
 
       {/* ── Page Content ── */}
       <main style={{ paddingTop: isOnline ? 58 : 88, minHeight: '100vh' }}>
+        <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 20px' }}>
           <Outlet />
         </div>

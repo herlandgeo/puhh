@@ -49,7 +49,11 @@ from services.sipashut_excel_service import buat_sipashut_xlsx
 bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")
 BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
             "Juli","Agustus","September","Oktober","November","Desember"]
-TARIF = {"Meranti":{"psdh":17920,"dr_usd":16},"RC":{"psdh":10125,"dr_usd":9}}
+TARIF = {
+    "Meranti": {"psdh": 17920, "dr_usd": 16},
+    "RC":      {"psdh": 10125, "dr_usd": 9},
+    "KI":      {"psdh": 10125, "dr_usd": 9},  # TODO: verifikasi tarif aktual Kayu Indah
+}
 KURS_USD = 16000
 
 # Form kode per TPK (untuk filename download)
@@ -170,14 +174,32 @@ def download_lmkb_surat():
     if not tmpl.exists():
         return jsonify({"error": "Template Surat Pengantar tidak ditemukan"}), 404
 
-    last_day  = calendar.monthrange(tahun, bulan)[1]
+    last_day   = calendar.monthrange(tahun, bulan)[1]
     nama_bulan = BULAN_ID[bulan]
 
-    # Teks sumber di template (Maret 2026, last day 31)
-    SRC_BULAN = "Maret"
-    SRC_TAHUN = "2026"
-    SRC_DAY   = "31"
-    SRC_DDMM  = "3103"
+    doc = _Doc(str(tmpl))
+
+    # Deteksi bulan/tahun sumber dari teks template secara dinamis
+    _full = " ".join(p.text for p in doc.paragraphs)
+    for tbl in doc.tables:
+        for _row in tbl.rows:
+            for _cell in _row.cells:
+                _full += " " + " ".join(p.text for p in _cell.paragraphs)
+
+    SRC_BULAN = SRC_TAHUN = SRC_DAY = SRC_DDMM = None
+    for _bn in BULAN_ID[1:]:
+        _m = re.search(rf'(\d{{1,2}})\s+{_bn}\s+(\d{{4}})', _full)
+        if _m:
+            SRC_DAY   = _m.group(1)
+            SRC_TAHUN = _m.group(2)
+            SRC_BULAN = _bn
+            _src_month = BULAN_ID.index(_bn)
+            SRC_DDMM   = f"{int(SRC_DAY):02d}{_src_month:02d}"
+            break
+
+    if not SRC_BULAN:
+        return jsonify({"error": "Tidak dapat mendeteksi tanggal di template Surat Pengantar. "
+                                 "Pastikan template berisi tanggal format 'DD Bulan YYYY'."}), 500
 
     replacements = [
         (f"{SRC_DAY} {SRC_BULAN} {SRC_TAHUN}", f"{last_day} {nama_bulan} {tahun}"),
@@ -199,7 +221,6 @@ def download_lmkb_surat():
             for run in para.runs[1:]:
                 run.text = ""
 
-    doc = _Doc(str(tmpl))
     for para in doc.paragraphs:
         _replace_para(para)
     for tbl in doc.tables:

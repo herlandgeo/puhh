@@ -180,7 +180,7 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
     else:
         ganisph = query("SELECT nama, jabatan, no_reg FROM m_petugas "
                         "WHERE jenis='ganisph' AND status='Aktif' ORDER BY id LIMIT 1", one=True)
-    ganisph_nama    = (ganisph.get("nama") or "").upper()      if ganisph else "HERLAN"
+    ganisph_nama    = (ganisph.get("nama") or "").upper()      if ganisph else ""
     ganisph_jabatan = ganisph.get("jabatan") or "GANISPH PKB"  if ganisph else "GANISPH PKB"
     ganisph_noreg   = ganisph.get("no_reg") or ""              if ganisph else ""
 
@@ -190,7 +190,7 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
     else:
         kasie = query("SELECT nama, jabatan, no_reg FROM m_petugas "
                       "WHERE jenis='pimpinan' AND status='Aktif' ORDER BY id LIMIT 1", one=True)
-    kasie_nama    = (kasie.get("nama") or "").upper()            if kasie else "JON SUPRIADI"
+    kasie_nama    = (kasie.get("nama") or "").upper()            if kasie else ""
     kasie_jabatan = kasie.get("jabatan") or "Kasie. PUHH & PHH" if kasie else "Kasie. PUHH & PHH"
 
     # ── Label header ─────────────────────────────────────────────────

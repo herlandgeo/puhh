@@ -2,6 +2,7 @@
 routes/lhp.py — LHP (Laporan Hasil Produksi)
 Bisa input manual ATAU generate dari data LHC (t_lhc_pengukuran)
 """
+import logging
 import math, csv, io, datetime, json
 from flask import Blueprint, jsonify, request, Response, send_file
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
@@ -12,6 +13,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
 bp_lhp = Blueprint("lhp", __name__, url_prefix="/api/lhp")
+logger = logging.getLogger(__name__)
 
 KELOMPOK_VALID = {"Meranti", "RC"}
 SORT_COLS = {"id_kayu","jenis","kode_blok","volume_m3","diameter_rata_cm",
@@ -44,7 +46,8 @@ def audit(tabel, rid, aksi, lama, baru, uid):
                 (tabel, str(rid), aksi,
                  json.dumps(lama) if lama else None,
                  json.dumps(baru)  if baru  else None, uid))
-    except: pass
+    except Exception:
+        logger.error("Gagal insert audit_log tabel=%s rid=%s aksi=%s", tabel, rid, aksi, exc_info=True)
 
 
 # ═══════════════════════════════════════════════════════
@@ -508,7 +511,8 @@ def generate_dari_lhc():
         nomor = 1
         if last:
             try: nomor = int(last["id_kayu"][len(prefix):]) + 1
-            except: pass
+            except Exception:
+                logger.warning("Gagal parse suffix ID '%s', fallback nomor=1", last["id_kayu"], exc_info=True)
 
         for lhc in lhc_rows:
             # Pilih nomor yang benar-benar belum terpakai
@@ -591,7 +595,8 @@ def next_id():
     n = 1
     if last:
         try: n = int(last["id_kayu"][len(prefix):])+1
-        except: pass
+        except Exception:
+            logger.warning("Gagal parse suffix ID '%s' di next_id, fallback n=1", last["id_kayu"], exc_info=True)
     return jsonify({"next_id": f"{prefix}{n:04d}", "prefix": prefix, "nomor": n})
 
 
@@ -1812,7 +1817,8 @@ def upload_lhp():
                 tgl_lhp = tgl_raw.date() if hasattr(tgl_raw, "date") else tgl_raw
             else:
                 try: tgl_lhp = datetime.date.fromisoformat(str(tgl_raw).strip())
-                except: pass
+                except Exception:
+                    logger.warning("Baris %s: gagal parse tanggal_lhp '%s', diabaikan", row_idx, tgl_raw, exc_info=True)
 
         # Tolak jika ID sudah ada di LHP (ID Batang harus unique)
         if query("SELECT 1 FROM t_lhp_batang WHERE id_kayu=%s", (id_batang,), one=True):
@@ -1937,7 +1943,8 @@ def generate_dari_pengukuran():
         nomor = 1
         if last:
             try: nomor = int(last["id_kayu"][len(prefix):]) + 1
-            except: pass
+            except Exception:
+                logger.warning("Gagal parse suffix ID '%s', fallback nomor=1", last["id_kayu"], exc_info=True)
 
         for lhc in lhc_rows:
             id_kayu = f"{prefix}{nomor:04d}"

@@ -314,10 +314,16 @@ function PanelPending({ onRefresh, refreshSignal }) {
     items.filter(r=>r.qr_base64).forEach((item,i) => setTimeout(()=>downloadOne(item), i*200))
   }
   const kirimPenjualan = async (batch) => {
-    const ids = (batch.ids_kayu || []).join('\n')
-    // Tandai terkirim
+    const items = detail?.items || []
+    const ids = items.length
+      ? items.flatMap(r => {
+          if (r.batang?.status_baris === 'DIBUCKING' && r.potongan_aktif?.length)
+            return r.potongan_aktif.map(p => p.id)
+          return r.qr_base64 ? [r.id_kayu] : []
+        })
+      : (batch.ids_kayu || [])
     await api.post(`/qr/batch-pending/${batch.id}/kirim`).catch(()=>{})
-    sessionStorage.setItem('sipuhh_qr_ids', ids)
+    sessionStorage.setItem('sipuhh_qr_ids', ids.join('\n'))
     navigate('/penjualan')
   }
   const simpanNama = async (id) => {
@@ -449,7 +455,11 @@ function TabGenerateQR() {
     results.filter(r=>r.qr_base64).forEach((item,i) => setTimeout(()=>downloadOne(item), i*200))
   }
   const kirimPenjualan = () => {
-    const ids = results.filter(r=>r.qr_base64).map(r=>r.id_kayu)
+    const ids = results.filter(r=>r.qr_base64).flatMap(r => {
+      if (r.batang?.status_baris === 'DIBUCKING' && r.potongan_aktif?.length)
+        return r.potongan_aktif.map(p => p.id)
+      return [r.id_kayu]
+    })
     if (!ids.length) return
     sessionStorage.setItem('sipuhh_qr_ids', ids.join('\n'))
     navigate('/penjualan')

@@ -28,15 +28,18 @@ if _port_in_use(PORT):
     killed = False
     try:
         import psutil
-        for proc in psutil.process_iter(['pid', 'name', 'connections']):
-            try:
-                for conn in proc.connections(kind='inet'):
-                    if conn.laddr.port == PORT:
-                        proc.kill()
-                        killed = True
-                        break
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                pass
+        # net_connections (psutil ≥5.9) menggantikan connections per-process
+        try:
+            all_conns = psutil.net_connections(kind='inet')
+        except Exception:
+            all_conns = []
+        for conn in all_conns:
+            if conn.laddr.port == PORT and conn.pid:
+                try:
+                    psutil.Process(conn.pid).kill()
+                    killed = True
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
     except ImportError:
         pass  # psutil tidak tersedia, coba cara lain
     if killed:

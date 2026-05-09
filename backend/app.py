@@ -134,7 +134,17 @@ def health_check():
 
 @app.route("/api/version")
 def version():
-    return jsonify({"app":"SIPUHH","version":"2.0.0","company":"PT. ITCI Kartika Utama"})
+    github_repo = ""
+    github_token = ""
+    try:
+        rows = query("SELECT key, value FROM t_app_config WHERE key IN ('github_repo','github_token')") or []
+        cfg  = {r["key"]: r["value"] for r in rows}
+        github_repo  = cfg.get("github_repo",  "") or ""
+        github_token = cfg.get("github_token", "") or ""
+    except Exception:
+        pass
+    return jsonify({"app": "SIPUHH", "version": "2.0.0", "company": "PT. ITCI Kartika Utama",
+                    "github_repo": github_repo, "github_token": github_token})
 
 @app.route("/api/status")
 def status():

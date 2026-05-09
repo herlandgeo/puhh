@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['logo.png'],
+      includeAssets: ['logo.png', 'puhh-logo.png', 'favicon.ico', 'apple-touch-icon.png'],
       manifest: {
         name: 'SIPUHH — PT. ITCI Kartika Utama',
         short_name: 'SIPUHH',
@@ -19,7 +19,7 @@ export default defineConfig({
         scope: '/',
         lang: 'id',
         icons: [
-          { src: 'logo.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'logo.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
         ]
       },

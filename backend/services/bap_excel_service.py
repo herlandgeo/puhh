@@ -336,7 +336,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
             else:
                 _w(ws, row, 8, '-', halign='right', border=_T_ALL)
 
-            _w(ws, row, 9, b.get('keterangan', 'BAIK : 0'), border=_T_ALL)
+            _w(ws, row, 9, b.get('keterangan', ''), border=_T_ALL)
 
             grp_vol   += vol
             global_no += 1

@@ -346,7 +346,7 @@ CREATE TABLE t_bucking (
 
 CREATE TABLE t_penjualan (
     id              SERIAL PRIMARY KEY,
-    id_kayu         VARCHAR(20) NOT NULL REFERENCES t_lhp_batang(id_kayu),
+    id_kayu         VARCHAR(20) NOT NULL,  -- no FK: menyimpan id_lhp atau id_potongan (bucking)
     id_kayu_bucking VARCHAR(20),
     no_skshhk       VARCHAR(50),
     no_dkb          VARCHAR(50),

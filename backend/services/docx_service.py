@@ -8,6 +8,7 @@ Generator dokumen Word (.docx) untuk:
 import io
 import os
 import re
+import calendar
 from datetime import datetime
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor
@@ -157,7 +158,7 @@ def _add_doc_header(doc, form_no):
     p_nm.alignment = WD_ALIGN_PARAGRAPH.LEFT
     p_nm.paragraph_format.space_before = Pt(0)
     p_nm.paragraph_format.space_after  = Pt(0)
-    run_nm = p_nm.add_run('PT ITCI KARTIKA UTAMA')
+    run_nm = p_nm.add_run('PT. ITCI KARTIKA UTAMA')
     run_nm.bold = True
     run_nm.font.size = Pt(12)
     run_nm.font.name = _DIN
@@ -398,7 +399,7 @@ def _calc_diam(batang: list) -> dict:
         k  = _grp(b.get('kelompok_jenis', ''))
         d  = float(b.get('diameter_rata_cm') or 0)
         v  = float(b.get('volume_m3') or 0)
-        ci = 0 if d < 19 else 1 if d < 30 else 2 if d < 40 else 3 if d < 50 else 4
+        ci = 0 if d <= 19 else 1 if d < 30 else 2 if d < 40 else 3 if d < 50 else 4
         res[k]['cnt'][ci] += 1
         res[k]['vol'][ci] += v
     return res
@@ -943,7 +944,7 @@ def buat_lmkb(data: dict) -> bytes:
     # ── KOP ──
     kop = doc.add_paragraph()
     kop.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = kop.add_run("LAPORAN MUTASI KAYU BULAT STAPLE METER")
+    r = kop.add_run("LAPORAN MUTASI KAYU BULAT STAPEL METER")
     r.bold = True; r.font.size = Pt(14)
 
     sub = doc.add_paragraph()
@@ -1022,11 +1023,13 @@ def buat_lmkb(data: dict) -> bytes:
         _cell_style(c, bold=True, size=9, align=al, bg="C8E6C9")
 
     # ── Tanda tangan ──
+    _last_day = calendar.monthrange(int(data['header']['tahun']), int(data['header']['bulan']))[1]
+    _tgl_ttd  = f"{data['header']['tahun']}-{str(data['header']['bulan']).zfill(2)}-{_last_day:02d}"
     doc.add_paragraph()
     ttd = doc.add_paragraph()
     ttd.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     ttd.add_run(
-        f"{_tgl_indo(str(data['header']['tahun'])+'-'+str(data['header']['bulan']).zfill(2)+'-01')}\n"
+        f"{_tgl_indo(_tgl_ttd)}\n"
         "Kepala TPK,\n\n\n\n"
         "(__________________________)\n"
         "NIP/NIK: "

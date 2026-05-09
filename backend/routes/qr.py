@@ -118,6 +118,16 @@ def generate_qr(id_kayu):
     })
 
 
+def _potongan_aktif(id_kayu):
+    """Return list potongan aktif untuk batang DIBUCKING."""
+    pots = query("""
+        SELECT id_potongan, volume_m3 FROM t_bucking
+        WHERE id_batang_induk=%s AND status='AKTIF'
+        ORDER BY no_urut_potongan
+    """, (id_kayu,)) or []
+    return [{"id": p["id_potongan"], "vol": float(p["volume_m3"])} for p in pots]
+
+
 # GENERATE QR BATCH
 @bp_qr.route("/generate-batch", methods=["POST"])
 @jwt_required()
@@ -136,12 +146,15 @@ def generate_qr_batch():
             results.append({"id_kayu": id_input, "error": f"ID '{id_input}' tidak ditemukan"})
             continue
         qr = qr_base64(qr_data)
-        results.append({
+        result = {
             "id_kayu":   id_input,
             "qr_data":   qr_data,
             "qr_base64": qr['data_uri'],
             "batang":    batang_info,
-        })
+        }
+        if batang_info.get('status_baris') == 'DIBUCKING':
+            result["potongan_aktif"] = _potongan_aktif(batang_info['id_kayu'])
+        results.append(result)
 
     return jsonify(results)
 
@@ -389,12 +402,15 @@ def detail_batch_pending(bid):
             results.append({"id_kayu": id_input, "error": f"ID '{id_input}' tidak ditemukan"})
             continue
         qr = qr_base64(qr_data)
-        results.append({
+        item = {
             "id_kayu":   id_input,
             "qr_data":   qr_data,
             "qr_base64": qr['data_uri'],
             "batang":    batang_info,
-        })
+        }
+        if batang_info.get('status_baris') == 'DIBUCKING':
+            item["potongan_aktif"] = _potongan_aktif(batang_info['id_kayu'])
+        results.append(item)
 
     return jsonify({"batch": dict(batch), "items": results})
 

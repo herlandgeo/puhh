@@ -7,7 +7,7 @@ import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   CheckCircle2, XCircle, ChevronLeft, ChevronRight, X,
   ShoppingCart, BarChart2, FileText, ArrowRight, Package, Upload,
-  Mail, Send, Settings, AlertCircle, Layers, Edit2, Save, FileSpreadsheet, History
+  Mail, Send, Settings, AlertCircle, Layers, Edit2, Save, FileSpreadsheet, History, Scissors
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
@@ -470,21 +470,38 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
     setChecking(true); setErrMsg('')
     try {
       const results = await Promise.all(ids.map(id =>
-        api.get(`/penjualan/cek-stok/${id}`)
+        api.get(`/penjualan/cek-stok/${encodeURIComponent(id)}`, {silent:true})
           .then(r => ({...r.data, id_kayu:id}))
           .catch(e => ({
             id_kayu:id, tersedia:false,
             status: e.response?.status===404?'TIDAK_ADA':'ERROR',
-            pesan:  e.response?.data?.pesan||'Tidak ditemukan',
+            pesan:  e.response?.data?.pesan||'ID tidak ditemukan',
+            potongan_aktif: e.response?.data?.potongan_aktif||null,
           }))
       ))
       setChecked(results); setStep(2)
     } finally { setChecking(false) }
   }
 
+  const handleGantiPotongan = (dibuckingId, potongan) => {
+    const lines = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+    const newLines = lines.flatMap(id =>
+      id === dibuckingId.toUpperCase() ? potongan.map(p=>p.id) : [id]
+    )
+    setBatangInput(newLines.join('\n'))
+    setChecked([])
+    setStep(1)
+  }
+
   const handleSimpan = async () => {
-    const ids_ok = checked.filter(r=>r.tersedia).map(r=>({id_kayu:r.id_kayu}))
-    if (!ids_ok.length) { setErrMsg('Tidak ada batang yang tersedia'); return }
+    // Auto-expand DIBUCKING batang ke potongan aktifnya
+    const batangList = checked.flatMap(r => {
+      if (r.tersedia) return [{id_kayu: r.id_kayu}]
+      if (r.status === 'DIBUCKING' && r.potongan_aktif?.length > 0)
+        return r.potongan_aktif.map(p => ({id_kayu: p.id}))
+      return []
+    })
+    if (!batangList.length) { setErrMsg('Tidak ada batang yang tersedia'); return }
     if (!header.no_skshhk) { setErrMsg('No. SKSHHK wajib diisi'); return }
     if (!header.pembeli)   { setErrMsg('Pembeli wajib diisi'); return }
     setSaving(true); setErrMsg('')
@@ -492,17 +509,37 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
       const {data} = await api.post('/penjualan', {
         ...header,
         tujuan_skshhk: header.tujuan_skshhk || header.pembeli,
-        batang: ids_ok,
+        batang: batangList,
       })
+      if (data.errors > 0) {
+        const detail = (data.error_detail || []).map(e => `${e.id_kayu}: ${e.error}`).join('\n')
+        setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal:\n${detail}`)
+        if (data.inserted > 0) {
+          onSaved(`${data.inserted} batang dijual — SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
+          onClose()
+        }
+        return
+      }
       onSaved(`${data.inserted} batang berhasil dijual — SKSHHK: ${header.no_skshhk}`)
       onClose()
     } catch(e) {
-      setErrMsg(e.response?.data?.error || 'Gagal simpan')
+      const errData = e.response?.data
+      if (errData?.error_detail?.length) {
+        const detail = errData.error_detail.map(x => `${x.id_kayu}: ${x.error}`).join('\n')
+        setErrMsg(`Semua gagal tersimpan:\n${detail}`)
+      } else {
+        setErrMsg(errData?.error || 'Gagal simpan')
+      }
     } finally { setSaving(false) }
   }
 
-  const tersedia = checked.filter(r=>r.tersedia)
-  const totalVol = tersedia.reduce((a,r)=>a+Number(r.batang?.volume_m3||0),0)
+  const tersedia = checked.filter(r => r.tersedia || (r.status === 'DIBUCKING' && r.potongan_aktif?.length > 0))
+  const totalVol = checked.reduce((a,r) => {
+    if (r.tersedia) return a + Number(r.batang?.volume_m3 || 0)
+    if (r.status === 'DIBUCKING' && r.potongan_aktif?.length)
+      return a + r.potongan_aktif.reduce((s,p) => s + Number(p.vol || 0), 0)
+    return a
+  }, 0)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -612,21 +649,46 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
                   <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Total m³</div>
                 </div>
               </div>
-              <div className="max-h-56 overflow-y-auto space-y-1 rounded-xl p-2" style={{border:'1px solid var(--c-border)'}}>
-                {checked.map((r,i)=>(
-                  <div key={i} className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm"
-                    style={{background:r.tersedia?'var(--c-success-bg)':'var(--c-danger-bg)'}}>
-                    {r.tersedia
-                      ? <CheckCircle2 size={14} style={{color:'var(--c-success)'}} className="flex-shrink-0"/>
-                      : <XCircle      size={14} style={{color:'var(--c-danger)'}}  className="flex-shrink-0"/>}
-                    <span className="font-mono font-bold text-xs" style={{color:'var(--c-text)'}}>{r.id_kayu}</span>
-                    <span className="text-xs flex-1" style={{color:'var(--c-text2)'}}>
+              <div className="max-h-64 overflow-y-auto space-y-1 rounded-xl p-2" style={{border:'1px solid var(--c-border)'}}>
+                {checked.map((r,i)=>{
+                  const isDibucking = r.status==='DIBUCKING' && r.potongan_aktif?.length>0
+                  const rowBg = r.tersedia ? 'var(--c-success-bg)' : isDibucking ? 'var(--c-accent3)' : 'var(--c-danger-bg)'
+                  return (
+                  <div key={i} className="px-3 py-2 rounded-lg text-sm" style={{background:rowBg}}>
+                    <div className="flex items-center gap-3">
                       {r.tersedia
-                        ? `${r.batang?.jenis||''} · ${fmtV(r.batang?.volume_m3)} m³`
-                        : r.pesan}
-                    </span>
+                        ? <CheckCircle2 size={14} style={{color:'var(--c-success)'}} className="flex-shrink-0"/>
+                        : isDibucking
+                          ? <Scissors    size={14} style={{color:'var(--c-accent)'}} className="flex-shrink-0"/>
+                          : <XCircle     size={14} style={{color:'var(--c-danger)'}} className="flex-shrink-0"/>}
+                      <span className="font-mono font-bold text-xs" style={{color:'var(--c-text)'}}>{r.id_kayu}</span>
+                      <span className="text-xs flex-1" style={{color: isDibucking?'var(--c-accent)':'var(--c-text2)'}}>
+                        {r.tersedia
+                          ? `${r.batang?.jenis||''} · ${fmtV(r.batang?.volume_m3)} m³`
+                          : isDibucking
+                            ? `Dibucking — ${r.potongan_aktif.length} potongan aktif (akan dijual otomatis)`
+                            : r.pesan}
+                      </span>
+                    </div>
+                    {isDibucking && (
+                      <div className="mt-1.5 pl-6 space-y-1">
+                        <div className="text-xs flex flex-wrap gap-1">
+                          {r.potongan_aktif.map(p=>(
+                            <span key={p.id} className="px-1.5 py-0.5 rounded font-mono"
+                              style={{background:'var(--c-surface)',color:'var(--c-accent)',border:'1px solid var(--c-accent2)',fontSize:'11px'}}>
+                              {p.id} <span style={{color:'var(--c-text3)'}}>{fmtV(p.vol)}m³</span>
+                            </span>
+                          ))}
+                        </div>
+                        <button onClick={()=>handleGantiPotongan(r.id_kayu, r.potongan_aktif)}
+                          className="text-xs"
+                          style={{color:'var(--c-text3)'}}>
+                          Atau: ganti input dengan ID potongan →
+                        </button>
+                      </div>
+                    )}
                   </div>
-                ))}
+                )})}
               </div>
             </div>
           )}
@@ -645,7 +707,12 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
           {step===2 && (
             <button onClick={handleSimpan} disabled={saving||!tersedia.length} className="btn btn-primary">
               {saving?<><RefreshCw size={14} className="animate-spin"/> Menyimpan…</>
-                     :<><ShoppingCart size={14}/> Simpan {tersedia.length} Batang</>}
+                     :<><ShoppingCart size={14}/> Simpan ({
+                        checked.reduce((n,r)=>
+                          r.tersedia ? n+1 :
+                          (r.status==='DIBUCKING'&&r.potongan_aktif?.length) ? n+r.potongan_aktif.length : n
+                        , 0)
+                      } item)</>}
             </button>
           )}
         </div>

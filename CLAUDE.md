@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # SIPUHH v2 — Claude Code Guide
 
 SIPUHH PT. ITCI Kartika Utama: LHC (cruising) → LHP (produksi) → Penjualan (SKSHHK) → Pajak (DR/PSDH).
@@ -6,11 +10,11 @@ SIPUHH PT. ITCI Kartika Utama: LHC (cruising) → LHP (produksi) → Penjualan (
 
 | Layer | Teknologi |
 |---|---|
-| Backend | Flask 3.1 + PostgreSQL 16, gunicorn 1 worker (no hot-reload) |
+| Backend | Flask 3.1 + PostgreSQL 16, gunicorn 2 workers (no hot-reload) |
 | Frontend | React 18 + Vite + Tailwind CSS, di-serve dari `frontend/dist/` |
 | Proxy | Nginx port 80/443 |
 | Container | Docker Compose |
-| Desktop | Tauri v2 (opsional, belum aktif produksi) |
+| Desktop | Tauri v2 — **aktif produksi** (NSIS/MSI installer Windows) |
 
 ## Workflow Wajib
 
@@ -23,6 +27,65 @@ cd frontend && npm run build
 ```
 
 **Jangan edit `frontend/dist/` langsung — selalu edit `frontend/src/`.**
+
+### Dev (lokal, tanpa Docker prod)
+
+```bash
+# Backend dev — pakai docker-compose.dev.yml (PostgreSQL lokal, flask --debug)
+docker compose -f docker-compose.dev.yml up
+
+# Frontend dev — Vite dev server (HMR)
+cd frontend && npm run dev
+```
+
+### Tauri Desktop Build Pipeline
+
+Setiap rilis installer Windows harus urut 5 langkah — melewati satu langkah mengakibatkan perubahan tidak masuk ke app terinstal:
+
+```bash
+# 1. Build frontend (update dist/)
+cd frontend && npm run build
+
+# 2. Rebuild sidecar PyInstaller (embed dist/ baru ke dalam binary)
+cd backend && python -m PyInstaller sipuhh-backend.spec --noconfirm
+
+# 3. Copy sidecar ke Tauri
+cp backend/dist/sipuhh-backend-x86_64-pc-windows-msvc.exe \
+   frontend/src-tauri/binaries/sipuhh-backend-x86_64-pc-windows-msvc.exe
+
+# 4. Build Tauri installer
+cd frontend && npm run tauri build
+
+# 5. Instal dari installer baru
+# Output: frontend/src-tauri/target/release/bundle/nsis/PUHH_2.0.0_x64-setup.exe
+#         frontend/src-tauri/target/release/bundle/msi/PUHH_2.0.0_x64_en-US.msi
+```
+
+**Kenapa:** `frontend/dist/` di-bundle **di dalam** sidecar PyInstaller (bukan dibaca dari filesystem). `run_server.py` set `SIPUHH_DIST` ke `sys._MEIPASS/frontend_dist` saat berjalan sebagai bundle. Tauri window navigate ke `http://127.0.0.1:5000` setelah Flask siap (lihat `src-tauri/src/lib.rs`).
+
+#### Regenerasi Icon
+
+Sumber: `icon puhh.jpeg` di root repo. Jika perlu regenerasi semua icon (favicon, Tauri, PWA):
+
+```bash
+# Jalankan script Pillow (Pillow 11+ required)
+python gen_icons.py   # buat dulu, hapus setelah selesai
+```
+
+Icon yang di-generate: `frontend/public/favicon.ico` (multi-size), `apple-touch-icon.png` (180px), `icon-192x192.png` (PWA), `puhh-logo.png` (transparan, untuk UI sidebar), `frontend/src-tauri/icons/icon.ico` (multi-size Windows), semua PNG sizes Tauri. File `.icns` (macOS) tidak bisa di-generate dari Windows — biarkan file lama.
+
+Setelah regenerasi icon → wajib ulangi 5 langkah build pipeline.
+
+#### Icon Cache Windows
+
+Setelah reinstall, icon lama bisa ter-cache. Clear dengan PowerShell:
+
+```powershell
+Stop-Process -Name explorer -Force
+Remove-Item "$env:LOCALAPPDATA\IconCache.db" -Force -ErrorAction SilentlyContinue
+Remove-Item "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\iconcache*" -Force -ErrorAction SilentlyContinue
+Start-Process explorer
+```
 
 ---
 
@@ -44,6 +107,19 @@ cd frontend && npm run build
 | 20-29 cm | KBS |
 | ≥ 30 cm | KB |
 
+### Desain kritis `t_penjualan`
+`t_penjualan.id_kayu` **tidak punya FK** ke `t_lhp_batang` — kolom ini menyimpan baik `id_lhp_batang` (batang utuh) maupun `id_potongan` (hasil bucking). Flag `is_bucking` membedakan keduanya. Integritas dijaga oleh `resolve_stok()` di `routes/penjualan.py`, bukan FK database. **Jangan tambahkan FK `REFERENCES t_lhp_batang` pada kolom ini.**
+
+### `t_app_config` — Key yang dipakai
+
+| Key | Fungsi |
+|---|---|
+| `landing_photo_url` | URL foto background landing page |
+| `landing_audio_url` | URL audio landing page |
+| `landing_audio_enabled` | `"true"/"false"` |
+| `github_repo` | `"owner/repo"` untuk GitHub update check (bisa URL penuh, di-normalize otomatis) |
+| `github_token` | Personal Access Token GitHub (untuk repo private) |
+
 ### Migrasi (Alembic)
 | Versi | Isi |
 |---|---|
@@ -60,6 +136,7 @@ cd frontend && npm run build
 
 ### Backend
 - Semua route: `@jwt_required()`. Operasi tulis: tambah `@role_required("operator")` atau `"admin"`.
+- `role_required(min_role)` vs `edit_required()`: `role_required` cek level minimum (viewer=1, operator=2, admin=3, superadmin=4). `edit_required()` **blokir admin (=3)** secara spesifik — admin adalah supervisor, bukan editor data; hanya operator dan superadmin yang bisa PUT/DELETE data transaksi. Keduanya ada di `backend/utils/auth_helper.py`.
 - Query helpers dari `database.py`: `query(sql, params, one=False)` · `execute(sql, params)` · `execute_returning(sql, params)` · `execute_many(sql, params)` · `transaction()` context manager.
 - Export Excel via `openpyxl` langsung (bukan template). Pola: 4 baris info (rows 1-4, no fill, dark text), header rows 5-6 (navy `1E3A5F`/`2D6A9F`), data mulai row 7. Grand total fill `E0F2F1`.
 - Export dengan TTD: `ttd_ganisph_id` dan `ttd_kasie_id` sebagai query param → query `m_petugas` by ID.
@@ -68,10 +145,14 @@ cd frontend && npm run build
 
 ### Frontend
 - Halaman di `pages/`. Sub-panel besar di-extract sebagai fungsi komponen dalam file yang sama.
-- API calls: `api.get/post/put/delete` dari `utils/api.js` (sudah handle JWT auto-refresh).
+- API calls: `api.get/post/put/delete` dari `utils/api.js` (sudah handle JWT auto-refresh). Gunakan `{silent:true}` untuk suppress auto-toast pada expected 404 (misal: cek stok).
 - Toast: `toast.error(...)` / `toast.success(...)` dari `react-hot-toast`.
 - Icon: `lucide-react`, `size={13}` tombol kecil, `size={16-18}` inline.
 - CSS: `card` · `btn btn-primary` · `btn btn-secondary` · `btn-sm` · `input` · `tbl` · `badge` · `badge-teal` · `badge-blue` · `num` (right-align angka).
+- Logo app di sidebar/topnav: `<img src="/puhh-logo.png">` (transparan PNG) — **bukan** icon lucide-react.
+
+### `run_server.py` — psutil compat
+Port cleanup pakai `psutil.net_connections(kind='inet')` (module-level), bukan `proc.connections()` per-process yang deprecated di psutil ≥6.0. Jangan kembalikan ke pola lama.
 
 ---
 
@@ -80,7 +161,7 @@ cd frontend && npm run build
 | Role | Akses |
 |---|---|
 | `superadmin` | Semua + Query Editor + Landing Settings |
-| `admin` | Master + User management + semua operator |
+| `admin` | Master + User management + semua operator (tapi tidak bisa PUT/DELETE transaksi — lihat `edit_required()`) |
 | `operator` | Input transaksi |
 | `viewer` | Baca saja |
 
@@ -101,7 +182,7 @@ Dev users: `admin_op` / `preview` / `herlan`
 | Pengukuran LHC→LHP linking | `routes/pengukuran.py` | `PengukuranPage.jsx` |
 | LHP produksi (CRUD + auto-generate dari LHC/pengukuran) | `routes/lhp.py` | `LHPPage.jsx` |
 | Bucking (potong batang → potongan, volume conversion) | `routes/bucking.py` | `BuckingPage.jsx` |
-| Penjualan SKSHHK (multi-batang, lookup stok, email) | `routes/penjualan.py` | `PenjualanPage.jsx` |
+| Penjualan SKSHHK (multi-batang, lookup stok, DIBUCKING expand) | `routes/penjualan.py` | `PenjualanPage.jsx` |
 | Laporan LMKB + BAP + PSDH/DR + rekap | `routes/laporan.py`, `services/report_service.py` | `LaporanPage.jsx` |
 | Stapel meter (stacked wood tracking) | `routes/stapel_meter.py` | `StapelPage.jsx` |
 | Penarikan kayu | `routes/penarikan.py` | `PenarikanPage.jsx` |
@@ -111,23 +192,33 @@ Dev users: `admin_op` / `preview` / `herlan`
 | Audit log (filter + export) | `routes/audit.py` | `AuditLogPage.jsx` |
 | Query Editor SQL (superadmin) | `routes/admin.py` | `QueryEditorPage.jsx` |
 | Landing page config + branding | `routes/admin.py` | `LandingSettingsPage.jsx` |
-| Export Excel: LMKB, BAP, SKSHHK rekap | `services/lmkb_excel_service.py`, `bap_excel_service.py` | — |
+| Landing page publik | — | `LandingPage.jsx` |
+| User management (CRUD akun) | `routes/admin.py` | `UserPage.jsx` |
+| Backup + GitHub update config + app config | `routes/admin.py` `/admin/config/github` | `PengaturanPage.jsx` |
+| Email laporan ke pembeli/pihak terkait | `routes/email_laporan.py` | — |
+| Export Excel: LMKB, BAP, SKSHHK rekap | `services/lmkb_excel_service.py`, `bap_excel_service.py`, `rekap_excel_service.py` | — |
 | Export DOCX: BAP, rekap penjualan | `services/docx_service.py`, `template_renderer.py` | — |
 | Template editor DOCX | `routes/template.py` | `TemplateEditorModals.jsx` |
 | Rekap penjualan per pembeli | `services/rekap_penjualan_service.py` | `RekapPage.jsx` |
 | Sipashut (PSDH/DR kalkulasi + export) | `services/sipashut_service.py`, `sipashut_excel_service.py` | — |
+| LMKB service (logika mutasi kayu) | `services/lmkb_service.py` | — |
+| Template DOCX generator | `services/template_generator.py`, `services/template_renderer.py` | — |
 | Rate limiting login (10x/5 menit) | `extensions.py` | — |
 | Atomisitas transaksi penting | `database.py` `transaction()` | — |
+| Error logging (10 except:pass → logger.error/warning) | `routes/admin.py`, `lhp.py`, `master.py`, `penjualan.py` | — |
+| Barcode lookup penjualan (id_barcode / id_barcode_potongan) | `routes/penjualan.py` | `PenjualanPage.jsx` |
+| DIBUCKING handling: tampil potongan aktif + expand otomatis | `routes/penjualan.py`, `routes/qr.py` | `PenjualanPage.jsx`, `ScanPage.jsx` |
+| GitHub release update alert (cek versi, banner, dismiss per-versi) | `app.py` `/api/version` + `routes/admin.py` | `hooks/useUpdateCheck.js`, `components/UpdateBanner.jsx` |
+| Tauri desktop installer (NSIS + MSI, sidecar Flask, icon Windows) | `backend/sipuhh-backend.spec`, `run_server.py` | `src-tauri/src/lib.rs` |
+| Icon PUHH (favicon, PWA, Tauri, sidebar logo) | — | `public/favicon.ico`, `puhh-logo.png`, `src-tauri/icons/` |
 
 ### 🔧 Perlu Dikembangkan Lebih Lanjut
 
 | Item | Masalah | Lokasi |
 |---|---|---|
-| **`PengaturanPage.jsx`** | File 2.3 KB — hampir kosong, placeholder saja | `frontend/src/pages/PengaturanPage.jsx` |
 | **Email template system** | `email_service.py` hanya 2.9 KB, tidak ada template HTML, kirim plain SMTP saja | `backend/services/email_service.py` |
-| **Error logging granular** | 18+ blok `except: pass` di berbagai route — failure diam tanpa log | `routes/audit.py`, `routes/qr.py`, `routes/lhp.py`, dll. |
+| **Error logging granular** | 6 blok `except: pass` tersisa di `backend/routes/` — semua pola "try-next" intentional (date format loop & encoding loop); bukan silent failure. Sisa di services belum dicek. | `routes/pengukuran.py:134,219,356`, `routes/lhc.py:140,205,307` |
 | **Test suite** | Zero test coverage — tidak ada unit/integration test sama sekali | Semua modul |
-| **Tauri desktop build** | Scripts ada di `package.json` tapi belum aktif produksi, konfigurasi belum lengkap | `src-tauri/`, `package.json` |
 | **Dokumentasi operasional** | `PANDUAN_OPERASIONAL.md` dan `PERMISSION_SYSTEM.md` ada tapi kelengkapannya belum diverifikasi | `*.md` di root |
 | **Template renderer dual-mode** | `template_renderer.py` pakai file `.docx` jika ada, else fallback ke kode — jalur migrasi tidak jelas | `backend/services/template_renderer.py` |
 | **Caching layer** | Tidak ada Redis/cache — semua query PostgreSQL langsung, laporan besar bisa lambat | `routes/laporan.py`, `services/report_service.py` |
@@ -155,12 +246,12 @@ Dev users: `admin_op` / `preview` / `herlan`
 
 | Issue | Detail | Lokasi |
 |---|---|---|
-| **`except: pass` silent failure** | 18+ blok tangkap error diam-diam. Bug tersembunyi tidak akan muncul di log | Grep: `except:\s*pass` di `backend/routes/` |
-| **Gunicorn 1 worker** | Docker Compose production pakai 1 worker — bottleneck untuk request concurrent | `Dockerfile` CMD |
+| **`except: pass` sisa** | 6 blok tersisa di `routes/pengukuran.py` dan `routes/lhc.py` — semua pola "try-next" (date format/encoding loop), intentional, bukan bug. Cek services jika perlu. | `routes/pengukuran.py`, `routes/lhc.py` |
 | **Template fallback tidak jelas** | Jika file `.docx` corrupt atau hilang, fallback ke kode generasi tanpa warning | `services/template_renderer.py:40` |
 | **QR fallback chain kompleks** | Lookup QR: LHP → Bucking → Stapel meter — 3 fallback tanpa log mana yang match | `routes/qr.py:37-60` |
 | **Connection pool min=1** | Pool psycopg2 min 1 conn — burst request awal bisa create connection baru yang lambat | `database.py` ThreadedConnectionPool |
 | **JWT cookie secure=false di dev** | `.env` default `JWT_COOKIE_SECURE=false` — pastikan di-set `true` di production web | `.env` |
+| **icon.icns tidak diperbarui** | File `.icns` (macOS) masih default Tauri — Pillow tidak support generate `.icns` di Windows | `src-tauri/icons/icon.icns` |
 
 ---
 
@@ -193,6 +284,8 @@ Semua 10 temuan audit telah diperbaiki:
 | `gen_rekap_maret.py` | Generate rekap Maret ad-hoc |
 | `init_db.sql` | Schema PostgreSQL lengkap (tanpa Alembic) |
 | `migrate_*.sql` | Migrasi SQL incremental (pengukuran, koordinat, dll.) |
+| `migrate_drop_penjualan_fk.sql` | Drop FK `t_penjualan_id_kayu_fkey` — jalankan di Supabase jika DB dibuat dari init_db.sql lama |
+| `backend/sipuhh-backend.spec` | PyInstaller spec untuk build sidecar Tauri |
 
 ---
 
@@ -209,15 +302,16 @@ CORS_ORIGINS=http://localhost,http://127.0.0.1
 FONNTE_TOKEN=<opsional, WhatsApp>
 COMPANY_NAME=PT. ITCI KARTIKA UTAMA
 TPK_NAME=TPK-ANT-KM88
+BACKUP_DIR=/tmp/sipuhh_backup   # direktori sementara untuk ZIP backup
+SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInstaller bundle
 ```
 
 ---
 
 ## Prioritas Pengembangan Berikutnya
 
-1. **Fix `except: pass`** — ganti dengan `logger.error()` atau minimal `print()` agar bug tidak tersembunyi
-2. **Pagination server-side** di LHP dan penjualan — cegah load ribuan record
-3. **Test suite minimal** — auth flow + penjualan + generate LHP
-4. **Gunicorn workers** — naikkan ke 2-4 di production
-5. **`PengaturanPage.jsx`** — tentukan fitur dan implementasi
-6. **Backup database terjadwal** — pg_dump cronjob atau Supabase backup schedule
+1. **Pagination server-side** di LHP dan penjualan — cegah load ribuan record
+2. **Test suite minimal** — auth flow + penjualan + generate LHP
+3. **Backup database terjadwal** — pg_dump cronjob atau Supabase backup schedule
+4. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
+5. **Cek `except: pass` di `backend/services/`** — routes sudah bersih, services belum diaudit

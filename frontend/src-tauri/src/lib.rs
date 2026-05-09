@@ -33,6 +33,13 @@ pub fn run() {
 
             *SIDECAR.lock().unwrap() = Some(child);
 
+            // Set window icon eksplisit dari bundle (paksa refresh taskbar icon)
+            if let Some(window) = app.get_webview_window("main") {
+                if let Some(icon) = app.default_window_icon() {
+                    let _ = window.set_icon(icon.clone());
+                }
+            }
+
             // Tampilkan splash loading sebelum Flask siap
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.eval(concat!(

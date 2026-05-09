@@ -767,6 +767,46 @@ function TabTemplateFiles() {
   }
   useEffect(() => { load() }, [])
 
+  // Buka editor; auto-generate file default dulu jika belum ada
+  const handleEditWithGenerate = async (f) => {
+    if (!f.ada && f.generator) {
+      setGenerating(f.key)
+      try {
+        const encoded = f.key.replace('/', '__')
+        await api.post(`/template/files/${encoded}/generate`, { overwrite: false }, { silent: true })
+        const { data: updated } = await api.get('/template/files')
+        setFiles(updated)
+        const updatedFile = updated.find(x => x.key === f.key) || f
+        setEditModal({ ...updatedFile, ada: true })
+      } catch {
+        setEditModal(f)
+      } finally {
+        setGenerating(null)
+      }
+    } else {
+      setEditModal(f)
+    }
+  }
+
+  // Generate semua template hybrid yang belum punya file
+  const handleGenerateAll = async () => {
+    const missing = files.filter(f => f.mode === 'hybrid' && !f.ada && f.generator)
+    if (!missing.length) { toast.success('Semua template default sudah ada'); return }
+    setGenerating('__all__')
+    let ok = 0, fail = 0
+    for (const f of missing) {
+      try {
+        const encoded = f.key.replace('/', '__')
+        await api.post(`/template/files/${encoded}/generate`, { overwrite: false }, { silent: true })
+        ok++
+      } catch { fail++ }
+    }
+    await load()
+    setGenerating(null)
+    if (ok) toast.success(`${ok} template default berhasil di-generate${fail ? `, ${fail} gagal` : ''}`)
+    else toast.error('Gagal generate template default')
+  }
+
   const handleDownload = async (f) => {
     try {
       const encoded = f.key.replace('/', '__')
@@ -846,12 +886,13 @@ function TabTemplateFiles() {
         />
       )}
 
-      {/* Info banner */}
-      <div className="grid grid-cols-3 gap-3">
+      {/* Stats */}
+      <div className="grid grid-cols-4 gap-3">
         {[
-          { label:'Total Template', val: files.length, color:'var(--c-accent)' },
-          { label:'File Fisik (Uploadable)', val: files.filter(f=>f.mode==='file').length, color:'#15803d' },
-          { label:'Kode (Generated)', val: files.filter(f=>f.mode==='kode').length, color:'#7c3aed' },
+          { label:'Total Template',           val: files.length,                                                       color:'var(--c-accent)' },
+          { label:'File Aktif (Editable)',     val: files.filter(f=>f.ada).length,                                      color:'#15803d' },
+          { label:'Perlu Generate Default',   val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'#b45309' },
+          { label:'Pakai Kode Fallback',      val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'#7c3aed' },
         ].map(s => (
           <div key={s.label} className="card p-3 text-center">
             <div className="text-2xl font-bold font-mono" style={{ color: s.color }}>{s.val}</div>
@@ -860,8 +901,8 @@ function TabTemplateFiles() {
         ))}
       </div>
 
-      {/* Filter */}
-      <div className="flex gap-2 flex-wrap">
+      {/* Filter + Generate Semua */}
+      <div className="flex gap-2 flex-wrap items-center">
         {jenisKeys.map(k => (
           <button key={k} onClick={() => setFilter(k)}
             className="px-3 py-1 rounded text-xs font-medium transition-colors"
@@ -870,6 +911,20 @@ function TabTemplateFiles() {
               color: filter===k ? '#fff' : 'var(--c-text2)',
             }}>{k}</button>
         ))}
+        <div className="flex-1"/>
+        {files.some(f => f.mode==='hybrid' && !f.ada) && (
+          <button
+            onClick={handleGenerateAll}
+            disabled={generating === '__all__'}
+            className="btn btn-sm flex items-center gap-1.5 px-3"
+            style={{ background:'#b45309', color:'#fff', border:'none', fontSize:12 }}
+            title="Generate template default dari kode untuk semua yang belum ada file-nya">
+            {generating === '__all__'
+              ? <RefreshCw size={12} className="animate-spin"/>
+              : <Wand2 size={12}/>}
+            Generate Default Semua
+          </button>
+        )}
       </div>
 
       <div className="card overflow-hidden">
@@ -925,13 +980,24 @@ function TabTemplateFiles() {
                     <td className="text-xs" style={{ color:'var(--c-text2)' }}>{fmtDate(f.diperbarui)}</td>
                     <td className="ctr" style={{ minWidth: 160 }}>
                       {f.mode === 'file' ? (
-                        <div className="flex items-center gap-1 justify-center">
-                          {f.ada && (
-                            <button onClick={() => handleDownload(f)} title="Download template"
-                              className="btn btn-secondary btn-sm px-2">
-                              <Download size={12}/>
-                            </button>
-                          )}
+                        <div className="flex flex-col gap-1 items-center">
+                          <div className="flex items-center gap-1">
+                            {f.ada && (
+                              <button onClick={() => handleDownload(f)} title="Download template"
+                                className="btn btn-secondary btn-sm px-2">
+                                <Download size={12}/>
+                              </button>
+                            )}
+                            {f.ada && (
+                              <button
+                                onClick={() => setEditModal(f)}
+                                title="Edit template langsung di browser"
+                                className="btn btn-sm px-2 flex items-center gap-1"
+                                style={{ background:'#4f46e5', color:'#fff', border:'none', fontSize:11 }}>
+                                <PenLine size={11}/> Edit
+                              </button>
+                            )}
+                          </div>
                           <input ref={el => fileRefs.current[f.key] = el} type="file"
                             accept={`.${f.tipe}`} className="hidden"
                             onChange={e => { handleUpload(f, e.target.files[0]); e.target.value='' }}
@@ -974,11 +1040,17 @@ function TabTemplateFiles() {
                           {/* Baris 2: Edit (WYSIWYG) + Upload */}
                           <div className="flex items-center gap-1 w-full">
                             <button
-                              onClick={() => setEditModal(f)}
-                              title="Buka editor WYSIWYG langsung di browser — seperti Word/Excel"
+                              onClick={() => handleEditWithGenerate(f)}
+                              disabled={generating === f.key}
+                              title={f.ada
+                                ? 'Buka editor WYSIWYG langsung di browser'
+                                : 'Generate template default lalu buka editor WYSIWYG'}
                               className="btn btn-sm flex items-center gap-1 flex-1 justify-center"
                               style={{ background:'#4f46e5', color:'#fff', border:'none', fontSize:11 }}>
-                              <PenLine size={11}/> Edit
+                              {generating === f.key
+                                ? <RefreshCw size={11} className="animate-spin"/>
+                                : <PenLine size={11}/>}
+                              {f.ada ? 'Edit' : 'Edit (Generate Default)'}
                             </button>
                             <input ref={el => fileRefs.current[f.key] = el} type="file"
                               accept={`.${f.tipe}`} className="hidden"
@@ -997,12 +1069,12 @@ function TabTemplateFiles() {
                               Upload
                             </button>
                           </div>
-                          {f.ada && (
-                            <div className="text-xs" style={{ color:'#15803d', fontSize:10 }}>
-                              <CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>
-                              Template aktif
-                            </div>
-                          )}
+                          <div className="text-xs" style={{ color: f.ada ? '#15803d' : '#b45309', fontSize:10 }}>
+                            {f.ada
+                              ? <><CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>Template file aktif</>
+                              : <><AlertCircle size={9} style={{ display:'inline', marginRight:2 }}/>Pakai kode (klik Edit untuk set default)</>
+                            }
+                          </div>
                         </div>
                       ) : (
                         <span className="text-xs px-2 py-1 rounded" style={{ background:'var(--c-surface2)', color:'var(--c-text2)' }}>
@@ -1018,53 +1090,57 @@ function TabTemplateFiles() {
         )}
       </div>
 
-      {/* Panduan alur edit template hybrid */}
-      <div className="card p-4" style={{ borderLeft:'3px solid #b45309' }}>
-        <h4 className="font-semibold text-xs mb-3 flex items-center gap-1" style={{ color:'#b45309' }}>
-          <Wand2 size={13}/> CARA EDIT TEMPLATE (Mode Hybrid — BAP, Rekap SKSHHK, Rekap Penjualan)
+      {/* Panduan alur edit template */}
+      <div className="card p-4" style={{ borderLeft:'3px solid #4f46e5' }}>
+        <h4 className="font-semibold text-xs mb-3 flex items-center gap-1" style={{ color:'#4f46e5' }}>
+          <PenLine size={13}/> CARA EDIT TEMPLATE
         </h4>
-        {/* Option A: WYSIWYG */}
-        <div className="mb-3 p-2 rounded text-xs" style={{ background:'#ede9fe', color:'#4f46e5', border:'1px solid #c4b5fd' }}>
-          <PenLine size={11} style={{ display:'inline', marginRight:4 }}/>
-          <b>Cara Mudah (Baru):</b> Klik tombol <b style={{ background:'#4f46e5', color:'#fff', padding:'1px 6px', borderRadius:3 }}>✏ Edit</b> untuk membuka editor WYSIWYG langsung di browser — seperti Word untuk .docx, atau spreadsheet untuk .xlsx. Tidak perlu download/upload manual.
-        </div>
-        {/* Option B: Manual */}
-        <div className="flex items-start gap-6 text-xs" style={{ color:'var(--c-text2)' }}>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="rounded-full w-6 h-6 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#b45309', fontSize:11 }}>1</div>
-            <div>
-              <div className="font-semibold" style={{ color:'var(--c-text)' }}>Generate</div>
-              <div>Klik <b>Generate</b> untuk membuat<br/>template dasar dengan placeholder</div>
-            </div>
+        {/* Primary: WYSIWYG */}
+        <div className="mb-3 p-3 rounded text-xs" style={{ background:'#ede9fe', color:'#3730a3', border:'1px solid #c4b5fd' }}>
+          <div className="font-semibold mb-1 flex items-center gap-1">
+            <PenLine size={11}/> Cara Utama — Edit Langsung di Browser
           </div>
-          <div style={{ color:'#cbd5e1', fontSize:18, alignSelf:'center' }}>→</div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="rounded-full w-6 h-6 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#0369a1', fontSize:11 }}>2</div>
-            <div>
-              <div className="font-semibold" style={{ color:'var(--c-text)' }}>Download (DL)</div>
-              <div>Klik <b>DL</b>, buka di<br/>Word/Excel, sesuaikan layout &amp; logo</div>
+          <div className="flex items-start gap-6" style={{ color:'#4f46e5' }}>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#4f46e5', fontSize:10 }}>1</div>
+              <div>
+                <div className="font-semibold">Klik Edit</div>
+                <div style={{ color:'#6d28d9' }}>Tombol <b style={{ background:'#4f46e5', color:'#fff', padding:'0 4px', borderRadius:2 }}>✏ Edit</b> di baris template.<br/>Jika belum ada file, sistem generate otomatis.</div>
+              </div>
             </div>
-          </div>
-          <div style={{ color:'#cbd5e1', fontSize:18, alignSelf:'center' }}>→</div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="rounded-full w-6 h-6 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#15803d', fontSize:11 }}>3</div>
-            <div>
-              <div className="font-semibold" style={{ color:'var(--c-text)' }}>Upload</div>
-              <div>Klik <b>Upload</b>, pilih file<br/>yang sudah diedit — langsung aktif</div>
+            <div style={{ color:'#a5b4fc', fontSize:16, alignSelf:'center' }}>→</div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#4f46e5', fontSize:10 }}>2</div>
+              <div>
+                <div className="font-semibold">Edit di Browser</div>
+                <div style={{ color:'#6d28d9' }}>Editor Word (.docx) atau Spreadsheet (.xlsx)<br/>langsung di halaman ini.</div>
+              </div>
             </div>
-          </div>
-          <div style={{ color:'#cbd5e1', fontSize:18, alignSelf:'center' }}>→</div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="rounded-full w-6 h-6 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#6d28d9', fontSize:11 }}>✓</div>
-            <div>
-              <div className="font-semibold" style={{ color:'var(--c-text)' }}>Aktif</div>
-              <div>Sistem mencetak/mengirim email<br/>menggunakan template Anda</div>
+            <div style={{ color:'#a5b4fc', fontSize:16, alignSelf:'center' }}>→</div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#15803d', fontSize:10 }}>✓</div>
+              <div>
+                <div className="font-semibold">Simpan</div>
+                <div style={{ color:'#6d28d9' }}>Klik <b>Simpan</b> di editor —<br/>template langsung aktif di server.</div>
+              </div>
             </div>
           </div>
         </div>
-        <div className="mt-3 text-xs p-2 rounded" style={{ background:'#fef3c7', color:'#92400e' }}>
-          <b>Tips:</b> Jangan hapus/ubah teks dalam kurung kurawal <code>{'{{ }}'}</code> di template — itu adalah variabel data yang diisi otomatis saat cetak.
-          Anda hanya perlu mengubah format, font, warna, logo, dan tata letak.
+        {/* Secondary: Manual */}
+        <div className="p-2 rounded text-xs" style={{ background:'var(--c-surface2)', color:'var(--c-text2)', border:'1px solid var(--c-border)' }}>
+          <div className="font-semibold mb-1" style={{ color:'var(--c-text)' }}>Cara Manual (Lanjutan) — untuk edit di Word/Excel desktop:</div>
+          <div className="flex items-center gap-2">
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#b45309', fontSize:10 }}>Generate</span>
+            <span style={{ color:'#94a3b8' }}>→</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#0369a1', fontSize:10 }}>DL</span>
+            <span style={{ color:'#94a3b8' }}>→</span>
+            <span>Edit di Word/Excel desktop</span>
+            <span style={{ color:'#94a3b8' }}>→</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#15803d', fontSize:10 }}>Upload</span>
+          </div>
+        </div>
+        <div className="mt-2 text-xs p-2 rounded" style={{ background:'#fef3c7', color:'#92400e' }}>
+          <b>Tips:</b> Jangan hapus/ubah teks <code>{'{{ variabel }}'}</code> — diisi otomatis saat cetak. Ubah hanya format, font, warna, dan tata letak.
         </div>
       </div>
 
@@ -1073,11 +1149,10 @@ function TabTemplateFiles() {
         <div className="grid grid-cols-3 gap-3 text-xs" style={{ color:'var(--c-text2)' }}>
           <div>
             <span className="font-semibold" style={{ color:'#15803d' }}>File</span> — File fisik disimpan di server.
-            Dapat di-download atau diganti upload. Contoh: template LMKB Excel.
+            Klik <b>Edit</b> untuk buka editor browser, atau <b>Upload</b> untuk ganti file. Contoh: template LMKB Excel.
           </div>
           <div>
-            <span className="font-semibold" style={{ color:'#b45309' }}>Hybrid</span> — Generate template dasar, download
-            &amp; edit di Word/Excel, lalu upload kembali. Sistem otomatis menggunakan file yang diupload.
+            <span className="font-semibold" style={{ color:'#b45309' }}>Hybrid</span> — Sistem generate template dasar otomatis (sekali klik <b>Edit</b>), lalu dapat diedit di browser atau di Word/Excel desktop. File yang diupload/disimpan menjadi template aktif.
           </div>
           <div>
             <span className="font-semibold" style={{ color:'#7c3aed' }}>Kode (Auto-generate)</span> — Dokumen dibuat

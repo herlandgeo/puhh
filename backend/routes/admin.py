@@ -1,6 +1,7 @@
 """
 routes/admin.py — Superadmin: Query Editor + Landing Config
 """
+import logging
 import os, re, io
 from flask import Blueprint, jsonify, request, send_from_directory
 from flask_jwt_extended import jwt_required, get_jwt_identity
@@ -9,6 +10,7 @@ from utils.auth_helper import role_required
 from werkzeug.utils import secure_filename
 
 bp_admin = Blueprint("admin", __name__, url_prefix="/api/admin")
+logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -56,7 +58,8 @@ def upload_landing_photo():
     for fn in os.listdir(UPLOAD_DIR):
         if fn.startswith("landing_photo."):
             try: os.remove(os.path.join(UPLOAD_DIR, fn))
-            except: pass
+            except Exception:
+                logger.warning("Gagal hapus foto lama '%s'", fn, exc_info=True)
     f.save(os.path.join(UPLOAD_DIR, filename))
 
     url = f"/api/admin/uploads/{filename}"
@@ -78,7 +81,8 @@ def upload_landing_audio():
     for fn in os.listdir(UPLOAD_DIR):
         if fn.startswith("landing_audio."):
             try: os.remove(os.path.join(UPLOAD_DIR, fn))
-            except: pass
+            except Exception:
+                logger.warning("Gagal hapus audio lama '%s'", fn, exc_info=True)
     f.save(os.path.join(UPLOAD_DIR, filename))
 
     url = f"/api/admin/uploads/{filename}"
@@ -94,6 +98,29 @@ def toggle_landing_audio():
     execute("UPDATE t_app_config SET value=%s, updated_at=NOW() WHERE key='landing_audio_enabled'",
             ("true" if enabled else "false",))
     return jsonify({"ok": True, "enabled": enabled})
+
+
+# ─────────────────────────────────────────────────────────
+# APP CONFIG — GitHub repo untuk update check
+# ─────────────────────────────────────────────────────────
+@bp_admin.route("/config/github", methods=["GET", "POST"])
+@jwt_required()
+@role_required("admin")
+def config_github():
+    if request.method == "GET":
+        rows = query("SELECT key, value FROM t_app_config WHERE key IN ('github_repo','github_token')") or []
+        cfg  = {r["key"]: r["value"] for r in rows}
+        return jsonify({"github_repo": cfg.get("github_repo",""), "github_token": cfg.get("github_token","")})
+    data  = request.get_json() or {}
+    repo  = (data.get("github_repo")  or "").strip()
+    token = (data.get("github_token") or "").strip()
+    for key, val in [("github_repo", repo), ("github_token", token)]:
+        execute(
+            "INSERT INTO t_app_config (key, value) VALUES (%s, %s) "
+            "ON CONFLICT (key) DO UPDATE SET value=%s, updated_at=NOW()",
+            (key, val, val)
+        )
+    return jsonify({"ok": True})
 
 
 # ─────────────────────────────────────────────────────────

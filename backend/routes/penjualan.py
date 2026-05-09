@@ -1,6 +1,7 @@
 """
 routes/penjualan.py — Modul Penjualan SIPUHH v2
 """
+import logging
 import math, csv, io, datetime, json
 import psycopg2.extras
 from flask import Blueprint, jsonify, request, Response, send_file
@@ -13,28 +14,30 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 bp_penjualan = Blueprint("penjualan", __name__, url_prefix="/api/penjualan")
+logger = logging.getLogger(__name__)
 
 def resolve_stok(id_kayu):
     """Cek ketersediaan ID di LHP atau Bucking.
+    Mendukung lookup by id_kayu, id_barcode, id_potongan, atau id_barcode_potongan.
     Returns: (record, is_bucking, error_msg)
     """
-    # Cek LHP batang
-    lhp = query("SELECT id_kayu,volume_m3,status_baris FROM t_lhp_batang WHERE id_kayu=%s",(id_kayu,),one=True)
+    # Cek LHP batang (by id_kayu atau id_barcode)
+    lhp = query("SELECT id_kayu,volume_m3,status_baris FROM t_lhp_batang WHERE id_kayu=%s OR id_barcode=%s",(id_kayu,id_kayu),one=True)
     if lhp:
         if lhp["status_baris"] != "AKTIF":
             return None, False, f"Status batang '{lhp['status_baris']}'"
-        if query("SELECT 1 FROM t_penjualan WHERE id_kayu=%s AND is_bucking=FALSE",(id_kayu,),one=True):
+        if query("SELECT 1 FROM t_penjualan WHERE id_kayu=%s AND is_bucking=FALSE",(lhp["id_kayu"],),one=True):
             return None, False, "Sudah terjual"
         return lhp, False, None
-    # Cek potongan bucking
+    # Cek potongan bucking (by id_potongan atau id_barcode_potongan)
     pot = query("""
         SELECT bk.id_potongan AS id_kayu, bk.volume_m3, bk.status AS status_baris
-        FROM t_bucking bk WHERE bk.id_potongan=%s
-    """,(id_kayu,),one=True)
+        FROM t_bucking bk WHERE bk.id_potongan=%s OR bk.id_barcode_potongan=%s
+    """,(id_kayu,id_kayu),one=True)
     if pot:
         if pot["status_baris"] != "AKTIF":
             return None, True, f"Potongan status '{pot['status_baris']}'"
-        if query("SELECT 1 FROM t_penjualan WHERE id_kayu=%s AND is_bucking=TRUE",(id_kayu,),one=True):
+        if query("SELECT 1 FROM t_penjualan WHERE id_kayu=%s AND is_bucking=TRUE",(pot["id_kayu"],),one=True):
             return None, True, "Potongan sudah terjual"
         return pot, True, None
     return None, False, "ID tidak ditemukan di LHP maupun Bucking"
@@ -57,7 +60,8 @@ def audit(tabel, rid, aksi, lama, baru, uid):
                 (tabel, str(rid), aksi,
                  json.dumps(lama) if lama else None,
                  json.dumps(baru)  if baru  else None, uid))
-    except: pass
+    except Exception:
+        logger.error("Gagal insert audit_log tabel=%s rid=%s aksi=%s", tabel, rid, aksi, exc_info=True)
 
 # LIST
 @bp_penjualan.route("", methods=["GET"])
@@ -150,16 +154,25 @@ def stok_live():
 @jwt_required()
 def cek_stok(id_kayu):
     id_kayu=id_kayu.upper()
-    # Cek LHP batang dulu
+    # Cek LHP batang dulu (by id_kayu atau id_barcode)
     batang=query("""SELECT l.id_kayu,l.jenis,l.kelompok_jenis,l.volume_m3,l.diameter_rata_cm,
                     l.panjang_m,l.kode_blok,l.status_baris,p.no_skshhk,p.pembeli,p.tanggal_skshhk
                     FROM t_lhp_batang l LEFT JOIN t_penjualan p ON p.id_kayu=l.id_kayu AND p.is_bucking=FALSE
-                    WHERE l.id_kayu=%s""",(id_kayu,),one=True)
+                    WHERE l.id_kayu=%s OR l.id_barcode=%s""",(id_kayu,id_kayu),one=True)
     if batang:
+        if batang["status_baris"]=="DIBUCKING":
+            pots=query("""SELECT id_potongan, volume_m3 FROM t_bucking
+                          WHERE id_batang_induk=%s AND status='AKTIF'
+                          ORDER BY no_urut_potongan""",
+                       (batang["id_kayu"],)) or []
+            return jsonify({"tersedia":False,"status":"DIBUCKING",
+                            "pesan":f"Di-bucking — {len(pots)} potongan tersedia",
+                            "potongan_aktif":[{"id":p["id_potongan"],"vol":float(p["volume_m3"])} for p in pots],
+                            "batang":batang})
         tersedia=batang["status_baris"]=="AKTIF"
         return jsonify({"tersedia":tersedia,"status":batang["status_baris"],
                         "pesan":"Tersedia" if tersedia else f"Tidak tersedia ({batang['status_baris']})","batang":batang})
-    # Cek potongan bucking
+    # Cek potongan bucking (by id_potongan atau id_barcode_potongan)
     pot=query("""SELECT bk.id_potongan AS id_kayu, bk.volume_m3, bk.status AS status_baris,
                  bk.diameter_rata_cm, bk.panjang_m, bk.id_batang_induk,
                  lb.jenis, lb.kelompok_jenis, lb.kode_blok,
@@ -167,8 +180,8 @@ def cek_stok(id_kayu):
                  FROM t_bucking bk
                  LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk
                  LEFT JOIN t_penjualan p ON p.id_kayu=bk.id_potongan AND p.is_bucking=TRUE
-                 WHERE bk.id_potongan=%s""",(id_kayu,),one=True)
-    if not pot: return jsonify({"tersedia":False,"status":"TIDAK_ADA"}),404
+                 WHERE bk.id_potongan=%s OR bk.id_barcode_potongan=%s""",(id_kayu,id_kayu),one=True)
+    if not pot: return jsonify({"tersedia":False,"status":"TIDAK_ADA","pesan":"ID tidak ditemukan"}),404
     tersedia=pot["status_baris"]=="AKTIF"
     return jsonify({"tersedia":tersedia,"status":pot["status_baris"],"is_bucking":True,
                     "pesan":"Tersedia (potongan bucking)" if tersedia else f"Tidak tersedia ({pot['status_baris']})","batang":pot})
@@ -225,27 +238,34 @@ def tambah_penjualan():
             if not d.get(f): return jsonify({"error":f"{lbl} wajib diisi"}),400
 
         inserted,errors=[],[]
+        logger.info("BULK PENJUALAN skshhk=%s uid=%s total=%d", d["no_skshhk"], uid, len(batang_list))
         for i,item in enumerate(batang_list):
             id_kayu=(item.get("id_kayu") or "").strip().upper()
             if not id_kayu: errors.append({"index":i,"error":"id_kayu kosong"}); continue
             rec,is_bck,err=resolve_stok(id_kayu)
-            if err: errors.append({"index":i,"id_kayu":id_kayu,"error":err}); continue
+            if err:
+                logger.warning("resolve_stok GAGAL id=%s err=%s", id_kayu, err)
+                errors.append({"index":i,"id_kayu":id_kayu,"error":err}); continue
+            id_db=rec["id_kayu"]  # canonical ID dari DB (handle barcode lookup)
             vol=float(item.get("volume_jual") or rec["volume_m3"])
+            logger.info("INSERT penjualan id_db=%s is_bck=%s vol=%s", id_db, is_bck, vol)
             try:
                 with transaction() as conn:
                     cur = conn.cursor()
                     cur.execute("""INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,pembeli,
                                tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by)
                                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                            (id_kayu,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
+                            (id_db,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
                              d.get("tujuan_skshhk",d["pembeli"]),vol,
                              item.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid))
                     if is_bck:
-                        cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_kayu,))
+                        cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_db,))
                     else:
-                        cur.execute("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu=%s",(id_kayu,))
-                inserted.append(id_kayu)
+                        cur.execute("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu=%s",(id_db,))
+                inserted.append(id_db)
+                logger.info("INSERT OK id_db=%s", id_db)
             except Exception as e:
+                logger.error("INSERT GAGAL id=%s is_bck=%s err=%s", id_kayu, is_bck, e, exc_info=True)
                 errors.append({"index":i,"id_kayu":id_kayu,"error":str(e)})
 
         return jsonify({"ok":len(errors)==0,"inserted":len(inserted),"errors":len(errors),
@@ -257,6 +277,7 @@ def tambah_penjualan():
     id_kayu=d["id_kayu"].strip().upper()
     rec,is_bck,err=resolve_stok(id_kayu)
     if err: return jsonify({"error":err}),400
+    id_db=rec["id_kayu"]  # canonical ID dari DB
 
     vol=float(d.get("volume_jual") or rec["volume_m3"])
     with transaction() as conn:
@@ -265,14 +286,14 @@ def tambah_penjualan():
                        pembeli,tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by)
                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        RETURNING id,id_kayu,no_skshhk,pembeli,volume_jual,tanggal_skshhk""",
-                    (id_kayu,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
+                    (id_db,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
                      d.get("tujuan_skshhk",d["pembeli"]),vol,
                      d.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid))
         result = dict(cur.fetchone())
         if is_bck:
-            cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_kayu,))
+            cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_db,))
         else:
-            cur.execute("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu=%s",(id_kayu,))
+            cur.execute("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu=%s",(id_db,))
     audit("t_penjualan",result["id"],"INSERT",None,result,uid)
     return jsonify({"ok":True,"transaksi":result}),201
 
@@ -907,7 +928,8 @@ def upload_penjualan():
                             tgl = datetime.date.fromisoformat(s[:10])
                     else:
                         tgl = datetime.date.fromisoformat(s[:10])
-                except: pass
+                except Exception:
+                    logger.warning("Baris %s: gagal parse tanggal '%s', diabaikan", row_idx, tgl_raw, exc_info=True)
 
         no_dkb  = str(row[col_map["no_dkb"]]).strip()  if "no_dkb" in col_map  and row[col_map["no_dkb"]]  else None
         tujuan  = str(row[col_map["tujuan"]]).strip()   if "tujuan" in col_map  and row[col_map["tujuan"]]  else pembeli
