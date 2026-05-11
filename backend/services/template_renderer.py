@@ -229,6 +229,24 @@ def _angka(v):
         return "-"
 
 
+def _dash_int(n):
+    """Display: 0 / None → '-', selain itu integer string."""
+    try:
+        i = int(n or 0)
+        return "-" if i == 0 else str(i)
+    except Exception:
+        return "-"
+
+
+def _dash_vol(v, dec=2):
+    """Display: 0 / None → '-', selain itu volume terformat."""
+    try:
+        f = float(v or 0)
+        return "-" if f == 0 else _vol(f, dec)
+    except Exception:
+        return "-"
+
+
 # ── docxtpl renderer ────────────────────────────────────────────────────────
 
 def _render_docx(template_path: Path, context: dict) -> bytes:
@@ -294,8 +312,10 @@ _DEFAULT_CONTENT_REKAP_SKSHHK = {
 }
 
 
-def _render_bap_docx(tpl_path: Path, data: dict, jenis: str) -> bytes:
-    """Siapkan context docxtpl untuk BAP (BASTK atau BAPB) dan render."""
+def _compute_bap_context(data: dict, jenis: str) -> dict:
+    """Hitung context dict lengkap untuk BAP (BASTK/BAPB) — dipakai render & preview."""
+    from services.docx_service import _terbilang, _tgl_kata, _HARI_ID
+
     cfg_key = "content_bap_bastk" if jenis == "bastk" else "content_bap_bapb"
     dflt    = _DEFAULT_CONTENT_BAP_BASTK if jenis == "bastk" else _DEFAULT_CONTENT_BAP_BAPB
     content = _load_content(cfg_key, dflt)
@@ -307,17 +327,90 @@ def _render_bap_docx(tpl_path: Path, data: dict, jenis: str) -> bytes:
             "no":         i,
             "id_barcode": b.get("id_barcode") or b.get("id_kayu", "-"),
             "jenis":      b.get("jenis", "-"),
+            "kelompok":   b.get("kelompok_jenis", "-"),
             "panjang_m":  _angka(b.get("panjang_m")),
             "dp":         _angka(b.get("diameter_pangkal_cm") or b.get("diameter_rata_cm")),
             "du":         _angka(b.get("diameter_ujung_cm")   or b.get("diameter_rata_cm")),
             "dr":         _angka(b.get("diameter_rata_cm")),
-            "volume":     _vol(b.get("volume_m3"), 4),
+            "volume":     _vol(b.get("volume_m3"), 2),
+            "volume_4d":  _vol(b.get("volume_m3"), 4),
             "keterangan": (b.get("keterangan") or "BAIK : 0"),
         })
 
     tgl_raw   = data.get("tanggal_ba") or data.get("tanggal", "")
     total_vol = sum(float(b.get("volume_m3") or 0) for b in batang_raw)
     nomor_ba  = data.get("no_ba") or data.get("nomor_ba", "")
+
+    # ── Hitung per kelompok jenis ───────────────────────────────────
+    def _grp_match(k_raw, target):
+        k = (k_raw or '').lower()
+        if target == 'meranti':         return 'meranti' in k
+        if target == 'rimba_campuran':  return 'rimba' in k or k == 'rc'
+        if target == 'kayu_indah':      return 'kayu indah' in k or k == 'ki'
+        return False
+
+    def _grp_stats(target):
+        items = [b for b in batang_raw if _grp_match(b.get('kelompok_jenis'), target)]
+        cnt = len(items)
+        vol = sum(float(b.get('volume_m3') or 0) for b in items)
+        return cnt, vol
+
+    cnt_mr, vol_mr = _grp_stats('meranti')
+    cnt_rc, vol_rc = _grp_stats('rimba_campuran')
+    cnt_ki, vol_ki = _grp_stats('kayu_indah')
+
+    # ── Hitung per kelompok diameter ────────────────────────────────
+    DIAM_RANGES = [
+        ('d10', 10, 20),   # 10-19
+        ('d20', 20, 30),   # 20-29
+        ('d30', 30, 40),   # 30-39
+        ('d40', 40, 50),   # 40-49
+        ('d50', 50, 60),   # 50-59
+        ('d60', 60, 999),  # 60+
+    ]
+    diam_stats = {}
+    for key, lo, hi in DIAM_RANGES:
+        items = [b for b in batang_raw
+                 if lo <= float(b.get('diameter_rata_cm') or 0) < hi]
+        diam_stats[key] = (len(items), sum(float(b.get('volume_m3') or 0) for b in items))
+
+    # ── Cross: kelompok jenis × kelompok diameter ────────────────────
+    cross_stats = {}  # 'meranti_d30' → (count, vol)
+    for gkey in ('meranti', 'rc', 'ki'):
+        target = {'meranti': 'meranti', 'rc': 'rimba_campuran', 'ki': 'kayu_indah'}[gkey]
+        for dkey, lo, hi in DIAM_RANGES:
+            items = [b for b in batang_raw
+                     if _grp_match(b.get('kelompok_jenis'), target)
+                     and lo <= float(b.get('diameter_rata_cm') or 0) < hi]
+            cross_stats[f'{gkey}_{dkey}'] = (
+                len(items),
+                sum(float(b.get('volume_m3') or 0) for b in items),
+            )
+
+    # ── Tanggal varian ──────────────────────────────────────────────
+    tahun_ba = bulan_ba = hari_ba = tgl_hari_ba = ''
+    tgl_angka = ''
+    tgl_kata  = ''
+    try:
+        d = datetime.fromisoformat(str(tgl_raw)[:10])
+        tahun_ba    = str(d.year)
+        bulan_ba    = BULAN_ID[d.month]
+        hari_ba     = str(d.day)
+        tgl_hari_ba = _HARI_ID[d.weekday()]
+        tgl_angka   = d.strftime('%d/%m/%Y')
+        tgl_kata    = _tgl_kata(d)
+    except Exception:
+        pass
+
+    # ── Terbilang totals ────────────────────────────────────────────
+    total_batang_kata = _terbilang(len(batang)).title() if batang else 'Nol'
+    try:
+        vol_int = int(round(total_vol))
+        total_volume_kata = _terbilang(vol_int).title() + ' Koma ' + \
+                            ' '.join(_terbilang(int(d)).title() for d in
+                                     f"{total_vol:.4f}".split('.')[1])
+    except Exception:
+        total_volume_kata = ''
 
     # Bersihkan "No." di awal po_perjanjian agar tidak double "No. No."
     _po = str(data.get("po_perjanjian") or "-").strip()
@@ -328,22 +421,134 @@ def _render_bap_docx(tpl_path: Path, data: dict, jenis: str) -> bytes:
         # Data dinamis
         "nomor_ba":       _extract_no_urut(nomor_ba),
         "nomor_ba_full":  data.get("nomor_ba") or nomor_ba,
-        "tanggal_text":   _tgl_text(tgl_raw),
+        "no_ba":          data.get("no_ba") or nomor_ba,
+        # Tanggal — pilih format sesuai kebutuhan
+        "tanggal_text":   _tgl_text(tgl_raw),            # "10 April 2026"
+        "tanggal_angka":  tgl_angka,                      # "10/04/2026"
+        "tanggal_kata":   tgl_kata,                       # "Rabu Tanggal Sepuluh Bulan April Tahun Dua Ribu Dua Puluh Enam"
+        "tahun_ba":       tahun_ba,                       # "2026"
+        "bulan_ba":       bulan_ba,                       # "April"
+        "hari_ba":        hari_ba,                        # "10"
+        "nama_hari":      tgl_hari_ba,                    # "Rabu"
+        # Info dokumen
         "no_skshhk":      data.get("no_skshhk", "-"),
         "no_dkb":         data.get("no_dkb", "-"),
         "pembeli":        data.get("pembeli", "-"),
+        "alamat_pembeli": data.get("alamat_pembeli", "-"),
+        "tujuan_pembeli": data.get("tujuan_pembeli") or data.get("lokasi_bongkar", "-"),
+        "lokasi_bongkar": data.get("lokasi_bongkar", "-"),
         "po_perjanjian":  _po,
         "kode_tpk":       data.get("kode_tpk", ""),
         "nama_tpk":       data.get("nama_tpk", "-"),
         "pihak_pertama":  data.get("pihak_pertama", "-"),
         "pihak_kedua":    data.get("pihak_kedua", "-"),
         "no_reg_ganisph": data.get("no_reg_ganisph", "-"),
-        "total_batang":   len(batang),
-        "total_volume":   _vol(total_vol, 4),
+        # GM / pimpinan
+        "gm_operasi":     data.get("gm_operasi", "-"),
+        "gm_jabatan":     data.get("gm_jabatan", "-"),
+        # Totals — display (0→'-') + raw numeric (_n)
+        "total_batang":            _dash_int(len(batang)),
+        "total_batang_n":          len(batang),
+        "total_batang_terbilang":  total_batang_kata,
+        "total_volume":            _dash_vol(total_vol, 2),
+        "total_volume_4d":         _dash_vol(total_vol, 4),
+        "total_volume_n":          round(total_vol, 4),
+        "total_volume_angka":      f"{total_vol:.2f}",
+        "total_volume_terbilang":  total_volume_kata,
+        # Per kelompok jenis — display + raw
+        "batang_meranti":           _dash_int(cnt_mr),
+        "batang_meranti_n":         cnt_mr,
+        "batang_meranti_terbilang": _terbilang(cnt_mr).title() if cnt_mr else 'Nol',
+        "volume_meranti":           _dash_vol(vol_mr, 2),
+        "volume_meranti_n":         round(vol_mr, 4),
+        "batang_rc":                _dash_int(cnt_rc),
+        "batang_rc_n":              cnt_rc,
+        "batang_rc_terbilang":      _terbilang(cnt_rc).title() if cnt_rc else 'Nol',
+        "volume_rc":                _dash_vol(vol_rc, 2),
+        "volume_rc_n":              round(vol_rc, 4),
+        "batang_ki":                _dash_int(cnt_ki),
+        "batang_ki_n":              cnt_ki,
+        "batang_ki_terbilang":      _terbilang(cnt_ki).title() if cnt_ki else 'Nol',
+        "volume_ki":                _dash_vol(vol_ki, 2),
+        "volume_ki_n":              round(vol_ki, 4),
+        # Data list batang
         "batang":         batang,
         # Konten statis dari DB (dapat diedit via Template Editor)
         **content,
     }
+    # Range gabungan: d50plus = d50 + d60 (untuk template "Ø ≥ 50")
+    cnt_d50plus = diam_stats['d50'][0] + diam_stats['d60'][0]
+    vol_d50plus = diam_stats['d50'][1] + diam_stats['d60'][1]
+    diam_stats['d50plus'] = (cnt_d50plus, vol_d50plus)
+
+    # Per kelompok jenis × d50plus
+    for gkey in ('meranti', 'rc', 'ki'):
+        c50 = cross_stats[f'{gkey}_d50'][0] + cross_stats[f'{gkey}_d60'][0]
+        v50 = cross_stats[f'{gkey}_d50'][1] + cross_stats[f'{gkey}_d60'][1]
+        cross_stats[f'{gkey}_d50plus'] = (c50, v50)
+
+    # Inject per kelompok diameter (display + raw)
+    for dkey, (cnt, vol) in diam_stats.items():
+        ctx[f'batang_{dkey}']           = _dash_int(cnt)
+        ctx[f'batang_{dkey}_n']         = cnt
+        ctx[f'batang_{dkey}_terbilang'] = _terbilang(cnt).title() if cnt else 'Nol'
+        ctx[f'volume_{dkey}']           = _dash_vol(vol, 2)
+        ctx[f'volume_{dkey}_n']         = round(vol, 4)
+        ctx[f'volume_{dkey}_4d']        = _dash_vol(vol, 4)
+
+    # Inject cross-combo kelompok jenis × diameter (display + raw)
+    for ck, (cnt, vol) in cross_stats.items():
+        ctx[f'batang_{ck}']           = _dash_int(cnt)
+        ctx[f'batang_{ck}_n']         = cnt
+        ctx[f'batang_{ck}_terbilang'] = _terbilang(cnt).title() if cnt else 'Nol'
+        ctx[f'volume_{ck}']           = _dash_vol(vol, 2)
+        ctx[f'volume_{ck}_n']         = round(vol, 4)
+        ctx[f'volume_{ck}_4d']        = _dash_vol(vol, 4)
+
+    # Inject custom aliases yang user definisikan
+    try:
+        from database import query
+        row = query("SELECT nilai FROM m_konfigurasi_laporan WHERE kunci='custom_aliases'", one=True)
+        if row and row["nilai"]:
+            aliases = _json.loads(row["nilai"])
+            from jinja2 import Environment
+            env = Environment()
+            for alias, source in aliases.items():
+                source = str(source).strip()
+                if not source:
+                    continue
+                # Cek simple var ref dulu
+                if source in ctx:
+                    ctx[alias] = ctx[source]
+                else:
+                    # Eval ekspresi Jinja2
+                    try:
+                        expr = env.compile_expression(source)
+                        val  = expr(ctx)
+                        # Format display: 0 → '-', float → 2d, lain apa adanya
+                        if isinstance(val, (int, float)):
+                            if val == 0:
+                                ctx[alias] = '-'
+                            elif isinstance(val, float):
+                                ctx[alias] = _vol(val, 2)
+                            else:
+                                ctx[alias] = val
+                        else:
+                            ctx[alias] = val if val not in (None, '') else '-'
+                        # Raw numeric variant
+                        if isinstance(val, (int, float)):
+                            ctx[f'{alias}_n'] = val
+                    except Exception:
+                        ctx[alias] = f'<error: {source}>'
+    except Exception:
+        pass
+
+    return ctx
+
+
+def _render_bap_docx(tpl_path: Path, data: dict, jenis: str) -> bytes:
+    """Render BAP dengan docxtpl."""
+    ctx = _compute_bap_context(data, jenis)
     return _render_docx(tpl_path, ctx)
 
 
@@ -530,11 +735,467 @@ def _fill_rekap_penjualan_xlsx(tpl_path: Path, tgl_dari: str, tgl_ke: str, pembe
 
 def render_lampiran_bapb(data: dict) -> bytes:
     """
-    Render Lampiran BAPB Excel — format resmi ITCI.FRM.PUH.01.10.00.
-    Menggunakan bap_excel_service untuk memastikan format No.141 selalu tepat.
+    Render Lampiran BAPB Excel.
+    Jika template user diupload di templates/bap/Lampiran_BAPB.xlsx → pakai itu (isi data sesuai struktur).
+    Fallback: bap_excel_service code-generated (format ITCI.FRM.PUH.01.10.00 baku).
     """
+    tpl = TEMPLATE_DIR / "bap" / "Lampiran_BAPB.xlsx"
+    if tpl.exists():
+        try:
+            return _fill_user_lampiran_bapb(tpl, data)
+        except Exception as e:
+            from flask import current_app
+            try: current_app.logger.warning(f"Fill user lampiran failed: {e}, fallback ke code-gen")
+            except Exception: pass
     from services.bap_excel_service import buat_lampiran_bapb
     return buat_lampiran_bapb(data)
+
+
+def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
+    """
+    Isi template Lampiran BAPB user dengan data BA.
+
+    Struktur template user (diasumsikan, kolom B-J / index 2-10):
+      Row 1:   Lampiran.  Berita Acara Pengukuran Bersama No. {nomor_ba}
+      Row 3:   DAFTAR KAYU BULAT
+      Row 4:   BATANG PERBATANG
+      Row 5:   NO. SKSHHK : ...
+      Row 7:   PENJUAL (col C/3) | PEMBELI (col G/7)
+      Row 8:   Nama (penjual) | Nama : {pembeli}
+      Row 9:   Alamat (penjual statis) | Alamat : {alamat_pembeli}
+      Row 10:  cont alamat | cont
+      Row 11:  Loka Muat : {nama_tpk} | Tujuan : {tujuan_pembeli}
+      Row 12:  Volume : {total_volume} m³ | Loka Bongkar : {lokasi_bongkar}
+      Row 15-16: Header tabel (2 baris merge)
+      Row 17:  I KEL. MERANTI (group header)
+      Row 18+: data
+      Row N:   Total (terakhir per kelompok)
+
+    Output: ulangi pola per kelompok jenis (I/II/III) dengan data nyata.
+    """
+    import openpyxl
+    from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
+    from copy import copy
+
+    wb = openpyxl.load_workbook(str(tpl_path))
+    ws = wb.active
+
+    nomor_ba       = data.get('nomor_ba', '')
+    no_skshhk      = data.get('no_skshhk', '')
+    nama_tpk       = data.get('nama_tpk', '')
+    total_volume   = float(data.get('total_volume') or 0)
+    nama_pembeli   = data.get('nama_pembeli', '')
+    alamat_pembeli = data.get('alamat_pembeli', '')
+    tujuan_pembeli = data.get('tujuan_pembeli') or data.get('lokasi_bongkar', '')
+    lokasi_bongkar = data.get('lokasi_bongkar', '')
+    petugas        = data.get('petugas_ganisph', '')
+    no_reg         = data.get('no_reg_ganisph', '')
+    nama_pembeli_ttd = data.get('nama_pembeli_ttd') or nama_pembeli
+    tanggal_ba     = data.get('tanggal_ba', '')
+    nomor_bapb     = str(nomor_ba).replace('BASTK-KB', 'BAPB-KB').replace('BASTK_KB', 'BAPB_KB')
+
+    # ── Helper replace placeholder dalam string ─────────────────────
+    def _sub_cell(r, c, replacements):
+        """Ganti substring di cell (r,c) sesuai replacements list of (old, new)."""
+        cell = ws.cell(r, c)
+        if not isinstance(cell.value, str):
+            return
+        v = cell.value
+        for old, new in replacements:
+            if old in v:
+                v = v.replace(old, new)
+        cell.value = v
+
+    # ── 1. Header: nomor BA, SKSHHK ────────────────────────────────
+    # Row 1 col B (2): "Lampiran. Berita Acara Pengukuran Bersama No. {old}"
+    c1 = ws.cell(1, 2)
+    if isinstance(c1.value, str):
+        # Ganti seluruh teks, pertahankan format
+        c1.value = f'Lampiran.  Berita Acara Pengukuran Bersama No. {nomor_bapb}'
+
+    # Row 5 col B: "NO. SKSHHK : ..."
+    c5 = ws.cell(5, 2)
+    if isinstance(c5.value, str):
+        c5.value = f'NO. SKSHHK : {no_skshhk}'
+
+    # ── 2. Penjual block (rows 8-12, col C/3) ───────────────────────
+    # Loka Muat di row 11 col 3, Volume di row 12 col 3
+    if isinstance(ws.cell(11, 3).value, str) and 'Loka Muat' in ws.cell(11, 3).value:
+        ws.cell(11, 3).value = f'Loka Muat      :   {nama_tpk}'
+    if isinstance(ws.cell(12, 3).value, str) and 'Volume' in ws.cell(12, 3).value:
+        ws.cell(12, 3).value = f'Volume           :   {total_volume:.2f} m³'
+
+    # ── 3. Pembeli block (rows 8-12, col H/8) — split panjang ke baris bawah ───
+    def _split_addr(text, max_len=55):
+        """Split di delimiter administratif. Prioritas: Kab > Prov > Kec > Kel > koma."""
+        if not text or len(text) <= max_len:
+            return text, ''
+        # Prioritas split — coba satu per satu
+        for d in [' Kab.', ' Prov.', ' Kec.', ' Kel.', ', ']:
+            pos = text.find(d)
+            # Hanya split jika delimiter tidak di awal (jaga supaya row 1 tidak kosong)
+            if pos > 5:
+                return text[:pos].strip(), text[pos:].strip()
+        # Fallback: split di spasi terdekat max_len
+        pos = text.rfind(' ', 0, max_len)
+        if pos > 0:
+            return text[:pos].strip(), text[pos:].strip()
+        return text, ''
+
+    if isinstance(ws.cell(8, 8).value, str):
+        ws.cell(8, 8).value = f': {nama_pembeli}'
+
+    # Alamat: row 9 → row 10 (continuation, indent 2 spasi sejajar dgn 'Jln.')
+    a1, a2 = _split_addr(_abbr(alamat_pembeli))
+    ws.cell(9,  8).value = f': {a1}'
+    ws.cell(10, 8).value = f'  {a2}' if a2 else ''
+
+    # Tujuan: row 11 (umumnya pendek, single line)
+    ws.cell(11, 8).value = f': {_abbr(tujuan_pembeli)}'
+
+    # Bersihkan residual cell row 14 col 8 (sisa template lama)
+    if isinstance(ws.cell(14, 8).value, str):
+        ws.cell(14, 8).value = None
+
+    # Loka bongkar: row 12 → row 13 (continuation jika panjang, indent 2 spasi)
+    l1, l2 = _split_addr(_abbr(lokasi_bongkar))
+    ws.cell(12, 8).value = f': {l1}'
+    if l2:
+        ws.cell(13, 8).value = f'  {l2}'
+        # Mirror style dari row 12 ke row 13
+        from copy import copy as _copy
+        for col in range(1, ws.max_column + 1):
+            src = ws.cell(12, col)
+            dst = ws.cell(13, col)
+            dst.border    = _copy(src.border)
+            dst.font      = _copy(src.font)
+            dst.alignment = _copy(src.alignment)
+            dst.fill      = _copy(src.fill)
+
+    # ── 4. Detect & capture row templates ───────────────────────────
+    # Cari row pertama yang mengandung 'KEL.' di col C (3) → group header
+    GROUP_HEADER_ROW = None
+    DATA_SAMPLE_ROW  = None
+    TOTAL_SAMPLE_ROW = None
+    for r in range(15, min(ws.max_row + 1, 35)):
+        v = ws.cell(r, 3).value
+        if isinstance(v, str):
+            if 'KEL.' in v.upper() and GROUP_HEADER_ROW is None:
+                GROUP_HEADER_ROW = r
+                DATA_SAMPLE_ROW  = r + 1
+            elif v.strip().lower() == 'total' and GROUP_HEADER_ROW is not None:
+                TOTAL_SAMPLE_ROW = r
+                break
+    if not GROUP_HEADER_ROW:
+        GROUP_HEADER_ROW = 17
+        DATA_SAMPLE_ROW  = 18
+        TOTAL_SAMPLE_ROW = 24
+
+    # Capture style per cell di tiga row template
+    def _capture_row(r):
+        styles = []
+        for c in range(1, ws.max_column + 1):
+            cell = ws.cell(r, c)
+            styles.append({
+                'font':      copy(cell.font),
+                'fill':      copy(cell.fill),
+                'border':    copy(cell.border),
+                'alignment': copy(cell.alignment),
+                'number_format': cell.number_format,
+            })
+        return styles
+    grp_styles  = _capture_row(GROUP_HEADER_ROW)
+    data_styles = _capture_row(DATA_SAMPLE_ROW)
+    tot_styles  = _capture_row(TOTAL_SAMPLE_ROW)
+
+    # ── Cari rekap summary table di bawah (header "Jenis Kayu" + grand total) ──
+    SUMM_HDR_ROW = None
+    SUMM_SUB_ROW = None
+    SUMM_DATA_ROW = None
+    SUMM_TOTAL_ROW = None
+    for r in range(TOTAL_SAMPLE_ROW + 1, min(ws.max_row + 1, 50)):
+        v = ws.cell(r, 3).value
+        if isinstance(v, str) and v.strip().lower() == 'jenis kayu':
+            SUMM_HDR_ROW = r
+            SUMM_SUB_ROW = r + 1
+            SUMM_DATA_ROW = r + 2
+        elif isinstance(v, str) and v.strip().lower() == 'grand total':
+            SUMM_TOTAL_ROW = r
+            break
+    summ_hdr_styles  = _capture_row(SUMM_HDR_ROW)  if SUMM_HDR_ROW  else None
+    summ_sub_styles  = _capture_row(SUMM_SUB_ROW)  if SUMM_SUB_ROW  else None
+    summ_data_styles = _capture_row(SUMM_DATA_ROW) if SUMM_DATA_ROW else None
+    summ_tot_styles  = _capture_row(SUMM_TOTAL_ROW) if SUMM_TOTAL_ROW else None
+
+    # ── Capture TTD style rows ──────────────────────────────────────
+    # Cari row TTD ("PT ITCI Kartika Utama" di col B/2)
+    TTD_TOP_ROW = None
+    TTD_NAME_ROW = None
+    TTD_REG_ROW = None
+    for r in range(SUMM_TOTAL_ROW or 38, min(ws.max_row + 1, 60)):
+        v = ws.cell(r, 2).value
+        if isinstance(v, str):
+            if 'PT ITCI' in v and TTD_TOP_ROW is None:
+                TTD_TOP_ROW = r
+            elif 'No. Reg' in v:
+                TTD_REG_ROW = r
+            elif v.strip().isupper() and len(v.strip()) > 3 and 'GANISPH' not in v and 'PT' not in v:
+                TTD_NAME_ROW = r  # nama TTD (uppercase)
+    ttd_top_styles  = _capture_row(TTD_TOP_ROW)  if TTD_TOP_ROW  else None
+    ttd_name_styles = _capture_row(TTD_NAME_ROW) if TTD_NAME_ROW else None
+    ttd_reg_styles  = _capture_row(TTD_REG_ROW)  if TTD_REG_ROW  else None
+
+    # ── 5. Bersihkan baris dari GROUP_HEADER_ROW ke bawah ──────────
+    last_row = ws.max_row
+    to_unmerge = [str(m) for m in ws.merged_cells.ranges if m.min_row >= GROUP_HEADER_ROW]
+    for m in to_unmerge:
+        ws.unmerge_cells(m)
+    if last_row >= GROUP_HEADER_ROW:
+        ws.delete_rows(GROUP_HEADER_ROW, last_row - GROUP_HEADER_ROW + 1)
+
+    # ── Hapus semua gambar (TTD signatures dll) ────────────────────
+    ws._images = []
+
+    # ── 6. Group data per kelompok jenis ───────────────────────────
+    batang_all = data.get('batang', [])
+
+    def _grp_key(k):
+        k = (k or '').lower()
+        if 'meranti' in k: return 'Meranti'
+        if 'rimba'   in k or k == 'rc': return 'Rimba Campuran'
+        return 'Kayu Indah'
+
+    groups = [
+        ('Meranti',        'KEL. MERANTI',         'I'),
+        ('Rimba Campuran', 'KEL. RIMBA CAMPURAN',  'II'),
+        ('Kayu Indah',     'KEL. KAYU INDAH',      'III'),
+    ]
+
+    def _force_din(cell, bold=None, size=None):
+        f = cell.font
+        cell.font = Font(
+            name='DIN Light',
+            size=size if size is not None else (f.size or 11),
+            bold=bold if bold is not None else f.bold,
+            italic=f.italic,
+            color=f.color,
+            underline=f.underline,
+        )
+
+    def _apply_style(r, styles, bold=None, size=None):
+        for c, s in enumerate(styles, 1):
+            cell = ws.cell(r, c)
+            cell.font      = s['font']
+            cell.fill      = s['fill']
+            cell.border    = s['border']
+            cell.alignment = s['alignment']
+            cell.number_format = s['number_format']
+            _force_din(cell, bold=bold, size=size)
+
+    grp_summary = {}  # grp_key → (count, total_vol)
+
+    row = GROUP_HEADER_ROW
+    for grp_key, grp_label, roman in groups:
+        grp = [b for b in batang_all if _grp_key(b.get('kelompok_jenis', '')) == grp_key]
+
+        # Group header row — selalu muncul walaupun kosong
+        _apply_style(row, grp_styles, bold=True)
+        ws.row_dimensions[row].height = 14
+        ws.cell(row, 2).value = roman
+        ws.cell(row, 3).value = grp_label
+        for c in (4, 5, 6, 7, 8, 9, 10):
+            ws.cell(row, c).value = None
+        row += 1
+
+        # Data rows — jika kosong, satu baris "-" placeholder
+        grp_vol = 0.0
+        if not grp:
+            _apply_style(row, data_styles)
+            ws.row_dimensions[row].height = 13
+            for c in range(2, 11):
+                ws.cell(row, c).value = '-'
+            ws.cell(row, 10).value = ''
+            row += 1
+        else:
+            for idx, b in enumerate(grp, 1):
+                _apply_style(row, data_styles)
+                ws.row_dimensions[row].height = 13
+                vol  = float(b.get('volume_m3') or 0)
+                dpan = float(b.get('diameter_pangkal_cm') or b.get('diameter_rata_cm') or 0)
+                dujg = float(b.get('diameter_ujung_cm')   or b.get('diameter_rata_cm') or 0)
+                drat = float(b.get('diameter_rata_cm') or 0)
+                pjg  = float(b.get('panjang_m') or 0)
+
+                ws.cell(row, 2).value  = idx
+                ws.cell(row, 3).value  = b.get('id_barcode') or b.get('id_kayu', '')
+                ws.cell(row, 4).value  = b.get('jenis', '')
+                ws.cell(row, 5).value  = round(pjg, 1) if pjg else '-'
+                ws.cell(row, 6).value  = int(round(dpan)) if dpan else '-'
+                ws.cell(row, 7).value  = int(round(dujg)) if dujg else '-'
+                ws.cell(row, 8).value  = int(round(drat)) if drat else '-'
+                ws.cell(row, 9).value  = round(vol, 2) if vol else '-'
+                ws.cell(row, 10).value = b.get('keterangan', 'BAIK : 0')
+                grp_vol += vol
+                row += 1
+
+        # Total row per kelompok — selalu muncul
+        _apply_style(row, tot_styles, bold=True)
+        ws.row_dimensions[row].height = 14
+        ws.cell(row, 3).value = 'Total'
+        ws.cell(row, 9).value = round(grp_vol, 2) if grp_vol else '-'
+        for c in (2, 4, 5, 6, 7, 8, 10):
+            ws.cell(row, c).value = None
+        row += 1
+
+        grp_summary[grp_key] = (len(grp), round(grp_vol, 2))
+
+    # ── 7. Summary table (rekap per kelompok jenis) ─────────────────
+    row += 1  # blank spacer
+    if summ_hdr_styles and summ_sub_styles and summ_data_styles and summ_tot_styles:
+        # Header row
+        _apply_style(row, summ_hdr_styles, bold=True)
+        ws.row_dimensions[row].height = 14
+        ws.cell(row, 3).value = 'Jenis Kayu'
+        ws.cell(row, 8).value = 'Volume'
+        ws.cell(row, 10).value = 'Keterangan'
+        for c in (2, 4, 5, 6, 7, 9):
+            ws.cell(row, c).value = None
+        row += 1
+        # Sub-header (pcs/m³)
+        _apply_style(row, summ_sub_styles, bold=True)
+        ws.cell(row, 8).value = 'pcs'
+        ws.cell(row, 9).value = 'm³'
+        for c in (2, 3, 4, 5, 6, 7, 10):
+            ws.cell(row, c).value = None
+        row += 1
+        # Data rows I/II/III
+        for grp_key, grp_label, roman in groups:
+            cnt, vol = grp_summary.get(grp_key, (0, 0.0))
+            _apply_style(row, summ_data_styles)
+            ws.cell(row, 2).value  = roman
+            ws.cell(row, 3).value  = f'Kel. {grp_key}'
+            ws.cell(row, 8).value  = cnt if cnt else '-'
+            ws.cell(row, 9).value  = vol if vol else '-'
+            ws.cell(row, 10).value = None
+            for c in (4, 5, 6, 7):
+                ws.cell(row, c).value = None
+            row += 1
+        # Grand Total
+        total_cnt = sum(v[0] for v in grp_summary.values())
+        total_vol_sum = sum(v[1] for v in grp_summary.values())
+        _apply_style(row, summ_tot_styles, bold=True)
+        ws.cell(row, 3).value = 'Grand Total'
+        ws.cell(row, 8).value = total_cnt if total_cnt else '-'
+        ws.cell(row, 9).value = round(total_vol_sum, 2) if total_vol_sum else '-'
+        for c in (2, 4, 5, 6, 7, 10):
+            ws.cell(row, c).value = None
+        row += 1
+
+    # ── 8. TTD block (pakai style dari template asli) ──────────────
+    from openpyxl.styles import Font as _Font, Alignment as _Al
+
+    def _ttd(r, cs, ce, text, bold=False, ul=False, styles=None):
+        ws.merge_cells(start_row=r, start_column=cs, end_row=r, end_column=ce)
+        c = ws.cell(r, cs)
+        c.value = text
+        if styles and len(styles) >= cs:
+            s = styles[cs - 1]
+            c.font      = s['font']
+            c.fill      = s['fill']
+            c.alignment = s['alignment']
+        c.font = _Font(
+            name='DIN Light', size=c.font.size or 11,
+            bold=bold if bold is not None else c.font.bold,
+            underline='single' if ul else None,
+        )
+        if c.alignment.horizontal != 'center':
+            c.alignment = _Al(horizontal='center', vertical='center')
+
+    row += 1  # spacer
+
+    # Row 1: PT ITCI ... | Pembeli ...
+    _ttd(row, 2, 5, 'PT ITCI Kartika Utama', bold=True, styles=ttd_top_styles)
+    _ttd(row, 6, 10, nama_pembeli_ttd or nama_pembeli, bold=True, styles=ttd_top_styles)
+    row += 1
+    # Row 2: jabatan — kondisional berdasarkan pembeli
+    # "Petugas PHH" hanya jika pembeli adalah IUI PT. ITCI Kartika Utama
+    _pembeli_lc = (nama_pembeli or '').lower()
+    is_iui_itci = ('itci kartika utama' in _pembeli_lc) or ('itciku' in _pembeli_lc)
+    jabatan_pembeli = 'Petugas PHH' if is_iui_itci else (data.get('jabatan_pembeli') or 'Pengawas Lapangan')
+
+    _ttd(row, 2, 5, 'GANISPH PKB', styles=ttd_top_styles)
+    _ttd(row, 6, 10, jabatan_pembeli, styles=ttd_top_styles)
+    row += 1
+    # Ruang TTD kosong (4 baris)
+    for _ in range(4):
+        ws.row_dimensions[row].height = 14
+        row += 1
+    # Nama TTD (uppercase, underline)
+    _ttd(row, 2, 5, (petugas or '').upper(), bold=True, ul=True, styles=ttd_name_styles)
+    _ttd(row, 6, 10, (nama_pembeli_ttd or nama_pembeli or '').upper(), bold=True, ul=True, styles=ttd_name_styles)
+    row += 1
+    if no_reg:
+        _ttd(row, 2, 5, f'No. Reg : {no_reg}', styles=ttd_reg_styles)
+        row += 1
+
+    ws.print_area = f'A1:J{row}'
+
+    # ── Border normalization: nyambung & konsisten ─────────────────
+    thin   = Side(style='thin')
+    medium = Side(style='medium')
+
+    # 1. Row 16 (sub-header tabel): bottom border uniform thin C2-C10
+    for c in range(2, 11):
+        old = ws.cell(16, c).border
+        ws.cell(16, c).border = Border(
+            left=old.left, right=old.right, top=old.top, bottom=thin,
+        )
+
+    # 2. Outer borders tabel data: top medium di row 15, bottom medium di total terakhir
+    #    (sudah ter-handle dari snapshot, tapi force untuk kelompok kosong placeholder)
+
+    # 3. Summary table — data rows (I/II/III) border konsisten
+    #    Cari row Grand Total terakhir, lalu lakukan normalisasi 4 row di atasnya
+    grand_total_row = None
+    for r in range(ws.max_row, 16, -1):
+        v = ws.cell(r, 3).value
+        if isinstance(v, str) and v.strip().lower() == 'grand total':
+            grand_total_row = r
+            break
+    if grand_total_row:
+        # Header summary (row -4), sub-header (row -3), data I/II/III (row -2,-1,0 dari I), Grand Total
+        # Simpler: normalize 3 data rows above grand total + grand total row
+        for dr in range(grand_total_row - 3, grand_total_row + 1):
+            for c in range(2, 11):
+                old = ws.cell(dr, c).border
+                # Inner borders: thin all sides, outer (col B/J) = medium
+                left_b = medium if c == 2 else (old.left if old.left.style else thin)
+                right_b = medium if c == 10 else (old.right if old.right.style else thin)
+                top_b = old.top if old.top.style else thin
+                bot_b = (medium if dr == grand_total_row else
+                         (old.bottom if old.bottom.style else thin))
+                ws.cell(dr, c).border = Border(left=left_b, right=right_b, top=top_b, bottom=bot_b)
+
+    # ── Force DIN Light pada SEMUA cell yang punya value ───────────
+    for r in range(1, ws.max_row + 1):
+        for c in range(1, ws.max_column + 1):
+            cell = ws.cell(r, c)
+            if cell.value is None or (isinstance(cell.value, str) and not cell.value.strip()):
+                continue
+            f = cell.font
+            cell.font = Font(
+                name='DIN Light',
+                size=f.size or 11,
+                bold=f.bold,
+                italic=f.italic,
+                color=f.color,
+                underline=f.underline,
+            )
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf.read()
 
 
 def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:

@@ -149,6 +149,7 @@ flask db downgrade
 | 0004 | Tabel stapel_meter |
 | 0005 | Label kelompok_diameter |
 | 0006 | Kolom gr/vol_gr di t_lhp_batang |
+| 0007 | Drop FK t_ba_detail.id_kayu (sama pattern dengan t_penjualan, support bucking) |
 
 > **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `flask db upgrade`.
 

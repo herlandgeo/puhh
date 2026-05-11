@@ -144,7 +144,7 @@ export default function LandingPage() {
         </p>
         <p className="text-xs mb-10"
           style={{ color: 'rgba(255,255,255,0.40)' }}>
-          TPK Antara KM88 · Kutai Kartanegara, Kalimantan Timur
+          TPK Antara KM 0 · Kutai Kartanegara, Kalimantan Timur
         </p>
 
         {/* CTA */}

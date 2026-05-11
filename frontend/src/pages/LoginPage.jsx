@@ -54,7 +54,7 @@ export default function LoginPage() {
           </h1>
           <p style={{ color: 'rgba(255,255,255,0.50)' }} className="text-sm leading-relaxed">
             PT. ITCI Kartika Utama<br />
-            TPK Antara KM88 · Kutai Kartanegara<br />
+            TPK Antara KM 0 · Kutai Kartanegara<br />
             Kalimantan Timur
           </p>
         </div>

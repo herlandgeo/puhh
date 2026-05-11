@@ -1280,6 +1280,41 @@ def rekap_lhp():
         ORDER BY bulan DESC
     """, params)
 
+    # Kontraktor diambil dari t_lhc_pengukuran via JOIN id_lhp_kayu = id_kayu
+    # (kolom t_lhp_batang.kontraktor umumnya kosong)
+    wkon = w.replace("status_baris", "l.status_baris") \
+            .replace("no_lhp", "l.no_lhp") \
+            .replace("kode_blok", "l.kode_blok") \
+            .replace("tanggal_lhp", "l.tanggal_lhp")
+    per_kontraktor = query(f"""
+        SELECT
+            COALESCE(
+                NULLIF(TRIM(pk.kontraktor),''),
+                NULLIF(TRIM(l.kontraktor),''),
+                '(Tidak dicatat)'
+            ) AS kontraktor,
+            COUNT(*) AS batang,
+            ROUND(COALESCE(SUM(l.volume_m3),0)::numeric,4) AS volume,
+            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='Meranti'),0)::numeric,4) AS meranti_volume,
+            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='RC'),0)::numeric,4) AS rc_volume,
+            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='KI'),0)::numeric,4) AS ki_volume,
+            COUNT(*) FILTER(WHERE l.kelompok_jenis='Meranti') AS meranti_batang,
+            COUNT(*) FILTER(WHERE l.kelompok_jenis='RC') AS rc_batang,
+            COUNT(*) FILTER(WHERE l.kelompok_jenis='KI') AS ki_batang,
+            COUNT(DISTINCT l.no_lhp) FILTER(WHERE l.no_lhp IS NOT NULL AND l.no_lhp != '') AS jumlah_lhp,
+            COUNT(DISTINCT l.kode_blok) FILTER(WHERE l.kode_blok IS NOT NULL) AS jumlah_blok,
+            ROUND(AVG(l.diameter_rata_cm)::numeric,1) AS avg_diameter
+        FROM t_lhp_batang l
+        LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
+        WHERE {wkon}
+        GROUP BY COALESCE(
+                NULLIF(TRIM(pk.kontraktor),''),
+                NULLIF(TRIM(l.kontraktor),''),
+                '(Tidak dicatat)'
+            )
+        ORDER BY volume DESC
+    """, params)
+
     no_lhp_list = query("""
         SELECT DISTINCT no_lhp, TO_CHAR(tanggal_lhp,'YYYY-MM-DD') AS tanggal_lhp
         FROM t_lhp_batang
@@ -1294,6 +1329,7 @@ def rekap_lhp():
         "per_kelompok": per_kelompok,
         "per_diameter": per_diameter,
         "per_bulan": per_bulan,
+        "per_kontraktor": per_kontraktor,
         "no_lhp_list": no_lhp_list,
     })
 

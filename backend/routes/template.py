@@ -264,11 +264,55 @@ def upload_file(nama):
     target.parent.mkdir(parents=True, exist_ok=True)
     f.save(str(target))
     stat = target.stat()
+
+    # Auto-konversi marker [NAMA] → {{ var }} untuk .docx
+    convert_stats = None
+    if ext == '.docx':
+        try:
+            from services.template_marker_converter import convert_docx_markers
+            convert_stats = convert_docx_markers(target)
+        except Exception as e:
+            from flask import current_app
+            current_app.logger.warning(f"Marker conversion failed: {e}")
+
+    msg = f"Template '{target.name}' berhasil diperbarui"
+    if convert_stats and (convert_stats['paragraphs'] or convert_stats['cells'] or convert_stats['loop_rows']):
+        msg += (f" — marker dikonversi: {convert_stats['paragraphs']} paragraf, "
+                f"{convert_stats['cells']} sel, {convert_stats['loop_rows']} baris loop")
     return jsonify({
         "ok": True, "key": key, "nama": target.name,
         "ukuran_kb": round(stat.st_size / 1024, 1),
-        "pesan": f"Template '{target.name}' berhasil diperbarui",
+        "pesan": msg,
+        "konversi": convert_stats,
     })
+
+
+@bp_template.route("/files/<path:nama>/convert-markers", methods=["POST"])
+@jwt_required()
+@role_required("superadmin")
+def convert_markers_endpoint(nama):
+    """Manual trigger konversi marker [NAMA] → {{ var }} pada file template yang sudah ada."""
+    key = _safe_key(nama)
+    if not key:
+        return jsonify({"error": "Key file tidak dikenal"}), 400
+    meta = MANAGED_FILES[key]
+    if meta["tipe"] != "docx":
+        return jsonify({"error": "Konversi marker hanya untuk .docx"}), 400
+    target = TEMPLATE_DIR / key
+    if not target.exists():
+        return jsonify({"error": f"File '{target.name}' tidak ada"}), 404
+    try:
+        from services.template_marker_converter import convert_docx_markers
+        stats = convert_docx_markers(target)
+        return jsonify({
+            "ok": True,
+            "key": key,
+            "pesan": (f"Konversi selesai — {stats['paragraphs']} paragraf, "
+                      f"{stats['cells']} sel, {stats['loop_rows']} baris loop"),
+            "stats": stats,
+        })
+    except Exception as e:
+        return jsonify({"error": f"Gagal konversi: {e}"}), 500
 
 
 @bp_template.route("/files/<path:nama>/upload-html", methods=["POST"])
@@ -561,6 +605,239 @@ def get_content(doc_type):
         return jsonify(_json.loads(row["nilai"]))
     except Exception:
         return jsonify({}), 200
+
+
+# ══════════════════════════════════════════════════════════
+# VARIABLE METADATA & PREVIEW — untuk Variable Builder UI
+# ══════════════════════════════════════════════════════════
+
+# Metadata variabel BAP (BASTK/BAPB) — kategori, tag, deskripsi
+VAR_METADATA_BAP = [
+    # (kategori, tag, desc, contoh)
+    ('Tanggal', 'tanggal_text',  'Tanggal bhs Indonesia',            '10 April 2026'),
+    ('Tanggal', 'tanggal_angka', 'Tanggal angka DD/MM/YYYY',          '10/04/2026'),
+    ('Tanggal', 'tanggal_kata',  'Tanggal terbilang lengkap',         'Rabu Tanggal Sepuluh Bulan April Tahun Dua Ribu Dua Puluh Enam'),
+    ('Tanggal', 'nama_hari',     'Nama hari',                          'Rabu'),
+    ('Tanggal', 'hari_ba',       'Tanggal (angka)',                   '10'),
+    ('Tanggal', 'bulan_ba',      'Bulan (nama)',                       'April'),
+    ('Tanggal', 'tahun_ba',      'Tahun',                              '2026'),
+
+    ('Dokumen', 'nomor_ba',      'Nomor urut BA',                      '125'),
+    ('Dokumen', 'nomor_ba_full', 'Nomor BA lengkap',                   '125/BASTK-KB/0804/2026'),
+    ('Dokumen', 'no_ba',         'ID BA (alternatif)',                 '125-BA-10042026'),
+    ('Dokumen', 'no_skshhk',     'Nomor SKSHHK',                       'KB.B.2641423'),
+    ('Dokumen', 'no_dkb',        'Nomor DKB',                          'DKB-2026-0125'),
+    ('Dokumen', 'po_perjanjian', 'Nomor PO / perjanjian',              '001/PO/2026'),
+
+    ('Pembeli', 'pembeli',        'Nama pembeli',                      'PT. ABC Sentosa'),
+    ('Pembeli', 'alamat_pembeli', 'Alamat pembeli',                    'Jln. ...'),
+    ('Pembeli', 'tujuan_pembeli', 'Tujuan kirim',                       'Surabaya'),
+    ('Pembeli', 'lokasi_bongkar', 'Lokasi bongkar',                     'TPK Sby'),
+
+    ('TPK',      'kode_tpk',      'Kode TPK',                          'TPK-ANT-KM88'),
+    ('TPK',      'nama_tpk',      'Nama TPK',                          'TPK Antara KM 0'),
+
+    ('TTD',      'pihak_pertama',  'Nama GANISPH (TTD kiri)',         'Budi Santoso'),
+    ('TTD',      'pihak_kedua',    'Nama pembeli (TTD kanan)',        'Andi Wijaya'),
+    ('TTD',      'no_reg_ganisph', 'No. Register GANISPH',             '00123-13/PKB-R/XX/2024'),
+    ('TTD',      'gm_operasi',     'Nama GM Operasi (pimpinan)',       'Jurianto'),
+    ('TTD',      'gm_jabatan',     'Jabatan pimpinan',                  'GM Operasi'),
+
+    ('Total',    'total_batang',           'Jumlah batang (angka)',           '15'),
+    ('Total',    'total_batang_terbilang', 'Jumlah batang (terbilang)',       'Lima Belas'),
+    ('Total',    'total_volume',           'Total volume m³ (2 desimal)',     '12,35'),
+    ('Total',    'total_volume_4d',        'Total volume m³ (4 desimal)',     '12,3456'),
+    ('Total',    'total_volume_angka',     'Total volume polos',              '12.35'),
+    ('Total',    'total_volume_terbilang', 'Total volume (terbilang)',        'Dua Belas Koma ...'),
+
+    # Per kelompok jenis
+    ('Kel. Jenis', 'batang_meranti',           'Batang Meranti (angka)',     '8'),
+    ('Kel. Jenis', 'batang_meranti_terbilang', 'Batang Meranti (terbilang)', 'Delapan'),
+    ('Kel. Jenis', 'volume_meranti',           'Volume Meranti (m³, 2d)',    '6,12'),
+    ('Kel. Jenis', 'batang_rc',                'Batang Rimba Campuran',      '5'),
+    ('Kel. Jenis', 'batang_rc_terbilang',      'Batang RC (terbilang)',      'Lima'),
+    ('Kel. Jenis', 'volume_rc',                'Volume RC (m³, 2d)',          '4,12'),
+    ('Kel. Jenis', 'batang_ki',                'Batang Kayu Indah',          '2'),
+    ('Kel. Jenis', 'batang_ki_terbilang',      'Batang KI (terbilang)',      'Dua'),
+    ('Kel. Jenis', 'volume_ki',                'Volume KI (m³, 2d)',          '2,12'),
+
+    # Per kelompok diameter
+    ('Kel. Diameter', 'batang_d10',           'Batang Ø 10-19 cm',           '3'),
+    ('Kel. Diameter', 'batang_d10_terbilang', 'Batang Ø 10-19 (terbilang)',  'Tiga'),
+    ('Kel. Diameter', 'volume_d10',           'Volume Ø 10-19 (m³)',          '0,45'),
+    ('Kel. Diameter', 'batang_d20',           'Batang Ø 20-29 cm',           '4'),
+    ('Kel. Diameter', 'batang_d20_terbilang', 'Batang Ø 20-29 (terbilang)',  'Empat'),
+    ('Kel. Diameter', 'volume_d20',           'Volume Ø 20-29 (m³)',          '1,23'),
+    ('Kel. Diameter', 'batang_d30',           'Batang Ø 30-39 cm',           '5'),
+    ('Kel. Diameter', 'batang_d30_terbilang', 'Batang Ø 30-39 (terbilang)',  'Lima'),
+    ('Kel. Diameter', 'volume_d30',           'Volume Ø 30-39 (m³)',          '2,67'),
+    ('Kel. Diameter', 'batang_d40',           'Batang Ø 40-49 cm',           '2'),
+    ('Kel. Diameter', 'batang_d40_terbilang', 'Batang Ø 40-49 (terbilang)',  'Dua'),
+    ('Kel. Diameter', 'volume_d40',           'Volume Ø 40-49 (m³)',          '3,15'),
+    ('Kel. Diameter', 'batang_d50',           'Batang Ø 50-59 cm',           '1'),
+    ('Kel. Diameter', 'batang_d50_terbilang', 'Batang Ø 50-59 (terbilang)',  'Satu'),
+    ('Kel. Diameter', 'volume_d50',           'Volume Ø 50-59 (m³)',          '2,45'),
+    ('Kel. Diameter', 'batang_d60',           'Batang Ø ≥ 60 (Up)',          '0'),
+    ('Kel. Diameter', 'batang_d60_terbilang', 'Batang Ø ≥ 60 (terbilang)',   'Nol'),
+    ('Kel. Diameter', 'volume_d60',           'Volume Ø ≥ 60 (m³)',          '0,00'),
+]
+
+# Generate cross-combos (jenis × diameter)
+_KEL_JENIS = [('meranti','Meranti'), ('rc','Rimba Campuran'), ('ki','Kayu Indah')]
+_KEL_DIAM  = [('d10','Ø 10-19'), ('d20','Ø 20-29'), ('d30','Ø 30-39'),
+              ('d40','Ø 40-49'), ('d50','Ø 50-59'), ('d60','Ø ≥ 60')]
+for jk, jl in _KEL_JENIS:
+    for dk, dl in _KEL_DIAM:
+        VAR_METADATA_BAP.append(('Custom (Jenis × Diameter)',
+            f'batang_{jk}_{dk}',           f'Batang {jl} {dl} (angka)',     '0'))
+        VAR_METADATA_BAP.append(('Custom (Jenis × Diameter)',
+            f'batang_{jk}_{dk}_terbilang', f'Batang {jl} {dl} (terbilang)', 'Nol'))
+        VAR_METADATA_BAP.append(('Custom (Jenis × Diameter)',
+            f'volume_{jk}_{dk}',           f'Volume {jl} {dl} (m³, 2d)',     '0,00'))
+        VAR_METADATA_BAP.append(('Custom (Jenis × Diameter)',
+            f'volume_{jk}_{dk}_4d',        f'Volume {jl} {dl} (m³, 4d)',     '0,0000'))
+
+
+@bp_template.route("/aliases")
+@jwt_required()
+def get_aliases():
+    """Daftar alias custom yang user definisikan."""
+    row = query("SELECT nilai FROM m_konfigurasi_laporan WHERE kunci='custom_aliases'", one=True)
+    if not row or not row["nilai"]:
+        return jsonify({})
+    try:
+        return jsonify(_json.loads(row["nilai"]))
+    except Exception:
+        return jsonify({})
+
+
+@bp_template.route("/aliases", methods=["PUT"])
+@jwt_required()
+@role_required("superadmin")
+def update_aliases():
+    """
+    Body: { "total_btg_10d": "batang_d10", "total_grp_kayu": "batang_d50_n + batang_d60_n", ... }
+    Nama alias: hanya huruf/angka/underscore, mulai dengan huruf.
+    Sumber: nama variable yang sudah ada, atau ekspresi Jinja2 (pakai _n untuk math).
+    """
+    import re as _re
+    data = request.get_json() or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Body harus dict {nama: sumber}"}), 400
+    for k in data.keys():
+        if not _re.match(r'^[a-zA-Z][a-zA-Z0-9_]*$', k):
+            return jsonify({"error": f"Nama alias '{k}' tidak valid (hanya huruf/angka/underscore)"}), 400
+
+    existing = query("SELECT kunci FROM m_konfigurasi_laporan WHERE kunci='custom_aliases'", one=True)
+    nilai_json = _json.dumps(data, ensure_ascii=False)
+    if existing:
+        execute(
+            "UPDATE m_konfigurasi_laporan SET nilai=%s, updated_at=NOW() WHERE kunci='custom_aliases'",
+            (nilai_json,)
+        )
+    else:
+        execute(
+            "INSERT INTO m_konfigurasi_laporan(kunci, nilai, label, grup, urutan, tipe) "
+            "VALUES('custom_aliases', %s, 'Alias Variabel Custom', 'Template', 99, 'json')",
+            (nilai_json,)
+        )
+    return jsonify({"ok": True, "count": len(data), "pesan": f"{len(data)} alias disimpan"})
+
+
+@bp_template.route("/variables/metadata")
+@jwt_required()
+def variables_metadata():
+    """Daftar semua variabel template tersedia, dikelompokkan per kategori."""
+    groups = {}
+    for kat, tag, desc, contoh in VAR_METADATA_BAP:
+        groups.setdefault(kat, []).append({
+            'tag':    '{{ ' + tag + ' }}',
+            'name':   tag,
+            'desc':   desc,
+            'contoh': contoh,
+        })
+    return jsonify({
+        'kategori': list(groups.keys()),
+        'variables': groups,
+        'loops': [{
+            'name': 'batang',
+            'syntax_start': '{%tr for b in batang %}',
+            'syntax_end':   '{%tr endfor %}',
+            'fields': [
+                {'tag': '{{ b.no }}',         'desc': 'No urut'},
+                {'tag': '{{ b.id_barcode }}', 'desc': 'ID Barcode'},
+                {'tag': '{{ b.jenis }}',      'desc': 'Jenis kayu'},
+                {'tag': '{{ b.kelompok }}',   'desc': 'Kelompok jenis'},
+                {'tag': '{{ b.panjang_m }}',  'desc': 'Panjang (m)'},
+                {'tag': '{{ b.dp }}',         'desc': 'Ø pangkal (cm)'},
+                {'tag': '{{ b.du }}',         'desc': 'Ø ujung (cm)'},
+                {'tag': '{{ b.dr }}',         'desc': 'Ø rata (cm)'},
+                {'tag': '{{ b.volume }}',     'desc': 'Volume (m³, 2d)'},
+                {'tag': '{{ b.volume_4d }}',  'desc': 'Volume (m³, 4d)'},
+                {'tag': '{{ b.keterangan }}', 'desc': 'Keterangan'},
+            ],
+        }],
+    })
+
+
+@bp_template.route("/variables/preview")
+@jwt_required()
+def variables_preview():
+    """
+    Cek data real: ambil BA terbaru (atau dengan no_ba=?), bangun context,
+    return nilai semua variabel. Untuk validasi "data tersedia?" di UI.
+    Query param:
+      no_ba=<no>   — opsional, default ambil BA terbaru
+    """
+    no_ba = request.args.get('no_ba', '').strip()
+    if no_ba:
+        ba = query("SELECT * FROM t_berita_acara WHERE no_ba=%s", (no_ba,), one=True)
+    else:
+        ba = query("SELECT * FROM t_berita_acara ORDER BY tanggal_ba DESC, id DESC LIMIT 1", one=True)
+    if not ba:
+        return jsonify({'error': 'Tidak ada BA tersedia untuk preview'}), 404
+
+    # Reuse fetch logic dari routes/laporan.py
+    from routes.laporan import _fetch_bap_data
+    batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
+
+    nama_tpk = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM 0")
+    no_reg   = ba.get("keterangan", "")
+    gm = query("SELECT nama, jabatan FROM m_petugas WHERE jenis='pimpinan' AND status='Aktif' ORDER BY id LIMIT 1", one=True)
+
+    common = {
+        "no_ba":          ba["no_ba"],
+        "nomor_ba":       ba.get("nomor_ba", ba["no_ba"]),
+        "tanggal_ba":     str(ba["tanggal_ba"]),
+        "no_skshhk":      sk["no_skshhk"]     if sk else "-",
+        "no_dkb":         sk["no_dkb"]         if sk else "-",
+        "pembeli":        sk["pembeli"]         if sk else "",
+        "po_perjanjian":  sk["po_perjanjian"]  if sk else "-",
+        "kode_tpk":       ba.get("kode_tpk", ""),
+        "nama_tpk":       nama_tpk,
+        "pihak_pertama":  ba["pihak_pertama"],
+        "pihak_kedua":    ba["pihak_kedua"],
+        "no_reg_ganisph": no_reg,
+        "gm_operasi":     gm["nama"]    if gm else "-",
+        "gm_jabatan":     gm["jabatan"] if gm else "-",
+        "alamat_pembeli": ba.get("alamat_pembeli"),
+        "lokasi_bongkar": ba.get("lokasi_bongkar"),
+        "tujuan_pembeli": ba.get("tujuan_pembeli"),
+        "batang":         [dict(b) for b in batang],
+    }
+
+    # Hitung context lengkap pakai logika _render_bap_docx
+    from services.template_renderer import _compute_bap_context
+    ctx = _compute_bap_context(common, jenis='bastk')
+
+    # Filter agar tidak return batang list (terlalu besar)
+    flat = {k: v for k, v in ctx.items() if k != 'batang' and not isinstance(v, (list, dict))}
+    return jsonify({
+        'no_ba':      ba['no_ba'],
+        'tanggal_ba': str(ba['tanggal_ba']),
+        'values':     flat,
+        'jumlah_batang': len(batang),
+    })
 
 
 @bp_template.route("/content/<doc_type>", methods=["PUT"])

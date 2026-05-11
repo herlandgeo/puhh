@@ -685,6 +685,73 @@ function RekapLHPPanel() {
             </table>
           </div>
 
+          {/* Per Kontraktor */}
+          <div className="card overflow-hidden">
+            <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
+              style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>
+              Rekapitulasi Per Kontraktor
+            </div>
+            <div className="overflow-x-auto">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Kontraktor</th>
+                    <th className="num">Batang</th>
+                    <th className="num">Volume (m³)</th>
+                    <th className="num">Meranti (btg / m³)</th>
+                    <th className="num">RC (btg / m³)</th>
+                    <th className="num">KI (btg / m³)</th>
+                    <th className="num">Avg D (cm)</th>
+                    <th className="num">Jml LHP</th>
+                    <th className="num">Jml Blok</th>
+                    <th className="num">% Vol</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rekap.per_kontraktor?.length === 0 || !rekap.per_kontraktor ? (
+                    <tr><td colSpan={10} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
+                  ) : (() => {
+                    const totVol = rekap.per_kontraktor.reduce((a,r)=>a+Number(r.volume||0),0)
+                    return rekap.per_kontraktor.map((r,i) => (
+                      <tr key={i}>
+                        <td className="font-semibold text-xs">{r.kontraktor||'—'}</td>
+                        <td className="num font-mono font-bold">{fmt(r.batang)}</td>
+                        <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
+                        <td className="num font-mono text-xs">{fmt(r.meranti_batang)} / {fmtV(r.meranti_volume)}</td>
+                        <td className="num font-mono text-xs">{fmt(r.rc_batang)} / {fmtV(r.rc_volume)}</td>
+                        <td className="num font-mono text-xs">{fmt(r.ki_batang)} / {fmtV(r.ki_volume)}</td>
+                        <td className="num font-mono">{fmtD(r.avg_diameter)}</td>
+                        <td className="num">{fmt(r.jumlah_lhp)||'—'}</td>
+                        <td className="num">{fmt(r.jumlah_blok)||'—'}</td>
+                        <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
+                          {totVol>0?((Number(r.volume)/totVol)*100).toFixed(1)+'%':'—'}
+                        </td>
+                      </tr>
+                    ))
+                  })()}
+                  {rekap.per_kontraktor?.length > 0 && (
+                    <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
+                      <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Total</td>
+                      <td className="num font-mono font-bold">{fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.batang),0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.volume),0))}</td>
+                      <td className="num font-mono text-xs">
+                        {fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.meranti_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.meranti_volume||0),0))}
+                      </td>
+                      <td className="num font-mono text-xs">
+                        {fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.rc_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.rc_volume||0),0))}
+                      </td>
+                      <td className="num font-mono text-xs">
+                        {fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.ki_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.ki_volume||0),0))}
+                      </td>
+                      <td></td><td></td><td></td>
+                      <td className="num font-mono">100%</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           {/* Per Bulan */}
           {rekap.per_bulan?.length > 0 && (
             <div className="card overflow-hidden">

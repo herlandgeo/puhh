@@ -371,10 +371,17 @@ def _query_stapel(tahun: int, bulan: int):
             ELSE 'Kayu Indah'
         END
     """
-    sa = query(f"""
+    sa_in = query(f"""
         SELECT ({_JENIS_SM}) AS grp,
                ROUND(SUM(volume_konversi)::numeric, 2) AS volume
         FROM t_stapel_meter
+        WHERE tanggal < %s::date
+        GROUP BY grp
+    """, (tgl_awal,))
+    sa_out = query(f"""
+        SELECT ({_JENIS_JUAL}) AS grp,
+               ROUND(SUM(volume)::numeric, 2) AS volume
+        FROM t_penjualan_stapel
         WHERE tanggal < %s::date
         GROUP BY grp
     """, (tgl_awal,))
@@ -395,7 +402,12 @@ def _query_stapel(tahun: int, bulan: int):
 
     def _d(rows):
         return {r["grp"]: float(r["volume"] or 0) for r in rows}
-    return _d(sa), _d(masuk), _d(jual)
+    d_sa_in, d_sa_out = _d(sa_in), _d(sa_out)
+    # SA net = masuk sebelumnya − jual sebelumnya (per kelompok)
+    d_sa = {}
+    for g in set(d_sa_in) | set(d_sa_out):
+        d_sa[g] = round(d_sa_in.get(g, 0.0) - d_sa_out.get(g, 0.0), 2)
+    return d_sa, _d(masuk), _d(jual)
 
 
 # ── Main ────────────────────────────────────────────────────────────────
@@ -486,17 +498,16 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
     ws["G48"] = f"Nomor : {_nomor_lmksm(bulan, tahun, kode_tpk, no_urut)}"
     ws["E50"] = TPK_LOKASI.get(kode_tpk, kode_tpk)
 
-    # Hanya KM88 yang punya aktivitas stapel meter
-    if kode_tpk == "TPK-HTN-KM88":
+    # Stapel meter aktivitas di TPK Hutan; TPK Antara zero
+    if kode_tpk.startswith("TPK-HTN"):
         d_sm_sa, d_sm_masuk, d_sm_jual = _query_stapel(tahun, bulan)
     else:
         d_sm_sa, d_sm_masuk, d_sm_jual = {}, {}, {}
 
     for jenis_grp, sm_row in SM_ROW.items():
-        is_ki = (jenis_grp == "Kayu Indah")
-        sa_v    = 0.0 if is_ki else d_sm_sa.get(jenis_grp, 0.0)
-        masuk_v = 0.0 if is_ki else d_sm_masuk.get(jenis_grp, 0.0)
-        jual_v  = 0.0 if is_ki else d_sm_jual.get(jenis_grp, 0.0)
+        sa_v    = float(d_sm_sa.get(jenis_grp, 0.0) or 0.0)
+        masuk_v = float(d_sm_masuk.get(jenis_grp, 0.0) or 0.0)
+        jual_v  = float(d_sm_jual.get(jenis_grp, 0.0) or 0.0)
         for col_key, col_idx in SM_COL.items():
             c = ws.cell(row=sm_row, column=col_idx)
             if col_key == "sa":

@@ -430,7 +430,7 @@ CREATE TABLE t_berita_acara (
 CREATE TABLE t_ba_detail (
     id          SERIAL PRIMARY KEY,
     id_ba       INTEGER NOT NULL REFERENCES t_berita_acara(id) ON DELETE CASCADE,
-    id_kayu     VARCHAR(20) REFERENCES t_lhp_batang(id_kayu),
+    id_kayu     VARCHAR(20),  -- NO FK: bisa berisi id_lhp_batang ATAU id_potongan (bucking)
     volume_m3   NUMERIC(10,4),
     keterangan  TEXT
 );
@@ -771,7 +771,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO m_tpk (kode_tpk, nama_tpk, jenis_tpk, lokasi, kapasitas_m3) VALUES
     ('TPK-HTN-KM88', 'TPK Hutan KM 88',  'Hutan',   'KM 88 Karya Maju', 10000),
-    ('TPK-ANT-KM88', 'TPK Antara KM 88', 'Antara',  'KM 88',            15000)
+    ('TPK-ANT-KM88', 'TPK Antara KM 0',  'Antara',  'KM 0',             15000)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO m_pembeli (kode_pembeli, nama_pembeli) VALUES

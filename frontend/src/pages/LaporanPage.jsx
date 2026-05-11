@@ -716,7 +716,7 @@ function BAPFormModal({ onClose, onSaved }) {
           <Field label="Kode TPK">
             <select className="input" value={form.kode_tpk}
               onChange={e=>setForm(f=>({...f,kode_tpk:e.target.value}))}>
-              <option value="TPK-ANT-KM88">TPK Antara KM88</option>
+              <option value="TPK-ANT-KM88">TPK Antara KM 0</option>
               <option value="TPK-HTN-KM88">TPK Hutan KM88</option>
               <option value="TPK-HTN-KM41">TPK Hutan KM41</option>
             </select>

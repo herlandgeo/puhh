@@ -456,7 +456,7 @@ def download_bap(id_ba):
 
     batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
 
-    nama_tpk  = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM88")
+    nama_tpk  = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM 0")
     no_reg    = ba.get("keterangan", "")  # no_reg_ganisph disimpan di keterangan
 
     # Ambil data GM Operasi dari master
@@ -506,7 +506,7 @@ def download_bapb(id_ba):
 
     batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
 
-    nama_tpk  = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM88")
+    nama_tpk  = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM 0")
     no_reg    = ba.get("keterangan", "")
 
     common = {
@@ -550,7 +550,7 @@ def download_lampiran_bapb(id_ba):
 
     batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
 
-    nama_tpk = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM88")
+    nama_tpk = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM 0")
     no_reg   = ba.get("keterangan", "")
 
     try:
@@ -558,6 +558,8 @@ def download_lampiran_bapb(id_ba):
             "no_ba":            ba["no_ba"],
             "nomor_ba":         ba.get("nomor_ba", ba["no_ba"]),
             "tanggal_ba":       str(ba["tanggal_ba"]),
+            "no_skshhk":        sk["no_skshhk"] if sk else "",
+            "no_dkb":           sk["no_dkb"]    if sk else "",
             "nama_tpk":         nama_tpk,
             "total_volume":     float(ba.get("total_volume") or 0),
             "nama_pembeli":     sk["pembeli"]                                       if sk else "",
