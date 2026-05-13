@@ -45,6 +45,8 @@ from services.template_renderer import (
 from services.email_service import kirim_email, config_tersedia
 from services.sipashut_service import hitung_sipashut
 from services.sipashut_excel_service import buat_sipashut_xlsx
+from services.pemanenan_service import hitung_pemanenan
+from services.pemanenan_excel_service import buat_pemanenan_xlsx
 
 bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")
 BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
@@ -737,6 +739,53 @@ def download_sipashut():
     return send_file(
         io.BytesIO(buf), as_attachment=True,
         download_name=f"SIPASHUT_{tahun}{suffix}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# ── PEMANENAN (LHC vs LHP per blok/petak/jenis) ──────────────────────────────
+
+def _parse_tahun_bulan():
+    tahun = request.args.get("tahun") or None
+    bulan = request.args.get("bulan") or None
+    if tahun:
+        try: tahun = int(tahun)
+        except ValueError: return None, None, ("Tahun harus angka", 400)
+    if bulan:
+        try:
+            bulan = int(bulan)
+            if not (1 <= bulan <= 12):
+                return None, None, ("Bulan harus 1-12", 400)
+        except ValueError:
+            return None, None, ("Bulan harus angka", 400)
+    return tahun, bulan, None
+
+
+@bp_laporan.route("/pemanenan")
+@jwt_required()
+def get_pemanenan():
+    tahun, bulan, err = _parse_tahun_bulan()
+    if err: return jsonify({"error": err[0]}), err[1]
+    try:
+        return jsonify(hitung_pemanenan(tahun, bulan))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp_laporan.route("/pemanenan/download")
+@jwt_required()
+def download_pemanenan():
+    tahun, bulan, err = _parse_tahun_bulan()
+    if err: return jsonify({"error": err[0]}), err[1]
+    try:
+        buf = buat_pemanenan_xlsx(tahun, bulan)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    suffix = f"_{tahun}" if tahun else ""
+    if bulan: suffix += f"_{BULAN_ID[bulan]}"
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"Laporan_Pemanenan{suffix}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 

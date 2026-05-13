@@ -337,14 +337,10 @@ def upload_lhc():
         if not any(str(row.get(k, "") or "").strip() for k in WAJIB):
             continue
 
-        # Skip baris contoh dari template (nilai contoh tidak valid untuk produksi)
-        _CONTOH_VALS = {"LHC-2025-001", "LHC-2025-002", "BC-LHC-001", "BC-LHC-002",
-                        "THPB-KUKAR-RKT-2025", "Meranti Merah", "Bangkirai"}
-        _blok_val = str(row.get("kode_blok","") or "").strip()
+        # Skip baris contoh template: hanya jika barcode TEPAT match marker contoh.
+        # Validasi sebenarnya lewat cek duplikat barcode di bawah.
         _barcode_val = str(row.get("id_barcode","") or "").strip()
-        _no_dok_val  = str(row.get("no_dokumen","") or "").strip()
-        if (_blok_val in _CONTOH_VALS or _barcode_val in _CONTOH_VALS
-                or _no_dok_val in _CONTOH_VALS):
+        if _barcode_val in {"BC-LHC-001", "BC-LHC-002"}:
             continue
 
         errs = []

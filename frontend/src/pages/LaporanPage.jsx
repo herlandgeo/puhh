@@ -1611,6 +1611,31 @@ function SipashutSection({ label, kategori, isTotal = false, labelStyle = {} }) 
 
 // ── TabSIPASHUT ─────────────────────────────────────────────────────────────────
 function TabSIPASHUT() {
+  const [sub, setSub] = useState('sipashut')
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-1 border-b border-[var(--c-border)]">
+        {[
+          {id:'sipashut',  label:'SIPASHUT (Produksi & Penjualan)'},
+          {id:'pemanenan', label:'Pemanenan (LHC vs LHP)'},
+        ].map(t => (
+          <button key={t.id}
+            onClick={() => setSub(t.id)}
+            className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors
+              ${sub===t.id
+                ? 'border-amber-400 text-amber-400'
+                : 'border-transparent text-[var(--c-text2)] hover:text-[var(--c-text)]'}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {sub === 'sipashut'  && <TabSIPASHUTMain />}
+      {sub === 'pemanenan' && <TabPemanenan />}
+    </div>
+  )
+}
+
+function TabSIPASHUTMain() {
   const now   = new Date()
   const [tahun,     setTahun]     = useState(now.getFullYear())
   const [bulan,     setBulan]     = useState(now.getMonth() + 1)
@@ -1724,6 +1749,187 @@ function TabSIPASHUT() {
       {!loading && !data && (
         <div className="card p-10">
           <EmptyState msg="Pilih Tahun dan s.d Bulan, lalu klik Tampilkan"/>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ════════════════════════════════════════════════════════
+// TAB PEMANENAN — LHC vs LHP per blok/petak/jenis
+// ════════════════════════════════════════════════════════
+function TabPemanenan() {
+  const now = new Date()
+  const BULAN_PMN = ['','Januari','Februari','Maret','April','Mei','Juni',
+                     'Juli','Agustus','September','Oktober','November','Desember']
+  const [tahun,     setTahun]     = useState(now.getFullYear())
+  const [bulan,     setBulan]     = useState(0)
+  const [data,      setData]      = useState(null)
+  const [loading,   setLoading]   = useState(false)
+  const [dlLoading, setDlLoading] = useState(false)
+
+  const buildParams = () => {
+    const p = { tahun }
+    if (bulan) p.bulan = bulan
+    return p
+  }
+
+  const load = async () => {
+    setLoading(true); setData(null)
+    try {
+      const { data: d } = await api.get('/laporan/pemanenan', { params: buildParams() })
+      setData(d)
+    } catch { toast.error('Gagal memuat data Pemanenan') }
+    finally  { setLoading(false) }
+  }
+
+  const download = async () => {
+    setDlLoading(true)
+    try {
+      const resp = await api.get('/laporan/pemanenan/download',
+        { params: buildParams(), responseType: 'blob' })
+      const url = URL.createObjectURL(resp.data)
+      const a   = document.createElement('a')
+      a.href     = url
+      const suf = bulan ? `_${BULAN_PMN[bulan]}` : ''
+      a.download = `Laporan_Pemanenan_${tahun}${suf}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal download Pemanenan') }
+    finally  { setDlLoading(false) }
+  }
+
+  const pct = v => v == null ? '—' : `${Number(v).toFixed(2)}%`
+  const fmtTglRange = (a, b) => {
+    if (!a && !b) return '—'
+    const f = s => s ? s.split('-').reverse().join('-') : ''
+    const fa = f(a), fb = f(b)
+    return fa === fb ? fa : `${fa} s.d ${fb}`
+  }
+  const hasRows = data?.rows?.length > 0
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-3 flex flex-wrap gap-3 items-end">
+        <div>
+          <label className="block text-xs text-[var(--c-text2)] mb-1">Tahun</label>
+          <input type="number" className="input w-24" value={tahun}
+            onChange={e => setTahun(Number(e.target.value))} min={2020} max={2099}/>
+        </div>
+        <div>
+          <label className="block text-xs text-[var(--c-text2)] mb-1">Bulan</label>
+          <select className="input w-36" value={bulan}
+            onChange={e => setBulan(Number(e.target.value))}>
+            <option value={0}>Semua Bulan</option>
+            {BULAN_PMN.slice(1).map((nm, i) => (
+              <option key={i+1} value={i+1}>{nm}</option>
+            ))}
+          </select>
+        </div>
+        <button onClick={load} disabled={loading} className="btn btn-primary btn-sm">
+          {loading ? <><Spinner size={13}/> Memuat…</> : <><RefreshCw size={13}/> Tampilkan</>}
+        </button>
+        {hasRows && (
+          <button onClick={download} disabled={dlLoading} className="btn btn-secondary btn-sm ml-auto">
+            {dlLoading ? <><Spinner size={13}/> Mengunduh…</> : <><FileSpreadsheet size={13}/> Download Excel</>}
+          </button>
+        )}
+      </div>
+
+      {loading && <div className="card p-10 flex justify-center"><Spinner size={28}/></div>}
+
+      {!loading && data && (
+        <>
+          <div className="card mb-3 px-5 py-3"
+            style={{background:'var(--c-surface2)', borderLeft:'4px solid var(--c-primary)'}}>
+            <p className="font-bold text-base tracking-wide">LAPORAN PEMANENAN — LHC vs LHP</p>
+            <p className="text-xs text-[var(--c-text2)] mt-0.5">
+              PT. ITCI Kartika Utama &nbsp;·&nbsp; Tahun <span className="font-semibold text-amber-400">{data.tahun || 'Semua'}</span>
+            </p>
+          </div>
+
+          {!hasRows && <EmptyState msg="Tidak ada data pemanenan untuk periode ini"/>}
+
+          {hasRows && (
+            <div className="card overflow-x-auto">
+              <table className="tbl w-full text-xs">
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>ID Barcode</th>
+                    <th>Kode Blok</th>
+                    <th>Nama Blok</th>
+                    <th>Petak</th>
+                    <th>No Pohon</th>
+                    <th>Jenis</th>
+                    <th>Kelompok</th>
+                    <th className="text-right">Ø (cm)</th>
+                    <th className="text-right">T (m)</th>
+                    <th className="text-right">LHC Vol (m³)</th>
+                    <th className="text-right">LHP Batang</th>
+                    <th className="text-right">LHP Vol (m³)</th>
+                    <th>Tanggal LHP</th>
+                    <th className="text-right">% Vol</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.rows.map((r, i) => (
+                    <tr key={i}>
+                      <td>{i+1}</td>
+                      <td className="font-mono text-[10px]">{r.id_barcode}</td>
+                      <td>{r.kode_blok}</td>
+                      <td>{r.nama_blok}</td>
+                      <td>{r.id_petak}</td>
+                      <td>{r.no_pohon}</td>
+                      <td>{r.jenis}</td>
+                      <td>{r.kelompok_jenis}</td>
+                      <td className="num">{fmtAngka(r.diameter_cm, 1)}</td>
+                      <td className="num">{fmtAngka(r.tinggi_m, 1)}</td>
+                      <td className="num">{fmtVol(r.lhc_vol)}</td>
+                      <td className="num">{fmtInt(r.lhp_batang)}</td>
+                      <td className="num">{fmtVol(r.lhp_vol)}</td>
+                      <td>{fmtTglRange(r.tgl_lhp_min, r.tgl_lhp_max)}</td>
+                      <td className="num">{pct(r.persen_vol)}</td>
+                    </tr>
+                  ))}
+                  {data.grand && (
+                    <tr style={{background:'#1E3A5F', color:'#fff', fontWeight:700}}>
+                      <td colSpan={11} className="text-center">GRAND TOTAL LHP</td>
+                      <td className="num">{fmtInt(data.grand.lhp_batang)}</td>
+                      <td className="num">{fmtVol(data.grand.lhp_vol)}</td>
+                      <td colSpan={2}></td>
+                    </tr>
+                  )}
+                  {(data.unmatched || []).length > 0 && (
+                    <>
+                      <tr style={{background:'#FFF4CE', fontWeight:600}}>
+                        <td colSpan={15} style={{color:'#996600'}}>
+                          LHP Tanpa Match LHC ({data.unmatched.length} barcode)
+                        </td>
+                      </tr>
+                      {data.unmatched.map((u, i) => (
+                        <tr key={`u-${i}`} style={{background:'#FFF4CE'}}>
+                          <td>{i+1}</td>
+                          <td className="font-mono text-[10px]">{u.id_barcode}</td>
+                          <td colSpan={9}></td>
+                          <td className="num">{fmtInt(u.lhp_batang)}</td>
+                          <td className="num">{fmtVol(u.lhp_vol)}</td>
+                          <td>{fmtTglRange(u.tgl_lhp_min, u.tgl_lhp_max)}</td>
+                          <td></td>
+                        </tr>
+                      ))}
+                    </>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+
+      {!loading && !data && (
+        <div className="card p-10">
+          <EmptyState msg="Pilih Tahun lalu klik Tampilkan"/>
         </div>
       )}
     </div>

@@ -185,6 +185,8 @@ Dua jalur output laporan:
 | `bap_excel_service.py` | Lampiran BAPB Excel |
 | `rekap_excel_service.py` | Rekap SKSHHK Excel |
 | `sipashut_excel_service.py` | Sipashut PSDH/DR Excel |
+| `pemanenan_excel_service.py` | Pemanenan (LHC vs LHP) Excel |
+| `trend_mingguan_service.py` | Trend penjualan mingguan × pembeli + LineChart embed (smooth, palet identik frontend) |
 
 **Word (.docx)** — via `template_renderer.py` yang pilih jalur:
 1. Jika file `.docx` tersimpan di `backend/templates/` → pakai `docxtpl` render Jinja2
@@ -200,6 +202,24 @@ TARIF PSDH/DR per kelompok jenis (di `routes/laporan.py`): Meranti `psdh=17920, 
 
 ### `run_server.py` — psutil compat
 Port cleanup pakai `psutil.net_connections(kind='inet')` (module-level), bukan `proc.connections()` per-process yang deprecated di psutil ≥6.0. Jangan kembalikan ke pola lama.
+
+### openpyxl Chart — Marker quirk
+`openpyxl.chart.marker.Marker` **tidak menerima** kwarg `graphicalProperties=` di `__init__`. Set sebagai atribut setelah construct:
+```python
+mk = Marker(symbol="circle", size=5)
+mk.spPr = GraphicalProperties(solidFill=hex, ln=LineProperties(solidFill=hex))
+series.marker = mk
+```
+Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Smooth line: `series.smooth = True`.
+
+### Barcode matching — LHC ↔ Pengukuran ↔ LHP
+- `t_lhc.id_barcode` = format flat (mis. `1907A01ITCI0000000000796370`).
+- `t_lhc_pengukuran.id_barcode` dan `t_lhp_batang.id_barcode` = bisa flat **atau** dengan suffix `.NN` (potongan bucking).
+- Match LHC↔Pengukuran: **strip** suffix `.NN` pada sisi pengukuran/LHP: `regexp_replace(p.id_barcode, '\.\d+$', '') = lhc.id_barcode`.
+- `services/pemanenan_service.py` dan `routes/dashboard.py` (LHC vs LHP, 4 query) menerapkan pola ini. Pertahankan saat menambah laporan baru yang menggabungkan ketiganya.
+
+### LHC import — skip baris contoh
+`routes/lhc.py` upload sengaja **hanya** skip baris dengan `id_barcode in {"BC-LHC-001","BC-LHC-002"}`. Jangan kembalikan filter lama yang skip kalau `kode_blok=THPB-KUKAR-RKT-2025` atau `jenis=Meranti Merah/Bangkirai` — nilai-nilai itu adalah data produksi nyata yang dulu salah dianggap dummy template. Duplikasi tetap dijaga oleh cek `id_barcode` vs file & DB di bawahnya.
 
 ---
 
@@ -236,6 +256,7 @@ Dev users: `admin_op` / `preview` / `herlan`
 | QR generation + scan + Fonnte WhatsApp | `routes/qr.py`, `services/qr_service.py` | `ScanPage.jsx` |
 | WebGIS (Leaflet map, koordinat, blok filter) | `routes/gis.py` | `MapPage.jsx` |
 | Dashboard KPI + trend + stok alert | `routes/dashboard.py` | `Dashboard.jsx` |
+| Trend penjualan mingguan × pembeli (chart "Bln W1, W2..." + ReferenceLine bulan + Excel download data+chart 1 file) | `routes/dashboard.py` `/trend-jual-mingguan[/download]`, `services/trend_mingguan_service.py` | `Dashboard.jsx` `TrendMingguanCard` |
 | Audit log (filter + export) | `routes/audit.py` | `AuditLogPage.jsx` |
 | Query Editor SQL (superadmin) | `routes/admin.py` | `QueryEditorPage.jsx` |
 | Landing page config + branding | `routes/admin.py` | `LandingSettingsPage.jsx` |
@@ -299,6 +320,7 @@ Dev users: `admin_op` / `preview` / `herlan`
 | **Connection pool min=1** | Pool psycopg2 min 1 conn — burst request awal bisa create connection baru yang lambat | `database.py` ThreadedConnectionPool |
 | **JWT cookie secure=false di dev** | `.env` default `JWT_COOKIE_SECURE=false` — pastikan di-set `true` di production web | `.env` |
 | **icon.icns tidak diperbarui** | File `.icns` (macOS) masih default Tauri — Pillow tidak support generate `.icns` di Windows | `src-tauri/icons/icon.icns` |
+| **Sequence id PK desync setelah restore** | Insert via UI gagal `duplicate key value violates unique constraint "<table>_pkey"`. Sequence tertinggal data hasil restore/import manual. Fix per tabel: `SELECT setval('<tabel>_id_seq', COALESCE((SELECT MAX(id) FROM <tabel>),0)+1, false);` (utamanya `t_lhc_id_seq`, `t_lhp_batang_id_seq`, `t_lhc_pengukuran_id_seq`, `t_penjualan_id_seq`, `t_bucking_id_seq`). | semua `t_*_id_seq` |
 
 ---
 

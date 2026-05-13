@@ -2,10 +2,11 @@ import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Legend, ComposedChart, Line, PieChart, Pie, Cell
+  ResponsiveContainer, Legend, ComposedChart, Line, PieChart, Pie, Cell,
+  LineChart, ReferenceLine
 } from 'recharts'
 import {
-  TreePine, ShoppingCart, Package, Scissors, AlertCircle,
+  TreePine, ShoppingCart, Package, Scissors,
   RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers
 } from 'lucide-react'
 import api from '../utils/api'
@@ -27,31 +28,37 @@ export default function Dashboard() {
   const nav = useNavigate()
   const [data, setData]       = useState(null)
   const [loading, setLoading] = useState(true)
-  const [rptBulan, setRptBulan] = useState(new Date().getMonth()+1)
-  const [rptTahun, setRptTahun] = useState(new Date().getFullYear())
   const [dl, setDl] = useState(null)
+  // Filter dashboard — default kosong = total keseluruhan
+  const [fTahun, setFTahun] = useState('')
+  const [fBulan, setFBulan] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/dashboard/overview')
+      const params = {}
+      if (fTahun) params.tahun = fTahun
+      if (fBulan) params.bulan = fBulan
+      const { data } = await api.get('/dashboard/overview', { params })
       setData(data)
     } finally { setLoading(false) }
-  }, [])
+  }, [fTahun, fBulan])
 
   useEffect(() => { load() }, [load])
 
   const doDownload = async (kind) => {
+    const t = fTahun ? +fTahun : new Date().getFullYear()
+    const b = fBulan ? +fBulan : new Date().getMonth()+1
     setDl(kind)
     try {
       const res = await api.get(`/dashboard/report/${kind}`, {
-        params: { tahun: rptTahun, bulan: rptBulan },
+        params: { tahun: t, bulan: b },
         responseType: 'blob'
       })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
       a.href = url
-      a.download = `Laporan_PUHH_${BULAN_NAMES[rptBulan]}_${rptTahun}.${kind === 'excel' ? 'xlsx' : 'pdf'}`
+      a.download = `Laporan_PUHH_${BULAN_NAMES[b]}_${t}.${kind === 'excel' ? 'xlsx' : 'pdf'}`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
@@ -70,8 +77,11 @@ export default function Dashboard() {
 
   const k = data.kpi || {}
   const p = data.penjualan || {}
-  const bulanIni = BULAN_NAMES[new Date().getMonth()+1]
-  const tahunIni = new Date().getFullYear()
+  const filterActive = !!(fTahun || fBulan)
+  const bulanIni = filterActive
+    ? (fBulan ? BULAN_NAMES[+fBulan] : 'Periode')
+    : BULAN_NAMES[new Date().getMonth()+1]
+  const tahunIni = filterActive ? (fTahun || 'Semua Tahun') : new Date().getFullYear()
 
   const trendMerged = mergeTrend(data.trend_lhp || [], data.trend_jual || [])
 
@@ -86,10 +96,6 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="flex gap-2 items-end">
-          <select className="input w-auto text-sm" value={rptBulan} onChange={e=>setRptBulan(+e.target.value)}>
-            {BULAN_NAMES.slice(1).map((b,i)=> <option key={i+1} value={i+1}>{b}</option>)}
-          </select>
-          <input className="input w-24 text-sm" type="number" value={rptTahun} onChange={e=>setRptTahun(+e.target.value)}/>
           <button className="btn btn-secondary btn-sm" disabled={dl==='excel'} onClick={()=>doDownload('excel')}>
             {dl==='excel' ? <RefreshCw size={13} className="animate-spin"/> : <FileSpreadsheet size={13}/>} Excel
           </button>
@@ -102,20 +108,46 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Filter periode */}
+      <div className="card p-3 flex flex-wrap gap-2 items-center">
+        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>Filter:</span>
+        <select className="input w-auto text-sm" value={fTahun} onChange={e=>setFTahun(e.target.value)}>
+          <option value="">Semua Tahun</option>
+          {Array.from({length: 8}, (_,i)=> new Date().getFullYear()-i).map(y=>(
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
+        <select className="input w-auto text-sm" value={fBulan} onChange={e=>setFBulan(e.target.value)}>
+          <option value="">Semua Bulan</option>
+          {BULAN_NAMES.slice(1).map((b,i)=> <option key={i+1} value={i+1}>{b}</option>)}
+        </select>
+        {(fTahun || fBulan) && (
+          <button className="btn btn-secondary btn-sm" onClick={()=>{ setFTahun(''); setFBulan('') }}>
+            Reset
+          </button>
+        )}
+        <span className="text-xs ml-auto" style={{ color:'var(--c-text3)' }}>
+          {(!fTahun && !fBulan) ? 'Menampilkan total keseluruhan' :
+            `Filter aktif: ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun || 'semua tahun'}`}
+        </span>
+      </div>
+
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
         <KpiCard icon={<TreePine size={18}/>} color={C.teal} label="Stok Aktif"
           value={fmt(k.stok_batang)} sub={`${fmtV(k.stok_volume)} m³`} onClick={()=>nav('/lhp')}/>
         <KpiCard icon={<Package size={18}/>} color={C.blue} label="LHP Total"
           value={fmt(k.lhp_total_batang)} sub={`${fmtV(k.lhp_total_volume)} m³ · ${k.jumlah_lhp} LHP`}/>
-        <KpiCard icon={<ShoppingCart size={18}/>} color={C.amber} label={`Penjualan ${bulanIni}`}
+        <KpiCard icon={<ShoppingCart size={18}/>} color={C.amber}
+          label={filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Penjualan Bulan Ini'}
           value={fmt(p.bulan_batang)} sub={`${fmtV(p.bulan_volume)} m³ · ${p.bulan_skshhk||0} SKSHHK`} onClick={()=>nav('/penjualan')}/>
-        <KpiCard icon={<Activity size={18}/>} color={C.violet} label={`Penjualan ${tahunIni}`}
-          value={fmt(p.tahun_batang)} sub={`${fmtV(p.tahun_volume)} m³ · ${p.tahun_pembeli||0} pembeli`}/>
-        <KpiCard icon={<Scissors size={18}/>} color={C.slate} label="Stok Bucking"
+        <KpiCard icon={<Activity size={18}/>} color={C.violet}
+          label={filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Penjualan Keseluruhan'}
+          value={fmt(filterActive ? p.total_batang : p.total_batang)}
+          sub={`${fmtV(p.total_volume)} m³ · ${p.total_skshhk||0} SKSHHK · ${p.tahun_pembeli||0} pembeli`}/>
+        <KpiCard icon={<Scissors size={18}/>} color={C.slate}
+          label={filterActive ? `Bucking ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Stok Bucking Keseluruhan'}
           value={fmt(k.bck_unsold_batang)} sub={`${fmtV(k.bck_unsold_volume)} m³`} onClick={()=>nav('/bucking')}/>
-        <KpiCard icon={<AlertCircle size={18}/>} color={k.lhc_belum>0 ? C.red : C.teal} label="LHC Pending"
-          value={fmt(k.lhc_belum)} sub={`dari ${fmt(k.lhc_total)} pengukuran`} onClick={()=>nav('/pengukuran')}/>
       </div>
 
       {/* Status LHP */}
@@ -157,6 +189,12 @@ export default function Dashboard() {
           </ResponsiveContainer>
         )}
       </div>
+
+      {/* Trend Penjualan Mingguan per Pembeli */}
+      <TrendMingguanCard/>
+
+      {/* LHC vs LHP — hanya batang yang sudah di-LHP-kan */}
+      <LhcVsLhpCard data={data.lhc_vs_lhp}/>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Stok per Kelompok Jenis */}
@@ -296,6 +334,75 @@ function StatusBar({ label, val, tot, color }) {
   )
 }
 
+function LhcVsLhpCard({ data }) {
+  const t = data?.total || {}
+  const rows = data?.kelompok || []
+  const lhcV = Number(t.lhc_volume || 0)
+  const lhpV = Number(t.lhp_volume || 0)
+  const selisih = Number(t.selisih_volume || 0)
+  const pctSusut = lhcV > 0 ? (selisih / lhcV) * 100 : 0
+  return (
+    <div className="card p-4">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
+        <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
+          <Layers size={14} className="inline mr-1"/> LHC vs LHP <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>(LHC yang sudah masuk Pengukuran — match ID Barcode strip .NN)</span>
+        </div>
+        <div className="text-xs" style={{ color:'var(--c-text3)' }}>
+          Susut: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>
+            {fmtV(selisih)} m³ ({pctSusut.toFixed(2)}%)
+          </span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
+        <MiniStat label="Pohon (LHC)" value={fmt(t.lhc_pohon)} color={C.blue}/>
+        <MiniStat label="Batang (LHP)" value={fmt(t.lhp_batang)} color={C.teal}/>
+        <MiniStat label="Volume LHC" value={fmtV(t.lhc_volume) + ' m³'} color={C.blue}/>
+        <MiniStat label="Volume LHP" value={fmtV(t.lhp_volume) + ' m³'} color={C.teal}/>
+        <MiniStat label="Selisih" value={fmtV(selisih) + ' m³'} color={selisih > 0 ? C.red : C.teal}/>
+      </div>
+      {rows.length === 0 ? (
+        <div className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada LHC yang di-LHP-kan</div>
+      ) : (
+        <table className="tbl text-xs">
+          <thead><tr>
+            <th>Kelompok</th>
+            <th className="num">Pohon LHC</th><th className="num">Batang LHP</th>
+            <th className="num">Vol LHC (m³)</th><th className="num">Vol LHP (m³)</th>
+            <th className="num">Selisih (m³)</th><th className="num">% Susut</th>
+          </tr></thead>
+          <tbody>
+            {rows.map((r,i)=>{
+              const sL = Number(r.lhc_volume||0)
+              const sS = Number(r.selisih_volume||0)
+              const pct = sL > 0 ? (sS/sL)*100 : 0
+              return (
+                <tr key={i}>
+                  <td><span className="badge" style={{ background:(KELOMPOK_COLOR[r.kelompok_jenis]||C.slate)+'22', color:KELOMPOK_COLOR[r.kelompok_jenis]||C.slate }}>{r.kelompok_jenis||'-'}</span></td>
+                  <td className="num font-mono">{fmt(r.lhc_pohon)}</td>
+                  <td className="num font-mono">{fmt(r.lhp_batang)}</td>
+                  <td className="num font-mono">{fmtV(r.lhc_volume)}</td>
+                  <td className="num font-mono">{fmtV(r.lhp_volume)}</td>
+                  <td className="num font-mono font-bold" style={{ color: sS > 0 ? C.red : C.teal }}>{fmtV(sS)}</td>
+                  <td className="num font-mono" style={{ color: sS > 0 ? C.red : C.teal }}>{pct.toFixed(2)}%</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+function MiniStat({ label, value, color }) {
+  return (
+    <div className="rounded p-2" style={{ background:'var(--c-surface2)' }}>
+      <div className="text-xs uppercase tracking-wider" style={{ color:'var(--c-text3)' }}>{label}</div>
+      <div className="font-display font-bold text-lg font-mono" style={{ color }}>{value}</div>
+    </div>
+  )
+}
+
 function mergeTrend(lhp, jual) {
   const m = new Map()
   for (const r of lhp)  m.set(r.bulan, { bulan:r.bulan, lhp_vol: Number(r.volume||0), jual_vol: 0 })
@@ -305,4 +412,139 @@ function mergeTrend(lhp, jual) {
     m.set(r.bulan, x)
   }
   return Array.from(m.values()).sort((a,b)=>a.bulan.localeCompare(b.bulan))
+}
+
+// Color palette utk multi-line pembeli
+const PEMBELI_COLORS = [
+  '#0d7a6e','#d97706','#1a6fc4','#dc2626','#7c3aed','#059669','#db2777','#ea580c',
+  '#0891b2','#65a30d','#9333ea','#e11d48','#0284c7','#ca8a04','#16a34a','#c026d3',
+]
+
+function TrendMingguanCard() {
+  const now = new Date()
+  const [tahun, setTahun] = useState(now.getFullYear())
+  const [bulan, setBulan] = useState(0)  // 0 = semua bulan dalam tahun
+  const [d, setD] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [dl, setDl] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true); setD(null)
+    try {
+      const params = { tahun }
+      if (bulan) params.bulan = bulan
+      const { data } = await api.get('/dashboard/trend-jual-mingguan', { params })
+      setD(data)
+    } catch { /* noop */ }
+    finally  { setLoading(false) }
+  }, [tahun, bulan])
+
+  useEffect(() => { load() }, [load])
+
+  const download = async () => {
+    setDl(true)
+    try {
+      const params = { tahun }
+      if (bulan) params.bulan = bulan
+      const res = await api.get('/dashboard/trend-jual-mingguan/download',
+        { params, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      const suf = `_${tahun}${bulan ? `_b${String(bulan).padStart(2,'0')}` : ''}`
+      a.download = `Trend_Penjualan_Mingguan${suf}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } finally { setDl(false) }
+  }
+
+  const pembeli = d?.pembeli || []
+  const rows    = d?.rows || []
+
+  // Backend sudah kirim label "Mei W1" + bulan_lbl "Mei 25"
+  const chartRows = rows.map(r => ({ ...r, __bulan: r.bulan_lbl || '' }))
+
+  return (
+    <div className="card p-4">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
+        <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
+          <Activity size={14} className="inline mr-1"/> Trend Penjualan per Pembeli (m³) <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>· chart bulanan · Excel detail mingguan</span>
+        </div>
+        <div className="flex gap-2 items-center">
+          <select className="input w-auto text-sm" value={bulan}
+            onChange={e=>setBulan(Number(e.target.value))}>
+            <option value={0}>Semua Bulan</option>
+            {BULAN_NAMES.slice(1).map((nm, i) => (
+              <option key={i+1} value={i+1}>{nm}</option>
+            ))}
+          </select>
+          <select className="input w-auto text-sm" value={tahun}
+            onChange={e=>setTahun(Number(e.target.value))}>
+            {Array.from({length: 8}, (_,i)=> now.getFullYear()-i).map(y=>(
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+          <button className="btn btn-secondary btn-sm" disabled={dl || !rows.length} onClick={download}>
+            {dl ? <RefreshCw size={13} className="animate-spin"/> : <FileSpreadsheet size={13}/>} Download Excel
+          </button>
+        </div>
+      </div>
+      {loading ? (
+        <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>
+          <RefreshCw size={18} className="animate-spin inline mr-2"/> Memuat…
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
+      ) : (
+        <ResponsiveContainer width="100%" height={360}>
+          <LineChart data={chartRows} margin={{ top:24, right:24, left:0, bottom:28 }}>
+            <defs>
+              {pembeli.map((p, i) => {
+                const col = PEMBELI_COLORS[i % PEMBELI_COLORS.length]
+                return (
+                  <linearGradient key={p} id={`g-${i}`} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%"   stopColor={col} stopOpacity={0.55}/>
+                    <stop offset="100%" stopColor={col} stopOpacity={1}/>
+                  </linearGradient>
+                )
+              })}
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0"/>
+            <XAxis dataKey="label" tick={{ fontSize:10, fill:'#475569' }}
+              interval={0} angle={-40} textAnchor="end" height={62}
+              tickLine={false} axisLine={{ stroke:'#cbd5e1' }}/>
+            <YAxis tick={{ fontSize:11, fill:'#475569' }}
+              tickLine={false} axisLine={{ stroke:'#cbd5e1' }}/>
+            <Tooltip
+              contentStyle={{ background:'#0f172a', border:'none', borderRadius:8, padding:'8px 10px' }}
+              labelStyle={{ color:'#f1f5f9', fontWeight:600, fontSize:11 }}
+              itemStyle={{ color:'#e2e8f0', fontSize:11 }}
+              formatter={(v)=>fmtV(v)+' m³'}
+              labelFormatter={(l, payload)=>{
+                const b = payload?.[0]?.payload?.__bulan
+                return b ? `${l} · ${b}` : l
+              }}/>
+            <Legend wrapperStyle={{ fontSize:11, paddingTop:8 }} iconType="circle"/>
+            {chartRows.map((r, idx) => {
+              if (idx === 0) return null
+              if (r.__bulan !== chartRows[idx-1].__bulan) {
+                return <ReferenceLine key={`sep-${idx}`} x={r.label}
+                  stroke="#cbd5e1" strokeDasharray="3 5"
+                  label={{ value:r.__bulan, position:'top', fontSize:10, fill:'#475569', fontWeight:600 }}/>
+              }
+              return null
+            })}
+            {pembeli.map((p, i) => (
+              <Line key={p} type="monotone" dataKey={p} name={p}
+                stroke={`url(#g-${i})`}
+                strokeWidth={2.5}
+                dot={{ r:3, strokeWidth:2, stroke:'#fff', fill:PEMBELI_COLORS[i % PEMBELI_COLORS.length] }}
+                activeDot={{ r:6, strokeWidth:2, stroke:'#fff' }}
+                isAnimationActive={true} animationDuration={600}/>
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      )}
+    </div>
+  )
 }
