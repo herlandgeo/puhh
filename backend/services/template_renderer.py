@@ -320,7 +320,10 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
     dflt    = _DEFAULT_CONTENT_BAP_BASTK if jenis == "bastk" else _DEFAULT_CONTENT_BAP_BAPB
     content = _load_content(cfg_key, dflt)
 
-    batang_raw = data.get("batang", [])
+    batang_raw_all = data.get("batang", [])
+    # Pisah BPB (Batang Perbatang, ada diameter) vs NBPB (stapel meter, NULL diameter)
+    batang_raw  = [b for b in batang_raw_all if float(b.get('diameter_rata_cm') or 0) > 0]
+    nbpb_raw    = [b for b in batang_raw_all if float(b.get('diameter_rata_cm') or 0) <= 0]
     batang = []
     for i, b in enumerate(batang_raw, 1):
         batang.append({
@@ -336,9 +339,22 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
             "volume_4d":  _vol(b.get("volume_m3"), 4),
             "keterangan": (b.get("keterangan") or "BAIK : 0"),
         })
+    # NBPB list (untuk template yang ingin iterasi stapel terpisah)
+    batang_nbpb = []
+    for i, b in enumerate(nbpb_raw, 1):
+        batang_nbpb.append({
+            "no":         i,
+            "id_barcode": b.get("id_barcode") or b.get("id_kayu", "-"),
+            "jenis":      b.get("jenis", "-"),
+            "kelompok":   b.get("kelompok_jenis") or b.get("jenis", "-"),
+            "volume":     _vol(b.get("volume_m3"), 2),
+            "volume_4d":  _vol(b.get("volume_m3"), 4),
+            "keterangan": (b.get("keterangan") or "BAIK : 0"),
+        })
 
     tgl_raw   = data.get("tanggal_ba") or data.get("tanggal", "")
-    total_vol = sum(float(b.get("volume_m3") or 0) for b in batang_raw)
+    # Total volume mencakup BPB + NBPB (stapel)
+    total_vol = sum(float(b.get("volume_m3") or 0) for b in batang_raw_all)
     nomor_ba  = data.get("no_ba") or data.get("nomor_ba", "")
 
     # ── Hitung per kelompok jenis ───────────────────────────────────
@@ -476,6 +492,48 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         # Konten statis dari DB (dapat diedit via Template Editor)
         **content,
     }
+    # ── NBPB (stapel) volume per kelompok jenis ──────────────────────
+    def _nbpb_vol(target):
+        return sum(float(b.get('volume_m3') or 0) for b in nbpb_raw
+                   if _grp_match(b.get('kelompok_jenis') or b.get('jenis'), target))
+    vol_nbpb_mr = _nbpb_vol('meranti')
+    vol_nbpb_rc = _nbpb_vol('rimba_campuran')
+    vol_nbpb_ki = _nbpb_vol('kayu_indah')
+    vol_nbpb_total = vol_nbpb_mr + vol_nbpb_rc + vol_nbpb_ki
+
+    # Section I (BATANG PERBATANG) BPB only — diam_stats / cross_stats TIDAK ditambah NBPB.
+    # Placeholder Total Keseluruhan disediakan terpisah sebagai volume_total_* di bawah.
+
+    # Total Keseluruhan = BPB + NBPB (NBPB hanya di kolom d10)
+    ctx.update({
+        "volume_total_d10":   _dash_vol(diam_stats['d10'][1]  + vol_nbpb_total, 2),
+        "volume_total_d20":   _dash_vol(diam_stats['d20'][1],                    2),
+        "volume_total_d30":   _dash_vol(diam_stats['d30'][1],                    2),
+        "volume_total_d40":   _dash_vol(diam_stats['d40'][1],                    2),
+        "volume_total_d50plus": _dash_vol(diam_stats['d50'][1] + diam_stats['d60'][1], 2),
+        "volume_total":       _dash_vol(total_vol, 2),
+        "volume_total_n":     round(total_vol, 4),
+    })
+
+    # NBPB placeholders — jumlah selalu '-' (no per-batang), volume per kelompok
+    ctx.update({
+        "batang_nbpb":            '-',
+        "batang_nbpb_n":          0,
+        "volume_nbpb":            _dash_vol(vol_nbpb_total, 2),
+        "volume_nbpb_n":          round(vol_nbpb_total, 4),
+        "batang_nbpb_meranti":    '-',
+        "volume_nbpb_meranti":    _dash_vol(vol_nbpb_mr, 2),
+        "volume_nbpb_meranti_n":  round(vol_nbpb_mr, 4),
+        "batang_nbpb_rc":         '-',
+        "volume_nbpb_rc":         _dash_vol(vol_nbpb_rc, 2),
+        "volume_nbpb_rc_n":       round(vol_nbpb_rc, 4),
+        "batang_nbpb_ki":         '-',
+        "volume_nbpb_ki":         _dash_vol(vol_nbpb_ki, 2),
+        "volume_nbpb_ki_n":       round(vol_nbpb_ki, 4),
+        "batang_nbpb_list":       batang_nbpb,
+        "has_nbpb":               vol_nbpb_total > 0,
+    })
+
     # Range gabungan: d50plus = d50 + d60 (untuk template "Ø ≥ 50")
     cnt_d50plus = diam_stats['d50'][0] + diam_stats['d60'][0]
     vol_d50plus = diam_stats['d50'][1] + diam_stats['d60'][1]
@@ -957,7 +1015,10 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
     ws._images = []
 
     # ── 6. Group data per kelompok jenis ───────────────────────────
-    batang_all = data.get('batang', [])
+    _batang_all_full = data.get('batang', [])
+    # Pisah BPB (Batang Perbatang) vs NBPB (stapel meter, no diameter)
+    batang_all = [b for b in _batang_all_full if float(b.get('diameter_rata_cm') or 0) > 0]
+    stapel_all = [b for b in _batang_all_full if float(b.get('diameter_rata_cm') or 0) <= 0]
 
     def _grp_key(k):
         k = (k or '').lower()
@@ -1049,6 +1110,59 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
 
         grp_summary[grp_key] = (len(grp), round(grp_vol, 2))
 
+    # ── 6b. Seksi NON BATANG PERBATANG (stapel meter) ──────────────
+    nbpb_vol_total = 0.0
+    if stapel_all:
+        # Section header IV
+        _apply_style(row, grp_styles, bold=True)
+        ws.row_dimensions[row].height = 14
+        ws.cell(row, 2).value = 'IV'
+        ws.cell(row, 3).value = 'NON BATANG PERBATANG (STAPEL METER)'
+        for c in (4, 5, 6, 7, 8, 9, 10):
+            ws.cell(row, c).value = None
+        row += 1
+
+        # Sub-header khusus stapel: No | Jenis Kayu | Panjang | Lebar | Tinggi | Konversi | Volume | Keterangan
+        _apply_style(row, data_styles, bold=True)
+        ws.row_dimensions[row].height = 14
+        ws.cell(row, 2).value  = 'No'
+        ws.cell(row, 3).value  = 'Jenis Kayu'
+        ws.cell(row, 4).value  = 'Panjang (m)'
+        ws.cell(row, 5).value  = 'Lebar (m)'
+        ws.cell(row, 6).value  = 'Tinggi (m)'
+        ws.cell(row, 7).value  = 'Konversi'
+        ws.cell(row, 8).value  = 'Volume (m³)'
+        ws.cell(row, 9).value  = 'Keterangan'
+        ws.cell(row, 10).value = None
+        row += 1
+
+        for idx, b in enumerate(stapel_all, 1):
+            _apply_style(row, data_styles)
+            ws.row_dimensions[row].height = 13
+            vol  = float(b.get('volume_m3') or 0)
+            pjg  = b.get('panjang_m')
+            lbr  = b.get('lebar')
+            tng  = b.get('tinggi')
+            knv  = b.get('konversi')
+            ws.cell(row, 2).value  = idx
+            ws.cell(row, 3).value  = b.get('jenis', '')
+            ws.cell(row, 4).value  = float(pjg) if pjg else '-'
+            ws.cell(row, 5).value  = float(lbr) if lbr else '-'
+            ws.cell(row, 6).value  = float(tng) if tng else '-'
+            ws.cell(row, 7).value  = float(knv) if knv else '-'
+            ws.cell(row, 8).value  = round(vol, 2) if vol else '-'
+            ws.cell(row, 9).value  = b.get('keterangan', 'BAIK : 0')
+            ws.cell(row, 10).value = None
+            nbpb_vol_total += vol
+            row += 1
+        _apply_style(row, tot_styles, bold=True)
+        ws.row_dimensions[row].height = 14
+        ws.cell(row, 3).value = 'Total'
+        ws.cell(row, 8).value = round(nbpb_vol_total, 2) if nbpb_vol_total else '-'
+        for c in (2, 4, 5, 6, 7, 9, 10):
+            ws.cell(row, c).value = None
+        row += 1
+
     # ── 7. Summary table (rekap per kelompok jenis) ─────────────────
     row += 1  # blank spacer
     if summ_hdr_styles and summ_sub_styles and summ_data_styles and summ_tot_styles:
@@ -1080,9 +1194,20 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
             for c in (4, 5, 6, 7):
                 ws.cell(row, c).value = None
             row += 1
+        # Row IV: NBPB (stapel) — hanya jika ada
+        if stapel_all:
+            _apply_style(row, summ_data_styles)
+            ws.cell(row, 2).value  = 'IV'
+            ws.cell(row, 3).value  = 'Non Batang Perbatang'
+            ws.cell(row, 8).value  = '-'
+            ws.cell(row, 9).value  = round(nbpb_vol_total, 2) if nbpb_vol_total else '-'
+            ws.cell(row, 10).value = None
+            for c in (4, 5, 6, 7):
+                ws.cell(row, c).value = None
+            row += 1
         # Grand Total
         total_cnt = sum(v[0] for v in grp_summary.values())
-        total_vol_sum = sum(v[1] for v in grp_summary.values())
+        total_vol_sum = sum(v[1] for v in grp_summary.values()) + nbpb_vol_total
         _apply_style(row, summ_tot_styles, bold=True)
         ws.cell(row, 3).value = 'Grand Total'
         ws.cell(row, 8).value = total_cnt if total_cnt else '-'

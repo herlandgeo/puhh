@@ -1937,6 +1937,7 @@ export default function LHPPage() {
   const { hasRole } = useAuth()
   const [rows,    setRows]    = useState([])
   const [pg,      setPg]      = useState({ page:1, per_page:50, total:0, total_pages:1 })
+  const [perPage, setPerPage] = useState(50)
   const [loading, setLoading] = useState(true)
   const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
   const [showGenerate, setShowGenerate] = useState(false)
@@ -1968,11 +1969,11 @@ export default function LHPPage() {
   const load = useCallback(async (page = 1) => {
     setLoading(true)
     try {
-      const { data } = await api.get('/lhp', { params: { page, per_page:50, ...filter } })
+      const { data } = await api.get('/lhp', { params: { page, per_page:perPage, ...filter } })
       setRows(data.data)
       setPg(data.pagination)
     } catch {} finally { setLoading(false) }
-  }, [filter])
+  }, [filter, perPage])
 
   useEffect(() => { load(1) }, [load])
 
@@ -2253,9 +2254,16 @@ export default function LHPPage() {
         </div>
 
         {/* Pagination */}
-        {pg.total_pages > 1 && (
-          <div className="flex items-center justify-center gap-2 p-4"
-            style={{ borderTop:'1px solid var(--c-border)' }}>
+        <div className="flex items-center justify-center gap-2 p-4 flex-wrap"
+          style={{ borderTop:'1px solid var(--c-border)' }}>
+          <select className="input" style={{ width:'auto', padding:'4px 8px' }}
+            value={perPage} onChange={e=>setPerPage(Number(e.target.value))}>
+            {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
+          </select>
+          <span className="text-xs" style={{ color:'var(--c-text2)' }}>
+            {pg.total} total
+          </span>
+          {pg.total_pages > 1 && <>
             <button className="page-btn" disabled={pg.page<=1} onClick={()=>load(pg.page-1)}>
               <ChevronLeft size={14}/>
             </button>
@@ -2266,8 +2274,8 @@ export default function LHPPage() {
             <button className="page-btn" disabled={pg.page>=pg.total_pages} onClick={()=>load(pg.page+1)}>
               <ChevronRight size={14}/>
             </button>
-          </div>
-        )}
+          </>}
+        </div>
 	  </div>
          </>}
       {showHistory && historyRec && (

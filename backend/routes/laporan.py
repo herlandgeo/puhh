@@ -16,6 +16,7 @@ from flask import Blueprint, jsonify, request, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
+from utils.diameter import sql_kelas_expr, sql_sortimen_expr
 
 
 def _no_urut_dari_no_ba(no_ba: str) -> str:
@@ -47,6 +48,7 @@ from services.sipashut_service import hitung_sipashut
 from services.sipashut_excel_service import buat_sipashut_xlsx
 from services.pemanenan_service import hitung_pemanenan
 from services.pemanenan_excel_service import buat_pemanenan_xlsx
+from services.rekap_bulanan_service import buat_rekap_bulanan_xlsx
 
 bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")
 BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
@@ -267,7 +269,9 @@ def _fetch_bap_data(ba):
                COALESCE(NULLIF(TRIM(l.keterangan),''), NULLIF(TRIM(d.keterangan),''), 'BAIK : 0') AS keterangan,
                l.id_barcode, l.jenis, l.kelompok_jenis,
                l.diameter_pangkal_cm, l.diameter_ujung_cm, l.diameter_rata_cm,
-               l.panjang_m, FALSE AS is_bucking
+               l.panjang_m,
+               NULL::numeric AS lebar, NULL::numeric AS tinggi, NULL::numeric AS konversi,
+               FALSE AS is_bucking
         FROM t_ba_detail d
         JOIN t_lhp_batang l ON l.id_kayu = d.id_kayu
         WHERE d.id_ba = %s
@@ -280,14 +284,34 @@ def _fetch_bap_data(ba):
                b.id_barcode_potongan AS id_barcode,
                lp.jenis, lp.kelompok_jenis,
                b.diameter_pangkal_cm, b.diameter_ujung_cm, b.diameter_rata_cm,
-               b.panjang_m, TRUE AS is_bucking
+               b.panjang_m,
+               NULL::numeric AS lebar, NULL::numeric AS tinggi, NULL::numeric AS konversi,
+               TRUE AS is_bucking
         FROM t_ba_detail d
         JOIN t_bucking b ON b.id_potongan = d.id_kayu
         JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk
         WHERE d.id_ba = %s
 
+        UNION ALL
+
+        -- Stapel meter (bulk, no per-batang) + dimensi dari t_stapel_meter via FK
+        SELECT d.id_kayu, d.volume_m3,
+               COALESCE(NULLIF(TRIM(ps.keterangan),''), NULLIF(TRIM(d.keterangan),''), 'BAIK : 0') AS keterangan,
+               NULL AS id_barcode, ps.jenis, ps.jenis AS kelompok_jenis,
+               NULL::numeric AS diameter_pangkal_cm,
+               NULL::numeric AS diameter_ujung_cm,
+               NULL::numeric AS diameter_rata_cm,
+               sm.panjang AS panjang_m,
+               sm.lebar, sm.tinggi, sm.konversi,
+               FALSE AS is_bucking
+        FROM t_ba_detail d
+        JOIN t_penjualan_stapel ps
+          ON CAST(ps.id AS TEXT) = REPLACE(d.id_kayu, 'STAPEL-', '')
+        LEFT JOIN t_stapel_meter sm ON sm.id = ps.id_stapel_meter
+        WHERE d.id_ba = %s AND d.id_kayu LIKE 'STAPEL-%%'
+
         ORDER BY kelompok_jenis, id_kayu
-    """, (ba_id, ba_id))
+    """, (ba_id, ba_id, ba_id))
 
     sk = query("""
         SELECT p.no_skshhk, p.no_dkb, p.pembeli, p.kode_pembeli,
@@ -298,6 +322,18 @@ def _fetch_bap_data(ba):
         GROUP BY p.no_skshhk, p.no_dkb, p.pembeli, p.kode_pembeli
         LIMIT 1
     """, (ba_id,), one=True)
+
+    # Fallback: SKSHHK dari penjualan stapel
+    if not sk:
+        sk = query("""
+            SELECT ps.no_skshhk, ps.no_dkb, ps.tujuan AS pembeli,
+                   NULL AS kode_pembeli, ps.no_po AS po_perjanjian
+            FROM t_ba_detail d
+            JOIN t_penjualan_stapel ps
+              ON CAST(ps.id AS TEXT) = REPLACE(d.id_kayu, 'STAPEL-', '')
+            WHERE d.id_ba = %s AND d.id_kayu LIKE 'STAPEL-%%'
+            LIMIT 1
+        """, (ba_id,), one=True)
 
     tpk = query("SELECT nama_tpk, lokasi FROM m_tpk WHERE kode_tpk = %s",
                 (ba.get("kode_tpk"),), one=True) if ba.get("kode_tpk") else None
@@ -349,6 +385,39 @@ def buat_bap_endpoint():
 
         ORDER BY kelompok_jenis, id_kayu
     """, (no_sk, no_sk))
+
+    # Fallback: penjualan stapel meter (tidak punya per-batang)
+    is_stapel = False
+    if not batang:
+        stapel_rows = query("""
+            SELECT ps.id, ps.no_skshhk, ps.no_dkb, ps.tujuan AS pembeli, ps.jenis,
+                   ps.volume AS volume_jual, ps.keterangan,
+                   sm.panjang, sm.lebar, sm.tinggi, sm.konversi
+            FROM t_penjualan_stapel ps
+            LEFT JOIN t_stapel_meter sm ON sm.id = ps.id_stapel_meter
+            WHERE ps.no_skshhk = %s
+            ORDER BY ps.id
+        """, (no_sk,))
+        if stapel_rows:
+            is_stapel = True
+            jenis = 'BASTK_STAPEL_BAPB'
+            batang = [{
+                "id_kayu":          f"STAPEL-{r['id']}",
+                "volume_jual":      r["volume_jual"],
+                "pembeli":          r["pembeli"] or "",
+                "no_dkb":           r["no_dkb"] or "",
+                "jenis":            r["jenis"],
+                "kelompok_jenis":   r["jenis"],
+                "diameter_rata_cm": None,
+                "panjang_m":        r["panjang"],
+                "lebar":            r["lebar"],
+                "tinggi":           r["tinggi"],
+                "konversi":         r["konversi"],
+                "volume_m3":        r["volume_jual"],
+                "kode_blok":        "",
+                "keterangan":       r["keterangan"] or "BAIK : 0",
+            } for r in stapel_rows]
+
     if not batang:
         return jsonify({"error": f"SKSHHK '{no_sk}' tidak ditemukan"}), 404
 
@@ -422,7 +491,9 @@ def detail_bap(id_ba):
         SELECT d.id_kayu, d.volume_m3, d.keterangan,
                l.id_barcode, l.jenis, l.kelompok_jenis,
                l.diameter_pangkal_cm, l.diameter_ujung_cm, l.diameter_rata_cm,
-               l.panjang_m, p.no_skshhk, p.pembeli
+               l.panjang_m,
+               NULL::numeric AS lebar, NULL::numeric AS tinggi, NULL::numeric AS konversi,
+               p.no_skshhk, p.pembeli
         FROM t_ba_detail d
         JOIN t_lhp_batang l ON l.id_kayu = d.id_kayu
         LEFT JOIN t_penjualan p ON p.id_kayu = d.id_kayu
@@ -436,6 +507,7 @@ def detail_bap(id_ba):
                lp.jenis, lp.kelompok_jenis,
                b.diameter_pangkal_cm, b.diameter_ujung_cm, b.diameter_rata_cm,
                b.panjang_m,
+               NULL::numeric AS lebar, NULL::numeric AS tinggi, NULL::numeric AS konversi,
                p.no_skshhk, p.pembeli
         FROM t_ba_detail d
         JOIN t_bucking b ON b.id_potongan = d.id_kayu
@@ -443,8 +515,25 @@ def detail_bap(id_ba):
         LEFT JOIN t_penjualan p ON p.id_kayu = d.id_kayu
         WHERE d.id_ba = %s
 
+        UNION ALL
+
+        -- Stapel meter + dimensi
+        SELECT d.id_kayu, d.volume_m3, d.keterangan,
+               NULL AS id_barcode, ps.jenis, ps.jenis AS kelompok_jenis,
+               NULL::numeric AS diameter_pangkal_cm,
+               NULL::numeric AS diameter_ujung_cm,
+               NULL::numeric AS diameter_rata_cm,
+               sm.panjang AS panjang_m,
+               sm.lebar, sm.tinggi, sm.konversi,
+               ps.no_skshhk, ps.tujuan AS pembeli
+        FROM t_ba_detail d
+        JOIN t_penjualan_stapel ps
+          ON CAST(ps.id AS TEXT) = REPLACE(d.id_kayu, 'STAPEL-', '')
+        LEFT JOIN t_stapel_meter sm ON sm.id = ps.id_stapel_meter
+        WHERE d.id_ba = %s AND d.id_kayu LIKE 'STAPEL-%%'
+
         ORDER BY kelompok_jenis, id_kayu
-    """, (ba["id"], ba["id"]))
+    """, (ba["id"], ba["id"], ba["id"]))
     return jsonify({**ba, "batang": batang})
 
 
@@ -609,7 +698,9 @@ def list_psdh():
     where,params=["p.is_bucking=FALSE"],[]
     if tgl_dari: where.append("p.tanggal_skshhk>=%s"); params.append(tgl_dari)
     if tgl_ke:   where.append("p.tanggal_skshhk<=%s"); params.append(tgl_ke)
-    rows=query(f"""SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.sortimen,
+    _sort_expr = sql_sortimen_expr("l.diameter_rata_cm")
+    rows=query(f"""SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,
+               ({_sort_expr}) AS sortimen,
                COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric,4) AS volume_m3,
                MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
                MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
@@ -620,7 +711,7 @@ def list_psdh():
                LEFT JOIN t_dr_psdh d ON d.id_barcode_ref IN(
                    SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=p.id_kayu AND id_barcode IS NOT NULL)
                WHERE {' AND '.join(where)}
-               GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.sortimen
+               GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,sortimen
                ORDER BY p.tanggal_skshhk DESC,p.no_skshhk""",params)
     if status: rows=[r for r in rows if r["status_psdh"]==status]
     for r in rows:
@@ -786,6 +877,31 @@ def download_pemanenan():
     return send_file(
         io.BytesIO(buf), as_attachment=True,
         download_name=f"Laporan_Pemanenan{suffix}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# ── REKAP BULANAN (8 sheet: Penjualan + Stok Kayu) ──────────────────────────
+@bp_laporan.route("/rekap-bulanan/download")
+@jwt_required()
+def download_rekap_bulanan():
+    bulan  = int(request.args.get("bulan", datetime.date.today().month))
+    tahun  = int(request.args.get("tahun", datetime.date.today().year))
+    ttd_id = request.args.get("ttd_id") or None
+    if not (1 <= bulan <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+    try:
+        buf = buat_rekap_bulanan_xlsx(tahun, bulan, ttd_id=ttd_id)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        import traceback
+        from flask import current_app
+        current_app.logger.error(f"Rekap bulanan error: {traceback.format_exc()}")
+        return jsonify({"error": f"Gagal generate rekap: {type(e).__name__}: {e}"}), 500
+    fname = f"Laporan Penjualan & Stok Kayu (Bulan {BULAN_ID[bulan]} {tahun}).xlsx"
+    return send_file(
+        io.BytesIO(buf), as_attachment=True, download_name=fname,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 

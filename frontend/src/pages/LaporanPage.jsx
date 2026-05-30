@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Download, FileText, ClipboardList, Receipt, Plus, RefreshCw, Eye, FileSpreadsheet, Trash2, Mail, Send, Settings, AlertCircle, CheckCircle2, X, BarChart2, Layers, Target } from 'lucide-react'
+import { Download, FileText, ClipboardList, Receipt, Plus, RefreshCw, Eye, FileSpreadsheet, Trash2, Mail, Send, Settings, AlertCircle, CheckCircle2, X, BarChart2, Layers, Target, FileBarChart } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka } from '../utils/fmt'
@@ -10,6 +10,7 @@ import { useConfirm } from '../components/ConfirmModal'
 const TABS = [
   { id:'lmkb',          label:'LMKB',             icon: FileText       },
   { id:'rekap',         label:'Rekap Penjualan',   icon: Download       },
+  { id:'rekap_bulanan', label:'Rekap Bulanan',     icon: FileBarChart    },
   { id:'sipashut',      label:'SIPASHUT',          icon: BarChart2      },
   { id:'bap',           label:'BAP',              icon: ClipboardList   },
   { id:'psdh',          label:'PSDH/DR',          icon: Receipt         },
@@ -43,9 +44,10 @@ export default function LaporanPage() {
         ))}
       </div>
 
-      {tab === 'lmkb'     && <TabLMKB  />}
-      {tab === 'rekap'    && <TabRekapPenjualan />}
-      {tab === 'sipashut' && <TabSIPASHUT />}
+      {tab === 'lmkb'          && <TabLMKB  />}
+      {tab === 'rekap'         && <TabRekapPenjualan />}
+      {tab === 'rekap_bulanan' && <TabRekapBulanan />}
+      {tab === 'sipashut'      && <TabSIPASHUT />}
       {tab === 'bap'      && <TabBAP   />}
       {tab === 'psdh'         && <TabPSDH  />}
       {tab === 'sasaran_mutu' && <TabSasaranMutu />}
@@ -182,7 +184,7 @@ function TabLMKB() {
             <p className="label mb-2 text-[10px] uppercase tracking-wide">Tanda Tangan (opsional)</p>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="label text-[10px]">Kasi PUHH</label>
+                <label className="label text-[10px]">Kasie. PUHH & PHH</label>
                 <select className="input text-xs" value={ttdKasie} onChange={e=>setTtdKasie(e.target.value)}>
                   <option value="">— Pilih —</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
@@ -466,6 +468,108 @@ function TabRekapPenjualan() {
     </div>
   )
 }
+
+// ════════════════════════════════════════════════════════
+// TAB REKAP BULANAN (8 sheet: Penjualan + Stok Kayu)
+// ════════════════════════════════════════════════════════
+function TabRekapBulanan() {
+  const now = new Date()
+  const [tahun,    setTahun]   = useState(now.getFullYear())
+  const [bulan,    setBulan]   = useState(now.getMonth() + 1)
+  const [ttdId,    setTtdId]   = useState('')
+  const [petugas,  setPetugas] = useState([])
+  const [loading,  setLoading] = useState(false)
+
+  const BULAN_NM = ['','Januari','Februari','Maret','April','Mei','Juni',
+                    'Juli','Agustus','September','Oktober','November','Desember']
+
+  useEffect(() => {
+    api.get('/laporan/petugas').then(r => setPetugas(r.data || [])).catch(() => {})
+  }, [])
+
+  const download = async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams({ tahun, bulan })
+      if (ttdId) params.set('ttd_id', ttdId)
+      const res = await api.get(`/laporan/rekap-bulanan/download?${params}`, { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a   = document.createElement('a')
+      a.href    = url
+      a.download = `Laporan Penjualan & Stok Kayu (Bulan ${BULAN_NM[bulan]} ${tahun}).xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
+    } catch {
+      toast.error('Gagal generate rekap bulanan')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-4 space-y-3">
+        <div className="text-sm font-semibold text-[var(--c-text2)] uppercase tracking-wider">
+          Rekap Penjualan & Stok Kayu Bulanan (8 Sheet)
+        </div>
+        <div className="flex flex-wrap gap-3 items-end">
+          <div>
+            <label className="label">Tahun</label>
+            <select className="input w-24" value={tahun} onChange={e => setTahun(+e.target.value)}>
+              {[2024, 2025, 2026, 2027].map(y => <option key={y}>{y}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Bulan</label>
+            <select className="input w-36" value={bulan} onChange={e => setBulan(+e.target.value)}>
+              {BULAN_NM.slice(1).map((n, i) => <option key={i+1} value={i+1}>{n}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Tanda Tangan (opsional)</label>
+            <select className="input w-72 text-xs" value={ttdId} onChange={e => setTtdId(e.target.value)}>
+              <option value="">— Default: Subrata / Plt Manager Pemasaran —</option>
+              {petugas.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button className="btn btn-amber btn-sm" onClick={download} disabled={loading}>
+            {loading
+              ? <><Spinner size={14}/> Membuat…</>
+              : <><Download size={13}/> Download Excel (8 Sheet)</>}
+          </button>
+        </div>
+      </div>
+
+      <div className="card p-4 border-amber-500/20 bg-amber-900/10">
+        <div className="flex gap-3 items-start">
+          <FileBarChart size={28} className="text-amber-400 mt-0.5 shrink-0"/>
+          <div>
+            <div className="font-semibold text-amber-400 mb-1">Isi Workbook</div>
+            <ul className="text-xs text-[var(--c-text2)] space-y-0.5 list-disc list-inside">
+              <li><b>Tabel_1</b> · Rekap per Buyer + Total Stok Akhir</li>
+              <li><b>Tabel_2</b> · Penjualan & Stok per Kelas Diameter × Kelompok Jenis</li>
+              <li><b>Tabel_3</b> · Tahun Penjualan: Volume Industri vs Volume Penjualan</li>
+              <li><b>Tabel_4</b> · Per Buyer × PO/Kontrak (Penjualan, Stok, PO, Sisa)</li>
+              <li><b>Tabel_5</b> · Stok per Jenis × Diameter (matrix)</li>
+              <li><b>Tabel_6</b> · Tahun Produksi (RKT) × Kelompok Jenis</li>
+              <li><b>Tabel_7</b> · Produksi Pengukuran vs LHP (per Blok)</li>
+              <li><b>Tabel_8</b> · Stapel Meter — Penjualan & Stok per PO</li>
+            </ul>
+            <div className="text-[10px] text-[var(--c-text3)] mt-2">
+              Setiap sheet dilengkapi blok TTD "Dibuat Oleh".
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 
 // ════════════════════════════════════════════════════════
 // TAB BAP

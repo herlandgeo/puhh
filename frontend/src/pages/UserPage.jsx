@@ -36,8 +36,8 @@ const PERMISSIONS = [
   },
   { group: 'Edit & Hapus',
     rows: [
-      { label: 'Edit Data LHC / LHP / BCK',   viewer:false, operator:true,  admin:false, superadmin:true, note:'Admin sengaja diblokir (audit trail)' },
-      { label: 'Edit / Batal Penjualan',       viewer:false, operator:true,  admin:false, superadmin:true, note:'Admin sengaja diblokir (audit trail)' },
+      { label: 'Edit Data LHC / LHP / BCK',   viewer:false, operator:true,  admin:false, superadmin:true },
+      { label: 'Edit / Batal Penjualan',       viewer:false, operator:true,  admin:false, superadmin:true },
       { label: 'Hapus Potongan Bucking',       viewer:false, operator:true,  admin:false, superadmin:true  },
       { label: 'Void Batang LHP',              viewer:false, operator:true,  admin:false, superadmin:true  },
     ]
@@ -331,18 +331,16 @@ function TabHakAkses() {
 
   const Cell = ({ row, col }) => {
     const val     = row[col]
-    const locked  = row.is_locked || col === 'superadmin'
     const key     = row.feature_key + col
     const isSaving = saving === key
 
-    if (!isSuper || locked || isStatic) {
+    if (!isSuper || isStatic) {
       return (
-        <td className="text-center py-2.5 px-3" title={row.lock_note || (col === 'superadmin' ? 'Superadmin selalu punya akses penuh' : '')}>
+        <td className="text-center py-2.5 px-3">
           {val
             ? <Check size={15} style={{ color: '#16a34a', margin: '0 auto' }}/>
             : <Minus size={13} style={{ color: '#cbd5e1', margin: '0 auto' }}/>
           }
-          {row.lock_note && val && <span style={{ fontSize: 9, color: '#f59e0b', display: 'block' }}>*</span>}
         </td>
       )
     }
@@ -408,7 +406,7 @@ function TabHakAkses() {
         {isStatic && isSuper && (
           <div className="px-4 py-2.5 text-xs flex items-center gap-2 font-medium"
             style={{ background: 'var(--c-warn-bg)', color: 'var(--c-warn)', borderBottom: '1px solid var(--c-warn)' }}>
-            <AlertCircle size={12}/> Mode baca saja — jalankan migrasi <code className="font-mono">migrate_stapel_kelompok.sql</code> lalu muat ulang untuk mengaktifkan toggle
+            <AlertCircle size={12}/> Mode baca saja — jalankan <code className="font-mono">flask db upgrade</code> (migrasi 0008) lalu muat ulang untuk mengaktifkan toggle
           </div>
         )}
         {!isStatic && isSuper && (
@@ -444,9 +442,8 @@ function TabHakAkses() {
                   </tr>
                   {groupRows.map(row => (
                     <tr key={row.feature_key} className="hover:bg-[var(--c-surface2)]">
-                      <td className="py-2 px-4" title={row.lock_note || ''}>
+                      <td className="py-2 px-4">
                         {row.feature_label}
-                        {row.is_locked && <Lock size={10} className="inline ml-1" style={{ color: '#f59e0b' }}/>}
                       </td>
                       <Cell row={row} col="viewer"/>
                       <Cell row={row} col="operator"/>
@@ -460,8 +457,7 @@ function TabHakAkses() {
           </table>
         </div>
         <div className="px-4 py-2.5 text-xs flex items-center gap-3" style={{ color: 'var(--c-text3)', borderTop: '1px solid var(--c-border)' }}>
-          <span className="flex items-center gap-1"><Lock size={11} style={{ color: '#f59e0b' }}/> = Dikunci (tidak dapat diubah)</span>
-          {isSuper && <span className="flex items-center gap-1"><Check size={11} style={{ color: '#16a34a' }}/> = Klik untuk toggle akses</span>}
+          {isSuper && <span className="flex items-center gap-1"><Check size={11} style={{ color: '#16a34a' }}/> = Klik untuk toggle akses (semua kolom dapat diubah)</span>}
         </div>
       </div>
     </div>

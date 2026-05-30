@@ -291,9 +291,9 @@ def get_permissions():
     rows = query("""
         SELECT feature_key, feature_label, feature_group,
                viewer, operator, admin_role, superadmin,
-               is_locked, lock_note
+               is_locked, lock_note, sort_order
         FROM m_role_permission
-        ORDER BY id
+        ORDER BY sort_order, id
     """)
     return jsonify(rows or [])
 
@@ -413,8 +413,6 @@ def update_permission(feature_key):
     row = query("SELECT * FROM m_role_permission WHERE feature_key=%s", (feature_key,), one=True)
     if not row:
         return jsonify({"error": "Feature tidak ditemukan"}), 404
-    if row.get("is_locked"):
-        return jsonify({"error": "Permission ini dikunci dan tidak dapat diubah"}), 403
 
     d = request.get_json() or {}
     sets, vals = [], []

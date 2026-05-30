@@ -305,14 +305,23 @@ export default function Dashboard() {
 }
 
 function KpiCard({ icon, color, label, value, sub, onClick }) {
+  const variant = (() => {
+    if (!color) return ''
+    const c = color.toLowerCase()
+    if (c.includes('1a6f') || c.includes('blue') || c.startsWith('#1a6') || c.startsWith('#3b8')) return 'kpi-blue'
+    if (c.includes('d97') || c.includes('f59') || c.includes('amber') || c.includes('warn')) return 'kpi-amber'
+    if (c.includes('dc26') || c.includes('ef44') || c.includes('danger') || c.includes('red')) return 'kpi-danger'
+    return ''
+  })()
   return (
-    <div className={`card p-3 ${onClick ? 'cursor-pointer hover:shadow-md transition' : ''}`}
+    <div className={`kpi ${variant} ${onClick ? 'cursor-pointer' : ''}`}
       onClick={onClick}>
-      <div className="flex items-center gap-2 mb-1">
-        <div style={{ color }}>{icon}</div>
-        <div className="text-xs uppercase tracking-wider font-semibold" style={{ color:'var(--c-text3)' }}>{label}</div>
+      <div className="flex items-center gap-2 mb-1.5">
+        <div className="flex items-center justify-center w-7 h-7 rounded-lg"
+          style={{ color, background: `${color}15` }}>{icon}</div>
+        <div className="text-[10px] uppercase tracking-wider font-bold" style={{ color:'var(--c-text3)' }}>{label}</div>
       </div>
-      <div className="font-display font-bold text-xl" style={{ color }}>{value}</div>
+      <div className="font-display font-bold text-2xl leading-tight" style={{ color }}>{value}</div>
       <div className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>{sub}</div>
     </div>
   )

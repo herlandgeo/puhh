@@ -7,6 +7,7 @@ Tanggal menggunakan WITA (UTC+8 / Asia/Makassar)
 import io, calendar
 from datetime import datetime, timezone, timedelta
 from database import query
+from utils.diameter import sql_kelas_expr
 
 # Timezone WITA = UTC+8
 WITA = timezone(timedelta(hours=8))
@@ -210,8 +211,9 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         float(bck.get('vol_lhp_induk') or 0) - float(bck.get('vol_potongan') or 0), 4)
 
     # ── LHP per kelompok × kelas diameter (kumulatif) ────────────────
-    lhp_kelas = query("""
-        SELECT kelompok_jenis, kelompok_diameter AS kelas,
+    _kelas_lhp = sql_kelas_expr("diameter_rata_cm")
+    lhp_kelas = query(f"""
+        SELECT kelompok_jenis, ({_kelas_lhp}) AS kelas,
                COUNT(*)                                                        AS total_batang,
                ROUND(SUM(volume_m3)::numeric,4)                                AS total_volume,
                COUNT(*) FILTER(WHERE status_baris='AKTIF')                     AS stok_batang,
@@ -224,13 +226,14 @@ def get_report_data(tahun: int, bulan: int) -> dict:
                MIN(tanggal_lhp)::text                                          AS tgl_lhp_min,
                MAX(tanggal_lhp)::text                                          AS tgl_lhp_max
         FROM t_lhp_batang
-        GROUP BY kelompok_jenis, kelompok_diameter
-        ORDER BY kelompok_jenis, kelompok_diameter
+        GROUP BY kelompok_jenis, kelas
+        ORDER BY kelompok_jenis, kelas
     """)
 
     # ── Bucking potongan per kelompok × kelas (koreksi stok + terjual + selisih) ──
-    bck_kelas = query("""
-        SELECT l.kelompok_jenis, l.kelompok_diameter AS kelas,
+    _kelas_bck = sql_kelas_expr("l.diameter_rata_cm")
+    bck_kelas = query(f"""
+        SELECT l.kelompok_jenis, ({_kelas_bck}) AS kelas,
                ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4) AS bck_vol_potongan,
                COUNT(*) FILTER(WHERE NOT EXISTS (
                    SELECT 1 FROM t_penjualan p
@@ -250,7 +253,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
                )),0)::numeric,4) AS bck_terjual_volume
         FROM t_bucking b
         JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
-        GROUP BY l.kelompok_jenis, l.kelompok_diameter
+        GROUP BY l.kelompok_jenis, kelas
     """)
     # Merge BCK ke lhp_kelas: update stok + terjual + vol_selisih bucking
     _bck_kelas_map = {(r['kelompok_jenis'], r['kelas']): r for r in bck_kelas}

@@ -103,7 +103,9 @@ Start-Process explorer
 `m_user` (roles: superadmin/admin/operator/viewer) · `m_blok_rkt` · `m_jenis_kayu` (Meranti/RC/KI) · `m_petugas` (jenis: ganisph/pimpinan/petugas, field: no_reg) · `m_pembeli` · `m_kontraktor` · `m_tpk` · `m_customer` (+ PO + lokasi) · `m_wa_config` · `m_app_config`
 
 ### Transaksi (`t_*`)
-`t_lhc` · `t_lhc_pengukuran` · `t_lhp_batang` · `t_bucking` · `t_penjualan` · `t_berita_acara` · `t_lmkb` · `t_stapel_meter` · `t_scan_log` · `t_penarikan_kayu` · `audit_log`
+`t_lhc` · `t_lhc_pengukuran` · `t_lhp_batang` · `t_bucking` · `t_penjualan` · `t_berita_acara` · `t_lmkb` · `t_stapel_meter` · `t_stapel_meter_lhp` · `t_penjualan_stapel` · `t_scan_log` · `t_penarikan_kayu` · `audit_log`
+
+> **Kayu Stapel (3 tabel terpisah, jangan tertukar):** `t_stapel_meter` = pengukuran lapangan (volume_konversi, tumpukan); `t_stapel_meter_lhp` = yang **sudah masuk LHP** (no_lhp, total_volume — tanpa kolom jenis); `t_penjualan_stapel` = penjualan (punya `id_customer` FK + `tujuan` teks bebas + `no_po`). **Stok stapel = Σ `t_stapel_meter_lhp.total_volume` − Σ jual**, BUKAN dari `t_stapel_meter`.
 
 ### Field penting `t_lhp_batang`
 `kelompok_jenis` (Meranti/RC/KI) · `kelompok_diameter` (10-19/20-29/30-39/40-49/50-59/60 cm Up) · `sortimen` (KBK/KBS/KB) · `status_baris` (AKTIF/TERJUAL/DIBUCKING/VOID) · `gr` · `vol_gr`
@@ -128,17 +130,22 @@ Start-Process explorer
 | `github_repo` | `"owner/repo"` untuk GitHub update check (bisa URL penuh, di-normalize otomatis) |
 | `github_token` | Personal Access Token GitHub (untuk repo private) |
 
-### Migrasi (Alembic)
+### Migrasi (Alembic langsung — bukan Flask-Migrate)
+
+`backend/migrations/` pakai Alembic murni (raw SQL via `op.execute()`, tanpa SQLAlchemy ORM/model). **Tidak** terinstal Flask-Migrate, jadi `flask db <cmd>` akan error `No such command 'db'`.
 
 ```bash
 # Jalankan semua migrasi pending
-cd backend && flask db upgrade
+cd backend && alembic upgrade head
 
-# Buat migrasi baru (setelah ubah models)
-flask db migrate -m "deskripsi singkat"
+# Buat file migrasi baru (kosong, isi manual di upgrade()/downgrade())
+alembic revision -m "deskripsi singkat"
 
 # Rollback satu versi
-flask db downgrade
+alembic downgrade -1
+
+# Cek versi terkini di DB
+alembic current
 ```
 
 | Versi | Isi |
@@ -150,8 +157,11 @@ flask db downgrade
 | 0005 | Label kelompok_diameter |
 | 0006 | Kolom gr/vol_gr di t_lhp_batang |
 | 0007 | Drop FK t_ba_detail.id_kayu (sama pattern dengan t_penjualan, support bucking) |
+| 0008 | Tabel m_role_permission + seed 75 fitur (matrix hak akses superadmin) |
+| 0009 | Tag TPK Hutan KM88 |
+| 0010 | Link t_penjualan ↔ t_stapel_meter |
 
-> **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `flask db upgrade`.
+> **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `alembic upgrade head`.
 
 ---
 
@@ -187,6 +197,7 @@ Dua jalur output laporan:
 | `sipashut_excel_service.py` | Sipashut PSDH/DR Excel |
 | `pemanenan_excel_service.py` | Pemanenan (LHC vs LHP) Excel |
 | `trend_mingguan_service.py` | Trend penjualan mingguan × pembeli + LineChart embed (smooth, palet identik frontend) |
+| `rekap_bulanan_service.py` | Rekap Penjualan & Stok Kayu Bulanan, 8 sheet (Tabel_1..8). Lihat aturan di bawah |
 
 **Word (.docx)** — via `template_renderer.py` yang pilih jalur:
 1. Jika file `.docx` tersimpan di `backend/templates/` → pakai `docxtpl` render Jinja2
@@ -200,8 +211,38 @@ Template file dikelola via `routes/template.py` (8 managed templates, endpoint `
 
 TARIF PSDH/DR per kelompok jenis (di `routes/laporan.py`): Meranti `psdh=17920, dr_usd=16` · RC `psdh=10125, dr_usd=9` · KI `psdh=10125, dr_usd=9` (TODO: verifikasi tarif KI aktual).
 
+### Rekap Bulanan (`rekap_bulanan_service.py`) — aturan periode & konsistensi
+
+Endpoint `routes/laporan.py` `/rekap-bulanan/download?tahun=&bulan=&ttd_id=`. 8 sheet meniru file referensi "Laporan Penjualan & Stok Kayu (Bulan X 20YY).xlsx".
+
+- **Semua angka KUMULATIF year-to-date** s/d akhir bulan terpilih (penjualan & stok), BUKAN satu bulan. `_fetch_jual`/`_fetch_stapel_jual` filter `tanggal <= akhir_bulan` (jangan `DATE_TRUNC('month')=bulan`).
+- **Grand Total jual WAJIB identik** di Tabel_1, Tabel_2, Tabel_4. Sumber bug klasik: (a) Tabel_2 lupa kelas 10-19 cm (KBK) → pakai `KELAS_JUAL = ["10-19 cm"]+KELAS_STOK`; (b) akumulasi sub/grand dari nilai RAW, `round()` hanya saat tulis sel — jangan `sub += round(x)` (drift ±0.1).
+- **Tabel_3** ("Tahun Penjualan") group per **tahun transaksi** = `jual_tahun` (`EXTRACT(YEAR FROM tanggal_skshhk)`), BUKAN tahun produksi. Kolom "Industri" = pembeli IUI PT. ITCI Kartika Utama (`INDUSTRI_KEYWORDS`). **Tabel_6** ("Tahun Produksi") tetap pakai `_prod_tahun` (tahun `tanggal_lhp`).
+- **Tabel_8 (Stapel)** 6 kolom (Penjualan | Stok | Total | PO/Kontrak | Sisa), layout meniru referensi: grup **Buyer → PO** (buyer header, lalu PO sub-header, Meranti/RC, Sub Total). Baris HANYA PO customer terdaftar di `m_customer_po` kuota stapel >0; penjualan `tujuan` bebas tak ditampilkan. Group jual by **customer** (`_fetch_stapel_jual` JOIN `m_customer` via `id_customer`, BUKAN field `tujuan` yang sering salah). Stok stapel BUKAN per-PO: stok global = LHP gross (`_fetch_stapel_lhp` dari `t_stapel_meter_lhp`, BUKAN `t_stapel_meter` pengukuran) − total jual tampil, ditaruh di baris RC tiap PO + Sub Total; **Grand Total stok dihitung SEKALI** (bukan jumlah per-PO). Total keseluruhan = penjualan + stok global = LHP gross.
+- **Bucking/potongan WAJIB ikut dua sisi.** Jual: `_fetch_jual` sudah handle via `is_bucking` (join `t_bucking`). Stok: `_fetch_stok` = batang `t_lhp_batang` AKTIF **+ UNION** potongan `t_bucking` `status='AKTIF'` (batang DIBUCKING keluar dari stok, potongan aktif gantinya — pakai diameter/volume potongan, kelompok/jenis/blok/tahun dari batang induk). Jangan baca `t_lhp_batang` saja untuk stok kalau ada bucking.
+
+### Kelas diameter & sortimen — wajib derive dari `diameter_rata_cm`
+
+Single source of truth: `backend/utils/diameter.py`. Jangan duplikasi `CASE WHEN diameter_rata_cm <= 19 ...` di tempat lain. Helper tersedia:
+
+| Helper | Pakai |
+|---|---|
+| `kelas_from_diameter(d)` | Python: nilai numeric → `'10-19 cm'` / `'20-29 cm'` / ... / `'60 cm Up'` |
+| `sortimen_from_kelas(k)` | Python: kelas → `KBK` / `KBS` / `KB` |
+| `sortimen_from_diameter(d)` | Python: shortcut diameter → sortimen |
+| `sql_kelas_expr(col)` | SQL: CASE WHEN expression untuk SELECT/GROUP BY |
+| `sql_sortimen_expr(col)` | SQL: CASE WHEN expression untuk SELECT/GROUP BY |
+| `enrich_row(row)` | Python: overwrite `kelompok_diameter` + `sortimen` di dict in-place |
+
+**Kenapa:** kolom tersimpan `t_lhp_batang.kelompok_diameter` & `sortimen` bisa stale (mis. diameter di-edit, label lupa di-recompute). Untuk **semua hasil export** (Excel/Word/PDF) kelas & sortimen wajib derive dari `diameter_rata_cm` aktual. Aturan: ≤19 → `10-19 cm`/KBK · 20-29 → `20-29 cm`/KBS · 30-39/40-49/50-59 → `KB` · ≥60 → `60 cm Up`/KB.
+
+Sudah dipakai: `routes/penjualan.py` (DKB + Excel export), `routes/laporan.py` (PSDH), `services/report_service.py`, `services/lmkb_service.py`, `services/sipashut_service.py`, `services/rekap_penjualan_service.py`. Saat tambah laporan baru — pakai helper, jangan baca kolom tersimpan.
+
 ### `run_server.py` — psutil compat
 Port cleanup pakai `psutil.net_connections(kind='inet')` (module-level), bukan `proc.connections()` per-process yang deprecated di psutil ≥6.0. Jangan kembalikan ke pola lama.
+
+### psycopg2 — escape `%` di LIKE
+Lewat `database.query()` (psycopg2 paramstyle `%s`), literal `%` dalam `LIKE` harus ditulis `%%` — kalau tidak: `IndexError: tuple index out of range`. Mis. `WHERE lower(x) LIKE '%%itci%%'`.
 
 ### openpyxl Chart — Marker quirk
 `openpyxl.chart.marker.Marker` **tidak menerima** kwarg `graphicalProperties=` di `__init__`. Set sebagai atribut setelah construct:
@@ -233,6 +274,8 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 | `viewer` | Baca saja |
 
 Dev users: `admin_op` / `preview` / `herlan`
+
+**Bootstrap admin pertama** (DB kosong, belum ada user): `POST /api/auth/setup` `{username, nama, password}` (`routes/auth.py:256`). Otomatis ditolak 403 setelah ada user `status='Aktif'`. Backup/restore DB lokal: `docker compose exec db pg_dump -U <user> <db> > backup.sql` / `cat backup.sql | docker compose exec -T db psql -U <user> <db>`.
 
 ---
 

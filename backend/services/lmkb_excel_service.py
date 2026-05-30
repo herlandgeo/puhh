@@ -498,8 +498,8 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
     ws["G48"] = f"Nomor : {_nomor_lmksm(bulan, tahun, kode_tpk, no_urut)}"
     ws["E50"] = TPK_LOKASI.get(kode_tpk, kode_tpk)
 
-    # Stapel meter aktivitas di TPK Hutan; TPK Antara zero
-    if kode_tpk.startswith("TPK-HTN"):
+    # Stapel meter hanya di TPK-HTN-KM88 (lokasi aktual data)
+    if kode_tpk == "TPK-HTN-KM88":
         d_sm_sa, d_sm_masuk, d_sm_jual = _query_stapel(tahun, bulan)
     else:
         d_sm_sa, d_sm_masuk, d_sm_jual = {}, {}, {}
@@ -521,18 +521,26 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
             c.number_format = FMT_V
 
     # ── TTD ──────────────────────────────────────────────────────────────
-    # LMKB template: nama Kasie di E40/E64, nama Manager di T40/T64
+    # LMKB template:
+    #   Kolom E (5)  → jabatan di R35/R59, nama di R40/R64  (slot ganisph)
+    #   Kolom T (20) → jabatan di R35/R59, nama di R40/R64  (slot kasie/pimpinan)
     if ttd_kasie_id or ttd_manager_id:
-        kasie   = query("SELECT nama FROM m_petugas WHERE id=%s",
+        kasie   = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
                         (ttd_kasie_id,), one=True) if ttd_kasie_id else None
-        manager = query("SELECT nama FROM m_petugas WHERE id=%s",
+        manager = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
                         (ttd_manager_id,), one=True) if ttd_manager_id else None
         if kasie:
-            ws.cell(row=40, column=5).value  = kasie["nama"].upper()
-            ws.cell(row=64, column=5).value  = kasie["nama"].upper()
+            ws.cell(row=40, column=5).value = kasie["nama"].upper()
+            ws.cell(row=64, column=5).value = kasie["nama"].upper()
+            if kasie.get("jabatan"):
+                ws.cell(row=35, column=2).value = kasie["jabatan"]
+                ws.cell(row=59, column=2).value = kasie["jabatan"]
         if manager:
             ws.cell(row=40, column=20).value = manager["nama"].upper()
             ws.cell(row=64, column=20).value = manager["nama"].upper()
+            if manager.get("jabatan"):
+                ws.cell(row=35, column=19).value = manager["jabatan"]
+                ws.cell(row=59, column=19).value = manager["jabatan"]
 
     buf = io.BytesIO()
     wb.save(buf)

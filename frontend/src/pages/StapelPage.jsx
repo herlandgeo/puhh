@@ -459,6 +459,7 @@ function TabPenjualan() {
   const [totalPages, setTotalPages] = useState(1)
   const [form, setForm]       = useState(null)
   const [saving, setSaving]   = useState(false)
+  const [stapelOpts, setStapelOpts] = useState([])
 
   const load = useCallback(async (p = page) => {
     setLoading(true)
@@ -472,11 +473,20 @@ function TabPenjualan() {
   useEffect(() => { load(1); setPage(1) }, [q, bulan])
   useEffect(() => { load(page) }, [page])
 
+  // Load list stapel meter untuk dropdown
+  useEffect(() => {
+    if (!form) return
+    api.get('/stapel-meter', { params: { per_page: 200 } })
+      .then(({ data }) => setStapelOpts(data.data || []))
+      .catch(() => {})
+  }, [form])
+
   const initForm = (row = null) => setForm(row ? { ...row } : {
     no_skshhk: '', no_dkb: '', no_po: '',
     tanggal: new Date().toISOString().slice(0, 10),
     tujuan: '', alamat: '', lokasi_bongkar: '',
     kelompok_jenis: 'Meranti', jenis: '', volume: '', keterangan: '',
+    id_stapel_meter: '',
   })
 
   const handleSave = async () => {
@@ -556,6 +566,30 @@ function TabPenjualan() {
               <label className="label">Jenis Kayu *</label>
               <input className="input" value={form.jenis || ''}
                 onChange={e => setForm(f => ({ ...f, jenis: e.target.value }))}/>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Tumpukan Stapel Meter</label>
+              <select className="input"
+                value={form.id_stapel_meter || ''}
+                onChange={e => {
+                  const id = e.target.value
+                  const sm = stapelOpts.find(s => String(s.id) === String(id))
+                  setForm(f => ({
+                    ...f,
+                    id_stapel_meter: id || '',
+                    ...(sm ? {
+                      jenis:  sm.jenis  || f.jenis,
+                      volume: sm.volume_konversi || sm.volume_sm || f.volume,
+                    } : {}),
+                  }))
+                }}>
+                <option value="">— (Opsional) Pilih Tumpukan —</option>
+                {stapelOpts.map(s => (
+                  <option key={s.id} value={s.id}>
+                    #{s.id} · {s.tanggal} · {s.jenis} · {s.panjang}×{s.lebar}×{s.tinggi} · {s.volume_konversi} m³
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="label">Volume (m³) *</label>

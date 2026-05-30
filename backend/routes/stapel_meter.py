@@ -531,7 +531,7 @@ def list_penjualan_stapel():
     total = query(f"SELECT COUNT(*) AS n FROM t_penjualan_stapel WHERE {wstr}", params, one=True)["n"]
     rows  = query(f"""
         SELECT id, no_skshhk, no_dkb, no_po, tanggal, tujuan, alamat, lokasi_bongkar,
-               jenis, volume, keterangan, created_at
+               jenis, volume, keterangan, id_stapel_meter, created_at
         FROM t_penjualan_stapel WHERE {wstr}
         ORDER BY tanggal DESC, id DESC
         LIMIT %s OFFSET %s
@@ -577,15 +577,20 @@ def create_penjualan_stapel():
         try: id_customer = int(id_customer)
         except Exception: id_customer = None
 
+    id_stapel_meter = d.get("id_stapel_meter") or None
+    if id_stapel_meter:
+        try: id_stapel_meter = int(id_stapel_meter)
+        except Exception: id_stapel_meter = None
+
     uid = get_jwt_identity()
     row = execute_returning("""
         INSERT INTO t_penjualan_stapel
             (no_skshhk, no_dkb, no_po, tanggal, tujuan, alamat, lokasi_bongkar,
-             jenis, volume, keterangan, id_customer, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+             jenis, volume, keterangan, id_customer, id_stapel_meter, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
     """, (no_skshhk, no_dkb, no_po, tanggal, tujuan, alamat, lokasi_bongkar,
-          jenis, volume, keterangan, id_customer, uid))
+          jenis, volume, keterangan, id_customer, id_stapel_meter, uid))
 
     return jsonify({"ok": True, "id": row["id"]}), 201
 
@@ -617,14 +622,19 @@ def update_penjualan_stapel(sid):
         try: id_customer = int(id_customer)
         except Exception: id_customer = None
 
+    id_stapel_meter = d.get("id_stapel_meter") if d.get("id_stapel_meter") is not None else row.get("id_stapel_meter")
+    if id_stapel_meter:
+        try: id_stapel_meter = int(id_stapel_meter)
+        except Exception: id_stapel_meter = None
+
     execute("""
         UPDATE t_penjualan_stapel
         SET no_skshhk=%s, no_dkb=%s, no_po=%s, tanggal=%s, tujuan=%s,
             alamat=%s, lokasi_bongkar=%s, jenis=%s, volume=%s, keterangan=%s,
-            id_customer=%s, updated_at=NOW()
+            id_customer=%s, id_stapel_meter=%s, updated_at=NOW()
         WHERE id=%s
     """, (no_skshhk, no_dkb, no_po, tanggal, tujuan, alamat, lokasi_bongkar,
-          jenis, volume, keterangan, id_customer, sid))
+          jenis, volume, keterangan, id_customer, id_stapel_meter, sid))
 
     return jsonify({"ok": True})
 

@@ -411,8 +411,16 @@ def _add_diam_table(doc, batang_list: list):
     Kolom: No | Kelompok Jenis | Sat | Ø<19 | Ø20-29 | Ø30-39 | Ø40-49 | Ø≥50 | Total
     Baris: per kelompok → 2 sub-baris (pcs / m³).
     """
-    # Semua batang dalam BAP adalah Batang Perbatang (memiliki ID Batang)
-    d_bpb  = _calc_diam(batang_list)
+    # Pisah: BPB (ada diameter / id batang) vs NBPB (stapel meter, no diameter)
+    bpb_list  = [b for b in batang_list if float(b.get('diameter_rata_cm') or 0) > 0]
+    nbpb_list = [b for b in batang_list if float(b.get('diameter_rata_cm') or 0) <= 0]
+    d_bpb     = _calc_diam(bpb_list)
+    # NBPB: agregasi volume per kelompok di kolom Ø≤19 (10-19), no pcs
+    d_nbpb = {k: {'cnt': [0]*5, 'vol': [0.0]*5} for k in _KELOMPOK_ORDER}
+    for b in nbpb_list:
+        k = _grp(b.get('kelompok_jenis') or b.get('jenis', ''))
+        v = float(b.get('volume_m3') or b.get('volume_jual') or 0)
+        d_nbpb[k]['vol'][0] += v
 
     tbl = doc.add_table(rows=0, cols=9)
     tbl.style = 'Normal Table'   # tanpa warna/banding bawaan
@@ -547,14 +555,23 @@ def _add_diam_table(doc, batang_list: list):
             t_bpb_vol[i] += d_bpb[k]['vol'][i]
     _row2('', 'Total', {'cnt': t_bpb_cnt, 'vol': t_bpb_vol}, bold=True)
 
-    # ── Seksi II: NON BATANG PERBATANG — selalu kosong ──────────────
-    # Hanya tampilkan 1 baris Kel. Rimba Campuran + Total dengan nilai '-'.
+    # ── Seksi II: NON BATANG PERBATANG ──────────────
     _sec('II', 'NON BATANG PERBATANG')
-    _row1_empty('1', 'Kel. Rimba Campuran')
-    _row1_empty('',  'Total', bold=True)
+    t_nbpb_vol = [0.0]*5
+    has_nbpb = any(sum(d_nbpb[k]['vol']) > 0 for k in _KELOMPOK_ORDER)
+    if has_nbpb:
+        for no, k in enumerate(_KELOMPOK_ORDER, 1):
+            if sum(d_nbpb[k]['vol']) > 0:
+                _row_m3(str(no), k, d_nbpb[k])
+            for i in range(5):
+                t_nbpb_vol[i] += d_nbpb[k]['vol'][i]
+        _row_m3('', 'Total', {'cnt': [0]*5, 'vol': t_nbpb_vol}, bold=True)
+    else:
+        _row1_empty('1', 'Kel. Rimba Campuran')
+        _row1_empty('',  'Total', bold=True)
 
-    # ── Total Keseluruhan (satu baris, volume m³ saja) ────
-    all_vol = t_bpb_vol   # NBPB selalu kosong, total = BPB saja
+    # ── Total Keseluruhan (volume m³ saja) — BPB + NBPB ────
+    all_vol = [t_bpb_vol[i] + t_nbpb_vol[i] for i in range(5)]
     t_all_v = sum(all_vol)
     fv = lambda v: _angka(v, 2) if v else '-'
     r_all = tbl.add_row()

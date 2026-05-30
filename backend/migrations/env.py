@@ -22,7 +22,8 @@ database_url = os.environ.get("DATABASE_URL")
 if not database_url:
     raise RuntimeError("DATABASE_URL tidak di-set di .env")
 
-config.set_main_option("sqlalchemy.url", database_url)
+# Escape % untuk configparser interpolation (URL-encoded password sering punya %)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 # Tidak ada SQLAlchemy metadata — semua migrasi ditulis sebagai raw SQL
 target_metadata = None

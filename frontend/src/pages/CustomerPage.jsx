@@ -4,6 +4,7 @@
  * Rekap PO/Kontrak: dikelola terpisah di expanded section
  */
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save, MapPin } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
@@ -244,7 +245,8 @@ function POForm({ customerId, initial, onSaved, onClose }) {
         <label className="label">Status</label>
         <select className="input" value={form.status} onChange={e=>set('status',e.target.value)}>
           <option value="Aktif">Aktif</option>
-          <option value="Nonaktif">Nonaktif (Selesai)</option>
+          <option value="Selesai">Selesai</option>
+          <option value="Nonaktif">Nonaktif</option>
         </select>
       </div>
       <div>
@@ -562,7 +564,7 @@ function RekapPO({ customerId, canCreate, canEdit }) {
                   : (wm==='kritis'||wr==='kritis') ? '#fff5f5'
                   : (wm==='hampir'||wr==='hampir') ? '#fffdf0' : undefined
                 return (
-                  <tr key={po.id} style={{borderTop:'1px solid var(--c-border)',background:rowBg,opacity:selesai?0.75:1}}>
+                  <tr key={po.id} id={`po-row-${po.id}`} style={{borderTop:'1px solid var(--c-border)',background:rowBg,opacity:selesai?0.75:1}}>
                     <td style={{padding:'6px 10px',fontFamily:'monospace',color:'var(--c-text)',maxWidth:200}}>
                       <div className="truncate">{po.no_po_kontrak}</div>
                       {selesai && <div className="text-xs" style={{color:'#0369a1'}}>Selesai</div>}
@@ -672,6 +674,32 @@ export default function CustomerPage() {
   useEffect(() => { load(search, showNonaktif) }, [showNonaktif])
   useEffect(() => { load() }, [])
 
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const cid = params.get('cust')
+    const poid = params.get('po')
+    if (!cid || rows.length === 0) return
+    const id = Number(cid)
+    if (rows.find(r => r.id === id)) {
+      setExpanded(id)
+      setTimeout(() => {
+        const target = poid
+          ? document.getElementById(`po-row-${poid}`)
+          : document.getElementById(`cust-row-${id}`)
+        if (target) {
+          target.scrollIntoView({ behavior:'smooth', block:'center' })
+          target.style.transition = 'box-shadow 0.3s'
+          target.style.boxShadow = '0 0 0 3px #dc2626'
+          setTimeout(() => { target.style.boxShadow = '' }, 2500)
+        }
+      }, 300)
+      setParams({}, { replace: true })
+    } else if (cid) {
+      toast.error('Customer tidak ada di daftar aktif. Aktifkan "Tampilkan Nonaktif".')
+      setParams({}, { replace: true })
+    }
+  }, [rows, params])
+
   const handleSave = async (form) => {
     if (form.id) await api.put(`/customer/${form.id}`, form)
     else         await api.post('/customer', form)
@@ -756,7 +784,8 @@ export default function CustomerPage() {
             )}
           </div>
         ) : rows.map(r => (
-          <div key={r.id} className="card overflow-hidden">
+          <div key={r.id} id={`cust-row-${r.id}`} className="card overflow-hidden"
+            style={ expanded===r.id ? { boxShadow:'0 0 0 2px var(--c-accent)' } : undefined }>
             {/* Header baris */}
             <div className="flex items-center gap-4 p-4 cursor-pointer select-none"
               onClick={()=>setExpanded(expanded===r.id ? null : r.id)}>

@@ -40,7 +40,7 @@ COLUMNS = [
 
 KEYS    = [c[0] for c in COLUMNS]
 LABELS  = [c[1] for c in COLUMNS]
-WAJIB   = ["id_batang","tanggal_pengukuran","blok_rkt","petak","jenis",
+WAJIB   = ["id_batang","tanggal_pengukuran","blok_rkt","petak","jenis","id_barcode",
            "no_pohon","panjang","diameter_pangkal","diameter_ujung","diameter_rata"]
 
 # ── Alias untuk toleransi variasi nama kolom ─────────────
@@ -175,7 +175,7 @@ def download_template():
             bottom=Side(style="medium",color="0D7A6E"),
         )
 
-        OPSIONAL = {"id_barcode","volume","keterangan","kontraktor","gr","pct_gr","vol_gr"}
+        OPSIONAL = {"volume","keterangan","kontraktor","gr","pct_gr","vol_gr"}
 
         # ── Baris 1: Judul ──
         ws.merge_cells("A1:Q1")
@@ -386,6 +386,13 @@ def upload_csv():
             "tip": "Pastikan menggunakan template yang didownload dari sistem"
         }), 400
 
+    # ── Pre-load set id_barcode dari t_lhc untuk validasi ──
+    lhc_barcodes = {
+        r["id_barcode"].strip()
+        for r in query("SELECT id_barcode FROM t_lhc WHERE id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''")
+        if r.get("id_barcode")
+    }
+
     # ── Proses tiap baris ──
     rows_ok  = []
     rows_err = []
@@ -441,6 +448,12 @@ def upload_csv():
         tgl = parse_tgl(get("tanggal_pengukuran"))
         if get("tanggal_pengukuran") and not tgl:
             errs.append(f"Tanggal format salah ({get('tanggal_pengukuran')!r}), gunakan YYYY-MM-DD")
+
+        # Validasi id_barcode harus ada di t_lhc (strip suffix .NN)
+        bc_raw  = get("id_barcode").strip()
+        bc_base = re.sub(r'\.\d+$', '', bc_raw) if bc_raw else ""
+        if bc_raw and bc_base not in lhc_barcodes:
+            errs.append(f"ID Barcode '{bc_raw}' tidak terdaftar di LHC")
 
         if errs:
             rows_err.append({"baris":i, "id_batang":get("id_batang") or "?", "error":errs})

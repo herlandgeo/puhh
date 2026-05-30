@@ -65,7 +65,7 @@ def rekap_po_customer(id_cust):
         return round(float(vol) / float(kontrak) * 100, 1)
 
     def _warn(pct, status_po):
-        if status_po == 'Nonaktif': return "selesai"
+        if status_po in ('Nonaktif','Selesai'): return "selesai"
         if pct is None: return None
         if pct >= 90:   return "kritis"
         if pct >= 75:   return "hampir"
@@ -395,3 +395,96 @@ def delete_lokasi(id_cust, lok_id):
         return jsonify({"error": "Tidak ditemukan"}), 404
     execute("DELETE FROM m_customer_lokasi WHERE id=%s", (lok_id,))
     return jsonify({"ok": True})
+
+
+# ── PO ALERTS: deadline dekat atau volume hampir habis ────
+@bp_customer.route("/po-alerts", methods=["GET"])
+@jwt_required()
+def po_alerts():
+    days = int(request.args.get("days", 14))
+    pct_threshold = float(request.args.get("pct", 85))
+
+    pos = query("""
+        SELECT po.id, po.id_customer, po.no_po_kontrak,
+               po.volume_meranti_m3, po.volume_rc_m3,
+               po.tgl_mulai, po.tgl_berakhir, po.status,
+               c.nama_customer,
+               (po.tgl_berakhir - CURRENT_DATE) AS hari_tersisa
+        FROM m_customer_po po
+        JOIN m_customer c ON c.id = po.id_customer
+        WHERE po.status = 'Aktif'
+    """)
+
+    def _vol_fully_used(po, vm, vr):
+        km = float(po["volume_meranti_m3"] or 0)
+        kr = float(po["volume_rc_m3"] or 0)
+        if km == 0 and kr == 0: return False
+        ok_m = (km == 0) or (vm >= km)
+        ok_r = (kr == 0) or (vr >= kr)
+        return ok_m and ok_r
+
+    alerts = []
+    for po in pos:
+        sold = query("""
+            SELECT
+              ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4) AS v_meranti,
+              ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4)      AS v_rc
+            FROM t_penjualan p
+            LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
+            LEFT JOIN t_bucking bk   ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
+            LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk
+            WHERE p.po_perjanjian = %s
+        """, (po["no_po_kontrak"],), one=True)
+
+        vm = float(sold["v_meranti"] or 0)
+        vr = float(sold["v_rc"] or 0)
+        if _vol_fully_used(po, vm, vr):
+            continue
+        km = float(po["volume_meranti_m3"] or 0)
+        kr = float(po["volume_rc_m3"] or 0)
+        pm = (vm/km*100) if km else 0
+        pr = (vr/kr*100) if kr else 0
+        sisa = po["hari_tersisa"]
+
+        reasons = []
+        level = None
+        if sisa is not None:
+            if sisa < 0:
+                reasons.append(f"PO sudah lewat {abs(sisa)} hari")
+                level = "danger"
+            elif sisa <= 3:
+                reasons.append(f"PO berakhir {sisa} hari lagi")
+                level = "danger"
+            elif sisa <= days:
+                reasons.append(f"PO berakhir {sisa} hari lagi")
+                level = level or "warning"
+        if pm >= pct_threshold:
+            reasons.append(f"Meranti {pm:.1f}% terpakai")
+            level = "danger" if pm >= 95 else (level or "warning")
+        if pr >= pct_threshold:
+            reasons.append(f"RC {pr:.1f}% terpakai")
+            level = "danger" if pr >= 95 else (level or "warning")
+
+        if reasons:
+            alerts.append({
+                "id": po["id"],
+                "id_customer": po["id_customer"],
+                "nama_customer": po["nama_customer"],
+                "no_po_kontrak": po["no_po_kontrak"],
+                "tgl_berakhir": po["tgl_berakhir"].isoformat() if po["tgl_berakhir"] else None,
+                "hari_tersisa": sisa,
+                "pct_meranti": round(pm, 1),
+                "pct_rc": round(pr, 1),
+                "volume_kontrak_meranti": km or None,
+                "volume_kontrak_rc": kr or None,
+                "volume_terjual_meranti": vm,
+                "volume_terjual_rc": vr,
+                "level": level,
+                "reasons": reasons,
+            })
+
+    alerts.sort(key=lambda a: (0 if a["level"]=="danger" else 1,
+                               a["hari_tersisa"] if a["hari_tersisa"] is not None else 9999))
+    return jsonify({"alerts": alerts, "total": len(alerts)})

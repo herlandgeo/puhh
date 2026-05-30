@@ -8,6 +8,7 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
+import toast from 'react-hot-toast'
 import api from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import UpdateBanner from './UpdateBanner'
@@ -48,8 +49,8 @@ function SearchModal({ onClose }) {
   return (
     <div className="fixed inset-0 z-[200] flex items-start justify-center pt-24 px-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg card flex flex-col"
-        style={{ maxHeight: '68vh', boxShadow: '0 20px 60px rgba(0,0,0,0.18)' }}>
+      <div className="relative w-full max-w-lg card-glass flex flex-col fade-in"
+        style={{ maxHeight: '68vh', boxShadow: '0 30px 80px rgba(0,0,0,0.25)' }}>
 
         <div className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--c-border)' }}>
           <Search size={15} style={{ color: 'var(--c-text3)', flexShrink: 0 }} />
@@ -143,6 +144,38 @@ function SearchModal({ onClose }) {
   )
 }
 
+/* ── Viewport width hook ───────────────────────────────────── */
+function useViewportWidth() {
+  const [w, setW] = useState(typeof window !== 'undefined' ? window.innerWidth : 1400)
+  useEffect(() => {
+    const fn = () => setW(window.innerWidth)
+    window.addEventListener('resize', fn)
+    return () => window.removeEventListener('resize', fn)
+  }, [])
+  return w
+}
+
+/* ── Primary nav (responsive priority) ─────────────────────── */
+const PRIMARY_NAV = [
+  { to: '/dashboard',  icon: LayoutDashboard, label: 'Dashboard',  end: true, priority: 1 },
+  { to: '/lhc',        icon: TreePine,        label: 'LHC',        priority: 1 },
+  { to: '/lhp',        icon: Package,         label: 'LHP & Stok', priority: 1 },
+  { to: '/penjualan',  icon: ShoppingCart,    label: 'Penjualan',  priority: 1 },
+  { to: '/pengukuran', icon: Ruler,           label: 'Pengukuran', priority: 2 },
+  { to: '/laporan',    icon: FileText,        label: 'Laporan',    minRole: 'operator', priority: 2 },
+  { to: '/stapel',     icon: Layers,          label: 'Stapel',     priority: 3 },
+  { to: '/penarikan',  icon: Truck,           label: 'Penarikan',  priority: 3 },
+  { to: '/map',        icon: Map,             label: 'WebGIS',     priority: 4 },
+]
+
+/* Max priority visible by width */
+function maxPriority(w) {
+  if (w >= 1400) return 4
+  if (w >= 1200) return 3
+  if (w >= 1024) return 2
+  return 1   // 768..1023 → essentials only
+}
+
 /* ── Admin Dropdown ─────────────────────────────────────────── */
 const ADMIN_ITEMS = [
   { to: '/scan',             icon: QrCode,    label: 'QR & Scan',         onlyRoles: ['operator','superadmin'] },
@@ -155,7 +188,7 @@ const ADMIN_ITEMS = [
   { to: '/landing-settings', icon: Image,     label: 'Landing Page',      minRole: 'superadmin' },
 ]
 
-function AdminDropdown() {
+function AdminDropdown({ overflowItems = [] }) {
   const { hasRole, user } = useAuth()
   const [open, setOpen]   = useState(false)
   const ref               = useRef()
@@ -169,7 +202,7 @@ function AdminDropdown() {
     return () => document.removeEventListener('mousedown', fn)
   }, [open])
 
-  const anyActive = ADMIN_ITEMS.some(it => location.pathname.startsWith(it.to))
+  const anyActive = [...ADMIN_ITEMS, ...overflowItems].some(it => location.pathname.startsWith(it.to))
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
@@ -184,6 +217,26 @@ function AdminDropdown() {
 
       {open && (
         <div className="dropdown-menu">
+          {overflowItems.length > 0 && (
+            <>
+              <div className="dropdown-section">Menu Utama</div>
+              {overflowItems.map(item => {
+                if (item.onlyRoles && !item.onlyRoles.includes(user?.role)) return null
+                if (item.minRole && !hasRole(item.minRole)) return null
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setOpen(false)}
+                    className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}>
+                    <item.icon size={14} />
+                    {item.label}
+                  </NavLink>
+                )
+              })}
+              <div className="dropdown-section">Administrasi</div>
+            </>
+          )}
           {ADMIN_ITEMS.map(item => {
             if (item.onlyRoles && !item.onlyRoles.includes(user?.role)) return null
             if (item.minRole && !hasRole(item.minRole)) return null
@@ -307,13 +360,17 @@ function LiveClock() {
 export default function Layout() {
   const { user, logout, hasRole } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [alertCount,   setAlertCount]   = useState(0)
+  const [poAlerts,     setPoAlerts]     = useState([])
+  const [showAlerts,   setShowAlerts]   = useState(false)
   const [showSearch,   setShowSearch]   = useState(false)
   const [showMobile,   setShowMobile]   = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isOnline,     setIsOnline]     = useState(navigator.onLine)
-  const userMenuRef = useRef()
+  const userMenuRef  = useRef()
+  const alertMenuRef = useRef()
 
   useEffect(() => {
     const goOn  = () => setIsOnline(true)
@@ -324,10 +381,29 @@ export default function Layout() {
   }, [])
 
   useEffect(() => {
-    api.get('/dashboard/alert').then(r => {
-      setAlertCount((r.data?.alerts || []).filter(a => a.level === 'warning').length)
-    }).catch(() => {})
+    let stokN = 0, poN = 0
+    Promise.all([
+      api.get('/dashboard/alert').then(r => {
+        stokN = (r.data?.alerts || []).filter(a => a.level === 'warning').length
+      }).catch(() => {}),
+      api.get('/customer/po-alerts').then(r => {
+        const list = r.data?.alerts || []
+        setPoAlerts(list)
+        poN = list.length
+        const danger = list.filter(a => a.level === 'danger')
+        if (danger.length > 0) {
+          toast.error(`${danger.length} PO kritis: deadline/volume hampir habis`, { duration: 6000 })
+        }
+      }).catch(() => {}),
+    ]).then(() => setAlertCount(stokN + poN))
   }, [])
+
+  useEffect(() => {
+    if (!showAlerts) return
+    const fn = e => { if (!alertMenuRef.current?.contains(e.target)) setShowAlerts(false) }
+    document.addEventListener('mousedown', fn)
+    return () => document.removeEventListener('mousedown', fn)
+  }, [showAlerts])
 
   useEffect(() => {
     const fn = e => {
@@ -347,6 +423,10 @@ export default function Layout() {
   }, [showUserMenu])
 
   const { updateInfo, dismiss: dismissUpdate } = useUpdateCheck()
+  const vw = useViewportWidth()
+  const maxPrio = maxPriority(vw)
+  const visibleNav  = PRIMARY_NAV.filter(it => it.priority <= maxPrio && (!it.minRole || hasRole(it.minRole)))
+  const overflowNav = PRIMARY_NAV.filter(it => it.priority >  maxPrio && (!it.minRole || hasRole(it.minRole)))
 
   const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
@@ -381,43 +461,23 @@ export default function Layout() {
             <span className="font-display font-bold text-base tracking-widest text-white hidden sm:block">PUHH</span>
           </NavLink>
 
-          {/* ── Primary nav (desktop) ── */}
+          {/* ── Primary nav (desktop, responsive priority) ── */}
           <div className="hidden md:flex items-center gap-0.5 flex-1 min-w-0 overflow-hidden">
-            <NavLink to="/dashboard" end className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <LayoutDashboard size={13} /> Dashboard
-            </NavLink>
-            <NavLink to="/lhc" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <TreePine size={13} /> LHC
-            </NavLink>
-            <NavLink to="/pengukuran" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <Ruler size={13} /> Pengukuran
-            </NavLink>
-            <NavLink to="/lhp" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <Package size={13} /> LHP &amp; Stok
-            </NavLink>
-            <NavLink to="/penjualan" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <ShoppingCart size={13} /> Penjualan
-            </NavLink>
-            <NavLink to="/stapel" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <Layers size={13} /> Stapel
-            </NavLink>
-            <NavLink to="/penarikan" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <Truck size={13} /> Penarikan
-            </NavLink>
-            {hasRole('operator') && (
-              <NavLink to="/laporan" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-                <FileText size={13} /> Laporan
+            {visibleNav.map(item => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
+                <item.icon size={13} /> {item.label}
               </NavLink>
-            )}
-            <NavLink to="/map" className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-              <Map size={13} /> WebGIS
-            </NavLink>
+            ))}
           </div>
 
-          {/* Pengaturan dropdown — tampil untuk operator+ agar QR & Scan bisa diakses */}
-          {hasRole('operator') && (
+          {/* Pengaturan dropdown — overflow nav + admin items */}
+          {(hasRole('operator') || overflowNav.length > 0) && (
             <div className="hidden md:block shrink-0">
-              <AdminDropdown />
+              <AdminDropdown overflowItems={overflowNav} />
             </div>
           )}
 
@@ -440,15 +500,55 @@ export default function Layout() {
             </button>
 
             {/* Bell */}
-            <button className="nav-tab relative" onClick={() => navigate('/')} title="Alert">
-              <Bell size={14} />
-              {alertCount > 0 && (
-                <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
-                  style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
-                  {alertCount > 9 ? '9+' : alertCount}
-                </span>
+            <div ref={alertMenuRef} style={{ position: 'relative' }}>
+              <button className="nav-tab relative" onClick={() => setShowAlerts(o=>!o)} title="Alert">
+                <Bell size={14} />
+                {alertCount > 0 && (
+                  <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
+                    style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
+                    {alertCount > 9 ? '9+' : alertCount}
+                  </span>
+                )}
+              </button>
+              {showAlerts && (
+                <div style={{
+                  position:'absolute', top:'100%', right:0, marginTop:6, width:380, maxHeight:480,
+                  overflowY:'auto', background:'var(--c-surface)', border:'1px solid var(--c-border)',
+                  borderRadius:10, boxShadow:'0 10px 40px rgba(0,0,0,0.25)', zIndex:1000,
+                }}>
+                  <div style={{ padding:'10px 12px', borderBottom:'1px solid var(--c-border)',
+                    fontSize:12, fontWeight:600, color:'var(--c-text)' }}>
+                    Peringatan PO ({poAlerts.length})
+                  </div>
+                  {poAlerts.length === 0 && (
+                    <div style={{ padding:16, fontSize:12, color:'var(--c-text3)', textAlign:'center' }}>
+                      Tidak ada PO yang mendekati deadline/limit.
+                    </div>
+                  )}
+                  {poAlerts.map(a => (
+                    <button key={a.id}
+                      onClick={() => { setShowAlerts(false); navigate(`/customer?cust=${a.id_customer}&po=${a.id}`) }}
+                      style={{
+                        display:'block', width:'100%', textAlign:'left', padding:'10px 12px',
+                        borderBottom:'1px solid var(--c-border)', background:'transparent',
+                        border:'none', cursor:'pointer', borderLeft:`3px solid ${a.level==='danger'?'#dc2626':'#d97706'}`,
+                      }}
+                      onMouseEnter={e=>e.currentTarget.style.background='var(--c-hover)'}
+                      onMouseLeave={e=>e.currentTarget.style.background='transparent'}>
+                      <div style={{ fontSize:12, fontWeight:600, color:'var(--c-text)' }}>
+                        {a.nama_customer}
+                      </div>
+                      <div style={{ fontSize:11, color:'var(--c-text2)', marginTop:2 }}>
+                        {a.no_po_kontrak}
+                      </div>
+                      <div style={{ fontSize:11, color:a.level==='danger'?'#dc2626':'#d97706', marginTop:3 }}>
+                        {a.reasons.join(' · ')}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               )}
-            </button>
+            </div>
 
             {/* User menu */}
             <div ref={userMenuRef} style={{ position: 'relative', marginLeft: 4 }}>
@@ -507,7 +607,7 @@ export default function Layout() {
       {/* ── Page Content ── */}
       <main style={{ paddingTop: isOnline ? 58 : 88, minHeight: '100vh' }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
-        <div style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 20px' }}>
+        <div key={location?.pathname || 'page'} className="page-enter app-main">
           <Outlet />
         </div>
       </main>

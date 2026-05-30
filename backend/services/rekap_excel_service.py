@@ -357,26 +357,31 @@ def buat_rekap_xlsx(tahun: int, bulan: int,
 
     # ── TTD ───────────────────────────────────────────────────────────
     if ttd_kasie_id or ttd_manager_id:
-        kasie   = query("SELECT nama FROM m_petugas WHERE id=%s",
+        kasie   = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
                         (ttd_kasie_id,), one=True) if ttd_kasie_id else None
-        manager = query("SELECT nama FROM m_petugas WHERE id=%s",
+        manager = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
                         (ttd_manager_id,), one=True) if ttd_manager_id else None
-        # Scan baris TTD: cari row yang ada 'Kasi PUHH' di kolom manapun
+        # Scan baris TTD: cari row yang ada 'Kasi PUHH' / 'Kasie. PUHH & PHH' di kolom manapun
         for row in ws.iter_rows(min_row=p2_total_row + 1, max_row=ws.max_row):
             kasie_col   = None
             manager_col = None
+            title_row   = row[0].row
             for cell in row:
                 txt = str(cell.value or "").strip()
-                if txt == "Kasi PUHH":
+                if txt.startswith("Kasi"):
                     kasie_col = cell.column
                 elif "Manager" in txt or "GANISPH" in txt:
                     manager_col = cell.column
             if kasie_col is not None:
-                name_row = row[0].row + 4
+                name_row = title_row + 4
                 if kasie:
                     ws.cell(row=name_row, column=kasie_col).value = kasie["nama"].upper()
+                    if kasie.get("jabatan"):
+                        ws.cell(row=title_row, column=kasie_col).value = kasie["jabatan"]
                 if manager and manager_col:
                     ws.cell(row=name_row, column=manager_col).value = manager["nama"].upper()
+                    if manager.get("jabatan"):
+                        ws.cell(row=title_row, column=manager_col).value = manager["jabatan"]
                 break
 
     buf = io.BytesIO()

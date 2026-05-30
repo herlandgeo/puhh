@@ -8,6 +8,8 @@ from flask import Blueprint, jsonify, request, Response, send_file
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required, edit_required
+from utils.diameter import (kelas_from_diameter, sortimen_from_kelas,
+                            sortimen_from_diameter, enrich_row)
 from services.docx_service import buat_rekap_skshhk
 from services.email_service import kirim_email, config_tersedia
 import openpyxl
@@ -368,6 +370,7 @@ def daftar_kayu_bulat():
             p.volume_jual                                AS volume_m3,
             COALESCE(lb.kelompok_diameter, l.kelompok_diameter)     AS kelompok_diameter,
             COALESCE(lb.sortimen, l.sortimen)            AS sortimen,
+            COALESCE(lb.no_lhp, l.no_lhp)                AS no_lhp,
             p.pembeli,
             p.tanggal_skshhk,
             p.no_dkb,
@@ -413,7 +416,7 @@ def daftar_kayu_bulat():
     filter_info = f"SKSHHK: {no_skshhk}" if no_skshhk else \
                   f"Dari {tgl_dari} s/d {tgl_ke}" if (tgl_dari or tgl_ke) else "Semua data"
 
-    NCOL   = 12
+    NCOL   = 15
     col_l  = openpyxl.utils.get_column_letter(NCOL)
 
     def _hrow(rn, txt, fill, bold, size, h, height):
@@ -427,17 +430,17 @@ def daftar_kayu_bulat():
     _hrow(2, "DAFTAR KAYU BULAT",                   C_NAV,  True,  11, "center", 18)
     _hrow(3, f"Filter  :  {filter_info}",            C_NAV2, False,  9, "left",   14)
     _hrow(4, f"Pembeli : {first.get('pembeli','')}  |  "
-             f"No. DKB : {first.get('no_dkb','') or '-'}  |  "
              f"Tgl : {tgl_str}  |  "
              f"Total : {len(rows)} btg  |  Vol : {total_vol} m³  |  Cetak : {today_str}",
           C_NAV2, False, 9, "left", 13)
 
     hdrs = [
-        "No.", "No. SKSHHK", "ID Barcode", "Jenis Kayu", "Kel. Jenis",
-        "No. Pohon", "Panjang (m)", "D. Pangkal (cm)", "D. Ujung (cm)",
-        "D. Rata-rata (cm)", "Volume (m³)", "Kel. Diameter",
+        "No.", "No. SKSHHK", "No. DKB", "No. LHP", "ID Barcode",
+        "Jenis Kayu", "Kel. Jenis", "No. Pohon", "Panjang (m)",
+        "D. Pangkal (cm)", "D. Ujung (cm)", "D. Rata-rata (cm)",
+        "Volume (m³)", "Sortimen", "Kel. Diameter",
     ]
-    widths = [5, 24, 16, 20, 12, 10, 11, 14, 12, 15, 13, 13]
+    widths = [5, 24, 18, 16, 16, 18, 12, 10, 11, 14, 12, 15, 13, 10, 13]
 
     ws.row_dimensions[5].height = 30
     for ci, (h, cw) in enumerate(zip(hdrs, widths), 1):
@@ -461,10 +464,13 @@ def daftar_kayu_bulat():
     for i, r in enumerate(rows, 1):
         rn  = i + 5
         alt = C_ALT if i % 2 == 0 else None
-        kel = r.get("kelompok_diameter") or ""
+        kel = kelas_from_diameter(r.get("diameter_rata_cm"))
+        srt = sortimen_from_kelas(kel)
         vals = [
             i,
             r.get("no_skshhk") or "",
+            r.get("no_dkb") or "",
+            r.get("no_lhp") or "",
             r.get("id_barcode") or "",
             r.get("jenis") or "",
             r.get("kelompok_jenis") or "",
@@ -474,6 +480,7 @@ def daftar_kayu_bulat():
             r.get("diameter_ujung_cm"),
             r.get("diameter_rata_cm"),
             r.get("volume_m3"),
+            srt,
             kel,
         ]
         ws.row_dimensions[rn].height = 14
@@ -481,32 +488,34 @@ def daftar_kayu_bulat():
             c = ws.cell(row=rn, column=ci, value=val)
             c.border = thin
             c.font = Font(size=9, name="DIN Light")
-            if ci == 1:    c.alignment = CTR
-            elif ci in (6,):   c.alignment = CTR
-            elif ci == 7:  c.alignment = RGT; c.number_format = '#,##0.00'
-            elif ci == 8:  c.alignment = RGT; c.number_format = '#,##0'
-            elif ci == 9:  c.alignment = RGT; c.number_format = '#,##0'
-            elif ci == 10: c.alignment = RGT; c.number_format = '#,##0.00'
-            elif ci == 11: c.alignment = RGT; c.number_format = '#,##0.00'
+            if ci == 1:     c.alignment = CTR
+            elif ci == 8:   c.alignment = CTR
+            elif ci == 9:   c.alignment = RGT; c.number_format = '#,##0.00'
+            elif ci == 10:  c.alignment = RGT; c.number_format = '#,##0'
+            elif ci == 11:  c.alignment = RGT; c.number_format = '#,##0'
+            elif ci == 12:  c.alignment = RGT; c.number_format = '#,##0.00'
+            elif ci == 13:  c.alignment = RGT; c.number_format = '#,##0.00'
+            elif ci in (14, 15): c.alignment = CTR
             else: c.alignment = LFT
             if alt: c.fill = alt
-        # Kelompok diameter highlight
         if kel in KEL_FILL:
-            ws.cell(row=rn, column=12).fill = KEL_FILL[kel]
+            ws.cell(row=rn, column=15).fill = KEL_FILL[kel]
 
     # Total row
     tr = len(rows) + 6
     ws.row_dimensions[tr].height = 16
-    ws.merge_cells(f"A{tr}:{openpyxl.utils.get_column_letter(10)}{tr}")
+    ws.merge_cells(f"A{tr}:{openpyxl.utils.get_column_letter(12)}{tr}")
     ct = ws.cell(row=tr, column=1, value="GRAND TOTAL")
     ct.fill = C_TOT; ct.border = thin
     ct.font = Font(bold=True, size=10, name="DIN Light")
     ct.alignment = Alignment(horizontal="right", vertical="center")
-    cv = ws.cell(row=tr, column=11, value=total_vol)
+    cv = ws.cell(row=tr, column=13, value=total_vol)
     cv.fill = C_TOT; cv.border = thin
     cv.font = Font(bold=True, size=10, name="DIN Light")
     cv.alignment = RGT; cv.number_format = '#,##0.00'
-    ws.cell(row=tr, column=12).fill = C_TOT; ws.cell(row=tr, column=12).border = thin
+    for cx in (14, 15):
+        ws.cell(row=tr, column=cx).fill = C_TOT
+        ws.cell(row=tr, column=cx).border = thin
 
     ws.print_area = f"A1:{col_l}{tr}"
     ws.page_setup.orientation = "landscape"
@@ -710,6 +719,9 @@ def export_penjualan_excel():
         "DIBUCKING": PatternFill("solid", fgColor="FEF9C3"),
         "VOID":      PatternFill("solid", fgColor="FEE2E2"),
     }
+
+    for r in rows:
+        enrich_row(r)
 
     for i, r in enumerate(rows, 1):
         rn      = i + 6

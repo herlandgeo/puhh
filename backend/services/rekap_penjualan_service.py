@@ -8,7 +8,7 @@ Format simpel:
             Kolom: No | Tanggal | No.SKSHHK | No.DKB | Kel.Jenis |
                    KBK(btg/vol) | KBS | KB30 | KB40 | KB50 | KB60 | Total
   Ringkasan: subtotal per kelompok + grand total
-  Ttd     : Kenangan, [tanggal] — Manager PH & Harpal / Kasi PUHH
+  Ttd     : Kenangan, [tanggal] — Manager PH & Harpal / Kasie. PUHH & PHH
 """
 import io, datetime, calendar
 from database import query

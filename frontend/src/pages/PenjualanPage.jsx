@@ -1758,6 +1758,7 @@ export default function PenjualanPage() {
   const { show: toast, Toast }        = useToast()
   const [rows,    setRows]            = useState([])
   const [pg,      setPg]              = useState({page:1,total:0,total_pages:1})
+  const [perPage, setPerPage]         = useState(50)
   const [loading, setLoading]         = useState(true)
   const [stats,   setStats]           = useState(null)
   const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',sort:'tanggal_skshhk',dir:'desc'})
@@ -1810,10 +1811,10 @@ export default function PenjualanPage() {
   const load = useCallback(async (page=1) => {
     setLoading(true)
     try {
-      const {data} = await api.get('/penjualan', {params:{page,per_page:50,...filter}})
+      const {data} = await api.get('/penjualan', {params:{page,per_page:perPage,...filter}})
       setRows(data.data); setPg(data.pagination)
     } catch {} finally { setLoading(false) }
-  }, [filter])
+  }, [filter, perPage])
 
   useEffect(() => {
     api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{})
@@ -2042,16 +2043,21 @@ export default function PenjualanPage() {
           </table>
         </div>
         {/* Pagination */}
-        {pg.total_pages>1 && (
-          <div className="flex items-center justify-center gap-2 p-4" style={{borderTop:'1px solid var(--c-border)'}}>
+        <div className="flex items-center justify-center gap-2 p-4 flex-wrap" style={{borderTop:'1px solid var(--c-border)'}}>
+          <select className="input" style={{ width:'auto', padding:'4px 8px' }}
+            value={perPage} onChange={e=>setPerPage(Number(e.target.value))}>
+            {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
+          </select>
+          <span className="text-xs" style={{ color:'var(--c-text2)' }}>{pg.total} total</span>
+          {pg.total_pages>1 && <>
             <button className="page-btn" disabled={pg.page<=1} onClick={()=>load(pg.page-1)}><ChevronLeft size={14}/></button>
             {Array.from({length:Math.min(7,pg.total_pages)},(_,i)=>{
               let p=pg.total_pages<=7?i+1:pg.page<=4?i+1:pg.page>=pg.total_pages-3?pg.total_pages-6+i:pg.page-3+i
               return <button key={p} className={`page-btn ${pg.page===p?'active':''}`} onClick={()=>load(p)}>{p}</button>
             })}
             <button className="page-btn" disabled={pg.page>=pg.total_pages} onClick={()=>load(pg.page+1)}><ChevronRight size={14}/></button>
-          </div>
-        )}
+          </>}
+        </div>
       </div>
 
     </> }
