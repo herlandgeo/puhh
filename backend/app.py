@@ -29,7 +29,9 @@ app.config.update(
     JWT_TOKEN_LOCATION    = ["headers", "cookies"],
     JWT_COOKIE_SECURE     = os.environ.get("JWT_COOKIE_SECURE", "false").lower() == "true",
     JWT_COOKIE_SAMESITE   = os.environ.get("JWT_COOKIE_SAMESITE", "Lax"),
-    JWT_COOKIE_CSRF_PROTECT = os.environ.get("JWT_CSRF_PROTECT", "false").lower() == "true",
+    # CSRF double-submit aktif default. Frontend kirim header X-CSRF-TOKEN dari
+    # cookie csrf_access_token (mutating req) / csrf_refresh_token (/auth/refresh).
+    JWT_COOKIE_CSRF_PROTECT = os.environ.get("JWT_CSRF_PROTECT", "true").lower() == "true",
     MAX_CONTENT_LENGTH    = 50 * 1024 * 1024,  # 50MB upload
 )
 

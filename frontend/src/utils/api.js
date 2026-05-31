@@ -11,16 +11,28 @@ const api = axios.create({
 let refreshing = false
 let waitQueue  = []
 
-// ── Request interceptor: timeout blob + blokir write saat offline ──
+// ── CSRF double-submit: baca cookie non-httponly yang di-set flask-jwt-extended ──
+const MUTATING = ['post', 'put', 'patch', 'delete']
+function getCookie(name) {
+  const m = document.cookie.match(new RegExp('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)'))
+  return m ? decodeURIComponent(m.pop()) : null
+}
+
+// ── Request interceptor: CSRF header + timeout blob + blokir write saat offline ──
 api.interceptors.request.use(config => {
   if (config.responseType === 'blob') {
     config.timeout = 120000  // 2 menit untuk download file besar
   }
   const method = (config.method || 'get').toLowerCase()
-  if (!navigator.onLine && ['post', 'put', 'patch', 'delete'].includes(method)) {
-    const err = new Error('Tidak ada koneksi internet. Data tidak dapat disimpan saat offline.')
-    err.isOfflineBlock = true
-    return Promise.reject(err)
+  if (MUTATING.includes(method)) {
+    if (!navigator.onLine) {
+      const err = new Error('Tidak ada koneksi internet. Data tidak dapat disimpan saat offline.')
+      err.isOfflineBlock = true
+      return Promise.reject(err)
+    }
+    // Kirim CSRF token (kosong saat belum login = endpoint publik tanpa @jwt_required)
+    const csrf = getCookie('csrf_access_token')
+    if (csrf) config.headers['X-CSRF-TOKEN'] = csrf
   }
   return config
 })
@@ -96,7 +108,10 @@ api.interceptors.response.use(
     refreshing  = true
 
     try {
-      await axios.post('/api/auth/refresh', {}, { withCredentials: true })
+      await axios.post('/api/auth/refresh', {}, {
+        withCredentials: true,
+        headers: { 'X-CSRF-TOKEN': getCookie('csrf_refresh_token') || '' },
+      })
       waitQueue.forEach(p => p.resolve())
       waitQueue    = []
       refreshing   = false

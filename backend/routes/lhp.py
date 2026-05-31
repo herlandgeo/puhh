@@ -384,6 +384,7 @@ def stok_kayu():
         "summary": {
             "batang_utuh": sum_b,
             "potongan":    sum_p,
+            "grand_total_batang": int(sum_b["total_batang"] or 0) + int(sum_p["total_potongan"] or 0),
             "grand_total_volume": float(sum_b["total_volume"] or 0) + float(sum_p["total_volume"] or 0),
         },
         "per_jenis_batang":        per_jenis_b,
@@ -777,7 +778,7 @@ def export_lhp():
     ws.title = "Data LHP"
 
     H_FILL  = PatternFill("solid", fgColor="1E3A5F")
-    H_FONT  = Font(color="FFFFFF", bold=True, size=10)
+    H_FONT  = Font(name="DIN Light", color="FFFFFF", bold=True, size=10)
     C_ALIGN = Alignment(horizontal="center", vertical="center", wrap_text=True)
     thin    = Border(
         left=Side(style="thin"), right=Side(style="thin"),
@@ -792,9 +793,9 @@ def export_lhp():
     if blok:       filter_parts.append(f"Blok: {blok}")
     info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
 
-    ws.cell(row=1, column=1, value="DATA LHP — SIPUHH").font = Font(bold=True, size=12, color="1E3A5F")
-    ws.cell(row=2, column=1, value=f"Dicetak: {datetime.date.today().strftime('%d-%m-%Y')}  |  Filter: {info_str}").font = Font(size=9, italic=True, color="666666")
-    ws.cell(row=3, column=1, value=f"Total: {len(rows)} batang").font = Font(size=9, color="444444")
+    ws.cell(row=1, column=1, value="DATA LHP — SIPUHH").font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
+    ws.cell(row=2, column=1, value=f"Dicetak: {datetime.date.today().strftime('%d-%m-%Y')}  |  Filter: {info_str}").font = Font(name="DIN Light", size=9, italic=True, color="666666")
+    ws.cell(row=3, column=1, value=f"Total: {len(rows)} batang").font = Font(name="DIN Light", size=9, color="444444")
     for r in range(1, 4):
         ws.merge_cells(f"A{r}:X{r}")
     ws.row_dimensions[1].height = 20
@@ -845,14 +846,14 @@ def export_lhp():
         if st in STATUS_FILL:
             ws.cell(row=rn, column=23).fill = STATUS_FILL[st]
             ws.cell(row=rn, column=23).alignment = Alignment(horizontal="center")
-        ws.cell(row=rn, column=2).font = Font(bold=True, color="0A7566")
-        ws.cell(row=rn, column=14).font = Font(bold=True)
+        ws.cell(row=rn, column=2).font = Font(name="DIN Light", bold=True, color="0A7566")
+        ws.cell(row=rn, column=14).font = Font(name="DIN Light", bold=True)
 
     # Total
     tot_v = sum(float(r.get("volume_m3") or 0) for r in rows)
     tr = len(rows) + 6
-    ws.cell(row=tr, column=1, value="TOTAL").font = Font(bold=True)
-    ws.cell(row=tr, column=14, value=round(tot_v, 4)).font = Font(bold=True)
+    ws.cell(row=tr, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
+    ws.cell(row=tr, column=14, value=round(tot_v, 4)).font = Font(name="DIN Light", bold=True)
     for c in range(1, len(headers)+1):
         ws.cell(row=tr, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws.cell(row=tr, column=c).border = thin
@@ -941,7 +942,7 @@ def export_stok():
     """, pp)
 
     H_FILL  = PatternFill("solid", fgColor="1E3A5F")
-    H_FONT  = Font(color="FFFFFF", bold=True, size=10)
+    H_FONT  = Font(name="DIN Light", color="FFFFFF", bold=True, size=10)
     C_ALIGN = Alignment(horizontal="center", vertical="center")
     thin    = Border(
         left=Side(style="thin"), right=Side(style="thin"),
@@ -1049,12 +1050,12 @@ def export_stok():
         if st in STATUS_FILL1:
             ws1.cell(row=rn, column=23).fill = STATUS_FILL1[st]
             ws1.cell(row=rn, column=23).alignment = Alignment(horizontal="center")
-        ws1.cell(row=rn, column=2).font = Font(bold=True, color="0A7566")
-        ws1.cell(row=rn, column=14).font = Font(bold=True)
+        ws1.cell(row=rn, column=2).font = Font(name="DIN Light", bold=True, color="0A7566")
+        ws1.cell(row=rn, column=14).font = Font(name="DIN Light", bold=True)
 
     tr1 = len(batang_rows) + 6
-    ws1.cell(row=tr1, column=1, value="TOTAL").font = Font(bold=True)
-    ws1.cell(row=tr1, column=14, value=round(tv1, 4)).font = Font(bold=True)
+    ws1.cell(row=tr1, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
+    ws1.cell(row=tr1, column=14, value=round(tv1, 4)).font = Font(name="DIN Light", bold=True)
     for c in range(1, N1 + 1):
         ws1.cell(row=tr1, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws1.cell(row=tr1, column=c).border = thin
@@ -1112,13 +1113,13 @@ def export_stok():
             cell.border = thin
             if ci in (12, 13, 14, 15, 16): cell.alignment = Alignment(horizontal="right")
             elif ci in (1, 4, 18):          cell.alignment = Alignment(horizontal="center")
-        ws2.cell(row=rn, column=2).font = Font(bold=True, color="0A7566")
-        ws2.cell(row=rn, column=16).font = Font(bold=True)
+        ws2.cell(row=rn, column=2).font = Font(name="DIN Light", bold=True, color="0A7566")
+        ws2.cell(row=rn, column=16).font = Font(name="DIN Light", bold=True)
 
     tv2 = sum(float(r.get("volume_m3") or 0) for r in potongan_rows)
     tr2 = len(potongan_rows) + 6
-    ws2.cell(row=tr2, column=1, value="TOTAL").font = Font(bold=True)
-    ws2.cell(row=tr2, column=16, value=round(tv2, 4)).font = Font(bold=True)
+    ws2.cell(row=tr2, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
+    ws2.cell(row=tr2, column=16, value=round(tv2, 4)).font = Font(name="DIN Light", bold=True)
     for c in range(1, 21):
         ws2.cell(row=tr2, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws2.cell(row=tr2, column=c).border = thin

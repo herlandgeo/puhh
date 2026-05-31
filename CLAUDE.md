@@ -209,7 +209,7 @@ Template file dikelola via `routes/template.py` (8 managed templates, endpoint `
 - **Upload** → ganti file dari desktop Word/Excel
 - **DL** → download untuk edit manual di desktop
 
-TARIF PSDH/DR per kelompok jenis (di `routes/laporan.py`): Meranti `psdh=17920, dr_usd=16` · RC `psdh=10125, dr_usd=9` · KI `psdh=10125, dr_usd=9` (TODO: verifikasi tarif KI aktual).
+TARIF PSDH/DR per kelompok jenis (di `routes/laporan.py` dict `TARIF`): Meranti `psdh=17920, dr_usd=16` · RC `psdh=10125, dr_usd=9`. **KI (Kayu Indah) sengaja TIDAK ada di `TARIF`** — `list_psdh()` guard fail-loud: kelompok tanpa tarif terverifikasi pakai `TARIF_FALLBACK` + tandai baris `tarif_unverified=True` + `summary.tarif_unverified_kelompok` + log warning + banner amber di frontend. Jangan isi tarif KI tebakan; KI kayu premium (tarif PSDH/DR umumnya > Meranti, bukan = RC). Isi hanya dari SK/Permendag resmi. Saat ini belum ada data/jenis KI (m_jenis_kayu cuma Meranti & RC), jadi guard belum pernah trigger.
 
 ### Rekap Bulanan (`rekap_bulanan_service.py`) — aturan periode & konsistensi
 
@@ -261,6 +261,24 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 
 ### LHC import — skip baris contoh
 `routes/lhc.py` upload sengaja **hanya** skip baris dengan `id_barcode in {"BC-LHC-001","BC-LHC-002"}`. Jangan kembalikan filter lama yang skip kalau `kode_blok=THPB-KUKAR-RKT-2025` atau `jenis=Meranti Merah/Bangkirai` — nilai-nilai itu adalah data produksi nyata yang dulu salah dianggap dummy template. Duplikasi tetap dijaga oleh cek `id_barcode` vs file & DB di bawahnya.
+
+---
+
+## Testing
+
+Suite di `backend/tests/` (pytest). Jalankan **di dalam container** (semua dep ada di sana):
+
+```bash
+# Sekali per container (pytest tidak ada di image produksi)
+docker exec sipuhh_backend pip install -r requirements-dev.txt
+# Jalankan
+docker exec sipuhh_backend sh -c "cd /app && python -m pytest"
+```
+
+- **57 test, no-DB.** `conftest.py` set env dummy + `DATABASE_URL=""` (paksa kosong, tak sentuh DB prod) sebelum import `app`; route test mock `routes.auth.query`/`execute`; decorator diuji via route sintetis `/api/_t/*` + token Bearer (CSRF off untuk test).
+- File: `test_diameter.py` (single source of truth kelas/sortimen), `test_auth_helper.py` (bcrypt + ROLE_LEVEL), `test_auth_routes.py` (login mock DB), `test_role_decorators.py` (`role_required`/`edit_required`, termasuk admin-diblokir).
+- **Integration DB** (`test_integration_db.py`) auto-skip kecuali `TEST_DATABASE_URL` di-set — arahkan ke DB test, BUKAN prod: `docker exec -e TEST_DATABASE_URL=postgresql://... sipuhh_backend sh -c "cd /app && python -m pytest tests/test_integration_db.py"`.
+- Tambah test baru: util pure → langsung; route → mock layer `database.*`; jangan andalkan DB nyata di test default.
 
 ---
 
@@ -322,6 +340,9 @@ Dev users: `admin_op` / `preview` / `herlan`
 | GitHub release update alert (cek versi, banner, dismiss per-versi) | `app.py` `/api/version` + `routes/admin.py` | `hooks/useUpdateCheck.js`, `components/UpdateBanner.jsx` |
 | Tauri desktop installer (NSIS + MSI, sidecar Flask, icon Windows) | `backend/sipuhh-backend.spec`, `run_server.py` | `src-tauri/src/lib.rs` |
 | Icon PUHH (favicon, PWA, Tauri, sidebar logo) | — | `public/favicon.ico`, `puhh-logo.png`, `src-tauri/icons/` |
+| Pagination server-side (page/per_page, cap 200; sort di-whitelist) | `routes/penjualan.py:72`, `lhp.py:60`, `lhc.py:520`, `stapel_meter.py:44`, `pengukuran.py:562` | masing-masing Page.jsx |
+| CSRF double-submit (JWT cookie + header X-CSRF-TOKEN) | `app.py` `JWT_COOKIE_CSRF_PROTECT` | `utils/api.js` interceptor |
+| ErrorBoundary (lapis app + page, auto-reset per route) | — | `components/ErrorBoundary.jsx`, `main.jsx`, `Layout.jsx` |
 
 ### 🔧 Perlu Dikembangkan Lebih Lanjut
 
@@ -329,7 +350,7 @@ Dev users: `admin_op` / `preview` / `herlan`
 |---|---|---|
 | **Email template system** | `email_service.py` hanya 2.9 KB, tidak ada template HTML, kirim plain SMTP saja | `backend/services/email_service.py` |
 | **Error logging granular** | 6 blok `except: pass` tersisa di `backend/routes/` — semua pola "try-next" intentional (date format loop & encoding loop); bukan silent failure. Sisa di services belum dicek. | `routes/pengukuran.py:134,219,356`, `routes/lhc.py:140,205,307` |
-| **Test suite** | Zero test coverage — tidak ada unit/integration test sama sekali | Semua modul |
+| **Perluas test coverage** | Ada baseline (`backend/tests/`, 57 test: diameter, auth helper, login, decorator role/edit). Belum cover: penjualan race-condition end-to-end, LHC→LHP generate, export services | `backend/tests/` |
 | **Dokumentasi operasional** | `PANDUAN_OPERASIONAL.md` dan `PERMISSION_SYSTEM.md` ada tapi kelengkapannya belum diverifikasi | `*.md` di root |
 | **Template renderer dual-mode** | `template_renderer.py` pakai file `.docx` jika ada, else fallback ke kode — jalur migrasi tidak jelas | `backend/services/template_renderer.py` |
 | **Caching layer** | Tidak ada Redis/cache — semua query PostgreSQL langsung, laporan besar bisa lambat | `routes/laporan.py`, `services/report_service.py` |
@@ -341,12 +362,11 @@ Dev users: `admin_op` / `preview` / `herlan`
 
 | Fitur | Keterangan |
 |---|---|
-| **Unit & integration tests** | Tidak ada sama sekali. Minimal perlu: auth flow, penjualan race condition, LHC→LHP generate |
+| **Integration test DB nyata** | Skeleton ada (`tests/test_integration_db.py`, auto-skip tanpa `TEST_DATABASE_URL`). Perlu: race-condition double-sell end-to-end, generate LHP dari LHC dengan fixture DB |
 | **Monitoring/health dashboard** | Hanya `/api/health` endpoint. Tidak ada Prometheus/Grafana atau error alerting |
 | **Backup otomatis database** | Tidak ada cronjob/script backup PostgreSQL terjadwal |
 | **Multi-TPK support** | Skema support `m_tpk` tapi UI belum handle workflow multi-TPK |
 | **Versi mobile/responsive** | Frontend belum dioptimasi untuk layar kecil (< 768px) |
-| **Pagination server-side** | Tabel besar (LHP, penjualan) masih load semua data — bisa lambat jika ribuan record |
 | **Soft delete** | Hapus data langsung — tidak ada `is_deleted`/restore untuk recovery |
 | **Reset password via email** | Auth hanya support reset by admin, tidak ada self-service email reset |
 | **Import data penjualan** | Import dari Excel/CSV untuk data penjualan historis |
@@ -422,8 +442,8 @@ SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInst
 
 ## Prioritas Pengembangan Berikutnya
 
-1. **Pagination server-side** di LHP dan penjualan — cegah load ribuan record
-2. **Test suite minimal** — auth flow + penjualan + generate LHP
-3. **Backup database terjadwal** — pg_dump cronjob atau Supabase backup schedule
-4. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
-5. **Cek `except: pass` di `backend/services/`** — routes sudah bersih, services belum diaudit
+1. **Backup database terjadwal** — pg_dump cronjob atau Supabase backup schedule
+2. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
+3. **Cek `except: pass` di `backend/services/`** — routes sudah bersih, services belum diaudit
+4. **Tarif PSDH/DR KI resmi** — isi `TARIF` di `routes/laporan.py` saat jenis Kayu Indah ditambah (sekarang guard fail-loud, fallback sementara)
+5. **Perluas test** — race-condition penjualan + generate LHP (butuh fixture DB; baseline sudah ada)

@@ -118,15 +118,15 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
 
     # ── Banner ──────────────────────────────────────
     ws["A1"] = "TREND PENJUALAN MINGGUAN × PER PEMBELI"
-    ws["A1"].font = Font(bold=True, size=14, color="1E3A5F")
+    ws["A1"].font = Font(name="DIN Light", bold=True, size=14, color="1E3A5F")
     periode = "Semua periode"
     if tahun and bulan: periode = f"Bulan {bulan}/{tahun}"
     elif tahun:         periode = f"Tahun {tahun}"
     elif weeks_back:    periode = f"{weeks_back} minggu terakhir"
     ws["A2"] = f"PT. ITCI Kartika Utama  ·  Periode: {periode}"
-    ws["A2"].font = Font(italic=True, color="475569")
+    ws["A2"].font = Font(name="DIN Light", italic=True, color="475569")
     ws["A3"] = f"Pembeli: {len(pembeli)}  ·  Minggu: {len(rows)}"
-    ws["A3"].font = Font(color="64748B", size=10)
+    ws["A3"].font = Font(name="DIN Light", color="64748B", size=10)
 
     # ── Header row 5 (group bulan), row 6 (kolom) ──
     GROUP_ROW = 5
@@ -135,7 +135,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
     for ci, h in enumerate(headers, 1):
         c = ws.cell(row=HDR_ROW, column=ci, value=h)
         c.fill = navy if (ci <= 4 or ci > 4 + len(pembeli)) else blue
-        c.font = Font(bold=True, color="FFFFFF", size=10)
+        c.font = Font(name="DIN Light", bold=True, color="FFFFFF", size=10)
         c.alignment = center
         c.border = bd
 
@@ -171,19 +171,19 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             if is_band and ci != 5 + len(pembeli):
                 c.fill = band_light
             if ci == 1:
-                c.font = Font(bold=True, color="1E3A5F")
+                c.font = Font(name="DIN Light", bold=True, color="1E3A5F")
                 c.alignment = Alignment(horizontal="center")
             elif ci == 2:
                 c.alignment = Alignment(horizontal="center")
-                c.font = Font(color="64748B", italic=True, size=10)
+                c.font = Font(name="DIN Light", color="64748B", italic=True, size=10)
             elif ci in (3, 4):
                 c.alignment = Alignment(horizontal="center")
-                c.font = Font(size=10, color="64748B")
+                c.font = Font(name="DIN Light", size=10, color="64748B")
             elif 5 <= ci <= 4 + len(pembeli):
                 c.number_format = "#,##0.0000"
                 c.alignment = Alignment(horizontal="right")
             elif ci == 5 + len(pembeli):
-                c.number_format = "#,##0.0000"; c.fill = teal_total; c.font = Font(bold=True, color="0D7A6E")
+                c.number_format = "#,##0.0000"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="0D7A6E")
                 c.alignment = Alignment(horizontal="right")
             else:
                 c.number_format = "#,##0"
@@ -197,7 +197,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             ws.merge_cells(start_row=s, start_column=2, end_row=e, end_column=2)
         cm = ws.cell(row=s, column=2, value=lbl)
         cm.fill = month_band
-        cm.font = Font(bold=True, color="1E3A5F")
+        cm.font = Font(name="DIN Light", bold=True, color="1E3A5F")
         cm.alignment = center
         cm.border = bd
 
@@ -207,7 +207,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
         ws.cell(row=gr, column=1, value="GRAND TOTAL")
         ws.merge_cells(start_row=gr, start_column=1, end_row=gr, end_column=4)
         gc = ws.cell(row=gr, column=1)
-        gc.font = Font(bold=True, color="FFFFFF", size=11)
+        gc.font = Font(name="DIN Light", bold=True, color="FFFFFF", size=11)
         gc.fill = navy
         gc.alignment = Alignment(horizontal="right", vertical="center")
         for pi, p in enumerate(pembeli):
@@ -216,7 +216,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
             cell.number_format = "#,##0.0000"
-            cell.font = Font(bold=True, color="0D7A6E")
+            cell.font = Font(name="DIN Light", bold=True, color="0D7A6E")
             cell.fill = teal_total
             cell.alignment = Alignment(horizontal="right")
         for off, fmt in enumerate(["#,##0.0000", "#,##0", "#,##0"]):
@@ -225,7 +225,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
             cell.number_format = fmt
-            cell.font = Font(bold=True, color="FFFFFF")
+            cell.font = Font(name="DIN Light", bold=True, color="FFFFFF")
             cell.fill = navy
             cell.alignment = Alignment(horizontal="right")
         for ci in range(1, len(headers) + 1):

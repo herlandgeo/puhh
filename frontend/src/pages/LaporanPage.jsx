@@ -1056,6 +1056,19 @@ function TabPSDH() {
         </div>
       )}
 
+      {/* Peringatan tarif belum terverifikasi */}
+      {data?.summary?.tarif_unverified_kelompok?.length > 0 && (
+        <div className="card p-3 border-amber-500/50 bg-amber-500/10 flex items-start gap-2">
+          <span className="text-amber-400 text-lg leading-none">⚠</span>
+          <div className="text-xs text-amber-300">
+            <b>Tarif PSDH/DR belum terverifikasi</b> untuk kelompok:{' '}
+            {data.summary.tarif_unverified_kelompok.join(', ')}. Estimasi pakai tarif
+            fallback sementara — <b>jangan dipakai untuk pembayaran PNBP</b> sebelum tarif
+            resmi (SK/Permendag) dimasukkan di <code>routes/laporan.py</code>.
+          </div>
+        </div>
+      )}
+
       {/* Filter */}
       <div className="card p-3 flex gap-3 items-center">
         <label className="label mb-0">Status:</label>

@@ -95,7 +95,7 @@ def _thin(color="8EAFD0"):
     return Border(left=s, right=s, top=s, bottom=s)
 
 
-def _font(bold=False, size=10, color="000000", name="Calibri"):
+def _font(bold=False, size=10, color="000000", name="DIN Light"):
     return Font(bold=bold, size=size, color=color, name=name)
 
 
@@ -127,9 +127,9 @@ def _ttd_block(ws, start_row, col_start, col_end, nama, jabatan):
     r += 5
     _merge(ws, r, col_start, r, col_end)
     c = ws.cell(row=r, column=col_start, value=nama)
-    c.font = _font(bold=True, size=10, name="Calibri")
+    c.font = _font(bold=True, size=10, name="DIN Light")
     c.alignment = Alignment(horizontal="center")
-    c.font = Font(name="Calibri", size=10, bold=True, underline="single")
+    c.font = Font(name="DIN Light", size=10, bold=True, underline="single")
 
     r += 1
     _merge(ws, r, col_start, r, col_end)
@@ -314,7 +314,7 @@ def _kelas_dari_diam(d):
 def _title_row(ws, r, text, ncol):
     _merge(ws, r, 1, r, ncol)
     c = ws.cell(row=r, column=1, value=text)
-    c.font      = Font(bold=True, size=12, color=C_NAVY, name="Calibri")
+    c.font      = Font(bold=True, size=12, color=C_NAVY, name="DIN Light")
     c.alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[r].height = 22
 
@@ -849,7 +849,7 @@ def _sheet_8_stapel(wb, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama
     _title_row(ws, 1, "STAPEL METER", 6)
     _merge(ws, 2, 1, 2, 6)
     sc = ws.cell(row=2, column=1, value="Total Penjualan, Stok Kayu Berdasarkan PO / Kontrak")
-    sc.font = Font(bold=True, size=11, color=C_NAVY, name="Calibri")
+    sc.font = Font(bold=True, size=11, color=C_NAVY, name="DIN Light")
     sc.alignment = Alignment(horizontal="center", vertical="center")
     headers = ["BUYER / PO", "VOLUME PENJUALAN (M³)", "STOK KAYU (M³)",
                "TOTAL VOLUME KESELURUHAN (M³)", "PO / KONTRAK (M³)", "SISA PO / KONTRAK (M³)"]

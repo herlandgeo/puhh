@@ -290,7 +290,7 @@ def export_bucking():
     ws.title = "Data Bucking"
 
     H_FILL  = PatternFill("solid", fgColor="1E3A5F")
-    H_FONT  = Font(color="FFFFFF", bold=True, size=10)
+    H_FONT  = Font(name="DIN Light", color="FFFFFF", bold=True, size=10)
     C_ALIGN = Alignment(horizontal="center", vertical="center", wrap_text=True)
     thin    = Border(
         left=Side(style="thin"), right=Side(style="thin"),
@@ -306,11 +306,11 @@ def export_bucking():
     info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
 
     ws.cell(row=1, column=1, value="DATA BUCKING — SIPUHH")
-    ws.cell(row=1, column=1).font = Font(bold=True, size=12, color="1E3A5F")
+    ws.cell(row=1, column=1).font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
     ws.cell(row=2, column=1, value=f"Dicetak: {datetime.date.today().strftime('%d-%m-%Y')}  |  Filter: {info_str}")
-    ws.cell(row=2, column=1).font = Font(size=9, italic=True, color="666666")
+    ws.cell(row=2, column=1).font = Font(name="DIN Light", size=9, italic=True, color="666666")
     ws.cell(row=3, column=1, value=f"Total: {len(rows)} potongan")
-    ws.cell(row=3, column=1).font = Font(size=9, color="444444")
+    ws.cell(row=3, column=1).font = Font(name="DIN Light", size=9, color="444444")
     ws.merge_cells("A1:S1")
     ws.merge_cells("A2:S2")
     ws.merge_cells("A3:S3")
@@ -374,14 +374,14 @@ def export_bucking():
             ws.cell(row=row_num, column=17).fill = STATUS_FILL[st]
             ws.cell(row=row_num, column=17).alignment = Alignment(horizontal="center")
         # Bold volume
-        ws.cell(row=row_num, column=16).font = Font(bold=True)
-        ws.cell(row=row_num, column=2).font = Font(bold=True, color="0A7566")
+        ws.cell(row=row_num, column=16).font = Font(name="DIN Light", bold=True)
+        ws.cell(row=row_num, column=2).font = Font(name="DIN Light", bold=True, color="0A7566")
 
     # Totals row
     total_vol = sum(float(r.get("volume_m3") or 0) for r in rows)
     tot_row = len(rows) + 6
-    ws.cell(row=tot_row, column=1, value="TOTAL").font = Font(bold=True)
-    ws.cell(row=tot_row, column=16, value=round(total_vol, 4)).font = Font(bold=True)
+    ws.cell(row=tot_row, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
+    ws.cell(row=tot_row, column=16, value=round(total_vol, 4)).font = Font(name="DIN Light", bold=True)
     for col in range(1, 20):
         ws.cell(row=tot_row, column=col).fill = PatternFill("solid", fgColor="E0F2F1")
         ws.cell(row=tot_row, column=col).border = thin

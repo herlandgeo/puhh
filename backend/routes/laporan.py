@@ -53,11 +53,15 @@ from services.rekap_bulanan_service import buat_rekap_bulanan_xlsx
 bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")
 BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
             "Juli","Agustus","September","Oktober","November","Desember"]
+# Hanya tarif PNBP terverifikasi. Kelompok di luar dict ini (mis. "KI"/Kayu Indah)
+# SENGAJA tidak diberi tarif — lihat guard di list_psdh(). Jangan tambah tarif KI
+# tebakan di sini: Kayu Indah kayu premium, tarif PSDH/DR umumnya > Meranti, bukan
+# = RC. Isi hanya dengan angka dari SK/Permendag harga patokan + tarif DR resmi.
 TARIF = {
     "Meranti": {"psdh": 17920, "dr_usd": 16},
     "RC":      {"psdh": 10125, "dr_usd": 9},
-    "KI":      {"psdh": 10125, "dr_usd": 9},  # TODO: verifikasi tarif aktual Kayu Indah
 }
+TARIF_FALLBACK = {"psdh": 10125, "dr_usd": 9}  # dipakai sementara saat tarif belum terverifikasi
 KURS_USD = 16000
 
 # Form kode per TPK (untuk filename download)
@@ -714,14 +718,33 @@ def list_psdh():
                GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,sortimen
                ORDER BY p.tanggal_skshhk DESC,p.no_skshhk""",params)
     if status: rows=[r for r in rows if r["status_psdh"]==status]
+    unverified_kj=set()
     for r in rows:
-        t=TARIF.get(r.get("kelompok_jenis","RC"),TARIF["RC"]); vol=float(r.get("volume_m3") or 0)
+        kj=r.get("kelompok_jenis") or "RC"
+        t=TARIF.get(kj)
+        if t is None:
+            # Kelompok tanpa tarif terverifikasi (mis. KI/Kayu Indah). Jangan diam
+            # pakai tarif RC seolah benar — tandai baris + pakai fallback eksplisit.
+            t=TARIF_FALLBACK
+            r["tarif_unverified"]=True
+            r["tarif_warning"]=(f"Tarif PSDH/DR kelompok '{kj}' BELUM TERVERIFIKASI — "
+                                f"estimasi pakai tarif fallback sementara, wajib verifikasi PNBP")
+            unverified_kj.add(kj)
+        else:
+            r["tarif_unverified"]=False
+        vol=float(r.get("volume_m3") or 0)
         r["estimasi_psdh_idr"]=round(vol*t["psdh"]); r["estimasi_dr_usd"]=round(vol*t["dr_usd"],2)
         r["estimasi_dr_idr"]=round(vol*t["dr_usd"]*KURS_USD)
+    if unverified_kj:
+        from flask import current_app
+        current_app.logger.warning(
+            f"PSDH/DR: tarif belum terverifikasi untuk kelompok {sorted(unverified_kj)} "
+            f"— estimasi pakai fallback sementara. Isi TARIF resmi di routes/laporan.py.")
     total_vol=sum(float(r["volume_m3"] or 0) for r in rows)
     return jsonify({"summary":{"total_skshhk":len(rows),"belum_bayar":sum(1 for r in rows if r["status_psdh"]=="Belum"),
                    "total_volume":round(total_vol,4),"estimasi_psdh":sum(r["estimasi_psdh_idr"] for r in rows),
-                   "estimasi_dr":sum(r["estimasi_dr_idr"] for r in rows)},"rows":rows})
+                   "estimasi_dr":sum(r["estimasi_dr_idr"] for r in rows),
+                   "tarif_unverified_kelompok":sorted(unverified_kj)},"rows":rows})
 
 # PSDH Input
 @bp_laporan.route("/psdh/input", methods=["POST"])
@@ -1179,9 +1202,9 @@ def sasaran_mutu_excel():
     CTR = Alignment(horizontal="center", vertical="center", wrap_text=True)
     RGT = Alignment(horizontal="right",  vertical="center")
     LFT = Alignment(horizontal="left",   vertical="center")
-    FNT_HDR  = lambda bold=True: Font(bold=bold, size=9,  color="FFFFFF", name="Calibri")
-    FNT_DATA = lambda bold=False: Font(bold=bold, size=9, name="Calibri")
-    FNT_TOT  = lambda: Font(bold=True, size=9, name="Calibri")
+    FNT_HDR  = lambda bold=True: Font(bold=bold, size=9,  color="FFFFFF", name="DIN Light")
+    FNT_DATA = lambda bold=False: Font(bold=bold, size=9, name="DIN Light")
+    FNT_TOT  = lambda: Font(bold=True, size=9, name="DIN Light")
 
     def _pct_color(v):
         if v is None: return "888888"
@@ -1195,7 +1218,7 @@ def sasaran_mutu_excel():
         ws.merge_cells(f"A{rn}:{end}{rn}")
         c = ws.cell(row=rn, column=1, value=txt)
         c.fill = fill; c.alignment = Alignment(horizontal=h, vertical="center")
-        c.font = Font(bold=bold, size=size, color="FFFFFF", name="Calibri")
+        c.font = Font(bold=bold, size=size, color="FFFFFF", name="DIN Light")
         ws.row_dimensions[rn].height = height
 
     def _hdr_cell(ws, row, col, val, height=22):
@@ -1215,7 +1238,7 @@ def sasaran_mutu_excel():
         ws.row_dimensions[rn].height = 13
         ws.merge_cells(f"A{rn}:{openpyxl.utils.get_column_letter(ncols)}{rn}")
         c = ws.cell(row=rn, column=1, value=txt)
-        c.font = Font(italic=True, size=8, color="444444", name="Calibri")
+        c.font = Font(italic=True, size=8, color="444444", name="DIN Light")
         c.alignment = LFT
 
     wb = openpyxl.Workbook()
@@ -1258,7 +1281,7 @@ def sasaran_mutu_excel():
             if ci in (8,9):
                 c.number_format = '#,##0.00"%"'
                 fc = _pct_color(val)
-                c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+                c.font = Font(bold=True, size=9, color=fc, name="DIN Light")
         tot["lhc_phn"] += r["lhc_pohon"] or 0
         tot["lhc_vol"] += float(r["lhc_vol"] or 0)
         tot["t_phn"]   += r["tarik_pohon"] or 0
@@ -1272,7 +1295,7 @@ def sasaran_mutu_excel():
         c = ws1.cell(row=rn, column=ci)
         c.number_format = '#,##0.00"%"'
         fc = _pct_color(c.value)
-        c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+        c.font = Font(bold=True, size=9, color=fc, name="DIN Light")
     rn += 2
     kets1 = [
         "Keterangan:",
@@ -1318,7 +1341,7 @@ def sasaran_mutu_excel():
             if ci in (6,7):
                 c.number_format = '#,##0.00"%"'
                 fc = _pct_color(val)
-                c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+                c.font = Font(bold=True, size=9, color=fc, name="DIN Light")
         tot2["lhc_phn"] += r["lhc_pohon"] or 0
         tot2["lhc_vol"] += float(r["lhc_vol"] or 0)
         tot2["lhp_phn"] += r["lhp_pohon"] or 0
@@ -1332,7 +1355,7 @@ def sasaran_mutu_excel():
         c = ws2.cell(row=rn, column=ci)
         c.number_format = '#,##0.00"%"'
         fc = _pct_color(c.value)
-        c.font = Font(bold=True, size=9, color=fc, name="Calibri")
+        c.font = Font(bold=True, size=9, color=fc, name="DIN Light")
     rn += 2
     kets2 = [
         "Keterangan:",
@@ -1378,7 +1401,7 @@ def sasaran_mutu_excel():
             if ci in (4, 6): c.number_format = '#,##0.00'
             if ci in (7, 8):
                 c.number_format = '#,##0.00"%"'
-                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
         tot3["t_phn"] += r["tarik_pohon"] or 0
         tot3["t_vol"] += float(r["tarik_vol"] or 0)
         tot3["u_btg"] += r["ukur_batang"] or 0
@@ -1391,7 +1414,7 @@ def sasaran_mutu_excel():
     for ci in (7, 8):
         c = ws3.cell(row=rn, column=ci)
         c.number_format = '#,##0.00"%"'
-        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="Calibri")
+        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="DIN Light")
     rn += 2
     kets3 = [
         "Keterangan:",
@@ -1438,7 +1461,7 @@ def sasaran_mutu_excel():
             if ci in (4, 6): c.number_format = '#,##0.00'
             if ci in (7, 8):
                 c.number_format = '#,##0.00"%"'
-                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
         tot4["u_btg"] += r["ukur_batang"] or 0
         tot4["u_vol"] += float(r["ukur_vol"] or 0)
         tot4["h_btg"] += r["lhp_batang"] or 0
@@ -1451,7 +1474,7 @@ def sasaran_mutu_excel():
     for ci in (7, 8):
         c = ws4.cell(row=rn, column=ci)
         c.number_format = '#,##0.00"%"'
-        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="Calibri")
+        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="DIN Light")
     rn += 2
     kets4 = [
         "Keterangan:",
@@ -1499,7 +1522,7 @@ def sasaran_mutu_excel():
             if ci in (3, 5, 7): c.number_format = '#,##0.00'
             if ci in (8, 9):
                 c.number_format = '#,##0.00"%"'
-                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
         tot5["lhc_phn"] += r["lhc_pohon"] or 0
         tot5["lhc_vol"] += float(r["lhc_vol"] or 0)
         tot5["lhp_btg"] += r["lhp_batang"] or 0
@@ -1512,7 +1535,7 @@ def sasaran_mutu_excel():
     for ci in (8, 9):
         c = ws5.cell(row=rn, column=ci)
         c.number_format = '#,##0.00"%"'
-        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="Calibri")
+        c.font = Font(bold=True, size=9, color=_pct_color(c.value), name="DIN Light")
     rn += 2
     kets5 = [
         "Keterangan:",
@@ -1614,11 +1637,11 @@ def sasaran_mutu_excel():
     cl_e = openpyxl.utils.get_column_letter(base_tot6 + N_SUB - 1)
     ws6.merge_cells(f"{cl_s}5:{cl_e}5")
     ct = ws6.cell(row=5, column=base_tot6, value="TOTAL")
-    ct.fill = C_TOT; ct.font = Font(bold=True, size=9, color="1E3A5F", name="Calibri")
+    ct.fill = C_TOT; ct.font = Font(bold=True, size=9, color="1E3A5F", name="DIN Light")
     ct.alignment = CTR; ct.border = thin
     for j, sh in enumerate(SUB_HDRS):
         c2 = ws6.cell(row=6, column=base_tot6+j, value=sh)
-        c2.fill = C_TOT; c2.font = Font(bold=True, size=9, color="1E3A5F", name="Calibri")
+        c2.fill = C_TOT; c2.font = Font(bold=True, size=9, color="1E3A5F", name="DIN Light")
         c2.alignment = CTR; c2.border = thin
 
     ws6.freeze_panes = "C7"
@@ -1651,7 +1674,7 @@ def sasaran_mutu_excel():
                 if j in (1, 3): c.number_format = '#,##0.00'
                 if j in (4, 5) and val is not None:
                     c.number_format = '#,##0.00"%"'
-                    c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+                    c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
             row_u_btg += u_btg; row_u_vol += u_vol
             row_h_btg += h_btg; row_h_vol += h_vol
 
@@ -1662,11 +1685,11 @@ def sasaran_mutu_excel():
                                   rt_pct_btg, rt_pct_vol]):
             c = ws6.cell(row=rn6, column=base_tot6+j, value=val)
             c.fill = PatternFill("solid", fgColor="F0F7FF")
-            c.border = thin; c.font = Font(bold=True, size=9, name="Calibri"); c.alignment = RGT
+            c.border = thin; c.font = Font(bold=True, size=9, name="DIN Light"); c.alignment = RGT
             if j in (1, 3): c.number_format = '#,##0.00'
             if j in (4, 5) and val is not None:
                 c.number_format = '#,##0.00"%"'
-                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
 
         gt6["u_btg"] += row_u_btg; gt6["u_vol"] += row_u_vol
         gt6["h_btg"] += row_h_btg; gt6["h_vol"] += row_h_vol
@@ -1677,7 +1700,7 @@ def sasaran_mutu_excel():
     for col in range(1, total_cols6 + 1):
         ws6.cell(row=rn6, column=col).fill = C_TOT
         ws6.cell(row=rn6, column=col).border = thin
-    ws6.cell(row=rn6, column=1, value="TOTAL").font = Font(bold=True, size=9, name="Calibri")
+    ws6.cell(row=rn6, column=1, value="TOTAL").font = Font(bold=True, size=9, name="DIN Light")
     ws6.cell(row=rn6, column=1).alignment = CTR
 
     for i, m in enumerate(active_months):
@@ -1696,7 +1719,7 @@ def sasaran_mutu_excel():
             if j in (1, 3): c.number_format = '#,##0.00'
             if j in (4, 5) and val is not None:
                 c.number_format = '#,##0.00"%"'
-                c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+                c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
 
     gt_pct_btg = round(gt6["h_btg"] / gt6["u_btg"] * 100, 2) if gt6["u_btg"] else None
     gt_pct_vol = round(gt6["h_vol"] / gt6["u_vol"] * 100, 2) if gt6["u_vol"] else None
@@ -1708,7 +1731,7 @@ def sasaran_mutu_excel():
         if j in (1, 3): c.number_format = '#,##0.00'
         if j in (4, 5) and val is not None:
             c.number_format = '#,##0.00"%"'
-            c.font = Font(bold=True, size=9, color=_pct_color(val), name="Calibri")
+            c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)

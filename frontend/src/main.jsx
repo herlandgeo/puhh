@@ -3,11 +3,14 @@ import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import App from './App'
+import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <BrowserRouter>
-    <App />
+    <ErrorBoundary level="app">
+      <App />
+    </ErrorBoundary>
     <Toaster
       position="top-right"
       containerStyle={{ top: 70, zIndex: 100000 }}

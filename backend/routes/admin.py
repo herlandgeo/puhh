@@ -221,7 +221,7 @@ def export_query():
             headers = list(rows[0].keys())
             # Header row
             hdr_fill = PatternFill("solid", fgColor="0D7A6E")
-            hdr_font = Font(name="Calibri", bold=True, color="FFFFFF", size=10)
+            hdr_font = Font(name="DIN Light", bold=True, color="FFFFFF", size=10)
             for ci, h in enumerate(headers, 1):
                 c = ws.cell(row=1, column=ci, value=h)
                 c.fill = hdr_fill

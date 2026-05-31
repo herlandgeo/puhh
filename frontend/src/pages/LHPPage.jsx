@@ -1114,26 +1114,38 @@ function StokKayuPanel() {
 
       {/* KPI Cards */}
       {s && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {/* Total semua batang */}
           <div className="card p-4">
-            <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Stok Batang Utuh</div>
-            <div className="font-bold font-mono text-2xl" style={{ color:'var(--c-accent)' }}>{fmt(s.batang_utuh?.total_batang)}</div>
-            <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>batang (status AKTIF)</div>
+            <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Total Stok Kayu</div>
+            <div className="font-bold font-mono text-2xl" style={{ color:'var(--c-accent)' }}>{fmt(s.grand_total_batang)}</div>
+            <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>batang + potongan (status AKTIF)</div>
+            <div className="flex gap-4 mt-2 pt-2" style={{ borderTop:'1px solid var(--c-border)' }}>
+              <div>
+                <div className="text-xs" style={{ color:'var(--c-text3)' }}>Batang Utuh</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'#0d9488' }}>{fmt(s.batang_utuh?.total_batang)}</div>
+              </div>
+              <div>
+                <div className="text-xs" style={{ color:'var(--c-text3)' }}>Potongan</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'#7c3aed' }}>{fmt(s.potongan?.total_potongan)}</div>
+              </div>
+            </div>
           </div>
+          {/* Total semua volume */}
           <div className="card p-4">
-            <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Volume Batang Utuh</div>
-            <div className="font-bold font-mono text-xl" style={{ color:'#0d9488' }}>{fmtV(s.batang_utuh?.total_volume)}</div>
-            <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>m³</div>
-          </div>
-          <div className="card p-4">
-            <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Stok Potongan</div>
-            <div className="font-bold font-mono text-2xl" style={{ color:'#7c3aed' }}>{fmt(s.potongan?.total_potongan)}</div>
-            <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>potongan bucking aktif</div>
-          </div>
-          <div className="card p-4">
-            <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Volume Potongan</div>
-            <div className="font-bold font-mono text-xl" style={{ color:'#2563eb' }}>{fmtV(s.potongan?.total_volume)}</div>
-            <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>m³ · Total: {fmtV(s.grand_total_volume)} m³</div>
+            <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Volume Total Stok Kayu</div>
+            <div className="font-bold font-mono text-2xl" style={{ color:'#0d9488' }}>{fmtV(s.grand_total_volume)}</div>
+            <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>m³ (batang + potongan)</div>
+            <div className="flex gap-4 mt-2 pt-2" style={{ borderTop:'1px solid var(--c-border)' }}>
+              <div>
+                <div className="text-xs" style={{ color:'var(--c-text3)' }}>Batang Utuh</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'#0d9488' }}>{fmtV(s.batang_utuh?.total_volume)} m³</div>
+              </div>
+              <div>
+                <div className="text-xs" style={{ color:'var(--c-text3)' }}>Potongan</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'#2563eb' }}>{fmtV(s.potongan?.total_volume)} m³</div>
+              </div>
+            </div>
           </div>
         </div>
       )}

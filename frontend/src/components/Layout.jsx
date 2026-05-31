@@ -12,6 +12,7 @@ import toast from 'react-hot-toast'
 import api from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import UpdateBanner from './UpdateBanner'
+import ErrorBoundary from './ErrorBoundary'
 
 /* ── Search Modal ───────────────────────────────────────────── */
 function SearchModal({ onClose }) {
@@ -608,7 +609,9 @@ export default function Layout() {
       <main style={{ paddingTop: isOnline ? 58 : 88, minHeight: '100vh' }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main">
-          <Outlet />
+          <ErrorBoundary level="page">
+            <Outlet />
+          </ErrorBoundary>
         </div>
       </main>
 

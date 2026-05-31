@@ -77,19 +77,19 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
     NCOL = len(headers)
 
     ws["A1"] = "LAPORAN PEMANENAN — Per Pohon (LHC ↔ LHP via ID Barcode)"
-    ws["A1"].font = Font(bold=True, size=12)
+    ws["A1"].font = Font(bold=True, size=12, name="DIN Light")
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=NCOL)
     ws["A2"] = "PT. ITCI KARTIKA UTAMA"
     ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=NCOL)
     ws["A3"] = f"Periode: {label_periode}"
     ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=NCOL)
     ws["A4"] = f"Dicetak: {today}"
-    ws["A4"].font = Font(italic=True, size=8, color="666666")
+    ws["A4"].font = Font(italic=True, size=8, color="666666", name="DIN Light")
     ws.merge_cells(start_row=4, start_column=1, end_row=4, end_column=NCOL)
 
     for i, (lbl, w) in enumerate(headers, start=1):
         c = ws.cell(row=5, column=i, value=lbl)
-        c.font = Font(bold=True, size=9, color="FFFFFF", name="Calibri")
+        c.font = Font(bold=True, size=9, color="FFFFFF", name="DIN Light")
         c.fill = PatternFill("solid", fgColor=C_NAV)
         c.alignment = CTR
         c.border = bdr
@@ -112,7 +112,7 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
         for i, v in enumerate(vals, start=1):
             c = ws.cell(row=r, column=i, value=v)
             c.border = bdr
-            c.font = Font(size=9, name="Calibri")
+            c.font = Font(size=9, name="DIN Light")
             if i in (4, 7):
                 c.alignment = LFT
             elif i in (9, 10, 11, 12, 13, 15):
@@ -135,7 +135,7 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
     for i, v in enumerate(vals_g, start=1):
         c = ws.cell(row=r, column=i, value=v)
         c.border = bdr
-        c.font = Font(bold=True, size=10, color="FFFFFF", name="Calibri")
+        c.font = Font(bold=True, size=10, color="FFFFFF", name="DIN Light")
         c.fill = PatternFill("solid", fgColor=C_NAV2)
         if i == 12:    c.alignment = RGT; c.number_format = NUM_INT
         elif i == 13:  c.alignment = RGT; c.number_format = NUM_VOL
@@ -146,7 +146,7 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
     if data.get("unmatched"):
         r += 2
         h = ws.cell(row=r, column=1, value=f"LHP Tanpa Match LHC ({len(data['unmatched'])} barcode)")
-        h.font = Font(bold=True, size=9, color="996600")
+        h.font = Font(bold=True, size=9, color="996600", name="DIN Light")
         h.fill = PatternFill("solid", fgColor=C_WARN)
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=NCOL)
         r += 1
@@ -159,7 +159,7 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
             for i, v in enumerate(vals, start=1):
                 c = ws.cell(row=r, column=i, value=v)
                 c.border = bdr
-                c.font = Font(size=9, name="Calibri")
+                c.font = Font(size=9, name="DIN Light")
                 c.fill = PatternFill("solid", fgColor=C_WARN)
                 if i in (12,):      c.alignment = RGT; c.number_format = NUM_INT
                 elif i in (13,):    c.alignment = RGT; c.number_format = NUM_VOL

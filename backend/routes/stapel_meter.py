@@ -228,7 +228,7 @@ def template_stapel():
     ws.title = "Stapel Meter"
 
     H_FILL  = PatternFill("solid", fgColor="1E3A5F")
-    H_FONT  = Font(color="FFFFFF", bold=True, size=10)
+    H_FONT  = Font(name="DIN Light", color="FFFFFF", bold=True, size=10)
     C_ALIGN = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
     headers = [

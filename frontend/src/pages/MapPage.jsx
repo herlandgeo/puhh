@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import * as L from 'leaflet'
 import toast from 'react-hot-toast'
-import * as XLSX from 'xlsx'
+import * as XLSX from 'xlsx-js-style'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 
