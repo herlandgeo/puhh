@@ -42,11 +42,18 @@ def app():
 def _temp_routes(app):
     """Route sintetis untuk menguji decorator role_required / edit_required tanpa DB."""
     from flask import jsonify
-    from utils.auth_helper import role_required, edit_required
+    from utils.auth_helper import role_required, edit_required, industri_required
 
     @app.route("/api/_t/op")
     @role_required("operator")
     def _t_op():
+        return jsonify(ok=True)
+
+    # Di bawah /api/industri agar lolos guard before_request (yang membatasi
+    # role industri hanya ke prefix /api/industri).
+    @app.route("/api/industri/_t_check")
+    @industri_required()
+    def _t_industri():
         return jsonify(ok=True)
 
     @app.route("/api/_t/admin")

@@ -14,9 +14,12 @@ services:
       FLASK_ENV:       ${FLASK_ENV:-production}
       FONNTE_TOKEN:    ${FONNTE_TOKEN:-}
       CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost,http://localhost:3000}
+      BACKUP_DIR:      ${BACKUP_DIR:-/backup}
+      BACKUP_KEEP:     ${BACKUP_KEEP:-14}
     volumes:
       - ./backend:/app
       - uploads:/app/uploads
+      - ./backups:/backup
     dns:
       - 8.8.8.8
       - 8.8.4.4

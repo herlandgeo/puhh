@@ -30,6 +30,9 @@ bp_auth = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 # ── Role hierarchy ────────────────────────────────────────
 ROLE_LEVEL = {"viewer": 1, "operator": 2, "admin": 3, "superadmin": 4}
+# Role valid untuk pembuatan akun. 'industri' role scoped (Portal Industri) —
+# sengaja DI LUAR ROLE_LEVEL agar tak lolos role_required di endpoint internal.
+VALID_ROLES = set(ROLE_LEVEL) | {"industri"}
 
 # ─────────────────────────────────────────────────────────
 # LOGIN
@@ -150,8 +153,8 @@ def create_user():
         return jsonify({"error": f"Field wajib: {', '.join(missing)}"}), 400
 
     role = d["role"]
-    if role not in ROLE_LEVEL:
-        return jsonify({"error": f"Role tidak valid. Pilih: {list(ROLE_LEVEL)}"}), 400
+    if role not in VALID_ROLES:
+        return jsonify({"error": f"Role tidak valid. Pilih: {sorted(VALID_ROLES)}"}), 400
 
     # Cek username unik
     existing = query("SELECT id FROM m_user WHERE username=%s",
@@ -193,6 +196,8 @@ def update_user(user_id):
     allowed = ["nama", "jabatan", "no_hp", "status"]
     if get_jwt()["role"] in ("superadmin",):
         allowed += ["role"]
+        if "role" in d and d["role"] not in VALID_ROLES:
+            return jsonify({"error": f"Role tidak valid. Pilih: {sorted(VALID_ROLES)}"}), 400
 
     for f in allowed:
         if f in d:

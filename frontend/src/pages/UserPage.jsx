@@ -14,13 +14,14 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
 /* ─── Constants ──────────────────────────────────────────── */
-const ROLES = ['viewer', 'operator', 'admin', 'superadmin']
+const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
 
 const ROLE_CFG = {
   viewer:     { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:'Viewer',     level:1 },
   operator:   { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'Operator',   level:2 },
   admin:      { bg:'#fefce8', color:'#854d0e', border:'#fde047', label:'Admin',      level:3 },
   superadmin: { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5', label:'Superadmin', level:4 },
+  industri:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'Industri',   level:0 },
 }
 
 const PERMISSIONS = [

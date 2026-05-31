@@ -160,6 +160,7 @@ alembic current
 | 0008 | Tabel m_role_permission + seed 75 fitur (matrix hak akses superadmin) |
 | 0009 | Tag TPK Hutan KM88 |
 | 0010 | Link t_penjualan ↔ t_stapel_meter |
+| 0011 | Tambah nilai `industri` ke enum `role_user` (Portal Industri) |
 
 > **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `alembic upgrade head`.
 
@@ -282,6 +283,19 @@ docker exec sipuhh_backend sh -c "cd /app && python -m pytest"
 
 ---
 
+## Backup Database Terjadwal
+
+DB = Supabase remote (pooler). Backup via `pg_dump` **di dalam container** (pg_dump 17 + `DATABASE_URL` ada di sana), output `.sql.gz` di-rotasi.
+
+- Script: `backend/scripts/backup_db.py` — `pg_dump --no-owner --no-privileges` → gzip → simpan `BACKUP_DIR/sipuhh_YYYYMMDD_HHMMSS.sql.gz`, rotasi simpan `BACKUP_KEEP` terbaru (default 14). Exit 0/1/2.
+- Persist ke host: compose mount `./backups:/backup` + env `BACKUP_DIR`/`BACKUP_KEEP`. File muncul di `./backups/` (gitignored).
+- Manual: `docker exec sipuhh_backend python scripts/backup_db.py`
+- Terjadwal (Windows host): `scripts/backup_db.ps1` (wrapper `docker exec` + log ke `backups/backup.log`). Registrasi sekali via Task Scheduler — perintah `schtasks /Create` ada di header `.ps1` (default harian 02:00).
+- **Restore**: `gunzip -c backups/sipuhh/sipuhh_*.sql.gz | psql "<DATABASE_URL>"` (pakai psql ≥15; dump pg_dump 17 berisi `\restrict`/`\unrestrict`). Atau via `docker compose exec`.
+- **Catatan:** `pg_dump --data-only` TIDAK dipakai (dump penuh schema+data agar self-contained). Setelah recreate container (`docker compose up -d backend`) mount/env baru aktif.
+
+---
+
 ## Role & Akses
 
 | Role | Akses |
@@ -290,8 +304,20 @@ docker exec sipuhh_backend sh -c "cd /app && python -m pytest"
 | `admin` | Master + User management + semua operator (tapi tidak bisa PUT/DELETE transaksi — lihat `edit_required()`) |
 | `operator` | Input transaksi |
 | `viewer` | Baca saja |
+| `industri` | **Scoped — Portal Industri saja.** Lihat penjualan yang masuk ke industrinya (IUI ITCI). Di luar hierarki ROLE_LEVEL. |
 
-Dev users: `admin_op` / `preview` / `herlan`
+Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri123`
+
+### Portal Industri (`routes/industri.py`, `pages/IndustriPortal.jsx`)
+
+Akun role `industri` (mis. IUI PT. ITCI Kartika Utama) login & lihat **hanya** kayu yang masuk ke mereka (penjualan dengan pembeli industri). Endpoint `/api/industri/*`: `summary`, `penjualan` (paginated), `trend`, `skshhk/<no>/download` (DKB Excel). Semua `@industri_required()` + scope WHERE via `utils.industri.industri_where()` (parameterized LIKE keyword) — tak bisa di-bypass query param.
+
+**Keamanan berlapis:**
+1. `industri` SENGAJA di luar `ROLE_LEVEL` → `role_required()`/`edit_required()` otomatis menolak (level 0).
+2. **Guard global `before_request` di `app.py`** (`_guard_industri`): role industri hanya boleh `/api/industri` + `/api/auth` + health/version. **Wajib** karena banyak endpoint internal hanya `@jwt_required()` tanpa `role_required` — tanpa guard, industri bisa baca data internal.
+3. Frontend: `App.jsx` redirect industri ke `/industri`, role lain ke `/dashboard`; login (`LoginPage.jsx`) redirect by role.
+
+Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, `"iui itci"`) — dipakai bersama oleh `rekap_bulanan_service` (kolom Industri) & portal. Saat ini 1 industri (hardcode keyword). Multi-industri butuh field per-akun.
 
 **Bootstrap admin pertama** (DB kosong, belum ada user): `POST /api/auth/setup` `{username, nama, password}` (`routes/auth.py:256`). Otomatis ditolak 403 setelah ada user `status='Aktif'`. Backup/restore DB lokal: `docker compose exec db pg_dump -U <user> <db> > backup.sql` / `cat backup.sql | docker compose exec -T db psql -U <user> <db>`.
 
@@ -324,6 +350,7 @@ Dev users: `admin_op` / `preview` / `herlan`
 | Landing page publik | — | `LandingPage.jsx` |
 | User management (CRUD akun) | `routes/admin.py` | `UserPage.jsx` |
 | Backup + GitHub update config + app config | `routes/admin.py` `/admin/config/github` | `PengaturanPage.jsx` |
+| Backup DB terjadwal (pg_dump→gzip→rotasi, persist host, Task Scheduler) | `backend/scripts/backup_db.py`, `scripts/backup_db.ps1` | — |
 | Email laporan ke pembeli/pihak terkait | `routes/email_laporan.py` | — |
 | Export Excel: LMKB, BAP, SKSHHK rekap | `services/lmkb_excel_service.py`, `bap_excel_service.py`, `rekap_excel_service.py` | — |
 | Export DOCX: BAP, rekap penjualan | `services/docx_service.py`, `template_renderer.py` | — |
@@ -364,7 +391,6 @@ Dev users: `admin_op` / `preview` / `herlan`
 |---|---|
 | **Integration test DB nyata** | Skeleton ada (`tests/test_integration_db.py`, auto-skip tanpa `TEST_DATABASE_URL`). Perlu: race-condition double-sell end-to-end, generate LHP dari LHC dengan fixture DB |
 | **Monitoring/health dashboard** | Hanya `/api/health` endpoint. Tidak ada Prometheus/Grafana atau error alerting |
-| **Backup otomatis database** | Tidak ada cronjob/script backup PostgreSQL terjadwal |
 | **Multi-TPK support** | Skema support `m_tpk` tapi UI belum handle workflow multi-TPK |
 | **Versi mobile/responsive** | Frontend belum dioptimasi untuk layar kecil (< 768px) |
 | **Soft delete** | Hapus data langsung — tidak ada `is_deleted`/restore untuk recovery |
@@ -442,8 +468,8 @@ SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInst
 
 ## Prioritas Pengembangan Berikutnya
 
-1. **Backup database terjadwal** — pg_dump cronjob atau Supabase backup schedule
-2. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
-3. **Cek `except: pass` di `backend/services/`** — routes sudah bersih, services belum diaudit
-4. **Tarif PSDH/DR KI resmi** — isi `TARIF` di `routes/laporan.py` saat jenis Kayu Indah ditambah (sekarang guard fail-loud, fallback sementara)
-5. **Perluas test** — race-condition penjualan + generate LHP (butuh fixture DB; baseline sudah ada)
+1. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
+2. **Cek `except: pass` di `backend/services/`** — routes sudah bersih, services belum diaudit
+3. **Tarif PSDH/DR KI resmi** — isi `TARIF` di `routes/laporan.py` saat jenis Kayu Indah ditambah (sekarang guard fail-loud, fallback sementara)
+4. **Perluas test** — race-condition penjualan + generate LHP (butuh fixture DB; baseline sudah ada)
+5. **Backup offsite** — backup lokal `./backups/` sudah jalan; pertimbang upload ke cloud (S3/rclone) untuk disaster recovery

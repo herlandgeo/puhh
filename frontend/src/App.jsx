@@ -22,6 +22,7 @@ import PengaturanPage       from './pages/PengaturanPage'
 import MapPage              from './pages/MapPage'
 import StapelPage           from './pages/StapelPage'
 import PenarikanPage        from './pages/PenarikanPage'
+import IndustriPortal       from './pages/IndustriPortal'
 import Spinner              from './components/Spinner'
 
 function DbOfflineBanner() {
@@ -109,10 +110,18 @@ function AppRoutes() {
     <Routes>
       {/* Landing page — selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
-      <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+      <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 
-      {/* App layout — hanya jika sudah login */}
-      <Route element={user ? <Layout /> : <Navigate to="/" replace />}>
+      {/* Portal Industri — terpisah dari app internal (role 'industri' + superadmin) */}
+      <Route path="/industri"
+        element={user
+          ? ((user.role === 'industri' || user.role === 'superadmin') ? <IndustriPortal /> : <Navigate to="/dashboard" replace />)
+          : <Navigate to="/" replace />} />
+
+      {/* App layout — hanya jika sudah login. Akun industri dialihkan ke portal-nya */}
+      <Route element={user
+        ? (user.role === 'industri' ? <Navigate to="/industri" replace /> : <Layout />)
+        : <Navigate to="/" replace />}>
         <Route path="dashboard"        element={<Dashboard />} />
         <Route path="lhc"              element={<LHCPage />} />
         <Route path="pengukuran"       element={<PengukuranPage />} />
@@ -133,7 +142,7 @@ function AppRoutes() {
         <Route path="pengaturan"       element={<ProtectedRoute minRole="admin"><PengaturanPage /></ProtectedRoute>} />
       </Route>
 
-      <Route path="*" element={<Navigate to={user ? "/dashboard" : "/"} replace />} />
+      <Route path="*" element={<Navigate to={user ? (user.role === 'industri' ? '/industri' : '/dashboard') : '/'} replace />} />
     </Routes>
   )
 }

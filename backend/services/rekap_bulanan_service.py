@@ -35,7 +35,7 @@ KELAS_JUAL = ["10-19 cm"] + KELAS_STOK
 KELAS_LBL  = {"10-19 cm": "10-19", "20-29 cm": "20-29", "30-39 cm": "30-39",
               "40-49 cm": "40-49", "50-59 cm": "50-59", "60 cm Up": "60 cm Up"}
 
-INDUSTRI_KEYWORDS = ("itci kartika", "iui pt. itci", "iui itci")
+from utils.industri import INDUSTRI_KEYWORDS, is_industri as _is_industri_shared
 
 # ── Color palette ──────────────────────────────────────────
 C_NAVY   = "1E3A5F"
@@ -56,8 +56,7 @@ def _kelompok_label(k):
 
 
 def _is_industri(pembeli):
-    p = (pembeli or "").strip().lower()
-    return any(kw in p for kw in INDUSTRI_KEYWORDS)
+    return _is_industri_shared(pembeli)
 
 
 def _tahun_from_blok(kode_blok):

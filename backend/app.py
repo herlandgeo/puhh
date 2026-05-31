@@ -4,8 +4,8 @@ PT. ITCI Kartika Utama
 """
 
 import os
-from flask import Flask, jsonify, send_from_directory, send_file
-from flask_jwt_extended import JWTManager
+from flask import Flask, jsonify, send_from_directory, send_file, request
+from flask_jwt_extended import JWTManager, verify_jwt_in_request, get_jwt
 from flask_cors import CORS
 from dotenv import load_dotenv
 
@@ -74,12 +74,32 @@ from routes.admin         import bp_admin
 from routes.gis           import bp_gis
 from routes.stapel_meter  import bp_stapel
 from routes.penarikan     import bp_penarikan
+from routes.industri      import bp_industri
 
 for bp in [bp_auth, bp_dashboard, bp_lhp, bp_penjualan,
            bp_laporan, bp_master, bp_qr, bp_pengukuran, bp_lhc, bp_customer,
            bp_bucking, bp_email, bp_template, bp_audit, bp_admin, bp_gis,
-           bp_stapel, bp_penarikan]:
+           bp_stapel, bp_penarikan, bp_industri]:
     app.register_blueprint(bp)
+
+# ── Guard role 'industri' ──────────────────────────────────
+# Akun industri scoped: HANYA boleh /api/industri/* + auth + health/version.
+# Banyak endpoint internal hanya @jwt_required() tanpa role_required, jadi tanpa
+# guard ini industri bisa baca data internal. Blokir terpusat di sini.
+_INDUSTRI_ALLOWED = ("/api/industri", "/api/auth", "/api/health", "/api/version")
+
+@app.before_request
+def _guard_industri():
+    p = request.path
+    if not p.startswith("/api/") or p.startswith(_INDUSTRI_ALLOWED):
+        return
+    try:
+        verify_jwt_in_request(optional=True)
+        claims = get_jwt()
+    except Exception:
+        return  # token tak ada/invalid → biar @jwt_required endpoint yang tangani
+    if claims and claims.get("role") == "industri":
+        return jsonify({"error": "Akses ditolak untuk akun industri"}), 403
 
 # ── JWT error handlers ─────────────────────────────────────
 @jwt.unauthorized_loader

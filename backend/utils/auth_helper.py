@@ -73,6 +73,24 @@ def edit_required():
     return decorator
 
 
+def industri_required():
+    """
+    Decorator endpoint Portal Industri. Hanya role 'industri' (akun pihak industri)
+    + 'superadmin' (untuk uji/admin). 'industri' SENGAJA tidak ada di ROLE_LEVEL,
+    jadi role_required()/edit_required() otomatis menolaknya di endpoint internal.
+    """
+    def decorator(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            verify_jwt_in_request()
+            role = get_jwt().get("role", "")
+            if role not in ("industri", "superadmin"):
+                return jsonify({"error": "Khusus akun industri"}), 403
+            return fn(*args, **kwargs)
+        return wrapper
+    return decorator
+
+
 def get_current_user():
     """Ambil claims dari token JWT yang aktif."""
     from flask_jwt_extended import get_jwt_identity

@@ -18,9 +18,9 @@ export default function LoginPage() {
     if (!form.username || !form.password) { toast.error('Username dan password wajib diisi'); return }
     setLoading(true)
     try {
-      await login(form.username, form.password)
+      const u = await login(form.username, form.password)
       toast.success('Selamat datang!')
-      navigate('/', { replace: true })
+      navigate(u?.role === 'industri' ? '/industri' : '/', { replace: true })
     } catch (err) {
       const msg = err.response?.data?.error || 'Login gagal'
       toast.error(msg)
