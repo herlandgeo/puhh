@@ -103,7 +103,9 @@ Start-Process explorer
 `m_user` (roles: superadmin/admin/operator/viewer) · `m_blok_rkt` · `m_jenis_kayu` (Meranti/RC/KI) · `m_petugas` (jenis: ganisph/pimpinan/petugas, field: no_reg) · `m_pembeli` · `m_kontraktor` · `m_tpk` · `m_customer` (+ PO + lokasi) · `m_wa_config` · `m_app_config`
 
 ### Transaksi (`t_*`)
-`t_lhc` · `t_lhc_pengukuran` · `t_lhp_batang` · `t_bucking` · `t_penjualan` · `t_berita_acara` · `t_lmkb` · `t_stapel_meter` · `t_stapel_meter_lhp` · `t_penjualan_stapel` · `t_scan_log` · `t_penarikan_kayu` · `audit_log`
+`t_lhc` · `t_lhc_pengukuran` · `t_lhp_batang` · `t_bucking` · `t_penjualan` · `t_berita_acara` · `t_lmkb` · `t_stapel_meter` · `t_stapel_meter_lhp` · `t_penjualan_stapel` · `t_scan_log` · `t_penarikan_kayu` · `t_produksi_olahan` · `audit_log`
+
+> **`t_produksi_olahan`** (Portal Industri, migration 0012): produksi kayu olahan yang di-input akun role `industri`. `jenis_produksi` ∈ `gergajian`/`chipper`/`serpih`. Bahan baku di-link ke `no_skshhk` kayu masuk (opsional). `industri_nama` = scope stamp (= `INDUSTRI_NAMA`) — semua query filter kolom ini. Kolom gergajian: `jenis_kayu`, `tebal_cm`, `lebar_cm`, `panjang_m`, `jumlah_keping`; chipper/serpih: `berat_ton` (BDMT) + `volume_olahan_m3` (m³ curah). `rendemen` % = `volume_olahan_m3 / bahan_baku_m3 * 100`, dihitung backend saat insert. Gergajian vol auto = `(tebal_cm/100)*(lebar_cm/100)*panjang_m*jumlah_keping`.
 
 > **Kayu Stapel (3 tabel terpisah, jangan tertukar):** `t_stapel_meter` = pengukuran lapangan (volume_konversi, tumpukan); `t_stapel_meter_lhp` = yang **sudah masuk LHP** (no_lhp, total_volume — tanpa kolom jenis); `t_penjualan_stapel` = penjualan (punya `id_customer` FK + `tujuan` teks bebas + `no_po`). **Stok stapel = Σ `t_stapel_meter_lhp.total_volume` − Σ jual**, BUKAN dari `t_stapel_meter`.
 
@@ -161,6 +163,7 @@ alembic current
 | 0009 | Tag TPK Hutan KM88 |
 | 0010 | Link t_penjualan ↔ t_stapel_meter |
 | 0011 | Tambah nilai `industri` ke enum `role_user` (Portal Industri) |
+| 0012 | Tabel `t_produksi_olahan` (produksi kayu olahan Portal Industri) |
 
 > **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `alembic upgrade head`.
 
@@ -260,6 +263,26 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 - Match LHC↔Pengukuran: **strip** suffix `.NN` pada sisi pengukuran/LHP: `regexp_replace(p.id_barcode, '\.\d+$', '') = lhc.id_barcode`.
 - `services/pemanenan_service.py` dan `routes/dashboard.py` (LHC vs LHP, 4 query) menerapkan pola ini. Pertahankan saat menambah laporan baru yang menggabungkan ketiganya.
 
+### `resolve_stok` & `cek_stok` — penjualan.py
+- `resolve_stok(id_kayu)` mendukung lookup by **id_kayu OR id_barcode** (batang utuh) dan **id_potongan OR id_barcode_potongan** (bucking). Selalu pakai `id_db = rec["id_kayu"]` (canonical dari DB) untuk semua INSERT/UPDATE — jangan pakai input asli user karena bisa berupa barcode.
+- `cek_stok` endpoint: jika batang `status_baris='DIBUCKING'`, kembalikan `potongan_aktif: [{id, vol}]` + `tersedia: false`. Frontend pakai ini untuk tampilkan tombol "Ganti dengan potongan".
+
+### QR batch → Penjualan — DIBUCKING auto-substitusi
+- `_potongan_aktif(id_kayu)` di `routes/qr.py`: query `t_bucking WHERE id_batang_induk=%s AND status='AKTIF'`.
+- `generate_qr_batch` dan `detail_batch_pending`: tambah key `potongan_aktif` ke result jika `status_baris='DIBUCKING'`.
+- `ScanPage.jsx` `kirimPenjualan` (TabGenerateQR + BatchPendingTab): expand DIBUCKING → potongan IDs via `flatMap` sebelum tulis ke `sessionStorage('sipuhh_qr_ids')`.
+
+### LMKB — perilaku kritis
+- **Bucking UNION approach** (`lmkb_excel_service.py` `d_bck`): potongan di-group by `_DIAM_BCK` (diameter potongan, `+1`), batang induk by `_DIAM_LOG` (diameter induk, `−1`). **Harus identik** dengan `lmkb_service.py` (UI). Jangan kembalikan ke net approach grouped by induk — akan beda per-baris dengan UI.
+- **Stapel masuk LHP** (`_query_stapel`): `masuk` dan `sa_in` dari `t_stapel_meter_lhp.total_volume` (SUDAH LHP), bukan `t_stapel_meter` (pengukuran lapangan). `t_stapel_meter_lhp` tidak punya kolom jenis → semua volume diperlakukan **Rimba Campuran**. Pola sama di `rekap_bulanan_service.py`.
+
+### Pemanenan service — driver & sumber data
+`services/pemanenan_service.py` **didriver oleh `t_lhc_pengukuran`** (filter `tanggal_pengukuran`), bukan `t_lhp_batang`. Ini agar pohon yang sudah diukur (pengukuran) muncul di laporan meski belum formal LHP.
+- Kolom **"LHP Batang"** = `COUNT(*)` dari `t_lhc_pengukuran` per base_barcode.
+- Kolom **"LHP Vol"** = `SUM(volume_m3)` dari `t_lhc_pengukuran` per base_barcode.
+- Kolom **"LHC Vol"** = dari `t_lhc` (inventori pohon, fallback ke pengukuran volume jika tidak ada di LHC).
+- Tanggal "LHP" = `tanggal_pengukuran` min/max. **Tidak** query `t_lhp_batang` sama sekali.
+
 ### LHC import — skip baris contoh
 `routes/lhc.py` upload sengaja **hanya** skip baris dengan `id_barcode in {"BC-LHC-001","BC-LHC-002"}`. Jangan kembalikan filter lama yang skip kalau `kode_blok=THPB-KUKAR-RKT-2025` atau `jenis=Meranti Merah/Bangkirai` — nilai-nilai itu adalah data produksi nyata yang dulu salah dianggap dummy template. Duplikasi tetap dijaga oleh cek `id_barcode` vs file & DB di bawahnya.
 
@@ -312,6 +335,8 @@ Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri
 
 Akun role `industri` (mis. IUI PT. ITCI Kartika Utama) login & lihat **hanya** kayu yang masuk ke mereka (penjualan dengan pembeli industri). Endpoint `/api/industri/*`: `summary`, `penjualan` (paginated), `trend`, `skshhk/<no>/download` (DKB Excel). Semua `@industri_required()` + scope WHERE via `utils.industri.industri_where()` (parameterized LIKE keyword) — tak bisa di-bypass query param.
 
+**Tab Produksi** (tab keempat, `IndustriPortal.jsx` `TabProduksi`): akun industri **input sendiri** produksi kayu olahan (gergajian/chipper/serpih) ke `t_produksi_olahan`. Endpoint (semua `@industri_required`, scope stamp `industri_nama`): `GET /produksi/ringkasan` (agregat per jenis), `GET/POST /produksi`, `DELETE /produksi/<id>`, `GET /kayu-masuk-list` (dropdown SKSHHK bahan baku dari scope). POST validasi `no_skshhk` milik industri sebelum pakai sebagai bahan baku. Rendemen & vol olahan gergajian dihitung backend (frontend mirror utk live preview) — jangan percaya nilai kiriman client mentah. Guard `_guard_industri` di `app.py` mengizinkan semua method di prefix `/api/industri` (POST/DELETE aman).
+
 **Keamanan berlapis:**
 1. `industri` SENGAJA di luar `ROLE_LEVEL` → `role_required()`/`edit_required()` otomatis menolak (level 0).
 2. **Guard global `before_request` di `app.py`** (`_guard_industri`): role industri hanya boleh `/api/industri` + `/api/auth` + health/version. **Wajib** karena banyak endpoint internal hanya `@jwt_required()` tanpa `role_required` — tanpa guard, industri bisa baca data internal.
@@ -333,7 +358,7 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 | Master data (jenis, blok, pembeli, kontraktor, petugas, TPK) | `routes/master.py` | `MasterPage.jsx` |
 | Customer + PO + lokasi | `routes/customer.py` | `CustomerPage.jsx` |
 | LHC cruising (CRUD + CSV import + koordinat) | `routes/lhc.py` | `LHCPage.jsx` |
-| Pengukuran LHC→LHP linking | `routes/pengukuran.py` | `PengukuranPage.jsx` |
+| Pengukuran LHC→LHP linking + export Excel "Daftar Kayu Bulat Pengukuran" | `routes/pengukuran.py` `/export` | `PengukuranPage.jsx` |
 | LHP produksi (CRUD + auto-generate dari LHC/pengukuran) | `routes/lhp.py` | `LHPPage.jsx` |
 | Bucking (potong batang → potongan, volume conversion) | `routes/bucking.py` | `BuckingPage.jsx` |
 | Penjualan SKSHHK (multi-batang, lookup stok, DIBUCKING expand) | `routes/penjualan.py` | `PenjualanPage.jsx` |
@@ -361,15 +386,19 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 | Template DOCX generator | `services/template_generator.py`, `services/template_renderer.py` | — |
 | Rate limiting login (10x/5 menit) | `extensions.py` | — |
 | Atomisitas transaksi penting | `database.py` `transaction()` | — |
-| Error logging (10 except:pass → logger.error/warning) | `routes/admin.py`, `lhp.py`, `master.py`, `penjualan.py` | — |
-| Barcode lookup penjualan (id_barcode / id_barcode_potongan) | `routes/penjualan.py` | `PenjualanPage.jsx` |
-| DIBUCKING handling: tampil potongan aktif + expand otomatis | `routes/penjualan.py`, `routes/qr.py` | `PenjualanPage.jsx`, `ScanPage.jsx` |
+| Error logging (except:pass → logger.error/warning di routes) | `routes/admin.py`, `lhp.py`, `master.py`, `penjualan.py` | — |
+| Barcode lookup penjualan + canonical id_db (resolve_stok) | `routes/penjualan.py` | `PenjualanPage.jsx` |
+| DIBUCKING handling: cek_stok return potongan_aktif, QR batch auto-substitusi, penjualan modal expand | `routes/penjualan.py`, `routes/qr.py` | `PenjualanPage.jsx`, `ScanPage.jsx` |
+| LMKB Excel bucking UNION approach (identik UI) + stapel dari t_stapel_meter_lhp | `services/lmkb_excel_service.py` | — |
+| Pemanenan driven t_lhc_pengukuran; LHP col dari pengukuran volume | `services/pemanenan_service.py` | — |
 | GitHub release update alert (cek versi, banner, dismiss per-versi) | `app.py` `/api/version` + `routes/admin.py` | `hooks/useUpdateCheck.js`, `components/UpdateBanner.jsx` |
 | Tauri desktop installer (NSIS + MSI, sidecar Flask, icon Windows) | `backend/sipuhh-backend.spec`, `run_server.py` | `src-tauri/src/lib.rs` |
 | Icon PUHH (favicon, PWA, Tauri, sidebar logo) | — | `public/favicon.ico`, `puhh-logo.png`, `src-tauri/icons/` |
 | Pagination server-side (page/per_page, cap 200; sort di-whitelist) | `routes/penjualan.py:72`, `lhp.py:60`, `lhc.py:520`, `stapel_meter.py:44`, `pengukuran.py:562` | masing-masing Page.jsx |
 | CSRF double-submit (JWT cookie + header X-CSRF-TOKEN) | `app.py` `JWT_COOKIE_CSRF_PROTECT` | `utils/api.js` interceptor |
 | ErrorBoundary (lapis app + page, auto-reset per route) | — | `components/ErrorBoundary.jsx`, `main.jsx`, `Layout.jsx` |
+| Portal Industri (role scoped: summary, kayu masuk, trend, DKB download) | `routes/industri.py`, `utils/industri.py`, `app.py` `_guard_industri` | `pages/IndustriPortal.jsx` |
+| Portal Industri — Tab Produksi (input kayu olahan gergajian/chipper/serpih, bahan baku link SKSHHK, rendemen auto) | `routes/industri.py` `/produksi*`, migration 0012 | `IndustriPortal.jsx` `TabProduksi` |
 
 ### 🔧 Perlu Dikembangkan Lebih Lanjut
 
@@ -469,7 +498,8 @@ SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInst
 ## Prioritas Pengembangan Berikutnya
 
 1. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
-2. **Cek `except: pass` di `backend/services/`** — routes sudah bersih, services belum diaudit
+2. **Cek `except: pass` di `backend/services/`** — routes sudah bersih (lhp, penjualan, master, admin, lhc, pengukuran), services belum diaudit
 3. **Tarif PSDH/DR KI resmi** — isi `TARIF` di `routes/laporan.py` saat jenis Kayu Indah ditambah (sekarang guard fail-loud, fallback sementara)
 4. **Perluas test** — race-condition penjualan + generate LHP (butuh fixture DB; baseline sudah ada)
 5. **Backup offsite** — backup lokal `./backups/` sudah jalan; pertimbang upload ke cloud (S3/rclone) untuk disaster recovery
+6. **Sipashut — verifikasi lebih lanjut** — kalkulasi penjualan Mei 2026 sudah diverifikasi benar (316 btg / 464.40 m³ grand total KBS-KB60); issues lain belum dispesifikasi user

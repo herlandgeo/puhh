@@ -725,6 +725,7 @@ function BAPFormModal({ onClose, onSaved }) {
   const [customers, setCustomers]   = useState([])
   const [selCust, setSelCust]       = useState(null)   // customer object terpilih
   const [ganisphList, setGanisphList] = useState([])
+  const [customFields, setCustomFields] = useState({})  // field mana yang mode isi-manual
 
   useEffect(() => {
     api.get('/customer/dropdown').then(r => setCustomers(r.data)).catch(() => {})
@@ -738,6 +739,7 @@ function BAPFormModal({ onClose, onSaved }) {
     const id = parseInt(e.target.value)
     const c  = customers.find(x => x.value === id) || null
     setSelCust(c)
+    setCustomFields({})
     setForm(f => ({
       ...f,
       pihak_kedua:    c ? c.label : '',
@@ -777,14 +779,25 @@ function BAPFormModal({ onClose, onSaved }) {
     finally { setSaving(false) }
   }
 
-  // Helper: dropdown lokasi atau input teks jika tidak ada opsi
-  const LokasiSelect = ({ jenis, label, field }) => {
-    const opts = lokasiByJenis(jenis)
+  // Helper: dropdown lokasi atau input teks jika tidak ada opsi.
+  // Dipanggil sebagai fungsi (bukan <LokasiSelect/>) supaya tidak remount tiap
+  // ketik → input tidak kehilangan fokus. Mode manual dilacak di customFields,
+  // BUKAN di form[field] (dulu sentinel '__custom__' ketimpa saat ketik char pertama).
+  const renderLokasi = (jenis, label, field) => {
+    const opts     = lokasiByJenis(jenis)
+    const isCustom = customFields[field] || opts.length === 0
     return (
-      <Field label={label}>
-        {opts.length > 0 ? (
+      <Field label={label} key={field}>
+        {!isCustom ? (
           <select className="input" value={form[field]}
-            onChange={e => setForm(f => ({ ...f, [field]: e.target.value }))}>
+            onChange={e => {
+              if (e.target.value === '__custom__') {
+                setCustomFields(c => ({ ...c, [field]: true }))
+                setForm(f => ({ ...f, [field]: '' }))
+              } else {
+                setForm(f => ({ ...f, [field]: e.target.value }))
+              }
+            }}>
             <option value="">— Pilih —</option>
             {opts.map(o => (
               <option key={o.id} value={o.nilai}>{o.label}</option>
@@ -792,13 +805,18 @@ function BAPFormModal({ onClose, onSaved }) {
             <option value="__custom__">✏ Isi manual…</option>
           </select>
         ) : (
-          <input className="input" placeholder={`${label} (opsional)`}
+          <input className="input" placeholder={`Ketik ${label}…`}
             value={form[field]}
             onChange={e => setForm(f => ({ ...f, [field]: e.target.value }))} />
         )}
-        {form[field] === '__custom__' && (
-          <input className="input mt-1" placeholder={`Ketik ${label}…`}
-            onChange={e => setForm(f => ({ ...f, [field]: e.target.value }))} />
+        {customFields[field] && opts.length > 0 && (
+          <button type="button" className="mt-1 text-xs text-[var(--c-text2)] hover:text-[var(--c-text)]"
+            onClick={() => {
+              setCustomFields(c => ({ ...c, [field]: false }))
+              setForm(f => ({ ...f, [field]: '' }))
+            }}>
+            ← kembali ke pilihan
+          </button>
         )}
       </Field>
     )
@@ -882,9 +900,9 @@ function BAPFormModal({ onClose, onSaved }) {
           <div className="text-xs text-[var(--c-text2)] font-semibold uppercase tracking-wide mb-1">
             Info Lokasi Lampiran
           </div>
-          <LokasiSelect jenis="alamat"         label="Alamat Tujuan"   field="alamat_pembeli" />
-          <LokasiSelect jenis="tujuan"         label="Tujuan"          field="tujuan_pembeli" />
-          <LokasiSelect jenis="lokasi_bongkar" label="Lokasi Bongkar"  field="lokasi_bongkar" />
+          {renderLokasi('alamat',         'Alamat Tujuan',  'alamat_pembeli')}
+          {renderLokasi('tujuan',         'Tujuan',         'tujuan_pembeli')}
+          {renderLokasi('lokasi_bongkar', 'Lokasi Bongkar', 'lokasi_bongkar')}
         </div>
 
         <div className="bg-amber-900/20 border border-amber-500/30 rounded p-3 text-xs text-amber-300">
