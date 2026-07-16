@@ -1,4 +1,6 @@
 // ── Spinner ────────────────────────────────────
+import { createPortal } from 'react-dom'
+
 export default function Spinner({ size = 24, className = '' }) {
   return (
     <svg
@@ -41,7 +43,9 @@ export function Pagination({ page, totalPages, onChange }) {
 // ── Modal ─────────────────────────────────────
 export function Modal({ open, onClose, title, children, width = 'max-w-lg' }) {
   if (!open) return null
-  return (
+  // Portal ke body: kebal terhadap ancestor ber-transform (mis. animasi page-enter)
+  // yang membuat position:fixed ter-anchor ke halaman, bukan viewport.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70" onClick={onClose} />
       <div className={`relative card w-full ${width} max-h-[90vh] flex flex-col shadow-2xl`}>
@@ -51,7 +55,8 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg' }) {
         </div>
         <div className="overflow-y-auto flex-1 p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 

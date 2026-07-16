@@ -695,6 +695,59 @@ def delete_bap(id_ba):
 
 
 # PSDH List
+def _tarif_picker():
+    """Preload tarif master (m_tarif_psdh_dr) per (kode_jenis, sortimen) urut tahun
+    desc + peta nama_jenis→kode. Return fungsi pick(jenis, sortimen, tahun)."""
+    tarif_master={}
+    for tr in query("""SELECT kode_jenis,sortimen,tahun_berlaku,
+                              psdh_rp::float AS psdh_rp, dr_nilai::float AS dr_nilai,
+                              dr_mata_uang, kurs_usd::float AS kurs_usd
+                       FROM m_tarif_psdh_dr"""):
+        tarif_master.setdefault((tr["kode_jenis"], tr["sortimen"]), []).append(tr)
+    for lst in tarif_master.values():
+        lst.sort(key=lambda x: x["tahun_berlaku"], reverse=True)
+    nama2kode={ (j["nama_jenis"] or "").strip().lower(): j["kode_jenis"]
+                for j in query("SELECT kode_jenis,nama_jenis FROM m_jenis_kayu") }
+    def pick(jenis, sortimen, tahun):
+        kode=nama2kode.get((jenis or "").strip().lower())
+        if not kode or not tahun: return None
+        for tr in tarif_master.get((kode, sortimen), []):
+            if tr["tahun_berlaku"] <= tahun:
+                return tr
+        return None
+    return pick
+
+
+def _apply_tarif(r, vol, jenis, sortimen, tahun, pick, unverified_kj):
+    """Isi estimasi_psdh_idr / estimasi_dr_idr / tarif_source pada dict r.
+    Master per jenis×sortimen×tahun → fallback dict TARIF per kelompok → fail-loud."""
+    tm=pick(jenis, sortimen, tahun)
+    if tm is not None:
+        r["tarif_unverified"]=False; r["tarif_source"]="master"
+        r["estimasi_psdh_idr"]=round(vol*tm["psdh_rp"])
+        if tm["dr_mata_uang"]=="USD":
+            kurs=tm["kurs_usd"] or KURS_USD
+            r["estimasi_dr_usd"]=round(vol*tm["dr_nilai"],2)
+            r["estimasi_dr_idr"]=round(vol*tm["dr_nilai"]*kurs)
+        else:
+            r["estimasi_dr_usd"]=None
+            r["estimasi_dr_idr"]=round(vol*tm["dr_nilai"])
+        return
+    kj=r.get("kelompok_jenis") or "RC"
+    t=TARIF.get(kj)
+    if t is None:
+        # Kelompok tanpa tarif terverifikasi (mis. KI/Kayu Indah) — fail-loud.
+        t=TARIF_FALLBACK
+        r["tarif_unverified"]=True; r["tarif_source"]="fallback"
+        r["tarif_warning"]=(f"Tarif PSDH/DR kelompok '{kj}' BELUM TERVERIFIKASI — "
+                            f"estimasi pakai tarif fallback sementara, wajib verifikasi PNBP")
+        unverified_kj.add(kj)
+    else:
+        r["tarif_unverified"]=False; r["tarif_source"]="fallback"
+    r["estimasi_psdh_idr"]=round(vol*t["psdh"]); r["estimasi_dr_usd"]=round(vol*t["dr_usd"],2)
+    r["estimasi_dr_idr"]=round(vol*t["dr_usd"]*KURS_USD)
+
+
 @bp_laporan.route("/psdh")
 @jwt_required()
 def list_psdh():
@@ -703,7 +756,7 @@ def list_psdh():
     if tgl_dari: where.append("p.tanggal_skshhk>=%s"); params.append(tgl_dari)
     if tgl_ke:   where.append("p.tanggal_skshhk<=%s"); params.append(tgl_ke)
     _sort_expr = sql_sortimen_expr("l.diameter_rata_cm")
-    rows=query(f"""SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,
+    rows=query(f"""SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
                ({_sort_expr}) AS sortimen,
                COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric,4) AS volume_m3,
                MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
@@ -715,31 +768,22 @@ def list_psdh():
                LEFT JOIN t_dr_psdh d ON d.id_barcode_ref IN(
                    SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=p.id_kayu AND id_barcode IS NOT NULL)
                WHERE {' AND '.join(where)}
-               GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,sortimen
+               GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,({_sort_expr})
                ORDER BY p.tanggal_skshhk DESC,p.no_skshhk""",params)
     if status: rows=[r for r in rows if r["status_psdh"]==status]
+
+    pick=_tarif_picker()
     unverified_kj=set()
     for r in rows:
-        kj=r.get("kelompok_jenis") or "RC"
-        t=TARIF.get(kj)
-        if t is None:
-            # Kelompok tanpa tarif terverifikasi (mis. KI/Kayu Indah). Jangan diam
-            # pakai tarif RC seolah benar — tandai baris + pakai fallback eksplisit.
-            t=TARIF_FALLBACK
-            r["tarif_unverified"]=True
-            r["tarif_warning"]=(f"Tarif PSDH/DR kelompok '{kj}' BELUM TERVERIFIKASI — "
-                                f"estimasi pakai tarif fallback sementara, wajib verifikasi PNBP")
-            unverified_kj.add(kj)
-        else:
-            r["tarif_unverified"]=False
-        vol=float(r.get("volume_m3") or 0)
-        r["estimasi_psdh_idr"]=round(vol*t["psdh"]); r["estimasi_dr_usd"]=round(vol*t["dr_usd"],2)
-        r["estimasi_dr_idr"]=round(vol*t["dr_usd"]*KURS_USD)
+        tgl=r.get("tanggal_skshhk")
+        _apply_tarif(r, float(r.get("volume_m3") or 0), r.get("jenis"),
+                     r.get("sortimen") or "KB", tgl.year if tgl else None,
+                     pick, unverified_kj)
     if unverified_kj:
         from flask import current_app
         current_app.logger.warning(
             f"PSDH/DR: tarif belum terverifikasi untuk kelompok {sorted(unverified_kj)} "
-            f"— estimasi pakai fallback sementara. Isi TARIF resmi di routes/laporan.py.")
+            f"— estimasi pakai fallback sementara. Isi tarif di Master → Tarif PSDH/DR.")
     total_vol=sum(float(r["volume_m3"] or 0) for r in rows)
     return jsonify({"summary":{"total_skshhk":len(rows),"belum_bayar":sum(1 for r in rows if r["status_psdh"]=="Belum"),
                    "total_volume":round(total_vol,4),"estimasi_psdh":sum(r["estimasi_psdh_idr"] for r in rows),
@@ -773,6 +817,113 @@ def input_psdh():
                      d.get("nomor_elhp",""),b["id_barcode"]))
         updated+=1
     return jsonify({"ok":True,"no_skshhk":d["no_skshhk"],"updated":updated})
+
+# ── PSDH/DR per No. LHP ──────────────────────────────────────────────────────
+# PSDH/DR pada dasarnya terhutang saat LHP (produksi), bukan hanya saat jual.
+# Data ditarik dari t_lhp_batang by no_lhp; billing disimpan ke t_dr_psdh per
+# id_barcode batang LHP (nomor_elhp = no_lhp).
+
+@bp_laporan.route("/psdh/lhp-list")
+@jwt_required()
+def psdh_lhp_list():
+    """Daftar No. LHP utk dropdown input PSDH/DR (+status billing)."""
+    rows=query("""
+        SELECT l.no_lhp,
+               MIN(l.tanggal_lhp) AS tanggal_lhp,
+               COUNT(*) AS batang,
+               ROUND(SUM(l.volume_m3)::numeric,4)::float AS volume_m3,
+               CASE WHEN MAX(d.ntpn_psdh) IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_psdh,
+               CASE WHEN MAX(d.ntpn_dr)   IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_dr
+        FROM t_lhp_batang l
+        LEFT JOIN t_dr_psdh d ON d.id_barcode_ref=l.id_barcode
+        WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID'
+        GROUP BY l.no_lhp
+        ORDER BY MIN(l.tanggal_lhp) DESC NULLS LAST, l.no_lhp DESC
+        LIMIT 500
+    """)
+    return jsonify(rows)
+
+@bp_laporan.route("/psdh/lhp-detail")
+@jwt_required()
+def psdh_lhp_detail():
+    """Rekap estimasi PSDH/DR satu LHP: group per jenis×sortimen, tarif master.
+    no_lhp via query param (mengandung '/')."""
+    no_lhp=(request.args.get("no_lhp") or "").strip()
+    if not no_lhp: return jsonify({"error":"no_lhp wajib"}),400
+    _sort_expr=sql_sortimen_expr("l.diameter_rata_cm")
+    rows=query(f"""
+        SELECT l.jenis, l.kelompok_jenis, ({_sort_expr}) AS sortimen,
+               MIN(l.tanggal_lhp) AS tanggal_lhp,
+               COUNT(*) AS jumlah_batang,
+               ROUND(SUM(l.volume_m3)::numeric,4)::float AS volume_m3
+        FROM t_lhp_batang l
+        WHERE l.no_lhp=%s AND l.status_baris <> 'VOID'
+        GROUP BY l.jenis, l.kelompok_jenis, ({_sort_expr})
+        ORDER BY l.kelompok_jenis, l.jenis
+    """,(no_lhp,))
+    if not rows: return jsonify({"error":"No. LHP tidak ditemukan"}),404
+
+    bayar=query("""
+        SELECT MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
+               MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
+               MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
+        FROM t_dr_psdh d
+        WHERE d.id_barcode_ref IN (SELECT id_barcode FROM t_lhp_batang
+                                   WHERE no_lhp=%s AND id_barcode IS NOT NULL)
+    """,(no_lhp,),one=True) or {}
+
+    pick=_tarif_picker()
+    unverified_kj=set()
+    for r in rows:
+        tgl=r.get("tanggal_lhp")
+        _apply_tarif(r, float(r.get("volume_m3") or 0), r.get("jenis"),
+                     r.get("sortimen") or "KB", tgl.year if tgl else None,
+                     pick, unverified_kj)
+    return jsonify({
+        "no_lhp": no_lhp,
+        "rows": rows,
+        "billing": bayar,
+        "summary": {
+            "jumlah_batang": sum(r["jumlah_batang"] for r in rows),
+            "total_volume": round(sum(float(r["volume_m3"] or 0) for r in rows),4),
+            "estimasi_psdh": sum(r["estimasi_psdh_idr"] for r in rows),
+            "estimasi_dr":   sum(r["estimasi_dr_idr"] for r in rows),
+            "status_psdh": "Bayar" if bayar.get("ntpn_psdh") else "Belum",
+            "status_dr":   "Bayar" if bayar.get("ntpn_dr") else "Belum",
+            "tarif_unverified_kelompok": sorted(unverified_kj),
+        },
+    })
+
+@bp_laporan.route("/psdh/input-lhp", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def input_psdh_lhp():
+    """Simpan billing/NTPN PSDH-DR utk seluruh batang satu LHP (pola input_psdh)."""
+    d=request.get_json() or {}
+    no_lhp=(d.get("no_lhp") or "").strip()
+    if not no_lhp: return jsonify({"error":"no_lhp wajib"}),400
+    barcodes=query("""SELECT id_barcode FROM t_lhp_batang
+                      WHERE no_lhp=%s AND status_baris <> 'VOID' AND id_barcode IS NOT NULL""",
+                   (no_lhp,))
+    if not barcodes: return jsonify({"error":"No. LHP tidak ditemukan / tanpa barcode"}),404
+    updated=0
+    for b in barcodes:
+        if query("SELECT id FROM t_dr_psdh WHERE id_barcode_ref=%s",(b["id_barcode"],),one=True):
+            execute("""UPDATE t_dr_psdh SET kode_billing_psdh=%s,ntpn_psdh=%s,tanggal_psdh=%s,
+                       kode_billing_dr=%s,ntpn_dr=%s,tanggal_dr=%s,nomor_elhp=%s
+                       WHERE id_barcode_ref=%s""",
+                    (d.get("kode_billing_psdh"),d.get("ntpn_psdh"),d.get("tanggal_psdh"),
+                     d.get("kode_billing_dr"),d.get("ntpn_dr"),d.get("tanggal_dr"),
+                     no_lhp,b["id_barcode"]))
+        else:
+            execute("""INSERT INTO t_dr_psdh(kode_billing_psdh,ntpn_psdh,tanggal_psdh,
+                       kode_billing_dr,ntpn_dr,tanggal_dr,nomor_elhp,id_barcode_ref)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (d.get("kode_billing_psdh"),d.get("ntpn_psdh"),d.get("tanggal_psdh"),
+                     d.get("kode_billing_dr"),d.get("ntpn_dr"),d.get("tanggal_dr"),
+                     no_lhp,b["id_barcode"]))
+        updated+=1
+    return jsonify({"ok":True,"no_lhp":no_lhp,"updated":updated})
 
 # Rekap Penjualan — daftar pembeli
 @bp_laporan.route("/rekap-penjualan/pembeli")

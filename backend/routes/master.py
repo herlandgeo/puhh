@@ -228,6 +228,217 @@ def sync_jenis_dari_pengukuran():
 
 
 # ─────────────────────────────────────────────────────
+# TARIF PSDH/DR (per jenis × sortimen × tahun)
+# ─────────────────────────────────────────────────────
+_SORTIMEN_OK = ("KB", "KBS", "KBK")   # KB = KBB (Kayu Bulat Besar)
+
+@bp_master.route("/tarif-psdh", methods=["GET"])
+@jwt_required()
+def list_tarif_psdh():
+    tahun = request.args.get("tahun", "")
+    where, params = ["1=1"], []
+    if tahun:
+        where.append("t.tahun_berlaku=%s"); params.append(int(tahun))
+    rows = query(f"""
+        SELECT t.id, t.kode_jenis, j.nama_jenis, j.kelompok,
+               t.sortimen, t.tahun_berlaku,
+               t.psdh_rp::float AS psdh_rp, t.dr_nilai::float AS dr_nilai,
+               t.dr_mata_uang, t.kurs_usd::float AS kurs_usd, t.keterangan, t.updated_at
+        FROM m_tarif_psdh_dr t
+        JOIN m_jenis_kayu j ON j.kode_jenis=t.kode_jenis
+        WHERE {' AND '.join(where)}
+        ORDER BY j.kelompok, j.nama_jenis, t.tahun_berlaku DESC,
+                 CASE t.sortimen WHEN 'KB' THEN 1 WHEN 'KBS' THEN 2 ELSE 3 END
+    """, params)
+    return jsonify(rows)
+
+@bp_master.route("/tarif-psdh", methods=["POST"])
+@jwt_required()
+@role_required("admin")
+def upsert_tarif_psdh():
+    """Upsert per (kode_jenis, sortimen, tahun_berlaku) — simpan atau update."""
+    d = request.get_json() or {}
+    kode = (d.get("kode_jenis") or "").strip()
+    sortimen = (d.get("sortimen") or "").strip().upper()
+    if not kode:
+        return jsonify({"error":"Jenis wajib dipilih"}), 400
+    if sortimen not in _SORTIMEN_OK:
+        return jsonify({"error":"Sortimen harus KB/KBS/KBK"}), 400
+    try:
+        tahun = int(d.get("tahun_berlaku"))
+    except (TypeError, ValueError):
+        return jsonify({"error":"Tahun berlaku wajib angka"}), 400
+    if not query("SELECT 1 FROM m_jenis_kayu WHERE kode_jenis=%s",(kode,),one=True):
+        return jsonify({"error":"Jenis tidak ditemukan"}), 400
+    mata = (d.get("dr_mata_uang") or "IDR").strip().upper()
+    if mata not in ("IDR","USD"): mata = "IDR"
+
+    def _num(k, default=None):
+        v = d.get(k)
+        if v in (None, ""): return default
+        try: return float(v)
+        except (TypeError, ValueError): return default
+
+    r = execute_returning("""
+        INSERT INTO m_tarif_psdh_dr
+            (kode_jenis, sortimen, tahun_berlaku, psdh_rp, dr_nilai,
+             dr_mata_uang, kurs_usd, keterangan, updated_at)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,NOW())
+        ON CONFLICT (kode_jenis, sortimen, tahun_berlaku) DO UPDATE SET
+            psdh_rp=EXCLUDED.psdh_rp, dr_nilai=EXCLUDED.dr_nilai,
+            dr_mata_uang=EXCLUDED.dr_mata_uang, kurs_usd=EXCLUDED.kurs_usd,
+            keterangan=EXCLUDED.keterangan, updated_at=NOW()
+        RETURNING id
+    """, (kode, sortimen, tahun, _num("psdh_rp",0), _num("dr_nilai",0),
+          mata, _num("kurs_usd"), (d.get("keterangan") or "").strip() or None))
+    return jsonify({"ok":True,"id":r["id"]}), 201
+
+@bp_master.route("/tarif-psdh/<int:tid>", methods=["DELETE"])
+@jwt_required()
+@role_required("admin")
+def delete_tarif_psdh(tid):
+    n = execute("DELETE FROM m_tarif_psdh_dr WHERE id=%s", (tid,))
+    if not n:
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    return jsonify({"ok":True})
+
+@bp_master.route("/tarif-psdh/template", methods=["GET"])
+@jwt_required()
+def template_tarif_psdh():
+    """Template Excel input tarif — prefill semua jenis aktif × 3 sortimen, tarif kosong."""
+    import io
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    tahun = request.args.get("tahun") or datetime.date.today().year
+    jenis = query("SELECT kode_jenis,nama_jenis,kelompok FROM m_jenis_kayu "
+                  "WHERE status='Aktif' ORDER BY kelompok,nama_jenis")
+
+    NAVY = "1E3A5F"
+    thin = Side(style="thin", color="C0C0C0")
+    bd   = Border(left=thin, right=thin, top=thin, bottom=thin)
+    wb = Workbook(); ws = wb.active; ws.title = "Tarif PSDH DR"
+
+    ws["A1"] = "TEMPLATE TARIF PSDH / DR — per Jenis × Sortimen × Tahun"
+    ws["A1"].font = Font(bold=True, size=12, color=NAVY, name="DIN Light")
+    ws["A2"] = ("Isi kolom PSDH (Rp/m³) dan DR Nilai. DR Mata Uang: IDR (2025+) atau USD (data lama, isi Kurs). "
+                "Baris dengan PSDH & DR kosong dilewati saat upload. Jangan ubah kolom Kode Jenis & Sortimen.")
+    ws["A2"].font = Font(size=9, italic=True, color="666666", name="DIN Light")
+
+    headers = ["Kode Jenis","Nama Jenis","Kelompok","Sortimen","Tahun Berlaku",
+               "PSDH (Rp/m3)","DR Nilai","DR Mata Uang","Kurs USD","Keterangan"]
+    HR = 4
+    for ci, h in enumerate(headers, 1):
+        c = ws.cell(row=HR, column=ci, value=h)
+        c.font = Font(bold=True, color="FFFFFF", size=10, name="DIN Light")
+        c.fill = PatternFill("solid", fgColor=NAVY)
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = bd
+
+    rn = HR
+    for j in jenis:
+        for s in _SORTIMEN_OK:
+            rn += 1
+            vals = [j["kode_jenis"], j["nama_jenis"], j["kelompok"], s, int(tahun),
+                    None, None, "IDR", None, None]
+            for ci, v in enumerate(vals, 1):
+                c = ws.cell(row=rn, column=ci, value=v)
+                c.font = Font(size=9, name="DIN Light"); c.border = bd
+
+    if rn > HR:
+        dv_s = DataValidation(type="list", formula1='"KB,KBS,KBK"', allow_blank=False)
+        dv_m = DataValidation(type="list", formula1='"IDR,USD"', allow_blank=True)
+        ws.add_data_validation(dv_s); ws.add_data_validation(dv_m)
+        dv_s.add(f"D{HR+1}:D{rn}"); dv_m.add(f"H{HR+1}:H{rn}")
+
+    for col, w in zip("ABCDEFGHIJ", [11,22,10,10,12,14,12,13,10,24]):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = f"A{HR+1}"
+
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name=f"Template_Tarif_PSDH_DR_{tahun}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+@bp_master.route("/tarif-psdh/upload", methods=["POST"])
+@jwt_required()
+@role_required("admin")
+def upload_tarif_psdh():
+    """Upload Excel template tarif → upsert per (kode_jenis, sortimen, tahun)."""
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error":"File tidak ditemukan"}), 400
+    import openpyxl
+    try:
+        wb = openpyxl.load_workbook(f, data_only=True)
+    except Exception:
+        logger.warning("Upload tarif: file bukan Excel valid", exc_info=True)
+        return jsonify({"error":"File bukan Excel (.xlsx) valid"}), 400
+    ws = wb.active
+
+    # Cari baris header (kolom A = 'Kode Jenis').
+    header_row = None
+    for r in range(1, min(ws.max_row, 10) + 1):
+        if str(ws.cell(row=r, column=1).value or "").strip().lower().startswith("kode"):
+            header_row = r; break
+    if header_row is None:
+        return jsonify({"error":"Header 'Kode Jenis' tidak ditemukan (pakai template)"}), 400
+
+    kode_ok = {j["kode_jenis"]: True for j in query("SELECT kode_jenis FROM m_jenis_kayu")}
+    nama2kode = {(j["nama_jenis"] or "").strip().lower(): j["kode_jenis"]
+                 for j in query("SELECT kode_jenis,nama_jenis FROM m_jenis_kayu")}
+
+    def _f(v):
+        if v in (None, ""): return None
+        try: return float(v)
+        except (TypeError, ValueError): return None
+
+    saved, skipped, errors = 0, 0, []
+    for r in range(header_row + 1, ws.max_row + 1):
+        kode = str(ws.cell(row=r, column=1).value or "").strip()
+        nama = str(ws.cell(row=r, column=2).value or "").strip()
+        sortimen = str(ws.cell(row=r, column=4).value or "").strip().upper()
+        tahun_v  = ws.cell(row=r, column=5).value
+        psdh  = _f(ws.cell(row=r, column=6).value)
+        dr    = _f(ws.cell(row=r, column=7).value)
+        mata  = str(ws.cell(row=r, column=8).value or "IDR").strip().upper()
+        kurs  = _f(ws.cell(row=r, column=9).value)
+        ket   = str(ws.cell(row=r, column=10).value or "").strip() or None
+
+        if not kode and not nama:
+            continue                      # baris kosong
+        if psdh is None and dr is None:
+            skipped += 1; continue        # belum diisi — lewati
+        if not kode:
+            kode = nama2kode.get(nama.lower(), "")
+        if kode not in kode_ok:
+            errors.append({"row": r, "error": f"Jenis '{kode or nama}' tidak ada di master"}); continue
+        if sortimen not in _SORTIMEN_OK:
+            errors.append({"row": r, "error": f"Sortimen '{sortimen}' tidak valid (KB/KBS/KBK)"}); continue
+        try:
+            tahun = int(float(tahun_v))
+        except (TypeError, ValueError):
+            errors.append({"row": r, "error": "Tahun berlaku tidak valid"}); continue
+        if mata not in ("IDR","USD"): mata = "IDR"
+
+        execute("""
+            INSERT INTO m_tarif_psdh_dr
+                (kode_jenis, sortimen, tahun_berlaku, psdh_rp, dr_nilai,
+                 dr_mata_uang, kurs_usd, keterangan, updated_at)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,NOW())
+            ON CONFLICT (kode_jenis, sortimen, tahun_berlaku) DO UPDATE SET
+                psdh_rp=EXCLUDED.psdh_rp, dr_nilai=EXCLUDED.dr_nilai,
+                dr_mata_uang=EXCLUDED.dr_mata_uang, kurs_usd=EXCLUDED.kurs_usd,
+                keterangan=EXCLUDED.keterangan, updated_at=NOW()
+        """, (kode, sortimen, tahun, psdh or 0, dr or 0, mata, kurs, ket))
+        saved += 1
+
+    return jsonify({"ok": True, "tersimpan": saved, "dilewati": skipped, "errors": errors})
+
+
+# ─────────────────────────────────────────────────────
 # TPK
 # ─────────────────────────────────────────────────────
 @bp_master.route("/tpk", methods=["GET"])

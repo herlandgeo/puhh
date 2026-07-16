@@ -260,27 +260,35 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
     """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
 
     # ── 4. Masuk Bucking ────────────────────────────────────────────────────
-    #   Pcs   : jumlah potongan − jumlah batang induk   (net pecahan baru)
-    #   Volume: vol total potongan − vol LHP induk      (negatif = susut bucking)
-    #   Efek di formula Excel: SA + LHP + Bucking(−) − Jual = Stock Akhir balance
+    #   UNION approach: potongan masuk di kelas_diam potongan (+), batang induk keluar di
+    #   kelas_diam induk (−). Sama persis dengan lmkb_service.py agar UI = Excel.
+    bck_params = (tgl_awal, tpk_val, tgl_awal, tpk_val) if tpk_val else (tgl_awal, tgl_awal)
     d_bck = _to_dict(query(f"""
-        SELECT l.kelompok_jenis,
-               ({_DIAM_LOG}) AS kelas_diam,
-               (SUM(b_agg.n_potong) - COUNT(l.id_kayu))                          AS batang,
-               ROUND((SUM(b_agg.vol_potong) - SUM(l.volume_m3))::numeric, 4)     AS volume
-        FROM t_lhp_batang l
-        JOIN (
-            SELECT b.id_batang_induk,
-                   COUNT(*)         AS n_potong,
-                   SUM(b.volume_m3) AS vol_potong
+        SELECT kelompok_jenis, kelas_diam,
+               SUM(batang) AS batang,
+               ROUND(SUM(volume)::numeric, 4) AS volume
+        FROM (
+            SELECT l.kelompok_jenis, ({_DIAM_BCK}) AS kelas_diam,
+                   1           AS batang,
+                   b.volume_m3 AS volume
             FROM t_bucking b
+            JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
             WHERE DATE_TRUNC('month', b.tanggal_bucking) = DATE_TRUNC('month', %s::date)
-            GROUP BY b.id_batang_induk
-        ) b_agg ON b_agg.id_batang_induk = l.id_kayu
-        WHERE 1=1
-          {tpk_cond}
-        GROUP BY l.kelompok_jenis, kelas_diam
-    """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
+              {tpk_cond}
+            UNION ALL
+            SELECT l.kelompok_jenis, ({_DIAM_LOG}) AS kelas_diam,
+                   -1            AS batang,
+                   -l.volume_m3  AS volume
+            FROM t_lhp_batang l
+            WHERE EXISTS (
+                SELECT 1 FROM t_bucking b2
+                WHERE b2.id_batang_induk = l.id_kayu
+                  AND DATE_TRUNC('month', b2.tanggal_bucking) = DATE_TRUNC('month', %s::date)
+            )
+              {tpk_cond}
+        ) sub
+        GROUP BY kelompok_jenis, kelas_diam
+    """, bck_params))
 
     # ── 5. Keluar Penjualan — log biasa (is_bucking=FALSE, non-IUI) ─
     jual_log = _to_dict(query(f"""
@@ -354,16 +362,13 @@ def _nomor_lmksm(bulan: int, tahun: int, kode_tpk: str, no_urut: int = None) -> 
 
 
 def _query_stapel(tahun: int, bulan: int):
-    """Return (d_sa, d_masuk, d_jual) — dict {jenis_group: volume_m3}."""
-    tgl_awal = f"{tahun}-{bulan:02d}-01"
-    _JENIS_SM = """
-        CASE
-            WHEN COALESCE(kelompok_jenis, jenis) ILIKE '%%meranti%%' THEN 'Meranti'
-            WHEN COALESCE(kelompok_jenis, jenis) IN ('RC','Rimba Campuran')
-              OR COALESCE(kelompok_jenis, jenis) ILIKE '%%rimba%%' THEN 'Rimba Campuran'
-            ELSE 'Kayu Indah'
-        END
+    """Return (d_sa, d_masuk, d_jual) — dict {jenis_group: volume_m3}.
+
+    SA dan masuk dari t_stapel_meter_lhp (SUDAH masuk LHP), bukan t_stapel_meter
+    (pengukuran lapangan). t_stapel_meter_lhp tidak punya kolom jenis → semua
+    volume diperlakukan Rimba Campuran (data existing seluruhnya RC).
     """
+    tgl_awal = f"{tahun}-{bulan:02d}-01"
     _JENIS_JUAL = """
         CASE
             WHEN jenis ILIKE '%%meranti%%' THEN 'Meranti'
@@ -371,13 +376,13 @@ def _query_stapel(tahun: int, bulan: int):
             ELSE 'Kayu Indah'
         END
     """
-    sa_in = query(f"""
-        SELECT ({_JENIS_SM}) AS grp,
-               ROUND(SUM(volume_konversi)::numeric, 2) AS volume
-        FROM t_stapel_meter
+    # SA = LHP stapel sebelum bulan ini (tidak ada jenis → semua RC)
+    sa_lhp = query("""
+        SELECT ROUND(SUM(total_volume)::numeric, 2) AS volume
+        FROM t_stapel_meter_lhp
         WHERE tanggal < %s::date
-        GROUP BY grp
-    """, (tgl_awal,))
+    """, (tgl_awal,), one=True)
+
     sa_out = query(f"""
         SELECT ({_JENIS_JUAL}) AS grp,
                ROUND(SUM(volume)::numeric, 2) AS volume
@@ -385,13 +390,14 @@ def _query_stapel(tahun: int, bulan: int):
         WHERE tanggal < %s::date
         GROUP BY grp
     """, (tgl_awal,))
-    masuk = query(f"""
-        SELECT ({_JENIS_SM}) AS grp,
-               ROUND(SUM(volume_konversi)::numeric, 2) AS volume
-        FROM t_stapel_meter
+
+    # Masuk LHP bulan ini (dari t_stapel_meter_lhp, bukan pengukuran)
+    masuk_lhp = query("""
+        SELECT ROUND(SUM(total_volume)::numeric, 2) AS volume
+        FROM t_stapel_meter_lhp
         WHERE DATE_TRUNC('month', tanggal) = DATE_TRUNC('month', %s::date)
-        GROUP BY grp
-    """, (tgl_awal,))
+    """, (tgl_awal,), one=True)
+
     jual = query(f"""
         SELECT ({_JENIS_JUAL}) AS grp,
                ROUND(SUM(volume)::numeric, 2) AS volume
@@ -402,12 +408,20 @@ def _query_stapel(tahun: int, bulan: int):
 
     def _d(rows):
         return {r["grp"]: float(r["volume"] or 0) for r in rows}
-    d_sa_in, d_sa_out = _d(sa_in), _d(sa_out)
-    # SA net = masuk sebelumnya − jual sebelumnya (per kelompok)
-    d_sa = {}
-    for g in set(d_sa_in) | set(d_sa_out):
-        d_sa[g] = round(d_sa_in.get(g, 0.0) - d_sa_out.get(g, 0.0), 2)
-    return d_sa, _d(masuk), _d(jual)
+
+    sa_lhp_total = float((sa_lhp or {}).get("volume") or 0)
+    masuk_total  = float((masuk_lhp or {}).get("volume") or 0)
+    d_sa_out     = _d(sa_out)
+
+    # SA net per kelompok; LHP masuk semua ke RC
+    sa_rc = round(sa_lhp_total - d_sa_out.get("Rimba Campuran", 0.0), 2)
+    d_sa  = {
+        "Meranti":        -round(d_sa_out.get("Meranti",    0.0), 2),
+        "Rimba Campuran": sa_rc,
+        "Kayu Indah":     -round(d_sa_out.get("Kayu Indah", 0.0), 2),
+    }
+    d_masuk = {"Meranti": 0.0, "Rimba Campuran": masuk_total, "Kayu Indah": 0.0}
+    return d_sa, d_masuk, _d(jual)
 
 
 # ── Main ────────────────────────────────────────────────────────────────

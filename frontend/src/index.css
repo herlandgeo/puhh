@@ -283,7 +283,9 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
 .badge-gray   { background: var(--c-surface3);   color: var(--c-text2);   border: 1px solid var(--c-border); }
 
 /* ── Page transition ── */
-.page-enter { animation: fadeSlideUp 0.28s cubic-bezier(.2,.7,.2,1) both; }
+/* Tanpa fill-mode 'both': transform yang tertahan membuat ancestor jadi containing
+   block utk position:fixed → modal ter-anchor ke halaman (bukan viewport). */
+.page-enter { animation: fadeSlideUp 0.28s cubic-bezier(.2,.7,.2,1); }
 @keyframes fadeSlideUp {
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: translateY(0); }

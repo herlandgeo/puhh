@@ -1045,6 +1045,7 @@ function TabPSDH() {
   const [loading, setLoading] = useState(true)
   const [filter,  setFilter]  = useState({ status: '' })
   const [modal,   setModal]   = useState(null)
+  const [lhpModal, setLhpModal] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -1097,9 +1098,16 @@ function TabPSDH() {
             {s||'Semua'}
           </button>
         ))}
-        <button className="btn btn-secondary btn-sm ml-auto" onClick={load} disabled={loading}>
-          <RefreshCw size={13} className={loading?'animate-spin':''}/> Muat
-        </button>
+        <div className="ml-auto flex gap-2">
+          {hasRole('operator') && (
+            <button className="btn btn-primary btn-sm" onClick={() => setLhpModal(true)}>
+              <Receipt size={13}/> Input per LHP
+            </button>
+          )}
+          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+            <RefreshCw size={13} className={loading?'animate-spin':''}/> Muat
+          </button>
+        </div>
       </div>
 
       <div className="card overflow-hidden">
@@ -1162,7 +1170,180 @@ function TabPSDH() {
 
       {modal && <InputPSDHModal no_skshhk={modal}
                   onClose={()=>setModal(null)} onSaved={()=>{setModal(null);load()}} />}
+      {lhpModal && <InputLHPModal
+                  onClose={()=>setLhpModal(false)} onSaved={()=>{setLhpModal(false);load()}} />}
     </div>
+  )
+}
+
+function InputLHPModal({ onClose, onSaved }) {
+  const [lhpList, setLhpList] = useState([])
+  const [noLhp,   setNoLhp]   = useState('')
+  const [detail,  setDetail]  = useState(null)
+  const [loadingDetail, setLoadingDetail] = useState(false)
+  const [saving,  setSaving]  = useState(false)
+  const [form, setForm] = useState({
+    kode_billing_psdh:'', ntpn_psdh:'', tanggal_psdh:'',
+    kode_billing_dr:'',   ntpn_dr:'',   tanggal_dr:'',
+  })
+
+  useEffect(() => {
+    api.get('/laporan/psdh/lhp-list').then(r => setLhpList(r.data)).catch(() => {})
+  }, [])
+
+  const pickLhp = async (no) => {
+    setNoLhp(no); setDetail(null)
+    if (!no) return
+    setLoadingDetail(true)
+    try {
+      const { data } = await api.get('/laporan/psdh/lhp-detail', { params: { no_lhp: no } })
+      setDetail(data)
+      const b = data.billing || {}
+      setForm({
+        kode_billing_psdh: b.kode_billing_psdh || '', ntpn_psdh: b.ntpn_psdh || '',
+        tanggal_psdh: b.tanggal_psdh ? String(b.tanggal_psdh).slice(0,10) : '',
+        kode_billing_dr: b.kode_billing_dr || '', ntpn_dr: b.ntpn_dr || '',
+        tanggal_dr: b.tanggal_dr ? String(b.tanggal_dr).slice(0,10) : '',
+      })
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memuat detail LHP') }
+    finally { setLoadingDetail(false) }
+  }
+
+  const handleSave = async () => {
+    if (!noLhp) return toast.error('Pilih No. LHP dulu')
+    setSaving(true)
+    try {
+      const { data } = await api.post('/laporan/psdh/input-lhp', { no_lhp: noLhp, ...form })
+      toast.success(`PSDH/DR tersimpan untuk ${data.updated} batang LHP`)
+      onSaved()
+    } catch(e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
+    finally { setSaving(false) }
+  }
+
+  const s = detail?.summary
+  return (
+    <Modal open title="Input PSDH/DR per No. LHP" onClose={onClose} width="max-w-5xl">
+      <div className="space-y-3">
+        <Field label="No. LHP *">
+          <select className="input font-mono text-sm" value={noLhp} onChange={e => pickLhp(e.target.value)}>
+            <option value="">— Pilih No. LHP — (data batang, volume & estimasi ditarik otomatis)</option>
+            {lhpList.map(l => (
+              <option key={l.no_lhp} value={l.no_lhp}>
+                {l.no_lhp} · {l.batang} btg · {fmtVol(l.volume_m3)} m³ · PSDH {l.status_psdh}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {loadingDetail && <div className="flex justify-center py-4"><Spinner/></div>}
+
+        {detail && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Kiri — rekap estimasi (scroll internal bila grup banyak) */}
+            <div className="space-y-2">
+              <div className="border border-[var(--c-border)] rounded overflow-hidden">
+                <div className="overflow-y-auto max-h-[32vh] overflow-x-auto">
+                  <table className="tbl">
+                    <thead className="sticky top-0" style={{ background:'var(--c-surface2)' }}>
+                      <tr>
+                        <th>Jenis</th><th>Srt</th><th className="num">Btg</th>
+                        <th className="num">Vol (m³)</th><th className="num">Est. PSDH</th><th className="num">Est. DR</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.rows.map((r,i) => (
+                        <tr key={i}>
+                          <td className="text-xs">
+                            {r.jenis}
+                            {r.tarif_source !== 'master' && (
+                              <span className="ml-1 text-amber-400" title="Tarif master belum diisi utk jenis/sortimen ini — pakai estimasi fallback">*</span>
+                            )}
+                          </td>
+                          <td className="text-xs font-mono">{r.sortimen}</td>
+                          <td className="num font-mono text-xs">{r.jumlah_batang}</td>
+                          <td className="num font-mono text-xs">{fmtVol(r.volume_m3)}</td>
+                          <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh_idr)}</td>
+                          <td className="num font-mono text-xs">{fmtRp(r.estimasi_dr_idr)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <table className="tbl">
+                  <tbody>
+                    <tr className="font-bold" style={{ background:'var(--c-surface2)' }}>
+                      <td className="text-xs">TOTAL · {s.jumlah_batang} btg</td>
+                      <td className="num font-mono text-xs">{fmtVol(s.total_volume)} m³</td>
+                      <td className="num font-mono text-xs">{fmtRp(s.estimasi_psdh)}</td>
+                      <td className="num font-mono text-xs">{fmtRp(s.estimasi_dr)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              {detail.rows.some(r => r.tarif_source !== 'master') && (
+                <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded p-2">
+                  ⚠ Baris bertanda <b>*</b> memakai tarif fallback — tarif master (Master → Tarif PSDH/DR)
+                  belum diisi utk jenis × sortimen × tahun tsb. Isi master agar estimasi pakai tarif resmi.
+                </div>
+              )}
+              {s.tarif_unverified_kelompok?.length > 0 && (
+                <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded p-2">
+                  ⚠ Tarif belum terverifikasi utk: {s.tarif_unverified_kelompok.join(', ')} — estimasi pakai fallback.
+                </div>
+              )}
+            </div>
+
+            {/* Kanan — form billing PSDH + DR (kompak, 3 field sebaris) */}
+            <div className="space-y-2">
+              <div>
+                <div className="text-xs font-semibold text-green-400 mb-1 uppercase tracking-wider">PSDH</div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Field label="Kode Billing">
+                    <input className="input font-mono text-xs" value={form.kode_billing_psdh}
+                      onChange={e=>setForm(f=>({...f,kode_billing_psdh:e.target.value}))} />
+                  </Field>
+                  <Field label="NTPN">
+                    <input className="input font-mono text-xs" value={form.ntpn_psdh}
+                      onChange={e=>setForm(f=>({...f,ntpn_psdh:e.target.value}))} />
+                  </Field>
+                  <Field label="Tgl Bayar">
+                    <input type="date" className="input text-xs" value={form.tanggal_psdh}
+                      onChange={e=>setForm(f=>({...f,tanggal_psdh:e.target.value}))} />
+                  </Field>
+                </div>
+              </div>
+              <div className="border-t border-[var(--c-border)] pt-2">
+                <div className="text-xs font-semibold text-amber-400 mb-1 uppercase tracking-wider">Dana Reboisasi (DR)</div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Field label="Kode Billing">
+                    <input className="input font-mono text-xs" value={form.kode_billing_dr}
+                      onChange={e=>setForm(f=>({...f,kode_billing_dr:e.target.value}))} />
+                  </Field>
+                  <Field label="NTPN">
+                    <input className="input font-mono text-xs" value={form.ntpn_dr}
+                      onChange={e=>setForm(f=>({...f,ntpn_dr:e.target.value}))} />
+                  </Field>
+                  <Field label="Tgl Bayar">
+                    <input type="date" className="input text-xs" value={form.tanggal_dr}
+                      onChange={e=>setForm(f=>({...f,tanggal_dr:e.target.value}))} />
+                  </Field>
+                </div>
+              </div>
+              <div className="text-[11px] text-[var(--c-text2)]">
+                Billing/NTPN tersimpan ke semua batang LHP ini.
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 pt-1 border-t border-[var(--c-border)]">
+          <button className="btn btn-secondary" onClick={onClose}>Batal</button>
+          <button className="btn btn-primary" onClick={handleSave} disabled={saving || !detail}>
+            {saving ? <><Spinner size={14}/> Menyimpan…</> : 'Simpan PSDH/DR'}
+          </button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 

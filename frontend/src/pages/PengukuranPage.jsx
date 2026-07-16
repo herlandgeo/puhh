@@ -1667,6 +1667,18 @@ export default function PengukuranPage() {
     fetchData()
   }
 
+  const handleExport = async () => {
+    try {
+      const res = await api.get('/pengukuran/export', { params: filters, responseType: 'blob' })
+      const url = URL.createObjectURL(new Blob([res.data]))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `daftar_kayu_pengukuran_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal export Excel') }
+  }
+
   const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
 
   return (
@@ -1859,7 +1871,12 @@ export default function PengukuranPage() {
               <span className="text-xs font-semibold" style={{ color:'var(--c-text2)' }}>
                 {loading ? 'Memuat…' : `${fmt(total)} data`}
               </span>
-              <span className="text-xs" style={{ color:'var(--c-text3)' }}>Hal {page}/{pages}</span>
+              <div className="flex items-center gap-3">
+                <button onClick={handleExport} className="btn btn-secondary btn-sm">
+                  <Download size={13}/> Export Excel
+                </button>
+                <span className="text-xs" style={{ color:'var(--c-text3)' }}>Hal {page}/{pages}</span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">

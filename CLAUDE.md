@@ -103,9 +103,13 @@ Start-Process explorer
 `m_user` (roles: superadmin/admin/operator/viewer) · `m_blok_rkt` · `m_jenis_kayu` (Meranti/RC/KI) · `m_petugas` (jenis: ganisph/pimpinan/petugas, field: no_reg) · `m_pembeli` · `m_kontraktor` · `m_tpk` · `m_customer` (+ PO + lokasi) · `m_wa_config` · `m_app_config`
 
 ### Transaksi (`t_*`)
-`t_lhc` · `t_lhc_pengukuran` · `t_lhp_batang` · `t_bucking` · `t_penjualan` · `t_berita_acara` · `t_lmkb` · `t_stapel_meter` · `t_stapel_meter_lhp` · `t_penjualan_stapel` · `t_scan_log` · `t_penarikan_kayu` · `t_produksi_olahan` · `audit_log`
+`t_lhc` · `t_lhc_pengukuran` · `t_lhp_batang` · `t_bucking` · `t_penjualan` · `t_berita_acara` · `t_lmkb` · `t_stapel_meter` · `t_stapel_meter_lhp` · `t_penjualan_stapel` · `t_scan_log` · `t_penarikan_kayu` · `t_produksi` · `t_produksi_bahan` · `t_produksi_hasil` · `t_penjualan_olahan` · `t_produksi_olahan` (legacy) · `audit_log`
 
-> **`t_produksi_olahan`** (Portal Industri, migration 0012): produksi kayu olahan yang di-input akun role `industri`. `jenis_produksi` ∈ `gergajian`/`chipper`/`serpih`. Bahan baku di-link ke `no_skshhk` kayu masuk (opsional). `industri_nama` = scope stamp (= `INDUSTRI_NAMA`) — semua query filter kolom ini. Kolom gergajian: `jenis_kayu`, `tebal_cm`, `lebar_cm`, `panjang_m`, `jumlah_keping`; chipper/serpih: `berat_ton` (BDMT) + `volume_olahan_m3` (m³ curah). `rendemen` % = `volume_olahan_m3 / bahan_baku_m3 * 100`, dihitung backend saat insert. Gergajian vol auto = `(tebal_cm/100)*(lebar_cm/100)*panjang_m*jumlah_keping`.
+> **Produksi olahan Portal Industri — flow header/detail (migration 0013):** `t_produksi` (header 1 event: `jenis_produksi` ∈ `gergajian`/`chipper`/`serpih`, `tanggal`) · `t_produksi_bahan` (batang bahan baku dikonsumsi, 1 baris/batang; `id_kayu` = `t_penjualan.id_kayu` yang masuk industri; `UNIQUE(industri_nama,id_kayu,is_bucking)` → **habis sekali pakai**) · `t_produksi_hasil` (set ukuran output, banyak baris/produksi; gergajian: `kelompok_jenis`/`jenis_kayu`/`tebal_cm`/`lebar_cm`/`panjang_m`/`jumlah_keping`, chipper/serpih: `volume_olahan_m3`+`berat_ton`). Semua di-scope `industri_nama`=`INDUSTRI_NAMA`. **Rendemen dihitung on-read** = Σ hasil / Σ bahan (TIDAK disimpan). Delete header → CASCADE bebaskan batang. Gergajian vol auto = `(tebal/100)*(lebar/100)*panjang*keping`. `t_produksi_olahan` (migration 0012) = **legacy**, tak dipakai flow baru, dibiarkan non-destruktif.
+
+> **`t_penjualan_olahan`** (migration 0013): penjualan produk olahan oleh industri. FK `kode_pembeli` → `m_pembeli`. Kolom: `jenis_produksi`, `kelompok_jenis` (gergajian), `volume_m3`, `berat_ton`, `harga_satuan`, `nilai` (=vol×harga, dihitung backend). Stok produk = Σ `t_produksi_hasil.volume_olahan_m3` − Σ `t_penjualan_olahan.volume_m3` (per jenis+kelompok); POST tolak oversell.
+
+> **`m_tarif_psdh_dr`** (migration 0014): tarif PNBP per **jenis × sortimen × tahun**. Kolom: `kode_jenis` FK `m_jenis_kayu`, `sortimen` (`KB`=KBB Besar / `KBS` / `KBK`), `tahun_berlaku`, `psdh_rp`, `dr_nilai`, `dr_mata_uang` (`IDR`|`USD`), `kurs_usd`. `UNIQUE(kode_jenis,sortimen,tahun_berlaku)`. Diisi via UI Master (tab Tarif PSDH/DR). Lihat bagian TARIF di bawah.
 
 > **Kayu Stapel (3 tabel terpisah, jangan tertukar):** `t_stapel_meter` = pengukuran lapangan (volume_konversi, tumpukan); `t_stapel_meter_lhp` = yang **sudah masuk LHP** (no_lhp, total_volume — tanpa kolom jenis); `t_penjualan_stapel` = penjualan (punya `id_customer` FK + `tujuan` teks bebas + `no_po`). **Stok stapel = Σ `t_stapel_meter_lhp.total_volume` − Σ jual**, BUKAN dari `t_stapel_meter`.
 
@@ -163,7 +167,9 @@ alembic current
 | 0009 | Tag TPK Hutan KM88 |
 | 0010 | Link t_penjualan ↔ t_stapel_meter |
 | 0011 | Tambah nilai `industri` ke enum `role_user` (Portal Industri) |
-| 0012 | Tabel `t_produksi_olahan` (produksi kayu olahan Portal Industri) |
+| 0012 | Tabel `t_produksi_olahan` (produksi kayu olahan Portal Industri — legacy) |
+| 0013 | `t_produksi` + `t_produksi_bahan` + `t_produksi_hasil` + `t_penjualan_olahan` (produksi flow header/detail + penjualan produk) |
+| 0014 | `m_tarif_psdh_dr` (tarif PSDH/DR per jenis × sortimen × tahun) |
 
 > **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `alembic upgrade head`.
 
@@ -213,7 +219,9 @@ Template file dikelola via `routes/template.py` (8 managed templates, endpoint `
 - **Upload** → ganti file dari desktop Word/Excel
 - **DL** → download untuk edit manual di desktop
 
-TARIF PSDH/DR per kelompok jenis (di `routes/laporan.py` dict `TARIF`): Meranti `psdh=17920, dr_usd=16` · RC `psdh=10125, dr_usd=9`. **KI (Kayu Indah) sengaja TIDAK ada di `TARIF`** — `list_psdh()` guard fail-loud: kelompok tanpa tarif terverifikasi pakai `TARIF_FALLBACK` + tandai baris `tarif_unverified=True` + `summary.tarif_unverified_kelompok` + log warning + banner amber di frontend. Jangan isi tarif KI tebakan; KI kayu premium (tarif PSDH/DR umumnya > Meranti, bukan = RC). Isi hanya dari SK/Permendag resmi. Saat ini belum ada data/jenis KI (m_jenis_kayu cuma Meranti & RC), jadi guard belum pernah trigger.
+TARIF PSDH/DR — **sumber utama tabel master `m_tarif_psdh_dr`** (per jenis × sortimen × tahun, migration 0014), diisi via UI Master → tab Tarif PSDH/DR. `list_psdh()` di `routes/laporan.py`: group per `l.jenis` (spesies) + sortimen; lookup tarif master by `nama_jenis→kode_jenis` (LOWER match) untuk (sortimen, `tahun_berlaku ≤ tahun jual` terbaru). DR: `IDR` → `vol*dr_nilai`; `USD` (data lama, <2025) → `vol*dr_nilai*kurs_usd` (kurs null → `KURS_USD`=16000). Baris keluaran bawa `tarif_source` (`master`/`fallback`) + `estimasi_psdh_idr`/`estimasi_dr_idr`.
+
+**Fallback dict `TARIF`** (masih ada di `routes/laporan.py`) dipakai HANYA bila jenis/sortimen belum ada di master: Meranti `psdh=17920, dr_usd=16` · RC `psdh=10125, dr_usd=9`. **KI (Kayu Indah) sengaja TIDAK ada di `TARIF`** → guard fail-loud: `tarif_unverified=True` + `summary.tarif_unverified_kelompok` + log warning + banner amber. Jangan isi tarif tebakan (KI kayu premium, tarif > Meranti); isi angka resmi lewat UI master, bukan hardcode. `sql_sortimen_expr` dipakai di SELECT **dan** GROUP BY (pakai ekspresi, bukan alias — alias `sortimen` di GROUP BY error `GroupingError` di Postgres).
 
 ### Rekap Bulanan (`rekap_bulanan_service.py`) — aturan periode & konsistensi
 
@@ -335,7 +343,15 @@ Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri
 
 Akun role `industri` (mis. IUI PT. ITCI Kartika Utama) login & lihat **hanya** kayu yang masuk ke mereka (penjualan dengan pembeli industri). Endpoint `/api/industri/*`: `summary`, `penjualan` (paginated), `trend`, `skshhk/<no>/download` (DKB Excel). Semua `@industri_required()` + scope WHERE via `utils.industri.industri_where()` (parameterized LIKE keyword) — tak bisa di-bypass query param.
 
-**Tab Produksi** (tab keempat, `IndustriPortal.jsx` `TabProduksi`): akun industri **input sendiri** produksi kayu olahan (gergajian/chipper/serpih) ke `t_produksi_olahan`. Endpoint (semua `@industri_required`, scope stamp `industri_nama`): `GET /produksi/ringkasan` (agregat per jenis), `GET/POST /produksi`, `DELETE /produksi/<id>`, `GET /kayu-masuk-list` (dropdown SKSHHK bahan baku dari scope). POST validasi `no_skshhk` milik industri sebelum pakai sebagai bahan baku. Rendemen & vol olahan gergajian dihitung backend (frontend mirror utk live preview) — jangan percaya nilai kiriman client mentah. Guard `_guard_industri` di `app.py` mengizinkan semua method di prefix `/api/industri` (POST/DELETE aman).
+Tab: **Ringkasan · Kayu Masuk · Produksi · Penjualan · Rekap · Trend** (`IndustriPortal.jsx`).
+
+**Tab Produksi** (`TabProduksi`): akun industri input produksi kayu olahan (gergajian/chipper/serpih) ke tabel flow baru (`t_produksi` + `t_produksi_bahan` + `t_produksi_hasil`, migration 0013 — BUKAN `t_produksi_olahan` lama). Alur: tempel/scan **banyak ID batang** di textarea → `POST /bahan-baku/resolve` (kelompokkan per kelompok jenis; tandai invalid: *tidak ditemukan* / *sudah dipakai produksi* / *duplikat*) → tambah **banyak set ukuran** hasil → `POST /produksi` (`transaction()`, insert header+bahan+hasil; `UNIQUE` jaga habis-sekali-pakai → 409 bila batang dipakai ulang). Endpoint (semua `@industri_required`, scope `industri_nama`): `POST /bahan-baku/resolve`, `GET/POST /produksi`, `GET /produksi/<id>` (detail bahan+hasil), `DELETE /produksi/<id>` (CASCADE), `GET /produksi/ringkasan`. Volume/kelompok bahan baku diambil otoritatif dari DB (re-resolve), jangan percaya kiriman client.
+
+**Tab Penjualan** (`TabPenjualan`): jual produk olahan → `t_penjualan_olahan`. Endpoint: `GET /pembeli-list` (m_pembeli), `GET/POST /penjualan-olahan`, `DELETE /penjualan-olahan/<id>`, `GET /penjualan-olahan/ringkasan`. POST soft-check stok (produced−sold ≥ qty per jenis+kelompok) tolak oversell; `nilai` dihitung backend.
+
+**Tab Rekap** (`TabRekap`): `GET /rekap?tahun=&bulan=` → stok bahan baku per kelompok (kayu masuk − dikonsumsi) · stok produk per jenis+kelompok (produced − sold) · produksi & penjualan bulan lalu/bulan ini/s.d bulan ini.
+
+Guard `_guard_industri` di `app.py` mengizinkan semua method di prefix `/api/industri` (POST/DELETE aman).
 
 **Keamanan berlapis:**
 1. `industri` SENGAJA di luar `ROLE_LEVEL` → `role_required()`/`edit_required()` otomatis menolak (level 0).
@@ -398,7 +414,9 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 | CSRF double-submit (JWT cookie + header X-CSRF-TOKEN) | `app.py` `JWT_COOKIE_CSRF_PROTECT` | `utils/api.js` interceptor |
 | ErrorBoundary (lapis app + page, auto-reset per route) | — | `components/ErrorBoundary.jsx`, `main.jsx`, `Layout.jsx` |
 | Portal Industri (role scoped: summary, kayu masuk, trend, DKB download) | `routes/industri.py`, `utils/industri.py`, `app.py` `_guard_industri` | `pages/IndustriPortal.jsx` |
-| Portal Industri — Tab Produksi (input kayu olahan gergajian/chipper/serpih, bahan baku link SKSHHK, rendemen auto) | `routes/industri.py` `/produksi*`, migration 0012 | `IndustriPortal.jsx` `TabProduksi` |
+| Portal Industri — Tab Produksi flow baru (bahan baku input ID batang habis-sekali-pakai, multi set ukuran, rendemen on-read) | `routes/industri.py` `/bahan-baku/resolve`, `/produksi*`, migration 0013 | `IndustriPortal.jsx` `TabProduksi` |
+| Portal Industri — Tab Penjualan produk olahan + Tab Rekap (stok bahan baku/produk, produksi & jual per periode) | `routes/industri.py` `/penjualan-olahan*`, `/rekap`, `/pembeli-list`, migration 0013 | `IndustriPortal.jsx` `TabPenjualan`, `TabRekap` |
+| Tarif PSDH/DR per jenis × sortimen × tahun (master + UI, DR IDR/USD per tahun, fallback dict + fail-loud KI) | `routes/master.py` `/tarif-psdh*`, `routes/laporan.py` `list_psdh`, migration 0014 | `MasterPage.jsx` `TabTarif` |
 
 ### 🔧 Perlu Dikembangkan Lebih Lanjut
 
@@ -499,7 +517,7 @@ SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInst
 
 1. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
 2. **Cek `except: pass` di `backend/services/`** — routes sudah bersih (lhp, penjualan, master, admin, lhc, pengukuran), services belum diaudit
-3. **Tarif PSDH/DR KI resmi** — isi `TARIF` di `routes/laporan.py` saat jenis Kayu Indah ditambah (sekarang guard fail-loud, fallback sementara)
+3. **Isi tarif PSDH/DR resmi** — via UI Master → Tarif PSDH/DR (tabel `m_tarif_psdh_dr`), per jenis × sortimen × tahun. Tabel masih kosong → semua PSDH pakai fallback dict lama. Prioritas isi angka SK/Permendag (termasuk KI saat ditambah)
 4. **Perluas test** — race-condition penjualan + generate LHP (butuh fixture DB; baseline sudah ada)
 5. **Backup offsite** — backup lokal `./backups/` sudah jalan; pertimbang upload ke cloud (S3/rclone) untuk disaster recovery
 6. **Sipashut — verifikasi lebih lanjut** — kalkulasi penjualan Mei 2026 sudah diverifikasi benar (316 btg / 464.40 m³ grand total KBS-KB60); issues lain belum dispesifikasi user

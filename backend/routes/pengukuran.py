@@ -763,6 +763,174 @@ def delete_by_blok():
 
 
 # ─────────────────────────────────────────────────────────
+# EXPORT EXCEL — Daftar Kayu Bulat Pengukuran
+# ─────────────────────────────────────────────────────────
+@bp_pengukuran.route("/export", methods=["GET"])
+@jwt_required()
+def export_pengukuran():
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+    blok       = request.args.get("blok","")
+    kelompok   = request.args.get("kelompok","")
+    kel_d      = request.args.get("kel_diam","")
+    kontraktor = request.args.get("kontraktor","")
+    tgl_dari   = request.args.get("tgl_dari","").strip()
+    tgl_sampai = request.args.get("tgl_sampai","").strip()
+    search     = request.args.get("q","").strip()
+
+    wheres, params = [], []
+    if blok:       wheres.append("kode_blok=%s");                         params.append(blok)
+    if kelompok:   wheres.append("kelompok_jenis=%s");                    params.append(kelompok)
+    if kel_d:      wheres.append("kelompok_diameter=%s");                 params.append(kel_d)
+    if kontraktor: wheres.append("COALESCE(TRIM(kontraktor),'')=%s");     params.append(kontraktor)
+    if tgl_dari:   wheres.append("tanggal_pengukuran>=%s");               params.append(tgl_dari)
+    if tgl_sampai: wheres.append("tanggal_pengukuran<=%s");               params.append(tgl_sampai)
+    if search:
+        wheres.append("(jenis ILIKE %s OR petak ILIKE %s OR id_kayu ILIKE %s OR kode_blok ILIKE %s)")
+        params += [f"%{search}%"] * 4
+
+    w = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+    rows = query(f"""
+        SELECT id_kayu, id_barcode, tanggal_pengukuran, kode_blok, petak,
+               no_pohon, jenis, kelompok_jenis,
+               panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
+               volume_m3, kelompok_diameter, gr, pct_gr, vol_gr,
+               kontraktor, keterangan
+        FROM t_lhc_pengukuran {w}
+        ORDER BY kode_blok, petak, tanggal_pengukuran, id_kayu
+    """, params) or []
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Pengukuran"
+
+    H_FILL = PatternFill("solid", fgColor="1E3A5F")
+    H_FONT = Font(name="DIN Light", color="FFFFFF", bold=True, size=9)
+    CTR    = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    RGT    = Alignment(horizontal="right",  vertical="center")
+    thin   = Border(
+        left=Side(style="thin"), right=Side(style="thin"),
+        top=Side(style="thin"),  bottom=Side(style="thin"),
+    )
+
+    filter_parts = []
+    if tgl_dari:   filter_parts.append(f"Dari: {tgl_dari}")
+    if tgl_sampai: filter_parts.append(f"Sampai: {tgl_sampai}")
+    if blok:       filter_parts.append(f"Blok: {blok}")
+    if kelompok:   filter_parts.append(f"Kelompok: {kelompok}")
+    if kontraktor: filter_parts.append(f"Kontraktor: {kontraktor}")
+    info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
+
+    ws.cell(row=1, column=1, value="DAFTAR KAYU BULAT PENGUKURAN").font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
+    ws.cell(row=2, column=1, value="PT. ITCI KARTIKA UTAMA").font = Font(name="DIN Light", bold=True, size=10, color="1E3A5F")
+    ws.cell(row=3, column=1, value=f"Dicetak: {datetime.date.today().strftime('%d-%m-%Y')}  |  Filter: {info_str}").font = Font(name="DIN Light", size=9, italic=True, color="666666")
+    ws.cell(row=4, column=1, value=f"Total: {len(rows)} batang").font = Font(name="DIN Light", size=9, color="444444")
+    NCOL = 19
+    for r in range(1, 5):
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=NCOL)
+    ws.row_dimensions[1].height = 20
+
+    headers = [
+        ("No",            4),
+        ("ID Batang",    16),
+        ("Tgl Ukur",     12),
+        ("Blok RKT",     18),
+        ("Petak",         7),
+        ("No Pohon",      8),
+        ("Jenis",        18),
+        ("Kelompok",     10),
+        ("ID Barcode",   18),
+        ("Panjang (m)",  10),
+        ("D.Pangkal\n(cm)", 11),
+        ("D.Ujung\n(cm)",   11),
+        ("D.Rata\n(cm)",    11),
+        ("Volume\n(m³)",    11),
+        ("Kel. Diameter",   13),
+        ("GR (m³)",          9),
+        ("% GR",             7),
+        ("Vol GR\n(m³)",    10),
+        ("Keterangan",      20),
+    ]
+    for ci, (h, w_col) in enumerate(headers, 1):
+        c = ws.cell(row=5, column=ci, value=h)
+        c.fill = H_FILL; c.font = H_FONT
+        c.alignment = CTR; c.border = thin
+        ws.column_dimensions[c.column_letter].width = w_col
+    ws.row_dimensions[5].height = 32
+
+    for i, r in enumerate(rows, 1):
+        blok_val = (r.get("kode_blok") or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        tgl = str(r.get("tanggal_pengukuran") or "")
+        vals = [
+            i,
+            r.get("id_kayu") or "",
+            tgl,
+            blok_val,
+            r.get("petak") or "",
+            r.get("no_pohon") or "",
+            r.get("jenis") or "",
+            r.get("kelompok_jenis") or "",
+            r.get("id_barcode") or "",
+            r.get("panjang_m"),
+            r.get("diameter_pangkal_cm"),
+            r.get("diameter_ujung_cm"),
+            r.get("diameter_rata_cm"),
+            r.get("volume_m3"),
+            r.get("kelompok_diameter") or "",
+            r.get("gr"),
+            r.get("pct_gr"),
+            r.get("vol_gr"),
+            r.get("keterangan") or "",
+        ]
+        rn = i + 5
+        for ci, v in enumerate(vals, 1):
+            cell = ws.cell(row=rn, column=ci, value=v)
+            cell.border = thin
+            cell.font   = Font(name="DIN Light", size=9)
+            if ci in (10, 11, 12, 13, 14, 16, 17, 18):
+                cell.alignment = RGT
+                if ci in (10, 11, 12, 13, 14, 16, 18):
+                    cell.number_format = '#,##0.0000;-#,##0.0000;"-"'
+                elif ci == 17:
+                    cell.number_format = '#,##0.00;-#,##0.00;"-"'
+            elif ci in (1, 6):
+                cell.alignment = CTR
+            if ci == 2:
+                cell.font = Font(name="DIN Light", bold=True, color="0A7566", size=9)
+            if ci == 14:
+                cell.font = Font(name="DIN Light", bold=True, size=9)
+
+    # Grand total
+    tot_v = sum(float(r.get("volume_m3") or 0) for r in rows)
+    tr = len(rows) + 6
+    tc = ws.cell(row=tr, column=1, value="TOTAL")
+    tc.font = Font(name="DIN Light", bold=True, size=9)
+    tv = ws.cell(row=tr, column=14, value=round(tot_v, 4))
+    tv.font = Font(name="DIN Light", bold=True, size=9)
+    tv.number_format = '#,##0.0000;-#,##0.0000;"-"'
+    tv.alignment = RGT
+    for c in range(1, NCOL + 1):
+        ws.cell(row=tr, column=c).fill   = PatternFill("solid", fgColor="E0F2F1")
+        ws.cell(row=tr, column=c).border = thin
+
+    ws.freeze_panes = "A6"
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize   = 9
+    ws.page_setup.fitToPage   = True
+    ws.page_setup.fitToWidth  = 1
+    ws.page_setup.fitToHeight = 0
+    ws.print_title_rows       = "1:5"
+
+    buf = io.BytesIO()
+    wb.save(buf); buf.seek(0)
+    fname = f"daftar_kayu_pengukuran_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    return send_file(buf,
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                     as_attachment=True, download_name=fname)
+
+
+# ─────────────────────────────────────────────────────────
 # BUKU UKUR
 # ─────────────────────────────────────────────────────────
 @bp_pengukuran.route("/buku-ukur", methods=["GET"])
