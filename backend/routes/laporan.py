@@ -826,22 +826,56 @@ def input_psdh():
 @bp_laporan.route("/psdh/lhp-list")
 @jwt_required()
 def psdh_lhp_list():
-    """Daftar No. LHP utk dropdown input PSDH/DR (+status billing)."""
-    rows=query("""
-        SELECT l.no_lhp,
+    """Daftar rekap PSDH/DR per No. LHP (estimasi dari tarif master) + status billing.
+    Estimasi dihitung per (LHP × jenis × sortimen) lalu dijumlah per LHP."""
+    _sort_expr=sql_sortimen_expr("l.diameter_rata_cm")
+    grp=query(f"""
+        SELECT l.no_lhp, l.jenis, l.kelompok_jenis, ({_sort_expr}) AS sortimen,
                MIN(l.tanggal_lhp) AS tanggal_lhp,
                COUNT(*) AS batang,
-               ROUND(SUM(l.volume_m3)::numeric,4)::float AS volume_m3,
+               ROUND(SUM(l.volume_m3)::numeric,4)::float AS volume_m3
+        FROM t_lhp_batang l
+        WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID'
+        GROUP BY l.no_lhp, l.jenis, l.kelompok_jenis, ({_sort_expr})
+    """)
+    bayar=query("""
+        SELECT l.no_lhp,
                CASE WHEN MAX(d.ntpn_psdh) IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_psdh,
                CASE WHEN MAX(d.ntpn_dr)   IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_dr
         FROM t_lhp_batang l
         LEFT JOIN t_dr_psdh d ON d.id_barcode_ref=l.id_barcode
         WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID'
         GROUP BY l.no_lhp
-        ORDER BY MIN(l.tanggal_lhp) DESC NULLS LAST, l.no_lhp DESC
-        LIMIT 500
     """)
-    return jsonify(rows)
+    st={b["no_lhp"]: b for b in bayar}
+
+    pick=_tarif_picker(); unverified_kj=set()
+    acc={}
+    for r in grp:
+        tgl=r.get("tanggal_lhp")
+        _apply_tarif(r, float(r.get("volume_m3") or 0), r.get("jenis"),
+                     r.get("sortimen") or "KB", tgl.year if tgl else None,
+                     pick, unverified_kj)
+        no=r["no_lhp"]
+        a=acc.setdefault(no, {"no_lhp": no, "tanggal_lhp": tgl, "batang": 0,
+                              "volume_m3": 0.0, "estimasi_psdh": 0, "estimasi_dr": 0,
+                              "tarif_lengkap": True})
+        a["batang"]     += r["batang"]
+        a["volume_m3"]  += float(r["volume_m3"] or 0)
+        a["estimasi_psdh"] += r["estimasi_psdh_idr"]
+        a["estimasi_dr"]   += r["estimasi_dr_idr"]
+        if r.get("tarif_source") != "master": a["tarif_lengkap"]=False
+        if tgl and (a["tanggal_lhp"] is None or tgl < a["tanggal_lhp"]):
+            a["tanggal_lhp"]=tgl
+    out=[]
+    for no, a in acc.items():
+        a["volume_m3"]=round(a["volume_m3"],4)
+        b=st.get(no, {})
+        a["status_psdh"]=b.get("status_psdh","Belum")
+        a["status_dr"]=b.get("status_dr","Belum")
+        out.append(a)
+    out.sort(key=lambda x: (x["tanggal_lhp"] or datetime.date.min, x["no_lhp"]), reverse=True)
+    return jsonify(out)
 
 @bp_laporan.route("/psdh/lhp-detail")
 @jwt_required()

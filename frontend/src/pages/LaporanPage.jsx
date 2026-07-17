@@ -1041,31 +1041,68 @@ function BAPDetailModal({ ba, onClose }) {
 // ════════════════════════════════════════════════════════
 function TabPSDH() {
   const { hasRole } = useAuth()
+  const [mode,    setMode]    = useState('lhp')   // 'lhp' (produksi) | 'skshhk' (penjualan)
   const [data,    setData]    = useState(null)
+  const [lhp,     setLhp]     = useState(null)
   const [loading, setLoading] = useState(true)
   const [filter,  setFilter]  = useState({ status: '' })
-  const [modal,   setModal]   = useState(null)
-  const [lhpModal, setLhpModal] = useState(false)
+  const [lhpModal, setLhpModal] = useState(null)  // null | true | no_lhp string
 
   const load = async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/laporan/psdh', { params: filter })
-      setData(data)
+      if (mode === 'skshhk') {
+        const { data } = await api.get('/laporan/psdh', { params: filter })
+        setData(data)
+      } else {
+        const { data } = await api.get('/laporan/psdh/lhp-list')
+        setLhp(data)
+      }
     } catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [filter])
+  useEffect(() => { load() }, [mode, filter])
+
+  // Baris LHP terfilter status (client-side).
+  const lhpRows = (lhp || []).filter(r =>
+    !filter.status || (filter.status === 'Belum'
+      ? (r.status_psdh === 'Belum' || r.status_dr === 'Belum')
+      : (r.status_psdh === 'Bayar' && r.status_dr === 'Bayar')))
+  const lhpSum = lhpRows.reduce((a, r) => ({
+    vol: a.vol + (r.volume_m3 || 0), psdh: a.psdh + (r.estimasi_psdh || 0),
+    dr: a.dr + (r.estimasi_dr || 0),
+    belum: a.belum + (r.status_psdh === 'Belum' ? 1 : 0),
+  }), { vol: 0, psdh: 0, dr: 0, belum: 0 })
+  const lhpUnverified = (lhp || []).some(r => r.tarif_lengkap === false)
+
+  const isLhp = mode === 'lhp'
+  const sum = isLhp
+    ? { belum: lhpSum.belum, total_volume: lhpSum.vol, estimasi_psdh: lhpSum.psdh, estimasi_dr: lhpSum.dr }
+    : data?.summary
+  const unverified = isLhp
+    ? (lhpUnverified ? ['— sebagian jenis/sortimen'] : [])
+    : (data?.summary?.tarif_unverified_kelompok || [])
 
   return (
     <div className="space-y-4">
+      {/* Mode: per LHP (produksi) atau per SKSHHK (penjualan) */}
+      <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
+        {[['lhp','Per No. LHP (Produksi)'],['skshhk','Per SKSHHK (Penjualan)']].map(([k,l]) => (
+          <button key={k} onClick={() => setMode(k)}
+            className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            style={{ background: mode===k?'var(--c-surface)':'transparent',
+                     color: mode===k?'var(--c-accent)':'var(--c-text2)',
+                     boxShadow: mode===k?'var(--shadow-sm)':'none' }}>{l}</button>
+        ))}
+      </div>
+
       {/* Summary */}
-      {data?.summary && (
+      {sum && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[
-            ['Belum Bayar',    data.summary.belum_bayar,     true],
-            ['Total Volume',   fmtVol(data.summary.total_volume)+' m³', false],
-            ['Est. PSDH',      fmtRp(data.summary.estimasi_psdh), false],
-            ['Est. DR',        fmtRp(data.summary.estimasi_dr), false],
+            ['Belum Bayar',    sum.belum_bayar ?? sum.belum,   true],
+            ['Total Volume',   fmtVol(sum.total_volume)+' m³', false],
+            ['Est. PSDH',      fmtRp(sum.estimasi_psdh), false],
+            ['Est. DR',        fmtRp(sum.estimasi_dr), false],
           ].map(([l,v,warn]) => (
             <div key={l} className={`card p-3 ${warn?'border-amber-500/40':''}`}>
               <div className="text-[10px] uppercase tracking-widest text-[var(--c-text2)]">{l}</div>
@@ -1076,14 +1113,13 @@ function TabPSDH() {
       )}
 
       {/* Peringatan tarif belum terverifikasi */}
-      {data?.summary?.tarif_unverified_kelompok?.length > 0 && (
+      {unverified.length > 0 && (
         <div className="card p-3 border-amber-500/50 bg-amber-500/10 flex items-start gap-2">
           <span className="text-amber-400 text-lg leading-none">⚠</span>
           <div className="text-xs text-amber-300">
-            <b>Tarif PSDH/DR belum terverifikasi</b> untuk kelompok:{' '}
-            {data.summary.tarif_unverified_kelompok.join(', ')}. Estimasi pakai tarif
-            fallback sementara — <b>jangan dipakai untuk pembayaran PNBP</b> sebelum tarif
-            resmi (SK/Permendag) dimasukkan di <code>routes/laporan.py</code>.
+            <b>Tarif PSDH/DR belum terverifikasi</b> ({unverified.join(', ')}). Estimasi pakai
+            tarif fallback — <b>jangan dipakai untuk pembayaran PNBP</b> sebelum tarif resmi
+            diisi di <b>Master → Tarif PSDH/DR</b>.
           </div>
         </div>
       )}
@@ -1110,7 +1146,56 @@ function TabPSDH() {
         </div>
       </div>
 
+      {/* Tabel — per LHP */}
+      {isLhp ? (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>No. LHP</th><th>Tanggal</th><th className="num">Batang</th>
+                  <th className="num">Vol (m³)</th><th className="num">Est. PSDH (Rp)</th>
+                  <th className="num">Est. DR (Rp)</th><th>PSDH</th><th>DR</th>
+                  {hasRole('operator') && <th className="ctr">Input</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan={9} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
+                ) : !lhpRows.length ? (
+                  <tr><td colSpan={9}><EmptyState/></td></tr>
+                ) : lhpRows.map((r,i) => (
+                  <tr key={i}>
+                    <td className="font-mono text-xs max-w-64 truncate" title={r.no_lhp}>
+                      {r.no_lhp}
+                      {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Sebagian jenis/sortimen pakai tarif fallback">*</span>}
+                    </td>
+                    <td className="text-xs">{fmtTgl(r.tanggal_lhp)}</td>
+                    <td className="num font-mono text-xs">{r.batang}</td>
+                    <td className="num font-mono text-xs">{fmtVol(r.volume_m3)}</td>
+                    <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh)}</td>
+                    <td className="num font-mono text-xs">{fmtRp(r.estimasi_dr)}</td>
+                    <td><span className={`badge ${r.status_psdh==='Bayar'?'badge-green':'badge-red'}`}>{r.status_psdh}</span></td>
+                    <td><span className={`badge ${r.status_dr==='Bayar'?'badge-green':'badge-red'}`}>{r.status_dr}</span></td>
+                    {hasRole('operator') && (
+                      <td className="ctr">
+                        <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setLhpModal(r.no_lhp)}>
+                          <Receipt size={12}/>
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
       <div className="card overflow-hidden">
+        <div className="px-4 py-2 text-[11px] flex items-center gap-1.5"
+          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>
+          <Receipt size={12}/> Status PSDH/DR di sini <b>otomatis</b> mengikuti pembayaran per No. LHP (batang yang sama). Input dilakukan di mode <b>Per No. LHP</b>.
+        </div>
         <div className="overflow-x-auto">
           <table className="tbl">
             <thead>
@@ -1124,14 +1209,13 @@ function TabPSDH() {
                 <th className="num">Est. DR (Rp)</th>
                 <th>PSDH</th>
                 <th>DR</th>
-                {hasRole('operator') && <th className="ctr">Input</th>}
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={10} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
+                <tr><td colSpan={9} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
               ) : !data?.rows?.length ? (
-                <tr><td colSpan={10}><EmptyState/></td></tr>
+                <tr><td colSpan={9}><EmptyState/></td></tr>
               ) : data.rows.map((r,i) => (
                 <tr key={i}>
                   <td className="font-mono text-xs">{r.no_skshhk}</td>
@@ -1153,30 +1237,22 @@ function TabPSDH() {
                       {r.status_dr}
                     </span>
                   </td>
-                  {hasRole('operator') && (
-                    <td className="ctr">
-                      <button className="btn btn-secondary btn-sm p-1.5"
-                        onClick={() => setModal(r.no_skshhk)}>
-                        <Receipt size={12}/>
-                      </button>
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
+      )}
 
-      {modal && <InputPSDHModal no_skshhk={modal}
-                  onClose={()=>setModal(null)} onSaved={()=>{setModal(null);load()}} />}
       {lhpModal && <InputLHPModal
-                  onClose={()=>setLhpModal(false)} onSaved={()=>{setLhpModal(false);load()}} />}
+                  initialLhp={typeof lhpModal === 'string' ? lhpModal : ''}
+                  onClose={()=>setLhpModal(null)} onSaved={()=>{setLhpModal(null);load()}} />}
     </div>
   )
 }
 
-function InputLHPModal({ onClose, onSaved }) {
+function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
   const [lhpList, setLhpList] = useState([])
   const [noLhp,   setNoLhp]   = useState('')
   const [detail,  setDetail]  = useState(null)
@@ -1189,6 +1265,8 @@ function InputLHPModal({ onClose, onSaved }) {
 
   useEffect(() => {
     api.get('/laporan/psdh/lhp-list').then(r => setLhpList(r.data)).catch(() => {})
+    if (initialLhp) pickLhp(initialLhp)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const pickLhp = async (no) => {
