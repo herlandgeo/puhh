@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, request, send_file
 from flask_jwt_extended import jwt_required
 from database import query
 from utils.auth_helper import role_required
+from utils.permission import permission_required
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
@@ -20,7 +21,7 @@ bp_audit = Blueprint("audit", __name__, url_prefix="/api/audit")
 
 @bp_audit.route("")
 @jwt_required()
-@role_required("operator")
+@permission_required("lihat_audit")
 def list_audit():
     try:
         page     = max(int(request.args.get("page", 1)), 1)
@@ -75,7 +76,7 @@ def list_audit():
 
 @bp_audit.route("/<int:log_id>")
 @jwt_required()
-@role_required("operator")
+@permission_required("lihat_audit")
 def detail_audit(log_id):
     row = query("""
         SELECT a.*, u.nama AS user_nama, u.username
@@ -90,7 +91,7 @@ def detail_audit(log_id):
 
 @bp_audit.route("/tables")
 @jwt_required()
-@role_required("operator")
+@permission_required("lihat_audit")
 def list_tables():
     rows = query("""
         SELECT tabel, COUNT(*) AS jumlah
@@ -103,7 +104,7 @@ def list_tables():
 
 @bp_audit.route("/stats")
 @jwt_required()
-@role_required("operator")
+@permission_required("lihat_audit")
 def audit_stats():
     stats = query("""
         SELECT
@@ -120,7 +121,7 @@ def audit_stats():
 
 @bp_audit.route("/export")
 @jwt_required()
-@role_required("operator")
+@permission_required("lihat_audit")
 def export_audit():
     tabel   = request.args.get("tabel")
     aksi    = request.args.get("aksi")

@@ -23,6 +23,7 @@ from database import query, execute, execute_returning
 from utils.auth_helper import (
     hash_password, check_password, role_required, get_current_user
 )
+from utils.permission import permission_required, user_permissions
 from extensions import limiter
 import datetime
 
@@ -81,6 +82,8 @@ def login():
             "nama":     user["nama"],
             "jabatan":  user["jabatan"],
             "role":     user["role"],
+            # Izin fitur (matrix m_role_permission) — dipakai frontend gating menu.
+            "permissions": sorted(user_permissions(user["role"])),
         }
     })
     set_access_cookies(response, access_token)
@@ -123,6 +126,15 @@ def me():
         (user_id,), one=True)
     if not user:
         return jsonify({"error": "User tidak ditemukan"}), 404
+    # Daftar izin dari matrix m_role_permission — dipakai frontend utk gating menu.
+    try:
+        from utils.permission import user_permissions
+        user["permissions"] = sorted(user_permissions(user.get("role")))
+    except Exception:
+        from flask import current_app
+        current_app.logger.warning(
+            "Gagal memuat permissions user %s", user_id, exc_info=True)
+        user["permissions"] = []
     return jsonify(user)
 
 
@@ -131,7 +143,7 @@ def me():
 # ─────────────────────────────────────────────────────────
 @bp_auth.route("/users")
 @jwt_required()
-@role_required("admin")
+@permission_required("lihat_users")
 def list_users():
     users = query("""
         SELECT id, username, nama, jabatan, no_hp, role, status,
@@ -176,7 +188,7 @@ def create_user():
 
 @bp_auth.route("/user/<int:user_id>", methods=["PUT"])
 @jwt_required()
-@role_required("admin")
+@permission_required("tambah_user")
 def update_user(user_id):
     d = request.get_json() or {}
     me_id = int(get_jwt_identity())

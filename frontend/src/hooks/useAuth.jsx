@@ -44,8 +44,16 @@ export function AuthProvider({ children }) {
     return roles.some(r => (lvl[user.role] || 0) >= (lvl[r] || 99))
   }
 
+  // Izin fitur dari matrix m_role_permission (dikirim /auth/me).
+  // Superadmin selalu boleh — tak bisa mengunci dirinya sendiri.
+  const can = (featureKey) => {
+    if (!user) return false
+    if (user.role === 'superadmin') return true
+    return (user.permissions || []).includes(featureKey)
+  }
+
   return (
-    <AuthCtx.Provider value={{ user, loading, login, logout, hasRole }}>
+    <AuthCtx.Provider value={{ user, loading, login, logout, hasRole, can }}>
       {children}
     </AuthCtx.Provider>
   )

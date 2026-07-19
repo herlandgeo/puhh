@@ -7,6 +7,7 @@ from flask import Blueprint, jsonify, request, send_from_directory
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
+from utils.permission import permission_required
 from werkzeug.utils import secure_filename
 
 bp_admin = Blueprint("admin", __name__, url_prefix="/api/admin")
@@ -105,7 +106,7 @@ def toggle_landing_audio():
 # ─────────────────────────────────────────────────────────
 @bp_admin.route("/config/github", methods=["GET", "POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("view_app_config")
 def config_github():
     if request.method == "GET":
         rows = query("SELECT key, value FROM t_app_config WHERE key IN ('github_repo','github_token')") or []
@@ -303,7 +304,7 @@ def get_permissions():
 # ─────────────────────────────────────────────────────────
 @bp_admin.route("/backup", methods=["GET"])
 @jwt_required()
-@role_required("admin")
+@permission_required("backup_database")
 def backup_data():
     import csv, datetime as dt, subprocess
     from io import StringIO

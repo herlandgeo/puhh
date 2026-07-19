@@ -76,20 +76,24 @@ function RolesRoute({ children, roles }) {
   return children
 }
 
-function ProtectedRoute({ children, minRole }) {
-  const { user, loading, hasRole } = useAuth()
+function ProtectedRoute({ children, minRole, perm }) {
+  const { user, loading, hasRole, can } = useAuth()
   if (loading) return (
     <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
       <Spinner size={36} />
     </div>
   )
   if (!user) return <Navigate to="/" replace />
-  if (minRole && !hasRole(minRole)) return (
+  // `perm` (matrix m_role_permission) menang; `minRole` = fallback lama.
+  const denied = perm ? !can(perm) : (minRole && !hasRole(minRole))
+  if (denied) return (
     <div className="flex items-center justify-center text-center" style={{ minHeight: '60vh' }}>
       <div>
         <p className="font-display text-2xl font-bold" style={{ color: 'var(--c-danger)' }}>AKSES DITOLAK</p>
         <p className="mt-2 text-sm" style={{ color: 'var(--c-text2)' }}>
-          Role minimal: <strong style={{ color: 'var(--c-text)' }}>{minRole}</strong>
+          {perm
+            ? <>Hak akses fitur belum diberikan untuk role <strong style={{ color: 'var(--c-text)' }}>{user.role}</strong>.<br/>Minta superadmin mencentangnya di <strong style={{ color: 'var(--c-text)' }}>Pengaturan → Hak Akses</strong>.</>
+            : <>Role minimal: <strong style={{ color: 'var(--c-text)' }}>{minRole}</strong></>}
         </p>
       </div>
     </div>
@@ -128,18 +132,18 @@ function AppRoutes() {
         <Route path="lhp"              element={<LHPPage />} />
         <Route path="penjualan"        element={<PenjualanPage />} />
         <Route path="bucking"          element={<Navigate to="/lhp" replace />} />
-        <Route path="customer"         element={<ProtectedRoute minRole="operator"><CustomerPage /></ProtectedRoute>} />
+        <Route path="customer"         element={<ProtectedRoute perm="master_customer"><CustomerPage /></ProtectedRoute>} />
         <Route path="stapel"           element={<StapelPage />} />
         <Route path="penarikan"        element={<ProtectedRoute minRole="viewer"><PenarikanPage /></ProtectedRoute>} />
         <Route path="laporan"          element={<ProtectedRoute minRole="viewer"><LaporanPage /></ProtectedRoute>} />
         <Route path="scan"             element={<RolesRoute roles={['operator','superadmin']}><ScanPage /></RolesRoute>} />
         <Route path="map"              element={<MapPage />} />
-        <Route path="master"           element={<ProtectedRoute minRole="admin"><MasterPage /></ProtectedRoute>} />
-        <Route path="users"            element={<ProtectedRoute minRole="admin"><UserPage /></ProtectedRoute>} />
-        <Route path="audit-log"        element={<ProtectedRoute minRole="operator"><AuditLogPage /></ProtectedRoute>} />
-        <Route path="query-editor"     element={<ProtectedRoute minRole="superadmin"><QueryEditorPage /></ProtectedRoute>} />
-        <Route path="landing-settings" element={<ProtectedRoute minRole="superadmin"><LandingSettingsPage /></ProtectedRoute>} />
-        <Route path="pengaturan"       element={<ProtectedRoute minRole="admin"><PengaturanPage /></ProtectedRoute>} />
+        <Route path="master"           element={<ProtectedRoute perm="master_data"><MasterPage /></ProtectedRoute>} />
+        <Route path="users"            element={<ProtectedRoute perm="lihat_users"><UserPage /></ProtectedRoute>} />
+        <Route path="audit-log"        element={<ProtectedRoute perm="lihat_audit"><AuditLogPage /></ProtectedRoute>} />
+        <Route path="query-editor"     element={<ProtectedRoute perm="view_query_editor"><QueryEditorPage /></ProtectedRoute>} />
+        <Route path="landing-settings" element={<ProtectedRoute perm="view_landing_settings"><LandingSettingsPage /></ProtectedRoute>} />
+        <Route path="pengaturan"       element={<ProtectedRoute perm="view_app_config"><PengaturanPage /></ProtectedRoute>} />
       </Route>
 
       <Route path="*" element={<Navigate to={user ? (user.role === 'industri' ? '/industri' : '/dashboard') : '/'} replace />} />

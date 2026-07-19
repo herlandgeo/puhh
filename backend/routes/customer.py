@@ -5,6 +5,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
+from utils.permission import permission_required
 
 bp_customer = Blueprint("customer", __name__, url_prefix="/api/customer")
 
@@ -167,7 +168,7 @@ def list_po(id_cust):
 
 @bp_customer.route("/<int:id_cust>/po", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_customer")
 def tambah_po(id_cust):
     if not query("SELECT 1 FROM m_customer WHERE id=%s",(id_cust,),one=True):
         return jsonify({"error":"Customer tidak ditemukan"}), 404
@@ -231,7 +232,7 @@ def delete_po(id_cust, po_id):
 
 @bp_customer.route("", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_customer")
 def tambah_customer():
     d = request.get_json() or {}
     for f,l in [("kode_customer","Kode Customer"),("nama_customer","Nama Customer")]:
@@ -348,7 +349,7 @@ def list_lokasi(id_cust):
 
 @bp_customer.route("/<int:id_cust>/lokasi", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_customer")
 def tambah_lokasi(id_cust):
     if not query("SELECT 1 FROM m_customer WHERE id=%s", (id_cust,), one=True):
         return jsonify({"error": "Customer tidak ditemukan"}), 404

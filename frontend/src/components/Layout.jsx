@@ -180,17 +180,17 @@ function maxPriority(w) {
 /* ── Admin Dropdown ─────────────────────────────────────────── */
 const ADMIN_ITEMS = [
   { to: '/scan',             icon: QrCode,    label: 'QR & Scan',         onlyRoles: ['operator','superadmin'] },
-  { to: '/customer',         icon: Building2, label: 'Customer',          minRole: 'admin'      },
-  { to: '/master',           icon: Database,  label: 'Master Data',       minRole: 'admin'      },
-  { to: '/users',            icon: UserCog,   label: 'Manajemen User',    minRole: 'admin'      },
-  { to: '/audit-log',        icon: History,   label: 'Audit Log',         minRole: 'admin'      },
-  { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem', minRole: 'admin'      },
-  { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',      minRole: 'superadmin' },
-  { to: '/landing-settings', icon: Image,     label: 'Landing Page',      minRole: 'superadmin' },
+  { to: '/customer',         icon: Building2, label: 'Customer',          perm:'master_customer'      },
+  { to: '/master',           icon: Database,  label: 'Master Data',       perm:'master_data'      },
+  { to: '/users',            icon: UserCog,   label: 'Manajemen User',    perm:'lihat_users'      },
+  { to: '/audit-log',        icon: History,   label: 'Audit Log',         perm:'lihat_audit'      },
+  { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem', perm:'view_app_config'      },
+  { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',      perm:'view_query_editor' },
+  { to: '/landing-settings', icon: Image,     label: 'Landing Page',      perm:'view_landing_settings' },
 ]
 
 function AdminDropdown({ overflowItems = [] }) {
-  const { hasRole, user } = useAuth()
+  const { hasRole, can, user } = useAuth()
   const [open, setOpen]   = useState(false)
   const ref               = useRef()
   const location          = useLocation()
@@ -223,7 +223,7 @@ function AdminDropdown({ overflowItems = [] }) {
               <div className="dropdown-section">Menu Utama</div>
               {overflowItems.map(item => {
                 if (item.onlyRoles && !item.onlyRoles.includes(user?.role)) return null
-                if (item.minRole && !hasRole(item.minRole)) return null
+                if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
                 return (
                   <NavLink
                     key={item.to}
@@ -240,7 +240,7 @@ function AdminDropdown({ overflowItems = [] }) {
           )}
           {ADMIN_ITEMS.map(item => {
             if (item.onlyRoles && !item.onlyRoles.includes(user?.role)) return null
-            if (item.minRole && !hasRole(item.minRole)) return null
+            if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
             return (
               <NavLink
                 key={item.to}
@@ -249,7 +249,7 @@ function AdminDropdown({ overflowItems = [] }) {
                 className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}>
                 <item.icon size={14} />
                 {item.label}
-                {item.minRole === 'superadmin' && (
+                {(item.minRole === 'superadmin' || item.perm === 'view_query_editor' || item.perm === 'view_landing_settings') && (
                   <span className="ml-auto text-[9px] px-1 rounded"
                     style={{ background: '#fef2f2', color: '#991b1b' }}>SA</span>
                 )}
@@ -274,16 +274,16 @@ const ALL_NAV = [
   { to: '/laporan',     icon: FileText,        label: 'Laporan',       minRole: 'operator'  },
   { to: '/scan',        icon: QrCode,          label: 'QR & Scan',     onlyRoles: ['operator','superadmin'] },
   { to: '/map',         icon: Map,             label: 'WebGIS'                              },
-  { to: '/customer',    icon: Building2,       label: 'Customer',      minRole: 'admin'     },
-  { to: '/master',      icon: Database,        label: 'Master Data',   minRole: 'admin'     },
-  { to: '/users',            icon: UserCog,   label: 'Manajemen User',   minRole: 'admin'      },
-  { to: '/audit-log',        icon: History,   label: 'Audit Log',        minRole: 'admin'      },
-  { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem',minRole: 'admin'      },
-  { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',     minRole: 'superadmin' },
-  { to: '/landing-settings', icon: Image,     label: 'Landing Settings', minRole: 'superadmin' },
+  { to: '/customer',    icon: Building2,       label: 'Customer',      perm:'master_customer'     },
+  { to: '/master',      icon: Database,        label: 'Master Data',   perm:'master_data'     },
+  { to: '/users',            icon: UserCog,   label: 'Manajemen User',   perm:'lihat_users'      },
+  { to: '/audit-log',        icon: History,   label: 'Audit Log',        perm:'lihat_audit'      },
+  { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem',perm:'view_app_config'      },
+  { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',     perm:'view_query_editor' },
+  { to: '/landing-settings', icon: Image,     label: 'Landing Settings', perm:'view_landing_settings' },
 ]
 
-function MobileDrawer({ onClose, hasRole, userRole }) {
+function MobileDrawer({ onClose, hasRole, can, userRole }) {
   const location = useLocation()
   return (
     <div className="fixed inset-0 z-[150]">
@@ -308,7 +308,7 @@ function MobileDrawer({ onClose, hasRole, userRole }) {
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-0.5">
           {ALL_NAV.map(item => {
-            if (item.minRole && !hasRole(item.minRole)) return null
+            if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
             if (item.onlyRoles && !item.onlyRoles.includes(userRole)) return null
             const active = item.end
               ? location.pathname === item.to
@@ -616,7 +616,7 @@ export default function Layout() {
       </main>
 
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
-      {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} userRole={user?.role} />}
+      {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}
     </div>
   )
 }

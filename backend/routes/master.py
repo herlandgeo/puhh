@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
+from utils.permission import permission_required
 
 bp_master = Blueprint("master", __name__, url_prefix="/api/master")
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ def list_pembeli():
 
 @bp_master.route("/pembeli", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def tambah_pembeli():
     d = request.get_json() or {}
     for f,l in [("kode_pembeli","Kode"),("nama_pembeli","Nama")]:
@@ -41,7 +42,7 @@ def tambah_pembeli():
 
 @bp_master.route("/pembeli/<kode>", methods=["PUT"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def edit_pembeli(kode):
     d = request.get_json() or {}
     if not query("SELECT 1 FROM m_pembeli WHERE kode_pembeli=%s",(kode,),one=True):
@@ -56,7 +57,7 @@ def edit_pembeli(kode):
 
 @bp_master.route("/pembeli/<kode>", methods=["DELETE"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def delete_pembeli(kode):
     if query("SELECT 1 FROM t_penjualan WHERE kode_pembeli=%s LIMIT 1",(kode,),one=True):
         execute("UPDATE m_pembeli SET status='Nonaktif' WHERE kode_pembeli=%s",(kode,))
@@ -95,7 +96,7 @@ def list_blok():
 
 @bp_master.route("/blok", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def tambah_blok():
     d = request.get_json() or {}
     for f,l in [("kode_blok","Kode Blok"),("nama_blok","Nama Blok")]:
@@ -111,7 +112,7 @@ def tambah_blok():
 
 @bp_master.route("/blok/<kode>", methods=["PUT"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def edit_blok(kode):
     d = request.get_json() or {}
     if not query("SELECT 1 FROM m_blok_rkt WHERE kode_blok=%s",(kode,),one=True):
@@ -126,7 +127,7 @@ def edit_blok(kode):
 
 @bp_master.route("/blok/sync-dari-pengukuran", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def sync_blok_dari_pengukuran():
     """Auto-tambah blok RKT yang ada di data pengukuran tapi belum di master"""
     blok_baru = query("""
@@ -161,7 +162,7 @@ def list_jenis():
 
 @bp_master.route("/jenis", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def tambah_jenis():
     d = request.get_json() or {}
     for f,l in [("kode_jenis","Kode"),("nama_jenis","Nama"),("kelompok","Kelompok")]:
@@ -179,7 +180,7 @@ def tambah_jenis():
 
 @bp_master.route("/jenis/<kode>", methods=["PUT"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def edit_jenis(kode):
     d = request.get_json() or {}
     if not query("SELECT 1 FROM m_jenis_kayu WHERE kode_jenis=%s",(kode,),one=True):
@@ -194,7 +195,7 @@ def edit_jenis(kode):
 
 @bp_master.route("/jenis/sync-dari-pengukuran", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def sync_jenis_dari_pengukuran():
     """Auto-tambah jenis kayu dari data pengukuran yang belum ada di master"""
     jenis_baru = query("""
@@ -254,7 +255,7 @@ def list_tarif_psdh():
 
 @bp_master.route("/tarif-psdh", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def upsert_tarif_psdh():
     """Upsert per (kode_jenis, sortimen, tahun_berlaku) — simpan atau update."""
     d = request.get_json() or {}
@@ -295,7 +296,7 @@ def upsert_tarif_psdh():
 
 @bp_master.route("/tarif-psdh/<int:tid>", methods=["DELETE"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def delete_tarif_psdh(tid):
     n = execute("DELETE FROM m_tarif_psdh_dr WHERE id=%s", (tid,))
     if not n:
@@ -364,7 +365,7 @@ def template_tarif_psdh():
 
 @bp_master.route("/tarif-psdh/upload", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def upload_tarif_psdh():
     """Upload Excel template tarif → upsert per (kode_jenis, sortimen, tahun)."""
     f = request.files.get("file")
@@ -449,7 +450,7 @@ def list_tpk():
 
 @bp_master.route("/tpk", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def tambah_tpk():
     d = request.get_json() or {}
     for f,l in [("kode_tpk","Kode TPK"),("nama_tpk","Nama TPK")]:
@@ -465,7 +466,7 @@ def tambah_tpk():
 
 @bp_master.route("/tpk/<kode>", methods=["PUT"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def edit_tpk(kode):
     d = request.get_json() or {}
     if not query("SELECT 1 FROM m_tpk WHERE kode_tpk=%s",(kode,),one=True):
@@ -489,7 +490,7 @@ def list_kontraktor():
 
 @bp_master.route("/kontraktor", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def tambah_kontraktor():
     d = request.get_json() or {}
     for f,l in [("kode_kontraktor","Kode"),("nama_kontraktor","Nama")]:
@@ -504,7 +505,7 @@ def tambah_kontraktor():
 
 @bp_master.route("/kontraktor/<kode>", methods=["PUT"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def edit_kontraktor(kode):
     d = request.get_json() or {}
     sets,vals = [],[]
@@ -547,7 +548,7 @@ def list_petugas():
 
 @bp_master.route("/petugas", methods=["POST"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def tambah_petugas():
     d = request.get_json() or {}
     for f, l in [("nama", "Nama"), ("jabatan", "Jabatan"), ("jenis", "Jenis")]:
@@ -563,7 +564,7 @@ def tambah_petugas():
 
 @bp_master.route("/petugas/<int:pid>", methods=["PUT"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def edit_petugas(pid):
     d = request.get_json() or {}
     if not query("SELECT 1 FROM m_petugas WHERE id=%s", (pid,), one=True):
@@ -580,7 +581,7 @@ def edit_petugas(pid):
 
 @bp_master.route("/petugas/<int:pid>", methods=["DELETE"])
 @jwt_required()
-@role_required("admin")
+@permission_required("master_data")
 def delete_petugas(pid):
     if not query("SELECT 1 FROM m_petugas WHERE id=%s", (pid,), one=True):
         return jsonify({"error": "Tidak ditemukan"}), 404
