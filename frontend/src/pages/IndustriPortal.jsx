@@ -92,14 +92,34 @@ function TabRingkasan() {
   if (loading) return <Loading />
   if (!d) return null
   const s = d.summary || {}
+  const prod = d.produksi || {}, jual = d.penjualan || {}
+  const namaBulan = BULAN_NAMA[d.bulan || new Date().getMonth() + 1]
+  const rp = n => (n ? `Rp ${fmtN(Math.round(n))}` : 'Rp 0')
 
   return (
     <div className="space-y-4">
+      {/* Stok & produksi */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi label="Total Volume Masuk" value={`${fmtV(s.total_volume)} m³`} icon={Layers} color="var(--c-accent)" />
-        <Kpi label="Total Batang" value={fmtN(s.total_batang)} icon={Package} color="#0d9488" />
-        <Kpi label="Jumlah SKSHHK" value={fmtN(s.total_skshhk)} icon={FileText} color="#7c3aed" />
-        <Kpi label="Penerimaan Terakhir" value={s.tanggal_terakhir ? new Date(s.tanggal_terakhir).toLocaleDateString('id-ID') : '—'} icon={TrendingUp} color="#2563eb" />
+        <Kpi label="Stok Bahan Baku" value={`${fmtV(d.stok_bahan_baku)} m³`} icon={Package}
+          color="var(--c-accent)" sub="kayu bulat siap olah" />
+        <Kpi label="Stok Produk Olahan" value={`${fmtV(d.stok_produk)} m³`} icon={Boxes}
+          color="#0d9488" sub="siap jual" />
+        <Kpi label="Produksi Bulan Ini" value={`${fmtV(prod.bulan_ini)} m³`} icon={Hammer}
+          color="#b45309" sub={namaBulan} />
+        <Kpi label="Total Produksi" value={`${fmtV(prod.total)} m³`} icon={Layers}
+          color="#7c3aed" sub={prod.rendemen != null ? `rendemen ${fmtT(prod.rendemen)}%` : 'rendemen —'} />
+      </div>
+
+      {/* Penjualan & kayu masuk */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Kpi label="Penjualan Bulan Ini" value={`${fmtV(jual.bulan_ini)} m³`} icon={ShoppingCart}
+          color="#dc2626" sub={namaBulan} />
+        <Kpi label="Nilai Penjualan" value={rp(jual.total_nilai)} icon={TrendingUp}
+          color="#059669" sub={`total ${fmtV(jual.total_volume)} m³`} />
+        <Kpi label="Total Kayu Masuk" value={`${fmtV(s.total_volume)} m³`} icon={Warehouse}
+          color="#2563eb" sub={`${fmtN(s.total_batang)} batang`} />
+        <Kpi label="Dokumen SKSHHK" value={fmtN(s.total_skshhk)} icon={FileText}
+          color="#0369a1" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '—'} />
       </div>
 
       <div className="card p-4">
@@ -1119,7 +1139,7 @@ function TabLMKB() {
   )
 }
 
-function Kpi({ label, value, icon: Icon, color }) {
+function Kpi({ label, value, icon: Icon, color, sub }) {
   return (
     <div className="card p-4">
       <div className="flex items-center justify-between">
@@ -1127,6 +1147,7 @@ function Kpi({ label, value, icon: Icon, color }) {
         <Icon size={16} style={{ color }} />
       </div>
       <div className="font-bold font-mono text-xl mt-1" style={{ color }}>{value}</div>
+      {sub && <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>{sub}</div>}
     </div>
   )
 }

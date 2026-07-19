@@ -44,7 +44,45 @@ def summary():
         WHERE {clause_p}
         GROUP BY 1 ORDER BY volume DESC
     """, params_p)
-    return jsonify({"nama": INDUSTRI_NAMA, "summary": s, "per_jenis": per_jenis})
+
+    # ── KPI operasional: stok, produksi, penjualan ──────────────────────────
+    today = datetime.date.today()
+    first = today.replace(day=1)
+
+    dipakai = query("""SELECT ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS v
+                       FROM t_produksi_bahan WHERE industri_nama=%s""",
+                    [INDUSTRI_NAMA], one=True)["v"] or 0
+    stok_bahan = round((s.get("total_volume") or 0) - dipakai, 4)
+
+    prod = query("""
+        SELECT ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS total,
+               ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal >= %s),0)::numeric,4)::float AS bulan_ini
+        FROM t_produksi_hasil h JOIN t_produksi pr ON pr.id=h.produksi_id
+        WHERE h.industri_nama=%s
+    """, [first, INDUSTRI_NAMA], one=True) or {}
+    jual = query("""
+        SELECT ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS total,
+               ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal >= %s),0)::numeric,4)::float AS bulan_ini,
+               ROUND(COALESCE(SUM(nilai),0)::numeric,2)::float AS nilai
+        FROM t_penjualan_olahan WHERE industri_nama=%s
+    """, [first, INDUSTRI_NAMA], one=True) or {}
+
+    total_prod = prod.get("total") or 0
+    total_jual = jual.get("total") or 0
+    rendemen = round(total_prod / dipakai * 100, 2) if dipakai > 0 else None
+
+    return jsonify({
+        "nama": INDUSTRI_NAMA,
+        "summary": s,
+        "per_jenis": per_jenis,
+        "bulan": today.month,
+        "stok_bahan_baku": stok_bahan,
+        "stok_produk": round(total_prod - total_jual, 4),
+        "produksi": {"total": total_prod, "bulan_ini": prod.get("bulan_ini") or 0,
+                     "dipakai": dipakai, "rendemen": rendemen},
+        "penjualan": {"total_volume": total_jual, "bulan_ini": jual.get("bulan_ini") or 0,
+                      "total_nilai": jual.get("nilai") or 0},
+    })
 
 
 @bp_industri.route("/penjualan", methods=["GET"])
