@@ -577,6 +577,60 @@ def rekap():
 
 # ─── Penjualan Produk Olahan ─────────────────────────────────────────────────
 
+@bp_industri.route("/petugas-list", methods=["GET"])
+@industri_required()
+def petugas_list():
+    """Daftar petugas untuk dropdown TTD laporan (akun industri tak boleh /api/master)."""
+    rows = query("""SELECT id, nama, jabatan, jenis, no_reg FROM m_petugas
+                    ORDER BY jenis, nama""")
+    return jsonify(rows)
+
+
+@bp_industri.route("/lmkb/download", methods=["GET"])
+@industri_required()
+def lmkb_download():
+    """Laporan mutasi Portal Industri: LMKB KB · LMHHOK Industri · LMHHOK TP-KO · Surat."""
+    from services import lmkb_industri_service as svc
+
+    today = datetime.date.today()
+    try:
+        tahun = int(request.args.get("tahun") or today.year)
+        bulan = int(request.args.get("bulan") or today.month)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Tahun/bulan tidak valid"}), 400
+    if not (1 <= bulan <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+
+    jenis   = (request.args.get("jenis") or "kb").strip().lower()
+    ganis   = request.args.get("ttd_ganis_id")
+    ganis2  = request.args.get("ttd_ganis2_id")
+    kasie   = request.args.get("ttd_kasie_id")
+    bln     = svc.BULAN_ID[bulan]
+    XLSX    = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    DOCX    = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+    try:
+        if jenis == "kb":
+            data = svc.buat_lmkb_industri_xlsx(tahun, bulan, ganis, kasie)
+            nama, mime = f"LMKB_TPK_Industri_{bln}_{tahun}.xlsx", XLSX
+        elif jenis == "hhok":
+            data = svc.buat_lmhhok_industri_xlsx(tahun, bulan, ganis, ganis2, kasie)
+            nama, mime = f"LMHHOK_TPK_Industri_{bln}_{tahun}.xlsx", XLSX
+        elif jenis == "tpko":
+            data = svc.buat_lmhhok_tpko_xlsx(tahun, bulan, ganis, ganis2, kasie)
+            nama, mime = f"LMHHOK_TPKO_{bln}_{tahun}.xlsx", XLSX
+        elif jenis == "surat":
+            data = svc.buat_surat_pengantar_docx(tahun, bulan)
+            nama, mime = f"Surat_Pengantar_LMKB_{bln}_{tahun}.docx", DOCX
+        else:
+            return jsonify({"error": "jenis harus kb/hhok/tpko/surat"}), 400
+    except FileNotFoundError as e:
+        return jsonify({"error": str(e)}), 404
+
+    return send_file(io.BytesIO(data), as_attachment=True,
+                     download_name=nama, mimetype=mime)
+
+
 @bp_industri.route("/pembeli-list", methods=["GET"])
 @industri_required()
 def pembeli_list():
