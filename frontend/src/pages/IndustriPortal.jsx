@@ -51,6 +51,7 @@ export default function IndustriPortal() {
           ['produksi', 'Produksi', Hammer],
           ['penjualan', 'Penjualan', ShoppingCart],
           ['rekap', 'Rekap', Warehouse],
+          ['lmkb', 'LMKB', FileSpreadsheet],
           ['trend', 'Trend', TrendingUp],
         ].map(([key, label, Icon]) => (
           <button key={key} onClick={() => setTab(key)}
@@ -71,6 +72,7 @@ export default function IndustriPortal() {
         {tab === 'produksi' && <TabProduksi />}
         {tab === 'penjualan' && <TabPenjualan />}
         {tab === 'rekap' && <TabRekap />}
+        {tab === 'lmkb' && <TabLMKB />}
         {tab === 'trend' && <TabTrend />}
       </main>
     </div>
@@ -1007,6 +1009,112 @@ function PenjualanList({ refreshKey, onChanged }) {
           <button className="btn btn-secondary btn-sm" disabled={page >= pg.total_pages} onClick={() => setPage(p => p + 1)}>Berikutnya</button>
         </div>
       )}
+    </div>
+  )
+}
+
+// ─── LMKB / LMHHOK ───────────────────────────────────────────────────────────
+const DOKUMEN = [
+  ['kb',    'LMKB — Mutasi Kayu Bulat',        'TPK Industri · per kelompok jenis & kelas diameter'],
+  ['hhok',  'LMHHOK — TPK Industri',           'Mutasi hasil hutan olahan (pcs / m³ / ton)'],
+  ['tpko',  'LMHHOK — TP-KO',                  'Mutasi hasil olahan di TP-KO'],
+  ['surat', 'Surat Pengantar (Word)',          'Pengantar pengiriman LMKB & LMHHOK'],
+]
+
+function TabLMKB() {
+  const now = new Date()
+  const [tahun, setTahun] = useState(now.getFullYear())
+  const [bulan, setBulan] = useState(now.getMonth() + 1)
+  const [petugas, setPetugas] = useState([])
+  const [ttd, setTtd] = useState({ ganis: '', ganis2: '', kasie: '' })
+  const [dl, setDl] = useState(null)
+
+  useEffect(() => {
+    api.get('/industri/petugas-list').then(r => setPetugas(r.data)).catch(() => {})
+  }, [])
+
+  const unduh = async (jenis, label) => {
+    setDl(jenis)
+    try {
+      const res = await api.get('/industri/lmkb/download', {
+        params: {
+          tahun, bulan, jenis,
+          ttd_ganis_id: ttd.ganis || undefined,
+          ttd_ganis2_id: ttd.ganis2 || undefined,
+          ttd_kasie_id: ttd.kasie || undefined,
+        },
+        responseType: 'blob',
+      })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${label.replace(/[^\w-]+/g, '_')}_${BULAN_NAMA[bulan]}_${tahun}.${jenis === 'surat' ? 'docx' : 'xlsx'}`
+      a.click(); URL.revokeObjectURL(url)
+    } catch (e) { toast.error('Gagal mengunduh dokumen') }
+    finally { setDl(null) }
+  }
+
+  const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
+  return (
+    <div className="space-y-4">
+      <div className="card p-4">
+        <div className="flex items-center gap-2 mb-3">
+          <FileSpreadsheet size={16} style={{ color: 'var(--c-accent)' }} />
+          <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Laporan Mutasi Bulanan</span>
+          <span className="text-xs" style={{ color: 'var(--c-text3)' }}>· data ditarik otomatis dari kayu masuk, produksi & penjualan</span>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div>
+            <label style={lbl}>Bulan</label>
+            <select className="input" value={bulan} onChange={e => setBulan(Number(e.target.value))}>
+              {BULAN_NAMA.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={lbl}>Tahun</label>
+            <select className="input" value={tahun} onChange={e => setTahun(Number(e.target.value))}>
+              {Array.from({ length: 6 }, (_, i) => now.getFullYear() - i).map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={lbl}>GANISPH (PKB/PKG)</label>
+            <select className="input" value={ttd.ganis} onChange={e => setTtd(s => ({ ...s, ganis: e.target.value }))}>
+              <option value="">— Pilih —</option>
+              {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={lbl}>GANISPH Pchip</label>
+            <select className="input" value={ttd.ganis2} onChange={e => setTtd(s => ({ ...s, ganis2: e.target.value }))}>
+              <option value="">— Pilih —</option>
+              {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={lbl}>Kasie. PUHH</label>
+            <select className="input" value={ttd.kasie} onChange={e => setTtd(s => ({ ...s, kasie: e.target.value }))}>
+              <option value="">— Pilih —</option>
+              {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {DOKUMEN.map(([jenis, judul, desc]) => (
+          <div key={jenis} className="card p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>{judul}</div>
+              <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>{desc}</div>
+              <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>{BULAN_NAMA[bulan]} {tahun}</div>
+            </div>
+            <button className="btn btn-primary btn-sm shrink-0" disabled={dl === jenis}
+              onClick={() => unduh(jenis, judul)}>
+              {dl === jenis ? <RefreshCw size={13} className="animate-spin" /> : <><Download size={13} /> Unduh</>}
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

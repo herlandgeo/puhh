@@ -843,7 +843,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
       const encoded = file.key.replace('/', '__')
       const { data } = await api.post(`/template/files/${encoded}/upload`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 60000,
+        timeout: 60000, noSuccessToast: true,
       })
       if (!data.ok) throw new Error(data.error || 'Server menolak file')
       setIsDirty(false)

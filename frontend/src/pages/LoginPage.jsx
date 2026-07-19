@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.jsx'
 import toast from 'react-hot-toast'
-import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine } from 'lucide-react'
+import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine, X, UserPlus } from 'lucide-react'
 import Spinner from '../components/Spinner'
+import { getLoginHistory, rememberLogin, forgetLogin, inisial, waktuRelatif } from '../utils/loginHistory'
 
 export default function LoginPage() {
   const { login }  = useAuth()
@@ -12,6 +13,30 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [showPw,  setShowPw]  = useState(false)
   const [shake,   setShake]   = useState(false)
+  const [riwayat, setRiwayat] = useState([])
+  // Tampilkan daftar akun dulu bila ada riwayat; "akun lain" → form kosong.
+  const [pilihAkun, setPilihAkun] = useState(false)
+  const pwRef = useRef(null)
+
+  useEffect(() => {
+    const h = getLoginHistory()
+    setRiwayat(h)
+    setPilihAkun(h.length > 0)
+  }, [])
+
+  const pakaiAkun = (u) => {
+    setForm({ username: u.username, password: '' })
+    setPilihAkun(false)
+    setTimeout(() => pwRef.current?.focus(), 50)
+  }
+
+  const hapusAkun = (e, username) => {
+    e.stopPropagation()
+    forgetLogin(username)
+    const sisa = getLoginHistory()
+    setRiwayat(sisa)
+    if (!sisa.length) setPilihAkun(false)
+  }
 
   const handleSubmit = async e => {
     e.preventDefault()
@@ -19,6 +44,7 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const u = await login(form.username, form.password)
+      rememberLogin(u)                 // simpan identitas saja, TANPA password
       toast.success('Selamat datang!')
       navigate(u?.role === 'industri' ? '/industri' : '/', { replace: true })
     } catch (err) {
@@ -90,13 +116,45 @@ export default function LoginPage() {
 
           <div className="mb-7">
             <h2 className="font-display font-bold text-2xl mb-1" style={{ color: 'var(--c-text)' }}>
-              Selamat Datang
+              {pilihAkun ? 'Pilih Akun' : 'Selamat Datang'}
             </h2>
             <p className="text-sm" style={{ color: 'var(--c-text2)' }}>
-              Masuk ke akun Anda untuk melanjutkan
+              {pilihAkun ? 'Akun yang pernah masuk di perangkat ini' : 'Masuk ke akun Anda untuk melanjutkan'}
             </p>
           </div>
 
+          {/* Daftar akun tersimpan — hanya identitas, password tetap wajib diketik */}
+          {pilihAkun ? (
+            <div className="space-y-2">
+              {riwayat.map(u => (
+                <button key={u.username} type="button" onClick={() => pakaiAkun(u)}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all"
+                  style={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)' }}
+                  onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--c-accent)'}
+                  onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--c-border)'}>
+                  <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0"
+                    style={{ background: 'linear-gradient(135deg, #0a7566, #0d9a86)', color: '#fff' }}>
+                    {inisial(u.nama)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-sm truncate" style={{ color: 'var(--c-text)' }}>{u.nama}</div>
+                    <div className="text-xs truncate" style={{ color: 'var(--c-text3)' }}>
+                      {u.username}{u.role ? ` · ${u.role}` : ''} · {waktuRelatif(u.last_login)}
+                    </div>
+                  </div>
+                  <span onClick={e => hapusAkun(e, u.username)} title="Hapus dari daftar"
+                    className="p-1 rounded transition-colors shrink-0" style={{ color: 'var(--c-text3)' }}>
+                    <X size={14} />
+                  </span>
+                </button>
+              ))}
+              <button type="button" onClick={() => { setForm({ username: '', password: '' }); setPilihAkun(false) }}
+                className="w-full flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all"
+                style={{ border: '1px dashed var(--c-border)', color: 'var(--c-text2)' }}>
+                <UserPlus size={15} /> Masuk dengan akun lain
+              </button>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit}
             className={`space-y-4 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}
             style={{ animation: shake ? 'shake 0.4s ease' : undefined }}>
@@ -118,6 +176,7 @@ export default function LoginPage() {
               <label className="label">Password</label>
               <div className="relative">
                 <input className="input pr-10"
+                  ref={pwRef}
                   type={showPw ? 'text' : 'password'}
                   placeholder="Masukkan password"
                   autoComplete="current-password"
@@ -139,7 +198,16 @@ export default function LoginPage() {
               disabled={loading}>
               {loading ? <><Spinner size={15} /> Memverifikasi…</> : <><LogIn size={15} /> Masuk ke Sistem</>}
             </button>
+
+            {riwayat.length > 0 && (
+              <button type="button" onClick={() => setPilihAkun(true)} disabled={loading}
+                className="w-full text-center text-xs mt-1 transition-colors"
+                style={{ color: 'var(--c-text2)' }}>
+                ← Pilih dari akun tersimpan
+              </button>
+            )}
           </form>
+          )}
 
           <p className="text-center text-xs mt-6 font-mono" style={{ color: 'var(--c-text3)' }}>
             Hubungi administrator jika lupa password

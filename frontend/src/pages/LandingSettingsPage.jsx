@@ -29,7 +29,7 @@ export default function LandingSettingsPage() {
     const fd = new FormData()
     fd.append('file', photoFile)
     try {
-      await api.post('/admin/landing-photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      await api.post('/admin/landing-photo', fd, { headers: { 'Content-Type': 'multipart/form-data' }, noSuccessToast: true })
       toast.success('Foto landing page berhasil diupload')
       setPhotoFile(null); setPreview(null)
       load()
@@ -44,7 +44,7 @@ export default function LandingSettingsPage() {
     const fd = new FormData()
     fd.append('file', audioFile)
     try {
-      await api.post('/admin/landing-audio', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      await api.post('/admin/landing-audio', fd, { headers: { 'Content-Type': 'multipart/form-data' }, noSuccessToast: true })
       toast.success('Audio landing page berhasil diupload')
       setAudioFile(null)
       load()

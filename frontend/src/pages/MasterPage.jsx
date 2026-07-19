@@ -372,7 +372,7 @@ function TabTarif() {
     try {
       const fd = new FormData(); fd.append('file', file)
       const { data } = await api.post('/master/tarif-psdh/upload', fd,
-        { headers: { 'Content-Type': 'multipart/form-data' } })
+        { headers: { 'Content-Type': 'multipart/form-data' }, noSuccessToast: true })
       const nErr = (data.errors || []).length
       toast.success(`${data.tersimpan} tarif tersimpan · ${data.dilewati} baris kosong dilewati${nErr ? ` · ${nErr} error` : ''}`)
       if (nErr) data.errors.slice(0, 3).forEach(x => toast.error(`Baris ${x.row}: ${x.error}`))
@@ -1746,7 +1746,7 @@ function TabTemplateFiles() {
       fd.append('file', file)
       const encoded = f.key.replace('/', '__')
       await api.post(`/template/files/${encoded}/upload`, fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' }, noSuccessToast: true
       })
       toast.success(`Template '${f.label}' berhasil diperbarui`)
       load()

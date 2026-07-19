@@ -70,8 +70,40 @@ function _toastError(msg) {
   toast.error(msg)
 }
 
+// ── Notifikasi sukses otomatis: download file & upload file ──────────────────
+// Berlaku global supaya konsisten di seluruh halaman. Opt-out per request:
+//   { noSuccessToast: true } → tanpa toast sukses (toast error TETAP tampil)
+//   { silent: true }         → tanpa toast sama sekali
+let _lastOk = { msg: '', at: 0 }
+function _toastOk(msg) {
+  const now = Date.now()
+  if (msg === _lastOk.msg && now - _lastOk.at < 1500) return
+  _lastOk = { msg, at: now }
+  toast.success(msg)
+}
+
+function _notifySukses(res) {
+  const cfg = res.config || {}
+  if (cfg.silent || cfg.noSuccessToast) return
+  const method = (cfg.method || 'get').toLowerCase()
+
+  // Download: response bertipe blob & benar-benar berisi file (bukan JSON error)
+  if (cfg.responseType === 'blob' && res.data instanceof Blob && res.data.size > 0) {
+    const tipe = res.data.type || ''
+    if (!tipe.includes('application/json')) {
+      _toastOk('File berhasil diunduh')
+      return
+    }
+  }
+  // Upload: request mengirim FormData (file)
+  if (MUTATING.includes(method) && typeof FormData !== 'undefined'
+      && cfg.data instanceof FormData) {
+    _toastOk('File berhasil diunggah')
+  }
+}
+
 api.interceptors.response.use(
-  res => res,
+  res => { try { _notifySukses(res) } catch {} ; return res },
   async err => {
     const orig = err.config || {}
 
