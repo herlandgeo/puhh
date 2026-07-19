@@ -36,6 +36,43 @@ ROLE_LEVEL = {"viewer": 1, "operator": 2, "admin": 3, "superadmin": 4}
 VALID_ROLES = set(ROLE_LEVEL) | {"industri"}
 
 # ─────────────────────────────────────────────────────────
+# REMEMBER TOKEN — login instan dari akun tersimpan
+# Pola selector/validator: selector untuk mencari baris, validator = rahasia
+# yang HANYA dikirim sekali ke klien dan disimpan ter-hash (SHA-256) di server.
+# Password tidak pernah disimpan di sisi klien.
+# ─────────────────────────────────────────────────────────
+REMEMBER_HARI = 90
+
+
+def _hash_validator(validator: str) -> str:
+    import hashlib
+    return hashlib.sha256(validator.encode()).hexdigest()
+
+
+def _issue_remember(user_id: int, device: str = None) -> dict:
+    """Buat token perangkat baru. Return {selector, validator} (sekali kirim)."""
+    import secrets
+    selector  = secrets.token_hex(16)
+    validator = secrets.token_urlsafe(32)
+    execute("""
+        INSERT INTO t_remember_token (user_id, selector, validator_hash, device, expires_at)
+        VALUES (%s, %s, %s, %s, NOW() + make_interval(days => %s))
+    """, (user_id, selector, _hash_validator(validator),
+          (device or "")[:200], REMEMBER_HARI))
+    return {"selector": selector, "validator": validator}
+
+
+def _user_payload(user: dict) -> dict:
+    return {
+        "id":       user["id"],
+        "username": user["username"],
+        "nama":     user["nama"],
+        "jabatan":  user.get("jabatan"),
+        "role":     user["role"],
+        "permissions": sorted(user_permissions(user["role"])),
+    }
+
+# ─────────────────────────────────────────────────────────
 # LOGIN
 # ─────────────────────────────────────────────────────────
 @bp_auth.route("/login", methods=["POST"])
@@ -72,23 +109,87 @@ def login():
     # Update last_login
     execute("UPDATE m_user SET last_login=NOW() WHERE id=%s", (user["id"],))
 
+    # Token perangkat agar akun bisa dipilih & masuk instan lain kali.
+    try:
+        remember = _issue_remember(user["id"], request.headers.get("User-Agent"))
+    except Exception:
+        from flask import current_app
+        current_app.logger.warning("Gagal membuat remember token", exc_info=True)
+        remember = None
+
     # Kirim via cookie (lebih aman) DAN header (untuk mobile/React)
     response = jsonify({
         "ok":           True,
         "access_token": access_token,
-        "user": {
-            "id":       user["id"],
-            "username": user["username"],
-            "nama":     user["nama"],
-            "jabatan":  user["jabatan"],
-            "role":     user["role"],
-            # Izin fitur (matrix m_role_permission) — dipakai frontend gating menu.
-            "permissions": sorted(user_permissions(user["role"])),
-        }
+        "user":         _user_payload(user),
+        "remember":     remember,
     })
     set_access_cookies(response, access_token)
     set_refresh_cookies(response, refresh_token)
     return response
+
+
+@bp_auth.route("/quick-login", methods=["POST"])
+@limiter.limit("20 per 5 minutes",
+               error_message="Terlalu banyak percobaan. Coba lagi dalam 5 menit.")
+def quick_login():
+    """Tukar token perangkat (selector+validator) dengan sesi JWT — tanpa password."""
+    import hmac
+    d         = request.get_json() or {}
+    selector  = (d.get("selector") or "").strip()
+    validator = d.get("validator") or ""
+    if not selector or not validator:
+        return jsonify({"error": "Token perangkat tidak lengkap"}), 400
+
+    row = query("""SELECT t.id, t.user_id, t.validator_hash,
+                          (t.expires_at <= NOW()) AS kadaluarsa
+                   FROM t_remember_token t WHERE t.selector=%s""",
+                (selector,), one=True)
+    if not row or not hmac.compare_digest(row["validator_hash"], _hash_validator(validator)):
+        return jsonify({"error": "Sesi tersimpan tidak valid"}), 401
+    if row["kadaluarsa"]:
+        execute("DELETE FROM t_remember_token WHERE id=%s", (row["id"],))
+        return jsonify({"error": "Sesi tersimpan sudah berakhir"}), 401
+
+    user = query("SELECT * FROM m_user WHERE id=%s AND status='Aktif'",
+                 (row["user_id"],), one=True)
+    if not user:
+        execute("DELETE FROM t_remember_token WHERE id=%s", (row["id"],))
+        return jsonify({"error": "Akun tidak aktif"}), 401
+
+    identity   = str(user["id"])
+    additional = {"username": user["username"], "nama": user["nama"], "role": user["role"]}
+    access_token  = create_access_token(identity=identity, additional_claims=additional)
+    refresh_token = create_refresh_token(identity=identity, additional_claims=additional)
+    execute("UPDATE m_user SET last_login=NOW() WHERE id=%s", (user["id"],))
+
+    # Rotasi validator tiap dipakai + perpanjang masa berlaku (sliding).
+    import secrets
+    validator_baru = secrets.token_urlsafe(32)
+    execute("""UPDATE t_remember_token
+               SET validator_hash=%s, last_used=NOW(),
+                   expires_at = NOW() + make_interval(days => %s)
+               WHERE id=%s""",
+            (_hash_validator(validator_baru), REMEMBER_HARI, row["id"]))
+
+    resp = jsonify({
+        "ok": True, "access_token": access_token,
+        "user": _user_payload(user),
+        "remember": {"selector": selector, "validator": validator_baru},
+    })
+    set_access_cookies(resp, access_token)
+    set_refresh_cookies(resp, refresh_token)
+    return resp
+
+
+@bp_auth.route("/forget-device", methods=["POST"])
+def forget_device():
+    """Cabut token perangkat (dipakai tombol ✕ pada daftar akun tersimpan)."""
+    d = request.get_json() or {}
+    selector = (d.get("selector") or "").strip()
+    if selector:
+        execute("DELETE FROM t_remember_token WHERE selector=%s", (selector,))
+    return jsonify({"ok": True})
 
 
 @bp_auth.route("/refresh", methods=["POST"])

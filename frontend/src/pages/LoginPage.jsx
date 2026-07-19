@@ -4,10 +4,11 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import toast from 'react-hot-toast'
 import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine, X, UserPlus } from 'lucide-react'
 import Spinner from '../components/Spinner'
-import { getLoginHistory, rememberLogin, forgetLogin, inisial, waktuRelatif } from '../utils/loginHistory'
+import api from '../utils/api'
+import { getLoginHistory, rememberLogin, forgetLogin, clearToken, inisial, waktuRelatif } from '../utils/loginHistory'
 
 export default function LoginPage() {
-  const { login }  = useAuth()
+  const { login, quickLogin } = useAuth()
   const navigate   = useNavigate()
   const [form, setForm]       = useState({ username: '', password: '' })
   const [loading, setLoading] = useState(false)
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [riwayat, setRiwayat] = useState([])
   // Tampilkan daftar akun dulu bila ada riwayat; "akun lain" → form kosong.
   const [pilihAkun, setPilihAkun] = useState(false)
+  const [masukAkun, setMasukAkun] = useState(null)   // username yg sedang login instan
   const pwRef = useRef(null)
 
   useEffect(() => {
@@ -24,15 +26,36 @@ export default function LoginPage() {
     setPilihAkun(h.length > 0)
   }, [])
 
-  const pakaiAkun = (u) => {
+  // Minta password (token tak ada / sudah tak berlaku)
+  const mintaPassword = (u, pesan) => {
     setForm({ username: u.username, password: '' })
     setPilihAkun(false)
+    if (pesan) toast(pesan, { icon: '🔒' })
     setTimeout(() => pwRef.current?.focus(), 50)
   }
 
-  const hapusAkun = (e, username) => {
+  // Klik akun → masuk instan pakai token perangkat; gagal → jatuh ke password.
+  const pakaiAkun = async (u) => {
+    if (!u.selector || !u.validator) return mintaPassword(u)
+    setMasukAkun(u.username)
+    try {
+      const { user, remember } = await quickLogin(u)
+      rememberLogin(user, remember)
+      toast.success(`Selamat datang, ${user?.nama || u.nama}!`)
+      navigate(user?.role === 'industri' ? '/industri' : '/', { replace: true })
+    } catch {
+      clearToken(u.username)
+      setRiwayat(getLoginHistory())
+      mintaPassword(u, 'Sesi tersimpan sudah berakhir — masukkan password')
+    } finally { setMasukAkun(null) }
+  }
+
+  const hapusAkun = async (e, u) => {
     e.stopPropagation()
-    forgetLogin(username)
+    if (u.selector) {
+      try { await api.post('/auth/forget-device', { selector: u.selector }, { silent: true }) } catch {}
+    }
+    forgetLogin(u.username)
     const sisa = getLoginHistory()
     setRiwayat(sisa)
     if (!sisa.length) setPilihAkun(false)
@@ -43,8 +66,8 @@ export default function LoginPage() {
     if (!form.username || !form.password) { toast.error('Username dan password wajib diisi'); return }
     setLoading(true)
     try {
-      const u = await login(form.username, form.password)
-      rememberLogin(u)                 // simpan identitas saja, TANPA password
+      const { user: u, remember } = await login(form.username, form.password)
+      rememberLogin(u, remember)       // identitas + token perangkat (BUKAN password)
       toast.success('Selamat datang!')
       navigate(u?.role === 'industri' ? '/industri' : '/', { replace: true })
     } catch (err) {
@@ -123,11 +146,12 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Daftar akun tersimpan — hanya identitas, password tetap wajib diketik */}
+          {/* Daftar akun tersimpan — klik = masuk instan via token perangkat.
+              Password tidak pernah disimpan; token bisa dicabut lewat tombol ✕. */}
           {pilihAkun ? (
             <div className="space-y-2">
               {riwayat.map(u => (
-                <button key={u.username} type="button" onClick={() => pakaiAkun(u)}
+                <button key={u.username} type="button" onClick={() => pakaiAkun(u)} disabled={!!masukAkun}
                   className="w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all"
                   style={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)' }}
                   onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--c-accent)'}
@@ -139,13 +163,15 @@ export default function LoginPage() {
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold text-sm truncate" style={{ color: 'var(--c-text)' }}>{u.nama}</div>
                     <div className="text-xs truncate" style={{ color: 'var(--c-text3)' }}>
-                      {u.username}{u.role ? ` · ${u.role}` : ''} · {waktuRelatif(u.last_login)}
+                      {u.username}{u.role ? ` · ${u.role}` : ''} · {waktuRelatif(u.last_login)}{u.selector ? '' : ' · perlu password'}
                     </div>
                   </div>
-                  <span onClick={e => hapusAkun(e, u.username)} title="Hapus dari daftar"
-                    className="p-1 rounded transition-colors shrink-0" style={{ color: 'var(--c-text3)' }}>
-                    <X size={14} />
-                  </span>
+                  {masukAkun === u.username
+                    ? <Spinner size={16} />
+                    : <span onClick={e => hapusAkun(e, u)} title="Hapus akun & cabut login instan"
+                        className="p-1 rounded transition-colors shrink-0" style={{ color: 'var(--c-text3)' }}>
+                        <X size={14} />
+                      </span>}
                 </button>
               ))}
               <button type="button" onClick={() => { setForm({ username: '', password: '' }); setPilihAkun(false) }}

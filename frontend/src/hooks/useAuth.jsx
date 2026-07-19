@@ -29,7 +29,15 @@ export function AuthProvider({ children }) {
   const login = async (username, password) => {
     const { data } = await api.post('/auth/login', { username, password })
     setUser(data.user)
-    return data.user
+    return { user: data.user, remember: data.remember }
+  }
+
+  // Login instan dari akun tersimpan — tukar token perangkat dgn sesi JWT.
+  const quickLogin = async ({ selector, validator }) => {
+    const { data } = await api.post('/auth/quick-login',
+      { selector, validator }, { silent: true })
+    setUser(data.user)
+    return { user: data.user, remember: data.remember }
   }
 
   const logout = async () => {
@@ -53,7 +61,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthCtx.Provider value={{ user, loading, login, logout, hasRole, can }}>
+    <AuthCtx.Provider value={{ user, loading, login, quickLogin, logout, hasRole, can }}>
       {children}
     </AuthCtx.Provider>
   )

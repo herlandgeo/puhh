@@ -23,18 +23,36 @@ export function getLoginHistory() {
   }
 }
 
-export function rememberLogin(user) {
+/**
+ * Simpan/segarkan entri akun. `remember` = {selector, validator} dari server —
+ * token perangkat untuk login instan. Bukan password: bisa dicabut server-side,
+ * kedaluwarsa, dan berotasi tiap dipakai.
+ */
+export function rememberLogin(user, remember) {
   if (!user?.username) return
   try {
+    const lama = getLoginHistory().find(u => u.username === user.username)
     const list = getLoginHistory().filter(u => u.username !== user.username)
     list.unshift({
       username:   user.username,
       nama:       user.nama || user.username,
       role:       user.role || '',
       last_login: Date.now(),
+      // pakai token baru bila ada; kalau tidak, pertahankan yang lama
+      selector:   remember?.selector  || lama?.selector  || null,
+      validator:  remember?.validator || lama?.validator || null,
     })
     localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)))
   } catch { /* localStorage penuh/diblokir — riwayat opsional, abaikan */ }
+}
+
+/** Hapus token perangkat saja (entri akun tetap, jatuh ke login pakai password). */
+export function clearToken(username) {
+  try {
+    const list = getLoginHistory().map(u =>
+      u.username === username ? { ...u, selector: null, validator: null } : u)
+    localStorage.setItem(KEY, JSON.stringify(list))
+  } catch { /* abaikan */ }
 }
 
 export function forgetLogin(username) {
