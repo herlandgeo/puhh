@@ -294,9 +294,8 @@ function MobileDrawer({ onClose, hasRole, can, userRole }) {
         <div className="flex items-center justify-between px-5 py-4"
           style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden"
-              style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.15)' }}>
-              <img src="/puhh-logo.png" alt="PUHH" className="w-7 h-7 object-contain" />
+            <div className="w-8 h-8 rounded-full flex items-center justify-center overflow-hidden">
+              <img src="/puhh-logo-v2.png" alt="PUHH" className="w-8 h-8 object-contain" />
             </div>
             <span className="font-display font-bold text-base tracking-widest text-white">PUHH</span>
           </div>
@@ -393,7 +392,7 @@ export default function Layout() {
         poN = list.length
         const danger = list.filter(a => a.level === 'danger')
         if (danger.length > 0) {
-          toast.error(`${danger.length} PO kritis: deadline/volume hampir habis`, { duration: 6000 })
+          toast.error(`${danger.length} Kontrak/PO kritis: deadline/volume hampir habis`, { duration: 6000 })
         }
       }).catch(() => {}),
     ]).then(() => setAlertCount(stokN + poN))
@@ -457,7 +456,7 @@ export default function Layout() {
           <NavLink to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, marginRight: 12, flexShrink: 0 }}>
             <div className="w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden"
               style={{ background: 'linear-gradient(135deg, #0a7566, #0d9a86)' }}>
-              <img src="/puhh-logo.png" alt="PUHH" className="w-7 h-7 object-contain" />
+              <img src="/puhh-logo-v2.png" alt="PUHH" className="w-8 h-8 object-contain" />
             </div>
             <span className="font-display font-bold text-base tracking-widest text-white hidden sm:block">PUHH</span>
           </NavLink>
@@ -519,11 +518,11 @@ export default function Layout() {
                 }}>
                   <div style={{ padding:'10px 12px', borderBottom:'1px solid var(--c-border)',
                     fontSize:12, fontWeight:600, color:'var(--c-text)' }}>
-                    Peringatan PO ({poAlerts.length})
+                    Peringatan Kontrak/PO ({poAlerts.length})
                   </div>
                   {poAlerts.length === 0 && (
                     <div style={{ padding:16, fontSize:12, color:'var(--c-text3)', textAlign:'center' }}>
-                      Tidak ada PO yang mendekati deadline/limit.
+                      Tidak ada Kontrak/PO yang mendekati deadline/limit.
                     </div>
                   )}
                   {poAlerts.map(a => (
@@ -541,6 +540,11 @@ export default function Layout() {
                       </div>
                       <div style={{ fontSize:11, color:'var(--c-text2)', marginTop:2 }}>
                         {a.no_po_kontrak}
+                        {a.tgl_berakhir && (
+                          <span style={{ color:'var(--c-text3)' }}>
+                            {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize:11, color:a.level==='danger'?'#dc2626':'#d97706', marginTop:3 }}>
                         {a.reasons.join(' · ')}
