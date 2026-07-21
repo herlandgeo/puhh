@@ -1,6 +1,7 @@
 """
 routes/customer.py — Master Customer + PO/Kontrak per customer
 """
+import datetime
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 from database import query, execute, execute_returning
@@ -55,10 +56,12 @@ def rekap_po_customer(id_cust):
 
     # Ambil daftar PO yang terdaftar untuk customer ini
     pos = query("""
-        SELECT id, no_po_kontrak, volume_meranti_m3, volume_rc_m3,
-               volume_stapel_meranti_m3, volume_stapel_rc_m3,
-               tgl_mulai, tgl_berakhir, status, keterangan
-        FROM m_customer_po WHERE id_customer=%s ORDER BY created_at
+        SELECT po.id, po.no_po_kontrak, po.volume_meranti_m3, po.volume_rc_m3,
+               po.volume_stapel_meranti_m3, po.volume_stapel_rc_m3,
+               po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
+               (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp
+                WHERE pp.id_po = po.id) AS tgl_perpanjangan
+        FROM m_customer_po po WHERE po.id_customer=%s ORDER BY po.created_at
     """, (id_cust,))
 
     def _pct(vol, kontrak):
@@ -130,6 +133,7 @@ def rekap_po_customer(id_cust):
             "status_po":      st,
             "tgl_mulai":      str(po["tgl_mulai"])    if po["tgl_mulai"]    else None,
             "tgl_berakhir":   str(po["tgl_berakhir"]) if po["tgl_berakhir"] else None,
+            "tgl_perpanjangan": str(po["tgl_perpanjangan"]) if po["tgl_perpanjangan"] else None,
             "keterangan":     po["keterangan"],
             "volume_kontrak_meranti":        float(po["volume_meranti_m3"])         if po["volume_meranti_m3"]         else None,
             "volume_kontrak_rc":             float(po["volume_rc_m3"])              if po["volume_rc_m3"]              else None,
@@ -225,6 +229,72 @@ def delete_po(id_cust, po_id):
     if not query("SELECT 1 FROM m_customer_po WHERE id=%s AND id_customer=%s",(po_id,id_cust),one=True):
         return jsonify({"error":"Tidak ditemukan"}), 404
     execute("DELETE FROM m_customer_po WHERE id=%s", (po_id,))
+    return jsonify({"ok":True})
+
+
+# ── PERPANJANGAN KONTRAK (per No. PO/Kontrak) ─────────────
+
+@bp_customer.route("/<int:id_cust>/po/<int:po_id>/perpanjangan", methods=["GET"])
+@jwt_required()
+def list_perpanjangan(id_cust, po_id):
+    rows = query("""SELECT * FROM m_customer_perpanjangan
+                    WHERE id_po=%s
+                    ORDER BY tgl_berakhir DESC NULLS LAST, id DESC""", (po_id,))
+    return jsonify(rows)
+
+
+@bp_customer.route("/<int:id_cust>/po/<int:po_id>/perpanjangan", methods=["POST"])
+@jwt_required()
+@permission_required("master_customer")
+def tambah_perpanjangan(id_cust, po_id):
+    po = query("SELECT id FROM m_customer_po WHERE id=%s AND id_customer=%s",
+               (po_id, id_cust), one=True)
+    if not po:
+        return jsonify({"error":"PO/Kontrak tidak ditemukan"}), 404
+    d = request.get_json() or {}
+    if not (d.get("judul") or "").strip():
+        return jsonify({"error":"Judul wajib diisi"}), 400
+    tgl_berakhir = d.get("tgl_berakhir") or None
+    r = execute_returning("""
+        INSERT INTO m_customer_perpanjangan
+          (id_customer, id_po, judul, tgl_mulai, tgl_berakhir, keterangan)
+        VALUES (%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (id_cust, po_id, d["judul"].strip(),
+          d.get("tgl_mulai") or None, tgl_berakhir, d.get("keterangan")))
+    # Perpanjangan = memperpanjang masa berlaku PO → update tgl_berakhir PO.
+    if tgl_berakhir:
+        execute("UPDATE m_customer_po SET tgl_berakhir=%s, updated_at=NOW() WHERE id=%s",
+                (tgl_berakhir, po_id))
+    return jsonify({"ok":True,"data":r}), 201
+
+
+@bp_customer.route("/<int:id_cust>/perpanjangan/<int:pp_id>", methods=["PUT"])
+@jwt_required()
+@permission_required("master_customer")
+def edit_perpanjangan(id_cust, pp_id):
+    if not query("SELECT 1 FROM m_customer_perpanjangan WHERE id=%s AND id_customer=%s",
+                 (pp_id, id_cust), one=True):
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    d = request.get_json() or {}
+    sets, vals = [], []
+    for f in ["judul","tgl_mulai","tgl_berakhir","keterangan"]:
+        if f in d:
+            sets.append(f"{f}=%s"); vals.append(d[f] if d[f] != "" else None)
+    if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
+    vals.append(pp_id)
+    execute(f"UPDATE m_customer_perpanjangan SET {','.join(sets)} WHERE id=%s", vals)
+    return jsonify({"ok":True,"data":query(
+        "SELECT * FROM m_customer_perpanjangan WHERE id=%s",(pp_id,),one=True)})
+
+
+@bp_customer.route("/<int:id_cust>/perpanjangan/<int:pp_id>", methods=["DELETE"])
+@jwt_required()
+@permission_required("master_customer")
+def delete_perpanjangan(id_cust, pp_id):
+    if not query("SELECT 1 FROM m_customer_perpanjangan WHERE id=%s AND id_customer=%s",
+                 (pp_id, id_cust), one=True):
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    execute("DELETE FROM m_customer_perpanjangan WHERE id=%s", (pp_id,))
     return jsonify({"ok":True})
 
 
@@ -408,13 +478,19 @@ def po_alerts():
     pos = query("""
         SELECT po.id, po.id_customer, po.no_po_kontrak,
                po.volume_meranti_m3, po.volume_rc_m3,
-               po.tgl_mulai, po.tgl_berakhir, po.status,
-               c.nama_customer,
-               (po.tgl_berakhir - CURRENT_DATE) AS hari_tersisa
+               po.tgl_mulai, po.status, c.nama_customer,
+               -- Tanggal berakhir efektif = mengikuti perpanjangan kontrak terjauh.
+               COALESCE(GREATEST(po.tgl_berakhir,
+                        (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp
+                         WHERE pp.id_po = po.id)),
+                        po.tgl_berakhir) AS tgl_berakhir
         FROM m_customer_po po
         JOIN m_customer c ON c.id = po.id_customer
         WHERE po.status = 'Aktif'
     """)
+    for po in pos:
+        po["hari_tersisa"] = (po["tgl_berakhir"] - datetime.date.today()).days \
+            if po["tgl_berakhir"] else None
 
     def _vol_fully_used(po, vm, vr):
         km = float(po["volume_meranti_m3"] or 0)
@@ -449,17 +525,19 @@ def po_alerts():
         pr = (vr/kr*100) if kr else 0
         sisa = po["hari_tersisa"]
 
+        akhir = po["tgl_berakhir"].strftime("%d/%m/%Y") if po["tgl_berakhir"] else None
+        sd = f" (s/d {akhir})" if akhir else ""
         reasons = []
         level = None
         if sisa is not None:
             if sisa < 0:
-                reasons.append(f"PO sudah lewat {abs(sisa)} hari")
+                reasons.append(f"Kontrak/PO sudah lewat {abs(sisa)} hari{sd}")
                 level = "danger"
             elif sisa <= 3:
-                reasons.append(f"PO berakhir {sisa} hari lagi")
+                reasons.append(f"Kontrak/PO berakhir {sisa} hari lagi{sd}")
                 level = "danger"
             elif sisa <= days:
-                reasons.append(f"PO berakhir {sisa} hari lagi")
+                reasons.append(f"Kontrak/PO berakhir {sisa} hari lagi{sd}")
                 level = level or "warning"
         if pm >= pct_threshold:
             reasons.append(f"Meranti {pm:.1f}% terpakai")

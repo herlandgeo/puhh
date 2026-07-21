@@ -154,6 +154,7 @@ function CustomerForm({ initial, onSave, onClose }) {
               </div>
             </>
           )}
+
         </div>
 
         {/* Footer */}
@@ -165,6 +166,122 @@ function CustomerForm({ initial, onSave, onClose }) {
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// ── Perpanjangan Kontrak ──────────────────────────────────
+const emptyPerpanjangan = () => ({ judul:'', tgl_mulai:'', tgl_berakhir:'', keterangan:'' })
+
+function PerpanjanganManager({ customerId, poId, onChanged }) {
+  const confirm = useConfirm()
+  const [rows, setRows]   = useState([])
+  const [loading, setLoading] = useState(true)
+  const [form, setForm]   = useState(null)   // null | {judul,...} (baru/edit)
+  const [saving, setSaving] = useState(false)
+
+  const load = async () => {
+    setLoading(true)
+    try { const { data } = await api.get(`/customer/${customerId}/po/${poId}/perpanjangan`); setRows(data) }
+    catch {} finally { setLoading(false) }
+  }
+  useEffect(() => { load() }, [customerId, poId])
+
+  const set = (k,v) => setForm(f => ({ ...f, [k]: v }))
+
+  const simpan = async () => {
+    if (!form.judul?.trim()) { toast.error('Judul wajib diisi'); return }
+    setSaving(true)
+    try {
+      if (form.id) await api.put(`/customer/${customerId}/perpanjangan/${form.id}`, form)
+      else         await api.post(`/customer/${customerId}/po/${poId}/perpanjangan`, form)
+      toast.success('Perpanjangan tersimpan'); setForm(null); load(); onChanged?.()
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    finally { setSaving(false) }
+  }
+
+  const hapus = async (r) => {
+    if (!(await confirm({ title:'Hapus Perpanjangan', message:`Hapus "${r.judul}"?`, confirmText:'Ya, Hapus' }))) return
+    try { await api.delete(`/customer/${customerId}/perpanjangan/${r.id}`); load() } catch {}
+  }
+
+  const fmtTgl = d => d ? new Date(d).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '—'
+  const sisaHari = d => d ? Math.ceil((new Date(d) - new Date()) / 86400000) : null
+
+  return (
+    <div className="space-y-3">
+      {!form && (
+        <button onClick={() => setForm(emptyPerpanjangan())} className="btn btn-primary btn-sm">
+          <Plus size={13}/> Tambah Perpanjangan
+        </button>
+      )}
+
+      {form && (
+        <div className="rounded-xl p-4 space-y-3" style={{background:'var(--c-surface)',border:'2px solid var(--c-accent)'}}>
+          <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-accent)'}}>
+            {form.id ? 'Edit' : 'Tambah'} Perpanjangan
+          </div>
+          <div>
+            <label className="label">Judul <span className="text-red-400">*</span></label>
+            <input className="input" value={form.judul} onChange={e=>set('judul',e.target.value)}
+              placeholder="Contoh: Perpanjangan Kontrak Tahap I"/>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Tanggal Mulai</label>
+              <input type="date" className="input" value={form.tgl_mulai||''} onChange={e=>set('tgl_mulai',e.target.value)}/>
+            </div>
+            <div>
+              <label className="label">Perpanjangan s/d</label>
+              <input type="date" className="input" value={form.tgl_berakhir||''} onChange={e=>set('tgl_berakhir',e.target.value)}/>
+            </div>
+          </div>
+          <div>
+            <label className="label">Keterangan</label>
+            <input className="input" value={form.keterangan||''} onChange={e=>set('keterangan',e.target.value)} placeholder="Opsional…"/>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button onClick={()=>setForm(null)} className="btn btn-secondary btn-sm">Batal</button>
+            <button onClick={simpan} disabled={saving} className="btn btn-primary btn-sm">
+              {saving ? <RefreshCw size={13} className="animate-spin"/> : <Save size={13}/>} Simpan
+            </button>
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-sm text-center py-4" style={{color:'var(--c-text2)'}}>Memuat…</div>
+      ) : rows.length === 0 ? (
+        <div className="text-sm text-center py-6" style={{color:'var(--c-text2)'}}>Belum ada perpanjangan kontrak.</div>
+      ) : (
+        <div className="space-y-2">
+          {rows.map(r => {
+            const sisa = sisaHari(r.tgl_berakhir)
+            return (
+              <div key={r.id} className="rounded-xl p-3 flex items-start justify-between gap-3"
+                style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm truncate" style={{color:'var(--c-text)'}}>{r.judul}</div>
+                  <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>
+                    {fmtTgl(r.tgl_mulai)} — {fmtTgl(r.tgl_berakhir)}
+                    {sisa != null && (sisa < 0
+                      ? <span className="ml-2 badge" style={{background:'#fee2e2',color:'#b91c1c'}}>Berakhir</span>
+                      : sisa <= 30
+                        ? <span className="ml-2 badge" style={{background:'#fef3c7',color:'#b45309'}}>{sisa} hari lagi</span>
+                        : <span className="ml-2 badge" style={{background:'#dcfce7',color:'#15803d'}}>{sisa} hari lagi</span>)}
+                  </div>
+                  {r.keterangan && <div className="text-xs mt-1" style={{color:'var(--c-text2)'}}>{r.keterangan}</div>}
+                </div>
+                <div className="flex gap-1 shrink-0">
+                  <button onClick={()=>setForm({ ...r, tgl_mulai: r.tgl_mulai?.slice(0,10)||'', tgl_berakhir: r.tgl_berakhir?.slice(0,10)||'' })}
+                    className="btn btn-secondary btn-sm px-2"><Edit2 size={11}/></button>
+                  <button onClick={()=>hapus(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={11}/></button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -253,6 +370,21 @@ function POForm({ customerId, initial, onSaved, onClose }) {
         <label className="label">Keterangan</label>
         <input className="input" value={form.keterangan||''} onChange={e=>set('keterangan',e.target.value)}/>
       </div>
+
+      {/* Perpanjangan kontrak — hanya untuk PO yang sudah tersimpan */}
+      {initial?.id ? (
+        <div className="pt-3 mt-1" style={{borderTop:'1px dashed var(--c-border)'}}>
+          <div className="text-xs font-semibold uppercase tracking-wide mb-2" style={{color:'#0369a1'}}>
+            Perpanjangan Kontrak
+          </div>
+          <PerpanjanganManager customerId={customerId} poId={initial.id} />
+        </div>
+      ) : (
+        <div className="pt-3 mt-1 text-xs italic" style={{borderTop:'1px dashed var(--c-border)', color:'var(--c-text3)'}}>
+          Simpan PO dulu untuk menambahkan perpanjangan kontrak.
+        </div>
+      )}
+
       <div className="flex justify-end gap-2 pt-1">
         <button onClick={onClose} className="btn btn-secondary btn-sm">Batal</button>
         <button onClick={handleSave} disabled={saving} className="btn btn-primary btn-sm">
@@ -568,7 +700,12 @@ function RekapPO({ customerId, canCreate, canEdit }) {
                     <td style={{padding:'6px 10px',fontFamily:'monospace',color:'var(--c-text)',maxWidth:200}}>
                       <div className="truncate">{po.no_po_kontrak}</div>
                       {selesai && <div className="text-xs" style={{color:'#0369a1'}}>Selesai</div>}
-                      {po.tgl_berakhir && !selesai && <div className="text-xs" style={{color:'var(--c-text3)'}}>s/d {fmtTgl(po.tgl_berakhir)}</div>}
+                      {!selesai && po.tgl_perpanjangan
+                        ? <div className="text-xs" style={{color:'#0369a1'}}>
+                            s/d {fmtTgl(po.tgl_perpanjangan)} <span style={{color:'var(--c-text3)'}}>(perpanjangan)</span>
+                          </div>
+                        : (po.tgl_berakhir && !selesai &&
+                            <div className="text-xs" style={{color:'var(--c-text3)'}}>s/d {fmtTgl(po.tgl_berakhir)}</div>)}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.jml_skshhk}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.batang}</td>
