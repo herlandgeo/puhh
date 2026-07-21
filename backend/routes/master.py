@@ -303,6 +303,52 @@ def delete_tarif_psdh(tid):
         return jsonify({"error":"Tidak ditemukan"}), 404
     return jsonify({"ok":True})
 
+
+# ─────────────────────────────────────────────────────
+# LUAS PETAK (rencana) — master; realisasi & rekap di routes/laporan.py
+# ─────────────────────────────────────────────────────
+@bp_master.route("/luas-petak", methods=["GET"])
+@jwt_required()
+def list_luas_petak():
+    rows = query("""SELECT id, kode_blok, petak, luas_rencana_ha::float AS luas_rencana_ha,
+                           keterangan, updated_at
+                    FROM m_luas_petak ORDER BY kode_blok, petak""")
+    return jsonify(rows)
+
+@bp_master.route("/luas-petak", methods=["POST"])
+@jwt_required()
+@permission_required("master_data")
+def upsert_luas_petak():
+    """Set/ubah luas rencana sebuah petak (upsert per kode_blok+petak)."""
+    d = request.get_json() or {}
+    blok  = (d.get("kode_blok") or "").strip()
+    petak = (d.get("petak") or "").strip()
+    if not blok or not petak:
+        return jsonify({"error":"Blok & petak wajib diisi"}), 400
+    try:
+        luas = float(d.get("luas_rencana_ha") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error":"Luas rencana harus angka"}), 400
+    r = execute_returning("""
+        INSERT INTO m_luas_petak (kode_blok, petak, luas_rencana_ha, keterangan, updated_at)
+        VALUES (%s,%s,%s,%s,NOW())
+        ON CONFLICT (kode_blok, petak) DO UPDATE SET
+            luas_rencana_ha=EXCLUDED.luas_rencana_ha,
+            keterangan=EXCLUDED.keterangan, updated_at=NOW()
+        RETURNING id
+    """, (blok, petak, luas, (d.get("keterangan") or "").strip() or None))
+    return jsonify({"ok":True, "id": r["id"]}), 201
+
+@bp_master.route("/luas-petak/<int:mid>", methods=["DELETE"])
+@jwt_required()
+@permission_required("master_data")
+def delete_luas_petak(mid):
+    n = execute("DELETE FROM m_luas_petak WHERE id=%s", (mid,))
+    if not n:
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    return jsonify({"ok":True})
+
+
 @bp_master.route("/tarif-psdh/template", methods=["GET"])
 @jwt_required()
 def template_tarif_psdh():
@@ -477,6 +523,55 @@ def edit_tpk(kode):
     if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
     vals.append(kode)
     execute(f"UPDATE m_tpk SET {','.join(sets)} WHERE kode_tpk=%s", vals)
+    return jsonify({"ok":True})
+
+
+# ─────────────────────────────────────────────────────
+# TPn (Tempat Penimbunan) — master terpisah dari TPK
+# ─────────────────────────────────────────────────────
+@bp_master.route("/tpn", methods=["GET"])
+@jwt_required()
+def list_tpn():
+    rows = query("SELECT * FROM m_tpn ORDER BY kode_tpn")
+    return jsonify(rows)
+
+@bp_master.route("/tpn", methods=["POST"])
+@jwt_required()
+@permission_required("master_data")
+def tambah_tpn():
+    d = request.get_json() or {}
+    for f,l in [("kode_tpn","Kode TPn"),("nama_tpn","Nama TPn")]:
+        if not d.get(f): return jsonify({"error":f"{l} wajib diisi"}), 400
+    if query("SELECT 1 FROM m_tpn WHERE kode_tpn=%s",(d["kode_tpn"],),one=True):
+        return jsonify({"error":"Kode TPn sudah ada"}), 409
+    r = execute_returning("""
+        INSERT INTO m_tpn(kode_tpn,nama_tpn,kode_blok,petak,lokasi,koordinat,kapasitas_m3,no_hp_petugas)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (d["kode_tpn"],d["nama_tpn"],d.get("kode_blok"),d.get("petak"),
+          d.get("lokasi"),d.get("koordinat"),d.get("kapasitas_m3") or None,d.get("no_hp_petugas")))
+    return jsonify({"ok":True,"data":r}), 201
+
+@bp_master.route("/tpn/<kode>", methods=["PUT"])
+@jwt_required()
+@permission_required("master_data")
+def edit_tpn(kode):
+    d = request.get_json() or {}
+    if not query("SELECT 1 FROM m_tpn WHERE kode_tpn=%s",(kode,),one=True):
+        return jsonify({"error":"Tidak ditemukan"}), 404
+    sets,vals = [],[]
+    for f in ["nama_tpn","kode_blok","petak","lokasi","koordinat","kapasitas_m3","no_hp_petugas","status"]:
+        if f in d: sets.append(f"{f}=%s"); vals.append(d[f] if d[f] != "" else None)
+    if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
+    vals.append(kode)
+    execute(f"UPDATE m_tpn SET {','.join(sets)} WHERE kode_tpn=%s", vals)
+    return jsonify({"ok":True})
+
+@bp_master.route("/tpn/<kode>", methods=["DELETE"])
+@jwt_required()
+@permission_required("master_data")
+def delete_tpn(kode):
+    n = execute("DELETE FROM m_tpn WHERE kode_tpn=%s", (kode,))
+    if not n: return jsonify({"error":"Tidak ditemukan"}), 404
     return jsonify({"ok":True})
 
 

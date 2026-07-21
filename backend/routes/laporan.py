@@ -1042,6 +1042,235 @@ def download_sipashut():
     )
 
 
+# ── SIPASHUT — Pelaporan per batang (sudah/belum) + rekap per petak ───────────
+# Penanda batang yang sudah masuk laporan Sipashut (t_lapor_sipashut). Input ID
+# batang / ID barcode. Rekap per petak menampilkan yang SUDAH dilaporkan saja.
+
+def _lapor_resolve_batang(id_input):
+    """Cari batang di t_lhp_batang by id_kayu ATAU id_barcode. Return dict/None."""
+    return query("""
+        SELECT id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak,
+               volume_m3::float AS volume_m3
+        FROM t_lhp_batang WHERE id_kayu=%s OR id_barcode=%s LIMIT 1
+    """, (id_input, id_input), one=True)
+
+
+@bp_laporan.route("/sipashut/lapor/resolve", methods=["POST"])
+@jwt_required()
+def sipashut_lapor_resolve():
+    d = request.get_json(silent=True) or {}
+    ids = d.get("ids") or []
+    if isinstance(ids, str): ids = [ids]
+    out, seen = [], set()
+    for raw in ids:
+        i = str(raw or "").strip()
+        if not i or i in seen: continue
+        seen.add(i)
+        b = _lapor_resolve_batang(i)
+        if not b:
+            out.append({"input": i, "found": False, "status": None,
+                        "pesan": "Tidak ditemukan di LHP"}); continue
+        sudah = query("SELECT tanggal_lapor FROM t_lapor_sipashut WHERE id_kayu=%s",
+                      (b["id_kayu"],), one=True)
+        out.append({"input": i, "found": True,
+                    "id_kayu": b["id_kayu"], "id_barcode": b["id_barcode"],
+                    "kelompok_jenis": b["kelompok_jenis"], "jenis": b["jenis"],
+                    "kode_blok": b["kode_blok"], "petak": b["petak"],
+                    "volume_m3": b["volume_m3"],
+                    "status": "sudah" if sudah else "belum",
+                    "tanggal_lapor": str(sudah["tanggal_lapor"]) if sudah else None})
+    return jsonify({"data": out})
+
+
+@bp_laporan.route("/sipashut/lapor", methods=["GET"])
+@jwt_required()
+def sipashut_lapor_list():
+    blok = request.args.get("kode_blok", ""); q = request.args.get("q", "").strip()
+    wheres, params = [], []
+    if blok: wheres.append("kode_blok=%s"); params.append(blok)
+    if q:
+        wheres.append("(id_kayu ILIKE %s OR id_barcode ILIKE %s OR jenis ILIKE %s)")
+        params += [f"%{q}%"]*3
+    w = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+    rows = query(f"""
+        SELECT id, id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak,
+               volume_m3::float AS volume_m3, tanggal_lapor, keterangan
+        FROM t_lapor_sipashut {w}
+        ORDER BY tanggal_lapor DESC, id DESC LIMIT 1000
+    """, params)
+    tot = query(f"""SELECT COUNT(*) n, ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS vol
+                    FROM t_lapor_sipashut {w}""", params, one=True)
+    return jsonify({"data": rows, "total": tot["n"], "total_volume": tot["vol"]})
+
+
+@bp_laporan.route("/sipashut/lapor", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def sipashut_lapor_create():
+    d = request.get_json(silent=True) or {}
+    ids = d.get("ids") or []
+    if isinstance(ids, str): ids = [ids]
+    tanggal = (d.get("tanggal_lapor") or "").strip() or str(datetime.date.today())
+    keterangan = (d.get("keterangan") or "").strip() or None
+    from flask_jwt_extended import get_jwt_identity
+    user = str(get_jwt_identity())
+    tersimpan, dilewati, seen = 0, [], set()
+    for raw in ids:
+        i = str(raw or "").strip()
+        if not i or i in seen: continue
+        seen.add(i)
+        b = _lapor_resolve_batang(i)
+        if not b:
+            dilewati.append({"input": i, "alasan": "tidak ditemukan"}); continue
+        n = execute("""INSERT INTO t_lapor_sipashut
+                       (id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak,
+                        volume_m3, tanggal_lapor, keterangan, created_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       ON CONFLICT (id_kayu) DO NOTHING""",
+                    (b["id_kayu"], b["id_barcode"], b["kelompok_jenis"], b["jenis"],
+                     b["kode_blok"], b["petak"], b["volume_m3"], tanggal, keterangan, user))
+        if n: tersimpan += 1
+        else: dilewati.append({"input": i, "alasan": "sudah dilaporkan"})
+    return jsonify({"ok": True, "tersimpan": tersimpan, "dilewati": dilewati})
+
+
+@bp_laporan.route("/sipashut/lapor/<id_kayu>", methods=["DELETE"])
+@jwt_required()
+@role_required("operator")
+def sipashut_lapor_delete(id_kayu):
+    n = execute("DELETE FROM t_lapor_sipashut WHERE id_kayu=%s", (id_kayu,))
+    if not n: return jsonify({"error": "Data tidak ditemukan"}), 404
+    return jsonify({"ok": True})
+
+
+@bp_laporan.route("/sipashut/rekap-petak", methods=["GET"])
+@jwt_required()
+def sipashut_rekap_petak():
+    """Rekap batang yang SUDAH dilaporkan per petak: bulan lalu / bulan ini / s.d bulan ini."""
+    import calendar
+    today = datetime.date.today()
+    try:
+        tahun = int(request.args.get("tahun") or today.year)
+        bulan = int(request.args.get("bulan") or today.month)
+    except (TypeError, ValueError):
+        tahun, bulan = today.year, today.month
+    first = datetime.date(tahun, bulan, 1)
+    last  = datetime.date(tahun, bulan, calendar.monthrange(tahun, bulan)[1])
+    py, pm = (tahun - 1, 12) if bulan == 1 else (tahun, bulan - 1)
+    pfirst = datetime.date(py, pm, 1)
+    plast  = datetime.date(py, pm, calendar.monthrange(py, pm)[1])
+
+    rows = query("""
+        SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
+          COUNT(*) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s)                        AS btg_lalu,
+          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s),0)::numeric,4)::float AS vol_lalu,
+          COUNT(*) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s)                        AS btg_ini,
+          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s),0)::numeric,4)::float AS vol_ini,
+          COUNT(*) FILTER (WHERE tanggal_lapor <= %s)                                    AS btg_sd,
+          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor <= %s),0)::numeric,4)::float AS vol_sd
+        FROM t_lapor_sipashut
+        GROUP BY 1, 2
+        HAVING COUNT(*) FILTER (WHERE tanggal_lapor <= %s) > 0
+        ORDER BY 1, 2
+    """, (pfirst, plast, pfirst, plast, first, last, first, last, last, last, last))
+    return jsonify({"tahun": tahun, "bulan": bulan, "rows": rows})
+
+
+# ── SIPASHUT — Luasan per Petak: REALISASI + REKAP ───────────────────────────
+# Luas RENCANA di-input sebagai master data (routes/master.py /luas-petak).
+# Di sini hanya realisasi (bertanggal) + rekap yang menarik rencana dari master.
+
+@bp_laporan.route("/sipashut/luas-petak/realisasi", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def luas_realisasi_add():
+    """Tambah entri LUAS REALISASI bertanggal untuk sebuah petak."""
+    d = request.get_json(silent=True) or {}
+    blok  = (d.get("kode_blok") or "").strip()
+    petak = (d.get("petak") or "").strip()
+    if not blok or not petak:
+        return jsonify({"error": "Blok & petak wajib diisi"}), 400
+    try:
+        luas = float(d.get("luas_ha") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Luas realisasi harus angka"}), 400
+    if luas <= 0:
+        return jsonify({"error": "Luas realisasi harus > 0"}), 400
+    tanggal = (d.get("tanggal") or "").strip() or str(datetime.date.today())
+    from flask_jwt_extended import get_jwt_identity
+    execute("""INSERT INTO t_realisasi_luas_petak
+               (kode_blok, petak, tanggal, luas_ha, keterangan, created_by)
+               VALUES (%s,%s,%s,%s,%s,%s)""",
+            (blok, petak, tanggal, luas, (d.get("keterangan") or "").strip() or None,
+             str(get_jwt_identity())))
+    return jsonify({"ok": True}), 201
+
+
+@bp_laporan.route("/sipashut/luas-petak/realisasi", methods=["GET"])
+@jwt_required()
+def luas_realisasi_list():
+    blok  = request.args.get("kode_blok", ""); petak = request.args.get("petak", "")
+    wheres, params = [], []
+    if blok:  wheres.append("kode_blok=%s");  params.append(blok)
+    if petak: wheres.append("petak=%s");       params.append(petak)
+    w = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+    rows = query(f"""SELECT id, kode_blok, petak, tanggal, luas_ha::float AS luas_ha, keterangan
+                     FROM t_realisasi_luas_petak {w}
+                     ORDER BY tanggal DESC, id DESC LIMIT 1000""", params)
+    return jsonify({"data": rows})
+
+
+@bp_laporan.route("/sipashut/luas-petak/realisasi/<int:rid>", methods=["DELETE"])
+@jwt_required()
+@role_required("operator")
+def luas_realisasi_delete(rid):
+    n = execute("DELETE FROM t_realisasi_luas_petak WHERE id=%s", (rid,))
+    if not n: return jsonify({"error": "Tidak ditemukan"}), 404
+    return jsonify({"ok": True})
+
+
+@bp_laporan.route("/sipashut/luas-petak/rekap", methods=["GET"])
+@jwt_required()
+def luas_petak_rekap():
+    """Rekap luas per petak: rencana vs realisasi (bulan lalu/ini/sd) + alert melebihi."""
+    import calendar
+    today = datetime.date.today()
+    try:
+        tahun = int(request.args.get("tahun") or today.year)
+        bulan = int(request.args.get("bulan") or today.month)
+    except (TypeError, ValueError):
+        tahun, bulan = today.year, today.month
+    first = datetime.date(tahun, bulan, 1)
+    last  = datetime.date(tahun, bulan, calendar.monthrange(tahun, bulan)[1])
+    py, pm = (tahun - 1, 12) if bulan == 1 else (tahun, bulan - 1)
+    pfirst = datetime.date(py, pm, 1)
+    plast  = datetime.date(py, pm, calendar.monthrange(py, pm)[1])
+
+    rows = query("""
+        WITH real AS (
+            SELECT kode_blok, petak,
+              ROUND(COALESCE(SUM(luas_ha) FILTER (WHERE tanggal BETWEEN %s AND %s),0)::numeric,4)::float AS r_lalu,
+              ROUND(COALESCE(SUM(luas_ha) FILTER (WHERE tanggal BETWEEN %s AND %s),0)::numeric,4)::float AS r_ini,
+              ROUND(COALESCE(SUM(luas_ha) FILTER (WHERE tanggal <= %s),0)::numeric,4)::float AS r_sd
+            FROM t_realisasi_luas_petak GROUP BY 1,2
+        )
+        SELECT m.id AS master_id,
+               COALESCE(m.kode_blok, r.kode_blok) AS kode_blok,
+               COALESCE(m.petak, r.petak)         AS petak,
+               COALESCE(m.luas_rencana_ha,0)::float AS luas_rencana,
+               COALESCE(r.r_lalu,0) AS r_lalu, COALESCE(r.r_ini,0) AS r_ini,
+               COALESCE(r.r_sd,0)   AS r_sd
+        FROM m_luas_petak m
+        FULL OUTER JOIN real r ON r.kode_blok=m.kode_blok AND r.petak=m.petak
+        ORDER BY 2, 3
+    """, (pfirst, plast, first, last, last))
+    for r in rows:
+        r["sisa"] = round((r["luas_rencana"] or 0) - (r["r_sd"] or 0), 4)
+        r["melebihi"] = bool(r["luas_rencana"] and r["r_sd"] > r["luas_rencana"] + 1e-9)
+    return jsonify({"tahun": tahun, "bulan": bulan, "rows": rows,
+                    "jumlah_melebihi": sum(1 for r in rows if r["melebihi"])})
+
+
 # ── PEMANENAN (LHC vs LHP per blok/petak/jenis) ──────────────────────────────
 
 def _parse_tahun_bulan():

@@ -414,13 +414,13 @@ function ProduksiForm({ jenis, onSaved }) {
       <div className="mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
         <div className="flex items-center gap-2 mb-2">
           <Package size={14} style={{ color: 'var(--c-accent)' }} />
-          <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>Bahan Baku — ID Batang (Kayu Masuk)</span>
+          <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>Bahan Baku — ID Batang / ID Barcode (Kayu Masuk)</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="md:col-span-2">
             <textarea className="input font-mono" rows={3} value={bahanText}
               onChange={e => setBahanText(e.target.value)}
-              placeholder="Tempel / scan ID batang — pisahkan spasi, koma, atau baris baru…" />
+              placeholder="Tempel / scan ID batang ATAU ID barcode QR — pisahkan spasi, koma, atau baris baru…" />
           </div>
           <div className="flex flex-col justify-start">
             <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
