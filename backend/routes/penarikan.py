@@ -209,6 +209,139 @@ def delete_penarikan(id_rec):
     return jsonify({"ok": True})
 
 
+# ── KLAIM PEMBAYARAN PENARIKAN (per batang kayu) ──────────────────────
+# Input ID batang / ID barcode → resolve batang dari t_lhp_batang → tandai
+# sudah klaim penarikan. Status: sudah / belum klaim.
+
+def _resolve_batang(id_input):
+    """Cari batang di t_lhp_batang by id_kayu ATAU id_barcode. Return dict/None.
+    Kontraktor diambil dari data pengukuran (t_lhc_pengukuran) — di t_lhp_batang
+    kolomnya kosong. Utama via sumber_pengukuran_id, fallback cocok barcode."""
+    return query(r"""
+        SELECT l.id_kayu, l.id_barcode, l.kelompok_jenis, l.jenis,
+               l.kode_blok, l.petak, l.volume_m3::float AS volume_m3,
+               COALESCE(l.kontraktor,
+                 (SELECT kontraktor FROM t_lhc_pengukuran WHERE id = l.sumber_pengukuran_id),
+                 (SELECT kontraktor FROM t_lhc_pengukuran
+                  WHERE regexp_replace(id_barcode, '\.\d+$', '') = l.id_barcode LIMIT 1)
+               ) AS kontraktor
+        FROM t_lhp_batang l
+        WHERE l.id_kayu = %s OR l.id_barcode = %s
+        LIMIT 1
+    """, (id_input, id_input), one=True)
+
+
+@bp_penarikan.route("/klaim/resolve", methods=["POST"])
+@jwt_required()
+def klaim_resolve():
+    """Validasi daftar ID batang/barcode + status klaim (sudah/belum)."""
+    d = request.get_json(silent=True) or {}
+    ids = d.get("ids") or []
+    if isinstance(ids, str):
+        ids = [ids]
+    out, seen = [], set()
+    for raw in ids:
+        i = str(raw or "").strip()
+        if not i or i in seen:
+            continue
+        seen.add(i)
+        b = _resolve_batang(i)
+        if not b:
+            out.append({"input": i, "found": False,
+                        "status": None, "pesan": "Tidak ditemukan di LHP"})
+            continue
+        sudah = query("SELECT tanggal_klaim FROM t_klaim_penarikan WHERE id_kayu=%s",
+                      (b["id_kayu"],), one=True)
+        out.append({
+            "input": i, "found": True,
+            "id_kayu": b["id_kayu"], "id_barcode": b["id_barcode"],
+            "kelompok_jenis": b["kelompok_jenis"], "jenis": b["jenis"],
+            "kode_blok": b["kode_blok"], "petak": b["petak"],
+            "kontraktor": b["kontraktor"], "volume_m3": b["volume_m3"],
+            "status": "sudah" if sudah else "belum",
+            "tanggal_klaim": str(sudah["tanggal_klaim"]) if sudah else None,
+        })
+    return jsonify({"data": out})
+
+
+@bp_penarikan.route("/klaim", methods=["GET"])
+@jwt_required()
+def klaim_list():
+    """Daftar batang yang SUDAH klaim penarikan (+filter blok/tanggal/cari)."""
+    blok    = request.args.get("kode_blok", "")
+    q       = request.args.get("q", "").strip()
+    tgl_dr  = request.args.get("tgl_dari", "").strip()
+    tgl_ke  = request.args.get("tgl_ke", "").strip()
+    wheres, params = [], []
+    if blok:   wheres.append("kode_blok=%s");        params.append(blok)
+    if tgl_dr: wheres.append("tanggal_klaim>=%s");   params.append(tgl_dr)
+    if tgl_ke: wheres.append("tanggal_klaim<=%s");   params.append(tgl_ke)
+    if q:
+        wheres.append("(id_kayu ILIKE %s OR id_barcode ILIKE %s OR jenis ILIKE %s)")
+        params += [f"%{q}%"]*3
+    w = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+    rows = query(f"""
+        SELECT id, id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak,
+               kontraktor, volume_m3::float AS volume_m3, tanggal_klaim, keterangan, created_at
+        FROM t_klaim_penarikan {w}
+        ORDER BY tanggal_klaim DESC, id DESC LIMIT 1000
+    """, params)
+    tot = query(f"""SELECT COUNT(*) n,
+                    ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS vol
+                    FROM t_klaim_penarikan {w}""", params, one=True)
+    return jsonify({"data": rows, "total": tot["n"], "total_volume": tot["vol"]})
+
+
+@bp_penarikan.route("/klaim", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def klaim_create():
+    """Tandai batang sudah klaim penarikan. Batang tak ditemukan/sudah diklaim
+    dilewati (dilaporkan di response)."""
+    d = request.get_json(silent=True) or {}
+    ids = d.get("ids") or []
+    if isinstance(ids, str):
+        ids = [ids]
+    tanggal = (d.get("tanggal_klaim") or "").strip() or str(datetime.date.today())
+    keterangan = (d.get("keterangan") or "").strip() or None
+    user = get_jwt_identity()
+
+    tersimpan, dilewati = 0, []
+    seen = set()
+    for raw in ids:
+        i = str(raw or "").strip()
+        if not i or i in seen:
+            continue
+        seen.add(i)
+        b = _resolve_batang(i)
+        if not b:
+            dilewati.append({"input": i, "alasan": "tidak ditemukan"}); continue
+        n = execute("""INSERT INTO t_klaim_penarikan
+                       (id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak,
+                        kontraktor, volume_m3, tanggal_klaim, keterangan, created_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       ON CONFLICT (id_kayu) DO NOTHING""",
+                    (b["id_kayu"], b["id_barcode"], b["kelompok_jenis"], b["jenis"],
+                     b["kode_blok"], b["petak"], b["kontraktor"], b["volume_m3"],
+                     tanggal, keterangan, str(user)))
+        if n:
+            tersimpan += 1
+        else:
+            dilewati.append({"input": i, "alasan": "sudah diklaim"})
+    return jsonify({"ok": True, "tersimpan": tersimpan, "dilewati": dilewati})
+
+
+@bp_penarikan.route("/klaim/<id_kayu>", methods=["DELETE"])
+@jwt_required()
+@role_required("operator")
+def klaim_delete(id_kayu):
+    """Batalkan klaim penarikan sebuah batang."""
+    n = execute("DELETE FROM t_klaim_penarikan WHERE id_kayu=%s", (id_kayu,))
+    if not n:
+        return jsonify({"error": "Klaim tidak ditemukan"}), 404
+    return jsonify({"ok": True})
+
+
 # ── HISTORY ───────────────────────────────────────────────────────────
 @bp_penarikan.route("/<int:id_rec>/history", methods=["GET"])
 @jwt_required()

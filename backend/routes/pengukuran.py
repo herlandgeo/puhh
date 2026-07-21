@@ -568,6 +568,8 @@ def list_pengukuran():
     kontraktor = request.args.get("kontraktor","")
     tgl_dari   = request.args.get("tgl_dari","").strip()
     tgl_sampai = request.args.get("tgl_sampai","").strip()
+    belum_lhp        = request.args.get("belum_lhp","") in ("1","true","True")
+    belum_buku_ukur  = request.args.get("belum_buku_ukur","") in ("1","true","True")
 
     wheres, params = [], []
     if blok:       wheres.append("kode_blok=%s");                          params.append(blok)
@@ -576,6 +578,8 @@ def list_pengukuran():
     if kontraktor: wheres.append("COALESCE(TRIM(kontraktor),'')=%s");      params.append(kontraktor)
     if tgl_dari:   wheres.append("tanggal_pengukuran>=%s");                params.append(tgl_dari)
     if tgl_sampai: wheres.append("tanggal_pengukuran<=%s");                params.append(tgl_sampai)
+    if belum_lhp:       wheres.append("COALESCE(status_lhp,'BELUM_LHP') <> 'SUDAH_LHP'")
+    if belum_buku_ukur: wheres.append("id_kayu NOT IN (SELECT id_batang FROM t_buku_ukur WHERE id_batang IS NOT NULL)")
     if search:
         wheres.append("(jenis ILIKE %s OR petak ILIKE %s OR id_kayu ILIKE %s OR kode_blok ILIKE %s)")
         params += [f"%{search}%"]*4

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { Plus, Trash2, Download, RefreshCw, Truck, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, Trash2, Download, RefreshCw, Truck, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
@@ -26,6 +26,7 @@ export default function PenarikanPage() {
   const { hasRole } = useAuth()
   const confirm = useConfirm()
   const canEdit = hasRole('operator')
+  const [tab, setTab] = useState('data')   // 'data' | 'klaim'
 
   const now = new Date()
   const [tahun,    setTahun]    = useState(now.getFullYear())
@@ -125,22 +126,40 @@ export default function PenarikanPage() {
           <h1 className="font-display font-bold text-2xl tracking-wide">PENARIKAN KAYU</h1>
           <p className="text-xs text-[var(--c-text2)]">Pencatatan penarikan kayu dari petak LHC · Generate BAP</p>
         </div>
-        <div className="flex gap-2">
-          {canEdit && (
-            <button className="btn btn-primary btn-sm"
-              onClick={() => { setEditRec(null); setShowForm(true) }}>
-              <Plus size={13} /> Tambah
+        {tab === 'data' && (
+          <div className="flex gap-2">
+            {canEdit && (
+              <button className="btn btn-primary btn-sm"
+                onClick={() => { setEditRec(null); setShowForm(true) }}>
+                <Plus size={13} /> Tambah
+              </button>
+            )}
+            <button className="btn btn-secondary btn-sm" onClick={handleDownloadBAP}>
+              <FileSpreadsheet size={13} /> Generate BAP
             </button>
-          )}
-          <button className="btn btn-secondary btn-sm" onClick={handleDownloadBAP}>
-            <FileSpreadsheet size={13} /> Generate BAP
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
+            <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            </button>
+          </div>
+        )}
       </div>
 
+      {/* Tab switcher */}
+      <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
+        {[['data','Data Penarikan',Truck],['klaim','Klaim Pembayaran',Wallet]].map(([k,l,Icon]) => (
+          <button key={k} onClick={() => setTab(k)}
+            className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
+            style={{ background: tab===k?'var(--c-surface)':'transparent',
+                     color: tab===k?'var(--c-accent)':'var(--c-text2)',
+                     boxShadow: tab===k?'var(--shadow-sm)':'none' }}>
+            <Icon size={14}/> {l}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'klaim' && <KlaimPenarikan canEdit={canEdit} blokList={blokList} confirm={confirm} />}
+
+      {tab === 'data' && <>
       {/* Filter */}
       <div className="card p-4">
         <div className="flex flex-wrap gap-3 items-end">
@@ -285,6 +304,7 @@ export default function PenarikanPage() {
           </table>
         </div>
       </div>
+      </>}
 
       {showForm && (
         <FormModal
@@ -299,6 +319,193 @@ export default function PenarikanPage() {
       {showHistory && historyRec && (
         <HistoryModal rec={historyRec} onClose={() => setShowHistory(false)} />
       )}
+    </div>
+  )
+}
+
+// ════════════════════════════════════════════════════════
+// KLAIM PEMBAYARAN PENARIKAN (per batang kayu)
+// ════════════════════════════════════════════════════════
+function KlaimPenarikan({ canEdit, blokList, confirm }) {
+  const today = new Date().toISOString().slice(0, 10)
+  const [teks, setTeks]       = useState('')
+  const [hasil, setHasil]     = useState(null)   // hasil resolve
+  const [resolving, setResolving] = useState(false)
+  const [tanggal, setTanggal] = useState(today)
+  const [ket, setKet]         = useState('')
+  const [saving, setSaving]   = useState(false)
+
+  const [list, setList]       = useState([])
+  const [totVol, setTotVol]   = useState(0)
+  const [fBlok, setFBlok]     = useState('')
+  const [fq, setFq]           = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const loadList = async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/penarikan/klaim', { params: { kode_blok: fBlok, q: fq } })
+      setList(data.data || []); setTotVol(data.total_volume || 0)
+    } catch { toast.error('Gagal memuat daftar klaim') }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { loadList() }, [fBlok])
+
+  const parseIds = () => teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
+
+  const generate = async () => {
+    const ids = parseIds()
+    if (!ids.length) return toast.error('Masukkan minimal 1 ID batang / barcode')
+    setResolving(true)
+    try {
+      const { data } = await api.post('/penarikan/klaim/resolve', { ids })
+      setHasil(data.data || [])
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses') }
+    finally { setResolving(false) }
+  }
+
+  const belum = (hasil || []).filter(r => r.found && r.status === 'belum')
+
+  const klaim = async () => {
+    if (!belum.length) return toast.error('Tidak ada batang "belum klaim" untuk diklaim')
+    setSaving(true)
+    try {
+      const ids = belum.map(r => r.id_kayu)
+      const { data } = await api.post('/penarikan/klaim', { ids, tanggal_klaim: tanggal, keterangan: ket })
+      toast.success(`${data.tersimpan} batang ditandai sudah klaim`)
+      setTeks(''); setHasil(null); setKet(''); loadList()
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan klaim') }
+    finally { setSaving(false) }
+  }
+
+  const batal = async (r) => {
+    if (!(await confirm({ title:'Batalkan Klaim', message:`Batalkan klaim penarikan batang ${r.id_kayu}?`, confirmText:'Ya, Batalkan', danger:true }))) return
+    try { await api.delete(`/penarikan/klaim/${encodeURIComponent(r.id_kayu)}`); loadList() } catch {}
+  }
+
+  const StatusBadge = ({ s }) => s === 'sudah'
+    ? <span className="badge" style={{ background:'#dcfce7', color:'#15803d' }}>Sudah Klaim Penarikan</span>
+    : s === 'belum'
+      ? <span className="badge" style={{ background:'#fef3c7', color:'#b45309' }}>Belum Klaim Penarikan</span>
+      : <span className="badge" style={{ background:'#fee2e2', color:'#b91c1c' }}>Tidak Ditemukan</span>
+
+  return (
+    <div className="space-y-4">
+      {/* Input generate */}
+      {canEdit && (
+        <div className="card p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Wallet size={16} style={{ color:'var(--c-accent)' }} />
+            <span className="font-bold text-sm">Klaim Pembayaran Penarikan — Input ID Batang / ID Barcode</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="md:col-span-2">
+              <textarea className="input font-mono" rows={3} value={teks} onChange={e => setTeks(e.target.value)}
+                placeholder="Tempel / scan ID batang atau ID barcode — pisahkan spasi, koma, atau baris baru…" />
+            </div>
+            <div className="flex flex-col justify-start">
+              <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
+                {resolving ? <RefreshCw size={13} className="animate-spin" /> : <><Sparkles size={13} /> Generate</>}
+              </button>
+              {hasil && (
+                <div className="text-xs mt-2 text-[var(--c-text2)]">
+                  {hasil.length} baris · <b style={{ color:'#b45309' }}>{belum.length} belum klaim</b>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {hasil && hasil.length > 0 && (
+            <>
+              <div className="overflow-x-auto rounded-lg" style={{ border:'1px solid var(--c-border)' }}>
+                <table className="tbl">
+                  <thead><tr>
+                    <th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th>
+                    <th>Kontraktor</th><th className="num">Vol (m³)</th><th>Status</th>
+                  </tr></thead>
+                  <tbody>
+                    {hasil.map((r, i) => (
+                      <tr key={i}>
+                        <td className="font-mono text-xs">{r.id_kayu || r.input}</td>
+                        <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '—'}</td>
+                        <td className="text-xs">{r.jenis || '—'}</td>
+                        <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '—'}</td>
+                        <td className="text-xs">{r.kontraktor || '—'}</td>
+                        <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '—'}</td>
+                        <td><StatusBadge s={r.found ? r.status : null} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex flex-wrap items-end gap-3 pt-1">
+                <div>
+                  <label className="text-xs text-[var(--c-text2)] block mb-1">Tanggal Klaim</label>
+                  <input type="date" className="input text-sm" value={tanggal} onChange={e => setTanggal(e.target.value)} />
+                </div>
+                <div className="flex-1 min-w-[180px]">
+                  <label className="text-xs text-[var(--c-text2)] block mb-1">Keterangan</label>
+                  <input className="input text-sm" value={ket} onChange={e => setKet(e.target.value)} placeholder="Opsional…" />
+                </div>
+                <button className="btn btn-primary btn-sm" onClick={klaim} disabled={saving || !belum.length}>
+                  {saving ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                  {' '}Tandai Sudah Klaim ({belum.length})
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Daftar sudah klaim */}
+      <div className="card overflow-hidden">
+        <div className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
+          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
+          <span className="font-bold text-sm">
+            Kayu Sudah Klaim Penarikan
+            <span className="text-xs font-normal text-[var(--c-text2)]"> · {list.length} batang · {fmtVol(totVol)} m³</span>
+          </span>
+          <div className="flex gap-2 items-center">
+            <select className="input text-sm" style={{ width:180 }} value={fBlok} onChange={e => setFBlok(e.target.value)}>
+              <option value="">Semua Blok</option>
+              {(blokList || []).map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
+            </select>
+            <input className="input text-sm" style={{ width:170 }} placeholder="Cari ID/jenis…"
+              value={fq} onChange={e => setFq(e.target.value)} onKeyDown={e => e.key==='Enter' && loadList()} />
+            <button className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}>
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            </button>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr>
+              <th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th>
+              <th>Kontraktor</th><th className="num">Vol (m³)</th><th>Tgl Klaim</th><th>Keterangan</th>
+              {canEdit && <th></th>}
+            </tr></thead>
+            <tbody>
+              {list.length === 0 ? (
+                <tr><td colSpan={canEdit?9:8} className="text-center py-8 text-[var(--c-text2)]">Belum ada kayu yang diklaim.</td></tr>
+              ) : list.map(r => (
+                <tr key={r.id}>
+                  <td className="font-mono text-xs">{r.id_kayu}</td>
+                  <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '—'}</td>
+                  <td className="text-xs">{r.jenis || '—'}</td>
+                  <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '—'}</td>
+                  <td className="text-xs">{r.kontraktor || '—'}</td>
+                  <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '—'}</td>
+                  <td className="text-xs">{fmtTgl(r.tanggal_klaim)}</td>
+                  <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '—'}</td>
+                  {canEdit && (
+                    <td><button className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   )
 }

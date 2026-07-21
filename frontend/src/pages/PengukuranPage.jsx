@@ -1658,7 +1658,7 @@ export default function PengukuranPage() {
 
   const applySearch = (e) => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
   const resetFilter = () => {
-    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tgl_dari:'',tgl_sampai:'',per_page:50})
+    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
     setInputQ(''); setQuickTahun(''); setQuickBulan(''); setPage(1)
   }
   const doDelete = async (id) => {
@@ -1799,6 +1799,16 @@ export default function PengukuranPage() {
                 onChange={e => { setFilters(f=>({...f,per_page:+e.target.value})); setPage(1) }}>
                 {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
               </select>
+              <button type="button"
+                className={`btn btn-sm ${filters.belum_buku_ukur ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => { setFilters(f=>({...f, belum_buku_ukur: f.belum_buku_ukur ? '' : '1'})); setPage(1) }}>
+                Belum Buku Ukur
+              </button>
+              <button type="button"
+                className={`btn btn-sm ${filters.belum_lhp ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => { setFilters(f=>({...f, belum_lhp: f.belum_lhp ? '' : '1'})); setPage(1) }}>
+                Belum LHP
+              </button>
               <button type="submit" className="btn btn-primary btn-sm">Cari</button>
               <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Reset</button>
             </form>

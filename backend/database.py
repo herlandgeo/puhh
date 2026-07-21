@@ -32,16 +32,44 @@ def get_pool():
     return _pool
 
 
+def _acquire_live_conn(pool, retries: int = 3):
+    """Ambil koneksi yang benar-benar hidup dari pool.
+
+    Supabase pooler kadang memutus koneksi idle → koneksi tersimpan di pool jadi
+    'mati'. Tanpa validasi, request berikutnya gagal (econnrefused / connection
+    already closed) — inilah penyebab login kadang error setelah aplikasi idle.
+    Di sini koneksi mati dibuang & diganti yang baru sebelum dipakai.
+    """
+    last_err = None
+    for _ in range(retries):
+        conn = pool.getconn()
+        try:
+            if conn.closed:
+                raise psycopg2.OperationalError("connection closed")
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.close()
+            return conn
+        except psycopg2.Error as e:
+            last_err = e
+            try:
+                pool.putconn(conn, close=True)   # buang koneksi rusak dari pool
+            except Exception:
+                pass
+    raise last_err or psycopg2.OperationalError("tidak ada koneksi database yang hidup")
+
+
 @contextmanager
 def get_conn():
-    """Context manager — ambil koneksi dari pool, kembalikan setelah selesai."""
+    """Context manager — ambil koneksi hidup dari pool, kembalikan setelah selesai."""
     pool = get_pool()
-    conn = pool.getconn()
+    conn = _acquire_live_conn(pool)
     try:
         yield conn
         conn.commit()
     except Exception:
-        conn.rollback()
+        try: conn.rollback()
+        except Exception: pass
         raise
     finally:
         pool.putconn(conn)
@@ -98,12 +126,13 @@ def transaction():
         # commit otomatis di sini; rollback jika ada exception
     """
     pool = get_pool()
-    conn = pool.getconn()
+    conn = _acquire_live_conn(pool)
     try:
         yield conn
         conn.commit()
     except Exception:
-        conn.rollback()
+        try: conn.rollback()
+        except Exception: pass
         raise
     finally:
         pool.putconn(conn)
