@@ -60,9 +60,6 @@ pub fn run() {
                                 "border-top-color:#fff;border-radius:50%;animation:spin 0.8s linear infinite;",
                                 "display:inline-block\"></div>",
                             "<style>@keyframes spin{to{transform:rotate(360deg)}}</style>",
-                            "<div style=\"font-size:10px;color:#64b5f6;margin-top:48px\">",
-                                "powered by Herlan",
-                            "</div>",
                         "</div>",
                     "';"
                 ));
@@ -96,7 +93,6 @@ pub fn run() {
                                     "<h2 style=\"color:#c0392b;margin:8px 0\">Backend Gagal Start</h2>",
                                     "<p style=\"color:#555\">Pastikan koneksi internet aktif.</p>",
                                     "<p style=\"color:#555\">Tutup semua jendela PUHH lalu buka ulang.</p>",
-                                    "<div style=\"font-size:10px;color:#aaa;margin-top:32px\">powered by Herlan</div>",
                                 "</div>",
                             "';"
                         ));
