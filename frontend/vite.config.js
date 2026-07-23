@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['logo.png', 'puhh-logo.png', 'favicon.ico', 'apple-touch-icon.png'],
       manifest: {
-        name: 'SIPUHH — PT. ITCI Kartika Utama',
-        short_name: 'SIPUHH',
+        name: 'PUHH',
+        short_name: 'PUHH',
         description: 'Sistem Informasi Penatausahaan Hasil Hutan',
         theme_color: '#1E3A5F',
         background_color: '#ffffff',
