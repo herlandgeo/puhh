@@ -295,7 +295,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }) {
           style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full flex items-center justify-center overflow-hidden">
-              <img src="/puhh-logo-v2.png" alt="PUHH" className="w-8 h-8 object-contain" />
+              <img src="/puhh-logo-v3.png" alt="PUHH" className="w-8 h-8 object-contain" />
             </div>
             <span className="font-display font-bold text-base tracking-widest text-white">PUHH</span>
           </div>
@@ -456,7 +456,7 @@ export default function Layout() {
           <NavLink to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, marginRight: 12, flexShrink: 0 }}>
             <div className="w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden"
               style={{ background: 'linear-gradient(135deg, #0a7566, #0d9a86)' }}>
-              <img src="/puhh-logo-v2.png" alt="PUHH" className="w-8 h-8 object-contain" />
+              <img src="/puhh-logo-v3.png" alt="PUHH" className="w-8 h-8 object-contain" />
             </div>
             <span className="font-display font-bold text-base tracking-widest text-white hidden sm:block">PUHH</span>
           </NavLink>
