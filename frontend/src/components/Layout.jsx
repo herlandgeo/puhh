@@ -5,7 +5,7 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Truck,
-  WifiOff,
+  WifiOff, Factory,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
@@ -187,6 +187,7 @@ const ADMIN_ITEMS = [
   { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem', perm:'view_app_config'      },
   { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',      perm:'view_query_editor' },
   { to: '/landing-settings', icon: Image,     label: 'Landing Page',      perm:'view_landing_settings' },
+  { to: '/industri',         icon: Factory,   label: 'Portal Industri',   onlyRoles: ['superadmin'] },
 ]
 
 function AdminDropdown({ overflowItems = [] }) {
@@ -281,6 +282,7 @@ const ALL_NAV = [
   { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem',perm:'view_app_config'      },
   { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',     perm:'view_query_editor' },
   { to: '/landing-settings', icon: Image,     label: 'Landing Settings', perm:'view_landing_settings' },
+  { to: '/industri',         icon: Factory,   label: 'Portal Industri',  onlyRoles: ['superadmin'] },
 ]
 
 function MobileDrawer({ onClose, hasRole, can, userRole }) {
