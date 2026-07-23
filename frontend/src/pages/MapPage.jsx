@@ -40,7 +40,7 @@ function createGeoJSONLayer(geojson, style, map) {
     onEachFeature: (f, lyr) => {
       if (f.properties && Object.keys(f.properties).length) {
         const rows = Object.entries(f.properties).slice(0, 8)
-          .map(([k, v]) => `<tr><td style="color:#64748b;padding-right:8px">${k}</td><td><b>${v ?? '—'}</b></td></tr>`).join('')
+          .map(([k, v]) => `<tr><td style="color:#64748b;padding-right:8px">${k}</td><td><b>${v ?? '-'}</b></td></tr>`).join('')
         lyr.bindPopup(`<table style="font-size:11px">${rows}</table>`)
       }
     },
@@ -281,8 +281,8 @@ function ImportKoordModal({ onClose, onSuccess }) {
               <div>
                 <div className="text-xs font-semibold mb-1" style={{ color:'var(--c-text2)' }}>Hemisfer</div>
                 <select className="input w-auto" value={utmHemi} onChange={e => setUtmHemi(e.target.value)}>
-                  <option value="S">S – Selatan</option>
-                  <option value="N">N – Utara</option>
+                  <option value="S">S - Selatan</option>
+                  <option value="N">N - Utara</option>
                 </select>
               </div>
             </>}
@@ -318,7 +318,7 @@ function ImportKoordModal({ onClose, onSuccess }) {
                     <div className="text-xs mb-1" style={{ color:'var(--c-text2)' }}>{icon} {label}</div>
                     <select className="input w-full" value={cols[key]}
                       onChange={e => setCols(c => ({ ...c, [key]: e.target.value }))}>
-                      <option value="">— Pilih kolom —</option>
+                      <option value="">- Pilih kolom -</option>
                       {headers.map(h => <option key={h} value={h}>{h}</option>)}
                     </select>
                   </div>
@@ -559,9 +559,9 @@ export default function MapPage() {
       mk.bindPopup(`
         <div style="font-size:12px;min-width:170px;line-height:1.6">
           <div style="font-weight:700;margin-bottom:2px">${p.no_pohon || ('ID: ' + p.id)}</div>
-          <div>Jenis: <b>${p.jenis || '—'}</b> <span style="color:#64748b">(${p.kelompok_jenis || '—'})</span></div>
-          <div>Blok: ${p.nama_blok || p.kode_blok || '—'}</div>
-          <div>Volume: ${p.volume != null ? Number(p.volume).toFixed(3) + ' m³' : '—'}</div>
+          <div>Jenis: <b>${p.jenis || '-'}</b> <span style="color:#64748b">(${p.kelompok_jenis || '-'})</span></div>
+          <div>Blok: ${p.nama_blok || p.kode_blok || '-'}</div>
+          <div>Volume: ${p.volume != null ? Number(p.volume).toFixed(3) + ' m³' : '-'}</div>
           <div>Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
           <div style="margin-top:4px;display:inline-block;padding:1px 7px;border-radius:99px;
             background:${cfg.fill};color:${cfg.color};border:1px solid ${cfg.color};font-size:10px;font-weight:700">
@@ -629,7 +629,7 @@ export default function MapPage() {
     setLayerStyles(prev => ({ ...prev, [name]: style }))
   }, [])
 
-  const fmt = n => n == null ? '—' : Number(n).toLocaleString('id-ID')
+  const fmt = n => n == null ? '-' : Number(n).toLocaleString('id-ID')
 
   return (
     <div className="page-enter" style={{ display:'flex', flexDirection:'column', gap:12,

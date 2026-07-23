@@ -21,7 +21,7 @@ const CAT = Object.fromEntries(CATS.map(c => [c.id, c]))
 
 /* ── Modul (kartu) ────────────────────────────────────────── */
 const MODULES = [
-  { to: '/lhc',        icon: TreePine,     cat: 'produksi',  title: 'LHC — Cruising',        desc: 'Inventarisasi pohon (Laporan Hasil Cruising), koordinat & impor CSV.' },
+  { to: '/lhc',        icon: TreePine,     cat: 'produksi',  title: 'LHC - Cruising',        desc: 'Inventarisasi pohon (Laporan Hasil Cruising), koordinat & impor CSV.' },
   { to: '/pengukuran', icon: Ruler,        cat: 'produksi',  title: 'Pengukuran',            desc: 'Pengukuran batang, buku ukur, linking LHC → LHP.' },
   { to: '/lhp',        icon: Package,      cat: 'produksi',  title: 'LHP & Stok',            desc: 'Laporan Hasil Produksi, stok kayu bulat aktif per petak.' },
   { to: '/bucking',    icon: Scissors,     cat: 'produksi',  title: 'Bucking',               desc: 'Pemotongan batang menjadi potongan, konversi volume.' },
@@ -72,7 +72,7 @@ function ModuleCard({ m, href }) {
       }}
       onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 10px 28px rgba(15,23,42,.12)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.borderColor = c.color }}
       onMouseLeave={e => { e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'none'; e.currentTarget.style.borderColor = '#e2e8f0' }}>
-      {/* thumbnail — ilustrasi lanskap + ikon */}
+      {/* thumbnail - ilustrasi lanskap + ikon */}
       <div style={{
         height: 104, display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: `linear-gradient(135deg, ${c.color}30, ${c.color}12)`,
@@ -179,7 +179,7 @@ export default function LandingPage() {
             Atlas Modul Penatausahaan<br />Hasil Hutan
           </h1>
           <p style={{ fontSize: 15, color: 'rgba(255,255,255,.75)', maxWidth: 620, margin: '0 0 26px', lineHeight: 1.6 }}>
-            Jelajahi seluruh modul SIPUHH — dari cruising hutan, produksi, penjualan SKSHHK,
+            Jelajahi seluruh modul SIPUHH - dari cruising hutan, produksi, penjualan SKSHHK,
             laporan pajak, hingga peta spasial. Pilih modul untuk mulai.
           </p>
           {/* search */}

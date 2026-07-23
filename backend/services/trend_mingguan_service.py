@@ -241,7 +241,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
     # ── Chart (smooth, multi-warna match palet app) ─
     if rows and pembeli:
         chart = LineChart()
-        chart.title = f"Trend Penjualan Mingguan per Pembeli (m³) — {periode}"
+        chart.title = f"Trend Penjualan Mingguan per Pembeli (m³) - {periode}"
         chart.y_axis.title = "Volume (m³)"
         chart.x_axis.title = "Minggu (per bulan)"
         chart.height = 14

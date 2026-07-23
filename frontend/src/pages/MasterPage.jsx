@@ -24,8 +24,8 @@ const TABS = [
   { id:'template',   label:'Template Laporan', icon:FileText, minRole:'superadmin' },
 ]
 
-const fmt  = (n,d=0) => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtV = (n) => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+const fmt  = (n,d=0) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
+const fmtV = (n) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
 
 export default function MasterPage() {
   const { hasRole } = useAuth()
@@ -168,8 +168,8 @@ function TabBlok() {
                 <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.kode_blok}</td>
                 <td className="text-xs">{r.nama_blok}</td>
                 <td className="font-mono">{r.tahun_rkt}</td>
-                <td><span className="badge badge-teal text-xs">{r.jenis_hutan||'—'}</span></td>
-                <td className="num font-mono">{r.luas_ha ? fmt(r.luas_ha,2) : '—'}</td>
+                <td><span className="badge badge-teal text-xs">{r.jenis_hutan||'-'}</span></td>
+                <td className="num font-mono">{r.luas_ha ? fmt(r.luas_ha,2) : '-'}</td>
                 <td className="num font-mono">{fmt(r.lhc_total)}</td>
                 <td className="num font-mono" style={{ color: r.lhc_belum>0?'#d97706':'' }}>{fmt(r.lhc_belum)}</td>
                 <td className="num font-mono font-bold">{fmt(r.lhp_total)}</td>
@@ -280,7 +280,7 @@ function TabJenis() {
         {[['Meranti', meranti, '#0d7a6e'], ['RC', rc, '#1a6fc4']].map(([kel, list, color]) => (
           <div key={kel} className="card overflow-hidden">
             <div className="px-4 py-3 font-bold text-sm" style={{ background:'var(--c-surface2)', borderBottom:'1px solid var(--c-border)', color }}>
-              {kel} — {list.length} jenis
+              {kel} - {list.length} jenis
             </div>
             <table className="tbl">
               <thead><tr><th>Kode</th><th>Nama Jenis</th><th>Status</th>{hasRole('admin')&&<th className="ctr">Aksi</th>}</tr></thead>
@@ -305,9 +305,9 @@ function TabJenis() {
 
 // ── TARIF PSDH/DR ───────────────────────────────────────
 const SORTIMEN_META = [
-  ['KB',  'KB — Kayu Bulat Besar (≥30 cm)'],
-  ['KBS', 'KBS — Kayu Bulat Sedang (20-29 cm)'],
-  ['KBK', 'KBK — Kayu Bulat Kecil (≤19 cm)'],
+  ['KB',  'KB - Kayu Bulat Besar (≥30 cm)'],
+  ['KBS', 'KBS - Kayu Bulat Sedang (20-29 cm)'],
+  ['KBK', 'KBK - Kayu Bulat Kecil (≤19 cm)'],
 ]
 const SORTIMEN_LBL = { KB:'KB (Besar)', KBS:'KBS (Sedang)', KBK:'KBK (Kecil)' }
 
@@ -422,7 +422,7 @@ function TabTarif() {
             <div>
               <label className="label">Jenis Kayu *</label>
               <select className="input" value={form.kode_jenis} onChange={e => setForm(f => ({ ...f, kode_jenis: e.target.value }))}>
-                <option value="">— Pilih —</option>
+                <option value="">- Pilih -</option>
                 {jenisList.map(j => <option key={j.kode_jenis} value={j.kode_jenis}>{j.nama_jenis} ({j.kelompok})</option>)}
               </select>
             </div>
@@ -487,7 +487,7 @@ function TabTarif() {
               {loading ? (
                 <tr><td colSpan={8} className="text-center py-6 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={8} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada tarif — klik “Tambah Tarif”.</td></tr>
+                <tr><td colSpan={8} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada tarif - klik “Tambah Tarif”.</td></tr>
               ) : rows.map(r => (
                 <tr key={r.id}>
                   <td className="text-sm font-medium">{r.nama_jenis}</td>
@@ -496,7 +496,7 @@ function TabTarif() {
                   <td className="ctr font-mono text-xs">{r.tahun_berlaku}</td>
                   <td className="num font-mono">{fmt(r.psdh_rp)}</td>
                   <td className="num font-mono">{fmt(r.dr_nilai, r.dr_mata_uang === 'USD' ? 2 : 0)} <span className="text-xs" style={{ color:'var(--c-text3)' }}>{r.dr_mata_uang}{r.dr_mata_uang === 'USD' && r.kurs_usd ? ` @${fmt(r.kurs_usd)}` : ''}</span></td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {hasRole('admin') && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
@@ -562,7 +562,7 @@ function TabLuasPetak() {
             <div>
               <label className="label">Blok *</label>
               <select className="input" value={form.kode_blok} onChange={e => setForm(f=>({...f,kode_blok:e.target.value}))}>
-                <option value="">— Blok —</option>
+                <option value="">- Blok -</option>
                 {blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
               </select>
             </div>
@@ -584,13 +584,13 @@ function TabLuasPetak() {
               {loading ? (
                 <tr><td colSpan={5} className="text-center py-6 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={5} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data — klik "Tambah Luas Petak".</td></tr>
+                <tr><td colSpan={5} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data - klik "Tambah Luas Petak".</td></tr>
               ) : rows.map(r => (
                 <tr key={r.id}>
                   <td className="text-sm">{r.kode_blok}</td>
                   <td className="text-sm font-medium">{r.petak}</td>
                   <td className="num font-mono">{fmtV(r.luas_rencana_ha)}</td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {hasRole('admin') && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
@@ -690,9 +690,9 @@ function TabPembeli() {
               <tr key={r.kode_pembeli}>
                 <td className="font-mono text-xs">{r.kode_pembeli}</td>
                 <td className="font-medium text-sm">{r.nama_pembeli}</td>
-                <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.alamat||'—'}</td>
-                <td className="text-xs font-mono">{r.no_iui||'—'}</td>
-                <td className="text-xs font-mono">{r.no_hp||'—'}</td>
+                <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.alamat||'-'}</td>
+                <td className="text-xs font-mono">{r.no_iui||'-'}</td>
+                <td className="text-xs font-mono">{r.no_hp||'-'}</td>
                 <td>{r.status==='Aktif'?<span className="badge badge-teal text-xs">Aktif</span>:<span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}</td>
                 {hasRole('admin') && (
                   <td className="ctr flex gap-1 justify-center">
@@ -771,8 +771,8 @@ function TabTPK() {
                 <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.kode_tpk}</td>
                 <td className="font-medium text-sm">{r.nama_tpk}</td>
                 <td><span className="badge badge-blue text-xs">{r.jenis_tpk}</span></td>
-                <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi||'—'}</td>
-                <td className="num font-mono">{r.kapasitas_m3 ? fmt(r.kapasitas_m3) : '—'}</td>
+                <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi||'-'}</td>
+                <td className="num font-mono">{r.kapasitas_m3 ? fmt(r.kapasitas_m3) : '-'}</td>
                 <td>{r.status==='Aktif'?<span className="badge badge-teal text-xs">Aktif</span>:<span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}</td>
                 {hasRole('admin') && <td className="ctr"><button onClick={()=>setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button></td>}
               </tr>
@@ -835,7 +835,7 @@ function TabTPn() {
               <input className="input" value={form.nama_tpn} onChange={e=>setForm(f=>({...f,nama_tpn:e.target.value}))}/></div>
             <div><label className="label">Blok RKT</label>
               <select className="input" value={form.kode_blok||''} onChange={e=>setForm(f=>({...f,kode_blok:e.target.value}))}>
-                <option value="">— Blok —</option>{blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
+                <option value="">- Blok -</option>{blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
               </select></div>
             <div><label className="label">Petak</label>
               <input className="input" value={form.petak||''} onChange={e=>setForm(f=>({...f,petak:e.target.value}))}/></div>
@@ -860,14 +860,14 @@ function TabTPn() {
             <thead><tr><th>Kode</th><th>Nama TPn</th><th>Blok/Petak</th><th>Lokasi</th><th className="num">Kapasitas m³</th><th>Status</th>{hasRole('admin')&&<th className="ctr">Aksi</th>}</tr></thead>
             <tbody>
               {loading ? <tr><td colSpan={7} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-              : rows.length === 0 ? <tr><td colSpan={7} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada TPn — klik "Tambah TPn".</td></tr>
+              : rows.length === 0 ? <tr><td colSpan={7} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada TPn - klik "Tambah TPn".</td></tr>
               : rows.map(r => (
                 <tr key={r.kode_tpn}>
                   <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.kode_tpn}</td>
                   <td className="font-medium text-sm">{r.nama_tpn}</td>
-                  <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '—'}</td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi||'—'}</td>
-                  <td className="num font-mono">{r.kapasitas_m3 ? fmt(r.kapasitas_m3) : '—'}</td>
+                  <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '-'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi||'-'}</td>
+                  <td className="num font-mono">{r.kapasitas_m3 ? fmt(r.kapasitas_m3) : '-'}</td>
                   <td>{r.status==='Aktif'?<span className="badge badge-teal text-xs">Aktif</span>:<span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}</td>
                   {hasRole('admin') && <td className="ctr"><div className="flex gap-1 justify-center">
                     <button onClick={()=>setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button>
@@ -938,7 +938,7 @@ function TabKontraktor() {
               <tr key={r.kode_kontraktor}>
                 <td className="font-mono text-xs">{r.kode_kontraktor}</td>
                 <td className="font-medium">{r.nama_kontraktor}</td>
-                <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.no_kontrak||'—'}</td>
+                <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.no_kontrak||'-'}</td>
                 <td>{r.status==='Aktif'?<span className="badge badge-teal text-xs">Aktif</span>:<span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}</td>
                 {hasRole('admin') && <td className="ctr"><button onClick={()=>setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button></td>}
               </tr>
@@ -1092,7 +1092,7 @@ function TabPetugas() {
                     {r.jenis}
                   </span>
                 </td>
-                <td className="font-mono text-xs">{r.no_reg || '—'}</td>
+                <td className="font-mono text-xs">{r.no_reg || '-'}</td>
                 <td>{r.status==='Aktif'
                   ? <span className="badge badge-teal text-xs">Aktif</span>
                   : <span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}
@@ -1213,7 +1213,7 @@ const PLACEHOLDER_GROUPS = [
         ],
       },
       {
-        judul: '🔢 Total — angka & terbilang',
+        judul: '🔢 Total - angka & terbilang',
         items: [
           { tag: '{{ total_batang }}',           desc: 'Jumlah batang (angka)',          contoh: '15' },
           { tag: '{{ total_batang_terbilang }}', desc: 'Jumlah batang (terbilang)',      contoh: 'Lima Belas' },
@@ -1298,7 +1298,7 @@ const PLACEHOLDER_GROUPS = [
     loops: [
       {
         judul: 'Tabel Batang',
-        deskripsi: 'Sama seperti BAP — pakai {%tr for b in batang %} di sel pertama row.',
+        deskripsi: 'Sama seperti BAP - pakai {%tr for b in batang %} di sel pertama row.',
         start: '{%tr for b in batang %}',
         end:   '{%tr endfor %}',
         fields: [
@@ -1316,7 +1316,7 @@ const PLACEHOLDER_GROUPS = [
   {
     id: 'rekap_xlsx',
     label: 'Rekap Penjualan & Lampiran BAPB (.xlsx)',
-    note: 'Letakkan placeholder di sel header baris 1–6 (di baris atas baris data). Pakai {{ var }} biasa, sistem replace per cell sebelum tulis data.',
+    note: 'Letakkan placeholder di sel header baris 1-6 (di baris atas baris data). Pakai {{ var }} biasa, sistem replace per cell sebelum tulis data.',
     items: [
       { tag: '{{ nama_pembeli }}',     desc: 'Nama pembeli / "Semua Pembeli"', contoh: 'PT. ABC Sentosa' },
       { tag: '{{ periode_label }}',    desc: 'Rentang periode',                contoh: '1 April 2026 s/d 30 April 2026' },
@@ -1380,7 +1380,7 @@ function PlaceholderCheatSheet() {
 
           <div className="text-xs mb-2 italic" style={{ color:'var(--c-text2)' }}>{group.note}</div>
 
-          {/* Custom variable builder — hanya untuk grup BAP */}
+          {/* Custom variable builder - hanya untuk grup BAP */}
           {activeGroup === 'bap' && <CustomVarBuilder/>}
           {activeGroup === 'bap' && <AliasManager/>}
 
@@ -1460,7 +1460,7 @@ function PlaceholderCheatSheet() {
   )
 }
 
-// ── Alias Manager — user define custom variable names ────────────────
+// ── Alias Manager - user define custom variable names ────────────────
 function AliasManager() {
   const [aliases, setAliases] = useState({})   // { alias_name: source }
   const [loading, setLoading] = useState(true)
@@ -1527,7 +1527,7 @@ function AliasManager() {
     <div className="p-3 rounded mb-3" style={{ background:'#fef3c7', border:'1px solid #fcd34d' }}>
       <div className="flex items-center justify-between mb-2">
         <div className="text-xs font-semibold" style={{ color:'#92400e' }}>
-          🏷 Alias Custom — Definisikan nama variable sendiri
+          🏷 Alias Custom - Definisikan nama variable sendiri
         </div>
         <button onClick={handleCek} disabled={checking}
           className="btn btn-sm flex items-center gap-1"
@@ -1607,7 +1607,7 @@ function AliasManager() {
   )
 }
 
-// ── Variable Builder — generic semua variabel + tombol Cek data ─────
+// ── Variable Builder - generic semua variabel + tombol Cek data ─────
 // Vars yang punya _n raw variant (boleh dipakai di Expression Mode)
 const MATH_PREFIXES = ['batang_', 'volume_', 'total_batang', 'total_volume']
 const isMathable = (name) => MATH_PREFIXES.some(p => name.startsWith(p)) && !name.endsWith('_terbilang')
@@ -1706,7 +1706,7 @@ function CustomVarBuilder() {
     <div className="p-3 rounded mb-3" style={{ background:'#f0f9ff', border:'1px solid #bae6fd' }}>
       <div className="flex items-center justify-between mb-2">
         <div className="text-xs font-semibold" style={{ color:'#0369a1' }}>
-          🛠 Variable Builder — Pilih & Cek Data
+          🛠 Variable Builder - Pilih & Cek Data
         </div>
         <div className="flex items-center gap-2">
           <label className="text-xs flex items-center gap-1" style={{ color:'#0369a1' }}>
@@ -1741,7 +1741,7 @@ function CustomVarBuilder() {
               className="input text-xs w-full font-mono">
               {filtered.map(v => (
                 <option key={v.name} value={v.name}>
-                  {v.tag}  —  {v.desc}
+                  {v.tag}  -  {v.desc}
                 </option>
               ))}
             </select>
@@ -1752,14 +1752,14 @@ function CustomVarBuilder() {
       {exprMode && (
         <div className="p-2 rounded mb-2" style={{ background:'#fff', border:'1px dashed #0369a1' }}>
           <div className="text-xs mb-2 italic" style={{ color:'#0369a1' }}>
-            Hasil: <code>{`{{ var1 ${exprOp} var2 }}`}</code> — pakai variabel angka (otomatis suffix _n).
+            Hasil: <code>{`{{ var1 ${exprOp} var2 }}`}</code> - pakai variabel angka (otomatis suffix _n).
             Contoh: batang Ø50-59 + Ø≥60.
           </div>
           <div className="grid grid-cols-7 gap-2 items-end">
             <div className="col-span-3">
               <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Variabel A</label>
               <select value={exprA} onChange={e => setExprA(e.target.value)} className="input text-xs w-full font-mono">
-                <option value="">— pilih —</option>
+                <option value="">- pilih -</option>
                 {allMathVars.map(v => <option key={v.name} value={v.name}>{v.name} ({v.desc})</option>)}
               </select>
             </div>
@@ -1775,7 +1775,7 @@ function CustomVarBuilder() {
             <div className="col-span-3">
               <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Variabel B</label>
               <select value={exprB} onChange={e => setExprB(e.target.value)} className="input text-xs w-full font-mono">
-                <option value="">— pilih —</option>
+                <option value="">- pilih -</option>
                 {allMathVars.map(v => <option key={v.name} value={v.name}>{v.name} ({v.desc})</option>)}
               </select>
             </div>
@@ -1951,7 +1951,7 @@ function TabTemplateFiles() {
   }
 
   const fmtDate = (ts) => {
-    if (!ts) return '—'
+    if (!ts) return '-'
     return new Date(ts * 1000).toLocaleString('id-ID', {
       day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'
     })
@@ -2109,7 +2109,7 @@ function TabTemplateFiles() {
                             </span>
                       }
                     </td>
-                    <td className="num font-mono text-xs">{f.ukuran_kb ? `${f.ukuran_kb} KB` : '—'}</td>
+                    <td className="num font-mono text-xs">{f.ukuran_kb ? `${f.ukuran_kb} KB` : '-'}</td>
                     <td className="text-xs" style={{ color:'var(--c-text2)' }}>{fmtDate(f.diperbarui)}</td>
                     <td className="ctr" style={{ minWidth: 160 }}>
                       {f.mode === 'file' ? (
@@ -2163,7 +2163,7 @@ function TabTemplateFiles() {
                             </button>
                             {f.ada && (
                               <button onClick={() => handleDownload(f)}
-                                title="Download template — edit di Word/Excel lalu upload kembali"
+                                title="Download template - edit di Word/Excel lalu upload kembali"
                                 className="btn btn-secondary btn-sm px-2 flex items-center gap-1"
                                 style={{ fontSize:11 }}>
                                 <Download size={11}/> DL
@@ -2239,7 +2239,7 @@ function TabTemplateFiles() {
         {/* Primary: WYSIWYG */}
         <div className="mb-3 p-3 rounded text-xs" style={{ background:'#ede9fe', color:'#3730a3', border:'1px solid #c4b5fd' }}>
           <div className="font-semibold mb-1 flex items-center gap-1">
-            <PenLine size={11}/> Cara Utama — Edit Langsung di Browser
+            <PenLine size={11}/> Cara Utama - Edit Langsung di Browser
           </div>
           <div className="flex items-start gap-6" style={{ color:'#4f46e5' }}>
             <div className="flex items-center gap-2 flex-shrink-0">
@@ -2262,14 +2262,14 @@ function TabTemplateFiles() {
               <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#15803d', fontSize:10 }}>✓</div>
               <div>
                 <div className="font-semibold">Simpan</div>
-                <div style={{ color:'#6d28d9' }}>Klik <b>Simpan</b> di editor —<br/>template langsung aktif di server.</div>
+                <div style={{ color:'#6d28d9' }}>Klik <b>Simpan</b> di editor -<br/>template langsung aktif di server.</div>
               </div>
             </div>
           </div>
         </div>
         {/* Secondary: Manual */}
         <div className="p-2 rounded text-xs" style={{ background:'var(--c-surface2)', color:'var(--c-text2)', border:'1px solid var(--c-border)' }}>
-          <div className="font-semibold mb-1" style={{ color:'var(--c-text)' }}>Cara Manual (Lanjutan) — untuk edit di Word/Excel desktop:</div>
+          <div className="font-semibold mb-1" style={{ color:'var(--c-text)' }}>Cara Manual (Lanjutan) - untuk edit di Word/Excel desktop:</div>
           <div className="flex items-center gap-2">
             <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#b45309', fontSize:10 }}>Generate</span>
             <span style={{ color:'#94a3b8' }}>→</span>
@@ -2281,7 +2281,7 @@ function TabTemplateFiles() {
           </div>
         </div>
         <div className="mt-2 text-xs p-2 rounded" style={{ background:'#fef3c7', color:'#92400e' }}>
-          <b>Tips:</b> Jangan hapus/ubah teks <code>{'{{ variabel }}'}</code> — diisi otomatis saat cetak. Ubah hanya format, font, warna, dan tata letak.
+          <b>Tips:</b> Jangan hapus/ubah teks <code>{'{{ variabel }}'}</code> - diisi otomatis saat cetak. Ubah hanya format, font, warna, dan tata letak.
         </div>
       </div>
 
@@ -2289,14 +2289,14 @@ function TabTemplateFiles() {
         <h4 className="font-semibold text-xs mb-2" style={{ color:'var(--c-text2)' }}>KETERANGAN MODE</h4>
         <div className="grid grid-cols-3 gap-3 text-xs" style={{ color:'var(--c-text2)' }}>
           <div>
-            <span className="font-semibold" style={{ color:'#15803d' }}>File</span> — File fisik disimpan di server.
+            <span className="font-semibold" style={{ color:'#15803d' }}>File</span> - File fisik disimpan di server.
             Klik <b>Edit</b> untuk buka editor browser, atau <b>Upload</b> untuk ganti file. Contoh: template LMKB Excel.
           </div>
           <div>
-            <span className="font-semibold" style={{ color:'#b45309' }}>Hybrid</span> — Sistem generate template dasar otomatis (sekali klik <b>Edit</b>), lalu dapat diedit di browser atau di Word/Excel desktop. File yang diupload/disimpan menjadi template aktif.
+            <span className="font-semibold" style={{ color:'#b45309' }}>Hybrid</span> - Sistem generate template dasar otomatis (sekali klik <b>Edit</b>), lalu dapat diedit di browser atau di Word/Excel desktop. File yang diupload/disimpan menjadi template aktif.
           </div>
           <div>
-            <span className="font-semibold" style={{ color:'#7c3aed' }}>Kode (Auto-generate)</span> — Dokumen dibuat
+            <span className="font-semibold" style={{ color:'#7c3aed' }}>Kode (Auto-generate)</span> - Dokumen dibuat
             langsung dari kode program. Format diatur via Konfigurasi Laporan.
           </div>
         </div>
@@ -2305,7 +2305,7 @@ function TabTemplateFiles() {
   )
 }
 
-// ── TEMPLATE EDITOR — semua template ────────────────────────
+// ── TEMPLATE EDITOR - semua template ────────────────────────
 
 const TPL_LIST = [
   { key:'lampiran_bapb',   label:'Lampiran BAPB',    tipe:'xlsx' },
@@ -2524,10 +2524,10 @@ function TplPreview({ tplKey, style={}, content={} }) {
     return (
       <div className="rounded border overflow-hidden text-xs" style={{borderColor:'var(--c-border)'}}>
         <div style={{background:hdrBg,color:hdrClr,padding:'6px 10px',fontWeight:700,fontSize:12,fontFamily:bodyFont}}>
-          {content.judul||'DAFTAR KAYU BULAT — BATANG PER BATANG'}
+          {content.judul||'DAFTAR KAYU BULAT - BATANG PER BATANG'}
         </div>
         <div style={{background:'#EBF0F8',color:'#2E4057',padding:'3px 10px',fontSize:9,fontFamily:bodyFont}}>
-          Lampiran BA No. BAPB-KB-2026-001 — 11 April 2026 — TPK Antara KM 0
+          Lampiran BA No. BAPB-KB-2026-001 - 11 April 2026 - TPK Antara KM 0
         </div>
         <div style={{overflowX:'auto'}}>
           <table style={{borderCollapse:'collapse',width:'100%'}}>
@@ -2870,7 +2870,7 @@ function TabTemplateStyle() {
                       </div>
                       <div className="flex items-end gap-4">
                         <div className="flex-1">
-                          <label className="label text-xs">Ukuran Font — {curRow.size || 9}pt</label>
+                          <label className="label text-xs">Ukuran Font - {curRow.size || 9}pt</label>
                           <input type="range" min={7} max={14} step={0.5}
                             value={curRow.size || 9}
                             onChange={e => setRowProp(activeRow, 'size', Number(e.target.value))}
@@ -2947,7 +2947,7 @@ function TabTemplateStyle() {
               {tplMeta?.tipe === 'xlsx' ? (
                 <>
                   <div>• Konten &amp; style langsung diterapkan saat cetak/download Excel</div>
-                  <div>• Tidak perlu upload file — semua dikontrol dari editor ini</div>
+                  <div>• Tidak perlu upload file - semua dikontrol dari editor ini</div>
                 </>
               ) : (
                 <>
@@ -3156,7 +3156,7 @@ function TabEmailConfig() {
       <div className="card p-4" style={{ borderLeft:'3px solid #0891b2' }}>
         <p className="text-xs" style={{ color:'var(--c-text2)' }}>
           Konfigurasi server SMTP untuk pengiriman email laporan (LMKB, BAP, Rekap Penjualan).
-          Password tidak ditampilkan — kosongkan jika tidak ingin mengubah password.
+          Password tidak ditampilkan - kosongkan jika tidak ingin mengubah password.
         </p>
       </div>
 
@@ -3421,7 +3421,7 @@ function TabEmailTemplate() {
           onClick={() => setPreview(null)}>
           <div className="card p-6 max-w-lg w-full mx-4" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold">Preview — {preview.label}</h3>
+              <h3 className="font-bold">Preview - {preview.label}</h3>
               <button onClick={() => setPreview(null)} className="text-xs" style={{ color:'var(--c-text2)' }}>✕ Tutup</button>
             </div>
             <div className="p-3 rounded text-sm" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}

@@ -23,5 +23,5 @@ export function playSuccessSound() {
       osc.stop(now + t + 0.22)
     })
     setTimeout(() => { try { ctx.close() } catch {} }, 600)
-  } catch { /* audio tak tersedia — abaikan */ }
+  } catch { /* audio tak tersedia - abaikan */ }
 }

@@ -1,11 +1,11 @@
 """
-routes/audit.py — Audit Log SIPUHH v2
+routes/audit.py - Audit Log SIPUHH v2
 Endpoints:
-  GET  /api/audit           — daftar audit log (admin+), filter & pagination
-  GET  /api/audit/<id>      — detail satu entry
-  GET  /api/audit/tables    — daftar tabel yang pernah di-audit
-  GET  /api/audit/stats     — ringkasan hari ini / minggu ini
-  GET  /api/audit/export    — download audit log sebagai Excel
+  GET  /api/audit           - daftar audit log (admin+), filter & pagination
+  GET  /api/audit/<id>      - detail satu entry
+  GET  /api/audit/tables    - daftar tabel yang pernah di-audit
+  GET  /api/audit/stats     - ringkasan hari ini / minggu ini
+  GET  /api/audit/export    - download audit log sebagai Excel
 """
 import io, datetime
 from flask import Blueprint, jsonify, request, send_file
@@ -166,12 +166,12 @@ def export_audit():
         vals = [
             r["id"],
             ts.strftime("%d/%m/%Y %H:%M:%S") if hasattr(ts, "strftime") else str(ts),
-            r["username"] or "—",
-            r["user_nama"] or "—",
+            r["username"] or "-",
+            r["user_nama"] or "-",
             r["tabel"],
-            r["record_id"] or "—",
+            r["record_id"] or "-",
             r["aksi"],
-            r["ip_address"] or "—",
+            r["ip_address"] or "-",
         ]
         for ci, v in enumerate(vals, 1):
             c = ws.cell(row=ri, column=ci, value=v)

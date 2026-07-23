@@ -39,10 +39,10 @@ KELOMPOK_ORDER = ["Meranti", "RC", "KI"]
 DIAM_ORDER     = ["KBK", "KBS", "KB_30", "KB_40", "KB_50", "KB_60"]
 DIAM_LABEL     = {
     "KBK":   "KBK (≤19 cm)",
-    "KBS":   "KBS (20–29 cm)",
-    "KB_30": "KB 30–39 cm",
-    "KB_40": "KB 40–49 cm",
-    "KB_50": "KB 50–59 cm",
+    "KBS":   "KBS (20-29 cm)",
+    "KB_30": "KB 30-39 cm",
+    "KB_40": "KB 40-49 cm",
+    "KB_50": "KB 50-59 cm",
     "KB_60": "KB ≥60 cm",
 }
 
@@ -70,7 +70,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
 
     # ── Rekap per kelompok_jenis × kelas_diam ───────────────
 
-    # 1. Masuk LHP bulan ini — pakai tanggal_lhp
+    # 1. Masuk LHP bulan ini - pakai tanggal_lhp
     masuk_lhp = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*) AS batang,
@@ -81,7 +81,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
         GROUP BY l.kelompok_jenis, kelas_diam
     """, _p(tgl_awal))
 
-    # 2. Masuk Bucking bulan ini — UNION approach per kelas diameter
+    # 2. Masuk Bucking bulan ini - UNION approach per kelas diameter
     #    +1 per potongan di kelas diam potongan, -1 per batang induk di kelas diam induk.
     #    Ini akurat bila potongan beda kelas diam dari induknya (34% kasus data nyata).
     masuk_bck = query(f"""
@@ -113,7 +113,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
         GROUP BY kelompok_jenis, kelas_diam
     """, _p(tgl_awal) + _p(tgl_awal))
 
-    # 3. Keluar bulan ini — log biasa (is_bucking=FALSE)
+    # 3. Keluar bulan ini - log biasa (is_bucking=FALSE)
     keluar_log = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*) AS batang,
@@ -126,7 +126,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
         GROUP BY l.kelompok_jenis, kelas_diam
     """, _p(tgl_awal))
 
-    # 4. Keluar bulan ini — potongan bucking terjual (is_bucking=TRUE)
+    # 4. Keluar bulan ini - potongan bucking terjual (is_bucking=TRUE)
     keluar_bck = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_BCK}) AS kelas_diam,
                COUNT(*) AS batang,
@@ -140,7 +140,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
         GROUP BY l.kelompok_jenis, kelas_diam
     """, _p(tgl_awal))
 
-    # 5. Saldo Awal — log (tanggal_lhp < awal bulan, masih di stok)
+    # 5. Saldo Awal - log (tanggal_lhp < awal bulan, masih di stok)
     saldo_log = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*) AS batang,
@@ -167,7 +167,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
         GROUP BY l.kelompok_jenis, kelas_diam
     """, (tgl_awal,) + ((tpk_val,) if tpk_val else ()) + (tgl_awal, tgl_awal))
 
-    # 6. Saldo Awal — potongan bucking dari bulan lalu yang belum terjual
+    # 6. Saldo Awal - potongan bucking dari bulan lalu yang belum terjual
     saldo_bck = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_BCK}) AS kelas_diam,
                COUNT(*) AS batang,

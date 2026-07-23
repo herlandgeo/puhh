@@ -1,5 +1,5 @@
 /**
- * ScanPage.jsx — QR & Scan TPK
+ * ScanPage.jsx - QR & Scan TPK
  * Proses scan masuk/keluar, riwayat, generate QR
  */
 import { useEffect, useState, useRef } from 'react'
@@ -13,8 +13,8 @@ import {
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 
-const fmtV   = n => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:4,maximumFractionDigits:4})
-const fmtTglJ = s => { if(!s)return'—'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`}catch{return s}}
+const fmtV   = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:4,maximumFractionDigits:4})
+const fmtTglJ = s => { if(!s)return'-'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`}catch{return s}}
 
 const TPK_LIST = ['TPK-ANT-KM88','TPK-HTN-KM88']
 
@@ -178,7 +178,7 @@ function TabScan({ user }) {
 
 // ── Format tanggal ringkas ────────────────────────────────
 const fmtTgl = s => {
-  if (!s) return '—'
+  if (!s) return '-'
   try {
     const d = new Date(s)
     return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`
@@ -246,9 +246,9 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
                   {item.batang?.id_barcode && (
                     <div className="font-mono truncate" style={{color:'var(--c-text3)',fontSize:'10px'}}>{item.batang.id_barcode}</div>
                   )}
-                  <div className="text-xs" style={{color:'var(--c-text2)'}}>{item.batang?.jenis||'—'}</div>
+                  <div className="text-xs" style={{color:'var(--c-text2)'}}>{item.batang?.jenis||'-'}</div>
                   <div className="text-xs font-mono" style={{color:'var(--c-text3)'}}>
-                    {item.batang?.volume_m3==null?'—':Number(item.batang.volume_m3).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})} m³
+                    {item.batang?.volume_m3==null?'-':Number(item.batang.volume_m3).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})} m³
                   </div>
                   {item.batang?.status_baris && (
                     <span style={{
@@ -376,7 +376,7 @@ function PanelPending({ onRefresh, refreshSignal }) {
                 </div>
               )}
               <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>
-                {b.jumlah} ID · {fmtTgl(b.created_at)} · oleh {b.created_by_nama||'—'}
+                {b.jumlah} ID · {fmtTgl(b.created_at)} · oleh {b.created_by_nama||'-'}
               </div>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
@@ -484,7 +484,7 @@ function TabGenerateQR() {
       <div className="card p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="font-display font-bold text-sm uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
-            Generate QR Code — Massal
+            Generate QR Code - Massal
           </div>
           {uniqueIds.length > 0 && (
             <span className="text-xs px-2.5 py-1 rounded-full font-bold"

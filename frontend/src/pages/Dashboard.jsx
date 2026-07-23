@@ -11,9 +11,9 @@ import {
 } from 'lucide-react'
 import api from '../utils/api'
 
-const fmt   = (n) => n == null ? '—' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 })
-const fmtV  = (n) => n == null ? '—' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtDt = (s) => { if (!s) return '—'; try { return new Date(s).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) } catch { return s } }
+const fmt   = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 })
+const fmtV  = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtDt = (s) => { if (!s) return '-'; try { return new Date(s).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) } catch { return s } }
 
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -29,7 +29,7 @@ export default function Dashboard() {
   const [data, setData]       = useState(null)
   const [loading, setLoading] = useState(true)
   const [dl, setDl] = useState(null)
-  // Filter dashboard — default kosong = total keseluruhan
+  // Filter dashboard - default kosong = total keseluruhan
   const [fTahun, setFTahun] = useState('')
   const [fBulan, setFBulan] = useState('')
 
@@ -171,7 +171,7 @@ export default function Dashboard() {
       {/* Trend chart */}
       <div className="card p-4">
         <div className="text-sm font-semibold uppercase tracking-wider mb-3" style={{ color:'var(--c-text2)' }}>
-          Trend 12 Bulan — LHP vs Penjualan (m³)
+          Trend 12 Bulan - LHP vs Penjualan (m³)
         </div>
         {trendMerged.length === 0 ? (
           <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
@@ -193,7 +193,7 @@ export default function Dashboard() {
       {/* Trend Penjualan Mingguan per Pembeli */}
       <TrendMingguanCard/>
 
-      {/* LHC vs LHP — hanya batang yang sudah di-LHP-kan */}
+      {/* LHC vs LHP - hanya batang yang sudah di-LHP-kan */}
       <LhcVsLhpCard data={data.lhc_vs_lhp}/>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -354,7 +354,7 @@ function LhcVsLhpCard({ data }) {
     <div className="card p-4">
       <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
         <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
-          <Layers size={14} className="inline mr-1"/> LHC vs LHP <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>(LHC yang sudah masuk Pengukuran — match ID Barcode strip .NN)</span>
+          <Layers size={14} className="inline mr-1"/> LHC vs LHP <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>(LHC yang sudah masuk Pengukuran - match ID Barcode strip .NN)</span>
         </div>
         <div className="text-xs" style={{ color:'var(--c-text3)' }}>
           Susut: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>

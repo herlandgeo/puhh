@@ -1,5 +1,5 @@
 /**
- * StapelPage.jsx — Stapel Meter (kayu tumpukan)
+ * StapelPage.jsx - Stapel Meter (kayu tumpukan)
  * Tab: Pengukuran | LHP | Penjualan (PO)
  */
 import { useState, useEffect, useCallback } from 'react'
@@ -14,8 +14,8 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
 const KELOMPOK = ['Meranti', 'RC']
-const fmtV2    = n => n == null ? '—' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtTgl   = s => { if (!s) return '—'; const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` }
+const fmtV2    = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtTgl   = s => { if (!s) return '-'; const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` }
 
 function bulanOptions() {
   const now = new Date()
@@ -45,7 +45,7 @@ function Pager({ page, totalPages, onChange }) {
 }
 
 /* ══════════════════════════════════════════════════════
-   TAB 1 — Pengukuran Stapel
+   TAB 1 - Pengukuran Stapel
 ══════════════════════════════════════════════════════ */
 function TabPengukuran() {
   const { hasRole } = useAuth()
@@ -105,8 +105,8 @@ function TabPengukuran() {
     catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
   }
 
-  const vsm  = f => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '—'
-  const vkov = f => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi) * parseFloat(f.konversi || 0.63)).toFixed(2) : '—'
+  const vsm  = f => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '-'
+  const vkov = f => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi) * parseFloat(f.konversi || 0.63)).toFixed(2) : '-'
 
   return (
     <div className="space-y-4">
@@ -121,7 +121,7 @@ function TabPengukuran() {
           ))}
         </div>
         <select className="input w-auto text-sm" value={bulan} onChange={e => { setBulan(e.target.value); setPage(1) }}>
-          <option value="">— Semua Bulan —</option>
+          <option value="">- Semua Bulan -</option>
           {BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
         </select>
         <div className="flex-1 min-w-[180px] relative">
@@ -256,7 +256,7 @@ function TabPengukuran() {
                   <td className="text-center font-mono text-[11px]">{r.panjang} × {r.lebar} × {r.tinggi}</td>
                   <td className="num font-mono">{fmtV2(r.volume_sm)}</td>
                   <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV2(r.volume_konversi)}</td>
-                  <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                  <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {canEdit && (
                     <td>
                       <div className="flex gap-1 justify-center">
@@ -283,7 +283,7 @@ function TabPengukuran() {
 }
 
 /* ══════════════════════════════════════════════════════
-   TAB 2 — LHP Stapel
+   TAB 2 - LHP Stapel
 ══════════════════════════════════════════════════════ */
 function TabLHP() {
   const { hasRole } = useAuth()
@@ -338,7 +338,7 @@ function TabLHP() {
     <div className="space-y-4">
       <div className="card p-3 flex flex-wrap items-center gap-2">
         <select className="input w-auto text-sm" value={bulan} onChange={e => { setBulan(e.target.value); setPage(1) }}>
-          <option value="">— Semua Bulan —</option>
+          <option value="">- Semua Bulan -</option>
           {BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
         </select>
         <div className="flex-1 min-w-[180px] relative">
@@ -420,10 +420,10 @@ function TabLHP() {
                 <tr key={r.id}>
                   <td><span className="font-mono font-bold text-xs" style={{ color: 'var(--c-accent)' }}>{r.no_lhp}</span></td>
                   <td>{fmtTgl(r.tanggal)}</td>
-                  <td>{r.tumpukkan || '—'}</td>
-                  <td>{r.lokasi_petak || '—'}</td>
+                  <td>{r.tumpukkan || '-'}</td>
+                  <td>{r.lokasi_petak || '-'}</td>
                   <td className="num font-mono font-bold">{fmtV2(r.total_volume)} m³</td>
-                  <td style={{ color: 'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                  <td style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {canEdit && (
                     <td>
                       <div className="flex gap-1 justify-center">
@@ -444,7 +444,7 @@ function TabLHP() {
 }
 
 /* ══════════════════════════════════════════════════════
-   TAB 3 — Penjualan / PO Stapel
+   TAB 3 - Penjualan / PO Stapel
 ══════════════════════════════════════════════════════ */
 function TabPenjualan() {
   const { hasRole } = useAuth()
@@ -511,7 +511,7 @@ function TabPenjualan() {
     <div className="space-y-4">
       <div className="card p-3 flex flex-wrap items-center gap-2">
         <select className="input w-auto text-sm" value={bulan} onChange={e => { setBulan(e.target.value); setPage(1) }}>
-          <option value="">— Semua Bulan —</option>
+          <option value="">- Semua Bulan -</option>
           {BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
         </select>
         <div className="flex-1 min-w-[180px] relative">
@@ -558,7 +558,7 @@ function TabPenjualan() {
               <label className="label">Kelompok Jenis</label>
               <select className="input" value={form.kelompok_jenis || ''}
                 onChange={e => setForm(f => ({ ...f, kelompok_jenis: e.target.value }))}>
-                <option value="">— Pilih —</option>
+                <option value="">- Pilih -</option>
                 {KELOMPOK.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran (RC)' : k}</option>)}
               </select>
             </div>
@@ -583,7 +583,7 @@ function TabPenjualan() {
                     } : {}),
                   }))
                 }}>
-                <option value="">— (Opsional) Pilih Tumpukan —</option>
+                <option value="">- (Opsional) Pilih Tumpukan -</option>
                 {stapelOpts.map(s => (
                   <option key={s.id} value={s.id}>
                     #{s.id} · {s.tanggal} · {s.jenis} · {s.panjang}×{s.lebar}×{s.tinggi} · {s.volume_konversi} m³
@@ -645,7 +645,7 @@ function TabPenjualan() {
               ) : rows.map(r => (
                 <tr key={r.id}>
                   <td><span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_skshhk}</span></td>
-                  <td><span className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_po || '—'}</span></td>
+                  <td><span className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_po || '-'}</span></td>
                   <td>{fmtTgl(r.tanggal)}</td>
                   <td>
                     {r.kelompok_jenis && (
@@ -659,7 +659,7 @@ function TabPenjualan() {
                     )}
                   </td>
                   <td>{r.jenis}</td>
-                  <td style={{ color: 'var(--c-text2)' }}>{r.tujuan || '—'}</td>
+                  <td style={{ color: 'var(--c-text2)' }}>{r.tujuan || '-'}</td>
                   <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV2(r.volume)} m³</td>
                   {canEdit && (
                     <td>

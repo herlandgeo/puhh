@@ -1,5 +1,5 @@
 """
-routes/admin.py — Superadmin: Query Editor + Landing Config
+routes/admin.py - Superadmin: Query Editor + Landing Config
 """
 import logging
 import os, re, io
@@ -102,7 +102,7 @@ def toggle_landing_audio():
 
 
 # ─────────────────────────────────────────────────────────
-# APP CONFIG — GitHub repo untuk update check
+# APP CONFIG - GitHub repo untuk update check
 # ─────────────────────────────────────────────────────────
 @bp_admin.route("/config/github", methods=["GET", "POST"])
 @jwt_required()
@@ -125,7 +125,7 @@ def config_github():
 
 
 # ─────────────────────────────────────────────────────────
-# QUERY EDITOR — Superadmin only, SELECT only
+# QUERY EDITOR - Superadmin only, SELECT only
 # ─────────────────────────────────────────────────────────
 _FORBIDDEN = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|EXEC|EXECUTE|"
@@ -250,7 +250,7 @@ def export_query():
 
 
 # ─────────────────────────────────────────────────────────
-# DAFTAR TABEL — untuk autocomplete query editor
+# DAFTAR TABEL - untuk autocomplete query editor
 # ─────────────────────────────────────────────────────────
 @bp_admin.route("/tables", methods=["GET"])
 @jwt_required()
@@ -300,7 +300,7 @@ def get_permissions():
 
 
 # ─────────────────────────────────────────────────────────
-# BACKUP DATA — export semua tabel ke ZIP berisi CSV
+# BACKUP DATA - export semua tabel ke ZIP berisi CSV
 # ─────────────────────────────────────────────────────────
 @bp_admin.route("/backup", methods=["GET"])
 @jwt_required()
@@ -312,7 +312,7 @@ def backup_data():
     from flask import send_file as _sf
     from urllib.parse import urlparse, unquote
 
-    # Tabel besar (>50K rows) — batasi CSV agar tidak timeout
+    # Tabel besar (>50K rows) - batasi CSV agar tidak timeout
     LARGE_TABLE_LIMIT = {
         "t_lhc": 10000,
         "t_lhc_backup": 0,      # skip
@@ -366,7 +366,7 @@ def backup_data():
                     [[str(v) if v is not None else None for v in r.values()] for r in rows],
                 )
             sc.commit()
-            db_bytes = sc.serialize()   # Python 3.11+ — hasilkan binary .db
+            db_bytes = sc.serialize()   # Python 3.11+ - hasilkan binary .db
             sc.close()
             zf.writestr(f"sipuhh_data_{today}.db", db_bytes)
         except Exception as _e:

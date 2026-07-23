@@ -1,6 +1,6 @@
 """
 services/report_service.py
-Laporan Operasional PUHH — PDF (reportlab) + Excel (openpyxl)
+Laporan Operasional PUHH - PDF (reportlab) + Excel (openpyxl)
 Berisi rekap lengkap: LHP, Penjualan, Stok, Bucking, GR
 Tanggal menggunakan WITA (UTC+8 / Asia/Makassar)
 """
@@ -24,12 +24,12 @@ BULAN_ID = ['','Januari','Februari','Maret','April','Mei','Juni',
             'Juli','Agustus','September','Oktober','November','Desember']
 
 def _fv(n, d=2):
-    if n is None: return '–'
+    if n is None: return '-'
     s = f"{float(n):,.{d}f}"
     return s.replace(',','X').replace('.',',').replace('X','.')
 
 def _fn(n):
-    if n is None: return '–'
+    if n is None: return '-'
     return f"{int(n):,}".replace(',','.')
 
 def _pct(a, b):
@@ -40,7 +40,7 @@ def _pct(a, b):
 # ══════════════════════════════════════════════════════════════════════
 #  DATA COLLECTION
 #  Semua filter tanggal pakai:
-#    • tanggal_lhp  (date) untuk LHP   — BUKAN created_at
+#    • tanggal_lhp  (date) untuk LHP   - BUKAN created_at
 #    • tanggal_skshhk (date) untuk penjualan
 #    • tanggal_bucking (date) untuk bucking
 #    • tahun_produksi (smallint) untuk grouping tahun
@@ -77,7 +77,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         FROM t_lhp_batang
     """, one=True)
 
-    # ── Stok BCK unsold (current state) — gabungkan ke stok ──────────
+    # ── Stok BCK unsold (current state) - gabungkan ke stok ──────────
     bck_stok_kini = query("""
         SELECT COUNT(*)                                    AS stok_bck_batang,
                ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4) AS stok_bck_volume
@@ -147,7 +147,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         FROM t_lhc_pengukuran
     """, one=True)
 
-    # ── Penjualan periode terpilih — LOG + BUCKING POTONGAN ──────────
+    # ── Penjualan periode terpilih - LOG + BUCKING POTONGAN ──────────
     penjualan_bulan = query("""
         SELECT COUNT(*)                                              AS batang,
                ROUND(COALESCE(SUM(volume_jual),0)::numeric,4)       AS volume,
@@ -163,7 +163,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         WHERE tanggal_skshhk BETWEEN %s::date AND %s::date
     """, (tgl_awal, tgl_akhir), one=True)
 
-    # ── Penjualan kumulatif semua waktu — LOG + BUCKING POTONGAN ─────
+    # ── Penjualan kumulatif semua waktu - LOG + BUCKING POTONGAN ─────
     penjualan_total = query("""
         SELECT COUNT(*)                                              AS batang,
                ROUND(COALESCE(SUM(volume_jual),0)::numeric,4)       AS volume,
@@ -512,7 +512,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
                 c.number_format = fmts[col-1]
 
     # ────────────────────────────────────────────────────────────────
-    # SHEET 1 — RINGKASAN
+    # SHEET 1 - RINGKASAN
     # ────────────────────────────────────────────────────────────────
     ws1 = wb.active
     ws1.title = "Ringkasan"
@@ -576,16 +576,16 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
         (f"PENJUALAN {nm_bln.upper()} INI (LOG + BCK)", BLUE, [
             ("Total Batang Terjual",  _fn(pb.get("batang")),              "btg"),
             ("Total Volume Terjual",  _fv(pb.get("volume")),              "m³"),
-            ("  – Log (is_bucking=F)",_fv(pb.get("volume_log")),          "m³"),
-            ("  – BCK (is_bucking=T)",_fv(pb.get("volume_bck")),          "m³"),
+            ("  - Log (is_bucking=F)",_fv(pb.get("volume_log")),          "m³"),
+            ("  - BCK (is_bucking=T)",_fv(pb.get("volume_bck")),          "m³"),
             ("Jumlah SKSHHK",         _fn(pb.get("skshhk")),              "dok"),
             ("Jumlah Pembeli",        _fn(pb.get("pembeli")),             "pembeli"),
         ]),
         ("PENJUALAN KUMULATIF (LOG + BCK)", BLUE, [
             ("Total Batang Terjual",  _fn(pt.get("batang")),              "btg"),
             ("Total Volume Terjual",  _fv(pt.get("volume")),              "m³"),
-            ("  – Log (is_bucking=F)",_fv(pt.get("volume_log")),          "m³"),
-            ("  – BCK (is_bucking=T)",_fv(pt.get("volume_bck")),          "m³"),
+            ("  - Log (is_bucking=F)",_fv(pt.get("volume_log")),          "m³"),
+            ("  - BCK (is_bucking=T)",_fv(pt.get("volume_bck")),          "m³"),
             ("Total SKSHHK",          _fn(pt.get("skshhk")),              "dok"),
             ("Total Pembeli",         _fn(pt.get("pembeli")),             "pembeli"),
         ]),
@@ -636,7 +636,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
     set_col_width(ws1, {"A":18,"B":12,"C":6,"D":18,"E":12,"F":6,"G":18,"H":12})
 
     # ────────────────────────────────────────────────────────────────
-    # SHEET 2 — REKAP LHP
+    # SHEET 2 - REKAP LHP
     # ────────────────────────────────────────────────────────────────
     ws2 = wb.create_sheet("Rekap LHP")
     ws2.sheet_view.showGridLines = False
@@ -644,7 +644,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
     # Title
     ws2.merge_cells("A1:K1")
     c = ws2["A1"]
-    c.value = f"REKAPITULASI LHP — {d['periode']['nama_bulan'].upper()} {d['periode']['tahun']}"
+    c.value = f"REKAPITULASI LHP - {d['periode']['nama_bulan'].upper()} {d['periode']['tahun']}"
     c.font  = font(WHITE_HX, bold=True, sz=11)
     c.fill  = fill(TEAL)
     c.alignment = align("center")
@@ -763,14 +763,14 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
     set_col_width(ws2, {"A":28,"B":14,"C":13,"D":16,"E":13,"F":16,"G":13,"H":16,"I":13,"J":13,"K":10})
 
     # ────────────────────────────────────────────────────────────────
-    # SHEET 3 — REKAP PENJUALAN
+    # SHEET 3 - REKAP PENJUALAN
     # ────────────────────────────────────────────────────────────────
     ws3 = wb.create_sheet("Rekap Penjualan")
     ws3.sheet_view.showGridLines = False
 
     ws3.merge_cells("A1:H1")
     c = ws3["A1"]
-    c.value = f"REKAPITULASI PENJUALAN — {d['periode']['nama_bulan'].upper()} {d['periode']['tahun']}"
+    c.value = f"REKAPITULASI PENJUALAN - {d['periode']['nama_bulan'].upper()} {d['periode']['tahun']}"
     c.font  = font(WHITE_HX, bold=True, sz=11)
     c.fill  = fill(BLUE)
     c.alignment = align("center")
@@ -778,7 +778,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
 
     # Seksi A: Per Pembeli
     ws3.merge_cells("A2:H2")
-    ws3["A2"].value = "A.  Rekap Penjualan per Pembeli — Log + Bucking (Kumulatif)"
+    ws3["A2"].value = "A.  Rekap Penjualan per Pembeli - Log + Bucking (Kumulatif)"
     ws3["A2"].font  = font(BLUE, bold=True, sz=10)
     ws3["A2"].fill  = fill(BLUE_L)
     ws3["A2"].alignment = align("left","center")
@@ -811,7 +811,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
 
     # Seksi B: Per Bulan
     ws3.merge_cells(f"A{row}:H{row}")
-    ws3.cell(row=row, column=1).value = "B.  Trend Penjualan per Bulan — Log + Bucking (12 Bulan Terakhir)"
+    ws3.cell(row=row, column=1).value = "B.  Trend Penjualan per Bulan - Log + Bucking (12 Bulan Terakhir)"
     ws3.cell(row=row, column=1).font  = font(BLUE, bold=True, sz=10)
     ws3.cell(row=row, column=1).fill  = fill(BLUE_L)
     ws3.cell(row=row, column=1).alignment = align("left","center")
@@ -852,14 +852,14 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
     set_col_width(ws3, {"A":5,"B":24,"C":12,"D":16,"E":10,"F":18,"G":14,"H":11})
 
     # ────────────────────────────────────────────────────────────────
-    # SHEET 4 — STOK & BUCKING
+    # SHEET 4 - STOK & BUCKING
     # ────────────────────────────────────────────────────────────────
     ws4 = wb.create_sheet("Stok & Bucking")
     ws4.sheet_view.showGridLines = False
 
     ws4.merge_cells("A1:F1")
     c = ws4["A1"]
-    c.value = f"STOK AKTIF & BUCKING — {d['periode']['nama_bulan'].upper()} {d['periode']['tahun']}"
+    c.value = f"STOK AKTIF & BUCKING - {d['periode']['nama_bulan'].upper()} {d['periode']['tahun']}"
     c.font  = font(WHITE_HX, bold=True, sz=11)
     c.fill  = fill(GREEN.replace("#","") if GREEN.startswith("#") else "16a34a")
     c.alignment = align("center")
@@ -932,7 +932,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
         ws.page_setup.fitToPage   = True
         ws.page_margins.left = ws.page_margins.right = 0.5
         ws.page_margins.top  = ws.page_margins.bottom = 0.5
-        ws.oddHeader.center.text  = "&B&14 PUHH — PT. ITCI Kartika Utama"
+        ws.oddHeader.center.text  = "&B&14 PUHH - PT. ITCI Kartika Utama"
         ws.oddFooter.left.text    = f"Periode: {d['periode']['nama_bulan']} {d['periode']['tahun']}"
         ws.oddFooter.center.text  = f"Dibuat: {d['periode']['generated_at']}"
         ws.oddFooter.right.text   = "Hal. &P dari &N"
@@ -1025,7 +1025,7 @@ def buat_laporan_pdf(tahun: int, bulan: int) -> bytes:
         canvas.rect(0, h-22*mm, w, 22*mm, fill=1, stroke=0)
         canvas.setFillColor(WHITE)
         canvas.setFont("Helvetica-Bold", 11)
-        canvas.drawCentredString(w/2, h-10*mm, "PT. ITCI KARTIKA UTAMA — LAPORAN OPERASIONAL PUHH")
+        canvas.drawCentredString(w/2, h-10*mm, "PT. ITCI KARTIKA UTAMA - LAPORAN OPERASIONAL PUHH")
         canvas.setFont("Helvetica", 8)
         canvas.drawCentredString(w/2, h-16*mm,
             f"Periode: {d['periode']['nama_bulan']} {d['periode']['tahun']}  |  "
@@ -1035,7 +1035,7 @@ def buat_laporan_pdf(tahun: int, bulan: int) -> bytes:
         canvas.rect(0, 0, w, 8*mm, fill=1, stroke=0)
         canvas.setFillColor(WHITE)
         canvas.setFont("Helvetica", 7)
-        canvas.drawString(10*mm, 2.5*mm, "PUHH v2 — PT. ITCI Kartika Utama")
+        canvas.drawString(10*mm, 2.5*mm, "PUHH v2 - PT. ITCI Kartika Utama")
         canvas.drawCentredString(w/2, 2.5*mm, "Dokumen ini digenerate secara otomatis dari sistem")
         canvas.drawRightString(w-10*mm, 2.5*mm, f"Hal. {doc.page}")
         canvas.restoreState()

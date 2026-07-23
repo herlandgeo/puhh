@@ -3,12 +3,12 @@ services/sipashut_service.py
 Hitung data SIPASHUT (Sistem Informasi Produksi & Penjualan Hasil Hutan)
 
 Kategori (dinamis dari blok yang ada data):
-  1. e-LHP  — per blok yang ada produksi LHP
-  2. Penjualan (SKSHHK) — per blok asal LHP yang dijual
-  3. Bucking — penjualan potongan bucking
+  1. e-LHP  - per blok yang ada produksi LHP
+  2. Penjualan (SKSHHK) - per blok asal LHP yang dijual
+  3. Bucking - penjualan potongan bucking
 
 Setiap kategori dipecah per jenis: Meranti / RC / KI
-Kelas diameter: KBK(≤19) / KBS(20–29) / KB30(30–39) / KB40(40–49) / KB50(50–59) / KB60(≥60)
+Kelas diameter: KBK(≤19) / KBS(20-29) / KB30(30-39) / KB40(40-49) / KB50(50-59) / KB60(≥60)
 """
 from database import query
 
@@ -247,7 +247,7 @@ def hitung_sipashut(tahun, bulan_akhir=None):
     """
     Hitung data SIPASHUT untuk tahun tertentu, s.d bulan_akhir.
 
-    bulan_akhir: 1–12 (tampilkan Januari s.d bulan ini)
+    bulan_akhir: 1-12 (tampilkan Januari s.d bulan ini)
                  None → tampilkan seluruh tahun (s.d Desember)
 
     Returns:

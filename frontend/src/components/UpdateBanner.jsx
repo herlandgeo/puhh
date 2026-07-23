@@ -19,7 +19,7 @@ export default function UpdateBanner({ updateInfo, onDismiss }) {
       <span>
         Versi terbaru{' '}
         <strong style={{ fontWeight: 700 }}>v{updateInfo.version}</strong>{' '}
-        tersedia —{' '}
+        tersedia -{' '}
         <a
           href={updateInfo.url}
           target="_blank"

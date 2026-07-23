@@ -1,5 +1,5 @@
 """
-routes/lhc.py — LHC (Laporan Hasil Cruising)
+routes/lhc.py - LHC (Laporan Hasil Cruising)
 Kolom: No.Dokumen, Tanggal, Tahun, Blok, ID Petak, ID Barcode,
        No Pohon, Jenis, Diameter, Tinggi, Volume, Faktor Eksploitasi
 Rekap: Kelompok Jenis × Kelompok Diameter × Sortimen
@@ -178,7 +178,7 @@ def download_template():
         ncols = len(COLUMNS)
         ws.merge_cells(f"A1:{get_column_letter(ncols)}1")
         c = ws["A1"]
-        c.value = "TEMPLATE DATA LHC (Laporan Hasil Cruising) — PT. ITCI Kartika Utama"
+        c.value = "TEMPLATE DATA LHC (Laporan Hasil Cruising) - PT. ITCI Kartika Utama"
         c.font  = Font(name="DIN Light", bold=True, size=13, color="0D7A6E")
         c.alignment = a_ctr; ws.row_dimensions[1].height = 28
 
@@ -233,26 +233,26 @@ def download_template():
             ("LHC = Laporan Hasil Cruising, inventarisasi pohon berdiri di hutan (sebelum penebangan)", False, "374151"),
             ("","",""),
             ("Urutan Kolom:", True, "0D7A6E"),
-            ("1.  No. Dokumen LHC   — Nomor dokumen resmi LHC [OPSIONAL]","",""),
-            ("2.  Tanggal LHC       — Klik sel untuk date picker [OPSIONAL]","",""),
-            ("3.  Tahun             — Tahun RKT, contoh: 2025 [OPSIONAL]","",""),
-            ("4.  Blok              — Kode blok RKT [WAJIB]","",""),
-            ("5.  ID Petak          — Nomor/kode petak [WAJIB]","",""),
-            ("6.  ID Barcode        — Nomor barcode pohon [OPSIONAL]","",""),
-            ("7.  Nomor Pohon       — Nomor urut pohon di lapangan [WAJIB]","",""),
-            ("8.  Jenis             — Nama jenis kayu [WAJIB]","",""),
-            ("9.  Diameter Cm       — Diameter batang (DBH) dalam cm [WAJIB]","",""),
-            ("10. Tinggi M          — Tinggi pohon dalam meter [WAJIB]","",""),
-            ("11. Volume M3         — Kosongkan, dihitung otomatis: V = ¼πD²T × FE [OPSIONAL]","",""),
-            ("12. Faktor Exploitasi — Default 0.700, ubah jika berbeda [OPSIONAL]","",""),
-            ("13. Koordinat X       — Longitude/Easting pohon (decimal degrees) [OPSIONAL]","",""),
-            ("14. Koordinat Y       — Latitude/Northing pohon (decimal degrees) [OPSIONAL]","",""),
+            ("1.  No. Dokumen LHC   - Nomor dokumen resmi LHC [OPSIONAL]","",""),
+            ("2.  Tanggal LHC       - Klik sel untuk date picker [OPSIONAL]","",""),
+            ("3.  Tahun             - Tahun RKT, contoh: 2025 [OPSIONAL]","",""),
+            ("4.  Blok              - Kode blok RKT [WAJIB]","",""),
+            ("5.  ID Petak          - Nomor/kode petak [WAJIB]","",""),
+            ("6.  ID Barcode        - Nomor barcode pohon [OPSIONAL]","",""),
+            ("7.  Nomor Pohon       - Nomor urut pohon di lapangan [WAJIB]","",""),
+            ("8.  Jenis             - Nama jenis kayu [WAJIB]","",""),
+            ("9.  Diameter Cm       - Diameter batang (DBH) dalam cm [WAJIB]","",""),
+            ("10. Tinggi M          - Tinggi pohon dalam meter [WAJIB]","",""),
+            ("11. Volume M3         - Kosongkan, dihitung otomatis: V = ¼πD²T × FE [OPSIONAL]","",""),
+            ("12. Faktor Exploitasi - Default 0.700, ubah jika berbeda [OPSIONAL]","",""),
+            ("13. Koordinat X       - Longitude/Easting pohon (decimal degrees) [OPSIONAL]","",""),
+            ("14. Koordinat Y       - Latitude/Northing pohon (decimal degrees) [OPSIONAL]","",""),
             ("","",""),
             ("Auto-generate setelah upload:", True, "1D4ED8"),
-            ("• Kelompok Jenis      — Meranti / RC (deteksi otomatis dari nama jenis)","",""),
-            ("• Kelompok Diameter   — 10-19 cm / 20-29 cm / 30-39 cm / 40-49 cm / 50-59 cm / 60 cm Up","",""),
-            ("• Sortimen            — KB / KBK / KBS (dari diameter)","",""),
-            ("• Volume              — V = ¼ × π × D² × T × Faktor Eksploitasi","",""),
+            ("• Kelompok Jenis      - Meranti / RC (deteksi otomatis dari nama jenis)","",""),
+            ("• Kelompok Diameter   - 10-19 cm / 20-29 cm / 30-39 cm / 40-49 cm / 50-59 cm / 60 cm Up","",""),
+            ("• Sortimen            - KB / KBK / KBS (dari diameter)","",""),
+            ("• Volume              - V = ¼ × π × D² × T × Faktor Eksploitasi","",""),
         ]
         for ri, (text, bold, color) in enumerate(petunjuk, 1):
             c = ws2.cell(row=ri, column=1, value=text)
@@ -553,7 +553,7 @@ def list_lhc():
 
 
 # ─────────────────────────────────────────────────────────
-# REKAP — Kelompok Jenis × Kelompok Diameter × Sortimen
+# REKAP - Kelompok Jenis × Kelompok Diameter × Sortimen
 # ─────────────────────────────────────────────────────────
 @bp_lhc.route("/rekap", methods=["GET"])
 @jwt_required()
@@ -639,7 +639,7 @@ def rekap_lhc():
         ORDER BY pohon DESC LIMIT 20
     """, params)
 
-    # ── Rekap per Blok (summary level) — selalu tanpa filter blok ──
+    # ── Rekap per Blok (summary level) - selalu tanpa filter blok ──
     per_blok_summary = query("""
         SELECT kode_blok,
                COUNT(*)                    AS pohon,

@@ -1,10 +1,10 @@
 """
 services/pemanenan_service.py
-Laporan Pemanenan — per pohon yang sudah diukur (t_lhc_pengukuran).
+Laporan Pemanenan - per pohon yang sudah diukur (t_lhc_pengukuran).
 Filter tahun/bulan berlaku pada tanggal_pengukuran.
 
 Kolom "LHP Batang" & "LHP Volume" diambil dari t_lhc_pengukuran (data pengukuran),
-bukan t_lhp_batang — karena data bisa masih di tahap pengukuran, belum di-LHP formal.
+bukan t_lhp_batang - karena data bisa masih di tahap pengukuran, belum di-LHP formal.
 Kolom LHC Vol diambil dari t_lhc (inventori pohon).
 """
 from database import query
@@ -74,7 +74,7 @@ def hitung_pemanenan(tahun=None, bulan=None):
 
     base_barcodes = list(peng_agg.keys())
 
-    # ── 3. LHC inventory — diameter_cm, tinggi_m, volume LHC ───────────
+    # ── 3. LHC inventory - diameter_cm, tinggi_m, volume LHC ───────────
     lhc_rows = query("""
         SELECT id_barcode, kode_blok, id_petak, no_pohon,
                jenis, kelompok_jenis, diameter_cm, tinggi_m, volume_m3

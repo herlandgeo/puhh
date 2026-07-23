@@ -1,6 +1,6 @@
 """
 services/pemanenan_excel_service.py
-Excel Laporan Pemanenan — per LHC pohon.
+Excel Laporan Pemanenan - per LHC pohon.
 """
 import io, datetime
 import openpyxl
@@ -46,7 +46,7 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
     rows = data["rows"]
     today = datetime.date.today().strftime("%d-%m-%Y")
     label_periode = f"Tahun {tahun}" if tahun else "Semua Tahun"
-    if bulan: label_periode += f" — Bulan {BULAN_ID[int(bulan)]}"
+    if bulan: label_periode += f" - Bulan {BULAN_ID[int(bulan)]}"
 
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -76,7 +76,7 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
     ]
     NCOL = len(headers)
 
-    ws["A1"] = "LAPORAN PEMANENAN — Per Pohon (LHC ↔ LHP via ID Barcode)"
+    ws["A1"] = "LAPORAN PEMANENAN - Per Pohon (LHC ↔ LHP via ID Barcode)"
     ws["A1"].font = Font(bold=True, size=12, name="DIN Light")
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=NCOL)
     ws["A2"] = "PT. ITCI KARTIKA UTAMA"

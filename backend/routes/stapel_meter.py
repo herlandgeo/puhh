@@ -1,5 +1,5 @@
 """
-routes/stapel_meter.py — Modul Stapel Meter (Non-Batang / Kayu Gergajian)
+routes/stapel_meter.py - Modul Stapel Meter (Non-Batang / Kayu Gergajian)
 Pengukuran, LHP, dan Penjualan Kayu Stapel (volume dari ukuran tumpukan)
 """
 import io, json, datetime, math
@@ -70,7 +70,7 @@ def list_stapel():
             LIMIT %s OFFSET %s
         """, params + [per_page, offset])
     except Exception:
-        # Kolom baru belum ada — jalankan migrate_stapel_kelompok.sql
+        # Kolom baru belum ada - jalankan migrate_stapel_kelompok.sql
         rows = query(f"""
             SELECT id, NULL AS id_stapel, NULL AS id_barcode, tanggal,
                    NULL AS kelompok_jenis, jenis,
@@ -270,9 +270,9 @@ def template_stapel():
         "3. Panjang   : Panjang tumpukan dalam meter",
         "4. Lebar     : Lebar tumpukan dalam meter",
         "5. Tinggi    : Tinggi tumpukan dalam meter",
-        "6. Volume SM = ROUND(Panjang × Lebar × Tinggi, 2)  — dihitung otomatis saat upload",
+        "6. Volume SM = ROUND(Panjang × Lebar × Tinggi, 2)  - dihitung otomatis saat upload",
         "7. Konversi  : Nilai konversi (default 0.63)",
-        "8. Volume Setelah Konversi = ROUND(Volume SM × Konversi, 2)  — dihitung otomatis",
+        "8. Volume Setelah Konversi = ROUND(Volume SM × Konversi, 2)  - dihitung otomatis",
         "9. Keterangan: Opsional",
         "",
         "Catatan: Kolom Volume SM dan Volume Setelah Konversi di template ini hanya referensi.",

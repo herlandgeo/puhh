@@ -38,7 +38,7 @@ api.interceptors.request.use(config => {
   return config
 })
 
-// Fungsi redirect ke login — bersihkan semua antrian dulu, lalu stop total
+// Fungsi redirect ke login - bersihkan semua antrian dulu, lalu stop total
 function redirectToLogin() {
   refreshing = false
   waitQueue.forEach(p => p.reject(new Error('Session habis')))
@@ -54,7 +54,7 @@ async function _extractError(err) {
     return err.code === 'ECONNABORTED' ? 'Koneksi timeout, coba lagi' : 'Gagal menghubungi server'
   }
   const d = r.data
-  // Response adalah Blob (misal download) — parse JSON
+  // Response adalah Blob (misal download) - parse JSON
   if (d instanceof Blob) {
     try { return JSON.parse(await d.text()).error || `Error ${r.status}` }
     catch { return `Error ${r.status}` }
@@ -109,7 +109,7 @@ api.interceptors.response.use(
   async err => {
     const orig = err.config || {}
 
-    // Offline write block — tampilkan toast, jangan retry
+    // Offline write block - tampilkan toast, jangan retry
     if (err.isOfflineBlock) {
       _toastError(err.message)
       return Promise.reject(err)
@@ -151,7 +151,7 @@ api.interceptors.response.use(
       refreshing   = false
       return api(orig)
     } catch {
-      // Probe "am I logged in?" (/auth/me) tak boleh memaksa redirect — dipakai
+      // Probe "am I logged in?" (/auth/me) tak boleh memaksa redirect - dipakai
       // di halaman publik (landing). Cukup reject → useAuth set user=null.
       if (!orig.url?.includes('/auth/me')) redirectToLogin()
       return Promise.reject(err)

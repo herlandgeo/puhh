@@ -1,15 +1,15 @@
 """
-routes/auth.py — Autentikasi SIPUHH v2
+routes/auth.py - Autentikasi SIPUHH v2
 Endpoints:
-  POST /api/auth/login          — login, dapat JWT
-  POST /api/auth/refresh         — refresh access token
-  POST /api/auth/logout          — hapus cookie token
-  GET  /api/auth/me              — profil user yang login
-  POST /api/auth/user            — buat user baru (superadmin)
-  GET  /api/auth/users           — daftar semua user (admin+)
-  PUT  /api/auth/user/<id>       — edit user
-  PUT  /api/auth/user/<id>/password — ganti password
-  DELETE /api/auth/user/<id>    — nonaktifkan user
+  POST /api/auth/login          - login, dapat JWT
+  POST /api/auth/refresh         - refresh access token
+  POST /api/auth/logout          - hapus cookie token
+  GET  /api/auth/me              - profil user yang login
+  POST /api/auth/user            - buat user baru (superadmin)
+  GET  /api/auth/users           - daftar semua user (admin+)
+  PUT  /api/auth/user/<id>       - edit user
+  PUT  /api/auth/user/<id>/password - ganti password
+  DELETE /api/auth/user/<id>    - nonaktifkan user
 """
 
 from flask import Blueprint, jsonify, request
@@ -31,12 +31,12 @@ bp_auth = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 # ── Role hierarchy ────────────────────────────────────────
 ROLE_LEVEL = {"viewer": 1, "operator": 2, "admin": 3, "superadmin": 4}
-# Role valid untuk pembuatan akun. 'industri' role scoped (Portal Industri) —
+# Role valid untuk pembuatan akun. 'industri' role scoped (Portal Industri) -
 # sengaja DI LUAR ROLE_LEVEL agar tak lolos role_required di endpoint internal.
 VALID_ROLES = set(ROLE_LEVEL) | {"industri"}
 
 # ─────────────────────────────────────────────────────────
-# REMEMBER TOKEN — login instan dari akun tersimpan
+# REMEMBER TOKEN - login instan dari akun tersimpan
 # Pola selector/validator: selector untuk mencari baris, validator = rahasia
 # yang HANYA dikirim sekali ke klien dan disimpan ter-hash (SHA-256) di server.
 # Password tidak pernah disimpan di sisi klien.
@@ -133,7 +133,7 @@ def login():
 @limiter.limit("20 per 5 minutes",
                error_message="Terlalu banyak percobaan. Coba lagi dalam 5 menit.")
 def quick_login():
-    """Tukar token perangkat (selector+validator) dengan sesi JWT — tanpa password."""
+    """Tukar token perangkat (selector+validator) dengan sesi JWT - tanpa password."""
     import hmac
     d         = request.get_json() or {}
     selector  = (d.get("selector") or "").strip()
@@ -227,7 +227,7 @@ def me():
         (user_id,), one=True)
     if not user:
         return jsonify({"error": "User tidak ditemukan"}), 404
-    # Daftar izin dari matrix m_role_permission — dipakai frontend utk gating menu.
+    # Daftar izin dari matrix m_role_permission - dipakai frontend utk gating menu.
     try:
         from utils.permission import user_permissions
         user["permissions"] = sorted(user_permissions(user.get("role")))
@@ -374,7 +374,7 @@ def delete_user(user_id):
 @bp_auth.route("/setup", methods=["POST"])
 def setup_admin():
     """
-    Endpoint setup awal — hanya bisa dipakai jika belum ada user di database.
+    Endpoint setup awal - hanya bisa dipakai jika belum ada user di database.
     Setelah ada user, endpoint ini otomatis ditolak.
     """
     existing = query("SELECT COUNT(*) AS n FROM m_user WHERE status='Aktif'", one=True)

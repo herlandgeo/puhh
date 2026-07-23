@@ -3,15 +3,15 @@ services/template_generator.py
 Membuat file template dasar (.docx/.xlsx) dengan Jinja2 placeholders.
 
 Template yang dibuat:
-  - templates/bap/BAP_BASTK.docx  — Berita Acara Serah Terima Kayu
-  - templates/bap/BAP_BAPB.docx   — Berita Acara Pengukuran Bersama
+  - templates/bap/BAP_BASTK.docx  - Berita Acara Serah Terima Kayu
+  - templates/bap/BAP_BAPB.docx   - Berita Acara Pengukuran Bersama
   - templates/rekap/Rekap_SKSHHK.docx
   - templates/rekap/Rekap_Penjualan.xlsx
 
 Setelah dibuat, user dapat:
   1. Download template
   2. Edit di Word / Excel (ubah font, logo, warna, layout)
-  3. Upload kembali — sistem akan menggunakan template itu via docxtpl/openpyxl
+  3. Upload kembali - sistem akan menggunakan template itu via docxtpl/openpyxl
 """
 
 import io
@@ -34,7 +34,7 @@ _LOGO_PATH = os.path.join(os.path.dirname(__file__), '..', 'logo_arsari.png')
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
 def _run(para, text, bold=False, size=10, italic=False, underline=False, color=None, name=_DIN):
-    """Tambah run ke paragraph — SATU run per teks agar Jinja2 tidak terpotong."""
+    """Tambah run ke paragraph - SATU run per teks agar Jinja2 tidak terpotong."""
     r = para.add_run(text)
     r.bold = bold
     r.italic = italic
@@ -183,30 +183,30 @@ def buat_template_bap_bastk() -> bytes:
     Buat file .docx template BAP Serah Terima Kayu dengan Jinja2 placeholders.
 
     Variabel tersedia:
-      {{ nomor_ba }}         — Nomor urut BA (angka)
-      {{ nomor_ba_full }}    — Nomor lengkap BA
-      {{ tanggal_text }}     — Tanggal dalam bahasa Indonesia
-      {{ no_skshhk }}        — Nomor SKSHHK
-      {{ no_dkb }}           — Nomor DKB
-      {{ pembeli }}          — Nama pembeli
-      {{ po_perjanjian }}    — Nomor PO perjanjian
-      {{ kode_tpk }}         — Kode TPK
-      {{ nama_tpk }}         — Nama TPK
-      {{ pihak_pertama }}    — Nama pihak pertama (GANISPH)
-      {{ pihak_kedua }}      — Nama pihak kedua (pembeli)
-      {{ no_reg_ganisph }}   — No. Register GANISPH
-      {{ total_batang }}     — Total jumlah batang
-      {{ total_volume }}     — Total volume (m³)
-      {% for b in batang %}  — Loop tiap batang:
-        {{ b.no }}           — No. urut
-        {{ b.id_barcode }}   — Barcode
-        {{ b.jenis }}        — Jenis kayu
-        {{ b.panjang_m }}    — Panjang (m)
-        {{ b.dp }}           — Diameter pangkal (cm)
-        {{ b.du }}           — Diameter ujung (cm)
-        {{ b.dr }}           — Diameter rata (cm)
-        {{ b.volume }}       — Volume (m³)
-        {{ b.keterangan }}   — Keterangan
+      {{ nomor_ba }}         - Nomor urut BA (angka)
+      {{ nomor_ba_full }}    - Nomor lengkap BA
+      {{ tanggal_text }}     - Tanggal dalam bahasa Indonesia
+      {{ no_skshhk }}        - Nomor SKSHHK
+      {{ no_dkb }}           - Nomor DKB
+      {{ pembeli }}          - Nama pembeli
+      {{ po_perjanjian }}    - Nomor PO perjanjian
+      {{ kode_tpk }}         - Kode TPK
+      {{ nama_tpk }}         - Nama TPK
+      {{ pihak_pertama }}    - Nama pihak pertama (GANISPH)
+      {{ pihak_kedua }}      - Nama pihak kedua (pembeli)
+      {{ no_reg_ganisph }}   - No. Register GANISPH
+      {{ total_batang }}     - Total jumlah batang
+      {{ total_volume }}     - Total volume (m³)
+      {% for b in batang %}  - Loop tiap batang:
+        {{ b.no }}           - No. urut
+        {{ b.id_barcode }}   - Barcode
+        {{ b.jenis }}        - Jenis kayu
+        {{ b.panjang_m }}    - Panjang (m)
+        {{ b.dp }}           - Diameter pangkal (cm)
+        {{ b.du }}           - Diameter ujung (cm)
+        {{ b.dr }}           - Diameter rata (cm)
+        {{ b.volume }}       - Volume (m³)
+        {{ b.keterangan }}   - Keterangan
       {% endfor %}
     """
     doc = Document()
@@ -298,7 +298,7 @@ def buat_template_bap_bastk() -> bytes:
         pn.paragraph_format.space_after  = Pt(0)
         _run(pn, ph, size=9, italic=True, color=(30, 100, 180))
 
-    # Baris endfor — tambah baris kosong
+    # Baris endfor - tambah baris kosong
     end_row = tbl.add_row()
     ec = end_row.cells[0]
     ec.text = ''
@@ -330,7 +330,7 @@ def buat_template_bap_bastk() -> bytes:
 
     _tanda_tangan(
         doc,
-        kiri_jabatan='GANISPH PKB — PT. ITCI Kartika Utama',
+        kiri_jabatan='GANISPH PKB - PT. ITCI Kartika Utama',
         kiri_nama_var='pihak_pertama',
         kanan_jabatan='{{ pihak_kedua }}',
         kanan_nama_var='pihak_kedua',
@@ -357,7 +357,7 @@ def buat_template_bap_bapb() -> bytes:
     Variabel: {{ nomor_ba_full }}, {{ tanggal_text }}, {{ no_skshhk }}, {{ pembeli }},
               {{ pihak_pertama }}, {{ pihak_kedua }}, {{ nama_tpk }}, {{ no_reg_ganisph }},
               {{ total_batang }}, {{ total_volume }}
-    Loop: {% for b in batang %}...{% endfor %} — field sama dengan BASTK
+    Loop: {% for b in batang %}...{% endfor %} - field sama dengan BASTK
     """
     doc = Document()
     sec = doc.sections[0]
@@ -444,7 +444,7 @@ def buat_template_bap_bapb() -> bytes:
           size=10, before=6, after=6, italic=True, color=(30,100,180))
 
     _tanda_tangan(doc,
-        kiri_jabatan='GANISPH PKB — PT. ITCI Kartika Utama',
+        kiri_jabatan='GANISPH PKB - PT. ITCI Kartika Utama',
         kiri_nama_var='pihak_pertama',
         kanan_jabatan='Perwakilan Pembeli',
         kanan_nama_var='pihak_kedua')
@@ -542,16 +542,16 @@ def buat_template_rekap_penjualan() -> bytes:
     Buat file template xlsx untuk Rekap Penjualan.
 
     Struktur yang HARUS dipertahankan:
-      Baris 1–2 : Judul & nama perusahaan (bebas edit teks/warna)
+      Baris 1-2 : Judul & nama perusahaan (bebas edit teks/warna)
       Baris 3   : C3 = {{ nama_pembeli }}, G3 = {{ periode_label }}  ← variabel diganti sistem
       Baris 4   : Spacer (kosong, bisa dihapus)
       Baris 5   : Sub-header kelas diameter (bebas edit)
-      Baris 6   : Header kolom — JANGAN ubah posisi kolom A–N
+      Baris 6   : Header kolom - JANGAN ubah posisi kolom A-N
       Baris 7+  : Diisi otomatis oleh sistem (hapus/tambah baris aman)
 
-    Variabel {{ }} tersedia di baris 1–6:
-      {{ nama_pembeli }}   — nama pembeli atau 'Semua Pembeli'
-      {{ periode_label }}  — misal '1 April 2026 s/d 30 April 2026'
+    Variabel {{ }} tersedia di baris 1-6:
+      {{ nama_pembeli }}   - nama pembeli atau 'Semua Pembeli'
+      {{ periode_label }}  - misal '1 April 2026 s/d 30 April 2026'
     """
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -595,7 +595,7 @@ def buat_template_rekap_penjualan() -> bytes:
     c2.value = 'PT. ITCI KARTIKA UTAMA'
     sf(c2, bold=True, size=11, halign='center', color='FFFFFF', fill_hex='2E4057')
 
-    # Baris 3: Pembeli & Periode — menggunakan {{ }} agar diganti sistem
+    # Baris 3: Pembeli & Periode - menggunakan {{ }} agar diganti sistem
     ws.row_dimensions[3].height = 16
     ws.merge_cells('A3:B3')
     ws['A3'].value = 'Pembeli'
@@ -639,12 +639,12 @@ def buat_template_rekap_penjualan() -> bytes:
         sf(c, bold=True, size=9, halign='center', valign='center',
            color='FFFFFF', fill_hex='1F3864', wrap=True, border=T_ALL)
 
-    # Baris 7: Penanda awal data — baris ini DIHAPUS oleh sistem saat generate
+    # Baris 7: Penanda awal data - baris ini DIHAPUS oleh sistem saat generate
     ws.row_dimensions[7].height = 14
     ws.merge_cells('A7:N7')
     ws['A7'].value = (
         '▼ Baris 7 ke bawah diisi otomatis. '
-        'Anda boleh tambah baris contoh di sini — semua akan diganti saat generate ▼'
+        'Anda boleh tambah baris contoh di sini - semua akan diganti saat generate ▼'
     )
     sf(ws['A7'], size=8, halign='center', color='888888', fill_hex='FFF9C4')
 
@@ -667,7 +667,7 @@ def buat_template_rekap_penjualan() -> bytes:
 
     wp.merge_cells('A1:B1')
     c_hdr = wp['A1']
-    c_hdr.value = 'PETUNJUK EDIT — Template Rekap Penjualan'
+    c_hdr.value = 'PETUNJUK EDIT - Template Rekap Penjualan'
     c_hdr.font  = Font(name='DIN Light', bold=True, size=13, color='FFFFFF')
     c_hdr.fill  = PatternFill('solid', fgColor='1F3864')
     c_hdr.alignment = Alignment(horizontal='center', vertical='center')
@@ -677,13 +677,13 @@ def buat_template_rekap_penjualan() -> bytes:
     _p(r, 'BAGIAN YANG BISA DIEDIT', '', bold_a=True); r += 1
     _p(r, 'Baris 1', 'Judul: ubah teks, warna latar, font sesuai selera'); r += 1
     _p(r, 'Baris 2', 'Nama perusahaan: ubah teks, warna latar, font sesuai selera'); r += 1
-    _p(r, 'Baris 3', 'Label "Pembeli" / "Periode" — jangan ubah sel C3 dan G3'); r += 1
-    _p(r, 'Baris 5', 'Sub-header Kelas Diameter — boleh ubah teks dan warna'); r += 1
-    _p(r, 'Baris 6', 'Header kolom — boleh ubah teks/warna, JANGAN tambah/hapus kolom'); r += 1
+    _p(r, 'Baris 3', 'Label "Pembeli" / "Periode" - jangan ubah sel C3 dan G3'); r += 1
+    _p(r, 'Baris 5', 'Sub-header Kelas Diameter - boleh ubah teks dan warna'); r += 1
+    _p(r, 'Baris 6', 'Header kolom - boleh ubah teks/warna, JANGAN tambah/hapus kolom'); r += 1
     r += 1
     _p(r, 'SEL YANG TIDAK BOLEH DIHAPUS', '', bold_a=True); r += 1
-    _p(r, 'C3', '{{ nama_pembeli }} — diganti otomatis dengan nama pembeli'); r += 1
-    _p(r, 'G3', '{{ periode_label }} — diganti otomatis dengan rentang tanggal'); r += 1
+    _p(r, 'C3', '{{ nama_pembeli }} - diganti otomatis dengan nama pembeli'); r += 1
+    _p(r, 'G3', '{{ periode_label }} - diganti otomatis dengan rentang tanggal'); r += 1
     r += 1
     _p(r, 'VARIABEL {{ }} TERSEDIA', '', bold_a=True); r += 1
     _p(r, '{{ nama_pembeli }}', 'Nama pembeli yang dipilih, atau "Semua Pembeli"'); r += 1
@@ -698,7 +698,7 @@ def buat_template_rekap_penjualan() -> bytes:
     _p(r, 'Kolom D', 'No. DKB / eLHP'); r += 1
     _p(r, 'Kolom E', 'Pembeli'); r += 1
     _p(r, 'Kolom F', 'Kelompok Jenis (Meranti / RC / KI)'); r += 1
-    _p(r, 'Kolom G–L', 'Kelas diameter: nilai "btg/volume m³", misal "5/1.23"'); r += 1
+    _p(r, 'Kolom G-L', 'Kelas diameter: nilai "btg/volume m³", misal "5/1.23"'); r += 1
     _p(r, 'Kolom M', 'Total batang'); r += 1
     _p(r, 'Kolom N', 'Total volume (m³)'); r += 1
 
@@ -714,7 +714,7 @@ def buat_template_rekap_penjualan() -> bytes:
 
 def buat_template_lampiran_bapb() -> bytes:
     """
-    Template referensi Lampiran BAPB Excel — format ITCI.FRM.PUH.01.10.00.
+    Template referensi Lampiran BAPB Excel - format ITCI.FRM.PUH.01.10.00.
 
     File ini menampilkan CONTOH OUTPUT yang dihasilkan sistem (format No.141).
     Output aktual selalu menggunakan kode bap_excel_service, sehingga:
@@ -752,7 +752,7 @@ def buat_template_lampiran_bapb() -> bytes:
     sf(ws['A1'], bold=True, size=11)
     ws.row_dimensions[1].height = 16
 
-    # ── Baris 3–4: Judul utama ───────────────────────────────────────
+    # ── Baris 3-4: Judul utama ───────────────────────────────────────
     ws.row_dimensions[3].height = 18
     ws.merge_cells('A3:I3')
     ws['A3'].value = 'DAFTAR KAYU BULAT'
@@ -766,7 +766,7 @@ def buat_template_lampiran_bapb() -> bytes:
     ws.row_dimensions[5].height = 15
 
     # ── Baris 6: Header PENJUAL / PEMBELI ────────────────────────────
-    # Pre-set border baris 6–11
+    # Pre-set border baris 6-11
     for rr in range(6, 12):
         for c in range(1, 10):
             b_left   = thick if c == 1 else (thin if c == 5 else no_s)
@@ -787,7 +787,7 @@ def buat_template_lampiran_bapb() -> bytes:
     ws.cell(6, 6).value = 'PEMBELI'
     ws.merge_cells('F6:I6')
 
-    # Baris 7–11: isi PENJUAL / PEMBELI
+    # Baris 7-11: isi PENJUAL / PEMBELI
     penjual_rows = [
         ('Nama',      'PT. ITCI Kartika Utama'),
         ('Alamat',    'Jln. Letjen Suprapto RT. 7 No. 11 Kel. Baru Ulu'),
@@ -820,7 +820,7 @@ def buat_template_lampiran_bapb() -> bytes:
 
     ws.row_dimensions[12].height = 10
 
-    # ── Baris 13–14: Header tabel ─────────────────────────────────────
+    # ── Baris 13-14: Header tabel ─────────────────────────────────────
     ws.row_dimensions[13].height = 22
     ws.row_dimensions[14].height = 16
     for rr in range(13, 15):
@@ -885,7 +885,7 @@ def buat_template_lampiran_bapb() -> bytes:
         cb.alignment = Alignment(vertical='center', wrap_text=True)
         wp.row_dimensions[r].height = 18
 
-    _p(1, 'PETUNJUK EDIT — Template Lampiran BAPB', '', hdr=True)
+    _p(1, 'PETUNJUK EDIT - Template Lampiran BAPB', '', hdr=True)
     r = 3
     _p(r, 'CATATAN PENTING', '', bold_a=True); r += 1
     _p(r, '',

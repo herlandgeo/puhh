@@ -1,5 +1,5 @@
 /**
- * RekapPage.jsx — Rekapitulasi Penjualan per SKSHHK
+ * RekapPage.jsx - Rekapitulasi Penjualan per SKSHHK
  * Kolom: Tanggal, Customer, No.SKSHHK, Kelompok Jenis, Jenis Kayu,
  *        Batang KBS, Volume KBS, Batang KBB, Volume KBB
  * Filter: Bulan, Customer, Kelompok Jenis
@@ -10,9 +10,9 @@ import { Search, RefreshCw, FileSpreadsheet, Printer, BarChart3 } from 'lucide-r
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 
-const fmtV  = v => v == null ? '—' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+const fmtV  = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const fmtTgl = s => {
-  if (!s) return '—'
+  if (!s) return '-'
   try {
     const [y,m,d] = s.split('-')
     return `${d}/${m}/${y}`
@@ -112,7 +112,7 @@ export default function RekapPage() {
             REKAP PENJUALAN
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--c-text2)' }}>
-            Rekapitulasi per SKSHHK — Batang &amp; Volume KBS / KBB
+            Rekapitulasi per SKSHHK - Batang &amp; Volume KBS / KBB
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -132,7 +132,7 @@ export default function RekapPage() {
           <div>
             <label className="label">Bulan</label>
             <select className="input" value={filters.bulan} onChange={e => setF('bulan', e.target.value)}>
-              <option value="">— Semua Bulan —</option>
+              <option value="">- Semua Bulan -</option>
               {BULAN_OPTS.map(o => (
                 <option key={o.val} value={o.val}>{o.lbl}</option>
               ))}
@@ -147,7 +147,7 @@ export default function RekapPage() {
           <div>
             <label className="label">Kelompok Jenis</label>
             <select className="input" value={filters.kelompok_jenis} onChange={e => setF('kelompok_jenis', e.target.value)}>
-              <option value="">— Semua —</option>
+              <option value="">- Semua -</option>
               <option value="Meranti">Meranti</option>
               <option value="RC">RC</option>
             </select>
@@ -196,7 +196,7 @@ export default function RekapPage() {
                 {/* Baris group header */}
                 <tr style={{ background: '#1e3a5f' }}>
                   <th colSpan={4} style={thStyle('#1e3a5f', 'center')}>IDENTITAS</th>
-                  <th colSpan={2} style={thStyle('#2563eb', 'center')}>KBS (Ø 20–29 cm)</th>
+                  <th colSpan={2} style={thStyle('#2563eb', 'center')}>KBS (Ø 20-29 cm)</th>
                   <th colSpan={2} style={thStyle('#1d4ed8', 'center')}>KBB (Ø ≥ 30 cm)</th>
                   <th colSpan={2} style={thStyle('#1e3a5f', 'center')}>TOTAL</th>
                 </tr>
@@ -233,11 +233,11 @@ export default function RekapPage() {
                         }}>{r.kelompok_jenis}</span>
                       </td>
                       {/* KBS */}
-                      <td style={{ ...tdStyle('right'), color: bks ? '#2563eb' : '#94a3b8' }}>{bks || '—'}</td>
-                      <td style={{ ...tdStyle('right'), color: bks ? '#2563eb' : '#94a3b8', fontFamily: 'monospace' }}>{bks ? fmtV(vks) : '—'}</td>
+                      <td style={{ ...tdStyle('right'), color: bks ? '#2563eb' : '#94a3b8' }}>{bks || '-'}</td>
+                      <td style={{ ...tdStyle('right'), color: bks ? '#2563eb' : '#94a3b8', fontFamily: 'monospace' }}>{bks ? fmtV(vks) : '-'}</td>
                       {/* KBB */}
-                      <td style={{ ...tdStyle('right'), color: bkb ? '#1d4ed8' : '#94a3b8' }}>{bkb || '—'}</td>
-                      <td style={{ ...tdStyle('right'), color: bkb ? '#1d4ed8' : '#94a3b8', fontFamily: 'monospace' }}>{bkb ? fmtV(vkb) : '—'}</td>
+                      <td style={{ ...tdStyle('right'), color: bkb ? '#1d4ed8' : '#94a3b8' }}>{bkb || '-'}</td>
+                      <td style={{ ...tdStyle('right'), color: bkb ? '#1d4ed8' : '#94a3b8', fontFamily: 'monospace' }}>{bkb ? fmtV(vkb) : '-'}</td>
                       {/* Total */}
                       <td style={{ ...tdStyle('right'), fontWeight: 600 }}>{tb}</td>
                       <td style={{ ...tdStyle('right'), fontFamily: 'monospace', fontWeight: 600 }}>{fmtV(tv)}</td>
@@ -248,7 +248,7 @@ export default function RekapPage() {
                 {/* Baris TOTAL */}
                 <tr style={{ borderTop: '2px solid #1e3a5f', background: '#f0f4f8', fontWeight: 700 }}>
                   <td colSpan={4} style={{ ...tdStyle('center'), fontWeight: 700, color: '#1e3a5f', fontSize: 11 }}>
-                    TOTAL — {rows.length} baris
+                    TOTAL - {rows.length} baris
                   </td>
                   <td style={{ ...tdStyle('right'), color: '#2563eb', fontWeight: 700 }}>{totals.batang_kbs ?? 0}</td>
                   <td style={{ ...tdStyle('right'), color: '#2563eb', fontFamily: 'monospace', fontWeight: 700 }}>{fmtV(totals.volume_kbs)}</td>
@@ -266,7 +266,7 @@ export default function RekapPage() {
         {rows.length > 0 && (
           <div className="px-5 py-2 text-xs no-print" style={{ color: 'var(--c-text3)', borderTop: '1px solid var(--c-border)' }}>
             {rows.length} baris data &nbsp;·&nbsp;
-            KBS: Kayu Bulat Sedang (Ø 20–29 cm) &nbsp;·&nbsp;
+            KBS: Kayu Bulat Sedang (Ø 20-29 cm) &nbsp;·&nbsp;
             KBB: Kayu Bulat Besar (Ø ≥ 30 cm)
           </div>
         )}

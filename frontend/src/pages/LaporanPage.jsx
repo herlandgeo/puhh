@@ -140,7 +140,7 @@ function TabLMKB() {
       color: 'btn-secondary',
     },
     {
-      label: `Surat Pengantar LMKB — ${BULAN_NM[bulan]} ${tahun}`,
+      label: `Surat Pengantar LMKB - ${BULAN_NM[bulan]} ${tahun}`,
       sub:   'TQ · Word (.docx)',
       url:   () => `/api/laporan/lmkb/surat-download?tahun=${tahun}&bulan=${bulan}`,
       color: 'btn-secondary',
@@ -186,14 +186,14 @@ function TabLMKB() {
               <div>
                 <label className="label text-[10px]">Kasie. PUHH & PHH</label>
                 <select className="input text-xs" value={ttdKasie} onChange={e=>setTtdKasie(e.target.value)}>
-                  <option value="">— Pilih —</option>
+                  <option value="">- Pilih -</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
               </div>
               <div>
                 <label className="label text-[10px]">Manager</label>
                 <select className="input text-xs" value={ttdManager} onChange={e=>setTtdManager(e.target.value)}>
-                  <option value="">— Pilih —</option>
+                  <option value="">- Pilih -</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
               </div>
@@ -203,7 +203,7 @@ function TabLMKB() {
 
         {/* Download panel */}
         <div className="border-t border-[var(--c-border)] pt-3">
-          <p className="label mb-2 flex items-center gap-1"><Download size={12}/> Download Dokumen LMKB — {BULAN_NM[bulan]} {tahun}</p>
+          <p className="label mb-2 flex items-center gap-1"><Download size={12}/> Download Dokumen LMKB - {BULAN_NM[bulan]} {tahun}</p>
           <div className="flex flex-col gap-1.5">
             {DOKUMEN.map((d,i) => (
               <button key={i} onClick={() => dl(d.url())}
@@ -225,7 +225,7 @@ function TabLMKB() {
           {/* Summary header */}
           <div className="card p-4 border-amber-500/30">
             <div className="font-display font-bold text-lg text-amber-400 mb-1">
-              LMKB — {BULAN_NM[data.header.bulan]} {data.header.tahun}
+              LMKB - {BULAN_NM[data.header.bulan]} {data.header.tahun}
             </div>
             <div className="text-xs text-[var(--c-text2)]">{data.header.periode} · {data.header.kode_tpk}</div>
           </div>
@@ -404,7 +404,7 @@ function TabRekapPenjualan() {
           <div>
             <label className="label">Pembeli</label>
             <select className="input w-56" value={pembeli} onChange={e => setPembeli(e.target.value)}>
-              <option value="">— Semua Pembeli —</option>
+              <option value="">- Semua Pembeli -</option>
               {pembelihList.map(p => (
                 <option key={p} value={p}>{p}</option>
               ))}
@@ -422,7 +422,7 @@ function TabRekapPenjualan() {
             <div className="text-xs mb-1" style={{ color: 'var(--c-text3)' }}>GANISPH</div>
             <select className="input w-auto text-xs" value={ttd.ttd_ganisph_id}
               onChange={e => setTtd(t => ({ ...t, ttd_ganisph_id: e.target.value }))}>
-              <option value="">— Otomatis (pertama aktif) —</option>
+              <option value="">- Otomatis (pertama aktif) -</option>
               {ganisphList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}
@@ -432,7 +432,7 @@ function TabRekapPenjualan() {
             <div className="text-xs mb-1" style={{ color: 'var(--c-text3)' }}>Kasie / Pimpinan</div>
             <select className="input w-auto text-xs" value={ttd.ttd_kasie_id}
               onChange={e => setTtd(t => ({ ...t, ttd_kasie_id: e.target.value }))}>
-              <option value="">— Otomatis (pertama aktif) —</option>
+              <option value="">- Otomatis (pertama aktif) -</option>
               {pimpinanList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}
@@ -529,7 +529,7 @@ function TabRekapBulanan() {
           <div>
             <label className="label">Tanda Tangan (opsional)</label>
             <select className="input w-72 text-xs" value={ttdId} onChange={e => setTtdId(e.target.value)}>
-              <option value="">— Default: Subrata / Plt Manager Pemasaran —</option>
+              <option value="">- Default: Subrata / Plt Manager Pemasaran -</option>
               {petugas.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}
@@ -558,7 +558,7 @@ function TabRekapBulanan() {
               <li><b>Tabel_5</b> · Stok per Jenis × Diameter (matrix)</li>
               <li><b>Tabel_6</b> · Tahun Produksi (RKT) × Kelompok Jenis</li>
               <li><b>Tabel_7</b> · Produksi Pengukuran vs LHP (per Blok)</li>
-              <li><b>Tabel_8</b> · Stapel Meter — Penjualan & Stok per PO</li>
+              <li><b>Tabel_8</b> · Stapel Meter - Penjualan & Stok per PO</li>
             </ul>
             <div className="text-[10px] text-[var(--c-text3)] mt-2">
               Setiap sheet dilengkapi blok TTD "Dibuat Oleh".
@@ -798,7 +798,7 @@ function BAPFormModal({ onClose, onSaved }) {
                 setForm(f => ({ ...f, [field]: e.target.value }))
               }
             }}>
-            <option value="">— Pilih —</option>
+            <option value="">- Pilih -</option>
             {opts.map(o => (
               <option key={o.id} value={o.nilai}>{o.label}</option>
             ))}
@@ -857,7 +857,7 @@ function BAPFormModal({ onClose, onSaved }) {
           )}
         </Field>
 
-        <Field label="Pihak Pertama — GANISPH PKB/Kepala TPK *">
+        <Field label="Pihak Pertama - GANISPH PKB/Kepala TPK *">
           {ganisphList.length > 0 && (
             <select className="input mb-1"
               value={ganisphList.find(g=>g.nama===form.pihak_pertama)?.id || ''}
@@ -866,7 +866,7 @@ function BAPFormModal({ onClose, onSaved }) {
                 if (g) setForm(f=>({...f, pihak_pertama: g.nama, no_reg_ganisph: g.no_reg||''}))
                 else   setForm(f=>({...f, pihak_pertama: '', no_reg_ganisph: ''}))
               }}>
-              <option value="">— Pilih dari Master GANISPH —</option>
+              <option value="">- Pilih dari Master GANISPH -</option>
               {ganisphList.map(g => (
                 <option key={g.id} value={g.id}>{g.nama} ({g.jabatan})</option>
               ))}
@@ -881,10 +881,10 @@ function BAPFormModal({ onClose, onSaved }) {
             value={form.no_reg_ganisph} onChange={e=>setForm(f=>({...f,no_reg_ganisph:e.target.value}))} />
         </Field>
 
-        <Field label="Pihak Kedua — Pembeli/Penerima *">
+        <Field label="Pihak Kedua - Pembeli/Penerima *">
           <div className="space-y-1">
             <select className="input" value={selCust?.value || ''} onChange={handleCustChange}>
-              <option value="">— Pilih dari Master Customer —</option>
+              <option value="">- Pilih dari Master Customer -</option>
               {customers.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
@@ -895,7 +895,7 @@ function BAPFormModal({ onClose, onSaved }) {
           </div>
         </Field>
 
-        {/* Lokasi Lampiran — selalu tampil */}
+        {/* Lokasi Lampiran - selalu tampil */}
         <div className="border border-[var(--c-border)] rounded p-3 space-y-2">
           <div className="text-xs text-[var(--c-text2)] font-semibold uppercase tracking-wide mb-1">
             Info Lokasi Lampiran
@@ -907,9 +907,9 @@ function BAPFormModal({ onClose, onSaved }) {
 
         <div className="bg-amber-900/20 border border-amber-500/30 rounded p-3 text-xs text-amber-300">
           BAP akan menghasilkan 3 dokumen:
-          <br/>• <strong>BA Serah Terima Kayu (.docx)</strong> — BASTK format resmi
-          <br/>• <strong>BA Pengukuran Bersama (.docx)</strong> — BAPB format resmi
-          <br/>• <strong>Lampiran Daftar Kayu (.xlsx)</strong> — daftar batang per batang
+          <br/>• <strong>BA Serah Terima Kayu (.docx)</strong> - BASTK format resmi
+          <br/>• <strong>BA Pengukuran Bersama (.docx)</strong> - BAPB format resmi
+          <br/>• <strong>Lampiran Daftar Kayu (.xlsx)</strong> - daftar batang per batang
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -957,7 +957,7 @@ function BAPDetailModal({ ba, onClose }) {
   const isBAPB = ba.jenis_ba === 'PENGUKURAN_BERSAMA'
 
   return (
-    <Modal open title={`Detail BAP — ${ba.nomor_ba || ba.no_ba}`} onClose={onClose} width="max-w-5xl">
+    <Modal open title={`Detail BAP - ${ba.nomor_ba || ba.no_ba}`} onClose={onClose} width="max-w-5xl">
       <div className="space-y-4">
         {/* Info header */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -1079,7 +1079,7 @@ function TabPSDH() {
     ? { belum: lhpSum.belum, total_volume: lhpSum.vol, estimasi_psdh: lhpSum.psdh, estimasi_dr: lhpSum.dr }
     : data?.summary
   const unverified = isLhp
-    ? (lhpUnverified ? ['— sebagian jenis/sortimen'] : [])
+    ? (lhpUnverified ? ['- sebagian jenis/sortimen'] : [])
     : (data?.summary?.tarif_unverified_kelompok || [])
 
   return (
@@ -1118,7 +1118,7 @@ function TabPSDH() {
           <span className="text-amber-400 text-lg leading-none">⚠</span>
           <div className="text-xs text-amber-300">
             <b>Tarif PSDH/DR belum terverifikasi</b> ({unverified.join(', ')}). Estimasi pakai
-            tarif fallback — <b>jangan dipakai untuk pembayaran PNBP</b> sebelum tarif resmi
+            tarif fallback - <b>jangan dipakai untuk pembayaran PNBP</b> sebelum tarif resmi
             diisi di <b>Master → Tarif PSDH/DR</b>.
           </div>
         </div>
@@ -1146,7 +1146,7 @@ function TabPSDH() {
         </div>
       </div>
 
-      {/* Tabel — per LHP */}
+      {/* Tabel - per LHP */}
       {isLhp ? (
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
@@ -1304,7 +1304,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
       <div className="space-y-3">
         <Field label="No. LHP *">
           <select className="input font-mono text-sm" value={noLhp} onChange={e => pickLhp(e.target.value)}>
-            <option value="">— Pilih No. LHP — (data batang, volume & estimasi ditarik otomatis)</option>
+            <option value="">- Pilih No. LHP - (data batang, volume & estimasi ditarik otomatis)</option>
             {lhpList.map(l => (
               <option key={l.no_lhp} value={l.no_lhp}>
                 {l.no_lhp} · {l.batang} btg · {fmtVol(l.volume_m3)} m³ · PSDH {l.status_psdh}
@@ -1317,7 +1317,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
 
         {detail && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Kiri — rekap estimasi (scroll internal bila grup banyak) */}
+            {/* Kiri - rekap estimasi (scroll internal bila grup banyak) */}
             <div className="space-y-2">
               <div className="border border-[var(--c-border)] rounded overflow-hidden">
                 <div className="overflow-y-auto max-h-[32vh] overflow-x-auto">
@@ -1334,7 +1334,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
                           <td className="text-xs">
                             {r.jenis}
                             {r.tarif_source !== 'master' && (
-                              <span className="ml-1 text-amber-400" title="Tarif master belum diisi utk jenis/sortimen ini — pakai estimasi fallback">*</span>
+                              <span className="ml-1 text-amber-400" title="Tarif master belum diisi utk jenis/sortimen ini - pakai estimasi fallback">*</span>
                             )}
                           </td>
                           <td className="text-xs font-mono">{r.sortimen}</td>
@@ -1360,18 +1360,18 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
               </div>
               {detail.rows.some(r => r.tarif_source !== 'master') && (
                 <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded p-2">
-                  ⚠ Baris bertanda <b>*</b> memakai tarif fallback — tarif master (Master → Tarif PSDH/DR)
+                  ⚠ Baris bertanda <b>*</b> memakai tarif fallback - tarif master (Master → Tarif PSDH/DR)
                   belum diisi utk jenis × sortimen × tahun tsb. Isi master agar estimasi pakai tarif resmi.
                 </div>
               )}
               {s.tarif_unverified_kelompok?.length > 0 && (
                 <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded p-2">
-                  ⚠ Tarif belum terverifikasi utk: {s.tarif_unverified_kelompok.join(', ')} — estimasi pakai fallback.
+                  ⚠ Tarif belum terverifikasi utk: {s.tarif_unverified_kelompok.join(', ')} - estimasi pakai fallback.
                 </div>
               )}
             </div>
 
-            {/* Kanan — form billing PSDH + DR (kompak, 3 field sebaris) */}
+            {/* Kanan - form billing PSDH + DR (kompak, 3 field sebaris) */}
             <div className="space-y-2">
               <div>
                 <div className="text-xs font-semibold text-green-400 mb-1 uppercase tracking-wider">PSDH</div>
@@ -1445,7 +1445,7 @@ function InputPSDHModal({ no_skshhk, onClose, onSaved }) {
   }
 
   return (
-    <Modal open title={`Input PSDH/DR — ${no_skshhk}`} onClose={onClose}>
+    <Modal open title={`Input PSDH/DR - ${no_skshhk}`} onClose={onClose}>
       <div className="space-y-3">
         <div className="text-xs text-[var(--c-text2)] bg-forest-900/50 p-3 rounded border border-[var(--c-border)]">
           Masukkan nomor billing dan NTPN dari SIPNBP/SIMPONI.
@@ -1635,23 +1635,23 @@ function TabKirimEmail() {
               <input type="date" className="input" value={tglKe} onChange={e=>setTglKe(e.target.value)}/></div>
             <div className="col-span-2"><label className="label">Pembeli <span style={{color:'var(--c-text3)',fontWeight:400}}>(kosong = semua)</span></label>
               <select className="input" value={pembeli} onChange={e=>setPembeli(e.target.value)}>
-                <option value="">— Semua Pembeli —</option>
+                <option value="">- Semua Pembeli -</option>
                 {pembeliList.map(p=><option key={p} value={p}>{p}</option>)}</select></div>
           </div>
         )}
         {jenis==='bap' && (
           <div><label className="label">No. Berita Acara</label>
             <select className="input font-mono" value={noBA} onChange={e=>setNoBA(e.target.value)}>
-              <option value="">— Pilih No. BA —</option>
+              <option value="">- Pilih No. BA -</option>
               {baList.map(b=>(
-                <option key={b.no_ba} value={b.no_ba}>{b.no_ba} · {b.pihak_kedua||'—'} · {b.tanggal_ba?.slice(0,10)||''}</option>
+                <option key={b.no_ba} value={b.no_ba}>{b.no_ba} · {b.pihak_kedua||'-'} · {b.tanggal_ba?.slice(0,10)||''}</option>
               ))}</select></div>
         )}
         {jenis==='rekap-skshhk' && (
           <div className="space-y-2">
             <label className="label">No. SKSHHK</label>
             <select className="input font-mono" value={noSKSHHK} onChange={e=>setNoSKSHHK(e.target.value)}>
-              <option value="">— Pilih dari daftar —</option>
+              <option value="">- Pilih dari daftar -</option>
               {skshhkList.map(s=><option key={s} value={s}>{s}</option>)}
             </select>
             <input className="input font-mono text-sm" placeholder="atau ketik langsung…"
@@ -1873,15 +1873,15 @@ function SipashutTableHead() {
         <th className={`px-2 py-2 text-center text-xs font-semibold ${bdr}`}
           style={{minWidth:100}} rowSpan={2}>Jenis Kayu</th>
         <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KBK ≤19 cm</th>
-        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KBS 20–29 cm</th>
-        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KB30 30–39 cm</th>
-        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KB40 40–49 cm</th>
-        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KB50 50–59 cm</th>
+        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KBS 20-29 cm</th>
+        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KB30 30-39 cm</th>
+        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KB40 40-49 cm</th>
+        <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KB50 50-59 cm</th>
         <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}>KB60 ≥60 cm</th>
         <th className={`px-2 py-1.5 text-center text-xs font-semibold ${bdr}`} colSpan={2}
-          style={{background:'rgba(255,200,50,0.25)'}}>Total (KB30–KB60)</th>
+          style={{background:'rgba(255,200,50,0.25)'}}>Total (KB30-KB60)</th>
         <th className={`px-2 py-1.5 text-center text-xs font-semibold border-b border-[var(--c-border)]`} colSpan={2}
-          style={{background:'rgba(100,180,255,0.18)'}}>Grand Total (KBS–KB60)</th>
+          style={{background:'rgba(100,180,255,0.18)'}}>Grand Total (KBS-KB60)</th>
       </tr>
       <tr style={{background:'#2a4a7f', color:'#dde'}}>
         {['KBK','KBS','KB30','KB40','KB50','KB60'].map(k => (
@@ -1926,7 +1926,7 @@ function SipashutKatRows({ kat, isTotal }) {
 
         return (
           <tr key={jenis} style={{background: rowBg, borderBottom:'1px solid var(--c-border)'}}>
-            {/* Uraian — merge 4 baris */}
+            {/* Uraian - merge 4 baris */}
             {isJumlah && (
               <td rowSpan={4} className={`px-2 py-1.5 ${bdr} align-middle`}
                 style={{background: katBg, verticalAlign:'middle'}}>
@@ -1955,7 +1955,7 @@ function SipashutKatRows({ kat, isTotal }) {
                 </td>
               </React.Fragment>
             ))}
-            {/* Total KB30–KB60 */}
+            {/* Total KB30-KB60 */}
             <td className={`px-1 py-1 text-right text-xs tabular-nums ${bdr} font-semibold`}
               style={{background:'rgba(255,210,60,0.12)'}}>
               {fmtSBz(diam.total_btg)}
@@ -1964,7 +1964,7 @@ function SipashutKatRows({ kat, isTotal }) {
               style={{background:'rgba(255,210,60,0.12)'}}>
               {fmtSVz(diam.total_vol)}
             </td>
-            {/* Grand Total KBS–KB60 */}
+            {/* Grand Total KBS-KB60 */}
             <td className={`px-1 py-1 text-right text-xs tabular-nums border-b border-r border-[var(--c-border)] ${isJumlah?'font-bold':'font-semibold'}`}
               style={{background:'rgba(46,117,181,0.08)'}}>
               {fmtSBz(diam.grand_btg)}
@@ -2082,7 +2082,7 @@ function LuasanPerPetak() {
       {nMelebihi > 0 && (
         <div className="card p-3 border-l-4 flex items-start gap-2" style={{ borderColor:'#dc2626', background:'rgba(220,38,38,.06)' }}>
           <AlertCircle size={16} className="text-red-600 mt-0.5" />
-          <div className="text-xs text-red-700"><b>{nMelebihi} petak melebihi luas rencana</b> — realisasi s.d bulan ini &gt; rencana. Cek baris merah di tabel.</div>
+          <div className="text-xs text-red-700"><b>{nMelebihi} petak melebihi luas rencana</b> - realisasi s.d bulan ini &gt; rencana. Cek baris merah di tabel.</div>
         </div>
       )}
 
@@ -2096,7 +2096,7 @@ function LuasanPerPetak() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <div><label style={lbl}>Blok</label>
               <select className="input text-sm" value={fRl.kode_blok} onChange={e => setFRl(s=>({...s,kode_blok:e.target.value}))}>
-                <option value="">— Blok —</option>{blokOpts.map(b => <option key={b}>{b}</option>)}
+                <option value="">- Blok -</option>{blokOpts.map(b => <option key={b}>{b}</option>)}
               </select></div>
             <div><label style={lbl}>Petak</label><input className="input text-sm" value={fRl.petak} onChange={e => setFRl(s=>({...s,petak:e.target.value}))} placeholder="Petak" /></div>
             <div><label style={lbl}>Tanggal</label><input type="date" className="input text-sm" value={fRl.tanggal} onChange={e => setFRl(s=>({...s,tanggal:e.target.value}))} /></div>
@@ -2135,11 +2135,11 @@ function LuasanPerPetak() {
                   <tr key={i} style={r.melebihi ? { background:'#fff5f5' } : undefined}>
                     <td className="text-xs">{r.kode_blok}</td>
                     <td className="text-xs">{r.petak}</td>
-                    <td className="num font-mono text-xs">{r.luas_rencana ? fmtVol(r.luas_rencana) : '—'}</td>
+                    <td className="num font-mono text-xs">{r.luas_rencana ? fmtVol(r.luas_rencana) : '-'}</td>
                     <td className="num font-mono text-xs">{fmtVol(r.r_lalu)}</td>
                     <td className="num font-mono text-xs font-bold">{fmtVol(r.r_ini)}</td>
                     <td className="num font-mono text-xs">{fmtVol(r.r_sd)}</td>
-                    <td className="num font-mono text-xs" style={{ color: r.sisa < 0 ? '#dc2626' : 'var(--c-text)' }}>{r.luas_rencana ? fmtVol(r.sisa) : '—'}</td>
+                    <td className="num font-mono text-xs" style={{ color: r.sisa < 0 ? '#dc2626' : 'var(--c-text)' }}>{r.luas_rencana ? fmtVol(r.sisa) : '-'}</td>
                     <td>{r.melebihi
                       ? <span className="badge" style={{ background:'#fee2e2', color:'#b91c1c' }}>Melebihi Rencana</span>
                       : (r.luas_rencana ? <span className="badge" style={{ background:'#dcfce7', color:'#15803d' }}>Dalam Rencana</span>
@@ -2255,12 +2255,12 @@ function SipashutPelaporan() {
         <div className="card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <ClipboardList size={16} className="text-amber-500" />
-            <span className="font-bold text-sm">Pelaporan Sipashut — Input ID Batang / ID Barcode</span>
+            <span className="font-bold text-sm">Pelaporan Sipashut - Input ID Batang / ID Barcode</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
               <textarea className="input font-mono" rows={3} value={teks} onChange={e => setTeks(e.target.value)}
-                placeholder="Tempel / scan ID batang atau ID barcode — pisahkan spasi, koma, atau baris baru…" />
+                placeholder="Tempel / scan ID batang atau ID barcode - pisahkan spasi, koma, atau baris baru…" />
             </div>
             <div className="flex flex-col justify-start">
               <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
@@ -2279,10 +2279,10 @@ function SipashutPelaporan() {
                     {hasil.map((r, i) => (
                       <tr key={i}>
                         <td className="font-mono text-xs">{r.id_kayu || r.input}</td>
-                        <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '—'}</td>
-                        <td className="text-xs">{r.jenis || '—'}</td>
-                        <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '—'}</td>
-                        <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '—'}</td>
+                        <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
+                        <td className="text-xs">{r.jenis || '-'}</td>
+                        <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '-'}</td>
+                        <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '-'}</td>
                         <td><Badge s={r.found ? r.status : null} /></td>
                       </tr>
                     ))}
@@ -2378,12 +2378,12 @@ function SipashutPelaporan() {
               ) : list.map(r => (
                 <tr key={r.id}>
                   <td className="font-mono text-xs">{r.id_kayu}</td>
-                  <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '—'}</td>
-                  <td className="text-xs">{r.jenis || '—'}</td>
-                  <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '—'}</td>
-                  <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '—'}</td>
+                  <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
+                  <td className="text-xs">{r.jenis || '-'}</td>
+                  <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '-'}</td>
+                  <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '-'}</td>
                   <td className="text-xs">{fmtTgl(r.tanggal_lapor)}</td>
-                  <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '—'}</td>
+                  <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
                   {canEdit && <td><button className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>}
                 </tr>
               ))}
@@ -2432,7 +2432,7 @@ function TabSIPASHUTMain() {
 
   return (
     <div className="space-y-4">
-      {/* ── Filter — sama seperti LMKB ── */}
+      {/* ── Filter - sama seperti LMKB ── */}
       <div className="card p-3 flex flex-wrap gap-3 items-end">
         <div>
           <label className="block text-xs text-[var(--c-text2)] mb-1">Tahun</label>
@@ -2470,7 +2470,7 @@ function TabSIPASHUTMain() {
           <div className="card mb-3 px-5 py-3"
             style={{background:'var(--c-surface2)', borderLeft:'4px solid var(--c-primary)'}}>
             <p className="font-bold text-base tracking-wide">
-              LAPORAN SIPASHUT — PRODUKSI &amp; PENJUALAN KAYU BULAT
+              LAPORAN SIPASHUT - PRODUKSI &amp; PENJUALAN KAYU BULAT
             </p>
             <p className="text-xs text-[var(--c-text2)] mt-0.5">
               PT. ITCI Kartika Utama &nbsp;·&nbsp; Tahun {data.tahun}
@@ -2516,7 +2516,7 @@ function TabSIPASHUTMain() {
 }
 
 // ════════════════════════════════════════════════════════
-// TAB PEMANENAN — LHC vs LHP per blok/petak/jenis
+// TAB PEMANENAN - LHC vs LHP per blok/petak/jenis
 // ════════════════════════════════════════════════════════
 function TabPemanenan() {
   const now = new Date()
@@ -2559,9 +2559,9 @@ function TabPemanenan() {
     finally  { setDlLoading(false) }
   }
 
-  const pct = v => v == null ? '—' : `${Number(v).toFixed(2)}%`
+  const pct = v => v == null ? '-' : `${Number(v).toFixed(2)}%`
   const fmtTglRange = (a, b) => {
-    if (!a && !b) return '—'
+    if (!a && !b) return '-'
     const f = s => s ? s.split('-').reverse().join('-') : ''
     const fa = f(a), fb = f(b)
     return fa === fb ? fa : `${fa} s.d ${fb}`
@@ -2602,7 +2602,7 @@ function TabPemanenan() {
         <>
           <div className="card mb-3 px-5 py-3"
             style={{background:'var(--c-surface2)', borderLeft:'4px solid var(--c-primary)'}}>
-            <p className="font-bold text-base tracking-wide">LAPORAN PEMANENAN — LHC vs LHP</p>
+            <p className="font-bold text-base tracking-wide">LAPORAN PEMANENAN - LHC vs LHP</p>
             <p className="text-xs text-[var(--c-text2)] mt-0.5">
               PT. ITCI Kartika Utama &nbsp;·&nbsp; Tahun <span className="font-semibold text-amber-400">{data.tahun || 'Semua'}</span>
             </p>
@@ -2697,11 +2697,11 @@ function TabPemanenan() {
 }
 
 // ════════════════════════════════════════════════════════
-// TAB STAPEL METER — Laporan Non-Batang
+// TAB STAPEL METER - Laporan Non-Batang
 // ════════════════════════════════════════════════════════
 function TabStapelMeter() {
-  const fmtV2  = n => n == null ? '—' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
-  const fmtTgl2 = s => { if (!s) return '—'; try { const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
+  const fmtV2  = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
+  const fmtTgl2 = s => { if (!s) return '-'; try { const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
 
   const [tabSub,     setTabSub]     = useState('pengukuran')
   const [pengukuran, setPengukuran] = useState(null)
@@ -2756,7 +2756,7 @@ function TabStapelMeter() {
       <div className="rounded-xl p-3 flex items-center gap-3" style={{ background:'#f0f9ff', border:'1px solid #bae6fd' }}>
         <Layers size={18} style={{ color:'#0284c7' }} className="flex-shrink-0"/>
         <div className="text-sm" style={{ color:'#0c4a6e' }}>
-          <strong>Stapel Meter</strong> — Volume dihitung dari dimensi tumpukan (P×L×T).
+          <strong>Stapel Meter</strong> - Volume dihitung dari dimensi tumpukan (P×L×T).
           Konversi default: <strong>0,63</strong>.
         </div>
       </div>
@@ -2851,8 +2851,8 @@ function TabStapelMeter() {
                     <tr key={r.id}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp}</td>
                       <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
-                      <td className="text-xs">{r.tumpukkan || '—'}</td>
-                      <td className="text-xs">{r.lokasi_petak || '—'}</td>
+                      <td className="text-xs">{r.tumpukkan || '-'}</td>
+                      <td className="text-xs">{r.lokasi_petak || '-'}</td>
                       <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV2(r.total_volume)}</td>
                     </tr>
                   ))}
@@ -2888,9 +2888,9 @@ function TabStapelMeter() {
                   {penjualan.data.map(r => (
                     <tr key={r.id}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_skshhk}</td>
-                      <td className="font-mono text-xs">{r.no_dkb || '—'}</td>
+                      <td className="font-mono text-xs">{r.no_dkb || '-'}</td>
                       <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
-                      <td className="text-xs">{r.tujuan || '—'}</td>
+                      <td className="text-xs">{r.tujuan || '-'}</td>
                       <td className="text-xs font-medium">{r.jenis}</td>
                       <td className="num font-mono font-bold" style={{ color:'#22c55e' }}>{fmtV2(r.volume)}</td>
                     </tr>
@@ -2957,13 +2957,13 @@ function TabSasaranMutu() {
 
   function fmtN2(v) {
     const n = parseFloat(v)
-    if (isNaN(n) || v === null || v === undefined) return '—'
+    if (isNaN(n) || v === null || v === undefined) return '-'
     return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   }
   function fmtPct(v) {
-    if (v === null || v === undefined) return '—'
+    if (v === null || v === undefined) return '-'
     const n = parseFloat(v)
-    return isNaN(n) ? '—' : `${n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
+    return isNaN(n) ? '-' : `${n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
   }
   function pctColor(v) {
     if (v === null || v === undefined) return 'var(--c-text2)'
@@ -3054,7 +3054,7 @@ function TabSasaranMutu() {
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
             Perbandingan Data Penarikan Kayu vs Data LHC (Cruising)
             <span className="ml-2 font-normal text-xs normal-case">
-              — Realisasi penarikan terhadap potensi inventarisasi
+              - Realisasi penarikan terhadap potensi inventarisasi
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -3087,10 +3087,10 @@ function TabSasaranMutu() {
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
-                      <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '—'}</td>
-                      <td className="num font-mono">{r.lhc_pohon ?? '—'}</td>
+                      <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '-'}</td>
+                      <td className="num font-mono">{r.lhc_pohon ?? '-'}</td>
                       <td className="num font-mono">{fmtN2(r.lhc_vol)}</td>
-                      <td className="num font-mono">{r.tarik_pohon ?? '—'}</td>
+                      <td className="num font-mono">{r.tarik_pohon ?? '-'}</td>
                       <td className="num font-mono font-bold" style={{ color: '#22c55e' }}>{fmtN2(r.tarik_vol)}</td>
                       <td className="num font-mono font-bold" style={{ color: pctColor(r.persen_pohon) }}>
                         {fmtPct(r.persen_pohon)}
@@ -3136,7 +3136,7 @@ function TabSasaranMutu() {
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
             Perbandingan Data LHC (Cruising) vs LHP (Produksi)
             <span className="ml-2 font-normal text-xs normal-case">
-              — Realisasi produksi terhadap potensi inventarisasi
+              - Realisasi produksi terhadap potensi inventarisasi
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -3166,9 +3166,9 @@ function TabSasaranMutu() {
                   {data.perband2.map((r, i) => (
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
-                      <td className="num font-mono">{r.lhc_pohon ?? '—'}</td>
+                      <td className="num font-mono">{r.lhc_pohon ?? '-'}</td>
                       <td className="num font-mono">{fmtN2(r.lhc_vol)}</td>
-                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.lhp_pohon ?? '—'}</td>
+                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.lhp_pohon ?? '-'}</td>
                       <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{fmtN2(r.lhp_vol)}</td>
                       <td className="num font-mono font-bold" style={{ color: pctColor(r.persen_pohon) }}>
                         {fmtPct(r.persen_pohon)}
@@ -3214,7 +3214,7 @@ function TabSasaranMutu() {
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
             Perbandingan Data Penarikan Kayu vs Pengukuran
             <span className="ml-2 font-normal text-xs normal-case">
-              — Realisasi batang terukur terhadap pohon yang ditarik, per petak
+              - Realisasi batang terukur terhadap pohon yang ditarik, per petak
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -3246,9 +3246,9 @@ function TabSasaranMutu() {
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
-                      <td className="num font-mono">{r.tarik_pohon ?? '—'}</td>
+                      <td className="num font-mono">{r.tarik_pohon ?? '-'}</td>
                       <td className="num font-mono">{fmtN2(r.tarik_vol)}</td>
-                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.ukur_batang ?? '—'}</td>
+                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.ukur_batang ?? '-'}</td>
                       <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{fmtN2(r.ukur_vol)}</td>
                       <td className="num font-mono font-bold" style={{ color: pctColor(r.persen_pohon) }}>
                         {fmtPct(r.persen_pohon)}
@@ -3291,9 +3291,9 @@ function TabSasaranMutu() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
-            Perbandingan Data Pengukuran vs LHP (Produksi) — Per Petak
+            Perbandingan Data Pengukuran vs LHP (Produksi) - Per Petak
             <span className="ml-2 font-normal text-xs normal-case">
-              — Realisasi batang LHP terhadap batang yang diukur, per petak
+              - Realisasi batang LHP terhadap batang yang diukur, per petak
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -3325,9 +3325,9 @@ function TabSasaranMutu() {
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
-                      <td className="num font-mono">{r.ukur_batang ?? '—'}</td>
+                      <td className="num font-mono">{r.ukur_batang ?? '-'}</td>
                       <td className="num font-mono">{fmtN2(r.ukur_vol)}</td>
-                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.lhp_batang ?? '—'}</td>
+                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.lhp_batang ?? '-'}</td>
                       <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{fmtN2(r.lhp_vol)}</td>
                       <td className="num font-mono font-bold" style={{ color: pctColor(r.persen_batang) }}>
                         {fmtPct(r.persen_batang)}
@@ -3370,9 +3370,9 @@ function TabSasaranMutu() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
-            Perbandingan LHC (Cruising) vs LHP (Produksi) — Per Petak
+            Perbandingan LHC (Cruising) vs LHP (Produksi) - Per Petak
             <span className="ml-2 font-normal text-xs normal-case">
-              — Realisasi batang LHP terhadap pohon LHC per petak
+              - Realisasi batang LHP terhadap pohon LHC per petak
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -3405,10 +3405,10 @@ function TabSasaranMutu() {
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
-                      <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '—'}</td>
-                      <td className="num font-mono">{r.lhc_pohon ?? '—'}</td>
+                      <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '-'}</td>
+                      <td className="num font-mono">{r.lhc_pohon ?? '-'}</td>
                       <td className="num font-mono">{fmtN2(r.lhc_vol)}</td>
-                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.lhp_batang ?? '—'}</td>
+                      <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{r.lhp_batang ?? '-'}</td>
                       <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>{fmtN2(r.lhp_vol)}</td>
                       <td className="num font-mono font-bold" style={{ color: pctColor(r.persen_pohon) }}>
                         {fmtPct(r.persen_pohon)}
@@ -3457,7 +3457,7 @@ function TabSasaranMutu() {
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full inline-block" style={{ background: '#f59e0b' }}></span>
-              70–89% (Cukup)
+              70-89% (Cukup)
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full inline-block" style={{ background: '#ef4444' }}></span>

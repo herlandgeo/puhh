@@ -1,5 +1,5 @@
 /**
- * HistoryModal.jsx — Generic audit history modal
+ * HistoryModal.jsx - Generic audit history modal
  * Usage: <HistoryModal tabel="t_lhp_batang" recordId={id_kayu} label="ID K1" onClose={...} />
  */
 import { useEffect, useState } from 'react'
@@ -15,7 +15,7 @@ const AKSI_STYLE = {
 }
 
 function fmtVal(v) {
-  if (v === null || v === undefined) return '—'
+  if (v === null || v === undefined) return '-'
   if (typeof v === 'object') return JSON.stringify(v)
   return String(v)
 }
@@ -26,7 +26,7 @@ function HistoryEntry({ log }) {
 
   const ts = log.created_at
     ? new Date(log.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-    : '—'
+    : '-'
 
   const changes = []
   if (log.aksi === 'UPDATE' && log.data_lama && log.data_baru) {
@@ -110,7 +110,7 @@ export default function HistoryModal({ tabel, recordId, label, onClose }) {
   }, [tabel, recordId])
 
   return (
-    <Modal open onClose={onClose} title={`Riwayat — ${label || recordId}`}>
+    <Modal open onClose={onClose} title={`Riwayat - ${label || recordId}`}>
       <div className="p-4 space-y-2" style={{ minWidth: 500, maxHeight: '70vh', overflowY: 'auto' }}>
         {loading ? (
           <div className="text-center py-8">

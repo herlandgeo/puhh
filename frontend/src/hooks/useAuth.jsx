@@ -32,7 +32,7 @@ export function AuthProvider({ children }) {
     return { user: data.user, remember: data.remember }
   }
 
-  // Login instan dari akun tersimpan — tukar token perangkat dgn sesi JWT.
+  // Login instan dari akun tersimpan - tukar token perangkat dgn sesi JWT.
   const quickLogin = async ({ selector, validator }) => {
     const { data } = await api.post('/auth/quick-login',
       { selector, validator }, { silent: true })
@@ -53,7 +53,7 @@ export function AuthProvider({ children }) {
   }
 
   // Izin fitur dari matrix m_role_permission (dikirim /auth/me).
-  // Superadmin selalu boleh — tak bisa mengunci dirinya sendiri.
+  // Superadmin selalu boleh - tak bisa mengunci dirinya sendiri.
   const can = (featureKey) => {
     if (!user) return false
     if (user.role === 'superadmin') return true

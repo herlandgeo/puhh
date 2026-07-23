@@ -62,7 +62,7 @@ def _xlsx_context(data: dict) -> dict:
         # TPK
         'nama_tpk':         data.get('nama_tpk', ''),
         'kode_tpk':         data.get('kode_tpk', ''),
-        # Pembeli — alamat & lokasi disingkat agar muat di sel
+        # Pembeli - alamat & lokasi disingkat agar muat di sel
         'nama_pembeli':     data.get('nama_pembeli', ''),
         'alamat_pembeli':   _abbr(data.get('alamat_pembeli', '')),
         'tujuan_pembeli':   _abbr(data.get('tujuan_pembeli') or data.get('lokasi_bongkar', '')),
@@ -131,7 +131,7 @@ def _replace_xlsx_placeholders(ws, ctx: dict, max_row: int | None = None) -> Non
 BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
             "Juli","Agustus","September","Oktober","November","Desember"]
 
-# Default styles — dipakai jika config DB belum ada
+# Default styles - dipakai jika config DB belum ada
 _DEFAULT_STYLE_LAMPIRAN_BAPB = {
     "header":    {"bg":"1F3864","color":"FFFFFF","bold":True, "size":9},
     "kelompok":  {"bg":"C6EFCE","color":"000000","bold":True, "size":9,"height":14},
@@ -313,7 +313,7 @@ _DEFAULT_CONTENT_REKAP_SKSHHK = {
 
 
 def _compute_bap_context(data: dict, jenis: str) -> dict:
-    """Hitung context dict lengkap untuk BAP (BASTK/BAPB) — dipakai render & preview."""
+    """Hitung context dict lengkap untuk BAP (BASTK/BAPB) - dipakai render & preview."""
     from services.docx_service import _terbilang, _tgl_kata, _HARI_ID
 
     cfg_key = "content_bap_bastk" if jenis == "bastk" else "content_bap_bapb"
@@ -438,7 +438,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         "nomor_ba":       _extract_no_urut(nomor_ba),
         "nomor_ba_full":  data.get("nomor_ba") or nomor_ba,
         "no_ba":          data.get("no_ba") or nomor_ba,
-        # Tanggal — pilih format sesuai kebutuhan
+        # Tanggal - pilih format sesuai kebutuhan
         "tanggal_text":   _tgl_text(tgl_raw),            # "10 April 2026"
         "tanggal_angka":  tgl_angka,                      # "10/04/2026"
         "tanggal_kata":   tgl_kata,                       # "Rabu Tanggal Sepuluh Bulan April Tahun Dua Ribu Dua Puluh Enam"
@@ -462,7 +462,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         # GM / pimpinan
         "gm_operasi":     data.get("gm_operasi", "-"),
         "gm_jabatan":     data.get("gm_jabatan", "-"),
-        # Totals — display (0→'-') + raw numeric (_n)
+        # Totals - display (0→'-') + raw numeric (_n)
         "total_batang":            _dash_int(len(batang)),
         "total_batang_n":          len(batang),
         "total_batang_terbilang":  total_batang_kata,
@@ -471,7 +471,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         "total_volume_n":          round(total_vol, 4),
         "total_volume_angka":      f"{total_vol:.2f}",
         "total_volume_terbilang":  total_volume_kata,
-        # Per kelompok jenis — display + raw
+        # Per kelompok jenis - display + raw
         "batang_meranti":           _dash_int(cnt_mr),
         "batang_meranti_n":         cnt_mr,
         "batang_meranti_terbilang": _terbilang(cnt_mr).title() if cnt_mr else 'Nol',
@@ -501,7 +501,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
     vol_nbpb_ki = _nbpb_vol('kayu_indah')
     vol_nbpb_total = vol_nbpb_mr + vol_nbpb_rc + vol_nbpb_ki
 
-    # Section I (BATANG PERBATANG) BPB only — diam_stats / cross_stats TIDAK ditambah NBPB.
+    # Section I (BATANG PERBATANG) BPB only - diam_stats / cross_stats TIDAK ditambah NBPB.
     # Placeholder Total Keseluruhan disediakan terpisah sebagai volume_total_* di bawah.
 
     # Total Keseluruhan = BPB + NBPB (NBPB hanya di kolom d10)
@@ -515,7 +515,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         "volume_total_n":     round(total_vol, 4),
     })
 
-    # NBPB placeholders — jumlah selalu '-' (no per-batang), volume per kelompok
+    # NBPB placeholders - jumlah selalu '-' (no per-batang), volume per kelompok
     ctx.update({
         "batang_nbpb":            '-',
         "batang_nbpb_n":          0,
@@ -883,12 +883,12 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
     if isinstance(ws.cell(12, 3).value, str) and 'Volume' in ws.cell(12, 3).value:
         ws.cell(12, 3).value = f'Volume           :   {total_volume:.2f} m³'
 
-    # ── 3. Pembeli block (rows 8-12, col H/8) — split panjang ke baris bawah ───
+    # ── 3. Pembeli block (rows 8-12, col H/8) - split panjang ke baris bawah ───
     def _split_addr(text, max_len=55):
         """Split di delimiter administratif. Prioritas: Kab > Prov > Kec > Kel > koma."""
         if not text or len(text) <= max_len:
             return text, ''
-        # Prioritas split — coba satu per satu
+        # Prioritas split - coba satu per satu
         for d in [' Kab.', ' Prov.', ' Kec.', ' Kel.', ', ']:
             pos = text.find(d)
             # Hanya split jika delimiter tidak di awal (jaga supaya row 1 tidak kosong)
@@ -1059,7 +1059,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
     for grp_key, grp_label, roman in groups:
         grp = [b for b in batang_all if _grp_key(b.get('kelompok_jenis', '')) == grp_key]
 
-        # Group header row — selalu muncul walaupun kosong
+        # Group header row - selalu muncul walaupun kosong
         _apply_style(row, grp_styles, bold=True)
         ws.row_dimensions[row].height = 14
         ws.cell(row, 2).value = roman
@@ -1068,7 +1068,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
             ws.cell(row, c).value = None
         row += 1
 
-        # Data rows — jika kosong, satu baris "-" placeholder
+        # Data rows - jika kosong, satu baris "-" placeholder
         grp_vol = 0.0
         if not grp:
             _apply_style(row, data_styles)
@@ -1099,7 +1099,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
                 grp_vol += vol
                 row += 1
 
-        # Total row per kelompok — selalu muncul
+        # Total row per kelompok - selalu muncul
         _apply_style(row, tot_styles, bold=True)
         ws.row_dimensions[row].height = 14
         ws.cell(row, 3).value = 'Total'
@@ -1194,7 +1194,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
             for c in (4, 5, 6, 7):
                 ws.cell(row, c).value = None
             row += 1
-        # Row IV: NBPB (stapel) — hanya jika ada
+        # Row IV: NBPB (stapel) - hanya jika ada
         if stapel_all:
             _apply_style(row, summ_data_styles)
             ws.cell(row, 2).value  = 'IV'
@@ -1242,7 +1242,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
     _ttd(row, 2, 5, 'PT ITCI Kartika Utama', bold=True, styles=ttd_top_styles)
     _ttd(row, 6, 10, nama_pembeli_ttd or nama_pembeli, bold=True, styles=ttd_top_styles)
     row += 1
-    # Row 2: jabatan — kondisional berdasarkan pembeli
+    # Row 2: jabatan - kondisional berdasarkan pembeli
     # "Petugas PHH" hanya jika pembeli adalah IUI PT. ITCI Kartika Utama
     _pembeli_lc = (nama_pembeli or '').lower()
     is_iui_itci = ('itci kartika utama' in _pembeli_lc) or ('itciku' in _pembeli_lc)
@@ -1279,7 +1279,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
     # 2. Outer borders tabel data: top medium di row 15, bottom medium di total terakhir
     #    (sudah ter-handle dari snapshot, tapi force untuk kelompok kosong placeholder)
 
-    # 3. Summary table — data rows (I/II/III) border konsisten
+    # 3. Summary table - data rows (I/II/III) border konsisten
     #    Cari row Grand Total terakhir, lalu lakukan normalisasi 4 row di atasnya
     grand_total_row = None
     for r in range(ws.max_row, 16, -1):
@@ -1381,7 +1381,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
 
     # ── Workbook ──────────────────────────────────────────────
     if tpl_path and Path(tpl_path).exists():
-        # Muat template — pertahankan baris 1-(DATA_START-1)
+        # Muat template - pertahankan baris 1-(DATA_START-1)
         wb = openpyxl.load_workbook(str(tpl_path))
         ws = wb.active
 
@@ -1392,7 +1392,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
         #    agar teks panjang (alamat, loka bongkar) turun ke baris berikutnya
         from openpyxl.styles import Alignment as _Al
         for _r in range(6, DATA_START):
-            for _c in range(5, NCOLS + 1):   # kolom E–I = PEMBELI side
+            for _c in range(5, NCOLS + 1):   # kolom E-I = PEMBELI side
                 _cell = ws.cell(_r, _c)
                 if isinstance(_cell.value, str) and _cell.value.strip():
                     _al = _cell.alignment
@@ -1469,7 +1469,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
         c = ws['A5']
         c.value = (f'Lampiran BA Pengukuran Bersama  No. '
                    f'{nomor_ba.replace("BASTK-KB","BAPB-KB")}  '
-                   f'—  {_tgl_text(tanggal_ba)}')
+                   f'-  {_tgl_text(tanggal_ba)}')
         c.font      = Font(name=font_name, size=9, italic=True, color='2E4057')
         c.fill      = PatternFill('solid', fgColor='EBF0F8')
         c.alignment = Alignment(horizontal='center', vertical='center')
@@ -1617,7 +1617,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
         grp = [b for b in batang_all
                if _kelompok(b.get('kelompok_jenis', '')) == grp_key]
 
-        # Header kelompok — sesuai template (tidak merge B-I)
+        # Header kelompok - sesuai template (tidak merge B-I)
         ws.row_dimensions[row].height = 14
         for c in range(1, NCOLS + 1):
             _tbl_cell(row, c, bold=True,
@@ -1653,7 +1653,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
             grp_no  += 1
             row     += 1
 
-        # Total kelompok — sesuai template: 'Total' di B right-aligned
+        # Total kelompok - sesuai template: 'Total' di B right-aligned
         ws.row_dimensions[row].height = 14
         for c in range(1, NCOLS + 1):
             _tbl_cell(row, c, bold=True)
@@ -1671,7 +1671,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
     row += 1
 
     # ══════════════════════════════════════════════════════════
-    # Tabel Ringkasan — sesuai template Lampiran_BAPB.xlsx
+    # Tabel Ringkasan - sesuai template Lampiran_BAPB.xlsx
     # Struktur:
     #   SUMM_START   : [A outer] [B='Jenis Kayu' B:SUMM+1 merge] [G='Volume' G:H merge] [I='Keterangan' I:SUMM+1 merge]
     #   SUMM_START+1 : [        ] [sub-header]                    [G='pcs'] [H='m³']    [ ]
@@ -1708,17 +1708,17 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
         cell.font      = Font(name='DIN Light', size=11, bold=bold)
         cell.alignment = Alignment(horizontal=halign, vertical='center')
 
-    # 'Jenis Kayu' di B — merge B:SUMM_START:SUMM_START+1
+    # 'Jenis Kayu' di B - merge B:SUMM_START:SUMM_START+1
     _summ_hdr(SUMM_START, 2, 'Jenis Kayu', halign='left')
     ws.merge_cells(start_row=SUMM_START, start_column=2,
                    end_row=SUMM_START + 1, end_column=2)
 
-    # 'Volume' di G-H — merge G:H pada SUMM_START
+    # 'Volume' di G-H - merge G:H pada SUMM_START
     _summ_hdr(SUMM_START, 7, 'Volume')
     ws.merge_cells(start_row=SUMM_START, start_column=7,
                    end_row=SUMM_START, end_column=8)
 
-    # 'Keterangan' di I — merge I:SUMM_START:SUMM_START+1
+    # 'Keterangan' di I - merge I:SUMM_START:SUMM_START+1
     _summ_hdr(SUMM_START, 9, 'Keterangan')
     ws.merge_cells(start_row=SUMM_START, start_column=9,
                    end_row=SUMM_START + 1, end_column=9)
@@ -1784,7 +1784,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
     # SUMM_END = row ✓
 
     # ══════════════════════════════════════════════════════════
-    # Blok Tanda Tangan — sesuai template
+    # Blok Tanda Tangan - sesuai template
     # Kiri A-D (merge), Kanan E-I (merge), halign=center
     # ══════════════════════════════════════════════════════════
     row += 2

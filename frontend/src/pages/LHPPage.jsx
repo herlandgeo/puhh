@@ -13,9 +13,9 @@ import BuckingPage from './BuckingPage'
 import HistoryModal from '../components/HistoryModal'
 
 // ── Format helpers ──────────────────────────────────────
-const fmt  = (n,d=0)  => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtV = (n)      => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtD = (n)      => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
+const fmt  = (n,d=0)  => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
+const fmtV = (n)      => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+const fmtD = (n)      => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
 
 function BadgeStatus({ val }) {
   const map = {
@@ -500,7 +500,7 @@ function RekapLHPPanel() {
             <div className="text-xs mb-1" style={{ color:'var(--c-text3)' }}>GANISPH</div>
             <select className="input w-auto text-xs" value={ttd.ttd_ganisph_id}
               onChange={e => setTtd(t=>({...t, ttd_ganisph_id: e.target.value}))}>
-              <option value="">— Otomatis (pertama aktif) —</option>
+              <option value="">- Otomatis (pertama aktif) -</option>
               {ganisphList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}
@@ -510,7 +510,7 @@ function RekapLHPPanel() {
             <div className="text-xs mb-1" style={{ color:'var(--c-text3)' }}>Kasie / Pimpinan</div>
             <select className="input w-auto text-xs" value={ttd.ttd_kasie_id}
               onChange={e => setTtd(t=>({...t, ttd_kasie_id: e.target.value}))}>
-              <option value="">— Otomatis (pertama aktif) —</option>
+              <option value="">- Otomatis (pertama aktif) -</option>
               {pimpinanList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}
@@ -556,13 +556,13 @@ function RekapLHPPanel() {
                     <tr><td colSpan={7} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   ) : rekap.per_no_lhp?.map((r,i) => (
                     <tr key={i}>
-                      <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp||'—'}</td>
-                      <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.tanggal_lhp||'—'}</td>
+                      <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp||'-'}</td>
+                      <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.tanggal_lhp||'-'}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                       <td className="num font-mono">{fmtV(r.volume)}</td>
                       <td className="num font-mono text-xs">{fmtV(r.meranti_volume)}</td>
                       <td className="num font-mono text-xs">{fmtV(r.rc_volume)}</td>
-                      <td className="num">{r.jumlah_blok||'—'}</td>
+                      <td className="num">{r.jumlah_blok||'-'}</td>
                     </tr>
                   ))}
                   {rekap.per_no_lhp?.length > 0 && (
@@ -603,7 +603,7 @@ function RekapLHPPanel() {
                         <td className="num font-mono">{fmtV(r.volume)}</td>
                         <td className="num font-mono">{fmtD(r.avg_diameter)}</td>
                         <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                          {tot>0?((r.batang/tot)*100).toFixed(1)+'%':'—'}
+                          {tot>0?((r.batang/tot)*100).toFixed(1)+'%':'-'}
                         </td>
                       </tr>
                     ))
@@ -641,7 +641,7 @@ function RekapLHPPanel() {
                           <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                           <td className="num font-mono">{fmtV(r.volume)}</td>
                           <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                            {tot>0?((r.batang/tot)*100).toFixed(1)+'%':'—'}
+                            {tot>0?((r.batang/tot)*100).toFixed(1)+'%':'-'}
                           </td>
                         </tr>
                       )
@@ -673,10 +673,10 @@ function RekapLHPPanel() {
                   <tr><td colSpan={6} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                 ) : rekap.per_blok?.map((r,i) => (
                   <tr key={i}>
-                    <td className="font-mono text-xs">{r.blok||'—'}</td>
+                    <td className="font-mono text-xs">{r.blok||'-'}</td>
                     <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                     <td className="num font-mono">{fmtV(r.volume)}</td>
-                    <td className="num">{fmt(r.jumlah_lhp)||'—'}</td>
+                    <td className="num">{fmt(r.jumlah_lhp)||'-'}</td>
                     <td className="num font-mono text-xs">{fmtV(r.meranti_volume)}</td>
                     <td className="num font-mono text-xs">{fmtV(r.rc_volume)}</td>
                   </tr>
@@ -714,17 +714,17 @@ function RekapLHPPanel() {
                     const totVol = rekap.per_kontraktor.reduce((a,r)=>a+Number(r.volume||0),0)
                     return rekap.per_kontraktor.map((r,i) => (
                       <tr key={i}>
-                        <td className="font-semibold text-xs">{r.kontraktor||'—'}</td>
+                        <td className="font-semibold text-xs">{r.kontraktor||'-'}</td>
                         <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                         <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
                         <td className="num font-mono text-xs">{fmt(r.meranti_batang)} / {fmtV(r.meranti_volume)}</td>
                         <td className="num font-mono text-xs">{fmt(r.rc_batang)} / {fmtV(r.rc_volume)}</td>
                         <td className="num font-mono text-xs">{fmt(r.ki_batang)} / {fmtV(r.ki_volume)}</td>
                         <td className="num font-mono">{fmtD(r.avg_diameter)}</td>
-                        <td className="num">{fmt(r.jumlah_lhp)||'—'}</td>
-                        <td className="num">{fmt(r.jumlah_blok)||'—'}</td>
+                        <td className="num">{fmt(r.jumlah_lhp)||'-'}</td>
+                        <td className="num">{fmt(r.jumlah_blok)||'-'}</td>
                         <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                          {totVol>0?((Number(r.volume)/totVol)*100).toFixed(1)+'%':'—'}
+                          {totVol>0?((Number(r.volume)/totVol)*100).toFixed(1)+'%':'-'}
                         </td>
                       </tr>
                     ))
@@ -767,7 +767,7 @@ function RekapLHPPanel() {
                       <td className="font-mono text-xs">{r.bulan}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                       <td className="num font-mono">{fmtV(r.volume)}</td>
-                      <td className="num">{fmt(r.jumlah_lhp)||'—'}</td>
+                      <td className="num">{fmt(r.jumlah_lhp)||'-'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -841,7 +841,7 @@ function UploadLHPModal({ onClose, onSuccess }) {
           <div className="rounded-xl p-3 text-xs space-y-1"
             style={{ background:'#fef9c3', border:'1px solid #fde047', color:'#854d0e' }}>
             <div className="font-bold">⚠️ Aturan validasi:</div>
-            <div>• Template: 3 kolom — <strong>ID Batang · No. LHP · Tanggal LHP</strong></div>
+            <div>• Template: 3 kolom - <strong>ID Batang · No. LHP · Tanggal LHP</strong></div>
             <div>• ID Batang harus ada di Data Pengukuran (contoh: K1, A001, dsb)</div>
             <div>• Data lain (Jenis, Volume, Blok, dll) diambil otomatis dari Data Pengukuran</div>
             <div>• Baris yang tidak cocok akan ditolak dan dijelaskan alasannya</div>
@@ -1006,9 +1006,9 @@ function StokKayuPanel() {
   }
 
   const s = data?.summary
-  const fmtV = (n) => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-  const fmtD = (n) => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
-  const fmt  = (n) => n==null?'—':Number(n).toLocaleString('id-ID')
+  const fmtV = (n) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+  const fmtD = (n) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
+  const fmt  = (n) => n==null?'-':Number(n).toLocaleString('id-ID')
 
   return (
     <div className="space-y-4">
@@ -1087,7 +1087,7 @@ function StokKayuPanel() {
             <div className="text-xs mb-1" style={{ color:'var(--c-text3)' }}>GANISPH</div>
             <select className="input w-auto text-xs" value={ttdStok.ttd_ganisph_id}
               onChange={e => setTtdStok(t=>({...t, ttd_ganisph_id: e.target.value}))}>
-              <option value="">— Otomatis (pertama aktif) —</option>
+              <option value="">- Otomatis (pertama aktif) -</option>
               {ganisphList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}
@@ -1097,7 +1097,7 @@ function StokKayuPanel() {
             <div className="text-xs mb-1" style={{ color:'var(--c-text3)' }}>Kasie / Pimpinan</div>
             <select className="input w-auto text-xs" value={ttdStok.ttd_kasie_id}
               onChange={e => setTtdStok(t=>({...t, ttd_kasie_id: e.target.value}))}>
-              <option value="">— Otomatis (pertama aktif) —</option>
+              <option value="">- Otomatis (pertama aktif) -</option>
               {pimpinanList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}
@@ -1219,7 +1219,7 @@ function StokKayuPanel() {
                   return (
                     <tr key={i}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</td>
-                      <td className="text-xs font-medium">{r.jenis||'—'}</td>
+                      <td className="text-xs font-medium">{r.jenis||'-'}</td>
                       <td>
                         {r.kelompok_jenis==='Meranti'
                           ? <span className="badge badge-teal">Meranti</span>
@@ -1227,16 +1227,16 @@ function StokKayuPanel() {
                       </td>
                       <td className="text-xs">
                         <div>{(r.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</div>
-                        <div style={{ color:'var(--c-text2)' }}>Petak {r.petak||'—'}</div>
+                        <div style={{ color:'var(--c-text2)' }}>Petak {r.petak||'-'}</div>
                       </td>
-                      <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.no_lhp||'—'}</td>
-                      <td className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>{r.tanggal_lhp||'—'}</td>
+                      <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.no_lhp||'-'}</td>
+                      <td className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>{r.tanggal_lhp||'-'}</td>
                       <td className="num font-mono">{fmtD(r.panjang_m)}</td>
                       <td className="num font-mono font-bold">{fmtD(r.diameter_rata_cm)}</td>
                       <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(r.volume_m3)}</td>
                       <td>
                         <span className="text-xs badge" style={{ background:c.bg, color:c.text, border:`1px solid ${c.border}` }}>
-                          {r.kelompok_diameter||'—'}
+                          {r.kelompok_diameter||'-'}
                         </span>
                       </td>
                     </tr>
@@ -1309,21 +1309,21 @@ function StokKayuPanel() {
                     <tr key={i}>
                       <td className="font-mono font-bold text-xs" style={{ color:'#7c3aed' }}>{r.id_potongan}</td>
                       <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.id_batang_induk}</td>
-                      <td className="text-xs">{r.jenis||'—'}</td>
+                      <td className="text-xs">{r.jenis||'-'}</td>
                       <td>
                         {r.kelompok_jenis==='Meranti'
                           ? <span className="badge badge-teal">Meranti</span>
                           : <span className="badge badge-blue">RC</span>}
                       </td>
-                      <td className="text-xs font-mono">{r.nama_blok || (r.kode_blok||'—')}</td>
-                      <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.no_lhp||'—'}</td>
-                      <td className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>{r.tanggal_bucking||'—'}</td>
+                      <td className="text-xs font-mono">{r.nama_blok || (r.kode_blok||'-')}</td>
+                      <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.no_lhp||'-'}</td>
+                      <td className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>{r.tanggal_bucking||'-'}</td>
                       <td className="num font-mono">{fmtD(r.panjang_m)}</td>
                       <td className="num font-mono font-bold">{fmtD(r.diameter_rata_cm)}</td>
                       <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(r.volume_m3)}</td>
                       <td>
                         <span className="text-xs badge" style={{ background:c.bg, color:c.text, border:`1px solid ${c.border}` }}>
-                          {r.kelompok_diameter||'—'}
+                          {r.kelompok_diameter||'-'}
                         </span>
                       </td>
                     </tr>
@@ -1359,7 +1359,7 @@ function StokKayuPanel() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-bold text-sm"
             style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>
-            Rekapitulasi Per Kelompok Jenis &amp; Kelompok Diameter — Batang Utuh + Potongan Bucking (Stok AKTIF)
+            Rekapitulasi Per Kelompok Jenis &amp; Kelompok Diameter - Batang Utuh + Potongan Bucking (Stok AKTIF)
           </div>
           <div className="overflow-x-auto">
             <table className="tbl">
@@ -1405,7 +1405,7 @@ function StokKayuPanel() {
                           background: KEL_DIAM_COLOR[r.kel_diam]?.bg||'#f1f5f9',
                           color: KEL_DIAM_COLOR[r.kel_diam]?.text||'#475569',
                           border: `1px solid ${KEL_DIAM_COLOR[r.kel_diam]?.border||'#cbd5e1'}`
-                        }}>{r.kel_diam||'—'}</span></td>
+                        }}>{r.kel_diam||'-'}</span></td>
                         <td className="num font-mono text-xs" style={{ color:'#166534' }}>{fmt(r.batang)}</td>
                         <td className="num font-mono text-xs" style={{ color:'#166534' }}>{fmtV(r.vol_batang)}</td>
                         <td className="num font-mono text-xs" style={{ color:'#7e22ce' }}>{fmt(r.potongan)}</td>
@@ -1413,7 +1413,7 @@ function StokKayuPanel() {
                         <td className="num font-mono font-bold">{fmt(Number(r.batang||0)+Number(r.potongan||0))}</td>
                         <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(rv)}</td>
                         <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                          {totalVol>0?((rv/totalVol)*100).toFixed(1)+'%':'—'}
+                          {totalVol>0?((rv/totalVol)*100).toFixed(1)+'%':'-'}
                         </td>
                       </tr>
                     )
@@ -1427,7 +1427,7 @@ function StokKayuPanel() {
                     <td className="num font-mono" style={{ color:'#7e22ce' }}>{fmtV(sVP)}</td>
                     <td className="num font-mono font-bold">{fmt(sB+sP)}</td>
                     <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(sv)}</td>
-                    <td className="num font-mono" style={{ color:'var(--c-text2)' }}>{totalVol>0?((sv/totalVol)*100).toFixed(1)+'%':'—'}</td>
+                    <td className="num font-mono" style={{ color:'var(--c-text2)' }}>{totalVol>0?((sv/totalVol)*100).toFixed(1)+'%':'-'}</td>
                   </tr>)
                 })
                 const gt = rows.reduce((a,r)=>({
@@ -1521,7 +1521,7 @@ function StokKayuPanel() {
                     <tr><td colSpan={6} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   ) : data.per_blok?.map((r,i) => (
                     <tr key={i}>
-                      <td className="font-mono text-xs">{r.nama_blok || (r.kode_blok||'—')}</td>
+                      <td className="font-mono text-xs">{r.nama_blok || (r.kode_blok||'-')}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
                       <td className="num font-mono" style={{ color:'var(--c-accent)' }}>{fmtV(r.vol_batang)}</td>
                       <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(r.potongan)}</td>
@@ -1599,7 +1599,7 @@ function StokKayuPanel() {
             const grouped = {}
             rows.forEach(r => {
               const k = r.kontraktor || '(Tidak dicatat)'
-              const j = r.kelompok_jenis || '—'
+              const j = r.kelompok_jenis || '-'
               if (!grouped[k]) grouped[k] = {}
               if (!grouped[k][j]) grouped[k][j] = []
               grouped[k][j].push(r)
@@ -1649,7 +1649,7 @@ function StokKayuPanel() {
                             <tbody>
                               {blokRows.map((r,i) => (
                                 <tr key={i}>
-                                  <td className="font-mono text-xs">{r.nama_blok || r.kode_blok || '—'}</td>
+                                  <td className="font-mono text-xs">{r.nama_blok || r.kode_blok || '-'}</td>
                                   <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
                                   <td className="num font-mono" style={{ color:'var(--c-accent)' }}>{fmtV(r.vol_batang)}</td>
                                   <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(r.potongan)}</td>
@@ -1688,7 +1688,7 @@ function StokKayuPanel() {
 // STAPEL METER LHP PANEL
 // ══════════════════════════════════════════════════════
 function StapelLHPPanel({ canEdit }) {
-  const fmtV2 = n => n == null ? '—' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
+  const fmtV2 = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
 
   const [rows,    setRows]    = useState([])
   const [total,   setTotal]   = useState(0)
@@ -1788,7 +1788,7 @@ function StapelLHPPanel({ canEdit }) {
               <tbody>
                 {summary.per_lhp.map((r, i) => (
                   <tr key={i}>
-                    <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp || '—'}</td>
+                    <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp || '-'}</td>
                     <td className="num font-mono">{Number(r.tumpukkan).toLocaleString('id-ID')}</td>
                     <td className="num font-mono font-bold" style={{ color:'#16a34a' }}>{fmtV2(r.volume)}</td>
                   </tr>
@@ -1903,13 +1903,13 @@ function StapelLHPPanel({ canEdit }) {
               ) : rows.map(r => (
                 <tr key={r.id}>
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp}</td>
-                  <td className="font-mono text-xs">{r.tanggal || '—'}</td>
-                  <td className="text-xs">{r.tumpukkan || '—'}</td>
-                  <td className="text-xs">{r.lokasi_petak || '—'}</td>
+                  <td className="font-mono text-xs">{r.tanggal || '-'}</td>
+                  <td className="text-xs">{r.tumpukkan || '-'}</td>
+                  <td className="text-xs">{r.lokasi_petak || '-'}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>
-                    {r.total_volume != null ? Number(r.total_volume).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '—'}
+                    {r.total_volume != null ? Number(r.total_volume).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '-'}
                   </td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
@@ -2072,7 +2072,7 @@ export default function LHPPage() {
           <div key={l} className="card p-4">
             <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>{l}</div>
             <div className="font-bold font-mono leading-tight"
-              style={{ color:c, fontSize:large?'1.6rem':'1.3rem' }}>{v||'—'}</div>
+              style={{ color:c, fontSize:large?'1.6rem':'1.3rem' }}>{v||'-'}</div>
             <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>{sub}</div>
           </div>
         ))}
@@ -2228,18 +2228,18 @@ export default function LHPPage() {
               ) : rows.map(row => (
                 <tr key={row.id_kayu}>
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{row.id_kayu}</td>
-                  <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_barcode||'—'}</td>
+                  <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_barcode||'-'}</td>
                   <td className="text-xs">
                     <div className="font-medium">{(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</div>
-                    <div style={{ color:'var(--c-text2)' }}>Petak {row.petak||'—'}</div>
+                    <div style={{ color:'var(--c-text2)' }}>Petak {row.petak||'-'}</div>
                   </td>
                   <td className="font-medium text-xs">{row.jenis}</td>
                   <td><BadgeKelompok val={row.kelompok_jenis}/></td>
-                  <td className="num font-mono">{row.no_pohon||'—'}</td>
+                  <td className="num font-mono">{row.no_pohon||'-'}</td>
                   <td className="num font-mono">{fmtD(row.panjang_m)}</td>
                   <td className="num font-mono font-bold">{fmtD(row.diameter_rata_cm)}</td>
                   <td className="num font-mono">{fmtV(row.volume_m3)}</td>
-                  <td><span className="text-xs" style={{ color:'var(--c-text2)' }}>{row.kelompok_diameter||'—'}</span></td>
+                  <td><span className="text-xs" style={{ color:'var(--c-text2)' }}>{row.kelompok_diameter||'-'}</span></td>
                   <td><BadgeStatus val={row.status_baris}/></td>
                   <td>
                     {row.sumber_lhc_id

@@ -1,5 +1,5 @@
 """
-routes/bucking.py — Bucking / Crosscut kayu bulat
+routes/bucking.py - Bucking / Crosscut kayu bulat
 Memecah 1 batang LHP menjadi 2+ potongan
 """
 import math, io, datetime
@@ -305,7 +305,7 @@ def export_bucking():
     if search:     filter_parts.append(f"Cari: {search}")
     info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
 
-    ws.cell(row=1, column=1, value="DATA BUCKING — SIPUHH")
+    ws.cell(row=1, column=1, value="DATA BUCKING - SIPUHH")
     ws.cell(row=1, column=1).font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
     ws.cell(row=2, column=1, value=f"Dicetak: {datetime.date.today().strftime('%d-%m-%Y')}  |  Filter: {info_str}")
     ws.cell(row=2, column=1).font = Font(name="DIN Light", size=9, italic=True, color="666666")
@@ -478,7 +478,7 @@ def upload_bucking():
             errors.append({"baris": r["baris"], "id_induk": kid, "error": "Batang tidak ditemukan di LHP"}); continue
         if batang["status_baris"] != "AKTIF":
             errors.append({"baris": r["baris"], "id_induk": kid,
-                           "error": f"Batang status '{batang['status_baris']}' — hanya batang AKTIF yang bisa di-upload bucking"}); continue
+                           "error": f"Batang status '{batang['status_baris']}' - hanya batang AKTIF yang bisa di-upload bucking"}); continue
         if not r["panjang"] or (not r["d_rata"] and not (r["d_pangkal"] and r["d_ujung"])):
             errors.append({"baris": r["baris"], "id_induk": kid, "error": "Panjang dan Diameter wajib diisi"}); continue
 

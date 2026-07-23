@@ -1,5 +1,5 @@
 """
-services/email_service.py — Kirim email dengan lampiran via SMTP
+services/email_service.py - Kirim email dengan lampiran via SMTP
 Menggunakan smtplib bawaan Python (tidak perlu library tambahan)
 """
 import smtplib
@@ -71,7 +71,7 @@ def kirim_email(to_email: str, subject: str, body_html: str,
         return {"ok": True}
 
     except smtplib.SMTPAuthenticationError:
-        return {"ok": False, "error": "Autentikasi SMTP gagal — cek username/password"}
+        return {"ok": False, "error": "Autentikasi SMTP gagal - cek username/password"}
     except smtplib.SMTPConnectError:
         return {"ok": False, "error": f"Tidak dapat terhubung ke server {cfg['smtp_host']}:{cfg['smtp_port']}"}
     except Exception as e:

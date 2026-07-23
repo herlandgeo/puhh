@@ -1,5 +1,5 @@
 /**
- * CustomerPage.jsx — Master Customer
+ * CustomerPage.jsx - Master Customer
  * Form: Nama, Alamat, Kontak, PIC
  * Rekap PO/Kontrak: dikelola terpisah di expanded section
  */
@@ -11,8 +11,8 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
-const fmtV  = v => v == null ? '—' : Number(v).toLocaleString('id-ID', {minimumFractionDigits:2, maximumFractionDigits:4})
-const fmtTgl = s => { if(!s) return '—'; try { const d=new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
+const fmtV  = v => v == null ? '-' : Number(v).toLocaleString('id-ID', {minimumFractionDigits:2, maximumFractionDigits:4})
+const fmtTgl = s => { if(!s) return '-'; try { const d=new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
 
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
@@ -205,7 +205,7 @@ function PerpanjanganManager({ customerId, poId, onChanged }) {
     try { await api.delete(`/customer/${customerId}/perpanjangan/${r.id}`); load() } catch {}
   }
 
-  const fmtTgl = d => d ? new Date(d).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '—'
+  const fmtTgl = d => d ? new Date(d).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '-'
   const sisaHari = d => d ? Math.ceil((new Date(d) - new Date()) / 86400000) : null
 
   return (
@@ -263,7 +263,7 @@ function PerpanjanganManager({ customerId, poId, onChanged }) {
                 <div className="min-w-0">
                   <div className="font-semibold text-sm truncate" style={{color:'var(--c-text)'}}>{r.judul}</div>
                   <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>
-                    {fmtTgl(r.tgl_mulai)} — {fmtTgl(r.tgl_berakhir)}
+                    {fmtTgl(r.tgl_mulai)} - {fmtTgl(r.tgl_berakhir)}
                     {sisa != null && (sisa < 0
                       ? <span className="ml-2 badge" style={{background:'#fee2e2',color:'#b91c1c'}}>Berakhir</span>
                       : sisa <= 30
@@ -371,7 +371,7 @@ function POForm({ customerId, initial, onSaved, onClose }) {
         <input className="input" value={form.keterangan||''} onChange={e=>set('keterangan',e.target.value)}/>
       </div>
 
-      {/* Perpanjangan kontrak — hanya untuk PO yang sudah tersimpan */}
+      {/* Perpanjangan kontrak - hanya untuk PO yang sudah tersimpan */}
       {initial?.id ? (
         <div className="pt-3 mt-1" style={{borderTop:'1px dashed var(--c-border)'}}>
           <div className="text-xs font-semibold uppercase tracking-wide mb-2" style={{color:'#0369a1'}}>
@@ -414,7 +414,7 @@ function StatusBadge({ warn, pct }) {
   if (pct != null) return (
     <span className="inline-flex text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#d1fae5',color:'#065f46'}}>✓ {pct}%</span>
   )
-  return <span className="text-xs" style={{color:'var(--c-text3)'}}>—</span>
+  return <span className="text-xs" style={{color:'var(--c-text3)'}}>-</span>
 }
 
 function Bar({ pct, warn }) {
@@ -711,33 +711,33 @@ function RekapPO({ customerId, canCreate, canEdit }) {
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.batang}</td>
                     {/* Meranti */}
                     <td style={{padding:'6px 10px',textAlign:'right',color:'#7c3aed',fontFamily:'monospace',fontWeight:600}}>{fmtV(vm)}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{km ? fmtV(km) : '—'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{km ? fmtV(km) : '-'}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sm!=null&&sm<0 ? '#dc2626' : 'var(--c-text)'}}>
-                      {sm != null ? fmtV(sm) : '—'}
+                      {sm != null ? fmtV(sm) : '-'}
                       {km > 0 && <Bar pct={po.pct_meranti} warn={wm}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wm} pct={selesai ? null : po.pct_meranti}/></td>
                     {/* RC */}
                     <td style={{padding:'6px 10px',textAlign:'right',color:'#0891b2',fontFamily:'monospace',fontWeight:600}}>{fmtV(vr)}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{kr ? fmtV(kr) : '—'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{kr ? fmtV(kr) : '-'}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sr!=null&&sr<0 ? '#dc2626' : 'var(--c-text)'}}>
-                      {sr != null ? fmtV(sr) : '—'}
+                      {sr != null ? fmtV(sr) : '-'}
                       {kr > 0 && <Bar pct={po.pct_rc} warn={wr}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wr} pct={selesai ? null : po.pct_rc}/></td>
                     {/* Stapel Meranti */}
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'#16a34a',fontFamily:'monospace',fontWeight:600}}>{vsm > 0 ? fmtV(vsm) : '—'}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{ksm ? fmtV(ksm) : '—'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'#16a34a',fontFamily:'monospace',fontWeight:600}}>{vsm > 0 ? fmtV(vsm) : '-'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{ksm ? fmtV(ksm) : '-'}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: ssm!=null&&ssm<0 ? '#dc2626' : 'var(--c-text)'}}>
-                      {ssm != null ? fmtV(ssm) : '—'}
+                      {ssm != null ? fmtV(ssm) : '-'}
                       {ksm > 0 && <Bar pct={po.pct_stapel_meranti} warn={wsm}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wsm} pct={selesai ? null : po.pct_stapel_meranti}/></td>
                     {/* Stapel RC */}
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'#059669',fontFamily:'monospace',fontWeight:600}}>{vsr > 0 ? fmtV(vsr) : '—'}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{ksr ? fmtV(ksr) : '—'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'#059669',fontFamily:'monospace',fontWeight:600}}>{vsr > 0 ? fmtV(vsr) : '-'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{ksr ? fmtV(ksr) : '-'}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: ssr!=null&&ssr<0 ? '#dc2626' : 'var(--c-text)'}}>
-                      {ssr != null ? fmtV(ssr) : '—'}
+                      {ssr != null ? fmtV(ssr) : '-'}
                       {ksr > 0 && <Bar pct={po.pct_stapel_rc} warn={wsr}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wsr} pct={selesai ? null : po.pct_stapel_rc}/></td>
@@ -756,27 +756,27 @@ function RekapPO({ customerId, canCreate, canEdit }) {
               <tr style={{borderTop:'2px solid var(--c-border)',background:'var(--c-surface2)',fontWeight:700}}>
                 <td colSpan={3} style={{padding:'6px 10px',fontSize:11,color:'var(--c-text2)'}}>TOTAL</td>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'#7c3aed',fontFamily:'monospace',fontSize:11}}>{fmtV(totalM)}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKM ? fmtV(totalKM) : '—'}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKM ? fmtV(totalKM) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKM&&(totalKM-totalM)<0?'#dc2626':'var(--c-text)'}}>
-                  {totalKM ? fmtV(totalKM - totalM) : '—'}
+                  {totalKM ? fmtV(totalKM - totalM) : '-'}
                 </td>
                 <td/>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'#0891b2',fontFamily:'monospace',fontSize:11}}>{fmtV(totalR)}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKR ? fmtV(totalKR) : '—'}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKR ? fmtV(totalKR) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKR&&(totalKR-totalR)<0?'#dc2626':'var(--c-text)'}}>
-                  {totalKR ? fmtV(totalKR - totalR) : '—'}
+                  {totalKR ? fmtV(totalKR - totalR) : '-'}
                 </td>
                 <td/>{/* status RC */}
-                <td style={{padding:'6px 10px',textAlign:'right',color:'#16a34a',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSM > 0 ? fmtV(totalSM) : '—'}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKSM ? fmtV(totalKSM) : '—'}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'#16a34a',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSM > 0 ? fmtV(totalSM) : '-'}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKSM ? fmtV(totalKSM) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKSM&&(totalKSM-totalSM)<0?'#dc2626':'var(--c-text)',fontWeight:700}}>
-                  {totalKSM ? fmtV(totalKSM - totalSM) : '—'}
+                  {totalKSM ? fmtV(totalKSM - totalSM) : '-'}
                 </td>
                 <td/>{/* status SM */}
-                <td style={{padding:'6px 10px',textAlign:'right',color:'#059669',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSR > 0 ? fmtV(totalSR) : '—'}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKSR ? fmtV(totalKSR) : '—'}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'#059669',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSR > 0 ? fmtV(totalSR) : '-'}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKSR ? fmtV(totalKSR) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKSR&&(totalKSR-totalSR)<0?'#dc2626':'var(--c-text)',fontWeight:700}}>
-                  {totalKSR ? fmtV(totalKSR - totalSR) : '—'}
+                  {totalKSR ? fmtV(totalKSR - totalSR) : '-'}
                 </td>
                 <td/>{/* status SR */}
                 {canEdit && <td/>}
@@ -974,7 +974,7 @@ export default function CustomerPage() {
                     <div className="col-span-2">
                       <div className="text-xs" style={{color:'var(--c-text3)'}}>PIC</div>
                       <div className="text-sm font-medium" style={{color:'var(--c-text)'}}>
-                        {r.nama_pic}{r.jabatan_pic ? ` (${r.jabatan_pic})` : ''}{r.hp_pic ? ` — ${r.hp_pic}` : ''}
+                        {r.nama_pic}{r.jabatan_pic ? ` (${r.jabatan_pic})` : ''}{r.hp_pic ? ` - ${r.hp_pic}` : ''}
                       </div>
                     </div>
                   )}

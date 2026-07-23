@@ -1,8 +1,8 @@
 /**
- * utils/loginHistory.js — Riwayat akun yang pernah login di perangkat ini.
+ * utils/loginHistory.js - Riwayat akun yang pernah login di perangkat ini.
  *
  * KEAMANAN: yang disimpan HANYA identitas tampilan (username, nama, role,
- * waktu login terakhir). Password TIDAK PERNAH disimpan — memilih akun hanya
+ * waktu login terakhir). Password TIDAK PERNAH disimpan - memilih akun hanya
  * mengisi field username, user tetap wajib mengetik password.
  */
 
@@ -24,7 +24,7 @@ export function getLoginHistory() {
 }
 
 /**
- * Simpan/segarkan entri akun. `remember` = {selector, validator} dari server —
+ * Simpan/segarkan entri akun. `remember` = {selector, validator} dari server -
  * token perangkat untuk login instan. Bukan password: bisa dicabut server-side,
  * kedaluwarsa, dan berotasi tiap dipakai.
  */
@@ -43,7 +43,7 @@ export function rememberLogin(user, remember) {
       validator:  remember?.validator || lama?.validator || null,
     })
     localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)))
-  } catch { /* localStorage penuh/diblokir — riwayat opsional, abaikan */ }
+  } catch { /* localStorage penuh/diblokir - riwayat opsional, abaikan */ }
 }
 
 /** Hapus token perangkat saja (entri akun tetap, jatuh ke login pakai password). */

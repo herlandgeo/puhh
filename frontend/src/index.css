@@ -362,7 +362,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
   max-width: 1440px; margin: 0 auto; padding: 0 16px; gap: 2px;
 }
 
-/* Nav tab — inside dark navbar */
+/* Nav tab - inside dark navbar */
 .nav-tab {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 11px; border-radius: 7px;
@@ -438,7 +438,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
 .stat-up   { color: var(--c-success); }
 .stat-down { color: var(--c-danger); }
 
-/* ── Nav active (legacy sidebar — maps to accent) ── */
+/* ── Nav active (legacy sidebar - maps to accent) ── */
 .nav-active {
   background: var(--c-accent3);
   color: var(--c-accent) !important;

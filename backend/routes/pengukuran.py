@@ -1,5 +1,5 @@
 """
-routes/pengukuran.py — Upload & Manajemen Data Pengukuran (LHC)
+routes/pengukuran.py - Upload & Manajemen Data Pengukuran (LHC)
 Template: Excel (.xlsx) dengan 13 kolom sesuai urutan permintaan
 Upload  : bisa .xlsx atau .csv (semicolon/comma auto-detect)
 """
@@ -119,7 +119,7 @@ def parse_tgl(s):
     # openpyxl mengembalikan date / datetime object langsung
     if isinstance(s, (datetime.date, datetime.datetime)):
         return s.date().isoformat() if isinstance(s, datetime.datetime) else s.isoformat()
-    # Excel serial number (float/int) — openpyxl kadang kirim ini
+    # Excel serial number (float/int) - openpyxl kadang kirim ini
     if isinstance(s, (int, float)):
         try:
             base = datetime.date(1899, 12, 30)
@@ -180,7 +180,7 @@ def download_template():
         # ── Baris 1: Judul ──
         ws.merge_cells("A1:Q1")
         c = ws["A1"]
-        c.value = "TEMPLATE DATA PENGUKURAN — PT. ITCI Kartika Utama"
+        c.value = "TEMPLATE DATA PENGUKURAN - PT. ITCI Kartika Utama"
         c.font  = Font(name="DIN Light", bold=True, size=13, color="0D7A6E")
         c.alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[1].height = 28
@@ -205,7 +205,7 @@ def download_template():
             c.border    = thick_bottom
 
         TGL_COL = KEYS.index("tanggal_pengukuran") + 1  # nomor kolom tanggal (1-based)
-        DATE_FMT = "DD/MM/YYYY"  # format tampilan di Excel — user tinggal klik date picker
+        DATE_FMT = "DD/MM/YYYY"  # format tampilan di Excel - user tinggal klik date picker
 
         # ── Baris 5-6: Contoh data ──
         for row_i, ex_idx in [(5, 2), (6, 3)]:
@@ -251,29 +251,29 @@ def download_template():
             ("PETUNJUK PENGISIAN", True, "0D7A6E"),
             ("","",""),
             ("Kolom Wajib Diisi (latar HIJAU):", True, "0D7A6E"),
-            ("• ID Batang       — Kode unik batang, contoh: BTG-2025-001","",""),
-            ("• Tanggal Pengukuran — Format: YYYY-MM-DD, contoh: 2025-01-15","",""),
-            ("• Blok RKT        — Kode blok, contoh: THPB-KUKAR-RKT-2025","",""),
-            ("• Petak           — Nomor petak, contoh: 001","",""),
-            ("• Jenis           — Nama jenis kayu, contoh: Meranti Merah","",""),
-            ("• Nomor Pohon     — Nomor urut pohon","",""),
-            ("• Panjang (m)     — Panjang batang dalam meter, contoh: 6.50","",""),
-            ("• Diameter Pangkal (cm) — Diameter pangkal dalam cm","",""),
-            ("• Diameter Ujung (cm)  — Diameter ujung dalam cm","",""),
-            ("• Diameter Rata-Rata (cm) — Rata-rata diameter pangkal & ujung","",""),
+            ("• ID Batang       - Kode unik batang, contoh: BTG-2025-001","",""),
+            ("• Tanggal Pengukuran - Format: YYYY-MM-DD, contoh: 2025-01-15","",""),
+            ("• Blok RKT        - Kode blok, contoh: THPB-KUKAR-RKT-2025","",""),
+            ("• Petak           - Nomor petak, contoh: 001","",""),
+            ("• Jenis           - Nama jenis kayu, contoh: Meranti Merah","",""),
+            ("• Nomor Pohon     - Nomor urut pohon","",""),
+            ("• Panjang (m)     - Panjang batang dalam meter, contoh: 6.50","",""),
+            ("• Diameter Pangkal (cm) - Diameter pangkal dalam cm","",""),
+            ("• Diameter Ujung (cm)  - Diameter ujung dalam cm","",""),
+            ("• Diameter Rata-Rata (cm) - Rata-rata diameter pangkal & ujung","",""),
             ("","",""),
             ("Kolom Opsional (latar KUNING):", True, "92400E"),
-            ("• ID Barcode      — Nomor barcode/QR, boleh dikosongkan","",""),
-            ("• Volume (m³)     — Jika dikosongkan, dihitung OTOMATIS dari rumus V=¼πD²L","",""),
-            ("• Keterangan      — Catatan tambahan, boleh dikosongkan","",""),
-            ("• Kontraktor      — Nama kontraktor pelaksana pengukuran, boleh dikosongkan","",""),
-            ("• GR (m³)        — Nilai Gross Reduction dalam m³, boleh dikosongkan","",""),
-            ("• Persen GR (%)  — Persentase GR (0-100), boleh dikosongkan","",""),
-            ("• Volume GR (m³) — Jika dikosongkan, dihitung OTOMATIS dari Volume × Persen GR / 100","",""),
+            ("• ID Barcode      - Nomor barcode/QR, boleh dikosongkan","",""),
+            ("• Volume (m³)     - Jika dikosongkan, dihitung OTOMATIS dari rumus V=¼πD²L","",""),
+            ("• Keterangan      - Catatan tambahan, boleh dikosongkan","",""),
+            ("• Kontraktor      - Nama kontraktor pelaksana pengukuran, boleh dikosongkan","",""),
+            ("• GR (m³)        - Nilai Gross Reduction dalam m³, boleh dikosongkan","",""),
+            ("• Persen GR (%)  - Persentase GR (0-100), boleh dikosongkan","",""),
+            ("• Volume GR (m³) - Jika dikosongkan, dihitung OTOMATIS dari Volume × Persen GR / 100","",""),
             ("","",""),
             ("Auto-Generate oleh Sistem:", True, "1D4ED8"),
-            ("• Kelompok Jenis  — Otomatis dari nama jenis (Meranti / RC)","",""),
-            ("• Kelompok Diameter — Otomatis dari diameter rata-rata:","",""),
+            ("• Kelompok Jenis  - Otomatis dari nama jenis (Meranti / RC)","",""),
+            ("• Kelompok Diameter - Otomatis dari diameter rata-rata:","",""),
             ("  10-19 cm  |  20-29 cm  |  30-39 cm  |  40-49 cm  |  50-59 cm  |  60 cm Up","",""),
         ]
         ws2.column_dimensions["A"].width = 70
@@ -298,7 +298,7 @@ def download_template():
 
 
 # ─────────────────────────────────────────────────────────
-# UPLOAD — terima .xlsx DAN .csv (semicolon/comma)
+# UPLOAD - terima .xlsx DAN .csv (semicolon/comma)
 # ─────────────────────────────────────────────────────────
 @bp_pengukuran.route("/upload", methods=["POST"])
 @jwt_required()
@@ -347,7 +347,7 @@ def upload_csv():
             return jsonify({"error": f"Gagal membaca Excel: {str(e)}"}), 400
 
     elif name.endswith(".csv"):
-        # ── Baca CSV — auto-detect encoding & delimiter ──
+        # ── Baca CSV - auto-detect encoding & delimiter ──
         for enc in ("utf-8-sig","utf-8","latin-1"):
             try:
                 f.seek(0)
@@ -398,7 +398,7 @@ def upload_csv():
     rows_err = []
 
     for i, raw in enumerate(raw_rows, start=2):
-        # Normalisasi key — tanggal tetap raw, yang lain di-string
+        # Normalisasi key - tanggal tetap raw, yang lain di-string
         row = {}
         for orig_k, v in raw.items():
             nk = hmap.get(orig_k, norm_key(orig_k))
@@ -448,7 +448,7 @@ def upload_csv():
         if d_pangkal is not None and d_ujung is not None and d_pangkal < d_ujung:
             errs.append(
                 f"Diameter pangkal ({d_pangkal} cm) lebih kecil dari diameter ujung "
-                f"({d_ujung} cm) — tidak valid")
+                f"({d_ujung} cm) - tidak valid")
 
         # Tanggal
         tgl = parse_tgl(get("tanggal_pengukuran"))
@@ -559,7 +559,7 @@ def upload_csv():
 
 
 # ─────────────────────────────────────────────────────────
-# LIST, REKAP, DELETE — sama seperti sebelumnya
+# LIST, REKAP, DELETE - sama seperti sebelumnya
 # ─────────────────────────────────────────────────────────
 @bp_pengukuran.route("", methods=["GET"])
 @jwt_required()
@@ -773,7 +773,7 @@ def delete_by_blok():
 
 
 # ─────────────────────────────────────────────────────────
-# EXPORT EXCEL — Daftar Kayu Bulat Pengukuran
+# EXPORT EXCEL - Daftar Kayu Bulat Pengukuran
 # ─────────────────────────────────────────────────────────
 @bp_pengukuran.route("/export", methods=["GET"])
 @jwt_required()

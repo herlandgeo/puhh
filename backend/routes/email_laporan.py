@@ -1,5 +1,5 @@
 """
-Endpoint kirim email laporan — dipanggil dari /api/laporan/kirim-email
+Endpoint kirim email laporan - dipanggil dari /api/laporan/kirim-email
 Diregistrasi terpisah agar mudah dikelola
 """
 import datetime
@@ -131,7 +131,7 @@ def kirim_email_laporan():
             + _tbl(
                 ("No. BA",    f"<b>{no_ba}</b>"),
                 ("Tanggal",   str(ba.get("tanggal_ba", ""))[:10]),
-                ("Pihak II",  ba.get("pihak_kedua", "—")),
+                ("Pihak II",  ba.get("pihak_kedua", "-")),
                 ("Jml Batang",f"<b>{len(batang)} batang</b>"),
             ),
             catatan

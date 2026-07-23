@@ -53,17 +53,17 @@ JENIS_NOMOR = {
 
 # ── Layout template ────────────────────────────────────────────────────
 ROW_GROUPS = {
-    "Meranti": 11,   # baris 11–16 detail, 17 = SUM formula
-    "RC":      18,   # baris 18–23 detail, 24 = SUM formula
-    "KI":      25,   # baris 25–30 detail (Kayu Indah – selalu 0)
+    "Meranti": 11,   # baris 11-16 detail, 17 = SUM formula
+    "RC":      18,   # baris 18-23 detail, 24 = SUM formula
+    "KI":      25,   # baris 25-30 detail (Kayu Indah - selalu 0)
 }
 
 DIAM_OFFSET = {
     "KBK":   0,   # ≤ 19 cm
-    "KBS":   1,   # 20–29 cm
-    "KB_30": 2,   # 30–39 cm
-    "KB_40": 3,   # 40–49 cm
-    "KB_50": 4,   # 50–59 cm
+    "KBS":   1,   # 20-29 cm
+    "KB_30": 2,   # 30-39 cm
+    "KB_40": 3,   # 40-49 cm
+    "KB_50": 4,   # 50-59 cm
     "KB_60": 5,   # ≥ 60 cm
 }
 DIAM_ORDER = list(DIAM_OFFSET.keys())
@@ -79,7 +79,7 @@ SM_COL = {
     "dkds": 15,   # O  DKDS
     "wo":   17,   # Q  WO
     "ind":  19,   # S  Industri
-    # U (21) = Stock Akhir — formula Excel, skip
+    # U (21) = Stock Akhir - formula Excel, skip
 }
 
 # Kolom data (1-based)
@@ -100,7 +100,7 @@ COL = {
     "wo_v":   19,   # S  Pengurangan WO Vol
     "ind_b":  20,   # T  Pengurangan Industri Pcs
     "ind_v":  21,   # U  Pengurangan Industri Vol
-    # V (22) & W (23) = Stock Akhir — formula Excel, TIDAK ditulis manual
+    # V (22) & W (23) = Stock Akhir - formula Excel, TIDAK ditulis manual
 }
 
 # ── SQL Helpers ────────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ def _tpk_filter(kode_tpk: str):
 
 def _query_data(tahun: int, bulan: int, kode_tpk: str):
     """
-    Return tuple (d_sa, d_lhp, d_bck, d_jual, d_ind) — masing-masing
+    Return tuple (d_sa, d_lhp, d_bck, d_jual, d_ind) - masing-masing
     dict keyed {(kelompok_jenis, kelas_diam): {b, v}}.
     """
     tgl_awal = f"{tahun}-{bulan:02d}-01"
@@ -188,7 +188,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
             base.append(tpk_val)
         return tuple(base)
 
-    # ── 1. Stock Awal — log (t_lhp_batang) ─────────────────────────
+    # ── 1. Stock Awal - log (t_lhp_batang) ─────────────────────────
     # Log dianggap ada di stok awal jika:
     #   a) AKTIF (belum terjual, belum dibucking)
     #   b) TERJUAL tapi tanggal jual >= awal bulan ini (dijual DALAM bulan ini)
@@ -221,7 +221,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         GROUP BY l.kelompok_jenis, kelas_diam
     """, (tgl_awal, tpk_val, tgl_awal, tgl_awal) if tpk_val else (tgl_awal, tgl_awal, tgl_awal)))
 
-    # ── 2. Stock Awal — potongan bucking yang belum terjual ─────────
+    # ── 2. Stock Awal - potongan bucking yang belum terjual ─────────
     sa_bck = _to_dict(query(f"""
         SELECT l.kelompok_jenis,
                ({_DIAM_BCK}) AS kelas_diam,
@@ -247,7 +247,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
 
     d_sa = _add(sa_log, sa_bck)
 
-    # ── 3. Masuk LHP — pakai tanggal_lhp (bukan created_at) ────────
+    # ── 3. Masuk LHP - pakai tanggal_lhp (bukan created_at) ────────
     d_lhp = _to_dict(query(f"""
         SELECT l.kelompok_jenis,
                ({_DIAM_LOG}) AS kelas_diam,
@@ -290,7 +290,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         GROUP BY kelompok_jenis, kelas_diam
     """, bck_params))
 
-    # ── 5. Keluar Penjualan — log biasa (is_bucking=FALSE, non-IUI) ─
+    # ── 5. Keluar Penjualan - log biasa (is_bucking=FALSE, non-IUI) ─
     jual_log = _to_dict(query(f"""
         SELECT l.kelompok_jenis,
                ({_DIAM_LOG}) AS kelas_diam,
@@ -305,7 +305,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         GROUP BY l.kelompok_jenis, kelas_diam
     """, (tgl_awal, tpk_val) if tpk_val else (tgl_awal,)))
 
-    # ── 6. Keluar Penjualan — potongan bucking terjual (non-IUI) ────
+    # ── 6. Keluar Penjualan - potongan bucking terjual (non-IUI) ────
     jual_bck = _to_dict(query(f"""
         SELECT l.kelompok_jenis,
                ({_DIAM_BCK}) AS kelas_diam,
@@ -323,7 +323,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
 
     d_jual = _add(jual_log, jual_bck)
 
-    # ── 7. Keluar Industri — IUI/ITCI (is_bucking=FALSE saja) ───────
+    # ── 7. Keluar Industri - IUI/ITCI (is_bucking=FALSE saja) ───────
     d_ind = _to_dict(query(f"""
         SELECT l.kelompok_jenis,
                ({_DIAM_LOG}) AS kelas_diam,
@@ -362,7 +362,7 @@ def _nomor_lmksm(bulan: int, tahun: int, kode_tpk: str, no_urut: int = None) -> 
 
 
 def _query_stapel(tahun: int, bulan: int):
-    """Return (d_sa, d_masuk, d_jual) — dict {jenis_group: volume_m3}.
+    """Return (d_sa, d_masuk, d_jual) - dict {jenis_group: volume_m3}.
 
     SA dan masuk dari t_stapel_meter_lhp (SUDAH masuk LHP), bukan t_stapel_meter
     (pengukuran lapangan). t_stapel_meter_lhp tidak punya kolom jenis → semua

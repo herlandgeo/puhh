@@ -10,10 +10,10 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
 // ── Format helpers ───────────────────────────────────────
-const fmtV  = n => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtN  = (n,d=0) => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtD  = n => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
-const fmtKoord = n => n==null?'—':Number(n).toFixed(6)
+const fmtV  = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+const fmtN  = (n,d=0) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
+const fmtD  = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
+const fmtKoord = n => n==null?'-':Number(n).toFixed(6)
 
 // ── Badges ───────────────────────────────────────────────
 const KEL_DIAM_C = {
@@ -26,18 +26,18 @@ const KEL_DIAM_C = {
 }
 const BadgeDiam = ({v}) => {
   const c = KEL_DIAM_C[v]||{bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'}
-  return <span className="badge text-xs" style={{background:c.bg,color:c.tx,border:`1px solid ${c.bd}`}}>{v||'—'}</span>
+  return <span className="badge text-xs" style={{background:c.bg,color:c.tx,border:`1px solid ${c.bd}`}}>{v||'-'}</span>
 }
 const BadgeJenis = ({v}) => v==='Meranti'
   ? <span className="badge badge-teal text-xs">{v}</span>
   : <span className="badge badge-blue text-xs">{v}</span>
 const BadgeSortimen = ({v}) => {
   const c = v==='KB'?{bg:'#f0fdf4',tx:'#166534'}:v==='KBK'?{bg:'#fef9c3',tx:'#92400e'}:v==='KBS'?{bg:'#ecfdf5',tx:'#065f46'}:{bg:'#f1f5f9',tx:'#475569'}
-  return <span className="badge text-xs" style={{background:c.bg,color:c.tx}}>{v||'—'}</span>
+  return <span className="badge text-xs" style={{background:c.bg,color:c.tx}}>{v||'-'}</span>
 }
 
 // ══════════════════════════════════════════════════════════
-// UPLOAD MODAL — tampilan baru
+// UPLOAD MODAL - tampilan baru
 // ══════════════════════════════════════════════════════════
 function UploadModal({ onClose, onSuccess }) {
   const [dragging, setDragging] = useState(false)
@@ -136,12 +136,12 @@ function UploadModal({ onClose, onSuccess }) {
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{color:'#78350f'}}>
               <span>• Kelompok Jenis (Meranti / RC)</span>
               <span>• Volume = ¼πD²T × FE (jika kosong)</span>
-              <span>• Kelompok Diameter (10-19 cm – 60 cm Up)</span>
+              <span>• Kelompok Diameter (10-19 cm - 60 cm Up)</span>
               <span>• Sortimen (KB / KBK / KBS)</span>
             </div>
           </div>
 
-          {/* Drop zone — hanya tampil saat belum ada result */}
+          {/* Drop zone - hanya tampil saat belum ada result */}
           {!result && (
             <div
               onDragOver={e=>{e.preventDefault();setDragging(true)}}
@@ -220,7 +220,7 @@ function UploadModal({ onClose, onSuccess }) {
                         {e.no_pohon && <span>[Pohon {e.no_pohon}] </span>}
                         {e.id_barcode && (
                           <span className="font-mono font-bold" style={{color:'#dc2626'}}>
-                            📌 {e.id_barcode} —{' '}
+                            📌 {e.id_barcode} -{' '}
                           </span>
                         )}
                         <span>{(e.error||[]).join(' · ')}</span>
@@ -268,7 +268,7 @@ function UploadModal({ onClose, onSuccess }) {
 }
 
 // ══════════════════════════════════════════════════════════
-// HAPUS BLOK MODAL — tampilan baru
+// HAPUS BLOK MODAL - tampilan baru
 // ══════════════════════════════════════════════════════════
 function HapusBlokModal({ onClose, onSuccess }) {
   const [blokList, setBlokList] = useState([])
@@ -384,7 +384,7 @@ function HapusBlokModal({ onClose, onSuccess }) {
             )}
           </div>
 
-          {/* Konfirmasi — muncul saat blok dipilih */}
+          {/* Konfirmasi - muncul saat blok dipilih */}
           {selected && (
             <div className="rounded-xl p-4" style={{background:'#fef2f2',border:'1px solid #fca5a5'}}>
               <div className="flex items-start gap-2 mb-3">
@@ -457,7 +457,7 @@ function RekapPanel({ blokFilter }) {
   if (!rekap) return null
 
   const s    = rekap.summary
-  const RENT = {'10-19 cm':'10–19','20-29 cm':'20–29','30-39 cm':'30–39','40-49 cm':'40–49','50-59 cm':'50–59','60 cm Up':'≥60'}
+  const RENT = {'10-19 cm':'10-19','20-29 cm':'20-29','30-39 cm':'30-39','40-49 cm':'40-49','50-59 cm':'50-59','60 cm Up':'≥60'}
 
   return (
     <div className="space-y-4">
@@ -545,7 +545,7 @@ function RekapPanel({ blokFilter }) {
                   return (
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
                       <td className="font-bold text-xs uppercase" style={{color:'var(--c-text2)'}}>TOTAL</td>
-                      <td className="num">—</td>
+                      <td className="num">-</td>
                       <td className="num font-mono font-bold">{fmtN(tp)}</td>
                       <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a,r)=>a+Number(r.meranti_pohon||0),0))}</td>
                       <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a,r)=>a+Number(r.rc_pohon||0),0))}</td>
@@ -576,7 +576,7 @@ function RekapPanel({ blokFilter }) {
             <thead><tr><th>Kelompok</th><th className="num">Pohon</th><th className="num">Volume M3</th></tr></thead>
             <tbody>
               {rekap.per_kelompok.length===0
-                ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>—</td></tr>
+                ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
                 : rekap.per_kelompok.map(r=>(
                   <tr key={r.kelompok_jenis}>
                     <td><BadgeJenis v={r.kelompok_jenis}/></td>
@@ -599,7 +599,7 @@ function RekapPanel({ blokFilter }) {
             <thead><tr><th>Sortimen</th><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume M3</th></tr></thead>
             <tbody>
               {rekap.per_sortimen.length===0
-                ? <tr><td colSpan={4} className="text-center py-6" style={{color:'var(--c-text2)'}}>—</td></tr>
+                ? <tr><td colSpan={4} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
                 : (() => {
                     const grouped = {}
                     rekap.per_sortimen.forEach(r=>{
@@ -631,7 +631,7 @@ function RekapPanel({ blokFilter }) {
               <thead><tr><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume M3</th></tr></thead>
               <tbody>
                 {rekap.per_jenis.length===0
-                  ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>—</td></tr>
+                  ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
                   : rekap.per_jenis.map((r,i)=>(
                     <tr key={i}>
                       <td>
@@ -666,7 +666,7 @@ function RekapPanel({ blokFilter }) {
             </thead>
             <tbody>
               {rekap.per_kel_diam.length === 0
-                ? <tr><td colSpan={6} className="text-center py-6" style={{color:'var(--c-text2)'}}>—</td></tr>
+                ? <tr><td colSpan={6} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
                 : (() => {
                     const totalVol = rekap.per_kel_diam.reduce((a,r)=>a+Number(r.volume),0)
                     const grouped  = {}
@@ -686,7 +686,7 @@ function RekapPanel({ blokFilter }) {
                               <div className="font-bold font-mono" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</div>
                             </td>
                             <td className="num text-xs font-mono" style={{color:'var(--c-text2)'}}>
-                              {totalVol>0?((r.volume/totalVol)*100).toFixed(1)+'%':'—'}
+                              {totalVol>0?((r.volume/totalVol)*100).toFixed(1)+'%':'-'}
                             </td>
                           </tr>
                         ))
@@ -782,7 +782,7 @@ export default function LHCPage() {
         <div>
           <h1 className="font-display font-bold text-2xl tracking-wide" style={{color:'var(--c-text)'}}>DATA LHC</h1>
           <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>
-            Laporan Hasil Cruising — Inventarisasi pohon berdiri di hutan
+            Laporan Hasil Cruising - Inventarisasi pohon berdiri di hutan
           </p>
         </div>
         <div className="flex gap-2 flex-wrap justify-end">
@@ -906,13 +906,13 @@ export default function LHCPage() {
                     </td></tr>
                   ) : data.map(row=>(
                     <tr key={row.id}>
-                      <td className="font-mono text-xs" style={{color:'var(--c-accent)'}}>{row.no_dokumen||'—'}</td>
-                      <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>{row.tanggal_lhc||'—'}</td>
+                      <td className="font-mono text-xs" style={{color:'var(--c-accent)'}}>{row.no_dokumen||'-'}</td>
+                      <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>{row.tanggal_lhc||'-'}</td>
                       <td className="text-xs" style={{color:'var(--c-text2)'}}>
                         {(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}
                       </td>
-                      <td className="font-mono font-bold">{row.id_petak||'—'}</td>
-                      <td className="font-mono text-xs" style={{color:'var(--c-text3)'}}>{row.id_barcode||'—'}</td>
+                      <td className="font-mono font-bold">{row.id_petak||'-'}</td>
+                      <td className="font-mono text-xs" style={{color:'var(--c-text3)'}}>{row.id_barcode||'-'}</td>
                       <td className="num font-mono font-bold">{row.no_pohon}</td>
                       <td className="font-medium text-xs">{row.jenis}</td>
                       <td><BadgeJenis v={row.kelompok_jenis}/></td>
@@ -934,7 +934,7 @@ export default function LHCPage() {
                           ? <span title={`X:${fmtKoord(row.koordinat_x)} Y:${fmtKoord(row.koordinat_y)}`}>
                               <MapPin size={13} style={{color:'var(--c-accent)'}}/>
                             </span>
-                          : <span style={{color:'var(--c-text3)',fontSize:'10px'}}>—</span>}
+                          : <span style={{color:'var(--c-text3)',fontSize:'10px'}}>-</span>}
                       </td>
                       {hasRole('operator') && (
                         <td className="ctr">

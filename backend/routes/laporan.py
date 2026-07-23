@@ -1,14 +1,14 @@
 """
-routes/laporan.py — Modul Laporan SIPUHH v2
-GET  /api/laporan/lmkb              — kalkulasi LMKB JSON
-GET  /api/laporan/lmkb/download     — download LMKB .docx/.xlsx
-POST /api/laporan/bap               — buat BAP baru (SERAH_TERIMA | PENGUKURAN_BERSAMA)
-GET  /api/laporan/bap               — daftar BAP
-GET  /api/laporan/bap/<id>          — detail BAP
-GET  /api/laporan/bap/<id>/download — download BAP .docx
-GET  /api/laporan/bap/<id>/lampiran — download lampiran BAPB .xlsx
-GET  /api/laporan/psdh              — rekap PSDH/DR
-POST /api/laporan/psdh/input        — input billing + NTPN
+routes/laporan.py - Modul Laporan SIPUHH v2
+GET  /api/laporan/lmkb              - kalkulasi LMKB JSON
+GET  /api/laporan/lmkb/download     - download LMKB .docx/.xlsx
+POST /api/laporan/bap               - buat BAP baru (SERAH_TERIMA | PENGUKURAN_BERSAMA)
+GET  /api/laporan/bap               - daftar BAP
+GET  /api/laporan/bap/<id>          - detail BAP
+GET  /api/laporan/bap/<id>/download - download BAP .docx
+GET  /api/laporan/bap/<id>/lampiran - download lampiran BAPB .xlsx
+GET  /api/laporan/psdh              - rekap PSDH/DR
+POST /api/laporan/psdh/input        - input billing + NTPN
 GET  /api/laporan/rekap-skshhk/<no>/download
 """
 import datetime, io, re
@@ -37,7 +37,7 @@ from services.docx_service import buat_lmkb
 from services.lmkb_excel_service import buat_lmkb_xlsx, TPK_LOKASI
 from services.rekap_excel_service import buat_rekap_xlsx
 from services.rekap_penjualan_service import daftar_pembeli
-# Renderer terpadu — pakai template file jika ada, fallback ke kode
+# Renderer terpadu - pakai template file jika ada, fallback ke kode
 from services.template_renderer import (
     render_bap_bastk, render_bap_bapb,
     render_rekap_skshhk, render_rekap_penjualan,
@@ -54,7 +54,7 @@ bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")
 BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
             "Juli","Agustus","September","Oktober","November","Desember"]
 # Hanya tarif PNBP terverifikasi. Kelompok di luar dict ini (mis. "KI"/Kayu Indah)
-# SENGAJA tidak diberi tarif — lihat guard di list_psdh(). Jangan tambah tarif KI
+# SENGAJA tidak diberi tarif - lihat guard di list_psdh(). Jangan tambah tarif KI
 # tebakan di sini: Kayu Indah kayu premium, tarif PSDH/DR umumnya > Meranti, bukan
 # = RC. Isi hanya dengan angka dari SK/Permendag harga patokan + tarif DR resmi.
 TARIF = {
@@ -83,7 +83,7 @@ def get_lmkb():
     if not (1<=bulan<=12): return jsonify({"error":"Bulan harus 1-12"}),400
     return jsonify(hitung_lmkb(tahun, bulan, tpk))
 
-# Master petugas — untuk dropdown TTD
+# Master petugas - untuk dropdown TTD
 @bp_laporan.route("/petugas")
 @jwt_required()
 def get_petugas():
@@ -97,7 +97,7 @@ def get_petugas():
     return jsonify(query(sql, params) or [])
 
 
-# LMKB Download — Excel (menggunakan template resmi + font FF Din)
+# LMKB Download - Excel (menggunakan template resmi + font FF Din)
 @bp_laporan.route("/lmkb/download")
 @jwt_required()
 def download_lmkb():
@@ -143,7 +143,7 @@ def download_lmkb():
     )
 
 
-# Rekapitulasi Mutasi Kayu Bulat — isi template xlsx dengan data DB
+# Rekapitulasi Mutasi Kayu Bulat - isi template xlsx dengan data DB
 @bp_laporan.route("/lmkb/rekap-download")
 @jwt_required()
 def download_lmkb_rekap():
@@ -167,7 +167,7 @@ def download_lmkb_rekap():
     )
 
 
-# Surat Pengantar LMKB — replace bulan di template docx sesuai pilihan
+# Surat Pengantar LMKB - replace bulan di template docx sesuai pilihan
 @bp_laporan.route("/lmkb/surat-download")
 @jwt_required()
 def download_lmkb_surat():
@@ -445,7 +445,7 @@ def buat_bap_endpoint():
                      f"(No. BA: {existing['no_ba']}). Gunakan nomor lain."
         }), 400
 
-    perihal = f"Serah Terima Kayu — {no_sk} — {batang[0]['pembeli']}"
+    perihal = f"Serah Terima Kayu - {no_sk} - {batang[0]['pembeli']}"
 
     ba = execute_returning("""
         INSERT INTO t_berita_acara
@@ -736,10 +736,10 @@ def _apply_tarif(r, vol, jenis, sortimen, tahun, pick, unverified_kj):
     kj=r.get("kelompok_jenis") or "RC"
     t=TARIF.get(kj)
     if t is None:
-        # Kelompok tanpa tarif terverifikasi (mis. KI/Kayu Indah) — fail-loud.
+        # Kelompok tanpa tarif terverifikasi (mis. KI/Kayu Indah) - fail-loud.
         t=TARIF_FALLBACK
         r["tarif_unverified"]=True; r["tarif_source"]="fallback"
-        r["tarif_warning"]=(f"Tarif PSDH/DR kelompok '{kj}' BELUM TERVERIFIKASI — "
+        r["tarif_warning"]=(f"Tarif PSDH/DR kelompok '{kj}' BELUM TERVERIFIKASI - "
                             f"estimasi pakai tarif fallback sementara, wajib verifikasi PNBP")
         unverified_kj.add(kj)
     else:
@@ -783,7 +783,7 @@ def list_psdh():
         from flask import current_app
         current_app.logger.warning(
             f"PSDH/DR: tarif belum terverifikasi untuk kelompok {sorted(unverified_kj)} "
-            f"— estimasi pakai fallback sementara. Isi tarif di Master → Tarif PSDH/DR.")
+            f"- estimasi pakai fallback sementara. Isi tarif di Master → Tarif PSDH/DR.")
     total_vol=sum(float(r["volume_m3"] or 0) for r in rows)
     return jsonify({"summary":{"total_skshhk":len(rows),"belum_bayar":sum(1 for r in rows if r["status_psdh"]=="Belum"),
                    "total_volume":round(total_vol,4),"estimasi_psdh":sum(r["estimasi_psdh_idr"] for r in rows),
@@ -959,13 +959,13 @@ def input_psdh_lhp():
         updated+=1
     return jsonify({"ok":True,"no_lhp":no_lhp,"updated":updated})
 
-# Rekap Penjualan — daftar pembeli
+# Rekap Penjualan - daftar pembeli
 @bp_laporan.route("/rekap-penjualan/pembeli")
 @jwt_required()
 def get_pembeli():
     return jsonify(daftar_pembeli())
 
-# Rekap Penjualan — download Excel
+# Rekap Penjualan - download Excel
 @bp_laporan.route("/rekap-penjualan/download")
 @jwt_required()
 def download_rekap_penjualan():
@@ -1042,7 +1042,7 @@ def download_sipashut():
     )
 
 
-# ── SIPASHUT — Pelaporan per batang (sudah/belum) + rekap per petak ───────────
+# ── SIPASHUT - Pelaporan per batang (sudah/belum) + rekap per petak ───────────
 # Penanda batang yang sudah masuk laporan Sipashut (t_lapor_sipashut). Input ID
 # batang / ID barcode. Rekap per petak menampilkan yang SUDAH dilaporkan saja.
 
@@ -1176,7 +1176,7 @@ def sipashut_rekap_petak():
     return jsonify({"tahun": tahun, "bulan": bulan, "rows": rows})
 
 
-# ── SIPASHUT — Luasan per Petak: REALISASI + REKAP ───────────────────────────
+# ── SIPASHUT - Luasan per Petak: REALISASI + REKAP ───────────────────────────
 # Luas RENCANA di-input sebagai master data (routes/master.py /luas-petak).
 # Di sini hanya realisasi (bertanggal) + rekap yang menarik rencana dari master.
 
@@ -1598,7 +1598,7 @@ def sasaran_mutu():
 @bp_laporan.route("/sasaran-mutu/excel", methods=["GET"])
 @jwt_required()
 def sasaran_mutu_excel():
-    """Export Sasaran Mutu ke Excel — 4 sheet perbandingan."""
+    """Export Sasaran Mutu ke Excel - 4 sheet perbandingan."""
     import openpyxl
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
@@ -1658,7 +1658,7 @@ def sasaran_mutu_excel():
     wb = openpyxl.Workbook()
 
     # ════════════════════════════════════════════════════
-    # SHEET 1 — Penarikan vs LHC
+    # SHEET 1 - Penarikan vs LHC
     # ════════════════════════════════════════════════════
     ws1 = wb.active
     ws1.title = "1. Penarikan vs LHC"
@@ -1669,7 +1669,7 @@ def sasaran_mutu_excel():
     for ci, w in enumerate(widths1, 1):
         ws1.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
     _nav_row(ws1, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
-    _nav_row(ws1, 2, "SASARAN MUTU — PENARIKAN KAYU vs LHC (CRUISING)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws1, 2, "SASARAN MUTU - PENARIKAN KAYU vs LHC (CRUISING)", C_NAV, True, 11, "center", 18)
     _nav_row(ws1, 3, label_tahun, C_NAV2, False, 9, "left", 13)
     _nav_row(ws1, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
     for ci, (h, w) in enumerate(zip(cols1, widths1), 1):
@@ -1716,13 +1716,13 @@ def sasaran_mutu_excel():
         "• LHC (Cruising): Data inventarisasi/sensus pohon di lapangan sebelum penebangan.",
         "• Penarikan Kayu: Realisasi penarikan/ekstraksi kayu dari petak LHC ke TPn.",
         "• % Realisasi: Persentase volume/jumlah pohon yang berhasil ditarik terhadap potensi LHC.",
-        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+        "• ≥ 90%: Baik (hijau)   |   70-89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
     ]
     for k in kets1:
         _ket_row(ws1, rn, k, 9); rn += 1
 
     # ════════════════════════════════════════════════════
-    # SHEET 2 — LHC vs LHP
+    # SHEET 2 - LHC vs LHP
     # ════════════════════════════════════════════════════
     ws2 = wb.create_sheet("2. LHC vs LHP")
     ws2.sheet_view.showGridLines = False
@@ -1731,7 +1731,7 @@ def sasaran_mutu_excel():
     for ci, w in enumerate(widths2, 1):
         ws2.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
     _nav_row(ws2, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
-    _nav_row(ws2, 2, "SASARAN MUTU — LHC (CRUISING) vs LHP (PRODUKSI)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws2, 2, "SASARAN MUTU - LHC (CRUISING) vs LHP (PRODUKSI)", C_NAV, True, 11, "center", 18)
     _nav_row(ws2, 3, label_tahun, C_NAV2, False, 9, "left", 13)
     _nav_row(ws2, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
     for ci, h in enumerate(cols2, 1):
@@ -1776,13 +1776,13 @@ def sasaran_mutu_excel():
         "• LHC (Cruising): Data inventarisasi pohon di lapangan.",
         "• LHP (Produksi): Laporan Hasil Penebangan yang telah diterbitkan.",
         "• % Realisasi: Persentase volume/pohon LHP terhadap LHC (target realisasi produksi).",
-        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+        "• ≥ 90%: Baik (hijau)   |   70-89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
     ]
     for k in kets2:
         _ket_row(ws2, rn, k, 7); rn += 1
 
     # ════════════════════════════════════════════════════
-    # SHEET 3 — Penarikan vs Pengukuran (per blok+petak)
+    # SHEET 3 - Penarikan vs Pengukuran (per blok+petak)
     # ════════════════════════════════════════════════════
     ws3 = wb.create_sheet("3. Penarikan vs Pengukuran")
     ws3.sheet_view.showGridLines = False
@@ -1792,7 +1792,7 @@ def sasaran_mutu_excel():
     for ci, w in enumerate(widths3, 1):
         ws3.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
     _nav_row(ws3, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
-    _nav_row(ws3, 2, "SASARAN MUTU — PENARIKAN KAYU vs PENGUKURAN (Per Petak)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws3, 2, "SASARAN MUTU - PENARIKAN KAYU vs PENGUKURAN (Per Petak)", C_NAV, True, 11, "center", 18)
     _nav_row(ws3, 3, label_tahun, C_NAV2, False, 9, "left", 13)
     _nav_row(ws3, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
     for ci, h in enumerate(cols3, 1):
@@ -1836,13 +1836,13 @@ def sasaran_mutu_excel():
         "• Pengukuran: Batang kayu yang telah diukur per petak setelah penarikan.",
         "• % Batang/Pohon: Persentase batang terukur terhadap pohon yang ditarik.",
         "• % Volume: Persentase volume terukur terhadap volume yang ditarik.",
-        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+        "• ≥ 90%: Baik (hijau)   |   70-89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
     ]
     for k in kets3:
         _ket_row(ws3, rn, k, 8); rn += 1
 
     # ════════════════════════════════════════════════════
-    # SHEET 4 — Pengukuran vs LHP (per petak)
+    # SHEET 4 - Pengukuran vs LHP (per petak)
     # ════════════════════════════════════════════════════
     ws4 = wb.create_sheet("4. Pengukuran vs LHP")
     ws4.sheet_view.showGridLines = False
@@ -1852,7 +1852,7 @@ def sasaran_mutu_excel():
     for ci, w in enumerate(widths4, 1):
         ws4.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
     _nav_row(ws4, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
-    _nav_row(ws4, 2, "SASARAN MUTU — PENGUKURAN vs LHP (PRODUKSI) — Per Petak", C_NAV, True, 11, "center", 18)
+    _nav_row(ws4, 2, "SASARAN MUTU - PENGUKURAN vs LHP (PRODUKSI) - Per Petak", C_NAV, True, 11, "center", 18)
     _nav_row(ws4, 3, label_tahun, C_NAV2, False, 9, "left", 13)
     _nav_row(ws4, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
     for ci, h in enumerate(cols4, 1):
@@ -1896,13 +1896,13 @@ def sasaran_mutu_excel():
         "• LHP (Produksi): Jumlah batang dalam Laporan Hasil Penebangan per petak.",
         "• % Batang: Persentase batang LHP terhadap batang terukur per petak.",
         "• % Volume: Persentase volume LHP terhadap volume terukur per petak.",
-        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+        "• ≥ 90%: Baik (hijau)   |   70-89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
     ]
     for k in kets4:
         _ket_row(ws4, rn, k, 8); rn += 1
 
     # ════════════════════════════════════════════════════
-    # SHEET 5 — LHC vs LHP per petak
+    # SHEET 5 - LHC vs LHP per petak
     # ════════════════════════════════════════════════════
     ws5 = wb.create_sheet("5. LHC vs LHP Per Petak")
     ws5.sheet_view.showGridLines = False
@@ -1912,7 +1912,7 @@ def sasaran_mutu_excel():
     for ci, w in enumerate(widths5, 1):
         ws5.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
     _nav_row(ws5, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
-    _nav_row(ws5, 2, "SASARAN MUTU — LHC (CRUISING) vs LHP (PRODUKSI) — Per Petak", C_NAV, True, 11, "center", 18)
+    _nav_row(ws5, 2, "SASARAN MUTU - LHC (CRUISING) vs LHP (PRODUKSI) - Per Petak", C_NAV, True, 11, "center", 18)
     _nav_row(ws5, 3, label_tahun, C_NAV2, False, 9, "left", 13)
     _nav_row(ws5, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
     for ci, h in enumerate(cols5, 1):
@@ -1957,13 +1957,13 @@ def sasaran_mutu_excel():
         "• LHP (Produksi): Laporan Hasil Penebangan per petak yang telah diterbitkan (satuan: batang).",
         "• % Pohon/Batang: Persentase batang LHP terhadap pohon LHC per petak.",
         "• % Volume: Persentase volume LHP terhadap volume LHC per petak.",
-        "• ≥ 90%: Baik (hijau)   |   70–89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
+        "• ≥ 90%: Baik (hijau)   |   70-89%: Cukup (oranye)   |   < 70%: Kurang (merah)",
     ]
     for k in kets5:
         _ket_row(ws5, rn, k, 9); rn += 1
 
     # ════════════════════════════════════════════════════
-    # SHEET 6 — Pengukuran vs LHP (Bulanan)
+    # SHEET 6 - Pengukuran vs LHP (Bulanan)
     # ════════════════════════════════════════════════════
     where_um = ["1=1"]; params_um = []
     where_hm = ["status_baris != 'VOID'"]; params_hm = []
@@ -2020,7 +2020,7 @@ def sasaran_mutu_excel():
         ws6.column_dimensions[openpyxl.utils.get_column_letter(N_FIXED + len(active_months)*N_SUB + j + 1)].width = 11
 
     _nav_row(ws6, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
-    _nav_row(ws6, 2, "SASARAN MUTU — PENGUKURAN vs LHP BULANAN (Per Petak)", C_NAV, True, 11, "center", 18)
+    _nav_row(ws6, 2, "SASARAN MUTU - PENGUKURAN vs LHP BULANAN (Per Petak)", C_NAV, True, 11, "center", 18)
     _nav_row(ws6, 3, label_tahun, C_NAV2, False, 9, "left", 13)
     _nav_row(ws6, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
     ws6.row_dimensions[5].height = 18

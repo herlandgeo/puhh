@@ -1,6 +1,6 @@
 """
 services/rekap_penjualan_service.py
-Rekapitulasi Penjualan Kayu Bulat — Excel (openpyxl, tanpa template).
+Rekapitulasi Penjualan Kayu Bulat - Excel (openpyxl, tanpa template).
 
 Format simpel:
   Header  : nama perusahaan, judul, pembeli, periode
@@ -8,7 +8,7 @@ Format simpel:
             Kolom: No | Tanggal | No.SKSHHK | No.DKB | Kel.Jenis |
                    KBK(btg/vol) | KBS | KB30 | KB40 | KB50 | KB60 | Total
   Ringkasan: subtotal per kelompok + grand total
-  Ttd     : Kenangan, [tanggal] — Manager PH & Harpal / Kasie. PUHH & PHH
+  Ttd     : Kenangan, [tanggal] - Manager PH & Harpal / Kasie. PUHH & PHH
 """
 import io, datetime, calendar
 from database import query
@@ -51,11 +51,11 @@ def _norm_kelompok(k: str) -> str:
     return 'RC'   # RC, Rimba Campuran, kosong, atau nilai lain → RC
 
 # ── Colours ──────────────────────────────────────────────────────────────
-C_HEADER  = "1F3864"   # dark navy  — judul utama
-C_COLHDR  = "2E4057"   # biru tua   — header kolom
-C_SUBHDR  = "415A77"   # biru medium — sub-header diameter
-C_GRPROW  = "D6E4F0"   # biru muda  — baris kelompok (subtotal)
-C_TOTAL   = "B8D4E8"   # biru sedang — grand total
+C_HEADER  = "1F3864"   # dark navy  - judul utama
+C_COLHDR  = "2E4057"   # biru tua   - header kolom
+C_SUBHDR  = "415A77"   # biru medium - sub-header diameter
+C_GRPROW  = "D6E4F0"   # biru muda  - baris kelompok (subtotal)
+C_TOTAL   = "B8D4E8"   # biru sedang - grand total
 C_ALT     = "F4F8FC"   # stripe alt
 C_BORDER  = "8EAFD0"
 

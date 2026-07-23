@@ -1,5 +1,5 @@
 """
-routes/lhp.py — LHP (Laporan Hasil Produksi)
+routes/lhp.py - LHP (Laporan Hasil Produksi)
 Bisa input manual ATAU generate dari data LHC (t_lhc_pengukuran)
 """
 import logging
@@ -166,7 +166,7 @@ def stats_lhp():
 
 
 # ═══════════════════════════════════════════════════════
-# STOK KAYU — dihitung dari LHP + Bucking
+# STOK KAYU - dihitung dari LHP + Bucking
 # ═══════════════════════════════════════════════════════
 @bp_lhp.route("/stok", methods=["GET"])
 @jwt_required()
@@ -736,7 +736,7 @@ def void_lhp(id_kayu):
 
 
 # ═══════════════════════════════════════════════════════
-# EXPORT EXCEL — DATA LHP
+# EXPORT EXCEL - DATA LHP
 # ═══════════════════════════════════════════════════════
 @bp_lhp.route("/export", methods=["GET"])
 @jwt_required()
@@ -793,7 +793,7 @@ def export_lhp():
     if blok:       filter_parts.append(f"Blok: {blok}")
     info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
 
-    ws.cell(row=1, column=1, value="DATA LHP — SIPUHH").font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
+    ws.cell(row=1, column=1, value="DATA LHP - SIPUHH").font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
     ws.cell(row=2, column=1, value=f"Dicetak: {datetime.date.today().strftime('%d-%m-%Y')}  |  Filter: {info_str}").font = Font(name="DIN Light", size=9, italic=True, color="666666")
     ws.cell(row=3, column=1, value=f"Total: {len(rows)} batang").font = Font(name="DIN Light", size=9, color="444444")
     for r in range(1, 4):
@@ -872,7 +872,7 @@ def export_lhp():
 
 
 # ═══════════════════════════════════════════════════════
-# EXPORT EXCEL — STOK KAYU (Batang + Potongan)
+# EXPORT EXCEL - STOK KAYU (Batang + Potongan)
 # ═══════════════════════════════════════════════════════
 @bp_lhp.route("/export-stok", methods=["GET"])
 @jwt_required()
@@ -984,7 +984,7 @@ def export_stok():
     ws1.title = "Batang Utuh"
     N1 = 24   # jumlah kolom (No + 23 kolom data)
     tv1 = sum(float(r.get("volume_m3") or 0) for r in batang_rows)
-    write_info(ws1, N1, "LAPORAN STOK KAYU BULAT — BATANG UTUH",
+    write_info(ws1, N1, "LAPORAN STOK KAYU BULAT - BATANG UTUH",
                f"{len(batang_rows)} batang  |  Volume : {round(tv1,4)} m³")
 
     STATUS_FILL1 = {
@@ -1068,7 +1068,7 @@ def export_stok():
     # ── Sheet 2: Potongan Bucking ─────────────────────────
     ws2 = wb.create_sheet("Potongan Bucking")
     tv2_pre = round(sum(float(r.get("volume_m3") or 0) for r in potongan_rows), 4)
-    write_info(ws2, 20, "LAPORAN STOK KAYU BULAT — POTONGAN BUCKING",
+    write_info(ws2, 20, "LAPORAN STOK KAYU BULAT - POTONGAN BUCKING",
                f"{len(potongan_rows)} potongan  |  Volume : {tv2_pre} m³")
 
     hdr2 = [
@@ -1222,7 +1222,7 @@ def rekap_lhp():
 
     per_no_lhp = query(f"""
         SELECT
-            COALESCE(no_lhp,'—') AS no_lhp,
+            COALESCE(no_lhp,'-') AS no_lhp,
             TO_CHAR(tanggal_lhp,'YYYY-MM-DD') AS tanggal_lhp,
             COUNT(*) AS batang,
             ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS volume,
@@ -1367,9 +1367,9 @@ def export_rekap_daftar():
     rows = query(f"""
         WITH base AS (
             SELECT
-                COALESCE(no_lhp,'—') AS no_lhp,
+                COALESCE(no_lhp,'-') AS no_lhp,
                 tanggal_lhp,
-                COALESCE(kelompok_jenis,'—') AS kelompok_jenis,
+                COALESCE(kelompok_jenis,'-') AS kelompok_jenis,
                 SUM(CASE WHEN diameter_rata_cm >= 10 AND diameter_rata_cm < 20 THEN 1 ELSE 0 END) AS b_10,
                 ROUND(SUM(CASE WHEN diameter_rata_cm >= 10 AND diameter_rata_cm < 20
                     THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_10,
@@ -1572,14 +1572,14 @@ def export_rekap_daftar():
     # Kelompokkan baris per No. LHP (urutan insertion = urutan tanggal/lhp)
     lhp_groups = {}
     for r in rows:
-        lhp_key = r.get("no_lhp") or "—"
+        lhp_key = r.get("no_lhp") or "-"
         if lhp_key not in lhp_groups:
             lhp_groups[lhp_key] = []
         lhp_groups[lhp_key].append(r)
 
     data_row  = 7
     seq       = 0
-    sub_by_kj = {}   # {kj: [...]} — subtotal per kelompok jenis
+    sub_by_kj = {}   # {kj: [...]} - subtotal per kelompok jenis
 
     for lhp_key, lhp_rows in lhp_groups.items():
         lhp_sub  = sub_zeros()
@@ -1587,7 +1587,7 @@ def export_rekap_daftar():
         first    = True
 
         for idx, r in enumerate(lhp_rows):
-            kj = r.get("kelompok_jenis") or "—"
+            kj = r.get("kelompok_jenis") or "-"
             if kj not in sub_by_kj:
                 sub_by_kj[kj] = sub_zeros()
             sub = sub_by_kj[kj]
@@ -1613,7 +1613,7 @@ def export_rekap_daftar():
             lhp_sub[12]+=tb; lhp_sub[13]+=tv
 
             show_lhp = lhp_key if first else ""
-            show_tgl = (r.get("tanggal_lhp") or "—") if first else ""
+            show_tgl = (r.get("tanggal_lhp") or "-") if first else ""
             first = False
 
             # border: hanya bagian atas (baris pertama), tengah, atau vertikal saja
@@ -1631,7 +1631,7 @@ def export_rekap_daftar():
             ws.row_dimensions[data_row].height = 15
             data_row += 1
 
-        # Total per No. LHP — border bawah untuk menutup grup
+        # Total per No. LHP - border bawah untuk menutup grup
         tot_lhp = ["", "TOTAL", "", "",
                    fz(lhp_sub[0]), fz(round(lhp_sub[1],4)),
                    fz(lhp_sub[2]), fz(round(lhp_sub[3],4)),
@@ -1646,7 +1646,7 @@ def export_rekap_daftar():
         ws.row_dimensions[data_row].height = 14
         data_row += 1
 
-    # Subtotal per Kelompok Jenis — tanpa warna background
+    # Subtotal per Kelompok Jenis - tanpa warna background
     for kj, sub in sub_by_kj.items():
         sub_vals = ["", f"SUB TOTAL  {kj}", "", "",
                     fz(sub[0]), fz(round(sub[1],4)), fz(sub[2]), fz(round(sub[3],4)),
@@ -1659,7 +1659,7 @@ def export_rekap_daftar():
         ws.row_dimensions[data_row].height = 16
         data_row += 1
 
-    # Grand total — tetap berwarna
+    # Grand total - tetap berwarna
     def gsum(key): return sum(int(r.get(key) or 0) for r in rows)
     def gvol(key): return round(sum(float(r.get(key) or 0) for r in rows), 4)
     gt_vals = ["", "GRAND TOTAL", "", "",
@@ -1747,7 +1747,7 @@ def template_lhp():
     left        = Alignment(horizontal="left", vertical="center")
 
     # ── Row 1: Judul ──
-    ws.cell(row=1, column=1, value="TEMPLATE DATA LHP — PT. ITCI Kartika Utama").font = title_font
+    ws.cell(row=1, column=1, value="TEMPLATE DATA LHP - PT. ITCI Kartika Utama").font = title_font
     ws.row_dimensions[1].height = 15.6
 
     # ── Row 2: Instruksi ──
@@ -1784,7 +1784,7 @@ def template_lhp():
 @role_required("operator")
 def upload_lhp():
     """
-    Upload Excel LHP: 3 kolom — ID Batang, No. LHP, Tanggal LHP
+    Upload Excel LHP: 3 kolom - ID Batang, No. LHP, Tanggal LHP
     ID Batang harus ada di t_lhc_pengukuran.
     Data lain diambil otomatis dari t_lhc_pengukuran.
     """

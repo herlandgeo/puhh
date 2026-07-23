@@ -1,5 +1,5 @@
 """
-routes/master.py — Master Data
+routes/master.py - Master Data
 Pembeli, Blok RKT, Jenis Kayu, TPK, Kontraktor
 + endpoint untuk sync blok/jenis dari data pengukuran
 """
@@ -257,7 +257,7 @@ def list_tarif_psdh():
 @jwt_required()
 @permission_required("master_data")
 def upsert_tarif_psdh():
-    """Upsert per (kode_jenis, sortimen, tahun_berlaku) — simpan atau update."""
+    """Upsert per (kode_jenis, sortimen, tahun_berlaku) - simpan atau update."""
     d = request.get_json() or {}
     kode = (d.get("kode_jenis") or "").strip()
     sortimen = (d.get("sortimen") or "").strip().upper()
@@ -305,7 +305,7 @@ def delete_tarif_psdh(tid):
 
 
 # ─────────────────────────────────────────────────────
-# LUAS PETAK (rencana) — master; realisasi & rekap di routes/laporan.py
+# LUAS PETAK (rencana) - master; realisasi & rekap di routes/laporan.py
 # ─────────────────────────────────────────────────────
 @bp_master.route("/luas-petak", methods=["GET"])
 @jwt_required()
@@ -352,7 +352,7 @@ def delete_luas_petak(mid):
 @bp_master.route("/tarif-psdh/template", methods=["GET"])
 @jwt_required()
 def template_tarif_psdh():
-    """Template Excel input tarif — prefill semua jenis aktif × 3 sortimen, tarif kosong."""
+    """Template Excel input tarif - prefill semua jenis aktif × 3 sortimen, tarif kosong."""
     import io
     from flask import send_file
     from openpyxl import Workbook
@@ -368,7 +368,7 @@ def template_tarif_psdh():
     bd   = Border(left=thin, right=thin, top=thin, bottom=thin)
     wb = Workbook(); ws = wb.active; ws.title = "Tarif PSDH DR"
 
-    ws["A1"] = "TEMPLATE TARIF PSDH / DR — per Jenis × Sortimen × Tahun"
+    ws["A1"] = "TEMPLATE TARIF PSDH / DR - per Jenis × Sortimen × Tahun"
     ws["A1"].font = Font(bold=True, size=12, color=NAVY, name="DIN Light")
     ws["A2"] = ("Isi kolom PSDH (Rp/m³) dan DR Nilai. DR Mata Uang: IDR (2025+) atau USD (data lama, isi Kurs). "
                 "Baris dengan PSDH & DR kosong dilewati saat upload. Jangan ubah kolom Kode Jenis & Sortimen.")
@@ -457,7 +457,7 @@ def upload_tarif_psdh():
         if not kode and not nama:
             continue                      # baris kosong
         if psdh is None and dr is None:
-            skipped += 1; continue        # belum diisi — lewati
+            skipped += 1; continue        # belum diisi - lewati
         if not kode:
             kode = nama2kode.get(nama.lower(), "")
         if kode not in kode_ok:
@@ -527,7 +527,7 @@ def edit_tpk(kode):
 
 
 # ─────────────────────────────────────────────────────
-# TPn (Tempat Penimbunan) — master terpisah dari TPK
+# TPn (Tempat Penimbunan) - master terpisah dari TPK
 # ─────────────────────────────────────────────────────
 @bp_master.route("/tpn", methods=["GET"])
 @jwt_required()

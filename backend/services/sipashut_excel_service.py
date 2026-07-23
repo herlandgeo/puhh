@@ -10,13 +10,13 @@ Format kolom (mengikuti referensi "Laporan SIPASHUT 2026"):
   E : KBK-N Vol Stapel   ← KBK non-commercial; 0 (tidak ada data stapel)
   F : KBK Batang (≤19cm)
   G : KBK Volume m³
-  H : KBS Batang (20–29cm)
+  H : KBS Batang (20-29cm)
   I : KBS Volume m³
-  J : KB30 Batang (30–39cm)
+  J : KB30 Batang (30-39cm)
   K : KB30 Volume m³
-  L : KB40 Batang (40–49cm)
+  L : KB40 Batang (40-49cm)
   M : KB40 Volume m³
-  N : KB50 Batang (50–59cm)
+  N : KB50 Batang (50-59cm)
   O : KB50 Volume m³
   P : KB60 Batang (≥60cm)
   Q : KB60 Volume m³
@@ -38,9 +38,9 @@ from openpyxl.utils import get_column_letter
 from services.sipashut_service import hitung_sipashut, KELAS_ORDER, JENIS_ORDER
 
 # ── Colours ────────────────────────────────────────────────────────────────────
-CLR_HEADER_DARK  = "1F3864"   # dark blue — main header
-CLR_HEADER_MED   = "2F5496"   # medium blue — sub-header
-CLR_HEADER_LIGHT = "D6DCE4"   # light grey — column header
+CLR_HEADER_DARK  = "1F3864"   # dark blue - main header
+CLR_HEADER_MED   = "2F5496"   # medium blue - sub-header
+CLR_HEADER_LIGHT = "D6DCE4"   # light grey - column header
 CLR_WHITE        = "FFFFFF"
 
 JENIS_LABEL = {
@@ -99,7 +99,7 @@ def _col_idx(letter):
 
 
 def _write_header(ws, subtitle_period, tgl_cetak):
-    """Tulis header laporan (baris 1–6)."""
+    """Tulis header laporan (baris 1-6)."""
     ws.row_dimensions[1].height = 18
     ws.row_dimensions[2].height = 15
     ws.row_dimensions[3].height = 15
@@ -108,7 +108,7 @@ def _write_header(ws, subtitle_period, tgl_cetak):
     # Row 1: Judul
     ws.merge_cells("A1:U1")
     c = ws["A1"]
-    c.value = f"LAPORAN SIPASHUT — PRODUKSI & PENJUALAN KAYU BULAT"
+    c.value = f"LAPORAN SIPASHUT - PRODUKSI & PENJUALAN KAYU BULAT"
     _apply(c, font=_font(bold=True, size=12, colour=CLR_WHITE),
               fill=_fill(CLR_HEADER_DARK),
               align=_align("center", "center"))
@@ -131,7 +131,7 @@ def _write_header(ws, subtitle_period, tgl_cetak):
     # Row 4: blank spacer
     ws.merge_cells("A4:U4")
 
-    # Row 5–6: column headers
+    # Row 5-6: column headers
     _write_col_headers(ws, start_row=5)
 
 
@@ -169,22 +169,22 @@ def _write_col_headers(ws, start_row=5):
     hdr(f"G{r2}", "Vol (m³)", merge=False)
 
     # KBS
-    hdr(f"H{r1}:I{r1}", "KBS (20–29 cm)")
+    hdr(f"H{r1}:I{r1}", "KBS (20-29 cm)")
     hdr(f"H{r2}", "Batang",  merge=False)
     hdr(f"I{r2}", "Vol (m³)", merge=False)
 
     # KB30
-    hdr(f"J{r1}:K{r1}", "KB30 (30–39 cm)")
+    hdr(f"J{r1}:K{r1}", "KB30 (30-39 cm)")
     hdr(f"J{r2}", "Batang",  merge=False)
     hdr(f"K{r2}", "Vol (m³)", merge=False)
 
     # KB40
-    hdr(f"L{r1}:M{r1}", "KB40 (40–49 cm)")
+    hdr(f"L{r1}:M{r1}", "KB40 (40-49 cm)")
     hdr(f"L{r2}", "Batang",  merge=False)
     hdr(f"M{r2}", "Vol (m³)", merge=False)
 
     # KB50
-    hdr(f"N{r1}:O{r1}", "KB50 (50–59 cm)")
+    hdr(f"N{r1}:O{r1}", "KB50 (50-59 cm)")
     hdr(f"N{r2}", "Batang",  merge=False)
     hdr(f"O{r2}", "Vol (m³)", merge=False)
 
@@ -193,13 +193,13 @@ def _write_col_headers(ws, start_row=5):
     hdr(f"P{r2}", "Batang",  merge=False)
     hdr(f"Q{r2}", "Vol (m³)", merge=False)
 
-    # Total (KB30–KB60)
-    hdr(f"R{r1}:S{r1}", "Total (KB30–KB60)")
+    # Total (KB30-KB60)
+    hdr(f"R{r1}:S{r1}", "Total (KB30-KB60)")
     hdr(f"R{r2}", "Batang",  merge=False)
     hdr(f"S{r2}", "Vol (m³)", merge=False)
 
-    # Grand Total (KBS–KB60)
-    hdr(f"T{r1}:U{r1}", "Grand Total (KBS–KB60)")
+    # Grand Total (KBS-KB60)
+    hdr(f"T{r1}:U{r1}", "Grand Total (KBS-KB60)")
     hdr(f"T{r2}", "Batang",  merge=False)
     hdr(f"U{r2}", "Vol (m³)", merge=False)
 
@@ -240,7 +240,7 @@ def _write_data_rows(ws, row_no_counter, kategori_list, is_total=False,
                 a_cell.value = row_no_counter
             _apply(a_cell, font=_font(size=8), fill=row_fill, border=bdr, align=aln_c)
 
-            # Col B: bulan — filled later via merge
+            # Col B: bulan - filled later via merge
             b_cell = ws.cell(row=cur_row, column=2)
             _apply(b_cell, font=_font(bold=(bulan_label is not None and kat_idx == 0),
                                       size=8),
@@ -267,7 +267,7 @@ def _write_data_rows(ws, row_no_counter, kategori_list, is_total=False,
             _apply(e_cell, font=_font(size=8), fill=row_fill, border=bdr,
                    align=aln_r, num_fmt=NUM_FMT_VOL)
 
-            # Kelas diameter columns F–Q
+            # Kelas diameter columns F-Q
             col_map = {"KBK": (6, 7), "KBS": (8, 9), "KB30": (10, 11),
                        "KB40": (12, 13), "KB50": (14, 15), "KB60": (16, 17)}
             for kelas, (c_btg, c_vol) in col_map.items():
@@ -281,7 +281,7 @@ def _write_data_rows(ws, row_no_counter, kategori_list, is_total=False,
                 _apply(vol_cell, font=_font(size=8), fill=row_fill, border=bdr,
                        align=aln_r, num_fmt=NUM_FMT_VOL)
 
-            # Col R–S: Total (KB30–KB60)
+            # Col R-S: Total (KB30-KB60)
             r_cell = ws.cell(row=cur_row, column=18)
             s_cell = ws.cell(row=cur_row, column=19)
             r_cell.value = diam.get("total_btg", 0) or 0
@@ -291,7 +291,7 @@ def _write_data_rows(ws, row_no_counter, kategori_list, is_total=False,
             _apply(s_cell, font=_font(bold=(ji==0), size=8), fill=row_fill,
                    border=bdr, align=aln_r, num_fmt=NUM_FMT_VOL)
 
-            # Col T–U: Grand Total (KBS–KB60)
+            # Col T-U: Grand Total (KBS-KB60)
             t_cell = ws.cell(row=cur_row, column=20)
             u_cell = ws.cell(row=cur_row, column=21)
             t_cell.value = diam.get("grand_btg", 0) or 0

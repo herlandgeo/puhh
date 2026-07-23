@@ -1,5 +1,5 @@
 /**
- * AuditLogPage.jsx — Riwayat perubahan data (admin+)
+ * AuditLogPage.jsx - Riwayat perubahan data (admin+)
  */
 import { useState, useEffect } from 'react'
 import {
@@ -42,7 +42,7 @@ function DetailModal({ entry, onClose }) {
     return JSON.stringify(a) !== JSON.stringify(b)
   }
 
-  const fmt = v => v == null ? <span style={{ color:'var(--c-text3)' }}>—</span>
+  const fmt = v => v == null ? <span style={{ color:'var(--c-text3)' }}>-</span>
                   : typeof v === 'object' ? JSON.stringify(v)
                   : String(v)
 
@@ -57,7 +57,7 @@ function DetailModal({ entry, onClose }) {
               Audit #{entry.id}
             </h3>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-              {entry.tabel} · {entry.record_id || '—'} ·{' '}
+              {entry.tabel} · {entry.record_id || '-'} ·{' '}
               <AksiBadge aksi={entry.aksi}/>
             </p>
           </div>
@@ -70,7 +70,7 @@ function DetailModal({ entry, onClose }) {
           <div className="grid grid-cols-2 gap-4 text-xs">
             <div>
               <div style={{ color:'var(--c-text3)' }}>User</div>
-              <div className="font-medium">{entry.user_nama || '—'} <span className="font-mono" style={{ color:'var(--c-text2)' }}>({entry.username || '—'})</span></div>
+              <div className="font-medium">{entry.user_nama || '-'} <span className="font-mono" style={{ color:'var(--c-text2)' }}>({entry.username || '-'})</span></div>
             </div>
             <div>
               <div style={{ color:'var(--c-text3)' }}>Waktu</div>
@@ -78,11 +78,11 @@ function DetailModal({ entry, onClose }) {
             </div>
             <div>
               <div style={{ color:'var(--c-text3)' }}>IP Address</div>
-              <div className="font-mono">{entry.ip_address || '—'}</div>
+              <div className="font-mono">{entry.ip_address || '-'}</div>
             </div>
             <div>
               <div style={{ color:'var(--c-text3)' }}>Record ID</div>
-              <div className="font-mono">{entry.record_id || '—'}</div>
+              <div className="font-mono">{entry.record_id || '-'}</div>
             </div>
           </div>
 
@@ -299,13 +299,13 @@ export default function AuditLogPage() {
                   {new Date(r.created_at).toLocaleString('id-ID', { dateStyle:'short', timeStyle:'medium' })}
                 </td>
                 <td className="text-xs">
-                  <div className="font-medium">{r.user_nama || '—'}</div>
-                  <div className="font-mono" style={{ color:'var(--c-text3)' }}>{r.username || '—'}</div>
+                  <div className="font-medium">{r.user_nama || '-'}</div>
+                  <div className="font-mono" style={{ color:'var(--c-text3)' }}>{r.username || '-'}</div>
                 </td>
                 <td className="font-mono text-xs">{r.tabel}</td>
-                <td className="font-mono text-xs">{r.record_id || '—'}</td>
+                <td className="font-mono text-xs">{r.record_id || '-'}</td>
                 <td><AksiBadge aksi={r.aksi}/></td>
-                <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.ip_address || '—'}</td>
+                <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.ip_address || '-'}</td>
                 <td>
                   <div className="flex justify-center">
                     <button onClick={() => loadDetail(r.id)} title="Lihat detail"

@@ -1,5 +1,5 @@
 """
-routes/penjualan.py — Modul Penjualan SIPUHH v2
+routes/penjualan.py - Modul Penjualan SIPUHH v2
 """
 import logging
 import math, csv, io, datetime, json
@@ -168,7 +168,7 @@ def cek_stok(id_kayu):
                           ORDER BY no_urut_potongan""",
                        (batang["id_kayu"],)) or []
             return jsonify({"tersedia":False,"status":"DIBUCKING",
-                            "pesan":f"Di-bucking — {len(pots)} potongan tersedia",
+                            "pesan":f"Di-bucking - {len(pots)} potongan tersedia",
                             "potongan_aktif":[{"id":p["id_potongan"],"vol":float(p["volume_m3"])} for p in pots],
                             "batang":batang})
         tersedia=batang["status_baris"]=="AKTIF"
@@ -339,7 +339,7 @@ def batal_penjualan(id_jual):
     return jsonify({"ok":True,"pesan":f"Transaksi dibatalkan, batang {existing['id_kayu']} kembali ke stok"})
 
 # ═══════════════════════════════════════════════════════
-# DAFTAR KAYU BULAT — Export Excel per SKSHHK
+# DAFTAR KAYU BULAT - Export Excel per SKSHHK
 # ═══════════════════════════════════════════════════════
 @bp_penjualan.route("/daftar-kayu-bulat", methods=["GET"])
 @jwt_required()
@@ -828,7 +828,7 @@ def template_penjualan():
     info_font   = Font(name="DIN Light", size=9, italic=True)
     center      = Alignment(horizontal="center", vertical="center")
 
-    ws.cell(row=1, column=1, value="TEMPLATE DATA PENJUALAN — PT. ITCI Kartika Utama").font = title_font
+    ws.cell(row=1, column=1, value="TEMPLATE DATA PENJUALAN - PT. ITCI Kartika Utama").font = title_font
     ws.cell(row=2, column=1,
             value="Isi ID Batang dari Data LHP · Kolom wajib: ID Batang, No.SKSHHK, Tanggal, Pembeli · Volume diambil otomatis"
     ).font = info_font
@@ -921,7 +921,7 @@ def upload_penjualan():
         if not id_kayu or id_kayu in ("NONE", ""):
             continue
 
-        # Parse tanggal — support DD/MM/YYYY, YYYY-MM-DD, dan Excel date object
+        # Parse tanggal - support DD/MM/YYYY, YYYY-MM-DD, dan Excel date object
         tgl_raw = row[col_map["tanggal"]] if "tanggal" in col_map else None
         tgl = None
         if tgl_raw:
@@ -1132,7 +1132,7 @@ def rekap_penjualan():
 
 
 # ═══════════════════════════════════════════════════════
-# REKAP PER SKSHHK — Batang/Volume KBS & KBB per Jenis
+# REKAP PER SKSHHK - Batang/Volume KBS & KBB per Jenis
 # ═══════════════════════════════════════════════════════
 
 _REKAP_SKSHHK_SQL = """
@@ -1342,7 +1342,7 @@ def rekap_skshhk_export():
         # ── Data rows ─────────────────────────────────────────
         sks_groups = {}
         for r in rows:
-            key = r.get("no_skshhk") or "—"
+            key = r.get("no_skshhk") or "-"
             if key not in sks_groups:
                 sks_groups[key] = []
             sks_groups[key].append(r)
@@ -1354,7 +1354,7 @@ def rekap_skshhk_export():
             sks_sub = sub_zeros()
 
             for idx, r in enumerate(sks_rows):
-                kj  = r.get("kelompok_jenis") or "—"
+                kj  = r.get("kelompok_jenis") or "-"
                 bks = int(r.get("batang_kbs") or 0)
                 vks = float(r.get("volume_kbs") or 0)
                 bkb = int(r.get("batang_kbb") or 0)
@@ -1512,7 +1512,7 @@ def kirim_email_skshhk():
     if not to_email:
         return jsonify({"error": "Alamat email tujuan wajib diisi"}), 400
     if not config_tersedia():
-        return jsonify({"error": "Konfigurasi email belum diatur — hubungi administrator"}), 503
+        return jsonify({"error": "Konfigurasi email belum diatur - hubungi administrator"}), 503
 
     # Ambil data SKSHHK
     rows = query("""
@@ -1580,7 +1580,7 @@ def kirim_email_skshhk():
       {catatan_html}
       <p>Dokumen rekap terlampir dalam format Word (.docx).</p>
       <br>
-      <p style="color:#64748b;font-size:12px">—<br>
+      <p style="color:#64748b;font-size:12px">-<br>
       Dikirim otomatis oleh Sistem SIPUHH v2<br>
       PT. ITCI Kartika Utama</p>
     </body></html>
@@ -1589,7 +1589,7 @@ def kirim_email_skshhk():
     fname = f"Rekap_{no_skshhk.replace('/', '_')}.docx"
     hasil = kirim_email(
         to_email     = to_email,
-        subject      = f"Rekap Penjualan SKSHHK {no_skshhk} — {pembeli}",
+        subject      = f"Rekap Penjualan SKSHHK {no_skshhk} - {pembeli}",
         body_html    = body,
         attachment_bytes = doc_bytes,
         attachment_name  = fname,
@@ -1651,6 +1651,6 @@ def test_email():
     hasil = kirim_email(
         to_email  = to_em,
         subject   = "✅ Test Email dari SIPUHH v2",
-        body_html = "<p>Ini adalah pesan test dari <b>Sistem SIPUHH v2</b> — PT. ITCI Kartika Utama.</p>",
+        body_html = "<p>Ini adalah pesan test dari <b>Sistem SIPUHH v2</b> - PT. ITCI Kartika Utama.</p>",
     )
     return jsonify(hasil)

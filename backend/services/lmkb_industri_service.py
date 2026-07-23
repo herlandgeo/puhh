@@ -1,10 +1,10 @@
 """
-services/lmkb_industri_service.py — Laporan mutasi Portal Industri.
+services/lmkb_industri_service.py - Laporan mutasi Portal Industri.
 
 Tiga dokumen Excel (template di backend/templates/lmkb_industri/):
-  · LMKB TPK Industri   — mutasi KAYU BULAT per kelompok jenis × kelas diameter
-  · LMHHOK TPK Industri — mutasi HASIL OLAHAN (pcs / m³ / ton)
-  · LMHHOK TP-KO        — mutasi hasil olahan di TP-KO
+  · LMKB TPK Industri   - mutasi KAYU BULAT per kelompok jenis × kelas diameter
+  · LMHHOK TPK Industri - mutasi HASIL OLAHAN (pcs / m³ / ton)
+  · LMHHOK TP-KO        - mutasi hasil olahan di TP-KO
 
 Pola sama dengan services/lmkb_excel_service.py: load template → hapus sheet
 lain → timpa sel data lewat peta ROW/COL → return bytes.
@@ -114,7 +114,7 @@ def _petugas(pid):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Query — Kayu Bulat
+# Query - Kayu Bulat
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _agg_kb(sampai=None, first=None, last=None):
@@ -122,7 +122,7 @@ def _agg_kb(sampai=None, first=None, last=None):
 
     Bila `sampai` diisi → akumulasi s/d tanggal itu (untuk Persediaan Awal).
     Bila first/last diisi → hanya dalam rentang bulan tsb.
-    Return (terima, produksi) — dict {(kelompok, kelas): {"b": n, "v": vol}}.
+    Return (terima, produksi) - dict {(kelompok, kelas): {"b": n, "v": vol}}.
     """
     kelas = sql_kelas_expr("COALESCE(lb.diameter_rata_cm, bk.diameter_rata_cm)")
     clause, sp = industri_where("p.pembeli")
@@ -199,7 +199,7 @@ def _query_kb(tahun: int, bulan: int):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Query — Hasil olahan (LMHHOK)
+# Query - Hasil olahan (LMHHOK)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _jenis_olahan(jenis_produksi: str) -> str:

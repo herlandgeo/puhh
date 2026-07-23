@@ -23,7 +23,7 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     // Log ke console (sumber utama diagnosa di desktop/web). Hindari kirim ke
-    // server di sini — bisa memicu error berantai kalau backend juga bermasalah.
+    // server di sini - bisa memicu error berantai kalau backend juga bermasalah.
     console.error('[ErrorBoundary]', error, info?.componentStack)
   }
 

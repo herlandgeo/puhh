@@ -1,5 +1,5 @@
 /**
- * PenjualanPage.jsx — Transaksi Penjualan Kayu Bulat
+ * PenjualanPage.jsx - Transaksi Penjualan Kayu Bulat
  * Terintegrasi dengan m_customer (no kontrak, PO)
  */
 import React, { useEffect, useState, useCallback, useRef } from 'react'
@@ -15,9 +15,9 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import HistoryModal from '../components/HistoryModal'
 
 // ── Format ──────────────────────────────────────────────
-const fmtV  = n => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtN  = (n,d=0) => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtTgl = s => { if(!s)return'—'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}`}catch{return s} }
+const fmtV  = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+const fmtN  = (n,d=0) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
+const fmtTgl = s => { if(!s)return'-'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}`}catch{return s} }
 
 // ── Toast helper ────────────────────────────────────────
 function useToast() {
@@ -306,7 +306,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }) {
                 {[
                   ['Pembeli',    data.pembeli],
                   ['Tanggal',    fmtTgl(data.tanggal)],
-                  ['No. DKB',    data.no_dkb||'—'],
+                  ['No. DKB',    data.no_dkb||'-'],
                   ['Total',      `${fmtN(data.total_batang)} batang · ${fmtV(data.total_volume)} m³`],
                 ].map(([l,v])=>(
                   <div key={l} className="card p-3">
@@ -372,7 +372,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }) {
 }
 
 // ── Input SKSHHK Modal ───────────────────────────────────
-// ── PO Select — dropdown PO berdasarkan customer terpilih ─
+// ── PO Select - dropdown PO berdasarkan customer terpilih ─
 function POSelect({ customer, value, onChange }) {
   const [manual, setManual] = useState(false)
 
@@ -415,7 +415,7 @@ function POSelect({ customer, value, onChange }) {
           if (e.target.value === '__manual__') { setManual(true); onChange('') }
           else onChange(e.target.value)
         }}>
-        <option value="">— Pilih No. PO / Perjanjian —</option>
+        <option value="">- Pilih No. PO / Perjanjian -</option>
         {options.map(op => (
           <option key={op} value={op}>{op}</option>
         ))}
@@ -515,12 +515,12 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
         const detail = (data.error_detail || []).map(e => `${e.id_kayu}: ${e.error}`).join('\n')
         setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal:\n${detail}`)
         if (data.inserted > 0) {
-          onSaved(`${data.inserted} batang dijual — SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
+          onSaved(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
           onClose()
         }
         return
       }
-      onSaved(`${data.inserted} batang berhasil dijual — SKSHHK: ${header.no_skshhk}`)
+      onSaved(`${data.inserted} batang berhasil dijual - SKSHHK: ${header.no_skshhk}`)
       onClose()
     } catch(e) {
       const errData = e.response?.data
@@ -549,7 +549,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
         <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
           <div>
-            <h2 className="font-display font-bold text-lg" style={{color:'var(--c-text)'}}>Input Penjualan — SKSHHK</h2>
+            <h2 className="font-display font-bold text-lg" style={{color:'var(--c-text)'}}>Input Penjualan - SKSHHK</h2>
             <div className="flex items-center gap-2 mt-1">
               {['Header SKSHHK','Cek & Konfirmasi'].map((s,i)=>(
                 <div key={i} className="flex items-center gap-1.5 text-xs">
@@ -581,7 +581,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
               <div>
                 <label className="label">Customer / Pembeli *</label>
                 <select className="input" value={header.id_customer||''} onChange={e=>handleCust(e.target.value)}>
-                  <option value="">— Pilih customer —</option>
+                  <option value="">- Pilih customer -</option>
                   {customers.map(c=>(
                     <option key={c.value} value={c.value}>{c.label}</option>
                   ))}
@@ -623,7 +623,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
                 </div>
               </div>
               <div>
-                <label className="label">ID Batang — satu per baris atau pisah spasi/koma</label>
+                <label className="label">ID Batang - satu per baris atau pisah spasi/koma</label>
                 <textarea className="input font-mono text-xs h-28 resize-none"
                   placeholder={'K2025001\nK2025002\nK2025003\n...'}
                   value={batangInput} onChange={e=>setBatangInput(e.target.value)}/>
@@ -666,7 +666,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
                         {r.tersedia
                           ? `${r.batang?.jenis||''} · ${fmtV(r.batang?.volume_m3)} m³`
                           : isDibucking
-                            ? `Dibucking — ${r.potongan_aktif.length} potongan aktif (akan dijual otomatis)`
+                            ? `Dibucking - ${r.potongan_aktif.length} potongan aktif (akan dijual otomatis)`
                             : r.pesan}
                       </span>
                     </div>
@@ -945,7 +945,7 @@ function RekapPenjualan() {
                       <td className="num font-mono">{fmtN(r.batang)}</td>
                       <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</td>
                       <td className="num text-xs font-mono" style={{color:'var(--c-text2)'}}>
-                        {totalVol>0?((r.volume/totalVol)*100).toFixed(1)+'%':'—'}
+                        {totalVol>0?((r.volume/totalVol)*100).toFixed(1)+'%':'-'}
                       </td>
                     </tr>
                   ))
@@ -953,7 +953,7 @@ function RekapPenjualan() {
                     <td className="text-xs uppercase font-bold" style={{color:'var(--c-text2)'}}>Total {kel}</td>
                     <td className="num font-mono font-bold">{fmtN(subtotBtg)}</td>
                     <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(subtotVol)}</td>
-                    <td className="num font-mono" style={{color:'var(--c-text2)'}}>{totalVol>0?((subtotVol/totalVol)*100).toFixed(1)+'%':'—'}</td>
+                    <td className="num font-mono" style={{color:'var(--c-text2)'}}>{totalVol>0?((subtotVol/totalVol)*100).toFixed(1)+'%':'-'}</td>
                   </tr>)
                 })
                 const gt = data.reduce((a,r)=>({batang:a.batang+Number(r.batang),vol:a.vol+Number(r.volume)}),{batang:0,vol:0})
@@ -975,7 +975,7 @@ function RekapPenjualan() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Per Pembeli */}
           <div className="card overflow-hidden">
-            <TH title="Per Pembeli — Per Kelompok Jenis"/>
+            <TH title="Per Pembeli - Per Kelompok Jenis"/>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead>
@@ -1035,7 +1035,7 @@ function RekapPenjualan() {
 
           {/* Per Blok */}
           <div className="card overflow-hidden">
-            <TH title="Per Blok RKT — Per Kelompok Jenis"/>
+            <TH title="Per Blok RKT - Per Kelompok Jenis"/>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead>
@@ -1059,7 +1059,7 @@ function RekapPenjualan() {
                   {rekap.per_blok?.length === 0 ? (
                     <tr><td colSpan={8} className="text-center py-6" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
                   ) : rekap.per_blok?.map((r,i) => {
-                    const blokLabel = (r.kode_blok||'—').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')
+                    const blokLabel = (r.kode_blok||'-').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')
                     const totPct = rekap.per_blok?.reduce((a,x)=>a+Number(x.volume||0),0)
                     const pct = totPct > 0 ? ((Number(r.volume||0)/totPct)*100).toFixed(1) : '0.0'
                     return (
@@ -1123,7 +1123,7 @@ function RekapPenjualan() {
         {/* Per PO / Perjanjian */}
         {rekap.per_po?.length > 0 && (
           <div className="card overflow-hidden">
-            <TH title="Per PO / Nomor Perjanjian — Per Kelompok Jenis"/>
+            <TH title="Per PO / Nomor Perjanjian - Per Kelompok Jenis"/>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead>
@@ -1147,7 +1147,7 @@ function RekapPenjualan() {
                 <tbody>
                   {rekap.per_po?.map((r,i) => (
                     <tr key={i}>
-                      <td className="text-xs font-mono font-bold" style={{color:'var(--c-accent)',maxWidth:200}}>{r.po_perjanjian||'—'}</td>
+                      <td className="text-xs font-mono font-bold" style={{color:'var(--c-accent)',maxWidth:200}}>{r.po_perjanjian||'-'}</td>
                       <td className="text-xs">{r.pembeli}</td>
                       <td className="num font-mono">{fmtN(r.jml_skshhk)}</td>
                       <td className="num font-mono text-xs" style={{background:'#f0fdf4',color:'#166534'}}>{fmtN(r.meranti_batang||0)}</td>
@@ -1182,9 +1182,9 @@ function RekapPenjualan() {
 
 
 // ══════════════════════════════════════════════════════════
-// REKAP SKSHHK — Batang & Volume KBS / KBB per Jenis
+// REKAP SKSHHK - Batang & Volume KBS / KBB per Jenis
 // ══════════════════════════════════════════════════════════
-const fmtV4 = v => v == null ? '—' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+const fmtV4 = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
 function bulanOpts() {
   const now = new Date(), opts = []
@@ -1260,7 +1260,7 @@ function RekapSKSHHK() {
             <label className="label">Bulan</label>
             <select className="input" value={fil.bulan}
               onChange={e => setFil(f=>({...f, bulan:e.target.value}))}>
-              <option value="">— Semua Bulan —</option>
+              <option value="">- Semua Bulan -</option>
               {BULAN.map(o=><option key={o.val} value={o.val}>{o.lbl}</option>)}
             </select>
           </div>
@@ -1274,7 +1274,7 @@ function RekapSKSHHK() {
             <label className="label">Kelompok Jenis</label>
             <select className="input" value={fil.kelompok_jenis}
               onChange={e=>setFil(f=>({...f,kelompok_jenis:e.target.value}))}>
-              <option value="">— Semua —</option>
+              <option value="">- Semua -</option>
               <option value="Meranti">Meranti</option>
               <option value="RC">RC</option>
             </select>
@@ -1301,7 +1301,7 @@ function RekapSKSHHK() {
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
           <div>
             <span className="font-display font-bold text-xs uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
-              Rekap SKSHHK — KBS &amp; KBB per Jenis Kayu
+              Rekap SKSHHK - KBS &amp; KBB per Jenis Kayu
             </span>
             <span className="ml-3 text-xs" style={{color:'var(--c-text3)'}}>
               Periode: {bulanLabel}{fil.customer ? ` · ${fil.customer}` : ''}{fil.kelompok_jenis ? ` · ${fil.kelompok_jenis}` : ''}
@@ -1328,7 +1328,7 @@ function RekapSKSHHK() {
                     {label:'No. SKSHHK', cols:1, align:'center'},
                     {label:'Kel. Jenis', cols:1, align:'center'},
                     {label:'Jenis Kayu', cols:1, align:'left'},
-                    {label:'KBS (Ø 20–29 cm)', cols:2, align:'center'},
+                    {label:'KBS (Ø 20-29 cm)', cols:2, align:'center'},
                     {label:'KBB (Ø ≥ 30 cm)',  cols:2, align:'center'},
                     {label:'Total',      cols:2, align:'center'},
                   ].map((h,i)=>(
@@ -1372,10 +1372,10 @@ function RekapSKSHHK() {
                         </span>
                       </td>
                       <td style={{padding:'5px 8px',borderRight:'1px solid var(--c-border)'}}>{r.jenis_kayu}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bks?'#2563eb':'var(--c-text3)'}}>{bks||'—'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bks?'#2563eb':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bks?fmtV4(vks):'—'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bkb?'#1d4ed8':'var(--c-text3)'}}>{bkb||'—'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bkb?'#1d4ed8':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bkb?fmtV4(vkb):'—'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',color:bks?'#2563eb':'var(--c-text3)'}}>{bks||'-'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bks?'#2563eb':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bks?fmtV4(vks):'-'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',color:bkb?'#1d4ed8':'var(--c-text3)'}}>{bkb||'-'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bkb?'#1d4ed8':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bkb?fmtV4(vkb):'-'}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',fontWeight:700}}>{tb}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',fontWeight:700,color:'var(--c-accent)'}}>{fmtV4(tv)}</td>
                     </tr>
@@ -1399,7 +1399,7 @@ function RekapSKSHHK() {
         )}
         {rows.length>0 && (
           <div className="px-5 py-2 text-xs" style={{color:'var(--c-text3)',borderTop:'1px solid var(--c-border)'}}>
-            KBS = Kayu Bulat Sedang (Ø 20–29 cm) &nbsp;·&nbsp; KBB = Kayu Bulat Besar (Ø ≥ 30 cm)
+            KBS = Kayu Bulat Sedang (Ø 20-29 cm) &nbsp;·&nbsp; KBB = Kayu Bulat Besar (Ø ≥ 30 cm)
           </div>
         )}
       </div>
@@ -1413,8 +1413,8 @@ function RekapSKSHHK() {
 // PENJUALAN STAPEL METER PANEL
 // ══════════════════════════════════════════════════════════
 function PenjualanStapelPanel({ canEdit }) {
-  const fmtV2   = n => n == null ? '—' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
-  const fmtTgl2 = s => { if (!s) return '—'; try { const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
+  const fmtV2   = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
+  const fmtTgl2 = s => { if (!s) return '-'; try { const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
 
   const [rows,      setRows]      = useState([])
   const [total,     setTotal]     = useState(0)
@@ -1584,7 +1584,7 @@ function PenjualanStapelPanel({ canEdit }) {
           <div>
             <label className="label">Customer / Pembeli</label>
             <select className="input w-full" value={form.id_customer || ''} onChange={e => handleCustStapel(e.target.value)}>
-              <option value="">— Pilih customer (opsional) —</option>
+              <option value="">- Pilih customer (opsional) -</option>
               {customers.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
@@ -1710,12 +1710,12 @@ function PenjualanStapelPanel({ canEdit }) {
               ) : rows.map(r => (
                 <tr key={r.id}>
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_skshhk}</td>
-                  <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.no_dkb || '—'}</td>
-                  <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.no_po || '—'}</td>
+                  <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.no_dkb || '-'}</td>
+                  <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.no_po || '-'}</td>
                   <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
-                  <td className="text-xs">{r.tujuan || '—'}</td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)', maxWidth:120 }}>{r.alamat || '—'}</td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi_bongkar || '—'}</td>
+                  <td className="text-xs">{r.tujuan || '-'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)', maxWidth:120 }}>{r.alamat || '-'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi_bongkar || '-'}</td>
                   <td className="text-xs font-medium">{r.jenis}</td>
                   <td className="num font-mono font-bold" style={{ color:'#22c55e' }}>{fmtV2(r.volume)}</td>
                   {canEdit && (
@@ -1891,7 +1891,7 @@ export default function PenjualanPage() {
         </div>
       </div>
 
-      {/* KPI — selalu tampil di atas kedua tab */}
+      {/* KPI - selalu tampil di atas kedua tab */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           { l:'Total Volume', v:fmtV(stats?.summary?.total_volume), sub:'m³ terjual', c:'var(--c-accent)', large:true },
@@ -1902,7 +1902,7 @@ export default function PenjualanPage() {
           <div key={l} className="card p-4">
             <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{color:'var(--c-text2)'}}>{l}</div>
             <div className="font-bold font-mono leading-tight"
-              style={{color:c,fontSize:large?'1.6rem':'1.3rem'}}>{v||'—'}</div>
+              style={{color:c,fontSize:large?'1.6rem':'1.3rem'}}>{v||'-'}</div>
             <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>{sub}</div>
           </div>
         ))}
@@ -2009,9 +2009,9 @@ export default function PenjualanPage() {
                       </div>
                     )}
                   </td>
-                  <td className="text-sm font-medium">{r.jenis||'—'}</td>
+                  <td className="text-sm font-medium">{r.jenis||'-'}</td>
                   <td className="font-mono text-xs">{r.no_skshhk}</td>
-                  <td className="font-mono text-xs" style={{color:'var(--c-text2)'}}>{r.no_dkb||'—'}</td>
+                  <td className="font-mono text-xs" style={{color:'var(--c-text2)'}}>{r.no_dkb||'-'}</td>
                   <td className="text-xs">{fmtTgl(r.tanggal_skshhk)}</td>
                   <td className="text-sm max-w-40 truncate">{r.pembeli}</td>
                   <td className="num">

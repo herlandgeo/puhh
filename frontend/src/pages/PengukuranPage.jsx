@@ -11,9 +11,9 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
 // ── Format helpers ────────────────────────────────────────
-const fmt  = (n, d=0) => n == null ? '—' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtV = (n)      => n == null ? '—' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtD = (n)      => n == null ? '—' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
+const fmt  = (n, d=0) => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
+const fmtV = (n)      => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+const fmtD = (n)      => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
 
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR = {
@@ -29,7 +29,7 @@ function BadgeKelDiam({ val }) {
   const c = KEL_DIAM_COLOR[val] || { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' }
   return (
     <span className="badge text-xs" style={{ background: c.bg, color: c.text, border:`1px solid ${c.border}` }}>
-      {val || '—'}
+      {val || '-'}
     </span>
   )
 }
@@ -113,14 +113,14 @@ function UploadModal({ onClose, onSuccess }) {
             style={{ background:'#fffbeb', border:'1px solid #fde68a' }}>
             <div className="text-xs font-bold" style={{ color:'#92400e' }}>⚡ Auto-generate saat upload:</div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{ color:'#78350f' }}>
-              <div>• <b>Kelompok Jenis</b> — dari nama jenis kayu</div>
-              <div>• <b>KBK</b> — diameter 10–19 cm</div>
-              <div>• <b>Volume</b> — dihitung otomatis jika kosong</div>
-              <div>• <b>KBS</b> — diameter 20–29 cm</div>
+              <div>• <b>Kelompok Jenis</b> - dari nama jenis kayu</div>
+              <div>• <b>KBK</b> - diameter 10-19 cm</div>
+              <div>• <b>Volume</b> - dihitung otomatis jika kosong</div>
+              <div>• <b>KBS</b> - diameter 20-29 cm</div>
               
-              <div>• <b>KB (40-49)</b> — diameter 40–49 cm</div>
-              <div>• <b>KB (50-59)</b> — diameter 50–59 cm</div>
-              <div>• <b>KB (60 Up)</b> — diameter ≥ 60 cm</div>
+              <div>• <b>KB (40-49)</b> - diameter 40-49 cm</div>
+              <div>• <b>KB (50-59)</b> - diameter 50-59 cm</div>
+              <div>• <b>KB (60 Up)</b> - diameter ≥ 60 cm</div>
             </div>
           </div>
 
@@ -290,7 +290,7 @@ function HapusBulkPanel({ onSuccess, onClose }) {
         <div className="flex items-center gap-2">
           <Trash2 size={14} style={{ color:'var(--c-danger)' }}/>
           <span className="font-semibold text-sm" style={{ color:'var(--c-danger)' }}>
-            Hapus Data Pengukuran — Input ID Batang
+            Hapus Data Pengukuran - Input ID Batang
           </span>
         </div>
         <button onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"
@@ -304,7 +304,7 @@ function HapusBulkPanel({ onSuccess, onClose }) {
           <label className="label">
             ID Batang
             <span className="font-normal ml-1" style={{ color:'var(--c-text3)' }}>
-              — ketik atau paste (pisah enter / koma), lalu klik Tambah
+              - ketik atau paste (pisah enter / koma), lalu klik Tambah
             </span>
           </label>
           <div className="flex gap-2 items-start">
@@ -461,7 +461,7 @@ function RekapPanel({ blokFilter }) {
         {mode === 'bulan' ? (
           <div className="flex items-center gap-2 flex-wrap">
             <select className="input w-auto text-sm" value={bulan} onChange={e => setBulan(e.target.value)}>
-              <option value="">— Semua Bulan —</option>
+              <option value="">- Semua Bulan -</option>
               {REKAP_BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
             </select>
           </div>
@@ -538,7 +538,7 @@ function RekapPanel({ blokFilter }) {
                     <td className="num font-mono">{fmtV(r.volume)}</td>
                     <td className="num font-mono">{fmtD(r.avg_diameter)}</td>
                     <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                      {totalB > 0 ? ((r.batang/totalB)*100).toFixed(1)+'%' : '—'}
+                      {totalB > 0 ? ((r.batang/totalB)*100).toFixed(1)+'%' : '-'}
                     </td>
                   </tr>
                 ))}
@@ -546,7 +546,7 @@ function RekapPanel({ blokFilter }) {
                   <td className="font-bold text-xs uppercase tracking-wide" style={{ color:'var(--c-text2)' }}>Total</td>
                   <td className="num font-mono font-bold">{fmt(totalB)}</td>
                   <td className="num font-mono font-bold">{fmtV(rows.reduce((a,r)=>a+Number(r.volume),0))}</td>
-                  <td className="num font-mono">—</td>
+                  <td className="num font-mono">-</td>
                   <td className="num font-mono">100%</td>
                 </tr>
               </>)
@@ -578,18 +578,18 @@ function RekapPanel({ blokFilter }) {
               ) : (() => {
                 const totalB = rekap.kel_diam.reduce((a,r) => a+Number(r.batang),0)
                 const RENTANG = {
-                  '10-19 cm':'10–19 cm','20-29 cm':'20–29 cm',
-                  '30-39 cm':'30–39 cm','40-49 cm':'40–49 cm',
-                  '50-59 cm':'50–59 cm','60 cm Up':'≥ 60 cm',
+                  '10-19 cm':'10-19 cm','20-29 cm':'20-29 cm',
+                  '30-39 cm':'30-39 cm','40-49 cm':'40-49 cm',
+                  '50-59 cm':'50-59 cm','60 cm Up':'≥ 60 cm',
                 }
                 return rekap.kel_diam.map(r => (
                   <tr key={r.kelompok_diameter}>
                     <td><BadgeKelDiam val={r.kelompok_diameter}/></td>
-                    <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{RENTANG[r.kelompok_diameter]||'—'}</td>
+                    <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{RENTANG[r.kelompok_diameter]||'-'}</td>
                     <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                     <td className="num font-mono">{fmtV(r.volume)}</td>
                     <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                      {totalB > 0 ? ((r.batang/totalB)*100).toFixed(1)+'%' : '—'}
+                      {totalB > 0 ? ((r.batang/totalB)*100).toFixed(1)+'%' : '-'}
                     </td>
                   </tr>
                 ))
@@ -695,7 +695,7 @@ function RekapPanel({ blokFilter }) {
                         <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                         <td className="num font-mono">{fmtV(r.volume)}</td>
                         <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                          {totalB > 0 ? ((r.batang / totalB) * 100).toFixed(1) + '%' : '—'}
+                          {totalB > 0 ? ((r.batang / totalB) * 100).toFixed(1) + '%' : '-'}
                         </td>
                       </tr>
                     ))}
@@ -742,7 +742,7 @@ function RekapPanel({ blokFilter }) {
                         <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                         <td className="num font-mono">{fmtV(r.volume)}</td>
                         <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                          {totalB > 0 ? ((r.batang / totalB) * 100).toFixed(1) + '%' : '—'}
+                          {totalB > 0 ? ((r.batang / totalB) * 100).toFixed(1) + '%' : '-'}
                         </td>
                       </tr>
                     ))}
@@ -981,16 +981,16 @@ function BukuUkurPanel({ canEdit }) {
                       {item.id_cari}
                     </td>
                     <td className="ctr"><LookupBadge ditemukan={item.ditemukan}/></td>
-                    <td className="text-xs">{item.data?.jenis || '—'}</td>
-                    <td className="text-xs font-mono">{item.data ? `${item.data.kode_blok || '—'} / ${item.data.petak || '—'}` : '—'}</td>
-                    <td className="num text-xs font-mono">{item.data?.volume_m3 ?? '—'}</td>
-                    <td className="num text-xs font-mono">{item.data?.diameter_rata_cm ?? '—'}</td>
+                    <td className="text-xs">{item.data?.jenis || '-'}</td>
+                    <td className="text-xs font-mono">{item.data ? `${item.data.kode_blok || '-'} / ${item.data.petak || '-'}` : '-'}</td>
+                    <td className="num text-xs font-mono">{item.data?.volume_m3 ?? '-'}</td>
+                    <td className="num text-xs font-mono">{item.data?.diameter_rata_cm ?? '-'}</td>
                     <td>
                       {item.data
                         ? item.data.status_lhp === 'SUDAH_LHP'
                           ? <span className="badge badge-teal text-xs">Sudah LHP</span>
                           : <span className="badge text-xs" style={{ background: '#fffbeb', color: '#854d0e', border: '1px solid #fde68a' }}>Belum LHP</span>
-                        : <span className="text-xs" style={{ color: 'var(--c-text3)' }}>—</span>}
+                        : <span className="text-xs" style={{ color: 'var(--c-text3)' }}>-</span>}
                     </td>
                     {canEdit && (
                       <td className="ctr">
@@ -1101,7 +1101,7 @@ function BukuUkurPanel({ canEdit }) {
           </div>
           <select className="input w-auto" value={filters.bulan}
             onChange={e => { setFilters(f => ({ ...f, bulan: e.target.value })); setPage(1) }}>
-            <option value="">— Semua Bulan —</option>
+            <option value="">- Semua Bulan -</option>
             {bukuUkurBulanOptions().map(o => (
               <option key={o.val} value={o.val}>{o.lbl}</option>
             ))}
@@ -1174,9 +1174,9 @@ function BukuUkurPanel({ canEdit }) {
                   <tr key={r.id}>
                     <td className="font-mono font-bold text-xs" style={{ color: 'var(--c-accent)' }}>{r.id_batang}</td>
                     <td className="font-mono text-xs">{r.no_buku_ukur}</td>
-                    <td className="text-xs font-mono" style={{ color: 'var(--c-text2)' }}>{r.tanggal || '—'}</td>
+                    <td className="text-xs font-mono" style={{ color: 'var(--c-text2)' }}>{r.tanggal || '-'}</td>
                     <td><StatusBadge v={r.status}/></td>
-                    <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                    <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                     {canEdit && (
                       <td className="ctr">
                         <div className="flex gap-1 justify-center">
@@ -1531,7 +1531,7 @@ function StapelMeterPanel({ canEdit }) {
                 </td></tr>
               ) : rows.map(r => (
                 <tr key={r.id}>
-                  <td className="font-mono text-xs">{r.tanggal || '—'}</td>
+                  <td className="font-mono text-xs">{r.tanggal || '-'}</td>
                   <td className="font-medium text-xs">{r.jenis}</td>
                   <td className="num font-mono text-xs">{fmtD(r.panjang)}</td>
                   <td className="num font-mono text-xs">{fmtD(r.lebar)}</td>
@@ -1539,7 +1539,7 @@ function StapelMeterPanel({ canEdit }) {
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(r.volume_sm)}</td>
                   <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.konversi}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV(r.volume_konversi)}</td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
@@ -1697,7 +1697,7 @@ export default function PengukuranPage() {
             DATA PENGUKURAN
           </h1>
           <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-            LHC — Laporan Hasil Cruising · Upload CSV · Auto-generate kelompok
+            LHC - Laporan Hasil Cruising · Upload CSV · Auto-generate kelompok
           </p>
         </div>
         <div className="flex gap-2 flex-shrink-0">
@@ -1830,7 +1830,7 @@ export default function PengukuranPage() {
                 {opts.tahun.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
 
-              {/* Quick: Bulan — aktif hanya saat tahun dipilih */}
+              {/* Quick: Bulan - aktif hanya saat tahun dipilih */}
               <select className="input w-auto" value={quickBulan}
                 disabled={!quickTahun}
                 onChange={e => {
@@ -1864,7 +1864,7 @@ export default function PengukuranPage() {
               {(filters.tgl_dari || filters.tgl_sampai) && (
                 <span className="badge badge-teal text-xs flex items-center gap-1">
                   <Calendar size={10}/>
-                  {filters.tgl_dari || '…'} — {filters.tgl_sampai || '…'}
+                  {filters.tgl_dari || '…'} - {filters.tgl_sampai || '…'}
                   <button className="ml-1 opacity-70 hover:opacity-100"
                     onClick={() => { setFilters(f=>({...f,tgl_dari:'',tgl_sampai:''})); setQuickTahun(''); setQuickBulan(''); setPage(1) }}>
                     <X size={10}/>
@@ -1934,14 +1934,14 @@ export default function PengukuranPage() {
                   ) : data.map(row => (
                     <tr key={row.id}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{row.id_kayu}</td>
-                      <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_pengukuran || '—'}</td>
+                      <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_pengukuran || '-'}</td>
                       <td className="text-xs" style={{ color:'var(--c-text2)' }}>
                         {(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}
                       </td>
                       <td className="font-mono">{row.petak}</td>
                       <td className="font-medium text-xs">{row.jenis}</td>
                       <td><BadgeKelompok val={row.kelompok_jenis}/></td>
-                      <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_barcode||'—'}</td>
+                      <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_barcode||'-'}</td>
                       <td className="num font-mono">{row.no_pohon}</td>
                       <td className="num font-mono">{fmtD(row.panjang_m)}</td>
                       <td className="num font-mono">{fmtD(row.diameter_pangkal_cm)}</td>
@@ -1949,10 +1949,10 @@ export default function PengukuranPage() {
                       <td className="num font-mono font-bold">{fmtD(row.diameter_rata_cm)}</td>
                       <td className="num font-mono">{fmtV(row.volume_m3)}</td>
                       <td><BadgeKelDiam val={row.kelompok_diameter}/></td>
-                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.gr != null ? fmtV(row.gr) : '—'}</td>
-                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.pct_gr != null ? fmtD(row.pct_gr)+'%' : '—'}</td>
-                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.vol_gr != null ? fmtV(row.vol_gr) : '—'}</td>
-                      <td className="text-xs" style={{ color:'var(--c-text2)' }}>{row.keterangan||'—'}</td>
+                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.gr != null ? fmtV(row.gr) : '-'}</td>
+                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.pct_gr != null ? fmtD(row.pct_gr)+'%' : '-'}</td>
+                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.vol_gr != null ? fmtV(row.vol_gr) : '-'}</td>
+                      <td className="text-xs" style={{ color:'var(--c-text2)' }}>{row.keterangan||'-'}</td>
                       {hasRole('operator') && (
                         <td className="ctr">
                           <button onClick={() => doDelete(row.id)} className="btn btn-danger btn-sm px-2">

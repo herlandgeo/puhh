@@ -280,7 +280,7 @@ def buat_rekap_xlsx(tahun: int, bulan: int,
 
     # ── Part II: Rekapitulasi per (asal, pembeli) ─────────────────────
     if p2_data_start_orig is None:
-        # Tidak ada Part II di template — skip
+        # Tidak ada Part II di template - skip
         buf = io.BytesIO(); wb.save(buf); buf.seek(0); return buf.read()
 
     # Sesuaikan posisi Part II dengan baris yang diinsert di Part I

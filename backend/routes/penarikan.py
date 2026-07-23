@@ -1,6 +1,6 @@
 """
 routes/penarikan.py
-Penarikan Kayu — pencatatan penarikan kayu dari petak LHC
+Penarikan Kayu - pencatatan penarikan kayu dari petak LHC
 """
 import io
 import json
@@ -215,7 +215,7 @@ def delete_penarikan(id_rec):
 
 def _resolve_batang(id_input):
     """Cari batang di t_lhp_batang by id_kayu ATAU id_barcode. Return dict/None.
-    Kontraktor diambil dari data pengukuran (t_lhc_pengukuran) — di t_lhp_batang
+    Kontraktor diambil dari data pengukuran (t_lhc_pengukuran) - di t_lhp_batang
     kolomnya kosong. Utama via sumber_pengukuran_id, fallback cocok barcode."""
     return query(r"""
         SELECT l.id_kayu, l.id_barcode, l.kelompok_jenis, l.jenis,

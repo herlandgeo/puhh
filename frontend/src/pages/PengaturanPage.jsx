@@ -81,7 +81,7 @@ export default function PengaturanPage() {
         return
       }
       if (repoResp.status === 403) {
-        toast.error('GitHub API rate limit atau akses ditolak — coba lagi nanti', { duration: 5000 })
+        toast.error('GitHub API rate limit atau akses ditolak - coba lagi nanti', { duration: 5000 })
         return
       }
 
@@ -103,10 +103,10 @@ export default function PengaturanPage() {
       if (isNewer(latestTag, CURRENT_VERSION)) {
         localStorage.removeItem('sipuhh_update_cache')
         localStorage.removeItem('sipuhh_update_dismissed')
-        toast.success(`Update tersedia: ${latestTag} — banner muncul setelah reload`, { duration: 4000 })
+        toast.success(`Update tersedia: ${latestTag} - banner muncul setelah reload`, { duration: 4000 })
         setTimeout(() => window.location.reload(), 2500)
       } else {
-        toast.success(`Sudah versi terbaru — GitHub: ${latestTag} | App: v${CURRENT_VERSION}`, { duration: 5000 })
+        toast.success(`Sudah versi terbaru - GitHub: ${latestTag} | App: v${CURRENT_VERSION}`, { duration: 5000 })
       }
     } catch (e) {
       toast.error(`Gagal cek update: ${e.message}`)
@@ -146,7 +146,7 @@ export default function PengaturanPage() {
         <div className="card p-4 space-y-3">
           <div className="flex items-center gap-2 font-semibold text-sm">
             <Github size={15} className="text-slate-400" />
-            Update Otomatis — GitHub Releases
+            Update Otomatis - GitHub Releases
           </div>
           <p className="text-xs text-[var(--c-text2)] leading-relaxed">
             Isi dengan nama repo GitHub (format: <code className="bg-[var(--c-surface2)] px-1 rounded">owner/repo</code>).

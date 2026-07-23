@@ -2,8 +2,8 @@
  * TemplateEditorModals.jsx
  * WYSIWYG editor modals untuk template laporan PUHH
  *
- * ExcelEditorModal  — untuk template .xlsx menggunakan SheetJS + grid editor
- * WordEditorModal   — untuk template .docx menggunakan TipTap rich-text editor
+ * ExcelEditorModal  - untuk template .xlsx menggunakan SheetJS + grid editor
+ * WordEditorModal   - untuk template .docx menggunakan TipTap rich-text editor
  */
 
 import { useEffect, useState, useRef, useCallback } from 'react'
@@ -97,7 +97,7 @@ function ModalShell({ title, subtitle, tipe, onClose, children, saving, loading 
             </button>
           </div>
         </div>
-        {/* Error banner — selalu terlihat, di luar area scroll */}
+        {/* Error banner - selalu terlihat, di luar area scroll */}
         {error && (
           <div className="flex items-start gap-2 px-4 py-2.5 flex-shrink-0 text-sm font-medium"
             style={{ background: '#b91c1c', color: '#fff', borderBottom: '1px solid #991b1b' }}>
@@ -198,18 +198,18 @@ const _TEMPLATE_VARS = {
       { name: 'total_volume',        desc: 'Total Volume (m³)' },
     ]},
     { group: 'Kelas Diameter', items: [
-      { name: 'kbk_btg',             desc: 'KBK ≤19 cm — Batang' },
-      { name: 'kbk_vol',             desc: 'KBK ≤19 cm — m³' },
-      { name: 'kbs_btg',             desc: 'KBS 20–29 cm — Batang' },
-      { name: 'kbs_vol',             desc: 'KBS 20–29 cm — m³' },
-      { name: 'kb30_btg',            desc: 'KB30 30–39 cm — Batang' },
-      { name: 'kb30_vol',            desc: 'KB30 30–39 cm — m³' },
-      { name: 'kb40_btg',            desc: 'KB40 40–49 cm — Batang' },
-      { name: 'kb40_vol',            desc: 'KB40 40–49 cm — m³' },
-      { name: 'kb50_btg',            desc: 'KB50 50–59 cm — Batang' },
-      { name: 'kb50_vol',            desc: 'KB50 50–59 cm — m³' },
-      { name: 'kb60_btg',            desc: 'KB60 ≥60 cm — Batang' },
-      { name: 'kb60_vol',            desc: 'KB60 ≥60 cm — m³' },
+      { name: 'kbk_btg',             desc: 'KBK ≤19 cm - Batang' },
+      { name: 'kbk_vol',             desc: 'KBK ≤19 cm - m³' },
+      { name: 'kbs_btg',             desc: 'KBS 20-29 cm - Batang' },
+      { name: 'kbs_vol',             desc: 'KBS 20-29 cm - m³' },
+      { name: 'kb30_btg',            desc: 'KB30 30-39 cm - Batang' },
+      { name: 'kb30_vol',            desc: 'KB30 30-39 cm - m³' },
+      { name: 'kb40_btg',            desc: 'KB40 40-49 cm - Batang' },
+      { name: 'kb40_vol',            desc: 'KB40 40-49 cm - m³' },
+      { name: 'kb50_btg',            desc: 'KB50 50-59 cm - Batang' },
+      { name: 'kb50_vol',            desc: 'KB50 50-59 cm - m³' },
+      { name: 'kb60_btg',            desc: 'KB60 ≥60 cm - Batang' },
+      { name: 'kb60_vol',            desc: 'KB60 ≥60 cm - m³' },
     ]},
   ],
   lmkb: [
@@ -239,16 +239,16 @@ const _TEMPLATE_VARS = {
   ],
 }
 
-// ── Template presets — data benih saat "Buat Template" ───────
+// ── Template presets - data benih saat "Buat Template" ───────
 const _PRESETS = [
   {
     id: 'lampiran_bapb',
     label: 'Lampiran BAPB (9 kolom)',
     cols: 9,
     data: [
-      ['DAFTAR KAYU BULAT — BATANG PER BATANG','','','','','','','',''],
+      ['DAFTAR KAYU BULAT - BATANG PER BATANG','','','','','','','',''],
       ['Lampiran Berita Acara No. {{ nomor_ba }}','','','','','','','',''],
-      ['{{ tanggal_ba }} — TPK: {{ nama_tpk }}','','','','','','','',''],
+      ['{{ tanggal_ba }} - TPK: {{ nama_tpk }}','','','','','','','',''],
       ['','','','','','','','',''],
       ['No.','ID Barcode','Jenis Kayu','Panjang (m)','Ø Pangkal (cm)','Ø Ujung (cm)','Ø Rata (cm)','Volume (m³)','Keterangan'],
     ],
@@ -266,7 +266,7 @@ const _PRESETS = [
     label: 'Rekap Penjualan (header)',
     cols: 5,
     data: [
-      ['PT. ITCI KARTIKA UTAMA — TPK HUTAN KM 88','','','',''],
+      ['PT. ITCI KARTIKA UTAMA - TPK HUTAN KM 88','','','',''],
       ['REKAPITULASI PENJUALAN KAYU BULAT','','','',''],
       ['Customer :  {{ nama_pembeli }}','','','',''],
       ['Tujuan  :  {{ tujuan_skshhk }}','','','',''],
@@ -510,7 +510,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
         setError('Gagal memuat file template: ' + (e.message || e))
       } finally {
         setLoading(false)
-        // Tandai bahwa load awal sudah selesai — perubahan sheets setelah ini dianggap user edit
+        // Tandai bahwa load awal sudah selesai - perubahan sheets setelah ini dianggap user edit
         setTimeout(() => { loadedRef.current = true }, 0)
       }
     }
@@ -565,7 +565,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
 
   // Label range seleksi untuk formula bar (A1 atau A1:C3)
   const selRangeLabel = () => {
-    if (!selCell) return '—'
+    if (!selCell) return '-'
     if (!selEnd || (selEnd.r === selCell.r && selEnd.c === selCell.c))
       return _cellAddr(selCell.r, selCell.c)
     const rng = getSelRange()
@@ -785,7 +785,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   const handleSave = async () => {
     if (loading) return  // jangan simpan saat file masih loading
     if (sheets.length === 0) {
-      setError('Template belum selesai dimuat — tunggu sebentar lalu coba lagi')
+      setError('Template belum selesai dimuat - tunggu sebentar lalu coba lagi')
       return
     }
     setSaving(true); setError(null)
@@ -798,7 +798,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
         const rows = s.data.length
         const cols = s.data[0]?.length || 0
 
-        // Build the AOA — formulas as {f:...} objects
+        // Build the AOA - formulas as {f:...} objects
         const aoa = s.data.map(row =>
           row.map(v => (typeof v === 'string' && v.startsWith('=')) ? { f: v.slice(1) } : v)
         )
@@ -812,7 +812,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
             const style = _buildXlsxStyle(meta)
 
             if (!ws[addr]) {
-              // Blank cell — create only if it carries real styling
+              // Blank cell - create only if it carries real styling
               const hasStyle = meta.b || meta.i || meta.bg
                 || meta.bl || meta.br || meta.bt || meta.bb
                 || meta.a !== 'left' || meta.font !== 'Calibri' || meta.size !== 10
@@ -849,13 +849,13 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
       setIsDirty(false)
       setSavedOk(true)
       onSaved(data.pesan || 'Template berhasil disimpan')
-      // Modal TIDAK ditutup otomatis — user bisa lanjut edit atau tutup sendiri
+      // Modal TIDAK ditutup otomatis - user bisa lanjut edit atau tutup sendiri
     } catch (e) {
       const status = e.response?.status
       const msg    = e.response?.data?.error || e.message || 'Error tidak diketahui'
       let detail   = status ? `[HTTP ${status}] ${msg}` : msg
-      if (status === 403) detail = `[403] Tidak punya izin — hanya Superadmin yang bisa menyimpan template`
-      if (status === 401) detail = `[401] Sesi habis — silakan login ulang`
+      if (status === 403) detail = `[403] Tidak punya izin - hanya Superadmin yang bisa menyimpan template`
+      if (status === 401) detail = `[401] Sesi habis - silakan login ulang`
       console.error('Template save error:', e)
       setError('Gagal menyimpan: ' + detail)
     } finally { setSaving(false) }
@@ -878,7 +878,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   return (
     <ModalShell
       title={`✏ Edit Template: ${file.label}`}
-      subtitle={`${file.nama_file} — ${file.ada ? 'Edit & simpan ke server' : 'File baru'}`}
+      subtitle={`${file.nama_file} - ${file.ada ? 'Edit & simpan ke server' : 'File baru'}`}
       tipe="xlsx" onClose={onClose} saving={saving} loading={loading} onSave={handleSave}
       isDirty={isDirty} savedOk={savedOk} error={error} onClearError={() => setError(null)}
     >
@@ -1083,7 +1083,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
             <button
               onClick={mergeCells}
               disabled={!selEnd}
-              title="Gabungkan sel yang dipilih — pilih range dengan Shift+Klik dulu"
+              title="Gabungkan sel yang dipilih - pilih range dengan Shift+Klik dulu"
               style={{ ...tbBtn(false, !selEnd), background: selEnd ? '#dbeafe' : undefined,
                 color: selEnd ? '#1d4ed8' : undefined }}>
               ⊞ Gabung
@@ -1144,7 +1144,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
                   </div>
 
                   {/* Preset format angka */}
-                  <div className="text-xs mb-1 font-medium" style={{ color:'var(--c-text2)' }}>Format Angka — Preset:</div>
+                  <div className="text-xs mb-1 font-medium" style={{ color:'var(--c-text2)' }}>Format Angka - Preset:</div>
                   {[
                     ['',           'Umum (General)'],
                     ['@',          'Teks'],
@@ -1332,7 +1332,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
                 <tbody>
                   {cur.data.map((row, ri) => (
                     <tr key={ri}>
-                      {/* Row number — klik untuk pilih seluruh baris */}
+                      {/* Row number - klik untuk pilih seluruh baris */}
                       <td
                         onClick={e => {
                           const newSel = {r:ri, c:0}
@@ -1694,13 +1694,13 @@ export function WordEditorModal({ file, onClose, onSaved }) {
       setIsDirty(false)
       setSavedOk(true)
       onSaved(data.pesan || 'Template berhasil disimpan')
-      // Modal TIDAK ditutup otomatis — user bisa lanjut edit atau tutup sendiri
+      // Modal TIDAK ditutup otomatis - user bisa lanjut edit atau tutup sendiri
     } catch (e) {
       const status = e.response?.status
       const msg    = e.response?.data?.error || e.message || 'Error tidak diketahui'
       let detail   = status ? `[HTTP ${status}] ${msg}` : msg
-      if (status === 403) detail = `[403] Tidak punya izin — hanya Superadmin yang bisa menyimpan template`
-      if (status === 401) detail = `[401] Sesi habis — silakan login ulang`
+      if (status === 403) detail = `[403] Tidak punya izin - hanya Superadmin yang bisa menyimpan template`
+      if (status === 401) detail = `[401] Sesi habis - silakan login ulang`
       setError('Gagal menyimpan: ' + detail)
     } finally {
       setSaving(false)
@@ -1721,7 +1721,7 @@ export function WordEditorModal({ file, onClose, onSaved }) {
   return (
     <ModalShell
       title={`✏ Edit Template: ${file.label}`}
-      subtitle={`File: ${file.nama_file} — ${file.tipe === 'docx' ? 'Word Document (.docx)' : ''}`}
+      subtitle={`File: ${file.nama_file} - ${file.tipe === 'docx' ? 'Word Document (.docx)' : ''}`}
       tipe="docx"
       onClose={onClose}
       saving={saving}

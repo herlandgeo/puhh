@@ -1,5 +1,5 @@
 /**
- * LandingSettingsPage — Superadmin manages landing page photo & audio
+ * LandingSettingsPage - Superadmin manages landing page photo & audio
  */
 import { useState, useEffect, useRef } from 'react'
 import { Upload, Music, Image, RefreshCw, CheckCircle2, X, Volume2, VolumeX, Eye } from 'lucide-react'
@@ -136,7 +136,7 @@ export default function LandingSettingsPage() {
             <div className="text-sm font-medium" style={{ color: 'var(--c-text)' }}>
               {photoFile ? photoFile.name : 'Klik untuk pilih foto background'}
             </div>
-            <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>JPG, PNG, WebP — disarankan 1920×1080px</div>
+            <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>JPG, PNG, WebP - disarankan 1920×1080px</div>
           </div>
 
           <button onClick={uploadPhoto} disabled={!photoFile || uploading.photo}
@@ -185,7 +185,7 @@ export default function LandingSettingsPage() {
           <div className="p-3 rounded-xl text-xs space-y-1"
             style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' }}>
             <div className="font-bold">Lagu yang dikonfigurasi:</div>
-            <div>🎵 Backstreet Boys — Shape Of My Heart</div>
+            <div>🎵 Backstreet Boys - Shape Of My Heart</div>
             <div style={{ color: '#3b82f6', opacity: 0.8 }}>Upload file MP3 dari koleksi lokal Anda</div>
           </div>
 

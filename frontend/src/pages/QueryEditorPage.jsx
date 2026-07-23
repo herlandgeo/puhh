@@ -1,5 +1,5 @@
 /**
- * QueryEditorPage — Superadmin only SQL editor
+ * QueryEditorPage - Superadmin only SQL editor
  */
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -10,7 +10,7 @@ import {
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 
-const fmt = (n) => n == null ? '—' : Number(n).toLocaleString('id-ID')
+const fmt = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID')
 
 /* ── Table Browser (sidebar) ──────────────────────────────── */
 function TableBrowser({ tables, onSelect }) {
@@ -73,7 +73,7 @@ function ResultTable({ rows, count, elapsed }) {
     <div className="flex flex-col items-center justify-center py-12 text-sm"
       style={{ color: 'var(--c-text2)' }}>
       <Database size={28} className="mb-2" style={{ color: 'var(--c-text3)' }}/>
-      Query sukses — tidak ada data dikembalikan
+      Query sukses - tidak ada data dikembalikan
     </div>
   )
 

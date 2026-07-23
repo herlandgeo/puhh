@@ -1,5 +1,5 @@
 /**
- * UserPage.jsx — Manajemen User (admin+ view, superadmin CRUD)
+ * UserPage.jsx - Manajemen User (admin+ view, superadmin CRUD)
  * Tabs: Pengguna | Hak Akses
  */
 import { useState, useEffect } from 'react'
@@ -66,7 +66,7 @@ const PERMISSIONS = [
 
 /* ─── Helpers ────────────────────────────────────────────── */
 function timeAgo(dateStr) {
-  if (!dateStr) return '—'
+  if (!dateStr) return '-'
   const diff = Date.now() - new Date(dateStr).getTime()
   const min  = Math.floor(diff / 60000)
   if (min < 2)   return 'Baru saja'
@@ -244,7 +244,7 @@ function PasswordForm({ user, onClose }) {
     <div className="card p-5" style={{ border:'2px solid var(--c-warn)', borderRadius:12 }}>
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-display font-bold text-base flex items-center gap-2" style={{ color:'var(--c-warn)' }}>
-          <Key size={15}/> Reset Password — <span className="font-mono">{user.username}</span>
+          <Key size={15}/> Reset Password - <span className="font-mono">{user.username}</span>
         </h3>
         <button onClick={onClose} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-text2)' }}>✕</button>
       </div>
@@ -289,7 +289,7 @@ function TabHakAkses() {
         throw new Error('empty')
       }
     } catch {
-      // Fallback static — migration belum dijalankan atau API tidak tersedia
+      // Fallback static - migration belum dijalankan atau API tidak tersedia
       const staticPerms = PERMISSIONS.flatMap(({ group, rows }) =>
         rows.map((r, i) => ({
           feature_key:   group.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '_' + i,
@@ -407,13 +407,13 @@ function TabHakAkses() {
         {isStatic && isSuper && (
           <div className="px-4 py-2.5 text-xs flex items-center gap-2 font-medium"
             style={{ background: 'var(--c-warn-bg)', color: 'var(--c-warn)', borderBottom: '1px solid var(--c-warn)' }}>
-            <AlertCircle size={12}/> Mode baca saja — jalankan <code className="font-mono">flask db upgrade</code> (migrasi 0008) lalu muat ulang untuk mengaktifkan toggle
+            <AlertCircle size={12}/> Mode baca saja - jalankan <code className="font-mono">flask db upgrade</code> (migrasi 0008) lalu muat ulang untuk mengaktifkan toggle
           </div>
         )}
         {!isStatic && isSuper && (
           <div className="px-4 py-2.5 text-xs flex items-center gap-2 font-medium"
             style={{ background: 'var(--c-accent3)', color: 'var(--c-accent)', borderBottom: '1px solid var(--c-accent2)' }}>
-            <Shield size={12}/> Mode Superadmin — klik centang untuk ubah hak akses per role
+            <Shield size={12}/> Mode Superadmin - klik centang untuk ubah hak akses per role
           </div>
         )}
         <div className="overflow-x-auto">
@@ -698,7 +698,7 @@ export default function UserPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.jabatan || '—'}</td>
+                    <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.jabatan || '-'}</td>
                     <td><RoleBadge role={r.role}/></td>
                     <td>
                       <span className={`badge text-xs ${r.status === 'Aktif' ? 'badge-green' : ''}`}

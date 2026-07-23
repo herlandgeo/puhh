@@ -1,15 +1,15 @@
 """
-routes/template.py — Manajemen Template & Konfigurasi Laporan SIPUHH v2
+routes/template.py - Manajemen Template & Konfigurasi Laporan SIPUHH v2
 
-GET  /api/template/files                     — daftar semua template
-GET  /api/template/files/<key>/download      — download file template
-POST /api/template/files/<key>/upload        — upload/replace file template
-POST /api/template/files/<key>/generate      — generate template dasar baru
-GET  /api/template/config                    — semua konfigurasi laporan
-PUT  /api/template/config                    — update konfigurasi laporan
-GET  /api/template/email-config              — SMTP config
-PUT  /api/template/email-config              — update SMTP config
-POST /api/template/email-config/test         — test kirim email
+GET  /api/template/files                     - daftar semua template
+GET  /api/template/files/<key>/download      - download file template
+POST /api/template/files/<key>/upload        - upload/replace file template
+POST /api/template/files/<key>/generate      - generate template dasar baru
+GET  /api/template/config                    - semua konfigurasi laporan
+PUT  /api/template/config                    - update konfigurasi laporan
+GET  /api/template/email-config              - SMTP config
+PUT  /api/template/email-config              - update SMTP config
+POST /api/template/email-config/test         - test kirim email
 """
 
 import io
@@ -61,7 +61,7 @@ MANAGED_FILES = {
         "tipe":       "docx",
         "jenis":      "BAP",
         "mode":       "hybrid",
-        "keterangan": "Template Word BAP BASTK — edit di Word lalu upload. Fallback ke kode jika belum ada file.",
+        "keterangan": "Template Word BAP BASTK - edit di Word lalu upload. Fallback ke kode jika belum ada file.",
         "form_no":    "ITCI.FRM.PUH.01.09.00",
         "generator":  "bap_bastk",
     },
@@ -70,7 +70,7 @@ MANAGED_FILES = {
         "tipe":       "docx",
         "jenis":      "BAP",
         "mode":       "hybrid",
-        "keterangan": "Template Word BAP BAPB — edit di Word lalu upload. Fallback ke kode jika belum ada file.",
+        "keterangan": "Template Word BAP BAPB - edit di Word lalu upload. Fallback ke kode jika belum ada file.",
         "form_no":    "ITCI.FRM.PUH.01.10.00",
         "generator":  "bap_bapb",
     },
@@ -79,7 +79,7 @@ MANAGED_FILES = {
         "tipe":       "xlsx",
         "jenis":      "BAP",
         "mode":       "hybrid",
-        "keterangan": "Template Excel Lampiran BAPB — edit di Excel lalu upload. Fallback ke kode jika belum ada file.",
+        "keterangan": "Template Excel Lampiran BAPB - edit di Excel lalu upload. Fallback ke kode jika belum ada file.",
         "form_no":    "ITCI.FRM.PUH.01.10.00",
         "generator":  "lampiran_bapb",
     },
@@ -90,7 +90,7 @@ MANAGED_FILES = {
         "tipe":       "xlsx",
         "jenis":      "Rekap",
         "mode":       "hybrid",
-        "keterangan": "Template Excel Rekap Penjualan — edit styling di Excel lalu upload. Fallback ke kode jika belum ada file.",
+        "keterangan": "Template Excel Rekap Penjualan - edit styling di Excel lalu upload. Fallback ke kode jika belum ada file.",
         "generator":  "rekap_penjualan",
     },
     "rekap/Rekap_SKSHHK.docx": {
@@ -98,7 +98,7 @@ MANAGED_FILES = {
         "tipe":       "docx",
         "jenis":      "Rekap",
         "mode":       "hybrid",
-        "keterangan": "Template Word Rekap SKSHHK — edit di Word lalu upload. Fallback ke kode jika belum ada file.",
+        "keterangan": "Template Word Rekap SKSHHK - edit di Word lalu upload. Fallback ke kode jika belum ada file.",
         "generator":  "rekap_skshhk",
     },
 }
@@ -171,7 +171,7 @@ def download_file(nama):
         download_name=full.name,
         mimetype=MIME_MAP.get(full.suffix.lower(), "application/octet-stream"),
     )
-    # Pastikan browser/proxy tidak cache file template — selalu ambil versi terbaru
+    # Pastikan browser/proxy tidak cache file template - selalu ambil versi terbaru
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     resp.headers["Pragma"] = "no-cache"
     resp.headers["Expires"] = "0"
@@ -277,7 +277,7 @@ def upload_file(nama):
 
     msg = f"Template '{target.name}' berhasil diperbarui"
     if convert_stats and (convert_stats['paragraphs'] or convert_stats['cells'] or convert_stats['loop_rows']):
-        msg += (f" — marker dikonversi: {convert_stats['paragraphs']} paragraf, "
+        msg += (f" - marker dikonversi: {convert_stats['paragraphs']} paragraf, "
                 f"{convert_stats['cells']} sel, {convert_stats['loop_rows']} baris loop")
     return jsonify({
         "ok": True, "key": key, "nama": target.name,
@@ -307,7 +307,7 @@ def convert_markers_endpoint(nama):
         return jsonify({
             "ok": True,
             "key": key,
-            "pesan": (f"Konversi selesai — {stats['paragraphs']} paragraf, "
+            "pesan": (f"Konversi selesai - {stats['paragraphs']} paragraf, "
                       f"{stats['cells']} sel, {stats['loop_rows']} baris loop"),
             "stats": stats,
         })
@@ -381,7 +381,7 @@ def read_html(nama):
             result = mammoth.convert_to_html(f)
         return jsonify({"ada": True, "html": result.value})
     except ImportError:
-        # mammoth tidak tersedia — kembalikan placeholder
+        # mammoth tidak tersedia - kembalikan placeholder
         return jsonify({"ada": True, "html": "<p>Konversi docx→HTML memerlukan mammoth. Silakan edit langsung.</p>"})
     except Exception as e:
         return jsonify({"error": f"Gagal membaca template: {e}"}), 500
@@ -501,13 +501,13 @@ def test_email():
         from email.mime.text import MIMEText
 
         msg = MIMEMultipart("mixed")
-        msg["Subject"] = "Test Email — SIPUHH v2"
+        msg["Subject"] = "Test Email - SIPUHH v2"
         msg["From"]    = f"{cfg['from_name']} <{cfg['from_email']}>"
         msg["To"]      = to_email
         msg.attach(MIMEText(
             "<html><body><p>Ini adalah <b>email test</b> dari sistem SIPUHH v2.</p>"
             "<p>Konfigurasi SMTP berhasil dan email dapat terkirim.</p>"
-            "<p style='color:#64748b;font-size:12px'>— PT. ITCI Kartika Utama</p>"
+            "<p style='color:#64748b;font-size:12px'>- PT. ITCI Kartika Utama</p>"
             "</body></html>", "html", "utf-8"
         ))
 
@@ -526,7 +526,7 @@ def test_email():
         return jsonify({"ok": True, "pesan": f"Email test berhasil dikirim ke {to_email}"})
 
     except smtplib.SMTPAuthenticationError:
-        return jsonify({"error": "Autentikasi gagal — cek username/password SMTP"}), 502
+        return jsonify({"error": "Autentikasi gagal - cek username/password SMTP"}), 502
     except smtplib.SMTPConnectError:
         return jsonify({"error": f"Tidak dapat terhubung ke {cfg['smtp_host']}:{cfg['smtp_port']}"}), 502
     except Exception as e:
@@ -534,7 +534,7 @@ def test_email():
 
 
 # ══════════════════════════════════════════════════════════
-# STYLE EDITOR — GET / PUT style per template
+# STYLE EDITOR - GET / PUT style per template
 # ══════════════════════════════════════════════════════════
 
 import json as _json
@@ -608,10 +608,10 @@ def get_content(doc_type):
 
 
 # ══════════════════════════════════════════════════════════
-# VARIABLE METADATA & PREVIEW — untuk Variable Builder UI
+# VARIABLE METADATA & PREVIEW - untuk Variable Builder UI
 # ══════════════════════════════════════════════════════════
 
-# Metadata variabel BAP (BASTK/BAPB) — kategori, tag, deskripsi
+# Metadata variabel BAP (BASTK/BAPB) - kategori, tag, deskripsi
 VAR_METADATA_BAP = [
     # (kategori, tag, desc, contoh)
     ('Tanggal', 'tanggal_text',  'Tanggal bhs Indonesia',            '10 April 2026'),
@@ -787,7 +787,7 @@ def variables_preview():
     Cek data real: ambil BA terbaru (atau dengan no_ba=?), bangun context,
     return nilai semua variabel. Untuk validasi "data tersedia?" di UI.
     Query param:
-      no_ba=<no>   — opsional, default ambil BA terbaru
+      no_ba=<no>   - opsional, default ambil BA terbaru
     """
     no_ba = request.args.get('no_ba', '').strip()
     if no_ba:

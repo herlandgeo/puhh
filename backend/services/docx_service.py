@@ -360,7 +360,7 @@ _COL_W          = [0.7, 3.8, 0.8, 1.7, 1.7, 1.7, 1.7, 1.7, 2.1]  # total 16cm
 
 
 def _terbilang(n: int) -> str:
-    """Angka ke kata Indonesia (0–999.999)."""
+    """Angka ke kata Indonesia (0-999.999)."""
     n   = int(n)
     sat = ['','satu','dua','tiga','empat','lima','enam',
            'tujuh','delapan','sembilan','sepuluh','sebelas']
@@ -505,7 +505,7 @@ def _add_diam_table(doc, batang_list: list):
         rp.cells[1].merge(rm.cells[1])
         return tc, tv
 
-    # ── Helper: satu baris m³ saja — untuk NON BPB (ada data) ───────
+    # ── Helper: satu baris m³ saja - untuk NON BPB (ada data) ───────
     def _row_m3(no_s, label, d, bold=False):
         cnt, vol = d['cnt'], d['vol']
         tv   = sum(vol)
@@ -519,7 +519,7 @@ def _add_diam_table(doc, batang_list: list):
             _cs(rm.cells[ci], bold=bold, size=9, align=al)
         return sum(cnt), tv
 
-    # ── Helper: baris tunggal kosong (NON BPB) — hanya m³, tanpa pcs ──
+    # ── Helper: baris tunggal kosong (NON BPB) - hanya m³, tanpa pcs ──
     def _row1_empty(no_s, label, bold=False):
         r = tbl.add_row()
         for ci in range(9):
@@ -570,7 +570,7 @@ def _add_diam_table(doc, batang_list: list):
         _row1_empty('1', 'Kel. Rimba Campuran')
         _row1_empty('',  'Total', bold=True)
 
-    # ── Total Keseluruhan (volume m³ saja) — BPB + NBPB ────
+    # ── Total Keseluruhan (volume m³ saja) - BPB + NBPB ────
     all_vol = [t_bpb_vol[i] + t_nbpb_vol[i] for i in range(5)]
     t_all_v = sum(all_vol)
     fv = lambda v: _angka(v, 2) if v else '-'
@@ -622,7 +622,7 @@ def _ttd_tbl(doc, rows_data, col_w=7.0):
 # ════════════════════════════════════════════════════════
 def buat_bap(data: dict) -> bytes:
     """
-    Generate BASTK — Berita Acara Serah Terima Kayu Bulat.
+    Generate BASTK - Berita Acara Serah Terima Kayu Bulat.
     Format tabel ringkasan kelompok × kelas-diameter (ITCI.FRM.PUH.01.09.00).
     data keys: no_ba, nomor_ba, tanggal_ba, no_skshhk, no_dkb,
                pembeli, nama_tpk, kode_tpk, pihak_pertama, pihak_kedua,
@@ -790,7 +790,7 @@ def buat_bap(data: dict) -> bytes:
 # ════════════════════════════════════════════════════════
 def buat_bap_pengukuran(data: dict) -> bytes:
     """
-    Generate BAPB — Berita Acara Pengukuran Bersama Kayu Bulat.
+    Generate BAPB - Berita Acara Pengukuran Bersama Kayu Bulat.
     Format tabel ringkasan kelompok × kelas-diameter (ITCI.FRM.PUH.01.10.00).
     data keys: no_ba, nomor_ba, tanggal_ba, no_skshhk, no_dkb,
                pembeli, kode_tpk, nama_tpk, pihak_pertama, pihak_kedua,
@@ -966,7 +966,7 @@ def buat_lmkb(data: dict) -> bytes:
 
     sub = doc.add_paragraph()
     sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    sub.add_run(f"PT. ITCI Kartika Utama — TPK {h.get('kode_tpk','')}").font.size = Pt(11)
+    sub.add_run(f"PT. ITCI Kartika Utama - TPK {h.get('kode_tpk','')}").font.size = Pt(11)
 
     sub2 = doc.add_paragraph()
     sub2.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -1063,7 +1063,7 @@ def buat_lmkb(data: dict) -> bytes:
 # ════════════════════════════════════════════════════════
 def buat_rekap_skshhk(data: dict) -> bytes:
     """
-    Rekap batang per SKSHHK — untuk lampiran BAP.
+    Rekap batang per SKSHHK - untuk lampiran BAP.
     data keys: no_skshhk, pembeli, tanggal, no_dkb, batang (list)
     """
     doc = Document()

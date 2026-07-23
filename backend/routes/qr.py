@@ -1,20 +1,20 @@
 """
-routes/qr.py — Modul QR & Scan TPK SIPUHH v2
+routes/qr.py - Modul QR & Scan TPK SIPUHH v2
 Endpoints:
-  GET  /api/qr/generate/<id_kayu>    — generate QR code PNG/base64
-  POST /api/qr/generate-batch        — generate banyak QR sekaligus
-  POST /api/qr/scan                  — proses scan (MASUK/KELUAR)
-  GET  /api/qr/riwayat               — riwayat scan dengan filter
-  GET  /api/qr/riwayat/<id_kayu>     — riwayat per batang
-  GET  /api/qr/wa-config             — baca konfigurasi WA
-  PUT  /api/qr/wa-config             — simpan/update konfigurasi WA
-  POST /api/qr/wa-test               — kirim pesan WA test
-  POST /api/qr/batch-pending         — simpan batch ID sebagai PENDING
-  GET  /api/qr/batch-pending         — daftar batch PENDING
-  GET  /api/qr/batch-pending/<id>    — detail batch + generate ulang QR
-  PUT  /api/qr/batch-pending/<id>    — ubah nama/keterangan batch
-  DELETE /api/qr/batch-pending/<id>  — hapus batch
-  POST /api/qr/batch-pending/<id>/kirim — tandai batch terkirim ke penjualan
+  GET  /api/qr/generate/<id_kayu>    - generate QR code PNG/base64
+  POST /api/qr/generate-batch        - generate banyak QR sekaligus
+  POST /api/qr/scan                  - proses scan (MASUK/KELUAR)
+  GET  /api/qr/riwayat               - riwayat scan dengan filter
+  GET  /api/qr/riwayat/<id_kayu>     - riwayat per batang
+  GET  /api/qr/wa-config             - baca konfigurasi WA
+  PUT  /api/qr/wa-config             - simpan/update konfigurasi WA
+  POST /api/qr/wa-test               - kirim pesan WA test
+  POST /api/qr/batch-pending         - simpan batch ID sebagai PENDING
+  GET  /api/qr/batch-pending         - daftar batch PENDING
+  GET  /api/qr/batch-pending/<id>    - detail batch + generate ulang QR
+  PUT  /api/qr/batch-pending/<id>    - ubah nama/keterangan batch
+  DELETE /api/qr/batch-pending/<id>  - hapus batch
+  POST /api/qr/batch-pending/<id>/kirim - tandai batch terkirim ke penjualan
 """
 import datetime
 from flask import Blueprint, jsonify, request, send_file, Response
@@ -293,7 +293,7 @@ def riwayat_batang(id_kayu):
     return jsonify(rows)
 
 
-# WA CONFIG — baca
+# WA CONFIG - baca
 @bp_qr.route("/wa-config")
 @jwt_required()
 @role_required("admin")
@@ -303,7 +303,7 @@ def get_wa_config():
     return jsonify(cfg or {})
 
 
-# WA CONFIG — simpan
+# WA CONFIG - simpan
 @bp_qr.route("/wa-config", methods=["PUT"])
 @jwt_required()
 @role_required("admin")
@@ -342,7 +342,7 @@ def test_wa():
     if not nomor:
         return jsonify({"ok": False, "error": "Nomor tujuan wajib diisi"}), 400
 
-    hasil = kirim_wa(nomor, "✅ Test pesan dari SIPUHH v2 — PT. ITCI Kartika Utama", token)
+    hasil = kirim_wa(nomor, "✅ Test pesan dari SIPUHH v2 - PT. ITCI Kartika Utama", token)
     return jsonify(hasil)
 
 

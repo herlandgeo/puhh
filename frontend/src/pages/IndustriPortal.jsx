@@ -11,8 +11,8 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts'
 
-const fmtV = n => (n == null ? '—' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 4 }))
-const fmtN = n => (n == null ? '—' : Number(n).toLocaleString('id-ID'))
+const fmtV = n => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 4 }))
+const fmtN = n => (n == null ? '-' : Number(n).toLocaleString('id-ID'))
 
 export default function IndustriPortal() {
   const { user, logout } = useAuth()
@@ -107,7 +107,7 @@ function TabRingkasan() {
         <Kpi label="Produksi Bulan Ini" value={`${fmtV(prod.bulan_ini)} m³`} icon={Hammer}
           color="#b45309" sub={namaBulan} />
         <Kpi label="Total Produksi" value={`${fmtV(prod.total)} m³`} icon={Layers}
-          color="#7c3aed" sub={prod.rendemen != null ? `rendemen ${fmtT(prod.rendemen)}%` : 'rendemen —'} />
+          color="#7c3aed" sub={prod.rendemen != null ? `rendemen ${fmtT(prod.rendemen)}%` : 'rendemen -'} />
       </div>
 
       {/* Penjualan & kayu masuk */}
@@ -119,7 +119,7 @@ function TabRingkasan() {
         <Kpi label="Total Kayu Masuk" value={`${fmtV(s.total_volume)} m³`} icon={Warehouse}
           color="#2563eb" sub={`${fmtN(s.total_batang)} batang`} />
         <Kpi label="Dokumen SKSHHK" value={fmtN(s.total_skshhk)} icon={FileText}
-          color="#0369a1" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '—'} />
+          color="#0369a1" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '-'} />
       </div>
 
       <div className="card p-4">
@@ -201,8 +201,8 @@ function TabKayuMasuk() {
             ) : rows.map((r, i) => (
               <tr key={i}>
                 <td className="font-mono font-bold text-xs" style={{ color: 'var(--c-accent)' }}>{r.no_skshhk}</td>
-                <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dkb || '—'}</td>
-                <td className="text-xs">{r.tanggal_skshhk ? new Date(r.tanggal_skshhk).toLocaleDateString('id-ID') : '—'}</td>
+                <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dkb || '-'}</td>
+                <td className="text-xs">{r.tanggal_skshhk ? new Date(r.tanggal_skshhk).toLocaleDateString('id-ID') : '-'}</td>
                 <td className="num font-mono">{fmtN(r.batang)}</td>
                 <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
                 <td>
@@ -268,7 +268,7 @@ const JENIS_META = {
   chipper:   { label: 'Chipper',        icon: Boxes,    color: '#0d9488', desc: 'Kayu diproses mesin chipper jadi serpih' },
   serpih:    { label: 'Serpih Kayu',    icon: Scissors, color: '#7c3aed', desc: 'Produksi serpih kayu' },
 }
-const fmtT = n => (n == null ? '—' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+const fmtT = n => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 
 function TabProduksi() {
   const [jenis, setJenis] = useState('gergajian')
@@ -298,7 +298,7 @@ function TabProduksi() {
               </div>
               <div className="font-bold font-mono text-lg mt-1" style={{ color: m.color }}>{fmtV(r.volume_olahan)} m³</div>
               <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>
-                {fmtN(r.batch || 0)} batch · rendemen {r.rendemen != null ? `${r.rendemen}%` : '—'}
+                {fmtN(r.batch || 0)} batch · rendemen {r.rendemen != null ? `${r.rendemen}%` : '-'}
                 {key !== 'gergajian' && r.berat_ton ? ` · ${fmtT(r.berat_ton)} ton` : ''}
               </div>
             </button>
@@ -422,17 +422,17 @@ function ProduksiForm({ jenis, onSaved }) {
         </div>
       </div>
 
-      {/* Bahan baku — input ID batang */}
+      {/* Bahan baku - input ID batang */}
       <div className="mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
         <div className="flex items-center gap-2 mb-2">
           <Package size={14} style={{ color: 'var(--c-accent)' }} />
-          <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>Bahan Baku — ID Batang / ID Barcode (Kayu Masuk)</span>
+          <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>Bahan Baku - ID Batang / ID Barcode (Kayu Masuk)</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="md:col-span-2">
             <textarea className="input font-mono" rows={3} value={bahanText}
               onChange={e => setBahanText(e.target.value)}
-              placeholder="Tempel / scan ID batang ATAU ID barcode QR — pisahkan spasi, koma, atau baris baru…" />
+              placeholder="Tempel / scan ID batang ATAU ID barcode QR - pisahkan spasi, koma, atau baris baru…" />
           </div>
           <div className="flex flex-col justify-start">
             <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
@@ -465,18 +465,18 @@ function ProduksiForm({ jenis, onSaved }) {
           <div className="rounded-lg p-3 mt-3" style={{ background: 'rgba(220,38,38,.08)', border: '1px solid rgba(220,38,38,.3)' }}>
             <div className="text-xs font-bold mb-1" style={{ color: '#dc2626' }}>{invalid.length} ID tidak dipakai:</div>
             <div className="text-xs font-mono" style={{ color: 'var(--c-text2)' }}>
-              {invalid.map((v, i) => <div key={i}>{v.id} — {v.reason}</div>)}
+              {invalid.map((v, i) => <div key={i}>{v.id} - {v.reason}</div>)}
             </div>
           </div>
         )}
       </div>
 
-      {/* Hasil — set ukuran (multi) */}
+      {/* Hasil - set ukuran (multi) */}
       <div className="mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <m.icon size={14} style={{ color: m.color }} />
-            <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>Hasil Produksi — Set Ukuran</span>
+            <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>Hasil Produksi - Set Ukuran</span>
           </div>
           <button className="btn btn-secondary btn-sm" onClick={addH}><Plus size={13} /> Tambah Ukuran</button>
         </div>
@@ -536,7 +536,7 @@ function ProduksiForm({ jenis, onSaved }) {
           Vol olahan: <span className="font-mono font-bold" style={{ color: m.color }}>{fmtV(totalOlahan)} m³</span>
           <span className="mx-2">·</span>
           Rendemen: <span className="font-mono font-bold" style={{ color: rendemen != null && rendemen <= 100 ? '#0d9488' : '#dc2626' }}>
-            {rendemen != null ? `${rendemen.toFixed(2)}%` : '—'}
+            {rendemen != null ? `${rendemen.toFixed(2)}%` : '-'}
           </span>
         </div>
         <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>
@@ -617,16 +617,16 @@ function ProduksiList({ jenis, refreshKey, onChanged }) {
               </td></tr>
             ) : rows.map(r => (
               <tr key={r.id} className="cursor-pointer" onClick={() => lihat(r.id)}>
-                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '—'}</td>
+                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}</td>
                 <td className="num font-mono">{fmtN(r.batang)}</td>
                 <td className="num font-mono">{fmtV(r.bahan_baku_m3)}</td>
                 <td className="num font-mono">{fmtN(r.hasil_count)}</td>
                 <td className="num font-mono font-bold">{fmtV(r.volume_olahan_m3)}</td>
-                {!isGerg && <td className="num font-mono">{r.berat_ton ? fmtT(r.berat_ton) : '—'}</td>}
+                {!isGerg && <td className="num font-mono">{r.berat_ton ? fmtT(r.berat_ton) : '-'}</td>}
                 <td className="num font-mono" style={{ color: r.rendemen != null && r.rendemen <= 100 ? '#0d9488' : '#dc2626' }}>
-                  {r.rendemen != null ? `${fmtT(r.rendemen)}%` : '—'}
+                  {r.rendemen != null ? `${fmtT(r.rendemen)}%` : '-'}
                 </td>
-                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '—'}</td>
+                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                 <td onClick={e => e.stopPropagation()}>
                   <button className="btn btn-secondary btn-sm" disabled={del === r.id} onClick={() => hapus(r.id)}>
                     {del === r.id ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
@@ -733,9 +733,9 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
               {(d.bahan || []).map(b => (
                 <tr key={b.id}>
                   <td className="font-mono text-xs">{b.id_kayu}{b.is_bucking ? ' (potongan)' : ''}</td>
-                  <td className="text-xs">{b.kelompok_jenis || '—'}</td>
-                  <td className="text-xs">{b.jenis || '—'}</td>
-                  <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{b.no_skshhk || '—'}</td>
+                  <td className="text-xs">{b.kelompok_jenis || '-'}</td>
+                  <td className="text-xs">{b.jenis || '-'}</td>
+                  <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{b.no_skshhk || '-'}</td>
                   <td className="num font-mono">{fmtV(b.volume_m3)}</td>
                 </tr>
               ))}
@@ -771,10 +771,10 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
                     </>
                   ) : (
                     <>
-                      <td className="text-xs">{h.kelompok_jenis || '—'}</td>
-                      <td className="text-xs">{h.jenis_kayu || '—'}</td>
-                      <td className="font-mono text-xs">{h.tebal_cm != null ? `${fmtT(h.tebal_cm)}×${fmtT(h.lebar_cm)}×${fmtT(h.panjang_m)}` : '—'}</td>
-                      <td className="num font-mono">{h.jumlah_keping != null ? fmtN(h.jumlah_keping) : '—'}</td>
+                      <td className="text-xs">{h.kelompok_jenis || '-'}</td>
+                      <td className="text-xs">{h.jenis_kayu || '-'}</td>
+                      <td className="font-mono text-xs">{h.tebal_cm != null ? `${fmtT(h.tebal_cm)}×${fmtT(h.lebar_cm)}×${fmtT(h.panjang_m)}` : '-'}</td>
+                      <td className="num font-mono">{h.jumlah_keping != null ? fmtN(h.jumlah_keping) : '-'}</td>
                       <td className="num font-mono font-bold">{fmtV(rowVol(h))}</td>
                     </>
                   )}
@@ -782,8 +782,8 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
               ) : (
                 <tr key={h.id ?? i}>
                   <td className="num font-mono font-bold">{fmtV(h.volume_olahan_m3)}</td>
-                  <td className="num font-mono">{h.berat_ton != null ? fmtT(h.berat_ton) : '—'}</td>
-                  <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{h.keterangan || '—'}</td>
+                  <td className="num font-mono">{h.berat_ton != null ? fmtT(h.berat_ton) : '-'}</td>
+                  <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{h.keterangan || '-'}</td>
                 </tr>
               ))}
             </tbody>
@@ -879,11 +879,11 @@ function TabRekap() {
                   ) : (d.stok_produk).map((r, i) => (
                     <tr key={i}>
                       <td className="capitalize">{JENIS_META[r.jenis]?.label || r.jenis}</td>
-                      <td className="text-xs">{r.kelompok === '-' ? '—' : kelLabel(r.kelompok)}</td>
+                      <td className="text-xs">{r.kelompok === '-' ? '-' : kelLabel(r.kelompok)}</td>
                       <td className="num font-mono">{fmtV(r.produksi)}</td>
                       <td className="num font-mono">{fmtV(r.terjual)}</td>
                       <td className="num font-mono font-bold">{fmtV(r.stok)}</td>
-                      <td className="num font-mono">{r.berat_stok ? fmtT(r.berat_stok) : '—'}</td>
+                      <td className="num font-mono">{r.berat_stok ? fmtT(r.berat_stok) : '-'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -924,7 +924,7 @@ function TabRekap() {
                       <td className="num font-mono">{fmtV(r.bulan_lalu)}</td>
                       <td className="num font-mono font-bold">{fmtV(r.bulan_ini)}</td>
                       <td className="num font-mono">{fmtV(r.sd_bulan_ini)}</td>
-                      <td className="num font-mono">{r.nilai_sd ? `Rp ${fmtN(Math.round(r.nilai_sd))}` : '—'}</td>
+                      <td className="num font-mono">{r.nilai_sd ? `Rp ${fmtN(Math.round(r.nilai_sd))}` : '-'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1023,7 +1023,7 @@ function PenjualanForm({ onSaved }) {
           <div>
             <label style={lbl}>Kelompok</label>
             <select className="input" value={f.kelompok_jenis} onChange={e => set('kelompok_jenis', e.target.value)}>
-              <option value="">— Semua —</option>
+              <option value="">- Semua -</option>
               {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
             </select>
           </div>
@@ -1031,7 +1031,7 @@ function PenjualanForm({ onSaved }) {
         <div className={isGerg ? '' : 'md:col-span-2'}>
           <label style={lbl}>Pembeli *</label>
           <select className="input" value={f.kode_pembeli} onChange={e => set('kode_pembeli', e.target.value)}>
-            <option value="">— Pilih Pembeli —</option>
+            <option value="">- Pilih Pembeli -</option>
             {pembeli.map(p => <option key={p.kode_pembeli} value={p.kode_pembeli}>{p.nama_pembeli}</option>)}
           </select>
         </div>
@@ -1050,7 +1050,7 @@ function PenjualanForm({ onSaved }) {
       </div>
       <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
         <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
-          Nilai: <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{nilai > 0 ? `Rp ${fmtN(Math.round(nilai))}` : '—'}</span>
+          Nilai: <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{nilai > 0 ? `Rp ${fmtN(Math.round(nilai))}` : '-'}</span>
         </div>
         <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>
           {saving ? <RefreshCw size={13} className="animate-spin" /> : <><Save size={13} /> Simpan</>}
@@ -1111,14 +1111,14 @@ function PenjualanList({ refreshKey, onChanged }) {
               </td></tr>
             ) : rows.map(r => (
               <tr key={r.id}>
-                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '—'}</td>
+                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}</td>
                 <td className="text-xs">{JENIS_META[r.jenis_produksi]?.label || r.jenis_produksi}</td>
-                <td className="text-xs">{r.kelompok_jenis || '—'}</td>
-                <td className="text-xs">{r.pembeli || r.kode_pembeli || '—'}</td>
-                <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dokumen || '—'}</td>
+                <td className="text-xs">{r.kelompok_jenis || '-'}</td>
+                <td className="text-xs">{r.pembeli || r.kode_pembeli || '-'}</td>
+                <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dokumen || '-'}</td>
                 <td className="num font-mono font-bold">{fmtV(r.volume_m3)}</td>
-                <td className="num font-mono">{r.berat_ton != null ? fmtT(r.berat_ton) : '—'}</td>
-                <td className="num font-mono">{r.nilai ? `Rp ${fmtN(Math.round(r.nilai))}` : '—'}</td>
+                <td className="num font-mono">{r.berat_ton != null ? fmtT(r.berat_ton) : '-'}</td>
+                <td className="num font-mono">{r.nilai ? `Rp ${fmtN(Math.round(r.nilai))}` : '-'}</td>
                 <td>
                   <button className="btn btn-secondary btn-sm" disabled={del === r.id} onClick={() => hapus(r.id)}>
                     {del === r.id ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
@@ -1142,9 +1142,9 @@ function PenjualanList({ refreshKey, onChanged }) {
 
 // ─── LMKB / LMHHOK ───────────────────────────────────────────────────────────
 const DOKUMEN = [
-  ['kb',    'LMKB — Mutasi Kayu Bulat',        'TPK Industri · per kelompok jenis & kelas diameter'],
-  ['hhok',  'LMHHOK — TPK Industri',           'Mutasi hasil hutan olahan (pcs / m³ / ton)'],
-  ['tpko',  'LMHHOK — TP-KO',                  'Mutasi hasil olahan di TP-KO'],
+  ['kb',    'LMKB - Mutasi Kayu Bulat',        'TPK Industri · per kelompok jenis & kelas diameter'],
+  ['hhok',  'LMHHOK - TPK Industri',           'Mutasi hasil hutan olahan (pcs / m³ / ton)'],
+  ['tpko',  'LMHHOK - TP-KO',                  'Mutasi hasil olahan di TP-KO'],
   ['surat', 'Surat Pengantar (Word)',          'Pengantar pengiriman LMKB & LMHHOK'],
 ]
 
@@ -1206,21 +1206,21 @@ function TabLMKB() {
           <div>
             <label style={lbl}>GANISPH (PKB/PKG)</label>
             <select className="input" value={ttd.ganis} onChange={e => setTtd(s => ({ ...s, ganis: e.target.value }))}>
-              <option value="">— Pilih —</option>
+              <option value="">- Pilih -</option>
               {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
             </select>
           </div>
           <div>
             <label style={lbl}>GANISPH Pchip</label>
             <select className="input" value={ttd.ganis2} onChange={e => setTtd(s => ({ ...s, ganis2: e.target.value }))}>
-              <option value="">— Pilih —</option>
+              <option value="">- Pilih -</option>
               {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
             </select>
           </div>
           <div>
             <label style={lbl}>Kasie. PUHH</label>
             <select className="input" value={ttd.kasie} onChange={e => setTtd(s => ({ ...s, kasie: e.target.value }))}>
-              <option value="">— Pilih —</option>
+              <option value="">- Pilih -</option>
               {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
             </select>
           </div>

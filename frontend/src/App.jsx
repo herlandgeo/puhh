@@ -42,7 +42,7 @@ function DbOfflineBanner() {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
     }}>
       <span>
-        ⚠ Tidak dapat terhubung ke database — pastikan internet aktif, lalu tutup dan buka ulang aplikasi.
+        ⚠ Tidak dapat terhubung ke database - pastikan internet aktif, lalu tutup dan buka ulang aplikasi.
       </span>
       <button
         onClick={() => window.location.reload()}
@@ -112,17 +112,17 @@ function AppRoutes() {
 
   return (
     <Routes>
-      {/* Landing page — selalu accessible (login maupun belum) */}
+      {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 
-      {/* Portal Industri — terpisah dari app internal (role 'industri' + superadmin) */}
+      {/* Portal Industri - terpisah dari app internal (role 'industri' + superadmin) */}
       <Route path="/industri"
         element={user
           ? ((user.role === 'industri' || user.role === 'superadmin') ? <IndustriPortal /> : <Navigate to="/dashboard" replace />)
           : <Navigate to="/" replace />} />
 
-      {/* App layout — hanya jika sudah login. Akun industri dialihkan ke portal-nya */}
+      {/* App layout - hanya jika sudah login. Akun industri dialihkan ke portal-nya */}
       <Route element={user
         ? (user.role === 'industri' ? <Navigate to="/industri" replace /> : <Layout />)
         : <Navigate to="/" replace />}>

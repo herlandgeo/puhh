@@ -107,7 +107,7 @@ def pesan_scan(id_kayu: str, aksi: str, jenis: str,
     """Template pesan WA untuk notifikasi scan."""
     ikon = '🔵' if aksi == 'MASUK' else '🟡'
     return (
-        f"{ikon} *SCAN KAYU — {aksi}*\n"
+        f"{ikon} *SCAN KAYU - {aksi}*\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"ID Kayu : *{id_kayu}*\n"
         f"Jenis   : {jenis}\n"

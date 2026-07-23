@@ -1,6 +1,6 @@
 """
 services/rekap_bulanan_service.py
-Rekap Penjualan & Stok Kayu Bulanan (8 sheet) — meniru format
+Rekap Penjualan & Stok Kayu Bulanan (8 sheet) - meniru format
 "Laporan Penjualan & Stok Kayu (Bulan X 20YY).xlsx".
 
 Param: tahun, bulan, ttd_id (opsional, m_petugas).
@@ -141,7 +141,7 @@ def _ttd_block(ws, start_row, col_start, col_end, nama, jabatan):
 # ════════════════════════════════════════════════════════════
 
 def _fetch_jual(tahun, bulan):
-    """Penjualan kayu batang KUMULATIF s/d akhir bulan — per (pembeli, po, kelompok, kelas)."""
+    """Penjualan kayu batang KUMULATIF s/d akhir bulan - per (pembeli, po, kelompok, kelas)."""
     tgl_akhir = f"{tahun}-{bulan:02d}-{_last_day(tahun, bulan):02d}"
     return query("""
         SELECT
@@ -179,7 +179,7 @@ def _fetch_stok(tahun, bulan):
 
     Batang yang sudah DIBUCKING bukan stok (status_baris != 'AKTIF'); penggantinya
     adalah potongan di t_bucking. Potongan yang belum terjual (status='AKTIF') WAJIB
-    ikut dihitung sebagai stok — pakai diameter/volume potongan, tapi
+    ikut dihitung sebagai stok - pakai diameter/volume potongan, tapi
     kelompok/jenis/blok/tahun produksi diwarisi dari batang induk.
     """
     tgl_akhir = f"{tahun}-{bulan:02d}-{_last_day(tahun, bulan):02d}"
@@ -262,7 +262,7 @@ def _fetch_po_list():
 def _fetch_stapel_jual(tahun, bulan):
     """Penjualan stapel KUMULATIF s/d akhir bulan per CUSTOMER × PO.
 
-    Group pakai m_customer (id_customer), BUKAN field bebas `tujuan` — `tujuan`
+    Group pakai m_customer (id_customer), BUKAN field bebas `tujuan` - `tujuan`
     sering salah ketik / tidak konsisten sehingga 1 customer terpecah banyak baris.
     """
     tgl_akhir = f"{tahun}-{bulan:02d}-{_last_day(tahun, bulan):02d}"
@@ -398,7 +398,7 @@ def _sheet_2_diameter(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jabatan):
     for c in range(1, 5):
         _cell(ws, 3, c, "(M³)" if c > 1 else "", bold=True, h="center", fill=C_NAVY, color="FFFFFF")
 
-    # Agregasi: per (kelompok, kelas) — KBK tidak masuk stok per ref
+    # Agregasi: per (kelompok, kelas) - KBK tidak masuk stok per ref
     jual_agg = defaultdict(float)
     for r in jual:
         kel  = _norm_kelompok(r["kelompok_jenis"])
@@ -580,7 +580,7 @@ def _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_
         grand["j_m"] += sub["j_m"]; grand["j_r"] += sub["j_r"]
         grand["po_m"] += po_m;       grand["po_r"] += po_r
 
-    # Stok kumulatif (semua AKTIF) — baris terakhir
+    # Stok kumulatif (semua AKTIF) - baris terakhir
     stok_by_kel = defaultdict(float)
     for r in stok_rows:
         stok_by_kel[_norm_kelompok(r["kelompok_jenis"])] += float(r["volume"] or 0)
@@ -767,7 +767,7 @@ def _sheet_7_pengukuran_lhp(wb, lhp_rows, peng_rows, tahun, bulan, ttd_nama, ttd
     for col, w in zip("ABCDE", [28, 14, 16, 14, 16]):
         ws.column_dimensions[col].width = w
 
-    _title_row(ws, 1, f"Produksi Pengukuran dan Dokumen LHP — {BULAN_ID[bulan]} {tahun}", 5)
+    _title_row(ws, 1, f"Produksi Pengukuran dan Dokumen LHP - {BULAN_ID[bulan]} {tahun}", 5)
     _merge(ws, 2, 1, 3, 1); _cell(ws, 2, 1, "Tahun / Blok", bold=True, h="center", fill=C_NAVY, color="FFFFFF")
     _merge(ws, 2, 2, 2, 3); _cell(ws, 2, 2, "Produksi Pengukuran", bold=True, h="center", fill=C_NAVY, color="FFFFFF")
     _merge(ws, 2, 4, 2, 5); _cell(ws, 2, 4, "Produksi LHP",        bold=True, h="center", fill=C_NAVY, color="FFFFFF")
@@ -834,7 +834,7 @@ def _sheet_7_pengukuran_lhp(wb, lhp_rows, peng_rows, tahun, bulan, ttd_nama, ttd
 
 
 def _sheet_8_stapel(wb, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd_jabatan):
-    """Stapel meter — layout meniru referensi: 6 kolom, grup Buyer → PO.
+    """Stapel meter - layout meniru referensi: 6 kolom, grup Buyer → PO.
 
     Stok stapel BUKAN per-PO: stok global tersisa (LHP gross − total jual tampil)
     ditampilkan di baris RC tiap PO + sub total; grand total stok dihitung SEKALI.
@@ -856,7 +856,7 @@ def _sheet_8_stapel(wb, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama
         _cell(ws, 3, c, h, bold=True, h="center", fill=C_NAVY, color="FFFFFF", wrap=True)
     ws.row_dimensions[3].height = 32
 
-    # PO stapel — HANYA PO dengan kuota stapel (>0); PO kayu bulat dikecualikan
+    # PO stapel - HANYA PO dengan kuota stapel (>0); PO kayu bulat dikecualikan
     po_st_map = {}
     for p in po_list:
         pm = float(p["po_stapel_meranti"] or 0)
@@ -865,7 +865,7 @@ def _sheet_8_stapel(wb, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama
             continue
         po_st_map[(_norm_buyer(p["nama_customer"]), p["no_po_kontrak"].strip())] = (pm, pr)
 
-    # Jual stapel per (buyer, po, kelompok) — buyer dari m_customer
+    # Jual stapel per (buyer, po, kelompok) - buyer dari m_customer
     jual_agg = defaultdict(float)
     for r in stapel_jual:
         kel = _norm_kelompok(r["jenis"])

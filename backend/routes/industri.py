@@ -1,9 +1,9 @@
 """
-routes/industri.py — Portal Industri (IUI PT. ITCI Kartika Utama).
+routes/industri.py - Portal Industri (IUI PT. ITCI Kartika Utama).
 
 Akun role 'industri' login & lihat HANYA kayu yang masuk ke industri mereka
 (penjualan dengan pembeli industri). Semua endpoint @industri_required() dan
-WHERE di-scope via utils.industri.industri_where — scope tak bisa di-bypass
+WHERE di-scope via utils.industri.industri_where - scope tak bisa di-bypass
 oleh query param.
 """
 import io
@@ -214,7 +214,7 @@ def _build_skshhk_excel(no_skshhk, rows):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Produksi Kayu Olahan (gergajian / chipper / serpih) — flow header/detail:
+# Produksi Kayu Olahan (gergajian / chipper / serpih) - flow header/detail:
 #   t_produksi (header) · t_produksi_bahan (batang bahan baku) · t_produksi_hasil
 #   (set ukuran output). Bahan baku = ID batang yang masuk industri (t_penjualan),
 #   habis sekali pakai. Semua di-scope industri_nama = INDUSTRI_NAMA.
@@ -422,7 +422,7 @@ def produksi_create():
         return jsonify({"error": "Set ukuran hasil wajib diisi minimal 1"}), 400
 
     # Resolve & validasi tiap batang (scope + belum dikonsumsi). Ambil nilai
-    # otoritatif dari DB — jangan percaya volume/kelompok kiriman client.
+    # otoritatif dari DB - jangan percaya volume/kelompok kiriman client.
     bahan_rows = []
     seen = set()
     for b in bahan_in:
@@ -500,7 +500,7 @@ def produksi_create():
 @industri_required()
 def produksi_edit(pid):
     """Edit riwayat produksi (hasil/tanggal/keterangan). HANYA superadmin.
-    Bahan baku tidak diubah — hanya set ukuran hasil di-replace."""
+    Bahan baku tidak diubah - hanya set ukuran hasil di-replace."""
     from flask_jwt_extended import get_jwt
     if (get_jwt().get("role") or "") != "superadmin":
         return jsonify({"error": "Hanya superadmin yang boleh mengubah riwayat produksi"}), 403

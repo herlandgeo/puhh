@@ -10,9 +10,9 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 import HistoryModal from '../components/HistoryModal'
 
-const fmt  = (n,d=0) => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtV = (n)     => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtD = (n)     => n==null?'—':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
+const fmt  = (n,d=0) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
+const fmtV = (n)     => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+const fmtD = (n)     => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
 
 function BadgeStatus({ val }) {
   const map = {
@@ -596,10 +596,10 @@ function RekapBucking() {
               ) : rekap.per_batang?.map((r,i) => (
                 <tr key={i}>
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_batang_induk}</td>
-                  <td className="text-xs">{r.jenis||'—'}</td>
+                  <td className="text-xs">{r.jenis||'-'}</td>
                   <td className="text-xs font-mono">{(r.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</td>
-                  <td className="text-xs">{r.kelompok_diameter||'—'}</td>
-                  <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.tgl_bucking||'—'}</td>
+                  <td className="text-xs">{r.kelompok_diameter||'-'}</td>
+                  <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.tgl_bucking||'-'}</td>
                   <td className="num font-mono">{fmt(r.jml_potongan)}</td>
                   <td className="num font-mono">{fmtV(r.volume_induk)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(r.volume_potongan)}</td>
@@ -625,7 +625,7 @@ function RekapBucking() {
             <tbody>
               {rekap.per_blok?.map((r,i) => (
                 <tr key={i}>
-                  <td className="font-mono text-xs">{(r.blok||'—').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</td>
+                  <td className="font-mono text-xs">{(r.blok||'-').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</td>
                   <td className="num font-mono">{fmt(r.batang)}</td>
                   <td className="num font-mono">{fmt(r.potongan)}</td>
                   <td className="num font-mono">{fmtV(r.volume_induk)}</td>
@@ -725,7 +725,7 @@ export default function BuckingPage({ embedded = false }) {
       {showManual && <ModalBucking onClose={() => setShowManual(false)} onSuccess={onRefresh}/>}
       {showUpload && <ModalUploadBucking onClose={() => setShowUpload(false)} onSuccess={onRefresh}/>}
 
-      {/* Header — hanya tampil jika standalone (bukan embedded) */}
+      {/* Header - hanya tampil jika standalone (bukan embedded) */}
       {!embedded && (
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div>
@@ -925,13 +925,13 @@ export default function BuckingPage({ embedded = false }) {
                 <tr key={row.id}>
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{row.id_potongan}</td>
                   <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_batang_induk}</td>
-                  <td className="font-mono text-xs" style={{ color:'var(--c-text3)' }}>{row.id_barcode_potongan||'—'}</td>
-                  <td className="font-medium text-xs">{row.jenis||'—'}</td>
+                  <td className="font-mono text-xs" style={{ color:'var(--c-text3)' }}>{row.id_barcode_potongan||'-'}</td>
+                  <td className="font-medium text-xs">{row.jenis||'-'}</td>
                   <td className="text-xs">
                     <div>{(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</div>
-                    <div style={{ color:'var(--c-text2)' }}>Petak {row.petak||'—'}</div>
+                    <div style={{ color:'var(--c-text2)' }}>Petak {row.petak||'-'}</div>
                   </td>
-                  <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_bucking||'—'}</td>
+                  <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_bucking||'-'}</td>
                   <td className="num font-mono">{row.no_urut_potongan}</td>
                   <td className="num font-mono">{fmtD(row.panjang_m)}</td>
                   <td className="num font-mono">{fmtD(row.diameter_pangkal_cm)}</td>
@@ -939,7 +939,7 @@ export default function BuckingPage({ embedded = false }) {
                   <td className="num font-mono font-bold">{fmtD(row.diameter_rata_cm)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(row.volume_m3)}</td>
                   <td><BadgeStatus val={row.status}/></td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{row.keterangan||'—'}</td>
+                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{row.keterangan||'-'}</td>
                   <td className="ctr">
                     <div className="flex gap-1 justify-center">
                       <button onClick={() => { setHistoryRec(row); setShowHistory(true) }}

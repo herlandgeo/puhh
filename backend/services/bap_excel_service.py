@@ -127,7 +127,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
     ws.oddFooter.center.size = 10
     ws.oddFooter.center.font = "DIN Light"
 
-    # Lebar kolom A–I
+    # Lebar kolom A-I
     for col, w in [('A', 6.33), ('B', 32.66), ('C', 17.66), ('D', 11.66),
                    ('E', 10.66), ('F', 12.44), ('G',  9.33),
                    ('H', 12.66), ('I', 24.66)]:
@@ -141,7 +141,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
        bold=True, size=11)
     _mrg(ws, 1, 1, 1, 9)
 
-    # ── Baris 3–4: judul utama ────────────────────────────────────────
+    # ── Baris 3-4: judul utama ────────────────────────────────────────
     ws.row_dimensions[3].height = 18
     _w(ws, 3, 1, 'DAFTAR KAYU BULAT', bold=True, size=11,
        halign='center', valign='center')
@@ -154,7 +154,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
     ws.row_dimensions[5].height = 15
 
     # ════════════════════════════════════════════════════════════════
-    # Baris 6–11: Info box PENJUAL / PEMBELI
+    # Baris 6-11: Info box PENJUAL / PEMBELI
     # - Baris 6: top tebal, bottom tipis (separator header)
     # - Border antara kolom D (4) dan E (5): D-right=thin, E-left=thin
     # - Outer kiri (col 1) dan kanan (col 9): tebal
@@ -163,8 +163,8 @@ def buat_lampiran_bapb(data: dict) -> bytes:
     total_vol = float(data.get('total_volume') or 0)
 
     # Step 1: Pre-set border untuk seluruh info-box SEBELUM merge
-    for rr in range(6, 12):          # rows 6–11
-        for c in range(1, 10):       # cols 1–9
+    for rr in range(6, 12):          # rows 6-11
+        for c in range(1, 10):       # cols 1-9
             b_left   = _THICK if c == 1 else (_THIN if c == 5 else _NO_SIDE)
             b_right  = _THICK if c == 9 else (_THIN if c in (4, 5) else _NO_SIDE)
             b_top    = _THICK if rr == 6 else _NO_SIDE
@@ -181,7 +181,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
     ws.cell(6, 1).value = 'PENJUAL'
     _mrg(ws, 6, 1, 6, 4)
 
-    # Col 5 (E): separator — kosong, border sudah di-pre-set
+    # Col 5 (E): separator - kosong, border sudah di-pre-set
 
     # PEMBELI: cols 6-9 (F-I)
     for c in range(6, 10):
@@ -189,7 +189,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
     ws.cell(6, 6).value = 'PEMBELI'
     _mrg(ws, 6, 6, 6, 9)
 
-    # Step 3: Tulis data rows (7–11) — TANPA border kwarg (border dari pre-set)
+    # Step 3: Tulis data rows (7-11) - TANPA border kwarg (border dari pre-set)
     # Alamat pembeli: singkat & pisah 2 baris; volume 0 → '-'
     alamat_pbl_l1, alamat_pbl_l2 = _abbr_alamat(data.get('alamat_pembeli', ''))
     penjual_rows = [
@@ -231,10 +231,10 @@ def buat_lampiran_bapb(data: dict) -> bytes:
         ws.cell(rr, 7).value = (f': {val_b}' if lbl_b else f'  {val_b}')
         _mrg(ws, rr, 7, rr, 9)
 
-    ws.row_dimensions[12].height = 10   # spacer — tidak ada border
+    ws.row_dimensions[12].height = 10   # spacer - tidak ada border
 
     # ════════════════════════════════════════════════════════════════
-    # Baris 13–14: Header tabel
+    # Baris 13-14: Header tabel
     # - Tidak bold
     # - Bottom baris terakhir = double
     # - "Rata-rata" tidak di wrap
@@ -263,7 +263,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
     ws.cell(13, 8).value = 'Volume\n(m\u00b3)'
     ws.cell(13, 9).value = 'Keterangan'
 
-    # Phase 3: Double border di baris 14 (bawah semua header) — SEBELUM merge
+    # Phase 3: Double border di baris 14 (bawah semua header) - SEBELUM merge
     # Harus SEBELUM _mrg agar border boundary merged cell terbaca dari row 14
     for cc in range(1, 10):
         _set_bottom(ws, 14, cc, _DOUBLE)
@@ -359,7 +359,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
         row += 1
 
     TABLE_END = row - 1
-    # Outer border tebal untuk tabel data (baris 13 – TABLE_END, cols 1–9)
+    # Outer border tebal untuk tabel data (baris 13 - TABLE_END, cols 1-9)
     _set_outer_border(ws, TABLE_START, 1, TABLE_END, 9)
 
     # Re-apply DOUBLE ke outer perimeter header (rows 13-14)
@@ -415,7 +415,7 @@ def buat_lampiran_bapb(data: dict) -> bytes:
     ws.cell(SUMM_START, 1).value = 'Jenis Kayu'
     _mrg(ws, SUMM_START, 1, SUMM_START + 1, 6)   # merge A-F, 2 baris
 
-    # G/H/I headers — no border kwarg, border dari pre-set
+    # G/H/I headers - no border kwarg, border dari pre-set
     # Baris SUMM_START  : "Volume" (G-H merge), "Keterangan" (I, 2-row merge)
     # Baris SUMM_START+1: "pcs" (G), "m³" (H)  ← sub-header Volume
     _w(ws, SUMM_START,     7, 'Volume',        bold=True,
@@ -439,17 +439,17 @@ def buat_lampiran_bapb(data: dict) -> bytes:
         s = group_summary.get(key, {'count': 0, 'volume': 0.0})
         ws.row_dimensions[row].height = 13
 
-        # Col A: roman numeral — border sudah dari pre-set
+        # Col A: roman numeral - border sudah dari pre-set
         _style(ws.cell(row, 1), halign='center', valign='center')
         ws.cell(row, 1).value = roman_lbl
 
-        # Col B-F: merge dan tulis nama kelompok — NO border kwarg
+        # Col B-F: merge dan tulis nama kelompok - NO border kwarg
         for c in range(2, 7):
             _style(ws.cell(row, c), valign='center')
         ws.cell(row, 2).value = f'Kel. {key}'
         _mrg(ws, row, 2, row, 6)
 
-        # Col G/H/I — NO border kwarg
+        # Col G/H/I - NO border kwarg
         _w(ws, row, 7,
            s['count'] if s['count'] else '-',
            halign='center')
@@ -484,8 +484,8 @@ def buat_lampiran_bapb(data: dict) -> bytes:
 
     # ════════════════════════════════════════════════════════════════
     # Tanda tangan
-    # Kiri : PT ITCI / GANISPH PKB — merged cols B-E (2-5)
-    # Kanan: nama pembeli — col G (7), TIDAK di-merge, tanpa prefix UD./CV./PT
+    # Kiri : PT ITCI / GANISPH PKB - merged cols B-E (2-5)
+    # Kanan: nama pembeli - col G (7), TIDAK di-merge, tanpa prefix UD./CV./PT
     # ════════════════════════════════════════════════════════════════
     row += 2
     ganisph_nama = data.get('petugas_ganisph', '__________________________')

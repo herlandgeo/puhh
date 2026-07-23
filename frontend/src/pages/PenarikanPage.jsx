@@ -11,14 +11,14 @@ const BULAN_NM = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
 function fmtTgl2(v) {
-  if (!v) return '—'
+  if (!v) return '-'
   const d = new Date(v)
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
 function fmtN2(v) {
   const n = parseFloat(v)
-  if (isNaN(n)) return '—'
+  if (isNaN(n)) return '-'
   return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
@@ -260,14 +260,14 @@ export default function PenarikanPage() {
                       <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
                       <td className="text-xs font-medium">{r.nama_blok || r.kode_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
-                      <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '—'}</td>
-                      <td className="num font-mono">{r.jumlah_pohon ?? '—'}</td>
+                      <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '-'}</td>
+                      <td className="num font-mono">{r.jumlah_pohon ?? '-'}</td>
                       <td className="num font-mono font-bold" style={{ color: '#22c55e' }}>
-                        {r.volume_m3 ? fmtN2(r.volume_m3) : '—'}
+                        {r.volume_m3 ? fmtN2(r.volume_m3) : '-'}
                       </td>
-                      <td className="font-mono text-xs">{r.no_bap || '—'}</td>
-                      <td className="text-xs">{r.nama_kontraktor || '—'}</td>
-                      <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '—'}</td>
+                      <td className="font-mono text-xs">{r.no_bap || '-'}</td>
+                      <td className="text-xs">{r.nama_kontraktor || '-'}</td>
+                      <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
                       <td>
                         <div className="flex gap-1">
                           <button className="btn btn-secondary btn-sm" title="Riwayat"
@@ -396,12 +396,12 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
         <div className="card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <Wallet size={16} style={{ color:'var(--c-accent)' }} />
-            <span className="font-bold text-sm">Klaim Pembayaran Penarikan — Input ID Batang / ID Barcode</span>
+            <span className="font-bold text-sm">Klaim Pembayaran Penarikan - Input ID Batang / ID Barcode</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
               <textarea className="input font-mono" rows={3} value={teks} onChange={e => setTeks(e.target.value)}
-                placeholder="Tempel / scan ID batang atau ID barcode — pisahkan spasi, koma, atau baris baru…" />
+                placeholder="Tempel / scan ID batang atau ID barcode - pisahkan spasi, koma, atau baris baru…" />
             </div>
             <div className="flex flex-col justify-start">
               <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
@@ -427,11 +427,11 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
                     {hasil.map((r, i) => (
                       <tr key={i}>
                         <td className="font-mono text-xs">{r.id_kayu || r.input}</td>
-                        <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '—'}</td>
-                        <td className="text-xs">{r.jenis || '—'}</td>
-                        <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '—'}</td>
-                        <td className="text-xs">{r.kontraktor || '—'}</td>
-                        <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '—'}</td>
+                        <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
+                        <td className="text-xs">{r.jenis || '-'}</td>
+                        <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '-'}</td>
+                        <td className="text-xs">{r.kontraktor || '-'}</td>
+                        <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '-'}</td>
                         <td><StatusBadge s={r.found ? r.status : null} /></td>
                       </tr>
                     ))}
@@ -490,13 +490,13 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
               ) : list.map(r => (
                 <tr key={r.id}>
                   <td className="font-mono text-xs">{r.id_kayu}</td>
-                  <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '—'}</td>
-                  <td className="text-xs">{r.jenis || '—'}</td>
-                  <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '—'}</td>
-                  <td className="text-xs">{r.kontraktor || '—'}</td>
-                  <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '—'}</td>
+                  <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
+                  <td className="text-xs">{r.jenis || '-'}</td>
+                  <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '-'}</td>
+                  <td className="text-xs">{r.kontraktor || '-'}</td>
+                  <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '-'}</td>
                   <td className="text-xs">{fmtTgl(r.tanggal_klaim)}</td>
-                  <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '—'}</td>
+                  <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
                   {canEdit && (
                     <td><button className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>
                   )}
@@ -529,7 +529,7 @@ function HistoryEntry({ log }) {
   const st = AKSI_STYLE[log.aksi] || AKSI_STYLE.UPDATE
   const ts = log.created_at
     ? new Date(log.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-    : '—'
+    : '-'
 
   const changes = []
   if (log.aksi === 'UPDATE' && log.data_lama && log.data_baru) {
@@ -539,7 +539,7 @@ function HistoryEntry({ log }) {
       const vLama = lama[k] ?? null
       const vBaru = baru[k] ?? null
       if (String(vLama) !== String(vBaru) && vBaru !== undefined) {
-        changes.push({ field: FIELD_LABELS[k], lama: vLama ?? '—', baru: vBaru ?? '—' })
+        changes.push({ field: FIELD_LABELS[k], lama: vLama ?? '-', baru: vBaru ?? '-' })
       }
     }
   }
@@ -591,7 +591,7 @@ function HistoryModal({ rec, onClose }) {
 
   return (
     <Modal open onClose={onClose}
-      title={`Riwayat — Petak ${rec.id_petak} · ${rec.nama_blok || rec.kode_blok}`}>
+      title={`Riwayat - Petak ${rec.id_petak} · ${rec.nama_blok || rec.kode_blok}`}>
       <div className="p-4 space-y-2" style={{ minWidth: 480, maxHeight: '70vh', overflowY: 'auto' }}>
         {loading ? (
           <div className="text-center py-8">
@@ -692,7 +692,7 @@ function FormModal({ rec, blokList, kontraktorList, onClose, onSaved }) {
             <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT <span className="text-red-400">*</span></label>
             <select className="input text-sm w-full"
               value={form.kode_blok} onChange={e => { set('kode_blok', e.target.value); set('id_petak', '') }}>
-              <option value="">— Pilih Blok —</option>
+              <option value="">- Pilih Blok -</option>
               {blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
@@ -705,7 +705,7 @@ function FormModal({ rec, blokList, kontraktorList, onClose, onSaved }) {
               value={form.id_petak}
               onChange={e => handlePetakChange(e.target.value)}
               disabled={!form.kode_blok}>
-              <option value="">— Pilih Petak —</option>
+              <option value="">- Pilih Petak -</option>
               {petakOptions.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
@@ -730,7 +730,7 @@ function FormModal({ rec, blokList, kontraktorList, onClose, onSaved }) {
           <label className="text-xs text-[var(--c-text2)] block mb-1">Kontraktor</label>
           <select className="input text-sm w-full"
             value={form.kode_kontraktor} onChange={e => set('kode_kontraktor', e.target.value)}>
-            <option value="">— Pilih Kontraktor —</option>
+            <option value="">- Pilih Kontraktor -</option>
             {(kontraktorList || []).filter(k => k.status === 'Aktif').map(k => (
               <option key={k.kode_kontraktor} value={k.kode_kontraktor}>
                 {k.nama_kontraktor}

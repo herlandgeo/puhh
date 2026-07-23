@@ -106,7 +106,7 @@ function SearchModal({ onClose }) {
                   <ShoppingCart size={13} style={{ color: 'var(--c-blue)', flexShrink: 0 }} />
                   <div>
                     <div className="text-sm font-medium" style={{ color: 'var(--c-text)' }}>{r.no_skshhk || r.id_kayu}</div>
-                    <div className="text-xs" style={{ color: 'var(--c-text3)' }}>{r.pembeli || '—'}</div>
+                    <div className="text-xs" style={{ color: 'var(--c-text3)' }}>{r.pembeli || '-'}</div>
                   </div>
                 </button>
               ))}
@@ -446,7 +446,7 @@ export default function Layout() {
           letterSpacing: '0.04em',
         }}>
           <WifiOff size={13} />
-          OFFLINE — Menampilkan data cache terakhir. Penyimpanan diblokir hingga koneksi pulih.
+          OFFLINE - Menampilkan data cache terakhir. Penyimpanan diblokir hingga koneksi pulih.
         </div>
       )}
 
@@ -473,7 +473,7 @@ export default function Layout() {
             ))}
           </div>
 
-          {/* Pengaturan dropdown — overflow nav + admin items */}
+          {/* Pengaturan dropdown - overflow nav + admin items */}
           {(hasRole('operator') || overflowNav.length > 0) && (
             <div className="hidden md:block shrink-0">
               <AdminDropdown overflowItems={overflowNav} />

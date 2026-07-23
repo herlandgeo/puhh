@@ -1,5 +1,5 @@
 """
-routes/dashboard.py — Dashboard SIPUHH v2 (rewrite: simple & audited)
+routes/dashboard.py - Dashboard SIPUHH v2 (rewrite: simple & audited)
 
 Endpoint utama:
 - GET /api/dashboard/overview  → semua data dashboard 1 call

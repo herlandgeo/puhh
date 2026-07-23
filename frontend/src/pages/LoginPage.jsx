@@ -46,7 +46,7 @@ export default function LoginPage() {
     } catch {
       clearToken(u.username)
       setRiwayat(getLoginHistory())
-      mintaPassword(u, 'Sesi tersimpan sudah berakhir — masukkan password')
+      mintaPassword(u, 'Sesi tersimpan sudah berakhir - masukkan password')
     } finally { setMasukAkun(null) }
   }
 
@@ -81,7 +81,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex" style={{ background: 'var(--c-bg)' }}>
 
-      {/* Left panel — forest visual */}
+      {/* Left panel - forest visual */}
       <div className="hidden lg:flex flex-col justify-between w-5/12 relative overflow-hidden p-10"
         style={{ background: 'linear-gradient(175deg, #0a2a1a 0%, #0d3d24 40%, #1a5e35 100%)' }}>
         <div className="landing-trees" />
@@ -128,7 +128,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right panel — form */}
+      {/* Right panel - form */}
       <div className="flex-1 flex flex-col items-center justify-center p-8 relative">
 
         <Link to="/" className="absolute top-5 left-5 flex items-center gap-1.5 text-sm font-medium transition-colors"
@@ -155,7 +155,7 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Daftar akun tersimpan — klik = masuk instan via token perangkat.
+          {/* Daftar akun tersimpan - klik = masuk instan via token perangkat.
               Password tidak pernah disimpan; token bisa dicabut lewat tombol ✕. */}
           {pilihAkun ? (
             <div className="space-y-2">
