@@ -38,6 +38,26 @@ const MODULES = [
   { to: '/users',      icon: UserCog,      cat: 'admin',     title: 'Manajemen User',        desc: 'Akun, peran (superadmin/admin/operator/viewer), hak akses.' },
 ]
 
+/* ── Ilustrasi lanskap hutan (thumbnail kartu), tinted per kategori ── */
+function CardScene({ color }) {
+  const pines = [22, 46, 68, 158, 182, 208, 226]
+  return (
+    <svg viewBox="0 0 240 96" preserveAspectRatio="xMidYMax slice"
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden>
+      {/* matahari */}
+      <circle cx="196" cy="30" r="15" fill="#fff" opacity="0.22" />
+      {/* bukit belakang */}
+      <path d="M0 62 Q60 44 120 58 T240 52 V96 H0 Z" fill={color} opacity="0.16" />
+      {/* deretan pinus */}
+      {pines.map((x, i) => (
+        <polygon key={i} points={`${x},68 ${x - 7},86 ${x + 7},86`} fill={color} opacity="0.30" />
+      ))}
+      {/* bukit depan */}
+      <path d="M0 80 Q80 64 160 78 T240 76 V96 H0 Z" fill={color} opacity="0.26" />
+    </svg>
+  )
+}
+
 /* ── Kartu modul ──────────────────────────────────────────── */
 function ModuleCard({ m, href }) {
   const c = CAT[m.cat]
@@ -52,23 +72,25 @@ function ModuleCard({ m, href }) {
       }}
       onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 10px 28px rgba(15,23,42,.12)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.borderColor = c.color }}
       onMouseLeave={e => { e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'none'; e.currentTarget.style.borderColor = '#e2e8f0' }}>
-      {/* thumbnail */}
+      {/* thumbnail — ilustrasi lanskap + ikon */}
       <div style={{
-        height: 96, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: `linear-gradient(135deg, ${c.color}22, ${c.color}0a)`,
-        borderBottom: `1px solid ${c.color}22`, position: 'relative',
+        height: 104, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: `linear-gradient(135deg, ${c.color}30, ${c.color}12)`,
+        borderBottom: `1px solid ${c.color}22`, position: 'relative', overflow: 'hidden',
       }}>
+        <CardScene color={c.color} />
         <div style={{
-          width: 52, height: 52, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          position: 'relative', zIndex: 1,
+          width: 54, height: 54, borderRadius: 15, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: `linear-gradient(135deg, ${c.color}, ${c.color}cc)`, color: '#fff',
-          boxShadow: `0 6px 16px ${c.color}44`,
+          boxShadow: `0 8px 20px ${c.color}55`, border: '2px solid rgba(255,255,255,.55)',
         }}>
           <Icon size={26} />
         </div>
         <span style={{
-          position: 'absolute', top: 8, right: 8, fontSize: 10, fontWeight: 700,
+          position: 'absolute', zIndex: 1, top: 8, right: 8, fontSize: 10, fontWeight: 700,
           padding: '3px 8px', borderRadius: 999, background: '#fff', color: c.color,
-          border: `1px solid ${c.color}33`, letterSpacing: '.02em',
+          border: `1px solid ${c.color}33`, letterSpacing: '.02em', boxShadow: '0 1px 3px rgba(15,23,42,.1)',
         }}>{c.label.split(' ')[0]}</span>
       </div>
       {/* body */}

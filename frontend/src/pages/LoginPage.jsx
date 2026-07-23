@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.jsx'
 import toast from 'react-hot-toast'
-import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine, X, UserPlus } from 'lucide-react'
+import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine, X, UserPlus, ShoppingCart, FileText, Map } from 'lucide-react'
 import Spinner from '../components/Spinner'
 import api from '../utils/api'
 import { getLoginHistory, rememberLogin, forgetLogin, clearToken, inisial, waktuRelatif } from '../utils/loginHistory'
@@ -93,16 +93,31 @@ export default function LoginPage() {
           <span className="font-display font-bold text-lg tracking-widest text-white">PUHH</span>
         </div>
 
-        {/* Center text */}
+        {/* Center text + highlight fitur */}
         <div className="relative z-10">
-          <h1 className="font-display font-bold text-4xl text-white leading-snug mb-4">
+          <div className="inline-flex items-center gap-2 mb-5 px-3 py-1.5 rounded-full text-xs font-semibold"
+            style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.20)', color: 'rgba(255,255,255,0.85)', letterSpacing: '.04em' }}>
+            <Leaf size={12} /> Sistem Penatausahaan Hasil Hutan
+          </div>
+          <h1 className="font-display font-bold text-4xl text-white leading-snug mb-6">
             Penatausahaan<br />Hasil Hutan
           </h1>
-          <p style={{ color: 'rgba(255,255,255,0.50)' }} className="text-sm leading-relaxed">
-            PT. ITCI Kartika Utama<br />
-            TPK Antara KM 0 · Kutai Kartanegara<br />
-            Kalimantan Timur
-          </p>
+          <div className="space-y-3">
+            {[
+              { icon: TreePine,     t: 'Cruising, LHP & stok kayu bulat' },
+              { icon: ShoppingCart, t: 'Penjualan SKSHHK & stapel meter' },
+              { icon: FileText,     t: 'Laporan LMKB, PSDH/DR & rekap' },
+              { icon: Map,          t: 'WebGIS & pelacakan batang QR' },
+            ].map((f, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.18)' }}>
+                  <f.icon size={15} className="text-white" style={{ opacity: 0.9 }} />
+                </div>
+                <span className="text-sm" style={{ color: 'rgba(255,255,255,0.72)' }}>{f.t}</span>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* Footer */}
@@ -128,7 +143,7 @@ export default function LoginPage() {
           <div className="lg:hidden text-center mb-8">
             <img src="/puhh-logo-v3.png" alt="PUHH" className="w-16 h-16 object-contain mx-auto mb-3" />
             <h1 className="font-display font-bold text-2xl tracking-wider" style={{ color: 'var(--c-text)' }}>PUHH</h1>
-            <p className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>PT. ITCI Kartika Utama</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>Penatausahaan Hasil Hutan</p>
           </div>
 
           <div className="mb-7">
