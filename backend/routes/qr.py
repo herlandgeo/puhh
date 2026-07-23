@@ -26,7 +26,7 @@ import io
 
 bp_qr = Blueprint("qr", __name__, url_prefix="/api/qr")
 
-TPK_VALID = {'TPK-HTN-KM88', 'TPK-ANT-KM88', 'TPK-HTN-KM41'}
+TPK_VALID = {'TPK-HTN-KM88', 'TPK-ANT-KM0', 'TPK-HTN-KM41'}
 
 
 def _get_wa_token():
@@ -170,7 +170,7 @@ def proses_scan():
     barcode  = (d.get('barcode') or '').strip()
     id_kayu  = (d.get('id_kayu') or '').strip().upper()
     aksi     = (d.get('aksi') or '').upper()
-    kode_tpk = (d.get('kode_tpk') or 'TPK-ANT-KM88').upper()
+    kode_tpk = (d.get('kode_tpk') or 'TPK-ANT-KM0').upper()
     petugas  = d.get('petugas', '')
     no_sk    = d.get('no_skshhk', '')
     ket      = d.get('keterangan', '')

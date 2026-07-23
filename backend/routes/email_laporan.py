@@ -58,7 +58,7 @@ def kirim_email_laporan():
     if jenis == "lmkb":
         tahun = int(d.get("tahun") or datetime.date.today().year)
         bulan = int(d.get("bulan") or datetime.date.today().month)
-        tpk   = d.get("tpk") or "TPK-ANT-KM88"
+        tpk   = d.get("tpk") or "TPK-ANT-KM0"
         if not (1 <= bulan <= 12):
             return jsonify({"error": "Bulan tidak valid"}), 400
         buf       = buat_lmkb_xlsx(hitung_lmkb(tahun, bulan, tpk))

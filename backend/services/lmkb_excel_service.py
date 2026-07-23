@@ -33,13 +33,13 @@ TEMPLATE_DIR = Path(__file__).parent.parent / "templates" / "lmkb"
 TEMPLATE_MAP = {
     "TPK-HTN-KM41": "LMKB_KM41.xlsx",
     "TPK-HTN-KM88": "LMKB_KM88.xlsx",
-    "TPK-ANT-KM88": "LMKB_ANTARA.xlsx",
+    "TPK-ANT-KM0": "LMKB_ANTARA.xlsx",
 }
 
 TPK_LOKASI = {
     "TPK-HTN-KM41": "TPK Hutan KM 41",
     "TPK-HTN-KM88": "TPK Hutan KM 88",
-    "TPK-ANT-KM88": "TPK Antara KM 0",
+    "TPK-ANT-KM0": "TPK Antara KM 0",
 }
 
 BULAN_ID = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -48,7 +48,7 @@ BULAN_ID = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
 JENIS_NOMOR = {
     "TPK-HTN-KM41": "TPK Hutan",
     "TPK-HTN-KM88": "TPK Hutan",
-    "TPK-ANT-KM88": "TPK Antara",
+    "TPK-ANT-KM0": "TPK Antara",
 }
 
 # ── Layout template ────────────────────────────────────────────────────

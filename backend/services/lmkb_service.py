@@ -270,7 +270,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
             "bulan":    bulan,
             "nama_bulan": BULAN_ID[bulan],
             "periode":  f"{tgl_awal} s/d {tgl_akhir}",
-            "kode_tpk": kode_tpk or "TPK-ANT-KM88",
+            "kode_tpk": kode_tpk or "TPK-ANT-KM0",
         },
         "detail": detail,
         "total":  total,

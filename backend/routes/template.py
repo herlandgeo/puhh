@@ -634,7 +634,7 @@ VAR_METADATA_BAP = [
     ('Pembeli', 'tujuan_pembeli', 'Tujuan kirim',                       'Surabaya'),
     ('Pembeli', 'lokasi_bongkar', 'Lokasi bongkar',                     'TPK Sby'),
 
-    ('TPK',      'kode_tpk',      'Kode TPK',                          'TPK-ANT-KM88'),
+    ('TPK',      'kode_tpk',      'Kode TPK',                          'TPK-ANT-KM0'),
     ('TPK',      'nama_tpk',      'Nama TPK',                          'TPK Antara KM 0'),
 
     ('TTD',      'pihak_pertama',  'Nama GANISPH (TTD kiri)',         'Budi Santoso'),

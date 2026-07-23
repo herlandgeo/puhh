@@ -68,7 +68,7 @@ KURS_USD = 16000
 FORM_KODE = {
     "TPK-HTN-KM41": "ITCI.FRM.PUH.01.03.00",
     "TPK-HTN-KM88": "ITCI.FRM.PUH.01.03.00",
-    "TPK-ANT-KM88": "ITCI.FRM.PUH.01.05.00",
+    "TPK-ANT-KM0": "ITCI.FRM.PUH.01.05.00",
 }
 
 _TMPL_LMKB = __import__("pathlib").Path(__file__).parent.parent / "templates" / "lmkb"
@@ -459,7 +459,7 @@ def buat_bap_endpoint():
         no_ba, nomor_ba, tgl, jenis, perihal,
         d["pihak_pertama"], d["pihak_kedua"],
         len(batang), total_vol,
-        d.get("kode_tpk", "TPK-ANT-KM88"),
+        d.get("kode_tpk", "TPK-ANT-KM0"),
         d.get("petugas_ganisph") or d["pihak_pertama"],
         d.get("no_reg_ganisph", ""),
         uid,

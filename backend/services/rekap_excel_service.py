@@ -16,7 +16,7 @@ TMPL = Path(__file__).parent.parent / "templates" / "lmkb" / "REKAP_MUTASI.xlsx"
 TPK_DISPLAY = {
     "TPK-HTN-KM41": "TPK Hutan KM 41",
     "TPK-HTN-KM88": "TPK Hutan KM 88",
-    "TPK-ANT-KM88": "TPK Antara KM 0",
+    "TPK-ANT-KM0": "TPK Antara KM 0",
 }
 
 # Part I columns
