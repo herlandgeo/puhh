@@ -8,6 +8,7 @@ oleh query param.
 """
 import io
 import math
+import re
 import datetime
 
 from flask import Blueprint, jsonify, request, send_file
@@ -537,6 +538,9 @@ def produksi_edit(pid):
         return jsonify({"error": "Set ukuran hasil tidak valid (volume/berat kosong)"}), 400
 
     tanggal = (d.get("tanggal") or "").strip() or None
+    # Terima hanya YYYY-MM-DD; format lain (mis. GMT string) diabaikan → tak ubah tanggal.
+    if tanggal and not re.match(r"^\d{4}-\d{2}-\d{2}$", tanggal):
+        tanggal = None
     with transaction() as conn:
         cur = conn.cursor()
         if tanggal:

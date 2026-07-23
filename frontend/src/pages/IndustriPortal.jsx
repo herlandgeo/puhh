@@ -658,7 +658,14 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
   const isSuper = user?.role === 'superadmin'
   const [edit, setEdit] = useState(false)
   const [rows, setRows] = useState(() => (d.hasil || []).map(h => ({ ...h })))
-  const [tanggal, setTanggal] = useState(d.header?.tanggal ? String(d.header.tanggal).slice(0, 10) : '')
+  // header.tanggal dari jsonify = string GMT ("Thu, 23 Jul 2026…") → normalisasi YYYY-MM-DD.
+  const toYMD = (v) => {
+    if (!v) return ''
+    if (/^\d{4}-\d{2}-\d{2}/.test(v)) return String(v).slice(0, 10)
+    const dt = new Date(v)
+    return isNaN(dt) ? '' : dt.toISOString().slice(0, 10)
+  }
+  const [tanggal, setTanggal] = useState(toYMD(d.header?.tanggal))
   const [keterangan, setKeterangan] = useState(d.header?.keterangan || '')
   const [saving, setSaving] = useState(false)
 
