@@ -1,5 +1,6 @@
 import axios from 'axios'
 import toast from 'react-hot-toast'
+import { playSuccessSound } from './sound'
 
 const api = axios.create({
   baseURL: (import.meta.env.VITE_API_URL || '') + '/api',
@@ -80,6 +81,7 @@ function _toastOk(msg) {
   if (msg === _lastOk.msg && now - _lastOk.at < 1500) return
   _lastOk = { msg, at: now }
   toast.success(msg)
+  playSuccessSound()   // bunyi notifikasi sukses (upload/download/export)
 }
 
 function _notifySukses(res) {

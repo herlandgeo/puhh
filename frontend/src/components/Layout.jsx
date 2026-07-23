@@ -4,7 +4,7 @@ import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
-  ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Truck,
+  ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
   WifiOff, Factory,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
@@ -165,7 +165,7 @@ const PRIMARY_NAV = [
   { to: '/pengukuran', icon: Ruler,           label: 'Pengukuran', priority: 2 },
   { to: '/laporan',    icon: FileText,        label: 'Laporan',    minRole: 'operator', priority: 2 },
   { to: '/stapel',     icon: Layers,          label: 'Stapel',     priority: 3 },
-  { to: '/penarikan',  icon: Truck,           label: 'Penarikan',  priority: 3 },
+  { to: '/penarikan',  icon: Tractor,         label: 'Penarikan',  priority: 3 },
   { to: '/map',        icon: Map,             label: 'WebGIS',     priority: 4 },
 ]
 
@@ -271,7 +271,7 @@ const ALL_NAV = [
   { to: '/lhp',         icon: Package,         label: 'LHP & Stok'                          },
   { to: '/penjualan',   icon: ShoppingCart,    label: 'Penjualan'                           },
   { to: '/stapel',      icon: Layers,          label: 'Stapel Meter'                        },
-  { to: '/penarikan',   icon: Truck,           label: 'Penarikan Kayu'                      },
+  { to: '/penarikan',   icon: Tractor,         label: 'Penarikan Kayu'                      },
   { to: '/laporan',     icon: FileText,        label: 'Laporan',       minRole: 'operator'  },
   { to: '/scan',        icon: QrCode,          label: 'QR & Scan',     onlyRoles: ['operator','superadmin'] },
   { to: '/map',         icon: Map,             label: 'WebGIS'                              },

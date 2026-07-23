@@ -1717,7 +1717,7 @@ export default function PengukuranPage() {
                 <Trash2 size={13}/> {showHapusPanel ? 'Tutup Panel Hapus' : 'Hapus Data'}
               </button>
               <button onClick={() => setShowUpload(true)} className="btn btn-primary btn-sm">
-                <Upload size={13}/> Upload CSV
+                <Upload size={13}/> Upload
               </button>
             </>
           )}

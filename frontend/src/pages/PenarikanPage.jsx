@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { Plus, Trash2, Download, RefreshCw, Truck, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet } from 'lucide-react'
+import { Plus, Trash2, Download, RefreshCw, Tractor, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
@@ -146,7 +146,7 @@ export default function PenarikanPage() {
 
       {/* Tab switcher */}
       <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
-        {[['data','Data Penarikan',Truck],['klaim','Klaim Pembayaran',Wallet]].map(([k,l,Icon]) => (
+        {[["data","Data Penarikan",Tractor],['klaim','Klaim Pembayaran',Wallet]].map(([k,l,Icon]) => (
           <button key={k} onClick={() => setTab(k)}
             className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
             style={{ background: tab===k?'var(--c-surface)':'transparent',
@@ -249,7 +249,7 @@ export default function PenarikanPage() {
                 </td></tr>
               ) : !rows.length ? (
                 <tr><td colSpan={11} className="text-center py-10">
-                  <EmptyState icon={Truck} title="Belum ada data penarikan"
+                  <EmptyState icon={Tractor} title="Belum ada data penarikan"
                     subtitle={canEdit ? "Klik Tambah untuk memasukkan data." : "Belum ada catatan penarikan."} />
                 </td></tr>
               ) : (

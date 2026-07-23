@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useEffect, useState, useMemo } from 'react'
 import {
   LogIn, LayoutDashboard, Search, X, Leaf, ChevronRight,
-  TreePine, Ruler, Package, Scissors, ShoppingCart, Layers, Truck,
+  TreePine, Ruler, Package, Scissors, ShoppingCart, Layers, Tractor,
   FileText, Map, Factory, Database, Building2, QrCode, History, UserCog,
 } from 'lucide-react'
 import api from '../utils/api'
@@ -27,7 +27,7 @@ const MODULES = [
   { to: '/bucking',    icon: Scissors,     cat: 'produksi',  title: 'Bucking',               desc: 'Pemotongan batang menjadi potongan, konversi volume.' },
   { to: '/penjualan',  icon: ShoppingCart, cat: 'penjualan', title: 'Penjualan SKSHHK',      desc: 'Penjualan kayu bulat multi-batang, DKB, expand bucking.' },
   { to: '/stapel',     icon: Layers,       cat: 'penjualan', title: 'Stapel Meter',          desc: 'Kayu tumpukan (stacked wood), pengukuran & penjualan.' },
-  { to: '/penarikan',  icon: Truck,        cat: 'penjualan', title: 'Penarikan Kayu',        desc: 'Klaim pembayaran per batang, filter pengukuran.' },
+  { to: '/penarikan',  icon: Tractor,      cat: 'penjualan', title: 'Penarikan Kayu',        desc: 'Klaim pembayaran per batang, filter pengukuran.' },
   { to: '/laporan',    icon: FileText,     cat: 'laporan',   title: 'Laporan & Pajak',       desc: 'LMKB, BAPB, PSDH/DR, rekap penjualan & stok bulanan.' },
   { to: '/map',        icon: Map,          cat: 'peta',      title: 'WebGIS',                desc: 'Peta Leaflet: koordinat pohon, blok RKT, filter spasial.' },
   { to: '/industri',   icon: Factory,      cat: 'industri',  title: 'Portal Industri',       desc: 'Kayu masuk IUI, produksi olahan, rendemen, penjualan produk.' },

@@ -444,6 +444,12 @@ def upload_csv():
         for e in [e1,e2,e3,e4]:
             if e and e not in errs: errs.append(e)
 
+        # Diameter pangkal WAJIB >= diameter ujung (batang mengecil ke ujung).
+        if d_pangkal is not None and d_ujung is not None and d_pangkal < d_ujung:
+            errs.append(
+                f"Diameter pangkal ({d_pangkal} cm) lebih kecil dari diameter ujung "
+                f"({d_ujung} cm) — tidak valid")
+
         # Tanggal
         tgl = parse_tgl(get("tanggal_pengukuran"))
         if get("tanggal_pengukuran") and not tgl:
