@@ -149,7 +149,9 @@ api.interceptors.response.use(
       refreshing   = false
       return api(orig)
     } catch {
-      redirectToLogin()
+      // Probe "am I logged in?" (/auth/me) tak boleh memaksa redirect — dipakai
+      // di halaman publik (landing). Cukup reject → useAuth set user=null.
+      if (!orig.url?.includes('/auth/me')) redirectToLogin()
       return Promise.reject(err)
     }
   }
