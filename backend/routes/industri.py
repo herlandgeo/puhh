@@ -495,6 +495,68 @@ def produksi_create():
                     "rendemen": rendemen}), 201
 
 
+@bp_industri.route("/produksi/<int:pid>", methods=["PUT"])
+@industri_required()
+def produksi_edit(pid):
+    """Edit riwayat produksi (hasil/tanggal/keterangan). HANYA superadmin.
+    Bahan baku tidak diubah — hanya set ukuran hasil di-replace."""
+    from flask_jwt_extended import get_jwt
+    if (get_jwt().get("role") or "") != "superadmin":
+        return jsonify({"error": "Hanya superadmin yang boleh mengubah riwayat produksi"}), 403
+
+    head = query("SELECT jenis_produksi FROM t_produksi WHERE id=%s AND industri_nama=%s",
+                 [pid, INDUSTRI_NAMA], one=True)
+    if not head:
+        return jsonify({"error": "Data tidak ditemukan"}), 404
+    jenis = head["jenis_produksi"]
+
+    d = request.get_json(silent=True) or {}
+    hasil_in = d.get("hasil") or []
+    if not hasil_in:
+        return jsonify({"error": "Set ukuran hasil wajib diisi minimal 1"}), 400
+
+    hasil_rows = []
+    total_olahan = 0.0
+    for h in hasil_in:
+        kel   = (h.get("kelompok_jenis") or "").strip() or None
+        jkayu = (h.get("jenis_kayu") or "").strip() or None
+        tebal = _num(h.get("tebal_cm")); lebar = _num(h.get("lebar_cm"))
+        pjg   = _num(h.get("panjang_m")); keping = _int(h.get("jumlah_keping"))
+        berat = _num(h.get("berat_ton"))
+        vol   = _num(h.get("volume_olahan_m3"))
+        if jenis == "gergajian" and vol is None and all(
+                x is not None for x in (tebal, lebar, pjg, keping)):
+            vol = round(tebal / 100 * lebar / 100 * pjg * keping, 4)
+        vol = round(vol or 0.0, 4)
+        if vol <= 0 and not berat:
+            continue
+        total_olahan += vol
+        hasil_rows.append((kel, jkayu, tebal, lebar, pjg, keping, vol, berat,
+                           (h.get("keterangan") or "").strip() or None))
+    if not hasil_rows:
+        return jsonify({"error": "Set ukuran hasil tidak valid (volume/berat kosong)"}), 400
+
+    tanggal = (d.get("tanggal") or "").strip() or None
+    with transaction() as conn:
+        cur = conn.cursor()
+        if tanggal:
+            cur.execute("""UPDATE t_produksi SET tanggal=%s, keterangan=%s
+                           WHERE id=%s AND industri_nama=%s""",
+                        [tanggal, (d.get("keterangan") or "").strip() or None,
+                         pid, INDUSTRI_NAMA])
+        cur.execute("DELETE FROM t_produksi_hasil WHERE produksi_id=%s", [pid])
+        for (kel, jkayu, tebal, lebar, pjg, keping, vol, berat, ket) in hasil_rows:
+            cur.execute("""INSERT INTO t_produksi_hasil
+                    (produksi_id, industri_nama, kelompok_jenis, jenis_kayu,
+                     tebal_cm, lebar_cm, panjang_m, jumlah_keping,
+                     volume_olahan_m3, berat_ton, keterangan)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    [pid, INDUSTRI_NAMA, kel, jkayu, tebal, lebar, pjg, keping,
+                     vol, berat, ket])
+    return jsonify({"ok": True, "id": pid,
+                    "volume_olahan_m3": round(total_olahan, 4)})
+
+
 @bp_industri.route("/produksi/<int:pid>", methods=["DELETE"])
 @industri_required()
 def produksi_delete(pid):

@@ -5,7 +5,7 @@ import toast from 'react-hot-toast'
 import {
   LogOut, Factory, Package, Layers, FileSpreadsheet, Download,
   RefreshCw, TrendingUp, FileText, Hammer, Plus, Trash2, Save, Boxes, Scissors,
-  Warehouse, ShoppingCart, X, Sparkles,
+  Warehouse, ShoppingCart, X, Sparkles, Edit2,
 } from 'lucide-react'
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -327,7 +327,7 @@ function ProduksiForm({ jenis, onSaved }) {
   const [saving, setSaving] = useState(false)
 
   const blankHasil = () => (jenis === 'gergajian'
-    ? { kelompok_jenis: 'Meranti', jenis_kayu: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', keterangan: '' }
+    ? { kelompok_jenis: 'Meranti', jenis_kayu: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_olahan_m3: '', keterangan: '' }
     : { volume_olahan_m3: '', berat_ton: '', keterangan: '' })
 
   // Reset semua saat ganti jenis produksi.
@@ -359,14 +359,21 @@ function ProduksiForm({ jenis, onSaved }) {
   const addH = () => setHasil(hs => [...hs, blankHasil()])
   const rmH = (i) => setHasil(hs => hs.filter((_, idx) => idx !== i))
 
+  // Volume auto dari dimensi; bila user isi override manual, pakai itu.
+  const autoVol = (h) => {
+    const v = (Number(h.tebal_cm) / 100) * (Number(h.lebar_cm) / 100) * Number(h.panjang_m) * Number(h.jumlah_keping)
+    return isFinite(v) && v > 0 ? v : 0
+  }
   const rowVol = (h) => {
     if (jenis === 'gergajian') {
-      const v = (Number(h.tebal_cm) / 100) * (Number(h.lebar_cm) / 100) * Number(h.panjang_m) * Number(h.jumlah_keping)
-      return isFinite(v) && v > 0 ? v : 0
+      const man = String(h.volume_olahan_m3 ?? '').trim()
+      const v = man !== '' ? Number(h.volume_olahan_m3) : autoVol(h)
+      return isFinite(v) && v > 0 ? Math.round(v * 1e4) / 1e4 : 0
     }
-    return Number(h.volume_olahan_m3) || 0
+    return Math.round((Number(h.volume_olahan_m3) || 0) * 1e4) / 1e4
   }
-  const totalOlahan = hasil.reduce((a, h) => a + rowVol(h), 0)
+  // Total = penjumlahan volume tiap baris yg SUDAH dibulatkan 4 desimal.
+  const totalOlahan = Math.round(hasil.reduce((a, h) => a + rowVol(h), 0) * 1e4) / 1e4
   const rendemen = totalBahan > 0 ? (totalOlahan / totalBahan * 100) : null
 
   const save = async () => {
@@ -378,7 +385,12 @@ function ProduksiForm({ jenis, onSaved }) {
       const payload = {
         jenis_produksi: jenis, tanggal, keterangan,
         bahan_baku: bahanList,
-        hasil: hasil.map(h => ({ ...h, volume_olahan_m3: jenis === 'gergajian' ? undefined : h.volume_olahan_m3 })),
+        hasil: hasil.map(h => {
+          if (jenis !== 'gergajian') return { ...h, volume_olahan_m3: h.volume_olahan_m3 }
+          // gergajian: kirim override manual bila diisi, else biar backend hitung dari dimensi
+          const man = String(h.volume_olahan_m3 ?? '').trim()
+          return { ...h, volume_olahan_m3: man !== '' ? Number(h.volume_olahan_m3) : undefined }
+        }),
       }
       await api.post('/industri/produksi', payload)
       toast.success(`Produksi ${m.label} tersimpan`)
@@ -473,7 +485,7 @@ function ProduksiForm({ jenis, onSaved }) {
           {hasil.map((h, i) => (
             <div key={i} className="rounded-lg p-2" style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
               {jenis === 'gergajian' ? (
-                <div className="grid grid-cols-2 md:grid-cols-7 gap-2 items-end">
+                <div className="grid grid-cols-2 md:grid-cols-8 gap-2 items-end">
                   <div>
                     <label style={lbl}>Kelompok</label>
                     <select className="input" value={h.kelompok_jenis} onChange={e => setH(i, 'kelompok_jenis', e.target.value)}>
@@ -492,6 +504,10 @@ function ProduksiForm({ jenis, onSaved }) {
                     <input type="number" step="0.01" className="input font-mono" value={h.panjang_m} onChange={e => setH(i, 'panjang_m', e.target.value)} /></div>
                   <div><label style={lbl}>Keping</label>
                     <input type="number" className="input font-mono" value={h.jumlah_keping} onChange={e => setH(i, 'jumlah_keping', e.target.value)} /></div>
+                  <div><label style={lbl}>Vol (m³)</label>
+                    <input type="number" step="0.0001" className="input font-mono" value={h.volume_olahan_m3}
+                      onChange={e => setH(i, 'volume_olahan_m3', e.target.value)}
+                      placeholder={autoVol(h) ? fmtV(autoVol(h)) : 'auto'} title="Kosongkan = otomatis dari dimensi" /></div>
                   <div className="flex items-center gap-1">
                     <span className="text-xs font-mono font-bold flex-1" style={{ color: m.color }}>{fmtV(rowVol(h))}</span>
                     <button className="btn btn-secondary btn-sm" onClick={() => rmH(i)} disabled={hasil.length <= 1}><X size={13} /></button>
@@ -629,20 +645,77 @@ function ProduksiList({ jenis, refreshKey, onChanged }) {
         </div>
       )}
 
-      {detail && <ProduksiDetailModal jenis={jenis} d={detail} onClose={() => setDetail(null)} />}
+      {detail && <ProduksiDetailModal jenis={jenis} d={detail}
+        onClose={() => setDetail(null)}
+        onSaved={() => { setDetail(null); onChanged() }} />}
     </div>
   )
 }
 
-function ProduksiDetailModal({ jenis, d, onClose }) {
+function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
   const isGerg = jenis === 'gergajian'
+  const { user } = useAuth()
+  const isSuper = user?.role === 'superadmin'
+  const [edit, setEdit] = useState(false)
+  const [rows, setRows] = useState(() => (d.hasil || []).map(h => ({ ...h })))
+  const [tanggal, setTanggal] = useState(d.header?.tanggal ? String(d.header.tanggal).slice(0, 10) : '')
+  const [keterangan, setKeterangan] = useState(d.header?.keterangan || '')
+  const [saving, setSaving] = useState(false)
+
+  const setR = (i, k, v) => setRows(rs => rs.map((r, idx) => idx === i ? { ...r, [k]: v } : r))
+  const rmR = (i) => setRows(rs => rs.filter((_, idx) => idx !== i))
+
+  // Vol per baris (override manual > dimensi utk gergajian), dibulatkan 4 desimal.
+  const rowVol = (h) => {
+    if (isGerg) {
+      const man = String(h.volume_olahan_m3 ?? '').trim()
+      let v
+      if (man !== '') v = Number(h.volume_olahan_m3)
+      else v = (Number(h.tebal_cm) / 100) * (Number(h.lebar_cm) / 100) * Number(h.panjang_m) * Number(h.jumlah_keping)
+      return isFinite(v) && v > 0 ? Math.round(v * 1e4) / 1e4 : 0
+    }
+    return Math.round((Number(h.volume_olahan_m3) || 0) * 1e4) / 1e4
+  }
+  const totalVol = Math.round(rows.reduce((a, h) => a + rowVol(h), 0) * 1e4) / 1e4
+
+  const simpan = async () => {
+    if (!rows.length) return toast.error('Minimal 1 set ukuran hasil')
+    setSaving(true)
+    try {
+      const hasil = rows.map(h => isGerg
+        ? { kelompok_jenis: h.kelompok_jenis, jenis_kayu: h.jenis_kayu, tebal_cm: h.tebal_cm,
+            lebar_cm: h.lebar_cm, panjang_m: h.panjang_m, jumlah_keping: h.jumlah_keping,
+            volume_olahan_m3: String(h.volume_olahan_m3 ?? '').trim() !== '' ? Number(h.volume_olahan_m3) : undefined,
+            keterangan: h.keterangan }
+        : { volume_olahan_m3: h.volume_olahan_m3, berat_ton: h.berat_ton, keterangan: h.keterangan })
+      await api.put(`/industri/produksi/${d.id}`, { tanggal, keterangan, hasil })
+      toast.success('Produksi diperbarui'); onSaved()
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    finally { setSaving(false) }
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
-      <div className="card p-4 max-w-2xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="card p-4 max-w-3xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Detail Produksi #{d.id}</span>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+          <div className="flex items-center gap-2">
+            {isSuper && isGerg && !edit && (
+              <button className="btn btn-secondary btn-sm" onClick={() => setEdit(true)}><Edit2 size={13} /> Edit</button>
+            )}
+            <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+          </div>
         </div>
+
+        {edit && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-3">
+            <div><label style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }}>Tanggal</label>
+              <input type="date" className="input" value={tanggal} onChange={e => setTanggal(e.target.value)} /></div>
+            <div><label style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }}>Keterangan</label>
+              <input className="input" value={keterangan} onChange={e => setKeterangan(e.target.value)} placeholder="Opsional…" /></div>
+          </div>
+        )}
+
         <div className="text-xs mb-2" style={{ color: 'var(--c-text2)' }}>
           Bahan Baku ({d.bahan?.length || 0} batang)
         </div>
@@ -662,27 +735,45 @@ function ProduksiDetailModal({ jenis, d, onClose }) {
             </tbody>
           </table>
         </div>
-        <div className="text-xs mb-2" style={{ color: 'var(--c-text2)' }}>
-          Hasil Produksi ({d.hasil?.length || 0} set)
+        <div className="text-xs mb-2 flex items-center justify-between" style={{ color: 'var(--c-text2)' }}>
+          <span>Hasil Produksi ({rows.length} set)</span>
+          <span>Vol olahan: <span className="font-mono font-bold" style={{ color: 'var(--c-text)' }}>{fmtV(totalVol)} m³</span></span>
         </div>
         <div className="overflow-x-auto">
           <table className="tbl">
             <thead>
               {isGerg
-                ? <tr><th>Kelompok</th><th>Jenis Kayu</th><th>Ukuran (T×L×P)</th><th className="num">Keping</th><th className="num">Vol (m³)</th></tr>
+                ? <tr><th>Kelompok</th><th>Jenis Kayu</th>{edit ? <><th className="num">T</th><th className="num">L</th><th className="num">P</th></> : <th>Ukuran (T×L×P)</th>}<th className="num">Keping</th><th className="num">Vol (m³)</th>{edit && <th></th>}</tr>
                 : <tr><th className="num">Vol (m³)</th><th className="num">Berat (ton)</th><th>Keterangan</th></tr>}
             </thead>
             <tbody>
-              {(d.hasil || []).map(h => isGerg ? (
-                <tr key={h.id}>
-                  <td className="text-xs">{h.kelompok_jenis || '—'}</td>
-                  <td className="text-xs">{h.jenis_kayu || '—'}</td>
-                  <td className="font-mono text-xs">{h.tebal_cm != null ? `${fmtT(h.tebal_cm)}×${fmtT(h.lebar_cm)}×${fmtT(h.panjang_m)}` : '—'}</td>
-                  <td className="num font-mono">{h.jumlah_keping != null ? fmtN(h.jumlah_keping) : '—'}</td>
-                  <td className="num font-mono font-bold">{fmtV(h.volume_olahan_m3)}</td>
+              {rows.map((h, i) => isGerg ? (
+                <tr key={h.id ?? i}>
+                  {edit ? (
+                    <>
+                      <td><select className="input" value={h.kelompok_jenis || ''} onChange={e => setR(i, 'kelompok_jenis', e.target.value)}>
+                        {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
+                      </select></td>
+                      <td><input className="input" value={h.jenis_kayu || ''} onChange={e => setR(i, 'jenis_kayu', e.target.value)} /></td>
+                      <td><input type="number" step="0.01" className="input font-mono" value={h.tebal_cm ?? ''} onChange={e => setR(i, 'tebal_cm', e.target.value)} /></td>
+                      <td><input type="number" step="0.01" className="input font-mono" value={h.lebar_cm ?? ''} onChange={e => setR(i, 'lebar_cm', e.target.value)} /></td>
+                      <td><input type="number" step="0.01" className="input font-mono" value={h.panjang_m ?? ''} onChange={e => setR(i, 'panjang_m', e.target.value)} /></td>
+                      <td><input type="number" className="input font-mono" value={h.jumlah_keping ?? ''} onChange={e => setR(i, 'jumlah_keping', e.target.value)} /></td>
+                      <td><input type="number" step="0.0001" className="input font-mono" value={h.volume_olahan_m3 ?? ''} onChange={e => setR(i, 'volume_olahan_m3', e.target.value)} placeholder="auto" title="Kosongkan = otomatis dari dimensi" /></td>
+                      <td><button className="btn btn-secondary btn-sm" onClick={() => rmR(i)} disabled={rows.length <= 1}><X size={13} /></button></td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="text-xs">{h.kelompok_jenis || '—'}</td>
+                      <td className="text-xs">{h.jenis_kayu || '—'}</td>
+                      <td className="font-mono text-xs">{h.tebal_cm != null ? `${fmtT(h.tebal_cm)}×${fmtT(h.lebar_cm)}×${fmtT(h.panjang_m)}` : '—'}</td>
+                      <td className="num font-mono">{h.jumlah_keping != null ? fmtN(h.jumlah_keping) : '—'}</td>
+                      <td className="num font-mono font-bold">{fmtV(rowVol(h))}</td>
+                    </>
+                  )}
                 </tr>
               ) : (
-                <tr key={h.id}>
+                <tr key={h.id ?? i}>
                   <td className="num font-mono font-bold">{fmtV(h.volume_olahan_m3)}</td>
                   <td className="num font-mono">{h.berat_ton != null ? fmtT(h.berat_ton) : '—'}</td>
                   <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{h.keterangan || '—'}</td>
@@ -691,6 +782,15 @@ function ProduksiDetailModal({ jenis, d, onClose }) {
             </tbody>
           </table>
         </div>
+
+        {edit && (
+          <div className="flex items-center justify-end gap-2 mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setEdit(false); setRows((d.hasil || []).map(h => ({ ...h }))) }} disabled={saving}>Batal</button>
+            <button className="btn btn-primary btn-sm" onClick={simpan} disabled={saving}>
+              {saving ? <><RefreshCw size={13} className="animate-spin" /> Menyimpan…</> : <><Save size={13} /> Simpan</>}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
