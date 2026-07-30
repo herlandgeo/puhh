@@ -9,13 +9,18 @@ Nominal = volume terjual (per kelompok jenis) x harga PO (per kelompok).
 - Kelompok: dari t_lhp_batang (batang utuh / induk bucking): Meranti / RC / KI.
 - Penjualan yang PO-nya tak cocok -> baris "(PO tidak terdaftar)" (harga 0).
 """
+import re
 from database import query
 
-# Normalisasi nomor PO: lower, buang semua non-alfanumerik, buang prefix no/nomor.
-_NORM = "regexp_replace(regexp_replace(lower(coalesce({c},'')),'[^a-z0-9]+','','g'),'^(no|nomor)','')"
-
 _KEL_ORDER = ["Meranti", "RC", "KI"]
-_HARGA_COL = {"Meranti": "harga_meranti_rp", "RC": "harga_rc_rp", "KI": "harga_ki_rp"}
+_HARGA_KEY = {"Meranti": "hm", "RC": "hr", "KI": "hk"}
+
+
+def _norm(s):
+    """Normalisasi nomor PO agar cocok walau beda spasi/titik/prefix 'No.'."""
+    s = re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+    s = re.sub(r"^(no|nomor)", "", s)
+    return s
 
 
 def _periode_sql(kolom, tahun, bulan):
@@ -25,9 +30,22 @@ def _periode_sql(kolom, tahun, bulan):
 
 
 def fetch_nominal(tahun: int, bulan=None):
+    # ── 1) SEMUA PO/Kontrak (semua status: Aktif/Nonaktif/Selesai) ──
+    po_rows = query("""
+        SELECT c.id AS id_customer, c.nama_customer AS cust,
+               po.no_po_kontrak, COALESCE(po.status,'-') AS status,
+               COALESCE(po.harga_meranti_rp,0)::float AS hm,
+               COALESCE(po.harga_rc_rp,0)::float      AS hr,
+               COALESCE(po.harga_ki_rp,0)::float      AS hk
+        FROM m_customer_po po
+        JOIN m_customer c ON c.id = po.id_customer
+        ORDER BY c.nama_customer, po.no_po_kontrak
+    """)
+
+    # ── 2) Penjualan teragregasi (batang + bucking) per cust/po/kelompok ──
     per_b, p1 = _periode_sql("p.tanggal_skshhk", tahun, bulan)
     per_k, p2 = _periode_sql("p.tanggal_skshhk", tahun, bulan)
-    rows = query(f"""
+    sale_rows = query(f"""
         WITH jual AS (
             SELECT p.pembeli AS cust, p.po_perjanjian AS po_raw,
                    l.kelompok_jenis AS kel, p.volume_jual AS vol
@@ -40,62 +58,83 @@ def fetch_nominal(tahun: int, bulan=None):
             JOIN t_bucking b    ON b.id_potongan = p.id_kayu
             JOIN t_lhp_batang l ON l.id_kayu     = b.id_batang_induk
             WHERE p.is_bucking = TRUE AND {per_k}
-        ),
-        agg AS (
-            SELECT cust, po_raw, kel, ROUND(SUM(vol)::numeric,4) AS vol
-            FROM jual GROUP BY cust, po_raw, kel
         )
-        SELECT a.cust, a.po_raw, a.kel, a.vol::float AS vol,
-               c.id AS id_customer,
-               po.no_po_kontrak,
-               COALESCE(po.harga_meranti_rp,0)::float AS harga_meranti_rp,
-               COALESCE(po.harga_rc_rp,0)::float      AS harga_rc_rp,
-               COALESCE(po.harga_ki_rp,0)::float      AS harga_ki_rp
-        FROM agg a
-        LEFT JOIN m_customer c
-               ON lower(trim(c.nama_customer)) = lower(trim(a.cust))
-        LEFT JOIN m_customer_po po
-               ON po.id_customer = c.id
-              AND {_NORM.format(c='po.no_po_kontrak')} = {_NORM.format(c='a.po_raw')}
-        ORDER BY a.cust, po.no_po_kontrak NULLS LAST, a.kel
+        SELECT cust, po_raw, kel, ROUND(SUM(vol)::numeric,4)::float AS vol
+        FROM jual GROUP BY cust, po_raw, kel
     """, p1 + p2)
 
-    # Susun: customer -> po -> kelompok
-    customers = {}
-    for r in rows:
-        cust = r["cust"] or "(Tanpa Pembeli)"
-        po_label = r["no_po_kontrak"] or "(PO tidak terdaftar)"
-        matched = r["no_po_kontrak"] is not None
-        kel = r["kel"] or "RC"
-        harga = r[_HARGA_COL.get(kel, "harga_rc_rp")] if matched else 0.0
-        vol = r["vol"] or 0.0
-        nominal = round(vol * harga, 2)
+    def _blank_items():
+        return {k: {"kelompok": k, "volume": 0.0, "harga": 0.0, "nominal": 0.0} for k in _KEL_ORDER}
 
-        c = customers.setdefault(cust, {"customer": cust, "id_customer": r["id_customer"],
-                                        "pos": {}, "total_vol": 0.0, "total_nominal": 0.0})
-        po = c["pos"].setdefault(po_label, {"no_po": po_label, "matched": matched,
-                                            "items": [], "total_vol": 0.0, "total_nominal": 0.0})
-        po["items"].append({"kelompok": kel, "volume": round(vol, 4),
-                            "harga": harga, "nominal": nominal})
+    # customers keyed by lower(nama)
+    customers = {}
+
+    def _get_cust(name, cid=None):
+        key = (name or "(Tanpa Pembeli)").strip().lower()
+        c = customers.get(key)
+        if not c:
+            c = {"customer": name or "(Tanpa Pembeli)", "id_customer": cid,
+                 "pos": {}, "_po_by_norm": {}, "total_vol": 0.0, "total_nominal": 0.0}
+            customers[key] = c
+        if cid and not c["id_customer"]:
+            c["id_customer"] = cid
+        return c
+
+    # Seed semua PO (walau tanpa penjualan)
+    for r in po_rows:
+        c = _get_cust(r["cust"], r["id_customer"])
+        harga = {"Meranti": r["hm"], "RC": r["hr"], "KI": r["hk"]}
+        po = {"no_po": r["no_po_kontrak"] or "(Tanpa No)", "status": r["status"],
+              "matched": True, "harga": harga, "items": _blank_items(),
+              "total_vol": 0.0, "total_nominal": 0.0}
+        for k in _KEL_ORDER:
+            po["items"][k]["harga"] = harga[k]
+        c["pos"][po["no_po"]] = po
+        c["_po_by_norm"][_norm(r["no_po_kontrak"])] = po
+
+    # Distribusi penjualan ke PO (match by norm), sisanya -> (PO tidak terdaftar)
+    for s in sale_rows:
+        c = _get_cust(s["cust"])
+        kel = s["kel"] if s["kel"] in _KEL_ORDER else "RC"
+        vol = s["vol"] or 0.0
+        po = c["_po_by_norm"].get(_norm(s["po_raw"]))
+        if po is None:
+            po = c["pos"].get("(PO tidak terdaftar)")
+            if po is None:
+                po = {"no_po": "(PO tidak terdaftar)", "status": "-", "matched": False,
+                      "harga": {k: 0.0 for k in _KEL_ORDER}, "items": _blank_items(),
+                      "total_vol": 0.0, "total_nominal": 0.0}
+                c["pos"]["(PO tidak terdaftar)"] = po
+        it = po["items"][kel]
+        it["volume"] += vol
+        nominal = round(vol * it["harga"], 2)
+        it["nominal"] += nominal
         po["total_vol"] += vol; po["total_nominal"] += nominal
         c["total_vol"] += vol;  c["total_nominal"] += nominal
 
-    # dict -> list terurut; kelompok items urut Meranti/RC/KI
+    # Finalisasi -> list; buang item kelompok yg volume 0 DAN harga 0
     out = []
     grand_vol = grand_nom = 0.0
-    for cust in sorted(customers.values(), key=lambda x: x["customer"].lower()):
+    for c in sorted(customers.values(), key=lambda x: x["customer"].lower()):
         pos = []
-        for po in cust["pos"].values():
-            po["items"].sort(key=lambda i: _KEL_ORDER.index(i["kelompok"]) if i["kelompok"] in _KEL_ORDER else 99)
+        for po in c["pos"].values():
+            items = [po["items"][k] for k in _KEL_ORDER
+                     if po["items"][k]["volume"] > 0 or po["items"][k]["harga"] > 0]
+            for it in items:
+                it["volume"] = round(it["volume"], 4)
+                it["nominal"] = round(it["nominal"], 2)
+            po["items"] = items
+            po.pop("harga", None)
             po["total_vol"] = round(po["total_vol"], 4)
             po["total_nominal"] = round(po["total_nominal"], 2)
             pos.append(po)
         pos.sort(key=lambda p: (not p["matched"], p["no_po"].lower()))
-        cust["pos"] = pos
-        cust["total_vol"] = round(cust["total_vol"], 4)
-        cust["total_nominal"] = round(cust["total_nominal"], 2)
-        grand_vol += cust["total_vol"]; grand_nom += cust["total_nominal"]
-        out.append(cust)
+        c.pop("_po_by_norm", None)
+        c["pos"] = pos
+        c["total_vol"] = round(c["total_vol"], 4)
+        c["total_nominal"] = round(c["total_nominal"], 2)
+        grand_vol += c["total_vol"]; grand_nom += c["total_nominal"]
+        out.append(c)
 
     return {"customers": out,
             "grand_total_vol": round(grand_vol, 4),
@@ -142,7 +181,9 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
         for col in range(1, 6): ws.cell(row=r, column=col).border = brd
         r += 1
         for po in cust["pos"]:
-            pc = ws.cell(row=r, column=1, value=f"   {po['no_po']}"); pc.font = Font(italic=True, size=9); pc.fill = pfill
+            _st = po.get("status", "-")
+            _lbl = f"   {po['no_po']}" + (f"  [{_st}]" if _st and _st != "-" else "")
+            pc = ws.cell(row=r, column=1, value=_lbl); pc.font = Font(italic=True, size=9); pc.fill = pfill
             for col in range(2, 6): ws.cell(row=r, column=col).fill = pfill
             ws.cell(row=r, column=3, value=po["total_vol"]).number_format = vol_f
             ws.cell(row=r, column=5, value=po["total_nominal"]).number_format = money
