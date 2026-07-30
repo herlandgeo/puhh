@@ -24,12 +24,14 @@ def _norm(s):
 
 
 def _periode_sql(kolom, tahun, bulan):
+    if not tahun:
+        return "TRUE", []                      # tanpa filter tahun = semua tahun
     if bulan:
         return f"DATE_TRUNC('month',{kolom})=make_date(%s,%s,1)", [tahun, bulan]
     return f"EXTRACT(YEAR FROM {kolom})=%s", [tahun]
 
 
-def fetch_nominal(tahun: int, bulan=None):
+def fetch_nominal(tahun=None, bulan=None):
     # ── 1) SEMUA PO/Kontrak (semua status: Aktif/Nonaktif/Selesai) ──
     po_rows = query("""
         SELECT c.id AS id_customer, c.nama_customer AS cust,
@@ -161,7 +163,9 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
 
     BULAN = ['','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus',
              'September','Oktober','November','Desember']
-    periode = f"{BULAN[bulan]} {tahun}" if bulan else f"Tahun {tahun}"
+    if not tahun:      periode = "Semua Periode"
+    elif bulan:        periode = f"{BULAN[bulan]} {tahun}"
+    else:              periode = f"Tahun {tahun}"
     ws["A1"] = "REKAP NOMINAL PENJUALAN PER CUSTOMER & PO/KONTRAK"; ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = f"Periode: {periode}"; ws["A2"].font = Font(size=10)
 

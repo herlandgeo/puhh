@@ -1012,7 +1012,8 @@ def download_rekap_penjualan():
 @jwt_required()
 def get_nominal_penjualan():
     from services.nominal_penjualan_service import fetch_nominal
-    tahun = int(request.args.get("tahun", datetime.date.today().year))
+    tahun = request.args.get("tahun")
+    tahun = int(tahun) if tahun else None
     bulan = request.args.get("bulan")
     bulan = int(bulan) if bulan else None
     return jsonify(fetch_nominal(tahun, bulan))
@@ -1022,12 +1023,13 @@ def get_nominal_penjualan():
 @jwt_required()
 def download_nominal_penjualan():
     from services.nominal_penjualan_service import fetch_nominal, build_xlsx
-    tahun = int(request.args.get("tahun", datetime.date.today().year))
+    tahun = request.args.get("tahun")
+    tahun = int(tahun) if tahun else None
     bulan = request.args.get("bulan")
     bulan = int(bulan) if bulan else None
     data = fetch_nominal(tahun, bulan)
     buf  = build_xlsx(tahun, bulan, data)
-    per  = f"{tahun}" + (f"_{bulan:02d}" if bulan else "")
+    per  = (f"{tahun}" if tahun else "Semua") + (f"_{bulan:02d}" if (tahun and bulan) else "")
     return send_file(
         io.BytesIO(buf), as_attachment=True,
         download_name=f"Nominal_Penjualan_{per}.xlsx",

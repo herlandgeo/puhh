@@ -476,7 +476,7 @@ function TabRekapPenjualan() {
 // ════════════════════════════════════════════════════════
 function TabNominal() {
   const now = new Date()
-  const [tahun, setTahun] = useState(now.getFullYear())
+  const [tahun, setTahun] = useState('')          // '' = semua tahun (filter opsional)
   const [bulan, setBulan] = useState('')          // '' = setahun
   const [data, setData]   = useState(null)
   const [loading, setLoading] = useState(false)
@@ -484,12 +484,14 @@ function TabNominal() {
 
   const BULAN_N = ['Semua Bulan','Januari','Februari','Maret','April','Mei','Juni',
     'Juli','Agustus','September','Oktober','November','Desember']
+  const TAHUN_OPT = Array.from({length:7}, (_,i)=>now.getFullYear()-i)
+
+  const _params = () => ({ ...(tahun ? { tahun } : {}), ...(tahun && bulan ? { bulan } : {}) })
 
   const load = async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/laporan/nominal-penjualan',
-        { params: { tahun, ...(bulan ? { bulan } : {}) } })
+      const { data } = await api.get('/laporan/nominal-penjualan', { params: _params() })
       setData(data)
     } catch {} finally { setLoading(false) }
   }
@@ -499,10 +501,11 @@ function TabNominal() {
     setDl(true)
     try {
       const res = await api.get('/laporan/nominal-penjualan/download',
-        { params: { tahun, ...(bulan ? { bulan } : {}) }, responseType: 'blob' })
+        { params: _params(), responseType: 'blob' })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
-      a.href = url; a.download = `Nominal_Penjualan_${tahun}${bulan ? '_' + String(bulan).padStart(2,'0') : ''}.xlsx`
+      const per = tahun ? `${tahun}${bulan ? '_'+String(bulan).padStart(2,'0') : ''}` : 'Semua'
+      a.href = url; a.download = `Nominal_Penjualan_${per}.xlsx`
       a.click(); URL.revokeObjectURL(url)
     } catch {} finally { setDl(false) }
   }
@@ -513,12 +516,15 @@ function TabNominal() {
     <div className="space-y-4">
       <div className="card p-4 flex flex-wrap items-end gap-3">
         <div>
-          <label className="label">Tahun</label>
-          <input type="number" className="input w-28" value={tahun} onChange={e=>setTahun(e.target.value)} />
+          <label className="label">Tahun <span className="font-normal" style={{color:'var(--c-text3)'}}>(opsional)</span></label>
+          <select className="input" value={tahun} onChange={e=>setTahun(e.target.value)}>
+            <option value="">Semua Tahun</option>
+            {TAHUN_OPT.map(y=><option key={y} value={y}>{y}</option>)}
+          </select>
         </div>
         <div>
           <label className="label">Bulan</label>
-          <select className="input" value={bulan} onChange={e=>setBulan(e.target.value)}>
+          <select className="input" value={bulan} onChange={e=>setBulan(e.target.value)} disabled={!tahun}>
             {BULAN_N.map((n,i)=><option key={i} value={i===0?'':i}>{n}</option>)}
           </select>
         </div>
