@@ -7,7 +7,7 @@ import logging
 import datetime
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from database import query, execute, execute_returning
+from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required
 from utils.permission import permission_required
 
@@ -178,20 +178,71 @@ def tambah_jenis():
           d.get("tarif_psdh",0),d.get("tarif_dr",0)))
     return jsonify({"ok":True,"data":r}), 201
 
+# Tabel transaksi yang menyimpan kelompok_jenis (denormalisasi) + kolom nama spesies.
+# Saat kelompok sebuah jenis diubah → propagasi ke semua baris species yang sama.
+_PROP_KELOMPOK = [
+    ("t_lhc",            "jenis"),
+    ("t_lhc_pengukuran", "jenis"),
+    ("t_lhp_batang",     "jenis"),
+    ("t_stapel_meter",   "jenis"),
+    ("t_klaim_penarikan","jenis"),
+    ("t_lapor_sipashut", "jenis"),
+    ("t_produksi_bahan", "jenis"),
+    ("t_produksi_hasil", "jenis_kayu"),
+]
+
 @bp_master.route("/jenis/<kode>", methods=["PUT"])
 @jwt_required()
 @permission_required("master_data")
 def edit_jenis(kode):
+    # Edit jenis kayu (termasuk ganti KODE & KELOMPOK) HANYA superadmin —
+    # perubahan kelompok merambat ke seluruh data transaksi.
+    from flask_jwt_extended import get_jwt
+    if (get_jwt().get("role") or "") != "superadmin":
+        return jsonify({"error": "Hanya superadmin yang boleh mengubah jenis kayu"}), 403
+
     d = request.get_json() or {}
-    if not query("SELECT 1 FROM m_jenis_kayu WHERE kode_jenis=%s",(kode,),one=True):
+    old = query("SELECT kode_jenis,nama_jenis,kelompok FROM m_jenis_kayu WHERE kode_jenis=%s",
+                (kode,), one=True)
+    if not old:
         return jsonify({"error":"Tidak ditemukan"}), 404
-    sets,vals = [],[]
+
+    new_kode = (str(d.get("kode_jenis", old["kode_jenis"])) or "").strip() or old["kode_jenis"]
+    new_kel  = d.get("kelompok", old["kelompok"])
+    old_nama = old["nama_jenis"]
+
+    # Cek bentrok kode baru
+    if new_kode != old["kode_jenis"] and query(
+            "SELECT 1 FROM m_jenis_kayu WHERE kode_jenis=%s",(new_kode,),one=True):
+        return jsonify({"error": f"Kode '{new_kode}' sudah dipakai jenis lain"}), 409
+
+    sets, vals = [], []
     for f in ["nama_jenis","kelompok","tarif_psdh","tarif_dr","status"]:
         if f in d: sets.append(f"{f}=%s"); vals.append(d[f])
-    if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
-    vals.append(kode)
-    execute(f"UPDATE m_jenis_kayu SET {','.join(sets)} WHERE kode_jenis=%s", vals)
-    return jsonify({"ok":True})
+
+    propagated = {}
+    with transaction() as conn:
+        cur = conn.cursor()
+        # Ganti KODE (PK): pindahkan FK tarif dulu, lalu update kolom kode.
+        if new_kode != old["kode_jenis"]:
+            cur.execute("UPDATE m_tarif_psdh_dr SET kode_jenis=%s WHERE kode_jenis=%s",
+                        [new_kode, old["kode_jenis"]])
+            sets.append("kode_jenis=%s"); vals.append(new_kode)
+        if sets:
+            cur.execute(f"UPDATE m_jenis_kayu SET {','.join(sets)} WHERE kode_jenis=%s",
+                        vals + [old["kode_jenis"]])
+        # Propagasi KELOMPOK ke transaksi (match by nama spesies lama).
+        if new_kel and new_kel != old["kelompok"]:
+            for tbl, col in _PROP_KELOMPOK:
+                cur.execute(
+                    f"UPDATE {tbl} SET kelompok_jenis=%s WHERE lower({col})=lower(%s)",
+                    [new_kel, old_nama])
+                if cur.rowcount:
+                    propagated[tbl] = cur.rowcount
+
+    total = sum(propagated.values())
+    return jsonify({"ok": True, "kode_jenis": new_kode,
+                    "propagated": propagated, "propagated_total": total})
 
 @bp_master.route("/jenis/sync-dari-pengukuran", methods=["POST"])
 @jwt_required()

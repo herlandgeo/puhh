@@ -197,7 +197,8 @@ function TabBlok() {
 
 // ── JENIS KAYU ──────────────────────────────────────────
 function TabJenis() {
-  const { hasRole } = useAuth()
+  const { hasRole, user } = useAuth()
+  const isSuper = user?.role === 'superadmin'
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(null)
@@ -222,9 +223,17 @@ function TabJenis() {
   }
 
   const handleSave = async (d) => {
+    if (!d.kode_jenis?.trim()) return toast.error('Kode wajib diisi')
+    if (!d.nama_jenis?.trim()) return toast.error('Nama jenis wajib diisi')
     try {
-      if (d._edit) await api.put(`/master/jenis/${d.kode_jenis}`, d)
-      else         await api.post('/master/jenis', d)
+      if (d._edit) {
+        // Pakai kode LAMA di URL (kode bisa berubah), kirim data baru di body.
+        const { data } = await api.put(`/master/jenis/${d._origKode || d.kode_jenis}`, d)
+        if (data.propagated_total > 0)
+          toast.success(`Kelompok diterapkan ke ${data.propagated_total} data (LHC, pengukuran, dll)`)
+      } else {
+        await api.post('/master/jenis', d)
+      }
       setForm(null); load()
     } catch {}
   }
@@ -249,9 +258,9 @@ function TabJenis() {
       {form && (
         <FormCard title={form._edit?'Edit Jenis':'Tambah Jenis'} onClose={()=>setForm(null)}>
           <div className="grid grid-cols-2 gap-3">
-            <div className={form._edit?'opacity-50':''}>
+            <div>
               <label className="label">Kode *</label>
-              <input className="input" disabled={!!form._edit} value={form.kode_jenis}
+              <input className="input" value={form.kode_jenis}
                 onChange={e=>setForm(f=>({...f,kode_jenis:e.target.value}))}/>
             </div>
             <div>
@@ -261,7 +270,7 @@ function TabJenis() {
             <div>
               <label className="label">Kelompok *</label>
               <select className="input" value={form.kelompok} onChange={e=>setForm(f=>({...f,kelompok:e.target.value}))}>
-                <option>Meranti</option><option>RC</option>
+                <option>Meranti</option><option>RC</option><option>KI</option>
               </select>
             </div>
             <div>
@@ -269,6 +278,11 @@ function TabJenis() {
               <input className="input" type="number" value={form.tarif_psdh} onChange={e=>setForm(f=>({...f,tarif_psdh:e.target.value}))}/>
             </div>
           </div>
+          {form._edit && (
+            <div className="mt-3 text-xs px-3 py-2 rounded-lg" style={{ background:'#fef3c7', color:'#92400e', border:'1px solid #fcd34d' }}>
+              ⚠ Mengubah <b>Kelompok</b> akan diterapkan ke <b>semua data</b> (LHC, Pengukuran, LHP, Penjualan, Stapel, dll) untuk jenis ini. Hanya superadmin.
+            </div>
+          )}
           <div className="flex justify-end gap-2 mt-3">
             <button onClick={()=>setForm(null)} className="btn btn-secondary btn-sm">Batal</button>
             <button onClick={()=>handleSave(form)} className="btn btn-primary btn-sm">Simpan</button>
@@ -283,7 +297,7 @@ function TabJenis() {
               {kel} - {list.length} jenis
             </div>
             <table className="tbl">
-              <thead><tr><th>Kode</th><th>Nama Jenis</th><th>Status</th>{hasRole('admin')&&<th className="ctr">Aksi</th>}</tr></thead>
+              <thead><tr><th>Kode</th><th>Nama Jenis</th><th>Status</th>{isSuper&&<th className="ctr">Aksi</th>}</tr></thead>
               <tbody>
                 {loading ? <tr><td colSpan={4} className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
                 : list.map(r => (
@@ -291,7 +305,7 @@ function TabJenis() {
                     <td className="font-mono text-xs">{r.kode_jenis}</td>
                     <td className="text-sm font-medium">{r.nama_jenis}</td>
                     <td>{r.status==='Aktif'?<CheckCircle size={14} style={{color:'var(--c-success)'}} className="mx-auto"/>:<XCircle size={14} style={{color:'var(--c-danger)'}} className="mx-auto"/>}</td>
-                    {hasRole('admin') && <td className="ctr"><button onClick={()=>setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button></td>}
+                    {isSuper && <td className="ctr"><button onClick={()=>setForm({...r,_edit:true,_origKode:r.kode_jenis})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button></td>}
                   </tr>
                 ))}
               </tbody>
