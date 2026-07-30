@@ -775,7 +775,10 @@ function TabBAP() {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs" style={{color:'var(--c-text2)'}}>
+          {loading ? 'Memuat…' : <><b style={{color:'var(--c-text)'}}>{rows.length}</b> BAP tersimpan</>}
+        </span>
         {hasRole('operator') && (
           <button className="btn btn-primary btn-sm" onClick={() => setModal(true)}>
             <Plus size={14}/> Buat BAP

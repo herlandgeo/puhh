@@ -249,15 +249,19 @@ def download_lmkb_surat():
 @bp_laporan.route("/bap")
 @jwt_required()
 def list_bap():
-    limit=min(100,int(request.args.get("limit",50)))
+    # Default: tampilkan SEMUA BAP. `limit` opsional untuk membatasi.
+    limit_arg = request.args.get("limit")
     pembeli=request.args.get("pembeli",""); tgl_dari=request.args.get("tgl_dari",""); tgl_ke=request.args.get("tgl_ke","")
     where,params=["1=1"],[]
     if pembeli:  where.append("perihal ILIKE %s");  params.append(f"%{pembeli}%")
     if tgl_dari: where.append("tanggal_ba>=%s");    params.append(tgl_dari)
     if tgl_ke:   where.append("tanggal_ba<=%s");    params.append(tgl_ke)
+    lim_sql = ""
+    if limit_arg:
+        lim_sql = " LIMIT %s"; params.append(min(1000, int(limit_arg)))
     rows=query(f"""SELECT no_ba AS id_ba,nomor_ba,tanggal_ba,jenis_ba,perihal,pihak_pertama,pihak_kedua,
                total_batang AS jumlah_batang,total_volume AS total_volume_m3,status,created_at FROM t_berita_acara
-               WHERE {' AND '.join(where)} ORDER BY tanggal_ba DESC, created_at DESC LIMIT %s""",params+[limit])
+               WHERE {' AND '.join(where)} ORDER BY tanggal_ba DESC, created_at DESC{lim_sql}""",params)
     return jsonify(rows)
 
 # ── helper data BAP ───────────────────────────────────────────────────
