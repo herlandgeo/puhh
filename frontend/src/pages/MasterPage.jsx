@@ -245,7 +245,7 @@ function TabBatasPetak() {
         (petak / no_petak / nama). Nilai properti harus cocok dengan kode petak di data (mis. B01, AAB42).
       </p>
 
-      {loading ? <Spinner /> : info ? (
+      {loading ? <div className="text-sm py-2" style={{ color:'var(--c-text2)' }}>Memuat…</div> : info ? (
         <div className="rounded-lg p-3 mb-3" style={{ background: 'var(--c-success-bg)', border: '1px solid var(--c-success)' }}>
           <div className="text-sm font-semibold" style={{ color: 'var(--c-success)' }}>✓ Batas petak termuat</div>
           <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>
