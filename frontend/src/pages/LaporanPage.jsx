@@ -729,6 +729,18 @@ function TabBAP() {
   const [modal,   setModal]   = useState(false)
   const [detail,  setDetail]  = useState(null)
   const [savedBa, setSavedBa] = useState(null)
+  const [q,       setQ]       = useState('')
+  const [page,    setPage]    = useState(1)
+  const PER = 20
+
+  const filtered = React.useMemo(() => {
+    const kw = q.trim().toLowerCase()
+    if (!kw) return rows
+    return rows.filter(r => `${r.id_ba} ${r.perihal||''} ${r.pihak_kedua||''} ${r.pihak_pertama||''}`.toLowerCase().includes(kw))
+  }, [rows, q])
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PER))
+  const pageRows = filtered.slice((page-1)*PER, page*PER)
+  useEffect(() => { setPage(1) }, [q, rows.length])
 
   const load = async () => {
     setLoading(true)
@@ -775,10 +787,17 @@ function TabBAP() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs" style={{color:'var(--c-text2)'}}>
-          {loading ? 'Memuat…' : <><b style={{color:'var(--c-text)'}}>{rows.length}</b> BAP tersimpan</>}
-        </span>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <input className="input pl-8 text-sm" style={{width:260}} placeholder="Cari No. BA / perihal / pembeli…"
+              value={q} onChange={e=>setQ(e.target.value)} />
+            <span style={{position:'absolute',left:9,top:'50%',transform:'translateY(-50%)',color:'var(--c-text3)'}}>🔍</span>
+          </div>
+          <span className="text-xs" style={{color:'var(--c-text2)'}}>
+            {loading ? 'Memuat…' : <><b style={{color:'var(--c-text)'}}>{filtered.length}</b>{q?` / ${rows.length}`:''} BAP</>}
+          </span>
+        </div>
         {hasRole('operator') && (
           <button className="btn btn-primary btn-sm" onClick={() => setModal(true)}>
             <Plus size={14}/> Buat BAP
@@ -803,9 +822,9 @@ function TabBAP() {
             <tbody>
               {loading ? (
                 <tr><td colSpan={7} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={7}><EmptyState msg="Belum ada BAP"/></td></tr>
-              ) : rows.map(r => (
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={7}><EmptyState msg={q?'Tidak ada BAP cocok':'Belum ada BAP'}/></td></tr>
+              ) : pageRows.map(r => (
                 <tr key={r.id_ba} className="hover:bg-forest-800/30 cursor-pointer"
                     onClick={() => openDetail(r.id_ba)}>
                   <td className="font-mono text-xs text-amber-400">{r.id_ba}</td>
@@ -849,6 +868,13 @@ function TabBAP() {
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-2 p-3" style={{borderTop:'1px solid var(--c-border)'}}>
+            <button className="btn btn-secondary btn-sm" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button>
+            <span className="text-xs" style={{color:'var(--c-text2)'}}>Hal {page} / {totalPages}</span>
+            <button className="btn btn-secondary btn-sm" disabled={page>=totalPages} onClick={()=>setPage(p=>p+1)}>Berikutnya</button>
+          </div>
+        )}
       </div>
 
       {modal && <BAPFormModal onClose={() => setModal(false)} onSaved={(ba) => { setModal(false); setSavedBa(ba); load() }} />}
