@@ -180,10 +180,10 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
                 c.alignment = Alignment(horizontal="center")
                 c.font = Font(name="DIN Light", size=10, color="64748B")
             elif 5 <= ci <= 4 + len(pembeli):
-                c.number_format = "#,##0.0000"
+                c.number_format = "#,##0.00"
                 c.alignment = Alignment(horizontal="right")
             elif ci == 5 + len(pembeli):
-                c.number_format = "#,##0.0000"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="0D7A6E")
+                c.number_format = "#,##0.00"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="0D7A6E")
                 c.alignment = Alignment(horizontal="right")
             else:
                 c.number_format = "#,##0"
@@ -215,11 +215,11 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             letter = get_column_letter(col)
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
-            cell.number_format = "#,##0.0000"
+            cell.number_format = "#,##0.00"
             cell.font = Font(name="DIN Light", bold=True, color="0D7A6E")
             cell.fill = teal_total
             cell.alignment = Alignment(horizontal="right")
-        for off, fmt in enumerate(["#,##0.0000", "#,##0", "#,##0"]):
+        for off, fmt in enumerate(["#,##0.00", "#,##0", "#,##0"]):
             col = 5 + len(pembeli) + off
             letter = get_column_letter(col)
             cell = ws.cell(row=gr, column=col,

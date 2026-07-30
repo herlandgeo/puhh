@@ -901,7 +901,7 @@ def export_pengukuran():
             if ci in (10, 11, 12, 13, 14, 16, 17, 18):
                 cell.alignment = RGT
                 if ci in (10, 11, 12, 13, 14, 16, 18):
-                    cell.number_format = '#,##0.0000;-#,##0.0000;"-"'
+                    cell.number_format = '#,##0.00;-#,##0.00;"-"'
                 elif ci == 17:
                     cell.number_format = '#,##0.00;-#,##0.00;"-"'
             elif ci in (1, 6):
@@ -918,7 +918,7 @@ def export_pengukuran():
     tc.font = Font(name="DIN Light", bold=True, size=9)
     tv = ws.cell(row=tr, column=14, value=round(tot_v, 4))
     tv.font = Font(name="DIN Light", bold=True, size=9)
-    tv.number_format = '#,##0.0000;-#,##0.0000;"-"'
+    tv.number_format = '#,##0.00;-#,##0.00;"-"'
     tv.alignment = RGT
     for c in range(1, NCOL + 1):
         ws.cell(row=tr, column=c).fill   = PatternFill("solid", fgColor="E0F2F1")

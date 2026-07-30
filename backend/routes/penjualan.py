@@ -700,7 +700,7 @@ def export_penjualan_excel():
     ws.freeze_panes = "A7"
 
     # ── Data rows ────────────────────────────────────────────
-    fmt_vol = '#,##0.0000'
+    fmt_vol = '#,##0.00'
     fmt_dec = '#,##0.00'
 
     CTR = Alignment(horizontal="center", vertical="center")

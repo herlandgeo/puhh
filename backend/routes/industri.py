@@ -192,14 +192,14 @@ def _build_skshhk_excel(no_skshhk, rows):
             c = ws.cell(row=rn, column=ci, value=v)
             c.font = Font(size=9, name="DIN Light"); c.border = bd
             if ci >= 7:
-                c.number_format = "#,##0.0000" if ci == 9 else "#,##0.00"
+                c.number_format = "#,##0.00"
                 c.alignment = Alignment(horizontal="right")
 
     tr = HR + len(rows) + 1
     ws.cell(row=tr, column=1, value="TOTAL").font = Font(bold=True, name="DIN Light")
     ws.merge_cells(start_row=tr, start_column=1, end_row=tr, end_column=8)
     tc = ws.cell(row=tr, column=9, value=round(total_v, 4))
-    tc.font = Font(bold=True, name="DIN Light"); tc.number_format = "#,##0.0000"
+    tc.font = Font(bold=True, name="DIN Light"); tc.number_format = "#,##0.00"
     tc.fill = PatternFill("solid", fgColor="E0F2F1")
 
     widths = [5, 16, 16, 12, 10, 16, 11, 13, 13]

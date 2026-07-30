@@ -206,7 +206,7 @@ def download_template():
                 c = ws.cell(row=ri, column=ci, value=val if val != "" else None)
                 c.font=f_cth; c.fill=fill_cth; c.alignment=a_lft; c.border=thin
                 if ci == TGL_COL: c.number_format = "DD/MM/YYYY"
-                if ci == VOL_COL: c.number_format = "0.0000"
+                if ci == VOL_COL: c.number_format = "0.00"
 
         # Area isi 50 baris
         for ri in range(7, 57):
@@ -217,7 +217,7 @@ def download_template():
                 c.font   = Font(name="DIN Light", size=10)
                 c.border = thin; c.alignment = a_lft
                 if ci == TGL_COL: c.number_format = "DD/MM/YYYY"
-                if ci == VOL_COL: c.number_format = "0.0000"
+                if ci == VOL_COL: c.number_format = "0.00"
 
         # Lebar kolom
         widths = [18, 15, 8, 26, 10, 15, 13, 22, 13, 11, 12, 16, 14, 14]

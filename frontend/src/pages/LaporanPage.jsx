@@ -2233,9 +2233,9 @@ function RealisasiPerPetak() {
                 {Array.from({length:12},(_,m)=>(
                   <td key={m} className="num font-mono">{p.bulan[m+1]?fmtVol(p.bulan[m+1]):'-'}</td>
                 ))}
-                <td className="num font-mono" style={{background:'#fefce8'}}>{p.bln_lalu?fmtVol(p.bln_lalu):'-'}</td>
-                <td className="num font-mono font-semibold" style={{background:'#f0fdf4'}}>{p.bln_ini?fmtVol(p.bln_ini):'-'}</td>
-                <td className="num font-mono font-bold" style={{background:'#f0f9ff'}}>{p.sd?fmtVol(p.sd):'-'}</td>
+                <td className="num font-mono" style={{background:'#fefce8'}}>{p.bln_lalu?fmtVol(p.bln_lalu):'-'} <span style={{color:'var(--c-text3)'}}>({fmtInt(p.bln_lalu_btg)})</span></td>
+                <td className="num font-mono font-semibold" style={{background:'#f0fdf4'}}>{p.bln_ini?fmtVol(p.bln_ini):'-'} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.bln_ini_btg)})</span></td>
+                <td className="num font-mono font-bold" style={{background:'#f0f9ff'}}>{p.sd?fmtVol(p.sd):'-'} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.sd_btg)})</span></td>
               </tr>
             ))}
             {sec.rows.length>0 && (
@@ -2244,9 +2244,9 @@ function RealisasiPerPetak() {
                 {Array.from({length:12},(_,m)=>(
                   <td key={m} className="num font-mono">{sec.total.bulan[m+1]?fmtVol(sec.total.bulan[m+1]):'-'}</td>
                 ))}
-                <td className="num font-mono">{fmtVol(sec.total.bln_lalu)}</td>
-                <td className="num font-mono">{fmtVol(sec.total.bln_ini)}</td>
-                <td className="num font-mono">{fmtVol(sec.total.sd)}</td>
+                <td className="num font-mono">{fmtVol(sec.total.bln_lalu)} ({fmtInt(sec.total.bln_lalu_btg)})</td>
+                <td className="num font-mono">{fmtVol(sec.total.bln_ini)} ({fmtInt(sec.total.bln_ini_btg)})</td>
+                <td className="num font-mono">{fmtVol(sec.total.sd)} ({fmtInt(sec.total.sd_btg)})</td>
               </tr>
             )}
           </tbody>

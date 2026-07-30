@@ -21,41 +21,55 @@ def _fetch_src(tabel, kol_tgl, tahun, bulan_acuan):
     rows = query(f"""
         SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
                EXTRACT(MONTH FROM {kol_tgl})::int AS bln,
-               ROUND(SUM(volume_m3)::numeric,4)::float AS vol
+               ROUND(SUM(volume_m3)::numeric,2)::float AS vol,
+               COUNT(*)::int AS btg
         FROM {tabel}
         WHERE {kol_tgl} IS NOT NULL AND EXTRACT(YEAR FROM {kol_tgl})=%s
         GROUP BY COALESCE(kode_blok,'-'), COALESCE(petak,'-'),
                  EXTRACT(MONTH FROM {kol_tgl})
     """, [tahun])
 
-    petak = {}   # (blok,petak) -> {bulan{1..12}, ...}
+    petak = {}   # (blok,petak) -> {bulan{1..12}, batang{1..12}, ...}
     for r in rows:
         key = (r["kode_blok"], r["petak"])
         p = petak.setdefault(key, {"kode_blok": r["kode_blok"], "petak": r["petak"],
-                                   "bulan": {m: 0.0 for m in range(1, 13)}})
-        p["bulan"][r["bln"]] = r["vol"] or 0.0
+                                   "bulan": {m: 0.0 for m in range(1, 13)},
+                                   "batang": {m: 0 for m in range(1, 13)}})
+        p["bulan"][r["bln"]]  = r["vol"] or 0.0
+        p["batang"][r["bln"]] = r["btg"] or 0
 
     out = []
     tot_bulan = {m: 0.0 for m in range(1, 13)}
+    tot_btg   = {m: 0 for m in range(1, 13)}
     t_lalu = t_ini = t_sd = 0.0
+    tb_lalu = tb_ini = tb_sd = 0
     for key in sorted(petak.keys()):
         p = petak[key]
-        b = p["bulan"]
+        b, bt = p["bulan"], p["batang"]
         bln_lalu = b.get(bulan_acuan - 1, 0.0) if bulan_acuan > 1 else 0.0
         bln_ini  = b.get(bulan_acuan, 0.0)
-        sd       = round(sum(b[m] for m in range(1, bulan_acuan + 1)), 4)
-        thn      = round(sum(b.values()), 4)
+        sd       = round(sum(b[m] for m in range(1, bulan_acuan + 1)), 2)
+        thn      = round(sum(b.values()), 2)
+        bl_btg   = bt.get(bulan_acuan - 1, 0) if bulan_acuan > 1 else 0
+        bi_btg   = bt.get(bulan_acuan, 0)
+        sd_btg   = sum(bt[m] for m in range(1, bulan_acuan + 1))
+        thn_btg  = sum(bt.values())
         for m in range(1, 13):
-            b[m] = round(b[m], 4); tot_bulan[m] += b[m]
-        p.update({"bln_lalu": round(bln_lalu, 4), "bln_ini": round(bln_ini, 4),
-                  "sd": sd, "total_tahun": thn})
+            b[m] = round(b[m], 2); tot_bulan[m] += b[m]; tot_btg[m] += bt[m]
+        p.update({"bln_lalu": round(bln_lalu, 2), "bln_ini": round(bln_ini, 2),
+                  "sd": sd, "total_tahun": thn,
+                  "bln_lalu_btg": bl_btg, "bln_ini_btg": bi_btg,
+                  "sd_btg": sd_btg, "total_btg": thn_btg})
         t_lalu += bln_lalu; t_ini += bln_ini; t_sd += sd
+        tb_lalu += bl_btg; tb_ini += bi_btg; tb_sd += sd_btg
         out.append(p)
 
-    for m in range(1, 13): tot_bulan[m] = round(tot_bulan[m], 4)
-    total = {"kode_blok": "", "petak": "TOTAL", "bulan": tot_bulan,
-             "bln_lalu": round(t_lalu, 4), "bln_ini": round(t_ini, 4),
-             "sd": round(t_sd, 4), "total_tahun": round(sum(tot_bulan.values()), 4)}
+    for m in range(1, 13): tot_bulan[m] = round(tot_bulan[m], 2)
+    total = {"kode_blok": "", "petak": "TOTAL", "bulan": tot_bulan, "batang": tot_btg,
+             "bln_lalu": round(t_lalu, 2), "bln_ini": round(t_ini, 2),
+             "sd": round(t_sd, 2), "total_tahun": round(sum(tot_bulan.values()), 2),
+             "bln_lalu_btg": tb_lalu, "bln_ini_btg": tb_ini, "sd_btg": tb_sd,
+             "total_btg": sum(tot_btg.values())}
     return {"rows": out, "total": total}
 
 
@@ -85,15 +99,18 @@ def build_xlsx(data) -> bytes:
     white = Font(color="FFFFFF", bold=True, size=9)
     thin  = Side(style="thin", color="B0B8C4")
     brd   = Border(left=thin, right=thin, top=thin, bottom=thin)
-    vf    = '#,##0.0000'
+    vf    = '#,##0.00'      # kayu bulat = 2 desimal
+    nf    = '#,##0'         # batang (int)
     ctr   = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
     ws["A1"] = "REALISASI PENGUKURAN & LHP PER PETAK"; ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = f"Tahun {tahun} · Bulan acuan: {BLN[ba]}"; ws["A2"].font = Font(size=10)
 
-    # header: Blok | Petak | Jan..Des | Bln Lalu | Bln Ini | s.d
-    hdr = ["Blok", "Petak"] + [BLN[m] for m in range(1, 13)] + ["Bln Lalu", "Bln Ini", "s.d Bln Ini"]
+    # header: Blok | Petak | Jan..Des (m³) | Bln Lalu m³/btg | Bln Ini m³/btg | s.d m³/btg
+    hdr = ["Blok", "Petak"] + [BLN[m] for m in range(1, 13)] + \
+          ["Bln Lalu (m³)", "Btg", "Bln Ini (m³)", "Btg", "s.d (m³)", "s.d Btg"]
     NC = len(hdr)
+    _btg_cols = {15, 17, 19}  # 1-based: kolom Btg (setelah 2+12=14 kolom vol bulanan)
 
     def _section(title, sec, top):
         c = ws.cell(row=top, column=1, value=title); c.font = Font(bold=True, size=11)
@@ -101,14 +118,17 @@ def build_xlsx(data) -> bytes:
         for i, h in enumerate(hdr, 1):
             cc = ws.cell(row=hr, column=i, value=h); cc.fill = navy; cc.font = white
             cc.alignment = ctr; cc.border = brd
+        # petakan kolom Btg sebenarnya: setelah 14 kolom, pola vol,btg,vol,btg,vol,btg
+        btg_idx = {16, 18, 20}
         r = hr + 1
         def _row(p, fill=None, bold=False):
             nonlocal r
             vals = [p["kode_blok"], p["petak"]] + [p["bulan"][m] for m in range(1,13)] \
-                   + [p["bln_lalu"], p["bln_ini"], p["sd"]]
+                   + [p["bln_lalu"], p["bln_lalu_btg"], p["bln_ini"], p["bln_ini_btg"],
+                      p["sd"], p["sd_btg"]]
             for i, v in enumerate(vals, 1):
                 cc = ws.cell(row=r, column=i, value=v)
-                if i > 2: cc.number_format = vf
+                if i > 2: cc.number_format = nf if i in btg_idx else vf
                 if fill: cc.fill = fill
                 if bold: cc.font = Font(bold=True, size=9)
                 cc.border = brd
