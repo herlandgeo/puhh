@@ -58,6 +58,7 @@ def rekap_po_customer(id_cust):
     pos = query("""
         SELECT po.id, po.no_po_kontrak, po.volume_meranti_m3, po.volume_rc_m3,
                po.volume_stapel_meranti_m3, po.volume_stapel_rc_m3,
+               po.harga_meranti_rp, po.harga_rc_rp, po.harga_ki_rp,
                po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
                (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp
                 WHERE pp.id_po = po.id) AS tgl_perpanjangan
@@ -139,6 +140,9 @@ def rekap_po_customer(id_cust):
             "volume_kontrak_rc":             float(po["volume_rc_m3"])              if po["volume_rc_m3"]              else None,
             "volume_kontrak_stapel_meranti": float(po["volume_stapel_meranti_m3"])  if po["volume_stapel_meranti_m3"]  else None,
             "volume_kontrak_stapel_rc":      float(po["volume_stapel_rc_m3"])       if po["volume_stapel_rc_m3"]       else None,
+            "harga_meranti_rp": float(po["harga_meranti_rp"]) if po["harga_meranti_rp"] else 0,
+            "harga_rc_rp":      float(po["harga_rc_rp"])      if po["harga_rc_rp"]      else 0,
+            "harga_ki_rp":      float(po["harga_ki_rp"])      if po["harga_ki_rp"]      else 0,
             "jml_skshhk":     sold["jml_skshhk"],
             "batang":         sold["batang"],
             "volume_meranti": vm,
@@ -183,8 +187,9 @@ def tambah_po(id_cust):
         INSERT INTO m_customer_po
           (id_customer, no_po_kontrak, volume_meranti_m3, volume_rc_m3,
            volume_stapel_meranti_m3, volume_stapel_rc_m3,
+           harga_meranti_rp, harga_rc_rp, harga_ki_rp,
            tgl_mulai, tgl_berakhir, status, keterangan)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
     """, (
         id_cust,
         d["no_po_kontrak"],
@@ -192,6 +197,9 @@ def tambah_po(id_cust):
         d.get("volume_rc_m3")              or None,
         d.get("volume_stapel_meranti_m3")  or None,
         d.get("volume_stapel_rc_m3")       or None,
+        d.get("harga_meranti_rp")          or 0,
+        d.get("harga_rc_rp")               or 0,
+        d.get("harga_ki_rp")               or 0,
         d.get("tgl_mulai")                 or None,
         d.get("tgl_berakhir")              or None,
         d.get("status","Aktif"),
@@ -209,6 +217,7 @@ def edit_po(id_cust, po_id):
     d = request.get_json() or {}
     fields = ["no_po_kontrak","volume_meranti_m3","volume_rc_m3",
               "volume_stapel_meranti_m3","volume_stapel_rc_m3",
+              "harga_meranti_rp","harga_rc_rp","harga_ki_rp",
               "tgl_mulai","tgl_berakhir","status","keterangan"]
     sets, vals = [], []
     for f in fields:

@@ -287,7 +287,7 @@ function PerpanjanganManager({ customerId, poId, onChanged }) {
 }
 
 // ── Form tambah/edit PO ───────────────────────────────────
-const emptyPO = () => ({ no_po_kontrak:'', volume_meranti_m3:'', volume_rc_m3:'', volume_stapel_meranti_m3:'', volume_stapel_rc_m3:'', tgl_mulai:'', tgl_berakhir:'', status:'Aktif', keterangan:'' })
+const emptyPO = () => ({ no_po_kontrak:'', volume_meranti_m3:'', volume_rc_m3:'', volume_stapel_meranti_m3:'', volume_stapel_rc_m3:'', harga_meranti_rp:'', harga_rc_rp:'', harga_ki_rp:'', tgl_mulai:'', tgl_berakhir:'', status:'Aktif', keterangan:'' })
 
 function POForm({ customerId, initial, onSaved, onClose }) {
   const [form, setForm]   = useState(initial ? {
@@ -296,6 +296,9 @@ function POForm({ customerId, initial, onSaved, onClose }) {
     volume_rc_m3:             initial.volume_rc_m3             ?? '',
     volume_stapel_meranti_m3: initial.volume_stapel_meranti_m3 ?? '',
     volume_stapel_rc_m3:      initial.volume_stapel_rc_m3      ?? '',
+    harga_meranti_rp:         initial.harga_meranti_rp         ?? '',
+    harga_rc_rp:              initial.harga_rc_rp              ?? '',
+    harga_ki_rp:              initial.harga_ki_rp              ?? '',
   } : emptyPO())
   const [saving, setSaving] = useState(false)
   const set = (k,v) => setForm(f=>({...f,[k]:v}))
@@ -346,6 +349,23 @@ function POForm({ customerId, initial, onSaved, onClose }) {
         <div>
           <label className="label">Kontrak Stapel RC (m³)</label>
           <input className="input" type="number" step="0.0001" min="0" value={form.volume_stapel_rc_m3} onChange={e=>set('volume_stapel_rc_m3',e.target.value)} placeholder="0"/>
+        </div>
+      </div>
+      <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'#d97706'}}>
+        Harga per Kelompok (Rp/m³)
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div>
+          <label className="label">Meranti</label>
+          <input className="input" type="number" step="1" min="0" value={form.harga_meranti_rp} onChange={e=>set('harga_meranti_rp',e.target.value)} placeholder="0"/>
+        </div>
+        <div>
+          <label className="label">RC</label>
+          <input className="input" type="number" step="1" min="0" value={form.harga_rc_rp} onChange={e=>set('harga_rc_rp',e.target.value)} placeholder="0"/>
+        </div>
+        <div>
+          <label className="label">KI</label>
+          <input className="input" type="number" step="1" min="0" value={form.harga_ki_rp} onChange={e=>set('harga_ki_rp',e.target.value)} placeholder="0"/>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -744,7 +764,7 @@ function RekapPO({ customerId, canCreate, canEdit }) {
                     {canEdit && (
                       <td style={{padding:'6px 10px',textAlign:'center'}}>
                         <div className="flex items-center justify-center gap-1">
-                          <button onClick={()=>setFormPO({...po, volume_meranti_m3: po.volume_kontrak_meranti ?? '', volume_rc_m3: po.volume_kontrak_rc ?? '', volume_stapel_meranti_m3: po.volume_kontrak_stapel_meranti ?? '', volume_stapel_rc_m3: po.volume_kontrak_stapel_rc ?? ''})} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={11}/></button>
+                          <button onClick={()=>setFormPO({...po, volume_meranti_m3: po.volume_kontrak_meranti ?? '', volume_rc_m3: po.volume_kontrak_rc ?? '', volume_stapel_meranti_m3: po.volume_kontrak_stapel_meranti ?? '', volume_stapel_rc_m3: po.volume_kontrak_stapel_rc ?? '', harga_meranti_rp: po.harga_meranti_rp || '', harga_rc_rp: po.harga_rc_rp || '', harga_ki_rp: po.harga_ki_rp || ''})} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={11}/></button>
                           <button onClick={()=>handleDelete(po)} className="btn btn-danger btn-sm px-1.5"><Trash2 size={11}/></button>
                         </div>
                       </td>

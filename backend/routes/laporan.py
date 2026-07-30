@@ -1006,6 +1006,35 @@ def download_rekap_penjualan():
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
+# ── NOMINAL PENJUALAN per CUSTOMER & PO ──────────────────────────────────────
+
+@bp_laporan.route("/nominal-penjualan")
+@jwt_required()
+def get_nominal_penjualan():
+    from services.nominal_penjualan_service import fetch_nominal
+    tahun = int(request.args.get("tahun", datetime.date.today().year))
+    bulan = request.args.get("bulan")
+    bulan = int(bulan) if bulan else None
+    return jsonify(fetch_nominal(tahun, bulan))
+
+
+@bp_laporan.route("/nominal-penjualan/download")
+@jwt_required()
+def download_nominal_penjualan():
+    from services.nominal_penjualan_service import fetch_nominal, build_xlsx
+    tahun = int(request.args.get("tahun", datetime.date.today().year))
+    bulan = request.args.get("bulan")
+    bulan = int(bulan) if bulan else None
+    data = fetch_nominal(tahun, bulan)
+    buf  = build_xlsx(tahun, bulan, data)
+    per  = f"{tahun}" + (f"_{bulan:02d}" if bulan else "")
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"Nominal_Penjualan_{per}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
 # ── SIPASHUT ─────────────────────────────────────────────────────────────────
 
 @bp_laporan.route("/sipashut")

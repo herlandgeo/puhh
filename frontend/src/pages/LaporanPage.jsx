@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Download, FileText, ClipboardList, Receipt, Plus, RefreshCw, Eye, FileSpreadsheet, Trash2, Mail, Send, Settings, AlertCircle, CheckCircle2, X, BarChart2, Layers, Target, FileBarChart } from 'lucide-react'
+import { Download, FileText, ClipboardList, Receipt, Plus, RefreshCw, Eye, FileSpreadsheet, Trash2, Mail, Send, Settings, AlertCircle, CheckCircle2, X, BarChart2, Layers, Target, FileBarChart, Wallet } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka } from '../utils/fmt'
@@ -10,6 +10,7 @@ import { useConfirm } from '../components/ConfirmModal'
 const TABS = [
   { id:'lmkb',          label:'LMKB',             icon: FileText       },
   { id:'rekap',         label:'Rekap Penjualan',   icon: Download       },
+  { id:'nominal',       label:'Nominal Penjualan', icon: Wallet         },
   { id:'rekap_bulanan', label:'Rekap Bulanan',     icon: FileBarChart    },
   { id:'sipashut',      label:'SIPASHUT',          icon: BarChart2      },
   { id:'bap',           label:'BAP',              icon: ClipboardList   },
@@ -46,6 +47,7 @@ export default function LaporanPage() {
 
       {tab === 'lmkb'          && <TabLMKB  />}
       {tab === 'rekap'         && <TabRekapPenjualan />}
+      {tab === 'nominal'       && <TabNominal />}
       {tab === 'rekap_bulanan' && <TabRekapBulanan />}
       {tab === 'sipashut'      && <TabSIPASHUT />}
       {tab === 'bap'      && <TabBAP   />}
@@ -465,6 +467,134 @@ function TabRekapPenjualan() {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+// ════════════════════════════════════════════════════════
+// TAB NOMINAL PENJUALAN (per Customer & PO/Kontrak)
+// ════════════════════════════════════════════════════════
+function TabNominal() {
+  const now = new Date()
+  const [tahun, setTahun] = useState(now.getFullYear())
+  const [bulan, setBulan] = useState('')          // '' = setahun
+  const [data, setData]   = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [dl, setDl]       = useState(false)
+
+  const BULAN_N = ['Semua Bulan','Januari','Februari','Maret','April','Mei','Juni',
+    'Juli','Agustus','September','Oktober','November','Desember']
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/laporan/nominal-penjualan',
+        { params: { tahun, ...(bulan ? { bulan } : {}) } })
+      setData(data)
+    } catch {} finally { setLoading(false) }
+  }
+  useEffect(() => { load() /* eslint-disable-next-line */ }, [tahun, bulan])
+
+  const download = async () => {
+    setDl(true)
+    try {
+      const res = await api.get('/laporan/nominal-penjualan/download',
+        { params: { tahun, ...(bulan ? { bulan } : {}) }, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = `Nominal_Penjualan_${tahun}${bulan ? '_' + String(bulan).padStart(2,'0') : ''}.xlsx`
+      a.click(); URL.revokeObjectURL(url)
+    } catch {} finally { setDl(false) }
+  }
+
+  const KEL_LBL = { Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah' }
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="label">Tahun</label>
+          <input type="number" className="input w-28" value={tahun} onChange={e=>setTahun(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">Bulan</label>
+          <select className="input" value={bulan} onChange={e=>setBulan(e.target.value)}>
+            {BULAN_N.map((n,i)=><option key={i} value={i===0?'':i}>{n}</option>)}
+          </select>
+        </div>
+        <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <RefreshCw size={13} className={loading?'animate-spin':''}/> Muat
+        </button>
+        <div className="flex-1" />
+        <button className="btn btn-primary btn-sm" onClick={download} disabled={dl || !data}>
+          <FileSpreadsheet size={13}/> {dl?'Menyiapkan…':'Download Excel'}
+        </button>
+      </div>
+
+      {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
+      : !data || data.customers.length===0 ? (
+        <EmptyState icon={Wallet} title="Belum ada penjualan" desc="Tidak ada data pada periode ini" />
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="px-4 py-3 flex items-center justify-between" style={{borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)'}}>
+            <span className="font-bold text-sm">Nominal Penjualan per Customer &amp; PO/Kontrak</span>
+            <span className="text-sm font-mono font-bold" style={{color:'var(--c-accent)'}}>
+              Total: Rp {fmtRp(data.grand_total_nominal)}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="tbl">
+              <thead><tr>
+                <th>Customer / PO</th><th>Kelompok</th>
+                <th className="num">Volume (m³)</th><th className="num">Harga (Rp/m³)</th><th className="num">Nominal (Rp)</th>
+              </tr></thead>
+              <tbody>
+                {data.customers.map((c,ci)=>(
+                  <React.Fragment key={ci}>
+                    <tr style={{background:'var(--c-surface2)'}}>
+                      <td className="font-bold" colSpan={2}>{c.customer}</td>
+                      <td className="num font-bold font-mono">{fmtVol(c.total_vol)}</td>
+                      <td></td>
+                      <td className="num font-bold font-mono">{fmtRp(c.total_nominal)}</td>
+                    </tr>
+                    {c.pos.map((po,pi)=>(
+                      <React.Fragment key={pi}>
+                        <tr>
+                          <td className="text-xs" style={{paddingLeft:20, fontStyle:'italic', color: po.matched?'var(--c-text2)':'#dc2626'}} colSpan={2}>
+                            {po.no_po}
+                          </td>
+                          <td className="num font-mono text-xs">{fmtVol(po.total_vol)}</td>
+                          <td></td>
+                          <td className="num font-mono text-xs font-semibold">{fmtRp(po.total_nominal)}</td>
+                        </tr>
+                        {po.items.map((it,ii)=>(
+                          <tr key={ii} style={{color:'var(--c-text2)'}}>
+                            <td style={{paddingLeft:36}} className="text-xs">{KEL_LBL[it.kelompok]||it.kelompok}</td>
+                            <td className="text-xs">{it.kelompok}</td>
+                            <td className="num font-mono text-xs">{fmtVol(it.volume)}</td>
+                            <td className="num font-mono text-xs">{it.harga?fmtRp(it.harga):'-'}</td>
+                            <td className="num font-mono text-xs">{it.nominal?fmtRp(it.nominal):'-'}</td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    ))}
+                  </React.Fragment>
+                ))}
+                <tr style={{background:'var(--c-accent-bg, #e0f2f1)'}}>
+                  <td className="font-bold" colSpan={2}>GRAND TOTAL</td>
+                  <td className="num font-bold font-mono">{fmtVol(data.grand_total_vol)}</td>
+                  <td></td>
+                  <td className="num font-bold font-mono">{fmtRp(data.grand_total_nominal)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      <p className="text-xs" style={{color:'var(--c-text3)'}}>
+        Nominal = volume terjual per kelompok × harga PO. Atur harga di <b>Customer → PO/Kontrak</b>.
+        Penjualan yang PO-nya tak cocok masuk baris <b>"(PO tidak terdaftar)"</b>.
+      </p>
     </div>
   )
 }
