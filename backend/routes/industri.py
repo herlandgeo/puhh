@@ -777,6 +777,7 @@ def penjualan_olahan_list():
         SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli,
                no_dokumen, volume_m3::float AS volume_m3, berat_ton::float AS berat_ton,
                harga_satuan::float AS harga_satuan, nilai::float AS nilai,
+               tujuan_bongkar, alamat_bongkar,
                keterangan, created_by, created_at
         FROM t_penjualan_olahan WHERE {where}
         ORDER BY tanggal DESC, id DESC LIMIT %s OFFSET %s
@@ -832,10 +833,12 @@ def penjualan_olahan_create():
         INSERT INTO t_penjualan_olahan
             (industri_nama, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli,
              pembeli, no_dokumen, volume_m3, berat_ton, harga_satuan, nilai,
-             keterangan, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+             tujuan_bongkar, alamat_bongkar, keterangan, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     """, [INDUSTRI_NAMA, tanggal, jenis, kel, kode, pb["nama_pembeli"],
           (d.get("no_dokumen") or "").strip() or None, vol, berat, harga, nilai,
+          (d.get("tujuan_bongkar") or "").strip() or None,
+          (d.get("alamat_bongkar") or "").strip() or None,
           (d.get("keterangan") or "").strip() or None, user.get("username")])
     return jsonify({"ok": True, "id": row["id"], "nilai": nilai}), 201
 

@@ -552,13 +552,15 @@ function TabNominal() {
             <table className="tbl">
               <thead><tr>
                 <th>Customer / PO</th><th>Kelompok</th>
-                <th className="num">Volume (m³)</th><th className="num">Harga (Rp/m³)</th><th className="num">Nominal (Rp)</th>
+                <th className="num">Rencana (m³)</th><th className="num">Realisasi (m³)</th>
+                <th className="num">Harga (Rp/m³)</th><th className="num">Nominal (Rp)</th>
               </tr></thead>
               <tbody>
                 {data.customers.map((c,ci)=>(
                   <React.Fragment key={ci}>
                     <tr style={{background:'var(--c-surface2)'}}>
                       <td className="font-bold" colSpan={2}>{c.customer}</td>
+                      <td className="num font-bold font-mono">{fmtVol(c.total_rencana)}</td>
                       <td className="num font-bold font-mono">{fmtVol(c.total_vol)}</td>
                       <td></td>
                       <td className="num font-bold font-mono">{fmtRp(c.total_nominal)}</td>
@@ -575,6 +577,7 @@ function TabNominal() {
                               }}>{po.status}</span>
                             )}
                           </td>
+                          <td className="num font-mono text-xs">{fmtVol(po.total_rencana)}</td>
                           <td className="num font-mono text-xs">{fmtVol(po.total_vol)}</td>
                           <td></td>
                           <td className="num font-mono text-xs font-semibold">{fmtRp(po.total_nominal)}</td>
@@ -583,6 +586,7 @@ function TabNominal() {
                           <tr key={ii} style={{color:'var(--c-text2)'}}>
                             <td style={{paddingLeft:36}} className="text-xs">{KEL_LBL[it.kelompok]||it.kelompok}</td>
                             <td className="text-xs">{it.kelompok}</td>
+                            <td className="num font-mono text-xs">{it.rencana?fmtVol(it.rencana):'-'}</td>
                             <td className="num font-mono text-xs">{fmtVol(it.volume)}</td>
                             <td className="num font-mono text-xs">{it.harga?fmtRp(it.harga):'-'}</td>
                             <td className="num font-mono text-xs">{it.nominal?fmtRp(it.nominal):'-'}</td>
@@ -594,6 +598,7 @@ function TabNominal() {
                 ))}
                 <tr style={{background:'var(--c-accent-bg, #e0f2f1)'}}>
                   <td className="font-bold" colSpan={2}>GRAND TOTAL</td>
+                  <td className="num font-bold font-mono">{fmtVol(data.grand_total_rencana)}</td>
                   <td className="num font-bold font-mono">{fmtVol(data.grand_total_vol)}</td>
                   <td></td>
                   <td className="num font-bold font-mono">{fmtRp(data.grand_total_nominal)}</td>

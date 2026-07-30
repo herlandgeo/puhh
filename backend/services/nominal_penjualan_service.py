@@ -38,7 +38,9 @@ def fetch_nominal(tahun=None, bulan=None):
                po.no_po_kontrak, COALESCE(po.status,'-') AS status,
                COALESCE(po.harga_meranti_rp,0)::float AS hm,
                COALESCE(po.harga_rc_rp,0)::float      AS hr,
-               COALESCE(po.harga_ki_rp,0)::float      AS hk
+               COALESCE(po.harga_ki_rp,0)::float      AS hk,
+               COALESCE(po.volume_meranti_m3,0)::float AS rm,
+               COALESCE(po.volume_rc_m3,0)::float      AS rr
         FROM m_customer_po po
         JOIN m_customer c ON c.id = po.id_customer
         ORDER BY c.nama_customer, po.no_po_kontrak
@@ -66,7 +68,8 @@ def fetch_nominal(tahun=None, bulan=None):
     """, p1 + p2)
 
     def _blank_items():
-        return {k: {"kelompok": k, "volume": 0.0, "harga": 0.0, "nominal": 0.0} for k in _KEL_ORDER}
+        return {k: {"kelompok": k, "rencana": 0.0, "volume": 0.0, "harga": 0.0, "nominal": 0.0}
+                for k in _KEL_ORDER}
 
     # customers keyed by lower(nama)
     customers = {}
@@ -76,7 +79,8 @@ def fetch_nominal(tahun=None, bulan=None):
         c = customers.get(key)
         if not c:
             c = {"customer": name or "(Tanpa Pembeli)", "id_customer": cid,
-                 "pos": {}, "_po_by_norm": {}, "total_vol": 0.0, "total_nominal": 0.0}
+                 "pos": {}, "_po_by_norm": {},
+                 "total_rencana": 0.0, "total_vol": 0.0, "total_nominal": 0.0}
             customers[key] = c
         if cid and not c["id_customer"]:
             c["id_customer"] = cid
@@ -86,11 +90,14 @@ def fetch_nominal(tahun=None, bulan=None):
     for r in po_rows:
         c = _get_cust(r["cust"], r["id_customer"])
         harga = {"Meranti": r["hm"], "RC": r["hr"], "KI": r["hk"]}
+        rencana = {"Meranti": r["rm"], "RC": r["rr"], "KI": 0.0}
         po = {"no_po": r["no_po_kontrak"] or "(Tanpa No)", "status": r["status"],
               "matched": True, "harga": harga, "items": _blank_items(),
-              "total_vol": 0.0, "total_nominal": 0.0}
+              "total_rencana": 0.0, "total_vol": 0.0, "total_nominal": 0.0}
         for k in _KEL_ORDER:
-            po["items"][k]["harga"] = harga[k]
+            po["items"][k]["harga"]   = harga[k]
+            po["items"][k]["rencana"] = rencana[k]
+            po["total_rencana"] += rencana[k]
         c["pos"][po["no_po"]] = po
         c["_po_by_norm"][_norm(r["no_po_kontrak"])] = po
 
@@ -105,7 +112,7 @@ def fetch_nominal(tahun=None, bulan=None):
             if po is None:
                 po = {"no_po": "(PO tidak terdaftar)", "status": "-", "matched": False,
                       "harga": {k: 0.0 for k in _KEL_ORDER}, "items": _blank_items(),
-                      "total_vol": 0.0, "total_nominal": 0.0}
+                      "total_rencana": 0.0, "total_vol": 0.0, "total_nominal": 0.0}
                 c["pos"]["(PO tidak terdaftar)"] = po
         it = po["items"][kel]
         it["volume"] += vol
@@ -114,31 +121,38 @@ def fetch_nominal(tahun=None, bulan=None):
         po["total_vol"] += vol; po["total_nominal"] += nominal
         c["total_vol"] += vol;  c["total_nominal"] += nominal
 
-    # Finalisasi -> list; buang item kelompok yg volume 0 DAN harga 0
+    # Finalisasi -> list; buang item kelompok yg rencana/volume/harga semuanya 0
     out = []
-    grand_vol = grand_nom = 0.0
+    grand_ren = grand_vol = grand_nom = 0.0
     for c in sorted(customers.values(), key=lambda x: x["customer"].lower()):
         pos = []
+        c_ren = 0.0
         for po in c["pos"].values():
             items = [po["items"][k] for k in _KEL_ORDER
-                     if po["items"][k]["volume"] > 0 or po["items"][k]["harga"] > 0]
+                     if po["items"][k]["volume"] > 0 or po["items"][k]["harga"] > 0
+                     or po["items"][k]["rencana"] > 0]
             for it in items:
-                it["volume"] = round(it["volume"], 4)
+                it["rencana"] = round(it["rencana"], 4)
+                it["volume"]  = round(it["volume"], 4)
                 it["nominal"] = round(it["nominal"], 2)
             po["items"] = items
             po.pop("harga", None)
-            po["total_vol"] = round(po["total_vol"], 4)
+            po["total_rencana"] = round(po["total_rencana"], 4)
+            po["total_vol"]     = round(po["total_vol"], 4)
             po["total_nominal"] = round(po["total_nominal"], 2)
+            c_ren += po["total_rencana"]
             pos.append(po)
         pos.sort(key=lambda p: (not p["matched"], p["no_po"].lower()))
         c.pop("_po_by_norm", None)
         c["pos"] = pos
+        c["total_rencana"] = round(c_ren, 4)
         c["total_vol"] = round(c["total_vol"], 4)
         c["total_nominal"] = round(c["total_nominal"], 2)
-        grand_vol += c["total_vol"]; grand_nom += c["total_nominal"]
+        grand_ren += c["total_rencana"]; grand_vol += c["total_vol"]; grand_nom += c["total_nominal"]
         out.append(c)
 
     return {"customers": out,
+            "grand_total_rencana": round(grand_ren, 4),
             "grand_total_vol": round(grand_vol, 4),
             "grand_total_nominal": round(grand_nom, 2)}
 
@@ -169,46 +183,53 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
     ws["A1"] = "REKAP NOMINAL PENJUALAN PER CUSTOMER & PO/KONTRAK"; ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = f"Periode: {periode}"; ws["A2"].font = Font(size=10)
 
-    hdr = ["Customer / PO", "Kelompok", "Volume (m3)", "Harga (Rp/m3)", "Nominal (Rp)"]
+    # Kolom: A Customer/PO | B Kelompok | C Rencana | D Realisasi | E Harga | F Nominal
+    NCOL = 6
+    hdr = ["Customer / PO", "Kelompok", "Vol Rencana (m3)", "Vol Realisasi (m3)",
+           "Harga (Rp/m3)", "Nominal (Rp)"]
     hr = 4
     for i, h in enumerate(hdr, 1):
         c = ws.cell(row=hr, column=i, value=h); c.fill = navy; c.font = white
-        c.alignment = Alignment(horizontal="center", vertical="center"); c.border = brd
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True); c.border = brd
 
     r = hr + 1
     for cust in data["customers"]:
         c0 = ws.cell(row=r, column=1, value=cust["customer"]); c0.font = bold; c0.fill = cfill
-        for col in range(2, 6): ws.cell(row=r, column=col).fill = cfill
-        ws.cell(row=r, column=3, value=cust["total_vol"]).number_format = vol_f
-        ws.cell(row=r, column=5, value=cust["total_nominal"]).number_format = money
-        ws.cell(row=r, column=3).font = bold; ws.cell(row=r, column=5).font = bold
-        for col in range(1, 6): ws.cell(row=r, column=col).border = brd
+        for col in range(2, NCOL + 1): ws.cell(row=r, column=col).fill = cfill
+        ws.cell(row=r, column=3, value=cust["total_rencana"]).number_format = vol_f
+        ws.cell(row=r, column=4, value=cust["total_vol"]).number_format = vol_f
+        ws.cell(row=r, column=6, value=cust["total_nominal"]).number_format = money
+        for col in (3, 4, 6): ws.cell(row=r, column=col).font = bold
+        for col in range(1, NCOL + 1): ws.cell(row=r, column=col).border = brd
         r += 1
         for po in cust["pos"]:
             _st = po.get("status", "-")
             _lbl = f"   {po['no_po']}" + (f"  [{_st}]" if _st and _st != "-" else "")
             pc = ws.cell(row=r, column=1, value=_lbl); pc.font = Font(italic=True, size=9); pc.fill = pfill
-            for col in range(2, 6): ws.cell(row=r, column=col).fill = pfill
-            ws.cell(row=r, column=3, value=po["total_vol"]).number_format = vol_f
-            ws.cell(row=r, column=5, value=po["total_nominal"]).number_format = money
-            for col in range(1, 6): ws.cell(row=r, column=col).border = brd
+            for col in range(2, NCOL + 1): ws.cell(row=r, column=col).fill = pfill
+            ws.cell(row=r, column=3, value=po["total_rencana"]).number_format = vol_f
+            ws.cell(row=r, column=4, value=po["total_vol"]).number_format = vol_f
+            ws.cell(row=r, column=6, value=po["total_nominal"]).number_format = money
+            for col in range(1, NCOL + 1): ws.cell(row=r, column=col).border = brd
             r += 1
             for it in po["items"]:
                 ws.cell(row=r, column=1, value=f"      - {it['kelompok']}")
                 ws.cell(row=r, column=2, value=it["kelompok"])
-                ws.cell(row=r, column=3, value=it["volume"]).number_format = vol_f
-                ws.cell(row=r, column=4, value=it["harga"]).number_format = money
-                ws.cell(row=r, column=5, value=it["nominal"]).number_format = money
-                for col in range(1, 6): ws.cell(row=r, column=col).border = brd
+                ws.cell(row=r, column=3, value=it["rencana"]).number_format = vol_f
+                ws.cell(row=r, column=4, value=it["volume"]).number_format = vol_f
+                ws.cell(row=r, column=5, value=it["harga"]).number_format = money
+                ws.cell(row=r, column=6, value=it["nominal"]).number_format = money
+                for col in range(1, NCOL + 1): ws.cell(row=r, column=col).border = brd
                 r += 1
 
     gc = ws.cell(row=r, column=1, value="GRAND TOTAL"); gc.font = Font(bold=True, size=11)
-    for col in range(1, 6): ws.cell(row=r, column=col).fill = gfill; ws.cell(row=r, column=col).border = brd
-    ws.cell(row=r, column=3, value=data["grand_total_vol"]).number_format = vol_f
-    ws.cell(row=r, column=5, value=data["grand_total_nominal"]).number_format = money
-    ws.cell(row=r, column=3).font = Font(bold=True); ws.cell(row=r, column=5).font = Font(bold=True)
+    for col in range(1, NCOL + 1): ws.cell(row=r, column=col).fill = gfill; ws.cell(row=r, column=col).border = brd
+    ws.cell(row=r, column=3, value=data["grand_total_rencana"]).number_format = vol_f
+    ws.cell(row=r, column=4, value=data["grand_total_vol"]).number_format = vol_f
+    ws.cell(row=r, column=6, value=data["grand_total_nominal"]).number_format = money
+    for col in (3, 4, 6): ws.cell(row=r, column=col).font = Font(bold=True)
 
-    for col, w in zip("ABCDE", [42, 14, 16, 16, 20]):
+    for col, w in zip("ABCDEF", [40, 12, 16, 16, 15, 20]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A5"
 

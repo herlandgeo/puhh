@@ -976,7 +976,8 @@ function PenjualanForm({ onSaved }) {
   const today = new Date().toISOString().slice(0, 10)
   const blank = () => ({
     tanggal: today, jenis_produksi: 'gergajian', kelompok_jenis: '', kode_pembeli: '',
-    no_dokumen: '', volume_m3: '', berat_ton: '', harga_satuan: '', keterangan: '',
+    no_dokumen: '', volume_m3: '', berat_ton: '', harga_satuan: '',
+    tujuan_bongkar: '', alamat_bongkar: '', keterangan: '',
   })
   const [f, setF] = useState(blank)
   const [pembeli, setPembeli] = useState([])
@@ -1048,6 +1049,12 @@ function PenjualanForm({ onSaved }) {
         <div><label style={lbl}>Keterangan</label>
           <input className="input" value={f.keterangan} onChange={e => set('keterangan', e.target.value)} placeholder="Opsional…" /></div>
       </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
+        <div><label style={lbl}>Tujuan / Loka Bongkar</label>
+          <input className="input" value={f.tujuan_bongkar} onChange={e => set('tujuan_bongkar', e.target.value)} placeholder="Nama tujuan / lokasi bongkar…" /></div>
+        <div className="md:col-span-2"><label style={lbl}>Alamat Loka Bongkar</label>
+          <input className="input" value={f.alamat_bongkar} onChange={e => set('alamat_bongkar', e.target.value)} placeholder="Alamat lengkap lokasi bongkar…" /></div>
+      </div>
       <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
         <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
           Nilai: <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{nilai > 0 ? `Rp ${fmtN(Math.round(nilai))}` : '-'}</span>
@@ -1100,12 +1107,13 @@ function PenjualanList({ refreshKey, onChanged }) {
           <thead>
             <tr>
               <th>Tanggal</th><th>Jenis</th><th>Kelompok</th><th>Pembeli</th><th>No. Dok</th>
+              <th>Tujuan Bongkar</th>
               <th className="num">Volume (m³)</th><th className="num">Berat (ton)</th><th className="num">Nilai</th><th></th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={9} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
+              <tr><td colSpan={10} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
                 <ShoppingCart size={32} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
                 Belum ada penjualan produk
               </td></tr>
@@ -1116,6 +1124,7 @@ function PenjualanList({ refreshKey, onChanged }) {
                 <td className="text-xs">{r.kelompok_jenis || '-'}</td>
                 <td className="text-xs">{r.pembeli || r.kode_pembeli || '-'}</td>
                 <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dokumen || '-'}</td>
+                <td className="text-xs" title={r.alamat_bongkar || ''}>{r.tujuan_bongkar || '-'}</td>
                 <td className="num font-mono font-bold">{fmtV(r.volume_m3)}</td>
                 <td className="num font-mono">{r.berat_ton != null ? fmtT(r.berat_ton) : '-'}</td>
                 <td className="num font-mono">{r.nilai ? `Rp ${fmtN(Math.round(r.nilai))}` : '-'}</td>
