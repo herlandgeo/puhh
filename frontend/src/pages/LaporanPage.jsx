@@ -2159,6 +2159,7 @@ function TabSIPASHUT() {
         {[
           {id:'sipashut',  label:'SIPASHUT (Produksi & Penjualan)'},
           {id:'pemanenan', label:'Pemanenan (LHC vs LHP)'},
+          {id:'realisasipetak', label:'Realisasi per Petak'},
           {id:'pelaporan', label:'Pelaporan per Batang'},
           {id:'luaspetak', label:'Luasan per Petak'},
         ].map(t => (
@@ -2174,8 +2175,117 @@ function TabSIPASHUT() {
       </div>
       {sub === 'sipashut'  && <TabSIPASHUTMain />}
       {sub === 'pemanenan' && <TabPemanenan />}
+      {sub === 'realisasipetak' && <RealisasiPerPetak />}
       {sub === 'pelaporan' && <SipashutPelaporan />}
       {sub === 'luaspetak' && <LuasanPerPetak />}
+    </div>
+  )
+}
+
+// ── Realisasi Pengukuran & LHP per Petak (matriks bulanan) ──────────────────
+const BLN_ABBR = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
+function RealisasiPerPetak() {
+  const now = new Date()
+  const [tahun, setTahun] = useState(now.getFullYear())
+  const [data, setData]   = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [dl, setDl]       = useState(false)
+  const TAHUN_OPT = Array.from({length:7}, (_,i)=>now.getFullYear()-i)
+
+  const load = async () => {
+    setLoading(true)
+    try { const { data } = await api.get('/laporan/realisasi-petak', { params: { tahun } }); setData(data) }
+    catch {} finally { setLoading(false) }
+  }
+  useEffect(() => { load() /* eslint-disable-next-line */ }, [tahun])
+
+  const download = async () => {
+    setDl(true)
+    try {
+      const res = await api.get('/laporan/realisasi-petak/download', { params: { tahun }, responseType:'blob' })
+      const url = URL.createObjectURL(res.data); const a = document.createElement('a')
+      a.href = url; a.download = `Realisasi_Petak_${tahun}.xlsx`; a.click(); URL.revokeObjectURL(url)
+    } catch {} finally { setDl(false) }
+  }
+
+  const Section = ({ title, sec, color }) => (
+    <div className="card overflow-hidden">
+      <div className="px-4 py-2.5 font-bold text-sm" style={{ background:'var(--c-surface2)', borderBottom:'1px solid var(--c-border)', color }}>
+        {title}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="tbl text-xs" style={{ whiteSpace:'nowrap' }}>
+          <thead><tr>
+            <th style={{position:'sticky',left:0,background:'var(--c-surface2)'}}>Blok</th>
+            <th>Petak</th>
+            {BLN_ABBR.slice(1).map((b,i)=><th key={i} className="num">{b}</th>)}
+            <th className="num" style={{background:'#fef9c3'}}>Bln Lalu</th>
+            <th className="num" style={{background:'#dcfce7'}}>Bln Ini</th>
+            <th className="num" style={{background:'#e0f2fe'}}>s.d Bln Ini</th>
+          </tr></thead>
+          <tbody>
+            {sec.rows.length===0 ? (
+              <tr><td colSpan={17} className="text-center py-6" style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
+            ) : sec.rows.map((p,i)=>(
+              <tr key={i}>
+                <td style={{position:'sticky',left:0,background:'var(--c-surface)'}} className="text-xs">{p.kode_blok}</td>
+                <td className="font-mono text-xs font-semibold">{p.petak}</td>
+                {Array.from({length:12},(_,m)=>(
+                  <td key={m} className="num font-mono">{p.bulan[m+1]?fmtVol(p.bulan[m+1]):'-'}</td>
+                ))}
+                <td className="num font-mono" style={{background:'#fefce8'}}>{p.bln_lalu?fmtVol(p.bln_lalu):'-'}</td>
+                <td className="num font-mono font-semibold" style={{background:'#f0fdf4'}}>{p.bln_ini?fmtVol(p.bln_ini):'-'}</td>
+                <td className="num font-mono font-bold" style={{background:'#f0f9ff'}}>{p.sd?fmtVol(p.sd):'-'}</td>
+              </tr>
+            ))}
+            {sec.rows.length>0 && (
+              <tr style={{background:'var(--c-accent-bg,#e0f2f1)', fontWeight:700}}>
+                <td style={{position:'sticky',left:0,background:'#e0f2f1'}}>TOTAL</td><td></td>
+                {Array.from({length:12},(_,m)=>(
+                  <td key={m} className="num font-mono">{sec.total.bulan[m+1]?fmtVol(sec.total.bulan[m+1]):'-'}</td>
+                ))}
+                <td className="num font-mono">{fmtVol(sec.total.bln_lalu)}</td>
+                <td className="num font-mono">{fmtVol(sec.total.bln_ini)}</td>
+                <td className="num font-mono">{fmtVol(sec.total.sd)}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="label">Tahun</label>
+          <select className="input" value={tahun} onChange={e=>setTahun(e.target.value)}>
+            {TAHUN_OPT.map(y=><option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+        {data && <div className="text-xs" style={{color:'var(--c-text2)'}}>
+          Bulan acuan: <b>{BLN_ABBR[data.bulan_acuan]}</b> (bulan berjalan)
+        </div>}
+        <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <RefreshCw size={13} className={loading?'animate-spin':''}/> Muat
+        </button>
+        <div className="flex-1" />
+        <button className="btn btn-primary btn-sm" onClick={download} disabled={dl || !data}>
+          <FileSpreadsheet size={13}/> {dl?'Menyiapkan…':'Download Excel'}
+        </button>
+      </div>
+      {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
+      : !data ? null : (
+        <>
+          <Section title={`A. Realisasi Pengukuran (m³) — ${data.tahun}`} sec={data.pengukuran} color="#0d7a6e" />
+          <Section title={`B. Realisasi LHP (m³) — ${data.tahun}`} sec={data.lhp} color="#2563eb" />
+        </>
+      )}
+      <p className="text-xs" style={{color:'var(--c-text3)'}}>
+        Baris = petak, kolom = bulan. <b>Bln Ini</b> = bulan berjalan, <b>Bln Lalu</b> = sebelumnya,
+        <b> s.d Bln Ini</b> = akumulasi Jan s.d bulan berjalan. Sumber: Pengukuran (t_lhc_pengukuran) · LHP (t_lhp_batang).
+      </p>
     </div>
   )
 }

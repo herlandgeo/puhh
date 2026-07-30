@@ -1,0 +1,128 @@
+"""
+services/realisasi_petak_service.py
+Realisasi PENGUKURAN & LHP per PETAK, matriks bulanan (Jan..Des) untuk 1 tahun.
+Plus ringkasan periode: Bulan Lalu | Bulan Ini | s.d Bulan Ini (akumulasi Jan..bulan acuan).
+
+Sumber:
+  - Pengukuran = t_lhc_pengukuran (tanggal_pengukuran, volume_m3)
+  - LHP        = t_lhp_batang     (tanggal_lhp, volume_m3)
+Digroup per (kode_blok, petak).
+"""
+import datetime
+from database import query
+
+_SRC = {
+    "pengukuran": ("t_lhc_pengukuran", "tanggal_pengukuran"),
+    "lhp":        ("t_lhp_batang",     "tanggal_lhp"),
+}
+
+
+def _fetch_src(tabel, kol_tgl, tahun, bulan_acuan):
+    rows = query(f"""
+        SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
+               EXTRACT(MONTH FROM {kol_tgl})::int AS bln,
+               ROUND(SUM(volume_m3)::numeric,4)::float AS vol
+        FROM {tabel}
+        WHERE {kol_tgl} IS NOT NULL AND EXTRACT(YEAR FROM {kol_tgl})=%s
+        GROUP BY COALESCE(kode_blok,'-'), COALESCE(petak,'-'),
+                 EXTRACT(MONTH FROM {kol_tgl})
+    """, [tahun])
+
+    petak = {}   # (blok,petak) -> {bulan{1..12}, ...}
+    for r in rows:
+        key = (r["kode_blok"], r["petak"])
+        p = petak.setdefault(key, {"kode_blok": r["kode_blok"], "petak": r["petak"],
+                                   "bulan": {m: 0.0 for m in range(1, 13)}})
+        p["bulan"][r["bln"]] = r["vol"] or 0.0
+
+    out = []
+    tot_bulan = {m: 0.0 for m in range(1, 13)}
+    t_lalu = t_ini = t_sd = 0.0
+    for key in sorted(petak.keys()):
+        p = petak[key]
+        b = p["bulan"]
+        bln_lalu = b.get(bulan_acuan - 1, 0.0) if bulan_acuan > 1 else 0.0
+        bln_ini  = b.get(bulan_acuan, 0.0)
+        sd       = round(sum(b[m] for m in range(1, bulan_acuan + 1)), 4)
+        thn      = round(sum(b.values()), 4)
+        for m in range(1, 13):
+            b[m] = round(b[m], 4); tot_bulan[m] += b[m]
+        p.update({"bln_lalu": round(bln_lalu, 4), "bln_ini": round(bln_ini, 4),
+                  "sd": sd, "total_tahun": thn})
+        t_lalu += bln_lalu; t_ini += bln_ini; t_sd += sd
+        out.append(p)
+
+    for m in range(1, 13): tot_bulan[m] = round(tot_bulan[m], 4)
+    total = {"kode_blok": "", "petak": "TOTAL", "bulan": tot_bulan,
+             "bln_lalu": round(t_lalu, 4), "bln_ini": round(t_ini, 4),
+             "sd": round(t_sd, 4), "total_tahun": round(sum(tot_bulan.values()), 4)}
+    return {"rows": out, "total": total}
+
+
+def fetch_realisasi_petak(tahun=None, bulan_acuan=None):
+    today = datetime.date.today()
+    tahun = int(tahun or today.year)
+    bulan_acuan = int(bulan_acuan or today.month)
+    bulan_acuan = max(1, min(12, bulan_acuan))
+    return {
+        "tahun": tahun, "bulan_acuan": bulan_acuan,
+        "pengukuran": _fetch_src(*_SRC["pengukuran"], tahun, bulan_acuan),
+        "lhp":        _fetch_src(*_SRC["lhp"],        tahun, bulan_acuan),
+    }
+
+
+def build_xlsx(data) -> bytes:
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+
+    BLN = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
+    tahun = data["tahun"]; ba = data["bulan_acuan"]
+    wb = Workbook(); ws = wb.active; ws.title = "Realisasi per Petak"
+    navy  = PatternFill("solid", fgColor="1E3A5F")
+    sub   = PatternFill("solid", fgColor="2D6A9F")
+    tfill = PatternFill("solid", fgColor="E0F2F1")
+    white = Font(color="FFFFFF", bold=True, size=9)
+    thin  = Side(style="thin", color="B0B8C4")
+    brd   = Border(left=thin, right=thin, top=thin, bottom=thin)
+    vf    = '#,##0.0000'
+    ctr   = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+    ws["A1"] = "REALISASI PENGUKURAN & LHP PER PETAK"; ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = f"Tahun {tahun} · Bulan acuan: {BLN[ba]}"; ws["A2"].font = Font(size=10)
+
+    # header: Blok | Petak | Jan..Des | Bln Lalu | Bln Ini | s.d
+    hdr = ["Blok", "Petak"] + [BLN[m] for m in range(1, 13)] + ["Bln Lalu", "Bln Ini", "s.d Bln Ini"]
+    NC = len(hdr)
+
+    def _section(title, sec, top):
+        c = ws.cell(row=top, column=1, value=title); c.font = Font(bold=True, size=11)
+        hr = top + 1
+        for i, h in enumerate(hdr, 1):
+            cc = ws.cell(row=hr, column=i, value=h); cc.fill = navy; cc.font = white
+            cc.alignment = ctr; cc.border = brd
+        r = hr + 1
+        def _row(p, fill=None, bold=False):
+            nonlocal r
+            vals = [p["kode_blok"], p["petak"]] + [p["bulan"][m] for m in range(1,13)] \
+                   + [p["bln_lalu"], p["bln_ini"], p["sd"]]
+            for i, v in enumerate(vals, 1):
+                cc = ws.cell(row=r, column=i, value=v)
+                if i > 2: cc.number_format = vf
+                if fill: cc.fill = fill
+                if bold: cc.font = Font(bold=True, size=9)
+                cc.border = brd
+            r += 1
+        for p in sec["rows"]: _row(p)
+        _row(sec["total"], fill=tfill, bold=True)
+        return r + 1
+
+    nxt = _section(f"A. REALISASI PENGUKURAN (m³) — {tahun}", data["pengukuran"], 4)
+    _section(f"B. REALISASI LHP (m³) — {tahun}", data["lhp"], nxt)
+
+    ws.column_dimensions["A"].width = 22
+    ws.column_dimensions["B"].width = 10
+    for i in range(3, NC + 1):
+        ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = 11
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return buf.getvalue()

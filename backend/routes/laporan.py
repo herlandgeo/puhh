@@ -1037,6 +1037,32 @@ def download_nominal_penjualan():
     )
 
 
+# ── REALISASI PENGUKURAN & LHP PER PETAK ─────────────────────────────────────
+
+@bp_laporan.route("/realisasi-petak")
+@jwt_required()
+def get_realisasi_petak():
+    from services.realisasi_petak_service import fetch_realisasi_petak
+    tahun = request.args.get("tahun")
+    bulan = request.args.get("bulan")
+    return jsonify(fetch_realisasi_petak(tahun or None, bulan or None))
+
+
+@bp_laporan.route("/realisasi-petak/download")
+@jwt_required()
+def download_realisasi_petak():
+    from services.realisasi_petak_service import fetch_realisasi_petak, build_xlsx
+    tahun = request.args.get("tahun")
+    bulan = request.args.get("bulan")
+    data = fetch_realisasi_petak(tahun or None, bulan or None)
+    buf  = build_xlsx(data)
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"Realisasi_Petak_{data['tahun']}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
 # ── SIPASHUT ─────────────────────────────────────────────────────────────────
 
 @bp_laporan.route("/sipashut")
