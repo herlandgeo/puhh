@@ -128,38 +128,44 @@ def _insert_rows_safe(ws, at_row: int, count: int):
 
 
 def _query_penjualan(tahun: int, bulan: int):
+    # Kolom "tujuan" = nama PEMBELI (buyer), bukan p.tujuan_skshhk (lokasi/agen tujuan).
+    # Batang + potongan bucking dari 1 no_skshhk digabung jadi SATU baris (bukan 2).
     tgl_awal = f"{tahun}-{bulan:02d}-01"
     return query("""
-        SELECT p.no_skshhk, p.tanggal_skshhk,
-               COALESCE(NULLIF(p.tujuan_skshhk,''), p.pembeli)                                            AS pembeli,
-               COALESCE(l.tpk_hutan, 'TPK-HTN-KM88')                                                     AS tpk,
-               SUM(CASE WHEN l.kelompok_jenis='Meranti' THEN 1 ELSE 0 END)                               AS meranti_b,
-               ROUND(SUM(CASE WHEN l.kelompok_jenis='Meranti' THEN p.volume_jual ELSE 0 END)::numeric,2) AS meranti_v,
-               SUM(CASE WHEN l.kelompok_jenis='RC'      THEN 1 ELSE 0 END)                               AS rc_b,
-               ROUND(SUM(CASE WHEN l.kelompok_jenis='RC'      THEN p.volume_jual ELSE 0 END)::numeric,2) AS rc_v,
-               ''                                                                                          AS keterangan
-        FROM t_penjualan p
-        JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
-        WHERE p.is_bucking = FALSE
-          AND DATE_TRUNC('month', p.tanggal_skshhk) = DATE_TRUNC('month', %s::date)
-        GROUP BY p.no_skshhk, p.tanggal_skshhk, p.tujuan_skshhk, p.pembeli, l.tpk_hutan
+        WITH kb AS (
+            -- Batang utuh
+            SELECT p.no_skshhk, p.tanggal_skshhk,
+                   COALESCE(NULLIF(p.pembeli,''), NULLIF(p.tujuan_skshhk,''), '(Tanpa Pembeli)') AS pembeli,
+                   COALESCE(l.tpk_hutan, 'TPK-HTN-KM88') AS tpk,
+                   l.kelompok_jenis AS kel, p.volume_jual AS vol, FALSE AS is_bck
+            FROM t_penjualan p
+            JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
+            WHERE p.is_bucking = FALSE
+              AND DATE_TRUNC('month', p.tanggal_skshhk) = DATE_TRUNC('month', %s::date)
 
-        UNION ALL
+            UNION ALL
 
-        SELECT p.no_skshhk, p.tanggal_skshhk,
-               COALESCE(NULLIF(p.tujuan_skshhk,''), p.pembeli)                                            AS pembeli,
-               COALESCE(l.tpk_hutan, 'TPK-HTN-KM88')                                                     AS tpk,
-               SUM(CASE WHEN l.kelompok_jenis='Meranti' THEN 1 ELSE 0 END)                               AS meranti_b,
-               ROUND(SUM(CASE WHEN l.kelompok_jenis='Meranti' THEN p.volume_jual ELSE 0 END)::numeric,2) AS meranti_v,
-               SUM(CASE WHEN l.kelompok_jenis='RC'      THEN 1 ELSE 0 END)                               AS rc_b,
-               ROUND(SUM(CASE WHEN l.kelompok_jenis='RC'      THEN p.volume_jual ELSE 0 END)::numeric,2) AS rc_v,
-               'Kayu Bucking'                                                                              AS keterangan
-        FROM t_penjualan p
-        JOIN t_bucking b     ON b.id_potongan     = p.id_kayu
-        JOIN t_lhp_batang l  ON l.id_kayu         = b.id_batang_induk
-        WHERE p.is_bucking = TRUE
-          AND DATE_TRUNC('month', p.tanggal_skshhk) = DATE_TRUNC('month', %s::date)
-        GROUP BY p.no_skshhk, p.tanggal_skshhk, p.tujuan_skshhk, p.pembeli, l.tpk_hutan
+            -- Potongan bucking (kelompok jenis dari batang induk)
+            SELECT p.no_skshhk, p.tanggal_skshhk,
+                   COALESCE(NULLIF(p.pembeli,''), NULLIF(p.tujuan_skshhk,''), '(Tanpa Pembeli)') AS pembeli,
+                   COALESCE(l.tpk_hutan, 'TPK-HTN-KM88') AS tpk,
+                   l.kelompok_jenis AS kel, p.volume_jual AS vol, TRUE AS is_bck
+            FROM t_penjualan p
+            JOIN t_bucking b    ON b.id_potongan = p.id_kayu
+            JOIN t_lhp_batang l ON l.id_kayu     = b.id_batang_induk
+            WHERE p.is_bucking = TRUE
+              AND DATE_TRUNC('month', p.tanggal_skshhk) = DATE_TRUNC('month', %s::date)
+        )
+        SELECT no_skshhk, tanggal_skshhk, pembeli, tpk,
+               SUM(CASE WHEN kel='Meranti' THEN 1 ELSE 0 END)                               AS meranti_b,
+               ROUND(SUM(CASE WHEN kel='Meranti' THEN vol ELSE 0 END)::numeric,2)           AS meranti_v,
+               SUM(CASE WHEN kel='RC'      THEN 1 ELSE 0 END)                               AS rc_b,
+               ROUND(SUM(CASE WHEN kel='RC'      THEN vol ELSE 0 END)::numeric,2)           AS rc_v,
+               CASE WHEN bool_or(is_bck) AND bool_or(NOT is_bck) THEN 'Batang + Bucking'
+                    WHEN bool_or(is_bck)                         THEN 'Kayu Bucking'
+                    ELSE '' END                                                              AS keterangan
+        FROM kb
+        GROUP BY no_skshhk, tanggal_skshhk, pembeli, tpk
 
         UNION ALL
 
