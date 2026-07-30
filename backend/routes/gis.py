@@ -200,3 +200,128 @@ def delete_gis_layer(lid):
         return jsonify({"error": "Layer tidak ditemukan"}), 404
     execute("DELETE FROM t_gis_layers WHERE id=%s", (lid,))
     return jsonify({"ok": True})
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MONITORING per PETAK (realisasi Pengukuran / LHP / Penjualan) + Batas Petak
+# ══════════════════════════════════════════════════════════════════════════════
+
+_PETAK_LAYER = "batas_petak"
+_PETAK_PROP_CANDIDATES = ["petak", "no_petak", "nama_petak", "nama", "kode_petak",
+                          "id_petak", "blok_petak", "label"]
+
+
+def _norm_petak(s):
+    return (str(s or "").strip().upper().replace(" ", ""))
+
+
+@bp_gis.route("/petak-geojson", methods=["GET"])
+@jwt_required()
+def get_petak_geojson():
+    row = query("SELECT geojson, style FROM t_gis_layers WHERE name=%s ORDER BY id DESC LIMIT 1",
+                (_PETAK_LAYER,), one=True)
+    if not row:
+        return jsonify({"geojson": None, "petak_key": None, "count": 0})
+    gj = row["geojson"] if isinstance(row["geojson"], dict) else json.loads(row["geojson"])
+    st = row["style"] if isinstance(row["style"], dict) else json.loads(row["style"] or "{}")
+    feats = gj.get("features", []) if isinstance(gj, dict) else []
+    return jsonify({"geojson": gj, "petak_key": st.get("petak_key"), "count": len(feats)})
+
+
+@bp_gis.route("/petak-geojson", methods=["POST"])
+@jwt_required()
+@role_required("admin")
+def upload_petak_geojson():
+    """Upload GeoJSON batas petak. Terima file (multipart 'file') atau JSON body."""
+    uid = get_jwt_identity()
+    try:
+        if "file" in request.files:
+            gj = json.loads(request.files["file"].read().decode("utf-8"))
+        else:
+            body = request.get_json(silent=True) or {}
+            gj = body.get("geojson") or body
+    except Exception:
+        return jsonify({"error": "File bukan JSON/GeoJSON valid"}), 400
+
+    if not isinstance(gj, dict) or gj.get("type") != "FeatureCollection" \
+            or not isinstance(gj.get("features"), list) or not gj["features"]:
+        return jsonify({"error": "GeoJSON harus FeatureCollection dengan minimal 1 feature"}), 400
+
+    # Deteksi property key untuk nama petak.
+    props = gj["features"][0].get("properties", {}) or {}
+    prop_lower = {k.lower(): k for k in props.keys()}
+    petak_key = None
+    for cand in _PETAK_PROP_CANDIDATES:
+        if cand in prop_lower:
+            petak_key = prop_lower[cand]; break
+    if not petak_key and props:
+        petak_key = list(props.keys())[0]   # fallback: property pertama
+
+    style = {"petak_key": petak_key}
+    # Singleton: hapus lama, simpan baru.
+    execute("DELETE FROM t_gis_layers WHERE name=%s", (_PETAK_LAYER,))
+    execute_returning(
+        "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES (%s,%s,%s,%s) RETURNING id",
+        (_PETAK_LAYER, json.dumps(gj), json.dumps(style), uid))
+    return jsonify({"ok": True, "count": len(gj["features"]), "petak_key": petak_key})
+
+
+@bp_gis.route("/petak-geojson", methods=["DELETE"])
+@jwt_required()
+@role_required("admin")
+def delete_petak_geojson():
+    execute("DELETE FROM t_gis_layers WHERE name=%s", (_PETAK_LAYER,))
+    return jsonify({"ok": True})
+
+
+@bp_gis.route("/monitoring", methods=["GET"])
+@jwt_required()
+def gis_monitoring():
+    """Agregat realisasi per petak: Pengukuran, LHP, Penjualan (vol + batang)."""
+    tahun = request.args.get("tahun")
+    tahun = int(tahun) if tahun else None
+
+    def _yr(kol):
+        return (f" AND EXTRACT(YEAR FROM {kol})=%s", [tahun]) if tahun else ("", [])
+
+    y1, p1 = _yr("tanggal_pengukuran")
+    ukur = query(f"""SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
+                     ROUND(SUM(volume_m3)::numeric,2)::float AS vol, COUNT(*)::int AS btg
+                     FROM t_lhc_pengukuran WHERE petak IS NOT NULL{y1}
+                     GROUP BY 1,2""", p1)
+    y2, p2 = _yr("tanggal_lhp")
+    lhp = query(f"""SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
+                    ROUND(SUM(volume_m3)::numeric,2)::float AS vol, COUNT(*)::int AS btg
+                    FROM t_lhp_batang WHERE petak IS NOT NULL{y2}
+                    GROUP BY 1,2""", p2)
+    # Penjualan per petak: batang + potongan bucking -> petak dari batang induk.
+    y3, p3 = _yr("p.tanggal_skshhk")
+    y4, p4 = _yr("p.tanggal_skshhk")
+    jual = query(f"""
+        WITH j AS (
+            SELECT l.petak AS petak, l.kode_blok AS kode_blok, p.volume_jual AS vol
+            FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
+            WHERE p.is_bucking=FALSE AND l.petak IS NOT NULL{y3}
+            UNION ALL
+            SELECT l.petak, l.kode_blok, p.volume_jual
+            FROM t_penjualan p JOIN t_bucking b ON b.id_potongan=p.id_kayu
+                 JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
+            WHERE p.is_bucking=TRUE AND l.petak IS NOT NULL{y4}
+        )
+        SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
+               ROUND(SUM(vol)::numeric,2)::float AS vol, COUNT(*)::int AS btg
+        FROM j GROUP BY 1,2""", p3 + p4)
+
+    out = {}
+    def _merge(rows, pref):
+        for r in rows:
+            k = _norm_petak(r["petak"])
+            o = out.setdefault(k, {"petak": r["petak"], "kode_blok": r["kode_blok"],
+                                   "ukur_vol": 0.0, "ukur_btg": 0, "lhp_vol": 0.0,
+                                   "lhp_btg": 0, "jual_vol": 0.0, "jual_btg": 0})
+            o[f"{pref}_vol"] = r["vol"] or 0.0
+            o[f"{pref}_btg"] = r["btg"] or 0
+            if not o.get("kode_blok") or o["kode_blok"] == "-":
+                o["kode_blok"] = r["kode_blok"]
+    _merge(ukur, "ukur"); _merge(lhp, "lhp"); _merge(jual, "jual")
+    return jsonify({"tahun": tahun, "petak": out})

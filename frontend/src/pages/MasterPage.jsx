@@ -16,6 +16,7 @@ const TABS = [
   { id:'jenis',      label:'Jenis Kayu',       icon:TreePine },
   { id:'tarif',      label:'Tarif PSDH/DR',    icon:Receipt },
   { id:'luaspetak',  label:'Luas Petak',       icon:Layers },
+  { id:'batespetak', label:'Batas Petak (GeoJSON)', icon:MapPin },
   { id:'pembeli',    label:'Pembeli',          icon:Users },
   { id:'tpk',        label:'TPK',              icon:Building2 },
   { id:'tpn',        label:'TPn',              icon:MapPin },
@@ -53,6 +54,7 @@ export default function MasterPage() {
       {tab === 'jenis'      && <TabJenis />}
       {tab === 'tarif'      && <TabTarif />}
       {tab === 'luaspetak'  && <TabLuasPetak />}
+      {tab === 'batespetak' && <TabBatasPetak />}
       {tab === 'pembeli'    && <TabPembeli />}
       {tab === 'tpk'        && <TabTPK />}
       {tab === 'tpn'        && <TabTPn />}
@@ -196,6 +198,80 @@ function TabBlok() {
 }
 
 // ── JENIS KAYU ──────────────────────────────────────────
+// ── Batas Petak (GeoJSON) untuk WebGIS ──────────────────
+function TabBatasPetak() {
+  const { hasRole } = useAuth()
+  const canEdit = hasRole('admin')
+  const [info, setInfo] = useState(null)     // {count, petak_key} | null
+  const [loading, setLoading] = useState(true)
+  const [uploading, setUploading] = useState(false)
+  const fileRef = useRef(null)
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/gis/petak-geojson')
+      setInfo(data.geojson ? { count: data.count, petak_key: data.petak_key } : null)
+    } catch {} finally { setLoading(false) }
+  }
+  useEffect(() => { load() }, [])
+
+  const upload = async (file) => {
+    if (!file) return
+    setUploading(true)
+    try {
+      const fd = new FormData(); fd.append('file', file)
+      const { data } = await api.post('/gis/petak-geojson', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      toast.success(`${data.count} petak dimuat (properti: ${data.petak_key || '?'})`)
+      load()
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal upload GeoJSON') }
+    finally { setUploading(false); if (fileRef.current) fileRef.current.value = '' }
+  }
+
+  const hapus = async () => {
+    if (!confirm('Hapus batas petak GeoJSON?')) return
+    try { await api.delete('/gis/petak-geojson'); toast.success('Batas petak dihapus'); load() } catch {}
+  }
+
+  return (
+    <div className="card p-5 max-w-2xl">
+      <div className="flex items-center gap-2 mb-1">
+        <MapPin size={16} style={{ color: 'var(--c-accent)' }} />
+        <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Batas Petak (GeoJSON)</span>
+      </div>
+      <p className="text-xs mb-4" style={{ color: 'var(--c-text2)' }}>
+        Upload file <b>.geojson / .json</b> (FeatureCollection poligon petak). Dipakai di <b>WebGIS</b> untuk peta
+        monitoring realisasi Pengukuran / LHP / Penjualan per petak. Properti nama petak dideteksi otomatis
+        (petak / no_petak / nama). Nilai properti harus cocok dengan kode petak di data (mis. B01, AAB42).
+      </p>
+
+      {loading ? <Spinner /> : info ? (
+        <div className="rounded-lg p-3 mb-3" style={{ background: 'var(--c-success-bg)', border: '1px solid var(--c-success)' }}>
+          <div className="text-sm font-semibold" style={{ color: 'var(--c-success)' }}>✓ Batas petak termuat</div>
+          <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>
+            <b>{info.count}</b> petak · properti nama: <b>{info.petak_key || '?'}</b>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-lg p-3 mb-3 text-xs" style={{ background: 'var(--c-surface2)', border: '1px dashed var(--c-border)', color: 'var(--c-text2)' }}>
+          Belum ada batas petak. Upload GeoJSON untuk mengaktifkan peta monitoring.
+        </div>
+      )}
+
+      {canEdit && (
+        <div className="flex gap-2">
+          <input ref={fileRef} type="file" accept=".geojson,.json,application/geo+json,application/json"
+            className="hidden" onChange={e => upload(e.target.files?.[0])} />
+          <button className="btn btn-primary btn-sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
+            {uploading ? <><RefreshCw size={13} className="animate-spin" /> Mengupload…</> : <><Upload size={13} /> {info ? 'Ganti GeoJSON' : 'Upload GeoJSON'}</>}
+          </button>
+          {info && <button className="btn btn-secondary btn-sm" onClick={hapus}><Trash2 size={13} /> Hapus</button>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function TabJenis() {
   const { hasRole, user } = useAuth()
   const isSuper = user?.role === 'superadmin'
