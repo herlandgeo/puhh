@@ -232,17 +232,51 @@ def edit_jenis(kode):
             cur.execute(f"UPDATE m_jenis_kayu SET {','.join(sets)} WHERE kode_jenis=%s",
                         vals + [old["kode_jenis"]])
         # Propagasi KELOMPOK ke transaksi (match by nama spesies lama).
-        if new_kel and new_kel != old["kelompok"]:
+        # SELALU jalan (bukan hanya saat berubah) supaya baris lama yg stale
+        # ikut diselaraskan ke kelompok master.
+        if new_kel:
             for tbl, col in _PROP_KELOMPOK:
                 cur.execute(
-                    f"UPDATE {tbl} SET kelompok_jenis=%s WHERE lower({col})=lower(%s)",
-                    [new_kel, old_nama])
+                    f"UPDATE {tbl} SET kelompok_jenis=%s "
+                    f"WHERE lower({col})=lower(%s) AND kelompok_jenis IS DISTINCT FROM %s",
+                    [new_kel, old_nama, new_kel])
                 if cur.rowcount:
                     propagated[tbl] = cur.rowcount
 
     total = sum(propagated.values())
     return jsonify({"ok": True, "kode_jenis": new_kode,
                     "propagated": propagated, "propagated_total": total})
+
+
+@bp_master.route("/jenis/sync-kelompok", methods=["POST"])
+@jwt_required()
+@permission_required("master_data")
+def sync_kelompok_ke_data():
+    """Selaraskan kelompok_jenis SEMUA baris transaksi ke kelompok master
+    (per nama spesies). Perbaiki data lama yang stale (mis. Pulai=RC → Meranti).
+    HANYA superadmin."""
+    from flask_jwt_extended import get_jwt
+    if (get_jwt().get("role") or "") != "superadmin":
+        return jsonify({"error": "Hanya superadmin yang boleh menyinkron kelompok"}), 403
+
+    jenis = query("SELECT nama_jenis, kelompok FROM m_jenis_kayu WHERE nama_jenis IS NOT NULL")
+    total = 0
+    per_tabel = {}
+    with transaction() as conn:
+        cur = conn.cursor()
+        for j in jenis:
+            nama = j["nama_jenis"]; kel = j["kelompok"]
+            if not nama or not kel:
+                continue
+            for tbl, col in _PROP_KELOMPOK:
+                cur.execute(
+                    f"UPDATE {tbl} SET kelompok_jenis=%s "
+                    f"WHERE lower({col})=lower(%s) AND kelompok_jenis IS DISTINCT FROM %s",
+                    [kel, nama, kel])
+                if cur.rowcount:
+                    per_tabel[tbl] = per_tabel.get(tbl, 0) + cur.rowcount
+                    total += cur.rowcount
+    return jsonify({"ok": True, "total": total, "per_tabel": per_tabel})
 
 @bp_master.route("/jenis/sync-dari-pengukuran", methods=["POST"])
 @jwt_required()

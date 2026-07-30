@@ -222,6 +222,17 @@ function TabJenis() {
     } catch {} finally { setSyncing(false) }
   }
 
+  const [syncKel, setSyncKel] = useState(false)
+  const handleSyncKelompok = async () => {
+    setSyncKel(true)
+    try {
+      const {data} = await api.post('/master/jenis/sync-kelompok')
+      toast.success(data.total > 0
+        ? `Kelompok diselaraskan ke ${data.total} data transaksi`
+        : 'Semua data sudah sesuai master')
+    } catch {} finally { setSyncKel(false) }
+  }
+
   const handleSave = async (d) => {
     if (!d.kode_jenis?.trim()) return toast.error('Kode wajib diisi')
     if (!d.nama_jenis?.trim()) return toast.error('Nama jenis wajib diisi')
@@ -244,6 +255,12 @@ function TabJenis() {
   return (
     <div className="space-y-3">
       <div className="flex justify-end gap-2">
+        {isSuper && (
+          <button onClick={handleSyncKelompok} disabled={syncKel} className="btn btn-secondary btn-sm"
+            title="Selaraskan kelompok jenis di semua data transaksi ke master">
+            <RefreshCw size={13} className={syncKel?'animate-spin':''}/> {syncKel?'Menyelaraskan…':'Sync Kelompok ke Data'}
+          </button>
+        )}
         {hasRole('admin') && (
           <>
             <button onClick={handleSync} disabled={syncing} className="btn btn-secondary btn-sm">
