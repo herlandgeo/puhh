@@ -2231,7 +2231,11 @@ function RealisasiPerPetak() {
                 <td style={{position:'sticky',left:0,background:'var(--c-surface)'}} className="text-xs">{p.kode_blok}</td>
                 <td className="font-mono text-xs font-semibold">{p.petak}</td>
                 {Array.from({length:12},(_,m)=>(
-                  <td key={m} className="num font-mono">{p.bulan[m+1]?fmtVol(p.bulan[m+1]):'-'}</td>
+                  <td key={m} className="num font-mono">
+                    {(p.bulan[m+1]||p.batang[m+1])
+                      ? <>{fmtVol(p.bulan[m+1])} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.batang[m+1])})</span></>
+                      : '-'}
+                  </td>
                 ))}
                 <td className="num font-mono" style={{background:'#fefce8'}}>{p.bln_lalu?fmtVol(p.bln_lalu):'-'} <span style={{color:'var(--c-text3)'}}>({fmtInt(p.bln_lalu_btg)})</span></td>
                 <td className="num font-mono font-semibold" style={{background:'#f0fdf4'}}>{p.bln_ini?fmtVol(p.bln_ini):'-'} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.bln_ini_btg)})</span></td>
@@ -2242,7 +2246,11 @@ function RealisasiPerPetak() {
               <tr style={{background:'var(--c-accent-bg,#e0f2f1)', fontWeight:700}}>
                 <td style={{position:'sticky',left:0,background:'#e0f2f1'}}>TOTAL</td><td></td>
                 {Array.from({length:12},(_,m)=>(
-                  <td key={m} className="num font-mono">{sec.total.bulan[m+1]?fmtVol(sec.total.bulan[m+1]):'-'}</td>
+                  <td key={m} className="num font-mono">
+                    {(sec.total.bulan[m+1]||sec.total.batang[m+1])
+                      ? <>{fmtVol(sec.total.bulan[m+1])} ({fmtInt(sec.total.batang[m+1])})</>
+                      : '-'}
+                  </td>
                 ))}
                 <td className="num font-mono">{fmtVol(sec.total.bln_lalu)} ({fmtInt(sec.total.bln_lalu_btg)})</td>
                 <td className="num font-mono">{fmtVol(sec.total.bln_ini)} ({fmtInt(sec.total.bln_ini_btg)})</td>

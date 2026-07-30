@@ -120,15 +120,23 @@ def build_xlsx(data) -> bytes:
             cc.alignment = ctr; cc.border = brd
         # petakan kolom Btg sebenarnya: setelah 14 kolom, pola vol,btg,vol,btg,vol,btg
         btg_idx = {16, 18, 20}
+        month_cols = set(range(3, 15))   # kolom bulan = string "vol (btg)"
         r = hr + 1
+        def _mstr(vol, btg):
+            if not vol and not btg: return "-"
+            return f"{vol:,.2f} ({btg})"
         def _row(p, fill=None, bold=False):
             nonlocal r
-            vals = [p["kode_blok"], p["petak"]] + [p["bulan"][m] for m in range(1,13)] \
+            month_vals = [_mstr(p["bulan"][m], p["batang"][m]) for m in range(1, 13)]
+            vals = [p["kode_blok"], p["petak"]] + month_vals \
                    + [p["bln_lalu"], p["bln_lalu_btg"], p["bln_ini"], p["bln_ini_btg"],
                       p["sd"], p["sd_btg"]]
             for i, v in enumerate(vals, 1):
                 cc = ws.cell(row=r, column=i, value=v)
-                if i > 2: cc.number_format = nf if i in btg_idx else vf
+                if i in month_cols:
+                    cc.alignment = Alignment(horizontal="right")
+                elif i > 2:
+                    cc.number_format = nf if i in btg_idx else vf
                 if fill: cc.fill = fill
                 if bold: cc.font = Font(bold=True, size=9)
                 cc.border = brd
@@ -143,6 +151,6 @@ def build_xlsx(data) -> bytes:
     ws.column_dimensions["A"].width = 22
     ws.column_dimensions["B"].width = 10
     for i in range(3, NC + 1):
-        ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = 11
+        ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = 14
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return buf.getvalue()
