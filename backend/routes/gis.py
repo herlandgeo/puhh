@@ -225,7 +225,8 @@ def get_petak_geojson():
     gj = row["geojson"] if isinstance(row["geojson"], dict) else json.loads(row["geojson"])
     st = row["style"] if isinstance(row["style"], dict) else json.loads(row["style"] or "{}")
     feats = gj.get("features", []) if isinstance(gj, dict) else []
-    return jsonify({"geojson": gj, "petak_key": st.get("petak_key"), "count": len(feats)})
+    return jsonify({"geojson": gj, "petak_key": st.get("petak_key"),
+                    "luas_key": st.get("luas_key"), "count": len(feats)})
 
 
 def _merc_inv(x, y):
@@ -396,16 +397,19 @@ def upload_petak_geojson():
     # Ambil layer existing (untuk mode append + jaga petak_key).
     prev = query("SELECT geojson, style FROM t_gis_layers WHERE name=%s ORDER BY id DESC LIMIT 1",
                  (_PETAK_LAYER,), one=True)
-    prev_key = None
+    prev_key = prev_luas = None
     if prev:
         st = prev["style"] if isinstance(prev["style"], dict) else json.loads(prev["style"] or "{}")
-        prev_key = st.get("petak_key")
+        prev_key = st.get("petak_key"); prev_luas = st.get("luas_key")
         if mode == "append":
             pg = prev["geojson"] if isinstance(prev["geojson"], dict) else json.loads(prev["geojson"])
             gj["features"] = (pg.get("features", []) if isinstance(pg, dict) else []) + gj["features"]
 
-    # petak_key: pertahankan existing bila ada, else deteksi dari fitur baru.
-    petak_key = prev_key if (mode == "append" and prev_key) else None
+    # Field dipilih user (opsional). Kalau kosong: pertahankan existing / auto-deteksi.
+    req_petak = (request.form.get("petak_key") or "").strip() if request.form else ""
+    req_luas  = (request.form.get("luas_key") or "").strip() if request.form else ""
+
+    petak_key = req_petak or (prev_key if (mode == "append" and prev_key) else None)
     if not petak_key:
         props = feats[0].get("properties", {}) or {}
         prop_lower = {k.lower(): k for k in props.keys()}
@@ -415,12 +419,21 @@ def upload_petak_geojson():
         if not petak_key and props:
             petak_key = list(props.keys())[0]
 
+    luas_key = req_luas or (prev_luas if (mode == "append" and prev_luas) else None)
+    if not luas_key:
+        props = feats[0].get("properties", {}) or {}
+        prop_lower = {k.lower(): k for k in props.keys()}
+        for cand in ("luas", "luas_ha", "luas_m2", "area", "area_ha", "shape_area",
+                     "shape__area", "st_area", "hektar", "ha"):
+            if cand in prop_lower:
+                luas_key = prop_lower[cand]; break
+
     execute("DELETE FROM t_gis_layers WHERE name=%s", (_PETAK_LAYER,))
     execute_returning(
         "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES (%s,%s,%s,%s) RETURNING id",
-        (_PETAK_LAYER, json.dumps(gj), json.dumps({"petak_key": petak_key}), uid))
+        (_PETAK_LAYER, json.dumps(gj), json.dumps({"petak_key": petak_key, "luas_key": luas_key}), uid))
     return jsonify({"ok": True, "count": len(gj["features"]), "added": len(feats),
-                    "petak_key": petak_key, "reprojected": reproj, "mode": mode})
+                    "petak_key": petak_key, "luas_key": luas_key, "reprojected": reproj, "mode": mode})
 
 
 @bp_gis.route("/petak-geojson", methods=["DELETE"])

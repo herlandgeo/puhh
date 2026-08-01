@@ -115,6 +115,7 @@ export default function MapPage() {
       onEachFeature: (feat, lyr) => {
         const rec = mon[norm(feat.properties?.[key])] || {}
         const nama = feat.properties?.[key] ?? '-'
+        const luas = geo.luas_key ? feat.properties?.[geo.luas_key] : null
         if (showLabels)
           lyr.bindTooltip(String(nama), { permanent: true, direction: 'center', className: 'petak-label' })
         else
@@ -122,7 +123,7 @@ export default function MapPage() {
         lyr.bindPopup(`
           <div style="font-family:sans-serif;min-width:190px">
             <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${nama}</div>
-            <div style="font-size:11px;color:#64748b;margin-bottom:6px">${rec.kode_blok || ''}</div>
+            <div style="font-size:11px;color:#64748b;margin-bottom:6px">${rec.kode_blok || ''}${luas != null && luas !== '' ? ` · Luas: ${luas}` : ''}</div>
             <table style="font-size:12px;border-collapse:collapse;width:100%">
               <tr><td style="color:#d97706">● Pengukuran</td><td style="text-align:right"><b>${fmtVol(rec.ukur_vol||0)}</b> m³ / ${fmtInt(rec.ukur_btg||0)} btg</td></tr>
               <tr><td style="color:#2563eb">● LHP</td><td style="text-align:right"><b>${fmtVol(rec.lhp_vol||0)}</b> m³ / ${fmtInt(rec.lhp_btg||0)} btg</td></tr>

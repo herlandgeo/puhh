@@ -224,25 +224,48 @@ function TabBatasPetak() {
     setLoading(true)
     try {
       const { data } = await api.get('/gis/petak-geojson')
-      setInfo(data.geojson ? { count: data.count, petak_key: data.petak_key } : null)
+      setInfo(data.geojson ? { count: data.count, petak_key: data.petak_key, luas_key: data.luas_key } : null)
     } catch {} finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
 
   const [replace, setReplace] = useState(false)
-  const upload = async (fileList) => {
+  const [pending, setPending] = useState([])       // File[] terpilih (belum diupload)
+  const [fields, setFields]   = useState([])        // property keys dari file
+  const [petakField, setPetakField] = useState('')
+  const [luasField, setLuasField]   = useState('')
+
+  const pickFiles = async (fileList) => {
     const files = Array.from(fileList || [])
     if (!files.length) return
+    setPending(files)
+    try {
+      const txt = await files[0].text()
+      const gj = JSON.parse(txt.replace(/^﻿/, ''))
+      const f0 = (gj.features || [])[0] || {}
+      const props = f0.properties || f0.attributes || {}
+      const keys = Object.keys(props)
+      setFields(keys)
+      const low = keys.reduce((a, k) => (a[k.toLowerCase()] = k, a), {})
+      setPetakField(['petak','no_petak','nama_petak','nama','kode_petak','label'].map(c => low[c]).find(Boolean) || keys[0] || '')
+      setLuasField(['luas','luas_ha','luas_m2','area','area_ha','shape_area','shape__area','hektar','ha'].map(c => low[c]).find(Boolean) || '')
+    } catch { setFields([]); setPetakField(''); setLuasField('') }
+  }
+
+  const doUpload = async () => {
+    if (!pending.length) return
     setUploading(true)
     try {
       const fd = new FormData()
-      files.forEach(f => fd.append('file', f))
+      pending.forEach(f => fd.append('file', f))
       fd.append('crs', crs); fd.append('mode', replace ? 'replace' : 'append')
+      if (petakField) fd.append('petak_key', petakField)
+      if (luasField)  fd.append('luas_key', luasField)
       const { data } = await api.post('/gis/petak-geojson', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-      toast.success(`${data.added} petak dari ${files.length} file · total ${data.count} (properti: ${data.petak_key || '?'})`)
+      toast.success(`${data.added} petak dari ${pending.length} file · total ${data.count} (nama: ${data.petak_key || '?'}${data.luas_key ? `, luas: ${data.luas_key}` : ''})`)
       if (data.reprojected && data.reprojected !== 'wgs84')
         toast(`Koordinat ${data.reprojected} → dikonversi ke WGS84`, { icon: '🗺️' })
-      load()
+      setPending([]); setFields([]); load()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal upload GeoJSON') }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = '' }
   }
@@ -268,7 +291,7 @@ function TabBatasPetak() {
         <div className="rounded-lg p-3 mb-3" style={{ background: 'var(--c-success-bg)', border: '1px solid var(--c-success)' }}>
           <div className="text-sm font-semibold" style={{ color: 'var(--c-success)' }}>✓ Batas petak termuat</div>
           <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>
-            <b>{info.count}</b> petak · properti nama: <b>{info.petak_key || '?'}</b>
+            <b>{info.count}</b> petak · nama: <b>{info.petak_key || '?'}</b>{info.luas_key ? <> · luas: <b>{info.luas_key}</b></> : ''}
           </div>
         </div>
       ) : (
@@ -290,9 +313,9 @@ function TabBatasPetak() {
           </div>
           <div className="flex gap-2 items-center flex-wrap">
             <input ref={fileRef} type="file" multiple accept=".geojson,.json,application/geo+json,application/json"
-              className="hidden" onChange={e => upload(e.target.files)} />
-            <button className="btn btn-primary btn-sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
-              {uploading ? <><RefreshCw size={13} className="animate-spin" /> Mengupload…</> : <><Upload size={13} /> Upload GeoJSON (bisa banyak file)</>}
+              className="hidden" onChange={e => pickFiles(e.target.files)} />
+            <button className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()}>
+              <Upload size={13} /> Pilih File (bisa banyak)
             </button>
             {info && <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)' }}>
               <input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />
@@ -300,6 +323,39 @@ function TabBatasPetak() {
             </label>}
             {info && <button className="btn btn-secondary btn-sm" onClick={hapus}><Trash2 size={13} /> Hapus Semua</button>}
           </div>
+
+          {pending.length > 0 && (
+            <div className="mt-3 rounded-lg p-3" style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
+              <div className="text-xs font-semibold mb-2" style={{ color: 'var(--c-text)' }}>
+                {pending.length} file dipilih: <span style={{ color: 'var(--c-text2)' }}>{pending.map(f => f.name).join(', ')}</span>
+              </div>
+              {fields.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="label">Field Nama Petak *</label>
+                    <select className="input" value={petakField} onChange={e => setPetakField(e.target.value)}>
+                      {fields.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label">Field Luas (opsional)</label>
+                    <select className="input" value={luasField} onChange={e => setLuasField(e.target.value)}>
+                      <option value="">- Tidak ada -</option>
+                      {fields.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs" style={{ color: 'var(--c-warn)' }}>Tak bisa baca properti file (field akan dideteksi otomatis di server).</p>
+              )}
+              <div className="flex gap-2 mt-3">
+                <button className="btn btn-primary btn-sm" disabled={uploading} onClick={doUpload}>
+                  {uploading ? <><RefreshCw size={13} className="animate-spin" /> Mengupload…</> : <><Upload size={13} /> Upload {pending.length} File</>}
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => { setPending([]); setFields([]); if (fileRef.current) fileRef.current.value = '' }}>Batal</button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>
