@@ -567,9 +567,10 @@ export default function Layout() {
       {/* ── Main column ── */}
       <div style={{ marginLeft: vw >= 768 ? sw : 0, transition: 'margin .18s' }}>
 
-        {/* Topbar */}
+        {/* Topbar (fixed — tetap tampil saat scroll) */}
         <header className="flex items-center gap-1.5 px-4" style={{
-          position: 'sticky', top: !isOnline ? 30 : 0, zIndex: 30, height: 58,
+          position: 'fixed', top: !isOnline ? 30 : 0, left: vw >= 768 ? sw : 0, right: 0,
+          zIndex: 30, height: 58, transition: 'left .18s',
           background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)',
         }}>
           <button className="md:hidden" style={topbarIcon} onClick={() => setShowMobile(true)} title="Menu"><Menu size={19} /></button>
@@ -695,8 +696,8 @@ export default function Layout() {
 
         </header>
 
-        {/* ── Page Content ── */}
-        <main style={{ minHeight: 'calc(100vh - 58px)' }}>
+        {/* ── Page Content (offset header fixed) ── */}
+        <main style={{ paddingTop: (!isOnline ? 30 : 0) + 58, minHeight: '100vh' }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main">
           <ErrorBoundary level="page">
