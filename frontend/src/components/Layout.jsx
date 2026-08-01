@@ -5,8 +5,9 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
+import { useTheme } from '../hooks/useTheme'
 import { useState, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
@@ -358,9 +359,92 @@ function LiveClock() {
   )
 }
 
+/* ── Sidebar nav (grouped) ──────────────────────────────────── */
+const NAV_GROUPS = [
+  { title: null, items: [
+    { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', end: true },
+  ]},
+  { title: 'Produksi', items: [
+    { to: '/lhc',        icon: TreePine,     label: 'LHC' },
+    { to: '/pengukuran', icon: Ruler,        label: 'Pengukuran' },
+    { to: '/lhp',        icon: Package,      label: 'LHP & Stok' },
+    { to: '/stapel',     icon: Layers,       label: 'Stapel' },
+    { to: '/penarikan',  icon: Tractor,      label: 'Penarikan' },
+  ]},
+  { title: 'Penjualan', items: [
+    { to: '/penjualan',  icon: ShoppingCart, label: 'Penjualan' },
+    { to: '/scan',       icon: QrCode,       label: 'QR & Scan', onlyRoles: ['operator','superadmin'] },
+  ]},
+  { title: 'Laporan & Peta', items: [
+    { to: '/laporan',    icon: FileText,     label: 'Laporan', minRole: 'viewer' },
+    { to: '/map',        icon: Map,          label: 'WebGIS' },
+  ]},
+  { title: 'Data Master', items: [
+    { to: '/customer',   icon: Building2,    label: 'Customer', perm: 'master_customer' },
+    { to: '/master',     icon: Database,     label: 'Master Data', perm: 'master_data' },
+  ]},
+  { title: 'Administrasi', items: [
+    { to: '/industri',   icon: Factory,      label: 'Portal Industri', onlyRoles: ['superadmin'] },
+    { to: '/users',      icon: UserCog,      label: 'Manajemen User', perm: 'lihat_users' },
+    { to: '/audit-log',  icon: History,      label: 'Audit Log', perm: 'lihat_audit' },
+    { to: '/pengaturan', icon: Settings,     label: 'Pengaturan', perm: 'view_app_config' },
+    { to: '/query-editor', icon: Terminal,   label: 'Query Editor', perm: 'view_query_editor' },
+    { to: '/landing-settings', icon: Image,  label: 'Landing Page', perm: 'view_landing_settings' },
+  ]},
+]
+
+function SidebarNav({ collapsed, onNavigate }) {
+  const { hasRole, can, user } = useAuth()
+  const location = useLocation()
+  const allow = (it) =>
+    (it.onlyRoles ? it.onlyRoles.includes(user?.role)
+      : it.perm ? can(it.perm) : (!it.minRole || hasRole(it.minRole)))
+
+  return (
+    <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+      {NAV_GROUPS.map((g, gi) => {
+        const items = g.items.filter(allow)
+        if (!items.length) return null
+        return (
+          <div key={gi}>
+            {g.title && !collapsed && (
+              <div className="px-2.5 mb-1 text-[10px] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--c-text3)' }}>{g.title}</div>
+            )}
+            <div className="space-y-0.5">
+              {items.map(it => {
+                const active = it.end ? location.pathname === it.to : location.pathname.startsWith(it.to)
+                return (
+                  <NavLink key={it.to} to={it.to} onClick={onNavigate} title={collapsed ? it.label : undefined}
+                    className="flex items-center rounded-lg transition-colors"
+                    style={{
+                      gap: 11, padding: collapsed ? '9px 0' : '8px 10px',
+                      justifyContent: collapsed ? 'center' : 'flex-start',
+                      fontSize: 13.5, fontWeight: active ? 600 : 500,
+                      color: active ? 'var(--c-side-active-text)' : 'var(--c-side-text)',
+                      background: active ? 'var(--c-side-active)' : 'transparent',
+                    }}
+                    onMouseEnter={e => { if (!active) e.currentTarget.style.background = 'var(--c-side-hover)' }}
+                    onMouseLeave={e => { if (!active) e.currentTarget.style.background = 'transparent' }}>
+                    <it.icon size={17} style={{ flexShrink: 0 }} />
+                    {!collapsed && <span className="truncate">{it.label}</span>}
+                  </NavLink>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+    </nav>
+  )
+}
+
 /* ── Main Layout ────────────────────────────────────────────── */
 export default function Layout() {
-  const { user, logout, hasRole } = useAuth()
+  const { user, logout, hasRole, can } = useAuth()
+  const { theme, toggle: toggleTheme } = useTheme()
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sipuhh_sidebar') === '1')
+  useEffect(() => { localStorage.setItem('sipuhh_sidebar', collapsed ? '1' : '0') }, [collapsed])
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -433,8 +517,15 @@ export default function Layout() {
   const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
+  const sw = collapsed ? 64 : 240
+  const topbarIcon = {
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    width: 36, height: 36, borderRadius: 10, border: 'none', cursor: 'pointer',
+    background: 'transparent', color: 'var(--c-text2)',
+  }
+
   return (
-    <div style={{ background: 'var(--c-bg)' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-bg)', backgroundImage: 'var(--c-bg-grad)', backgroundAttachment: 'fixed' }}>
 
       {/* ── Offline Banner ── */}
       {!isOnline && (
@@ -450,58 +541,61 @@ export default function Layout() {
         </div>
       )}
 
-      {/* ── Top Navigation ── */}
-      <nav className="topnav" style={{ marginTop: !isOnline ? 30 : 0 }}>
-        <div className="topnav-inner">
+      {/* ── Sidebar (desktop) ── */}
+      <aside className="hidden md:flex flex-col" style={{
+        position: 'fixed', top: !isOnline ? 30 : 0, left: 0, bottom: 0, width: sw, zIndex: 40,
+        background: 'var(--c-side-bg)', borderRight: '1px solid var(--c-side-border)', transition: 'width .18s',
+      }}>
+        <NavLink to="/" className="flex items-center gap-2.5 shrink-0"
+          style={{ height: 58, padding: '0 15px', borderBottom: '1px solid var(--c-side-border)', textDecoration: 'none' }}>
+          <img src="/puhh-logo-v4.png" alt="PUHH" className="w-8 h-8 object-contain shrink-0" />
+          {!collapsed && <span className="font-display font-bold text-base tracking-widest" style={{ color: 'var(--c-text)' }}>PUHH</span>}
+        </NavLink>
+        <SidebarNav collapsed={collapsed} />
+        <div style={{ borderTop: '1px solid var(--c-side-border)', padding: 8 }}>
+          <button onClick={() => setCollapsed(c => !c)} className="flex items-center rounded-lg w-full transition-colors"
+            style={{ gap: 11, padding: collapsed ? '9px 0' : '8px 10px', justifyContent: collapsed ? 'center' : 'flex-start',
+              color: 'var(--c-side-text)', fontSize: 13, background: 'transparent', border: 'none', cursor: 'pointer' }}
+            onMouseEnter={e => e.currentTarget.style.background = 'var(--c-side-hover)'}
+            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            {!collapsed && <span>Ciutkan</span>}
+          </button>
+        </div>
+      </aside>
 
-          {/* Logo / brand */}
-          <NavLink to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, marginRight: 12, flexShrink: 0 }}>
-            <img src="/puhh-logo-v4.png" alt="PUHH" className="w-8 h-8 object-contain" />
-            <span className="font-display font-bold text-base tracking-widest text-white hidden sm:block">PUHH</span>
-          </NavLink>
+      {/* ── Main column ── */}
+      <div style={{ marginLeft: vw >= 768 ? sw : 0, transition: 'margin .18s' }}>
 
-          {/* ── Primary nav (desktop, responsive priority) ── */}
-          <div className="hidden md:flex items-center gap-0.5 flex-1 min-w-0 overflow-hidden">
-            {visibleNav.map(item => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `nav-tab${isActive ? ' active' : ''}`}>
-                <item.icon size={13} /> {item.label}
-              </NavLink>
-            ))}
-          </div>
+        {/* Topbar */}
+        <header className="flex items-center gap-1.5 px-4" style={{
+          position: 'sticky', top: !isOnline ? 30 : 0, zIndex: 30, height: 58,
+          background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)',
+        }}>
+          <button className="md:hidden" style={topbarIcon} onClick={() => setShowMobile(true)} title="Menu"><Menu size={19} /></button>
+          <div className="flex-1" />
 
-          {/* Pengaturan dropdown - overflow nav + admin items */}
-          {(hasRole('operator') || overflowNav.length > 0) && (
-            <div className="hidden md:block shrink-0">
-              <AdminDropdown overflowItems={overflowNav} />
-            </div>
-          )}
+          {/* Search */}
+          <button onClick={() => setShowSearch(true)} title="Cari (/)"
+            className="flex items-center gap-2 rounded-lg"
+            style={{ padding: '7px 12px', color: 'var(--c-text2)', background: 'var(--c-surface2)', border: '1px solid var(--c-border)', fontSize: 13, cursor: 'pointer' }}>
+            <Search size={15} /><span className="hidden lg:inline">Cari…</span>
+            <kbd className="hidden xl:inline text-[10px] px-1 rounded font-mono" style={{ background: 'var(--c-surface3)', color: 'var(--c-text3)' }}>/</kbd>
+          </button>
 
-          {/* Spacer mobile */}
-          <div className="flex-1 md:hidden" />
+          {/* Theme toggle */}
+          <button onClick={toggleTheme} style={topbarIcon} title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'}
+            onMouseEnter={e => e.currentTarget.style.background = 'var(--c-surface2)'}
+            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
 
-          {/* ── Actions ── */}
-          <div className="flex items-center gap-1 shrink-0 ml-1">
-
-            {/* Search */}
-            <button className="nav-tab" onClick={() => setShowSearch(true)} title="Cari (/)">
-              <Search size={14} />
-              <span className="hidden lg:inline">Cari</span>
-              <kbd className="hidden xl:inline text-[10px] px-1 rounded font-mono ml-0.5"
-                style={{
-                  background: 'rgba(255,255,255,0.07)',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                  color: 'rgba(255,255,255,0.35)',
-                }}>/</kbd>
-            </button>
-
-            {/* Bell */}
-            <div ref={alertMenuRef} style={{ position: 'relative' }}>
-              <button className="nav-tab relative" onClick={() => setShowAlerts(o=>!o)} title="Alert">
-                <Bell size={14} />
+          {/* Bell */}
+          <div ref={alertMenuRef} style={{ position: 'relative' }}>
+              <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o=>!o)} title="Alert"
+                onMouseEnter={e => e.currentTarget.style.background = 'var(--c-surface2)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                <Bell size={17} />
                 {alertCount > 0 && (
                   <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
                     style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
@@ -554,31 +648,30 @@ export default function Layout() {
               )}
             </div>
 
-            {/* User menu */}
-            <div ref={userMenuRef} style={{ position: 'relative', marginLeft: 4 }}>
+          {/* User menu */}
+          <div ref={userMenuRef} style={{ position: 'relative', marginLeft: 2 }}>
               <button
                 onClick={() => setShowUserMenu(o => !o)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '5px 8px', borderRadius: 8, border: 'none', cursor: 'pointer',
-                  background: showUserMenu ? 'rgba(255,255,255,0.10)' : 'transparent',
+                  padding: '4px 6px', borderRadius: 10, border: 'none', cursor: 'pointer',
+                  background: showUserMenu ? 'var(--c-surface2)' : 'transparent',
                   transition: 'background 0.15s',
                 }}>
-                <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold text-white"
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold text-white"
                   style={{ background: 'linear-gradient(135deg, #0a7566, #0d9a86)' }}>
                   {initial}
                 </div>
                 <div className="hidden sm:block text-left">
-                  <div className="text-xs font-semibold leading-none text-white">
+                  <div className="text-xs font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
                     {user?.nama?.split(' ')[0] || user?.username}
                   </div>
-                  <div className="text-[10px] mt-0.5"
-                    style={{ color: 'rgba(255,255,255,0.42)' }}>
+                  <div className="text-[10px] mt-0.5" style={{ color: 'var(--c-text3)' }}>
                     {ROLE_LABEL[user?.role] || user?.role}
                   </div>
                 </div>
-                <ChevronDown size={11}
-                  style={{ color: 'rgba(255,255,255,0.38)', transition: 'transform 0.15s', transform: showUserMenu ? 'rotate(180deg)' : 'none' }} />
+                <ChevronDown size={12}
+                  style={{ color: 'var(--c-text3)', transition: 'transform 0.15s', transform: showUserMenu ? 'rotate(180deg)' : 'none' }} />
               </button>
 
               {showUserMenu && (
@@ -600,23 +693,18 @@ export default function Layout() {
               )}
             </div>
 
-            {/* Mobile hamburger */}
-            <button className="nav-tab md:hidden" onClick={() => setShowMobile(true)}>
-              <Menu size={16} />
-            </button>
-          </div>
-        </div>
-      </nav>
+        </header>
 
-      {/* ── Page Content ── */}
-      <main style={{ paddingTop: isOnline ? 58 : 88, minHeight: '100vh' }}>
+        {/* ── Page Content ── */}
+        <main style={{ minHeight: 'calc(100vh - 58px)' }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main">
           <ErrorBoundary level="page">
             <Outlet />
           </ErrorBoundary>
         </div>
-      </main>
+        </main>
+      </div>
 
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}

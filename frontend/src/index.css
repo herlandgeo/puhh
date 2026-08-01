@@ -52,7 +52,63 @@
   --shadow-md:   0 4px 16px rgba(0,0,0,0.10), 0 2px 6px rgba(0,0,0,0.06);
   --shadow-lg:   0 10px 40px rgba(0,0,0,0.14), 0 4px 12px rgba(0,0,0,0.08);
   --shadow-nav:  0 2px 16px rgba(0,0,0,0.25);
+
+  /* ── Sidebar (dipakai Layout baru) ── */
+  --c-side-bg:     #ffffff;
+  --c-side-border: #e6eaf1;
+  --c-side-text:   #4c6480;
+  --c-side-hover:  #f2f5f9;
+  --c-side-active: var(--c-accent3);
+  --c-side-active-text: var(--c-accent);
 }
+
+/* ══ DARK MODE ══ token di-override; komponen pakai var(--c-*) → dark otomatis */
+:root[data-theme="dark"] {
+  --c-bg:        #0e131a;
+  --c-bg-grad:   radial-gradient(1200px 600px at 10% -10%, rgba(13,154,134,0.10) 0%, transparent 60%),
+                 radial-gradient(900px 500px at 100% 0%, rgba(30,58,95,0.18) 0%, transparent 55%),
+                 linear-gradient(180deg, #0e131a 0%, #0b1017 100%);
+  --c-surface:   #161d27;
+  --c-surface2:  #121822;
+  --c-surface3:  #1e2733;
+
+  --c-border:    #263040;
+  --c-border2:   #35435a;
+
+  --c-text:      #e7edf5;
+  --c-text2:     #9fb2c8;
+  --c-text3:     #6a7d94;
+
+  --c-accent:    #17b9a3;
+  --c-accent2:   #1fd0b6;
+  --c-accent3:   rgba(23,185,163,0.16);
+
+  --c-blue:      #4b93e6;
+  --c-blue2:     #6aa8ee;
+  --c-blue3:     rgba(75,147,230,0.16);
+
+  --c-success:   #22c55e;
+  --c-success-bg:rgba(34,197,94,0.16);
+  --c-danger:    #f87171;
+  --c-danger-bg: rgba(248,113,113,0.16);
+  --c-warn:      #f0a83a;
+  --c-warn-bg:   rgba(240,168,58,0.16);
+
+  --c-nav-bg:    linear-gradient(90deg, #0c1119 0%, #0f1620 45%, #0b1a17 100%);
+  --c-nav-bg-solid: #0f1620;
+
+  --c-side-bg:     #131a24;
+  --c-side-border: #222c3a;
+  --c-side-text:   #9fb2c8;
+  --c-side-hover:  #1b232f;
+  --c-side-active: rgba(23,185,163,0.18);
+  --c-side-active-text: #2fd7bf;
+
+  --shadow-sm:   0 1px 4px rgba(0,0,0,0.30), 0 1px 2px rgba(0,0,0,0.20);
+  --shadow-md:   0 4px 16px rgba(0,0,0,0.40), 0 2px 6px rgba(0,0,0,0.25);
+  --shadow-lg:   0 12px 44px rgba(0,0,0,0.55), 0 4px 12px rgba(0,0,0,0.35);
+}
+:root[data-theme="dark"] img.puhh-invert { filter: none; }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
