@@ -33,14 +33,15 @@ from services.rekap_bulanan_service import (
 FV = '#,##0.00'
 FI = '#,##0'
 NAVY = "1E3A5F"
-HEAD = "E8EEF7"
-GRP  = "D6E4F0"
-TOT  = "B8D4E8"
+# Palet template: header & grand total = biru muda (theme accent1 tint 0.6), sisanya polos.
+HEAD = "B4C7E7"
+GRP  = "B4C7E7"
+TOT  = "B4C7E7"
 KELAS5 = ["20-29 cm", "30-39 cm", "40-49 cm", "50-59 cm", "60 cm Up"]
 KELAS6 = ["10-19 cm"] + KELAS5
 
 
-def _side(): return Side(style="thin", color="8EAFD0")
+def _side(): return Side(style="thin", color="000000")
 def _brd():  s = _side(); return Border(left=s, right=s, top=s, bottom=s)
 
 
@@ -224,8 +225,8 @@ def _sheet_prod(ws, title, header_label, blok_data, ttd_nama, ttd_jab):
 
     r = 5; sub_rows = []
     for idx, (blok, kels) in enumerate(sorted(blok_data.items()), 1):
-        _c(ws, r, 2, idx, h="center"); _c(ws, r, 3, blok, bold=True, fill=GRP)
-        for col in range(4, 10): _c(ws, r, col, None, fill=GRP)
+        _c(ws, r, 2, idx, h="center"); _c(ws, r, 3, blok, bold=True)
+        for col in range(4, 10): _c(ws, r, col, None)
         r += 1
         row0 = r
         for kel in ["Meranti", "Rimba Campuran"]:
@@ -238,11 +239,11 @@ def _sheet_prod(ws, title, header_label, blok_data, ttd_nama, ttd_jab):
             _c(ws, r, 8, "=D%d+F%d" % (r, r), h="right", fmt=FI)
             _c(ws, r, 9, "=E%d+G%d" % (r, r), h="right", fmt=FV)
             r += 1
-        _c(ws, r, 3, "Sub Total", bold=True, fill=TOT)
+        _c(ws, r, 3, "Sub Total", bold=True)
         for col in range(4, 10):
             L = ws.cell(row=r, column=col).column_letter
             _c(ws, r, col, "=SUM(%s%d:%s%d)" % (L, row0, L, r - 1), bold=True, h="right",
-               fmt=(FI if col in (4, 6, 8) else FV), fill=TOT)
+               fmt=(FI if col in (4, 6, 8) else FV))
         sub_rows.append(r); r += 1
     _c(ws, r, 3, "Grand Total", bold=True, fill=TOT)
     for col in range(4, 10):
@@ -273,10 +274,17 @@ def buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=None):
     stapel_lhp  = _fetch_stapel_lhp(tahun, bulan)
     stok_tahun  = _stok_per_tahun(stok_rows)
 
+    import services.rekap_bulanan_service as _R
     from services.rekap_bulanan_service import (
         _sheet_2_diameter, _sheet_3_tahun_jual, _sheet_4_buyer_po,
         _sheet_5_jenis_diameter, _sheet_6_tahun_produksi, _sheet_8_stapel,
     )
+    # Samakan palet builder lama ke template: header/total biru muda, grup polos, border hitam.
+    _R.C_HEAD = "B4C7E7"; _R.C_TOT = "B4C7E7"; _R.C_BLUE = "B4C7E7"; _R.C_GRP = "FFFFFF"
+    _R._thin = lambda color="000000": Border(left=Side(style="thin", color="000000"),
+                                             right=Side(style="thin", color="000000"),
+                                             top=Side(style="thin", color="000000"),
+                                             bottom=Side(style="thin", color="000000"))
 
     wb = openpyxl.Workbook(); wb.remove(wb.active)
     yy = str(tahun)[-2:]; bl = BULAN_ID[bulan]
