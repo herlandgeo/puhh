@@ -139,7 +139,7 @@ body {
   background-image: var(--c-bg-grad);
   background-attachment: fixed;
   color: var(--c-text);
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-family: 'Poppins', 'Inter', sans-serif;
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -172,7 +172,7 @@ body {
 }
 
 /* ── Typography ── */
-.font-display { font-family: 'Syne', 'Barlow Condensed', sans-serif; }
+.font-display { font-family: 'Poppins', sans-serif; }
 .font-mono    { font-family: 'JetBrains Mono', 'IBM Plex Mono', monospace; }
 
 /* ── Card ── */
@@ -219,7 +219,7 @@ body {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 16px;
   border-radius: 8px;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Poppins', sans-serif;
   font-size: 13px; font-weight: 600;
   cursor: pointer; border: none;
   transition: all 0.18s;
@@ -282,7 +282,7 @@ body {
   color: var(--c-text);
   border-radius: 8px;
   padding: 8px 12px;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Poppins', sans-serif;
   font-size: 13px; outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
   box-shadow: var(--shadow-sm);
@@ -307,7 +307,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
 .tbl { width: 100%; border-collapse: collapse; }
 .tbl thead { background: var(--c-surface2); border-bottom: 2px solid var(--c-border); }
 .tbl th {
-  font-family: 'Syne', 'Barlow Condensed', sans-serif;
+  font-family: 'Poppins', sans-serif;
   font-size: 11px; font-weight: 700; letter-spacing: 0.09em;
   text-transform: uppercase; color: var(--c-text2);
   padding: 10px 14px; text-align: left; white-space: nowrap;
@@ -329,7 +329,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 10px; border-radius: 99px;
   font-size: 11px; font-weight: 700;
-  font-family: 'Syne', sans-serif; letter-spacing: 0.05em;
+  font-family: 'Poppins', sans-serif; letter-spacing: 0.05em;
   transition: transform 0.15s;
 }
 .badge:hover { transform: translateY(-1px); }
