@@ -179,22 +179,24 @@ body {
 .card {
   background: var(--c-surface);
   border: 1px solid var(--c-border);
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow: var(--shadow-sm);
   position: relative;
 }
+/* Kilau atas halus (light saja) — flat & bersih; di dark dimatikan. */
 .card::before {
   content: '';
   position: absolute; inset: 0;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(135deg, rgba(255,255,255,0.7), rgba(255,255,255,0) 40%);
+  background: linear-gradient(135deg, rgba(255,255,255,0.5), rgba(255,255,255,0) 45%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
           mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
   pointer-events: none;
 }
+:root[data-theme="dark"] .card::before { display: none; }
 .card-glass {
   background: rgba(255,255,255,0.72);
   backdrop-filter: saturate(160%) blur(14px);
@@ -262,7 +264,7 @@ body {
   color: var(--c-danger);
   border: 1px solid #fca5a5;
 }
-.btn-danger:hover { background: #fecaca; }
+.btn-danger:hover { background: rgba(220,38,38,0.24); }
 .btn-amber {
   background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
   color: #fff; box-shadow: 0 2px 10px rgba(217,119,6,0.28);
@@ -285,11 +287,11 @@ body {
   transition: border-color 0.15s, box-shadow 0.15s;
   box-shadow: var(--shadow-sm);
 }
-.input:hover { border-color: #c3cee0; }
+.input:hover { border-color: var(--c-border2); }
 .input:focus {
   border-color: var(--c-accent2);
-  box-shadow: 0 0 0 4px rgba(13,154,134,0.15);
-  background: #fff;
+  box-shadow: 0 0 0 3px var(--c-accent3);
+  background: var(--c-surface);
 }
 .input::placeholder { color: var(--c-text3); }
 select.input option { background: var(--c-surface); color: var(--c-text); }
@@ -315,7 +317,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
   font-size: 13px; vertical-align: middle; color: var(--c-text);
 }
 .tbl tbody tr { transition: background 0.15s; }
-.tbl tbody tr:nth-child(even) td { background: rgba(246,248,251,0.55); }
+.tbl tbody tr:nth-child(even) td { background: var(--c-surface2); }
 .tbl tbody tr:hover td { background: var(--c-accent3); }
 .tbl thead th:first-child { border-top-left-radius: 10px; }
 .tbl thead th:last-child  { border-top-right-radius: 10px; }
@@ -356,8 +358,8 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
   position: relative; overflow: hidden;
   background: var(--c-surface);
   border: 1px solid var(--c-border);
-  border-radius: 14px;
-  padding: 16px 18px;
+  border-radius: 16px;
+  padding: 18px 20px;
   box-shadow: var(--shadow-sm);
   transition: transform 0.2s cubic-bezier(.2,.7,.2,1), box-shadow 0.2s, border-color 0.2s;
 }
