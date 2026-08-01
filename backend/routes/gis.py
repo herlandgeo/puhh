@@ -225,8 +225,19 @@ def get_petak_geojson():
     gj = row["geojson"] if isinstance(row["geojson"], dict) else json.loads(row["geojson"])
     st = row["style"] if isinstance(row["style"], dict) else json.loads(row["style"] or "{}")
     feats = gj.get("features", []) if isinstance(gj, dict) else []
+    # Ringkas file sumber + daftar field.
+    files_map, fieldset = {}, set()
+    for f in feats:
+        props = f.get("properties") or {}
+        src = props.get("_src") or "(tanpa nama)"
+        files_map[src] = files_map.get(src, 0) + 1
+        for k in props:
+            if k != "_src":
+                fieldset.add(k)
+    files = [{"name": n, "count": c} for n, c in sorted(files_map.items())]
     return jsonify({"geojson": gj, "petak_key": st.get("petak_key"),
-                    "luas_key": st.get("luas_key"), "count": len(feats)})
+                    "luas_key": st.get("luas_key"), "count": len(feats),
+                    "files": files, "fields": sorted(fieldset)})
 
 
 def _merc_inv(x, y):
@@ -373,7 +384,11 @@ def upload_petak_geojson():
                 raw = fs.read().decode("utf-8-sig")      # buang BOM
                 fcx = _normalize_fc(json.loads(raw))
                 if fcx:
-                    feats += [f for f in fcx["features"] if f.get("geometry")]
+                    for f in fcx["features"]:
+                        if f.get("geometry"):
+                            f.setdefault("properties", {})
+                            f["properties"]["_src"] = fs.filename   # jejak nama file
+                            feats.append(f)
         else:
             body = request.get_json(silent=True) or {}
             fcx = _normalize_fc(body.get("geojson") or body)

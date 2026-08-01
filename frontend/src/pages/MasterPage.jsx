@@ -224,7 +224,7 @@ function TabBatasPetak() {
     setLoading(true)
     try {
       const { data } = await api.get('/gis/petak-geojson')
-      setInfo(data.geojson ? { count: data.count, petak_key: data.petak_key, luas_key: data.luas_key } : null)
+      setInfo(data.geojson ? { count: data.count, petak_key: data.petak_key, luas_key: data.luas_key, files: data.files || [], fields: data.fields || [] } : null)
     } catch {} finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
@@ -293,6 +293,41 @@ function TabBatasPetak() {
           <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>
             <b>{info.count}</b> petak · nama: <b>{info.petak_key || '?'}</b>{info.luas_key ? <> · luas: <b>{info.luas_key}</b></> : ''}
           </div>
+
+          {info.files?.length > 0 && (
+            <div className="mt-2">
+              <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--c-text3)' }}>File GeoJSON ({info.files.length})</div>
+              <div className="mt-1 space-y-0.5">
+                {info.files.map((f, i) => (
+                  <div key={i} className="flex items-center justify-between text-xs" style={{ color: 'var(--c-text2)' }}>
+                    <span className="flex items-center gap-1.5"><FileText size={12} /> {f.name}</span>
+                    <span className="font-mono">{f.count} petak</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {info.fields?.length > 0 && (
+            <div className="mt-2">
+              <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--c-text3)' }}>Field / Properti</div>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {info.fields.map(k => {
+                  const isNama = k === info.petak_key, isLuas = k === info.luas_key
+                  return (
+                    <span key={k} className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                      style={{
+                        background: isNama ? 'var(--c-accent3)' : isLuas ? 'var(--c-blue3)' : 'var(--c-surface3)',
+                        color: isNama ? 'var(--c-accent)' : isLuas ? 'var(--c-blue)' : 'var(--c-text2)',
+                        border: `1px solid ${isNama ? 'var(--c-accent)' : isLuas ? 'var(--c-blue)' : 'var(--c-border)'}`,
+                      }}>
+                      {k}{isNama ? ' (nama)' : isLuas ? ' (luas)' : ''}
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-lg p-3 mb-3 text-xs" style={{ background: 'var(--c-surface2)', border: '1px dashed var(--c-border)', color: 'var(--c-text2)' }}>
