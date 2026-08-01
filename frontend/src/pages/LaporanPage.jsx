@@ -130,7 +130,7 @@ function TabLMKB() {
       color: 'btn-primary',
     },
     {
-      label: 'Laporan Mutasi Kayu Bulat TPK Antara',
+      label: 'Laporan Mutasi Kayu Bulat TPK Antara KM 0',
       sub:   'ITCI.FRM.PUH.01.05.00 · Excel',
       url:   () => `/api/laporan/lmkb/download?${p}&tpk=TPK-ANT-KM0`,
       color: 'btn-primary',
@@ -172,7 +172,7 @@ function TabLMKB() {
               <option value="">Semua TPK</option>
               <option value="TPK-HTN-KM41">TPK Hutan KM 41</option>
               <option value="TPK-HTN-KM88">TPK Hutan KM 88</option>
-              <option value="TPK-ANT-KM0">TPK Antara</option>
+              <option value="TPK-ANT-KM0">TPK Antara KM 0</option>
             </select>
           </div>
           <button className="btn btn-primary btn-sm" onClick={load} disabled={loading}>
@@ -979,7 +979,7 @@ function BAPFormModal({ onClose, onSaved }) {
             }}>
             <option value="">- Pilih -</option>
             {opts.map(o => (
-              <option key={o.id} value={o.nilai}>{o.label}</option>
+              <option key={o.id} value={o.nilai}>{o.nilai}{o.label && o.label !== o.nilai ? ` (${o.label})` : ''}</option>
             ))}
             <option value="__custom__">✏ Isi manual…</option>
           </select>
