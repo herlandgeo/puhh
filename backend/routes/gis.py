@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
-import io, json, math
+import io, json, math, re
 
 bp_gis = Blueprint("gis", __name__, url_prefix="/api/gis")
 
@@ -295,18 +295,65 @@ def _normalize_fc(gj):
     return None
 
 
-def _maybe_reproject(fc):
-    """Kalau koordinat tampak Web Mercator (meter, |x|>180) -> reproject ke WGS84."""
-    for f in fc["features"]:
-        xy = _first_xy((f.get("geometry") or {}).get("coordinates"))
+def _utm_inv(easting, northing, zone, south):
+    """Inverse UTM (WGS84) -> [lng, lat]. zone 1-60, south=hemisphere selatan."""
+    a = 6378137.0; f = 1 / 298.257223563; e2 = f * (2 - f); k0 = 0.9996
+    x = easting - 500000.0
+    y = northing - (10000000.0 if south else 0.0)
+    m = y / k0
+    mu = m / (a * (1 - e2 / 4 - 3 * e2**2 / 64 - 5 * e2**3 / 256))
+    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
+    fp = (mu + (3*e1/2 - 27*e1**3/32) * math.sin(2*mu)
+             + (21*e1**2/16 - 55*e1**4/32) * math.sin(4*mu)
+             + (151*e1**3/96) * math.sin(6*mu)
+             + (1097*e1**4/512) * math.sin(8*mu))
+    e2p = e2 / (1 - e2)
+    C1 = e2p * math.cos(fp)**2
+    T1 = math.tan(fp)**2
+    R1 = a * (1 - e2) / (1 - e2 * math.sin(fp)**2)**1.5
+    N1 = a / math.sqrt(1 - e2 * math.sin(fp)**2)
+    D = x / (N1 * k0)
+    lat = fp - (N1 * math.tan(fp) / R1) * (D**2/2 - (5 + 3*T1 + 10*C1 - 4*C1**2 - 9*e2p)*D**4/24
+              + (61 + 90*T1 + 298*C1 + 45*T1**2 - 252*e2p - 3*C1**2)*D**6/720)
+    lon0 = math.radians((zone - 1) * 6 - 180 + 3)
+    lon = lon0 + (D - (1 + 2*T1 + C1)*D**3/6
+              + (5 - 2*C1 + 28*T1 - 3*C1**2 + 8*e2p + 24*T1**2)*D**5/120) / math.cos(fp)
+    return [round(math.degrees(lon), 7), round(math.degrees(lat), 7)]
+
+
+# Pilihan CRS -> fungsi transform titik [x,y] -> [lng,lat] WGS84 (None = identitas).
+def _crs_fn(crs):
+    crs = (crs or "auto").strip().lower()
+    if crs in ("", "auto"):        return "auto"
+    if crs in ("4326", "geographic", "wgs84"):  return None
+    if crs in ("3857", "web_mercator", "webmercator", "mercator"):
+        return lambda p: _merc_inv(p[0], p[1])
+    m = re.match(r"^utm[ _-]?(\d{1,2})\s*([ns])$", crs)
+    if m:
+        zone = int(m.group(1)); south = m.group(2) == "s"
+        return lambda p: _utm_inv(p[0], p[1], zone, south)
+    return None   # tak dikenali -> anggap sudah WGS84
+
+
+def _apply_crs(fc, crs):
+    """Reproject seluruh fitur ke WGS84 sesuai CRS pilihan. 'auto' = deteksi Web Mercator."""
+    fn = _crs_fn(crs)
+    if fn == "auto":
+        xy = None
+        for f in fc["features"]:
+            xy = _first_xy((f.get("geometry") or {}).get("coordinates"))
+            if xy: break
         if xy and (abs(xy[0]) > 180 or abs(xy[1]) > 90):
-            for ff in fc["features"]:
-                g = ff.get("geometry")
-                if g and "coordinates" in g:
-                    g["coordinates"] = _walk_coords(g["coordinates"], lambda p: _merc_inv(p[0], p[1]))
-            return "web_mercator"
-        return None
-    return None
+            fn = lambda p: _merc_inv(p[0], p[1]); crs = "web_mercator"
+        else:
+            return None
+    if fn is None:
+        return "wgs84"
+    for f in fc["features"]:
+        g = f.get("geometry")
+        if g and "coordinates" in g:
+            g["coordinates"] = _walk_coords(g["coordinates"], fn)
+    return crs
 
 
 @bp_gis.route("/petak-geojson", methods=["POST"])
@@ -334,7 +381,10 @@ def upload_petak_geojson():
     if not gj["features"]:
         return jsonify({"error": "Tak ada geometri valid dalam file."}), 400
 
-    reproj = _maybe_reproject(gj)
+    crs = request.form.get("crs") if request.form else None
+    if not crs:
+        crs = (request.get_json(silent=True) or {}).get("crs") if not request.files else None
+    reproj = _apply_crs(gj, crs or "auto")
 
     # Deteksi property key untuk nama petak.
     props = gj["features"][0].get("properties", {}) or {}

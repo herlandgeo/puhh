@@ -205,7 +205,20 @@ function TabBatasPetak() {
   const [info, setInfo] = useState(null)     // {count, petak_key} | null
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
+  const [crs, setCrs] = useState('auto')     // sistem koordinat sumber
   const fileRef = useRef(null)
+
+  const CRS_OPT = [
+    ['auto',   'Auto-deteksi'],
+    ['4326',   'Geographic (WGS84 / lat-long)'],
+    ['3857',   'Web Mercator (EPSG:3857)'],
+    ['utm50s', 'UTM Zona 50S (Kaltim/PPU/Kukar)'],
+    ['utm50n', 'UTM Zona 50N'],
+    ['utm49s', 'UTM Zona 49S'],
+    ['utm49n', 'UTM Zona 49N'],
+    ['utm51s', 'UTM Zona 51S'],
+    ['utm51n', 'UTM Zona 51N'],
+  ]
 
   const load = async () => {
     setLoading(true)
@@ -220,11 +233,11 @@ function TabBatasPetak() {
     if (!file) return
     setUploading(true)
     try {
-      const fd = new FormData(); fd.append('file', file)
+      const fd = new FormData(); fd.append('file', file); fd.append('crs', crs)
       const { data } = await api.post('/gis/petak-geojson', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       toast.success(`${data.count} petak dimuat (properti: ${data.petak_key || '?'})`)
-      if (data.reprojected === 'web_mercator')
-        toast('Koordinat Web Mercator terdeteksi → dikonversi ke WGS84', { icon: '🗺️' })
+      if (data.reprojected && data.reprojected !== 'wgs84')
+        toast(`Koordinat ${data.reprojected} → dikonversi ke WGS84`, { icon: '🗺️' })
       load()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal upload GeoJSON') }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = '' }
@@ -261,14 +274,25 @@ function TabBatasPetak() {
       )}
 
       {canEdit && (
-        <div className="flex gap-2">
-          <input ref={fileRef} type="file" accept=".geojson,.json,application/geo+json,application/json"
-            className="hidden" onChange={e => upload(e.target.files?.[0])} />
-          <button className="btn btn-primary btn-sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
-            {uploading ? <><RefreshCw size={13} className="animate-spin" /> Mengupload…</> : <><Upload size={13} /> {info ? 'Ganti GeoJSON' : 'Upload GeoJSON'}</>}
-          </button>
-          {info && <button className="btn btn-secondary btn-sm" onClick={hapus}><Trash2 size={13} /> Hapus</button>}
-        </div>
+        <>
+          <div className="mb-3">
+            <label className="label">Sistem Koordinat Sumber</label>
+            <select className="input" style={{ maxWidth: 340 }} value={crs} onChange={e => setCrs(e.target.value)}>
+              {CRS_OPT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <p className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>
+              Pilih sesuai proyeksi file ArcGIS Anda. Kaltim umumnya <b>UTM 50S</b>. Bila ragu, coba <b>Auto</b> lalu cek posisi di peta.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <input ref={fileRef} type="file" accept=".geojson,.json,application/geo+json,application/json"
+              className="hidden" onChange={e => upload(e.target.files?.[0])} />
+            <button className="btn btn-primary btn-sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
+              {uploading ? <><RefreshCw size={13} className="animate-spin" /> Mengupload…</> : <><Upload size={13} /> {info ? 'Ganti GeoJSON' : 'Upload GeoJSON'}</>}
+            </button>
+            {info && <button className="btn btn-secondary btn-sm" onClick={hapus}><Trash2 size={13} /> Hapus</button>}
+          </div>
+        </>
       )}
     </div>
   )
