@@ -1,0 +1,320 @@
+"""
+services/rekap_bulanan11_service.py
+Rekap Penjualan & Stok Kayu Bulanan - 11 SHEET, meniru file referensi
+"Laporan Penjualan & Stok Kayu (Laporan Bulan X 20YY).xlsx".
+
+Sheet:
+  1  Penj_<Bln>_<yy>_1              Penjualan bulan ini per mitra + stok
+  2  Penj_Jan_<Bln>_<yy>_2          Penjualan Jan s/d bulan ini per mitra + stok
+  3  Penj_Th_24,25,Sampai_<Bln>26_3 Penjualan 2024,2025 s/d bulan ini
+  4  Jual_Per_Diameter_4            Jual + stok per kelas diameter × kelompok
+  5  Jual_Per_Tahun_5               Tahun jual: industri vs penjualan × kelompok
+  6  Jual_Per_Mitra_Kayu_Bulat_6    Per mitra/PO: jual/stok/total/PO/sisa
+  7  Jual_Per_Mitra_Stapelmeter_7   Stapel per mitra/PO
+  8  Jual_PerTahun_Prod_8           Per tahun produksi (blok): industri/jual/stok
+  9  Stok_Kayu_Jenis&Diameter_9     Stok per jenis × diameter
+  10 Prod_Ukur_10                   Pengukuran per blok (sd bln lalu/ini/sd)
+  11 Prod_LHP_11                    LHP per blok (sd bln lalu/ini/sd)
+
+Gridline OFF semua sheet. Formula + TTD (Dibuat Oleh / nama / jabatan) meniru referensi.
+"""
+import io
+import calendar
+import openpyxl
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from database import query
+
+from services.rekap_bulanan_service import (
+    _fetch_jual, _fetch_stok, _fetch_po_list, _fetch_stapel_jual, _fetch_stapel_lhp,
+    _last_day, _is_industri, _norm_kelompok, _prod_tahun, _kelas_dari_diam,
+    BULAN_ID, KELAS_STOK,
+)
+
+FV = '#,##0.00'
+FI = '#,##0'
+NAVY = "1E3A5F"
+HEAD = "E8EEF7"
+GRP  = "D6E4F0"
+TOT  = "B8D4E8"
+KELAS5 = ["20-29 cm", "30-39 cm", "40-49 cm", "50-59 cm", "60 cm Up"]
+KELAS6 = ["10-19 cm"] + KELAS5
+
+
+def _side(): return Side(style="thin", color="8EAFD0")
+def _brd():  s = _side(); return Border(left=s, right=s, top=s, bottom=s)
+
+
+def _c(ws, r, col, v=None, bold=False, size=10, h="left", fill=None, fmt=None,
+       border=True, wrap=False, color="000000", under=False):
+    cell = ws.cell(row=r, column=col, value=v)
+    cell.font = Font(name="DIN Light", bold=bold, size=size, color=color, underline="single" if under else None)
+    cell.alignment = Alignment(horizontal=h, vertical="center", wrap_text=wrap)
+    if fill: cell.fill = PatternFill("solid", fgColor=fill)
+    if border: cell.border = _brd()
+    if fmt: cell.number_format = fmt
+    return cell
+
+
+def _mg(ws, r1, c1, r2, c2): ws.merge_cells(start_row=r1, start_column=c1, end_row=r2, end_column=c2)
+
+
+def _title(ws, r, col1, col2, text, size=12):
+    _mg(ws, r, col1, r, col2)
+    c = ws.cell(row=r, column=col1, value=text)
+    c.font = Font(name="DIN Light", bold=True, size=size, color=NAVY)
+    c.alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[r].height = 20
+
+
+def _ttd(ws, r, col, nama, jab, merge2=False):
+    def put(rr, val, **kw):
+        if merge2: _mg(ws, rr, col, rr, col + 1)
+        cc = ws.cell(row=rr, column=col, value=val)
+        cc.alignment = Alignment(horizontal="center")
+        return cc
+    put(r, "Dibuat Oleh,").font = Font(name="DIN Light", size=10)
+    cc = put(r + 5, nama); cc.font = Font(name="DIN Light", size=10, bold=True, underline="single")
+    put(r + 6, jab).font = Font(name="DIN Light", size=10)
+
+
+def _colw(ws, widths):
+    for col, w in widths.items():
+        ws.column_dimensions[col].width = w
+
+
+def _newsheet(wb, title):
+    ws = wb.create_sheet(title[:31])
+    ws.sheet_view.showGridLines = False
+    return ws
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# DATA
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _jual_buyer(tahun, bulan, mode):
+    """Vol jual per buyer. mode: 'bulan' | 'ytd' | 'all'."""
+    ld = _last_day(tahun, bulan)
+    akhir = f"{tahun}-{bulan:02d}-{ld:02d}"
+    if mode == "bulan":
+        w = "tanggal_skshhk >= %s::date AND tanggal_skshhk <= %s::date"
+        params = [f"{tahun}-{bulan:02d}-01", akhir]
+    elif mode == "ytd":
+        w = "tanggal_skshhk >= %s::date AND tanggal_skshhk <= %s::date"
+        params = [f"{tahun}-01-01", akhir]
+    else:
+        w = "tanggal_skshhk <= %s::date"
+        params = [akhir]
+    rows = query(f"""SELECT pembeli, ROUND(SUM(volume_jual)::numeric,2)::float AS vol
+                     FROM t_penjualan WHERE {w} GROUP BY pembeli
+                     HAVING SUM(volume_jual) > 0 ORDER BY pembeli""", params)
+    ind = [r for r in rows if _is_industri(r["pembeli"])]
+    ext = [r for r in rows if not _is_industri(r["pembeli"])]
+    return ind + ext
+
+
+def _stok_per_tahun(stok_rows):
+    """Total stok akhir per tahun produksi (kayu bulat)."""
+    out = {}
+    for r in stok_rows:
+        t = _prod_tahun(r)
+        out[t] = out.get(t, 0.0) + float(r["volume"] or 0)
+    return out
+
+
+def _prod_bulanan(tabel, kol_tgl, tahun, bulan):
+    """Per (blok, kelompok): btg/vol untuk sd-bln-lalu, bln-ini. Hanya blok RKT tahun ini + CO tahun lalu."""
+    ld = _last_day(tahun, bulan)
+    q = f"""
+        SELECT COALESCE(kode_blok,'-') AS blok,
+               CASE WHEN kelompok_jenis ILIKE %s THEN 'Meranti' ELSE 'Rimba Campuran' END AS kel,
+               SUM(CASE WHEN {kol_tgl} < %s::date THEN 1 ELSE 0 END)::int AS btg_lalu,
+               ROUND(SUM(CASE WHEN {kol_tgl} < %s::date THEN volume_m3 ELSE 0 END)::numeric,2)::float AS vol_lalu,
+               SUM(CASE WHEN {kol_tgl} >= %s::date AND {kol_tgl} <= %s::date THEN 1 ELSE 0 END)::int AS btg_ini,
+               ROUND(SUM(CASE WHEN {kol_tgl} >= %s::date AND {kol_tgl} <= %s::date THEN volume_m3 ELSE 0 END)::numeric,2)::float AS vol_ini
+        FROM {tabel}
+        WHERE {kol_tgl} IS NOT NULL AND {kol_tgl} <= %s::date
+          AND (kode_blok ILIKE %s OR kode_blok ILIKE %s)
+        GROUP BY COALESCE(kode_blok,'-'),
+                 CASE WHEN kelompok_jenis ILIKE %s THEN 'Meranti' ELSE 'Rimba Campuran' END
+    """
+    bln1 = f"{tahun}-{bulan:02d}-01"; akhir = f"{tahun}-{bulan:02d}-{ld:02d}"
+    params = ["%meranti%", bln1, bln1, bln1, akhir, bln1, akhir, akhir,
+              f"%RKT {tahun}", f"%RKT-CO {tahun-1}", "%meranti%"]
+    rows = query(q, params) or []
+    blok = {}
+    for r in rows:
+        blok.setdefault(r["blok"], {}).setdefault(r["kel"], r)
+    return blok
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SHEET 1/2/3 — Ringkasan penjualan per mitra + stok
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _sheet_penj_summary(ws, title, buyers, stok_tahun, tahun, bulan, ttd_nama, ttd_jab,
+                        per_year=False):
+    _colw(ws, {'A': 2.5, 'B': 5.0, 'C': 32.0, 'D': 21.0, 'E': 22.0})
+    _title(ws, 1, 2, 5, title)
+    _mg(ws, 2, 2, 3, 2); _c(ws, 2, 2, "No", bold=True, h="center", fill=HEAD)
+    _mg(ws, 2, 3, 3, 3); _c(ws, 2, 3, "Mitra/Buyer", bold=True, h="center", fill=HEAD)
+    _c(ws, 2, 4, "Total Volume Jual", bold=True, h="center", fill=HEAD)
+    _c(ws, 2, 5, "Total Stok Akhir", bold=True, h="center", fill=HEAD)
+    _c(ws, 3, 4, "(M3)", h="center", fill=HEAD); _c(ws, 3, 5, "(M3)", h="center", fill=HEAD)
+
+    r = 4; first = r
+    for i, b in enumerate(buyers, 1):
+        _c(ws, r, 2, i, h="center")
+        _c(ws, r, 3, b["pembeli"])
+        _c(ws, r, 4, round(b["vol"] or 0, 2), h="right", fmt=FV)
+        _c(ws, r, 5, None)
+        r += 1
+    last_buyer = r - 1 if buyers else first
+    r += 1
+
+    prior = {y: v for y, v in stok_tahun.items() if y.isdigit() and int(y) < tahun}
+    curr  = stok_tahun.get(str(tahun), 0.0)
+    stok_first = r
+    if per_year:
+        for y in sorted(prior.keys()):
+            _mg(ws, r, 2, r, 3); _c(ws, r, 2, "Stok Kayu " + y)
+            _c(ws, r, 4, None); _c(ws, r, 5, round(prior[y], 2), h="right", fmt=FV)
+            r += 1
+    else:
+        _mg(ws, r, 2, r, 3); _c(ws, r, 2, "Stok Kayu tahun " + str(tahun - 1))
+        _c(ws, r, 4, None); _c(ws, r, 5, round(sum(prior.values()), 2), h="right", fmt=FV)
+        r += 1
+    _mg(ws, r, 2, r, 3); _c(ws, r, 2, "LHP s/d Bulan " + BULAN_ID[bulan] + " " + str(tahun))
+    _c(ws, r, 4, None); _c(ws, r, 5, round(curr, 2), h="right", fmt=FV)
+    stok_last = r
+    r += 1
+
+    _mg(ws, r, 2, r, 3); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
+    _c(ws, r, 4, "=SUM(D%d:D%d)" % (first, last_buyer), bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 5, "=SUM(E%d:E%d)" % (stok_first, stok_last), bold=True, h="right", fmt=FV, fill=TOT)
+    grand_row = r
+    r += 2
+
+    _c(ws, r, 2, "Catatan  :", border=False); r += 1
+    ind_row = first if buyers and _is_industri(buyers[0]["pembeli"]) else None
+    _c(ws, r, 2, "1. Pengangkutan ke industri Km. 41", border=False)
+    _c(ws, r, 4, ("=D%d" % ind_row if ind_row else 0), h="right", fmt=FV, border=False)
+    d_ind = r; r += 1
+    _c(ws, r, 2, "2. Penjualan ke Mitra/Buyer", border=False)
+    _c(ws, r, 4, "=D%d-D%d" % (grand_row, d_ind), h="right", fmt=FV, border=False)
+    _ttd(ws, r, 5, ttd_nama, ttd_jab)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SHEET 10/11 — Produksi per blok (Pengukuran / LHP)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _sheet_prod(ws, title, header_label, blok_data, ttd_nama, ttd_jab):
+    _colw(ws, {'A': 1.5, 'B': 4.5, 'C': 28.0, 'D': 11.2, 'E': 11.3, 'F': 11.2,
+               'G': 11.2, 'H': 11.5, 'I': 11.5, 'J': 8.9})
+    _title(ws, 1, 2, 9, title)
+    _mg(ws, 2, 2, 4, 2); _c(ws, 2, 2, "No", bold=True, h="center", fill=HEAD)
+    _mg(ws, 2, 3, 4, 3); _c(ws, 2, 3, "Tahun / Blok", bold=True, h="center", fill=HEAD)
+    _mg(ws, 2, 4, 2, 9); _c(ws, 2, 4, header_label, bold=True, h="center", fill=HEAD)
+    _mg(ws, 3, 4, 3, 5); _c(ws, 3, 4, "S/d Bulan lalu", bold=True, h="center", fill=HEAD)
+    _mg(ws, 3, 6, 3, 7); _c(ws, 3, 6, "Bulan ini", bold=True, h="center", fill=HEAD)
+    _mg(ws, 3, 8, 3, 9); _c(ws, 3, 8, "S/d Bulan ini", bold=True, h="center", fill=HEAD)
+    for col, lbl in [(4, "Btg"), (5, "M3"), (6, "Btg"), (7, "M3"), (8, "Btg"), (9, "M3")]:
+        _c(ws, 4, col, lbl, bold=True, h="center", fill=HEAD)
+
+    r = 5; sub_rows = []
+    for idx, (blok, kels) in enumerate(sorted(blok_data.items()), 1):
+        _c(ws, r, 2, idx, h="center"); _c(ws, r, 3, blok, bold=True, fill=GRP)
+        for col in range(4, 10): _c(ws, r, col, None, fill=GRP)
+        r += 1
+        row0 = r
+        for kel in ["Meranti", "Rimba Campuran"]:
+            d = kels.get(kel, {})
+            _c(ws, r, 3, kel)
+            _c(ws, r, 4, int(d.get("btg_lalu") or 0), h="right", fmt=FI)
+            _c(ws, r, 5, round(d.get("vol_lalu") or 0, 2), h="right", fmt=FV)
+            _c(ws, r, 6, int(d.get("btg_ini") or 0), h="right", fmt=FI)
+            _c(ws, r, 7, round(d.get("vol_ini") or 0, 2), h="right", fmt=FV)
+            _c(ws, r, 8, "=D%d+F%d" % (r, r), h="right", fmt=FI)
+            _c(ws, r, 9, "=E%d+G%d" % (r, r), h="right", fmt=FV)
+            r += 1
+        _c(ws, r, 3, "Sub Total", bold=True, fill=TOT)
+        for col in range(4, 10):
+            L = ws.cell(row=r, column=col).column_letter
+            _c(ws, r, col, "=SUM(%s%d:%s%d)" % (L, row0, L, r - 1), bold=True, h="right",
+               fmt=(FI if col in (4, 6, 8) else FV), fill=TOT)
+        sub_rows.append(r); r += 1
+    _c(ws, r, 3, "Grand Total", bold=True, fill=TOT)
+    for col in range(4, 10):
+        L = ws.cell(row=r, column=col).column_letter
+        expr = "+".join("%s%d" % (L, s) for s in sub_rows) or "0"
+        _c(ws, r, col, "=" + expr, bold=True, h="right",
+           fmt=(FI if col in (4, 6, 8) else FV), fill=TOT)
+    _ttd(ws, r + 3, 8, ttd_nama, ttd_jab, merge2=True)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ORCHESTRATOR
+# ══════════════════════════════════════════════════════════════════════════════
+
+def buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=None):
+    if not (1 <= bulan <= 12):
+        raise ValueError("Bulan harus 1-12")
+    ttd_nama, ttd_jab = "Subrata", "Plt Manager Pemasaran"
+    if ttd_id:
+        p = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s", (int(ttd_id),), one=True)
+        if p:
+            ttd_nama = p["nama"]; ttd_jab = p["jabatan"] or ttd_jab
+
+    jual        = _fetch_jual(tahun, bulan) or []
+    stok_rows   = _fetch_stok(tahun, bulan) or []
+    po_list     = _fetch_po_list()
+    stapel_jual = _fetch_stapel_jual(tahun, bulan)
+    stapel_lhp  = _fetch_stapel_lhp(tahun, bulan)
+    stok_tahun  = _stok_per_tahun(stok_rows)
+
+    from services.rekap_bulanan_service import (
+        _sheet_2_diameter, _sheet_3_tahun_jual, _sheet_4_buyer_po,
+        _sheet_5_jenis_diameter, _sheet_6_tahun_produksi, _sheet_8_stapel,
+    )
+
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    yy = str(tahun)[-2:]; bl = BULAN_ID[bulan]
+
+    _sheet_penj_summary(_newsheet(wb, "Penj_%s_%s_1" % (bl, yy)),
+                        "Rekap Penjualan dan Stok Kayu Bulan %s %d" % (bl, tahun),
+                        _jual_buyer(tahun, bulan, "bulan"), stok_tahun, tahun, bulan,
+                        ttd_nama, ttd_jab, per_year=False)
+    _sheet_penj_summary(_newsheet(wb, "Penj_Jan_%s_%s_2" % (bl, yy)),
+                        "Rekap Penjualan dan Stok Kayu Bulan Januari Sampai %s %d" % (bl, tahun),
+                        _jual_buyer(tahun, bulan, "ytd"), stok_tahun, tahun, bulan,
+                        ttd_nama, ttd_jab, per_year=True)
+    _sheet_penj_summary(_newsheet(wb, "Penj_Th_Sampai_%s_%s_3" % (bl, yy)),
+                        "Rekap Penjualan dan Stok Kayu (s/d Bulan %s Tahun %d)" % (bl, tahun),
+                        _jual_buyer(tahun, bulan, "all"), stok_tahun, tahun, bulan,
+                        ttd_nama, ttd_jab, per_year=True)
+
+    _sheet_2_diameter(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab)
+    _sheet_3_tahun_jual(wb, jual, tahun, bulan, ttd_nama, ttd_jab)
+    _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_jab)
+    _sheet_8_stapel(wb, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd_jab)
+    _sheet_6_tahun_produksi(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab)
+    _sheet_5_jenis_diameter(wb, stok_rows, tahun, bulan, ttd_nama, ttd_jab)
+    rename = {"Tabel_2": "Jual_Per_Diameter_4", "Tabel_3": "Jual_Per_Tahun_5",
+              "Tabel_4": "Jual_Per_Mitra_Kayu_Bulat_6", "Tabel_8": "Jual_Per_Mitra_Stapelmeter_7",
+              "Tabel_6": "Jual_PerTahun_Prod_8", "Tabel_5": "Stok_Kayu_Jenis_Diameter_9"}
+    for old, new in rename.items():
+        if old in wb.sheetnames:
+            wb[old].title = new[:31]
+
+    _sheet_prod(_newsheet(wb, "Prod_Ukur_10"),
+                "Produksi Kayu Bulat Berdasarkan Pengukuran Bulan %s %d" % (bl, tahun),
+                "Pengukuran", _prod_bulanan("t_lhc_pengukuran", "tanggal_pengukuran", tahun, bulan),
+                ttd_nama, ttd_jab)
+    _sheet_prod(_newsheet(wb, "Prod_LHP_11"),
+                "Produksi Kayu Bulat Berdasarkan Dokumen LHP Bulan %s %d" % (bl, tahun),
+                "Dokumen LHP", _prod_bulanan("t_lhp_batang", "tanggal_lhp", tahun, bulan),
+                ttd_nama, ttd_jab)
+
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return buf.read()

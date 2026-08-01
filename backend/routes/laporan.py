@@ -49,6 +49,7 @@ from services.sipashut_excel_service import buat_sipashut_xlsx
 from services.pemanenan_service import hitung_pemanenan
 from services.pemanenan_excel_service import buat_pemanenan_xlsx
 from services.rekap_bulanan_service import buat_rekap_bulanan_xlsx
+from services.rekap_bulanan11_service import buat_rekap_bulanan11_xlsx
 
 bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")
 BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
@@ -1389,7 +1390,7 @@ def download_rekap_bulanan():
     if not (1 <= bulan <= 12):
         return jsonify({"error": "Bulan harus 1-12"}), 400
     try:
-        buf = buat_rekap_bulanan_xlsx(tahun, bulan, ttd_id=ttd_id)
+        buf = buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=ttd_id)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     except Exception as e:
