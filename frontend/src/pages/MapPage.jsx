@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import { Map as MapIcon, RefreshCw, Layers, Info, Upload, Search, Tag, X } from 'lucide-react'
+import { Map as MapIcon, RefreshCw, Layers, Info, Upload, Search, Tag, X, LineChart as LineIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import * as L from 'leaflet'
-import { BarChart, Bar, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, Cell } from 'recharts'
+import { LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import api from '../utils/api'
 import { fmtVol, fmtInt } from '../utils/fmt'
 
@@ -34,6 +34,7 @@ export default function MapPage() {
   const [q, setQ]           = useState('')     // search petak
   const [blok, setBlok]     = useState('')     // filter blok
   const [showLabels, setShowLabels] = useState(true)
+  const [showChart, setShowChart]   = useState(true)
   const now = new Date()
   const TAHUN_OPT = Array.from({ length: 7 }, (_, i) => now.getFullYear() - i)
 
@@ -224,6 +225,39 @@ export default function MapPage() {
           </div>
         )}
 
+        {/* Chart overlay (line) — di dalam view */}
+        {hasGeo && (
+          <div className="absolute z-[500] bottom-4 right-4" style={{ width: showChart ? 360 : 'auto' }}>
+            {showChart ? (
+              <div className="rounded-lg" style={{ background: 'rgba(255,255,255,.95)', boxShadow: '0 2px 12px rgba(0,0,0,.18)' }}>
+                <div className="flex items-center justify-between px-3 pt-2" style={{ color: '#0f172a' }}>
+                  <span className="text-xs font-bold">{M.label} — Top {chartData.length} Petak (m³)</span>
+                  <button onClick={() => setShowChart(false)} style={{ color: '#64748b' }} title="Sembunyikan"><X size={14} /></button>
+                </div>
+                {chartData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={170}>
+                    <LineChart data={chartData} margin={{ top: 8, right: 14, bottom: 4, left: -8 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" />
+                      <XAxis dataKey="petak" tick={{ fontSize: 9, fill: '#64748b' }} interval={0} angle={-32} textAnchor="end" height={44} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={40} />
+                      <RTooltip formatter={(v) => [`${fmtVol(v)} m³`, M.label]} />
+                      <Line type="monotone" dataKey="vol" stroke={M.base} strokeWidth={2.5} dot={{ r: 3, fill: M.base }} activeDot={{ r: 5 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="px-3 pb-3 pt-1 text-xs" style={{ color: '#64748b' }}>Belum ada data pada filter ini.</div>
+                )}
+              </div>
+            ) : (
+              <button onClick={() => setShowChart(true)}
+                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                style={{ background: 'rgba(255,255,255,.95)', boxShadow: '0 2px 12px rgba(0,0,0,.18)', color: '#0f172a' }}>
+                <LineIcon size={14} /> Chart
+              </button>
+            )}
+          </div>
+        )}
+
         {/* No geojson state */}
         {!loading && !hasGeo && (
           <div className="absolute inset-0 z-[500] flex items-center justify-center" style={{ background: 'rgba(248,250,252,.85)' }}>
@@ -238,25 +272,6 @@ export default function MapPage() {
           </div>
         )}
       </div>
-
-      {/* Chart: top petak by metrik */}
-      {hasGeo && chartData.length > 0 && (
-        <div className="card p-4">
-          <div className="text-sm font-semibold mb-2" style={{ color: 'var(--c-text)' }}>
-            Top {chartData.length} Petak — {M.label} (m³){blok ? ` · ${blok}` : ''}
-          </div>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={chartData} margin={{ top: 6, right: 12, bottom: 6, left: 0 }}>
-              <XAxis dataKey="petak" tick={{ fontSize: 10 }} interval={0} angle={-30} textAnchor="end" height={54} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <RTooltip formatter={(v) => [`${fmtVol(v)} m³`, M.label]} />
-              <Bar dataKey="vol" radius={[4, 4, 0, 0]}>
-                {chartData.map((d, i) => <Cell key={i} fill={M.base} />)}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      )}
 
       <p className="text-xs flex items-center gap-1.5" style={{ color: 'var(--c-text3)' }}>
         <Info size={13} /> Warna petak = intensitas {M.label.toLowerCase()}. Klik petak untuk rincian Pengukuran / LHP / Penjualan.
