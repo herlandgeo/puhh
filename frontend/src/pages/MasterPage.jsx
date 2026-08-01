@@ -224,7 +224,7 @@ function TabBatasPetak() {
     setLoading(true)
     try {
       const { data } = await api.get('/gis/petak-geojson')
-      setInfo(data.geojson ? { count: data.count, petak_key: data.petak_key, luas_key: data.luas_key, files: data.files || [], fields: data.fields || [] } : null)
+      setInfo(data.geojson ? { count: data.count, layers: data.layers || [] } : null)
     } catch {} finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
@@ -271,8 +271,12 @@ function TabBatasPetak() {
   }
 
   const hapus = async () => {
-    if (!confirm('Hapus batas petak GeoJSON?')) return
-    try { await api.delete('/gis/petak-geojson'); toast.success('Batas petak dihapus'); load() } catch {}
+    if (!confirm('Hapus SEMUA batas petak GeoJSON?')) return
+    try { await api.delete('/gis/petak-geojson'); toast.success('Semua batas petak dihapus'); load() } catch {}
+  }
+  const hapusLayer = async (lid, name) => {
+    if (!confirm(`Hapus file "${name}"?`)) return
+    try { await api.delete(`/gis/petak-geojson/${lid}`); toast.success('File dihapus'); load() } catch {}
   }
 
   return (
@@ -291,41 +295,40 @@ function TabBatasPetak() {
         <div className="rounded-lg p-3 mb-3" style={{ background: 'var(--c-success-bg)', border: '1px solid var(--c-success)' }}>
           <div className="text-sm font-semibold" style={{ color: 'var(--c-success)' }}>✓ Batas petak termuat</div>
           <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>
-            <b>{info.count}</b> petak · nama: <b>{info.petak_key || '?'}</b>{info.luas_key ? <> · luas: <b>{info.luas_key}</b></> : ''}
+            <b>{info.count}</b> petak dari <b>{info.layers?.length || 0}</b> file (terpisah)
           </div>
 
-          {info.files?.length > 0 && (
-            <div className="mt-2">
-              <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--c-text3)' }}>File GeoJSON ({info.files.length})</div>
-              <div className="mt-1 space-y-0.5">
-                {info.files.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between text-xs" style={{ color: 'var(--c-text2)' }}>
-                    <span className="flex items-center gap-1.5"><FileText size={12} /> {f.name}</span>
-                    <span className="font-mono">{f.count} petak</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {info.fields?.length > 0 && (
-            <div className="mt-2">
-              <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--c-text3)' }}>Field / Properti</div>
-              <div className="mt-1 flex flex-wrap gap-1">
-                {info.fields.map(k => {
-                  const isNama = k === info.petak_key, isLuas = k === info.luas_key
-                  return (
-                    <span key={k} className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
-                      style={{
-                        background: isNama ? 'var(--c-accent3)' : isLuas ? 'var(--c-blue3)' : 'var(--c-surface3)',
-                        color: isNama ? 'var(--c-accent)' : isLuas ? 'var(--c-blue)' : 'var(--c-text2)',
-                        border: `1px solid ${isNama ? 'var(--c-accent)' : isLuas ? 'var(--c-blue)' : 'var(--c-border)'}`,
-                      }}>
-                      {k}{isNama ? ' (nama)' : isLuas ? ' (luas)' : ''}
+          {info.layers?.length > 0 && (
+            <div className="mt-2 space-y-2">
+              {info.layers.map(lyr => (
+                <div key={lyr.id} className="rounded-lg p-2" style={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)' }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--c-text)' }}>
+                      <FileText size={13} /> {lyr.name}
                     </span>
-                  )
-                })}
-              </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono" style={{ color: 'var(--c-text3)' }}>{lyr.count} petak</span>
+                      {canEdit && <button onClick={() => hapusLayer(lyr.id, lyr.name)} title="Hapus file ini"
+                        className="p-1 rounded" style={{ color: 'var(--c-danger)' }}><Trash2 size={12} /></button>}
+                    </div>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {(lyr.fields || []).map(k => {
+                      const isNama = k === lyr.petak_key, isLuas = k === lyr.luas_key
+                      return (
+                        <span key={k} className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                          style={{
+                            background: isNama ? 'var(--c-accent3)' : isLuas ? 'var(--c-blue3)' : 'var(--c-surface3)',
+                            color: isNama ? 'var(--c-accent)' : isLuas ? 'var(--c-blue)' : 'var(--c-text2)',
+                            border: `1px solid ${isNama ? 'var(--c-accent)' : isLuas ? 'var(--c-blue)' : 'var(--c-border)'}`,
+                          }}>
+                          {k}{isNama ? ' (nama)' : isLuas ? ' (luas)' : ''}
+                        </span>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

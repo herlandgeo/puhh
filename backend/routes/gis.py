@@ -215,29 +215,44 @@ def _norm_petak(s):
     return (str(s or "").strip().upper().replace(" ", ""))
 
 
+_PETAK_PREFIX = "petak::"   # nama layer per-file = petak::<filename>
+
+
+def _petak_rows():
+    return query("""SELECT id, name, geojson, style FROM t_gis_layers
+                    WHERE name LIKE %s OR name=%s ORDER BY id""",
+                 (_PETAK_PREFIX + "%", _PETAK_LAYER)) or []
+
+
 @bp_gis.route("/petak-geojson", methods=["GET"])
 @jwt_required()
 def get_petak_geojson():
-    row = query("SELECT geojson, style FROM t_gis_layers WHERE name=%s ORDER BY id DESC LIMIT 1",
-                (_PETAK_LAYER,), one=True)
-    if not row:
-        return jsonify({"geojson": None, "petak_key": None, "count": 0})
-    gj = row["geojson"] if isinstance(row["geojson"], dict) else json.loads(row["geojson"])
-    st = row["style"] if isinstance(row["style"], dict) else json.loads(row["style"] or "{}")
-    feats = gj.get("features", []) if isinstance(gj, dict) else []
-    # Ringkas file sumber + daftar field.
-    files_map, fieldset = {}, set()
-    for f in feats:
-        props = f.get("properties") or {}
-        src = props.get("_src") or "(tanpa nama)"
-        files_map[src] = files_map.get(src, 0) + 1
-        for k in props:
-            if k != "_src":
-                fieldset.add(k)
-    files = [{"name": n, "count": c} for n, c in sorted(files_map.items())]
-    return jsonify({"geojson": gj, "petak_key": st.get("petak_key"),
-                    "luas_key": st.get("luas_key"), "count": len(feats),
-                    "files": files, "fields": sorted(fieldset)})
+    rows = _petak_rows()
+    if not rows:
+        return jsonify({"geojson": None, "petak_key": None, "count": 0, "layers": []})
+
+    all_feats, layers = [], []
+    for row in rows:
+        gj = row["geojson"] if isinstance(row["geojson"], dict) else json.loads(row["geojson"])
+        st = row["style"] if isinstance(row["style"], dict) else json.loads(row["style"] or "{}")
+        feats = gj.get("features", []) if isinstance(gj, dict) else []
+        pk, lk = st.get("petak_key"), st.get("luas_key")
+        src = st.get("src") or (row["name"][len(_PETAK_PREFIX):] if row["name"].startswith(_PETAK_PREFIX) else row["name"])
+        fieldset = set()
+        for f in feats:
+            p = f.get("properties") or {}
+            if "_petak" not in p and pk: p["_petak"] = p.get(pk)
+            if "_luas" not in p and lk:  p["_luas"] = p.get(lk)
+            if "_src" not in p:          p["_src"] = src
+            for k in p:
+                if not k.startswith("_"): fieldset.add(k)
+        all_feats += feats
+        layers.append({"id": row["id"], "name": src, "count": len(feats),
+                       "petak_key": pk, "luas_key": lk, "fields": sorted(fieldset)})
+
+    return jsonify({"geojson": {"type": "FeatureCollection", "features": all_feats},
+                    "petak_key": "_petak", "luas_key": "_luas",
+                    "count": len(all_feats), "layers": layers})
 
 
 def _merc_inv(x, y):
@@ -368,94 +383,115 @@ def _apply_crs(fc, crs):
     return crs
 
 
+def _detect_petak_luas(props0, req_petak, req_luas):
+    pl = {k.lower(): k for k in props0.keys()}
+    petak_key = req_petak if req_petak in props0 else None
+    if not petak_key:
+        for c in _PETAK_PROP_CANDIDATES:
+            if c in pl: petak_key = pl[c]; break
+        if not petak_key and props0: petak_key = list(props0.keys())[0]
+    luas_key = req_luas if req_luas in props0 else None
+    if not luas_key:
+        for c in ("luas", "luas_ha", "luas_m2", "area", "area_ha", "shape_area",
+                  "shape__area", "st_area", "hektar", "ha"):
+            if c in pl: luas_key = pl[c]; break
+    return petak_key, luas_key
+
+
 @bp_gis.route("/petak-geojson", methods=["POST"])
 @jwt_required()
 @role_required("admin")
 def upload_petak_geojson():
-    """Upload batas petak. Terima GeoJSON standar, Esri JSON (ArcGIS), atau Feature
-    tunggal; auto-reproject Web Mercator -> WGS84. File (multipart 'file') / JSON body."""
+    """Upload batas petak — TIAP FILE disimpan sebagai layer TERPISAH (tak digabung).
+    Terima GeoJSON standar / Esri JSON (ArcGIS) / Feature tunggal; auto-reproject."""
     uid = get_jwt_identity()
-    # Bisa banyak file (getlist) atau JSON body. Semua fitur digabung.
-    feats = []
+    crs = (request.form.get("crs") if request.form else None) or "auto"
+    mode = (request.form.get("mode") if request.form else None) or "append"
+    req_petak = (request.form.get("petak_key") or "").strip() if request.form else ""
+    req_luas  = (request.form.get("luas_key") or "").strip() if request.form else ""
+
+    parsed = []   # [(filename, FeatureCollection)]
     try:
         files = request.files.getlist("file") if request.files else []
         if files:
             for fs in files:
-                raw = fs.read().decode("utf-8-sig")      # buang BOM
-                fcx = _normalize_fc(json.loads(raw))
+                fcx = _normalize_fc(json.loads(fs.read().decode("utf-8-sig")))
                 if fcx:
-                    for f in fcx["features"]:
-                        if f.get("geometry"):
-                            f.setdefault("properties", {})
-                            f["properties"]["_src"] = fs.filename   # jejak nama file
-                            feats.append(f)
+                    fcx["features"] = [f for f in fcx["features"] if f.get("geometry")]
+                    if fcx["features"]:
+                        parsed.append((fs.filename or "layer.geojson", fcx))
         else:
             body = request.get_json(silent=True) or {}
+            crs = body.get("crs") or crs
             fcx = _normalize_fc(body.get("geojson") or body)
             if fcx:
-                feats += [f for f in fcx["features"] if f.get("geometry")]
+                fcx["features"] = [f for f in fcx["features"] if f.get("geometry")]
+                if fcx["features"]:
+                    parsed.append((body.get("name") or "layer.geojson", fcx))
     except Exception:
         return jsonify({"error": "File bukan JSON valid (cek format / encoding)"}), 400
 
-    if not feats:
+    if not parsed:
         return jsonify({"error": "Format tak dikenali. Pakai GeoJSON FeatureCollection atau Esri JSON (ArcGIS) dgn minimal 1 feature."}), 400
 
-    gj = {"type": "FeatureCollection", "features": feats}
+    if mode == "replace":
+        execute("DELETE FROM t_gis_layers WHERE name LIKE %s OR name=%s",
+                (_PETAK_PREFIX + "%", _PETAK_LAYER))
 
-    crs = request.form.get("crs") if request.form else None
-    if not crs and not request.files:
-        crs = (request.get_json(silent=True) or {}).get("crs")
-    reproj = _apply_crs(gj, crs or "auto")
+    added = 0
+    reproj_any = None
+    out_layers = []
+    for fname, fc in parsed:
+        r = _apply_crs(fc, crs)
+        if r and r != "wgs84": reproj_any = r
+        petak_key, luas_key = _detect_petak_luas(fc["features"][0].get("properties", {}) or {}, req_petak, req_luas)
+        for f in fc["features"]:
+            p = f.setdefault("properties", {})
+            p["_src"] = fname
+            p["_petak"] = p.get(petak_key)
+            if luas_key: p["_luas"] = p.get(luas_key)
+        lname = _PETAK_PREFIX + fname
+        execute("DELETE FROM t_gis_layers WHERE name=%s", (lname,))   # ganti kalau file sama di-upload ulang
+        execute_returning(
+            "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES (%s,%s,%s,%s) RETURNING id",
+            (lname, json.dumps(fc), json.dumps({"kind": "petak", "petak_key": petak_key,
+                                                "luas_key": luas_key, "src": fname}), uid))
+        added += len(fc["features"])
+        out_layers.append({"name": fname, "count": len(fc["features"]),
+                           "petak_key": petak_key, "luas_key": luas_key})
 
-    mode = (request.form.get("mode") if request.form else None) or "append"
+    total = sum(l["count"] for l in _get_layer_counts())
+    return jsonify({"ok": True, "added": added, "count": total, "reprojected": reproj_any,
+                    "mode": mode, "layers": out_layers})
 
-    # Ambil layer existing (untuk mode append + jaga petak_key).
-    prev = query("SELECT geojson, style FROM t_gis_layers WHERE name=%s ORDER BY id DESC LIMIT 1",
-                 (_PETAK_LAYER,), one=True)
-    prev_key = prev_luas = None
-    if prev:
-        st = prev["style"] if isinstance(prev["style"], dict) else json.loads(prev["style"] or "{}")
-        prev_key = st.get("petak_key"); prev_luas = st.get("luas_key")
-        if mode == "append":
-            pg = prev["geojson"] if isinstance(prev["geojson"], dict) else json.loads(prev["geojson"])
-            gj["features"] = (pg.get("features", []) if isinstance(pg, dict) else []) + gj["features"]
 
-    # Field dipilih user (opsional). Kalau kosong: pertahankan existing / auto-deteksi.
-    req_petak = (request.form.get("petak_key") or "").strip() if request.form else ""
-    req_luas  = (request.form.get("luas_key") or "").strip() if request.form else ""
-
-    petak_key = req_petak or (prev_key if (mode == "append" and prev_key) else None)
-    if not petak_key:
-        props = feats[0].get("properties", {}) or {}
-        prop_lower = {k.lower(): k for k in props.keys()}
-        for cand in _PETAK_PROP_CANDIDATES:
-            if cand in prop_lower:
-                petak_key = prop_lower[cand]; break
-        if not petak_key and props:
-            petak_key = list(props.keys())[0]
-
-    luas_key = req_luas or (prev_luas if (mode == "append" and prev_luas) else None)
-    if not luas_key:
-        props = feats[0].get("properties", {}) or {}
-        prop_lower = {k.lower(): k for k in props.keys()}
-        for cand in ("luas", "luas_ha", "luas_m2", "area", "area_ha", "shape_area",
-                     "shape__area", "st_area", "hektar", "ha"):
-            if cand in prop_lower:
-                luas_key = prop_lower[cand]; break
-
-    execute("DELETE FROM t_gis_layers WHERE name=%s", (_PETAK_LAYER,))
-    execute_returning(
-        "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES (%s,%s,%s,%s) RETURNING id",
-        (_PETAK_LAYER, json.dumps(gj), json.dumps({"petak_key": petak_key, "luas_key": luas_key}), uid))
-    return jsonify({"ok": True, "count": len(gj["features"]), "added": len(feats),
-                    "petak_key": petak_key, "luas_key": luas_key, "reprojected": reproj, "mode": mode})
+def _get_layer_counts():
+    out = []
+    for row in _petak_rows():
+        gj = row["geojson"] if isinstance(row["geojson"], dict) else json.loads(row["geojson"])
+        out.append({"count": len(gj.get("features", []))})
+    return out
 
 
 @bp_gis.route("/petak-geojson", methods=["DELETE"])
 @jwt_required()
 @role_required("admin")
 def delete_petak_geojson():
-    execute("DELETE FROM t_gis_layers WHERE name=%s", (_PETAK_LAYER,))
+    """Hapus SEMUA layer batas petak."""
+    execute("DELETE FROM t_gis_layers WHERE name LIKE %s OR name=%s",
+            (_PETAK_PREFIX + "%", _PETAK_LAYER))
+    return jsonify({"ok": True})
+
+
+@bp_gis.route("/petak-geojson/<int:lid>", methods=["DELETE"])
+@jwt_required()
+@role_required("admin")
+def delete_petak_layer(lid):
+    """Hapus 1 file/layer batas petak."""
+    n = execute("DELETE FROM t_gis_layers WHERE id=%s AND (name LIKE %s OR name=%s)",
+                (lid, _PETAK_PREFIX + "%", _PETAK_LAYER))
+    if not n:
+        return jsonify({"error": "Layer tak ditemukan"}), 404
     return jsonify({"ok": True})
 
 
