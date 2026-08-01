@@ -1380,7 +1380,7 @@ def download_pemanenan():
     )
 
 
-# ── REKAP BULANAN (8 sheet: Penjualan + Stok Kayu) ──────────────────────────
+# ── REKAP BULANAN (11 sheet: Penjualan + Stok Kayu) ─────────────────────────
 @bp_laporan.route("/rekap-bulanan/download")
 @jwt_required()
 def download_rekap_bulanan():

@@ -279,13 +279,30 @@ def buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=None):
         _sheet_2_diameter, _sheet_3_tahun_jual, _sheet_4_buyer_po,
         _sheet_5_jenis_diameter, _sheet_6_tahun_produksi, _sheet_8_stapel,
     )
-    # Samakan palet builder lama ke template: header/total biru muda, grup polos, border hitam.
+    # Samakan palet builder lama ke template (header/total biru muda, grup polos,
+    # border hitam). Simpan nilai asli & PULIHKAN di finally supaya tak menetap
+    # global (thread-safety + tak merusak fungsi 8-sheet lama).
+    _saved = {k: getattr(_R, k) for k in ("C_HEAD", "C_TOT", "C_BLUE", "C_GRP", "_thin")}
     _R.C_HEAD = "B4C7E7"; _R.C_TOT = "B4C7E7"; _R.C_BLUE = "B4C7E7"; _R.C_GRP = "FFFFFF"
     _R._thin = lambda color="000000": Border(left=Side(style="thin", color="000000"),
                                              right=Side(style="thin", color="000000"),
                                              top=Side(style="thin", color="000000"),
                                              bottom=Side(style="thin", color="000000"))
+    try:
+        return _build_11(wb_new=True, ttd_nama=ttd_nama, ttd_jab=ttd_jab, tahun=tahun,
+                         bulan=bulan, jual=jual, stok_rows=stok_rows, po_list=po_list,
+                         stapel_jual=stapel_jual, stapel_lhp=stapel_lhp, stok_tahun=stok_tahun,
+                         builders=(_sheet_2_diameter, _sheet_3_tahun_jual, _sheet_4_buyer_po,
+                                   _sheet_8_stapel, _sheet_6_tahun_produksi, _sheet_5_jenis_diameter))
+    finally:
+        for k, v in _saved.items():
+            setattr(_R, k, v)
 
+
+def _build_11(wb_new, ttd_nama, ttd_jab, tahun, bulan, jual, stok_rows, po_list,
+              stapel_jual, stapel_lhp, stok_tahun, builders):
+    (_sheet_2_diameter, _sheet_3_tahun_jual, _sheet_4_buyer_po,
+     _sheet_8_stapel, _sheet_6_tahun_produksi, _sheet_5_jenis_diameter) = builders
     wb = openpyxl.Workbook(); wb.remove(wb.active)
     yy = str(tahun)[-2:]; bl = BULAN_ID[bulan]
 
