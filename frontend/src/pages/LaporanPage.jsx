@@ -132,7 +132,7 @@ function TabLMKB() {
     {
       label: 'Laporan Mutasi Kayu Bulat TPK Antara',
       sub:   'ITCI.FRM.PUH.01.05.00 · Excel',
-      url:   () => `/api/laporan/lmkb/download?${p}&tpk=TPK-ANT-KM88`,
+      url:   () => `/api/laporan/lmkb/download?${p}&tpk=TPK-ANT-KM0`,
       color: 'btn-primary',
     },
     {
@@ -172,7 +172,7 @@ function TabLMKB() {
               <option value="">Semua TPK</option>
               <option value="TPK-HTN-KM41">TPK Hutan KM 41</option>
               <option value="TPK-HTN-KM88">TPK Hutan KM 88</option>
-              <option value="TPK-ANT-KM88">TPK Antara</option>
+              <option value="TPK-ANT-KM0">TPK Antara</option>
             </select>
           </div>
           <button className="btn btn-primary btn-sm" onClick={load} disabled={loading}>
@@ -658,7 +658,7 @@ function TabRekapBulanan() {
     <div className="space-y-4">
       <div className="card p-4 space-y-3">
         <div className="text-sm font-semibold text-[var(--c-text2)] uppercase tracking-wider">
-          Rekap Penjualan & Stok Kayu Bulanan (8 Sheet)
+          Rekap Penjualan & Stok Kayu Bulanan (11 Sheet)
         </div>
         <div className="flex flex-wrap gap-3 items-end">
           <div>
@@ -687,7 +687,7 @@ function TabRekapBulanan() {
           <button className="btn btn-amber btn-sm" onClick={download} disabled={loading}>
             {loading
               ? <><Spinner size={14}/> Membuat…</>
-              : <><Download size={13}/> Download Excel (8 Sheet)</>}
+              : <><Download size={13}/> Download Excel (11 Sheet)</>}
           </button>
         </div>
       </div>
@@ -698,14 +698,17 @@ function TabRekapBulanan() {
           <div>
             <div className="font-semibold text-amber-400 mb-1">Isi Workbook</div>
             <ul className="text-xs text-[var(--c-text2)] space-y-0.5 list-disc list-inside">
-              <li><b>Tabel_1</b> · Rekap per Buyer + Total Stok Akhir</li>
-              <li><b>Tabel_2</b> · Penjualan & Stok per Kelas Diameter × Kelompok Jenis</li>
-              <li><b>Tabel_3</b> · Tahun Penjualan: Volume Industri vs Volume Penjualan</li>
-              <li><b>Tabel_4</b> · Per Buyer × PO/Kontrak (Penjualan, Stok, PO, Sisa)</li>
-              <li><b>Tabel_5</b> · Stok per Jenis × Diameter (matrix)</li>
-              <li><b>Tabel_6</b> · Tahun Produksi (RKT) × Kelompok Jenis</li>
-              <li><b>Tabel_7</b> · Produksi Pengukuran vs LHP (per Blok)</li>
-              <li><b>Tabel_8</b> · Stapel Meter - Penjualan & Stok per PO</li>
+              <li><b>1. Penj Bulan Ini</b> · Penjualan bulan ini per Mitra/Buyer + Stok Akhir</li>
+              <li><b>2. Penj Jan s/d Bulan</b> · Penjualan Januari s/d bulan ini per Mitra</li>
+              <li><b>3. Penj s/d Bulan (Total)</b> · Penjualan kumulatif seluruh tahun</li>
+              <li><b>4. Jual per Diameter</b> · Penjualan & Stok per Kelas Diameter × Kelompok</li>
+              <li><b>5. Jual per Tahun</b> · Volume Industri vs Penjualan per tahun jual</li>
+              <li><b>6. Jual per Mitra (Kayu Bulat)</b> · Per Mitra/PO: Jual, Stok, PO, Sisa</li>
+              <li><b>7. Jual per Mitra (Stapelmeter)</b> · Stapel per Mitra/PO</li>
+              <li><b>8. Jual per Tahun Produksi</b> · Per Tahun Produksi (Blok): Industri/Jual/Stok</li>
+              <li><b>9. Stok Jenis & Diameter</b> · Stok per Jenis (spesies) × Diameter (matrix)</li>
+              <li><b>10. Prod Pengukuran</b> · Pengukuran per Blok: s/d bln lalu · bln ini · s/d</li>
+              <li><b>11. Prod LHP</b> · LHP per Blok: s/d bln lalu · bln ini · s/d</li>
             </ul>
             <div className="text-[10px] text-[var(--c-text3)] mt-2">
               Setiap sheet dilengkapi blok TTD "Dibuat Oleh".
@@ -889,7 +892,7 @@ function BAPFormModal({ onClose, onSaved }) {
     no_skshhk:       '',
     nomor_urut:      '',
     tanggal_ba:      new Date().toISOString().slice(0,10),
-    kode_tpk:        'TPK-ANT-KM88',
+    kode_tpk:        'TPK-ANT-KM0',
     pihak_pertama:   '',
     pihak_kedua:     '',
     no_reg_ganisph:  '',
@@ -1014,7 +1017,7 @@ function BAPFormModal({ onClose, onSaved }) {
           <Field label="Kode TPK">
             <select className="input" value={form.kode_tpk}
               onChange={e=>setForm(f=>({...f,kode_tpk:e.target.value}))}>
-              <option value="TPK-ANT-KM88">TPK Antara KM 0</option>
+              <option value="TPK-ANT-KM0">TPK Antara KM 0</option>
               <option value="TPK-HTN-KM88">TPK Hutan KM88</option>
               <option value="TPK-HTN-KM41">TPK Hutan KM41</option>
             </select>
@@ -1700,7 +1703,7 @@ function TabKirimEmail() {
 
   const [tahun,     setTahun]     = useState(now0.getFullYear())
   const [bulan,     setBulan]     = useState(now0.getMonth()+1)
-  const [tpk,       setTpk]       = useState('TPK-ANT-KM88')
+  const [tpk,       setTpk]       = useState('TPK-ANT-KM0')
   const [tglDari,   setTglDari]   = useState(`${now0.getFullYear()}-${String(now0.getMonth()+1).padStart(2,'0')}-01`)
   const [tglKe,     setTglKe]     = useState(now0.toISOString().slice(0,10))
   const [pembeli,   setPembeli]   = useState('')
@@ -1800,7 +1803,7 @@ function TabKirimEmail() {
                 {BULAN_NM2.slice(1).map((n,i)=><option key={i+1} value={i+1}>{n}</option>)}</select></div>
             <div><label className="label">TPK</label>
               <select className="input" value={tpk} onChange={e=>setTpk(e.target.value)}>
-                <option>TPK-ANT-KM88</option><option>TPK-HTN-KM88</option></select></div>
+                <option>TPK-ANT-KM0</option><option>TPK-HTN-KM88</option></select></div>
           </div>
         )}
         {jenis==='rekap-penjualan' && (
