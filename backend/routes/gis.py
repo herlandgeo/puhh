@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
-import io, json
+import io, json, math
 
 bp_gis = Blueprint("gis", __name__, url_prefix="/api/gis")
 
@@ -228,24 +228,113 @@ def get_petak_geojson():
     return jsonify({"geojson": gj, "petak_key": st.get("petak_key"), "count": len(feats)})
 
 
+def _merc_inv(x, y):
+    """Inverse Web Mercator (EPSG:3857/102100) -> [lng, lat] WGS84."""
+    R = 6378137.0
+    lng = (x / R) * (180.0 / math.pi)
+    lat = (2.0 * math.atan(math.exp(y / R)) - math.pi / 2.0) * (180.0 / math.pi)
+    return [round(lng, 7), round(lat, 7)]
+
+
+def _walk_coords(coords, fn):
+    """Terapkan fn([x,y]) rekursif ke seluruh koordinat (nested list)."""
+    if not isinstance(coords, list):
+        return coords
+    if coords and isinstance(coords[0], (int, float)):
+        return fn(coords)
+    return [_walk_coords(c, fn) for c in coords]
+
+
+def _first_xy(coords):
+    while isinstance(coords, list) and coords and isinstance(coords[0], list):
+        coords = coords[0]
+    return coords if (isinstance(coords, list) and len(coords) >= 2) else None
+
+
+def _esri_feature_to_geojson(f):
+    """Konversi 1 feature Esri JSON -> GeoJSON Feature."""
+    g = f.get("geometry") or {}
+    props = f.get("attributes") or f.get("properties") or {}
+    geom = None
+    if "rings" in g:
+        geom = {"type": "Polygon", "coordinates": g["rings"]}
+    elif "paths" in g:
+        geom = {"type": "LineString" if len(g["paths"]) == 1 else "MultiLineString",
+                "coordinates": g["paths"][0] if len(g["paths"]) == 1 else g["paths"]}
+    elif "x" in g and "y" in g:
+        geom = {"type": "Point", "coordinates": [g["x"], g["y"]]}
+    return {"type": "Feature", "properties": props, "geometry": geom}
+
+
+def _normalize_fc(gj):
+    """Ubah berbagai bentuk (GeoJSON Feature/Geometry, Esri JSON, list) -> FeatureCollection."""
+    if isinstance(gj, list):
+        gj = {"type": "FeatureCollection", "features": gj}
+    if not isinstance(gj, dict):
+        return None
+    t = gj.get("type")
+    # Esri JSON: punya 'features' dgn 'attributes'/'geometry.rings', atau 'geometryType'
+    is_esri = ("geometryType" in gj) or (
+        isinstance(gj.get("features"), list) and gj["features"]
+        and (("attributes" in gj["features"][0]) or
+             (isinstance(gj["features"][0].get("geometry"), dict) and
+              any(k in gj["features"][0]["geometry"] for k in ("rings", "paths", "x")))))
+    if is_esri:
+        feats = [_esri_feature_to_geojson(f) for f in gj.get("features", [])]
+        return {"type": "FeatureCollection", "features": [f for f in feats if f.get("geometry")]}
+    if t == "FeatureCollection":
+        return gj
+    if t == "Feature":
+        return {"type": "FeatureCollection", "features": [gj]}
+    if t in ("Polygon", "MultiPolygon", "LineString", "MultiLineString", "Point", "MultiPoint"):
+        return {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": gj}]}
+    if t == "GeometryCollection":
+        return {"type": "FeatureCollection",
+                "features": [{"type": "Feature", "properties": {}, "geometry": g}
+                             for g in gj.get("geometries", [])]}
+    return None
+
+
+def _maybe_reproject(fc):
+    """Kalau koordinat tampak Web Mercator (meter, |x|>180) -> reproject ke WGS84."""
+    for f in fc["features"]:
+        xy = _first_xy((f.get("geometry") or {}).get("coordinates"))
+        if xy and (abs(xy[0]) > 180 or abs(xy[1]) > 90):
+            for ff in fc["features"]:
+                g = ff.get("geometry")
+                if g and "coordinates" in g:
+                    g["coordinates"] = _walk_coords(g["coordinates"], lambda p: _merc_inv(p[0], p[1]))
+            return "web_mercator"
+        return None
+    return None
+
+
 @bp_gis.route("/petak-geojson", methods=["POST"])
 @jwt_required()
 @role_required("admin")
 def upload_petak_geojson():
-    """Upload GeoJSON batas petak. Terima file (multipart 'file') atau JSON body."""
+    """Upload batas petak. Terima GeoJSON standar, Esri JSON (ArcGIS), atau Feature
+    tunggal; auto-reproject Web Mercator -> WGS84. File (multipart 'file') / JSON body."""
     uid = get_jwt_identity()
     try:
         if "file" in request.files:
-            gj = json.loads(request.files["file"].read().decode("utf-8"))
+            raw = request.files["file"].read().decode("utf-8-sig")   # buang BOM
+            gj = json.loads(raw)
         else:
             body = request.get_json(silent=True) or {}
             gj = body.get("geojson") or body
     except Exception:
-        return jsonify({"error": "File bukan JSON/GeoJSON valid"}), 400
+        return jsonify({"error": "File bukan JSON valid (cek format / encoding)"}), 400
 
-    if not isinstance(gj, dict) or gj.get("type") != "FeatureCollection" \
-            or not isinstance(gj.get("features"), list) or not gj["features"]:
-        return jsonify({"error": "GeoJSON harus FeatureCollection dengan minimal 1 feature"}), 400
+    gj = _normalize_fc(gj)
+    if not gj or not isinstance(gj.get("features"), list) or not gj["features"]:
+        return jsonify({"error": "Format tak dikenali. Pakai GeoJSON FeatureCollection atau Esri JSON (ArcGIS) dgn minimal 1 feature."}), 400
+    # Buang feature tanpa geometri.
+    gj["features"] = [f for f in gj["features"] if f.get("geometry")]
+    if not gj["features"]:
+        return jsonify({"error": "Tak ada geometri valid dalam file."}), 400
+
+    reproj = _maybe_reproject(gj)
 
     # Deteksi property key untuk nama petak.
     props = gj["features"][0].get("properties", {}) or {}
@@ -263,7 +352,8 @@ def upload_petak_geojson():
     execute_returning(
         "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES (%s,%s,%s,%s) RETURNING id",
         (_PETAK_LAYER, json.dumps(gj), json.dumps(style), uid))
-    return jsonify({"ok": True, "count": len(gj["features"]), "petak_key": petak_key})
+    return jsonify({"ok": True, "count": len(gj["features"]), "petak_key": petak_key,
+                    "reprojected": reproj})
 
 
 @bp_gis.route("/petak-geojson", methods=["DELETE"])

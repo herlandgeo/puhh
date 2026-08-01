@@ -223,6 +223,8 @@ function TabBatasPetak() {
       const fd = new FormData(); fd.append('file', file)
       const { data } = await api.post('/gis/petak-geojson', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       toast.success(`${data.count} petak dimuat (properti: ${data.petak_key || '?'})`)
+      if (data.reprojected === 'web_mercator')
+        toast('Koordinat Web Mercator terdeteksi → dikonversi ke WGS84', { icon: '🗺️' })
       load()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal upload GeoJSON') }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = '' }
