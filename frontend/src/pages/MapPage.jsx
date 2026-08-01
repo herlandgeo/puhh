@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
-import { Map as MapIcon, RefreshCw, Layers, Info, Upload } from 'lucide-react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { Map as MapIcon, RefreshCw, Layers, Info, Upload, Search, Tag, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import * as L from 'leaflet'
+import { BarChart, Bar, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, Cell } from 'recharts'
 import api from '../utils/api'
 import { fmtVol, fmtInt } from '../utils/fmt'
 
@@ -30,8 +31,32 @@ export default function MapPage() {
   const [metric, setMetric] = useState('ukur')
   const [tahun, setTahun]   = useState('')     // '' = semua tahun
   const [loading, setLoading] = useState(true)
+  const [q, setQ]           = useState('')     // search petak
+  const [blok, setBlok]     = useState('')     // filter blok
+  const [showLabels, setShowLabels] = useState(true)
   const now = new Date()
   const TAHUN_OPT = Array.from({ length: 7 }, (_, i) => now.getFullYear() - i)
+
+  // Daftar blok dari data monitoring.
+  const blokList = useMemo(() => {
+    const s = new Set()
+    Object.values(mon).forEach(r => { if (r.kode_blok && r.kode_blok !== '-') s.add(r.kode_blok) })
+    return [...s].sort()
+  }, [mon])
+
+  // Fitur yang ditampilkan (filter blok + search).
+  const shownFeatures = useMemo(() => {
+    if (!geo?.geojson) return []
+    const key = geo.petak_key
+    const kw = q.trim().toLowerCase()
+    return geo.geojson.features.filter(f => {
+      const nm = String(f.properties?.[key] ?? '')
+      const rec = mon[norm(nm)]
+      if (blok && (!rec || rec.kode_blok !== blok)) return false
+      if (kw && !nm.toLowerCase().includes(kw)) return false
+      return true
+    })
+  }, [geo, mon, blok, q])
 
   /* ── Init map + basemaps ── */
   useEffect(() => {
@@ -70,13 +95,14 @@ export default function MapPage() {
     if (layerRef.current) { map.removeLayer(layerRef.current); layerRef.current = null }
     if (!geo?.geojson) return
 
+    if (!shownFeatures.length) return
     const M = METRICS[metric]
     const key = geo.petak_key
     const valOf = (feat) => {
       const rec = mon[norm(feat.properties?.[key])]
       return rec ? (rec[M.vol] || 0) : 0
     }
-    const maxV = Math.max(1, ...geo.geojson.features.map(valOf))
+    const maxV = Math.max(1, ...shownFeatures.map(valOf))
     const color = (v) => {
       if (v <= 0) return '#e5e7eb'
       const t = v / maxV
@@ -84,12 +110,15 @@ export default function MapPage() {
       return M.ramp[i]
     }
 
-    const layer = L.geoJSON(geo.geojson, {
+    const layer = L.geoJSON({ type: 'FeatureCollection', features: shownFeatures }, {
       style: (feat) => ({ color: '#334155', weight: 1, fillColor: color(valOf(feat)), fillOpacity: 0.7 }),
       onEachFeature: (feat, lyr) => {
         const rec = mon[norm(feat.properties?.[key])] || {}
         const nama = feat.properties?.[key] ?? '-'
-        lyr.bindTooltip(String(nama), { sticky: true })
+        if (showLabels)
+          lyr.bindTooltip(String(nama), { permanent: true, direction: 'center', className: 'petak-label' })
+        else
+          lyr.bindTooltip(String(nama), { sticky: true })
         lyr.bindPopup(`
           <div style="font-family:sans-serif;min-width:190px">
             <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${nama}</div>
@@ -108,10 +137,21 @@ export default function MapPage() {
     }).addTo(map)
     layerRef.current = layer
     try { map.fitBounds(layer.getBounds(), { padding: [20, 20] }) } catch {}
-  }, [geo, mon, metric])
+  }, [shownFeatures, mon, metric, showLabels])
 
   const M = METRICS[metric]
   const hasGeo = geo?.geojson && geo.count > 0
+
+  // Data chart: top petak by metrik (dari fitur yang ditampilkan).
+  const chartData = useMemo(() => {
+    if (!geo?.geojson) return []
+    const key = geo.petak_key
+    return shownFeatures.map(f => {
+      const nm = String(f.properties?.[key] ?? '-')
+      const rec = mon[norm(nm)] || {}
+      return { petak: nm, vol: rec[M.vol] || 0 }
+    }).filter(d => d.vol > 0).sort((a, b) => b.vol - a.vol).slice(0, 12)
+  }, [shownFeatures, mon, metric, geo])
 
   return (
     <div className="space-y-3">
@@ -142,6 +182,27 @@ export default function MapPage() {
           </button>
         ))}
       </div>
+
+      {/* Filter: search + blok + label */}
+      {hasGeo && (
+        <div className="flex gap-2 flex-wrap items-center">
+          <div className="relative">
+            <Search size={14} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--c-text3)' }} />
+            <input className="input" style={{ paddingLeft: 30, width: 200 }} placeholder="Cari petak…"
+              value={q} onChange={e => setQ(e.target.value)} />
+            {q && <button onClick={() => setQ('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--c-text3)' }}><X size={14} /></button>}
+          </div>
+          <select className="input" style={{ width: 200 }} value={blok} onChange={e => setBlok(e.target.value)}>
+            <option value="">Semua Blok</option>
+            {blokList.map(b => <option key={b} value={b}>{b}</option>)}
+          </select>
+          <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)' }}>
+            <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} />
+            <Tag size={13} /> Label petak
+          </label>
+          <span className="text-xs" style={{ color: 'var(--c-text3)' }}>{shownFeatures.length} petak tampil</span>
+        </div>
+      )}
 
       <div className="card overflow-hidden relative" style={{ height: '68vh' }}>
         <div ref={mapEl} style={{ position: 'absolute', inset: 0 }} />
@@ -176,6 +237,25 @@ export default function MapPage() {
           </div>
         )}
       </div>
+
+      {/* Chart: top petak by metrik */}
+      {hasGeo && chartData.length > 0 && (
+        <div className="card p-4">
+          <div className="text-sm font-semibold mb-2" style={{ color: 'var(--c-text)' }}>
+            Top {chartData.length} Petak — {M.label} (m³){blok ? ` · ${blok}` : ''}
+          </div>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={chartData} margin={{ top: 6, right: 12, bottom: 6, left: 0 }}>
+              <XAxis dataKey="petak" tick={{ fontSize: 10 }} interval={0} angle={-30} textAnchor="end" height={54} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <RTooltip formatter={(v) => [`${fmtVol(v)} m³`, M.label]} />
+              <Bar dataKey="vol" radius={[4, 4, 0, 0]}>
+                {chartData.map((d, i) => <Cell key={i} fill={M.base} />)}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
 
       <p className="text-xs flex items-center gap-1.5" style={{ color: 'var(--c-text3)' }}>
         <Info size={13} /> Warna petak = intensitas {M.label.toLowerCase()}. Klik petak untuk rincian Pengukuran / LHP / Penjualan.

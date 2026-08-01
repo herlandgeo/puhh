@@ -229,13 +229,17 @@ function TabBatasPetak() {
   }
   useEffect(() => { load() }, [])
 
-  const upload = async (file) => {
-    if (!file) return
+  const [replace, setReplace] = useState(false)
+  const upload = async (fileList) => {
+    const files = Array.from(fileList || [])
+    if (!files.length) return
     setUploading(true)
     try {
-      const fd = new FormData(); fd.append('file', file); fd.append('crs', crs)
+      const fd = new FormData()
+      files.forEach(f => fd.append('file', f))
+      fd.append('crs', crs); fd.append('mode', replace ? 'replace' : 'append')
       const { data } = await api.post('/gis/petak-geojson', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-      toast.success(`${data.count} petak dimuat (properti: ${data.petak_key || '?'})`)
+      toast.success(`${data.added} petak dari ${files.length} file · total ${data.count} (properti: ${data.petak_key || '?'})`)
       if (data.reprojected && data.reprojected !== 'wgs84')
         toast(`Koordinat ${data.reprojected} → dikonversi ke WGS84`, { icon: '🗺️' })
       load()
@@ -284,13 +288,17 @@ function TabBatasPetak() {
               Pilih sesuai proyeksi file ArcGIS Anda. Kaltim umumnya <b>UTM 50S</b>. Bila ragu, coba <b>Auto</b> lalu cek posisi di peta.
             </p>
           </div>
-          <div className="flex gap-2">
-            <input ref={fileRef} type="file" accept=".geojson,.json,application/geo+json,application/json"
-              className="hidden" onChange={e => upload(e.target.files?.[0])} />
+          <div className="flex gap-2 items-center flex-wrap">
+            <input ref={fileRef} type="file" multiple accept=".geojson,.json,application/geo+json,application/json"
+              className="hidden" onChange={e => upload(e.target.files)} />
             <button className="btn btn-primary btn-sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
-              {uploading ? <><RefreshCw size={13} className="animate-spin" /> Mengupload…</> : <><Upload size={13} /> {info ? 'Ganti GeoJSON' : 'Upload GeoJSON'}</>}
+              {uploading ? <><RefreshCw size={13} className="animate-spin" /> Mengupload…</> : <><Upload size={13} /> Upload GeoJSON (bisa banyak file)</>}
             </button>
-            {info && <button className="btn btn-secondary btn-sm" onClick={hapus}><Trash2 size={13} /> Hapus</button>}
+            {info && <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)' }}>
+              <input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />
+              Ganti semua (hapus lama)
+            </label>}
+            {info && <button className="btn btn-secondary btn-sm" onClick={hapus}><Trash2 size={13} /> Hapus Semua</button>}
           </div>
         </>
       )}

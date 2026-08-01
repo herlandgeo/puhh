@@ -363,47 +363,64 @@ def upload_petak_geojson():
     """Upload batas petak. Terima GeoJSON standar, Esri JSON (ArcGIS), atau Feature
     tunggal; auto-reproject Web Mercator -> WGS84. File (multipart 'file') / JSON body."""
     uid = get_jwt_identity()
+    # Bisa banyak file (getlist) atau JSON body. Semua fitur digabung.
+    feats = []
     try:
-        if "file" in request.files:
-            raw = request.files["file"].read().decode("utf-8-sig")   # buang BOM
-            gj = json.loads(raw)
+        files = request.files.getlist("file") if request.files else []
+        if files:
+            for fs in files:
+                raw = fs.read().decode("utf-8-sig")      # buang BOM
+                fcx = _normalize_fc(json.loads(raw))
+                if fcx:
+                    feats += [f for f in fcx["features"] if f.get("geometry")]
         else:
             body = request.get_json(silent=True) or {}
-            gj = body.get("geojson") or body
+            fcx = _normalize_fc(body.get("geojson") or body)
+            if fcx:
+                feats += [f for f in fcx["features"] if f.get("geometry")]
     except Exception:
         return jsonify({"error": "File bukan JSON valid (cek format / encoding)"}), 400
 
-    gj = _normalize_fc(gj)
-    if not gj or not isinstance(gj.get("features"), list) or not gj["features"]:
+    if not feats:
         return jsonify({"error": "Format tak dikenali. Pakai GeoJSON FeatureCollection atau Esri JSON (ArcGIS) dgn minimal 1 feature."}), 400
-    # Buang feature tanpa geometri.
-    gj["features"] = [f for f in gj["features"] if f.get("geometry")]
-    if not gj["features"]:
-        return jsonify({"error": "Tak ada geometri valid dalam file."}), 400
+
+    gj = {"type": "FeatureCollection", "features": feats}
 
     crs = request.form.get("crs") if request.form else None
-    if not crs:
-        crs = (request.get_json(silent=True) or {}).get("crs") if not request.files else None
+    if not crs and not request.files:
+        crs = (request.get_json(silent=True) or {}).get("crs")
     reproj = _apply_crs(gj, crs or "auto")
 
-    # Deteksi property key untuk nama petak.
-    props = gj["features"][0].get("properties", {}) or {}
-    prop_lower = {k.lower(): k for k in props.keys()}
-    petak_key = None
-    for cand in _PETAK_PROP_CANDIDATES:
-        if cand in prop_lower:
-            petak_key = prop_lower[cand]; break
-    if not petak_key and props:
-        petak_key = list(props.keys())[0]   # fallback: property pertama
+    mode = (request.form.get("mode") if request.form else None) or "append"
 
-    style = {"petak_key": petak_key}
-    # Singleton: hapus lama, simpan baru.
+    # Ambil layer existing (untuk mode append + jaga petak_key).
+    prev = query("SELECT geojson, style FROM t_gis_layers WHERE name=%s ORDER BY id DESC LIMIT 1",
+                 (_PETAK_LAYER,), one=True)
+    prev_key = None
+    if prev:
+        st = prev["style"] if isinstance(prev["style"], dict) else json.loads(prev["style"] or "{}")
+        prev_key = st.get("petak_key")
+        if mode == "append":
+            pg = prev["geojson"] if isinstance(prev["geojson"], dict) else json.loads(prev["geojson"])
+            gj["features"] = (pg.get("features", []) if isinstance(pg, dict) else []) + gj["features"]
+
+    # petak_key: pertahankan existing bila ada, else deteksi dari fitur baru.
+    petak_key = prev_key if (mode == "append" and prev_key) else None
+    if not petak_key:
+        props = feats[0].get("properties", {}) or {}
+        prop_lower = {k.lower(): k for k in props.keys()}
+        for cand in _PETAK_PROP_CANDIDATES:
+            if cand in prop_lower:
+                petak_key = prop_lower[cand]; break
+        if not petak_key and props:
+            petak_key = list(props.keys())[0]
+
     execute("DELETE FROM t_gis_layers WHERE name=%s", (_PETAK_LAYER,))
     execute_returning(
         "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES (%s,%s,%s,%s) RETURNING id",
-        (_PETAK_LAYER, json.dumps(gj), json.dumps(style), uid))
-    return jsonify({"ok": True, "count": len(gj["features"]), "petak_key": petak_key,
-                    "reprojected": reproj})
+        (_PETAK_LAYER, json.dumps(gj), json.dumps({"petak_key": petak_key}), uid))
+    return jsonify({"ok": True, "count": len(gj["features"]), "added": len(feats),
+                    "petak_key": petak_key, "reprojected": reproj, "mode": mode})
 
 
 @bp_gis.route("/petak-geojson", methods=["DELETE"])

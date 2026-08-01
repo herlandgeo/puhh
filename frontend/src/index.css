@@ -598,3 +598,11 @@ html, body { overflow-x: hidden; }
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
+
+/* ── WebGIS label petak (permanent tooltip) ── */
+.leaflet-tooltip.petak-label {
+  background: transparent; border: none; box-shadow: none; padding: 0;
+  color: #fff; font-weight: 700; font-size: 10px;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000;
+}
+.leaflet-tooltip.petak-label::before { display: none; }
