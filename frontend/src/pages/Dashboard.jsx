@@ -135,19 +135,19 @@ export default function Dashboard() {
       {/* KPI Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
         <KpiCard icon={<TreePine size={18}/>} color={C.teal} label="Stok Aktif"
-          value={fmt(k.stok_batang)} sub={`${fmtV(k.stok_volume)} m³`} onClick={()=>nav('/lhp')}/>
+          value={`${fmtV(k.stok_volume)} m³`} sub={`${fmt(k.stok_batang)} batang`} onClick={()=>nav('/lhp')}/>
         <KpiCard icon={<Package size={18}/>} color={C.blue} label="LHP Total"
-          value={fmt(k.lhp_total_batang)} sub={`${fmtV(k.lhp_total_volume)} m³ · ${k.jumlah_lhp} LHP`}/>
+          value={`${fmtV(k.lhp_total_volume)} m³`} sub={`${fmt(k.lhp_total_batang)} batang · ${k.jumlah_lhp} LHP`}/>
         <KpiCard icon={<ShoppingCart size={18}/>} color={C.amber}
           label={filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Penjualan Bulan Ini'}
-          value={fmt(p.bulan_batang)} sub={`${fmtV(p.bulan_volume)} m³ · ${p.bulan_skshhk||0} SKSHHK`} onClick={()=>nav('/penjualan')}/>
+          value={`${fmtV(p.bulan_volume)} m³`} sub={`${fmt(p.bulan_batang)} batang · ${p.bulan_skshhk||0} SKSHHK`} onClick={()=>nav('/penjualan')}/>
         <KpiCard icon={<Activity size={18}/>} color={C.violet}
           label={filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Penjualan Keseluruhan'}
-          value={fmt(filterActive ? p.total_batang : p.total_batang)}
-          sub={`${fmtV(p.total_volume)} m³ · ${p.total_skshhk||0} SKSHHK · ${p.tahun_pembeli||0} pembeli`}/>
+          value={`${fmtV(p.total_volume)} m³`}
+          sub={`${fmt(p.total_batang)} batang · ${p.total_skshhk||0} SKSHHK · ${p.tahun_pembeli||0} pembeli`}/>
         <KpiCard icon={<Scissors size={18}/>} color={C.slate}
           label={filterActive ? `Bucking ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Stok Bucking Keseluruhan'}
-          value={fmt(k.bck_unsold_batang)} sub={`${fmtV(k.bck_unsold_volume)} m³`} onClick={()=>nav('/bucking')}/>
+          value={`${fmtV(k.bck_unsold_volume)} m³`} sub={`${fmt(k.bck_unsold_batang)} batang`} onClick={()=>nav('/bucking')}/>
       </div>
 
       {/* Status LHP */}
