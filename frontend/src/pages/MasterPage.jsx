@@ -39,30 +39,44 @@ export default function MasterPage() {
         <h1 className="font-display font-bold text-2xl tracking-wide" style={{ color:'var(--c-text)' }}>MASTER DATA</h1>
         <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Kelola data referensi sistem</p>
       </div>
-      <div className="flex gap-1 flex-wrap" style={{ borderBottom:'1px solid var(--c-border)' }}>
-        {visibleTabs.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors`}
-            style={{
-              borderColor: tab===t.id ? 'var(--c-accent)' : 'transparent',
-              color: tab===t.id ? 'var(--c-accent)' : 'var(--c-text2)',
-            }}>
-            <t.icon size={14}/>{t.label}
-          </button>
-        ))}
+      <div className="flex flex-col md:flex-row gap-4 items-start">
+        {/* Rail vertikal kiri */}
+        <div className="card p-2 w-full md:w-56 shrink-0 flex md:flex-col gap-0.5 overflow-x-auto md:overflow-visible md:sticky md:top-[74px]">
+          {visibleTabs.map(t => {
+            const active = tab === t.id
+            return (
+              <button key={t.id} onClick={() => setTab(t.id)}
+                className="flex items-center gap-2.5 rounded-lg text-sm font-medium transition-colors shrink-0"
+                style={{
+                  padding: '9px 12px', textAlign: 'left', whiteSpace: 'nowrap',
+                  color: active ? 'var(--c-side-active-text)' : 'var(--c-text2)',
+                  background: active ? 'var(--c-side-active)' : 'transparent',
+                  fontWeight: active ? 600 : 500,
+                }}
+                onMouseEnter={e => { if (!active) e.currentTarget.style.background = 'var(--c-side-hover)' }}
+                onMouseLeave={e => { if (!active) e.currentTarget.style.background = 'transparent' }}>
+                <t.icon size={15} style={{ flexShrink: 0 }} /> {t.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Konten kanan */}
+        <div className="flex-1 min-w-0 w-full">
+          {tab === 'blok'       && <TabBlok />}
+          {tab === 'jenis'      && <TabJenis />}
+          {tab === 'tarif'      && <TabTarif />}
+          {tab === 'luaspetak'  && <TabLuasPetak />}
+          {tab === 'batespetak' && <TabBatasPetak />}
+          {tab === 'rencanaop'  && <TabRencanaOp />}
+          {tab === 'pembeli'    && <TabPembeli />}
+          {tab === 'tpk'        && <TabTPK />}
+          {tab === 'tpn'        && <TabTPn />}
+          {tab === 'kontraktor' && <TabKontraktor />}
+          {tab === 'petugas'    && <TabPetugas />}
+          {tab === 'template'   && <TabTemplate />}
+        </div>
       </div>
-      {tab === 'blok'       && <TabBlok />}
-      {tab === 'jenis'      && <TabJenis />}
-      {tab === 'tarif'      && <TabTarif />}
-      {tab === 'luaspetak'  && <TabLuasPetak />}
-      {tab === 'batespetak' && <TabBatasPetak />}
-      {tab === 'rencanaop'  && <TabRencanaOp />}
-      {tab === 'pembeli'    && <TabPembeli />}
-      {tab === 'tpk'        && <TabTPK />}
-      {tab === 'tpn'        && <TabTPn />}
-      {tab === 'kontraktor' && <TabKontraktor />}
-      {tab === 'petugas'    && <TabPetugas />}
-      {tab === 'template'   && <TabTemplate />}
     </div>
   )
 }
