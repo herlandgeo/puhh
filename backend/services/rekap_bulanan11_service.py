@@ -22,6 +22,7 @@ import io
 import calendar
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter as _gcl
 from database import query
 
 from services.rekap_bulanan_service import (
@@ -208,48 +209,56 @@ def _s4_diameter(ws, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab):
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _s9_jenis_diameter(ws, stok_rows, ttd_nama, ttd_jab):
-    _colw(ws, {'A': 3.9, 'B': 24.9, 'C': 14.0, 'D': 14.0, 'E': 14.0, 'F': 14.0, 'G': 14.0, 'H': 16.0})
-    _title(ws, 1, 1, 8, "Stok Kayu Berdasarkan Jenis dan Diameter")
+    # Kolom diameter termasuk 10-19 (KBK) — 10-19 juga dihitung stok.
+    KL = KELAS6   # 10-19 .. 60 Up (6 kelas)
+    HDR = ["Ø 10-19", "Ø 20-29", "Ø 30-39", "Ø 40-49", "Ø 50-59", "Ø 60 Up"]
+    nk = len(KL)
+    gcol = 3 + nk                 # kolom Grand Total
+    _colw(ws, {'A': 3.9, 'B': 24.9})
+    for i in range(nk): ws.column_dimensions[_gcl(3 + i)].width = 12
+    ws.column_dimensions[_gcl(gcol)].width = 16
+
+    _title(ws, 1, 1, gcol, "Stok Kayu Berdasarkan Jenis dan Diameter")
     _mg(ws, 2, 1, 3, 1); _c(ws, 2, 1, "No", bold=True, h="center", fill=HEAD)
     _mg(ws, 2, 2, 3, 2); _c(ws, 2, 2, "Jenis Kayu", bold=True, h="center", fill=HEAD)
-    for i, h in enumerate(["Ø 20-29", "Ø 30-39", "Ø 40-49", "Ø 50-59", "Ø 60 Up", "Grand Total"], 3):
-        _c(ws, 2, i, h, bold=True, h="center", fill=HEAD)
-    for col in range(3, 9): _c(ws, 3, col, "(M³)", h="center", fill=HEAD)
+    for i, h in enumerate(HDR): _c(ws, 2, 3 + i, h, bold=True, h="center", fill=HEAD)
+    _c(ws, 2, gcol, "Grand Total", bold=True, h="center", fill=HEAD)
+    for col in range(3, gcol + 1): _c(ws, 3, col, "(M³)", h="center", fill=HEAD)
 
-    KL5 = ["20-29 cm", "30-39 cm", "40-49 cm", "50-59 cm", "60 cm Up"]
     M = {"Meranti": {}, "RC": {}}
     for r in stok_rows:
         kel = _norm_kelompok(r["kelompok_jenis"])
         jenis = (r["jenis"] or "-").strip()
         kelas = _kelas_dari_diam(r["diam"])
-        if kelas not in KL5:   # <20 cm (10-19) tak masuk tabel stok jenis
+        if kelas not in KL:
             continue
         M[kel].setdefault(jenis, {})
         M[kel][jenis][kelas] = M[kel][jenis].get(kelas, 0.0) + float(r["volume"] or 0)
 
+    lastdL = _gcl(2 + nk)   # kolom diameter terakhir
     r = 4; subs = []
     for idx, (kel, label) in enumerate((("Meranti", "Meranti"), ("RC", "Rimba Campuran")), 1):
         _c(ws, r, 1, idx, h="center"); _c(ws, r, 2, label, bold=True)
-        for col in range(3, 9): _c(ws, r, col, None)
+        for col in range(3, gcol + 1): _c(ws, r, col, None)
         r += 1; first = r
         for jenis in sorted(M[kel].keys(), key=lambda x: x.lower()):
             _c(ws, r, 2, jenis)
-            for ci, kelas in enumerate(KL5):
+            for ci, kelas in enumerate(KL):
                 v = round(M[kel][jenis].get(kelas, 0.0), 2)
                 _c(ws, r, 3 + ci, v if v else None, h="right", fmt=FV)
-            _c(ws, r, 8, "=SUM(C%d:G%d)" % (r, r), h="right", fmt=FV)
+            _c(ws, r, gcol, "=SUM(C%d:%s%d)" % (r, lastdL, r), h="right", fmt=FV)
             r += 1
         _c(ws, r, 2, "Sub Total", bold=True)
-        for col in range(3, 9):
+        for col in range(3, gcol + 1):
             L = ws.cell(row=r, column=col).column_letter
             _c(ws, r, col, "=SUM(%s%d:%s%d)" % (L, first, L, r - 1), bold=True, h="right", fmt=FV)
         subs.append(r); r += 1
 
     _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
-    for col in range(3, 9):
+    for col in range(3, gcol + 1):
         L = ws.cell(row=r, column=col).column_letter
         _c(ws, r, col, "=%s" % "+".join("%s%d" % (L, s) for s in subs), bold=True, h="right", fmt=FV, fill=TOT)
-    _ttd(ws, r + 2, 7, ttd_nama, ttd_jab)
+    _ttd(ws, r + 2, gcol - 1, ttd_nama, ttd_jab)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
