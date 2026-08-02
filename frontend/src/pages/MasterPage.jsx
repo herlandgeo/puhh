@@ -225,7 +225,8 @@ function TabRencanaOp() {
   useEffect(() => { api.get('/master/lhc-petak').then(r => setBd(r.data)).catch(() => {}) }, [])
 
   const blank = () => ({ tahun, kode_blok: '', petak_base: '', anak: '',
-    bulan_penebangan: '', bulan_pengukuran: '', bulan_lhp: '', keterangan: '' })
+    bulan_penebangan: '', bulan_pengukuran: '', bulan_lhp: '',
+    luas_ha: '', pohon: '', volume_m3: '', keterangan: '' })
 
   const openEdit = (r) => {
     // pisah anak petak (huruf terakhir A-E) dari petak base
@@ -234,7 +235,8 @@ function TabRencanaOp() {
     const anak = (base !== r.petak) ? m[2] : ''
     setForm({ id: r.id, tahun: r.tahun, kode_blok: r.kode_blok, petak_base: base, anak,
       bulan_penebangan: r.bulan_penebangan || '', bulan_pengukuran: r.bulan_pengukuran || '',
-      bulan_lhp: r.bulan_lhp || '', keterangan: r.keterangan || '' })
+      bulan_lhp: r.bulan_lhp || '', luas_ha: r.luas_ha ?? '', pohon: r.pohon ?? '',
+      volume_m3: r.volume_m3 ?? '', keterangan: r.keterangan || '' })
   }
 
   const save = async () => {
@@ -243,7 +245,8 @@ function TabRencanaOp() {
     const petak = (f.petak_base + (f.anak || '')).trim()
     const body = { tahun: f.tahun, kode_blok: f.kode_blok, petak,
       bulan_penebangan: f.bulan_penebangan || null, bulan_pengukuran: f.bulan_pengukuran || null,
-      bulan_lhp: f.bulan_lhp || null, keterangan: f.keterangan }
+      bulan_lhp: f.bulan_lhp || null, luas_ha: f.luas_ha, pohon: f.pohon, volume_m3: f.volume_m3,
+      keterangan: f.keterangan }
     try {
       if (f.id) await api.put(`/master/rencana-operasional/${f.id}`, body)
       else      await api.post('/master/rencana-operasional', body)
@@ -302,6 +305,12 @@ function TabRencanaOp() {
               <select className="input" value={form.bulan_lhp} onChange={e => setForm(f => ({ ...f, bulan_lhp: e.target.value }))}>
                 {BLN_OP.map((n, i) => <option key={i} value={i === 0 ? '' : i}>{n}</option>)}
               </select></div>
+            <div><label style={lbl}>Luas (Ha)</label>
+              <input type="number" step="0.01" className="input font-mono" value={form.luas_ha} onChange={e => setForm(f => ({ ...f, luas_ha: e.target.value }))} placeholder="0" /></div>
+            <div><label style={lbl}>Pohon</label>
+              <input type="number" step="1" className="input font-mono" value={form.pohon} onChange={e => setForm(f => ({ ...f, pohon: e.target.value }))} placeholder="0" /></div>
+            <div><label style={lbl}>Volume (m³)</label>
+              <input type="number" step="0.01" className="input font-mono" value={form.volume_m3} onChange={e => setForm(f => ({ ...f, volume_m3: e.target.value }))} placeholder="0" /></div>
             <div className="md:col-span-4"><label style={lbl}>Keterangan</label>
               <input className="input" value={form.keterangan} onChange={e => setForm(f => ({ ...f, keterangan: e.target.value }))} placeholder="Opsional…" /></div>
           </div>
@@ -316,11 +325,11 @@ function TabRencanaOp() {
       <div className="card overflow-hidden">
         <table className="tbl">
           <thead><tr>
-            <th>Tahun</th><th>Blok</th><th>Petak</th><th>Penebangan</th><th>Pengukuran</th><th>LHP</th><th>Keterangan</th>{canEdit && <th className="ctr">Aksi</th>}
+            <th>Tahun</th><th>Blok</th><th>Petak</th><th>Penebangan</th><th>Pengukuran</th><th>LHP</th><th className="num">Luas (Ha)</th><th className="num">Pohon</th><th className="num">Vol (m³)</th><th>Keterangan</th>{canEdit && <th className="ctr">Aksi</th>}
           </tr></thead>
           <tbody>
-            {loading ? <tr><td colSpan={8} className="text-center py-4 text-sm" style={{ color: 'var(--c-text2)' }}>Memuat…</td></tr>
-            : rows.length === 0 ? <tr><td colSpan={8} className="text-center py-6 text-sm" style={{ color: 'var(--c-text3)' }}>Belum ada rencana untuk {tahun}</td></tr>
+            {loading ? <tr><td colSpan={11} className="text-center py-4 text-sm" style={{ color: 'var(--c-text2)' }}>Memuat…</td></tr>
+            : rows.length === 0 ? <tr><td colSpan={11} className="text-center py-6 text-sm" style={{ color: 'var(--c-text3)' }}>Belum ada rencana untuk {tahun}</td></tr>
             : rows.map(r => (
               <tr key={r.id}>
                 <td className="text-xs">{r.tahun}</td>
@@ -329,6 +338,9 @@ function TabRencanaOp() {
                 <td className="text-xs">{BLN_OP[r.bulan_penebangan] || '-'}</td>
                 <td className="text-xs">{BLN_OP[r.bulan_pengukuran] || '-'}</td>
                 <td className="text-xs">{BLN_OP[r.bulan_lhp] || '-'}</td>
+                <td className="num font-mono text-xs">{r.luas_ha != null ? fmtV(r.luas_ha) : '-'}</td>
+                <td className="num font-mono text-xs">{r.pohon != null ? Number(r.pohon).toLocaleString('id-ID') : '-'}</td>
+                <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtV(r.volume_m3) : '-'}</td>
                 <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                 {canEdit && <td className="ctr"><div className="flex gap-1 justify-center">
                   <button onClick={() => openEdit(r)} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={12} /></button>

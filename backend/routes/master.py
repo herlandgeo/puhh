@@ -798,11 +798,26 @@ def list_rencana_op():
         where.append("tahun=%s"); params.append(int(tahun))
     rows = query(f"""
         SELECT id, tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran,
-               bulan_lhp, keterangan
+               bulan_lhp, luas_ha::float AS luas_ha, pohon, volume_m3::float AS volume_m3,
+               keterangan
         FROM m_rencana_operasional WHERE {' AND '.join(where)}
         ORDER BY tahun DESC, kode_blok, petak
     """, params)
     return jsonify(rows)
+
+
+def _numf(v):
+    try:
+        return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _numi(v):
+    try:
+        return int(float(v)) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _bln(v):
@@ -826,11 +841,13 @@ def tambah_rencana_op():
         return jsonify({"error": "Rencana untuk blok/petak/tahun ini sudah ada"}), 409
     r = execute_returning("""
         INSERT INTO m_rencana_operasional
-            (tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran, bulan_lhp, keterangan)
-        VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id
+            (tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran, bulan_lhp,
+             luas_ha, pohon, volume_m3, keterangan)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     """, (int(d["tahun"]), d["kode_blok"], d["petak"].strip(),
           _bln(d.get("bulan_penebangan")), _bln(d.get("bulan_pengukuran")),
-          _bln(d.get("bulan_lhp")), (d.get("keterangan") or "").strip() or None))
+          _bln(d.get("bulan_lhp")), _numf(d.get("luas_ha")), _numi(d.get("pohon")),
+          _numf(d.get("volume_m3")), (d.get("keterangan") or "").strip() or None))
     return jsonify({"ok": True, "id": r["id"]}), 201
 
 
@@ -849,6 +866,11 @@ def edit_rencana_op(rid):
     for f in ("bulan_penebangan", "bulan_pengukuran", "bulan_lhp"):
         if f in d:
             sets.append(f"{f}=%s"); vals.append(_bln(d[f]))
+    for f in ("luas_ha", "volume_m3"):
+        if f in d:
+            sets.append(f"{f}=%s"); vals.append(_numf(d[f]))
+    if "pohon" in d:
+        sets.append("pohon=%s"); vals.append(_numi(d["pohon"]))
     if "keterangan" in d:
         sets.append("keterangan=%s"); vals.append((d.get("keterangan") or "").strip() or None)
     if not sets:
