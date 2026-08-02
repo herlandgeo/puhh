@@ -269,7 +269,7 @@ def buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=None):
 
     jual        = _fetch_jual(tahun, bulan) or []
     stok_rows   = _fetch_stok(tahun, bulan) or []
-    po_list     = _fetch_po_list()
+    po_list     = _fetch_po_list(tahun, bulan)
     stapel_jual = _fetch_stapel_jual(tahun, bulan)
     stapel_lhp  = _fetch_stapel_lhp(tahun, bulan)
     stok_tahun  = _stok_per_tahun(stok_rows)

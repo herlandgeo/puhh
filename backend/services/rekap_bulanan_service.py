@@ -245,9 +245,17 @@ def _fetch_pengukuran_rkt(tahun):
     """, (f"%RKT {tahun}", f"%RKT-CO {tahun-1}"))
 
 
-def _fetch_po_list():
-    """Semua PO/Kontrak terdaftar."""
-    return query("""
+def _fetch_po_list(tahun=None, bulan=None):
+    """PO/Kontrak yang SUDAH ada (dientri) s/d akhir bulan laporan.
+
+    Filter created_at <= akhir bulan supaya laporan bulan lalu tak menghitung PO
+    yang baru dientri belakangan (mis. PO Juni tak boleh memuat PO yang diinput Juli).
+    """
+    where, params = "1=1", []
+    if tahun and bulan:
+        akhir = f"{tahun}-{bulan:02d}-{_last_day(tahun, bulan):02d}"
+        where = "p.created_at::date <= %s::date"; params = [akhir]
+    return query(f"""
         SELECT c.nama_customer,
                p.no_po_kontrak,
                COALESCE(p.volume_meranti_m3, 0) AS po_meranti,
@@ -256,8 +264,9 @@ def _fetch_po_list():
                COALESCE(p.volume_stapel_rc_m3, 0)      AS po_stapel_rc
         FROM m_customer_po p
         JOIN m_customer c ON c.id = p.id_customer
+        WHERE {where}
         ORDER BY c.nama_customer, p.no_po_kontrak
-    """) or []
+    """, params) or []
 
 
 def _fetch_stapel_jual(tahun, bulan):
@@ -610,7 +619,7 @@ def _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_
     _cell(ws, row, 3, grand_s, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
     _cell(ws, row, 4, round(grand_j + grand_s, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
     _cell(ws, row, 5, grand_po, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 6, round(grand["sisa"], 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 6, round(grand_po - grand_j, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
     _ttd_block(ws, row + 1, 5, 6, ttd_nama, ttd_jabatan)
 
 
