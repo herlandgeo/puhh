@@ -1422,16 +1422,86 @@ def preview_rekap_bulanan():
     wb = load_workbook(io.BytesIO(buf), data_only=False)
     sheets = []
     for ws in wb.worksheets:
-        rows = []
-        for row in ws.iter_rows(values_only=True):
-            cells = ["" if c is None else c for c in row]
-            while cells and cells[-1] == "":
-                cells.pop()
-            rows.append(cells)
-        while rows and not rows[-1]:
-            rows.pop()
-        sheets.append({"name": ws.title, "rows": rows})
+        sheets.append({"name": ws.title, "rows": _eval_sheet(ws)})
     return jsonify({"tahun": tahun, "bulan": bulan, "sheets": sheets})
+
+
+import re as _re
+from openpyxl.utils import range_boundaries, get_column_letter
+
+
+def _eval_sheet(ws):
+    """Baca 1 sheet jadi 2D list nilai — rumus SUM/+/- di-resolve ke angka."""
+    raw = {}   # 'A1' -> value/formula string
+    for row in ws.iter_rows():
+        for c in row:
+            if c.value is not None:
+                raw[c.coordinate] = c.value
+
+    memo = {}
+    def _num(x):
+        try: return float(x)
+        except (TypeError, ValueError): return 0.0
+
+    def _cells_in(token):
+        token = token.strip()
+        if ":" in token:
+            c1, r1, c2, r2 = range_boundaries(token)
+            return [f"{get_column_letter(col)}{rw}" for rw in range(r1, r2 + 1) for col in range(c1, c2 + 1)]
+        return [token]
+
+    def resolve(coord, seen):
+        if coord in memo: return memo[coord]
+        if coord in seen: return 0.0
+        v = raw.get(coord)
+        if v is None: return 0.0
+        if not (isinstance(v, str) and v.startswith("=")):
+            return v
+        seen = seen | {coord}
+        f = v[1:]
+        # SUM(...) -> jumlah cell/range/angka dalam argumen
+        m = _re.fullmatch(r"SUM\((.*)\)", f, _re.I)
+        if m:
+            total = 0.0
+            for arg in m.group(1).split(","):
+                for cc in _cells_in(arg):
+                    total += _num(resolve(cc, seen))
+            memo[coord] = round(total, 4); return memo[coord]
+        # SUMIF - lewati (biar Excel yang hitung)
+        if _re.match(r"SUMIF\(", f, _re.I):
+            memo[coord] = None; return None
+        # ekspresi cell/angka dgn + dan - (mis. E13+E14, D15-D17, C5+C6)
+        if _re.fullmatch(r"[A-Za-z0-9.\s+\-]+", f):
+            tokens = _re.findall(r"[+\-]|[A-Za-z]+\d+|\d+\.?\d*", f)
+            total, sign = 0.0, 1
+            for t in tokens:
+                if t == "+": sign = 1
+                elif t == "-": sign = -1
+                elif _re.fullmatch(r"[A-Za-z]+\d+", t): total += sign * _num(resolve(t, seen))
+                else: total += sign * _num(t)
+            memo[coord] = round(total, 4); return memo[coord]
+        memo[coord] = None; return None
+
+    maxr = ws.max_row; maxc = ws.max_column
+    rows = []
+    for r in range(1, maxr + 1):
+        cells = []
+        for c in range(1, maxc + 1):
+            coord = f"{get_column_letter(c)}{r}"
+            v = raw.get(coord)
+            if v is None:
+                cells.append("")
+            elif isinstance(v, str) and v.startswith("="):
+                rv = resolve(coord, set())
+                cells.append("" if rv is None else rv)
+            else:
+                cells.append(v)
+        while cells and cells[-1] == "":
+            cells.pop()
+        rows.append(cells)
+    while rows and not rows[-1]:
+        rows.pop()
+    return rows
 
 
 # Rekap SKSHHK Download

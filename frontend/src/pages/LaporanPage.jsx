@@ -724,33 +724,49 @@ function TabRekapBulanan() {
               </button>
             ))}
           </div>
-          <div className="overflow-auto" style={{ maxHeight: '60vh', border: '1px solid var(--c-border)', borderRadius: 8 }}>
-            <table className="text-xs" style={{ borderCollapse: 'collapse', width: '100%' }}>
-              <tbody>
-                {(prev.sheets[prevSheet]?.rows || []).map((row, ri) => (
-                  <tr key={ri}>
-                    {row.map((c, ci) => {
-                      const isFormula = typeof c === 'string' && c.startsWith('=')
-                      const isNum = typeof c === 'number'
+          <div className="overflow-auto" style={{ maxHeight: '62vh' }}>
+            {(() => {
+              const rows = prev.sheets[prevSheet]?.rows || []
+              // baris pertama non-kosong = judul; baris ke-2/3 header kolom.
+              return (
+                <table className="text-sm" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <tbody>
+                    {rows.map((row, ri) => {
+                      const isTitle = ri === 0
+                      const isTotal = row.some(c => typeof c === 'string' && /grand total|sub total|total/i.test(c))
                       return (
-                        <td key={ci} style={{
-                          border: '1px solid var(--c-border)', padding: '3px 7px',
-                          whiteSpace: 'nowrap', textAlign: isNum ? 'right' : 'left',
-                          fontFamily: (isNum || isFormula) ? 'monospace' : undefined,
-                          color: isFormula ? 'var(--c-text3)' : 'var(--c-text)',
-                          background: ri === 0 ? 'var(--c-surface2)' : undefined,
+                        <tr key={ri} style={{
+                          borderBottom: '1px solid var(--c-border)',
+                          background: isTotal ? 'var(--c-surface2)' : undefined,
+                          fontWeight: isTitle || isTotal ? 700 : 400,
                         }}>
-                          {isNum ? c.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : String(c)}
-                        </td>
+                          {row.map((c, ci) => {
+                            const isFormula = typeof c === 'string' && c.startsWith('=')
+                            const isNum = typeof c === 'number'
+                            return (
+                              <td key={ci} style={{
+                                padding: isTitle ? '8px 8px' : '5px 8px',
+                                whiteSpace: 'nowrap',
+                                textAlign: isNum ? 'right' : 'left',
+                                fontFamily: isNum ? 'monospace' : undefined,
+                                color: isFormula ? 'var(--c-text3)' : (isTitle ? 'var(--c-accent)' : 'var(--c-text)'),
+                                fontSize: isTitle ? 14 : 13,
+                              }}>
+                                {isNum ? c.toLocaleString('id-ID', { minimumFractionDigits: c % 1 !== 0 ? 2 : 0, maximumFractionDigits: 2 })
+                                  : isFormula ? '—' : String(c)}
+                              </td>
+                            )
+                          })}
+                        </tr>
                       )
                     })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                  </tbody>
+                </table>
+              )
+            })()}
           </div>
           <div className="text-[11px] mt-2" style={{ color: 'var(--c-text3)' }}>
-            Sel <span style={{ fontFamily: 'monospace', color: 'var(--c-text3)' }}>=…</span> = rumus (dihitung Excel saat dibuka). Data mentah tampil sebagai angka.
+            Preview data — subtotal/total sudah dihitung. Baris tanda tangan & format persis di file Excel.
           </div>
         </Modal>
       )}
