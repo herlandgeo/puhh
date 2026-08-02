@@ -149,6 +149,109 @@ def _prod_bulanan(tabel, kol_tgl, tahun, bulan):
     return blok
 
 
+_KELAS_LBL = {"10-19 cm": "10-19", "20-29 cm": "20-29", "30-39 cm": "30-39",
+              "40-49 cm": "40-49", "50-59 cm": "50-59", "60 cm Up": "60 cm Up"}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SHEET 4 — Jual + Stok per Kelas Diameter × Kelompok  (layout meniru template)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _s4_diameter(ws, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab):
+    _colw(ws, {'A': 4.5, 'B': 22.0, 'C': 18.0, 'D': 18.0, 'E': 23.8})
+    _title(ws, 1, 1, 5, "Total Penjualan dan Stok Kayu Per Kelas Diameter")
+    _mg(ws, 2, 1, 3, 1); _c(ws, 2, 1, "No", bold=True, h="center", fill=HEAD)
+    _mg(ws, 2, 2, 3, 2); _c(ws, 2, 2, "Kelas Diameter", bold=True, h="center", fill=HEAD)
+    _c(ws, 2, 3, "Volume Terjual", bold=True, h="center", fill=HEAD, wrap=True)
+    _c(ws, 2, 4, "Stok Volume", bold=True, h="center", fill=HEAD, wrap=True)
+    _c(ws, 2, 5, "Grand Total Volume", bold=True, h="center", fill=HEAD, wrap=True)
+    for col in (3, 4, 5): _c(ws, 3, col, "(M³)", h="center", fill=HEAD)
+
+    J, S = {}, {}
+    for r in jual:
+        J[(_norm_kelompok(r["kelompok_jenis"]), _kelas_dari_diam(r["diam"]))] = \
+            J.get((_norm_kelompok(r["kelompok_jenis"]), _kelas_dari_diam(r["diam"])), 0.0) + float(r["volume"] or 0)
+    for r in stok_rows:
+        S[(_norm_kelompok(r["kelompok_jenis"]), _kelas_dari_diam(r["diam"]))] = \
+            S.get((_norm_kelompok(r["kelompok_jenis"]), _kelas_dari_diam(r["diam"])), 0.0) + float(r["volume"] or 0)
+
+    r = 4; subs = []
+    for idx, (kel, label) in enumerate((("Meranti", "Meranti"), ("RC", "Rimba Campuran")), 1):
+        _c(ws, r, 1, idx, h="center"); _c(ws, r, 2, label, bold=True)
+        for col in (3, 4, 5): _c(ws, r, col, None)
+        r += 1; first = r
+        for kelas in KELAS6:
+            _c(ws, r, 2, _KELAS_LBL[kelas])
+            _c(ws, r, 3, round(J.get((kel, kelas), 0.0), 2), h="right", fmt=FV)
+            _c(ws, r, 4, round(S.get((kel, kelas), 0.0), 2), h="right", fmt=FV)
+            _c(ws, r, 5, "=SUM(C%d:D%d)" % (r, r), h="right", fmt=FV)
+            r += 1
+        _c(ws, r, 2, "Sub Total", bold=True)
+        _c(ws, r, 3, "=SUM(C%d:C%d)" % (first, r - 1), bold=True, h="right", fmt=FV)
+        _c(ws, r, 4, "=SUM(D%d:D%d)" % (first, r - 1), bold=True, h="right", fmt=FV)
+        _c(ws, r, 5, "=SUM(E%d:E%d)" % (first, r - 1), bold=True, h="right", fmt=FV)
+        subs.append(r); r += 1
+
+    _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
+    _c(ws, r, 1, None, fill=TOT)
+    for col in (3, 4, 5):
+        L = "CDE"[col - 3]
+        _c(ws, r, col, "=%s" % "+".join("%s%d" % (L, s) for s in subs), bold=True, h="right", fmt=FV, fill=TOT)
+    r += 2
+    _c(ws, r, 1, "Catatan :", border=False); r += 1
+    _c(ws, r, 1, "Penjualan mulai tahun 2024, 2025 sampai %s %d" % (BULAN_ID[bulan], tahun), border=False)
+    _ttd(ws, r, 5, ttd_nama, ttd_jab)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SHEET 9 — Stok per Jenis (spesies) × Diameter  (layout meniru template)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _s9_jenis_diameter(ws, stok_rows, ttd_nama, ttd_jab):
+    _colw(ws, {'A': 3.9, 'B': 24.9, 'C': 14.0, 'D': 14.0, 'E': 14.0, 'F': 14.0, 'G': 14.0, 'H': 16.0})
+    _title(ws, 1, 1, 8, "Stok Kayu Berdasarkan Jenis dan Diameter")
+    _mg(ws, 2, 1, 3, 1); _c(ws, 2, 1, "No", bold=True, h="center", fill=HEAD)
+    _mg(ws, 2, 2, 3, 2); _c(ws, 2, 2, "Jenis Kayu", bold=True, h="center", fill=HEAD)
+    for i, h in enumerate(["Ø 20-29", "Ø 30-39", "Ø 40-49", "Ø 50-59", "Ø 60 Up", "Grand Total"], 3):
+        _c(ws, 2, i, h, bold=True, h="center", fill=HEAD)
+    for col in range(3, 9): _c(ws, 3, col, "(M³)", h="center", fill=HEAD)
+
+    KL5 = ["20-29 cm", "30-39 cm", "40-49 cm", "50-59 cm", "60 cm Up"]
+    M = {"Meranti": {}, "RC": {}}
+    for r in stok_rows:
+        kel = _norm_kelompok(r["kelompok_jenis"])
+        jenis = (r["jenis"] or "-").strip()
+        kelas = _kelas_dari_diam(r["diam"])
+        if kelas not in KL5:   # <20 cm (10-19) tak masuk tabel stok jenis
+            continue
+        M[kel].setdefault(jenis, {})
+        M[kel][jenis][kelas] = M[kel][jenis].get(kelas, 0.0) + float(r["volume"] or 0)
+
+    r = 4; subs = []
+    for idx, (kel, label) in enumerate((("Meranti", "Meranti"), ("RC", "Rimba Campuran")), 1):
+        _c(ws, r, 1, idx, h="center"); _c(ws, r, 2, label, bold=True)
+        for col in range(3, 9): _c(ws, r, col, None)
+        r += 1; first = r
+        for jenis in sorted(M[kel].keys(), key=lambda x: x.lower()):
+            _c(ws, r, 2, jenis)
+            for ci, kelas in enumerate(KL5):
+                v = round(M[kel][jenis].get(kelas, 0.0), 2)
+                _c(ws, r, 3 + ci, v if v else None, h="right", fmt=FV)
+            _c(ws, r, 8, "=SUM(C%d:G%d)" % (r, r), h="right", fmt=FV)
+            r += 1
+        _c(ws, r, 2, "Sub Total", bold=True)
+        for col in range(3, 9):
+            L = ws.cell(row=r, column=col).column_letter
+            _c(ws, r, col, "=SUM(%s%d:%s%d)" % (L, first, L, r - 1), bold=True, h="right", fmt=FV)
+        subs.append(r); r += 1
+
+    _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
+    for col in range(3, 9):
+        L = ws.cell(row=r, column=col).column_letter
+        _c(ws, r, col, "=%s" % "+".join("%s%d" % (L, s) for s in subs), bold=True, h="right", fmt=FV, fill=TOT)
+    _ttd(ws, r + 2, 7, ttd_nama, ttd_jab)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SHEET 1/2/3 — Ringkasan penjualan per mitra + stok
 # ══════════════════════════════════════════════════════════════════════════════
@@ -319,18 +422,21 @@ def _build_11(wb_new, ttd_nama, ttd_jab, tahun, bulan, jual, stok_rows, po_list,
                         _jual_buyer(tahun, bulan, "all"), stok_tahun, tahun, bulan,
                         ttd_nama, ttd_jab, per_year=True)
 
-    _sheet_2_diameter(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab)
+    # Sheet 4 (native, meniru template)
+    _s4_diameter(_newsheet(wb, "Jual_Per_Diameter_4"), jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab)
+    # Sheet 5-8 (reuse builder lama, rename)
     _sheet_3_tahun_jual(wb, jual, tahun, bulan, ttd_nama, ttd_jab)
     _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_jab)
     _sheet_8_stapel(wb, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd_jab)
     _sheet_6_tahun_produksi(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab)
-    _sheet_5_jenis_diameter(wb, stok_rows, tahun, bulan, ttd_nama, ttd_jab)
-    rename = {"Tabel_2": "Jual_Per_Diameter_4", "Tabel_3": "Jual_Per_Tahun_5",
+    rename = {"Tabel_3": "Jual_Per_Tahun_5",
               "Tabel_4": "Jual_Per_Mitra_Kayu_Bulat_6", "Tabel_8": "Jual_Per_Mitra_Stapelmeter_7",
-              "Tabel_6": "Jual_PerTahun_Prod_8", "Tabel_5": "Stok_Kayu_Jenis_Diameter_9"}
+              "Tabel_6": "Jual_PerTahun_Prod_8"}
     for old, new in rename.items():
         if old in wb.sheetnames:
             wb[old].title = new[:31]
+    # Sheet 9 (native, meniru template)
+    _s9_jenis_diameter(_newsheet(wb, "Stok_Kayu_Jenis_Diameter_9"), stok_rows, ttd_nama, ttd_jab)
 
     _sheet_prod(_newsheet(wb, "Prod_Ukur_10"),
                 "Produksi Kayu Bulat Berdasarkan Pengukuran Bulan %s %d" % (bl, tahun),
