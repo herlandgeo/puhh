@@ -175,48 +175,49 @@ def _fetch_jual(tahun, bulan):
 
 
 def _fetch_stok(tahun, bulan):
-    """Stok s/d akhir bulan (cumulative) = batang AKTIF + potongan bucking AKTIF.
+    """Stok POINT-IN-TIME per akhir bulan (bukan status saat ini).
 
-    Batang yang sudah DIBUCKING bukan stok (status_baris != 'AKTIF'); penggantinya
-    adalah potongan di t_bucking. Potongan yang belum terjual (status='AKTIF') WAJIB
-    ikut dihitung sebagai stok - pakai diameter/volume potongan, tapi
-    kelompok/jenis/blok/tahun produksi diwarisi dari batang induk.
+    Batang dianggap stok pada tanggal D bila: diproduksi (tanggal_lhp) <= D,
+    BELUM terjual per D (tak ada penjualan tanggal_skshhk <= D), dan BELUM dibucking
+    per D. Potongan bucking jadi stok bila di-bucking <= D dan belum terjual per D.
+    Penting: jangan pakai status_baris/status sekarang - batang yang terjual SETELAH
+    bulan D tetap terhitung stok pada bulan D (kalau tidak, stok bulan lalu keliru).
     """
-    tgl_akhir = f"{tahun}-{bulan:02d}-{_last_day(tahun, bulan):02d}"
+    D = f"{tahun}-{bulan:02d}-{_last_day(tahun, bulan):02d}"
     return query("""
-        SELECT
-            kelompok_jenis,
-            jenis,
-            diameter_rata_cm AS diam,
-            tahun_rkt,
-            kode_blok,
-            EXTRACT(YEAR FROM COALESCE(tanggal_lhp, created_at::date))::int AS prod_tahun,
-            COUNT(*) AS batang,
-            ROUND(SUM(volume_m3)::numeric, 4) AS volume
-        FROM t_lhp_batang
-        WHERE status_baris = 'AKTIF'
-          AND COALESCE(tanggal_lhp, created_at::date) <= %s::date
-        GROUP BY kelompok_jenis, jenis, diameter_rata_cm, tahun_rkt, kode_blok,
-                 EXTRACT(YEAR FROM COALESCE(tanggal_lhp, created_at::date))
+        WITH stok AS (
+            SELECT l.kelompok_jenis, l.jenis, l.diameter_rata_cm AS diam,
+                   l.tahun_rkt, l.kode_blok,
+                   EXTRACT(YEAR FROM COALESCE(l.tanggal_lhp, l.created_at::date))::int AS prod_tahun,
+                   l.volume_m3
+            FROM t_lhp_batang l
+            WHERE l.status_baris <> 'VOID'
+              AND COALESCE(l.tanggal_lhp, l.created_at::date) <= %s::date
+              AND NOT EXISTS (SELECT 1 FROM t_penjualan p
+                              WHERE p.id_kayu = l.id_kayu AND p.is_bucking = FALSE
+                                AND p.tanggal_skshhk <= %s::date)
+              AND NOT EXISTS (SELECT 1 FROM t_bucking b
+                              WHERE b.id_batang_induk = l.id_kayu
+                                AND COALESCE(b.tanggal_bucking, l.tanggal_lhp, l.created_at::date) <= %s::date)
 
-        UNION ALL
+            UNION ALL
 
-        SELECT
-            lb.kelompok_jenis,
-            lb.jenis,
-            bk.diameter_rata_cm AS diam,
-            lb.tahun_rkt,
-            lb.kode_blok,
-            EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, lb.created_at::date))::int AS prod_tahun,
-            COUNT(*) AS batang,
-            ROUND(SUM(bk.volume_m3)::numeric, 4) AS volume
-        FROM t_bucking bk
-        JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
-        WHERE bk.status = 'AKTIF'
-          AND COALESCE(bk.tanggal_bucking, lb.tanggal_lhp, lb.created_at::date) <= %s::date
-        GROUP BY lb.kelompok_jenis, lb.jenis, bk.diameter_rata_cm, lb.tahun_rkt, lb.kode_blok,
-                 EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, lb.created_at::date))
-    """, (tgl_akhir, tgl_akhir))
+            SELECT lb.kelompok_jenis, lb.jenis, bk.diameter_rata_cm AS diam,
+                   lb.tahun_rkt, lb.kode_blok,
+                   EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, lb.created_at::date))::int AS prod_tahun,
+                   bk.volume_m3
+            FROM t_bucking bk
+            JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
+            WHERE COALESCE(bk.tanggal_bucking, lb.tanggal_lhp, lb.created_at::date) <= %s::date
+              AND NOT EXISTS (SELECT 1 FROM t_penjualan p
+                              WHERE p.id_kayu = bk.id_potongan AND p.is_bucking = TRUE
+                                AND p.tanggal_skshhk <= %s::date)
+        )
+        SELECT kelompok_jenis, jenis, diam, tahun_rkt, kode_blok, prod_tahun,
+               COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric, 4) AS volume
+        FROM stok
+        GROUP BY kelompok_jenis, jenis, diam, tahun_rkt, kode_blok, prod_tahun
+    """, (D, D, D, D, D))
 
 
 def _fetch_lhp_rkt(tahun):

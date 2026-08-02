@@ -626,6 +626,9 @@ function TabRekapBulanan() {
   const [ttdId,    setTtdId]   = useState('')
   const [petugas,  setPetugas] = useState([])
   const [loading,  setLoading] = useState(false)
+  const [prev,     setPrev]    = useState(null)   // {sheets:[{name,rows}]}
+  const [prevLoad, setPrevLoad] = useState(false)
+  const [prevSheet, setPrevSheet] = useState(0)
 
   const BULAN_NM = ['','Januari','Februari','Maret','April','Mei','Juni',
                     'Juli','Agustus','September','Oktober','November','Desember']
@@ -633,6 +636,17 @@ function TabRekapBulanan() {
   useEffect(() => {
     api.get('/laporan/petugas').then(r => setPetugas(r.data || [])).catch(() => {})
   }, [])
+
+  const preview = async () => {
+    setPrevLoad(true)
+    try {
+      const params = new URLSearchParams({ tahun, bulan })
+      if (ttdId) params.set('ttd_id', ttdId)
+      const { data } = await api.get(`/laporan/rekap-bulanan/preview?${params}`)
+      setPrev(data); setPrevSheet(0)
+    } catch { toast.error('Gagal memuat preview') }
+    finally { setPrevLoad(false) }
+  }
 
   const download = async () => {
     setLoading(true)
@@ -684,6 +698,9 @@ function TabRekapBulanan() {
               ))}
             </select>
           </div>
+          <button className="btn btn-secondary btn-sm" onClick={preview} disabled={prevLoad}>
+            {prevLoad ? <><Spinner size={14}/> Memuat…</> : <><Eye size={13}/> Preview</>}
+          </button>
           <button className="btn btn-amber btn-sm" onClick={download} disabled={loading}>
             {loading
               ? <><Spinner size={14}/> Membuat…</>
@@ -691,6 +708,52 @@ function TabRekapBulanan() {
           </button>
         </div>
       </div>
+
+      {prev && (
+        <Modal open title={`Preview Rekap ${BULAN_NM[prev.bulan]} ${prev.tahun}`} onClose={() => setPrev(null)} width="max-w-5xl">
+          <div className="flex gap-1 flex-wrap mb-3">
+            {prev.sheets.map((s, i) => (
+              <button key={i} onClick={() => setPrevSheet(i)}
+                className="px-2 py-1 rounded text-xs font-medium"
+                style={{
+                  background: prevSheet === i ? 'var(--c-accent)' : 'var(--c-surface2)',
+                  color: prevSheet === i ? '#fff' : 'var(--c-text2)',
+                  border: '1px solid var(--c-border)',
+                }}>
+                {i + 1}. {s.name}
+              </button>
+            ))}
+          </div>
+          <div className="overflow-auto" style={{ maxHeight: '60vh', border: '1px solid var(--c-border)', borderRadius: 8 }}>
+            <table className="text-xs" style={{ borderCollapse: 'collapse', width: '100%' }}>
+              <tbody>
+                {(prev.sheets[prevSheet]?.rows || []).map((row, ri) => (
+                  <tr key={ri}>
+                    {row.map((c, ci) => {
+                      const isFormula = typeof c === 'string' && c.startsWith('=')
+                      const isNum = typeof c === 'number'
+                      return (
+                        <td key={ci} style={{
+                          border: '1px solid var(--c-border)', padding: '3px 7px',
+                          whiteSpace: 'nowrap', textAlign: isNum ? 'right' : 'left',
+                          fontFamily: (isNum || isFormula) ? 'monospace' : undefined,
+                          color: isFormula ? 'var(--c-text3)' : 'var(--c-text)',
+                          background: ri === 0 ? 'var(--c-surface2)' : undefined,
+                        }}>
+                          {isNum ? c.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : String(c)}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="text-[11px] mt-2" style={{ color: 'var(--c-text3)' }}>
+            Sel <span style={{ fontFamily: 'monospace', color: 'var(--c-text3)' }}>=…</span> = rumus (dihitung Excel saat dibuka). Data mentah tampil sebagai angka.
+          </div>
+        </Modal>
+      )}
 
       <div className="card p-4 border-amber-500/20 bg-amber-900/10">
         <div className="flex gap-3 items-start">

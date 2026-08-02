@@ -1405,6 +1405,35 @@ def download_rekap_bulanan():
     )
 
 
+@bp_laporan.route("/rekap-bulanan/preview")
+@jwt_required()
+def preview_rekap_bulanan():
+    """Preview isi 11 sheet (JSON) sebelum download — cek data dulu."""
+    from openpyxl import load_workbook
+    bulan = int(request.args.get("bulan", datetime.date.today().month))
+    tahun = int(request.args.get("tahun", datetime.date.today().year))
+    ttd_id = request.args.get("ttd_id") or None
+    if not (1 <= bulan <= 12):
+        return jsonify({"error": "Bulan harus 1-12"}), 400
+    try:
+        buf = buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=ttd_id)
+    except Exception as e:
+        return jsonify({"error": f"Gagal: {type(e).__name__}: {e}"}), 500
+    wb = load_workbook(io.BytesIO(buf), data_only=False)
+    sheets = []
+    for ws in wb.worksheets:
+        rows = []
+        for row in ws.iter_rows(values_only=True):
+            cells = ["" if c is None else c for c in row]
+            while cells and cells[-1] == "":
+                cells.pop()
+            rows.append(cells)
+        while rows and not rows[-1]:
+            rows.pop()
+        sheets.append({"name": ws.title, "rows": rows})
+    return jsonify({"tahun": tahun, "bulan": bulan, "sheets": sheets})
+
+
 # Rekap SKSHHK Download
 @bp_laporan.route("/rekap-skshhk/<no_skshhk>/download")
 @jwt_required()
