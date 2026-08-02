@@ -542,7 +542,7 @@ def _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_
 
     row = 3
     grand = {"j_m": 0.0, "j_r": 0.0, "s_m": 0.0, "s_r": 0.0,
-             "po_m": 0.0, "po_r": 0.0}
+             "po_m": 0.0, "po_r": 0.0, "sisa": 0.0}
 
     for (pembeli, po) in sorted(grup_keys, key=lambda x: (x[0].lower(), x[1])):
         label = f"{pembeli}" + (f" / {po}" if po else "")
@@ -580,6 +580,7 @@ def _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_
 
         grand["j_m"] += sub["j_m"]; grand["j_r"] += sub["j_r"]
         grand["po_m"] += po_m;       grand["po_r"] += po_r
+        grand["sisa"] += sub_sisa   # Σ sisa per-PO (bukan grand_po - grand_jual)
 
     # Stok kumulatif (semua AKTIF) - baris terakhir
     stok_by_kel = defaultdict(float)
@@ -609,7 +610,7 @@ def _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_
     _cell(ws, row, 3, grand_s, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
     _cell(ws, row, 4, round(grand_j + grand_s, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
     _cell(ws, row, 5, grand_po, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 6, round(grand_po - grand_j, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 6, round(grand["sisa"], 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
     _ttd_block(ws, row + 1, 5, 6, ttd_nama, ttd_jabatan)
 
 
