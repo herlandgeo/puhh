@@ -767,3 +767,103 @@ def delete_petugas(pid):
         return jsonify({"error": "Tidak ditemukan"}), 404
     execute("UPDATE m_petugas SET status='Nonaktif' WHERE id=%s", (pid,))
     return jsonify({"ok": True})
+
+
+# ─────────────────────────────────────────────────────
+# RENCANA OPERASIONAL (blok/petak dari LHC + bulan penebangan/pengukuran/LHP)
+# ─────────────────────────────────────────────────────
+@bp_master.route("/lhc-petak", methods=["GET"])
+@jwt_required()
+def lhc_blok_petak():
+    """Distinct blok + petak dari data LHC (untuk dropdown Rencana Operasional)."""
+    rows = query("""
+        SELECT DISTINCT kode_blok, id_petak AS petak
+        FROM t_lhc
+        WHERE kode_blok IS NOT NULL AND id_petak IS NOT NULL AND TRIM(id_petak) <> ''
+        ORDER BY kode_blok, id_petak
+    """) or []
+    blok = {}
+    for r in rows:
+        blok.setdefault(r["kode_blok"], []).append(r["petak"])
+    return jsonify({"blok": sorted(blok.keys()),
+                    "petak_by_blok": blok})
+
+
+@bp_master.route("/rencana-operasional", methods=["GET"])
+@jwt_required()
+def list_rencana_op():
+    tahun = request.args.get("tahun")
+    where, params = ["1=1"], []
+    if tahun:
+        where.append("tahun=%s"); params.append(int(tahun))
+    rows = query(f"""
+        SELECT id, tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran,
+               bulan_lhp, keterangan
+        FROM m_rencana_operasional WHERE {' AND '.join(where)}
+        ORDER BY tahun DESC, kode_blok, petak
+    """, params)
+    return jsonify(rows)
+
+
+def _bln(v):
+    try:
+        n = int(v)
+        return n if 1 <= n <= 12 else None
+    except (TypeError, ValueError):
+        return None
+
+
+@bp_master.route("/rencana-operasional", methods=["POST"])
+@jwt_required()
+@permission_required("master_data")
+def tambah_rencana_op():
+    d = request.get_json() or {}
+    for f, l in [("tahun", "Tahun"), ("kode_blok", "Blok"), ("petak", "Petak")]:
+        if not d.get(f):
+            return jsonify({"error": f"{l} wajib diisi"}), 400
+    if query("SELECT 1 FROM m_rencana_operasional WHERE tahun=%s AND kode_blok=%s AND petak=%s",
+             (int(d["tahun"]), d["kode_blok"], d["petak"]), one=True):
+        return jsonify({"error": "Rencana untuk blok/petak/tahun ini sudah ada"}), 409
+    r = execute_returning("""
+        INSERT INTO m_rencana_operasional
+            (tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran, bulan_lhp, keterangan)
+        VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id
+    """, (int(d["tahun"]), d["kode_blok"], d["petak"].strip(),
+          _bln(d.get("bulan_penebangan")), _bln(d.get("bulan_pengukuran")),
+          _bln(d.get("bulan_lhp")), (d.get("keterangan") or "").strip() or None))
+    return jsonify({"ok": True, "id": r["id"]}), 201
+
+
+@bp_master.route("/rencana-operasional/<int:rid>", methods=["PUT"])
+@jwt_required()
+@permission_required("master_data")
+def edit_rencana_op(rid):
+    if not query("SELECT 1 FROM m_rencana_operasional WHERE id=%s", (rid,), one=True):
+        return jsonify({"error": "Tidak ditemukan"}), 404
+    d = request.get_json() or {}
+    sets, vals = [], []
+    for f in ("tahun", "kode_blok", "petak"):
+        if f in d:
+            sets.append(f"{f}=%s")
+            vals.append(int(d[f]) if f == "tahun" else str(d[f]).strip())
+    for f in ("bulan_penebangan", "bulan_pengukuran", "bulan_lhp"):
+        if f in d:
+            sets.append(f"{f}=%s"); vals.append(_bln(d[f]))
+    if "keterangan" in d:
+        sets.append("keterangan=%s"); vals.append((d.get("keterangan") or "").strip() or None)
+    if not sets:
+        return jsonify({"error": "Tidak ada perubahan"}), 400
+    sets.append("updated_at=NOW()")
+    vals.append(rid)
+    execute(f"UPDATE m_rencana_operasional SET {','.join(sets)} WHERE id=%s", vals)
+    return jsonify({"ok": True})
+
+
+@bp_master.route("/rencana-operasional/<int:rid>", methods=["DELETE"])
+@jwt_required()
+@permission_required("master_data")
+def delete_rencana_op(rid):
+    n = execute("DELETE FROM m_rencana_operasional WHERE id=%s", (rid,))
+    if not n:
+        return jsonify({"error": "Tidak ditemukan"}), 404
+    return jsonify({"ok": True})
