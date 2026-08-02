@@ -38,14 +38,15 @@ export default function MapPage() {
   const now = new Date()
   const TAHUN_OPT = Array.from({ length: 7 }, (_, i) => now.getFullYear() - i)
 
-  // Daftar blok dari data monitoring.
+  // Blok dari geojson (_blok) + fallback data monitoring.
   const blokList = useMemo(() => {
     const s = new Set()
+    if (geo?.geojson) geo.geojson.features.forEach(f => { const b = f.properties?._blok; if (b != null && b !== '') s.add(String(b)) })
     Object.values(mon).forEach(r => { if (r.kode_blok && r.kode_blok !== '-') s.add(r.kode_blok) })
     return [...s].sort()
-  }, [mon])
+  }, [geo, mon])
 
-  // Fitur yang ditampilkan (filter blok + search).
+  // Fitur yang ditampilkan (filter blok + search). Blok dari geojson bila ada.
   const shownFeatures = useMemo(() => {
     if (!geo?.geojson) return []
     const key = geo.petak_key
@@ -53,7 +54,8 @@ export default function MapPage() {
     return geo.geojson.features.filter(f => {
       const nm = String(f.properties?.[key] ?? '')
       const rec = mon[norm(nm)]
-      if (blok && (!rec || rec.kode_blok !== blok)) return false
+      const fblok = f.properties?._blok != null && f.properties._blok !== '' ? String(f.properties._blok) : (rec?.kode_blok || '')
+      if (blok && fblok !== blok) return false
       if (kw && !nm.toLowerCase().includes(kw)) return false
       return true
     })

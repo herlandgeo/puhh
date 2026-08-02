@@ -236,19 +236,20 @@ def get_petak_geojson():
         gj = row["geojson"] if isinstance(row["geojson"], dict) else json.loads(row["geojson"])
         st = row["style"] if isinstance(row["style"], dict) else json.loads(row["style"] or "{}")
         feats = gj.get("features", []) if isinstance(gj, dict) else []
-        pk, lk = st.get("petak_key"), st.get("luas_key")
+        pk, lk, bk = st.get("petak_key"), st.get("luas_key"), st.get("blok_key")
         src = st.get("src") or (row["name"][len(_PETAK_PREFIX):] if row["name"].startswith(_PETAK_PREFIX) else row["name"])
         fieldset = set()
         for f in feats:
             p = f.get("properties") or {}
             if "_petak" not in p and pk: p["_petak"] = p.get(pk)
             if "_luas" not in p and lk:  p["_luas"] = p.get(lk)
+            if "_blok" not in p and bk:  p["_blok"] = p.get(bk)
             if "_src" not in p:          p["_src"] = src
             for k in p:
                 if not k.startswith("_"): fieldset.add(k)
         all_feats += feats
         layers.append({"id": row["id"], "name": src, "count": len(feats),
-                       "petak_key": pk, "luas_key": lk, "fields": sorted(fieldset)})
+                       "petak_key": pk, "luas_key": lk, "blok_key": bk, "fields": sorted(fieldset)})
 
     return jsonify({"geojson": {"type": "FeatureCollection", "features": all_feats},
                     "petak_key": "_petak", "luas_key": "_luas",
@@ -409,6 +410,7 @@ def upload_petak_geojson():
     mode = (request.form.get("mode") if request.form else None) or "append"
     req_petak = (request.form.get("petak_key") or "").strip() if request.form else ""
     req_luas  = (request.form.get("luas_key") or "").strip() if request.form else ""
+    req_blok  = (request.form.get("blok_key") or "").strip() if request.form else ""
 
     parsed = []   # [(filename, FeatureCollection)]
     try:
@@ -444,21 +446,28 @@ def upload_petak_geojson():
     for fname, fc in parsed:
         r = _apply_crs(fc, crs)
         if r and r != "wgs84": reproj_any = r
-        petak_key, luas_key = _detect_petak_luas(fc["features"][0].get("properties", {}) or {}, req_petak, req_luas)
+        props0 = fc["features"][0].get("properties", {}) or {}
+        petak_key, luas_key = _detect_petak_luas(props0, req_petak, req_luas)
+        pl = {k.lower(): k for k in props0.keys()}
+        blok_key = req_blok if req_blok in props0 else None
+        if not blok_key:
+            for c in ("blok", "blok_rkt", "kode_blok", "nama_blok", "rkt", "blok_rk"):
+                if c in pl: blok_key = pl[c]; break
         for f in fc["features"]:
             p = f.setdefault("properties", {})
             p["_src"] = fname
             p["_petak"] = p.get(petak_key)
             if luas_key: p["_luas"] = p.get(luas_key)
+            if blok_key: p["_blok"] = p.get(blok_key)
         lname = _PETAK_PREFIX + fname
         execute("DELETE FROM t_gis_layers WHERE name=%s", (lname,))   # ganti kalau file sama di-upload ulang
         execute_returning(
             "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES (%s,%s,%s,%s) RETURNING id",
             (lname, json.dumps(fc), json.dumps({"kind": "petak", "petak_key": petak_key,
-                                                "luas_key": luas_key, "src": fname}), uid))
+                                                "luas_key": luas_key, "blok_key": blok_key, "src": fname}), uid))
         added += len(fc["features"])
         out_layers.append({"name": fname, "count": len(fc["features"]),
-                           "petak_key": petak_key, "luas_key": luas_key})
+                           "petak_key": petak_key, "luas_key": luas_key, "blok_key": blok_key})
 
     total = sum(l["count"] for l in _get_layer_counts())
     return jsonify({"ok": True, "added": added, "count": total, "reprojected": reproj_any,

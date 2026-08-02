@@ -573,7 +573,7 @@ export default function Layout() {
           zIndex: 30, height: 58, transition: 'left .18s',
           background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)',
         }}>
-          <button className="md:hidden" style={topbarIcon} onClick={() => setShowMobile(true)} title="Menu"><Menu size={19} /></button>
+          {vw < 768 && <button style={topbarIcon} onClick={() => setShowMobile(true)} title="Menu"><Menu size={19} /></button>}
           <div className="flex-1" />
 
           {/* Search */}

@@ -234,6 +234,7 @@ function TabBatasPetak() {
   const [fields, setFields]   = useState([])        // property keys dari file
   const [petakField, setPetakField] = useState('')
   const [luasField, setLuasField]   = useState('')
+  const [blokField, setBlokField]   = useState('')
 
   const pickFiles = async (fileList) => {
     const files = Array.from(fileList || [])
@@ -249,7 +250,8 @@ function TabBatasPetak() {
       const low = keys.reduce((a, k) => (a[k.toLowerCase()] = k, a), {})
       setPetakField(['petak','no_petak','nama_petak','nama','kode_petak','label'].map(c => low[c]).find(Boolean) || keys[0] || '')
       setLuasField(['luas','luas_ha','luas_m2','area','area_ha','shape_area','shape__area','hektar','ha'].map(c => low[c]).find(Boolean) || '')
-    } catch { setFields([]); setPetakField(''); setLuasField('') }
+      setBlokField(['blok','blok_rkt','kode_blok','nama_blok','rkt'].map(c => low[c]).find(Boolean) || '')
+    } catch { setFields([]); setPetakField(''); setLuasField(''); setBlokField('') }
   }
 
   const doUpload = async () => {
@@ -261,6 +263,7 @@ function TabBatasPetak() {
       fd.append('crs', crs); fd.append('mode', replace ? 'replace' : 'append')
       if (petakField) fd.append('petak_key', petakField)
       if (luasField)  fd.append('luas_key', luasField)
+      if (blokField)  fd.append('blok_key', blokField)
       const { data } = await api.post('/gis/petak-geojson', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       toast.success(`${data.added} petak dari ${pending.length} file · total ${data.count} (nama: ${data.petak_key || '?'}${data.luas_key ? `, luas: ${data.luas_key}` : ''})`)
       if (data.reprojected && data.reprojected !== 'wgs84')
@@ -378,6 +381,13 @@ function TabBatasPetak() {
                   <div>
                     <label className="label">Field Luas (opsional)</label>
                     <select className="input" value={luasField} onChange={e => setLuasField(e.target.value)}>
+                      <option value="">- Tidak ada -</option>
+                      {fields.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label">Field Blok (opsional, untuk filter)</label>
+                    <select className="input" value={blokField} onChange={e => setBlokField(e.target.value)}>
                       <option value="">- Tidak ada -</option>
                       {fields.map(k => <option key={k} value={k}>{k}</option>)}
                     </select>
