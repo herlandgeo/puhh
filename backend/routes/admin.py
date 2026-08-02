@@ -102,6 +102,51 @@ def toggle_landing_audio():
 
 
 # ─────────────────────────────────────────────────────────
+# TTD SIGNATURE - gambar tanda tangan untuk Rekap Bulanan
+# ─────────────────────────────────────────────────────────
+@bp_admin.route("/rekap-ttd-signature", methods=["GET"])
+@jwt_required()
+def get_rekap_ttd_signature():
+    row = query("SELECT value FROM t_app_config WHERE key='rekap_ttd_signature'", one=True)
+    return jsonify({"url": (row["value"] if row and row.get("value") else "")})
+
+
+@bp_admin.route("/rekap-ttd-signature", methods=["POST"])
+@jwt_required()
+@role_required("admin")
+def upload_rekap_ttd_signature():
+    if "file" not in request.files:
+        return jsonify({"error": "File tidak ada"}), 400
+    f = request.files["file"]
+    if _ext(f.filename) not in ALLOWED_IMG:
+        return jsonify({"error": "Format gambar tidak didukung (jpg/png/webp/gif)"}), 400
+    filename = "rekap_ttd_signature." + _ext(f.filename)
+    for fn in os.listdir(UPLOAD_DIR):
+        if fn.startswith("rekap_ttd_signature."):
+            try: os.remove(os.path.join(UPLOAD_DIR, fn))
+            except Exception:
+                logger.warning("Gagal hapus TTD lama '%s'", fn, exc_info=True)
+    f.save(os.path.join(UPLOAD_DIR, filename))
+    url = f"/api/admin/uploads/{filename}"
+    execute("INSERT INTO t_app_config (key, value) VALUES ('rekap_ttd_signature', %s) "
+            "ON CONFLICT (key) DO UPDATE SET value=%s, updated_at=NOW()", (url, url))
+    return jsonify({"ok": True, "url": url})
+
+
+@bp_admin.route("/rekap-ttd-signature", methods=["DELETE"])
+@jwt_required()
+@role_required("admin")
+def delete_rekap_ttd_signature():
+    for fn in os.listdir(UPLOAD_DIR):
+        if fn.startswith("rekap_ttd_signature."):
+            try: os.remove(os.path.join(UPLOAD_DIR, fn))
+            except Exception:
+                logger.warning("Gagal hapus TTD '%s'", fn, exc_info=True)
+    execute("DELETE FROM t_app_config WHERE key='rekap_ttd_signature'")
+    return jsonify({"ok": True})
+
+
+# ─────────────────────────────────────────────────────────
 # APP CONFIG - GitHub repo untuk update check
 # ─────────────────────────────────────────────────────────
 @bp_admin.route("/config/github", methods=["GET", "POST"])
