@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import api, { API_ORIGIN } from '../utils/api'
+import api from '../utils/api'
 import { setToken, setUser } from './platform'
 
 // Login mobile: simpan access_token (Bearer) + user ke localStorage.
@@ -26,17 +26,6 @@ export default function MobileLogin({ onLogin }) {
     } finally { setBusy(false) }
   }
 
-  const [tes, setTes] = useState('')
-  const tesServer = async () => {
-    setTes('cek…')
-    try {
-      const r = await api.get('/health', { silent: true })
-      setTes(`OK ${JSON.stringify(r.data).slice(0, 80)}`)
-    } catch (e) {
-      setTes(e?.response ? `HTTP ${e.response.status}` : `${e.code || 'NO_RESP'}: ${e.message}`)
-    }
-  }
-
   return (
     <div style={styles.wrap}>
       <div style={styles.card}>
@@ -53,15 +42,6 @@ export default function MobileLogin({ onLogin }) {
             {busy ? 'Masuk…' : 'Masuk'}
           </button>
         </form>
-        <div style={{ marginTop: 14, fontSize: 11, color: '#7d97bd', wordBreak: 'break-all' }}>
-          Server: {API_ORIGIN || '(same-origin)'}
-        </div>
-        <button type="button" onClick={tesServer}
-          style={{ marginTop: 8, width: '100%', padding: 10, borderRadius: 8, border: '1px solid #2c4a6b',
-                   background: 'transparent', color: '#9db4d4', fontSize: 13 }}>
-          Tes Koneksi Server
-        </button>
-        {tes && <div style={{ marginTop: 6, fontSize: 12, color: '#cbd5e1', wordBreak: 'break-all' }}>{tes}</div>}
       </div>
     </div>
   )
