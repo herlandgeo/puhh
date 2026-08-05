@@ -15,6 +15,11 @@ export default function MobilePeta({ online }) {
   const followRef = useRef(false)
   const [follow, setFollow] = useState(false)   // default bebas → peta bisa digeser
   useEffect(() => { followRef.current = follow }, [follow])
+  const [labels, setLabels] = useState(true)
+  useEffect(() => {
+    const m = mapRef.current
+    if (m) m.getContainer().classList.toggle('leaflet-hide-labels', !labels)
+  }, [labels])
   const [info,   setInfo]   = useState('')
   const [busy,   setBusy]   = useState(false)
 
@@ -112,6 +117,9 @@ export default function MobilePeta({ online }) {
         <button style={{ ...ov.btn, background: follow ? '#2563eb' : '#475569' }} onClick={() => setFollow(f => !f)}>
           {follow ? '📍 Ikuti' : '📍 Bebas'}
         </button>
+        <button style={{ ...ov.btn, background: labels ? '#16294a' : '#475569' }} onClick={() => setLabels(v => !v)}>
+          {labels ? '🏷️ Label' : '🏷️ Label'}
+        </button>
         <button style={ov.btn} onClick={keGps}>Ke GPS</button>
       </div>
       <div style={ov.zoom}>
@@ -136,7 +144,7 @@ function _petakLabel(p) {
 // CSS label petak (sekali).
 if (typeof document !== 'undefined' && !document.getElementById('petak-lbl-css')) {
   const st = document.createElement('style'); st.id = 'petak-lbl-css'
-  st.textContent = '.petak-lbl{background:rgba(255,255,255,.72);border:0;box-shadow:none;color:#4c1d95;font-size:10px;font-weight:700;padding:0 3px;border-radius:3px;white-space:nowrap}.petak-lbl:before{display:none}'
+  st.textContent = '.petak-lbl{background:rgba(255,255,255,.72);border:0;box-shadow:none;color:#4c1d95;font-size:10px;font-weight:700;padding:0 3px;border-radius:3px;white-space:nowrap}.petak-lbl:before{display:none}.leaflet-hide-labels .petak-lbl{display:none}'
   document.head.appendChild(st)
 }
 
