@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import MobileLogin from './MobileLogin'
 import { getUser, getToken, clearAuth, IS_MOBILE } from './platform'
+import api from '../utils/api'
 import { syncAll } from './sync'
 import { outboxPendingCount } from './store'
 import MobileBucking from './MobileBucking'
@@ -26,12 +27,25 @@ export default function MobileApp() {
   }, [])
 
   useEffect(() => {
-    const on  = () => setOnline(true)
-    const off = () => setOnline(false)
+    if (!IS_MOBILE) {
+      const on = () => setOnline(true), off = () => setOnline(false)
+      window.addEventListener('online', on); window.addEventListener('offline', off)
+      return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+    }
+    // Mobile: navigator.onLine tak andal (WebView) → tentukan status dari reachability
+    // server nyata (cek /health). Airplane/offline langsung set offline; online → probe.
+    let alive = true
+    const probe = async () => {
+      try { await api.get('/health', { silent: true, timeout: 8000 }); if (alive) setOnline(true) }
+      catch { if (alive) setOnline(false) }
+    }
+    probe()
+    const off = () => { if (alive) setOnline(false) }
+    const on  = () => probe()
+    window.addEventListener('offline', off)
     window.addEventListener('online', on)
-    // Di mobile jangan percaya event 'offline' (WebView kerap salah) → biarkan true.
-    if (!IS_MOBILE) window.addEventListener('offline', off)
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+    const iv = setInterval(probe, 20000)
+    return () => { alive = false; clearInterval(iv); window.removeEventListener('offline', off); window.removeEventListener('online', on) }
   }, [])
 
   useEffect(() => { if (user) refreshQueue() }, [user, refreshQueue])
