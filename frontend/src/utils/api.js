@@ -5,8 +5,13 @@ import { IS_MOBILE } from '../mobile/platform'
 
 const TOKEN_KEY = 'sipuhh_token'
 
+// Backend publik untuk app Android (dipakai bila VITE_API_URL tak ter-bake).
+// Web/desktop tetap same-origin ('').
+const MOBILE_API_URL = 'https://herlan96-puhh.hf.space'
+const API_ORIGIN = import.meta.env.VITE_API_URL || (IS_MOBILE ? MOBILE_API_URL : '')
+
 const api = axios.create({
-  baseURL: (import.meta.env.VITE_API_URL || '') + '/api',
+  baseURL: API_ORIGIN + '/api',
   withCredentials: true,   // kirim cookie otomatis di setiap request
   timeout: 60000,
 })
