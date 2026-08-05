@@ -75,11 +75,12 @@ from routes.gis           import bp_gis
 from routes.stapel_meter  import bp_stapel
 from routes.penarikan     import bp_penarikan
 from routes.industri      import bp_industri
+from routes.mobile        import bp_mobile
 
 for bp in [bp_auth, bp_dashboard, bp_lhp, bp_penjualan,
            bp_laporan, bp_master, bp_qr, bp_pengukuran, bp_lhc, bp_customer,
            bp_bucking, bp_email, bp_template, bp_audit, bp_admin, bp_gis,
-           bp_stapel, bp_penarikan, bp_industri]:
+           bp_stapel, bp_penarikan, bp_industri, bp_mobile]:
     app.register_blueprint(bp)
 
 # ── Guard role 'industri' ──────────────────────────────────
