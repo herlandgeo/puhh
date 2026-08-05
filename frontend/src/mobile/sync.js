@@ -1,0 +1,77 @@
+// Mesin sinkron mobile: tarik master (batang + GeoJSON) & kirim antrean outbox.
+// Semua panggilan api hanya saat online (dipanggil dari UI setelah cek navigator.onLine).
+import api from '../utils/api'
+import {
+  batangReplaceAll, batangSetStatus,
+  outboxAll, outboxUpdate, outboxClearSent,
+  gisSet, metaSet,
+} from './store'
+
+function errMsg(e) {
+  return e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Gagal'
+}
+
+// ── Tarik data master ke cache lokal ────────────────────────
+export async function pullMasters() {
+  const out = { batang: 0, points: 0, layers: 0 }
+  const b = await api.get('/mobile/batang-cache')
+  out.batang = await batangReplaceAll(b.data?.batang || [])
+
+  try {
+    const p = await api.get('/gis/points', { params: { limit: 10000 } })
+    await gisSet('points', p.data || { points: [] })
+    out.points = p.data?.points?.length || 0
+  } catch { /* peta opsional */ }
+
+  try {
+    const l = await api.get('/gis/layers')
+    await gisSet('layers', l.data?.layers || [])
+    out.layers = (l.data?.layers || []).length
+  } catch { /* opsional */ }
+
+  await metaSet('last_pull', new Date().toISOString())
+  return out
+}
+
+// ── Kirim antrean (bucking dulu, lalu penjualan; urut created_at) ──
+export async function flushOutbox() {
+  const all = (await outboxAll())
+    .filter(o => o.status !== 'SENT')
+    .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))
+  // bucking dulu supaya potongan tersedia sebelum batch penjualan dikirim
+  const order = { bucking: 0, penjualan: 1 }
+  all.sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
+
+  let sent = 0, failed = 0
+  for (const o of all) {
+    try {
+      if (o.kind === 'bucking') {
+        const res = await api.post('/bucking', o.payload)
+        // backend balikan {ok, inserted, errors, error_detail}
+        if (res.data?.ok || (res.data?.inserted ?? 0) > 0) {
+          await outboxUpdate(o.local_id, { status: 'SENT', err: null })
+          await batangSetStatus((o.payload.id_batang_induk || '').toUpperCase(), 'DIBUCKING')
+          sent++
+        } else {
+          const d = res.data?.error_detail?.[0]?.error || 'Bucking ditolak server'
+          await outboxUpdate(o.local_id, { status: 'ERROR', err: d }); failed++
+        }
+      } else if (o.kind === 'penjualan') {
+        await api.post('/qr/batch-pending', o.payload)
+        await outboxUpdate(o.local_id, { status: 'SENT', err: null }); sent++
+      }
+    } catch (e) {
+      await outboxUpdate(o.local_id, { status: 'ERROR', err: errMsg(e) }); failed++
+    }
+  }
+  await outboxClearSent()
+  return { sent, failed }
+}
+
+// ── Sinkron penuh: kirim antrean lalu tarik master ──────────
+export async function syncAll() {
+  const flush = await flushOutbox()
+  let pull = null
+  try { pull = await pullMasters() } catch (e) { pull = { error: errMsg(e) } }
+  return { flush, pull }
+}

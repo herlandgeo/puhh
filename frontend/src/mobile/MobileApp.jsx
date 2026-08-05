@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import MobileLogin from './MobileLogin'
 import { getUser, getToken, clearAuth } from './platform'
+import { syncAll } from './sync'
+import { outboxPendingCount } from './store'
 
 const TABS = [
   { key: 'bucking',   label: 'Bucking',    icon: '🪓' },
@@ -15,6 +17,10 @@ export default function MobileApp() {
   const [queue, setQueue] = useState(0)     // jumlah antrean outbox (diisi fase sync)
   const [syncing, setSyncing] = useState(false)
 
+  const refreshQueue = useCallback(() => {
+    outboxPendingCount().then(setQueue).catch(() => {})
+  }, [])
+
   useEffect(() => {
     const on  = () => setOnline(true)
     const off = () => setOnline(false)
@@ -23,15 +29,26 @@ export default function MobileApp() {
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
   }, [])
 
+  useEffect(() => { if (user) refreshQueue() }, [user, refreshQueue])
+  // Auto-sinkron saat kembali online & ada antrean
+  useEffect(() => { if (online && user && queue > 0) doSync() /* eslint-disable-line */ }, [online]) // eslint-disable-line
+
   const logout = () => { clearAuth(); setUser(null) }
 
-  // Placeholder sinkron (di-wire penuh di fase SQLite+sync)
   const doSync = useCallback(async () => {
     if (!online || syncing) return
     setSyncing(true)
-    try { /* sync.js flushOutbox + pullMasters — fase berikutnya */ }
-    finally { setSyncing(false) }
-  }, [online, syncing])
+    try {
+      const r = await syncAll()
+      refreshQueue()
+      const parts = []
+      if (r.flush) parts.push(`terkirim ${r.flush.sent}${r.flush.failed ? `, gagal ${r.flush.failed}` : ''}`)
+      if (r.pull && !r.pull.error) parts.push(`batang ${r.pull.batang}`)
+      alert('Sinkron selesai: ' + (parts.join(' · ') || 'tidak ada antrean'))
+    } catch (e) {
+      alert('Sinkron gagal: ' + (e?.message || 'error'))
+    } finally { setSyncing(false) }
+  }, [online, syncing, refreshQueue])
 
   if (!user) return <MobileLogin onLogin={setUser} />
 
