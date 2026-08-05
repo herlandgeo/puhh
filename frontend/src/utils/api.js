@@ -1,6 +1,9 @@
 import axios from 'axios'
 import toast from 'react-hot-toast'
 import { playSuccessSound } from './sound'
+import { IS_MOBILE } from '../mobile/platform'
+
+const TOKEN_KEY = 'sipuhh_token'
 
 const api = axios.create({
   baseURL: (import.meta.env.VITE_API_URL || '') + '/api',
@@ -51,7 +54,15 @@ function redirectToLogin() {
   refreshing = false
   waitQueue.forEach(p => p.reject(new Error('Session habis')))
   waitQueue = []
-  window.location.href = '/login'
+  try { localStorage.removeItem(TOKEN_KEY) } catch {}
+  if (IS_MOBILE) {
+    // App mobile tak punya route /login (shell mandiri) → reload ke root,
+    // MobileApp akan menampilkan layar login karena token sudah dihapus.
+    try { localStorage.removeItem('sipuhh_user') } catch {}
+    window.location.reload()
+  } else {
+    window.location.href = '/login'
+  }
 }
 
 // ── Ambil pesan error dari response (termasuk blob JSON) ───
@@ -150,10 +161,12 @@ api.interceptors.response.use(
     refreshing  = true
 
     try {
-      await axios.post('/api/auth/refresh', {}, {
+      const rf = await axios.post('/api/auth/refresh', {}, {
         withCredentials: true,
         headers: { 'X-CSRF-TOKEN': getCookie('csrf_refresh_token') || '' },
       })
+      // Simpan access_token baru → retry & request berikutnya pakai Bearer segar.
+      if (rf?.data?.access_token) { try { localStorage.setItem(TOKEN_KEY, rf.data.access_token) } catch {} }
       waitQueue.forEach(p => p.resolve())
       waitQueue    = []
       refreshing   = false

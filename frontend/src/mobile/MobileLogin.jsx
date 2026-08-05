@@ -27,7 +27,7 @@ export default function MobileLogin({ onLogin }) {
     <div style={styles.wrap}>
       <div style={styles.card}>
         <img src="/puhh-logo.png" alt="PUHH" style={{ height: 64, margin: '0 auto 12px', display: 'block' }} />
-        <h1 style={styles.title}>SIPUHH Lapangan</h1>
+        <h1 style={styles.title}>PUHH Mobile</h1>
         <p style={styles.sub}>PT. ITCI Kartika Utama</p>
         <form onSubmit={submit} style={{ marginTop: 20 }}>
           <input style={styles.input} placeholder="Username" autoCapitalize="none"

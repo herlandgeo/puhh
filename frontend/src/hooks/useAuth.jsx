@@ -2,6 +2,9 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import api from '../utils/api'
 
 const AuthCtx = createContext(null)
+const TOKEN_KEY = 'sipuhh_token'
+const saveToken  = (t) => { try { if (t) localStorage.setItem(TOKEN_KEY, t) } catch {} }
+const clearToken = ()  => { try { localStorage.removeItem(TOKEN_KEY) } catch {} }
 
 export function AuthProvider({ children }) {
   const [user,    setUser]    = useState(null)
@@ -28,6 +31,7 @@ export function AuthProvider({ children }) {
 
   const login = async (username, password) => {
     const { data } = await api.post('/auth/login', { username, password })
+    saveToken(data.access_token)   // Bearer disimpan → auth tak rapuh pada cookie/CSRF
     setUser(data.user)
     return { user: data.user, remember: data.remember }
   }
@@ -36,12 +40,14 @@ export function AuthProvider({ children }) {
   const quickLogin = async ({ selector, validator }) => {
     const { data } = await api.post('/auth/quick-login',
       { selector, validator }, { silent: true })
+    saveToken(data.access_token)
     setUser(data.user)
     return { user: data.user, remember: data.remember }
   }
 
   const logout = async () => {
     try { await api.post('/auth/logout', null, { silent: true }) } catch {}
+    clearToken()
     setUser(null)
     window.location.href = '/login'
   }
