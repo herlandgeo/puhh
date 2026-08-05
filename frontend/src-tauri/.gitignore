@@ -3,3 +3,6 @@
 # Project Android/iOS hasil `tauri android/ios init` (regenerate via ANDROID.md).
 # Izin lokasi di AndroidManifest = langkah pasca-init (lihat ANDROID.md).
 /gen/
+
+# Keystore signing (rahasia — jangan commit)
+puhh.keystore

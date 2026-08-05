@@ -67,6 +67,29 @@ npm run android:build     # = tauri android build --apk
 APK release perlu **ditandatangani** sebelum dipasang. Cepat (debug sign) untuk uji internal:
 `tauri android build --apk --debug` menghasilkan APK debug ter-sign otomatis.
 
+## ⚠️ Pasca-init WAJIB (kalau `gen/` di-regenerate)
+
+1. **Izin lokasi** di `gen/android/app/src/main/AndroidManifest.xml` (lihat atas).
+2. **Matikan minify release** di `gen/android/app/build.gradle.kts` → `getByName("release")`
+   set `isMinifyEnabled = false`. Kalau `true`, R8 melucuti kelas Tauri/wry →
+   **app tutup seketika saat dibuka** (crash senyap). Debug tak terpengaruh.
+3. **Icon**: `npm run tauri icon src-tauri/icons/icon.png` (regen mipmap Android = logo PUHH).
+
+## Build kecil (release arm64) + sign
+
+```bash
+cd frontend
+npm run android:build -- --target aarch64      # release arm64 → ~15-18MB (unsigned)
+# Sign (keystore src-tauri/puhh.keystore, alias puhh, pass puhh12345):
+BT="C:/Android/Sdk/build-tools/36.0.0"
+IN=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+"$BT/zipalign.exe" -f -p 4 "$IN" aligned.apk
+"$BT/apksigner.bat" sign --ks src-tauri/puhh.keystore --ks-pass pass:puhh12345 \
+  --ks-key-alias puhh --key-pass pass:puhh12345 --out PUHH-Mobile-arm64.apk aligned.apk
+```
+
+**Keystore wajib sama** untuk tiap update (beda signature → HP tolak, harus uninstall).
+
 ## Catatan
 
 - **Mode build:** Android WAJIB `--mode mobile` (di-set otomatis lewat `beforeBuildCommand`
