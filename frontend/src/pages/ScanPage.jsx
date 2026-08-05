@@ -8,7 +8,7 @@ import {
   QrCode, Send, RefreshCw, Download, X,
   CheckCircle2, XCircle, ChevronLeft, ChevronRight, Wifi,
   ShoppingCart, AlertCircle, DownloadCloud, Layers, Save, Clock,
-  Trash2, ChevronDown, ChevronUp, Edit2, Check
+  Trash2, ChevronDown, ChevronUp, Edit2, Check, FileSpreadsheet
 } from 'lucide-react'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
@@ -324,6 +324,10 @@ function PanelPending({ onRefresh, refreshSignal }) {
       : (batch.ids_kayu || [])
     await api.post(`/qr/batch-pending/${batch.id}/kirim`).catch(()=>{})
     sessionStorage.setItem('sipuhh_qr_ids', ids.join('\n'))
+    sessionStorage.setItem('sipuhh_qr_extra', JSON.stringify({
+      pembeli: batch.pembeli||'', tujuan: batch.tujuan||'',
+      alat_angkut: batch.alat_angkut||'', jenis_kendaraan: batch.jenis_kendaraan||'',
+    }))
     navigate('/penjualan')
   }
   const simpanNama = async (id) => {
@@ -439,6 +443,14 @@ function TabGenerateQR() {
   const [saving,    setSaving]    = useState(false)
   const [savedMsg,  setSavedMsg]  = useState('')
   const [pendingRefresh, setPendingRefresh] = useState(0)
+  const [ang, setAng] = useState({ pembeli:'', tujuan:'', alat_angkut:'', jenis_kendaraan:'' })
+  const [pembeliList, setPembeliList] = useState([])
+  const [dlBc, setDlBc] = useState(false)
+  const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
+
+  useEffect(() => {
+    api.get('/master/dropdown').then(r=>setPembeliList((r.data?.pembeli||[]).map(p=>p.label).filter(Boolean))).catch(()=>{})
+  }, [])
 
   const parsedIds = rawInput.split(/[\n,;\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
   const uniqueIds = [...new Set(parsedIds)]
@@ -470,6 +482,7 @@ function TabGenerateQR() {
     })
     if (!ids.length) return
     sessionStorage.setItem('sipuhh_qr_ids', ids.join('\n'))
+    sessionStorage.setItem('sipuhh_qr_extra', JSON.stringify(ang))
     navigate('/penjualan')
   }
   const simpanPending = async () => {
@@ -477,13 +490,24 @@ function TabGenerateQR() {
     if (!ids.length) return
     setSaving(true)
     try {
-      await api.post('/qr/batch-pending', {ids})
+      await api.post('/qr/batch-pending', {ids, ...ang})
       setSavedMsg(`${ids.length} ID disimpan sebagai Pending`)
       setResults([]); setRawInput('')
       setPendingRefresh(v => v+1)
     } catch(e) {
       setError(e.response?.data?.error || 'Gagal menyimpan')
     } finally { setSaving(false) }
+  }
+  const downloadBarcode = async () => {
+    if (!uniqueIds.length) return
+    setDlBc(true)
+    try {
+      const res = await api.get(`/qr/barcode-excel?ids=${encodeURIComponent(uniqueIds.join(','))}`, { responseType:'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a'); a.href=url; a.download='Barcode_Batang.xlsx'; a.click()
+      URL.revokeObjectURL(url)
+    } catch(e) { setError(e.response?.data?.error || 'Gagal download barcode') }
+    finally { setDlBc(false) }
   }
 
   return (
@@ -508,6 +532,47 @@ function TabGenerateQR() {
             value={rawInput} onChange={e=>setRawInput(e.target.value.toUpperCase())}
             style={{lineHeight:'1.6'}}/>
         </div>
+
+        {/* Identitas angkutan — auto-isi ke penjualan / batch pending */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="label">Pembeli</label>
+            <input className="input" list="gq-pembeli" value={ang.pembeli}
+              onChange={e=>setAng(a=>({...a,pembeli:e.target.value}))} placeholder="Pilih / ketik pembeli"/>
+            <datalist id="gq-pembeli">{pembeliList.map(p=><option key={p} value={p}/>)}</datalist>
+          </div>
+          <div>
+            <label className="label">Tujuan</label>
+            <input className="input" value={ang.tujuan}
+              onChange={e=>setAng(a=>({...a,tujuan:e.target.value}))} placeholder="Tujuan SKSHHK"/>
+          </div>
+          <div>
+            <label className="label">Identitas Alat Angkut</label>
+            <input className="input" value={ang.alat_angkut}
+              onChange={e=>setAng(a=>({...a,alat_angkut:e.target.value.toUpperCase()}))} placeholder="No. polisi / nama alat angkut"/>
+          </div>
+          <div>
+            <label className="label">Jenis Kendaraan</label>
+            <div className="flex gap-2">
+              {KENDARAAN.map(k=>(
+                <button key={k} type="button"
+                  onClick={()=>setAng(a=>({...a,jenis_kendaraan: a.jenis_kendaraan===k?'':k}))}
+                  className="btn btn-sm flex-1"
+                  style={ang.jenis_kendaraan===k
+                    ? {background:'var(--c-accent)',color:'#fff',border:'1px solid var(--c-accent)'}
+                    : {background:'var(--c-surface2)',color:'var(--c-text2)',border:'1px solid var(--c-border)'}}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <button onClick={downloadBarcode} disabled={dlBc||!uniqueIds.length}
+          className="btn btn-secondary btn-sm w-full">
+          {dlBc ? <><RefreshCw size={13} className="animate-spin"/> Menyiapkan…</>
+                : <><FileSpreadsheet size={13}/> Download Barcode (Excel: ID Batang + ID Barcode)</>}
+        </button>
         {error && (
           <div className="text-sm px-3 py-2 rounded-xl flex items-center gap-2"
             style={{background:'var(--c-danger-bg)',color:'var(--c-danger)'}}>

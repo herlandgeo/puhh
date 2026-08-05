@@ -255,11 +255,13 @@ def tambah_penjualan():
                 with transaction() as conn:
                     cur = conn.cursor()
                     cur.execute("""INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,pembeli,
-                               tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by)
-                               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                               tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by,
+                               alat_angkut,jenis_kendaraan)
+                               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (id_db,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
                              d.get("tujuan_skshhk",d["pembeli"]),vol,
-                             item.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid))
+                             item.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid,
+                             d.get("alat_angkut"),d.get("jenis_kendaraan")))
                     if is_bck:
                         cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_db,))
                     else:
@@ -285,12 +287,14 @@ def tambah_penjualan():
     with transaction() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,
-                       pembeli,tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by)
-                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       pembeli,tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by,
+                       alat_angkut,jenis_kendaraan)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        RETURNING id,id_kayu,no_skshhk,pembeli,volume_jual,tanggal_skshhk""",
                     (id_db,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
                      d.get("tujuan_skshhk",d["pembeli"]),vol,
-                     d.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid))
+                     d.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid,
+                     d.get("alat_angkut"),d.get("jenis_kendaraan")))
         result = dict(cur.fetchone())
         if is_bck:
             cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_db,))

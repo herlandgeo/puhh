@@ -349,6 +349,57 @@ def test_wa():
 # ── BATCH PENDING ─────────────────────────────────────────
 
 # SIMPAN BATCH PENDING
+@bp_qr.route("/barcode-excel", methods=["GET"])
+@jwt_required()
+def barcode_excel():
+    """Download Excel: kolom ID Batang + ID Barcode untuk daftar nomor batang.
+
+    ?ids=A1,A2,... (pisah koma/spasi/baris). Resolusi: batang utuh (t_lhp_batang)
+    atau potongan bucking (t_bucking). Urutan mengikuti input.
+    """
+    import re
+    raw = request.args.get("ids", "")
+    ids = [x.strip().upper() for x in re.split(r"[\s,;]+", raw) if x.strip()]
+    if not ids:
+        return jsonify({"error": "Parameter ids kosong"}), 400
+
+    rows = query("""
+        SELECT id_kayu AS id_batang, id_barcode
+        FROM t_lhp_batang WHERE UPPER(id_kayu) = ANY(%s)
+        UNION ALL
+        SELECT id_potongan AS id_batang, id_barcode_potongan AS id_barcode
+        FROM t_bucking WHERE UPPER(id_potongan) = ANY(%s)
+    """, (ids, ids)) or []
+    bmap = {r["id_batang"].upper(): r["id_barcode"] for r in rows}
+
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Barcode"
+    ws.column_dimensions["A"].width = 6
+    ws.column_dimensions["B"].width = 22
+    ws.column_dimensions["C"].width = 34
+    thin = Side(style="thin", color="000000")
+    brd = Border(left=thin, right=thin, top=thin, bottom=thin)
+    hfill = PatternFill("solid", fgColor="1E3A5F")
+    for c, t in enumerate(["No", "ID Batang", "ID Barcode"], 1):
+        cell = ws.cell(row=1, column=c, value=t)
+        cell.font = Font(bold=True, color="FFFFFF"); cell.fill = hfill
+        cell.alignment = Alignment(horizontal="center"); cell.border = brd
+    for i, idb in enumerate(ids, 1):
+        r = i + 1
+        ws.cell(row=r, column=1, value=i).border = brd
+        ws.cell(row=r, column=2, value=idb).border = brd
+        bc = ws.cell(row=r, column=3, value=bmap.get(idb, "(tidak ditemukan)"))
+        bc.border = brd
+        if idb not in bmap:
+            bc.font = Font(color="B91C1C", italic=True)
+
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name="Barcode_Batang.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @bp_qr.route("/batch-pending", methods=["POST"])
 @jwt_required()
 def simpan_batch_pending():

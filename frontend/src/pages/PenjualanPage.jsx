@@ -430,12 +430,17 @@ function POSelect({ customer, value, onChange }) {
   )
 }
 
-function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
+function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }) {
+  const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
     no_skshhk:'', no_dkb:'',
     tanggal_skshhk: new Date().toISOString().slice(0,10),
-    pembeli:'', tujuan_skshhk:'', po_perjanjian:'',
+    pembeli: initialExtra?.pembeli || '',
+    tujuan_skshhk: initialExtra?.tujuan || '',
+    alat_angkut: initialExtra?.alat_angkut || '',
+    jenis_kendaraan: initialExtra?.jenis_kendaraan || '',
+    po_perjanjian:'',
     id_customer: null,
   })
   const [customers, setCustomers] = useState([])
@@ -620,6 +625,27 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='' }) {
                 <div className="col-span-2">
                   <label className="label">Tujuan SKSHHK</label>
                   <input className="input" value={header.tujuan_skshhk} onChange={e=>setHeader(h=>({...h,tujuan_skshhk:e.target.value}))}/>
+                </div>
+                <div>
+                  <label className="label">Identitas Alat Angkut</label>
+                  <input className="input" value={header.alat_angkut}
+                    onChange={e=>setHeader(h=>({...h,alat_angkut:e.target.value.toUpperCase()}))}
+                    placeholder="No. polisi / nama alat angkut"/>
+                </div>
+                <div>
+                  <label className="label">Jenis Kendaraan</label>
+                  <div className="flex gap-2">
+                    {KENDARAAN.map(k=>(
+                      <button key={k} type="button"
+                        onClick={()=>setHeader(h=>({...h,jenis_kendaraan: h.jenis_kendaraan===k?'':k}))}
+                        className="btn btn-sm flex-1"
+                        style={header.jenis_kendaraan===k
+                          ? {background:'var(--c-accent)',color:'#fff',border:'1px solid var(--c-accent)'}
+                          : {background:'var(--c-surface2)',color:'var(--c-text2)',border:'1px solid var(--c-border)'}}>
+                        {k}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div>
@@ -1764,6 +1790,7 @@ export default function PenjualanPage() {
   const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',sort:'tanggal_skshhk',dir:'desc'})
   const [modal,   setModal]           = useState(null) // null | 'tambah' | 'upload' | {skshhk: no}
   const [initialIds, setInitialIds]   = useState('')
+  const [initialExtra, setInitialExtra] = useState(null)
   const [inputQ,  setInputQ]          = useState('')
   const [tab,     setTab]             = useState('data')
   const [showEmailCfg, setShowEmailCfg] = useState(false)
@@ -1825,6 +1852,8 @@ export default function PenjualanPage() {
     if (qrIds) {
       sessionStorage.removeItem('sipuhh_qr_ids')
       setInitialIds(qrIds)
+      const ex = sessionStorage.getItem('sipuhh_qr_extra')
+      if (ex) { try { setInitialExtra(JSON.parse(ex)) } catch {} ; sessionStorage.removeItem('sipuhh_qr_extra') }
       setModal('tambah')
     }
   }, [])
@@ -1847,8 +1876,9 @@ export default function PenjualanPage() {
       {modal==='tambah' && (
         <InputSKSHHKModal
           initialIds={initialIds}
-          onClose={()=>{ setModal(null); setInitialIds('') }}
-          onSaved={(msg)=>{ toast(msg); setModal(null); setInitialIds(''); setStats(null); load(1) }}
+          initialExtra={initialExtra}
+          onClose={()=>{ setModal(null); setInitialIds(''); setInitialExtra(null) }}
+          onSaved={(msg)=>{ toast(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
         />
       )}
       {modal?.skshhk && (
