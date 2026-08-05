@@ -8,7 +8,7 @@ const TOKEN_KEY = 'sipuhh_token'
 // Backend publik untuk app Android (dipakai bila VITE_API_URL tak ter-bake).
 // Web/desktop tetap same-origin ('').
 const MOBILE_API_URL = 'https://herlan96-puhh.hf.space'
-const API_ORIGIN = import.meta.env.VITE_API_URL || (IS_MOBILE ? MOBILE_API_URL : '')
+export const API_ORIGIN = import.meta.env.VITE_API_URL || (IS_MOBILE ? MOBILE_API_URL : '')
 
 const api = axios.create({
   baseURL: API_ORIGIN + '/api',
@@ -40,7 +40,10 @@ api.interceptors.request.use(config => {
     config.headers['Authorization'] = `Bearer ${bearer}`
   }
   if (MUTATING.includes(method)) {
-    if (!navigator.onLine) {
+    // Android WebView sering salah lapor navigator.onLine=false walau online →
+    // blokir ini akan menahan login & sinkron. Di mobile jangan pakai guard ini;
+    // biarkan request jalan (gagal alami bila benar offline; tulis olahan via outbox).
+    if (!IS_MOBILE && !navigator.onLine) {
       const err = new Error('Tidak ada koneksi internet. Data tidak dapat disimpan saat offline.')
       err.isOfflineBlock = true
       return Promise.reject(err)

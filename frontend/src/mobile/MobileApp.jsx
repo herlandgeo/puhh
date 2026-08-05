@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import MobileLogin from './MobileLogin'
-import { getUser, getToken, clearAuth } from './platform'
+import { getUser, getToken, clearAuth, IS_MOBILE } from './platform'
 import { syncAll } from './sync'
 import { outboxPendingCount } from './store'
 import MobileBucking from './MobileBucking'
@@ -16,7 +16,8 @@ const TABS = [
 export default function MobileApp() {
   const [user, setUser]   = useState(() => (getToken() ? getUser() : null))
   const [tab, setTab]     = useState('bucking')
-  const [online, setOnline] = useState(navigator.onLine)
+  // navigator.onLine tak andal di Android WebView → di mobile default true.
+  const [online, setOnline] = useState(IS_MOBILE ? true : navigator.onLine)
   const [queue, setQueue] = useState(0)     // jumlah antrean outbox (diisi fase sync)
   const [syncing, setSyncing] = useState(false)
 
@@ -28,7 +29,8 @@ export default function MobileApp() {
     const on  = () => setOnline(true)
     const off = () => setOnline(false)
     window.addEventListener('online', on)
-    window.addEventListener('offline', off)
+    // Di mobile jangan percaya event 'offline' (WebView kerap salah) → biarkan true.
+    if (!IS_MOBILE) window.addEventListener('offline', off)
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
   }, [])
 
