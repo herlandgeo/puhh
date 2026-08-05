@@ -12,7 +12,10 @@ export const API_ORIGIN = import.meta.env.VITE_API_URL || (IS_MOBILE ? MOBILE_AP
 
 const api = axios.create({
   baseURL: API_ORIGIN + '/api',
-  withCredentials: true,   // kirim cookie otomatis di setiap request
+  // Mobile pakai Bearer (bukan cookie). withCredentials:true bikin request jadi
+  // "credentialed" → preflight WAJIB balikan Allow-Credentials:true; server tak
+  // mengirimnya di preflight → POST gagal ERR_NETWORK. Non-kredensial di mobile.
+  withCredentials: !IS_MOBILE,
   timeout: 60000,
 })
 
