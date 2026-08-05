@@ -47,6 +47,17 @@ export default function MobilePeta({ online }) {
         const style = (typeof lyr.style === 'string' ? JSON.parse(lyr.style) : lyr.style) || {}
         const gl = L.geoJSON(gj, {
           style: { color: style.color || '#7c3aed', weight: style.weight || 2, fillOpacity: style.fillOpacity ?? .1 },
+          onEachFeature: (feat, ly) => {
+            const p = feat.properties || {}
+            const lbl = _petakLabel(p)
+            // Popup: semua atribut fitur → info lokasi.
+            const rows = Object.entries(p)
+              .filter(([k, v]) => v != null && v !== '' && !k.startsWith('_') && !/^(fid|objectid)$/i.test(k))
+              .map(([k, v]) => `<div><b>${k}</b>: ${v}</div>`).join('')
+            ly.bindPopup(`<div style="font-size:12px;max-width:220px">${lbl ? `<div style="font-weight:700;margin-bottom:3px">${lbl}</div>` : ''}${rows || 'Tanpa atribut'}</div>`)
+            // Label petak (permanen) di tengah fitur.
+            if (lbl && ly.getBounds) ly.bindTooltip(String(lbl), { permanent: true, direction: 'center', className: 'petak-lbl', opacity: 0.9 })
+          },
         }).addTo(dataRef.current)
         gl.eachLayer(l => { try { l.getBounds && bounds.push(...boundsToArr(l.getBounds())) } catch {} })
         nl++
@@ -113,6 +124,21 @@ export default function MobilePeta({ online }) {
 }
 
 function boundsToArr(b) { return [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] }
+
+const _PETAK_KEYS = ['petak', 'no_petak', 'nama_petak', 'kode_petak', 'nama', 'name', 'blok', 'label', 'id_petak']
+function _petakLabel(p) {
+  for (const k of Object.keys(p || {})) {
+    if (_PETAK_KEYS.includes(k.toLowerCase()) && p[k] != null && p[k] !== '') return p[k]
+  }
+  return ''
+}
+
+// CSS label petak (sekali).
+if (typeof document !== 'undefined' && !document.getElementById('petak-lbl-css')) {
+  const st = document.createElement('style'); st.id = 'petak-lbl-css'
+  st.textContent = '.petak-lbl{background:rgba(255,255,255,.72);border:0;box-shadow:none;color:#4c1d95;font-size:10px;font-weight:700;padding:0 3px;border-radius:3px;white-space:nowrap}.petak-lbl:before{display:none}'
+  document.head.appendChild(st)
+}
 
 const ov = {
   bar:  { position: 'absolute', top: 8, left: 8, right: 8, zIndex: 500, display: 'flex', gap: 6, flexWrap: 'wrap' },
