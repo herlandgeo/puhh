@@ -24,6 +24,17 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
+            // ── Android/iOS: TANPA sidecar Flask (binary Windows tak jalan di HP).
+            // App langsung memuat frontend bundel (index.html) yang menembak backend
+            // publik (VITE_API_URL=https://herlan96-puhh.hf.space) via Bearer token.
+            #[cfg(mobile)]
+            {
+                let _ = app;
+                return Ok(());
+            }
+
+            #[cfg(desktop)]
+            {
             let (_rx, child) = app
                 .shell()
                 .sidecar("sipuhh-backend")
@@ -99,6 +110,7 @@ pub fn run() {
                     }
                 }
             });
+            } // #[cfg(desktop)]
 
             Ok(())
         })

@@ -38,6 +38,9 @@ app.config.update(
 # ── Extensions ─────────────────────────────────────────────
 jwt  = JWTManager(app)
 cors_origins = os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
+# Origin WebView aplikasi Android/iOS (Tauri v2) — agar app lapangan bisa panggil
+# API (auth Bearer). Selalu diizinkan, tak bergantung env CORS_ORIGINS.
+cors_origins += ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"]
 CORS(app, resources={r"/api/*": {"origins": cors_origins}},
      supports_credentials=True)
 
