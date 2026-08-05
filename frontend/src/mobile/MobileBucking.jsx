@@ -1,0 +1,146 @@
+import { useState } from 'react'
+import api from '../utils/api'
+import { batangFind, outboxAdd } from './store'
+import { hitungVolume, diameterRata } from './volume'
+
+const nf = (n) => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+const emptyPot = () => ({ dPangkal: '', dUjung: '', panjang: '', keterangan: '' })
+
+// Bucking lapangan: cari batang di cache, tambah potongan (volume auto), simpan ke outbox.
+export default function MobileBucking({ online, afterQueue }) {
+  const [idInduk, setIdInduk] = useState('')
+  const [batang,  setBatang]  = useState(null)
+  const [volAda,  setVolAda]  = useState(0)      // volume potongan existing (dari server bila online)
+  const [pots,    setPots]    = useState([emptyPot()])
+  const [msg,     setMsg]     = useState('')
+  const [busy,    setBusy]    = useState(false)
+
+  const cari = async () => {
+    setMsg(''); setBatang(null); setVolAda(0)
+    const b = await batangFind(idInduk)
+    if (!b) { setMsg('Batang tidak ada di cache. Sinkron dulu saat online.'); return }
+    setBatang(b)
+    if (online) {
+      try {
+        const { data } = await api.get(`/bucking/batang/${encodeURIComponent(b.id_kayu)}`)
+        const sum = (data?.potongan || data?.potongan_list || []).reduce((a, p) => a + Number(p.volume_m3 || 0), 0)
+        setVolAda(Math.round(sum * 100) / 100)
+      } catch { /* abaikan */ }
+    }
+  }
+
+  const setPot = (i, k, v) => setPots(ps => ps.map((p, j) => j === i ? { ...p, [k]: v } : p))
+  const addPot = () => setPots(ps => [...ps, emptyPot()])
+  const delPot = (i) => setPots(ps => ps.length > 1 ? ps.filter((_, j) => j !== i) : ps)
+
+  const volPot = (p) => hitungVolume(null, p.panjang, p.dPangkal, p.dUjung)
+  const totalBaru = pots.reduce((a, p) => a + volPot(p), 0)
+  const volInduk = Number(batang?.volume_m3 || 0)
+  const sisa = Math.round((volInduk - volAda - totalBaru) * 100) / 100
+  const lebih = sisa < -0.01
+
+  const simpan = async () => {
+    if (!batang) { setMsg('Cari batang induk dulu'); return }
+    const valid = pots.filter(p => volPot(p) > 0)
+    if (!valid.length) { setMsg('Isi minimal 1 potongan (diameter + panjang)'); return }
+    if (lebih) { setMsg('Total volume potongan melebihi volume induk'); return }
+    setBusy(true); setMsg('')
+    try {
+      const payload = {
+        id_batang_induk: batang.id_kayu,
+        potongan: valid.map(p => ({
+          diameter_pangkal_cm: Number(p.dPangkal) || 0,
+          diameter_ujung_cm:   Number(p.dUjung) || 0,
+          diameter_rata_cm:    diameterRata(null, p.dPangkal, p.dUjung),
+          panjang_m:           Number(p.panjang) || 0,
+          volume_m3:           volPot(p),
+          keterangan:          p.keterangan || null,
+        })),
+      }
+      await outboxAdd('bucking', payload)
+      setMsg(online ? '✓ Tersimpan, dikirim…' : '✓ Tersimpan ke antrean (offline)')
+      setBatang(null); setIdInduk(''); setPots([emptyPot()]); setVolAda(0)
+      afterQueue?.()
+    } catch (e) {
+      setMsg('Gagal simpan: ' + (e?.message || 'error'))
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div style={{ padding: 14, paddingBottom: 40 }}>
+      <h2 style={s.h}>Bucking</h2>
+      <div style={s.row}>
+        <input style={s.input} placeholder="ID / Barcode batang induk" autoCapitalize="characters"
+          value={idInduk} onChange={e => setIdInduk(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && cari()} />
+        <button style={s.btn} onClick={cari}>Cari</button>
+      </div>
+      {msg && <div style={s.msg}>{msg}</div>}
+
+      {batang && (
+        <>
+          <div style={s.card}>
+            <div style={s.bTitle}>{batang.id_kayu} · {batang.jenis}</div>
+            <div style={s.bMeta}>{batang.kelompok_jenis} · Ø{batang.diameter_rata_cm} · {batang.kode_blok}</div>
+            <div style={s.bMeta}>Status: {batang.status_baris}</div>
+            <div style={s.volRow}>
+              <span>Vol induk: <b>{nf(volInduk)}</b></span>
+              <span>Terpakai: <b>{nf(volAda)}</b></span>
+              <span style={{ color: lebih ? '#dc2626' : '#16a34a' }}>Sisa: <b>{nf(sisa)}</b></span>
+            </div>
+          </div>
+
+          {pots.map((p, i) => (
+            <div key={i} style={s.pot}>
+              <div style={s.potHead}>
+                <b>Potongan {i + 1}</b>
+                <span style={s.potVol}>{nf(volPot(p))} m³</span>
+                <button style={s.del} onClick={() => delPot(i)}>✕</button>
+              </div>
+              <div style={s.potGrid}>
+                <label style={s.lbl}>Ø Pangkal
+                  <input style={s.in2} type="number" inputMode="decimal" value={p.dPangkal} onChange={e => setPot(i, 'dPangkal', e.target.value)} /></label>
+                <label style={s.lbl}>Ø Ujung
+                  <input style={s.in2} type="number" inputMode="decimal" value={p.dUjung} onChange={e => setPot(i, 'dUjung', e.target.value)} /></label>
+                <label style={s.lbl}>Ø Rata
+                  <input style={{ ...s.in2, background: '#f1f5f9' }} value={diameterRata(null, p.dPangkal, p.dUjung) || ''} readOnly /></label>
+                <label style={s.lbl}>Panjang (m)
+                  <input style={s.in2} type="number" inputMode="decimal" value={p.panjang} onChange={e => setPot(i, 'panjang', e.target.value)} /></label>
+              </div>
+            </div>
+          ))}
+          <button style={s.addBtn} onClick={addPot}>+ Tambah Potongan</button>
+
+          <div style={s.footer}>
+            <span>Total baru: <b style={{ color: lebih ? '#dc2626' : '#0f172a' }}>{nf(totalBaru)} m³</b></span>
+            <button style={{ ...s.saveBtn, opacity: busy || lebih ? .5 : 1 }} disabled={busy || lebih} onClick={simpan}>
+              {busy ? 'Menyimpan…' : 'Simpan Bucking'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const s = {
+  h: { margin: '4px 0 12px', fontSize: 18 },
+  row: { display: 'flex', gap: 8 },
+  input: { flex: 1, padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },
+  btn: { padding: '0 18px', borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700 },
+  msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
+  card: { marginTop: 12, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12 },
+  bTitle: { fontWeight: 800, fontSize: 15 },
+  bMeta: { fontSize: 12, color: '#64748b' },
+  volRow: { display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 13 },
+  pot: { marginTop: 10, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 10 },
+  potHead: { display: 'flex', alignItems: 'center', gap: 8 },
+  potVol: { marginLeft: 'auto', fontSize: 13, color: '#0f766e', fontWeight: 700 },
+  del: { border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: 6, width: 26, height: 26 },
+  potGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 },
+  lbl: { fontSize: 11, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 3 },
+  in2: { padding: '11px', fontSize: 16, borderRadius: 8, border: '1px solid #cbd5e1' },
+  addBtn: { width: '100%', marginTop: 10, padding: 12, borderRadius: 10, border: '1px dashed #94a3b8', background: '#f8fafc', color: '#334155', fontWeight: 600 },
+  footer: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
+  saveBtn: { padding: '14px 20px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
+}

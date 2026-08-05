@@ -3,6 +3,9 @@ import MobileLogin from './MobileLogin'
 import { getUser, getToken, clearAuth } from './platform'
 import { syncAll } from './sync'
 import { outboxPendingCount } from './store'
+import MobileBucking from './MobileBucking'
+import MobileKirimPenjualan from './MobileKirimPenjualan'
+import MobilePeta from './MobilePeta'
 
 const TABS = [
   { key: 'bucking',   label: 'Bucking',    icon: '🪓' },
@@ -50,6 +53,12 @@ export default function MobileApp() {
     } finally { setSyncing(false) }
   }, [online, syncing, refreshQueue])
 
+  // Dipanggil layar setelah menaruh item ke outbox: refresh badge + kirim bila online.
+  const afterQueue = useCallback(() => {
+    refreshQueue()
+    if (online) doSync()
+  }, [online, doSync, refreshQueue])
+
   if (!user) return <MobileLogin onLogin={setUser} />
 
   return (
@@ -69,8 +78,10 @@ export default function MobileApp() {
         </div>
       </header>
 
-      <main style={S.main}>
-        <Placeholder tab={tab} />
+      <main style={{ ...S.main, ...(tab === 'peta' ? { position: 'relative' } : {}) }}>
+        {tab === 'bucking'   && <MobileBucking online={online} afterQueue={afterQueue} />}
+        {tab === 'penjualan' && <MobileKirimPenjualan online={online} afterQueue={afterQueue} />}
+        {tab === 'peta'      && <MobilePeta online={online} />}
       </main>
 
       <nav style={S.nav}>
@@ -83,15 +94,6 @@ export default function MobileApp() {
           </button>
         ))}
       </nav>
-    </div>
-  )
-}
-
-function Placeholder({ tab }) {
-  return (
-    <div style={{ padding: 24, color: '#475569' }}>
-      <h2 style={{ margin: '8px 0' }}>{TABS.find(t => t.key === tab)?.label}</h2>
-      <p style={{ fontSize: 14 }}>Layar ini akan diisi pada tahap berikutnya.</p>
     </div>
   )
 }
