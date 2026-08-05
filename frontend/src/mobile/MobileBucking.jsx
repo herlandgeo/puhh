@@ -125,9 +125,9 @@ export default function MobileBucking({ online, afterQueue }) {
 
 const s = {
   h: { margin: '4px 0 12px', fontSize: 18 },
-  row: { display: 'flex', gap: 8 },
-  input: { flex: 1, padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },
-  btn: { padding: '0 18px', borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700 },
+  row: { display: 'flex', gap: 8, width: '100%' },
+  input: { flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },
+  btn: { flexShrink: 0, whiteSpace: 'nowrap', padding: '0 18px', borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700 },
   msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
   card: { marginTop: 12, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12 },
   bTitle: { fontWeight: 800, fontSize: 15 },
