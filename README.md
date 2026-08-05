@@ -1,3 +1,13 @@
+---
+title: PUHH
+emoji: 🌲
+colorFrom: green
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # SIPUHH v2 — PT. ITCI Kartika Utama
 
 Sistem Informasi Pengelolaan Usaha Hasil Hutan  
