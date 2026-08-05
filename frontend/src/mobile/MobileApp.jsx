@@ -103,7 +103,8 @@ export default function MobileApp() {
 const S = {
   app:    { minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#f1f5f9' },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            padding: '10px 14px', background: '#16294a', color: '#fff' },
+            padding: '10px 14px', paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',
+            background: '#16294a', color: '#fff', flexShrink: 0 },
   hTitle: { fontSize: 15, fontWeight: 800 },
   hUser:  { fontSize: 11, color: '#9db4d4' },
   hStatus:{ fontSize: 11, color: '#cbd5e1' },
@@ -113,7 +114,8 @@ const S = {
   logout: { fontSize: 12, padding: '6px 8px', borderRadius: 8, border: '1px solid #33507a',
             background: 'transparent', color: '#cbd5e1' },
   main:   { flex: 1, overflowY: 'auto' },
-  nav:    { display: 'flex', borderTop: '1px solid #e2e8f0', background: '#fff' },
+  nav:    { display: 'flex', borderTop: '1px solid #e2e8f0', background: '#fff',
+            paddingBottom: 'env(safe-area-inset-bottom, 0px)', flexShrink: 0 },
   navBtn: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-            padding: '8px 0', border: 'none', background: 'transparent' },
+            padding: '10px 0', border: 'none', background: 'transparent' },
 }
