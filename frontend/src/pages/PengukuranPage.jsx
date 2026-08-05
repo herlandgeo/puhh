@@ -1776,7 +1776,7 @@ export default function PengukuranPage() {
                 onChange={e => { setFilters(f=>({...f,blok:e.target.value})); setPage(1) }}>
                 <option value="">Semua Blok RKT</option>
                 {opts.blok.map(b => (
-                  <option key={b} value={b}>{b.replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</option>
+                  <option key={b} value={b}>{b}</option>
                 ))}
               </select>
               <select className="input w-auto" value={filters.kelompok}

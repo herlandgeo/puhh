@@ -1761,7 +1761,7 @@ export default function PenjualanPage() {
   const [perPage, setPerPage]         = useState(50)
   const [loading, setLoading]         = useState(true)
   const [stats,   setStats]           = useState(null)
-  const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',sort:'tanggal_skshhk',dir:'desc'})
+  const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',sort:'tanggal_skshhk',dir:'desc'})
   const [modal,   setModal]           = useState(null) // null | 'tambah' | 'upload' | {skshhk: no}
   const [initialIds, setInitialIds]   = useState('')
   const [inputQ,  setInputQ]          = useState('')
@@ -1778,6 +1778,7 @@ export default function PenjualanPage() {
       if (filter.q)        params.set('q',        filter.q)
       if (filter.tgl_dari) params.set('tgl_dari', filter.tgl_dari)
       if (filter.tgl_ke)   params.set('tgl_ke',   filter.tgl_ke)
+      if (filter.pembeli)  params.set('pembeli',  filter.pembeli)
       const res = await api.get(`/penjualan/export-excel?${params}`, { responseType: 'blob' })
       const url  = URL.createObjectURL(res.data)
       const a    = document.createElement('a')
@@ -1796,6 +1797,7 @@ export default function PenjualanPage() {
       const params = new URLSearchParams()
       if (filter.tgl_dari) params.set('tgl_dari', filter.tgl_dari)
       if (filter.tgl_ke)   params.set('tgl_ke',   filter.tgl_ke)
+      if (filter.pembeli)  params.set('pembeli',  filter.pembeli)
       const res = await api.get(`/penjualan/daftar-kayu-bulat?${params}`, { responseType: 'blob' })
       const url  = URL.createObjectURL(res.data)
       const a    = document.createElement('a')
@@ -1950,8 +1952,18 @@ export default function PenjualanPage() {
             <div className="text-xs mb-1" style={{color:'var(--c-text2)'}}>S/d</div>
             <input type="date" className="input" value={filter.tgl_ke} onChange={e=>setFilter(f=>({...f,tgl_ke:e.target.value}))}/>
           </div>
+          <div>
+            <div className="text-xs mb-1" style={{color:'var(--c-text2)'}}>Pembeli</div>
+            <select className="input w-auto min-w-44" value={filter.pembeli}
+              onChange={e=>setFilter(f=>({...f,pembeli:e.target.value}))}>
+              <option value="">Semua Pembeli</option>
+              {(stats?.per_pembeli||[]).map(p => (
+                <option key={p.pembeli} value={p.pembeli}>{p.pembeli}</option>
+              ))}
+            </select>
+          </div>
           <button type="submit" className="btn btn-primary btn-sm self-end">Cari</button>
-          <button type="button" onClick={()=>{setFilter({q:'',tgl_dari:'',tgl_ke:'',sort:'tanggal_skshhk',dir:'desc'});setInputQ('')}}
+          <button type="button" onClick={()=>{setFilter({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',sort:'tanggal_skshhk',dir:'desc'});setInputQ('')}}
             className="btn btn-secondary btn-sm self-end">Reset</button>
         </form>
       </div>

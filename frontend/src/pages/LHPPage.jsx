@@ -17,6 +17,13 @@ const fmt  = (n,d=0)  => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFr
 const fmtV = (n)      => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
 const fmtD = (n)      => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
 
+// Daftar blok LENGKAP dari data nyata (LHP+pengukuran) — bukan hardcode.
+function useBlokOptions() {
+  const [blok, setBlok] = useState([])
+  useEffect(() => { api.get('/master/blok-terpakai').then(r => setBlok(r.data || [])).catch(() => {}) }, [])
+  return blok
+}
+
 function BadgeStatus({ val }) {
   const map = {
     AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'AKTIF' },
@@ -398,9 +405,9 @@ function ModalGeneratePengukuran({ onClose, onSuccess }) {
 // HALAMAN UTAMA LHP
 // ══════════════════════════════════════════════════════
 const KELOMPOK_JENIS = ['Meranti','RC']
-const BLOK_LIST = ['THPB-KUKAR-RKT-2024','THPB-KUKAR-RKT-2025','THPB-KUKAR-RKT-CO-2024','TPTJ-KUKAR-RKT-2024']
 
 function RekapLHPPanel() {
+  const blokOpts = useBlokOptions()
   const [rekap,        setRekap]        = useState(null)
   const [loading,      setLoading]      = useState(true)
   const [filters,      setFilters]      = useState({ no_lhp:'', blok:'', bulan:'', tgl_dari:'', tgl_sampai:'', status:'semua' })
@@ -474,7 +481,7 @@ function RekapLHPPanel() {
           <select className="input w-auto" value={filters.blok}
             onChange={e => setFilters(f=>({...f,blok:e.target.value}))}>
             <option value="">Semua Blok</option>
-            {BLOK_LIST.map(b => <option key={b} value={b}>{b.replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</option>)}
+            {blokOpts.map(b => <option key={b} value={b}>{b}</option>)}
           </select>
           <input className="input w-auto" type="month" value={filters.bulan} placeholder="Filter bulan"
             onChange={e => setFilters(f=>({...f,bulan:e.target.value}))}/>
@@ -926,6 +933,7 @@ function UploadLHPModal({ onClose, onSuccess }) {
 // PANEL STOK KAYU
 // ══════════════════════════════════════════════════════
 function StokKayuPanel() {
+  const blokOpts = useBlokOptions()
   const [data,            setData]            = useState(null)
   const [loading,         setLoading]         = useState(true)
   const [filter,          setFilter]          = useState({ blok:'', kelompok:'', kelompok_diameter:'', no_lhp:'', bulan:'', tgl_dari:'', tgl_sampai:'' })
@@ -1020,7 +1028,7 @@ function StokKayuPanel() {
             <select className="input w-auto" value={filter.blok}
               onChange={e => setFilter(f=>({...f,blok:e.target.value}))}>
               <option value="">Semua Blok</option>
-              {BLOK_LIST.map(b => <option key={b} value={b}>{b.replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</option>)}
+              {blokOpts.map(b => <option key={b} value={b}>{b}</option>)}
             </select>
           </div>
           <div>
@@ -1947,6 +1955,7 @@ function StapelLHPPanel({ canEdit }) {
 
 export default function LHPPage() {
   const { hasRole } = useAuth()
+  const blokOpts = useBlokOptions()
   const [rows,    setRows]    = useState([])
   const [pg,      setPg]      = useState({ page:1, per_page:50, total:0, total_pages:1 })
   const [perPage, setPerPage] = useState(50)
@@ -2131,7 +2140,7 @@ export default function LHPPage() {
           <select className="input w-auto" value={filter.blok}
             onChange={e => setFilter(f=>({...f,blok:e.target.value}))}>
             <option value="">Semua Blok</option>
-            {BLOK_LIST.map(b => <option key={b} value={b}>{b.replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</option>)}
+            {blokOpts.map(b => <option key={b} value={b}>{b}</option>)}
           </select>
           <select className="input w-auto" value={filter.kelompok}
             onChange={e => setFilter(f=>({...f,kelompok:e.target.value}))}>

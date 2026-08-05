@@ -466,6 +466,20 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
         nr.font = TTD_REG; nr.alignment = TTD_C
         ws.row_dimensions[r_noreg].height = 14
 
+    # ── Gambar tanda tangan (opsional, sumber sama dgn Rekap Bulanan) ──
+    # Ditempel di ruang kosong antara jabatan & nama, di blok kiri (GANISPH).
+    try:
+        from services.rekap_bulanan11_service import _sig_path
+        _sp = _sig_path()
+        if _sp:
+            from openpyxl.drawing.image import Image as _XLImage
+            _img = _XLImage(_sp)
+            _img.width, _img.height = 150, 70
+            _img.anchor = f"B{r_jabatan + 1}"
+            ws.add_image(_img)
+    except Exception:
+        pass
+
     # ── Simpan ────────────────────────────────────────────────────────
     ws.freeze_panes = ws.cell(row=7, column=1)
     ws.print_area   = f"A1:{CL(NCOL)}{tr}"

@@ -713,6 +713,22 @@ def dropdown_semua():
     })
 
 
+@bp_master.route("/blok-terpakai", methods=["GET"])
+@jwt_required()
+def blok_terpakai():
+    """Daftar kode_blok LENGKAP yang benar-benar dipakai di data (LHP + pengukuran).
+    Dipakai filter LHP/Stok/Pengukuran supaya nama blok cocok persis dengan data
+    (bukan dari m_blok_rkt yang bisa punya varian salah/tak terpakai)."""
+    rows = query("""
+        SELECT DISTINCT kode_blok FROM (
+            SELECT kode_blok FROM t_lhp_batang     WHERE kode_blok IS NOT NULL AND status_baris <> 'VOID'
+            UNION
+            SELECT kode_blok FROM t_lhc_pengukuran WHERE kode_blok IS NOT NULL
+        ) x ORDER BY kode_blok
+    """) or []
+    return jsonify([r["kode_blok"] for r in rows])
+
+
 # ─────────────────────────────────────────────────────
 # PETUGAS (Pimpinan, GANISPH, Petugas)
 # ─────────────────────────────────────────────────────
