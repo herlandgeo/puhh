@@ -24,6 +24,8 @@ import StapelPage           from './pages/StapelPage'
 import PenarikanPage        from './pages/PenarikanPage'
 import IndustriPortal       from './pages/IndustriPortal'
 import Spinner              from './components/Spinner'
+import { IS_MOBILE }        from './mobile/platform'
+import MobileApp            from './mobile/MobileApp'
 
 function DbOfflineBanner() {
   const [show, setShow] = useState(false)
@@ -152,6 +154,8 @@ function AppRoutes() {
 }
 
 export default function App() {
+  // Android (build mobile) → shell lapangan mandiri (auth Bearer, offline-first).
+  if (IS_MOBILE) return <MobileApp />
   return (
     <AuthProvider>
       <ConfirmProvider>

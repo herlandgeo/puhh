@@ -1,0 +1,98 @@
+import { useEffect, useState, useCallback } from 'react'
+import MobileLogin from './MobileLogin'
+import { getUser, getToken, clearAuth } from './platform'
+
+const TABS = [
+  { key: 'bucking',   label: 'Bucking',    icon: '🪓' },
+  { key: 'penjualan', label: 'Kirim Jual', icon: '📦' },
+  { key: 'peta',      label: 'Peta',       icon: '🗺️' },
+]
+
+export default function MobileApp() {
+  const [user, setUser]   = useState(() => (getToken() ? getUser() : null))
+  const [tab, setTab]     = useState('bucking')
+  const [online, setOnline] = useState(navigator.onLine)
+  const [queue, setQueue] = useState(0)     // jumlah antrean outbox (diisi fase sync)
+  const [syncing, setSyncing] = useState(false)
+
+  useEffect(() => {
+    const on  = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+
+  const logout = () => { clearAuth(); setUser(null) }
+
+  // Placeholder sinkron (di-wire penuh di fase SQLite+sync)
+  const doSync = useCallback(async () => {
+    if (!online || syncing) return
+    setSyncing(true)
+    try { /* sync.js flushOutbox + pullMasters — fase berikutnya */ }
+    finally { setSyncing(false) }
+  }, [online, syncing])
+
+  if (!user) return <MobileLogin onLogin={setUser} />
+
+  return (
+    <div style={S.app}>
+      <header style={S.header}>
+        <div>
+          <div style={S.hTitle}>SIPUHH Lapangan</div>
+          <div style={S.hUser}>{user.nama || user.username} · {user.role}</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ ...S.dot, background: online ? '#22c55e' : '#ef4444' }} />
+          <span style={S.hStatus}>{online ? 'Online' : 'Offline'}</span>
+          <button style={S.syncBtn} onClick={doSync} disabled={!online || syncing}>
+            {syncing ? '…' : `Sinkron${queue ? ` (${queue})` : ''}`}
+          </button>
+          <button style={S.logout} onClick={logout}>Keluar</button>
+        </div>
+      </header>
+
+      <main style={S.main}>
+        <Placeholder tab={tab} />
+      </main>
+
+      <nav style={S.nav}>
+        {TABS.map(t => (
+          <button key={t.key} onClick={() => setTab(t.key)}
+            style={{ ...S.navBtn, color: tab === t.key ? '#2d6a9f' : '#64748b',
+                     fontWeight: tab === t.key ? 700 : 500 }}>
+            <span style={{ fontSize: 22 }}>{t.icon}</span>
+            <span style={{ fontSize: 11 }}>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}
+
+function Placeholder({ tab }) {
+  return (
+    <div style={{ padding: 24, color: '#475569' }}>
+      <h2 style={{ margin: '8px 0' }}>{TABS.find(t => t.key === tab)?.label}</h2>
+      <p style={{ fontSize: 14 }}>Layar ini akan diisi pada tahap berikutnya.</p>
+    </div>
+  )
+}
+
+const S = {
+  app:    { minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#f1f5f9' },
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            padding: '10px 14px', background: '#16294a', color: '#fff' },
+  hTitle: { fontSize: 15, fontWeight: 800 },
+  hUser:  { fontSize: 11, color: '#9db4d4' },
+  hStatus:{ fontSize: 11, color: '#cbd5e1' },
+  dot:    { width: 9, height: 9, borderRadius: '50%', display: 'inline-block' },
+  syncBtn:{ fontSize: 12, padding: '6px 10px', borderRadius: 8, border: 'none',
+            background: '#2d6a9f', color: '#fff' },
+  logout: { fontSize: 12, padding: '6px 8px', borderRadius: 8, border: '1px solid #33507a',
+            background: 'transparent', color: '#cbd5e1' },
+  main:   { flex: 1, overflowY: 'auto' },
+  nav:    { display: 'flex', borderTop: '1px solid #e2e8f0', background: '#fff' },
+  navBtn: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
+            padding: '8px 0', border: 'none', background: 'transparent' },
+}

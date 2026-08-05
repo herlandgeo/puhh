@@ -25,15 +25,23 @@ api.interceptors.request.use(config => {
     config.timeout = 120000  // 2 menit untuk download file besar
   }
   const method = (config.method || 'get').toLowerCase()
+  // ── Mobile (Android): auth via Bearer token tersimpan (bukan cookie) ──
+  // Web/desktop tak menyimpan token ini → tetap pakai cookie + CSRF seperti biasa.
+  const bearer = (typeof localStorage !== 'undefined') && localStorage.getItem('sipuhh_token')
+  if (bearer) {
+    config.headers['Authorization'] = `Bearer ${bearer}`
+  }
   if (MUTATING.includes(method)) {
     if (!navigator.onLine) {
       const err = new Error('Tidak ada koneksi internet. Data tidak dapat disimpan saat offline.')
       err.isOfflineBlock = true
       return Promise.reject(err)
     }
-    // Kirim CSRF token (kosong saat belum login = endpoint publik tanpa @jwt_required)
-    const csrf = getCookie('csrf_access_token')
-    if (csrf) config.headers['X-CSRF-TOKEN'] = csrf
+    // Header Bearer sudah exempt CSRF; hanya alur cookie yang butuh CSRF token.
+    if (!bearer) {
+      const csrf = getCookie('csrf_access_token')
+      if (csrf) config.headers['X-CSRF-TOKEN'] = csrf
+    }
   }
   return config
 })
