@@ -21,7 +21,8 @@ export default function MobilePeta({ online }) {
   // init map
   useEffect(() => {
     if (mapRef.current || !elRef.current) return
-    const map = L.map(elRef.current, { center: [-0.5, 116.9], zoom: 9, zoomControl: true })
+    // zoomControl off: cegah tumpang tindih dgn bar tombol; pinch-zoom tetap jalan.
+    const map = L.map(elRef.current, { center: [-0.5, 116.9], zoom: 9, zoomControl: false })
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, attribution: '© OpenStreetMap',
     }).addTo(map)
