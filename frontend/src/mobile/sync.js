@@ -17,12 +17,7 @@ export async function pullMasters() {
   const b = await api.get('/mobile/batang-cache')
   out.batang = await batangReplaceAll(b.data?.batang || [])
 
-  try {
-    const p = await api.get('/gis/points', { params: { limit: 10000 } })
-    await gisSet('points', p.data || { points: [] })
-    out.points = p.data?.points?.length || 0
-  } catch { /* peta opsional */ }
-
+  // Titik pohon (10000) tak dipakai di peta → tak ditarik (hemat kuota).
   try {
     const l = await api.get('/gis/layers')
     await gisSet('layers', l.data?.layers || [])

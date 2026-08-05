@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { outboxAdd, metaGet } from './store'
+import { outboxAdd, metaGet, batangFind } from './store'
 
 const KENDARAAN = ['TRUCK', 'TRUCK FUSO', 'LOGGING']
 
@@ -20,6 +20,21 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
 
   const ids  = teks.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)
   const unik = [...new Set(ids)]
+
+  // Total volume dari cache batang untuk ID yang diinput.
+  const [vol, setVol] = useState({ total: 0, found: 0 })
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      let t = 0, f = 0
+      for (const id of unik) {
+        const b = await batangFind(id)
+        if (b && b.volume_m3 != null) { t += Number(b.volume_m3); f++ }
+      }
+      if (alive) setVol({ total: Math.round(t * 100) / 100, found: f })
+    })()
+    return () => { alive = false }
+  }, [teks])   // eslint-disable-line
 
   const simpan = async () => {
     if (!unik.length) { setMsg('Tempel/ketik minimal 1 ID batang'); return }
@@ -81,6 +96,12 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
         placeholder={'A1\nA2\n1907A01ITCI0000000000797541'} />
 
       <div style={s.count}>{unik.length} ID unik{ids.length !== unik.length ? ` (${ids.length - unik.length} duplikat diabaikan)` : ''}</div>
+      {unik.length > 0 && (
+        <div style={s.vol}>
+          Total volume: <b>{vol.total.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m³</b>
+          {' '}<span style={{ color: '#94a3b8', fontWeight: 400 }}>({vol.found}/{unik.length} batang di cache{vol.found < unik.length ? ' — sisanya potongan/belum sinkron' : ''})</span>
+        </div>
+      )}
       {msg && <div style={s.msg}>{msg}</div>}
 
       <button style={{ ...s.saveBtn, opacity: busy || !unik.length ? .5 : 1 }} disabled={busy || !unik.length} onClick={simpan}>
@@ -100,6 +121,7 @@ const s = {
   chip: { flex: 1, minWidth: 90, padding: '12px 8px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: 13 },
   chipOn: { background: '#2d6a9f', color: '#fff', borderColor: '#2d6a9f' },
   count: { marginTop: 8, fontSize: 13, color: '#0f766e', fontWeight: 700 },
+  vol: { marginTop: 4, fontSize: 13, color: '#0f172a' },
   msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
   saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
 }

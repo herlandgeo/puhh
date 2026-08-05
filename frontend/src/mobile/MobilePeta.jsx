@@ -4,8 +4,6 @@ import 'leaflet/dist/leaflet.css'
 import { gisGet, metaGet } from './store'
 import { pullMasters } from './sync'
 
-const STATUS_COLOR = { lhc: '#64748b', ukur: '#f59e0b', lhp: '#2563eb', dijual: '#dc2626' }
-
 // Peta lapangan: tile OSM (online, ter-cache), overlay GeoJSON proyek (cache lokal),
 // marker posisi GPS. GPS pakai navigator.geolocation (didukung Android WebView).
 export default function MobilePeta({ online }) {
@@ -14,7 +12,9 @@ export default function MobilePeta({ online }) {
   const gpsRef  = useRef(null)     // {marker, circle}
   const dataRef = useRef(null)     // layer group data proyek
   const watchRef = useRef(null)
-  const [follow, setFollow] = useState(true)
+  const followRef = useRef(false)
+  const [follow, setFollow] = useState(false)   // default bebas → peta bisa digeser
+  useEffect(() => { followRef.current = follow }, [follow])
   const [info,   setInfo]   = useState('')
   const [busy,   setBusy]   = useState(false)
 
@@ -34,22 +34,12 @@ export default function MobilePeta({ online }) {
     // eslint-disable-next-line
   }, [])
 
-  const loadCache = async () => {
+  const loadCache = async (fit = true) => {
     const map = mapRef.current; if (!map) return
     dataRef.current.clearLayers()
-    let n = 0, bounds = []
+    let nl = 0, bounds = []
 
-    const pts = await gisGet('points')
-    ;(pts?.geojson?.points || []).forEach(p => {
-      if (p.lat == null || p.lng == null) return
-      L.circleMarker([p.lat, p.lng], {
-        radius: 4, color: STATUS_COLOR[p.status_gis] || '#334155',
-        fillColor: STATUS_COLOR[p.status_gis] || '#334155', fillOpacity: .85, weight: 1,
-      }).bindPopup(`<b>${p.no_pohon || ''}</b><br>${p.jenis || ''}<br>${p.kode_blok || ''} · ${p.volume ?? ''} m³`)
-        .addTo(dataRef.current)
-      bounds.push([p.lat, p.lng]); n++
-    })
-
+    // Hanya layer GeoJSON (batas petak/blok). Titik pohon (10000) tak ditampilkan.
     const layers = await gisGet('layers')
     ;(layers?.geojson || []).forEach(lyr => {
       try {
@@ -59,12 +49,13 @@ export default function MobilePeta({ online }) {
           style: { color: style.color || '#7c3aed', weight: style.weight || 2, fillOpacity: style.fillOpacity ?? .1 },
         }).addTo(dataRef.current)
         gl.eachLayer(l => { try { l.getBounds && bounds.push(...boundsToArr(l.getBounds())) } catch {} })
+        nl++
       } catch { /* skip layer rusak */ }
     })
 
     const last = await metaGet('last_pull')
-    setInfo(`${n} titik${last ? ` · sinkron ${new Date(last).toLocaleString('id-ID')}` : ' · belum diunduh'}`)
-    if (bounds.length) { try { map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 }) } catch {} }
+    setInfo(`${nl} layer petak${last ? ` · sinkron ${new Date(last).toLocaleString('id-ID')}` : ' · belum diunduh'}`)
+    if (fit && bounds.length) { try { map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 }) } catch {} }
   }
 
   const startGps = () => {
@@ -82,7 +73,7 @@ export default function MobilePeta({ online }) {
           gpsRef.current.marker.setLatLng(ll)
           gpsRef.current.circle.setLatLng(ll).setRadius(accuracy || 20)
         }
-        if (follow) map.setView(ll, Math.max(map.getZoom(), 16))
+        if (followRef.current) map.setView(ll, Math.max(map.getZoom(), 16))
       },
       err => setInfo(i => i + ' · GPS: ' + err.message),
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 },
@@ -112,6 +103,10 @@ export default function MobilePeta({ online }) {
         </button>
         <button style={ov.btn} onClick={keGps}>Ke GPS</button>
       </div>
+      <div style={ov.zoom}>
+        <button style={ov.zoomBtn} onClick={() => mapRef.current?.zoomIn()}>+</button>
+        <button style={ov.zoomBtn} onClick={() => mapRef.current?.zoomOut()}>−</button>
+      </div>
       {info && <div style={ov.info}>{info}</div>}
     </div>
   )
@@ -123,4 +118,6 @@ const ov = {
   bar:  { position: 'absolute', top: 8, left: 8, right: 8, zIndex: 500, display: 'flex', gap: 6, flexWrap: 'wrap' },
   btn:  { padding: '8px 12px', borderRadius: 8, border: 'none', background: '#16294a', color: '#fff', fontSize: 13, fontWeight: 600, boxShadow: '0 1px 4px rgba(0,0,0,.3)' },
   info: { position: 'absolute', bottom: 8, left: 8, right: 8, zIndex: 500, background: 'rgba(15,32,56,.85)', color: '#fff', padding: '6px 10px', borderRadius: 8, fontSize: 12 },
+  zoom: { position: 'absolute', right: 10, bottom: 56, zIndex: 500, display: 'flex', flexDirection: 'column', gap: 6 },
+  zoomBtn: { width: 46, height: 46, borderRadius: 10, border: 'none', background: '#16294a', color: '#fff', fontSize: 24, fontWeight: 700, boxShadow: '0 1px 4px rgba(0,0,0,.4)', lineHeight: 1 },
 }
