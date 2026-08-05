@@ -20,6 +20,15 @@ $env:NDK_HOME = "C:\Android\Sdk\ndk\28.2.13676358"
 $env:ANDROID_HOME = "C:\Android\Sdk"
 ```
 
+### ⚠️ WAJIB: aktifkan Windows Developer Mode
+
+Build Android menaruh `.so` ke `jniLibs` lewat **symbolic link**. Tanpa izin ini build
+GAGAL: *"Creation symbolic link is not allowed for this system"*. Aktifkan sekali:
+
+**Settings → Privacy & security → For developers → Developer Mode = ON** (lalu restart terminal).
+Alternatif: jalankan terminal **as Administrator**.
+
+
 ## Sekali: init project Android
 
 ```bash
