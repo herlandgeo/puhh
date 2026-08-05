@@ -1,15 +1,24 @@
-import { useState } from 'react'
-import { outboxAdd } from './store'
+import { useEffect, useState } from 'react'
+import { outboxAdd, metaGet } from './store'
 
-// Kirim penjualan (tidak langsung masuk): kumpulkan ID batang -> antre jadi batch
-// PENDING di QR & Scan (POST /api/qr/batch-pending saat sinkron).
+const KENDARAAN = ['TRUCK', 'TRUCK FUSO', 'LOGGING']
+
+// Kirim penjualan (tidak langsung masuk): kumpulkan ID batang + identitas angkut ->
+// antre jadi batch PENDING di QR & Scan (POST /api/qr/batch-pending saat sinkron).
 export default function MobileKirimPenjualan({ online, afterQueue }) {
-  const [teks, setTeks] = useState('')
-  const [nama, setNama] = useState('')
+  const [teks, setTeks]   = useState('')
+  const [nama, setNama]   = useState('')
+  const [pembeli, setPembeli]     = useState('')
+  const [pembeliList, setPembeliList] = useState([])
+  const [tujuan, setTujuan]       = useState('')
+  const [alat, setAlat]           = useState('')
+  const [kendaraan, setKendaraan] = useState('')
   const [msg,  setMsg]  = useState('')
   const [busy, setBusy] = useState(false)
 
-  const ids = teks.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)
+  useEffect(() => { metaGet('pembeli').then(l => setPembeliList(l || [])).catch(() => {}) }, [])
+
+  const ids  = teks.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)
   const unik = [...new Set(ids)]
 
   const simpan = async () => {
@@ -17,9 +26,17 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
     setBusy(true); setMsg('')
     try {
       const namaBatch = nama.trim() || `Lapangan ${new Date().toLocaleString('id-ID')}`
-      await outboxAdd('penjualan', { ids: unik, nama: namaBatch, keterangan: 'via app lapangan' })
+      await outboxAdd('penjualan', {
+        ids: unik,
+        nama: namaBatch,
+        pembeli: pembeli.trim() || null,
+        tujuan: tujuan.trim() || null,
+        alat_angkut: alat.trim() || null,
+        jenis_kendaraan: kendaraan || null,
+        keterangan: 'via app lapangan',
+      })
       setMsg(online ? '✓ Tersimpan, dikirim ke Pending…' : '✓ Tersimpan ke antrean (offline)')
-      setTeks(''); setNama('')
+      setTeks(''); setNama(''); setTujuan(''); setAlat(''); setKendaraan(''); setPembeli('')
       afterQueue?.()
     } catch (e) {
       setMsg('Gagal simpan: ' + (e?.message || 'error'))
@@ -36,8 +53,31 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       <input style={s.input} value={nama} onChange={e => setNama(e.target.value)}
         placeholder="mis. Petak 12 blok CO-2025" />
 
+      <label style={s.lbl}>Pembeli</label>
+      <input style={s.input} list="pembeli-list" value={pembeli}
+        onChange={e => setPembeli(e.target.value)} placeholder="Pilih / ketik pembeli" />
+      <datalist id="pembeli-list">
+        {pembeliList.map(p => <option key={p} value={p} />)}
+      </datalist>
+
+      <label style={s.lbl}>Tujuan</label>
+      <input style={s.input} value={tujuan} onChange={e => setTujuan(e.target.value)}
+        placeholder="mis. Industri KM 41 / TPK Antasari" />
+
+      <label style={s.lbl}>Identitas Alat Angkut</label>
+      <input style={s.input} value={alat} onChange={e => setAlat(e.target.value)}
+        placeholder="No. polisi / nama alat angkut" autoCapitalize="characters" />
+
+      <label style={s.lbl}>Jenis Kendaraan</label>
+      <div style={s.chips}>
+        {KENDARAAN.map(k => (
+          <button key={k} type="button" onClick={() => setKendaraan(kendaraan === k ? '' : k)}
+            style={{ ...s.chip, ...(kendaraan === k ? s.chipOn : {}) }}>{k}</button>
+        ))}
+      </div>
+
       <label style={s.lbl}>ID / Barcode batang (pisah spasi / baris / koma)</label>
-      <textarea style={s.area} rows={8} value={teks} onChange={e => setTeks(e.target.value)}
+      <textarea style={s.area} rows={7} value={teks} onChange={e => setTeks(e.target.value)}
         placeholder={'A1\nA2\n1907A01ITCI0000000000797541'} />
 
       <div style={s.count}>{unik.length} ID unik{ids.length !== unik.length ? ` (${ids.length - unik.length} duplikat diabaikan)` : ''}</div>
@@ -56,6 +96,9 @@ const s = {
   lbl: { display: 'block', fontSize: 12, color: '#475569', margin: '10px 0 4px', fontWeight: 600 },
   input: { width: '100%', boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },
   area: { width: '100%', boxSizing: 'border-box', padding: '12px', fontSize: 15, fontFamily: 'monospace', borderRadius: 10, border: '1px solid #cbd5e1' },
+  chips: { display: 'flex', gap: 8, flexWrap: 'wrap' },
+  chip: { flex: 1, minWidth: 90, padding: '12px 8px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: 13 },
+  chipOn: { background: '#2d6a9f', color: '#fff', borderColor: '#2d6a9f' },
   count: { marginTop: 8, fontSize: 13, color: '#0f766e', fontWeight: 700 },
   msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
   saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },

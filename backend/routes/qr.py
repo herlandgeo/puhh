@@ -359,12 +359,18 @@ def simpan_batch_pending():
         return jsonify({"error": "Daftar ID tidak boleh kosong"}), 400
     nama = (d.get('nama') or '').strip() or f"Batch {datetime.datetime.now().strftime('%d/%m/%Y %H:%M')}"
     ket  = d.get('keterangan', '')
+    pembeli    = (d.get('pembeli') or '').strip() or None
+    tujuan     = (d.get('tujuan') or '').strip() or None
+    alat       = (d.get('alat_angkut') or '').strip() or None
+    kendaraan  = (d.get('jenis_kendaraan') or '').strip() or None
 
     row = execute_returning("""
-        INSERT INTO t_qr_batch (nama, ids_kayu, status, created_by, keterangan)
-        VALUES (%s, %s, 'PENDING', %s, %s)
-        RETURNING id, nama, ids_kayu, status, created_at
-    """, (nama, ids, uid, ket))
+        INSERT INTO t_qr_batch (nama, ids_kayu, status, created_by, keterangan,
+                                pembeli, tujuan, alat_angkut, jenis_kendaraan)
+        VALUES (%s, %s, 'PENDING', %s, %s, %s, %s, %s, %s)
+        RETURNING id, nama, ids_kayu, status, created_at,
+                  pembeli, tujuan, alat_angkut, jenis_kendaraan
+    """, (nama, ids, uid, ket, pembeli, tujuan, alat, kendaraan))
     return jsonify({"ok": True, "batch": dict(row)}), 201
 
 
@@ -376,6 +382,7 @@ def list_batch_pending():
     rows = query("""
         SELECT b.id, b.nama, b.ids_kayu, b.status, b.keterangan,
                b.created_at, b.sent_at,
+               b.pembeli, b.tujuan, b.alat_angkut, b.jenis_kendaraan,
                u.nama AS created_by_nama,
                array_length(b.ids_kayu, 1) AS jumlah
         FROM t_qr_batch b

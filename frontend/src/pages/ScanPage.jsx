@@ -378,6 +378,14 @@ function PanelPending({ onRefresh, refreshSignal }) {
               <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>
                 {b.jumlah} ID · {fmtTgl(b.created_at)} · oleh {b.created_by_nama||'-'}
               </div>
+              {(b.pembeli || b.tujuan || b.alat_angkut || b.jenis_kendaraan) && (
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {b.pembeli && <span className="badge badge-blue text-[10px]">🧑 {b.pembeli}</span>}
+                  {b.tujuan && <span className="badge text-[10px]">📍 {b.tujuan}</span>}
+                  {b.jenis_kendaraan && <span className="badge badge-teal text-[10px]">🚚 {b.jenis_kendaraan}</span>}
+                  {b.alat_angkut && <span className="badge text-[10px]">{b.alat_angkut}</span>}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               <span className="text-xs px-2 py-0.5 rounded-full font-bold"

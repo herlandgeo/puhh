@@ -29,6 +29,13 @@ export async function pullMasters() {
     out.layers = (l.data?.layers || []).length
   } catch { /* opsional */ }
 
+  try {
+    const d = await api.get('/master/dropdown')
+    const pembeli = (d.data?.pembeli || []).map(p => p.label).filter(Boolean)
+    await metaSet('pembeli', pembeli)
+    out.pembeli = pembeli.length
+  } catch { /* opsional */ }
+
   await metaSet('last_pull', new Date().toISOString())
   return out
 }
