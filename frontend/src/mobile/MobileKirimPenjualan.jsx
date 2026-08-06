@@ -57,13 +57,21 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   const startEdit = (b) => setEdit({
     nama: b.nama || '', pembeli: b.pembeli || '', tujuan: b.tujuan || '',
     alat_angkut: b.alat_angkut || '', jenis_kendaraan: b.jenis_kendaraan || '',
+    ids: (b.ids_kayu || []).join('\n'),
   })
   const saveEdit = async () => {
+    const arr = [...new Set((edit.ids || '').split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean))]
+    if (!arr.length) { alert('ID batang tidak boleh kosong'); return }
     setDBusy(true)
     try {
-      await api.put(`/qr/batch-pending/${detail.id}`, edit)
+      const payload = {
+        nama: edit.nama, pembeli: edit.pembeli, tujuan: edit.tujuan,
+        alat_angkut: edit.alat_angkut, jenis_kendaraan: edit.jenis_kendaraan, ids: arr,
+      }
+      await api.put(`/qr/batch-pending/${detail.id}`, payload)
       await loadPending()
-      setDetail(d => ({ ...d, ...edit })); setEdit(null)
+      setDetail(d => ({ ...d, ...payload, ids_kayu: arr })); setEdit(null)
+      setDVol(await sumVol(arr))
     } catch (e) { alert('Gagal simpan: ' + (e?.response?.data?.error || e.message)) }
     finally { setDBusy(false) }
   }
@@ -213,6 +221,10 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
                   <button key={k} type="button" onClick={() => setEdit(v => ({ ...v, jenis_kendaraan: v.jenis_kendaraan === k ? '' : k }))}
                     style={{ ...s.chip, ...(edit.jenis_kendaraan === k ? s.chipOn : {}) }}>{k}</button>
                 ))}</div>
+                <label style={s.lbl}>ID / Barcode Batang (pisah spasi / baris / koma)</label>
+                <textarea style={s.area} rows={5} value={edit.ids}
+                  onChange={e => setEdit(v => ({ ...v, ids: e.target.value }))} />
+                <div style={s.count}>{[...new Set((edit.ids || '').split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean))].length} ID unik</div>
                 <div style={s.mBtns}>
                   <button style={s.mEdit} onClick={saveEdit} disabled={dBusy}>{dBusy ? 'Menyimpan…' : '✓ Simpan'}</button>
                   <button style={s.mClose} onClick={() => setEdit(null)}>Batal</button>
