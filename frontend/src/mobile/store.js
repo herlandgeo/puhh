@@ -82,6 +82,9 @@ export async function outboxPendingCount() {
   const all = await outboxAll()
   return all.filter(o => o.status !== 'SENT').length
 }
+export function outboxRemove(local_id) {
+  return tx('outbox', 'readwrite', s => reqP(s.delete(local_id)))
+}
 export function outboxUpdate(local_id, patch) {
   return tx('outbox', 'readwrite', async s => {
     const r = await reqP(s.get(local_id)); if (r) { Object.assign(r, patch); s.put(r) }

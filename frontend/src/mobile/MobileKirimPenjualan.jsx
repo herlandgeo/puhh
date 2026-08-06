@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../utils/api'
-import { outboxAdd, metaGet, batangFind } from './store'
+import { outboxAdd, metaGet, batangFind, outboxAll, outboxRemove, outboxUpdate } from './store'
 
 const KENDARAAN = ['TRUCK', 'TRUCK FUSO', 'LOGGING']
 
@@ -19,8 +19,24 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
 
   const [pending, setPending] = useState([])
   const loadPending = async () => {
-    try { const { data } = await api.get('/qr/batch-pending', { silent: true }); setPending(data || []) }
-    catch { /* offline / gagal → biarkan */ }
+    // Lokal (outbox belum terkirim) — tampil walau offline.
+    let lokal = []
+    try {
+      lokal = (await outboxAll())
+        .filter(o => o.kind === 'penjualan' && o.status !== 'SENT')
+        .map(o => ({
+          _local: true, local_id: o.local_id, status: o.status,
+          nama: o.payload?.nama, ids_kayu: o.payload?.ids || [],
+          pembeli: o.payload?.pembeli, tujuan: o.payload?.tujuan,
+          alat_angkut: o.payload?.alat_angkut, jenis_kendaraan: o.payload?.jenis_kendaraan,
+          created_at: o.created_at,
+        }))
+    } catch { /* ignore */ }
+    // Server (sudah tersinkron, status PENDING)
+    let srv = []
+    try { const { data } = await api.get('/qr/batch-pending', { silent: true }); srv = data || [] }
+    catch { /* offline → hanya lokal */ }
+    setPending([...lokal, ...srv])
   }
   useEffect(() => {
     metaGet('pembeli').then(l => setPembeliList(l || [])).catch(() => {})
@@ -50,8 +66,11 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   const delBatch = async (b) => {
     if (!window.confirm(`Hapus batch "${b.nama}" (${(b.ids_kayu || []).length} batang)?`)) return
     setDBusy(true)
-    try { await api.delete(`/qr/batch-pending/${b.id}`); setDetail(null); await loadPending() }
-    catch (e) { alert('Gagal hapus: ' + (e?.response?.data?.error || e.message)) }
+    try {
+      if (b._local) await outboxRemove(b.local_id)
+      else await api.delete(`/qr/batch-pending/${b.id}`)
+      setDetail(null); await loadPending()
+    } catch (e) { alert('Gagal hapus: ' + (e?.response?.data?.error || e.message)) }
     finally { setDBusy(false) }
   }
   const startEdit = (b) => setEdit({
@@ -64,13 +83,17 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
     if (!arr.length) { alert('ID batang tidak boleh kosong'); return }
     setDBusy(true)
     try {
-      const payload = {
-        nama: edit.nama, pembeli: edit.pembeli, tujuan: edit.tujuan,
-        alat_angkut: edit.alat_angkut, jenis_kendaraan: edit.jenis_kendaraan, ids: arr,
+      const fields = {
+        nama: edit.nama, pembeli: edit.pembeli || null, tujuan: edit.tujuan || null,
+        alat_angkut: edit.alat_angkut || null, jenis_kendaraan: edit.jenis_kendaraan || null,
       }
-      await api.put(`/qr/batch-pending/${detail.id}`, payload)
+      if (detail._local) {
+        await outboxUpdate(detail.local_id, { payload: { ...fields, ids: arr, keterangan: 'via app lapangan' } })
+      } else {
+        await api.put(`/qr/batch-pending/${detail.id}`, { ...fields, ids: arr })
+      }
       await loadPending()
-      setDetail(d => ({ ...d, ...payload, ids_kayu: arr })); setEdit(null)
+      setDetail(d => ({ ...d, ...fields, ids_kayu: arr })); setEdit(null)
       setDVol(await sumVol(arr))
     } catch (e) { alert('Gagal simpan: ' + (e?.response?.data?.error || e.message)) }
     finally { setDBusy(false) }
@@ -109,7 +132,8 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       setMsg((online ? '✓ Tersimpan, dikirim ke Pending…' : '✓ Tersimpan ke antrean (offline)') + (dupCount ? ` (${dupCount} ID sudah pending, dilewati)` : ''))
       setTeks(''); setNama(''); setTujuan(''); setAlat(''); setKendaraan(''); setPembeli('')
       afterQueue?.()
-      setTimeout(loadPending, 2500)   // setelah sinkron, muat ulang daftar pending
+      loadPending()                    // langsung tampil (lokal) walau offline
+      setTimeout(loadPending, 2500)    // muat ulang setelah sinkron (jadi server PENDING)
     } catch (e) {
       setMsg('Gagal simpan: ' + (e?.message || 'error'))
     } finally { setBusy(false) }
@@ -173,12 +197,16 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       {pending.length === 0
         ? <div style={s.pEmpty}>Belum ada batch pending. Yang sudah masuk penjualan otomatis hilang dari daftar.</div>
         : pending.map((b, i) => (
-          <div key={b.id} style={s.pItem} onClick={() => openDetail(b)}>
-            <div style={s.pNum}>{i + 1}</div>
+          <div key={b._local ? `L${b.local_id}` : b.id} style={s.pItem} onClick={() => openDetail(b)}>
+            <div style={{ ...s.pNum, background: b._local ? '#d97706' : '#2d6a9f' }}>{i + 1}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={s.pName}>{b.nama}</div>
               <div style={s.pMeta}>{(b.ids_kayu || []).length} batang{b.pembeli ? ` · ${b.pembeli}` : ''}{b.jenis_kendaraan ? ` · ${b.jenis_kendaraan}` : ''}</div>
-              <div style={s.pMeta}>{b.created_at ? new Date(b.created_at).toLocaleString('id-ID') : ''}</div>
+              <div style={s.pMeta}>
+                {b._local
+                  ? <span style={s.badgeLocal}>{b.status === 'ERROR' ? '⚠ gagal kirim' : '⏳ antre (belum sinkron)'}</span>
+                  : (b.created_at ? new Date(b.created_at).toLocaleString('id-ID') : '')}
+              </div>
             </div>
             <div style={s.pChev}>›</div>
           </div>
@@ -257,6 +285,7 @@ const s = {
   pName: { fontWeight: 700, fontSize: 14, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   pMeta: { fontSize: 12, color: '#64748b' },
   pChev: { flexShrink: 0, alignSelf: 'center', color: '#94a3b8', fontSize: 24, fontWeight: 700 },
+  badgeLocal: { display: 'inline-block', background: '#fef3c7', color: '#92400e', borderRadius: 6, padding: '1px 6px', fontSize: 11, fontWeight: 700 },
   dup: { marginTop: 6, padding: '8px 10px', background: '#fef3c7', color: '#92400e', borderRadius: 8, fontSize: 13 },
   ov: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 'calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)', boxSizing: 'border-box' },

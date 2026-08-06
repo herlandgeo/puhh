@@ -12,6 +12,7 @@ export default function MobileBucking({ online, afterQueue }) {
   const [batang,  setBatang]  = useState(null)
   const [volAda,  setVolAda]  = useState(0)      // volume potongan existing (dari server bila online)
   const [pots,    setPots]    = useState([emptyPot()])
+  const [tgl,     setTgl]     = useState(new Date().toISOString().slice(0, 10))
   const [msg,     setMsg]     = useState('')
   const [busy,    setBusy]    = useState(false)
 
@@ -54,6 +55,7 @@ export default function MobileBucking({ online, afterQueue }) {
           diameter_rata_cm:    diameterRata(null, p.dPangkal, p.dUjung),
           panjang_m:           Number(p.panjang) || 0,
           volume_m3:           volPot(p),
+          tanggal_bucking:     tgl || null,
           keterangan:          p.keterangan || null,
         })),
       }
@@ -90,6 +92,10 @@ export default function MobileBucking({ online, afterQueue }) {
               <span style={{ color: lebih ? '#dc2626' : '#16a34a' }}>Sisa: <b>{nf(sisa)}</b></span>
             </div>
           </div>
+
+          <label style={s.dateLbl}>Tanggal Bucking
+            <input style={s.dateInput} type="date" value={tgl} onChange={e => setTgl(e.target.value)} />
+          </label>
 
           {pots.map((p, i) => (
             <div key={i} style={s.pot}>
@@ -131,6 +137,8 @@ const s = {
   btn: { flexShrink: 0, whiteSpace: 'nowrap', padding: '0 18px', borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700 },
   msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
   card: { marginTop: 12, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12 },
+  dateLbl: { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, fontSize: 12, color: '#475569', fontWeight: 600 },
+  dateInput: { padding: '12px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1', boxSizing: 'border-box' },
   bTitle: { fontWeight: 800, fontSize: 15 },
   bMeta: { fontSize: 12, color: '#64748b' },
   volRow: { display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 13 },
