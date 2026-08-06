@@ -22,8 +22,8 @@ def batang_cache():
     """
     rows = query("""
         SELECT id_kayu, id_barcode, kelompok_jenis, jenis,
-               diameter_rata_cm, panjang_m, volume_m3,
-               kode_blok, no_lhp, status_baris
+               diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
+               panjang_m, volume_m3, kode_blok, no_lhp, status_baris
         FROM t_lhp_batang
         WHERE status_baris IN ('AKTIF', 'DIBUCKING')
         ORDER BY id_kayu

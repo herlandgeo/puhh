@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import api from '../utils/api'
 import { outboxAdd, metaGet, batangFind } from './store'
 
 const KENDARAAN = ['TRUCK', 'TRUCK FUSO', 'LOGGING']
@@ -16,7 +17,15 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   const [msg,  setMsg]  = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { metaGet('pembeli').then(l => setPembeliList(l || [])).catch(() => {}) }, [])
+  const [pending, setPending] = useState([])
+  const loadPending = async () => {
+    try { const { data } = await api.get('/qr/batch-pending', { silent: true }); setPending(data || []) }
+    catch { /* offline / gagal → biarkan */ }
+  }
+  useEffect(() => {
+    metaGet('pembeli').then(l => setPembeliList(l || [])).catch(() => {})
+    loadPending()
+  }, [])
 
   const ids  = teks.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)
   const unik = [...new Set(ids)]
@@ -53,6 +62,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       setMsg(online ? '✓ Tersimpan, dikirim ke Pending…' : '✓ Tersimpan ke antrean (offline)')
       setTeks(''); setNama(''); setTujuan(''); setAlat(''); setKendaraan(''); setPembeli('')
       afterQueue?.()
+      setTimeout(loadPending, 2500)   // setelah sinkron, muat ulang daftar pending
     } catch (e) {
       setMsg('Gagal simpan: ' + (e?.message || 'error'))
     } finally { setBusy(false) }
@@ -107,6 +117,23 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       <button style={{ ...s.saveBtn, opacity: busy || !unik.length ? .5 : 1 }} disabled={busy || !unik.length} onClick={simpan}>
         {busy ? 'Menyimpan…' : 'Simpan ke Pending'}
       </button>
+
+      <div style={s.pHead}>
+        <span>Batch Pending ({pending.length})</span>
+        <button type="button" style={s.refresh} onClick={loadPending}>↻ Muat</button>
+      </div>
+      {pending.length === 0
+        ? <div style={s.pEmpty}>Belum ada batch pending. Yang sudah masuk penjualan otomatis hilang dari daftar.</div>
+        : pending.map((b, i) => (
+          <div key={b.id} style={s.pItem}>
+            <div style={s.pNum}>{i + 1}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={s.pName}>{b.nama}</div>
+              <div style={s.pMeta}>{b.jumlah} ID{b.pembeli ? ` · ${b.pembeli}` : ''}{b.jenis_kendaraan ? ` · ${b.jenis_kendaraan}` : ''}</div>
+              <div style={s.pMeta}>{b.created_at ? new Date(b.created_at).toLocaleString('id-ID') : ''}</div>
+            </div>
+          </div>
+        ))}
     </div>
   )
 }
@@ -122,6 +149,13 @@ const s = {
   chipOn: { background: '#2d6a9f', color: '#fff', borderColor: '#2d6a9f' },
   count: { marginTop: 8, fontSize: 13, color: '#0f766e', fontWeight: 700 },
   vol: { marginTop: 4, fontSize: 13, color: '#0f172a' },
+  pHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '20px 0 8px', fontSize: 14, fontWeight: 800, color: '#1e293b' },
+  refresh: { fontSize: 12, padding: '5px 10px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155' },
+  pEmpty: { fontSize: 12, color: '#94a3b8', padding: '8px 2px' },
+  pItem: { display: 'flex', gap: 10, alignItems: 'flex-start', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, marginBottom: 8 },
+  pNum: { flexShrink: 0, width: 26, height: 26, borderRadius: '50%', background: '#2d6a9f', color: '#fff', fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  pName: { fontWeight: 700, fontSize: 14, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  pMeta: { fontSize: 12, color: '#64748b' },
   msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
   saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
 }

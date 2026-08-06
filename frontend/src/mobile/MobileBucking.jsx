@@ -81,7 +81,8 @@ export default function MobileBucking({ online, afterQueue }) {
         <>
           <div style={s.card}>
             <div style={s.bTitle}>{batang.id_kayu} · {batang.jenis}</div>
-            <div style={s.bMeta}>{batang.kelompok_jenis} · Ø{batang.diameter_rata_cm} · {batang.kode_blok}</div>
+            <div style={s.bMeta}>{batang.kelompok_jenis} · Ø rata {batang.diameter_rata_cm}</div>
+            <div style={s.bMeta}>Panjang: {batang.panjang_m} m · Ø Pangkal: {batang.diameter_pangkal_cm} · Ø Ujung: {batang.diameter_ujung_cm}</div>
             <div style={s.bMeta}>Status: {batang.status_baris}</div>
             <div style={s.volRow}>
               <span>Vol induk: <b>{nf(volInduk)}</b></span>
