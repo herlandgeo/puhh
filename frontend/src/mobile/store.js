@@ -63,6 +63,24 @@ export async function batangFind(idOrBarcode) {
     cur.onerror = () => rej(cur.error)
   }))
 }
+// Volume + jumlah potongan AKTIF milik satu induk (dari cache).
+export function potonganByInduk(id_induk) {
+  const key = String(id_induk || '').toUpperCase()
+  return tx('batang', 'readonly', s => new Promise((res, rej) => {
+    const cur = s.openCursor(); let total = 0, count = 0
+    cur.onsuccess = () => {
+      const c = cur.result
+      if (!c) return res({ total: Math.round(total * 100) / 100, count })
+      const v = c.value
+      if (v.status_baris === 'POTONGAN' && String(v.id_induk || '').toUpperCase() === key) {
+        total += Number(v.volume_m3 || 0); count++
+      }
+      c.continue()
+    }
+    cur.onerror = () => rej(cur.error)
+  }))
+}
+
 export function batangSetStatus(id_kayu, status) {
   return tx('batang', 'readwrite', async s => {
     const r = await reqP(s.get(id_kayu)); if (r) { r.status_baris = status; s.put(r) }

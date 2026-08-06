@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../utils/api'
-import { outboxAdd, metaGet, batangFind, outboxAll, outboxRemove, outboxUpdate } from './store'
+import { outboxAdd, metaGet, batangFind, potonganByInduk, outboxAll, outboxRemove, outboxUpdate } from './store'
 
 const KENDARAAN = ['TRUCK', 'TRUCK FUSO', 'LOGGING']
 
@@ -107,7 +107,9 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       let t = 0, f = 0
       for (const id of unik) {
         const b = await batangFind(id)
-        if (b && b.volume_m3 != null) { t += Number(b.volume_m3); f++ }
+        if (!b) continue
+        if (b.status_baris === 'DIBUCKING') { const pc = await potonganByInduk(b.id_kayu); t += pc.total; f++ }
+        else if (b.volume_m3 != null) { t += Number(b.volume_m3); f++ }
       }
       if (alive) setVol({ total: Math.round(t * 100) / 100, found: f })
     })()

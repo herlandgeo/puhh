@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import api from '../utils/api'
-import { batangFind, outboxAdd } from './store'
+import { batangFind, outboxAdd, potonganByInduk } from './store'
 import { hitungVolume, diameterRata } from './volume'
 
 const nf = (n) => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
@@ -20,13 +20,23 @@ export default function MobileBucking({ online, afterQueue }) {
     setMsg(''); setBatang(null); setVolAda(0)
     const b = await batangFind(idInduk)
     if (!b) { setMsg('Batang tidak ada di cache. Sinkron dulu saat online.'); return }
+    if (b.status_baris === 'POTONGAN') {
+      setMsg('ID ini adalah potongan bucking, bukan batang utuh. Masukkan ID batang induk.'); return
+    }
     setBatang(b)
+    // Volume potongan yang sudah ada — dari cache (offline), di-override server bila online.
+    const pc = await potonganByInduk(b.id_kayu)
+    let va = pc.total
     if (online) {
       try {
         const { data } = await api.get(`/bucking/batang/${encodeURIComponent(b.id_kayu)}`)
         const sum = (data?.potongan || data?.potongan_list || []).reduce((a, p) => a + Number(p.volume_m3 || 0), 0)
-        setVolAda(Math.round(sum * 100) / 100)
-      } catch { /* abaikan */ }
+        va = Math.round(sum * 100) / 100
+      } catch { /* pakai cache */ }
+    }
+    setVolAda(va)
+    if (b.status_baris === 'DIBUCKING' && (Number(b.volume_m3 || 0) - va) <= 0.01) {
+      setMsg(`Batang ini sudah dibucking (${pc.count || ''} potongan, sisa ± 0). Tak bisa dibucking lagi.`)
     }
   }
 

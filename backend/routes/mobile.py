@@ -23,9 +23,23 @@ def batang_cache():
     rows = query("""
         SELECT id_kayu, id_barcode, kelompok_jenis, jenis,
                diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
-               panjang_m, volume_m3, kode_blok, no_lhp, status_baris
+               panjang_m, volume_m3, kode_blok, no_lhp, status_baris::text,
+               NULL::text AS id_induk
         FROM t_lhp_batang
         WHERE status_baris IN ('AKTIF', 'DIBUCKING')
+
+        UNION ALL
+
+        SELECT bk.id_potongan AS id_kayu, bk.id_barcode_potongan AS id_barcode,
+               lb.kelompok_jenis, lb.jenis,
+               bk.diameter_pangkal_cm, bk.diameter_ujung_cm, bk.diameter_rata_cm,
+               bk.panjang_m, bk.volume_m3, lb.kode_blok, lb.no_lhp,
+               'POTONGAN'::text AS status_baris,
+               bk.id_batang_induk AS id_induk
+        FROM t_bucking bk
+        JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
+        WHERE bk.status = 'AKTIF'
+
         ORDER BY id_kayu
     """) or []
     return jsonify({"count": len(rows), "batang": rows})
