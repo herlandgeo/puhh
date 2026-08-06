@@ -30,6 +30,44 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   const ids  = teks.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)
   const unik = [...new Set(ids)]
 
+  // ID yang sudah ada di batch pending → tak boleh diinput lagi.
+  const pendingSet = new Set(pending.flatMap(b => (b.ids_kayu || []).map(x => String(x).toUpperCase())))
+  const baru = unik.filter(id => !pendingSet.has(id))
+  const dupCount = unik.length - baru.length
+
+  // Detail / edit / hapus batch pending
+  const [detail, setDetail] = useState(null)     // batch dibuka
+  const [dVol, setDVol] = useState({ total: 0, found: 0 })
+  const [edit, setEdit] = useState(null)          // {nama,pembeli,tujuan,alat_angkut,jenis_kendaraan}
+  const [dBusy, setDBusy] = useState(false)
+
+  const sumVol = async (arr) => {
+    let t = 0, f = 0
+    for (const id of (arr || [])) { const b = await batangFind(String(id).toUpperCase()); if (b && b.volume_m3 != null) { t += Number(b.volume_m3); f++ } }
+    return { total: Math.round(t * 100) / 100, found: f }
+  }
+  const openDetail = async (b) => { setDetail(b); setEdit(null); setDVol(await sumVol(b.ids_kayu)) }
+  const delBatch = async (b) => {
+    if (!window.confirm(`Hapus batch "${b.nama}" (${(b.ids_kayu || []).length} batang)?`)) return
+    setDBusy(true)
+    try { await api.delete(`/qr/batch-pending/${b.id}`); setDetail(null); await loadPending() }
+    catch (e) { alert('Gagal hapus: ' + (e?.response?.data?.error || e.message)) }
+    finally { setDBusy(false) }
+  }
+  const startEdit = (b) => setEdit({
+    nama: b.nama || '', pembeli: b.pembeli || '', tujuan: b.tujuan || '',
+    alat_angkut: b.alat_angkut || '', jenis_kendaraan: b.jenis_kendaraan || '',
+  })
+  const saveEdit = async () => {
+    setDBusy(true)
+    try {
+      await api.put(`/qr/batch-pending/${detail.id}`, edit)
+      await loadPending()
+      setDetail(d => ({ ...d, ...edit })); setEdit(null)
+    } catch (e) { alert('Gagal simpan: ' + (e?.response?.data?.error || e.message)) }
+    finally { setDBusy(false) }
+  }
+
   // Total volume dari cache batang untuk ID yang diinput.
   const [vol, setVol] = useState({ total: 0, found: 0 })
   useEffect(() => {
@@ -47,11 +85,12 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
 
   const simpan = async () => {
     if (!unik.length) { setMsg('Tempel/ketik minimal 1 ID batang'); return }
+    if (!baru.length) { setMsg('Semua ID sudah ada di batch pending — tidak bisa diinput lagi'); return }
     setBusy(true); setMsg('')
     try {
       const namaBatch = nama.trim() || `Lapangan ${new Date().toLocaleString('id-ID')}`
       await outboxAdd('penjualan', {
-        ids: unik,
+        ids: baru,
         nama: namaBatch,
         pembeli: pembeli.trim() || null,
         tujuan: tujuan.trim() || null,
@@ -59,7 +98,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
         jenis_kendaraan: kendaraan || null,
         keterangan: 'via app lapangan',
       })
-      setMsg(online ? '✓ Tersimpan, dikirim ke Pending…' : '✓ Tersimpan ke antrean (offline)')
+      setMsg((online ? '✓ Tersimpan, dikirim ke Pending…' : '✓ Tersimpan ke antrean (offline)') + (dupCount ? ` (${dupCount} ID sudah pending, dilewati)` : ''))
       setTeks(''); setNama(''); setTujuan(''); setAlat(''); setKendaraan(''); setPembeli('')
       afterQueue?.()
       setTimeout(loadPending, 2500)   // setelah sinkron, muat ulang daftar pending
@@ -112,6 +151,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
           {' '}<span style={{ color: '#94a3b8', fontWeight: 400 }}>({vol.found}/{unik.length} batang di cache{vol.found < unik.length ? ' — sisanya potongan/belum sinkron' : ''})</span>
         </div>
       )}
+      {dupCount > 0 && <div style={s.dup}>⚠ {dupCount} ID sudah ada di batch pending — akan dilewati saat simpan.</div>}
       {msg && <div style={s.msg}>{msg}</div>}
 
       <button style={{ ...s.saveBtn, opacity: busy || !unik.length ? .5 : 1 }} disabled={busy || !unik.length} onClick={simpan}>
@@ -125,15 +165,63 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       {pending.length === 0
         ? <div style={s.pEmpty}>Belum ada batch pending. Yang sudah masuk penjualan otomatis hilang dari daftar.</div>
         : pending.map((b, i) => (
-          <div key={b.id} style={s.pItem}>
+          <div key={b.id} style={s.pItem} onClick={() => openDetail(b)}>
             <div style={s.pNum}>{i + 1}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={s.pName}>{b.nama}</div>
-              <div style={s.pMeta}>{b.jumlah} ID{b.pembeli ? ` · ${b.pembeli}` : ''}{b.jenis_kendaraan ? ` · ${b.jenis_kendaraan}` : ''}</div>
+              <div style={s.pMeta}>{(b.ids_kayu || []).length} batang{b.pembeli ? ` · ${b.pembeli}` : ''}{b.jenis_kendaraan ? ` · ${b.jenis_kendaraan}` : ''}</div>
               <div style={s.pMeta}>{b.created_at ? new Date(b.created_at).toLocaleString('id-ID') : ''}</div>
             </div>
+            <div style={s.pChev}>›</div>
           </div>
         ))}
+
+      {detail && (
+        <div style={s.ov} onClick={() => { setDetail(null); setEdit(null) }}>
+          <div style={s.modal} onClick={e => e.stopPropagation()}>
+            {!edit ? (
+              <>
+                <div style={s.mTitle}>{detail.nama}</div>
+                <div style={s.mMeta}>{detail.pembeli ? `Pembeli: ${detail.pembeli}` : 'Tanpa pembeli'}</div>
+                {detail.tujuan && <div style={s.mMeta}>Tujuan: {detail.tujuan}</div>}
+                {(detail.jenis_kendaraan || detail.alat_angkut) && <div style={s.mMeta}>Angkut: {detail.jenis_kendaraan || '-'}{detail.alat_angkut ? ` · ${detail.alat_angkut}` : ''}</div>}
+                <div style={s.mStat}>
+                  <div><div style={s.mStatN}>{(detail.ids_kayu || []).length}</div><div style={s.mStatL}>Total Batang</div></div>
+                  <div><div style={s.mStatN}>{dVol.total.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div><div style={s.mStatL}>Volume (m³)</div></div>
+                </div>
+                <div style={s.mIdsHead}>ID Batang ({(detail.ids_kayu || []).length})</div>
+                <div style={s.mIds}>{(detail.ids_kayu || []).map(id => <div key={id} style={s.mId}>{id}</div>)}</div>
+                <div style={s.mBtns}>
+                  <button style={s.mEdit} onClick={() => startEdit(detail)} disabled={dBusy}>✎ Edit</button>
+                  <button style={s.mDel} onClick={() => delBatch(detail)} disabled={dBusy}>🗑 Hapus</button>
+                  <button style={s.mClose} onClick={() => setDetail(null)}>Tutup</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div style={s.mTitle}>Edit Batch</div>
+                <label style={s.lbl}>Nama</label>
+                <input style={s.input} value={edit.nama} onChange={e => setEdit(v => ({ ...v, nama: e.target.value }))} />
+                <label style={s.lbl}>Pembeli</label>
+                <input style={s.input} list="pembeli-list" value={edit.pembeli} onChange={e => setEdit(v => ({ ...v, pembeli: e.target.value }))} />
+                <label style={s.lbl}>Tujuan</label>
+                <input style={s.input} value={edit.tujuan} onChange={e => setEdit(v => ({ ...v, tujuan: e.target.value }))} />
+                <label style={s.lbl}>Identitas Alat Angkut</label>
+                <input style={s.input} value={edit.alat_angkut} onChange={e => setEdit(v => ({ ...v, alat_angkut: e.target.value.toUpperCase() }))} />
+                <label style={s.lbl}>Jenis Kendaraan</label>
+                <div style={s.chips}>{KENDARAAN.map(k => (
+                  <button key={k} type="button" onClick={() => setEdit(v => ({ ...v, jenis_kendaraan: v.jenis_kendaraan === k ? '' : k }))}
+                    style={{ ...s.chip, ...(edit.jenis_kendaraan === k ? s.chipOn : {}) }}>{k}</button>
+                ))}</div>
+                <div style={s.mBtns}>
+                  <button style={s.mEdit} onClick={saveEdit} disabled={dBusy}>{dBusy ? 'Menyimpan…' : '✓ Simpan'}</button>
+                  <button style={s.mClose} onClick={() => setEdit(null)}>Batal</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -156,6 +244,22 @@ const s = {
   pNum: { flexShrink: 0, width: 26, height: 26, borderRadius: '50%', background: '#2d6a9f', color: '#fff', fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   pName: { fontWeight: 700, fontSize: 14, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   pMeta: { fontSize: 12, color: '#64748b' },
+  pChev: { flexShrink: 0, alignSelf: 'center', color: '#94a3b8', fontSize: 24, fontWeight: 700 },
+  dup: { marginTop: 6, padding: '8px 10px', background: '#fef3c7', color: '#92400e', borderRadius: 8, fontSize: 13 },
+  ov: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 1000, display: 'flex', alignItems: 'flex-end' },
+  modal: { background: '#fff', width: '100%', maxHeight: '85vh', overflowY: 'auto', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 18, boxSizing: 'border-box' },
+  mTitle: { fontSize: 18, fontWeight: 800, color: '#0f172a', marginBottom: 4 },
+  mMeta: { fontSize: 13, color: '#475569' },
+  mStat: { display: 'flex', gap: 12, margin: '14px 0' },
+  mStatN: { fontSize: 22, fontWeight: 800, color: '#2d6a9f' },
+  mStatL: { fontSize: 11, color: '#64748b' },
+  mIdsHead: { fontSize: 12, fontWeight: 700, color: '#475569', margin: '4px 0 6px' },
+  mIds: { display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: '30vh', overflowY: 'auto' },
+  mId: { fontSize: 12, fontFamily: 'monospace', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 6, padding: '4px 8px', color: '#0f172a' },
+  mBtns: { display: 'flex', gap: 8, marginTop: 16 },
+  mEdit: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700, fontSize: 15 },
+  mDel: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 700, fontSize: 15 },
+  mClose: { flex: 1, padding: 13, borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: 15 },
   msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
   saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
 }

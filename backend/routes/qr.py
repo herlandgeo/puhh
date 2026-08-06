@@ -486,6 +486,12 @@ def update_batch_pending(bid):
         sets.append("nama=%s"); vals.append(d['nama'])
     if 'keterangan' in d:
         sets.append("keterangan=%s"); vals.append(d['keterangan'])
+    for f in ('pembeli', 'tujuan', 'alat_angkut', 'jenis_kendaraan'):
+        if f in d:
+            sets.append(f"{f}=%s"); vals.append((d.get(f) or '').strip() or None)
+    if 'ids' in d and isinstance(d['ids'], list):
+        ids = [str(i).strip().upper() for i in d['ids'] if str(i).strip()]
+        sets.append("ids_kayu=%s"); vals.append(ids)
     if sets:
         vals.append(bid)
         execute(f"UPDATE t_qr_batch SET {', '.join(sets)} WHERE id=%s", vals)
