@@ -41,6 +41,24 @@ def _summary(p, ba):
               "sd_btg": sd_btg, "total_btg": sum(bt.values())})
 
 
+def _one_group(petak_map, bulan_acuan):
+    """Bangun {rows, total} untuk satu kelas (matriks bulanan per petak)."""
+    out = []
+    tot = _blank()
+    for key in sorted(petak_map.keys()):
+        p = petak_map[key]
+        _summary(p, bulan_acuan)
+        for m in range(1, 13):
+            p["bulan"][m] = round(p["bulan"][m], 2)
+            tot["bulan"][m]  += p["bulan"][m]
+            tot["batang"][m] += p["batang"][m]
+        out.append(p)
+    tot["kode_blok"] = ""; tot["petak"] = "TOTAL"
+    for m in range(1, 13): tot["bulan"][m] = round(tot["bulan"][m], 2)
+    _summary(tot, bulan_acuan)
+    return {"rows": out, "total": tot}
+
+
 def _fetch_src(tabel, kol_tgl, tahun, bulan_acuan):
     rows = query(f"""
         SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
@@ -55,44 +73,17 @@ def _fetch_src(tabel, kol_tgl, tahun, bulan_acuan):
                  EXTRACT(MONTH FROM {kol_tgl})
     """, [tahun])
 
-    petak = {}   # (blok,petak,kelas) -> row
+    grp = {"20up": {}, "1019": {}}   # kelas -> (blok,petak) -> row
     for r in rows:
-        lbl = _KELAS_LBL[r["kelas"]]
-        key = (r["kode_blok"], r["petak"], lbl)
-        p = petak.setdefault(key, {"kode_blok": r["kode_blok"], "petak": r["petak"],
-                                   "kelas": lbl, **_blank()})
+        g = grp[r["kelas"]]
+        key = (r["kode_blok"], r["petak"])
+        p = g.setdefault(key, {"kode_blok": r["kode_blok"], "petak": r["petak"], **_blank()})
         p["bulan"][r["bln"]]  = r["vol"] or 0.0
         p["batang"][r["bln"]] = r["btg"] or 0
 
-    # Total per kelas (untuk baris TOTAL terpisah 10-19 & >=20 + grand).
-    tk = {lbl: _blank() for lbl in _KELAS_LBL.values()}
-    out = []
-    for key in sorted(petak.keys(), key=lambda k: (k[0], k[1], _KELAS_ORD[k[2]])):
-        p = petak[key]
-        _summary(p, bulan_acuan)
-        for m in range(1, 13):
-            p["bulan"][m] = round(p["bulan"][m], 2)
-            tk[p["kelas"]]["bulan"][m]  += p["bulan"][m]
-            tk[p["kelas"]]["batang"][m] += p["batang"][m]
-        out.append(p)
-
-    totals = []
-    grand = _blank()
-    for lbl in sorted(tk.keys(), key=lambda x: _KELAS_ORD[x]):
-        t = tk[lbl]; t["kode_blok"] = ""; t["petak"] = "TOTAL"; t["kelas"] = lbl
-        for m in range(1, 13):
-            t["bulan"][m] = round(t["bulan"][m], 2)
-            grand["bulan"][m]  += t["bulan"][m]
-            grand["batang"][m] += t["batang"][m]
-        _summary(t, bulan_acuan)
-        totals.append(t)
-    grand["kode_blok"] = ""; grand["petak"] = "TOTAL SEMUA"; grand["kelas"] = ""
-    for m in range(1, 13): grand["bulan"][m] = round(grand["bulan"][m], 2)
-    _summary(grand, bulan_acuan)
-    totals.append(grand)
-
-    # `total` (grand) dipertahankan utk kompatibilitas.
-    return {"rows": out, "totals": totals, "total": grand}
+    # Dua tabel terpisah per sumber: >=20 cm dan 10-19 cm.
+    return {"k20": _one_group(grp["20up"], bulan_acuan),
+            "k1019": _one_group(grp["1019"], bulan_acuan)}
 
 
 def fetch_realisasi_petak(tahun=None, bulan_acuan=None):
@@ -128,8 +119,8 @@ def build_xlsx(data) -> bytes:
     ws["A1"] = "REALISASI PENGUKURAN & LHP PER PETAK"; ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = f"Tahun {tahun} · Bulan acuan: {BLN[ba]}"; ws["A2"].font = Font(size=10)
 
-    # header: Blok | Petak | Kelas Ø | Jan..Des | Bln Lalu m³/btg | Bln Ini m³/btg | s.d m³/btg
-    hdr = ["Blok", "Petak", "Kelas Ø"] + [BLN[m] for m in range(1, 13)] + \
+    # header: Blok | Petak | Jan..Des | Bln Lalu m³/btg | Bln Ini m³/btg | s.d m³/btg
+    hdr = ["Blok", "Petak"] + [BLN[m] for m in range(1, 13)] + \
           ["Bln Lalu (m³)", "Btg", "Bln Ini (m³)", "Btg", "s.d (m³)", "s.d Btg"]
     NC = len(hdr)
 
@@ -139,9 +130,9 @@ def build_xlsx(data) -> bytes:
         for i, h in enumerate(hdr, 1):
             cc = ws.cell(row=hr, column=i, value=h); cc.fill = navy; cc.font = white
             cc.alignment = ctr; cc.border = brd
-        # Setelah Blok/Petak/Kelas (3 kolom) + 12 bulan = kol 16; ringkasan kol 16..21.
-        btg_idx = {17, 19, 21}
-        month_cols = set(range(4, 16))   # kolom bulan (string "vol (btg)")
+        # Blok/Petak (2) + 12 bulan = kol 14; ringkasan kol 15..20; Btg = 16,18,20.
+        btg_idx = {16, 18, 20}
+        month_cols = set(range(3, 15))
         r = hr + 1
         def _mstr(vol, btg):
             if not vol and not btg: return "-"
@@ -149,25 +140,28 @@ def build_xlsx(data) -> bytes:
         def _row(p, fill=None, bold=False):
             nonlocal r
             month_vals = [_mstr(p["bulan"][m], p["batang"][m]) for m in range(1, 13)]
-            vals = [p["kode_blok"], p["petak"], p.get("kelas", "")] + month_vals \
+            vals = [p["kode_blok"], p["petak"]] + month_vals \
                    + [p["bln_lalu"], p["bln_lalu_btg"], p["bln_ini"], p["bln_ini_btg"],
                       p["sd"], p["sd_btg"]]
             for i, v in enumerate(vals, 1):
                 cc = ws.cell(row=r, column=i, value=v)
                 if i in month_cols:
                     cc.alignment = Alignment(horizontal="right")
-                elif i > 3:
+                elif i > 2:
                     cc.number_format = nf if i in btg_idx else vf
                 if fill: cc.fill = fill
                 if bold: cc.font = Font(bold=True, size=9)
                 cc.border = brd
             r += 1
         for p in sec["rows"]: _row(p)
-        for t in sec.get("totals", []): _row(t, fill=tfill, bold=True)
+        _row(sec["total"], fill=tfill, bold=True)
         return r + 1
 
-    nxt = _section(f"A. REALISASI PENGUKURAN (m³) — {tahun}", data["pengukuran"], 4)
-    _section(f"B. REALISASI LHP (m³) — {tahun}", data["lhp"], nxt)
+    peng, lhp = data["pengukuran"], data["lhp"]
+    nxt = _section(f"A1. REALISASI PENGUKURAN — Ø ≥ 20 cm (m³) — {tahun}",  peng["k20"],   4)
+    nxt = _section(f"A2. REALISASI PENGUKURAN — Ø 10-19 cm (m³) — {tahun}", peng["k1019"], nxt)
+    nxt = _section(f"B1. REALISASI LHP — Ø ≥ 20 cm (m³) — {tahun}",         lhp["k20"],    nxt)
+    _section(f"B2. REALISASI LHP — Ø 10-19 cm (m³) — {tahun}",              lhp["k1019"],  nxt)
 
     ws.column_dimensions["A"].width = 22
     ws.column_dimensions["B"].width = 10

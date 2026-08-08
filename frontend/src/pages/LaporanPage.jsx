@@ -2376,7 +2376,6 @@ function RealisasiPerPetak() {
           <thead><tr>
             <th style={{position:'sticky',left:0,background:'var(--c-surface2)'}}>Blok</th>
             <th>Petak</th>
-            <th>Kelas Ø</th>
             {BLN_ABBR.slice(1).map((b,i)=><th key={i} className="num">{b}</th>)}
             <th className="num" style={{background:'#fef9c3'}}>Bln Lalu</th>
             <th className="num" style={{background:'#dcfce7'}}>Bln Ini</th>
@@ -2384,12 +2383,11 @@ function RealisasiPerPetak() {
           </tr></thead>
           <tbody>
             {sec.rows.length===0 ? (
-              <tr><td colSpan={18} className="text-center py-6" style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
+              <tr><td colSpan={17} className="text-center py-6" style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
             ) : sec.rows.map((p,i)=>(
               <tr key={i}>
                 <td style={{position:'sticky',left:0,background:'var(--c-surface)'}} className="text-xs">{p.kode_blok}</td>
                 <td className="font-mono text-xs font-semibold">{p.petak}</td>
-                <td className="text-xs" style={{color: p.kelas==='10-19 cm'?'#b45309':'var(--c-text2)', fontWeight:600}}>{p.kelas}</td>
                 {Array.from({length:12},(_,m)=>(
                   <td key={m} className="num font-mono">
                     {(p.bulan[m+1]||p.batang[m+1])
@@ -2402,22 +2400,21 @@ function RealisasiPerPetak() {
                 <td className="num font-mono font-bold" style={{background:'#f0f9ff'}}>{p.sd?fmtVol(p.sd):'-'} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.sd_btg)})</span></td>
               </tr>
             ))}
-            {sec.rows.length>0 && (sec.totals||[]).map((t,ti)=>(
-              <tr key={'t'+ti} style={{background:'#e0f2f1', fontWeight:700}}>
-                <td style={{position:'sticky',left:0,background:'#e0f2f1'}}>{t.petak}</td><td></td>
-                <td className="text-xs">{t.kelas}</td>
+            {sec.rows.length>0 && (
+              <tr style={{background:'#e0f2f1', fontWeight:700}}>
+                <td style={{position:'sticky',left:0,background:'#e0f2f1'}}>TOTAL</td><td></td>
                 {Array.from({length:12},(_,m)=>(
                   <td key={m} className="num font-mono">
-                    {(t.bulan[m+1]||t.batang[m+1])
-                      ? <>{fmtVol(t.bulan[m+1])} ({fmtInt(t.batang[m+1])})</>
+                    {(sec.total.bulan[m+1]||sec.total.batang[m+1])
+                      ? <>{fmtVol(sec.total.bulan[m+1])} ({fmtInt(sec.total.batang[m+1])})</>
                       : '-'}
                   </td>
                 ))}
-                <td className="num font-mono">{fmtVol(t.bln_lalu)} ({fmtInt(t.bln_lalu_btg)})</td>
-                <td className="num font-mono">{fmtVol(t.bln_ini)} ({fmtInt(t.bln_ini_btg)})</td>
-                <td className="num font-mono">{fmtVol(t.sd)} ({fmtInt(t.sd_btg)})</td>
+                <td className="num font-mono">{fmtVol(sec.total.bln_lalu)} ({fmtInt(sec.total.bln_lalu_btg)})</td>
+                <td className="num font-mono">{fmtVol(sec.total.bln_ini)} ({fmtInt(sec.total.bln_ini_btg)})</td>
+                <td className="num font-mono">{fmtVol(sec.total.sd)} ({fmtInt(sec.total.sd_btg)})</td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>
@@ -2447,13 +2444,16 @@ function RealisasiPerPetak() {
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
       : !data ? null : (
         <>
-          <Section title={`A. Realisasi Pengukuran (m³) — ${data.tahun}`} sec={data.pengukuran} color="#0d7a6e" />
-          <Section title={`B. Realisasi LHP (m³) — ${data.tahun}`} sec={data.lhp} color="#2563eb" />
+          <Section title={`A1. Realisasi Pengukuran — Ø ≥ 20 cm (m³) — ${data.tahun}`}  sec={data.pengukuran.k20}   color="#0d7a6e" />
+          <Section title={`A2. Realisasi Pengukuran — Ø 10-19 cm (m³) — ${data.tahun}`} sec={data.pengukuran.k1019} color="#b45309" />
+          <Section title={`B1. Realisasi LHP — Ø ≥ 20 cm (m³) — ${data.tahun}`}          sec={data.lhp.k20}          color="#2563eb" />
+          <Section title={`B2. Realisasi LHP — Ø 10-19 cm (m³) — ${data.tahun}`}         sec={data.lhp.k1019}        color="#b45309" />
         </>
       )}
       <p className="text-xs" style={{color:'var(--c-text3)'}}>
-        Baris = petak, kolom = bulan. <b>Bln Ini</b> = bulan berjalan, <b>Bln Lalu</b> = sebelumnya,
-        <b> s.d Bln Ini</b> = akumulasi Jan s.d bulan berjalan. Sumber: Pengukuran (t_lhc_pengukuran) · LHP (t_lhp_batang).
+        Tabel dipisah kelas diameter: <b>Ø ≥ 20 cm</b> dan <b>Ø 10-19 cm</b>. Baris = petak, kolom = bulan.
+        <b> Bln Ini</b> = bulan berjalan, <b>s.d Bln Ini</b> = akumulasi Jan s.d bulan berjalan.
+        Sumber: Pengukuran (t_lhc_pengukuran) · LHP (t_lhp_batang).
       </p>
     </div>
   )
