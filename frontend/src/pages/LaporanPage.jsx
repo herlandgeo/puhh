@@ -2376,6 +2376,7 @@ function RealisasiPerPetak() {
           <thead><tr>
             <th style={{position:'sticky',left:0,background:'var(--c-surface2)'}}>Blok</th>
             <th>Petak</th>
+            <th>Kelas Ø</th>
             {BLN_ABBR.slice(1).map((b,i)=><th key={i} className="num">{b}</th>)}
             <th className="num" style={{background:'#fef9c3'}}>Bln Lalu</th>
             <th className="num" style={{background:'#dcfce7'}}>Bln Ini</th>
@@ -2383,11 +2384,12 @@ function RealisasiPerPetak() {
           </tr></thead>
           <tbody>
             {sec.rows.length===0 ? (
-              <tr><td colSpan={17} className="text-center py-6" style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
+              <tr><td colSpan={18} className="text-center py-6" style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
             ) : sec.rows.map((p,i)=>(
               <tr key={i}>
                 <td style={{position:'sticky',left:0,background:'var(--c-surface)'}} className="text-xs">{p.kode_blok}</td>
                 <td className="font-mono text-xs font-semibold">{p.petak}</td>
+                <td className="text-xs" style={{color: p.kelas==='10-19 cm'?'#b45309':'var(--c-text2)', fontWeight:600}}>{p.kelas}</td>
                 {Array.from({length:12},(_,m)=>(
                   <td key={m} className="num font-mono">
                     {(p.bulan[m+1]||p.batang[m+1])
@@ -2400,21 +2402,22 @@ function RealisasiPerPetak() {
                 <td className="num font-mono font-bold" style={{background:'#f0f9ff'}}>{p.sd?fmtVol(p.sd):'-'} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.sd_btg)})</span></td>
               </tr>
             ))}
-            {sec.rows.length>0 && (
-              <tr style={{background:'var(--c-accent-bg,#e0f2f1)', fontWeight:700}}>
-                <td style={{position:'sticky',left:0,background:'#e0f2f1'}}>TOTAL</td><td></td>
+            {sec.rows.length>0 && (sec.totals||[]).map((t,ti)=>(
+              <tr key={'t'+ti} style={{background:'#e0f2f1', fontWeight:700}}>
+                <td style={{position:'sticky',left:0,background:'#e0f2f1'}}>{t.petak}</td><td></td>
+                <td className="text-xs">{t.kelas}</td>
                 {Array.from({length:12},(_,m)=>(
                   <td key={m} className="num font-mono">
-                    {(sec.total.bulan[m+1]||sec.total.batang[m+1])
-                      ? <>{fmtVol(sec.total.bulan[m+1])} ({fmtInt(sec.total.batang[m+1])})</>
+                    {(t.bulan[m+1]||t.batang[m+1])
+                      ? <>{fmtVol(t.bulan[m+1])} ({fmtInt(t.batang[m+1])})</>
                       : '-'}
                   </td>
                 ))}
-                <td className="num font-mono">{fmtVol(sec.total.bln_lalu)} ({fmtInt(sec.total.bln_lalu_btg)})</td>
-                <td className="num font-mono">{fmtVol(sec.total.bln_ini)} ({fmtInt(sec.total.bln_ini_btg)})</td>
-                <td className="num font-mono">{fmtVol(sec.total.sd)} ({fmtInt(sec.total.sd_btg)})</td>
+                <td className="num font-mono">{fmtVol(t.bln_lalu)} ({fmtInt(t.bln_lalu_btg)})</td>
+                <td className="num font-mono">{fmtVol(t.bln_ini)} ({fmtInt(t.bln_ini_btg)})</td>
+                <td className="num font-mono">{fmtVol(t.sd)} ({fmtInt(t.sd_btg)})</td>
               </tr>
-            )}
+            ))}
           </tbody>
         </table>
       </div>
