@@ -1,9 +1,10 @@
 // Deteksi mode mobile (Android) + helper token Bearer.
 // Web/desktop: IS_MOBILE=false → pakai UI biasa (cookie auth).
 // Build Android: set VITE_MOBILE=1 (.env.mobile) → render MobileApp, auth Bearer.
-export const IS_MOBILE =
-  import.meta.env.VITE_MOBILE === '1' ||
-  (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || ''))
+// HANYA aktif di build mobile (VITE_MOBILE=1 via .env.mobile). JANGAN deteksi via
+// User-Agent — bikin web/localhost yang dibuka dari HP Android salah tampil mobile,
+// dan dist mobile/web pakai folder berbeda supaya tak saling menimpa.
+export const IS_MOBILE = import.meta.env.VITE_MOBILE === '1'
 
 const TOKEN_KEY = 'sipuhh_token'
 const USER_KEY  = 'sipuhh_user'

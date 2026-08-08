@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "dev:mobile": "vite --mode mobile",
-    "build:mobile": "vite build --mode mobile",
+    "build:mobile": "vite build --mode mobile --outDir dist-mobile --emptyOutDir",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
