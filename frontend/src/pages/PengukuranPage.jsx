@@ -907,11 +907,25 @@ function BukuUkurPanel({ canEdit }) {
 
   return (
     <div className="space-y-4">
+      {/* ── Info kualitas data & cakupan terhadap LHP ── */}
+      {rekap && (rekap.total_lhp != null) && (
+        <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs" style={{ color: 'var(--c-text2)' }}>
+          <span>Cakupan Buku Ukur: <b style={{ color: 'var(--c-text)' }}>{rekap.total}</b> dari <b style={{ color: 'var(--c-text)' }}>{rekap.total_lhp}</b> batang LHP
+            {rekap.total_lhp ? ` (${Math.round(rekap.total / rekap.total_lhp * 100)}%)` : ''}</span>
+          <span>Sisa belum masuk buku ukur: <b style={{ color: '#d97706' }}>{Math.max(0, (rekap.total_lhp || 0) - (rekap.total || 0))}</b> batang</span>
+          {rekap.duplikat > 0 && (
+            <span style={{ color: '#b45309' }}>
+              ⚠ {rekap.duplikat} baris duplikat terdeteksi (dari {rekap.baris_tersimpan} baris tersimpan) — sudah diabaikan dari perhitungan
+            </span>
+          )}
+        </div>
+      )}
+
       {/* ── Rekap KPI ── */}
       {rekap && (
         <div className="grid grid-cols-3 gap-3">
           {[
-            { l: 'Total Buku Ukur', v: rekap.total,       c: 'var(--c-accent)' },
+            { l: 'Total Buku Ukur (batang unik)', v: rekap.total, c: 'var(--c-accent)' },
             { l: 'Sudah LHP',       v: rekap.sudah_lhp,   c: '#16a34a' },
             { l: 'Belum LHP',       v: rekap.belum_lhp,   c: '#d97706' },
           ].map(({ l, v, c }) => (

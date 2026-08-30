@@ -966,16 +966,22 @@ def list_buku_ukur():
     if tgl_sampai: wheres.append("b.tanggal<=%s");  params.append(tgl_sampai)
 
     w      = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+    # DISTINCT ON: satu baris per ID batang (entri terbaru) — abaikan duplikat input.
     base   = f"""FROM t_buku_ukur b
                  LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = LOWER(b.id_batang)"""
-    total  = query(f"SELECT COUNT(*) AS n {base} {w}", params, one=True)["n"]
+    total  = query(f"SELECT COUNT(DISTINCT LOWER(b.id_batang)) AS n {base} {w}",
+                   params, one=True)["n"]
     offset = (page - 1) * per_page
     rows   = query(f"""
-        SELECT b.id, b.id_batang, b.no_buku_ukur, b.tanggal, b.keterangan, b.created_at,
-               CASE WHEN COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP'
-                    THEN 'sudah_lhp' ELSE 'belum_lhp' END AS status
-        {base} {w}
-        ORDER BY b.created_at DESC LIMIT %s OFFSET %s
+        SELECT * FROM (
+            SELECT DISTINCT ON (LOWER(b.id_batang))
+                   b.id, b.id_batang, b.no_buku_ukur, b.tanggal, b.keterangan, b.created_at,
+                   CASE WHEN COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP'
+                        THEN 'sudah_lhp' ELSE 'belum_lhp' END AS status
+            {base} {w}
+            ORDER BY LOWER(b.id_batang), b.id DESC
+        ) x
+        ORDER BY x.created_at DESC LIMIT %s OFFSET %s
     """, params + [per_page, offset])
     return jsonify({"data": rows, "total": total, "page": page, "per_page": per_page,
                     "total_pages": math.ceil(total / per_page) if total else 1})
@@ -993,6 +999,9 @@ def create_buku_ukur():
 
     if not id_batang or not no_buku_ukur:
         return jsonify({"error": "ID Batang dan No Buku Ukur wajib diisi"}), 400
+    if query("SELECT 1 FROM t_buku_ukur WHERE LOWER(id_batang)=LOWER(%s)",
+             (id_batang,), one=True):
+        return jsonify({"error": f"ID Batang {id_batang} sudah ada di Buku Ukur"}), 409
 
     if tanggal:
         tanggal = parse_tgl(tanggal)
@@ -1039,6 +1048,12 @@ def batch_buku_ukur():
 
     inserted, skipped, errors = [], [], []
     for id_batang in id_list:
+        # Cegah duplikat: 1 batang cukup 1 entri buku ukur (batch ter-klik ulang
+        # dulu menghasilkan ribuan baris kembar karena tak ada unique constraint).
+        if query("SELECT 1 FROM t_buku_ukur WHERE LOWER(id_batang)=LOWER(%s)",
+                 (id_batang,), one=True):
+            skipped.append(id_batang)
+            continue
         peng   = query("SELECT status_lhp FROM t_lhc_pengukuran WHERE id_kayu=%s", (id_batang,), one=True)
         status = "sudah_lhp" if peng and peng.get("status_lhp") == "SUDAH_LHP" else "belum_lhp"
         try:
@@ -1103,7 +1118,11 @@ def delete_buku_ukur(id_rec):
 @bp_pengukuran.route("/buku-ukur/rekap", methods=["GET"])
 @jwt_required()
 def rekap_buku_ukur():
+    # Hitung per BATANG UNIK — baris duplikat (input batch terulang) tidak digandakan.
     r = query("""
+        WITH bu AS (
+            SELECT DISTINCT LOWER(id_batang) AS idb FROM t_buku_ukur
+        )
         SELECT
             COUNT(*) AS total,
             COUNT(*) FILTER (
@@ -1112,10 +1131,21 @@ def rekap_buku_ukur():
             COUNT(*) FILTER (
                 WHERE COALESCE(p.status_lhp, 'BELUM_LHP') != 'SUDAH_LHP'
             ) AS belum_lhp
-        FROM t_buku_ukur b
-        LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = LOWER(b.id_batang)
+        FROM bu
+        LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = bu.idb
     """, one=True)
-    return jsonify({"total": r["total"], "sudah_lhp": r["sudah_lhp"], "belum_lhp": r["belum_lhp"]})
+    # Info kualitas data: jumlah baris mentah vs unik (selisih = duplikat).
+    d = query("""
+        SELECT COUNT(*) AS baris, COUNT(DISTINCT LOWER(id_batang)) AS unik
+        FROM t_buku_ukur
+    """, one=True)
+    lhp = query("SELECT COUNT(*) AS n FROM t_lhp_batang WHERE status_baris <> 'VOID'",
+                one=True)["n"]
+    return jsonify({"total": r["total"], "sudah_lhp": r["sudah_lhp"],
+                    "belum_lhp": r["belum_lhp"],
+                    "baris_tersimpan": d["baris"], "batang_unik": d["unik"],
+                    "duplikat": (d["baris"] or 0) - (d["unik"] or 0),
+                    "total_lhp": lhp})
 
 
 @bp_pengukuran.route("/buku-ukur/lookup", methods=["POST"])

@@ -519,15 +519,15 @@ def _s6_buyer_po(ws, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_jab):
         r += 1
     stok_last = r - 1
 
-    grand_j = round(grand["j"], 2)
-    grand_s = round(sum(stok_by_kel.values()), 2)
-    grand_po = round(grand["po"], 2)
+    # Grand Total = RUMUS: jumlah semua baris Sub Total (jual & PO) + baris stok.
+    sub_sum = lambda L: "+".join("%s%d" % (L, x) for x in subs) or "0"
+    stok_sum = lambda L: "SUM(%s%d:%s%d)" % (L, stok_first, L, stok_last)
     _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
-    _c(ws, r, 3, grand_j, bold=True, h="right", fmt=FV, fill=TOT)
-    _c(ws, r, 4, grand_s, bold=True, h="right", fmt=FV, fill=TOT)
-    _c(ws, r, 5, round(grand_j + grand_s, 2), bold=True, h="right", fmt=FV, fill=TOT)
-    _c(ws, r, 6, grand_po, bold=True, h="right", fmt=FV, fill=TOT)
-    _c(ws, r, 7, round(grand_po - grand_j, 2), bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 3, "=%s" % sub_sum("C"), bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 4, "=%s" % stok_sum("D"), bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 5, "=C%d+D%d" % (r, r), bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 6, "=%s" % sub_sum("F"), bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 7, "=F%d-C%d" % (r, r), bold=True, h="right", fmt=FV, fill=TOT)
     r += 2
     _c(ws, r, 1, "Catatan :", border=False); r += 1
     _c(ws, r, 1, "Sisa PO/Kontrak = Total PO − Total Penjualan. Stok kayu global (bukan per-PO).", border=False)
@@ -564,7 +564,7 @@ def _s7_stapel(ws, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd
     buyers = defaultdict(list)
     for (b, po) in po_st: buyers[b].append(po)
 
-    r = 4
+    r = 4; subs = []
     for idx, buyer in enumerate(sorted(buyers, key=lambda x: x.lower()), 1):
         _c(ws, r, 1, idx, h="center"); _c(ws, r, 2, buyer, bold=True)
         for col in range(3, 8): _c(ws, r, col, None)
@@ -590,14 +590,17 @@ def _s7_stapel(ws, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd
             for col in (3, 4, 5, 6, 7):
                 L = _gcl(col)
                 _c(ws, r, col, "=SUM(%s%d:%s%d)" % (L, first, L, r - 1), bold=True, h="right", fmt=FV)
+            subs.append(r)
             r += 1
 
-    grand_j = round(grand_jm + grand_jr, 2)
+    # Grand Total = RUMUS. Jual = jumlah baris Sub Total; stok stapel bersifat GLOBAL
+    # (bukan per-PO) → diambil dari sub total pertama agar tidak dihitung berulang.
     grand_s = round(stok_m + stok_r, 2)
     _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
-    _c(ws, r, 3, grand_j, bold=True, h="right", fmt=FV, fill=TOT)
-    _c(ws, r, 4, grand_s, bold=True, h="right", fmt=FV, fill=TOT)
-    _c(ws, r, 5, round(grand_j + grand_s, 2), bold=True, h="right", fmt=FV, fill=TOT)
+    jual_expr = "+".join("C%d" % x for x in subs) if subs else "0"
+    _c(ws, r, 3, "=%s" % jual_expr, bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 4, ("=D%d" % subs[0]) if subs else grand_s, bold=True, h="right", fmt=FV, fill=TOT)
+    _c(ws, r, 5, "=C%d+D%d" % (r, r), bold=True, h="right", fmt=FV, fill=TOT)
     _c(ws, r, 6, None, fill=TOT); _c(ws, r, 7, None, fill=TOT)
     r += 2
     _c(ws, r, 1, "Catatan :", border=False); r += 1
