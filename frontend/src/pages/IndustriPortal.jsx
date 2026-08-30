@@ -989,7 +989,7 @@ function PenjualanForm({ onSaved }) {
   const today = new Date().toISOString().slice(0, 10)
   const blank = () => ({
     tanggal: today, jenis_produksi: 'gergajian', kelompok_jenis: '', kode_pembeli: '',
-    no_dokumen: '', no_dkds: '', volume_m3: '', berat_ton: '', harga_satuan: '',
+    no_dokumen: '', volume_m3: '', berat_ton: '', harga_satuan: '',
     tujuan_bongkar: '', alamat_bongkar: '', keterangan: '',
   })
   const [f, setF] = useState(blank)
@@ -1097,8 +1097,6 @@ function PenjualanForm({ onSaved }) {
           <input type="number" step="0.0001" className="input font-mono" value={f.berat_ton} onChange={e => set('berat_ton', e.target.value)} placeholder="0" /></div>}
         <div><label style={lbl}>Harga Satuan (Rp/m³)</label>
           <input type="number" step="1" className="input font-mono" value={f.harga_satuan} onChange={e => set('harga_satuan', e.target.value)} placeholder="0" /></div>
-        <div><label style={lbl}>No. DKDS</label>
-          <input className="input font-mono" value={f.no_dkds} onChange={e => set('no_dkds', e.target.value)} placeholder="Nomor DKDS…" /></div>
         <div><label style={lbl}>Keterangan</label>
           <input className="input" value={f.keterangan} onChange={e => set('keterangan', e.target.value)} placeholder="Opsional…" /></div>
       </div>
@@ -1210,42 +1208,49 @@ const DOKUMEN = [
   ['surat', 'Surat Pengantar (Word)',          'Pengantar pengiriman LMKB & LMHHOK'],
 ]
 
-// ─── DKDS Kayu Olahan (gergajian / serpih / chipper) + Mutasi (LMKO) ─────────
+// ─── DKDS Kayu Olahan — dokumen tersendiri, mengurangi stok produksi ─────────
+const DKDS_BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+
 function TabDKDS() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
   const [docs, setDocs] = useState([])
   const [mut, setMut] = useState(null)
+  const [stok, setStok] = useState({})
   const [loading, setLoading] = useState(false)
+  const [form, setForm] = useState(false)
   const [detail, setDetail] = useState(null)
-  const BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
   const load = async () => {
     setLoading(true)
     try {
-      const [d, m] = await Promise.all([
+      const [d, m, s] = await Promise.all([
         api.get('/industri/dkds', { params: { tahun, bulan } }),
         api.get('/industri/mutasi-olahan', { params: { tahun, bulan } }),
+        api.get('/industri/dkds/stok'),
       ])
-      setDocs(d.data || []); setMut(m.data)
+      setDocs(d.data || []); setMut(m.data); setStok(s.data || {})
     } catch { toast.error('Gagal memuat DKDS') }
     finally { setLoading(false) }
   }
   useEffect(() => { load() /* eslint-disable-next-line */ }, [tahun, bulan])
 
-  const openDetail = async (no) => {
-    try {
-      const { data } = await api.get('/industri/dkds/detail', { params: { no_dkds: no } })
-      setDetail({ no, items: data || [] })
-    } catch { toast.error('Gagal memuat detail') }
-  }
   const dl = async (url, nama, params) => {
     try {
       const res = await api.get(url, { params, responseType: 'blob' })
       const u = URL.createObjectURL(res.data); const a = document.createElement('a')
       a.href = u; a.download = nama; a.click(); URL.revokeObjectURL(u)
     } catch { toast.error('Gagal mengunduh') }
+  }
+  const hapus = async (d) => {
+    if (!window.confirm('Hapus DKDS ' + d.no_dkds + '? Stok produk akan dikembalikan.')) return
+    try { await api.delete('/industri/dkds/' + d.id); toast.success('DKDS dihapus'); load() }
+    catch (e) { toast.error((e.response && e.response.data && e.response.data.error) || 'Gagal hapus') }
+  }
+  const buka = async (d) => {
+    try { const { data } = await api.get('/industri/dkds/' + d.id); setDetail(data) }
+    catch { toast.error('Gagal memuat detail') }
   }
 
   return (
@@ -1257,30 +1262,48 @@ function TabDKDS() {
           </select></div>
         <div><label style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }}>Bulan</label>
           <select className="input" value={bulan} onChange={e => setBulan(+e.target.value)}>
-            {BLN.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
+            {DKDS_BLN.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
           </select></div>
         <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat
         </button>
         <div className="flex-1" />
-        <button className="btn btn-primary btn-sm"
+        <button className="btn btn-primary btn-sm" onClick={() => setForm(true)}>
+          <Plus size={13} /> Buat DKDS
+        </button>
+        <button className="btn btn-secondary btn-sm"
           onClick={() => dl('/industri/mutasi-olahan/download', 'LMKO_' + tahun + '_' + String(bulan).padStart(2, '0') + '.xlsx', { tahun, bulan })}>
-          <Download size={13} /> Unduh LMKO (Mutasi Olahan)
+          <Download size={13} /> Unduh LMKO
         </button>
       </div>
 
+      {/* Stok siap kirim */}
+      <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs" style={{ color: 'var(--c-text2)' }}>
+        <span style={{ fontWeight: 700 }}>STOK PRODUK SIAP KIRIM</span>
+        {Object.keys(stok).length === 0 ? <span>Belum ada stok produksi</span>
+          : Object.entries(stok).map(([j, v]) => (
+            <span key={j}>
+              {(JENIS_META[j] && JENIS_META[j].label) || j}: <b style={{ color: 'var(--c-accent)' }}>{fmtV(v.total)} m³</b>
+              {Object.keys(v.per_kelompok || {}).length > 0 && (
+                <span style={{ color: 'var(--c-text3)' }}> ({Object.entries(v.per_kelompok).map(([k, x]) =>
+                  (k === 'RC' ? 'Rimba Campuran' : k) + ' ' + fmtV(x)).join(' · ')})</span>
+              )}
+            </span>
+          ))}
+        <span style={{ color: 'var(--c-text3)' }}>· DKDS mengurangi stok ini</span>
+      </div>
+
+      {/* Mutasi LMKO */}
       <div className="card overflow-hidden">
         <div className="px-4 py-2.5 font-bold text-sm" style={{ background: 'var(--c-surface2)', borderBottom: '1px solid var(--c-border)', color: 'var(--c-accent)' }}>
-          Mutasi Kayu Olahan (LMKO) — {BLN[bulan]} {tahun}
+          Mutasi Kayu Olahan (LMKO) — {DKDS_BLN[bulan]} {tahun}
         </div>
         <div className="overflow-x-auto">
           <table className="tbl text-xs">
             <thead><tr>
               <th>Jenis Produk</th><th>Kelompok</th>
-              <th className="num">Saldo Awal (m³)</th>
-              <th className="num">Produksi / Masuk (m³)</th>
-              <th className="num">DKDS / Keluar (m³)</th>
-              <th className="num">Saldo Akhir (m³)</th>
+              <th className="num">Saldo Awal (m³)</th><th className="num">Produksi / Masuk (m³)</th>
+              <th className="num">DKDS / Keluar (m³)</th><th className="num">Saldo Akhir (m³)</th>
               <th className="num">Jml DKDS</th>
             </tr></thead>
             <tbody>
@@ -1312,6 +1335,7 @@ function TabDKDS() {
         </div>
       </div>
 
+      {/* Daftar DKDS */}
       <div className="card overflow-hidden">
         <div className="px-4 py-2.5 font-bold text-sm" style={{ background: 'var(--c-surface2)', borderBottom: '1px solid var(--c-border)', color: 'var(--c-accent)' }}>
           Daftar DKDS — {docs.length} dokumen
@@ -1319,29 +1343,31 @@ function TabDKDS() {
         <div className="overflow-x-auto">
           <table className="tbl text-xs">
             <thead><tr>
-              <th>No. DKDS</th><th>Tanggal</th><th>Pembeli</th><th>Jenis Produk</th>
-              <th className="num">Item</th><th className="num">Volume (m³)</th>
-              <th className="num">Berat (ton)</th><th></th>
+              <th>No. DKDS</th><th>Tanggal</th><th>Penerima</th><th>Tujuan</th><th>Jenis Produk</th>
+              <th className="num">Keping</th><th className="num">Volume (m³)</th><th></th>
             </tr></thead>
             <tbody>
               {docs.length === 0 ? (
-                <tr><td colSpan={8} className="text-center py-6" style={{ color: 'var(--c-text3)' }}>Belum ada DKDS pada periode ini</td></tr>
-              ) : docs.map((d, i) => (
-                <tr key={i}>
+                <tr><td colSpan={8} className="text-center py-6" style={{ color: 'var(--c-text3)' }}>
+                  Belum ada DKDS pada periode ini. Klik <b>Buat DKDS</b> untuk menerbitkan dokumen.
+                </td></tr>
+              ) : docs.map(d => (
+                <tr key={d.id}>
                   <td className="font-mono font-semibold">{d.no_dkds}</td>
                   <td>{d.tanggal ? new Date(d.tanggal).toLocaleDateString('id-ID') : '-'}</td>
-                  <td>{d.pembeli || '-'}</td>
-                  <td>{(d.jenis || '').split(', ').map(j => (JENIS_META[j] && JENIS_META[j].label) || j).join(' · ')}</td>
-                  <td className="num font-mono">{d.n_item}</td>
+                  <td>{d.penerima || '-'}</td>
+                  <td>{d.tujuan || '-'}</td>
+                  <td>{(d.jenis || '').split(', ').filter(Boolean).map(j => (JENIS_META[j] && JENIS_META[j].label) || j).join(' · ') || '-'}</td>
+                  <td className="num font-mono">{d.keping ? fmtN(d.keping) : '-'}</td>
                   <td className="num font-mono font-bold">{fmtV(d.volume_m3)}</td>
-                  <td className="num font-mono">{d.berat_ton ? fmtV(d.berat_ton) : '-'}</td>
                   <td>
                     <div className="flex gap-1 justify-end">
-                      <button className="btn btn-secondary btn-sm" onClick={() => openDetail(d.no_dkds)}>Detail</button>
+                      <button className="btn btn-secondary btn-sm" onClick={() => buka(d)}>Detail</button>
                       <button className="btn btn-primary btn-sm"
-                        onClick={() => dl('/industri/dkds/download', 'DKDS_' + String(d.no_dkds).replace(/[^A-Za-z0-9]/g, '_') + '.xlsx', { no_dkds: d.no_dkds })}>
+                        onClick={() => dl('/industri/dkds/' + d.id + '/download', 'DKDS_' + String(d.no_dkds).replace(/[^A-Za-z0-9]/g, '_') + '.xlsx')}>
                         <Download size={12} />
                       </button>
+                      <button className="btn btn-secondary btn-sm" onClick={() => hapus(d)}><Trash2 size={12} /></button>
                     </div>
                   </td>
                 </tr>
@@ -1352,70 +1378,197 @@ function TabDKDS() {
       </div>
 
       <p className="text-xs" style={{ color: 'var(--c-text3)' }}>
-        DKDS = Daftar Kayu Dalam SKSHHK untuk produk olahan (kayu gergajian, serpih, chipper).
-        Satu No. DKDS dapat memuat beberapa jenis produk sekaligus. Mutasi LMKO memakai pola LMKB:
-        <b> Saldo Awal + Produksi − DKDS/Penjualan = Saldo Akhir</b>. Baris penjualan yang belum
-        bernomor dikelompokkan sebagai "(Tanpa No. DKDS)" agar bisa dilengkapi lewat tombol Detail.
+        DKDS = dokumen angkutan produk olahan (kayu gergajian, serpih, chipper) — <b>terpisah dari penjualan</b>.
+        Setiap DKDS <b>mengurangi stok hasil produksi</b>. Mutasi LMKO mengikuti pola LMKB:
+        <b> Saldo Awal + Produksi − DKDS = Saldo Akhir</b>.
       </p>
 
-      {detail && <DKDSDetailModal d={detail} onClose={() => setDetail(null)} onSaved={() => { setDetail(null); load() }} />}
+      {form && <DKDSForm stok={stok} onClose={() => setForm(false)} onSaved={() => { setForm(false); load() }} />}
+      {detail && <DKDSDetail d={detail} onClose={() => setDetail(null)} onSaved={() => { setDetail(null); load() }} />}
     </div>
   )
 }
 
-function DKDSDetailModal({ d, onClose, onSaved }) {
-  const [rows, setRows] = useState(() => (d.items || []).map(x => ({ ...x })))
+function _itemBaru(jenis) {
+  return jenis === 'gergajian'
+    ? { jenis_produksi: 'gergajian', kelompok_jenis: 'Meranti', jenis_kayu: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_m3: '', keterangan: '' }
+    : { jenis_produksi: jenis, kelompok_jenis: '', volume_m3: '', berat_ton: '', keterangan: '' }
+}
+
+function _volItem(it) {
+  if (it.jenis_produksi === 'gergajian') {
+    const man = String(it.volume_m3 == null ? '' : it.volume_m3).trim()
+    if (man !== '') return Math.round(Number(it.volume_m3) * 1e4) / 1e4 || 0
+    const v = (Number(it.tebal_cm) / 100) * (Number(it.lebar_cm) / 100) * Number(it.panjang_m) * Number(it.jumlah_keping)
+    return isFinite(v) && v > 0 ? Math.round(v * 1e4) / 1e4 : 0
+  }
+  return Math.round((Number(it.volume_m3) || 0) * 1e4) / 1e4
+}
+
+function DKDSForm({ stok, onClose, onSaved, edit }) {
+  const today = new Date().toISOString().slice(0, 10)
+  const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
+    no_dkds: '', tanggal: today, penerima: '', tujuan: '', alamat_tujuan: '',
+    alat_angkut: '', jenis_kendaraan: '', no_skshhk: '', keterangan: '',
+  })
+  const [items, setItems] = useState(() => edit ? (edit.items || []).map(x => ({ ...x })) : [_itemBaru('gergajian')])
   const [saving, setSaving] = useState(false)
-  const setR = (i, k, v) => setRows(rs => rs.map((r, idx) => idx === i ? { ...r, [k]: v } : r))
+  const set = (k, v) => setH(s => ({ ...s, [k]: v }))
+  const setI = (i, k, v) => setItems(rs => rs.map((r, idx) => idx === i ? { ...r, [k]: v } : r))
+  const addI = (jenis) => setItems(rs => [...rs, _itemBaru(jenis)])
+  const rmI = (i) => setItems(rs => rs.filter((_, idx) => idx !== i))
+  const total = Math.round(items.reduce((a, x) => a + _volItem(x), 0) * 1e4) / 1e4
 
   const simpan = async () => {
+    if (!h.no_dkds || !h.no_dkds.trim()) return toast.error('No. DKDS wajib diisi')
+    if (!h.tanggal) return toast.error('Tanggal wajib diisi')
+    if (!items.length) return toast.error('Minimal 1 rincian produk')
     setSaving(true)
     try {
-      for (const r of rows) {
-        await api.put('/industri/dkds/' + r.id, {
-          no_dkds: r.no_dkds || '', no_dokumen: r.no_dokumen || '',
-          tujuan_bongkar: r.tujuan_bongkar || '', alat_angkut: r.alat_angkut || '',
-          jenis_kendaraan: r.jenis_kendaraan || '',
-        })
-      }
-      toast.success('DKDS diperbarui'); onSaved()
+      const payload = { ...h, items }
+      if (edit) await api.put('/industri/dkds/' + edit.header.id, payload)
+      else await api.post('/industri/dkds', payload)
+      toast.success(edit ? 'DKDS diperbarui' : 'DKDS tersimpan'); onSaved()
     } catch (e) { toast.error((e.response && e.response.data && e.response.data.error) || 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
+  const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
+      <div className="card p-4 max-w-5xl w-full max-h-[88vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3">
+          <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>
+            {edit ? 'Edit DKDS' : 'Buat DKDS Kayu Olahan'}
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div><label style={lbl}>No. DKDS *</label>
+            <input className="input font-mono" value={h.no_dkds || ''} onChange={e => set('no_dkds', e.target.value)} placeholder="mis. 01/DKDS/ITCI/2026" /></div>
+          <div><label style={lbl}>Tanggal *</label>
+            <input type="date" className="input" value={h.tanggal || ''} onChange={e => set('tanggal', e.target.value)} /></div>
+          <div><label style={lbl}>No. SKSHHK</label>
+            <input className="input font-mono" value={h.no_skshhk || ''} onChange={e => set('no_skshhk', e.target.value)} /></div>
+          <div><label style={lbl}>Penerima</label>
+            <input className="input" value={h.penerima || ''} onChange={e => set('penerima', e.target.value)} /></div>
+          <div><label style={lbl}>Tujuan</label>
+            <input className="input" value={h.tujuan || ''} onChange={e => set('tujuan', e.target.value)} /></div>
+          <div><label style={lbl}>Alamat Tujuan</label>
+            <input className="input" value={h.alamat_tujuan || ''} onChange={e => set('alamat_tujuan', e.target.value)} /></div>
+          <div><label style={lbl}>Identitas Alat Angkut</label>
+            <input className="input" value={h.alat_angkut || ''} onChange={e => set('alat_angkut', e.target.value.toUpperCase())} placeholder="No. polisi…" /></div>
+          <div><label style={lbl}>Jenis Kendaraan</label>
+            <select className="input" value={h.jenis_kendaraan || ''} onChange={e => set('jenis_kendaraan', e.target.value)}>
+              <option value="">- Pilih -</option>
+              {['TRUCK', 'TRUCK FUSO', 'LOGGING', 'PONTON', 'TONGKANG'].map(k => <option key={k} value={k}>{k}</option>)}
+            </select></div>
+        </div>
+
+        <div className="flex items-center justify-between mt-4 mb-2">
+          <span className="text-xs font-bold" style={{ color: 'var(--c-text2)' }}>Rincian Produk ({items.length})</span>
+          <div className="flex gap-1">
+            {['gergajian', 'serpih', 'chipper'].map(j => (
+              <button key={j} className="btn btn-secondary btn-sm" onClick={() => addI(j)}>
+                <Plus size={12} /> {(JENIS_META[j] && JENIS_META[j].label) || j}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="tbl text-xs">
+            <thead><tr>
+              <th>Jenis Produk</th><th>Kelompok</th><th>Jenis Kayu</th>
+              <th className="num">T (cm)</th><th className="num">L (cm)</th><th className="num">P (m)</th>
+              <th className="num">Keping</th><th className="num">Volume (m³)</th><th className="num">Berat (ton)</th><th></th>
+            </tr></thead>
+            <tbody>
+              {items.map((it, i) => {
+                const gerg = it.jenis_produksi === 'gergajian'
+                return (
+                  <tr key={i}>
+                    <td className="font-semibold">{(JENIS_META[it.jenis_produksi] && JENIS_META[it.jenis_produksi].label) || it.jenis_produksi}</td>
+                    <td><select className="input" value={it.kelompok_jenis || ''} onChange={e => setI(i, 'kelompok_jenis', e.target.value)}>
+                      <option value="">-</option>
+                      {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
+                    </select></td>
+                    <td>{gerg ? <input className="input" value={it.jenis_kayu || ''} onChange={e => setI(i, 'jenis_kayu', e.target.value)} /> : '-'}</td>
+                    <td>{gerg ? <input type="number" step="0.01" className="input font-mono" value={it.tebal_cm ?? ''} onChange={e => setI(i, 'tebal_cm', e.target.value)} /> : '-'}</td>
+                    <td>{gerg ? <input type="number" step="0.01" className="input font-mono" value={it.lebar_cm ?? ''} onChange={e => setI(i, 'lebar_cm', e.target.value)} /> : '-'}</td>
+                    <td>{gerg ? <input type="number" step="0.01" className="input font-mono" value={it.panjang_m ?? ''} onChange={e => setI(i, 'panjang_m', e.target.value)} /> : '-'}</td>
+                    <td>{gerg ? <input type="number" className="input font-mono" value={it.jumlah_keping ?? ''} onChange={e => setI(i, 'jumlah_keping', e.target.value)} /> : '-'}</td>
+                    <td><input type="number" step="0.0001" className="input font-mono" value={it.volume_m3 ?? ''}
+                      onChange={e => setI(i, 'volume_m3', e.target.value)} placeholder={gerg ? 'auto' : '0'} title={gerg ? 'Kosongkan = hitung dari dimensi' : ''} /></td>
+                    <td>{gerg ? '-' : <input type="number" step="0.0001" className="input font-mono" value={it.berat_ton ?? ''} onChange={e => setI(i, 'berat_ton', e.target.value)} />}</td>
+                    <td><button className="btn btn-secondary btn-sm" onClick={() => rmI(i)} disabled={items.length <= 1}><X size={12} /></button></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
+          <span className="text-xs" style={{ color: 'var(--c-text2)' }}>
+            Total volume DKDS: <b className="font-mono" style={{ color: 'var(--c-text)' }}>{fmtV(total)} m³</b>
+          </span>
+          <div className="flex gap-2">
+            <button className="btn btn-secondary btn-sm" onClick={onClose} disabled={saving}>Batal</button>
+            <button className="btn btn-primary btn-sm" onClick={simpan} disabled={saving}>
+              {saving ? <><RefreshCw size={13} className="animate-spin" /> Menyimpan…</> : <><Save size={13} /> Simpan DKDS</>}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DKDSDetail({ d, onClose, onSaved }) {
+  const [edit, setEdit] = useState(false)
+  if (edit) return <DKDSForm edit={d} onClose={() => setEdit(false)} onSaved={onSaved} />
+  const h = d.header || {}
+  const total = (d.items || []).reduce((a, x) => a + Number(x.volume_m3 || 0), 0)
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-4xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
-          <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>DKDS: {d.no}</span>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+          <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>DKDS {h.no_dkds}</span>
+          <div className="flex gap-2">
+            <button className="btn btn-secondary btn-sm" onClick={() => setEdit(true)}><Edit2 size={13} /> Edit</button>
+            <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
+          <div>Tanggal: <b style={{ color: 'var(--c-text)' }}>{h.tanggal ? new Date(h.tanggal).toLocaleDateString('id-ID') : '-'}</b></div>
+          <div>No. SKSHHK: <b style={{ color: 'var(--c-text)' }}>{h.no_skshhk || '-'}</b></div>
+          <div>Penerima: <b style={{ color: 'var(--c-text)' }}>{h.penerima || '-'}</b></div>
+          <div>Tujuan: <b style={{ color: 'var(--c-text)' }}>{h.tujuan || '-'}</b></div>
+          <div>Alat Angkut: <b style={{ color: 'var(--c-text)' }}>{[h.jenis_kendaraan, h.alat_angkut].filter(Boolean).join(' · ') || '-'}</b></div>
+          <div>Total Volume: <b style={{ color: 'var(--c-accent)' }}>{fmtV(total)} m³</b></div>
         </div>
         <div className="overflow-x-auto">
           <table className="tbl text-xs">
             <thead><tr>
-              <th>Jenis Produk</th><th>Kelompok</th><th className="num">Volume (m³)</th>
-              <th className="num">Berat (ton)</th><th>No. DKDS</th><th>Tujuan Bongkar</th><th>Alat Angkut</th>
+              <th>Jenis Produk</th><th>Kelompok</th><th>Jenis Kayu</th><th>Ukuran (T×L×P)</th>
+              <th className="num">Keping</th><th className="num">Volume (m³)</th><th className="num">Berat (ton)</th>
             </tr></thead>
             <tbody>
-              {rows.map((r, i) => (
-                <tr key={r.id}>
-                  <td className="font-semibold">{(JENIS_META[r.jenis_produksi] && JENIS_META[r.jenis_produksi].label) || r.jenis_produksi}</td>
-                  <td>{r.kelompok_jenis === 'RC' ? 'Rimba Campuran' : (r.kelompok_jenis || '-')}</td>
-                  <td className="num font-mono">{fmtV(r.volume_m3)}</td>
-                  <td className="num font-mono">{r.berat_ton != null ? fmtV(r.berat_ton) : '-'}</td>
-                  <td><input className="input font-mono" style={{ minWidth: 150 }} value={r.no_dkds || ''} onChange={e => setR(i, 'no_dkds', e.target.value)} placeholder="No. DKDS…" /></td>
-                  <td><input className="input" style={{ minWidth: 130 }} value={r.tujuan_bongkar || ''} onChange={e => setR(i, 'tujuan_bongkar', e.target.value)} /></td>
-                  <td><input className="input" style={{ minWidth: 120 }} value={r.alat_angkut || ''} onChange={e => setR(i, 'alat_angkut', e.target.value)} /></td>
+              {(d.items || []).map(x => (
+                <tr key={x.id}>
+                  <td className="font-semibold">{(JENIS_META[x.jenis_produksi] && JENIS_META[x.jenis_produksi].label) || x.jenis_produksi}</td>
+                  <td>{x.kelompok_jenis === 'RC' ? 'Rimba Campuran' : (x.kelompok_jenis || '-')}</td>
+                  <td>{x.jenis_kayu || '-'}</td>
+                  <td className="font-mono">{x.tebal_cm != null ? `${fmtT(x.tebal_cm)}×${fmtT(x.lebar_cm)}×${fmtT(x.panjang_m)}` : '-'}</td>
+                  <td className="num font-mono">{x.jumlah_keping != null ? fmtN(x.jumlah_keping) : '-'}</td>
+                  <td className="num font-mono font-bold">{fmtV(x.volume_m3)}</td>
+                  <td className="num font-mono">{x.berat_ton != null ? fmtT(x.berat_ton) : '-'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="flex justify-end gap-2 mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
-          <button className="btn btn-secondary btn-sm" onClick={onClose} disabled={saving}>Tutup</button>
-          <button className="btn btn-primary btn-sm" onClick={simpan} disabled={saving}>
-            {saving ? <><RefreshCw size={13} className="animate-spin" /> Menyimpan…</> : <><Save size={13} /> Simpan</>}
-          </button>
         </div>
       </div>
     </div>

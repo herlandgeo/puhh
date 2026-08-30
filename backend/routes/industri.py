@@ -884,7 +884,7 @@ def penjualan_olahan_create():
     return jsonify({"ok": True, "id": row["id"], "nilai": nilai}), 201
 
 
-# --- DKDS Kayu Olahan (gergajian / serpih / chipper) + Mutasi (LMKO) ---------
+# --- DKDS Kayu Olahan (dokumen tersendiri; mengurangi stok produksi) ---------
 
 @bp_industri.route("/dkds", methods=["GET"])
 @industri_required()
@@ -893,47 +893,190 @@ def dkds_list():
     return jsonify(list_dkds(request.args.get("tahun"), request.args.get("bulan")))
 
 
-@bp_industri.route("/dkds/detail", methods=["GET"])
+@bp_industri.route("/dkds/stok", methods=["GET"])
 @industri_required()
-def dkds_detail():
+def dkds_stok():
+    """Stok produk olahan siap kirim (produksi - DKDS keluar)."""
+    from services.dkds_service import stok_olahan
+    return jsonify(stok_olahan())
+
+
+@bp_industri.route("/dkds/<int:did>", methods=["GET"])
+@industri_required()
+def dkds_detail(did):
     from services.dkds_service import detail_dkds
-    no = request.args.get("no_dkds") or ""
-    return jsonify(detail_dkds(no))
-
-
-@bp_industri.route("/dkds/download", methods=["GET"])
-@industri_required()
-def dkds_download():
-    from services.dkds_service import detail_dkds, build_dkds_xlsx
-    no = request.args.get("no_dkds") or ""
-    rows = detail_dkds(no)
-    if not rows:
+    d = detail_dkds(did)
+    if not d:
         return jsonify({"error": "DKDS tidak ditemukan"}), 404
-    buf = build_dkds_xlsx(no, rows)
-    safe = "".join(ch if ch.isalnum() else "_" for ch in no)[:40] or "DKDS"
-    return send_file(io.BytesIO(buf), as_attachment=True,
-                     download_name=f"DKDS_{safe}.xlsx",
-                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return jsonify(d)
 
 
-@bp_industri.route("/dkds/<int:sid>", methods=["PUT"])
+def _dkds_items(payload, jenis_default=None):
+    """Normalisasi item DKDS; volume gergajian dihitung otomatis bila kosong."""
+    from services.dkds_service import hitung_volume_gergajian
+    out, total = [], 0.0
+    for it in (payload or []):
+        jenis = (it.get("jenis_produksi") or jenis_default or "").strip().lower()
+        if jenis not in JENIS_PRODUKSI:
+            continue
+        tebal, lebar = _num(it.get("tebal_cm")), _num(it.get("lebar_cm"))
+        pjg, keping = _num(it.get("panjang_m")), _int(it.get("jumlah_keping"))
+        vol = _num(it.get("volume_m3"))
+        if jenis == "gergajian" and not vol:
+            vol = hitung_volume_gergajian(tebal, lebar, pjg, keping)
+        vol = round(vol or 0.0, 4)
+        berat = _num(it.get("berat_ton"))
+        if vol <= 0 and not berat:
+            continue
+        total += vol
+        out.append((jenis, (it.get("kelompok_jenis") or "").strip() or None,
+                    (it.get("jenis_kayu") or "").strip() or None,
+                    tebal, lebar, pjg, keping, vol, berat,
+                    (it.get("keterangan") or "").strip() or None))
+    return out, round(total, 4)
+
+
+def _cek_stok_dkds(items, exclude_dkds_id=None):
+    """Pastikan volume DKDS tidak melebihi stok olahan (produksi - DKDS lain)."""
+    from services.dkds_service import stok_olahan, JENIS_LABEL
+    butuh = {}
+    for (jenis, kel, *_rest) in items:
+        vol = _rest[5]
+        butuh[(jenis, kel or "-")] = round(butuh.get((jenis, kel or "-"), 0.0) + vol, 4)
+    stok = stok_olahan()
+    # Volume DKDS yang sedang diedit dikembalikan dulu ke stok.
+    if exclude_dkds_id:
+        rows = query("""SELECT jenis_produksi AS jenis, COALESCE(kelompok_jenis,'-') AS kel,
+                               COALESCE(SUM(volume_m3),0)::float AS v
+                        FROM t_dkds_item WHERE dkds_id=%s AND industri_nama=%s
+                        GROUP BY 1,2""", [exclude_dkds_id, INDUSTRI_NAMA]) or []
+        for r in rows:
+            j, k = r["jenis"], r["kel"]
+            stok.setdefault(j, {"per_kelompok": {}, "total": 0.0})
+            if k != "-":
+                stok[j]["per_kelompok"][k] = round(
+                    stok[j]["per_kelompok"].get(k, 0.0) + (r["v"] or 0), 4)
+            stok[j]["total"] = round(stok[j]["total"] + (r["v"] or 0), 4)
+    for (jenis, kel), vol in butuh.items():
+        sj = stok.get(jenis, {"per_kelompok": {}, "total": 0.0})
+        tersedia = sj["per_kelompok"].get(kel, 0.0) if kel != "-" else sj["total"]
+        if vol > tersedia + 1e-6:
+            nama = JENIS_LABEL.get(jenis, jenis)
+            ket = f" kelompok {kel}" if kel != "-" else ""
+            return (f"Stok {nama}{ket} tidak cukup - tersedia {tersedia:,.4f} m3, "
+                    f"diminta {vol:,.4f} m3.")
+    return None
+
+
+@bp_industri.route("/dkds", methods=["POST"])
 @industri_required()
-def dkds_set_no(sid):
-    """Isi/ubah No. DKDS & identitas angkutan pada satu baris penjualan olahan."""
+def dkds_create():
     d = request.get_json(silent=True) or {}
+    no = (d.get("no_dkds") or "").strip()
+    tanggal = (d.get("tanggal") or "").strip()
+    if not no:
+        return jsonify({"error": "No. DKDS wajib diisi"}), 400
+    if not tanggal:
+        return jsonify({"error": "Tanggal wajib diisi"}), 400
+    if query("SELECT 1 FROM t_dkds WHERE industri_nama=%s AND no_dkds=%s",
+             [INDUSTRI_NAMA, no], one=True):
+        return jsonify({"error": f"No. DKDS {no} sudah ada"}), 409
+
+    items, total = _dkds_items(d.get("items"))
+    if not items:
+        return jsonify({"error": "Minimal 1 rincian produk (volume/berat) wajib diisi"}), 400
+    err = _cek_stok_dkds(items)
+    if err:
+        return jsonify({"error": err}), 400
+
+    user = get_current_user()
+    with transaction() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            INSERT INTO t_dkds (industri_nama, no_dkds, tanggal, penerima, tujuan,
+                                alamat_tujuan, alat_angkut, jenis_kendaraan,
+                                no_skshhk, keterangan, created_by)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+        """, [INDUSTRI_NAMA, no, tanggal,
+              (d.get("penerima") or "").strip() or None,
+              (d.get("tujuan") or "").strip() or None,
+              (d.get("alamat_tujuan") or "").strip() or None,
+              (d.get("alat_angkut") or "").strip() or None,
+              (d.get("jenis_kendaraan") or "").strip() or None,
+              (d.get("no_skshhk") or "").strip() or None,
+              (d.get("keterangan") or "").strip() or None, user.get("username")])
+        did = cur.fetchone()[0]
+        for it in items:
+            cur.execute("""
+                INSERT INTO t_dkds_item (dkds_id, industri_nama, jenis_produksi,
+                    kelompok_jenis, jenis_kayu, tebal_cm, lebar_cm, panjang_m,
+                    jumlah_keping, volume_m3, berat_ton, keterangan)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, [did, INDUSTRI_NAMA] + list(it))
+    return jsonify({"ok": True, "id": did, "volume_m3": total}), 201
+
+
+@bp_industri.route("/dkds/<int:did>", methods=["PUT"])
+@industri_required()
+def dkds_update(did):
+    d = request.get_json(silent=True) or {}
+    head = query("SELECT id FROM t_dkds WHERE id=%s AND industri_nama=%s",
+                 [did, INDUSTRI_NAMA], one=True)
+    if not head:
+        return jsonify({"error": "DKDS tidak ditemukan"}), 404
+
+    items, total = _dkds_items(d.get("items"))
+    if items:
+        err = _cek_stok_dkds(items, exclude_dkds_id=did)
+        if err:
+            return jsonify({"error": err}), 400
+
     sets, vals = [], []
-    for f in ("no_dkds", "no_dokumen", "tujuan_bongkar", "alamat_bongkar",
-              "alat_angkut", "jenis_kendaraan"):
+    for f in ("no_dkds", "tanggal", "penerima", "tujuan", "alamat_tujuan",
+              "alat_angkut", "jenis_kendaraan", "no_skshhk", "keterangan"):
         if f in d:
-            sets.append(f"{f}=%s"); vals.append((d.get(f) or "").strip() or None)
-    if not sets:
-        return jsonify({"error": "Tidak ada perubahan"}), 400
-    vals += [sid, INDUSTRI_NAMA]
-    n = execute(f"UPDATE t_penjualan_olahan SET {', '.join(sets)} "
-                f"WHERE id=%s AND industri_nama=%s", vals)
+            v = (d.get(f) or "").strip() or None
+            if f == "tanggal" and not v:
+                continue
+            sets.append(f"{f}=%s"); vals.append(v)
+    with transaction() as conn:
+        cur = conn.cursor()
+        if sets:
+            cur.execute(f"UPDATE t_dkds SET {', '.join(sets)} WHERE id=%s AND industri_nama=%s",
+                        vals + [did, INDUSTRI_NAMA])
+        if items:
+            cur.execute("DELETE FROM t_dkds_item WHERE dkds_id=%s", [did])
+            for it in items:
+                cur.execute("""
+                    INSERT INTO t_dkds_item (dkds_id, industri_nama, jenis_produksi,
+                        kelompok_jenis, jenis_kayu, tebal_cm, lebar_cm, panjang_m,
+                        jumlah_keping, volume_m3, berat_ton, keterangan)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                """, [did, INDUSTRI_NAMA] + list(it))
+    return jsonify({"ok": True, "id": did, "volume_m3": total})
+
+
+@bp_industri.route("/dkds/<int:did>", methods=["DELETE"])
+@industri_required()
+def dkds_delete(did):
+    n = execute("DELETE FROM t_dkds WHERE id=%s AND industri_nama=%s", [did, INDUSTRI_NAMA])
     if not n:
-        return jsonify({"error": "Data tidak ditemukan"}), 404
+        return jsonify({"error": "DKDS tidak ditemukan"}), 404
     return jsonify({"ok": True})
+
+
+@bp_industri.route("/dkds/<int:did>/download", methods=["GET"])
+@industri_required()
+def dkds_download(did):
+    from services.dkds_service import detail_dkds, build_dkds_xlsx
+    d = detail_dkds(did)
+    if not d:
+        return jsonify({"error": "DKDS tidak ditemukan"}), 404
+    buf = build_dkds_xlsx(d)
+    safe = "".join(ch if ch.isalnum() else "_" for ch in (d["header"].get("no_dkds") or ""))[:40]
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"DKDS_{safe or did}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @bp_industri.route("/mutasi-olahan", methods=["GET"])
