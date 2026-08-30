@@ -869,15 +869,101 @@ def penjualan_olahan_create():
     row = execute_returning("""
         INSERT INTO t_penjualan_olahan
             (industri_nama, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli,
-             pembeli, no_dokumen, volume_m3, berat_ton, harga_satuan, nilai,
-             tujuan_bongkar, alamat_bongkar, keterangan, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+             pembeli, no_dokumen, no_dkds, volume_m3, berat_ton, harga_satuan, nilai,
+             tujuan_bongkar, alamat_bongkar, alat_angkut, jenis_kendaraan,
+             keterangan, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     """, [INDUSTRI_NAMA, tanggal, jenis, kel, kode, pb["nama_pembeli"],
-          (d.get("no_dokumen") or "").strip() or None, vol, berat, harga, nilai,
+          (d.get("no_dokumen") or "").strip() or None,
+          (d.get("no_dkds") or "").strip() or None, vol, berat, harga, nilai,
           (d.get("tujuan_bongkar") or "").strip() or None,
           (d.get("alamat_bongkar") or "").strip() or None,
+          (d.get("alat_angkut") or "").strip() or None,
+          (d.get("jenis_kendaraan") or "").strip() or None,
           (d.get("keterangan") or "").strip() or None, user.get("username")])
     return jsonify({"ok": True, "id": row["id"], "nilai": nilai}), 201
+
+
+# --- DKDS Kayu Olahan (gergajian / serpih / chipper) + Mutasi (LMKO) ---------
+
+@bp_industri.route("/dkds", methods=["GET"])
+@industri_required()
+def dkds_list():
+    from services.dkds_service import list_dkds
+    return jsonify(list_dkds(request.args.get("tahun"), request.args.get("bulan")))
+
+
+@bp_industri.route("/dkds/detail", methods=["GET"])
+@industri_required()
+def dkds_detail():
+    from services.dkds_service import detail_dkds
+    no = request.args.get("no_dkds") or ""
+    return jsonify(detail_dkds(no))
+
+
+@bp_industri.route("/dkds/download", methods=["GET"])
+@industri_required()
+def dkds_download():
+    from services.dkds_service import detail_dkds, build_dkds_xlsx
+    no = request.args.get("no_dkds") or ""
+    rows = detail_dkds(no)
+    if not rows:
+        return jsonify({"error": "DKDS tidak ditemukan"}), 404
+    buf = build_dkds_xlsx(no, rows)
+    safe = "".join(ch if ch.isalnum() else "_" for ch in no)[:40] or "DKDS"
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"DKDS_{safe}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp_industri.route("/dkds/<int:sid>", methods=["PUT"])
+@industri_required()
+def dkds_set_no(sid):
+    """Isi/ubah No. DKDS & identitas angkutan pada satu baris penjualan olahan."""
+    d = request.get_json(silent=True) or {}
+    sets, vals = [], []
+    for f in ("no_dkds", "no_dokumen", "tujuan_bongkar", "alamat_bongkar",
+              "alat_angkut", "jenis_kendaraan"):
+        if f in d:
+            sets.append(f"{f}=%s"); vals.append((d.get(f) or "").strip() or None)
+    if not sets:
+        return jsonify({"error": "Tidak ada perubahan"}), 400
+    vals += [sid, INDUSTRI_NAMA]
+    n = execute(f"UPDATE t_penjualan_olahan SET {', '.join(sets)} "
+                f"WHERE id=%s AND industri_nama=%s", vals)
+    if not n:
+        return jsonify({"error": "Data tidak ditemukan"}), 404
+    return jsonify({"ok": True})
+
+
+@bp_industri.route("/mutasi-olahan", methods=["GET"])
+@industri_required()
+def mutasi_olahan():
+    from services.dkds_service import hitung_mutasi_olahan
+    today = datetime.date.today()
+    try:
+        tahun = int(request.args.get("tahun") or today.year)
+        bulan = int(request.args.get("bulan") or today.month)
+    except (TypeError, ValueError):
+        tahun, bulan = today.year, today.month
+    return jsonify(hitung_mutasi_olahan(tahun, max(1, min(12, bulan))))
+
+
+@bp_industri.route("/mutasi-olahan/download", methods=["GET"])
+@industri_required()
+def mutasi_olahan_download():
+    from services.dkds_service import hitung_mutasi_olahan, build_mutasi_xlsx
+    today = datetime.date.today()
+    try:
+        tahun = int(request.args.get("tahun") or today.year)
+        bulan = int(request.args.get("bulan") or today.month)
+    except (TypeError, ValueError):
+        tahun, bulan = today.year, today.month
+    data = hitung_mutasi_olahan(tahun, max(1, min(12, bulan)))
+    buf = build_mutasi_xlsx(data)
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"LMKO_{tahun}_{bulan:02d}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @bp_industri.route("/penjualan-olahan/<int:sid>", methods=["DELETE"])
