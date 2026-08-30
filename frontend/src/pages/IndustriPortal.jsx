@@ -671,6 +671,11 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
 
   const setR = (i, k, v) => setRows(rs => rs.map((r, idx) => idx === i ? { ...r, [k]: v } : r))
   const rmR = (i) => setRows(rs => rs.filter((_, idx) => idx !== i))
+  // Tambah set ukuran hasil baru saat edit (ikut kelompok baris terakhir).
+  const addR = () => setRows(rs => [...rs, isGerg
+    ? { kelompok_jenis: rs[rs.length - 1]?.kelompok_jenis || 'Meranti', jenis_kayu: '',
+        tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_olahan_m3: '', keterangan: '' }
+    : { volume_olahan_m3: '', berat_ton: '', keterangan: '' }])
 
   // Vol per baris (override manual > dimensi utk gergajian), dibulatkan 4 desimal.
   const rowVol = (h) => {
@@ -789,6 +794,12 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
             </tbody>
           </table>
         </div>
+
+        {edit && (
+          <button className="btn btn-secondary btn-sm mt-2 w-full" onClick={addR} disabled={saving}>
+            <Plus size={13} /> Tambah Set Ukuran Hasil
+          </button>
+        )}
 
         {edit && (
           <div className="flex items-center justify-end gap-2 mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
@@ -984,10 +995,21 @@ function PenjualanForm({ onSaved }) {
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
 
-  useEffect(() => { api.get('/industri/pembeli-list').then(r => setPembeli(r.data)).catch(() => {}) }, [])
+  const [stok, setStok] = useState({})
+  const loadStok = () => api.get('/industri/stok-produk').then(r => setStok(r.data || {})).catch(() => {})
+  useEffect(() => {
+    api.get('/industri/pembeli-list').then(r => setPembeli(r.data)).catch(() => {})
+    loadStok()
+  }, [])
 
   const isGerg = f.jenis_produksi === 'gergajian'
   const nilai = (Number(f.volume_m3) || 0) * (Number(f.harga_satuan) || 0)
+
+  // Stok siap jual untuk jenis + kelompok terpilih (kosong = total semua kelompok).
+  const sj = stok[f.jenis_produksi] || { per_kelompok: {}, total: 0 }
+  const stokTersedia = f.kelompok_jenis ? (sj.per_kelompok?.[f.kelompok_jenis] ?? 0) : (sj.total ?? 0)
+  const volInput = Number(f.volume_m3) || 0
+  const stokKurang = volInput > 0 && volInput > stokTersedia + 1e-6
 
   const save = async () => {
     if (!f.tanggal) return toast.error('Tanggal wajib diisi')
@@ -997,7 +1019,7 @@ function PenjualanForm({ onSaved }) {
     try {
       await api.post('/industri/penjualan-olahan', f)
       toast.success('Penjualan tersimpan')
-      setF(blank()); onSaved()
+      setF(blank()); loadStok(); onSaved()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
@@ -1005,9 +1027,36 @@ function PenjualanForm({ onSaved }) {
   const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
   return (
     <div className="card p-4">
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
         <ShoppingCart size={16} style={{ color: 'var(--c-accent)' }} />
         <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Input Penjualan Produk Olahan</span>
+        <button className="btn btn-secondary btn-sm ml-auto" onClick={loadStok} title="Muat ulang stok">
+          <RefreshCw size={12} /> Stok
+        </button>
+      </div>
+
+      {/* Stok siap jual — cegah bingung "stok tidak cukup" */}
+      <div className="rounded-lg p-2.5 mb-3 flex items-center gap-3 flex-wrap"
+        style={{ background: stokKurang ? 'var(--c-danger-bg,#fee2e2)' : 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text2)' }}>STOK SIAP JUAL</span>
+        <span className="font-mono font-bold text-sm" style={{ color: stokKurang ? 'var(--c-danger)' : 'var(--c-accent)' }}>
+          {fmtV(stokTersedia)} m³
+        </span>
+        <span style={{ fontSize: 11, color: 'var(--c-text2)' }}>
+          ({JENIS_META[f.jenis_produksi]?.label || f.jenis_produksi}
+          {f.kelompok_jenis ? ` · ${f.kelompok_jenis === 'RC' ? 'Rimba Campuran' : f.kelompok_jenis}` : ' · semua kelompok'})
+        </span>
+        {isGerg && Object.keys(sj.per_kelompok || {}).length > 0 && (
+          <span style={{ fontSize: 11, color: 'var(--c-text3)' }}>
+            Rincian: {Object.entries(sj.per_kelompok).map(([k, v]) =>
+              `${k === 'RC' ? 'Rimba Campuran' : k} ${fmtV(v)}`).join(' · ')} m³
+          </span>
+        )}
+        {stokKurang && (
+          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-danger)' }}>
+            ⚠ Volume melebihi stok kelompok ini
+          </span>
+        )}
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div>

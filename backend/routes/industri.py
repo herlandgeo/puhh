@@ -787,6 +787,39 @@ def penjualan_olahan_list():
         "total_pages": math.ceil(total/per_page) if total else 1}})
 
 
+def _stok_produk_detail(jenis):
+    """Stok produk olahan (diproduksi − terjual) untuk satu jenis_produksi.
+    Return {"per_kelompok": {kel: stok}, "total": float}.
+    Penjualan tanpa kelompok (NULL) dikurangkan dari TOTAL saja."""
+    prod = query("""
+        SELECT COALESCE(h.kelompok_jenis,'-') AS kel,
+               COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
+        FROM t_produksi_hasil h JOIN t_produksi p ON p.id = h.produksi_id
+        WHERE h.industri_nama=%s AND p.jenis_produksi=%s AND p.industri_nama=%s
+        GROUP BY 1""", [INDUSTRI_NAMA, jenis, INDUSTRI_NAMA]) or []
+    sold = query("""
+        SELECT COALESCE(kelompok_jenis,'-') AS kel,
+               COALESCE(SUM(volume_m3),0)::float AS v
+        FROM t_penjualan_olahan
+        WHERE industri_nama=%s AND jenis_produksi=%s
+        GROUP BY 1""", [INDUSTRI_NAMA, jenis]) or []
+    pmap = {r["kel"]: r["v"] or 0.0 for r in prod}
+    smap = {r["kel"]: r["v"] or 0.0 for r in sold}
+    per = {k: round(v - smap.get(k, 0.0), 4) for k, v in pmap.items() if k != "-"}
+    total = round(sum(pmap.values()) - sum(smap.values()), 4)
+    return {"per_kelompok": per, "total": total}
+
+
+@bp_industri.route("/stok-produk", methods=["GET"])
+@industri_required()
+def stok_produk():
+    """Stok produk olahan siap jual, per jenis + kelompok (untuk form penjualan)."""
+    out = {}
+    for j in JENIS_PRODUKSI:
+        out[j] = _stok_produk_detail(j)
+    return jsonify(out)
+
+
 @bp_industri.route("/penjualan-olahan", methods=["POST"])
 @industri_required()
 def penjualan_olahan_create():
@@ -811,21 +844,25 @@ def penjualan_olahan_create():
     if vol <= 0:
         return jsonify({"error": "Volume jual harus > 0"}), 400
 
-    # Soft-check stok: diproduksi − terjual ≥ volume (per jenis + kelompok bila ada).
-    kwhere = "AND COALESCE(kelompok_jenis,'-') = %s" if kel else ""
-    kparam = [kel] if kel else []
-    prod = query(f"""SELECT COALESCE(SUM(volume_olahan_m3),0)::float AS v
-                     FROM t_produksi_hasil WHERE industri_nama=%s AND
-                     produksi_id IN (SELECT id FROM t_produksi WHERE jenis_produksi=%s)
-                     {kwhere}""",
-                 [INDUSTRI_NAMA, jenis] + kparam, one=True)["v"]
-    sold = query(f"""SELECT COALESCE(SUM(volume_m3),0)::float AS v
-                     FROM t_penjualan_olahan WHERE industri_nama=%s AND jenis_produksi=%s
-                     {kwhere}""",
-                 [INDUSTRI_NAMA, jenis] + kparam, one=True)["v"]
-    tersedia = round((prod or 0) - (sold or 0), 4)
-    if vol > tersedia + 1e-6:
-        return jsonify({"error": f"Stok produk tidak cukup (tersedia {tersedia} m³)"}), 400
+    # Soft-check stok: diproduksi − terjual ≥ volume.
+    # Penjualan tanpa kelompok ("- Semua -") dicek terhadap stok TOTAL jenis tsb.
+    # Pesan error menyertakan rincian per kelompok agar mudah dipahami operator.
+    rincian = _stok_produk_detail(jenis)
+    if kel:
+        tersedia = rincian["per_kelompok"].get(kel, 0.0)
+        if vol > tersedia + 1e-6:
+            lain = ", ".join(f"{k}: {v:,.4f} m³" for k, v in rincian["per_kelompok"].items()
+                             if k != kel and v > 0) or "tidak ada"
+            return jsonify({"error": (
+                f"Stok {kel} tidak cukup — tersedia {tersedia:,.4f} m³, diminta {vol:,.4f} m³. "
+                f"Stok kelompok lain: {lain}. Total stok {jenis}: {rincian['total']:,.4f} m³."
+            )}), 400
+    else:
+        tersedia = rincian["total"]
+        if vol > tersedia + 1e-6:
+            return jsonify({"error": (
+                f"Stok {jenis} tidak cukup — tersedia {tersedia:,.4f} m³, diminta {vol:,.4f} m³."
+            )}), 400
 
     nilai = round(vol * harga, 2) if harga else None
     user = get_current_user()
