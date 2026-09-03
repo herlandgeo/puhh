@@ -29,7 +29,7 @@ const MODULES = [
   { to: '/stapel',     icon: Layers,       cat: 'penjualan', title: 'Stapel Meter',          desc: 'Kayu tumpukan (stacked wood), pengukuran & penjualan.' },
   { to: '/penarikan',  icon: Tractor,      cat: 'penjualan', title: 'Penarikan Kayu',        desc: 'Klaim pembayaran per batang, filter pengukuran.' },
   { to: '/laporan',    icon: FileText,     cat: 'laporan',   title: 'Laporan & Pajak',       desc: 'LMKB, BAPB, PSDH/DR, rekap penjualan & stok bulanan.' },
-  { to: '/map',        icon: Map,          cat: 'peta',      title: 'WebGIS',                desc: 'Peta Leaflet: koordinat pohon, blok RKT, filter spasial.' },
+  { to: '/map',        icon: Map,          cat: 'peta',      title: 'Monitoring Spasial',    desc: 'Peta Leaflet: koordinat pohon, blok RKT, filter spasial.' },
   { to: '/industri',   icon: Factory,      cat: 'industri',  title: 'Portal Industri',       desc: 'Kayu masuk IUI, produksi olahan, rendemen, penjualan produk.' },
   { to: '/master',     icon: Database,     cat: 'admin',     title: 'Master Data',           desc: 'Jenis kayu, blok, pembeli, petugas, TPK, tarif PSDH/DR.' },
   { to: '/customer',   icon: Building2,    cat: 'admin',     title: 'Customer & PO',         desc: 'Data customer, PO, kontrak & perpanjangan.' },

@@ -865,7 +865,7 @@ def export_lhp():
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
-    fname = f"data_lhp_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_Data_LHP_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)
@@ -1130,7 +1130,7 @@ def export_stok():
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
-    fname = f"stok_kayu_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_Stok_Kayu_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)
@@ -1723,7 +1723,7 @@ def export_rekap_daftar():
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
-    fname = f"rekap_daftar_lhp_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_Rekap_Daftar_LHP_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)
@@ -1773,7 +1773,7 @@ def template_lhp():
     wb.save(buf)
     buf.seek(0)
     return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                     as_attachment=True, download_name="template_lhp.xlsx")
+                     as_attachment=True, download_name="PUHH_Template_LHP.xlsx")
 
 
 # ═══════════════════════════════════════════════════════

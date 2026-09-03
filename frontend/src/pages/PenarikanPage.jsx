@@ -6,6 +6,7 @@ import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
 import Spinner, { Modal, EmptyState } from '../components/Spinner'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
+import { tahunOptions } from '../utils/tahun'
 
 const BULAN_NM = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -168,7 +169,7 @@ export default function PenarikanPage() {
             <select className="input text-sm" style={{ width: 90 }}
               value={tahun} onChange={e => setTahun(e.target.value)}>
               <option value="">Semua</option>
-              {[2024, 2025, 2026, 2027].map(y => <option key={y}>{y}</option>)}
+              {tahunOptions().map(y => <option key={y}>{y}</option>)}
             </select>
           </div>
           <div>

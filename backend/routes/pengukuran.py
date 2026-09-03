@@ -291,7 +291,7 @@ def download_template():
             buf,
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             as_attachment=True,
-            download_name="template_pengukuran.xlsx"
+            download_name="PUHH_Template_Pengukuran.xlsx"
         )
     except ImportError:
         return jsonify({"error": "openpyxl belum terinstall. Jalankan: pip install openpyxl"}), 500
@@ -934,7 +934,7 @@ def export_pengukuran():
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
-    fname = f"daftar_kayu_pengukuran_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_Daftar_Kayu_Pengukuran_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)

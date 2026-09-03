@@ -444,7 +444,7 @@ function RekapLHPPanel() {
       const url = URL.createObjectURL(res.data)
       const a   = document.createElement('a')
       a.href    = url
-      a.download = `rekap_daftar_lhp_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Rekap_Daftar_LHP_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
     } catch { toast.error('Gagal export rekap LHP') } finally { setExporting(false) }
@@ -796,7 +796,7 @@ function UploadLHPModal({ onClose, onSuccess }) {
   const doTemplate = async () => {
     const res = await api.get('/lhp/template', { responseType: 'blob' })
     const url = URL.createObjectURL(res.data)
-    const a = document.createElement('a'); a.href = url; a.download = 'template_lhp.xlsx'; a.click()
+    const a = document.createElement('a'); a.href = url; a.download = 'PUHH_Template_LHP.xlsx'; a.click()
     URL.revokeObjectURL(url)
   }
 
@@ -980,7 +980,7 @@ function StokKayuPanel() {
       const url = URL.createObjectURL(res.data)
       const a   = document.createElement('a')
       a.href    = url
-      a.download = `stok_kayu_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Stok_Kayu_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('File berhasil diunduh')
@@ -997,7 +997,7 @@ function StokKayuPanel() {
       const url = URL.createObjectURL(res.data)
       const a   = document.createElement('a')
       a.href    = url
-      a.download = `rekap_daftar_lhp_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Rekap_Daftar_LHP_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('File berhasil diunduh')
@@ -2005,7 +2005,7 @@ export default function LHPPage() {
       const url = URL.createObjectURL(res.data)
       const a   = document.createElement('a')
       a.href    = url
-      a.download = `data_lhp_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Data_LHP_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('File berhasil diunduh')

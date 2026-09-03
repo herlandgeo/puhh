@@ -60,7 +60,7 @@ function UploadModal({ onClose, onSuccess }) {
       const res = await api.get('/lhc/template', {responseType:'blob'})
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
-      a.href = url; a.download = 'template_lhc.xlsx'; a.click()
+      a.href = url; a.download = 'PUHH_Template_LHC.xlsx'; a.click()
       URL.revokeObjectURL(url)
     } catch {}
   }

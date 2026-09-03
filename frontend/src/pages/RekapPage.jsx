@@ -10,7 +10,7 @@ import { Search, RefreshCw, FileSpreadsheet, Printer, BarChart3 } from 'lucide-r
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 
-const fmtV  = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+const fmtV  = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtTgl = s => {
   if (!s) return '-'
   try {
@@ -69,14 +69,14 @@ export default function RekapPage() {
       if (applied?.customer)       params.set('customer',       applied.customer)
       if (applied?.kelompok_jenis) params.set('kelompok_jenis', applied.kelompok_jenis)
       const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-      const res = await fetch(`/api/penjualan/rekap_skshhk/export?${params}`, {
+      const res = await fetch(`/api/penjualan/rekap-skshhk/export?${params}`, {
         headers: { Authorization: `Bearer ${token}` }
       })
       const blob = await res.blob()
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')
       a.href     = url
-      a.download = `rekap_skshhk_${applied?.bulan || 'semua'}.xlsx`
+      a.download = `PUHH_Rekap_SKSHHK_${applied?.bulan || 'Semua'}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
     } catch { toast.error('Gagal export Excel') }

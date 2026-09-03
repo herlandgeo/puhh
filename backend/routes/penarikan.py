@@ -494,7 +494,7 @@ def bap_excel():
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     safe = (kode_blok or "semua").replace("/", "_")
-    fname = f"BAP_Penarikan_{safe}_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_BAP_Penarikan_{safe}_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)

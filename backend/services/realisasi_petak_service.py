@@ -35,7 +35,7 @@ def _summary(p, ba):
     bl_btg   = bt.get(ba - 1, 0) if ba > 1 else 0
     bi_btg   = bt.get(ba, 0)
     sd_btg   = sum(bt[m] for m in range(1, ba + 1))
-    p.update({"bln_lalu": round(bln_lalu, 2), "bln_ini": round(bln_ini, 2),
+    p.update({"bln_lalu": round(bln_lalu, 4), "bln_ini": round(bln_ini, 4),
               "sd": sd, "total_tahun": round(sum(b.values()), 2),
               "bln_lalu_btg": bl_btg, "bln_ini_btg": bi_btg,
               "sd_btg": sd_btg, "total_btg": sum(bt.values())})
@@ -49,12 +49,12 @@ def _one_group(petak_map, bulan_acuan):
         p = petak_map[key]
         _summary(p, bulan_acuan)
         for m in range(1, 13):
-            p["bulan"][m] = round(p["bulan"][m], 2)
+            p["bulan"][m] = round(p["bulan"][m], 4)
             tot["bulan"][m]  += p["bulan"][m]
             tot["batang"][m] += p["batang"][m]
         out.append(p)
     tot["kode_blok"] = ""; tot["petak"] = "TOTAL"
-    for m in range(1, 13): tot["bulan"][m] = round(tot["bulan"][m], 2)
+    for m in range(1, 13): tot["bulan"][m] = round(tot["bulan"][m], 4)
     _summary(tot, bulan_acuan)
     return {"rows": out, "total": tot}
 
@@ -112,7 +112,7 @@ def build_xlsx(data) -> bytes:
     white = Font(color="FFFFFF", bold=True, size=9)
     thin  = Side(style="thin", color="B0B8C4")
     brd   = Border(left=thin, right=thin, top=thin, bottom=thin)
-    vf    = '#,##0.00'      # kayu bulat = 2 desimal
+    vf    = '#,##0.0000'    # kayu bulat = 4 desimal (standar Excel)
     nf    = '#,##0'         # batang (int)
     ctr   = Alignment(horizontal="center", vertical="center", wrap_text=True)
 

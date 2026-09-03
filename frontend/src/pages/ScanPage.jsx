@@ -13,7 +13,7 @@ import {
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 
-const fmtV   = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:4,maximumFractionDigits:4})
+const fmtV   = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
 const fmtTglJ = s => { if(!s)return'-'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`}catch{return s}}
 
 const TPK_LIST = ['TPK-ANT-KM88','TPK-HTN-KM88']
@@ -504,7 +504,7 @@ function TabGenerateQR() {
     try {
       const res = await api.get(`/qr/barcode-excel?ids=${encodeURIComponent(uniqueIds.join(','))}`, { responseType:'blob' })
       const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a'); a.href=url; a.download='Barcode_Batang.xlsx'; a.click()
+      const a = document.createElement('a'); a.href=url; a.download='PUHH_Barcode_Batang.xlsx'; a.click()
       URL.revokeObjectURL(url)
     } catch(e) { setError(e.response?.data?.error || 'Gagal download barcode') }
     finally { setDlBc(false) }

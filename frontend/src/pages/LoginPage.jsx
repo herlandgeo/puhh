@@ -107,7 +107,7 @@ export default function LoginPage() {
               { icon: TreePine,     t: 'Cruising, LHP & stok kayu bulat' },
               { icon: ShoppingCart, t: 'Penjualan SKSHHK & stapel meter' },
               { icon: FileText,     t: 'Laporan LMKB, PSDH/DR & rekap' },
-              { icon: Map,          t: 'WebGIS & pelacakan batang QR' },
+              { icon: Map,          t: 'Monitoring spasial & pelacakan batang QR' },
             ].map((f, i) => (
               <div key={i} className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"

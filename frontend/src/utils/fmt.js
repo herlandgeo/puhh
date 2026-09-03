@@ -7,7 +7,17 @@ export const fmtAngka = (n, d = 2) => {
   })
 }
 
-export const fmtVol = n => fmtAngka(n, 2)
+/**
+ * STANDAR DESIMAL VOLUME (m3)
+ *   layar : 2 desimal  -> fmtVol
+ *   Excel : 4 desimal  (diatur di backend)
+ * Pengecualian yang tetap 4 desimal di layar, karena dipakai untuk
+ * rekonsiliasi angka dengan dokumen resmi:
+ *   - Portal Industri (hasil produksi & penjualan olahan)
+ *   - LMKB (mutasi kayu bulat)
+ */
+export const fmtVol  = n => fmtAngka(n, 2)
+export const fmtVol4 = n => fmtAngka(n, 4)
 export const fmtInt = n => {
   if (n == null) return '-'
   return Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 })

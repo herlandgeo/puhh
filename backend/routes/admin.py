@@ -289,7 +289,7 @@ def export_query():
         from flask import send_file
         return send_file(buf,
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            as_attachment=True, download_name="query_result.xlsx")
+            as_attachment=True, download_name="PUHH_Query_Result.xlsx")
     except ImportError:
         return jsonify({"error": "openpyxl tidak terinstall"}), 500
 

@@ -42,9 +42,16 @@ def _hitung_total(diam):
 
 
 def _hitung_grand(diam):
-    """Grand total = KBS+KB30+KB40+KB50+KB60."""
+    """Grand total = KBS+KB30+KB40+KB50+KB60 (TIDAK termasuk KBK 10-19cm)."""
     btg = sum(diam[k]["btg"] for k in ["KBS", "KB30", "KB40", "KB50", "KB60"])
     vol = sum(diam[k]["vol"] for k in ["KBS", "KB30", "KB40", "KB50", "KB60"])
+    return btg, round(vol, 4)
+
+
+def _hitung_full(diam):
+    """Total keseluruhan SEMUA kelas diameter, TERMASUK KBK 10-19cm."""
+    btg = sum(diam[k]["btg"] for k in KELAS_ORDER)
+    vol = sum(diam[k]["vol"] for k in KELAS_ORDER)
     return btg, round(vol, 4)
 
 
@@ -235,10 +242,47 @@ def _add_totals(rows_dict):
     for diam in rows_dict.values():
         tb, tv = _hitung_total(diam)
         gb, gv = _hitung_grand(diam)
+        fb, fv = _hitung_full(diam)
         diam["total_btg"] = tb
         diam["total_vol"] = tv
         diam["grand_btg"] = gb
         diam["grand_vol"] = gv
+        # full_* = SEMUA kelas termasuk KBK 10-19cm (beda dgn grand_* yg sengaja exclude KBK)
+        diam["full_btg"] = fb
+        diam["full_vol"] = fv
+
+
+TIPE_LABEL_GRAND = {
+    "lhp":       "TOTAL SELURUH BLOK — e-LHP",
+    "penjualan": "TOTAL SELURUH BLOK — Penjualan (SKSHHK)",
+    "bucking":   "TOTAL — Bucking (Potongan)",
+}
+
+
+def _grand_by_tipe(total_kategori):
+    """
+    Gabung semua kategori (per-blok) jadi SATU baris per tipe (lhp/penjualan/bucking) —
+    total tunggal 'keseluruhan' yang bisa dicocokkan langsung tanpa jumlah manual per blok.
+    """
+    acc = {}
+    order = []
+    for kat in total_kategori:
+        tipe = kat["tipe"]
+        if tipe not in acc:
+            acc[tipe] = {}
+            order.append(tipe)
+        src = {jn: kat["rows"].get(jn, _empty_diam()) for jn in JENIS_ORDER}
+        _merge_diam_per_jenis(acc[tipe], src)
+
+    out = []
+    for tipe in order:
+        rows = _buat_row(acc[tipe])
+        out.append({
+            "tipe":  tipe,
+            "label": TIPE_LABEL_GRAND.get(tipe, f"TOTAL SELURUH — {tipe}"),
+            "rows":  rows,
+        })
+    return out
 
 
 # ── Main function ──────────────────────────────────────────────────────────────
@@ -405,5 +449,8 @@ def hitung_sipashut(tahun, bulan_akhir=None):
         "total": {
             "label":    f"TOTAL KESELURUHAN s.d {BULAN_ID[bulan_akhir]} {tahun}",
             "kategori": total_kategori,
+            # Satu baris ringkas per tipe (semua blok digabung) — angka tunggal yang
+            # bisa langsung dicocokkan, tanpa perlu jumlah manual per-blok.
+            "grand_summary": _grand_by_tipe(total_kategori),
         },
     }

@@ -1075,7 +1075,7 @@ def dkds_download(did):
     buf = build_dkds_xlsx(d)
     safe = "".join(ch if ch.isalnum() else "_" for ch in (d["header"].get("no_dkds") or ""))[:40]
     return send_file(io.BytesIO(buf), as_attachment=True,
-                     download_name=f"DKDS_{safe or did}.xlsx",
+                     download_name=f"PUHH_DKDS_{safe or did}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
@@ -1105,7 +1105,7 @@ def mutasi_olahan_download():
     data = hitung_mutasi_olahan(tahun, max(1, min(12, bulan)))
     buf = build_mutasi_xlsx(data)
     return send_file(io.BytesIO(buf), as_attachment=True,
-                     download_name=f"LMKO_{tahun}_{bulan:02d}.xlsx",
+                     download_name=f"PUHH_LMKO_{tahun}_{bulan:02d}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 

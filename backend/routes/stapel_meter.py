@@ -283,7 +283,7 @@ def template_stapel():
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
-    return send_file(buf, download_name="template_stapel_meter.xlsx",
+    return send_file(buf, download_name="PUHH_Template_Stapel_Meter.xlsx",
                      as_attachment=True,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 

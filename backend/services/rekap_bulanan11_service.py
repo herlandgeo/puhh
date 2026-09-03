@@ -39,7 +39,7 @@ from services.rekap_bulanan_service import (
 logger = logging.getLogger(__name__)
 _UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads")
 
-FV = '#,##0.00'
+FV = '#,##0.0000'
 FI = '#,##0'
 NAVY = "1E3A5F"
 # Palet template: header & grand total = biru muda (theme accent1 tint 0.6), sisanya polos.
@@ -275,7 +275,7 @@ def _s9_jenis_diameter(ws, stok_rows, ttd_nama, ttd_jab):
         for jenis in sorted(M[kel].keys(), key=lambda x: x.lower()):
             _c(ws, r, 2, jenis)
             for ci, kelas in enumerate(KL):
-                v = round(M[kel][jenis].get(kelas, 0.0), 2)
+                v = round(M[kel][jenis].get(kelas, 0.0), 4)
                 _c(ws, r, 3 + ci, v if v else None, h="right", fmt=FV)
             _c(ws, r, gcol, "=SUM(C%d:%s%d)" % (r, lastdL, r), h="right", fmt=FV)
             r += 1
@@ -310,7 +310,7 @@ def _sheet_penj_summary(ws, title, buyers, stok_tahun, tahun, bulan, ttd_nama, t
     for i, b in enumerate(buyers, 1):
         _c(ws, r, 2, i, h="center")
         _c(ws, r, 3, b["pembeli"])
-        _c(ws, r, 4, round(b["vol"] or 0, 2), h="right", fmt=FV)
+        _c(ws, r, 4, round(b["vol"] or 0, 4), h="right", fmt=FV)
         _c(ws, r, 5, None)
         r += 1
     last_buyer = r - 1 if buyers else first
@@ -322,14 +322,14 @@ def _sheet_penj_summary(ws, title, buyers, stok_tahun, tahun, bulan, ttd_nama, t
     if per_year:
         for y in sorted(prior.keys()):
             _mg(ws, r, 2, r, 3); _c(ws, r, 2, "Stok Kayu " + y)
-            _c(ws, r, 4, None); _c(ws, r, 5, round(prior[y], 2), h="right", fmt=FV)
+            _c(ws, r, 4, None); _c(ws, r, 5, round(prior[y], 4), h="right", fmt=FV)
             r += 1
     else:
         _mg(ws, r, 2, r, 3); _c(ws, r, 2, "Stok Kayu tahun " + str(tahun - 1))
         _c(ws, r, 4, None); _c(ws, r, 5, round(sum(prior.values()), 2), h="right", fmt=FV)
         r += 1
     _mg(ws, r, 2, r, 3); _c(ws, r, 2, "LHP s/d Bulan " + BULAN_ID[bulan] + " " + str(tahun))
-    _c(ws, r, 4, None); _c(ws, r, 5, round(curr, 2), h="right", fmt=FV)
+    _c(ws, r, 4, None); _c(ws, r, 5, round(curr, 4), h="right", fmt=FV)
     stok_last = r
     r += 1
 
@@ -376,9 +376,9 @@ def _sheet_prod(ws, title, header_label, blok_data, ttd_nama, ttd_jab):
             d = kels.get(kel, {})
             _c(ws, r, 3, kel)
             _c(ws, r, 4, int(d.get("btg_lalu") or 0), h="right", fmt=FI)
-            _c(ws, r, 5, round(d.get("vol_lalu") or 0, 2), h="right", fmt=FV)
+            _c(ws, r, 5, round(d.get("vol_lalu") or 0, 4), h="right", fmt=FV)
             _c(ws, r, 6, int(d.get("btg_ini") or 0), h="right", fmt=FI)
-            _c(ws, r, 7, round(d.get("vol_ini") or 0, 2), h="right", fmt=FV)
+            _c(ws, r, 7, round(d.get("vol_ini") or 0, 4), h="right", fmt=FV)
             _c(ws, r, 8, "=D%d+F%d" % (r, r), h="right", fmt=FI)
             _c(ws, r, 9, "=E%d+G%d" % (r, r), h="right", fmt=FV)
             r += 1
@@ -427,12 +427,12 @@ def _s5_tahun_jual(ws, jual, tahun, bulan, ttd_nama, ttd_jab):
         for col in (3, 4, 5): _c(ws, r, col, None)
         r += 1; first = r
         for kel in ("Meranti", "RC"):
-            ind = round(agg[(th, kel)]["ind"], 2)
-            jl = round(agg[(th, kel)]["jual"], 2)
+            ind = round(agg[(th, kel)]["ind"], 4)
+            jl = round(agg[(th, kel)]["jual"], 4)
             _c(ws, r, 2, _kelompok_label(kel))
             _c(ws, r, 3, ind, h="right", fmt=FV)
             _c(ws, r, 4, jl, h="right", fmt=FV)
-            _c(ws, r, 5, round(ind + jl, 2), h="right", fmt=FV)
+            _c(ws, r, 5, round(ind + jl, 4), h="right", fmt=FV)
             r += 1
         _c(ws, r, 2, "Sub Total", bold=True)
         for col in (3, 4, 5):
@@ -487,7 +487,7 @@ def _s6_buyer_po(ws, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_jab):
         po_m, po_r = po_map.get((buyer, po), (0.0, 0.0))
         for kel, lbl, po_t in (("Meranti", "Meranti", po_m), ("RC", "Rimba Campuran", po_r)):
             j = round(jual_agg.get((buyer, po, kel), 0.0), 2)
-            sisa = round(po_t - j, 2) if po_t else None
+            sisa = round(po_t - j, 4) if po_t else None
             _c(ws, r, 2, lbl)
             _c(ws, r, 3, j if j else None, h="right", fmt=FV)
             _c(ws, r, 4, None, h="right")
@@ -510,7 +510,7 @@ def _s6_buyer_po(ws, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_jab):
     for col in range(3, 8): _c(ws, r, col, None)
     r += 1; stok_first = r
     for kel, lbl in (("Meranti", "Meranti"), ("RC", "Rimba Campuran")):
-        s = round(stok_by_kel[kel], 2)
+        s = round(stok_by_kel[kel], 4)
         _c(ws, r, 2, lbl)
         _c(ws, r, 3, None, h="right")
         _c(ws, r, 4, s if s else None, h="right", fmt=FV)
@@ -577,8 +577,8 @@ def _s7_stapel(ws, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd
             for kel, lbl, stok_kel, po_kel in (("Meranti", "Meranti", None, po_m),
                                                ("RC", "Rimba Campuran", stok_r, po_r)):
                 j = round(jual_agg.get((buyer, po, kel), 0.0), 2)
-                s = round(stok_kel, 2) if stok_kel is not None else None
-                sisa = round(po_kel - j, 2) if po_kel else None
+                s = round(stok_kel, 4) if stok_kel is not None else None
+                sisa = round(po_kel - j, 4) if po_kel else None
                 _c(ws, r, 2, lbl)
                 _c(ws, r, 3, j if j else None, h="right", fmt=FV)
                 _c(ws, r, 4, s, h="right", fmt=FV)
@@ -595,7 +595,7 @@ def _s7_stapel(ws, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd
 
     # Grand Total = RUMUS. Jual = jumlah baris Sub Total; stok stapel bersifat GLOBAL
     # (bukan per-PO) → diambil dari sub total pertama agar tidak dihitung berulang.
-    grand_s = round(stok_m + stok_r, 2)
+    grand_s = round(stok_m + stok_r, 4)
     _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
     jual_expr = "+".join("C%d" % x for x in subs) if subs else "0"
     _c(ws, r, 3, "=%s" % jual_expr, bold=True, h="right", fmt=FV, fill=TOT)

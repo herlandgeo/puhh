@@ -44,7 +44,7 @@ P2_COL_TOT_V = 10  # J  Total volume =F+H
 
 FMT_D = "DD/MM/YY"
 FMT_N = "#,##0"
-FMT_V = "#,##0.00"
+FMT_V = "#,##0.0000"
 
 
 def _find_total_row(ws) -> int:
@@ -338,9 +338,9 @@ def buat_rekap_xlsx(tahun: int, bulan: int,
         ws.cell(row=r, column=P2_COL_BYR).value  = pembeli
         ws.cell(row=r, column=2).value = i + 1
         m_b  = int(agg["m_b"])
-        m_v  = round(float(agg["m_v"]), 2)
+        m_v  = round(float(agg["m_v"]), 4)
         rc_b = int(agg["rc_b"])
-        rc_v = round(float(agg["rc_v"]), 2)
+        rc_v = round(float(agg["rc_v"]), 4)
         c = ws.cell(row=r, column=P2_COL_M_B);   c.value = m_b;  c.number_format = FMT_N
         c = ws.cell(row=r, column=P2_COL_M_V);   c.value = m_v;  c.number_format = FMT_V
         c = ws.cell(row=r, column=P2_COL_RC_B);  c.value = rc_b; c.number_format = FMT_N

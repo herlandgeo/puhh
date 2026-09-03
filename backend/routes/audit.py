@@ -184,6 +184,6 @@ def export_audit():
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
-    fname = f"AuditLog_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_Audit_Log_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)

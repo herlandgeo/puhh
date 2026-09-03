@@ -368,10 +368,10 @@ def _sheet_1_buyer(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jabatan):
     row = 4
     total_jual = 0.0
     for buyer in sorted(buyer_vol.keys()):
-        v = round(buyer_vol[buyer], 2)
+        v = round(buyer_vol[buyer], 4)
         total_jual += v
         _cell(ws, row, 1, buyer)
-        _cell(ws, row, 2, v, h="right", fmt="#,##0.00")
+        _cell(ws, row, 2, v, h="right", fmt="#,##0.0000")
         _cell(ws, row, 3, None, h="right")
         row += 1
 
@@ -379,17 +379,17 @@ def _sheet_1_buyer(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jabatan):
     for th in sorted(stok_carry.keys()):
         _cell(ws, row, 1, f"Stok Kayu tahun {th}", bold=True)
         _cell(ws, row, 2, None, h="right")
-        _cell(ws, row, 3, round(stok_carry[th], 2), h="right", fmt="#,##0.00")
+        _cell(ws, row, 3, round(stok_carry[th], 4), h="right", fmt="#,##0.0000")
         row += 1
 
     _cell(ws, row, 1, f"LHP s/d Bulan {BULAN_ID[bulan]} {tahun}", bold=True)
     _cell(ws, row, 2, None, h="right")
-    _cell(ws, row, 3, round(stok_baru, 2), h="right", fmt="#,##0.00")
+    _cell(ws, row, 3, round(stok_baru, 4), h="right", fmt="#,##0.0000")
     row += 1
 
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
-    _cell(ws, row, 2, round(total_jual, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 3, round(total_stok, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 2, round(total_jual, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 3, round(total_stok, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
 
     _ttd_block(ws, row + 1, 3, 3, ttd_nama, ttd_jabatan)
 
@@ -437,22 +437,22 @@ def _sheet_2_diameter(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jabatan):
             if kls == "10-19 cm" and jr == 0:
                 continue
             _cell(ws, row, 1, KELAS_LBL[kls], h="center")
-            _cell(ws, row, 2, round(jr, 2), h="right", fmt="#,##0.00")
-            _cell(ws, row, 3, round(sr, 2), h="right", fmt="#,##0.00")
-            _cell(ws, row, 4, round(jr + sr, 2), h="right", fmt="#,##0.00")
+            _cell(ws, row, 2, round(jr, 4), h="right", fmt="#,##0.0000")
+            _cell(ws, row, 3, round(sr, 4), h="right", fmt="#,##0.0000")
+            _cell(ws, row, 4, round(jr + sr, 4), h="right", fmt="#,##0.0000")
             sub_j += jr; sub_s += sr
             row += 1
         _cell(ws, row, 1, "Sub Total", bold=True, fill=C_GRP)
-        _cell(ws, row, 2, round(sub_j, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 3, round(sub_s, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 4, round(sub_j + sub_s, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 2, round(sub_j, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 3, round(sub_s, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 4, round(sub_j + sub_s, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         grand_j += sub_j; grand_s += sub_s
         row += 1
 
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
-    _cell(ws, row, 2, round(grand_j, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 3, round(grand_s, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 4, round(grand_j + grand_s, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 2, round(grand_j, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 3, round(grand_s, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 4, round(grand_j + grand_s, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _ttd_block(ws, row + 1, 4, 4, ttd_nama, ttd_jabatan)
 
 
@@ -493,25 +493,25 @@ def _sheet_3_tahun_jual(wb, jual, tahun, bulan, ttd_nama, ttd_jabatan):
         row += 1
         sub_ind = sub_jual = 0.0
         for kel in ("Meranti", "RC"):
-            ind  = round(agg[(th, kel)]["ind"],  2)
-            jl   = round(agg[(th, kel)]["jual"], 2)
+            ind  = round(agg[(th, kel)]["ind"], 4)
+            jl   = round(agg[(th, kel)]["jual"], 4)
             _cell(ws, row, 1, _kelompok_label(kel), h="center")
-            _cell(ws, row, 2, ind, h="right", fmt="#,##0.00")
-            _cell(ws, row, 3, jl,  h="right", fmt="#,##0.00")
-            _cell(ws, row, 4, round(ind + jl, 2), h="right", fmt="#,##0.00")
+            _cell(ws, row, 2, ind, h="right", fmt="#,##0.0000")
+            _cell(ws, row, 3, jl,  h="right", fmt="#,##0.0000")
+            _cell(ws, row, 4, round(ind + jl, 4), h="right", fmt="#,##0.0000")
             sub_ind += ind; sub_jual += jl
             row += 1
         _cell(ws, row, 1, "Sub Total", bold=True, fill=C_GRP)
-        _cell(ws, row, 2, round(sub_ind, 2),  bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 3, round(sub_jual, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 4, round(sub_ind + sub_jual, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 2, round(sub_ind, 4),  bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 3, round(sub_jual, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 4, round(sub_ind + sub_jual, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         grand_ind += sub_ind; grand_jual += sub_jual
         row += 1
 
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
-    _cell(ws, row, 2, round(grand_ind, 2),  bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 3, round(grand_jual, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 4, round(grand_ind + grand_jual, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 2, round(grand_ind, 4),  bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 3, round(grand_jual, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 4, round(grand_ind + grand_jual, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _ttd_block(ws, row + 1, 4, 4, ttd_nama, ttd_jabatan)
 
 
@@ -565,26 +565,26 @@ def _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_
                "j_r": jual_agg.get((pembeli, po, "RC"),      0.0)}
 
         for kel, lbl in (("Meranti", "Meranti"), ("RC", "Rimba Campuran")):
-            j = round(sub[f"j_{'m' if kel=='Meranti' else 'r'}"], 2)
+            j = round(sub[f"j_{'m' if kel=='Meranti' else 'r'}"], 4)
             po_target = po_m if kel == "Meranti" else po_r
-            sisa = round(po_target - j, 2) if po_target else None
+            sisa = round(po_target - j, 4) if po_target else None
             _cell(ws, row, 1, lbl)
-            _cell(ws, row, 2, j if j else "-",                 h="right", fmt="#,##0.00")
+            _cell(ws, row, 2, j if j else "-",                 h="right", fmt="#,##0.0000")
             _cell(ws, row, 3, "-",                              h="right")
-            _cell(ws, row, 4, j if j else "-",                 h="right", fmt="#,##0.00")
-            _cell(ws, row, 5, po_target if po_target else "-", h="right", fmt="#,##0.00")
-            _cell(ws, row, 6, sisa if sisa is not None else "-", h="right", fmt="#,##0.00")
+            _cell(ws, row, 4, j if j else "-",                 h="right", fmt="#,##0.0000")
+            _cell(ws, row, 5, po_target if po_target else "-", h="right", fmt="#,##0.0000")
+            _cell(ws, row, 6, sisa if sisa is not None else "-", h="right", fmt="#,##0.0000")
             row += 1
 
-        sub_j = round(sub["j_m"] + sub["j_r"], 2)
-        sub_po = round(po_m + po_r, 2)
-        sub_sisa = round(sub_po - sub_j, 2) if sub_po else 0
+        sub_j = round(sub["j_m"] + sub["j_r"], 4)
+        sub_po = round(po_m + po_r, 4)
+        sub_sisa = round(sub_po - sub_j, 4) if sub_po else 0
         _cell(ws, row, 1, "Sub Total", bold=True, fill=C_GRP)
-        _cell(ws, row, 2, sub_j,   bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 2, sub_j,   bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         _cell(ws, row, 3, 0,        bold=True, h="right", fill=C_GRP)
-        _cell(ws, row, 4, sub_j,   bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 5, sub_po,  bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 6, sub_sisa,bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 4, sub_j,   bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 5, sub_po,  bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 6, sub_sisa,bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         row += 1
 
         grand["j_m"] += sub["j_m"]; grand["j_r"] += sub["j_r"]
@@ -601,25 +601,25 @@ def _sheet_4_buyer_po(wb, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_
         _cell(ws, row, c, None, fill=C_GRP)
     row += 1
     for kel, lbl in (("Meranti", "Meranti"), ("RC", "Rimba Campuran")):
-        s = round(stok_by_kel[kel], 2)
-        j = round(grand["j_m"] if kel == "Meranti" else grand["j_r"], 2)
+        s = round(stok_by_kel[kel], 4)
+        j = round(grand["j_m"] if kel == "Meranti" else grand["j_r"], 4)
         _cell(ws, row, 1, lbl)
-        _cell(ws, row, 2, j, h="right", fmt="#,##0.00")
-        _cell(ws, row, 3, s, h="right", fmt="#,##0.00")
-        _cell(ws, row, 4, round(j + s, 2), h="right", fmt="#,##0.00")
+        _cell(ws, row, 2, j, h="right", fmt="#,##0.0000")
+        _cell(ws, row, 3, s, h="right", fmt="#,##0.0000")
+        _cell(ws, row, 4, round(j + s, 4), h="right", fmt="#,##0.0000")
         _cell(ws, row, 5, None, h="right")
         _cell(ws, row, 6, None, h="right")
         row += 1
 
-    grand_j = round(grand["j_m"] + grand["j_r"], 2)
+    grand_j = round(grand["j_m"] + grand["j_r"], 4)
     grand_s = round(sum(stok_by_kel.values()), 2)
-    grand_po = round(grand["po_m"] + grand["po_r"], 2)
+    grand_po = round(grand["po_m"] + grand["po_r"], 4)
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
-    _cell(ws, row, 2, grand_j, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 3, grand_s, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 4, round(grand_j + grand_s, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 5, grand_po, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 6, round(grand_po - grand_j, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 2, grand_j, bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 3, grand_s, bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 4, round(grand_j + grand_s, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 5, grand_po, bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 6, round(grand_po - grand_j, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _ttd_block(ws, row + 1, 5, 6, ttd_nama, ttd_jabatan)
 
 
@@ -658,29 +658,29 @@ def _sheet_5_jenis_diameter(wb, stok_rows, tahun, bulan, ttd_nama, ttd_jabatan):
             tot = 0.0
             _cell(ws, row, 1, jen)
             for ci, kls in enumerate(KELAS_STOK, 2):
-                v = round(agg[(kel, jen)][kls], 2)
-                _cell(ws, row, ci, v if v else None, h="right", fmt="#,##0.00")
+                v = round(agg[(kel, jen)][kls], 4)
+                _cell(ws, row, ci, v if v else None, h="right", fmt="#,##0.0000")
                 tot += v
                 grand_kel[kel][kls] += v
                 grand_total_col[kls] += v
-            _cell(ws, row, 7, round(tot, 2), bold=True, h="right", fmt="#,##0.00")
+            _cell(ws, row, 7, round(tot, 4), bold=True, h="right", fmt="#,##0.0000")
             row += 1
         _cell(ws, row, 1, "Sub Total", bold=True, fill=C_GRP)
         sub_tot = 0.0
         for ci, kls in enumerate(KELAS_STOK, 2):
-            v = round(grand_kel[kel][kls], 2)
-            _cell(ws, row, ci, v, bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+            v = round(grand_kel[kel][kls], 4)
+            _cell(ws, row, ci, v, bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
             sub_tot += v
-        _cell(ws, row, 7, round(sub_tot, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 7, round(sub_tot, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         row += 1
 
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
     g_all = 0.0
     for ci, kls in enumerate(KELAS_STOK, 2):
-        v = round(grand_total_col[kls], 2)
-        _cell(ws, row, ci, v, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+        v = round(grand_total_col[kls], 4)
+        _cell(ws, row, ci, v, bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
         g_all += v
-    _cell(ws, row, 7, round(g_all, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 7, round(g_all, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _ttd_block(ws, row + 1, 6, 7, ttd_nama, ttd_jabatan)
 
 
@@ -747,28 +747,28 @@ def _sheet_6_tahun_produksi(wb, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab
                 if ind == 0 and jl == 0 and st == 0:
                     continue
                 _cell(ws, row, 1, _kelompok_label(kel))
-                _cell(ws, row, 2, ind, h="right", fmt="#,##0.00")
-                _cell(ws, row, 3, jl,  h="right", fmt="#,##0.00")
-                _cell(ws, row, 4, st,  h="right", fmt="#,##0.00")
-                _cell(ws, row, 5, round(ind + jl + st, 2), h="right", fmt="#,##0.00")
+                _cell(ws, row, 2, ind, h="right", fmt="#,##0.0000")
+                _cell(ws, row, 3, jl,  h="right", fmt="#,##0.0000")
+                _cell(ws, row, 4, st,  h="right", fmt="#,##0.0000")
+                _cell(ws, row, 5, round(ind + jl + st, 4), h="right", fmt="#,##0.0000")
                 sub_ind += ind; sub_jl += jl; sub_st += st
                 row += 1
 
         _cell(ws, row, 1, "Sub Total", bold=True, fill=C_GRP)
-        _cell(ws, row, 2, round(sub_ind, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 3, round(sub_jl,  2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 4, round(sub_st,  2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-        _cell(ws, row, 5, round(sub_ind + sub_jl + sub_st, 2),
-              bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 2, round(sub_ind, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 3, round(sub_jl, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 4, round(sub_st, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+        _cell(ws, row, 5, round(sub_ind + sub_jl + sub_st, 4),
+              bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         grand_ind += sub_ind; grand_jl += sub_jl; grand_st += sub_st
         row += 1
 
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
-    _cell(ws, row, 2, round(grand_ind, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 3, round(grand_jl,  2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 4, round(grand_st,  2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 5, round(grand_ind + grand_jl + grand_st, 2),
-          bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 2, round(grand_ind, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 3, round(grand_jl, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 4, round(grand_st, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 5, round(grand_ind + grand_jl + grand_st, 4),
+          bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _ttd_block(ws, row + 1, 4, 5, ttd_nama, ttd_jabatan)
 
 
@@ -823,24 +823,24 @@ def _sheet_7_pengukuran_lhp(wb, lhp_rows, peng_rows, tahun, bulan, ttd_nama, ttd
                 continue
             _cell(ws, row, 1, _kelompok_label(kel))
             _cell(ws, row, 2, pb, h="right", fmt="#,##0")
-            _cell(ws, row, 3, pv, h="right", fmt="#,##0.00")
+            _cell(ws, row, 3, pv, h="right", fmt="#,##0.0000")
             _cell(ws, row, 4, lb, h="right", fmt="#,##0")
-            _cell(ws, row, 5, lv, h="right", fmt="#,##0.00")
+            _cell(ws, row, 5, lv, h="right", fmt="#,##0.0000")
             sub_pb += pb; sub_pv += pv; sub_lb += lb; sub_lv += lv
             row += 1
         _cell(ws, row, 1, "Sub Total", bold=True, fill=C_GRP)
         _cell(ws, row, 2, sub_pb, bold=True, h="right", fill=C_GRP, fmt="#,##0")
-        _cell(ws, row, 3, round(sub_pv, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 3, round(sub_pv, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         _cell(ws, row, 4, sub_lb, bold=True, h="right", fill=C_GRP, fmt="#,##0")
-        _cell(ws, row, 5, round(sub_lv, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+        _cell(ws, row, 5, round(sub_lv, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
         grand_pb += sub_pb; grand_pv += sub_pv; grand_lb += sub_lb; grand_lv += sub_lv
         row += 1
 
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
     _cell(ws, row, 2, grand_pb, bold=True, h="right", fill=C_TOT, fmt="#,##0")
-    _cell(ws, row, 3, round(grand_pv, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 3, round(grand_pv, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _cell(ws, row, 4, grand_lb, bold=True, h="right", fill=C_TOT, fmt="#,##0")
-    _cell(ws, row, 5, round(grand_lv, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 5, round(grand_lv, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _ttd_block(ws, row + 1, 4, 5, ttd_nama, ttd_jabatan)
 
 
@@ -911,33 +911,33 @@ def _sheet_8_stapel(wb, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama
                 ("RC",      "Rimba Campuran", stok_r, po_r),
             ):
                 j = round(jual_agg.get((buyer, po, kel), 0.0), 2)
-                s = round(stok_kel, 2) if kel == "RC" else None  # stapel all RC
-                total = round(j + (s or 0.0), 2)
-                sisa = round(po_kel - j, 2) if po_kel else None
+                s = round(stok_kel, 4) if kel == "RC" else None  # stapel all RC
+                total = round(j + (s or 0.0), 4)
+                sisa = round(po_kel - j, 4) if po_kel else None
                 _cell(ws, row, 1, lbl)
-                _cell(ws, row, 2, j, h="right", fmt="#,##0.00")
-                _cell(ws, row, 3, s if s is not None else "-", h="right", fmt="#,##0.00")
-                _cell(ws, row, 4, total, h="right", fmt="#,##0.00")
-                _cell(ws, row, 5, po_kel if po_kel else "-", h="right", fmt="#,##0.00")
-                _cell(ws, row, 6, sisa if sisa is not None else "-", h="right", fmt="#,##0.00")
+                _cell(ws, row, 2, j, h="right", fmt="#,##0.0000")
+                _cell(ws, row, 3, s if s is not None else "-", h="right", fmt="#,##0.0000")
+                _cell(ws, row, 4, total, h="right", fmt="#,##0.0000")
+                _cell(ws, row, 5, po_kel if po_kel else "-", h="right", fmt="#,##0.0000")
+                _cell(ws, row, 6, sisa if sisa is not None else "-", h="right", fmt="#,##0.0000")
                 sub_j += j
                 row += 1
-            sub_po = round(po_m + po_r, 2)
+            sub_po = round(po_m + po_r, 4)
             _cell(ws, row, 1, "Sub Total", bold=True, fill=C_GRP)
-            _cell(ws, row, 2, round(sub_j, 2),          bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-            _cell(ws, row, 3, round(stok_r, 2),         bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-            _cell(ws, row, 4, round(sub_j + stok_r, 2), bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-            _cell(ws, row, 5, sub_po if sub_po else "-", bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
-            _cell(ws, row, 6, round(sub_po - sub_j, 2) if sub_po else "-", bold=True, h="right", fill=C_GRP, fmt="#,##0.00")
+            _cell(ws, row, 2, round(sub_j, 4),          bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+            _cell(ws, row, 3, round(stok_r, 4),         bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+            _cell(ws, row, 4, round(sub_j + stok_r, 4), bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+            _cell(ws, row, 5, sub_po if sub_po else "-", bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
+            _cell(ws, row, 6, round(sub_po - sub_j, 4) if sub_po else "-", bold=True, h="right", fill=C_GRP, fmt="#,##0.0000")
             row += 1
 
     # Grand Total: penjualan | stok global (sekali) | total = penjualan + stok
-    grand_j = round(grand_jm + grand_jr, 2)
-    grand_s = round(stok_m + stok_r, 2)
+    grand_j = round(grand_jm + grand_jr, 4)
+    grand_s = round(stok_m + stok_r, 4)
     _cell(ws, row, 1, "Grand Total", bold=True, fill=C_TOT)
-    _cell(ws, row, 2, grand_j, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 3, grand_s, bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
-    _cell(ws, row, 4, round(grand_j + grand_s, 2), bold=True, h="right", fill=C_TOT, fmt="#,##0.00")
+    _cell(ws, row, 2, grand_j, bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 3, grand_s, bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
+    _cell(ws, row, 4, round(grand_j + grand_s, 4), bold=True, h="right", fill=C_TOT, fmt="#,##0.0000")
     _ttd_block(ws, row + 1, 5, 6, ttd_nama, ttd_jabatan)
 
 

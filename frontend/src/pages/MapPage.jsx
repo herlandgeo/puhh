@@ -5,6 +5,7 @@ import * as L from 'leaflet'
 import { LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import api from '../utils/api'
 import { fmtVol, fmtInt } from '../utils/fmt'
+import { tahunOptions } from '../utils/tahun'
 
 /* Fix leaflet default icon */
 delete L.Icon.Default.prototype._getIconUrl
@@ -36,7 +37,7 @@ export default function MapPage() {
   const [showLabels, setShowLabels] = useState(true)
   const [showChart, setShowChart]   = useState(true)
   const now = new Date()
-  const TAHUN_OPT = Array.from({ length: 7 }, (_, i) => now.getFullYear() - i)
+  const TAHUN_OPT = tahunOptions()
 
   // Blok dari geojson (_blok) + fallback data monitoring.
   const blokList = useMemo(() => {
@@ -161,7 +162,7 @@ export default function MapPage() {
     <div className="space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
         <MapIcon size={18} style={{ color: 'var(--c-accent)' }} />
-        <h1 className="font-display font-bold text-lg" style={{ color: 'var(--c-text)' }}>WebGIS — Monitoring per Petak</h1>
+        <h1 className="font-display font-bold text-lg" style={{ color: 'var(--c-text)' }}>Monitoring Spasial — per Petak</h1>
         <div className="flex-1" />
         <select className="input input-sm" style={{ width: 140 }} value={tahun} onChange={e => setTahun(e.target.value)}>
           <option value="">Semua Tahun</option>

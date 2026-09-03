@@ -396,7 +396,7 @@ def barcode_excel():
 
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return send_file(buf, as_attachment=True,
-                     download_name="Barcode_Batang.xlsx",
+                     download_name="PUHH_Barcode_Batang.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 

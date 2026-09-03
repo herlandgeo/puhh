@@ -262,7 +262,7 @@ def download_template():
         buf = io.BytesIO(); wb.save(buf); buf.seek(0)
         return send_file(buf,
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            as_attachment=True, download_name="template_lhc.xlsx")
+            as_attachment=True, download_name="PUHH_Template_LHC.xlsx")
     except ImportError:
         return jsonify({"error": "openpyxl belum terinstall"}), 500
 

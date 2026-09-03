@@ -283,7 +283,7 @@ function ModalUploadBucking({ onClose, onSuccess }) {
   const doTemplate = async () => {
     const res = await api.get('/bucking/template', { responseType:'blob' })
     const url = URL.createObjectURL(res.data)
-    const a = document.createElement('a'); a.href=url; a.download='template_bucking.xlsx'; a.click()
+    const a = document.createElement('a'); a.href=url; a.download='PUHH_Template_Bucking.xlsx'; a.click()
     URL.revokeObjectURL(url)
   }
 
@@ -713,7 +713,7 @@ export default function BuckingPage({ embedded = false }) {
       const url = URL.createObjectURL(res.data)
       const a   = document.createElement('a')
       a.href    = url
-      a.download = `data_bucking_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Data_Bucking_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('File berhasil diunduh')

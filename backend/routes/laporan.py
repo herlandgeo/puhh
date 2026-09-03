@@ -1003,7 +1003,7 @@ def download_rekap_penjualan():
 
     safe_pbl = (pembeli or "Semua").replace(" ", "_").replace(".", "").replace("/", "-")[:30]
     tgl_str  = tgl_ke.replace("-", "")
-    fname    = f"Rekap_Penjualan_{safe_pbl}_{tgl_str}.xlsx"
+    fname    = f"PUHH_Rekap_Penjualan_{safe_pbl}_{tgl_str}.xlsx"
 
     return send_file(
         io.BytesIO(buf), as_attachment=True,
@@ -1037,7 +1037,7 @@ def download_nominal_penjualan():
     per  = (f"{tahun}" if tahun else "Semua") + (f"_{bulan:02d}" if (tahun and bulan) else "")
     return send_file(
         io.BytesIO(buf), as_attachment=True,
-        download_name=f"Nominal_Penjualan_{per}.xlsx",
+        download_name=f"PUHH_Nominal_Penjualan_{per}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
@@ -1063,7 +1063,7 @@ def download_realisasi_petak():
     buf  = build_xlsx(data)
     return send_file(
         io.BytesIO(buf), as_attachment=True,
-        download_name=f"Realisasi_Petak_{data['tahun']}.xlsx",
+        download_name=f"PUHH_Realisasi_Petak_{data['tahun']}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
@@ -1099,7 +1099,7 @@ def download_sipashut():
     suffix = f"_sd_{BULAN_ID[bulan_akhir]}" if bulan_akhir else ""
     return send_file(
         io.BytesIO(buf), as_attachment=True,
-        download_name=f"SIPASHUT_{tahun}{suffix}.xlsx",
+        download_name=f"PUHH_SIPASHUT_{tahun}{suffix}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
@@ -1375,7 +1375,7 @@ def download_pemanenan():
     if bulan: suffix += f"_{BULAN_ID[bulan]}"
     return send_file(
         io.BytesIO(buf), as_attachment=True,
-        download_name=f"Laporan_Pemanenan{suffix}.xlsx",
+        download_name=f"PUHH_Laporan_Pemanenan{suffix}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
@@ -1398,7 +1398,7 @@ def download_rekap_bulanan():
         from flask import current_app
         current_app.logger.error(f"Rekap bulanan error: {traceback.format_exc()}")
         return jsonify({"error": f"Gagal generate rekap: {type(e).__name__}: {e}"}), 500
-    fname = f"Laporan Penjualan & Stok Kayu (Bulan {BULAN_ID[bulan]} {tahun}).xlsx"
+    fname = f"PUHH_Rekap_Bulanan_{BULAN_ID[bulan]}_{tahun}.xlsx"
     return send_file(
         io.BytesIO(buf), as_attachment=True, download_name=fname,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -2310,7 +2310,7 @@ def sasaran_mutu_excel():
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
-    fname = f"SasaranMutu_{tahun or 'Semua'}_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_Sasaran_Mutu_{tahun or 'Semua'}_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)

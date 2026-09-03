@@ -1311,7 +1311,7 @@ function StapelMeterPanel({ canEdit }) {
   const doTemplate = async () => {
     const res = await api.get('/stapel-meter/template', { responseType: 'blob' })
     const url = URL.createObjectURL(res.data)
-    const a = document.createElement('a'); a.href = url; a.download = 'template_stapel_meter.xlsx'; a.click()
+    const a = document.createElement('a'); a.href = url; a.download = 'PUHH_Template_Stapel_Meter.xlsx'; a.click()
     URL.revokeObjectURL(url)
   }
 
@@ -1687,7 +1687,7 @@ export default function PengukuranPage() {
       const url = URL.createObjectURL(new Blob([res.data]))
       const a = document.createElement('a')
       a.href = url
-      a.download = `daftar_kayu_pengukuran_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Daftar_Kayu_Pengukuran_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
     } catch { toast.error('Gagal export Excel') }

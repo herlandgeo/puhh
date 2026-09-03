@@ -423,7 +423,7 @@ def trend_jual_mingguan_download():
     if tahun: suf += f"_{tahun}"
     if bulan: suf += f"_b{bulan:02d}"
     if not tahun and not bulan: suf = f"_{weeks_back}w"
-    fname = f"Trend_Penjualan_Mingguan{suf}.xlsx"
+    fname = f"PUHH_Trend_Penjualan_Mingguan{suf}.xlsx"
     return send_file(
         io.BytesIO(raw),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -440,7 +440,7 @@ def report_excel():
     bulan = int(request.args.get("bulan", datetime.now().month))
     raw = buat_laporan_excel(tahun, bulan)
     bulan_names = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
-    fname = f"Laporan_PUHH_{bulan_names[bulan]}_{tahun}.xlsx"
+    fname = f"PUHH_Laporan_PUHH_{bulan_names[bulan]}_{tahun}.xlsx"
     return send_file(
         io.BytesIO(raw),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -457,7 +457,7 @@ def report_pdf():
     bulan = int(request.args.get("bulan", datetime.now().month))
     raw = buat_laporan_pdf(tahun, bulan)
     bulan_names = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
-    fname = f"Laporan_PUHH_{bulan_names[bulan]}_{tahun}.pdf"
+    fname = f"PUHH_Laporan_PUHH_{bulan_names[bulan]}_{tahun}.pdf"
     return send_file(
         io.BytesIO(raw),
         mimetype="application/pdf",

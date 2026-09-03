@@ -849,7 +849,7 @@ def template_penjualan():
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                     as_attachment=True, download_name="template_penjualan.xlsx")
+                     as_attachment=True, download_name="PUHH_Template_Penjualan.xlsx")
 
 
 # ═══════════════════════════════════════════════════════
@@ -1203,6 +1203,10 @@ def rekap_skshhk():
     })
 
 
+# Pola kanonik memakai tanda hubung, sama seperti endpoint ekspor lain
+# (/export-excel, /export-stok, ...). Jalur lama dengan garis bawah tetap
+# dilayani agar tautan/berkas lama tidak putus.
+@bp_penjualan.route("/rekap-skshhk/export", methods=["GET"])
 @bp_penjualan.route("/rekap_skshhk/export", methods=["GET"])
 @jwt_required()
 def rekap_skshhk_export():
@@ -1475,7 +1479,7 @@ def rekap_skshhk_export():
 
         buf = io.BytesIO()
         wb.save(buf); buf.seek(0)
-        fname = f"rekap_skshhk_{bulan or 'semua'}.xlsx"
+        fname = f"PUHH_Rekap_SKSHHK_{bulan or 'Semua'}.xlsx"
         return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                          as_attachment=True, download_name=fname)
 
@@ -1488,7 +1492,7 @@ def rekap_skshhk_export():
         w2.writerow([r["tanggal"],r["customer"],r["no_skshhk"],r["kelompok_jenis"],
                      r["batang_kbs"],r["volume_kbs"],r["batang_kbb"],r["volume_kbb"],
                      r["total_batang"],r["total_volume"]])
-    fname = f"rekap_skshhk_{bulan or 'semua'}.csv"
+    fname = f"PUHH_Rekap_SKSHHK_{bulan or 'Semua'}.csv"
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment;filename={fname}"})
 

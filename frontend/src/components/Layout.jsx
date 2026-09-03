@@ -1,5 +1,6 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, maxPriority, canSeeNav } from '../config/nav'
 import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
@@ -157,40 +158,7 @@ function useViewportWidth() {
   return w
 }
 
-/* ── Primary nav (responsive priority) ─────────────────────── */
-const PRIMARY_NAV = [
-  { to: '/dashboard',  icon: LayoutDashboard, label: 'Dashboard',  end: true, priority: 1 },
-  { to: '/lhc',        icon: TreePine,        label: 'LHC',        priority: 1 },
-  { to: '/lhp',        icon: Package,         label: 'LHP & Stok', priority: 1 },
-  { to: '/penjualan',  icon: ShoppingCart,    label: 'Penjualan',  priority: 1 },
-  { to: '/pengukuran', icon: Ruler,           label: 'Pengukuran', priority: 2 },
-  { to: '/laporan',    icon: FileText,        label: 'Laporan',    minRole: 'operator', priority: 2 },
-  { to: '/stapel',     icon: Layers,          label: 'Stapel',     priority: 3 },
-  { to: '/penarikan',  icon: Tractor,         label: 'Penarikan',  priority: 3 },
-  { to: '/map',        icon: Map,             label: 'WebGIS',     priority: 4 },
-]
-
-/* Max priority visible by width */
-function maxPriority(w) {
-  if (w >= 1400) return 4
-  if (w >= 1200) return 3
-  if (w >= 1024) return 2
-  return 1   // 768..1023 → essentials only
-}
-
 /* ── Admin Dropdown ─────────────────────────────────────────── */
-const ADMIN_ITEMS = [
-  { to: '/scan',             icon: QrCode,    label: 'QR & Scan',         onlyRoles: ['operator','superadmin'] },
-  { to: '/customer',         icon: Building2, label: 'Customer',          perm:'master_customer'      },
-  { to: '/master',           icon: Database,  label: 'Master Data',       perm:'master_data'      },
-  { to: '/users',            icon: UserCog,   label: 'Manajemen User',    perm:'lihat_users'      },
-  { to: '/audit-log',        icon: History,   label: 'Audit Log',         perm:'lihat_audit'      },
-  { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem', perm:'view_app_config'      },
-  { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',      perm:'view_query_editor' },
-  { to: '/landing-settings', icon: Image,     label: 'Landing Page',      perm:'view_landing_settings' },
-  { to: '/industri',         icon: Factory,   label: 'Portal Industri',   onlyRoles: ['superadmin'] },
-]
-
 function AdminDropdown({ overflowItems = [] }) {
   const { hasRole, can, user } = useAuth()
   const [open, setOpen]   = useState(false)
@@ -241,8 +209,7 @@ function AdminDropdown({ overflowItems = [] }) {
             </>
           )}
           {ADMIN_ITEMS.map(item => {
-            if (item.onlyRoles && !item.onlyRoles.includes(user?.role)) return null
-            if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
+            if (!canSeeNav(item, { user, can, hasRole })) return null
             return (
               <NavLink
                 key={item.to}
@@ -251,9 +218,9 @@ function AdminDropdown({ overflowItems = [] }) {
                 className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}>
                 <item.icon size={14} />
                 {item.label}
-                {(item.minRole === 'superadmin' || item.perm === 'view_query_editor' || item.perm === 'view_landing_settings') && (
+                {item.badge && (
                   <span className="ml-auto text-[9px] px-1 rounded"
-                    style={{ background: '#fef2f2', color: '#991b1b' }}>SA</span>
+                    style={{ background: '#fef2f2', color: '#991b1b' }}>{item.badge}</span>
                 )}
               </NavLink>
             )
@@ -265,27 +232,6 @@ function AdminDropdown({ overflowItems = [] }) {
 }
 
 /* ── Mobile Drawer ──────────────────────────────────────────── */
-const ALL_NAV = [
-  { to: '/dashboard',   icon: LayoutDashboard, label: 'Dashboard',      end: true           },
-  { to: '/lhc',         icon: TreePine,        label: 'Data LHC'                            },
-  { to: '/pengukuran',  icon: Ruler,           label: 'Pengukuran'                          },
-  { to: '/lhp',         icon: Package,         label: 'LHP & Stok'                          },
-  { to: '/penjualan',   icon: ShoppingCart,    label: 'Penjualan'                           },
-  { to: '/stapel',      icon: Layers,          label: 'Stapel Meter'                        },
-  { to: '/penarikan',   icon: Tractor,         label: 'Penarikan Kayu'                      },
-  { to: '/laporan',     icon: FileText,        label: 'Laporan',       minRole: 'operator'  },
-  { to: '/scan',        icon: QrCode,          label: 'QR & Scan',     onlyRoles: ['operator','superadmin'] },
-  { to: '/map',         icon: Map,             label: 'WebGIS'                              },
-  { to: '/customer',    icon: Building2,       label: 'Customer',      perm:'master_customer'     },
-  { to: '/master',      icon: Database,        label: 'Master Data',   perm:'master_data'     },
-  { to: '/users',            icon: UserCog,   label: 'Manajemen User',   perm:'lihat_users'      },
-  { to: '/audit-log',        icon: History,   label: 'Audit Log',        perm:'lihat_audit'      },
-  { to: '/pengaturan',       icon: Settings,  label: 'Pengaturan Sistem',perm:'view_app_config'      },
-  { to: '/query-editor',     icon: Terminal,  label: 'Query Editor',     perm:'view_query_editor' },
-  { to: '/landing-settings', icon: Image,     label: 'Landing Settings', perm:'view_landing_settings' },
-  { to: '/industri',         icon: Factory,   label: 'Portal Industri',  onlyRoles: ['superadmin'] },
-]
-
 function MobileDrawer({ onClose, hasRole, can, userRole }) {
   const location = useLocation()
   return (
@@ -310,8 +256,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }) {
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-0.5">
           {ALL_NAV.map(item => {
-            if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
-            if (item.onlyRoles && !item.onlyRoles.includes(userRole)) return null
+            if (!canSeeNav(item, { user: { role: userRole }, can, hasRole })) return null
             const active = item.end
               ? location.pathname === item.to
               : location.pathname.startsWith(item.to)
@@ -360,45 +305,10 @@ function LiveClock() {
 }
 
 /* ── Sidebar nav (grouped) ──────────────────────────────────── */
-const NAV_GROUPS = [
-  { title: null, items: [
-    { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  ]},
-  { title: 'Produksi', items: [
-    { to: '/lhc',        icon: TreePine,     label: 'LHC' },
-    { to: '/pengukuran', icon: Ruler,        label: 'Pengukuran' },
-    { to: '/lhp',        icon: Package,      label: 'LHP & Stok' },
-    { to: '/stapel',     icon: Layers,       label: 'Stapel' },
-    { to: '/penarikan',  icon: Tractor,      label: 'Penarikan' },
-  ]},
-  { title: 'Penjualan', items: [
-    { to: '/penjualan',  icon: ShoppingCart, label: 'Penjualan' },
-    { to: '/scan',       icon: QrCode,       label: 'QR & Scan', onlyRoles: ['operator','superadmin'] },
-  ]},
-  { title: 'Laporan & Peta', items: [
-    { to: '/laporan',    icon: FileText,     label: 'Laporan', minRole: 'viewer' },
-    { to: '/map',        icon: Map,          label: 'WebGIS' },
-  ]},
-  { title: 'Data Master', items: [
-    { to: '/customer',   icon: Building2,    label: 'Customer', perm: 'master_customer' },
-    { to: '/master',     icon: Database,     label: 'Master Data', perm: 'master_data' },
-  ]},
-  { title: 'Administrasi', items: [
-    { to: '/industri',   icon: Factory,      label: 'Portal Industri', onlyRoles: ['superadmin'] },
-    { to: '/users',      icon: UserCog,      label: 'Manajemen User', perm: 'lihat_users' },
-    { to: '/audit-log',  icon: History,      label: 'Audit Log', perm: 'lihat_audit' },
-    { to: '/pengaturan', icon: Settings,     label: 'Pengaturan', perm: 'view_app_config' },
-    { to: '/query-editor', icon: Terminal,   label: 'Query Editor', perm: 'view_query_editor' },
-    { to: '/landing-settings', icon: Image,  label: 'Landing Page', perm: 'view_landing_settings' },
-  ]},
-]
-
 function SidebarNav({ collapsed, onNavigate }) {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
-  const allow = (it) =>
-    (it.onlyRoles ? it.onlyRoles.includes(user?.role)
-      : it.perm ? can(it.perm) : (!it.minRole || hasRole(it.minRole)))
+  const allow = (it) => canSeeNav(it, { user, can, hasRole })
 
   return (
     <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
@@ -511,8 +421,9 @@ export default function Layout() {
   const { updateInfo, dismiss: dismissUpdate } = useUpdateCheck()
   const vw = useViewportWidth()
   const maxPrio = maxPriority(vw)
-  const visibleNav  = PRIMARY_NAV.filter(it => it.priority <= maxPrio && (!it.minRole || hasRole(it.minRole)))
-  const overflowNav = PRIMARY_NAV.filter(it => it.priority >  maxPrio && (!it.minRole || hasRole(it.minRole)))
+  const allowNav    = (it) => canSeeNav(it, { user, can, hasRole })
+  const visibleNav  = PRIMARY_NAV.filter(it => it.priority <= maxPrio && allowNav(it))
+  const overflowNav = PRIMARY_NAV.filter(it => it.priority >  maxPrio && allowNav(it))
 
   const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'

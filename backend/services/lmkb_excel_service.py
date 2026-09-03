@@ -459,7 +459,7 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
     ws["G5"]  = f"Nomor : {_nomor_lmkb(bulan, tahun, kode_tpk, no_urut)}"
 
     # Format number: volume bisa negatif (kolom Bucking = susut)
-    FMT_V = r'_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)'
+    FMT_V = r'_(* #,##0.0000_);_(* (#,##0.0000);_(* "-"??_);_(@_)'
     FMT_B = r'_ * #,##0_ ;_ * -#,##0_ ;_ * "-"??_ ;_ @_ '
 
     def _set(row, col_key, val, fmt):

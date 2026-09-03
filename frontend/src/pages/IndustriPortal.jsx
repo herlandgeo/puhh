@@ -10,6 +10,7 @@ import {
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts'
+import { tahunOptions } from '../utils/tahun'
 
 const fmtV = n => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 4 }))
 const fmtN = n => (n == null ? '-' : Number(n).toLocaleString('id-ID'))
@@ -166,7 +167,7 @@ function TabKayuMasuk() {
       const res = await api.get(`/industri/skshhk/${encodeURIComponent(no)}/download`, { responseType: 'blob' })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
-      a.href = url; a.download = `DKB_${no.replace(/[/\\]/g, '_')}.xlsx`
+      a.href = url; a.download = `PUHH_DKB_${no.replace(/[/\\]/g, '_')}.xlsx`
       a.click(); URL.revokeObjectURL(url)
     } catch {
       toast.error('Gagal mengunduh dokumen')
@@ -846,7 +847,7 @@ function TabRekap() {
           {BULAN_NAMA.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
         </select>
         <select className="input w-auto" value={tahun} onChange={e => setTahun(Number(e.target.value))}>
-          {Array.from({ length: 6 }, (_, i) => now.getFullYear() - i).map(y => <option key={y} value={y}>{y}</option>)}
+          {tahunOptions().map(y => <option key={y} value={y}>{y}</option>)}
         </select>
         <span className="text-xs" style={{ color: 'var(--c-text3)' }}>angka stok kumulatif s.d akhir bulan terpilih</span>
       </div>
@@ -1258,7 +1259,7 @@ function TabDKDS() {
       <div className="card p-4 flex flex-wrap items-end gap-3">
         <div><label style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }}>Tahun</label>
           <select className="input" value={tahun} onChange={e => setTahun(+e.target.value)}>
-            {Array.from({ length: 5 }, (_, i) => now.getFullYear() - i).map(y => <option key={y}>{y}</option>)}
+            {tahunOptions().map(y => <option key={y}>{y}</option>)}
           </select></div>
         <div><label style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }}>Bulan</label>
           <select className="input" value={bulan} onChange={e => setBulan(+e.target.value)}>
@@ -1627,7 +1628,7 @@ function TabLMKB() {
           <div>
             <label style={lbl}>Tahun</label>
             <select className="input" value={tahun} onChange={e => setTahun(Number(e.target.value))}>
-              {Array.from({ length: 6 }, (_, i) => now.getFullYear() - i).map(y => <option key={y} value={y}>{y}</option>)}
+              {tahunOptions().map(y => <option key={y} value={y}>{y}</option>)}
             </select>
           </div>
           <div>

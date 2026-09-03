@@ -160,12 +160,12 @@ export default function QueryEditorPage() {
       if (fmt === 'csv') {
         const { data } = await api.post('/admin/query/export', { sql, format: 'csv', limit: 50000 }, { responseType: 'blob' })
         const url = URL.createObjectURL(data)
-        const a = document.createElement('a'); a.href = url; a.download = 'query_result.csv'; a.click()
+        const a = document.createElement('a'); a.href = url; a.download = 'PUHH_Query_Result.csv'; a.click()
         URL.revokeObjectURL(url)
       } else {
         const res = await api.post('/admin/query/export', { sql, format: 'xlsx', limit: 50000 }, { responseType: 'blob' })
         const url = URL.createObjectURL(res.data)
-        const a = document.createElement('a'); a.href = url; a.download = 'query_result.xlsx'; a.click()
+        const a = document.createElement('a'); a.href = url; a.download = 'PUHH_Query_Result.xlsx'; a.click()
         URL.revokeObjectURL(url)
       }
       toast.success('File berhasil didownload')

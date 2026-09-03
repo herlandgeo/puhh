@@ -58,7 +58,7 @@ export default function Dashboard() {
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
       a.href = url
-      a.download = `Laporan_PUHH_${BULAN_NAMES[b]}_${t}.${kind === 'excel' ? 'xlsx' : 'pdf'}`
+      a.download = `PUHH_Laporan_PUHH_${BULAN_NAMES[b]}_${t}.${kind === 'excel' ? 'xlsx' : 'pdf'}`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
@@ -461,7 +461,7 @@ function TrendMingguanCard() {
       const a = document.createElement('a')
       a.href = url
       const suf = `_${tahun}${bulan ? `_b${String(bulan).padStart(2,'0')}` : ''}`
-      a.download = `Trend_Penjualan_Mingguan${suf}.xlsx`
+      a.download = `PUHH_Trend_Penjualan_Mingguan${suf}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
     } finally { setDl(false) }

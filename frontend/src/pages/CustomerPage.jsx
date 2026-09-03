@@ -11,7 +11,7 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
-const fmtV  = v => v == null ? '-' : Number(v).toLocaleString('id-ID', {minimumFractionDigits:2, maximumFractionDigits:4})
+const fmtV  = v => v == null ? '-' : Number(v).toLocaleString('id-ID', {minimumFractionDigits:2, maximumFractionDigits:2})
 const fmtTgl = s => { if(!s) return '-'; try { const d=new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
 
 // ── Form Customer (hanya info dasar) ─────────────────────

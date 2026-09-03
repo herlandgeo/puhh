@@ -173,7 +173,7 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
     thin  = Side(style="thin", color="B0B8C4")
     brd   = Border(left=thin, right=thin, top=thin, bottom=thin)
     money = '#,##0'
-    vol_f = '#,##0.00'
+    vol_f = '#,##0.0000'
 
     BULAN = ['','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus',
              'September','Oktober','November','Desember']

@@ -2,45 +2,44 @@
 services/sipashut_excel_service.py
 Generate SIPASHUT Excel (Produksi & Penjualan KB) menggunakan openpyxl.
 
-Format kolom (mengikuti referensi "Laporan SIPASHUT 2026"):
+TOTAL SEMUANYA MEMAKAI RUMUS EXCEL (bukan angka mati) supaya bisa diaudit &
+ikut berubah bila sel data disunting:
+  · baris "Jumlah"      = SUM dari 3 baris jenis di bawahnya (Meranti+RC+KI)
+  · kolom Total/Grand   = SUM antar-kolom kelas diameter pada baris yang sama
+  · seksi TOTAL KESELURUHAN = SUMIFS ke seluruh baris bulanan (cocokkan Uraian+Jenis
+                              lewat kolom kunci tersembunyi X)
+  · RINGKASAN per tipe  = SUBTOTAL(9,…) atas baris "Jumlah" tiap blok di seksi TOTAL
+
+Format kolom:
   A : No urut baris
   B : Bulan (merged per bulan)
-  C : Kategori (merged per kategori, 4 baris)
+  C : Uraian / kategori (merged per kategori, 4 baris)
   D : Jenis (Jumlah / Meranti / Rimba Campuran / Kayu Indah)
   E : KBK-N Vol Stapel   ← KBK non-commercial; 0 (tidak ada data stapel)
-  F : KBK Batang (≤19cm)
-  G : KBK Volume m³
-  H : KBS Batang (20-29cm)
-  I : KBS Volume m³
-  J : KB30 Batang (30-39cm)
-  K : KB30 Volume m³
-  L : KB40 Batang (40-49cm)
-  M : KB40 Volume m³
-  N : KB50 Batang (50-59cm)
-  O : KB50 Volume m³
-  P : KB60 Batang (≥60cm)
-  Q : KB60 Volume m³
-  R : Total Batang  (KB30+KB40+KB50+KB60)
-  S : Total Volume m³
-  T : Grand Total Batang  (KBS+KB30+KB40+KB50+KB60)
-  U : Grand Total Volume m³
+  F : KBK Batang (≤19cm)      G : KBK Volume m³
+  H : KBS Batang (20-29cm)    I : KBS Volume m³
+  J : KB30 Batang (30-39cm)   K : KB30 Volume m³
+  L : KB40 Batang (40-49cm)   M : KB40 Volume m³
+  N : KB50 Batang (50-59cm)   O : KB50 Volume m³
+  P : KB60 Batang (≥60cm)     Q : KB60 Volume m³
+  R : Total Batang (KB30+KB40+KB50+KB60)        S : Total Volume m³
+  T : Grand Total Batang (KBS..KB60)            U : Grand Total Volume m³
+  V : Total Semua Kelas Batang (KBK..KB60)      W : Total Semua Kelas Volume m³
+  X : kunci pencocokan SUMIFS (hidden) = "<Uraian>||<Jenis>"
 """
 import io
 import datetime
-from pathlib import Path
 import openpyxl
-from openpyxl.styles import (
-    Font, Alignment, PatternFill, Border, Side,
-    numbers as openpyxl_numbers
-)
-from openpyxl.utils import get_column_letter
+from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 
-from services.sipashut_service import hitung_sipashut, KELAS_ORDER, JENIS_ORDER
+from services.sipashut_service import hitung_sipashut
 
 # ── Colours ────────────────────────────────────────────────────────────────────
 CLR_HEADER_DARK  = "1F3864"   # dark blue - main header
 CLR_HEADER_MED   = "2F5496"   # medium blue - sub-header
 CLR_HEADER_LIGHT = "D6DCE4"   # light grey - column header
+CLR_TOTAL_ROW    = "FFF2CC"   # kuning muda - seksi total
+CLR_GRAND_ROW    = "E2EFDA"   # hijau muda - ringkasan
 CLR_WHITE        = "FFFFFF"
 
 JENIS_LABEL = {
@@ -49,19 +48,40 @@ JENIS_LABEL = {
     "RC":      "Rimba Campuran",
     "KI":      "Kayu Indah",
 }
+JENIS_KEYS = ["jumlah", "Meranti", "RC", "KI"]
 
-KELAS_COLS = [
-    # (kelas,  col_btg, col_vol)
-    ("KBK",  "F", "G"),
-    ("KBS",  "H", "I"),
-    ("KB30", "J", "K"),
-    ("KB40", "L", "M"),
-    ("KB50", "N", "O"),
-    ("KB60", "P", "Q"),
-]
+# kelas → (kolom batang, kolom volume)
+KELAS_COL = {
+    "KBK":  ("F", "G"),
+    "KBS":  ("H", "I"),
+    "KB30": ("J", "K"),
+    "KB40": ("L", "M"),
+    "KB50": ("N", "O"),
+    "KB60": ("P", "Q"),
+}
+# kolom kelas diameter yang jadi sumber rumus (E ikut disalin sebagai vol stapel)
+COLS_DATA = ["F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q"]
+COL_KEY   = "X"
+
+# komposisi tiap kolom rollup: kolom hasil → daftar kolom yang dijumlahkan
+ROLLUP = {
+    "R": ["J", "L", "N", "P"],                # Total batang  KB30..KB60
+    "S": ["K", "M", "O", "Q"],                # Total volume  KB30..KB60
+    "T": ["H", "J", "L", "N", "P"],           # Grand batang  KBS..KB60
+    "U": ["I", "K", "M", "O", "Q"],           # Grand volume  KBS..KB60
+    "V": ["F", "H", "J", "L", "N", "P"],      # Semua kelas batang KBK..KB60
+    "W": ["G", "I", "K", "M", "O", "Q"],      # Semua kelas volume KBK..KB60
+}
+COLS_BTG = {"F", "H", "J", "L", "N", "P", "R", "T", "V"}
 
 NUM_FMT_BTG = '#,##0;-#,##0;"-"'
-NUM_FMT_VOL = '#,##0.00;-#,##0.00;"-"'
+NUM_FMT_VOL = '#,##0.0000;-#,##0.0000;"-"'
+
+TIPE_JUDUL = {
+    "lhp":       "e-LHP (Produksi) — SEMUA BLOK",
+    "penjualan": "Penjualan (SKSHHK) — SEMUA BLOK",
+    "bucking":   "Bucking (Potongan) — SELISIH",
+}
 
 
 # ── Style helpers ──────────────────────────────────────────────────────────────
@@ -91,54 +111,43 @@ def _apply(cell, font=None, fill=None, border=None, align=None, num_fmt=None):
     if num_fmt: cell.number_format = num_fmt
 
 
-# ── Build helpers ──────────────────────────────────────────────────────────────
+def _key(label, jenis_key):
+    """Kunci pencocokan SUMIFS: gabungan Uraian + Jenis (unik per baris logis)."""
+    return f"{label}||{JENIS_LABEL.get(jenis_key, jenis_key)}"
 
-def _col_idx(letter):
-    """'A' → 1, 'B' → 2, ..."""
-    return openpyxl.utils.column_index_from_string(letter)
 
+# ── Header ─────────────────────────────────────────────────────────────────────
 
 def _write_header(ws, subtitle_period, tgl_cetak):
-    """Tulis header laporan (baris 1-6)."""
     ws.row_dimensions[1].height = 18
     ws.row_dimensions[2].height = 15
     ws.row_dimensions[3].height = 15
     ws.row_dimensions[4].height = 12
 
-    # Row 1: Judul
-    ws.merge_cells("A1:U1")
+    ws.merge_cells("A1:W1")
     c = ws["A1"]
-    c.value = f"LAPORAN SIPASHUT - PRODUKSI & PENJUALAN KAYU BULAT"
+    c.value = "LAPORAN SIPASHUT - PRODUKSI & PENJUALAN KAYU BULAT"
     _apply(c, font=_font(bold=True, size=12, colour=CLR_WHITE),
-              fill=_fill(CLR_HEADER_DARK),
-              align=_align("center", "center"))
+           fill=_fill(CLR_HEADER_DARK), align=_align("center", "center"))
 
-    # Row 2: Subtitle
-    ws.merge_cells("A2:U2")
+    ws.merge_cells("A2:W2")
     c = ws["A2"]
     c.value = f"PT. ITCI KARTIKA UTAMA  |  {subtitle_period}"
     _apply(c, font=_font(bold=True, size=10, colour=CLR_WHITE),
-              fill=_fill(CLR_HEADER_MED),
-              align=_align("center", "center"))
+           fill=_fill(CLR_HEADER_MED), align=_align("center", "center"))
 
-    # Row 3: tanggal cetak
-    ws.merge_cells("A3:U3")
+    ws.merge_cells("A3:W3")
     c = ws["A3"]
-    c.value = f"Dicetak: {tgl_cetak}"
-    _apply(c, font=_font(size=8, colour="666666"),
-              align=_align("right", "center"))
+    c.value = f"Dicetak: {tgl_cetak}  ·  seluruh angka Total/Grand Total memakai rumus Excel"
+    _apply(c, font=_font(size=8, colour="666666"), align=_align("right", "center"))
 
-    # Row 4: blank spacer
-    ws.merge_cells("A4:U4")
-
-    # Row 5-6: column headers
+    ws.merge_cells("A4:W4")
     _write_col_headers(ws, start_row=5)
 
 
 def _write_col_headers(ws, start_row=5):
-    """Tulis header kolom (2 baris)."""
     r1, r2 = start_row, start_row + 1
-    for r in [r1, r2]:
+    for r in (r1, r2):
         ws.row_dimensions[r].height = 30
 
     fill_h = _fill(CLR_HEADER_LIGHT)
@@ -146,272 +155,333 @@ def _write_col_headers(ws, start_row=5):
     aln    = _align("center", "center")
     bdr    = _border()
 
-    def hdr(cell_or_range, val, fill=None, font=None, merge=True):
-        if merge and ":" in str(cell_or_range):
-            ws.merge_cells(cell_or_range)
-            cell = ws[cell_or_range.split(":")[0]]
+    def hdr(ref, val, fill=None, font=None, merge=True):
+        if merge and ":" in str(ref):
+            ws.merge_cells(ref)
+            cell = ws[ref.split(":")[0]]
         else:
-            cell = ws[cell_or_range]
+            cell = ws[ref]
         cell.value = val
         _apply(cell, font=font or font_h, fill=fill or fill_h, border=bdr, align=aln)
 
-    # Fixed left columns (merge r1:r2)
     for col, label in [("A", "No."), ("B", "Bulan"), ("C", "Uraian"),
-                        ("D", "Jenis Kayu")]:
+                       ("D", "Jenis Kayu")]:
         hdr(f"{col}{r1}:{col}{r2}", label)
 
-    # KBK-N
     hdr(f"E{r1}:E{r2}", "KBK-N\nVol Stapel\n(m³)")
 
-    # KBK
-    hdr(f"F{r1}:G{r1}", "KBK (≤19 cm)")
-    hdr(f"F{r2}", "Batang",  merge=False)
-    hdr(f"G{r2}", "Vol (m³)", merge=False)
+    for label, (cb, cv) in [
+        ("KBK (≤19 cm)",    KELAS_COL["KBK"]),
+        ("KBS (20-29 cm)",  KELAS_COL["KBS"]),
+        ("KB30 (30-39 cm)", KELAS_COL["KB30"]),
+        ("KB40 (40-49 cm)", KELAS_COL["KB40"]),
+        ("KB50 (50-59 cm)", KELAS_COL["KB50"]),
+        ("KB60 (≥60 cm)",   KELAS_COL["KB60"]),
+    ]:
+        hdr(f"{cb}{r1}:{cv}{r1}", label)
+        hdr(f"{cb}{r2}", "Batang",   merge=False)
+        hdr(f"{cv}{r2}", "Vol (m³)", merge=False)
 
-    # KBS
-    hdr(f"H{r1}:I{r1}", "KBS (20-29 cm)")
-    hdr(f"H{r2}", "Batang",  merge=False)
-    hdr(f"I{r2}", "Vol (m³)", merge=False)
+    fill_tot   = _fill("FFE699")
+    fill_grand = _fill("BDD7EE")
+    fill_full  = _fill("C6E0B4")
 
-    # KB30
-    hdr(f"J{r1}:K{r1}", "KB30 (30-39 cm)")
-    hdr(f"J{r2}", "Batang",  merge=False)
-    hdr(f"K{r2}", "Vol (m³)", merge=False)
+    hdr(f"R{r1}:S{r1}", "Total (KB30-KB60)\n[rumus]", fill=fill_tot)
+    hdr(f"R{r2}", "Batang",   fill=fill_tot, merge=False)
+    hdr(f"S{r2}", "Vol (m³)", fill=fill_tot, merge=False)
 
-    # KB40
-    hdr(f"L{r1}:M{r1}", "KB40 (40-49 cm)")
-    hdr(f"L{r2}", "Batang",  merge=False)
-    hdr(f"M{r2}", "Vol (m³)", merge=False)
+    hdr(f"T{r1}:U{r1}", "Grand Total (KBS-KB60)\n[rumus]", fill=fill_grand)
+    hdr(f"T{r2}", "Batang",   fill=fill_grand, merge=False)
+    hdr(f"U{r2}", "Vol (m³)", fill=fill_grand, merge=False)
 
-    # KB50
-    hdr(f"N{r1}:O{r1}", "KB50 (50-59 cm)")
-    hdr(f"N{r2}", "Batang",  merge=False)
-    hdr(f"O{r2}", "Vol (m³)", merge=False)
+    hdr(f"V{r1}:W{r1}", "TOTAL SEMUA KELAS (KBK-KB60)\n[rumus]", fill=fill_full)
+    hdr(f"V{r2}", "Batang",   fill=fill_full, merge=False)
+    hdr(f"W{r2}", "Vol (m³)", fill=fill_full, merge=False)
 
-    # KB60
-    hdr(f"P{r1}:Q{r1}", "KB60 (≥60 cm)")
-    hdr(f"P{r2}", "Batang",  merge=False)
-    hdr(f"Q{r2}", "Vol (m³)", merge=False)
-
-    # Total (KB30-KB60)
-    hdr(f"R{r1}:S{r1}", "Total (KB30-KB60)")
-    hdr(f"R{r2}", "Batang",  merge=False)
-    hdr(f"S{r2}", "Vol (m³)", merge=False)
-
-    # Grand Total (KBS-KB60)
-    hdr(f"T{r1}:U{r1}", "Grand Total (KBS-KB60)")
-    hdr(f"T{r2}", "Batang",  merge=False)
-    hdr(f"U{r2}", "Vol (m³)", merge=False)
+    # kolom kunci SUMIFS (disembunyikan)
+    ws[f"{COL_KEY}{r2}"] = "_key"
+    _apply(ws[f"{COL_KEY}{r2}"], font=_font(size=7, colour="999999"))
 
 
-def _row_fill_for_tipe(tipe):
-    return _fill(CLR_WHITE)
+# ── Penulisan baris data ───────────────────────────────────────────────────────
+
+def _write_rollup_formulas(ws, row, row_fill, bold, bdr, aln_r):
+    """Kolom R..W = rumus SUM antar kolom kelas pada baris yang sama."""
+    for col, srcs in ROLLUP.items():
+        cell = ws[f"{col}{row}"]
+        cell.value = "=" + "+".join(f"{c}{row}" for c in srcs)
+        _apply(cell, font=_font(bold=bold, size=8), fill=row_fill, border=bdr,
+               align=aln_r,
+               num_fmt=NUM_FMT_BTG if col in COLS_BTG else NUM_FMT_VOL)
 
 
-def _write_data_rows(ws, row_no_counter, kategori_list, is_total=False,
-                     bulan_label=None, first_data_row=None):
+def _write_data_rows(ws, row_no_counter, kategori_list, first_data_row,
+                     bulan_label=None, is_total=False, sumifs_range=None,
+                     jumlah_rows_by_tipe=None):
     """
-    Tulis baris data untuk satu bulan (atau seksi total).
-    Returns: (next_row, row_no_counter)
+    Tulis baris data satu bulan / seksi total.
+
+    is_total + sumifs_range=(row_awal,row_akhir) → sel kelas diameter baris jenis
+    memakai SUMIFS ke rentang baris bulanan tsb (bukan angka mati).
+    jumlah_rows_by_tipe: dict tipe → list nomor baris "Jumlah" (untuk SUBTOTAL).
     """
     cur_row = first_data_row
     bdr     = _border()
     aln_c   = _align("center")
-    aln_l   = _align("left",   "center", wrap=False)
-    aln_r   = _align("right",  "center", wrap=False)
+    aln_l   = _align("left", "center", wrap=False)
+    aln_r   = _align("right", "center", wrap=False)
+    row_fill = _fill(CLR_TOTAL_ROW if is_total else CLR_WHITE)
 
     bulan_start_row = cur_row
 
-    for kat_idx, kat in enumerate(kategori_list):
-        tipe  = kat["tipe"]
+    for kat in kategori_list:
         label = kat["label"]
-        row_fill = _row_fill_for_tipe(tipe)
-
-        jenis_keys = ["jumlah", "Meranti", "RC", "KI"]
+        tipe  = kat["tipe"]
         kat_start_row = cur_row
 
-        for ji, jenis_key in enumerate(jenis_keys):
-            diam = kat["rows"].get(jenis_key, {})
+        for ji, jenis_key in enumerate(JENIS_KEYS):
+            diam    = kat["rows"].get(jenis_key, {})
+            is_jml  = ji == 0
+            r       = cur_row
 
-            # Col A: row number (only on "jumlah" row)
-            a_cell = ws.cell(row=cur_row, column=1)
-            if ji == 0:
+            # A: no urut (hanya baris Jumlah)
+            a_cell = ws.cell(row=r, column=1)
+            if is_jml:
                 row_no_counter += 1
                 a_cell.value = row_no_counter
             _apply(a_cell, font=_font(size=8), fill=row_fill, border=bdr, align=aln_c)
 
-            # Col B: bulan - filled later via merge
-            b_cell = ws.cell(row=cur_row, column=2)
-            _apply(b_cell, font=_font(bold=(bulan_label is not None and kat_idx == 0),
-                                      size=8),
-                   fill=row_fill, border=bdr, align=aln_c)
+            # B: bulan (diisi lewat merge di bawah)
+            _apply(ws.cell(row=r, column=2), font=_font(size=8), fill=row_fill,
+                   border=bdr, align=aln_c)
 
-            # Col C: kategori label
-            c_cell = ws.cell(row=cur_row, column=3)
-            if ji == 0:
+            # C: uraian
+            c_cell = ws.cell(row=r, column=3)
+            if is_jml:
                 c_cell.value = label
-            _apply(c_cell,
-                   font=_font(bold=(ji == 0), size=8),
-                   fill=row_fill, border=bdr, align=_align("left", "center"))
+            _apply(c_cell, font=_font(bold=is_jml, size=8), fill=row_fill,
+                   border=bdr, align=_align("left", "center"))
 
-            # Col D: jenis label
-            d_cell = ws.cell(row=cur_row, column=4)
+            # D: jenis
+            d_cell = ws.cell(row=r, column=4)
             d_cell.value = JENIS_LABEL.get(jenis_key, jenis_key)
-            _apply(d_cell,
-                   font=_font(bold=(ji == 0), size=8),
-                   fill=row_fill, border=bdr, align=aln_l)
+            _apply(d_cell, font=_font(bold=is_jml, size=8), fill=row_fill,
+                   border=bdr, align=aln_l)
 
-            # Col E: KBK-N stapel (always 0)
-            e_cell = ws.cell(row=cur_row, column=5)
+            # E: KBK-N vol stapel (belum ada sumber data → 0)
+            e_cell = ws.cell(row=r, column=5)
             e_cell.value = 0
             _apply(e_cell, font=_font(size=8), fill=row_fill, border=bdr,
                    align=aln_r, num_fmt=NUM_FMT_VOL)
 
-            # Kelas diameter columns F-Q
-            col_map = {"KBK": (6, 7), "KBS": (8, 9), "KB30": (10, 11),
-                       "KB40": (12, 13), "KB50": (14, 15), "KB60": (16, 17)}
-            for kelas, (c_btg, c_vol) in col_map.items():
-                k_data = diam.get(kelas, {"btg": 0, "vol": 0.0})
-                btg_cell = ws.cell(row=cur_row, column=c_btg)
-                vol_cell = ws.cell(row=cur_row, column=c_vol)
-                btg_cell.value = k_data["btg"] or 0
-                vol_cell.value = round(float(k_data["vol"] or 0), 4)
-                _apply(btg_cell, font=_font(size=8), fill=row_fill, border=bdr,
-                       align=aln_r, num_fmt=NUM_FMT_BTG)
-                _apply(vol_cell, font=_font(size=8), fill=row_fill, border=bdr,
-                       align=aln_r, num_fmt=NUM_FMT_VOL)
+            # F..Q kelas diameter
+            for col in COLS_DATA:
+                cell = ws[f"{col}{r}"]
+                if is_jml:
+                    # Jumlah = SUM 3 baris jenis di bawahnya
+                    cell.value = f"=SUM({col}{r+1}:{col}{r+3})"
+                elif is_total and sumifs_range:
+                    ms, me = sumifs_range
+                    cell.value = (f"=SUMIFS({col}${ms}:{col}${me},"
+                                  f"${COL_KEY}${ms}:${COL_KEY}${me},${COL_KEY}{r})")
+                else:
+                    kelas = next(k for k, (cb, cv) in KELAS_COL.items()
+                                 if col in (cb, cv))
+                    k_data = diam.get(kelas, {"btg": 0, "vol": 0.0})
+                    if col == KELAS_COL[kelas][0]:
+                        cell.value = int(k_data.get("btg") or 0)
+                    else:
+                        cell.value = round(float(k_data.get("vol") or 0), 4)
+                _apply(cell, font=_font(bold=is_jml, size=8), fill=row_fill,
+                       border=bdr, align=aln_r,
+                       num_fmt=NUM_FMT_BTG if col in COLS_BTG else NUM_FMT_VOL)
 
-            # Col R-S: Total (KB30-KB60)
-            r_cell = ws.cell(row=cur_row, column=18)
-            s_cell = ws.cell(row=cur_row, column=19)
-            r_cell.value = diam.get("total_btg", 0) or 0
-            s_cell.value = round(float(diam.get("total_vol", 0) or 0), 4)
-            _apply(r_cell, font=_font(bold=(ji==0), size=8), fill=row_fill,
-                   border=bdr, align=aln_r, num_fmt=NUM_FMT_BTG)
-            _apply(s_cell, font=_font(bold=(ji==0), size=8), fill=row_fill,
-                   border=bdr, align=aln_r, num_fmt=NUM_FMT_VOL)
+            # R..W rollup rumus
+            _write_rollup_formulas(ws, r, row_fill, is_jml, bdr, aln_r)
 
-            # Col T-U: Grand Total (KBS-KB60)
-            t_cell = ws.cell(row=cur_row, column=20)
-            u_cell = ws.cell(row=cur_row, column=21)
-            t_cell.value = diam.get("grand_btg", 0) or 0
-            u_cell.value = round(float(diam.get("grand_vol", 0) or 0), 4)
-            _apply(t_cell, font=_font(bold=(ji==0), size=8), fill=row_fill,
-                   border=bdr, align=aln_r, num_fmt=NUM_FMT_BTG)
-            _apply(u_cell, font=_font(bold=(ji==0), size=8), fill=row_fill,
-                   border=bdr, align=aln_r, num_fmt=NUM_FMT_VOL)
+            # X kunci SUMIFS
+            k_cell = ws[f"{COL_KEY}{r}"]
+            k_cell.value = _key(label, jenis_key)
+            _apply(k_cell, font=_font(size=7, colour="999999"))
+
+            if is_jml and jumlah_rows_by_tipe is not None:
+                jumlah_rows_by_tipe.setdefault(tipe, []).append(r)
 
             cur_row += 1
 
-        # Merge Col C for kategori label (4 rows)
+        # merge kolom C (uraian) 4 baris
         if kat_start_row < cur_row - 1:
-            ws.merge_cells(
-                start_row=kat_start_row, start_column=3,
-                end_row=cur_row - 1,     end_column=3
-            )
+            ws.merge_cells(start_row=kat_start_row, start_column=3,
+                           end_row=cur_row - 1, end_column=3)
             ws[f"C{kat_start_row}"].alignment = _align("left", "center")
 
-    # Merge Col B for bulan label across all kategori rows
+    # merge kolom B (bulan)
     if bulan_label and bulan_start_row < cur_row - 1:
-        ws.merge_cells(
-            start_row=bulan_start_row, start_column=2,
-            end_row=cur_row - 1,       end_column=2
-        )
+        ws.merge_cells(start_row=bulan_start_row, start_column=2,
+                       end_row=cur_row - 1, end_column=2)
         b_merged = ws.cell(row=bulan_start_row, column=2)
         b_merged.value = bulan_label
-        _apply(b_merged,
-               font=_font(bold=True, size=9),
-               fill=_fill(CLR_WHITE),
-               border=_border(),
-               align=_align("center", "center"))
+        _apply(b_merged, font=_font(bold=True, size=9), fill=row_fill,
+               border=_border(), align=_align("center", "center"))
 
     return cur_row, row_no_counter
 
 
+def _write_ringkasan(ws, cur_row, grand_summary, jumlah_rows_by_tipe):
+    """
+    RINGKASAN: satu baris per tipe (semua blok digabung), memakai SUBTOTAL(9,…)
+    atas baris "Jumlah" tiap blok pada seksi TOTAL KESELURUHAN. SUBTOTAL dipakai
+    supaya angka ikut menyesuaikan bila ada baris yang disembunyikan/difilter.
+    """
+    bdr   = _border()
+    aln_r = _align("right", "center", wrap=False)
+    fill  = _fill(CLR_GRAND_ROW)
+
+    ws.row_dimensions[cur_row].height = 6
+    cur_row += 1
+
+    ws.merge_cells(f"A{cur_row}:W{cur_row}")
+    c = ws[f"A{cur_row}"]
+    c.value = "RINGKASAN TOTAL — SEMUA BLOK DIGABUNG (SUBTOTAL)"
+    _apply(c, font=_font(bold=True, size=10, colour=CLR_WHITE),
+           fill=_fill("375623"), border=bdr, align=_align("center", "center"))
+    ws.row_dimensions[cur_row].height = 16
+    cur_row += 1
+
+    for g in grand_summary:
+        tipe = g["tipe"]
+        rows = jumlah_rows_by_tipe.get(tipe) or []
+        r    = cur_row
+
+        _apply(ws.cell(row=r, column=1), font=_font(size=8), fill=fill,
+               border=bdr, align=_align("center"))
+        _apply(ws.cell(row=r, column=2), font=_font(size=8), fill=fill,
+               border=bdr, align=_align("center"))
+
+        c_cell = ws.cell(row=r, column=3)
+        c_cell.value = TIPE_JUDUL.get(tipe, g["label"])
+        _apply(c_cell, font=_font(bold=True, size=8), fill=fill, border=bdr,
+               align=_align("left", "center"))
+
+        d_cell = ws.cell(row=r, column=4)
+        d_cell.value = "Jumlah (semua jenis)"
+        _apply(d_cell, font=_font(bold=True, size=8), fill=fill, border=bdr,
+               align=_align("left", "center", wrap=False))
+
+        e_cell = ws.cell(row=r, column=5)
+        e_cell.value = 0
+        _apply(e_cell, font=_font(size=8), fill=fill, border=bdr, align=aln_r,
+               num_fmt=NUM_FMT_VOL)
+
+        for col in COLS_DATA:
+            cell = ws[f"{col}{r}"]
+            if rows:
+                refs = ",".join(f"{col}{x}" for x in rows)
+                cell.value = f"=SUBTOTAL(9,{refs})"
+            else:
+                cell.value = 0
+            _apply(cell, font=_font(bold=True, size=8), fill=fill, border=bdr,
+                   align=aln_r,
+                   num_fmt=NUM_FMT_BTG if col in COLS_BTG else NUM_FMT_VOL)
+
+        _write_rollup_formulas(ws, r, fill, True, bdr, aln_r)
+        cur_row += 1
+
+    # catatan kaki
+    ws.merge_cells(f"A{cur_row}:W{cur_row}")
+    note = ws[f"A{cur_row}"]
+    note.value = ("Catatan: Grand Total (KBS-KB60) TIDAK memuat KBK 10-19 cm. "
+                  "Kolom TOTAL SEMUA KELAS (KBK-KB60) = total keseluruhan termasuk KBK. "
+                  "Semua sel total memakai rumus (SUM / SUMIFS / SUBTOTAL) sehingga "
+                  "ikut berubah bila data disunting.")
+    _apply(note, font=_font(size=8, colour="666666"),
+           align=_align("left", "center", wrap=True))
+    ws.row_dimensions[cur_row].height = 24
+    return cur_row + 1
+
+
 # ── Main export function ───────────────────────────────────────────────────────
 
-BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
-            "Juli","Agustus","September","Oktober","November","Desember"]
+BULAN_ID = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+            "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
 
 
 def buat_sipashut_xlsx(tahun, bulan_akhir=None):
-    """
-    Generate SIPASHUT Excel s.d bulan_akhir (atau seluruh tahun jika None).
-    Returns: bytes
-    """
+    """Generate SIPASHUT Excel s.d bulan_akhir (atau seluruh tahun). Returns: bytes."""
     data      = hitung_sipashut(tahun, bulan_akhir)
     tgl_cetak = datetime.date.today().strftime("%d %B %Y")
     ba        = bulan_akhir or 12
-    subtitle_period = f"Tahun {tahun} s.d {BULAN_ID[ba]}"
+    subtitle  = f"Tahun {tahun} s.d {BULAN_ID[ba]}"
 
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = f"SIPASHUT {tahun}"
 
-    # ── Column widths ──────────────────────────────────────────────────────────
-    ws.column_dimensions["A"].width = 5    # No
-    ws.column_dimensions["B"].width = 12   # Bulan
-    ws.column_dimensions["C"].width = 30   # Uraian
-    ws.column_dimensions["D"].width = 16   # Jenis
-    ws.column_dimensions["E"].width = 10   # KBK-N stapel
-    for col in ["F","G","H","I","J","K","L","M","N","O","P","Q"]:
+    # ── lebar kolom ───────────────────────────────────────────────────────────
+    ws.column_dimensions["A"].width = 5
+    ws.column_dimensions["B"].width = 12
+    ws.column_dimensions["C"].width = 32
+    ws.column_dimensions["D"].width = 18
+    ws.column_dimensions["E"].width = 10
+    for col in COLS_DATA:
         ws.column_dimensions[col].width = 9
-    for col in ["R","S","T","U"]:
-        ws.column_dimensions[col].width = 10
+    for col in ["R", "S", "T", "U", "V", "W"]:
+        ws.column_dimensions[col].width = 11
+    ws.column_dimensions[COL_KEY].width = 2
+    ws.column_dimensions[COL_KEY].hidden = True
 
-    # ── Header ────────────────────────────────────────────────────────────────
-    _write_header(ws, subtitle_period, tgl_cetak)
+    _write_header(ws, subtitle, tgl_cetak)
 
-    # ── Data rows start at row 7 (after 6 header rows) ─────────────────────────
-    cur_row      = 7
-    row_no_ctr   = 0
-
-    # Semua bulan dalam data["bulan"] sudah dipastikan ada datanya (difilter service)
+    # ── baris bulanan (sumber data mentah untuk SUMIFS) ───────────────────────
+    monthly_start = 7
+    cur_row       = monthly_start
+    row_no_ctr    = 0
     for bul_data in data["bulan"]:
         cur_row, row_no_ctr = _write_data_rows(
-            ws, row_no_ctr,
-            bul_data["kategori"],
-            is_total=False,
-            bulan_label=bul_data["label"],
-            first_data_row=cur_row,
+            ws, row_no_ctr, bul_data["kategori"],
+            first_data_row=cur_row, bulan_label=bul_data["label"],
         )
+    monthly_end = cur_row - 1
 
-    # ── Blank separator row ────────────────────────────────────────────────────
+    # ── seksi TOTAL KESELURUHAN (SUMIFS ke baris bulanan) ─────────────────────
     ws.row_dimensions[cur_row].height = 6
     cur_row += 1
 
-    # ── TOTAL KESELURUHAN header ───────────────────────────────────────────────
     total_label = data["total"].get("label", "TOTAL KESELURUHAN")
-    ws.merge_cells(f"A{cur_row}:U{cur_row}")
+    ws.merge_cells(f"A{cur_row}:W{cur_row}")
     tot_cell = ws[f"A{cur_row}"]
-    tot_cell.value = total_label
-    _apply(tot_cell,
-           font=_font(bold=True, size=10, colour=CLR_WHITE),
-           fill=_fill(CLR_HEADER_DARK),
-           border=_border(),
+    tot_cell.value = f"{total_label}  —  rincian per blok (rumus SUMIFS)"
+    _apply(tot_cell, font=_font(bold=True, size=10, colour=CLR_WHITE),
+           fill=_fill(CLR_HEADER_DARK), border=_border(),
            align=_align("center", "center"))
     ws.row_dimensions[cur_row].height = 16
     cur_row += 1
 
+    jumlah_rows_by_tipe = {}
     if data["total"].get("kategori"):
+        has_monthly = monthly_end >= monthly_start
         cur_row, row_no_ctr = _write_data_rows(
-            ws, row_no_ctr,
-            data["total"]["kategori"],
+            ws, row_no_ctr, data["total"]["kategori"],
+            first_data_row=cur_row, bulan_label="TOTAL",
             is_total=True,
-            bulan_label="TOTAL",
-            first_data_row=cur_row,
+            sumifs_range=(monthly_start, monthly_end) if has_monthly else None,
+            jumlah_rows_by_tipe=jumlah_rows_by_tipe,
         )
 
-    # ── Freeze panes ──────────────────────────────────────────────────────────
-    ws.freeze_panes = "E7"
+    # ── RINGKASAN per tipe (SUBTOTAL) ─────────────────────────────────────────
+    if data["total"].get("grand_summary"):
+        cur_row = _write_ringkasan(ws, cur_row, data["total"]["grand_summary"],
+                                   jumlah_rows_by_tipe)
 
-    # ── Print settings ────────────────────────────────────────────────────────
-    ws.page_setup.orientation      = "landscape"
-    ws.page_setup.paperSize         = 9    # A4
-    ws.page_setup.fitToPage         = True
-    ws.page_setup.fitToWidth        = 1
-    ws.page_setup.fitToHeight       = 0
-    ws.print_title_rows             = "1:6"
+    # ── tampilan & cetak ──────────────────────────────────────────────────────
+    ws.freeze_panes = "E7"
+    ws.sheet_view.showGridLines = False
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize   = 9
+    ws.page_setup.fitToPage   = True
+    ws.page_setup.fitToWidth  = 1
+    ws.page_setup.fitToHeight = 0
+    ws.print_title_rows       = "1:6"
 
     buf = io.BytesIO()
     wb.save(buf)

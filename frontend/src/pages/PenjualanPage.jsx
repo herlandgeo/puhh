@@ -761,7 +761,7 @@ function UploadSKSHHKModal({ onClose, onSaved }) {
   const doTemplate = async () => {
     const res = await api.get('/penjualan/template', { responseType:'blob' })
     const url = URL.createObjectURL(res.data)
-    const a = document.createElement('a'); a.href=url; a.download='template_penjualan.xlsx'; a.click()
+    const a = document.createElement('a'); a.href=url; a.download='PUHH_Template_Penjualan.xlsx'; a.click()
     URL.revokeObjectURL(url)
   }
 
@@ -1210,7 +1210,7 @@ function RekapPenjualan() {
 // ══════════════════════════════════════════════════════════
 // REKAP SKSHHK - Batang & Volume KBS / KBB per Jenis
 // ══════════════════════════════════════════════════════════
-const fmtV4 = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+const fmtV4 = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 function bulanOpts() {
   const now = new Date(), opts = []
@@ -1263,13 +1263,13 @@ function RekapSKSHHK() {
       if (fil.bulan)          params.set('bulan',          fil.bulan)
       if (fil.customer)       params.set('customer',       fil.customer)
       if (fil.kelompok_jenis) params.set('kelompok_jenis', fil.kelompok_jenis)
-      const res = await fetch(`/api/penjualan/rekap_skshhk/export?${params}`,
+      const res = await fetch(`/api/penjualan/rekap-skshhk/export?${params}`,
         { credentials: 'include' })
       if (!res.ok) throw new Error()
       const blob = await res.blob()
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a'); a.href=url
-      a.download = `rekap_skshhk_${fil.bulan||'semua'}.xlsx`; a.click()
+      a.download = `PUHH_Rekap_SKSHHK_${fil.bulan||'Semua'}.xlsx`; a.click()
       URL.revokeObjectURL(url)
     } catch { toast.error('Gagal export Excel') }
     finally { setExporting(false) }
@@ -1810,7 +1810,7 @@ export default function PenjualanPage() {
       const url  = URL.createObjectURL(res.data)
       const a    = document.createElement('a')
       a.href     = url
-      a.download = `penjualan_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Penjualan_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('File berhasil diunduh')
@@ -1829,7 +1829,7 @@ export default function PenjualanPage() {
       const url  = URL.createObjectURL(res.data)
       const a    = document.createElement('a')
       a.href     = url
-      a.download = `DaftarKayuBulat_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Daftar_Kayu_Bulat_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('File berhasil diunduh')

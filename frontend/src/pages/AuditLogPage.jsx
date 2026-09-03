@@ -180,7 +180,7 @@ export default function AuditLogPage() {
       const res = await api.get('/audit/export', { params, responseType:'blob' })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a'); a.href = url
-      a.download = `AuditLog_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Audit_Log_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click(); URL.revokeObjectURL(url)
       toast.success('Export berhasil')
     } catch { toast.error('Gagal export') } finally { setExporting(false) }

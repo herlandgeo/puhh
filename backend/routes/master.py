@@ -491,7 +491,7 @@ def template_tarif_psdh():
 
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return send_file(buf, as_attachment=True,
-                     download_name=f"Template_Tarif_PSDH_DR_{tahun}.xlsx",
+                     download_name=f"PUHH_Template_Tarif_PSDH_DR_{tahun}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 @bp_master.route("/tarif-psdh/upload", methods=["POST"])

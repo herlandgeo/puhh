@@ -237,7 +237,7 @@ def template_bucking():
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                     as_attachment=True, download_name="template_bucking.xlsx")
+                     as_attachment=True, download_name="PUHH_Template_Bucking.xlsx")
 
 
 # ═══════════════════════════════════════════════════════
@@ -395,7 +395,7 @@ def export_bucking():
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
-    fname = f"data_bucking_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"PUHH_Data_Bucking_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True,
