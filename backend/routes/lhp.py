@@ -9,6 +9,7 @@ from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 import psycopg2.extras
 from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required, edit_required
+from utils.diameter import sql_kelas_expr, KELAS_ORDER
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
@@ -53,6 +54,31 @@ def audit(tabel, rid, aksi, lama, baru, uid):
 # ═══════════════════════════════════════════════════════
 # LIST
 # ═══════════════════════════════════════════════════════
+def _kelas_diameter_terpilih(raw):
+    """'10-19 cm,40-49 cm' -> ['10-19 cm', '40-49 cm'] (hanya kelas yang sah)."""
+    if not raw:
+        return []
+    pilih = [x.strip() for x in str(raw).split(",") if x.strip()]
+    return [k for k in pilih if k in KELAS_ORDER]
+
+
+def _peta_kontraktor():
+    """id_kayu -> nama kontraktor, diambil dari t_lhc_pengukuran.
+
+    Kontraktor tidak pernah terisi di t_lhp_batang; sumber sebenarnya adalah
+    pengukuran (kolom kontraktor). Dipakai untuk mengisi kolom Kontraktor pada
+    export Excel agar sama dengan rekap Stok Kayu per kontraktor.
+    """
+    rows = query("""
+        SELECT id_lhp_kayu, MAX(TRIM(kontraktor)) AS kontraktor
+        FROM t_lhc_pengukuran
+        WHERE id_lhp_kayu IS NOT NULL
+          AND COALESCE(NULLIF(TRIM(kontraktor),''),'') <> ''
+        GROUP BY id_lhp_kayu
+    """) or []
+    return {r["id_lhp_kayu"]: r["kontraktor"] for r in rows}
+
+
 @bp_lhp.route("", methods=["GET"])
 @jwt_required()
 def list_lhp():
@@ -78,7 +104,13 @@ def list_lhp():
     if blok:     where.append("kode_blok=%s");        params.append(blok)
     if jenis:    where.append("jenis ILIKE %s");       params.append(f"%{jenis}%")
     if kelompok: where.append("kelompok_jenis=%s");    params.append(kelompok)
-    if kel_d:    where.append("kelompok_diameter=%s"); params.append(kel_d)
+    if kel_d:
+        # boleh beberapa kelas dipisah koma; kelas diderive dari diameter asli
+        _kl = _kelas_diameter_terpilih(kel_d)
+        if _kl:
+            _ph = ",".join(["%s"] * len(_kl))
+            where.append(f"({sql_kelas_expr('diameter_rata_cm')}) IN ({_ph})")
+            params.extend(_kl)
     if status and status != "semua":
         where.append("status_baris=%s"); params.append(status.upper())
     if tgl_dari:   where.append("tanggal_lhp>=%s"); params.append(tgl_dari)
@@ -173,7 +205,8 @@ def stats_lhp():
 def stok_kayu():
     blok     = request.args.get("blok","")
     kelompok = request.args.get("kelompok","")
-    kel_d    = request.args.get("kelompok_diameter","")
+    kel_d    = request.args.get("kelompok_diameter","")   # boleh dipisah koma
+    kel_list = _kelas_diameter_terpilih(kel_d)
     no_lhp   = request.args.get("no_lhp","")
     bulan    = request.args.get("bulan","")        # format YYYY-MM
     tgl_dari = request.args.get("tgl_dari","")
@@ -183,31 +216,47 @@ def stok_kayu():
     per_page = 50
 
     # ── filter batang utuh (LHP AKTIF) ──────────────────
-    wb, pb = ["status_baris='AKTIF'"], []
-    if blok:      wb.append("kode_blok=%s");                    pb.append(blok)
-    if kelompok:  wb.append("kelompok_jenis=%s");               pb.append(kelompok)
-    if kel_d:     wb.append("kelompok_diameter=%s");            pb.append(kel_d)
-    if no_lhp:    wb.append("no_lhp=%s");                       pb.append(no_lhp)
-    if bulan:     wb.append("TO_CHAR(tanggal_lhp,'YYYY-MM')=%s"); pb.append(bulan)
-    if tgl_dari:  wb.append("tanggal_lhp>=%s");                 pb.append(tgl_dari)
-    if tgl_sampai:wb.append("tanggal_lhp<=%s");                 pb.append(tgl_sampai)
-    wb_str = " AND ".join(wb)
+    # Dua bentuk dibangun sekaligus dengan urutan parameter yang sama:
+    #   wb_str   -> tanpa alias, untuk query yang hanya menyentuh t_lhp_batang
+    #   wb_l_str -> beralias "l.", WAJIB untuk query yang JOIN t_lhc_pengukuran
+    #               (19 nama kolom sama di kedua tabel; tanpa alias -> AmbiguousColumn)
+    wb,  pb = ["status_baris='AKTIF'"], []
+    wb_l    = ["l.status_baris='AKTIF'"]
+
+    def _fb(tanpa_alias, dengan_alias, nilai=None):
+        wb.append(tanpa_alias)
+        wb_l.append(dengan_alias)
+        if nilai is not None:
+            pb.append(nilai)
+
+    if blok:      _fb("kode_blok=%s",      "l.kode_blok=%s",      blok)
+    if kelompok:  _fb("kelompok_jenis=%s", "l.kelompok_jenis=%s", kelompok)
+    if kel_list:
+        # Kelas diameter diderive dari diameter_rata_cm (kolom kelompok_diameter
+        # bisa basi bila diameter pernah disunting) - sama dengan rekap di bawah.
+        # Boleh lebih dari satu kelas (checkbox) -> IN (...).
+        ph = ",".join(["%s"] * len(kel_list))
+        wb.append(f"({sql_kelas_expr('diameter_rata_cm')}) IN ({ph})")
+        wb_l.append(f"({sql_kelas_expr('l.diameter_rata_cm')}) IN ({ph})")
+        pb.extend(kel_list)
+    if no_lhp:    _fb("no_lhp=%s",         "l.no_lhp=%s",         no_lhp)
+    if bulan:     _fb("TO_CHAR(tanggal_lhp,'YYYY-MM')=%s",
+                      "TO_CHAR(l.tanggal_lhp,'YYYY-MM')=%s", bulan)
+    if tgl_dari:  _fb("tanggal_lhp>=%s",   "l.tanggal_lhp>=%s",   tgl_dari)
+    if tgl_sampai:_fb("tanggal_lhp<=%s",   "l.tanggal_lhp<=%s",   tgl_sampai)
+    wb_str   = " AND ".join(wb)
+    wb_l_str = " AND ".join(wb_l)
 
     # ── filter potongan bucking (status AKTIF) ──────────
     wp, pp = ["b.status='AKTIF'"], []
     if blok:      wp.append("l.kode_blok=%s");                     pp.append(blok)
     if kelompok:  wp.append("l.kelompok_jenis=%s");                pp.append(kelompok)
-    if kel_d:
-        kel_d_sql = {
-            '10-19 cm': 'b.diameter_rata_cm <= 19',
-            '20-29 cm': 'b.diameter_rata_cm > 19 AND b.diameter_rata_cm <= 29',
-            '30-39 cm': 'b.diameter_rata_cm > 29 AND b.diameter_rata_cm <= 39',
-            '40-49 cm': 'b.diameter_rata_cm > 39 AND b.diameter_rata_cm <= 49',
-            '50-59 cm': 'b.diameter_rata_cm > 49 AND b.diameter_rata_cm <= 59',
-            '60 cm Up': 'b.diameter_rata_cm > 59',
-        }.get(kel_d)
-        if kel_d_sql:
-            wp.append(kel_d_sql)
+    if kel_list:
+        # Potongan memakai diameter potongan itu sendiri, tetap lewat helper
+        # yang sama agar batas kelas tidak ditulis ulang di sini.
+        ph = ",".join(["%s"] * len(kel_list))
+        wp.append(f"({sql_kelas_expr('b.diameter_rata_cm')}) IN ({ph})")
+        pp.extend(kel_list)
     if no_lhp:    wp.append("l.no_lhp=%s");                        pp.append(no_lhp)
     if bulan:     wp.append("TO_CHAR(b.tanggal_bucking,'YYYY-MM')=%s"); pp.append(bulan)
     if tgl_dari:  wp.append("b.tanggal_bucking>=%s");              pp.append(tgl_dari)
@@ -291,7 +340,7 @@ def stok_kayu():
                 COUNT(*) AS cnt, COALESCE(SUM(l.volume_m3),0) AS vol, 'batang' AS src
             FROM t_lhp_batang l
             LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
-            WHERE {wb_str}
+            WHERE {wb_l_str}
             GROUP BY COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)'), l.kode_blok, l.kelompok_jenis
             UNION ALL
             SELECT
@@ -307,6 +356,46 @@ def stok_kayu():
         LEFT JOIN m_blok_rkt m ON m.kode_blok = x.kode_blok
         GROUP BY kontraktor, x.kode_blok, m.nama_blok, kelompok_jenis
         ORDER BY kontraktor, x.kode_blok, kelompok_jenis
+    """, pb + pp)
+
+    # ── Per kontraktor x kelas diameter ─────────────────────
+    # Kelas diameter DIDERIVE dari diameter_rata_cm (kolom kelompok_diameter bisa basi).
+    # Potongan memakai diameter potongan, batang memakai diameter batang.
+    per_kontraktor_diameter = query(f"""
+        SELECT
+            kontraktor,
+            kelompok_jenis,
+            kelas_diameter,
+            SUM(CASE WHEN src='batang'   THEN cnt ELSE 0 END)::int   AS batang_utuh,
+            SUM(CASE WHEN src='batang'   THEN vol ELSE 0 END)::float AS vol_batang,
+            SUM(CASE WHEN src='potongan' THEN cnt ELSE 0 END)::int   AS potongan,
+            SUM(CASE WHEN src='potongan' THEN vol ELSE 0 END)::float AS vol_potongan,
+            SUM(cnt)::int   AS total_batang,
+            SUM(vol)::float AS total_volume
+        FROM (
+            SELECT
+                COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)') AS kontraktor,
+                COALESCE(NULLIF(TRIM(l.kelompok_jenis),''), '-') AS kelompok_jenis,
+                ({sql_kelas_expr('l.diameter_rata_cm')}) AS kelas_diameter,
+                COUNT(*) AS cnt, COALESCE(SUM(l.volume_m3),0) AS vol, 'batang' AS src
+            FROM t_lhp_batang l
+            LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
+            WHERE {wb_l_str}
+            GROUP BY 1, 2, 3
+            UNION ALL
+            SELECT
+                COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)') AS kontraktor,
+                COALESCE(NULLIF(TRIM(l.kelompok_jenis),''), '-') AS kelompok_jenis,
+                ({sql_kelas_expr('b.diameter_rata_cm')}) AS kelas_diameter,
+                COUNT(*) AS cnt, COALESCE(SUM(b.volume_m3),0) AS vol, 'potongan' AS src
+            FROM t_bucking b
+            LEFT JOIN t_lhp_batang l      ON l.id_kayu = b.id_batang_induk
+            LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
+            WHERE {wp_str}
+            GROUP BY 1, 2, 3
+        ) x
+        GROUP BY kontraktor, kelompok_jenis, kelas_diameter
+        ORDER BY kontraktor, kelompok_jenis, kelas_diameter
     """, pb + pp)
 
     # ── Data rows ────────────────────────────────────────
@@ -392,6 +481,8 @@ def stok_kayu():
         "per_kelompok_diameter":   per_kelompok_diameter,
         "per_blok":                per_blok,
         "per_kontraktor":          per_kontraktor,
+        "per_kontraktor_diameter": per_kontraktor_diameter,
+        "kelas_diameter_urut":     list(KELAS_ORDER),
         "batang":                  batang_rows,
         "potongan":                potongan_rows,
         "pagination": {
@@ -773,6 +864,11 @@ def export_lhp():
                  lpad(regexp_replace(id_kayu,'[^0-9]','','g')||'0',10,'0'), id_kayu
     """, params)
 
+    peta_ktr = _peta_kontraktor()
+    for r in rows:
+        if not (r.get("kontraktor") or "").strip():
+            r["kontraktor"] = peta_ktr.get(r.get("id_kayu"), "")
+
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Data LHP"
@@ -881,7 +977,8 @@ def export_stok():
 
     blok       = request.args.get("blok","")
     kelompok   = request.args.get("kelompok","")
-    kel_d      = request.args.get("kelompok_diameter","")
+    kel_d      = request.args.get("kelompok_diameter","")   # boleh dipisah koma
+    kel_list   = _kelas_diameter_terpilih(kel_d)
     no_lhp     = request.args.get("no_lhp","")
     bulan      = request.args.get("bulan","")
     tgl_dari   = request.args.get("tgl_dari","")
@@ -891,7 +988,10 @@ def export_stok():
     wb_c, pb = ["status_baris='AKTIF'"], []
     if blok:     wb_c.append("kode_blok=%s");                    pb.append(blok)
     if kelompok: wb_c.append("kelompok_jenis=%s");               pb.append(kelompok)
-    if kel_d:    wb_c.append("kelompok_diameter=%s");            pb.append(kel_d)
+    if kel_list:
+        ph = ",".join(["%s"] * len(kel_list))
+        wb_c.append(f"({sql_kelas_expr('diameter_rata_cm')}) IN ({ph})")
+        pb.extend(kel_list)
     if no_lhp:   wb_c.append("no_lhp=%s");                      pb.append(no_lhp)
     if bulan:    wb_c.append("TO_CHAR(tanggal_lhp,'YYYY-MM')=%s"); pb.append(bulan)
     if tgl_dari: wb_c.append("tanggal_lhp>=%s");                 pb.append(tgl_dari)
@@ -901,17 +1001,10 @@ def export_stok():
     wp_c, pp = ["b.status='AKTIF'"], []
     if blok:     wp_c.append("l.kode_blok=%s");                      pp.append(blok)
     if kelompok: wp_c.append("l.kelompok_jenis=%s");                 pp.append(kelompok)
-    if kel_d:
-        kel_d_sql2 = {
-            '10-19 cm': 'b.diameter_rata_cm <= 19',
-            '20-29 cm': 'b.diameter_rata_cm > 19 AND b.diameter_rata_cm <= 29',
-            '30-39 cm': 'b.diameter_rata_cm > 29 AND b.diameter_rata_cm <= 39',
-            '40-49 cm': 'b.diameter_rata_cm > 39 AND b.diameter_rata_cm <= 49',
-            '50-59 cm': 'b.diameter_rata_cm > 49 AND b.diameter_rata_cm <= 59',
-            '60 cm Up': 'b.diameter_rata_cm > 59',
-        }.get(kel_d)
-        if kel_d_sql2:
-            wp_c.append(kel_d_sql2)
+    if kel_list:
+        ph = ",".join(["%s"] * len(kel_list))
+        wp_c.append(f"({sql_kelas_expr('b.diameter_rata_cm')}) IN ({ph})")
+        pp.extend(kel_list)
     if no_lhp:   wp_c.append("l.no_lhp=%s");                        pp.append(no_lhp)
     if bulan:    wp_c.append("TO_CHAR(b.tanggal_bucking,'YYYY-MM')=%s"); pp.append(bulan)
     if tgl_dari: wp_c.append("b.tanggal_bucking>=%s");               pp.append(tgl_dari)
@@ -940,6 +1033,14 @@ def export_stok():
         WHERE {" AND ".join(wp_c)}
         ORDER BY b.id_batang_induk, b.no_urut_potongan
     """, pp)
+
+    # Kontraktor: batang lewat id_kayu, potongan mewarisi dari batang induknya.
+    peta_ktr = _peta_kontraktor()
+    for r in batang_rows:
+        if not (r.get("kontraktor") or "").strip():
+            r["kontraktor"] = peta_ktr.get(r.get("id_kayu"), "")
+    for r in potongan_rows:
+        r["kontraktor"] = peta_ktr.get(r.get("id_batang_induk"), "")
 
     H_FILL  = PatternFill("solid", fgColor="1E3A5F")
     H_FONT  = Font(name="DIN Light", color="FFFFFF", bold=True, size=10)
@@ -1068,7 +1169,7 @@ def export_stok():
     # ── Sheet 2: Potongan Bucking ─────────────────────────
     ws2 = wb.create_sheet("Potongan Bucking")
     tv2_pre = round(sum(float(r.get("volume_m3") or 0) for r in potongan_rows), 4)
-    write_info(ws2, 20, "LAPORAN STOK KAYU BULAT - POTONGAN BUCKING",
+    write_info(ws2, 21, "LAPORAN STOK KAYU BULAT - POTONGAN BUCKING",
                f"{len(potongan_rows)} potongan  |  Volume : {tv2_pre} m³")
 
     hdr2 = [
@@ -1076,6 +1177,7 @@ def export_stok():
         "No. LHP", "Blok", "Petak", "Jenis", "Kel. Jenis",
         "No. Pohon", "Panjang (m)", "D.Pangkal (cm)", "D.Ujung (cm)", "D.Rata (cm)",
         "Volume (m³)", "Kel. Diameter", "Status", "Tgl Bucking", "Keterangan",
+        "Kontraktor",
     ]
     for ci, h in enumerate(hdr2, 1):
         cell = ws2.cell(row=5, column=ci, value=h)
@@ -1106,6 +1208,7 @@ def export_stok():
             r.get("status") or "",
             str(r.get("tanggal_bucking") or ""),
             r.get("keterangan") or "",
+            r.get("kontraktor") or "",   # diwarisi dari batang induk
         ]
         rn = i + 5
         for ci, v in enumerate(vals, 1):
@@ -1120,11 +1223,11 @@ def export_stok():
     tr2 = len(potongan_rows) + 6
     ws2.cell(row=tr2, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
     ws2.cell(row=tr2, column=16, value=round(tv2, 4)).font = Font(name="DIN Light", bold=True)
-    for c in range(1, 21):
+    for c in range(1, 22):
         ws2.cell(row=tr2, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws2.cell(row=tr2, column=c).border = thin
 
-    for ci, cw in enumerate([5,18,18,8,16,16,16,8,18,12,10,10,13,13,12,12,13,10,13,22], 1):
+    for ci, cw in enumerate([5,18,18,8,16,16,16,8,18,12,10,10,13,13,12,12,13,10,13,22,26], 1):
         ws2.column_dimensions[ws2.cell(row=5,column=ci).column_letter].width = cw
     ws2.freeze_panes = "A6"
 
@@ -1139,6 +1242,67 @@ def export_stok():
 # ═══════════════════════════════════════════════════════
 # BATCH INSERT (manual)
 # ═══════════════════════════════════════════════════════
+@bp_lhp.route("/export-rekap-kontraktor", methods=["GET"])
+@jwt_required()
+def export_rekap_kontraktor():
+    """Excel rekap stok per kontraktor x kelas diameter.
+
+    Dua sheet: rincian per kelompok jenis, dan per jenis kayu.
+    Memakai filter yang sama dengan halaman Stok Kayu.
+    """
+    from services.rekap_kontraktor_service import ambil_data, buat_rekap_kontraktor_xlsx
+
+    blok       = request.args.get("blok", "")
+    kelompok   = request.args.get("kelompok", "")
+    kel_list   = _kelas_diameter_terpilih(request.args.get("kelompok_diameter", ""))
+    no_lhp     = request.args.get("no_lhp", "")
+    bulan      = request.args.get("bulan", "")
+    tgl_dari   = request.args.get("tgl_dari", "")
+    tgl_sampai = request.args.get("tgl_sampai", "")
+
+    # Filter batang: kolom beralias "l." karena query mem-JOIN t_lhc_pengukuran.
+    wb_l, pb = ["l.status_baris='AKTIF'"], []
+    if blok:       wb_l.append("l.kode_blok=%s");      pb.append(blok)
+    if kelompok:   wb_l.append("l.kelompok_jenis=%s"); pb.append(kelompok)
+    if kel_list:
+        ph = ",".join(["%s"] * len(kel_list))
+        wb_l.append(f"({sql_kelas_expr('l.diameter_rata_cm')}) IN ({ph})")
+        pb.extend(kel_list)
+    if no_lhp:     wb_l.append("l.no_lhp=%s");         pb.append(no_lhp)
+    if bulan:      wb_l.append("TO_CHAR(l.tanggal_lhp,'YYYY-MM')=%s"); pb.append(bulan)
+    if tgl_dari:   wb_l.append("l.tanggal_lhp>=%s");   pb.append(tgl_dari)
+    if tgl_sampai: wb_l.append("l.tanggal_lhp<=%s");   pb.append(tgl_sampai)
+
+    # Filter potongan bucking
+    wp, pp = ["b.status='AKTIF'"], []
+    if blok:       wp.append("l.kode_blok=%s");        pp.append(blok)
+    if kelompok:   wp.append("l.kelompok_jenis=%s");   pp.append(kelompok)
+    if kel_list:
+        ph = ",".join(["%s"] * len(kel_list))
+        wp.append(f"({sql_kelas_expr('b.diameter_rata_cm')}) IN ({ph})")
+        pp.extend(kel_list)
+    if no_lhp:     wp.append("l.no_lhp=%s");           pp.append(no_lhp)
+    if bulan:      wp.append("TO_CHAR(b.tanggal_bucking,'YYYY-MM')=%s"); pp.append(bulan)
+    if tgl_dari:   wp.append("b.tanggal_bucking>=%s"); pp.append(tgl_dari)
+    if tgl_sampai: wp.append("b.tanggal_bucking<=%s"); pp.append(tgl_sampai)
+
+    rows = ambil_data(" AND ".join(wb_l), " AND ".join(wp), pb + pp)
+
+    bagian = []
+    if blok:       bagian.append(f"Blok: {blok}")
+    if kelompok:   bagian.append(f"Kelompok: {kelompok}")
+    if kel_list:   bagian.append("Kelas: " + ", ".join(kel_list))
+    if no_lhp:     bagian.append(f"No. LHP: {no_lhp}")
+    if bulan:      bagian.append(f"Bulan: {bulan}")
+    if tgl_dari:   bagian.append(f"Dari: {tgl_dari}")
+    if tgl_sampai: bagian.append(f"Sampai: {tgl_sampai}")
+
+    buf = buat_rekap_kontraktor_xlsx(rows, "  |  ".join(bagian) if bagian else "Semua data")
+    fname = f"PUHH_Rekap_Kontraktor_Kelas_Diameter_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
+    return send_file(io.BytesIO(buf), as_attachment=True, download_name=fname,
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @bp_lhp.route("/batch", methods=["POST"])
 @jwt_required()
 @role_required("operator")

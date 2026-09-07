@@ -1,10 +1,10 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import React, { useEffect, useState, useCallback, useRef } from 'react'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   FileCheck, ArrowRight, CheckCircle2, XCircle, ChevronLeft,
   ChevronRight, TreePine, AlertCircle, Layers, Upload, X,
   Scissors, Package, BarChart3, Edit2, Save, BarChart2,
-  FileSpreadsheet, Calendar, History,
+  FileSpreadsheet, Calendar, History, ChevronDown,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
@@ -942,6 +942,19 @@ function StokKayuPanel() {
   const [pageP,           setPageP]           = useState(1)
   const [exporting,       setExporting]       = useState(false)
   const [exportingRekap,  setExportingRekap]  = useState(false)
+  const [exportingKtr,    setExportingKtr]    = useState(false)
+  const [bukaKelDiam,     setBukaKelDiam]     = useState(false)
+  const refKelDiam = useRef(null)
+
+  // tutup dropdown kelas diameter saat klik di luar
+  useEffect(() => {
+    if (!bukaKelDiam) return
+    const onKlik = e => {
+      if (refKelDiam.current && !refKelDiam.current.contains(e.target)) setBukaKelDiam(false)
+    }
+    document.addEventListener('mousedown', onKlik)
+    return () => document.removeEventListener('mousedown', onKlik)
+  }, [bukaKelDiam])
   const [ganisphList,     setGanisphList]     = useState([])
   const [pimpinanList,    setPimpinanList]    = useState([])
   const [ttdStok,         setTtdStok]         = useState({ ttd_ganisph_id:'', ttd_kasie_id:'' })
@@ -985,6 +998,20 @@ function StokKayuPanel() {
       URL.revokeObjectURL(url)
       toast.success('File berhasil diunduh')
     } catch { toast.error('Gagal export stok') } finally { setExporting(false) }
+  }
+
+  const doExportRekapKontraktor = async () => {
+    setExportingKtr(true)
+    try {
+      const res = await api.get('/lhp/export-rekap-kontraktor', { params: filter, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a   = document.createElement('a')
+      a.href    = url
+      a.download = `PUHH_Rekap_Kontraktor_Kelas_Diameter_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
+    } catch { toast.error('Gagal export rekap kontraktor') } finally { setExportingKtr(false) }
   }
 
   const doExportRekapStok = async () => {
@@ -1041,11 +1068,73 @@ function StokKayuPanel() {
           </div>
           <div>
             <div className="text-xs mb-1 font-semibold" style={{ color:'var(--c-text2)' }}>Kel. Diameter</div>
-            <select className="input w-auto" value={filter.kelompok_diameter}
-              onChange={e => setFilter(f=>({...f,kelompok_diameter:e.target.value}))}>
-              <option value="">Semua</option>
-              {Object.keys(KEL_DIAM_COLOR).map(k => <option key={k}>{k}</option>)}
-            </select>
+            {/* Dropdown pilihan ganda; kosong = semua kelas.
+                Nilai disimpan sebagai teks dipisah koma agar parameter API tetap sederhana. */}
+            <div ref={refKelDiam} style={{ position:'relative' }}>
+              {(() => {
+                const dipilih = (filter.kelompok_diameter || '').split(',').filter(Boolean)
+                const ringkas = dipilih.length === 0 ? 'Semua'
+                  : dipilih.length === 1 ? dipilih[0]
+                  : `${dipilih.length} kelas dipilih`
+                return (
+                  <>
+                    <button type="button" className="input w-auto flex items-center gap-2"
+                      style={{ minWidth: 170, justifyContent:'space-between', cursor:'pointer' }}
+                      onClick={() => setBukaKelDiam(o => !o)}>
+                      <span style={{ color: dipilih.length ? 'var(--c-text)' : 'var(--c-text2)' }}>
+                        {ringkas}
+                      </span>
+                      <ChevronDown size={13} style={{ opacity:.6, flexShrink:0 }}/>
+                    </button>
+
+                    {bukaKelDiam && (
+                      <div style={{
+                        position:'absolute', top:'calc(100% + 4px)', left:0, zIndex:60,
+                        minWidth:210, padding:8, borderRadius:10,
+                        background:'var(--c-surface)', border:'1px solid var(--c-border)',
+                        boxShadow:'0 10px 24px rgba(0,0,0,.14)',
+                      }}>
+                        <div className="flex items-center justify-between mb-1.5 px-1">
+                          <span style={{ fontSize:10, fontWeight:700, letterSpacing:'.06em',
+                                         textTransform:'uppercase', color:'var(--c-text3)' }}>
+                            Pilih kelas
+                          </span>
+                          {dipilih.length > 0 && (
+                            <button type="button"
+                              onClick={() => setFilter(f => ({ ...f, kelompok_diameter: '' }))}
+                              style={{ fontSize:10, fontWeight:600, color:'var(--c-accent)' }}>
+                              bersihkan
+                            </button>
+                          )}
+                        </div>
+                        {Object.keys(KEL_DIAM_COLOR).map(k => {
+                          const aktif = dipilih.includes(k)
+                          const c = KEL_DIAM_COLOR[k] || { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' }
+                          return (
+                            <label key={k}
+                              className="flex items-center gap-2 cursor-pointer select-none"
+                              style={{ padding:'5px 6px', borderRadius:7, fontSize:12,
+                                       background: aktif ? c.bg : 'transparent',
+                                       color: aktif ? c.text : 'var(--c-text)',
+                                       fontWeight: aktif ? 700 : 500 }}>
+                              <input type="checkbox" checked={aktif}
+                                style={{ accentColor: c.text, width:13, height:13 }}
+                                onChange={() => setFilter(f => {
+                                  const kini = (f.kelompok_diameter || '').split(',').filter(Boolean)
+                                  const pil  = kini.includes(k) ? kini.filter(x => x !== k) : [...kini, k]
+                                  const urut = Object.keys(KEL_DIAM_COLOR).filter(x => pil.includes(x))
+                                  return { ...f, kelompok_diameter: urut.join(',') }
+                                })}/>
+                              {k}
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
+            </div>
           </div>
           <div>
             <div className="text-xs mb-1 font-semibold" style={{ color:'var(--c-text2)' }}>No. LHP</div>
@@ -1116,6 +1205,12 @@ function StokKayuPanel() {
             {exportingRekap
               ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</>
               : <><FileSpreadsheet size={13}/> Export Rekap LHP</>}
+          </button>
+          <button className="btn btn-secondary btn-sm" onClick={doExportRekapKontraktor} disabled={exportingKtr}
+            title="Export rekap per kontraktor x kelas diameter (2 sheet: per kelompok jenis & per jenis kayu)">
+            {exportingKtr
+              ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</>
+              : <><FileSpreadsheet size={13}/> Export Rekap Kontraktor</>}
           </button>
         </div>
       </div>
@@ -1596,6 +1691,182 @@ function StokKayuPanel() {
       {/* Per Kontraktor */}
       {subTab === 'kontraktor' && (
         <div className="space-y-4">
+          {/* Rekap kelas diameter per kontraktor, dirinci per kelompok jenis */}
+          {(() => {
+            const dia   = data?.per_kontraktor_diameter || []
+            const kelas = data?.kelas_diameter_urut || ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
+            if (!dia.length) return null
+
+            const LBL_JENIS = { Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah', '-':'Tidak dicatat' }
+            const URUT_JENIS = ['Meranti','RC','KI','-']
+
+            // kontraktor -> jenis -> kelas -> baris
+            const peta = {}
+            dia.forEach(r => {
+              const k = r.kontraktor || '(Tidak dicatat)'
+              const j = r.kelompok_jenis || '-'
+              peta[k] = peta[k] || {}
+              peta[k][j] = peta[k][j] || {}
+              peta[k][j][r.kelas_diameter] = r
+            })
+            const daftarKtr = Object.keys(peta).sort()
+            const urutJenis = js => js.slice().sort(
+              (a,b) => (URUT_JENIS.indexOf(a) + 1 || 99) - (URUT_JENIS.indexOf(b) + 1 || 99))
+
+            // penjumlahan sekumpulan baris jadi {btg, vol} per kelas
+            const jumlahkan = brs => brs.reduce(
+              (a,r) => ({ btg: a.btg + Number(r?.total_batang||0), vol: a.vol + Number(r?.total_volume||0) }),
+              { btg:0, vol:0 })
+
+            const totKelas = kelas.map(kd => jumlahkan(dia.filter(r => r.kelas_diameter === kd)))
+            const totSemua = jumlahkan(dia)
+
+            const grs   = '1px solid var(--c-border)'
+            const grsTb = '2px solid var(--c-border)'
+            const sel   = { border: grs, padding: '6px 10px', fontSize: 12, whiteSpace: 'nowrap' }
+            const selNo = { ...sel, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+            const thDsr = { ...sel, textAlign: 'center', fontFamily: "'Poppins', sans-serif",
+                            fontSize: 11, fontWeight: 700, letterSpacing: '0.04em',
+                            color: 'var(--c-text2)', background: 'var(--c-surface2)' }
+            // dua kolom kiri tetap terlihat saat tabel digeser ke samping
+            const kolKtr   = { position:'sticky', left: 0,   zIndex: 2, minWidth: 200 }
+            const kolJenis = { position:'sticky', left: 200, zIndex: 2, minWidth: 130,
+                               borderRight: grsTb }
+
+            // satu baris angka: sel per kelas + kolom Total
+            const barisAngka = (ambil, bg, tebal) => {
+              const brs = kelas.map(ambil)
+              const tot = jumlahkan(brs)
+              return (
+                <>
+                  {brs.map((r,ix) => (
+                    <React.Fragment key={ix}>
+                      <td style={{ ...selNo, borderLeft: grsTb, background: bg,
+                                   fontWeight: tebal ? 700 : 400 }}>
+                        {r ? fmt(r.total_batang) : '–'}
+                      </td>
+                      <td style={{ ...selNo, background: bg, color:'var(--c-accent)',
+                                   fontWeight: tebal ? 700 : 400 }}>
+                        {r ? fmtV(r.total_volume) : '–'}
+                      </td>
+                    </React.Fragment>
+                  ))}
+                  <td style={{ ...selNo, borderLeft: grsTb, fontWeight: 700,
+                               background:'var(--c-accent3)' }}>{fmt(tot.btg)}</td>
+                  <td style={{ ...selNo, fontWeight: 700, color:'var(--c-accent)',
+                               background:'var(--c-accent3)' }}>{fmtV(tot.vol)}</td>
+                </>
+              )
+            }
+
+            return (
+              <div className="card overflow-hidden">
+                <div className="px-4 py-3 font-bold text-sm"
+                  style={{ background:'var(--c-surface2)', borderBottom:'2px solid var(--c-accent)',
+                           color:'var(--c-accent)' }}>
+                  Rekap Kelas Diameter per Kontraktor
+                </div>
+
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                    <thead>
+                      <tr>
+                        <th rowSpan={2} style={{ ...thDsr, ...kolKtr, textAlign:'left', zIndex: 3 }}>
+                          Kontraktor
+                        </th>
+                        <th rowSpan={2} style={{ ...thDsr, ...kolJenis, textAlign:'left', zIndex: 3 }}>
+                          Kelompok Jenis
+                        </th>
+                        {kelas.map(kd => (
+                          <th key={kd} colSpan={2} style={{ ...thDsr, borderLeft: grsTb }}>{kd}</th>
+                        ))}
+                        <th colSpan={2} style={{ ...thDsr, borderLeft: grsTb,
+                                                 background:'var(--c-accent3)', color:'var(--c-accent)' }}>
+                          Total
+                        </th>
+                      </tr>
+                      <tr>
+                        {kelas.map(kd => (
+                          <React.Fragment key={kd}>
+                            <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 10 }}>Btg</th>
+                            <th style={{ ...thDsr, fontSize: 10 }}>m³</th>
+                          </React.Fragment>
+                        ))}
+                        <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 10,
+                                     background:'var(--c-accent3)', color:'var(--c-accent)' }}>Btg</th>
+                        <th style={{ ...thDsr, fontSize: 10,
+                                     background:'var(--c-accent3)', color:'var(--c-accent)' }}>m³</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {daftarKtr.map(ktr => {
+                        const jenisAda = urutJenis(Object.keys(peta[ktr]))
+                        const bgKtr    = 'var(--c-surface3)'
+                        const bgJenis  = 'var(--c-surface)'
+                        return (
+                          <React.Fragment key={ktr}>
+                            {/* baris ringkas: seluruh jenis digabung */}
+                            <tr>
+                              <td rowSpan={jenisAda.length + 1}
+                                style={{ ...sel, ...kolKtr, background: bgKtr, fontWeight: 700,
+                                         verticalAlign: 'middle', borderTop: grsTb }}>
+                                {ktr}
+                              </td>
+                              <td style={{ ...sel, ...kolJenis, background: bgKtr, fontWeight: 700,
+                                           borderTop: grsTb }}>
+                                Jumlah
+                              </td>
+                              {barisAngka(kd => {
+                                const brs = jenisAda.map(j => peta[ktr][j][kd]).filter(Boolean)
+                                if (!brs.length) return null
+                                const t = jumlahkan(brs)
+                                return { total_batang: t.btg, total_volume: t.vol }
+                              }, bgKtr, true)}
+                            </tr>
+
+                            {/* rincian per kelompok jenis */}
+                            {jenisAda.map(j => (
+                              <tr key={j}>
+                                <td style={{ ...sel, ...kolJenis, background: bgJenis }}>
+                                  {LBL_JENIS[j] || j}
+                                </td>
+                                {barisAngka(kd => peta[ktr][j][kd], bgJenis, false)}
+                              </tr>
+                            ))}
+                          </React.Fragment>
+                        )
+                      })}
+
+                      {/* total seluruh kontraktor */}
+                      <tr>
+                        <td colSpan={2}
+                          style={{ ...sel, ...kolKtr, minWidth: 330, background:'var(--c-surface3)',
+                                   borderTop: grsTb, borderRight: grsTb, fontWeight: 800, fontSize: 11,
+                                   textTransform:'uppercase', letterSpacing:'0.06em',
+                                   color:'var(--c-text2)' }}>
+                          Total Seluruh Kontraktor
+                        </td>
+                        {totKelas.map((t,ix) => (
+                          <React.Fragment key={ix}>
+                            <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb,
+                                         fontWeight: 800, background:'var(--c-surface3)' }}>{fmt(t.btg)}</td>
+                            <td style={{ ...selNo, borderTop: grsTb, fontWeight: 800,
+                                         color:'var(--c-accent)', background:'var(--c-surface3)' }}>{fmtV(t.vol)}</td>
+                          </React.Fragment>
+                        ))}
+                        <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb, fontWeight: 800,
+                                     background:'var(--c-accent3)' }}>{fmt(totSemua.btg)}</td>
+                        <td style={{ ...selNo, borderTop: grsTb, fontWeight: 800,
+                                     color:'var(--c-accent)', background:'var(--c-accent3)' }}>{fmtV(totSemua.vol)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          })()}
+
           {(() => {
             const rows = data?.per_kontraktor || []
             if (!rows.length) return (
