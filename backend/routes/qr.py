@@ -17,9 +17,10 @@ Endpoints:
   POST /api/qr/batch-pending/<id>/kirim - tandai batch terkirim ke penjualan
 """
 import datetime
+import re
 from flask import Blueprint, jsonify, request, send_file, Response
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from database import query, execute, execute_returning
+from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required
 from services.qr_service import qr_base64, kirim_wa, pesan_scan
 import io
@@ -249,6 +250,128 @@ def proses_scan():
 
 
 # RIWAYAT SCAN (semua)
+@bp_qr.route("/tpk-list")
+@jwt_required()
+def tpk_list():
+    """Daftar TPK dari master, untuk pilihan asal/tujuan perpindahan."""
+    return jsonify(query("""
+        SELECT kode_tpk, nama_tpk, jenis_tpk, lokasi
+        FROM m_tpk
+        WHERE COALESCE(status,'Aktif') <> 'Nonaktif'
+        ORDER BY jenis_tpk DESC, kode_tpk
+    """) or [])
+
+
+def _cari_batang(teks):
+    """Temukan batang dari ID kayu / barcode / potongan bucking.
+
+    Potongan diarahkan ke batang induknya, karena lokasi TPK disimpan pada
+    batang (t_lhp_batang), bukan pada tiap potongan.
+    """
+    t = (teks or "").strip()
+    if not t:
+        return None, None
+    b = query("""SELECT id_kayu, id_barcode, jenis, kelompok_jenis, volume_m3::float AS volume_m3,
+                        status_baris, tpk_hutan
+                 FROM t_lhp_batang
+                 WHERE UPPER(id_kayu)=UPPER(%s) OR UPPER(id_barcode)=UPPER(%s)""",
+              (t, t), one=True)
+    if b:
+        return b, None
+    pot = query("""SELECT id_batang_induk FROM t_bucking
+                   WHERE UPPER(id_potongan)=UPPER(%s)
+                      OR UPPER(COALESCE(id_barcode_potongan,''))=UPPER(%s)""",
+                (t, t), one=True)
+    if pot:
+        b = query("""SELECT id_kayu, id_barcode, jenis, kelompok_jenis,
+                            volume_m3::float AS volume_m3, status_baris, tpk_hutan
+                     FROM t_lhp_batang WHERE id_kayu=%s""",
+                  (pot["id_batang_induk"],), one=True)
+        return b, "potongan bucking, dipindahkan lewat batang induknya"
+    return None, None
+
+
+@bp_qr.route("/pindah-tpk", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def pindah_tpk():
+    """Pindahkan banyak batang sekaligus ke TPK tujuan.
+
+    Lokasi batang (t_lhp_batang.tpk_hutan) diperbarui, dan setiap perpindahan
+    dicatat dua baris di t_scan_log: KELUAR dari TPK asal lalu MASUK ke TPK
+    tujuan, supaya riwayatnya tetap terbaca dengan pola yang sudah ada.
+    """
+    d   = request.get_json() or {}
+    ids = d.get("ids") or []
+    if isinstance(ids, str):
+        ids = [x for x in re.split(r"[\s,;]+", ids) if x]
+    ids = [str(x).strip() for x in ids if str(x).strip()]
+    if not ids:
+        return jsonify({"error": "Isi minimal satu ID batang / barcode"}), 400
+
+    tujuan = (d.get("kode_tpk") or "").strip().upper()
+    tpk = query("SELECT kode_tpk, nama_tpk FROM m_tpk WHERE UPPER(kode_tpk)=%s",
+                (tujuan,), one=True)
+    if not tpk:
+        return jsonify({"error": "TPK tujuan tidak dikenal"}), 400
+
+    petugas = (d.get("petugas") or "").strip()
+    ket     = (d.get("keterangan") or "").strip()
+    no_sk   = (d.get("no_skshhk") or "").strip()
+    now     = datetime.datetime.now()
+
+    berhasil, dilewati, gagal = [], [], []
+    sudah = set()
+    with transaction() as conn:
+        cur = conn.cursor()
+        for teks in ids:
+            b, catatan = _cari_batang(teks)
+            if not b:
+                gagal.append({"input": teks, "alasan": "tidak ditemukan"})
+                continue
+            idk = b["id_kayu"]
+            if idk in sudah:
+                dilewati.append({"input": teks, "id_kayu": idk, "alasan": "ID ganda dalam daftar"})
+                continue
+            sudah.add(idk)
+            if b["status_baris"] == "VOID":
+                gagal.append({"input": teks, "id_kayu": idk, "alasan": "batang VOID"})
+                continue
+            asal = b["tpk_hutan"]
+            if (asal or "").upper() == tpk["kode_tpk"].upper():
+                dilewati.append({"input": teks, "id_kayu": idk,
+                                 "alasan": f"sudah di {tpk['nama_tpk']}"})
+                continue
+
+            cur.execute("UPDATE t_lhp_batang SET tpk_hutan=%s WHERE id_kayu=%s",
+                        (tpk["kode_tpk"], idk))
+            if asal:
+                cur.execute("""INSERT INTO t_scan_log
+                               (id_kayu, aksi, kode_tpk, no_skshhk, petugas, keterangan, scan_at)
+                               VALUES (%s,'KELUAR',%s,%s,%s,%s,%s)""",
+                            (idk, asal, no_sk, petugas,
+                             f"Pindah ke {tpk['nama_tpk']}" + (f" · {ket}" if ket else ""), now))
+            cur.execute("""INSERT INTO t_scan_log
+                           (id_kayu, aksi, kode_tpk, no_skshhk, petugas, keterangan, scan_at)
+                           VALUES (%s,'MASUK',%s,%s,%s,%s,%s)""",
+                        (idk, tpk["kode_tpk"], no_sk, petugas,
+                         (f"Pindah dari {asal}" if asal else "Penempatan awal")
+                         + (f" · {ket}" if ket else ""), now))
+            berhasil.append({"input": teks, "id_kayu": idk, "jenis": b["jenis"],
+                             "volume_m3": b["volume_m3"], "asal": asal,
+                             "tujuan": tpk["kode_tpk"], "catatan": catatan,
+                             "status_baris": b["status_baris"]})
+
+    return jsonify({
+        "ok": True,
+        "tujuan": tpk["kode_tpk"], "nama_tujuan": tpk["nama_tpk"],
+        "berhasil": berhasil, "dilewati": dilewati, "gagal": gagal,
+        "ringkas": {"berhasil": len(berhasil), "dilewati": len(dilewati),
+                    "gagal": len(gagal),
+                    "volume_m3": round(sum(x["volume_m3"] or 0 for x in berhasil), 4)},
+    })
+
+
 @bp_qr.route("/riwayat")
 @jwt_required()
 def riwayat_scan():

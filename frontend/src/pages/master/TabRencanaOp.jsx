@@ -2,7 +2,7 @@
  * Master Rencana Operasional per blok/petak.
  */
 import { useState, useEffect } from 'react'
-import { Plus, Edit2, Trash2 } from 'lucide-react'
+import { Plus, Edit2, Trash2, Download, Upload, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useAuth } from '../../hooks/useAuth.jsx'
@@ -24,6 +24,45 @@ export function TabRencanaOp() {
   const [bd, setBd]       = useState({ blok: [], petak_by_blok: {} })
   const [form, setForm]   = useState(null)
 
+  const [unggah, setUnggah] = useState(false)
+  const [kontraktorList, setKontraktorList] = useState([])
+
+  useEffect(() => {
+    api.get('/master/kontraktor')
+      .then(({ data }) => setKontraktorList(Array.isArray(data) ? data : (data?.data || [])))
+      .catch(() => setKontraktorList([]))
+  }, [])
+
+  const unduhTemplate = async () => {
+    try {
+      const res = await api.get('/master/rencana-operasional/template', { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'PUHH_Template_Rencana_Operasional.xlsx'; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengunduh template') }
+  }
+
+  const pilihBerkas = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''            // supaya berkas sama bisa dipilih lagi
+    if (!file) return
+    setUnggah(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const { data } = await api.post('/master/rencana-operasional/upload', fd,
+        { headers: { 'Content-Type': 'multipart/form-data' } })
+      const pesan = `${data.baru} baris baru · ${data.diperbarui} diperbarui`
+        + (data.dilewati ? ` · ${data.dilewati} dilewati` : '')
+      toast.success(pesan, { duration: 5000 })
+      if (data.galat?.length) toast.error(data.galat.join(', '), { duration: 8000 })
+      load()
+    } catch (e2) {
+      toast.error(e2.response?.data?.error || 'Gagal mengunggah')
+    } finally { setUnggah(false) }
+  }
+
   const load = async () => {
     setLoading(true)
     try { const { data } = await api.get('/master/rencana-operasional', { params: { tahun } }); setRows(data) }
@@ -34,7 +73,7 @@ export function TabRencanaOp() {
 
   const blank = () => ({ tahun, kode_blok: '', petak_base: '', anak: '',
     bulan_penebangan: '', bulan_pengukuran: '', bulan_lhp: '',
-    luas_ha: '', pohon: '', volume_m3: '', keterangan: '' })
+    luas_ha: '', pohon: '', volume_m3: '', kode_kontraktor: '', keterangan: '' })
 
   const openEdit = (r) => {
     // pisah anak petak (huruf terakhir A-E) dari petak base
@@ -44,7 +83,8 @@ export function TabRencanaOp() {
     setForm({ id: r.id, tahun: r.tahun, kode_blok: r.kode_blok, petak_base: base, anak,
       bulan_penebangan: r.bulan_penebangan || '', bulan_pengukuran: r.bulan_pengukuran || '',
       bulan_lhp: r.bulan_lhp || '', luas_ha: r.luas_ha ?? '', pohon: r.pohon ?? '',
-      volume_m3: r.volume_m3 ?? '', keterangan: r.keterangan || '' })
+      volume_m3: r.volume_m3 ?? '', kode_kontraktor: r.kode_kontraktor || '',
+      keterangan: r.keterangan || '' })
   }
 
   const save = async () => {
@@ -54,6 +94,7 @@ export function TabRencanaOp() {
     const body = { tahun: f.tahun, kode_blok: f.kode_blok, petak,
       bulan_penebangan: f.bulan_penebangan || null, bulan_pengukuran: f.bulan_pengukuran || null,
       bulan_lhp: f.bulan_lhp || null, luas_ha: f.luas_ha, pohon: f.pohon, volume_m3: f.volume_m3,
+      kode_kontraktor: f.kode_kontraktor || null,
       keterangan: f.keterangan }
     try {
       if (f.id) await api.put(`/master/rencana-operasional/${f.id}`, body)
@@ -79,6 +120,18 @@ export function TabRencanaOp() {
         <select className="input w-24" value={tahun} onChange={e => setTahun(+e.target.value)}>
           {tahunOptions().map(y => <option key={y}>{y}</option>)}
         </select>
+        <button className="btn btn-secondary btn-sm" onClick={unduhTemplate}
+          title="Unduh template Excel untuk diisi lalu diunggah">
+          <Download size={13} /> Template
+        </button>
+        {canEdit && (
+          <label className="btn btn-secondary btn-sm" style={{ cursor: unggah ? 'wait' : 'pointer' }}
+            title="Unggah Excel; baris dengan Tahun + Blok + Petak yang sama akan diperbarui">
+            {unggah ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
+            {unggah ? 'Mengunggah…' : 'Upload'}
+            <input type="file" accept=".xlsx" hidden disabled={unggah} onChange={pilihBerkas} />
+          </label>
+        )}
         {canEdit && <button className="btn btn-primary btn-sm" onClick={() => setForm(blank())}><Plus size={13} /> Tambah</button>}
       </div>
 
@@ -119,7 +172,15 @@ export function TabRencanaOp() {
               <input type="number" step="1" className="input font-mono" value={form.pohon} onChange={e => setForm(f => ({ ...f, pohon: e.target.value }))} placeholder="0" /></div>
             <div><label style={lbl}>Volume (m³)</label>
               <input type="number" step="0.01" className="input font-mono" value={form.volume_m3} onChange={e => setForm(f => ({ ...f, volume_m3: e.target.value }))} placeholder="0" /></div>
-            <div className="md:col-span-4"><label style={lbl}>Keterangan</label>
+            <div className="md:col-span-2"><label style={lbl}>Kontraktor</label>
+              <select className="input" value={form.kode_kontraktor}
+                onChange={e => setForm(f => ({ ...f, kode_kontraktor: e.target.value }))}>
+                <option value="">- Pilih Kontraktor -</option>
+                {kontraktorList.filter(k => k.status !== 'Nonaktif').map(k => (
+                  <option key={k.kode_kontraktor} value={k.kode_kontraktor}>{k.nama_kontraktor}</option>
+                ))}
+              </select></div>
+            <div className="md:col-span-2"><label style={lbl}>Keterangan</label>
               <input className="input" value={form.keterangan} onChange={e => setForm(f => ({ ...f, keterangan: e.target.value }))} placeholder="Opsional…" /></div>
           </div>
           {form.petak_base && <div className="text-xs mt-2" style={{ color: 'var(--c-text2)' }}>Petak final: <b>{form.petak_base}{form.anak}</b></div>}
@@ -133,7 +194,7 @@ export function TabRencanaOp() {
       <div className="card overflow-hidden">
         <table className="tbl">
           <thead><tr>
-            <th>Tahun</th><th>Blok</th><th>Petak</th><th>Penebangan</th><th>Pengukuran</th><th>LHP</th><th className="num">Luas (Ha)</th><th className="num">Pohon</th><th className="num">Vol (m³)</th><th>Keterangan</th>{canEdit && <th className="ctr">Aksi</th>}
+            <th>Tahun</th><th>Blok</th><th>Petak</th><th>Penebangan</th><th>Pengukuran</th><th>LHP</th><th className="num">Luas (Ha)</th><th className="num">Pohon</th><th className="num">Vol (m³)</th><th>Kontraktor</th><th>Keterangan</th>{canEdit && <th className="ctr">Aksi</th>}
           </tr></thead>
           <tbody>
             {loading ? <tr><td colSpan={11} className="text-center py-4 text-sm" style={{ color: 'var(--c-text2)' }}>Memuat…</td></tr>
@@ -149,6 +210,7 @@ export function TabRencanaOp() {
                 <td className="num font-mono text-xs">{r.luas_ha != null ? fmtV(r.luas_ha) : '-'}</td>
                 <td className="num font-mono text-xs">{r.pohon != null ? Number(r.pohon).toLocaleString('id-ID') : '-'}</td>
                 <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtV(r.volume_m3) : '-'}</td>
+                <td className="text-xs">{r.nama_kontraktor || r.kode_kontraktor || '-'}</td>
                 <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                 {canEdit && <td className="ctr"><div className="flex gap-1 justify-center">
                   <button onClick={() => openEdit(r)} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={12} /></button>

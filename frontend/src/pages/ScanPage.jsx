@@ -11,12 +11,12 @@ import {
   Trash2, ChevronDown, ChevronUp, Edit2, Check, FileSpreadsheet
 } from 'lucide-react'
 import api from '../utils/api'
+import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth.jsx'
 
 const fmtV   = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
 const fmtTglJ = s => { if(!s)return'-'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`}catch{return s}}
 
-const TPK_LIST = ['TPK-ANT-KM88','TPK-HTN-KM88']
 
 export default function ScanPage() {
   const { user } = useAuth()
@@ -49,127 +49,158 @@ export default function ScanPage() {
   )
 }
 
-// ── Tab Scan ─────────────────────────────────────────────
+// ── Tab Scan: perpindahan TPK untuk banyak batang sekaligus ──────────────────
 function TabScan({ user }) {
-  const [form, setForm]     = useState({barcode:'',aksi:'MASUK',kode_tpk:TPK_LIST[0],petugas:user?.nama||''})
-  const [result, setResult] = useState(null)
+  const [teks, setTeks]       = useState('')
+  const [tpkList, setTpkList] = useState([])
+  const [tujuan, setTujuan]   = useState('')
+  const [petugas, setPetugas] = useState(user?.nama || '')
+  const [ket, setKet]         = useState('')
+  const [hasil, setHasil]     = useState(null)
   const [loading, setLoading] = useState(false)
   const inputRef = useRef()
 
-  useEffect(() => { inputRef.current?.focus() }, [])
-
-  const doScan = async () => {
-    if (!form.barcode.trim()) return
-    setLoading(true); setResult(null)
-    try {
-      const {data} = await api.post('/qr/scan', {
-        barcode: form.barcode.trim().toUpperCase(),
-        aksi: form.aksi, kode_tpk: form.kode_tpk, petugas: form.petugas,
+  useEffect(() => {
+    api.get('/qr/tpk-list')
+      .then(({ data }) => {
+        setTpkList(data || [])
+        if (data?.length) setTujuan(t => t || data[0].kode_tpk)
       })
-      setResult({ok:true,...data})
-      setForm(f=>({...f,barcode:''}))
-      setTimeout(()=>inputRef.current?.focus(), 100)
-    } catch(e) {
-      setResult({ok:false,msg:e.response?.data?.error||'Scan gagal',
-                 last_aksi:e.response?.data?.last_aksi})
+      .catch(() => setTpkList([]))
+    inputRef.current?.focus()
+  }, [])
+
+  const daftarId = teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
+  const tpkNama  = k => tpkList.find(t => t.kode_tpk === k)?.nama_tpk || k || '-'
+
+  const proses = async () => {
+    if (!daftarId.length) return toast.error('Isi minimal satu ID batang / barcode')
+    if (!tujuan)          return toast.error('Pilih TPK tujuan')
+    setLoading(true); setHasil(null)
+    try {
+      const { data } = await api.post('/qr/pindah-tpk', {
+        ids: daftarId, kode_tpk: tujuan, petugas, keterangan: ket,
+      })
+      setHasil(data)
+      const r = data.ringkas
+      if (r.berhasil) toast.success(`${r.berhasil} batang pindah ke ${data.nama_tujuan}`)
+      else            toast.error('Tidak ada batang yang berpindah')
+      if (r.berhasil) setTeks('')
+    } catch (e) {
+      toast.error(e.response?.data?.error || 'Gagal memproses perpindahan')
     } finally { setLoading(false) }
   }
 
-  const handleKey = e => { if(e.key==='Enter') doScan() }
+  const Baris = ({ judul, data, warna }) => !data?.length ? null : (
+    <div>
+      <div className="text-xs font-bold mb-1" style={{ color: warna }}>
+        {judul} ({data.length})
+      </div>
+      <div style={{ maxHeight: 190, overflowY: 'auto' }}>
+        <table className="tbl text-xs">
+          <tbody>
+            {data.map((x, i) => (
+              <tr key={i}>
+                <td className="font-mono">{x.id_kayu || x.input}</td>
+                <td style={{ color: 'var(--c-text2)' }}>
+                  {x.alasan
+                    ? x.alasan
+                    : <>{tpkNama(x.asal)} → <b style={{ color: 'var(--c-accent)' }}>{tpkNama(x.tujuan)}</b>
+                        {x.catatan ? <span style={{ color: 'var(--c-text3)' }}> · {x.catatan}</span> : null}</>}
+                </td>
+                <td className="num font-mono">{x.volume_m3 != null ? fmtV(x.volume_m3) : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* Form scan */}
+      {/* Input */}
       <div className="card p-5 space-y-4">
-        <div className="font-display font-bold text-sm uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
-          Input Scan
+        <div className="font-display font-bold text-sm uppercase tracking-widest"
+          style={{ color: 'var(--c-text2)' }}>
+          Perpindahan TPK
         </div>
+
         <div>
           <label className="label">ID Barcode / ID Kayu</label>
-          <input ref={inputRef} className="input font-mono text-lg" placeholder="Scan atau ketik ID…"
-            value={form.barcode} onChange={e=>setForm(f=>({...f,barcode:e.target.value.toUpperCase()}))}
-            onKeyDown={handleKey} autoComplete="off"/>
-          <div className="text-xs mt-1" style={{color:'var(--c-text3)'}}>Tekan Enter untuk proses scan</div>
+          <textarea ref={inputRef} className="input font-mono" rows={7}
+            placeholder="Tempel atau scan banyak ID sekaligus, dipisah baris/spasi/koma…"
+            value={teks} onChange={e => setTeks(e.target.value.toUpperCase())} />
+          <div className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>
+            {daftarId.length} ID siap diproses · potongan bucking ikut lewat batang induknya
+          </div>
         </div>
+
+        <div>
+          <label className="label">Pindahkan ke TPK</label>
+          <select className="input" value={tujuan} onChange={e => setTujuan(e.target.value)}>
+            {tpkList.map(t => (
+              <option key={t.kode_tpk} value={t.kode_tpk}>
+                {t.nama_tpk}{t.lokasi ? ` — ${t.lokasi}` : ''}
+              </option>
+            ))}
+          </select>
+          <div className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>
+            TPK asal terbaca sendiri dari lokasi batang saat ini
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="label">Aksi</label>
-            <div className="flex gap-2">
-              {['MASUK','KELUAR'].map(a=>(
-                <button key={a} onClick={()=>setForm(f=>({...f,aksi:a}))}
-                  className="flex-1 py-2.5 rounded-xl font-bold text-sm transition-all"
-                  style={{
-                    background: form.aksi===a ? (a==='MASUK'?'var(--c-success)':'var(--c-danger)') : 'var(--c-surface2)',
-                    color: form.aksi===a ? '#fff' : 'var(--c-text2)',
-                    border: `2px solid ${form.aksi===a?(a==='MASUK'?'var(--c-success)':'var(--c-danger)'):'var(--c-border)'}`,
-                  }}>{a}</button>
-              ))}
-            </div>
+            <label className="label">Petugas</label>
+            <input className="input" value={petugas} onChange={e => setPetugas(e.target.value)} />
           </div>
           <div>
-            <label className="label">TPK</label>
-            <select className="input" value={form.kode_tpk} onChange={e=>setForm(f=>({...f,kode_tpk:e.target.value}))}>
-              {TPK_LIST.map(t=><option key={t}>{t}</option>)}
-            </select>
+            <label className="label">Keterangan</label>
+            <input className="input" value={ket} onChange={e => setKet(e.target.value)}
+              placeholder="Opsional…" />
           </div>
         </div>
-        <div>
-          <label className="label">Petugas</label>
-          <input className="input" value={form.petugas} onChange={e=>setForm(f=>({...f,petugas:e.target.value}))}/>
-        </div>
-        <button onClick={doScan} disabled={loading||!form.barcode.trim()} className="btn btn-primary w-full">
-          {loading?<><RefreshCw size={14} className="animate-spin"/> Memproses…</>
-                  :<><Send size={14}/> Proses Scan {form.aksi}</>}
+
+        <button onClick={proses} disabled={loading || !daftarId.length} className="btn btn-primary w-full">
+          {loading
+            ? <><RefreshCw size={14} className="animate-spin" /> Memproses…</>
+            : <><Send size={14} /> Pindahkan {daftarId.length || ''} Batang</>}
         </button>
       </div>
 
-      {/* Hasil scan */}
-      <div className="card p-5 flex flex-col">
-        <div className="font-display font-bold text-sm uppercase tracking-widest mb-4" style={{color:'var(--c-text2)'}}>
-          Hasil Scan
+      {/* Hasil */}
+      <div className="card p-5 flex flex-col gap-3">
+        <div className="font-display font-bold text-sm uppercase tracking-widest"
+          style={{ color: 'var(--c-text2)' }}>
+          Hasil Perpindahan
         </div>
-        {!result ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-12" style={{color:'var(--c-text3)'}}>
-            <QrCode size={48} className="mb-3 opacity-30"/>
-            <div className="text-sm">Scan barcode untuk melihat hasil</div>
+
+        {!hasil ? (
+          <div className="flex-1 flex items-center justify-center text-center text-sm"
+            style={{ color: 'var(--c-text3)' }}>
+            Belum ada proses. Isi ID lalu tekan Pindahkan.
           </div>
-        ) : result.ok ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 p-4 rounded-xl"
-              style={{background:'var(--c-success-bg)',border:'1px solid #86efac'}}>
-              <CheckCircle2 size={28} style={{color:'var(--c-success)'}} className="flex-shrink-0"/>
-              <div>
-                <div className="font-bold" style={{color:'var(--c-success)'}}>
-                  Scan {result.aksi} berhasil
-                </div>
-                <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>{fmtTglJ(result.scan_at)}</div>
-              </div>
-            </div>
-            <div className="space-y-2">
-              {[
-                ['ID Kayu',  result.id_kayu,   'var(--c-accent)'],
-                ['Jenis',    result.jenis,      'var(--c-text)'],
-                ['TPK',      result.kode_tpk,   'var(--c-text2)'],
-              ].map(([l,v,c])=>(
-                <div key={l} className="flex justify-between py-2" style={{borderBottom:'1px solid var(--c-border)'}}>
-                  <span className="text-sm" style={{color:'var(--c-text2)'}}>{l}</span>
-                  <span className="font-bold font-mono text-sm" style={{color:c}}>{v}</span>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {[['Berpindah', hasil.ringkas.berhasil, '#15803d'],
+                ['Dilewati',  hasil.ringkas.dilewati, '#b45309'],
+                ['Gagal',     hasil.ringkas.gagal,    '#b91c1c']].map(([l, n, c]) => (
+                <div key={l} className="card p-2">
+                  <div className="text-xs" style={{ color: 'var(--c-text3)' }}>{l}</div>
+                  <div className="font-bold text-lg" style={{ color: c }}>{n}</div>
                 </div>
               ))}
             </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3 p-4 rounded-xl"
-            style={{background:'var(--c-danger-bg)',border:'1px solid #fca5a5'}}>
-            <XCircle size={28} style={{color:'var(--c-danger)'}} className="flex-shrink-0"/>
-            <div>
-              <div className="font-bold" style={{color:'var(--c-danger)'}}>Scan Gagal</div>
-              <div className="text-sm mt-0.5" style={{color:'var(--c-text2)'}}>{result.msg}</div>
-              {result.last_aksi && (
-                <div className="text-xs mt-1" style={{color:'var(--c-text3)'}}>Status terakhir: {result.last_aksi}</div>
-              )}
+            <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
+              Tujuan: <b style={{ color: 'var(--c-accent)' }}>{hasil.nama_tujuan}</b>
+              {' · '}Volume berpindah: <b>{fmtV(hasil.ringkas.volume_m3)}</b> m³
             </div>
-          </div>
+            <Baris judul="Berpindah" data={hasil.berhasil} warna="#15803d" />
+            <Baris judul="Dilewati"  data={hasil.dilewati} warna="#b45309" />
+            <Baris judul="Gagal"     data={hasil.gagal}    warna="#b91c1c" />
+          </>
         )}
       </div>
     </div>

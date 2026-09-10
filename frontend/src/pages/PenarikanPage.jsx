@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react'
-import { Plus, Trash2, Download, RefreshCw, Tractor, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet } from 'lucide-react'
+import React, { useEffect, useState, useCallback, useRef } from 'react'
+import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
@@ -43,6 +43,36 @@ export default function PenarikanPage() {
   const [blokList,       setBlokList]       = useState([])
   const [petakList,      setPetakList]      = useState([])
   const [kontraktorList, setKontraktorList] = useState([])
+  const [unggah, setUnggah] = useState(false)
+
+  const unduhTemplate = async () => {
+    try {
+      const res = await api.get('/penarikan/template', { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'PUHH_Template_Penarikan_Kayu.xlsx'; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengunduh template') }
+  }
+
+  const pilihBerkas = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''            // supaya berkas sama bisa dipilih lagi
+    if (!file) return
+    setUnggah(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const { data } = await api.post('/penarikan/upload', fd,
+        { headers: { 'Content-Type': 'multipart/form-data' } })
+      toast.success(`${data.baru} baris baru · ${data.diperbarui} diperbarui`
+        + (data.dilewati ? ` · ${data.dilewati} dilewati` : ''), { duration: 5000 })
+      if (data.galat?.length) toast.error(data.galat.join(' | '), { duration: 9000 })
+      load()
+    } catch (e2) {
+      toast.error(e2.response?.data?.error || 'Gagal mengunggah')
+    } finally { setUnggah(false) }
+  }
 
   const [showForm,    setShowForm]    = useState(false)
   const [editRec,     setEditRec]     = useState(null)
@@ -135,6 +165,19 @@ export default function PenarikanPage() {
                 <Plus size={13} /> Tambah
               </button>
             )}
+            <button className="btn btn-secondary btn-sm" onClick={unduhTemplate}
+              title="Unduh template Excel untuk diisi lalu diunggah">
+              <Download size={13} /> Template
+            </button>
+            {canEdit && (
+              <label className="btn btn-secondary btn-sm"
+                style={{ cursor: unggah ? 'wait' : 'pointer' }}
+                title="Unggah Excel; baris dengan Petak + Tanggal Penarikan yang sama akan diperbarui">
+                {unggah ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
+                {unggah ? 'Mengunggah…' : 'Upload'}
+                <input type="file" accept=".xlsx" hidden disabled={unggah} onChange={pilihBerkas} />
+              </label>
+            )}
             <button className="btn btn-secondary btn-sm" onClick={handleDownloadBAP}>
               <FileSpreadsheet size={13} /> Generate BAP
             </button>
@@ -147,7 +190,8 @@ export default function PenarikanPage() {
 
       {/* Tab switcher */}
       <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
-        {[["data","Data Penarikan",Tractor],['klaim','Klaim Pembayaran',Wallet]].map(([k,l,Icon]) => (
+        {[["data","Data Penarikan",Tractor],['rekap','Rekap Penarikan & Pengukuran',FileSpreadsheet],
+          ['klaim','Klaim Pembayaran',Wallet]].map(([k,l,Icon]) => (
           <button key={k} onClick={() => setTab(k)}
             className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
             style={{ background: tab===k?'var(--c-surface)':'transparent',
@@ -158,6 +202,7 @@ export default function PenarikanPage() {
         ))}
       </div>
 
+      {tab === 'rekap' && <RekapPenarikanPengukuran blokList={blokList} />}
       {tab === 'klaim' && <KlaimPenarikan canEdit={canEdit} blokList={blokList} confirm={confirm} />}
 
       {tab === 'data' && <>
@@ -231,11 +276,13 @@ export default function PenarikanPage() {
             <thead>
               <tr>
                 <th>No.</th>
-                <th>Tanggal</th>
-                <th>Blok RKT</th>
                 <th>Petak</th>
+                <th>Blok RKT</th>
+                <th>Tgl. Tebang</th>
+                <th className="num">Tebangan</th>
+                <th>Tgl. Penarikan</th>
+                <th className="num">Penarikan</th>
                 <th className="num">Luas (ha)</th>
-                <th className="num">Jml. Pohon</th>
                 <th className="num">Volume (m³)</th>
                 <th>No. BAP</th>
                 <th>Kontraktor</th>
@@ -245,11 +292,11 @@ export default function PenarikanPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={11} className="text-center py-10">
+                <tr><td colSpan={12} className="text-center py-10">
                   <RefreshCw size={18} className="animate-spin mx-auto" style={{ color: 'var(--c-text3)' }} />
                 </td></tr>
               ) : !rows.length ? (
-                <tr><td colSpan={11} className="text-center py-10">
+                <tr><td colSpan={12} className="text-center py-10">
                   <EmptyState icon={Tractor} title="Belum ada data penarikan"
                     subtitle={canEdit ? "Klik Tambah untuk memasukkan data." : "Belum ada catatan penarikan."} />
                 </td></tr>
@@ -258,11 +305,13 @@ export default function PenarikanPage() {
                   {rows.map((r, i) => (
                     <tr key={r.id}>
                       <td className="num text-[var(--c-text2)]">{i + 1}</td>
-                      <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
+                      <td className="font-mono text-xs text-center font-semibold">{r.id_petak}</td>
                       <td className="text-xs font-medium">{r.nama_blok || r.kode_blok}</td>
-                      <td className="font-mono text-xs text-center">{r.id_petak}</td>
+                      <td className="font-mono text-xs">{r.tanggal_tebang ? fmtTgl2(r.tanggal_tebang) : '-'}</td>
+                      <td className="num font-mono">{r.jumlah_tebangan ?? '-'}</td>
+                      <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
+                      <td className="num font-mono font-semibold">{r.jumlah_pohon ?? '-'}</td>
                       <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '-'}</td>
-                      <td className="num font-mono">{r.jumlah_pohon ?? '-'}</td>
                       <td className="num font-mono font-bold" style={{ color: '#22c55e' }}>
                         {r.volume_m3 ? fmtN2(r.volume_m3) : '-'}
                       </td>
@@ -327,6 +376,362 @@ export default function PenarikanPage() {
 // ════════════════════════════════════════════════════════
 // KLAIM PEMBAYARAN PENARIKAN (per batang kayu)
 // ════════════════════════════════════════════════════════
+// ── Pilih Petak (dropdown centang + pencarian) ─────────────────────────────
+// Daftar petak diambil dari Rencana Operasional; bila master itu masih kosong,
+// dipakai petak yang sudah ada datanya (ditandai di label).
+function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }) {
+  const [opt, setOpt]   = useState({ sumber: '', rows: [] })
+  const [buka, setBuka] = useState(false)
+  const [cari, setCari] = useState('')
+  const ref = useRef(null)
+
+  useEffect(() => {
+    const params = {}
+    if (tahun) params.tahun = tahun
+    if (blok)  params.kode_blok = blok
+    api.get('/penarikan/petak-rencana', { params })
+      .then(({ data }) => setOpt(data || { sumber: '', rows: [] }))
+      .catch(() => setOpt({ sumber: '', rows: [] }))
+  }, [tahun, blok])
+
+  useEffect(() => {
+    if (!buka) return
+    const onKlik = e => {
+      if (ref.current && !ref.current.contains(e.target)) { setBuka(false); setCari('') }
+    }
+    document.addEventListener('mousedown', onKlik)
+    return () => document.removeEventListener('mousedown', onKlik)
+  }, [buka])
+
+  const dipilih = (nilai || '').split(',').filter(Boolean)
+  const kunci   = cari.trim().toUpperCase()
+  const tampil  = kunci
+    ? opt.rows.filter(r => `${r.petak} ${r.kode_blok || ''}`.toUpperCase().includes(kunci))
+    : opt.rows
+
+  const toggle = p => {
+    const kini = dipilih.includes(p) ? dipilih.filter(x => x !== p) : [...dipilih, p]
+    const urut = opt.rows.map(r => r.petak).filter(x => kini.includes(x))
+    onChange((urut.length ? urut : kini).join(','))
+  }
+
+  return (
+    <div>
+      <label className="text-xs text-[var(--c-text2)] block mb-1">
+        Petak
+        {opt.sumber === 'data_lapangan' && (
+          <span title="Master Rencana Operasional masih kosong, daftar diambil dari petak yang sudah ada datanya"
+            style={{ marginLeft: 6, fontSize: 10, color: '#b45309' }}>• bukan dari Rencana Op.</span>
+        )}
+      </label>
+      <div ref={ref} style={{ position: 'relative' }}>
+        <button type="button" className="input text-sm flex items-center gap-2"
+          style={{ minWidth: lebar, justifyContent: 'space-between', cursor: 'pointer' }}
+          onClick={() => setBuka(o => !o)}>
+          <span style={{ color: dipilih.length ? 'var(--c-text)' : 'var(--c-text2)' }}>
+            {dipilih.length === 0 ? 'Semua Petak'
+              : dipilih.length === 1 ? dipilih[0]
+              : `${dipilih.length} petak dipilih`}
+          </span>
+          <ChevronDown size={13} style={{ opacity: .6, flexShrink: 0 }} />
+        </button>
+
+        {buka && (
+          <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 60,
+                        minWidth: 230, maxHeight: 300, overflowY: 'auto', padding: 8,
+                        borderRadius: 10, background: 'var(--c-surface)',
+                        border: '1px solid var(--c-border)',
+                        boxShadow: '0 10px 24px rgba(0,0,0,.14)' }}>
+            <input className="input text-sm w-full mb-1.5" autoFocus
+              placeholder="Ketik untuk mencari petak…" value={cari}
+              onChange={e => setCari(e.target.value)}
+              onKeyDown={e => {
+                // Enter memilih semua petak yang sedang tampil
+                if (e.key === 'Enter' && tampil.length) {
+                  e.preventDefault()
+                  const nama = tampil.map(x => x.petak)
+                  onChange(opt.rows.map(x => x.petak)
+                    .filter(x => nama.includes(x) || dipilih.includes(x)).join(','))
+                }
+              }} />
+            <div className="flex items-center justify-between mb-1.5 px-1">
+              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.06em',
+                             textTransform: 'uppercase', color: 'var(--c-text3)' }}>
+                {tampil.length} dari {opt.rows.length} petak
+              </span>
+              {dipilih.length > 0 && (
+                <button type="button" onClick={() => onChange('')}
+                  style={{ fontSize: 10, fontWeight: 600, color: 'var(--c-accent)' }}>bersihkan</button>
+              )}
+            </div>
+            {tampil.length === 0 ? (
+              <div style={{ fontSize: 11, color: 'var(--c-text3)', padding: '6px' }}>
+                {opt.rows.length ? 'Tidak ada petak yang cocok' : 'Belum ada petak pada filter ini'}
+              </div>
+            ) : tampil.map((r, i) => {
+              const aktif = dipilih.includes(r.petak)
+              return (
+                <label key={i} className="flex items-center gap-2 cursor-pointer select-none"
+                  style={{ padding: '4px 6px', borderRadius: 7, fontSize: 12,
+                           background: aktif ? 'var(--c-accent3)' : 'transparent',
+                           fontWeight: aktif ? 700 : 500 }}>
+                  <input type="checkbox" checked={aktif} style={{ width: 13, height: 13 }}
+                    onChange={() => toggle(r.petak)} />
+                  <span>{r.petak}</span>
+                  {!blok && (
+                    <span style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--c-text3)' }}>
+                      {r.kode_blok}
+                    </span>
+                  )}
+                </label>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Rekap Penarikan & Pengukuran per petak ─────────────────────────────────
+// Bentuk kolom mengikuti berkas lapangan "Penarikan dan Pengukuran":
+// Laporan Penarikan (Pohon) · Hasil Pengukuran (Batang, Volume) · Bucking ·
+// Tidak Diukur · Balance · Keterangan.
+function RekapPenarikanPengukuran({ blokList }) {
+  const [tahun, setTahun]   = useState('')
+  const [blok, setBlok]     = useState('')
+  const [petak, setPetak]   = useState('')      // dipisah koma
+  const [klaim, setKlaim]   = useState('')      // '' | 'sudah' | 'belum'
+  const [data, setData]     = useState(null)
+  const [loading, setLoad]  = useState(false)
+  const [dl, setDl]         = useState(false)
+
+  const unduh = async () => {
+    setDl(true)
+    try {
+      const params = {}
+      if (tahun) params.tahun = tahun
+      if (blok)  params.kode_blok = blok
+      if (petak) params.petak = petak
+      if (klaim) params.klaim = klaim
+      const res = await api.get('/penarikan/rekap-pengukuran/download',
+                                { params, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `PUHH_Rekap_Penarikan_Pengukuran_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.click(); URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
+    } catch { toast.error('Gagal mengunduh rekap') } finally { setDl(false) }
+  }
+
+  const load = useCallback(async () => {
+    setLoad(true)
+    try {
+      const params = {}
+      if (tahun) params.tahun = tahun
+      if (blok)  params.kode_blok = blok
+      if (petak) params.petak = petak
+      if (klaim) params.klaim = klaim
+      const { data } = await api.get('/penarikan/rekap-pengukuran', { params })
+      setData(data)
+    } catch { toast.error('Gagal memuat rekap') } finally { setLoad(false) }
+  }, [tahun, blok, petak, klaim])
+  useEffect(() => { load() }, [load])
+
+  // Baris dikelompokkan per blok, seperti satu sheet per blok pada berkas asli.
+  const grup = {}
+  ;(data?.rows || []).forEach(r => {
+    const k = r.kode_blok || '(Tanpa blok)'
+    ;(grup[k] = grup[k] || []).push(r)
+  })
+
+  const jml = (rows, key) => rows.reduce((a, r) => a + Number(r[key] || 0), 0)
+  const kosong = v => (v === null || v === undefined || v === '' ? '' : v)
+
+  const grs   = '1px solid var(--c-border)'
+  const grsTb = '2px solid var(--c-border)'
+  const th    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+                  textAlign: 'center', background: 'var(--c-surface2)',
+                  color: 'var(--c-text2)', whiteSpace: 'nowrap' }
+  const td    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
+  const tdNum = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+
+  const Tabel = ({ nama, rows }) => {
+    const t = {
+      tarik: jml(rows, 'tarik_pohon'), ukurB: jml(rows, 'ukur_batang'),
+      ukurV: jml(rows, 'ukur_volume'), bck: jml(rows, 'bucking_batang'),
+      tdk: jml(rows, 'tidak_diukur_pohon'), bal: jml(rows, 'balance'),
+    }
+    const adaTarik = rows.some(r => r.tarik_pohon !== null && r.tarik_pohon !== undefined)
+    return (
+      <div className="card overflow-hidden">
+        <div className="px-4 py-2.5 flex items-center justify-between"
+          style={{ background:'var(--c-surface2)', borderBottom:'2px solid var(--c-accent)' }}>
+          <span className="font-bold text-sm" style={{ color:'var(--c-accent)' }}>{nama}</span>
+          <span className="text-xs" style={{ color:'var(--c-text3)' }}>
+            {rows.length} petak{!adaTarik && ' · data penarikan belum ada'}
+          </span>
+        </div>
+        <div style={{ overflowX:'auto' }}>
+          <table style={{ borderCollapse:'collapse', width:'100%' }}>
+            <thead>
+              <tr>
+                <th rowSpan={2} style={{ ...th, width:44 }}>NO</th>
+                <th rowSpan={2} style={{ ...th, textAlign:'left', minWidth:90 }}>PETAK</th>
+                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:96 }}>
+                  LAPORAN PENARIKAN<br/><span style={{fontWeight:500}}>(Pohon)</span>
+                </th>
+                <th colSpan={2} style={{ ...th, borderLeft:grsTb }}>HASIL PENGUKURAN</th>
+                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:80 }}>
+                  BUCKING<br/><span style={{fontWeight:500}}>(Batang)</span>
+                </th>
+                <th colSpan={2} style={{ ...th, borderLeft:grsTb }}>TIDAK DIUKUR</th>
+                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:80 }}>BALANCE</th>
+                <th colSpan={2} style={{ ...th, borderLeft:grsTb }}>KLAIM PEMBAYARAN</th>
+                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, textAlign:'left', minWidth:150 }}>KETERANGAN</th>
+              </tr>
+              <tr>
+                <th style={{ ...th, borderLeft:grsTb }}>(Batang)</th>
+                <th style={th}>(Volume)</th>
+                <th style={{ ...th, borderLeft:grsTb }}>(Pohon)</th>
+                <th style={{ ...th, minWidth:150 }}>Ket.</th>
+                <th style={{ ...th, borderLeft:grsTb, minWidth:70 }}>Status</th>
+                <th style={{ ...th, minWidth:60 }}>Batang</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
+                  <td style={{ ...td, textAlign:'center' }}>{i + 1}</td>
+                  <td style={{ ...td, fontWeight:600 }}>{r.petak}</td>
+                  <td style={{ ...tdNum, borderLeft:grsTb }}>{kosong(r.tarik_pohon) === '' ? '' : fmtInt(r.tarik_pohon)}</td>
+                  <td style={{ ...tdNum, borderLeft:grsTb }}>{r.ukur_batang ? fmtInt(r.ukur_batang) : ''}</td>
+                  <td style={{ ...tdNum, color:'var(--c-accent)' }}>{r.ukur_volume ? fmtN2(r.ukur_volume) : ''}</td>
+                  <td style={{ ...tdNum, borderLeft:grsTb }}>{r.bucking_batang ? fmtInt(r.bucking_batang) : ''}</td>
+                  <td style={{ ...tdNum, borderLeft:grsTb }}>{kosong(r.tidak_diukur_pohon) === '' ? '' : fmtInt(r.tidak_diukur_pohon)}</td>
+                  <td style={{ ...td, fontSize:11, color:'var(--c-text2)' }}>{kosong(r.tidak_diukur_ket)}</td>
+                  <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>
+                    {kosong(r.balance) === '' ? '' : fmtInt(r.balance)}
+                  </td>
+                  <td style={{ ...td, borderLeft:grsTb, textAlign:'center' }}>
+                    <span className="badge text-xs"
+                      style={r.status_klaim === 'SUDAH'
+                        ? { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' }
+                        : { background:'#fef3c7', color:'#b45309', border:'1px solid #fcd34d' }}>
+                      {r.status_klaim === 'SUDAH' ? 'Sudah' : 'Belum'}
+                    </span>
+                  </td>
+                  <td style={tdNum}>{r.klaim_batang ? fmtInt(r.klaim_batang) : ''}</td>
+                  <td style={{ ...td, borderLeft:grsTb, fontSize:11, color:'var(--c-text2)' }}>
+                    {kosong(r.keterangan)}
+                  </td>
+                </tr>
+              ))}
+              <tr style={{ background:'#e0f2f1', fontWeight:700 }}>
+                <td colSpan={2} style={{ ...td, textAlign:'center', fontWeight:700 }}>Total</td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{adaTarik ? fmtInt(t.tarik) : ''}</td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{fmtInt(t.ukurB)}</td>
+                <td style={{ ...tdNum, fontWeight:700 }}>{fmtN2(t.ukurV)}</td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{fmtInt(t.bck)}</td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{t.tdk ? fmtInt(t.tdk) : ''}</td>
+                <td style={td}></td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{adaTarik ? fmtInt(t.bal) : ''}</td>
+                <td style={{ ...td, borderLeft:grsTb }}></td>
+                <td style={{ ...tdNum, fontWeight:700 }}>{jml(rows,'klaim_batang') || ''}</td>
+                <td style={{ ...td, borderLeft:grsTb }}></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
+          <select className="input text-sm" style={{ width:90 }} value={tahun}
+            onChange={e => setTahun(e.target.value)}>
+            <option value="">Semua</option>
+            {tahunOptions().map(y => <option key={y}>{y}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+          <select className="input text-sm" style={{ minWidth:200 }} value={blok}
+            onChange={e => setBlok(e.target.value)}>
+            <option value="">Semua Blok</option>
+            {(blokList || []).map(b => (
+              <option key={b.kode_blok || b} value={b.kode_blok || b}>{b.kode_blok || b}</option>
+            ))}
+          </select>
+        </div>
+        <PilihPetak nilai={petak} onChange={setPetak} tahun={tahun} blok={blok} />
+        <div>
+          <label className="text-xs text-[var(--c-text2)] block mb-1">Klaim Pembayaran</label>
+          <select className="input text-sm" style={{ width:150 }} value={klaim}
+            onChange={e => setKlaim(e.target.value)}>
+            <option value="">Semua</option>
+            <option value="sudah">Sudah klaim</option>
+            <option value="belum">Belum klaim</option>
+          </select>
+        </div>
+        <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat
+        </button>
+        {(tahun || blok || petak || klaim) && (
+          <button className="btn btn-secondary btn-sm"
+            onClick={() => { setTahun(''); setBlok(''); setPetak(''); setKlaim('') }}>Reset</button>
+        )}
+        <div className="flex-1" />
+        <button className="btn btn-primary btn-sm" onClick={unduh}
+          disabled={dl || !data || !data.rows.length}
+          title="Unduh Excel: satu sheet per blok, bentuk mengikuti berkas lapangan">
+          <FileSpreadsheet size={13} /> {dl ? 'Menyiapkan…' : 'Export Excel'}
+        </button>
+      </div>
+
+      {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
+        : !data ? null
+        : data.rows.length === 0
+          ? <EmptyState icon={FileSpreadsheet} title="Belum ada data"
+              desc="Tidak ada petak pada filter ini." />
+          : (
+            <>
+              <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs"
+                style={{ color:'var(--c-text2)' }}>
+                <span style={{ fontWeight:700 }}>KLAIM PEMBAYARAN</span>
+                <span>Sudah klaim: <b style={{ color:'#15803d' }}>{data.total.petak_sudah_klaim || 0}</b> petak</span>
+                <span>Belum klaim: <b style={{ color:'#b45309' }}>{data.total.petak_belum_klaim || 0}</b> petak</span>
+                <span style={{ color:'var(--c-text3)' }}>
+                  · {fmtInt(data.total.klaim_batang || 0)} batang sudah diklaim
+                </span>
+              </div>
+
+              {Object.entries(grup).map(([nama, rows]) => (
+                <Tabel key={nama} nama={nama} rows={rows} />
+              ))}
+              {!data.ada_penarikan && (
+                <p className="text-xs" style={{ color:'var(--c-text3)' }}>
+                  Kolom <b>Laporan Penarikan</b> dan <b>Balance</b> masih kosong karena data
+                  penarikan untuk petak-petak ini belum diinput di tab <b>Data Penarikan</b>.
+                </p>
+              )}
+              <p className="text-xs" style={{ color:'var(--c-text3)' }}>
+                <b>Balance</b> = Penarikan − (Batang ukur − Bucking) − Tidak Diukur.
+                Satu pohon yang dibucking tercatat sebagai beberapa batang saat pengukuran,
+                jadi jumlah bucking dikembalikan agar setara pohon.
+                Kolom <b>Tidak Diukur</b> belum punya tempat penyimpanan, jadi masih kosong.
+              </p>
+            </>
+          )}
+    </div>
+  )
+}
+
 function KlaimPenarikan({ canEdit, blokList, confirm }) {
   const today = new Date().toISOString().slice(0, 10)
   const [teks, setTeks]       = useState('')
@@ -339,18 +744,20 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
   const [list, setList]       = useState([])
   const [totVol, setTotVol]   = useState(0)
   const [fBlok, setFBlok]     = useState('')
+  const [fPetak, setFPetak]   = useState('')      // dipisah koma
   const [fq, setFq]           = useState('')
   const [loading, setLoading] = useState(false)
 
   const loadList = async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/penarikan/klaim', { params: { kode_blok: fBlok, q: fq } })
+      const { data } = await api.get('/penarikan/klaim',
+        { params: { kode_blok: fBlok, petak: fPetak, q: fq } })
       setList(data.data || []); setTotVol(data.total_volume || 0)
     } catch { toast.error('Gagal memuat daftar klaim') }
     finally { setLoading(false) }
   }
-  useEffect(() => { loadList() }, [fBlok])
+  useEffect(() => { loadList() /* eslint-disable-next-line */ }, [fBlok, fPetak])
 
   const parseIds = () => teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
 
@@ -471,6 +878,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
               <option value="">Semua Blok</option>
               {(blokList || []).map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
+            <PilihPetak nilai={fPetak} onChange={setFPetak} blok={fBlok} lebar={170} />
             <input className="input text-sm" style={{ width:170 }} placeholder="Cari ID/jenis…"
               value={fq} onChange={e => setFq(e.target.value)} onKeyDown={e => e.key==='Enter' && loadList()} />
             <button className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}>
@@ -622,58 +1030,64 @@ function HistoryModal({ rec, onClose }) {
 function FormModal({ rec, blokList, kontraktorList, onClose, onSaved }) {
   const isEdit = !!rec
   const [saving, setSaving] = useState(false)
-  const [lhcData, setLhcData] = useState([])
-  const [loadingLhc, setLoadingLhc] = useState(false)
+  const [petakOpt, setPetakOpt] = useState([])
+  const [rencana, setRencana] = useState(null)
+  const [cekRencana, setCekRencana] = useState(false)
 
+  // Hanya kolom di bawah ini yang diketik operator. Blok, luas, dan volume
+  // mengikuti Rencana Operasional petak yang dipilih.
   const [form, setForm] = useState({
-    kode_blok:       rec?.kode_blok       || '',
     id_petak:        rec?.id_petak        || '',
+    tanggal_tebang:  rec?.tanggal_tebang  ? rec.tanggal_tebang.slice(0, 10) : '',
+    jumlah_tebangan: rec?.jumlah_tebangan ?? '',
     tanggal:         rec?.tanggal         ? rec.tanggal.slice(0, 10) : new Date().toISOString().slice(0, 10),
-    luas_ha:         rec?.luas_ha         ?? '',
     jumlah_pohon:    rec?.jumlah_pohon    ?? '',
-    volume_m3:       rec?.volume_m3       ?? '',
-    keterangan:      rec?.keterangan      || '',
     no_bap:          rec?.no_bap          || '',
     kode_kontraktor: rec?.kode_kontraktor || '',
+    keterangan:      rec?.keterangan      || '',
   })
-
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
-  // Load LHC summary untuk blok yang dipilih
+  // daftar petak untuk saran pengetikan
   useEffect(() => {
-    if (!form.kode_blok) { setLhcData([]); return }
-    setLoadingLhc(true)
-    api.get('/penarikan/lhc-summary', { params: { kode_blok: form.kode_blok } })
-      .then(r => setLhcData(r.data || []))
-      .catch(() => {})
-      .finally(() => setLoadingLhc(false))
-  }, [form.kode_blok])
+    api.get('/penarikan/petak-rencana')
+      .then(({ data }) => setPetakOpt(data?.rows || []))
+      .catch(() => setPetakOpt([]))
+  }, [])
 
-  // Saat petak dipilih, isi otomatis dari LHC
-  const handlePetakChange = (id_petak) => {
-    set('id_petak', id_petak)
-    const found = lhcData.find(r => r.id_petak === id_petak)
-    if (found) {
-      set('luas_ha',      found.luas_ha      ?? '')
-      set('jumlah_pohon', found.jumlah_pohon ?? '')
-      set('volume_m3',    found.volume_m3    ?? '')
-    }
-  }
-
-  const petakOptions = lhcData.map(r => r.id_petak).filter(Boolean)
+  // Rencana Operasional dicari ulang setiap petak berubah (ditunda sejenak
+  // supaya tidak memanggil server tiap ketukan huruf).
+  useEffect(() => {
+    const p = (form.id_petak || '').trim()
+    if (!p) { setRencana(null); return }
+    setCekRencana(true)
+    const t = setTimeout(() => {
+      api.get('/penarikan/rencana-petak', { params: { petak: p } })
+        .then(({ data }) => {
+          setRencana(data?.ada ? data : null)
+          // kontraktor ikut rencana bila operator belum memilih sendiri
+          if (data?.ada && data.kode_kontraktor && !form.kode_kontraktor) {
+            set('kode_kontraktor', data.kode_kontraktor)
+          }
+        })
+        .catch(() => setRencana(null))
+        .finally(() => setCekRencana(false))
+    }, 350)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.id_petak])
 
   const handleSave = async () => {
-    if (!form.kode_blok || !form.id_petak || !form.tanggal) {
-      toast.error('Blok, Petak, dan Tanggal wajib diisi')
-      return
-    }
+    if (!form.id_petak.trim()) return toast.error('Petak wajib diisi')
+    if (!form.tanggal)         return toast.error('Tanggal penarikan wajib diisi')
     setSaving(true)
     try {
+      const data = { ...form, id_petak: form.id_petak.trim().toUpperCase() }
       if (isEdit) {
-        await api.put(`/penarikan/${rec.id}`, form)
+        await api.put(`/penarikan/${rec.id}`, data)
         toast.success('Data diperbarui')
       } else {
-        await api.post('/penarikan', form)
+        await api.post('/penarikan', data)
         toast.success('Data disimpan')
       }
       onSaved()
@@ -684,103 +1098,112 @@ function FormModal({ rec, blokList, kontraktorList, onClose, onSaved }) {
     }
   }
 
+  const lbl = "text-xs text-[var(--c-text2)] block mb-1"
+  const wajib = <span className="text-red-400">*</span>
+
   return (
     <Modal open onClose={onClose} title={isEdit ? 'Edit Penarikan Kayu' : 'Tambah Penarikan Kayu'}>
       <div className="space-y-3 p-4">
-        {/* Blok */}
+        {/* Petak */}
+        <div>
+          <label className={lbl}>Petak {wajib}</label>
+          <input className="input text-sm w-full" list="daftar-petak-penarikan"
+            placeholder="Ketik atau pilih petak, mis. AAB43A"
+            value={form.id_petak}
+            onChange={e => set('id_petak', e.target.value.toUpperCase())} />
+          <datalist id="daftar-petak-penarikan">
+            {petakOpt.map((p, i) => <option key={i} value={p.petak}>{p.kode_blok}</option>)}
+          </datalist>
+        </div>
+
+        {/* Data dari Rencana Operasional */}
+        <div className="card p-3" style={{ background:'var(--c-surface2)' }}>
+          <div className="text-xs font-bold mb-1.5" style={{ color:'var(--c-text2)' }}>
+            Dari Rencana Operasional
+            {cekRencana && <RefreshCw size={11} className="animate-spin inline ml-2" />}
+          </div>
+          {rencana ? (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+              <div>Blok<br/><b style={{ color:'var(--c-text)' }}>{rencana.kode_blok}</b></div>
+              <div>Luas<br/><b style={{ color:'var(--c-text)' }}>{rencana.luas_ha != null ? `${fmtN2(rencana.luas_ha)} ha` : '-'}</b></div>
+              <div>Rencana Pohon<br/><b style={{ color:'var(--c-text)' }}>{rencana.pohon ?? '-'}</b></div>
+              <div>Rencana Volume<br/><b style={{ color:'var(--c-text)' }}>{rencana.volume_m3 != null ? `${fmtN2(rencana.volume_m3)} m³` : '-'}</b></div>
+            </div>
+          ) : (
+            <div className="text-xs" style={{ color: form.id_petak ? '#b45309' : 'var(--c-text3)' }}>
+              {form.id_petak
+                ? 'Petak ini belum ada di Rencana Operasional. Isi dulu lewat Master Data → Rencana Operasional agar blok, luas, dan volume terisi sendiri.'
+                : 'Pilih petak lebih dulu.'}
+            </div>
+          )}
+        </div>
+
+        {/* Tebangan */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT <span className="text-red-400">*</span></label>
-            <select className="input text-sm w-full"
-              value={form.kode_blok} onChange={e => { set('kode_blok', e.target.value); set('id_petak', '') }}>
-              <option value="">- Pilih Blok -</option>
-              {blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
-            </select>
+            <label className={lbl}>Tanggal Tebang</label>
+            <input type="date" className="input text-sm w-full"
+              value={form.tanggal_tebang} onChange={e => set('tanggal_tebang', e.target.value)} />
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">
-              Petak <span className="text-red-400">*</span>
-              {loadingLhc && <span className="ml-1 text-[var(--c-text3)]">(loading...)</span>}
-            </label>
-            <select className="input text-sm w-full"
-              value={form.id_petak}
-              onChange={e => handlePetakChange(e.target.value)}
-              disabled={!form.kode_blok}>
-              <option value="">- Pilih Petak -</option>
-              {petakOptions.map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
+            <label className={lbl}>Tebangan (pohon)</label>
+            <input type="number" min="0" className="input text-sm w-full"
+              value={form.jumlah_tebangan} onChange={e => set('jumlah_tebangan', e.target.value)} />
           </div>
         </div>
 
-        {/* Tanggal & No BAP */}
+        {/* Penarikan */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Tanggal Penarikan <span className="text-red-400">*</span></label>
+            <label className={lbl}>Tanggal Penarikan {wajib}</label>
             <input type="date" className="input text-sm w-full"
               value={form.tanggal} onChange={e => set('tanggal', e.target.value)} />
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">No. BAP</label>
-            <input className="input text-sm w-full" placeholder="Opsional"
-              value={form.no_bap} onChange={e => set('no_bap', e.target.value)} />
-          </div>
-        </div>
-
-        {/* Kontraktor */}
-        <div>
-          <label className="text-xs text-[var(--c-text2)] block mb-1">Kontraktor</label>
-          <select className="input text-sm w-full"
-            value={form.kode_kontraktor} onChange={e => set('kode_kontraktor', e.target.value)}>
-            <option value="">- Pilih Kontraktor -</option>
-            {(kontraktorList || []).filter(k => k.status === 'Aktif').map(k => (
-              <option key={k.kode_kontraktor} value={k.kode_kontraktor}>
-                {k.nama_kontraktor}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Data dari LHC */}
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Luas (ha)</label>
-            <input type="number" step="0.01" className="input text-sm w-full"
-              value={form.luas_ha} onChange={e => set('luas_ha', e.target.value)} />
-          </div>
-          <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Jumlah Pohon</label>
-            <input type="number" className="input text-sm w-full"
+            <label className={lbl}>Penarikan (pohon)</label>
+            <input type="number" min="0" className="input text-sm w-full"
               value={form.jumlah_pohon} onChange={e => set('jumlah_pohon', e.target.value)} />
           </div>
+        </div>
+
+        {/* Dokumen & pelaksana */}
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Volume (m³)</label>
-            <input type="number" step="0.0001" className="input text-sm w-full"
-              value={form.volume_m3} onChange={e => set('volume_m3', e.target.value)} />
+            <label className={lbl}>No. BAP</label>
+            <input className="input text-sm w-full"
+              value={form.no_bap} onChange={e => set('no_bap', e.target.value)} />
+          </div>
+          <div>
+            <label className={lbl}>
+              Kontraktor
+              {rencana?.kode_kontraktor && (
+                <span style={{ marginLeft:6, fontSize:10, color:'var(--c-text3)' }}>
+                  (rencana: {rencana.nama_kontraktor || rencana.kode_kontraktor})
+                </span>
+              )}
+            </label>
+            <select className="input text-sm w-full"
+              value={form.kode_kontraktor} onChange={e => set('kode_kontraktor', e.target.value)}>
+              <option value="">- Pilih Kontraktor -</option>
+              {(kontraktorList || []).filter(k => k.status === 'Aktif').map(k => (
+                <option key={k.kode_kontraktor} value={k.kode_kontraktor}>
+                  {k.nama_kontraktor}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-        {/* LHC suggestion hint */}
-        {form.kode_blok && !form.id_petak && lhcData.length > 0 && (
-          <div className="text-xs text-[var(--c-text2)] bg-[var(--c-surface2)] rounded px-3 py-2">
-            Pilih petak untuk mengisi otomatis data dari LHC.
-          </div>
-        )}
-
-        {/* Keterangan */}
         <div>
-          <label className="text-xs text-[var(--c-text2)] block mb-1">Keterangan</label>
+          <label className={lbl}>Keterangan</label>
           <textarea className="input text-sm w-full" rows={2}
-            value={form.keterangan} onChange={e => set('keterangan', e.target.value)}
-            placeholder="Opsional" />
+            value={form.keterangan} onChange={e => set('keterangan', e.target.value)} />
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
-          <button className="btn btn-secondary btn-sm" onClick={onClose} disabled={saving}>
-            Batal
-          </button>
+          <button className="btn btn-secondary btn-sm" onClick={onClose} disabled={saving}>Batal</button>
           <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving}>
-            {saving ? <RefreshCw size={13} className="animate-spin" /> : null}
-            {isEdit ? 'Simpan Perubahan' : 'Simpan'}
+            {saving ? 'Menyimpan…' : 'Simpan'}
           </button>
         </div>
       </div>

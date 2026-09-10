@@ -99,73 +99,156 @@ def fetch_realisasi_petak(tahun=None, bulan_acuan=None):
 
 
 def build_xlsx(data) -> bytes:
+    """Excel realisasi per petak.
+
+    Tiap bulan dipecah dua kolom: Btg lalu m3. Kolom ringkasan (Bln Lalu,
+    Bln Ini, s.d Bln Ini) memakai SUMIFS terhadap kolom bulan pada baris yang
+    sama, dengan kriteria dua baris tersembunyi:
+        baris 3 = nomor bulan (1..12) tiap kolom
+        baris 4 = jenis nilai ("Btg" / "m3")
+    Sehingga angka ringkasan bisa ditelusuri dan ikut berubah bila sel bulan
+    disunting. Volume 2 desimal.
+    """
     import io
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter as gcl
 
-    BLN = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
+    BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+           'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
     tahun = data["tahun"]; ba = data["bulan_acuan"]
+
     wb = Workbook(); ws = wb.active; ws.title = "Realisasi per Petak"
-    navy  = PatternFill("solid", fgColor="1E3A5F")
-    sub   = PatternFill("solid", fgColor="2D6A9F")
-    tfill = PatternFill("solid", fgColor="E0F2F1")
-    white = Font(color="FFFFFF", bold=True, size=9)
-    thin  = Side(style="thin", color="B0B8C4")
-    brd   = Border(left=thin, right=thin, top=thin, bottom=thin)
-    vf    = '#,##0.0000'    # kayu bulat = 4 desimal (standar Excel)
-    nf    = '#,##0'         # batang (int)
-    ctr   = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    navy   = PatternFill("solid", fgColor="1E3A5F")
+    biru   = PatternFill("solid", fgColor="2D6A9F")
+    tfill  = PatternFill("solid", fgColor="E0F2F1")
+    f_lalu = PatternFill("solid", fgColor="FEF9C3")
+    f_ini  = PatternFill("solid", fgColor="DCFCE7")
+    f_sd   = PatternFill("solid", fgColor="E0F2FE")
+    putih  = Font(color="FFFFFF", bold=True, size=9)
+    thin   = Side(style="thin", color="B0B8C4")
+    brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
+    vf     = '#,##0.00'     # volume 2 desimal
+    nf     = '#,##0'        # batang
+    ctr    = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    ws["A1"] = "REALISASI PENGUKURAN & LHP PER PETAK"; ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = f"Tahun {tahun} · Bulan acuan: {BLN[ba]}"; ws["A2"].font = Font(size=10)
+    # ── tata letak kolom ───────────────────────────────────────────────
+    C_BLN0 = 3                                   # kolom pertama bulan (Jan Btg)
+    C_RING = C_BLN0 + 24                         # Bln Lalu Btg
+    NC     = C_RING + 5                          # s.d m3
+    L_BLN0, L_BLNZ = gcl(C_BLN0), gcl(C_BLN0 + 23)
 
-    # header: Blok | Petak | Jan..Des | Bln Lalu m³/btg | Bln Ini m³/btg | s.d m³/btg
-    hdr = ["Blok", "Petak"] + [BLN[m] for m in range(1, 13)] + \
-          ["Bln Lalu (m³)", "Btg", "Bln Ini (m³)", "Btg", "s.d (m³)", "s.d Btg"]
-    NC = len(hdr)
+    ws["A1"] = "REALISASI PENGUKURAN & LHP PER PETAK"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = f"Tahun {tahun} · Bulan acuan: {BLN[ba]}"
+    ws["A2"].font = Font(size=10)
+
+    # baris kriteria SUMIFS (disembunyikan): nomor bulan & jenis nilai
+    for m in range(1, 13):
+        c = C_BLN0 + (m - 1) * 2
+        ws.cell(row=3, column=c,     value=m)
+        ws.cell(row=3, column=c + 1, value=m)
+        ws.cell(row=4, column=c,     value="Btg")
+        ws.cell(row=4, column=c + 1, value="m3")
+    ws.cell(row=4, column=1, value="_kriteria SUMIFS")
+    ws.row_dimensions[3].hidden = True
+    ws.row_dimensions[4].hidden = True
+
+    def _sumifs(r, bulan_kriteria, jenis):
+        """SUMIFS atas kolom bulan pada baris r."""
+        return (f'=SUMIFS(${L_BLN0}{r}:${L_BLNZ}{r},'
+                f'${L_BLN0}$3:${L_BLNZ}$3,{bulan_kriteria},'
+                f'${L_BLN0}$4:${L_BLNZ}$4,"{jenis}")')
 
     def _section(title, sec, top):
-        c = ws.cell(row=top, column=1, value=title); c.font = Font(bold=True, size=11)
-        hr = top + 1
-        for i, h in enumerate(hdr, 1):
-            cc = ws.cell(row=hr, column=i, value=h); cc.fill = navy; cc.font = white
-            cc.alignment = ctr; cc.border = brd
-        # Blok/Petak (2) + 12 bulan = kol 14; ringkasan kol 15..20; Btg = 16,18,20.
-        btg_idx = {16, 18, 20}
-        month_cols = set(range(3, 15))
-        r = hr + 1
-        def _mstr(vol, btg):
-            if not vol and not btg: return "-"
-            return f"{vol:,.2f} ({btg})"
-        def _row(p, fill=None, bold=False):
-            nonlocal r
-            month_vals = [_mstr(p["bulan"][m], p["batang"][m]) for m in range(1, 13)]
-            vals = [p["kode_blok"], p["petak"]] + month_vals \
-                   + [p["bln_lalu"], p["bln_lalu_btg"], p["bln_ini"], p["bln_ini_btg"],
-                      p["sd"], p["sd_btg"]]
-            for i, v in enumerate(vals, 1):
-                cc = ws.cell(row=r, column=i, value=v)
-                if i in month_cols:
-                    cc.alignment = Alignment(horizontal="right")
-                elif i > 2:
-                    cc.number_format = nf if i in btg_idx else vf
-                if fill: cc.fill = fill
-                if bold: cc.font = Font(bold=True, size=9)
-                cc.border = brd
+        c = ws.cell(row=top, column=1, value=title)
+        c.font = Font(bold=True, size=11)
+
+        h1, h2 = top + 1, top + 2
+        for r_ in (h1, h2):
+            ws.row_dimensions[r_].height = 18
+        for col, teks in ((1, "Blok"), (2, "Petak")):
+            cc = ws.cell(row=h1, column=col, value=teks)
+            cc.fill = navy; cc.font = putih; cc.alignment = ctr; cc.border = brd
+            cc2 = ws.cell(row=h2, column=col); cc2.fill = navy; cc2.border = brd
+            ws.merge_cells(start_row=h1, start_column=col, end_row=h2, end_column=col)
+
+        def _grup(col, judul, fill_judul, fill_sub):
+            cc = ws.cell(row=h1, column=col, value=judul)
+            cc.fill = fill_judul; cc.font = putih; cc.alignment = ctr; cc.border = brd
+            ws.cell(row=h1, column=col + 1).fill = fill_judul
+            ws.cell(row=h1, column=col + 1).border = brd
+            ws.merge_cells(start_row=h1, start_column=col, end_row=h1, end_column=col + 1)
+            for off, teks in ((0, "Btg"), (1, "m³")):
+                s2 = ws.cell(row=h2, column=col + off, value=teks)
+                s2.fill = fill_sub; s2.font = Font(bold=True, size=8,
+                                                   color="FFFFFF" if fill_sub is biru else "1E3A5F")
+                s2.alignment = ctr; s2.border = brd
+
+        for m in range(1, 13):
+            _grup(C_BLN0 + (m - 1) * 2, BLN[m], navy, biru)
+        _grup(C_RING,     "Bln Lalu",    navy, f_lalu)
+        _grup(C_RING + 2, "Bln Ini",     navy, f_ini)
+        _grup(C_RING + 4, "s.d Bln Ini", navy, f_sd)
+
+        r = h2 + 1
+        r_awal = r
+        for p in sec["rows"]:
+            ws.cell(row=r, column=1, value=p["kode_blok"])
+            ws.cell(row=r, column=2, value=p["petak"])
+            for m in range(1, 13):
+                cb = C_BLN0 + (m - 1) * 2
+                ws.cell(row=r, column=cb,     value=p["batang"][m] or None).number_format = nf
+                ws.cell(row=r, column=cb + 1,
+                        value=round(p["bulan"][m], 2) or None).number_format = vf
+            for off, kriteria, fill in ((0, ba - 1, f_lalu), (2, ba, f_ini),
+                                        (4, f'"<="&{ba}', f_sd)):
+                for j, (jenis, fmt) in enumerate((("Btg", nf), ("m3", vf))):
+                    cc = ws.cell(row=r, column=C_RING + off + j,
+                                 value=_sumifs(r, kriteria, jenis))
+                    cc.number_format = fmt; cc.fill = fill
+            for i in range(1, NC + 1):
+                ws.cell(row=r, column=i).border = brd
             r += 1
-        for p in sec["rows"]: _row(p)
-        _row(sec["total"], fill=tfill, bold=True)
-        return r + 1
+        r_akhir = r - 1
+
+        # baris TOTAL: bulan = SUM kolom di atasnya, ringkasan = SUMIFS
+        ws.cell(row=r, column=1, value="TOTAL")
+        for m in range(1, 13):
+            for off, fmt in ((0, nf), (1, vf)):
+                col = C_BLN0 + (m - 1) * 2 + off
+                cl  = gcl(col)
+                cc  = ws.cell(row=r, column=col,
+                              value=(f"=SUM({cl}{r_awal}:{cl}{r_akhir})"
+                                     if sec["rows"] else 0))
+                cc.number_format = fmt
+        for off, kriteria in ((0, ba - 1), (2, ba), (4, f'"<="&{ba}')):
+            for j, (jenis, fmt) in enumerate((("Btg", nf), ("m3", vf))):
+                cc = ws.cell(row=r, column=C_RING + off + j,
+                             value=_sumifs(r, kriteria, jenis))
+                cc.number_format = fmt
+        for i in range(1, NC + 1):
+            cc = ws.cell(row=r, column=i)
+            cc.fill = tfill; cc.font = Font(bold=True, size=9); cc.border = brd
+        return r + 2
 
     peng, lhp = data["pengukuran"], data["lhp"]
-    nxt = _section(f"A1. REALISASI PENGUKURAN — Ø ≥ 20 cm (m³) — {tahun}",  peng["k20"],   4)
-    nxt = _section(f"A2. REALISASI PENGUKURAN — Ø 10-19 cm (m³) — {tahun}", peng["k1019"], nxt)
-    nxt = _section(f"B1. REALISASI LHP — Ø ≥ 20 cm (m³) — {tahun}",         lhp["k20"],    nxt)
-    _section(f"B2. REALISASI LHP — Ø 10-19 cm (m³) — {tahun}",              lhp["k1019"],  nxt)
+    nxt = _section(f"A1. REALISASI PENGUKURAN — Ø ≥ 20 cm — {tahun}",  peng["k20"],   6)
+    nxt = _section(f"A2. REALISASI PENGUKURAN — Ø 10-19 cm — {tahun}", peng["k1019"], nxt)
+    nxt = _section(f"B1. REALISASI LHP — Ø ≥ 20 cm — {tahun}",         lhp["k20"],    nxt)
+    _section(f"B2. REALISASI LHP — Ø 10-19 cm — {tahun}",              lhp["k1019"],  nxt)
 
     ws.column_dimensions["A"].width = 22
     ws.column_dimensions["B"].width = 10
-    for i in range(3, NC + 1):
-        ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = 14
+    for i in range(C_BLN0, NC + 1):
+        ws.column_dimensions[gcl(i)].width = 7 if (i - C_BLN0) % 2 == 0 else 10
+    ws.freeze_panes = ws.cell(row=1, column=C_BLN0)
+
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize   = 9
+    ws.page_setup.fitToPage   = True
+    ws.page_setup.fitToWidth  = 1
+    ws.page_setup.fitToHeight = 0
+
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return buf.getvalue()

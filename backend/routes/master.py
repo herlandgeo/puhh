@@ -813,11 +813,14 @@ def list_rencana_op():
     if tahun:
         where.append("tahun=%s"); params.append(int(tahun))
     rows = query(f"""
-        SELECT id, tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran,
-               bulan_lhp, luas_ha::float AS luas_ha, pohon, volume_m3::float AS volume_m3,
-               keterangan
-        FROM m_rencana_operasional WHERE {' AND '.join(where)}
-        ORDER BY tahun DESC, kode_blok, petak
+        SELECT r.id, r.tahun, r.kode_blok, r.petak, r.bulan_penebangan, r.bulan_pengukuran,
+               r.bulan_lhp, r.luas_ha::float AS luas_ha, r.pohon,
+               r.volume_m3::float AS volume_m3, r.kode_kontraktor,
+               k.nama_kontraktor, r.keterangan
+        FROM m_rencana_operasional r
+        LEFT JOIN m_kontraktor k ON k.kode_kontraktor = r.kode_kontraktor
+        WHERE {' AND '.join(where).replace('tahun=', 'r.tahun=')}
+        ORDER BY r.tahun DESC, r.kode_blok, r.petak
     """, params)
     return jsonify(rows)
 
@@ -858,13 +861,205 @@ def tambah_rencana_op():
     r = execute_returning("""
         INSERT INTO m_rencana_operasional
             (tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran, bulan_lhp,
-             luas_ha, pohon, volume_m3, keterangan)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+             luas_ha, pohon, volume_m3, kode_kontraktor, keterangan)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     """, (int(d["tahun"]), d["kode_blok"], d["petak"].strip(),
           _bln(d.get("bulan_penebangan")), _bln(d.get("bulan_pengukuran")),
           _bln(d.get("bulan_lhp")), _numf(d.get("luas_ha")), _numi(d.get("pohon")),
-          _numf(d.get("volume_m3")), (d.get("keterangan") or "").strip() or None))
+          _numf(d.get("volume_m3")), _kode_kontraktor(d.get("kode_kontraktor")),
+          (d.get("keterangan") or "").strip() or None))
     return jsonify({"ok": True, "id": r["id"]}), 201
+
+
+# ── TEMPLATE & UPLOAD RENCANA OPERASIONAL ─────────────────────────────
+def _kode_kontraktor(teks):
+    """Terima kode (KTR-001) maupun nama kontraktor, kembalikan kodenya.
+
+    Kolom di template berjudul "Kode Kontraktor", tetapi pengisi lapangan
+    sering menulis namanya. Keduanya diterima supaya unggahan tidak gagal.
+    """
+    t = str(teks or "").strip()
+    if not t:
+        return None
+    r = query("""SELECT kode_kontraktor FROM m_kontraktor
+                 WHERE UPPER(TRIM(kode_kontraktor)) = UPPER(%s)
+                    OR UPPER(TRIM(nama_kontraktor))  = UPPER(%s)
+                 LIMIT 1""", (t, t), one=True)
+    return r["kode_kontraktor"] if r else t[:20].upper()
+
+
+_RENOP_KOLOM = [
+    ("tahun",            "Tahun",            "wajib", "2026"),
+    ("kode_blok",        "Kode Blok",        "wajib", "THPB-KUKAR-RKT 2026"),
+    ("petak",            "Petak",            "wajib", "AAB42A"),
+    ("bulan_penebangan", "Bulan Penebangan", "opsi",  "1"),
+    ("bulan_pengukuran", "Bulan Pengukuran", "opsi",  "2"),
+    ("bulan_lhp",        "Bulan LHP",        "opsi",  "2"),
+    ("luas_ha",          "Luas (Ha)",        "opsi",  "12.5"),
+    ("pohon",            "Rencana Pohon",    "opsi",  "180"),
+    ("volume_m3",        "Rencana Volume m3","opsi",  "450.75"),
+    ("kode_kontraktor",  "Kontraktor",       "opsi",  "KTR-001"),
+    ("keterangan",       "Keterangan",       "opsi",  "Blok prioritas"),
+]
+
+
+@bp_master.route("/rencana-operasional/template", methods=["GET"])
+@jwt_required()
+def template_rencana_op():
+    """Template Excel untuk unggah Rencana Operasional."""
+    import io
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Rencana Operasional"
+
+    f_hdr   = PatternFill("solid", fgColor="0D7A6E")
+    f_wajib = PatternFill("solid", fgColor="E8F8F6")
+    f_opsi  = PatternFill("solid", fgColor="FFF8E7")
+    font_h  = Font(name="DIN Light", bold=True, color="FFFFFF", size=11)
+    font_c  = Font(name="DIN Light", color="6B7280", size=10, italic=True)
+    ctr     = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    thin    = Side(style="thin", color="CBD5E1")
+    brd     = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    # baris 1: judul kolom, baris 2: contoh isian
+    for i, (_, label, sifat, contoh) in enumerate(_RENOP_KOLOM, 1):
+        c = ws.cell(row=1, column=i, value=label)
+        c.fill, c.font, c.alignment, c.border = f_hdr, font_h, ctr, brd
+        e = ws.cell(row=2, column=i, value=contoh)
+        e.fill = f_wajib if sifat == "wajib" else f_opsi
+        e.font, e.border = font_c, brd
+        ws.column_dimensions[get_column_letter(i)].width = max(12, len(label) + 4)
+    ws.row_dimensions[1].height = 30
+    ws.freeze_panes = "A2"
+
+    # bulan hanya 1-12 supaya tidak salah isi
+    dv = DataValidation(type="whole", operator="between", formula1=1, formula2=12,
+                        allow_blank=True, showErrorMessage=True,
+                        errorTitle="Bulan tidak valid", error="Isi angka 1 sampai 12.")
+    ws.add_data_validation(dv)
+    for kol in ("D", "E", "F"):
+        dv.add(f"{kol}3:{kol}1000")
+
+    # lembar petunjuk
+    ws2 = wb.create_sheet("Petunjuk")
+    ws2.column_dimensions["A"].width = 26
+    ws2.column_dimensions["B"].width = 78
+    baris = [
+        ("PETUNJUK PENGISIAN", ""),
+        ("", ""),
+        ("Baris contoh", "Baris ke-2 hanya contoh. Hapus atau timpa sebelum diunggah."),
+        ("Kolom wajib", "Tahun, Kode Blok, Petak. Baris tanpa ketiganya dilewati."),
+        ("Kode Blok", "Tulis sama persis dengan Master Blok RKT, mis. THPB-KUKAR-RKT 2026."),
+        ("Petak", "Kode petak, mis. AAB42A. Huruf besar/kecil tidak masalah."),
+        ("Bulan", "Angka 1-12 (1 = Januari). Boleh dikosongkan."),
+        ("Angka desimal", "Pakai titik, mis. 12.5. Jangan pakai pemisah ribuan."),
+        ("Kontraktor", "Boleh kode (KTR-001) atau nama lengkapnya. Boleh dikosongkan."),
+        ("Data yang sudah ada", "Baris dengan Tahun + Blok + Petak yang sama akan DIPERBARUI,"),
+        ("", "bukan digandakan."),
+    ]
+    for i, (a, b) in enumerate(baris, 1):
+        ca = ws2.cell(row=i, column=1, value=a)
+        ca.font = Font(name="DIN Light", bold=True, size=11 if i == 1 else 10)
+        ws2.cell(row=i, column=2, value=b).font = Font(name="DIN Light", size=10)
+
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name="PUHH_Template_Rencana_Operasional.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp_master.route("/rencana-operasional/upload", methods=["POST"])
+@jwt_required()
+@permission_required("master_data")
+def upload_rencana_op():
+    """Unggah Rencana Operasional dari Excel.
+
+    Baris dengan Tahun + Blok + Petak yang sama diperbarui (bukan digandakan),
+    mengikuti batasan unik pada tabelnya.
+    """
+    import openpyxl
+
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "File belum dipilih"}), 400
+    try:
+        wb = openpyxl.load_workbook(f, data_only=True)
+    except Exception:
+        return jsonify({"error": "File tidak bisa dibaca. Pastikan berformat .xlsx"}), 400
+
+    ws = wb["Rencana Operasional"] if "Rencana Operasional" in wb.sheetnames else wb.active
+    kunci = [k for k, _, _, _ in _RENOP_KOLOM]
+
+    # cocokkan judul kolom di baris 1 dengan kolom yang dikenal
+    judul = {}
+    for i, sel in enumerate(ws[1], 1):
+        teks = str(sel.value or "").strip().lower()
+        for k, label, _, _ in _RENOP_KOLOM:
+            if teks == label.lower() or teks == k:
+                judul[k] = i
+    kurang = [l for k, l, sifat, _ in _RENOP_KOLOM if sifat == "wajib" and k not in judul]
+    if kurang:
+        return jsonify({"error": "Kolom wajib tidak ditemukan: " + ", ".join(kurang)}), 400
+
+    def _ambil(row, k):
+        i = judul.get(k)
+        return row[i - 1].value if i and i <= len(row) else None
+
+    baru = diperbarui = dilewati = 0
+    galat = []
+    for no, row in enumerate(ws.iter_rows(min_row=2), start=2):
+        tahun = _numi(_ambil(row, "tahun"))
+        blok  = str(_ambil(row, "kode_blok") or "").strip()
+        petak = str(_ambil(row, "petak") or "").strip().upper()
+        if not tahun or not blok or not petak:
+            dilewati += 1
+            continue
+        # baris contoh bawaan template
+        if petak == "AAB42A" and blok == "THPB-KUKAR-RKT 2026" and tahun == 2026 \
+           and str(_ambil(row, "keterangan") or "").strip() == "Blok prioritas":
+            dilewati += 1
+            continue
+
+        nilai = (_bln(_ambil(row, "bulan_penebangan")),
+                 _bln(_ambil(row, "bulan_pengukuran")),
+                 _bln(_ambil(row, "bulan_lhp")),
+                 _numf(_ambil(row, "luas_ha")),
+                 _numi(_ambil(row, "pohon")),
+                 _numf(_ambil(row, "volume_m3")),
+                 _kode_kontraktor(_ambil(row, "kode_kontraktor")),
+                 str(_ambil(row, "keterangan") or "").strip() or None)
+        try:
+            ada = query("""SELECT id FROM m_rencana_operasional
+                           WHERE tahun=%s AND kode_blok=%s AND petak=%s""",
+                        (tahun, blok, petak), one=True)
+            if ada:
+                execute("""UPDATE m_rencana_operasional
+                           SET bulan_penebangan=%s, bulan_pengukuran=%s, bulan_lhp=%s,
+                               luas_ha=%s, pohon=%s, volume_m3=%s, kode_kontraktor=%s,
+                               keterangan=%s, updated_at=NOW()
+                           WHERE id=%s""", nilai + (ada["id"],))
+                diperbarui += 1
+            else:
+                execute("""INSERT INTO m_rencana_operasional
+                           (tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran,
+                            bulan_lhp, luas_ha, pohon, volume_m3, kode_kontraktor,
+                            keterangan)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                        (tahun, blok, petak) + nilai)
+                baru += 1
+        except Exception as e:
+            dilewati += 1
+            if len(galat) < 10:
+                galat.append(f"Baris {no}: {type(e).__name__}")
+
+    return jsonify({"ok": True, "baru": baru, "diperbarui": diperbarui,
+                    "dilewati": dilewati, "galat": galat})
 
 
 @bp_master.route("/rencana-operasional/<int:rid>", methods=["PUT"])
@@ -887,6 +1082,9 @@ def edit_rencana_op(rid):
             sets.append(f"{f}=%s"); vals.append(_numf(d[f]))
     if "pohon" in d:
         sets.append("pohon=%s"); vals.append(_numi(d["pohon"]))
+    if "kode_kontraktor" in d:
+        sets.append("kode_kontraktor=%s")
+        vals.append(_kode_kontraktor(d.get("kode_kontraktor")))
     if "keterangan" in d:
         sets.append("keterangan=%s"); vals.append((d.get("keterangan") or "").strip() or None)
     if not sets:

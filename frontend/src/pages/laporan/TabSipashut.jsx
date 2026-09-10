@@ -280,60 +280,112 @@ function RealisasiPerPetak() {
     } catch {} finally { setDl(false) }
   }
 
-  const Section = ({ title, sec, color }) => (
-    <div className="card overflow-hidden">
-      <div className="px-4 py-2.5 font-bold text-sm" style={{ background:'var(--c-surface2)', borderBottom:'1px solid var(--c-border)', color }}>
-        {title}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="tbl text-xs" style={{ whiteSpace:'nowrap' }}>
-          <thead><tr>
-            <th style={{position:'sticky',left:0,background:'var(--c-surface2)'}}>Blok</th>
-            <th>Petak</th>
-            {BLN_ABBR.slice(1).map((b,i)=><th key={i} className="num">{b}</th>)}
-            <th className="num" style={{background:'#fef9c3'}}>Bln Lalu</th>
-            <th className="num" style={{background:'#dcfce7'}}>Bln Ini</th>
-            <th className="num" style={{background:'#e0f2fe'}}>s.d Bln Ini</th>
-          </tr></thead>
-          <tbody>
-            {sec.rows.length===0 ? (
-              <tr><td colSpan={17} className="text-center py-6" style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
-            ) : sec.rows.map((p,i)=>(
-              <tr key={i}>
-                <td style={{position:'sticky',left:0,background:'var(--c-surface)'}} className="text-xs">{p.kode_blok}</td>
-                <td className="font-mono text-xs font-semibold">{p.petak}</td>
-                {Array.from({length:12},(_,m)=>(
-                  <td key={m} className="num font-mono">
-                    {(p.bulan[m+1]||p.batang[m+1])
-                      ? <>{fmtVol(p.bulan[m+1])} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.batang[m+1])})</span></>
-                      : '-'}
-                  </td>
+  // Tiap bulan & tiap ringkasan tampil dua kolom: Btg lalu m3 (sama dgn Excel).
+  const Section = ({ title, sec, color }) => {
+    const grsKiri = { borderLeft: '2px solid var(--c-border)' }
+    const thSub   = { fontSize: 9, fontWeight: 700, letterSpacing: '.02em' }
+    const RINGKAS = [
+      { key: 'bln_lalu', keyBtg: 'bln_lalu_btg', judul: 'Bln Lalu',    bg: '#fefce8', bgHead: '#fef9c3' },
+      { key: 'bln_ini',  keyBtg: 'bln_ini_btg',  judul: 'Bln Ini',     bg: '#f0fdf4', bgHead: '#dcfce7' },
+      { key: 'sd',       keyBtg: 'sd_btg',       judul: 's.d Bln Ini', bg: '#f0f9ff', bgHead: '#e0f2fe' },
+    ]
+    const NKOL = 2 + 12 * 2 + RINGKAS.length * 2
+
+    const selAngka = (btg, vol, bg, tebal) => (
+      <>
+        <td className="num font-mono" style={{ ...grsKiri, background: bg,
+                                               fontWeight: tebal ? 700 : 400 }}>
+          {btg ? fmtInt(btg) : '-'}
+        </td>
+        <td className="num font-mono" style={{ background: bg, fontWeight: tebal ? 700 : 400 }}>
+          {vol ? fmtVol(vol) : '-'}
+        </td>
+      </>
+    )
+
+    return (
+      <div className="card overflow-hidden">
+        <div className="px-4 py-2.5 font-bold text-sm"
+          style={{ background:'var(--c-surface2)', borderBottom:'1px solid var(--c-border)', color }}>
+          {title}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="tbl text-xs" style={{ whiteSpace:'nowrap' }}>
+            <thead>
+              <tr>
+                <th rowSpan={2} style={{ position:'sticky', left:0, zIndex:2,
+                                         background:'var(--c-surface2)' }}>Blok</th>
+                <th rowSpan={2} style={{ position:'sticky', left:120, zIndex:2,
+                                         background:'var(--c-surface2)', ...grsKiri }}>Petak</th>
+                {BLN_ABBR.slice(1).map((b,i)=>(
+                  <th key={i} colSpan={2} className="ctr" style={grsKiri}>{b}</th>
                 ))}
-                <td className="num font-mono" style={{background:'#fefce8'}}>{p.bln_lalu?fmtVol(p.bln_lalu):'-'} <span style={{color:'var(--c-text3)'}}>({fmtInt(p.bln_lalu_btg)})</span></td>
-                <td className="num font-mono font-semibold" style={{background:'#f0fdf4'}}>{p.bln_ini?fmtVol(p.bln_ini):'-'} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.bln_ini_btg)})</span></td>
-                <td className="num font-mono font-bold" style={{background:'#f0f9ff'}}>{p.sd?fmtVol(p.sd):'-'} <span style={{color:'var(--c-text3)',fontWeight:400}}>({fmtInt(p.sd_btg)})</span></td>
-              </tr>
-            ))}
-            {sec.rows.length>0 && (
-              <tr style={{background:'#e0f2f1', fontWeight:700}}>
-                <td style={{position:'sticky',left:0,background:'#e0f2f1'}}>TOTAL</td><td></td>
-                {Array.from({length:12},(_,m)=>(
-                  <td key={m} className="num font-mono">
-                    {(sec.total.bulan[m+1]||sec.total.batang[m+1])
-                      ? <>{fmtVol(sec.total.bulan[m+1])} ({fmtInt(sec.total.batang[m+1])})</>
-                      : '-'}
-                  </td>
+                {RINGKAS.map(rk => (
+                  <th key={rk.key} colSpan={2} className="ctr"
+                    style={{ ...grsKiri, background: rk.bgHead }}>{rk.judul}</th>
                 ))}
-                <td className="num font-mono">{fmtVol(sec.total.bln_lalu)} ({fmtInt(sec.total.bln_lalu_btg)})</td>
-                <td className="num font-mono">{fmtVol(sec.total.bln_ini)} ({fmtInt(sec.total.bln_ini_btg)})</td>
-                <td className="num font-mono">{fmtVol(sec.total.sd)} ({fmtInt(sec.total.sd_btg)})</td>
               </tr>
-            )}
-          </tbody>
-        </table>
+              <tr>
+                {BLN_ABBR.slice(1).map((_,i)=>(
+                  <React.Fragment key={i}>
+                    <th className="num" style={{ ...thSub, ...grsKiri }}>Btg</th>
+                    <th className="num" style={thSub}>m³</th>
+                  </React.Fragment>
+                ))}
+                {RINGKAS.map(rk => (
+                  <React.Fragment key={rk.key}>
+                    <th className="num" style={{ ...thSub, ...grsKiri, background: rk.bgHead }}>Btg</th>
+                    <th className="num" style={{ ...thSub, background: rk.bgHead }}>m³</th>
+                  </React.Fragment>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sec.rows.length===0 ? (
+                <tr><td colSpan={NKOL} className="text-center py-6"
+                  style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
+              ) : sec.rows.map((p,i)=>(
+                <tr key={i}>
+                  <td className="text-xs" style={{ position:'sticky', left:0, zIndex:1,
+                                                   background:'var(--c-surface)' }}>{p.kode_blok}</td>
+                  <td className="font-mono text-xs font-semibold"
+                    style={{ position:'sticky', left:120, zIndex:1,
+                             background:'var(--c-surface)', ...grsKiri }}>{p.petak}</td>
+                  {Array.from({length:12},(_,m)=>(
+                    <React.Fragment key={m}>
+                      {selAngka(p.batang[m+1], p.bulan[m+1], undefined, false)}
+                    </React.Fragment>
+                  ))}
+                  {RINGKAS.map(rk => (
+                    <React.Fragment key={rk.key}>
+                      {selAngka(p[rk.keyBtg], p[rk.key], rk.bg, rk.key !== 'bln_lalu')}
+                    </React.Fragment>
+                  ))}
+                </tr>
+              ))}
+              {sec.rows.length>0 && (
+                <tr style={{ background:'#e0f2f1', fontWeight:700 }}>
+                  <td style={{ position:'sticky', left:0, zIndex:1, background:'#e0f2f1' }}>TOTAL</td>
+                  <td style={{ position:'sticky', left:120, zIndex:1,
+                               background:'#e0f2f1', ...grsKiri }}></td>
+                  {Array.from({length:12},(_,m)=>(
+                    <React.Fragment key={m}>
+                      {selAngka(sec.total.batang[m+1], sec.total.bulan[m+1], '#e0f2f1', true)}
+                    </React.Fragment>
+                  ))}
+                  {RINGKAS.map(rk => (
+                    <React.Fragment key={rk.key}>
+                      {selAngka(sec.total[rk.keyBtg], sec.total[rk.key], '#e0f2f1', true)}
+                    </React.Fragment>
+                  ))}
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -365,7 +417,8 @@ function RealisasiPerPetak() {
         </>
       )}
       <p className="text-xs" style={{color:'var(--c-text3)'}}>
-        Tabel dipisah kelas diameter: <b>Ø ≥ 20 cm</b> dan <b>Ø 10-19 cm</b>. Baris = petak, kolom = bulan.
+        Tabel dipisah kelas diameter: <b>Ø ≥ 20 cm</b> dan <b>Ø 10-19 cm</b>. Baris = petak,
+        tiap bulan dua kolom: <b>Btg</b> lalu <b>m³</b>.
         <b> Bln Ini</b> = bulan berjalan, <b>s.d Bln Ini</b> = akumulasi Jan s.d bulan berjalan.
         Sumber: Pengukuran (t_lhc_pengukuran) · LHP (t_lhp_batang).
       </p>
