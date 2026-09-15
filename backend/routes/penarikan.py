@@ -9,6 +9,7 @@ from flask import Blueprint, request, jsonify, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
+from utils.diameter import sql_kelas_expr, KELAS_ORDER
 import openpyxl
 from openpyxl.styles import (Font, PatternFill, Alignment, Border, Side)
 
@@ -58,7 +59,15 @@ def list_penarikan():
 
     where, params = ["1=1"], []
     if kode_blok: where.append("p.kode_blok = %s");            params.append(kode_blok)
-    if id_petak:  where.append("p.id_petak = %s");             params.append(id_petak)
+    if id_petak:
+        # Terima satu petak, beberapa petak dipisah koma, maupun potongan nama.
+        # Pencocokan tanpa peduli huruf besar/kecil dan spasi berlebih.
+        daftar = [x.strip().upper() for x in str(id_petak).split(",") if x.strip()]
+        if len(daftar) > 1:
+            ph = ",".join(["%s"] * len(daftar))
+            where.append(f"UPPER(TRIM(p.id_petak)) IN ({ph})"); params.extend(daftar)
+        elif daftar:
+            where.append("UPPER(TRIM(p.id_petak)) LIKE %s"); params.append(f"%{daftar[0]}%")
     if tgl_dari:  where.append("p.tanggal >= %s");             params.append(tgl_dari)
     if tgl_ke:    where.append("p.tanggal <= %s");             params.append(tgl_ke)
     if bulan:     where.append("EXTRACT(MONTH FROM p.tanggal) = %s"); params.append(bulan)
@@ -329,6 +338,709 @@ def lhc_summary():
 
 
 # ── REKAP PENARIKAN & PENGUKURAN per PETAK ────────────────────────────
+@bp_penarikan.route("/rekap-pengukuran/belum-klaim", methods=["GET"])
+@jwt_required()
+def rekap_belum_klaim_export():
+    """Excel daftar batang yang BELUM diklaim, satu baris per batang.
+
+    Bentuk kolomnya sama dengan daftar sudah klaim supaya mudah dibandingkan.
+    Sumbernya data pengukuran, mengikuti filter di tab Rekap Penarikan &
+    Pengukuran (tahun, blok, petak, kelas diameter).
+    """
+    from services.klaim_excel_service import build_xlsx, JUDUL_BELUM
+
+    tahun     = request.args.get("tahun", "")
+    kode_blok = request.args.get("kode_blok", "")
+    petak     = request.args.get("petak", "")
+    diameter  = request.args.get("diameter", "")
+
+    w = ["p.petak IS NOT NULL",
+         "NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu)"]
+    p = []
+    if tahun:
+        w.append("EXTRACT(YEAR FROM p.tanggal_pengukuran) = %s"); p.append(int(tahun))
+    if kode_blok:
+        # nama blok ditulis berbeda-beda, samakan lewat kunci tanpa tanda baca
+        w.append("UPPER(REGEXP_REPLACE(p.kode_blok,'[^A-Za-z0-9]','','g'))"
+                 " = UPPER(REGEXP_REPLACE(%s,'[^A-Za-z0-9]','','g'))")
+        p.append(kode_blok)
+    daftar_petak = [x.strip().upper() for x in str(petak or "").split(",") if x.strip()]
+    if len(daftar_petak) > 1:
+        ph = ",".join(["%s"] * len(daftar_petak))
+        w.append(f"UPPER(TRIM(p.petak)) IN ({ph})")
+        p.extend(daftar_petak)
+    elif daftar_petak:
+        w.append("UPPER(TRIM(p.petak)) LIKE %s")
+        p.append(f"%{daftar_petak[0]}%")
+    kelas = _kelas_dipilih(diameter)
+    if kelas:
+        ph = ",".join(["%s"] * len(kelas))
+        w.append(f"({sql_kelas_expr('p.diameter_rata_cm')}) IN ({ph})")
+        p.extend(kelas)
+
+    # No. Pohon disimpan sebagai teks; diambil angkanya saja agar bisa diurut
+    # dan diformat sebagai bilangan di Excel.
+    rows = query(f"""
+        SELECT p.kode_blok, p.petak, p.id_barcode, p.id_kayu, p.jenis,
+               NULLIF(REGEXP_REPLACE(COALESCE(p.no_pohon,''),'[^0-9]','','g'),'')::int AS no_pohon,
+               p.volume_m3::float AS volume_m3, p.keterangan
+        FROM t_lhc_pengukuran p
+        WHERE {' AND '.join(w)}
+        ORDER BY p.kode_blok, p.petak,
+                 NULLIF(REGEXP_REPLACE(COALESCE(p.no_pohon,''),'[^0-9]','','g'),'')::int,
+                 p.id_barcode
+    """, p) or []
+
+    bagian = ["belum klaim pembayaran"]
+    if tahun:        bagian.append("Tahun " + tahun)
+    if kode_blok:    bagian.append("Blok " + kode_blok)
+    if daftar_petak: bagian.append("Petak " + ", ".join(daftar_petak))
+    if kelas:        bagian.append("Diameter " + ", ".join(kelas))
+
+    buf = build_xlsx(rows, " · ".join(bagian), JUDUL_BELUM)
+    tgl = datetime.date.today().strftime("%Y%m%d")
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"PUHH_Belum_Klaim_Penarikan_{tgl}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp_penarikan.route("/tidak-diukur", methods=["GET"])
+@jwt_required()
+def tidak_diukur_list():
+    """Daftar kayu yang ditarik tetapi tidak diukur."""
+    tahun = request.args.get("tahun", "")
+    blok  = request.args.get("kode_blok", "")
+    petak = request.args.get("petak", "")
+
+    w, p = ["1=1"], []
+    if tahun:
+        w.append("EXTRACT(YEAR FROM t.tanggal)=%s"); p.append(int(tahun))
+    if blok:
+        w.append("UPPER(REGEXP_REPLACE(COALESCE(t.kode_blok,''),'[^A-Za-z0-9]','','g'))"
+                 " = UPPER(REGEXP_REPLACE(%s,'[^A-Za-z0-9]','','g'))")
+        p.append(blok)
+    daftar_petak = [x.strip().upper() for x in str(petak or "").split(",") if x.strip()]
+    if len(daftar_petak) > 1:
+        ph = ",".join(["%s"] * len(daftar_petak))
+        w.append(f"UPPER(TRIM(t.id_petak)) IN ({ph})"); p.extend(daftar_petak)
+    elif daftar_petak:
+        w.append("UPPER(TRIM(t.id_petak)) LIKE %s"); p.append(f"%{daftar_petak[0]}%")
+
+    rows = query(f"""
+        SELECT t.id, t.tanggal, t.kode_blok, t.id_petak, t.jenis, t.jumlah,
+               t.keterangan, t.created_by
+        FROM t_tidak_diukur t
+        WHERE {' AND '.join(w)}
+        ORDER BY t.tanggal DESC, t.id DESC
+    """, p) or []
+    tot = query(f"""SELECT COALESCE(SUM(t.jumlah),0)::int n
+                    FROM t_tidak_diukur t WHERE {' AND '.join(w)}""", p, one=True)
+    return jsonify({"data": rows, "total_pohon": tot["n"]})
+
+
+@bp_penarikan.route("/tidak-diukur", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def tidak_diukur_create():
+    d = request.get_json() or {}
+    petak = str(d.get("id_petak") or "").strip().upper()
+    tgl   = (d.get("tanggal") or "").strip()
+    if not petak:
+        return jsonify({"error": "Petak wajib diisi"}), 400
+    if not tgl:
+        return jsonify({"error": "Tanggal wajib diisi"}), 400
+    try:
+        jumlah = int(d.get("jumlah") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Jumlah harus angka"}), 400
+
+    # Blok mengikuti Rencana Operasional petak, sama seperti data penarikan.
+    ren = _rencana_petak(petak, tgl[:4])
+    kode_blok = (d.get("kode_blok") or (ren or {}).get("kode_blok") or "").strip() or None
+
+    from flask_jwt_extended import get_jwt
+    dibuat = get_jwt().get("username") or get_jwt_identity()
+    r = execute_returning("""
+        INSERT INTO t_tidak_diukur
+            (tanggal, kode_blok, id_petak, jenis, jumlah, keterangan, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id
+    """, (tgl, kode_blok, petak,
+          (d.get("jenis") or "").strip() or None, jumlah,
+          (d.get("keterangan") or "").strip() or None, dibuat))
+    return jsonify({"ok": True, "id": r["id"]}), 201
+
+
+@bp_penarikan.route("/tidak-diukur/<int:rid>", methods=["PUT"])
+@jwt_required()
+@role_required("operator")
+def tidak_diukur_update(rid):
+    d = request.get_json() or {}
+    if not query("SELECT 1 FROM t_tidak_diukur WHERE id=%s", (rid,), one=True):
+        return jsonify({"error": "Tidak ditemukan"}), 404
+    sets, vals = [], []
+    for f in ("tanggal", "kode_blok", "id_petak", "jenis", "jumlah", "keterangan"):
+        if f in d:
+            v = d[f]
+            if isinstance(v, str):
+                v = v.strip() or None
+                if f == "id_petak" and v:
+                    v = v.upper()
+            if f == "jumlah":
+                try:
+                    v = int(v or 0)
+                except (TypeError, ValueError):
+                    return jsonify({"error": "Jumlah harus angka"}), 400
+            sets.append(f"{f}=%s"); vals.append(v)
+    if not sets:
+        return jsonify({"error": "Tidak ada perubahan"}), 400
+    sets.append("updated_at=NOW()")
+    execute(f"UPDATE t_tidak_diukur SET {','.join(sets)} WHERE id=%s", vals + [rid])
+    return jsonify({"ok": True})
+
+
+@bp_penarikan.route("/tidak-diukur/<int:rid>", methods=["DELETE"])
+@jwt_required()
+@role_required("operator")
+def tidak_diukur_delete(rid):
+    n = execute("DELETE FROM t_tidak_diukur WHERE id=%s", (rid,))
+    if not n:
+        return jsonify({"error": "Tidak ditemukan"}), 404
+    return jsonify({"ok": True})
+
+
+# Kolom template Kayu Tidak Diukur: (kunci, judul, sifat, contoh)
+_TDK_KOLOM = [
+    ("tanggal",    "Tanggal",          "wajib", "2026-09-05"),
+    ("id_petak",   "Petak",            "wajib", "AAB43A"),
+    ("jenis",      "Jenis",            "opsi",  "Meranti Merah"),
+    ("jumlah",     "Jumlah (Pohon)",   "opsi",  "12"),
+    ("keterangan", "Keterangan",       "opsi",  "Contoh, hapus baris ini"),
+]
+
+
+@bp_penarikan.route("/tidak-diukur/template", methods=["GET"])
+@jwt_required()
+def template_tidak_diukur():
+    """Template Excel untuk unggah Kayu Tidak Diukur."""
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Tidak Diukur"
+
+    f_hdr   = PatternFill("solid", fgColor="0D7A6E")
+    f_wajib = PatternFill("solid", fgColor="E8F8F6")
+    f_opsi  = PatternFill("solid", fgColor="FFF8E7")
+    font_h  = Font(name="DIN Light", bold=True, color="FFFFFF", size=11)
+    font_c  = Font(name="DIN Light", color="6B7280", size=10, italic=True)
+    ctr     = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    thin    = Side(style="thin", color="CBD5E1")
+    brd     = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    for i, (_, label, sifat, contoh) in enumerate(_TDK_KOLOM, 1):
+        c = ws.cell(row=1, column=i, value=label)
+        c.fill, c.font, c.alignment, c.border = f_hdr, font_h, ctr, brd
+        e = ws.cell(row=2, column=i, value=contoh)
+        e.fill = f_wajib if sifat == "wajib" else f_opsi
+        e.font, e.border = font_c, brd
+        ws.column_dimensions[get_column_letter(i)].width = max(14, len(label) + 6)
+    ws.row_dimensions[1].height = 30
+    ws.freeze_panes = "A2"
+
+    # daftar petak & jenis sebagai rujukan pengisian
+    ws2 = wb.create_sheet("Daftar Petak")
+    ws2.column_dimensions["A"].width = 16
+    ws2.column_dimensions["B"].width = 30
+    for i, teks in enumerate(("Petak", "Blok (Rencana Operasional)"), 1):
+        c = ws2.cell(row=1, column=i, value=teks)
+        c.fill, c.font, c.alignment = f_hdr, font_h, ctr
+    petak_rows = query("""
+        SELECT UPPER(TRIM(petak)) AS petak, MIN(kode_blok) AS kode_blok
+        FROM m_rencana_operasional WHERE petak IS NOT NULL
+        GROUP BY UPPER(TRIM(petak)) ORDER BY 1
+    """) or []
+    if not petak_rows:
+        petak_rows = query("""
+            SELECT petak, MIN(kode_blok) AS kode_blok FROM (
+                SELECT UPPER(TRIM(petak)) AS petak, kode_blok
+                FROM t_lhc_pengukuran WHERE petak IS NOT NULL AND TRIM(petak) <> ''
+                UNION
+                SELECT UPPER(TRIM(id_petak)), kode_blok
+                FROM t_lhc WHERE id_petak IS NOT NULL AND TRIM(id_petak) <> ''
+            ) x GROUP BY petak ORDER BY 1
+        """) or []
+    for i, r in enumerate(petak_rows, 2):
+        ws2.cell(row=i, column=1, value=r["petak"])
+        ws2.cell(row=i, column=2, value=r["kode_blok"])
+
+    ws3 = wb.create_sheet("Daftar Jenis")
+    ws3.column_dimensions["A"].width = 30
+    ws3.column_dimensions["B"].width = 18
+    for i, teks in enumerate(("Nama Jenis", "Kelompok"), 1):
+        c = ws3.cell(row=1, column=i, value=teks)
+        c.fill, c.font, c.alignment = f_hdr, font_h, ctr
+    for i, r in enumerate(query("""SELECT nama_jenis, kelompok
+                                   FROM m_jenis_kayu ORDER BY 1""") or [], 2):
+        ws3.cell(row=i, column=1, value=r["nama_jenis"])
+        ws3.cell(row=i, column=2, value=r["kelompok"])
+
+    ws4 = wb.create_sheet("Petunjuk")
+    ws4.column_dimensions["A"].width = 26
+    ws4.column_dimensions["B"].width = 80
+    petunjuk = [
+        ("PETUNJUK PENGISIAN", ""),
+        ("", ""),
+        ("Isi lembar ini", "Kayu yang sudah ditarik tetapi tidak diukur, mis. gerowong,"),
+        ("", "banir, bengkok, patah, atau gubal."),
+        ("Baris contoh", "Baris ke-2 hanya contoh. Hapus atau timpa sebelum diunggah."),
+        ("Kolom wajib", "Tanggal dan Petak. Baris tanpa keduanya dilewati."),
+        ("Petak", "Lihat lembar 'Daftar Petak'. Huruf besar/kecil tidak masalah."),
+        ("Blok", "Tidak perlu diisi. Diambil dari Rencana Operasional petak."),
+        ("Tanggal", "Format YYYY-MM-DD, mis. 2026-09-05. Boleh juga tanggal Excel."),
+        ("Jenis", "Lihat lembar 'Daftar Jenis'. Boleh dikosongkan."),
+        ("Jumlah", "Jumlah pohon, angka bulat. Kosong dianggap 0."),
+        ("Data yang sudah ada", "Baris dengan Tanggal + Petak + Jenis yang sama akan DIPERBARUI,"),
+        ("", "bukan digandakan."),
+        ("Pengaruh ke rekap", "Angkanya mengisi kolom TIDAK DIUKUR dan mengurangi Balance pada"),
+        ("", "Rekapitulasi Penarikan & Pengukuran."),
+    ]
+    for i, (a, b) in enumerate(petunjuk, 1):
+        ca = ws4.cell(row=i, column=1, value=a)
+        ca.font = Font(name="DIN Light", bold=True, size=11 if i == 1 else 10)
+        ws4.cell(row=i, column=2, value=b).font = Font(name="DIN Light", size=10)
+
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name="PUHH_Template_Kayu_Tidak_Diukur.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp_penarikan.route("/tidak-diukur/upload", methods=["POST"])
+@jwt_required()
+@role_required("operator")
+def upload_tidak_diukur():
+    """Unggah Kayu Tidak Diukur dari Excel.
+
+    Blok diambil dari Rencana Operasional petak. Baris dengan Tanggal + Petak +
+    Jenis yang sama diperbarui, bukan digandakan.
+    """
+    import datetime as _dt
+    import openpyxl
+
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "File belum dipilih"}), 400
+    try:
+        wb = openpyxl.load_workbook(f, data_only=True)
+    except Exception:
+        return jsonify({"error": "File tidak bisa dibaca. Pastikan berformat .xlsx"}), 400
+
+    ws = wb["Tidak Diukur"] if "Tidak Diukur" in wb.sheetnames else wb.active
+
+    judul = {}
+    for i, sel in enumerate(ws[1], 1):
+        teks = str(sel.value or "").strip().lower()
+        for k, label, _, _ in _TDK_KOLOM:
+            if teks == label.lower() or teks == k:
+                judul[k] = i
+    kurang = [l for k, l, sifat, _ in _TDK_KOLOM if sifat == "wajib" and k not in judul]
+    if kurang:
+        return jsonify({"error": "Kolom wajib tidak ditemukan: " + ", ".join(kurang)}), 400
+
+    def _ambil(row, k):
+        i = judul.get(k)
+        return row[i - 1].value if i and i <= len(row) else None
+
+    def _tgl(v):
+        """Terima tanggal Excel maupun teks YYYY-MM-DD / DD-MM-YYYY."""
+        if v in (None, ""):
+            return None
+        if isinstance(v, (_dt.datetime, _dt.date)):
+            return v.strftime("%Y-%m-%d")
+        t = str(v).strip()[:10]
+        for pola in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d"):
+            try:
+                return _dt.datetime.strptime(t, pola).strftime("%Y-%m-%d")
+            except ValueError:
+                continue
+        return None
+
+    def _int(v):
+        try: return int(float(v)) if v not in (None, "") else 0
+        except (TypeError, ValueError): return 0
+
+    from flask_jwt_extended import get_jwt
+    created_by = get_jwt().get("username") or get_jwt_identity()
+
+    baru = diperbarui = dilewati = 0
+    galat = []
+    for no, row in enumerate(ws.iter_rows(min_row=2), start=2):
+        petak = str(_ambil(row, "id_petak") or "").strip().upper()
+        tgl   = _tgl(_ambil(row, "tanggal"))
+        if not petak or not tgl:
+            dilewati += 1
+            continue
+        ket = str(_ambil(row, "keterangan") or "").strip()
+        if petak == "AAB43A" and ket == "Contoh, hapus baris ini":
+            dilewati += 1
+            continue
+
+        jenis = str(_ambil(row, "jenis") or "").strip() or None
+        # Blok mengikuti Rencana Operasional petak; bila belum terdaftar, baris
+        # tetap disimpan tanpa blok supaya catatan lapangan tidak hilang.
+        kode_blok = (_rencana_petak(petak, tgl[:4]) or {}).get("kode_blok")
+        jumlah = _int(_ambil(row, "jumlah"))
+        try:
+            ada = query("""SELECT id FROM t_tidak_diukur
+                           WHERE UPPER(TRIM(id_petak))=%s AND tanggal=%s
+                             AND COALESCE(UPPER(TRIM(jenis)),'')=COALESCE(UPPER(TRIM(%s)),'')""",
+                        (petak, tgl, jenis), one=True)
+            if ada:
+                execute("""UPDATE t_tidak_diukur
+                           SET kode_blok=%s, jenis=%s, jumlah=%s, keterangan=%s,
+                               updated_at=NOW()
+                           WHERE id=%s""",
+                        (kode_blok, jenis, jumlah, ket or None, ada["id"]))
+                diperbarui += 1
+            else:
+                execute("""INSERT INTO t_tidak_diukur
+                           (tanggal, kode_blok, id_petak, jenis, jumlah, keterangan, created_by)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                        (tgl, kode_blok, petak, jenis, jumlah, ket or None, created_by))
+                baru += 1
+        except Exception as e:
+            dilewati += 1
+            if len(galat) < 10:
+                galat.append(f"Baris {no}: {type(e).__name__}")
+
+    return jsonify({"ok": True, "baru": baru, "diperbarui": diperbarui,
+                    "dilewati": dilewati, "galat": galat})
+
+
+def _ambil_neraca(kode_blok="", tahun="", petak=""):
+    """Neraca per petak: rencana vs LHC vs penarikan vs pengukuran vs tidak diukur.
+
+    Aturan pencocokan:
+      * Petak yang dipakai SELALU petak pada data pengukuran.
+      * LHC dicocokkan lewat ID Barcode (akhiran potongan .NN dibuang), bukan
+        lewat kode petak, karena LHC tidak memakai anak petak.
+      * Jumlah pohon & volume rencana diambil dari Rencana Operasional yang
+        sudah memuat anak petak.
+    """
+    w_uk, p_uk = ["p.petak IS NOT NULL", "TRIM(p.petak) <> ''"], []
+    w_tr, p_tr = ["t.id_petak IS NOT NULL"], []
+    w_td, p_td = ["1=1"], []
+    w_rn, p_rn = ["r.petak IS NOT NULL"], []
+
+    if tahun:
+        w_uk.append("EXTRACT(YEAR FROM p.tanggal_pengukuran) = %s"); p_uk.append(int(tahun))
+        w_tr.append("EXTRACT(YEAR FROM t.tanggal) = %s");            p_tr.append(int(tahun))
+        w_td.append("EXTRACT(YEAR FROM t.tanggal) = %s");            p_td.append(int(tahun))
+        w_rn.append("r.tahun = %s");                                 p_rn.append(int(tahun))
+    daftar = [x.strip().upper() for x in str(petak or "").split(",") if x.strip()]
+    if daftar:
+        ph = ",".join(["%s"] * len(daftar))
+        w_uk.append("UPPER(TRIM(p.petak)) IN (" + ph + ")");    p_uk.extend(daftar)
+        w_tr.append("UPPER(TRIM(t.id_petak)) IN (" + ph + ")"); p_tr.extend(daftar)
+
+    w_luar, p_luar = "", []
+    if kode_blok:
+        w_luar = ("WHERE UPPER(REGEXP_REPLACE(COALESCE(uk.kode_blok, tr.kode_blok),"
+                  "'[^A-Za-z0-9]','','g'))"
+                  " = UPPER(REGEXP_REPLACE(%s,'[^A-Za-z0-9]','','g'))")
+        p_luar.append(kode_blok)
+
+    rows = query(f"""
+        WITH uk AS (
+            SELECT UPPER(TRIM(p.petak))   AS petak_key,
+                   MAX(TRIM(p.petak))     AS petak,
+                   MAX(p.kode_blok)       AS kode_blok,
+                   COUNT(*)::int          AS ukur_batang,
+                   COUNT(DISTINCT REGEXP_REPLACE(p.id_barcode,'[.][0-9]+$',''))::int
+                                          AS ukur_pohon,
+                   COUNT(*) FILTER (WHERE p.id_barcode ~ '[.][0-9]+$')::int AS potongan,
+                   ROUND(SUM(p.volume_m3)::numeric,2)::float AS ukur_vol,
+                   COUNT(*) FILTER (
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k
+                                     WHERE k.id_kayu = p.id_lhp_kayu))::int AS klaim_batang,
+                   ROUND(COALESCE(SUM(p.volume_m3) FILTER (
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k
+                                     WHERE k.id_kayu = p.id_lhp_kayu)),0)::numeric,2)::float
+                                          AS klaim_vol
+            FROM t_lhc_pengukuran p
+            WHERE {' AND '.join(w_uk)}
+            GROUP BY 1
+        ),
+        lhcx AS (
+            -- Satu baris per pohon terukur supaya volume LHC tidak berlipat
+            -- untuk pohon yang dibucking menjadi beberapa batang.
+            SELECT pb.petak_key,
+                   COUNT(*) FILTER (WHERE l.id_barcode IS NOT NULL)::int AS lhc_pohon,
+                   ROUND(COALESCE(SUM(l.volume_m3),0)::numeric,2)::float AS lhc_vol,
+                   COUNT(*) FILTER (WHERE l.id_barcode IS NULL)::int     AS tanpa_lhc
+            FROM (
+                SELECT DISTINCT UPPER(TRIM(p.petak)) AS petak_key,
+                       REGEXP_REPLACE(p.id_barcode,'[.][0-9]+$','') AS base
+                FROM t_lhc_pengukuran p
+                WHERE {' AND '.join(w_uk)}
+            ) pb
+            LEFT JOIN t_lhc l ON l.id_barcode = pb.base
+            GROUP BY 1
+        ),
+        ren AS (
+            SELECT UPPER(TRIM(r.petak))  AS petak_key,
+                   SUM(r.pohon)::int     AS ren_pohon,
+                   ROUND(COALESCE(SUM(r.volume_m3),0)::numeric,2)::float AS ren_vol,
+                   ROUND(COALESCE(SUM(r.luas_ha),0)::numeric,2)::float   AS luas_ha
+            FROM m_rencana_operasional r
+            WHERE {' AND '.join(w_rn)}
+            GROUP BY 1
+        ),
+        tr AS (
+            SELECT UPPER(TRIM(t.id_petak)) AS petak_key,
+                   MAX(TRIM(t.id_petak))   AS petak_tarik,
+                   MAX(t.kode_blok)        AS kode_blok,
+                   SUM(t.jumlah_pohon)::int    AS tarik_pohon,
+                   SUM(t.jumlah_tebangan)::int AS tebang_pohon
+            FROM t_penarikan_kayu t
+            WHERE {' AND '.join(w_tr)}
+            GROUP BY 1
+        ),
+        tdk AS (
+            SELECT UPPER(TRIM(t.id_petak)) AS petak_key,
+                   SUM(t.jumlah)::int      AS tdk_pohon
+            FROM t_tidak_diukur t
+            WHERE {' AND '.join(w_td)}
+            GROUP BY 1
+        )
+        SELECT COALESCE(uk.kode_blok, tr.kode_blok)     AS kode_blok,
+               COALESCE(uk.petak, tr.petak_tarik)       AS petak,
+               ren.luas_ha, ren.ren_pohon, ren.ren_vol,
+               COALESCE(lhcx.lhc_pohon,0)               AS lhc_pohon,
+               COALESCE(lhcx.lhc_vol,0)::float          AS lhc_vol,
+               COALESCE(lhcx.tanpa_lhc,0)               AS tanpa_lhc,
+               tr.tebang_pohon, tr.tarik_pohon,
+               COALESCE(uk.ukur_batang,0)               AS ukur_batang,
+               COALESCE(uk.ukur_pohon,0)                AS ukur_pohon,
+               COALESCE(uk.potongan,0)                  AS potongan,
+               COALESCE(uk.ukur_vol,0)::float           AS ukur_vol,
+               COALESCE(tdk.tdk_pohon,0)                AS tdk_pohon,
+               COALESCE(uk.klaim_batang,0)              AS klaim_batang,
+               COALESCE(uk.klaim_vol,0)::float          AS klaim_vol,
+               (COALESCE(uk.ukur_batang,0) - COALESCE(uk.klaim_batang,0)) AS belum_batang,
+               ROUND((COALESCE(uk.ukur_vol,0) - COALESCE(uk.klaim_vol,0))::numeric,2)::float
+                                                        AS belum_vol
+        FROM uk
+        FULL OUTER JOIN tr   ON tr.petak_key   = uk.petak_key
+        LEFT JOIN lhcx       ON lhcx.petak_key = uk.petak_key
+        LEFT JOIN ren        ON ren.petak_key  = COALESCE(uk.petak_key, tr.petak_key)
+        LEFT JOIN tdk        ON tdk.petak_key  = COALESCE(uk.petak_key, tr.petak_key)
+        {w_luar}
+        ORDER BY 1, 2
+    """, p_uk + p_uk + p_rn + p_tr + p_td + p_luar) or []
+
+    for r in rows:
+        _nilai_selisih(r)
+
+    kunci = ("luas_ha", "ren_pohon", "ren_vol", "lhc_pohon", "lhc_vol",
+             "tebang_pohon", "tarik_pohon", "ukur_batang", "ukur_pohon",
+             "potongan", "ukur_vol", "tdk_pohon", "klaim_batang",
+             "klaim_vol", "belum_batang", "belum_vol")
+    total = {k: round(sum(r[k] or 0 for r in rows), 2) for k in kunci}
+    total["petak"] = len(rows)
+    return {"rows": rows, "total": total}
+
+
+def _nilai_selisih(r):
+    """Tambahkan kolom selisih dan rambu status pada satu baris neraca."""
+    tarik = r.get("tarik_pohon")
+    ukur  = r.get("ukur_pohon") or 0
+    tdk   = r.get("tdk_pohon") or 0
+    ren_p = r.get("ren_pohon")
+    ren_v = r.get("ren_vol") or 0
+
+    # Pohon ditarik yang belum berkas sebagai batang terukur maupun sebagai
+    # catatan kayu tidak diukur.
+    r["selisih_lapangan"] = None if tarik is None else tarik - ukur - tdk
+    r["selisih_tebang"]   = (None if tarik is None or r.get("tebang_pohon") is None
+                             else tarik - r["tebang_pohon"])
+    r["selisih_rencana"]  = None if (tarik is None or ren_p is None) else tarik - ren_p
+    r["selisih_ukur_ren"] = None if ren_p is None else ukur - ren_p
+    r["persen_vol"]       = (round((r.get("ukur_vol") or 0) / ren_v * 100, 1)
+                             if ren_v else None)
+
+    if ukur == 0 and not tarik and not tdk:
+        r["status"] = "BELUM MULAI"    # petak belum ditarik maupun diukur
+    elif (r["selisih_rencana"] is not None and r["selisih_rencana"] > 0) or \
+         (r["selisih_ukur_ren"] is not None and r["selisih_ukur_ren"] > 0):
+        r["status"] = "LEBIH"          # melampaui rencana operasional
+    elif ren_p is None:
+        r["status"] = "DATA KURANG"    # rencana operasional petak ini belum ada
+    elif r["selisih_lapangan"] not in (None, 0):
+        r["status"] = "PERIKSA"        # penarikan dan pengukuran belum imbang
+    else:
+        r["status"] = "OK"
+
+
+@bp_penarikan.route("/neraca", methods=["GET"])
+@jwt_required()
+def neraca():
+    """Neraca petak: rencana, LHC, penarikan, pengukuran, tidak diukur, klaim."""
+    return jsonify(_ambil_neraca(request.args.get("kode_blok", ""),
+                                 request.args.get("tahun", ""),
+                                 request.args.get("petak", "")))
+
+
+@bp_penarikan.route("/neraca/download", methods=["GET"])
+@jwt_required()
+def neraca_download():
+    """Excel neraca petak, satu sheet, dengan kolom selisih sebagai rumus."""
+    from services.neraca_excel_service import build_xlsx
+
+    tahun = request.args.get("tahun", "")
+    blok  = request.args.get("kode_blok", "")
+    petak = request.args.get("petak", "")
+    stat  = (request.args.get("status") or "").upper()
+
+    data = _ambil_neraca(blok, tahun, petak)
+    rows = data["rows"]
+    if stat:
+        rows = [r for r in rows if r.get("status") == stat]
+
+    bagian = []
+    if tahun: bagian.append("Tahun " + tahun)
+    if blok:  bagian.append("Blok " + blok)
+    if petak: bagian.append("Petak " + petak)
+    if stat:  bagian.append("Status " + stat)
+
+    buf = build_xlsx(rows, data["total"], " · ".join(bagian))
+    tgl = datetime.date.today().strftime("%Y%m%d")
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"PUHH_Neraca_Petak_{tgl}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+def _filter_blok(kolom, kode_blok):
+    """Klausa pencocokan blok tanpa peduli tanda baca; kembalikan (sql, params)."""
+    if not kode_blok:
+        return "", []
+    return (f"UPPER(REGEXP_REPLACE(COALESCE({kolom},''),'[^A-Za-z0-9]','','g'))"
+            " = UPPER(REGEXP_REPLACE(%s,'[^A-Za-z0-9]','','g'))", [kode_blok])
+
+
+@bp_penarikan.route("/klaim/tracking", methods=["GET"])
+@jwt_required()
+def klaim_tracking():
+    """Pelacakan klaim: per periode, umur kayu belum klaim, dan per kontraktor.
+
+    Sisa belum klaim tiap periode dihitung dari total batang terukur dikurangi
+    klaim kumulatif, sehingga selalu sejalan dengan rekap: yang belum klaim
+    adalah total pengukuran dikurangi yang sudah diklaim.
+    """
+    tahun = request.args.get("tahun", "")
+    blok  = request.args.get("kode_blok", "")
+
+    # ── total batang terukur dalam cakupan filter ──────────────────────
+    w_uk, p_uk = ["1=1"], []
+    if tahun:
+        w_uk.append("EXTRACT(YEAR FROM p.tanggal_pengukuran) = %s"); p_uk.append(int(tahun))
+    kb, pb = _filter_blok("p.kode_blok", blok)
+    if kb:
+        w_uk.append(kb); p_uk.extend(pb)
+    tot = query(f"""SELECT COUNT(*)::int AS batang,
+                           ROUND(COALESCE(SUM(p.volume_m3),0)::numeric,2)::float AS volume
+                    FROM t_lhc_pengukuran p WHERE {' AND '.join(w_uk)}""",
+                p_uk, one=True) or {"batang": 0, "volume": 0}
+
+    # ── klaim per periode ──────────────────────────────────────────────
+    w_k, p_k = ["k.periode_klaim IS NOT NULL"], []
+    if tahun:
+        w_k.append("LEFT(k.periode_klaim,4) = %s"); p_k.append(str(tahun))
+    kb, pb = _filter_blok("k.kode_blok", blok)
+    if kb:
+        w_k.append(kb); p_k.extend(pb)
+
+    periode = query(f"""
+        SELECT k.periode_klaim                                    AS periode,
+               COUNT(*)::int                                      AS batang,
+               ROUND(COALESCE(SUM(k.volume_m3),0)::numeric,2)::float AS volume,
+               COUNT(DISTINCT k.petak)::int                       AS petak,
+               STRING_AGG(DISTINCT NULLIF(TRIM(k.no_tagihan),''), ', ') AS no_tagihan,
+               MIN(k.tanggal_klaim)                               AS tgl_awal,
+               MAX(k.tanggal_klaim)                               AS tgl_akhir
+        FROM t_klaim_penarikan k
+        WHERE {' AND '.join(w_k)}
+        GROUP BY 1 ORDER BY 1
+    """, p_k) or []
+
+    # kumulatif + sisa belum klaim di akhir tiap periode
+    kum_b = kum_v = 0.0
+    for r in periode:
+        kum_b += r["batang"]; kum_v += r["volume"]
+        r["kumulatif_batang"] = int(kum_b)
+        r["kumulatif_volume"] = round(kum_v, 2)
+        r["sisa_batang"]      = int((tot["batang"] or 0) - kum_b)
+        r["sisa_volume"]      = round((tot["volume"] or 0) - kum_v, 2)
+
+    # ── umur kayu yang belum diklaim ───────────────────────────────────
+    umur = query(f"""
+        SELECT CASE
+                 WHEN p.tanggal_pengukuran IS NULL THEN 'Tanpa tanggal'
+                 WHEN NOW()::date - p.tanggal_pengukuran <= 30  THEN '0-30 hari'
+                 WHEN NOW()::date - p.tanggal_pengukuran <= 60  THEN '31-60 hari'
+                 WHEN NOW()::date - p.tanggal_pengukuran <= 90  THEN '61-90 hari'
+                 ELSE 'Lebih dari 90 hari'
+               END                                                AS kelompok,
+               COUNT(*)::int                                      AS batang,
+               ROUND(COALESCE(SUM(p.volume_m3),0)::numeric,2)::float AS volume,
+               MIN(p.tanggal_pengukuran)                          AS tertua
+        FROM t_lhc_pengukuran p
+        WHERE {' AND '.join(w_uk)}
+          AND NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k
+                          WHERE k.id_kayu = p.id_lhp_kayu)
+        GROUP BY 1
+    """, p_uk) or []
+    urut = {"0-30 hari": 1, "31-60 hari": 2, "61-90 hari": 3,
+            "Lebih dari 90 hari": 4, "Tanpa tanggal": 5}
+    umur.sort(key=lambda x: urut.get(x["kelompok"], 9))
+
+    # ── per kontraktor ─────────────────────────────────────────────────
+    kontraktor = query(f"""
+        SELECT COALESCE(NULLIF(TRIM(k.kontraktor),''),'(tanpa kontraktor)') AS kontraktor,
+               COUNT(*)::int                                      AS batang,
+               ROUND(COALESCE(SUM(k.volume_m3),0)::numeric,2)::float AS volume,
+               COUNT(DISTINCT k.periode_klaim)::int                AS periode
+        FROM t_klaim_penarikan k
+        WHERE {' AND '.join(w_k)}
+        GROUP BY 1 ORDER BY 2 DESC
+    """, p_k) or []
+
+    sudah_b = sum(r["batang"] for r in periode)
+    sudah_v = round(sum(r["volume"] for r in periode), 2)
+    return jsonify({
+        "periode": periode,
+        "umur": umur,
+        "kontraktor": kontraktor,
+        "total": {
+            "ukur_batang":  tot["batang"],
+            "ukur_volume":  tot["volume"],
+            "klaim_batang": sudah_b,
+            "klaim_volume": sudah_v,
+            "belum_batang": (tot["batang"] or 0) - sudah_b,
+            "belum_volume": round((tot["volume"] or 0) - sudah_v, 2),
+        },
+    })
+
+
+@bp_penarikan.route("/kelas-diameter", methods=["GET"])
+@jwt_required()
+def kelas_diameter():
+    """Daftar kelas diameter, satu sumber dengan utils.diameter."""
+    return jsonify(list(KELAS_ORDER))
+
+
 @bp_penarikan.route("/petak-rencana", methods=["GET"])
 @jwt_required()
 def petak_rencana():
@@ -438,7 +1150,7 @@ def rencana_petak():
     return jsonify({"ada": True, **r})
 
 
-def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
+def _ambil_rekap(kode_blok="", tahun="", petak="", klaim="", diameter=""):
     """Rekapitulasi Penarikan & Pengukuran Kayu Bulat per petak.
 
     Kolom mengikuti berkas lapangan "Penarikan dan Pengukuran":
@@ -447,8 +1159,14 @@ def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
 
     Balance = Penarikan - (Batang ukur - Bucking) - Tidak Diukur, karena satu
     pohon yang dibucking tercatat sebagai beberapa batang saat pengukuran.
-    Petak yang penarikannya belum diinput tampil dengan kolom penarikan &
-    balance kosong (bukan nol), supaya jelas datanya memang belum ada.
+
+    Kolom klaim dipecah menjadi Sudah dan Belum, keduanya dihitung dari baris
+    pengukuran yang sama sehingga jumlahnya selalu sama dengan total pengukuran.
+    Bila tampilan disaring menurut status klaim, Laporan Penarikan dikurangi
+    bagian yang tidak ikut tampil supaya Balance tetap sebanding.
+    Kolom penarikan dibiarkan kosong bila datanya belum diinput, tetapi balance
+    tetap dihitung (penarikan dianggap 0) supaya angkanya sama persis dengan
+    rumus =C-(D-F)-G pada file Excel.
 
     "Tidak Diukur" belum punya tempat penyimpanan sendiri, jadi selalu kosong
     sampai kolomnya disediakan.
@@ -458,6 +1176,29 @@ def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
         w_uk.append("p.kode_blok = %s"); p_uk.append(kode_blok)
     if tahun:
         w_uk.append("EXTRACT(YEAR FROM p.tanggal_pengukuran) = %s"); p_uk.append(int(tahun))
+
+    # Syarat dasar: hanya cakupan blok & tahun, TANPA filter kelas diameter dan
+    # status klaim. Dipakai CTE `kls` sebagai pembanding "seluruh isi petak",
+    # sehingga bisa diketahui berapa pohon yang tidak ikut tampil.
+    w_uk_all, p_uk_all = list(w_uk), list(p_uk)
+
+    # Kelas diameter menyaring baris pengukuran; bucking ikut menyesuaikan
+    # karena dihitung dari baris yang sama.
+    kelas = _kelas_dipilih(diameter)
+    # Dipakai dua kali: menyaring baris pengukuran (w_uk) dan menandai baris
+    # pada CTE `kls` supaya kolom Sudah/Belum ikut kelas yang dipilih.
+    cond_dia, p_dia = "TRUE", []
+    if kelas:
+        ph = ",".join(["%s"] * len(kelas))
+        cond_dia = f"({sql_kelas_expr('p.diameter_rata_cm')}) IN ({ph})"
+        p_dia = list(kelas)
+        w_uk.append(cond_dia)
+        p_uk.extend(kelas)
+
+    # Filter tahun berlaku juga untuk catatan kayu tidak diukur.
+    w_td, p_td = ["1=1"], []
+    if tahun:
+        w_td.append("EXTRACT(YEAR FROM t.tanggal) = %s"); p_td.append(int(tahun))
 
     w_tr, p_tr = ["t.id_petak IS NOT NULL"], []
     if tahun:
@@ -479,9 +1220,18 @@ def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
         syarat.append("UPPER(COALESCE(uk.petak, tr.petak_tarik, lhc.petak_lhc))"
                       " LIKE UPPER(%s)")
         p_luar.append(f"%{daftar_petak[0]}%")
-    if str(klaim or "").lower() in ("sudah", "belum"):
-        pembanding = ">" if klaim.lower() == "sudah" else "="
-        syarat.append(f"COALESCE(klm.klaim_batang, 0) {pembanding} 0")
+    # Filter klaim menyaring BARIS PENGUKURAN, bukan sekadar petaknya, supaya
+    # Batang/Volume/Bucking yang tampil hanya yang sesuai status klaim.
+    kl = str(klaim or "").lower()
+    sudah_diklaim = ("EXISTS (SELECT 1 FROM t_klaim_penarikan k"
+                     " WHERE k.id_kayu = p.id_lhp_kayu)")
+    if kl == "sudah":
+        w_uk.append(sudah_diklaim)
+    elif kl == "belum":
+        w_uk.append("NOT " + sudah_diklaim)
+    if kl in ("sudah", "belum") or kelas:
+        # hanya petak yang masih punya batang dalam cakupan filter
+        syarat.append("uk.petak_key IS NOT NULL")
     if kode_blok:
         syarat.append("UPPER(REGEXP_REPLACE(COALESCE(uk.kode_blok, tr.kode_blok_tarik,"
                       " lhc.kode_blok_lhc),'[^A-Za-z0-9]','','g'))"
@@ -492,6 +1242,19 @@ def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
 
     # Petak dicocokkan lewat kode petak yang dinormalkan; nama blok pada
     # t_penarikan_kayu belum tentu sama persis dengan di pengukuran.
+    # Bila difilter, tiap baris memang hanya memuat batang berstatus itu.
+    ekspr_status = ("'SUDAH'::text" if kl == "sudah"
+                    else "'BELUM'::text" if kl == "belum"
+                    else "CASE WHEN COALESCE(uk.klaim_batang,0) > 0"
+                         " THEN 'SUDAH' ELSE 'BELUM' END")
+
+    # Laporan Penarikan SELALU utuh, tidak pernah dikurangi mengikuti filter:
+    # angkanya catatan lapangan per petak dan tidak punya rincian kelas diameter
+    # maupun status klaim. Yang sudah ditagihkan dan sisanya dibaca dari kolom
+    # klaim di sebelahnya, begitu pula pada sisi pengukuran.
+    ekspr_tarik = "tr.tarik_pohon"
+
+
     rows = query(f"""
         WITH uk AS (
             -- Bucking dihitung dari data pengukuran itu sendiri: barcode potongan
@@ -500,8 +1263,20 @@ def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
                    MAX(p.kode_blok)              AS kode_blok,
                    MAX(TRIM(p.petak))            AS petak,
                    COUNT(*)::int                 AS ukur_batang,
+                   -- Satu pohon yang dibucking muncul sebagai beberapa baris
+                   -- berakhiran .NN. Pohon setara = barcode induk yang unik,
+                   -- bukan (batang - potongan) yang menghitungnya terlalu sedikit.
+                   COUNT(DISTINCT REGEXP_REPLACE(p.id_barcode,'[.][0-9]+$',''))::int
+                                                 AS ukur_pohon,
                    ROUND(SUM(p.volume_m3)::numeric, 2)::float AS ukur_volume,
-                   COUNT(*) FILTER (WHERE p.id_barcode ~ '[.][0-9]+$')::int AS bucking_batang
+                   COUNT(*) FILTER (WHERE p.id_barcode ~ '[.][0-9]+$')::int AS bucking_batang,
+                   COUNT(*) FILTER (
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k
+                                     WHERE k.id_kayu = p.id_lhp_kayu))::int AS klaim_batang,
+                   ROUND(COALESCE(SUM(p.volume_m3) FILTER (
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k
+                                     WHERE k.id_kayu = p.id_lhp_kayu)), 0)::numeric,
+                         2)::float AS klaim_volume
             FROM t_lhc_pengukuran p
             WHERE {' AND '.join(w_uk)}
             GROUP BY 1
@@ -553,37 +1328,84 @@ def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
             FROM t_penarikan_kayu t
             WHERE {' AND '.join(w_tr)}
             GROUP BY 1
+        ),
+        kls AS (
+            -- Sudah & belum klaim per petak. Keduanya TIDAK terpengaruh filter
+            -- status klaim -- supaya angka tagihan tetap utuh -- tetapi tetap
+            -- mengikuti kelas diameter yang dipilih.
+            --
+            -- pohon_semua sengaja dihitung atas seluruh isi petak (tanpa kelas
+            -- diameter) karena dipakai mencari pohon yang TIDAK ikut tampil.
+            SELECT z.petak_key,
+                   COUNT(*) FILTER (WHERE z.dlm AND z.sudah)::int     AS sudah_batang,
+                   ROUND(COALESCE(SUM(z.volume_m3) FILTER (
+                       WHERE z.dlm AND z.sudah),0)::numeric,2)::float AS sudah_volume,
+                   COUNT(*) FILTER (WHERE z.dlm AND NOT z.sudah)::int AS belum_batang,
+                   ROUND(COALESCE(SUM(z.volume_m3) FILTER (
+                       WHERE z.dlm AND NOT z.sudah),0)::numeric,2)::float AS belum_volume,
+                   COUNT(DISTINCT z.base) FILTER (WHERE z.dlm AND z.sudah)::int
+                                                                      AS sudah_pohon,
+                   COUNT(DISTINCT z.base)::int                        AS pohon_semua
+            FROM (
+                SELECT UPPER(TRIM(p.petak))                       AS petak_key,
+                       REGEXP_REPLACE(p.id_barcode,'[.][0-9]+$','') AS base,
+                       p.volume_m3,
+                       {sudah_diklaim}                            AS sudah,
+                       ({cond_dia})                               AS dlm
+                FROM t_lhc_pengukuran p
+                WHERE {' AND '.join(w_uk_all)}
+            ) z
+            GROUP BY 1
+        ),
+        tdk AS (
+            -- Kayu ditarik tetapi tidak diukur, dicatat terpisah per petak.
+            SELECT UPPER(TRIM(t.id_petak)) AS petak_key,
+                   SUM(t.jumlah)::int      AS tidak_diukur_pohon,
+                   STRING_AGG(DISTINCT NULLIF(TRIM(t.keterangan),''), ', ')
+                                           AS tidak_diukur_ket
+            FROM t_tidak_diukur t
+            WHERE {' AND '.join(w_td)}
+            GROUP BY 1
         )
         SELECT
             COALESCE(blok.label,
                      uk.kode_blok, tr.kode_blok_tarik, lhc.kode_blok_lhc) AS kode_blok,
             COALESCE(uk.petak, tr.petak_tarik, lhc.petak_lhc)             AS petak,
-            tr.tarik_pohon,
+            ({ekspr_tarik})::int                       AS tarik_pohon,
             COALESCE(uk.ukur_batang, 0)                AS ukur_batang,
             COALESCE(uk.ukur_volume, 0)::float         AS ukur_volume,
             COALESCE(uk.bucking_batang, 0)             AS bucking_batang,
-            NULL::int                                  AS tidak_diukur_pohon,
-            NULL::text                                 AS tidak_diukur_ket,
-            CASE WHEN tr.tarik_pohon IS NULL THEN NULL
-                 ELSE tr.tarik_pohon
-                      - (COALESCE(uk.ukur_batang,0) - COALESCE(uk.bucking_batang,0))
-            END::int                                   AS balance,
+            COALESCE(tdk.tidak_diukur_pohon, 0)        AS tidak_diukur_pohon,
+            tdk.tidak_diukur_ket,
+            (COALESCE(({ekspr_tarik}),0)
+                - (COALESCE(uk.ukur_batang,0) - COALESCE(uk.bucking_batang,0))
+                - COALESCE(tdk.tidak_diukur_pohon,0))::int  AS balance,
             tr.keterangan,
-            COALESCE(klm.klaim_batang, 0)              AS klaim_batang,
-            COALESCE(klm.klaim_volume, 0)::float       AS klaim_volume,
+            -- Sisi penarikan: berapa POHON yang sudah diklaim dan sisanya.
+            -- Selalu dihitung dari penarikan asli, bukan angka yang sudah
+            -- disesuaikan filter, supaya sisa tagihan tidak ikut menyusut.
+            COALESCE(kls.sudah_pohon, 0)               AS klaim_pohon,
+            CASE WHEN tr.tarik_pohon IS NULL THEN NULL
+                 ELSE tr.tarik_pohon - COALESCE(kls.sudah_pohon,0)
+            END::int                                   AS sisa_pohon,
+            COALESCE(kls.sudah_batang, 0)              AS klaim_batang,
+            COALESCE(kls.sudah_volume, 0)::float       AS klaim_volume,
+            COALESCE(kls.belum_batang, 0)              AS belum_batang,
+            COALESCE(kls.belum_volume, 0)::float       AS belum_volume,
             klm.klaim_terakhir,
-            CASE WHEN COALESCE(klm.klaim_batang,0) > 0 THEN 'SUDAH' ELSE 'BELUM' END
-                                                       AS status_klaim
+            {ekspr_status}                             AS status_klaim
         FROM uk
         FULL OUTER JOIN tr  ON tr.petak_key = uk.petak_key
         FULL OUTER JOIN lhc ON lhc.petak_key = COALESCE(uk.petak_key, tr.petak_key)
         LEFT JOIN klm ON klm.petak_key = COALESCE(uk.petak_key, tr.petak_key, lhc.petak_key)
+        LEFT JOIN kls ON kls.petak_key = COALESCE(uk.petak_key, tr.petak_key, lhc.petak_key)
+        LEFT JOIN tdk ON tdk.petak_key = COALESCE(uk.petak_key, tr.petak_key, lhc.petak_key)
         LEFT JOIN blok ON blok.k = UPPER(REGEXP_REPLACE(
             COALESCE(uk.kode_blok, tr.kode_blok_tarik, lhc.kode_blok_lhc),
             '[^A-Za-z0-9]','','g'))
         {w_luar}
         ORDER BY 1, 2
-    """, p_uk + p_tr + p_luar)
+    """, p_uk + p_tr + p_dia + p_uk_all + p_td + p_luar)
 
     total = {
         "tarik_pohon":   sum(r["tarik_pohon"] or 0 for r in rows),
@@ -594,6 +1416,11 @@ def _ambil_rekap(kode_blok="", tahun="", petak="", klaim=""):
         "balance":       sum(r["balance"] or 0 for r in rows),
     }
     total["klaim_batang"] = sum(r["klaim_batang"] or 0 for r in rows)
+    total["klaim_volume"] = round(sum(r["klaim_volume"] or 0 for r in rows), 2)
+    total["klaim_pohon"]  = sum(r["klaim_pohon"] or 0 for r in rows)
+    total["sisa_pohon"]   = sum(r["sisa_pohon"] or 0 for r in rows)
+    total["belum_batang"] = sum(r["belum_batang"] or 0 for r in rows)
+    total["belum_volume"] = round(sum(r["belum_volume"] or 0 for r in rows), 2)
     total["petak_sudah_klaim"] = sum(1 for r in rows if r["status_klaim"] == "SUDAH")
     total["petak_belum_klaim"] = sum(1 for r in rows if r["status_klaim"] == "BELUM")
     ada_penarikan = any(r["tarik_pohon"] is not None for r in rows)
@@ -606,7 +1433,8 @@ def rekap_pengukuran():
     return jsonify(_ambil_rekap(request.args.get("kode_blok", ""),
                                 request.args.get("tahun", ""),
                                 request.args.get("petak", ""),
-                                request.args.get("klaim", "")))
+                                request.args.get("klaim", ""),
+                                request.args.get("diameter", "")))
 
 
 @bp_penarikan.route("/rekap-pengukuran/download", methods=["GET"])
@@ -618,7 +1446,8 @@ def rekap_pengukuran_download():
     data = _ambil_rekap(request.args.get("kode_blok", ""),
                         request.args.get("tahun", ""),
                         request.args.get("petak", ""),
-                        request.args.get("klaim", ""))
+                        request.args.get("klaim", ""),
+                        request.args.get("diameter", ""))
 
     def _petugas(param, jabatan_bawaan):
         """Petugas penanda tangan; bila tidak dipilih, ambil dari master
@@ -633,9 +1462,21 @@ def rekap_pengukuran_download():
                         WHERE jabatan = %s AND COALESCE(status,'Aktif') <> 'Nonaktif'
                         ORDER BY id LIMIT 1""", (jabatan_bawaan,), one=True)                or {"jabatan": jabatan_bawaan}
 
+    # Filter yang dipakai ikut dicetak supaya berkas tidak salah dibaca
+    bagian = []
+    if request.args.get("tahun"):     bagian.append("Tahun " + request.args["tahun"])
+    if request.args.get("kode_blok"): bagian.append("Blok " + request.args["kode_blok"])
+    if request.args.get("petak"):     bagian.append("Petak " + request.args["petak"])
+    if _kelas_dipilih(request.args.get("diameter", "")):
+        bagian.append("Diameter " + ", ".join(_kelas_dipilih(request.args.get("diameter", ""))))
+    kl = (request.args.get("klaim") or "").lower()
+    if kl == "sudah": bagian.append("hanya yang SUDAH klaim pembayaran")
+    elif kl == "belum": bagian.append("hanya yang BELUM klaim pembayaran")
+
     buf = build_xlsx(data["rows"],
                      _petugas("ttd_dibuat_id", "Staff Produksi"),
-                     _petugas("ttd_diperiksa_id", "Kasie. PUHH & PHH"))
+                     _petugas("ttd_diperiksa_id", "Kasie. PUHH & PHH"),
+                     " · ".join(bagian))
     tgl = datetime.date.today().strftime("%Y%m%d")
     return send_file(io.BytesIO(buf), as_attachment=True,
                      download_name=f"PUHH_Rekap_Penarikan_Pengukuran_{tgl}.xlsx",
@@ -819,6 +1660,41 @@ def klaim_resolve():
     return jsonify({"data": out})
 
 
+def _kelas_dipilih(raw):
+    """'20-29 cm,30-39 cm' -> daftar kelas yang sah saja."""
+    pilih = [x.strip() for x in str(raw or "").split(",") if x.strip()]
+    return [k for k in pilih if k in KELAS_ORDER]
+
+
+def _filter_klaim(blok="", petak="", q="", tgl_dr="", tgl_ke="", diameter=""):
+    """Klausa WHERE daftar klaim, kolomnya beralias "k." (tabel t_klaim_penarikan)."""
+    wheres, params = [], []
+    if blok:
+        wheres.append("k.kode_blok=%s"); params.append(blok)
+    # petak boleh beberapa (dipisah koma), daftarnya dari Rencana Operasional
+    daftar_petak = [x.strip().upper() for x in str(petak or "").split(",") if x.strip()]
+    if len(daftar_petak) > 1:
+        ph = ",".join(["%s"] * len(daftar_petak))
+        wheres.append(f"UPPER(TRIM(k.petak)) IN ({ph})")
+        params.extend(daftar_petak)
+    elif daftar_petak:
+        wheres.append("UPPER(TRIM(k.petak)) LIKE %s")
+        params.append(f"%{daftar_petak[0]}%")
+    if tgl_dr:
+        wheres.append("k.tanggal_klaim>=%s"); params.append(tgl_dr)
+    if tgl_ke:
+        wheres.append("k.tanggal_klaim<=%s"); params.append(tgl_ke)
+    if q:
+        wheres.append("(k.id_kayu ILIKE %s OR k.id_barcode ILIKE %s OR k.jenis ILIKE %s)")
+        params += [f"%{q}%"] * 3
+    kelas = _kelas_dipilih(diameter)
+    if kelas:
+        ph = ",".join(["%s"] * len(kelas))
+        wheres.append(f"({sql_kelas_expr('l.diameter_rata_cm')}) IN ({ph})")
+        params.extend(kelas)
+    return wheres, params
+
+
 @bp_penarikan.route("/klaim", methods=["GET"])
 @jwt_required()
 def klaim_list():
@@ -828,33 +1704,67 @@ def klaim_list():
     q       = request.args.get("q", "").strip()
     tgl_dr  = request.args.get("tgl_dari", "").strip()
     tgl_ke  = request.args.get("tgl_ke", "").strip()
-    wheres, params = [], []
-    if blok:   wheres.append("kode_blok=%s");        params.append(blok)
-    # petak boleh beberapa (dipisah koma), daftarnya diambil dari Rencana Operasional
-    daftar_petak = [x.strip().upper() for x in str(petak or "").split(",") if x.strip()]
-    if len(daftar_petak) > 1:
-        ph = ",".join(["%s"] * len(daftar_petak))
-        wheres.append(f"UPPER(TRIM(petak)) IN ({ph})")
-        params.extend(daftar_petak)
-    elif daftar_petak:
-        wheres.append("UPPER(TRIM(petak)) LIKE %s")
-        params.append(f"%{daftar_petak[0]}%")
-    if tgl_dr: wheres.append("tanggal_klaim>=%s");   params.append(tgl_dr)
-    if tgl_ke: wheres.append("tanggal_klaim<=%s");   params.append(tgl_ke)
-    if q:
-        wheres.append("(id_kayu ILIKE %s OR id_barcode ILIKE %s OR jenis ILIKE %s)")
-        params += [f"%{q}%"]*3
+    wheres, params = _filter_klaim(blok, petak, q, tgl_dr, tgl_ke,
+                                   request.args.get("diameter", ""))
     w = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+    # No. Pohon tidak disimpan di tabel klaim, diambil dari batang LHP-nya.
     rows = query(f"""
-        SELECT id, id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak,
-               kontraktor, volume_m3::float AS volume_m3, tanggal_klaim, keterangan, created_at
-        FROM t_klaim_penarikan {w}
-        ORDER BY tanggal_klaim DESC, id DESC LIMIT 1000
+        SELECT k.id, k.id_kayu, k.id_barcode, k.kelompok_jenis, k.jenis,
+               k.kode_blok, k.petak, k.kontraktor, l.no_pohon,
+               k.volume_m3::float AS volume_m3, k.tanggal_klaim, k.keterangan, k.created_at
+        FROM t_klaim_penarikan k
+        LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu
+        {w}
+        ORDER BY k.tanggal_klaim DESC, k.id DESC LIMIT 1000
     """, params)
     tot = query(f"""SELECT COUNT(*) n,
-                    ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS vol
-                    FROM t_klaim_penarikan {w}""", params, one=True)
+                    ROUND(COALESCE(SUM(k.volume_m3),0)::numeric,4)::float AS vol
+                    FROM t_klaim_penarikan k
+                    LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu {w}""",
+                params, one=True)
     return jsonify({"data": rows, "total": tot["n"], "total_volume": tot["vol"]})
+
+
+@bp_penarikan.route("/klaim/export", methods=["GET"])
+@jwt_required()
+def klaim_export():
+    """Excel daftar kayu yang sudah klaim pembayaran, mengikuti filter di layar."""
+    from services.klaim_excel_service import build_xlsx
+
+    blok   = request.args.get("kode_blok", "")
+    petak  = request.args.get("petak", "")
+    q      = request.args.get("q", "").strip()
+    tgl_dr = request.args.get("tgl_dari", "").strip()
+    tgl_ke = request.args.get("tgl_ke", "").strip()
+
+    diameter = request.args.get("diameter", "")
+    wheres, params = _filter_klaim(blok, petak, q, tgl_dr, tgl_ke, diameter)
+    w = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+
+    rows = query(f"""
+        SELECT k.id_kayu, k.id_barcode, k.kode_blok, k.petak, k.jenis,
+               l.no_pohon, k.volume_m3::float AS volume_m3,
+               k.tanggal_klaim, k.keterangan
+        FROM t_klaim_penarikan k
+        LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu
+        {w}
+        ORDER BY k.kode_blok, k.petak, l.no_pohon, k.id_kayu
+    """, params) or []
+
+    bagian = []
+    if blok:   bagian.append("Blok " + blok)
+    if petak:  bagian.append("Petak " + petak)
+    if tgl_dr or tgl_ke:
+        bagian.append("Tanggal klaim " + (tgl_dr or "…") + " s.d " + (tgl_ke or "…"))
+    if q:      bagian.append("Pencarian '" + q + "'")
+    if _kelas_dipilih(diameter):
+        bagian.append("Diameter " + ", ".join(_kelas_dipilih(diameter)))
+
+    buf = build_xlsx(rows, " · ".join(bagian))
+    tgl = datetime.date.today().strftime("%Y%m%d")
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"PUHH_Klaim_Penarikan_{tgl}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @bp_penarikan.route("/klaim", methods=["POST"])
@@ -869,6 +1779,10 @@ def klaim_create():
         ids = [ids]
     tanggal = (d.get("tanggal_klaim") or "").strip() or str(datetime.date.today())
     keterangan = (d.get("keterangan") or "").strip() or None
+    # Periode dipakai untuk pelacakan bulanan; bila tidak dikirim, diturunkan
+    # dari tanggal klaim. No. tagihan menautkan klaim ke berkas penagihan.
+    periode = (d.get("periode_klaim") or "").strip() or tanggal[:7]
+    no_tagihan = (d.get("no_tagihan") or "").strip() or None
     user = get_jwt_identity()
 
     tersimpan, dilewati = 0, []
@@ -883,12 +1797,13 @@ def klaim_create():
             dilewati.append({"input": i, "alasan": "tidak ditemukan"}); continue
         n = execute("""INSERT INTO t_klaim_penarikan
                        (id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak,
-                        kontraktor, volume_m3, tanggal_klaim, keterangan, created_by)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                        kontraktor, volume_m3, tanggal_klaim, periode_klaim,
+                        no_tagihan, keterangan, created_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        ON CONFLICT (id_kayu) DO NOTHING""",
                     (b["id_kayu"], b["id_barcode"], b["kelompok_jenis"], b["jenis"],
                      b["kode_blok"], b["petak"], b["kontraktor"], b["volume_m3"],
-                     tanggal, keterangan, str(user)))
+                     tanggal, periode, no_tagihan, keterangan, str(user)))
         if n:
             tersimpan += 1
         else:

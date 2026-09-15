@@ -171,7 +171,7 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
     NCOL = 19
     NUM_COLS = set(range(6, 20))
     VOL_COLS = {7, 9, 11, 13, 15, 17, 19}
-    fmt_vol  = '#,##0.0000'
+    fmt_vol  = '#,##0.00'      # volume kayu bulat: 2 desimal
 
     # ── Penandatangan ─────────────────────────────────────────────────
     if ttd_ganisph_id:

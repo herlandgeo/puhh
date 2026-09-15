@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react'
-import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet } from 'lucide-react'
+import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
@@ -87,11 +87,11 @@ export default function PenarikanPage() {
 
   // ── Load petak list ketika blok berubah ───────────────────────────
   useEffect(() => {
-    if (!blok) { setPetakList([]); setPetak(''); return }
-    api.get('/penarikan/petak-list', { params: { kode_blok: blok } })
-      .then(r => setPetakList(r.data || []))
-      .catch(() => {})
-    setPetak('')
+    // Daftar petak dari Rencana Operasional. Tidak memakai t_lhc karena nama
+    // blok antar tabel kerap berbeda tanda baca, sehingga daftarnya jadi kosong.
+    api.get('/penarikan/petak-rencana', { params: blok ? { kode_blok: blok } : {} })
+      .then(r => setPetakList((r.data?.rows || []).map(x => x.petak)))
+      .catch(() => setPetakList([]))
   }, [blok])
 
   // ── Load data ──────────────────────────────────────────────────────
@@ -116,7 +116,6 @@ export default function PenarikanPage() {
 
   // ── Summary totals ─────────────────────────────────────────────────
   const totalPohon = rows.reduce((a, r) => a + (r.jumlah_pohon || 0), 0)
-  const totalVol   = rows.reduce((a, r) => a + parseFloat(r.volume_m3 || 0), 0)
 
   // ── Delete ─────────────────────────────────────────────────────────
   const handleDelete = async (r) => {
@@ -191,7 +190,9 @@ export default function PenarikanPage() {
       {/* Tab switcher */}
       <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
         {[["data","Data Penarikan",Tractor],['rekap','Rekap Penarikan & Pengukuran',FileSpreadsheet],
-          ['klaim','Klaim Pembayaran',Wallet]].map(([k,l,Icon]) => (
+          ['neraca','Neraca & Selisih',Scale],
+          ['klaim','Klaim Pembayaran',Wallet],
+          ['tracking','Tracking Klaim',TrendingUp]].map(([k,l,Icon]) => (
           <button key={k} onClick={() => setTab(k)}
             className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
             style={{ background: tab===k?'var(--c-surface)':'transparent',
@@ -203,6 +204,8 @@ export default function PenarikanPage() {
       </div>
 
       {tab === 'rekap' && <RekapPenarikanPengukuran blokList={blokList} />}
+      {tab === 'neraca' && <NeracaPetak blokList={blokList} />}
+      {tab === 'tracking' && <TrackingKlaim blokList={blokList} />}
       {tab === 'klaim' && <KlaimPenarikan canEdit={canEdit} blokList={blokList} confirm={confirm} />}
 
       {tab === 'data' && <>
@@ -235,12 +238,12 @@ export default function PenarikanPage() {
           </div>
           <div>
             <label className="text-xs text-[var(--c-text2)] block mb-1">Petak</label>
-            <select className="input text-sm" style={{ width: 120 }}
-              value={petak} onChange={e => setPetak(e.target.value)}
-              disabled={!blok}>
-              <option value="">Semua Petak</option>
-              {petakList.map(p => <option key={p.id_petak}>{p.id_petak}</option>)}
-            </select>
+            <input className="input text-sm" style={{ width: 140 }} list="filter-petak-tarik"
+              placeholder="Semua Petak"
+              value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
+            <datalist id="filter-petak-tarik">
+              {petakList.map(p => <option key={p} value={p} />)}
+            </datalist>
           </div>
           <div>
             <label className="text-xs text-[var(--c-text2)] block mb-1">Tgl. Dari</label>
@@ -256,11 +259,10 @@ export default function PenarikanPage() {
       </div>
 
       {/* Summary */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         {[
           { label: 'Total Record', val: total, color: 'var(--c-accent)' },
           { label: 'Total Pohon',  val: fmtInt(totalPohon), color: 'var(--c-blue)' },
-          { label: 'Total Volume (m³)', val: fmtN2(totalVol), color: '#22c55e' },
         ].map(s => (
           <div key={s.label} className="card p-3 text-center">
             <div className="text-xs text-[var(--c-text2)]">{s.label}</div>
@@ -283,7 +285,6 @@ export default function PenarikanPage() {
                 <th>Tgl. Penarikan</th>
                 <th className="num">Penarikan</th>
                 <th className="num">Luas (ha)</th>
-                <th className="num">Volume (m³)</th>
                 <th>No. BAP</th>
                 <th>Kontraktor</th>
                 <th>Keterangan</th>
@@ -312,9 +313,6 @@ export default function PenarikanPage() {
                       <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
                       <td className="num font-mono font-semibold">{r.jumlah_pohon ?? '-'}</td>
                       <td className="num font-mono">{r.luas_ha ? fmtN2(r.luas_ha) : '-'}</td>
-                      <td className="num font-mono font-bold" style={{ color: '#22c55e' }}>
-                        {r.volume_m3 ? fmtN2(r.volume_m3) : '-'}
-                      </td>
                       <td className="font-mono text-xs">{r.no_bap || '-'}</td>
                       <td className="text-xs">{r.nama_kontraktor || '-'}</td>
                       <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
@@ -339,14 +337,12 @@ export default function PenarikanPage() {
                     </tr>
                   ))}
                   <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
-                    <td colSpan={5} className="text-xs text-right text-[var(--c-text2)]">Total</td>
+                    {/* 6 kolom pertama sampai Tgl. Penarikan, lalu kolom Penarikan */}
+                    <td colSpan={6} className="text-xs text-right text-[var(--c-text2)]">Total</td>
                     <td className="num font-mono font-bold" style={{ color: 'var(--c-blue)' }}>
                       {fmtInt(totalPohon)}
                     </td>
-                    <td className="num font-mono font-bold" style={{ color: '#22c55e' }}>
-                      {fmtN2(totalVol)}
-                    </td>
-                    <td colSpan={4}></td>
+                    <td colSpan={5}></td>
                   </tr>
                 </>
               )}
@@ -354,6 +350,7 @@ export default function PenarikanPage() {
           </table>
         </div>
       </div>
+      <PanelTidakDiukur canEdit={canEdit} confirm={confirm} />
       </>}
 
       {showForm && (
@@ -376,6 +373,648 @@ export default function PenarikanPage() {
 // ════════════════════════════════════════════════════════
 // KLAIM PEMBAYARAN PENARIKAN (per batang kayu)
 // ════════════════════════════════════════════════════════
+// ── Tracking Klaim ─────────────────────────────────────────────────────────
+// Klaim per periode (YYYY-MM) beserta sisa kayu yang belum diklaim, umur kayu
+// belum klaim, dan rekap per kontraktor.
+//
+// Sisa belum klaim dihitung dari total batang terukur dikurangi klaim
+// kumulatif, jadi selalu sejalan dengan rekap penarikan & pengukuran.
+const WARNA_UMUR = {
+  '0-30 hari':          { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' },
+  '31-60 hari':         { background:'#fef9c3', color:'#a16207', border:'1px solid #fde047' },
+  '61-90 hari':         { background:'#fed7aa', color:'#c2410c', border:'1px solid #fdba74' },
+  'Lebih dari 90 hari': { background:'#fee2e2', color:'#b91c1c', border:'1px solid #fca5a5' },
+  'Tanpa tanggal':      { background:'#e5e7eb', color:'#4b5563', border:'1px solid #d1d5db' },
+}
+
+function TrackingKlaim({ blokList }) {
+  const now = new Date()
+  const [tahun, setTahun]     = useState(now.getFullYear())
+  const [blok, setBlok]       = useState('')
+  const [data, setData]       = useState(null)
+  const [loading, setLoading] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const r = await api.get('/penarikan/klaim/tracking',
+        { params: { tahun, kode_blok: blok } })
+      setData(r.data)
+    } catch { toast.error('Gagal memuat tracking klaim') }
+    finally { setLoading(false) }
+  }, [tahun, blok])
+  useEffect(() => { load() }, [load])
+
+  const t = data?.total
+  const persen = t && t.ukur_batang ? (t.klaim_batang / t.ukur_batang * 100) : 0
+
+  const grs   = '1px solid var(--c-border)'
+  const th    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+                  textAlign: 'center', background: 'var(--c-surface2)',
+                  color: 'var(--c-text2)', whiteSpace: 'nowrap' }
+  const td    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
+  const tdNum = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+
+  return (
+    <div className="space-y-4">
+      {/* Filter */}
+      <div className="card p-4">
+        <div className="flex flex-wrap gap-3 items-end">
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
+            <select className="input text-sm" style={{ width: 90 }}
+              value={tahun} onChange={e => setTahun(e.target.value)}>
+              {tahunOptions().map(y => <option key={y}>{y}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+            <select className="input text-sm" style={{ width: 220 }}
+              value={blok} onChange={e => setBlok(e.target.value)}>
+              <option value="">Semua Blok</option>
+              {blokList.map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
+            </select>
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      {/* Ringkasan */}
+      {t && (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[
+              { label: 'Total Terukur', val: fmtInt(t.ukur_batang),
+                sub: `${fmtN2(t.ukur_volume)} m³`, color: 'var(--c-accent)' },
+              { label: 'Sudah Klaim', val: fmtInt(t.klaim_batang),
+                sub: `${fmtN2(t.klaim_volume)} m³`, color: '#15803d' },
+              { label: 'Belum Klaim', val: fmtInt(t.belum_batang),
+                sub: `${fmtN2(t.belum_volume)} m³`, color: '#b45309' },
+              { label: 'Tercapai', val: `${fmtN2(persen)}%`,
+                sub: 'dari batang terukur', color: 'var(--c-blue)' },
+            ].map(s => (
+              <div key={s.label} className="card p-3 text-center">
+                <div className="text-xs text-[var(--c-text2)]">{s.label}</div>
+                <div className="font-mono font-bold text-xl mt-1" style={{ color: s.color }}>{s.val}</div>
+                <div className="text-xs text-[var(--c-text3)] mt-0.5">{s.sub}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="card p-3">
+            <div className="h-3 rounded-full overflow-hidden" style={{ background:'var(--c-surface2)' }}>
+              <div style={{ width: `${Math.min(persen, 100)}%`, height: '100%',
+                            background:'#15803d', transition:'width .3s' }} />
+            </div>
+            <div className="text-xs text-[var(--c-text2)] mt-1.5 text-center">
+              {fmtInt(t.klaim_batang)} dari {fmtInt(t.ukur_batang)} batang sudah diklaim ·
+              sisa {fmtInt(t.belum_batang)} batang ({fmtN2(t.belum_volume)} m³)
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Per periode */}
+      <div className="card overflow-hidden">
+        <div className="px-4 py-2.5 font-bold text-sm"
+          style={{ borderBottom: grs, background:'var(--c-surface2)' }}>
+          Klaim per Periode
+        </div>
+        <div className="overflow-x-auto">
+          <table style={{ borderCollapse:'collapse', width:'100%' }}>
+            <thead><tr>
+              <th style={th}>PERIODE</th>
+              <th style={th}>BATANG</th>
+              <th style={th}>VOLUME (m³)</th>
+              <th style={th}>PETAK</th>
+              <th style={th}>KUMULATIF<br/>BATANG</th>
+              <th style={th}>KUMULATIF<br/>VOLUME</th>
+              <th style={th}>SISA BELUM<br/>KLAIM (Btg)</th>
+              <th style={th}>SISA BELUM<br/>KLAIM (m³)</th>
+              <th style={{ ...th, textAlign:'left' }}>NO. TAGIHAN</th>
+            </tr></thead>
+            <tbody>
+              {!data?.periode?.length ? (
+                <tr><td colSpan={9} style={{ ...td, textAlign:'center', padding:24,
+                  color:'var(--c-text2)' }}>Belum ada klaim pada tahun ini.</td></tr>
+              ) : data.periode.map((p, i) => (
+                <tr key={p.periode} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
+                  <td style={{ ...td, fontWeight:600 }}>{p.periode}</td>
+                  <td style={tdNum}>{fmtInt(p.batang)}</td>
+                  <td style={{ ...tdNum, color:'var(--c-accent)' }}>{fmtN2(p.volume)}</td>
+                  <td style={tdNum}>{p.petak}</td>
+                  <td style={tdNum}>{fmtInt(p.kumulatif_batang)}</td>
+                  <td style={tdNum}>{fmtN2(p.kumulatif_volume)}</td>
+                  <td style={{ ...tdNum, fontWeight:700, color: p.sisa_batang > 0 ? '#b45309' : '#15803d' }}>
+                    {fmtInt(p.sisa_batang)}
+                  </td>
+                  <td style={{ ...tdNum, fontWeight:700 }}>{fmtN2(p.sisa_volume)}</td>
+                  <td style={{ ...td, fontSize:11, color:'var(--c-text2)' }}>{p.no_tagihan || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-4">
+        {/* Umur kayu belum klaim */}
+        <div className="card overflow-hidden">
+          <div className="px-4 py-2.5 font-bold text-sm"
+            style={{ borderBottom: grs, background:'var(--c-surface2)' }}>
+            Umur Kayu Belum Klaim
+            <span className="text-xs font-normal text-[var(--c-text2)]">
+              {' · '}sejak tanggal pengukuran
+            </span>
+          </div>
+          <table style={{ borderCollapse:'collapse', width:'100%' }}>
+            <thead><tr>
+              <th style={{ ...th, textAlign:'left' }}>KELOMPOK</th>
+              <th style={th}>BATANG</th>
+              <th style={th}>VOLUME (m³)</th>
+              <th style={th}>TERTUA</th>
+            </tr></thead>
+            <tbody>
+              {!data?.umur?.length ? (
+                <tr><td colSpan={4} style={{ ...td, textAlign:'center', padding:24,
+                  color:'var(--c-text2)' }}>Semua kayu sudah diklaim.</td></tr>
+              ) : data.umur.map((u, i) => (
+                <tr key={u.kelompok} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
+                  <td style={td}>
+                    <span className="badge text-xs" style={WARNA_UMUR[u.kelompok]}>{u.kelompok}</span>
+                  </td>
+                  <td style={tdNum}>{fmtInt(u.batang)}</td>
+                  <td style={tdNum}>{fmtN2(u.volume)}</td>
+                  <td style={{ ...td, textAlign:'center', fontSize:11 }}>
+                    {u.tertua ? fmtTgl2(u.tertua) : '-'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Per kontraktor */}
+        <div className="card overflow-hidden">
+          <div className="px-4 py-2.5 font-bold text-sm"
+            style={{ borderBottom: grs, background:'var(--c-surface2)' }}>
+            Klaim per Kontraktor
+          </div>
+          <table style={{ borderCollapse:'collapse', width:'100%' }}>
+            <thead><tr>
+              <th style={{ ...th, textAlign:'left' }}>KONTRAKTOR</th>
+              <th style={th}>BATANG</th>
+              <th style={th}>VOLUME (m³)</th>
+              <th style={th}>PERIODE</th>
+            </tr></thead>
+            <tbody>
+              {!data?.kontraktor?.length ? (
+                <tr><td colSpan={4} style={{ ...td, textAlign:'center', padding:24,
+                  color:'var(--c-text2)' }}>Belum ada klaim.</td></tr>
+              ) : data.kontraktor.map((k, i) => (
+                <tr key={k.kontraktor} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
+                  <td style={{ ...td, fontWeight:600 }}>{k.kontraktor}</td>
+                  <td style={tdNum}>{fmtInt(k.batang)}</td>
+                  <td style={{ ...tdNum, color:'var(--c-accent)' }}>{fmtN2(k.volume)}</td>
+                  <td style={{ ...td, textAlign:'center' }}>{k.periode}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Neraca & Selisih ───────────────────────────────────────────────────────
+// Membandingkan Rencana Operasional, LHC, penarikan, pengukuran, dan kayu
+// tidak diukur pada satu baris per petak.
+//
+// Aturan pencocokan: petak selalu memakai petak data pengukuran; LHC dicocokkan
+// lewat ID Barcode (bukan kode petak, karena LHC tanpa anak petak); jumlah
+// pohon & volume rencana dari Rencana Operasional yang sudah beranak petak.
+const WARNA_STATUS = {
+  'OK':          { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' },
+  'PERIKSA':     { background:'#fef3c7', color:'#b45309', border:'1px solid #fcd34d' },
+  'LEBIH':       { background:'#fee2e2', color:'#b91c1c', border:'1px solid #fca5a5' },
+  'DATA KURANG': { background:'#e5e7eb', color:'#4b5563', border:'1px solid #d1d5db' },
+  'BELUM MULAI': { background:'#e0f2fe', color:'#0369a1', border:'1px solid #7dd3fc' },
+}
+
+function NeracaPetak({ blokList }) {
+  const now = new Date()
+  const [tahun, setTahun]     = useState(now.getFullYear())
+  const [blok, setBlok]       = useState('')
+  const [petak, setPetak]     = useState('')
+  const [status, setStatus]   = useState('')
+  const [rows, setRows]       = useState([])
+  const [total, setTotal]     = useState(null)
+  const [loading, setLoading] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/penarikan/neraca',
+        { params: { tahun, kode_blok: blok, petak } })
+      setRows(data.rows || []); setTotal(data.total || null)
+    } catch { toast.error('Gagal memuat neraca') }
+    finally { setLoading(false) }
+  }, [tahun, blok, petak])
+  useEffect(() => { load() }, [load])
+
+  const unduh = async () => {
+    try {
+      const res = await api.get('/penarikan/neraca/download',
+        { params: { tahun, kode_blok: blok, petak, status }, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `PUHH_Neraca_Petak_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.click(); URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengunduh neraca') }
+  }
+
+  const tampil = status ? rows.filter(r => r.status === status) : rows
+  const hitung = rows.reduce((a, r) => { a[r.status] = (a[r.status] || 0) + 1; return a }, {})
+
+  const grs   = '1px solid var(--c-border)'
+  const grsTb = '2px solid var(--c-border)'
+  const th    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+                  textAlign: 'center', background: 'var(--c-surface2)',
+                  color: 'var(--c-text2)', whiteSpace: 'nowrap' }
+  const td    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
+  const tdNum = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+  const sel   = (v, lebihBurukBilaPositif = true) => {
+    if (v === null || v === undefined) return { ...tdNum }
+    if (v === 0) return { ...tdNum, color: 'var(--c-text3)' }
+    const buruk = lebihBurukBilaPositif ? v > 0 : v !== 0
+    return { ...tdNum, fontWeight: 700, color: buruk ? '#b91c1c' : '#15803d' }
+  }
+  const angka = v => (v === null || v === undefined ? '' : fmtInt(v))
+  const angka2 = v => (v === null || v === undefined ? '' : fmtN2(v))
+
+  return (
+    <div className="space-y-4">
+      {/* Filter */}
+      <div className="card p-4">
+        <div className="flex flex-wrap gap-3 items-end">
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
+            <select className="input text-sm" style={{ width: 90 }}
+              value={tahun} onChange={e => setTahun(e.target.value)}>
+              {tahunOptions().map(y => <option key={y}>{y}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+            <select className="input text-sm" style={{ width: 220 }}
+              value={blok} onChange={e => setBlok(e.target.value)}>
+              <option value="">Semua Blok</option>
+              {blokList.map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Petak</label>
+            <input className="input text-sm" style={{ width: 150 }} placeholder="Semua Petak"
+              value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
+          </div>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Status</label>
+            <select className="input text-sm" style={{ width: 150 }}
+              value={status} onChange={e => setStatus(e.target.value)}>
+              <option value="">Semua Status</option>
+              {Object.keys(WARNA_STATUS).map(k =>
+                <option key={k} value={k}>{k}{hitung[k] ? ` (${hitung[k]})` : ''}</option>)}
+            </select>
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          </button>
+          <button className="btn btn-secondary btn-sm" onClick={unduh}
+            title="Unduh neraca sesuai penyaringan yang sedang dipakai">
+            <FileSpreadsheet size={13} /> Export Excel
+          </button>
+        </div>
+      </div>
+
+      {/* Rambu */}
+      <div className="flex flex-wrap gap-2">
+        {Object.entries(WARNA_STATUS).map(([k, gaya]) => (
+          <button key={k} onClick={() => setStatus(status === k ? '' : k)}
+            className="badge text-xs" style={{ ...gaya, cursor: 'pointer',
+              outline: status === k ? '2px solid var(--c-accent)' : 'none' }}>
+            {k} · {hitung[k] || 0}
+          </button>
+        ))}
+      </div>
+
+      <div className="card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+            <thead>
+              <tr>
+                <th rowSpan={2} style={{ ...th, width: 40 }}>NO</th>
+                <th rowSpan={2} style={{ ...th, textAlign: 'left', minWidth: 80 }}>PETAK</th>
+                <th colSpan={3} style={{ ...th, borderLeft: grsTb }}>RENCANA OPERASIONAL</th>
+                <th colSpan={2} style={{ ...th, borderLeft: grsTb }}>LHC (per barcode)</th>
+                <th colSpan={2} style={{ ...th, borderLeft: grsTb }}>LAPANGAN</th>
+                <th colSpan={4} style={{ ...th, borderLeft: grsTb }}>PENGUKURAN</th>
+                <th rowSpan={2} style={{ ...th, borderLeft: grsTb, minWidth: 70 }}>
+                  TIDAK<br />DIUKUR
+                </th>
+                <th colSpan={4} style={{ ...th, borderLeft: grsTb }}>SELISIH</th>
+                <th rowSpan={2} style={{ ...th, borderLeft: grsTb, minWidth: 96 }}>STATUS</th>
+              </tr>
+              <tr>
+                <th style={{ ...th, borderLeft: grsTb }}>Luas (ha)</th>
+                <th style={th}>Pohon</th>
+                <th style={th}>Volume</th>
+                <th style={{ ...th, borderLeft: grsTb }}>Pohon</th>
+                <th style={th}>Volume</th>
+                <th style={{ ...th, borderLeft: grsTb }}>Tebang</th>
+                <th style={th}>Tarik</th>
+                <th style={{ ...th, borderLeft: grsTb }}>Batang</th>
+                <th style={th}>Pohon</th>
+                <th style={th}>Potongan</th>
+                <th style={th}>Volume</th>
+                <th style={{ ...th, borderLeft: grsTb }} title="Tarik − Pohon ukur − Tidak diukur">
+                  Lapangan
+                </th>
+                <th style={th} title="Tarik − Tebang">Tebang</th>
+                <th style={th} title="Tarik − Rencana pohon">Rencana</th>
+                <th style={th} title="Volume ukur ÷ Volume rencana">% Vol</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={18} style={{ ...td, textAlign: 'center', padding: 30 }}>
+                  <RefreshCw size={18} className="animate-spin" style={{ margin: '0 auto' }} />
+                </td></tr>
+              ) : !tampil.length ? (
+                <tr><td colSpan={18} style={{ ...td, textAlign: 'center', padding: 30,
+                  color: 'var(--c-text2)' }}>Tidak ada petak pada penyaringan ini.</td></tr>
+              ) : tampil.map((r, i) => (
+                <tr key={r.petak + i}
+                  style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
+                  <td style={{ ...td, textAlign: 'center' }}>{i + 1}</td>
+                  <td style={{ ...td, fontWeight: 600 }}>{r.petak}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb }}>{angka2(r.luas_ha)}</td>
+                  <td style={tdNum}>{angka(r.ren_pohon)}</td>
+                  <td style={tdNum}>{angka2(r.ren_vol)}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb }}>{r.lhc_pohon || ''}</td>
+                  <td style={tdNum}>{r.lhc_vol ? fmtN2(r.lhc_vol) : ''}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb }}>{angka(r.tebang_pohon)}</td>
+                  <td style={tdNum}>{angka(r.tarik_pohon)}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb }}>{r.ukur_batang || ''}</td>
+                  <td style={{ ...tdNum, fontWeight: 600 }}>{r.ukur_pohon || ''}</td>
+                  <td style={tdNum}>{r.potongan || ''}</td>
+                  <td style={{ ...tdNum, color: 'var(--c-accent)' }}>
+                    {r.ukur_vol ? fmtN2(r.ukur_vol) : ''}
+                  </td>
+                  <td style={{ ...tdNum, borderLeft: grsTb }}>{r.tdk_pohon || ''}</td>
+                  <td style={{ ...sel(r.selisih_lapangan, false), borderLeft: grsTb }}>
+                    {angka(r.selisih_lapangan)}
+                  </td>
+                  <td style={sel(r.selisih_tebang)}>{angka(r.selisih_tebang)}</td>
+                  <td style={sel(r.selisih_rencana)}>{angka(r.selisih_rencana)}</td>
+                  <td style={tdNum}>{r.persen_vol === null || r.persen_vol === undefined
+                    ? '' : `${fmtN2(r.persen_vol)}%`}</td>
+                  <td style={{ ...td, borderLeft: grsTb, textAlign: 'center' }}>
+                    <span className="badge text-xs" style={WARNA_STATUS[r.status]}>{r.status}</span>
+                  </td>
+                </tr>
+              ))}
+              {total && tampil.length > 0 && (
+                <tr style={{ background: '#e0f2f1', fontWeight: 700 }}>
+                  <td colSpan={2} style={{ ...td, textAlign: 'center', fontWeight: 700 }}>Total</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb, fontWeight: 700 }}>{fmtN2(total.luas_ha)}</td>
+                  <td style={{ ...tdNum, fontWeight: 700 }}>{fmtInt(total.ren_pohon)}</td>
+                  <td style={{ ...tdNum, fontWeight: 700 }}>{fmtN2(total.ren_vol)}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb, fontWeight: 700 }}>{fmtInt(total.lhc_pohon)}</td>
+                  <td style={{ ...tdNum, fontWeight: 700 }}>{fmtN2(total.lhc_vol)}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb, fontWeight: 700 }}>{fmtInt(total.tebang_pohon)}</td>
+                  <td style={{ ...tdNum, fontWeight: 700 }}>{fmtInt(total.tarik_pohon)}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb, fontWeight: 700 }}>{fmtInt(total.ukur_batang)}</td>
+                  <td style={{ ...tdNum, fontWeight: 700 }}>{fmtInt(total.ukur_pohon)}</td>
+                  <td style={{ ...tdNum, fontWeight: 700 }}>{fmtInt(total.potongan)}</td>
+                  <td style={{ ...tdNum, fontWeight: 700 }}>{fmtN2(total.ukur_vol)}</td>
+                  <td style={{ ...tdNum, borderLeft: grsTb, fontWeight: 700 }}>{fmtInt(total.tdk_pohon)}</td>
+                  <td colSpan={5} style={{ ...td, borderLeft: grsTb }}></td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="text-xs text-[var(--c-text2)] px-1 leading-relaxed">
+        <b>Pohon</b> pada Pengukuran dihitung dari barcode induk yang unik, bukan
+        jumlah batang: satu pohon yang dibucking menjadi beberapa batang.
+        <b> LHC</b> dicocokkan lewat ID Barcode lalu diikat ke petak data pengukuran.
+        <b> Rencana</b> diambil dari Rencana Operasional tahun terpilih; petak yang
+        rencananya belum ada bertanda DATA KURANG.
+      </div>
+    </div>
+  )
+}
+
+// ── Kayu Tidak Diukur ──────────────────────────────────────────────────────
+// Kayu yang sudah ditarik tetapi tidak diukur (gerowong, banir, bengkok,
+// patah, gubal). Angkanya mengisi kolom TIDAK DIUKUR pada rekap dan ikut
+// mengurangi Balance.
+function PanelTidakDiukur({ canEdit, confirm }) {
+  const kosong = { tanggal: new Date().toISOString().slice(0, 10),
+                   id_petak: '', jenis: '', jumlah: '', keterangan: '' }
+  const [list, setList]       = useState([])
+  const [total, setTotal]     = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [form, setForm]       = useState(null)
+  const [petakOpt, setPetak]  = useState([])
+  const [unggah, setUnggah]   = useState(false)
+
+  const unduhTemplate = async () => {
+    try {
+      const res = await api.get('/penarikan/tidak-diukur/template', { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'PUHH_Template_Kayu_Tidak_Diukur.xlsx'; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengunduh template') }
+  }
+
+  const pilihBerkas = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''            // supaya berkas sama bisa dipilih lagi
+    if (!file) return
+    setUnggah(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const { data } = await api.post('/penarikan/tidak-diukur/upload', fd,
+        { headers: { 'Content-Type': 'multipart/form-data' } })
+      toast.success(`${data.baru} baris baru · ${data.diperbarui} diperbarui`
+        + (data.dilewati ? ` · ${data.dilewati} dilewati` : ''), { duration: 5000 })
+      if (data.galat?.length) toast.error(data.galat.join(' | '), { duration: 9000 })
+      load()
+    } catch (e2) {
+      toast.error(e2.response?.data?.error || 'Gagal mengunggah')
+    } finally { setUnggah(false) }
+  }
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/penarikan/tidak-diukur')
+      setList(data.data || []); setTotal(data.total_pohon || 0)
+    } catch { toast.error('Gagal memuat data tidak diukur') }
+    finally { setLoading(false) }
+  }
+  useEffect(() => {
+    load()
+    api.get('/penarikan/petak-rencana')
+      .then(({ data }) => setPetak((data?.rows || []).map(r => r.petak)))
+      .catch(() => setPetak([]))
+  }, [])
+
+  const simpan = async () => {
+    if (!form.id_petak?.trim()) return toast.error('Petak wajib diisi')
+    if (!form.tanggal)          return toast.error('Tanggal wajib diisi')
+    try {
+      if (form.id) await api.put(`/penarikan/tidak-diukur/${form.id}`, form)
+      else         await api.post('/penarikan/tidak-diukur', form)
+      toast.success('Data tidak diukur tersimpan')
+      setForm(null); load()
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+  }
+
+  const hapus = async (r) => {
+    if (!(await confirm({ title: 'Hapus Data', danger: true, confirmText: 'Ya, Hapus',
+      message: `Hapus catatan tidak diukur petak ${r.id_petak} (${r.jumlah} pohon)?` }))) return
+    try { await api.delete(`/penarikan/tidak-diukur/${r.id}`); load() }
+    catch { toast.error('Gagal menghapus') }
+  }
+
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
+        style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)' }}>
+        <span className="font-bold text-sm">
+          Kayu Tidak Diukur
+          <span className="text-xs font-normal text-[var(--c-text2)]">
+            {' · '}{list.length} catatan · {fmtInt(total)} pohon
+          </span>
+        </span>
+        <div className="flex gap-2">
+          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          </button>
+          <button className="btn btn-secondary btn-sm" onClick={unduhTemplate}
+            title="Unduh template Excel untuk diisi lalu diunggah">
+            <Download size={13} /> Template
+          </button>
+          {canEdit && (
+            <label className="btn btn-secondary btn-sm"
+              style={{ cursor: unggah ? 'wait' : 'pointer' }}
+              title="Unggah Excel; baris dengan Tanggal + Petak + Jenis yang sama akan diperbarui">
+              {unggah ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
+              {unggah ? 'Mengunggah…' : 'Upload'}
+              <input type="file" accept=".xlsx" hidden disabled={unggah} onChange={pilihBerkas} />
+            </label>
+          )}
+          {canEdit && !form && (
+            <button className="btn btn-primary btn-sm" onClick={() => setForm(kosong)}>
+              <Plus size={13} /> Tambah
+            </button>
+          )}
+        </div>
+      </div>
+
+      {form && (
+        <div className="px-4 py-3 flex flex-wrap items-end gap-3"
+          style={{ borderBottom: '1px solid var(--c-border)' }}>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Tanggal</label>
+            <input type="date" className="input text-sm" style={{ width: 150 }}
+              value={form.tanggal || ''} onChange={e => set('tanggal', e.target.value)} />
+          </div>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Petak</label>
+            <input className="input text-sm" style={{ width: 130 }} list="daftar-petak-tdk"
+              value={form.id_petak || ''}
+              onChange={e => set('id_petak', e.target.value.toUpperCase())} />
+            <datalist id="daftar-petak-tdk">
+              {petakOpt.map(p => <option key={p} value={p} />)}
+            </datalist>
+          </div>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Jenis</label>
+            <input className="input text-sm" style={{ width: 160 }} placeholder="mis. Meranti Merah"
+              value={form.jenis || ''} onChange={e => set('jenis', e.target.value)} />
+          </div>
+          <div>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Jumlah (pohon)</label>
+            <input type="number" className="input text-sm" style={{ width: 120 }}
+              value={form.jumlah ?? ''} onChange={e => set('jumlah', e.target.value)} />
+          </div>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <label className="text-xs text-[var(--c-text2)] block mb-1">Keterangan</label>
+            <input className="input text-sm w-full" placeholder="Gerowong, Banir, Bengkok, Patah, Gubal"
+              value={form.keterangan || ''} onChange={e => set('keterangan', e.target.value)} />
+          </div>
+          <button className="btn btn-primary btn-sm" onClick={simpan}>
+            <Save size={13} /> Simpan
+          </button>
+          <button className="btn btn-secondary btn-sm" onClick={() => setForm(null)}>Batal</button>
+        </div>
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr>
+            <th>Tanggal</th><th>Petak</th><th>Jenis</th>
+            <th className="num">Jumlah (Pohon)</th><th>Keterangan</th>
+            {canEdit && <th></th>}
+          </tr></thead>
+          <tbody>
+            {list.length === 0 ? (
+              <tr><td colSpan={canEdit ? 6 : 5} className="text-center py-8 text-[var(--c-text2)]">
+                Belum ada catatan kayu tidak diukur.
+              </td></tr>
+            ) : list.map(r => (
+              <tr key={r.id}>
+                <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
+                <td className="font-mono text-xs font-semibold">{r.id_petak}</td>
+                <td className="text-xs">{r.jenis || '-'}</td>
+                <td className="num font-mono font-semibold">{fmtInt(r.jumlah)}</td>
+                <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
+                {canEdit && (
+                  <td>
+                    <div className="flex gap-1">
+                      <button className="btn btn-secondary btn-sm" title="Edit"
+                        onClick={() => setForm({ ...r, tanggal: String(r.tanggal || '').slice(0, 10) })}>
+                        <Edit2 size={13} />
+                      </button>
+                      <button className="btn btn-secondary btn-sm" title="Hapus"
+                        onClick={() => hapus(r)}>
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 // ── Pilih Petak (dropdown centang + pencarian) ─────────────────────────────
 // Daftar petak diambil dari Rencana Operasional; bila master itu masih kosong,
 // dipakai petak yang sudah ada datanya (ditandai di label).
@@ -493,6 +1132,84 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }) {
   )
 }
 
+// ── Pilih Kelas Diameter (dropdown centang) ────────────────────────────────
+// Daftar kelasnya diambil dari server supaya sama dengan utils/diameter.py.
+function PilihKelasDiameter({ nilai, onChange, lebar = 170 }) {
+  const [opt, setOpt]   = useState([])
+  const [buka, setBuka] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    api.get('/penarikan/kelas-diameter')
+      .then(({ data }) => setOpt(data || []))
+      .catch(() => setOpt([]))
+  }, [])
+
+  useEffect(() => {
+    if (!buka) return
+    const onKlik = e => {
+      if (ref.current && !ref.current.contains(e.target)) setBuka(false)
+    }
+    document.addEventListener('mousedown', onKlik)
+    return () => document.removeEventListener('mousedown', onKlik)
+  }, [buka])
+
+  const dipilih = (nilai || '').split(',').filter(Boolean)
+  const toggle = k => {
+    const kini = dipilih.includes(k) ? dipilih.filter(x => x !== k) : [...dipilih, k]
+    onChange(opt.filter(x => kini.includes(x)).join(','))   // urut mengikuti daftar
+  }
+
+  return (
+    <div>
+      <label className="text-xs text-[var(--c-text2)] block mb-1">Kelas Diameter</label>
+      <div ref={ref} style={{ position: 'relative' }}>
+        <button type="button" className="input text-sm flex items-center gap-2"
+          style={{ minWidth: lebar, justifyContent: 'space-between', cursor: 'pointer' }}
+          onClick={() => setBuka(o => !o)}>
+          <span style={{ color: dipilih.length ? 'var(--c-text)' : 'var(--c-text2)' }}>
+            {dipilih.length === 0 ? 'Semua Kelas'
+              : dipilih.length === 1 ? dipilih[0]
+              : `${dipilih.length} kelas dipilih`}
+          </span>
+          <ChevronDown size={13} style={{ opacity: .6, flexShrink: 0 }} />
+        </button>
+
+        {buka && (
+          <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 60,
+                        minWidth: 190, padding: 8, borderRadius: 10,
+                        background: 'var(--c-surface)', border: '1px solid var(--c-border)',
+                        boxShadow: '0 10px 24px rgba(0,0,0,.14)' }}>
+            <div className="flex items-center justify-between mb-1.5 px-1">
+              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.06em',
+                             textTransform: 'uppercase', color: 'var(--c-text3)' }}>
+                Pilih kelas
+              </span>
+              {dipilih.length > 0 && (
+                <button type="button" onClick={() => onChange('')}
+                  style={{ fontSize: 10, fontWeight: 600, color: 'var(--c-accent)' }}>bersihkan</button>
+              )}
+            </div>
+            {opt.map(k => {
+              const aktif = dipilih.includes(k)
+              return (
+                <label key={k} className="flex items-center gap-2 cursor-pointer select-none"
+                  style={{ padding: '4px 6px', borderRadius: 7, fontSize: 12,
+                           background: aktif ? 'var(--c-accent3)' : 'transparent',
+                           fontWeight: aktif ? 700 : 500 }}>
+                  <input type="checkbox" checked={aktif} style={{ width: 13, height: 13 }}
+                    onChange={() => toggle(k)} />
+                  <span>{k}</span>
+                </label>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ── Rekap Penarikan & Pengukuran per petak ─────────────────────────────────
 // Bentuk kolom mengikuti berkas lapangan "Penarikan dan Pengukuran":
 // Laporan Penarikan (Pohon) · Hasil Pengukuran (Batang, Volume) · Bucking ·
@@ -502,9 +1219,31 @@ function RekapPenarikanPengukuran({ blokList }) {
   const [blok, setBlok]     = useState('')
   const [petak, setPetak]   = useState('')      // dipisah koma
   const [klaim, setKlaim]   = useState('')      // '' | 'sudah' | 'belum'
+  const [diam, setDiam]     = useState('')      // kelas diameter, dipisah koma
   const [data, setData]     = useState(null)
   const [loading, setLoad]  = useState(false)
   const [dl, setDl]         = useState(false)
+  const [dlBelum, setDlBelum] = useState(false)
+
+  const unduhBelumKlaim = async () => {
+    setDlBelum(true)
+    try {
+      const params = {}
+      if (tahun) params.tahun = tahun
+      if (blok)  params.kode_blok = blok
+      if (petak) params.petak = petak
+      if (diam)  params.diameter = diam
+      const res = await api.get('/penarikan/rekap-pengukuran/belum-klaim',
+                                { params, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `PUHH_Belum_Klaim_Penarikan_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.click(); URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
+    } catch { toast.error('Gagal mengunduh daftar belum klaim') }
+    finally { setDlBelum(false) }
+  }
 
   const unduh = async () => {
     setDl(true)
@@ -514,6 +1253,7 @@ function RekapPenarikanPengukuran({ blokList }) {
       if (blok)  params.kode_blok = blok
       if (petak) params.petak = petak
       if (klaim) params.klaim = klaim
+      if (diam)  params.diameter = diam
       const res = await api.get('/penarikan/rekap-pengukuran/download',
                                 { params, responseType: 'blob' })
       const url = URL.createObjectURL(res.data)
@@ -533,10 +1273,11 @@ function RekapPenarikanPengukuran({ blokList }) {
       if (blok)  params.kode_blok = blok
       if (petak) params.petak = petak
       if (klaim) params.klaim = klaim
+      if (diam)  params.diameter = diam
       const { data } = await api.get('/penarikan/rekap-pengukuran', { params })
       setData(data)
     } catch { toast.error('Gagal memuat rekap') } finally { setLoad(false) }
-  }, [tahun, blok, petak, klaim])
+  }, [tahun, blok, petak, klaim, diam])
   useEffect(() => { load() }, [load])
 
   // Baris dikelompokkan per blok, seperti satu sheet per blok pada berkas asli.
@@ -588,7 +1329,7 @@ function RekapPenarikanPengukuran({ blokList }) {
                 </th>
                 <th colSpan={2} style={{ ...th, borderLeft:grsTb }}>TIDAK DIUKUR</th>
                 <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:80 }}>BALANCE</th>
-                <th colSpan={2} style={{ ...th, borderLeft:grsTb }}>KLAIM PEMBAYARAN</th>
+                <th colSpan={6} style={{ ...th, borderLeft:grsTb }}>KLAIM PEMBAYARAN</th>
                 <th rowSpan={2} style={{ ...th, borderLeft:grsTb, textAlign:'left', minWidth:150 }}>KETERANGAN</th>
               </tr>
               <tr>
@@ -597,7 +1338,14 @@ function RekapPenarikanPengukuran({ blokList }) {
                 <th style={{ ...th, borderLeft:grsTb }}>(Pohon)</th>
                 <th style={{ ...th, minWidth:150 }}>Ket.</th>
                 <th style={{ ...th, borderLeft:grsTb, minWidth:70 }}>Status</th>
-                <th style={{ ...th, minWidth:60 }}>Batang</th>
+                <th style={{ ...th, minWidth:70 }}
+                  title="Laporan Penarikan − pohon yang sudah diklaim. Satu pohon dihitung sekali walau dibucking jadi beberapa batang.">
+                  Sisa Penarikan<br/>(Pohon)
+                </th>
+                <th style={{ ...th, minWidth:62 }}>Sudah<br/>(Batang)</th>
+                <th style={{ ...th, minWidth:78 }}>Sudah<br/>(m³)</th>
+                <th style={{ ...th, minWidth:62 }}>Belum<br/>(Batang)</th>
+                <th style={{ ...th, minWidth:78 }}>Belum<br/>(m³)</th>
               </tr>
             </thead>
             <tbody>
@@ -622,7 +1370,22 @@ function RekapPenarikanPengukuran({ blokList }) {
                       {r.status_klaim === 'SUDAH' ? 'Sudah' : 'Belum'}
                     </span>
                   </td>
-                  <td style={tdNum}>{r.klaim_batang ? fmtInt(r.klaim_batang) : ''}</td>
+                  <td style={{ ...tdNum, color:'#b45309', fontWeight:700 }}
+                    title={r.klaim_pohon ? `${fmtInt(r.tarik_pohon)} − ${fmtInt(r.klaim_pohon)} pohon sudah klaim` : undefined}>
+                    {kosong(r.sisa_pohon) === '' ? '' : fmtInt(r.sisa_pohon)}
+                  </td>
+                  <td style={{ ...tdNum, color:'#15803d', fontWeight:600 }}>
+                    {r.klaim_batang ? fmtInt(r.klaim_batang) : ''}
+                  </td>
+                  <td style={{ ...tdNum, color:'#15803d' }}>
+                    {r.klaim_volume ? fmtN2(r.klaim_volume) : ''}
+                  </td>
+                  <td style={{ ...tdNum, color:'#b45309', fontWeight:600 }}>
+                    {r.belum_batang ? fmtInt(r.belum_batang) : ''}
+                  </td>
+                  <td style={{ ...tdNum, color:'#b45309' }}>
+                    {r.belum_volume ? fmtN2(r.belum_volume) : ''}
+                  </td>
                   <td style={{ ...td, borderLeft:grsTb, fontSize:11, color:'var(--c-text2)' }}>
                     {kosong(r.keterangan)}
                   </td>
@@ -638,7 +1401,21 @@ function RekapPenarikanPengukuran({ blokList }) {
                 <td style={td}></td>
                 <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{adaTarik ? fmtInt(t.bal) : ''}</td>
                 <td style={{ ...td, borderLeft:grsTb }}></td>
-                <td style={{ ...tdNum, fontWeight:700 }}>{jml(rows,'klaim_batang') || ''}</td>
+                <td style={{ ...tdNum, fontWeight:700, color:'#b45309' }}>
+                  {jml(rows,'sisa_pohon') || ''}
+                </td>
+                <td style={{ ...tdNum, fontWeight:700, color:'#15803d' }}>
+                  {jml(rows,'klaim_batang') || ''}
+                </td>
+                <td style={{ ...tdNum, fontWeight:700, color:'#15803d' }}>
+                  {jml(rows,'klaim_volume') ? fmtN2(jml(rows,'klaim_volume')) : ''}
+                </td>
+                <td style={{ ...tdNum, fontWeight:700, color:'#b45309' }}>
+                  {jml(rows,'belum_batang') || ''}
+                </td>
+                <td style={{ ...tdNum, fontWeight:700, color:'#b45309' }}>
+                  {jml(rows,'belum_volume') ? fmtN2(jml(rows,'belum_volume')) : ''}
+                </td>
                 <td style={{ ...td, borderLeft:grsTb }}></td>
               </tr>
             </tbody>
@@ -670,6 +1447,7 @@ function RekapPenarikanPengukuran({ blokList }) {
           </select>
         </div>
         <PilihPetak nilai={petak} onChange={setPetak} tahun={tahun} blok={blok} />
+        <PilihKelasDiameter nilai={diam} onChange={setDiam} />
         <div>
           <label className="text-xs text-[var(--c-text2)] block mb-1">Klaim Pembayaran</label>
           <select className="input text-sm" style={{ width:150 }} value={klaim}
@@ -682,15 +1460,20 @@ function RekapPenarikanPengukuran({ blokList }) {
         <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat
         </button>
-        {(tahun || blok || petak || klaim) && (
+        {(tahun || blok || petak || klaim || diam) && (
           <button className="btn btn-secondary btn-sm"
-            onClick={() => { setTahun(''); setBlok(''); setPetak(''); setKlaim('') }}>Reset</button>
+            onClick={() => { setTahun(''); setBlok(''); setPetak(''); setKlaim(''); setDiam('') }}>Reset</button>
         )}
         <div className="flex-1" />
+        <button className="btn btn-secondary btn-sm" onClick={unduhBelumKlaim}
+          disabled={dlBelum}
+          title="Unduh daftar batang yang belum diklaim, satu baris per batang">
+          <FileSpreadsheet size={13} /> {dlBelum ? 'Menyiapkan…' : 'Export Belum Klaim'}
+        </button>
         <button className="btn btn-primary btn-sm" onClick={unduh}
           disabled={dl || !data || !data.rows.length}
           title="Unduh Excel: satu sheet per blok, bentuk mengikuti berkas lapangan">
-          <FileSpreadsheet size={13} /> {dl ? 'Menyiapkan…' : 'Export Excel'}
+          <FileSpreadsheet size={13} /> {dl ? 'Menyiapkan…' : 'Export Rekap'}
         </button>
       </div>
 
@@ -707,7 +1490,8 @@ function RekapPenarikanPengukuran({ blokList }) {
                 <span>Sudah klaim: <b style={{ color:'#15803d' }}>{data.total.petak_sudah_klaim || 0}</b> petak</span>
                 <span>Belum klaim: <b style={{ color:'#b45309' }}>{data.total.petak_belum_klaim || 0}</b> petak</span>
                 <span style={{ color:'var(--c-text3)' }}>
-                  · {fmtInt(data.total.klaim_batang || 0)} batang sudah diklaim
+                  · {fmtInt(data.total.klaim_batang || 0)} batang
+                  · {fmtN2(data.total.klaim_volume || 0)} m³ sudah diklaim
                 </span>
               </div>
 
@@ -745,19 +1529,42 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
   const [totVol, setTotVol]   = useState(0)
   const [fBlok, setFBlok]     = useState('')
   const [fPetak, setFPetak]   = useState('')      // dipisah koma
+  const [fDiam, setFDiam]     = useState('')     // kelas diameter, dipisah koma
+  const [fDari, setFDari]     = useState('')
+  const [fKe, setFKe]         = useState('')
   const [fq, setFq]           = useState('')
+  const [dlKlaim, setDlKlaim] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const loadList = async () => {
     setLoading(true)
     try {
       const { data } = await api.get('/penarikan/klaim',
-        { params: { kode_blok: fBlok, petak: fPetak, q: fq } })
+        { params: { kode_blok: fBlok, petak: fPetak, q: fq,
+                    tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam } })
       setList(data.data || []); setTotVol(data.total_volume || 0)
     } catch { toast.error('Gagal memuat daftar klaim') }
     finally { setLoading(false) }
   }
-  useEffect(() => { loadList() /* eslint-disable-next-line */ }, [fBlok, fPetak])
+  useEffect(() => { loadList() /* eslint-disable-next-line */ }, [fBlok, fPetak, fDari, fKe, fDiam])
+
+  const unduhKlaim = async () => {
+    setDlKlaim(true)
+    try {
+      const res = await api.get('/penarikan/klaim/export', {
+        params: { kode_blok: fBlok, petak: fPetak, q: fq, tgl_dari: fDari,
+                  tgl_ke: fKe, diameter: fDiam },
+        responseType: 'blob',
+      })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `PUHH_Klaim_Penarikan_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.click(); URL.revokeObjectURL(url)
+      toast.success('File berhasil diunduh')
+    } catch { toast.error('Gagal mengunduh daftar klaim') }
+    finally { setDlKlaim(false) }
+  }
 
   const parseIds = () => teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
 
@@ -867,39 +1674,74 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
 
       {/* Daftar sudah klaim */}
       <div className="card overflow-hidden">
-        <div className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
+        <div className="px-4 py-3"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
-          <span className="font-bold text-sm">
-            Kayu Sudah Klaim Penarikan
-            <span className="text-xs font-normal text-[var(--c-text2)]"> · {list.length} batang · {fmtVol(totVol)} m³</span>
-          </span>
-          <div className="flex gap-2 items-center">
-            <select className="input text-sm" style={{ width:180 }} value={fBlok} onChange={e => setFBlok(e.target.value)}>
-              <option value="">Semua Blok</option>
-              {(blokList || []).map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
-            </select>
-            <PilihPetak nilai={fPetak} onChange={setFPetak} blok={fBlok} lebar={170} />
-            <input className="input text-sm" style={{ width:170 }} placeholder="Cari ID/jenis…"
-              value={fq} onChange={e => setFq(e.target.value)} onKeyDown={e => e.key==='Enter' && loadList()} />
-            <button className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}>
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+            <span className="font-bold text-sm">
+              Kayu Sudah Klaim Penarikan
+              <span className="text-xs font-normal text-[var(--c-text2)]"> · {list.length} batang · {fmtVol(totVol)} m³</span>
+            </span>
+            <button className="btn btn-primary btn-sm" onClick={unduhKlaim}
+              disabled={dlKlaim || !list.length}
+              title="Unduh daftar kayu sudah klaim sesuai filter">
+              <FileSpreadsheet size={13} /> {dlKlaim ? 'Menyiapkan…' : 'Export Excel'}
             </button>
+          </div>
+
+          {/* Kolom filter, satu label di atas tiap kotak */}
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+              <select className="input text-sm" style={{ width:190 }} value={fBlok}
+                onChange={e => setFBlok(e.target.value)}>
+                <option value="">Semua Blok</option>
+                {(blokList || []).map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
+              </select>
+            </div>
+            <PilihPetak nilai={fPetak} onChange={setFPetak} blok={fBlok} lebar={170} />
+            <PilihKelasDiameter nilai={fDiam} onChange={setFDiam} lebar={160} />
+            <div>
+              <label className="text-xs text-[var(--c-text2)] block mb-1">Tgl Klaim Dari</label>
+              <input type="date" className="input text-sm" style={{ width:150 }}
+                value={fDari} onChange={e => setFDari(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-xs text-[var(--c-text2)] block mb-1">Sampai</label>
+              <input type="date" className="input text-sm" style={{ width:150 }}
+                value={fKe} onChange={e => setFKe(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-xs text-[var(--c-text2)] block mb-1">Cari</label>
+              <input className="input text-sm" style={{ width:180 }} placeholder="ID batang / barcode / jenis…"
+                value={fq} onChange={e => setFq(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && loadList()} />
+            </div>
+            <button className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}>
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat
+            </button>
+            {(fBlok || fPetak || fDiam || fDari || fKe || fq) && (
+              <button className="btn btn-secondary btn-sm"
+                onClick={() => { setFBlok(''); setFPetak(''); setFDiam(''); setFDari(''); setFKe(''); setFq('') }}>
+                Reset
+              </button>
+            )}
           </div>
         </div>
         <div className="overflow-x-auto">
           <table className="tbl">
             <thead><tr>
-              <th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th>
+              <th>ID Batang</th><th>ID Barcode</th><th>No. Pohon</th><th>Jenis</th><th>Blok/Petak</th>
               <th>Kontraktor</th><th className="num">Vol (m³)</th><th>Tgl Klaim</th><th>Keterangan</th>
               {canEdit && <th></th>}
             </tr></thead>
             <tbody>
               {list.length === 0 ? (
-                <tr><td colSpan={canEdit?9:8} className="text-center py-8 text-[var(--c-text2)]">Belum ada kayu yang diklaim.</td></tr>
+                <tr><td colSpan={canEdit?10:9} className="text-center py-8 text-[var(--c-text2)]">Belum ada kayu yang diklaim.</td></tr>
               ) : list.map(r => (
                 <tr key={r.id}>
                   <td className="font-mono text-xs">{r.id_kayu}</td>
                   <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
+                  <td className="num font-mono text-xs">{r.no_pohon ?? '-'}</td>
                   <td className="text-xs">{r.jenis || '-'}</td>
                   <td className="text-xs">{r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '-'}</td>
                   <td className="text-xs">{r.kontraktor || '-'}</td>
