@@ -5,10 +5,11 @@ import toast from 'react-hot-toast'
 import {
   LogOut, Factory, Package, Layers, FileSpreadsheet, Download,
   RefreshCw, TrendingUp, FileText, Hammer, Plus, Trash2, Save, Boxes, Scissors,
-  Warehouse, ShoppingCart, X, Sparkles, Edit2,
+  Warehouse, ShoppingCart, X, Sparkles, Edit2, Upload,
 } from 'lucide-react'
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
+  ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, Tooltip,
+  CartesianGrid, Legend,
 } from 'recharts'
 import { tahunOptions } from '../utils/tahun'
 
@@ -232,9 +233,196 @@ function TabKayuMasuk() {
   )
 }
 
+// Rincian satu dokumen penjualan: kepala dokumen + seluruh set ukurannya.
+function PenjualanDetailModal({ d, onClose }) {
+  const h = d.header || {}
+  const items = d.items || []
+  const isGerg = h.jenis_produksi === 'gergajian'
+  const totalVol = items.reduce((a, x) => a + (Number(x.volume_m3) || 0), 0)
+  const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
+  const val = { fontSize: 13, color: 'var(--c-text)' }
+
+  const tgl = (v) => (v ? new Date(v).toLocaleDateString('id-ID') : '-')
+  const waktu = (v) => (v ? new Date(v).toLocaleString('id-ID') : '-')
+
+  // Seluruh keterangan dokumen, dikelompokkan supaya mudah dibaca.
+  const bagian = [
+    ['Dokumen', [
+      ['Tanggal', tgl(h.tanggal)],
+      ['No. Dokumen', h.no_dokumen || '-'],
+      ['No. DKDS', h.no_dkds || '-'],
+      ['Jenis Produk', JENIS_META[h.jenis_produksi]?.label || h.jenis_produksi || '-'],
+      ['Kelompok Jenis', h.kelompok_jenis
+        ? (h.kelompok_jenis === 'RC' ? 'Rimba Campuran' : h.kelompok_jenis)
+        : (items.length > 1 ? 'Campuran' : '-')],
+    ]],
+    ['Pembeli & Pengiriman', [
+      ['Pembeli', h.pembeli || '-'],
+      ['Kode Pembeli', h.kode_pembeli || '-'],
+      ['Tujuan / Loka Bongkar', h.tujuan_bongkar || '-'],
+      ['Alamat Loka Bongkar', h.alamat_bongkar || '-'],
+      ['Alat Angkut', h.alat_angkut || '-'],
+      ['Jenis Kendaraan', h.jenis_kendaraan || '-'],
+    ]],
+    ['Volume & Nilai', [
+      ['Volume Dokumen', h.volume_m3 != null ? `${fmtV(h.volume_m3)} m³` : '-'],
+      ['Berat', h.berat_ton ? `${fmtT(h.berat_ton)} ton` : '-'],
+      ['Harga Satuan', h.harga_satuan ? `Rp ${fmtN(Math.round(h.harga_satuan))} / m³` : '-'],
+      ['Nilai', h.nilai ? `Rp ${fmtN(Math.round(h.nilai))}` : '-'],
+    ]],
+    ['Pencatatan', [
+      ['Keterangan', h.keterangan || '-'],
+      ['Diinput oleh', h.created_by || '-'],
+      ['Waktu Input', waktu(h.created_at)],
+      ['ID Penjualan', (d.ids || [h.id]).join(', ')],
+    ]],
+  ]
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
+      <div className="card p-4 max-w-4xl w-full max-h-[85vh] overflow-y-auto"
+        onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3">
+          <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>
+            Detail Penjualan #{h.id}
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+        </div>
+
+        {bagian.map(([judul, isi]) => (
+          <div key={judul} className="mb-3">
+            <div className="text-xs font-bold uppercase tracking-wide mb-1.5"
+              style={{ color: 'var(--c-text3)' }}>{judul}</div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {isi.map(([k, v]) => (
+                <div key={k}>
+                  <div style={lbl}>{k}</div>
+                  <div style={val}
+                    className={['Nilai', 'Volume Dokumen', 'Harga Satuan'].includes(k)
+                      ? 'font-mono font-bold' : ''}>{v}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+
+        {d.jml_dokumen > 1 && (
+          <div className="rounded-lg p-2.5 mb-3 text-xs"
+            style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)',
+                     color: 'var(--c-text2)' }}>
+            Nomor dokumen ini tercatat pada {d.jml_dokumen} baris penjualan
+            {' '}(id {(d.ids || []).join(', ')}) dan ditampilkan menyatu di sini.
+          </div>
+        )}
+
+        {(d.per_kelompok || []).length > 0 && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+            {d.per_kelompok.map(g => (
+              <div key={g.kelompok_jenis} className="rounded-lg p-2.5"
+                style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text2)' }}>
+                  {g.kelompok_jenis === 'RC' ? 'Rimba Campuran' : g.kelompok_jenis}
+                </div>
+                <div className="font-mono font-bold text-sm" style={{ color: 'var(--c-accent)' }}>
+                  {fmtV(g.volume_m3)} m³
+                </div>
+                <div style={{ fontSize: 10, color: 'var(--c-text3)' }}>
+                  {g.jml} set ukuran{g.berat_ton ? ` · ${fmtT(g.berat_ton)} ton` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--c-border)' }}>
+          <div className="px-3 py-2 font-bold text-xs uppercase tracking-wide"
+            style={{ background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
+            Set Ukuran · {items.length} baris
+          </div>
+          <div className="overflow-x-auto">
+            <table className="tbl">
+              <thead>
+                {isGerg ? (
+                  <tr>
+                    <th>Kelompok</th><th>Jenis Kayu</th><th>No. Po.KO</th>
+                    <th>Ukuran (T×L×P)</th><th className="num">Keping</th>
+                    <th className="num">Volume (m³)</th><th>Keterangan</th>
+                  </tr>
+                ) : (
+                  <tr>
+                    <th>Kelompok</th><th>No. Po.KO</th>
+                    <th className="num">Berat (ton)</th><th className="num">Volume (m³)</th>
+                    <th>Keterangan</th>
+                  </tr>
+                )}
+              </thead>
+              <tbody>
+                {items.length === 0 ? (
+                  <tr><td colSpan={isGerg ? 7 : 5} className="text-center py-6"
+                    style={{ color: 'var(--c-text2)' }}>
+                    Penjualan ini belum punya rincian volume.
+                  </td></tr>
+                ) : items.map(x => isGerg ? (
+                  <tr key={x.id}>
+                    <td className="text-xs">{x.kelompok_jenis === 'RC' ? 'Rimba Campuran' : (x.kelompok_jenis || '-')}</td>
+                    <td className="text-xs">{x.jenis_kayu || '-'}</td>
+                    <td className="font-mono text-xs">{x.no_po_ko || '-'}</td>
+                    <td className="font-mono text-xs" style={{ color: x.tanpa_rincian ? 'var(--c-text3)' : undefined }}>
+                      {x.tebal_cm != null
+                        ? `${fmtT(x.tebal_cm)}×${fmtT(x.lebar_cm)}×${fmtT(x.panjang_m)}`
+                        : (x.tanpa_rincian ? 'tanpa set ukuran' : '-')}
+                    </td>
+                    <td className="num font-mono">{x.jumlah_keping != null ? fmtN(x.jumlah_keping) : '-'}</td>
+                    <td className="num font-mono font-bold">{fmtV(x.volume_m3)}</td>
+                    <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{x.keterangan || '-'}</td>
+                  </tr>
+                ) : (
+                  <tr key={x.id}>
+                    <td className="text-xs">{x.kelompok_jenis === 'RC' ? 'Rimba Campuran' : (x.kelompok_jenis || '-')}</td>
+                    <td className="font-mono text-xs">{x.no_po_ko || '-'}</td>
+                    <td className="num font-mono">{x.berat_ton != null ? fmtT(x.berat_ton) : '-'}</td>
+                    <td className="num font-mono font-bold">{fmtV(x.volume_m3)}</td>
+                    <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{x.keterangan || '-'}</td>
+                  </tr>
+                ))}
+                {items.length > 0 && (
+                  <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                    <td colSpan={isGerg ? 5 : 3} className="text-xs text-right">Total</td>
+                    <td className="num font-mono font-bold">{fmtV(totalVol)}</td>
+                    <td></td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {items.length > 0 && Math.abs(totalVol - (Number(h.volume_m3) || 0)) > 1e-4 && (
+          <div className="mt-3 rounded-lg p-2.5 text-xs"
+            style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e' }}>
+            Volume pada dokumen {fmtV(h.volume_m3)} m³ berbeda dengan jumlah set ukurannya
+            {' '}({fmtV(totalVol)} m³).
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Tiga kegiatan pada satu sumbu bulan supaya alurnya terbaca berurutan:
+// bahan baku masuk -> diolah -> produknya dijual.
+const SERI_TREND = [
+  { key: 'masuk',    nama: 'Kayu Masuk',       warna: '#2D6A9F' },
+  { key: 'produksi', nama: 'Hasil Produksi',   warna: '#0d9488' },
+  { key: 'jual',     nama: 'Penjualan Olahan', warna: '#b45309' },
+]
+
 function TabTrend() {
   const [d, setD] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [seri, setSeri] = useState(() => SERI_TREND.map(s => s.key))
+
   useEffect(() => {
     api.get('/industri/trend')
       .then(r => setD(r.data))
@@ -244,23 +432,129 @@ function TabTrend() {
 
   if (loading) return <Loading />
   const data = (d || []).map(r => ({ ...r, label: r.bulan }))
+  const jml = k => data.reduce((a, r) => a + (Number(r[k]) || 0), 0)
+  const nilai = jml('jual_nilai')
+  const toggle = k => setSeri(v => v.includes(k) ? v.filter(x => x !== k) : [...v, k])
+
+  // Rendemen keseluruhan: hasil produksi dibanding bahan baku yang masuk.
+  const rendemen = jml('masuk') ? jml('produksi') / jml('masuk') * 100 : null
 
   return (
-    <div className="card p-4">
-      <div className="font-bold text-sm mb-3" style={{ color: 'var(--c-text)' }}>Trend Volume Kayu Masuk per Bulan</div>
-      {data.length === 0 ? (
-        <div className="text-center py-10 text-sm" style={{ color: 'var(--c-text2)' }}>Belum ada data</div>
-      ) : (
-        <ResponsiveContainer width="100%" height={320}>
-          <BarChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)" />
-            <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-            <YAxis tick={{ fontSize: 11 }} />
-            <Tooltip formatter={(v) => [`${fmtV(v)} m³`, 'Volume']} />
-            <Bar dataKey="volume" fill="#2D6A9F" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      )}
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {SERI_TREND.map(s => (
+          <div key={s.key} className="card p-3">
+            <div className="text-xs" style={{ color: 'var(--c-text2)' }}>{s.nama}</div>
+            <div className="font-mono font-bold text-lg mt-1" style={{ color: s.warna }}>
+              {fmtT(jml(s.key))} m³
+            </div>
+          </div>
+        ))}
+        <div className="card p-3">
+          <div className="text-xs" style={{ color: 'var(--c-text2)' }}>Rendemen</div>
+          <div className="font-mono font-bold text-lg mt-1" style={{ color: 'var(--c-text)' }}>
+            {rendemen == null ? '-' : `${fmtT(rendemen)}%`}
+          </div>
+          <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>
+            hasil ÷ bahan baku
+          </div>
+        </div>
+      </div>
+
+      <div className="card p-4">
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <div className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>
+            Trend Kayu Masuk, Produksi & Penjualan per Bulan
+          </div>
+          <div className="flex gap-2">
+            {SERI_TREND.map(s => (
+              <button key={s.key} onClick={() => toggle(s.key)}
+                className="badge text-xs" style={{
+                  cursor: 'pointer',
+                  background: seri.includes(s.key) ? s.warna : 'transparent',
+                  color: seri.includes(s.key) ? '#fff' : 'var(--c-text2)',
+                  border: `1px solid ${s.warna}`,
+                }}>
+                {s.nama}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {data.length === 0 ? (
+          <div className="text-center py-10 text-sm" style={{ color: 'var(--c-text2)' }}>Belum ada data</div>
+        ) : (
+          <ResponsiveContainer width="100%" height={340}>
+            <ComposedChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)" />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} unit=" m³" width={70} />
+              <Tooltip
+                formatter={(v, n) => [`${fmtT(v)} m³`, n]}
+                labelFormatter={l => `Bulan ${l}`} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              {seri.includes('masuk') && (
+                <Bar dataKey="masuk" name="Kayu Masuk" fill="#2D6A9F" radius={[4, 4, 0, 0]} />
+              )}
+              {seri.includes('produksi') && (
+                <Bar dataKey="produksi" name="Hasil Produksi" fill="#0d9488" radius={[4, 4, 0, 0]} />
+              )}
+              {seri.includes('jual') && (
+                <Line type="monotone" dataKey="jual" name="Penjualan Olahan"
+                  stroke="#b45309" strokeWidth={2.2} dot={{ r: 3 }} />
+              )}
+            </ComposedChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+
+      <div className="card overflow-hidden">
+        <div className="px-4 py-2.5 font-bold text-sm"
+          style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)' }}>
+          Rincian per Bulan
+          {nilai > 0 && (
+            <span className="text-xs font-normal" style={{ color: 'var(--c-text2)' }}>
+              {' · '}nilai penjualan Rp {Number(nilai).toLocaleString('id-ID')}
+            </span>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr>
+              <th>Bulan</th>
+              <th className="num">Kayu Masuk (m³)</th>
+              <th className="num">SKSHHK</th>
+              <th className="num">Hasil Produksi (m³)</th>
+              <th className="num">Kali Produksi</th>
+              <th className="num">Penjualan Olahan (m³)</th>
+              <th className="num">Nilai (Rp)</th>
+            </tr></thead>
+            <tbody>
+              {data.length === 0 ? (
+                <tr><td colSpan={7} className="text-center py-8" style={{ color: 'var(--c-text2)' }}>
+                  Belum ada data
+                </td></tr>
+              ) : data.map(r => (
+                <tr key={r.bulan}>
+                  <td className="font-mono text-xs font-semibold">{r.bulan}</td>
+                  <td className="num font-mono">{r.masuk ? fmtT(r.masuk) : '-'}</td>
+                  <td className="num font-mono">{r.skshhk || '-'}</td>
+                  <td className="num font-mono" style={{ color: '#0d9488' }}>
+                    {r.produksi ? fmtT(r.produksi) : '-'}
+                  </td>
+                  <td className="num font-mono">{r.produksi_kali || '-'}</td>
+                  <td className="num font-mono" style={{ color: '#b45309' }}>
+                    {r.jual ? fmtT(r.jual) : '-'}
+                  </td>
+                  <td className="num font-mono">
+                    {r.jual_nilai ? Number(r.jual_nilai).toLocaleString('id-ID') : '-'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   )
 }
@@ -330,8 +624,8 @@ function ProduksiForm({ jenis, onSaved }) {
   const [saving, setSaving] = useState(false)
 
   const blankHasil = () => (jenis === 'gergajian'
-    ? { kelompok_jenis: 'Meranti', jenis_kayu: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_olahan_m3: '', keterangan: '' }
-    : { volume_olahan_m3: '', berat_ton: '', keterangan: '' })
+    ? { no_po_ko: '', kelompok_jenis: 'Meranti', jenis_kayu: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_olahan_m3: '', keterangan: '' }
+    : { no_po_ko: '', volume_olahan_m3: '', berat_ton: '', keterangan: '' })
 
   // Reset semua saat ganti jenis produksi.
   useEffect(() => {
@@ -357,6 +651,49 @@ function ProduksiForm({ jenis, onSaved }) {
 
   const bahanList = (groups || []).flatMap(g => g.batang.map(b => ({ id_kayu: b.id_kayu, is_bucking: b.is_bucking })))
   const totalBahan = (groups || []).reduce((a, g) => a + (g.total_volume || 0), 0)
+
+  const [bacaFile, setBacaFile] = useState(false)
+  const [lewat, setLewat] = useState(null)   // baris berkas yang tidak terbaca
+
+  const unduhTemplateHasil = async () => {
+    try {
+      const res = await api.get('/industri/produksi/template-hasil',
+        { params: { jenis }, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = `PUHH_Template_Set_Ukuran_${jenis}.xlsx`; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengunduh template') }
+  }
+
+  // Berkas hanya dibaca lalu masuk ke daftar di layar; penyimpanan tetap lewat
+  // tombol Simpan Produksi supaya isinya bisa diperiksa dulu.
+  const pilihBerkasHasil = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setBacaFile(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const { data } = await api.post('/industri/produksi/baca-hasil', fd,
+        { params: { jenis }, headers: { 'Content-Type': 'multipart/form-data' } })
+      const masuk = (data.rows || []).map(r => ({ ...blankHasil(), ...r }))
+      setHasil(hs => {
+        const adaIsi = hs.some(h => rowVol(h) > 0 || h.jenis_kayu || h.keterangan)
+        return adaIsi ? [...hs, ...masuk] : masuk
+      })
+      // Rincian baris bermasalah ditahan di layar, bukan lewat toast yang
+      // keburu hilang sebelum sempat dibaca.
+      setLewat({ dibaca: data.dibaca, kosong: data.kosong || 0, baris: data.lewat || [] })
+      toast.success(`${data.dibaca} set ukuran terbaca`
+        + (data.dilewati ? ` · ${data.dilewati} baris dilewati` : ''), { duration: 5000 })
+    } catch (e2) {
+      const d = e2.response?.data
+      setLewat(d?.lewat ? { dibaca: 0, kosong: d.kosong || 0, baris: d.lewat } : null)
+      toast.error(d?.error || 'Gagal membaca berkas')
+    } finally { setBacaFile(false) }
+  }
 
   const setH = (i, k, v) => setHasil(hs => hs.map((h, idx) => idx === i ? { ...h, [k]: v } : h))
   const addH = () => setHasil(hs => [...hs, blankHasil()])
@@ -481,14 +818,50 @@ function ProduksiForm({ jenis, onSaved }) {
             <m.icon size={14} style={{ color: m.color }} />
             <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>Hasil Produksi - Set Ukuran</span>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={addH}><Plus size={13} /> Tambah Ukuran</button>
+          <div className="flex gap-2">
+            <button className="btn btn-secondary btn-sm" onClick={unduhTemplateHasil}
+              title="Unduh template Excel set ukuran untuk diisi lalu diunggah">
+              <Download size={13} /> Template
+            </button>
+            <label className="btn btn-secondary btn-sm"
+              style={{ cursor: bacaFile ? 'wait' : 'pointer' }}
+              title="Unggah Excel; isinya mengisi daftar set ukuran di bawah untuk diperiksa dulu">
+              {bacaFile ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
+              {bacaFile ? 'Membaca…' : 'Upload'}
+              <input type="file" accept=".xlsx" hidden disabled={bacaFile} onChange={pilihBerkasHasil} />
+            </label>
+            <button className="btn btn-secondary btn-sm" onClick={addH}><Plus size={13} /> Tambah Ukuran</button>
+          </div>
         </div>
+
+        {lewat && (lewat.baris.length > 0 || lewat.kosong > 0) && (
+          <div className="rounded-lg p-3 mb-2 text-xs"
+            style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e' }}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="font-bold">
+                {lewat.dibaca} baris terbaca · {lewat.baris.length + lewat.kosong} dilewati
+              </div>
+              <button onClick={() => setLewat(null)} title="Tutup"
+                style={{ lineHeight: 1 }}><X size={13} /></button>
+            </div>
+            <ul className="mt-1.5 space-y-0.5">
+              {lewat.baris.map((x, i) => (
+                <li key={i}>• Baris {x.baris}: {x.alasan}</li>
+              ))}
+              {lewat.kosong > 0 && <li>• {lewat.kosong} baris kosong dilewati</li>}
+            </ul>
+          </div>
+        )}
 
         <div className="space-y-2">
           {hasil.map((h, i) => (
             <div key={i} className="rounded-lg p-2" style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
               {jenis === 'gergajian' ? (
-                <div className="grid grid-cols-2 md:grid-cols-8 gap-2 items-end">
+                <div className="grid grid-cols-2 md:grid-cols-9 gap-2 items-end">
+                  <div>
+                    <label style={lbl}>No. Po.KO</label>
+                    <input className="input" value={h.no_po_ko || ''} placeholder="Po-KO/001"
+                      onChange={e => setH(i, 'no_po_ko', e.target.value)} /></div>
                   <div>
                     <label style={lbl}>Kelompok</label>
                     <select className="input" value={h.kelompok_jenis} onChange={e => setH(i, 'kelompok_jenis', e.target.value)}>
@@ -517,7 +890,10 @@ function ProduksiForm({ jenis, onSaved }) {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+                  <div><label style={lbl}>No. Po.KO</label>
+                    <input className="input" value={h.no_po_ko || ''} placeholder="Po-KO/001"
+                      onChange={e => setH(i, 'no_po_ko', e.target.value)} /></div>
                   <div><label style={lbl}>Volume (m³ curah) *</label>
                     <input type="number" step="0.0001" className="input font-mono" value={h.volume_olahan_m3} onChange={e => setH(i, 'volume_olahan_m3', e.target.value)} placeholder="0" /></div>
                   <div><label style={lbl}>Berat (ton/BDMT)</label>
@@ -677,8 +1053,8 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
   // Tambah set ukuran hasil baru saat edit (ikut kelompok baris terakhir).
   const addR = () => setRows(rs => [...rs, isGerg
     ? { kelompok_jenis: rs[rs.length - 1]?.kelompok_jenis || 'Meranti', jenis_kayu: '',
-        tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_olahan_m3: '', keterangan: '' }
-    : { volume_olahan_m3: '', berat_ton: '', keterangan: '' }])
+        no_po_ko: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_olahan_m3: '', keterangan: '' }
+    : { no_po_ko: '', volume_olahan_m3: '', berat_ton: '', keterangan: '' }])
 
   // Vol per baris (override manual > dimensi utk gergajian), dibulatkan 4 desimal.
   const rowVol = (h) => {
@@ -758,14 +1134,16 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
           <table className="tbl">
             <thead>
               {isGerg
-                ? <tr><th>Kelompok</th><th>Jenis Kayu</th>{edit ? <><th className="num">T</th><th className="num">L</th><th className="num">P</th></> : <th>Ukuran (T×L×P)</th>}<th className="num">Keping</th><th className="num">Vol (m³)</th>{edit && <th></th>}</tr>
-                : <tr><th className="num">Vol (m³)</th><th className="num">Berat (ton)</th><th>Keterangan</th></tr>}
+                ? <tr><th>No. Po.KO</th><th>Kelompok</th><th>Jenis Kayu</th>{edit ? <><th className="num">T</th><th className="num">L</th><th className="num">P</th></> : <th>Ukuran (T×L×P)</th>}<th className="num">Keping</th><th className="num">Vol (m³)</th>{edit && <th></th>}</tr>
+                : <tr><th>No. Po.KO</th><th className="num">Vol (m³)</th><th className="num">Berat (ton)</th><th>Keterangan</th></tr>}
             </thead>
             <tbody>
               {rows.map((h, i) => isGerg ? (
                 <tr key={h.id ?? i}>
                   {edit ? (
                     <>
+                      <td><input className="input" value={h.no_po_ko || ''} placeholder="Po-KO/001"
+                        onChange={e => setR(i, 'no_po_ko', e.target.value)} /></td>
                       <td><select className="input" value={h.kelompok_jenis || ''} onChange={e => setR(i, 'kelompok_jenis', e.target.value)}>
                         {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
                       </select></td>
@@ -779,6 +1157,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
                     </>
                   ) : (
                     <>
+                      <td className="font-mono text-xs">{h.no_po_ko || '-'}</td>
                       <td className="text-xs">{h.kelompok_jenis || '-'}</td>
                       <td className="text-xs">{h.jenis_kayu || '-'}</td>
                       <td className="font-mono text-xs">{h.tebal_cm != null ? `${fmtT(h.tebal_cm)}×${fmtT(h.lebar_cm)}×${fmtT(h.panjang_m)}` : '-'}</td>
@@ -789,6 +1168,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
                 </tr>
               ) : (
                 <tr key={h.id ?? i}>
+                  <td className="font-mono text-xs">{h.no_po_ko || '-'}</td>
                   <td className="num font-mono font-bold">{fmtV(h.volume_olahan_m3)}</td>
                   <td className="num font-mono">{h.berat_ton != null ? fmtT(h.berat_ton) : '-'}</td>
                   <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{h.keterangan || '-'}</td>
@@ -986,17 +1366,65 @@ function TabPenjualan() {
   )
 }
 
+// Draf penjualan ditahan per peramban; dihapus begitu penjualan tersimpan.
+const DRAF_JUAL = 'sipuhh_industri_draf_jual'
+
 function PenjualanForm({ onSaved }) {
   const today = new Date().toISOString().slice(0, 10)
   const blank = () => ({
-    tanggal: today, jenis_produksi: 'gergajian', kelompok_jenis: '', kode_pembeli: '',
-    no_dokumen: '', volume_m3: '', berat_ton: '', harga_satuan: '',
+    tanggal: today, jenis_produksi: 'gergajian', kode_pembeli: '',
+    no_dokumen: '', harga_satuan: '',
     tujuan_bongkar: '', alamat_bongkar: '', keterangan: '',
   })
+  // Satu dokumen boleh memuat beberapa kelompok jenis & set ukuran.
+  const blankItem = () => ({
+    kelompok_jenis: 'Meranti', jenis_kayu: '', no_po_ko: '',
+    tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '',
+    volume_m3: '', berat_ton: '', keterangan: '',
+  })
   const [f, setF] = useState(blank)
+  const [items, setItems] = useState([blankItem()])
   const [pembeli, setPembeli] = useState([])
   const [saving, setSaving] = useState(false)
+  const [draf, setDraf] = useState(null)        // {waktu} bila ada draf tertahan
+
+  // Draf ditahan di peramban ini saja; isinya belum masuk basis data sampai
+  // tombol Simpan ditekan. Semua akses dibungkus try/catch karena penyimpanan
+  // peramban bisa ditolak (mode privat, setelan situs).
+  const bacaDraf = () => {
+    try {
+      const t = localStorage.getItem(DRAF_JUAL)
+      return t ? JSON.parse(t) : null
+    } catch { return null }
+  }
+  const tulisDraf = (isi) => {
+    try { localStorage.setItem(DRAF_JUAL, JSON.stringify(isi)); return true }
+    catch { return false }
+  }
+  const buangDraf = () => {
+    try { localStorage.removeItem(DRAF_JUAL) } catch { /* abaikan */ }
+    setDraf(null)
+  }
+
+  const simpanDraf = () => {
+    const isi = { f, items, waktu: new Date().toISOString() }
+    if (!tulisDraf(isi)) return toast.error('Peramban menolak menyimpan draf')
+    setDraf({ waktu: isi.waktu })
+    toast.success(`Draf ditahan · ${items.filter(x => volItem(x) > 0).length} set ukuran`)
+  }
+
+  // Pulihkan draf sekali saat form dibuka.
+  useEffect(() => {
+    const d = bacaDraf()
+    if (!d) return
+    if (d.f) setF(s => ({ ...s, ...d.f }))
+    if (Array.isArray(d.items) && d.items.length) setItems(d.items)
+    setDraf({ waktu: d.waktu })
+  }, [])
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
+  const setI = (i, k, v) => setItems(xs => xs.map((x, idx) => idx === i ? { ...x, [k]: v } : x))
+  const addI = () => setItems(xs => [...xs, blankItem()])
+  const rmI  = (i) => setItems(xs => xs.filter((_, idx) => idx !== i))
 
   const [stok, setStok] = useState({})
   const loadStok = () => api.get('/industri/stok-produk').then(r => setStok(r.data || {})).catch(() => {})
@@ -1006,23 +1434,48 @@ function PenjualanForm({ onSaved }) {
   }, [])
 
   const isGerg = f.jenis_produksi === 'gergajian'
-  const nilai = (Number(f.volume_m3) || 0) * (Number(f.harga_satuan) || 0)
 
-  // Stok siap jual untuk jenis + kelompok terpilih (kosong = total semua kelompok).
+  // Volume tiap set ukuran: gergajian dihitung dari dimensi, kecuali diisi
+  // manual. Rumusnya sama dengan hasil produksi.
+  const volItem = (x) => {
+    const man = Number(x.volume_m3)
+    if (man > 0) return man
+    if (!isGerg) return 0
+    const v = (Number(x.tebal_cm) / 100) * (Number(x.lebar_cm) / 100)
+            * Number(x.panjang_m) * Number(x.jumlah_keping)
+    return Number.isFinite(v) && v > 0 ? Math.round(v * 1e4) / 1e4 : 0
+  }
+  const totalVol = Math.round(items.reduce((a, x) => a + volItem(x), 0) * 1e4) / 1e4
+  const nilai = totalVol * (Number(f.harga_satuan) || 0)
+
+  // Stok diperiksa per kelompok, sesuai isi set ukuran.
   const sj = stok[f.jenis_produksi] || { per_kelompok: {}, total: 0 }
-  const stokTersedia = f.kelompok_jenis ? (sj.per_kelompok?.[f.kelompok_jenis] ?? 0) : (sj.total ?? 0)
-  const volInput = Number(f.volume_m3) || 0
-  const stokKurang = volInput > 0 && volInput > stokTersedia + 1e-6
+  const perKel = items.reduce((a, x) => {
+    const k = x.kelompok_jenis || ''
+    a[k] = Math.round(((a[k] || 0) + volItem(x)) * 1e4) / 1e4
+    return a
+  }, {})
+  const kurang = Object.entries(perKel).filter(([k, v]) => {
+    if (v <= 0) return false
+    const ada = k ? (sj.per_kelompok?.[k] ?? 0) : (sj.total ?? 0)
+    return v > ada + 1e-6
+  })
+  const stokKurang = kurang.length > 0
+  const stokTersedia = sj.total ?? 0
 
   const save = async () => {
     if (!f.tanggal) return toast.error('Tanggal wajib diisi')
     if (!f.kode_pembeli) return toast.error('Pilih pembeli')
-    if ((Number(f.volume_m3) || 0) <= 0) return toast.error('Volume harus > 0')
+    const isi = items.filter(x => volItem(x) > 0)
+    if (!isi.length) return toast.error('Isi minimal 1 set ukuran dengan volume > 0')
     setSaving(true)
     try {
-      await api.post('/industri/penjualan-olahan', f)
-      toast.success('Penjualan tersimpan')
-      setF(blank()); loadStok(); onSaved()
+      await api.post('/industri/penjualan-olahan', {
+        ...f,
+        items: isi.map(x => ({ ...x, volume_m3: volItem(x) })),
+      })
+      toast.success(`Penjualan tersimpan · ${isi.length} set ukuran`)
+      setF(blank()); setItems([blankItem()]); buangDraf(); loadStok(); onSaved()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
@@ -1046,8 +1499,7 @@ function PenjualanForm({ onSaved }) {
           {fmtV(stokTersedia)} m³
         </span>
         <span style={{ fontSize: 11, color: 'var(--c-text2)' }}>
-          ({JENIS_META[f.jenis_produksi]?.label || f.jenis_produksi}
-          {f.kelompok_jenis ? ` · ${f.kelompok_jenis === 'RC' ? 'Rimba Campuran' : f.kelompok_jenis}` : ' · semua kelompok'})
+          ({JENIS_META[f.jenis_produksi]?.label || f.jenis_produksi} · semua kelompok)
         </span>
         {isGerg && Object.keys(sj.per_kelompok || {}).length > 0 && (
           <span style={{ fontSize: 11, color: 'var(--c-text3)' }}>
@@ -1057,7 +1509,8 @@ function PenjualanForm({ onSaved }) {
         )}
         {stokKurang && (
           <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-danger)' }}>
-            ⚠ Volume melebihi stok kelompok ini
+            ⚠ Melebihi stok: {kurang.map(([k, v]) =>
+              `${k || 'tanpa kelompok'} ${fmtV(v)} m³`).join(' · ')}
           </span>
         )}
       </div>
@@ -1072,16 +1525,7 @@ function PenjualanForm({ onSaved }) {
             {Object.entries(JENIS_META).map(([k, meta]) => <option key={k} value={k}>{meta.label}</option>)}
           </select>
         </div>
-        {isGerg && (
-          <div>
-            <label style={lbl}>Kelompok</label>
-            <select className="input" value={f.kelompok_jenis} onChange={e => set('kelompok_jenis', e.target.value)}>
-              <option value="">- Semua -</option>
-              {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
-            </select>
-          </div>
-        )}
-        <div className={isGerg ? '' : 'md:col-span-2'}>
+        <div className="md:col-span-2">
           <label style={lbl}>Pembeli *</label>
           <select className="input" value={f.kode_pembeli} onChange={e => set('kode_pembeli', e.target.value)}>
             <option value="">- Pilih Pembeli -</option>
@@ -1089,13 +1533,9 @@ function PenjualanForm({ onSaved }) {
           </select>
         </div>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-3">
         <div><label style={lbl}>No. Dokumen</label>
           <input className="input" value={f.no_dokumen} onChange={e => set('no_dokumen', e.target.value)} placeholder="Nota/Faktur…" /></div>
-        <div><label style={lbl}>Volume (m³) *</label>
-          <input type="number" step="0.0001" className="input font-mono" value={f.volume_m3} onChange={e => set('volume_m3', e.target.value)} placeholder="0" /></div>
-        {!isGerg && <div><label style={lbl}>Berat (ton)</label>
-          <input type="number" step="0.0001" className="input font-mono" value={f.berat_ton} onChange={e => set('berat_ton', e.target.value)} placeholder="0" /></div>}
         <div><label style={lbl}>Harga Satuan (Rp/m³)</label>
           <input type="number" step="1" className="input font-mono" value={f.harga_satuan} onChange={e => set('harga_satuan', e.target.value)} placeholder="0" /></div>
         <div><label style={lbl}>Keterangan</label>
@@ -1107,9 +1547,110 @@ function PenjualanForm({ onSaved }) {
         <div className="md:col-span-2"><label style={lbl}>Alamat Loka Bongkar</label>
           <input className="input" value={f.alamat_bongkar} onChange={e => set('alamat_bongkar', e.target.value)} placeholder="Alamat lengkap lokasi bongkar…" /></div>
       </div>
+      {/* Set ukuran: boleh beberapa kelompok jenis dalam satu dokumen */}
+      <div className="mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
+        <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+          <span className="font-bold text-xs uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>
+            Set Ukuran yang Dijual
+          </span>
+          <div className="flex gap-2">
+            <button className="btn btn-secondary btn-sm" onClick={simpanDraf}
+              title="Tahan dulu isian ini; belum masuk basis data sampai penjualan disimpan">
+              <Save size={13} /> Simpan Sementara
+            </button>
+            <button className="btn btn-secondary btn-sm" onClick={addI}>
+              <Plus size={13} /> Tambah Set Ukuran
+            </button>
+          </div>
+        </div>
+
+        {draf && (
+          <div className="rounded-lg p-2.5 mb-2 flex items-center gap-3 flex-wrap text-xs"
+            style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: '#0369a1' }}>
+            <span className="font-bold">Draf tertahan</span>
+            <span>disimpan {new Date(draf.waktu).toLocaleString('id-ID')} · belum masuk basis data</span>
+            <button className="btn btn-secondary btn-sm ml-auto" onClick={() => {
+              buangDraf(); setF(blank()); setItems([blankItem()])
+            }}>
+              <Trash2 size={13} /> Buang Draf
+            </button>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {items.map((x, i) => (
+            <div key={i} className="rounded-lg p-2"
+              style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
+              {isGerg ? (
+                <div className="grid grid-cols-2 md:grid-cols-9 gap-2 items-end">
+                  <div><label style={lbl}>Kelompok</label>
+                    <select className="input" value={x.kelompok_jenis}
+                      onChange={e => setI(i, 'kelompok_jenis', e.target.value)}>
+                      {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
+                    </select></div>
+                  <div><label style={lbl}>Jenis Kayu</label>
+                    <input className="input" value={x.jenis_kayu}
+                      onChange={e => setI(i, 'jenis_kayu', e.target.value)} placeholder="Meranti…" /></div>
+                  <div><label style={lbl}>No. Po.KO</label>
+                    <input className="input" value={x.no_po_ko}
+                      onChange={e => setI(i, 'no_po_ko', e.target.value)} placeholder="Po-KO/001" /></div>
+                  <div><label style={lbl}>Tebal (cm)</label>
+                    <input type="number" step="0.01" className="input font-mono" value={x.tebal_cm}
+                      onChange={e => setI(i, 'tebal_cm', e.target.value)} /></div>
+                  <div><label style={lbl}>Lebar (cm)</label>
+                    <input type="number" step="0.01" className="input font-mono" value={x.lebar_cm}
+                      onChange={e => setI(i, 'lebar_cm', e.target.value)} /></div>
+                  <div><label style={lbl}>Panjang (m)</label>
+                    <input type="number" step="0.01" className="input font-mono" value={x.panjang_m}
+                      onChange={e => setI(i, 'panjang_m', e.target.value)} /></div>
+                  <div><label style={lbl}>Keping</label>
+                    <input type="number" className="input font-mono" value={x.jumlah_keping}
+                      onChange={e => setI(i, 'jumlah_keping', e.target.value)} /></div>
+                  <div><label style={lbl}>Volume (m³)</label>
+                    <input type="number" step="0.0001" className="input font-mono" value={x.volume_m3}
+                      onChange={e => setI(i, 'volume_m3', e.target.value)}
+                      placeholder={volItem(x) ? fmtV(volItem(x)) : 'auto'}
+                      title="Kosongkan = otomatis dari dimensi" /></div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs font-mono font-bold flex-1" style={{ color: 'var(--c-accent)' }}>
+                      {fmtV(volItem(x))}
+                    </span>
+                    <button className="btn btn-secondary btn-sm" onClick={() => rmI(i)}
+                      disabled={items.length <= 1}><X size={13} /></button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+                  <div><label style={lbl}>Kelompok</label>
+                    <select className="input" value={x.kelompok_jenis}
+                      onChange={e => setI(i, 'kelompok_jenis', e.target.value)}>
+                      <option value="">- Semua -</option>
+                      {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
+                    </select></div>
+                  <div><label style={lbl}>No. Po.KO</label>
+                    <input className="input" value={x.no_po_ko}
+                      onChange={e => setI(i, 'no_po_ko', e.target.value)} placeholder="Po-KO/001" /></div>
+                  <div><label style={lbl}>Berat (ton)</label>
+                    <input type="number" step="0.0001" className="input font-mono" value={x.berat_ton}
+                      onChange={e => setI(i, 'berat_ton', e.target.value)} placeholder="0" /></div>
+                  <div><label style={lbl}>Volume (m³) *</label>
+                    <input type="number" step="0.0001" className="input font-mono" value={x.volume_m3}
+                      onChange={e => setI(i, 'volume_m3', e.target.value)} placeholder="0" /></div>
+                  <div className="flex justify-end">
+                    <button className="btn btn-secondary btn-sm" onClick={() => rmI(i)}
+                      disabled={items.length <= 1}><X size={13} /> Hapus</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
-        <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
-          Nilai: <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{nilai > 0 ? `Rp ${fmtN(Math.round(nilai))}` : '-'}</span>
+        <div className="text-xs flex gap-4 flex-wrap" style={{ color: 'var(--c-text2)' }}>
+          <span>Total Volume: <span className="font-mono font-bold" style={{ color: 'var(--c-text)' }}>{fmtV(totalVol)} m³</span></span>
+          <span>Nilai: <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{nilai > 0 ? `Rp ${fmtN(Math.round(nilai))}` : '-'}</span></span>
         </div>
         <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>
           {saving ? <RefreshCw size={13} className="animate-spin" /> : <><Save size={13} /> Simpan</>}
@@ -1124,6 +1665,17 @@ function PenjualanList({ refreshKey, onChanged }) {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [del, setDel] = useState(null)
+  const [rinci, setRinci] = useState(null)      // {header, items}
+  const [muatRinci, setMuatRinci] = useState(false)
+
+  const buka = async (id) => {
+    setMuatRinci(true)
+    try {
+      const { data } = await api.get(`/industri/penjualan-olahan/${id}`)
+      setRinci(data)
+    } catch { toast.error('Gagal memuat rincian penjualan') }
+    finally { setMuatRinci(false) }
+  }
 
   useEffect(() => {
     setLoading(true)
@@ -1158,29 +1710,27 @@ function PenjualanList({ refreshKey, onChanged }) {
         <table className="tbl">
           <thead>
             <tr>
-              <th>Tanggal</th><th>Jenis</th><th>Kelompok</th><th>Pembeli</th><th>No. Dok</th>
+              <th>Tanggal</th><th>Jenis</th><th>No. Dok</th><th>Pembeli</th>
               <th>Tujuan Bongkar</th>
-              <th className="num">Volume (m³)</th><th className="num">Berat (ton)</th><th className="num">Nilai</th><th></th>
+              <th className="num">Volume (m³)</th><th></th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={10} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
+              <tr><td colSpan={7} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
                 <ShoppingCart size={32} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
                 Belum ada penjualan produk
               </td></tr>
             ) : rows.map(r => (
-              <tr key={r.id}>
+              <tr key={r.id} onClick={() => buka(r.id)} style={{ cursor: 'pointer' }}
+                title="Klik untuk melihat rincian set ukuran">
                 <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}</td>
                 <td className="text-xs">{JENIS_META[r.jenis_produksi]?.label || r.jenis_produksi}</td>
-                <td className="text-xs">{r.kelompok_jenis || '-'}</td>
-                <td className="text-xs">{r.pembeli || r.kode_pembeli || '-'}</td>
                 <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dokumen || '-'}</td>
+                <td className="text-xs">{r.pembeli || r.kode_pembeli || '-'}</td>
                 <td className="text-xs" title={r.alamat_bongkar || ''}>{r.tujuan_bongkar || '-'}</td>
                 <td className="num font-mono font-bold">{fmtV(r.volume_m3)}</td>
-                <td className="num font-mono">{r.berat_ton != null ? fmtT(r.berat_ton) : '-'}</td>
-                <td className="num font-mono">{r.nilai ? `Rp ${fmtN(Math.round(r.nilai))}` : '-'}</td>
-                <td>
+                <td onClick={e => e.stopPropagation()}>
                   <button className="btn btn-secondary btn-sm" disabled={del === r.id} onClick={() => hapus(r.id)}>
                     {del === r.id ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
                   </button>
@@ -1197,6 +1747,13 @@ function PenjualanList({ refreshKey, onChanged }) {
           <button className="btn btn-secondary btn-sm" disabled={page >= pg.total_pages} onClick={() => setPage(p => p + 1)}>Berikutnya</button>
         </div>
       )}
+      {muatRinci && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center"
+          style={{ background: 'rgba(0,0,0,.35)' }}>
+          <RefreshCw size={22} className="animate-spin" style={{ color: '#fff' }} />
+        </div>
+      )}
+      {rinci && <PenjualanDetailModal d={rinci} onClose={() => setRinci(null)} />}
     </div>
   )
 }

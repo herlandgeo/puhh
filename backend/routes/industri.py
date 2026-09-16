@@ -116,18 +116,305 @@ def list_penjualan():
         "total_pages": math.ceil(total/per_page) if total else 1}})
 
 
+# ── Set ukuran hasil produksi dari berkas Excel ───────────────────────
+# Kolom template per jenis produksi: (kunci, judul, contoh)
+_HASIL_KOLOM = {
+    "gergajian": [
+        ("no_po_ko",       "No. Po.KO",      "Po-KO/001"),
+        ("kelompok_jenis", "Kelompok",       "Meranti"),
+        ("jenis_kayu",     "Jenis Kayu",     "Meranti Merah"),
+        ("tebal_cm",       "Tebal (cm)",     3),
+        ("lebar_cm",       "Lebar (cm)",     20),
+        ("panjang_m",      "Panjang (m)",    4),
+        ("jumlah_keping",  "Keping",         50),
+        ("keterangan",     "Keterangan",     "Contoh, hapus baris ini"),
+    ],
+    "chipper": [
+        ("no_po_ko",         "No. Po.KO",   "Po-KO/001"),
+        ("volume_olahan_m3", "Volume (m3)", 12.5),
+        ("berat_ton",        "Berat (ton)", 8.4),
+        ("keterangan",       "Keterangan",  "Contoh, hapus baris ini"),
+    ],
+}
+_HASIL_KOLOM["serpih"] = _HASIL_KOLOM["chipper"]
+
+
+def _kelompok(raw):
+    """Seragamkan penulisan kelompok jenis.
+
+    Lapangan menulis "Rimba Campuran" maupun "RC" untuk hal yang sama; bila
+    dibiarkan, stok produk terbelah menjadi dua kelompok semu.
+    """
+    t = str(raw or "").strip()
+    if not t:
+        return None
+    baku = {"rc": "RC", "rimba campuran": "RC", "rimba-campuran": "RC",
+            "meranti": "Meranti",
+            "ki": "KI", "kayu indah": "KI"}
+    return baku.get(t.lower(), t)
+
+
+def _jenis_hasil(raw):
+    j = str(raw or "gergajian").strip().lower()
+    return j if j in _HASIL_KOLOM else "gergajian"
+
+
+@bp_industri.route("/produksi/template-hasil", methods=["GET"])
+@industri_required()
+def template_hasil():
+    """Template Excel untuk mengisi set ukuran hasil produksi."""
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    jenis = _jenis_hasil(request.args.get("jenis"))
+    kolom = _HASIL_KOLOM[jenis]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Set Ukuran"
+
+    f_hdr  = PatternFill("solid", fgColor="0D7A6E")
+    f_isi  = PatternFill("solid", fgColor="E8F8F6")
+    font_h = Font(name="DIN Light", bold=True, color="FFFFFF", size=11)
+    font_c = Font(name="DIN Light", color="6B7280", size=10, italic=True)
+    ctr    = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    thin   = Side(style="thin", color="CBD5E1")
+    brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    for i, (_, judul, contoh) in enumerate(kolom, 1):
+        c = ws.cell(row=1, column=i, value=judul)
+        c.fill, c.font, c.alignment, c.border = f_hdr, font_h, ctr, brd
+        e = ws.cell(row=2, column=i, value=contoh)
+        e.fill, e.font, e.border = f_isi, font_c, brd
+        ws.column_dimensions[get_column_letter(i)].width = max(14, len(judul) + 6)
+    ws.row_dimensions[1].height = 28
+    ws.freeze_panes = "A2"
+
+    ws2 = wb.create_sheet("Petunjuk")
+    ws2.column_dimensions["A"].width = 24
+    ws2.column_dimensions["B"].width = 82
+    if jenis == "gergajian":
+        petunjuk = [
+            ("PETUNJUK PENGISIAN", ""),
+            ("", ""),
+            ("Baris contoh", "Baris ke-2 hanya contoh. Hapus atau timpa sebelum diunggah."),
+            ("Satu baris", "Satu set ukuran. Boleh berapa pun banyaknya."),
+            ("No. Po.KO", "Nomor Po kayu olahan, diisi per set ukuran karena satu kali"),
+            ("", "produksi bisa memenuhi lebih dari satu PO. Boleh dikosongkan."),
+            ("Kelompok", "Meranti, RC (Rimba Campuran), atau KI (Kayu Indah)."),
+            ("Volume", "Tidak perlu diisi; dihitung otomatis dari tebal x lebar x panjang x keping."),
+            ("Angka", "Pakai titik atau koma sebagai desimal, keduanya diterima."),
+            ("Setelah diunggah", "Isinya masuk ke daftar set ukuran di layar untuk diperiksa dulu,"),
+            ("", "baru disimpan lewat tombol Simpan Produksi."),
+        ]
+    else:
+        petunjuk = [
+            ("PETUNJUK PENGISIAN", ""),
+            ("", ""),
+            ("Baris contoh", "Baris ke-2 hanya contoh. Hapus atau timpa sebelum diunggah."),
+            ("Satu baris", "Satu set hasil. Volume wajib diisi, berat boleh dikosongkan."),
+            ("Angka", "Pakai titik atau koma sebagai desimal, keduanya diterima."),
+            ("Setelah diunggah", "Isinya masuk ke daftar di layar untuk diperiksa dulu,"),
+            ("", "baru disimpan lewat tombol Simpan Produksi."),
+        ]
+    for i, (a, b) in enumerate(petunjuk, 1):
+        ca = ws2.cell(row=i, column=1, value=a)
+        ca.font = Font(name="DIN Light", bold=True, size=11 if i == 1 else 10)
+        ws2.cell(row=i, column=2, value=b).font = Font(name="DIN Light", size=10)
+
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name=f"PUHH_Template_Set_Ukuran_{jenis}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp_industri.route("/produksi/baca-hasil", methods=["POST"])
+@industri_required()
+def baca_hasil():
+    """Baca set ukuran dari Excel dan kembalikan ke layar.
+
+    Tidak menulis apa pun ke basis data: hasil bacaan ditampilkan lebih dulu
+    supaya bisa diperiksa dan disunting sebelum produksi disimpan.
+    """
+    import openpyxl
+
+    jenis = _jenis_hasil(request.args.get("jenis") or request.form.get("jenis"))
+    kolom = _HASIL_KOLOM[jenis]
+
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "File belum dipilih"}), 400
+    try:
+        wb = openpyxl.load_workbook(f, data_only=True)
+    except Exception:
+        return jsonify({"error": "File tidak bisa dibaca. Pastikan berformat .xlsx"}), 400
+    ws = wb["Set Ukuran"] if "Set Ukuran" in wb.sheetnames else wb.active
+
+    # Judul dicocokkan longgar: boleh judul template, boleh nama kuncinya.
+    judul = {}
+    for i, sel in enumerate(ws[1], 1):
+        teks = str(sel.value or "").strip().lower()
+        for kunci, label, _ in kolom:
+            if teks in (label.lower(), kunci):
+                judul[kunci] = i
+    if not judul:
+        return jsonify({"error": "Judul kolom tidak dikenali. Pakai template yang disediakan."}), 400
+
+    def _ambil(row, k):
+        i = judul.get(k)
+        return row[i - 1].value if i and i <= len(row) else None
+
+    def _angka(v):
+        if v in (None, ""):
+            return None
+        try:
+            return float(str(v).strip().replace(",", "."))
+        except (TypeError, ValueError):
+            return None
+
+    baris, lewat = [], []          # lewat: [{baris, alasan}]
+    kosong = 0                     # baris yang benar-benar tanpa isi apa pun
+
+    def _sepi(row):
+        """Benar bila seluruh kolom yang dikenali pada baris ini kosong."""
+        return all(_ambil(row, k) in (None, "") for k, _, _ in kolom)
+
+    for no, row in enumerate(ws.iter_rows(min_row=2), start=2):
+        ket = str(_ambil(row, "keterangan") or "").strip()
+        if ket == "Contoh, hapus baris ini":
+            lewat.append({"baris": no, "alasan": "baris contoh dari template"})
+            continue
+        if _sepi(row):
+            kosong += 1            # baris kosong tidak perlu dilaporkan satu per satu
+            continue
+
+        if jenis == "gergajian":
+            tebal   = _angka(_ambil(row, "tebal_cm"))
+            lebar   = _angka(_ambil(row, "lebar_cm"))
+            panjang = _angka(_ambil(row, "panjang_m"))
+            keping  = _angka(_ambil(row, "jumlah_keping"))
+            salah = []
+            for nama, kunci, nilai in (("Tebal", "tebal_cm", tebal),
+                                       ("Lebar", "lebar_cm", lebar),
+                                       ("Panjang", "panjang_m", panjang),
+                                       ("Keping", "jumlah_keping", keping)):
+                mentah = _ambil(row, kunci)
+                if mentah in (None, ""):
+                    salah.append(f"{nama} kosong")
+                elif nilai is None:
+                    salah.append(f"{nama} bukan angka ('{mentah}')")
+                elif nilai <= 0:
+                    salah.append(f"{nama} harus lebih dari 0")
+            if salah:
+                lewat.append({"baris": no, "alasan": "; ".join(salah)})
+                continue
+            kel = _kelompok(_ambil(row, "kelompok_jenis")) or "Meranti"
+            baris.append({
+                "no_po_ko": str(_ambil(row, "no_po_ko") or "").strip(),
+                "kelompok_jenis": kel,
+                "jenis_kayu": str(_ambil(row, "jenis_kayu") or "").strip(),
+                "tebal_cm": tebal, "lebar_cm": lebar,
+                "panjang_m": panjang, "jumlah_keping": int(keping),
+                "volume_olahan_m3": "",   # dibiarkan otomatis dari dimensi
+                "keterangan": ket,
+            })
+        else:
+            mentah = _ambil(row, "volume_olahan_m3")
+            vol = _angka(mentah)
+            if mentah in (None, ""):
+                lewat.append({"baris": no, "alasan": "Volume kosong"})
+                continue
+            if vol is None:
+                lewat.append({"baris": no, "alasan": f"Volume bukan angka ('{mentah}')"})
+                continue
+            if vol <= 0:
+                lewat.append({"baris": no, "alasan": "Volume harus lebih dari 0"})
+                continue
+            baris.append({
+                "no_po_ko": str(_ambil(row, "no_po_ko") or "").strip(),
+                "volume_olahan_m3": vol,
+                "berat_ton": _angka(_ambil(row, "berat_ton")) or "",
+                "keterangan": ket,
+            })
+
+    dilewati = len(lewat) + kosong
+    galat = [f"Baris {x['baris']}: {x['alasan']}" for x in lewat]
+    if kosong:
+        galat.append(f"{kosong} baris kosong dilewati")
+
+    if not baris:
+        return jsonify({"error": "Tidak ada baris yang bisa dibaca. "
+                                 "Lihat rincian baris yang bermasalah.",
+                        "dilewati": dilewati, "kosong": kosong,
+                        "lewat": lewat, "galat": galat}), 400
+    return jsonify({"ok": True, "jenis": jenis, "rows": baris,
+                    "dibaca": len(baris), "dilewati": dilewati, "kosong": kosong,
+                    "lewat": lewat, "galat": galat})
+
+
 @bp_industri.route("/trend", methods=["GET"])
 @industri_required()
 def trend():
+    """Deret bulanan: kayu masuk, hasil produksi, dan penjualan produk olahan.
+
+    Ketiganya digabung pada sumbu bulan yang sama supaya alurnya terbaca
+    berurutan -- bahan baku masuk, diolah, lalu dijual. Bulan yang hanya punya
+    salah satu kegiatan tetap muncul dengan nilai nol pada seri lainnya.
+    """
     clause, params = industri_where("pembeli")
-    rows = query(f"""
+
+    masuk = query(f"""
         SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan,
                ROUND(SUM(volume_jual)::numeric,4)::float AS volume,
-               COUNT(DISTINCT no_skshhk) AS skshhk
+               COUNT(DISTINCT no_skshhk)::int            AS skshhk
         FROM t_penjualan
         WHERE {clause} AND tanggal_skshhk IS NOT NULL
-        GROUP BY 1 ORDER BY 1
-    """, params)
+        GROUP BY 1
+    """, params) or []
+
+    # Hasil produksi diikat ke tanggal header produksinya, bukan tanggal hasil.
+    produksi = query("""
+        SELECT TO_CHAR(pr.tanggal,'YYYY-MM') AS bulan,
+               ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS volume,
+               COUNT(DISTINCT pr.id)::int                AS jumlah
+        FROM t_produksi pr
+        JOIN t_produksi_hasil h ON h.produksi_id = pr.id
+        WHERE pr.industri_nama = %s AND pr.tanggal IS NOT NULL
+        GROUP BY 1
+    """, [INDUSTRI_NAMA]) or []
+
+    jual = query("""
+        SELECT TO_CHAR(tanggal,'YYYY-MM') AS bulan,
+               ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS volume,
+               ROUND(COALESCE(SUM(nilai),0)::numeric,2)::float     AS nilai,
+               COUNT(*)::int                                       AS jumlah
+        FROM t_penjualan_olahan
+        WHERE industri_nama = %s AND tanggal IS NOT NULL
+        GROUP BY 1
+    """, [INDUSTRI_NAMA]) or []
+
+    gabung = {}
+    for r in masuk:
+        g = gabung.setdefault(r["bulan"], {"bulan": r["bulan"]})
+        g["masuk"] = r["volume"]; g["skshhk"] = r["skshhk"]
+    for r in produksi:
+        g = gabung.setdefault(r["bulan"], {"bulan": r["bulan"]})
+        g["produksi"] = r["volume"]; g["produksi_kali"] = r["jumlah"]
+    for r in jual:
+        g = gabung.setdefault(r["bulan"], {"bulan": r["bulan"]})
+        g["jual"] = r["volume"]; g["jual_nilai"] = r["nilai"]
+        g["jual_kali"] = r["jumlah"]
+
+    bawaan = {"masuk": 0.0, "produksi": 0.0, "jual": 0.0, "jual_nilai": 0.0,
+              "skshhk": 0, "produksi_kali": 0, "jual_kali": 0}
+    rows = []
+    for bulan in sorted(gabung):
+        baris = dict(bawaan); baris.update(gabung[bulan])
+        # volume tetap dikirim juga dengan nama lama supaya tampilan lain yang
+        # masih membaca `volume` tidak ikut rusak
+        baris["volume"] = baris["masuk"]
+        rows.append(baris)
     return jsonify(rows)
 
 
@@ -398,7 +685,7 @@ def produksi_detail(pid):
                             tebal_cm::float AS tebal_cm, lebar_cm::float AS lebar_cm,
                             panjang_m::float AS panjang_m, jumlah_keping,
                             volume_olahan_m3::float AS volume_olahan_m3,
-                            berat_ton::float AS berat_ton, keterangan
+                            berat_ton::float AS berat_ton, no_po_ko, keterangan
                      FROM t_produksi_hasil WHERE produksi_id=%s ORDER BY id""", [pid])
     return jsonify({"header": head, "bahan": bahan, "hasil": hasil})
 
@@ -441,7 +728,7 @@ def produksi_create():
     hasil_rows = []
     total_olahan = 0.0
     for h in hasil_in:
-        kel   = (h.get("kelompok_jenis") or "").strip() or None
+        kel   = _kelompok(h.get("kelompok_jenis"))
         jkayu = (h.get("jenis_kayu") or "").strip() or None
         tebal = _num(h.get("tebal_cm")); lebar = _num(h.get("lebar_cm"))
         pjg   = _num(h.get("panjang_m")); keping = _int(h.get("jumlah_keping"))
@@ -454,7 +741,10 @@ def produksi_create():
         if vol <= 0 and not berat:
             continue
         total_olahan += vol
+        # No. Po.KO dicatat per set ukuran: satu kali produksi bisa memenuhi
+        # lebih dari satu PO kayu olahan.
         hasil_rows.append((kel, jkayu, tebal, lebar, pjg, keping, vol, berat,
+                           (h.get("no_po_ko") or "").strip() or None,
                            (h.get("keterangan") or "").strip() or None))
     if not hasil_rows:
         return jsonify({"error": "Set ukuran hasil tidak valid (volume/berat kosong)"}), 400
@@ -478,14 +768,14 @@ def produksi_create():
                         [pid, INDUSTRI_NAMA, r["id_kayu"], r["is_bucking"],
                          r.get("kelompok_jenis"), r.get("jenis"),
                          r.get("volume") or 0, r.get("no_skshhk")])
-            for (kel, jkayu, tebal, lebar, pjg, keping, vol, berat, ket) in hasil_rows:
+            for (kel, jkayu, tebal, lebar, pjg, keping, vol, berat, po_ko, ket) in hasil_rows:
                 cur.execute("""INSERT INTO t_produksi_hasil
                         (produksi_id, industri_nama, kelompok_jenis, jenis_kayu,
                          tebal_cm, lebar_cm, panjang_m, jumlah_keping,
-                         volume_olahan_m3, berat_ton, keterangan)
-                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                         volume_olahan_m3, berat_ton, no_po_ko, keterangan)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                         [pid, INDUSTRI_NAMA, kel, jkayu, tebal, lebar, pjg, keping,
-                         vol, berat, ket])
+                         vol, berat, po_ko, ket])
     except pg_errors.UniqueViolation:
         return jsonify({"error": "Salah satu batang sudah dipakai produksi lain"}), 409
 
@@ -519,7 +809,7 @@ def produksi_edit(pid):
     hasil_rows = []
     total_olahan = 0.0
     for h in hasil_in:
-        kel   = (h.get("kelompok_jenis") or "").strip() or None
+        kel   = _kelompok(h.get("kelompok_jenis"))
         jkayu = (h.get("jenis_kayu") or "").strip() or None
         tebal = _num(h.get("tebal_cm")); lebar = _num(h.get("lebar_cm"))
         pjg   = _num(h.get("panjang_m")); keping = _int(h.get("jumlah_keping"))
@@ -532,7 +822,10 @@ def produksi_edit(pid):
         if vol <= 0 and not berat:
             continue
         total_olahan += vol
+        # No. Po.KO dicatat per set ukuran: satu kali produksi bisa memenuhi
+        # lebih dari satu PO kayu olahan.
         hasil_rows.append((kel, jkayu, tebal, lebar, pjg, keping, vol, berat,
+                           (h.get("no_po_ko") or "").strip() or None,
                            (h.get("keterangan") or "").strip() or None))
     if not hasil_rows:
         return jsonify({"error": "Set ukuran hasil tidak valid (volume/berat kosong)"}), 400
@@ -549,14 +842,14 @@ def produksi_edit(pid):
                         [tanggal, (d.get("keterangan") or "").strip() or None,
                          pid, INDUSTRI_NAMA])
         cur.execute("DELETE FROM t_produksi_hasil WHERE produksi_id=%s", [pid])
-        for (kel, jkayu, tebal, lebar, pjg, keping, vol, berat, ket) in hasil_rows:
+        for (kel, jkayu, tebal, lebar, pjg, keping, vol, berat, po_ko, ket) in hasil_rows:
             cur.execute("""INSERT INTO t_produksi_hasil
                     (produksi_id, industri_nama, kelompok_jenis, jenis_kayu,
                      tebal_cm, lebar_cm, panjang_m, jumlah_keping,
-                     volume_olahan_m3, berat_ton, keterangan)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                     volume_olahan_m3, berat_ton, no_po_ko, keterangan)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     [pid, INDUSTRI_NAMA, kel, jkayu, tebal, lebar, pjg, keping,
-                     vol, berat, ket])
+                     vol, berat, po_ko, ket])
     return jsonify({"ok": True, "id": pid,
                     "volume_olahan_m3": round(total_olahan, 4)})
 
@@ -624,14 +917,29 @@ def rekap():
         WHERE h.industri_nama=%s AND pr.tanggal <= %s
         GROUP BY 1,2
     """, [INDUSTRI_NAMA, last])
+    # Kelompok jenis dibaca dari rincian set ukuran bila ada -- kepala dokumen
+    # sengaja dikosongkan ketika satu penjualan memuat lebih dari satu kelompok.
+    # Penjualan lama tanpa rincian tetap dibaca dari kepala dokumennya.
     jual = query("""
-        SELECT jenis_produksi AS jenis, COALESCE(kelompok_jenis,'-') AS kelompok,
-               ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS vol,
-               ROUND(COALESCE(SUM(berat_ton),0)::numeric,4)::float AS berat
-        FROM t_penjualan_olahan
-        WHERE industri_nama=%s AND tanggal <= %s
-        GROUP BY 1,2
-    """, [INDUSTRI_NAMA, last])
+        SELECT jenis, kelompok,
+               ROUND(COALESCE(SUM(vol),0)::numeric,4)::float   AS vol,
+               ROUND(COALESCE(SUM(berat),0)::numeric,4)::float AS berat
+        FROM (
+            SELECT p.jenis_produksi AS jenis,
+                   COALESCE(i.kelompok_jenis,'-') AS kelompok,
+                   i.volume_m3 AS vol, i.berat_ton AS berat
+            FROM t_penjualan_olahan_item i
+            JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
+            WHERE p.industri_nama=%s AND p.tanggal <= %s
+            UNION ALL
+            SELECT p.jenis_produksi, COALESCE(p.kelompok_jenis,'-'),
+                   p.volume_m3, p.berat_ton
+            FROM t_penjualan_olahan p
+            WHERE p.industri_nama=%s AND p.tanggal <= %s
+              AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i
+                              WHERE i.penjualan_id = p.id)
+        ) z GROUP BY 1,2
+    """, [INDUSTRI_NAMA, last, INDUSTRI_NAMA, last])
     pk = {(r["jenis"], r["kelompok"]): r for r in prod}
     jk = {(r["jenis"], r["kelompok"]): r for r in jual}
     stok_produk = []
@@ -771,16 +1079,42 @@ def penjualan_olahan_list():
     if jenis in JENIS_PRODUKSI:
         where += " AND jenis_produksi = %s"
         params.append(jenis)
-    total = query(f"SELECT COUNT(*) AS n FROM t_penjualan_olahan WHERE {where}",
+    # Kunci gabung: nomor dokumen bila ada, selain itu id-nya sendiri supaya
+    # penjualan tanpa nomor dokumen tidak ikut tergabung satu sama lain.
+    kunci = "COALESCE(NULLIF(TRIM(p.no_dokumen),''), 'ID:' || p.id)"
+    total = query(f"""SELECT COUNT(DISTINCT {kunci}) AS n
+                      FROM t_penjualan_olahan p WHERE {where.replace('industri_nama','p.industri_nama').replace('jenis_produksi','p.jenis_produksi')}""",
                   params, one=True)["n"]
     rows = query(f"""
-        SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli,
-               no_dokumen, volume_m3::float AS volume_m3, berat_ton::float AS berat_ton,
-               harga_satuan::float AS harga_satuan, nilai::float AS nilai,
-               tujuan_bongkar, alamat_bongkar,
-               keterangan, created_by, created_at
-        FROM t_penjualan_olahan WHERE {where}
-        ORDER BY tanggal DESC, id DESC LIMIT %s OFFSET %s
+        SELECT {kunci}                                   AS kunci,
+               MIN(p.id)                                 AS id,
+               ARRAY_AGG(p.id ORDER BY p.id)             AS ids,
+               MAX(p.tanggal)                            AS tanggal,
+               MIN(p.jenis_produksi)                     AS jenis_produksi,
+               CASE WHEN COUNT(DISTINCT p.kelompok_jenis) = 1
+                    THEN MIN(p.kelompok_jenis) END       AS kelompok_jenis,
+               MIN(p.kode_pembeli)                       AS kode_pembeli,
+               MIN(p.pembeli)                            AS pembeli,
+               MAX(p.no_dokumen)                         AS no_dokumen,
+               ROUND(SUM(p.volume_m3)::numeric,4)::float AS volume_m3,
+               ROUND(SUM(p.berat_ton)::numeric,4)::float AS berat_ton,
+               MAX(p.harga_satuan)::float                AS harga_satuan,
+               ROUND(SUM(p.nilai)::numeric,2)::float     AS nilai,
+               MIN(p.tujuan_bongkar)                     AS tujuan_bongkar,
+               MIN(p.alamat_bongkar)                     AS alamat_bongkar,
+               STRING_AGG(DISTINCT NULLIF(TRIM(p.keterangan),''), ' | ') AS keterangan,
+               MIN(p.created_by)                         AS created_by,
+               MAX(p.created_at)                         AS created_at,
+               COUNT(*)::int                             AS jml_dokumen,
+               (COUNT(*) + COALESCE(SUM((SELECT COUNT(*) FROM t_penjualan_olahan_item i
+                                          WHERE i.penjualan_id = p.id)),0)
+                - COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM t_penjualan_olahan_item i
+                                                  WHERE i.penjualan_id = p.id)))::int
+                                                         AS jml_item
+        FROM t_penjualan_olahan p
+        WHERE {where.replace('industri_nama','p.industri_nama').replace('jenis_produksi','p.jenis_produksi')}
+        GROUP BY 1
+        ORDER BY MAX(p.tanggal) DESC, MIN(p.id) DESC LIMIT %s OFFSET %s
     """, params + [per_page, (page-1)*per_page])
     return jsonify({"data": rows, "pagination": {
         "page": page, "per_page": per_page, "total": total,
@@ -797,12 +1131,24 @@ def _stok_produk_detail(jenis):
         FROM t_produksi_hasil h JOIN t_produksi p ON p.id = h.produksi_id
         WHERE h.industri_nama=%s AND p.jenis_produksi=%s AND p.industri_nama=%s
         GROUP BY 1""", [INDUSTRI_NAMA, jenis, INDUSTRI_NAMA]) or []
+    # Penjualan yang punya rincian set ukuran dihitung dari rinciannya, karena
+    # kelompok jenisnya ada di sana; kepala dokumennya sengaja dikosongkan bila
+    # memuat lebih dari satu kelompok. Penjualan lama tanpa rincian tetap
+    # dihitung dari kepala dokumen.
     sold = query("""
-        SELECT COALESCE(kelompok_jenis,'-') AS kel,
-               COALESCE(SUM(volume_m3),0)::float AS v
-        FROM t_penjualan_olahan
-        WHERE industri_nama=%s AND jenis_produksi=%s
-        GROUP BY 1""", [INDUSTRI_NAMA, jenis]) or []
+        SELECT kel, COALESCE(SUM(v),0)::float AS v FROM (
+            SELECT COALESCE(i.kelompok_jenis,'-') AS kel, i.volume_m3 AS v
+            FROM t_penjualan_olahan_item i
+            JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
+            WHERE p.industri_nama=%s AND p.jenis_produksi=%s
+            UNION ALL
+            SELECT COALESCE(p.kelompok_jenis,'-'), p.volume_m3
+            FROM t_penjualan_olahan p
+            WHERE p.industri_nama=%s AND p.jenis_produksi=%s
+              AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i
+                              WHERE i.penjualan_id = p.id)
+        ) z GROUP BY 1""",
+        [INDUSTRI_NAMA, jenis, INDUSTRI_NAMA, jenis]) or []
     pmap = {r["kel"]: r["v"] or 0.0 for r in prod}
     smap = {r["kel"]: r["v"] or 0.0 for r in sold}
     per = {k: round(v - smap.get(k, 0.0), 4) for k, v in pmap.items() if k != "-"}
@@ -818,6 +1164,48 @@ def stok_produk():
     for j in JENIS_PRODUKSI:
         out[j] = _stok_produk_detail(j)
     return jsonify(out)
+
+
+def _item_jual(raw, jenis):
+    """Rapikan daftar set ukuran penjualan.
+
+    Volume gergajian dihitung dari dimensi bila tidak diisi manual, memakai
+    rumus yang sama dengan hasil produksi: (T/100) x (L/100) x P x keping.
+    Kembalikan (daftar, pesan_galat); daftar kosong berarti memakai bentuk lama.
+    """
+    if not isinstance(raw, list) or not raw:
+        return [], None
+
+    keluar = []
+    for no, r in enumerate(raw or [], 1):
+        if not isinstance(r, dict):
+            continue
+        kel    = _kelompok(r.get("kelompok_jenis"))
+        tebal  = _num(r.get("tebal_cm"))
+        lebar  = _num(r.get("lebar_cm"))
+        pjg    = _num(r.get("panjang_m"))
+        keping = _num(r.get("jumlah_keping"))
+        vol    = _num(r.get("volume_m3"))
+
+        if jenis == "gergajian" and not vol:
+            if not all((tebal, lebar, pjg, keping)):
+                return [], (f"Set ukuran ke-{no}: isi tebal, lebar, panjang, dan "
+                            "keping, atau isi volumenya langsung")
+            vol = (tebal / 100) * (lebar / 100) * pjg * keping
+        if not vol or vol <= 0:
+            return [], f"Set ukuran ke-{no}: volume harus lebih dari 0"
+
+        keluar.append({
+            "kelompok_jenis": kel,
+            "jenis_kayu": (str(r.get("jenis_kayu") or "").strip() or None),
+            "tebal_cm": tebal, "lebar_cm": lebar, "panjang_m": pjg,
+            "jumlah_keping": int(keping) if keping else None,
+            "volume_m3": round(vol, 4),
+            "berat_ton": _num(r.get("berat_ton")),
+            "no_po_ko": (str(r.get("no_po_ko") or "").strip() or None),
+            "keterangan": (str(r.get("keterangan") or "").strip() or None),
+        })
+    return keluar, None
 
 
 @bp_industri.route("/penjualan-olahan", methods=["POST"])
@@ -837,10 +1225,25 @@ def penjualan_olahan_create():
     if not pb:
         return jsonify({"error": "Pembeli tidak ditemukan"}), 400
 
-    kel   = (d.get("kelompok_jenis") or "").strip() or None
-    vol   = _num(d.get("volume_m3")) or 0.0
-    berat = _num(d.get("berat_ton"))
     harga = _num(d.get("harga_satuan"))
+
+    # Bentuk baru: beberapa set ukuran dalam satu dokumen. Bentuk lama (satu
+    # kelompok + satu volume) tetap diterima supaya data & alat lama tak rusak.
+    items, galat = _item_jual(d.get("items"), jenis)
+    if galat:
+        return jsonify({"error": galat}), 400
+
+    if items:
+        vol   = round(sum(i["volume_m3"] for i in items), 4)
+        berat = sum(i["berat_ton"] or 0 for i in items) or None
+        kelompok = {i["kelompok_jenis"] for i in items}
+        # kelompok pada header hanya diisi bila seluruh set ukurannya sama,
+        # supaya laporan lama yang membaca kolom itu tidak salah baca
+        kel = kelompok.pop() if len(kelompok) == 1 else None
+    else:
+        kel   = _kelompok(d.get("kelompok_jenis"))
+        vol   = _num(d.get("volume_m3")) or 0.0
+        berat = _num(d.get("berat_ton"))
     if vol <= 0:
         return jsonify({"error": "Volume jual harus > 0"}), 400
 
@@ -848,7 +1251,22 @@ def penjualan_olahan_create():
     # Penjualan tanpa kelompok ("- Semua -") dicek terhadap stok TOTAL jenis tsb.
     # Pesan error menyertakan rincian per kelompok agar mudah dipahami operator.
     rincian = _stok_produk_detail(jenis)
-    if kel:
+    if items:
+        # tiap kelompok diperiksa terhadap stoknya sendiri; set ukuran tanpa
+        # kelompok diperiksa terhadap stok total jenis tersebut
+        per_kel = {}
+        for i in items:
+            per_kel[i["kelompok_jenis"]] = round(
+                per_kel.get(i["kelompok_jenis"], 0.0) + i["volume_m3"], 4)
+        for k, v in per_kel.items():
+            tersedia = rincian["per_kelompok"].get(k, 0.0) if k else rincian["total"]
+            if v > tersedia + 1e-6:
+                nama = k or jenis
+                return jsonify({"error": (
+                    f"Stok {nama} tidak cukup — tersedia {tersedia:,.4f} m³, "
+                    f"diminta {v:,.4f} m³."
+                )}), 400
+    elif kel:
         tersedia = rincian["per_kelompok"].get(kel, 0.0)
         if vol > tersedia + 1e-6:
             lain = ", ".join(f"{k}: {v:,.4f} m³" for k, v in rincian["per_kelompok"].items()
@@ -881,7 +1299,100 @@ def penjualan_olahan_create():
           (d.get("alat_angkut") or "").strip() or None,
           (d.get("jenis_kendaraan") or "").strip() or None,
           (d.get("keterangan") or "").strip() or None, user.get("username")])
-    return jsonify({"ok": True, "id": row["id"], "nilai": nilai}), 201
+
+    for i in items:
+        execute("""INSERT INTO t_penjualan_olahan_item
+                    (penjualan_id, industri_nama, kelompok_jenis, jenis_kayu,
+                     tebal_cm, lebar_cm, panjang_m, jumlah_keping,
+                     volume_m3, berat_ton, no_po_ko, keterangan)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                [row["id"], INDUSTRI_NAMA, i["kelompok_jenis"], i["jenis_kayu"],
+                 i["tebal_cm"], i["lebar_cm"], i["panjang_m"], i["jumlah_keping"],
+                 i["volume_m3"], i["berat_ton"], i["no_po_ko"], i["keterangan"]])
+
+    return jsonify({"ok": True, "id": row["id"], "nilai": nilai,
+                    "volume_m3": vol, "item": len(items)}), 201
+
+
+@bp_industri.route("/penjualan-olahan/<int:sid>", methods=["GET"])
+@industri_required()
+def penjualan_olahan_detail(sid):
+    """Header penjualan beserta seluruh set ukurannya."""
+    head = query("""
+        SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli,
+               no_dokumen, no_dkds, volume_m3::float AS volume_m3,
+               berat_ton::float AS berat_ton, harga_satuan::float AS harga_satuan,
+               nilai::float AS nilai, tujuan_bongkar, alamat_bongkar,
+               alat_angkut, jenis_kendaraan, keterangan, created_by, created_at
+        FROM t_penjualan_olahan WHERE id=%s AND industri_nama=%s
+    """, [sid, INDUSTRI_NAMA], one=True)
+    if not head:
+        return jsonify({"error": "Penjualan tidak ditemukan"}), 404
+
+    # Satu nomor dokumen bisa tercatat pada beberapa baris (data lama: satu
+    # baris per kelompok jenis). Semuanya ditarik lalu ditampilkan menyatu.
+    no_dok = (head.get("no_dokumen") or "").strip()
+    if no_dok:
+        saudara = query("""
+            SELECT id, tanggal, kelompok_jenis, volume_m3::float AS volume_m3,
+                   berat_ton::float AS berat_ton, harga_satuan::float AS harga_satuan,
+                   nilai::float AS nilai, keterangan
+            FROM t_penjualan_olahan
+            WHERE industri_nama=%s AND TRIM(no_dokumen)=%s
+            ORDER BY id
+        """, [INDUSTRI_NAMA, no_dok]) or [head]
+    else:
+        saudara = [head]
+
+    ids = [r["id"] for r in saudara]
+    ph = ",".join(["%s"] * len(ids))
+    items = query(f"""
+        SELECT id, penjualan_id, kelompok_jenis, jenis_kayu,
+               tebal_cm::float AS tebal_cm, lebar_cm::float AS lebar_cm,
+               panjang_m::float AS panjang_m, jumlah_keping,
+               volume_m3::float AS volume_m3, berat_ton::float AS berat_ton,
+               no_po_ko, keterangan
+        FROM t_penjualan_olahan_item
+        WHERE penjualan_id IN ({ph}) ORDER BY penjualan_id, id
+    """, ids) or []
+
+    # Baris lama tanpa rincian tetap tampil sebagai satu set ukuran, supaya
+    # pemisahan per kelompok jenis tetap terbaca.
+    berincian = {i["penjualan_id"] for i in items}
+    for r in saudara:
+        if r["id"] not in berincian and (r.get("volume_m3") or 0) > 0:
+            items.append({
+                "id": None, "penjualan_id": r["id"],
+                "kelompok_jenis": r.get("kelompok_jenis"),
+                "jenis_kayu": None, "tebal_cm": None, "lebar_cm": None,
+                "panjang_m": None, "jumlah_keping": None,
+                "volume_m3": r.get("volume_m3"), "berat_ton": r.get("berat_ton"),
+                "no_po_ko": None, "keterangan": r.get("keterangan"),
+                "tanpa_rincian": True,
+            })
+
+    # Ringkasan per kelompok jenis
+    per_kelompok = {}
+    for i in items:
+        k = i.get("kelompok_jenis") or "(tanpa kelompok)"
+        g = per_kelompok.setdefault(k, {"kelompok_jenis": k, "volume_m3": 0.0,
+                                        "berat_ton": 0.0, "jml": 0})
+        g["volume_m3"] = round(g["volume_m3"] + (i.get("volume_m3") or 0), 4)
+        g["berat_ton"] = round(g["berat_ton"] + (i.get("berat_ton") or 0), 4)
+        g["jml"] += 1
+
+    if len(saudara) > 1:
+        head = dict(head)
+        head["volume_m3"] = round(sum(r.get("volume_m3") or 0 for r in saudara), 4)
+        head["berat_ton"] = round(sum(r.get("berat_ton") or 0 for r in saudara), 4) or None
+        head["nilai"] = round(sum(r.get("nilai") or 0 for r in saudara), 2) or None
+        kel = {r.get("kelompok_jenis") for r in saudara}
+        head["kelompok_jenis"] = kel.pop() if len(kel) == 1 else None
+
+    return jsonify({"header": head, "items": items,
+                    "per_kelompok": sorted(per_kelompok.values(),
+                                           key=lambda x: x["kelompok_jenis"]),
+                    "ids": ids, "jml_dokumen": len(saudara)})
 
 
 # --- DKDS Kayu Olahan (dokumen tersendiri; mengurangi stok produksi) ---------
