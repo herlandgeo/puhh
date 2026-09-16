@@ -26,47 +26,55 @@ bp_industri = Blueprint("industri", __name__, url_prefix="/api/industri")
 @bp_industri.route("/summary", methods=["GET"])
 @industri_required()
 def summary():
-    clause, params = industri_where("pembeli")
-    s = query(f"""
-        SELECT COUNT(DISTINCT no_skshhk)        AS total_skshhk,
-               COUNT(*)                          AS total_batang,
-               ROUND(COALESCE(SUM(volume_jual),0)::numeric,4)::float AS total_volume,
-               MAX(tanggal_skshhk)               AS tanggal_terakhir
-        FROM t_penjualan
-        WHERE {clause}
-    """, params, one=True) or {}
+    tpk = _tpk_arg()
     clause_p, params_p = industri_where("p.pembeli")
+    w_tpk = f" AND {_lokasi_bahan('p')} = %s" if tpk else ""
+    p_tpk = [tpk] if tpk else []
+    s = query(f"""
+        SELECT COUNT(DISTINCT p.no_skshhk)      AS total_skshhk,
+               COUNT(*)                          AS total_batang,
+               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)::float AS total_volume,
+               MAX(p.tanggal_skshhk)             AS tanggal_terakhir
+        FROM t_penjualan p
+        WHERE {clause_p}{w_tpk}
+    """, params_p + p_tpk, one=True) or {}
     per_jenis = query(f"""
         SELECT COALESCE(l.kelompok_jenis,'?') AS kelompok,
                ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)::float AS volume,
                COUNT(*) AS batang
         FROM t_penjualan p
         LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
-        WHERE {clause_p}
+        WHERE {clause_p}{w_tpk}
         GROUP BY 1 ORDER BY volume DESC
-    """, params_p)
+    """, params_p + p_tpk)
 
     # ── KPI operasional: stok, produksi, penjualan ──────────────────────────
     today = datetime.date.today()
     first = today.replace(day=1)
 
-    dipakai = query("""SELECT ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS v
-                       FROM t_produksi_bahan WHERE industri_nama=%s""",
-                    [INDUSTRI_NAMA], one=True)["v"] or 0
+    wp  = " AND pr.kode_tpk = %s" if tpk else ""
+    wj  = " AND kode_tpk = %s" if tpk else ""
+    dipakai = query(f"""SELECT ROUND(COALESCE(SUM(pb.volume_m3),0)::numeric,4)::float AS v
+                        FROM t_produksi_bahan pb JOIN t_produksi pr ON pr.id = pb.produksi_id
+                        WHERE pb.industri_nama=%s{wp}""",
+                    [INDUSTRI_NAMA] + p_tpk, one=True)["v"] or 0
     stok_bahan = round((s.get("total_volume") or 0) - dipakai, 4)
 
-    prod = query("""
-        SELECT ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS total,
-               ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal >= %s),0)::numeric,4)::float AS bulan_ini
+    # Hasil produksi tanpa saldo awal (itu bukan kegiatan produksi), sedangkan
+    # stok produk memasukkan saldo awal.
+    prod = query(f"""
+        SELECT ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE NOT pr.saldo_awal),0)::numeric,4)::float AS total,
+               ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE NOT pr.saldo_awal AND pr.tanggal >= %s),0)::numeric,4)::float AS bulan_ini,
+               ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS dengan_saldo
         FROM t_produksi_hasil h JOIN t_produksi pr ON pr.id=h.produksi_id
-        WHERE h.industri_nama=%s
-    """, [first, INDUSTRI_NAMA], one=True) or {}
-    jual = query("""
+        WHERE h.industri_nama=%s{wp}
+    """, [first, INDUSTRI_NAMA] + p_tpk, one=True) or {}
+    jual = query(f"""
         SELECT ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS total,
                ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal >= %s),0)::numeric,4)::float AS bulan_ini,
                ROUND(COALESCE(SUM(nilai),0)::numeric,2)::float AS nilai
-        FROM t_penjualan_olahan WHERE industri_nama=%s
-    """, [first, INDUSTRI_NAMA], one=True) or {}
+        FROM t_penjualan_olahan WHERE industri_nama=%s{wj}
+    """, [first, INDUSTRI_NAMA] + p_tpk, one=True) or {}
 
     total_prod = prod.get("total") or 0
     total_jual = jual.get("total") or 0
@@ -78,7 +86,8 @@ def summary():
         "per_jenis": per_jenis,
         "bulan": today.month,
         "stok_bahan_baku": stok_bahan,
-        "stok_produk": round(total_prod - total_jual, 4),
+        "stok_produk": round((prod.get("dengan_saldo") or 0) - total_jual, 4),
+        "tpk": tpk,
         "produksi": {"total": total_prod, "bulan_ini": prod.get("bulan_ini") or 0,
                      "dipakai": dipakai, "rendemen": rendemen},
         "penjualan": {"total_volume": total_jual, "bulan_ini": jual.get("bulan_ini") or 0,
@@ -91,25 +100,42 @@ def summary():
 def list_penjualan():
     page     = max(1, int(request.args.get("page", 1)))
     per_page = min(200, max(10, int(request.args.get("per_page", 50))))
-    clause, params = industri_where("pembeli")
+    clause, params = industri_where("p.pembeli")
+    tpk = _tpk_arg()
+    lok = _lokasi_bahan("p")
+    w_tpk = f" AND {lok} = %s" if tpk else ""
+    p_tpk = [tpk] if tpk else []
 
     total = query(f"""
         SELECT COUNT(*) AS n FROM (
-            SELECT 1 FROM t_penjualan WHERE {clause} AND no_skshhk IS NOT NULL
-            GROUP BY no_skshhk,no_dkb,tanggal_skshhk
+            SELECT 1 FROM t_penjualan p
+            WHERE {clause} AND p.no_skshhk IS NOT NULL{w_tpk}
+            GROUP BY p.no_skshhk, p.no_dkb, p.tanggal_skshhk
         ) x
-    """, params, one=True)["n"]
+    """, params + p_tpk, one=True)["n"]
 
+    # Satu SKSHHK bisa terpencar di beberapa TPK setelah sebagian batangnya
+    # dipindah, jadi jumlah batang per TPK ikut dikirim. Bila disaring TPK,
+    # batang & volume hanya menghitung yang sedang berada di TPK itu.
     rows = query(f"""
-        SELECT no_skshhk, no_dkb, tanggal_skshhk,
+        WITH b AS (
+            SELECT p.no_skshhk, p.no_dkb, p.tanggal_skshhk, p.volume_jual,
+                   {lok} AS lokasi
+            FROM t_penjualan p
+            WHERE {clause} AND p.no_skshhk IS NOT NULL
+        )
+        SELECT b.no_skshhk, b.no_dkb, b.tanggal_skshhk,
                COUNT(*) AS batang,
-               ROUND(SUM(volume_jual)::numeric,4)::float AS volume
-        FROM t_penjualan
-        WHERE {clause} AND no_skshhk IS NOT NULL
-        GROUP BY no_skshhk, no_dkb, tanggal_skshhk
-        ORDER BY tanggal_skshhk DESC, no_skshhk DESC
+               ROUND(SUM(b.volume_jual)::numeric,4)::float AS volume,
+               (SELECT JSON_OBJECT_AGG(q.lokasi, q.n)
+                  FROM (SELECT b2.lokasi, COUNT(*) AS n FROM b b2
+                        WHERE b2.no_skshhk = b.no_skshhk GROUP BY b2.lokasi) q) AS per_tpk
+        FROM b
+        WHERE TRUE{" AND b.lokasi = %s" if tpk else ""}
+        GROUP BY b.no_skshhk, b.no_dkb, b.tanggal_skshhk
+        ORDER BY b.tanggal_skshhk DESC, b.no_skshhk DESC
         LIMIT %s OFFSET %s
-    """, params + [per_page, (page-1)*per_page])
+    """, params + p_tpk + [per_page, (page-1)*per_page])
 
     return jsonify({"data": rows, "pagination": {
         "page": page, "per_page": per_page, "total": total,
@@ -137,6 +163,47 @@ _HASIL_KOLOM = {
     ],
 }
 _HASIL_KOLOM["serpih"] = _HASIL_KOLOM["chipper"]
+
+
+# Lokasi stok produk olahan menurut jenisnya.
+TPK_INDUSTRI = "TPK-IND-KM41"   # TPK Industri KM 41 -- kayu gergajian
+TPK_TPKO     = "TPKO-KM1"       # TPKO KM 1          -- serpih / chipper
+
+
+TPK_PORTAL   = (TPK_INDUSTRI, TPK_TPKO)
+TPK_BAHAN    = TPK_INDUSTRI     # lokasi bawaan kayu masuk yang belum pernah dipindah
+
+
+def _tpk_jenis(jenis):
+    """TPK bawaan untuk jenis produksi tertentu."""
+    return TPK_INDUSTRI if (jenis or "").lower() == "gergajian" else TPK_TPKO
+
+
+def _tpk_pilih(raw, jenis=None):
+    """TPK yang dipilih pengguna; tidak dikenal -> bawaan menurut jenis."""
+    t = str(raw or "").strip()
+    if t in TPK_PORTAL:
+        return t
+    return _tpk_jenis(jenis) if jenis is not None else None
+
+
+def _tpk_arg():
+    """Filter ?tpk= pada permintaan; None berarti semua TPK."""
+    t = (request.args.get("tpk") or "").strip()
+    return t if t in TPK_PORTAL else None
+
+
+def _lokasi_bahan(alias="p", sampai=None):
+    """Ekspresi SQL lokasi TPK sebuah baris kayu masuk (t_penjualan).
+
+    Lokasi = TPK tujuan pada mutasi terakhir (s.d tanggal `sampai` bila diisi),
+    atau TPK Industri KM 41 bila belum pernah dipindah. `sampai` hanya diisi
+    objek tanggal dari server, bukan teks dari pengguna.
+    """
+    batas = f" AND m.tanggal <= DATE '{sampai.isoformat()}'" if sampai else ""
+    return (f"COALESCE((SELECT m.ke_tpk FROM t_mutasi_bahan_tpk m"
+            f" WHERE m.id_kayu = {alias}.id_kayu AND m.is_bucking = {alias}.is_bucking"
+            f"{batas} ORDER BY m.tanggal DESC, m.id DESC LIMIT 1), '{TPK_BAHAN}')")
 
 
 def _kelompok(raw):
@@ -362,37 +429,41 @@ def trend():
     berurutan -- bahan baku masuk, diolah, lalu dijual. Bulan yang hanya punya
     salah satu kegiatan tetap muncul dengan nilai nol pada seri lainnya.
     """
-    clause, params = industri_where("pembeli")
+    clause, params = industri_where("p.pembeli")
+    tpk = _tpk_arg()
+    p_tpk = [tpk] if tpk else []
 
     masuk = query(f"""
-        SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan,
-               ROUND(SUM(volume_jual)::numeric,4)::float AS volume,
-               COUNT(DISTINCT no_skshhk)::int            AS skshhk
-        FROM t_penjualan
-        WHERE {clause} AND tanggal_skshhk IS NOT NULL
+        SELECT TO_CHAR(p.tanggal_skshhk,'YYYY-MM') AS bulan,
+               ROUND(SUM(p.volume_jual)::numeric,4)::float AS volume,
+               COUNT(DISTINCT p.no_skshhk)::int          AS skshhk
+        FROM t_penjualan p
+        WHERE {clause} AND p.tanggal_skshhk IS NOT NULL
+              {f"AND {_lokasi_bahan('p')} = %s" if tpk else ""}
         GROUP BY 1
-    """, params) or []
+    """, params + p_tpk) or []
 
     # Hasil produksi diikat ke tanggal header produksinya, bukan tanggal hasil.
-    produksi = query("""
+    produksi = query(f"""
         SELECT TO_CHAR(pr.tanggal,'YYYY-MM') AS bulan,
                ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS volume,
                COUNT(DISTINCT pr.id)::int                AS jumlah
         FROM t_produksi pr
         JOIN t_produksi_hasil h ON h.produksi_id = pr.id
         WHERE pr.industri_nama = %s AND pr.tanggal IS NOT NULL
+          AND NOT pr.saldo_awal{" AND pr.kode_tpk = %s" if tpk else ""}
         GROUP BY 1
-    """, [INDUSTRI_NAMA]) or []
+    """, [INDUSTRI_NAMA] + p_tpk) or []
 
-    jual = query("""
+    jual = query(f"""
         SELECT TO_CHAR(tanggal,'YYYY-MM') AS bulan,
                ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS volume,
                ROUND(COALESCE(SUM(nilai),0)::numeric,2)::float     AS nilai,
                COUNT(*)::int                                       AS jumlah
         FROM t_penjualan_olahan
-        WHERE industri_nama = %s AND tanggal IS NOT NULL
+        WHERE industri_nama = %s AND tanggal IS NOT NULL{" AND kode_tpk = %s" if tpk else ""}
         GROUP BY 1
-    """, [INDUSTRI_NAMA]) or []
+    """, [INDUSTRI_NAMA] + p_tpk) or []
 
     gabung = {}
     for r in masuk:
@@ -544,7 +615,7 @@ def _resolve_batang_scope(id_input):
     row = query(f"""
         SELECT p.id_kayu, p.is_bucking,
                ROUND(COALESCE(p.volume_jual,0)::numeric,4)::float AS volume,
-               p.no_skshhk,
+               p.no_skshhk, {_lokasi_bahan("p")} AS lokasi_tpk,
                COALESCE(lb.kelompok_jenis, lbi.kelompok_jenis) AS kelompok_jenis,
                COALESCE(lb.jenis, lbi.jenis)                   AS jenis
         FROM t_penjualan p
@@ -560,6 +631,116 @@ def _resolve_batang_scope(id_input):
     return row
 
 
+def _nama_tpk(kode):
+    r = query("SELECT nama_tpk FROM m_tpk WHERE kode_tpk=%s", [kode], one=True)
+    return (r or {}).get("nama_tpk") or kode or "-"
+
+
+@bp_industri.route("/tpk-list", methods=["GET"])
+@industri_required()
+def tpk_list():
+    """TPK yang dipakai portal industri."""
+    ph = ",".join(["%s"] * len(TPK_PORTAL))
+    rows = query(f"""SELECT kode_tpk, nama_tpk, lokasi FROM m_tpk
+                     WHERE kode_tpk IN ({ph}) ORDER BY nama_tpk""", list(TPK_PORTAL)) or []
+    return jsonify(rows)
+
+
+@bp_industri.route("/bahan-baku/pindah", methods=["POST"])
+@industri_required()
+def bahan_baku_pindah():
+    """Pindahkan kayu masuk antar TPK.
+
+    Terima daftar ID batang/barcode, atau nomor SKSHHK (seluruh batangnya).
+    Batang yang sudah dipakai produksi atau sudah berada di TPK tujuan
+    dilewati dan dilaporkan alasannya. Semua perpindahan ditulis dalam satu
+    transaksi supaya tidak ada yang setengah jalan.
+    """
+    d = request.get_json(silent=True) or {}
+    ke = _tpk_pilih(d.get("ke_tpk"))
+    if not ke:
+        return jsonify({"error": "TPK tujuan tidak dikenal"}), 400
+    tanggal = (d.get("tanggal") or "").strip() or str(datetime.date.today())
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", tanggal):
+        return jsonify({"error": "Tanggal harus YYYY-MM-DD"}), 400
+    ket = (d.get("keterangan") or "").strip() or None
+
+    ids = d.get("ids") or []
+    if isinstance(ids, str):
+        ids = [x for x in re.split(r"[\s,;]+", ids) if x]
+    skshhk = d.get("no_skshhk") or []
+    if isinstance(skshhk, str):
+        skshhk = [skshhk]
+
+    # SKSHHK dijabarkan ke seluruh batangnya
+    clause, params = industri_where("p.pembeli")
+    for no in skshhk:
+        for r in query(f"SELECT p.id_kayu FROM t_penjualan p WHERE {clause} AND p.no_skshhk=%s",
+                       params + [no]) or []:
+            ids.append(r["id_kayu"])
+
+    pindah, lewat, seen = [], [], set()
+    for raw in ids:
+        i = str(raw or "").strip()
+        if not i or i in seen:
+            continue
+        seen.add(i)
+        row = _resolve_batang_scope(i)
+        if not row:
+            lewat.append({"id": i, "alasan": "tidak ditemukan di kayu masuk"}); continue
+        kunci = (row["id_kayu"], row["is_bucking"])
+        if kunci in {(p["id_kayu"], p["is_bucking"]) for p in pindah}:
+            continue
+        if query("""SELECT 1 FROM t_produksi_bahan
+                    WHERE industri_nama=%s AND id_kayu=%s AND is_bucking=%s LIMIT 1""",
+                 [INDUSTRI_NAMA, row["id_kayu"], row["is_bucking"]], one=True):
+            lewat.append({"id": i, "alasan": "sudah dipakai produksi"}); continue
+        if row.get("lokasi_tpk") == ke:
+            lewat.append({"id": i, "alasan": f"sudah berada di {_nama_tpk(ke)}"}); continue
+        pindah.append(row)
+
+    user = get_current_user()
+    if pindah:
+        with transaction() as conn:
+            cur = conn.cursor()
+            for r in pindah:
+                cur.execute("""INSERT INTO t_mutasi_bahan_tpk
+                        (industri_nama, tanggal, id_kayu, is_bucking, dari_tpk, ke_tpk,
+                         volume_m3, keterangan, created_by)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                        [INDUSTRI_NAMA, tanggal, r["id_kayu"], r["is_bucking"],
+                         r.get("lokasi_tpk") or TPK_BAHAN, ke, r.get("volume") or 0,
+                         ket, user.get("username")])
+
+    return jsonify({
+        "ok": True, "ke_tpk": ke, "ke_nama": _nama_tpk(ke),
+        "dipindah": len(pindah),
+        "volume": round(sum(r.get("volume") or 0 for r in pindah), 4),
+        "lewat": lewat,
+    })
+
+
+@bp_industri.route("/bahan-baku/mutasi", methods=["GET"])
+@industri_required()
+def bahan_baku_mutasi():
+    """Riwayat perpindahan kayu masuk antar TPK, dikelompokkan per kejadian."""
+    rows = query("""
+        SELECT m.tanggal, m.dari_tpk, m.ke_tpk, m.keterangan, m.created_by,
+               DATE_TRUNC('minute', m.created_at)                 AS waktu,
+               COUNT(*)::int                                       AS batang,
+               ROUND(COALESCE(SUM(m.volume_m3),0)::numeric,4)::float AS volume,
+               td.nama_tpk AS dari_nama, tk.nama_tpk AS ke_nama
+        FROM t_mutasi_bahan_tpk m
+        LEFT JOIN m_tpk td ON td.kode_tpk = m.dari_tpk
+        LEFT JOIN m_tpk tk ON tk.kode_tpk = m.ke_tpk
+        WHERE m.industri_nama = %s
+        GROUP BY m.tanggal, m.dari_tpk, m.ke_tpk, m.keterangan, m.created_by,
+                 DATE_TRUNC('minute', m.created_at), td.nama_tpk, tk.nama_tpk
+        ORDER BY waktu DESC LIMIT 100
+    """, [INDUSTRI_NAMA]) or []
+    return jsonify(rows)
+
+
 @bp_industri.route("/bahan-baku/resolve", methods=["POST"])
 @industri_required()
 def bahan_baku_resolve():
@@ -569,6 +750,8 @@ def bahan_baku_resolve():
     ids = d.get("ids") or []
     if isinstance(ids, str):
         ids = [ids]
+    # Bila TPK produksi dikirim, bahan baku harus sedang berada di TPK itu.
+    tpk = _tpk_pilih(d.get("kode_tpk"))
     groups = {}          # kelompok_jenis → {batang:[], total_volume, count}
     invalid = []
     seen = set()
@@ -590,6 +773,10 @@ def bahan_baku_resolve():
         if used:
             invalid.append({"id": i, "reason": "sudah dipakai produksi"})
             continue
+        if tpk and row.get("lokasi_tpk") != tpk:
+            invalid.append({"id": i, "reason": f"berada di {_nama_tpk(row.get('lokasi_tpk'))}, "
+                                               "bukan di TPK produksi ini"})
+            continue
         kel = row.get("kelompok_jenis") or "?"
         g = groups.setdefault(kel, {"kelompok_jenis": kel, "batang": [],
                                     "total_volume": 0.0, "count": 0})
@@ -604,8 +791,12 @@ def bahan_baku_resolve():
 @bp_industri.route("/produksi/ringkasan", methods=["GET"])
 @industri_required()
 def produksi_ringkasan():
-    """Ringkasan produksi per jenis (bahan baku, olahan, berat, rendemen)."""
-    rows = query("""
+    """Ringkasan produksi per jenis (bahan baku, olahan, berat, rendemen) dan
+    stok produknya. Saldo awal tidak dihitung sebagai produksi, tetapi masuk stok."""
+    tpk = _tpk_arg()
+    wp = " AND pr.kode_tpk = %s" if tpk else ""
+    p_tpk = [tpk] if tpk else []
+    rows = query(f"""
         SELECT pr.jenis_produksi,
                COUNT(DISTINCT pr.id)                                    AS batch,
                ROUND(COALESCE(SUM(b.bahan),0)::numeric,4)::float        AS bahan_baku,
@@ -620,13 +811,25 @@ def produksi_ringkasan():
         LEFT JOIN (SELECT produksi_id, SUM(volume_olahan_m3) AS olahan,
                           SUM(berat_ton) AS berat
                    FROM t_produksi_hasil GROUP BY produksi_id) h ON h.produksi_id = pr.id
-        WHERE pr.industri_nama = %s
+        WHERE pr.industri_nama = %s AND NOT pr.saldo_awal{wp}
         GROUP BY pr.jenis_produksi
-    """, [INDUSTRI_NAMA])
+    """, [INDUSTRI_NAMA] + p_tpk)
+    saldo = query(f"""
+        SELECT pr.jenis_produksi AS jenis,
+               ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS v
+        FROM t_produksi pr JOIN t_produksi_hasil h ON h.produksi_id = pr.id
+        WHERE pr.industri_nama = %s AND pr.saldo_awal{wp}
+        GROUP BY 1
+    """, [INDUSTRI_NAMA] + p_tpk) or []
+    s_by = {r["jenis"]: r["v"] or 0 for r in saldo}
     by = {r["jenis_produksi"]: r for r in rows}
-    out = {j: by.get(j, {"jenis_produksi": j, "batch": 0, "bahan_baku": 0,
-                         "volume_olahan": 0, "berat_ton": 0, "rendemen": None})
-           for j in JENIS_PRODUKSI}
+    out = {}
+    for j in JENIS_PRODUKSI:
+        r = dict(by.get(j, {"jenis_produksi": j, "batch": 0, "bahan_baku": 0,
+                            "volume_olahan": 0, "berat_ton": 0, "rendemen": None}))
+        r["saldo_awal"] = s_by.get(j, 0)
+        r["stok"] = _stok_produk_detail(j, tpk)["total"]
+        out[j] = r
     return jsonify(out)
 
 
@@ -641,12 +844,16 @@ def produksi_list():
     if jenis in JENIS_PRODUKSI:
         where += " AND pr.jenis_produksi = %s"
         params.append(jenis)
+    tpk = _tpk_arg()
+    if tpk:
+        where += " AND pr.kode_tpk = %s"
+        params.append(tpk)
 
     total = query(f"SELECT COUNT(*) AS n FROM t_produksi pr WHERE {where}",
                   params, one=True)["n"]
     rows = query(f"""
         SELECT pr.id, pr.jenis_produksi, pr.tanggal, pr.keterangan,
-               pr.created_by, pr.created_at,
+               pr.created_by, pr.created_at, pr.saldo_awal, pr.kode_tpk,
                COALESCE(b.bahan,0)::float   AS bahan_baku_m3,
                COALESCE(b.batang,0)         AS batang,
                COALESCE(h.olahan,0)::float  AS volume_olahan_m3,
@@ -755,10 +962,12 @@ def produksi_create():
         with transaction() as conn:
             cur = conn.cursor()
             cur.execute("""INSERT INTO t_produksi
-                    (industri_nama, jenis_produksi, tanggal, keterangan, created_by)
-                    VALUES (%s,%s,%s,%s,%s) RETURNING id""",
+                    (industri_nama, jenis_produksi, tanggal, keterangan, created_by,
+                     kode_tpk)
+                    VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
                     [INDUSTRI_NAMA, jenis, tanggal,
-                     (d.get("keterangan") or "").strip() or None, user.get("username")])
+                     (d.get("keterangan") or "").strip() or None, user.get("username"),
+                     _tpk_pilih(d.get("kode_tpk"), jenis)])
             pid = cur.fetchone()[0]
             for r in bahan_rows:
                 cur.execute("""INSERT INTO t_produksi_bahan
@@ -878,6 +1087,12 @@ def rekap():
         tahun, bulan = today.year, today.month
     first, last, pfirst, plast = _period(tahun, bulan)
     clause, sp = industri_where("p.pembeli")
+    tpk = _tpk_arg()
+    p_tpk = [tpk] if tpk else []
+    wp = " AND pr.kode_tpk = %s" if tpk else ""
+    wj = " AND p.kode_tpk = %s" if tpk else ""
+    # lokasi kayu masuk pada akhir bulan laporan
+    w_lok = f" AND {_lokasi_bahan('p', last)} = %s" if tpk else ""
 
     # Stok bahan baku per kelompok = kayu masuk (s.d akhir bulan) − dikonsumsi.
     masuk = query(f"""
@@ -890,16 +1105,16 @@ def rekap():
             LEFT JOIN t_lhp_batang lb  ON lb.id_kayu = p.id_kayu AND p.is_bucking = FALSE
             LEFT JOIN t_bucking    bk  ON bk.id_potongan = p.id_kayu AND p.is_bucking = TRUE
             LEFT JOIN t_lhp_batang lbi ON lbi.id_kayu = bk.id_batang_induk
-            WHERE {clause} AND p.tanggal_skshhk <= %s
+            WHERE {clause} AND p.tanggal_skshhk <= %s{w_lok}
         ) k GROUP BY 1
-    """, sp + [last])
-    dipakai = query("""
+    """, sp + [last] + p_tpk)
+    dipakai = query(f"""
         SELECT COALESCE(pb.kelompok_jenis,'?') AS kelompok,
                ROUND(SUM(pb.volume_m3)::numeric,4)::float AS vol
         FROM t_produksi_bahan pb JOIN t_produksi pr ON pr.id = pb.produksi_id
-        WHERE pb.industri_nama=%s AND pr.tanggal <= %s
+        WHERE pb.industri_nama=%s AND pr.tanggal <= %s{wp}
         GROUP BY 1
-    """, [INDUSTRI_NAMA, last])
+    """, [INDUSTRI_NAMA, last] + p_tpk)
     m_by = {r["kelompok"]: r["vol"] or 0 for r in masuk}
     d_by = {r["kelompok"]: r["vol"] or 0 for r in dipakai}
     stok_bahan = []
@@ -909,18 +1124,18 @@ def rekap():
                            "dipakai": round(dk, 4), "stok": round(mk - dk, 4)})
 
     # Stok produk per jenis + kelompok = diproduksi − terjual (s.d akhir bulan).
-    prod = query("""
+    prod = query(f"""
         SELECT pr.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kelompok,
                ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS vol,
                ROUND(COALESCE(SUM(h.berat_ton),0)::numeric,4)::float AS berat
         FROM t_produksi_hasil h JOIN t_produksi pr ON pr.id = h.produksi_id
-        WHERE h.industri_nama=%s AND pr.tanggal <= %s
+        WHERE h.industri_nama=%s AND pr.tanggal <= %s{wp}
         GROUP BY 1,2
-    """, [INDUSTRI_NAMA, last])
+    """, [INDUSTRI_NAMA, last] + p_tpk)
     # Kelompok jenis dibaca dari rincian set ukuran bila ada -- kepala dokumen
     # sengaja dikosongkan ketika satu penjualan memuat lebih dari satu kelompok.
     # Penjualan lama tanpa rincian tetap dibaca dari kepala dokumennya.
-    jual = query("""
+    jual = query(f"""
         SELECT jenis, kelompok,
                ROUND(COALESCE(SUM(vol),0)::numeric,4)::float   AS vol,
                ROUND(COALESCE(SUM(berat),0)::numeric,4)::float AS berat
@@ -930,16 +1145,16 @@ def rekap():
                    i.volume_m3 AS vol, i.berat_ton AS berat
             FROM t_penjualan_olahan_item i
             JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
-            WHERE p.industri_nama=%s AND p.tanggal <= %s
+            WHERE p.industri_nama=%s AND p.tanggal <= %s{wj}
             UNION ALL
             SELECT p.jenis_produksi, COALESCE(p.kelompok_jenis,'-'),
                    p.volume_m3, p.berat_ton
             FROM t_penjualan_olahan p
-            WHERE p.industri_nama=%s AND p.tanggal <= %s
+            WHERE p.industri_nama=%s AND p.tanggal <= %s{wj}
               AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i
                               WHERE i.penjualan_id = p.id)
         ) z GROUP BY 1,2
-    """, [INDUSTRI_NAMA, last, INDUSTRI_NAMA, last])
+    """, [INDUSTRI_NAMA, last] + p_tpk + [INDUSTRI_NAMA, last] + p_tpk)
     pk = {(r["jenis"], r["kelompok"]): r for r in prod}
     jk = {(r["jenis"], r["kelompok"]): r for r in jual}
     stok_produk = []
@@ -954,23 +1169,23 @@ def rekap():
                             "berat_stok": round(pb - jb, 4)})
 
     # Produksi per jenis: bulan lalu / bulan ini / s.d bulan ini.
-    prod_per = query("""
+    prod_per = query(f"""
         SELECT pr.jenis_produksi AS jenis,
                ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal BETWEEN %s AND %s),0)::numeric,4)::float AS bulan_ini,
                ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal BETWEEN %s AND %s),0)::numeric,4)::float AS bulan_lalu,
                ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal <= %s),0)::numeric,4)::float AS sd_bulan_ini
         FROM t_produksi_hasil h JOIN t_produksi pr ON pr.id = h.produksi_id
-        WHERE h.industri_nama=%s GROUP BY 1
-    """, [first, last, pfirst, plast, last, INDUSTRI_NAMA])
-    jual_per = query("""
+        WHERE h.industri_nama=%s AND NOT pr.saldo_awal{wp} GROUP BY 1
+    """, [first, last, pfirst, plast, last, INDUSTRI_NAMA] + p_tpk)
+    jual_per = query(f"""
         SELECT jenis_produksi AS jenis,
                ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal BETWEEN %s AND %s),0)::numeric,4)::float AS bulan_ini,
                ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal BETWEEN %s AND %s),0)::numeric,4)::float AS bulan_lalu,
                ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal <= %s),0)::numeric,4)::float AS sd_bulan_ini,
                ROUND(COALESCE(SUM(nilai) FILTER (WHERE tanggal <= %s),0)::numeric,2)::float AS nilai_sd
         FROM t_penjualan_olahan
-        WHERE industri_nama=%s GROUP BY 1
-    """, [first, last, pfirst, plast, last, last, INDUSTRI_NAMA])
+        WHERE industri_nama=%s{" AND kode_tpk = %s" if tpk else ""} GROUP BY 1
+    """, [first, last, pfirst, plast, last, last, INDUSTRI_NAMA] + p_tpk)
     pp = {r["jenis"]: r for r in prod_per}
     jp = {r["jenis"]: r for r in jual_per}
     zero = {"bulan_ini": 0, "bulan_lalu": 0, "sd_bulan_ini": 0}
@@ -979,7 +1194,7 @@ def rekap():
                          for j in JENIS_PRODUKSI}
 
     return jsonify({
-        "tahun": tahun, "bulan": bulan,
+        "tahun": tahun, "bulan": bulan, "tpk": tpk,
         "stok_bahan_baku": stok_bahan,
         "stok_produk": stok_produk,
         "produksi_periode": list(produksi_periode.values()),
@@ -1054,14 +1269,16 @@ def pembeli_list():
 @bp_industri.route("/penjualan-olahan/ringkasan", methods=["GET"])
 @industri_required()
 def penjualan_olahan_ringkasan():
-    rows = query("""
+    tpk = _tpk_arg()
+    rows = query(f"""
         SELECT jenis_produksi AS jenis,
-               COUNT(*) AS n,
+               COUNT(DISTINCT COALESCE(NULLIF(TRIM(no_dokumen),''), 'ID:' || id)) AS n,
                ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS volume,
                ROUND(COALESCE(SUM(berat_ton),0)::numeric,4)::float AS berat,
                ROUND(COALESCE(SUM(nilai),0)::numeric,2)::float AS nilai
-        FROM t_penjualan_olahan WHERE industri_nama=%s GROUP BY 1
-    """, [INDUSTRI_NAMA])
+        FROM t_penjualan_olahan
+        WHERE industri_nama=%s{" AND kode_tpk = %s" if tpk else ""} GROUP BY 1
+    """, [INDUSTRI_NAMA] + ([tpk] if tpk else []))
     by = {r["jenis"]: r for r in rows}
     out = {j: by.get(j, {"jenis": j, "n": 0, "volume": 0, "berat": 0, "nilai": 0})
            for j in JENIS_PRODUKSI}
@@ -1079,11 +1296,15 @@ def penjualan_olahan_list():
     if jenis in JENIS_PRODUKSI:
         where += " AND jenis_produksi = %s"
         params.append(jenis)
+    tpk = _tpk_arg()
+    if tpk:
+        where += " AND kode_tpk = %s"
+        params.append(tpk)
     # Kunci gabung: nomor dokumen bila ada, selain itu id-nya sendiri supaya
     # penjualan tanpa nomor dokumen tidak ikut tergabung satu sama lain.
     kunci = "COALESCE(NULLIF(TRIM(p.no_dokumen),''), 'ID:' || p.id)"
     total = query(f"""SELECT COUNT(DISTINCT {kunci}) AS n
-                      FROM t_penjualan_olahan p WHERE {where.replace('industri_nama','p.industri_nama').replace('jenis_produksi','p.jenis_produksi')}""",
+                      FROM t_penjualan_olahan p WHERE {where.replace('industri_nama','p.industri_nama').replace('jenis_produksi','p.jenis_produksi').replace('kode_tpk','p.kode_tpk')}""",
                   params, one=True)["n"]
     rows = query(f"""
         SELECT {kunci}                                   AS kunci,
@@ -1104,6 +1325,7 @@ def penjualan_olahan_list():
                MIN(p.alamat_bongkar)                     AS alamat_bongkar,
                STRING_AGG(DISTINCT NULLIF(TRIM(p.keterangan),''), ' | ') AS keterangan,
                MIN(p.created_by)                         AS created_by,
+               MIN(p.kode_tpk)                           AS kode_tpk,
                MAX(p.created_at)                         AS created_at,
                COUNT(*)::int                             AS jml_dokumen,
                (COUNT(*) + COALESCE(SUM((SELECT COUNT(*) FROM t_penjualan_olahan_item i
@@ -1112,7 +1334,7 @@ def penjualan_olahan_list():
                                                   WHERE i.penjualan_id = p.id)))::int
                                                          AS jml_item
         FROM t_penjualan_olahan p
-        WHERE {where.replace('industri_nama','p.industri_nama').replace('jenis_produksi','p.jenis_produksi')}
+        WHERE {where.replace('industri_nama','p.industri_nama').replace('jenis_produksi','p.jenis_produksi').replace('kode_tpk','p.kode_tpk')}
         GROUP BY 1
         ORDER BY MAX(p.tanggal) DESC, MIN(p.id) DESC LIMIT %s OFFSET %s
     """, params + [per_page, (page-1)*per_page])
@@ -1121,7 +1343,7 @@ def penjualan_olahan_list():
         "total_pages": math.ceil(total/per_page) if total else 1}})
 
 
-def _stok_produk_detail(jenis):
+def _stok_produk_detail(jenis, tpk=None):
     """Stok produk olahan (diproduksi − terjual) untuk satu jenis_produksi.
     Return {"per_kelompok": {kel: stok}, "total": float}.
     Penjualan tanpa kelompok (NULL) dikurangkan dari TOTAL saja."""
@@ -1130,7 +1352,8 @@ def _stok_produk_detail(jenis):
                COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
         FROM t_produksi_hasil h JOIN t_produksi p ON p.id = h.produksi_id
         WHERE h.industri_nama=%s AND p.jenis_produksi=%s AND p.industri_nama=%s
-        GROUP BY 1""", [INDUSTRI_NAMA, jenis, INDUSTRI_NAMA]) or []
+          AND (%s::text IS NULL OR p.kode_tpk = %s)
+        GROUP BY 1""", [INDUSTRI_NAMA, jenis, INDUSTRI_NAMA, tpk, tpk]) or []
     # Penjualan yang punya rincian set ukuran dihitung dari rinciannya, karena
     # kelompok jenisnya ada di sana; kepala dokumennya sengaja dikosongkan bila
     # memuat lebih dari satu kelompok. Penjualan lama tanpa rincian tetap
@@ -1141,14 +1364,16 @@ def _stok_produk_detail(jenis):
             FROM t_penjualan_olahan_item i
             JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
             WHERE p.industri_nama=%s AND p.jenis_produksi=%s
+              AND (%s::text IS NULL OR p.kode_tpk = %s)
             UNION ALL
             SELECT COALESCE(p.kelompok_jenis,'-'), p.volume_m3
             FROM t_penjualan_olahan p
             WHERE p.industri_nama=%s AND p.jenis_produksi=%s
+              AND (%s::text IS NULL OR p.kode_tpk = %s)
               AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i
                               WHERE i.penjualan_id = p.id)
         ) z GROUP BY 1""",
-        [INDUSTRI_NAMA, jenis, INDUSTRI_NAMA, jenis]) or []
+        [INDUSTRI_NAMA, jenis, tpk, tpk, INDUSTRI_NAMA, jenis, tpk, tpk]) or []
     pmap = {r["kel"]: r["v"] or 0.0 for r in prod}
     smap = {r["kel"]: r["v"] or 0.0 for r in sold}
     per = {k: round(v - smap.get(k, 0.0), 4) for k, v in pmap.items() if k != "-"}
@@ -1160,9 +1385,10 @@ def _stok_produk_detail(jenis):
 @industri_required()
 def stok_produk():
     """Stok produk olahan siap jual, per jenis + kelompok (untuk form penjualan)."""
+    tpk = _tpk_arg()
     out = {}
     for j in JENIS_PRODUKSI:
-        out[j] = _stok_produk_detail(j)
+        out[j] = _stok_produk_detail(j, tpk)
     return jsonify(out)
 
 
@@ -1250,7 +1476,8 @@ def penjualan_olahan_create():
     # Soft-check stok: diproduksi − terjual ≥ volume.
     # Penjualan tanpa kelompok ("- Semua -") dicek terhadap stok TOTAL jenis tsb.
     # Pesan error menyertakan rincian per kelompok agar mudah dipahami operator.
-    rincian = _stok_produk_detail(jenis)
+    tpk_jual = _tpk_pilih(d.get("kode_tpk"), jenis)
+    rincian = _stok_produk_detail(jenis, tpk_jual)
     if items:
         # tiap kelompok diperiksa terhadap stoknya sendiri; set ukuran tanpa
         # kelompok diperiksa terhadap stok total jenis tersebut
@@ -1289,8 +1516,8 @@ def penjualan_olahan_create():
             (industri_nama, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli,
              pembeli, no_dokumen, no_dkds, volume_m3, berat_ton, harga_satuan, nilai,
              tujuan_bongkar, alamat_bongkar, alat_angkut, jenis_kendaraan,
-             keterangan, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+             keterangan, created_by, kode_tpk)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     """, [INDUSTRI_NAMA, tanggal, jenis, kel, kode, pb["nama_pembeli"],
           (d.get("no_dokumen") or "").strip() or None,
           (d.get("no_dkds") or "").strip() or None, vol, berat, harga, nilai,
@@ -1298,7 +1525,8 @@ def penjualan_olahan_create():
           (d.get("alamat_bongkar") or "").strip() or None,
           (d.get("alat_angkut") or "").strip() or None,
           (d.get("jenis_kendaraan") or "").strip() or None,
-          (d.get("keterangan") or "").strip() or None, user.get("username")])
+          (d.get("keterangan") or "").strip() or None, user.get("username"),
+          tpk_jual])
 
     for i in items:
         execute("""INSERT INTO t_penjualan_olahan_item
@@ -1323,7 +1551,8 @@ def penjualan_olahan_detail(sid):
                no_dokumen, no_dkds, volume_m3::float AS volume_m3,
                berat_ton::float AS berat_ton, harga_satuan::float AS harga_satuan,
                nilai::float AS nilai, tujuan_bongkar, alamat_bongkar,
-               alat_angkut, jenis_kendaraan, keterangan, created_by, created_at
+               alat_angkut, jenis_kendaraan, keterangan, created_by, created_at,
+               kode_tpk
         FROM t_penjualan_olahan WHERE id=%s AND industri_nama=%s
     """, [sid, INDUSTRI_NAMA], one=True)
     if not head:
@@ -1401,7 +1630,8 @@ def penjualan_olahan_detail(sid):
 @industri_required()
 def dkds_list():
     from services.dkds_service import list_dkds
-    return jsonify(list_dkds(request.args.get("tahun"), request.args.get("bulan")))
+    return jsonify(list_dkds(request.args.get("tahun"), request.args.get("bulan"),
+                             _tpk_arg()))
 
 
 @bp_industri.route("/dkds/stok", methods=["GET"])
@@ -1409,7 +1639,7 @@ def dkds_list():
 def dkds_stok():
     """Stok produk olahan siap kirim (produksi - DKDS keluar)."""
     from services.dkds_service import stok_olahan
-    return jsonify(stok_olahan())
+    return jsonify(stok_olahan(tpk=_tpk_arg()))
 
 
 @bp_industri.route("/dkds/<int:did>", methods=["GET"])
@@ -1447,14 +1677,14 @@ def _dkds_items(payload, jenis_default=None):
     return out, round(total, 4)
 
 
-def _cek_stok_dkds(items, exclude_dkds_id=None):
-    """Pastikan volume DKDS tidak melebihi stok olahan (produksi - DKDS lain)."""
+def _cek_stok_dkds(items, exclude_dkds_id=None, tpk=None):
+    """Pastikan volume DKDS tidak melebihi stok olahan di TPK asal pengiriman."""
     from services.dkds_service import stok_olahan, JENIS_LABEL
     butuh = {}
     for (jenis, kel, *_rest) in items:
         vol = _rest[5]
         butuh[(jenis, kel or "-")] = round(butuh.get((jenis, kel or "-"), 0.0) + vol, 4)
-    stok = stok_olahan()
+    stok = stok_olahan(tpk=tpk)
     # Volume DKDS yang sedang diedit dikembalikan dulu ke stok.
     if exclude_dkds_id:
         rows = query("""SELECT jenis_produksi AS jenis, COALESCE(kelompok_jenis,'-') AS kel,
@@ -1496,7 +1726,9 @@ def dkds_create():
     items, total = _dkds_items(d.get("items"))
     if not items:
         return jsonify({"error": "Minimal 1 rincian produk (volume/berat) wajib diisi"}), 400
-    err = _cek_stok_dkds(items)
+    # TPK asal: pilihan pengguna, atau bawaan menurut jenis produk pertama
+    tpk_dkds = _tpk_pilih(d.get("kode_tpk"), items[0][0])
+    err = _cek_stok_dkds(items, tpk=tpk_dkds)
     if err:
         return jsonify({"error": err}), 400
 
@@ -1506,8 +1738,8 @@ def dkds_create():
         cur.execute("""
             INSERT INTO t_dkds (industri_nama, no_dkds, tanggal, penerima, tujuan,
                                 alamat_tujuan, alat_angkut, jenis_kendaraan,
-                                no_skshhk, keterangan, created_by)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+                                no_skshhk, keterangan, created_by, kode_tpk)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
         """, [INDUSTRI_NAMA, no, tanggal,
               (d.get("penerima") or "").strip() or None,
               (d.get("tujuan") or "").strip() or None,
@@ -1515,7 +1747,8 @@ def dkds_create():
               (d.get("alat_angkut") or "").strip() or None,
               (d.get("jenis_kendaraan") or "").strip() or None,
               (d.get("no_skshhk") or "").strip() or None,
-              (d.get("keterangan") or "").strip() or None, user.get("username")])
+              (d.get("keterangan") or "").strip() or None, user.get("username"),
+              tpk_dkds])
         did = cur.fetchone()[0]
         for it in items:
             cur.execute("""
@@ -1531,14 +1764,15 @@ def dkds_create():
 @industri_required()
 def dkds_update(did):
     d = request.get_json(silent=True) or {}
-    head = query("SELECT id FROM t_dkds WHERE id=%s AND industri_nama=%s",
+    head = query("SELECT id, kode_tpk FROM t_dkds WHERE id=%s AND industri_nama=%s",
                  [did, INDUSTRI_NAMA], one=True)
     if not head:
         return jsonify({"error": "DKDS tidak ditemukan"}), 404
+    tpk_dkds = _tpk_pilih(d.get("kode_tpk")) or head.get("kode_tpk")
 
     items, total = _dkds_items(d.get("items"))
     if items:
-        err = _cek_stok_dkds(items, exclude_dkds_id=did)
+        err = _cek_stok_dkds(items, exclude_dkds_id=did, tpk=tpk_dkds)
         if err:
             return jsonify({"error": err}), 400
 
@@ -1550,6 +1784,8 @@ def dkds_update(did):
             if f == "tanggal" and not v:
                 continue
             sets.append(f"{f}=%s"); vals.append(v)
+    if _tpk_pilih(d.get("kode_tpk")):
+        sets.append("kode_tpk=%s"); vals.append(tpk_dkds)
     with transaction() as conn:
         cur = conn.cursor()
         if sets:
@@ -1600,7 +1836,7 @@ def mutasi_olahan():
         bulan = int(request.args.get("bulan") or today.month)
     except (TypeError, ValueError):
         tahun, bulan = today.year, today.month
-    return jsonify(hitung_mutasi_olahan(tahun, max(1, min(12, bulan))))
+    return jsonify(hitung_mutasi_olahan(tahun, max(1, min(12, bulan)), _tpk_arg()))
 
 
 @bp_industri.route("/mutasi-olahan/download", methods=["GET"])
@@ -1613,7 +1849,7 @@ def mutasi_olahan_download():
         bulan = int(request.args.get("bulan") or today.month)
     except (TypeError, ValueError):
         tahun, bulan = today.year, today.month
-    data = hitung_mutasi_olahan(tahun, max(1, min(12, bulan)))
+    data = hitung_mutasi_olahan(tahun, max(1, min(12, bulan)), _tpk_arg())
     buf = build_mutasi_xlsx(data)
     return send_file(io.BytesIO(buf), as_attachment=True,
                      download_name=f"PUHH_LMKO_{tahun}_{bulan:02d}.xlsx",

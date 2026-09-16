@@ -214,14 +214,22 @@ def _sub_olahan(jenis_olahan: str, kelompok: str) -> str:
     return k if k in ("Meranti", "RC", "KI") else "RC"
 
 
-def _agg_hhok(sampai=None, first=None, last=None):
-    """(produksi, jual) per (jenis_olahan, sub) → {"p": pcs, "m3": vol, "ton": ton}."""
+def _agg_hhok(sampai=None, first=None, last=None, tpk=None):
+    """(produksi, jual) per (jenis_olahan, sub) → {"p": pcs, "m3": vol, "ton": ton}.
+
+    Catatan saldo awal ikut saldo (rentang `sampai`) tetapi tidak dihitung
+    sebagai produksi pada rentang bulan berjalan. Bila `tpk` diisi, hanya stok
+    di TPK tersebut yang dibaca.
+    """
     if sampai is not None:
         wh_p, par_p = "pr.tanggal <= %s", [sampai]
         wh_j, par_j = "tanggal <= %s", [sampai]
     else:
-        wh_p, par_p = "pr.tanggal BETWEEN %s AND %s", [first, last]
+        wh_p, par_p = "NOT pr.saldo_awal AND pr.tanggal BETWEEN %s AND %s", [first, last]
         wh_j, par_j = "tanggal BETWEEN %s AND %s", [first, last]
+    if tpk:
+        wh_p += " AND pr.kode_tpk = %s"; par_p.append(tpk)
+        wh_j += " AND kode_tpk = %s";    par_j.append(tpk)
 
     prod = query(f"""
         SELECT pr.jenis_produksi, COALESCE(h.kelompok_jenis,'RC') AS kelompok,
@@ -258,11 +266,11 @@ def _agg_hhok(sampai=None, first=None, last=None):
     return _d(prod), _d(jual)
 
 
-def _query_hhok(tahun: int, bulan: int):
+def _query_hhok(tahun: int, bulan: int, tpk=None):
     first, last = _rentang(tahun, bulan)
     sebelum = first - datetime.timedelta(days=1)
-    p_awal, j_awal = _agg_hhok(sampai=sebelum)
-    p_bln, j_bln = _agg_hhok(first=first, last=last)
+    p_awal, j_awal = _agg_hhok(sampai=sebelum, tpk=tpk)
+    p_bln, j_bln = _agg_hhok(first=first, last=last, tpk=tpk)
 
     data = {}
     for k in set(p_awal) | set(j_awal) | set(p_bln) | set(j_bln):
@@ -434,7 +442,7 @@ def _isi_hhok(ws, data, rowmap, colmap, triplet: bool):
 def buat_lmhhok_industri_xlsx(tahun: int, bulan: int, ttd_pkg_id=None,
                               ttd_pchip_id=None, ttd_kasie_id=None) -> bytes:
     wb, ws = _open_template("LMHHOK_INDUSTRI.xlsx", bulan)
-    data = _query_hhok(tahun, bulan)
+    data = _query_hhok(tahun, bulan, tpk="TPK-IND-KM41")   # TPK Industri KM 41
 
     ws["D7"] = f":   {BULAN_ID[bulan]}"
     ws["D8"] = f":   {tahun}"
@@ -457,7 +465,7 @@ def buat_lmhhok_industri_xlsx(tahun: int, bulan: int, ttd_pkg_id=None,
 def buat_lmhhok_tpko_xlsx(tahun: int, bulan: int, ttd_pkg_id=None,
                           ttd_pchip_id=None, ttd_kasie_id=None) -> bytes:
     wb, ws = _open_template("LMHHOK_TPKO.xlsx", bulan)
-    data = _query_hhok(tahun, bulan)
+    data = _query_hhok(tahun, bulan, tpk="TPKO-KM1")       # TPKO KM 1
 
     ws["C7"] = f":   {BULAN_ID[bulan]} {tahun}"
     ws["C8"] = f":   {tahun}"

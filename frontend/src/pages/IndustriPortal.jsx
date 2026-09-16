@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, createContext, useContext } from 'react'
 import { useAuth } from '../hooks/useAuth.jsx'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import {
   LogOut, Factory, Package, Layers, FileSpreadsheet, Download,
   RefreshCw, TrendingUp, FileText, Hammer, Plus, Trash2, Save, Boxes, Scissors,
-  Warehouse, ShoppingCart, X, Sparkles, Edit2, Upload,
+  Warehouse, ShoppingCart, X, Sparkles, Edit2, Upload, MapPin, ArrowRightLeft,
 } from 'lucide-react'
 import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, Tooltip,
@@ -16,9 +16,31 @@ import { tahunOptions } from '../utils/tahun'
 const fmtV = n => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 4 }))
 const fmtN = n => (n == null ? '-' : Number(n).toLocaleString('id-ID'))
 
+// ── TPK ────────────────────────────────────────────────────────────────────
+// Satu pilihan TPK berlaku untuk seluruh tab. Kosong = semua TPK.
+const TpkCtx = createContext({ tpk: '', daftar: [] })
+const useTpk = () => useContext(TpkCtx)
+const TPK_SIMPAN = 'sipuhh_industri_tpk'
+// TPK bawaan menurut jenis produk: gergajian di TPK Industri, serpih/chipper di TPKO.
+const tpkBawaan = (jenis) => (jenis === 'gergajian' ? 'TPK-IND-KM41' : 'TPKO-KM1')
+const namaTpk = (daftar, kode) => daftar.find(t => t.kode_tpk === kode)?.nama_tpk || kode || '-'
+// parameter permintaan: tpk hanya dikirim bila dipilih
+const pTpk = (tpk, lain = {}) => (tpk ? { ...lain, tpk } : lain)
+
 export default function IndustriPortal() {
   const { user, logout } = useAuth()
   const [tab, setTab] = useState('ringkasan')
+  const [tpk, setTpkState] = useState(() => {
+    try { return localStorage.getItem(TPK_SIMPAN) || '' } catch { return '' }
+  })
+  const [daftarTpk, setDaftarTpk] = useState([])
+  useEffect(() => {
+    api.get('/industri/tpk-list').then(r => setDaftarTpk(r.data || [])).catch(() => {})
+  }, [])
+  const setTpk = (v) => {
+    setTpkState(v)
+    try { localStorage.setItem(TPK_SIMPAN, v) } catch { /* abaikan */ }
+  }
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--c-bg)' }}>
@@ -39,16 +61,24 @@ export default function IndustriPortal() {
             </div>
           </div>
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={logout}>
-          <LogOut size={14} /> Keluar
-        </button>
+        <div className="flex items-center gap-2">
+          <MapPin size={15} style={{ color: 'var(--c-accent)' }} />
+          <select className="input text-sm" style={{ width: 200 }} value={tpk}
+            onChange={e => setTpk(e.target.value)} title="Tampilkan data untuk TPK tertentu">
+            <option value="">Semua TPK</option>
+            {daftarTpk.map(t => <option key={t.kode_tpk} value={t.kode_tpk}>{t.nama_tpk}</option>)}
+          </select>
+          <button className="btn btn-secondary btn-sm" onClick={logout}>
+            <LogOut size={14} /> Keluar
+          </button>
+        </div>
       </header>
 
       {/* Tabs */}
       <div className="flex gap-1 p-1 mx-4 mt-4 rounded-xl w-fit"
         style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
         {[
-          ['ringkasan', 'Ringkasan', Layers],
+          ['ringkasan', 'Monitoring', Layers],
           ['kayu', 'Kayu Masuk', Package],
           ['produksi', 'Produksi', Hammer],
           ['penjualan', 'Penjualan', ShoppingCart],
@@ -69,8 +99,18 @@ export default function IndustriPortal() {
         ))}
       </div>
 
-      <main className="p-4 space-y-4">
-        {tab === 'ringkasan' && <TabRingkasan />}
+      <TpkCtx.Provider value={{ tpk, daftar: daftarTpk }}>
+      {tpk && (
+        <div className="mx-4 mt-3 rounded-lg px-3 py-2 text-xs flex items-center gap-2"
+          style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: '#0369a1' }}>
+          <MapPin size={13} />
+          Menampilkan data <b>{namaTpk(daftarTpk, tpk)}</b> saja.
+          <button className="ml-auto underline" onClick={() => setTpk('')}>Tampilkan semua TPK</button>
+        </div>
+      )}
+      {/* key: tab dipasang ulang saat TPK diganti supaya tak ada angka lama tertinggal */}
+      <main key={tpk || 'semua'} className="p-4 space-y-4">
+        {tab === 'ringkasan' && <TabMonitoring />}
         {tab === 'kayu' && <TabKayuMasuk />}
         {tab === 'produksi' && <TabProduksi />}
         {tab === 'penjualan' && <TabPenjualan />}
@@ -79,17 +119,19 @@ export default function IndustriPortal() {
         {tab === 'lmkb' && <TabLMKB />}
         {tab === 'trend' && <TabTrend />}
       </main>
+      </TpkCtx.Provider>
     </div>
   )
 }
 
-function TabRingkasan() {
+function TabMonitoring() {
+  const { tpk, daftar } = useTpk()
   const [d, setD] = useState(null)
   const [loading, setLoading] = useState(true)
   useEffect(() => {
-    api.get('/industri/summary')
+    api.get('/industri/summary', { params: pTpk(tpk) })
       .then(r => setD(r.data))
-      .catch(() => toast.error('Gagal memuat ringkasan'))
+      .catch(() => toast.error('Gagal memuat monitoring'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -107,7 +149,7 @@ function TabRingkasan() {
         <Kpi label="Stok Bahan Baku" value={`${fmtV(d.stok_bahan_baku)} m³`} icon={Package}
           color="var(--c-accent)" sub="kayu bulat siap olah" />
         <Kpi label="Stok Produk Olahan" value={`${fmtV(d.stok_produk)} m³`} icon={Boxes}
-          color="#0d9488" sub="siap jual" />
+          color="#0d9488" sub="siap jual, termasuk saldo awal" />
         <Kpi label="Produksi Bulan Ini" value={`${fmtV(prod.bulan_ini)} m³`} icon={Hammer}
           color="#b45309" sub={namaBulan} />
         <Kpi label="Total Produksi" value={`${fmtV(prod.total)} m³`} icon={Layers}
@@ -126,12 +168,18 @@ function TabRingkasan() {
           color="#0369a1" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '-'} />
       </div>
 
+      <MonitoringPerTpk tpkList={tpk ? [tpk] : daftar.map(t => t.kode_tpk)} />
+
       <div className="card p-4">
-        <div className="font-bold text-sm mb-3" style={{ color: 'var(--c-text)' }}>Volume per Kelompok Jenis</div>
+        <div className="font-bold text-sm mb-3" style={{ color: 'var(--c-text)' }}>
+          Kayu Masuk per Kelompok Jenis{tpk ? ` · ${namaTpk(daftar, tpk)}` : ''}
+        </div>
         <table className="tbl">
           <thead><tr><th>Kelompok</th><th className="num">Batang</th><th className="num">Volume (m³)</th></tr></thead>
           <tbody>
-            {(d.per_jenis || []).map((r, i) => (
+            {(d.per_jenis || []).length === 0 ? (
+              <tr><td colSpan={3} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada kayu masuk</td></tr>
+            ) : (d.per_jenis || []).map((r, i) => (
               <tr key={i}>
                 <td>{r.kelompok === 'Meranti'
                   ? <span className="badge badge-teal">Meranti</span>
@@ -147,20 +195,111 @@ function TabRingkasan() {
   )
 }
 
+// Monitoring dipisah per TPK, lalu per jenis produksi di dalamnya.
+function MonitoringPerTpk({ tpkList }) {
+  const { daftar } = useTpk()
+  const [data, setData] = useState(null)
+
+  useEffect(() => {
+    if (!tpkList.length) return
+    Promise.all(tpkList.map(async kode => {
+      const p = { params: { tpk: kode } }
+      const [sm, pr, pj, dk] = await Promise.all([
+        api.get('/industri/summary', p),
+        api.get('/industri/produksi/ringkasan', p),
+        api.get('/industri/penjualan-olahan/ringkasan', p),
+        api.get('/industri/dkds/stok', p),
+      ])
+      return { kode, summary: sm.data, produksi: pr.data, jual: pj.data, dkds: dk.data }
+    }))
+      .then(setData)
+      .catch(() => toast.error('Gagal memuat monitoring per TPK'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tpkList.join(',')])
+
+  if (!data) return <Loading />
+  const th = { textAlign: 'right' }
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-4 py-3 font-bold text-sm"
+        style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text)' }}>
+        Monitoring per TPK &amp; Jenis Produksi
+      </div>
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr>
+            <th>TPK</th><th>Jenis Produksi</th>
+            <th style={th}>Saldo Awal (m³)</th><th style={th}>Produksi (m³)</th>
+            <th style={th}>Terjual (m³)</th><th style={th}>Stok Siap Jual (m³)</th>
+            <th style={th}>Dikirim DKDS → Sisa (m³)</th><th style={th}>Rendemen</th>
+          </tr></thead>
+          <tbody>
+            {data.map(t => {
+              const jenisAda = Object.keys(JENIS_META).filter(j => {
+                const r = t.produksi?.[j] || {}
+                return (r.saldo_awal || r.volume_olahan || r.stok || t.jual?.[j]?.volume)
+              })
+              return [
+                <tr key={t.kode} style={{ background: 'var(--c-surface2)' }}>
+                  <td colSpan={8} className="text-xs">
+                    <b style={{ color: 'var(--c-text)' }}>{namaTpk(daftar, t.kode)}</b>
+                    <span style={{ color: 'var(--c-text2)' }}>
+                      {' · '}stok bahan baku <b className="font-mono">{fmtV(t.summary?.stok_bahan_baku)} m³</b>
+                      {' · '}kayu masuk {fmtV(t.summary?.summary?.total_volume)} m³
+                      {' · '}stok produk <b className="font-mono">{fmtV(t.summary?.stok_produk)} m³</b>
+                    </span>
+                  </td>
+                </tr>,
+                ...(jenisAda.length === 0
+                  ? [<tr key={t.kode + '-kosong'}><td></td>
+                      <td colSpan={7} className="text-xs" style={{ color: 'var(--c-text3)' }}>Belum ada produk olahan di TPK ini</td></tr>]
+                  : jenisAda.map(j => {
+                      const r = t.produksi?.[j] || {}
+                      const jl = t.jual?.[j] || {}
+                      const dk = t.dkds?.[j]
+                      return (
+                        <tr key={t.kode + j}>
+                          <td></td>
+                          <td style={{ color: JENIS_META[j].color, fontWeight: 600 }}>{JENIS_META[j].label}</td>
+                          <td className="num font-mono" style={{ color: '#0369a1' }}>{r.saldo_awal ? fmtV(r.saldo_awal) : '-'}</td>
+                          <td className="num font-mono">{r.volume_olahan ? fmtV(r.volume_olahan) : '-'}</td>
+                          <td className="num font-mono">{jl.volume ? fmtV(jl.volume) : '-'}</td>
+                          <td className="num font-mono font-bold">{fmtV(r.stok)}</td>
+                          <td className="num font-mono">{dk ? fmtV(dk.total) : '-'}</td>
+                          <td className="num font-mono">{r.rendemen != null ? `${fmtT(r.rendemen)}%` : '-'}</td>
+                        </tr>
+                      )
+                    })),
+              ]
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="px-4 py-2 text-xs" style={{ color: 'var(--c-text3)', borderTop: '1px solid var(--c-border)' }}>
+        Stok siap jual = saldo awal + produksi − terjual. Kolom DKDS menunjukkan sisa setelah
+        dikurangi pengiriman DKDS (saldo awal + produksi − DKDS).
+      </div>
+    </div>
+  )
+}
+
 function TabKayuMasuk() {
+  const { tpk, daftar } = useTpk()
   const [d, setD] = useState(null)
+  const [pindahSk, setPindahSk] = useState(null)   // no. SKSHHK yang akan dipindah
+  const [refresh, setRefresh] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [dl, setDl] = useState(null)
 
   const load = (p = page) => {
     setLoading(true)
-    api.get('/industri/penjualan', { params: { page: p, per_page: 50 } })
+    api.get('/industri/penjualan', { params: pTpk(tpk, { page: p, per_page: 50 }) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data'))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load(page) }, [page])
+  useEffect(() => { load(page) }, [page, refresh])
 
   const download = async (no) => {
     setDl(no)
@@ -180,6 +319,9 @@ function TabKayuMasuk() {
   const pg = d?.pagination || {}
 
   return (
+    <div className="space-y-4">
+    <PindahTpkPanel skshhk={pindahSk} onBatal={() => setPindahSk(null)}
+      onSelesai={() => { setPindahSk(null); setRefresh(x => x + 1) }} />
     <div className="card overflow-hidden">
       <div className="px-4 py-3 flex items-center justify-between"
         style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)' }}>
@@ -193,12 +335,13 @@ function TabKayuMasuk() {
           <thead>
             <tr>
               <th>No. SKSHHK</th><th>No. DKB</th><th>Tanggal</th>
-              <th className="num">Batang</th><th className="num">Volume (m³)</th><th>Dokumen</th>
+              <th className="num">Batang</th><th className="num">Volume (m³)</th>
+              <th>Lokasi TPK</th><th>Dokumen</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
+              <tr><td colSpan={7} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
                 <Package size={32} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
                 Belum ada kayu masuk
               </td></tr>
@@ -209,7 +352,18 @@ function TabKayuMasuk() {
                 <td className="text-xs">{r.tanggal_skshhk ? new Date(r.tanggal_skshhk).toLocaleDateString('id-ID') : '-'}</td>
                 <td className="num font-mono">{fmtN(r.batang)}</td>
                 <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
-                <td>
+                <td className="text-xs">
+                  {Object.entries(r.per_tpk || {}).map(([k, n]) => (
+                    <div key={k} style={{ whiteSpace: 'nowrap' }}>
+                      {namaTpk(daftar, k)} <span className="font-mono" style={{ color: 'var(--c-text3)' }}>· {n} btg</span>
+                    </div>
+                  ))}
+                </td>
+                <td className="flex gap-1">
+                  <button className="btn btn-secondary btn-sm" onClick={() => setPindahSk(r.no_skshhk)}
+                    title="Pindahkan seluruh batang SKSHHK ini ke TPK lain">
+                    <ArrowRightLeft size={13} />
+                  </button>
                   <button className="btn btn-secondary btn-sm" disabled={dl === r.no_skshhk}
                     onClick={() => download(r.no_skshhk)}>
                     {dl === r.no_skshhk
@@ -230,11 +384,148 @@ function TabKayuMasuk() {
         </div>
       )}
     </div>
+    <RiwayatMutasiBahan refresh={refresh} />
+    </div>
+  )
+}
+
+// Pindah kayu masuk (bahan baku) antar TPK: per SKSHHK atau per ID batang.
+function PindahTpkPanel({ skshhk, onBatal, onSelesai }) {
+  const { daftar } = useTpk()
+  const today = new Date().toISOString().slice(0, 10)
+  const [buka, setBuka] = useState(false)
+  const [ids, setIds] = useState('')
+  const [ke, setKe] = useState('TPKO-KM1')
+  const [tanggal, setTanggal] = useState(today)
+  const [ket, setKet] = useState('')
+  const [proses, setProses] = useState(false)
+  const [hasil, setHasil] = useState(null)
+
+  useEffect(() => { if (skshhk) { setBuka(true); setIds(''); setHasil(null) } }, [skshhk])
+
+  const kirim = async () => {
+    const daftarId = ids.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)
+    if (!skshhk && !daftarId.length) return toast.error('Isi ID batang atau pilih SKSHHK dari tabel')
+    setProses(true)
+    try {
+      const { data } = await api.post('/industri/bahan-baku/pindah', {
+        ids: daftarId, no_skshhk: skshhk ? [skshhk] : [],
+        ke_tpk: ke, tanggal, keterangan: ket,
+      })
+      setHasil(data)
+      if (data.dipindah) {
+        toast.success(`${data.dipindah} batang (${fmtV(data.volume)} m³) dipindah ke ${data.ke_nama}`)
+        setIds(''); setKet(''); onSelesai()
+      } else {
+        toast.error('Tidak ada batang yang dipindah — lihat rinciannya')
+      }
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memindahkan') }
+    finally { setProses(false) }
+  }
+
+  const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
+  if (!buka) {
+    return (
+      <div className="flex justify-end">
+        <button className="btn btn-secondary btn-sm" onClick={() => setBuka(true)}>
+          <ArrowRightLeft size={13} /> Pindah Kayu Masuk antar TPK
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 mb-3">
+        <ArrowRightLeft size={16} style={{ color: 'var(--c-accent)' }} />
+        <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Pindah Kayu Masuk antar TPK</span>
+        <button className="btn btn-secondary btn-sm ml-auto" onClick={() => { setBuka(false); setHasil(null); onBatal() }}>
+          <X size={13} />
+        </button>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="md:col-span-2">
+          <label style={lbl}>{skshhk ? 'SKSHHK dipindah seluruhnya' : 'ID Batang / ID Barcode'}</label>
+          {skshhk ? (
+            <div className="input font-mono font-bold flex items-center justify-between">
+              {skshhk}
+              <button className="text-xs underline" onClick={onBatal}>ganti ke ID batang</button>
+            </div>
+          ) : (
+            <textarea className="input font-mono" rows={3} value={ids} onChange={e => setIds(e.target.value)}
+              placeholder="Tempel / scan beberapa ID — pisahkan spasi, koma, atau baris baru…" />
+          )}
+        </div>
+        <div className="space-y-2">
+          <div><label style={lbl}>Ke TPK *</label>
+            <select className="input" value={ke} onChange={e => setKe(e.target.value)}>
+              {daftar.map(t => <option key={t.kode_tpk} value={t.kode_tpk}>{t.nama_tpk}</option>)}
+            </select></div>
+          <div><label style={lbl}>Tanggal *</label>
+            <input type="date" className="input" value={tanggal} onChange={e => setTanggal(e.target.value)} /></div>
+        </div>
+        <div className="space-y-2">
+          <div><label style={lbl}>Keterangan</label>
+            <input className="input" value={ket} onChange={e => setKet(e.target.value)} placeholder="Opsional…" /></div>
+          <button className="btn btn-primary btn-sm w-full" onClick={kirim} disabled={proses}>
+            {proses ? <RefreshCw size={13} className="animate-spin" /> : <><ArrowRightLeft size={13} /> Pindahkan</>}
+          </button>
+        </div>
+      </div>
+      {hasil?.lewat?.length > 0 && (
+        <div className="rounded-lg p-2.5 mt-3 text-xs"
+          style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e' }}>
+          <div className="font-bold">{hasil.dipindah} dipindah · {hasil.lewat.length} dilewati</div>
+          <ul className="mt-1 space-y-0.5">
+            {hasil.lewat.slice(0, 30).map((x, i) => <li key={i}>• {x.id}: {x.alasan}</li>)}
+            {hasil.lewat.length > 30 && <li>• … {hasil.lewat.length - 30} lainnya</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RiwayatMutasiBahan({ refresh }) {
+  const [rows, setRows] = useState([])
+  useEffect(() => {
+    api.get('/industri/bahan-baku/mutasi').then(r => setRows(r.data || [])).catch(() => {})
+  }, [refresh])
+  if (!rows.length) return null
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-4 py-3 font-bold text-sm"
+        style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text)' }}>
+        Riwayat Pindah TPK
+      </div>
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr>
+            <th>Tanggal</th><th>Dari</th><th>Ke</th>
+            <th className="num">Batang</th><th className="num">Volume (m³)</th>
+            <th>Keterangan</th><th>Oleh</th>
+          </tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}</td>
+                <td className="text-xs">{r.dari_nama || r.dari_tpk}</td>
+                <td className="text-xs font-semibold">{r.ke_nama || r.ke_tpk}</td>
+                <td className="num font-mono">{fmtN(r.batang)}</td>
+                <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
+                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
+                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.created_by || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 
 // Rincian satu dokumen penjualan: kepala dokumen + seluruh set ukurannya.
 function PenjualanDetailModal({ d, onClose }) {
+  const { daftar } = useTpk()
   const h = d.header || {}
   const items = d.items || []
   const isGerg = h.jenis_produksi === 'gergajian'
@@ -251,6 +542,7 @@ function PenjualanDetailModal({ d, onClose }) {
       ['Tanggal', tgl(h.tanggal)],
       ['No. Dokumen', h.no_dokumen || '-'],
       ['No. DKDS', h.no_dkds || '-'],
+      ['TPK', namaTpk(daftar, h.kode_tpk)],
       ['Jenis Produk', JENIS_META[h.jenis_produksi]?.label || h.jenis_produksi || '-'],
       ['Kelompok Jenis', h.kelompok_jenis
         ? (h.kelompok_jenis === 'RC' ? 'Rimba Campuran' : h.kelompok_jenis)
@@ -419,12 +711,13 @@ const SERI_TREND = [
 ]
 
 function TabTrend() {
+  const { tpk } = useTpk()
   const [d, setD] = useState(null)
   const [loading, setLoading] = useState(true)
   const [seri, setSeri] = useState(() => SERI_TREND.map(s => s.key))
 
   useEffect(() => {
-    api.get('/industri/trend')
+    api.get('/industri/trend', { params: pTpk(tpk) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat trend'))
       .finally(() => setLoading(false))
@@ -568,12 +861,13 @@ const JENIS_META = {
 const fmtT = n => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 
 function TabProduksi() {
+  const { tpk } = useTpk()
   const [jenis, setJenis] = useState('gergajian')
   const [ringkasan, setRingkasan] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
-    api.get('/industri/produksi/ringkasan').then(r => setRingkasan(r.data)).catch(() => {})
+    api.get('/industri/produksi/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
   }, [refreshKey])
 
   const onChanged = () => setRefreshKey(k => k + 1)
@@ -593,11 +887,18 @@ function TabProduksi() {
                 <div className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>{m.label}</div>
                 <Icon size={16} style={{ color: m.color }} />
               </div>
-              <div className="font-bold font-mono text-lg mt-1" style={{ color: m.color }}>{fmtV(r.volume_olahan)} m³</div>
+              <div className="font-bold font-mono text-lg mt-1" style={{ color: m.color }}>
+                {fmtV(r.stok)} m³ <span className="text-xs font-normal" style={{ color: 'var(--c-text3)' }}>stok</span>
+              </div>
               <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>
-                {fmtN(r.batch || 0)} batch · rendemen {r.rendemen != null ? `${r.rendemen}%` : '-'}
+                Produksi {fmtV(r.volume_olahan)} m³ · {fmtN(r.batch || 0)} batch · rendemen {r.rendemen != null ? `${r.rendemen}%` : '-'}
                 {key !== 'gergajian' && r.berat_ton ? ` · ${fmtT(r.berat_ton)} ton` : ''}
               </div>
+              {r.saldo_awal > 0 && (
+                <div className="text-xs mt-0.5" style={{ color: '#0369a1' }}>
+                  termasuk saldo awal {fmtV(r.saldo_awal)} m³
+                </div>
+              )}
             </button>
           )
         })}
@@ -612,7 +913,10 @@ function TabProduksi() {
 const KELOMPOK_OPT = ['Meranti', 'RC']
 
 function ProduksiForm({ jenis, onSaved }) {
+  const { tpk, daftar } = useTpk()
   const m = JENIS_META[jenis]
+  // TPK produksi: ikut pilihan portal bila ada, selain itu bawaan jenisnya
+  const [kodeTpk, setKodeTpk] = useState(tpk || tpkBawaan(jenis))
   const today = new Date().toISOString().slice(0, 10)
   const [tanggal, setTanggal] = useState(today)
   const [keterangan, setKeterangan] = useState('')
@@ -631,6 +935,7 @@ function ProduksiForm({ jenis, onSaved }) {
   useEffect(() => {
     setTanggal(today); setKeterangan(''); setBahanText('')
     setGroups(null); setInvalid([]); setHasil([blankHasil()])
+    setKodeTpk(tpk || tpkBawaan(jenis))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jenis])
 
@@ -639,7 +944,7 @@ function ProduksiForm({ jenis, onSaved }) {
     if (!ids.length) return toast.error('Masukkan minimal 1 ID batang')
     setResolving(true)
     try {
-      const r = await api.post('/industri/bahan-baku/resolve', { ids })
+      const r = await api.post('/industri/bahan-baku/resolve', { ids, kode_tpk: kodeTpk })
       setGroups(r.data.groups || [])
       setInvalid(r.data.invalid || [])
       const valid = (r.data.groups || []).reduce((a, g) => a + g.count, 0)
@@ -723,7 +1028,7 @@ function ProduksiForm({ jenis, onSaved }) {
     setSaving(true)
     try {
       const payload = {
-        jenis_produksi: jenis, tanggal, keterangan,
+        jenis_produksi: jenis, tanggal, keterangan, kode_tpk: kodeTpk,
         bahan_baku: bahanList,
         hasil: hasil.map(h => {
           if (jenis !== 'gergajian') return { ...h, volume_olahan_m3: h.volume_olahan_m3 }
@@ -756,7 +1061,16 @@ function ProduksiForm({ jenis, onSaved }) {
           <label style={lbl}>Tanggal *</label>
           <input type="date" className="input" value={tanggal} onChange={e => setTanggal(e.target.value)} />
         </div>
-        <div className="col-span-2 md:col-span-3">
+        <div>
+          <label style={lbl}>TPK *</label>
+          <select className="input" value={kodeTpk} onChange={e => {
+            // bahan baku yang sudah dicek berlaku untuk TPK lama, jadi dikosongkan
+            setKodeTpk(e.target.value); setGroups(null); setInvalid([])
+          }}>
+            {daftar.map(t => <option key={t.kode_tpk} value={t.kode_tpk}>{t.nama_tpk}</option>)}
+          </select>
+        </div>
+        <div className="col-span-2 md:col-span-2">
           <label style={lbl}>Keterangan</label>
           <input className="input" value={keterangan} onChange={e => setKeterangan(e.target.value)} placeholder="Opsional…" />
         </div>
@@ -927,6 +1241,7 @@ function ProduksiForm({ jenis, onSaved }) {
 }
 
 function ProduksiList({ jenis, refreshKey, onChanged }) {
+  const { tpk, daftar } = useTpk()
   const [d, setD] = useState(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -937,7 +1252,7 @@ function ProduksiList({ jenis, refreshKey, onChanged }) {
   useEffect(() => { setPage(1) }, [jenis])
   useEffect(() => {
     setLoading(true)
-    api.get('/industri/produksi', { params: { jenis, page, per_page: 25 } })
+    api.get('/industri/produksi', { params: pTpk(tpk, { jenis, page, per_page: 25 }) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data produksi'))
       .finally(() => setLoading(false))
@@ -978,6 +1293,7 @@ function ProduksiList({ jenis, refreshKey, onChanged }) {
           <thead>
             <tr>
               <th>Tanggal</th>
+              <th>Lokasi TPK</th>
               <th className="num">Batang</th>
               <th className="num">Bahan Baku (m³)</th>
               <th className="num">Set Ukuran</th>
@@ -990,13 +1306,30 @@ function ProduksiList({ jenis, refreshKey, onChanged }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={9} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
+              <tr><td colSpan={10} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
                 <m.icon size={32} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
                 Belum ada produksi {m.label}
               </td></tr>
             ) : rows.map(r => (
               <tr key={r.id} className="cursor-pointer" onClick={() => lihat(r.id)}>
-                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}</td>
+                <td className="text-xs">
+                  {r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}
+                  {/* catatan stok awal, bukan kegiatan produksi */}
+                  {r.saldo_awal && (
+                    <span className="badge text-xs ml-1.5"
+                      style={{ background: '#e0f2fe', color: '#0369a1', border: '1px solid #7dd3fc' }}
+                      title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">
+                      Saldo Awal
+                    </span>
+                  )}
+                </td>
+                <td className="text-xs">
+                  <span className="badge text-xs" style={r.kode_tpk === 'TPKO-KM1'
+                    ? { background: '#ede9fe', color: '#6d28d9', border: '1px solid #c4b5fd' }
+                    : { background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7' }}>
+                    {namaTpk(daftar, r.kode_tpk)}
+                  </span>
+                </td>
                 <td className="num font-mono">{fmtN(r.batang)}</td>
                 <td className="num font-mono">{fmtV(r.bahan_baku_m3)}</td>
                 <td className="num font-mono">{fmtN(r.hasil_count)}</td>
@@ -1202,23 +1535,12 @@ const BULAN_NAMA = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
 function TabRekap() {
+  const { tpk, daftar } = useTpk()
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
-  const [d, setD] = useState(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    setLoading(true)
-    api.get('/industri/rekap', { params: { tahun, bulan } })
-      .then(r => setD(r.data))
-      .catch(() => toast.error('Gagal memuat rekap'))
-      .finally(() => setLoading(false))
-  }, [tahun, bulan])
-
-  const kelLabel = k => k === 'Meranti' ? 'Meranti' : k === 'RC' ? 'Rimba Campuran' : k
-  const totBahan = (d?.stok_bahan_baku || []).reduce((a, r) => a + (r.stok || 0), 0)
-  const totProd = (d?.stok_produk || []).reduce((a, r) => a + (r.stok || 0), 0)
+  // Tanpa pilihan TPK di portal, rekap ditampilkan terpisah untuk setiap TPK.
+  const tpkList = tpk ? [tpk] : daftar.map(t => t.kode_tpk)
 
   return (
     <div className="space-y-4">
@@ -1231,7 +1553,36 @@ function TabRekap() {
         </select>
         <span className="text-xs" style={{ color: 'var(--c-text3)' }}>angka stok kumulatif s.d akhir bulan terpilih</span>
       </div>
+      {tpkList.map(kode => (
+        <RekapTpk key={kode + tahun + bulan} kode={kode} tahun={tahun} bulan={bulan}
+          nama={namaTpk(daftar, kode)} />
+      ))}
+    </div>
+  )
+}
 
+function RekapTpk({ kode, nama, tahun, bulan }) {
+  const [d, setD] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    setLoading(true)
+    api.get('/industri/rekap', { params: { tpk: kode, tahun, bulan } })
+      .then(r => setD(r.data))
+      .catch(() => toast.error('Gagal memuat rekap ' + nama))
+      .finally(() => setLoading(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kode, tahun, bulan])
+
+  const kelLabel = k => k === 'Meranti' ? 'Meranti' : k === 'RC' ? 'Rimba Campuran' : k
+  const totBahan = (d?.stok_bahan_baku || []).reduce((a, r) => a + (r.stok || 0), 0)
+  const totProd = (d?.stok_produk || []).reduce((a, r) => a + (r.stok || 0), 0)
+
+  return (
+    <div className="space-y-4 rounded-xl p-3" style={{ border: '2px solid var(--c-border)' }}>
+      <div className="flex items-center gap-2 font-bold" style={{ color: 'var(--c-accent)' }}>
+        <MapPin size={16} /> {nama}
+      </div>
       {loading && !d ? <Loading /> : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1333,10 +1684,11 @@ function TabRekap() {
 
 // ─── Penjualan Produk Olahan ─────────────────────────────────────────────────
 function TabPenjualan() {
+  const { tpk } = useTpk()
   const [ringkasan, setRingkasan] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
   useEffect(() => {
-    api.get('/industri/penjualan-olahan/ringkasan').then(r => setRingkasan(r.data)).catch(() => {})
+    api.get('/industri/penjualan-olahan/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
   }, [refreshKey])
   const onChanged = () => setRefreshKey(k => k + 1)
 
@@ -1370,9 +1722,11 @@ function TabPenjualan() {
 const DRAF_JUAL = 'sipuhh_industri_draf_jual'
 
 function PenjualanForm({ onSaved }) {
+  const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const blank = () => ({
     tanggal: today, jenis_produksi: 'gergajian', kode_pembeli: '',
+    kode_tpk: tpk || tpkBawaan('gergajian'),
     no_dokumen: '', harga_satuan: '',
     tujuan_bongkar: '', alamat_bongkar: '', keterangan: '',
   })
@@ -1427,7 +1781,9 @@ function PenjualanForm({ onSaved }) {
   const rmI  = (i) => setItems(xs => xs.filter((_, idx) => idx !== i))
 
   const [stok, setStok] = useState({})
-  const loadStok = () => api.get('/industri/stok-produk').then(r => setStok(r.data || {})).catch(() => {})
+  // stok yang ditampilkan & diperiksa adalah stok di TPK penjualan ini
+  const loadStok = (kode = f.kode_tpk) => api.get('/industri/stok-produk', { params: pTpk(kode) })
+    .then(r => setStok(r.data || {})).catch(() => {})
   useEffect(() => {
     api.get('/industri/pembeli-list').then(r => setPembeli(r.data)).catch(() => {})
     loadStok()
@@ -1499,7 +1855,7 @@ function PenjualanForm({ onSaved }) {
           {fmtV(stokTersedia)} m³
         </span>
         <span style={{ fontSize: 11, color: 'var(--c-text2)' }}>
-          ({JENIS_META[f.jenis_produksi]?.label || f.jenis_produksi} · semua kelompok)
+          ({JENIS_META[f.jenis_produksi]?.label || f.jenis_produksi} · {namaTpk(daftar, f.kode_tpk)})
         </span>
         {isGerg && Object.keys(sj.per_kelompok || {}).length > 0 && (
           <span style={{ fontSize: 11, color: 'var(--c-text3)' }}>
@@ -1520,8 +1876,21 @@ function PenjualanForm({ onSaved }) {
           <input type="date" className="input" value={f.tanggal} onChange={e => set('tanggal', e.target.value)} />
         </div>
         <div>
+          <label style={lbl}>TPK *</label>
+          <select className="input" value={f.kode_tpk} onChange={e => {
+            set('kode_tpk', e.target.value); loadStok(e.target.value)
+          }}>
+            {daftar.map(t => <option key={t.kode_tpk} value={t.kode_tpk}>{t.nama_tpk}</option>)}
+          </select>
+        </div>
+        <div>
           <label style={lbl}>Jenis Produk *</label>
-          <select className="input" value={f.jenis_produksi} onChange={e => set('jenis_produksi', e.target.value)}>
+          <select className="input" value={f.jenis_produksi} onChange={e => {
+            const j = e.target.value
+            // tanpa pilihan TPK di portal, TPK ikut bawaan jenis produknya
+            setF(x => ({ ...x, jenis_produksi: j, kode_tpk: tpk || tpkBawaan(j) }))
+            if (!tpk) loadStok(tpkBawaan(j))
+          }}>
             {Object.entries(JENIS_META).map(([k, meta]) => <option key={k} value={k}>{meta.label}</option>)}
           </select>
         </div>
@@ -1661,6 +2030,7 @@ function PenjualanForm({ onSaved }) {
 }
 
 function PenjualanList({ refreshKey, onChanged }) {
+  const { tpk } = useTpk()
   const [d, setD] = useState(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -1679,7 +2049,7 @@ function PenjualanList({ refreshKey, onChanged }) {
 
   useEffect(() => {
     setLoading(true)
-    api.get('/industri/penjualan-olahan', { params: { page, per_page: 25 } })
+    api.get('/industri/penjualan-olahan', { params: pTpk(tpk, { page, per_page: 25 }) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat penjualan'))
       .finally(() => setLoading(false))
@@ -1770,6 +2140,7 @@ const DOKUMEN = [
 const DKDS_BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
 function TabDKDS() {
+  const { tpk, daftar } = useTpk()
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
@@ -1784,9 +2155,9 @@ function TabDKDS() {
     setLoading(true)
     try {
       const [d, m, s] = await Promise.all([
-        api.get('/industri/dkds', { params: { tahun, bulan } }),
-        api.get('/industri/mutasi-olahan', { params: { tahun, bulan } }),
-        api.get('/industri/dkds/stok'),
+        api.get('/industri/dkds', { params: pTpk(tpk, { tahun, bulan }) }),
+        api.get('/industri/mutasi-olahan', { params: pTpk(tpk, { tahun, bulan }) }),
+        api.get('/industri/dkds/stok', { params: pTpk(tpk) }),
       ])
       setDocs(d.data || []); setMut(m.data); setStok(s.data || {})
     } catch { toast.error('Gagal memuat DKDS') }
@@ -1830,14 +2201,14 @@ function TabDKDS() {
           <Plus size={13} /> Buat DKDS
         </button>
         <button className="btn btn-secondary btn-sm"
-          onClick={() => dl('/industri/mutasi-olahan/download', 'LMKO_' + tahun + '_' + String(bulan).padStart(2, '0') + '.xlsx', { tahun, bulan })}>
+          onClick={() => dl('/industri/mutasi-olahan/download', 'LMKO_' + tahun + '_' + String(bulan).padStart(2, '0') + (tpk ? '_' + tpk : '') + '.xlsx', pTpk(tpk, { tahun, bulan }))}>
           <Download size={13} /> Unduh LMKO
         </button>
       </div>
 
       {/* Stok siap kirim */}
       <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs" style={{ color: 'var(--c-text2)' }}>
-        <span style={{ fontWeight: 700 }}>STOK PRODUK SIAP KIRIM</span>
+        <span style={{ fontWeight: 700 }}>STOK PRODUK SIAP KIRIM{tpk ? ' · ' + namaTpk(daftar, tpk).toUpperCase() : ' · SEMUA TPK'}</span>
         {Object.keys(stok).length === 0 ? <span>Belum ada stok produksi</span>
           : Object.entries(stok).map(([j, v]) => (
             <span key={j}>
@@ -1901,18 +2272,19 @@ function TabDKDS() {
         <div className="overflow-x-auto">
           <table className="tbl text-xs">
             <thead><tr>
-              <th>No. DKDS</th><th>Tanggal</th><th>Penerima</th><th>Tujuan</th><th>Jenis Produk</th>
+              <th>No. DKDS</th><th>Tanggal</th><th>TPK</th><th>Penerima</th><th>Tujuan</th><th>Jenis Produk</th>
               <th className="num">Keping</th><th className="num">Volume (m³)</th><th></th>
             </tr></thead>
             <tbody>
               {docs.length === 0 ? (
-                <tr><td colSpan={8} className="text-center py-6" style={{ color: 'var(--c-text3)' }}>
+                <tr><td colSpan={9} className="text-center py-6" style={{ color: 'var(--c-text3)' }}>
                   Belum ada DKDS pada periode ini. Klik <b>Buat DKDS</b> untuk menerbitkan dokumen.
                 </td></tr>
               ) : docs.map(d => (
                 <tr key={d.id}>
                   <td className="font-mono font-semibold">{d.no_dkds}</td>
                   <td>{d.tanggal ? new Date(d.tanggal).toLocaleDateString('id-ID') : '-'}</td>
+                  <td>{namaTpk(daftar, d.kode_tpk)}</td>
                   <td>{d.penerima || '-'}</td>
                   <td>{d.tujuan || '-'}</td>
                   <td>{(d.jenis || '').split(', ').filter(Boolean).map(j => (JENIS_META[j] && JENIS_META[j].label) || j).join(' · ') || '-'}</td>
@@ -1964,11 +2336,20 @@ function _volItem(it) {
 }
 
 function DKDSForm({ stok, onClose, onSaved, edit }) {
+  const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
     no_dkds: '', tanggal: today, penerima: '', tujuan: '', alamat_tujuan: '',
     alat_angkut: '', jenis_kendaraan: '', no_skshhk: '', keterangan: '',
+    kode_tpk: tpk || tpkBawaan('gergajian'),
   })
+  // stok di TPK asal pengiriman, supaya terlihat sebelum disimpan
+  const [stokTpk, setStokTpk] = useState({})
+  useEffect(() => {
+    if (!h.kode_tpk) return
+    api.get('/industri/dkds/stok', { params: { tpk: h.kode_tpk } })
+      .then(r => setStokTpk(r.data || {})).catch(() => setStokTpk({}))
+  }, [h.kode_tpk])
   const [items, setItems] = useState(() => edit ? (edit.items || []).map(x => ({ ...x })) : [_itemBaru('gergajian')])
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setH(s => ({ ...s, [k]: v }))
@@ -2000,6 +2381,21 @@ function DKDSForm({ stok, onClose, onSaved, edit }) {
             {edit ? 'Edit DKDS' : 'Buat DKDS Kayu Olahan'}
           </span>
           <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+        </div>
+
+        <div className="rounded-lg p-2.5 mb-3 flex flex-wrap items-center gap-3 text-xs"
+          style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)', color: 'var(--c-text2)' }}>
+          <label style={lbl}>TPK Asal *</label>
+          <select className="input text-sm" style={{ width: 200 }} value={h.kode_tpk || ''}
+            onChange={e => set('kode_tpk', e.target.value)}>
+            {daftar.map(t => <option key={t.kode_tpk} value={t.kode_tpk}>{t.nama_tpk}</option>)}
+          </select>
+          <span>Stok siap kirim di TPK ini:</span>
+          {Object.keys(stokTpk).length === 0 ? <b>kosong</b>
+            : Object.entries(stokTpk).map(([j, v]) => (
+              <span key={j}>{(JENIS_META[j] && JENIS_META[j].label) || j}{' '}
+                <b className="font-mono" style={{ color: 'var(--c-accent)' }}>{fmtV(v.total)} m³</b></span>
+            ))}
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -2085,6 +2481,7 @@ function DKDSForm({ stok, onClose, onSaved, edit }) {
 }
 
 function DKDSDetail({ d, onClose, onSaved }) {
+  const { daftar } = useTpk()
   const [edit, setEdit] = useState(false)
   if (edit) return <DKDSForm edit={d} onClose={() => setEdit(false)} onSaved={onSaved} />
   const h = d.header || {}
@@ -2101,6 +2498,7 @@ function DKDSDetail({ d, onClose, onSaved }) {
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
           <div>Tanggal: <b style={{ color: 'var(--c-text)' }}>{h.tanggal ? new Date(h.tanggal).toLocaleDateString('id-ID') : '-'}</b></div>
+          <div>TPK Asal: <b style={{ color: 'var(--c-text)' }}>{namaTpk(daftar, h.kode_tpk)}</b></div>
           <div>No. SKSHHK: <b style={{ color: 'var(--c-text)' }}>{h.no_skshhk || '-'}</b></div>
           <div>Penerima: <b style={{ color: 'var(--c-text)' }}>{h.penerima || '-'}</b></div>
           <div>Tujuan: <b style={{ color: 'var(--c-text)' }}>{h.tujuan || '-'}</b></div>

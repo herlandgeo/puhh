@@ -59,16 +59,18 @@ def hitung_volume_gergajian(tebal_cm, lebar_cm, panjang_m, keping):
 # CRUD DKDS
 # =================================================================
 
-def list_dkds(tahun=None, bulan=None):
-    """Daftar dokumen DKDS beserta rekap itemnya."""
+def list_dkds(tahun=None, bulan=None, tpk=None):
+    """Daftar dokumen DKDS beserta rekap itemnya (opsional: satu TPK saja)."""
     w, p = ["d.industri_nama=%s"], [INDUSTRI_NAMA]
+    if tpk:
+        w.append("d.kode_tpk=%s"); p.append(tpk)
     if tahun:
         w.append("EXTRACT(YEAR FROM d.tanggal)=%s"); p.append(int(tahun))
     if bulan:
         w.append("EXTRACT(MONTH FROM d.tanggal)=%s"); p.append(int(bulan))
     sql = """
         SELECT d.id, d.no_dkds, d.tanggal, d.penerima, d.tujuan, d.alat_angkut,
-               d.jenis_kendaraan, d.no_skshhk, d.keterangan,
+               d.jenis_kendaraan, d.no_skshhk, d.keterangan, d.kode_tpk,
                COUNT(i.id)::int AS n_item,
                COALESCE(STRING_AGG(DISTINCT i.jenis_produksi, ', '), '') AS jenis,
                ROUND(COALESCE(SUM(i.volume_m3),0)::numeric,4)::float AS volume_m3,
@@ -98,11 +100,17 @@ def detail_dkds(dkds_id):
     return {"header": head, "items": items}
 
 
-def stok_olahan(jenis=None):
-    """Stok produk olahan siap kirim = produksi − DKDS keluar, per jenis+kelompok."""
+def stok_olahan(jenis=None, tpk=None):
+    """Stok produk olahan siap kirim = produksi − DKDS keluar, per jenis+kelompok.
+
+    Bila `tpk` diisi, hanya stok di TPK itu: produksi yang dicatat di TPK
+    tersebut dikurangi DKDS yang dikirim dari TPK tersebut.
+    """
     wp, pp = "", [INDUSTRI_NAMA]
     if jenis:
         wp = "AND p.jenis_produksi=%s"; pp.append(jenis)
+    if tpk:
+        wp += " AND p.kode_tpk=%s"; pp.append(tpk)
     prod = query(f"""
         SELECT p.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kel,
                COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
@@ -112,10 +120,13 @@ def stok_olahan(jenis=None):
     wk, pk = "", [INDUSTRI_NAMA]
     if jenis:
         wk = "AND i.jenis_produksi=%s"; pk.append(jenis)
+    if tpk:
+        wk += " AND d.kode_tpk=%s"; pk.append(tpk)
     keluar = query(f"""
         SELECT i.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kel,
                COALESCE(SUM(i.volume_m3),0)::float AS v
-        FROM t_dkds_item i WHERE i.industri_nama=%s {wk} GROUP BY 1,2
+        FROM t_dkds_item i JOIN t_dkds d ON d.id = i.dkds_id
+        WHERE i.industri_nama=%s {wk} GROUP BY 1,2
     """, pk) or []
     pm = {(r["jenis"], r["kel"]): r["v"] or 0.0 for r in prod}
     km = {(r["jenis"], r["kel"]): r["v"] or 0.0 for r in keluar}
@@ -205,8 +216,12 @@ def build_dkds_xlsx(d) -> bytes:
 # Mutasi Kayu Olahan (LMKO) — pengurangan = DKDS
 # =================================================================
 
-def hitung_mutasi_olahan(tahun, bulan):
+def hitung_mutasi_olahan(tahun, bulan, tpk=None):
     first, last = _period(tahun, bulan)
+    # opsional: hanya mutasi di satu TPK
+    tp = " AND p.kode_tpk=%s" if tpk else ""
+    td = " AND d.kode_tpk=%s" if tpk else ""
+    xt = [tpk] if tpk else []
     q_prod = """
         SELECT p.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kel,
                COALESCE(SUM(h.volume_olahan_m3),0)::float AS vol,
@@ -221,12 +236,15 @@ def hitung_mutasi_olahan(tahun, bulan):
         FROM t_dkds_item i JOIN t_dkds d ON d.id = i.dkds_id
         WHERE i.industri_nama=%s AND """
 
-    prod_awal = query(q_prod + "p.tanggal < %s GROUP BY 1,2", [INDUSTRI_NAMA, first]) or []
-    prod_bln  = query(q_prod + "p.tanggal BETWEEN %s AND %s GROUP BY 1,2",
-                      [INDUSTRI_NAMA, first, last]) or []
-    dkds_awal = query(q_dkds + "d.tanggal < %s GROUP BY 1,2", [INDUSTRI_NAMA, first]) or []
-    dkds_bln  = query(q_dkds + "d.tanggal BETWEEN %s AND %s GROUP BY 1,2",
-                      [INDUSTRI_NAMA, first, last]) or []
+    prod_awal = query(q_prod + "p.tanggal < %s" + tp + " GROUP BY 1,2",
+                      [INDUSTRI_NAMA, first] + xt) or []
+    # catatan saldo awal masuk saldo, bukan produksi bulan berjalan
+    prod_bln  = query(q_prod + "NOT p.saldo_awal AND p.tanggal BETWEEN %s AND %s" + tp
+                      + " GROUP BY 1,2", [INDUSTRI_NAMA, first, last] + xt) or []
+    dkds_awal = query(q_dkds + "d.tanggal < %s" + td + " GROUP BY 1,2",
+                      [INDUSTRI_NAMA, first] + xt) or []
+    dkds_bln  = query(q_dkds + "d.tanggal BETWEEN %s AND %s" + td + " GROUP BY 1,2",
+                      [INDUSTRI_NAMA, first, last] + xt) or []
 
     def _m(rows):
         return {(r["jenis"], r["kel"]): r for r in rows}
@@ -248,7 +266,7 @@ def hitung_mutasi_olahan(tahun, bulan):
                       "n_dkds": kb.get((jenis, kel), {}).get("n_dkds", 0) or 0})
         tot["awal"] += awal; tot["masuk"] += masuk
         tot["keluar"] += keluar; tot["akhir"] += awal + masuk - keluar
-    return {"tahun": tahun, "bulan": bulan, "rows": baris,
+    return {"tahun": tahun, "bulan": bulan, "tpk": tpk, "rows": baris,
             "total": {k: round(v, 4) for k, v in tot.items()}}
 
 
