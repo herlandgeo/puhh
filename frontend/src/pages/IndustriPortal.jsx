@@ -12,6 +12,8 @@ import {
   CartesianGrid, Legend,
 } from 'recharts'
 import { tahunOptions } from '../utils/tahun'
+import TombolPratinjau from '../components/TombolPratinjau'
+import TabBAPIndustri from './industri/TabBAPIndustri'
 
 const fmtV = n => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 4 }))
 const fmtN = n => (n == null ? '-' : Number(n).toLocaleString('id-ID'))
@@ -85,6 +87,7 @@ export default function IndustriPortal() {
           ['rekap', 'Rekap', Warehouse],
           ['dkds', 'DKDS Olahan', FileText],
           ['lmkb', 'LMKB', FileSpreadsheet],
+          ['bap', 'BAP Olahan', FileText],
           ['trend', 'Trend', TrendingUp],
         ].map(([key, label, Icon]) => (
           <button key={key} onClick={() => setTab(key)}
@@ -117,6 +120,7 @@ export default function IndustriPortal() {
         {tab === 'rekap' && <TabRekap />}
         {tab === 'dkds' && <TabDKDS />}
         {tab === 'lmkb' && <TabLMKB />}
+        {tab === 'bap' && <TabBAPIndustri />}
         {tab === 'trend' && <TabTrend />}
       </main>
       </TpkCtx.Provider>
@@ -2200,10 +2204,10 @@ function TabDKDS() {
         <button className="btn btn-primary btn-sm" onClick={() => setForm(true)}>
           <Plus size={13} /> Buat DKDS
         </button>
-        <button className="btn btn-secondary btn-sm"
-          onClick={() => dl('/industri/mutasi-olahan/download', 'LMKO_' + tahun + '_' + String(bulan).padStart(2, '0') + (tpk ? '_' + tpk : '') + '.xlsx', pTpk(tpk, { tahun, bulan }))}>
-          <Download size={13} /> Unduh LMKO
-        </button>
+        <TombolPratinjau
+          judul="Pratinjau & cetak LMKO (tab baru)"
+          target={() => `/api/industri/mutasi-olahan/download?${new URLSearchParams(
+            Object.entries(pTpk(tpk, { tahun, bulan })).filter(([, v]) => v !== '' && v != null))}`}/>
       </div>
 
       {/* Stok siap kirim */}
@@ -2293,10 +2297,10 @@ function TabDKDS() {
                   <td>
                     <div className="flex gap-1 justify-end">
                       <button className="btn btn-secondary btn-sm" onClick={() => buka(d)}>Detail</button>
-                      <button className="btn btn-primary btn-sm"
-                        onClick={() => dl('/industri/dkds/' + d.id + '/download', 'DKDS_' + String(d.no_dkds).replace(/[^A-Za-z0-9]/g, '_') + '.xlsx')}>
-                        <Download size={12} />
-                      </button>
+                      <TombolPratinjau
+                        label={null}
+                        judul="Pratinjau & cetak DKDS (tab baru)"
+                        target={`/api/industri/dkds/${d.id}/download`}/>
                       <button className="btn btn-secondary btn-sm" onClick={() => hapus(d)}><Trash2 size={12} /></button>
                     </div>
                   </td>
@@ -2618,10 +2622,13 @@ function TabLMKB() {
               <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>{desc}</div>
               <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>{BULAN_NAMA[bulan]} {tahun}</div>
             </div>
-            <button className="btn btn-primary btn-sm shrink-0" disabled={dl === jenis}
-              onClick={() => unduh(jenis, judul)}>
-              {dl === jenis ? <RefreshCw size={13} className="animate-spin" /> : <><Download size={13} /> Unduh</>}
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+            <TombolPratinjau
+              target={() => `/api/industri/lmkb/download?${new URLSearchParams(
+                Object.entries({ tahun, bulan, jenis,
+                  ttd_ganis_id: ttd.ganis, ttd_ganis2_id: ttd.ganis2, ttd_kasie_id: ttd.kasie
+                }).filter(([, v]) => v !== '' && v != null))}`}/>
+            </div>
           </div>
         ))}
       </div>

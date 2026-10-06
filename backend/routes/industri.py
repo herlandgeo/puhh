@@ -524,7 +524,7 @@ def _build_skshhk_excel(no_skshhk, rows):
     wb = Workbook(); ws = wb.active; ws.title = "Daftar Kayu"
     info = rows[0] if rows else {}
     ws["A1"] = "DAFTAR KAYU MASUK INDUSTRI"
-    ws["A1"].font = Font(bold=True, size=13, color=NAVY, name="DIN Light")
+    ws["A1"].font = Font(bold=True, size=12, color=NAVY, name="DIN Light")
     ws["A2"] = f"{INDUSTRI_NAMA}"
     ws["A2"].font = Font(size=10, name="DIN Light")
     ws["A3"] = f"No. SKSHHK: {no_skshhk}   |   No. DKB: {info.get('no_dkb') or '-'}   |   Tanggal: {info.get('tanggal_skshhk') or '-'}"
@@ -1864,3 +1864,390 @@ def penjualan_olahan_delete(sid):
     if not n:
         return jsonify({"error": "Data tidak ditemukan"}), 404
     return jsonify({"ok": True})
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# BAP Penjualan Kayu Olahan
+#
+# Berita acara serah terima untuk satu penjualan kayu olahan: rinciannya set
+# ukuran yang dijual (t_penjualan_olahan_item), bukan batang kayu bulat. Header
+# disimpan di t_berita_acara dengan jenis_ba 'BASTK_OLAHAN' dan satu baris
+# t_ba_detail berkunci 'OLAHAN-<id penjualan>' — pola yang sama dipakai BAP
+# kayu stapel ('STAPEL-<id>').
+# ══════════════════════════════════════════════════════════════════════════
+
+JENIS_BA_OLAHAN = "BASTK_OLAHAN"
+
+
+def _kunci_olahan(penjualan_id) -> str:
+    return f"OLAHAN-{int(penjualan_id)}"
+
+
+def _penjualan_olahan(pid):
+    """Satu penjualan olahan milik industri ini, lengkap dengan set ukurannya."""
+    p = query("SELECT * FROM t_penjualan_olahan WHERE id=%s AND industri_nama=%s",
+              (pid, INDUSTRI_NAMA), one=True)
+    if not p:
+        return None, []
+    item = query("""SELECT kelompok_jenis, jenis_kayu, tebal_cm, lebar_cm, panjang_m,
+                           jumlah_keping, volume_m3, berat_ton, no_po_ko, keterangan
+                    FROM t_penjualan_olahan_item
+                    WHERE penjualan_id=%s AND industri_nama=%s
+                    ORDER BY id""", (pid, INDUSTRI_NAMA))
+    return p, item
+
+
+def _bap_olahan(id_ba):
+    """BAP olahan + penjualannya; None bila bukan milik industri ini."""
+    ba = query("""SELECT b.*, d.id_kayu
+                  FROM t_berita_acara b
+                  JOIN t_ba_detail d ON d.id_ba = b.id
+                  WHERE b.no_ba=%s AND b.jenis_ba=%s AND d.id_kayu LIKE 'OLAHAN-%%'""",
+               (id_ba, JENIS_BA_OLAHAN), one=True)
+    if not ba:
+        return None, None, []
+    pid = int(str(ba["id_kayu"]).split("-", 1)[1])
+    p, item = _penjualan_olahan(pid)
+    if not p:
+        return None, None, []        # penjualannya bukan milik industri ini
+    return ba, p, item
+
+
+@bp_industri.route("/bap-olahan", methods=["GET"])
+@industri_required()
+def bap_olahan_list():
+    tpk = _tpk_arg()
+    w_tpk = " AND o.kode_tpk = %s" if tpk else ""
+    rows = query(f"""
+        SELECT b.no_ba AS id_ba, b.nomor_ba, b.tanggal_ba, b.perihal, b.status,
+               b.pihak_pertama, b.jabatan_pertama, b.pihak_kedua,
+               b.petugas_industri, b.ganis_pkgr, b.no_reg_ganis_pkgr,
+               b.tujuan_pembeli AS tujuan_bongkar, b.alamat_pembeli AS alamat_bongkar,
+               b.no_kontrak,
+               b.total_batang AS jumlah_keping,
+               b.total_volume AS volume_m3, b.created_at, b.created_by,
+               o.id AS penjualan_id, o.no_dokumen, o.pembeli, o.jenis_produksi,
+               o.tanggal AS tanggal_jual, o.tujuan_bongkar, o.kode_tpk
+        FROM t_berita_acara b
+        JOIN t_ba_detail d ON d.id_ba = b.id AND d.id_kayu LIKE 'OLAHAN-%%'
+        JOIN t_penjualan_olahan o
+          ON o.id = CAST(SUBSTRING(d.id_kayu FROM 8) AS INTEGER)
+        WHERE b.jenis_ba = %s AND o.industri_nama = %s{w_tpk}
+        ORDER BY b.tanggal_ba DESC, b.created_at DESC
+    """, [JENIS_BA_OLAHAN, INDUSTRI_NAMA] + ([tpk] if tpk else []))
+    return jsonify(rows)
+
+
+@bp_industri.route("/bap-olahan/penjualan-tersedia", methods=["GET"])
+@industri_required()
+def bap_olahan_penjualan():
+    """Penjualan kayu olahan beserta tanda sudah punya BAP atau belum."""
+    tpk = _tpk_arg()
+    w_tpk = " AND o.kode_tpk = %s" if tpk else ""
+    rows = query(f"""
+        SELECT o.id, o.tanggal, o.no_dokumen, o.pembeli, o.jenis_produksi,
+               o.kelompok_jenis, o.tujuan_bongkar, o.kode_tpk,
+               ROUND(COALESCE(o.volume_m3,0)::numeric,4)::float AS volume_m3,
+               (SELECT COALESCE(SUM(i.jumlah_keping),0)::int
+                  FROM t_penjualan_olahan_item i WHERE i.penjualan_id = o.id) AS keping,
+               EXISTS (SELECT 1 FROM t_ba_detail d JOIN t_berita_acara b ON b.id = d.id_ba
+                       WHERE d.id_kayu = 'OLAHAN-' || o.id AND b.jenis_ba = %s) AS ada_bap
+        FROM t_penjualan_olahan o
+        WHERE o.industri_nama = %s{w_tpk}
+        ORDER BY o.tanggal DESC, o.id DESC
+        LIMIT 300
+    """, [JENIS_BA_OLAHAN, INDUSTRI_NAMA] + ([tpk] if tpk else []))
+    return jsonify(rows)
+
+
+@bp_industri.route("/bap-olahan", methods=["POST"])
+@industri_required()
+def bap_olahan_buat():
+    d = request.get_json() or {}
+    for f, lbl in (("penjualan_id", "Penjualan olahan"), ("nomor_urut", "Nomor urut"),
+                   ("tanggal_ba", "Tanggal"), ("pihak_pertama", "Diserahkan oleh"),
+                   ("pihak_kedua", "Diterima oleh")):
+        if not d.get(f):
+            return jsonify({"error": f"{lbl} wajib diisi"}), 400
+    try:
+        pid = int(d["penjualan_id"])
+    except (TypeError, ValueError):
+        return jsonify({"error": "Penjualan olahan tidak valid"}), 400
+
+    p, item = _penjualan_olahan(pid)
+    if not p:
+        return jsonify({"error": "Penjualan olahan tidak ditemukan"}), 404
+
+    try:
+        tgl_obj = datetime.date.fromisoformat(str(d["tanggal_ba"])[:10])
+    except ValueError:
+        return jsonify({"error": "Tanggal tidak valid"}), 400
+
+    from services.bap_olahan_docx import nomor_bap_olahan
+
+    urut = str(d["nomor_urut"]).strip()
+    no_ba = f"{urut}-BAO-{tgl_obj.strftime('%d%m%Y')}"
+    # Nomor memakai singkatan produk: 08/BASTKG/PBPHH-ITCIKU/0110/2026 untuk
+    # serah terima dan 08/BAPKG/... untuk pengukuran bersama.
+    nomor_ba = d.get("nomor_ba") or nomor_bap_olahan(
+        urut, tgl_obj, p.get("jenis_produksi"), awalan="BAST")
+
+    if query("SELECT 1 FROM t_berita_acara WHERE no_ba=%s", (no_ba,), one=True):
+        return jsonify({"error": f"Nomor urut {urut} sudah dipakai pada tanggal itu"}), 400
+    if query("""SELECT 1 FROM t_ba_detail d JOIN t_berita_acara b ON b.id=d.id_ba
+                WHERE d.id_kayu=%s AND b.jenis_ba=%s""",
+             (_kunci_olahan(pid), JENIS_BA_OLAHAN), one=True):
+        return jsonify({"error": "Penjualan ini sudah punya BAP"}), 400
+
+    keping = sum(int(x.get("jumlah_keping") or 0) for x in item)
+    volume = round(float(p.get("volume_m3") or 0), 4)
+    perihal = (f"Serah Terima Kayu Olahan - {p.get('no_dokumen') or '-'} - "
+               f"{p.get('pembeli') or '-'}")
+
+    with transaction() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            INSERT INTO t_berita_acara
+                (no_ba, nomor_ba, tanggal_ba, jenis_ba, perihal, pihak_pertama,
+                 pihak_kedua, total_batang, total_volume, kode_tpk, petugas_p2lhp,
+                 keterangan, status, created_by, alamat_pembeli, lokasi_bongkar,
+                 tujuan_pembeli, jabatan_pertama, petugas_industri, ganis_pkgr,
+                 no_reg_ganis_pkgr, no_kontrak)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Draft',%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            RETURNING id
+        """, (no_ba, nomor_ba, tgl_obj, JENIS_BA_OLAHAN, perihal,
+              d["pihak_pertama"], d["pihak_kedua"], keping, volume,
+              p.get("kode_tpk"), (d.get("petugas_industri") or "").strip() or None,
+              (d.get("no_reg_ganisph") or "").strip() or None,
+              get_current_user()["id"],
+              d.get("alamat_bongkar") or p.get("alamat_bongkar"),
+              d.get("tujuan_bongkar") or p.get("tujuan_bongkar"),
+              p.get("pembeli"),
+              (d.get("jabatan_pertama") or "").strip() or None,
+              (d.get("petugas_industri") or "").strip() or None,
+              (d.get("ganis_pkgr") or "").strip() or None,
+              (d.get("no_reg_ganis_pkgr") or "").strip() or None,
+              (d.get("no_kontrak") or "").strip() or None))
+        ba_id = cur.fetchone()[0]
+        cur.execute("INSERT INTO t_ba_detail(id_ba,id_kayu,volume_m3,keterangan) "
+                    "VALUES (%s,%s,%s,%s)",
+                    (ba_id, _kunci_olahan(pid), volume, d.get("keterangan")))
+
+    return jsonify({"ok": True, "id_ba": no_ba, "nomor_ba": nomor_ba,
+                    "jumlah_keping": keping, "volume_m3": volume}), 201
+
+
+@bp_industri.route("/bap-olahan/<id_ba>", methods=["GET"])
+@industri_required()
+def bap_olahan_detail(id_ba):
+    ba, p, item = _bap_olahan(id_ba)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    return jsonify({"ba": {k: v for k, v in ba.items() if k != "id_kayu"},
+                    "penjualan": p, "item": item})
+
+
+@bp_industri.route("/bap-olahan/<id_ba>", methods=["PUT"])
+@industri_required()
+def bap_olahan_sunting(id_ba):
+    """Sunting BAP kayu olahan berstatus Draft.
+
+    Nomor dokumen dibentuk ulang bila nomor urut atau tanggalnya diganti; isi
+    rincian produk tetap mengikuti penjualannya, tidak disunting di sini.
+    """
+    from services.bap_olahan_docx import nomor_bap_olahan
+
+    ba, p, _ = _bap_olahan(id_ba)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    if ba["status"] != "Draft":
+        return jsonify({"error": "Hanya BAP berstatus Draft yang bisa disunting"}), 400
+
+    d = request.get_json() or {}
+
+    def teks(f, lama):
+        return ((str(d[f]).strip() or None) if f in d else lama)
+
+    tgl = str(d.get("tanggal_ba") or ba["tanggal_ba"])[:10]
+    try:
+        tgl_obj = datetime.date.fromisoformat(tgl)
+    except ValueError:
+        return jsonify({"error": "Tanggal tidak valid"}), 400
+
+    urut_lama = str(ba["no_ba"]).split("-BAO-")[0]
+    urut = str(d.get("nomor_urut") or urut_lama).strip()
+    no_ba_baru = f"{urut}-BAO-{tgl_obj.strftime('%d%m%Y')}"
+    if no_ba_baru != ba["no_ba"] and query(
+            "SELECT 1 FROM t_berita_acara WHERE no_ba=%s AND id<>%s",
+            (no_ba_baru, ba["id"]), one=True):
+        return jsonify({"error": f"Nomor urut {urut} sudah dipakai pada tanggal itu"}), 400
+    nomor_ba = (ba["nomor_ba"] if no_ba_baru == ba["no_ba"]
+                else nomor_bap_olahan(urut, tgl_obj, p.get("jenis_produksi"), awalan="BAST"))
+
+    execute("""
+        UPDATE t_berita_acara SET
+            no_ba=%s, nomor_ba=%s, tanggal_ba=%s, pihak_pertama=%s, jabatan_pertama=%s,
+            pihak_kedua=%s, petugas_industri=%s, petugas_p2lhp=%s, ganis_pkgr=%s,
+            no_reg_ganis_pkgr=%s, tujuan_pembeli=%s, alamat_pembeli=%s, no_kontrak=%s
+        WHERE id=%s
+    """, (no_ba_baru, nomor_ba, tgl_obj,
+          teks("pihak_pertama", ba["pihak_pertama"]),
+          teks("jabatan_pertama", ba.get("jabatan_pertama")),
+          teks("pihak_kedua", ba["pihak_kedua"]),
+          teks("petugas_industri", ba.get("petugas_industri")),
+          teks("petugas_industri", ba.get("petugas_p2lhp")),
+          teks("ganis_pkgr", ba.get("ganis_pkgr")),
+          teks("no_reg_ganis_pkgr", ba.get("no_reg_ganis_pkgr")),
+          teks("tujuan_bongkar", ba.get("tujuan_pembeli")),
+          teks("alamat_bongkar", ba.get("alamat_pembeli")),
+          teks("no_kontrak", ba.get("no_kontrak")),
+          ba["id"]))
+    return jsonify({"ok": True, "id_ba": no_ba_baru, "nomor_ba": nomor_ba})
+
+
+@bp_industri.route("/bap-olahan/<id_ba>", methods=["DELETE"])
+@industri_required()
+def bap_olahan_hapus(id_ba):
+    ba, p, _ = _bap_olahan(id_ba)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    if ba["status"] != "Draft":
+        return jsonify({"error": "Hanya BAP berstatus Draft yang bisa dihapus"}), 400
+    with transaction() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM t_ba_detail WHERE id_ba=%s", (ba["id"],))
+        cur.execute("DELETE FROM t_berita_acara WHERE id=%s", (ba["id"],))
+    return jsonify({"ok": True})
+
+
+def _data_dokumen_bap_olahan(ba, p, item):
+    from services.bap_olahan_docx import nomor_bap_olahan
+    tpk = query("SELECT nama_tpk FROM m_tpk WHERE kode_tpk=%s",
+                (p.get("kode_tpk"),), one=True) if p.get("kode_tpk") else None
+    no_po = next((x.get("no_po_ko") for x in item if x.get("no_po_ko")), None)
+    return {
+        "no_ba":          ba["no_ba"],
+        "nomor_ba":       ba.get("nomor_ba") or ba["no_ba"],
+        "tanggal_ba":     str(ba["tanggal_ba"]),
+        "jenis_produksi": p.get("jenis_produksi"),
+        "no_dokumen":     p.get("no_dokumen"),
+        "no_po_ko":       ba.get("no_kontrak") or no_po,
+        "pembeli":        p.get("pembeli"),
+        "tujuan_bongkar": ba.get("tujuan_pembeli") or p.get("tujuan_bongkar"),
+        "alamat_bongkar": ba.get("alamat_pembeli") or p.get("alamat_bongkar"),
+        "kode_tpk":       p.get("kode_tpk"),
+        "nama_tpk":       tpk["nama_tpk"] if tpk else None,
+        "pihak_pertama":  ba.get("pihak_pertama"),
+        "jabatan_pertama": ba.get("jabatan_pertama"),
+        "pihak_kedua":    ba.get("pihak_kedua"),
+        "petugas_industri": ba.get("petugas_industri"),
+        "ganis_pkgr":     ba.get("ganis_pkgr"),
+        "no_reg_ganis_pkgr": ba.get("no_reg_ganis_pkgr") or ba.get("keterangan"),
+        "nomor_bapb":     nomor_bap_olahan(
+            str(ba["no_ba"]).split("-BAO-")[0], ba["tanggal_ba"],
+            p.get("jenis_produksi"), awalan="BAP"),
+        "item":           [dict(x) for x in item],
+    }
+
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+@bp_industri.route("/bap-olahan/<id_ba>/download", methods=["GET"])
+@industri_required()
+def bap_olahan_download(id_ba):
+    """Berita Acara Serah Terima Kayu Olahan (.docx)."""
+    from services.bap_olahan_docx import render_bast_olahan
+    ba, p, item = _bap_olahan(id_ba)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    buf = render_bast_olahan(_data_dokumen_bap_olahan(ba, p, item))
+    nomor = str(ba["no_ba"]).split("-BAO-")[0]
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"No. {nomor} - Berita Acara Serah Terima Kayu Olahan.docx",
+        mimetype=DOCX_MIME)
+
+
+@bp_industri.route("/bap-olahan/<id_ba>/bapb", methods=["GET"])
+@industri_required()
+def bap_olahan_bapb(id_ba):
+    """Berita Acara Pengukuran Bersama Produk Kayu Olahan (.docx)."""
+    from services.bap_olahan_docx import render_bapb_olahan
+    ba, p, item = _bap_olahan(id_ba)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    buf = render_bapb_olahan(_data_dokumen_bap_olahan(ba, p, item))
+    nomor = str(ba["no_ba"]).split("-BAO-")[0]
+    return send_file(
+        io.BytesIO(buf), as_attachment=True,
+        download_name=f"No. {nomor} - Berita Acara Pengukuran Bersama Kayu Olahan.docx",
+        mimetype=DOCX_MIME)
+
+
+@bp_industri.route("/bap-olahan/<id_ba>/preview", methods=["GET"])
+@industri_required()
+def bap_olahan_preview(id_ba):
+    """Satu halaman pratinjau berisi KEDUA dokumen (BAST + BAPB).
+
+    Tombol unduhnya ada di dalam halaman pratinjau, mengikuti pola laporan lain.
+    """
+    from services.bap_olahan_docx import render_bast_olahan, render_bapb_olahan
+    from services.cetak_html_service import buat_halaman
+
+    ba, p, item = _bap_olahan(id_ba)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    data = _data_dokumen_bap_olahan(ba, p, item)
+    dok = [("Berita Acara Serah Terima.docx", render_bast_olahan(data)),
+           ("Berita Acara Pengukuran Bersama.docx", render_bapb_olahan(data))]
+    unduhan = [
+        ("Unduh BAST", f"/api/industri/bap-olahan/{id_ba}/download"),
+        ("Unduh BAPB", f"/api/industri/bap-olahan/{id_ba}/bapb"),
+    ]
+    html = buat_halaman(dok, judul=f"BAP {data['nomor_ba']}", unduhan=unduhan)
+    return html, 200, {"Content-Type": "text/html; charset=utf-8"}
+
+
+@bp_industri.route("/kontrak-list", methods=["GET"])
+@industri_required()
+def industri_kontrak_list():
+    """No. kontrak/PO dari master untuk sebuah pembeli.
+
+    Sumber utama master PO pelanggan (`m_customer_po`, dicocokkan ke nama
+    pembeli tanpa memperhatikan tanda baca). Nomor Po.KO yang pernah dipakai di
+    data produksi/penjualan olahan ikut ditawarkan sebagai pilihan tambahan.
+    """
+    pembeli = (request.args.get("pembeli") or "").strip()
+    rows = []
+    if pembeli:
+        rows = query("""
+            SELECT po.no_po_kontrak AS no_kontrak, po.status, po.tgl_mulai, po.tgl_berakhir,
+                   c.nama_customer AS pemilik
+            FROM m_customer_po po
+            JOIN m_customer c ON c.id = po.id_customer
+            WHERE UPPER(REGEXP_REPLACE(c.nama_customer,'[^A-Za-z0-9]','','g'))
+                = UPPER(REGEXP_REPLACE(%s,'[^A-Za-z0-9]','','g'))
+            ORDER BY po.tgl_mulai DESC NULLS LAST
+        """, (pembeli,))
+    dipakai = query("""
+        SELECT DISTINCT i.no_po_ko AS no_kontrak
+        FROM t_penjualan_olahan_item i
+        WHERE i.industri_nama = %s AND COALESCE(TRIM(i.no_po_ko),'') <> ''
+        ORDER BY 1
+    """, (INDUSTRI_NAMA,))
+    ada = {r["no_kontrak"] for r in rows}
+    rows += [{"no_kontrak": r["no_kontrak"], "status": None, "tgl_mulai": None,
+              "tgl_berakhir": None, "pemilik": "dipakai di data olahan"}
+             for r in dipakai if r["no_kontrak"] not in ada]
+    return jsonify(rows)
+
+
+@bp_industri.route("/petugas", methods=["GET"])
+@industri_required()
+def industri_petugas():
+    """Daftar petugas untuk penandatangan BAP (pimpinan & GANISPH)."""
+    rows = query("""SELECT id, nama, jabatan, jenis, no_reg FROM m_petugas
+                    WHERE COALESCE(status,'Aktif')='Aktif'
+                    ORDER BY jenis, nama""")
+    return jsonify(rows)

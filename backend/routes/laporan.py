@@ -12,7 +12,7 @@ POST /api/laporan/psdh/input        - input billing + NTPN
 GET  /api/laporan/rekap-skshhk/<no>/download
 """
 import datetime, io, re
-from flask import Blueprint, jsonify, request, send_file
+from flask import Blueprint, jsonify, request, send_file, Response
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
@@ -106,8 +106,11 @@ def download_lmkb():
     bulan          = int(request.args.get("bulan", datetime.date.today().month))
     tpk            = request.args.get("tpk", "TPK-HTN-KM88")
     fmt            = request.args.get("format", "xlsx")   # "xlsx" atau "docx"
-    ttd_kasie_id   = request.args.get("ttd_kasie_id") or None
-    ttd_manager_id = request.args.get("ttd_manager_id") or None
+    # slot kiri = GANISPH, slot kanan = Kasie. PUHH & PHH
+    # (nama lama ttd_manager_id masih diterima supaya tautan lama tetap jalan)
+    ttd_ganisph_id = request.args.get("ttd_ganisph_id") or None
+    ttd_kasie_id   = (request.args.get("ttd_kasie_id")
+                      or request.args.get("ttd_manager_id") or None)
     if not (1 <= bulan <= 12):
         return jsonify({"error": "Bulan harus 1-12"}), 400
 
@@ -124,8 +127,8 @@ def download_lmkb():
     no_urut = int(no_urut) if no_urut else None
     try:
         buf = buat_lmkb_xlsx(tahun, bulan, tpk, no_urut=no_urut,
-                             ttd_kasie_id=ttd_kasie_id,
-                             ttd_manager_id=ttd_manager_id)
+                             ttd_ganisph_id=ttd_ganisph_id,
+                             ttd_kasie_id=ttd_kasie_id)
     except (ValueError, FileNotFoundError) as e:
         return jsonify({"error": str(e)}), 400
     except Exception as e:
@@ -150,14 +153,15 @@ def download_lmkb():
 def download_lmkb_rekap():
     bulan          = int(request.args.get("bulan", datetime.date.today().month))
     tahun          = int(request.args.get("tahun", datetime.date.today().year))
-    ttd_kasie_id   = request.args.get("ttd_kasie_id") or None
-    ttd_manager_id = request.args.get("ttd_manager_id") or None
+    ttd_ganisph_id = request.args.get("ttd_ganisph_id") or None
+    ttd_kasie_id   = (request.args.get("ttd_kasie_id")
+                      or request.args.get("ttd_manager_id") or None)
     if not (1 <= bulan <= 12):
         return jsonify({"error": "Bulan harus 1-12"}), 400
     try:
         buf = buat_rekap_xlsx(tahun, bulan,
-                              ttd_kasie_id=ttd_kasie_id,
-                              ttd_manager_id=ttd_manager_id)
+                              ttd_ganisph_id=ttd_ganisph_id,
+                              ttd_kasie_id=ttd_kasie_id)
     except (ValueError, FileNotFoundError) as e:
         return jsonify({"error": str(e)}), 400
 
@@ -176,6 +180,9 @@ def download_lmkb_surat():
     from docx import Document as _Doc
     bulan = int(request.args.get("bulan", datetime.date.today().month))
     tahun = int(request.args.get("tahun", datetime.date.today().year))
+    # Surat Pengantar = satu-satunya dokumen LMKB yang memakai Manager/GM Operasi
+    ttd_manager_id = request.args.get("ttd_manager_id") or None
+    ttd_kasie_id   = request.args.get("ttd_kasie_id") or None
     if not (1 <= bulan <= 12):
         return jsonify({"error": "Bulan harus 1-12"}), 400
 
@@ -238,6 +245,37 @@ def download_lmkb_surat():
                 for para in cell.paragraphs:
                     _replace_para(para)
 
+    # ── Nama penanda tangan (opsional) ───────────────────────────────
+    # Sel kiri  : "Mengetahui,"  / "GM. Operasi"        / <nama>
+    # Sel kanan : "Dibuat Oleh," / "Kasie. PUHH & PHH"  / <nama>
+    # Nama = paragraf berisi teks TERAKHIR dalam sel; format run pertama dipakai.
+    if ttd_manager_id or ttd_kasie_id:
+        manager = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
+                        (ttd_manager_id,), one=True) if ttd_manager_id else None
+        kasie   = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
+                        (ttd_kasie_id,), one=True) if ttd_kasie_id else None
+
+        def _tulis_nama(cell, nama_baru):
+            isi = [p for p in cell.paragraphs if p.text.strip()]
+            if not isi:
+                return
+            para = isi[-1]
+            if para.runs:
+                para.runs[0].text = nama_baru
+                for run in para.runs[1:]:
+                    run.text = ""
+            else:
+                para.add_run(nama_baru)
+
+        for tbl in doc.tables:
+            for row in tbl.rows:
+                for cell in row.cells:
+                    teks = " ".join(p.text for p in cell.paragraphs)
+                    if manager and ("GM" in teks or "Manager" in teks):
+                        _tulis_nama(cell, manager["nama"])
+                    elif kasie and "Kasie" in teks:
+                        _tulis_nama(cell, kasie["nama"])
+
     buf = io.BytesIO()
     doc.save(buf)
     buf.seek(0)
@@ -261,7 +299,8 @@ def list_bap():
     if limit_arg:
         lim_sql = " LIMIT %s"; params.append(min(1000, int(limit_arg)))
     rows=query(f"""SELECT no_ba AS id_ba,nomor_ba,tanggal_ba,jenis_ba,perihal,pihak_pertama,pihak_kedua,
-               total_batang AS jumlah_batang,total_volume AS total_volume_m3,status,created_at FROM t_berita_acara
+               total_batang AS jumlah_batang,total_volume AS total_volume_m3,status,created_at,
+               created_by FROM t_berita_acara
                WHERE {' AND '.join(where)} ORDER BY tanggal_ba DESC, created_at DESC{lim_sql}""",params)
     return jsonify(rows)
 
@@ -362,8 +401,15 @@ def _fetch_bap_data(ba):
 @jwt_required()
 @role_required("operator")
 def buat_bap_endpoint():
-    d   = request.get_json() or {}
-    uid = int(get_jwt_identity())
+    return buat_bap_inti(request.get_json() or {}, int(get_jwt_identity()))
+
+
+def buat_bap_inti(d, uid):
+    """Buat BAP dari sebuah SKSHHK. Dipakai route ini dan Portal Industri.
+
+    Tidak memeriksa hak akses — pemanggil yang menentukan siapa boleh membuat
+    BAP untuk SKSHHK mana (Portal Industri membatasi ke SKSHHK industrinya).
+    """
     for f, lbl in [("no_skshhk","No. SKSHHK"), ("tanggal_ba","Tanggal"),
                    ("pihak_pertama","Pihak Pertama"), ("pihak_kedua","Pihak Kedua"),
                    ("nomor_urut","Nomor Urut")]:
@@ -430,7 +476,7 @@ def buat_bap_endpoint():
     if not batang:
         return jsonify({"error": f"SKSHHK '{no_sk}' tidak ditemukan"}), 404
 
-    total_vol = round(sum(float(b["volume_jual"] or 0) for b in batang), 4)
+    total_vol = round(sum(float(b["volume_jual"] or 0) for b in batang), 2)
     tgl       = d["tanggal_ba"]
     tgl_obj   = datetime.date.fromisoformat(tgl[:10])
 
@@ -543,7 +589,140 @@ def detail_bap(id_ba):
 
         ORDER BY kelompok_jenis, id_kayu
     """, (ba["id"], ba["id"], ba["id"]))
-    return jsonify({**ba, "batang": batang})
+    # Nomor urut dan No. Reg GANISPH ikut dikirim supaya bisa disunting;
+    # No. Reg sejak awal disimpan di kolom `keterangan`.
+    nomor_urut = str(ba.get("no_ba") or "").split("-BA-")[0]
+    # Pembeli & SKSHHK sesuai catatan penjualan batang-batang di BAP ini.
+    pembeli = sorted({b["pembeli"] for b in batang if b.get("pembeli")})
+    skshhk = sorted({b["no_skshhk"] for b in batang if b.get("no_skshhk")})
+    return jsonify({**ba, "batang": batang, "nomor_urut": nomor_urut,
+                    "no_reg_ganisph": ba.get("keterangan") or "",
+                    "pembeli": ", ".join(pembeli), "no_skshhk": ", ".join(skshhk)})
+
+
+# Info SKSHHK untuk mengisi otomatis form BAP
+@bp_laporan.route("/bap/skshhk-info")
+@jwt_required()
+def bap_skshhk_info():
+    """Pembeli, tujuan, dan jumlah kayu sebuah SKSHHK menurut data penjualan.
+
+    Dipakai form BAP supaya pihak kedua dan tujuan terisi sesuai yang diinput
+    saat penjualan, bukan diketik ulang.
+    """
+    no = (request.args.get("no_skshhk") or "").strip()
+    if not no:
+        return jsonify({"error": "No. SKSHHK wajib diisi"}), 400
+    r = query("""
+        SELECT MAX(no_skshhk) AS no_skshhk, MAX(no_dkb) AS no_dkb,
+               MAX(tanggal_skshhk) AS tanggal_skshhk,
+               MAX(pembeli) AS pembeli, MAX(kode_pembeli) AS kode_pembeli,
+               MAX(tujuan_skshhk) AS tujuan_skshhk,
+               MAX(alat_angkut) AS alat_angkut, MAX(jenis_kendaraan) AS jenis_kendaraan,
+               COUNT(*)::int AS batang,
+               ROUND(COALESCE(SUM(volume_jual),0)::numeric, 2)::float AS volume,
+               COUNT(DISTINCT pembeli)::int AS n_pembeli
+        FROM t_penjualan WHERE TRIM(no_skshhk) = %s
+    """, (no,), one=True)
+    stapel = None
+    if not r or not r["batang"]:
+        # SKSHHK kayu stapel dicatat di tabel penjualan stapel
+        stapel = query("""
+            SELECT MAX(ps.no_skshhk) AS no_skshhk, MAX(ps.no_dkb) AS no_dkb,
+                   MAX(ps.tanggal) AS tanggal_skshhk,
+                   COALESCE(MAX(c.nama_customer), MAX(ps.tujuan)) AS pembeli,
+                   MAX(ps.tujuan) AS tujuan_skshhk,
+                   MAX(ps.alamat) AS alamat, MAX(ps.lokasi_bongkar) AS lokasi_bongkar,
+                   MAX(ps.id_customer) AS id_customer,
+                   COUNT(*)::int AS batang,
+                   ROUND(COALESCE(SUM(ps.volume),0)::numeric, 2)::float AS volume
+            FROM t_penjualan_stapel ps
+            LEFT JOIN m_customer c ON c.id = ps.id_customer
+            WHERE TRIM(ps.no_skshhk) = %s
+        """, (no,), one=True)
+        if not stapel or not stapel["batang"]:
+            return jsonify({"error": f"SKSHHK '{no}' tidak ditemukan di penjualan"}), 404
+        r = {**stapel, "stapel": True}
+
+    # Cocokkan pembeli ke master customer: lewat id bila tercatat (stapel),
+    # selain itu lewat nama tanpa peduli huruf besar/kecil & tanda baca.
+    cust = None
+    if r.get("id_customer"):
+        cust = query("SELECT id, nama_customer, alamat, kota FROM m_customer WHERE id=%s",
+                     (r["id_customer"],), one=True)
+    if not cust and r.get("pembeli"):
+        cust = query("""
+            SELECT id, nama_customer, alamat, kota FROM m_customer
+            WHERE UPPER(REGEXP_REPLACE(nama_customer,'[^A-Za-z0-9]','','g'))
+                = UPPER(REGEXP_REPLACE(%s,'[^A-Za-z0-9]','','g'))
+            LIMIT 1
+        """, (r["pembeli"],), one=True)
+    return jsonify({**r, "customer": cust})
+
+
+# BAP Edit (hanya Draft)
+@bp_laporan.route("/bap/<id_ba>", methods=["PUT"])
+@jwt_required()
+@role_required("operator")
+def update_bap(id_ba):
+    return update_bap_inti(id_ba, request.get_json() or {})
+
+
+def update_bap_inti(id_ba, d):
+    """Sunting keterangan BAP berstatus Draft.
+
+    Dokumen BASTK, BAPB, dan lampiran dibentuk ulang dari tabel ini setiap
+    diunduh, jadi perubahan langsung terbawa ke dokumen berikutnya. Bila tanggal
+    atau nomor urut diganti, No. BA dan nomor dokumen dibentuk ulang dengan pola
+    yang sama seperti saat BAP dibuat. Rincian batang tidak diubah di sini.
+    """
+    ba = query("SELECT * FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+    if ba["status"] != "Draft":
+        return jsonify({"error": "Hanya BAP berstatus Draft yang bisa disunting"}), 400
+
+    for f, lbl in [("pihak_pertama", "Pihak Pertama"), ("pihak_kedua", "Pihak Kedua")]:
+        if f in d and not str(d.get(f) or "").strip():
+            return jsonify({"error": f"{lbl} wajib diisi"}), 400
+
+    def teks(f, lama):
+        return (str(d[f]).strip() or None) if f in d else lama
+
+    # tanggal & nomor urut menentukan No. BA dan nomor dokumen
+    tgl = str(d.get("tanggal_ba") or ba["tanggal_ba"])[:10]
+    try:
+        tgl_obj = datetime.date.fromisoformat(tgl)
+    except ValueError:
+        return jsonify({"error": "Tanggal tidak valid"}), 400
+    urut_lama = str(ba["no_ba"]).split("-BA-")[0]
+    urut = str(d.get("nomor_urut") or urut_lama).strip()
+    no_ba_baru = f"{urut}-BA-{tgl_obj.strftime('%d%m%Y')}"
+    nomor_ba_baru = ba["nomor_ba"]
+    if no_ba_baru != ba["no_ba"]:
+        bentrok = query("SELECT no_ba FROM t_berita_acara WHERE no_ba LIKE %s AND id<>%s",
+                        (f"{urut}-BA-____{tgl_obj.year}", ba["id"]), one=True)
+        if bentrok:
+            return jsonify({"error": f"Nomor urut {urut} sudah dipakai di tahun "
+                                     f"{tgl_obj.year} (No. BA: {bentrok['no_ba']})."}), 400
+        nomor_ba_baru = f"{urut}/BASTK-KB/{tgl_obj.strftime('%d%m')}/{tgl_obj.year}"
+
+    pihak1 = teks("pihak_pertama", ba["pihak_pertama"])
+    execute("""
+        UPDATE t_berita_acara SET
+            no_ba=%s, nomor_ba=%s, tanggal_ba=%s, kode_tpk=%s, perihal=%s,
+            pihak_pertama=%s, petugas_p2lhp=%s, pihak_kedua=%s, keterangan=%s,
+            alamat_pembeli=%s, tujuan_pembeli=%s, lokasi_bongkar=%s
+        WHERE id=%s
+    """, (no_ba_baru, nomor_ba_baru, tgl,
+          teks("kode_tpk", ba["kode_tpk"]), teks("perihal", ba["perihal"]),
+          pihak1, pihak1, teks("pihak_kedua", ba["pihak_kedua"]),
+          teks("no_reg_ganisph", ba["keterangan"]),
+          teks("alamat_pembeli", ba["alamat_pembeli"]),
+          teks("tujuan_pembeli", ba["tujuan_pembeli"]),
+          teks("lokasi_bongkar", ba["lokasi_bongkar"]),
+          ba["id"]))
+    return jsonify({"ok": True, "no_ba": no_ba_baru, "nomor_ba": nomor_ba_baru,
+                    "berubah_nomor": no_ba_baru != ba["no_ba"]})
 
 
 # BAP Download (.docx)
@@ -594,6 +773,99 @@ def download_bap(id_ba):
         download_name=f"No. {nomor} - ITCI.FRM.PUH.01.09.00 - Form Berita Acara Serah Terima Kayu.docx",
         mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
+
+
+# BAP pratinjau cetak (HTML) - dibuka di tab browser, bisa langsung di-print
+@bp_laporan.route("/bap/<id_ba>/preview")
+@jwt_required()
+def preview_bap(id_ba):
+    from services.bap_preview_service import (
+        buat_bap_pdf, buat_bap_html_lo, buat_bap_html_sederhana, LibreOfficeTidakAda,
+    )
+    from services.office_pdf_service import tersedia as _lo_tersedia
+    # html = ringan (bawaan) · pdf = tata letak cetak persis Word/Excel
+    bentuk = (request.args.get("format") or "html").lower()
+    ba = query("SELECT * FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    if not ba:
+        return jsonify({"error": "BAP tidak ditemukan"}), 404
+
+    batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
+    gm = query("""SELECT nama, jabatan FROM m_petugas
+                  WHERE jenis='pimpinan' AND status='Aktif' ORDER BY id LIMIT 1""", one=True)
+
+    data = {
+        "no_ba":          ba["no_ba"],
+        "nomor_ba":       ba.get("nomor_ba", ba["no_ba"]),
+        "tanggal_ba":     str(ba["tanggal_ba"]),
+        "no_skshhk":      sk["no_skshhk"]     if sk else "-",
+        "no_dkb":         sk["no_dkb"]        if sk else "-",
+        "pembeli":        sk["pembeli"]       if sk else "",
+        "po_perjanjian":  sk["po_perjanjian"] if sk else "-",
+        "kode_tpk":       ba.get("kode_tpk", ""),
+        "nama_tpk":       tpk["nama_tpk"] if tpk else ba.get("kode_tpk", ""),
+        "pihak_pertama":  ba["pihak_pertama"],
+        "pihak_kedua":    ba["pihak_kedua"],
+        "no_reg_ganisph": ba.get("keterangan", ""),
+        "gm_operasi":     gm["nama"]    if gm else "Jurianto",
+        "gm_jabatan":     gm["jabatan"] if gm else "GM Operasi",
+        # dipakai lampiran (isi kop penjual/pembeli)
+        "total_volume":   float(ba.get("total_volume") or 0),
+        "alamat_pembeli": ba.get("alamat_pembeli") or (pembeli_info["alamat"] if pembeli_info else ""),
+        "tujuan_pembeli": ba.get("tujuan_pembeli") or (sk["pembeli"] if sk else ""),
+        "lokasi_bongkar": ba.get("lokasi_bongkar") or (pembeli_info["alamat"] if pembeli_info else ""),
+        "batang":         [dict(b) for b in batang],
+    }
+    # PDF hasil konversi LibreOffice = sama persis dengan berkas unduhan.
+    # Tanpa LibreOffice (mis. aplikasi desktop) jatuh ke pratinjau HTML.
+    try:
+        if bentuk == "pdf":
+            pdf = buat_bap_pdf(data)
+        else:
+            from urllib.parse import quote
+            ba_url = f"/api/laporan/bap/{quote(str(id_ba), safe='')}"
+            unduhan = [("Unduh BASTK (Word)",     f"{ba_url}/download"),
+                       ("Unduh BAPB (Word)",      f"{ba_url}/bapb"),
+                       ("Unduh Lampiran (Excel)", f"{ba_url}/lampiran")]
+            # Satu jalur untuk semua: renderer sendiri (ikut geometri berkas
+            # & font DIN tersemat), supaya tampilan di peramban sama dengan di
+            # aplikasi desktop yang tidak memasang LibreOffice.
+            try:
+                return Response(buat_bap_html_sederhana(data, unduhan=unduhan),
+                                mimetype="text/html")
+            except Exception as e:
+                from flask import current_app
+                current_app.logger.warning("Renderer BAP gagal (%s: %s), pakai LibreOffice",
+                                           type(e).__name__, e)
+                if not _lo_tersedia():
+                    raise
+                return Response(buat_bap_html_lo(
+                    data,
+                    tautan_pdf=f"{ba_url}/preview?format=pdf",
+                    unduhan=unduhan,
+                ), mimetype="text/html")
+    except LibreOfficeTidakAda:
+        pdf = None
+    except Exception as e:
+        import traceback
+        from flask import current_app
+        current_app.logger.error(f"BAP preview error: {traceback.format_exc()}")
+        return jsonify({"error": f"Gagal membuat pratinjau: {type(e).__name__}: {e}"}), 500
+
+    if pdf:
+        nomor = _no_urut_dari_no_ba(ba["no_ba"])
+        resp = Response(pdf, mimetype="application/pdf")
+        resp.headers["Content-Disposition"] = (
+            f'inline; filename="No. {nomor} - BAP {ba["no_ba"]}.pdf"')
+        return resp
+
+    try:
+        html = buat_bap_html(data)
+    except Exception as e:
+        import traceback
+        from flask import current_app
+        current_app.logger.error(f"BAP preview HTML error: {traceback.format_exc()}")
+        return jsonify({"error": f"Gagal membuat pratinjau: {type(e).__name__}: {e}"}), 500
+    return Response(html, mimetype="text/html")
 
 
 # BAP BAPB Word (.docx)
@@ -687,13 +959,31 @@ def download_lampiran_bapb(id_ba):
 # BAP Delete
 @bp_laporan.route("/bap/<id_ba>", methods=["DELETE"])
 @jwt_required()
-@role_required("superadmin")
 def delete_bap(id_ba):
-    ba = query("SELECT id, status FROM t_berita_acara WHERE no_ba=%s", (id_ba,), one=True)
+    """Hapus BAP.
+
+    superadmin : boleh menghapus BAP Draft mana pun.
+    pengguna lain (mis. operator pembuat BAP): hanya BAP Draft BUATANNYA SENDIRI.
+    BAP berstatus Final tidak bisa dihapus siapa pun.
+    """
+    from flask_jwt_extended import get_jwt
+    ba = query("SELECT id, status, created_by FROM t_berita_acara WHERE no_ba=%s",
+               (id_ba,), one=True)
     if not ba:
         return jsonify({"error": "BAP tidak ditemukan"}), 404
     if ba["status"] != "Draft":
         return jsonify({"error": "Hanya BAP berstatus Draft yang bisa dihapus"}), 400
+
+    try:
+        uid = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        uid = None
+    role = (get_jwt() or {}).get("role", "")
+    if role != "superadmin" and ba.get("created_by") != uid:
+        return jsonify({
+            "error": "BAP ini dibuat pengguna lain. Hanya pembuatnya "
+                     "(atau superadmin) yang bisa menghapus."
+        }), 403
     execute("DELETE FROM t_ba_detail WHERE id_ba=%s", (ba["id"],))
     execute("DELETE FROM t_berita_acara WHERE id=%s", (ba["id"],))
     return jsonify({"ok": True, "pesan": f"BAP {id_ba} berhasil dihapus"})
@@ -763,7 +1053,7 @@ def list_psdh():
     _sort_expr = sql_sortimen_expr("l.diameter_rata_cm")
     rows=query(f"""SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
                ({_sort_expr}) AS sortimen,
-               COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric,4) AS volume_m3,
+               COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric, 2) AS volume_m3,
                MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
                MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
                MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr,
@@ -791,7 +1081,7 @@ def list_psdh():
             f"- estimasi pakai fallback sementara. Isi tarif di Master → Tarif PSDH/DR.")
     total_vol=sum(float(r["volume_m3"] or 0) for r in rows)
     return jsonify({"summary":{"total_skshhk":len(rows),"belum_bayar":sum(1 for r in rows if r["status_psdh"]=="Belum"),
-                   "total_volume":round(total_vol,4),"estimasi_psdh":sum(r["estimasi_psdh_idr"] for r in rows),
+                   "total_volume":round(total_vol, 2),"estimasi_psdh":sum(r["estimasi_psdh_idr"] for r in rows),
                    "estimasi_dr":sum(r["estimasi_dr_idr"] for r in rows),
                    "tarif_unverified_kelompok":sorted(unverified_kj)},"rows":rows})
 
@@ -838,7 +1128,7 @@ def psdh_lhp_list():
         SELECT l.no_lhp, l.jenis, l.kelompok_jenis, ({_sort_expr}) AS sortimen,
                MIN(l.tanggal_lhp) AS tanggal_lhp,
                COUNT(*) AS batang,
-               ROUND(SUM(l.volume_m3)::numeric,4)::float AS volume_m3
+               ROUND(SUM(l.volume_m3)::numeric, 2)::float AS volume_m3
         FROM t_lhp_batang l
         WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID'
         GROUP BY l.no_lhp, l.jenis, l.kelompok_jenis, ({_sort_expr})
@@ -874,7 +1164,7 @@ def psdh_lhp_list():
             a["tanggal_lhp"]=tgl
     out=[]
     for no, a in acc.items():
-        a["volume_m3"]=round(a["volume_m3"],4)
+        a["volume_m3"]=round(a["volume_m3"], 2)
         b=st.get(no, {})
         a["status_psdh"]=b.get("status_psdh","Belum")
         a["status_dr"]=b.get("status_dr","Belum")
@@ -894,7 +1184,7 @@ def psdh_lhp_detail():
         SELECT l.jenis, l.kelompok_jenis, ({_sort_expr}) AS sortimen,
                MIN(l.tanggal_lhp) AS tanggal_lhp,
                COUNT(*) AS jumlah_batang,
-               ROUND(SUM(l.volume_m3)::numeric,4)::float AS volume_m3
+               ROUND(SUM(l.volume_m3)::numeric, 2)::float AS volume_m3
         FROM t_lhp_batang l
         WHERE l.no_lhp=%s AND l.status_baris <> 'VOID'
         GROUP BY l.jenis, l.kelompok_jenis, ({_sort_expr})
@@ -924,7 +1214,7 @@ def psdh_lhp_detail():
         "billing": bayar,
         "summary": {
             "jumlah_batang": sum(r["jumlah_batang"] for r in rows),
-            "total_volume": round(sum(float(r["volume_m3"] or 0) for r in rows),4),
+            "total_volume": round(sum(float(r["volume_m3"] or 0) for r in rows), 2),
             "estimasi_psdh": sum(r["estimasi_psdh_idr"] for r in rows),
             "estimasi_dr":   sum(r["estimasi_dr_idr"] for r in rows),
             "status_psdh": "Bayar" if bayar.get("ntpn_psdh") else "Belum",
@@ -1160,7 +1450,7 @@ def sipashut_lapor_list():
         FROM t_lapor_sipashut {w}
         ORDER BY tanggal_lapor DESC, id DESC LIMIT 1000
     """, params)
-    tot = query(f"""SELECT COUNT(*) n, ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS vol
+    tot = query(f"""SELECT COUNT(*) n, ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2)::float AS vol
                     FROM t_lapor_sipashut {w}""", params, one=True)
     return jsonify({"data": rows, "total": tot["n"], "total_volume": tot["vol"]})
 
@@ -1225,11 +1515,11 @@ def sipashut_rekap_petak():
     rows = query("""
         SELECT COALESCE(kode_blok,'-') AS kode_blok, COALESCE(petak,'-') AS petak,
           COUNT(*) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s)                        AS btg_lalu,
-          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s),0)::numeric,4)::float AS vol_lalu,
+          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s),0)::numeric, 2)::float AS vol_lalu,
           COUNT(*) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s)                        AS btg_ini,
-          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s),0)::numeric,4)::float AS vol_ini,
+          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor BETWEEN %s AND %s),0)::numeric, 2)::float AS vol_ini,
           COUNT(*) FILTER (WHERE tanggal_lapor <= %s)                                    AS btg_sd,
-          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor <= %s),0)::numeric,4)::float AS vol_sd
+          ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal_lapor <= %s),0)::numeric, 2)::float AS vol_sd
         FROM t_lapor_sipashut
         GROUP BY 1, 2
         HAVING COUNT(*) FILTER (WHERE tanggal_lapor <= %s) > 0
@@ -1548,7 +1838,7 @@ def _build_sasaran_mutu(tahun: str):
         SELECT p.kode_blok, p.id_petak,
                b.nama_blok,
                SUM(p.jumlah_pohon) AS tarik_pohon,
-               ROUND(SUM(p.volume_m3)::numeric, 4) AS tarik_vol
+               ROUND(SUM(p.volume_m3)::numeric, 2) AS tarik_vol
         FROM t_penarikan_kayu p
         LEFT JOIN m_blok_rkt b ON b.kode_blok = p.kode_blok
         WHERE {' AND '.join(where_t)}
@@ -1561,7 +1851,7 @@ def _build_sasaran_mutu(tahun: str):
         SELECT l.kode_blok, l.id_petak,
                b.nama_blok, b.luas_ha,
                COUNT(*) AS lhc_pohon,
-               ROUND(SUM(l.volume_m3)::numeric, 4) AS lhc_vol
+               ROUND(SUM(l.volume_m3)::numeric, 2) AS lhc_vol
         FROM t_lhc l
         LEFT JOIN m_blok_rkt b ON b.kode_blok = l.kode_blok
         WHERE {' AND '.join(where_l)}
@@ -1573,7 +1863,7 @@ def _build_sasaran_mutu(tahun: str):
     lhp = query(f"""
         SELECT kode_blok,
                COUNT(*) AS lhp_pohon,
-               ROUND(SUM(volume_m3)::numeric, 4) AS lhp_vol
+               ROUND(SUM(volume_m3)::numeric, 2) AS lhp_vol
         FROM t_lhp_batang
         WHERE {' AND '.join(where_h)}
         GROUP BY kode_blok
@@ -1585,7 +1875,7 @@ def _build_sasaran_mutu(tahun: str):
         SELECT u.kode_blok,
                u.petak AS id_petak,
                COUNT(*) AS ukur_batang,
-               ROUND(SUM(u.volume_m3)::numeric, 4) AS ukur_vol
+               ROUND(SUM(u.volume_m3)::numeric, 2) AS ukur_vol
         FROM t_lhc_pengukuran u
         WHERE {' AND '.join(where_u)}
         GROUP BY u.kode_blok, u.petak
@@ -1597,7 +1887,7 @@ def _build_sasaran_mutu(tahun: str):
         SELECT kode_blok,
                petak AS id_petak,
                COUNT(*) AS lhp_batang,
-               ROUND(SUM(volume_m3)::numeric, 4) AS lhp_vol
+               ROUND(SUM(volume_m3)::numeric, 2) AS lhp_vol
         FROM t_lhp_batang
         WHERE {' AND '.join(where_h)} AND petak IS NOT NULL
         GROUP BY kode_blok, petak
@@ -1643,7 +1933,7 @@ def _build_sasaran_mutu(tahun: str):
         lhc_blok = query("""
             SELECT MAX(b.nama_blok) AS nama_blok,
                    COUNT(*) AS lhc_pohon,
-                   ROUND(SUM(l.volume_m3)::numeric, 4) AS lhc_vol
+                   ROUND(SUM(l.volume_m3)::numeric, 2) AS lhc_vol
             FROM t_lhc l
             LEFT JOIN m_blok_rkt b ON b.kode_blok = l.kode_blok
             WHERE l.kode_blok = %s
@@ -2136,7 +2426,7 @@ def sasaran_mutu_excel():
         SELECT kode_blok, petak AS id_petak,
                EXTRACT(MONTH FROM tanggal_pengukuran)::int AS bulan,
                COUNT(*) AS ukur_batang,
-               ROUND(SUM(volume_m3)::numeric, 4) AS ukur_vol
+               ROUND(SUM(volume_m3)::numeric, 2) AS ukur_vol
         FROM t_lhc_pengukuran
         WHERE {' AND '.join(where_um)} AND tanggal_pengukuran IS NOT NULL
         GROUP BY kode_blok, petak, bulan
@@ -2146,7 +2436,7 @@ def sasaran_mutu_excel():
         SELECT kode_blok, petak AS id_petak,
                EXTRACT(MONTH FROM tanggal_lhp)::int AS bulan,
                COUNT(*) AS lhp_batang,
-               ROUND(SUM(volume_m3)::numeric, 4) AS lhp_vol
+               ROUND(SUM(volume_m3)::numeric, 2) AS lhp_vol
         FROM t_lhp_batang
         WHERE {' AND '.join(where_hm)} AND tanggal_lhp IS NOT NULL AND petak IS NOT NULL
         GROUP BY kode_blok, petak, bulan
@@ -2224,7 +2514,7 @@ def sasaran_mutu_excel():
     gt6 = dict(u_btg=0, u_vol=0.0, h_btg=0, h_vol=0.0)
 
     for blok, petak in all_keys6:
-        blok_v = (blok or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        blok_v = blok or ""  # blok ditulis utuh sesuai Master Blok RKT
         ws6.row_dimensions[rn6].height = 14
         for col, val, aln in [(1, blok_v, LFT), (2, petak, CTR)]:
             c = ws6.cell(row=rn6, column=col, value=val)
