@@ -53,6 +53,12 @@ a = Analysis(
         (str(frontend_dist),          'frontend_dist'),
         ('templates',                 'templates'),
         ('logo_arsari.png',           '.'),
+        ('assets',                    'assets'),
+        # Font DIN ikut dibundel: halaman pratinjau menyematkannya lewat
+        # @font-face, supaya tampilannya sama walau font tidak terpasang di
+        # komputer pengguna (tanpa ini peramban memakai font pengganti yang
+        # jauh lebih lebar dan teksnya saling menimpa).
+        ('fonts',                     'fonts'),
     ],
     hiddenimports=list(set(extra_hidden)) + [
         # psycopg2-binary C extension
@@ -93,6 +99,8 @@ a = Analysis(
         'bcrypt',
         'shapefile',
         'mammoth',
+        # pypdf: penggabung PDF pratinjau (dipakai bila ada LibreOffice)
+        'pypdf',
         'dotenv',
         'csv',
         'zipfile',

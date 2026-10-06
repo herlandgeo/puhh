@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pemasangan MSI: tutup PUHH dan sidecar backend lebih dulu.
+
+     Tanpa ini Windows meminta pengguna menutup aplikasi sendiri (End Task
+     "sipuhh-backend" di Task Manager) karena berkasnya terkunci. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Fragment>
+    <util:CloseApplication Id="TutupPuhh"
+                           Target="PUHH.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="0"
+                           RebootPrompt="no"
+                           Description="Tutup PUHH sebelum pemasangan dilanjutkan."/>
+    <util:CloseApplication Id="TutupSidecar"
+                           Target="sipuhh-backend-x86_64-pc-windows-msvc.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="1"
+                           RebootPrompt="no"
+                           Description="Tutup layanan PUHH yang masih berjalan."/>
+  </Fragment>
+</Wix>

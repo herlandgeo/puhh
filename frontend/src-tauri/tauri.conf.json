@@ -47,7 +47,11 @@
         "type": "embedBootstrapper"
       },
       "nsis": {
-        "installMode": "perMachine"
+        "installMode": "perMachine",
+        "installerHooks": "installer.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["wix/tutup-aplikasi.wxs"]
       }
     }
   }

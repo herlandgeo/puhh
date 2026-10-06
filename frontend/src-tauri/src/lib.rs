@@ -19,6 +19,20 @@ fn wait_for_port(port: u16, timeout_secs: u64) -> bool {
     false
 }
 
+/// Hentikan proses sidecar yatim dari sesi sebelumnya (Windows).
+#[cfg(all(desktop, target_os = "windows"))]
+fn bersihkan_sidecar_lama() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let _ = std::process::Command::new("taskkill")
+        .args(["/F", "/T", "/IM", "sipuhh-backend-x86_64-pc-windows-msvc.exe"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+}
+
+#[cfg(all(desktop, not(target_os = "windows")))]
+fn bersihkan_sidecar_lama() {}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -35,6 +49,11 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
+            // Sisa sidecar dari sesi sebelumnya (aplikasi ditutup paksa / crash)
+            // masih memegang port 5000 dan berkas programnya, sehingga pemasangan
+            // ulang minta End Task manual. Dibersihkan dulu di sini.
+            bersihkan_sidecar_lama();
+
             let (_rx, child) = app
                 .shell()
                 .sidecar("sipuhh-backend")
@@ -116,13 +135,28 @@ pub fn run() {
         })
         .on_window_event(|_window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
-                if let Ok(mut guard) = SIDECAR.lock() {
-                    if let Some(child) = guard.take() {
-                        let _ = child.kill();
-                    }
-                }
+                matikan_sidecar();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error saat menjalankan aplikasi SIPUHH");
+        .build(tauri::generate_context!())
+        .expect("error saat menyiapkan aplikasi SIPUHH")
+        .run(|_app, event| {
+            // Jendela ditutup lewat taskbar/Alt+F4 tidak selalu memicu Destroyed;
+            // di sini sidecar dipastikan ikut berhenti supaya tidak jadi proses
+            // yatim yang mengunci port 5000 dan berkas programnya.
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
+                matikan_sidecar();
+            }
+        });
 }
+
+fn matikan_sidecar() {
+    if let Ok(mut guard) = SIDECAR.lock() {
+        if let Some(child) = guard.take() {
+            let _ = child.kill();
+        }
+    }
+    #[cfg(all(desktop, target_os = "windows"))]
+    bersihkan_sidecar_lama();
+}
+
