@@ -1,30 +1,43 @@
-<#
-backup_db.ps1 — Wrapper backup DB untuk Windows Task Scheduler.
+﻿<#
+backup_db.ps1 - Wrapper backup DB untuk Windows Task Scheduler.
 Memanggil script pg_dump DI DALAM container (pg_dump + DATABASE_URL ada di sana).
-Hasil .sql.gz tersimpan di .\backups (bind-mount ./backups:/backup di compose).
+Hasil .sql.gz tersimpan di .\backups (bind-mount ./backups:/backup di compose),
+lalu disalin ke folder cermin di luar folder proyek.
 
-Registrasi sekali (Task Scheduler, tiap hari 02:00) — jalankan di PowerShell admin:
+Registrasi sekali (Task Scheduler, tiap hari 02:00) - jalankan di PowerShell:
 
   $repo = "D:\ARSARI\ITCIKU\PUHH DAN PHH\PUHH\DATABASE PUHH\sipuhh_v2"
-  schtasks /Create /TN "SIPUHH Backup DB" /SC DAILY /ST 02:00 /RL HIGHEST /F `
-    /TR "powershell -ExecutionPolicy Bypass -File `"$repo\scripts\backup_db.ps1`""
+  $aksi    = New-ScheduledTaskAction -Execute "powershell.exe" `
+             -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$repo\scripts\backup_db.ps1`"" `
+             -WorkingDirectory $repo
+  $pemicu  = New-ScheduledTaskTrigger -Daily -At 02:00
+  $setelan = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+             -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+  Register-ScheduledTask -TaskName "SIPUHH Backup DB" -Action $aksi -Trigger $pemicu -Settings $setelan
+
+  (-StartWhenAvailable: kalau komputer mati jam 02:00, backup dijalankan
+   begitu komputer menyala lagi.)
 
 Uji manual:  powershell -ExecutionPolicy Bypass -File scripts\backup_db.ps1
-Lihat task:  schtasks /Query /TN "SIPUHH Backup DB"
-Hapus task:  schtasks /Delete /TN "SIPUHH Backup DB" /F
+Lihat task:  Get-ScheduledTaskInfo -TaskName "SIPUHH Backup DB"
+Hapus task:  Unregister-ScheduledTask -TaskName "SIPUHH Backup DB" -Confirm:$false
+
+Folder cermin diatur lewat environment variable SIPUHH_BACKUP_MIRROR;
+bila tidak diisi, dipakai D:\SIPUHH_Backup.
 #>
 
 $ErrorActionPreference = "Stop"
 $container = "sipuhh_backend"
+$simpanCermin = 14          # berkas terbaru yang disimpan di folder cermin
 
 # Folder log di samping backups
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $logDir   = Join-Path $repoRoot "backups"
 if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
 $logFile  = Join-Path $logDir "backup.log"
-$ts       = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 
 function Write-Log($msg) {
+    $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     "$ts  $msg" | Tee-Object -FilePath $logFile -Append
 }
 
@@ -39,9 +52,39 @@ Write-Log "mulai backup via docker exec $container"
 docker exec $container python scripts/backup_db.py
 $code = $LASTEXITCODE
 
-if ($code -eq 0) {
-    Write-Log "SUKSES (exit 0)"
-} else {
+if ($code -ne 0) {
     Write-Log "GAGAL (exit $code)"
+    exit $code
 }
-exit $code
+
+# -- Salinan kedua -------------------------------------------------------
+# Backup yang hanya ada di satu folder ikut hilang kalau folder proyeknya
+# terhapus; salinan ini memberi satu lapis lagi di luar folder proyek.
+$cermin = $env:SIPUHH_BACKUP_MIRROR
+if (-not $cermin) { $cermin = "D:\SIPUHH_Backup" }
+
+try {
+    if (-not (Test-Path $cermin)) { New-Item -ItemType Directory -Path $cermin -Force | Out-Null }
+    $terbaru = Get-ChildItem (Join-Path $logDir "sipuhh") -Filter "*.sql.gz" -ErrorAction Stop |
+               Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($terbaru) {
+        Copy-Item $terbaru.FullName -Destination $cermin -Force
+        $mb = [math]::Round($terbaru.Length / 1MB, 2)
+        Write-Log "salinan ke $cermin : $($terbaru.Name) ($mb MB)"
+
+        # rotasi folder cermin
+        Get-ChildItem $cermin -Filter "*.sql.gz" |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -Skip $simpanCermin |
+            ForEach-Object { Remove-Item $_.FullName -Force; Write-Log "rotasi cermin: hapus $($_.Name)" }
+    } else {
+        Write-Log "PERINGATAN: tidak ada berkas backup untuk disalin"
+    }
+} catch {
+    # Salinan gagal tidak membatalkan backup utama yang sudah sukses,
+    # tetapi tetap dicatat supaya ketahuan saat log diperiksa.
+    Write-Log "PERINGATAN: salinan ke $cermin gagal - $($_.Exception.Message)"
+}
+
+Write-Log "SUKSES (exit 0)"
+exit 0

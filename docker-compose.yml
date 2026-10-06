@@ -12,6 +12,10 @@ services:
       SECRET_KEY:      ${SECRET_KEY:?SECRET_KEY wajib di-set di .env}
       JWT_SECRET_KEY:  ${JWT_SECRET_KEY:?JWT_SECRET_KEY wajib di-set di .env}
       FLASK_ENV:       ${FLASK_ENV:-production}
+      FLASK_DEBUG:     ${FLASK_DEBUG:-false}
+      # true hanya setelah dilayani lewat HTTPS; di HTTP peramban menolak
+      # cookie sesi sehingga tidak ada yang bisa login.
+      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE:-false}
       FONNTE_TOKEN:    ${FONNTE_TOKEN:-}
       CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost,http://localhost:3000}
       BACKUP_DIR:      ${BACKUP_DIR:-/backup}

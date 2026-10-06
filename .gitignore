@@ -49,3 +49,33 @@ backend/__pycache__/
 scripts/missing*.sql
 scripts/sipuhh_data.sql
 scripts/penjualan_data.sql
+
+# Font berlisensi (FF DIN) untuk konversi dokumen - salin manual, jangan di-commit
+backend/fonts/*.otf
+backend/fonts/*.ttf
+
+# Rahasia & artefak rilis yang tidak boleh masuk riwayat kode
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.apk
+*.apk.idsig
+backups/
+*.sql
+*.sql.gz
+
+# Berkas kerja kantor yang ditaruh di folder proyek (bukan bagian aplikasi)
+*.xlsx
+*.xls
+*.pptx
+*.docx
+!backend/templates/**/*.docx
+!backend/templates/**/*.xlsx
+
+# Font FF DIN berlisensi: disalin manual ke backend/fonts, tidak masuk repo
+backend/fonts/
+# Cadangan template hasil penyuntingan (arsip lokal, bukan sumber)
+backend/templates/_backup_*/
+backend/templates/**/_backup_*/
