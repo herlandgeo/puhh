@@ -11,6 +11,14 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import BuckingPage from './BuckingPage'
 import HistoryModal from '../components/HistoryModal'
+import TombolPratinjau from '../components/TombolPratinjau'
+
+// querystring dari objek filter (nilai kosong dibuang) - dipakai semua tombol
+// pratinjau di halaman ini
+function qsFilter(f) {
+  return new URLSearchParams(
+    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
+}
 
 // ── Format helpers ──────────────────────────────────────
 const fmt  = (n,d=0)  => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
@@ -192,7 +200,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }) {
                       style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}
                       onClick={() => { setBlokFilter(s.kode_blok); loadLHC(s.kode_blok) }}>
                       <div className="text-xs font-bold truncate" style={{ color:'var(--c-text)' }}>
-                        {s.kode_blok.replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}
+                        {s.kode_blok}
                       </div>
                       <div className="text-lg font-bold font-mono" style={{ color:'var(--c-accent)' }}>{s.belum_lhp}</div>
                       <div className="text-xs" style={{ color:'var(--c-text2)' }}>belum LHP</div>
@@ -254,7 +262,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }) {
                             </td>
                             <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</td>
                             <td className="text-xs">
-                              <div className="font-medium">{(r.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</div>
+                              <div className="font-medium">{(r.kode_blok||'')}</div>
                               <div style={{ color:'var(--c-text2)' }}>Petak {r.petak}</div>
                             </td>
                             <td className="text-xs font-medium">{r.jenis}</td>
@@ -523,12 +531,9 @@ function RekapLHPPanel() {
               ))}
             </select>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={doExportRekap} disabled={exporting}
-            title="Export Rekap Daftar LHP Tahun ke Excel">
-            {exporting
-              ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</>
-              : <><FileSpreadsheet size={13}/> Export Rekap LHP</>}
-          </button>
+          <TombolPratinjau kelas="btn-secondary" label="Rekap Daftar LHP"
+            judul="Pratinjau & cetak Rekap Daftar LHP — tombol unduh ada di dalamnya"
+            target={() => `/api/lhp/export-rekap-daftar?${qsFilter({ ...filters, ...ttd })}`}/>
         </div>
       </div>
 
@@ -1166,12 +1171,8 @@ function StokKayuPanel() {
           <button className="btn btn-secondary btn-sm" onClick={() => load(filter, pageB, pageP)}>
             <RefreshCw size={13}/>
           </button>
-          <button className="btn btn-secondary btn-sm" onClick={doExportStok} disabled={exporting}
-            title="Export Stok Kayu ke Excel (2 sheet: Batang + Potongan)">
-            {exporting
-              ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</>
-              : <><FileSpreadsheet size={13}/> Export Stok</>}
-          </button>
+          <TombolPratinjau
+            target={() => `/api/lhp/export-stok?${qsFilter(filter)}`}/>
         </div>
 
         {/* Penandatangan Export Rekap */}
@@ -1200,18 +1201,11 @@ function StokKayuPanel() {
               ))}
             </select>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={doExportRekapStok} disabled={exportingRekap}
-            title="Export Rekap Daftar LHP Tahun ke Excel">
-            {exportingRekap
-              ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</>
-              : <><FileSpreadsheet size={13}/> Export Rekap LHP</>}
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={doExportRekapKontraktor} disabled={exportingKtr}
-            title="Export rekap per kontraktor x kelas diameter (2 sheet: per kelompok jenis & per jenis kayu)">
-            {exportingKtr
-              ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</>
-              : <><FileSpreadsheet size={13}/> Export Rekap Kontraktor</>}
-          </button>
+          <TombolPratinjau kelas="btn-secondary" label="Rekap LHP"
+            judul="Pratinjau & cetak Rekap Daftar LHP — tombol unduh ada di dalamnya"
+            target={() => `/api/lhp/export-rekap-daftar?${qsFilter({ ...filter, ...ttdStok })}`}/>
+          <TombolPratinjau
+            target={() => `/api/lhp/export-rekap-kontraktor?${qsFilter(filter)}`}/>
         </div>
       </div>
 
@@ -1329,7 +1323,7 @@ function StokKayuPanel() {
                           : <span className="badge badge-blue">RC</span>}
                       </td>
                       <td className="text-xs">
-                        <div>{(r.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</div>
+                        <div>{(r.kode_blok||'')}</div>
                         <div style={{ color:'var(--c-text2)' }}>Petak {r.petak||'-'}</div>
                       </td>
                       <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.no_lhp||'-'}</td>
@@ -2316,9 +2310,8 @@ export default function LHPPage() {
           <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Laporan Hasil Produksi Kayu Bulat</p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <button className="btn btn-secondary btn-sm" onClick={doExportLHP} disabled={exporting}>
-            {exporting ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</> : <><FileSpreadsheet size={13}/> Export Excel</>}
-          </button>
+          <TombolPratinjau
+          target={() => `/api/lhp/export?${qsFilter(filter)}`}/>
           {hasRole('operator') && (
             <button className="btn btn-secondary btn-sm" onClick={() => setShowUpload(true)}>
               <Upload size={13}/> Upload Excel LHP
@@ -2510,7 +2503,7 @@ export default function LHPPage() {
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{row.id_kayu}</td>
                   <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_barcode||'-'}</td>
                   <td className="text-xs">
-                    <div className="font-medium">{(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</div>
+                    <div className="font-medium">{(row.kode_blok||'')}</div>
                     <div style={{ color:'var(--c-text2)' }}>Petak {row.petak||'-'}</div>
                   </td>
                   <td className="font-medium text-xs">{row.jenis}</td>

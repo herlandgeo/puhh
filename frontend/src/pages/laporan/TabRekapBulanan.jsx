@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import { TtdSignatureUpload } from './TtdSignatureUpload'
+import TombolPratinjau from '../../components/TombolPratinjau'
 
 export function TabRekapBulanan() {
   const now = new Date()
@@ -36,6 +37,13 @@ export function TabRekapBulanan() {
       setPrev(data); setPrevSheet(0)
     } catch { toast.error('Gagal memuat preview') }
     finally { setPrevLoad(false) }
+  }
+
+  // URL unduhan dipakai bersama tombol pratinjau supaya isinya pasti sama
+  const urlUnduh = () => {
+    const params = new URLSearchParams({ tahun, bulan })
+    if (ttdId) params.set('ttd_id', ttdId)
+    return `/api/laporan/rekap-bulanan/download?${params}`
   }
 
   const download = async () => {
@@ -91,11 +99,8 @@ export function TabRekapBulanan() {
           <button className="btn btn-secondary btn-sm" onClick={preview} disabled={prevLoad}>
             {prevLoad ? <><Spinner size={14}/> Memuat…</> : <><Eye size={13}/> Preview</>}
           </button>
-          <button className="btn btn-amber btn-sm" onClick={download} disabled={loading}>
-            {loading
-              ? <><Spinner size={14}/> Membuat…</>
-              : <><Download size={13}/> Download Excel (11 Sheet)</>}
-          </button>
+          <TombolPratinjau target={urlUnduh} kelas="self-end"
+            judul="Pratinjau & cetak Excel 11 sheet (tab baru)"/>
         </div>
 
         <TtdSignatureUpload />

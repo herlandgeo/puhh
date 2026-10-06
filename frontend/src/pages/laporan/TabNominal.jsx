@@ -7,6 +7,7 @@ import api from '../../utils/api'
 import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka, fmtVol4 } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
+import TombolPratinjau from '../../components/TombolPratinjau'
 
 export function TabNominal() {
   const now = new Date()
@@ -30,6 +31,12 @@ export function TabNominal() {
     } catch {} finally { setLoading(false) }
   }
   useEffect(() => { load() /* eslint-disable-next-line */ }, [tahun, bulan])
+
+  const urlUnduh = () => {
+    const p = new URLSearchParams(
+      Object.entries(_params()).filter(([, v]) => v !== '' && v != null))
+    return `/api/laporan/nominal-penjualan/download?${p}`
+  }
 
   const download = async () => {
     setDl(true)
@@ -66,9 +73,8 @@ export function TabNominal() {
           <RefreshCw size={13} className={loading?'animate-spin':''}/> Muat
         </button>
         <div className="flex-1" />
-        <button className="btn btn-primary btn-sm" onClick={download} disabled={dl || !data}>
-          <FileSpreadsheet size={13}/> {dl?'Menyiapkan…':'Download Excel'}
-        </button>
+        <TombolPratinjau disabled={!data}
+          target={urlUnduh}/>
       </div>
 
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>

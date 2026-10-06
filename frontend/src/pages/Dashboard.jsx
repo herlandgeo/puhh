@@ -10,6 +10,7 @@ import {
   RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers
 } from 'lucide-react'
 import api from '../utils/api'
+import TombolPratinjau from '../components/TombolPratinjau'
 
 const fmt   = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 })
 const fmtV  = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -450,6 +451,10 @@ function TrendMingguanCard() {
 
   useEffect(() => { load() }, [load])
 
+  const urlUnduh = () => `/api/dashboard/trend-jual-mingguan/download?${
+    new URLSearchParams(Object.entries({ tahun, bulan })
+      .filter(([, v]) => v !== '' && v != null))}`
+
   const download = async () => {
     setDl(true)
     try {
@@ -493,9 +498,8 @@ function TrendMingguanCard() {
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
-          <button className="btn btn-secondary btn-sm" disabled={dl || !rows.length} onClick={download}>
-            {dl ? <RefreshCw size={13} className="animate-spin"/> : <FileSpreadsheet size={13}/>} Download Excel
-          </button>
+          <TombolPratinjau disabled={!rows.length}
+            target={urlUnduh}/>
         </div>
       </div>
       {loading ? (

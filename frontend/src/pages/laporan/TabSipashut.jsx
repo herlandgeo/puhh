@@ -11,6 +11,7 @@ import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useConfirm } from '../../components/ConfirmModal'
 import { tahunOptions } from '../../utils/tahun'
+import TombolPratinjau from '../../components/TombolPratinjau'
 
 const BULAN_NM_SP = ['','Januari','Februari','Maret','April','Mei','Juni',
                      'Juli','Agustus','September','Oktober','November','Desember']
@@ -403,9 +404,8 @@ function RealisasiPerPetak() {
           <RefreshCw size={13} className={loading?'animate-spin':''}/> Muat
         </button>
         <div className="flex-1" />
-        <button className="btn btn-primary btn-sm" onClick={download} disabled={dl || !data}>
-          <FileSpreadsheet size={13}/> {dl?'Menyiapkan…':'Download Excel'}
-        </button>
+        <TombolPratinjau disabled={!data}
+          target={() => `/api/laporan/realisasi-petak/download?tahun=${tahun}`}/>
       </div>
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
       : !data ? null : (
@@ -844,11 +844,8 @@ function TabSIPASHUTMain() {
           {loading ? <><Spinner size={13}/> Memuat…</> : <><RefreshCw size={13}/> Tampilkan</>}
         </button>
         {hasAnyData && (
-          <button onClick={download} disabled={dlLoading} className="btn btn-secondary btn-sm ml-auto">
-            {dlLoading
-              ? <><Spinner size={13}/> Mengunduh…</>
-              : <><FileSpreadsheet size={13}/> Download Excel</>}
-          </button>
+          <TombolPratinjau kelas="ml-auto"
+            target={() => `/api/laporan/sipashut/download?tahun=${tahun}${bulan ? `&bulan=${bulan}` : ''}`}/>
         )}
       </div>
 
@@ -995,9 +992,9 @@ function TabPemanenan() {
           {loading ? <><Spinner size={13}/> Memuat…</> : <><RefreshCw size={13}/> Tampilkan</>}
         </button>
         {hasRows && (
-          <button onClick={download} disabled={dlLoading} className="btn btn-secondary btn-sm ml-auto">
-            {dlLoading ? <><Spinner size={13}/> Mengunduh…</> : <><FileSpreadsheet size={13}/> Download Excel</>}
-          </button>
+          <TombolPratinjau kelas="ml-auto"
+            target={() => `/api/laporan/pemanenan/download?${new URLSearchParams(
+              Object.entries(buildParams()).filter(([, v]) => v !== '' && v != null))}`}/>
         )}
       </div>
 

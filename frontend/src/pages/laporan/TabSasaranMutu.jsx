@@ -6,6 +6,7 @@ import { Download, RefreshCw, FileSpreadsheet } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { tahunOptions } from '../../utils/tahun'
+import TombolPratinjau from '../../components/TombolPratinjau'
 
 export function TabSasaranMutu() {
   const now = new Date()
@@ -81,9 +82,9 @@ export function TabSasaranMutu() {
         <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat Ulang
         </button>
-        <button className="btn btn-secondary btn-sm" onClick={handleDownloadExcel} disabled={loading || !data}>
-          <FileSpreadsheet size={13} /> Download Excel (5 Sheet)
-        </button>
+        <TombolPratinjau label="Pratinjau & Cetak"
+          disabled={loading || !data}
+          target={() => `/api/laporan/sasaran-mutu/excel${tahun ? `?tahun=${tahun}` : ''}`}/>
       </div>
 
       {/* Sub tabs */}

@@ -2,12 +2,13 @@
  * LMKB - Laporan Mutasi Kayu Bulat per TPK (wajib pemerintah).
  */
 import { useState, useEffect } from 'react'
-import { Download, FileText, RefreshCw } from 'lucide-react'
+import { Download, FileText, RefreshCw, Printer } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka, fmtVol4 } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
+import { bukaPratinjau } from '../../utils/preview'
 
 export function TabLMKB() {
   const now   = new Date()
@@ -17,15 +18,21 @@ export function TabLMKB() {
   const [loading,    setLoading]    = useState(false)
   const [tpk,        setTpk]        = useState('')
   const [petugas,    setPetugas]    = useState([])
+  const [ttdGanisph, setTtdGanisph] = useState('')
   const [ttdKasie,   setTtdKasie]   = useState('')
   const [ttdManager, setTtdManager] = useState('')
+  const [ganisph,    setGanisph]    = useState([])
 
   const BULAN_NM = ['','Januari','Februari','Maret','April','Mei','Juni',
                     'Juli','Agustus','September','Oktober','November','Desember']
 
   useEffect(() => {
+    // GANISPH tanda tangan kiri, pimpinan (Kasie) tanda tangan kanan
     api.get('/laporan/petugas', { params: { jenis: 'pimpinan' } })
       .then(r => setPetugas(r.data || []))
+      .catch(() => {})
+    api.get('/laporan/petugas', { params: { jenis: 'ganisph' } })
+      .then(r => setGanisph(r.data || []))
       .catch(() => {})
   }, [])
 
@@ -60,7 +67,9 @@ export function TabLMKB() {
     finally { setDlLoading('') }
   }
 
-  const ttdQ = `${ttdKasie ? `&ttd_kasie_id=${ttdKasie}` : ''}${ttdManager ? `&ttd_manager_id=${ttdManager}` : ''}`
+  const ttdQ = `${ttdGanisph ? `&ttd_ganisph_id=${ttdGanisph}` : ''}${ttdKasie ? `&ttd_kasie_id=${ttdKasie}` : ''}`
+  // Surat Pengantar: Manager/GM Operasi (Mengetahui) + Kasie (Dibuat Oleh)
+  const suratQ = `${ttdManager ? `&ttd_manager_id=${ttdManager}` : ''}${ttdKasie ? `&ttd_kasie_id=${ttdKasie}` : ''}`
   const p    = `tahun=${tahun}&bulan=${bulan}${ttdQ}`
 
   const DOKUMEN = [
@@ -91,7 +100,7 @@ export function TabLMKB() {
     {
       label: `Surat Pengantar LMKB - ${BULAN_NM[bulan]} ${tahun}`,
       sub:   'TQ · Word (.docx)',
-      url:   () => `/api/laporan/lmkb/surat-download?tahun=${tahun}&bulan=${bulan}`,
+      url:   () => `/api/laporan/lmkb/surat-download?tahun=${tahun}&bulan=${bulan}${suratQ}`,
       color: 'btn-secondary',
     },
   ]
@@ -128,23 +137,33 @@ export function TabLMKB() {
         </div>
 
         {/* TTD Selector */}
-        {petugas.length > 0 && (
+        {(petugas.length > 0 || ganisph.length > 0) && (
           <div className="border-t border-[var(--c-border)] pt-3">
-            <p className="label mb-2 text-[10px] uppercase tracking-wide">Tanda Tangan (opsional)</p>
-            <div className="grid grid-cols-2 gap-2">
+            <p className="label mb-2 text-[10px] uppercase tracking-wide">
+              Tanda Tangan (opsional)
+            </p>
+            <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="label text-[10px]">Kasie. PUHH & PHH</label>
+                <label className="label text-[10px]">GANISPH PKB (kiri)</label>
+                <select className="input text-xs" value={ttdGanisph} onChange={e=>setTtdGanisph(e.target.value)}>
+                  <option value="">- Pilih -</option>
+                  {(ganisph.length ? ganisph : petugas).map(p=><option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` - No. Reg. ${p.no_reg}` : ''}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label text-[10px]">Kasie. PUHH &amp; PHH (kanan)</label>
                 <select className="input text-xs" value={ttdKasie} onChange={e=>setTtdKasie(e.target.value)}>
                   <option value="">- Pilih -</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label text-[10px]">Manager</label>
+                <label className="label text-[10px]">Manager / GM Operasi</label>
                 <select className="input text-xs" value={ttdManager} onChange={e=>setTtdManager(e.target.value)}>
                   <option value="">- Pilih -</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
+                <p className="text-[9px] mt-0.5" style={{color:'var(--c-text3)'}}>Hanya dipakai Surat Pengantar</p>
               </div>
             </div>
           </div>
@@ -154,11 +173,11 @@ export function TabLMKB() {
         <div className="border-t border-[var(--c-border)] pt-3">
           <p className="label mb-2 flex items-center gap-1"><Download size={12}/> Download Dokumen LMKB - {BULAN_NM[bulan]} {tahun}</p>
           <div className="flex flex-col gap-1.5">
+            {/* satu tombol per dokumen: buka pratinjau; tombol unduh ada di dalamnya */}
             {DOKUMEN.map((d,i) => (
-              <button key={i} onClick={() => dl(d.url())}
-                disabled={!!dlLoading}
-                className={`btn ${d.color} btn-sm justify-start text-left gap-2`}>
-                {dlLoading === d.url() ? <Spinner size={12}/> : <Download size={12} className="flex-shrink-0"/>}
+              <button key={i} onClick={() => bukaPratinjau(d.url())}
+                className={`btn ${d.color} btn-sm justify-start text-left gap-2 w-full`}>
+                <Printer size={12} className="flex-shrink-0"/>
                 <span className="flex flex-col leading-tight">
                   <span className="font-medium">{d.label}</span>
                   <span className="text-[10px] opacity-70 font-normal">{d.sub}</span>

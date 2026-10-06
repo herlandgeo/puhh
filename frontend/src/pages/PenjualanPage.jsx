@@ -13,6 +13,7 @@ import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import HistoryModal from '../components/HistoryModal'
+import TombolPratinjau from '../components/TombolPratinjau'
 
 // ── Format ──────────────────────────────────────────────
 const fmtV  = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -334,7 +335,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }) {
                         <td className="text-sm">{b.jenis}</td>
                         <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(b.volume_m3)}</td>
                         <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>
-                          {(b.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}
+                          {(b.kode_blok||'')}
                         </td>
                       </tr>
                     ))}
@@ -1085,7 +1086,7 @@ function RekapPenjualan() {
                   {rekap.per_blok?.length === 0 ? (
                     <tr><td colSpan={8} className="text-center py-6" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
                   ) : rekap.per_blok?.map((r,i) => {
-                    const blokLabel = (r.kode_blok||'-').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')
+                    const blokLabel = (r.kode_blok||'-')
                     const totPct = rekap.per_blok?.reduce((a,x)=>a+Number(x.volume||0),0)
                     const pct = totPct > 0 ? ((Number(r.volume||0)/totPct)*100).toFixed(1) : '0.0'
                     return (
@@ -1256,6 +1257,15 @@ function RekapSKSHHK() {
     setFil(f); setInputCust(''); load(f)
   }
 
+  // querystring rekap SKSHHK - dipakai tombol pratinjau & unduhan
+  const qsRekapSks = () => {
+    const p = new URLSearchParams({ format: 'excel' })
+    if (fil.bulan)          p.set('bulan',          fil.bulan)
+    if (fil.customer)       p.set('customer',       fil.customer)
+    if (fil.kelompok_jenis) p.set('kelompok_jenis', fil.kelompok_jenis)
+    return p.toString()
+  }
+
   const exportExcel = async () => {
     setExporting(true)
     try {
@@ -1315,9 +1325,9 @@ function RekapSKSHHK() {
           <button onClick={()=>window.print()} className="btn btn-secondary btn-sm" title="Cetak / PDF">
             <FileText size={13}/> PDF
           </button>
-          <button onClick={exportExcel} disabled={exporting||rows.length===0} className="btn btn-primary btn-sm">
-            {exporting?<RefreshCw size={13} className="animate-spin"/>:<Download size={13}/>} Excel
-          </button>
+          <TombolPratinjau kelas="btn-primary" label="Excel" disabled={rows.length === 0}
+            judul="Pratinjau & cetak Rekap SKSHHK — tombol unduh ada di dalamnya"
+            target={() => `/api/penjualan/rekap-skshhk/export?${qsRekapSks()}`}/>
         </div>
       </div>
 
@@ -1787,7 +1797,7 @@ export default function PenjualanPage() {
   const [perPage, setPerPage]         = useState(50)
   const [loading, setLoading]         = useState(true)
   const [stats,   setStats]           = useState(null)
-  const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',sort:'tanggal_skshhk',dir:'desc'})
+  const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',tujuan:'',sort:'tanggal_skshhk',dir:'desc'})
   const [modal,   setModal]           = useState(null) // null | 'tambah' | 'upload' | {skshhk: no}
   const [initialIds, setInitialIds]   = useState('')
   const [initialExtra, setInitialExtra] = useState(null)
@@ -1806,6 +1816,7 @@ export default function PenjualanPage() {
       if (filter.tgl_dari) params.set('tgl_dari', filter.tgl_dari)
       if (filter.tgl_ke)   params.set('tgl_ke',   filter.tgl_ke)
       if (filter.pembeli)  params.set('pembeli',  filter.pembeli)
+      if (filter.tujuan)   params.set('tujuan',   filter.tujuan)
       const res = await api.get(`/penjualan/export-excel?${params}`, { responseType: 'blob' })
       const url  = URL.createObjectURL(res.data)
       const a    = document.createElement('a')
@@ -1818,6 +1829,17 @@ export default function PenjualanPage() {
     finally  { setExporting(false) }
   }
 
+  // querystring filter penjualan - sama untuk unduh & pratinjau
+  const qsJual = (pakaiQ = true) => {
+    const p = new URLSearchParams()
+    if (pakaiQ && filter.q) p.set('q', filter.q)
+    if (filter.tgl_dari)    p.set('tgl_dari', filter.tgl_dari)
+    if (filter.tgl_ke)      p.set('tgl_ke',   filter.tgl_ke)
+    if (filter.pembeli)     p.set('pembeli',  filter.pembeli)
+    if (filter.tujuan)      p.set('tujuan',   filter.tujuan)
+    return p.toString()
+  }
+
   const handleDaftarKayuBulat = async () => {
     setExporting(true)
     try {
@@ -1825,6 +1847,7 @@ export default function PenjualanPage() {
       if (filter.tgl_dari) params.set('tgl_dari', filter.tgl_dari)
       if (filter.tgl_ke)   params.set('tgl_ke',   filter.tgl_ke)
       if (filter.pembeli)  params.set('pembeli',  filter.pembeli)
+      if (filter.tujuan)   params.set('tujuan',   filter.tujuan)
       const res = await api.get(`/penjualan/daftar-kayu-bulat?${params}`, { responseType: 'blob' })
       const url  = URL.createObjectURL(res.data)
       const a    = document.createElement('a')
@@ -1895,18 +1918,18 @@ export default function PenjualanPage() {
           <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Transaksi kayu bulat per SKSHHK</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={handleDaftarKayuBulat} disabled={exporting}
-            className="btn btn-secondary btn-sm" title="Export Daftar Kayu Bulat per SKSHHK (No. SKSHHK, ID Barcode, Jenis, Dimensi, Volume, Kel. Diameter)">
-            {exporting
-              ? <RefreshCw size={13} className="animate-spin"/>
-              : <FileSpreadsheet size={13}/>} Daftar Kayu Bulat
-          </button>
-          <button onClick={handleExportExcel} disabled={exporting}
-            className="btn btn-primary btn-sm" title="Export data penjualan lengkap ke Excel (.xlsx)">
-            {exporting
-              ? <RefreshCw size={13} className="animate-spin"/>
-              : <FileSpreadsheet size={13}/>} Export Excel
-          </button>
+          <TombolPratinjau
+            label="Pratinjau & Cetak"
+            judul="Pratinjau & cetak dokumen penjualan — tombol unduh ada di dalam pratinjau"
+            pilihan={[
+              { label: 'Daftar Kayu Bulat',
+                judul: 'Rincian batang per SKSHHK',
+                target: () => `/api/penjualan/daftar-kayu-bulat?${qsJual(false)}` },
+              { label: 'Data Penjualan',
+                judul: 'Tabel penjualan sesuai filter',
+                target: () => `/api/penjualan/export-excel?${qsJual()}` },
+            ]}/>
+          
           {hasRole('admin') && (
             <button onClick={()=>setShowEmailCfg(true)} className="btn btn-secondary btn-sm" title="Konfigurasi Email">
               <Settings size={13}/> Email
@@ -1992,8 +2015,19 @@ export default function PenjualanPage() {
               ))}
             </select>
           </div>
+          <div>
+            <div className="text-xs mb-1" style={{color:'var(--c-text2)'}}>Tujuan SKSHHK</div>
+            <input className="input w-auto min-w-44" list="daftar-tujuan-skshhk"
+              placeholder="Semua Tujuan" value={filter.tujuan}
+              onChange={e=>setFilter(f=>({...f,tujuan:e.target.value}))}/>
+            <datalist id="daftar-tujuan-skshhk">
+              {(stats?.per_tujuan||[]).map(t => (
+                <option key={t.tujuan} value={t.tujuan}>{`${t.batang} btg · ${t.volume} m³`}</option>
+              ))}
+            </datalist>
+          </div>
           <button type="submit" className="btn btn-primary btn-sm self-end">Cari</button>
-          <button type="button" onClick={()=>{setFilter({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',sort:'tanggal_skshhk',dir:'desc'});setInputQ('')}}
+          <button type="button" onClick={()=>{setFilter({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',tujuan:'',sort:'tanggal_skshhk',dir:'desc'});setInputQ('')}}
             className="btn btn-secondary btn-sm self-end">Reset</button>
         </form>
       </div>
@@ -2006,12 +2040,7 @@ export default function PenjualanPage() {
             {loading?'Memuat…':`${fmtN(pg.total)} transaksi`}
           </span>
           <div className="flex items-center gap-3">
-            <button onClick={handleExportExcel} disabled={exporting}
-              className="btn btn-primary btn-sm" title="Export semua data penjualan ke Excel format lengkap (.xlsx)">
-              {exporting
-                ? <><RefreshCw size={13} className="animate-spin"/> Mengekspor…</>
-                : <><FileSpreadsheet size={13}/> Export Excel</>}
-            </button>
+            
             <span className="text-xs" style={{color:'var(--c-text3)'}}>Hal {pg.page}/{pg.total_pages}</span>
           </div>
         </div>
@@ -2061,7 +2090,7 @@ export default function PenjualanPage() {
                     <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
                   </td>
                   <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>
-                    {(r.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}
+                    {(r.kode_blok||'')}
                   </td>
                   <td className="ctr">
                     <div className="flex gap-1 justify-center">

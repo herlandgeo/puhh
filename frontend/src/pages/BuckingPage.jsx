@@ -9,6 +9,7 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 import HistoryModal from '../components/HistoryModal'
+import TombolPratinjau from '../components/TombolPratinjau'
 
 const fmt  = (n,d=0) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
 const fmtV = (n)     => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -142,7 +143,7 @@ function ModalBucking({ onClose, onSuccess }) {
                   {[
                     ['ID Batang',    batang.batang.id_kayu],
                     ['Jenis',        batang.batang.jenis],
-                    ['Blok',         (batang.batang.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')],
+                    ['Blok',         (batang.batang.kode_blok||'')],
                     ['Status',       batang.batang.status_baris],
                     ['Panjang',      fmtD(batang.batang.panjang_m)+' m'],
                     ['D. Pangkal',   fmtD(batang.batang.diameter_pangkal_cm)+' cm'],
@@ -597,7 +598,7 @@ function RekapBucking() {
                 <tr key={i}>
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_batang_induk}</td>
                   <td className="text-xs">{r.jenis||'-'}</td>
-                  <td className="text-xs font-mono">{(r.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</td>
+                  <td className="text-xs font-mono">{(r.kode_blok||'')}</td>
                   <td className="text-xs">{r.kelompok_diameter||'-'}</td>
                   <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.tgl_bucking||'-'}</td>
                   <td className="num font-mono">{fmt(r.jml_potongan)}</td>
@@ -625,7 +626,7 @@ function RekapBucking() {
             <tbody>
               {rekap.per_blok?.map((r,i) => (
                 <tr key={i}>
-                  <td className="font-mono text-xs">{(r.blok||'-').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</td>
+                  <td className="font-mono text-xs">{(r.blok||'-')}</td>
                   <td className="num font-mono">{fmt(r.batang)}</td>
                   <td className="num font-mono">{fmt(r.potongan)}</td>
                   <td className="num font-mono">{fmtV(r.volume_induk)}</td>
@@ -705,6 +706,10 @@ export default function BuckingPage({ embedded = false }) {
   }
 
   const onRefresh = () => { load(1); loadStats() }
+
+  // querystring dari filter aktif - dipakai tombol unduh maupun pratinjau
+  const qsFilter = (f) => new URLSearchParams(
+    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
 
   const doExport = async () => {
     setExporting(true)
@@ -864,12 +869,8 @@ export default function BuckingPage({ embedded = false }) {
             </div>
           )}
           <div className="flex-1"/>
-          <button onClick={doExport} disabled={exporting} className="btn btn-secondary btn-sm"
-            title="Export ke Excel sesuai filter aktif">
-            {exporting
-              ? <><RefreshCw size={13} className="animate-spin"/> Mengexport…</>
-              : <><FileSpreadsheet size={13}/> Export Excel</>}
-          </button>
+          <TombolPratinjau
+            target={() => `/api/bucking/export?${qsFilter(filter)}`}/>
         </div>
       </div>
 
@@ -928,7 +929,7 @@ export default function BuckingPage({ embedded = false }) {
                   <td className="font-mono text-xs" style={{ color:'var(--c-text3)' }}>{row.id_barcode_potongan||'-'}</td>
                   <td className="font-medium text-xs">{row.jenis||'-'}</td>
                   <td className="text-xs">
-                    <div>{(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}</div>
+                    <div>{(row.kode_blok||'')}</div>
                     <div style={{ color:'var(--c-text2)' }}>Petak {row.petak||'-'}</div>
                   </td>
                   <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_bucking||'-'}</td>

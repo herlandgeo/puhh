@@ -7,6 +7,7 @@ import Spinner, { Modal, EmptyState } from '../components/Spinner'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 import { tahunOptions } from '../utils/tahun'
+import TombolPratinjau from '../components/TombolPratinjau'
 
 const BULAN_NM = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -693,10 +694,10 @@ function NeracaPetak({ blokList }) {
           <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
-          <button className="btn btn-secondary btn-sm" onClick={unduh}
-            title="Unduh neraca sesuai penyaringan yang sedang dipakai">
-            <FileSpreadsheet size={13} /> Export Excel
-          </button>
+          <TombolPratinjau
+            target={() => `/api/penarikan/neraca/download?${new URLSearchParams(
+              Object.entries({ tahun, kode_blok: blok, petak, status })
+                .filter(([, v]) => v !== '' && v != null))}`}/>
         </div>
       </div>
 
@@ -1470,11 +1471,10 @@ function RekapPenarikanPengukuran({ blokList }) {
           title="Unduh daftar batang yang belum diklaim, satu baris per batang">
           <FileSpreadsheet size={13} /> {dlBelum ? 'Menyiapkan…' : 'Export Belum Klaim'}
         </button>
-        <button className="btn btn-primary btn-sm" onClick={unduh}
-          disabled={dl || !data || !data.rows.length}
-          title="Unduh Excel: satu sheet per blok, bentuk mengikuti berkas lapangan">
-          <FileSpreadsheet size={13} /> {dl ? 'Menyiapkan…' : 'Export Rekap'}
-        </button>
+        <TombolPratinjau
+          target={() => `/api/penarikan/rekap-pengukuran/download?${new URLSearchParams(
+            Object.entries({ tahun, kode_blok: blok, petak, klaim, diameter: diam })
+              .filter(([, v]) => v !== '' && v != null))}`}/>
       </div>
 
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
@@ -1681,11 +1681,11 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
               Kayu Sudah Klaim Penarikan
               <span className="text-xs font-normal text-[var(--c-text2)]"> · {list.length} batang · {fmtVol(totVol)} m³</span>
             </span>
-            <button className="btn btn-primary btn-sm" onClick={unduhKlaim}
-              disabled={dlKlaim || !list.length}
-              title="Unduh daftar kayu sudah klaim sesuai filter">
-              <FileSpreadsheet size={13} /> {dlKlaim ? 'Menyiapkan…' : 'Export Excel'}
-            </button>
+            <TombolPratinjau
+              target={() => `/api/penarikan/klaim/export?${new URLSearchParams(
+                Object.entries({ kode_blok: fBlok, petak: fPetak, q: fq, tgl_dari: fDari,
+                                 tgl_ke: fKe, diameter: fDiam })
+                  .filter(([, v]) => v !== '' && v != null))}`}/>
           </div>
 
           {/* Kolom filter, satu label di atas tiap kotak */}

@@ -7,6 +7,7 @@ import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { TtdSignatureUpload } from './TtdSignatureUpload'
+import TombolPratinjau from '../../components/TombolPratinjau'
 
 export function TabRekapPenjualan() {
   const now = new Date()
@@ -27,6 +28,15 @@ export function TabRekapPenjualan() {
     api.get('/master/petugas', { params: { jenis: 'ganisph' } }).then(r => setGanisphList(r.data)).catch(() => {})
     api.get('/master/petugas', { params: { jenis: 'pimpinan' } }).then(r => setPimpinanList(r.data)).catch(() => {})
   }, [])
+
+  // URL unduhan dipakai bersama tombol pratinjau supaya isinya pasti sama
+  const urlUnduh = () => {
+    const params = new URLSearchParams({ tgl_dari: tglDari, tgl_ke: tglKe })
+    if (pembeli)            params.set('pembeli', pembeli)
+    if (ttd.ttd_ganisph_id) params.set('ttd_ganisph_id', ttd.ttd_ganisph_id)
+    if (ttd.ttd_kasie_id)   params.set('ttd_kasie_id',   ttd.ttd_kasie_id)
+    return `/api/laporan/rekap-penjualan/download?${params}`
+  }
 
   const download = async () => {
     if (!tglDari || !tglKe) return toast.error('Pilih periode terlebih dahulu')
@@ -109,15 +119,7 @@ export function TabRekapPenjualan() {
               ))}
             </select>
           </div>
-          <button
-            className="btn btn-amber btn-sm"
-            onClick={download}
-            disabled={loading}
-          >
-            {loading
-              ? <><Spinner size={14}/> Membuat…</>
-              : <><Download size={13}/> Download Excel</>}
-          </button>
+          <TombolPratinjau target={urlUnduh} kelas="self-end" disabled={!tglDari || !tglKe}/>
         </div>
 
         <TtdSignatureUpload />

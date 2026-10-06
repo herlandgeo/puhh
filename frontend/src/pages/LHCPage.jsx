@@ -364,7 +364,7 @@ function HapusBlokModal({ onClose, onSuccess }) {
                         </div>
                         <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>
                           {Number(b.pohon).toLocaleString('id-ID')} pohon ·&nbsp;
-                          {Number(b.volume).toFixed(4)} m³
+                          {Number(b.volume).toFixed(2)} m³
                           {b.tgl_awal ? ` · ${b.tgl_awal}` : ''}
                         </div>
                       </div>
@@ -909,7 +909,7 @@ export default function LHCPage() {
                       <td className="font-mono text-xs" style={{color:'var(--c-accent)'}}>{row.no_dokumen||'-'}</td>
                       <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>{row.tanggal_lhc||'-'}</td>
                       <td className="text-xs" style={{color:'var(--c-text2)'}}>
-                        {(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}
+                        {(row.kode_blok||'')}
                       </td>
                       <td className="font-mono font-bold">{row.id_petak||'-'}</td>
                       <td className="font-mono text-xs" style={{color:'var(--c-text3)'}}>{row.id_barcode||'-'}</td>

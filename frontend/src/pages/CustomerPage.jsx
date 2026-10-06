@@ -171,9 +171,13 @@ function CustomerForm({ initial, onSave, onClose }) {
 }
 
 // ── Perpanjangan Kontrak ──────────────────────────────────
-const emptyPerpanjangan = () => ({ judul:'', tgl_mulai:'', tgl_berakhir:'', keterangan:'' })
+const emptyPerpanjangan = () => ({ judul:'', tgl_mulai:'', tgl_berakhir:'', keterangan:'',
+                                   volume_meranti_m3:'', volume_rc_m3:'' })
+const fmtM3 = (n => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 
-function PerpanjanganManager({ customerId, poId, onChanged }) {
+// Setiap perpanjangan boleh menambah volume kontrak kayu batang perbatang.
+// Volume kontrak efektif = volume awal PO + jumlah seluruh perpanjangan.
+function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awalRc = 0 }) {
   const confirm = useConfirm()
   const [rows, setRows]   = useState([])
   const [loading, setLoading] = useState(true)
@@ -202,14 +206,42 @@ function PerpanjanganManager({ customerId, poId, onChanged }) {
 
   const hapus = async (r) => {
     if (!(await confirm({ title:'Hapus Perpanjangan', message:`Hapus "${r.judul}"?`, confirmText:'Ya, Hapus' }))) return
-    try { await api.delete(`/customer/${customerId}/perpanjangan/${r.id}`); load() } catch {}
+    try { await api.delete(`/customer/${customerId}/perpanjangan/${r.id}`); load(); onChanged?.() } catch {}
   }
 
   const fmtTgl = d => d ? new Date(d).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '-'
   const sisaHari = d => d ? Math.ceil((new Date(d) - new Date()) / 86400000) : null
+  const tambahM = rows.reduce((a, r) => a + (Number(r.volume_meranti_m3) || 0), 0)
+  const tambahR = rows.reduce((a, r) => a + (Number(r.volume_rc_m3) || 0), 0)
+  const awalM = Number(awalMeranti) || 0, awalR = Number(awalRc) || 0
 
   return (
     <div className="space-y-3">
+      {/* Akumulasi volume kontrak kayu batang perbatang */}
+      <div className="rounded-xl p-3 text-xs" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
+        <div className="font-semibold uppercase tracking-wide mb-2" style={{color:'#7c3aed'}}>
+          Akumulasi Volume Kayu Batang Perbatang
+        </div>
+        <table className="w-full" style={{fontFamily:'monospace'}}>
+          <thead><tr style={{color:'var(--c-text3)'}}>
+            <th className="text-left font-normal"></th>
+            <th className="text-right font-normal">Meranti (m³)</th>
+            <th className="text-right font-normal">RC (m³)</th>
+          </tr></thead>
+          <tbody>
+            <tr><td style={{color:'var(--c-text2)'}}>Kontrak awal</td>
+              <td className="text-right">{fmtM3(awalM)}</td><td className="text-right">{fmtM3(awalR)}</td></tr>
+            <tr><td style={{color:'var(--c-text2)'}}>+ Perpanjangan ({rows.length})</td>
+              <td className="text-right" style={{color:'#0369a1'}}>{fmtM3(tambahM)}</td>
+              <td className="text-right" style={{color:'#0369a1'}}>{fmtM3(tambahR)}</td></tr>
+            <tr style={{borderTop:'1px solid var(--c-border)',fontWeight:700}}>
+              <td style={{color:'var(--c-text)'}}>Total kontrak</td>
+              <td className="text-right">{fmtM3(awalM + tambahM)}</td>
+              <td className="text-right">{fmtM3(awalR + tambahR)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       {!form && (
         <button onClick={() => setForm(emptyPerpanjangan())} className="btn btn-primary btn-sm">
           <Plus size={13}/> Tambah Perpanjangan
@@ -234,6 +266,21 @@ function PerpanjanganManager({ customerId, poId, onChanged }) {
             <div>
               <label className="label">Perpanjangan s/d</label>
               <input type="date" className="input" value={form.tgl_berakhir||''} onChange={e=>set('tgl_berakhir',e.target.value)}/>
+            </div>
+          </div>
+          <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'#7c3aed'}}>
+            Volume Kayu Batang Perbatang (tambahan)
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Tambahan Meranti (m³)</label>
+              <input className="input" type="number" step="0.0001" min="0" value={form.volume_meranti_m3 ?? ''}
+                onChange={e=>set('volume_meranti_m3',e.target.value)} placeholder="0"/>
+            </div>
+            <div>
+              <label className="label">Tambahan RC (m³)</label>
+              <input className="input" type="number" step="0.0001" min="0" value={form.volume_rc_m3 ?? ''}
+                onChange={e=>set('volume_rc_m3',e.target.value)} placeholder="0"/>
             </div>
           </div>
           <div>
@@ -270,10 +317,16 @@ function PerpanjanganManager({ customerId, poId, onChanged }) {
                         ? <span className="ml-2 badge" style={{background:'#fef3c7',color:'#b45309'}}>{sisa} hari lagi</span>
                         : <span className="ml-2 badge" style={{background:'#dcfce7',color:'#15803d'}}>{sisa} hari lagi</span>)}
                   </div>
+                  {(Number(r.volume_meranti_m3) > 0 || Number(r.volume_rc_m3) > 0) && (
+                    <div className="text-xs mt-1 font-mono" style={{color:'#7c3aed'}}>
+                      + Meranti {fmtM3(r.volume_meranti_m3)} m³ · + RC {fmtM3(r.volume_rc_m3)} m³
+                    </div>
+                  )}
                   {r.keterangan && <div className="text-xs mt-1" style={{color:'var(--c-text2)'}}>{r.keterangan}</div>}
                 </div>
                 <div className="flex gap-1 shrink-0">
-                  <button onClick={()=>setForm({ ...r, tgl_mulai: r.tgl_mulai?.slice(0,10)||'', tgl_berakhir: r.tgl_berakhir?.slice(0,10)||'' })}
+                  <button onClick={()=>setForm({ ...r, tgl_mulai: r.tgl_mulai?.slice(0,10)||'', tgl_berakhir: r.tgl_berakhir?.slice(0,10)||'',
+                                                   volume_meranti_m3: r.volume_meranti_m3 ?? '', volume_rc_m3: r.volume_rc_m3 ?? '' })}
                     className="btn btn-secondary btn-sm px-2"><Edit2 size={11}/></button>
                   <button onClick={()=>hapus(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={11}/></button>
                 </div>
@@ -289,7 +342,7 @@ function PerpanjanganManager({ customerId, poId, onChanged }) {
 // ── Form tambah/edit PO ───────────────────────────────────
 const emptyPO = () => ({ no_po_kontrak:'', volume_meranti_m3:'', volume_rc_m3:'', volume_stapel_meranti_m3:'', volume_stapel_rc_m3:'', harga_meranti_rp:'', harga_rc_rp:'', harga_ki_rp:'', tgl_mulai:'', tgl_berakhir:'', status:'Aktif', keterangan:'' })
 
-function POForm({ customerId, initial, onSaved, onClose }) {
+function POForm({ customerId, initial, onSaved, onClose, onRefresh }) {
   const [form, setForm]   = useState(initial ? {
     ...initial,
     volume_meranti_m3:        initial.volume_meranti_m3        ?? '',
@@ -397,7 +450,8 @@ function POForm({ customerId, initial, onSaved, onClose }) {
           <div className="text-xs font-semibold uppercase tracking-wide mb-2" style={{color:'#0369a1'}}>
             Perpanjangan Kontrak
           </div>
-          <PerpanjanganManager customerId={customerId} poId={initial.id} />
+          <PerpanjanganManager customerId={customerId} poId={initial.id} onChanged={onRefresh}
+            awalMeranti={form.volume_meranti_m3} awalRc={form.volume_rc_m3} />
         </div>
       ) : (
         <div className="pt-3 mt-1 text-xs italic" style={{borderTop:'1px dashed var(--c-border)', color:'var(--c-text3)'}}>
@@ -657,6 +711,7 @@ function RekapPO({ customerId, canCreate, canEdit }) {
           initial={formPO.id ? formPO : null}
           onSaved={() => { setFormPO(null); load() }}
           onClose={() => setFormPO(null)}
+          onRefresh={load}
         />
       )}
 
@@ -731,7 +786,11 @@ function RekapPO({ customerId, canCreate, canEdit }) {
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.batang}</td>
                     {/* Meranti */}
                     <td style={{padding:'6px 10px',textAlign:'right',color:'#7c3aed',fontFamily:'monospace',fontWeight:600}}>{fmtV(vm)}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{km ? fmtV(km) : '-'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
+                      title={po.tambah_meranti ? `awal ${fmtV(po.volume_kontrak_meranti_awal)} + perpanjangan ${fmtV(po.tambah_meranti)}` : undefined}>
+                      {km ? fmtV(km) : '-'}
+                      {po.tambah_meranti > 0 && <div style={{fontSize:10,color:'#0369a1'}}>+{fmtV(po.tambah_meranti)} perpanjangan</div>}
+                    </td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sm!=null&&sm<0 ? '#dc2626' : 'var(--c-text)'}}>
                       {sm != null ? fmtV(sm) : '-'}
                       {km > 0 && <Bar pct={po.pct_meranti} warn={wm}/>}
@@ -739,7 +798,11 @@ function RekapPO({ customerId, canCreate, canEdit }) {
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wm} pct={selesai ? null : po.pct_meranti}/></td>
                     {/* RC */}
                     <td style={{padding:'6px 10px',textAlign:'right',color:'#0891b2',fontFamily:'monospace',fontWeight:600}}>{fmtV(vr)}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{kr ? fmtV(kr) : '-'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
+                      title={po.tambah_rc ? `awal ${fmtV(po.volume_kontrak_rc_awal)} + perpanjangan ${fmtV(po.tambah_rc)}` : undefined}>
+                      {kr ? fmtV(kr) : '-'}
+                      {po.tambah_rc > 0 && <div style={{fontSize:10,color:'#0369a1'}}>+{fmtV(po.tambah_rc)} perpanjangan</div>}
+                    </td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sr!=null&&sr<0 ? '#dc2626' : 'var(--c-text)'}}>
                       {sr != null ? fmtV(sr) : '-'}
                       {kr > 0 && <Bar pct={po.pct_rc} warn={wr}/>}
@@ -764,7 +827,7 @@ function RekapPO({ customerId, canCreate, canEdit }) {
                     {canEdit && (
                       <td style={{padding:'6px 10px',textAlign:'center'}}>
                         <div className="flex items-center justify-center gap-1">
-                          <button onClick={()=>setFormPO({...po, volume_meranti_m3: po.volume_kontrak_meranti ?? '', volume_rc_m3: po.volume_kontrak_rc ?? '', volume_stapel_meranti_m3: po.volume_kontrak_stapel_meranti ?? '', volume_stapel_rc_m3: po.volume_kontrak_stapel_rc ?? '', harga_meranti_rp: po.harga_meranti_rp || '', harga_rc_rp: po.harga_rc_rp || '', harga_ki_rp: po.harga_ki_rp || ''})} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={11}/></button>
+                          <button onClick={()=>setFormPO({...po, volume_meranti_m3: po.volume_kontrak_meranti_awal ?? '', volume_rc_m3: po.volume_kontrak_rc_awal ?? '', volume_stapel_meranti_m3: po.volume_kontrak_stapel_meranti ?? '', volume_stapel_rc_m3: po.volume_kontrak_stapel_rc ?? '', harga_meranti_rp: po.harga_meranti_rp || '', harga_rc_rp: po.harga_rc_rp || '', harga_ki_rp: po.harga_ki_rp || ''})} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={11}/></button>
                           <button onClick={()=>handleDelete(po)} className="btn btn-danger btn-sm px-1.5"><Trash2 size={11}/></button>
                         </div>
                       </td>
