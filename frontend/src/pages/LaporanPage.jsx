@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, FileText, ClipboardList, Receipt, Mail, BarChart2, Layers, Target, FileBarChart, Wallet } from 'lucide-react'
+import { Download, FileText, ClipboardList, Receipt, Mail, BarChart2, Layers, Target, FileBarChart, Wallet, CalendarDays } from 'lucide-react'
 /* 10 laporan dikelompokkan menurut PERUNTUKANNYA, bukan urutan pembuatan:
    - wajib   : dokumen yang dikirim/dilaporkan ke instansi
    - internal: rekap untuk kebutuhan manajemen sendiri
@@ -14,6 +14,7 @@ import { TabKirimEmail } from './laporan/TabKirimEmail'
 import { TabSIPASHUT } from './laporan/TabSipashut'
 import { TabStapelMeter } from './laporan/TabStapelMeter'
 import { TabSasaranMutu } from './laporan/TabSasaranMutu'
+import { TabHarian } from './laporan/TabHarian'
 
 const TAB_GROUPS = [
   { id:'wajib', title:'Wajib Pemerintah',
@@ -31,6 +32,7 @@ const TAB_GROUPS = [
       { id:'nominal',       label:'Nominal Penjualan', icon: Wallet,      desc:'Nilai rupiah penjualan' },
       { id:'rekap_bulanan', label:'Rekap Bulanan',     icon: FileBarChart,desc:'Penjualan & stok, 11 sheet' },
       { id:'sasaran_mutu',  label:'Sasaran Mutu',      icon: Target,      desc:'Capaian target mutu' },
+      { id:'harian',        label:'Kegiatan Harian',   icon: CalendarDays,desc:'Produksi per hari + catatan lapangan' },
     ]},
   { id:'lain', title:'Lainnya',
     desc:'Penunjang & pengiriman dokumen',
@@ -99,6 +101,7 @@ export default function LaporanPage() {
       {tab === 'sasaran_mutu' && <TabSasaranMutu />}
       {tab === 'email'        && <TabKirimEmail />}
       {tab === 'stapel'       && <TabStapelMeter />}
+      {tab === 'harian'       && <TabHarian />}
     </div>
   )
 }

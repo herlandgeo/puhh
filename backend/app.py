@@ -64,6 +64,7 @@ from routes.dashboard import bp_dashboard
 from routes.lhp       import bp_lhp
 from routes.penjualan import bp_penjualan
 from routes.laporan   import bp_laporan
+from routes.laporan_harian import bp_laporan_harian
 from routes.master    import bp_master
 from routes.qr        import bp_qr
 from routes.pengukuran import bp_pengukuran
@@ -79,18 +80,22 @@ from routes.stapel_meter  import bp_stapel
 from routes.penarikan     import bp_penarikan
 from routes.industri      import bp_industri
 from routes.mobile        import bp_mobile
+from routes.preview       import bp_preview
 
 for bp in [bp_auth, bp_dashboard, bp_lhp, bp_penjualan,
-           bp_laporan, bp_master, bp_qr, bp_pengukuran, bp_lhc, bp_customer,
+           bp_laporan, bp_laporan_harian, bp_master, bp_qr, bp_pengukuran, bp_lhc, bp_customer,
            bp_bucking, bp_email, bp_template, bp_audit, bp_admin, bp_gis,
-           bp_stapel, bp_penarikan, bp_industri, bp_mobile]:
+           bp_stapel, bp_penarikan, bp_industri, bp_mobile, bp_preview]:
     app.register_blueprint(bp)
 
 # ── Guard role 'industri' ──────────────────────────────────
 # Akun industri scoped: HANYA boleh /api/industri/* + auth + health/version.
 # Banyak endpoint internal hanya @jwt_required() tanpa role_required, jadi tanpa
 # guard ini industri bisa baca data internal. Blokir terpusat di sini.
-_INDUSTRI_ALLOWED = ("/api/industri", "/api/auth", "/api/health", "/api/version")
+# /api/preview hanya membungkus endpoint lain: permintaan ke endpoint sasaran
+# melewati guard ini lagi, jadi industri tetap tak bisa menembus data internal.
+_INDUSTRI_ALLOWED = ("/api/industri", "/api/auth", "/api/health", "/api/version",
+                     "/api/preview")
 
 @app.before_request
 def _guard_industri():
