@@ -3,12 +3,13 @@ import {
   Upload, Download, Search, Trash2, RefreshCw, FileText,
   TreePine, BarChart2, CheckCircle2, XCircle, ChevronLeft,
   ChevronRight, X, LayoutGrid, List, AlertCircle, TrendingUp,
-  Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers
+  Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers, MapPin
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
+import TombolPratinjau from '../components/TombolPratinjau'
 
 // ── Format helpers ────────────────────────────────────────
 const fmt  = (n, d=0) => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
@@ -1628,11 +1629,12 @@ export default function PengukuranPage() {
   const [pages, setPages]     = useState(1)
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
-  const [filters, setFilters] = useState({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
+  const [filters, setFilters] = useState({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
   const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')
-  const [opts, setOpts]             = useState({ blok: [], kontraktor: [], tahun: [] })
+  const [opts, setOpts]             = useState({ blok: [], kontraktor: [], tahun: [], tpn: [] })
+  const [setTpnRow, setSetTpnRow]   = useState(null)   // baris yang sedang diatur TPn-nya
 
   useEffect(() => {
     api.get('/pengukuran/options').then(r => setOpts(r.data)).catch(() => {})
@@ -1680,6 +1682,10 @@ export default function PengukuranPage() {
     await api.delete(`/pengukuran/${id}`)
     fetchData()
   }
+
+  // querystring dari filter aktif - dipakai tombol unduh maupun pratinjau
+  const qsFilter = (f) => new URLSearchParams(
+    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
 
   const handleExport = async () => {
     try {
@@ -1809,6 +1815,17 @@ export default function PengukuranPage() {
                 <option value="">Semua Kontraktor</option>
                 {opts.kontraktor.map(k => <option key={k} value={k}>{k}</option>)}
               </select>
+              <select className="input w-auto max-w-[200px]" value={filters.tpn}
+                title="TPn tempat kayu dikumpulkan (master TPn)"
+                onChange={e => { setFilters(f=>({...f,tpn:e.target.value})); setPage(1) }}>
+                <option value="">Semua TPn</option>
+                <option value="-">TPn belum diisi</option>
+                {(opts.tpn || []).map(t => (
+                  <option key={t.kode_tpn} value={t.kode_tpn}>
+                    {t.kode_tpn}{t.nama_tpn ? ` — ${t.nama_tpn}` : ''}
+                  </option>
+                ))}
+              </select>
               <select className="input w-auto" value={filters.per_page}
                 onChange={e => { setFilters(f=>({...f,per_page:+e.target.value})); setPage(1) }}>
                 {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
@@ -1896,9 +1913,8 @@ export default function PengukuranPage() {
                 {loading ? 'Memuat…' : `${fmt(total)} data`}
               </span>
               <div className="flex items-center gap-3">
-                <button onClick={handleExport} className="btn btn-secondary btn-sm">
-                  <Download size={13}/> Export Excel
-                </button>
+                <TombolPratinjau
+                  target={() => `/api/pengukuran/export?${qsFilter(filters)}`}/>
                 <span className="text-xs" style={{ color:'var(--c-text3)' }}>Hal {page}/{pages}</span>
               </div>
             </div>
@@ -1911,6 +1927,7 @@ export default function PengukuranPage() {
                     <th>Tgl Ukur</th>
                     <th>Blok RKT</th>
                     <th>Petak</th>
+                    <th>TPn</th>
                     <th>Jenis</th>
                     <th>Kelompok</th>
                     <th>ID Barcode</th>
@@ -1930,12 +1947,12 @@ export default function PengukuranPage() {
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan={hasRole('operator')?19:18} className="text-center py-12">
+                    <tr><td colSpan={hasRole('operator')?20:19} className="text-center py-12">
                       <RefreshCw size={22} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
                       <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat data…</div>
                     </td></tr>
                   ) : data.length === 0 ? (
-                    <tr><td colSpan={hasRole('operator')?19:18} className="text-center py-14">
+                    <tr><td colSpan={hasRole('operator')?20:19} className="text-center py-14">
                       <TreePine size={36} className="mx-auto mb-3" style={{ color:'var(--c-text3)' }}/>
                       <div className="font-semibold text-sm mb-1" style={{ color:'var(--c-text2)' }}>Belum ada data pengukuran</div>
                       <div className="text-xs mb-4" style={{ color:'var(--c-text3)' }}>Upload file CSV untuk mulai menambah data</div>
@@ -1950,9 +1967,14 @@ export default function PengukuranPage() {
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{row.id_kayu}</td>
                       <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_pengukuran || '-'}</td>
                       <td className="text-xs" style={{ color:'var(--c-text2)' }}>
-                        {(row.kode_blok||'').replace('THPB-KUKAR-','').replace('TPTJ-KUKAR-','')}
+                        {(row.kode_blok||'')}
                       </td>
                       <td className="font-mono">{row.petak}</td>
+                      <td className="text-xs">
+                        {row.kode_tpn
+                          ? <span className="badge badge-teal">{row.kode_tpn}</span>
+                          : <span style={{ color:'var(--c-text3)' }}>-</span>}
+                      </td>
                       <td className="font-medium text-xs">{row.jenis}</td>
                       <td><BadgeKelompok val={row.kelompok_jenis}/></td>
                       <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_barcode||'-'}</td>
@@ -1969,9 +1991,15 @@ export default function PengukuranPage() {
                       <td className="text-xs" style={{ color:'var(--c-text2)' }}>{row.keterangan||'-'}</td>
                       {hasRole('operator') && (
                         <td className="ctr">
-                          <button onClick={() => doDelete(row.id)} className="btn btn-danger btn-sm px-2">
-                            <Trash2 size={12}/>
-                          </button>
+                          <div className="flex items-center justify-center gap-1">
+                            <button onClick={() => setSetTpnRow(row)} title="Setel TPn"
+                              className="btn btn-secondary btn-sm px-2">
+                              <MapPin size={12}/>
+                            </button>
+                            <button onClick={() => doDelete(row.id)} className="btn btn-danger btn-sm px-2">
+                              <Trash2 size={12}/>
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -1979,6 +2007,12 @@ export default function PengukuranPage() {
                 </tbody>
               </table>
             </div>
+
+            {setTpnRow && (
+              <ModalSetTpn row={setTpnRow} daftar={opts.tpn || []}
+                onClose={() => setSetTpnRow(null)}
+                onSaved={() => { setSetTpnRow(null); load(page) }}/>
+            )}
 
             {/* Pagination */}
             {pages > 1 && (
@@ -1995,6 +2029,61 @@ export default function PengukuranPage() {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+
+/** Setel TPn satu baris pengukuran; pilihannya dari master TPn. */
+function ModalSetTpn({ row, daftar, onClose, onSaved }) {
+  const [kode, setKode] = useState(row.kode_tpn || '')
+  const [simpan, setSimpan] = useState(false)
+
+  async function kirim() {
+    setSimpan(true)
+    try {
+      await api.put('/pengukuran/set-tpn', { ids: [row.id], kode_tpn: kode })
+      toast.success(kode ? `TPn diisi ${kode}` : 'TPn dikosongkan')
+      onSaved()
+    } catch { /* pesan dari api.js */ } finally { setSimpan(false) }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background:'#0b1220cc' }}
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="card w-full max-w-md">
+        <div className="px-5 py-3 flex items-center justify-between"
+          style={{ borderBottom:'1px solid var(--c-border)' }}>
+          <b className="font-display text-sm">SETEL TPn</b>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={13}/></button>
+        </div>
+        <div className="p-5 space-y-3">
+          <div className="text-xs" style={{ color:'var(--c-text2)' }}>
+            Batang <b>{row.id_kayu}</b> · {row.kode_blok} / {row.petak}
+          </div>
+          <div>
+            <label className="label">TPn</label>
+            <select className="input" value={kode} onChange={e => setKode(e.target.value)}>
+              <option value="">- Tanpa TPn -</option>
+              {daftar.map(t => (
+                <option key={t.kode_tpn} value={t.kode_tpn}>
+                  {t.kode_tpn}{t.nama_tpn ? ` — ${t.nama_tpn}` : ''}
+                </option>
+              ))}
+            </select>
+            {!daftar.length && (
+              <div className="text-xs mt-1" style={{ color:'var(--c-warn, #b45309)' }}>
+                Master TPn masih kosong — isi dulu lewat Master &gt; TPn.
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="px-5 py-3 flex justify-end gap-2" style={{ borderTop:'1px solid var(--c-border)' }}>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>Batal</button>
+          <button className="btn btn-primary btn-sm" onClick={kirim} disabled={simpan}>Simpan</button>
+        </div>
+      </div>
     </div>
   )
 }

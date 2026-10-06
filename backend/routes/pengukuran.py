@@ -21,8 +21,9 @@ COLUMNS = [
     # (key_internal,        label_excel,          contoh_1,              contoh_2)
     ("id_batang",           "ID Batang",           "BTG-2025-001",        "BTG-2025-002"),
     ("tanggal_pengukuran",  "Tanggal Pengukuran",  "2025-01-15",          "2025-01-15"),
-    ("blok_rkt",            "Blok RKT",            "THPB-KUKAR-RKT-2025","THPB-KUKAR-RKT-2025"),
+    ("blok_rkt",            "Blok RKT",            "THPB-KUKAR-RKT 2026","THPB-KUKAR-RKT 2026"),
     ("petak",               "Petak",               "001",                 "002"),
+    ("kode_tpn",            "TPn",                 "TPN-001",             ""),
     ("jenis",               "Jenis",               "Meranti Merah",       "Bangkirai"),
     ("id_barcode",          "ID Barcode",          "BC-001",              "BC-002"),
     ("no_pohon",            "Nomor Pohon",         "101",                 "201"),
@@ -63,6 +64,8 @@ ALIAS = {
     "gr":"gr","gr (m³)":"gr","gr m3":"gr","gr m³":"gr",
     "persen gr":"pct_gr","persen gr (%)":"pct_gr","% gr":"pct_gr","pct gr":"pct_gr","pct_gr":"pct_gr",
     "volume gr":"vol_gr","volume gr (m³)":"vol_gr","vol gr":"vol_gr","vol gr m3":"vol_gr","vol_gr":"vol_gr",
+    "tpn":"kode_tpn","kode tpn":"kode_tpn","kode_tpn":"kode_tpn","tempat pengumpulan":"kode_tpn",
+    "tpn (kode)":"kode_tpn","nama tpn":"kode_tpn",
 }
 
 def norm_key(raw):
@@ -108,11 +111,19 @@ def kel_diameter(d):
     except: return "-"
 
 def hitung_vol(panjang, d_rata):
+    """Volume kayu bulat rumus SNI (Brereton): V = 0,7854 × D² × P / 10.000.
+
+    D = diameter rata-rata (cm), P = panjang (m), hasil m³ dibulatkan 2 desimal
+    secara setengah-ke-atas (sama dengan ROUND di Excel). round() bawaan Python
+    tidak dipakai karena membulatkan ke bilangan genap (mis. 0,125 -> 0,12).
+    """
+    from decimal import Decimal, ROUND_HALF_UP
     try:
         d = math.floor(float(d_rata) * 100) / 100  # rounddown 2 desimal sesuai ketentuan
-        r = (d / 100) / 2
-        return round(math.pi * r * r * float(panjang), 4)
-    except: return 0.0
+        v = Decimal("0.7854") * Decimal(str(d)) ** 2 * Decimal(str(float(panjang))) / Decimal(10000)
+        return float(v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    except Exception:
+        return 0.0
 
 def parse_tgl(s):
     if s is None or s == "": return None
@@ -175,13 +186,13 @@ def download_template():
             bottom=Side(style="medium",color="0D7A6E"),
         )
 
-        OPSIONAL = {"volume","keterangan","kontraktor","gr","pct_gr","vol_gr"}
+        OPSIONAL = {"volume","keterangan","kontraktor","gr","pct_gr","vol_gr","kode_tpn"}
 
         # ── Baris 1: Judul ──
         ws.merge_cells("A1:Q1")
         c = ws["A1"]
         c.value = "TEMPLATE DATA PENGUKURAN - PT. ITCI Kartika Utama"
-        c.font  = Font(name="DIN Light", bold=True, size=13, color="0D7A6E")
+        c.font  = Font(name="DIN Light", bold=True, size=12, color="0D7A6E")
         c.alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[1].height = 28
 
@@ -253,7 +264,7 @@ def download_template():
             ("Kolom Wajib Diisi (latar HIJAU):", True, "0D7A6E"),
             ("• ID Batang       - Kode unik batang, contoh: BTG-2025-001","",""),
             ("• Tanggal Pengukuran - Format: YYYY-MM-DD, contoh: 2025-01-15","",""),
-            ("• Blok RKT        - Kode blok, contoh: THPB-KUKAR-RKT-2025","",""),
+            ("• Blok RKT        - Tulis sama persis dengan Master Blok RKT, mis. THPB-KUKAR-RKT 2026","",""),
             ("• Petak           - Nomor petak, contoh: 001","",""),
             ("• Jenis           - Nama jenis kayu, contoh: Meranti Merah","",""),
             ("• Nomor Pohon     - Nomor urut pohon","",""),
@@ -264,7 +275,7 @@ def download_template():
             ("","",""),
             ("Kolom Opsional (latar KUNING):", True, "92400E"),
             ("• ID Barcode      - Nomor barcode/QR, boleh dikosongkan","",""),
-            ("• Volume (m³)     - Jika dikosongkan, dihitung OTOMATIS dari rumus V=¼πD²L","",""),
+            ("• Volume (m³)     - Jika dikosongkan, dihitung OTOMATIS rumus SNI: V = 0,7854 × D² × P / 10.000 (D cm, P m), dibulatkan 2 desimal","",""),
             ("• Keterangan      - Catatan tambahan, boleh dikosongkan","",""),
             ("• Kontraktor      - Nama kontraktor pelaksana pengukuran, boleh dikosongkan","",""),
             ("• GR (m³)        - Nilai Gross Reduction dalam m³, boleh dikosongkan","",""),
@@ -386,12 +397,20 @@ def upload_csv():
             "tip": "Pastikan menggunakan template yang didownload dari sistem"
         }), 400
 
+    # Baris dengan ID Barcode yang tidak ada di LHC ditampung terpisah:
+    # keberadaannya membatalkan SELURUH upload (lihat pemeriksaan di bawah).
+    rows_bc_err = []
+
     # ── Pre-load set id_barcode dari t_lhc untuk validasi ──
-    lhc_barcodes = {
-        r["id_barcode"].strip()
-        for r in query("SELECT id_barcode FROM t_lhc WHERE id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''")
-        if r.get("id_barcode")
-    }
+    lhc_pohon = {}          # barcode -> (petak, no_pohon, jenis) dari LHC
+    for r in query("""
+            SELECT TRIM(id_barcode) AS bc, TRIM(COALESCE(id_petak,'')) AS petak,
+                   COALESCE(no_pohon::text,'') AS no_pohon,
+                   TRIM(COALESCE(jenis,'')) AS jenis
+            FROM t_lhc
+            WHERE id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''"""):
+        lhc_pohon.setdefault(r["bc"], (r["petak"], r["no_pohon"], r["jenis"]))
+    lhc_barcodes = set(lhc_pohon)
 
     # ── Proses tiap baris ──
     rows_ok  = []
@@ -455,11 +474,59 @@ def upload_csv():
         if get("tanggal_pengukuran") and not tgl:
             errs.append(f"Tanggal format salah ({get('tanggal_pengukuran')!r}), gunakan YYYY-MM-DD")
 
-        # Validasi id_barcode harus ada di t_lhc (strip suffix .NN)
+        # Validasi id_barcode harus ada di t_lhc (suffix .NN potongan bucking
+        # dilepas dulu). Barcode kosong atau asing = data pengukuran tanpa induk
+        # di LHC, jadi tidak boleh masuk sama sekali.
         bc_raw  = get("id_barcode").strip()
         bc_base = re.sub(r'\.\d+$', '', bc_raw) if bc_raw else ""
-        if bc_raw and bc_base not in lhc_barcodes:
-            errs.append(f"ID Barcode '{bc_raw}' tidak terdaftar di LHC")
+        if not bc_raw:
+            pesan_bc = "ID Barcode kosong"
+        elif bc_base not in lhc_barcodes:
+            pesan_bc = f"ID Barcode '{bc_raw}' tidak terdaftar di LHC"
+        else:
+            pesan_bc = None
+        if pesan_bc:
+            errs.append(pesan_bc)
+            rows_bc_err.append({"baris": i,
+                                "id_batang": get("id_batang") or "?",
+                                "id_barcode": bc_raw or "(kosong)",
+                                "error": pesan_bc})
+        else:
+            # Cocokkan isian baris dengan pohon yang sama di LHC.
+            l_petak, l_pohon, l_jenis = lhc_pohon[bc_base]
+            beda = []
+
+            # Petak: boleh lebih rinci karena anak petak (LHC "C34" vs "C34B"),
+            # asalkan awalannya sama. Beda awalan = pohon lain.
+            p_petak = (get("petak") or "").strip()
+            if p_petak and l_petak:
+                a, b = p_petak.upper(), l_petak.upper()
+                if a != b and not a.startswith(b):
+                    beda.append(f"Petak '{p_petak}' tidak cocok dengan petak LHC '{l_petak}'")
+
+            # Nomor pohon: dibandingkan sebagai angka bila keduanya angka
+            p_pohon = (get("no_pohon") or "").strip()
+            if p_pohon and l_pohon:
+                sama = p_pohon == l_pohon
+                if not sama:
+                    try:
+                        sama = int(float(p_pohon)) == int(float(l_pohon))
+                    except (TypeError, ValueError):
+                        sama = False
+                if not sama:
+                    beda.append(f"No. Pohon '{p_pohon}' tidak cocok dengan LHC '{l_pohon}'")
+
+            # Jenis kayu: huruf besar/kecil & spasi diabaikan
+            p_jenis = (get("jenis") or "").strip()
+            if p_jenis and l_jenis and p_jenis.upper() != l_jenis.upper():
+                beda.append(f"Jenis '{p_jenis}' tidak cocok dengan LHC '{l_jenis}'")
+
+            if beda:
+                errs.extend(beda)
+                rows_bc_err.append({"baris": i,
+                                    "id_batang": get("id_batang") or "?",
+                                    "id_barcode": bc_raw,
+                                    "error": "; ".join(beda)})
 
         if errs:
             rows_err.append({"baris":i, "id_batang":get("id_batang") or "?", "error":errs})
@@ -467,7 +534,7 @@ def upload_csv():
 
         # Volume auto
         vol_raw = get("volume")
-        try:   volume = round(float(vol_raw.replace(",",".")),4) if vol_raw else hitung_vol(panjang, d_rata)
+        try:   volume = round(float(vol_raw.replace(",",".")), 2) if vol_raw else hitung_vol(panjang, d_rata)
         except: volume = hitung_vol(panjang, d_rata)
 
         # GR fields (opsional)
@@ -484,7 +551,7 @@ def upload_csv():
         vol_gr_raw = parse_opt_gr("vol_gr")
         # Auto-hitung vol_gr dari volume × pct_gr / 100 jika tidak diisi
         vol_gr_val = vol_gr_raw if vol_gr_raw is not None else (
-            round(volume * pct_gr_val / 100, 4) if pct_gr_val is not None and volume else None
+            round(volume * pct_gr_val / 100, 2) if pct_gr_val is not None and volume else None
         )
 
         jenis = get("jenis")
@@ -505,10 +572,54 @@ def upload_csv():
             "kelompok_diameter":   kel_diameter(d_rata),
             "keterangan":          get("keterangan") or None,
             "kontraktor":          get("kontraktor") or detect_kontraktor(get("id_batang")),
+            "kode_tpn":            (get("kode_tpn") or "").strip() or None,
             "gr":                  gr_val,
             "pct_gr":              pct_gr_val,
             "vol_gr":              vol_gr_val,
         })
+
+    # ── TPn harus terdaftar di master ───────────────────────────────────
+    # Kolomnya boleh kosong, tapi kalau diisi harus cocok dengan m_tpn — baik
+    # kodenya maupun namanya — supaya TPn di pengukuran bisa dipakai lintas
+    # laporan tanpa ejaan bebas.
+    tpn_dipakai = {str(r.get("kode_tpn")).strip() for r in rows_ok if r.get("kode_tpn")}
+    if tpn_dipakai:
+        master = query("SELECT kode_tpn, nama_tpn FROM m_tpn")
+        peta = {}
+        for m in master:
+            peta[str(m["kode_tpn"]).strip().lower()] = m["kode_tpn"]
+            if m.get("nama_tpn"):
+                peta[str(m["nama_tpn"]).strip().lower()] = m["kode_tpn"]
+        asing = sorted({t for t in tpn_dipakai if t.lower() not in peta})
+        if asing:
+            return jsonify({
+                "error": f"TPn tidak terdaftar di master: {', '.join(asing[:10])}"
+                         + (f" (+{len(asing)-10} lainnya)" if len(asing) > 10 else ""),
+                "tip": "Tambahkan TPn lewat Master > TPn, atau kosongkan kolom TPn.",
+            }), 422
+        for r in rows_ok:
+            if r.get("kode_tpn"):
+                r["kode_tpn"] = peta[str(r["kode_tpn"]).strip().lower()]
+
+    # ── ID Barcode asing = batalkan SELURUH upload ──────────────────────
+    # Data pengukuran harus bisa ditelusuri ke pohon di LHC. Satu baris pun
+    # yang barcode-nya tidak dikenal membuat berkas ditolak seluruhnya supaya
+    # tidak ada data separuh masuk yang sulit ditelusuri belakangan.
+    if rows_bc_err:
+        tak_dikenal = sorted({b["id_barcode"] for b in rows_bc_err
+                              if "tidak terdaftar" in b["error"] or b["id_barcode"] == "(kosong)"})
+        contoh = "; ".join(f"baris {b['baris']}: {b['error']}" for b in rows_bc_err[:3])
+        return jsonify({
+            "error": (f"Upload dibatalkan: {len(rows_bc_err)} baris tidak cocok dengan data LHC. "
+                      f"{contoh}{' …' if len(rows_bc_err) > 3 else ''}. "
+                      "Tidak ada data yang disimpan."),
+            "tip": ("Data pengukuran harus merujuk pohon yang sama di LHC: ID Barcode terdaftar, "
+                    "petak sama (anak petak seperti 'C34B' untuk LHC 'C34' tetap dianggap cocok), "
+                    "nomor pohon dan jenis sama."),
+            "total_error": len(rows_bc_err),
+            "detail_error": rows_bc_err[:20],
+            "barcode_tidak_dikenal": tak_dikenal[:50],
+        }), 422
 
     if not rows_ok:
         return jsonify({
@@ -527,8 +638,8 @@ def upload_csv():
                    jenis, kelompok_jenis, no_pohon, panjang_m,
                    diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
                    volume_m3, kelompok_diameter, keterangan, kontraktor,
-                   gr, pct_gr, vol_gr)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   gr, pct_gr, vol_gr, kode_tpn)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (id_kayu) DO NOTHING
             """, (
                 r["id_kayu"], r["id_barcode"], r["tanggal_pengukuran"],
@@ -536,7 +647,7 @@ def upload_csv():
                 r["no_pohon"], r["panjang_m"], r["diameter_pangkal_cm"],
                 r["diameter_ujung_cm"], r["diameter_rata_cm"], r["volume_m3"],
                 r["kelompok_diameter"], r["keterangan"], r["kontraktor"],
-                r["gr"], r["pct_gr"], r["vol_gr"]
+                r["gr"], r["pct_gr"], r["vol_gr"], r.get("kode_tpn")
             ))
             inserted += 1
         except Exception as e:
@@ -582,6 +693,11 @@ def list_pengukuran():
     if kelompok:   wheres.append("kelompok_jenis=%s");                     params.append(kelompok)
     if kel_d:      wheres.append("kelompok_diameter=%s");                  params.append(kel_d)
     if kontraktor: wheres.append("COALESCE(TRIM(kontraktor),'')=%s");      params.append(kontraktor)
+    tpn = request.args.get("tpn", "")
+    if tpn == "-":                                   # "-" = belum ada TPn
+        wheres.append("COALESCE(TRIM(kode_tpn),'')=''")
+    elif tpn:
+        wheres.append("kode_tpn=%s");                                      params.append(tpn)
     if tgl_dari:   wheres.append("tanggal_pengukuran>=%s");                params.append(tgl_dari)
     if tgl_sampai: wheres.append("tanggal_pengukuran<=%s");                params.append(tgl_sampai)
     if belum_lhp:       wheres.append("COALESCE(status_lhp,'BELUM_LHP') <> 'SUDAH_LHP'")
@@ -608,10 +724,13 @@ def pengukuran_options():
     tahuns = query("""SELECT DISTINCT EXTRACT(YEAR FROM tanggal_pengukuran)::int AS tahun
                       FROM t_lhc_pengukuran WHERE tanggal_pengukuran IS NOT NULL
                       ORDER BY tahun DESC""")
+    tpn_master = query("""SELECT kode_tpn, nama_tpn, kode_blok, petak FROM m_tpn
+                          WHERE COALESCE(status,'Aktif')='Aktif' ORDER BY kode_tpn""")
     return jsonify({
         "blok":       [r["kode_blok"]   for r in bloks],
         "kontraktor": [r["kontraktor"]  for r in konts],
         "tahun":      [r["tahun"]       for r in tahuns],
+        "tpn":        tpn_master,
     })
 
 
@@ -630,6 +749,11 @@ def rekap_pengukuran():
     if kelompok:   wheres.append("kelompok_jenis=%s");                    params.append(kelompok)
     if kel_d:      wheres.append("kelompok_diameter=%s");                 params.append(kel_d)
     if kontraktor: wheres.append("COALESCE(TRIM(kontraktor),'')=%s");     params.append(kontraktor)
+    tpn = request.args.get("tpn", "")
+    if tpn == "-":                                   # "-" = belum ada TPn
+        wheres.append("COALESCE(TRIM(kode_tpn),'')=''")
+    elif tpn:
+        wheres.append("kode_tpn=%s");                                     params.append(tpn)
     if tgl_dari:   wheres.append("tanggal_pengukuran>=%s");               params.append(tgl_dari)
     if tgl_sampai: wheres.append("tanggal_pengukuran<=%s");               params.append(tgl_sampai)
     w = ("WHERE " + " AND ".join(wheres)) if wheres else ""
@@ -719,6 +843,30 @@ def delete_one(id_rec):
     audit_log("t_lhc_pengukuran", id_rec, "DELETE", dict(old), None, _uid())
     return jsonify({"ok":True})
 
+@bp_pengukuran.route("/set-tpn", methods=["PUT"])
+@jwt_required()
+@role_required("operator")
+def set_tpn():
+    """Setel TPn untuk beberapa baris pengukuran sekaligus.
+
+    `kode_tpn` kosong berarti menghapus TPn. Kode yang diisi harus ada di master
+    `m_tpn` supaya penulisannya seragam dengan laporan lain.
+    """
+    d = request.get_json() or {}
+    ids = [int(x) for x in (d.get("ids") or []) if str(x).strip().isdigit()]
+    kode = (d.get("kode_tpn") or "").strip() or None
+    if not ids:
+        return jsonify({"error": "Tidak ada baris yang dipilih"}), 400
+    if kode:
+        m = query("SELECT kode_tpn FROM m_tpn WHERE kode_tpn=%s", (kode,), one=True)
+        if not m:
+            return jsonify({"error": f"TPn '{kode}' tidak ada di master"}), 400
+    ph = ",".join(["%s"] * len(ids))
+    n = execute(f"UPDATE t_lhc_pengukuran SET kode_tpn=%s WHERE id IN ({ph})",
+                [kode] + ids)
+    return jsonify({"ok": True, "diubah": n, "kode_tpn": kode})
+
+
 @bp_pengukuran.route("/cari-bulk", methods=["POST"])
 @jwt_required()
 def cari_bulk():
@@ -794,6 +942,11 @@ def export_pengukuran():
     if kelompok:   wheres.append("kelompok_jenis=%s");                    params.append(kelompok)
     if kel_d:      wheres.append("kelompok_diameter=%s");                 params.append(kel_d)
     if kontraktor: wheres.append("COALESCE(TRIM(kontraktor),'')=%s");     params.append(kontraktor)
+    tpn = request.args.get("tpn", "")
+    if tpn == "-":                                   # "-" = belum ada TPn
+        wheres.append("COALESCE(TRIM(kode_tpn),'')=''")
+    elif tpn:
+        wheres.append("kode_tpn=%s");                                     params.append(tpn)
     if tgl_dari:   wheres.append("tanggal_pengukuran>=%s");               params.append(tgl_dari)
     if tgl_sampai: wheres.append("tanggal_pengukuran<=%s");               params.append(tgl_sampai)
     if search:
@@ -806,7 +959,7 @@ def export_pengukuran():
                no_pohon, jenis, kelompok_jenis,
                panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
                volume_m3, kelompok_diameter, gr, pct_gr, vol_gr,
-               kontraktor, keterangan
+               kontraktor, kode_tpn, keterangan
         FROM t_lhc_pengukuran {w}
         ORDER BY kode_blok, petak, tanggal_pengukuran, id_kayu
     """, params) or []
@@ -830,13 +983,14 @@ def export_pengukuran():
     if blok:       filter_parts.append(f"Blok: {blok}")
     if kelompok:   filter_parts.append(f"Kelompok: {kelompok}")
     if kontraktor: filter_parts.append(f"Kontraktor: {kontraktor}")
+    if tpn:        filter_parts.append("TPn: " + ("belum diisi" if tpn == "-" else tpn))
     info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
 
     ws.cell(row=1, column=1, value="DAFTAR KAYU BULAT PENGUKURAN").font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
     ws.cell(row=2, column=1, value="PT. ITCI KARTIKA UTAMA").font = Font(name="DIN Light", bold=True, size=10, color="1E3A5F")
     ws.cell(row=3, column=1, value=f"Dicetak: {datetime.date.today().strftime('%d-%m-%Y')}  |  Filter: {info_str}").font = Font(name="DIN Light", size=9, italic=True, color="666666")
     ws.cell(row=4, column=1, value=f"Total: {len(rows)} batang").font = Font(name="DIN Light", size=9, color="444444")
-    NCOL = 19
+    NCOL = 20
     for r in range(1, 5):
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=NCOL)
     ws.row_dimensions[1].height = 20
@@ -845,8 +999,9 @@ def export_pengukuran():
         ("No",            4),
         ("ID Batang",    16),
         ("Tgl Ukur",     12),
-        ("Blok RKT",     18),
+        ("Blok RKT",     26),
         ("Petak",         7),
+        ("TPn",          12),
         ("No Pohon",      8),
         ("Jenis",        18),
         ("Kelompok",     10),
@@ -870,14 +1025,20 @@ def export_pengukuran():
     ws.row_dimensions[5].height = 32
 
     for i, r in enumerate(rows, 1):
-        blok_val = (r.get("kode_blok") or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        # Blok RKT ditulis utuh, sama dengan tabel Rekapitulasi Per Blok RKT
+        # di layar (mis. "THPB-KUKAR-RKT 2026"), tidak dipangkas awalannya.
+        blok_val = r.get("kode_blok") or ""
         tgl = str(r.get("tanggal_pengukuran") or "")
+        # volume kayu bulat: 2 angka di belakang koma, termasuk data lama
+        def _v2(x):
+            return round(float(x), 2) if x is not None else None
         vals = [
             i,
             r.get("id_kayu") or "",
             tgl,
             blok_val,
             r.get("petak") or "",
+            r.get("kode_tpn") or "",
             r.get("no_pohon") or "",
             r.get("jenis") or "",
             r.get("kelompok_jenis") or "",
@@ -886,11 +1047,11 @@ def export_pengukuran():
             r.get("diameter_pangkal_cm"),
             r.get("diameter_ujung_cm"),
             r.get("diameter_rata_cm"),
-            r.get("volume_m3"),
+            _v2(r.get("volume_m3")),
             r.get("kelompok_diameter") or "",
             r.get("gr"),
             r.get("pct_gr"),
-            r.get("vol_gr"),
+            _v2(r.get("vol_gr")),
             r.get("keterangan") or "",
         ]
         rn = i + 5
@@ -898,17 +1059,15 @@ def export_pengukuran():
             cell = ws.cell(row=rn, column=ci, value=v)
             cell.border = thin
             cell.font   = Font(name="DIN Light", size=9)
-            if ci in (10, 11, 12, 13, 14, 16, 17, 18):
+            # TPn disisipkan sesudah Petak, jadi kolom angka mulai dari 11
+            if ci in (11, 12, 13, 14, 15, 17, 18, 19):
                 cell.alignment = RGT
-                if ci in (10, 11, 12, 13, 14, 16, 18):
-                    cell.number_format = '#,##0.00;-#,##0.00;"-"'
-                elif ci == 17:
-                    cell.number_format = '#,##0.00;-#,##0.00;"-"'
-            elif ci in (1, 6):
+                cell.number_format = '#,##0.00;-#,##0.00;"-"'
+            elif ci in (1, 7):
                 cell.alignment = CTR
             if ci == 2:
                 cell.font = Font(name="DIN Light", bold=True, color="0A7566", size=9)
-            if ci == 14:
+            if ci == 15:
                 cell.font = Font(name="DIN Light", bold=True, size=9)
 
     # Grand total
@@ -916,7 +1075,7 @@ def export_pengukuran():
     tr = len(rows) + 6
     tc = ws.cell(row=tr, column=1, value="TOTAL")
     tc.font = Font(name="DIN Light", bold=True, size=9)
-    tv = ws.cell(row=tr, column=14, value=round(tot_v, 4))
+    tv = ws.cell(row=tr, column=15, value=round(tot_v, 4))
     tv.font = Font(name="DIN Light", bold=True, size=9)
     tv.number_format = '#,##0.00;-#,##0.00;"-"'
     tv.alignment = RGT
@@ -1163,7 +1322,7 @@ def lookup_buku_ukur():
         base_id = re.sub(r'\.\d+$', '', raw_id)
         row = query("""
             SELECT id_kayu, id_barcode, jenis, kelompok_jenis, kode_blok, petak,
-                   ROUND(volume_m3::numeric,4) AS volume_m3,
+                   ROUND(volume_m3::numeric, 2) AS volume_m3,
                    ROUND(diameter_rata_cm::numeric,2) AS diameter_rata_cm,
                    panjang_m, status_lhp, tanggal_pengukuran, kontraktor
             FROM t_lhc_pengukuran

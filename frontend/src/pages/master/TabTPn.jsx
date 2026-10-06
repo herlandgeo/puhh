@@ -2,7 +2,7 @@
  * Master TPn.
  */
 import { useState, useEffect } from 'react'
-import { Plus, Edit2, Trash2, Save, Info } from 'lucide-react'
+import { Plus, Edit2, Trash2, Save, Info, Download, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useAuth } from '../../hooks/useAuth.jsx'
@@ -39,6 +39,28 @@ export function TabTPn() {
   }
   const blank = () => ({ kode_tpn:'', nama_tpn:'', kode_blok:'', petak:'', lokasi:'', koordinat:'', kapasitas_m3:'', no_hp_petugas:'' })
 
+  const unduhTemplate = async () => {
+    try {
+      const res = await api.get('/master/tpn/template', { responseType:'blob' })
+      const url = URL.createObjectURL(new Blob([res.data]))
+      const a = document.createElement('a')
+      a.href = url; a.download = 'PUHH_Template_TPn.xlsx'; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengunduh template') }
+  }
+
+  const unggah = async (file) => {
+    if (!file) return
+    const fd = new FormData()
+    fd.append('file', file)
+    try {
+      const { data } = await api.post('/master/tpn/upload', fd)
+      toast.success(`TPn: ${data.baru} baru, ${data.diperbarui} diperbarui`)
+      if (data.galat?.length) toast.error(data.galat[0])
+      load()
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal mengunggah') }
+  }
+
   return (
     <div className="space-y-3">
       <div className="card p-3 text-xs flex items-start gap-2" style={{ background:'var(--c-surface2)', color:'var(--c-text2)' }}>
@@ -46,7 +68,15 @@ export function TabTPn() {
         <span>TPn = Tempat Penimbunan kayu (biasanya di petak, sebelum ke TPK). Master terpisah dari TPK.</span>
       </div>
       {hasRole('admin') && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <button onClick={unduhTemplate} className="btn btn-secondary btn-sm">
+            <Download size={13}/> Template
+          </button>
+          <label className="btn btn-secondary btn-sm cursor-pointer mb-0">
+            <Upload size={13}/> Upload Excel
+            <input type="file" accept=".xlsx" className="hidden"
+              onChange={e => { unggah(e.target.files?.[0]); e.target.value = '' }}/>
+          </label>
           <button onClick={()=>setForm(blank())} className="btn btn-primary btn-sm"><Plus size={13}/> Tambah TPn</button>
         </div>
       )}

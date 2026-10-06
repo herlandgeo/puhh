@@ -651,6 +651,125 @@ def edit_tpn(kode):
     execute(f"UPDATE m_tpn SET {','.join(sets)} WHERE kode_tpn=%s", vals)
     return jsonify({"ok":True})
 
+@bp_master.route("/tpn/template", methods=["GET"])
+@jwt_required()
+def template_tpn():
+    """Template Excel TPn — sederhana: kode, nama, blok, petak, lokasi."""
+    import io
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    NAVY = "1E3A5F"
+    thin = Side(style="thin", color="C0C0C0")
+    bd = Border(left=thin, right=thin, top=thin, bottom=thin)
+    wb = Workbook(); ws = wb.active; ws.title = "TPn"
+
+    ws["A1"] = "TEMPLATE MASTER TPn"
+    ws["A1"].font = Font(bold=True, size=12, color=NAVY, name="DIN Light")
+    ws["A2"] = ("Kode TPn dan Nama TPn wajib diisi; kolom lain boleh dikosongkan. "
+                "Kode yang sudah ada akan diperbarui, bukan digandakan.")
+    ws["A2"].font = Font(size=9, italic=True, color="666666", name="DIN Light")
+
+    headers = ["Kode TPn", "Nama TPn", "Blok RKT", "Petak", "Lokasi"]
+    HR = 4
+    for ci, h in enumerate(headers, 1):
+        c = ws.cell(row=HR, column=ci, value=h)
+        c.font = Font(bold=True, color="FFFFFF", size=10, name="DIN Light")
+        c.fill = PatternFill("solid", fgColor=NAVY)
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = bd
+    for ci, v in enumerate(["TPN-001", "TPn Km 12", "THPB-KUKAR-RKT 2026", "AAB42A",
+                            "Tepi jalan koridor Km 12"], 1):
+        c = ws.cell(row=HR + 1, column=ci, value=v)
+        c.font = Font(size=9, italic=True, color="999999", name="DIN Light")
+        c.border = bd
+    for col, w in zip("ABCDE", [14, 26, 24, 10, 34]):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = f"A{HR+1}"
+
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name="PUHH_Template_TPn.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp_master.route("/tpn/upload", methods=["POST"])
+@jwt_required()
+@permission_required("master_data")
+def upload_tpn():
+    """Tambah/perbarui master TPn dari Excel (baris contoh abu-abu diabaikan)."""
+    import io
+    from openpyxl import load_workbook
+
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "File tidak ditemukan"}), 400
+    try:
+        wb = load_workbook(io.BytesIO(f.read()), data_only=True)
+    except Exception as e:
+        return jsonify({"error": f"Gagal membaca Excel: {e}"}), 400
+    ws = wb.active
+
+    def kunci(v):
+        return str(v or "").strip().lower().replace(".", "").replace("  ", " ")
+
+    ALIAS = {"kode tpn": "kode_tpn", "kode_tpn": "kode_tpn", "kode": "kode_tpn",
+             "nama tpn": "nama_tpn", "nama_tpn": "nama_tpn", "nama": "nama_tpn",
+             "blok rkt": "kode_blok", "blok": "kode_blok", "kode blok": "kode_blok",
+             "petak": "petak", "lokasi": "lokasi", "koordinat": "koordinat",
+             "kapasitas (m3)": "kapasitas_m3", "kapasitas": "kapasitas_m3",
+             "no hp petugas": "no_hp_petugas", "no hp": "no_hp_petugas"}
+
+    peta, baris_header = {}, None
+    for ri, row in enumerate(ws.iter_rows(values_only=True), start=1):
+        kolom = {ALIAS.get(kunci(v)): i for i, v in enumerate(row) if ALIAS.get(kunci(v))}
+        if "kode_tpn" in kolom and "nama_tpn" in kolom:
+            peta, baris_header = kolom, ri
+            break
+    if not baris_header:
+        return jsonify({"error": "Header 'Kode TPn' dan 'Nama TPn' tidak ditemukan"}), 400
+
+    baru = diperbarui = dilewati = 0
+    galat = []
+    for ri, row in enumerate(ws.iter_rows(min_row=baris_header + 1, values_only=True),
+                             start=baris_header + 1):
+        ambil = lambda k: (str(row[peta[k]]).strip()
+                           if k in peta and peta[k] < len(row) and row[peta[k]] is not None
+                           else "")
+        kode, nama = ambil("kode_tpn"), ambil("nama_tpn")
+        if not kode and not nama:
+            continue
+        if kode.upper() == "TPN-001" and nama.lower().startswith("tpn km 12"):
+            dilewati += 1                       # baris contoh di template
+            continue
+        if not kode or not nama:
+            galat.append(f"Baris {ri}: kode dan nama TPn wajib diisi")
+            continue
+        nilai = {k: (ambil(k) or None) for k in
+                 ("kode_blok", "petak", "lokasi", "koordinat", "no_hp_petugas")}
+        kap = ambil("kapasitas_m3")
+        try:
+            nilai["kapasitas_m3"] = float(str(kap).replace(",", ".")) if kap else None
+        except ValueError:
+            nilai["kapasitas_m3"] = None
+        if query("SELECT 1 FROM m_tpn WHERE kode_tpn=%s", (kode,), one=True):
+            execute("""UPDATE m_tpn SET nama_tpn=%s, kode_blok=%s, petak=%s, lokasi=%s,
+                       koordinat=%s, kapasitas_m3=%s, no_hp_petugas=%s WHERE kode_tpn=%s""",
+                    (nama, nilai["kode_blok"], nilai["petak"], nilai["lokasi"],
+                     nilai["koordinat"], nilai["kapasitas_m3"], nilai["no_hp_petugas"], kode))
+            diperbarui += 1
+        else:
+            execute("""INSERT INTO m_tpn(kode_tpn,nama_tpn,kode_blok,petak,lokasi,
+                       koordinat,kapasitas_m3,no_hp_petugas)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (kode, nama, nilai["kode_blok"], nilai["petak"], nilai["lokasi"],
+                     nilai["koordinat"], nilai["kapasitas_m3"], nilai["no_hp_petugas"]))
+            baru += 1
+
+    return jsonify({"ok": True, "baru": baru, "diperbarui": diperbarui,
+                    "dilewati": dilewati, "galat": galat[:20]})
+
+
 @bp_master.route("/tpn/<kode>", methods=["DELETE"])
 @jwt_required()
 @permission_required("master_data")
