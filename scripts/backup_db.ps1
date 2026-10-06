@@ -86,5 +86,28 @@ try {
     Write-Log "PERINGATAN: salinan ke $cermin gagal - $($_.Exception.Message)"
 }
 
+# -- Cadangan riwayat kode ----------------------------------------------
+# git bundle berisi SELURUH riwayat commit dalam satu berkas. Berguna kalau
+# folder proyek hilang sebelum sempat didorong ke server kode.
+try {
+    $bundle = Join-Path $cermin ("sipuhh_kode_" + (Get-Date -Format "yyyyMMdd") + ".bundle")
+    Push-Location $repoRoot
+    git bundle create $bundle --all 2>&1 | Out-Null
+    $kode = $LASTEXITCODE
+    Pop-Location
+    if ($kode -eq 0) {
+        $mb = [math]::Round((Get-Item $bundle).Length / 1MB, 1)
+        Write-Log "bundle riwayat kode: $(Split-Path $bundle -Leaf) ($mb MB)"
+        Get-ChildItem $cermin -Filter "*.bundle" |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -Skip 3 |
+            ForEach-Object { Remove-Item $_.FullName -Force; Write-Log "rotasi bundle: hapus $($_.Name)" }
+    } else {
+        Write-Log "PERINGATAN: git bundle gagal (exit $kode)"
+    }
+} catch {
+    Write-Log "PERINGATAN: git bundle gagal - $($_.Exception.Message)"
+}
+
 Write-Log "SUKSES (exit 0)"
 exit 0
