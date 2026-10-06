@@ -74,7 +74,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
     masuk_lhp = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*) AS batang,
-               ROUND(SUM(l.volume_m3)::numeric,4) AS volume
+               ROUND(SUM(l.volume_m3)::numeric, 2) AS volume
         FROM t_lhp_batang l
         WHERE DATE_TRUNC('month', l.tanggal_lhp) = DATE_TRUNC('month', %s::date)
           {tpk_cond}
@@ -87,7 +87,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
     masuk_bck = query(f"""
         SELECT kelompok_jenis, kelas_diam,
                SUM(batang) AS batang,
-               ROUND(SUM(volume)::numeric, 4) AS volume
+               ROUND(SUM(volume)::numeric, 2) AS volume
         FROM (
             SELECT l.kelompok_jenis, ({_DIAM_BCK}) AS kelas_diam,
                    1           AS batang,
@@ -117,7 +117,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
     keluar_log = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*) AS batang,
-               ROUND(SUM(p.volume_jual)::numeric,4) AS volume
+               ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
         FROM t_penjualan p
         JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
         WHERE p.is_bucking = FALSE
@@ -130,7 +130,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
     keluar_bck = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_BCK}) AS kelas_diam,
                COUNT(*) AS batang,
-               ROUND(SUM(p.volume_jual)::numeric,4) AS volume
+               ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
         FROM t_penjualan p
         JOIN t_bucking b  ON b.id_potongan = p.id_kayu
         JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
@@ -144,7 +144,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
     saldo_log = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*) AS batang,
-               ROUND(SUM(l.volume_m3)::numeric,4) AS volume
+               ROUND(SUM(l.volume_m3)::numeric, 2) AS volume
         FROM t_lhp_batang l
         WHERE l.tanggal_lhp < %s::date
           {tpk_cond}
@@ -171,7 +171,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
     saldo_bck = query(f"""
         SELECT l.kelompok_jenis, ({_DIAM_BCK}) AS kelas_diam,
                COUNT(*) AS batang,
-               ROUND(SUM(b.volume_m3)::numeric,4) AS volume
+               ROUND(SUM(b.volume_m3)::numeric, 2) AS volume
         FROM t_bucking b
         JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
         WHERE b.tanggal_bucking < %s::date
@@ -205,7 +205,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
             if k in result:
                 result[k] = {
                     "batang": result[k]["batang"] + v["batang"],
-                    "volume": round(result[k]["volume"] + v["volume"], 4),
+                    "volume": round(result[k]["volume"] + v["volume"], 2),
                 }
             else:
                 result[k] = v
@@ -239,7 +239,7 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
                 k_b   = _get(d_keluar, kelompok, diam, "batang")
                 k_v   = _get(d_keluar, kelompok, diam, "volume")
                 sa2_b = sa_b + m_b - k_b
-                sa2_v = round(sa_v + m_v - k_v, 4)
+                sa2_v = round(sa_v + m_v - k_v, 2)
 
             baris.append({
                 "kelas_diam":         diam,
@@ -250,16 +250,16 @@ def hitung_lmkb(tahun: int, bulan: int, kode_tpk: str = None) -> dict:
                 "saldo_akhir_batang": sa2_b, "saldo_akhir_volume": sa2_v,
             })
 
-            sub["saldo_awal_b"]  += sa_b;  sub["saldo_awal_v"]  = round(sub["saldo_awal_v"]  + sa_v, 4)
-            sub["masuk_b"]       += m_b;   sub["masuk_v"]       = round(sub["masuk_v"]        + m_v, 4)
-            sub["keluar_b"]      += k_b;   sub["keluar_v"]      = round(sub["keluar_v"]       + k_v, 4)
-            sub["saldo_akhir_b"] += sa2_b; sub["saldo_akhir_v"] = round(sub["saldo_akhir_v"] + sa2_v, 4)
+            sub["saldo_awal_b"]  += sa_b;  sub["saldo_awal_v"]  = round(sub["saldo_awal_v"]  + sa_v, 2)
+            sub["masuk_b"]       += m_b;   sub["masuk_v"]       = round(sub["masuk_v"]        + m_v, 2)
+            sub["keluar_b"]      += k_b;   sub["keluar_v"]      = round(sub["keluar_v"]       + k_v, 2)
+            sub["saldo_akhir_b"] += sa2_b; sub["saldo_akhir_v"] = round(sub["saldo_akhir_v"] + sa2_v, 2)
 
         detail.append({"kelompok_jenis": kelompok, "baris": baris, "subtotal": sub})
 
         for fld in ["saldo_awal_b","saldo_awal_v","masuk_b","masuk_v",
                     "keluar_b","keluar_v","saldo_akhir_b","saldo_akhir_v"]:
-            total[fld] = round(total[fld] + sub[fld], 4)
+            total[fld] = round(total[fld] + sub[fld], 2)
 
     BULAN_ID = ["","Januari","Februari","Maret","April","Mei","Juni",
                 "Juli","Agustus","September","Oktober","November","Desember"]

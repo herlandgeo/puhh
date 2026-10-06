@@ -65,7 +65,7 @@ def hitung_pemanenan(tahun=None, bulan=None):
                 "first":   r,
             }
         peng_agg[bc]["batang"] += 1
-        peng_agg[bc]["vol"]     = round(peng_agg[bc]["vol"] + float(r["volume_m3"] or 0), 4)
+        peng_agg[bc]["vol"]     = round(peng_agg[bc]["vol"] + float(r["volume_m3"] or 0), 2)
         t = r["tanggal_pengukuran"]
         if t and (peng_agg[bc]["tgl_min"] is None or t < peng_agg[bc]["tgl_min"]):
             peng_agg[bc]["tgl_min"] = t
@@ -110,7 +110,7 @@ def hitung_pemanenan(tahun=None, bulan=None):
 
         lhc_vol = float(lhc.get("volume_m3") or 0)
         lhp_btg = agg["batang"]
-        lhp_vol = round(agg["vol"], 4)
+        lhp_vol = round(agg["vol"], 2)
 
         tgl_min = agg["tgl_min"]
         tgl_max = agg["tgl_max"]
@@ -125,7 +125,7 @@ def hitung_pemanenan(tahun=None, bulan=None):
             "kelompok_jenis": kel,
             "diameter_cm":    float(lhc.get("diameter_cm") or pr["diameter_rata_cm"] or 0),
             "tinggi_m":       float(lhc.get("tinggi_m")    or pr["panjang_m"]         or 0),
-            "lhc_vol":        round(lhc_vol, 4),
+            "lhc_vol":        round(lhc_vol, 2),
             "lhp_batang":     lhp_btg,
             "lhp_vol":        lhp_vol,
             "tgl_lhp_min":    tgl_min.isoformat() if tgl_min else None,
@@ -133,7 +133,7 @@ def hitung_pemanenan(tahun=None, bulan=None):
             "persen_vol":     round(lhp_vol / lhc_vol * 100, 2) if lhc_vol else None,
         })
         grand_btg += lhp_btg
-        grand_vol  = round(grand_vol + lhp_vol, 4)
+        grand_vol  = round(grand_vol + lhp_vol, 2)
 
     return {
         "tahun":     int(tahun) if tahun else None,

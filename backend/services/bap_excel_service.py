@@ -331,8 +331,8 @@ def buat_lampiran_bapb(data: dict) -> bytes:
                halign='center', border=_T_ALL)
 
             if vol:
-                _w(ws, row, 8, round(vol, 4), halign='right',
-                   border=_T_ALL, numfmt='#,##0.0000')
+                _w(ws, row, 8, round(vol, 2), halign='right',
+                   border=_T_ALL, numfmt='#,##0.00')
             else:
                 _w(ws, row, 8, '-', halign='right', border=_T_ALL)
 
@@ -349,8 +349,8 @@ def buat_lampiran_bapb(data: dict) -> bytes:
         ws.cell(row, 2).alignment = Alignment(horizontal='right')
         _mrg(ws, row, 1, row, 7)
         if grp_vol:
-            _w(ws, row, 8, round(grp_vol, 4), bold=True, halign='right',
-               border=_T_ALL, numfmt='#,##0.0000')
+            _w(ws, row, 8, round(grp_vol, 2), bold=True, halign='right',
+               border=_T_ALL, numfmt='#,##0.00')
         else:
             _w(ws, row, 8, '-', bold=True, halign='right', border=_T_ALL)
         _w(ws, row, 9, '', border=_T_ALL)
@@ -454,8 +454,8 @@ def buat_lampiran_bapb(data: dict) -> bytes:
            s['count'] if s['count'] else '-',
            halign='center')
         if s['volume']:
-            _w(ws, row, 8, round(s['volume'], 4),
-               halign='right', numfmt='#,##0.0000')
+            _w(ws, row, 8, round(s['volume'], 2),
+               halign='right', numfmt='#,##0.00')
         else:
             _w(ws, row, 8, '-', halign='right')
         ws.cell(row, 9).value = ''
@@ -475,8 +475,8 @@ def buat_lampiran_bapb(data: dict) -> bytes:
        t_count if t_count else '-',
        bold=True, halign='center')
     if t_vol:
-        _w(ws, row, 8, round(t_vol, 4), bold=True, halign='right',
-           numfmt='#,##0.0000')
+        _w(ws, row, 8, round(t_vol, 2), bold=True, halign='right',
+           numfmt='#,##0.00')
     else:
         _w(ws, row, 8, '-', bold=True, halign='right')
     ws.cell(row, 9).value = ''

@@ -1,3 +1,4 @@
+from services.excel_print import cetak_penuh
 """
 services/rekap_penjualan_service.py
 Rekapitulasi Penjualan Kayu Bulat - Excel (openpyxl, tanpa template).
@@ -295,7 +296,7 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
             ws.cell(row=hr, column=ci).border = thin
 
     # Cols 1-5: span rows 5-6 vertically
-    for ci, lbl in enumerate(["No.", "Tanggal", "No. SKSHHK", "No. DKB / eLHP", "Kel.\nJenis"], 1):
+    for ci, lbl in enumerate(["No.", "Tanggal", "No. SKSHHK", "No. DKB", "Kel.\nJenis"], 1):
         ws.merge_cells(f"{CL(ci)}5:{CL(ci)}6")
         c = ws.cell(row=5, column=ci, value=lbl)
         c.font = H_FONT; c.alignment = C_AL
@@ -359,29 +360,29 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
             for diam in DIAM_ORDER:
                 b = d_map.get(diam, {}).get("b", 0)
                 v = d_map.get(diam, {}).get("v", 0.0)
-                vals.extend([fz(b), fz(round(v, 4))])
+                vals.extend([fz(b), fz(round(v, 2))])
                 sks_sub[diam]["b"] += b
-                sks_sub[diam]["v"]  = round(sks_sub[diam]["v"] + v, 4)
+                sks_sub[diam]["v"]  = round(sks_sub[diam]["v"] + v, 2)
                 summary[kelompok][diam]["b"] += b
-                summary[kelompok][diam]["v"]  = round(summary[kelompok][diam]["v"] + v, 4)
-            vals.extend([fz(total_b), fz(round(total_v, 4))])
+                summary[kelompok][diam]["v"]  = round(summary[kelompok][diam]["v"] + v, 2)
+            vals.extend([fz(total_b), fz(round(total_v, 2))])
             sks_sub["b"] += total_b
-            sks_sub["v"]  = round(sks_sub["v"] + total_v, 4)
+            sks_sub["v"]  = round(sks_sub["v"] + total_v, 2)
             summary[kelompok]["b"] += total_b
-            summary[kelompok]["v"]  = round(summary[kelompok]["v"] + total_v, 4)
+            summary[kelompok]["v"]  = round(summary[kelompok]["v"] + total_v, 2)
 
             write_row(data_row, vals, N_FONT, brd=row_brd)
             if idx == 0:
                 ws.cell(row=data_row, column=3).font = Font(
-                    bold=True, size=9, name="DIN Light", color="0A4D8C")
+                    name="DIN Light", bold=True, size=9, color="0A4D8C")
             ws.row_dimensions[data_row].height = 14
             data_row += 1
 
         # Total per No. SKSHHK (border bawah menutup grup)
         tot_vals = ["", "TOTAL", "", "", ""]
         for diam in DIAM_ORDER:
-            tot_vals.extend([fz(sks_sub[diam]["b"]), fz(round(sks_sub[diam]["v"], 4))])
-        tot_vals.extend([sks_sub["b"], round(sks_sub["v"], 4)])
+            tot_vals.extend([fz(sks_sub[diam]["b"]), fz(round(sks_sub[diam]["v"], 2))])
+        tot_vals.extend([sks_sub["b"], round(sks_sub["v"], 2)])
         write_row(data_row, tot_vals, SKS_TOT_FNT, brd=brd_bot)
         ws.merge_cells(f"B{data_row}:E{data_row}")
         ws.cell(row=data_row, column=2).alignment = L_AL
@@ -398,12 +399,12 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
         sub_vals = ["", f"SUB TOTAL  {kelompok}", "", "", ""]
         for diam in DIAM_ORDER:
             b = s[diam]["b"]; v = s[diam]["v"]
-            sub_vals.extend([fz(b), fz(round(v, 4))])
+            sub_vals.extend([fz(b), fz(round(v, 2))])
             grand[diam]["b"] += b
-            grand[diam]["v"]  = round(grand[diam]["v"] + v, 4)
-        sub_vals.extend([s["b"], round(s["v"], 4)])
+            grand[diam]["v"]  = round(grand[diam]["v"] + v, 2)
+        sub_vals.extend([s["b"], round(s["v"], 2)])
         grand["b"] += s["b"]
-        grand["v"]  = round(grand["v"] + s["v"], 4)
+        grand["v"]  = round(grand["v"] + s["v"], 2)
         write_row(data_row, sub_vals, SUB_FONT)
         ws.merge_cells(f"B{data_row}:E{data_row}")
         ws.cell(row=data_row, column=2).alignment = L_AL
@@ -413,8 +414,8 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
     # Grand Total
     gt_vals = ["", "GRAND TOTAL", "", "", ""]
     for diam in DIAM_ORDER:
-        gt_vals.extend([grand[diam]["b"], round(grand[diam]["v"], 4)])
-    gt_vals.extend([grand["b"], round(grand["v"], 4)])
+        gt_vals.extend([grand[diam]["b"], round(grand[diam]["v"], 2)])
+    gt_vals.extend([grand["b"], round(grand["v"], 2)])
     write_row(data_row, gt_vals, TOT_FONT, fill=TOT_FILL)
     ws.merge_cells(f"B{data_row}:E{data_row}")
     ws.cell(row=data_row, column=2).alignment = C_AL
@@ -482,10 +483,11 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
 
     # ── Simpan ────────────────────────────────────────────────────────
     ws.freeze_panes = ws.cell(row=7, column=1)
-    ws.print_area   = f"A1:{CL(NCOL)}{tr}"
-    ws.page_setup.orientation = "landscape"
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # sampai baris terakhir terisi (termasuk total & tanda tangan)
+    ws.print_area   = f"A1:{CL(NCOL)}{ws.max_row}"
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
 
     buf = io.BytesIO()
     wb.save(buf)

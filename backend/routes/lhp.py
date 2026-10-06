@@ -12,6 +12,7 @@ from utils.auth_helper import role_required, edit_required
 from utils.diameter import sql_kelas_expr, KELAS_ORDER
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
+from services.excel_print import seragamkan_font
 
 bp_lhp = Blueprint("lhp", __name__, url_prefix="/api/lhp")
 logger = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ SORT_COLS = {"id_kayu","jenis","kode_blok","volume_m3","diameter_rata_cm",
 
 def hitung_volume(d_cm, panjang):
     r = (d_cm / 100) / 2
-    return round(math.pi * r * r * panjang, 4)
+    return round(math.pi * r * r * panjang, 2)
 
 def validasi(d, partial=False):
     errs = []
@@ -159,11 +160,11 @@ def stats_lhp():
     s = query(f"""
         SELECT
             COUNT(*) AS total_batang,
-            ROUND(SUM(volume_m3)::numeric,4)  AS total_volume,
+            ROUND(SUM(volume_m3)::numeric, 2)  AS total_volume,
             COUNT(*) FILTER(WHERE status_baris='AKTIF')    AS stok_batang,
-            ROUND(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF')::numeric,4) AS stok_volume,
+            ROUND(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF')::numeric, 2) AS stok_volume,
             COUNT(*) FILTER(WHERE status_baris='TERJUAL')  AS terjual_batang,
-            ROUND(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL')::numeric,4) AS terjual_volume,
+            ROUND(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL')::numeric, 2) AS terjual_volume,
             COUNT(*) FILTER(WHERE sumber_pengukuran_id IS NOT NULL) AS dari_lhc,
             ROUND(AVG(diameter_rata_cm)::numeric,1) AS rata_diameter
         FROM t_lhp_batang {w}
@@ -171,7 +172,7 @@ def stats_lhp():
 
     per_blok = query(f"""
         SELECT kode_blok AS blok,
-               COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric,4) AS volume,
+               COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric, 2) AS volume,
                COUNT(*) FILTER(WHERE status_baris='AKTIF')   AS stok,
                COUNT(*) FILTER(WHERE status_baris='TERJUAL') AS terjual
         FROM t_lhp_batang {w} GROUP BY kode_blok ORDER BY kode_blok
@@ -179,13 +180,13 @@ def stats_lhp():
 
     per_kel = query(f"""
         SELECT kelompok_jenis, COUNT(*) AS batang,
-               ROUND(SUM(volume_m3)::numeric,4) AS volume
+               ROUND(SUM(volume_m3)::numeric, 2) AS volume
         FROM t_lhp_batang {w} GROUP BY kelompok_jenis
     """, p)
 
     per_diam = query(f"""
         SELECT kelompok_diameter,
-               COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric,4) AS volume
+               COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric, 2) AS volume
         FROM t_lhp_batang {w} GROUP BY kelompok_diameter
         ORDER BY CASE kelompok_diameter
             WHEN '10-19 cm' THEN 1 WHEN '20-29 cm' THEN 2
@@ -282,7 +283,7 @@ def stok_kayu():
     per_jenis_b = query(f"""
         SELECT kelompok_jenis,
                COUNT(*) AS batang,
-               ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS volume
+               ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2)::float AS volume
         FROM t_lhp_batang WHERE {wb_str}
         GROUP BY kelompok_jenis ORDER BY kelompok_jenis
     """, pb)
@@ -290,7 +291,7 @@ def stok_kayu():
     per_jenis_p = query(f"""
         SELECT l.kelompok_jenis,
                COUNT(*) AS potongan,
-               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4)::float AS volume
+               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2)::float AS volume
         FROM t_bucking b
         LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
         WHERE {wp_str}
@@ -426,9 +427,9 @@ def stok_kayu():
     per_kelompok_diameter = query(f"""
         SELECT kelompok_jenis, kel_diam,
                SUM(CASE WHEN src='batang'   THEN cnt ELSE 0 END)::int   AS batang,
-               ROUND(SUM(CASE WHEN src='batang'   THEN vol ELSE 0 END)::numeric,4)::float AS vol_batang,
+               ROUND(SUM(CASE WHEN src='batang'   THEN vol ELSE 0 END)::numeric, 2)::float AS vol_batang,
                SUM(CASE WHEN src='potongan' THEN cnt ELSE 0 END)::int   AS potongan,
-               ROUND(SUM(CASE WHEN src='potongan' THEN vol ELSE 0 END)::numeric,4)::float AS vol_potongan
+               ROUND(SUM(CASE WHEN src='potongan' THEN vol ELSE 0 END)::numeric, 2)::float AS vol_potongan
         FROM (
             SELECT kelompok_jenis, kelompok_diameter AS kel_diam,
                    COUNT(*) AS cnt, COALESCE(SUM(volume_m3),0) AS vol, 'batang' AS src
@@ -740,7 +741,7 @@ def tambah_lhp():
     volume  = float(d.get("volume_m3") or 0) or hitung_volume(d_rata, panjang)
     gr      = float(d.get("gr") or 0)
     pct_gr  = float(d.get("pct_gr") or 0)
-    vol_gr  = round(volume*pct_gr/100, 4)
+    vol_gr  = round(volume*pct_gr/100, 2)
     uid     = int(get_jwt_identity())
 
     batang = execute_returning("""
@@ -788,7 +789,7 @@ def edit_lhp(id_kayu):
     if "pct_gr" in d or "volume_m3" in d:
         vol = float(d.get("volume_m3", existing["volume_m3"]))
         pct = float(d.get("pct_gr",    existing["pct_gr"] or 0))
-        d["vol_gr"] = round(vol*pct/100, 4)
+        d["vol_gr"] = round(vol*pct/100, 2)
     editable = ["jenis","kelompok_jenis","petak","kode_blok","tahun_rkt","panjang_m",
                 "diameter_pangkal_cm","diameter_ujung_cm","diameter_rata_cm",
                 "volume_m3","gr","pct_gr","vol_gr","keterangan","sortimen",
@@ -918,7 +919,7 @@ def export_lhp():
     }
 
     for i, r in enumerate(rows, 1):
-        blok_val = (r.get("kode_blok") or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        blok_val = r.get("kode_blok") or ""  # blok ditulis utuh sesuai Master Blok RKT
         vals = [
             i, r.get("id_kayu"), r.get("id_barcode") or "",
             r.get("tahun_produksi"), blok_val, r.get("petak") or "",
@@ -949,16 +950,17 @@ def export_lhp():
     tot_v = sum(float(r.get("volume_m3") or 0) for r in rows)
     tr = len(rows) + 6
     ws.cell(row=tr, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
-    ws.cell(row=tr, column=14, value=round(tot_v, 4)).font = Font(name="DIN Light", bold=True)
+    ws.cell(row=tr, column=14, value=round(tot_v, 2)).font = Font(name="DIN Light", bold=True)
     for c in range(1, len(headers)+1):
         ws.cell(row=tr, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws.cell(row=tr, column=c).border = thin
 
-    col_widths = [5,16,18,7,18,8,18,12,10,11,13,11,11,12,8,7,10,14,10,16,16,13,12,22]
+    col_widths = [5,16,18,7,24,8,18,12,10,11,13,11,11,12,8,7,10,14,10,16,16,13,12,22]
     for ci, cw in enumerate(col_widths, 1):
         ws.column_dimensions[ws.cell(row=5,column=ci).column_letter].width = cw
     ws.freeze_panes = "A6"
 
+    seragamkan_font(wb)          # semua sel memakai DIN Light
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     fname = f"PUHH_Data_LHP_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
@@ -1086,7 +1088,7 @@ def export_stok():
     N1 = 24   # jumlah kolom (No + 23 kolom data)
     tv1 = sum(float(r.get("volume_m3") or 0) for r in batang_rows)
     write_info(ws1, N1, "LAPORAN STOK KAYU BULAT - BATANG UTUH",
-               f"{len(batang_rows)} batang  |  Volume : {round(tv1,4)} m³")
+               f"{len(batang_rows)} batang  |  Volume : {round(tv1, 2)} m³")
 
     STATUS_FILL1 = {
         "AKTIF":     PatternFill("solid", fgColor="DCFCE7"),
@@ -1110,7 +1112,7 @@ def export_stok():
     ws1.row_dimensions[5].height = 28
 
     for i, r in enumerate(batang_rows, 1):
-        blok_v = (r.get("kode_blok") or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        blok_v = r.get("kode_blok") or ""  # blok ditulis utuh sesuai Master Blok RKT
         vals = [
             i,
             r.get("id_kayu"),
@@ -1161,14 +1163,14 @@ def export_stok():
         ws1.cell(row=tr1, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws1.cell(row=tr1, column=c).border = thin
 
-    col_widths1 = [5, 16, 18, 7, 18, 8, 18, 12, 10, 11, 13, 11, 11, 12, 8, 7, 10, 14, 10, 16, 18, 13, 12, 22]
+    col_widths1 = [5, 16, 18, 7, 24, 8, 18, 12, 10, 11, 13, 11, 11, 12, 8, 7, 10, 14, 10, 16, 18, 13, 12, 22]
     for ci, cw in enumerate(col_widths1, 1):
         ws1.column_dimensions[ws1.cell(row=5, column=ci).column_letter].width = cw
     ws1.freeze_panes = "A6"
 
     # ── Sheet 2: Potongan Bucking ─────────────────────────
     ws2 = wb.create_sheet("Potongan Bucking")
-    tv2_pre = round(sum(float(r.get("volume_m3") or 0) for r in potongan_rows), 4)
+    tv2_pre = round(sum(float(r.get("volume_m3") or 0) for r in potongan_rows), 2)
     write_info(ws2, 21, "LAPORAN STOK KAYU BULAT - POTONGAN BUCKING",
                f"{len(potongan_rows)} potongan  |  Volume : {tv2_pre} m³")
 
@@ -1186,7 +1188,7 @@ def export_stok():
     ws2.row_dimensions[5].height = 28
 
     for i, r in enumerate(potongan_rows, 1):
-        blok_v = (r.get("kode_blok") or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        blok_v = r.get("kode_blok") or ""  # blok ditulis utuh sesuai Master Blok RKT
         vals = [
             i,
             r.get("id_potongan"),
@@ -1222,15 +1224,16 @@ def export_stok():
     tv2 = sum(float(r.get("volume_m3") or 0) for r in potongan_rows)
     tr2 = len(potongan_rows) + 6
     ws2.cell(row=tr2, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
-    ws2.cell(row=tr2, column=16, value=round(tv2, 4)).font = Font(name="DIN Light", bold=True)
+    ws2.cell(row=tr2, column=16, value=round(tv2, 2)).font = Font(name="DIN Light", bold=True)
     for c in range(1, 22):
         ws2.cell(row=tr2, column=c).fill = PatternFill("solid", fgColor="E0F2F1")
         ws2.cell(row=tr2, column=c).border = thin
 
-    for ci, cw in enumerate([5,18,18,8,16,16,16,8,18,12,10,10,13,13,12,12,13,10,13,22,26], 1):
+    for ci, cw in enumerate([5,18,18,8,16,16,24,8,18,12,10,10,13,13,12,12,13,10,13,22,26], 1):
         ws2.column_dimensions[ws2.cell(row=5,column=ci).column_letter].width = cw
     ws2.freeze_panes = "A6"
 
+    seragamkan_font(wb)          # semua sel memakai DIN Light
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     fname = f"PUHH_Stok_Kayu_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
@@ -1323,7 +1326,7 @@ def batch_lhp():
         panjang = float(item["panjang_m"])
         volume  = float(item.get("volume_m3") or 0) or hitung_volume(d_rata, panjang)
         pct_gr  = float(item.get("pct_gr") or 0)
-        vol_gr  = round(volume*pct_gr/100, 4)
+        vol_gr  = round(volume*pct_gr/100, 2)
         try:
             execute("""
                 INSERT INTO t_lhp_batang(id_kayu,id_barcode,tahun_produksi,kode_blok,tahun_rkt,
@@ -1377,10 +1380,10 @@ def rekap_lhp():
     summary = query(f"""
         SELECT
             COUNT(*) AS total_batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 4) AS total_volume,
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2) AS total_volume,
             COUNT(DISTINCT no_lhp) FILTER(WHERE no_lhp IS NOT NULL AND no_lhp != '') AS jumlah_lhp,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric,4) AS meranti_volume,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric,4) AS rc_volume
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric, 2) AS meranti_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric, 2) AS rc_volume
         FROM t_lhp_batang WHERE {w}
     """, params, one=True)
 
@@ -1389,9 +1392,9 @@ def rekap_lhp():
             COALESCE(no_lhp,'-') AS no_lhp,
             TO_CHAR(tanggal_lhp,'YYYY-MM-DD') AS tanggal_lhp,
             COUNT(*) AS batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS volume,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric,4) AS meranti_volume,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric,4) AS rc_volume,
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2) AS volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric, 2) AS meranti_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric, 2) AS rc_volume,
             COUNT(DISTINCT kode_blok) AS jumlah_blok
         FROM t_lhp_batang WHERE {w}
         GROUP BY no_lhp, tanggal_lhp
@@ -1402,10 +1405,10 @@ def rekap_lhp():
         SELECT
             kode_blok AS blok,
             COUNT(*) AS batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS volume,
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2) AS volume,
             COUNT(DISTINCT no_lhp) FILTER(WHERE no_lhp IS NOT NULL) AS jumlah_lhp,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric,4) AS meranti_volume,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric,4) AS rc_volume
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric, 2) AS meranti_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric, 2) AS rc_volume
         FROM t_lhp_batang WHERE {w}
         GROUP BY kode_blok ORDER BY kode_blok
     """, params)
@@ -1414,7 +1417,7 @@ def rekap_lhp():
         SELECT
             kelompok_jenis,
             COUNT(*) AS batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS volume,
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2) AS volume,
             ROUND(AVG(diameter_rata_cm)::numeric,1) AS avg_diameter
         FROM t_lhp_batang WHERE {w}
         GROUP BY kelompok_jenis
@@ -1424,7 +1427,7 @@ def rekap_lhp():
         SELECT
             kelompok_diameter,
             COUNT(*) AS batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS volume
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2) AS volume
         FROM t_lhp_batang WHERE {w}
         GROUP BY kelompok_diameter
         ORDER BY CASE kelompok_diameter
@@ -1438,7 +1441,7 @@ def rekap_lhp():
         SELECT
             TO_CHAR(tanggal_lhp,'YYYY-MM') AS bulan,
             COUNT(*) AS batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS volume,
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2) AS volume,
             COUNT(DISTINCT no_lhp) FILTER(WHERE no_lhp IS NOT NULL) AS jumlah_lhp
         FROM t_lhp_batang WHERE {w} AND tanggal_lhp IS NOT NULL
         GROUP BY TO_CHAR(tanggal_lhp,'YYYY-MM')
@@ -1459,10 +1462,10 @@ def rekap_lhp():
                 '(Tidak dicatat)'
             ) AS kontraktor,
             COUNT(*) AS batang,
-            ROUND(COALESCE(SUM(l.volume_m3),0)::numeric,4) AS volume,
-            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='Meranti'),0)::numeric,4) AS meranti_volume,
-            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='RC'),0)::numeric,4) AS rc_volume,
-            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='KI'),0)::numeric,4) AS ki_volume,
+            ROUND(COALESCE(SUM(l.volume_m3),0)::numeric, 2) AS volume,
+            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='Meranti'),0)::numeric, 2) AS meranti_volume,
+            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='RC'),0)::numeric, 2) AS rc_volume,
+            ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.kelompok_jenis='KI'),0)::numeric, 2) AS ki_volume,
             COUNT(*) FILTER(WHERE l.kelompok_jenis='Meranti') AS meranti_batang,
             COUNT(*) FILTER(WHERE l.kelompok_jenis='RC') AS rc_batang,
             COUNT(*) FILTER(WHERE l.kelompok_jenis='KI') AS ki_batang,
@@ -1536,24 +1539,24 @@ def export_rekap_daftar():
                 COALESCE(kelompok_jenis,'-') AS kelompok_jenis,
                 SUM(CASE WHEN diameter_rata_cm >= 10 AND diameter_rata_cm < 20 THEN 1 ELSE 0 END) AS b_10,
                 ROUND(SUM(CASE WHEN diameter_rata_cm >= 10 AND diameter_rata_cm < 20
-                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_10,
+                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric, 2) AS v_10,
                 SUM(CASE WHEN diameter_rata_cm >= 20 AND diameter_rata_cm < 30 THEN 1 ELSE 0 END) AS b_20,
                 ROUND(SUM(CASE WHEN diameter_rata_cm >= 20 AND diameter_rata_cm < 30
-                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_20,
+                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric, 2) AS v_20,
                 SUM(CASE WHEN diameter_rata_cm >= 30 AND diameter_rata_cm < 40 THEN 1 ELSE 0 END) AS b_30,
                 ROUND(SUM(CASE WHEN diameter_rata_cm >= 30 AND diameter_rata_cm < 40
-                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_30,
+                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric, 2) AS v_30,
                 SUM(CASE WHEN diameter_rata_cm >= 40 AND diameter_rata_cm < 50 THEN 1 ELSE 0 END) AS b_40,
                 ROUND(SUM(CASE WHEN diameter_rata_cm >= 40 AND diameter_rata_cm < 50
-                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_40,
+                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric, 2) AS v_40,
                 SUM(CASE WHEN diameter_rata_cm >= 50 AND diameter_rata_cm < 60 THEN 1 ELSE 0 END) AS b_50,
                 ROUND(SUM(CASE WHEN diameter_rata_cm >= 50 AND diameter_rata_cm < 60
-                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_50,
+                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric, 2) AS v_50,
                 SUM(CASE WHEN diameter_rata_cm >= 60 THEN 1 ELSE 0 END) AS b_60,
                 ROUND(SUM(CASE WHEN diameter_rata_cm >= 60
-                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric,4) AS v_60,
+                    THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric, 2) AS v_60,
                 COUNT(*) AS total_batang,
-                ROUND(COALESCE(SUM(volume_m3),0)::numeric,4) AS total_volume
+                ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2) AS total_volume
             FROM t_lhp_batang
             WHERE {w}
             GROUP BY no_lhp, tanggal_lhp, kelompok_jenis
@@ -1625,7 +1628,7 @@ def export_rekap_daftar():
     info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
 
     total_batang = sum(int(r.get("total_batang") or 0) for r in rows)
-    total_volume = round(sum(float(r.get("total_volume") or 0) for r in rows), 4)
+    total_volume = round(sum(float(r.get("total_volume") or 0) for r in rows), 2)
 
     NCOLS = 18
 
@@ -1784,26 +1787,26 @@ def export_rekap_daftar():
             row_brd = brd_top if idx == 0 else brd_mid
 
             vals = [seq, show_lhp, show_tgl, kj,
-                    fz(b10), fz(round(v10,4)), fz(b20), fz(round(v20,4)),
-                    fz(b30), fz(round(v30,4)), fz(b40), fz(round(v40,4)),
-                    fz(b50), fz(round(v50,4)), fz(b60), fz(round(v60,4)),
-                    fz(tb), fz(round(tv,4))]
+                    fz(b10), fz(round(v10, 2)), fz(b20), fz(round(v20, 2)),
+                    fz(b30), fz(round(v30, 2)), fz(b40), fz(round(v40, 2)),
+                    fz(b50), fz(round(v50, 2)), fz(b60), fz(round(v60, 2)),
+                    fz(tb), fz(round(tv, 2))]
             write_cells(data_row, vals, N_FONT, brd=row_brd)
             if show_lhp:
                 ws.cell(row=data_row, column=2).font = Font(
-                    bold=True, size=9, name="DIN Light", color="0A4D8C")
+                    name="DIN Light", bold=True, size=9, color="0A4D8C")
             ws.row_dimensions[data_row].height = 15
             data_row += 1
 
         # Total per No. LHP - border bawah untuk menutup grup
         tot_lhp = ["", "TOTAL", "", "",
-                   fz(lhp_sub[0]), fz(round(lhp_sub[1],4)),
-                   fz(lhp_sub[2]), fz(round(lhp_sub[3],4)),
-                   fz(lhp_sub[4]), fz(round(lhp_sub[5],4)),
-                   fz(lhp_sub[6]), fz(round(lhp_sub[7],4)),
-                   fz(lhp_sub[8]), fz(round(lhp_sub[9],4)),
-                   fz(lhp_sub[10]), fz(round(lhp_sub[11],4)),
-                   lhp_sub[12], round(lhp_sub[13],4)]
+                   fz(lhp_sub[0]), fz(round(lhp_sub[1],2)),
+                   fz(lhp_sub[2]), fz(round(lhp_sub[3],2)),
+                   fz(lhp_sub[4]), fz(round(lhp_sub[5],2)),
+                   fz(lhp_sub[6]), fz(round(lhp_sub[7],2)),
+                   fz(lhp_sub[8]), fz(round(lhp_sub[9],2)),
+                   fz(lhp_sub[10]), fz(round(lhp_sub[11],2)),
+                   lhp_sub[12], round(lhp_sub[13],2)]
         write_cells(data_row, tot_lhp, LHP_TOT_FNT, brd=brd_bot)
         ws.merge_cells(f"B{data_row}:D{data_row}")
         ws.cell(row=data_row, column=2).alignment = L_AL
@@ -1813,10 +1816,10 @@ def export_rekap_daftar():
     # Subtotal per Kelompok Jenis - tanpa warna background
     for kj, sub in sub_by_kj.items():
         sub_vals = ["", f"SUB TOTAL  {kj}", "", "",
-                    fz(sub[0]), fz(round(sub[1],4)), fz(sub[2]), fz(round(sub[3],4)),
-                    fz(sub[4]), fz(round(sub[5],4)), fz(sub[6]), fz(round(sub[7],4)),
-                    fz(sub[8]), fz(round(sub[9],4)), fz(sub[10]), fz(round(sub[11],4)),
-                    sub[12], round(sub[13],4)]
+                    fz(sub[0]), fz(round(sub[1],2)), fz(sub[2]), fz(round(sub[3],2)),
+                    fz(sub[4]), fz(round(sub[5],2)), fz(sub[6]), fz(round(sub[7],2)),
+                    fz(sub[8]), fz(round(sub[9],2)), fz(sub[10]), fz(round(sub[11],2)),
+                    sub[12], round(sub[13],2)]
         write_cells(data_row, sub_vals, SUB_FONT)
         ws.merge_cells(f"B{data_row}:D{data_row}")
         ws.cell(row=data_row, column=2).alignment = L_AL
@@ -1825,12 +1828,12 @@ def export_rekap_daftar():
 
     # Grand total - tetap berwarna
     def gsum(key): return sum(int(r.get(key) or 0) for r in rows)
-    def gvol(key): return round(sum(float(r.get(key) or 0) for r in rows), 4)
+    def gvol(key): return round(sum(float(r.get(key) or 0) for r in rows), 2)
     gt_vals = ["", "GRAND TOTAL", "", "",
                gsum("b_10"), gvol("v_10"), gsum("b_20"), gvol("v_20"),
                gsum("b_30"), gvol("v_30"), gsum("b_40"), gvol("v_40"),
                gsum("b_50"), gvol("v_50"), gsum("b_60"), gvol("v_60"),
-               total_batang, round(total_volume,4)]
+               total_batang, round(total_volume, 2)]
     write_cells(data_row, gt_vals, TOT_FONT, fill=TOT_FILL)
     ws.merge_cells(f"B{data_row}:D{data_row}")
     ws.cell(row=data_row, column=2).alignment = C_AL
@@ -1885,6 +1888,7 @@ def export_rekap_daftar():
 
     ws.freeze_panes = "A7"
 
+    seragamkan_font(wb)          # semua sel memakai DIN Light
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     fname = f"PUHH_Rekap_Daftar_LHP_{datetime.date.today().strftime('%Y%m%d')}.xlsx"

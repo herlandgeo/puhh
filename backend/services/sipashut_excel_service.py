@@ -31,6 +31,7 @@ import io
 import datetime
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+from services.excel_print import cetak_penuh
 
 from services.sipashut_service import hitung_sipashut
 
@@ -75,7 +76,7 @@ ROLLUP = {
 COLS_BTG = {"F", "H", "J", "L", "N", "P", "R", "T", "V"}
 
 NUM_FMT_BTG = '#,##0;-#,##0;"-"'
-NUM_FMT_VOL = '#,##0.0000;-#,##0.0000;"-"'
+NUM_FMT_VOL = '#,##0.00;-#,##0.00;"-"'
 
 TIPE_JUDUL = {
     "lhp":       "e-LHP (Produksi) — SEMUA BLOK",
@@ -291,7 +292,7 @@ def _write_data_rows(ws, row_no_counter, kategori_list, first_data_row,
                     if col == KELAS_COL[kelas][0]:
                         cell.value = int(k_data.get("btg") or 0)
                     else:
-                        cell.value = round(float(k_data.get("vol") or 0), 4)
+                        cell.value = round(float(k_data.get("vol") or 0), 2)
                 _apply(cell, font=_font(bold=is_jml, size=8), fill=row_fill,
                        border=bdr, align=aln_r,
                        num_fmt=NUM_FMT_BTG if col in COLS_BTG else NUM_FMT_VOL)
@@ -476,11 +477,11 @@ def buat_sipashut_xlsx(tahun, bulan_akhir=None):
     # ── tampilan & cetak ──────────────────────────────────────────────────────
     ws.freeze_panes = "E7"
     ws.sheet_view.showGridLines = False
-    ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize   = 9
     ws.page_setup.fitToPage   = True
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
     ws.print_title_rows       = "1:6"
 
     buf = io.BytesIO()

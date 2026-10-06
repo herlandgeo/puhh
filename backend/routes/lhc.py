@@ -23,7 +23,7 @@ COLUMNS = [
     ("no_dokumen",           "No. Dokumen LHC",     "LHC-2025-001",         "LHC-2025-001", True ),
     ("tanggal_lhc",          "Tanggal LHC",         "2025-01-10",           "2025-01-10",   True ),
     ("tahun_rkt",            "Tahun",               "2025",                 "2025",         True ),
-    ("kode_blok",            "Blok",                "THPB-KUKAR-RKT-2025",  "THPB-KUKAR-RKT-2025", False),
+    ("kode_blok",            "Blok",                "THPB-KUKAR-RKT 2026",  "THPB-KUKAR-RKT 2026", False),
     ("id_petak",             "ID Petak",            "001",                  "002",          False),
     ("id_barcode",           "ID Barcode",          "BC-LHC-001",           "BC-LHC-002",   True ),
     ("no_pohon",             "Nomor Pohon",         "101",                  "201",          False),
@@ -98,6 +98,10 @@ def detect_kelompok(j):
         if kw in key: return "Meranti"
     return "RC"
 
+# kelas & sortimen: satu sumber kebenaran di utils/diameter.py
+from utils.diameter import sql_kelas_expr, sql_sortimen_expr
+
+
 def kel_diameter(d):
     try:
         d = float(d)
@@ -123,7 +127,7 @@ def hitung_vol(d_cm, t_m, fe=0.700):
     """V = 1/4 × π × D² × T × FE"""
     try:
         r = (float(d_cm)/100)/2
-        return round(math.pi * r * r * float(t_m) * float(fe), 4)
+        return round(math.pi * r * r * float(t_m) * float(fe), 2)
     except: return 0.0
 
 def parse_tgl(s):
@@ -179,7 +183,7 @@ def download_template():
         ws.merge_cells(f"A1:{get_column_letter(ncols)}1")
         c = ws["A1"]
         c.value = "TEMPLATE DATA LHC (Laporan Hasil Cruising) - PT. ITCI Kartika Utama"
-        c.font  = Font(name="DIN Light", bold=True, size=13, color="0D7A6E")
+        c.font  = Font(name="DIN Light", bold=True, size=12, color="0D7A6E")
         c.alignment = a_ctr; ws.row_dimensions[1].height = 28
 
         ws.merge_cells(f"A2:{get_column_letter(ncols)}2")
@@ -389,7 +393,7 @@ def upload_lhc():
         coord_y = parse_coord("koordinat_y") or None
 
         vol_raw = str(get("volume_m3") or "").strip()
-        try:   volume = round(float(vol_raw.replace(",",".")), 4) if vol_raw else hitung_vol(d_cm, t_m, fe)
+        try:   volume = round(float(vol_raw.replace(",",".")), 2) if vol_raw else hitung_vol(d_cm, t_m, fe)
         except: volume = hitung_vol(d_cm, t_m, fe)
 
         jenis = get("jenis")
@@ -527,8 +531,12 @@ def list_lhc():
     wheres, params = [], []
     if blok:     wheres.append("kode_blok=%s");        params.append(blok)
     if kelompok: wheres.append("kelompok_jenis=%s");   params.append(kelompok)
-    if kel_d:    wheres.append("kelompok_diameter=%s");params.append(kel_d)
-    if sortimen: wheres.append("sortimen=%s");         params.append(sortimen)
+    # filter memakai kelas/sortimen hasil hitung, jadi data lama dengan
+    # penulisan berbeda ('KBK', 'KB (30-39)') tetap ikut tersaring
+    if kel_d:
+        wheres.append(f"({sql_kelas_expr('diameter_cm')})=%s"); params.append(kel_d)
+    if sortimen:
+        wheres.append(f"({sql_sortimen_expr('diameter_cm')})=%s"); params.append(sortimen)
     if search:
         wheres.append("(jenis ILIKE %s OR id_petak ILIKE %s OR no_pohon ILIKE %s OR kode_blok ILIKE %s OR id_barcode ILIKE %s)")
         params += [f"%{search}%"] * 5
@@ -538,7 +546,11 @@ def list_lhc():
     rows  = query(f"""
         SELECT id, no_dokumen, tanggal_lhc, tahun_rkt, kode_blok, id_petak, id_barcode,
                no_pohon, jenis, kelompok_jenis, diameter_cm, tinggi_m, volume_m3,
-               faktor_eksploitasi, kelompok_diameter, sortimen,
+               faktor_eksploitasi,
+               -- kelas & sortimen dihitung dari diameter, bukan kolom tersimpan
+               -- yang penulisannya bercampur ('KBK' vs '10-19 cm' dst.)
+               ({sql_kelas_expr('diameter_cm')})    AS kelompok_diameter,
+               ({sql_sortimen_expr('diameter_cm')}) AS sortimen,
                koordinat_x, koordinat_y, created_at
         FROM t_lhc {w}
         ORDER BY tanggal_lhc DESC NULLS LAST, kode_blok, id_petak, no_pohon
@@ -590,29 +602,34 @@ def rekap_lhc():
     """, params)
 
     # ── Rekap per Kelompok Diameter ──
+    # Kelas diameter dihitung dari diameter_cm, bukan kolom tersimpan yang
+    # penulisannya bercampur ('KBK' / '10-19 cm' / 'KB (30-39)' untuk kelas sama).
+    kelas_sql = sql_kelas_expr("diameter_cm")
     per_kel_diam = query(f"""
-        SELECT kelompok_diameter,
+        SELECT ({kelas_sql})            AS kelompok_diameter,
                kelompok_jenis,
                COUNT(*)                    AS pohon,
                COALESCE(SUM(volume_m3),0)  AS volume
         FROM t_lhc {w}
-        GROUP BY kelompok_diameter, kelompok_jenis
+        GROUP BY ({kelas_sql}), kelompok_jenis
         ORDER BY
-            CASE kelompok_diameter
+            CASE ({kelas_sql})
                 WHEN '10-19 cm' THEN 1 WHEN '20-29 cm' THEN 2 WHEN '30-39 cm' THEN 3
                 WHEN '40-49 cm' THEN 4 WHEN '50-59 cm' THEN 5 WHEN '60 cm Up' THEN 6 ELSE 7 END,
             kelompok_jenis
     """, params)
 
     # ── Rekap per Sortimen ──
+    sortimen_sql = sql_sortimen_expr("diameter_cm")
     per_sortimen = query(f"""
-        SELECT sortimen, kelompok_jenis,
+        SELECT ({sortimen_sql})         AS sortimen,
+               kelompok_jenis,
                COUNT(*)                    AS pohon,
                COALESCE(SUM(volume_m3),0)  AS volume,
                COALESCE(AVG(diameter_cm),0) AS avg_diameter
         FROM t_lhc {w}
-        GROUP BY sortimen, kelompok_jenis
-        ORDER BY sortimen, kelompok_jenis
+        GROUP BY ({sortimen_sql}), kelompok_jenis
+        ORDER BY 1, kelompok_jenis
     """, params)
 
     # ── Rekap per Blok × Petak ──
@@ -630,17 +647,17 @@ def rekap_lhc():
 
     # ── Top jenis ──
     per_jenis = query(f"""
-        SELECT jenis, kelompok_jenis, sortimen,
+        SELECT jenis, kelompok_jenis, ({sortimen_sql}) AS sortimen,
                COUNT(*)                    AS pohon,
                COALESCE(SUM(volume_m3),0)  AS volume,
                COALESCE(AVG(diameter_cm),0) AS avg_diameter
         FROM t_lhc {w}
-        GROUP BY jenis, kelompok_jenis, sortimen
+        GROUP BY jenis, kelompok_jenis, ({sortimen_sql})
         ORDER BY pohon DESC LIMIT 20
     """, params)
 
     # ── Rekap per Blok (summary level) - selalu tanpa filter blok ──
-    per_blok_summary = query("""
+    per_blok_summary = query(f"""
         SELECT kode_blok,
                COUNT(*)                    AS pohon,
                COALESCE(SUM(volume_m3),0)  AS volume,
@@ -650,9 +667,9 @@ def rekap_lhc():
                COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0) AS meranti_volume,
                COUNT(*) FILTER(WHERE kelompok_jenis='RC')      AS rc_pohon,
                COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)      AS rc_volume,
-               COUNT(*) FILTER(WHERE kelompok_diameter='10-19 cm') AS kbk,
-               COUNT(*) FILTER(WHERE kelompok_diameter='20-29 cm') AS kbs,
-               COUNT(*) FILTER(WHERE kelompok_diameter IN ('30-39 cm','40-49 cm','50-59 cm','60 cm Up')) AS kb
+               COUNT(*) FILTER(WHERE ({sortimen_sql}) = 'KBK') AS kbk,
+               COUNT(*) FILTER(WHERE ({sortimen_sql}) = 'KBS') AS kbs,
+               COUNT(*) FILTER(WHERE ({sortimen_sql}) = 'KB')  AS kb
         FROM t_lhc
         GROUP BY kode_blok ORDER BY kode_blok
     """)

@@ -60,18 +60,18 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     lhp = query("""
         SELECT
             COUNT(*)                                                          AS total_batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)                     AS total_volume,
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2)                     AS total_volume,
             COUNT(*) FILTER(WHERE status_baris='AKTIF')                      AS stok_lhp_batang,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric,4)     AS stok_lhp_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric, 2)     AS stok_lhp_volume,
             COUNT(*) FILTER(WHERE status_baris='TERJUAL')                    AS terjual_batang,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL'),0)::numeric,4)   AS terjual_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL'),0)::numeric, 2)   AS terjual_volume,
             COUNT(*) FILTER(WHERE status_baris='DIBUCKING')                  AS dibucking_batang,
             COUNT(*) FILTER(WHERE gr > 0)                                    AS batang_gr,
-            ROUND(COALESCE(SUM(vol_gr) FILTER(WHERE gr>0),0)::numeric,4)     AS volume_gr,
+            ROUND(COALESCE(SUM(vol_gr) FILTER(WHERE gr>0),0)::numeric, 2)     AS volume_gr,
             COUNT(DISTINCT kode_blok)                                        AS jumlah_blok,
             COUNT(DISTINCT jenis)                                            AS jumlah_jenis,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric,4) AS vol_meranti,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric,4)      AS vol_rc,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric, 2) AS vol_meranti,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric, 2)      AS vol_rc,
             MIN(tanggal_lhp)::text AS tgl_lhp_pertama,
             MAX(tanggal_lhp)::text AS tgl_lhp_terakhir
         FROM t_lhp_batang
@@ -80,7 +80,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     # ── Stok BCK unsold (current state) - gabungkan ke stok ──────────
     bck_stok_kini = query("""
         SELECT COUNT(*)                                    AS stok_bck_batang,
-               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4) AS stok_bck_volume
+               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2) AS stok_bck_volume
         FROM t_bucking b
         WHERE NOT EXISTS (
             SELECT 1 FROM t_penjualan p
@@ -91,16 +91,16 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     lhp["stok_batang"] = (int(lhp.get("stok_lhp_batang") or 0) +
                           int(bck_stok_kini.get("stok_bck_batang") or 0))
     lhp["stok_volume"]  = round(float(lhp.get("stok_lhp_volume") or 0) +
-                                float(bck_stok_kini.get("stok_bck_volume") or 0), 4)
+                                float(bck_stok_kini.get("stok_bck_volume") or 0), 2)
 
     # ── Stok akhir periode (sesuai logika LMKB: SA + Masuk − Keluar) ─
     # Batang yang tanggal_lhp ≤ tgl_akhir dan masih di stok pada akhir periode
     stok_akhir = query("""
         SELECT
             COUNT(*)                                                AS stok_akhir_batang,
-            ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)           AS stok_akhir_volume,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric,4) AS stok_meranti,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric,4)      AS stok_rc
+            ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2)           AS stok_akhir_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric, 2) AS stok_meranti,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric, 2)      AS stok_rc
         FROM t_lhp_batang l
         WHERE l.tanggal_lhp <= %s::date
           AND (
@@ -120,7 +120,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     stok_akhir_bck = query("""
         SELECT
             COUNT(*)                                    AS stok_bck_batang,
-            ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4) AS stok_bck_volume
+            ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2) AS stok_bck_volume
         FROM t_bucking b
         JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk
         WHERE b.tanggal_bucking <= %s::date
@@ -136,13 +136,13 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         int(stok_akhir_bck.get("stok_bck_batang") or 0))
     stok_akhir["stok_akhir_volume"] = round(
         float(stok_akhir.get("stok_akhir_volume") or 0) +
-        float(stok_akhir_bck.get("stok_bck_volume") or 0), 4)
+        float(stok_akhir_bck.get("stok_bck_volume") or 0), 2)
 
     # ── LHC ringkasan ────────────────────────────────────────────────
     lhc = query("""
         SELECT COUNT(*) AS total,
                COUNT(*) FILTER(WHERE status_lhp='BELUM_LHP') AS belum_lhp,
-               ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)  AS volume,
+               ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2)  AS volume,
                COUNT(DISTINCT kode_blok)                      AS blok
         FROM t_lhc_pengukuran
     """, one=True)
@@ -150,11 +150,11 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     # ── Penjualan periode terpilih - LOG + BUCKING POTONGAN ──────────
     penjualan_bulan = query("""
         SELECT COUNT(*)                                              AS batang,
-               ROUND(COALESCE(SUM(volume_jual),0)::numeric,4)       AS volume,
+               ROUND(COALESCE(SUM(volume_jual),0)::numeric, 2)       AS volume,
                COUNT(*) FILTER(WHERE is_bucking=FALSE)              AS batang_log,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=FALSE),0)::numeric,4) AS volume_log,
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=FALSE),0)::numeric, 2) AS volume_log,
                COUNT(*) FILTER(WHERE is_bucking=TRUE)               AS batang_bck,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=TRUE),0)::numeric,4)  AS volume_bck,
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=TRUE),0)::numeric, 2)  AS volume_bck,
                COUNT(DISTINCT no_skshhk)                            AS skshhk,
                COUNT(DISTINCT pembeli)                              AS pembeli,
                MIN(tanggal_skshhk)::text                            AS tgl_pertama,
@@ -166,11 +166,11 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     # ── Penjualan kumulatif semua waktu - LOG + BUCKING POTONGAN ─────
     penjualan_total = query("""
         SELECT COUNT(*)                                              AS batang,
-               ROUND(COALESCE(SUM(volume_jual),0)::numeric,4)       AS volume,
+               ROUND(COALESCE(SUM(volume_jual),0)::numeric, 2)       AS volume,
                COUNT(*) FILTER(WHERE is_bucking=FALSE)              AS batang_log,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=FALSE),0)::numeric,4) AS volume_log,
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=FALSE),0)::numeric, 2) AS volume_log,
                COUNT(*) FILTER(WHERE is_bucking=TRUE)               AS batang_bck,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=TRUE),0)::numeric,4)  AS volume_bck,
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=TRUE),0)::numeric, 2)  AS volume_bck,
                COUNT(DISTINCT no_skshhk)                            AS skshhk,
                COUNT(DISTINCT pembeli)                              AS pembeli,
                MIN(tanggal_skshhk)::text                            AS tgl_pertama,
@@ -183,9 +183,9 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     bck_bulan = query("""
         SELECT
             COUNT(*)                                              AS total_potongan,
-            ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4)       AS vol_potongan,
+            ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2)       AS vol_potongan,
             COUNT(DISTINCT b.id_batang_induk)                    AS batang_dibucking,
-            ROUND(COALESCE(SUM(lp.volume_m3),0)::numeric,4)      AS vol_lhp_induk,
+            ROUND(COALESCE(SUM(lp.volume_m3),0)::numeric, 2)      AS vol_lhp_induk,
             MIN(b.tanggal_bucking)::text                         AS tgl_pertama,
             MAX(b.tanggal_bucking)::text                         AS tgl_terakhir
         FROM t_bucking b
@@ -193,35 +193,35 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         WHERE b.tanggal_bucking BETWEEN %s::date AND %s::date
     """, (tgl_awal, tgl_akhir), one=True)
     bck_bulan['vol_susut'] = round(
-        float(bck_bulan.get('vol_lhp_induk') or 0) - float(bck_bulan.get('vol_potongan') or 0), 4)
+        float(bck_bulan.get('vol_lhp_induk') or 0) - float(bck_bulan.get('vol_potongan') or 0), 2)
 
     # ── Bucking KUMULATIF (seluruh waktu) ─────────────────────────────
     bck = query("""
         SELECT
             COUNT(*)                                              AS total_potongan,
-            ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4)       AS vol_potongan,
+            ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2)       AS vol_potongan,
             COUNT(DISTINCT b.id_batang_induk)                    AS batang_dibucking,
-            ROUND(COALESCE(SUM(lp.volume_m3),0)::numeric,4)      AS vol_lhp_induk,
+            ROUND(COALESCE(SUM(lp.volume_m3),0)::numeric, 2)      AS vol_lhp_induk,
             MIN(b.tanggal_bucking)::text                         AS tgl_pertama,
             MAX(b.tanggal_bucking)::text                         AS tgl_terakhir
         FROM t_bucking b
         JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk
     """, one=True)
     bck['vol_susut'] = round(
-        float(bck.get('vol_lhp_induk') or 0) - float(bck.get('vol_potongan') or 0), 4)
+        float(bck.get('vol_lhp_induk') or 0) - float(bck.get('vol_potongan') or 0), 2)
 
     # ── LHP per kelompok × kelas diameter (kumulatif) ────────────────
     _kelas_lhp = sql_kelas_expr("diameter_rata_cm")
     lhp_kelas = query(f"""
         SELECT kelompok_jenis, ({_kelas_lhp}) AS kelas,
                COUNT(*)                                                        AS total_batang,
-               ROUND(SUM(volume_m3)::numeric,4)                                AS total_volume,
+               ROUND(SUM(volume_m3)::numeric, 2)                                AS total_volume,
                COUNT(*) FILTER(WHERE status_baris='AKTIF')                     AS stok_batang,
-               ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric,4)   AS stok_volume,
+               ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric, 2)   AS stok_volume,
                COUNT(*) FILTER(WHERE status_baris='TERJUAL')                   AS terjual_batang,
-               ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL'),0)::numeric,4) AS terjual_volume,
+               ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL'),0)::numeric, 2) AS terjual_volume,
                COUNT(*) FILTER(WHERE status_baris='DIBUCKING')                 AS bucking_batang,
-               ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='DIBUCKING'),0)::numeric,4) AS bucking_volume_induk,
+               ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='DIBUCKING'),0)::numeric, 2) AS bucking_volume_induk,
                COUNT(*) FILTER(WHERE gr>0)                                     AS batang_gr,
                MIN(tanggal_lhp)::text                                          AS tgl_lhp_min,
                MAX(tanggal_lhp)::text                                          AS tgl_lhp_max
@@ -234,7 +234,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     _kelas_bck = sql_kelas_expr("l.diameter_rata_cm")
     bck_kelas = query(f"""
         SELECT l.kelompok_jenis, ({_kelas_bck}) AS kelas,
-               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4) AS bck_vol_potongan,
+               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2) AS bck_vol_potongan,
                COUNT(*) FILTER(WHERE NOT EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
@@ -242,7 +242,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
                ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE NOT EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
-               )),0)::numeric,4) AS bck_stok_volume,
+               )),0)::numeric, 2) AS bck_stok_volume,
                COUNT(*) FILTER(WHERE EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
@@ -250,7 +250,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
                ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
-               )),0)::numeric,4) AS bck_terjual_volume
+               )),0)::numeric, 2) AS bck_terjual_volume
         FROM t_bucking b
         JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
         GROUP BY l.kelompok_jenis, kelas
@@ -260,26 +260,26 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     for _rk in lhp_kelas:
         _bk = _bck_kelas_map.get((_rk['kelompok_jenis'], _rk['kelas']), {})
         _rk['stok_batang']         = int(_rk.get('stok_batang') or 0) + int(_bk.get('bck_stok_batang') or 0)
-        _rk['stok_volume']         = round(float(_rk.get('stok_volume') or 0) + float(_bk.get('bck_stok_volume') or 0), 4)
+        _rk['stok_volume']         = round(float(_rk.get('stok_volume') or 0) + float(_bk.get('bck_stok_volume') or 0), 2)
         _rk['terjual_batang']      = int(_rk.get('terjual_batang') or 0) + int(_bk.get('bck_terjual_batang') or 0)
-        _rk['terjual_volume']      = round(float(_rk.get('terjual_volume') or 0) + float(_bk.get('bck_terjual_volume') or 0), 4)
+        _rk['terjual_volume']      = round(float(_rk.get('terjual_volume') or 0) + float(_bk.get('bck_terjual_volume') or 0), 2)
         _rk['bucking_vol_selisih'] = round(
-            float(_rk.get('bucking_volume_induk') or 0) - float(_bk.get('bck_vol_potongan') or 0), 4)
+            float(_rk.get('bucking_volume_induk') or 0) - float(_bk.get('bck_vol_potongan') or 0), 2)
 
     # ── LHP per blok (kumulatif) ─────────────────────────────────────
     lhp_blok = query("""
         SELECT
-            REPLACE(REPLACE(kode_blok,'THPB-KUKAR-',''),'TPTJ-KUKAR-','') AS blok_singkat,
+            kode_blok AS blok_singkat,   -- utuh sesuai Master Blok RKT
             kode_blok,
             MIN(tahun_produksi)                                            AS tahun_prod,
             COUNT(*)                                                       AS total_batang,
-            ROUND(SUM(volume_m3)::numeric,4)                               AS total_volume,
+            ROUND(SUM(volume_m3)::numeric, 2)                               AS total_volume,
             COUNT(*) FILTER(WHERE status_baris='AKTIF')                    AS stok_batang,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric,4)   AS stok_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric, 2)   AS stok_volume,
             COUNT(*) FILTER(WHERE status_baris='TERJUAL')                  AS terjual_batang,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL'),0)::numeric,4) AS terjual_volume,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='TERJUAL'),0)::numeric, 2) AS terjual_volume,
             COUNT(*) FILTER(WHERE status_baris='DIBUCKING')                AS bucking_batang,
-            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='DIBUCKING'),0)::numeric,4) AS bucking_volume_induk,
+            ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='DIBUCKING'),0)::numeric, 2) AS bucking_volume_induk,
             COUNT(DISTINCT jenis)                                          AS jumlah_jenis,
             MIN(tanggal_lhp)::text                                         AS tgl_lhp_min,
             MAX(tanggal_lhp)::text                                         AS tgl_lhp_max
@@ -291,7 +291,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     # ── Bucking potongan per blok (koreksi stok + terjual + selisih) ──
     bck_blok = query("""
         SELECT l.kode_blok,
-               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,4) AS bck_vol_potongan,
+               ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2) AS bck_vol_potongan,
                COUNT(*) FILTER(WHERE NOT EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
@@ -299,7 +299,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
                ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE NOT EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
-               )),0)::numeric,4) AS bck_stok_volume,
+               )),0)::numeric, 2) AS bck_stok_volume,
                COUNT(*) FILTER(WHERE EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
@@ -307,7 +307,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
                ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE EXISTS (
                    SELECT 1 FROM t_penjualan p
                    WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
-               )),0)::numeric,4) AS bck_terjual_volume
+               )),0)::numeric, 2) AS bck_terjual_volume
         FROM t_bucking b
         JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
         GROUP BY l.kode_blok
@@ -316,20 +316,20 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     for _rb in lhp_blok:
         _bb = _bck_blok_map.get(_rb['kode_blok'], {})
         _rb['stok_batang']         = int(_rb.get('stok_batang') or 0) + int(_bb.get('bck_stok_batang') or 0)
-        _rb['stok_volume']         = round(float(_rb.get('stok_volume') or 0) + float(_bb.get('bck_stok_volume') or 0), 4)
+        _rb['stok_volume']         = round(float(_rb.get('stok_volume') or 0) + float(_bb.get('bck_stok_volume') or 0), 2)
         _rb['terjual_batang']      = int(_rb.get('terjual_batang') or 0) + int(_bb.get('bck_terjual_batang') or 0)
-        _rb['terjual_volume']      = round(float(_rb.get('terjual_volume') or 0) + float(_bb.get('bck_terjual_volume') or 0), 4)
+        _rb['terjual_volume']      = round(float(_rb.get('terjual_volume') or 0) + float(_bb.get('bck_terjual_volume') or 0), 2)
         _rb['bucking_vol_selisih'] = round(
-            float(_rb.get('bucking_volume_induk') or 0) - float(_bb.get('bck_vol_potongan') or 0), 4)
+            float(_rb.get('bucking_volume_induk') or 0) - float(_bb.get('bck_vol_potongan') or 0), 2)
 
     # ── Penjualan per pembeli (kumulatif, log + bucking) ─────────────
     penjualan_pembeli = query("""
         SELECT pembeli,
                COUNT(*)                                                        AS batang,
-               ROUND(SUM(volume_jual)::numeric,4)                              AS volume,
+               ROUND(SUM(volume_jual)::numeric, 2)                              AS volume,
                COUNT(DISTINCT no_skshhk)                                      AS skshhk,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='Meranti'),0)::numeric,4) AS vol_meranti,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='RC'),0)::numeric,4)      AS vol_rc,
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='Meranti'),0)::numeric, 2) AS vol_meranti,
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='RC'),0)::numeric, 2)      AS vol_rc,
                MIN(tanggal_skshhk)::text                                      AS tgl_pertama,
                MAX(tanggal_skshhk)::text                                      AS tgl_terakhir
         FROM (
@@ -355,10 +355,10 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM')   AS bulan_key,
                TO_CHAR(tanggal_skshhk,'MM/YYYY')   AS label,
                COUNT(*)                            AS batang,
-               ROUND(SUM(volume_jual)::numeric,4)  AS volume,
+               ROUND(SUM(volume_jual)::numeric, 2)  AS volume,
                COUNT(DISTINCT no_skshhk)           AS skshhk,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='Meranti'),0)::numeric,4) AS vol_meranti,
-               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='RC'),0)::numeric,4)      AS vol_rc
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='Meranti'),0)::numeric, 2) AS vol_meranti,
+               ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='RC'),0)::numeric, 2)      AS vol_rc
         FROM (
             SELECT p.tanggal_skshhk, p.volume_jual, p.no_skshhk, l.kelompok_jenis AS kj
             FROM t_penjualan p
@@ -380,11 +380,11 @@ def get_report_data(tahun: int, bulan: int) -> dict:
         SELECT l.tahun_produksi,
                l.kelompok_jenis,
                COUNT(*)                                                        AS total_batang,
-               ROUND(SUM(l.volume_m3)::numeric,4)                              AS total_volume,
+               ROUND(SUM(l.volume_m3)::numeric, 2)                              AS total_volume,
                COUNT(*) FILTER(WHERE l.status_baris='AKTIF')                   AS stok_batang,
-               ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.status_baris='AKTIF'),0)::numeric,4)   AS stok_volume,
+               ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.status_baris='AKTIF'),0)::numeric, 2)   AS stok_volume,
                COUNT(*) FILTER(WHERE l.status_baris='TERJUAL')                 AS terjual_batang,
-               ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.status_baris='TERJUAL'),0)::numeric,4) AS terjual_volume,
+               ROUND(COALESCE(SUM(l.volume_m3) FILTER(WHERE l.status_baris='TERJUAL'),0)::numeric, 2) AS terjual_volume,
                MIN(l.tanggal_lhp)::text                                        AS tgl_lhp_min,
                MAX(l.tanggal_lhp)::text                                        AS tgl_lhp_max
         FROM t_lhp_batang l
@@ -396,7 +396,7 @@ def get_report_data(tahun: int, bulan: int) -> dict:
     stok_jenis = query("""
         SELECT jenis, kelompok_jenis,
                COUNT(*) AS batang,
-               ROUND(SUM(volume_m3)::numeric,4) AS volume
+               ROUND(SUM(volume_m3)::numeric, 2) AS volume
         FROM t_lhp_batang
         WHERE status_baris = 'AKTIF'
         GROUP BY jenis, kelompok_jenis
@@ -698,8 +698,8 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
 
         for k in all_tot:
             v = float(r.get(k) or 0)
-            grp_totals[grp][k] = round(grp_totals[grp][k] + v, 4)
-            all_tot[k] = round(all_tot[k] + v, 4)
+            grp_totals[grp][k] = round(grp_totals[grp][k] + v, 2)
+            all_tot[k] = round(all_tot[k] + v, 2)
         prev_grp = grp
         row += 1
 
@@ -750,7 +750,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
                 int(r.get("bucking_batang") or 0), int(r.get("jumlah_jenis") or 0), pct/100]
         data_row(ws2, row, vals, fmts_blok, alt=(i%2==0))
         for k in bt2:
-            bt2[k] = round(bt2[k] + float(r.get(k) or 0), 4)
+            bt2[k] = round(bt2[k] + float(r.get(k) or 0), 2)
         row += 1
 
     subtotal_row(ws2, row,
@@ -799,7 +799,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
                 str(r.get("tgl_terakhir",""))[:10]]
         data_row(ws3, row, vals, fmts_pbl, alt=(i%2==0))
         for k in t_pbl:
-            t_pbl[k] = round(t_pbl[k] + float(r.get(k) or 0), 4)
+            t_pbl[k] = round(t_pbl[k] + float(r.get(k) or 0), 2)
         row += 1
 
     subtotal_row(ws3, row,
@@ -839,7 +839,7 @@ def buat_laporan_excel(tahun: int, bulan: int) -> bytes:
                 float(r.get("vol_meranti") or 0), float(r.get("vol_rc") or 0), pct_mer]
         data_row(ws3, row, vals, fmts_bln, alt=(i%2==0))
         for k in t_bln:
-            t_bln[k] = round(t_bln[k] + float(r.get(k) or 0), 4)
+            t_bln[k] = round(t_bln[k] + float(r.get(k) or 0), 2)
         row += 1
 
     subtotal_row(ws3, row,
@@ -1135,8 +1135,8 @@ def buat_laporan_pdf(tahun: int, bulan: int) -> bytes:
         ])
         for i, k in enumerate(_kelas_keys):
             v = float(r.get(k) or 0)
-            grp_subs[grp][i]    = round(grp_subs[grp][i] + v, 4)
-            _kelas_grand[i]     = round(_kelas_grand[i] + v, 4)
+            grp_subs[grp][i]    = round(grp_subs[grp][i] + v, 2)
+            _kelas_grand[i]     = round(_kelas_grand[i] + v, 2)
         _prev_grp_k = grp
 
     # Subtotal group terakhir
@@ -1182,7 +1182,7 @@ def buat_laporan_pdf(tahun: int, bulan: int) -> bytes:
         ])
         for i, k in enumerate(["total_batang","total_volume","stok_batang","stok_volume",
                                 "terjual_batang","terjual_volume","bucking_batang"]):
-            t_blok[i] = round(t_blok[i] + float(r.get(k) or 0), 4)
+            t_blok[i] = round(t_blok[i] + float(r.get(k) or 0), 2)
 
     blok_data.append(["TOTAL",
         _fn(t_blok[0]), _fv(t_blok[1]),
@@ -1216,7 +1216,7 @@ def buat_laporan_pdf(tahun: int, bulan: int) -> bytes:
             str(r.get("tgl_terakhir",""))[:10],
         ])
         for j, k in enumerate(["batang","volume","skshhk","vol_meranti","vol_rc"]):
-            t_pbl[j] = round(t_pbl[j] + float(r.get(k) or 0), 4)
+            t_pbl[j] = round(t_pbl[j] + float(r.get(k) or 0), 2)
 
     pbl_data.append(["","TOTAL", _fn(t_pbl[0]), _fv(t_pbl[1]), _fn(t_pbl[2]),
                      _fv(t_pbl[3]), _fv(t_pbl[4]), ""])
@@ -1250,7 +1250,7 @@ def buat_laporan_pdf(tahun: int, bulan: int) -> bytes:
             _fn(r.get("skshhk")),
             _fv(r.get("vol_meranti")), _fv(r.get("vol_rc")), pct_mer])
         for j, k in enumerate(["batang","volume","skshhk","vol_meranti","vol_rc"]):
-            t_bln[j] = round(t_bln[j] + float(r.get(k) or 0), 4)
+            t_bln[j] = round(t_bln[j] + float(r.get(k) or 0), 2)
 
     bln_data.append(["TOTAL", _fn(t_bln[0]), _fv(t_bln[1]), _fn(t_bln[2]),
                      _fv(t_bln[3]), _fv(t_bln[4]),

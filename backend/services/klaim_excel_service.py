@@ -14,6 +14,7 @@ import os
 import datetime
 
 from openpyxl import Workbook
+from services.excel_print import cetak_penuh, seragamkan_font
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.drawing.image import Image as XLImage
 
@@ -76,10 +77,10 @@ def build_xlsx(rows, info_filter="", judul=JUDUL) -> bytes:
     # meluber sedikit ke kolom B, jadi nama perusahaan ditaruh mulai kolom C.
     # Tinggi baris disesuaikan tinggi logo supaya tidak menindih baris judul.
     ws.row_dimensions[R_LOGO].height = 62
-    _c(ws, R_LOGO, 3, PERUSAHAAN, bold=True, size=14, border=False)
+    _c(ws, R_LOGO, 3, PERUSAHAAN, bold=True, size=10, border=False)
     ws.merge_cells(start_row=R_LOGO, start_column=3, end_row=R_LOGO, end_column=5)
 
-    _c(ws, R_JUDUL, 1, judul, bold=True, size=11, h="center", border=False)
+    _c(ws, R_JUDUL, 1, judul, bold=True, size=10, h="center", border=False)
     ws.merge_cells(start_row=R_JUDUL, start_column=1, end_row=R_JUDUL, end_column=NCOL)
 
     tgl = datetime.date.today().strftime("%d-%m-%Y")
@@ -116,14 +117,15 @@ def build_xlsx(rows, info_filter="", judul=JUDUL) -> bytes:
        bold=True, size=9, h="right", fmt=FMT_VOL, fill=C_TOTAL)
 
     ws.freeze_panes = ws.cell(row=R_DATA, column=1)
-    ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize   = 9
     ws.page_setup.fitToPage   = True
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
     ws.print_title_rows = f"{R_HDR}:{R_HDR}"
 
     buf = io.BytesIO()
+    seragamkan_font(wb)        # satu font & ukuran di seluruh berkas
     wb.save(buf)
     buf.seek(0)
     return buf.getvalue()

@@ -166,7 +166,7 @@ def kirim_email_laporan():
             "no_dkb":    rows[0]["no_dkb"] or "",
             "batang":    [dict(r) for r in rows],
         })
-        total_vol = round(sum(float(r["volume_jual"] or 0) for r in rows), 4)
+        total_vol = round(sum(float(r["volume_jual"] or 0) for r in rows), 2)
         fname     = f"Rekap_{no_skshhk.replace('/','_')}.docx"
         subject   = f"Rekap SKSHHK {no_skshhk} - {rows[0]['pembeli']}"
         body      = _body(

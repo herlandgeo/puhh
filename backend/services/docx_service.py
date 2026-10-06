@@ -185,8 +185,8 @@ def _add_doc_footer(doc):
     """
     Footer 3 kolom sesuai template:
       Kiri : www.arsari.co.id (biru, bawah)
-      Tengah: Mid Plaza 2, 6th Floor  /  Jl. Jend. Sudirman ...
-      Kanan : Tel. +62 21 5732284  /  Fax. +62 21 5735752
+      Tengah: Gedung Graha Arsari  /  Jl. TB Simatupang No. 2, Jakarta ...
+      Kanan : Tel. +62 21 5091 3950
     Garis tipis di bawah teks footer.
     """
     _BLUE = RGBColor(0x00, 0x70, 0xC0)
@@ -231,26 +231,19 @@ def _add_doc_footer(doc):
     # ── Tengah: 2 baris alamat ─────────────────────────────
     p_c1 = _fp(cc)
     p_c1.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    _fr(p_c1, 'Mid Plaza 2, 6')
-    _fr(p_c1, 'th', superscript=True)
-    _fr(p_c1, ' Floor')
+    _fr(p_c1, 'Gedung Graha Arsari')
 
     p_c2 = cc.add_paragraph()
     p_c2.paragraph_format.space_before = Pt(0)
     p_c2.paragraph_format.space_after  = Pt(0)
     p_c2.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    _fr(p_c2, 'Jl. Jend. Sudirman Kav. 10-11, Jakarta 10220 \u2013 Indonesia')
+    _fr(p_c2, 'Jl. TB Simatupang No. 2, Jakarta 12560 - Indonesia')
 
     # ── Kanan: Tel & Fax ──────────────────────────────────
     p_r1 = _fp(rc)
     p_r1.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    _fr(p_r1, 'Tel. +62 21 5732284')
+    _fr(p_r1, 'Tel. +62 21 5091 3950')
 
-    p_r2 = rc.add_paragraph()
-    p_r2.paragraph_format.space_before = Pt(0)
-    p_r2.paragraph_format.space_after  = Pt(0)
-    p_r2.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    _fr(p_r2, 'Fax. +62 21 5735752')
 
     # Paragraf trailing (kosong, wajib ada)
     trailing_p = footer.paragraphs[-1]
@@ -1005,13 +998,13 @@ def buat_lmkb(data: dict) -> bytes:
             r["jenis"],
             r["kelompok_jenis"],
             str(r["saldo_awal_batang"]),
-            _angka(r["saldo_awal_volume"], 4),
+            _angka(r["saldo_awal_volume"], 2),
             str(r["masuk_batang"]),
-            _angka(r["masuk_volume"], 4),
+            _angka(r["masuk_volume"], 2),
             str(r["keluar_batang"]),
-            _angka(r["keluar_volume"], 4),
+            _angka(r["keluar_volume"], 2),
             str(r["saldo_akhir_batang"]),
-            _angka(r["saldo_akhir_volume"], 4),
+            _angka(r["saldo_akhir_volume"], 2),
         ]
         aligns = ["center","left","center","center","right",
                   "center","right","center","right","center","right"]
@@ -1028,10 +1021,10 @@ def buat_lmkb(data: dict) -> bytes:
     _cell_style(tot_row.cells[0], bold=True, size=10, align="center", bg="C8E6C9")
 
     tot_vals = [
-        str(total["saldo_awal_b"]),   _angka(total["saldo_awal_v"], 4),
-        str(total["masuk_b"]),         _angka(total["masuk_v"],     4),
-        str(total["keluar_b"]),        _angka(total["keluar_v"],    4),
-        str(total["saldo_akhir_b"]),   _angka(total["saldo_akhir_v"], 4),
+        str(total["saldo_awal_b"]),   _angka(total["saldo_awal_v"], 2),
+        str(total["masuk_b"]),         _angka(total["masuk_v"], 2),
+        str(total["keluar_b"]),        _angka(total["keluar_v"], 2),
+        str(total["saldo_akhir_b"]),   _angka(total["saldo_akhir_v"], 2),
     ]
     tot_aligns = ["center","right","center","right","center","right","center","right"]
     for j, (val, al) in enumerate(zip(tot_vals, tot_aligns)):
@@ -1102,7 +1095,7 @@ def buat_rekap_skshhk(data: dict) -> bytes:
         row = tbl.add_row()
         vals=[str(i),b.get("id_kayu","-"),b.get("jenis","-"),b.get("kelompok_jenis","-"),
               _angka(b.get("diameter_rata_cm"),1),_angka(b.get("panjang_m"),2),
-              _angka(b.get("volume_m3"),4)]
+              _angka(b.get("volume_m3"), 2)]
         aligns=["center","left","left","center","center","center","right"]
         bg="F1F8E9" if i%2==0 else None
         for j,(val,al) in enumerate(zip(vals,aligns)):
@@ -1114,7 +1107,7 @@ def buat_rekap_skshhk(data: dict) -> bytes:
     tot.cells[0].merge(tot.cells[5])
     tot.cells[0].text=f"TOTAL  {len(data.get('batang',[]))} Batang"
     _cell_style(tot.cells[0],bold=True,size=10,align="right",bg="C8E6C9")
-    tot.cells[6].text=_angka(total_v,4)
+    tot.cells[6].text=_angka(total_v, 2)
     _cell_style(tot.cells[6],bold=True,size=10,align="right",bg="C8E6C9")
 
     buf = io.BytesIO()

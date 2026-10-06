@@ -73,7 +73,7 @@ def _xlsx_context(data: dict) -> dict:
         'no_reg_ganisph':   data.get('no_reg_ganisph', ''),
         # Totals
         'total_batang':     str(len(batang_all)),
-        'total_volume':     _vol(total_vol, 4),
+        'total_volume':     _vol(total_vol, 2),
         # SKSHHK / DKB
         'no_skshhk':        data.get('no_skshhk', ''),
         'no_dkb':           data.get('no_dkb', ''),
@@ -336,7 +336,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
             "du":         _angka(b.get("diameter_ujung_cm")   or b.get("diameter_rata_cm")),
             "dr":         _angka(b.get("diameter_rata_cm")),
             "volume":     _vol(b.get("volume_m3"), 2),
-            "volume_4d":  _vol(b.get("volume_m3"), 4),
+            "volume_4d":  _vol(b.get("volume_m3"), 2),
             "keterangan": (b.get("keterangan") or "BAIK : 0"),
         })
     # NBPB list (untuk template yang ingin iterasi stapel terpisah)
@@ -348,7 +348,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
             "jenis":      b.get("jenis", "-"),
             "kelompok":   b.get("kelompok_jenis") or b.get("jenis", "-"),
             "volume":     _vol(b.get("volume_m3"), 2),
-            "volume_4d":  _vol(b.get("volume_m3"), 4),
+            "volume_4d":  _vol(b.get("volume_m3"), 2),
             "keterangan": (b.get("keterangan") or "BAIK : 0"),
         })
 
@@ -467,8 +467,8 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         "total_batang_n":          len(batang),
         "total_batang_terbilang":  total_batang_kata,
         "total_volume":            _dash_vol(total_vol, 2),
-        "total_volume_4d":         _dash_vol(total_vol, 4),
-        "total_volume_n":          round(total_vol, 4),
+        "total_volume_4d":         _dash_vol(total_vol, 2),
+        "total_volume_n":          round(total_vol, 2),
         "total_volume_angka":      f"{total_vol:.2f}",
         "total_volume_terbilang":  total_volume_kata,
         # Per kelompok jenis - display + raw
@@ -476,17 +476,17 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         "batang_meranti_n":         cnt_mr,
         "batang_meranti_terbilang": _terbilang(cnt_mr).title() if cnt_mr else 'Nol',
         "volume_meranti":           _dash_vol(vol_mr, 2),
-        "volume_meranti_n":         round(vol_mr, 4),
+        "volume_meranti_n":         round(vol_mr, 2),
         "batang_rc":                _dash_int(cnt_rc),
         "batang_rc_n":              cnt_rc,
         "batang_rc_terbilang":      _terbilang(cnt_rc).title() if cnt_rc else 'Nol',
         "volume_rc":                _dash_vol(vol_rc, 2),
-        "volume_rc_n":              round(vol_rc, 4),
+        "volume_rc_n":              round(vol_rc, 2),
         "batang_ki":                _dash_int(cnt_ki),
         "batang_ki_n":              cnt_ki,
         "batang_ki_terbilang":      _terbilang(cnt_ki).title() if cnt_ki else 'Nol',
         "volume_ki":                _dash_vol(vol_ki, 2),
-        "volume_ki_n":              round(vol_ki, 4),
+        "volume_ki_n":              round(vol_ki, 2),
         # Data list batang
         "batang":         batang,
         # Konten statis dari DB (dapat diedit via Template Editor)
@@ -512,7 +512,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         "volume_total_d40":   _dash_vol(diam_stats['d40'][1],                    2),
         "volume_total_d50plus": _dash_vol(diam_stats['d50'][1] + diam_stats['d60'][1], 2),
         "volume_total":       _dash_vol(total_vol, 2),
-        "volume_total_n":     round(total_vol, 4),
+        "volume_total_n":     round(total_vol, 2),
     })
 
     # NBPB placeholders - jumlah selalu '-' (no per-batang), volume per kelompok
@@ -520,16 +520,16 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         "batang_nbpb":            '-',
         "batang_nbpb_n":          0,
         "volume_nbpb":            _dash_vol(vol_nbpb_total, 2),
-        "volume_nbpb_n":          round(vol_nbpb_total, 4),
+        "volume_nbpb_n":          round(vol_nbpb_total, 2),
         "batang_nbpb_meranti":    '-',
         "volume_nbpb_meranti":    _dash_vol(vol_nbpb_mr, 2),
-        "volume_nbpb_meranti_n":  round(vol_nbpb_mr, 4),
+        "volume_nbpb_meranti_n":  round(vol_nbpb_mr, 2),
         "batang_nbpb_rc":         '-',
         "volume_nbpb_rc":         _dash_vol(vol_nbpb_rc, 2),
-        "volume_nbpb_rc_n":       round(vol_nbpb_rc, 4),
+        "volume_nbpb_rc_n":       round(vol_nbpb_rc, 2),
         "batang_nbpb_ki":         '-',
         "volume_nbpb_ki":         _dash_vol(vol_nbpb_ki, 2),
-        "volume_nbpb_ki_n":       round(vol_nbpb_ki, 4),
+        "volume_nbpb_ki_n":       round(vol_nbpb_ki, 2),
         "batang_nbpb_list":       batang_nbpb,
         "has_nbpb":               vol_nbpb_total > 0,
     })
@@ -551,8 +551,8 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         ctx[f'batang_{dkey}_n']         = cnt
         ctx[f'batang_{dkey}_terbilang'] = _terbilang(cnt).title() if cnt else 'Nol'
         ctx[f'volume_{dkey}']           = _dash_vol(vol, 2)
-        ctx[f'volume_{dkey}_n']         = round(vol, 4)
-        ctx[f'volume_{dkey}_4d']        = _dash_vol(vol, 4)
+        ctx[f'volume_{dkey}_n']         = round(vol, 2)
+        ctx[f'volume_{dkey}_4d']        = _dash_vol(vol, 2)
 
     # Inject cross-combo kelompok jenis × diameter (display + raw)
     for ck, (cnt, vol) in cross_stats.items():
@@ -560,8 +560,8 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         ctx[f'batang_{ck}_n']         = cnt
         ctx[f'batang_{ck}_terbilang'] = _terbilang(cnt).title() if cnt else 'Nol'
         ctx[f'volume_{ck}']           = _dash_vol(vol, 2)
-        ctx[f'volume_{ck}_n']         = round(vol, 4)
-        ctx[f'volume_{ck}_4d']        = _dash_vol(vol, 4)
+        ctx[f'volume_{ck}_n']         = round(vol, 2)
+        ctx[f'volume_{ck}_4d']        = _dash_vol(vol, 2)
 
     # Inject custom aliases yang user definisikan
     try:
@@ -627,7 +627,7 @@ def render_rekap_skshhk(data: dict) -> bytes:
             "dp":        _angka(b.get("diameter_pangkal_cm") or b.get("diameter_rata_cm")),
             "du":        _angka(b.get("diameter_ujung_cm")   or b.get("diameter_rata_cm")),
             "dr":        _angka(b.get("diameter_rata_cm")),
-            "volume":    _vol(b.get("volume_m3"), 4),
+            "volume":    _vol(b.get("volume_m3"), 2),
         })
     total_vol = sum(float(b.get("volume_m3") or 0) for b in batang_raw)
     ctx = {
@@ -636,7 +636,7 @@ def render_rekap_skshhk(data: dict) -> bytes:
         "tanggal":      _tgl_text(data.get("tanggal")),
         "no_dkb":       data.get("no_dkb", "-"),
         "total_batang": len(batang),
-        "total_volume": _vol(total_vol, 4),
+        "total_volume": _vol(total_vol, 2),
         "batang":       batang,
         **content,
     }
@@ -1035,7 +1035,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
     def _force_din(cell, bold=None, size=None):
         f = cell.font
         cell.font = Font(
-            name='DIN Light',
+           name="DIN Light",
             size=size if size is not None else (f.size or 11),
             bold=bold if bold is not None else f.bold,
             italic=f.italic,
@@ -1229,7 +1229,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
             c.fill      = s['fill']
             c.alignment = s['alignment']
         c.font = _Font(
-            name='DIN Light', size=c.font.size or 11,
+           name="DIN Light", size=c.font.size or 11,
             bold=bold if bold is not None else c.font.bold,
             underline='single' if ul else None,
         )
@@ -1309,7 +1309,7 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
                 continue
             f = cell.font
             cell.font = Font(
-                name='DIN Light',
+               name="DIN Light",
                 size=f.size or 11,
                 bold=f.bold,
                 italic=f.italic,
@@ -1452,7 +1452,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
         ws.merge_cells('A3:I3')
         c = ws['A3']
         c.value = 'DAFTAR KAYU BULAT'
-        c.font  = Font(name=font_name, bold=True, size=14, color=h_bg)
+        c.font  = Font(name=font_name, bold=True, size=12, color=h_bg)
         c.alignment = Alignment(horizontal='center', vertical='center')
         ws.row_dimensions[3].height = 22
 

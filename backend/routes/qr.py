@@ -368,7 +368,7 @@ def pindah_tpk():
         "berhasil": berhasil, "dilewati": dilewati, "gagal": gagal,
         "ringkas": {"berhasil": len(berhasil), "dilewati": len(dilewati),
                     "gagal": len(gagal),
-                    "volume_m3": round(sum(x["volume_m3"] or 0 for x in berhasil), 4)},
+                    "volume_m3": round(sum(x["volume_m3"] or 0 for x in berhasil), 2)},
     })
 
 
@@ -506,7 +506,7 @@ def barcode_excel():
     hfill = PatternFill("solid", fgColor="1E3A5F")
     for c, t in enumerate(["No", "ID Batang", "ID Barcode"], 1):
         cell = ws.cell(row=1, column=c, value=t)
-        cell.font = Font(bold=True, color="FFFFFF"); cell.fill = hfill
+        cell.font = Font(name="DIN Light", bold=True, color="FFFFFF"); cell.fill = hfill
         cell.alignment = Alignment(horizontal="center"); cell.border = brd
     for i, idb in enumerate(ids, 1):
         r = i + 1
@@ -515,7 +515,7 @@ def barcode_excel():
         bc = ws.cell(row=r, column=3, value=bmap.get(idb, "(tidak ditemukan)"))
         bc.border = brd
         if idb not in bmap:
-            bc.font = Font(color="B91C1C", italic=True)
+            bc.font = Font(name="DIN Light", color="B91C1C", italic=True)
 
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return send_file(buf, as_attachment=True,

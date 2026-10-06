@@ -26,7 +26,7 @@ def hitung_trend_mingguan(tahun=None, bulan=None, weeks_back=12):
     rows = query(f"""
         SELECT date_trunc('week', tanggal_skshhk)::date AS minggu,
                pembeli,
-               ROUND(COALESCE(SUM(volume_jual),0)::numeric, 4) AS volume,
+               ROUND(COALESCE(SUM(volume_jual),0)::numeric, 2) AS volume,
                COUNT(*) AS batang,
                COUNT(DISTINCT no_skshhk) AS skshhk
         FROM t_penjualan
@@ -63,12 +63,12 @@ def hitung_trend_mingguan(tahun=None, bulan=None, weeks_back=12):
         for p in pembeli_set:
             r = idx.get((w, p))
             vol = float(r["volume"]) if r else 0.0
-            row[p] = round(vol, 4)
+            row[p] = round(vol, 2)
             total += vol
             if r:
                 total_batang += int(r["batang"])
                 total_skshhk += int(r["skshhk"])
-        row["__total__"]   = round(total, 4)
+        row["__total__"]   = round(total, 2)
         row["__batang__"]  = total_batang
         row["__skshhk__"]  = total_skshhk
         matrix.append(row)
@@ -118,7 +118,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
 
     # ── Banner ──────────────────────────────────────
     ws["A1"] = "TREND PENJUALAN MINGGUAN × PER PEMBELI"
-    ws["A1"].font = Font(name="DIN Light", bold=True, size=14, color="1E3A5F")
+    ws["A1"].font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
     periode = "Semua periode"
     if tahun and bulan: periode = f"Bulan {bulan}/{tahun}"
     elif tahun:         periode = f"Tahun {tahun}"
@@ -180,10 +180,10 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
                 c.alignment = Alignment(horizontal="center")
                 c.font = Font(name="DIN Light", size=10, color="64748B")
             elif 5 <= ci <= 4 + len(pembeli):
-                c.number_format = "#,##0.0000"
+                c.number_format = "#,##0.00"
                 c.alignment = Alignment(horizontal="right")
             elif ci == 5 + len(pembeli):
-                c.number_format = "#,##0.0000"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="0D7A6E")
+                c.number_format = "#,##0.00"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="0D7A6E")
                 c.alignment = Alignment(horizontal="right")
             else:
                 c.number_format = "#,##0"
@@ -215,11 +215,11 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             letter = get_column_letter(col)
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
-            cell.number_format = "#,##0.0000"
+            cell.number_format = "#,##0.00"
             cell.font = Font(name="DIN Light", bold=True, color="0D7A6E")
             cell.fill = teal_total
             cell.alignment = Alignment(horizontal="right")
-        for off, fmt in enumerate(["#,##0.0000", "#,##0", "#,##0"]):
+        for off, fmt in enumerate(["#,##0.00", "#,##0", "#,##0"]):
             col = 5 + len(pembeli) + off
             letter = get_column_letter(col)
             cell = ws.cell(row=gr, column=col,

@@ -695,7 +695,7 @@ def buat_template_rekap_penjualan() -> bytes:
     _p(r, 'Kolom A', 'No. urut'); r += 1
     _p(r, 'Kolom B', 'Tanggal SKSHHK'); r += 1
     _p(r, 'Kolom C', 'No. SKSHHK'); r += 1
-    _p(r, 'Kolom D', 'No. DKB / eLHP'); r += 1
+    _p(r, 'Kolom D', 'No. DKB'); r += 1
     _p(r, 'Kolom E', 'Pembeli'); r += 1
     _p(r, 'Kolom F', 'Kelompok Jenis (Meranti / RC / KI)'); r += 1
     _p(r, 'Kolom G-L', 'Kelas diameter: nilai "btg/volume m³", misal "5/1.23"'); r += 1

@@ -1,3 +1,4 @@
+from services.excel_print import seragamkan_font
 """
 services/nominal_penjualan_service.py
 Rekap NOMINAL penjualan per Customer & per PO/Kontrak.
@@ -39,8 +40,11 @@ def fetch_nominal(tahun=None, bulan=None):
                COALESCE(po.harga_meranti_rp,0)::float AS hm,
                COALESCE(po.harga_rc_rp,0)::float      AS hr,
                COALESCE(po.harga_ki_rp,0)::float      AS hk,
-               COALESCE(po.volume_meranti_m3,0)::float AS rm,
-               COALESCE(po.volume_rc_m3,0)::float      AS rr
+               -- volume kontrak efektif = volume awal + seluruh perpanjangan
+               (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM(pp.volume_meranti_m3)
+                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rm,
+               (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM(pp.volume_rc_m3)
+                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rr
         FROM m_customer_po po
         JOIN m_customer c ON c.id = po.id_customer
         ORDER BY c.nama_customer, po.no_po_kontrak
@@ -63,7 +67,7 @@ def fetch_nominal(tahun=None, bulan=None):
             JOIN t_lhp_batang l ON l.id_kayu     = b.id_batang_induk
             WHERE p.is_bucking = TRUE AND {per_k}
         )
-        SELECT cust, po_raw, kel, ROUND(SUM(vol)::numeric,4)::float AS vol
+        SELECT cust, po_raw, kel, ROUND(SUM(vol)::numeric, 2)::float AS vol
         FROM jual GROUP BY cust, po_raw, kel
     """, p1 + p2)
 
@@ -132,28 +136,28 @@ def fetch_nominal(tahun=None, bulan=None):
                      if po["items"][k]["volume"] > 0 or po["items"][k]["harga"] > 0
                      or po["items"][k]["rencana"] > 0]
             for it in items:
-                it["rencana"] = round(it["rencana"], 4)
-                it["volume"]  = round(it["volume"], 4)
+                it["rencana"] = round(it["rencana"], 2)
+                it["volume"]  = round(it["volume"], 2)
                 it["nominal"] = round(it["nominal"], 2)
             po["items"] = items
             po.pop("harga", None)
-            po["total_rencana"] = round(po["total_rencana"], 4)
-            po["total_vol"]     = round(po["total_vol"], 4)
+            po["total_rencana"] = round(po["total_rencana"], 2)
+            po["total_vol"]     = round(po["total_vol"], 2)
             po["total_nominal"] = round(po["total_nominal"], 2)
             c_ren += po["total_rencana"]
             pos.append(po)
         pos.sort(key=lambda p: (not p["matched"], p["no_po"].lower()))
         c.pop("_po_by_norm", None)
         c["pos"] = pos
-        c["total_rencana"] = round(c_ren, 4)
-        c["total_vol"] = round(c["total_vol"], 4)
+        c["total_rencana"] = round(c_ren, 2)
+        c["total_vol"] = round(c["total_vol"], 2)
         c["total_nominal"] = round(c["total_nominal"], 2)
         grand_ren += c["total_rencana"]; grand_vol += c["total_vol"]; grand_nom += c["total_nominal"]
         out.append(c)
 
     return {"customers": out,
-            "grand_total_rencana": round(grand_ren, 4),
-            "grand_total_vol": round(grand_vol, 4),
+            "grand_total_rencana": round(grand_ren, 2),
+            "grand_total_vol": round(grand_vol, 2),
             "grand_total_nominal": round(grand_nom, 2)}
 
 
@@ -168,20 +172,20 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
     cfill = PatternFill("solid", fgColor="E8F0FE")
     pfill = PatternFill("solid", fgColor="F5F7FA")
     gfill = PatternFill("solid", fgColor="E0F2F1")
-    white = Font(color="FFFFFF", bold=True, size=10)
-    bold  = Font(bold=True, size=10)
+    white = Font(name="DIN Light", color="FFFFFF", bold=True, size=10)
+    bold  = Font(name="DIN Light", bold=True, size=10)
     thin  = Side(style="thin", color="B0B8C4")
     brd   = Border(left=thin, right=thin, top=thin, bottom=thin)
     money = '#,##0'
-    vol_f = '#,##0.0000'
+    vol_f = '#,##0.00'
 
     BULAN = ['','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus',
              'September','Oktober','November','Desember']
     if not tahun:      periode = "Semua Periode"
     elif bulan:        periode = f"{BULAN[bulan]} {tahun}"
     else:              periode = f"Tahun {tahun}"
-    ws["A1"] = "REKAP NOMINAL PENJUALAN PER CUSTOMER & PO/KONTRAK"; ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = f"Periode: {periode}"; ws["A2"].font = Font(size=10)
+    ws["A1"] = "REKAP NOMINAL PENJUALAN PER CUSTOMER & PO/KONTRAK"; ws["A1"].font = Font(name="DIN Light", bold=True, size=12)
+    ws["A2"] = f"Periode: {periode}"; ws["A2"].font = Font(name="DIN Light", size=10)
 
     # Kolom: A Customer/PO | B Kelompok | C Rencana | D Realisasi | E Harga | F Nominal
     NCOL = 6
@@ -205,7 +209,7 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
         for po in cust["pos"]:
             _st = po.get("status", "-")
             _lbl = f"   {po['no_po']}" + (f"  [{_st}]" if _st and _st != "-" else "")
-            pc = ws.cell(row=r, column=1, value=_lbl); pc.font = Font(italic=True, size=9); pc.fill = pfill
+            pc = ws.cell(row=r, column=1, value=_lbl); pc.font = Font(name="DIN Light", italic=True, size=9); pc.fill = pfill
             for col in range(2, NCOL + 1): ws.cell(row=r, column=col).fill = pfill
             ws.cell(row=r, column=3, value=po["total_rencana"]).number_format = vol_f
             ws.cell(row=r, column=4, value=po["total_vol"]).number_format = vol_f
@@ -222,16 +226,17 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
                 for col in range(1, NCOL + 1): ws.cell(row=r, column=col).border = brd
                 r += 1
 
-    gc = ws.cell(row=r, column=1, value="GRAND TOTAL"); gc.font = Font(bold=True, size=11)
+    gc = ws.cell(row=r, column=1, value="GRAND TOTAL"); gc.font = Font(name="DIN Light", bold=True, size=11)
     for col in range(1, NCOL + 1): ws.cell(row=r, column=col).fill = gfill; ws.cell(row=r, column=col).border = brd
     ws.cell(row=r, column=3, value=data["grand_total_rencana"]).number_format = vol_f
     ws.cell(row=r, column=4, value=data["grand_total_vol"]).number_format = vol_f
     ws.cell(row=r, column=6, value=data["grand_total_nominal"]).number_format = money
-    for col in (3, 4, 6): ws.cell(row=r, column=col).font = Font(bold=True)
+    for col in (3, 4, 6): ws.cell(row=r, column=col).font = Font(name="DIN Light", bold=True)
 
     for col, w in zip("ABCDEF", [40, 12, 16, 16, 15, 20]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A5"
 
+    seragamkan_font(wb)          # semua sel memakai DIN Light
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return buf.getvalue()

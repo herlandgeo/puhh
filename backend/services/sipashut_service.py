@@ -38,21 +38,21 @@ def _hitung_total(diam):
     """Total = KB30+KB40+KB50+KB60."""
     btg = sum(diam[k]["btg"] for k in ["KB30", "KB40", "KB50", "KB60"])
     vol = sum(diam[k]["vol"] for k in ["KB30", "KB40", "KB50", "KB60"])
-    return btg, round(vol, 4)
+    return btg, round(vol, 2)
 
 
 def _hitung_grand(diam):
     """Grand total = KBS+KB30+KB40+KB50+KB60 (TIDAK termasuk KBK 10-19cm)."""
     btg = sum(diam[k]["btg"] for k in ["KBS", "KB30", "KB40", "KB50", "KB60"])
     vol = sum(diam[k]["vol"] for k in ["KBS", "KB30", "KB40", "KB50", "KB60"])
-    return btg, round(vol, 4)
+    return btg, round(vol, 2)
 
 
 def _hitung_full(diam):
     """Total keseluruhan SEMUA kelas diameter, TERMASUK KBK 10-19cm."""
     btg = sum(diam[k]["btg"] for k in KELAS_ORDER)
     vol = sum(diam[k]["vol"] for k in KELAS_ORDER)
-    return btg, round(vol, 4)
+    return btg, round(vol, 2)
 
 
 def _buat_row(diam_per_jenis):
@@ -64,7 +64,7 @@ def _buat_row(diam_per_jenis):
     for jenis, diam in diam_per_jenis.items():
         for k in KELAS_ORDER:
             jumlah[k]["btg"] += diam[k]["btg"]
-            jumlah[k]["vol"] = round(jumlah[k]["vol"] + diam[k]["vol"], 4)
+            jumlah[k]["vol"] = round(jumlah[k]["vol"] + diam[k]["vol"], 2)
 
     rows = {"jumlah": jumlah}
     for j in JENIS_ORDER:
@@ -198,7 +198,7 @@ def _q_bucking(tahun):
                 ELSE 'KB60'
             END)                                                         AS kelas_diam,
             (SUM(bk_agg.n_potong) - COUNT(l.id_kayu))                   AS btg,
-            ROUND((SUM(bk_agg.vol_potong) - SUM(l.volume_m3))::numeric, 4) AS vol_m3
+            ROUND((SUM(bk_agg.vol_potong) - SUM(l.volume_m3))::numeric, 2) AS vol_m3
         FROM t_lhp_batang l
         JOIN (
             SELECT
@@ -225,7 +225,7 @@ def _acc(store, bulan, label_key, jenis, kelas, btg, vol):
     store[bulan][label_key].setdefault(jenis, _empty_diam())
     store[bulan][label_key][jenis][kelas]["btg"] += int(btg)
     store[bulan][label_key][jenis][kelas]["vol"] = round(
-        store[bulan][label_key][jenis][kelas]["vol"] + float(vol), 4)
+        store[bulan][label_key][jenis][kelas]["vol"] + float(vol), 2)
 
 
 def _merge_diam_per_jenis(target, source):
@@ -233,7 +233,7 @@ def _merge_diam_per_jenis(target, source):
         target.setdefault(jenis, _empty_diam())
         for k in KELAS_ORDER:
             target[jenis][k]["btg"] += diam[k]["btg"]
-            target[jenis][k]["vol"] = round(target[jenis][k]["vol"] + diam[k]["vol"], 4)
+            target[jenis][k]["vol"] = round(target[jenis][k]["vol"] + diam[k]["vol"], 2)
 
 
 # ── Helper: add total/grand_total to each row ──────────────────────────────────

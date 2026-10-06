@@ -19,6 +19,7 @@ import io
 import datetime
 
 from openpyxl import Workbook
+from services.excel_print import cetak_penuh
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter as _gcl
 
@@ -123,7 +124,7 @@ def susun(rows):
         sel = out.setdefault(k, {}).setdefault(kj, {}).setdefault(jn, {})
         b, v = sel.get(r["kelas_diameter"], (0, 0.0))
         sel[r["kelas_diameter"]] = (b + int(r["batang"] or 0),
-                                    round(v + float(r["volume"] or 0), 4))
+                                    round(v + float(r["volume"] or 0), 2))
     return out
 
 
@@ -137,7 +138,7 @@ def _btg_jenis(per_kelas):
 
 def _judul(ws, judul, sub, info):
     ws.sheet_view.showGridLines = False
-    _c(ws, 1, 1, judul, bold=True, size=13, h="center", color="FFFFFF", fill=NAVY)
+    _c(ws, 1, 1, judul, bold=True, size=12, h="center", color="FFFFFF", fill=NAVY)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=NCOL)
     _c(ws, 2, 1, sub, bold=True, size=10, h="center", color="FFFFFF", fill=BIRU_SUB)
     ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=NCOL)
@@ -338,11 +339,11 @@ def buat_rekap_kontraktor_xlsx(rows, info_filter="Semua data") -> bytes:
     ws.column_dimensions[_gcl(COL_TOT_VOL)].width = 13
     ws.freeze_panes = ws.cell(row=7, column=COL_KELAS_0)
 
-    ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize   = 9
     ws.page_setup.fitToPage   = True
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
     ws.print_title_rows = "1:6"
 
     buf = io.BytesIO()

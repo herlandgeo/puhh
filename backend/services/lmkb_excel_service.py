@@ -25,10 +25,16 @@ import io
 import calendar
 from pathlib import Path
 import openpyxl
+from openpyxl.styles import Font
+from copy import copy
 from database import query
 
 # ── Paths & Maps ───────────────────────────────────────────────────────
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates" / "lmkb"
+
+# Label jabatan pada slot TTD laporan mutasi (bukan Surat Pengantar)
+LABEL_GANISPH = "GANISPH PKB"
+LABEL_KASIE   = "Kasie. PUHH & PHH"
 
 TEMPLATE_MAP = {
     "TPK-HTN-KM41": "LMKB_KM41.xlsx",
@@ -148,7 +154,7 @@ def _add(a: dict, b: dict) -> dict:
     for k, v in b.items():
         if k in result:
             result[k] = {"b": result[k]["b"] + v["b"],
-                         "v": round(result[k]["v"] + v["v"], 4)}
+                         "v": round(result[k]["v"] + v["v"], 2)}
         else:
             result[k] = v
     return result
@@ -198,7 +204,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         SELECT l.kelompok_jenis,
                ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*)                            AS batang,
-               ROUND(SUM(l.volume_m3)::numeric, 4) AS volume
+               ROUND(SUM(l.volume_m3)::numeric, 2) AS volume
         FROM t_lhp_batang l
         WHERE l.tanggal_lhp < %s::date
           {tpk_cond}
@@ -226,7 +232,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         SELECT l.kelompok_jenis,
                ({_DIAM_BCK}) AS kelas_diam,
                COUNT(*)                            AS batang,
-               ROUND(SUM(b.volume_m3)::numeric, 4) AS volume
+               ROUND(SUM(b.volume_m3)::numeric, 2) AS volume
         FROM t_bucking b
         JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
         WHERE b.tanggal_bucking < %s::date
@@ -252,7 +258,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         SELECT l.kelompok_jenis,
                ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*)                            AS batang,
-               ROUND(SUM(l.volume_m3)::numeric, 4) AS volume
+               ROUND(SUM(l.volume_m3)::numeric, 2) AS volume
         FROM t_lhp_batang l
         WHERE DATE_TRUNC('month', l.tanggal_lhp) = DATE_TRUNC('month', %s::date)
           {tpk_cond}
@@ -266,7 +272,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
     d_bck = _to_dict(query(f"""
         SELECT kelompok_jenis, kelas_diam,
                SUM(batang) AS batang,
-               ROUND(SUM(volume)::numeric, 4) AS volume
+               ROUND(SUM(volume)::numeric, 2) AS volume
         FROM (
             SELECT l.kelompok_jenis, ({_DIAM_BCK}) AS kelas_diam,
                    1           AS batang,
@@ -295,7 +301,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         SELECT l.kelompok_jenis,
                ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*)                              AS batang,
-               ROUND(SUM(p.volume_jual)::numeric, 4) AS volume
+               ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
         FROM t_penjualan p
         JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
         WHERE p.is_bucking = FALSE
@@ -310,7 +316,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         SELECT l.kelompok_jenis,
                ({_DIAM_BCK}) AS kelas_diam,
                COUNT(*)                              AS batang,
-               ROUND(SUM(p.volume_jual)::numeric, 4) AS volume
+               ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
         FROM t_penjualan p
         JOIN t_bucking b ON b.id_potongan = p.id_kayu
         JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
@@ -328,7 +334,7 @@ def _query_data(tahun: int, bulan: int, kode_tpk: str):
         SELECT l.kelompok_jenis,
                ({_DIAM_LOG}) AS kelas_diam,
                COUNT(*)                              AS batang,
-               ROUND(SUM(p.volume_jual)::numeric, 4) AS volume
+               ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
         FROM t_penjualan p
         JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
         WHERE p.is_bucking = FALSE
@@ -427,7 +433,7 @@ def _query_stapel(tahun: int, bulan: int):
 # ── Main ────────────────────────────────────────────────────────────────
 def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
                    no_urut: int = None,
-                   ttd_kasie_id=None, ttd_manager_id=None) -> bytes:
+                   ttd_ganisph_id=None, ttd_kasie_id=None) -> bytes:
     """
     Isi template LMKB Excel (1 sheet) dengan data dari database.
     Stock Akhir dibiarkan sebagai formula Excel (tidak ditulis manual).
@@ -459,7 +465,7 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
     ws["G5"]  = f"Nomor : {_nomor_lmkb(bulan, tahun, kode_tpk, no_urut)}"
 
     # Format number: volume bisa negatif (kolom Bucking = susut)
-    FMT_V = r'_(* #,##0.0000_);_(* (#,##0.0000);_(* "-"??_);_(@_)'
+    FMT_V = r'_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)'
     FMT_B = r'_ * #,##0_ ;_ * -#,##0_ ;_ * "-"??_ ;_ @_ '
 
     def _set(row, col_key, val, fmt):
@@ -536,25 +542,37 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
 
     # ── TTD ──────────────────────────────────────────────────────────────
     # LMKB template:
-    #   Kolom E (5)  → jabatan di R35/R59, nama di R40/R64  (slot ganisph)
-    #   Kolom T (20) → jabatan di R35/R59, nama di R40/R64  (slot kasie/pimpinan)
-    if ttd_kasie_id or ttd_manager_id:
-        kasie   = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
+    #   slot KIRI  → label B35/B59 "GANISPH",            nama E40/E64 (kolom 5)
+    #   slot KANAN → label S35/S59 "Kasie. PUHH & PHH",  nama T40/T64 (kolom 20)
+    # Label jabatan ditulis tetap (bukan jabatan di master) supaya posisi pada
+    # laporan pemerintah tidak berubah-ubah; Manager/GM Operasi hanya dipakai
+    # pada Surat Pengantar LMKB.
+    if ttd_ganisph_id or ttd_kasie_id:
+        ganisph = query("SELECT nama, jabatan, no_reg FROM m_petugas WHERE id=%s",
+                        (ttd_ganisph_id,), one=True) if ttd_ganisph_id else None
+        kasie   = query("SELECT nama, jabatan, no_reg FROM m_petugas WHERE id=%s",
                         (ttd_kasie_id,), one=True) if ttd_kasie_id else None
-        manager = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
-                        (ttd_manager_id,), one=True) if ttd_manager_id else None
+        if ganisph:
+            for r in (40, 64):
+                c_nama = ws.cell(row=r, column=5)
+                c_nama.value = ganisph["nama"].upper()
+                # No. Register GANISPH satu baris di bawah nama, font ikut nama
+                c_reg = ws.cell(row=r + 1, column=5)
+                c_reg.value = (f"No. Reg. {ganisph['no_reg']}"
+                               if ganisph.get("no_reg") else None)
+                # No. Reg. tidak bold dan dicetak miring
+                f_nama = c_nama.font
+                c_reg.font = Font(name=f_nama.name, size=f_nama.size,
+                                  bold=False, italic=True,
+                                  color=copy(f_nama.color) if f_nama.color else None)
+                c_reg.alignment = copy(c_nama.alignment)
+            for r in (35, 59):
+                ws.cell(row=r, column=2).value = LABEL_GANISPH
         if kasie:
-            ws.cell(row=40, column=5).value = kasie["nama"].upper()
-            ws.cell(row=64, column=5).value = kasie["nama"].upper()
-            if kasie.get("jabatan"):
-                ws.cell(row=35, column=2).value = kasie["jabatan"]
-                ws.cell(row=59, column=2).value = kasie["jabatan"]
-        if manager:
-            ws.cell(row=40, column=20).value = manager["nama"].upper()
-            ws.cell(row=64, column=20).value = manager["nama"].upper()
-            if manager.get("jabatan"):
-                ws.cell(row=35, column=19).value = manager["jabatan"]
-                ws.cell(row=59, column=19).value = manager["jabatan"]
+            for r in (40, 64):
+                ws.cell(row=r, column=20).value = kasie["nama"].upper()
+            for r in (35, 59):
+                ws.cell(row=r, column=19).value = LABEL_KASIE
 
     buf = io.BytesIO()
     wb.save(buf)

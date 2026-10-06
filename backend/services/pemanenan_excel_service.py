@@ -5,6 +5,7 @@ Excel Laporan Pemanenan - per LHC pohon.
 import io, datetime
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+from services.excel_print import cetak_penuh
 from openpyxl.utils import get_column_letter
 
 from services.pemanenan_service import hitung_pemanenan
@@ -17,7 +18,7 @@ C_NAV2 = "2D6A9F"
 C_WARN = "FFF4CE"
 
 NUM_INT = '#,##0;-#,##0;"-"'
-NUM_VOL = '#,##0.0000;-#,##0.0000;"-"'
+NUM_VOL = '#,##0.00;-#,##0.00;"-"'
 NUM_DIM = '#,##0.0;-#,##0.0;"-"'
 NUM_PCT = '0.00"%";-0.00"%";"-"'
 
@@ -167,10 +168,11 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
             r += 1
 
     ws.freeze_panes = "A6"
-    ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize    = 9
     ws.page_setup.fitToPage    = True
-    ws.page_setup.fitToWidth   = 1
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
     ws.page_setup.fitToHeight  = 0
     ws.print_title_rows        = "1:5"
 

@@ -8,6 +8,7 @@ from collections import defaultdict
 from copy import copy
 from pathlib import Path
 import openpyxl
+from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from database import query
 
@@ -44,7 +45,7 @@ P2_COL_TOT_V = 10  # J  Total volume =F+H
 
 FMT_D = "DD/MM/YY"
 FMT_N = "#,##0"
-FMT_V = "#,##0.0000"
+FMT_V = "#,##0.00"
 
 
 def _find_total_row(ws) -> int:
@@ -186,8 +187,16 @@ def _query_penjualan(tahun: int, bulan: int):
     """, (tgl_awal, tgl_awal, tgl_awal))
 
 
+# Slot TTD pada template REKAP_MUTASI: label GANISPH di kolom C (3),
+# Kasie. PUHH & PHH di kolom K (11); nama 4 baris di bawahnya.
+COL_TTD_GANISPH = 3
+COL_TTD_KASIE   = 11
+LABEL_GANISPH   = "GANISPH PKB"
+LABEL_KASIE     = "Kasie. PUHH & PHH"
+
+
 def buat_rekap_xlsx(tahun: int, bulan: int,
-                    ttd_kasie_id=None, ttd_manager_id=None) -> bytes:
+                    ttd_ganisph_id=None, ttd_kasie_id=None) -> bytes:
     if not TMPL.exists():
         raise FileNotFoundError(f"Template tidak ditemukan: {TMPL}")
 
@@ -338,9 +347,9 @@ def buat_rekap_xlsx(tahun: int, bulan: int,
         ws.cell(row=r, column=P2_COL_BYR).value  = pembeli
         ws.cell(row=r, column=2).value = i + 1
         m_b  = int(agg["m_b"])
-        m_v  = round(float(agg["m_v"]), 4)
+        m_v  = round(float(agg["m_v"]), 2)
         rc_b = int(agg["rc_b"])
-        rc_v = round(float(agg["rc_v"]), 4)
+        rc_v = round(float(agg["rc_v"]), 2)
         c = ws.cell(row=r, column=P2_COL_M_B);   c.value = m_b;  c.number_format = FMT_N
         c = ws.cell(row=r, column=P2_COL_M_V);   c.value = m_v;  c.number_format = FMT_V
         c = ws.cell(row=r, column=P2_COL_RC_B);  c.value = rc_b; c.number_format = FMT_N
@@ -362,33 +371,47 @@ def buat_rekap_xlsx(tahun: int, bulan: int,
             ws.cell(row=p2_total_row, column=col).value = 0
 
     # ── TTD ───────────────────────────────────────────────────────────
-    if ttd_kasie_id or ttd_manager_id:
-        kasie   = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
+    if ttd_ganisph_id or ttd_kasie_id:
+        ganisph = query("SELECT nama, jabatan, no_reg FROM m_petugas WHERE id=%s",
+                        (ttd_ganisph_id,), one=True) if ttd_ganisph_id else None
+        kasie   = query("SELECT nama, jabatan, no_reg FROM m_petugas WHERE id=%s",
                         (ttd_kasie_id,), one=True) if ttd_kasie_id else None
-        manager = query("SELECT nama, jabatan FROM m_petugas WHERE id=%s",
-                        (ttd_manager_id,), one=True) if ttd_manager_id else None
-        # Scan baris TTD: cari row yang ada 'Kasi PUHH' / 'Kasie. PUHH & PHH' di kolom manapun
+        # Baris TTD: label GANISPH di kolom C, Kasie. PUHH & PHH di kolom K,
+        # nama 4 baris di bawah label. Label ditulis tetap supaya posisi pada
+        # laporan tidak ikut jabatan di master (Manager/GM Operasi hanya ada di
+        # Surat Pengantar LMKB).
         for row in ws.iter_rows(min_row=p2_total_row + 1, max_row=ws.max_row):
-            kasie_col   = None
-            manager_col = None
-            title_row   = row[0].row
+            title_row = row[0].row
+            ganis_col = kasie_col = None
             for cell in row:
                 txt = str(cell.value or "").strip()
-                if txt.startswith("Kasi"):
+                if not txt:
+                    continue
+                if cell.column == COL_TTD_GANISPH and txt.startswith(("GANIS", "Kasi")):
+                    ganis_col = cell.column
+                elif cell.column == COL_TTD_KASIE and txt.startswith(("Kasi", "Manager", "GM ")):
                     kasie_col = cell.column
-                elif "Manager" in txt or "GANISPH" in txt:
-                    manager_col = cell.column
-            if kasie_col is not None:
-                name_row = title_row + 4
-                if kasie:
-                    ws.cell(row=name_row, column=kasie_col).value = kasie["nama"].upper()
-                    if kasie.get("jabatan"):
-                        ws.cell(row=title_row, column=kasie_col).value = kasie["jabatan"]
-                if manager and manager_col:
-                    ws.cell(row=name_row, column=manager_col).value = manager["nama"].upper()
-                    if manager.get("jabatan"):
-                        ws.cell(row=title_row, column=manager_col).value = manager["jabatan"]
-                break
+            if ganis_col is None and kasie_col is None:
+                continue
+            name_row = title_row + 4
+            if ganisph and ganis_col:
+                ws.cell(row=title_row, column=ganis_col).value = LABEL_GANISPH
+                c_nama = ws.cell(row=name_row, column=ganis_col)
+                c_nama.value = ganisph["nama"].upper()
+                # No. Register GANISPH satu baris di bawah nama
+                c_reg = ws.cell(row=name_row + 1, column=ganis_col)
+                c_reg.value = (f"No. Reg. {ganisph['no_reg']}"
+                               if ganisph.get("no_reg") else None)
+                # No. Reg. tidak bold dan dicetak miring
+                f_nama = c_nama.font
+                c_reg.font = Font(name=f_nama.name, size=f_nama.size,
+                                  bold=False, italic=True,
+                                  color=copy(f_nama.color) if f_nama.color else None)
+                c_reg.alignment = copy(c_nama.alignment)
+            if kasie and kasie_col:
+                ws.cell(row=title_row, column=kasie_col).value = LABEL_KASIE
+                ws.cell(row=name_row,  column=kasie_col).value = kasie["nama"].upper()
+            break
 
     buf = io.BytesIO()
     wb.save(buf)

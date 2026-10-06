@@ -32,6 +32,7 @@ import os
 import datetime
 
 from openpyxl import Workbook
+from services.excel_print import cetak_penuh, seragamkan_font
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.drawing.image import Image as XLImage
 
@@ -113,10 +114,10 @@ def _kop(ws, kode_blok):
     ws.row_dimensions[R_LOGO].height = 62   # setinggi logo
 
     # Tanpa warna isian, DIN tebal 14 -- sepadan dengan kotak teks pada berkas asli.
-    _c(ws, R_LOGO, 2, PERUSAHAAN, bold=True, size=14, border=False)
+    _c(ws, R_LOGO, 2, PERUSAHAAN, bold=True, size=10, border=False)
     ws.merge_cells(start_row=R_LOGO, start_column=2, end_row=R_LOGO, end_column=6)
 
-    _c(ws, R_JUDUL, 1, JUDUL, bold=True, size=11, h="center", border=False)
+    _c(ws, R_JUDUL, 1, JUDUL, bold=True, size=10, h="center", border=False)
     ws.merge_cells(start_row=R_JUDUL, start_column=1, end_row=R_JUDUL, end_column=NCOL)
     _c(ws, R_JUDUL + 1, 1, kode_blok, bold=True, size=9, h="center", border=False)
     ws.merge_cells(start_row=R_JUDUL + 1, start_column=1,
@@ -261,11 +262,11 @@ def _sheet_blok(ws, kode_blok, rows, dibuat, diperiksa, info_filter=""):
     for huruf, lebar in LEBAR.items():
         ws.column_dimensions[huruf].width = lebar
     ws.sheet_view.showGridLines = False
-    ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize   = 9
     ws.page_setup.fitToPage   = True
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
     ws.print_title_rows = f"{R_H1}:{R_H2}"
 
 
@@ -274,7 +275,7 @@ def _nama_sheet(kode_blok, dipakai):
     nama = str(kode_blok or "Tanpa Blok")
     for ch in "[]:*?/\\":
         nama = nama.replace(ch, "-")
-    nama = nama.replace("THPB-KUKAR-", "").replace("TPTJ-KUKAR-", "TPTJ ").strip()[:31] or "Blok"
+    nama = nama.strip()[:31] or "Blok"   # nama sheet = kode blok master
     asli, n = nama, 2
     while nama in dipakai:
         nama = f"{asli[:28]}-{n}"; n += 1
@@ -319,10 +320,10 @@ def _sheet_klaim(ws, rows, info_filter=""):
         except Exception:
             pass
     ws.row_dimensions[1].height = 62
-    _c(ws, 1, 3, PERUSAHAAN, bold=True, size=14, border=False)
+    _c(ws, 1, 3, PERUSAHAAN, bold=True, size=10, border=False)
     ws.merge_cells(start_row=1, start_column=3, end_row=1, end_column=6)
 
-    _c(ws, 2, 1, "KLAIM PEMBAYARAN PENARIKAN PER PETAK", bold=True, size=11,
+    _c(ws, 2, 1, "KLAIM PEMBAYARAN PENARIKAN PER PETAK", bold=True, size=10,
        h="center", border=False)
     ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=K_NCOL)
     tgl = datetime.date.today().strftime("%d-%m-%Y")
@@ -433,11 +434,11 @@ def _sheet_klaim(ws, rows, info_filter=""):
         ws.column_dimensions[huruf].width = lebar
     ws.freeze_panes = ws.cell(row=K_DATA, column=4)
     ws.sheet_view.showGridLines = False
-    ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize   = 9
     ws.page_setup.fitToPage   = True
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
     ws.print_title_rows = f"{K_H1}:{K_H2}"
 
 
@@ -462,6 +463,7 @@ def build_xlsx(rows, dibuat=None, diperiksa=None, info_filter="") -> bytes:
     _sheet_klaim(wb.create_sheet("Klaim per Petak"), rows, info_filter)
 
     buf = io.BytesIO()
+    seragamkan_font(wb)        # satu font & ukuran di seluruh berkas
     wb.save(buf)
     buf.seek(0)
     return buf.getvalue()

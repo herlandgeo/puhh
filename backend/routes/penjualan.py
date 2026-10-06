@@ -14,6 +14,7 @@ from services.docx_service import buat_rekap_skshhk
 from services.email_service import kirim_email, config_tersedia
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from services.excel_print import cetak_penuh
 
 bp_penjualan = Blueprint("penjualan", __name__, url_prefix="/api/penjualan")
 logger = logging.getLogger(__name__)
@@ -73,6 +74,7 @@ def list_penjualan():
     per_page = min(200, max(10, int(request.args.get("per_page",50))))
     search   = request.args.get("q","").strip()
     pembeli  = request.args.get("pembeli","")
+    tujuan  = request.args.get("tujuan", "")
     skshhk   = request.args.get("skshhk","")
     tgl_dari = request.args.get("tgl_dari","")
     tgl_ke   = request.args.get("tgl_ke","")
@@ -86,6 +88,17 @@ def list_penjualan():
         where.append("(p.id_kayu ILIKE %s OR p.no_skshhk ILIKE %s OR p.pembeli ILIKE %s)")
         like=f"%{search}%"; params+=[like,like,like]
     if pembeli:  where.append("p.pembeli ILIKE %s");    params.append(f"%{pembeli}%")
+    # Filter tujuan: cocokkan tujuan_skshhk DAN tujuan/alamat/lokasi bongkar
+    # pada BAP yang memuat batang itu — tujuan akhir barang sering hanya
+    # tertulis di BAP (mis. "UD. Berkat Bersama"), bukan di kolom SKSHHK.
+    if tujuan:
+        where.append("""(p.tujuan_skshhk ILIKE %s OR EXISTS (
+            SELECT 1 FROM t_ba_detail d2
+            JOIN t_berita_acara b2 ON b2.id = d2.id_ba
+            WHERE d2.id_kayu = p.id_kayu
+              AND (b2.tujuan_pembeli ILIKE %s OR b2.lokasi_bongkar ILIKE %s
+                   OR b2.alamat_pembeli ILIKE %s)))""")
+        params += [f"%{tujuan}%"] * 4
     if skshhk:   where.append("p.no_skshhk ILIKE %s"); params.append(f"%{skshhk}%")
     if tgl_dari: where.append("p.tanggal_skshhk>=%s"); params.append(tgl_dari)
     if tgl_ke:   where.append("p.tanggal_skshhk<=%s"); params.append(tgl_ke)
@@ -116,39 +129,46 @@ def list_penjualan():
 def stats_penjualan():
     s=query("""SELECT COUNT(*) AS total_transaksi, COUNT(DISTINCT no_skshhk) AS total_skshhk,
                COUNT(DISTINCT pembeli) AS total_pembeli,
-               ROUND(SUM(volume_jual)::numeric,4) AS total_volume,
-               ROUND(AVG(volume_jual)::numeric,4) AS rata_volume
+               ROUND(SUM(volume_jual)::numeric, 2) AS total_volume,
+               ROUND(AVG(volume_jual)::numeric, 2) AS rata_volume
                FROM t_penjualan""",one=True)
     per_pembeli=query("""SELECT p.pembeli,
                              COUNT(*) AS batang,
-                             ROUND(SUM(p.volume_jual)::numeric,4)::float AS volume,
+                             ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume,
                              COUNT(*) FILTER(WHERE l.kelompok_jenis='Meranti') AS meranti_batang,
-                             ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='Meranti'),0)::numeric,4)::float AS meranti_volume,
+                             ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='Meranti'),0)::numeric, 2)::float AS meranti_volume,
                              COUNT(*) FILTER(WHERE l.kelompok_jenis='RC') AS rc_batang,
-                             ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='RC'),0)::numeric,4)::float AS rc_volume
+                             ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='RC'),0)::numeric, 2)::float AS rc_volume
                          FROM t_penjualan p
                          LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
                          GROUP BY p.pembeli ORDER BY volume DESC""")
     per_bulan=query("""SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan,
-                        COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric,4) AS volume,
+                        COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric, 2) AS volume,
                         COUNT(DISTINCT no_skshhk) AS skshhk
                         FROM t_penjualan WHERE tanggal_skshhk IS NOT NULL
                         GROUP BY TO_CHAR(tanggal_skshhk,'YYYY-MM') ORDER BY bulan DESC LIMIT 18""")
     per_jenis=query("""SELECT l.jenis, l.kelompok_jenis, COUNT(*) AS batang,
-                        ROUND(SUM(p.volume_jual)::numeric,4) AS volume
+                        ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
                         FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
                         GROUP BY l.jenis,l.kelompok_jenis ORDER BY volume DESC LIMIT 20""")
-    return jsonify({"summary":s,"per_pembeli":per_pembeli,"per_bulan":per_bulan,"per_jenis":per_jenis})
+    # daftar tujuan SKSHHK untuk isian filter (hanya yang terpakai)
+    per_tujuan=query("""SELECT tujuan_skshhk AS tujuan, COUNT(*) AS batang,
+                            ROUND(SUM(volume_jual)::numeric, 2)::float AS volume
+                        FROM t_penjualan
+                        WHERE COALESCE(TRIM(tujuan_skshhk),'') <> ''
+                        GROUP BY 1 ORDER BY 1""")
+    return jsonify({"summary":s,"per_pembeli":per_pembeli,"per_bulan":per_bulan,
+                    "per_jenis":per_jenis,"per_tujuan":per_tujuan})
 
 # STOK LIVE
 @bp_penjualan.route("/stok-live", methods=["GET"])
 @jwt_required()
 def stok_live():
     rows=query("""SELECT kode_blok AS blok,kelompok_jenis,kelompok_diameter,
-                  COUNT(*) AS stok_batang, ROUND(SUM(volume_m3)::numeric,4) AS stok_volume
+                  COUNT(*) AS stok_batang, ROUND(SUM(volume_m3)::numeric, 2) AS stok_volume
                   FROM t_lhp_batang WHERE status_baris='AKTIF'
                   GROUP BY kode_blok,kelompok_jenis,kelompok_diameter ORDER BY kode_blok,kelompok_jenis""")
-    total=query("SELECT COUNT(*) AS n, ROUND(SUM(volume_m3)::numeric,4) AS v FROM t_lhp_batang WHERE status_baris='AKTIF'",one=True)
+    total=query("SELECT COUNT(*) AS n, ROUND(SUM(volume_m3)::numeric, 2) AS v FROM t_lhp_batang WHERE status_baris='AKTIF'",one=True)
     return jsonify({"stok":rows,"total_batang":total["n"],"total_volume":total["v"]})
 
 # CEK STOK
@@ -193,7 +213,7 @@ def cek_stok(id_kayu):
 @jwt_required()
 def list_skshhk():
     rows=query("""SELECT no_skshhk,no_dkb,tanggal_skshhk,pembeli,
-                  COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric,4) AS volume
+                  COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric, 2) AS volume
                   FROM t_penjualan WHERE no_skshhk IS NOT NULL
                   GROUP BY no_skshhk,no_dkb,tanggal_skshhk,pembeli ORDER BY tanggal_skshhk DESC""")
     return jsonify(rows)
@@ -210,7 +230,7 @@ def detail_skshhk(no_skshhk):
     total_v=sum(float(r["volume_jual"] or 0) for r in rows)
     return jsonify({"no_skshhk":no_skshhk,"pembeli":rows[0]["pembeli"],
                     "tanggal":rows[0]["tanggal_skshhk"],"no_dkb":rows[0]["no_dkb"],
-                    "total_batang":len(rows),"total_volume":round(total_v,4),"batang":rows})
+                    "total_batang":len(rows),"total_volume":round(total_v, 2),"batang":rows})
 
 # DETAIL TRANSAKSI
 @bp_penjualan.route("/<int:id_jual>", methods=["GET"])
@@ -353,11 +373,23 @@ def daftar_kayu_bulat():
     tgl_ke    = request.args.get("tgl_ke", "")
     pembeli   = request.args.get("pembeli", "")
 
+    tujuan   = request.args.get("tujuan", "")
     where, params = ["1=1"], []
     if no_skshhk: where.append("p.no_skshhk=%s");           params.append(no_skshhk)
     if tgl_dari:  where.append("p.tanggal_skshhk>=%s");      params.append(tgl_dari)
     if tgl_ke:    where.append("p.tanggal_skshhk<=%s");      params.append(tgl_ke)
     if pembeli:   where.append("p.pembeli ILIKE %s");         params.append(f"%{pembeli}%")
+    # Filter tujuan: cocokkan tujuan_skshhk DAN tujuan/alamat/lokasi bongkar
+    # pada BAP yang memuat batang itu — tujuan akhir barang sering hanya
+    # tertulis di BAP (mis. "UD. Berkat Bersama"), bukan di kolom SKSHHK.
+    if tujuan:
+        where.append("""(p.tujuan_skshhk ILIKE %s OR EXISTS (
+            SELECT 1 FROM t_ba_detail d2
+            JOIN t_berita_acara b2 ON b2.id = d2.id_ba
+            WHERE d2.id_kayu = p.id_kayu
+              AND (b2.tujuan_pembeli ILIKE %s OR b2.lokasi_bongkar ILIKE %s
+                   OR b2.alamat_pembeli ILIKE %s)))""")
+        params += [f"%{tujuan}%"] * 4
     w = " AND ".join(where)
 
     rows = query(f"""
@@ -415,7 +447,7 @@ def daftar_kayu_bulat():
     first = rows[0]
     tgl_s  = first.get("tanggal_skshhk")
     tgl_str = tgl_s.strftime('%d/%m/%Y') if hasattr(tgl_s, 'strftime') else str(tgl_s or "")
-    total_vol = round(sum(float(r.get("volume_m3") or 0) for r in rows), 4)
+    total_vol = round(sum(float(r.get("volume_m3") or 0) for r in rows), 2)
     today_str = datetime.date.today().strftime('%d-%m-%Y')
     filter_info = f"SKSHHK: {no_skshhk}" if no_skshhk else \
                   f"Dari {tgl_dari} s/d {tgl_ke}" if (tgl_dari or tgl_ke) else "Semua data"
@@ -521,10 +553,12 @@ def daftar_kayu_bulat():
         ws.cell(row=tr, column=cx).fill = C_TOT
         ws.cell(row=tr, column=cx).border = thin
 
-    ws.print_area = f"A1:{col_l}{tr}"
-    ws.page_setup.orientation = "landscape"
-    ws.page_setup.fitToWidth  = 1
+    # sampai baris terakhir terisi (termasuk total & tanda tangan)
 
+    ws.print_area = f"A1:{col_l}{ws.max_row}"
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     safe_name = (no_skshhk or f"dkb_{tgl_dari or 'semua'}").replace("/", "_")
@@ -540,10 +574,22 @@ def daftar_kayu_bulat():
 def export_penjualan():
     tgl_dari=request.args.get("tgl_dari",""); tgl_ke=request.args.get("tgl_ke","")
     pembeli=request.args.get("pembeli","")
+    tujuan=request.args.get("tujuan", "")
     where,params=["1=1"],[]
     if tgl_dari: where.append("p.tanggal_skshhk>=%s"); params.append(tgl_dari)
     if tgl_ke:   where.append("p.tanggal_skshhk<=%s"); params.append(tgl_ke)
     if pembeli:  where.append("p.pembeli ILIKE %s");   params.append(f"%{pembeli}%")
+    # Filter tujuan: cocokkan tujuan_skshhk DAN tujuan/alamat/lokasi bongkar
+    # pada BAP yang memuat batang itu — tujuan akhir barang sering hanya
+    # tertulis di BAP (mis. "UD. Berkat Bersama"), bukan di kolom SKSHHK.
+    if tujuan:
+        where.append("""(p.tujuan_skshhk ILIKE %s OR EXISTS (
+            SELECT 1 FROM t_ba_detail d2
+            JOIN t_berita_acara b2 ON b2.id = d2.id_ba
+            WHERE d2.id_kayu = p.id_kayu
+              AND (b2.tujuan_pembeli ILIKE %s OR b2.lokasi_bongkar ILIKE %s
+                   OR b2.alamat_pembeli ILIKE %s)))""")
+        params += [f"%{tujuan}%"] * 4
     rows=query(f"""SELECT p.id,p.id_kayu,p.no_skshhk,p.no_dkb,p.tanggal_skshhk,p.pembeli,
                p.tujuan_skshhk,p.volume_jual,p.keterangan,p.po_perjanjian,p.created_at,p.is_bucking,
                l.jenis,l.kelompok_jenis,l.kelompok_diameter,l.diameter_rata_cm,l.panjang_m,l.kode_blok
@@ -564,6 +610,7 @@ def export_penjualan():
 def export_penjualan_excel():
     search   = request.args.get("q","").strip()
     pembeli  = request.args.get("pembeli","")
+    tujuan  = request.args.get("tujuan", "")
     skshhk   = request.args.get("skshhk","")
     tgl_dari = request.args.get("tgl_dari","")
     tgl_ke   = request.args.get("tgl_ke","")
@@ -573,6 +620,17 @@ def export_penjualan_excel():
         where.append("(p.id_kayu ILIKE %s OR p.no_skshhk ILIKE %s OR p.pembeli ILIKE %s)")
         like = f"%{search}%"; params += [like, like, like]
     if pembeli:  where.append("p.pembeli ILIKE %s");    params.append(f"%{pembeli}%")
+    # Filter tujuan: cocokkan tujuan_skshhk DAN tujuan/alamat/lokasi bongkar
+    # pada BAP yang memuat batang itu — tujuan akhir barang sering hanya
+    # tertulis di BAP (mis. "UD. Berkat Bersama"), bukan di kolom SKSHHK.
+    if tujuan:
+        where.append("""(p.tujuan_skshhk ILIKE %s OR EXISTS (
+            SELECT 1 FROM t_ba_detail d2
+            JOIN t_berita_acara b2 ON b2.id = d2.id_ba
+            WHERE d2.id_kayu = p.id_kayu
+              AND (b2.tujuan_pembeli ILIKE %s OR b2.lokasi_bongkar ILIKE %s
+                   OR b2.alamat_pembeli ILIKE %s)))""")
+        params += [f"%{tujuan}%"] * 4
     if skshhk:   where.append("p.no_skshhk ILIKE %s"); params.append(f"%{skshhk}%")
     if tgl_dari: where.append("p.tanggal_skshhk>=%s"); params.append(tgl_dari)
     if tgl_ke:   where.append("p.tanggal_skshhk<=%s"); params.append(tgl_ke)
@@ -635,7 +693,7 @@ def export_penjualan_excel():
     if skshhk:   fp.append(f"SKSHHK: {skshhk}")
     if search:   fp.append(f"Cari: {search}")
     info_str  = "  |  ".join(fp) if fp else "Semua data"
-    total_vol = round(sum(float(r.get("volume_jual") or 0) for r in rows), 4)
+    total_vol = round(sum(float(r.get("volume_jual") or 0) for r in rows), 2)
     today_str = datetime.date.today().strftime('%d-%m-%Y')
 
     def _hrow(row_n, txt, fill, bold, size, h, height):
@@ -678,13 +736,13 @@ def export_penjualan_excel():
         "GR", "%GR", "Vol GR",
         "Kel. Diameter", "Sortimen", "Kontraktor",
         "No. LHP", "Tgl LHP",
-        "No. SKSHHK", "No. DKB / eLHP", "Tgl SKSHHK",
+        "No. SKSHHK", "No. DKB", "Tgl SKSHHK",
         "Pembeli", "No. PO/Perjanjian", "Volume Jual (m³)",
         "Status Batang", "Keterangan",
     ]
     widths = [
         5, 18, 16, 14,
-        7, 14, 8, 18, 12, 10,
+        7, 24, 8, 18, 12, 10,
         10, 13, 11, 11,
         8, 7, 10,
         14, 10, 16,
@@ -733,7 +791,7 @@ def export_penjualan_excel():
         tgl_str = tgl_s.strftime('%d/%m/%Y') if hasattr(tgl_s,'strftime') else str(tgl_s or "")
         tgl_l   = r.get("tanggal_lhp")
         lhp_str = tgl_l.strftime('%d/%m/%Y') if hasattr(tgl_l,'strftime') else str(tgl_l or "")
-        blok_v  = (r.get("kode_blok") or "").replace("THPB-KUKAR-","").replace("TPTJ-KUKAR-","")
+        blok_v  = r.get("kode_blok") or ""  # blok ditulis utuh sesuai Master Blok RKT
         tipe    = "Potongan Bucking" if r.get("is_bucking") else "Batang Utuh"
         alt     = C_ALT if i % 2 == 0 else None
         status  = r.get("status_baris") or ""
@@ -803,10 +861,12 @@ def export_penjualan_excel():
     for ci in (29, 30):
         c = ws.cell(row=tr, column=ci); c.fill = C_TOT; c.border = thin
 
-    ws.print_area   = f"A1:{col_l}{tr}"
-    ws.page_setup.orientation = "landscape"
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # sampai baris terakhir terisi (termasuk total & tanda tangan)
+
+    ws.print_area   = f"A1:{col_l}{ws.max_row}"
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
@@ -1004,12 +1064,24 @@ def rekap_penjualan():
     tgl_dari = request.args.get("tgl_dari", "")
     tgl_ke   = request.args.get("tgl_ke", "")
     pembeli  = request.args.get("pembeli", "")
+    tujuan  = request.args.get("tujuan", "")
     bulan    = request.args.get("bulan", "")
 
     where, params = ["1=1"], []
     if tgl_dari: where.append("p.tanggal_skshhk>=%s"); params.append(tgl_dari)
     if tgl_ke:   where.append("p.tanggal_skshhk<=%s"); params.append(tgl_ke)
     if pembeli:  where.append("p.pembeli ILIKE %s");   params.append(f"%{pembeli}%")
+    # Filter tujuan: cocokkan tujuan_skshhk DAN tujuan/alamat/lokasi bongkar
+    # pada BAP yang memuat batang itu — tujuan akhir barang sering hanya
+    # tertulis di BAP (mis. "UD. Berkat Bersama"), bukan di kolom SKSHHK.
+    if tujuan:
+        where.append("""(p.tujuan_skshhk ILIKE %s OR EXISTS (
+            SELECT 1 FROM t_ba_detail d2
+            JOIN t_berita_acara b2 ON b2.id = d2.id_ba
+            WHERE d2.id_kayu = p.id_kayu
+              AND (b2.tujuan_pembeli ILIKE %s OR b2.lokasi_bongkar ILIKE %s
+                   OR b2.alamat_pembeli ILIKE %s)))""")
+        params += [f"%{tujuan}%"] * 4
     if bulan:    where.append("TO_CHAR(p.tanggal_skshhk,'YYYY-MM')=%s"); params.append(bulan)
     w = " AND ".join(where)
 
@@ -1027,9 +1099,9 @@ def rekap_penjualan():
             COUNT(*) AS total_transaksi,
             COUNT(DISTINCT p.no_skshhk) AS total_skshhk,
             COUNT(DISTINCT p.pembeli) AS total_pembeli,
-            ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4) AS total_volume,
-            ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4) AS meranti_volume,
-            ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4) AS rc_volume
+            ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS total_volume,
+            ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS meranti_volume,
+            ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2) AS rc_volume
         {joins} WHERE {w}
     """, params, one=True)
 
@@ -1052,7 +1124,7 @@ def rekap_penjualan():
                    ELSE 6
                END AS urut_diam,
                COUNT(*) AS batang,
-               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4) AS volume
+               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS volume
         {joins} WHERE {w}
         GROUP BY COALESCE(lb.kelompok_jenis, l.kelompok_jenis), kel_diam, urut_diam
         ORDER BY COALESCE(lb.kelompok_jenis, l.kelompok_jenis), urut_diam
@@ -1062,11 +1134,11 @@ def rekap_penjualan():
         SELECT p.pembeli,
                COUNT(DISTINCT p.no_skshhk) AS jml_skshhk,
                COUNT(*) AS batang,
-               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)::float AS volume,
+               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2)::float AS volume,
                COUNT(*) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti') AS meranti_batang,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4)::float AS meranti_volume,
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2)::float AS meranti_volume,
                COUNT(*) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC') AS rc_batang,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4)::float AS rc_volume
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)::float AS rc_volume
         {joins} WHERE {w}
         GROUP BY p.pembeli ORDER BY volume DESC
     """, params)
@@ -1075,11 +1147,11 @@ def rekap_penjualan():
         SELECT COALESCE(lb.kode_blok, l.kode_blok) AS kode_blok,
                COUNT(DISTINCT p.no_skshhk) AS jml_skshhk,
                COUNT(*) AS batang,
-               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)::float AS volume,
+               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2)::float AS volume,
                COUNT(*) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti') AS meranti_batang,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4)::float AS meranti_volume,
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2)::float AS meranti_volume,
                COUNT(*) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC') AS rc_batang,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4)::float AS rc_volume
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)::float AS rc_volume
         {joins} WHERE {w}
         GROUP BY COALESCE(lb.kode_blok, l.kode_blok)
         ORDER BY volume DESC
@@ -1090,11 +1162,11 @@ def rekap_penjualan():
                p.pembeli,
                COUNT(DISTINCT p.no_skshhk) AS jml_skshhk,
                COUNT(*) AS batang,
-               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)::float AS volume,
+               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2)::float AS volume,
                COUNT(*) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti') AS meranti_batang,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4)::float AS meranti_volume,
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2)::float AS meranti_volume,
                COUNT(*) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC') AS rc_batang,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4)::float AS rc_volume
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)::float AS rc_volume
         {joins} WHERE {w}
         GROUP BY p.po_perjanjian, p.pembeli ORDER BY volume DESC
     """, params)
@@ -1103,9 +1175,9 @@ def rekap_penjualan():
         SELECT TO_CHAR(p.tanggal_skshhk,'YYYY-MM') AS bulan,
                COUNT(DISTINCT p.no_skshhk) AS jml_skshhk,
                COUNT(*) AS batang,
-               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4) AS volume,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4) AS meranti_volume,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4) AS rc_volume
+               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS volume,
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS meranti_volume,
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2) AS rc_volume
         {joins} WHERE {w} AND p.tanggal_skshhk IS NOT NULL
         GROUP BY TO_CHAR(p.tanggal_skshhk,'YYYY-MM')
         ORDER BY bulan DESC
@@ -1116,9 +1188,9 @@ def rekap_penjualan():
                TO_CHAR(p.tanggal_skshhk,'YYYY-MM-DD') AS tanggal_skshhk,
                p.pembeli, p.po_perjanjian,
                COUNT(*) AS batang,
-               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4) AS volume,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4) AS meranti_volume,
-               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4) AS rc_volume
+               ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS volume,
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS meranti_volume,
+               ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2) AS rc_volume
         {joins} WHERE {w}
         GROUP BY p.no_skshhk, p.no_dkb, p.tanggal_skshhk, p.pembeli, p.po_perjanjian
         ORDER BY p.tanggal_skshhk DESC, p.no_skshhk
@@ -1150,15 +1222,15 @@ _REKAP_SKSHHK_SQL = """
                                                         AS batang_kbs,
         ROUND(COALESCE(SUM(p.volume_jual) FILTER(
             WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 20
-              AND COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) < 30),0)::numeric,4)
+              AND COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) < 30),0)::numeric, 2)
                                                         AS volume_kbs,
         COUNT(*) FILTER(WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 30)
                                                         AS batang_kbb,
         ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-            WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 30),0)::numeric,4)
+            WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 30),0)::numeric, 2)
                                                         AS volume_kbb,
         COUNT(*)                                        AS total_batang,
-        ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4) AS total_volume
+        ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS total_volume
     FROM t_penjualan p
     LEFT JOIN t_lhp_batang lb  ON lb.id_kayu=p.id_kayu AND p.is_bucking=FALSE
     LEFT JOIN t_bucking bk     ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
@@ -1196,9 +1268,9 @@ def rekap_skshhk():
     return jsonify({
         "rows": rows,
         "totals": {
-            "batang_kbs": total_bks, "volume_kbs": round(total_vks,4),
-            "batang_kbb": total_bkb, "volume_kbb": round(total_vkb,4),
-            "total_batang": total_b, "total_volume": round(total_v,4),
+            "batang_kbs": total_bks, "volume_kbs": round(total_vks, 2),
+            "batang_kbb": total_bkb, "volume_kbb": round(total_vkb, 2),
+            "total_batang": total_b, "total_volume": round(total_v, 2),
         }
     })
 
@@ -1250,7 +1322,7 @@ def rekap_skshhk_export():
         info_str = "  |  ".join(filter_parts) if filter_parts else "Semua data"
 
         total_b = sum(int(r.get("total_batang") or 0) for r in rows)
-        total_v = round(sum(float(r.get("total_volume") or 0) for r in rows), 4)
+        total_v = round(sum(float(r.get("total_volume") or 0) for r in rows), 2)
 
         # ── Styles ───────────────────────────────────────────
         from openpyxl.styles import Side as _Side
@@ -1382,20 +1454,20 @@ def rekap_skshhk_export():
                 row_brd  = brd_top if idx == 0 else brd_mid
 
                 vals = [show_tgl, r.get("customer") or "", show_sks, kj,
-                        fz(bks), fz(round(vks,4)), fz(bkb), fz(round(vkb,4)),
-                        fz(tb), fz(round(tv,4))]
+                        fz(bks), fz(round(vks, 2)), fz(bkb), fz(round(vkb, 2)),
+                        fz(tb), fz(round(tv, 2))]
                 write_cells(data_row, vals, N_FONT, brd=row_brd)
                 if show_sks:
                     ws.cell(row=data_row, column=3).font = Font(
-                        bold=True, size=9, name="DIN Light", color="0A4D8C")
+                        name="DIN Light", bold=True, size=9, color="0A4D8C")
                 ws.row_dimensions[data_row].height = 15
                 data_row += 1
 
             # Total per No. SKSHHK
             tot_sks = ["", "TOTAL", "", "",
-                       fz(sks_sub[0]), fz(round(sks_sub[1],4)),
-                       fz(sks_sub[2]), fz(round(sks_sub[3],4)),
-                       sks_sub[4], round(sks_sub[5],4)]
+                       fz(sks_sub[0]), fz(round(sks_sub[1],2)),
+                       fz(sks_sub[2]), fz(round(sks_sub[3],2)),
+                       sks_sub[4], round(sks_sub[5],2)]
             write_cells(data_row, tot_sks, SKS_TOT_FNT, brd=brd_bot)
             ws.merge_cells(f"B{data_row}:D{data_row}")
             ws.cell(row=data_row, column=2).alignment = L_AL
@@ -1405,9 +1477,9 @@ def rekap_skshhk_export():
         # Subtotal per kelompok jenis
         for kj, sub in sub_by_kj.items():
             sub_vals = ["", f"SUB TOTAL  {kj}", "", "",
-                        fz(sub[0]), fz(round(sub[1],4)),
-                        fz(sub[2]), fz(round(sub[3],4)),
-                        sub[4], round(sub[5],4)]
+                        fz(sub[0]), fz(round(sub[1],2)),
+                        fz(sub[2]), fz(round(sub[3],2)),
+                        sub[4], round(sub[5],2)]
             write_cells(data_row, sub_vals, SUB_FONT)
             ws.merge_cells(f"B{data_row}:D{data_row}")
             ws.cell(row=data_row, column=2).alignment = L_AL
@@ -1416,9 +1488,9 @@ def rekap_skshhk_export():
 
         # Grand total
         gt_bks = sum(int(r.get("batang_kbs") or 0) for r in rows)
-        gt_vks = round(sum(float(r.get("volume_kbs") or 0) for r in rows), 4)
+        gt_vks = round(sum(float(r.get("volume_kbs") or 0) for r in rows), 2)
         gt_bkb = sum(int(r.get("batang_kbb") or 0) for r in rows)
-        gt_vkb = round(sum(float(r.get("volume_kbb") or 0) for r in rows), 4)
+        gt_vkb = round(sum(float(r.get("volume_kbb") or 0) for r in rows), 2)
         gt_vals = ["", "GRAND TOTAL", "", "",
                    gt_bks, gt_vks, gt_bkb, gt_vkb, total_b, total_v]
         write_cells(data_row, gt_vals, TOT_FONT, fill=TOT_FILL)
@@ -1473,10 +1545,11 @@ def rekap_skshhk_export():
             ws.row_dimensions[r_noreg].height = 14
 
         ws.freeze_panes = "A7"
-        ws.print_area = f"A1:{CL(NCOLS)}{tr}"
-        ws.page_setup.orientation = "landscape"
-        ws.page_setup.fitToWidth  = 1
-
+        # sampai baris terakhir terisi (termasuk total & tanda tangan)
+        ws.print_area = f"A1:{CL(NCOLS)}{ws.max_row}"
+        # fitToWidth baru berlaku bila fitToPage aktif
+        # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+        cetak_penuh(ws)
         buf = io.BytesIO()
         wb.save(buf); buf.seek(0)
         fname = f"PUHH_Rekap_SKSHHK_{bulan or 'Semua'}.xlsx"
@@ -1542,7 +1615,7 @@ def kirim_email_skshhk():
     pembeli    = rows[0]["pembeli"]
     tanggal    = str(rows[0]["tanggal_skshhk"])
     no_dkb     = rows[0]["no_dkb"] or ""
-    total_vol  = round(sum(float(r["volume_jual"] or 0) for r in rows), 4)
+    total_vol  = round(sum(float(r["volume_jual"] or 0) for r in rows), 2)
     jml_batang = len(rows)
 
     # Generate dokumen Word

@@ -1,3 +1,4 @@
+from services.excel_print import cetak_penuh, seragamkan_font
 """
 services/realisasi_petak_service.py
 Realisasi PENGUKURAN & LHP per PETAK, matriks bulanan (Jan..Des) untuk 1 tahun.
@@ -35,7 +36,7 @@ def _summary(p, ba):
     bl_btg   = bt.get(ba - 1, 0) if ba > 1 else 0
     bi_btg   = bt.get(ba, 0)
     sd_btg   = sum(bt[m] for m in range(1, ba + 1))
-    p.update({"bln_lalu": round(bln_lalu, 4), "bln_ini": round(bln_ini, 4),
+    p.update({"bln_lalu": round(bln_lalu, 2), "bln_ini": round(bln_ini, 2),
               "sd": sd, "total_tahun": round(sum(b.values()), 2),
               "bln_lalu_btg": bl_btg, "bln_ini_btg": bi_btg,
               "sd_btg": sd_btg, "total_btg": sum(bt.values())})
@@ -49,12 +50,12 @@ def _one_group(petak_map, bulan_acuan):
         p = petak_map[key]
         _summary(p, bulan_acuan)
         for m in range(1, 13):
-            p["bulan"][m] = round(p["bulan"][m], 4)
+            p["bulan"][m] = round(p["bulan"][m], 2)
             tot["bulan"][m]  += p["bulan"][m]
             tot["batang"][m] += p["batang"][m]
         out.append(p)
     tot["kode_blok"] = ""; tot["petak"] = "TOTAL"
-    for m in range(1, 13): tot["bulan"][m] = round(tot["bulan"][m], 4)
+    for m in range(1, 13): tot["bulan"][m] = round(tot["bulan"][m], 2)
     _summary(tot, bulan_acuan)
     return {"rows": out, "total": tot}
 
@@ -125,7 +126,7 @@ def build_xlsx(data) -> bytes:
     f_lalu = PatternFill("solid", fgColor="FEF9C3")
     f_ini  = PatternFill("solid", fgColor="DCFCE7")
     f_sd   = PatternFill("solid", fgColor="E0F2FE")
-    putih  = Font(color="FFFFFF", bold=True, size=9)
+    putih  = Font(name="DIN Light", color="FFFFFF", bold=True, size=9)
     thin   = Side(style="thin", color="B0B8C4")
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
     vf     = '#,##0.00'     # volume 2 desimal
@@ -139,9 +140,9 @@ def build_xlsx(data) -> bytes:
     L_BLN0, L_BLNZ = gcl(C_BLN0), gcl(C_BLN0 + 23)
 
     ws["A1"] = "REALISASI PENGUKURAN & LHP PER PETAK"
-    ws["A1"].font = Font(bold=True, size=13)
+    ws["A1"].font = Font(name="DIN Light", bold=True, size=12)
     ws["A2"] = f"Tahun {tahun} · Bulan acuan: {BLN[ba]}"
-    ws["A2"].font = Font(size=10)
+    ws["A2"].font = Font(name="DIN Light", size=10)
 
     # baris kriteria SUMIFS (disembunyikan): nomor bulan & jenis nilai
     for m in range(1, 13):
@@ -162,7 +163,7 @@ def build_xlsx(data) -> bytes:
 
     def _section(title, sec, top):
         c = ws.cell(row=top, column=1, value=title)
-        c.font = Font(bold=True, size=11)
+        c.font = Font(name="DIN Light", bold=True, size=11)
 
         h1, h2 = top + 1, top + 2
         for r_ in (h1, h2):
@@ -181,7 +182,7 @@ def build_xlsx(data) -> bytes:
             ws.merge_cells(start_row=h1, start_column=col, end_row=h1, end_column=col + 1)
             for off, teks in ((0, "Btg"), (1, "m³")):
                 s2 = ws.cell(row=h2, column=col + off, value=teks)
-                s2.fill = fill_sub; s2.font = Font(bold=True, size=8,
+                s2.fill = fill_sub; s2.font = Font(name="DIN Light", bold=True, size=8,
                                                    color="FFFFFF" if fill_sub is biru else "1E3A5F")
                 s2.alignment = ctr; s2.border = brd
 
@@ -229,7 +230,7 @@ def build_xlsx(data) -> bytes:
                 cc.number_format = fmt
         for i in range(1, NC + 1):
             cc = ws.cell(row=r, column=i)
-            cc.fill = tfill; cc.font = Font(bold=True, size=9); cc.border = brd
+            cc.fill = tfill; cc.font = Font(name="DIN Light", bold=True, size=9); cc.border = brd
         return r + 2
 
     peng, lhp = data["pengukuran"], data["lhp"]
@@ -244,11 +245,12 @@ def build_xlsx(data) -> bytes:
         ws.column_dimensions[gcl(i)].width = 7 if (i - C_BLN0) % 2 == 0 else 10
     ws.freeze_panes = ws.cell(row=1, column=C_BLN0)
 
-    ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize   = 9
     ws.page_setup.fitToPage   = True
-    ws.page_setup.fitToWidth  = 1
-    ws.page_setup.fitToHeight = 0
+    # fitToWidth baru berlaku bila fitToPage aktif
+    # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
+    cetak_penuh(ws)
 
+    seragamkan_font(wb)          # semua sel memakai DIN Light
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return buf.getvalue()

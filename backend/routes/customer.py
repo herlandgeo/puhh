@@ -56,13 +56,26 @@ def rekap_po_customer(id_cust):
 
     # Ambil daftar PO yang terdaftar untuk customer ini
     pos = query("""
-        SELECT po.id, po.no_po_kontrak, po.volume_meranti_m3, po.volume_rc_m3,
+        SELECT po.id, po.no_po_kontrak,
+               po.volume_meranti_m3 AS volume_meranti_awal,
+               po.volume_rc_m3      AS volume_rc_awal,
+               COALESCE(pv.tambah_meranti,0) AS tambah_meranti,
+               COALESCE(pv.tambah_rc,0)      AS tambah_rc,
+               -- volume kontrak efektif = volume awal + seluruh perpanjangan
+               NULLIF(COALESCE(po.volume_meranti_m3,0) + COALESCE(pv.tambah_meranti,0), 0)
+                                             AS volume_meranti_m3,
+               NULLIF(COALESCE(po.volume_rc_m3,0) + COALESCE(pv.tambah_rc,0), 0)
+                                             AS volume_rc_m3,
                po.volume_stapel_meranti_m3, po.volume_stapel_rc_m3,
                po.harga_meranti_rp, po.harga_rc_rp, po.harga_ki_rp,
                po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
                (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp
                 WHERE pp.id_po = po.id) AS tgl_perpanjangan
-        FROM m_customer_po po WHERE po.id_customer=%s ORDER BY po.created_at
+        FROM m_customer_po po
+        LEFT JOIN (SELECT id_po, SUM(volume_meranti_m3) AS tambah_meranti,
+                          SUM(volume_rc_m3) AS tambah_rc
+                   FROM m_customer_perpanjangan GROUP BY id_po) pv ON pv.id_po = po.id
+        WHERE po.id_customer=%s ORDER BY po.created_at
     """, (id_cust,))
 
     def _pct(vol, kontrak):
@@ -86,11 +99,11 @@ def rekap_po_customer(id_cust):
             SELECT
                 COUNT(DISTINCT p.no_skshhk)                              AS jml_skshhk,
                 COUNT(*)                                                  AS batang,
-                ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)        AS volume_total,
+                ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2)        AS volume_total,
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4) AS volume_meranti,
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS volume_meranti,
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4)      AS volume_rc
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS volume_rc
             FROM t_penjualan p
             LEFT JOIN t_lhp_batang l  ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
             LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
@@ -101,9 +114,9 @@ def rekap_po_customer(id_cust):
 
         sold_stapel = query("""
             SELECT
-                ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%%meranti%%'),0)::numeric,4) AS volume_stapel_meranti,
-                ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis NOT ILIKE '%%meranti%%'),0)::numeric,4) AS volume_stapel_rc,
-                ROUND(COALESCE(SUM(ps.volume),0)::numeric,4) AS volume_stapel
+                ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%%meranti%%'),0)::numeric, 2) AS volume_stapel_meranti,
+                ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis NOT ILIKE '%%meranti%%'),0)::numeric, 2) AS volume_stapel_rc,
+                ROUND(COALESCE(SUM(ps.volume),0)::numeric, 2) AS volume_stapel
             FROM t_penjualan_stapel ps
             WHERE (
                 (ps.id_customer = %s AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM(%s)))
@@ -138,6 +151,12 @@ def rekap_po_customer(id_cust):
             "keterangan":     po["keterangan"],
             "volume_kontrak_meranti":        float(po["volume_meranti_m3"])         if po["volume_meranti_m3"]         else None,
             "volume_kontrak_rc":             float(po["volume_rc_m3"])              if po["volume_rc_m3"]              else None,
+            # volume awal (tanpa perpanjangan) -- dipakai form edit PO supaya
+            # perpanjangan tidak ikut tersimpan sebagai volume awal
+            "volume_kontrak_meranti_awal":   float(po["volume_meranti_awal"])       if po["volume_meranti_awal"]       else None,
+            "volume_kontrak_rc_awal":        float(po["volume_rc_awal"])            if po["volume_rc_awal"]            else None,
+            "tambah_meranti":                float(po["tambah_meranti"] or 0),
+            "tambah_rc":                     float(po["tambah_rc"] or 0),
             "volume_kontrak_stapel_meranti": float(po["volume_stapel_meranti_m3"])  if po["volume_stapel_meranti_m3"]  else None,
             "volume_kontrak_stapel_rc":      float(po["volume_stapel_rc_m3"])       if po["volume_stapel_rc_m3"]       else None,
             "harga_meranti_rp": float(po["harga_meranti_rp"]) if po["harga_meranti_rp"] else 0,
@@ -157,8 +176,8 @@ def rekap_po_customer(id_cust):
         })
 
     return jsonify({
-        "total_meranti": round(total_meranti, 4),
-        "total_rc":      round(total_rc, 4),
+        "total_meranti": round(total_meranti, 2),
+        "total_rc":      round(total_rc, 2),
         "per_po":        result,
     })
 
@@ -266,10 +285,12 @@ def tambah_perpanjangan(id_cust, po_id):
     tgl_berakhir = d.get("tgl_berakhir") or None
     r = execute_returning("""
         INSERT INTO m_customer_perpanjangan
-          (id_customer, id_po, judul, tgl_mulai, tgl_berakhir, keterangan)
-        VALUES (%s,%s,%s,%s,%s,%s) RETURNING *
+          (id_customer, id_po, judul, tgl_mulai, tgl_berakhir, keterangan,
+           volume_meranti_m3, volume_rc_m3)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
     """, (id_cust, po_id, d["judul"].strip(),
-          d.get("tgl_mulai") or None, tgl_berakhir, d.get("keterangan")))
+          d.get("tgl_mulai") or None, tgl_berakhir, d.get("keterangan"),
+          d.get("volume_meranti_m3") or None, d.get("volume_rc_m3") or None))
     # Perpanjangan = memperpanjang masa berlaku PO → update tgl_berakhir PO.
     if tgl_berakhir:
         execute("UPDATE m_customer_po SET tgl_berakhir=%s, updated_at=NOW() WHERE id=%s",
@@ -286,7 +307,8 @@ def edit_perpanjangan(id_cust, pp_id):
         return jsonify({"error":"Tidak ditemukan"}), 404
     d = request.get_json() or {}
     sets, vals = [], []
-    for f in ["judul","tgl_mulai","tgl_berakhir","keterangan"]:
+    for f in ["judul","tgl_mulai","tgl_berakhir","keterangan",
+              "volume_meranti_m3","volume_rc_m3"]:
         if f in d:
             sets.append(f"{f}=%s"); vals.append(d[f] if d[f] != "" else None)
     if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
@@ -386,6 +408,7 @@ def dropdown():
             c.no_iui,
             c.no_kontrak,
             c.no_po,
+            c.alamat,
             COALESCE(
                 json_agg(
                     json_build_object('id', p.id, 'no', p.no_po_kontrak,
@@ -486,7 +509,11 @@ def po_alerts():
 
     pos = query("""
         SELECT po.id, po.id_customer, po.no_po_kontrak,
-               po.volume_meranti_m3, po.volume_rc_m3,
+               -- volume kontrak efektif = volume awal + seluruh perpanjangan
+               COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM(pp.volume_meranti_m3)
+                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_meranti_m3,
+               COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM(pp.volume_rc_m3)
+                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_rc_m3,
                po.tgl_mulai, po.status, c.nama_customer,
                -- Tanggal berakhir efektif = mengikuti perpanjangan kontrak terjauh.
                COALESCE(GREATEST(po.tgl_berakhir,
@@ -514,9 +541,9 @@ def po_alerts():
         sold = query("""
             SELECT
               ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric,4) AS v_meranti,
+                WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS v_meranti,
               ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric,4)      AS v_rc
+                WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS v_rc
             FROM t_penjualan p
             LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
             LEFT JOIN t_bucking bk   ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE

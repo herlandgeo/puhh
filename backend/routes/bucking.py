@@ -122,8 +122,8 @@ def detail_batang(id_kayu):
     return jsonify({
         "batang": batang,
         "potongan": potongan,
-        "total_vol_potongan": round(total_vol_potongan, 4),
-        "sisa_volume": round(float(batang["volume_m3"]) - total_vol_potongan, 4),
+        "total_vol_potongan": round(total_vol_potongan, 2),
+        "sisa_volume": round(float(batang["volume_m3"]) - total_vol_potongan, 2),
     })
 
 
@@ -338,7 +338,7 @@ def export_bucking():
     }
 
     for i, r in enumerate(rows, 1):
-        blok_val = (r.get("kode_blok") or "").replace("THPB-KUKAR-", "").replace("TPTJ-KUKAR-", "")
+        blok_val = r.get("kode_blok") or ""  # blok ditulis utuh sesuai Master Blok RKT
         vals = [
             i,
             r.get("id_potongan"),
@@ -381,13 +381,13 @@ def export_bucking():
     total_vol = sum(float(r.get("volume_m3") or 0) for r in rows)
     tot_row = len(rows) + 6
     ws.cell(row=tot_row, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
-    ws.cell(row=tot_row, column=16, value=round(total_vol, 4)).font = Font(name="DIN Light", bold=True)
+    ws.cell(row=tot_row, column=16, value=round(total_vol, 2)).font = Font(name="DIN Light", bold=True)
     for col in range(1, 20):
         ws.cell(row=tot_row, column=col).fill = PatternFill("solid", fgColor="E0F2F1")
         ws.cell(row=tot_row, column=col).border = thin
 
     # Column widths
-    col_widths = [5, 18, 14, 15, 22, 18, 12, 18, 8, 13, 6, 11, 13, 11, 11, 12, 10, 25, 20]
+    col_widths = [5, 18, 14, 15, 22, 18, 12, 24, 8, 13, 6, 11, 13, 11, 11, 12, 10, 25, 20]
     for col_idx, cw in enumerate(col_widths, 1):
         ws.column_dimensions[ws.cell(row=5, column=col_idx).column_letter].width = cw
 
@@ -719,7 +719,7 @@ def stats_bucking():
     s = query("""
         SELECT COUNT(DISTINCT id_batang_induk) AS total_batang_dibucking,
                COUNT(*) AS total_potongan,
-               ROUND(SUM(volume_m3)::numeric,4) AS total_volume,
+               ROUND(SUM(volume_m3)::numeric, 2) AS total_volume,
                COUNT(*) FILTER(WHERE status='AKTIF') AS potongan_aktif,
                COUNT(*) FILTER(WHERE status='TERJUAL') AS potongan_terjual
         FROM t_bucking

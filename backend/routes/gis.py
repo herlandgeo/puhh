@@ -30,7 +30,7 @@ def gis_points():
         SELECT
             l.id, l.no_pohon, l.jenis, l.kelompok_jenis, l.kode_blok,
             COALESCE(m.nama_blok, l.kode_blok) AS nama_blok,
-            ROUND(l.volume_m3::numeric, 4) AS volume,
+            ROUND(l.volume_m3::numeric, 2) AS volume,
             l.koordinat_x::float AS lng,
             l.koordinat_y::float AS lat,
             CASE

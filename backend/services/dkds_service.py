@@ -153,7 +153,7 @@ def build_dkds_xlsx(d) -> bytes:
     NC = 10
 
     _c(ws, 1, 1, "DAFTAR KAYU DALAM SKSHHK (DKDS) - KAYU OLAHAN",
-       bold=True, size=13, h="center", color=NAVY, border=False)
+       bold=True, size=12, h="center", color=NAVY, border=False)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=NC)
     _c(ws, 2, 1, INDUSTRI_NAMA, size=10, h="center", border=False)
     ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=NC)
@@ -276,7 +276,7 @@ def build_mutasi_xlsx(data) -> bytes:
     wb = Workbook(); ws = wb.active; ws.title = "Mutasi Kayu Olahan"
     ws.sheet_view.showGridLines = False
     NC = 8
-    _c(ws, 1, 1, "LAPORAN MUTASI KAYU OLAHAN (LMKO)", bold=True, size=13,
+    _c(ws, 1, 1, "LAPORAN MUTASI KAYU OLAHAN (LMKO)", bold=True, size=12,
        h="center", color=NAVY, border=False)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=NC)
     _c(ws, 2, 1, "%s - Periode %s %d" % (INDUSTRI_NAMA, BLN[data["bulan"]], data["tahun"]),

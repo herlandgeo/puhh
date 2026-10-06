@@ -327,7 +327,7 @@ def lhc_summary():
             b.nama_blok,
             b.luas_ha,
             COUNT(*)                   AS jumlah_pohon,
-            ROUND(SUM(l.volume_m3)::numeric, 4) AS volume_m3
+            ROUND(SUM(l.volume_m3)::numeric, 2) AS volume_m3
         FROM t_lhc l
         LEFT JOIN m_blok_rkt b ON b.kode_blok = l.kode_blok
         WHERE {w}
@@ -1718,7 +1718,7 @@ def klaim_list():
         ORDER BY k.tanggal_klaim DESC, k.id DESC LIMIT 1000
     """, params)
     tot = query(f"""SELECT COUNT(*) n,
-                    ROUND(COALESCE(SUM(k.volume_m3),0)::numeric,4)::float AS vol
+                    ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS vol
                     FROM t_klaim_penarikan k
                     LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu {w}""",
                 params, one=True)
