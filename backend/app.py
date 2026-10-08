@@ -184,6 +184,63 @@ def health_check():
     except Exception as e:
         return jsonify({"status":"error","db":str(e)}), 503
 
+@app.route("/api/health/rinci")
+def health_rinci():
+    """Kesehatan sistem untuk pemantauan: basis data, backup, dan isi pokok.
+
+    Dipakai scripts/pantau.ps1 dan bisa dibuka siapa saja di jaringan lokal —
+    jawabannya sengaja tidak memuat data usaha, hanya angka ringkas.
+    """
+    import datetime as _dt
+    import glob as _glob
+    import os as _os
+
+    from database import query
+
+    hasil = {"status": "ok", "waktu": _dt.datetime.now().isoformat(timespec="seconds")}
+
+    try:
+        r = query("""SELECT (SELECT COUNT(*) FROM t_lhp_batang) AS batang,
+                            (SELECT COUNT(*) FROM t_penjualan)  AS penjualan,
+                            (SELECT MAX(tanggal_skshhk) FROM t_penjualan) AS jual_terakhir""",
+                  one=True)
+        hasil["basis_data"] = {"status": "ok", "batang": r["batang"],
+                               "penjualan": r["penjualan"],
+                               "penjualan_terakhir": str(r["jual_terakhir"] or "")}
+    except Exception as e:
+        hasil["status"] = "gangguan"
+        hasil["basis_data"] = {"status": "gagal", "pesan": str(e)[:200]}
+
+    # Backup dianggap basi bila berkas terbarunya lebih tua dari 36 jam
+    # (jadwal harian 02:00 masih dianggap wajar bila komputer sempat mati).
+    try:
+        # BACKUP_DIR bisa menunjuk ke folder induk (/backup) atau langsung ke
+        # folder berkasnya (/backup/sipuhh); keduanya diterima.
+        dasar = _os.environ.get("BACKUP_DIR", "/backup")
+        berkas = sorted(
+            _glob.glob(_os.path.join(dasar, "*.sql.gz"))
+            + _glob.glob(_os.path.join(dasar, "sipuhh", "*.sql.gz")),
+            key=_os.path.getmtime, reverse=True)
+        if berkas:
+            umur_jam = (_dt.datetime.now().timestamp() - _os.path.getmtime(berkas[0])) / 3600
+            hasil["backup"] = {
+                "status": "ok" if umur_jam <= 36 else "basi",
+                "berkas": _os.path.basename(berkas[0]),
+                "umur_jam": round(umur_jam, 1),
+                "ukuran_mb": round(_os.path.getsize(berkas[0]) / 1048576, 1),
+                "jumlah_tersimpan": len(berkas),
+            }
+            if umur_jam > 36:
+                hasil["status"] = "gangguan"
+        else:
+            hasil["backup"] = {"status": "kosong"}
+            hasil["status"] = "gangguan"
+    except Exception as e:
+        hasil["backup"] = {"status": "gagal", "pesan": str(e)[:200]}
+
+    return jsonify(hasil), (200 if hasil["status"] == "ok" else 503)
+
+
 @app.route("/api/version")
 def version():
     github_repo = ""
