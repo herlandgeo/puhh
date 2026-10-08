@@ -595,6 +595,25 @@ def _int(v):
         return None
 
 
+def _rentang_arg():
+    """Rentang tanggal dari query param, bila diisi: (tgl_dari, tgl_ke).
+
+    Dipakai daftar Produksi dan Penjualan Olahan. Satu sisi saja boleh diisi:
+    hanya `tgl_dari` berarti sejak tanggal itu, hanya `tgl_ke` berarti sampai
+    tanggal itu. Format yang tidak dikenali diabaikan, bukan menggagalkan
+    permintaan — penyaringan tanggal bukan hal yang pantas bikin layar kosong.
+    """
+    def baca(nama):
+        teks = (request.args.get(nama) or "").strip()[:10]
+        if not teks:
+            return None
+        try:
+            return datetime.date.fromisoformat(teks)
+        except ValueError:
+            return None
+    return baca("tgl_dari"), baca("tgl_ke")
+
+
 def _period(tahun, bulan):
     """(awal_bulan, akhir_bulan, awal_bulan_lalu, akhir_bulan_lalu) sebagai date."""
     import calendar
@@ -848,6 +867,13 @@ def produksi_list():
     if tpk:
         where += " AND pr.kode_tpk = %s"
         params.append(tpk)
+    tgl_dari, tgl_ke = _rentang_arg()
+    if tgl_dari:
+        where += " AND pr.tanggal >= %s"
+        params.append(tgl_dari)
+    if tgl_ke:
+        where += " AND pr.tanggal <= %s"
+        params.append(tgl_ke)
 
     total = query(f"SELECT COUNT(*) AS n FROM t_produksi pr WHERE {where}",
                   params, one=True)["n"]
@@ -1086,6 +1112,21 @@ def rekap():
     except (TypeError, ValueError):
         tahun, bulan = today.year, today.month
     first, last, pfirst, plast = _period(tahun, bulan)
+
+    # Rentang tanggal bebas menggantikan periode bulanan bila diisi. Periode
+    # pembanding ("sebelumnya") dibuat sepanjang rentang itu, tepat sebelumnya,
+    # supaya angkanya bisa dibandingkan apa adanya.
+    r_dari, r_ke = _rentang_arg()
+    pakai_rentang = bool(r_dari or r_ke)
+    if pakai_rentang:
+        first = r_dari or datetime.date(tahun, 1, 1)
+        last  = r_ke or datetime.date.today()
+        if last < first:
+            first, last = last, first
+        panjang = (last - first).days + 1
+        plast  = first - datetime.timedelta(days=1)
+        pfirst = plast - datetime.timedelta(days=panjang - 1)
+
     clause, sp = industri_where("p.pembeli")
     tpk = _tpk_arg()
     p_tpk = [tpk] if tpk else []
@@ -1195,6 +1236,11 @@ def rekap():
 
     return jsonify({
         "tahun": tahun, "bulan": bulan, "tpk": tpk,
+        "periode": {
+            "mode": "rentang" if pakai_rentang else "bulan",
+            "dari": str(first), "sampai": str(last),
+            "pembanding_dari": str(pfirst), "pembanding_sampai": str(plast),
+        },
         "stok_bahan_baku": stok_bahan,
         "stok_produk": stok_produk,
         "produksi_periode": list(produksi_periode.values()),
@@ -1300,6 +1346,13 @@ def penjualan_olahan_list():
     if tpk:
         where += " AND kode_tpk = %s"
         params.append(tpk)
+    tgl_dari, tgl_ke = _rentang_arg()
+    if tgl_dari:
+        where += " AND tanggal >= %s"
+        params.append(tgl_dari)
+    if tgl_ke:
+        where += " AND tanggal <= %s"
+        params.append(tgl_ke)
     # Kunci gabung: nomor dokumen bila ada, selain itu id-nya sendiri supaya
     # penjualan tanpa nomor dokumen tidak ikut tergabung satu sama lain.
     kunci = "COALESCE(NULLIF(TRIM(p.no_dokumen),''), 'ID:' || p.id)"

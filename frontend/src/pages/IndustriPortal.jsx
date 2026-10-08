@@ -29,6 +29,47 @@ const namaTpk = (daftar, kode) => daftar.find(t => t.kode_tpk === kode)?.nama_tp
 // parameter permintaan: tpk hanya dikirim bila dipilih
 const pTpk = (tpk, lain = {}) => (tpk ? { ...lain, tpk } : lain)
 
+/** Sisipkan tgl_dari/tgl_ke ke parameter permintaan, yang kosong dibuang. */
+const pTgl = (rentang = {}, lain = {}) => ({
+  ...lain,
+  ...(rentang.dari ? { tgl_dari: rentang.dari } : {}),
+  ...(rentang.ke ? { tgl_ke: rentang.ke } : {}),
+})
+
+/** Pilihan rentang tanggal dengan pintasan bulan ini / 3 bulan / tahun ini. */
+function FilterTanggal({ nilai, onUbah, label = 'Periode' }) {
+  const hariIni = new Date()
+  const iso = d => d.toISOString().slice(0, 10)
+  const pintasan = [
+    ['Bulan ini', () => ({ dari: iso(new Date(hariIni.getFullYear(), hariIni.getMonth(), 1)), ke: iso(hariIni) })],
+    ['3 bulan',   () => ({ dari: iso(new Date(hariIni.getFullYear(), hariIni.getMonth() - 2, 1)), ke: iso(hariIni) })],
+    ['Tahun ini', () => ({ dari: `${hariIni.getFullYear()}-01-01`, ke: iso(hariIni) })],
+  ]
+  const aktif = nilai.dari || nilai.ke
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <div>
+        <label className="label">{label} — dari</label>
+        <input type="date" className="input" value={nilai.dari || ''}
+          onChange={e => onUbah({ ...nilai, dari: e.target.value })} />
+      </div>
+      <div>
+        <label className="label">sampai</label>
+        <input type="date" className="input" value={nilai.ke || ''}
+          onChange={e => onUbah({ ...nilai, ke: e.target.value })} />
+      </div>
+      {pintasan.map(([teks, buat]) => (
+        <button key={teks} type="button" className="btn btn-secondary btn-sm"
+          onClick={() => onUbah(buat())}>{teks}</button>
+      ))}
+      {aktif && (
+        <button type="button" className="btn btn-secondary btn-sm"
+          onClick={() => onUbah({ dari: '', ke: '' })}>Semua tanggal</button>
+      )}
+    </div>
+  )
+}
+
 export default function IndustriPortal() {
   const { user, logout } = useAuth()
   const [tab, setTab] = useState('ringkasan')
@@ -869,6 +910,7 @@ function TabProduksi() {
   const [jenis, setJenis] = useState('gergajian')
   const [ringkasan, setRingkasan] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [rentang, setRentang] = useState({ dari: '', ke: '' })
 
   useEffect(() => {
     api.get('/industri/produksi/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
@@ -909,7 +951,8 @@ function TabProduksi() {
       </div>
 
       <ProduksiForm jenis={jenis} onSaved={onChanged} />
-      <ProduksiList jenis={jenis} refreshKey={refreshKey} onChanged={onChanged} />
+      <ProduksiList jenis={jenis} refreshKey={refreshKey} onChanged={onChanged}
+        rentang={rentang} onRentang={setRentang} />
     </div>
   )
 }
@@ -1244,7 +1287,7 @@ function ProduksiForm({ jenis, onSaved }) {
   )
 }
 
-function ProduksiList({ jenis, refreshKey, onChanged }) {
+function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }) {
   const { tpk, daftar } = useTpk()
   const [d, setD] = useState(null)
   const [page, setPage] = useState(1)
@@ -1256,11 +1299,14 @@ function ProduksiList({ jenis, refreshKey, onChanged }) {
   useEffect(() => { setPage(1) }, [jenis])
   useEffect(() => {
     setLoading(true)
-    api.get('/industri/produksi', { params: pTpk(tpk, { jenis, page, per_page: 25 }) })
+    api.get('/industri/produksi', { params: pTgl(rentang, pTpk(tpk, { jenis, page, per_page: 25 })) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data produksi'))
       .finally(() => setLoading(false))
-  }, [jenis, page, refreshKey])
+  }, [jenis, page, refreshKey, rentang.dari, rentang.ke])
+
+  // kembali ke halaman pertama saat rentang tanggal diganti
+  useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
   const hapus = async (id) => {
     if (!confirm('Hapus produksi ini? Batang bahan baku akan bebas kembali.')) return
@@ -1292,6 +1338,11 @@ function ProduksiList({ jenis, refreshKey, onChanged }) {
           Riwayat Produksi {m.label} <span className="text-xs font-normal" style={{ color: 'var(--c-text2)' }}>· {fmtN(pg.total)} batch</span>
         </span>
       </div>
+      {onRentang && (
+        <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--c-border)' }}>
+          <FilterTanggal nilai={rentang} onUbah={onRentang} label="Tanggal produksi" />
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="tbl">
           <thead>
@@ -1543,40 +1594,52 @@ function TabRekap() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
+  const [rentang, setRentang] = useState({ dari: '', ke: '' })
+  const pakaiRentang = Boolean(rentang.dari || rentang.ke)
   // Tanpa pilihan TPK di portal, rekap ditampilkan terpisah untuk setiap TPK.
   const tpkList = tpk ? [tpk] : daftar.map(t => t.kode_tpk)
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <select className="input w-auto" value={bulan} onChange={e => setBulan(Number(e.target.value))}>
-          {BULAN_NAMA.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
-        </select>
-        <select className="input w-auto" value={tahun} onChange={e => setTahun(Number(e.target.value))}>
-          {tahunOptions().map(y => <option key={y} value={y}>{y}</option>)}
-        </select>
-        <span className="text-xs" style={{ color: 'var(--c-text3)' }}>angka stok kumulatif s.d akhir bulan terpilih</span>
+      <div className="card p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="input w-auto" value={bulan} disabled={pakaiRentang}
+            onChange={e => setBulan(Number(e.target.value))}>
+            {BULAN_NAMA.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
+          </select>
+          <select className="input w-auto" value={tahun} disabled={pakaiRentang}
+            onChange={e => setTahun(Number(e.target.value))}>
+            {tahunOptions().map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <span className="text-xs" style={{ color: 'var(--c-text3)' }}>
+            {pakaiRentang
+              ? 'memakai rentang tanggal di bawah; pilihan bulan dinonaktifkan'
+              : 'angka stok kumulatif s.d akhir bulan terpilih'}
+          </span>
+        </div>
+        <FilterTanggal nilai={rentang} onUbah={setRentang} label="Atau rentang tanggal" />
       </div>
       {tpkList.map(kode => (
-        <RekapTpk key={kode + tahun + bulan} kode={kode} tahun={tahun} bulan={bulan}
+        <RekapTpk key={kode + tahun + bulan + (rentang.dari || '') + (rentang.ke || '')}
+          kode={kode} tahun={tahun} bulan={bulan} rentang={rentang}
           nama={namaTpk(daftar, kode)} />
       ))}
     </div>
   )
 }
 
-function RekapTpk({ kode, nama, tahun, bulan }) {
+function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
   const [d, setD] = useState(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     setLoading(true)
-    api.get('/industri/rekap', { params: { tpk: kode, tahun, bulan } })
+    api.get('/industri/rekap', { params: pTgl(rentang, { tpk: kode, tahun, bulan }) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat rekap ' + nama))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kode, tahun, bulan])
+  }, [kode, tahun, bulan, rentang.dari, rentang.ke])
 
   const kelLabel = k => k === 'Meranti' ? 'Meranti' : k === 'RC' ? 'Rimba Campuran' : k
   const totBahan = (d?.stok_bahan_baku || []).reduce((a, r) => a + (r.stok || 0), 0)
@@ -1584,8 +1647,16 @@ function RekapTpk({ kode, nama, tahun, bulan }) {
 
   return (
     <div className="space-y-4 rounded-xl p-3" style={{ border: '2px solid var(--c-border)' }}>
-      <div className="flex items-center gap-2 font-bold" style={{ color: 'var(--c-accent)' }}>
+      <div className="flex flex-wrap items-center gap-2 font-bold" style={{ color: 'var(--c-accent)' }}>
         <MapPin size={16} /> {nama}
+        {d?.periode && (
+          <span className="text-xs font-normal" style={{ color: 'var(--c-text2)' }}>
+            · {d.periode.dari} s/d {d.periode.sampai}
+            {d.periode.mode === 'rentang'
+              ? ` (pembanding ${d.periode.pembanding_dari} s/d ${d.periode.pembanding_sampai})`
+              : ''}
+          </span>
+        )}
       </div>
       {loading && !d ? <Loading /> : (
         <>
@@ -1691,6 +1762,7 @@ function TabPenjualan() {
   const { tpk } = useTpk()
   const [ringkasan, setRingkasan] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [rentang, setRentang] = useState({ dari: '', ke: '' })
   useEffect(() => {
     api.get('/industri/penjualan-olahan/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
   }, [refreshKey])
@@ -1717,7 +1789,8 @@ function TabPenjualan() {
         })}
       </div>
       <PenjualanForm onSaved={onChanged} />
-      <PenjualanList refreshKey={refreshKey} onChanged={onChanged} />
+      <PenjualanList refreshKey={refreshKey} onChanged={onChanged}
+        rentang={rentang} onRentang={setRentang} />
     </div>
   )
 }
@@ -2033,7 +2106,7 @@ function PenjualanForm({ onSaved }) {
   )
 }
 
-function PenjualanList({ refreshKey, onChanged }) {
+function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
   const { tpk } = useTpk()
   const [d, setD] = useState(null)
   const [page, setPage] = useState(1)
@@ -2053,11 +2126,13 @@ function PenjualanList({ refreshKey, onChanged }) {
 
   useEffect(() => {
     setLoading(true)
-    api.get('/industri/penjualan-olahan', { params: pTpk(tpk, { page, per_page: 25 }) })
+    api.get('/industri/penjualan-olahan', { params: pTgl(rentang, pTpk(tpk, { page, per_page: 25 })) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat penjualan'))
       .finally(() => setLoading(false))
-  }, [page, refreshKey])
+  }, [page, refreshKey, rentang.dari, rentang.ke])
+
+  useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
   const hapus = async (id) => {
     if (!confirm('Hapus penjualan ini?')) return
@@ -2080,6 +2155,11 @@ function PenjualanList({ refreshKey, onChanged }) {
           Riwayat Penjualan <span className="text-xs font-normal" style={{ color: 'var(--c-text2)' }}>· {fmtN(pg.total)} transaksi</span>
         </span>
       </div>
+      {onRentang && (
+        <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--c-border)' }}>
+          <FilterTanggal nilai={rentang} onUbah={onRentang} label="Tanggal penjualan" />
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="tbl">
           <thead>
