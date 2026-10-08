@@ -3,13 +3,14 @@ import {
   Upload, Download, Search, Trash2, RefreshCw, FileText,
   TreePine, BarChart2, CheckCircle2, XCircle, ChevronLeft,
   ChevronRight, X, LayoutGrid, List, AlertCircle, TrendingUp,
-  Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers, MapPin
+  Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers, MapPin, History
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 import TombolPratinjau from '../components/TombolPratinjau'
+import HistoryModal from '../components/HistoryModal'
 
 // ── Format helpers ────────────────────────────────────────
 const fmt  = (n, d=0) => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
@@ -1635,6 +1636,7 @@ export default function PengukuranPage() {
   const [quickBulan, setQuickBulan] = useState('')
   const [opts, setOpts]             = useState({ blok: [], kontraktor: [], tahun: [], tpn: [] })
   const [setTpnRow, setSetTpnRow]   = useState(null)   // baris yang sedang diatur TPn-nya
+  const [riwayatRow, setRiwayatRow] = useState(null)   // baris yang riwayatnya dibuka
 
   useEffect(() => {
     api.get('/pengukuran/options').then(r => setOpts(r.data)).catch(() => {})
@@ -1992,6 +1994,10 @@ export default function PengukuranPage() {
                       {hasRole('operator') && (
                         <td className="ctr">
                           <div className="flex items-center justify-center gap-1">
+                            <button onClick={() => setRiwayatRow(row)} title="Riwayat perubahan"
+                              className="btn btn-secondary btn-sm px-2">
+                              <History size={12}/>
+                            </button>
                             <button onClick={() => setSetTpnRow(row)} title="Setel TPn"
                               className="btn btn-secondary btn-sm px-2">
                               <MapPin size={12}/>
@@ -2007,6 +2013,11 @@ export default function PengukuranPage() {
                 </tbody>
               </table>
             </div>
+
+            {riwayatRow && (
+              <HistoryModal tabel="t_lhc_pengukuran" recordId={riwayatRow.id}
+                label={riwayatRow.id_kayu} onClose={() => setRiwayatRow(null)}/>
+            )}
 
             {setTpnRow && (
               <ModalSetTpn row={setTpnRow} daftar={opts.tpn || []}

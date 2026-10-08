@@ -59,11 +59,40 @@ def _acquire_live_conn(pool, retries: int = 3):
     raise last_err or psycopg2.OperationalError("tidak ada koneksi database yang hidup")
 
 
+def _tandai_pengguna(conn):
+    """Beri tahu basis data siapa yang sedang bekerja.
+
+    Trigger audit (migrasi 0046) membaca setelan ini untuk mengisi kolom
+    user_id, sehingga perubahan data bisa ditelusuri ke orangnya. Di luar
+    konteks permintaan web (skrip, migrasi) nilainya dikosongkan.
+    """
+    uid = ""
+    try:
+        from flask import has_request_context
+        if has_request_context():
+            from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
+            try:
+                verify_jwt_in_request(optional=True)
+                ident = get_jwt_identity()
+                if ident is not None and str(ident).isdigit():
+                    uid = str(ident)
+            except Exception:
+                uid = ""
+    except Exception:
+        uid = ""
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT set_config('sipuhh.user_id', %s, false)", (uid,))
+    except Exception:
+        pass            # pencatatan audit tidak boleh menghalangi pekerjaan
+
+
 @contextmanager
 def get_conn():
     """Context manager — ambil koneksi hidup dari pool, kembalikan setelah selesai."""
     pool = get_pool()
     conn = _acquire_live_conn(pool)
+    _tandai_pengguna(conn)
     try:
         yield conn
         conn.commit()

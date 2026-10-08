@@ -14,6 +14,19 @@ const AKSI_STYLE = {
   DELETE: { label: 'Dihapus',    bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
 }
 
+// nama kolom basis data → istilah yang dipakai sehari-hari di layar
+const LABEL_KOLOM = {
+  volume_m3: 'Volume (m³)', volume_jual: 'Volume jual (m³)', no_skshhk: 'No. SKSHHK',
+  no_dkb: 'No. DKB', no_lhp: 'No. LHP', id_barcode: 'ID Barcode', no_pohon: 'No. pohon',
+  kode_blok: 'Blok RKT', petak: 'Petak', kelompok_jenis: 'Kelompok jenis',
+  kelompok_diameter: 'Kelompok diameter', diameter_rata_cm: 'Diameter rata-rata (cm)',
+  diameter_pangkal_cm: 'Diameter pangkal (cm)', diameter_ujung_cm: 'Diameter ujung (cm)',
+  panjang_m: 'Panjang (m)', status_baris: 'Status baris', tanggal_skshhk: 'Tanggal SKSHHK',
+  kode_tpn: 'TPn', tujuan_skshhk: 'Tujuan SKSHHK', pihak_pertama: 'Pihak pertama',
+  pihak_kedua: 'Pihak kedua', keterangan: 'Keterangan', jenis: 'Jenis kayu',
+}
+const labelKolom = k => LABEL_KOLOM[k] || String(k).replace(/_/g, ' ')
+
 function fmtVal(v) {
   if (v === null || v === undefined) return '-'
   if (typeof v === 'object') return JSON.stringify(v)
@@ -24,31 +37,16 @@ function HistoryEntry({ log }) {
   const [open, setOpen] = useState(false)
   const st = AKSI_STYLE[log.aksi] || AKSI_STYLE.UPDATE
 
-  const ts = log.created_at
-    ? new Date(log.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+  const ts = log.waktu
+    ? new Date(log.waktu).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
     : '-'
 
-  const changes = []
-  if (log.aksi === 'UPDATE' && log.data_lama && log.data_baru) {
-    const lama = typeof log.data_lama === 'string' ? JSON.parse(log.data_lama) : log.data_lama
-    const baru = typeof log.data_baru === 'string' ? JSON.parse(log.data_baru) : log.data_baru
-    const keys = new Set([...Object.keys(lama), ...Object.keys(baru)])
-    for (const k of keys) {
-      if (['created_at', 'updated_at', 'id'].includes(k)) continue
-      const vL = lama[k] ?? null
-      const vB = baru[k] ?? null
-      if (fmtVal(vL) !== fmtVal(vB)) {
-        changes.push({ field: k, lama: vL, baru: vB })
-      }
-    }
-  }
+  const changes = (log.perubahan || []).map(p => ({ field: p.kolom, lama: p.lama, baru: p.baru }))
 
-  const canExpand = changes.length > 0 ||
-    (log.aksi === 'INSERT' && log.data_baru) ||
-    (log.aksi === 'DELETE' && log.data_lama)
+  const canExpand = changes.length > 0 || (log.aksi === 'DELETE' && log.data_lama)
 
-  const summaryData = log.aksi === 'INSERT' ? log.data_baru :
-                      log.aksi === 'DELETE' ? log.data_lama : null
+  // Untuk penghapusan, nilai terakhir dokumen ditampilkan utuh.
+  const summaryData = log.aksi === 'DELETE' ? log.data_lama : null
 
   return (
     <div className="rounded border" style={{ borderColor: st.border, background: st.bg + '44' }}>
@@ -59,7 +57,7 @@ function HistoryEntry({ log }) {
           {st.label}
         </span>
         <span className="text-xs font-medium flex-1" style={{ color: 'var(--c-text)' }}>
-          {log.user_nama || log.username || 'Sistem'}
+          {log.oleh && log.oleh !== '—' ? log.oleh : 'Sistem'}
         </span>
         <span className="text-xs font-mono" style={{ color: 'var(--c-text2)' }}>{ts}</span>
         {canExpand && (
@@ -74,7 +72,7 @@ function HistoryEntry({ log }) {
           {log.aksi === 'UPDATE' && changes.map(c => (
             <div key={c.field} className="grid gap-1"
               style={{ gridTemplateColumns: '140px 1fr 16px 1fr' }}>
-              <span className="font-medium truncate" style={{ color: 'var(--c-text2)' }}>{c.field}</span>
+              <span className="font-medium truncate" style={{ color: 'var(--c-text2)' }}>{labelKolom(c.field)}</span>
               <span className="font-mono line-through truncate" style={{ color: '#dc2626' }}>{fmtVal(c.lama)}</span>
               <span className="text-center" style={{ color: 'var(--c-text2)' }}>→</span>
               <span className="font-mono font-bold truncate" style={{ color: '#16a34a' }}>{fmtVal(c.baru)}</span>
@@ -86,7 +84,7 @@ function HistoryEntry({ log }) {
                 .filter(([k]) => !['created_at','updated_at'].includes(k))
                 .map(([k, v]) => (
                   <div key={k} className="grid gap-1" style={{ gridTemplateColumns: '140px 1fr' }}>
-                    <span className="font-medium" style={{ color: 'var(--c-text2)' }}>{k}</span>
+                    <span className="font-medium" style={{ color: 'var(--c-text2)' }}>{labelKolom(k)}</span>
                     <span className="font-mono truncate" style={{ color: 'var(--c-text)' }}>{fmtVal(v)}</span>
                   </div>
                 ))}
@@ -103,8 +101,10 @@ export default function HistoryModal({ tabel, recordId, label, onClose }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    api.get('/audit', { params: { tabel, record_id: String(recordId), per_page: 200 } })
-      .then(r => setLogs(r.data?.data || []))
+    // Perbandingan nilai lama/baru dihitung di backend supaya kolom teknis
+    // (updated_at dan sejenisnya) tersaring sama di semua layar.
+    api.get('/audit/riwayat', { params: { tabel, record_id: String(recordId) } })
+      .then(r => setLogs(r.data?.riwayat || []))
       .catch(() => toast.error('Gagal memuat riwayat'))
       .finally(() => setLoading(false))
   }, [tabel, recordId])
@@ -118,7 +118,8 @@ export default function HistoryModal({ tabel, recordId, label, onClose }) {
           </div>
         ) : !logs.length ? (
           <p className="text-center text-xs py-6" style={{ color: 'var(--c-text2)' }}>
-            Belum ada riwayat untuk record ini.
+            Belum ada perubahan tercatat untuk data ini.<br/>
+            Pencatatan nilai sebelum–sesudah berlaku sejak 8 Oktober 2026.
           </p>
         ) : (
           <>

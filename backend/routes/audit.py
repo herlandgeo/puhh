@@ -187,3 +187,87 @@ def export_audit():
     fname = f"PUHH_Audit_Log_{datetime.date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                      as_attachment=True, download_name=fname)
+
+
+# ── Riwayat perubahan satu dokumen ─────────────────────────────────────────
+# Dipakai tombol "Riwayat" di layar detail LHP, SKSHHK, BAP, dan lainnya:
+# menampilkan siapa mengubah apa pada dokumen itu, bukan seluruh audit log.
+
+# nama tabel → label yang dikenal pengguna
+_LABEL_TABEL = {
+    "t_lhp_batang":       "Batang LHP",
+    "t_penjualan":        "Penjualan (SKSHHK)",
+    "t_berita_acara":     "Berita Acara",
+    "t_ba_detail":        "Rincian Berita Acara",
+    "t_bucking":          "Bucking",
+    "t_lhc":              "LHC",
+    "t_lhc_pengukuran":   "Pengukuran",
+    "t_penarikan_kayu":   "Penarikan",
+    "t_stapel_meter":     "Stapel Meter",
+    "t_penjualan_stapel": "Penjualan Stapel",
+    "t_produksi":         "Produksi Olahan",
+    "t_penjualan_olahan": "Penjualan Olahan",
+    "t_laporan_harian":   "Catatan Harian",
+}
+
+# kolom yang tidak perlu ditampilkan sebagai perubahan
+_KOLOM_DIABAIKAN = {"updated_at", "created_at", "created_by"}
+
+
+def _bandingkan(lama, baru):
+    """Daftar (kolom, nilai lama, nilai baru) yang benar-benar berubah."""
+    lama = lama or {}
+    baru = baru or {}
+    hasil = []
+    for kolom in sorted(set(lama) | set(baru)):
+        if kolom in _KOLOM_DIABAIKAN:
+            continue
+        a, b = lama.get(kolom), baru.get(kolom)
+        if a == b:
+            continue
+        hasil.append({"kolom": kolom, "lama": a, "baru": b})
+    return hasil
+
+
+@bp_audit.route("/riwayat")
+@jwt_required()
+def riwayat_dokumen():
+    """Riwayat perubahan satu dokumen: /api/audit/riwayat?tabel=..&record_id=..
+
+    Sengaja TANPA permission_required('lihat_audit'): ini riwayat satu dokumen
+    yang memang sedang dibuka pengguna, bukan jendela ke seluruh audit log.
+    """
+    tabel = (request.args.get("tabel") or "").strip()
+    record_id = (request.args.get("record_id") or "").strip()
+    if not tabel or not record_id:
+        return jsonify({"error": "Parameter tabel dan record_id wajib diisi"}), 400
+    if tabel not in _LABEL_TABEL and not tabel.startswith(("t_", "m_")):
+        return jsonify({"error": "Nama tabel tidak dikenal"}), 400
+
+    rows = query("""
+        SELECT a.id, a.aksi, a.data_lama, a.data_baru, a.created_at, a.ip_address,
+               COALESCE(u.nama, u.username, '—') AS oleh
+        FROM audit_log a
+        LEFT JOIN m_user u ON u.id = a.user_id
+        WHERE a.tabel = %s AND a.record_id = %s
+        ORDER BY a.id DESC
+        LIMIT 200
+    """, (tabel, record_id))
+
+    riwayat = [{
+        "id":          r["id"],
+        "aksi":        r["aksi"],
+        "oleh":        r["oleh"],
+        "waktu":       r["created_at"],
+        "ip":          r["ip_address"],
+        "perubahan":   _bandingkan(r["data_lama"], r["data_baru"]),
+        "data_lama":   r["data_lama"],
+    } for r in rows]
+
+    return jsonify({
+        "tabel":      tabel,
+        "label":      _LABEL_TABEL.get(tabel, tabel),
+        "record_id":  record_id,
+        "jumlah":     len(riwayat),
+        "riwayat":    riwayat,
+    })
