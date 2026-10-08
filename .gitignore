@@ -79,3 +79,7 @@ backend/fonts/
 # Cadangan template hasil penyuntingan (arsip lokal, bukan sumber)
 backend/templates/_backup_*/
 backend/templates/**/_backup_*/
+
+# Kunci privat sertifikat HTTPS tidak boleh masuk repo
+nginx/certs/*.key
+nginx/certs/*.pem
