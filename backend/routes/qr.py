@@ -163,6 +163,7 @@ def generate_qr_batch():
 # PROSES SCAN
 @bp_qr.route("/scan", methods=["POST"])
 @jwt_required()
+@role_required("operator")   # menulis t_scan_log dan mengirim WhatsApp
 def proses_scan():
     d = request.get_json() or {}
     uid = int(get_jwt_identity())
@@ -525,6 +526,7 @@ def barcode_excel():
 
 @bp_qr.route("/batch-pending", methods=["POST"])
 @jwt_required()
+@role_required("operator")   # menyimpan antrean QR
 def simpan_batch_pending():
     d   = request.get_json() or {}
     uid = int(get_jwt_identity())
@@ -599,6 +601,7 @@ def detail_batch_pending(bid):
 # UPDATE NAMA/KETERANGAN BATCH
 @bp_qr.route("/batch-pending/<int:bid>", methods=["PUT"])
 @jwt_required()
+@role_required("operator")   # mengubah antrean QR
 def update_batch_pending(bid):
     d = request.get_json() or {}
     batch = query("SELECT id FROM t_qr_batch WHERE id=%s", (bid,), one=True)
@@ -624,6 +627,7 @@ def update_batch_pending(bid):
 # TANDAI TERKIRIM KE PENJUALAN
 @bp_qr.route("/batch-pending/<int:bid>/kirim", methods=["POST"])
 @jwt_required()
+@role_required("operator")   # mengirim antrean QR ke penjualan
 def kirim_batch_pending(bid):
     batch = query("SELECT id, status FROM t_qr_batch WHERE id=%s", (bid,), one=True)
     if not batch:
@@ -637,6 +641,7 @@ def kirim_batch_pending(bid):
 # HAPUS BATCH
 @bp_qr.route("/batch-pending/<int:bid>", methods=["DELETE"])
 @jwt_required()
+@role_required("operator")   # menghapus antrean QR
 def hapus_batch_pending(bid):
     batch = query("SELECT id FROM t_qr_batch WHERE id=%s", (bid,), one=True)
     if not batch:

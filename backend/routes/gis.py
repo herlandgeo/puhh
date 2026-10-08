@@ -79,6 +79,7 @@ def gis_points():
 
 @bp_gis.route("/save-koordinat", methods=["POST"])
 @jwt_required()
+@role_required("operator")   # menyimpan koordinat pohon ke t_lhc
 def save_koordinat():
     data   = request.get_json() or {}
     points = data.get("points", [])
@@ -119,6 +120,7 @@ def save_koordinat():
 
 @bp_gis.route("/parse-shp", methods=["POST"])
 @jwt_required()
+@role_required("operator")   # menerima unggahan shapefile
 def parse_shp():
     """Terima upload .shp, parse, simpan ke DB, kembalikan GeoJSON + id layer."""
     if 'file' not in request.files:
@@ -182,6 +184,7 @@ def list_gis_layers():
 
 @bp_gis.route("/layers/<int:lid>/style", methods=["PUT"])
 @jwt_required()
+@role_required("operator")   # mengubah layer peta
 def update_layer_style(lid):
     d     = request.get_json() or {}
     style = d.get("style", {})

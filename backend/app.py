@@ -5,7 +5,7 @@ PT. ITCI Kartika Utama
 
 import os
 from flask import Flask, jsonify, send_from_directory, send_file, request
-from flask_jwt_extended import JWTManager, verify_jwt_in_request, get_jwt
+from flask_jwt_extended import get_jwt_identity, JWTManager, verify_jwt_in_request, get_jwt
 from flask_cors import CORS
 from dotenv import load_dotenv
 
@@ -109,6 +109,27 @@ def _guard_industri():
         return  # token tak ada/invalid → biar @jwt_required endpoint yang tangani
     if claims and claims.get("role") == "industri":
         return jsonify({"error": "Akses ditolak untuk akun industri"}), 403
+
+# ── Jejak aktivitas ────────────────────────────────────────
+# Setiap permintaan yang BERHASIL mengubah data dicatat: siapa, kapan, endpoint
+# mana. Pencatatan rinci data lama/baru tetap dilakukan masing-masing endpoint
+# yang sudah memilikinya; ini jaring pengamannya supaya tidak ada perubahan
+# yang sama sekali tanpa jejak.
+@app.after_request
+def _catat_aktivitas(resp):
+    try:
+        from utils.audit_helper import catat_aktivitas
+        uid = None
+        try:
+            verify_jwt_in_request(optional=True)
+            ident = get_jwt_identity()
+            uid = int(ident) if ident is not None and str(ident).isdigit() else None
+        except Exception:
+            uid = None
+        catat_aktivitas(resp.status_code, uid)
+    except Exception:
+        pass
+    return resp
 
 # ── JWT error handlers ─────────────────────────────────────
 @jwt.unauthorized_loader

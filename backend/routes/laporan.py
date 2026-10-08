@@ -959,6 +959,7 @@ def download_lampiran_bapb(id_ba):
 # BAP Delete
 @bp_laporan.route("/bap/<id_ba>", methods=["DELETE"])
 @jwt_required()
+@role_required("operator")   # menghapus berita acara
 def delete_bap(id_ba):
     """Hapus BAP.
 

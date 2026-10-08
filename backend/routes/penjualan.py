@@ -1582,6 +1582,7 @@ def email_status():
 # Kirim laporan SKSHHK via email
 @bp_penjualan.route("/kirim-email", methods=["POST"])
 @jwt_required()
+@role_required("operator")   # mengirim dokumen ke luar perusahaan
 def kirim_email_skshhk():
     d = request.get_json() or {}
     no_skshhk  = (d.get("no_skshhk") or "").strip()

@@ -6,6 +6,7 @@ import datetime
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 from database import query
+from utils.auth_helper import role_required
 from services.lmkb_service import hitung_lmkb
 from services.lmkb_excel_service import buat_lmkb_xlsx
 from services.template_renderer import (
@@ -43,6 +44,7 @@ def _tbl(*rows):
 
 @bp_email.route("/kirim-email", methods=["POST"])
 @jwt_required()
+@role_required("operator")   # mengirim dokumen ke luar perusahaan
 def kirim_email_laporan():
     d        = request.get_json() or {}
     jenis    = (d.get("jenis") or "").strip()

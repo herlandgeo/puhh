@@ -24,6 +24,10 @@ def _patch_db(monkeypatch, user):
     # login: query(...one=True) → user; execute(update last_login) → no-op
     monkeypatch.setattr("routes.auth.query", lambda *a, **k: user)
     monkeypatch.setattr("routes.auth.execute", lambda *a, **k: 1)
+    # Jawaban login menyertakan daftar izin dari m_role_permission; tanpa
+    # mock ini pengujian ikut menyentuh DB sungguhan dan gagal tersambung.
+    monkeypatch.setattr("utils.permission.query",
+                        lambda *a, **k: [{"feature_key": "lhp_lihat"}])
 
 
 def test_login_missing_fields_400(client):

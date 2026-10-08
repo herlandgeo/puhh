@@ -44,3 +44,70 @@ def audit_log(tabel, record_id, aksi, data_lama, data_baru, user_id):
         )
     except Exception:
         pass
+
+
+# ── Jejak aktivitas tingkat permintaan ─────────────────────────────────────
+# Pencatatan per-tabel di bawah menyimpan data lama/baru, tetapi hanya dipasang
+# di sebagian endpoint. Fungsi ini melengkapi: SETIAP permintaan yang mengubah
+# data tercatat siapa, kapan, lewat endpoint mana, dan berhasil atau tidak —
+# tanpa perlu menyentuh satu per satu endpoint, termasuk endpoint baru nanti.
+
+# endpoint yang tidak perlu dicatat: tidak mengubah data bisnis atau terlalu sering
+_LEWATI = (
+    "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/quick-login",
+    "/api/preview", "/api/qr/generate-batch", "/api/pengukuran/cari-bulk",
+    "/api/pengukuran/buku-ukur/lookup", "/api/penarikan/klaim/resolve",
+    "/api/laporan/sipashut/lapor/resolve",
+)
+# kunci yang nilainya tidak boleh ikut tercatat
+_RAHASIA = ("password", "password_baru", "password_lama", "token", "validator",
+            "secret", "github_token", "fonnte_token")
+# kunci yang nilainya membantu penelusuran bila ada di badan permintaan
+_PENANDA = ("id", "id_kayu", "no_skshhk", "no_ba", "no_lhp", "kode_blok", "petak",
+            "kode_tpk", "kode_tpn", "username", "tanggal", "penjualan_id")
+
+
+def _ringkas_permintaan(maks=400):
+    """Ringkasan isi permintaan: nama kolom + nilai penanda, tanpa nilai rahasia."""
+    try:
+        data = request.get_json(silent=True)
+    except Exception:
+        data = None
+    if isinstance(data, list):
+        data = {"_jumlah_baris": len(data), **(data[0] if data and isinstance(data[0], dict) else {})}
+    if not isinstance(data, dict):
+        berkas = list(request.files.keys())
+        return {"berkas": berkas} if berkas else None
+    ringkas = {"kolom": sorted(k for k in data if k not in _RAHASIA)}
+    for k in _PENANDA:
+        if k in data and data[k] not in (None, "", []):
+            ringkas[k] = str(data[k])[:60]
+    teks = json.dumps(ringkas, ensure_ascii=False)
+    return json.loads(teks[:maks]) if len(teks) <= maks else {"kolom": ringkas["kolom"][:20]}
+
+
+def catat_aktivitas(status_code, user_id=None):
+    """Catat satu permintaan pengubah data ke audit_log (tabel 'api')."""
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return
+    path = request.path
+    if not path.startswith("/api/") or path.startswith(_LEWATI):
+        return
+    if status_code >= 400:
+        return                      # permintaan gagal tidak mengubah apa pun
+    # kolom aksi dibatasi INSERT/UPDATE/DELETE oleh constraint tabel
+    aksi = {"POST": "INSERT", "PUT": "UPDATE", "PATCH": "UPDATE"}.get(request.method, "DELETE")
+    ringkas = _ringkas_permintaan() or {}
+    ringkas["_metode"] = request.method
+    ringkas["_status"] = status_code
+    try:
+        execute(
+            """INSERT INTO audit_log(tabel, record_id, aksi, data_lama, data_baru,
+                                     user_id, ip_address)
+               VALUES(%s, %s, %s, NULL, %s, %s, %s)""",
+            ("api", path[:200], aksi,
+             json.dumps(ringkas, ensure_ascii=False),
+             user_id, get_client_ip()))
+    except Exception:
+        # jejak audit tidak boleh menggagalkan permintaan yang sudah berhasil
+        pass
