@@ -1,31 +1,35 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx'
 import { ConfirmProvider } from './components/ConfirmModal'
 import Layout               from './components/Layout'
 import LandingPage          from './pages/LandingPage'
 import LoginPage            from './pages/LoginPage'
 import Dashboard            from './pages/Dashboard'
-import LHCPage              from './pages/LHCPage'
-import PengukuranPage       from './pages/PengukuranPage'
-import LHPPage              from './pages/LHPPage'
-import PenjualanPage        from './pages/PenjualanPage'
-import LaporanPage          from './pages/LaporanPage'
-import ScanPage             from './pages/ScanPage'
-import MasterPage           from './pages/MasterPage'
-import CustomerPage         from './pages/CustomerPage'
-import UserPage             from './pages/UserPage'
-import AuditLogPage         from './pages/AuditLogPage'
-import QueryEditorPage      from './pages/QueryEditorPage'
-import LandingSettingsPage  from './pages/LandingSettingsPage'
-import PengaturanPage       from './pages/PengaturanPage'
-import MapPage              from './pages/MapPage'
-import StapelPage           from './pages/StapelPage'
-import PenarikanPage        from './pages/PenarikanPage'
-import IndustriPortal       from './pages/IndustriPortal'
 import Spinner              from './components/Spinner'
 import { IS_MOBILE }        from './mobile/platform'
 import MobileApp            from './mobile/MobileApp'
+
+// Halaman besar diunduh saat pertama kali dibuka, bukan sekaligus di awal.
+// Tanpa ini pembukaan pertama harus menunggu seluruh aplikasi (±3 MB) terunduh,
+// termasuk peta dan editor dokumen yang jarang dipakai.
+const LHCPage = lazy(() => import('./pages/LHCPage'))
+const PengukuranPage = lazy(() => import('./pages/PengukuranPage'))
+const LHPPage = lazy(() => import('./pages/LHPPage'))
+const PenjualanPage = lazy(() => import('./pages/PenjualanPage'))
+const LaporanPage = lazy(() => import('./pages/LaporanPage'))
+const ScanPage = lazy(() => import('./pages/ScanPage'))
+const MasterPage = lazy(() => import('./pages/MasterPage'))
+const CustomerPage = lazy(() => import('./pages/CustomerPage'))
+const UserPage = lazy(() => import('./pages/UserPage'))
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage'))
+const QueryEditorPage = lazy(() => import('./pages/QueryEditorPage'))
+const LandingSettingsPage = lazy(() => import('./pages/LandingSettingsPage'))
+const PengaturanPage = lazy(() => import('./pages/PengaturanPage'))
+const MapPage = lazy(() => import('./pages/MapPage'))
+const StapelPage = lazy(() => import('./pages/StapelPage'))
+const PenarikanPage = lazy(() => import('./pages/PenarikanPage'))
+const IndustriPortal = lazy(() => import('./pages/IndustriPortal'))
 
 function DbOfflineBanner() {
   const [show, setShow] = useState(false)
@@ -113,6 +117,7 @@ function AppRoutes() {
   )
 
   return (
+    <Suspense fallback={<Spinner />}>
     <Routes>
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
@@ -150,6 +155,7 @@ function AppRoutes() {
 
       <Route path="*" element={<Navigate to={user ? (user.role === 'industri' ? '/industri' : '/dashboard') : '/'} replace />} />
     </Routes>
+    </Suspense>
   )
 }
 
