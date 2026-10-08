@@ -284,12 +284,14 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
                   {item.batang?.status_baris && (
                     <span style={{
                       display:'inline-block',padding:'1px 7px',borderRadius:'99px',fontSize:'10px',fontWeight:700,
+                      // TERJUAL dibedakan dengan biru; hijau teal terlalu mirip
+                      // dengan hijau AKTIF saat dilihat sekilas di daftar QR.
                       background: item.batang.status_baris==='AKTIF'?'var(--c-success-bg)':
-                                  item.batang.status_baris==='TERJUAL'?'var(--c-accent3)':
+                                  item.batang.status_baris==='TERJUAL'?'var(--c-blue3)':
                                   item.batang.status_baris==='DIBUCKING'?'var(--c-warn-bg)':
                                   'var(--c-danger-bg)',
                       color: item.batang.status_baris==='AKTIF'?'var(--c-success)':
-                             item.batang.status_baris==='TERJUAL'?'var(--c-accent)':
+                             item.batang.status_baris==='TERJUAL'?'var(--c-blue)':
                              item.batang.status_baris==='DIBUCKING'?'var(--c-warn)':
                              'var(--c-danger)'
                     }}>
