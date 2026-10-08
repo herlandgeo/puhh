@@ -64,6 +64,7 @@ from routes.dashboard import bp_dashboard
 from routes.lhp       import bp_lhp
 from routes.penjualan import bp_penjualan
 from routes.laporan   import bp_laporan
+import routes.bap                      # endpoint BAP, blueprint sama (bp_laporan)
 from routes.laporan_harian import bp_laporan_harian
 from routes.master    import bp_master
 from routes.qr        import bp_qr
