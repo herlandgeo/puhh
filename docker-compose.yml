@@ -13,10 +13,10 @@ services:
       JWT_SECRET_KEY:  ${JWT_SECRET_KEY:?JWT_SECRET_KEY wajib di-set di .env}
       FLASK_ENV:       ${FLASK_ENV:-production}
       FLASK_DEBUG:     ${FLASK_DEBUG:-false}
-      # Layanan web sudah lewat HTTPS (nginx), jadi cookie sesi dikunci Secure.
-      # Catatan: aplikasi desktop memakai sidecar di http://127.0.0.1:5000 dan
-      # membaca .env, yang tetap false — kalau disamakan, login desktop putus.
-      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE_WEB:-true}
+      # Cookie Secure membuat peramban MENOLAK cookie sesi di http://, sehingga
+      # login lewat http://localhost (pengembangan) gagal. Dinyalakan bersama
+      # NGINX_CONF=nginx-paksa-https.conf saat semua akses sudah lewat HTTPS.
+      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE_WEB:-false}
       FONNTE_TOKEN:    ${FONNTE_TOKEN:-}
       CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost,http://localhost:3000}
       BACKUP_DIR:      ${BACKUP_DIR:-/backup}
@@ -44,7 +44,9 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # nginx.conf             : HTTP + HTTPS berdampingan (bawaan, untuk pengembangan)
+      # nginx-paksa-https.conf : HTTP dialihkan ke HTTPS (untuk produksi)
+      - ./nginx/${NGINX_CONF:-nginx.conf}:/etc/nginx/nginx.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro
       - ./frontend/dist:/usr/share/nginx/html:ro
       - nginx_logs:/var/log/nginx

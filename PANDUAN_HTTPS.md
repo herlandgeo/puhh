@@ -11,9 +11,25 @@ dikunci dengan atribut `Secure` sehingga tidak bisa dibaca di jaringan.
 | Dari komputer lain di jaringan kantor | `https://192.168.3.67` |
 | Aplikasi desktop (PUHH) | tidak berubah — memakai backend bawaannya di `127.0.0.1:5000` |
 
-Alamat lama `http://...` tetap bisa dibuka: permintaan otomatis dialihkan ke
-HTTPS. Hanya `/api/health` yang tetap dilayani lewat HTTP, karena dipakai
-skrip pemantauan.
+HTTP dan HTTPS berjalan berdampingan. `http://localhost` tetap melayani
+aplikasi sepenuhnya, karena masih dipakai saat pengembangan (termasuk proxy
+Vite dev) dan oleh aplikasi desktop.
+
+### Mengunci semua akses ke HTTPS
+
+Dilakukan setelah sertifikat dipercaya di semua komputer pengguna dan
+pengembangan tidak lagi memakai HTTP. Isi dua baris ini di `.env`:
+
+```env
+NGINX_CONF=nginx-paksa-https.conf   # port 80 dialihkan ke HTTPS
+JWT_COOKIE_SECURE_WEB=true          # cookie sesi hanya dikirim lewat HTTPS
+```
+
+lalu `docker compose up -d --force-recreate nginx backend`.
+
+Selama dua baris itu belum diisi, aplikasi tetap bisa diakses lewat HTTP —
+termasuk `http://localhost` untuk pengembangan. Mengisi `JWT_COOKIE_SECURE_WEB=true`
+tanpa HTTPS membuat peramban menolak cookie sesi: tidak ada yang bisa login.
 
 ## Memasang sertifikat di komputer pengguna (sekali per komputer)
 
