@@ -2,10 +2,10 @@
  * Rekap Bulanan - penjualan & stok kayu, 11 sheet (internal).
  */
 import { useState, useEffect } from 'react'
-import { Download, Eye, FileBarChart } from 'lucide-react'
+import { Eye, FileBarChart } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
+import Spinner, { Modal } from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import { TtdSignatureUpload } from './TtdSignatureUpload'
 import TombolPratinjau from '../../components/TombolPratinjau'
@@ -16,7 +16,6 @@ export function TabRekapBulanan() {
   const [bulan,    setBulan]   = useState(now.getMonth() + 1)
   const [ttdId,    setTtdId]   = useState('')
   const [petugas,  setPetugas] = useState([])
-  const [loading,  setLoading] = useState(false)
   const [prev,     setPrev]    = useState(null)   // {sheets:[{name,rows}]}
   const [prevLoad, setPrevLoad] = useState(false)
   const [prevSheet, setPrevSheet] = useState(0)
@@ -44,26 +43,6 @@ export function TabRekapBulanan() {
     const params = new URLSearchParams({ tahun, bulan })
     if (ttdId) params.set('ttd_id', ttdId)
     return `/api/laporan/rekap-bulanan/download?${params}`
-  }
-
-  const download = async () => {
-    setLoading(true)
-    try {
-      const params = new URLSearchParams({ tahun, bulan })
-      if (ttdId) params.set('ttd_id', ttdId)
-      const res = await api.get(`/laporan/rekap-bulanan/download?${params}`, { responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a   = document.createElement('a')
-      a.href    = url
-      a.download = `PUHH_Rekap_Bulanan_${BULAN_NM[bulan]}_${tahun}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch {
-      toast.error('Gagal generate rekap bulanan')
-    } finally {
-      setLoading(false)
-    }
   }
 
   return (

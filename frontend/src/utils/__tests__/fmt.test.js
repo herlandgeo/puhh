@@ -1,0 +1,56 @@
+// Angka di layar dibandingkan dengan dokumen resmi, jadi jumlah desimal dan
+// pemisah ribuan bukan selera: 2 desimal untuk volume layar, 4 desimal untuk
+// LMKB dan Portal Industri. Uji ini menjaga aturan itu tidak bergeser diam-diam.
+import { describe, it, expect } from 'vitest'
+import { fmtAngka, fmtVol, fmtVol4, fmtInt, fmtRp, fmtTgl, fmtTglJam } from '../fmt'
+
+describe('fmtAngka', () => {
+  it('pakai titik ribuan dan koma desimal (format Indonesia)', () => {
+    expect(fmtAngka(1234.56)).toBe('1.234,56')
+  })
+  it('kosong jadi tanda hubung, bukan NaN', () => {
+    expect(fmtAngka(null)).toBe('-')
+    expect(fmtAngka('')).toBe('-')
+  })
+  it('nol tetap ditampilkan, bukan dianggap kosong', () => {
+    expect(fmtAngka(0)).toBe('0,00')
+  })
+  it('membulatkan ke desimal yang diminta', () => {
+    expect(fmtAngka(1.005, 2)).toBe('1,01')
+    expect(fmtAngka(0.12345, 4)).toBe('0,1235')
+  })
+})
+
+describe('volume', () => {
+  it('layar 2 desimal', () => {
+    expect(fmtVol(12.3456)).toBe('12,35')
+  })
+  it('LMKB / Portal Industri 4 desimal', () => {
+    expect(fmtVol4(12.3456)).toBe('12,3456')
+    expect(fmtVol4(0.5)).toBe('0,5000')
+  })
+})
+
+describe('fmtInt dan fmtRp', () => {
+  it('batang dihitung bulat tanpa desimal', () => {
+    expect(fmtInt(1234.7)).toBe('1.235')
+    expect(fmtInt(null)).toBe('-')
+  })
+  it('rupiah tanpa desimal dan berawalan Rp', () => {
+    expect(fmtRp(1500000)).toBe('Rp 1.500.000')
+    expect(fmtRp(null)).toBe('-')
+  })
+})
+
+describe('tanggal', () => {
+  it('tanggal pendek Indonesia', () => {
+    expect(fmtTgl('2026-03-10')).toBe('10 Mar 2026')
+  })
+  it('tanggal kosong jadi tanda hubung', () => {
+    expect(fmtTgl('')).toBe('-')
+    expect(fmtTglJam(null)).toBe('-')
+  })
+  it('jam dua digit', () => {
+    expect(fmtTglJam('2026-03-10T09:05:00')).toBe('10 Mar 2026 09:05')
+  })
+})

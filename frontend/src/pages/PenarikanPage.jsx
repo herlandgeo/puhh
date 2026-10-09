@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react'
-import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, X, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp } from 'lucide-react'
+import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
@@ -193,7 +193,7 @@ export default function PenarikanPage() {
         {[["data","Data Penarikan",Tractor],['rekap','Rekap Penarikan & Pengukuran',FileSpreadsheet],
           ['neraca','Neraca & Selisih',Scale],
           ['klaim','Klaim Pembayaran',Wallet],
-          ['tracking','Tracking Klaim',TrendingUp]].map(([k,l,Icon]) => (
+          ['tracking','Tracking Klaim',TrendingUp]].map(([k,l]) => (
           <button key={k} onClick={() => setTab(k)}
             className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
             style={{ background: tab===k?'var(--c-surface)':'transparent',
@@ -357,7 +357,6 @@ export default function PenarikanPage() {
       {showForm && (
         <FormModal
           rec={editRec}
-          blokList={blokList}
           kontraktorList={kontraktorList}
           onClose={() => setShowForm(false)}
           onSaved={() => { setShowForm(false); load() }}
@@ -626,17 +625,6 @@ function NeracaPetak({ blokList }) {
   }, [tahun, blok, petak])
   useEffect(() => { load() }, [load])
 
-  const unduh = async () => {
-    try {
-      const res = await api.get('/penarikan/neraca/download',
-        { params: { tahun, kode_blok: blok, petak, status }, responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `PUHH_Neraca_Petak_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click(); URL.revokeObjectURL(url)
-    } catch { toast.error('Gagal mengunduh neraca') }
-  }
 
   const tampil = status ? rows.filter(r => r.status === status) : rows
   const hitung = rows.reduce((a, r) => { a[r.status] = (a[r.status] || 0) + 1; return a }, {})
@@ -1223,7 +1211,6 @@ function RekapPenarikanPengukuran({ blokList }) {
   const [diam, setDiam]     = useState('')      // kelas diameter, dipisah koma
   const [data, setData]     = useState(null)
   const [loading, setLoad]  = useState(false)
-  const [dl, setDl]         = useState(false)
   const [dlBelum, setDlBelum] = useState(false)
 
   const unduhBelumKlaim = async () => {
@@ -1246,25 +1233,6 @@ function RekapPenarikanPengukuran({ blokList }) {
     finally { setDlBelum(false) }
   }
 
-  const unduh = async () => {
-    setDl(true)
-    try {
-      const params = {}
-      if (tahun) params.tahun = tahun
-      if (blok)  params.kode_blok = blok
-      if (petak) params.petak = petak
-      if (klaim) params.klaim = klaim
-      if (diam)  params.diameter = diam
-      const res = await api.get('/penarikan/rekap-pengukuran/download',
-                                { params, responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `PUHH_Rekap_Penarikan_Pengukuran_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click(); URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal mengunduh rekap') } finally { setDl(false) }
-  }
 
   const load = useCallback(async () => {
     setLoad(true)
@@ -1533,7 +1501,6 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
   const [fDari, setFDari]     = useState('')
   const [fKe, setFKe]         = useState('')
   const [fq, setFq]           = useState('')
-  const [dlKlaim, setDlKlaim] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const loadList = async () => {
@@ -1546,25 +1513,8 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
     } catch { toast.error('Gagal memuat daftar klaim') }
     finally { setLoading(false) }
   }
-  useEffect(() => { loadList() /* eslint-disable-next-line */ }, [fBlok, fPetak, fDari, fKe, fDiam])
+  useEffect(() => { loadList()   }, [fBlok, fPetak, fDari, fKe, fDiam])
 
-  const unduhKlaim = async () => {
-    setDlKlaim(true)
-    try {
-      const res = await api.get('/penarikan/klaim/export', {
-        params: { kode_blok: fBlok, petak: fPetak, q: fq, tgl_dari: fDari,
-                  tgl_ke: fKe, diameter: fDiam },
-        responseType: 'blob',
-      })
-      const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `PUHH_Klaim_Penarikan_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click(); URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal mengunduh daftar klaim') }
-    finally { setDlKlaim(false) }
-  }
 
   const parseIds = () => teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
 
@@ -1869,7 +1819,7 @@ function HistoryModal({ rec, onClose }) {
 // ════════════════════════════════════════════════════════
 // FORM MODAL
 // ════════════════════════════════════════════════════════
-function FormModal({ rec, blokList, kontraktorList, onClose, onSaved }) {
+function FormModal({ rec, kontraktorList, onClose, onSaved }) {
   const isEdit = !!rec
   const [saving, setSaving] = useState(false)
   const [petakOpt, setPetakOpt] = useState([])

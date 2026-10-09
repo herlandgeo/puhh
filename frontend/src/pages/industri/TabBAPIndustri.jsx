@@ -12,6 +12,7 @@ import {
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import { useConfirm } from '../../components/ConfirmModal'
 
 const JENIS_LABEL = { gergajian: 'Kayu Gergajian', serpih: 'Kayu Serpih', chipper: 'Kayu Chipper' }
 
@@ -22,6 +23,7 @@ const fmtVol = v => (v == null ? '-' : Number(v).toLocaleString('id-ID',
 const fmtN = n => (n == null ? '-' : Number(n).toLocaleString('id-ID'))
 
 export default function TabBAPIndustri() {
+  const konfirmasi = useConfirm()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)
   const [cari, setCari] = useState('')
@@ -44,7 +46,9 @@ export default function TabBAPIndustri() {
   }, [rows, cari])
 
   async function hapus(r) {
-    if (!window.confirm(`Hapus BAP ${r.nomor_ba}?`)) return
+    if (!await konfirmasi({ title: 'Hapus BAP',
+        message: `Hapus BAP ${r.nomor_ba}? Dokumen tidak bisa dikembalikan.`,
+        confirmText: 'Ya, hapus' })) return
     try {
       await api.delete(`/industri/bap-olahan/${encodeURIComponent(r.id_ba)}`)
       toast.success('BAP dihapus')

@@ -14,6 +14,7 @@ import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useAuth } from '../../hooks/useAuth'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import { useConfirm } from '../../components/ConfirmModal'
 
 const KOLOM = [
   ['lhc', 'LHC'], ['pengukuran', 'Pengukuran'], ['lhp', 'LHP'], ['bucking', 'Bucking'],
@@ -32,6 +33,7 @@ const awalBulan = () => {
 }
 
 export function TabHarian() {
+  const konfirmasi = useConfirm()
   const { hasRole } = useAuth()
   const [dari, setDari]   = useState(awalBulan())
   const [ke, setKe]       = useState(new Date().toISOString().slice(0, 10))
@@ -56,7 +58,8 @@ export function TabHarian() {
   useEffect(() => { muat() }, [])          // muat pertama; selanjutnya lewat tombol
 
   async function hapusCatatan(c) {
-    if (!window.confirm('Hapus catatan kegiatan ini?')) return
+    if (!await konfirmasi({ title: 'Hapus catatan',
+        message: 'Hapus catatan kegiatan ini?', confirmText: 'Ya, hapus' })) return
     try {
       await api.delete(`/laporan-harian/catatan/${c.id}`)
       toast.success('Catatan dihapus')

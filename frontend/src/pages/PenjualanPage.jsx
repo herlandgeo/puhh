@@ -2,7 +2,7 @@
  * PenjualanPage.jsx - Transaksi Penjualan Kayu Bulat
  * Terintegrasi dengan m_customer (no kontrak, PO)
  */
-import React, { useEffect, useState, useCallback, useRef } from 'react'
+import React, { useEffect, useState, useCallback } from 'react'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   CheckCircle2, XCircle, ChevronLeft, ChevronRight, X,
@@ -14,6 +14,7 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import HistoryModal from '../components/HistoryModal'
 import TombolPratinjau from '../components/TombolPratinjau'
+import { useConfirm } from '../components/ConfirmModal'
 
 // ── Format ──────────────────────────────────────────────
 const fmtV  = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -450,7 +451,6 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   const [checking,   setChecking]   = useState(false)
   const [saving,     setSaving]     = useState(false)
   const [errMsg,     setErrMsg]     = useState('')
-  const { show: toast } = useToast()
 
   useEffect(() => {
     api.get('/customer/dropdown').then(r=>setCustomers(r.data)).catch(()=>{})
@@ -1229,7 +1229,6 @@ function RekapSKSHHK() {
   const [rows,     setRows]     = React.useState([])
   const [totals,   setTotals]   = React.useState({})
   const [loading,  setLoading]  = React.useState(true)
-  const [exporting,setExporting]= React.useState(false)
   const BULAN = bulanOpts()
 
   const load = React.useCallback(async (f = fil) => {
@@ -1266,24 +1265,6 @@ function RekapSKSHHK() {
     return p.toString()
   }
 
-  const exportExcel = async () => {
-    setExporting(true)
-    try {
-      const params = new URLSearchParams({ format: 'excel' })
-      if (fil.bulan)          params.set('bulan',          fil.bulan)
-      if (fil.customer)       params.set('customer',       fil.customer)
-      if (fil.kelompok_jenis) params.set('kelompok_jenis', fil.kelompok_jenis)
-      const res = await fetch(`/api/penjualan/rekap-skshhk/export?${params}`,
-        { credentials: 'include' })
-      if (!res.ok) throw new Error()
-      const blob = await res.blob()
-      const url  = URL.createObjectURL(blob)
-      const a    = document.createElement('a'); a.href=url
-      a.download = `PUHH_Rekap_SKSHHK_${fil.bulan||'Semua'}.xlsx`; a.click()
-      URL.revokeObjectURL(url)
-    } catch { toast.error('Gagal export Excel') }
-    finally { setExporting(false) }
-  }
 
   const bulanLabel = BULAN.find(o=>o.val===fil.bulan)?.lbl || 'Semua Bulan'
 
@@ -1449,6 +1430,7 @@ function RekapSKSHHK() {
 // PENJUALAN STAPEL METER PANEL
 // ══════════════════════════════════════════════════════════
 function PenjualanStapelPanel({ canEdit }) {
+  const konfirmasi = useConfirm()
   const fmtV2   = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
   const fmtTgl2 = s => { if (!s) return '-'; try { const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
 
@@ -1531,7 +1513,8 @@ function PenjualanStapelPanel({ canEdit }) {
   }
 
   const doDelete = async (id) => {
-    if (!window.confirm('Hapus data penjualan stapel ini?')) return
+    if (!await konfirmasi({ title: 'Hapus penjualan stapel',
+        message: 'Hapus data penjualan stapel ini?', confirmText: 'Ya, hapus' })) return
     try {
       await api.delete(`/stapel-meter/penjualan/${id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
@@ -1804,30 +1787,9 @@ export default function PenjualanPage() {
   const [inputQ,  setInputQ]          = useState('')
   const [tab,     setTab]             = useState('data')
   const [showEmailCfg, setShowEmailCfg] = useState(false)
-  const [exporting,   setExporting]    = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState(null)
 
-  const handleExportExcel = async () => {
-    setExporting(true)
-    try {
-      const params = new URLSearchParams()
-      if (filter.q)        params.set('q',        filter.q)
-      if (filter.tgl_dari) params.set('tgl_dari', filter.tgl_dari)
-      if (filter.tgl_ke)   params.set('tgl_ke',   filter.tgl_ke)
-      if (filter.pembeli)  params.set('pembeli',  filter.pembeli)
-      if (filter.tujuan)   params.set('tujuan',   filter.tujuan)
-      const res = await api.get(`/penjualan/export-excel?${params}`, { responseType: 'blob' })
-      const url  = URL.createObjectURL(res.data)
-      const a    = document.createElement('a')
-      a.href     = url
-      a.download = `PUHH_Penjualan_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal export Excel') }
-    finally  { setExporting(false) }
-  }
 
   // querystring filter penjualan - sama untuk unduh & pratinjau
   const qsJual = (pakaiQ = true) => {
@@ -1840,25 +1802,6 @@ export default function PenjualanPage() {
     return p.toString()
   }
 
-  const handleDaftarKayuBulat = async () => {
-    setExporting(true)
-    try {
-      const params = new URLSearchParams()
-      if (filter.tgl_dari) params.set('tgl_dari', filter.tgl_dari)
-      if (filter.tgl_ke)   params.set('tgl_ke',   filter.tgl_ke)
-      if (filter.pembeli)  params.set('pembeli',  filter.pembeli)
-      if (filter.tujuan)   params.set('tujuan',   filter.tujuan)
-      const res = await api.get(`/penjualan/daftar-kayu-bulat?${params}`, { responseType: 'blob' })
-      const url  = URL.createObjectURL(res.data)
-      const a    = document.createElement('a')
-      a.href     = url
-      a.download = `PUHH_Daftar_Kayu_Bulat_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal export Daftar Kayu Bulat') }
-    finally  { setExporting(false) }
-  }
 
   const load = useCallback(async (page=1) => {
     setLoading(true)

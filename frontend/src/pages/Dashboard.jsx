@@ -79,10 +79,6 @@ export default function Dashboard() {
   const k = data.kpi || {}
   const p = data.penjualan || {}
   const filterActive = !!(fTahun || fBulan)
-  const bulanIni = filterActive
-    ? (fBulan ? BULAN_NAMES[+fBulan] : 'Periode')
-    : BULAN_NAMES[new Date().getMonth()+1]
-  const tahunIni = filterActive ? (fTahun || 'Semua Tahun') : new Date().getFullYear()
 
   const trendMerged = mergeTrend(data.trend_lhp || [], data.trend_jual || [])
 
@@ -348,7 +344,6 @@ function LhcVsLhpCard({ data }) {
   const t = data?.total || {}
   const rows = data?.kelompok || []
   const lhcV = Number(t.lhc_volume || 0)
-  const lhpV = Number(t.lhp_volume || 0)
   const selisih = Number(t.selisih_volume || 0)
   const pctSusut = lhcV > 0 ? (selisih / lhcV) * 100 : 0
   return (
@@ -436,7 +431,6 @@ function TrendMingguanCard() {
   const [bulan, setBulan] = useState(0)  // 0 = semua bulan dalam tahun
   const [d, setD] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [dl, setDl] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true); setD(null)
@@ -455,22 +449,6 @@ function TrendMingguanCard() {
     new URLSearchParams(Object.entries({ tahun, bulan })
       .filter(([, v]) => v !== '' && v != null))}`
 
-  const download = async () => {
-    setDl(true)
-    try {
-      const params = { tahun }
-      if (bulan) params.bulan = bulan
-      const res = await api.get('/dashboard/trend-jual-mingguan/download',
-        { params, responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a')
-      a.href = url
-      const suf = `_${tahun}${bulan ? `_b${String(bulan).padStart(2,'0')}` : ''}`
-      a.download = `PUHH_Trend_Penjualan_Mingguan${suf}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-    } finally { setDl(false) }
-  }
 
   const pembeli = d?.pembeli || []
   const rows    = d?.rows || []

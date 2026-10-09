@@ -2,7 +2,7 @@
  * Sasaran Mutu - capaian target mutu (internal).
  */
 import { useState, useEffect } from 'react'
-import { Download, RefreshCw, FileSpreadsheet } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { tahunOptions } from '../../utils/tahun'
@@ -53,20 +53,6 @@ export function TabSasaranMutu() {
     { id: 'lhc_vs_lhp_petak',        label: 'LHC vs LHP (Petak)' },
   ]
 
-  const handleDownloadExcel = async () => {
-    try {
-      const res = await api.get('/laporan/sasaran-mutu/excel', {
-        params: { tahun },
-        responseType: 'blob',
-      })
-      const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `PUHH_Sasaran_Mutu_${tahun || 'Semua'}_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click(); URL.revokeObjectURL(url)
-      toast.success('File Excel berhasil diunduh')
-    } catch { toast.error('Gagal mengunduh Excel') }
-  }
 
   return (
     <div className="space-y-4">

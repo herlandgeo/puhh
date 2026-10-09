@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import MobileLogin from './MobileLogin'
 import { getUser, getToken, clearAuth, IS_MOBILE } from './platform'
+import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { syncAll } from './sync'
 import { outboxPendingCount } from './store'
@@ -50,7 +51,7 @@ export default function MobileApp() {
 
   useEffect(() => { if (user) refreshQueue() }, [user, refreshQueue])
   // Auto-sinkron saat kembali online & ada antrean
-  useEffect(() => { if (online && user && queue > 0) doSync() /* eslint-disable-line */ }, [online]) // eslint-disable-line
+  useEffect(() => { if (online && user && queue > 0) doSync()   }, [online]) // eslint-disable-line
 
   const logout = () => { clearAuth(); setUser(null) }
 
@@ -63,9 +64,9 @@ export default function MobileApp() {
       const parts = []
       if (r.flush) parts.push(`terkirim ${r.flush.sent}${r.flush.failed ? `, gagal ${r.flush.failed}` : ''}`)
       if (r.pull && !r.pull.error) parts.push(`batang ${r.pull.batang}`)
-      alert('Sinkron selesai: ' + (parts.join(' · ') || 'tidak ada antrean'))
+      toast.success('Sinkron selesai: ' + (parts.join(' · ') || 'tidak ada antrean'))
     } catch (e) {
-      alert('Sinkron gagal: ' + (e?.message || 'error'))
+      toast.error('Sinkron gagal: ' + (e?.message || 'error'))
     } finally { setSyncing(false) }
   }, [online, syncing, refreshQueue])
 

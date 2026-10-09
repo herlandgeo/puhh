@@ -5,7 +5,7 @@
  */
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save, MapPin } from 'lucide-react'
+import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
@@ -749,7 +749,7 @@ function RekapPO({ customerId, canCreate, canEdit }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((po, i) => {
+              {rows.map((po) => {
                 const selesai = po.status_po === 'Nonaktif'
                 const vm  = Number(po.volume_meranti)                  || 0
                 const vr  = Number(po.volume_rc)                       || 0

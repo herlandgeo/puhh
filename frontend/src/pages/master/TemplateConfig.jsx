@@ -7,7 +7,6 @@ import api from '../../utils/api'
 
 export function TabTemplateConfig() {
   const [grouped, setGrouped]   = useState({})
-  const [flat, setFlat]         = useState([])
   const [values, setValues]     = useState({})
   const [loading, setLoading]   = useState(true)
   const [saving, setSaving]     = useState(false)
@@ -19,7 +18,6 @@ export function TabTemplateConfig() {
     try {
       const {data} = await api.get('/template/config')
       setGrouped(data.grouped)
-      setFlat(data.flat)
       const v = {}
       data.flat.forEach(r => { v[r.kunci] = r.nilai || '' })
       setValues(v)

@@ -36,7 +36,7 @@ export default function MobilePeta({ online }) {
     loadCache()
     startGps()
     return () => { if (watchRef.current != null) navigator.geolocation?.clearWatch(watchRef.current) }
-    // eslint-disable-next-line
+     
   }, [])
 
   const loadCache = async (fit = true) => {

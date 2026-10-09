@@ -1,6 +1,6 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, maxPriority, canSeeNav } from '../config/nav'
+import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav } from '../config/nav'
 import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
@@ -420,10 +420,6 @@ export default function Layout() {
 
   const { updateInfo, dismiss: dismissUpdate } = useUpdateCheck()
   const vw = useViewportWidth()
-  const maxPrio = maxPriority(vw)
-  const allowNav    = (it) => canSeeNav(it, { user, can, hasRole })
-  const visibleNav  = PRIMARY_NAV.filter(it => it.priority <= maxPrio && allowNav(it))
-  const overflowNav = PRIMARY_NAV.filter(it => it.priority >  maxPrio && allowNav(it))
 
   const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'

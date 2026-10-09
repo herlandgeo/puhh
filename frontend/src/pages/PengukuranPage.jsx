@@ -1689,17 +1689,6 @@ export default function PengukuranPage() {
   const qsFilter = (f) => new URLSearchParams(
     Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
 
-  const handleExport = async () => {
-    try {
-      const res = await api.get('/pengukuran/export', { params: filters, responseType: 'blob' })
-      const url = URL.createObjectURL(new Blob([res.data]))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `PUHH_Daftar_Kayu_Pengukuran_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch { toast.error('Gagal export Excel') }
-  }
 
   const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
 
@@ -2022,7 +2011,7 @@ export default function PengukuranPage() {
             {setTpnRow && (
               <ModalSetTpn row={setTpnRow} daftar={opts.tpn || []}
                 onClose={() => setSetTpnRow(null)}
-                onSaved={() => { setSetTpnRow(null); load(page) }}/>
+                onSaved={() => { setSetTpnRow(null); fetchData(page) }}/>
             )}
 
             {/* Pagination */}

@@ -12,6 +12,7 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import BuckingPage from './BuckingPage'
 import HistoryModal from '../components/HistoryModal'
 import TombolPratinjau from '../components/TombolPratinjau'
+import { useConfirm } from '../components/ConfirmModal'
 
 // querystring dari objek filter (nilai kosong dibuang) - dipakai semua tombol
 // pratinjau di halaman ini
@@ -420,7 +421,6 @@ function RekapLHPPanel() {
   const [loading,      setLoading]      = useState(true)
   const [filters,      setFilters]      = useState({ no_lhp:'', blok:'', bulan:'', tgl_dari:'', tgl_sampai:'', status:'semua' })
   const [noLhpList,    setNoLhpList]    = useState([])
-  const [exporting,    setExporting]    = useState(false)
   const [ganisphList,  setGanisphList]  = useState([])
   const [pimpinanList, setPimpinanList] = useState([])
   const [ttd,          setTtd]          = useState({ ttd_ganisph_id:'', ttd_kasie_id:'' })
@@ -442,23 +442,7 @@ function RekapLHPPanel() {
       .then(r => setPimpinanList(r.data || [])).catch(() => {})
   }, [])
 
-  const doExportRekap = async () => {
-    setExporting(true)
-    try {
-      const res = await api.get('/lhp/export-rekap-daftar', {
-        params: { ...filters, ...ttd },
-        responseType: 'blob'
-      })
-      const url = URL.createObjectURL(res.data)
-      const a   = document.createElement('a')
-      a.href    = url
-      a.download = `PUHH_Rekap_Daftar_LHP_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch { toast.error('Gagal export rekap LHP') } finally { setExporting(false) }
-  }
 
-  const s = rekap?.summary
 
   const KEL_DIAM_COLOR = {
     '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
@@ -945,9 +929,6 @@ function StokKayuPanel() {
   const [noLhpList,       setNoLhpList]       = useState([])
   const [pageB,           setPageB]           = useState(1)
   const [pageP,           setPageP]           = useState(1)
-  const [exporting,       setExporting]       = useState(false)
-  const [exportingRekap,  setExportingRekap]  = useState(false)
-  const [exportingKtr,    setExportingKtr]    = useState(false)
   const [bukaKelDiam,     setBukaKelDiam]     = useState(false)
   const refKelDiam = useRef(null)
 
@@ -991,50 +972,8 @@ function StokKayuPanel() {
     const f = { blok:'', kelompok:'', kelompok_diameter:'', no_lhp:'', bulan:'', tgl_dari:'', tgl_sampai:'' }
     setFilter(f); setPageB(1); setPageP(1); load(f, 1, 1)
   }
-  const doExportStok = async () => {
-    setExporting(true)
-    try {
-      const res = await api.get('/lhp/export-stok', { params: filter, responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a   = document.createElement('a')
-      a.href    = url
-      a.download = `PUHH_Stok_Kayu_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal export stok') } finally { setExporting(false) }
-  }
 
-  const doExportRekapKontraktor = async () => {
-    setExportingKtr(true)
-    try {
-      const res = await api.get('/lhp/export-rekap-kontraktor', { params: filter, responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a   = document.createElement('a')
-      a.href    = url
-      a.download = `PUHH_Rekap_Kontraktor_Kelas_Diameter_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal export rekap kontraktor') } finally { setExportingKtr(false) }
-  }
 
-  const doExportRekapStok = async () => {
-    setExportingRekap(true)
-    try {
-      const res = await api.get('/lhp/export-rekap-daftar', {
-        params: { ...filter, ...ttdStok },
-        responseType: 'blob'
-      })
-      const url = URL.createObjectURL(res.data)
-      const a   = document.createElement('a')
-      a.href    = url
-      a.download = `PUHH_Rekap_Daftar_LHP_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal export rekap LHP') } finally { setExportingRekap(false) }
-  }
 
   const KEL_DIAM_COLOR = {
     '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
@@ -1961,6 +1900,7 @@ function StokKayuPanel() {
 // STAPEL METER LHP PANEL
 // ══════════════════════════════════════════════════════
 function StapelLHPPanel({ canEdit }) {
+  const konfirmasi = useConfirm()
   const fmtV2 = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
 
   const [rows,    setRows]    = useState([])
@@ -2018,7 +1958,8 @@ function StapelLHPPanel({ canEdit }) {
   }
 
   const doDelete = async (id) => {
-    if (!window.confirm('Hapus data LHP Stapel ini?')) return
+    if (!await konfirmasi({ title: 'Hapus LHP Stapel',
+        message: 'Hapus data LHP Stapel ini?', confirmText: 'Ya, hapus' })) return
     await api.delete(`/stapel-meter/lhp/${id}`)
     toast.success('Data dihapus'); load(1); loadSummary()
   }
@@ -2229,7 +2170,6 @@ export default function LHPPage() {
   const [showGenerate, setShowGenerate] = useState(false)
   const [showUpload,   setShowUpload]   = useState(false)
   const [tab,          setTab]          = useState('data')
-  const [exporting,    setExporting]    = useState(false)
   const [lhcCount, setLhcCount] = useState(0)
   const [stats, setStats] = useState(null)
   const [showHistory,  setShowHistory]  = useState(false)
@@ -2263,19 +2203,6 @@ export default function LHPPage() {
 
   useEffect(() => { load(1) }, [load])
 
-  const doExportLHP = async () => {
-    setExporting(true)
-    try {
-      const res = await api.get('/lhp/export', { params: filter, responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a   = document.createElement('a')
-      a.href    = url
-      a.download = `PUHH_Data_LHP_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal export data') } finally { setExporting(false) }
-  }
 
   const handleVoid = async (id_kayu) => {
     const alasan = window.prompt(`Alasan void batang ${id_kayu}:`)

@@ -2,10 +2,9 @@
  * Rekap Penjualan per pembeli / SKSHHK (internal).
  */
 import { useState, useEffect } from 'react'
-import { Download, FileText } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import api from '../../utils/api'
-import toast from 'react-hot-toast'
-import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
+import Spinner from '../../components/Spinner'
 import { TtdSignatureUpload } from './TtdSignatureUpload'
 import TombolPratinjau from '../../components/TombolPratinjau'
 
@@ -21,7 +20,6 @@ export function TabRekapPenjualan() {
   const [ganisphList,  setGanisphList]  = useState([])
   const [pimpinanList, setPimpinanList] = useState([])
   const [ttd,          setTtd]          = useState({ ttd_ganisph_id: '', ttd_kasie_id: '' })
-  const [loading,      setLoading]      = useState(false)
 
   useEffect(() => {
     api.get('/laporan/rekap-penjualan/pembeli').then(r => setPembeliList(r.data)).catch(() => {})
@@ -36,32 +34,6 @@ export function TabRekapPenjualan() {
     if (ttd.ttd_ganisph_id) params.set('ttd_ganisph_id', ttd.ttd_ganisph_id)
     if (ttd.ttd_kasie_id)   params.set('ttd_kasie_id',   ttd.ttd_kasie_id)
     return `/api/laporan/rekap-penjualan/download?${params}`
-  }
-
-  const download = async () => {
-    if (!tglDari || !tglKe) return toast.error('Pilih periode terlebih dahulu')
-    setLoading(true)
-    try {
-      const params = new URLSearchParams({ tgl_dari: tglDari, tgl_ke: tglKe })
-      if (pembeli)            params.set('pembeli', pembeli)
-      if (ttd.ttd_ganisph_id) params.set('ttd_ganisph_id', ttd.ttd_ganisph_id)
-      if (ttd.ttd_kasie_id)   params.set('ttd_kasie_id',   ttd.ttd_kasie_id)
-      const res = await api.get(`/laporan/rekap-penjualan/download?${params}`, {
-        responseType: 'blob'
-      })
-      const url  = URL.createObjectURL(res.data)
-      const safe = (pembeli || 'Semua').replace(/[/\\. ]/g,'-').slice(0,30)
-      const a    = document.createElement('a')
-      a.href     = url
-      a.download = `PUHH_Rekap_Penjualan_${safe}_${tglKe.replace(/-/g,'')}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch {
-      toast.error('Gagal mengunduh rekap penjualan')
-    } finally {
-      setLoading(false)
-    }
   }
 
   return (

@@ -4,7 +4,6 @@ import {
   ChevronLeft, ChevronRight, Upload, X, Plus, Scissors, AlertCircle,
   FileSpreadsheet, Calendar, History,
 } from 'lucide-react'
-import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
@@ -675,7 +674,6 @@ export default function BuckingPage({ embedded = false }) {
   const [showManual, setShowManual] = useState(false)
   const [showUpload, setShowUpload] = useState(false)
   const [tab,       setTab]       = useState('data')
-  const [exporting, setExporting] = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState(null)
 
@@ -711,19 +709,6 @@ export default function BuckingPage({ embedded = false }) {
   const qsFilter = (f) => new URLSearchParams(
     Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
 
-  const doExport = async () => {
-    setExporting(true)
-    try {
-      const res = await api.get('/bucking/export', { params: filter, responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a   = document.createElement('a')
-      a.href    = url
-      a.download = `PUHH_Data_Bucking_${new Date().toISOString().slice(0,10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
-    } catch { toast.error('Gagal export data') } finally { setExporting(false) }
-  }
 
   return (
     <div className={embedded ? 'space-y-4' : 'page-enter space-y-4'}>

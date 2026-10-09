@@ -5,10 +5,8 @@ import { ConfirmProvider } from './components/ConfirmModal'
 import Layout               from './components/Layout'
 import LandingPage          from './pages/LandingPage'
 import LoginPage            from './pages/LoginPage'
-import Dashboard            from './pages/Dashboard'
 import Spinner              from './components/Spinner'
 import { IS_MOBILE }        from './mobile/platform'
-import MobileApp            from './mobile/MobileApp'
 
 // Halaman besar diunduh saat pertama kali dibuka, bukan sekaligus di awal.
 // Tanpa ini pembukaan pertama harus menunggu seluruh aplikasi (±3 MB) terunduh,
@@ -30,6 +28,12 @@ const MapPage = lazy(() => import('./pages/MapPage'))
 const StapelPage = lazy(() => import('./pages/StapelPage'))
 const PenarikanPage = lazy(() => import('./pages/PenarikanPage'))
 const IndustriPortal = lazy(() => import('./pages/IndustriPortal'))
+// Tampilan ponsel dimuat terpisah: pada build web ia tidak pernah diunduh,
+// jadi pustaka peta dan seluruh layar ponsel tidak membebani pembukaan pertama.
+const MobileApp = lazy(() => import('./mobile/MobileApp'))
+// Dashboard memakai pustaka grafik yang berat dan baru dibuka setelah masuk,
+// jadi tidak perlu ikut diunduh di halaman login.
+const Dashboard = lazy(() => import('./pages/Dashboard'))
 
 function DbOfflineBanner() {
   const [show, setShow] = useState(false)
@@ -161,7 +165,11 @@ function AppRoutes() {
 
 export default function App() {
   // Android (build mobile) → shell lapangan mandiri (auth Bearer, offline-first).
-  if (IS_MOBILE) return <MobileApp />
+  if (IS_MOBILE) return (
+    <ConfirmProvider>
+      <Suspense fallback={<Spinner />}><MobileApp /></Suspense>
+    </ConfirmProvider>
+  )
   return (
     <AuthProvider>
       <ConfirmProvider>

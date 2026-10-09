@@ -1,12 +1,17 @@
 /**
  * Template Laporan - kelola berkas .docx/.xlsx, daftar placeholder, alias & variabel.
  */
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { Plus, Trash2, RefreshCw, CheckCircle, Download, Upload, ChevronDown, ChevronRight, AlertCircle, File, Wand2, PenLine, Copy, Code } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useConfirm } from '../../components/ConfirmModal'
-import { ExcelEditorModal, WordEditorModal } from '../../components/TemplateEditorModals.jsx'
+// Editor WYSIWYG membawa tiptap + xlsx (~900 KB). Dimuat hanya saat tombol
+// Edit ditekan, supaya membuka halaman Master tidak menunggu berkas sebesar itu.
+const ExcelEditorModal = lazy(() => import('../../components/TemplateEditorModals.jsx')
+  .then(m => ({ default: m.ExcelEditorModal })))
+const WordEditorModal  = lazy(() => import('../../components/TemplateEditorModals.jsx')
+  .then(m => ({ default: m.WordEditorModal })))
 
 const JENIS_COLOR = {
   LMKB:  { bg:'#dcfce7', color:'#15803d' },
@@ -852,19 +857,24 @@ export function TabTemplateFiles() {
   return (
     <div className="space-y-4">
       {/* WYSIWYG Editor Modals */}
-      {editModal && editModal.tipe === 'xlsx' && (
-        <ExcelEditorModal
-          file={editModal}
-          onClose={() => setEditModal(null)}
-          onSaved={() => load()}
-        />
-      )}
-      {editModal && editModal.tipe === 'docx' && (
-        <WordEditorModal
-          file={editModal}
-          onClose={() => setEditModal(null)}
-          onSaved={() => load()}
-        />
+      {editModal && (
+        <Suspense fallback={
+          <div className="fixed inset-0 z-50 flex items-center justify-center"
+            style={{ background: 'rgba(0,0,0,.4)' }}>
+            <div className="card px-5 py-4 flex items-center gap-3">
+              <RefreshCw size={18} className="animate-spin" />
+              <span className="text-sm">Menyiapkan editor…</span>
+            </div>
+          </div>
+        }>
+          {editModal.tipe === 'xlsx' ? (
+            <ExcelEditorModal file={editModal}
+              onClose={() => setEditModal(null)} onSaved={() => load()} />
+          ) : (
+            <WordEditorModal file={editModal}
+              onClose={() => setEditModal(null)} onSaved={() => load()} />
+          )}
+        </Suspense>
       )}
 
       {/* Stats */}

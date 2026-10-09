@@ -36,7 +36,6 @@ export default function MapPage() {
   const [blok, setBlok]     = useState('')     // filter blok
   const [showLabels, setShowLabels] = useState(true)
   const [showChart, setShowChart]   = useState(true)
-  const now = new Date()
   const TAHUN_OPT = tahunOptions()
 
   // Blok dari geojson (_blok) + fallback data monitoring.

@@ -6,8 +6,10 @@ import { Trash2, RefreshCw, FileText, Upload, File, MapPin } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useAuth } from '../../hooks/useAuth.jsx'
+import { useConfirm } from '../../components/ConfirmModal'
 
 export function TabBatasPetak() {
+  const konfirmasi = useConfirm()
   const { hasRole } = useAuth()
   const canEdit = hasRole('admin')
   const [info, setInfo] = useState(null)     // {count, petak_key} | null
@@ -50,7 +52,7 @@ export function TabBatasPetak() {
     setPending(files)
     try {
       const txt = await files[0].text()
-      const gj = JSON.parse(txt.replace(/^﻿/, ''))
+      const gj = JSON.parse(txt.replace(/^\uFEFF/, ''))
       const f0 = (gj.features || [])[0] || {}
       const props = f0.properties || f0.attributes || {}
       const keys = Object.keys(props)
@@ -82,11 +84,14 @@ export function TabBatasPetak() {
   }
 
   const hapus = async () => {
-    if (!confirm('Hapus SEMUA batas petak GeoJSON?')) return
+    if (!await konfirmasi({ title: 'Hapus semua batas petak',
+        message: 'Hapus SELURUH batas petak GeoJSON? Tindakan ini tidak bisa dibatalkan.',
+        confirmText: 'Ya, hapus semua' })) return
     try { await api.delete('/gis/petak-geojson'); toast.success('Semua batas petak dihapus'); load() } catch {}
   }
   const hapusLayer = async (lid, name) => {
-    if (!confirm(`Hapus file "${name}"?`)) return
+    if (!await konfirmasi({ title: 'Hapus berkas',
+        message: `Hapus berkas "${name}"?`, confirmText: 'Ya, hapus' })) return
     try { await api.delete(`/gis/petak-geojson/${lid}`); toast.success('File dihapus'); load() } catch {}
   }
 

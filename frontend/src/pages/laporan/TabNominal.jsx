@@ -2,20 +2,18 @@
  * Nominal Penjualan - nilai rupiah penjualan (internal).
  */
 import React, { useState, useEffect } from 'react'
-import { Download, RefreshCw, FileSpreadsheet, Wallet } from 'lucide-react'
+import { RefreshCw, Wallet } from 'lucide-react'
 import api from '../../utils/api'
-import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka, fmtVol4 } from '../../utils/fmt'
-import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
+import { fmtVol, fmtRp } from '../../utils/fmt'
+import Spinner, { EmptyState } from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
 
 export function TabNominal() {
-  const now = new Date()
   const [tahun, setTahun] = useState('')          // '' = semua tahun (filter opsional)
   const [bulan, setBulan] = useState('')          // '' = setahun
   const [data, setData]   = useState(null)
   const [loading, setLoading] = useState(false)
-  const [dl, setDl]       = useState(false)
 
   const BULAN_N = ['Semua Bulan','Januari','Februari','Maret','April','Mei','Juni',
     'Juli','Agustus','September','Oktober','November','Desember']
@@ -30,25 +28,12 @@ export function TabNominal() {
       setData(data)
     } catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() /* eslint-disable-next-line */ }, [tahun, bulan])
+  useEffect(() => { load()   }, [tahun, bulan])
 
   const urlUnduh = () => {
     const p = new URLSearchParams(
       Object.entries(_params()).filter(([, v]) => v !== '' && v != null))
     return `/api/laporan/nominal-penjualan/download?${p}`
-  }
-
-  const download = async () => {
-    setDl(true)
-    try {
-      const res = await api.get('/laporan/nominal-penjualan/download',
-        { params: _params(), responseType: 'blob' })
-      const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a')
-      const per = tahun ? `${tahun}${bulan ? '_'+String(bulan).padStart(2,'0') : ''}` : 'Semua'
-      a.href = url; a.download = `PUHH_Nominal_Penjualan_${per}.xlsx`
-      a.click(); URL.revokeObjectURL(url)
-    } catch {} finally { setDl(false) }
   }
 
   const KEL_LBL = { Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah' }

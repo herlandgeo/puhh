@@ -15,7 +15,6 @@ import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth.jsx'
 
 const fmtV   = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtTglJ = s => { if(!s)return'-'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`}catch{return s}}
 
 
 export default function ScanPage() {
@@ -312,7 +311,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
 }
 
 // ── Panel Daftar Pending ──────────────────────────────────
-function PanelPending({ onRefresh, refreshSignal }) {
+function PanelPending({ refreshSignal }) {
   const navigate = useNavigate()
   const [list,    setList]    = useState([])
   const [loading, setLoading] = useState(true)

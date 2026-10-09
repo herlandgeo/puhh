@@ -467,7 +467,7 @@ function TabHakAkses() {
 
 /* ─── Main UserPage ──────────────────────────────────────── */
 export default function UserPage() {
-  const { user, hasRole }     = useAuth()
+  const { user }              = useAuth()
   const confirmDialog          = useConfirm()
   const isSuper                = user?.role === 'superadmin'
 

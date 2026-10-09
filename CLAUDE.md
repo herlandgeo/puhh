@@ -298,6 +298,21 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 
 ## Testing
 
+### Frontend — ESLint + Vitest
+
+```bash
+cd frontend
+npm run lint    # eslint.config.js (flat config)
+npm test        # vitest run, uji di src/utils/__tests__/
+```
+
+- `eslint.config.js` sengaja hanya memasang aturan penanda bug: `no-undef`, aturan Hooks, `no-unused-vars`, dan larangan `confirm()`/`alert()` bawaan peramban (pakai `useConfirm()` / `toast`). Aturan gaya plugin react-hooks v7 dimatikan dengan alasan tertulis di berkasnya.
+- `react/jsx-uses-vars` **wajib menyala** — tanpa itu komponen yang hanya dipakai sebagai tag JSX (mis. `<Icon />` dari prop `icon: Icon`) dilaporkan "tidak terpakai", dan menghapusnya merusak layar.
+- Peringatan `react-hooks/exhaustive-deps` (45 sisa) dibiarkan sebagai sinyal; CI hanya gagal pada galat.
+- CI: `.github/workflows/test-frontend.yml` (lint + uji + build) dan `test-backend.yml` (pytest).
+
+### Backend — pytest
+
 Suite di `backend/tests/` (pytest). Jalankan **di dalam container** (semua dep ada di sana):
 
 ```bash

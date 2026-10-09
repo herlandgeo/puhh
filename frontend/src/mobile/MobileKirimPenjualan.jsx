@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import { useConfirm } from '../components/ConfirmModal'
 import api from '../utils/api'
 import { outboxAdd, metaGet, batangFind, potonganByInduk, outboxAll, outboxRemove, outboxUpdate } from './store'
 
@@ -7,6 +9,7 @@ const KENDARAAN = ['TRUCK', 'TRUCK FUSO', 'LOGGING']
 // Kirim penjualan (tidak langsung masuk): kumpulkan ID batang + identitas angkut ->
 // antre jadi batch PENDING di QR & Scan (POST /api/qr/batch-pending saat sinkron).
 export default function MobileKirimPenjualan({ online, afterQueue }) {
+  const konfirmasi = useConfirm()
   const [teks, setTeks]   = useState('')
   const [nama, setNama]   = useState('')
   const [pembeli, setPembeli]     = useState('')
@@ -64,13 +67,15 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   }
   const openDetail = async (b) => { setDetail(b); setEdit(null); setDVol(await sumVol(b.ids_kayu)) }
   const delBatch = async (b) => {
-    if (!window.confirm(`Hapus batch "${b.nama}" (${(b.ids_kayu || []).length} batang)?`)) return
+    if (!await konfirmasi({ title: 'Hapus batch',
+        message: `Hapus batch "${b.nama}" (${(b.ids_kayu || []).length} batang)?`,
+        confirmText: 'Ya, hapus' })) return
     setDBusy(true)
     try {
       if (b._local) await outboxRemove(b.local_id)
       else await api.delete(`/qr/batch-pending/${b.id}`)
       setDetail(null); await loadPending()
-    } catch (e) { alert('Gagal hapus: ' + (e?.response?.data?.error || e.message)) }
+    } catch (e) { toast.error('Gagal hapus: ' + (e?.response?.data?.error || e.message)) }
     finally { setDBusy(false) }
   }
   const startEdit = (b) => setEdit({
@@ -80,7 +85,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   })
   const saveEdit = async () => {
     const arr = [...new Set((edit.ids || '').split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean))]
-    if (!arr.length) { alert('ID batang tidak boleh kosong'); return }
+    if (!arr.length) { toast.error('ID batang tidak boleh kosong'); return }
     setDBusy(true)
     try {
       const fields = {
@@ -95,7 +100,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
       await loadPending()
       setDetail(d => ({ ...d, ...fields, ids_kayu: arr })); setEdit(null)
       setDVol(await sumVol(arr))
-    } catch (e) { alert('Gagal simpan: ' + (e?.response?.data?.error || e.message)) }
+    } catch (e) { toast.error('Gagal simpan: ' + (e?.response?.data?.error || e.message)) }
     finally { setDBusy(false) }
   }
 

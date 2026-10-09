@@ -5,8 +5,8 @@ import { useState, useEffect } from 'react'
 import { Download, FileText, RefreshCw, Printer } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka, fmtVol4 } from '../../utils/fmt'
-import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
+import { fmtVol, fmtInt, fmtVol4 } from '../../utils/fmt'
+import Spinner from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import { bukaPratinjau } from '../../utils/preview'
 
@@ -47,25 +47,7 @@ export function TabLMKB() {
     finally  { setLoading(false) }
   }
 
-  const [dlLoading, setDlLoading] = useState('')
 
-  const dl = async (url) => {
-    if (dlLoading) return
-    setDlLoading(url)
-    try {
-      const path = url.startsWith('/api') ? url.slice(4) : url
-      const resp = await api.get(path, { responseType: 'blob' })
-      const cd   = resp.headers?.['content-disposition'] || ''
-      const m    = cd.match(/filename[^;=\n]*=["']?([^"'\n]+)/)
-      const fname = m ? m[1].trim() : 'laporan_sipuhh'
-      const blobUrl = URL.createObjectURL(resp.data)
-      const a = document.createElement('a')
-      a.href = blobUrl; a.download = fname; a.click()
-      URL.revokeObjectURL(blobUrl)
-      toast.success(`Berhasil diunduh: ${fname}`)
-    } catch { /* toast ditampilkan oleh api.js */ }
-    finally { setDlLoading('') }
-  }
 
   const ttdQ = `${ttdGanisph ? `&ttd_ganisph_id=${ttdGanisph}` : ''}${ttdKasie ? `&ttd_kasie_id=${ttdKasie}` : ''}`
   // Surat Pengantar: Manager/GM Operasi (Mengetahui) + Kasie (Dibuat Oleh)

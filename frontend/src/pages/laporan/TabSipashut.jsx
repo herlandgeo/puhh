@@ -3,11 +3,11 @@
  * Pelaporan per Batang, dan Pemanenan (wajib pemerintah).
  */
 import React, { useState, useEffect } from 'react'
-import { Download, ClipboardList, RefreshCw, FileSpreadsheet, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka, fmtVol4 } from '../../utils/fmt'
-import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
+import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
+import Spinner, { EmptyState } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useConfirm } from '../../components/ConfirmModal'
 import { tahunOptions } from '../../utils/tahun'
@@ -262,7 +262,6 @@ function RealisasiPerPetak() {
   const [tahun, setTahun] = useState(now.getFullYear())
   const [data, setData]   = useState(null)
   const [loading, setLoading] = useState(false)
-  const [dl, setDl]       = useState(false)
   const TAHUN_OPT = Array.from({length:7}, (_,i)=>now.getFullYear()-i)
 
   const load = async () => {
@@ -270,16 +269,8 @@ function RealisasiPerPetak() {
     try { const { data } = await api.get('/laporan/realisasi-petak', { params: { tahun } }); setData(data) }
     catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() /* eslint-disable-next-line */ }, [tahun])
+  useEffect(() => { load()   }, [tahun])
 
-  const download = async () => {
-    setDl(true)
-    try {
-      const res = await api.get('/laporan/realisasi-petak/download', { params: { tahun }, responseType:'blob' })
-      const url = URL.createObjectURL(res.data); const a = document.createElement('a')
-      a.href = url; a.download = `PUHH_Realisasi_Petak_${tahun}.xlsx`; a.click(); URL.revokeObjectURL(url)
-    } catch {} finally { setDl(false) }
-  }
 
   // Tiap bulan & tiap ringkasan tampil dua kolom: Btg lalu m3 (sama dgn Excel).
   const Section = ({ title, sec, color }) => {
@@ -429,7 +420,6 @@ function RealisasiPerPetak() {
 // ── Luasan per Petak (rencana master vs realisasi + alert) ──────────────────
 function LuasanPerPetak() {
   const { hasRole } = useAuth()
-  const confirm = useConfirm()
   const canEdit = hasRole('operator')
   const now = new Date()
   const today = now.toISOString().slice(0, 10)
@@ -793,7 +783,6 @@ function TabSIPASHUTMain() {
   const [bulan,     setBulan]     = useState(now.getMonth() + 1)
   const [data,      setData]      = useState(null)
   const [loading,   setLoading]   = useState(false)
-  const [dlLoading, setDlLoading] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -805,20 +794,6 @@ function TabSIPASHUTMain() {
     finally  { setLoading(false) }
   }
 
-  const download = async () => {
-    setDlLoading(true)
-    try {
-      const resp = await api.get('/laporan/sipashut/download',
-        { params: { tahun, bulan }, responseType: 'blob' })
-      const url  = URL.createObjectURL(resp.data)
-      const a    = document.createElement('a')
-      a.href     = url
-      a.download = `PUHH_SIPASHUT_${tahun}_sd_${BULAN_NM_SP[bulan]}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch { toast.error('Gagal download SIPASHUT') }
-    finally  { setDlLoading(false) }
-  }
 
   const hasAnyData = data && (data.bulan?.length > 0 || data.total?.kategori?.length > 0)
 
@@ -928,7 +903,6 @@ function TabPemanenan() {
   const [bulan,     setBulan]     = useState(0)
   const [data,      setData]      = useState(null)
   const [loading,   setLoading]   = useState(false)
-  const [dlLoading, setDlLoading] = useState(false)
 
   const buildParams = () => {
     const p = { tahun }
@@ -945,21 +919,6 @@ function TabPemanenan() {
     finally  { setLoading(false) }
   }
 
-  const download = async () => {
-    setDlLoading(true)
-    try {
-      const resp = await api.get('/laporan/pemanenan/download',
-        { params: buildParams(), responseType: 'blob' })
-      const url = URL.createObjectURL(resp.data)
-      const a   = document.createElement('a')
-      a.href     = url
-      const suf = bulan ? `_${BULAN_PMN[bulan]}` : ''
-      a.download = `PUHH_Laporan_Pemanenan_${tahun}${suf}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch { toast.error('Gagal download Pemanenan') }
-    finally  { setDlLoading(false) }
-  }
 
   const pct = v => v == null ? '-' : `${Number(v).toFixed(2)}%`
   const fmtTglRange = (a, b) => {

@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react'
 import { Trash2, Upload } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
+import Spinner from '../../components/Spinner'
 
 export function TtdSignatureUpload() {
   const [sigUrl,  setSigUrl]  = useState('')

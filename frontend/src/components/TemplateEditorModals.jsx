@@ -580,14 +580,6 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
     }))
   }, [activeSheet])
 
-  const updateCellMeta = useCallback((r, c, patch) => {
-    setSheets(prev => prev.map((s, i) => {
-      if (i !== activeSheet) return s
-      const meta = s.meta.map((row, ri) => ri === r ? row.map((m, ci) => ci === c ? {...m, ...patch} : m) : row)
-      return { ...s, meta }
-    }))
-  }, [activeSheet])
-
   const handleCellFocus = (r, c) => { setSelCell({r,c}); setFormulaVal(getCell(r,c)) }
 
   const handleFormulaChange = (val) => {

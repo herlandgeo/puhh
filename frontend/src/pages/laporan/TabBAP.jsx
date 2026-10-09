@@ -1,30 +1,15 @@
 /**
  * BAP - Berita Acara Pemeriksaan (wajib pemerintah).
  */
-import React, { useState, useEffect, useMemo } from 'react'
-import { Download, FileText, Plus, FileSpreadsheet, Trash2, Edit2, Save, X, Printer } from 'lucide-react'
+import React, { useState, useEffect } from 'react'
+import { Plus, Trash2, Edit2, Save, X, Printer } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { fmtVol, fmtInt, fmtRp, fmtTgl, fmtAngka, fmtVol4 } from '../../utils/fmt'
+import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useConfirm } from '../../components/ConfirmModal'
-import { bukaPratinjauLangsung as bukaPratinjau, unduhBerkas as unduhBersama } from '../../utils/preview'
-
-// Unduh berkas lewat api (JWT ikut) lalu picu download dari blob.
-async function unduhBerkas(path) {
-  try {
-    const resp  = await api.get(path, { responseType: 'blob' })
-    const cd    = resp.headers?.['content-disposition'] || ''
-    const m     = cd.match(/filename[^;=\n]*=["']?([^"'\n]+)/)
-    const fname = m ? m[1].trim() : 'bap_sipuhh'
-    const blobUrl = URL.createObjectURL(resp.data)
-    const a = document.createElement('a')
-    a.href = blobUrl; a.download = fname; a.click()
-    URL.revokeObjectURL(blobUrl)
-    toast.success(`Berhasil diunduh: ${fname}`)
-  } catch { /* toast ditampilkan oleh api.js */ }
-}
+import { bukaPratinjauLangsung as bukaPratinjau } from '../../utils/preview'
 
 export function TabBAP() {
   const { hasRole, user } = useAuth()
@@ -66,7 +51,6 @@ export function TabBAP() {
     } catch { toast.error('Gagal memuat detail BAP') }
   }
 
-  const downloadFile = unduhBerkas
 
   const deleteBap = async (id_ba) => {
     if (!(await confirmDialog({
@@ -235,7 +219,7 @@ function BAPFormModal({ onClose, onSaved }) {
       tujuan_pembeli: f.tujuan_pembeli || satu('tujuan') || infoSk.tujuan_skshhk || '',
       lokasi_bongkar: f.lokasi_bongkar || satu('lokasi_bongkar') || infoSk.lokasi_bongkar || '',
     }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [infoSk, customers])
 
   const handleCustChange = (e) => {

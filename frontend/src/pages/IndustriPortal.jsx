@@ -14,6 +14,7 @@ import {
 import { tahunOptions } from '../utils/tahun'
 import TombolPratinjau from '../components/TombolPratinjau'
 import TabBAPIndustri from './industri/TabBAPIndustri'
+import { useConfirm } from '../components/ConfirmModal'
 
 const fmtV = n => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 4 }))
 const fmtN = n => (n == null ? '-' : Number(n).toLocaleString('id-ID'))
@@ -1288,6 +1289,7 @@ function ProduksiForm({ jenis, onSaved }) {
 }
 
 function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }) {
+  const konfirmasi = useConfirm()
   const { tpk, daftar } = useTpk()
   const [d, setD] = useState(null)
   const [page, setPage] = useState(1)
@@ -1309,7 +1311,9 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang })
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
   const hapus = async (id) => {
-    if (!confirm('Hapus produksi ini? Batang bahan baku akan bebas kembali.')) return
+    if (!await konfirmasi({ title: 'Hapus produksi',
+        message: 'Hapus produksi ini? Batang bahan bakunya akan bebas kembali.',
+        confirmText: 'Ya, hapus' })) return
     setDel(id)
     try {
       await api.delete(`/industri/produksi/${id}`)
@@ -2107,6 +2111,7 @@ function PenjualanForm({ onSaved }) {
 }
 
 function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
+  const konfirmasi = useConfirm()
   const { tpk } = useTpk()
   const [d, setD] = useState(null)
   const [page, setPage] = useState(1)
@@ -2135,7 +2140,8 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
   const hapus = async (id) => {
-    if (!confirm('Hapus penjualan ini?')) return
+    if (!await konfirmasi({ title: 'Hapus penjualan',
+        message: 'Hapus penjualan produk olahan ini?', confirmText: 'Ya, hapus' })) return
     setDel(id)
     try {
       await api.delete(`/industri/penjualan-olahan/${id}`)
@@ -2224,6 +2230,7 @@ const DOKUMEN = [
 const DKDS_BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
 function TabDKDS() {
+  const konfirmasi = useConfirm()
   const { tpk, daftar } = useTpk()
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
@@ -2247,17 +2254,12 @@ function TabDKDS() {
     } catch { toast.error('Gagal memuat DKDS') }
     finally { setLoading(false) }
   }
-  useEffect(() => { load() /* eslint-disable-next-line */ }, [tahun, bulan])
+  useEffect(() => { load()   }, [tahun, bulan])
 
-  const dl = async (url, nama, params) => {
-    try {
-      const res = await api.get(url, { params, responseType: 'blob' })
-      const u = URL.createObjectURL(res.data); const a = document.createElement('a')
-      a.href = u; a.download = nama; a.click(); URL.revokeObjectURL(u)
-    } catch { toast.error('Gagal mengunduh') }
-  }
   const hapus = async (d) => {
-    if (!window.confirm('Hapus DKDS ' + d.no_dkds + '? Stok produk akan dikembalikan.')) return
+    if (!await konfirmasi({ title: 'Hapus DKDS',
+        message: `Hapus DKDS ${d.no_dkds}? Stok produk akan dikembalikan.`,
+        confirmText: 'Ya, hapus' })) return
     try { await api.delete('/industri/dkds/' + d.id); toast.success('DKDS dihapus'); load() }
     catch (e) { toast.error((e.response && e.response.data && e.response.data.error) || 'Gagal hapus') }
   }
@@ -2397,7 +2399,7 @@ function TabDKDS() {
         <b> Saldo Awal + Produksi − DKDS = Saldo Akhir</b>.
       </p>
 
-      {form && <DKDSForm stok={stok} onClose={() => setForm(false)} onSaved={() => { setForm(false); load() }} />}
+      {form && <DKDSForm onClose={() => setForm(false)} onSaved={() => { setForm(false); load() }} />}
       {detail && <DKDSDetail d={detail} onClose={() => setDetail(null)} onSaved={() => { setDetail(null); load() }} />}
     </div>
   )
@@ -2419,7 +2421,7 @@ function _volItem(it) {
   return Math.round((Number(it.volume_m3) || 0) * 1e4) / 1e4
 }
 
-function DKDSForm({ stok, onClose, onSaved, edit }) {
+function DKDSForm({ onClose, onSaved, edit }) {
   const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
@@ -2621,32 +2623,11 @@ function TabLMKB() {
   const [bulan, setBulan] = useState(now.getMonth() + 1)
   const [petugas, setPetugas] = useState([])
   const [ttd, setTtd] = useState({ ganis: '', ganis2: '', kasie: '' })
-  const [dl, setDl] = useState(null)
 
   useEffect(() => {
     api.get('/industri/petugas-list').then(r => setPetugas(r.data)).catch(() => {})
   }, [])
 
-  const unduh = async (jenis, label) => {
-    setDl(jenis)
-    try {
-      const res = await api.get('/industri/lmkb/download', {
-        params: {
-          tahun, bulan, jenis,
-          ttd_ganis_id: ttd.ganis || undefined,
-          ttd_ganis2_id: ttd.ganis2 || undefined,
-          ttd_kasie_id: ttd.kasie || undefined,
-        },
-        responseType: 'blob',
-      })
-      const url = URL.createObjectURL(res.data)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${label.replace(/[^\w-]+/g, '_')}_${BULAN_NAMA[bulan]}_${tahun}.${jenis === 'surat' ? 'docx' : 'xlsx'}`
-      a.click(); URL.revokeObjectURL(url)
-    } catch (e) { toast.error('Gagal mengunduh dokumen') }
-    finally { setDl(null) }
-  }
 
   const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
   return (
