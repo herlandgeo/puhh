@@ -194,7 +194,7 @@ export default function PenarikanPage() {
         {[["data","Data Penarikan",Tractor],['rekap','Rekap Penarikan & Pengukuran',FileSpreadsheet],
           ['neraca','Neraca & Selisih',Scale],
           ['klaim','Klaim Pembayaran',Wallet],
-          ['tracking','Tracking Klaim',TrendingUp]].map(([k,l]) => (
+          ['tracking','Tracking Klaim',TrendingUp]].map(([k,l,Icon]) => (
           <button key={k} onClick={() => setTab(k)}
             className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
             style={{ background: tab===k?'var(--c-surface)':'transparent',

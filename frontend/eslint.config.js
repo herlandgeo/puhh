@@ -34,6 +34,10 @@ export default [
       // (mis. `<Icon />` dari prop `icon: Icon`) dianggap tidak terpakai.
       'react/jsx-uses-vars': 'error',
       'react/jsx-uses-react': 'error',
+      // no-undef TIDAK memeriksa nama tag JSX: `<Icon />` tanpa Icon di
+      // lingkup lolos pemeriksa, lalu layar mati saat dibuka. Aturan ini yang
+      // menangkapnya — pernah terjadi di Penarikan Kayu.
+      'react/jsx-no-undef': 'error',
       // Aturan yang benar-benar menandai bug tetap menyala.
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
