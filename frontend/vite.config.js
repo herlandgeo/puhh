@@ -45,13 +45,24 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
-            // Data JSON endpoints — NetworkFirst dengan cache fallback offline
+            // Data usaha (penjualan, produksi industri, nominal, audit, akun):
+            // JANGAN disimpan di peramban pengguna. Dulu ikut tersimpan 24 jam —
+            // artinya angka penjualan tertinggal di komputer siapa pun yang
+            // pernah membukanya, dan layar bisa menampilkan angka kemarin.
+            urlPattern: /^\/api\/(penjualan|industri|produksi|audit|admin|auth|user|laporan\/nominal)/i,
+            handler: 'NetworkOnly',
+          },
+          {
+            // Sisanya (master, LHC, pengukuran, LHP, dropdown) NetworkFirst
+            // supaya aplikasi tetap terbuka saat jaringan lapangan putus.
+            // Masa simpan 1 jam: cukup untuk gangguan jaringan, tidak cukup
+            // untuk menyimpan data sehari penuh di komputer pengguna.
             urlPattern: /^\/api\/.*/i,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'sipuhh-api-cache',
               networkTimeoutSeconds: 10,
-              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 },
+              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 },
               cacheableResponse: { statuses: [0, 200] },
             }
           },

@@ -1238,9 +1238,11 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
 
     row += 1  # spacer
 
-    # Row 1: PT ITCI ... | Pembeli ...
+    # Row 1: nama PERUSAHAAN di kedua sisi — bukan nama orang.
+    # Nama orang (pihak kedua) muncul di baris tanda tangan di bawah, persis
+    # seperti sisi ITCI: 'PT ITCI Kartika Utama' di atas, nama GANISPH di bawah.
     _ttd(row, 2, 5, 'PT ITCI Kartika Utama', bold=True, styles=ttd_top_styles)
-    _ttd(row, 6, 10, nama_pembeli_ttd or nama_pembeli, bold=True, styles=ttd_top_styles)
+    _ttd(row, 6, 10, nama_pembeli or nama_pembeli_ttd, bold=True, styles=ttd_top_styles)
     row += 1
     # Row 2: jabatan - kondisional berdasarkan pembeli
     # "Petugas PHH" hanya jika pembeli adalah IUI PT. ITCI Kartika Utama
@@ -1798,8 +1800,10 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
         c.alignment = Alignment(horizontal='center', vertical='center')
 
     ws.row_dimensions[row].height = 13
+    # Baris atas: nama PERUSAHAAN pembeli (mis. CV. Berkah Taka Jaya), bukan
+    # nama pengawasnya — nama orang ada di baris tanda tangan di bawah.
     _ttd_cell(row, 1, 4, 'PT ITCI Kartika Utama', bold=True)
-    _ttd_cell(row, 5, 9, nama_pembeli_ttd, bold=True)
+    _ttd_cell(row, 5, 9, nama_pembeli or nama_pembeli_ttd, bold=True)
     row += 1
 
     ws.row_dimensions[row].height = 13

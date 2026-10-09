@@ -13,9 +13,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import HistoryModal from '../components/HistoryModal'
 
 // ── Format helpers ────────────────────────────────────────
-const fmt  = (n, d=0) => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtV = (n)      => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtD = (n)      => n == null ? '-' : Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
+import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR = {

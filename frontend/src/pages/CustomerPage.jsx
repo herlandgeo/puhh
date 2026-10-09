@@ -11,8 +11,7 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
-const fmtV  = v => v == null ? '-' : Number(v).toLocaleString('id-ID', {minimumFractionDigits:2, maximumFractionDigits:2})
-const fmtTgl = s => { if(!s) return '-'; try { const d=new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
+import { fmtVol as fmtV, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
 
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
@@ -173,7 +172,8 @@ function CustomerForm({ initial, onSave, onClose }) {
 // ── Perpanjangan Kontrak ──────────────────────────────────
 const emptyPerpanjangan = () => ({ judul:'', tgl_mulai:'', tgl_berakhir:'', keterangan:'',
                                    volume_meranti_m3:'', volume_rc_m3:'' })
-const fmtM3 = (n => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+// kuota PO: kosong ditulis 0,00 (bukan '-') karena nol itu angka kuota yang sah
+const fmtM3 = n => fmtV(n || 0)
 
 // Setiap perpanjangan boleh menambah volume kontrak kayu batang perbatang.
 // Volume kontrak efektif = volume awal PO + jumlah seluruh perpanjangan.
@@ -209,7 +209,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
     try { await api.delete(`/customer/${customerId}/perpanjangan/${r.id}`); load(); onChanged?.() } catch {}
   }
 
-  const fmtTgl = d => d ? new Date(d).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '-'
+  const fmtTgl = fmtTglPendek
   const sisaHari = d => d ? Math.ceil((new Date(d) - new Date()) / 86400000) : null
   const tambahM = rows.reduce((a, r) => a + (Number(r.volume_meranti_m3) || 0), 0)
   const tambahR = rows.reduce((a, r) => a + (Number(r.volume_rc_m3) || 0), 0)

@@ -14,8 +14,7 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 
 const KELOMPOK = ['Meranti', 'RC']
-const fmtV2    = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtTgl   = s => { if (!s) return '-'; const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` }
+import { fmtVol as fmtV2, fmtTglSlash as fmtTgl } from '../utils/fmt'
 
 function bulanOptions() {
   const now = new Date()

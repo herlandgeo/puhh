@@ -3,7 +3,7 @@ import api from '../utils/api'
 import { batangFind, outboxAdd, potonganByInduk } from './store'
 import { hitungVolume, diameterRata } from './volume'
 
-const nf = (n) => (n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+import { fmtVol as nf } from '../utils/fmt'
 const emptyPot = () => ({ dPangkal: '', dUjung: '', panjang: '', keterangan: '' })
 
 // Bucking lapangan: cari batang di cache, tambah potongan (volume auto), simpan ke outbox.

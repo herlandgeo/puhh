@@ -10,7 +10,7 @@ import {
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 
-const fmt = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID')
+import { fmtInt as fmt } from '../utils/fmt'
 
 /* ── Table Browser (sidebar) ──────────────────────────────── */
 function TableBrowser({ tables, onSelect }) {

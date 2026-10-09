@@ -16,11 +16,7 @@ import { useConfirm } from '../../components/ConfirmModal'
 
 const JENIS_LABEL = { gergajian: 'Kayu Gergajian', serpih: 'Kayu Serpih', chipper: 'Kayu Chipper' }
 
-const fmtTgl = t => (t ? new Date(t).toLocaleDateString('id-ID',
-  { day: '2-digit', month: 'short', year: 'numeric' }) : '-')
-const fmtVol = v => (v == null ? '-' : Number(v).toLocaleString('id-ID',
-  { minimumFractionDigits: 4, maximumFractionDigits: 4 }))
-const fmtN = n => (n == null ? '-' : Number(n).toLocaleString('id-ID'))
+import { fmtTgl, fmtVol4 as fmtVol, fmtInt as fmtN } from '../../utils/fmt'
 
 export default function TabBAPIndustri() {
   const konfirmasi = useConfirm()

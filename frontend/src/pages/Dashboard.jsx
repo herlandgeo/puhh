@@ -12,9 +12,7 @@ import {
 import api from '../utils/api'
 import TombolPratinjau from '../components/TombolPratinjau'
 
-const fmt   = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 })
-const fmtV  = (n) => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtDt = (s) => { if (!s) return '-'; try { return new Date(s).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) } catch { return s } }
+import { fmtInt as fmt, fmtVol as fmtV, fmtTgl as fmtDt } from '../utils/fmt'
 
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 

@@ -18,10 +18,11 @@ function fmtTgl2(v) {
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+// angka bisa datang sebagai teks dari backend → parse dulu, aturan desimal
+// tetap dari utils/fmt.js
 function fmtN2(v) {
   const n = parseFloat(v)
-  if (isNaN(n)) return '-'
-  return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return isNaN(n) ? '-' : fmtVol(n)
 }
 
 export default function PenarikanPage() {

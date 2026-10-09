@@ -14,7 +14,7 @@ import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth.jsx'
 
-const fmtV   = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
+import { fmtVol as fmtV, fmtTglSlashJam as fmtTgl } from '../utils/fmt'
 
 
 export default function ScanPage() {
@@ -207,13 +207,6 @@ function TabScan({ user }) {
 }
 
 // ── Format tanggal ringkas ────────────────────────────────
-const fmtTgl = s => {
-  if (!s) return '-'
-  try {
-    const d = new Date(s)
-    return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`
-  } catch { return s }
-}
 
 // ── Grid QR Cards (reusable) ─────────────────────────────
 function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onSimpanPending, saving }) {
@@ -278,7 +271,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
                   )}
                   <div className="text-xs" style={{color:'var(--c-text2)'}}>{item.batang?.jenis||'-'}</div>
                   <div className="text-xs font-mono" style={{color:'var(--c-text3)'}}>
-                    {item.batang?.volume_m3==null?'-':Number(item.batang.volume_m3).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})} m³
+                    {fmtV(item.batang?.volume_m3)} m³
                   </div>
                   {item.batang?.status_baris && (
                     <span style={{

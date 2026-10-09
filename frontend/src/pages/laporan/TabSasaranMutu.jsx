@@ -6,6 +6,7 @@ import { RefreshCw } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { tahunOptions } from '../../utils/tahun'
+import { fmtVol } from '../../utils/fmt'
 import TombolPratinjau from '../../components/TombolPratinjau'
 
 export function TabSasaranMutu() {
@@ -17,13 +18,11 @@ export function TabSasaranMutu() {
 
   function fmtN2(v) {
     const n = parseFloat(v)
-    if (isNaN(n) || v === null || v === undefined) return '-'
-    return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    return isNaN(n) ? '-' : fmtVol(n)
   }
   function fmtPct(v) {
-    if (v === null || v === undefined) return '-'
     const n = parseFloat(v)
-    return isNaN(n) ? '-' : `${n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
+    return isNaN(n) ? '-' : `${fmtVol(n)}%`
   }
   function pctColor(v) {
     if (v === null || v === undefined) return 'var(--c-text2)'

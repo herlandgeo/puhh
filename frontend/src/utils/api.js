@@ -134,8 +134,50 @@ function _notifySukses(res) {
   }
 }
 
+
+// ── Penanda "data tersimpan" ────────────────────────────────────────────────
+// Service worker boleh menjawab dari simpanan saat jaringan putus atau lambat.
+// Tanpa penanda, layar menampilkan angka lama seolah-olah baru. Umur jawaban
+// dihitung dari header Date milik server: lebih dari dua menit berarti jawaban
+// itu datang dari simpanan, bukan dari server.
+const BATAS_SEGAR_MS = 2 * 60 * 1000
+let _tersimpanPada = null          // Date jawaban simpanan terakhir, atau null
+const _pelangganTersimpan = new Set()
+
+function _kabarkanTersimpan() {
+  _pelangganTersimpan.forEach(fn => { try { fn(_tersimpanPada) } catch {} })
+}
+
+/**
+ * Daftar untuk tahu kapan layar menampilkan data dari simpanan peramban.
+ * @param {(pada: Date|null) => void} fn dipanggil dengan waktu data, atau null bila segar
+ * @returns {() => void} pembatalan
+ */
+export function pantauDataTersimpan(fn) {
+  _pelangganTersimpan.add(fn)
+  fn(_tersimpanPada)
+  return () => _pelangganTersimpan.delete(fn)
+}
+
+function _periksaUsia(res) {
+  const cfg = res.config || {}
+  if ((cfg.method || 'get').toLowerCase() !== 'get') return
+  const tgl = res.headers?.date || res.headers?.Date
+  if (!tgl) return
+  const pada = new Date(tgl)
+  if (isNaN(pada)) return
+  const dariSimpanan = Date.now() - pada.getTime() > BATAS_SEGAR_MS
+  const sebelum = _tersimpanPada
+  _tersimpanPada = dariSimpanan ? pada : null
+  if (String(sebelum) !== String(_tersimpanPada)) _kabarkanTersimpan()
+}
+
 api.interceptors.response.use(
-  res => { try { _notifySukses(res) } catch {} ; return res },
+  res => {
+    try { _notifySukses(res) } catch {}
+    try { _periksaUsia(res) } catch {}
+    return res
+  },
   async err => {
     const orig = err.config || {}
 

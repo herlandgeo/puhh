@@ -192,6 +192,8 @@ alembic current
 - Toast: `toast.error(...)` / `toast.success(...)` dari `react-hot-toast`.
 - Icon: `lucide-react`, `size={13}` tombol kecil, `size={16-18}` inline.
 - CSS: `card` · `btn btn-primary` · `btn btn-secondary` · `btn-sm` · `input` · `tbl` · `badge` · `badge-teal` · `badge-blue` · `num` (right-align angka).
+- **Format angka/tanggal: hanya dari `utils/fmt.js`.** `fmtVol` (2 desimal layar) · `fmtVol4` (4 desimal: Portal Industri & LMKB) · `fmtNum(n,d)` · `fmtInt` · `fmtDiam` (diameter 1–2 desimal) · `fmtRp` · `fmtTgl` (10 Mar 2026) · `fmtTglSlash` (10/03/2026) · `fmtTglSlashJam` · `fmtTglHari` · `fmtKoord`. Jangan tulis `toLocaleString('id-ID', {...})` baru di halaman — kalau butuh varian, tambah di `utils/fmt.js` + uji di `src/utils/__tests__/fmt.test.js`. Perilaku khusus (mis. nol ditulis kosong di Sipashut, 0,00 untuk kuota PO) dibungkus tipis di halaman, aturan desimalnya tetap dari `fmt.js`.
+- **Simpanan service worker** (`vite.config.js` `runtimeCaching`): `/api/(penjualan|industri|produksi|audit|admin|auth|user|laporan/nominal)` = `NetworkOnly` (data usaha tak boleh tertinggal di peramban pengguna); sisanya `NetworkFirst` masa simpan **1 jam**. Bila jawaban datang dari simpanan (umur > 2 menit menurut header `Date`), `pantauDataTersimpan()` di `utils/api.js` memberi tahu `Layout.jsx` → pita "DATA TERSIMPAN - terakhir diperbarui …".
 - Logo app di sidebar/topnav: `<img src="/puhh-logo.png">` (transparan PNG) — **bukan** icon lucide-react.
 
 ### Arsitektur Laporan & Template
@@ -358,7 +360,9 @@ Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri
 
 Akun role `industri` (mis. IUI PT. ITCI Kartika Utama) login & lihat **hanya** kayu yang masuk ke mereka (penjualan dengan pembeli industri). Endpoint `/api/industri/*`: `summary`, `penjualan` (paginated), `trend`, `skshhk/<no>/download` (DKB Excel). Semua `@industri_required()` + scope WHERE via `utils.industri.industri_where()` (parameterized LIKE keyword) — tak bisa di-bypass query param.
 
-Tab: **Ringkasan · Kayu Masuk · Produksi · Penjualan · Rekap · Trend** (`IndustriPortal.jsx`).
+Tab: **Ringkasan · Kayu Masuk · Produksi · Penjualan · Rekap · DKDS · LMKB · BAP Olahan · Trend**.
+
+> **Struktur berkas:** `pages/IndustriPortal.jsx` hanya kerangka (kepala, pilihan TPK, tab) — tiap tab ada di `pages/industri/Tab*.jsx` dan dimuat `lazy()`. Pembantu bersama (`TpkCtx`/`useTpk`, `pTpk`, `pTgl`, `FilterTanggal`, `Kpi`, `Loading`, `JENIS_META`, `KELOMPOK_OPT`) di `pages/industri/kerangka.jsx`. Jangan kembalikan ke satu berkas; angka volume portal tetap 4 desimal (`fmtVol4`).
 
 **Tab Produksi** (`TabProduksi`): akun industri input produksi kayu olahan (gergajian/chipper/serpih) ke tabel flow baru (`t_produksi` + `t_produksi_bahan` + `t_produksi_hasil`, migration 0013 — BUKAN `t_produksi_olahan` lama). Alur: tempel/scan **banyak ID batang** di textarea → `POST /bahan-baku/resolve` (kelompokkan per kelompok jenis; tandai invalid: *tidak ditemukan* / *sudah dipakai produksi* / *duplikat*) → tambah **banyak set ukuran** hasil → `POST /produksi` (`transaction()`, insert header+bahan+hasil; `UNIQUE` jaga habis-sekali-pakai → 409 bila batang dipakai ulang). Endpoint (semua `@industri_required`, scope `industri_nama`): `POST /bahan-baku/resolve`, `GET/POST /produksi`, `GET /produksi/<id>` (detail bahan+hasil), `DELETE /produksi/<id>` (CASCADE), `GET /produksi/ringkasan`. Volume/kelompok bahan baku diambil otoritatif dari DB (re-resolve), jangan percaya kiriman client.
 

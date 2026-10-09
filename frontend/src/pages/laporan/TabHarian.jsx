@@ -21,11 +21,12 @@ const KOLOM = [
   ['penarikan', 'Penarikan'], ['penjualan', 'Penjualan'], ['stapel', 'Stapel'],
 ]
 
-const fmtN = n => (n ? Number(n).toLocaleString('id-ID') : '-')
-const fmtV = v => (v ? Number(v).toLocaleString('id-ID',
-  { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-')
-const fmtTgl = t => new Date(t + 'T00:00:00').toLocaleDateString('id-ID',
-  { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
+import { fmtInt, fmtVol, fmtTglHari as fmtTgl } from '../../utils/fmt'
+
+// Laporan harian: nol ditulis '-' supaya baris tanpa kegiatan terlihat kosong,
+// bukan seolah-olah ada angka nol yang dihitung.
+const fmtN = n => (n ? fmtInt(n) : '-')
+const fmtV = v => (v ? fmtVol(v) : '-')
 
 const awalBulan = () => {
   const d = new Date()

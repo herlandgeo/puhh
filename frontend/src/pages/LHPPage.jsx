@@ -22,9 +22,7 @@ function qsFilter(f) {
 }
 
 // ── Format helpers ──────────────────────────────────────
-const fmt  = (n,d=0)  => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtV = (n)      => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtD = (n)      => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
+import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 // Daftar blok LENGKAP dari data nyata (LHP+pengukuran) — bukan hardcode.
 function useBlokOptions() {
@@ -985,9 +983,6 @@ function StokKayuPanel() {
   }
 
   const s = data?.summary
-  const fmtV = (n) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-  const fmtD = (n) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2})
-  const fmt  = (n) => n==null?'-':Number(n).toLocaleString('id-ID')
 
   return (
     <div className="space-y-4">
@@ -1901,7 +1896,7 @@ function StokKayuPanel() {
 // ══════════════════════════════════════════════════════
 function StapelLHPPanel({ canEdit }) {
   const konfirmasi = useConfirm()
-  const fmtV2 = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
+  const fmtV2 = fmtV
 
   const [rows,    setRows]    = useState([])
   const [total,   setTotal]   = useState(0)

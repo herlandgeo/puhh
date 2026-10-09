@@ -18,10 +18,12 @@ const BULAN_NM_SP = ['','Januari','Februari','Maret','April','Mei','Juni',
 const KELAS_SP     = ['KBK','KBS','KB30','KB40','KB50','KB60']
 const JENIS_LBL_SP = { jumlah:'Jumlah', Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah' }
 function n0(v) { return Number(v || 0) }
-function fmtSB(v) { const n = n0(v); return n === 0 ? '' : n.toLocaleString('id-ID') }
-function fmtSV(v) { const n = n0(v); return n === 0 ? '' : n.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}) }
-function fmtSBz(v) { return n0(v).toLocaleString('id-ID') }
-function fmtSVz(v) { return n0(v).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}) }
+// Sipashut meniru formulir resmi: sel nol dibiarkan KOSONG, bukan '0'.
+// Varian ...z dipakai pada baris jumlah, di mana nol tetap harus terbaca.
+function fmtSB(v)  { const n = n0(v); return n === 0 ? '' : fmtInt(n) }
+function fmtSV(v)  { const n = n0(v); return n === 0 ? '' : fmtVol(n) }
+function fmtSBz(v) { return fmtInt(n0(v)) }
+function fmtSVz(v) { return fmtVol(n0(v)) }
 
 // ── Shared table header untuk SIPASHUT ─────────────────────────────────────────
 function SipashutTableHead() {

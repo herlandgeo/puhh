@@ -2,7 +2,8 @@
 // pemisah ribuan bukan selera: 2 desimal untuk volume layar, 4 desimal untuk
 // LMKB dan Portal Industri. Uji ini menjaga aturan itu tidak bergeser diam-diam.
 import { describe, it, expect } from 'vitest'
-import { fmtAngka, fmtVol, fmtVol4, fmtInt, fmtRp, fmtTgl, fmtTglJam } from '../fmt'
+import { fmtAngka, fmtVol, fmtVol4, fmtNum, fmtDiam, fmtInt, fmtRp,
+         fmtTgl, fmtTglJam, fmtTglSlash, fmtTglSlashJam, fmtTglHari, fmtKoord } from '../fmt'
 
 describe('fmtAngka', () => {
   it('pakai titik ribuan dan koma desimal (format Indonesia)', () => {
@@ -52,5 +53,38 @@ describe('tanggal', () => {
   })
   it('jam dua digit', () => {
     expect(fmtTglJam('2026-03-10T09:05:00')).toBe('10 Mar 2026 09:05')
+  })
+})
+
+describe('fmtNum dan fmtDiam', () => {
+  it('fmtNum tanpa desimal kecuali diminta', () => {
+    expect(fmtNum(1234)).toBe('1.234')
+    expect(fmtNum(12.345, 2)).toBe('12,35')
+  })
+  it('diameter satu desimal wajib, dua bila datanya dua', () => {
+    expect(fmtDiam(31)).toBe('31,0')
+    expect(fmtDiam(31.5)).toBe('31,5')
+    expect(fmtDiam(31.45)).toBe('31,45')
+    expect(fmtDiam(null)).toBe('-')
+  })
+})
+
+describe('tanggal varian', () => {
+  it('bergaris miring untuk tabel padat', () => {
+    expect(fmtTglSlash('2026-03-10')).toBe('10/03/2026')
+    expect(fmtTglSlash(null)).toBe('-')
+  })
+  it('bergaris miring dengan jam untuk log', () => {
+    expect(fmtTglSlashJam('2026-03-10T14:32:00')).toBe('10/03/2026 14:32')
+  })
+  it('laporan harian menyebut hari', () => {
+    expect(fmtTglHari('2026-03-10')).toMatch(/^\w+, 10 Mar 2026$/)
+  })
+})
+
+describe('fmtKoord', () => {
+  it('enam angka di belakang koma', () => {
+    expect(fmtKoord(116.8)).toBe('116.800000')
+    expect(fmtKoord(null)).toBe('-')
   })
 })

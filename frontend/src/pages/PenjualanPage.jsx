@@ -17,9 +17,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { useConfirm } from '../components/ConfirmModal'
 
 // ── Format ──────────────────────────────────────────────
-const fmtV  = n => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
-const fmtN  = (n,d=0) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-const fmtTgl = s => { if(!s)return'-'; try{const d=new Date(s);return`${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}`}catch{return s} }
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/fmt'
 
 // ── Toast helper ────────────────────────────────────────
 function useToast() {
@@ -1211,7 +1209,7 @@ function RekapPenjualan() {
 // ══════════════════════════════════════════════════════════
 // REKAP SKSHHK - Batang & Volume KBS / KBB per Jenis
 // ══════════════════════════════════════════════════════════
-const fmtV4 = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtV4 = fmtV
 
 function bulanOpts() {
   const now = new Date(), opts = []
@@ -1431,8 +1429,8 @@ function RekapSKSHHK() {
 // ══════════════════════════════════════════════════════════
 function PenjualanStapelPanel({ canEdit }) {
   const konfirmasi = useConfirm()
-  const fmtV2   = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
-  const fmtTgl2 = s => { if (!s) return '-'; try { const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
+  const fmtV2   = fmtV
+  const fmtTgl2 = fmtTgl
 
   const [rows,      setRows]      = useState([])
   const [total,     setTotal]     = useState(0)

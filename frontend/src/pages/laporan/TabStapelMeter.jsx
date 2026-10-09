@@ -5,10 +5,11 @@ import { useState, useEffect } from 'react'
 import { RefreshCw, BarChart2, Layers } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
+import { fmtVol, fmtTglSlash } from '../../utils/fmt'
 
 export function TabStapelMeter() {
-  const fmtV2  = n => n == null ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 })
-  const fmtTgl2 = s => { if (!s) return '-'; try { const d = new Date(s); return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}` } catch { return s } }
+  const fmtV2   = fmtVol
+  const fmtTgl2 = fmtTglSlash
 
   const [tabSub,     setTabSub]     = useState('pengukuran')
   const [pengukuran, setPengukuran] = useState(null)

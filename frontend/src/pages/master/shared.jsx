@@ -2,9 +2,8 @@
  * Pembantu bersama seluruh tab Master: format angka & kerangka kartu form.
  */
 
+export { fmtNum as fmt, fmtVol as fmtV } from '../../utils/fmt'
 
-export const fmt  = (n,d=0) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})
-export const fmtV = (n) => n==null?'-':Number(n).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})
 export function FormCard({ title, children, onClose }) {
   return (
     <div className="card p-4" style={{ border:'2px solid var(--c-accent2)' }}>

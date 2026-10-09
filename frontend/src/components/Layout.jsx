@@ -6,12 +6,12 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 import { useState, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
@@ -365,6 +365,8 @@ export default function Layout() {
   const [showMobile,   setShowMobile]   = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isOnline,     setIsOnline]     = useState(navigator.onLine)
+  // Waktu data bila yang tampil berasal dari simpanan peramban (lihat api.js)
+  const [dataTersimpan, setDataTersimpan] = useState(null)
   const userMenuRef  = useRef()
   const alertMenuRef = useRef()
 
@@ -375,6 +377,8 @@ export default function Layout() {
     window.addEventListener('offline', goOff)
     return () => { window.removeEventListener('online', goOn); window.removeEventListener('offline', goOff) }
   }, [])
+
+  useEffect(() => pantauDataTersimpan(setDataTersimpan), [])
 
   useEffect(() => {
     let stokN = 0, poN = 0
@@ -425,6 +429,7 @@ export default function Layout() {
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
   const sw = collapsed ? 64 : 240
+  const bannerH = (!isOnline || dataTersimpan) ? 30 : 0
   const topbarIcon = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     width: 36, height: 36, borderRadius: 10, border: 'none', cursor: 'pointer',
@@ -434,7 +439,10 @@ export default function Layout() {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--c-bg)', backgroundImage: 'var(--c-bg-grad)', backgroundAttachment: 'fixed' }}>
 
-      {/* ── Offline Banner ── */}
+      {/* ── Pita status koneksi / data tersimpan ──
+          Satu pita saja: offline lebih penting daripada "data tersimpan",
+          jadi yang offline menang bila keduanya terjadi. Tinggi pita dipakai
+          sebagai offset sidebar, topbar, dan isi halaman (bannerH). */}
       {!isOnline && (
         <div style={{
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
@@ -447,10 +455,24 @@ export default function Layout() {
           OFFLINE - Menampilkan data cache terakhir. Penyimpanan diblokir hingga koneksi pulih.
         </div>
       )}
+      {isOnline && dataTersimpan && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
+          background: '#92400e', color: '#fff',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          gap: 6, fontSize: 12, fontWeight: 600, padding: '5px 0',
+          letterSpacing: '0.04em',
+        }}>
+          <Clock size={13} />
+          DATA TERSIMPAN - terakhir diperbarui {dataTersimpan.toLocaleString('id-ID', {
+            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}.
+          Muat ulang halaman setelah jaringan pulih.
+        </div>
+      )}
 
       {/* ── Sidebar (desktop) ── */}
       <aside className="hidden md:flex flex-col" style={{
-        position: 'fixed', top: !isOnline ? 30 : 0, left: 0, bottom: 0, width: sw, zIndex: 40,
+        position: 'fixed', top: bannerH, left: 0, bottom: 0, width: sw, zIndex: 40,
         background: 'var(--c-side-bg)', borderRight: '1px solid var(--c-side-border)', transition: 'width .18s',
       }}>
         <NavLink to="/" className="flex items-center gap-2.5 shrink-0"
@@ -476,7 +498,7 @@ export default function Layout() {
 
         {/* Topbar (fixed — tetap tampil saat scroll) */}
         <header className="flex items-center gap-1.5 px-4" style={{
-          position: 'fixed', top: !isOnline ? 30 : 0, left: vw >= 768 ? sw : 0, right: 0,
+          position: 'fixed', top: bannerH, left: vw >= 768 ? sw : 0, right: 0,
           zIndex: 30, height: 58, transition: 'left .18s',
           background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)',
         }}>
@@ -604,7 +626,7 @@ export default function Layout() {
         </header>
 
         {/* ── Page Content (offset header fixed) ── */}
-        <main style={{ paddingTop: (!isOnline ? 30 : 0) + 58, minHeight: '100vh' }}>
+        <main style={{ paddingTop: bannerH + 58, minHeight: '100vh' }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main">
           <ErrorBoundary level="page">
