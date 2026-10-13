@@ -1,0 +1,138 @@
+/**
+ * Laporan Harian Penggunaan Kayu Bulat (ITCI.FRM.IND.01.09.00).
+ *
+ * Isinya batang yang dipakai produksi pada satu tanggal — diambil dari bahan
+ * baku tiap produksi, bukan diketik ulang. Cetakannya mengikuti formulir
+ * resmi: dua kolom berdampingan, 76 baris per halaman.
+ */
+import { useEffect, useState } from 'react'
+import api from '../../utils/api'
+import toast from 'react-hot-toast'
+import { ClipboardList, Download, RefreshCw } from 'lucide-react'
+import TombolPratinjau from '../../components/TombolPratinjau'
+import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
+import { useTpk, pTpk } from './kerangka'
+
+export default function LaporanPenggunaanKB() {
+  const { tpk } = useTpk()
+  const hariIni = new Date().toISOString().slice(0, 10)
+  const [tanggal, setTanggal] = useState(hariIni)
+  const [ttdId, setTtdId] = useState('')
+  const [petugas, setPetugas] = useState([])
+  const [d, setD] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [dl, setDl] = useState(false)
+
+  useEffect(() => {
+    api.get('/industri/petugas-list').then(r => setPetugas(r.data || [])).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (!tanggal) return
+    setLoading(true)
+    api.get('/industri/penggunaan-kb', { params: pTpk(tpk, { tanggal }) })
+      .then(r => setD(r.data))
+      .catch(() => toast.error('Gagal memuat penggunaan kayu bulat'))
+      .finally(() => setLoading(false))
+  }, [tanggal, tpk])
+
+  // URL unduhan dipakai bersama tombol pratinjau supaya isinya pasti sama
+  const urlUnduh = () => {
+    const p = new URLSearchParams({ tanggal })
+    if (tpk) p.set('tpk', tpk)
+    if (ttdId) p.set('ttd_id', ttdId)
+    return `/api/industri/penggunaan-kb/download?${p}`
+  }
+
+  const unduh = async () => {
+    setDl(true)
+    try {
+      const res = await api.get('/industri/penggunaan-kb/download',
+        { params: pTpk(tpk, { tanggal, ...(ttdId ? { ttd_id: ttdId } : {}) }),
+          responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = `Penggunaan_Kayu_Bulat_${tanggal}.xlsx`
+      a.click(); URL.revokeObjectURL(url)
+    } catch { /* toast dari api.js */ } finally { setDl(false) }
+  }
+
+  const rows = d?.data || []
+  const rk = d?.ringkasan || {}
+
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-4 py-3 flex flex-wrap items-end gap-3"
+        style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)' }}>
+        <div className="flex items-center gap-2 mr-auto">
+          <ClipboardList size={16} style={{ color: 'var(--c-accent)' }} />
+          <div>
+            <div className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>
+              Laporan Harian Penggunaan Kayu Bulat
+            </div>
+            <div className="text-xs" style={{ color: 'var(--c-text3)' }}>
+              ITCI.FRM.IND.01.09.00 · batang yang dipakai produksi pada tanggal ini
+            </div>
+          </div>
+        </div>
+        <div>
+          <label className="label">Tanggal</label>
+          <input type="date" className="input" value={tanggal}
+            onChange={e => setTanggal(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">Tanda tangan (GANISPH)</label>
+          <select className="input" style={{ minWidth: 190 }} value={ttdId}
+            onChange={e => setTtdId(e.target.value)}>
+            <option value="">— pilih petugas —</option>
+            {petugas.map(p => (
+              <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>
+            ))}
+          </select>
+        </div>
+        <TombolPratinjau target={urlUnduh} judul="Pratinjau & cetak laporan harian" />
+        <button className="btn btn-primary btn-sm" onClick={unduh} disabled={dl || !rows.length}>
+          {dl ? <RefreshCw size={13} className="animate-spin" /> : <Download size={13} />} Unduh
+        </button>
+      </div>
+
+      <div className="px-4 py-2 text-xs flex flex-wrap gap-4"
+        style={{ borderBottom: '1px solid var(--c-border)', color: 'var(--c-text2)' }}>
+        <span><b style={{ color: 'var(--c-text)' }}>{fmtN(rk.batang || 0)}</b> batang</span>
+        <span><b style={{ color: 'var(--c-text)' }}>{fmtV(rk.volume_m3 || 0)}</b> m³</span>
+        {(rk.per_jenis || []).map(j => (
+          <span key={j.jenis_produksi} style={{ textTransform: 'capitalize' }}>
+            {j.jenis_produksi}: {fmtN(j.batang)} btg · {fmtV(j.volume_m3)} m³
+          </span>
+        ))}
+      </div>
+
+      <div className="overflow-x-auto" style={{ maxHeight: 320 }}>
+        <table className="tbl">
+          <thead>
+            <tr><th>No.</th><th>Nomor Kayu</th><th>Jenis Kayu</th>
+              <th className="num">Volume (m³)</th><th>Produksi</th><th>No. SKSHHK</th></tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={6} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Memuat…</td></tr>
+            ) : rows.length === 0 ? (
+              <tr><td colSpan={6} className="text-center py-8" style={{ color: 'var(--c-text2)' }}>
+                Tidak ada kayu bulat yang dipakai pada tanggal ini
+              </td></tr>
+            ) : rows.map((r, i) => (
+              <tr key={i}>
+                <td className="num">{i + 1}</td>
+                <td className="font-mono text-xs">{r.nomor_kayu}</td>
+                <td className="text-xs">{r.jenis || '-'}</td>
+                <td className="num font-mono">{fmtV(r.volume_m3)}</td>
+                <td className="text-xs" style={{ textTransform: 'capitalize' }}>{r.jenis_produksi}</td>
+                <td className="font-mono text-xs" style={{ color: 'var(--c-text3)' }}>{r.no_skshhk || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

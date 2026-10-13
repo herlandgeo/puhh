@@ -10,6 +10,7 @@ import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, U
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading } from './kerangka'
+import LaporanPenggunaanKB from './LaporanPenggunaanKB'
 
 export default function TabProduksi() {
   const { tpk } = useTpk()
@@ -59,6 +60,7 @@ export default function TabProduksi() {
       <ProduksiForm jenis={jenis} onSaved={onChanged} />
       <ProduksiList jenis={jenis} refreshKey={refreshKey} onChanged={onChanged}
         rentang={rentang} onRentang={setRentang} />
+      <LaporanPenggunaanKB key={refreshKey} />
     </div>
   )
 }

@@ -1248,7 +1248,204 @@ def rekap():
     })
 
 
-# ─── Penjualan Produk Olahan ─────────────────────────────────────────────────
+# --- Formulir cetak: penggunaan kayu bulat & kayu diterima -------------------
+# ITCI.FRM.IND.01.09.00  Laporan Harian Penggunaan Kayu Bulat  (per tanggal)
+# ITCI.FRM.IND.01.07.00  Daftar Kayu Diterima dan Diperiksa    (per SKSHHK)
+# Tata letak formulirnya ada di services/industri_form_service.py.
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _petugas_ttd(pid):
+    """Satu baris m_petugas untuk blok tanda tangan; id kosong -> None."""
+    if not pid:
+        return None
+    return query("SELECT id, nama, jabatan, no_reg FROM m_petugas WHERE id=%s",
+                 [pid], one=True)
+
+
+def _tanggal_arg(nama="tanggal"):
+    raw = (request.args.get(nama) or "").strip()
+    if not raw:
+        return datetime.date.today()
+    try:
+        return datetime.date.fromisoformat(raw[:10])
+    except ValueError:
+        return None
+
+
+def _baris_penggunaan_kb(tanggal, tpk=None):
+    """Batang yang dipakai produksi pada satu tanggal, urut waktu input.
+
+    Nomor kayu memakai id_barcode aslinya (potongan bucking memakai barcode
+    potongan); bila batangnya sudah tak ada di LHP, id_kayu yang dipakai.
+    """
+    where = "pr.industri_nama = %s AND pr.tanggal = %s"
+    params = [INDUSTRI_NAMA, tanggal]
+    if tpk:
+        where += " AND pr.kode_tpk = %s"
+        params.append(tpk)
+    return query(f"""
+        SELECT COALESCE(bk.id_barcode_potongan, l.id_barcode, b.id_kayu) AS nomor_kayu,
+               b.id_kayu, b.is_bucking,
+               COALESCE(l.jenis, lb.jenis, b.jenis)                     AS jenis,
+               COALESCE(b.kelompok_jenis, l.kelompok_jenis)             AS kelompok_jenis,
+               b.volume_m3::float                                       AS volume_m3,
+               b.no_skshhk, pr.jenis_produksi, pr.tanggal, pr.kode_tpk
+        FROM t_produksi_bahan b
+        JOIN t_produksi pr        ON pr.id = b.produksi_id
+        LEFT JOIN t_lhp_batang l  ON l.id_kayu = b.id_kayu AND b.is_bucking = FALSE
+        LEFT JOIN t_bucking bk    ON bk.id_potongan = b.id_kayu AND b.is_bucking = TRUE
+        LEFT JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
+        WHERE {where}
+        ORDER BY pr.id, b.id
+    """, params) or []
+
+
+@bp_industri.route("/penggunaan-kb", methods=["GET"])
+@industri_required()
+def penggunaan_kb():
+    """Isi laporan harian penggunaan kayu bulat, untuk ditampilkan di layar."""
+    tanggal = _tanggal_arg()
+    if tanggal is None:
+        return jsonify({"error": "Tanggal tidak valid"}), 400
+    rows = _baris_penggunaan_kb(tanggal, _tpk_arg())
+    total_vol = round(sum(r["volume_m3"] or 0 for r in rows), 4)
+    per_jenis = {}
+    for r in rows:
+        k = r.get("jenis_produksi") or "-"
+        d = per_jenis.setdefault(k, {"jenis_produksi": k, "batang": 0,
+                                     "volume_m3": 0.0})
+        d["batang"] += 1
+        d["volume_m3"] = round(d["volume_m3"] + (r["volume_m3"] or 0), 4)
+    return jsonify({
+        "tanggal": str(tanggal),
+        "data": rows,
+        "ringkasan": {"batang": len(rows), "volume_m3": total_vol,
+                      "per_jenis": list(per_jenis.values())},
+    })
+
+
+@bp_industri.route("/penggunaan-kb/download", methods=["GET"])
+@industri_required()
+def penggunaan_kb_download():
+    from services.industri_form_service import buat_penggunaan_kb_xlsx
+
+    tanggal = _tanggal_arg()
+    if tanggal is None:
+        return jsonify({"error": "Tanggal tidak valid"}), 400
+    tpk = _tpk_arg()
+    data = _baris_penggunaan_kb(tanggal, tpk)
+    baris = [{
+        "nomor_kayu": r.get("nomor_kayu"),
+        "jenis": r.get("jenis") or r.get("kelompok_jenis") or "-",
+        # Keterangan menyebut volume dan jenis produksinya supaya satu lembar
+        # ini cukup untuk menelusuri kayu yang terpakai.
+        "keterangan": "%s m3 - %s" % (
+            ("%.4f" % (r.get("volume_m3") or 0)).replace(".", ","),
+            (r.get("jenis_produksi") or "-").capitalize()),
+    } for r in data]
+
+    buf = buat_penggunaan_kb_xlsx(tanggal, baris,
+                                  _petugas_ttd(request.args.get("ttd_id")),
+                                  _nama_tpk(tpk) if tpk else "")
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"Penggunaan_Kayu_Bulat_{tanggal}.xlsx",
+                     mimetype=XLSX_MIME)
+
+
+def _baris_kayu_diterima(no_skshhk):
+    """Batang satu SKSHHK yang masuk industri, beserta ukuran fisiknya."""
+    clause, params = industri_where("p.pembeli")
+    rows = query(f"""
+        SELECT p.id_kayu, p.is_bucking, p.no_skshhk, p.no_dkb, p.tanggal_skshhk,
+               p.pembeli, p.volume_jual::float                           AS volume_m3,
+               COALESCE(bk.id_barcode_potongan, l.id_barcode, p.id_kayu) AS id_barcode,
+               COALESCE(lb.jenis, l.jenis)                               AS jenis,
+               COALESCE(lb.kelompok_jenis, l.kelompok_jenis)             AS kelompok_jenis,
+               COALESCE(bk.panjang_m, l.panjang_m)::float                AS panjang_m,
+               COALESCE(bk.diameter_rata_cm, l.diameter_rata_cm)::float  AS diameter_rata_cm,
+               {_lokasi_bahan("p")}                                      AS lokasi
+        FROM t_penjualan p
+        LEFT JOIN t_lhp_batang l  ON l.id_kayu = p.id_kayu AND p.is_bucking = FALSE
+        LEFT JOIN t_bucking bk    ON bk.id_potongan = p.id_kayu AND p.is_bucking = TRUE
+        LEFT JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
+        WHERE p.no_skshhk = %s AND {clause}
+        ORDER BY p.id
+    """, [no_skshhk] + params) or []
+    for r in rows:
+        enrich_row(r)
+    return rows
+
+
+@bp_industri.route("/kayu-diterima", methods=["GET"])
+@industri_required()
+def kayu_diterima():
+    """Daftar kayu diterima & diperiksa satu SKSHHK, untuk tampilan layar."""
+    no_skshhk = (request.args.get("no_skshhk") or "").strip()
+    if not no_skshhk:
+        return jsonify({"error": "no_skshhk wajib diisi"}), 400
+    rows = _baris_kayu_diterima(no_skshhk)
+    if not rows:
+        return jsonify({"error": "SKSHHK tidak ditemukan"}), 404
+    info = rows[0]
+    return jsonify({
+        "header": {
+            "no_skshhk": info["no_skshhk"], "no_dkb": info.get("no_dkb"),
+            "tanggal_skshhk": info.get("tanggal_skshhk"),
+            "pengirim": info.get("pembeli"),
+            "lokasi": _nama_tpk(info.get("lokasi")),
+        },
+        "data": rows,
+        "ringkasan": {"batang": len(rows),
+                      "volume_m3": round(sum(r["volume_m3"] or 0 for r in rows), 4)},
+    })
+
+
+@bp_industri.route("/kayu-diterima/download", methods=["GET"])
+@industri_required()
+def kayu_diterima_download():
+    from services.industri_form_service import buat_kayu_diterima_xlsx
+
+    no_skshhk = (request.args.get("no_skshhk") or "").strip()
+    if not no_skshhk:
+        return jsonify({"error": "no_skshhk wajib diisi"}), 400
+    rows = _baris_kayu_diterima(no_skshhk)
+    if not rows:
+        return jsonify({"error": "SKSHHK tidak ditemukan"}), 404
+
+    pertama = rows[0]
+    info = {
+        "no_skshhk":      pertama["no_skshhk"],
+        "tanggal_skshhk": pertama.get("tanggal_skshhk"),
+        # Lokasi pemeriksaan boleh ditimpa pengguna; bawaannya TPK tempat kayunya.
+        "lokasi":         (request.args.get("lokasi") or "").strip()
+                          or _nama_tpk(pertama.get("lokasi")),
+        "nomor_ba":       (request.args.get("nomor_ba") or "").strip(),
+        "tanggal_ba":     (request.args.get("tanggal_ba") or "").strip()
+                          or pertama.get("tanggal_skshhk"),
+        "pengirim":       (request.args.get("pengirim") or "").strip() or INDUSTRI_NAMA,
+    }
+    baris = [{
+        "jenis":            r.get("jenis") or "-",
+        "kelompok_jenis":   r.get("kelompok_jenis") or "-",
+        "id_barcode":       r.get("id_barcode"),
+        "panjang_m":        r.get("panjang_m"),
+        "diameter_rata_cm": r.get("diameter_rata_cm"),
+        "volume_m3":        r.get("volume_m3"),
+        "keterangan":       r.get("sortimen") or "",
+    } for r in rows]
+
+    buf = buat_kayu_diterima_xlsx(info, baris,
+                                  _petugas_ttd(request.args.get("ttd_id")),
+                                  (request.args.get("staff") or "").strip() or None)
+    aman = no_skshhk.replace("/", "_").replace("\\", "_")
+    return send_file(io.BytesIO(buf), as_attachment=True,
+                     download_name=f"Daftar_Kayu_Diterima_{aman}.xlsx",
+                     mimetype=XLSX_MIME)
+
+
+# --- Penjualan Produk Olahan ------------------------------------------------
 
 @bp_industri.route("/petugas-list", methods=["GET"])
 @industri_required()

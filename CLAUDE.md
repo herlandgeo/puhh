@@ -368,6 +368,11 @@ Tab: **Ringkasan · Kayu Masuk · Produksi · Penjualan · Rekap · DKDS · LMKB
 
 **Tab Penjualan** (`TabPenjualan`): jual produk olahan → `t_penjualan_olahan`. Endpoint: `GET /pembeli-list` (m_pembeli), `GET/POST /penjualan-olahan`, `DELETE /penjualan-olahan/<id>`, `GET /penjualan-olahan/ringkasan`. POST soft-check stok (produced−sold ≥ qty per jenis+kelompok) tolak oversell; `nilai` dihitung backend.
 
+**Formulir cetak resmi** (`services/industri_form_service.py`, dibangun dari kode — bukan mengisi berkas contoh, supaya data >1 halaman tetap rapi: tiap halaman diulang utuh beserta kop & tanda tangannya):
+- **ITCI.FRM.IND.01.09.00 — Laporan Harian Penggunaan Kayu Bulat** (tab Produksi, `LaporanPenggunaanKB.jsx`): batang yang dipakai produksi pada satu tanggal (dari `t_produksi_bahan` JOIN `t_produksi`). Satu halaman = dua kolom berdampingan (kiri 38 baris, kanan 38 baris, nomor berlanjut). Endpoint `GET /industri/penggunaan-kb[?tanggal=&tpk=]` (JSON) dan `/penggunaan-kb/download[&ttd_id=]`.
+- **ITCI.FRM.IND.01.07.00 — Daftar Kayu Diterima dan Diperiksa** (tab Kayu Masuk, `DaftarKayuDiterima.jsx`): batang satu SKSHHK + ukuran fisik, 45 baris/halaman, baris Jumlah per halaman. Endpoint `GET /industri/kayu-diterima?no_skshhk=` dan `/kayu-diterima/download` (`lokasi`, `nomor_ba`, `tanggal_ba`, `pengirim`, `staff`, `ttd_id` opsional).
+- Logo kop dari `backend/assets/logo_itci.png` (**bukan** `templates/`). Kelompok jenis dicetak panjang (`RC` → `Rimba Campuran`) lewat `nama_kelompok()`. Pratinjau+cetak jalan karena `/api/preview` termasuk prefix yang boleh diakses role `industri`.
+
 **Tab Rekap** (`TabRekap`): `GET /rekap?tahun=&bulan=` → stok bahan baku per kelompok (kayu masuk − dikonsumsi) · stok produk per jenis+kelompok (produced − sold) · produksi & penjualan bulan lalu/bulan ini/s.d bulan ini.
 
 Guard `_guard_industri` di `app.py` mengizinkan semua method di prefix `/api/industri` (POST/DELETE aman).
@@ -435,6 +440,7 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 | Portal Industri (role scoped: summary, kayu masuk, trend, DKB download) | `routes/industri.py`, `utils/industri.py`, `app.py` `_guard_industri` | `pages/IndustriPortal.jsx` |
 | Portal Industri — Tab Produksi flow baru (bahan baku input ID batang habis-sekali-pakai, multi set ukuran, rendemen on-read) | `routes/industri.py` `/bahan-baku/resolve`, `/produksi*`, migration 0013 | `IndustriPortal.jsx` `TabProduksi` |
 | Portal Industri — Tab Penjualan produk olahan + Tab Rekap (stok bahan baku/produk, produksi & jual per periode) | `routes/industri.py` `/penjualan-olahan*`, `/rekap`, `/pembeli-list`, migration 0013 | `IndustriPortal.jsx` `TabPenjualan`, `TabRekap` |
+| Portal Industri — formulir cetak ITCI.FRM.IND.01.09.00 (Laporan Harian Penggunaan Kayu Bulat) & 01.07.00 (Daftar Kayu Diterima dan Diperiksa) | `services/industri_form_service.py`, `routes/industri.py` `/penggunaan-kb*`, `/kayu-diterima*` | `industri/LaporanPenggunaanKB.jsx`, `industri/DaftarKayuDiterima.jsx` |
 | Tarif PSDH/DR per jenis × sortimen × tahun (master + UI, DR IDR/USD per tahun, fallback dict + fail-loud KI) | `routes/master.py` `/tarif-psdh*`, `routes/laporan.py` `list_psdh`, migration 0014 | `MasterPage.jsx` `TabTarif` |
 
 ### 🔧 Perlu Dikembangkan Lebih Lanjut

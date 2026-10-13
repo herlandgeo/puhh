@@ -5,14 +5,16 @@
 import { useState, useEffect } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { Package, FileSpreadsheet, Download, RefreshCw, X, ArrowRightLeft } from 'lucide-react'
+import { Package, FileSpreadsheet, Download, RefreshCw, X, ArrowRightLeft, ClipboardCheck } from 'lucide-react'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, Loading } from './kerangka'
+import DaftarKayuDiterima from './DaftarKayuDiterima'
 
 export default function TabKayuMasuk() {
   const { tpk, daftar } = useTpk()
   const [d, setD] = useState(null)
   const [pindahSk, setPindahSk] = useState(null)   // no. SKSHHK yang akan dipindah
+  const [daftarSk, setDaftarSk] = useState(null)   // no. SKSHHK yang daftar terimanya dibuka
   const [refresh, setRefresh] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -90,6 +92,10 @@ export default function TabKayuMasuk() {
                     title="Pindahkan seluruh batang SKSHHK ini ke TPK lain">
                     <ArrowRightLeft size={13} />
                   </button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => setDaftarSk(r.no_skshhk)}
+                    title="Daftar Kayu Diterima dan Diperiksa (ITCI.FRM.IND.01.07.00)">
+                    <ClipboardCheck size={13} />
+                  </button>
                   <button className="btn btn-secondary btn-sm" disabled={dl === r.no_skshhk}
                     onClick={() => download(r.no_skshhk)}>
                     {dl === r.no_skshhk
@@ -110,6 +116,7 @@ export default function TabKayuMasuk() {
         </div>
       )}
     </div>
+    <DaftarKayuDiterima noSkshhk={daftarSk} onClose={() => setDaftarSk(null)} />
     <RiwayatMutasiBahan refresh={refresh} />
     </div>
   )
