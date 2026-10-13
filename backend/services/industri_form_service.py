@@ -78,25 +78,16 @@ def _sel(ws, baris, kol, nilai=None, *, tebal=False, font="DIN Light", ukuran=11
 
 
 def _kotak(ws, r1, k1, r2, k2):
-    """Garis TEPI saja pada rentang sel, seperti formulir aslinya.
+    """Garis kotak pada rentang sel. WAJIB dipanggil SETELAH _gabung.
 
-    Dipakai juga untuk sel yang digabung: garis dipasang pada tiap sel di
-    tepinya, bukan hanya sel kiri-atas, supaya sisi kanan dan bawah tetap
-    tercetak setelah penggabungan.
+    `merge_cells` mengganti sel selain kiri-atas dengan sel kosong tanpa gaya,
+    jadi garis yang dipasang sebelum penggabungan ikut hilang. Garis dipasang
+    penuh pada tiap sel karena Excel dan penampil pratinjau berbeda cara
+    membaca tepi sel yang digabung; sisi dalamnya tertutup penggabungan.
     """
     for r in range(r1, r2 + 1):
         for k in range(k1, k2 + 1):
-            sisi = {}
-            if k == k1:
-                sisi["left"] = _thin
-            if k == k2:
-                sisi["right"] = _thin
-            if r == r1:
-                sisi["top"] = _thin
-            if r == r2:
-                sisi["bottom"] = _thin
-            if sisi:
-                ws.cell(row=r, column=k).border = Border(**sisi)
+            ws.cell(row=r, column=k).border = _BOX
 
 
 def _gabung(ws, r1, k1, r2, k2):
