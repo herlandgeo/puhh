@@ -8,9 +8,10 @@
 import { useEffect, useState } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { ClipboardList, Download, RefreshCw } from 'lucide-react'
+import { ClipboardList, Download, RefreshCw, Save } from 'lucide-react'
 import TombolPratinjau from '../../components/TombolPratinjau'
-import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
+// angka di kartu ini mengikuti formulir cetaknya: volume 2 desimal
+import { fmtVol as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, pTpk } from './kerangka'
 
 export default function LaporanPenggunaanKB() {
@@ -22,6 +23,7 @@ export default function LaporanPenggunaanKB() {
   const [d, setD] = useState(null)
   const [loading, setLoading] = useState(false)
   const [dl, setDl] = useState(false)
+  const [simpan, setSimpan] = useState(false)
 
   useEffect(() => {
     api.get('/industri/petugas-list').then(r => setPetugas(r.data || [])).catch(() => {})
@@ -31,7 +33,12 @@ export default function LaporanPenggunaanKB() {
     if (!tanggal) return
     setLoading(true)
     api.get('/industri/penggunaan-kb', { params: pTpk(tpk, { tanggal }) })
-      .then(r => setD(r.data))
+      .then(r => {
+        setD(r.data)
+        // penanda tangan yang pernah disimpan untuk tanggal ini
+        const k = r.data?.dokumen
+        if (k?.ttd_id) setTtdId(String(k.ttd_id))
+      })
       .catch(() => toast.error('Gagal memuat penggunaan kayu bulat'))
       .finally(() => setLoading(false))
   }, [tanggal, tpk])
@@ -42,6 +49,17 @@ export default function LaporanPenggunaanKB() {
     if (tpk) p.set('tpk', tpk)
     if (ttdId) p.set('ttd_id', ttdId)
     return `/api/industri/penggunaan-kb/download?${p}`
+  }
+
+  // Penanda tangan disimpan per tanggal, jadi tak perlu dipilih ulang tiap
+  // laporan tanggal yang sama dicetak.
+  const simpanKet = async () => {
+    setSimpan(true)
+    try {
+      await api.post('/industri/penggunaan-kb',
+        { tanggal, tpk: tpk || null, ttd_id: ttdId || null })
+      toast.success('Keterangan laporan disimpan')
+    } catch { /* toast dari api.js */ } finally { setSimpan(false) }
   }
 
   const unduh = async () => {
@@ -90,6 +108,9 @@ export default function LaporanPenggunaanKB() {
             ))}
           </select>
         </div>
+        <button className="btn btn-secondary btn-sm" onClick={simpanKet} disabled={simpan}>
+          {simpan ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />} Simpan
+        </button>
         <TombolPratinjau target={urlUnduh} judul="Pratinjau & cetak laporan harian" />
         <button className="btn btn-primary btn-sm" onClick={unduh} disabled={dl || !rows.length}>
           {dl ? <RefreshCw size={13} className="animate-spin" /> : <Download size={13} />} Unduh
@@ -110,7 +131,7 @@ export default function LaporanPenggunaanKB() {
       <div className="overflow-x-auto" style={{ maxHeight: 320 }}>
         <table className="tbl">
           <thead>
-            <tr><th>No.</th><th>Nomor Kayu</th><th>Jenis Kayu</th>
+            <tr><th>No.</th><th>ID Batang</th><th>Jenis Kayu</th>
               <th className="num">Volume (m³)</th><th>Produksi</th><th>No. SKSHHK</th></tr>
           </thead>
           <tbody>
@@ -123,7 +144,12 @@ export default function LaporanPenggunaanKB() {
             ) : rows.map((r, i) => (
               <tr key={i}>
                 <td className="num">{i + 1}</td>
-                <td className="font-mono text-xs">{r.nomor_kayu}</td>
+                <td className="font-mono text-xs">
+                  {r.nomor_kayu || r.no_pohon}
+                  {r.id_barcode && (
+                    <div style={{ color: 'var(--c-text3)' }}>{r.id_barcode}</div>
+                  )}
+                </td>
                 <td className="text-xs">{r.jenis || '-'}</td>
                 <td className="num font-mono">{fmtV(r.volume_m3)}</td>
                 <td className="text-xs" style={{ textTransform: 'capitalize' }}>{r.jenis_produksi}</td>

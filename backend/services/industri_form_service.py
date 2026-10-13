@@ -148,7 +148,6 @@ def _halaman(jumlah_baris, per_halaman):
 # ════════════════════════════════════════════════════════════════════════
 _P_LEBAR = {"A": 2.14, "B": 6.43, "C": 15.0, "D": 19.0, "E": 21.57, "F": 2.71,
             "G": 2.14, "H": 6.43, "I": 15.0, "J": 19.0, "K": 21.57, "L": 2.71}
-_P_BARIS_BLOK = 54          # tinggi satu halaman dalam baris
 _P_BARIS_DATA = 38          # baris data per kolom
 _P_PER_HALAMAN = _P_BARIS_DATA * 2
 
@@ -158,6 +157,10 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
     tanggal : date/str yang dilaporkan
     rows    : list dict - nomor_kayu, jenis, keterangan
     ganis   : dict m_petugas (nama, no_reg) penanda tangan, boleh None
+
+    Tabelnya sepanjang datanya: isi dibagi rata ke kolom kiri dan kanan, tanpa
+    baris kosong di bawahnya. Lebih dari 76 baris baru pindah halaman, dan tiap
+    halaman punya kop, tanggal, serta blok tanda tangan sendiri.
     """
     wb = Workbook()
     ws = wb.active
@@ -170,13 +173,27 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
 
     total = len(rows)
     halaman = _halaman(total, _P_PER_HALAMAN)
+    # baris per kolom: dibagi rata dua kolom, dibatasi kapasitas satu halaman
+    if total <= 0:
+        per_kolom = 1
+    elif halaman > 1:
+        per_kolom = _P_BARIS_DATA
+    else:
+        per_kolom = max(1, -(-total // 2))
+    per_halaman = per_kolom * 2
+    # tinggi satu halaman: 8 baris kop + tabel + 8 baris blok tanda tangan
+    blok = 8 + per_kolom + 8
 
+    baris_akhir = 0
     for h in range(halaman):
-        o = h * _P_BARIS_BLOK                       # offset baris halaman ini
+        o = h * blok                                # offset baris halaman ini
         _sel(ws, o + 1, 11, "ITCI.FRM.IND.01.09.00", rata="right")
-        # logo dibatasi setinggi empat baris kop (±80 px) supaya tidak
-        # menutupi judul di baris 5
-        _logo(ws, "B1" if h == 0 else "B%d" % (o + 1), 196, 76, geser_y=4)
+        _logo(ws, "B%d" % (o + 1), 196, 76, geser_y=4)
+
+        tabel_awal = o + 9
+        tabel_akhir = tabel_awal + per_kolom - 1
+        ttd_jabatan = tabel_akhir + 2
+        ttd_nama = tabel_akhir + 7
 
         # dua kolom berdampingan: kiri mulai kolom B, kanan mulai kolom H
         for pangkal in (2, 8):
@@ -192,18 +209,19 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
                 _sel(ws, o + 8, pangkal + ki, teks, tebal=True, font="DIN",
                      rata="center", garis=True)
 
-            _sel(ws, o + 48, pangkal + 3, "GANISPH PKB", tebal=True, font="DIN",
-                 rata="center")
-            _sel(ws, o + 53, pangkal + 3, nama_ganis, rata="center",
+            _sel(ws, ttd_jabatan, pangkal + 3, "GANISPH PKB", tebal=True,
+                 font="DIN", rata="center")
+            _sel(ws, ttd_nama, pangkal + 3, nama_ganis, rata="center",
                  garis_bawah="single")
-            _sel(ws, o + 54, pangkal + 3, "No. Reg. %s" % no_reg, rata="center")
+            _sel(ws, ttd_nama + 1, pangkal + 3, "No. Reg. %s" % no_reg,
+                 rata="center")
 
-        # isi baris: kiri dulu sampai penuh, lalu kanan
-        awal = h * _P_PER_HALAMAN
-        for i in range(_P_PER_HALAMAN):
-            kiri = i < _P_BARIS_DATA
+        # isi baris: kolom kiri dulu sampai penuh, lalu kolom kanan
+        awal = h * per_halaman
+        for i in range(per_halaman):
+            kiri = i < per_kolom
             pangkal = 2 if kiri else 8
-            baris = o + 9 + (i if kiri else i - _P_BARIS_DATA)
+            baris = tabel_awal + (i if kiri else i - per_kolom)
             ws.row_dimensions[baris].height = 22.15
             idx = awal + i
             r = rows[idx] if idx < total else None
@@ -216,10 +234,11 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
             _sel(ws, baris, pangkal + 3, (r or {}).get("keterangan"), rata="left",
                  garis=True)
 
+        baris_akhir = ttd_nama + 1
         if h + 1 < halaman:
-            ws.row_breaks.append(Break(id=o + _P_BARIS_BLOK))
+            ws.row_breaks.append(Break(id=o + blok))
 
-    ws.print_area = "A1:L%d" % (halaman * _P_BARIS_BLOK)
+    ws.print_area = "A1:L%d" % baris_akhir
     ws.page_setup.orientation = "portrait"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)

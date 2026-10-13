@@ -1286,12 +1286,15 @@ def _baris_penggunaan_kb(tanggal, tpk=None):
         where += " AND pr.kode_tpk = %s"
         params.append(tpk)
     return query(f"""
-        SELECT COALESCE(bk.id_barcode_potongan, l.id_barcode, b.id_kayu) AS nomor_kayu,
+        SELECT b.id_kayu                                                 AS nomor_kayu,
+               COALESCE(bk.id_barcode_potongan, l.id_barcode)            AS id_barcode,
+               COALESCE(l.no_pohon, lb.no_pohon)                         AS no_pohon,
                b.id_kayu, b.is_bucking,
                COALESCE(l.jenis, lb.jenis, b.jenis)                     AS jenis,
                COALESCE(b.kelompok_jenis, l.kelompok_jenis)             AS kelompok_jenis,
                b.volume_m3::float                                       AS volume_m3,
-               b.no_skshhk, pr.jenis_produksi, pr.tanggal, pr.kode_tpk
+               b.no_skshhk, pr.jenis_produksi, pr.tanggal::text AS tanggal,
+               pr.kode_tpk
         FROM t_produksi_bahan b
         JOIN t_produksi pr        ON pr.id = b.produksi_id
         LEFT JOIN t_lhp_batang l  ON l.id_kayu = b.id_kayu AND b.is_bucking = FALSE
@@ -1300,6 +1303,17 @@ def _baris_penggunaan_kb(tanggal, tpk=None):
         WHERE {where}
         ORDER BY pr.id, b.id
     """, params) or []
+
+
+def _ket_penggunaan_kb(tanggal, tpk):
+    """Keterangan dokumen laporan harian satu tanggal (+TPK), atau None."""
+    return query("""SELECT d.*, d.tanggal::text AS tanggal, p.nama AS ttd_nama,
+                           p.no_reg AS ttd_no_reg
+                      FROM t_penggunaan_kb_dok d
+                      LEFT JOIN m_petugas p ON p.id = d.ttd_id
+                     WHERE d.industri_nama = %s AND d.tanggal = %s
+                       AND d.kode_tpk = %s""",
+                 [INDUSTRI_NAMA, tanggal, tpk or ""], one=True)
 
 
 @bp_industri.route("/penggunaan-kb", methods=["GET"])
@@ -1321,9 +1335,37 @@ def penggunaan_kb():
     return jsonify({
         "tanggal": str(tanggal),
         "data": rows,
+        # keterangan dokumen yang pernah disimpan; kosong = belum pernah diisi
+        "dokumen": _ket_penggunaan_kb(tanggal, _tpk_arg()),
         "ringkasan": {"batang": len(rows), "volume_m3": total_vol,
                       "per_jenis": list(per_jenis.values())},
     })
+
+
+@bp_industri.route("/penggunaan-kb", methods=["POST"])
+@industri_required()
+def penggunaan_kb_simpan():
+    """Simpan atau ubah keterangan dokumen laporan harian (penanda tangan,
+    catatan) untuk satu tanggal, supaya tak dipilih ulang tiap kali dicetak."""
+    d = request.get_json(silent=True) or {}
+    raw = (d.get("tanggal") or "").strip()
+    try:
+        tanggal = datetime.date.fromisoformat(raw[:10]) if raw else datetime.date.today()
+    except ValueError:
+        return jsonify({"error": "Tanggal tidak valid"}), 400
+    tpk = _tpk_pilih(d.get("tpk")) or ""
+
+    execute("""
+        INSERT INTO t_penggunaan_kb_dok
+            (industri_nama, tanggal, kode_tpk, ttd_id, catatan, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s)
+        ON CONFLICT (industri_nama, tanggal, kode_tpk) DO UPDATE SET
+            ttd_id = EXCLUDED.ttd_id, catatan = EXCLUDED.catatan,
+            updated_at = NOW()
+    """, [INDUSTRI_NAMA, tanggal, tpk, _int(d.get("ttd_id")),
+          (d.get("catatan") or "").strip() or None,
+          (get_current_user() or {}).get("id")])
+    return jsonify({"ok": True, "dokumen": _ket_penggunaan_kb(tanggal, tpk)})
 
 
 @bp_industri.route("/penggunaan-kb/download", methods=["GET"])
@@ -1337,34 +1379,45 @@ def penggunaan_kb_download():
     tpk = _tpk_arg()
     data = _baris_penggunaan_kb(tanggal, tpk)
     baris = [{
-        "nomor_kayu": r.get("nomor_kayu"),
+        # Nomor kayu = ID batang; pohon tanpa ID batang dicatat nomor pohonnya.
+        "nomor_kayu": r.get("nomor_kayu") or r.get("no_pohon"),
         "jenis": r.get("jenis") or r.get("kelompok_jenis") or "-",
         # Keterangan menyebut volume dan jenis produksinya supaya satu lembar
         # ini cukup untuk menelusuri kayu yang terpakai.
         "keterangan": "%s m3 - %s" % (
-            ("%.4f" % (r.get("volume_m3") or 0)).replace(".", ","),
+            ("%.2f" % (r.get("volume_m3") or 0)).replace(".", ","),
             (r.get("jenis_produksi") or "-").capitalize()),
     } for r in data]
 
-    buf = buat_penggunaan_kb_xlsx(tanggal, baris,
-                                  _petugas_ttd(request.args.get("ttd_id")),
+    # penanda tangan: parameter di URL → yang tersimpan untuk tanggal itu
+    simpan = _ket_penggunaan_kb(tanggal, tpk) or {}
+    ganis = _petugas_ttd(request.args.get("ttd_id") or simpan.get("ttd_id"))
+    buf = buat_penggunaan_kb_xlsx(tanggal, baris, ganis,
                                   _nama_tpk(tpk) if tpk else "")
     return send_file(io.BytesIO(buf), as_attachment=True,
                      download_name=f"Penggunaan_Kayu_Bulat_{tanggal}.xlsx",
                      mimetype=XLSX_MIME)
 
 
+def _ket_kayu(teks):
+    """Keterangan kondisi batang untuk dicetak; nilai sampah dibuang."""
+    t = (teks or "").strip()
+    return "" if t.upper() in ("", "#N/A", "-", "NULL") else t
+
+
 def _baris_kayu_diterima(no_skshhk):
     """Batang satu SKSHHK yang masuk industri, beserta ukuran fisiknya."""
     clause, params = industri_where("p.pembeli")
     rows = query(f"""
-        SELECT p.id_kayu, p.is_bucking, p.no_skshhk, p.no_dkb, p.tanggal_skshhk,
+        SELECT p.id_kayu, p.is_bucking, p.no_skshhk, p.no_dkb,
+               p.tanggal_skshhk::text                                    AS tanggal_skshhk,
                p.pembeli, p.volume_jual::float                           AS volume_m3,
                COALESCE(bk.id_barcode_potongan, l.id_barcode, p.id_kayu) AS id_barcode,
                COALESCE(lb.jenis, l.jenis)                               AS jenis,
                COALESCE(lb.kelompok_jenis, l.kelompok_jenis)             AS kelompok_jenis,
                COALESCE(bk.panjang_m, l.panjang_m)::float                AS panjang_m,
                COALESCE(bk.diameter_rata_cm, l.diameter_rata_cm)::float  AS diameter_rata_cm,
+               COALESCE(bk.keterangan, l.keterangan, lb.keterangan)       AS ket_kayu,
                {_lokasi_bahan("p")}                                      AS lokasi
         FROM t_penjualan p
         LEFT JOIN t_lhp_batang l  ON l.id_kayu = p.id_kayu AND p.is_bucking = FALSE
@@ -1380,7 +1433,10 @@ def _baris_kayu_diterima(no_skshhk):
 
 def _ket_daftar_terima(no_skshhk):
     """Keterangan dokumen yang pernah disimpan untuk satu SKSHHK, atau None."""
-    return query("""SELECT d.*, ps.nama AS staff_nama_master, ps.jabatan AS staff_jabatan_master,
+    # tanggal dikirim sebagai teks ISO (YYYY-MM-DD); kalau dibiarkan objek
+    # tanggal, jsonify menulisnya gaya RFC dan isian tanggal di layar kosong
+    return query("""SELECT d.*, d.tanggal::text AS tanggal,
+                           ps.nama AS staff_nama_master, ps.jabatan AS staff_jabatan_master,
                            ps.no_reg AS staff_no_reg, pt.nama AS ttd_nama
                       FROM t_daftar_kayu_terima d
                       LEFT JOIN m_petugas ps ON ps.id = d.staff_id
@@ -1510,7 +1566,10 @@ def kayu_diterima_download():
         "panjang_m":        r.get("panjang_m"),
         "diameter_rata_cm": r.get("diameter_rata_cm"),
         "volume_m3":        r.get("volume_m3"),
-        "keterangan":       r.get("sortimen") or "",
+        # Kolom Keterangan formulir = kondisi kayunya (mis. "BAIK : 0",
+        # "Growong : 8") sebagaimana dicatat di LHP; "#N/A" dari impor lama
+        # tidak ikut dicetak.
+        "keterangan":       _ket_kayu(r.get("ket_kayu")),
     } for r in rows]
 
     # Penanda tangan kiri: dipilih dari master petugas (staff_id) atau diketik
