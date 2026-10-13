@@ -24,10 +24,16 @@ fn wait_for_port(port: u16, timeout_secs: u64) -> bool {
 fn bersihkan_sidecar_lama() {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let _ = std::process::Command::new("taskkill")
-        .args(["/F", "/T", "/IM", "sipuhh-backend-x86_64-pc-windows-msvc.exe"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
+    // Dua nama: "sipuhh-backend.exe" dipakai aplikasi terpasang (Tauri
+    // membuang akhiran target saat menyalin), nama panjang dipakai saat
+    // pengembangan. Keduanya dibersihkan supaya tidak ada sisa yang mengunci
+    // port 5000 maupun berkas programnya.
+    for nama in ["sipuhh-backend.exe", "sipuhh-backend-x86_64-pc-windows-msvc.exe"] {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/T", "/IM", nama])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
 }
 
 #[cfg(all(desktop, not(target_os = "windows")))]
@@ -54,10 +60,14 @@ pub fn run() {
             // ulang minta End Task manual. Dibersihkan dulu di sini.
             bersihkan_sidecar_lama();
 
+            // PID jendela ini dikirim ke sidecar: kalau jendelanya mati paksa
+            // (End Task, crash), sidecar ikut berhenti sendiri dan tidak lagi
+            // mengunci berkas programnya saat pemasangan ulang.
             let (_rx, child) = app
                 .shell()
                 .sidecar("sipuhh-backend")
                 .expect("sipuhh-backend sidecar tidak ditemukan")
+                .env("SIPUHH_PARENT_PID", std::process::id().to_string())
                 .spawn()
                 .expect("Gagal menjalankan sipuhh-backend");
 

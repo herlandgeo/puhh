@@ -63,7 +63,45 @@ if _port_in_use(PORT):
 
 from app import app
 
+
+def _ikut_mati_dengan_induk():
+    """Berhenti sendiri begitu jendela PUHH (proses induk) tidak ada lagi.
+
+    Jendela yang ditutup paksa atau aplikasi yang crash meninggalkan sidecar
+    hidup; berkasnya lalu terkunci sehingga pemasangan ulang meminta pengguna
+    End Task sendiri. Pengawas ini menutup kemungkinan itu dari sisi sidecar,
+    melengkapi taskkill di installer dan di lib.rs.
+
+    PID induk dikirim Tauri lewat SIPUHH_PARENT_PID. Menebak lewat rantai
+    proses tidak bisa diandalkan: PyInstaller onefile menjalankan dua proses
+    bernama sama, sehingga induk langsungnya adalah bootloader-nya sendiri.
+    """
+    pid = (os.environ.get('SIPUHH_PARENT_PID') or '').strip()
+    if not pid.isdigit():
+        return
+    pid = int(pid)
+
+    def awasi():
+        import ctypes
+        SYNCHRONIZE = 0x0010_0000
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(SYNCHRONIZE, False, pid)
+        if not h:
+            os._exit(0)          # induknya sudah tidak ada
+        k32.WaitForSingleObject(h, 0xFFFFFFFF)
+        os._exit(0)
+
+    if os.name != 'nt':
+        return
+    import threading
+    threading.Thread(target=awasi, daemon=True).start()
+    # dilaporkan di /api/health supaya bisa dipastikan pengawasnya hidup
+    os.environ['SIPUHH_INDUK_DIAWASI'] = str(pid)
+
+
 if __name__ == '__main__':
+    if getattr(sys, 'frozen', False):
+        _ikut_mati_dengan_induk()
     app.run(
         host='127.0.0.1',
         port=PORT,

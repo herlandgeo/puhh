@@ -69,6 +69,10 @@ cd frontend && npm run tauri build
 #         frontend/src-tauri/target/release/bundle/msi/PUHH_2.0.0_x64_en-US.msi
 ```
 
+> **Nama proses sidecar saat terpasang = `sipuhh-backend.exe`** (Tauri membuang akhiran target: `/oname=sipuhh-backend.exe` di `installer.nsi`). Nama panjang `sipuhh-backend-x86_64-pc-windows-msvc.exe` hanya ada di `binaries/`. `installer.nsh`, `wix/tutup-aplikasi.wxs`, dan `bersihkan_sidecar_lama()` di `lib.rs` harus menyasar **kedua** nama — kalau hanya nama panjang, `taskkill` tak pernah kena dan pemasangan ulang minta End Task manual.
+>
+> Lapis kedua: `lib.rs` mengirim `SIPUHH_PARENT_PID` ke sidecar; `run_server.py` `_ikut_mati_dengan_induk()` menunggu PID itu dengan `WaitForSingleObject` lalu `os._exit(0)`. Jadi jendela yang di-End Task/crash tidak meninggalkan sidecar yatim. Cek lewat `/api/health` → `induk_diawasi` (PID yang sedang diawasi; `null` di server Docker).
+
 **Kenapa:** `frontend/dist/` di-bundle **di dalam** sidecar PyInstaller (bukan dibaca dari filesystem). `run_server.py` set `SIPUHH_DIST` ke `sys._MEIPASS/frontend_dist` saat berjalan sebagai bundle. Tauri window navigate ke `http://127.0.0.1:5000` setelah Flask siap (lihat `src-tauri/src/lib.rs`).
 
 #### Regenerasi Icon

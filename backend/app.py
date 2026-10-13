@@ -193,7 +193,12 @@ def health_check():
     from database import query
     try:
         r = query("SELECT 1 AS ok, NOW() AS ts, COUNT(*) AS batang FROM t_lhp_batang", one=True)
-        return jsonify({"status":"ok","db":"connected","batang":r["batang"],"ts":str(r["ts"])}), 200
+        # induk_diawasi: PID jendela PUHH yang diikuti sidecar (lihat
+        # run_server.py). Berguna untuk memastikan sidecar benar-benar akan
+        # ikut berhenti saat aplikasinya ditutup.
+        return jsonify({"status":"ok","db":"connected","batang":r["batang"],
+                        "ts":str(r["ts"]),
+                        "induk_diawasi": os.environ.get("SIPUHH_INDUK_DIAWASI")}), 200
     except Exception as e:
         return jsonify({"status":"error","db":str(e)}), 503
 
