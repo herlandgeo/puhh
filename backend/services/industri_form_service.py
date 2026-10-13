@@ -158,9 +158,10 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
     rows    : list dict - nomor_kayu, jenis, keterangan
     ganis   : dict m_petugas (nama, no_reg) penanda tangan, boleh None
 
-    Tabelnya sepanjang datanya: isi dibagi rata ke kolom kiri dan kanan, tanpa
-    baris kosong di bawahnya. Lebih dari 76 baris baru pindah halaman, dan tiap
-    halaman punya kop, tanggal, serta blok tanda tangan sendiri.
+    Tabelnya sepanjang datanya: satu tabel saja selama isinya masih muat (≤38
+    baris), baru dipecah jadi dua kolom berdampingan bila lebih panjang, dan
+    lebih dari 76 baris pindah halaman. Tiap halaman punya kop, tanggal, serta
+    blok tanda tangannya sendiri.
     """
     wb = Workbook()
     ws = wb.active
@@ -173,21 +174,26 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
 
     total = len(rows)
     halaman = _halaman(total, _P_PER_HALAMAN)
-    # baris per kolom: dibagi rata dua kolom, dibatasi kapasitas satu halaman
+    # Satu tabel saja selama datanya muat; kolom kanan baru dipakai kalau
+    # tidak cukup, supaya lembar yang isinya sedikit tidak separuh kosong.
+    dua_kolom = total > _P_BARIS_DATA
     if total <= 0:
         per_kolom = 1
-    elif halaman > 1:
-        per_kolom = _P_BARIS_DATA
+    elif not dua_kolom:
+        per_kolom = total
     else:
-        per_kolom = max(1, -(-total // 2))
-    per_halaman = per_kolom * 2
+        per_kolom = _P_BARIS_DATA
+    pangkal_kolom = (2, 8) if dua_kolom else (2,)
+    per_halaman = per_kolom * len(pangkal_kolom)
     # tinggi satu halaman: 8 baris kop + tabel + 8 baris blok tanda tangan
     blok = 8 + per_kolom + 8
 
     baris_akhir = 0
     for h in range(halaman):
         o = h * blok                                # offset baris halaman ini
-        _sel(ws, o + 1, 11, "ITCI.FRM.IND.01.09.00", rata="right")
+        # kode formulir di tepi kanan area cetak (ikut lebar tabelnya)
+        _sel(ws, o + 1, 11 if dua_kolom else 5, "ITCI.FRM.IND.01.09.00",
+             rata="right")
         _logo(ws, "B%d" % (o + 1), 196, 76, geser_y=4)
 
         tabel_awal = o + 9
@@ -195,8 +201,8 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
         ttd_jabatan = tabel_akhir + 2
         ttd_nama = tabel_akhir + 7
 
-        # dua kolom berdampingan: kiri mulai kolom B, kanan mulai kolom H
-        for pangkal in (2, 8):
+        # kolom kiri mulai di B, kolom kanan (bila dipakai) mulai di H
+        for pangkal in pangkal_kolom:
             judul = "LAPORAN HARIAN PENGGUNAAN KAYU BULAT"
             if judul_tambahan:
                 judul += " - " + judul_tambahan
@@ -221,6 +227,8 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
         for i in range(per_halaman):
             kiri = i < per_kolom
             pangkal = 2 if kiri else 8
+            if not dua_kolom and not kiri:
+                break
             baris = tabel_awal + (i if kiri else i - per_kolom)
             ws.row_dimensions[baris].height = 22.15
             idx = awal + i
@@ -238,7 +246,7 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
         if h + 1 < halaman:
             ws.row_breaks.append(Break(id=o + blok))
 
-    ws.print_area = "A1:L%d" % baris_akhir
+    ws.print_area = "A1:%s%d" % ("L" if dua_kolom else "F", baris_akhir)
     ws.page_setup.orientation = "portrait"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
