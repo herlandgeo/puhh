@@ -238,7 +238,8 @@ _D_BARIS_BLOK = 67          # satu halaman: baris 2..67 + 1 pemisah
 _D_BARIS_DATA = 45          # baris 12..56
 
 
-def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None) -> bytes:
+def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None,
+                            staff_jabatan=None, staff_reg=None) -> bytes:
     """
     info  : dict - no_skshhk, tanggal_skshhk, lokasi, nomor_ba, tanggal_ba, pengirim
     rows  : list dict - jenis, kelompok_jenis, id_barcode, panjang_m,
@@ -253,7 +254,10 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None) -> bytes:
     nama_ganis = (ganis or {}).get("nama") or "Nama GANISPH"
     no_reg = (ganis or {}).get("no_reg") or "....................."
     pengirim = info.get("pengirim") or "CV. / PT ........................"
+    # Penanda tangan kiri: bisa staff lapangan, bisa GANISPH pihak pengirim —
+    # nama, jabatan, dan nomor registrasinya menyesuaikan.
     staff = staff_nama or "Nama"
+    jabatan_staff = staff_jabatan or "Staff Lapangan"
 
     total = len(rows)
     halaman = _halaman(total, _D_BARIS_DATA)
@@ -405,11 +409,13 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None) -> bytes:
         # ── tanda tangan ─────────────────────────────────────────────
         _sel(ws, o + 60, 6, pengirim, tebal=True, rata="center")
         _sel(ws, o + 60, 10, "PT ITCI Kartika Utama", tebal=True, rata="center")
-        _sel(ws, o + 61, 6, "Staff Lapangan", rata="center")
+        _sel(ws, o + 61, 6, jabatan_staff, rata="center")
         _sel(ws, o + 61, 10, "GANISPH PKB", rata="center")
         _sel(ws, o + 66, 6, staff, rata="center", garis_bawah="single")
         _sel(ws, o + 66, 10, nama_ganis, rata="center", garis_bawah="single")
         _sel(ws, o + 67, 10, "No. Reg. %s" % no_reg, rata="center")
+        if staff_reg:
+            _sel(ws, o + 67, 6, "No. Reg. %s" % staff_reg, rata="center")
 
         if h + 1 < halaman:
             ws.row_breaks.append(Break(id=o + _D_BARIS_BLOK))

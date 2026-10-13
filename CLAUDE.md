@@ -170,6 +170,8 @@ alembic current
 | 0012 | Tabel `t_produksi_olahan` (produksi kayu olahan Portal Industri — legacy) |
 | 0013 | `t_produksi` + `t_produksi_bahan` + `t_produksi_hasil` + `t_penjualan_olahan` (produksi flow header/detail + penjualan produk) |
 | 0014 | `m_tarif_psdh_dr` (tarif PSDH/DR per jenis × sortimen × tahun) |
+| 0015–0048 | lihat berkasnya di `backend/migrations/versions/` (mis. 0042 laporan harian, 0043 kode TPn, 0046–0047 trigger audit, 0048 indeks relasi) |
+| 0049 | `t_daftar_kayu_terima` (keterangan Daftar Kayu Diterima & Diperiksa per SKSHHK) |
 
 > **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `alembic upgrade head`.
 
@@ -370,7 +372,8 @@ Tab: **Ringkasan · Kayu Masuk · Produksi · Penjualan · Rekap · DKDS · LMKB
 
 **Formulir cetak resmi** (`services/industri_form_service.py`, dibangun dari kode — bukan mengisi berkas contoh, supaya data >1 halaman tetap rapi: tiap halaman diulang utuh beserta kop & tanda tangannya):
 - **ITCI.FRM.IND.01.09.00 — Laporan Harian Penggunaan Kayu Bulat** (tab Produksi, `LaporanPenggunaanKB.jsx`): batang yang dipakai produksi pada satu tanggal (dari `t_produksi_bahan` JOIN `t_produksi`). Satu halaman = dua kolom berdampingan (kiri 38 baris, kanan 38 baris, nomor berlanjut). Endpoint `GET /industri/penggunaan-kb[?tanggal=&tpk=]` (JSON) dan `/penggunaan-kb/download[&ttd_id=]`.
-- **ITCI.FRM.IND.01.07.00 — Daftar Kayu Diterima dan Diperiksa** (tab Kayu Masuk, `DaftarKayuDiterima.jsx`): batang satu SKSHHK + ukuran fisik, 45 baris/halaman, baris Jumlah per halaman. Endpoint `GET /industri/kayu-diterima?no_skshhk=` dan `/kayu-diterima/download` (`lokasi`, `nomor_ba`, `tanggal_ba`, `pengirim`, `staff`, `ttd_id` opsional).
+- **ITCI.FRM.IND.01.07.00 — Daftar Kayu Diterima dan Diperiksa** (tab Kayu Masuk, `DaftarKayuDiterima.jsx`): batang satu SKSHHK + ukuran fisik, 45 baris/halaman, baris Jumlah per halaman. Volume 2 desimal, diameter bulat (angka di layar portal tetap 4 desimal). Endpoint `GET /industri/kayu-diterima?no_skshhk=`, `POST /industri/kayu-diterima` (simpan/ubah keterangan), `GET /kayu-diterima/download`.
+  **Keterangan dokumen disimpan** di `t_daftar_kayu_terima` (migration 0049, `UNIQUE(industri_nama,no_skshhk)` → satu baris per SKSHHK, POST = upsert): nomor & tanggal daftar, lokasi pemeriksaan, pengirim, penanda tangan kiri (`staff_id` dari `m_petugas` **atau** `staff_nama`+`jabatan_staff` diketik sendiri) dan GANISPH (`ttd_id`). Saat mencetak, urutan nilai = parameter di URL → yang tersimpan → bawaan dari data kayunya, jadi cetak tanpa parameter tetap memakai isian terakhir.
 - Logo kop dari `backend/assets/logo_itci.png` (**bukan** `templates/`). Kelompok jenis dicetak panjang (`RC` → `Rimba Campuran`) lewat `nama_kelompok()`. Pratinjau+cetak jalan karena `/api/preview` termasuk prefix yang boleh diakses role `industri`.
 
 **Tab Rekap** (`TabRekap`): `GET /rekap?tahun=&bulan=` → stok bahan baku per kelompok (kayu masuk − dikonsumsi) · stok produk per jenis+kelompok (produced − sold) · produksi & penjualan bulan lalu/bulan ini/s.d bulan ini.

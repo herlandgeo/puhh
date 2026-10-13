@@ -1378,6 +1378,17 @@ def _baris_kayu_diterima(no_skshhk):
     return rows
 
 
+def _ket_daftar_terima(no_skshhk):
+    """Keterangan dokumen yang pernah disimpan untuk satu SKSHHK, atau None."""
+    return query("""SELECT d.*, ps.nama AS staff_nama_master, ps.jabatan AS staff_jabatan_master,
+                           ps.no_reg AS staff_no_reg, pt.nama AS ttd_nama
+                      FROM t_daftar_kayu_terima d
+                      LEFT JOIN m_petugas ps ON ps.id = d.staff_id
+                      LEFT JOIN m_petugas pt ON pt.id = d.ttd_id
+                     WHERE d.industri_nama = %s AND d.no_skshhk = %s""",
+                 [INDUSTRI_NAMA, no_skshhk], one=True)
+
+
 @bp_industri.route("/kayu-diterima", methods=["GET"])
 @industri_required()
 def kayu_diterima():
@@ -1396,10 +1407,61 @@ def kayu_diterima():
             "pengirim": info.get("pembeli"),
             "lokasi": _nama_tpk(info.get("lokasi")),
         },
+        # keterangan dokumen yang pernah disimpan; kosong = belum pernah diisi
+        "dokumen": _ket_daftar_terima(no_skshhk),
         "data": rows,
         "ringkasan": {"batang": len(rows),
                       "volume_m3": round(sum(r["volume_m3"] or 0 for r in rows), 4)},
     })
+
+
+@bp_industri.route("/kayu-diterima", methods=["POST"])
+@industri_required()
+def kayu_diterima_simpan():
+    """Simpan atau ubah keterangan dokumen satu SKSHHK (satu baris per SKSHHK).
+
+    Nilainya dipakai saat formulir dicetak, jadi petugas tak perlu mengetik
+    ulang nomor, tanggal, lokasi, dan penanda tangan tiap kali mencetak.
+    """
+    d = request.get_json(silent=True) or {}
+    no_skshhk = (d.get("no_skshhk") or "").strip()
+    if not no_skshhk:
+        return jsonify({"error": "no_skshhk wajib diisi"}), 400
+    if not _baris_kayu_diterima(no_skshhk):
+        return jsonify({"error": "SKSHHK tidak ditemukan"}), 404
+
+    tanggal = (d.get("tanggal") or "").strip() or None
+    if tanggal:
+        try:
+            tanggal = datetime.date.fromisoformat(tanggal[:10])
+        except ValueError:
+            return jsonify({"error": "Tanggal tidak valid"}), 400
+
+    nilai = [
+        INDUSTRI_NAMA, no_skshhk,
+        (d.get("nomor") or "").strip() or None,
+        tanggal,
+        (d.get("lokasi") or "").strip() or None,
+        (d.get("pengirim") or "").strip() or None,
+        _int(d.get("staff_id")),
+        (d.get("staff_nama") or "").strip() or None,
+        (d.get("jabatan_staff") or "").strip() or None,
+        _int(d.get("ttd_id")),
+        (get_current_user() or {}).get("id"),
+    ]
+    execute("""
+        INSERT INTO t_daftar_kayu_terima
+            (industri_nama, no_skshhk, nomor, tanggal, lokasi, pengirim,
+             staff_id, staff_nama, jabatan_staff, ttd_id, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        ON CONFLICT (industri_nama, no_skshhk) DO UPDATE SET
+            nomor = EXCLUDED.nomor, tanggal = EXCLUDED.tanggal,
+            lokasi = EXCLUDED.lokasi, pengirim = EXCLUDED.pengirim,
+            staff_id = EXCLUDED.staff_id, staff_nama = EXCLUDED.staff_nama,
+            jabatan_staff = EXCLUDED.jabatan_staff, ttd_id = EXCLUDED.ttd_id,
+            updated_at = NOW()
+    """, nilai)
+    return jsonify({"ok": True, "dokumen": _ket_daftar_terima(no_skshhk)})
 
 
 @bp_industri.route("/kayu-diterima/download", methods=["GET"])
@@ -1415,19 +1477,31 @@ def kayu_diterima_download():
         return jsonify({"error": "SKSHHK tidak ditemukan"}), 404
 
     pertama = rows[0]
+    # Urutan nilai: yang dikirim di alamat unduhan → yang pernah disimpan →
+    # bawaan dari data kayunya. Jadi mencetak tanpa parameter pun tetap memakai
+    # keterangan yang sudah disimpan petugas.
+    simpan = _ket_daftar_terima(no_skshhk) or {}
+
+    def _ambil(*nama, bawaan=None):
+        for n in nama:
+            v = (request.args.get(n) or "").strip()
+            if v:
+                return v
+        return bawaan
+
     info = {
         "no_skshhk":      pertama["no_skshhk"],
         "tanggal_skshhk": pertama.get("tanggal_skshhk"),
         # Lokasi pemeriksaan boleh ditimpa pengguna; bawaannya TPK tempat kayunya.
-        "lokasi":         (request.args.get("lokasi") or "").strip()
-                          or _nama_tpk(pertama.get("lokasi")),
+        "lokasi":         _ambil("lokasi", bawaan=simpan.get("lokasi")
+                                 or _nama_tpk(pertama.get("lokasi"))),
         # baris "Nomor : ...  Tanggal : ..." di kop formulir
-        "nomor_ba":       (request.args.get("nomor_ba")
-                           or request.args.get("nomor") or "").strip(),
-        "tanggal_ba":     (request.args.get("tanggal_ba")
-                           or request.args.get("tanggal") or "").strip()
-                          or pertama.get("tanggal_skshhk"),
-        "pengirim":       (request.args.get("pengirim") or "").strip() or INDUSTRI_NAMA,
+        "nomor_ba":       _ambil("nomor_ba", "nomor", bawaan=simpan.get("nomor") or ""),
+        "tanggal_ba":     _ambil("tanggal_ba", "tanggal",
+                                 bawaan=simpan.get("tanggal")
+                                 or pertama.get("tanggal_skshhk")),
+        "pengirim":       _ambil("pengirim", bawaan=simpan.get("pengirim")
+                                 or INDUSTRI_NAMA),
     }
     baris = [{
         "jenis":            r.get("jenis") or "-",
@@ -1439,9 +1513,16 @@ def kayu_diterima_download():
         "keterangan":       r.get("sortimen") or "",
     } for r in rows]
 
-    buf = buat_kayu_diterima_xlsx(info, baris,
-                                  _petugas_ttd(request.args.get("ttd_id")),
-                                  (request.args.get("staff") or "").strip() or None)
+    # Penanda tangan kiri: dipilih dari master petugas (staff_id) atau diketik
+    # sendiri (staff). Jabatannya ikut petugasnya, dan boleh ditimpa.
+    pet_staff = _petugas_ttd(request.args.get("staff_id") or simpan.get("staff_id"))
+    staff_nama = _ambil("staff", bawaan=simpan.get("staff_nama")
+                        or (pet_staff or {}).get("nama"))
+    staff_jabatan = _ambil("jabatan_staff", bawaan=simpan.get("jabatan_staff")
+                           or (pet_staff or {}).get("jabatan"))
+    ganis = _petugas_ttd(request.args.get("ttd_id") or simpan.get("ttd_id"))
+    buf = buat_kayu_diterima_xlsx(info, baris, ganis, staff_nama, staff_jabatan,
+                                  (pet_staff or {}).get("no_reg"))
     aman = no_skshhk.replace("/", "_").replace("\\", "_")
     return send_file(io.BytesIO(buf), as_attachment=True,
                      download_name=f"Daftar_Kayu_Diterima_{aman}.xlsx",

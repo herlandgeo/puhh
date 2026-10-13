@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { ClipboardCheck, Download, RefreshCw, X } from 'lucide-react'
+import { ClipboardCheck, Download, RefreshCw, Save, X } from 'lucide-react'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 
@@ -16,9 +16,11 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
   const [d, setD] = useState(null)
   const [loading, setLoading] = useState(true)
   const [dl, setDl] = useState(false)
+  const [simpan, setSimpan] = useState(false)
   const [petugas, setPetugas] = useState([])
   const [form, setForm] = useState({
-    lokasi: '', nomor_ba: '', tanggal_ba: '', pengirim: '', staff: '', ttd_id: '',
+    lokasi: '', nomor_ba: '', tanggal_ba: '', pengirim: '',
+    staff_id: '', staff: '', jabatan_staff: '', ttd_id: '',
   })
 
   useEffect(() => {
@@ -32,12 +34,19 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
       .then(r => {
         setD(r.data)
         const h = r.data?.header || {}
-        setForm(f => ({
-          ...f,
-          lokasi: h.lokasi || '',
-          pengirim: h.pengirim || '',
-          tanggal_ba: (h.tanggal_skshhk || '').slice(0, 10),
-        }))
+        // yang pernah disimpan menang atas bawaan dari data kayunya
+        const k = r.data?.dokumen || {}
+        setForm({
+          lokasi: k.lokasi || h.lokasi || '',
+          nomor_ba: k.nomor || '',
+          tanggal_ba: (k.tanggal || h.tanggal_skshhk || '').slice(0, 10),
+          pengirim: k.pengirim || h.pengirim || '',
+          staff_id: k.staff_id ? String(k.staff_id) : '',
+          // nama & jabatan ikut master bila petugasnya dipilih dari master
+          staff: k.staff_nama || k.staff_nama_master || '',
+          jabatan_staff: k.jabatan_staff || k.staff_jabatan_master || '',
+          ttd_id: k.ttd_id ? String(k.ttd_id) : '',
+        })
       })
       .catch(() => toast.error('Gagal memuat daftar kayu'))
       .finally(() => setLoading(false))
@@ -49,6 +58,27 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
     return p
   }
   const urlUnduh = () => `/api/industri/kayu-diterima/download?${params()}`
+
+  // Keterangan dokumen disimpan per SKSHHK, jadi tak perlu diketik ulang
+  // tiap kali formulirnya dicetak; membuka daftar yang sama menampilkannya
+  // kembali dan bisa diubah.
+  const simpanKet = async () => {
+    setSimpan(true)
+    try {
+      await api.post('/industri/kayu-diterima', {
+        no_skshhk: noSkshhk,
+        nomor: form.nomor_ba,
+        tanggal: form.tanggal_ba,
+        lokasi: form.lokasi,
+        pengirim: form.pengirim,
+        staff_id: form.staff_id || null,
+        staff_nama: form.staff,
+        jabatan_staff: form.jabatan_staff,
+        ttd_id: form.ttd_id || null,
+      })
+      toast.success('Keterangan dokumen disimpan')
+    } catch { /* toast dari api.js */ } finally { setSimpan(false) }
+  }
 
   const unduh = async () => {
     setDl(true)
@@ -85,6 +115,9 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
               ITCI.FRM.IND.01.07.00 · SKSHHK {noSkshhk}
             </div>
           </div>
+          <button className="btn btn-secondary btn-sm" onClick={simpanKet} disabled={simpan}>
+            {simpan ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />} Simpan
+          </button>
           <TombolPratinjau target={urlUnduh} judul="Pratinjau & cetak daftar kayu" />
           <button className="btn btn-primary btn-sm" onClick={unduh} disabled={dl || !rows.length}>
             {dl ? <RefreshCw size={13} className="animate-spin" /> : <Download size={13} />} Unduh
@@ -111,10 +144,39 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
             <label className="label">Penerima / pengirim (kiri)</label>
             <input className="input" value={form.pengirim} onChange={isi('pengirim')} />
           </div>
+          {/* Penanda tangan kiri: pilih dari master petugas, atau ketik sendiri
+              bila orangnya belum terdaftar. */}
           <div>
-            <label className="label">Nama staff lapangan</label>
+            <label className="label">Penanda tangan kiri (master)</label>
+            <select className="input" value={form.staff_id}
+              onChange={e => {
+                const id = e.target.value
+                const p = petugas.find(x => String(x.id) === id)
+                setForm(f => ({
+                  ...f,
+                  staff_id: id,
+                  staff: p ? p.nama : f.staff,
+                  jabatan_staff: p?.jabatan || f.jabatan_staff,
+                }))
+              }}>
+              <option value="">— ketik sendiri —</option>
+              {petugas.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Nama penanda tangan kiri</label>
             <input className="input" value={form.staff} onChange={isi('staff')}
               placeholder="dikosongkan → 'Nama'" />
+          </div>
+          <div>
+            <label className="label">Jabatan penanda tangan kiri</label>
+            <input className="input" value={form.jabatan_staff}
+              onChange={isi('jabatan_staff')}
+              placeholder="dikosongkan → 'Staff Lapangan'" />
           </div>
           <div>
             <label className="label">Tanda tangan (GANISPH)</label>
