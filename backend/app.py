@@ -117,6 +117,18 @@ def _guard_industri():
 # yang sudah memilikinya; ini jaring pengamannya supaya tidak ada perubahan
 # yang sama sekali tanpa jejak.
 @app.after_request
+def _buang_singgahan(resp):
+    """Jawaban tersimpan dibuang begitu ada perubahan data yang berhasil."""
+    try:
+        if request.method != "GET" and resp.status_code < 400:
+            from utils.cache_ringan import tandai_berubah
+            tandai_berubah()
+    except Exception:
+        pass
+    return resp
+
+
+@app.after_request
 def _catat_aktivitas(resp):
     try:
         from utils.audit_helper import catat_aktivitas

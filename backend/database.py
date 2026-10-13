@@ -19,8 +19,20 @@ def init_pool(database_url: str = None):
     if 'connect_timeout' not in url:
         sep = '&' if '?' in url else '?'
         url = f"{url}{sep}connect_timeout=5"
+    # Keepalive TCP: pooler Supabase memutus koneksi diam tanpa memberi tahu,
+    # dan membangun koneksi baru ke sana memakan ~6 detik (TCP+TLS+auth lintas
+    # benua). Dengan keepalive, koneksi di pool tetap hidup sehingga permintaan
+    # berikutnya tidak menunggu sambungan baru.
+    for opsi, nilai in (("keepalives", "1"), ("keepalives_idle", "30"),
+                        ("keepalives_interval", "10"), ("keepalives_count", "5"),
+                        ("application_name", "sipuhh")):
+        if opsi not in url:
+            sep = '&' if '?' in url else '?'
+            url = f"{url}{sep}{opsi}={nilai}"
+    # minconn 3: beberapa koneksi sudah hangat sejak awal, jadi layar pertama
+    # setelah aplikasi dibuka tidak membayar ongkos sambungan baru.
     _pool = psycopg2.pool.ThreadedConnectionPool(
-        minconn=1, maxconn=8, dsn=url
+        minconn=3, maxconn=8, dsn=url
     )
     return _pool
 

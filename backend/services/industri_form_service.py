@@ -162,6 +162,8 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
     tgl = _tgl_id(tanggal)
     nama_ganis = (ganis or {}).get("nama") or "Nama GANISPH"
     no_reg = (ganis or {}).get("no_reg") or "....................."
+    # jabatan ikut master petugas (mis. GANISPH PKG), bukan dipatok PKB
+    jabatan_ganis = (ganis or {}).get("jabatan") or "GANISPH PKB"
 
     total = len(rows)
     halaman = _halaman(total, _P_PER_HALAMAN)
@@ -206,7 +208,7 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
                 _sel(ws, o + 8, pangkal + ki, teks, tebal=True, font="DIN",
                      rata="center", garis=True)
 
-            _sel(ws, ttd_jabatan, pangkal + 3, "GANISPH PKB", tebal=True,
+            _sel(ws, ttd_jabatan, pangkal + 3, jabatan_ganis, tebal=True,
                  font="DIN", rata="center")
             _sel(ws, ttd_nama, pangkal + 3, nama_ganis, rata="center",
                  garis_bawah="single")
@@ -276,6 +278,7 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None,
     # nama, jabatan, dan nomor registrasinya menyesuaikan.
     staff = staff_nama or "Nama"
     jabatan_staff = staff_jabatan or "Staff Lapangan"
+    jabatan_ganis = (ganis or {}).get("jabatan") or "GANISPH PKB"
 
     total = len(rows)
     halaman = _halaman(total, _D_BARIS_DATA)
@@ -428,7 +431,7 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None,
         _sel(ws, o + 60, 6, pengirim, tebal=True, rata="center")
         _sel(ws, o + 60, 10, "PT ITCI Kartika Utama", tebal=True, rata="center")
         _sel(ws, o + 61, 6, jabatan_staff, rata="center")
-        _sel(ws, o + 61, 10, "GANISPH PKB", rata="center")
+        _sel(ws, o + 61, 10, jabatan_ganis, rata="center")
         _sel(ws, o + 66, 6, staff, rata="center", garis_bawah="single")
         _sel(ws, o + 66, 10, nama_ganis, rata="center", garis_bawah="single")
         _sel(ws, o + 67, 10, "No. Reg. %s" % no_reg, rata="center")

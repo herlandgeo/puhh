@@ -8,10 +8,11 @@
 import { useEffect, useState } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { ClipboardList, Download, RefreshCw, Save } from 'lucide-react'
+import { ClipboardList, Download, RefreshCw, Save, Trash2, FileText } from 'lucide-react'
 import TombolPratinjau from '../../components/TombolPratinjau'
 // angka di kartu ini mengikuti formulir cetaknya: volume 2 desimal
 import { fmtVol as fmtV, fmtInt as fmtN } from '../../utils/fmt'
+import { useConfirm } from '../../components/ConfirmModal'
 import { useTpk, pTpk } from './kerangka'
 
 export default function LaporanPenggunaanKB() {
@@ -24,10 +25,19 @@ export default function LaporanPenggunaanKB() {
   const [loading, setLoading] = useState(false)
   const [dl, setDl] = useState(false)
   const [simpan, setSimpan] = useState(false)
+  const [tersimpan, setTersimpan] = useState([])
+  const konfirmasi = useConfirm()
 
   useEffect(() => {
     api.get('/industri/petugas-list').then(r => setPetugas(r.data || [])).catch(() => {})
   }, [])
+
+  const muatDaftar = () => {
+    api.get('/industri/penggunaan-kb/tersimpan', { params: pTpk(tpk) })
+      .then(r => setTersimpan(r.data?.data || []))
+      .catch(() => {})
+  }
+  useEffect(() => { muatDaftar() }, [tpk])
 
   useEffect(() => {
     if (!tanggal) return
@@ -58,7 +68,8 @@ export default function LaporanPenggunaanKB() {
     try {
       await api.post('/industri/penggunaan-kb',
         { tanggal, tpk: tpk || null, ttd_id: ttdId || null })
-      toast.success('Keterangan laporan disimpan')
+      toast.success('Laporan tanggal ini disimpan')
+      muatDaftar()
     } catch { /* toast dari api.js */ } finally { setSimpan(false) }
   }
 
@@ -127,6 +138,49 @@ export default function LaporanPenggunaanKB() {
           </span>
         ))}
       </div>
+
+      {tersimpan.length > 0 && (
+        <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--c-border)' }}>
+          <div className="text-xs font-bold mb-2" style={{ color: 'var(--c-text2)' }}>
+            Laporan tersimpan — klik untuk membuka tanggalnya
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {tersimpan.map(t => (
+              <div key={t.id}
+                className="flex items-center gap-2 px-2 py-1 rounded-lg text-xs"
+                style={{
+                  border: '1px solid var(--c-border)',
+                  background: t.tanggal === tanggal ? 'var(--c-surface2)' : 'transparent',
+                }}>
+                <button className="flex items-center gap-1.5"
+                  onClick={() => setTanggal(t.tanggal)} title="Buka tanggal ini">
+                  <FileText size={12} style={{ color: 'var(--c-accent)' }} />
+                  <b>{t.tanggal}</b>
+                  <span style={{ color: 'var(--c-text3)' }}>
+                    {fmtN(t.batang)} btg · {fmtV(t.volume_m3)} m³
+                    {t.ttd_nama ? ` · ${t.ttd_nama}` : ''}
+                  </span>
+                </button>
+                <button title="Hapus keterangan tersimpan (data produksinya tetap)"
+                  onClick={async () => {
+                    const ok = await konfirmasi({
+                      title: 'Hapus keterangan laporan',
+                      message: `Hapus keterangan tersimpan untuk ${t.tanggal}? Data produksinya tidak terhapus.`,
+                      confirmText: 'Ya, Hapus', danger: true,
+                    })
+                    if (!ok) return
+                    try {
+                      await api.delete(`/industri/penggunaan-kb/tersimpan/${t.id}`)
+                      muatDaftar()
+                    } catch { /* toast dari api.js */ }
+                  }}>
+                  <Trash2 size={12} style={{ color: '#b91c1c' }} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="overflow-x-auto" style={{ maxHeight: 320 }}>
         <table className="tbl">
