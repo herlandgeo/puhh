@@ -20,11 +20,17 @@ from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image as XLImage
+from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+from openpyxl.drawing.xdr import XDRPositiveSize2D
+from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.properties import PageSetupProperties
 
-LOGO = Path(__file__).resolve().parent.parent / "assets" / "logo_itci.png"
+ASET = Path(__file__).resolve().parent.parent / "assets"
+# Logo lengkap = tanda + tulisan "PT ITCI KARTIKA UTAMA", seperti kop
+# formulir aslinya (336x130 px).
+LOGO = ASET / "logo_itci_lengkap.png"
 
 BULAN_ID = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
             "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
@@ -71,6 +77,28 @@ def _sel(ws, baris, kol, nilai=None, *, tebal=False, font="DIN Light", ukuran=11
     return c
 
 
+def _kotak(ws, r1, k1, r2, k2):
+    """Garis TEPI saja pada rentang sel, seperti formulir aslinya.
+
+    Dipakai juga untuk sel yang digabung: garis dipasang pada tiap sel di
+    tepinya, bukan hanya sel kiri-atas, supaya sisi kanan dan bawah tetap
+    tercetak setelah penggabungan.
+    """
+    for r in range(r1, r2 + 1):
+        for k in range(k1, k2 + 1):
+            sisi = {}
+            if k == k1:
+                sisi["left"] = _thin
+            if k == k2:
+                sisi["right"] = _thin
+            if r == r1:
+                sisi["top"] = _thin
+            if r == r2:
+                sisi["bottom"] = _thin
+            if sisi:
+                ws.cell(row=r, column=k).border = Border(**sisi)
+
+
 def _gabung(ws, r1, k1, r2, k2):
     ws.merge_cells(start_row=r1, start_column=k1, end_row=r2, end_column=k2)
 
@@ -80,13 +108,25 @@ def _lebar(ws, lebar: dict):
         ws.column_dimensions[kol].width = w
 
 
-def _logo(ws, jangkar, lebar_px, tinggi_px):
-    """Logo perusahaan di kop. Berkasnya tak ada → kop tetap tercetak."""
+EMU_PX = 9525   # 1 piksel = 9525 EMU
+
+
+def _logo(ws, jangkar, lebar_px, tinggi_px, geser_x=0, geser_y=0):
+    """Logo perusahaan di kop. Berkasnya tak ada → kop tetap tercetak.
+
+    `geser_x`/`geser_y` (piksel) menggeser gambar ke dalam kotaknya supaya
+    garis kotak kop tidak tertutup gambar.
+    """
     if not LOGO.exists():
         return
     img = XLImage(str(LOGO))
     img.width, img.height = lebar_px, tinggi_px
-    ws.add_image(img, jangkar)
+    baris, kolom = coordinate_to_tuple(jangkar)
+    img.anchor = OneCellAnchor(
+        _from=AnchorMarker(col=kolom - 1, colOff=int(geser_x * EMU_PX),
+                           row=baris - 1, rowOff=int(geser_y * EMU_PX)),
+        ext=XDRPositiveSize2D(int(lebar_px * EMU_PX), int(tinggi_px * EMU_PX)))
+    ws.add_image(img)
 
 
 def _simpan(wb) -> bytes:
@@ -134,7 +174,9 @@ def buat_penggunaan_kb_xlsx(tanggal, rows, ganis=None, judul_tambahan="") -> byt
     for h in range(halaman):
         o = h * _P_BARIS_BLOK                       # offset baris halaman ini
         _sel(ws, o + 1, 11, "ITCI.FRM.IND.01.09.00", rata="right")
-        _logo(ws, "B1" if h == 0 else "B%d" % (o + 1), 150, 38)
+        # logo dibatasi setinggi empat baris kop (±80 px) supaya tidak
+        # menutupi judul di baris 5
+        _logo(ws, "B1" if h == 0 else "B%d" % (o + 1), 196, 76, geser_y=4)
 
         # dua kolom berdampingan: kiri mulai kolom B, kanan mulai kolom H
         for pangkal in (2, 8):
@@ -220,22 +262,35 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None) -> bytes:
     for h in range(halaman):
         o = h * _D_BARIS_BLOK
 
-        # ── kop ──────────────────────────────────────────────────────
+        # ── kop: tiga kotak bergaris seperti formulir asli ───────────
+        #   kiri  C2:F5  logo lengkap (tanda + nama perusahaan)
+        #   tengah G2:J5 judul formulir + nomor/tanggal
+        #   kanan  K2:N5 identitas dokumen (nomor form, terbit, revisi)
+        # kop dibuat setinggi logo supaya gambarnya tidak menjorok ke baris
+        # keterangan di bawahnya
+        ws.row_dimensions[o + 2].height = 22
+        ws.row_dimensions[o + 3].height = 22
+        ws.row_dimensions[o + 4].height = 20.4
+        ws.row_dimensions[o + 5].height = 20.4
+
         _gabung(ws, o + 2, 3, o + 5, 6)
-        _logo(ws, "C%d" % (o + 2), 185, 72)
+        _kotak(ws, o + 2, 3, o + 5, 6)      # setelah digabung: garis tak hilang
+        _logo(ws, "C%d" % (o + 2), 225, 87, geser_x=10, geser_y=11)
+
         _gabung(ws, o + 2, 7, o + 3, 10)
         _sel(ws, o + 2, 7, "PT ITCI KARTIKA UTAMA", tebal=True, font="DIN",
              ukuran=14, rata="center")
-        ws.row_dimensions[o + 4].height = 20.4
-        ws.row_dimensions[o + 5].height = 20.4
+        _kotak(ws, o + 2, 7, o + 3, 10)
         _gabung(ws, o + 4, 7, o + 4, 10)
         _sel(ws, o + 4, 7, "DAFTAR KAYU DITERIMA DAN DIPERIKSA", tebal=True,
              font="DIN", ukuran=12, rata="center")
+        _kotak(ws, o + 4, 7, o + 4, 10)
         _gabung(ws, o + 5, 7, o + 5, 10)
         _sel(ws, o + 5, 7, "Nomor : %s          Tanggal : %s" % (
             info.get("nomor_ba") or "...........................",
             _tgl_id(info.get("tanggal_ba")) or ".........................."),
             rata="center")
+        _kotak(ws, o + 5, 7, o + 5, 10)
 
         kop_kanan = [("Nomor", "ITCI.FRM.IND.01.07.00"),
                      ("Tanggal Terbit", "02 Januari 2025"),
@@ -245,6 +300,8 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None) -> bytes:
             _gabung(ws, o + 2 + i, 11, o + 2 + i, 13)
             _sel(ws, o + 2 + i, 11, label, rata="left")
             _sel(ws, o + 2 + i, 14, nilai, rata="left")
+            _kotak(ws, o + 2 + i, 11, o + 2 + i, 13)
+            _kotak(ws, o + 2 + i, 14, o + 2 + i, 14)
 
         # ── keterangan dokumen ───────────────────────────────────────
         _gabung(ws, o + 7, 3, o + 7, 4)
@@ -308,11 +365,14 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None) -> bytes:
             _sel(ws, baris, 8, garis=True)
             _sel(ws, baris, 9, (r or {}).get("panjang_m"), rata="center",
                  garis=True, fmt="0.00")
-            _sel(ws, baris, 10, (r or {}).get("diameter_rata_cm"), rata="center",
-                 garis=True, fmt="0.00")
+            # diameter dicetak bulat (cm), volume dua angka di belakang koma
+            _sel(ws, baris, 10,
+                 round(float(r["diameter_rata_cm"])) if r and r.get("diameter_rata_cm") is not None else None,
+                 rata="center", garis=True, fmt="0")
             _gabung(ws, baris, 11, baris, 13)
-            _sel(ws, baris, 11, round(float(r["volume_m3"]), 4) if r and r.get("volume_m3") is not None else None,
-                 rata="center", garis=True, fmt="0.0000")
+            _sel(ws, baris, 11,
+                 round(float(r["volume_m3"]), 2) if r and r.get("volume_m3") is not None else None,
+                 rata="center", garis=True, fmt="0.00")
             _sel(ws, baris, 12, garis=True)
             _sel(ws, baris, 13, garis=True)
             _sel(ws, baris, 14, (r or {}).get("keterangan"), rata="left", garis=True)
@@ -332,14 +392,14 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None) -> bytes:
         _sel(ws, jr, 9, garis=True)
         _sel(ws, jr, 10, garis=True)
         _gabung(ws, jr, 11, jr, 13)
-        _sel(ws, jr, 11, round(sub_vol, 4), tebal=True, rata="center", garis=True,
-             fmt="0.0000")
+        _sel(ws, jr, 11, round(sub_vol, 2), tebal=True, rata="center", garis=True,
+             fmt="0.00")
         for kol in (12, 13):
             _sel(ws, jr, kol, garis=True)
         ket_jml = None
         if halaman > 1 and h + 1 == halaman:
             ket_jml = "Jumlah seluruhnya: %s m³ / %d batang" % (
-                ("%.4f" % grand_vol).replace(".", ","), total)
+                ("%.2f" % grand_vol).replace(".", ","), total)
         _sel(ws, jr, 14, ket_jml, rata="left", garis=True)
 
         # ── tanda tangan ─────────────────────────────────────────────

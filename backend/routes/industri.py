@@ -1421,8 +1421,11 @@ def kayu_diterima_download():
         # Lokasi pemeriksaan boleh ditimpa pengguna; bawaannya TPK tempat kayunya.
         "lokasi":         (request.args.get("lokasi") or "").strip()
                           or _nama_tpk(pertama.get("lokasi")),
-        "nomor_ba":       (request.args.get("nomor_ba") or "").strip(),
-        "tanggal_ba":     (request.args.get("tanggal_ba") or "").strip()
+        # baris "Nomor : ...  Tanggal : ..." di kop formulir
+        "nomor_ba":       (request.args.get("nomor_ba")
+                           or request.args.get("nomor") or "").strip(),
+        "tanggal_ba":     (request.args.get("tanggal_ba")
+                           or request.args.get("tanggal") or "").strip()
                           or pertama.get("tanggal_skshhk"),
         "pengirim":       (request.args.get("pengirim") or "").strip() or INDUSTRI_NAMA,
     }

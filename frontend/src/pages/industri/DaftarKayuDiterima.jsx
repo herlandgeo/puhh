@@ -93,13 +93,14 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
         </div>
 
         <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Dua isian ini mengisi baris "Nomor : ...  Tanggal : ..." di kop formulir */}
           <div>
-            <label className="label">Nomor berita acara</label>
+            <label className="label">Nomor daftar (diterima &amp; diperiksa)</label>
             <input className="input" value={form.nomor_ba} onChange={isi('nomor_ba')}
               placeholder="dikosongkan → titik-titik di formulir" />
           </div>
           <div>
-            <label className="label">Tanggal berita acara</label>
+            <label className="label">Tanggal diterima &amp; diperiksa</label>
             <input type="date" className="input" value={form.tanggal_ba} onChange={isi('tanggal_ba')} />
           </div>
           <div>
