@@ -37,6 +37,11 @@ export function useIsiPanel() {
   return useContext(PanelCtx).isi
 }
 
+/** Dipakai kerangka untuk mengosongkan panel saat berpindah halaman. */
+export function useResetPanel() {
+  return useContext(PanelCtx).setIsi
+}
+
 /** Satu kelompok isian di dalam panel, bisa dilipat. */
 export function GrupPanel({ label, anak, children, bawaanBuka = true }) {
   const [buka, setBuka] = useState(bawaanBuka)

@@ -43,6 +43,11 @@ export function useGrupHalaman() {
   return useContext(PitaCtx).grup
 }
 
+/** Dipakai kerangka untuk mengosongkan pita saat berpindah halaman. */
+export function useResetPita() {
+  return useContext(PitaCtx).setGrup
+}
+
 /** Satu grup di dalam pita: tombol besar, kolom tombol kecil, atau elemen bebas. */
 export function GrupPita({ grup, akhir }) {
   return (

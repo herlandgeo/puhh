@@ -12,6 +12,9 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import BuckingPage from './BuckingPage'
 import HistoryModal from '../components/HistoryModal'
 import TombolPratinjau from '../components/TombolPratinjau'
+import { usePitaHalaman } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
 import { useConfirm } from '../components/ConfirmModal'
 
 // querystring dari objek filter (nilai kosong dibuang) - dipakai semua tombol
@@ -2198,6 +2201,74 @@ export default function LHPPage() {
 
   useEffect(() => { load(1) }, [load])
 
+
+  // Perintah layar ini dikirim ke pita di kepala layar; yang tidak berkaitan
+  // dengan LHP tidak ikut muncul di sini.
+  usePitaHalaman([
+    { label: 'Tampilan',
+      utama: { ikon: Package, teks: 'Daftar\nLHP', aktif: tab === 'data', aksi: () => setTab('data') },
+      kecil: [
+        { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(pg.page) },
+        { ikon: BarChart2, teks: 'Rekap LHP', aksi: () => setTab('rekap') },
+        { ikon: Layers, teks: 'Stok kayu', aksi: () => setTab('stok') },
+      ] },
+    { label: 'Kayu lain',
+      kecil: [
+        { ikon: Scissors, teks: 'Bucking', aksi: () => setTab('bucking') },
+        { ikon: Layers, teks: 'Stapel LHP', aksi: () => setTab('stapel_lhp') },
+      ] },
+    hasRole('operator') && { label: 'Tambah',
+      utama: { ikon: Plus, teks: 'Buat dari\npengukuran', aksi: () => setShowGenerate(true) },
+      kecil: [
+        { ikon: Upload, teks: 'Upload Excel', aksi: () => setShowUpload(true) },
+      ] },
+  ], [tab, pg.page, hasRole])
+
+  // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian">
+        <input className="input" placeholder="ID batang, barcode, no. LHP…"
+          value={filter.q} onChange={e => setFilter(f => ({ ...f, q: e.target.value }))} />
+      </GrupPanel>
+      <GrupPanel label="Penyaring">
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Blok</label>
+        <select className="input" value={filter.blok}
+          onChange={e => setFilter(f => ({ ...f, blok: e.target.value }))}>
+          <option value="">Semua blok</option>
+          {(blokOpts || []).map(b => <option key={b} value={b}>{b}</option>)}
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Kelompok jenis</label>
+        <select className="input" value={filter.kelompok}
+          onChange={e => setFilter(f => ({ ...f, kelompok: e.target.value }))}>
+          <option value="">Semua kelompok</option>
+          <option value="Meranti">Meranti</option>
+          <option value="RC">Rimba Campuran</option>
+          <option value="KI">Kayu Indah</option>
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Status</label>
+        <select className="input" value={filter.status}
+          onChange={e => setFilter(f => ({ ...f, status: e.target.value }))}>
+          <option value="AKTIF">Aktif</option>
+          <option value="TERJUAL">Terjual</option>
+          <option value="DIBUCKING">Dibucking</option>
+          <option value="VOID">Void</option>
+          <option value="">Semua status</option>
+        </select>
+      </GrupPanel>
+      <GrupPanel label="Ringkasan">
+        <RingkasPanel label="Baris tampil" nilai={fmt(pg.total)} />
+        <RingkasPanel label="Batang LHP" nilai={fmt(stats?.total_batang)} />
+        <RingkasPanel label="Volume" nilai={`${fmtV(stats?.total_volume)} m³`} tebal />
+        <RingkasPanel label="Belum LHP" nilai={fmt(lhcCount)} />
+      </GrupPanel>
+    </>,
+    [filter, blokOpts, pg.total, stats, lhcCount])
+
+  useStatusHalaman(
+    `${fmt(pg.total)} baris · ${fmtV(stats?.total_volume)} m³` +
+    (filter.status ? ` · status ${filter.status.toLowerCase()}` : ''),
+    [pg.total, stats, filter.status])
 
   const handleVoid = async (id_kayu) => {
     const alasan = window.prompt(`Alasan void batang ${id_kayu}:`)

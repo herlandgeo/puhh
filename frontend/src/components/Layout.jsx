@@ -17,8 +17,8 @@ import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
 import BarStatus, { StatusProvider } from './BarStatus'
-import { PanelProvider, useIsiPanel } from './PanelSamping'
-import { PitaProvider, useGrupHalaman, GrupPita } from './PitaPerintah'
+import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
+import { PitaProvider, useGrupHalaman, useResetPita, GrupPita } from './PitaPerintah'
 
 /* ── Search Modal ───────────────────────────────────────────── */
 function SearchModal({ onClose }) {
@@ -323,8 +323,7 @@ function PitaNavigasi() {
   const allow = (it) => canSeeNav(it, { user, can, hasRole })
 
   const grup = NAV_GROUPS
-    .filter(g => g.title)              // kelompok tanpa judul = Dashboard, sudah jadi tombol
-    .map(g => ({ judul: g.title, items: g.items.filter(allow) }))
+    .map(g => ({ judul: g.title || 'Dashboard', items: g.items.filter(allow) }))
     .filter(g => g.items.length)
 
   // tab yang terbuka mengikuti layar yang sedang dibuka, sampai diganti sendiri
@@ -342,13 +341,13 @@ function PitaNavigasi() {
       {/* baris tab kelompok, dengan tombol Berkas di ujung kiri */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28,
                     padding: '0 8px', background: 'var(--c-surface2)' }}>
-        {/* Pintasan ke Dashboard; kelompok "Beranda" tidak lagi jadi tab
-            tersendiri karena isinya hanya satu layar ini. */}
-        <NavLink to="/dashboard" title="Dashboard"
+        {/* Beranda = halaman depan aplikasi, seperti tombol Project di
+            RustGIS yang membuka halaman awal. Dashboard ada di tab pita. */}
+        <NavLink to="/" title="Beranda — halaman depan"
           style={{ background: '#b84a2c', color: '#fff', height: 22, padding: '0 13px',
                    borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8,
                    display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
-          Dashboard
+          Beranda
         </NavLink>
         {grup.map((g, i) => (
           <button key={g.judul} onClick={() => setTab(i)}
@@ -365,7 +364,7 @@ function PitaNavigasi() {
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      <div style={{ display: 'flex', alignItems: 'stretch', height: 74,
+      <div style={{ display: 'flex', alignItems: 'stretch', height: 80,
                     padding: '4px 6px 0', background: 'var(--c-surface)',
                     borderBottom: '1px solid var(--c-border)', overflow: 'hidden' }}>
         <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
@@ -410,10 +409,49 @@ function PitaNavigasi() {
   )
 }
 
-/** Panel penyaring dok kiri; kosong bila halamannya tidak mengisi. */
-function PanelPenyaring({ atas, buka, onTutup }) {
+/** Isi panel bawaan: keterangan layar + pintasan ke layar sekelompok. */
+function KeteranganLayar({ layar }) {
+  const { hasRole, can, user } = useAuth()
+  const location = useLocation()
+  const allow = (it) => canSeeNav(it, { user, can, hasRole })
+  const kelompok = NAV_GROUPS.find(g =>
+    g.items.some(it => location.pathname.startsWith(it.to)))
+  const tetangga = (kelompok?.items || []).filter(allow)
+
+  return (
+    <>
+      <div style={{ fontSize: 12, color: 'var(--c-text2)', lineHeight: 1.5 }}>
+        Layar <b style={{ color: 'var(--c-text)' }}>{layar}</b> belum punya
+        penyaring sendiri di panel ini. Penyaringnya ada di atas tabel.
+      </div>
+      {tetangga.length > 1 && (
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text)', margin: '2px 0 4px' }}>
+            {kelompok.title || 'Layar lain'}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {tetangga.map(it => (
+              <NavLink key={it.to} to={it.to}
+                style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '4px 6px',
+                         borderRadius: 5, fontSize: 12, textDecoration: 'none',
+                         color: location.pathname.startsWith(it.to)
+                           ? 'var(--c-side-active-text)' : 'var(--c-text)',
+                         background: location.pathname.startsWith(it.to)
+                           ? 'var(--c-side-active)' : 'transparent' }}>
+                <it.icon size={14} style={{ color: 'var(--c-accent)' }} /> {it.label}
+              </NavLink>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Panel penyaring dok kiri; isinya dari halaman, atau keterangan bawaan. */
+function PanelPenyaring({ atas, buka, onTutup, judul = 'Penyaring', bawaan = null }) {
   const isi = useIsiPanel()
-  if (!isi || !buka) return null
+  if (!buka) return null
   return (
     <aside className="hidden md:flex flex-col" style={{
       position: 'fixed', top: atas, left: 0, bottom: 24, width: 250, zIndex: 35,
@@ -421,7 +459,7 @@ function PanelPenyaring({ atas, buka, onTutup }) {
     }}>
       <div style={{ height: 26, display: 'flex', alignItems: 'center', gap: 6,
                     padding: '0 8px', borderBottom: '1px solid var(--c-border)' }}>
-        <b style={{ fontSize: 11.5, color: 'var(--c-text)' }}>Penyaring</b>
+        <b style={{ fontSize: 11.5, color: 'var(--c-text)' }}>{judul}</b>
         <button onClick={onTutup} title="Tutup panel"
           style={{ marginLeft: 'auto', color: 'var(--c-text3)', background: 'transparent' }}>
           <X size={13} />
@@ -429,7 +467,7 @@ function PanelPenyaring({ atas, buka, onTutup }) {
       </div>
       <div style={{ flex: 1, overflow: 'auto', padding: 8, display: 'flex',
                     flexDirection: 'column', gap: 10 }}>
-        {isi}
+        {isi || bawaan}
       </div>
     </aside>
   )
@@ -450,8 +488,8 @@ export default function Layout() {
   )
 }
 
-// tinggi kepala: bar judul 36 + tab kelompok 28 + isi pita 74 + tab dokumen 26
-const ATAS_ISI = 164
+// tinggi kepala: bar judul 36 + tab kelompok 28 + isi pita 80 + tab dokumen 26
+const ATAS_ISI = 170
 
 function IsiLayout() {
   const { user, logout, hasRole, can } = useAuth()
@@ -533,7 +571,19 @@ function IsiLayout() {
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
   const bannerH = (!isOnline || dataTersimpan) ? 30 : 0
-  const adaPanel = !!useIsiPanel()
+  const isiPanel = useIsiPanel()
+  const adaPanel = !!isiPanel
+  const resetPita = useResetPita()
+  const resetPanel = useResetPanel()
+  // Perintah dan penyaring milik satu layar tidak boleh tertinggal di layar
+  // berikutnya. Pengosongan ditaruh di pembersih efek: React menjalankan
+  // seluruh pembersih pohon lama SEBELUM efek halaman baru, jadi isian baru
+  // tidak ikut terhapus. (Kalau dikosongkan di badan efek, efek induk berjalan
+  // setelah efek anak dan pita halaman baru jadi kosong.)
+  useEffect(() => () => {
+    resetPita([])
+    resetPanel(null)
+  }, [location.pathname, resetPita, resetPanel])
   // layar yang sedang dibuka: dipakai judul dokumen dan tab dokumen
   const itemLayar = ALL_NAV
     .filter(i => location.pathname === i.to || location.pathname.startsWith(i.to + '/'))
@@ -719,7 +769,9 @@ function IsiLayout() {
 
       {/* ── Panel penyaring dok kiri ── */}
       <PanelPenyaring atas={bannerH + ATAS_ISI} buka={panelBuka && vw >= 768}
-        onTutup={() => setPanelBuka(false)} />
+        onTutup={() => setPanelBuka(false)}
+        judul={isiPanel ? 'Penyaring' : 'Layar ini'}
+        bawaan={<KeteranganLayar layar={layarAktif} />} />
 
       {/* ── Tab dokumen: layar yang sedang terbuka ── */}
       {vw >= 768 && (
@@ -744,7 +796,7 @@ function IsiLayout() {
       <main style={{
         paddingTop: bannerH + (vw >= 768 ? ATAS_ISI : 36),
         paddingBottom: 24,
-        marginLeft: (panelBuka && vw >= 768 && adaPanel) ? 250 : 0,
+        marginLeft: (panelBuka && vw >= 768) ? 250 : 0,
         minHeight: '100vh', transition: 'margin .15s',
       }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
