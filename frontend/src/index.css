@@ -606,3 +606,135 @@ html, body { overflow-x: hidden; }
   text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000;
 }
 .leaflet-tooltip.petak-label::before { display: none; }
+
+/* ════════════════════════════════════════════════════════════════════
+   GAYA PERKAKAS — satu blok di akhir berkas, sengaja ditaruh paling bawah
+   supaya menimpa aturan di atasnya tanpa mengubahnya.
+
+   Mengikuti contoh di /contoh-gaya: netral abu-kebiruan, satu aksen biru,
+   sudut membulat kecil, nyaris tanpa bayangan, dan jarak yang lebih padat
+   supaya lebih banyak baris data terbaca sekaligus — gaya perkakas kerja,
+   bukan situs pemasaran.
+
+   Yang diubah HANYA tampilan. Tidak ada perubahan angka, rumus, atau isi
+   dokumen. Untuk mengembalikan gaya lama: hapus blok ini.
+   ════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --c-bg:        #eef1f5;
+  --c-bg-grad:   none;
+  --c-surface:   #ffffff;
+  --c-surface2:  #f3f5f8;
+  --c-surface3:  #e9eef5;
+
+  --c-border:    #d9e0e8;
+  --c-border2:   #bcc7d4;
+
+  --c-text:      #2f3a48;
+  --c-text2:     #64748b;
+  --c-text3:     #94a3b8;
+
+  /* aksen: navy PUHH untuk aksi utama, biru untuk sorotan & ikon */
+  --c-accent:    #1e3a5f;
+  --c-accent2:   #2563eb;
+  --c-accent3:   #dce8fa;
+
+  --c-blue:      #2563eb;
+  --c-blue2:     #3b82f6;
+  --c-blue3:     #dbeafe;
+
+  /* bayangan nyaris tak terlihat; pemisah dikerjakan oleh garis */
+  --shadow-sm:   0 1px 2px rgba(15,23,42,.05);
+  --shadow-md:   0 2px 6px rgba(15,23,42,.08);
+  --shadow-lg:   0 10px 28px rgba(15,23,42,.16);
+
+  --c-side-bg:     #fbfcfd;
+  --c-side-border: #d9e0e8;
+  --c-side-text:   #475569;
+  --c-side-hover:  #eef2f7;
+  --c-side-active: #dce8fa;
+  --c-side-active-text: #1e3a5f;
+}
+
+:root[data-theme="dark"] {
+  --c-bg:        #0f141b;
+  --c-bg-grad:   none;
+  --c-surface:   #161c25;
+  --c-surface2:  #121820;
+  --c-surface3:  #1d2531;
+  --c-border:    #2a3442;
+  --c-border2:   #3a4756;
+  --c-text:      #e2e8f0;
+  --c-text2:     #94a3b8;
+  --c-text3:     #64748b;
+  --c-accent:    #60a5fa;
+  --c-accent2:   #3b82f6;
+  --c-accent3:   rgba(59,130,246,.18);
+  --c-side-bg:     #121820;
+  --c-side-border: #2a3442;
+  --c-side-hover:  #1d2531;
+  --c-side-active: rgba(59,130,246,.18);
+  --c-side-active-text: #93c5fd;
+}
+
+/* ── Kartu: kotak, bergaris, tanpa kilau ── */
+.card { border-radius: 6px; box-shadow: none; }
+.card::before { display: none; }
+.card-glass { border-radius: 6px; }
+
+/* ── Tombol: lebih ramping, warna rata ── */
+.btn {
+  padding: 5px 12px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background .12s, border-color .12s;
+}
+.btn::after { display: none; }          /* kilau dimatikan */
+.btn:active { transform: none; }
+.btn-primary {
+  background: var(--c-accent);
+  box-shadow: none;
+}
+.btn-primary:hover { background: #16304f; box-shadow: none; transform: none; }
+:root[data-theme="dark"] .btn-primary { color: #0f141b; }
+:root[data-theme="dark"] .btn-primary:hover { background: #93c5fd; }
+.btn-secondary { box-shadow: none; color: var(--c-text); }
+.btn-secondary:hover { background: var(--c-surface2); transform: none; }
+.btn-blue { background: var(--c-blue); box-shadow: none; }
+.btn-blue:hover { background: #1d4ed8; box-shadow: none; transform: none; }
+.btn-amber { box-shadow: none; }
+.btn-amber:hover { box-shadow: none; transform: none; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 5px; }
+.btn-xs { padding: 2px 8px; font-size: 11px; border-radius: 4px; }
+
+/* ── Isian: tinggi seragam dengan tombol ── */
+.input {
+  border-width: 1px;
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 12.5px;
+  box-shadow: none;
+}
+.input:focus { box-shadow: 0 0 0 2px var(--c-accent3); }
+
+/* ── Tabel: padat, tanpa garis selang-seling ── */
+.tbl thead { background: var(--c-surface2); border-bottom: 1px solid var(--c-border); }
+.tbl th {
+  font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  text-transform: none; padding: 5px 9px;
+}
+.tbl td { padding: 4px 9px; font-size: 12.5px; }
+.tbl tbody tr:nth-child(even) td { background: transparent; }
+.tbl tbody tr:hover td { background: var(--c-surface2); }
+.tbl thead th:first-child,
+.tbl thead th:last-child { border-radius: 0; }
+
+/* ── Penanda & menu ── */
+.badge { border-radius: 4px; padding: 1px 7px; font-size: 11px; }
+.badge:hover { transform: none; }
+.dropdown-menu { border-radius: 6px; box-shadow: var(--shadow-md); }
+.dropdown-item { border-radius: 4px; }
+
+/* Judul halaman tidak perlu sebesar sebelumnya di tampilan padat */
+h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }

@@ -4,7 +4,7 @@ export default function UpdateBanner({ updateInfo, onDismiss }) {
   if (!updateInfo) return null
   return (
     <div style={{
-      background: 'linear-gradient(90deg, #0a5c4e, #0a7566)',
+      background: 'var(--c-accent)',
       color: '#fff',
       fontSize: 12,
       fontWeight: 500,

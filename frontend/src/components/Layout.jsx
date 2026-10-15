@@ -601,7 +601,7 @@ function IsiLayout() {
                   transition: 'background 0.15s',
                 }}>
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold text-white"
-                  style={{ background: 'linear-gradient(135deg, #0a7566, #0d9a86)' }}>
+                  style={{ background: 'var(--c-accent)' }}>
                   {initial}
                 </div>
                 <div className="hidden sm:block text-left">

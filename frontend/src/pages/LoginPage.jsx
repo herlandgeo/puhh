@@ -166,7 +166,7 @@ export default function LoginPage() {
                   onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--c-accent)'}
                   onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--c-border)'}>
                   <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0"
-                    style={{ background: 'linear-gradient(135deg, #0a7566, #0d9a86)', color: '#fff' }}>
+                    style={{ background: 'var(--c-accent)', color: '#fff' }}>
                     {inisial(u.nama)}
                   </div>
                   <div className="flex-1 min-w-0">
