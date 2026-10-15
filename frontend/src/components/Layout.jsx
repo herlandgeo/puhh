@@ -15,6 +15,8 @@ import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
+import CariPerintah from './CariPerintah'
+import BarStatus, { StatusProvider } from './BarStatus'
 
 /* ── Search Modal ───────────────────────────────────────────── */
 function SearchModal({ onClose }) {
@@ -246,7 +248,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }) {
             <div className="w-8 h-8 rounded-full flex items-center justify-center overflow-hidden">
               <img src="/puhh-logo-v4.png" alt="PUHH" className="w-8 h-8 object-contain" />
             </div>
-            <span className="font-display font-bold text-base tracking-widest text-white">PUHH</span>
+            <span className="font-display font-bold text-base tracking-widest text-white">PUHH&amp;IN</span>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg"
             style={{ color: 'rgba(255,255,255,0.50)' }}>
@@ -281,7 +283,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }) {
           <div className="flex items-center gap-2 text-xs font-mono"
             style={{ color: 'rgba(255,255,255,0.25)' }}>
             <Leaf size={10} />
-            PUHH &copy; {new Date().getFullYear()}
+            PUHH&amp;IN &copy; {new Date().getFullYear()}
           </div>
         </div>
       </div>
@@ -351,6 +353,16 @@ function SidebarNav({ collapsed, onNavigate }) {
 
 /* ── Main Layout ────────────────────────────────────────────── */
 export default function Layout() {
+  // StatusProvider melingkupi seluruh isi: halaman memakai useStatusHalaman()
+  // untuk menaruh angka yang sedang dilihat di bar status bawah.
+  return (
+    <StatusProvider>
+      <IsiLayout />
+    </StatusProvider>
+  )
+}
+
+function IsiLayout() {
   const { user, logout, hasRole, can } = useAuth()
   const { theme, toggle: toggleTheme } = useTheme()
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sipuhh_sidebar') === '1')
@@ -478,7 +490,7 @@ export default function Layout() {
         <NavLink to="/" className="flex items-center gap-2.5 shrink-0"
           style={{ height: 58, padding: '0 15px', borderBottom: '1px solid var(--c-side-border)', textDecoration: 'none' }}>
           <img src="/puhh-logo-v4.png" alt="PUHH" className="w-8 h-8 object-contain shrink-0" />
-          {!collapsed && <span className="font-display font-bold text-base tracking-widest" style={{ color: 'var(--c-text)' }}>PUHH</span>}
+          {!collapsed && <span className="font-display font-bold text-base tracking-widest" style={{ color: 'var(--c-text)' }}>PUHH&amp;IN</span>}
         </NavLink>
         <SidebarNav collapsed={collapsed} />
         <div style={{ borderTop: '1px solid var(--c-side-border)', padding: 8 }}>
@@ -626,7 +638,8 @@ export default function Layout() {
         </header>
 
         {/* ── Page Content (offset header fixed) ── */}
-        <main style={{ paddingTop: bannerH + 58, minHeight: '100vh' }}>
+        {/* paddingBottom 24: sisakan ruang untuk bar status yang menempel di bawah */}
+        <main style={{ paddingTop: bannerH + 58, paddingBottom: 24, minHeight: '100vh' }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main">
           <ErrorBoundary level="page">
@@ -636,6 +649,8 @@ export default function Layout() {
         </main>
       </div>
 
+      <CariPerintah />
+      <BarStatus />
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}
     </div>

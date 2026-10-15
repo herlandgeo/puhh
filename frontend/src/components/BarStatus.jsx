@@ -1,0 +1,104 @@
+/**
+ * Bar status bawah — keterangan yang selalu terlihat tanpa menutupi isi layar:
+ * layar aktif, akun & perannya, status jaringan, kesegaran data, dan versi.
+ *
+ * Isi tambahan dari masing-masing halaman dikirim lewat `setStatusHalaman()`
+ * (mis. "4 dari 120 baris · 256,87 m³"), supaya angka yang sedang dilihat
+ * operator tidak perlu dicari lagi di tengah tabel.
+ */
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Wifi, WifiOff, Clock } from 'lucide-react'
+import api, { pantauDataTersimpan } from '../utils/api'
+import { useAuth } from '../hooks/useAuth.jsx'
+import { ALL_NAV } from '../config/nav'
+
+const StatusCtx = createContext({ pesan: '', setPesan: () => {} })
+
+export function StatusProvider({ children }) {
+  const [pesan, setPesan] = useState('')
+  const nilai = useMemo(() => ({ pesan, setPesan }), [pesan])
+  return <StatusCtx.Provider value={nilai}>{children}</StatusCtx.Provider>
+}
+
+/**
+ * Pasang keterangan halaman ke bar status.
+ * Contoh: `useStatusHalaman(`${fmtInt(total)} baris · ${fmtVol(vol)} m³`, [total, vol])`
+ */
+export function useStatusHalaman(teks, deps = []) {
+  const { setPesan } = useContext(StatusCtx)
+  useEffect(() => {
+    setPesan(teks || '')
+    return () => setPesan('')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+}
+
+export default function BarStatus() {
+  const { pesan } = useContext(StatusCtx)
+  const { user } = useAuth()
+  const lokasi = useLocation()
+  const [online, setOnline] = useState(navigator.onLine)
+  const [tersimpan, setTersimpan] = useState(null)
+  const [versi, setVersi] = useState('')
+  const [jam, setJam] = useState(() => new Date())
+
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+
+  useEffect(() => pantauDataTersimpan(setTersimpan), [])
+
+  useEffect(() => {
+    api.get('/version', { silent: true })
+      .then(r => setVersi(r.data?.version || r.data?.versi || ''))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const t = setInterval(() => setJam(new Date()), 30000)
+    return () => clearInterval(t)
+  }, [])
+
+  const layar = useMemo(() => {
+    const cocok = ALL_NAV
+      .filter(i => lokasi.pathname === i.to || lokasi.pathname.startsWith(i.to + '/'))
+      .sort((a, b) => b.to.length - a.to.length)[0]
+    return cocok?.label || 'Beranda'
+  }, [lokasi.pathname])
+
+  const gaya = {
+    position: 'fixed', left: 0, right: 0, bottom: 0, height: 24, zIndex: 45,
+    display: 'flex', alignItems: 'center', gap: 14, padding: '0 10px',
+    background: 'var(--c-surface2)', borderTop: '1px solid var(--c-border)',
+    fontSize: 11.5, color: 'var(--c-text2)', whiteSpace: 'nowrap', overflow: 'hidden',
+  }
+
+  return (
+    <div style={gaya}>
+      <span style={{ fontWeight: 700, color: 'var(--c-text)' }}>{layar}</span>
+      {pesan && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{pesan}</span>}
+
+      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 5 }}>
+        {online
+          ? <><Wifi size={12} style={{ color: '#15803d' }} /> Daring</>
+          : <><WifiOff size={12} style={{ color: '#b45309' }} /> Luring</>}
+      </span>
+      {tersimpan && (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#b45309' }}>
+          <Clock size={12} /> data tersimpan {tersimpan.toLocaleTimeString('id-ID',
+            { hour: '2-digit', minute: '2-digit' })}
+        </span>
+      )}
+      {user && (
+        <span>{user.nama || user.username} · <b style={{ color: 'var(--c-text)' }}>{user.role}</b></span>
+      )}
+      {versi && <span>v{versi}</span>}
+      <span>{jam.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
+      <span style={{ color: 'var(--c-text3)' }}>Ctrl+K</span>
+    </div>
+  )
+}

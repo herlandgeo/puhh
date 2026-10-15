@@ -145,7 +145,7 @@ export default function LandingPage() {
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
             <img src="/puhh-logo-v4.png" alt="PUHH" style={{ width: 34, height: 34, objectFit: 'contain', borderRadius: '50%' }} />
             <div style={{ lineHeight: 1.1 }}>
-              <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '.08em', color: '#0f172a' }}>PUHH</div>
+              <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '.08em', color: '#0f172a' }}>PUHH&amp;IN</div>
               <div style={{ fontSize: 10, color: '#64748b' }}>Penatausahaan Hasil Hutan</div>
             </div>
           </Link>
@@ -179,7 +179,7 @@ export default function LandingPage() {
             Atlas Modul Penatausahaan<br />Hasil Hutan
           </h1>
           <p style={{ fontSize: 15, color: 'rgba(255,255,255,.75)', maxWidth: 620, margin: '0 0 26px', lineHeight: 1.6 }}>
-            Jelajahi seluruh modul SIPUHH - dari cruising hutan, produksi, penjualan SKSHHK,
+            Jelajahi seluruh modul PUHH&amp;IN - dari cruising hutan, produksi, penjualan SKSHHK,
             laporan pajak, hingga peta spasial. Pilih modul untuk mulai.
           </p>
           {/* search */}

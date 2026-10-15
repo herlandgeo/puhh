@@ -96,7 +96,7 @@ export default function ContohGaya() {
       <div style={{ height: 34, background: W.bar, borderBottom: `1px solid ${W.garis}`,
                     display: 'flex', alignItems: 'center', gap: 10, padding: '0 10px' }}>
         <img src="/puhh-logo.png" alt="PUHH" style={{ width: 20, height: 20, objectFit: 'contain' }} />
-        <b style={{ fontSize: 13 }}>SIPUHH</b>
+        <b style={{ fontSize: 13 }}>PUHH&amp;IN</b>
         <div style={{ margin: '0 auto', color: W.teks2 }}>
           Penjualan SKSHHK <span style={{ color: W.teks2 }}>— 2026</span>
         </div>

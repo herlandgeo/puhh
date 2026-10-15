@@ -87,7 +87,7 @@ export default function Dashboard() {
         <div>
           <h1 className="font-display font-bold text-2xl" style={{ color:'var(--c-text)' }}>Dashboard</h1>
           <div className="text-sm" style={{ color:'var(--c-text2)' }}>
-            Ringkasan operasional SIPUHH · {fmtDt(new Date())}
+            Ringkasan operasional PUHH&amp;IN · {fmtDt(new Date())}
           </div>
         </div>
         <div className="flex gap-2 items-end">

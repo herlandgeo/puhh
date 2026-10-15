@@ -82,7 +82,7 @@ export default function MobileApp() {
     <div style={S.app}>
       <header style={S.header}>
         <div>
-          <div style={S.hTitle}>PUHH Mobile</div>
+          <div style={S.hTitle}>PUHH&amp;IN Mobile</div>
           <div style={S.hUser}>{user.nama || user.username} · {user.role}</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

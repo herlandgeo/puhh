@@ -14,6 +14,8 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import HistoryModal from '../components/HistoryModal'
 import TombolPratinjau from '../components/TombolPratinjau'
+import PitaPerintah from '../components/PitaPerintah'
+import { useStatusHalaman } from '../components/BarStatus'
 import { useConfirm } from '../components/ConfirmModal'
 
 // ── Format ──────────────────────────────────────────────
@@ -1858,34 +1860,43 @@ export default function PenjualanPage() {
           <h1 className="font-display font-bold text-2xl tracking-wide" style={{color:'var(--c-text)'}}>PENJUALAN</h1>
           <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Transaksi kayu bulat per SKSHHK</p>
         </div>
-        <div className="flex gap-2">
-          <TombolPratinjau
-            label="Pratinjau & Cetak"
-            judul="Pratinjau & cetak dokumen penjualan — tombol unduh ada di dalam pratinjau"
-            pilihan={[
-              { label: 'Daftar Kayu Bulat',
-                judul: 'Rincian batang per SKSHHK',
-                target: () => `/api/penjualan/daftar-kayu-bulat?${qsJual(false)}` },
-              { label: 'Data Penjualan',
-                judul: 'Tabel penjualan sesuai filter',
-                target: () => `/api/penjualan/export-excel?${qsJual()}` },
-            ]}/>
-          
-          {hasRole('admin') && (
-            <button onClick={()=>setShowEmailCfg(true)} className="btn btn-secondary btn-sm" title="Konfigurasi Email">
-              <Settings size={13}/> Email
-            </button>
-          )}
-          {hasRole('operator') && (<>
-            <button onClick={()=>setModal('upload')} className="btn btn-secondary btn-sm">
-              <Upload size={13}/> Upload Excel
-            </button>
-            <button onClick={()=>setModal('tambah')} className="btn btn-primary btn-sm">
-              <Plus size={13}/> Input SKSHHK
-            </button>
-          </>)}
-        </div>
       </div>
+
+      {/* Pita perintah: perintah dikelompokkan menurut tujuannya, bukan
+          deretan tombol kecil yang harus dibaca satu per satu. */}
+      <PitaPerintah grup={[
+        { label: 'Navigasi',
+          utama: { ikon: ShoppingCart, teks: 'Data\nPenjualan', aktif: tab === 'data',
+                   aksi: () => setTab('data') },
+          kecil: [
+            { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(pg.page) },
+            { ikon: FileSpreadsheet, teks: 'Rekap SKSHHK', aksi: () => setTab('rekap_skshhk') },
+            { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel_jual') },
+          ] },
+        hasRole('operator') && { label: 'Tambah',
+          utama: { ikon: Plus, teks: 'Input\nSKSHHK', aksi: () => setModal('tambah') },
+          kecil: [
+            { ikon: Upload, teks: 'Upload Excel', aksi: () => setModal('upload') },
+          ] },
+        { label: 'Cetak & Ekspor',
+          render: (
+            <TombolPratinjau
+              label="Pratinjau & Cetak"
+              judul="Pratinjau & cetak dokumen penjualan — tombol unduh ada di dalam pratinjau"
+              pilihan={[
+                { label: 'Daftar Kayu Bulat',
+                  judul: 'Rincian batang per SKSHHK',
+                  target: () => `/api/penjualan/daftar-kayu-bulat?${qsJual(false)}` },
+                { label: 'Data Penjualan',
+                  judul: 'Tabel penjualan sesuai filter',
+                  target: () => `/api/penjualan/export-excel?${qsJual()}` },
+              ]}/>
+          ) },
+        hasRole('admin') && { label: 'Pengaturan',
+          kecil: [
+            { ikon: Settings, teks: 'Konfigurasi email', aksi: () => setShowEmailCfg(true) },
+          ] },
+      ]}/>
 
       {/* KPI - selalu tampil di atas kedua tab */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1981,7 +1992,7 @@ export default function PenjualanPage() {
             {loading?'Memuat…':`${fmtN(pg.total)} transaksi`}
           </span>
           <div className="flex items-center gap-3">
-            
+
             <span className="text-xs" style={{color:'var(--c-text3)'}}>Hal {pg.page}/{pg.total_pages}</span>
           </div>
         </div>
