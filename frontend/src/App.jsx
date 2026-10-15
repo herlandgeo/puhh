@@ -34,6 +34,9 @@ const MobileApp = lazy(() => import('./mobile/MobileApp'))
 // Dashboard memakai pustaka grafik yang berat dan baru dibuka setelah masuk,
 // jadi tidak perlu ikut diunduh di halaman login.
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+// Purwarupa gaya antarmuka; tanpa data nyata, tidak masuk menu. Hapus berkas
+// dan baris ini kalau gayanya tidak jadi dipakai.
+const ContohGaya = lazy(() => import('./pages/ContohGaya'))
 
 function DbOfflineBanner() {
   const [show, setShow] = useState(false)
@@ -125,6 +128,7 @@ function AppRoutes() {
     <Routes>
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
+      <Route path="/contoh-gaya" element={<ContohGaya />} />
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 
       {/* Portal Industri - terpisah dari app internal (role 'industri' + superadmin) */}
