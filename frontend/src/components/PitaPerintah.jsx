@@ -48,6 +48,14 @@ export function useResetPita() {
   return useContext(PitaCtx).setGrup
 }
 
+/** Pecah daftar tombol kecil jadi kolom berisi maksimal tiga. */
+function kolomKecil(kecil) {
+  const isi = (kecil || []).filter(Boolean)
+  const out = []
+  for (let i = 0; i < isi.length; i += 3) out.push(isi.slice(i, i + 3))
+  return out
+}
+
 /** Satu grup di dalam pita: tombol besar, kolom tombol kecil, atau elemen bebas. */
 export function GrupPita({ grup, akhir }) {
   return (
@@ -57,11 +65,14 @@ export function GrupPita({ grup, akhir }) {
       <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
         {grup.utama && <TombolBesar {...grup.utama} />}
         {grup.render}
-        {!!grup.kecil?.filter(Boolean).length && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 1, justifyContent: 'center' }}>
-            {grup.kecil.filter(Boolean).map(k => <TombolKecil key={k.teks} {...k} />)}
+        {/* Tiga tombol kecil per kolom: lebih dari itu meluber keluar pita,
+            jadi sisanya pindah ke kolom berikutnya dalam grup yang sama. */}
+        {kolomKecil(grup.kecil).map((kolom, i) => (
+          <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 1,
+                                justifyContent: 'center' }}>
+            {kolom.map(k => <TombolKecil key={k.teks} {...k} />)}
           </div>
-        )}
+        ))}
       </div>
       <div style={{ textAlign: 'center', fontSize: 10.5, letterSpacing: '.02em',
                     color: 'var(--c-text3)', padding: '1px 0 3px' }}>

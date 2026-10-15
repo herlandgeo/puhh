@@ -7,7 +7,7 @@ import {
 } from 'recharts'
 import {
   TreePine, ShoppingCart, Package, Scissors,
-  RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers
+  RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers, BarChart2
 } from 'lucide-react'
 import api from '../utils/api'
 import { usePitaHalaman } from '../components/PitaPerintah'
@@ -81,6 +81,8 @@ export default function Dashboard() {
         { label: 'Tampilan',
           utama: { ikon: RefreshCw, teks: 'Muat\nulang', aksi: load },
           kecil: [
+            { ikon: BarChart2, teks: kpiTampil ? 'Sembunyikan angka' : 'Tampilkan angka',
+              aksi: () => setKpiTampil(v => !v) },
             { ikon: TreePine, teks: 'Stok kayu bulat', aksi: () => nav('/lhp') },
             { ikon: ShoppingCart, teks: 'Penjualan', aksi: () => nav('/penjualan') },
             { ikon: Scissors, teks: 'Bucking', aksi: () => nav('/bucking') },

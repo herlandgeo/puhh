@@ -135,6 +135,12 @@ function AppRoutes() {
           <div className="p-4">
             <div className="card p-4">Isi halaman contoh — kerangka di sekitarnya yang sedang diperiksa.</div>
           </div>} />
+        {/* Halaman asli dimuat tanpa masuk, untuk memeriksa pita & panelnya.
+            API tetap menolak tanpa token, jadi tabelnya kosong. */}
+        <Route path="dashboard"  element={<Dashboard />} />
+        <Route path="penjualan"  element={<PenjualanPage />} />
+        <Route path="lhp"        element={<LHPPage />} />
+        <Route path="pengukuran" element={<PengukuranPage />} />
       </Route>
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 

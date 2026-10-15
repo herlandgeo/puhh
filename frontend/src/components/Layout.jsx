@@ -364,7 +364,7 @@ function PitaNavigasi() {
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      <div style={{ display: 'flex', alignItems: 'stretch', height: 80,
+      <div style={{ display: 'flex', alignItems: 'stretch', minHeight: 80,
                     padding: '4px 6px 0', background: 'var(--c-surface)',
                     borderBottom: '1px solid var(--c-border)',
                     // menu tombol (mis. pilihan pratinjau) muncul ke bawah pita:
