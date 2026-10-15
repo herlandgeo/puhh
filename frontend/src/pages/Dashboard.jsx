@@ -10,6 +10,9 @@ import {
   RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers
 } from 'lucide-react'
 import api from '../utils/api'
+import PitaPerintah from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
 import TombolPratinjau from '../components/TombolPratinjau'
 
 import { fmtInt as fmt, fmtVol as fmtV, fmtTgl as fmtDt } from '../utils/fmt'
@@ -65,6 +68,51 @@ export default function Dashboard() {
     } finally { setDl(null) }
   }
 
+  // Nilai turunan dihitung sebelum kemungkinan keluar lebih awal, supaya
+  // hook di bawahnya selalu dipanggil dengan urutan yang sama.
+  const k = data?.kpi || {}
+  const p = data?.penjualan || {}
+  const filterActive = !!(fTahun || fBulan)
+
+  // Penyaring periode menetap di panel kiri; angka pokoknya ikut ditampilkan
+  // supaya tetap terbaca saat tabel di kanan digulir.
+  usePanelSamping(
+    <>
+      <GrupPanel label="Periode">
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Tahun</label>
+        <select className="input" value={fTahun} onChange={e => setFTahun(e.target.value)}>
+          <option value="">Semua tahun</option>
+          {Array.from({ length: 8 }, (_, i) => new Date().getFullYear() - i).map(y => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Bulan</label>
+        <select className="input" value={fBulan} onChange={e => setFBulan(e.target.value)}>
+          <option value="">Semua bulan</option>
+          {BULAN_NAMES.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
+        </select>
+        {(fTahun || fBulan) && (
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 4 }}
+            onClick={() => { setFTahun(''); setFBulan('') }}>Tampilkan semua</button>
+        )}
+      </GrupPanel>
+      <GrupPanel label="Ringkasan">
+        <RingkasPanel label="Stok aktif" nilai={`${fmtV(k.stok_volume)} m³`} />
+        <RingkasPanel label="LHP total" nilai={`${fmtV(k.lhp_total_volume)} m³`} />
+        <RingkasPanel label="Terjual" nilai={`${fmtV(p.total_volume)} m³`} tebal />
+        <RingkasPanel label="Stok bucking" nilai={`${fmtV(k.bck_unsold_volume)} m³`} />
+        <RingkasPanel label="Batang LHP" nilai={fmt(k.lhp_total_batang)} />
+      </GrupPanel>
+    </>,
+    [fTahun, fBulan, data])
+
+  useStatusHalaman(
+    `${filterActive ? (fBulan ? BULAN_NAMES[+fBulan] + ' ' : '') + (fTahun || 'semua tahun')
+                    : 'seluruh data'} · stok ${fmtV(k.stok_volume)} m³ · ` +
+    `terjual ${fmtV(p.total_volume)} m³`,
+    [fTahun, fBulan, data])
+
+
   if (loading || !data) {
     return (
       <div className="card p-8 text-center">
@@ -74,58 +122,48 @@ export default function Dashboard() {
     )
   }
 
-  const k = data.kpi || {}
-  const p = data.penjualan || {}
-  const filterActive = !!(fTahun || fBulan)
 
   const trendMerged = mergeTrend(data.trend_lhp || [], data.trend_jual || [])
 
+
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap gap-3 items-end justify-between">
+      {/* Judul ringkas: perintahnya ada di pita, penyaringnya di panel kiri */}
+      <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="font-display font-bold text-2xl" style={{ color:'var(--c-text)' }}>Dashboard</h1>
-          <div className="text-sm" style={{ color:'var(--c-text2)' }}>
+          <h1 className="font-display font-bold" style={{ color: 'var(--c-text)' }}>Dashboard</h1>
+          <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
             Ringkasan operasional PUHH&amp;IN · {fmtDt(new Date())}
+            {filterActive && ` · ${fBulan ? BULAN_NAMES[+fBulan] + ' ' : ''}${fTahun || 'semua tahun'}`}
           </div>
-        </div>
-        <div className="flex gap-2 items-end">
-          <button className="btn btn-secondary btn-sm" disabled={dl==='excel'} onClick={()=>doDownload('excel')}>
-            {dl==='excel' ? <RefreshCw size={13} className="animate-spin"/> : <FileSpreadsheet size={13}/>} Excel
-          </button>
-          <button className="btn btn-secondary btn-sm" disabled={dl==='pdf'} onClick={()=>doDownload('pdf')}>
-            {dl==='pdf' ? <RefreshCw size={13} className="animate-spin"/> : <FileText size={13}/>} PDF
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={load}>
-            <RefreshCw size={13}/> Refresh
-          </button>
         </div>
       </div>
 
-      {/* Filter periode */}
-      <div className="card p-3 flex flex-wrap gap-2 items-center">
-        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>Filter:</span>
-        <select className="input w-auto text-sm" value={fTahun} onChange={e=>setFTahun(e.target.value)}>
-          <option value="">Semua Tahun</option>
-          {Array.from({length: 8}, (_,i)=> new Date().getFullYear()-i).map(y=>(
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-        <select className="input w-auto text-sm" value={fBulan} onChange={e=>setFBulan(e.target.value)}>
-          <option value="">Semua Bulan</option>
-          {BULAN_NAMES.slice(1).map((b,i)=> <option key={i+1} value={i+1}>{b}</option>)}
-        </select>
-        {(fTahun || fBulan) && (
-          <button className="btn btn-secondary btn-sm" onClick={()=>{ setFTahun(''); setFBulan('') }}>
-            Reset
-          </button>
-        )}
-        <span className="text-xs ml-auto" style={{ color:'var(--c-text3)' }}>
-          {(!fTahun && !fBulan) ? 'Menampilkan total keseluruhan' :
-            `Filter aktif: ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun || 'semua tahun'}`}
-        </span>
-      </div>
+      <PitaPerintah grup={[
+        { label: 'Tampilan',
+          utama: { ikon: RefreshCw, teks: 'Muat\nulang', aksi: load },
+          kecil: [
+            { ikon: TreePine, teks: 'Stok kayu bulat', aksi: () => nav('/lhp') },
+            { ikon: ShoppingCart, teks: 'Penjualan', aksi: () => nav('/penjualan') },
+            { ikon: Scissors, teks: 'Bucking', aksi: () => nav('/bucking') },
+          ] },
+        { label: 'Periode',
+          kecil: [
+            { ikon: Activity, teks: 'Seluruh data',
+              aksi: () => { setFTahun(''); setFBulan('') } },
+            { ikon: Activity, teks: 'Tahun ini',
+              aksi: () => { setFTahun(String(new Date().getFullYear())); setFBulan('') } },
+            { ikon: Activity, teks: 'Bulan ini',
+              aksi: () => { setFTahun(String(new Date().getFullYear()));
+                            setFBulan(String(new Date().getMonth() + 1)) } },
+          ] },
+        { label: 'Laporan',
+          utama: { ikon: FileSpreadsheet, teks: 'Laporan\nExcel', aksi: () => doDownload('excel'),
+                   nonaktif: dl === 'excel' },
+          kecil: [
+            { ikon: FileText, teks: 'Laporan PDF', aksi: () => doDownload('pdf'), nonaktif: dl === 'pdf' },
+          ] },
+      ]}/>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">

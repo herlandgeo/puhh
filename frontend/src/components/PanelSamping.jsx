@@ -1,0 +1,69 @@
+/**
+ * Panel samping (dok kiri) — tempat penyaring dan ringkasan satu layar.
+ *
+ * Navigasi sudah pindah ke pita di atas, jadi ruang kiri dipakai untuk hal
+ * yang dipandang terus-menerus saat bekerja: periode, pembeli, TPK, dan
+ * angka ringkas. Panel hanya muncul bila halamannya mengisi, dan bisa
+ * ditutup — layar sempit tetap lega.
+ *
+ * Halaman memakainya begini:
+ *
+ *   usePanelSamping(
+ *     <>
+ *       <GrupPanel label="Periode"> … </GrupPanel>
+ *     </>, [filter])
+ */
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+
+const PanelCtx = createContext({ isi: null, setIsi: () => {} })
+
+export function PanelProvider({ children }) {
+  const [isi, setIsi] = useState(null)
+  const nilai = useMemo(() => ({ isi, setIsi }), [isi])
+  return <PanelCtx.Provider value={nilai}>{children}</PanelCtx.Provider>
+}
+
+export function usePanelSamping(node, deps = []) {
+  const { setIsi } = useContext(PanelCtx)
+  useEffect(() => {
+    setIsi(() => node)
+    return () => setIsi(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+}
+
+export function useIsiPanel() {
+  return useContext(PanelCtx).isi
+}
+
+/** Satu kelompok isian di dalam panel, bisa dilipat. */
+export function GrupPanel({ label, anak, children, bawaanBuka = true }) {
+  const [buka, setBuka] = useState(bawaanBuka)
+  return (
+    <div>
+      <button onClick={() => setBuka(b => !b)}
+        style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%',
+                 fontSize: 11.5, fontWeight: 700, color: 'var(--c-text)',
+                 background: 'transparent', marginBottom: 4 }}>
+        {buka ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {label}
+      </button>
+      {buka && (
+        <div style={{ paddingLeft: 14, display: 'flex', flexDirection: 'column', gap: 5 }}>
+          {anak || children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Baris ringkasan angka di dasar panel. */
+export function RingkasPanel({ label, nilai, tebal }) {
+  return (
+    <div style={{ display: 'flex', fontSize: 12, padding: '1px 0' }}>
+      <span style={{ color: 'var(--c-text2)' }}>{label}</span>
+      <span style={{ marginLeft: 'auto', fontFamily: "'JetBrains Mono', monospace",
+                     fontWeight: tebal ? 700 : 500, color: 'var(--c-text)' }}>{nilai}</span>
+    </div>
+  )
+}

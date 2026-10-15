@@ -26,7 +26,11 @@ function cocok(teks, cari) {
   return true
 }
 
-export default function CariPerintah() {
+/**
+ * `daftar` opsional: kalau diisi, perintahnya diambil dari situ (dipakai
+ * Portal Industri yang punya tab sendiri, bukan menu aplikasi internal).
+ */
+export default function CariPerintah({ daftar = null }) {
   const [buka, setBuka] = useState(false)
   const [q, setQ] = useState('')
   const [pilih, setPilih] = useState(0)
@@ -47,6 +51,7 @@ export default function CariPerintah() {
   }, [])
 
   const perintah = useMemo(() => {
+    if (daftar) return daftar
     const layar = ALL_NAV
       .filter(it => canSeeNav(it, { user, can, hasRole }))
       .map(it => ({
@@ -62,7 +67,7 @@ export default function CariPerintah() {
       { kunci: 'keluar', label: 'Keluar', jalur: 'Akun', ikon: LogOut, jalan: logout },
     ]
     return [...layar, ...lain]
-  }, [user, can, hasRole, navigate, logout])
+  }, [daftar, user, can, hasRole, navigate, logout])
 
   const hasil = useMemo(
     () => perintah.filter(p => cocok(p.label + ' ' + p.jalur, q)).slice(0, 12),

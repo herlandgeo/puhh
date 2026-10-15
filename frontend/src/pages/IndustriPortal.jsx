@@ -11,6 +11,8 @@ import api from '../utils/api'
 import { LogOut, Factory, Package, Layers, FileSpreadsheet, TrendingUp,
          FileText, Hammer, Warehouse, ShoppingCart, MapPin } from 'lucide-react'
 import { TpkCtx, TPK_SIMPAN, namaTpk, Loading } from './industri/kerangka'
+import CariPerintah from '../components/CariPerintah'
+import BarStatus, { StatusProvider } from '../components/BarStatus'
 
 const TabMonitoring  = lazy(() => import('./industri/TabMonitoring'))
 const TabKayuMasuk   = lazy(() => import('./industri/TabKayuMasuk'))
@@ -21,6 +23,20 @@ const TabDKDS        = lazy(() => import('./industri/TabDKDS'))
 const TabLMKB        = lazy(() => import('./industri/TabLMKB'))
 const TabBAPIndustri = lazy(() => import('./industri/TabBAPIndustri'))
 const TabTrend       = lazy(() => import('./industri/TabTrend'))
+
+// Satu daftar tab dipakai bersama tombol tab dan pencarian perintah Ctrl+K,
+// supaya namanya tidak berbeda di dua tempat.
+const TAB_PORTAL = [
+  ['ringkasan', 'Monitoring', Layers],
+  ['kayu', 'Kayu Masuk', Package],
+  ['produksi', 'Produksi', Hammer],
+  ['penjualan', 'Penjualan', ShoppingCart],
+  ['rekap', 'Rekap', Warehouse],
+  ['dkds', 'DKDS Olahan', FileText],
+  ['lmkb', 'LMKB', FileSpreadsheet],
+  ['bap', 'BAP Olahan', FileText],
+  ['trend', 'Trend', TrendingUp],
+]
 
 export default function IndustriPortal() {
   const { user, logout } = useAuth()
@@ -37,8 +53,15 @@ export default function IndustriPortal() {
     try { localStorage.setItem(TPK_SIMPAN, v) } catch { /* abaikan */ }
   }
 
+  const perintah = TAB_PORTAL.map(([key, label, Icon]) => ({
+    kunci: key, label, jalur: 'Portal Industri', ikon: Icon, jalan: () => setTab(key),
+  })).concat([{ kunci: 'keluar', label: 'Keluar', jalur: 'Akun', ikon: LogOut, jalan: logout }])
+
   return (
-    <div className="min-h-screen" style={{ background: 'var(--c-bg)' }}>
+    <StatusProvider>
+    <div className="min-h-screen" style={{ background: 'var(--c-bg)', paddingBottom: 24 }}>
+      <CariPerintah daftar={perintah} />
+      <BarStatus />
       {/* Header */}
       <header className="flex items-center justify-between px-5 py-3"
         style={{ background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)' }}>
@@ -72,17 +95,7 @@ export default function IndustriPortal() {
       {/* Tabs */}
       <div className="flex gap-1 p-1 mx-4 mt-4 rounded-xl w-fit"
         style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
-        {[
-          ['ringkasan', 'Monitoring', Layers],
-          ['kayu', 'Kayu Masuk', Package],
-          ['produksi', 'Produksi', Hammer],
-          ['penjualan', 'Penjualan', ShoppingCart],
-          ['rekap', 'Rekap', Warehouse],
-          ['dkds', 'DKDS Olahan', FileText],
-          ['lmkb', 'LMKB', FileSpreadsheet],
-          ['bap', 'BAP Olahan', FileText],
-          ['trend', 'Trend', TrendingUp],
-        ].map(([key, label, Icon]) => (
+        {TAB_PORTAL.map(([key, label, Icon]) => (
           <button key={key} onClick={() => setTab(key)}
             className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
             style={{
@@ -120,5 +133,6 @@ export default function IndustriPortal() {
       </main>
       </TpkCtx.Provider>
     </div>
+    </StatusProvider>
   )
 }

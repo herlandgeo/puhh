@@ -17,6 +17,7 @@ import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
 import BarStatus, { StatusProvider } from './BarStatus'
+import { PanelProvider, useIsiPanel } from './PanelSamping'
 
 /* ── Search Modal ───────────────────────────────────────────── */
 function SearchModal({ onClose }) {
@@ -307,47 +308,103 @@ function LiveClock() {
 }
 
 /* ── Sidebar nav (grouped) ──────────────────────────────────── */
-function SidebarNav({ collapsed, onNavigate }) {
+/**
+ * Pita navigasi — kelompok menu jadi tab di atas, isinya tombol berikon.
+ *
+ * Menggantikan sidebar: perintah berpindah layar ada di satu tempat yang
+ * sama tingginya untuk semua halaman, dan ruang kiri bebas dipakai panel
+ * penyaring. Sumbernya tetap config/nav.js beserta aturan hak aksesnya.
+ */
+function PitaNavigasi() {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
   const allow = (it) => canSeeNav(it, { user, can, hasRole })
 
+  const grup = NAV_GROUPS
+    .map(g => ({ judul: g.title || 'Beranda', items: g.items.filter(allow) }))
+    .filter(g => g.items.length)
+
+  // tab yang terbuka mengikuti layar yang sedang dibuka, sampai diganti sendiri
+  const grupAktif = grup.findIndex(g =>
+    g.items.some(it => (it.end ? location.pathname === it.to
+                               : location.pathname.startsWith(it.to))))
+  const [tab, setTab] = useState(grupAktif < 0 ? 0 : grupAktif)
+  useEffect(() => { if (grupAktif >= 0) setTab(grupAktif) }, [grupAktif])
+
+  if (!grup.length) return null
+  const isi = grup[Math.min(tab, grup.length - 1)]
+
   return (
-    <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-      {NAV_GROUPS.map((g, gi) => {
-        const items = g.items.filter(allow)
-        if (!items.length) return null
-        return (
-          <div key={gi}>
-            {g.title && !collapsed && (
-              <div className="px-2.5 mb-1 text-[10px] font-bold uppercase tracking-wider"
-                style={{ color: 'var(--c-text3)' }}>{g.title}</div>
-            )}
-            <div className="space-y-0.5">
-              {items.map(it => {
-                const active = it.end ? location.pathname === it.to : location.pathname.startsWith(it.to)
-                return (
-                  <NavLink key={it.to} to={it.to} onClick={onNavigate} title={collapsed ? it.label : undefined}
-                    className="flex items-center rounded-lg transition-colors"
-                    style={{
-                      gap: 11, padding: collapsed ? '9px 0' : '8px 10px',
-                      justifyContent: collapsed ? 'center' : 'flex-start',
-                      fontSize: 13.5, fontWeight: active ? 600 : 500,
-                      color: active ? 'var(--c-side-active-text)' : 'var(--c-side-text)',
-                      background: active ? 'var(--c-side-active)' : 'transparent',
-                    }}
-                    onMouseEnter={e => { if (!active) e.currentTarget.style.background = 'var(--c-side-hover)' }}
-                    onMouseLeave={e => { if (!active) e.currentTarget.style.background = 'transparent' }}>
-                    <it.icon size={17} style={{ flexShrink: 0 }} />
-                    {!collapsed && <span className="truncate">{it.label}</span>}
-                  </NavLink>
-                )
-              })}
-            </div>
-          </div>
-        )
-      })}
-    </nav>
+    <>
+      {/* baris tab kelompok */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28,
+                    padding: '0 8px', background: 'var(--c-surface2)' }}>
+        {grup.map((g, i) => (
+          <button key={g.judul} onClick={() => setTab(i)}
+            style={{ height: 24, padding: '0 13px', fontSize: 12.5,
+                     fontWeight: i === tab ? 700 : 500,
+                     color: i === tab ? 'var(--c-accent)' : 'var(--c-text2)',
+                     background: i === tab ? 'var(--c-surface)' : 'transparent',
+                     border: `1px solid ${i === tab ? 'var(--c-border)' : 'transparent'}`,
+                     borderBottom: `1px solid ${i === tab ? 'var(--c-surface)' : 'transparent'}`,
+                     borderRadius: '5px 5px 0 0', cursor: 'pointer' }}>
+            {g.judul}
+          </button>
+        ))}
+      </div>
+
+      {/* isi pita: tombol menuju layar */}
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 2, height: 66,
+                    padding: '5px 10px', background: 'var(--c-surface)',
+                    borderBottom: '1px solid var(--c-border)', overflowX: 'auto' }}>
+        {isi.items.map(it => {
+          const aktif = it.end ? location.pathname === it.to
+                               : location.pathname.startsWith(it.to)
+          return (
+            <NavLink key={it.to} to={it.to} title={it.label}
+              style={{
+                width: 76, flexShrink: 0, display: 'flex', flexDirection: 'column',
+                alignItems: 'center', justifyContent: 'center', gap: 4,
+                borderRadius: 6, fontSize: 11, lineHeight: 1.15, textAlign: 'center',
+                textDecoration: 'none',
+                color: aktif ? 'var(--c-side-active-text)' : 'var(--c-text)',
+                background: aktif ? 'var(--c-side-active)' : 'transparent',
+                border: `1px solid ${aktif ? 'var(--c-border)' : 'transparent'}`,
+              }}
+              onMouseEnter={e => { if (!aktif) e.currentTarget.style.background = 'var(--c-side-hover)' }}
+              onMouseLeave={e => { if (!aktif) e.currentTarget.style.background = 'transparent' }}>
+              <it.icon size={20} style={{ color: 'var(--c-accent)' }} />
+              <span style={{ padding: '0 2px' }}>{it.label}</span>
+            </NavLink>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+/** Panel penyaring dok kiri; kosong bila halamannya tidak mengisi. */
+function PanelPenyaring({ atas, buka, onTutup }) {
+  const isi = useIsiPanel()
+  if (!isi || !buka) return null
+  return (
+    <aside className="hidden md:flex flex-col" style={{
+      position: 'fixed', top: atas, left: 0, bottom: 24, width: 250, zIndex: 35,
+      background: 'var(--c-side-bg)', borderRight: '1px solid var(--c-border)',
+    }}>
+      <div style={{ height: 26, display: 'flex', alignItems: 'center', gap: 6,
+                    padding: '0 8px', borderBottom: '1px solid var(--c-border)' }}>
+        <b style={{ fontSize: 11.5, color: 'var(--c-text)' }}>Penyaring</b>
+        <button onClick={onTutup} title="Tutup panel"
+          style={{ marginLeft: 'auto', color: 'var(--c-text3)', background: 'transparent' }}>
+          <X size={13} />
+        </button>
+      </div>
+      <div style={{ flex: 1, overflow: 'auto', padding: 8, display: 'flex',
+                    flexDirection: 'column', gap: 10 }}>
+        {isi}
+      </div>
+    </aside>
   )
 }
 
@@ -357,16 +414,22 @@ export default function Layout() {
   // untuk menaruh angka yang sedang dilihat di bar status bawah.
   return (
     <StatusProvider>
-      <IsiLayout />
+      <PanelProvider>
+        <IsiLayout />
+      </PanelProvider>
     </StatusProvider>
   )
 }
 
+// tinggi kepala: bar judul 36 + baris tab 28 + isi pita 66
+const ATAS_ISI = 130
+
 function IsiLayout() {
   const { user, logout, hasRole, can } = useAuth()
   const { theme, toggle: toggleTheme } = useTheme()
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sipuhh_sidebar') === '1')
-  useEffect(() => { localStorage.setItem('sipuhh_sidebar', collapsed ? '1' : '0') }, [collapsed])
+  const [panelBuka, setPanelBuka] = useState(
+    () => localStorage.getItem('sipuhh_panel') !== '0')
+  useEffect(() => { localStorage.setItem('sipuhh_panel', panelBuka ? '1' : '0') }, [panelBuka])
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -440,11 +503,11 @@ function IsiLayout() {
   const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
-  const sw = collapsed ? 64 : 240
   const bannerH = (!isOnline || dataTersimpan) ? 30 : 0
+  const adaPanel = !!useIsiPanel()
   const topbarIcon = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    width: 36, height: 36, borderRadius: 10, border: 'none', cursor: 'pointer',
+    width: 28, height: 28, borderRadius: 5, border: 'none', cursor: 'pointer',
     background: 'transparent', color: 'var(--c-text2)',
   }
 
@@ -482,172 +545,156 @@ function IsiLayout() {
         </div>
       )}
 
-      {/* ── Sidebar (desktop) ── */}
-      <aside className="hidden md:flex flex-col" style={{
-        position: 'fixed', top: bannerH, left: 0, bottom: 0, width: sw, zIndex: 40,
-        background: 'var(--c-side-bg)', borderRight: '1px solid var(--c-side-border)', transition: 'width .18s',
+      {/* ── Bar judul (tipis, menempel di atas) ── */}
+      <header className="flex items-center gap-1.5" style={{
+        position: 'fixed', top: bannerH, left: 0, right: 0, zIndex: 40, height: 36,
+        padding: '0 10px', background: 'var(--c-surface2)',
+        borderBottom: '1px solid var(--c-border)',
       }}>
-        <NavLink to="/" className="flex items-center gap-2.5 shrink-0"
-          style={{ height: 58, padding: '0 15px', borderBottom: '1px solid var(--c-side-border)', textDecoration: 'none' }}>
-          <img src="/puhh-logo-v4.png" alt="PUHH" className="w-8 h-8 object-contain shrink-0" />
-          {!collapsed && <span className="font-display font-bold text-base tracking-widest" style={{ color: 'var(--c-text)' }}>PUHH&amp;IN</span>}
+        {vw < 768 && (
+          <button style={topbarIcon} onClick={() => setShowMobile(true)} title="Menu">
+            <Menu size={18} />
+          </button>
+        )}
+        <NavLink to="/" className="flex items-center gap-2" style={{ textDecoration: 'none' }}>
+          <img src="/puhh-logo-v4.png" alt="PUHH" style={{ width: 20, height: 20, objectFit: 'contain' }} />
+          <span className="font-display font-bold tracking-widest"
+            style={{ color: 'var(--c-text)', fontSize: 13 }}>PUHH&amp;IN</span>
         </NavLink>
-        <SidebarNav collapsed={collapsed} />
-        <div style={{ borderTop: '1px solid var(--c-side-border)', padding: 8 }}>
-          <button onClick={() => setCollapsed(c => !c)} className="flex items-center rounded-lg w-full transition-colors"
-            style={{ gap: 11, padding: collapsed ? '9px 0' : '8px 10px', justifyContent: collapsed ? 'center' : 'flex-start',
-              color: 'var(--c-side-text)', fontSize: 13, background: 'transparent', border: 'none', cursor: 'pointer' }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--c-side-hover)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-            {!collapsed && <span>Ciutkan</span>}
+
+        {vw >= 768 && (
+          <button onClick={() => setPanelBuka(b => !b)} style={topbarIcon}
+            title={panelBuka ? 'Tutup panel penyaring' : 'Buka panel penyaring'}>
+            {panelBuka ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
+        )}
+
+        <div className="flex-1" />
+
+        {/* Pencarian isi data (berbeda dari Ctrl+K yang mencari perintah) */}
+        <button onClick={() => setShowSearch(true)} title="Cari data (/)"
+          className="flex items-center gap-2"
+          style={{ padding: '3px 9px', borderRadius: 5, color: 'var(--c-text2)',
+                   background: 'var(--c-surface)', border: '1px solid var(--c-border)', fontSize: 12 }}>
+          <Search size={14} /><span className="hidden lg:inline">Cari data…</span>
+        </button>
+
+        <button onClick={toggleTheme} style={topbarIcon} title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'}>
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+
+        {/* Lonceng peringatan kontrak/PO */}
+        <div ref={alertMenuRef} style={{ position: 'relative' }}>
+          <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o => !o)} title="Peringatan">
+            <Bell size={16} />
+            {alertCount > 0 && (
+              <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
+                style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
+                {alertCount > 9 ? '9+' : alertCount}
+              </span>
+            )}
+          </button>
+          {showAlerts && (
+            <div style={{
+              position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 380, maxHeight: 480,
+              overflowY: 'auto', background: 'var(--c-surface)', border: '1px solid var(--c-border)',
+              borderRadius: 6, boxShadow: 'var(--shadow-md)', zIndex: 1000,
+            }}>
+              <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)',
+                            fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>
+                Peringatan Kontrak/PO ({poAlerts.length})
+              </div>
+              {poAlerts.length === 0 && (
+                <div style={{ padding: 14, fontSize: 12, color: 'var(--c-text3)', textAlign: 'center' }}>
+                  Tidak ada Kontrak/PO yang mendekati deadline/limit.
+                </div>
+              )}
+              {poAlerts.map(a => (
+                <button key={a.id}
+                  onClick={() => { setShowAlerts(false); navigate(`/customer?cust=${a.id_customer}&po=${a.id}`) }}
+                  style={{
+                    display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px',
+                    borderBottom: '1px solid var(--c-border)', background: 'transparent',
+                    border: 'none', cursor: 'pointer',
+                    borderLeft: `3px solid ${a.level === 'danger' ? '#dc2626' : '#d97706'}`,
+                  }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>{a.nama_customer}</div>
+                  <div style={{ fontSize: 11, color: 'var(--c-text2)', marginTop: 2 }}>
+                    {a.no_po_kontrak}
+                    {a.tgl_berakhir && (
+                      <span style={{ color: 'var(--c-text3)' }}>
+                        {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 11, color: a.level === 'danger' ? '#dc2626' : '#d97706', marginTop: 3 }}>
+                    {a.reasons.join(' · ')}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      </aside>
 
-      {/* ── Main column ── */}
-      <div style={{ marginLeft: vw >= 768 ? sw : 0, transition: 'margin .18s' }}>
-
-        {/* Topbar (fixed — tetap tampil saat scroll) */}
-        <header className="flex items-center gap-1.5 px-4" style={{
-          position: 'fixed', top: bannerH, left: vw >= 768 ? sw : 0, right: 0,
-          zIndex: 30, height: 58, transition: 'left .18s',
-          background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)',
-        }}>
-          {vw < 768 && <button style={topbarIcon} onClick={() => setShowMobile(true)} title="Menu"><Menu size={19} /></button>}
-          <div className="flex-1" />
-
-          {/* Search */}
-          <button onClick={() => setShowSearch(true)} title="Cari (/)"
-            className="flex items-center gap-2 rounded-lg"
-            style={{ padding: '7px 12px', color: 'var(--c-text2)', background: 'var(--c-surface2)', border: '1px solid var(--c-border)', fontSize: 13, cursor: 'pointer' }}>
-            <Search size={15} /><span className="hidden lg:inline">Cari…</span>
-            <kbd className="hidden xl:inline text-[10px] px-1 rounded font-mono" style={{ background: 'var(--c-surface3)', color: 'var(--c-text3)' }}>/</kbd>
-          </button>
-
-          {/* Theme toggle */}
-          <button onClick={toggleTheme} style={topbarIcon} title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--c-surface2)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
-
-          {/* Bell */}
-          <div ref={alertMenuRef} style={{ position: 'relative' }}>
-              <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o=>!o)} title="Alert"
-                onMouseEnter={e => e.currentTarget.style.background = 'var(--c-surface2)'}
-                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                <Bell size={17} />
-                {alertCount > 0 && (
-                  <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
-                    style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
-                    {alertCount > 9 ? '9+' : alertCount}
-                  </span>
-                )}
-              </button>
-              {showAlerts && (
-                <div style={{
-                  position:'absolute', top:'100%', right:0, marginTop:6, width:380, maxHeight:480,
-                  overflowY:'auto', background:'var(--c-surface)', border:'1px solid var(--c-border)',
-                  borderRadius:10, boxShadow:'0 10px 40px rgba(0,0,0,0.25)', zIndex:1000,
-                }}>
-                  <div style={{ padding:'10px 12px', borderBottom:'1px solid var(--c-border)',
-                    fontSize:12, fontWeight:600, color:'var(--c-text)' }}>
-                    Peringatan Kontrak/PO ({poAlerts.length})
-                  </div>
-                  {poAlerts.length === 0 && (
-                    <div style={{ padding:16, fontSize:12, color:'var(--c-text3)', textAlign:'center' }}>
-                      Tidak ada Kontrak/PO yang mendekati deadline/limit.
-                    </div>
-                  )}
-                  {poAlerts.map(a => (
-                    <button key={a.id}
-                      onClick={() => { setShowAlerts(false); navigate(`/customer?cust=${a.id_customer}&po=${a.id}`) }}
-                      style={{
-                        display:'block', width:'100%', textAlign:'left', padding:'10px 12px',
-                        borderBottom:'1px solid var(--c-border)', background:'transparent',
-                        border:'none', cursor:'pointer', borderLeft:`3px solid ${a.level==='danger'?'#dc2626':'#d97706'}`,
-                      }}
-                      onMouseEnter={e=>e.currentTarget.style.background='var(--c-hover)'}
-                      onMouseLeave={e=>e.currentTarget.style.background='transparent'}>
-                      <div style={{ fontSize:12, fontWeight:600, color:'var(--c-text)' }}>
-                        {a.nama_customer}
-                      </div>
-                      <div style={{ fontSize:11, color:'var(--c-text2)', marginTop:2 }}>
-                        {a.no_po_kontrak}
-                        {a.tgl_berakhir && (
-                          <span style={{ color:'var(--c-text3)' }}>
-                            {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ fontSize:11, color:a.level==='danger'?'#dc2626':'#d97706', marginTop:3 }}>
-                        {a.reasons.join(' · ')}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
+        {/* Akun */}
+        <div ref={userMenuRef} style={{ position: 'relative' }}>
+          <button onClick={() => setShowUserMenu(o => !o)}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 5px',
+                     borderRadius: 5, border: 'none', cursor: 'pointer',
+                     background: showUserMenu ? 'var(--c-surface)' : 'transparent' }}>
+            <div className="w-6 h-6 rounded flex items-center justify-center text-[10px] font-bold text-white"
+              style={{ background: 'var(--c-accent)' }}>{initial}</div>
+            <div className="hidden sm:block text-left">
+              <div className="text-[11px] font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
+                {user?.nama?.split(' ')[0] || user?.username}
+              </div>
+              <div className="text-[10px] mt-0.5" style={{ color: 'var(--c-text3)' }}>
+                {ROLE_LABEL[user?.role] || user?.role}
+              </div>
             </div>
-
-          {/* User menu */}
-          <div ref={userMenuRef} style={{ position: 'relative', marginLeft: 2 }}>
-              <button
-                onClick={() => setShowUserMenu(o => !o)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '4px 6px', borderRadius: 10, border: 'none', cursor: 'pointer',
-                  background: showUserMenu ? 'var(--c-surface2)' : 'transparent',
-                  transition: 'background 0.15s',
-                }}>
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold text-white"
-                  style={{ background: 'var(--c-accent)' }}>
-                  {initial}
-                </div>
-                <div className="hidden sm:block text-left">
-                  <div className="text-xs font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
-                    {user?.nama?.split(' ')[0] || user?.username}
-                  </div>
-                  <div className="text-[10px] mt-0.5" style={{ color: 'var(--c-text3)' }}>
-                    {ROLE_LABEL[user?.role] || user?.role}
-                  </div>
-                </div>
-                <ChevronDown size={12}
-                  style={{ color: 'var(--c-text3)', transition: 'transform 0.15s', transform: showUserMenu ? 'rotate(180deg)' : 'none' }} />
+            <ChevronDown size={11} style={{ color: 'var(--c-text3)' }} />
+          </button>
+          {showUserMenu && (
+            <div className="dropdown-menu" style={{ right: 0, left: 'auto', minWidth: 210 }}>
+              <div className="px-3 py-2.5 mb-1" style={{ borderBottom: '1px solid var(--c-border)' }}>
+                <div className="text-sm font-semibold" style={{ color: 'var(--c-text)' }}>{user?.nama}</div>
+                <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--c-text3)' }}>@{user?.username}</div>
+                <span className="badge badge-teal mt-2" style={{ fontSize: 10 }}>{ROLE_LABEL[user?.role]}</span>
+              </div>
+              <button className="dropdown-item" style={{ color: 'var(--c-danger)' }}
+                onClick={() => { setShowUserMenu(false); logout() }}>
+                <LogOut size={14} /> Keluar dari Sistem
               </button>
-
-              {showUserMenu && (
-                <div className="dropdown-menu" style={{ right: 0, left: 'auto', minWidth: 210 }}>
-                  <div className="px-3 py-2.5 mb-1" style={{ borderBottom: '1px solid var(--c-border)' }}>
-                    <div className="text-sm font-semibold" style={{ color: 'var(--c-text)' }}>{user?.nama}</div>
-                    <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--c-text3)' }}>@{user?.username}</div>
-                    <span className="badge badge-teal mt-2" style={{ fontSize: 10 }}>
-                      {ROLE_LABEL[user?.role]}
-                    </span>
-                  </div>
-                  <button
-                    className="dropdown-item"
-                    style={{ color: 'var(--c-danger)' }}
-                    onClick={() => { setShowUserMenu(false); logout() }}>
-                    <LogOut size={14} /> Keluar dari Sistem
-                  </button>
-                </div>
-              )}
             </div>
+          )}
+        </div>
+      </header>
 
-        </header>
+      {/* ── Pita navigasi (desktop) ── */}
+      {vw >= 768 && (
+        <div style={{ position: 'fixed', top: bannerH + 36, left: 0, right: 0, zIndex: 39 }}>
+          <PitaNavigasi />
+        </div>
+      )}
 
-        {/* ── Page Content (offset header fixed) ── */}
-        {/* paddingBottom 24: sisakan ruang untuk bar status yang menempel di bawah */}
-        <main style={{ paddingTop: bannerH + 58, paddingBottom: 24, minHeight: '100vh' }}>
+      {/* ── Panel penyaring dok kiri ── */}
+      <PanelPenyaring atas={bannerH + ATAS_ISI} buka={panelBuka && vw >= 768}
+        onTutup={() => setPanelBuka(false)} />
+
+      {/* ── Isi halaman ── */}
+      <main style={{
+        paddingTop: bannerH + (vw >= 768 ? ATAS_ISI : 36),
+        paddingBottom: 24,
+        marginLeft: (panelBuka && vw >= 768 && adaPanel) ? 250 : 0,
+        minHeight: '100vh', transition: 'margin .15s',
+      }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main">
           <ErrorBoundary level="page">
             <Outlet />
           </ErrorBoundary>
         </div>
-        </main>
-      </div>
+      </main>
 
       <CariPerintah />
       <BarStatus />
