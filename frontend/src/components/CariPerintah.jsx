@@ -46,8 +46,14 @@ export default function CariPerintah({ daftar = null }) {
         setQ(''); setPilih(0)
       }
     }
+    // tombol "Cari perintah" di bar judul memakai jalur yang sama
+    const dariTombol = () => { setBuka(true); setQ(''); setPilih(0) }
     window.addEventListener('keydown', tekan)
-    return () => window.removeEventListener('keydown', tekan)
+    window.addEventListener('puhh:cari-perintah', dariTombol)
+    return () => {
+      window.removeEventListener('keydown', tekan)
+      window.removeEventListener('puhh:cari-perintah', dariTombol)
+    }
   }, [])
 
   const perintah = useMemo(() => {

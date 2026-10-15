@@ -571,8 +571,12 @@ function IsiLayout() {
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
   const bannerH = (!isOnline || dataTersimpan) ? 30 : 0
+  // Tinggi kepala diukur dari elemennya sendiri: pita bisa berubah tinggi
+  // (teks tombol membungkus, grup halaman bertambah), dan angka tetap membuat
+  // isi halaman tertutup atau menyisakan celah.
+  const kepalaRef = useRef(null)
+  const [tinggiKepala, setTinggiKepala] = useState(ATAS_ISI)
   const isiPanel = useIsiPanel()
-  const adaPanel = !!isiPanel
   const resetPita = useResetPita()
   const resetPanel = useResetPanel()
   // Perintah dan penyaring milik satu layar tidak boleh tertinggal di layar
@@ -590,6 +594,17 @@ function IsiLayout() {
     .sort((a, b) => b.to.length - a.to.length)[0]
   const layarAktif = itemLayar?.label || 'Beranda'
   const IkonLayar = itemLayar?.icon
+  useEffect(() => {
+    const el = kepalaRef.current
+    if (!el) return
+    const ukur = () => setTinggiKepala(Math.round(el.getBoundingClientRect().height))
+    ukur()
+    const pengamat = new ResizeObserver(ukur)
+    pengamat.observe(el)
+    window.addEventListener('resize', ukur)
+    return () => { pengamat.disconnect(); window.removeEventListener('resize', ukur) }
+  })
+
   const topbarIcon = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     width: 28, height: 28, borderRadius: 5, border: 'none', cursor: 'pointer',
@@ -630,10 +645,13 @@ function IsiLayout() {
         </div>
       )}
 
-      {/* ── Bar judul (tipis, menempel di atas) ── */}
+      {/* ── Kepala layar: bar judul + pita + tab dokumen ── */}
+      <div ref={kepalaRef} style={{
+        position: 'fixed', top: bannerH, left: 0, right: 0, zIndex: 40,
+        background: 'var(--c-surface)',
+      }}>
       <header className="flex items-center gap-1.5" style={{
-        position: 'fixed', top: bannerH, left: 0, right: 0, zIndex: 40, height: 36,
-        padding: '0 10px', background: 'var(--c-surface2)',
+        height: 36, padding: '0 10px', background: 'var(--c-surface2)',
         borderBottom: '1px solid var(--c-border)',
       }}>
         {vw < 768 && (
@@ -661,12 +679,19 @@ function IsiLayout() {
         </div>
         <div className="flex-1" />
 
-        {/* Pencarian isi data (berbeda dari Ctrl+K yang mencari perintah) */}
-        <button onClick={() => setShowSearch(true)} title="Cari data (/)"
-          className="flex items-center gap-2"
+        {/* Cari perintah — jalur yang sama dengan Ctrl+K */}
+        <button onClick={() => window.dispatchEvent(new Event('puhh:cari-perintah'))}
+          title="Cari perintah (Ctrl+K)" className="flex items-center gap-2"
           style={{ padding: '3px 9px', borderRadius: 5, color: 'var(--c-text2)',
                    background: 'var(--c-surface)', border: '1px solid var(--c-border)', fontSize: 12 }}>
-          <Search size={14} /><span className="hidden lg:inline">Cari data…</span>
+          <Search size={14} /><span className="hidden lg:inline">Cari perintah</span>
+          <kbd className="hidden xl:inline" style={{ border: '1px solid var(--c-border)',
+               borderRadius: 4, padding: '0 4px', fontSize: 10.5 }}>Ctrl+K</kbd>
+        </button>
+
+        {/* Pencarian isi data (dokumen, batang, SKSHHK) */}
+        <button onClick={() => setShowSearch(true)} title="Cari data (/)" style={topbarIcon}>
+          <Database size={15} />
         </button>
 
         <button onClick={toggleTheme} style={topbarIcon} title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'}>
@@ -761,14 +786,10 @@ function IsiLayout() {
       </header>
 
       {/* ── Pita navigasi (desktop) ── */}
-      {vw >= 768 && (
-        <div style={{ position: 'fixed', top: bannerH + 36, left: 0, right: 0, zIndex: 39 }}>
-          <PitaNavigasi />
-        </div>
-      )}
+      {vw >= 768 && <PitaNavigasi />}
 
       {/* ── Panel penyaring dok kiri ── */}
-      <PanelPenyaring atas={bannerH + ATAS_ISI} buka={panelBuka && vw >= 768}
+      <PanelPenyaring atas={bannerH + tinggiKepala} buka={panelBuka && vw >= 768}
         onTutup={() => setPanelBuka(false)}
         judul={isiPanel ? 'Penyaring' : 'Layar ini'}
         bawaan={<KeteranganLayar layar={layarAktif} />} />
@@ -776,10 +797,9 @@ function IsiLayout() {
       {/* ── Tab dokumen: layar yang sedang terbuka ── */}
       {vw >= 768 && (
         <div style={{
-          position: 'fixed', top: bannerH + 130, left: (panelBuka && adaPanel) ? 250 : 0,
-          right: 0, height: 26, zIndex: 38, display: 'flex', alignItems: 'center',
+          height: 26, display: 'flex', alignItems: 'center',
           gap: 4, padding: '0 6px', background: 'var(--c-surface2)',
-          borderBottom: '1px solid var(--c-border)', transition: 'left .15s',
+          borderBottom: '1px solid var(--c-border)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 21,
                         padding: '0 10px', background: 'var(--c-surface)',
@@ -791,10 +811,11 @@ function IsiLayout() {
           </div>
         </div>
       )}
+      </div>
 
       {/* ── Isi halaman ── */}
       <main style={{
-        paddingTop: bannerH + (vw >= 768 ? ATAS_ISI : 36),
+        paddingTop: bannerH + tinggiKepala,
         paddingBottom: 24,
         marginLeft: (panelBuka && vw >= 768) ? 250 : 0,
         minHeight: '100vh', transition: 'margin .15s',
