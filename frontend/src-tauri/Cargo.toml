@@ -1,6 +1,6 @@
 [package]
 name = "sipuhh"
-version = "2.0.0"
+version = "3.0.0"
 description = "SIPUHH — Sistem Informasi Penatausahaan Hasil Hutan"
 authors = ["PT. ITCI Kartika Utama"]
 edition = "2021"

@@ -250,7 +250,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }) {
             <div className="w-8 h-8 rounded-full flex items-center justify-center overflow-hidden">
               <img src="/puhh-logo-v4.png" alt="PUHH" className="w-8 h-8 object-contain" />
             </div>
-            <span className="font-display font-bold text-base tracking-widest text-white">PUHH&amp;IN</span>
+            <span className="font-display font-bold text-base tracking-widest text-white">PUHH&amp;IN v.3</span>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg"
             style={{ color: 'rgba(255,255,255,0.50)' }}>
@@ -665,7 +665,7 @@ function IsiLayout() {
         <NavLink to="/" className="flex items-center gap-2" style={{ textDecoration: 'none' }}>
           <img src="/puhh-logo-v4.png" alt="PUHH" style={{ width: 20, height: 20, objectFit: 'contain' }} />
           <span className="font-display font-bold tracking-widest"
-            style={{ color: 'var(--c-text)', fontSize: 13 }}>PUHH&amp;IN</span>
+            style={{ color: 'var(--c-text)', fontSize: 13 }}>PUHH&amp;IN v.3</span>
         </NavLink>
 
         {vw >= 768 && (

@@ -164,7 +164,7 @@ def ping():
     try:
         r = query("SELECT COUNT(*) AS n FROM t_lhp_batang", one=True)
         return jsonify({"status": "ok", "db": "PostgreSQL",
-                        "total_batang": r["n"], "version": "2.0"})
+                        "total_batang": r["n"], "version": "3.0"})
     except Exception as e:
         return jsonify({"status": "error", "detail": str(e)}), 500
 
@@ -270,7 +270,7 @@ def version():
         github_token = cfg.get("github_token", "") or ""
     except Exception:
         pass
-    return jsonify({"app": "SIPUHH", "version": "2.0.0", "company": "PT. ITCI Kartika Utama",
+    return jsonify({"app": "SIPUHH", "version": "3.0.0", "company": "PT. ITCI Kartika Utama",
                     "github_repo": github_repo, "github_token": github_token})
 
 @app.route("/api/status")

@@ -145,7 +145,7 @@ export default function LandingPage() {
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
             <img src="/puhh-logo-v4.png" alt="PUHH" style={{ width: 34, height: 34, objectFit: 'contain', borderRadius: '50%' }} />
             <div style={{ lineHeight: 1.1 }}>
-              <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '.08em', color: '#0f172a' }}>PUHH&amp;IN</div>
+              <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '.08em', color: '#0f172a' }}>PUHH&amp;IN v.3</div>
               <div style={{ fontSize: 10, color: '#64748b' }}>Penatausahaan Hasil Hutan</div>
             </div>
           </Link>

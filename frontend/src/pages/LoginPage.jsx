@@ -90,7 +90,7 @@ export default function LoginPage() {
         {/* Top icon */}
         <div className="relative z-10 flex items-center gap-3">
           <img src="/puhh-logo-v4.png" alt="PUHH" className="w-10 h-10 object-contain" />
-          <span className="font-display font-bold text-lg tracking-widest text-white">PUHH&amp;IN</span>
+          <span className="font-display font-bold text-lg tracking-widest text-white">PUHH&amp;IN v.3</span>
         </div>
 
         {/* Center text + highlight fitur */}
@@ -142,7 +142,7 @@ export default function LoginPage() {
           {/* Mobile header */}
           <div className="lg:hidden text-center mb-8">
             <img src="/puhh-logo-v4.png" alt="PUHH" className="w-16 h-16 object-contain mx-auto mb-3" />
-            <h1 className="font-display font-bold text-2xl tracking-wider" style={{ color: 'var(--c-text)' }}>PUHH&amp;IN</h1>
+            <h1 className="font-display font-bold text-2xl tracking-wider" style={{ color: 'var(--c-text)' }}>PUHH&amp;IN v.3</h1>
             <p className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>Penatausahaan Hasil Hutan</p>
           </div>
 
