@@ -316,14 +316,15 @@ function LiveClock() {
  * sama tingginya untuk semua halaman, dan ruang kiri bebas dipakai panel
  * penyaring. Sumbernya tetap config/nav.js beserta aturan hak aksesnya.
  */
-function PitaNavigasi({ onBerkas }) {
+function PitaNavigasi() {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
   const grupHalaman = useGrupHalaman().filter(Boolean)
   const allow = (it) => canSeeNav(it, { user, can, hasRole })
 
   const grup = NAV_GROUPS
-    .map(g => ({ judul: g.title || 'Beranda', items: g.items.filter(allow) }))
+    .filter(g => g.title)              // kelompok tanpa judul = Dashboard, sudah jadi tombol
+    .map(g => ({ judul: g.title, items: g.items.filter(allow) }))
     .filter(g => g.items.length)
 
   // tab yang terbuka mengikuti layar yang sedang dibuka, sampai diganti sendiri
@@ -341,12 +342,14 @@ function PitaNavigasi({ onBerkas }) {
       {/* baris tab kelompok, dengan tombol Berkas di ujung kiri */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28,
                     padding: '0 8px', background: 'var(--c-surface2)' }}>
-        <button onClick={onBerkas} title="Berkas: pengaturan & keluar"
+        {/* Pintasan ke Dashboard; kelompok "Beranda" tidak lagi jadi tab
+            tersendiri karena isinya hanya satu layar ini. */}
+        <NavLink to="/dashboard" title="Dashboard"
           style={{ background: '#b84a2c', color: '#fff', height: 22, padding: '0 13px',
                    borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8,
-                   border: 'none', cursor: 'pointer' }}>
-          Berkas
-        </button>
+                   display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+          Dashboard
+        </NavLink>
         {grup.map((g, i) => (
           <button key={g.judul} onClick={() => setTab(i)}
             style={{ height: 24, padding: '0 13px', fontSize: 12.5,
@@ -362,30 +365,33 @@ function PitaNavigasi({ onBerkas }) {
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      <div style={{ display: 'flex', alignItems: 'stretch', height: 66,
+      <div style={{ display: 'flex', alignItems: 'stretch', height: 74,
                     padding: '4px 6px 0', background: 'var(--c-surface)',
-                    borderBottom: '1px solid var(--c-border)', overflowX: 'auto' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', padding: '0 10px',
-                      borderRight: '1px solid var(--c-border)' }}>
-          <div style={{ display: 'flex', gap: 2, flex: 1 }}>
+                    borderBottom: '1px solid var(--c-border)', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
+                      minWidth: 0, borderRight: '1px solid var(--c-border)' }}>
+          <div style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
             {isi.items.map(it => {
               const aktif = it.end ? location.pathname === it.to
                                    : location.pathname.startsWith(it.to)
               return (
                 <NavLink key={it.to} to={it.to} title={it.label}
                   style={{
-                    width: 72, flexShrink: 0, display: 'flex', flexDirection: 'column',
-                    alignItems: 'center', justifyContent: 'center', gap: 3,
-                    borderRadius: 6, fontSize: 11, lineHeight: 1.15, textAlign: 'center',
-                    textDecoration: 'none',
+                    width: 72, minWidth: 60, height: 54, flexShrink: 1,
+                    display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', justifyContent: 'center', gap: 2,
+                    borderRadius: 6, fontSize: 10.5, lineHeight: 1.1, textAlign: 'center',
+                    textDecoration: 'none', overflow: 'hidden',
                     color: aktif ? 'var(--c-side-active-text)' : 'var(--c-text)',
                     background: aktif ? 'var(--c-side-active)' : 'transparent',
                     border: `1px solid ${aktif ? 'var(--c-border)' : 'transparent'}`,
                   }}
                   onMouseEnter={e => { if (!aktif) e.currentTarget.style.background = 'var(--c-side-hover)' }}
                   onMouseLeave={e => { if (!aktif) e.currentTarget.style.background = 'transparent' }}>
-                  <it.icon size={20} style={{ color: 'var(--c-accent)' }} />
-                  <span style={{ padding: '0 2px' }}>{it.label}</span>
+                  <it.icon size={19} style={{ color: 'var(--c-accent)', flexShrink: 0 }} />
+                  <span style={{ padding: '0 2px', width: '100%', overflow: 'hidden',
+                                 display: '-webkit-box', WebkitLineClamp: 2,
+                                 WebkitBoxOrient: 'vertical' }}>{it.label}</span>
                 </NavLink>
               )
             })}
@@ -444,8 +450,8 @@ export default function Layout() {
   )
 }
 
-// tinggi kepala: bar judul 36 + tab kelompok 28 + isi pita 66 + tab dokumen 26
-const ATAS_ISI = 156
+// tinggi kepala: bar judul 36 + tab kelompok 28 + isi pita 74 + tab dokumen 26
+const ATAS_ISI = 164
 
 function IsiLayout() {
   const { user, logout, hasRole, can } = useAuth()
@@ -707,7 +713,7 @@ function IsiLayout() {
       {/* ── Pita navigasi (desktop) ── */}
       {vw >= 768 && (
         <div style={{ position: 'fixed', top: bannerH + 36, left: 0, right: 0, zIndex: 39 }}>
-          <PitaNavigasi onBerkas={() => setShowUserMenu(o => !o)} />
+          <PitaNavigasi />
         </div>
       )}
 

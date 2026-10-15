@@ -46,9 +46,10 @@ export function useGrupHalaman() {
 /** Satu grup di dalam pita: tombol besar, kolom tombol kecil, atau elemen bebas. */
 export function GrupPita({ grup, akhir }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', padding: '0 10px',
+    <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
+                  minWidth: 0,
                   borderRight: akhir ? 'none' : '1px solid var(--c-border)' }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', flex: 1 }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
         {grup.utama && <TombolBesar {...grup.utama} />}
         {grup.render}
         {!!grup.kecil?.filter(Boolean).length && (
@@ -82,8 +83,9 @@ export default function PitaPerintah({ grup = [] }) {
 export function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }) {
   return (
     <button onClick={aksi} title={judul || String(teks).replace('\n', ' ')} disabled={nonaktif}
-      style={{ width: 72, display: 'flex', flexDirection: 'column', alignItems: 'center',
-               gap: 3, padding: '5px 2px', borderRadius: 6, fontSize: 11, lineHeight: 1.15,
+      style={{ width: 68, minWidth: 56, height: 54, display: 'flex', flexDirection: 'column',
+               alignItems: 'center', justifyContent: 'center',
+               gap: 2, padding: '4px 2px', borderRadius: 6, fontSize: 10.5, lineHeight: 1.1,
                whiteSpace: 'pre-line', cursor: nonaktif ? 'not-allowed' : 'pointer',
                opacity: nonaktif ? .5 : 1, color: 'var(--c-text)',
                background: aktif ? 'var(--c-side-active)' : 'transparent',
@@ -100,7 +102,8 @@ export function TombolKecil({ ikon: Ikon, teks, aksi, judul, nonaktif }) {
       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px',
                borderRadius: 5, fontSize: 11.5, color: 'var(--c-text)',
                background: 'transparent', cursor: nonaktif ? 'not-allowed' : 'pointer',
-               opacity: nonaktif ? .5 : 1, whiteSpace: 'nowrap' }}>
+               opacity: nonaktif ? .5 : 1, whiteSpace: 'nowrap',
+               overflow: 'hidden', textOverflow: 'ellipsis' }}>
       {Ikon && <Ikon size={13} style={{ color: 'var(--c-accent2)' }} />} {teks}
     </button>
   )

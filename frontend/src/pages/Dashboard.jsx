@@ -34,6 +34,8 @@ export default function Dashboard() {
   // Filter dashboard - default kosong = total keseluruhan
   const [fTahun, setFTahun] = useState('')
   const [fBulan, setFBulan] = useState('')
+  // Kartu angka memakan satu layar penuh; grafik dan tabel didahulukan.
+  const [kpiTampil, setKpiTampil] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -99,7 +101,7 @@ export default function Dashboard() {
           kecil: [
             { ikon: FileText, teks: 'Laporan PDF', aksi: () => doDownload('pdf'), nonaktif: dl === 'pdf' },
           ] },
-      ], [dl, fTahun, fBulan])
+      ], [dl, fTahun, fBulan, kpiTampil])
 
   // Penyaring periode menetap di panel kiri; angka pokoknya ikut ditampilkan
   // supaya tetap terbaca saat tabel di kanan digulir.
@@ -168,7 +170,8 @@ export default function Dashboard() {
 
 
 
-      {/* KPI Strip */}
+      {/* Kartu angka: tampil atas permintaan lewat pita */}
+      {kpiTampil && (
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
         <KpiCard icon={<TreePine size={18}/>} color={C.teal} label="Stok Aktif"
           value={`${fmtV(k.stok_volume)} m³`} sub={`${fmt(k.stok_batang)} batang`} onClick={()=>nav('/lhp')}/>
@@ -185,6 +188,7 @@ export default function Dashboard() {
           label={filterActive ? `Bucking ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Stok Bucking Keseluruhan'}
           value={`${fmtV(k.bck_unsold_volume)} m³`} sub={`${fmt(k.bck_unsold_batang)} batang`} onClick={()=>nav('/bucking')}/>
       </div>
+      )}
 
       {/* Status LHP */}
       <div className="card p-4">

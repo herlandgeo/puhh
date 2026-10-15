@@ -15,6 +15,7 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import HistoryModal from '../components/HistoryModal'
 import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import { useConfirm } from '../components/ConfirmModal'
 
@@ -1786,6 +1787,8 @@ export default function PenjualanPage() {
   const [initialExtra, setInitialExtra] = useState(null)
   const [inputQ,  setInputQ]          = useState('')
   const [tab,     setTab]             = useState('data')
+  // KPI memakan ruang layar; tabel yang dikerjakan operator lebih dulu.
+  const [kpiTampil, setKpiTampil]     = useState(false)
   const [showEmailCfg, setShowEmailCfg] = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState(null)
@@ -1825,6 +1828,58 @@ export default function PenjualanPage() {
   }, [])
   useEffect(() => { load(1) }, [load])
 
+  // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian">
+        <input className="input" placeholder="ID batang, SKSHHK, pembeli…"
+          value={inputQ} onChange={e => setInputQ(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') setFilter(f => ({ ...f, q: inputQ })) }} />
+        <button className="btn btn-primary btn-sm" onClick={() => setFilter(f => ({ ...f, q: inputQ }))}>
+          <Search size={13} /> Cari
+        </button>
+      </GrupPanel>
+
+      <GrupPanel label="Periode">
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari</label>
+        <input type="date" className="input" value={filter.tgl_dari}
+          onChange={e => setFilter(f => ({ ...f, tgl_dari: e.target.value }))} />
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai</label>
+        <input type="date" className="input" value={filter.tgl_ke}
+          onChange={e => setFilter(f => ({ ...f, tgl_ke: e.target.value }))} />
+      </GrupPanel>
+
+      <GrupPanel label="Pembeli & tujuan">
+        <select className="input" value={filter.pembeli}
+          onChange={e => setFilter(f => ({ ...f, pembeli: e.target.value }))}>
+          <option value="">Semua pembeli</option>
+          {(stats?.per_pembeli || []).map(x => (
+            <option key={x.pembeli} value={x.pembeli}>{x.pembeli}</option>
+          ))}
+        </select>
+        <input className="input" list="daftar-tujuan-skshhk" placeholder="Semua tujuan"
+          value={filter.tujuan} onChange={e => setFilter(f => ({ ...f, tujuan: e.target.value }))} />
+        <datalist id="daftar-tujuan-skshhk">
+          {(stats?.per_tujuan || []).map(t => (
+            <option key={t.tujuan} value={t.tujuan}>{`${t.batang} btg · ${t.volume} m³`}</option>
+          ))}
+        </datalist>
+        <button className="btn btn-secondary btn-sm"
+          onClick={() => { setInputQ(''); setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '',
+                                                      tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' }) }}>
+          Bersihkan penyaring
+        </button>
+      </GrupPanel>
+
+      <GrupPanel label="Ringkasan">
+        <RingkasPanel label="Baris tampil" nilai={fmtN(pg.total)} />
+        <RingkasPanel label="Volume" nilai={`${fmtV(stats?.summary?.total_volume)} m³`} tebal />
+        <RingkasPanel label="SKSHHK" nilai={fmtN(stats?.summary?.total_skshhk)} />
+        <RingkasPanel label="Pembeli" nilai={fmtN(stats?.summary?.total_pembeli)} />
+      </GrupPanel>
+    </>,
+    [inputQ, filter, stats, pg.total])
+
   // Perintah halaman dikirim ke pita di kepala layar, bukan digambar sendiri
   // di badan halaman.
   usePitaHalaman([
@@ -1835,6 +1890,8 @@ export default function PenjualanPage() {
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(pg.page) },
         { ikon: FileSpreadsheet, teks: 'Rekap SKSHHK', aksi: () => setTab('rekap_skshhk') },
         { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel_jual') },
+        { ikon: BarChart2, teks: kpiTampil ? 'Sembunyikan angka' : 'Tampilkan angka',
+          aksi: () => setKpiTampil(v => !v) },
       ] },
     hasRole('operator') && { label: 'Tambah',
       utama: { ikon: Plus, teks: 'Input\nSKSHHK', aksi: () => setModal('tambah') },
@@ -1859,7 +1916,7 @@ export default function PenjualanPage() {
       kecil: [
         { ikon: Settings, teks: 'Konfigurasi email', aksi: () => setShowEmailCfg(true) },
       ] },
-  ], [tab, pg.page, filter, stats])
+  ], [tab, pg.page, filter, stats, kpiTampil])
 
   // Angka yang sedang dilihat ditaruh di bar status bawah, supaya tidak perlu
   // dicari lagi di tengah tabel saat menggulir.
@@ -1897,16 +1954,10 @@ export default function PenjualanPage() {
         <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg)=>{ toast(msg); setModal(null); load(1) }}/>
       )}
 
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display font-bold text-2xl tracking-wide" style={{color:'var(--c-text)'}}>PENJUALAN</h1>
-          <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Transaksi kayu bulat per SKSHHK</p>
-        </div>
-      </div>
 
 
-      {/* KPI - selalu tampil di atas kedua tab */}
+      {/* Angka ringkas: ditampilkan atas permintaan lewat pita */}
+      {kpiTampil && (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           { l:'Total Volume', v:fmtV(stats?.summary?.total_volume), sub:'m³ terjual', c:'var(--c-accent)', large:true },
@@ -1922,6 +1973,7 @@ export default function PenjualanPage() {
           </div>
         ))}
       </div>
+      )}
 
       {/* Tab switcher */}
       <div className="flex flex-wrap gap-1 p-1 rounded-xl w-fit"
@@ -1948,49 +2000,6 @@ export default function PenjualanPage() {
       {tab === 'rekap_skshhk' && <RekapSKSHHK />}
       {tab === 'stapel_jual'  && <PenjualanStapelPanel canEdit={hasRole('operator')} />}
       {tab === 'data' && <>
-
-      {/* Filter */}
-      <div className="card p-4">
-        <form onSubmit={e=>{e.preventDefault();setFilter(f=>({...f,q:inputQ}))}} className="flex flex-wrap gap-3">
-          <div className="flex-1 min-w-40 relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{color:'var(--c-text3)'}}/>
-            <input className="input pl-9" placeholder="Cari ID Batang, SKSHHK, pembeli…"
-              value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
-          </div>
-          <div>
-            <div className="text-xs mb-1" style={{color:'var(--c-text2)'}}>Dari</div>
-            <input type="date" className="input" value={filter.tgl_dari} onChange={e=>setFilter(f=>({...f,tgl_dari:e.target.value}))}/>
-          </div>
-          <div>
-            <div className="text-xs mb-1" style={{color:'var(--c-text2)'}}>S/d</div>
-            <input type="date" className="input" value={filter.tgl_ke} onChange={e=>setFilter(f=>({...f,tgl_ke:e.target.value}))}/>
-          </div>
-          <div>
-            <div className="text-xs mb-1" style={{color:'var(--c-text2)'}}>Pembeli</div>
-            <select className="input w-auto min-w-44" value={filter.pembeli}
-              onChange={e=>setFilter(f=>({...f,pembeli:e.target.value}))}>
-              <option value="">Semua Pembeli</option>
-              {(stats?.per_pembeli||[]).map(p => (
-                <option key={p.pembeli} value={p.pembeli}>{p.pembeli}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <div className="text-xs mb-1" style={{color:'var(--c-text2)'}}>Tujuan SKSHHK</div>
-            <input className="input w-auto min-w-44" list="daftar-tujuan-skshhk"
-              placeholder="Semua Tujuan" value={filter.tujuan}
-              onChange={e=>setFilter(f=>({...f,tujuan:e.target.value}))}/>
-            <datalist id="daftar-tujuan-skshhk">
-              {(stats?.per_tujuan||[]).map(t => (
-                <option key={t.tujuan} value={t.tujuan}>{`${t.batang} btg · ${t.volume} m³`}</option>
-              ))}
-            </datalist>
-          </div>
-          <button type="submit" className="btn btn-primary btn-sm self-end">Cari</button>
-          <button type="button" onClick={()=>{setFilter({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',tujuan:'',sort:'tanggal_skshhk',dir:'desc'});setInputQ('')}}
-            className="btn btn-secondary btn-sm self-end">Reset</button>
-        </form>
-      </div>
 
       {/* Tabel */}
       <div className="card overflow-hidden">
