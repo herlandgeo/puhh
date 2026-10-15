@@ -7,6 +7,9 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
+import { usePitaHalaman } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 import TombolPratinjau from '../components/TombolPratinjau'
@@ -1672,6 +1675,56 @@ export default function PengukuranPage() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
+  // Perintah dan penyaring layar ini dikirim ke kepala layar.
+  usePitaHalaman([
+    { label: 'Tampilan',
+      utama: { ikon: List, teks: 'Data\nPengukuran', aktif: tab === 'data', aksi: () => setTab('data') },
+      kecil: [
+        { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => fetchData(page) },
+        { ikon: LayoutGrid, teks: 'Rekapitulasi', aksi: () => setTab('rekap') },
+        { ikon: BookOpen, teks: 'Buku ukur', aksi: () => setTab('buku_ukur') },
+        { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel') },
+      ] },
+    hasRole('operator') && { label: 'Tambah',
+      utama: { ikon: Upload, teks: 'Unggah\npengukuran', aksi: () => setShowUpload(true) },
+    },
+  ], [tab, page, hasRole])
+
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian">
+        <input className="input" placeholder="Barcode, petak, kontraktor…"
+          value={inputQ} onChange={e => setInputQ(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') setFilters(f => ({ ...f, q: inputQ })) }} />
+      </GrupPanel>
+      <GrupPanel label="Penyaring">
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Blok</label>
+        <select className="input" value={filters.blok}
+          onChange={e => setFilters(f => ({ ...f, blok: e.target.value }))}>
+          <option value="">Semua blok</option>
+          {(opts.blok || []).map(b => <option key={b} value={b}>{b}</option>)}
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Kontraktor</label>
+        <select className="input" value={filters.kontraktor}
+          onChange={e => setFilters(f => ({ ...f, kontraktor: e.target.value }))}>
+          <option value="">Semua kontraktor</option>
+          {(opts.kontraktor || []).map(k => <option key={k} value={k}>{k}</option>)}
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Tanggal</label>
+        <input type="date" className="input" value={filters.tgl_dari}
+          onChange={e => setFilters(f => ({ ...f, tgl_dari: e.target.value }))} />
+        <input type="date" className="input" value={filters.tgl_sampai}
+          onChange={e => setFilters(f => ({ ...f, tgl_sampai: e.target.value }))} />
+      </GrupPanel>
+      <GrupPanel label="Ringkasan">
+        <RingkasPanel label="Baris tampil" nilai={fmt(total)} />
+        <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
+      </GrupPanel>
+    </>,
+    [inputQ, filters, opts, total, page, pages])
+
+  useStatusHalaman(`${fmt(total)} baris · halaman ${page} dari ${pages}`, [total, page, pages])
+
   const applySearch = (e) => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
   const resetFilter = () => {
     setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
@@ -1731,26 +1784,6 @@ export default function PengukuranPage() {
             </>
           )}
         </div>
-      </div>
-
-      {/* Tab switcher */}
-      <div className="flex flex-wrap gap-1 p-1 rounded-xl w-fit" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
-        {[
-          { key:'data',      icon:List,        label:'Data Pengukuran' },
-          { key:'rekap',     icon:LayoutGrid,  label:'Rekapitulasi' },
-          { key:'buku_ukur', icon:BookOpen,    label:'Buku Ukur' },
-          { key:'stapel',    icon:Layers,      label:'Stapel Meter' },
-        ].map(({ key, icon:Icon, label }) => (
-          <button key={key} onClick={() => setTab(key)}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-            style={{
-              background: tab===key ? 'var(--c-surface)' : 'transparent',
-              color: tab===key ? 'var(--c-accent)' : 'var(--c-text2)',
-              boxShadow: tab===key ? 'var(--shadow-sm)' : 'none',
-            }}>
-            <Icon size={14}/>{label}
-          </button>
-        ))}
       </div>
 
       {/* ── TAB REKAP ── */}

@@ -2209,7 +2209,7 @@ export default function LHPPage() {
       utama: { ikon: Package, teks: 'Daftar\nLHP', aktif: tab === 'data', aksi: () => setTab('data') },
       kecil: [
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(pg.page) },
-        { ikon: BarChart2, teks: 'Rekap LHP', aksi: () => setTab('rekap') },
+        { ikon: BarChart2, teks: 'Rekapitulasi', aksi: () => setTab('rekap') },
         { ikon: Layers, teks: 'Stok kayu', aksi: () => setTab('stok') },
       ] },
     { label: 'Kayu lain',
@@ -2341,27 +2341,6 @@ export default function LHPPage() {
               style={{ color:c, fontSize:large?'1.6rem':'1.3rem' }}>{v||'-'}</div>
             <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>{sub}</div>
           </div>
-        ))}
-      </div>
-
-      {/* Tab switcher */}
-      <div className="flex flex-wrap gap-1 p-1 rounded-xl w-fit" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
-        {[
-          { key:'data',       label:'Data LHP',      icon: null },
-          { key:'bucking',    label:'Bucking',        icon: <Scissors size={13}/> },
-          { key:'stok',       label:'Stok Kayu',      icon: <Package size={13}/> },
-          { key:'rekap',      label:'Rekapitulasi',   icon: null },
-          { key:'stapel_lhp', label:'Stapel Meter',   icon: <Layers size={13}/> },
-        ].map(({ key, label, icon }) => (
-          <button key={key} onClick={() => setTab(key)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-            style={{
-              background: tab===key ? 'var(--c-surface)' : 'transparent',
-              color: tab===key ? 'var(--c-accent)' : 'var(--c-text2)',
-              boxShadow: tab===key ? 'var(--shadow-sm)' : 'none',
-            }}>
-            {icon}{label}
-          </button>
         ))}
       </div>
 

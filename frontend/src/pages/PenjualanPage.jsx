@@ -1888,6 +1888,7 @@ export default function PenjualanPage() {
                aksi: () => setTab('data') },
       kecil: [
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(pg.page) },
+        { ikon: BarChart2, teks: 'Rekapitulasi', aksi: () => setTab('rekap') },
         { ikon: FileSpreadsheet, teks: 'Rekap SKSHHK', aksi: () => setTab('rekap_skshhk') },
         { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel_jual') },
         { ikon: BarChart2, teks: kpiTampil ? 'Sembunyikan angka' : 'Tampilkan angka',
@@ -1974,27 +1975,6 @@ export default function PenjualanPage() {
         ))}
       </div>
       )}
-
-      {/* Tab switcher */}
-      <div className="flex flex-wrap gap-1 p-1 rounded-xl w-fit"
-        style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
-        {[
-          { key:'data',        label:'Data Penjualan' },
-          { key:'rekap',       label:'Rekapitulasi' },
-          { key:'rekap_skshhk',label:'Rekap SKSHHK' },
-          { key:'stapel_jual', label:'Stapel Meter' },
-        ].map(({ key, label }) => (
-          <button key={key} onClick={() => setTab(key)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-            style={{ background:tab===key?'var(--c-surface)':'transparent',
-                     color:tab===key?'var(--c-accent)':'var(--c-text2)',
-                     boxShadow:tab===key?'var(--shadow-sm)':'none' }}>
-            {key === 'stapel_jual' && <Layers size={13}/>}
-            {key === 'rekap_skshhk' && <FileSpreadsheet size={13}/>}
-            {label}
-          </button>
-        ))}
-      </div>
 
       {tab === 'rekap'        && <RekapPenjualan />}
       {tab === 'rekap_skshhk' && <RekapSKSHHK />}

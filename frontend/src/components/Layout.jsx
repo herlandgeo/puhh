@@ -366,7 +366,10 @@ function PitaNavigasi() {
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
       <div style={{ display: 'flex', alignItems: 'stretch', height: 80,
                     padding: '4px 6px 0', background: 'var(--c-surface)',
-                    borderBottom: '1px solid var(--c-border)', overflow: 'hidden' }}>
+                    borderBottom: '1px solid var(--c-border)',
+                    // menu tombol (mis. pilihan pratinjau) muncul ke bawah pita:
+                    // jangan dipotong, tombolnya sudah menyusut agar muat
+                    overflow: 'visible' }}>
         <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
                       minWidth: 0, borderRight: '1px solid var(--c-border)' }}>
           <div style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
