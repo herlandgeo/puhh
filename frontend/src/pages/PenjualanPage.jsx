@@ -14,7 +14,7 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import HistoryModal from '../components/HistoryModal'
 import TombolPratinjau from '../components/TombolPratinjau'
-import PitaPerintah from '../components/PitaPerintah'
+import { usePitaHalaman } from '../components/PitaPerintah'
 import { useStatusHalaman } from '../components/BarStatus'
 import { useConfirm } from '../components/ConfirmModal'
 
@@ -1825,6 +1825,49 @@ export default function PenjualanPage() {
   }, [])
   useEffect(() => { load(1) }, [load])
 
+  // Perintah halaman dikirim ke pita di kepala layar, bukan digambar sendiri
+  // di badan halaman.
+  usePitaHalaman([
+    { label: 'Navigasi',
+      utama: { ikon: ShoppingCart, teks: 'Data\nPenjualan', aktif: tab === 'data',
+               aksi: () => setTab('data') },
+      kecil: [
+        { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(pg.page) },
+        { ikon: FileSpreadsheet, teks: 'Rekap SKSHHK', aksi: () => setTab('rekap_skshhk') },
+        { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel_jual') },
+      ] },
+    hasRole('operator') && { label: 'Tambah',
+      utama: { ikon: Plus, teks: 'Input\nSKSHHK', aksi: () => setModal('tambah') },
+      kecil: [
+        { ikon: Upload, teks: 'Upload Excel', aksi: () => setModal('upload') },
+      ] },
+    { label: 'Cetak & Ekspor',
+      render: (
+        <TombolPratinjau
+          label="Pratinjau & Cetak"
+          judul="Pratinjau & cetak dokumen penjualan — tombol unduh ada di dalam pratinjau"
+          pilihan={[
+            { label: 'Daftar Kayu Bulat',
+              judul: 'Rincian batang per SKSHHK',
+              target: () => `/api/penjualan/daftar-kayu-bulat?${qsJual(false)}` },
+            { label: 'Data Penjualan',
+              judul: 'Tabel penjualan sesuai filter',
+              target: () => `/api/penjualan/export-excel?${qsJual()}` },
+          ]}/>
+      ) },
+    hasRole('admin') && { label: 'Pengaturan',
+      kecil: [
+        { ikon: Settings, teks: 'Konfigurasi email', aksi: () => setShowEmailCfg(true) },
+      ] },
+  ], [tab, pg.page, filter, stats])
+
+  // Angka yang sedang dilihat ditaruh di bar status bawah, supaya tidak perlu
+  // dicari lagi di tengah tabel saat menggulir.
+  useStatusHalaman(
+    `${fmtN(pg.total)} baris · ${fmtV(stats?.summary?.total_volume)} m³ · ` +
+    `${fmtN(stats?.summary?.total_skshhk)} SKSHHK`,
+    [pg.total, stats])
+
   const handleBatal = async (id, id_kayu) => {
     const alasan = window.prompt(`Alasan batal transaksi ${id_kayu}?`)
     if (alasan===null) return
@@ -1862,41 +1905,6 @@ export default function PenjualanPage() {
         </div>
       </div>
 
-      {/* Pita perintah: perintah dikelompokkan menurut tujuannya, bukan
-          deretan tombol kecil yang harus dibaca satu per satu. */}
-      <PitaPerintah grup={[
-        { label: 'Navigasi',
-          utama: { ikon: ShoppingCart, teks: 'Data\nPenjualan', aktif: tab === 'data',
-                   aksi: () => setTab('data') },
-          kecil: [
-            { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(pg.page) },
-            { ikon: FileSpreadsheet, teks: 'Rekap SKSHHK', aksi: () => setTab('rekap_skshhk') },
-            { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel_jual') },
-          ] },
-        hasRole('operator') && { label: 'Tambah',
-          utama: { ikon: Plus, teks: 'Input\nSKSHHK', aksi: () => setModal('tambah') },
-          kecil: [
-            { ikon: Upload, teks: 'Upload Excel', aksi: () => setModal('upload') },
-          ] },
-        { label: 'Cetak & Ekspor',
-          render: (
-            <TombolPratinjau
-              label="Pratinjau & Cetak"
-              judul="Pratinjau & cetak dokumen penjualan — tombol unduh ada di dalam pratinjau"
-              pilihan={[
-                { label: 'Daftar Kayu Bulat',
-                  judul: 'Rincian batang per SKSHHK',
-                  target: () => `/api/penjualan/daftar-kayu-bulat?${qsJual(false)}` },
-                { label: 'Data Penjualan',
-                  judul: 'Tabel penjualan sesuai filter',
-                  target: () => `/api/penjualan/export-excel?${qsJual()}` },
-              ]}/>
-          ) },
-        hasRole('admin') && { label: 'Pengaturan',
-          kecil: [
-            { ikon: Settings, teks: 'Konfigurasi email', aksi: () => setShowEmailCfg(true) },
-          ] },
-      ]}/>
 
       {/* KPI - selalu tampil di atas kedua tab */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

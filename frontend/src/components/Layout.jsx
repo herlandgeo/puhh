@@ -18,6 +18,7 @@ import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
 import BarStatus, { StatusProvider } from './BarStatus'
 import { PanelProvider, useIsiPanel } from './PanelSamping'
+import { PitaProvider, useGrupHalaman, GrupPita } from './PitaPerintah'
 
 /* ── Search Modal ───────────────────────────────────────────── */
 function SearchModal({ onClose }) {
@@ -315,9 +316,10 @@ function LiveClock() {
  * sama tingginya untuk semua halaman, dan ruang kiri bebas dipakai panel
  * penyaring. Sumbernya tetap config/nav.js beserta aturan hak aksesnya.
  */
-function PitaNavigasi() {
+function PitaNavigasi({ onBerkas }) {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
+  const grupHalaman = useGrupHalaman().filter(Boolean)
   const allow = (it) => canSeeNav(it, { user, can, hasRole })
 
   const grup = NAV_GROUPS
@@ -336,9 +338,15 @@ function PitaNavigasi() {
 
   return (
     <>
-      {/* baris tab kelompok */}
+      {/* baris tab kelompok, dengan tombol Berkas di ujung kiri */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28,
                     padding: '0 8px', background: 'var(--c-surface2)' }}>
+        <button onClick={onBerkas} title="Berkas: pengaturan & keluar"
+          style={{ background: '#b84a2c', color: '#fff', height: 22, padding: '0 13px',
+                   borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8,
+                   border: 'none', cursor: 'pointer' }}>
+          Berkas
+        </button>
         {grup.map((g, i) => (
           <button key={g.judul} onClick={() => setTab(i)}
             style={{ height: 24, padding: '0 13px', fontSize: 12.5,
@@ -353,31 +361,44 @@ function PitaNavigasi() {
         ))}
       </div>
 
-      {/* isi pita: tombol menuju layar */}
-      <div style={{ display: 'flex', alignItems: 'stretch', gap: 2, height: 66,
-                    padding: '5px 10px', background: 'var(--c-surface)',
+      {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
+      <div style={{ display: 'flex', alignItems: 'stretch', height: 66,
+                    padding: '4px 6px 0', background: 'var(--c-surface)',
                     borderBottom: '1px solid var(--c-border)', overflowX: 'auto' }}>
-        {isi.items.map(it => {
-          const aktif = it.end ? location.pathname === it.to
-                               : location.pathname.startsWith(it.to)
-          return (
-            <NavLink key={it.to} to={it.to} title={it.label}
-              style={{
-                width: 76, flexShrink: 0, display: 'flex', flexDirection: 'column',
-                alignItems: 'center', justifyContent: 'center', gap: 4,
-                borderRadius: 6, fontSize: 11, lineHeight: 1.15, textAlign: 'center',
-                textDecoration: 'none',
-                color: aktif ? 'var(--c-side-active-text)' : 'var(--c-text)',
-                background: aktif ? 'var(--c-side-active)' : 'transparent',
-                border: `1px solid ${aktif ? 'var(--c-border)' : 'transparent'}`,
-              }}
-              onMouseEnter={e => { if (!aktif) e.currentTarget.style.background = 'var(--c-side-hover)' }}
-              onMouseLeave={e => { if (!aktif) e.currentTarget.style.background = 'transparent' }}>
-              <it.icon size={20} style={{ color: 'var(--c-accent)' }} />
-              <span style={{ padding: '0 2px' }}>{it.label}</span>
-            </NavLink>
-          )
-        })}
+        <div style={{ display: 'flex', flexDirection: 'column', padding: '0 10px',
+                      borderRight: '1px solid var(--c-border)' }}>
+          <div style={{ display: 'flex', gap: 2, flex: 1 }}>
+            {isi.items.map(it => {
+              const aktif = it.end ? location.pathname === it.to
+                                   : location.pathname.startsWith(it.to)
+              return (
+                <NavLink key={it.to} to={it.to} title={it.label}
+                  style={{
+                    width: 72, flexShrink: 0, display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', justifyContent: 'center', gap: 3,
+                    borderRadius: 6, fontSize: 11, lineHeight: 1.15, textAlign: 'center',
+                    textDecoration: 'none',
+                    color: aktif ? 'var(--c-side-active-text)' : 'var(--c-text)',
+                    background: aktif ? 'var(--c-side-active)' : 'transparent',
+                    border: `1px solid ${aktif ? 'var(--c-border)' : 'transparent'}`,
+                  }}
+                  onMouseEnter={e => { if (!aktif) e.currentTarget.style.background = 'var(--c-side-hover)' }}
+                  onMouseLeave={e => { if (!aktif) e.currentTarget.style.background = 'transparent' }}>
+                  <it.icon size={20} style={{ color: 'var(--c-accent)' }} />
+                  <span style={{ padding: '0 2px' }}>{it.label}</span>
+                </NavLink>
+              )
+            })}
+          </div>
+          <div style={{ textAlign: 'center', fontSize: 10.5, color: 'var(--c-text3)',
+                        padding: '1px 0 3px' }}>
+            {isi.judul}
+          </div>
+        </div>
+
+        {grupHalaman.map((g, i) => (
+          <GrupPita key={g.label || i} grup={g} akhir={i === grupHalaman.length - 1} />
+        ))}
       </div>
     </>
   )
@@ -415,14 +436,16 @@ export default function Layout() {
   return (
     <StatusProvider>
       <PanelProvider>
-        <IsiLayout />
+        <PitaProvider>
+          <IsiLayout />
+        </PitaProvider>
       </PanelProvider>
     </StatusProvider>
   )
 }
 
-// tinggi kepala: bar judul 36 + baris tab 28 + isi pita 66
-const ATAS_ISI = 130
+// tinggi kepala: bar judul 36 + tab kelompok 28 + isi pita 66 + tab dokumen 26
+const ATAS_ISI = 156
 
 function IsiLayout() {
   const { user, logout, hasRole, can } = useAuth()
@@ -505,6 +528,12 @@ function IsiLayout() {
 
   const bannerH = (!isOnline || dataTersimpan) ? 30 : 0
   const adaPanel = !!useIsiPanel()
+  // layar yang sedang dibuka: dipakai judul dokumen dan tab dokumen
+  const itemLayar = ALL_NAV
+    .filter(i => location.pathname === i.to || location.pathname.startsWith(i.to + '/'))
+    .sort((a, b) => b.to.length - a.to.length)[0]
+  const layarAktif = itemLayar?.label || 'Beranda'
+  const IkonLayar = itemLayar?.icon
   const topbarIcon = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     width: 28, height: 28, borderRadius: 5, border: 'none', cursor: 'pointer',
@@ -569,6 +598,11 @@ function IsiLayout() {
           </button>
         )}
 
+        <div className="flex-1" />
+        {/* judul dokumen: layar yang sedang dibuka */}
+        <div className="hidden md:block" style={{ fontSize: 12.5, color: 'var(--c-text2)' }}>
+          {layarAktif}
+        </div>
         <div className="flex-1" />
 
         {/* Pencarian isi data (berbeda dari Ctrl+K yang mencari perintah) */}
@@ -673,13 +707,32 @@ function IsiLayout() {
       {/* ── Pita navigasi (desktop) ── */}
       {vw >= 768 && (
         <div style={{ position: 'fixed', top: bannerH + 36, left: 0, right: 0, zIndex: 39 }}>
-          <PitaNavigasi />
+          <PitaNavigasi onBerkas={() => setShowUserMenu(o => !o)} />
         </div>
       )}
 
       {/* ── Panel penyaring dok kiri ── */}
       <PanelPenyaring atas={bannerH + ATAS_ISI} buka={panelBuka && vw >= 768}
         onTutup={() => setPanelBuka(false)} />
+
+      {/* ── Tab dokumen: layar yang sedang terbuka ── */}
+      {vw >= 768 && (
+        <div style={{
+          position: 'fixed', top: bannerH + 130, left: (panelBuka && adaPanel) ? 250 : 0,
+          right: 0, height: 26, zIndex: 38, display: 'flex', alignItems: 'center',
+          gap: 4, padding: '0 6px', background: 'var(--c-surface2)',
+          borderBottom: '1px solid var(--c-border)', transition: 'left .15s',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 21,
+                        padding: '0 10px', background: 'var(--c-surface)',
+                        border: '1px solid var(--c-border)', borderBottom: 'none',
+                        borderRadius: '5px 5px 0 0', fontSize: 12, fontWeight: 600,
+                        color: 'var(--c-text)' }}>
+            {IkonLayar && <IkonLayar size={12} style={{ color: 'var(--c-accent)' }} />}
+            {layarAktif}
+          </div>
+        </div>
+      )}
 
       {/* ── Isi halaman ── */}
       <main style={{

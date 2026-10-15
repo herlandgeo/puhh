@@ -10,7 +10,7 @@ import {
   RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers
 } from 'lucide-react'
 import api from '../utils/api'
-import PitaPerintah from '../components/PitaPerintah'
+import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import TombolPratinjau from '../components/TombolPratinjau'
@@ -73,6 +73,33 @@ export default function Dashboard() {
   const k = data?.kpi || {}
   const p = data?.penjualan || {}
   const filterActive = !!(fTahun || fBulan)
+
+  // Perintah halaman dikirim ke pita di kepala layar
+  usePitaHalaman([
+        { label: 'Tampilan',
+          utama: { ikon: RefreshCw, teks: 'Muat\nulang', aksi: load },
+          kecil: [
+            { ikon: TreePine, teks: 'Stok kayu bulat', aksi: () => nav('/lhp') },
+            { ikon: ShoppingCart, teks: 'Penjualan', aksi: () => nav('/penjualan') },
+            { ikon: Scissors, teks: 'Bucking', aksi: () => nav('/bucking') },
+          ] },
+        { label: 'Periode',
+          kecil: [
+            { ikon: Activity, teks: 'Seluruh data',
+              aksi: () => { setFTahun(''); setFBulan('') } },
+            { ikon: Activity, teks: 'Tahun ini',
+              aksi: () => { setFTahun(String(new Date().getFullYear())); setFBulan('') } },
+            { ikon: Activity, teks: 'Bulan ini',
+              aksi: () => { setFTahun(String(new Date().getFullYear()));
+                            setFBulan(String(new Date().getMonth() + 1)) } },
+          ] },
+        { label: 'Laporan',
+          utama: { ikon: FileSpreadsheet, teks: 'Laporan\nExcel', aksi: () => doDownload('excel'),
+                   nonaktif: dl === 'excel' },
+          kecil: [
+            { ikon: FileText, teks: 'Laporan PDF', aksi: () => doDownload('pdf'), nonaktif: dl === 'pdf' },
+          ] },
+      ], [dl, fTahun, fBulan])
 
   // Penyaring periode menetap di panel kiri; angka pokoknya ikut ditampilkan
   // supaya tetap terbaca saat tabel di kanan digulir.
@@ -139,31 +166,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <PitaPerintah grup={[
-        { label: 'Tampilan',
-          utama: { ikon: RefreshCw, teks: 'Muat\nulang', aksi: load },
-          kecil: [
-            { ikon: TreePine, teks: 'Stok kayu bulat', aksi: () => nav('/lhp') },
-            { ikon: ShoppingCart, teks: 'Penjualan', aksi: () => nav('/penjualan') },
-            { ikon: Scissors, teks: 'Bucking', aksi: () => nav('/bucking') },
-          ] },
-        { label: 'Periode',
-          kecil: [
-            { ikon: Activity, teks: 'Seluruh data',
-              aksi: () => { setFTahun(''); setFBulan('') } },
-            { ikon: Activity, teks: 'Tahun ini',
-              aksi: () => { setFTahun(String(new Date().getFullYear())); setFBulan('') } },
-            { ikon: Activity, teks: 'Bulan ini',
-              aksi: () => { setFTahun(String(new Date().getFullYear()));
-                            setFBulan(String(new Date().getMonth() + 1)) } },
-          ] },
-        { label: 'Laporan',
-          utama: { ikon: FileSpreadsheet, teks: 'Laporan\nExcel', aksi: () => doDownload('excel'),
-                   nonaktif: dl === 'excel' },
-          kecil: [
-            { ikon: FileText, teks: 'Laporan PDF', aksi: () => doDownload('pdf'), nonaktif: dl === 'pdf' },
-          ] },
-      ]}/>
+
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">

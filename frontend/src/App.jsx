@@ -37,6 +37,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 // Purwarupa gaya antarmuka; tanpa data nyata, tidak masuk menu. Hapus berkas
 // dan baris ini kalau gayanya tidak jadi dipakai.
 const ContohGaya = lazy(() => import('./pages/ContohGaya'))
+const PratinjauKerangka = lazy(() => import('./pages/PratinjauKerangka'))
 
 function DbOfflineBanner() {
   const [show, setShow] = useState(false)
@@ -129,6 +130,12 @@ function AppRoutes() {
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
       <Route path="/contoh-gaya" element={<ContohGaya />} />
+      <Route path="/pratinjau-kerangka" element={<PratinjauKerangka />}>
+        <Route index element={
+          <div className="p-4">
+            <div className="card p-4">Isi halaman contoh — kerangka di sekitarnya yang sedang diperiksa.</div>
+          </div>} />
+      </Route>
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 
       {/* Portal Industri - terpisah dari app internal (role 'industri' + superadmin) */}

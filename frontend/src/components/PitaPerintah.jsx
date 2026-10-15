@@ -6,57 +6,87 @@
  * satu untuk menemukan perintah. Dikelompokkan dan diberi label, perintah
  * yang jarang dipakai tetap terlihat tanpa mengganggu yang sering dipakai.
  *
- * Pemakaian:
- *   <PitaPerintah grup={[
+ * Halaman MENGIRIM grupnya ke pita di kepala layar:
+ *
+ *   usePitaHalaman([
  *     { label: 'Tambah',
  *       utama: { ikon: Plus, teks: 'Input\nSKSHHK', aksi: () => setModal('tambah') },
  *       kecil: [{ ikon: Upload, teks: 'Upload Excel', aksi: () => setModal('upload') }] },
  *     { label: 'Cetak', render: <TombolPratinjau … /> },
- *   ]}/>
+ *   ], [deps])
  *
  * Grup dengan `render` menerima elemen apa pun (mis. tombol pratinjau yang
  * punya menu sendiri). Entri bernilai null diabaikan, jadi perintah yang
  * tergantung hak akses cukup ditulis `hasRole('operator') && { … }`.
  */
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
+const PitaCtx = createContext({ grup: [], setGrup: () => {} })
+
+export function PitaProvider({ children }) {
+  const [grup, setGrup] = useState([])
+  const nilai = useMemo(() => ({ grup, setGrup }), [grup])
+  return <PitaCtx.Provider value={nilai}>{children}</PitaCtx.Provider>
+}
+
+/** Pasang grup perintah halaman ke pita di kepala layar. */
+export function usePitaHalaman(grup, deps = []) {
+  const { setGrup } = useContext(PitaCtx)
+  useEffect(() => {
+    setGrup(grup || [])
+    return () => setGrup([])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+}
+
+export function useGrupHalaman() {
+  return useContext(PitaCtx).grup
+}
+
+/** Satu grup di dalam pita: tombol besar, kolom tombol kecil, atau elemen bebas. */
+export function GrupPita({ grup, akhir }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', padding: '0 10px',
+                  borderRight: akhir ? 'none' : '1px solid var(--c-border)' }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', flex: 1 }}>
+        {grup.utama && <TombolBesar {...grup.utama} />}
+        {grup.render}
+        {!!grup.kecil?.filter(Boolean).length && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 1, justifyContent: 'center' }}>
+            {grup.kecil.filter(Boolean).map(k => <TombolKecil key={k.teks} {...k} />)}
+          </div>
+        )}
+      </div>
+      <div style={{ textAlign: 'center', fontSize: 10.5, letterSpacing: '.02em',
+                    color: 'var(--c-text3)', padding: '1px 0 3px' }}>
+        {grup.label}
+      </div>
+    </div>
+  )
+}
+
+/** Dipakai bila sebuah panel ingin menampilkan pita sendiri (mis. purwarupa). */
 export default function PitaPerintah({ grup = [] }) {
   const dipakai = grup.filter(Boolean)
   if (!dipakai.length) return null
-
   return (
     <div className="card" style={{ padding: '6px 4px 0', display: 'flex',
-                                   alignItems: 'stretch', flexWrap: 'wrap', gap: 0 }}>
+                                   alignItems: 'stretch', flexWrap: 'wrap' }}>
       {dipakai.map((g, i) => (
-        <div key={g.label || i}
-          style={{ display: 'flex', flexDirection: 'column', padding: '0 10px',
-                   borderRight: i === dipakai.length - 1 ? 'none' : '1px solid var(--c-border)' }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', minHeight: 56 }}>
-            {g.utama && <TombolBesar {...g.utama} />}
-            {g.render}
-            {!!g.kecil?.filter(Boolean).length && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {g.kecil.filter(Boolean).map(k => <TombolKecil key={k.teks} {...k} />)}
-              </div>
-            )}
-          </div>
-          <div style={{ textAlign: 'center', fontSize: 10.5, letterSpacing: '.02em',
-                        color: 'var(--c-text3)', padding: '2px 0 4px' }}>
-            {g.label}
-          </div>
-        </div>
+        <GrupPita key={g.label || i} grup={g} akhir={i === dipakai.length - 1} />
       ))}
     </div>
   )
 }
 
-function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }) {
+export function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }) {
   return (
-    <button onClick={aksi} title={judul || teks.replace('\n', ' ')} disabled={nonaktif}
-      style={{ width: 70, display: 'flex', flexDirection: 'column', alignItems: 'center',
+    <button onClick={aksi} title={judul || String(teks).replace('\n', ' ')} disabled={nonaktif}
+      style={{ width: 72, display: 'flex', flexDirection: 'column', alignItems: 'center',
                gap: 3, padding: '5px 2px', borderRadius: 6, fontSize: 11, lineHeight: 1.15,
                whiteSpace: 'pre-line', cursor: nonaktif ? 'not-allowed' : 'pointer',
                opacity: nonaktif ? .5 : 1, color: 'var(--c-text)',
-               background: aktif ? 'var(--c-surface2)' : 'transparent',
+               background: aktif ? 'var(--c-side-active)' : 'transparent',
                border: `1px solid ${aktif ? 'var(--c-border)' : 'transparent'}` }}>
       {Ikon && <Ikon size={20} style={{ color: 'var(--c-accent)' }} />}
       {teks}
@@ -64,14 +94,14 @@ function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }) {
   )
 }
 
-function TombolKecil({ ikon: Ikon, teks, aksi, judul, nonaktif }) {
+export function TombolKecil({ ikon: Ikon, teks, aksi, judul, nonaktif }) {
   return (
     <button onClick={aksi} title={judul || teks} disabled={nonaktif}
       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px',
                borderRadius: 5, fontSize: 11.5, color: 'var(--c-text)',
                background: 'transparent', cursor: nonaktif ? 'not-allowed' : 'pointer',
                opacity: nonaktif ? .5 : 1, whiteSpace: 'nowrap' }}>
-      {Ikon && <Ikon size={13} style={{ color: 'var(--c-accent2, var(--c-accent))' }} />} {teks}
+      {Ikon && <Ikon size={13} style={{ color: 'var(--c-accent2)' }} />} {teks}
     </button>
   )
 }

@@ -1,0 +1,30 @@
+/**
+ * Pratinjau kerangka — membuka Layout (pita navigasi + panel penyaring + bar
+ * status) tanpa perlu masuk, dengan pengguna tiruan dan isi halaman contoh.
+ *
+ * Dipakai untuk memeriksa tampilan kerangka: apa yang terlihat di sini sama
+ * persis dengan yang dilihat operator, kecuali datanya. Tidak menyentuh sesi
+ * sungguhan dan tidak memanggil API mana pun selain yang dipanggil Layout.
+ *
+ * Halaman bantu; hapus berkas ini beserta rutenya bila tidak diperlukan lagi.
+ */
+import { AuthCtx } from '../hooks/useAuth.jsx'
+import Layout from '../components/Layout'
+
+const PENGGUNA = {
+  user: { nama: 'Pratinjau Kerangka', username: 'pratinjau', role: 'superadmin' },
+  loading: false,
+  login: async () => {},
+  quickLogin: async () => {},
+  logout: () => {},
+  hasRole: () => true,
+  can: () => true,
+}
+
+export default function PratinjauKerangka() {
+  return (
+    <AuthCtx.Provider value={PENGGUNA}>
+      <Layout />
+    </AuthCtx.Provider>
+  )
+}

@@ -1,7 +1,9 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import api from '../utils/api'
 
-const AuthCtx = createContext(null)
+// Diekspor supaya halaman pratinjau kerangka (/pratinjau-kerangka) bisa
+// memasang pengguna tiruan tanpa menyentuh sesi sungguhan.
+export const AuthCtx = createContext(null)
 const TOKEN_KEY = 'sipuhh_token'
 const saveToken  = (t) => { try { if (t) localStorage.setItem(TOKEN_KEY, t) } catch {} }
 const clearToken = ()  => { try { localStorage.removeItem(TOKEN_KEY) } catch {} }
