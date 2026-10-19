@@ -1,6 +1,7 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav } from '../config/nav'
+import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav, type ItemNav } from '../config/nav'
+import type { NilaiAuth } from '../hooks/useAuth'
 import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
@@ -9,7 +10,7 @@ import {
   WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
@@ -18,14 +19,31 @@ import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
 import BarStatus, { StatusProvider } from './BarStatus'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
-import { PitaProvider, useGrupHalaman, useResetPita, GrupPita } from './PitaPerintah'
+import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, type Grup } from './PitaPerintah'
+
+/** Jawaban /dashboard/search. */
+interface HasilCari {
+  lhp?: { id_kayu: string; jenis?: string; status_baris?: string }[]
+  penjualan?: { id: number; no_skshhk?: string; id_kayu?: string; pembeli?: string }[]
+  customer?: { id: number; nama: string; kode_customer?: string; kota?: string }[]
+}
+/** Satu peringatan dari /customer/po-alerts. */
+interface PeringatanPo {
+  id: number
+  id_customer: number
+  nama_customer: string
+  no_po_kontrak: string
+  tgl_berakhir?: string | null
+  level: 'danger' | 'warning'
+  reasons: string[]
+}
 
 /* ── Search Modal ───────────────────────────────────────────── */
-function SearchModal({ onClose }) {
+function SearchModal({ onClose }: { onClose: () => void }) {
   const [q, setQ]             = useState('')
-  const [results, setResults] = useState(null)
+  const [results, setResults] = useState<HasilCari | null>(null)
   const [loading, setLoading] = useState(false)
-  const inputRef              = useRef()
+  const inputRef              = useRef<HTMLInputElement>(null)
   const navigate              = useNavigate()
 
   useEffect(() => { setTimeout(() => inputRef.current?.focus(), 50) }, [])
@@ -43,12 +61,12 @@ function SearchModal({ onClose }) {
   }, [q])
 
   useEffect(() => {
-    const fn = e => { if (e.key === 'Escape') onClose() }
+    const fn = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', fn)
     return () => window.removeEventListener('keydown', fn)
   }, [onClose])
 
-  const go = path => { navigate(path); onClose() }
+  const go = (path: string) => { navigate(path); onClose() }
   const total = results
     ? (results.lhp?.length || 0) + (results.penjualan?.length || 0) + (results.customer?.length || 0)
     : 0
@@ -88,7 +106,7 @@ function SearchModal({ onClose }) {
               Tidak ada hasil untuk "<strong style={{ color: 'var(--c-text2)' }}>{q}</strong>"
             </div>
           )}
-          {results?.lhp?.length > 0 && (
+          {!!results?.lhp?.length && (
             <div className="mb-1">
               <div className="dropdown-section">LHP</div>
               {results.lhp.map(r => (
@@ -103,7 +121,7 @@ function SearchModal({ onClose }) {
               ))}
             </div>
           )}
-          {results?.penjualan?.length > 0 && (
+          {!!results?.penjualan?.length && (
             <div className="mb-1">
               <div className="dropdown-section">Penjualan</div>
               {results.penjualan.map(r => (
@@ -118,7 +136,7 @@ function SearchModal({ onClose }) {
               ))}
             </div>
           )}
-          {results?.customer?.length > 0 && (
+          {!!results?.customer?.length && (
             <div>
               <div className="dropdown-section">Customer</div>
               {results.customer.map(r => (
@@ -163,16 +181,16 @@ function useViewportWidth() {
 }
 
 /* ── Admin Dropdown ─────────────────────────────────────────── */
-function AdminDropdown({ overflowItems = [] }) {
+function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
   const { hasRole, can, user } = useAuth()
   const [open, setOpen]   = useState(false)
-  const ref               = useRef()
+  const ref               = useRef<HTMLDivElement>(null)
   const location          = useLocation()
 
   /* close on outside click */
   useEffect(() => {
     if (!open) return
-    const fn = e => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const fn = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', fn)
     return () => document.removeEventListener('mousedown', fn)
   }, [open])
@@ -196,7 +214,7 @@ function AdminDropdown({ overflowItems = [] }) {
             <>
               <div className="dropdown-section">Menu Utama</div>
               {overflowItems.map(item => {
-                if (item.onlyRoles && !item.onlyRoles.includes(user?.role)) return null
+                if (item.onlyRoles && !item.onlyRoles.includes(user?.role ?? '')) return null
                 if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
                 return (
                   <NavLink
@@ -236,7 +254,12 @@ function AdminDropdown({ overflowItems = [] }) {
 }
 
 /* ── Mobile Drawer ──────────────────────────────────────────── */
-function MobileDrawer({ onClose, hasRole, can, userRole }) {
+function MobileDrawer({ onClose, hasRole, can, userRole }: {
+  onClose: () => void
+  hasRole: NilaiAuth['hasRole']
+  can: NilaiAuth['can']
+  userRole?: string
+}) {
   const location = useLocation()
   return (
     <div className="fixed inset-0 z-[150]">
@@ -260,7 +283,9 @@ function MobileDrawer({ onClose, hasRole, can, userRole }) {
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-0.5">
           {ALL_NAV.map(item => {
-            if (!canSeeNav(item, { user: { role: userRole }, can, hasRole })) return null
+            // canSeeNav hanya membaca role; pengguna lengkap tak diperlukan di sini
+            const user = { role: userRole } as NilaiAuth['user']
+            if (!canSeeNav(item, { user, can, hasRole })) return null
             const active = item.end
               ? location.pathname === item.to
               : location.pathname.startsWith(item.to)
@@ -319,8 +344,8 @@ function LiveClock() {
 function PitaNavigasi() {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
-  const grupHalaman = useGrupHalaman().filter(Boolean)
-  const allow = (it) => canSeeNav(it, { user, can, hasRole })
+  const grupHalaman = useGrupHalaman().filter((g): g is Grup => !!g)
+  const allow = (it: ItemNav) => canSeeNav(it, { user, can, hasRole })
 
   const grup = NAV_GROUPS
     .map(g => ({ judul: g.title || 'Dashboard', items: g.items.filter(allow) }))
@@ -413,10 +438,10 @@ function PitaNavigasi() {
 }
 
 /** Isi panel bawaan: keterangan layar + pintasan ke layar sekelompok. */
-function KeteranganLayar({ layar }) {
+function KeteranganLayar({ layar }: { layar: string }) {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
-  const allow = (it) => canSeeNav(it, { user, can, hasRole })
+  const allow = (it: ItemNav) => canSeeNav(it, { user, can, hasRole })
   const kelompok = NAV_GROUPS.find(g =>
     g.items.some(it => location.pathname.startsWith(it.to)))
   const tetangga = (kelompok?.items || []).filter(allow)
@@ -430,7 +455,7 @@ function KeteranganLayar({ layar }) {
       {tetangga.length > 1 && (
         <div>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text)', margin: '2px 0 4px' }}>
-            {kelompok.title || 'Layar lain'}
+            {kelompok?.title || 'Layar lain'}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {tetangga.map(it => (
@@ -452,7 +477,13 @@ function KeteranganLayar({ layar }) {
 }
 
 /** Panel penyaring dok kiri; isinya dari halaman, atau keterangan bawaan. */
-function PanelPenyaring({ atas, buka, onTutup, judul = 'Penyaring', bawaan = null }) {
+function PanelPenyaring({ atas, buka, onTutup, judul = 'Penyaring', bawaan = null }: {
+  atas: number
+  buka: boolean
+  onTutup: () => void
+  judul?: string
+  bawaan?: ReactNode
+}) {
   const isi = useIsiPanel()
   if (!buka) return null
   return (
@@ -504,16 +535,16 @@ function IsiLayout() {
   const location = useLocation()
 
   const [alertCount,   setAlertCount]   = useState(0)
-  const [poAlerts,     setPoAlerts]     = useState([])
+  const [poAlerts,     setPoAlerts]     = useState<PeringatanPo[]>([])
   const [showAlerts,   setShowAlerts]   = useState(false)
   const [showSearch,   setShowSearch]   = useState(false)
   const [showMobile,   setShowMobile]   = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isOnline,     setIsOnline]     = useState(navigator.onLine)
   // Waktu data bila yang tampil berasal dari simpanan peramban (lihat api.js)
-  const [dataTersimpan, setDataTersimpan] = useState(null)
-  const userMenuRef  = useRef()
-  const alertMenuRef = useRef()
+  const [dataTersimpan, setDataTersimpan] = useState<Date | null>(null)
+  const userMenuRef  = useRef<HTMLDivElement>(null)
+  const alertMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const goOn  = () => setIsOnline(true)
@@ -529,10 +560,10 @@ function IsiLayout() {
     let stokN = 0, poN = 0
     Promise.all([
       api.get('/dashboard/alert').then(r => {
-        stokN = (r.data?.alerts || []).filter(a => a.level === 'warning').length
+        stokN = ((r.data?.alerts || []) as { level?: string }[]).filter(a => a.level === 'warning').length
       }).catch(() => {}),
       api.get('/customer/po-alerts').then(r => {
-        const list = r.data?.alerts || []
+        const list: PeringatanPo[] = r.data?.alerts || []
         setPoAlerts(list)
         poN = list.length
         const danger = list.filter(a => a.level === 'danger')
@@ -545,14 +576,15 @@ function IsiLayout() {
 
   useEffect(() => {
     if (!showAlerts) return
-    const fn = e => { if (!alertMenuRef.current?.contains(e.target)) setShowAlerts(false) }
+    const fn = (e: MouseEvent) => { if (!alertMenuRef.current?.contains(e.target as Node)) setShowAlerts(false) }
     document.addEventListener('mousedown', fn)
     return () => document.removeEventListener('mousedown', fn)
   }, [showAlerts])
 
   useEffect(() => {
-    const fn = e => {
-      if (e.key === '/' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+    const fn = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
         e.preventDefault(); setShowSearch(true)
       }
     }
@@ -562,7 +594,7 @@ function IsiLayout() {
 
   useEffect(() => {
     if (!showUserMenu) return
-    const fn = e => { if (!userMenuRef.current?.contains(e.target)) setShowUserMenu(false) }
+    const fn = (e: MouseEvent) => { if (!userMenuRef.current?.contains(e.target as Node)) setShowUserMenu(false) }
     document.addEventListener('mousedown', fn)
     return () => document.removeEventListener('mousedown', fn)
   }, [showUserMenu])
@@ -570,14 +602,14 @@ function IsiLayout() {
   const { updateInfo, dismiss: dismissUpdate } = useUpdateCheck()
   const vw = useViewportWidth()
 
-  const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
+  const ROLE_LABEL: Record<string, string> = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
   const bannerH = (!isOnline || dataTersimpan) ? 30 : 0
   // Tinggi kepala diukur dari elemennya sendiri: pita bisa berubah tinggi
   // (teks tombol membungkus, grup halaman bertambah), dan angka tetap membuat
   // isi halaman tertutup atau menyisakan celah.
-  const kepalaRef = useRef(null)
+  const kepalaRef = useRef<HTMLDivElement>(null)
   const [tinggiKepala, setTinggiKepala] = useState(ATAS_ISI)
   const isiPanel = useIsiPanel()
   const resetPita = useResetPita()
@@ -767,7 +799,7 @@ function IsiLayout() {
                 {user?.nama?.split(' ')[0] || user?.username}
               </div>
               <div className="text-[10px] mt-0.5" style={{ color: 'var(--c-text3)' }}>
-                {ROLE_LABEL[user?.role] || user?.role}
+                {ROLE_LABEL[user?.role ?? ''] || user?.role}
               </div>
             </div>
             <ChevronDown size={11} style={{ color: 'var(--c-text3)' }} />
@@ -777,7 +809,7 @@ function IsiLayout() {
               <div className="px-3 py-2.5 mb-1" style={{ borderBottom: '1px solid var(--c-border)' }}>
                 <div className="text-sm font-semibold" style={{ color: 'var(--c-text)' }}>{user?.nama}</div>
                 <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--c-text3)' }}>@{user?.username}</div>
-                <span className="badge badge-teal mt-2" style={{ fontSize: 10 }}>{ROLE_LABEL[user?.role]}</span>
+                <span className="badge badge-teal mt-2" style={{ fontSize: 10 }}>{ROLE_LABEL[user?.role ?? '']}</span>
               </div>
               <button className="dropdown-item" style={{ color: 'var(--c-danger)' }}
                 onClick={() => { setShowUserMenu(false); logout() }}>

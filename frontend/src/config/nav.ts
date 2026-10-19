@@ -1,5 +1,5 @@
 /**
- * config/nav.js — SUMBER TUNGGAL navigasi aplikasi.
+ * config/nav.ts — SUMBER TUNGGAL navigasi aplikasi.
  *
  * Satu rute = satu label = satu aturan akses, dipakai bersama oleh:
  *   · top-nav (desktop, dipangkas menurut `priority`)
@@ -27,9 +27,25 @@ import {
   LayoutDashboard, TreePine, Ruler, Package, Layers, Tractor,
   ShoppingCart, QrCode, FileText, Map, Building2, Database,
   Factory, UserCog, History, Settings, Terminal, Image,
+  type LucideIcon,
 } from 'lucide-react'
+import type { NilaiAuth } from '../hooks/useAuth'
 
-export const NAV_ITEMS = [
+export interface ItemNav {
+  to: string
+  icon: LucideIcon
+  label: string
+  group?: string | null
+  area: 'primary' | 'admin'
+  priority?: number
+  end?: boolean
+  perm?: string
+  minRole?: string
+  onlyRoles?: string[]
+  badge?: string
+}
+
+export const NAV_ITEMS: ItemNav[] = [
   // ── Dashboard ────────────────────────────────────────────────
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard',
     group: null, area: 'primary', priority: 1, end: true },
@@ -89,7 +105,7 @@ export const ADMIN_ITEMS = NAV_ITEMS.filter(i => i.area === 'admin')
 export const ALL_NAV = NAV_ITEMS
 
 /** Menu sidebar, dikelompokkan menurut `group` (urutan mengikuti NAV_ITEMS). */
-export const NAV_GROUPS = NAV_ITEMS.reduce((acc, item) => {
+export const NAV_GROUPS = NAV_ITEMS.reduce<{ title: string | null; items: ItemNav[] }[]>((acc, item) => {
   const last = acc[acc.length - 1]
   if (last && last.title === (item.group || null)) last.items.push(item)
   else acc.push({ title: item.group || null, items: [item] })
@@ -97,7 +113,7 @@ export const NAV_GROUPS = NAV_ITEMS.reduce((acc, item) => {
 }, [])
 
 /** Ambang priority yang boleh tampil di top-nav menurut lebar viewport. */
-export function maxPriority(w) {
+export function maxPriority(w: number): number {
   if (w >= 1400) return 4
   if (w >= 1200) return 3
   if (w >= 1024) return 2
@@ -108,8 +124,11 @@ export function maxPriority(w) {
  * Satu-satunya aturan boleh/tidak sebuah menu tampil.
  * onlyRoles → perm → minRole. Dipakai semua tampilan agar tidak berbeda.
  */
-export function canSeeNav(item, { user, can, hasRole }) {
-  if (item.onlyRoles) return item.onlyRoles.includes(user?.role)
+export function canSeeNav(
+  item: ItemNav,
+  { user, can, hasRole }: Pick<NilaiAuth, 'user' | 'can' | 'hasRole'>,
+): boolean {
+  if (item.onlyRoles) return !!user && item.onlyRoles.includes(user.role)
   if (item.perm)      return can(item.perm)
   if (item.minRole)   return hasRole(item.minRole)
   return true
