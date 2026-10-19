@@ -1,15 +1,16 @@
-import { useState } from 'react'
+import { useState, type CSSProperties, type FormEvent } from 'react'
 import api from '../utils/api'
 import { setToken, setUser } from './platform'
 
+import type { Rec } from '../types/data'
 // Login mobile: simpan access_token (Bearer) + user ke localStorage.
-export default function MobileLogin({ onLogin }) {
+export default function MobileLogin({ onLogin }: { onLogin: (u: Rec) => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true); setErr('')
     try {
@@ -46,7 +47,7 @@ export default function MobileLogin({ onLogin }) {
   )
 }
 
-const styles = {
+const styles: Record<string, CSSProperties> = {
   wrap:  { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
            background: '#0f2038', padding: 20 },
   card:  { width: '100%', maxWidth: 400, background: '#16294a', borderRadius: 16, padding: 28,

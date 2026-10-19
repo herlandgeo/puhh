@@ -9,11 +9,12 @@ import { useState, useEffect, lazy, Suspense } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import api from '../utils/api'
 import { LogOut, Factory, Package, Layers, FileSpreadsheet, TrendingUp,
-         FileText, Hammer, Warehouse, ShoppingCart, MapPin } from 'lucide-react'
+         FileText, Hammer, Warehouse, ShoppingCart, MapPin, type LucideIcon } from 'lucide-react'
 import { TpkCtx, TPK_SIMPAN, namaTpk, Loading } from './industri/kerangka'
 import CariPerintah from '../components/CariPerintah'
 import BarStatus, { StatusProvider } from '../components/BarStatus'
 import { GrupPita, TombolBesar } from '../components/PitaPerintah'
+import type { Rec } from '../types/data'
 
 const TabMonitoring  = lazy(() => import('./industri/TabMonitoring'))
 const TabKayuMasuk   = lazy(() => import('./industri/TabKayuMasuk'))
@@ -27,7 +28,7 @@ const TabTrend       = lazy(() => import('./industri/TabTrend'))
 
 // Satu daftar tab dipakai bersama tombol tab dan pencarian perintah Ctrl+K,
 // supaya namanya tidak berbeda di dua tempat.
-const TAB_PORTAL = [
+const TAB_PORTAL: [string, string, LucideIcon][] = [
   ['ringkasan', 'Monitoring', Layers],
   ['kayu', 'Kayu Masuk', Package],
   ['produksi', 'Produksi', Hammer],
@@ -45,11 +46,11 @@ export default function IndustriPortal() {
   const [tpk, setTpkState] = useState(() => {
     try { return localStorage.getItem(TPK_SIMPAN) || '' } catch { return '' }
   })
-  const [daftarTpk, setDaftarTpk] = useState([])
+  const [daftarTpk, setDaftarTpk] = useState<Rec[]>([])
   useEffect(() => {
     api.get('/industri/tpk-list').then(r => setDaftarTpk(r.data || [])).catch(() => {})
   }, [])
-  const setTpk = (v) => {
+  const setTpk = (v: string) => {
     setTpkState(v)
     try { localStorage.setItem(TPK_SIMPAN, v) } catch { /* abaikan */ }
   }

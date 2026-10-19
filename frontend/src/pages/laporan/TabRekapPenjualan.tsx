@@ -7,6 +7,7 @@ import api from '../../utils/api'
 import Spinner from '../../components/Spinner'
 import { TtdSignatureUpload } from './TtdSignatureUpload'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import type { Rec } from '../../types/data'
 
 export function TabRekapPenjualan() {
   const now = new Date()
@@ -16,9 +17,9 @@ export function TabRekapPenjualan() {
   const [tglDari,      setTglDari]      = useState(firstOfMonth)
   const [tglKe,        setTglKe]        = useState(today)
   const [pembeli,      setPembeli]      = useState('')
-  const [pembelihList, setPembeliList]  = useState([])
-  const [ganisphList,  setGanisphList]  = useState([])
-  const [pimpinanList, setPimpinanList] = useState([])
+  const [pembelihList, setPembeliList]  = useState<string[]>([])
+  const [ganisphList,  setGanisphList]  = useState<Rec[]>([])
+  const [pimpinanList, setPimpinanList] = useState<Rec[]>([])
   const [ttd,          setTtd]          = useState({ ttd_ganisph_id: '', ttd_kasie_id: '' })
 
   useEffect(() => {

@@ -2,17 +2,18 @@
  * Nominal Penjualan - nilai rupiah penjualan (internal).
  */
 import React, { useState, useEffect } from 'react'
-import { RefreshCw, Wallet } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import api from '../../utils/api'
 import { fmtVol, fmtRp } from '../../utils/fmt'
 import Spinner, { EmptyState } from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import type { Rec } from '../../types/data'
 
 export function TabNominal() {
   const [tahun, setTahun] = useState('')          // '' = semua tahun (filter opsional)
   const [bulan, setBulan] = useState('')          // '' = setahun
-  const [data, setData]   = useState(null)
+  const [data, setData]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
 
   const BULAN_N = ['Semua Bulan','Januari','Februari','Maret','April','Mei','Juni',
@@ -36,7 +37,7 @@ export function TabNominal() {
     return `/api/laporan/nominal-penjualan/download?${p}`
   }
 
-  const KEL_LBL = { Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah' }
+  const KEL_LBL: Record<string, string> = { Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah' }
 
   return (
     <div className="space-y-4">
@@ -64,7 +65,7 @@ export function TabNominal() {
 
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
       : !data || data.customers.length===0 ? (
-        <EmptyState icon={Wallet} title="Belum ada penjualan" desc="Tidak ada data pada periode ini" />
+        <EmptyState msg="Belum ada penjualan pada periode ini" />
       ) : (
         <div className="card overflow-hidden">
           <div className="px-4 py-3 flex items-center justify-between" style={{borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)'}}>
@@ -81,7 +82,7 @@ export function TabNominal() {
                 <th className="num">Harga (Rp/m³)</th><th className="num">Nominal (Rp)</th>
               </tr></thead>
               <tbody>
-                {data.customers.map((c,ci)=>(
+                {data.customers.map((c: Rec, ci: number)=>(
                   <React.Fragment key={ci}>
                     <tr style={{background:'var(--c-surface2)'}}>
                       <td className="font-bold" colSpan={2}>{c.customer}</td>
@@ -90,7 +91,7 @@ export function TabNominal() {
                       <td></td>
                       <td className="num font-bold font-mono">{fmtRp(c.total_nominal)}</td>
                     </tr>
-                    {c.pos.map((po,pi)=>(
+                    {c.pos.map((po: Rec, pi: number)=>(
                       <React.Fragment key={pi}>
                         <tr>
                           <td className="text-xs" style={{paddingLeft:20, fontStyle:'italic', color: po.matched?'var(--c-text2)':'#dc2626'}} colSpan={2}>
@@ -107,7 +108,7 @@ export function TabNominal() {
                           <td></td>
                           <td className="num font-mono text-xs font-semibold">{fmtRp(po.total_nominal)}</td>
                         </tr>
-                        {po.items.map((it,ii)=>(
+                        {po.items.map((it: Rec, ii: number)=>(
                           <tr key={ii} style={{color:'var(--c-text2)'}}>
                             <td style={{paddingLeft:36}} className="text-xs">{KEL_LBL[it.kelompok]||it.kelompok}</td>
                             <td className="text-xs">{it.kelompok}</td>

@@ -7,13 +7,13 @@ import {
   gisSet, metaSet,
 } from './store'
 
-function errMsg(e) {
+function errMsg(e: any): string {
   return e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Gagal'
 }
 
 // ── Tarik data master ke cache lokal ────────────────────────
 export async function pullMasters() {
-  const out = { batang: 0, points: 0, layers: 0 }
+  const out = { batang: 0, points: 0, layers: 0, pembeli: 0 }
   const b = await api.get('/mobile/batang-cache')
   out.batang = await batangReplaceAll(b.data?.batang || [])
 
@@ -26,7 +26,7 @@ export async function pullMasters() {
 
   try {
     const d = await api.get('/master/dropdown')
-    const pembeli = (d.data?.pembeli || []).map(p => p.label).filter(Boolean)
+    const pembeli = ((d.data?.pembeli || []) as { label?: string }[]).map(p => p.label).filter(Boolean)
     await metaSet('pembeli', pembeli)
     out.pembeli = pembeli.length
   } catch { /* opsional */ }
@@ -41,7 +41,7 @@ export async function flushOutbox() {
     .filter(o => o.status !== 'SENT')
     .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))
   // bucking dulu supaya potongan tersedia sebelum batch penjualan dikirim
-  const order = { bucking: 0, penjualan: 1 }
+  const order: Record<string, number> = { bucking: 0, penjualan: 1 }
   all.sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
 
   let sent = 0, failed = 0
@@ -73,7 +73,7 @@ export async function flushOutbox() {
 // ── Sinkron penuh: kirim antrean lalu tarik master ──────────
 export async function syncAll() {
   const flush = await flushOutbox()
-  let pull = null
+  let pull: Awaited<ReturnType<typeof pullMasters>> | { error: string } | null = null
   try { pull = await pullMasters() } catch (e) { pull = { error: errMsg(e) } }
   return { flush, pull }
 }

@@ -10,10 +10,10 @@ const TOKEN_KEY = 'sipuhh_token'
 const USER_KEY  = 'sipuhh_user'
 
 export function getToken()  { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } }
-export function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t) } catch {} }
+export function setToken(t: string | null | undefined) { try { if (t) localStorage.setItem(TOKEN_KEY, t) } catch {} }
 export function clearAuth() { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY) } catch {} }
 
 export function getUser() {
   try { const s = localStorage.getItem(USER_KEY); return s ? JSON.parse(s) : null } catch { return null }
 }
-export function setUser(u) { try { localStorage.setItem(USER_KEY, JSON.stringify(u)) } catch {} }
+export function setUser(u: unknown) { try { localStorage.setItem(USER_KEY, JSON.stringify(u)) } catch {} }

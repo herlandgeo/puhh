@@ -9,14 +9,15 @@ import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmt } from './shared'
+import type { Rec } from '../../types/data'
 
 export function TabTPn() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
-  const [rows, setRows] = useState([])
-  const [blokList, setBlokList] = useState([])
+  const [rows, setRows] = useState<Rec[]>([])
+  const [blokList, setBlokList] = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [form, setForm] = useState(null)
+  const [form, setForm] = useState<Rec | null>(null)
 
   const load = async () => {
     setLoading(true)
@@ -26,7 +27,7 @@ export function TabTPn() {
   useEffect(() => { load() }, [])
   useEffect(() => { api.get('/master/blok').then(r => setBlokList(r.data || [])).catch(() => {}) }, [])
 
-  const handleSave = async (d) => {
+  const handleSave = async (d: Rec) => {
     if (!d.kode_tpn || !d.nama_tpn) return toast.error('Kode & Nama TPn wajib diisi')
     try {
       if (d._edit) await api.put(`/master/tpn/${d.kode_tpn}`, d)
@@ -34,7 +35,7 @@ export function TabTPn() {
       toast.success('TPn tersimpan'); setForm(null); load()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
   }
-  const hapus = async (r) => {
+  const hapus = async (r: Rec) => {
     if (!(await confirmDialog({ title:'Hapus TPn', message:`Hapus "${r.nama_tpn}"?`, confirmText:'Ya, Hapus' }))) return
     try { await api.delete(`/master/tpn/${r.kode_tpn}`); load() } catch {}
   }
@@ -50,7 +51,7 @@ export function TabTPn() {
     } catch { toast.error('Gagal mengunduh template') }
   }
 
-  const unggah = async (file) => {
+  const unggah = async (file: File | null | undefined) => {
     if (!file) return
     const fd = new FormData()
     fd.append('file', file)
@@ -122,7 +123,7 @@ export function TabTPn() {
     { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
-  ].filter(Boolean)}
+  ]}
             baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
           />
         </div>

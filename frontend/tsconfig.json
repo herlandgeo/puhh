@@ -12,6 +12,7 @@
     "allowJs": true,
     "checkJs": false,
     "strict": true,
+    "useUnknownInCatchVariables": false,
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,

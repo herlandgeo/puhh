@@ -1,7 +1,7 @@
 /**
  * Unggah gambar tanda tangan, dipakai Rekap Penjualan & Rekap Bulanan.
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ChangeEvent } from 'react'
 import { Trash2, Upload } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
@@ -13,7 +13,7 @@ export function TtdSignatureUpload() {
   useEffect(() => {
     api.get('/admin/rekap-ttd-signature').then(r => setSigUrl(r.data?.url || '')).catch(() => {})
   }, [])
-  const uploadSig = async (e) => {
+  const uploadSig = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return
     setSigBusy(true)
     try {

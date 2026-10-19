@@ -9,14 +9,15 @@ import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmtV } from './shared'
+import type { Rec } from '../../types/data'
 
 export function TabLuasPetak() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
-  const [rows, setRows]   = useState([])
-  const [blokList, setBlokList] = useState([])
+  const [rows, setRows]   = useState<Rec[]>([])
+  const [blokList, setBlokList] = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [form, setForm]   = useState(null)
+  const [form, setForm]   = useState<Rec | null>(null)
 
   const load = async () => {
     setLoading(true)
@@ -26,14 +27,14 @@ export function TabLuasPetak() {
   useEffect(() => { load() }, [])
   useEffect(() => { api.get('/master/blok').then(r => setBlokList(r.data || [])).catch(() => {}) }, [])
 
-  const save = async (d) => {
+  const save = async (d: Rec) => {
     if (!d.kode_blok || !d.petak) return toast.error('Blok & petak wajib diisi')
     try {
       await api.post('/master/luas-petak', d)
       toast.success('Luas rencana tersimpan'); setForm(null); load()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
   }
-  const hapus = async (r) => {
+  const hapus = async (r: Rec) => {
     if (!(await confirmDialog({ title:'Hapus Luas Petak', message:`Hapus rencana petak ${r.kode_blok} / ${r.petak}?`, confirmText:'Ya, Hapus' }))) return
     try { await api.delete(`/master/luas-petak/${r.id}`); load() } catch {}
   }
@@ -81,7 +82,7 @@ export function TabLuasPetak() {
     { kunci: 'keterangan', label: 'Keterangan', lebar: 220 },
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({ ...r })} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
-  ].filter(Boolean)}
+  ]}
             baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
           />
         </div>

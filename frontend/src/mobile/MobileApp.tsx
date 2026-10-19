@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, type CSSProperties } from 'react'
 import MobileLogin from './MobileLogin'
 import { getUser, getToken, clearAuth, IS_MOBILE } from './platform'
 import toast from 'react-hot-toast'
@@ -63,7 +63,7 @@ export default function MobileApp() {
       refreshQueue()
       const parts = []
       if (r.flush) parts.push(`terkirim ${r.flush.sent}${r.flush.failed ? `, gagal ${r.flush.failed}` : ''}`)
-      if (r.pull && !r.pull.error) parts.push(`batang ${r.pull.batang}`)
+      if (r.pull && !('error' in r.pull)) parts.push(`batang ${r.pull.batang}`)
       toast.success('Sinkron selesai: ' + (parts.join(' · ') || 'tidak ada antrean'))
     } catch (e) {
       toast.error('Sinkron gagal: ' + (e?.message || 'error'))
@@ -115,7 +115,7 @@ export default function MobileApp() {
   )
 }
 
-const S = {
+const S: Record<string, CSSProperties> = {
   app:    { minHeight: '100vh', height: '100vh', display: 'flex', flexDirection: 'column', background: '#f1f5f9', overflowX: 'hidden' },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             padding: '10px 14px', paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',

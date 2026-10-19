@@ -8,6 +8,7 @@ import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard } from './shared'
+import type { Rec } from '../../types/data'
 
 const JENIS_OPTS = [
   { value:'pimpinan', label:'Pimpinan' },
@@ -17,9 +18,9 @@ const JENIS_OPTS = [
 export function TabPetugas() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
-  const [rows, setRows]       = useState([])
+  const [rows, setRows]       = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [form, setForm]       = useState(null)
+  const [form, setForm]       = useState<Rec | null>(null)
   const [filter, setFilter]   = useState('semua')
 
   const load = async () => {
@@ -32,7 +33,7 @@ export function TabPetugas() {
   }
   useEffect(() => { load() }, [filter])
 
-  const handleSave = async (d) => {
+  const handleSave = async (d: Rec) => {
     try {
       if (d._edit) await api.put(`/master/petugas/${d.id}`, d)
       else         await api.post('/master/petugas', d)
@@ -40,7 +41,7 @@ export function TabPetugas() {
     } catch {}
   }
 
-  const handleDelete = async (id) => {
+  const handleDelete = async (id: number) => {
     if (!(await confirmDialog({
       title: 'Nonaktifkan Petugas',
       message: 'Petugas ini akan ditandai Nonaktif. Lanjutkan?',
@@ -90,7 +91,7 @@ export function TabPetugas() {
             <div>
               <label className="label">Jenis *</label>
               <select className="input" value={form.jenis}
-                onChange={e=>setForm(f=>({...f,jenis:e.target.value,no_reg:e.target.value!=='ganisph'?'':f.no_reg}))}>
+                onChange={e=>setForm(f=>({...f,jenis:e.target.value,no_reg:e.target.value!=='ganisph'?'':f?.no_reg}))}>
                 {JENIS_OPTS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
@@ -131,7 +132,7 @@ export function TabPetugas() {
     { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button>{r.status==='Aktif' && <button onClick={()=>handleDelete(r.id)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>}</span>) },
-  ].filter(Boolean)}
+  ]}
           baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
         />
       </div>

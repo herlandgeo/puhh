@@ -8,15 +8,17 @@
  *
  * Halaman bantu; hapus berkas ini beserta rutenya bila tidak diperlukan lagi.
  */
-import { AuthCtx } from '../hooks/useAuth'
+import { AuthCtx, type NilaiAuth } from '../hooks/useAuth'
 import Layout from '../components/Layout'
 
-const PENGGUNA = {
-  user: { nama: 'Pratinjau Kerangka', username: 'pratinjau', role: 'superadmin' },
+const tolak = async (): Promise<never> => { throw new Error('Pratinjau kerangka tidak bisa masuk') }
+
+const PENGGUNA: NilaiAuth = {
+  user: { id: 0, nama: 'Pratinjau Kerangka', username: 'pratinjau', role: 'superadmin' },
   loading: false,
-  login: async () => {},
-  quickLogin: async () => {},
-  logout: () => {},
+  login: tolak,
+  quickLogin: tolak,
+  logout: async () => {},
   hasRole: () => true,
   can: () => true,
 }

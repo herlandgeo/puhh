@@ -73,14 +73,15 @@ function TombolAlat({ ikon: Ikon, judul, aksi, aktif, nonaktif, teks }: {
 }
 
 export default function TabelAtribut({
-  judul = 'Tabel atribut', kolom, baris = [], kunciBaris = 'id',
+  judul = 'Tabel atribut', kolom: kolomMasuk, baris = [], kunciBaris = 'id',
   terpilih: terpilihLuar, onPilih, onKlikGanda,
   memuat = false, kosong = 'Tidak ada data', tinggi = 'calc(100vh - 300px)',
   alatTambahan = null, kaki = null, keteranganKaki = null,
   gayaBaris = null, nomorAwal = 0, className = '', chip = null, bersihkan = null,
 }: {
   judul?: ReactNode
-  kolom: Kolom[]
+  /** entri false/null diabaikan: kolom bergantung hak akses cukup `bisa && { … }` */
+  kolom: (Kolom | false | null | undefined)[]
   baris?: Baris[]
   kunciBaris?: string | ((r: Baris) => Kunci)
   terpilih?: Set<Kunci>
@@ -98,6 +99,7 @@ export default function TabelAtribut({
   chip?: (Chip | false | null | undefined)[] | null
   bersihkan?: (() => void) | null
 }) {
+  const kolom = kolomMasuk.filter((k): k is Kolom => !!k)
   const kunciDari = (typeof kunciBaris === 'function' ? kunciBaris : (r: Baris) => r[kunciBaris]) as (r: Baris) => Kunci
   const [terpilihSendiri, setTerpilihSendiri] = useState<Set<Kunci>>(() => new Set())
   const terpilih = terpilihLuar ?? terpilihSendiri

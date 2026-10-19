@@ -7,6 +7,7 @@ import { FileSpreadsheet } from 'lucide-react'
 import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { BULAN_NAMA } from './kerangka'
+import type { Rec } from '../../types/data'
 
 // ─── LMKB / LMHHOK ───────────────────────────────────────────────────────────
 const DOKUMEN = [
@@ -20,7 +21,7 @@ export default function TabLMKB() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
-  const [petugas, setPetugas] = useState([])
+  const [petugas, setPetugas] = useState<Rec[]>([])
   const [ttd, setTtd] = useState({ ganis: '', ganis2: '', kasie: '' })
 
   useEffect(() => {
@@ -85,9 +86,9 @@ export default function TabLMKB() {
             <div className="flex items-center gap-1.5 shrink-0">
             <TombolPratinjau
               target={() => `/api/industri/lmkb/download?${new URLSearchParams(
-                Object.entries({ tahun, bulan, jenis,
+                Object.entries<string | number>({ tahun, bulan, jenis,
                   ttd_ganis_id: ttd.ganis, ttd_ganis2_id: ttd.ganis2, ttd_kasie_id: ttd.kasie
-                }).filter(([, v]) => v !== '' && v != null))}`}/>
+                }).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]))}`}/>
             </div>
           </div>
         ))}

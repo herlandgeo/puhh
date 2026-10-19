@@ -8,13 +8,14 @@ import api from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { FormCard } from './shared'
+import type { Rec } from '../../types/data'
 
 export function TabJenis() {
   const { hasRole, user } = useAuth()
   const isSuper = user?.role === 'superadmin'
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [form, setForm] = useState(null)
+  const [form, setForm] = useState<Rec | null>(null)
   const [syncing, setSyncing] = useState(false)
 
   const load = async () => {
@@ -46,7 +47,7 @@ export function TabJenis() {
     } catch {} finally { setSyncKel(false) }
   }
 
-  const handleSave = async (d) => {
+  const handleSave = async (d: Rec) => {
     if (!d.kode_jenis?.trim()) return toast.error('Kode wajib diisi')
     if (!d.nama_jenis?.trim()) return toast.error('Nama jenis wajib diisi')
     try {
@@ -121,7 +122,7 @@ export function TabJenis() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {[['Meranti', meranti, '#0d7a6e'], ['RC', rc, '#1a6fc4']].map(([kel, list]) => (
+        {([['Meranti', meranti, '#0d7a6e'], ['RC', rc, '#1a6fc4']] as [string, Rec[], string][]).map(([kel, list]) => (
           <div key={kel}>
             <TabelAtribut
               judul={`${kel} — ${list.length} jenis`} kunciBaris="kode_jenis"
@@ -131,7 +132,7 @@ export function TabJenis() {
     { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
     isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true,_origKode:r.kode_jenis})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
-  ].filter(Boolean)}
+  ]}
               baris={list} memuat={loading} tinggi="calc(100vh - 330px)"
             />
           </div>

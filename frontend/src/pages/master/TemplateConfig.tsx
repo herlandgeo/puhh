@@ -4,13 +4,14 @@
 import { useState, useEffect } from 'react'
 import { RefreshCw, CheckCircle, Save, ChevronDown, ChevronRight } from 'lucide-react'
 import api from '../../utils/api'
+import type { Rec } from '../../types/data'
 
 export function TabTemplateConfig() {
-  const [grouped, setGrouped]   = useState({})
-  const [values, setValues]     = useState({})
+  const [grouped, setGrouped]   = useState<Rec>({})
+  const [values, setValues]     = useState<Rec>({})
   const [loading, setLoading]   = useState(true)
   const [saving, setSaving]     = useState(false)
-  const [openGroups, setOpenGroups] = useState({})
+  const [openGroups, setOpenGroups] = useState<Rec>({})
   const [saved, setSaved]       = useState(false)
 
   const load = async () => {
@@ -18,10 +19,10 @@ export function TabTemplateConfig() {
     try {
       const {data} = await api.get('/template/config')
       setGrouped(data.grouped)
-      const v = {}
-      data.flat.forEach(r => { v[r.kunci] = r.nilai || '' })
+      const v: Rec = {}
+      data.flat.forEach((r: Rec) => { v[r.kunci] = r.nilai || '' })
       setValues(v)
-      const og = {}
+      const og: Rec = {}
       Object.keys(data.grouped).forEach(g => { og[g] = true })
       setOpenGroups(og)
     } catch {} finally { setLoading(false) }
@@ -37,9 +38,9 @@ export function TabTemplateConfig() {
     } catch {} finally { setSaving(false) }
   }
 
-  const toggleGroup = (g) => setOpenGroups(o => ({...o, [g]: !o[g]}))
+  const toggleGroup = (g: string) => setOpenGroups(o => ({...o, [g]: !o[g]}))
 
-  const grupColor = {
+  const grupColor: Record<string, string> = {
     'Perusahaan':    'var(--c-accent)',
     'Penandatangan': '#7c3aed',
     'Format':        '#d97706',
@@ -63,7 +64,7 @@ export function TabTemplateConfig() {
         </p>
       </div>
 
-      {Object.entries(visibleGrouped).map(([grup, items]) => (
+      {Object.entries(visibleGrouped as Record<string, Rec[]>).map(([grup, items]) => (
         <div key={grup} className="card overflow-hidden">
           <button
             onClick={() => toggleGroup(grup)}
