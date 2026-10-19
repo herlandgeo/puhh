@@ -19,7 +19,7 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import { useConfirm } from '../components/ConfirmModal'
-import TabelAtribut from '../components/TabelAtribut'
+import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
 // ── Format ──────────────────────────────────────────────
 import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/fmt'
@@ -1928,7 +1928,7 @@ export default function PenjualanPage() {
     `${fmtN(stats?.summary?.total_skshhk)} SKSHHK`,
     [pg.total, stats])
 
-  const kolomJual = [
+  const kolomJual: (Kolom<PenjualanRow> | false)[] = [
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 150,
       nilai: (r: any) => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
       render: (r: any) => (

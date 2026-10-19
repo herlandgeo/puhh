@@ -14,7 +14,7 @@ import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import TabelAtribut from '../components/TabelAtribut'
+import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
 import { fmtVol as fmtV, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
 
@@ -984,7 +984,7 @@ export default function CustomerPage() {
 
   useStatusHalaman(`${rows.length} customer` + (expanded ? ' · 1 dibuka' : ''), [rows.length, expanded])
 
-  const kolom = [
+  const kolom: (Kolom<Customer> | false)[] = [
     { kunci: 'kode_customer', label: 'Kode', lebar: 90 },
     { kunci: 'nama_customer', label: 'Nama Customer', lebar: 240,
       render: (r: any) => <b style={{ color: 'var(--c-text)' }}>{r.nama_customer}</b> },
@@ -1003,7 +1003,7 @@ export default function CustomerPage() {
           <button onClick={()=>setModal({...r})} className="ta-alat" title="Edit"><Edit2 size={12}/></button>
           <button onClick={()=>handleDelete(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
         </span>) },
-  ].filter(Boolean)
+  ]
 
   const dibuka = rows.find(r => r.id === expanded)
 

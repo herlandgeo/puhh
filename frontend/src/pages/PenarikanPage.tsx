@@ -12,7 +12,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import TabelAtribut from '../components/TabelAtribut'
+import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import ChipFilter from '../components/ChipFilter'
 
 import type { Rec } from '../types/data'
@@ -222,7 +222,7 @@ export default function PenarikanPage() {
   useStatusHalaman(tab === 'data' ? `${fmtInt(total)} record · ${fmtInt(totalPohon)} pohon ditarik` : 'Penarikan kayu',
     [tab, total, totalPohon])
 
-  const kolom = [
+  const kolom: (Kolom<PenarikanRow> | false)[] = [
     { kunci: 'id_petak', label: 'Petak', lebar: 75 },
     { kunci: 'blok', label: 'Blok RKT', lebar: 170, nilai: (r: any) => r.nama_blok || r.kode_blok },
     { kunci: 'tanggal_tebang', label: 'Tgl. Tebang', lebar: 95, format: (v: any) => v ? fmtTgl2(v) : '' },

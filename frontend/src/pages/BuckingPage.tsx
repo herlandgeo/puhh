@@ -13,7 +13,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import TabelAtribut, { Halaman } from '../components/TabelAtribut'
+import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
@@ -772,7 +772,7 @@ export default function BuckingPage({ embedded = false }) {
   useStatusHalaman(embedded ? false : `${fmt(pagination.total)} potongan · halaman ${page} dari ${pagination.total_pages}`,
     [embedded, pagination, page])
 
-  const kolom = [
+  const kolom: (Kolom<BuckingRow> | false)[] = [
     { kunci: 'id_potongan', label: 'ID Potongan', lebar: 110,
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_potongan}</span> },
     { kunci: 'id_batang_induk', label: 'Batang Induk', lebar: 100 },

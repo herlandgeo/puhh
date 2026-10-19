@@ -12,7 +12,7 @@ import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import TabelAtribut, { Halaman } from '../components/TabelAtribut'
+import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 
 // ── Format helpers ───────────────────────────────────────
 import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord } from '../utils/fmt'
@@ -809,7 +809,7 @@ export default function LHCPage() {
 
   useStatusHalaman(`${fmtN(total)} pohon · halaman ${page} dari ${pages}`, [total, page, pages])
 
-  const kolom = [
+  const kolom: (Kolom<LhcRow> | false)[] = [
     { kunci: 'no_dokumen', label: 'No. Dokumen', lebar: 130 },
     { kunci: 'tanggal_lhc', label: 'Tgl LHC', lebar: 90 },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
@@ -832,7 +832,7 @@ export default function LHCPage() {
         <button onClick={e=>{ e.stopPropagation(); doDelete(r.id) }} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}>
           <Trash2 size={12}/>
         </button>) },
-  ].filter(Boolean)
+  ]
 
   const volHal = data.reduce((a, r) => a + (Number(r.volume_m3) || 0), 0)
   const bagian = data.reduce((m: Record<string, number>, r) => { const k = r.kelompok_jenis ?? '-'; m[k] = (m[k] || 0) + 1; return m }, {})

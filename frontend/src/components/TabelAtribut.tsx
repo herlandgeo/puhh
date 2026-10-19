@@ -32,8 +32,7 @@ import ChipFilter, { type Chip } from './ChipFilter'
 type Baris = Record<string, any>
 type Kunci = string | number
 
-export interface Kolom<R = Baris> {
-  kunci: string
+interface KolomDasar<R> {
   label: string
   lebar?: number
   num?: boolean
@@ -46,12 +45,20 @@ export interface Kolom<R = Baris> {
   urut?: boolean
   /** false = tidak ikut disalin */
   salin?: boolean
-  nilai?: (r: R) => unknown
   format?: (v: any) => ReactNode
   render?: (r: R) => ReactNode
 }
 
-const nilaiDari = (k: Kolom, r: Baris): unknown => (k.nilai ? k.nilai(r) : r[k.kunci])
+/**
+ * Kolom: `kunci` harus nama kolom baris (dicek terhadap tipe baris), kecuali
+ * kolom turunan yang memberi `nilai(r)` sendiri - bebas bernama apa pun.
+ */
+export type Kolom<R = Baris> = KolomDasar<R> & (
+  | { kunci: string; nilai: (r: R) => unknown }
+  | { kunci: Extract<keyof R, string>; nilai?: undefined }
+)
+
+const nilaiDari = (k: Kolom<any>, r: Baris): unknown => (k.nilai ? k.nilai(r) : r[k.kunci])
 
 function banding(a: unknown, b: unknown): number {
   if (a == null || a === '') return b == null || b === '' ? 0 : 1
@@ -72,8 +79,8 @@ function TombolAlat({ ikon: Ikon, judul, aksi, aktif, nonaktif, teks }: {
   )
 }
 
-export default function TabelAtribut<K extends Kunci = Kunci>({
-  judul = 'Tabel atribut', kolom: kolomMasuk, baris = [], kunciBaris = 'id',
+export default function TabelAtribut<R extends object = Baris, K extends Kunci = Kunci>({
+  judul = 'Tabel atribut', kolom: kolomMasuk, baris = [], kunciBaris = 'id' as Extract<keyof R, string>,
   terpilih: terpilihLuar, onPilih, onKlikGanda,
   memuat = false, kosong = 'Tidak ada data', tinggi = 'calc(100vh - 300px)',
   alatTambahan = null, kaki = null, keteranganKaki = null,
@@ -81,26 +88,26 @@ export default function TabelAtribut<K extends Kunci = Kunci>({
 }: {
   judul?: ReactNode
   /** entri false/null diabaikan: kolom bergantung hak akses cukup `bisa && { … }` */
-  kolom: (Kolom | false | null | undefined)[]
-  baris?: Baris[]
-  kunciBaris?: string | ((r: Baris) => K)
+  kolom: (Kolom<NoInfer<R>> | false | null | undefined)[]
+  baris?: R[]
+  kunciBaris?: NoInfer<Extract<keyof R, string>> | ((r: R) => K)
   terpilih?: Set<K>
   onPilih?: (s: Set<K>) => void
-  onKlikGanda?: (r: Baris) => void
+  onKlikGanda?: (r: R) => void
   memuat?: boolean
   kosong?: ReactNode
   tinggi?: CSSProperties['height']
   alatTambahan?: ReactNode
   kaki?: ReactNode
   keteranganKaki?: ReactNode
-  gayaBaris?: ((r: Baris) => CSSProperties | undefined) | null
+  gayaBaris?: ((r: R) => CSSProperties | undefined) | null
   nomorAwal?: number
   className?: string
   chip?: (Chip | false | null | undefined)[] | null
   bersihkan?: (() => void) | null
 }) {
-  const kolom = kolomMasuk.filter((k): k is Kolom => !!k)
-  const kunciDari = (typeof kunciBaris === 'function' ? kunciBaris : (r: Baris) => r[kunciBaris]) as (r: Baris) => K
+  const kolom = (kolomMasuk as (Kolom<any> | false | null | undefined)[]).filter((k): k is Kolom<any> => !!k)
+  const kunciDari = (typeof kunciBaris === 'function' ? kunciBaris : (r: Baris) => r[kunciBaris as string]) as (r: Baris) => K
   const [terpilihSendiri, setTerpilihSendiri] = useState<Set<K>>(() => new Set())
   const terpilih = terpilihLuar ?? terpilihSendiri
   const setTerpilih = onPilih ?? setTerpilihSendiri

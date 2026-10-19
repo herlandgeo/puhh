@@ -16,7 +16,7 @@ import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import TabelAtribut from '../components/TabelAtribut'
+import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
 import type { AkunUser } from '../types/entities'
@@ -587,7 +587,7 @@ export default function UserPage() {
 
   useStatusHalaman(`${stats.aktif} user aktif dari ${stats.total}`, [stats.aktif, stats.total])
 
-  const kolom = [
+  const kolom: (Kolom<AkunUser> | false)[] = [
     { kunci: 'nama', label: 'Pengguna', lebar: 220,
       render: (r: Rec) => (
         <span className="flex items-center gap-2">
@@ -613,7 +613,7 @@ export default function UserPage() {
             <button onClick={() => handleDelete(r)} title="Nonaktifkan" className="ta-alat" style={{ color:'#ef4444' }}><Trash2 size={12}/></button>
           )}
         </span>) },
-  ].filter(Boolean)
+  ]
 
   return (
     <div className="page-enter space-y-3">

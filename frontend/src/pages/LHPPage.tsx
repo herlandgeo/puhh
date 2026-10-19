@@ -16,7 +16,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import TabelAtribut, { Halaman } from '../components/TabelAtribut'
+import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 import { useConfirm } from '../components/ConfirmModal'
 
 // querystring dari objek filter (nilai kosong dibuang) - dipakai semua tombol
@@ -2294,7 +2294,7 @@ export default function LHPPage() {
     (filter.status ? ` · status ${filter.status.toLowerCase()}` : ''),
     [pg.total, stats, filter.status])
 
-  const kolom = [
+  const kolom: (Kolom<LhpBatang> | false)[] = [
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },

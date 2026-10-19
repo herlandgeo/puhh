@@ -11,7 +11,7 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import TabelAtribut, { Halaman } from '../components/TabelAtribut'
+import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import TombolPratinjau from '../components/TombolPratinjau'
@@ -1800,7 +1800,7 @@ export default function PengukuranPage() {
       Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false).map(([k, v]) => [k, String(v)]))
   }
 
-  const kolom = [
+  const kolom: (Kolom<Pengukuran> | false)[] = [
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'tanggal_pengukuran', label: 'Tgl Ukur', lebar: 90 },
@@ -1831,7 +1831,7 @@ export default function PengukuranPage() {
           <button onClick={() => setSetTpnRow(r)} title="Setel TPn" className="ta-alat"><MapPin size={12}/></button>
           <button onClick={() => doDelete(r.id)} title="Hapus" className="ta-alat" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
         </span>) },
-  ].filter(Boolean)
+  ]
 
   const volHal = data.reduce((a, r) => a + (Number(r.volume_m3) || 0), 0)
 
