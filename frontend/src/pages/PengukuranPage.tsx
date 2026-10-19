@@ -21,6 +21,7 @@ import HistoryModal from '../components/HistoryModal'
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import type { DaftarDatar, Pengukuran } from '../types/entities'
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR: Record<string, Rec> = {
   '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
@@ -1630,7 +1631,7 @@ export default function PengukuranPage() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const [tab, setTab]         = useState('data')   // 'data' | 'rekap' | 'buku_ukur'
-  const [data, setData]       = useState<Rec[]>([])
+  const [data, setData]       = useState<Pengukuran[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal]     = useState(0)
   const [page, setPage]       = useState(1)
@@ -1674,8 +1675,8 @@ export default function PengukuranPage() {
   const fetchData = useCallback(async (pg = page) => {
     setLoading(true)
     try {
-      const { data: res } = await api.get('/pengukuran', { params: { page: pg, ...filters } })
-      setData(res.data); setTotal(res.total); setPages(res.total_pages)
+      const { data: res } = await api.get<DaftarDatar<Pengukuran>>('/pengukuran', { params: { page: pg, ...filters } })
+      setData(res.data); setTotal(res.total); setPages(res.total_pages ?? 1)
     } catch {} finally { setLoading(false) }
   }, [page, filters])
 

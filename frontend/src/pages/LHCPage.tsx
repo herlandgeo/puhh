@@ -18,6 +18,7 @@ import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import type { DaftarDatar, LhcRow } from '../types/entities'
 // ── Badges ───────────────────────────────────────────────
 const KEL_DIAM_C: Record<string, Rec> = {
   '10-19 cm': {bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'},
@@ -725,7 +726,7 @@ export default function LHCPage() {
   const { hasRole }                       = useAuth()
   const confirmDialog                     = useConfirm()
   const [tab, setTab]                     = useState('data')
-  const [data, setData]                   = useState<Rec[]>([])
+  const [data, setData]                   = useState<LhcRow[]>([])
   const [loading, setLoading]             = useState(true)
   const [total, setTotal]                 = useState(0)
   const [page, setPage]                   = useState(1)
@@ -741,8 +742,8 @@ export default function LHCPage() {
   const fetchData = useCallback(async (pg=page) => {
     setLoading(true)
     try {
-      const {data:res} = await api.get('/lhc', {params:{page:pg,...filters}})
-      setData(res.data); setTotal(res.total); setPages(res.total_pages)
+      const {data:res} = await api.get<DaftarDatar<LhcRow>>('/lhc', {params:{page:pg,...filters}})
+      setData(res.data); setTotal(res.total); setPages(res.total_pages ?? 1)
     } catch {} finally { setLoading(false) }
   }, [page, filters])
 
@@ -834,7 +835,7 @@ export default function LHCPage() {
   ].filter(Boolean)
 
   const volHal = data.reduce((a, r) => a + (Number(r.volume_m3) || 0), 0)
-  const bagian = data.reduce((m, r) => { m[r.kelompok_jenis] = (m[r.kelompok_jenis] || 0) + 1; return m }, {})
+  const bagian = data.reduce((m: Record<string, number>, r) => { const k = r.kelompok_jenis ?? '-'; m[k] = (m[k] || 0) + 1; return m }, {})
 
   return (
     <div className="page-enter space-y-3">

@@ -16,6 +16,7 @@ import TabelAtribut from '../components/TabelAtribut'
 import ChipFilter from '../components/ChipFilter'
 
 import type { Rec } from '../types/data'
+import type { DaftarDatar, PenarikanRow } from '../types/entities'
 const BULAN_NM = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
@@ -46,7 +47,7 @@ export default function PenarikanPage() {
   const [tglDari,  setTglDari]  = useState('')
   const [tglKe,    setTglKe]    = useState('')
 
-  const [rows,           setRows]           = useState<Rec[]>([])
+  const [rows,           setRows]           = useState<PenarikanRow[]>([])
   const [total,          setTotal]          = useState(0)
   const [loading,        setLoading]        = useState(false)
   const [blokList,       setBlokList]       = useState<Rec[]>([])
@@ -108,7 +109,7 @@ export default function PenarikanPage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/penarikan', {
+      const { data } = await api.get<DaftarDatar<PenarikanRow>>('/penarikan', {
         params: { kode_blok: blok, id_petak: petak,
                   tgl_dari: tglDari, tgl_ke: tglKe,
                   bulan, tahun, per_page: 200 }

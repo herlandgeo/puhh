@@ -25,6 +25,7 @@ import TabelAtribut from '../components/TabelAtribut'
 import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import type { DaftarHalaman, PenjualanRow } from '../types/entities'
 // ── Toast helper ────────────────────────────────────────
 function useToast() {
   const [msg, setMsg] = useState<Rec | null>(null)
@@ -1780,7 +1781,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 export default function PenjualanPage() {
   const { hasRole }                   = useAuth()
   const { show: toast, Toast }        = useToast()
-  const [rows,    setRows]            = useState<Rec[]>([])
+  const [rows,    setRows]            = useState<PenjualanRow[]>([])
   const [pg,      setPg]              = useState({page:1,total:0,total_pages:1})
   const [perPage, setPerPage]         = useState(50)
   const [loading, setLoading]         = useState(true)
@@ -1812,7 +1813,7 @@ export default function PenjualanPage() {
   const load = useCallback(async (page=1) => {
     setLoading(true)
     try {
-      const {data} = await api.get('/penjualan', {params:{page,per_page:perPage,...filter}})
+      const {data} = await api.get<DaftarHalaman<PenjualanRow>>('/penjualan', {params:{page,per_page:perPage,...filter}})
       setRows(data.data); setPg(data.pagination)
     } catch {} finally { setLoading(false) }
   }, [filter, perPage])

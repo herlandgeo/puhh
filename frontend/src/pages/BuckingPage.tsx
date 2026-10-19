@@ -18,6 +18,7 @@ import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import type { BuckingRow, DaftarHalaman } from '../types/entities'
 function BadgeStatus({ val }: { val: string }) {
   const map: Record<string, Rec> = {
     AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac' },
@@ -668,7 +669,7 @@ function RekapBucking() {
 export default function BuckingPage({ embedded = false }) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
-  const [data,    setData]    = useState<Rec[]>([])
+  const [data,    setData]    = useState<BuckingRow[]>([])
   const [loading, setLoading] = useState(true)
   const [page,    setPage]    = useState(1)
   const [pagination, setPagination] = useState({ total:0, total_pages:1 })
@@ -684,7 +685,7 @@ export default function BuckingPage({ embedded = false }) {
   const load = useCallback(async (p=1) => {
     setLoading(true)
     try {
-      const { data: res } = await api.get('/bucking', { params: { page:p, per_page:50, ...filter } })
+      const { data: res } = await api.get<DaftarHalaman<BuckingRow>>('/bucking', { params: { page:p, per_page:50, ...filter } })
       setData(res.data)
       setPagination(res.pagination)
     } catch {} finally { setLoading(false) }

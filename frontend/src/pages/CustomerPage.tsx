@@ -19,6 +19,7 @@ import TabelAtribut from '../components/TabelAtribut'
 import { fmtVol as fmtV, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import type { Customer } from '../types/entities'
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
   kode_customer:'', nama_customer:'',
@@ -886,7 +887,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
 export default function CustomerPage() {
   const { hasRole }               = useAuth()
   const confirmDialog             = useConfirm()
-  const [rows,     setRows]       = useState<Rec[]>([])
+  const [rows,     setRows]       = useState<Customer[]>([])
   const [loading,  setLoading]    = useState(true)
   const [modal,    setModal]      = useState<Rec | 'tambah' | null>(null)
   const [inputQ,       setInputQ]     = useState('')
@@ -896,7 +897,7 @@ export default function CustomerPage() {
 
   const load = (q='', nonaktif=showNonaktif) => {
     setLoading(true)
-    api.get('/customer', {params:{q, status: nonaktif ? 'semua' : 'Aktif'}})
+    api.get<Customer[]>('/customer', {params:{q, status: nonaktif ? 'semua' : 'Aktif'}})
       .then(r => setRows(r.data))
       .catch(() => {})
       .finally(() => setLoading(false))
