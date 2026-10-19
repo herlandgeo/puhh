@@ -1,5 +1,8 @@
 // Format angka Indonesia: 1.234,56
-export const fmtAngka = (n, d = 2) => {
+type Angka = number | string | null | undefined
+type Waktu = string | number | Date | null | undefined
+
+export const fmtAngka = (n: Angka, d = 2): string => {
   if (n == null || n === '') return '-'
   return Number(n).toLocaleString('id-ID', {
     minimumFractionDigits: d,
@@ -16,27 +19,27 @@ export const fmtAngka = (n, d = 2) => {
  *   - Portal Industri (hasil produksi & penjualan olahan)
  *   - LMKB (mutasi kayu bulat)
  */
-export const fmtVol  = n => fmtAngka(n, 2)
-export const fmtVol4 = n => fmtAngka(n, 4)
+export const fmtVol  = (n: Angka) => fmtAngka(n, 2)
+export const fmtVol4 = (n: Angka) => fmtAngka(n, 4)
 /** Angka dengan jumlah desimal bebas; default tanpa desimal (jumlah batang, keping). */
-export const fmtNum = (n, d = 0) => fmtAngka(n, d)
+export const fmtNum = (n: Angka, d = 0) => fmtAngka(n, d)
 
 /**
  * Diameter (cm): satu desimal wajib, dua bila datanya memang dua.
  * Dipakai di LHC, pengukuran, LHP, dan bucking — diameter ditulis 31,5 bukan 31,50.
  */
-export const fmtDiam = n => {
+export const fmtDiam = (n: Angka): string => {
   if (n == null || n === '') return '-'
   return Number(n).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 })
 }
 
-export const fmtInt = n => {
+export const fmtInt = (n: Angka): string => {
   if (n == null) return '-'
   return Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 })
 }
 
 // Format Rp
-export const fmtRp = n => {
+export const fmtRp = (n: Angka): string => {
   if (n == null) return '-'
   return 'Rp ' + Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 })
 }
@@ -44,7 +47,7 @@ export const fmtRp = n => {
 // Format tanggal pendek: 10 Mar 2026
 const BLN = ['','Jan','Feb','Mar','Apr','Mei','Jun',
              'Jul','Agu','Sep','Okt','Nov','Des']
-export const fmtTgl = str => {
+export const fmtTgl = (str: Waktu): string | number | Date => {
   if (!str) return '-'
   try {
     const d = new Date(str)
@@ -53,7 +56,7 @@ export const fmtTgl = str => {
 }
 
 // Format tanggal+jam: 10 Mar 2026 14:32
-export const fmtTglJam = str => {
+export const fmtTglJam = (str: Waktu): string | number | Date => {
   if (!str) return '-'
   try {
     const d = new Date(str)
@@ -63,7 +66,7 @@ export const fmtTglJam = str => {
 
 // Tanggal bergaris miring: 10/03/2026. Dipakai di tabel transaksi yang padat,
 // di mana nama bulan membuat kolom melebar.
-export const fmtTglSlash = str => {
+export const fmtTglSlash = (str: Waktu): string | number | Date => {
   if (!str) return '-'
   try {
     const d = new Date(str)
@@ -74,7 +77,7 @@ export const fmtTglSlash = str => {
 }
 
 // 10/03/2026 14:32 — untuk log pemindaian dan riwayat.
-export const fmtTglSlashJam = str => {
+export const fmtTglSlashJam = (str: Waktu): string | number | Date => {
   if (!str) return '-'
   try {
     const d = new Date(str)
@@ -83,7 +86,7 @@ export const fmtTglSlashJam = str => {
 }
 
 // Sen, 10 Mar 2026 — laporan harian menyebut hari supaya mudah dicek.
-export const fmtTglHari = str => {
+export const fmtTglHari = (str: Waktu): string | number | Date => {
   if (!str) return '-'
   try {
     const d = new Date(String(str).length === 10 ? str + 'T00:00:00' : str)
@@ -93,11 +96,11 @@ export const fmtTglHari = str => {
 }
 
 // Koordinat desimal, 6 angka di belakang koma (≈0,1 m).
-export const fmtKoord = n => (n == null || n === '' ? '-' : Number(n).toFixed(6))
+export const fmtKoord = (n: Angka): string => (n == null || n === '' ? '-' : Number(n).toFixed(6))
 
 // Kelompok diameter warna
-export const kelDiamBadge = kd => {
-  const m = {
+export const kelDiamBadge = (kd: string): string => {
+  const m: Record<string, string> = {
     KBK:       'badge-gray',
     KBS:       'badge-green',
     KB_SEDANG: 'badge-amber',
@@ -107,8 +110,8 @@ export const kelDiamBadge = kd => {
 }
 
 // Status batang badge
-export const statusBadge = s => ({
+export const statusBadge = (s: string): string => ({
   AKTIF:   'badge-green',
   TERJUAL: 'badge-amber',
   VOID:    'badge-gray',
-}[s] || 'badge-gray')
+} as Record<string, string>)[s] || 'badge-gray'

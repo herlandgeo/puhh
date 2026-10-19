@@ -1,5 +1,5 @@
 /**
- * utils/tahun.js — sumber tunggal daftar tahun untuk semua dropdown.
+ * utils/tahun.ts — sumber tunggal daftar tahun untuk semua dropdown.
  *
  * Sebelumnya tiap halaman menulis sendiri, mis. [2024,2025,2026] — akibatnya
  * begitu ganti tahun, sebagian menu tidak bisa memilih tahun berjalan.
@@ -11,19 +11,21 @@ export const TAHUN_MULAI = 2024
 
 /**
  * Daftar tahun, terbaru lebih dulu.
- * @param {number} kedepan  berapa tahun ke depan ikut ditawarkan (default 1, untuk RKT)
- * @param {number} dari     tahun paling awal (default TAHUN_MULAI)
+ * `kedepan`: berapa tahun ke depan ikut ditawarkan (default 1, untuk RKT)
+ * `dari`: tahun paling awal (default TAHUN_MULAI)
  */
-export function tahunOptions({ kedepan = 1, dari = TAHUN_MULAI } = {}) {
+export function tahunOptions(
+  { kedepan = 1, dari = TAHUN_MULAI }: { kedepan?: number; dari?: number } = {},
+): number[] {
   const akhir = new Date().getFullYear() + kedepan
   const awal  = Math.min(dari, akhir)
-  const out   = []
+  const out: number[] = []
   for (let y = akhir; y >= awal; y--) out.push(y)
   return out
 }
 
 /** Daftar tahun mundur N tahun dari sekarang (tanpa tahun depan). */
-export function tahunTerakhir(n = 5) {
+export function tahunTerakhir(n = 5): number[] {
   const kini = new Date().getFullYear()
   return Array.from({ length: n }, (_, i) => kini - i)
 }

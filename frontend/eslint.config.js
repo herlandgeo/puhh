@@ -10,6 +10,7 @@ import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
 import react from 'eslint-plugin-react'
+import tseslint from 'typescript-eslint'
 
 export default [
   {
@@ -17,8 +18,9 @@ export default [
               'dev-dist/**', 'public/**'],
   },
   js.configs.recommended,
+  { ...tseslint.configs.base, files: ['**/*.{ts,tsx}'] },
   {
-    files: ['**/*.{js,jsx}'],
+    files: ['**/*.{js,jsx,ts,tsx}'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -73,7 +75,12 @@ export default [
   },
   {
     // Berkas uji berjalan di Node (Vitest), bukan di peramban.
-    files: ['**/*.test.{js,jsx}'],
+    files: ['**/*.test.{js,jsx,ts,tsx}'],
     languageOptions: { globals: { ...globals.node, ...globals.vitest } },
+  },
+  {
+    // TypeScript: `tsc --noEmit` (npm run typecheck) yang memeriksa nama & tipe.
+    files: ['**/*.{ts,tsx}'],
+    rules: { 'no-undef': 'off', 'no-unused-vars': 'off' },
   },
 ]
