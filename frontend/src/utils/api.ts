@@ -1,14 +1,32 @@
-import axios from 'axios'
+import axios, { type AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import toast from 'react-hot-toast'
 import { playSuccessSound } from './sound'
 import { IS_MOBILE } from '../mobile/platform'
+
+// Opsi tambahan per permintaan, mis. api.get(url, { silent: true }).
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** tanpa toast sama sekali (sukses maupun galat) */
+    silent?: boolean
+    /** tanpa toast sukses; toast galat tetap tampil */
+    noSuccessToast?: boolean
+    /** internal: permintaan ini sudah dicoba ulang setelah refresh token */
+    _retry?: boolean
+  }
+}
+
+/** Galat buatan sendiri saat menulis data tanpa koneksi. */
+type GalatOffline = Error & { isOfflineBlock?: boolean }
+/** Badan jawaban galat: JSON dari Flask, atau Blob bila permintaannya unduhan. */
+type DataGalat = { error?: string; message?: string } | Blob
+type Antrian = { resolve: () => void; reject: (e: Error) => void }
 
 const TOKEN_KEY = 'sipuhh_token'
 
 // Backend publik untuk app Android (dipakai bila VITE_API_URL tak ter-bake).
 // Web/desktop tetap same-origin ('').
 const MOBILE_API_URL = 'https://herlan96-puhh.hf.space'
-export const API_ORIGIN = import.meta.env.VITE_API_URL || (IS_MOBILE ? MOBILE_API_URL : '')
+export const API_ORIGIN: string = import.meta.env.VITE_API_URL || (IS_MOBILE ? MOBILE_API_URL : '')
 
 const api = axios.create({
   baseURL: API_ORIGIN + '/api',
@@ -21,13 +39,13 @@ const api = axios.create({
 
 // Flag untuk mencegah multiple refresh sekaligus
 let refreshing = false
-let waitQueue  = []
+let waitQueue: Antrian[] = []
 
 // ── CSRF double-submit: baca cookie non-httponly yang di-set flask-jwt-extended ──
 const MUTATING = ['post', 'put', 'patch', 'delete']
-function getCookie(name) {
+function getCookie(name: string): string | null {
   const m = document.cookie.match(new RegExp('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)'))
-  return m ? decodeURIComponent(m.pop()) : null
+  return m ? decodeURIComponent(m[m.length - 1]) : null
 }
 
 // ── Request interceptor: CSRF header + timeout blob + blokir write saat offline ──
@@ -47,7 +65,7 @@ api.interceptors.request.use(config => {
     // blokir ini akan menahan login & sinkron. Di mobile jangan pakai guard ini;
     // biarkan request jalan (gagal alami bila benar offline; tulis olahan via outbox).
     if (!IS_MOBILE && !navigator.onLine) {
-      const err = new Error('Tidak ada koneksi internet. Data tidak dapat disimpan saat offline.')
+      const err: GalatOffline = new Error('Tidak ada koneksi internet. Data tidak dapat disimpan saat offline.')
       err.isOfflineBlock = true
       return Promise.reject(err)
     }
@@ -77,7 +95,7 @@ function redirectToLogin() {
 }
 
 // ── Ambil pesan error dari response (termasuk blob JSON) ───
-async function _extractError(err) {
+async function _extractError(err: AxiosError<DataGalat>): Promise<string> {
   const r = err.response
   if (!r) {
     // Network error / timeout
@@ -94,7 +112,7 @@ async function _extractError(err) {
 
 // ── De-duplikasi toast (cegah spam kalau banyak request gagal bareng) ──
 let _lastToast = { msg: '', at: 0 }
-function _toastError(msg) {
+function _toastError(msg: string) {
   const now = Date.now()
   if (msg === _lastToast.msg && now - _lastToast.at < 1500) return
   _lastToast = { msg, at: now }
@@ -106,7 +124,7 @@ function _toastError(msg) {
 //   { noSuccessToast: true } → tanpa toast sukses (toast error TETAP tampil)
 //   { silent: true }         → tanpa toast sama sekali
 let _lastOk = { msg: '', at: 0 }
-function _toastOk(msg) {
+function _toastOk(msg: string) {
   const now = Date.now()
   if (msg === _lastOk.msg && now - _lastOk.at < 1500) return
   _lastOk = { msg, at: now }
@@ -114,8 +132,8 @@ function _toastOk(msg) {
   playSuccessSound()   // bunyi notifikasi sukses (upload/download/export)
 }
 
-function _notifySukses(res) {
-  const cfg = res.config || {}
+function _notifySukses(res: AxiosResponse) {
+  const cfg: Partial<InternalAxiosRequestConfig> = res.config || {}
   if (cfg.silent || cfg.noSuccessToast) return
   const method = (cfg.method || 'get').toLowerCase()
 
@@ -141,8 +159,8 @@ function _notifySukses(res) {
 // dihitung dari header Date milik server: lebih dari dua menit berarti jawaban
 // itu datang dari simpanan, bukan dari server.
 const BATAS_SEGAR_MS = 2 * 60 * 1000
-let _tersimpanPada = null          // Date jawaban simpanan terakhir, atau null
-const _pelangganTersimpan = new Set()
+let _tersimpanPada: Date | null = null   // Date jawaban simpanan terakhir, atau null
+const _pelangganTersimpan = new Set<(pada: Date | null) => void>()
 
 function _kabarkanTersimpan() {
   _pelangganTersimpan.forEach(fn => { try { fn(_tersimpanPada) } catch {} })
@@ -150,22 +168,21 @@ function _kabarkanTersimpan() {
 
 /**
  * Daftar untuk tahu kapan layar menampilkan data dari simpanan peramban.
- * @param {(pada: Date|null) => void} fn dipanggil dengan waktu data, atau null bila segar
- * @returns {() => void} pembatalan
+ * `fn` dipanggil dengan waktu data, atau null bila segar; hasilnya fungsi pembatalan.
  */
-export function pantauDataTersimpan(fn) {
+export function pantauDataTersimpan(fn: (pada: Date | null) => void): () => void {
   _pelangganTersimpan.add(fn)
   fn(_tersimpanPada)
-  return () => _pelangganTersimpan.delete(fn)
+  return () => { _pelangganTersimpan.delete(fn) }
 }
 
-function _periksaUsia(res) {
-  const cfg = res.config || {}
+function _periksaUsia(res: AxiosResponse) {
+  const cfg: Partial<InternalAxiosRequestConfig> = res.config || {}
   if ((cfg.method || 'get').toLowerCase() !== 'get') return
   const tgl = res.headers?.date || res.headers?.Date
   if (!tgl) return
   const pada = new Date(tgl)
-  if (isNaN(pada)) return
+  if (isNaN(pada.getTime())) return
   const dariSimpanan = Date.now() - pada.getTime() > BATAS_SEGAR_MS
   const sebelum = _tersimpanPada
   _tersimpanPada = dariSimpanan ? pada : null
@@ -178,8 +195,8 @@ api.interceptors.response.use(
     try { _periksaUsia(res) } catch {}
     return res
   },
-  async err => {
-    const orig = err.config || {}
+  async (err: AxiosError<DataGalat> & GalatOffline) => {
+    const orig = (err.config || {}) as InternalAxiosRequestConfig
 
     // Offline write block - tampilkan toast, jangan retry
     if (err.isOfflineBlock) {
@@ -205,7 +222,7 @@ api.interceptors.response.use(
 
     // Kalau sedang ada proses refresh, masukkan antrian
     if (refreshing) {
-      return new Promise((resolve, reject) => {
+      return new Promise<void>((resolve, reject) => {
         waitQueue.push({ resolve, reject })
       }).then(() => api(orig)).catch(() => Promise.reject(err))
     }
