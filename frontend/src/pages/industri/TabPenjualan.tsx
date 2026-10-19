@@ -14,6 +14,7 @@ import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELO
 import PenjualanDetailModal from './PenjualanDetailModal'
 
 import type { Rec } from '../../types/data'
+import type { DaftarHalaman, PenjualanOlahanRow } from '../../types/industri'
 // ─── Penjualan Produk Olahan ─────────────────────────────────────────────────
 export default function TabPenjualan() {
   const { tpk } = useTpk()
@@ -371,14 +372,14 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
 }) {
   const konfirmasi = useConfirm()
   const { tpk } = useTpk()
-  const [d, setD] = useState<Rec | null>(null)
+  const [d, setD] = useState<DaftarHalaman<PenjualanOlahanRow> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [del, setDel] = useState<string | null>(null)
+  const [del, setDel] = useState<number | null>(null)
   const [rinci, setRinci] = useState<Rec | null>(null)      // {header, items}
   const [muatRinci, setMuatRinci] = useState(false)
 
-  const buka = async (id: string) => {
+  const buka = async (id: number) => {
     setMuatRinci(true)
     try {
       const { data } = await api.get(`/industri/penjualan-olahan/${id}`)
@@ -389,7 +390,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
 
   useEffect(() => {
     setLoading(true)
-    api.get('/industri/penjualan-olahan', { params: pTgl(rentang, pTpk(tpk, { page, per_page: 25 })) })
+    api.get<DaftarHalaman<PenjualanOlahanRow>>('/industri/penjualan-olahan', { params: pTgl(rentang, pTpk(tpk, { page, per_page: 25 })) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat penjualan'))
       .finally(() => setLoading(false))
@@ -397,7 +398,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
 
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
-  const hapus = async (id: string) => {
+  const hapus = async (id: number) => {
     if (!await konfirmasi({ title: 'Hapus penjualan',
         message: 'Hapus penjualan produk olahan ini?', confirmText: 'Ya, hapus' })) return
     setDel(id)
@@ -410,7 +411,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
 
   if (loading && !d) return <Loading />
   const rows = d?.data || []
-  const pg = d?.pagination || {}
+  const pg = d?.pagination ?? { page: 1, per_page: 50, total: 0, total_pages: 1 }
 
   return (
     <div className="card overflow-hidden">

@@ -13,10 +13,11 @@ import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, Loading } from './kerangka'
 import DaftarKayuDiterima from './DaftarKayuDiterima'
 import type { Rec } from '../../types/data'
+import type { DaftarHalaman, KayuMasukRow } from '../../types/industri'
 
 export default function TabKayuMasuk() {
   const { tpk, daftar } = useTpk()
-  const [d, setD] = useState<Rec | null>(null)
+  const [d, setD] = useState<DaftarHalaman<KayuMasukRow> | null>(null)
   const [pindahSk, setPindahSk] = useState<string | null>(null)   // no. SKSHHK yang akan dipindah
   const [daftarSk, setDaftarSk] = useState<string | null>(null)   // no. SKSHHK yang daftar terimanya dibuka
   const [refresh, setRefresh] = useState(0)
@@ -26,7 +27,7 @@ export default function TabKayuMasuk() {
 
   const load = (p = page) => {
     setLoading(true)
-    api.get('/industri/penjualan', { params: pTpk(tpk, { page: p, per_page: 50 }) })
+    api.get<DaftarHalaman<KayuMasukRow>>('/industri/penjualan', { params: pTpk(tpk, { page: p, per_page: 50 }) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data'))
       .finally(() => setLoading(false))
@@ -48,7 +49,7 @@ export default function TabKayuMasuk() {
 
   if (loading && !d) return <Loading />
   const rows = d?.data || []
-  const pg = d?.pagination || {}
+  const pg = d?.pagination ?? { page: 1, per_page: 50, total: 0, total_pages: 1 }
 
   return (
     <div className="space-y-4">

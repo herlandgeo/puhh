@@ -16,6 +16,7 @@ import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELO
 import LaporanPenggunaanKB from './LaporanPenggunaanKB'
 
 import type { Rec } from '../../types/data'
+import type { DaftarHalaman, ProduksiRow } from '../../types/industri'
 export default function TabProduksi() {
   const { tpk } = useTpk()
   const [jenis, setJenis] = useState('gergajian')
@@ -406,17 +407,17 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
 }) {
   const konfirmasi = useConfirm()
   const { tpk, daftar } = useTpk()
-  const [d, setD] = useState<Rec | null>(null)
+  const [d, setD] = useState<DaftarHalaman<ProduksiRow> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [del, setDel] = useState<string | null>(null)
+  const [del, setDel] = useState<number | null>(null)
   const [detail, setDetail] = useState<Rec | null>(null)   // {id, header, bahan, hasil}
   const m = JENIS_META[jenis]
 
   useEffect(() => { setPage(1) }, [jenis])
   useEffect(() => {
     setLoading(true)
-    api.get('/industri/produksi', { params: pTgl(rentang, pTpk(tpk, { jenis, page, per_page: 25 })) })
+    api.get<DaftarHalaman<ProduksiRow>>('/industri/produksi', { params: pTgl(rentang, pTpk(tpk, { jenis, page, per_page: 25 })) })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data produksi'))
       .finally(() => setLoading(false))
@@ -425,7 +426,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
   // kembali ke halaman pertama saat rentang tanggal diganti
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
-  const hapus = async (id: string) => {
+  const hapus = async (id: number) => {
     if (!await konfirmasi({ title: 'Hapus produksi',
         message: 'Hapus produksi ini? Batang bahan bakunya akan bebas kembali.',
         confirmText: 'Ya, hapus' })) return
@@ -437,7 +438,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
     finally { setDel(null) }
   }
 
-  const lihat = async (id: string) => {
+  const lihat = async (id: number) => {
     try {
       const r = await api.get(`/industri/produksi/${id}`)
       setDetail({ id, ...r.data })
@@ -446,7 +447,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
 
   if (loading && !d) return <Loading />
   const rows = d?.data || []
-  const pg = d?.pagination || {}
+  const pg = d?.pagination ?? { page: 1, per_page: 50, total: 0, total_pages: 1 }
   const isGerg = jenis === 'gergajian'
 
   return (
