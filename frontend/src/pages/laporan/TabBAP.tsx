@@ -1,7 +1,7 @@
 /**
  * BAP - Berita Acara Pemeriksaan (wajib pemerintah).
  */
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, type ChangeEvent } from 'react'
 import { Plus, Trash2, Edit2, Save, X, Printer } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
@@ -11,17 +11,18 @@ import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { bukaPratinjauLangsung as bukaPratinjau } from '../../utils/preview'
 
+import type { Rec } from '../../types/data'
 export function TabBAP() {
   const { hasRole, user } = useAuth()
   // BAP Draft boleh dihapus oleh superadmin, atau oleh pembuatnya sendiri
-  const bisaHapus = r => r.status === 'Draft'
+  const bisaHapus = (r: Rec) => r.status === 'Draft'
     && (hasRole('superadmin') || (user && r.created_by === user.id))
   const confirmDialog = useConfirm()
-  const [rows,    setRows]    = useState([])
+  const [rows,    setRows]    = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
   const [modal,   setModal]   = useState(false)
-  const [detail,  setDetail]  = useState(null)
-  const [savedBa, setSavedBa] = useState(null)
+  const [detail,  setDetail]  = useState<Rec | null>(null)
+  const [savedBa, setSavedBa] = useState<Rec | null>(null)
   const [q,       setQ]       = useState('')
   const [page,    setPage]    = useState(1)
   const PER = 20
@@ -44,7 +45,7 @@ export function TabBAP() {
   }
   useEffect(() => { load() }, [])
 
-  const openDetail = async (id_ba) => {
+  const openDetail = async (id_ba: any) => {
     try {
       const { data } = await api.get(`/laporan/bap/${encodeURIComponent(id_ba)}`)
       setDetail(data)
@@ -52,7 +53,7 @@ export function TabBAP() {
   }
 
 
-  const deleteBap = async (id_ba) => {
+  const deleteBap = async (id_ba: any) => {
     if (!(await confirmDialog({
       title: 'Hapus BAP',
       message: `Hapus BAP ${id_ba}?\nTindakan ini tidak bisa dibatalkan.`,
@@ -145,16 +146,16 @@ export function TabBAP() {
         )}
       </div>
 
-      {modal && <BAPFormModal onClose={() => setModal(false)} onSaved={(ba) => { setModal(false); setSavedBa(ba); load() }} />}
+      {modal && <BAPFormModal onClose={() => setModal(false)} onSaved={(ba: Rec) => { setModal(false); setSavedBa(ba); load() }} />}
       {savedBa && <BAPSuccessPanel ba={savedBa} onClose={() => setSavedBa(null)} />}
       {detail && <BAPDetailModal ba={detail} canEdit={hasRole('operator')}
         onClose={() => setDetail(null)}
-        onSaved={(noBaru) => { load(); openDetail(noBaru) }} />}
+        onSaved={(noBaru: string) => { load(); openDetail(noBaru) }} />}
     </div>
   )
 }
-function BAPFormModal({ onClose, onSaved }) {
-  const [form, setForm] = useState({
+function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba: Rec) => void }) {
+  const [form, setForm] = useState<Rec>({
     no_skshhk:       '',
     nomor_urut:      '',
     tanggal_ba:      new Date().toISOString().slice(0,10),
@@ -167,11 +168,11 @@ function BAPFormModal({ onClose, onSaved }) {
     tujuan_pembeli:  '',
   })
   const [saving, setSaving]         = useState(false)
-  const [customers, setCustomers]   = useState([])
-  const [selCust, setSelCust]       = useState(null)   // customer object terpilih
-  const [ganisphList, setGanisphList] = useState([])
-  const [customFields, setCustomFields] = useState({})  // field mana yang mode isi-manual
-  const [infoSk, setInfoSk] = useState(null)   // data penjualan SKSHHK
+  const [customers, setCustomers]   = useState<Rec[]>([])
+  const [selCust, setSelCust]       = useState<Rec | null>(null)   // customer object terpilih
+  const [ganisphList, setGanisphList] = useState<Rec[]>([])
+  const [customFields, setCustomFields] = useState<Rec>({})  // field mana yang mode isi-manual
+  const [infoSk, setInfoSk] = useState<Rec | null>(null)   // data penjualan SKSHHK
   const [cekSk, setCekSk]   = useState(false)
   const [skDicek, setSkDicek] = useState('')   // SKSHHK terakhir yang dicek
 
@@ -180,8 +181,8 @@ function BAPFormModal({ onClose, onSaved }) {
     api.get('/master/petugas', { params: { jenis: 'ganisph' } }).then(r => setGanisphList(r.data)).catch(() => {})
   }, [])
 
-  const lokasiByJenis = (jenis) =>
-    (selCust?.lokasi_list || []).filter(l => l.jenis === jenis)
+  const lokasiByJenis = (jenis: string) =>
+    (selCust?.lokasi_list || []).filter((l: Rec) => l.jenis === jenis)
 
   // Ambil pembeli, tujuan, dan jumlah kayu dari data penjualan SKSHHK.
   const cekSkshhk = async () => {
@@ -201,12 +202,12 @@ function BAPFormModal({ onClose, onSaved }) {
   // berupa nama orang penerima, jadi isian yang sudah diketik tidak ditimpa.
   useEffect(() => {
     if (!infoSk || infoSk.error || !customers.length) return
-    const norm = (t) => String(t || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+    const norm = (t: any) => String(t || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
     const c = customers.find(x => x.value === infoSk.customer?.id)
       || customers.find(x => norm(x.label) === norm(infoSk.pembeli))
     if (c) { setSelCust(c); setCustomFields({}) }
-    const satu = (jenis) => {
-      const o = (c?.lokasi_list || []).filter(l => l.jenis === jenis)
+    const satu = (jenis: string) => {
+      const o = (c?.lokasi_list || []).filter((l: Rec) => l.jenis === jenis)
       return o.length === 1 ? o[0].nilai : ''
     }
     setForm(f => ({
@@ -222,7 +223,7 @@ function BAPFormModal({ onClose, onSaved }) {
      
   }, [infoSk, customers])
 
-  const handleCustChange = (e) => {
+  const handleCustChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const id = parseInt(e.target.value)
     const c  = customers.find(x => x.value === id) || null
     setSelCust(c)
@@ -245,7 +246,7 @@ function BAPFormModal({ onClose, onSaved }) {
     return `${num}-BA-${dd}${mm}${yyyy}`
   }
 
-  const previewNomor = (prefix) => {
+  const previewNomor = (prefix: any) => {
     const tgl = form.tanggal_ba ? new Date(form.tanggal_ba + 'T00:00:00') : new Date()
     const dd   = String(tgl.getDate()).padStart(2,'0')
     const mm   = String(tgl.getMonth()+1).padStart(2,'0')
@@ -270,7 +271,7 @@ function BAPFormModal({ onClose, onSaved }) {
   // Dipanggil sebagai fungsi (bukan <LokasiSelect/>) supaya tidak remount tiap
   // ketik → input tidak kehilangan fokus. Mode manual dilacak di customFields,
   // BUKAN di form[field] (dulu sentinel '__custom__' ketimpa saat ketik char pertama).
-  const renderLokasi = (jenis, label, field) => {
+  const renderLokasi = (jenis: string, label: string, field: string) => {
     const opts     = lokasiByJenis(jenis)
     const isCustom = customFields[field] || opts.length === 0
     return (
@@ -286,7 +287,7 @@ function BAPFormModal({ onClose, onSaved }) {
               }
             }}>
             <option value="">- Pilih -</option>
-            {opts.map(o => (
+            {opts.map((o: Rec) => (
               <option key={o.id} value={o.nilai}>{o.nilai}{o.label && o.label !== o.nilai ? ` (${o.label})` : ''}</option>
             ))}
             <option value="__custom__">✏ Isi manual…</option>
@@ -432,7 +433,7 @@ function BAPFormModal({ onClose, onSaved }) {
     </Modal>
   )
 }
-function BAPSuccessPanel({ ba, onClose }) {
+function BAPSuccessPanel({ ba, onClose }: { ba: Rec; onClose: () => void }) {
   return (
     <Modal open title="BAP Berhasil Dibuat" onClose={onClose} width="max-w-md">
       <div className="space-y-4">
@@ -459,11 +460,11 @@ const TPK_BAP = [
   ['TPK-HTN-KM41', 'TPK Hutan KM41'],
 ]
 
-function BAPDetailModal({ ba, onClose, onSaved, canEdit }) {
+function BAPDetailModal({ ba, onClose, onSaved, canEdit }: { ba: Rec; onClose: () => void; onSaved?: (noBaru: string) => void; canEdit: boolean }) {
   const batang = ba.batang || []
   const isBAPB = ba.jenis_ba === 'PENGUKURAN_BERSAMA'
   const bisaEdit = canEdit && ba.status === 'Draft'
-  const namaTpk = (k) => (TPK_BAP.find(t => t[0] === k) || [k, k || '-'])[1]
+  const namaTpk = (k: string) => (TPK_BAP.find(t => t[0] === k) || [k, k || '-'])[1]
 
   const awal = () => ({
     tanggal_ba:     String(ba.tanggal_ba || '').slice(0, 10),
@@ -478,11 +479,11 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }) {
     lokasi_bongkar: ba.lokasi_bongkar || '',
   })
   const [edit, setEdit]       = useState(false)
-  const [f, setF]             = useState(awal)
+  const [f, setF]             = useState<Rec>(awal)
   const [saving, setSaving]   = useState(false)
-  const [ganisph, setGanisph] = useState([])
-  const [customers, setCustomers] = useState([])
-  const set = (k, v) => setF(x => ({ ...x, [k]: v }))
+  const [ganisph, setGanisph] = useState<Rec[]>([])
+  const [customers, setCustomers] = useState<Rec[]>([])
+  const set = (k: string, v: any) => setF(x => ({ ...x, [k]: v }))
 
   useEffect(() => {
     if (!edit) return
@@ -496,10 +497,10 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }) {
   // Saran alamat/tujuan/lokasi bongkar dari master customer pihak kedua;
   // isian tetap bebas diketik.
   // Pihak kedua bisa nama orang penerima, jadi cocokkan juga lewat pembeli penjualan.
-  const norm = (t) => String(t || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  const norm = (t: any) => String(t || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
   const cust = customers.find(c => c.label === f.pihak_kedua)
     || customers.find(c => norm(c.label) === norm(ba.pembeli))
-  const saran = (jenis) => (cust?.lokasi_list || []).filter(l => l.jenis === jenis)
+  const saran = (jenis: string) => (cust?.lokasi_list || []).filter((l: Rec) => l.jenis === jenis)
 
   const simpan = async () => {
     if (!f.pihak_pertama.trim() || !f.pihak_kedua.trim())
@@ -540,19 +541,19 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }) {
 
   // Nilai dari master customer untuk satu jenis lokasi; alamat jatuh ke
   // alamat utama customer bila tidak ada pilihan lokasi berjenis alamat.
-  const dariMaster = (jenis) => {
+  const dariMaster = (jenis: string) => {
     const o = saran(jenis)
     if (o.length) return o[0].nilai
     return jenis === 'alamat' ? (cust?.alamat || '') : ''
   }
 
-  const isianLokasi = (jenis, label, field) => (
+  const isianLokasi = (jenis: string, label: string, field: string) => (
     <Field label={label}>
       <textarea className="input" rows={2} value={f[field]}
         placeholder={`Ketik ${label}…`} onChange={e => set(field, e.target.value)} />
       {saran(jenis).length > 0 && (
         <div className="mt-1 flex flex-wrap gap-1">
-          {saran(jenis).map(o => (
+          {saran(jenis).map((o: Rec) => (
             <button key={o.id} type="button" className="text-[11px] underline text-[var(--c-accent)]"
               title={o.nilai} onClick={() => set(field, o.nilai)}>
               pakai {o.label || 'master'}
@@ -714,7 +715,7 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }) {
                 </tr>
               </thead>
               <tbody>
-                {batang.map((b, i) => (
+                {batang.map((b: Rec, i: number) => (
                   <tr key={i} className={i%2===0?'':'bg-forest-900/20'}>
                     <td className="ctr text-[var(--c-text2)]">{i+1}</td>
                     <td className="font-mono text-[11px]">{b.id_barcode || b.id_kayu}</td>
@@ -741,7 +742,7 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }) {
                     TOTAL {batang.length} Batang
                   </td>
                   <td className="num font-mono text-amber-400">
-                    {fmtVol(batang.reduce((s, b) => s + parseFloat(b.volume_m3 || 0), 0))}
+                    {fmtVol(batang.reduce((s: number, b: Rec) => s + parseFloat(b.volume_m3 || 0), 0))}
                   </td>
                   <td/>
                 </tr>

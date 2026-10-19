@@ -33,7 +33,7 @@ export interface Tombol {
 }
 export interface Grup {
   label: string
-  utama?: Tombol
+  utama?: Tombol | false | null
   kecil?: (Tombol | false | null | undefined)[]
   render?: ReactNode
 }

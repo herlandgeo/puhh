@@ -6,6 +6,7 @@ import { RefreshCw, Save, ChevronDown, ChevronRight } from 'lucide-react'
 import api from '../../utils/api'
 import { useConfirm } from '../../components/ConfirmModal'
 
+import type { Rec } from '../../types/data'
 const TPL_LIST = [
   { key:'lampiran_bapb',   label:'Lampiran BAPB',    tipe:'xlsx' },
   { key:'rekap_penjualan', label:'Rekap Penjualan',  tipe:'xlsx' },
@@ -13,7 +14,7 @@ const TPL_LIST = [
   { key:'bap_bapb',        label:'BAP BAPB',         tipe:'docx' },
   { key:'rekap_skshhk',    label:'Rekap SKSHHK',     tipe:'docx' },
 ]
-const TPL_CONTENT_FIELDS = {
+const TPL_CONTENT_FIELDS: Rec = {
   lampiran_bapb: [
     { key:'judul',         label:'Judul Dokumen',            group:'Judul' },
     { key:'label_meranti', label:'Label Kelompok Meranti',   group:'Label' },
@@ -87,7 +88,7 @@ const TPL_CONTENT_FIELDS = {
     { key:'col_ket',       label:'Kolom: Keterangan',        group:'Header Kolom' },
   ],
 }
-const TPL_STYLE_ROWS = {
+const TPL_STYLE_ROWS: Rec = {
   lampiran_bapb: [
     { key:'header',    label:'Header Judul',    desc:'Judul & nomor BA' },
     { key:'kelompok',  label:'Header Kelompok', desc:'Baris KEL. MERANTI / RIMBA / KAYU INDAH' },
@@ -117,7 +118,7 @@ const TPL_STYLE_ROWS = {
     { key:'table_data_alt', label:'Data (Genap)',  desc:'Baris genap' },
   ],
 }
-const TPL_COLS = {
+const TPL_COLS: Rec = {
   lampiran_bapb: [
     {key:'A',label:'No.',        w:5 },{key:'B',label:'ID Barcode', w:30},
     {key:'C',label:'Jenis Kayu', w:16},{key:'D',label:'Panjang',    w:12},
@@ -126,7 +127,7 @@ const TPL_COLS = {
     {key:'I',label:'Keterangan', w:22},
   ],
 }
-const TPL_DEFAULT_STYLE = {
+const TPL_DEFAULT_STYLE: Rec = {
   lampiran_bapb: {
     header:   {bg:'1F3864',color:'FFFFFF',bold:true, size:9,height:16},
     kelompok: {bg:'C6EFCE',color:'000000',bold:true, size:9,height:14},
@@ -164,7 +165,7 @@ const TPL_DEFAULT_STYLE = {
 const FONT_OPTIONS = ['Calibri','Arial','Times New Roman','DIN Light','Verdana','Tahoma','Garamond']
 
 // ── Color picker ─────────────────────────────────────────────
-function ColorSwatch({ value='FFFFFF', onChange }) {
+function ColorSwatch({ value='FFFFFF', onChange }: { value?: string; onChange: (v: string) => void }) {
   return (
     <div className="flex items-center gap-2">
       <input type="color" value={`#${value}`}
@@ -182,7 +183,7 @@ function ColorSwatch({ value='FFFFFF', onChange }) {
 }
 
 // ── HTML Preview ─────────────────────────────────────────────
-function TplPreview({ tplKey, style={}, content={} }) {
+function TplPreview({ tplKey, style={}, content={} }: { tplKey: string; style?: Rec; content?: Rec }) {
   const thSt = {
     background: `#${style.table_header?.bg||style.header?.bg||'1F3864'}`,
     color:      `#${style.table_header?.color||style.header?.color||'FFFFFF'}`,
@@ -322,13 +323,13 @@ export function TabTemplateStyle() {
   const confirmDialog = useConfirm()
   const [selected, setSelected]   = useState('lampiran_bapb')
   const [editorTab, setEditorTab] = useState('konten')
-  const [content, setContent]     = useState({})
-  const [style, setStyle]         = useState({})
+  const [content, setContent]     = useState<Rec>({})
+  const [style, setStyle]         = useState<Rec>({})
   const [loading, setLoading]     = useState(true)
   const [saving, setSaving]       = useState(false)
-  const [saved, setSaved]         = useState(null)
-  const [activeRow, setActiveRow] = useState(null)
-  const [openGrp, setOpenGrp]     = useState({})
+  const [saved, setSaved]         = useState<'konten' | 'style' | null>(null)
+  const [activeRow, setActiveRow] = useState<string | null>(null)
+  const [openGrp, setOpenGrp]     = useState<Rec>({})
 
   const tplMeta   = TPL_LIST.find(t => t.key === selected)
   const fields    = TPL_CONTENT_FIELDS[selected] || []
@@ -354,7 +355,7 @@ export function TabTemplateStyle() {
       }
       setStyle(merged)
       setActiveRow(styleRows[0]?.key || null)
-      const grps = [...new Set(fields.map(f => f.group))]
+      const grps = [...new Set(fields.map((f: Rec) => f.group))]
       setOpenGrp(Object.fromEntries(grps.map(g => [g, true])))
     } catch {
       setContent({}); setStyle({ ...dflt })
@@ -364,11 +365,11 @@ export function TabTemplateStyle() {
 
   useEffect(() => { load() }, [selected])
 
-  const setRowProp = (rk, prop, val) =>
+  const setRowProp = (rk: any, prop: any, val: any) =>
     setStyle(s => ({ ...s, [rk]: { ...s[rk], [prop]: val } }))
-  const setColW = (c, v) =>
+  const setColW = (c: any, v: any) =>
     setStyle(s => ({ ...s, col_widths: { ...(s.col_widths || {}), [c]: Number(v) || 0 } }))
-  const setField = (k, v) => setContent(s => ({ ...s, [k]: v }))
+  const setField = (k: string, v: any) => setContent(s => ({ ...s, [k]: v }))
 
   const saveContent = async () => {
     setSaving(true)
@@ -387,8 +388,8 @@ export function TabTemplateStyle() {
     finally { setSaving(false) }
   }
 
-  const groups = [...new Set(fields.map(f => f.group))]
-  const curRow = style[activeRow] || {}
+  const groups = [...new Set<string>(fields.map((f: Rec) => f.group))]
+  const curRow = (activeRow && style[activeRow]) || {}
 
   return (
     <div className="space-y-4">
@@ -439,7 +440,7 @@ export function TabTemplateStyle() {
             {editorTab === 'konten' && (
               <>
                 {groups.map(grp => {
-                  const grpFields = fields.filter(f => f.group === grp)
+                  const grpFields = fields.filter((f: Rec) => f.group === grp)
                   const isOpen = openGrp[grp] !== false
                   return (
                     <div key={grp} className="card overflow-hidden">
@@ -452,7 +453,7 @@ export function TabTemplateStyle() {
                       </button>
                       {isOpen && (
                         <div className="p-3 space-y-2.5">
-                          {grpFields.map(f => (
+                          {grpFields.map((f: Rec) => (
                             <div key={f.key}>
                               <label className="label text-xs mb-1">{f.label}</label>
                               {f.multi
@@ -519,7 +520,7 @@ export function TabTemplateStyle() {
                     <div>
                       <label className="label text-xs">Warna Header / Aksen</label>
                       <ColorSwatch value={style.accent_color || '1F3864'}
-                        onChange={v => setStyle(s => ({ ...s, accent_color: v }))}/>
+                        onChange={(v: any) => setStyle(s => ({ ...s, accent_color: v }))}/>
                     </div>
                   )}
                 </div>
@@ -528,7 +529,7 @@ export function TabTemplateStyle() {
                 <div className="card p-4">
                   <div className="text-xs font-semibold mb-3" style={{ color:'var(--c-text2)' }}>WARNA BARIS</div>
                   <div className="space-y-1 mb-4">
-                    {styleRows.map(r => (
+                    {styleRows.map((r: Rec) => (
                       <button key={r.key} onClick={() => setActiveRow(r.key)}
                         className="w-full text-left px-3 py-2 rounded text-xs flex items-center justify-between gap-2"
                         style={{
@@ -550,29 +551,29 @@ export function TabTemplateStyle() {
                   {activeRow && (
                     <div className="space-y-3 pt-3" style={{ borderTop:'1px solid var(--c-border)' }}>
                       <div className="text-xs font-semibold" style={{ color:'var(--c-accent)' }}>
-                        ✏ {styleRows.find(r => r.key === activeRow)?.label}
+                        ✏ {styleRows.find((r: Rec) => r.key === activeRow)?.label}
                       </div>
                       <div>
                         <label className="label text-xs">Warna Background</label>
                         <ColorSwatch value={curRow.bg || 'FFFFFF'}
-                          onChange={v => setRowProp(activeRow, 'bg', v)}/>
+                          onChange={(v: any) => setRowProp(activeRow!, 'bg', v)}/>
                       </div>
                       <div>
                         <label className="label text-xs">Warna Teks</label>
                         <ColorSwatch value={curRow.color || '000000'}
-                          onChange={v => setRowProp(activeRow, 'color', v)}/>
+                          onChange={(v: any) => setRowProp(activeRow!, 'color', v)}/>
                       </div>
                       <div className="flex items-end gap-4">
                         <div className="flex-1">
                           <label className="label text-xs">Ukuran Font - {curRow.size || 9}pt</label>
                           <input type="range" min={7} max={14} step={0.5}
                             value={curRow.size || 9}
-                            onChange={e => setRowProp(activeRow, 'size', Number(e.target.value))}
+                            onChange={e => setRowProp(activeRow!, 'size', Number(e.target.value))}
                             className="w-full"/>
                         </div>
                         <div>
                           <label className="label text-xs">Tebal</label>
-                          <button onClick={() => setRowProp(activeRow, 'bold', !curRow.bold)}
+                          <button onClick={() => setRowProp(activeRow!, 'bold', !curRow.bold)}
                             className="btn btn-sm px-3 font-bold"
                             style={{
                               background: curRow.bold ? 'var(--c-accent)' : 'var(--c-surface2)',
@@ -584,7 +585,7 @@ export function TabTemplateStyle() {
                         <div>
                           <label className="label text-xs">Tinggi Baris (pt)</label>
                           <input type="number" min={10} max={40} value={curRow.height || 13}
-                            onChange={e => setRowProp(activeRow, 'height', Number(e.target.value))}
+                            onChange={e => setRowProp(activeRow!, 'height', Number(e.target.value))}
                             className="input input-sm" style={{ width:72 }}/>
                         </div>
                       )}
@@ -597,7 +598,7 @@ export function TabTemplateStyle() {
                   <div className="card p-4">
                     <div className="text-xs font-semibold mb-3" style={{ color:'var(--c-text2)' }}>LEBAR KOLOM</div>
                     <div className="space-y-1.5">
-                      {cols.map(c => (
+                      {cols.map((c: Rec) => (
                         <div key={c.key} className="flex items-center gap-2">
                           <span className="font-mono text-xs w-5" style={{ color:'var(--c-text2)' }}>{c.key}</span>
                           <span className="text-xs flex-1" style={{ color:'var(--c-text)' }}>{c.label}</span>

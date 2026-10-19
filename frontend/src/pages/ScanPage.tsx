@@ -12,13 +12,14 @@ import {
 } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
-import { useAuth } from '../hooks/useAuth'
+import { useAuth, type Pengguna } from '../hooks/useAuth'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { useStatusHalaman } from '../components/BarStatus'
 
 import { fmtVol as fmtV, fmtTglSlashJam as fmtTgl } from '../utils/fmt'
 
 
+import type { Rec } from '../types/data'
 export default function ScanPage() {
   const { user } = useAuth()
   const [tab, setTab] = useState('scan')
@@ -42,15 +43,15 @@ export default function ScanPage() {
 }
 
 // ── Tab Scan: perpindahan TPK untuk banyak batang sekaligus ──────────────────
-function TabScan({ user }) {
+function TabScan({ user }: { user: Pengguna | null }) {
   const [teks, setTeks]       = useState('')
-  const [tpkList, setTpkList] = useState([])
+  const [tpkList, setTpkList] = useState<Rec[]>([])
   const [tujuan, setTujuan]   = useState('')
   const [petugas, setPetugas] = useState(user?.nama || '')
   const [ket, setKet]         = useState('')
-  const [hasil, setHasil]     = useState(null)
+  const [hasil, setHasil]     = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
-  const inputRef = useRef()
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     api.get('/qr/tpk-list')
@@ -63,7 +64,7 @@ function TabScan({ user }) {
   }, [])
 
   const daftarId = teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
-  const tpkNama  = k => tpkList.find(t => t.kode_tpk === k)?.nama_tpk || k || '-'
+  const tpkNama  = (k: string) => tpkList.find(t => t.kode_tpk === k)?.nama_tpk || k || '-'
 
   const proses = async () => {
     if (!daftarId.length) return toast.error('Isi minimal satu ID batang / barcode')
@@ -83,7 +84,7 @@ function TabScan({ user }) {
     } finally { setLoading(false) }
   }
 
-  const Baris = ({ judul, data, warna }) => !data?.length ? null : (
+  const Baris = ({ judul, data, warna }: { judul: string; data?: Rec[]; warna: string }) => !data?.length ? null : (
     <div>
       <div className="text-xs font-bold mb-1" style={{ color: warna }}>
         {judul} ({data.length})
@@ -91,7 +92,7 @@ function TabScan({ user }) {
       <div style={{ maxHeight: 190, overflowY: 'auto' }}>
         <table className="tbl text-xs">
           <tbody>
-            {data.map((x, i) => (
+            {data.map((x: Rec, i: number) => (
               <tr key={i}>
                 <td className="font-mono">{x.id_kayu || x.input}</td>
                 <td style={{ color: 'var(--c-text2)' }}>
@@ -202,9 +203,16 @@ function TabScan({ user }) {
 // ── Format tanggal ringkas ────────────────────────────────
 
 // ── Grid QR Cards (reusable) ─────────────────────────────
-function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onSimpanPending, saving }) {
-  const validCount = results.filter(r => r.qr_base64).length
-  const errorCount = results.filter(r => r.error).length
+function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onSimpanPending, saving }: {
+  results: Rec[]
+  onDownloadOne: (item: Rec) => void
+  onDownloadSemua: () => void
+  onKirimPenjualan: () => void
+  onSimpanPending?: () => void
+  saving?: boolean
+}) {
+  const validCount = results.filter((r: Rec) => r.qr_base64).length
+  const errorCount = results.filter((r: Rec) => r.error).length
   if (!results.length) return null
   return (
     <div className="space-y-3">
@@ -239,7 +247,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
       </div>
       {/* Grid kartu */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-        {results.map(item => (
+        {results.map((item: Rec) => (
           <div key={item.id_kayu} className="card p-3 flex flex-col items-center gap-2"
             style={{border: item.error ? '1px solid #fca5a5' : '1px solid var(--c-border)'}}>
             {item.error ? (
@@ -297,16 +305,16 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
 }
 
 // ── Panel Daftar Pending ──────────────────────────────────
-function PanelPending({ refreshSignal }) {
+function PanelPending({ refreshSignal }: { refreshSignal: number }) {
   const navigate = useNavigate()
-  const [list,    setList]    = useState([])
+  const [list,    setList]    = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [openId,  setOpenId]  = useState(null)   // batch yang dibuka
-  const [detail,  setDetail]  = useState(null)   // {batch, items}
+  const [openId,  setOpenId]  = useState<string | null>(null)   // batch yang dibuka
+  const [detail,  setDetail]  = useState<Rec | null>(null)   // {batch, items}
   const [loadDet, setLoadDet] = useState(false)
-  const [editId,  setEditId]  = useState(null)
+  const [editId,  setEditId]  = useState<string | null>(null)
   const [editNama,setEditNama]= useState('')
-  const [konfirm, setKonfirm] = useState(null)   // id batch yang mau dihapus
+  const [konfirm, setKonfirm] = useState<string | null>(null)   // id batch yang mau dihapus
 
   const load = () => {
     setLoading(true)
@@ -314,7 +322,7 @@ function PanelPending({ refreshSignal }) {
   }
   useEffect(() => { load() }, [refreshSignal])
 
-  const openDetail = async (id) => {
+  const openDetail = async (id: string) => {
     if (openId === id) { setOpenId(null); setDetail(null); return }
     setOpenId(id); setDetail(null); setLoadDet(true)
     try {
@@ -323,20 +331,20 @@ function PanelPending({ refreshSignal }) {
     } catch {} finally { setLoadDet(false) }
   }
 
-  const downloadOne = (item) => {
+  const downloadOne = (item: Rec) => {
     if (!item.qr_base64) return
     const a = document.createElement('a')
     a.href = item.qr_base64; a.download = `QR_${item.id_kayu}.png`; a.click()
   }
-  const downloadSemua = (items) => {
-    items.filter(r=>r.qr_base64).forEach((item,i) => setTimeout(()=>downloadOne(item), i*200))
+  const downloadSemua = (items: Rec[]) => {
+    items.filter((r: Rec)=>r.qr_base64).forEach((item: Rec,i: number) => setTimeout(()=>downloadOne(item), i*200))
   }
-  const kirimPenjualan = async (batch) => {
+  const kirimPenjualan = async (batch: Rec) => {
     const items = detail?.items || []
     const ids = items.length
-      ? items.flatMap(r => {
+      ? items.flatMap((r: Rec) => {
           if (r.batang?.status_baris === 'DIBUCKING' && r.potongan_aktif?.length)
-            return r.potongan_aktif.map(p => p.id)
+            return r.potongan_aktif.map((p: Rec) => p.id)
           return r.qr_base64 ? [r.id_kayu] : []
         })
       : (batch.ids_kayu || [])
@@ -348,12 +356,12 @@ function PanelPending({ refreshSignal }) {
     }))
     navigate('/penjualan')
   }
-  const simpanNama = async (id) => {
+  const simpanNama = async (id: string) => {
     await api.put(`/qr/batch-pending/${id}`, {nama: editNama}).catch(()=>{})
     setEditId(null)
     load()
   }
-  const hapus = async (id) => {
+  const hapus = async (id: string) => {
     await api.delete(`/qr/batch-pending/${id}`).catch(()=>{})
     setKonfirm(null)
     if (openId === id) { setOpenId(null); setDetail(null) }
@@ -455,19 +463,19 @@ function PanelPending({ refreshSignal }) {
 function TabGenerateQR() {
   const navigate  = useNavigate()
   const [rawInput,  setRawInput]  = useState('')
-  const [results,   setResults]   = useState([])
+  const [results,   setResults]   = useState<Rec[]>([])
   const [loading,   setLoading]   = useState(false)
   const [error,     setError]     = useState('')
   const [saving,    setSaving]    = useState(false)
   const [savedMsg,  setSavedMsg]  = useState('')
   const [pendingRefresh, setPendingRefresh] = useState(0)
   const [ang, setAng] = useState({ pembeli:'', tujuan:'', alat_angkut:'', jenis_kendaraan:'' })
-  const [pembeliList, setPembeliList] = useState([])
+  const [pembeliList, setPembeliList] = useState<string[]>([])
   const [dlBc, setDlBc] = useState(false)
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
 
   useEffect(() => {
-    api.get('/master/dropdown').then(r=>setPembeliList((r.data?.pembeli||[]).map(p=>p.label).filter(Boolean))).catch(()=>{})
+    api.get('/master/dropdown').then(r=>setPembeliList((r.data?.pembeli||[]).map((p: Rec)=>p.label).filter(Boolean))).catch(()=>{})
   }, [])
 
   const parsedIds = rawInput.split(/[\n,;\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
@@ -484,7 +492,7 @@ function TabGenerateQR() {
     } finally { setLoading(false) }
   }
 
-  const downloadOne = (item) => {
+  const downloadOne = (item: Rec) => {
     if (!item.qr_base64) return
     const a = document.createElement('a')
     a.href = item.qr_base64; a.download = `QR_${item.id_kayu}.png`; a.click()
@@ -495,7 +503,7 @@ function TabGenerateQR() {
   const kirimPenjualan = () => {
     const ids = results.filter(r=>r.qr_base64).flatMap(r => {
       if (r.batang?.status_baris === 'DIBUCKING' && r.potongan_aktif?.length)
-        return r.potongan_aktif.map(p => p.id)
+        return r.potongan_aktif.map((p: Rec) => p.id)
       return [r.id_kayu]
     })
     if (!ids.length) return

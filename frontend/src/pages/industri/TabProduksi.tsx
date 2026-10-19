@@ -2,7 +2,7 @@
  * Portal Industri - tab Produksi: input bahan baku (habis sekali pakai) dan
  * set ukuran hasil per jenis produksi.
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ChangeEvent } from 'react'
 import { useAuth } from '../../hooks/useAuth'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
@@ -12,15 +12,16 @@ import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
-import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading } from './kerangka'
+import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, type Rentang } from './kerangka'
 import LaporanPenggunaanKB from './LaporanPenggunaanKB'
 
+import type { Rec } from '../../types/data'
 export default function TabProduksi() {
   const { tpk } = useTpk()
   const [jenis, setJenis] = useState('gergajian')
-  const [ringkasan, setRingkasan] = useState(null)
+  const [ringkasan, setRingkasan] = useState<Rec | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
-  const [rentang, setRentang] = useState({ dari: '', ke: '' })
+  const [rentang, setRentang] = useState<Rentang>({ dari: '', ke: '' })
 
   useEffect(() => {
     api.get('/industri/produksi/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
@@ -68,7 +69,7 @@ export default function TabProduksi() {
   )
 }
 
-function ProduksiForm({ jenis, onSaved }) {
+function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }) {
   const { tpk, daftar } = useTpk()
   const m = JENIS_META[jenis]
   // TPK produksi: ikut pilihan portal bila ada, selain itu bawaan jenisnya
@@ -77,10 +78,10 @@ function ProduksiForm({ jenis, onSaved }) {
   const [tanggal, setTanggal] = useState(today)
   const [keterangan, setKeterangan] = useState('')
   const [bahanText, setBahanText] = useState('')
-  const [groups, setGroups] = useState(null)   // hasil resolve per kelompok
-  const [invalid, setInvalid] = useState([])
+  const [groups, setGroups] = useState<Rec | null>(null)   // hasil resolve per kelompok
+  const [invalid, setInvalid] = useState<Rec[]>([])
   const [resolving, setResolving] = useState(false)
-  const [hasil, setHasil] = useState([])
+  const [hasil, setHasil] = useState<Rec[]>([])
   const [saving, setSaving] = useState(false)
 
   const blankHasil = () => (jenis === 'gergajian'
@@ -103,18 +104,18 @@ function ProduksiForm({ jenis, onSaved }) {
       const r = await api.post('/industri/bahan-baku/resolve', { ids, kode_tpk: kodeTpk })
       setGroups(r.data.groups || [])
       setInvalid(r.data.invalid || [])
-      const valid = (r.data.groups || []).reduce((a, g) => a + g.count, 0)
+      const valid = (r.data.groups || []).reduce((a: number, g: Rec) => a + g.count, 0)
       if (valid) toast.success(`${valid} batang valid`)
       else toast.error('Tidak ada batang valid')
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses ID batang') }
     finally { setResolving(false) }
   }
 
-  const bahanList = (groups || []).flatMap(g => g.batang.map(b => ({ id_kayu: b.id_kayu, is_bucking: b.is_bucking })))
-  const totalBahan = (groups || []).reduce((a, g) => a + (g.total_volume || 0), 0)
+  const bahanList = (groups || []).flatMap((g: Rec) => g.batang.map((b: Rec) => ({ id_kayu: b.id_kayu, is_bucking: b.is_bucking })))
+  const totalBahan = (groups || []).reduce((a: number, g: Rec) => a + (g.total_volume || 0), 0)
 
   const [bacaFile, setBacaFile] = useState(false)
-  const [lewat, setLewat] = useState(null)   // baris berkas yang tidak terbaca
+  const [lewat, setLewat] = useState<Rec | null>(null)   // baris berkas yang tidak terbaca
 
   const unduhTemplateHasil = async () => {
     try {
@@ -129,7 +130,7 @@ function ProduksiForm({ jenis, onSaved }) {
 
   // Berkas hanya dibaca lalu masuk ke daftar di layar; penyimpanan tetap lewat
   // tombol Simpan Produksi supaya isinya bisa diperiksa dulu.
-  const pilihBerkasHasil = async e => {
+  const pilihBerkasHasil = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
@@ -139,7 +140,7 @@ function ProduksiForm({ jenis, onSaved }) {
       fd.append('file', file)
       const { data } = await api.post('/industri/produksi/baca-hasil', fd,
         { params: { jenis }, headers: { 'Content-Type': 'multipart/form-data' } })
-      const masuk = (data.rows || []).map(r => ({ ...blankHasil(), ...r }))
+      const masuk = (data.rows || []).map((r: Rec) => ({ ...blankHasil(), ...r }))
       setHasil(hs => {
         const adaIsi = hs.some(h => rowVol(h) > 0 || h.jenis_kayu || h.keterangan)
         return adaIsi ? [...hs, ...masuk] : masuk
@@ -156,16 +157,16 @@ function ProduksiForm({ jenis, onSaved }) {
     } finally { setBacaFile(false) }
   }
 
-  const setH = (i, k, v) => setHasil(hs => hs.map((h, idx) => idx === i ? { ...h, [k]: v } : h))
+  const setH = (i: number, k: string, v: any) => setHasil(hs => hs.map((h, idx) => idx === i ? { ...h, [k]: v } : h))
   const addH = () => setHasil(hs => [...hs, blankHasil()])
-  const rmH = (i) => setHasil(hs => hs.filter((_, idx) => idx !== i))
+  const rmH = (i: number) => setHasil(hs => hs.filter((_, idx) => idx !== i))
 
   // Volume auto dari dimensi; bila user isi override manual, pakai itu.
-  const autoVol = (h) => {
+  const autoVol = (h: Rec) => {
     const v = (Number(h.tebal_cm) / 100) * (Number(h.lebar_cm) / 100) * Number(h.panjang_m) * Number(h.jumlah_keping)
     return isFinite(v) && v > 0 ? v : 0
   }
-  const rowVol = (h) => {
+  const rowVol = (h: Rec) => {
     if (jenis === 'gergajian') {
       const man = String(h.volume_olahan_m3 ?? '').trim()
       const v = man !== '' ? Number(h.volume_olahan_m3) : autoVol(h)
@@ -258,7 +259,7 @@ function ProduksiForm({ jenis, onSaved }) {
 
         {groups && groups.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-            {groups.map(g => (
+            {groups.map((g: Rec) => (
               <div key={g.kelompok_jenis} className="rounded-lg p-3" style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
                 <div className="flex items-center justify-between mb-1">
                   {g.kelompok_jenis === 'Meranti'
@@ -315,7 +316,7 @@ function ProduksiForm({ jenis, onSaved }) {
                 style={{ lineHeight: 1 }}><X size={13} /></button>
             </div>
             <ul className="mt-1.5 space-y-0.5">
-              {lewat.baris.map((x, i) => (
+              {lewat.baris.map((x: Rec, i: number) => (
                 <li key={i}>• Baris {x.baris}: {x.alasan}</li>
               ))}
               {lewat.kosong > 0 && <li>• {lewat.kosong} baris kosong dilewati</li>}
@@ -396,14 +397,20 @@ function ProduksiForm({ jenis, onSaved }) {
   )
 }
 
-function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }) {
+function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }: {
+  jenis: string
+  refreshKey: number
+  onChanged: () => void
+  rentang?: Rentang
+  onRentang: (r: Rentang) => void
+}) {
   const konfirmasi = useConfirm()
   const { tpk, daftar } = useTpk()
-  const [d, setD] = useState(null)
+  const [d, setD] = useState<Rec | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [del, setDel] = useState(null)
-  const [detail, setDetail] = useState(null)   // {id, header, bahan, hasil}
+  const [del, setDel] = useState<string | null>(null)
+  const [detail, setDetail] = useState<Rec | null>(null)   // {id, header, bahan, hasil}
   const m = JENIS_META[jenis]
 
   useEffect(() => { setPage(1) }, [jenis])
@@ -418,7 +425,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang })
   // kembali ke halaman pertama saat rentang tanggal diganti
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
-  const hapus = async (id) => {
+  const hapus = async (id: string) => {
     if (!await konfirmasi({ title: 'Hapus produksi',
         message: 'Hapus produksi ini? Batang bahan bakunya akan bebas kembali.',
         confirmText: 'Ya, hapus' })) return
@@ -430,7 +437,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang })
     finally { setDel(null) }
   }
 
-  const lihat = async (id) => {
+  const lihat = async (id: string) => {
     try {
       const r = await api.get(`/industri/produksi/${id}`)
       setDetail({ id, ...r.data })
@@ -458,8 +465,8 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang })
       <div className="overflow-x-auto">
         <KpiStrip items={[
           { label: `Produksi ${m.label}`, ikon: m.icon, warna: m.color, nilai: fmtN(rows.length), sub: 'kegiatan' },
-          { label: 'Bahan Baku', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
-          { label: 'Vol Olahan', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.volume_olahan_m3) || 0), 0))} m³`, warna: '#0d9488' },
+          { label: 'Bahan Baku', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
+          { label: 'Vol Olahan', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_olahan_m3) || 0), 0))} m³`, warna: '#0d9488' },
         ]} />
         <TabelAtribut
           judul={`Produksi ${m.label}`} kunciBaris="id" kosong={`Belum ada produksi ${m.label}`}
@@ -487,7 +494,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang })
             {del === r.id ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
           </button>
         </span>) },
-  ].filter(Boolean)}
+  ]}
           baris={rows}
           onKlikGanda={r => lihat(r.id)}
         />
@@ -507,33 +514,33 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang })
   )
 }
 
-function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
+function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d: Rec; onClose: () => void; onSaved: () => void }) {
   const isGerg = jenis === 'gergajian'
   const { user } = useAuth()
   const isSuper = user?.role === 'superadmin'
   const [edit, setEdit] = useState(false)
-  const [rows, setRows] = useState(() => (d.hasil || []).map(h => ({ ...h })))
+  const [rows, setRows] = useState(() => (d.hasil || []).map((h: Rec) => ({ ...h })))
   // header.tanggal dari jsonify = string GMT ("Thu, 23 Jul 2026…") → normalisasi YYYY-MM-DD.
-  const toYMD = (v) => {
+  const toYMD = (v: any) => {
     if (!v) return ''
     if (/^\d{4}-\d{2}-\d{2}/.test(v)) return String(v).slice(0, 10)
     const dt = new Date(v)
-    return isNaN(dt) ? '' : dt.toISOString().slice(0, 10)
+    return isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0, 10)
   }
   const [tanggal, setTanggal] = useState(toYMD(d.header?.tanggal))
   const [keterangan, setKeterangan] = useState(d.header?.keterangan || '')
   const [saving, setSaving] = useState(false)
 
-  const setR = (i, k, v) => setRows(rs => rs.map((r, idx) => idx === i ? { ...r, [k]: v } : r))
-  const rmR = (i) => setRows(rs => rs.filter((_, idx) => idx !== i))
+  const setR = (i: number, k: string, v: any) => setRows((rs: Rec[]) => rs.map((r: Rec, idx: number) => idx === i ? { ...r, [k]: v } : r))
+  const rmR = (i: number) => setRows((rs: Rec[]) => rs.filter((_: Rec, idx: number) => idx !== i))
   // Tambah set ukuran hasil baru saat edit (ikut kelompok baris terakhir).
-  const addR = () => setRows(rs => [...rs, isGerg
+  const addR = () => setRows((rs: Rec[]) => [...rs, isGerg
     ? { kelompok_jenis: rs[rs.length - 1]?.kelompok_jenis || 'Meranti', jenis_kayu: '',
         no_po_ko: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_olahan_m3: '', keterangan: '' }
     : { no_po_ko: '', volume_olahan_m3: '', berat_ton: '', keterangan: '' }])
 
   // Vol per baris (override manual > dimensi utk gergajian), dibulatkan 4 desimal.
-  const rowVol = (h) => {
+  const rowVol = (h: Rec) => {
     if (isGerg) {
       const man = String(h.volume_olahan_m3 ?? '').trim()
       let v
@@ -543,13 +550,13 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
     }
     return Math.round((Number(h.volume_olahan_m3) || 0) * 1e4) / 1e4
   }
-  const totalVol = Math.round(rows.reduce((a, h) => a + rowVol(h), 0) * 1e4) / 1e4
+  const totalVol = Math.round(rows.reduce((a: number, h: Rec) => a + rowVol(h), 0) * 1e4) / 1e4
 
   const simpan = async () => {
     if (!rows.length) return toast.error('Minimal 1 set ukuran hasil')
     setSaving(true)
     try {
-      const hasil = rows.map(h => isGerg
+      const hasil = rows.map((h: Rec) => isGerg
         ? { kelompok_jenis: h.kelompok_jenis, jenis_kayu: h.jenis_kayu, tebal_cm: h.tebal_cm,
             lebar_cm: h.lebar_cm, panjang_m: h.panjang_m, jumlah_keping: h.jumlah_keping,
             volume_olahan_m3: String(h.volume_olahan_m3 ?? '').trim() !== '' ? Number(h.volume_olahan_m3) : undefined,
@@ -590,7 +597,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
           <table className="tbl">
             <thead><tr><th>ID Kayu</th><th>Kelompok</th><th>Jenis</th><th>SKSHHK</th><th className="num">Volume (m³)</th></tr></thead>
             <tbody>
-              {(d.bahan || []).map(b => (
+              {(d.bahan || []).map((b: Rec) => (
                 <tr key={b.id}>
                   <td className="font-mono text-xs">{b.id_kayu}{b.is_bucking ? ' (potongan)' : ''}</td>
                   <td className="text-xs">{b.kelompok_jenis || '-'}</td>
@@ -614,7 +621,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
                 : <tr><th>No. Po.KO</th><th className="num">Vol (m³)</th><th className="num">Berat (ton)</th><th>Keterangan</th></tr>}
             </thead>
             <tbody>
-              {rows.map((h, i) => isGerg ? (
+              {rows.map((h: Rec, i: number) => isGerg ? (
                 <tr key={h.id ?? i}>
                   {edit ? (
                     <>
@@ -662,7 +669,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }) {
 
         {edit && (
           <div className="flex items-center justify-end gap-2 mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => { setEdit(false); setRows((d.hasil || []).map(h => ({ ...h }))) }} disabled={saving}>Batal</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setEdit(false); setRows((d.hasil || []).map((h: Rec) => ({ ...h }))) }} disabled={saving}>Batal</button>
             <button className="btn btn-primary btn-sm" onClick={simpan} disabled={saving}>
               {saving ? <><RefreshCw size={13} className="animate-spin" /> Menyimpan…</> : <><Save size={13} /> Simpan</>}
             </button>

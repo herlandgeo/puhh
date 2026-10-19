@@ -18,10 +18,11 @@ import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSam
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
 
+import type { Rec } from '../types/data'
 /* ─── Constants ──────────────────────────────────────────── */
 const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
 
-const ROLE_CFG = {
+const ROLE_CFG: Record<string, { bg: string; color: string; border: string; label: string; level: number }> = {
   viewer:     { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:'Viewer',     level:1 },
   operator:   { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'Operator',   level:2 },
   admin:      { bg:'#fefce8', color:'#854d0e', border:'#fde047', label:'Admin',      level:3 },
@@ -29,7 +30,7 @@ const ROLE_CFG = {
   industri:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'Industri',   level:0 },
 }
 
-const PERMISSIONS = [
+const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; operator: boolean; admin: boolean; superadmin: boolean; note?: string }[] }[] = [
   { group: 'Data & Stok',
     rows: [
       { label: 'Lihat Dashboard & Stok',      viewer:true,  operator:true,  admin:true,  superadmin:true  },
@@ -70,7 +71,7 @@ const PERMISSIONS = [
 ]
 
 /* ─── Helpers ────────────────────────────────────────────── */
-function timeAgo(dateStr) {
+function timeAgo(dateStr: any) {
   if (!dateStr) return '-'
   const diff = Date.now() - new Date(dateStr).getTime()
   const min  = Math.floor(diff / 60000)
@@ -83,8 +84,8 @@ function timeAgo(dateStr) {
   return new Date(dateStr).toLocaleDateString('id-ID', { day:'2-digit', month:'short', year:'numeric' })
 }
 
-function Avatar({ name, role, size = 36 }) {
-  const initials = (name || '?').split(' ').map(w => w[0]).slice(0,2).join('').toUpperCase()
+function Avatar({ name, role, size = 36 }: { name: string; role: string; size?: number }) {
+  const initials = (name || '?').split(' ').map((w: string) => w[0]).slice(0,2).join('').toUpperCase()
   const cfg = ROLE_CFG[role] || ROLE_CFG.viewer
   return (
     <div className="rounded-full flex items-center justify-center font-bold flex-shrink-0 select-none"
@@ -94,7 +95,7 @@ function Avatar({ name, role, size = 36 }) {
   )
 }
 
-function RoleBadge({ role }) {
+function RoleBadge({ role }: { role: string }) {
   const cfg = ROLE_CFG[role] || ROLE_CFG.viewer
   return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide"
@@ -105,16 +106,16 @@ function RoleBadge({ role }) {
 }
 
 /* ─── Sub-components ─────────────────────────────────────── */
-function UserForm({ initial, isSuper, onSave, onClose }) {
+function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; isSuper: boolean; onSave: (d: Rec) => Promise<void>; onClose: () => void }) {
   const isEdit = !!initial?.id
   const [form, setForm] = useState(initial ? { ...initial, password:'' } : {
     username:'', nama:'', jabatan:'', no_hp:'', password:'', role:'operator', status:'Aktif'
   })
   const [loading, setLoading]   = useState(false)
   const [showPw, setShowPw]     = useState(false)
-  const set = (k, v) => setForm(f => ({ ...f, [k]:v }))
+  const set = (k: string, v: any) => setForm(f => ({ ...f, [k]:v }))
 
-  const pwStrength = pw => {
+  const pwStrength = (pw: any) => {
     if (!pw) return 0
     let s = 0
     if (pw.length >= 8) s++
@@ -230,7 +231,7 @@ function UserForm({ initial, isSuper, onSave, onClose }) {
   )
 }
 
-function PasswordForm({ user, onClose }) {
+function PasswordForm({ user, onClose }: { user: Rec; onClose: () => void }) {
   const [pw, setPw]             = useState('')
   const [showPw, setShowPw]     = useState(false)
   const [loading, setLoading]   = useState(false)
@@ -279,9 +280,9 @@ function TabHakAkses() {
   const { user } = useAuth()
   const isSuper  = user?.role === 'superadmin'
 
-  const [perms, setPerms]     = useState([])
+  const [perms, setPerms]     = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving]   = useState(null)
+  const [saving, setSaving]   = useState<string | null>(null)
   const [isStatic, setIsStatic] = useState(false)
 
   const load = async () => {
@@ -296,7 +297,7 @@ function TabHakAkses() {
     } catch {
       // Fallback static - migration belum dijalankan atau API tidak tersedia
       const staticPerms = PERMISSIONS.flatMap(({ group, rows }) =>
-        rows.map((r, i) => ({
+        rows.map((r: Rec, i: number) => ({
           feature_key:   group.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '_' + i,
           feature_label: r.label,
           feature_group: group,
@@ -314,7 +315,7 @@ function TabHakAkses() {
   }
   useEffect(() => { load() }, [])
 
-  const toggle = async (featureKey, col, cur) => {
+  const toggle = async (featureKey: any, col: any, cur: any) => {
     if (!isSuper) return
     setSaving(featureKey + col)
     try {
@@ -335,7 +336,7 @@ function TabHakAkses() {
 
   const DB_COLS = ['viewer', 'operator', 'admin_role', 'superadmin']
 
-  const Cell = ({ row, col }) => {
+  const Cell = ({ row, col }: { row: Rec; col: string }) => {
     const val     = row[col]
     const key     = row.feature_key + col
     const isSaving = saving === key
@@ -446,7 +447,7 @@ function TabHakAkses() {
                       {group}
                     </td>
                   </tr>
-                  {groupRows.map(row => (
+                  {groupRows.map((row: Rec) => (
                     <tr key={row.feature_key} className="hover:bg-[var(--c-surface2)]">
                       <td className="py-2 px-4">
                         {row.feature_label}
@@ -476,11 +477,11 @@ export default function UserPage() {
   const confirmDialog          = useConfirm()
   const isSuper                = user?.role === 'superadmin'
 
-  const [rows, setRows]         = useState([])
+  const [rows, setRows]         = useState<Rec[]>([])
   const [loading, setLoading]   = useState(true)
   const [q, setQ]               = useState('')
-  const [form, setForm]         = useState(null)
-  const [pwUser, setPwUser]     = useState(null)
+  const [form, setForm]         = useState<Rec | null>(null)
+  const [pwUser, setPwUser]     = useState<Rec | null>(null)
   const [filterStatus, setFilterStatus] = useState('semua')
   const [filterRole, setFilterRole]     = useState('')
   const [tab, setTab]           = useState('pengguna')
@@ -494,9 +495,9 @@ export default function UserPage() {
   }
   useEffect(() => { load() }, [])
 
-  const handleSave = async (d) => {
+  const handleSave = async (d: Rec) => {
     if (d.id) {
-      const payload = { nama:d.nama, jabatan:d.jabatan, no_hp:d.no_hp, status:d.status }
+      const payload: Rec = { nama:d.nama, jabatan:d.jabatan, no_hp:d.no_hp, status:d.status }
       if (isSuper) payload.role = d.role
       await api.put(`/auth/user/${d.id}`, payload)
       toast.success('User berhasil diubah')
@@ -510,7 +511,7 @@ export default function UserPage() {
     load()
   }
 
-  const handleDelete = async (u) => {
+  const handleDelete = async (u: Rec) => {
     if (u.id === user?.id) return toast.error('Tidak bisa menonaktifkan diri sendiri')
     if (!await confirmDialog({
       title: 'Nonaktifkan User',
@@ -587,23 +588,23 @@ export default function UserPage() {
 
   const kolom = [
     { kunci: 'nama', label: 'Pengguna', lebar: 220,
-      render: r => (
+      render: (r: Rec) => (
         <span className="flex items-center gap-2">
           <Avatar name={r.nama} role={r.role} size={20}/>
           <b>{r.nama}</b> <span className="font-mono" style={{ color:'var(--c-text3)' }}>@{r.username}</span>
         </span>) },
     { kunci: 'username', label: 'Username', lebar: 110 },
     { kunci: 'jabatan', label: 'Jabatan', lebar: 170 },
-    { kunci: 'role', label: 'Role', lebar: 110, render: r => <RoleBadge role={r.role}/> },
+    { kunci: 'role', label: 'Role', lebar: 110, render: (r: Rec) => <RoleBadge role={r.role}/> },
     { kunci: 'status', label: 'Status', lebar: 85,
-      render: r => (
+      render: (r: Rec) => (
         <span className={`badge ${r.status === 'Aktif' ? 'badge-green' : ''}`}
           style={r.status !== 'Aktif' ? { background:'#f1f5f9', color:'#475569', border:'1px solid #cbd5e1' } : {}}>
           {r.status}
         </span>) },
-    { kunci: 'last_login', label: 'Login Terakhir', lebar: 130, format: v => timeAgo(v) },
+    { kunci: 'last_login', label: 'Login Terakhir', lebar: 130, format: (v: any) => timeAgo(v) },
     isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 90, urut: false, salin: false, nilai: () => '',
-      render: r => (
+      render: (r: Rec) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => setForm(r)} title="Edit user" className="ta-alat"><Edit2 size={12}/></button>
           <button onClick={() => setPwUser(r)} title="Reset password" className="ta-alat" style={{ color:'#f59e0b' }}><Key size={12}/></button>

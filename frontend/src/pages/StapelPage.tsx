@@ -21,6 +21,7 @@ import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 const KELOMPOK = ['Meranti', 'RC']
 import { fmtVol as fmtV2, fmtTglSlash as fmtTgl } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 function bulanOptions() {
   const now = new Date()
   const opts = []
@@ -42,14 +43,14 @@ function TabPengukuran() {
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
 
-  const [rows, setRows]         = useState([])
+  const [rows, setRows]         = useState<Rec[]>([])
   const [loading, setLoading]   = useState(true)
   const [q, setQ]               = useState('')
   const [kelompok, setKelompok] = useState('')
   const [bulan, setBulan]       = useState('')
   const [page, setPage]         = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [form, setForm]         = useState(null)
+  const [form, setForm]         = useState<Rec | null>(null)
   const [saving, setSaving]     = useState(false)
 
   const load = useCallback(async (p = page) => {
@@ -65,7 +66,7 @@ function TabPengukuran() {
   useEffect(() => { load(1); setPage(1) }, [q, kelompok, bulan])
   useEffect(() => { load(page) }, [page])
 
-  const initForm = (row = null) => setForm(row ? { ...row } : {
+  const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
     tanggal: new Date().toISOString().slice(0, 10),
     kelompok_jenis: 'Meranti', jenis: '', panjang: '', lebar: '', tinggi: '',
     konversi: 0.63, keterangan: '',
@@ -73,6 +74,7 @@ function TabPengukuran() {
 
   const handleSave = async () => {
     const f = form
+    if (!f) return
     if (!f.jenis || !f.tanggal || !f.panjang || !f.lebar || !f.tinggi)
       return toast.error('Tanggal, Jenis, Panjang, Lebar, Tinggi wajib diisi')
     setSaving(true)
@@ -89,14 +91,14 @@ function TabPengukuran() {
     finally { setSaving(false) }
   }
 
-  const handleDelete = async (row) => {
+  const handleDelete = async (row: Rec) => {
     if (!await confirmDialog({ title: 'Hapus Data Stapel', message: `Hapus tumpukan ${row.id_stapel || `#${row.id}`}?`, confirmText: 'Hapus', variant: 'danger' })) return
     try { await api.delete(`/stapel-meter/${row.id}`); toast.success('Dihapus'); load(page) }
     catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
   }
 
-  const vsm  = f => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '-'
-  const vkov = f => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi) * parseFloat(f.konversi || 0.63)).toFixed(2) : '-'
+  const vsm  = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '-'
+  const vkov = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi) * parseFloat(f.konversi || 0.63)).toFixed(2) : '-'
 
   return (
     <div className="space-y-4">
@@ -222,7 +224,7 @@ function TabPengukuran() {
           <button onClick={() => initForm(r)} title="Edit" className="ta-alat"><Edit2 size={12}/></button>
           <button onClick={() => handleDelete(r)} title="Hapus" className="ta-alat" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
         </span>) },
-  ].filter(Boolean)}
+  ]}
         baris={rows} memuat={loading} kosong="Belum ada data tumpukan"
         tinggi="calc(100vh - 340px)"
         kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
@@ -239,13 +241,13 @@ function TabLHP() {
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
 
-  const [rows, setRows]       = useState([])
+  const [rows, setRows]       = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ]             = useState('')
   const [bulan, setBulan]     = useState('')
   const [page, setPage]       = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [form, setForm]       = useState(null)
+  const [form, setForm]       = useState<Rec | null>(null)
   const [saving, setSaving]   = useState(false)
 
   const load = useCallback(async (p = page) => {
@@ -260,13 +262,14 @@ function TabLHP() {
   useEffect(() => { load(1); setPage(1) }, [q, bulan])
   useEffect(() => { load(page) }, [page])
 
-  const initForm = (row = null) => setForm(row ? { ...row } : {
+  const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
     no_lhp: '', tanggal: new Date().toISOString().slice(0, 10),
     tumpukkan: '', lokasi_petak: '', total_volume: '', keterangan: '',
   })
 
   const handleSave = async () => {
     const f = form
+    if (!f) return
     if (!f.no_lhp || !f.tanggal || !f.total_volume) return toast.error('No LHP, Tanggal, dan Total Volume wajib diisi')
     setSaving(true)
     try {
@@ -277,7 +280,7 @@ function TabLHP() {
     finally { setSaving(false) }
   }
 
-  const handleDelete = async (row) => {
+  const handleDelete = async (row: Rec) => {
     if (!await confirmDialog({ title: 'Hapus LHP', message: `Hapus LHP ${row.no_lhp}?`, confirmText: 'Hapus', variant: 'danger' })) return
     try { await api.delete(`/stapel-meter/lhp/${row.id}`); toast.success('Dihapus'); load(page) }
     catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
@@ -365,7 +368,7 @@ function TabLHP() {
           <button onClick={() => initForm(r)} title="Edit" className="ta-alat"><Edit2 size={12}/></button>
           <button onClick={() => handleDelete(r)} title="Hapus" className="ta-alat" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
         </span>) },
-  ].filter(Boolean)}
+  ]}
         baris={rows} memuat={loading} kosong="Belum ada LHP stapel"
         tinggi="calc(100vh - 340px)"
         kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
@@ -382,15 +385,15 @@ function TabPenjualan() {
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
 
-  const [rows, setRows]       = useState([])
+  const [rows, setRows]       = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ]             = useState('')
   const [bulan, setBulan]     = useState('')
   const [page, setPage]       = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [form, setForm]       = useState(null)
+  const [form, setForm]       = useState<Rec | null>(null)
   const [saving, setSaving]   = useState(false)
-  const [stapelOpts, setStapelOpts] = useState([])
+  const [stapelOpts, setStapelOpts] = useState<Rec[]>([])
 
   const load = useCallback(async (p = page) => {
     setLoading(true)
@@ -412,7 +415,7 @@ function TabPenjualan() {
       .catch(() => {})
   }, [form])
 
-  const initForm = (row = null) => setForm(row ? { ...row } : {
+  const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
     no_skshhk: '', no_dkb: '', no_po: '',
     tanggal: new Date().toISOString().slice(0, 10),
     tujuan: '', alamat: '', lokasi_bongkar: '',
@@ -422,6 +425,7 @@ function TabPenjualan() {
 
   const handleSave = async () => {
     const f = form
+    if (!f) return
     if (!f.no_skshhk || !f.tanggal || !f.jenis || !f.volume) return toast.error('No SKSHHK, Tanggal, Jenis, Volume wajib diisi')
     setSaving(true)
     try {
@@ -432,7 +436,7 @@ function TabPenjualan() {
     finally { setSaving(false) }
   }
 
-  const handleDelete = async (row) => {
+  const handleDelete = async (row: Rec) => {
     if (!await confirmDialog({ title: 'Hapus Penjualan', message: `Hapus penjualan ${row.no_skshhk}?`, confirmText: 'Hapus', variant: 'danger' })) return
     try { await api.delete(`/stapel-meter/penjualan/${row.id}`); toast.success('Dihapus'); load(page) }
     catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
@@ -509,8 +513,8 @@ function TabPenjualan() {
                     ...f,
                     id_stapel_meter: id || '',
                     ...(sm ? {
-                      jenis:  sm.jenis  || f.jenis,
-                      volume: sm.volume_konversi || sm.volume_sm || f.volume,
+                      jenis:  sm.jenis  || f?.jenis,
+                      volume: sm.volume_konversi || sm.volume_sm || f?.volume,
                     } : {}),
                   }))
                 }}>
@@ -578,7 +582,7 @@ function TabPenjualan() {
           <button onClick={() => initForm(r)} title="Edit" className="ta-alat"><Edit2 size={12}/></button>
           <button onClick={() => handleDelete(r)} title="Hapus" className="ta-alat" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
         </span>) },
-  ].filter(Boolean)}
+  ]}
         baris={rows} memuat={loading} kosong="Belum ada penjualan stapel"
         tinggi="calc(100vh - 340px)"
         kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
@@ -598,7 +602,7 @@ const TABS = [
 
 export default function StapelPage() {
   const [tab, setTab] = useState('pengukuran')
-  const [rekap, setRekap] = useState(null)
+  const [rekap, setRekap] = useState<Rec | null>(null)
 
   useEffect(() => {
     api.get('/stapel-meter/rekap').then(({ data }) => setRekap(data)).catch(() => {})
