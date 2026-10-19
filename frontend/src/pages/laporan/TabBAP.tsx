@@ -155,7 +155,7 @@ export function TabBAP() {
   )
 }
 function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba: Rec) => void }) {
-  const [form, setForm] = useState<Rec>({
+  const [form, setForm] = useState<Record<string, string>>({
     no_skshhk:       '',
     nomor_urut:      '',
     tanggal_ba:      new Date().toISOString().slice(0,10),

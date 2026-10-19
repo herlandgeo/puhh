@@ -481,8 +481,8 @@ export default function UserPage() {
   const [rows, setRows]         = useState<AkunUser[]>([])
   const [loading, setLoading]   = useState(true)
   const [q, setQ]               = useState('')
-  const [form, setForm]         = useState<Rec | null>(null)
-  const [pwUser, setPwUser]     = useState<Rec | null>(null)
+  const [form, setForm]         = useState<(Partial<AkunUser> & { password?: string }) | null>(null)
+  const [pwUser, setPwUser]     = useState<AkunUser | null>(null)
   const [filterStatus, setFilterStatus] = useState('semua')
   const [filterRole, setFilterRole]     = useState('')
   const [tab, setTab]           = useState('pengguna')
@@ -589,23 +589,23 @@ export default function UserPage() {
 
   const kolom: (Kolom<AkunUser> | false)[] = [
     { kunci: 'nama', label: 'Pengguna', lebar: 220,
-      render: (r: Rec) => (
+      render: (r: AkunUser) => (
         <span className="flex items-center gap-2">
           <Avatar name={r.nama} role={r.role} size={20}/>
           <b>{r.nama}</b> <span className="font-mono" style={{ color:'var(--c-text3)' }}>@{r.username}</span>
         </span>) },
     { kunci: 'username', label: 'Username', lebar: 110 },
     { kunci: 'jabatan', label: 'Jabatan', lebar: 170 },
-    { kunci: 'role', label: 'Role', lebar: 110, render: (r: Rec) => <RoleBadge role={r.role}/> },
+    { kunci: 'role', label: 'Role', lebar: 110, render: (r: AkunUser) => <RoleBadge role={r.role}/> },
     { kunci: 'status', label: 'Status', lebar: 85,
-      render: (r: Rec) => (
+      render: (r: AkunUser) => (
         <span className={`badge ${r.status === 'Aktif' ? 'badge-green' : ''}`}
           style={r.status !== 'Aktif' ? { background:'#f1f5f9', color:'#475569', border:'1px solid #cbd5e1' } : {}}>
           {r.status}
         </span>) },
     { kunci: 'last_login', label: 'Login Terakhir', lebar: 130, format: (v: any) => timeAgo(v) },
     isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 90, urut: false, salin: false, nilai: () => '',
-      render: (r: Rec) => (
+      render: (r: AkunUser) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => setForm(r)} title="Edit user" className="ta-alat"><Edit2 size={12}/></button>
           <button onClick={() => setPwUser(r)} title="Reset password" className="ta-alat" style={{ color:'#f59e0b' }}><Key size={12}/></button>

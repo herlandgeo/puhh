@@ -22,6 +22,7 @@ const KELOMPOK = ['Meranti', 'RC']
 import { fmtVol as fmtV2, fmtTglSlash as fmtTgl } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import type { StapelMeter } from '../types/entities'
 function bulanOptions() {
   const now = new Date()
   const opts = []
@@ -50,7 +51,7 @@ function TabPengukuran() {
   const [bulan, setBulan]       = useState('')
   const [page, setPage]         = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [form, setForm]         = useState<Rec | null>(null)
+  const [form, setForm]         = useState<Partial<StapelMeter> | null>(null)
   const [saving, setSaving]     = useState(false)
 
   const load = useCallback(async (p = page) => {

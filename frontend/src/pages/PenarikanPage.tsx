@@ -86,7 +86,7 @@ export default function PenarikanPage() {
   }
 
   const [showForm,    setShowForm]    = useState(false)
-  const [editRec,     setEditRec]     = useState<Rec | null>(null)
+  const [editRec,     setEditRec]     = useState<PenarikanRow | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [historyRec,  setHistoryRec]  = useState<Rec | null>(null)
 

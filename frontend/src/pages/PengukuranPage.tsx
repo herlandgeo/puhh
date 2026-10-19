@@ -21,7 +21,7 @@ import HistoryModal from '../components/HistoryModal'
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
-import type { DaftarDatar, Pengukuran } from '../types/entities'
+import type { DaftarDatar, Pengukuran, StapelMeter } from '../types/entities'
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR: Record<string, Rec> = {
   '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
@@ -803,7 +803,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
   const [pages,   setPages]   = useState(1)
   const [loading, setLoading] = useState(false)
   const [rekap,   setRekap]   = useState<Rec | null>(null)
-  const [filters, setFilters] = useState<Rec>({ q: '', status: '', bulan: '', per_page: 50 })
+  const [filters, setFilters] = useState({ q: '', status: '', bulan: '', per_page: 50 })
   const [inputQ,  setInputQ]  = useState('')
   const [form,    setForm]    = useState<Rec | null>(null)
   const [editRow, setEditRow] = useState<Rec | null>(null)
@@ -1249,7 +1249,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
   const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [q,       setQ]       = useState('')
   const [inputQ,  setInputQ]  = useState('')
-  const [form,    setForm]    = useState<Rec | null>(null)   // null = tutup, {} = tambah, {id,...} = edit
+  const [form,    setForm]    = useState<Partial<StapelMeter> | null>(null)   // null = tutup, {} = tambah, {id,...} = edit
   const [saving,  setSaving]  = useState(false)
   const [showUpload, setShowUpload] = useState(false)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
@@ -1292,7 +1292,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
     const d = form
     if (!d) return
     if (!d.tanggal || !d.jenis) { toast.error('Tanggal & Jenis wajib diisi'); return }
-    if (!(parseFloat(d.panjang) > 0) || !(parseFloat(d.lebar) > 0) || !(parseFloat(d.tinggi) > 0)) {
+    if (!(parseFloat(String(d.panjang)) > 0) || !(parseFloat(String(d.lebar)) > 0) || !(parseFloat(String(d.tinggi)) > 0)) {
       toast.error('Panjang, Lebar, Tinggi harus > 0'); return
     }
     setSaving(true)
@@ -1504,7 +1504,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
           <div>
             <label className="label">Keterangan</label>
             <input className="input w-full" placeholder="Opsional"
-              value={form.keterangan} onChange={e => setForm(f => ({ ...f, keterangan: e.target.value }))}/>
+              value={form.keterangan ?? ''} onChange={e => setForm(f => ({ ...f, keterangan: e.target.value }))}/>
           </div>
           <div className="flex justify-end gap-3">
             <button onClick={() => setForm(null)} className="btn btn-secondary">Batal</button>
@@ -1638,7 +1638,7 @@ export default function PengukuranPage() {
   const [pages, setPages]     = useState(1)
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
-  const [filters, setFilters] = useState<Rec>({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
+  const [filters, setFilters] = useState({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', belum_buku_ukur:'', belum_lhp:'', per_page:50 })
   const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')
@@ -1785,7 +1785,7 @@ export default function PengukuranPage() {
   useStatusHalaman(`${fmt(total)} baris · halaman ${page} dari ${pages}`, [total, page, pages])
 
   function resetFilter() {
-    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
+    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tpn:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
     setInputQ(''); setQuickTahun(''); setQuickBulan(''); setPage(1)
   }
   async function doDelete(id: string) {

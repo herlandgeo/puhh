@@ -19,7 +19,7 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import { fmtVol as fmtV, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
-import type { Customer } from '../types/entities'
+import type { Customer, CustomerPo } from '../types/entities'
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
   kode_customer:'', nama_customer:'',
@@ -671,7 +671,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
   const confirmDialog         = useConfirm()
   const [rows,    setRows]    = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [formPO,  setFormPO]  = useState<Rec | null>(null)  // null=tutup, {}=tambah baru, {id,...}=edit
+  const [formPO,  setFormPO]  = useState<Partial<CustomerPo> | null>(null)  // null=tutup, {}=tambah baru, {id,...}=edit
 
   const load = () => {
     setLoading(true)

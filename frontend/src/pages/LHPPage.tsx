@@ -70,12 +70,13 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
   const [blokFilter, setBlokFilter] = useState('')
   const [blokList, setBlokList] = useState<Rec[]>([])
   const [result, setResult]     = useState<Rec | null>(null)
-  const [konfig, setKonfig]     = useState<Rec>({
+  const [konfig, setKonfig]     = useState({
     no_lhp: '',
     tanggal_lhp: new Date().toISOString().slice(0,10),
     tahun_produksi: new Date().getFullYear(),
     tpk_hutan: 'TPK-HTN-KM88',
     prefix_id: `A${String(new Date().getFullYear()).slice(2)}`,
+    kontraktor: '',
   })
 
   // Load blok list dari master

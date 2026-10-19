@@ -440,7 +440,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
 function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
-  const [header,   setHeader]   = useState<Rec>({
+  const [header,   setHeader]   = useState({
     no_skshhk:'', no_dkb:'',
     tanggal_skshhk: new Date().toISOString().slice(0,10),
     pembeli: initialExtra?.pembeli || '',
@@ -448,7 +448,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     alat_angkut: initialExtra?.alat_angkut || '',
     jenis_kendaraan: initialExtra?.jenis_kendaraan || '',
     po_perjanjian:'',
-    id_customer: null,
+    id_customer: null as number | null,
   })
   const [customers, setCustomers] = useState<Rec[]>([])
   const [batangInput, setBatangInput] = useState(initialIds)
