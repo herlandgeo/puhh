@@ -18,7 +18,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Printer, Loader2, ChevronDown } from 'lucide-react'
 import { bukaPratinjau } from '../utils/preview'
 
-const nilai = t => (typeof t === 'function' ? t() : t)
+/** Jalur berkas (atau fungsi yang menghasilkannya saat diklik), diteruskan ke bukaPratinjau. */
+type Target = Parameters<typeof bukaPratinjau>[0] | (() => Parameters<typeof bukaPratinjau>[0])
+export interface PilihanPratinjau { label: string; target: Target; judul?: string }
+
+const nilai = (t: Target) => (typeof t === 'function' ? t() : t)
 
 export default function TombolPratinjau({
   target,
@@ -29,15 +33,23 @@ export default function TombolPratinjau({
   ukuran = 13,
   disabled = false,
   kelas = '',                 // tambahan opsional, mis. 'ml-auto' / 'self-end'
+}: {
+  target?: Target
+  pilihan?: PilihanPratinjau[] | null
+  judul?: string
+  label?: string | null
+  ukuran?: number
+  disabled?: boolean
+  kelas?: string
 }) {
   const [sibuk, setSibuk] = useState(false)
   const [buka, setBuka] = useState(false)
-  const bungkusRef = useRef(null)
+  const bungkusRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!buka) return
-    const tutup = e => { if (!bungkusRef.current?.contains(e.target)) setBuka(false) }
-    const esc = e => { if (e.key === 'Escape') setBuka(false) }
+    const tutup = (e: MouseEvent) => { if (!bungkusRef.current?.contains(e.target as Node)) setBuka(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setBuka(false) }
     document.addEventListener('mousedown', tutup)
     window.addEventListener('keydown', esc)
     return () => {
@@ -46,7 +58,8 @@ export default function TombolPratinjau({
     }
   }, [buka])
 
-  async function tampilkan(t) {
+  async function tampilkan(t: Target | undefined) {
+    if (t === undefined) return
     setSibuk(true)
     try { await bukaPratinjau(nilai(t)) } finally { setSibuk(false) }
   }

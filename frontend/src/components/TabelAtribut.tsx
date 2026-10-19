@@ -18,17 +18,42 @@
  * `terpilih` adalah Set kunci baris; boleh dikendalikan dari luar (peta) atau
  * dibiarkan dikelola sendiri bila `onPilih` tidak diberikan.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState,
+         type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import {
   ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, ListChecks, Rows3, Repeat, Search, X, Table2,
+  type LucideIcon,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { fmtInt } from '../utils/fmt'
-import ChipFilter from './ChipFilter'
+import ChipFilter, { type Chip } from './ChipFilter'
 
-const nilaiDari = (k, r) => (k.nilai ? k.nilai(r) : r[k.kunci])
+// Baris data datang dari API apa adanya; kolom membacanya lewat `kunci` atau `nilai`.
+type Baris = Record<string, any>
+type Kunci = string | number
 
-function banding(a, b) {
+export interface Kolom<R = Baris> {
+  kunci: string
+  label: string
+  lebar?: number
+  num?: boolean
+  tengah?: boolean
+  /** Σ kolom di kaki tabel */
+  jumlah?: boolean
+  labelJumlah?: string
+  judul?: string
+  /** false = tidak bisa diurutkan */
+  urut?: boolean
+  /** false = tidak ikut disalin */
+  salin?: boolean
+  nilai?: (r: R) => unknown
+  format?: (v: any) => ReactNode
+  render?: (r: R) => ReactNode
+}
+
+const nilaiDari = (k: Kolom, r: Baris): unknown => (k.nilai ? k.nilai(r) : r[k.kunci])
+
+function banding(a: unknown, b: unknown): number {
   if (a == null || a === '') return b == null || b === '' ? 0 : 1
   if (b == null || b === '') return -1
   const na = Number(a), nb = Number(b)
@@ -36,7 +61,9 @@ function banding(a, b) {
   return String(a).localeCompare(String(b), 'id', { numeric: true })
 }
 
-function TombolAlat({ ikon: Ikon, judul, aksi, aktif, nonaktif, teks }) {
+function TombolAlat({ ikon: Ikon, judul, aksi, aktif, nonaktif, teks }: {
+  ikon: LucideIcon; judul: string; aksi: () => void; aktif?: boolean; nonaktif?: boolean; teks?: string
+}) {
   return (
     <button onClick={aksi} title={judul} disabled={nonaktif} className="ta-alat"
       data-aktif={aktif ? '1' : undefined}>
@@ -51,17 +78,36 @@ export default function TabelAtribut({
   memuat = false, kosong = 'Tidak ada data', tinggi = 'calc(100vh - 300px)',
   alatTambahan = null, kaki = null, keteranganKaki = null,
   gayaBaris = null, nomorAwal = 0, className = '', chip = null, bersihkan = null,
+}: {
+  judul?: ReactNode
+  kolom: Kolom[]
+  baris?: Baris[]
+  kunciBaris?: string | ((r: Baris) => Kunci)
+  terpilih?: Set<Kunci>
+  onPilih?: (s: Set<Kunci>) => void
+  onKlikGanda?: (r: Baris) => void
+  memuat?: boolean
+  kosong?: ReactNode
+  tinggi?: CSSProperties['height']
+  alatTambahan?: ReactNode
+  kaki?: ReactNode
+  keteranganKaki?: ReactNode
+  gayaBaris?: ((r: Baris) => CSSProperties | undefined) | null
+  nomorAwal?: number
+  className?: string
+  chip?: (Chip | false | null | undefined)[] | null
+  bersihkan?: (() => void) | null
 }) {
-  const kunciDari = typeof kunciBaris === 'function' ? kunciBaris : r => r[kunciBaris]
-  const [terpilihSendiri, setTerpilihSendiri] = useState(() => new Set())
+  const kunciDari = (typeof kunciBaris === 'function' ? kunciBaris : (r: Baris) => r[kunciBaris]) as (r: Baris) => Kunci
+  const [terpilihSendiri, setTerpilihSendiri] = useState<Set<Kunci>>(() => new Set())
   const terpilih = terpilihLuar ?? terpilihSendiri
   const setTerpilih = onPilih ?? setTerpilihSendiri
 
-  const [urut, setUrut] = useState({ kunci: null, arah: 1 })
+  const [urut, setUrut] = useState<{ kunci: string | null; arah: 1 | -1 }>({ kunci: null, arah: 1 })
   const [hanyaPilih, setHanyaPilih] = useState(false)
   const [cari, setCari] = useState('')
-  const [lebar, setLebar] = useState({})
-  const jangkar = useRef(null)
+  const [lebar, setLebar] = useState<Record<string, number>>({})
+  const jangkar = useRef<number | null>(null)
 
   // Pilihan yang dikelola sendiri ikut bersih saat data berganti (pindah halaman).
   useEffect(() => {
@@ -82,11 +128,11 @@ export default function TabelAtribut({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baris, kolom, cari, hanyaPilih, terpilih, urut])
 
-  const klikBaris = (e, r, i) => {
+  const klikBaris = (e: ReactMouseEvent, r: Baris, i: number) => {
     const kunci = kunciDari(r)
     if (e.shiftKey && jangkar.current != null) {
       const a = Math.min(jangkar.current, i), b = Math.max(jangkar.current, i)
-      const baru = new Set(e.ctrlKey || e.metaKey ? terpilih : [])
+      const baru = new Set<Kunci>(e.ctrlKey || e.metaKey ? terpilih : [])
       tampil.slice(a, b + 1).forEach(x => baru.add(kunciDari(x)))
       setTerpilih(baru)
       return
@@ -94,31 +140,31 @@ export default function TabelAtribut({
     jangkar.current = i
     if (e.ctrlKey || e.metaKey) {
       const baru = new Set(terpilih)
-      baru.has(kunci) ? baru.delete(kunci) : baru.add(kunci)
+      if (baru.has(kunci)) baru.delete(kunci); else baru.add(kunci)
       setTerpilih(baru)
     } else {
       setTerpilih(terpilih.size === 1 && terpilih.has(kunci) ? new Set() : new Set([kunci]))
     }
   }
 
-  const klikJudul = (k) => {
+  const klikJudul = (k: Kolom) => {
     if (k.urut === false) return
     setUrut(u => u.kunci !== k.kunci ? { kunci: k.kunci, arah: 1 }
       : u.arah === 1 ? { kunci: k.kunci, arah: -1 } : { kunci: null, arah: 1 })
   }
 
-  const mulaiGeser = (e, k) => {
+  const mulaiGeser = (e: ReactMouseEvent, k: Kolom) => {
     e.preventDefault(); e.stopPropagation()
     const x0 = e.clientX
     const w0 = lebar[k.kunci] ?? k.lebar ?? 120
-    const gerak = ev => setLebar(l => ({ ...l, [k.kunci]: Math.max(40, w0 + ev.clientX - x0) }))
+    const gerak = (ev: MouseEvent) => setLebar(l => ({ ...l, [k.kunci]: Math.max(40, w0 + ev.clientX - x0) }))
     const lepas = () => { window.removeEventListener('mousemove', gerak); window.removeEventListener('mouseup', lepas) }
     window.addEventListener('mousemove', gerak)
     window.addEventListener('mouseup', lepas)
   }
 
   const balik = () => {
-    const baru = new Set()
+    const baru = new Set<Kunci>()
     baris.forEach(r => { const k = kunciDari(r); if (!terpilih.has(k)) baru.add(k) })
     setTerpilih(baru)
   }
@@ -205,7 +251,7 @@ export default function TabelAtribut({
                     const v = nilaiDari(k, r)
                     return (
                       <td key={k.kunci} className={k.num ? 'num' : k.tengah ? 'ctr' : ''}>
-                        {k.render ? k.render(r) : k.format ? k.format(v) : (v ?? '')}
+                        {k.render ? k.render(r) : k.format ? k.format(v) : ((v as ReactNode) ?? '')}
                       </td>
                     )
                   })}
@@ -237,7 +283,15 @@ export default function TabelAtribut({
  * TabelAtribut: `<Halaman hal={page} jumlahHal={pages} total={total} onHal={setPage}
  * perHal={per} onPerHal={setPer} />`. `onPerHal` boleh kosong.
  */
-export function Halaman({ hal, jumlahHal, total, onHal, perHal, onPerHal, pilihanPerHal = [25, 50, 100, 200] }) {
+export function Halaman({ hal, jumlahHal, total, onHal, perHal, onPerHal, pilihanPerHal = [25, 50, 100, 200] }: {
+  hal: number
+  jumlahHal?: number
+  total?: number | null
+  onHal: (h: number) => void
+  perHal?: number
+  onPerHal?: (n: number) => void
+  pilihanPerHal?: number[]
+}) {
   const n = jumlahHal || 1
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

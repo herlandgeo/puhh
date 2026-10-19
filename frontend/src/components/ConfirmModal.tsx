@@ -1,19 +1,30 @@
-import { createContext, useCallback, useContext, useState } from 'react'
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 import { AlertTriangle, AlertCircle, Info } from 'lucide-react'
 
-const ConfirmCtx = createContext(null)
+export type VarianKonfirmasi = 'danger' | 'warn' | 'info'
+export interface OpsiKonfirmasi {
+  title?: string
+  message?: ReactNode
+  confirmText?: string
+  cancelText?: string
+  variant?: VarianKonfirmasi
+}
+type FungsiKonfirmasi = (opts?: string | OpsiKonfirmasi) => Promise<boolean>
+type Keadaan = Required<OpsiKonfirmasi> & { resolve: (v: boolean) => void }
 
-const VARIANT = {
+const ConfirmCtx = createContext<FungsiKonfirmasi | null>(null)
+
+const VARIANT: Record<VarianKonfirmasi, { color: string; bg: string; icon: typeof Info; btn: string }> = {
   danger: { color: '#ef4444', bg: 'rgba(239,68,68,0.1)', icon: AlertTriangle, btn: 'bg-red-600 hover:bg-red-700 text-white' },
   warn:   { color: '#f59e0b', bg: 'rgba(245,158,11,0.1)', icon: AlertCircle,   btn: 'bg-amber-600 hover:bg-amber-700 text-white' },
   info:   { color: '#3b82f6', bg: 'rgba(59,130,246,0.1)', icon: Info,          btn: 'bg-blue-600 hover:bg-blue-700 text-white' },
 }
 
-export function ConfirmProvider({ children }) {
-  const [state, setState] = useState(null)
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<Keadaan | null>(null)
 
-  const confirm = useCallback((opts) => new Promise((resolve) => {
-    const o = typeof opts === 'string' ? { message: opts } : (opts || {})
+  const confirm = useCallback<FungsiKonfirmasi>((opts) => new Promise<boolean>((resolve) => {
+    const o: OpsiKonfirmasi = typeof opts === 'string' ? { message: opts } : (opts || {})
     setState({
       title:       o.title       || 'Konfirmasi',
       message:     o.message     || 'Anda yakin?',
@@ -24,12 +35,12 @@ export function ConfirmProvider({ children }) {
     })
   }), [])
 
-  const close = (val) => {
+  const close = (val: boolean) => {
     state?.resolve(val)
     setState(null)
   }
 
-  const v = VARIANT[state?.variant] || VARIANT.danger
+  const v = (state && VARIANT[state.variant]) || VARIANT.danger
   const Icon = v.icon
 
   return (

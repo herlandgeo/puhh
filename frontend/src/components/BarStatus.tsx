@@ -6,16 +6,17 @@
  * (mis. "4 dari 120 baris · 256,87 m³"), supaya angka yang sedang dilihat
  * operator tidak perlu dicari lagi di tengah tabel.
  */
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState,
+         type CSSProperties, type DependencyList, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Wifi, WifiOff, Clock } from 'lucide-react'
 import api, { pantauDataTersimpan } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import { ALL_NAV } from '../config/nav'
 
-const StatusCtx = createContext({ pesan: '', setPesan: () => {} })
+const StatusCtx = createContext<{ pesan: string; setPesan: (p: string) => void }>({ pesan: '', setPesan: () => {} })
 
-export function StatusProvider({ children }) {
+export function StatusProvider({ children }: { children: ReactNode }) {
   const [pesan, setPesan] = useState('')
   const nilai = useMemo(() => ({ pesan, setPesan }), [pesan])
   return <StatusCtx.Provider value={nilai}>{children}</StatusCtx.Provider>
@@ -25,7 +26,7 @@ export function StatusProvider({ children }) {
  * Pasang keterangan halaman ke bar status.
  * Contoh: `useStatusHalaman(`${fmtInt(total)} baris · ${fmtVol(vol)} m³`, [total, vol])`
  */
-export function useStatusHalaman(teks, deps = []) {
+export function useStatusHalaman(teks: string | false | null | undefined, deps: DependencyList = []) {
   const { setPesan } = useContext(StatusCtx)
   useEffect(() => {
     if (teks === false) return   // tertanam di halaman lain: bar milik induknya
@@ -40,7 +41,7 @@ export default function BarStatus() {
   const { user } = useAuth()
   const lokasi = useLocation()
   const [online, setOnline] = useState(navigator.onLine)
-  const [tersimpan, setTersimpan] = useState(null)
+  const [tersimpan, setTersimpan] = useState<Date | null>(null)
   const [versi, setVersi] = useState('')
   const [jam, setJam] = useState(() => new Date())
 
@@ -71,7 +72,7 @@ export default function BarStatus() {
     return cocok?.label || 'Beranda'
   }, [lokasi.pathname])
 
-  const gaya = {
+  const gaya: CSSProperties = {
     position: 'fixed', left: 0, right: 0, bottom: 0, height: 24, zIndex: 45,
     display: 'flex', alignItems: 'center', gap: 14, padding: '0 10px',
     background: 'var(--c-surface2)', borderTop: '1px solid var(--c-border)',

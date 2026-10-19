@@ -1,6 +1,10 @@
 import { Download, X } from 'lucide-react'
+import type { InfoPembaruan } from '../hooks/useUpdateCheck'
 
-export default function UpdateBanner({ updateInfo, onDismiss }) {
+export default function UpdateBanner({ updateInfo, onDismiss }: {
+  updateInfo: InfoPembaruan | null
+  onDismiss: () => void
+}) {
   if (!updateInfo) return null
   return (
     <div style={{

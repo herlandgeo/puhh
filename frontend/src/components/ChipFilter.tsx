@@ -13,8 +13,15 @@
  */
 import { X, Filter } from 'lucide-react'
 
-export default function ChipFilter({ chip = [], bersihkan }) {
-  const aktif = chip.filter(c => c && c.nilai !== '' && c.nilai != null && c.nilai !== false)
+export interface Chip {
+  label: string
+  nilai: unknown
+  hapus?: () => void
+}
+type ChipBoleh = Chip | false | null | undefined
+
+export default function ChipFilter({ chip = [], bersihkan }: { chip?: ChipBoleh[]; bersihkan?: (() => void) | null }) {
+  const aktif = chip.filter((c): c is Chip => !!c && c.nilai !== '' && c.nilai != null && c.nilai !== false)
   if (!aktif.length) return null
   return (
     <div className="cf-baris">

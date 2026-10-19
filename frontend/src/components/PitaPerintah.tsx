@@ -19,18 +19,36 @@
  * punya menu sendiri). Entri bernilai null diabaikan, jadi perintah yang
  * tergantung hak akses cukup ditulis `hasRole('operator') && { … }`.
  */
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState,
+         type DependencyList, type ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 
-const PitaCtx = createContext({ grup: [], setGrup: () => {} })
+export interface Tombol {
+  ikon?: LucideIcon
+  teks: string
+  aksi?: () => void
+  judul?: string
+  nonaktif?: boolean
+  aktif?: boolean
+}
+export interface Grup {
+  label: string
+  utama?: Tombol
+  kecil?: (Tombol | false | null | undefined)[]
+  render?: ReactNode
+}
+type GrupBoleh = Grup | false | null | undefined
 
-export function PitaProvider({ children }) {
-  const [grup, setGrup] = useState([])
+const PitaCtx = createContext<{ grup: GrupBoleh[]; setGrup: (g: GrupBoleh[]) => void }>({ grup: [], setGrup: () => {} })
+
+export function PitaProvider({ children }: { children: ReactNode }) {
+  const [grup, setGrup] = useState<GrupBoleh[]>([])
   const nilai = useMemo(() => ({ grup, setGrup }), [grup])
   return <PitaCtx.Provider value={nilai}>{children}</PitaCtx.Provider>
 }
 
 /** Pasang grup perintah halaman ke pita di kepala layar. */
-export function usePitaHalaman(grup, deps = []) {
+export function usePitaHalaman(grup: GrupBoleh[] | false | null, deps: DependencyList = []) {
   const { setGrup } = useContext(PitaCtx)
   useEffect(() => {
     // `false` = halaman ini tertanam di halaman lain; pita milik induknya.
@@ -51,15 +69,15 @@ export function useResetPita() {
 }
 
 /** Pecah daftar tombol kecil jadi kolom berisi maksimal tiga. */
-function kolomKecil(kecil) {
-  const isi = (kecil || []).filter(Boolean)
-  const out = []
+function kolomKecil(kecil: Grup['kecil']): Tombol[][] {
+  const isi = (kecil || []).filter((k): k is Tombol => !!k)
+  const out: Tombol[][] = []
   for (let i = 0; i < isi.length; i += 3) out.push(isi.slice(i, i + 3))
   return out
 }
 
 /** Satu grup di dalam pita: tombol besar, kolom tombol kecil, atau elemen bebas. */
-export function GrupPita({ grup, akhir }) {
+export function GrupPita({ grup, akhir }: { grup: Grup; akhir?: boolean }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
                   minWidth: 0,
@@ -85,8 +103,8 @@ export function GrupPita({ grup, akhir }) {
 }
 
 /** Dipakai bila sebuah panel ingin menampilkan pita sendiri (mis. purwarupa). */
-export default function PitaPerintah({ grup = [] }) {
-  const dipakai = grup.filter(Boolean)
+export default function PitaPerintah({ grup = [] }: { grup?: GrupBoleh[] }) {
+  const dipakai = grup.filter((g): g is Grup => !!g)
   if (!dipakai.length) return null
   return (
     <div className="card" style={{ padding: '6px 4px 0', display: 'flex',
@@ -98,7 +116,7 @@ export default function PitaPerintah({ grup = [] }) {
   )
 }
 
-export function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }) {
+export function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }: Tombol) {
   return (
     <button onClick={aksi} title={judul || String(teks).replace('\n', ' ')} disabled={nonaktif}
       style={{ width: 68, minWidth: 56, height: 54, display: 'flex', flexDirection: 'column',
@@ -114,7 +132,7 @@ export function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }) 
   )
 }
 
-export function TombolKecil({ ikon: Ikon, teks, aksi, judul, nonaktif }) {
+export function TombolKecil({ ikon: Ikon, teks, aksi, judul, nonaktif }: Tombol) {
   return (
     <button onClick={aksi} title={judul || teks} disabled={nonaktif}
       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px',

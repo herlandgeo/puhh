@@ -13,18 +13,20 @@
  *       <GrupPanel label="Periode"> … </GrupPanel>
  *     </>, [filter])
  */
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState,
+         type DependencyList, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 
-const PanelCtx = createContext({ isi: null, setIsi: () => {} })
+type NilaiPanel = { isi: ReactNode; setIsi: Dispatch<SetStateAction<ReactNode>> }
+const PanelCtx = createContext<NilaiPanel>({ isi: null, setIsi: () => {} })
 
-export function PanelProvider({ children }) {
-  const [isi, setIsi] = useState(null)
+export function PanelProvider({ children }: { children: ReactNode }) {
+  const [isi, setIsi] = useState<ReactNode>(null)
   const nilai = useMemo(() => ({ isi, setIsi }), [isi])
   return <PanelCtx.Provider value={nilai}>{children}</PanelCtx.Provider>
 }
 
-export function usePanelSamping(node, deps = []) {
+export function usePanelSamping(node: ReactNode | false, deps: DependencyList = []) {
   const { setIsi } = useContext(PanelCtx)
   useEffect(() => {
     // `false` = halaman ini tertanam di halaman lain; panel milik induknya.
@@ -45,7 +47,14 @@ export function useResetPanel() {
 }
 
 /** Satu kelompok isian di dalam panel, bisa dilipat. */
-export function GrupPanel({ label, anak, children, bawaanBuka = true, aktif = 0 }) {
+export function GrupPanel({ label, anak, children, bawaanBuka = true, aktif = 0 }: {
+  label: ReactNode
+  anak?: ReactNode
+  children?: ReactNode
+  bawaanBuka?: boolean
+  /** jumlah penyaring aktif di grup ini (lencana) */
+  aktif?: number
+}) {
   const [buka, setBuka] = useState(bawaanBuka)
   return (
     <div>
@@ -66,7 +75,7 @@ export function GrupPanel({ label, anak, children, bawaanBuka = true, aktif = 0 
 }
 
 /** Baris ringkasan angka di dasar panel. */
-export function RingkasPanel({ label, nilai, tebal }) {
+export function RingkasPanel({ label, nilai, tebal }: { label: ReactNode; nilai: ReactNode; tebal?: boolean }) {
   return (
     <div style={{ display: 'flex', fontSize: 12, padding: '1px 0' }}>
       <span style={{ color: 'var(--c-text2)' }}>{label}</span>

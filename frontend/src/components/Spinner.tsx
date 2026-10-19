@@ -1,7 +1,9 @@
 // ── Spinner ────────────────────────────────────
 import { createPortal } from 'react-dom'
+import type { ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 
-export default function Spinner({ size = 24, className = '' }) {
+export default function Spinner({ size = 24, className = '' }: { size?: number; className?: string }) {
   return (
     <svg
       width={size} height={size}
@@ -16,9 +18,13 @@ export default function Spinner({ size = 24, className = '' }) {
 }
 
 // ── Pagination ────────────────────────────────
-export function Pagination({ page, totalPages, onChange }) {
+export function Pagination({ page, totalPages, onChange }: {
+  page: number
+  totalPages: number
+  onChange: (p: number) => void
+}) {
   if (totalPages <= 1) return null
-  const pages = []
+  const pages: (number | '...')[] = []
   const delta = 2
   for (let i = 1; i <= totalPages; i++) {
     if (i === 1 || i === totalPages || (i >= page - delta && i <= page + delta)) {
@@ -41,7 +47,14 @@ export function Pagination({ page, totalPages, onChange }) {
 }
 
 // ── Modal ─────────────────────────────────────
-export function Modal({ open, onClose, title, children, width = 'max-w-lg' }) {
+export function Modal({ open, onClose, title, children, width = 'max-w-lg' }: {
+  open: boolean
+  onClose: () => void
+  title: ReactNode
+  children?: ReactNode
+  /** kelas Tailwind lebar maksimum, mis. 'max-w-3xl' */
+  width?: string
+}) {
   if (!open) return null
   // Portal ke body: kebal terhadap ancestor ber-transform (mis. animasi page-enter)
   // yang membuat position:fixed ter-anchor ke halaman, bukan viewport.
@@ -61,7 +74,7 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg' }) {
 }
 
 // ── EmptyState ────────────────────────────────
-export function EmptyState({ msg = 'Tidak ada data' }) {
+export function EmptyState({ msg = 'Tidak ada data' }: { msg?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-[var(--c-text2)]">
       <div className="text-4xl mb-3 opacity-30">⌀</div>
@@ -71,7 +84,7 @@ export function EmptyState({ msg = 'Tidak ada data' }) {
 }
 
 // ── FormField ─────────────────────────────────
-export function Field({ label, children, hint }) {
+export function Field({ label, children, hint }: { label: ReactNode; children?: ReactNode; hint?: ReactNode }) {
   return (
     <div>
       <label className="label">{label}</label>
@@ -82,7 +95,14 @@ export function Field({ label, children, hint }) {
 }
 
 // ── KPI Card ──────────────────────────────────
-export function KpiCard({ label, value, sub, icon: Icon, accent = false, loading = false }) {
+export function KpiCard({ label, value, sub, icon: Icon, accent = false, loading = false }: {
+  label: ReactNode
+  value: ReactNode
+  sub?: ReactNode
+  icon?: LucideIcon
+  accent?: boolean
+  loading?: boolean
+}) {
   return (
     <div className={`card p-4 ${accent ? 'border-amber-500/50' : ''}`}>
       <div className="flex items-start justify-between">

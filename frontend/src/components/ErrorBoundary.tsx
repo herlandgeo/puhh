@@ -1,4 +1,11 @@
-import { Component } from 'react'
+import { Component, type ErrorInfo, type ReactNode } from 'react'
+
+interface Props {
+  level?: 'app' | 'page'
+  onReset?: () => void
+  children?: ReactNode
+}
+interface State { error: unknown }
 
 /**
  * Tangkap error render React supaya satu komponen crash tidak bikin layar putih total.
@@ -11,17 +18,17 @@ import { Component } from 'react'
  *   - level: 'app' | 'page' (atur teks + tombol)
  *   - onReset: opsional, dipanggil saat klik "Coba lagi"
  */
-export default class ErrorBoundary extends Component {
-  constructor(props) {
+export default class ErrorBoundary extends Component<Props, State> {
+  constructor(props: Props) {
     super(props)
     this.state = { error: null }
   }
 
-  static getDerivedStateFromError(error) {
+  static getDerivedStateFromError(error: unknown): State {
     return { error }
   }
 
-  componentDidCatch(error, info) {
+  componentDidCatch(error: unknown, info: ErrorInfo) {
     // Log ke console (sumber utama diagnosa di desktop/web). Hindari kirim ke
     // server di sini - bisa memicu error berantai kalau backend juga bermasalah.
     console.error('[ErrorBoundary]', error, info?.componentStack)
@@ -60,7 +67,7 @@ export default class ErrorBoundary extends Component {
               className="mt-3 text-left text-[11px] overflow-auto rounded p-2"
               style={{ maxHeight: 200, background: 'var(--c-surface2)', color: 'var(--c-text2)' }}
             >
-              {String(error?.stack || error?.message || error)}
+              {String((error as Error)?.stack || (error as Error)?.message || error)}
             </pre>
           )}
 

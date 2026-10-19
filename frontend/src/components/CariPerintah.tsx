@@ -5,14 +5,22 @@
  * sana otomatis bisa dicari di sini dan hak aksesnya ikut dihormati
  * (canSeeNav). Jangan menulis daftar layar kedua di berkas ini.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, CornerDownLeft, LogOut } from 'lucide-react'
+import { Search, CornerDownLeft, LogOut, type LucideIcon } from 'lucide-react'
 import { ALL_NAV, canSeeNav } from '../config/nav'
 import { useAuth } from '../hooks/useAuth'
 
 /** Cocokkan kata kunci secara longgar: "pjl" cocok dengan "Penjualan". */
-function cocok(teks, cari) {
+export interface Perintah {
+  kunci: string
+  label: string
+  jalur: string
+  ikon?: LucideIcon
+  jalan: () => void
+}
+
+function cocok(teks: string, cari: string): boolean {
   const t = teks.toLowerCase()
   const c = cari.trim().toLowerCase()
   if (!c) return true
@@ -30,16 +38,16 @@ function cocok(teks, cari) {
  * `daftar` opsional: kalau diisi, perintahnya diambil dari situ (dipakai
  * Portal Industri yang punya tab sendiri, bukan menu aplikasi internal).
  */
-export default function CariPerintah({ daftar = null }) {
+export default function CariPerintah({ daftar = null }: { daftar?: Perintah[] | null }) {
   const [buka, setBuka] = useState(false)
   const [q, setQ] = useState('')
   const [pilih, setPilih] = useState(0)
-  const daftarRef = useRef(null)
+  const daftarRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { user, can, hasRole, logout } = useAuth()
 
   useEffect(() => {
-    const tekan = e => {
+    const tekan = (e: globalThis.KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setBuka(v => !v)
@@ -56,7 +64,7 @@ export default function CariPerintah({ daftar = null }) {
     }
   }, [])
 
-  const perintah = useMemo(() => {
+  const perintah = useMemo<Perintah[]>(() => {
     if (daftar) return daftar
     const layar = ALL_NAV
       .filter(it => canSeeNav(it, { user, can, hasRole }))
@@ -69,7 +77,7 @@ export default function CariPerintah({ daftar = null }) {
       }))
     // Pergantian tema sengaja tidak di sini: ikon tema di bilah atas memegang
     // state-nya sendiri, jadi mengubahnya dari sini membuat ikonnya tertinggal.
-    const lain = [
+    const lain: Perintah[] = [
       { kunci: 'keluar', label: 'Keluar', jalur: 'Akun', ikon: LogOut, jalan: logout },
     ]
     return [...layar, ...lain]
@@ -83,15 +91,15 @@ export default function CariPerintah({ daftar = null }) {
 
   // gulirkan baris terpilih ke dalam pandangan saat ditelusuri dengan panah
   useEffect(() => {
-    const el = daftarRef.current?.children?.[pilih]
+    const el = daftarRef.current?.children?.[pilih] as HTMLElement | undefined
     if (el?.scrollIntoView) el.scrollIntoView({ block: 'nearest' })
   }, [pilih])
 
   if (!buka) return null
 
-  const jalankan = p => { setBuka(false); setQ(''); p?.jalan?.() }
+  const jalankan = (p: Perintah | undefined) => { setBuka(false); setQ(''); p?.jalan?.() }
 
-  const tombol = e => {
+  const tombol = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { setBuka(false); return }
     if (e.key === 'ArrowDown') { e.preventDefault(); setPilih(i => Math.min(i + 1, hasil.length - 1)) }
     if (e.key === 'ArrowUp')   { e.preventDefault(); setPilih(i => Math.max(i - 1, 0)) }

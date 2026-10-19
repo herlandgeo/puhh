@@ -1,5 +1,5 @@
 /**
- * HistoryModal.jsx - Generic audit history modal
+ * HistoryModal.tsx - Generic audit history modal
  * Usage: <HistoryModal tabel="t_lhp_batang" recordId={id_kayu} label="ID K1" onClose={...} />
  */
 import { useEffect, useState } from 'react'
@@ -8,14 +8,24 @@ import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { Modal } from './Spinner'
 
-const AKSI_STYLE = {
+type Aksi = 'INSERT' | 'UPDATE' | 'DELETE'
+interface EntriRiwayat {
+  id: number | string
+  aksi: Aksi
+  waktu?: string
+  oleh?: string
+  perubahan?: { kolom: string; lama: unknown; baru: unknown }[]
+  data_lama?: Record<string, unknown> | string | null
+}
+
+const AKSI_STYLE: Record<Aksi, { label: string; bg: string; color: string; border: string }> = {
   INSERT: { label: 'Dibuat',     bg: '#dcfce7', color: '#15803d', border: '#86efac' },
   UPDATE: { label: 'Diperbarui', bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
   DELETE: { label: 'Dihapus',    bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
 }
 
 // nama kolom basis data → istilah yang dipakai sehari-hari di layar
-const LABEL_KOLOM = {
+const LABEL_KOLOM: Record<string, string> = {
   volume_m3: 'Volume (m³)', volume_jual: 'Volume jual (m³)', no_skshhk: 'No. SKSHHK',
   no_dkb: 'No. DKB', no_lhp: 'No. LHP', id_barcode: 'ID Barcode', no_pohon: 'No. pohon',
   kode_blok: 'Blok RKT', petak: 'Petak', kelompok_jenis: 'Kelompok jenis',
@@ -25,15 +35,15 @@ const LABEL_KOLOM = {
   kode_tpn: 'TPn', tujuan_skshhk: 'Tujuan SKSHHK', pihak_pertama: 'Pihak pertama',
   pihak_kedua: 'Pihak kedua', keterangan: 'Keterangan', jenis: 'Jenis kayu',
 }
-const labelKolom = k => LABEL_KOLOM[k] || String(k).replace(/_/g, ' ')
+const labelKolom = (k: string) => LABEL_KOLOM[k] || String(k).replace(/_/g, ' ')
 
-function fmtVal(v) {
+function fmtVal(v: unknown): string {
   if (v === null || v === undefined) return '-'
   if (typeof v === 'object') return JSON.stringify(v)
   return String(v)
 }
 
-function HistoryEntry({ log }) {
+function HistoryEntry({ log }: { log: EntriRiwayat }) {
   const [open, setOpen] = useState(false)
   const st = AKSI_STYLE[log.aksi] || AKSI_STYLE.UPDATE
 
@@ -96,8 +106,13 @@ function HistoryEntry({ log }) {
   )
 }
 
-export default function HistoryModal({ tabel, recordId, label, onClose }) {
-  const [logs, setLogs]       = useState([])
+export default function HistoryModal({ tabel, recordId, label, onClose }: {
+  tabel: string
+  recordId: string | number
+  label?: string
+  onClose: () => void
+}) {
+  const [logs, setLogs]       = useState<EntriRiwayat[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {

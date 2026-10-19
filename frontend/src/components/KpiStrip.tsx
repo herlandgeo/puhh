@@ -10,8 +10,25 @@
  * Item `false`/`null` diabaikan, jadi KPI bergantung hak akses cukup ditulis
  * `bisa && { … }`. `memuat` menampilkan strip kosong bergaris putus-putus.
  */
-export default function KpiStrip({ items = [], memuat = false, className = '' }) {
-  const dipakai = items.filter(Boolean)
+import type { ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
+
+export interface ItemKpi {
+  label: ReactNode
+  nilai?: ReactNode
+  sub?: ReactNode
+  warna?: string
+  ikon?: LucideIcon
+  aksi?: () => void
+  judul?: string
+}
+
+export default function KpiStrip({ items = [], memuat = false, className = '' }: {
+  items?: (ItemKpi | false | null | undefined)[]
+  memuat?: boolean
+  className?: string
+}) {
+  const dipakai = items.filter((it): it is ItemKpi => !!it)
   if (!dipakai.length) return null
   return (
     <div className={`kpi-sel ${memuat ? 'kpi-muat' : ''} ${className}`}>
@@ -38,7 +55,7 @@ export default function KpiStrip({ items = [], memuat = false, className = '' })
 }
 
 /** Satu sel KPI berdiri sendiri (dipakai Portal Industri di dalam `.kpi-sel`). */
-export function KpiSel({ label, nilai, sub, warna, ikon: Ikon }) {
+export function KpiSel({ label, nilai, sub, warna, ikon: Ikon }: Omit<ItemKpi, 'aksi' | 'judul'>) {
   return (
     <div>
       <div className="k">
