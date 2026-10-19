@@ -1,8 +1,9 @@
-use axum::{routing::get, Json, Router};
+use axum::{middleware, routing::get, Json, Router};
 use serde_json::json;
 use sipuhh_rs::{
     auth::{self, AppState, Limiter},
     config::Config,
+    guard::guard_industri,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::{net::SocketAddr, sync::Arc};
@@ -28,12 +29,14 @@ async fn main() {
             std::process::exit(1);
         });
 
-    let state = AppState { pool, cfg: Arc::new(cfg), limiter: Arc::new(Limiter::new()) };
+    let cfg = Arc::new(cfg);
+    let state = AppState { pool, cfg: cfg.clone(), limiter: Arc::new(Limiter::new()) };
 
     let app = Router::new()
         .route("/api/health", get(|| async { Json(json!({ "status": "ok", "engine": "rust" })) }))
         .merge(auth::router())
-        .with_state(state);
+        .with_state(state)
+        .layer(middleware::from_fn_with_state(cfg, guard_industri));
 
     // Port 5001 supaya tidak bentrok dengan Flask (5000) saat dijalankan berdampingan.
     let port: u16 = std::env::var("RS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5001);

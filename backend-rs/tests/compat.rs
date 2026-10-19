@@ -118,6 +118,14 @@ fn app(cfg: Config) -> Router {
         u.butuh_role("admin")?;
         Ok("ok".into())
     }
+    async fn ubah(u: AuthUser) -> Result<String, sipuhh_rs::guard::ApiError> {
+        u.butuh_edit()?;
+        Ok("ok".into())
+    }
+    async fn industri(u: AuthUser) -> Result<String, sipuhh_rs::guard::ApiError> {
+        u.butuh_industri()?;
+        Ok("ok".into())
+    }
     async fn segarkan(RefreshUser(c): RefreshUser) -> String {
         c.sub
     }
@@ -125,6 +133,8 @@ fn app(cfg: Config) -> Router {
         .route("/lindung", get(lindung))
         .route("/tulis", post(tulis))
         .route("/admin", get(khusus_admin))
+        .route("/ubah", post(ubah))
+        .route("/industri", get(industri))
         .route("/segarkan", post(segarkan))
         .with_state(TS { cfg: Arc::new(cfg) })
 }
@@ -266,4 +276,55 @@ async fn refresh_cookie_dipakai_rute_refresh_dengan_csrf() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(kirim(&a, req).await.0, StatusCode::OK);
+}
+
+fn bearer_role(cfg: &Config, role: &'static str) -> String {
+    let who = Identity { user_id: 5, username: "u", nama: "U", role };
+    let (tok, _) = issue(cfg, TokenKind::Access, &who, false);
+    format!("Bearer {tok}")
+}
+
+async fn status_dengan_role(path: &str, post_: bool, role: &'static str) -> (StatusCode, Value) {
+    let cfg = cfg_dari(&fixture());
+    let h = bearer_role(&cfg, role);
+    let a = app(cfg);
+    let b = if post_ { Request::post(path) } else { Request::get(path) };
+    kirim(&a, b.header(header::AUTHORIZATION, h).body(Body::empty()).unwrap()).await
+}
+
+#[tokio::test]
+async fn edit_required_admin_diblokir_operator_dan_superadmin_lolos() {
+    let (st, body) = status_dengan_role("/ubah", true, "admin").await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "Admin tidak diizinkan mengubah atau menghapus data");
+    assert_eq!(status_dengan_role("/ubah", true, "operator").await.0, StatusCode::OK);
+    assert_eq!(status_dengan_role("/ubah", true, "superadmin").await.0, StatusCode::OK);
+    let (st, body) = status_dengan_role("/ubah", true, "viewer").await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "Butuh minimal role operator");
+    assert_eq!(status_dengan_role("/ubah", true, "industri").await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn industri_required_hanya_industri_dan_superadmin() {
+    assert_eq!(status_dengan_role("/industri", false, "industri").await.0, StatusCode::OK);
+    assert_eq!(status_dengan_role("/industri", false, "superadmin").await.0, StatusCode::OK);
+    let (st, body) = status_dengan_role("/industri", false, "operator").await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "Khusus akun industri");
+}
+
+#[test]
+fn guard_global_industri_sama_dengan_flask() {
+    use sipuhh_rs::guard::industri_diblokir as blok;
+    assert!(blok("/api/lhp", Some("industri")));
+    assert!(blok("/api/penjualan/1", Some("industri")));
+    assert!(!blok("/api/industri/summary", Some("industri")));
+    assert!(!blok("/api/auth/me", Some("industri")));
+    assert!(!blok("/api/health", Some("industri")));
+    assert!(!blok("/api/version", Some("industri")));
+    assert!(!blok("/api/preview/x", Some("industri")));
+    assert!(!blok("/api/lhp", Some("operator")));
+    assert!(!blok("/api/lhp", None));
+    assert!(!blok("/assets/app.js", Some("industri")));
 }

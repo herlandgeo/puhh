@@ -1,4 +1,5 @@
-//! Padanan `@jwt_required()` / `@jwt_required(refresh=True)` + `role_required`.
+//! Padanan `@jwt_required()` / `@jwt_required(refresh=True)` + `role_required`,
+//! `edit_required`, `industri_required`, dan guard global `_guard_industri`.
 //!
 //! Urutan sama dengan Flask (`JWT_TOKEN_LOCATION = ["headers", "cookies"]`):
 //! header `Authorization: Bearer` dulu, baru cookie. Token dari cookie pada
@@ -7,7 +8,8 @@
 use crate::config::Config;
 use crate::jwt::{decode_token, Claims, JwtError, TokenKind};
 use axum::{
-    extract::{FromRef, FromRequestParts},
+    extract::{FromRef, FromRequestParts, Request, State},
+    middleware::Next,
     http::{header, request::Parts, Method, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -165,4 +167,57 @@ impl AuthUser {
         }
         Ok(())
     }
+}
+
+impl AuthUser {
+    /// Padanan `edit_required()`: admin diblokir, minimal operator.
+    pub fn butuh_edit(&self) -> Result<(), ApiError> {
+        let role = self.0.role.as_deref().unwrap_or("viewer");
+        let tolak = |msg: &str| ApiError {
+            status: StatusCode::FORBIDDEN,
+            body: json!({ "error": msg, "role_anda": role }),
+        };
+        if role == "admin" {
+            return Err(tolak("Admin tidak diizinkan mengubah atau menghapus data"));
+        }
+        if role_level(role) < role_level("operator") {
+            return Err(tolak("Butuh minimal role operator"));
+        }
+        Ok(())
+    }
+
+    /// Padanan `industri_required()`: hanya `industri` dan `superadmin`.
+    pub fn butuh_industri(&self) -> Result<(), ApiError> {
+        match self.0.role.as_deref().unwrap_or("") {
+            "industri" | "superadmin" => Ok(()),
+            _ => Err(ApiError::new(StatusCode::FORBIDDEN, "Khusus akun industri")),
+        }
+    }
+}
+
+/// `_INDUSTRI_ALLOWED` di `app.py`.
+const INDUSTRI_BOLEH: [&str; 5] =
+    ["/api/industri", "/api/auth", "/api/health", "/api/version", "/api/preview"];
+
+/// True bila akun `role` tidak boleh mengakses `path` (guard global industri).
+pub fn industri_diblokir(path: &str, role: Option<&str>) -> bool {
+    path.starts_with("/api/")
+        && !INDUSTRI_BOLEH.iter().any(|p| path.starts_with(p))
+        && role == Some("industri")
+}
+
+/// Middleware padanan `_guard_industri`. Token tak ada/invalid dilepas begitu saja,
+/// biar extractor `AuthUser` di rute yang menolaknya.
+pub async fn guard_industri(
+    State(cfg): State<Arc<Config>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let (parts, body) = req.into_parts();
+    let role = autentikasi(&parts, &cfg, TokenKind::Access).ok().and_then(|c| c.role);
+    if industri_diblokir(parts.uri.path(), role.as_deref()) {
+        return ApiError::new(StatusCode::FORBIDDEN, "Akses ditolak untuk akun industri")
+            .into_response();
+    }
+    next.run(Request::from_parts(parts, body)).await
 }
