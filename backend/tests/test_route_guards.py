@@ -28,6 +28,7 @@ DIKECUALIKAN = {
         "forget_device":   "melupakan perangkat sendiri",
         "setup_admin":     "hanya jalan saat belum ada satu pun pengguna aktif",
         "quick_login":     "menukar token perangkat dengan sesi; belum ada peran saat dipanggil",
+        "ping":            "tanda 'saya online' untuk akun sendiri; tak mengubah data usaha",
     },
     # POST dipakai hanya untuk mengirim daftar ID yang panjang; endpoint ini
     # membaca, tidak mengubah apa pun.

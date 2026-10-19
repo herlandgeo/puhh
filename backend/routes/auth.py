@@ -10,6 +10,8 @@ Endpoints:
   PUT  /api/auth/user/<id>       - edit user
   PUT  /api/auth/user/<id>/password - ganti password
   DELETE /api/auth/user/<id>    - nonaktifkan user
+  POST /api/auth/ping           - denyut 'saya online' (tiap ~60 dtk dari aplikasi)
+  GET  /api/auth/online         - daftar user yang sedang online (superadmin)
 """
 
 from flask import Blueprint, jsonify, request
@@ -252,6 +254,54 @@ def list_users():
         FROM m_user ORDER BY role, nama
     """)
     return jsonify(users)
+
+
+# ─────────────────────────────────────────────────────────
+# ONLINE - siapa yang sedang memakai aplikasi
+# Aplikasi mengirim denyut tiap ~60 detik; user dianggap online bila denyut
+# terakhirnya < BATAS_ONLINE_DETIK lalu. Kolom dibuat otomatis bila migrasi 0051
+# belum dijalankan (idempotent), supaya fitur ini tak merusak layar lain.
+# ─────────────────────────────────────────────────────────
+BATAS_ONLINE_DETIK = 180
+_kolom_online_siap = False
+
+
+def _pastikan_kolom_online():
+    global _kolom_online_siap
+    if _kolom_online_siap:
+        return
+    execute("ALTER TABLE m_user ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ")
+    execute("ALTER TABLE m_user ADD COLUMN IF NOT EXISTS last_halaman TEXT")
+    _kolom_online_siap = True
+
+
+@bp_auth.route("/ping", methods=["POST"])
+@jwt_required()
+def ping():
+    _pastikan_kolom_online()
+    d = request.get_json(silent=True) or {}
+    halaman = str(d.get("halaman") or "")[:120]
+    # Tulis hanya bila denyut sebelumnya > 25 detik lalu: tab ganda / denyut
+    # beruntun tidak menambah beban tulis ke basis data yang jauh.
+    execute("""UPDATE m_user SET last_seen = NOW(), last_halaman = %s
+               WHERE id = %s AND (last_seen IS NULL OR last_seen < NOW() - INTERVAL '25 seconds')""",
+            (halaman, int(get_jwt_identity())))
+    return jsonify({"ok": True})
+
+
+@bp_auth.route("/online", methods=["GET"])
+@jwt_required()
+@role_required("superadmin")
+def user_online():
+    _pastikan_kolom_online()
+    rows = query("""
+        SELECT id, username, nama, role, last_seen, last_halaman,
+               EXTRACT(EPOCH FROM (NOW() - last_seen))::int AS detik_lalu
+        FROM m_user
+        WHERE status = 'Aktif' AND last_seen > NOW() - make_interval(secs => %s)
+        ORDER BY last_seen DESC
+    """, (BATAS_ONLINE_DETIK,))
+    return jsonify({"batas_detik": BATAS_ONLINE_DETIK, "online": rows})
 
 
 @bp_auth.route("/user", methods=["POST"])

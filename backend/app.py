@@ -120,7 +120,9 @@ def _guard_industri():
 def _buang_singgahan(resp):
     """Jawaban tersimpan dibuang begitu ada perubahan data yang berhasil."""
     try:
-        if request.method != "GET" and resp.status_code < 400:
+        # denyut "saya online" bukan perubahan data: tak boleh membuang singgahan
+        if (request.method != "GET" and resp.status_code < 400
+                and request.path != "/api/auth/ping"):
             from utils.cache_ringan import tandai_berubah
             tandai_berubah()
     except Exception:

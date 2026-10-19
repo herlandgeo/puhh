@@ -6,6 +6,7 @@ import Layout               from './components/Layout'
 import LandingPage          from './pages/LandingPage'
 import LoginPage            from './pages/LoginPage'
 import Spinner              from './components/Spinner'
+import LayarMuat            from './components/LayarMuat'
 import { IS_MOBILE }        from './mobile/platform'
 
 // Halaman besar diunduh saat pertama kali dibuka, bukan sekaligus di awal.
@@ -73,9 +74,7 @@ function DbOfflineBanner() {
 function RolesRoute({ children, roles }: { children: ReactNode; roles: string[] }) {
   const { user, loading } = useAuth()
   if (loading) return (
-    <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
-      <Spinner size={36} />
-    </div>
+    <LayarMuat ringkas />
   )
   if (!user) return <Navigate to="/" replace />
   if (!roles.includes(user.role)) return (
@@ -94,9 +93,7 @@ function RolesRoute({ children, roles }: { children: ReactNode; roles: string[] 
 function ProtectedRoute({ children, minRole, perm }: { children: ReactNode; minRole?: string; perm?: string }) {
   const { user, loading, hasRole, can } = useAuth()
   if (loading) return (
-    <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
-      <Spinner size={36} />
-    </div>
+    <LayarMuat ringkas />
   )
   if (!user) return <Navigate to="/" replace />
   // `perm` (matrix m_role_permission) menang; `minRole` = fallback lama.
@@ -120,13 +117,11 @@ function AppRoutes() {
   const { user, loading } = useAuth()
 
   if (loading) return (
-    <div className="flex items-center justify-center" style={{ minHeight: '100vh', background: 'var(--c-bg)' }}>
-      <Spinner size={40} />
-    </div>
+    <LayarMuat />
   )
 
   return (
-    <Suspense fallback={<Spinner />}>
+    <Suspense fallback={<LayarMuat />}>
     <Routes>
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
@@ -186,7 +181,7 @@ export default function App() {
   // Android (build mobile) → shell lapangan mandiri (auth Bearer, offline-first).
   if (IS_MOBILE) return (
     <ConfirmProvider>
-      <Suspense fallback={<Spinner />}><MobileApp /></Suspense>
+      <Suspense fallback={<LayarMuat />}><MobileApp /></Suspense>
     </ConfirmProvider>
   )
   return (

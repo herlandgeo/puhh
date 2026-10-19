@@ -378,6 +378,12 @@ DB = Supabase remote (pooler). Backup via `pg_dump` **di dalam container** (pg_d
 
 Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri123`
 
+### User online (superadmin)
+Aplikasi mengirim denyut `POST /api/auth/ping` {halaman} tiap 60 dtk (`hooks/useAuth.tsx`, berhenti saat tab tersembunyi); server menulis `m_user.last_seen`/`last_halaman` paling cepat sekali per 25 dtk (migrasi 0051; kolom juga dibuat otomatis oleh `_pastikan_kolom_online`). `GET /api/auth/online` (**superadmin saja**) = user Aktif dengan denyut < 180 dtk; `UserPage` memolingnya tiap 30 dtk → kolom **Online** (titik hijau + layar yang dibuka) dan KPI "Online Sekarang". `/api/auth/ping` DIKECUALIKAN dari audit log (`_LEWATI`) dan dari pembuangan singgahan (`_buang_singgahan`) — jangan dihapus, kalau tidak audit log & singgahan terkena tiap menit per akun.
+
+### Pemuatan (loading) — satu bahasa visual
+`ld-*` di akhir `index.css`: `.ld-cincin` (cincin bergradien, dipakai `Spinner`), `.ld-bar` (batang mengalir di tepi atas), `LayarMuat`/`KartuMuat` (`components/LayarMuat.tsx`, fallback Suspense & cek sesi), `.ld-baris` (kerangka bergelombang; baris `memuat` `TabelAtribut`). Layar pertama sebelum React siap = blok `.boot` di `index.html`; splash desktop = `SPLASH_JS` di `src-tauri/src/lib.rs` — keduanya meniru gaya ini, ubah bersama. Judul jendela Tauri sengaja kosong.
+
 ### Portal Industri (`routes/industri.py`, `pages/IndustriPortal.tsx`)
 
 Akun role `industri` (mis. IUI PT. ITCI Kartika Utama) login & lihat **hanya** kayu yang masuk ke mereka (penjualan dengan pembeli industri). Endpoint `/api/industri/*`: `summary`, `penjualan` (paginated), `trend`, `skshhk/<no>/download` (DKB Excel). Semua `@industri_required()` + scope WHERE via `utils.industri.industri_where()` (parameterized LIKE keyword) — tak bisa di-bypass query param.

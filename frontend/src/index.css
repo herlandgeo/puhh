@@ -1050,3 +1050,43 @@ aside label { font-size: 11px; color: var(--c-text2); }
   .wd-kerja { padding: 0; overflow: visible; }
   .wd-kertas { box-shadow: none; padding: 0; max-width: none; zoom: 1 !important; transform: none !important; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   PEMUATAN (loading) — satu bahasa visual untuk semua keadaan menunggu:
+   layar pertama (index.html & splash Tauri meniru ini), layar penuh antar
+   halaman, kartu, dan baris tabel. Cincin berputar bergradien, batang tipis
+   mengalir di atas layar, dan kerangka (skeleton) bergelombang.
+   Hanya memakai token tema; tak ada warna baru.
+   ════════════════════════════════════════════════════════════════════════ */
+@keyframes ldPutar { to { transform: rotate(360deg); } }
+@keyframes ldAlir  { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+@keyframes ldMasuk { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes ldNafas { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+.ld-cincin { --s: 36px; --t: 3px; width: var(--s); height: var(--s); border-radius: 50%; flex: none;
+  background: conic-gradient(from 0deg, transparent 0 18%, var(--c-accent) 62%, var(--c-accent2) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--t)), #000 calc(100% - var(--t) + .5px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - var(--t)), #000 calc(100% - var(--t) + .5px));
+  animation: ldPutar .85s cubic-bezier(.55,.1,.45,.9) infinite; }
+.ld-bar { position: fixed; inset: 0 0 auto 0; height: 2px; overflow: hidden; z-index: 9999; pointer-events: none; }
+.ld-bar::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 30%;
+  background: linear-gradient(90deg, transparent, var(--c-accent2), var(--c-accent), transparent);
+  animation: ldAlir 1.15s ease-in-out infinite; }
+.ld-layar { display: flex; align-items: center; justify-content: center; min-height: 100vh; width: 100%;
+  background: radial-gradient(ellipse at 50% 38%, var(--c-surface) 0%, var(--c-bg) 70%); }
+.ld-layar.ld-ringkas { min-height: 60vh; background: transparent; }
+.ld-isi { display: flex; flex-direction: column; align-items: center; gap: 18px; animation: ldMasuk .35s ease-out both; }
+.ld-logo { width: 54px; height: 54px; object-fit: contain; filter: drop-shadow(0 6px 14px rgba(0,0,0,.18)); }
+.ld-teks { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--c-text3); animation: ldNafas 1.6s ease-in-out infinite; }
+
+/* Kartu / area yang sedang memuat: cincin + kerangka bergelombang */
+.ld-kartu { display: flex; flex-direction: column; gap: 10px; padding: 20px; border: 1px solid var(--c-border);
+  border-radius: 6px; background: var(--c-surface); }
+.ld-kartu .ld-judul { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--c-text2); margin-bottom: 4px; }
+.ld-baris { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--c-surface3) 25%, var(--c-border) 50%, var(--c-surface3) 75%);
+  background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.ld-baris:nth-child(2) { width: 92%; } .ld-baris:nth-child(3) { width: 78%; } .ld-baris:nth-child(4) { width: 85%; } .ld-baris:nth-child(5) { width: 60%; }
+.ta-kosong .ld-baris { display: inline-block; width: 140px; height: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  .ld-cincin { animation-duration: 2.4s; } .ld-bar::before, .ld-baris { animation: none; } .ld-isi { animation: none; }
+}

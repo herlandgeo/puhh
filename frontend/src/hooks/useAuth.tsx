@@ -51,6 +51,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { loadMe() }, [loadMe])
 
+  // Denyut "saya online": superadmin melihat siapa yang sedang memakai aplikasi
+  // (GET /auth/online). Berhenti saat tab tersembunyi; server membatasi tulis
+  // ke sekali per ~25 detik per akun.
+  useEffect(() => {
+    if (!user) return
+    const denyut = () => {
+      if (document.hidden) return
+      api.post('/auth/ping', { halaman: window.location.pathname }, { silent: true }).catch(() => {})
+    }
+    denyut()
+    const t = setInterval(denyut, 60_000)
+    document.addEventListener('visibilitychange', denyut)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', denyut) }
+  }, [user?.id])
+
   const login = async (username: string, password: string): Promise<HasilLogin> => {
     const { data } = await api.post('/auth/login', { username, password })
     saveToken(data.access_token)   // Bearer disimpan → auth tak rapuh pada cookie/CSRF

@@ -6,8 +6,7 @@ import { useState, useEffect } from 'react'
 import {
   Plus, Edit2, Trash2, Key, Search, RefreshCw,
   Users, Shield, ChevronDown, Check, Minus, Lock,
-  Activity, Clock, UserCheck, UserX, Eye, EyeOff, AlertCircle,
-} from 'lucide-react'
+  Activity, Clock, UserCheck, UserX, Eye, EyeOff, AlertCircle, Wifi } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
@@ -19,7 +18,8 @@ import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
-import type { AkunUser } from '../types/entities'
+import type { AkunUser, UserOnline } from '../types/entities'
+import { ALL_NAV } from '../config/nav'
 /* ─── Constants ──────────────────────────────────────────── */
 const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
 
@@ -483,6 +483,22 @@ export default function UserPage() {
   const [q, setQ]               = useState('')
   const [form, setForm]         = useState<(Partial<AkunUser> & { password?: string }) | null>(null)
   const [pwUser, setPwUser]     = useState<AkunUser | null>(null)
+  // Siapa yang sedang online (superadmin saja): diperbarui tiap 30 detik
+  const [online, setOnline]     = useState<Record<number, UserOnline>>({})
+  useEffect(() => {
+    if (!isSuper) return
+    const muat = () => api.get<{ online: UserOnline[] }>('/auth/online', { silent: true })
+      .then(r => setOnline(Object.fromEntries(r.data.online.map(u => [u.id, u]))))
+      .catch(() => {})
+    muat()
+    const t = setInterval(muat, 30_000)
+    return () => clearInterval(t)
+  }, [isSuper])
+  const namaLayar = (path?: string | null) => {
+    if (!path) return ''
+    const n = ALL_NAV.filter(i => path === i.to || path.startsWith(i.to + '/')).sort((a, b) => b.to.length - a.to.length)[0]
+    return n?.label || path
+  }
   const [filterStatus, setFilterStatus] = useState('semua')
   const [filterRole, setFilterRole]     = useState('')
   const [tab, setTab]           = useState('pengguna')
@@ -603,6 +619,15 @@ export default function UserPage() {
           style={r.status !== 'Aktif' ? { background:'#f1f5f9', color:'#475569', border:'1px solid #cbd5e1' } : {}}>
           {r.status}
         </span>) },
+    isSuper && { kunci: 'online', label: 'Online', lebar: 150, urut: false,
+      nilai: (r: AkunUser) => online[r.id] ? 'ya' : '',
+      render: (r: AkunUser) => online[r.id] ? (
+        <span className="flex items-center gap-1.5" title={`Denyut terakhir ${online[r.id].detik_lalu} dtk lalu`}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#16a34a', boxShadow: '0 0 0 3px rgba(22,163,74,.22)' }} />
+          <b style={{ color: '#16a34a', fontSize: 11.5 }}>Online</b>
+          <span style={{ color: 'var(--c-text3)', fontSize: 11 }}>{namaLayar(online[r.id].last_halaman)}</span>
+        </span>
+      ) : <span style={{ color: 'var(--c-text3)', fontSize: 11 }}>—</span> },
     { kunci: 'last_login', label: 'Login Terakhir', lebar: 130, format: (v: any) => timeAgo(v) },
     isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 90, urut: false, salin: false, nilai: () => '',
       render: (r: AkunUser) => (
@@ -619,6 +644,7 @@ export default function UserPage() {
     <div className="page-enter space-y-3">
       <KpiStrip items={[
         { label: 'User Aktif', ikon: Users, warna: '#16a34a', nilai: stats.aktif, sub: `dari ${stats.total} user` },
+        isSuper && { label: 'Online Sekarang', ikon: Wifi, warna: '#16a34a', nilai: Object.keys(online).length, sub: 'aktif dalam 3 menit' },
         { label: 'Nonaktif', nilai: stats.nonaktif },
         { label: 'Admin Aktif', warna: ROLE_CFG.admin.color, nilai: stats.byRole.find(b => b.role === 'admin')?.count || 0 },
         { label: 'Superadmin Aktif', warna: ROLE_CFG.superadmin.color, nilai: stats.byRole.find(b => b.role === 'superadmin')?.count || 0 },

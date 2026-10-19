@@ -3,7 +3,8 @@
  * permintaan, filter tanggal, dan kartu angka.
  */
 import { createContext, useContext, type ReactNode } from 'react'
-import { RefreshCw, Hammer, Boxes, Scissors, type LucideIcon } from 'lucide-react'
+import { Hammer, Boxes, Scissors, type LucideIcon } from 'lucide-react'
+import { KartuMuat } from '../../components/LayarMuat'
 import type { Rec } from '../../types/data'
 
 export interface Rentang { dari?: string; ke?: string }
@@ -104,10 +105,5 @@ export function Kpi({ label, value, icon: Icon, color, sub }: {
 }
 
 export function Loading() {
-  return (
-    <div className="card p-8 text-center">
-      <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
-      <div className="text-sm" style={{ color: 'var(--c-text2)' }}>Memuat…</div>
-    </div>
-  )
+  return <KartuMuat />
 }

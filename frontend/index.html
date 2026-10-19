@@ -29,7 +29,32 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <!-- Layar pertama: tampil seketika dari HTML, diganti React begitu siap. Gaya sama dengan LayarMuat. -->
+    <style>
+      .boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+            background:radial-gradient(ellipse at 50% 38%,#ffffff 0%,#eaeef3 70%);font-family:Poppins,system-ui,sans-serif}
+      [data-theme='dark'] .boot{background:radial-gradient(ellipse at 50% 38%,#161d27 0%,#0e131a 70%)}
+      .boot-isi{display:flex;flex-direction:column;align-items:center;gap:18px;animation:bootMasuk .4s ease-out both}
+      .boot img{width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.18))}
+      .boot-cincin{width:36px;height:36px;border-radius:50%;
+        background:conic-gradient(from 0deg,transparent 0 18%,#0a7566 62%,#2563eb 100%);
+        -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));
+                mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));
+        animation:bootPutar .85s cubic-bezier(.55,.1,.45,.9) infinite}
+      .boot-bar{position:fixed;inset:0 0 auto 0;height:2px;overflow:hidden}
+      .boot-bar::before{content:'';position:absolute;inset:0 auto 0 0;width:30%;
+        background:linear-gradient(90deg,transparent,#2563eb,#0a7566,transparent);animation:bootAlir 1.15s ease-in-out infinite}
+      .boot-teks{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8793a6}
+      @keyframes bootPutar{to{transform:rotate(360deg)}}
+      @keyframes bootAlir{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
+      @keyframes bootMasuk{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+    </style>
+    <div class="boot" role="status" aria-live="polite">
+      <div class="boot-bar"></div>
+      <div class="boot-isi"><img src="/puhh-logo.png" alt=""><div class="boot-cincin"></div><div class="boot-teks">Memuat</div></div>
+    </div>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

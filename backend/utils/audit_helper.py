@@ -54,7 +54,7 @@ def audit_log(tabel, record_id, aksi, data_lama, data_baru, user_id):
 
 # endpoint yang tidak perlu dicatat: tidak mengubah data bisnis atau terlalu sering
 _LEWATI = (
-    "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/quick-login",
+    "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/quick-login", "/api/auth/ping",
     "/api/preview", "/api/qr/generate-batch", "/api/pengukuran/cari-bulk",
     "/api/pengukuran/buku-ukur/lookup", "/api/penarikan/klaim/resolve",
     "/api/laporan/sipashut/lapor/resolve",

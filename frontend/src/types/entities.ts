@@ -350,3 +350,15 @@ export interface Petugas {
   jenis: 'pimpinan' | 'ganisph' | 'petugas'
   no_reg: string | null
 }
+
+/** GET /auth/online (superadmin): user dengan denyut < batas_detik */
+export interface UserOnline {
+  id: number
+  username: string
+  nama: string
+  role: RoleUser
+  last_seen: Teks
+  /** path layar yang sedang dibuka, mis. "/penjualan" */
+  last_halaman: string | null
+  detik_lalu: number
+}

@@ -89,7 +89,7 @@ function GrupKonteks() {
 }
 
 export default function IndustriPortal() {
-  const { user, logout } = useAuth()
+  const { logout } = useAuth()
   const navigate = useNavigate()
   // ?tab=dkds membuka tab tertentu (tautan langsung / pemeriksaan tampilan)
   const [tab, setTab] = useState(() => {
@@ -159,7 +159,7 @@ export default function IndustriPortal() {
       {/* Bar judul biru */}
       <header className="wd-judul">
         <img src="/puhh-logo.png" alt="" />
-        <span className="wd-nama">PUHH&amp;IN v.3 — Portal Industri · {user?.nama || 'IUI PT. ITCI Kartika Utama'}</span>
+        <span className="wd-nama">Portal Industri</span>
         <button type="button" onClick={logout} title="Keluar"><LogOut size={13} /> Keluar</button>
       </header>
 
