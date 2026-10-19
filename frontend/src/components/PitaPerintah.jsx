@@ -33,6 +33,8 @@ export function PitaProvider({ children }) {
 export function usePitaHalaman(grup, deps = []) {
   const { setGrup } = useContext(PitaCtx)
   useEffect(() => {
+    // `false` = halaman ini tertanam di halaman lain; pita milik induknya.
+    if (grup === false) return
     setGrup(grup || [])
     return () => setGrup([])
     // eslint-disable-next-line react-hooks/exhaustive-deps

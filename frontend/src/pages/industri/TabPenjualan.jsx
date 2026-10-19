@@ -4,7 +4,10 @@
 import { useState, useEffect } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { RefreshCw, Plus, Trash2, Save, ShoppingCart, X } from 'lucide-react'
+import { RefreshCw, Plus, Trash2, Save, ShoppingCart, X, Eye } from 'lucide-react'
+import TabelAtribut from '../../components/TabelAtribut'
+import KpiStrip from '../../components/KpiStrip'
+import { fmtTgl } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading } from './kerangka'
@@ -416,38 +419,31 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Tanggal</th><th>Jenis</th><th>No. Dok</th><th>Pembeli</th>
-              <th>Tujuan Bongkar</th>
-              <th className="num">Volume (m³)</th><th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr><td colSpan={7} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
-                <ShoppingCart size={32} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
-                Belum ada penjualan produk
-              </td></tr>
-            ) : rows.map(r => (
-              <tr key={r.id} onClick={() => buka(r.id)} style={{ cursor: 'pointer' }}
-                title="Klik untuk melihat rincian set ukuran">
-                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}</td>
-                <td className="text-xs">{JENIS_META[r.jenis_produksi]?.label || r.jenis_produksi}</td>
-                <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dokumen || '-'}</td>
-                <td className="text-xs">{r.pembeli || r.kode_pembeli || '-'}</td>
-                <td className="text-xs" title={r.alamat_bongkar || ''}>{r.tujuan_bongkar || '-'}</td>
-                <td className="num font-mono font-bold">{fmtV(r.volume_m3)}</td>
-                <td onClick={e => e.stopPropagation()}>
-                  <button className="btn btn-secondary btn-sm" disabled={del === r.id} onClick={() => hapus(r.id)}>
-                    {del === r.id ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <KpiStrip items={[
+          { label: 'Transaksi', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: fmtN(rows.length) },
+          { label: 'Volume Terjual', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.volume_m3) || 0), 0))} m³`, warna: '#dc2626' },
+        ]} />
+        <TabelAtribut
+          judul="Penjualan produk olahan" kunciBaris="id" kosong="Belum ada penjualan produk"
+          kolom={[
+    { kunci: 'tanggal', label: 'Tanggal', lebar: 95, format: v => v ? fmtTgl(v) : '' },
+    { kunci: 'jenis_produksi', label: 'Jenis', lebar: 110, format: v => JENIS_META[v]?.label || v },
+    { kunci: 'no_dokumen', label: 'No. Dok', lebar: 140 },
+    { kunci: 'pembeli', label: 'Pembeli', lebar: 200, nilai: r => r.pembeli || r.kode_pembeli || '' },
+    { kunci: 'tujuan_bongkar', label: 'Tujuan Bongkar', lebar: 180 },
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 105, num: true, nilai: r => Number(r.volume_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button className="ta-alat" onClick={() => buka(r.id)} title="Rincian set ukuran"><Eye size={12} /></button>
+          <button className="ta-alat" disabled={del === r.id} onClick={() => hapus(r.id)} title="Hapus" style={{ color: 'var(--c-danger)' }}>
+            {del === r.id ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+          </button>
+        </span>) },
+  ].filter(Boolean)}
+          baris={rows}
+          onKlikGanda={r => buka(r.id)}
+        />
       </div>
       {pg.total_pages > 1 && (
         <div className="flex items-center justify-center gap-2 p-3" style={{ borderTop: '1px solid var(--c-border)' }}>

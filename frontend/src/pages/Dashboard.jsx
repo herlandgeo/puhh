@@ -7,15 +7,17 @@ import {
 } from 'recharts'
 import {
   TreePine, ShoppingCart, Package, Scissors,
-  RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers, BarChart2
+  RefreshCw, FileSpreadsheet, FileText, Activity, MapPin, Layers
 } from 'lucide-react'
 import api from '../utils/api'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import TombolPratinjau from '../components/TombolPratinjau'
+import KpiStrip from '../components/KpiStrip'
+import ChipFilter from '../components/ChipFilter'
 
-import { fmtInt as fmt, fmtVol as fmtV, fmtTgl as fmtDt } from '../utils/fmt'
+import { fmtInt as fmt, fmtVol as fmtV } from '../utils/fmt'
 
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -34,9 +36,6 @@ export default function Dashboard() {
   // Filter dashboard - default kosong = total keseluruhan
   const [fTahun, setFTahun] = useState('')
   const [fBulan, setFBulan] = useState('')
-  // Kartu angka memakan satu layar penuh; grafik dan tabel didahulukan.
-  const [kpiTampil, setKpiTampil] = useState(false)
-
   const load = useCallback(async () => {
     setLoading(true)
     try {
@@ -81,8 +80,6 @@ export default function Dashboard() {
         { label: 'Tampilan',
           utama: { ikon: RefreshCw, teks: 'Muat\nulang', aksi: load },
           kecil: [
-            { ikon: BarChart2, teks: kpiTampil ? 'Sembunyikan angka' : 'Tampilkan angka',
-              aksi: () => setKpiTampil(v => !v) },
             { ikon: TreePine, teks: 'Stok kayu bulat', aksi: () => nav('/lhp') },
             { ikon: ShoppingCart, teks: 'Penjualan', aksi: () => nav('/penjualan') },
             { ikon: Scissors, teks: 'Bucking', aksi: () => nav('/bucking') },
@@ -103,13 +100,13 @@ export default function Dashboard() {
           kecil: [
             { ikon: FileText, teks: 'Laporan PDF', aksi: () => doDownload('pdf'), nonaktif: dl === 'pdf' },
           ] },
-      ], [dl, fTahun, fBulan, kpiTampil])
+      ], [dl, fTahun, fBulan])
 
   // Penyaring periode menetap di panel kiri; angka pokoknya ikut ditampilkan
   // supaya tetap terbaca saat tabel di kanan digulir.
   usePanelSamping(
     <>
-      <GrupPanel label="Periode">
+      <GrupPanel label="Periode" aktif={(fTahun ? 1 : 0) + (fBulan ? 1 : 0)}>
         <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Tahun</label>
         <select className="input" value={fTahun} onChange={e => setFTahun(e.target.value)}>
           <option value="">Semua tahun</option>
@@ -159,38 +156,29 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4">
-      {/* Judul ringkas: perintahnya ada di pita, penyaringnya di panel kiri */}
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display font-bold" style={{ color: 'var(--c-text)' }}>Dashboard</h1>
-          <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
-            Ringkasan operasional PUHH&amp;IN · {fmtDt(new Date())}
-            {filterActive && ` · ${fBulan ? BULAN_NAMES[+fBulan] + ' ' : ''}${fTahun || 'semua tahun'}`}
-          </div>
-        </div>
+      {/* Chip periode aktif + KPI utama (selalu terlihat) */}
+      <div className="card overflow-hidden">
+        <ChipFilter
+          chip={[
+            { label: 'Tahun', nilai: fTahun, hapus: () => setFTahun('') },
+            { label: 'Bulan', nilai: fBulan && BULAN_NAMES[+fBulan], hapus: () => setFBulan('') },
+          ]}
+          bersihkan={() => { setFTahun(''); setFBulan('') }} />
+        <KpiStrip items={[
+          { label: 'Stok Aktif', ikon: TreePine, warna: C.teal, nilai: `${fmtV(k.stok_volume)} m³`,
+            sub: `${fmt(k.stok_batang)} batang`, aksi: () => nav('/lhp') },
+          { label: 'LHP Total', ikon: Package, warna: C.blue, nilai: `${fmtV(k.lhp_total_volume)} m³`,
+            sub: `${fmt(k.lhp_total_batang)} batang · ${k.jumlah_lhp} LHP` },
+          { label: filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan] + ' ' : ''}${fTahun || ''}`.trim() : 'Penjualan Bulan Ini',
+            ikon: ShoppingCart, warna: C.amber, nilai: `${fmtV(p.bulan_volume)} m³`,
+            sub: `${fmt(p.bulan_batang)} batang · ${p.bulan_skshhk || 0} SKSHHK`, aksi: () => nav('/penjualan') },
+          { label: filterActive ? 'Penjualan (periode)' : 'Penjualan Keseluruhan',
+            ikon: Activity, warna: C.violet, nilai: `${fmtV(p.total_volume)} m³`,
+            sub: `${fmt(p.total_batang)} btg · ${p.total_skshhk || 0} SKSHHK · ${p.tahun_pembeli || 0} pembeli` },
+          { label: filterActive ? 'Bucking (periode)' : 'Stok Bucking', ikon: Scissors, warna: C.slate,
+            nilai: `${fmtV(k.bck_unsold_volume)} m³`, sub: `${fmt(k.bck_unsold_batang)} batang`, aksi: () => nav('/bucking') },
+        ]} />
       </div>
-
-
-
-      {/* Kartu angka: tampil atas permintaan lewat pita */}
-      {kpiTampil && (
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
-        <KpiCard icon={<TreePine size={18}/>} color={C.teal} label="Stok Aktif"
-          value={`${fmtV(k.stok_volume)} m³`} sub={`${fmt(k.stok_batang)} batang`} onClick={()=>nav('/lhp')}/>
-        <KpiCard icon={<Package size={18}/>} color={C.blue} label="LHP Total"
-          value={`${fmtV(k.lhp_total_volume)} m³`} sub={`${fmt(k.lhp_total_batang)} batang · ${k.jumlah_lhp} LHP`}/>
-        <KpiCard icon={<ShoppingCart size={18}/>} color={C.amber}
-          label={filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Penjualan Bulan Ini'}
-          value={`${fmtV(p.bulan_volume)} m³`} sub={`${fmt(p.bulan_batang)} batang · ${p.bulan_skshhk||0} SKSHHK`} onClick={()=>nav('/penjualan')}/>
-        <KpiCard icon={<Activity size={18}/>} color={C.violet}
-          label={filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Penjualan Keseluruhan'}
-          value={`${fmtV(p.total_volume)} m³`}
-          sub={`${fmt(p.total_batang)} batang · ${p.total_skshhk||0} SKSHHK · ${p.tahun_pembeli||0} pembeli`}/>
-        <KpiCard icon={<Scissors size={18}/>} color={C.slate}
-          label={filterActive ? `Bucking ${fBulan ? BULAN_NAMES[+fBulan]+' ' : ''}${fTahun||''}`.trim() : 'Stok Bucking Keseluruhan'}
-          value={`${fmtV(k.bck_unsold_volume)} m³`} sub={`${fmt(k.bck_unsold_batang)} batang`} onClick={()=>nav('/bucking')}/>
-      </div>
-      )}
 
       {/* Status LHP */}
       <div className="card p-4">
@@ -346,29 +334,6 @@ export default function Dashboard() {
   )
 }
 
-function KpiCard({ icon, color, label, value, sub, onClick }) {
-  const variant = (() => {
-    if (!color) return ''
-    const c = color.toLowerCase()
-    if (c.includes('1a6f') || c.includes('blue') || c.startsWith('#1a6') || c.startsWith('#3b8')) return 'kpi-blue'
-    if (c.includes('d97') || c.includes('f59') || c.includes('amber') || c.includes('warn')) return 'kpi-amber'
-    if (c.includes('dc26') || c.includes('ef44') || c.includes('danger') || c.includes('red')) return 'kpi-danger'
-    return ''
-  })()
-  return (
-    <div className={`kpi ${variant} ${onClick ? 'cursor-pointer' : ''}`}
-      onClick={onClick}>
-      <div className="flex items-center gap-2 mb-1.5">
-        <div className="flex items-center justify-center w-7 h-7 rounded-lg"
-          style={{ color, background: `${color}15` }}>{icon}</div>
-        <div className="text-[10px] uppercase tracking-wider font-bold" style={{ color:'var(--c-text3)' }}>{label}</div>
-      </div>
-      <div className="font-display font-bold text-2xl leading-tight" style={{ color }}>{value}</div>
-      <div className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>{sub}</div>
-    </div>
-  )
-}
-
 function StatusBar({ label, val, tot, color }) {
   const pct = tot > 0 ? (val/tot)*100 : 0
   return (
@@ -403,13 +368,13 @@ function LhcVsLhpCard({ data }) {
           </span>
         </div>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
-        <MiniStat label="Pohon (LHC)" value={fmt(t.lhc_pohon)} color={C.blue}/>
-        <MiniStat label="Batang (LHP)" value={fmt(t.lhp_batang)} color={C.teal}/>
-        <MiniStat label="Volume LHC" value={fmtV(t.lhc_volume) + ' m³'} color={C.blue}/>
-        <MiniStat label="Volume LHP" value={fmtV(t.lhp_volume) + ' m³'} color={C.teal}/>
-        <MiniStat label="Selisih" value={fmtV(selisih) + ' m³'} color={selisih > 0 ? C.red : C.teal}/>
-      </div>
+      <KpiStrip className="mb-3" items={[
+        { label: 'Pohon (LHC)', nilai: fmt(t.lhc_pohon), warna: C.blue },
+        { label: 'Batang (LHP)', nilai: fmt(t.lhp_batang), warna: C.teal },
+        { label: 'Volume LHC', nilai: fmtV(t.lhc_volume) + ' m³', warna: C.blue },
+        { label: 'Volume LHP', nilai: fmtV(t.lhp_volume) + ' m³', warna: C.teal },
+        { label: 'Selisih', nilai: fmtV(selisih) + ' m³', warna: selisih > 0 ? C.red : C.teal },
+      ]} />
       {rows.length === 0 ? (
         <div className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada LHC yang di-LHP-kan</div>
       ) : (
@@ -440,15 +405,6 @@ function LhcVsLhpCard({ data }) {
           </tbody>
         </table>
       )}
-    </div>
-  )
-}
-
-function MiniStat({ label, value, color }) {
-  return (
-    <div className="rounded p-2" style={{ background:'var(--c-surface2)' }}>
-      <div className="text-xs uppercase tracking-wider" style={{ color:'var(--c-text3)' }}>{label}</div>
-      <div className="font-display font-bold text-lg font-mono" style={{ color }}>{value}</div>
     </div>
   )
 }

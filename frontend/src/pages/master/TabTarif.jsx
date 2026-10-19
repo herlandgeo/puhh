@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Plus, Edit2, Trash2, RefreshCw, Download, Upload, Save, Info } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmt } from './shared'
@@ -177,42 +178,23 @@ export function TabTarif() {
         </FormCard>
       )}
 
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Jenis</th><th>Kelompok</th><th>Sortimen</th><th className="ctr">Tahun</th>
-                <th className="num">PSDH (Rp/m³)</th><th className="num">DR</th><th>Ket.</th>
-                {hasRole('admin') && <th className="ctr">Aksi</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={8} className="text-center py-6 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={8} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada tarif - klik “Tambah Tarif”.</td></tr>
-              ) : rows.map(r => (
-                <tr key={r.id}>
-                  <td className="text-sm font-medium">{r.nama_jenis}</td>
-                  <td className="text-xs">{r.kelompok}</td>
-                  <td><span className="badge">{SORTIMEN_LBL[r.sortimen] || r.sortimen}</span></td>
-                  <td className="ctr font-mono text-xs">{r.tahun_berlaku}</td>
-                  <td className="num font-mono">{fmt(r.psdh_rp)}</td>
-                  <td className="num font-mono">{fmt(r.dr_nilai, r.dr_mata_uang === 'USD' ? 2 : 0)} <span className="text-xs" style={{ color:'var(--c-text3)' }}>{r.dr_mata_uang}{r.dr_mata_uang === 'USD' && r.kurs_usd ? ` @${fmt(r.kurs_usd)}` : ''}</span></td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
-                  {hasRole('admin') && (
-                    <td className="ctr">
-                      <div className="flex gap-1 justify-center">
-                        <button onClick={() => setForm({ ...r, psdh_rp: r.psdh_rp ?? '', dr_nilai: r.dr_nilai ?? '', kurs_usd: r.kurs_usd ?? '' })} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button>
-                        <button onClick={() => handleDelete(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={12}/></button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div>
+        <div>
+          <TabelAtribut
+            judul="Tarif PSDH/DR" kunciBaris="id"
+            kolom={[
+    { kunci: 'nama_jenis', label: 'Jenis', lebar: 170 },
+    { kunci: 'kelompok', label: 'Kelompok', lebar: 90 },
+    { kunci: 'sortimen', label: 'Sortimen', lebar: 100, format: v => SORTIMEN_LBL[v] || v },
+    { kunci: 'tahun_berlaku', label: 'Tahun', lebar: 60, tengah: true },
+    { kunci: 'psdh_rp', label: 'PSDH (Rp/m³)', lebar: 110, num: true, format: v => fmt(v) },
+    { kunci: 'dr_nilai', label: 'DR', lebar: 150, num: true, render: r => <>{fmt(r.dr_nilai, r.dr_mata_uang === 'USD' ? 2 : 0)} <span style={{ color:'var(--c-text3)' }}>{r.dr_mata_uang}{r.dr_mata_uang === 'USD' && r.kurs_usd ? ` @${fmt(r.kurs_usd)}` : ''}</span></> },
+    { kunci: 'keterangan', label: 'Ket.', lebar: 180 },
+    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({ ...r, psdh_rp: r.psdh_rp ?? '', dr_nilai: r.dr_nilai ?? '', kurs_usd: r.kurs_usd ?? '' })} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>handleDelete(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
+  ].filter(Boolean)}
+            baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+          />
         </div>
       </div>
     </div>

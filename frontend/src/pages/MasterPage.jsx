@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Layers, TreePine, Building2, Users, Truck, FileText, Receipt, MapPin, CalendarDays } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { usePanelSamping, GrupPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
 import { TabBlok } from './master/TabBlok'
 import { TabRencanaOp } from './master/TabRencanaOp'
 import { TabBatasPetak } from './master/TabBatasPetak'
@@ -32,33 +34,35 @@ export default function MasterPage() {
   const { hasRole } = useAuth()
   const [tab, setTab] = useState('blok')
   const visibleTabs = TABS.filter(t => !t.minRole || hasRole(t.minRole))
+  const aktif = visibleTabs.find(t => t.id === tab)
+
+  // Daftar master tampil di panel kiri seperti katalog ArcGIS Pro.
+  usePanelSamping(
+    <GrupPanel label="Katalog master">
+      {visibleTabs.map(t => {
+        const pilih = tab === t.id
+        return (
+          <button key={t.id} onClick={() => setTab(t.id)}
+            style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '4px 6px', borderRadius: 4,
+                     fontSize: 12, textAlign: 'left', whiteSpace: 'nowrap',
+                     color: pilih ? 'var(--c-side-active-text)' : 'var(--c-text)',
+                     background: pilih ? 'var(--c-side-active)' : 'transparent', fontWeight: pilih ? 600 : 400 }}>
+            <t.icon size={13} style={{ color: 'var(--c-accent2)', flexShrink: 0 }} /> {t.label}
+          </button>
+        )
+      })}
+    </GrupPanel>,
+    [tab, visibleTabs.length])
+
+  useStatusHalaman(`Master data · ${aktif?.label || ''}`, [aktif])
+
   return (
-    <div className="page-enter space-y-4">
-      <div>
-        <h1 className="font-display font-bold text-2xl tracking-wide" style={{ color:'var(--c-text)' }}>MASTER DATA</h1>
-        <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Kelola data referensi sistem</p>
-      </div>
-      <div className="flex flex-col md:flex-row gap-4 items-start">
-        {/* Rail vertikal kiri */}
-        <div className="card p-2 w-full md:w-56 shrink-0 flex md:flex-col gap-0.5 overflow-x-auto md:overflow-visible md:sticky md:top-[74px]">
-          {visibleTabs.map(t => {
-            const active = tab === t.id
-            return (
-              <button key={t.id} onClick={() => setTab(t.id)}
-                className="flex items-center gap-2.5 rounded-lg text-sm font-medium transition-colors shrink-0"
-                style={{
-                  padding: '9px 12px', textAlign: 'left', whiteSpace: 'nowrap',
-                  color: active ? 'var(--c-side-active-text)' : 'var(--c-text2)',
-                  background: active ? 'var(--c-side-active)' : 'transparent',
-                  fontWeight: active ? 600 : 500,
-                }}
-                onMouseEnter={e => { if (!active) e.currentTarget.style.background = 'var(--c-side-hover)' }}
-                onMouseLeave={e => { if (!active) e.currentTarget.style.background = 'transparent' }}>
-                <t.icon size={15} style={{ flexShrink: 0 }} /> {t.label}
-              </button>
-            )
-          })}
-        </div>
+    <div className="page-enter space-y-3">
+      <div className="flex flex-col gap-3 items-start">
+        {/* Daftar master di layar sempit (panel kiri tersembunyi) */}
+        <select className="input md:hidden" value={tab} onChange={e => setTab(e.target.value)}>
+          {visibleTabs.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
 
         {/* Konten kanan */}
         <div className="flex-1 min-w-0 w-full">

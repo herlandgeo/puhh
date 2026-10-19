@@ -12,6 +12,11 @@ import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
+import KpiStrip from '../components/KpiStrip'
+import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
+import TabelAtribut from '../components/TabelAtribut'
 
 /* ─── Constants ──────────────────────────────────────────── */
 const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
@@ -540,85 +545,82 @@ export default function UserPage() {
     byRole:     ROLES.map(r => ({ role:r, count: rows.filter(u => u.role === r && u.status === 'Aktif').length })),
   }
 
+  usePitaHalaman([
+    { label: 'Tampilan',
+      render: (
+        <div style={{ display: 'flex', gap: 2 }}>
+          <TombolBesar ikon={Users} teks={'Daftar\npengguna'} aktif={tab === 'pengguna'} aksi={() => setTab('pengguna')} />
+          <TombolBesar ikon={Shield} teks={'Hak akses\n& role'} aktif={tab === 'hakakses'} aksi={() => setTab('hakakses')} />
+        </div>
+      ) },
+    tab === 'pengguna' && { label: 'Data',
+      utama: isSuper && !form && { ikon: Plus, teks: 'Tambah\nuser', aksi: () => setForm({}) },
+      kecil: [{ ikon: RefreshCw, teks: 'Muat ulang', aksi: load }] },
+  ], [tab, isSuper, form])
+
+  usePanelSamping(tab === 'pengguna' ? (
+    <>
+      <GrupPanel label="Pencarian">
+        <input className="input" placeholder="Username, nama, jabatan…" value={q} onChange={e => setQ(e.target.value)} />
+      </GrupPanel>
+      <GrupPanel label="Penyaring" aktif={(filterStatus !== 'semua' ? 1 : 0) + (filterRole ? 1 : 0)}>
+        <select className="input" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+          <option value="semua">Semua status</option>
+          <option value="aktif">Aktif</option>
+          <option value="nonaktif">Nonaktif</option>
+        </select>
+        <select className="input" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
+          <option value="">Semua role</option>
+          {ROLES.map(r => <option key={r} value={r}>{ROLE_CFG[r].label}</option>)}
+        </select>
+      </GrupPanel>
+      <GrupPanel label="Ringkasan">
+        <RingkasPanel label="Total user" nilai={stats.total} />
+        <RingkasPanel label="Aktif" nilai={stats.aktif} tebal />
+        <RingkasPanel label="Nonaktif" nilai={stats.nonaktif} />
+        {stats.byRole.map(b => <RingkasPanel key={b.role} label={`${ROLE_CFG[b.role].label} aktif`} nilai={b.count} />)}
+      </GrupPanel>
+    </>
+  ) : null, [tab, q, filterStatus, filterRole, rows])
+
+  useStatusHalaman(`${stats.aktif} user aktif dari ${stats.total}`, [stats.aktif, stats.total])
+
+  const kolom = [
+    { kunci: 'nama', label: 'Pengguna', lebar: 220,
+      render: r => (
+        <span className="flex items-center gap-2">
+          <Avatar name={r.nama} role={r.role} size={20}/>
+          <b>{r.nama}</b> <span className="font-mono" style={{ color:'var(--c-text3)' }}>@{r.username}</span>
+        </span>) },
+    { kunci: 'username', label: 'Username', lebar: 110 },
+    { kunci: 'jabatan', label: 'Jabatan', lebar: 170 },
+    { kunci: 'role', label: 'Role', lebar: 110, render: r => <RoleBadge role={r.role}/> },
+    { kunci: 'status', label: 'Status', lebar: 85,
+      render: r => (
+        <span className={`badge ${r.status === 'Aktif' ? 'badge-green' : ''}`}
+          style={r.status !== 'Aktif' ? { background:'#f1f5f9', color:'#475569', border:'1px solid #cbd5e1' } : {}}>
+          {r.status}
+        </span>) },
+    { kunci: 'last_login', label: 'Login Terakhir', lebar: 130, format: v => timeAgo(v) },
+    isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 90, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={() => setForm(r)} title="Edit user" className="ta-alat"><Edit2 size={12}/></button>
+          <button onClick={() => setPwUser(r)} title="Reset password" className="ta-alat" style={{ color:'#f59e0b' }}><Key size={12}/></button>
+          {r.status === 'Aktif' && r.id !== user?.id && (
+            <button onClick={() => handleDelete(r)} title="Nonaktifkan" className="ta-alat" style={{ color:'#ef4444' }}><Trash2 size={12}/></button>
+          )}
+        </span>) },
+  ].filter(Boolean)
+
   return (
-    <div className="page-enter space-y-5">
-      {/* ── Header ── */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold flex items-center gap-2" style={{ color:'var(--c-text)' }}>
-            <Users size={22}/> Manajemen User
-          </h1>
-          <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-            Kelola akses pengguna sistem PUHH · {stats.aktif} aktif dari {stats.total} user
-          </p>
-        </div>
-        {isSuper && tab === 'pengguna' && !form && (
-          <button onClick={() => setForm({})} className="btn btn-primary btn-sm">
-            <Plus size={13}/> Tambah User
-          </button>
-        )}
-      </div>
-
-      {/* ── Stats strip ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {/* Total aktif */}
-        <div className="card p-3 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{ background:'#dcfce7', color:'#16a34a' }}>
-            <UserCheck size={17}/>
-          </div>
-          <div>
-            <div className="font-display font-bold text-xl leading-none" style={{ color:'#16a34a' }}>{stats.aktif}</div>
-            <div className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Aktif</div>
-          </div>
-        </div>
-        {/* Nonaktif */}
-        <div className="card p-3 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{ background:'#f1f5f9', color:'#94a3b8' }}>
-            <UserX size={17}/>
-          </div>
-          <div>
-            <div className="font-display font-bold text-xl leading-none" style={{ color:'var(--c-text)' }}>{stats.nonaktif}</div>
-            <div className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Nonaktif</div>
-          </div>
-        </div>
-        {/* Role distribution */}
-        {[{r:'admin', label:'Admin'}, {r:'superadmin', label:'Superadmin'}].map(({ r, label }) => {
-          const cfg = ROLE_CFG[r]
-          const cnt = stats.byRole.find(b => b.role === r)?.count || 0
-          return (
-            <div key={r} className="card p-3 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{ background:cfg.bg, color:cfg.color }}>
-                <Shield size={17}/>
-              </div>
-              <div>
-                <div className="font-display font-bold text-xl leading-none" style={{ color:cfg.color }}>{cnt}</div>
-                <div className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>{label} Aktif</div>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* ── Tab nav ── */}
-      <div className="flex gap-1 border-b border-[var(--c-border)]">
-        {[
-          { id:'pengguna',  label:'Daftar Pengguna', icon: Users  },
-          { id:'hakakses',  label:'Hak Akses & Role', icon: Shield },
-        ].map(({ id, label, icon: Icon }) => (
-          <button key={id}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors
-              ${tab === id
-                ? 'border-[var(--c-accent)] text-[var(--c-accent)]'
-                : 'border-transparent text-[var(--c-text2)] hover:text-[var(--c-text)]'}`}
-            onClick={() => setTab(id)}>
-            <Icon size={14}/> {label}
-          </button>
-        ))}
-      </div>
-
+    <div className="page-enter space-y-3">
+      <KpiStrip items={[
+        { label: 'User Aktif', ikon: Users, warna: '#16a34a', nilai: stats.aktif, sub: `dari ${stats.total} user` },
+        { label: 'Nonaktif', nilai: stats.nonaktif },
+        { label: 'Admin Aktif', warna: ROLE_CFG.admin.color, nilai: stats.byRole.find(b => b.role === 'admin')?.count || 0 },
+        { label: 'Superadmin Aktif', warna: ROLE_CFG.superadmin.color, nilai: stats.byRole.find(b => b.role === 'superadmin')?.count || 0 },
+      ]} />
       {tab === 'hakakses' && <TabHakAkses />}
 
       {tab === 'pengguna' && (
@@ -627,121 +629,19 @@ export default function UserPage() {
           {form   && <UserForm initial={form.id ? form : null} isSuper={isSuper} onSave={handleSave} onClose={() => setForm(null)}/>}
           {pwUser && <PasswordForm user={pwUser} onClose={() => setPwUser(null)}/>}
 
-          {/* Filter bar */}
-          <div className="card p-3 flex flex-wrap items-center gap-2">
-            {/* Status filter */}
-            <div className="flex gap-1 rounded-lg overflow-hidden" style={{ border:'1px solid var(--c-border)' }}>
-              {['semua','aktif','nonaktif'].map(f => (
-                <button key={f} onClick={() => setFilterStatus(f)}
-                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                    filterStatus === f
-                      ? 'bg-[var(--c-accent)] text-white'
-                      : 'text-[var(--c-text2)] hover:text-[var(--c-text)]'
-                  }`}>
-                  {f.charAt(0).toUpperCase() + f.slice(1)}
-                </button>
-              ))}
-            </div>
-
-            {/* Role filter */}
-            <select className="input text-xs py-1.5 w-36" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
-              <option value="">Semua Role</option>
-              {ROLES.map(r => <option key={r} value={r}>{ROLE_CFG[r].label}</option>)}
-            </select>
-
-            {/* Search */}
-            <div className="flex-1 min-w-[180px] relative">
-              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color:'var(--c-text3)' }}/>
-              <input className="input pl-8 text-sm" placeholder="Cari username, nama, jabatan…"
-                value={q} onChange={e => setQ(e.target.value)} />
-            </div>
-
-            <button onClick={load} className="btn btn-secondary btn-sm" disabled={loading}>
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/> Muat
-            </button>
-
-            <span className="text-xs ml-auto" style={{ color:'var(--c-text3)' }}>
-              {filtered.length} dari {rows.length}
-            </span>
-          </div>
-
-          {/* User table */}
-          <div className="card overflow-hidden">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Pengguna</th>
-                  <th>Jabatan</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Login Terakhir</th>
-                  {isSuper && <th className="ctr">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr><td colSpan={6} className="text-center py-10 text-sm" style={{ color:'var(--c-text2)' }}>
-                    <RefreshCw size={16} className="animate-spin mx-auto mb-2"/>Memuat…
-                  </td></tr>
-                ) : filtered.length === 0 ? (
-                  <tr><td colSpan={6} className="text-center py-10 text-sm" style={{ color:'var(--c-text2)' }}>
-                    Tidak ada user ditemukan
-                  </td></tr>
-                ) : filtered.map(r => (
-                  <tr key={r.id} className={r.status === 'Nonaktif' ? 'opacity-50' : ''}>
-                    <td>
-                      <div className="flex items-center gap-2.5">
-                        <Avatar name={r.nama} role={r.role} size={34}/>
-                        <div>
-                          <div className="font-medium text-sm">{r.nama}</div>
-                          <div className="font-mono text-xs" style={{ color:'var(--c-text3)' }}>@{r.username}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.jabatan || '-'}</td>
-                    <td><RoleBadge role={r.role}/></td>
-                    <td>
-                      <span className={`badge text-xs ${r.status === 'Aktif' ? 'badge-green' : ''}`}
-                        style={r.status !== 'Aktif' ? { background:'#f1f5f9', color:'#475569', border:'1px solid #cbd5e1' } : {}}>
-                        {r.status}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-1.5 text-xs" style={{ color:'var(--c-text2)' }}>
-                        <Clock size={11}/>
-                        <span title={r.last_login ? new Date(r.last_login).toLocaleString('id-ID') : ''}>
-                          {timeAgo(r.last_login)}
-                        </span>
-                      </div>
-                    </td>
-                    {isSuper && (
-                      <td>
-                        <div className="flex gap-1 justify-center">
-                          <button onClick={() => setForm(r)} title="Edit user"
-                            className="p-1.5 rounded hover:bg-[var(--c-surface2)] transition-colors"
-                            style={{ color:'var(--c-accent)' }}>
-                            <Edit2 size={13}/>
-                          </button>
-                          <button onClick={() => setPwUser(r)} title="Reset password"
-                            className="p-1.5 rounded hover:bg-[var(--c-surface2)] transition-colors"
-                            style={{ color:'#f59e0b' }}>
-                            <Key size={13}/>
-                          </button>
-                          {r.status === 'Aktif' && r.id !== user?.id && (
-                            <button onClick={() => handleDelete(r)} title="Nonaktifkan"
-                              className="p-1.5 rounded hover:bg-[var(--c-surface2)] transition-colors"
-                              style={{ color:'#ef4444' }}>
-                              <Trash2 size={13}/>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TabelAtribut
+            chip={[
+              { label: 'Cari', nilai: q, hapus: () => setQ('') },
+              { label: 'Status', nilai: filterStatus !== 'semua' && filterStatus, hapus: () => setFilterStatus('semua') },
+              { label: 'Role', nilai: filterRole && ROLE_CFG[filterRole]?.label, hapus: () => setFilterRole('') },
+            ]} bersihkan={() => { setQ(''); setFilterStatus('semua'); setFilterRole('') }}
+           
+            judul="Pengguna"
+            kolom={kolom} baris={filtered} kunciBaris="id"
+            memuat={loading} kosong="Tidak ada user ditemukan"
+            gayaBaris={r => r.status === 'Nonaktif' ? { opacity: .5 } : undefined}
+            onKlikGanda={r => { if (isSuper) setForm(r) }}
+          />
         </>
       )}
     </div>

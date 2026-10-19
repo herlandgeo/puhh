@@ -3,13 +3,15 @@ import {
   Upload, Download, Search, Trash2, RefreshCw, FileText,
   TreePine, BarChart2, CheckCircle2, XCircle, ChevronLeft,
   ChevronRight, X, LayoutGrid, List, AlertCircle, TrendingUp,
-  Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers, MapPin, History
+  Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers, MapPin, History, Ruler
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { usePitaHalaman } from '../components/PitaPerintah'
+import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
 import TombolPratinjau from '../components/TombolPratinjau'
@@ -1620,6 +1622,8 @@ function StapelMeterPanel({ canEdit }) {
   )
 }
 
+const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
+
 export default function PengukuranPage() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
@@ -1685,106 +1689,162 @@ export default function PengukuranPage() {
         { ikon: BookOpen, teks: 'Buku ukur', aksi: () => setTab('buku_ukur') },
         { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel') },
       ] },
-    hasRole('operator') && { label: 'Tambah',
+    hasRole('operator') && { label: 'Data',
       utama: { ikon: Upload, teks: 'Unggah\npengukuran', aksi: () => setShowUpload(true) },
-    },
-  ], [tab, page, hasRole])
+      kecil: [
+        { ikon: Trash2, teks: showHapusPanel ? 'Tutup panel hapus' : 'Hapus data',
+          aksi: () => { setShowHapusPanel(p => !p); setTab('data') } },
+      ] },
+    { label: 'Cetak & Ekspor',
+      render: <TombolPratinjau target={() => `/api/pengukuran/export?${qsFilter(filters)}`}/> },
+  ], [tab, page, hasRole, showHapusPanel, filters])
 
   usePanelSamping(
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="Barcode, petak, kontraktor…"
+        <input className="input" placeholder="ID, jenis, petak, blok…"
           value={inputQ} onChange={e => setInputQ(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') setFilters(f => ({ ...f, q: inputQ })) }} />
+          onKeyDown={e => { if (e.key === 'Enter') { setFilters(f => ({ ...f, q: inputQ })); setPage(1) } }} />
+        <button className="btn btn-primary btn-sm" onClick={() => { setFilters(f => ({ ...f, q: inputQ })); setPage(1) }}>
+          <Search size={13}/> Cari
+        </button>
       </GrupPanel>
-      <GrupPanel label="Penyaring">
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Blok</label>
+      <GrupPanel label="Penyaring" aktif={[filters.blok, filters.kelompok, filters.kel_diam, filters.kontraktor, filters.tpn, filters.belum_buku_ukur, filters.belum_lhp].filter(Boolean).length}>
         <select className="input" value={filters.blok}
-          onChange={e => setFilters(f => ({ ...f, blok: e.target.value }))}>
-          <option value="">Semua blok</option>
+          onChange={e => { setFilters(f => ({ ...f, blok: e.target.value })); setPage(1) }}>
+          <option value="">Semua blok RKT</option>
           {(opts.blok || []).map(b => <option key={b} value={b}>{b}</option>)}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Kontraktor</label>
+        <select className="input" value={filters.kelompok}
+          onChange={e => { setFilters(f=>({...f,kelompok:e.target.value})); setPage(1) }}>
+          <option value="">Semua kelompok</option>
+          <option value="Meranti">Meranti</option>
+          <option value="RC">RC</option>
+        </select>
+        <select className="input" value={filters.kel_diam}
+          onChange={e => { setFilters(f=>({...f,kel_diam:e.target.value})); setPage(1) }}>
+          <option value="">Semua kelas diameter</option>
+          {KEL_DIAM_OPTS.map(k => <option key={k} value={k}>{k}</option>)}
+        </select>
         <select className="input" value={filters.kontraktor}
-          onChange={e => setFilters(f => ({ ...f, kontraktor: e.target.value }))}>
+          onChange={e => { setFilters(f => ({ ...f, kontraktor: e.target.value })); setPage(1) }}>
           <option value="">Semua kontraktor</option>
           {(opts.kontraktor || []).map(k => <option key={k} value={k}>{k}</option>)}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Tanggal</label>
+        <select className="input" value={filters.tpn}
+          title="TPn tempat kayu dikumpulkan (master TPn)"
+          onChange={e => { setFilters(f=>({...f,tpn:e.target.value})); setPage(1) }}>
+          <option value="">Semua TPn</option>
+          <option value="-">TPn belum diisi</option>
+          {(opts.tpn || []).map(t => (
+            <option key={t.kode_tpn} value={t.kode_tpn}>
+              {t.kode_tpn}{t.nama_tpn ? ` — ${t.nama_tpn}` : ''}
+            </option>
+          ))}
+        </select>
+        <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color:'var(--c-text2)' }}>
+          <input type="checkbox" checked={!!filters.belum_buku_ukur}
+            onChange={() => { setFilters(f=>({...f, belum_buku_ukur: f.belum_buku_ukur ? '' : '1'})); setPage(1) }}/>
+          Belum buku ukur
+        </label>
+        <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color:'var(--c-text2)' }}>
+          <input type="checkbox" checked={!!filters.belum_lhp}
+            onChange={() => { setFilters(f=>({...f, belum_lhp: f.belum_lhp ? '' : '1'})); setPage(1) }}/>
+          Belum LHP
+        </label>
+      </GrupPanel>
+      <GrupPanel label="Tanggal ukur" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
+        <select className="input" value={quickTahun}
+          onChange={e => { const t = e.target.value; setQuickTahun(t); setQuickBulan(''); applyQuickDate(t, '') }}>
+          <option value="">Semua tahun</option>
+          {(opts.tahun || []).map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select className="input" value={quickBulan} disabled={!quickTahun}
+          onChange={e => { const b = e.target.value; setQuickBulan(b); applyQuickDate(quickTahun, b) }}
+          style={{ opacity: quickTahun ? 1 : 0.45 }}>
+          <option value="">Semua bulan</option>
+          {BULAN_OPTS.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>atau rentang</label>
         <input type="date" className="input" value={filters.tgl_dari}
-          onChange={e => setFilters(f => ({ ...f, tgl_dari: e.target.value }))} />
+          onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_dari: e.target.value })); setPage(1) }} />
         <input type="date" className="input" value={filters.tgl_sampai}
-          onChange={e => setFilters(f => ({ ...f, tgl_sampai: e.target.value }))} />
+          onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_sampai: e.target.value })); setPage(1) }} />
+        <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
       </GrupPanel>
       <GrupPanel label="Ringkasan">
-        <RingkasPanel label="Baris tampil" nilai={fmt(total)} />
+        <RingkasPanel label="Baris" nilai={fmt(total)} tebal />
         <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
       </GrupPanel>
     </>,
-    [inputQ, filters, opts, total, page, pages])
+    [inputQ, filters, opts, total, page, pages, quickTahun, quickBulan])
 
   useStatusHalaman(`${fmt(total)} baris · halaman ${page} dari ${pages}`, [total, page, pages])
 
-  const applySearch = (e) => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
-  const resetFilter = () => {
+  function resetFilter() {
     setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
     setInputQ(''); setQuickTahun(''); setQuickBulan(''); setPage(1)
   }
-  const doDelete = async (id) => {
+  async function doDelete(id) {
     if (!await confirmDialog({ title: 'Hapus Data', message: 'Hapus data ini?', confirmText: 'Ya, Hapus' })) return
     await api.delete(`/pengukuran/${id}`)
     fetchData()
   }
 
   // querystring dari filter aktif - dipakai tombol unduh maupun pratinjau
-  const qsFilter = (f) => new URLSearchParams(
-    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
+  function qsFilter(f) {
+    return new URLSearchParams(
+      Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
+  }
 
+  const kolom = [
+    { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
+      render: r => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
+    { kunci: 'tanggal_pengukuran', label: 'Tgl Ukur', lebar: 90 },
+    { kunci: 'kode_blok', label: 'Blok RKT', lebar: 150 },
+    { kunci: 'petak', label: 'Petak', lebar: 70 },
+    { kunci: 'kode_tpn', label: 'TPn', lebar: 75,
+      render: r => r.kode_tpn ? <span className="badge badge-teal">{r.kode_tpn}</span> : '' },
+    { kunci: 'jenis', label: 'Jenis', lebar: 130 },
+    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => <BadgeKelompok val={r.kelompok_jenis}/> },
+    { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
+    { kunci: 'no_pohon', label: 'No Pohon', lebar: 75, num: true },
+    { kunci: 'panjang_m', label: 'Panjang', lebar: 70, num: true, format: fmtD },
+    { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 75, num: true, format: fmtD },
+    { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 70, num: true, format: fmtD },
+    { kunci: 'diameter_rata_cm', label: 'D.Rata', lebar: 70, num: true, format: fmtD },
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: r => Number(r.volume_m3) || 0,
+      format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'kelompok_diameter', label: 'Kel. Diameter', lebar: 100, render: r => <BadgeKelDiam val={r.kelompok_diameter}/> },
+    { kunci: 'gr', label: 'GR m³', lebar: 70, num: true, format: v => v != null ? fmtV(v) : '' },
+    { kunci: 'pct_gr', label: '% GR', lebar: 60, num: true, format: v => v != null ? fmtD(v) + '%' : '' },
+    { kunci: 'vol_gr', label: 'Vol GR', lebar: 75, num: true, nilai: r => r.vol_gr != null ? Number(r.vol_gr) : null,
+      format: v => v != null ? fmtV(v) : '', jumlah: true, labelJumlah: 'Vol GR' },
+    { kunci: 'keterangan', label: 'Ket.', lebar: 120 },
+    hasRole('operator') && { kunci: 'aksi', label: 'Aksi', lebar: 95, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={() => setRiwayatRow(r)} title="Riwayat perubahan" className="ta-alat"><History size={12}/></button>
+          <button onClick={() => setSetTpnRow(r)} title="Setel TPn" className="ta-alat"><MapPin size={12}/></button>
+          <button onClick={() => doDelete(r.id)} title="Hapus" className="ta-alat" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
+        </span>) },
+  ].filter(Boolean)
 
-  const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
+  const volHal = data.reduce((a, r) => a + (Number(r.volume_m3) || 0), 0)
 
   return (
-    <div className="page-enter space-y-5">
+    <div className="page-enter space-y-3">
+      <KpiStrip memuat={loading} items={[
+        { label: 'Total Pengukuran', ikon: Ruler, warna: 'var(--c-accent2)', nilai: fmt(total), sub: 'sesuai penyaring' },
+        { label: 'Volume (halaman ini)', nilai: `${fmtV(volHal)} m³`, sub: `${data.length} batang tampil` },
+        { label: 'Halaman', nilai: `${page} / ${pages}` },
+      ]} />
       {showUpload && (
         <UploadModal
           onClose={() => setShowUpload(false)}
           onSuccess={() => { setTab('rekap'); setPage(1); fetchData(1) }}
         />
       )}
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display font-bold text-2xl tracking-wide" style={{ color:'var(--c-text)' }}>
-            DATA PENGUKURAN
-          </h1>
-          <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-            LHC - Laporan Hasil Cruising · Upload CSV · Auto-generate kelompok
-          </p>
-        </div>
-        <div className="flex gap-2 flex-shrink-0">
-          <button onClick={() => fetchData()} className="btn btn-secondary btn-sm">
-            <RefreshCw size={13}/> Refresh
-          </button>
-          {hasRole('operator') && (
-            <>
-              <button
-                onClick={() => { setShowHapusPanel(p => !p); setTab('data') }}
-                className="btn btn-sm"
-                style={{
-                  background: showHapusPanel ? 'var(--c-danger)' : 'rgba(239,68,68,0.1)',
-                  color:      showHapusPanel ? '#fff' : 'var(--c-danger)',
-                  border:     '1px solid rgba(239,68,68,0.3)',
-                }}>
-                <Trash2 size={13}/> {showHapusPanel ? 'Tutup Panel Hapus' : 'Hapus Data'}
-              </button>
-              <button onClick={() => setShowUpload(true)} className="btn btn-primary btn-sm">
-                <Upload size={13}/> Upload
-              </button>
-            </>
-          )}
-        </div>
-      </div>
 
       {/* ── TAB REKAP ── */}
       {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} />}
@@ -1806,233 +1866,27 @@ export default function PengukuranPage() {
             />
           )}
 
-          {/* Filter */}
-          <div className="card p-4 space-y-3">
-            <form onSubmit={applySearch} className="flex flex-wrap gap-3">
-              <div className="flex-1 min-w-48 relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color:'var(--c-text3)' }}/>
-                <input className="input pl-9" placeholder="Cari ID, jenis, petak, blok…"
-                  value={inputQ} onChange={e => setInputQ(e.target.value)}/>
-              </div>
-              <select className="input w-auto" value={filters.blok}
-                onChange={e => { setFilters(f=>({...f,blok:e.target.value})); setPage(1) }}>
-                <option value="">Semua Blok RKT</option>
-                {opts.blok.map(b => (
-                  <option key={b} value={b}>{b}</option>
-                ))}
-              </select>
-              <select className="input w-auto" value={filters.kelompok}
-                onChange={e => { setFilters(f=>({...f,kelompok:e.target.value})); setPage(1) }}>
-                <option value="">Semua Kelompok</option>
-                <option value="Meranti">Meranti</option>
-                <option value="RC">RC</option>
-              </select>
-              <select className="input w-auto" value={filters.kel_diam}
-                onChange={e => { setFilters(f=>({...f,kel_diam:e.target.value})); setPage(1) }}>
-                <option value="">Semua Kel. Diameter</option>
-                {KEL_DIAM_OPTS.map(k => <option key={k} value={k}>{k}</option>)}
-              </select>
-              <select className="input w-auto max-w-[200px]" value={filters.kontraktor}
-                onChange={e => { setFilters(f=>({...f,kontraktor:e.target.value})); setPage(1) }}>
-                <option value="">Semua Kontraktor</option>
-                {opts.kontraktor.map(k => <option key={k} value={k}>{k}</option>)}
-              </select>
-              <select className="input w-auto max-w-[200px]" value={filters.tpn}
-                title="TPn tempat kayu dikumpulkan (master TPn)"
-                onChange={e => { setFilters(f=>({...f,tpn:e.target.value})); setPage(1) }}>
-                <option value="">Semua TPn</option>
-                <option value="-">TPn belum diisi</option>
-                {(opts.tpn || []).map(t => (
-                  <option key={t.kode_tpn} value={t.kode_tpn}>
-                    {t.kode_tpn}{t.nama_tpn ? ` — ${t.nama_tpn}` : ''}
-                  </option>
-                ))}
-              </select>
-              <select className="input w-auto" value={filters.per_page}
-                onChange={e => { setFilters(f=>({...f,per_page:+e.target.value})); setPage(1) }}>
-                {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
-              </select>
-              <button type="button"
-                className={`btn btn-sm ${filters.belum_buku_ukur ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => { setFilters(f=>({...f, belum_buku_ukur: f.belum_buku_ukur ? '' : '1'})); setPage(1) }}>
-                Belum Buku Ukur
-              </button>
-              <button type="button"
-                className={`btn btn-sm ${filters.belum_lhp ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => { setFilters(f=>({...f, belum_lhp: f.belum_lhp ? '' : '1'})); setPage(1) }}>
-                Belum LHP
-              </button>
-              <button type="submit" className="btn btn-primary btn-sm">Cari</button>
-              <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Reset</button>
-            </form>
-
-            {/* Filter Tanggal */}
-            <div className="flex flex-wrap items-center gap-3 pt-2" style={{ borderTop:'1px solid var(--c-border)' }}>
-              <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color:'var(--c-text2)' }}>
-                <Calendar size={13}/> Tanggal Ukur
-              </span>
-
-              {/* Quick: Tahun */}
-              <select className="input w-auto" value={quickTahun}
-                onChange={e => {
-                  const t = e.target.value
-                  setQuickTahun(t); setQuickBulan('')
-                  applyQuickDate(t, '')
-                }}>
-                <option value="">Semua Tahun</option>
-                {opts.tahun.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-
-              {/* Quick: Bulan - aktif hanya saat tahun dipilih */}
-              <select className="input w-auto" value={quickBulan}
-                disabled={!quickTahun}
-                onChange={e => {
-                  const b = e.target.value
-                  setQuickBulan(b)
-                  applyQuickDate(quickTahun, b)
-                }}
-                style={{ opacity: quickTahun ? 1 : 0.45 }}>
-                <option value="">Semua Bulan</option>
-                {BULAN_OPTS.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-
-              <span className="text-xs" style={{ color:'var(--c-text3)' }}>atau rentang:</span>
-
-              {/* Rentang bebas */}
-              <div className="flex items-center gap-2">
-                <input type="date" className="input w-auto" value={filters.tgl_dari}
-                  onChange={e => {
-                    setQuickTahun(''); setQuickBulan('')
-                    setFilters(f=>({...f, tgl_dari: e.target.value})); setPage(1)
-                  }}/>
-                <span className="text-xs" style={{ color:'var(--c-text3)' }}>s/d</span>
-                <input type="date" className="input w-auto" value={filters.tgl_sampai}
-                  onChange={e => {
-                    setQuickTahun(''); setQuickBulan('')
-                    setFilters(f=>({...f, tgl_sampai: e.target.value})); setPage(1)
-                  }}/>
-              </div>
-
-              {/* Badge aktif */}
-              {(filters.tgl_dari || filters.tgl_sampai) && (
-                <span className="badge badge-teal text-xs flex items-center gap-1">
-                  <Calendar size={10}/>
-                  {filters.tgl_dari || '…'} - {filters.tgl_sampai || '…'}
-                  <button className="ml-1 opacity-70 hover:opacity-100"
-                    onClick={() => { setFilters(f=>({...f,tgl_dari:'',tgl_sampai:''})); setQuickTahun(''); setQuickBulan(''); setPage(1) }}>
-                    <X size={10}/>
-                  </button>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Tabel */}
-          <div className="card overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3"
-              style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
-              <span className="text-xs font-semibold" style={{ color:'var(--c-text2)' }}>
-                {loading ? 'Memuat…' : `${fmt(total)} data`}
-              </span>
-              <div className="flex items-center gap-3">
-                <TombolPratinjau
-                  target={() => `/api/pengukuran/export?${qsFilter(filters)}`}/>
-                <span className="text-xs" style={{ color:'var(--c-text3)' }}>Hal {page}/{pages}</span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <th>ID Batang</th>
-                    <th>Tgl Ukur</th>
-                    <th>Blok RKT</th>
-                    <th>Petak</th>
-                    <th>TPn</th>
-                    <th>Jenis</th>
-                    <th>Kelompok</th>
-                    <th>ID Barcode</th>
-                    <th className="num">No Pohon</th>
-                    <th className="num">Panjang</th>
-                    <th className="num">D.Pangkal</th>
-                    <th className="num">D.Ujung</th>
-                    <th className="num">D.Rata</th>
-                    <th className="num">Volume m³</th>
-                    <th>Kel. Diameter</th>
-                    <th className="num">GR m³</th>
-                    <th className="num">% GR</th>
-                    <th className="num">Vol GR</th>
-                    <th>Ket.</th>
-                    {hasRole('operator') && <th className="ctr">Aksi</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
-                    <tr><td colSpan={hasRole('operator')?20:19} className="text-center py-12">
-                      <RefreshCw size={22} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                      <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat data…</div>
-                    </td></tr>
-                  ) : data.length === 0 ? (
-                    <tr><td colSpan={hasRole('operator')?20:19} className="text-center py-14">
-                      <TreePine size={36} className="mx-auto mb-3" style={{ color:'var(--c-text3)' }}/>
-                      <div className="font-semibold text-sm mb-1" style={{ color:'var(--c-text2)' }}>Belum ada data pengukuran</div>
-                      <div className="text-xs mb-4" style={{ color:'var(--c-text3)' }}>Upload file CSV untuk mulai menambah data</div>
-                      {hasRole('operator') && (
-                        <button onClick={()=>setShowUpload(true)} className="btn btn-primary btn-sm">
-                          <Upload size={13}/> Upload CSV Sekarang
-                        </button>
-                      )}
-                    </td></tr>
-                  ) : data.map(row => (
-                    <tr key={row.id}>
-                      <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{row.id_kayu}</td>
-                      <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_pengukuran || '-'}</td>
-                      <td className="text-xs" style={{ color:'var(--c-text2)' }}>
-                        {(row.kode_blok||'')}
-                      </td>
-                      <td className="font-mono">{row.petak}</td>
-                      <td className="text-xs">
-                        {row.kode_tpn
-                          ? <span className="badge badge-teal">{row.kode_tpn}</span>
-                          : <span style={{ color:'var(--c-text3)' }}>-</span>}
-                      </td>
-                      <td className="font-medium text-xs">{row.jenis}</td>
-                      <td><BadgeKelompok val={row.kelompok_jenis}/></td>
-                      <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_barcode||'-'}</td>
-                      <td className="num font-mono">{row.no_pohon}</td>
-                      <td className="num font-mono">{fmtD(row.panjang_m)}</td>
-                      <td className="num font-mono">{fmtD(row.diameter_pangkal_cm)}</td>
-                      <td className="num font-mono">{fmtD(row.diameter_ujung_cm)}</td>
-                      <td className="num font-mono font-bold">{fmtD(row.diameter_rata_cm)}</td>
-                      <td className="num font-mono">{fmtV(row.volume_m3)}</td>
-                      <td><BadgeKelDiam val={row.kelompok_diameter}/></td>
-                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.gr != null ? fmtV(row.gr) : '-'}</td>
-                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.pct_gr != null ? fmtD(row.pct_gr)+'%' : '-'}</td>
-                      <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.vol_gr != null ? fmtV(row.vol_gr) : '-'}</td>
-                      <td className="text-xs" style={{ color:'var(--c-text2)' }}>{row.keterangan||'-'}</td>
-                      {hasRole('operator') && (
-                        <td className="ctr">
-                          <div className="flex items-center justify-center gap-1">
-                            <button onClick={() => setRiwayatRow(row)} title="Riwayat perubahan"
-                              className="btn btn-secondary btn-sm px-2">
-                              <History size={12}/>
-                            </button>
-                            <button onClick={() => setSetTpnRow(row)} title="Setel TPn"
-                              className="btn btn-secondary btn-sm px-2">
-                              <MapPin size={12}/>
-                            </button>
-                            <button onClick={() => doDelete(row.id)} className="btn btn-danger btn-sm px-2">
-                              <Trash2 size={12}/>
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <TabelAtribut
+            chip={[
+              { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
+              { label: 'Blok', nilai: filters.blok, hapus: () => { setFilters(f => ({ ...f, blok: '' })); setPage(1) } },
+              { label: 'Kelompok', nilai: filters.kelompok, hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
+              { label: 'Kelas diameter', nilai: filters.kel_diam, hapus: () => { setFilters(f => ({ ...f, kel_diam: '' })); setPage(1) } },
+              { label: 'Kontraktor', nilai: filters.kontraktor, hapus: () => { setFilters(f => ({ ...f, kontraktor: '' })); setPage(1) } },
+              { label: 'TPn', nilai: filters.tpn === '-' ? 'belum diisi' : filters.tpn, hapus: () => { setFilters(f => ({ ...f, tpn: '' })); setPage(1) } },
+              { label: 'Belum buku ukur', nilai: filters.belum_buku_ukur && 'ya', hapus: () => { setFilters(f => ({ ...f, belum_buku_ukur: '' })); setPage(1) } },
+              { label: 'Belum LHP', nilai: filters.belum_lhp && 'ya', hapus: () => { setFilters(f => ({ ...f, belum_lhp: '' })); setPage(1) } },
+              { label: 'Tanggal ukur', nilai: (filters.tgl_dari || filters.tgl_sampai) && `${filters.tgl_dari || '…'} s/d ${filters.tgl_sampai || '…'}`,
+                hapus: () => { setFilters(f => ({ ...f, tgl_dari: '', tgl_sampai: '' })); setQuickTahun(''); setQuickBulan(''); setPage(1) } },
+            ]} bersihkan={resetFilter}
+           
+            judul="Data pengukuran"
+            kolom={kolom} baris={data} kunciBaris="id"
+            memuat={loading} kosong="Belum ada data pengukuran"
+            nomorAwal={(page - 1) * filters.per_page}
+            kaki={<Halaman hal={page} jumlahHal={pages} total={total} onHal={setPage}
+                    perHal={filters.per_page} onPerHal={n => { setFilters(f=>({...f,per_page:n})); setPage(1) }} />}
+          />
 
             {riwayatRow && (
               <HistoryModal tabel="t_lhc_pengukuran" recordId={riwayatRow.id}
@@ -2045,19 +1899,6 @@ export default function PengukuranPage() {
                 onSaved={() => { setSetTpnRow(null); fetchData(page) }}/>
             )}
 
-            {/* Pagination */}
-            {pages > 1 && (
-              <div className="flex items-center justify-center gap-2 p-4"
-                style={{ borderTop:'1px solid var(--c-border)' }}>
-                <button className="page-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={14}/></button>
-                {Array.from({length:Math.min(7,pages)},(_,i)=>{
-                  let p = pages<=7 ? i+1 : page<=4 ? i+1 : page>=pages-3 ? pages-6+i : page-3+i
-                  return <button key={p} className={`page-btn ${page===p?'active':''}`} onClick={()=>setPage(p)}>{p}</button>
-                })}
-                <button className="page-btn" disabled={page>=pages} onClick={()=>setPage(p=>p+1)}><ChevronRight size={14}/></button>
-              </div>
-            )}
-          </div>
         </>
       )}
     </div>

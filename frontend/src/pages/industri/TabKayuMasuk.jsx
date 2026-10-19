@@ -6,6 +6,9 @@ import { useState, useEffect } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, FileSpreadsheet, Download, RefreshCw, X, ArrowRightLeft, ClipboardCheck } from 'lucide-react'
+import TabelAtribut from '../../components/TabelAtribut'
+import KpiStrip from '../../components/KpiStrip'
+import { fmtTgl } from '../../utils/fmt'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, Loading } from './kerangka'
 import DaftarKayuDiterima from './DaftarKayuDiterima'
@@ -59,54 +62,32 @@ export default function TabKayuMasuk() {
         <span className="text-xs" style={{ color: 'var(--c-text3)' }}>Hal {pg.page}/{pg.total_pages}</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>No. SKSHHK</th><th>No. DKB</th><th>Tanggal</th>
-              <th className="num">Batang</th><th className="num">Volume (m³)</th>
-              <th>Lokasi TPK</th><th>Dokumen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr><td colSpan={7} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
-                <Package size={32} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
-                Belum ada kayu masuk
-              </td></tr>
-            ) : rows.map((r, i) => (
-              <tr key={i}>
-                <td className="font-mono font-bold text-xs" style={{ color: 'var(--c-accent)' }}>{r.no_skshhk}</td>
-                <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_dkb || '-'}</td>
-                <td className="text-xs">{r.tanggal_skshhk ? new Date(r.tanggal_skshhk).toLocaleDateString('id-ID') : '-'}</td>
-                <td className="num font-mono">{fmtN(r.batang)}</td>
-                <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
-                <td className="text-xs">
-                  {Object.entries(r.per_tpk || {}).map(([k, n]) => (
-                    <div key={k} style={{ whiteSpace: 'nowrap' }}>
-                      {namaTpk(daftar, k)} <span className="font-mono" style={{ color: 'var(--c-text3)' }}>· {n} btg</span>
-                    </div>
-                  ))}
-                </td>
-                <td className="flex gap-1">
-                  <button className="btn btn-secondary btn-sm" onClick={() => setPindahSk(r.no_skshhk)}
-                    title="Pindahkan seluruh batang SKSHHK ini ke TPK lain">
-                    <ArrowRightLeft size={13} />
-                  </button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setDaftarSk(r.no_skshhk)}
-                    title="Daftar Kayu Diterima dan Diperiksa (ITCI.FRM.IND.01.07.00)">
-                    <ClipboardCheck size={13} />
-                  </button>
-                  <button className="btn btn-secondary btn-sm" disabled={dl === r.no_skshhk}
-                    onClick={() => download(r.no_skshhk)}>
-                    {dl === r.no_skshhk
-                      ? <RefreshCw size={13} className="animate-spin" />
-                      : <><FileSpreadsheet size={13} /> <Download size={12} /></>}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <KpiStrip items={[
+          { label: 'SKSHHK', ikon: Package, warna: 'var(--c-accent2)', nilai: fmtN(rows.length), sub: 'dokumen masuk' },
+          { label: 'Batang', nilai: fmtN(rows.reduce((a, r) => a + (Number(r.batang) || 0), 0)) },
+          { label: 'Volume', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.volume) || 0), 0))} m³`, warna: '#2563eb' },
+        ]} />
+        <TabelAtribut
+          judul="Kayu masuk — per SKSHHK" kunciBaris="no_skshhk" kosong="Belum ada kayu masuk"
+          kolom={[
+    { kunci: 'no_skshhk', label: 'No. SKSHHK', lebar: 160, render: r => <b className="font-mono" style={{ color: 'var(--c-accent)' }}>{r.no_skshhk}</b> },
+    { kunci: 'no_dkb', label: 'No. DKB', lebar: 130 },
+    { kunci: 'tanggal_skshhk', label: 'Tanggal', lebar: 95, format: v => v ? fmtTgl(v) : '' },
+    { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
+    { kunci: 'volume', label: 'Volume (m³)', lebar: 105, num: true, nilai: r => Number(r.volume) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'per_tpk', label: 'Lokasi TPK', lebar: 230, nilai: r => Object.entries(r.per_tpk || {}).map(([k, n]) => `${namaTpk(daftar, k)} · ${n} btg`).join('; ') },
+    { kunci: 'dok', label: 'Dokumen', lebar: 120, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button className="ta-alat" onClick={() => setPindahSk(r.no_skshhk)} title="Pindahkan seluruh batang SKSHHK ini ke TPK lain"><ArrowRightLeft size={12} /></button>
+          <button className="ta-alat" onClick={() => setDaftarSk(r.no_skshhk)} title="Daftar Kayu Diterima dan Diperiksa (ITCI.FRM.IND.01.07.00)"><ClipboardCheck size={12} /></button>
+          <button className="ta-alat" disabled={dl === r.no_skshhk} onClick={() => download(r.no_skshhk)} title="Unduh DKB Excel">
+            {dl === r.no_skshhk ? <RefreshCw size={12} className="animate-spin" /> : <><FileSpreadsheet size={12} /><Download size={11} /></>}
+          </button>
+        </span>) },
+  ].filter(Boolean)}
+          baris={rows}
+        />
       </div>
       {pg.total_pages > 1 && (
         <div className="flex items-center justify-center gap-2 p-3" style={{ borderTop: '1px solid var(--c-border)' }}>
@@ -231,26 +212,20 @@ function RiwayatMutasiBahan({ refresh }) {
         Riwayat Pindah TPK
       </div>
       <div className="overflow-x-auto">
-        <table className="tbl">
-          <thead><tr>
-            <th>Tanggal</th><th>Dari</th><th>Ke</th>
-            <th className="num">Batang</th><th className="num">Volume (m³)</th>
-            <th>Keterangan</th><th>Oleh</th>
-          </tr></thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                <td className="text-xs">{r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}</td>
-                <td className="text-xs">{r.dari_nama || r.dari_tpk}</td>
-                <td className="text-xs font-semibold">{r.ke_nama || r.ke_tpk}</td>
-                <td className="num font-mono">{fmtN(r.batang)}</td>
-                <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
-                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
-                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.created_by || '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TabelAtribut
+          judul="Riwayat pindah TPK" kunciBaris={(r => `${r.tanggal}|${r.dari_tpk}|${r.ke_tpk}|${r.created_at || ''}|${r.volume}`)} kosong="Belum ada perpindahan"
+          kolom={[
+    { kunci: 'tanggal', label: 'Tanggal', lebar: 95, format: v => v ? fmtTgl(v) : '' },
+    { kunci: 'dari', label: 'Dari', lebar: 170, nilai: r => r.dari_nama || r.dari_tpk },
+    { kunci: 'ke', label: 'Ke', lebar: 170, nilai: r => r.ke_nama || r.ke_tpk },
+    { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
+    { kunci: 'volume', label: 'Volume (m³)', lebar: 105, num: true, nilai: r => Number(r.volume) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'keterangan', label: 'Keterangan', lebar: 180 },
+    { kunci: 'created_by', label: 'Oleh', lebar: 110 },
+  ].filter(Boolean)}
+          baris={rows}
+          tinggi={280}
+        />
       </div>
     </div>
   )

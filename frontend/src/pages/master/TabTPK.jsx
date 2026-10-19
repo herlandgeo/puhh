@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react'
 import { Plus, Edit2 } from 'lucide-react'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { FormCard, fmt } from './shared'
 
@@ -59,23 +60,20 @@ export function TabTPK() {
         </FormCard>
       )}
       <div className="card overflow-hidden">
-        <table className="tbl">
-          <thead><tr><th>Kode</th><th>Nama TPK</th><th>Jenis</th><th>Lokasi</th><th className="num">Kapasitas m³</th><th>Status</th>{hasRole('admin')&&<th className="ctr">Aksi</th>}</tr></thead>
-          <tbody>
-            {loading ? <tr><td colSpan={7} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-            : rows.map(r => (
-              <tr key={r.kode_tpk}>
-                <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.kode_tpk}</td>
-                <td className="font-medium text-sm">{r.nama_tpk}</td>
-                <td><span className="badge badge-blue text-xs">{r.jenis_tpk}</span></td>
-                <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi||'-'}</td>
-                <td className="num font-mono">{r.kapasitas_m3 ? fmt(r.kapasitas_m3) : '-'}</td>
-                <td>{r.status==='Aktif'?<span className="badge badge-teal text-xs">Aktif</span>:<span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}</td>
-                {hasRole('admin') && <td className="ctr"><button onClick={()=>setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TabelAtribut
+          judul="TPK" kunciBaris="kode_tpk"
+          kolom={[
+    { kunci: 'kode_tpk', label: 'Kode', lebar: 120, render: r => <b className="font-mono" style={{ color:'var(--c-accent)' }}>{r.kode_tpk}</b> },
+    { kunci: 'nama_tpk', label: 'Nama TPK', lebar: 200 },
+    { kunci: 'jenis_tpk', label: 'Jenis', lebar: 90 },
+    { kunci: 'lokasi', label: 'Lokasi', lebar: 200 },
+    { kunci: 'kapasitas_m3', label: 'Kapasitas m³', lebar: 100, num: true, format: v => v ? fmt(v) : '' },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
+  ].filter(Boolean)}
+          baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+        />
       </div>
     </div>
   )

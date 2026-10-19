@@ -27,6 +27,8 @@ export function PanelProvider({ children }) {
 export function usePanelSamping(node, deps = []) {
   const { setIsi } = useContext(PanelCtx)
   useEffect(() => {
+    // `false` = halaman ini tertanam di halaman lain; panel milik induknya.
+    if (node === false) return
     setIsi(() => node)
     return () => setIsi(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -43,7 +45,7 @@ export function useResetPanel() {
 }
 
 /** Satu kelompok isian di dalam panel, bisa dilipat. */
-export function GrupPanel({ label, anak, children, bawaanBuka = true }) {
+export function GrupPanel({ label, anak, children, bawaanBuka = true, aktif = 0 }) {
   const [buka, setBuka] = useState(bawaanBuka)
   return (
     <div>
@@ -52,6 +54,7 @@ export function GrupPanel({ label, anak, children, bawaanBuka = true }) {
                  fontSize: 11.5, fontWeight: 700, color: 'var(--c-text)',
                  background: 'transparent', marginBottom: 4 }}>
         {buka ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {label}
+        {aktif > 0 && <span className="pf-lencana" title="Penyaring aktif">{aktif}</span>}
       </button>
       {buka && (
         <div style={{ paddingLeft: 14, display: 'flex', flexDirection: 'column', gap: 5 }}>

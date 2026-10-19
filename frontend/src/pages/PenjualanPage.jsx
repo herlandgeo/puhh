@@ -13,11 +13,13 @@ import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import HistoryModal from '../components/HistoryModal'
+import KpiStrip from '../components/KpiStrip'
 import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import { useConfirm } from '../components/ConfirmModal'
+import TabelAtribut from '../components/TabelAtribut'
 
 // ── Format ──────────────────────────────────────────────
 import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/fmt'
@@ -1788,7 +1790,6 @@ export default function PenjualanPage() {
   const [inputQ,  setInputQ]          = useState('')
   const [tab,     setTab]             = useState('data')
   // KPI memakan ruang layar; tabel yang dikerjakan operator lebih dulu.
-  const [kpiTampil, setKpiTampil]     = useState(false)
   const [showEmailCfg, setShowEmailCfg] = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState(null)
@@ -1840,7 +1841,7 @@ export default function PenjualanPage() {
         </button>
       </GrupPanel>
 
-      <GrupPanel label="Periode">
+      <GrupPanel label="Periode" aktif={(filter.tgl_dari || filter.tgl_ke) ? 1 : 0}>
         <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari</label>
         <input type="date" className="input" value={filter.tgl_dari}
           onChange={e => setFilter(f => ({ ...f, tgl_dari: e.target.value }))} />
@@ -1849,7 +1850,7 @@ export default function PenjualanPage() {
           onChange={e => setFilter(f => ({ ...f, tgl_ke: e.target.value }))} />
       </GrupPanel>
 
-      <GrupPanel label="Pembeli & tujuan">
+      <GrupPanel label="Pembeli & tujuan" aktif={[filter.pembeli, filter.tujuan].filter(Boolean).length}>
         <select className="input" value={filter.pembeli}
           onChange={e => setFilter(f => ({ ...f, pembeli: e.target.value }))}>
           <option value="">Semua pembeli</option>
@@ -1891,8 +1892,6 @@ export default function PenjualanPage() {
         { ikon: BarChart2, teks: 'Rekapitulasi', aksi: () => setTab('rekap') },
         { ikon: FileSpreadsheet, teks: 'Rekap SKSHHK', aksi: () => setTab('rekap_skshhk') },
         { ikon: Layers, teks: 'Stapel meter', aksi: () => setTab('stapel_jual') },
-        { ikon: BarChart2, teks: kpiTampil ? 'Sembunyikan angka' : 'Tampilkan angka',
-          aksi: () => setKpiTampil(v => !v) },
       ] },
     hasRole('operator') && { label: 'Tambah',
       utama: { ikon: Plus, teks: 'Input\nSKSHHK', aksi: () => setModal('tambah') },
@@ -1917,7 +1916,7 @@ export default function PenjualanPage() {
       kecil: [
         { ikon: Settings, teks: 'Konfigurasi email', aksi: () => setShowEmailCfg(true) },
       ] },
-  ], [tab, pg.page, filter, stats, kpiTampil])
+  ], [tab, pg.page, filter, stats])
 
   // Angka yang sedang dilihat ditaruh di bar status bawah, supaya tidak perlu
   // dicari lagi di tengah tabel saat menggulir.
@@ -1925,6 +1924,33 @@ export default function PenjualanPage() {
     `${fmtN(pg.total)} baris · ${fmtV(stats?.summary?.total_volume)} m³ · ` +
     `${fmtN(stats?.summary?.total_skshhk)} SKSHHK`,
     [pg.total, stats])
+
+  const kolomJual = [
+    { kunci: 'id_kayu', label: 'ID Batang', lebar: 150,
+      nilai: r => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
+      render: r => (
+        <span className="font-mono font-bold" style={{color:'var(--c-accent)'}}>
+          {r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu}
+          {r.is_bucking && <span className="font-normal" style={{color:'var(--c-text3)'}}> ↳ {r.id_kayu}</span>}
+        </span>) },
+    { kunci: 'jenis', label: 'Jenis', lebar: 130 },
+    { kunci: 'no_skshhk', label: 'No. SKSHHK', lebar: 150 },
+    { kunci: 'no_dkb', label: 'No. DKB', lebar: 120 },
+    { kunci: 'tanggal_skshhk', label: 'Tanggal', lebar: 95, format: fmtTgl },
+    { kunci: 'pembeli', label: 'Pembeli', lebar: 200 },
+    { kunci: 'volume_jual', label: 'Volume (m³)', lebar: 105, num: true,
+      nilai: r => Number(r.volume_jual) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
+    { kunci: 'aksi', label: 'Aksi', lebar: 100, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
+          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
+          {hasRole('admin') && (
+            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'#dc2626'}}><Trash2 size={12}/></button>
+          )}
+        </span>) },
+  ]
 
   const handleBatal = async (id, id_kayu) => {
     const alasan = window.prompt(`Alasan batal transaksi ${id_kayu}?`)
@@ -1957,128 +1983,47 @@ export default function PenjualanPage() {
 
 
 
-      {/* Angka ringkas: ditampilkan atas permintaan lewat pita */}
-      {kpiTampil && (
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          { l:'Total Volume', v:fmtV(stats?.summary?.total_volume), sub:'m³ terjual', c:'var(--c-accent)', large:true },
-          { l:'Total Transaksi', v:fmtN(stats?.summary?.total_transaksi), sub:'batang / potongan', c:'var(--c-blue)' },
-          { l:'SKSHHK', v:fmtN(stats?.summary?.total_skshhk), sub:'dokumen', c:'#7c3aed' },
-          { l:'Pembeli Aktif', v:fmtN(stats?.summary?.total_pembeli), sub:'customer', c:'#d97706' },
-        ].map(({l,v,sub,c,large})=>(
-          <div key={l} className="card p-4">
-            <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{color:'var(--c-text2)'}}>{l}</div>
-            <div className="font-bold font-mono leading-tight"
-              style={{color:c,fontSize:large?'1.6rem':'1.3rem'}}>{v||'-'}</div>
-            <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>{sub}</div>
-          </div>
-        ))}
-      </div>
-      )}
+      <KpiStrip items={[
+        { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual' },
+        { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
+        { label: 'SKSHHK', warna: '#7c3aed', nilai: fmtN(stats?.summary?.total_skshhk), sub: 'dokumen' },
+        { label: 'Pembeli Aktif', warna: '#d97706', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'customer' },
+      ]} />
 
       {tab === 'rekap'        && <RekapPenjualan />}
       {tab === 'rekap_skshhk' && <RekapSKSHHK />}
       {tab === 'stapel_jual'  && <PenjualanStapelPanel canEdit={hasRole('operator')} />}
       {tab === 'data' && <>
 
-      {/* Tabel */}
-      <div className="card overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3"
-          style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
-          <span className="text-xs font-semibold" style={{color:'var(--c-text2)'}}>
-            {loading?'Memuat…':`${fmtN(pg.total)} transaksi`}
+      {/* Tabel atribut: pilih baris (Ctrl/Shift) → Σ volume di kaki tabel,
+          klik ganda → detail SKSHHK, Salin → tempel ke Excel/Word. */}
+      <TabelAtribut
+        chip={[
+          { label: 'Cari', nilai: filter.q, hapus: () => { setInputQ(''); setFilter(f => ({ ...f, q: '' })) } },
+          { label: 'Tanggal', nilai: (filter.tgl_dari || filter.tgl_ke) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_ke || '…'}`,
+            hapus: () => setFilter(f => ({ ...f, tgl_dari: '', tgl_ke: '' })) },
+          { label: 'Pembeli', nilai: filter.pembeli, hapus: () => setFilter(f => ({ ...f, pembeli: '' })) },
+          { label: 'Tujuan', nilai: filter.tujuan, hapus: () => setFilter(f => ({ ...f, tujuan: '' })) },
+        ]} bersihkan={() => { setInputQ(''); setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '', tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' }) }}
+       
+        judul={`Penjualan — hal ${pg.page}/${pg.total_pages || 1}`}
+        kolom={kolomJual} baris={rows} kunciBaris="id"
+        memuat={loading} kosong="Belum ada transaksi penjualan"
+        tinggi="calc(100vh - 330px)"
+        onKlikGanda={r => setModal({ skshhk: r.no_skshhk })}
+        kaki={
+          <span className="flex items-center gap-2">
+            <select className="input" style={{ width:'auto', padding:'1px 6px', fontSize:11 }}
+              value={perPage} onChange={e=>setPerPage(Number(e.target.value))}>
+              {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
+            </select>
+            <span>{fmtN(pg.total)} total</span>
+            <button className="ta-alat" disabled={pg.page<=1} onClick={()=>load(pg.page-1)} title="Halaman sebelumnya"><ChevronLeft size={14}/></button>
+            <span>Hal {pg.page}/{pg.total_pages || 1}</span>
+            <button className="ta-alat" disabled={pg.page>=pg.total_pages} onClick={()=>load(pg.page+1)} title="Halaman berikutnya"><ChevronRight size={14}/></button>
           </span>
-          <div className="flex items-center gap-3">
-
-            <span className="text-xs" style={{color:'var(--c-text3)'}}>Hal {pg.page}/{pg.total_pages}</span>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>ID Batang</th>
-                <th>Jenis</th>
-                <th>No. SKSHHK</th>
-                <th>No. DKB</th>
-                <th>Tanggal</th>
-                <th>Pembeli</th>
-                <th className="num" style={{color:'var(--c-accent)'}}>Volume M3</th>
-                <th>Blok</th>
-                <th className="ctr">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={9} className="text-center py-12">
-                  <RefreshCw size={22} className="animate-spin mx-auto mb-2" style={{color:'var(--c-text3)'}}/>
-                  <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat…</div>
-                </td></tr>
-              ) : rows.length===0 ? (
-                <tr><td colSpan={9} className="text-center py-14">
-                  <ShoppingCart size={36} className="mx-auto mb-3" style={{color:'var(--c-text3)'}}/>
-                  <div className="font-semibold text-sm" style={{color:'var(--c-text2)'}}>Belum ada transaksi penjualan</div>
-                </td></tr>
-              ) : rows.map(r=>(
-                <tr key={r.id}>
-                  <td className="font-mono font-bold text-xs" style={{color:'var(--c-accent)'}}>
-                    {r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu}
-                    {r.is_bucking && (
-                      <div className="text-xs font-normal mt-0.5" style={{color:'var(--c-text3)'}}>
-                        ↳ <span className="font-mono" style={{color:'var(--c-text2)'}}>{r.id_kayu}</span>
-                      </div>
-                    )}
-                  </td>
-                  <td className="text-sm font-medium">{r.jenis||'-'}</td>
-                  <td className="font-mono text-xs">{r.no_skshhk}</td>
-                  <td className="font-mono text-xs" style={{color:'var(--c-text2)'}}>{r.no_dkb||'-'}</td>
-                  <td className="text-xs">{fmtTgl(r.tanggal_skshhk)}</td>
-                  <td className="text-sm max-w-40 truncate">{r.pembeli}</td>
-                  <td className="num">
-                    <div className="font-bold font-mono" style={{color:'var(--c-accent)'}}>{fmtV(r.volume_jual)}</div>
-                    <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
-                  </td>
-                  <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>
-                    {(r.kode_blok||'')}
-                  </td>
-                  <td className="ctr">
-                    <div className="flex gap-1 justify-center">
-                      <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="btn btn-secondary btn-sm px-2" title="Detail">
-                        <Eye size={12}/>
-                      </button>
-                      <button onClick={() => { setHistoryRec(r); setShowHistory(true) }}
-                        className="btn btn-secondary btn-sm px-2" title="Riwayat">
-                        <History size={12}/>
-                      </button>
-                      {hasRole('admin') && (
-                        <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="btn btn-danger btn-sm px-2" title="Batal">
-                          <Trash2 size={12}/>
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {/* Pagination */}
-        <div className="flex items-center justify-center gap-2 p-4 flex-wrap" style={{borderTop:'1px solid var(--c-border)'}}>
-          <select className="input" style={{ width:'auto', padding:'4px 8px' }}
-            value={perPage} onChange={e=>setPerPage(Number(e.target.value))}>
-            {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
-          </select>
-          <span className="text-xs" style={{ color:'var(--c-text2)' }}>{pg.total} total</span>
-          {pg.total_pages>1 && <>
-            <button className="page-btn" disabled={pg.page<=1} onClick={()=>load(pg.page-1)}><ChevronLeft size={14}/></button>
-            {Array.from({length:Math.min(7,pg.total_pages)},(_,i)=>{
-              let p=pg.total_pages<=7?i+1:pg.page<=4?i+1:pg.page>=pg.total_pages-3?pg.total_pages-6+i:pg.page-3+i
-              return <button key={p} className={`page-btn ${pg.page===p?'active':''}`} onClick={()=>load(p)}>{p}</button>
-            })}
-            <button className="page-btn" disabled={pg.page>=pg.total_pages} onClick={()=>load(pg.page+1)}><ChevronRight size={14}/></button>
-          </>}
-        </div>
-      </div>
+        }
+      />
 
     </> }
       {showHistory && historyRec && (

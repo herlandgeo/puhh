@@ -6,7 +6,10 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
-import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, Upload } from 'lucide-react'
+import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, Upload, Eye } from 'lucide-react'
+import TabelAtribut from '../../components/TabelAtribut'
+import KpiStrip from '../../components/KpiStrip'
+import { fmtTgl } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading } from './kerangka'
@@ -453,65 +456,41 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang })
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Tanggal</th>
-              <th>Lokasi TPK</th>
-              <th className="num">Batang</th>
-              <th className="num">Bahan Baku (m³)</th>
-              <th className="num">Set Ukuran</th>
-              <th className="num">Vol Olahan (m³)</th>
-              {!isGerg && <th className="num">Berat (ton)</th>}
-              <th className="num">Rendemen</th>
-              <th>Keterangan</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr><td colSpan={10} className="text-center py-10" style={{ color: 'var(--c-text2)' }}>
-                <m.icon size={32} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
-                Belum ada produksi {m.label}
-              </td></tr>
-            ) : rows.map(r => (
-              <tr key={r.id} className="cursor-pointer" onClick={() => lihat(r.id)}>
-                <td className="text-xs">
-                  {r.tanggal ? new Date(r.tanggal).toLocaleDateString('id-ID') : '-'}
-                  {/* catatan stok awal, bukan kegiatan produksi */}
-                  {r.saldo_awal && (
-                    <span className="badge text-xs ml-1.5"
-                      style={{ background: '#e0f2fe', color: '#0369a1', border: '1px solid #7dd3fc' }}
-                      title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">
-                      Saldo Awal
-                    </span>
-                  )}
-                </td>
-                <td className="text-xs">
-                  <span className="badge text-xs" style={r.kode_tpk === 'TPKO-KM1'
-                    ? { background: '#ede9fe', color: '#6d28d9', border: '1px solid #c4b5fd' }
-                    : { background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7' }}>
-                    {namaTpk(daftar, r.kode_tpk)}
-                  </span>
-                </td>
-                <td className="num font-mono">{fmtN(r.batang)}</td>
-                <td className="num font-mono">{fmtV(r.bahan_baku_m3)}</td>
-                <td className="num font-mono">{fmtN(r.hasil_count)}</td>
-                <td className="num font-mono font-bold">{fmtV(r.volume_olahan_m3)}</td>
-                {!isGerg && <td className="num font-mono">{r.berat_ton ? fmtT(r.berat_ton) : '-'}</td>}
-                <td className="num font-mono" style={{ color: r.rendemen != null && r.rendemen <= 100 ? '#0d9488' : '#dc2626' }}>
-                  {r.rendemen != null ? `${fmtT(r.rendemen)}%` : '-'}
-                </td>
-                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
-                <td onClick={e => e.stopPropagation()}>
-                  <button className="btn btn-secondary btn-sm" disabled={del === r.id} onClick={() => hapus(r.id)}>
-                    {del === r.id ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <KpiStrip items={[
+          { label: `Produksi ${m.label}`, ikon: m.icon, warna: m.color, nilai: fmtN(rows.length), sub: 'kegiatan' },
+          { label: 'Bahan Baku', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
+          { label: 'Vol Olahan', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.volume_olahan_m3) || 0), 0))} m³`, warna: '#0d9488' },
+        ]} />
+        <TabelAtribut
+          judul={`Produksi ${m.label}`} kunciBaris="id" kosong={`Belum ada produksi ${m.label}`}
+          kolom={[
+    { kunci: 'tanggal', label: 'Tanggal', lebar: 150, nilai: r => r.tanggal,
+      render: r => <>{r.tanggal ? fmtTgl(r.tanggal) : ''}{r.saldo_awal && (
+        <span className="badge ml-1.5" style={{ background: '#e0f2fe', color: '#0369a1', border: '1px solid #7dd3fc' }}
+          title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">Saldo Awal</span>)}</> },
+    { kunci: 'kode_tpk', label: 'Lokasi TPK', lebar: 150, nilai: r => namaTpk(daftar, r.kode_tpk),
+      render: r => <span className="badge" style={r.kode_tpk === 'TPKO-KM1'
+        ? { background: '#ede9fe', color: '#6d28d9', border: '1px solid #c4b5fd' }
+        : { background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7' }}>{namaTpk(daftar, r.kode_tpk)}</span> },
+    { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
+    { kunci: 'bahan_baku_m3', label: 'Bahan Baku (m³)', lebar: 115, num: true, nilai: r => Number(r.bahan_baku_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Bahan baku' },
+    { kunci: 'hasil_count', label: 'Set Ukuran', lebar: 80, num: true, format: v => fmtN(v) },
+    { kunci: 'volume_olahan_m3', label: 'Vol Olahan (m³)', lebar: 115, num: true, nilai: r => Number(r.volume_olahan_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Olahan' },
+    !isGerg && { kunci: 'berat_ton', label: 'Berat (ton)', lebar: 90, num: true, format: v => v ? fmtT(v) : '' },
+    { kunci: 'rendemen', label: 'Rendemen', lebar: 85, num: true, render: r => <span style={{ color: r.rendemen != null && r.rendemen <= 100 ? '#0d9488' : '#dc2626' }}>{r.rendemen != null ? `${fmtT(r.rendemen)}%` : ''}</span> },
+    { kunci: 'keterangan', label: 'Keterangan', lebar: 170 },
+    { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button className="ta-alat" onClick={() => lihat(r.id)} title="Rincian bahan & hasil"><Eye size={12} /></button>
+          <button className="ta-alat" disabled={del === r.id} onClick={() => hapus(r.id)} title="Hapus" style={{ color: 'var(--c-danger)' }}>
+            {del === r.id ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+          </button>
+        </span>) },
+  ].filter(Boolean)}
+          baris={rows}
+          onKlikGanda={r => lihat(r.id)}
+        />
       </div>
       {pg.total_pages > 1 && (
         <div className="flex items-center justify-center gap-2 p-3" style={{ borderTop: '1px solid var(--c-border)' }}>

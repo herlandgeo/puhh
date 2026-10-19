@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
+import { useStatusHalaman } from '../components/BarStatus'
 import { Download, FileText, ClipboardList, Receipt, Mail, BarChart2, Layers, Target, FileBarChart, Wallet, CalendarDays } from 'lucide-react'
 /* 10 laporan dikelompokkan menurut PERUNTUKANNYA, bukan urutan pembuatan:
    - wajib   : dokumen yang dikirim/dilaporkan ke instansi
@@ -44,52 +46,34 @@ const TAB_GROUPS = [
 const TABS = TAB_GROUPS.flatMap(g => g.tabs)
 export default function LaporanPage() {
   const [tab, setTab] = useState('lmkb')
+  const g = TAB_GROUPS.find(gr => gr.tabs.some(t => t.id === tab))
+  const t = TABS.find(x => x.id === tab)
 
-  return (
-    <div className="page-enter space-y-4">
-      <div>
-        <h1 className="font-display font-bold text-2xl tracking-wide">LAPORAN</h1>
-        <p className="text-xs text-[var(--c-text2)]">
-          {TABS.length} laporan ·{' '}
-          {TAB_GROUPS.map(g => `${g.title} (${g.tabs.length})`).join(' · ')}
-        </p>
-      </div>
-
-      {/* Tab Nav — dikelompokkan menurut peruntukan */}
-      <div className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-[var(--c-border)]">
-        {TAB_GROUPS.map(g => (
-          <div key={g.id} className="flex flex-col">
-            <span className="px-1 text-[10px] font-bold uppercase tracking-wider"
-              style={{ color:'var(--c-text3)' }} title={g.desc}>{g.title}</span>
-            <div className="flex gap-1">
-              {g.tabs.map(({id, label, icon:Icon, desc}) => (
-                <button key={id} title={desc}
-                  className={`flex items-center gap-2 px-3.5 py-2 text-sm font-medium border-b-2 transition-colors
-                    ${tab===id
-                      ? 'border-amber-400 text-amber-400'
-                      : 'border-transparent text-[var(--c-text2)] hover:text-[var(--c-text)]'}`}
-                  onClick={() => setTab(id)}
-                >
-                  <Icon size={14}/> {label}
-                </button>
-              ))}
-            </div>
-          </div>
+  // Pita: tiap peruntukan laporan jadi satu grup berlabel, gaya Word/ArcGIS Pro.
+  usePitaHalaman(TAB_GROUPS.map(gr => ({
+    label: gr.title,
+    render: (
+      <div style={{ display: 'flex', gap: 2 }}>
+        {gr.tabs.map(x => (
+          <TombolBesar key={x.id} ikon={x.icon} teks={x.label.replace(' ', String.fromCharCode(10))}
+            judul={x.desc} aktif={tab === x.id} aksi={() => setTab(x.id)} />
         ))}
       </div>
+    ),
+  })), [tab])
 
-      {/* Keterangan laporan aktif */}
-      {(() => {
-        const g = TAB_GROUPS.find(gr => gr.tabs.some(t => t.id === tab))
-        const t = TABS.find(x => x.id === tab)
-        if (!g || !t) return null
-        return (
-          <p className="text-xs -mt-1" style={{ color:'var(--c-text3)' }}>
-            <span className="font-semibold" style={{ color:'var(--c-text2)' }}>{g.title}</span>
-            {' › '}{t.label} — {t.desc}
-          </p>
-        )
-      })()}
+  useStatusHalaman(g && t ? `${g.title} › ${t.label} — ${t.desc}` : '', [tab])
+
+  return (
+    <div className="page-enter space-y-3">
+      {/* Judul dokumen aktif, seperti tab dokumen ArcGIS */}
+      {g && t && (
+        <div className="lap-judul">
+          <t.icon size={15} style={{ color: 'var(--c-accent2)' }} />
+          <b>{t.label}</b>
+          <span>{t.desc}</span>
+        </div>
+      )}
 
       {tab === 'lmkb'          && <TabLMKB  />}
       {tab === 'rekap'         && <TabRekapPenjualan />}

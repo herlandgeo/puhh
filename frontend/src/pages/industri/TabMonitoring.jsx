@@ -29,7 +29,7 @@ export default function TabMonitoring() {
   return (
     <div className="space-y-4">
       {/* Stok & produksi */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="kpi-sel">
         <Kpi label="Stok Bahan Baku" value={`${fmtV(d.stok_bahan_baku)} m³`} icon={Package}
           color="var(--c-accent)" sub="kayu bulat siap olah" />
         <Kpi label="Stok Produk Olahan" value={`${fmtV(d.stok_produk)} m³`} icon={Boxes}
@@ -41,7 +41,7 @@ export default function TabMonitoring() {
       </div>
 
       {/* Penjualan & kayu masuk */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="kpi-sel">
         <Kpi label="Penjualan Bulan Ini" value={`${fmtV(jual.bulan_ini)} m³`} icon={ShoppingCart}
           color="#dc2626" sub={namaBulan} />
         <Kpi label="Nilai Penjualan" value={rp(jual.total_nilai)} icon={TrendingUp}

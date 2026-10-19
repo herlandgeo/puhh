@@ -79,176 +79,141 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex" style={{ background: 'var(--c-bg)' }}>
+    <div className="st-app">
+      {/* Bar judul */}
+      <header className="st-judul">
+        <img src="/puhh-logo-v4.png" alt="PUHH" />
+        <b>PUHH&amp;IN v.3</b>
+        <span className="st-sub hidden sm:inline">Penatausahaan Hasil Hutan</span>
+        <div style={{ flex: 1 }} />
+        <Link to="/" className="ta-alat" title="Kembali ke Beranda"><ArrowLeft size={13} /> <span>Beranda</span></Link>
+      </header>
 
-      {/* Left panel - forest visual */}
-      <div className="hidden lg:flex flex-col justify-between w-5/12 relative overflow-hidden p-10"
-        style={{ background: 'linear-gradient(175deg, #0a2a1a 0%, #0d3d24 40%, #1a5e35 100%)' }}>
-        <div className="landing-trees" />
-        <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.18)' }} />
+      <div className="st-masuk">
+        <div className="st-jendela">
+          <div className="bar"><LogIn size={13} style={{ color: 'var(--c-accent2)' }} /> Masuk — PUHH&amp;IN v.3</div>
+          <div className="isi">
+            {/* Info */}
+            <div className="st-info">
+              <div className="flex items-center gap-2" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.04em', opacity: .8 }}>
+                <Leaf size={12} /> PT. ITCI KARTIKA UTAMA
+              </div>
+              <h2>Penatausahaan<br />Hasil Hutan</h2>
+              <ul style={{ margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {[
+                  { icon: TreePine,     t: 'Cruising, LHP & stok kayu bulat' },
+                  { icon: ShoppingCart, t: 'Penjualan SKSHHK & stapel meter' },
+                  { icon: FileText,     t: 'Laporan LMKB, PSDH/DR & rekap' },
+                  { icon: Map,          t: 'Monitoring spasial & pelacakan batang QR' },
+                ].map((f, i) => (
+                  <li key={i}><span className="ik"><f.icon size={13} /></span>{f.t}</li>
+                ))}
+              </ul>
+            </div>
 
-        {/* Top icon */}
-        <div className="relative z-10 flex items-center gap-3">
-          <img src="/puhh-logo-v4.png" alt="PUHH" className="w-10 h-10 object-contain" />
-          <span className="font-display font-bold text-lg tracking-widest text-white">PUHH&amp;IN v.3</span>
-        </div>
+            {/* Form */}
+            <div className="st-form">
+              <div style={{ marginBottom: 14 }}>
+                <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--c-text)' }}>
+                  {pilihAkun ? 'Pilih akun' : 'Selamat datang'}
+                </h3>
+                <p style={{ fontSize: 12, margin: '2px 0 0', color: 'var(--c-text2)' }}>
+                  {pilihAkun ? 'Akun yang pernah masuk di perangkat ini' : 'Masuk ke akun Anda untuk melanjutkan'}
+                </p>
+              </div>
 
-        {/* Center text + highlight fitur */}
-        <div className="relative z-10">
-          <div className="inline-flex items-center gap-2 mb-5 px-3 py-1.5 rounded-full text-xs font-semibold"
-            style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.20)', color: 'rgba(255,255,255,0.85)', letterSpacing: '.04em' }}>
-            <Leaf size={12} /> Sistem Penatausahaan Hasil Hutan
-          </div>
-          <h1 className="font-display font-bold text-4xl text-white leading-snug mb-6">
-            Penatausahaan<br />Hasil Hutan
-          </h1>
-          <div className="space-y-3">
-            {[
-              { icon: TreePine,     t: 'Cruising, LHP & stok kayu bulat' },
-              { icon: ShoppingCart, t: 'Penjualan SKSHHK & stapel meter' },
-              { icon: FileText,     t: 'Laporan LMKB, PSDH/DR & rekap' },
-              { icon: Map,          t: 'Monitoring spasial & pelacakan batang QR' },
-            ].map((f, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.18)' }}>
-                  <f.icon size={15} className="text-white" style={{ opacity: 0.9 }} />
+              {/* Daftar akun tersimpan - klik = masuk instan via token perangkat.
+                  Password tidak pernah disimpan; token bisa dicabut lewat tombol ✕. */}
+              {pilihAkun ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {riwayat.map(u => (
+                    <button key={u.username} type="button" onClick={() => pakaiAkun(u)} disabled={!!masukAkun} className="st-akun">
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0"
+                        style={{ background: 'var(--c-accent)', color: '#fff' }}>
+                        {inisial(u.nama)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-semibold truncate" style={{ fontSize: 12.5, color: 'var(--c-text)' }}>{u.nama}</div>
+                        <div className="truncate" style={{ fontSize: 11, color: 'var(--c-text3)' }}>
+                          {u.username}{u.role ? ` · ${u.role}` : ''} · {waktuRelatif(u.last_login)}{u.selector ? '' : ' · perlu password'}
+                        </div>
+                      </div>
+                      {masukAkun === u.username
+                        ? <Spinner size={16} />
+                        : <span onClick={e => hapusAkun(e, u)} title="Hapus akun & cabut login instan"
+                            className="p-1 rounded shrink-0" style={{ color: 'var(--c-text3)' }}>
+                            <X size={13} />
+                          </span>}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => { setForm({ username: '', password: '' }); setPilihAkun(false) }}
+                    className="st-akun" style={{ borderStyle: 'dashed', color: 'var(--c-text2)', fontSize: 12.5 }}>
+                    <UserPlus size={14} /> Masuk dengan akun lain
+                  </button>
                 </div>
-                <span className="text-sm" style={{ color: 'rgba(255,255,255,0.72)' }}>{f.t}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+              ) : (
+              <form onSubmit={handleSubmit} className="space-y-3"
+                style={{ animation: shake ? 'shake 0.4s ease' : undefined }}>
+                <style>{`
+                  @keyframes shake {
+                    0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)}
+                  }
+                `}</style>
 
-        {/* Footer */}
-        <div className="relative z-10 flex items-center gap-2 text-xs font-mono"
-          style={{ color: 'rgba(255,255,255,0.28)' }}>
-          <Leaf size={11} />
-          PUHH&amp;IN &copy; {new Date().getFullYear()}
+                <div>
+                  <label className="label">Username</label>
+                  <input className="input" placeholder="Masukkan username"
+                    autoComplete="username" value={form.username} autoFocus
+                    onChange={e => setForm(f => ({ ...f, username: e.target.value }))}
+                    disabled={loading} />
+                </div>
+
+                <div>
+                  <label className="label">Password</label>
+                  <div className="relative">
+                    <input className="input pr-9"
+                      ref={pwRef}
+                      type={showPw ? 'text' : 'password'}
+                      placeholder="Masukkan password"
+                      autoComplete="current-password"
+                      value={form.password}
+                      onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                      disabled={loading} />
+                    <button type="button"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2"
+                      style={{ color: 'var(--c-text3)' }}
+                      onClick={() => setShowPw(s => !s)}>
+                      {showPw ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                  </div>
+                </div>
+
+                <button type="submit" className="btn btn-primary w-full justify-center" style={{ padding: '7px' }} disabled={loading}>
+                  {loading ? <><Spinner size={14} /> Memverifikasi…</> : <><LogIn size={14} /> Masuk ke sistem</>}
+                </button>
+
+                {riwayat.length > 0 && (
+                  <button type="button" onClick={() => setPilihAkun(true)} disabled={loading}
+                    className="w-full text-center" style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>
+                    ← Pilih dari akun tersimpan
+                  </button>
+                )}
+              </form>
+              )}
+
+              <p style={{ fontSize: 11, marginTop: 14, color: 'var(--c-text3)', textAlign: 'center' }}>
+                Hubungi administrator jika lupa password
+              </p>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Right panel - form */}
-      <div className="flex-1 flex flex-col items-center justify-center p-8 relative">
-
-        <Link to="/" className="absolute top-5 left-5 flex items-center gap-1.5 text-sm font-medium transition-colors"
-          style={{ color: 'var(--c-text2)' }}
-          onMouseEnter={e => e.currentTarget.style.color = 'var(--c-accent)'}
-          onMouseLeave={e => e.currentTarget.style.color = 'var(--c-text2)'}>
-          <ArrowLeft size={14} /> Kembali
-        </Link>
-
-        <div className="w-full max-w-sm">
-          {/* Mobile header */}
-          <div className="lg:hidden text-center mb-8">
-            <img src="/puhh-logo-v4.png" alt="PUHH" className="w-16 h-16 object-contain mx-auto mb-3" />
-            <h1 className="font-display font-bold text-2xl tracking-wider" style={{ color: 'var(--c-text)' }}>PUHH&amp;IN v.3</h1>
-            <p className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>Penatausahaan Hasil Hutan</p>
-          </div>
-
-          <div className="mb-7">
-            <h2 className="font-display font-bold text-2xl mb-1" style={{ color: 'var(--c-text)' }}>
-              {pilihAkun ? 'Pilih Akun' : 'Selamat Datang'}
-            </h2>
-            <p className="text-sm" style={{ color: 'var(--c-text2)' }}>
-              {pilihAkun ? 'Akun yang pernah masuk di perangkat ini' : 'Masuk ke akun Anda untuk melanjutkan'}
-            </p>
-          </div>
-
-          {/* Daftar akun tersimpan - klik = masuk instan via token perangkat.
-              Password tidak pernah disimpan; token bisa dicabut lewat tombol ✕. */}
-          {pilihAkun ? (
-            <div className="space-y-2">
-              {riwayat.map(u => (
-                <button key={u.username} type="button" onClick={() => pakaiAkun(u)} disabled={!!masukAkun}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all"
-                  style={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)' }}
-                  onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--c-accent)'}
-                  onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--c-border)'}>
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0"
-                    style={{ background: 'var(--c-accent)', color: '#fff' }}>
-                    {inisial(u.nama)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-sm truncate" style={{ color: 'var(--c-text)' }}>{u.nama}</div>
-                    <div className="text-xs truncate" style={{ color: 'var(--c-text3)' }}>
-                      {u.username}{u.role ? ` · ${u.role}` : ''} · {waktuRelatif(u.last_login)}{u.selector ? '' : ' · perlu password'}
-                    </div>
-                  </div>
-                  {masukAkun === u.username
-                    ? <Spinner size={16} />
-                    : <span onClick={e => hapusAkun(e, u)} title="Hapus akun & cabut login instan"
-                        className="p-1 rounded transition-colors shrink-0" style={{ color: 'var(--c-text3)' }}>
-                        <X size={14} />
-                      </span>}
-                </button>
-              ))}
-              <button type="button" onClick={() => { setForm({ username: '', password: '' }); setPilihAkun(false) }}
-                className="w-full flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all"
-                style={{ border: '1px dashed var(--c-border)', color: 'var(--c-text2)' }}>
-                <UserPlus size={15} /> Masuk dengan akun lain
-              </button>
-            </div>
-          ) : (
-          <form onSubmit={handleSubmit}
-            className={`space-y-4 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}
-            style={{ animation: shake ? 'shake 0.4s ease' : undefined }}>
-            <style>{`
-              @keyframes shake {
-                0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)}
-              }
-            `}</style>
-
-            <div>
-              <label className="label">Username</label>
-              <input className="input" placeholder="Masukkan username"
-                autoComplete="username" value={form.username} autoFocus
-                onChange={e => setForm(f => ({ ...f, username: e.target.value }))}
-                disabled={loading} />
-            </div>
-
-            <div>
-              <label className="label">Password</label>
-              <div className="relative">
-                <input className="input pr-10"
-                  ref={pwRef}
-                  type={showPw ? 'text' : 'password'}
-                  placeholder="Masukkan password"
-                  autoComplete="current-password"
-                  value={form.password}
-                  onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                  disabled={loading} />
-                <button type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 transition-colors"
-                  style={{ color: 'var(--c-text3)' }}
-                  onClick={() => setShowPw(s => !s)}>
-                  {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-            </div>
-
-            <button type="submit"
-              className="btn btn-primary w-full justify-center mt-1"
-              style={{ padding: '11px', fontSize: '14px' }}
-              disabled={loading}>
-              {loading ? <><Spinner size={15} /> Memverifikasi…</> : <><LogIn size={15} /> Masuk ke Sistem</>}
-            </button>
-
-            {riwayat.length > 0 && (
-              <button type="button" onClick={() => setPilihAkun(true)} disabled={loading}
-                className="w-full text-center text-xs mt-1 transition-colors"
-                style={{ color: 'var(--c-text2)' }}>
-                ← Pilih dari akun tersimpan
-              </button>
-            )}
-          </form>
-          )}
-
-          <p className="text-center text-xs mt-6 font-mono" style={{ color: 'var(--c-text3)' }}>
-            Hubungi administrator jika lupa password
-          </p>
-        </div>
-      </div>
+      <footer className="st-status">
+        <b style={{ color: 'var(--c-text)' }}>Masuk</b>
+        <span>Autentikasi aman · password tidak disimpan di perangkat</span>
+        <span style={{ marginLeft: 'auto' }}>PUHH&amp;IN &copy; {new Date().getFullYear()}</span>
+      </footer>
     </div>
   )
 }

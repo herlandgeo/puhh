@@ -28,6 +28,7 @@ export function StatusProvider({ children }) {
 export function useStatusHalaman(teks, deps = []) {
   const { setPesan } = useContext(StatusCtx)
   useEffect(() => {
+    if (teks === false) return   // tertanam di halaman lain: bar milik induknya
     setPesan(teks || '')
     return () => setPesan('')
     // eslint-disable-next-line react-hooks/exhaustive-deps

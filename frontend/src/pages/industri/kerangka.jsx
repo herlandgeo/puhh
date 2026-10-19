@@ -76,14 +76,15 @@ export const BULAN_NAMA = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', '
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
 export function Kpi({ label, value, icon: Icon, color, sub }) {
+  // Sel jalur KPI; dibungkus <div className="kpi-sel"> oleh tab pemakainya.
   return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between">
-        <div className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--c-text2)' }}>{label}</div>
-        <Icon size={16} style={{ color }} />
+    <div>
+      <div className="k">
+        {Icon && <Icon size={12} style={{ color }} />}
+        {label}
       </div>
-      <div className="font-bold font-mono text-xl mt-1" style={{ color }}>{value}</div>
-      {sub && <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>{sub}</div>}
+      <div className="v" style={{ color }}>{value}</div>
+      {sub && <div className="s">{sub}</div>}
     </div>
   )
 }

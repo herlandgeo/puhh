@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import { Plus, Edit2, Database } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { FormCard, fmt, fmtV } from './shared'
 
@@ -88,52 +89,24 @@ export function TabBlok() {
       )}
 
       <div className="card overflow-hidden">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Kode Blok</th>
-              <th>Nama</th>
-              <th>Tahun</th>
-              <th>Jenis</th>
-              <th className="num">Luas Ha</th>
-              <th className="num">LHC</th>
-              <th className="num">Belum LHP</th>
-              <th className="num">LHP</th>
-              <th className="num">Vol LHP (m³)</th>
-              <th>Status</th>
-              {hasRole('admin') && <th className="ctr">Aksi</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={11} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-            ) : rows.map(r => (
-              <tr key={r.kode_blok}>
-                <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.kode_blok}</td>
-                <td className="text-xs">{r.nama_blok}</td>
-                <td className="font-mono">{r.tahun_rkt}</td>
-                <td><span className="badge badge-teal text-xs">{r.jenis_hutan||'-'}</span></td>
-                <td className="num font-mono">{r.luas_ha ? fmt(r.luas_ha,2) : '-'}</td>
-                <td className="num font-mono">{fmt(r.lhc_total)}</td>
-                <td className="num font-mono" style={{ color: r.lhc_belum>0?'#d97706':'' }}>{fmt(r.lhc_belum)}</td>
-                <td className="num font-mono font-bold">{fmt(r.lhp_total)}</td>
-                <td className="num font-mono">{fmtV(r.lhp_volume)}</td>
-                <td>
-                  {r.status==='Aktif'
-                    ? <span className="badge badge-teal text-xs">Aktif</span>
-                    : <span className="badge text-xs" style={{ background:'#f1f5f9',color:'#64748b' }}>Nonaktif</span>}
-                </td>
-                {hasRole('admin') && (
-                  <td className="ctr">
-                    <button onClick={() => setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2">
-                      <Edit2 size={12}/>
-                    </button>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TabelAtribut
+          judul="Blok RKT" kunciBaris="kode_blok"
+          kolom={[
+    { kunci: 'kode_blok', label: 'Kode Blok', lebar: 170, render: r => <b className="font-mono" style={{ color:'var(--c-accent)' }}>{r.kode_blok}</b> },
+    { kunci: 'nama_blok', label: 'Nama', lebar: 170 },
+    { kunci: 'tahun_rkt', label: 'Tahun', lebar: 60 },
+    { kunci: 'jenis_hutan', label: 'Jenis', lebar: 70 },
+    { kunci: 'luas_ha', label: 'Luas Ha', lebar: 80, num: true, format: v => v ? fmt(v,2) : '' },
+    { kunci: 'lhc_total', label: 'LHC', lebar: 70, num: true, nilai: r => Number(r.lhc_total)||0, format: v => fmt(v), jumlah: true },
+    { kunci: 'lhc_belum', label: 'Belum LHP', lebar: 80, num: true, nilai: r => Number(r.lhc_belum)||0, format: v => fmt(v), jumlah: true },
+    { kunci: 'lhp_total', label: 'LHP', lebar: 70, num: true, nilai: r => Number(r.lhp_total)||0, format: v => fmt(v), jumlah: true },
+    { kunci: 'lhp_volume', label: 'Vol LHP (m³)', lebar: 100, num: true, nilai: r => Number(r.lhp_volume)||0, format: fmtV, jumlah: true, labelJumlah: 'Vol LHP' },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
+  ].filter(Boolean)}
+          baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+        />
       </div>
     </div>
   )

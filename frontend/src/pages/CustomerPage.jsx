@@ -10,6 +10,11 @@ import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
+import KpiStrip from '../components/KpiStrip'
+import { usePitaHalaman } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
+import TabelAtribut from '../components/TabelAtribut'
 
 import { fmtVol as fmtV, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
 
@@ -946,8 +951,63 @@ export default function CustomerPage() {
 
   const applySearch = e => { e.preventDefault(); setSearch(inputQ); load(inputQ, showNonaktif) }
 
+  usePitaHalaman([
+    { label: 'Data',
+      utama: hasRole('admin') && { ikon: Plus, teks: 'Tambah\ncustomer', aksi: () => setModal('tambah') },
+      kecil: [
+        { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(search, showNonaktif) },
+        { ikon: Users, teks: showNonaktif ? 'Sembunyikan nonaktif' : 'Tampilkan nonaktif', aksi: () => setShowNonaktif(v => !v) },
+      ] },
+  ], [search, showNonaktif])
+
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian">
+        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <input className="input" placeholder="Nama atau kode customer…" value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
+          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
+          <button type="button" onClick={()=>{setInputQ('');setSearch('');load('')}} className="btn btn-secondary btn-sm">Reset</button>
+        </form>
+      </GrupPanel>
+      <GrupPanel label="Ringkasan">
+        <RingkasPanel label="Customer" nilai={rows.length} tebal />
+        <RingkasPanel label="Aktif" nilai={rows.filter(r => r.status === 'Aktif').length} />
+      </GrupPanel>
+    </>,
+    [inputQ, rows, showNonaktif])
+
+  useStatusHalaman(`${rows.length} customer` + (expanded ? ' · 1 dibuka' : ''), [rows.length, expanded])
+
+  const kolom = [
+    { kunci: 'kode_customer', label: 'Kode', lebar: 90 },
+    { kunci: 'nama_customer', label: 'Nama Customer', lebar: 240,
+      render: r => <b style={{ color: 'var(--c-text)' }}>{r.nama_customer}</b> },
+    { kunci: 'status', label: 'Status', lebar: 80,
+      render: r => r.status === 'Aktif'
+        ? <span className="badge badge-teal">Aktif</span>
+        : <span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    { kunci: 'no_iui', label: 'No. IUI', lebar: 150 },
+    { kunci: 'no_hp', label: 'No. HP', lebar: 120 },
+    { kunci: 'email', label: 'Email', lebar: 180 },
+    { kunci: 'kota', label: 'Kota', lebar: 160, nilai: r => [r.kota, r.provinsi].filter(Boolean).join(', ') },
+    { kunci: 'nama_pic', label: 'PIC', lebar: 160, nilai: r => [r.nama_pic, r.jabatan_pic && `(${r.jabatan_pic})`].filter(Boolean).join(' ') },
+    hasRole('superadmin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={()=>setModal({...r})} className="ta-alat" title="Edit"><Edit2 size={12}/></button>
+          <button onClick={()=>handleDelete(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
+        </span>) },
+  ].filter(Boolean)
+
+  const dibuka = rows.find(r => r.id === expanded)
+
   return (
-    <div className="page-enter space-y-5">
+    <div className="page-enter space-y-3">
+      <KpiStrip memuat={loading} items={[
+        { label: 'Customer', ikon: Users, warna: 'var(--c-accent2)', nilai: rows.length, sub: showNonaktif ? 'termasuk nonaktif' : 'aktif' },
+        { label: 'Aktif', warna: '#16a34a', nilai: rows.filter(r => r.status === 'Aktif').length },
+        { label: 'Nonaktif', nilai: rows.filter(r => r.status !== 'Aktif').length },
+      ]} />
       {modal && (
         <CustomerForm
           initial={modal === 'tambah' ? null : modal}
@@ -956,89 +1016,30 @@ export default function CustomerPage() {
         />
       )}
 
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display font-bold text-2xl tracking-wide" style={{color:'var(--c-text)'}}>MASTER CUSTOMER</h1>
-          <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Data pembeli kayu bulat & rekapitulasi PO / Kontrak</p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <button onClick={()=>load(search, showNonaktif)} className="btn btn-secondary btn-sm"><RefreshCw size={13}/></button>
-          <button
-            onClick={()=>setShowNonaktif(v=>!v)}
-            className="btn btn-sm"
-            style={{background: showNonaktif ? 'var(--c-surface2)' : 'var(--c-border)', color:'var(--c-text2)', border:'1px solid var(--c-border)'}}>
-            {showNonaktif ? 'Sembunyikan Nonaktif' : 'Tampilkan Nonaktif'}
-          </button>
-          {hasRole('admin') && (
-            <button onClick={()=>setModal('tambah')} className="btn btn-primary btn-sm"><Plus size={13}/> Tambah Customer</button>
-          )}
-        </div>
-      </div>
+      {/* Tabel atribut customer; baris terpilih dirinci di panel bawah */}
+      <TabelAtribut
+        chip={[
+          { label: 'Cari', nilai: search, hapus: () => { setInputQ(''); setSearch(''); load('', showNonaktif) } },
+          { label: 'Nonaktif', nilai: showNonaktif && 'ikut tampil', hapus: () => setShowNonaktif(false) },
+        ]}
+       
+        judul="Customer"
+        kolom={kolom} baris={rows} kunciBaris="id"
+        memuat={loading} kosong="Belum ada data customer"
+        tinggi={dibuka ? 240 : 'calc(100vh - 300px)'}
+        terpilih={new Set(expanded != null ? [expanded] : [])}
+        onPilih={s => setExpanded(s.size ? [...s][s.size - 1] : null)}
+        keteranganKaki={<span style={{ color: 'var(--c-text3)' }}>Pilih satu baris untuk melihat PO / kontrak & lokasi</span>}
+      />
 
-      {/* Search */}
-      <div className="card p-4">
-        <form onSubmit={applySearch} className="flex gap-3">
-          <div className="flex-1 relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{color:'var(--c-text3)'}}/>
-            <input className="input pl-9" placeholder="Cari nama atau kode customer…" value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
-          </div>
-          <button type="submit" className="btn btn-primary btn-sm">Cari</button>
-          <button type="button" onClick={()=>{setInputQ('');setSearch('');load('')}} className="btn btn-secondary btn-sm">Reset</button>
-        </form>
-      </div>
-
-      {/* List */}
+      {/* Rincian customer terpilih */}
       <div className="space-y-2">
-        {loading ? (
-          <div className="card p-8 text-center">
-            <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{color:'var(--c-text3)'}}/>
-            <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat…</div>
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="card p-12 text-center">
-            <Users size={40} className="mx-auto mb-3" style={{color:'var(--c-text3)'}}/>
-            <div className="font-semibold text-sm mb-1" style={{color:'var(--c-text2)'}}>Belum ada data customer</div>
-            {hasRole('admin') && (
-              <button onClick={()=>setModal('tambah')} className="btn btn-primary btn-sm mt-3"><Plus size={13}/> Tambah Customer</button>
-            )}
-          </div>
-        ) : rows.map(r => (
-          <div key={r.id} id={`cust-row-${r.id}`} className="card overflow-hidden"
-            style={ expanded===r.id ? { boxShadow:'0 0 0 2px var(--c-accent)' } : undefined }>
-            {/* Header baris */}
-            <div className="flex items-center gap-4 p-4 cursor-pointer select-none"
-              onClick={()=>setExpanded(expanded===r.id ? null : r.id)}>
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg flex-shrink-0"
-                style={{background:'var(--c-accent3)',color:'var(--c-accent)'}}>
-                {r.nama_customer?.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-sm" style={{color:'var(--c-text)'}}>{r.nama_customer}</span>
-                  <span className="font-mono text-xs" style={{color:'var(--c-text3)'}}>{r.kode_customer}</span>
-                  {r.status==='Aktif'
-                    ? <span className="badge badge-teal text-xs">Aktif</span>
-                    : <span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}
-                </div>
-                <div className="flex gap-4 mt-0.5 flex-wrap">
-                  {r.no_iui  && <span className="text-xs" style={{color:'var(--c-text2)'}}>IUI: <span className="font-mono">{r.no_iui}</span></span>}
-                  {r.no_hp   && <span className="text-xs" style={{color:'var(--c-text2)'}}>{r.no_hp}</span>}
-                  {r.email   && <span className="text-xs" style={{color:'var(--c-text2)'}}>{r.email}</span>}
-                  {r.kota    && <span className="text-xs" style={{color:'var(--c-text2)'}}>{r.kota}{r.provinsi?', '+r.provinsi:''}</span>}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {hasRole('superadmin') && (<>
-                  <button onClick={e=>{e.stopPropagation();setModal({...r})}} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button>
-                  <button onClick={e=>{e.stopPropagation();handleDelete(r)}}  className="btn btn-danger btn-sm px-2"><Trash2 size={12}/></button>
-                </>)}
-                {expanded===r.id ? <ChevronUp size={16} style={{color:'var(--c-text3)'}}/> : <ChevronDown size={16} style={{color:'var(--c-text3)'}}/>}
-              </div>
+        {dibuka && [dibuka].map(r => (
+          <div key={r.id} id={`cust-row-${r.id}`} className="card overflow-hidden">
+            <div className="ta-tab" style={{ borderRight: '1px solid var(--c-border)' }}>
+              <Users size={13}/> {r.nama_customer} <span className="font-mono" style={{ color: 'var(--c-text3)' }}>{r.kode_customer}</span>
             </div>
-
-            {/* Expanded */}
-            {expanded === r.id && (
+            {(
               <div className="px-4 pb-4" style={{borderTop:'1px solid var(--c-border)'}}>
                 {/* Info dasar */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">

@@ -13,6 +13,7 @@ import { LogOut, Factory, Package, Layers, FileSpreadsheet, TrendingUp,
 import { TpkCtx, TPK_SIMPAN, namaTpk, Loading } from './industri/kerangka'
 import CariPerintah from '../components/CariPerintah'
 import BarStatus, { StatusProvider } from '../components/BarStatus'
+import { GrupPita, TombolBesar } from '../components/PitaPerintah'
 
 const TabMonitoring  = lazy(() => import('./industri/TabMonitoring'))
 const TabKayuMasuk   = lazy(() => import('./industri/TabKayuMasuk'))
@@ -62,50 +63,43 @@ export default function IndustriPortal() {
     <div className="min-h-screen" style={{ background: 'var(--c-bg)', paddingBottom: 24 }}>
       <CariPerintah daftar={perintah} />
       <BarStatus />
-      {/* Header */}
-      <header className="flex items-center justify-between px-5 py-3"
-        style={{ background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)' }}>
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center"
-            style={{ background: 'var(--c-accent)', color: '#fff' }}>
-            <Factory size={20} />
-          </div>
-          <div>
-            <div className="font-display font-bold text-sm" style={{ color: 'var(--c-text)' }}>
-              Portal Industri
-            </div>
-            <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
-              {user?.nama || 'IUI PT. ITCI Kartika Utama'}
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <MapPin size={15} style={{ color: 'var(--c-accent)' }} />
-          <select className="input text-sm" style={{ width: 200 }} value={tpk}
-            onChange={e => setTpk(e.target.value)} title="Tampilkan data untuk TPK tertentu">
-            <option value="">Semua TPK</option>
-            {daftarTpk.map(t => <option key={t.kode_tpk} value={t.kode_tpk}>{t.nama_tpk}</option>)}
-          </select>
-          <button className="btn btn-secondary btn-sm" onClick={logout}>
-            <LogOut size={14} /> Keluar
-          </button>
-        </div>
+      {/* Bar judul — sama dengan kerangka aplikasi utama */}
+      <header className="flex items-center gap-2 px-3"
+        style={{ height: 36, background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)' }}>
+        <img src="/puhh-logo.png" alt="" style={{ width: 20, height: 20 }} />
+        <b style={{ fontSize: 12.5, color: 'var(--c-text)' }}>PUHH&amp;IN v.3</b>
+        <span style={{ fontSize: 12, color: 'var(--c-text3)' }}>›</span>
+        <span className="flex items-center gap-1.5" style={{ fontSize: 12, color: 'var(--c-text)' }}>
+          <Factory size={13} style={{ color: 'var(--c-accent)' }} /> Portal Industri
+        </span>
+        <span className="hidden sm:inline" style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>
+          · {user?.nama || 'IUI PT. ITCI Kartika Utama'}
+        </span>
+        <div className="flex-1" />
+        <MapPin size={13} style={{ color: 'var(--c-accent)' }} />
+        <select className="input" style={{ width: 190, padding: '2px 6px', fontSize: 12 }} value={tpk}
+          onChange={e => setTpk(e.target.value)} title="Tampilkan data untuk TPK tertentu">
+          <option value="">Semua TPK</option>
+          {daftarTpk.map(t => <option key={t.kode_tpk} value={t.kode_tpk}>{t.nama_tpk}</option>)}
+        </select>
+        <button className="ta-alat" onClick={logout} title="Keluar">
+          <LogOut size={13} /> <span>Keluar</span>
+        </button>
       </header>
 
-      {/* Tabs */}
-      <div className="flex gap-1 p-1 mx-4 mt-4 rounded-xl w-fit"
-        style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
-        {TAB_PORTAL.map(([key, label, Icon]) => (
-          <button key={key} onClick={() => setTab(key)}
-            className="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5"
-            style={{
-              background: tab === key ? 'var(--c-surface)' : 'transparent',
-              color: tab === key ? 'var(--c-accent)' : 'var(--c-text2)',
-              boxShadow: tab === key ? 'var(--shadow-sm)' : 'none',
-            }}>
-            <Icon size={14} /> {label}
-          </button>
-        ))}
+      {/* Pita: tab portal sebagai tombol besar, gaya Word / ArcGIS Pro */}
+      <div style={{ background: 'var(--c-surface)', borderBottom: '1px solid var(--c-border)',
+                    padding: '6px 4px 0', display: 'flex', overflowX: 'auto' }}>
+        <GrupPita akhir grup={{
+          label: 'Portal Industri',
+          render: (
+            <div style={{ display: 'flex', gap: 2 }}>
+              {TAB_PORTAL.map(([key, label, Icon]) => (
+                <TombolBesar key={key} ikon={Icon} teks={label} aktif={tab === key} aksi={() => setTab(key)} />
+              ))}
+            </div>
+          ),
+        }} />
       </div>
 
       <TpkCtx.Provider value={{ tpk, daftar: daftarTpk }}>
@@ -118,7 +112,7 @@ export default function IndustriPortal() {
         </div>
       )}
       {/* key: tab dipasang ulang saat TPK diganti supaya tak ada angka lama tertinggal */}
-      <main key={tpk || 'semua'} className="p-4 space-y-4">
+      <main key={tpk || 'semua'} className="p-3 space-y-3">
         <Suspense fallback={<Loading />}>
         {tab === 'ringkasan' && <TabMonitoring />}
         {tab === 'kayu' && <TabKayuMasuk />}

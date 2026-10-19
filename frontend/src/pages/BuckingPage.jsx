@@ -7,8 +7,13 @@ import {
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
+import KpiStrip from '../components/KpiStrip'
 import HistoryModal from '../components/HistoryModal'
 import TombolPratinjau from '../components/TombolPratinjau'
+import { usePitaHalaman } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
+import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
@@ -707,40 +712,105 @@ export default function BuckingPage({ embedded = false }) {
   const qsFilter = (f) => new URLSearchParams(
     Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
 
+  const keHal = (p) => { setPage(p); load(p) }
+  const cari = () => { setFilter(f => ({ ...f, q: inputQ })); setPage(1) }
+  const bersihkan = () => { setFilter({q:'',blok:'',status:'',tgl_dari:'',tgl_sampai:''}); setInputQ(''); setPage(1) }
+
+  // Saat tertanam di LHP, pita & panel tetap milik LHP (nilai false = lewati).
+  usePitaHalaman(embedded ? false : [
+    { label: 'Tampilan',
+      utama: { ikon: Scissors, teks: 'Data\nBucking', aktif: tab === 'data', aksi: () => setTab('data') },
+      kecil: [
+        { ikon: FileSpreadsheet, teks: 'Rekapitulasi', aksi: () => setTab('rekap') },
+        { ikon: RefreshCw, teks: 'Muat ulang', aksi: onRefresh },
+      ] },
+    hasRole('operator') && { label: 'Tambah',
+      utama: { ikon: Plus, teks: 'Input\nBucking', aksi: () => setShowManual(true) },
+      kecil: [{ ikon: Upload, teks: 'Upload Excel', aksi: () => setShowUpload(true) }] },
+    { label: 'Cetak & Ekspor',
+      render: <TombolPratinjau target={() => `/api/bucking/export?${qsFilter(filter)}`}/> },
+  ], [embedded, tab, filter])
+
+  usePanelSamping(embedded ? false : (
+    <>
+      <GrupPanel label="Pencarian">
+        <input className="input" placeholder="ID potongan, batang induk…"
+          value={inputQ} onChange={e => setInputQ(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && cari()}/>
+        <button className="btn btn-primary btn-sm" onClick={cari}><Search size={13}/> Cari</button>
+      </GrupPanel>
+      <GrupPanel label="Penyaring" aktif={[filter.status, filter.tgl_dari, filter.tgl_sampai].filter(Boolean).length}>
+        <select className="input" value={filter.status}
+          onChange={e => { setFilter(f=>({...f,status:e.target.value})); setPage(1) }}>
+          <option value="">Semua status</option>
+          <option value="AKTIF">Aktif</option>
+          <option value="TERJUAL">Terjual</option>
+          <option value="VOID">Void</option>
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari tanggal</label>
+        <input className="input" type="date" value={filter.tgl_dari}
+          onChange={e => { setFilter(f=>({...f,tgl_dari:e.target.value})); setPage(1) }}/>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai tanggal</label>
+        <input className="input" type="date" value={filter.tgl_sampai}
+          onChange={e => { setFilter(f=>({...f,tgl_sampai:e.target.value})); setPage(1) }}/>
+        <button className="btn btn-secondary btn-sm" onClick={bersihkan}>Bersihkan penyaring</button>
+      </GrupPanel>
+      {stats && (
+        <GrupPanel label="Ringkasan">
+          <RingkasPanel label="Batang dibucking" nilai={fmt(stats.total_batang_dibucking)} />
+          <RingkasPanel label="Total potongan" nilai={fmt(stats.total_potongan)} />
+          <RingkasPanel label="Potongan aktif" nilai={fmt(stats.potongan_aktif)} />
+          <RingkasPanel label="Potongan terjual" nilai={fmt(stats.potongan_terjual)} />
+          <RingkasPanel label="Volume" nilai={`${fmtV(stats.total_volume)} m³`} tebal />
+        </GrupPanel>
+      )}
+    </>
+  ), [embedded, inputQ, filter, stats])
+
+  useStatusHalaman(embedded ? false : `${fmt(pagination.total)} potongan · halaman ${page} dari ${pagination.total_pages}`,
+    [embedded, pagination, page])
+
+  const kolom = [
+    { kunci: 'id_potongan', label: 'ID Potongan', lebar: 110,
+      render: r => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_potongan}</span> },
+    { kunci: 'id_batang_induk', label: 'Batang Induk', lebar: 100 },
+    { kunci: 'id_barcode_potongan', label: 'ID Barcode', lebar: 200 },
+    { kunci: 'jenis', label: 'Jenis', lebar: 130 },
+    { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
+    { kunci: 'petak', label: 'Petak', lebar: 65 },
+    { kunci: 'tanggal_bucking', label: 'Tgl Bucking', lebar: 95 },
+    { kunci: 'no_urut_potongan', label: 'Urut', lebar: 50, num: true },
+    { kunci: 'panjang_m', label: 'Panjang (m)', lebar: 85, num: true, format: fmtD },
+    { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 75, num: true, format: fmtD },
+    { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 70, num: true, format: fmtD },
+    { kunci: 'diameter_rata_cm', label: 'D.Rata (cm)', lebar: 85, num: true, format: fmtD },
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: r => Number(r.volume_m3) || 0,
+      format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => <BadgeStatus val={r.status}/> },
+    { kunci: 'keterangan', label: 'Ket.', lebar: 120 },
+    { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
+          {hasRole('operator') && r.status !== 'TERJUAL' && (
+            <button onClick={() => hapus(r.id, r.id_potongan)} className="ta-alat" title="Hapus" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
+          )}
+        </span>) },
+  ]
 
   return (
-    <div className={embedded ? 'space-y-4' : 'page-enter space-y-4'}>
+    <div className={embedded ? 'space-y-3' : 'page-enter space-y-3'}>
+      {stats && (
+        <KpiStrip items={[
+          { label: 'Batang Dibucking', ikon: Scissors, warna: 'var(--c-accent2)', nilai: fmt(stats.total_batang_dibucking) },
+          { label: 'Total Potongan', nilai: fmt(stats.total_potongan) },
+          { label: 'Total Volume', nilai: `${fmtV(stats.total_volume)} m³` },
+          { label: 'Potongan Aktif', warna: '#16a34a', nilai: fmt(stats.potongan_aktif) },
+          { label: 'Potongan Terjual', warna: '#7c3aed', nilai: fmt(stats.potongan_terjual) },
+        ]} />
+      )}
       {showManual && <ModalBucking onClose={() => setShowManual(false)} onSuccess={onRefresh}/>}
       {showUpload && <ModalUploadBucking onClose={() => setShowUpload(false)} onSuccess={onRefresh}/>}
-
-      {/* Header - hanya tampil jika standalone (bukan embedded) */}
-      {!embedded && (
-        <div className="flex items-start justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display font-bold text-2xl tracking-wide flex items-center gap-2" style={{ color:'var(--c-text)' }}>
-              <Scissors size={22} style={{ color:'var(--c-accent)' }}/> BUCKING
-            </h1>
-            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-              Pemecahan batang LHP menjadi potongan-potongan siap jual
-            </p>
-          </div>
-          <div className="flex gap-2 flex-wrap">
-            <button onClick={onRefresh} className="btn btn-secondary btn-sm">
-              <RefreshCw size={13}/> Refresh
-            </button>
-            {hasRole('operator') && (
-              <>
-                <button onClick={() => setShowUpload(true)} className="btn btn-secondary btn-sm">
-                  <Upload size={13}/> Upload Excel
-                </button>
-                <button onClick={() => setShowManual(true)} className="btn btn-primary btn-sm">
-                  <Scissors size={13}/> Input Bucking
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Toolbar jika embedded */}
       {embedded && (
@@ -766,205 +836,64 @@ export default function BuckingPage({ embedded = false }) {
         </div>
       )}
 
-      {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          {[
-            { l:'Batang Dibucking',  v:fmt(stats.total_batang_dibucking), c:'var(--c-accent)' },
-            { l:'Total Potongan',    v:fmt(stats.total_potongan),         c:'var(--c-blue)' },
-            { l:'Total Volume',      v:fmtV(stats.total_volume)+' m³',   c:'var(--c-blue)' },
-            { l:'Potongan Aktif',    v:fmt(stats.potongan_aktif),         c:'#16a34a' },
-            { l:'Potongan Terjual',  v:fmt(stats.potongan_terjual),       c:'#7c3aed' },
-          ].map(({ l,v,c }) => (
-            <div key={l} className="card p-3">
-              <div className="font-bold text-sm font-mono" style={{ color:c }}>{v}</div>
-              <div className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>{l}</div>
-            </div>
+      {/* Tab hanya saat tertanam; berdiri sendiri, tab ada di pita */}
+      {embedded && (
+        <div className="flex gap-1 p-1 rounded-lg w-fit"
+          style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
+          {[{key:'data',label:'Data Bucking'},{key:'rekap',label:'Rekapitulasi'}].map(({key,label}) => (
+            <button key={key} onClick={() => setTab(key)}
+              className="px-3 py-1 rounded text-xs font-semibold"
+              style={{ background:tab===key?'var(--c-surface)':'transparent',
+                       color:tab===key?'var(--c-accent)':'var(--c-text2)' }}>
+              {label}
+            </button>
           ))}
         </div>
       )}
 
-      {/* Tab switcher */}
-      <div className="flex gap-1 p-1 rounded-xl w-fit"
-        style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
-        {[{key:'data',label:'Data Bucking'},{key:'rekap',label:'Rekapitulasi'}].map(({key,label}) => (
-          <button key={key} onClick={() => setTab(key)}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-            style={{ background:tab===key?'var(--c-surface)':'transparent',
-                     color:tab===key?'var(--c-accent)':'var(--c-text2)',
-                     boxShadow:tab===key?'var(--shadow-sm)':'none' }}>
-            {label}
-          </button>
-        ))}
-      </div>
-
       {tab === 'rekap' && <RekapBucking />}
       {tab === 'data' && <>
 
-      {/* Filter */}
-      <div className="card p-4 space-y-3">
-        {/* Baris 1: pencarian + status */}
-        <div className="flex flex-wrap gap-3">
-          <div className="relative flex-1 min-w-48">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color:'var(--c-text3)' }}/>
-            <input className="input pl-9" placeholder="Cari ID potongan, batang induk…"
-              value={inputQ} onChange={e => setInputQ(e.target.value)}
-              onKeyDown={e => e.key==='Enter' && (setFilter(f=>({...f,q:inputQ})),setPage(1))}/>
-          </div>
+      {/* Penyaring ringkas hanya saat tertanam — berdiri sendiri ada di panel kiri */}
+      {embedded && (
+        <div className="flex flex-wrap gap-2 items-center">
+          <input className="input" style={{ width: 220 }} placeholder="Cari ID potongan, batang induk…"
+            value={inputQ} onChange={e => setInputQ(e.target.value)}
+            onKeyDown={e => e.key==='Enter' && cari()}/>
           <select className="input w-auto" value={filter.status}
             onChange={e => { setFilter(f=>({...f,status:e.target.value})); setPage(1) }}>
-            <option value="">Semua Status</option>
+            <option value="">Semua status</option>
             <option value="AKTIF">Aktif</option>
             <option value="TERJUAL">Terjual</option>
             <option value="VOID">Void</option>
           </select>
-          <button className="btn btn-primary btn-sm"
-            onClick={() => { setFilter(f=>({...f,q:inputQ})); setPage(1) }}>
-            <Search size={13}/> Cari
-          </button>
-          <button className="btn btn-secondary btn-sm"
-            onClick={() => { setFilter({q:'',blok:'',status:'',tgl_dari:'',tgl_sampai:''}); setInputQ(''); setPage(1) }}>
-            Reset
-          </button>
-        </div>
-        {/* Baris 2: filter tanggal + export */}
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <div className="text-xs mb-1 flex items-center gap-1" style={{ color:'var(--c-text2)' }}>
-              <Calendar size={11}/> Dari Tanggal
-            </div>
-            <input className="input w-auto" type="date" value={filter.tgl_dari}
-              onChange={e => { setFilter(f=>({...f,tgl_dari:e.target.value})); setPage(1) }}/>
-          </div>
-          <div>
-            <div className="text-xs mb-1 flex items-center gap-1" style={{ color:'var(--c-text2)' }}>
-              <Calendar size={11}/> Sampai Tanggal
-            </div>
-            <input className="input w-auto" type="date" value={filter.tgl_sampai}
-              onChange={e => { setFilter(f=>({...f,tgl_sampai:e.target.value})); setPage(1) }}/>
-          </div>
-          {(filter.tgl_dari || filter.tgl_sampai) && (
-            <div className="text-xs px-2 py-1 rounded-lg font-medium self-end mb-0.5"
-              style={{ background:'var(--c-accent3)', color:'var(--c-accent)', border:'1px solid var(--c-accent2)' }}>
-              {filter.tgl_dari && filter.tgl_sampai
-                ? `${filter.tgl_dari} s/d ${filter.tgl_sampai}`
-                : filter.tgl_dari ? `≥ ${filter.tgl_dari}` : `≤ ${filter.tgl_sampai}`}
-            </div>
-          )}
+          <input className="input w-auto" type="date" value={filter.tgl_dari} title="Dari tanggal"
+            onChange={e => { setFilter(f=>({...f,tgl_dari:e.target.value})); setPage(1) }}/>
+          <input className="input w-auto" type="date" value={filter.tgl_sampai} title="Sampai tanggal"
+            onChange={e => { setFilter(f=>({...f,tgl_sampai:e.target.value})); setPage(1) }}/>
+          <button className="btn btn-primary btn-sm" onClick={cari}><Search size={13}/> Cari</button>
+          <button className="btn btn-secondary btn-sm" onClick={bersihkan}>Reset</button>
           <div className="flex-1"/>
-          <TombolPratinjau
-            target={() => `/api/bucking/export?${qsFilter(filter)}`}/>
+          <TombolPratinjau target={() => `/api/bucking/export?${qsFilter(filter)}`}/>
         </div>
-      </div>
+      )}
 
-      {/* Tabel */}
-      <div className="card overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3"
-          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
-          <span className="text-xs font-semibold" style={{ color:'var(--c-text2)' }}>
-            {loading ? 'Memuat…' : `${fmt(pagination.total)} potongan`}
-          </span>
-          <span className="text-xs" style={{ color:'var(--c-text3)' }}>
-            Hal {page}/{pagination.total_pages}
-          </span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>ID Potongan</th>
-                <th>Batang Induk</th>
-                <th>ID Barcode</th>
-                <th>Jenis</th>
-                <th>Blok / Petak</th>
-                <th>Tgl Bucking</th>
-                <th className="num">Urut</th>
-                <th className="num">Panjang (m)</th>
-                <th className="num">D.Pangkal</th>
-                <th className="num">D.Ujung</th>
-                <th className="num">D.Rata (cm)</th>
-                <th className="num">Volume m³</th>
-                <th>Status</th>
-                <th>Ket.</th>
-                <th className="ctr">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={15} className="text-center py-12">
-                  <RefreshCw size={22} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                  <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat data…</div>
-                </td></tr>
-              ) : data.length === 0 ? (
-                <tr><td colSpan={15} className="text-center py-14">
-                  <Scissors size={36} className="mx-auto mb-3" style={{ color:'var(--c-text3)' }}/>
-                  <div className="font-semibold text-sm mb-1" style={{ color:'var(--c-text2)' }}>Belum ada data bucking</div>
-                  {hasRole('operator') && (
-                    <button onClick={() => setShowManual(true)} className="btn btn-primary btn-sm mt-2">
-                      <Scissors size={13}/> Input Bucking Pertama
-                    </button>
-                  )}
-                </td></tr>
-              ) : data.map(row => (
-                <tr key={row.id}>
-                  <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{row.id_potongan}</td>
-                  <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{row.id_batang_induk}</td>
-                  <td className="font-mono text-xs" style={{ color:'var(--c-text3)' }}>{row.id_barcode_potongan||'-'}</td>
-                  <td className="font-medium text-xs">{row.jenis||'-'}</td>
-                  <td className="text-xs">
-                    <div>{(row.kode_blok||'')}</div>
-                    <div style={{ color:'var(--c-text2)' }}>Petak {row.petak||'-'}</div>
-                  </td>
-                  <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{row.tanggal_bucking||'-'}</td>
-                  <td className="num font-mono">{row.no_urut_potongan}</td>
-                  <td className="num font-mono">{fmtD(row.panjang_m)}</td>
-                  <td className="num font-mono">{fmtD(row.diameter_pangkal_cm)}</td>
-                  <td className="num font-mono">{fmtD(row.diameter_ujung_cm)}</td>
-                  <td className="num font-mono font-bold">{fmtD(row.diameter_rata_cm)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(row.volume_m3)}</td>
-                  <td><BadgeStatus val={row.status}/></td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{row.keterangan||'-'}</td>
-                  <td className="ctr">
-                    <div className="flex gap-1 justify-center">
-                      <button onClick={() => { setHistoryRec(row); setShowHistory(true) }}
-                        className="btn btn-secondary btn-sm px-2" title="Riwayat">
-                        <History size={12}/>
-                      </button>
-                      {hasRole('operator') && row.status !== 'TERJUAL' && (
-                        <button onClick={() => hapus(row.id, row.id_potongan)}
-                          className="btn btn-danger btn-sm px-2"><Trash2 size={12}/></button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        {pagination.total_pages > 1 && (
-          <div className="flex items-center justify-center gap-2 p-4"
-            style={{ borderTop:'1px solid var(--c-border)' }}>
-            <button className="page-btn" disabled={page<=1} onClick={() => { setPage(p=>p-1); load(page-1) }}>
-              <ChevronLeft size={14}/>
-            </button>
-            {Array.from({ length: Math.min(7, pagination.total_pages) }, (_,i) => {
-              let p = pagination.total_pages<=7||page<=4 ? i+1
-                    : page>=pagination.total_pages-3 ? pagination.total_pages-6+i
-                    : page-3+i
-              return (
-                <button key={p} className={`page-btn ${page===p?'active':''}`}
-                  onClick={() => { setPage(p); load(p) }}>{p}</button>
-              )
-            })}
-            <button className="page-btn" disabled={page>=pagination.total_pages}
-              onClick={() => { setPage(p=>p+1); load(page+1) }}>
-              <ChevronRight size={14}/>
-            </button>
-          </div>
-        )}
-      </div>
+      <TabelAtribut
+        chip={[
+          { label: 'Cari', nilai: filter.q, hapus: () => { setFilter(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
+          { label: 'Status', nilai: filter.status, hapus: () => { setFilter(f => ({ ...f, status: '' })); setPage(1) } },
+          { label: 'Tanggal', nilai: (filter.tgl_dari || filter.tgl_sampai) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_sampai || '…'}`,
+            hapus: () => { setFilter(f => ({ ...f, tgl_dari: '', tgl_sampai: '' })); setPage(1) } },
+        ]} bersihkan={bersihkan}
+       
+        judul="Data bucking — potongan"
+        kolom={kolom} baris={data} kunciBaris="id"
+        memuat={loading} kosong="Belum ada data bucking"
+        nomorAwal={(page - 1) * 50}
+        tinggi={embedded ? 'calc(100vh - 360px)' : undefined}
+        gayaBaris={r => r.status === 'VOID' ? { opacity: .55 } : undefined}
+        kaki={<Halaman hal={page} jumlahHal={pagination.total_pages} total={pagination.total} onHal={keHal} />}
+      />
     </> }
       {showHistory && historyRec && (
         <HistoryModal tabel="t_bucking" recordId={historyRec.id_potongan}

@@ -738,3 +738,260 @@ html, body { overflow-x: hidden; }
 
 /* Judul halaman tidak perlu sebesar sebelumnya di tampilan padat */
 h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
+
+/* ════════════════════════════════════════════════════════════════════
+   TABEL ATRIBUT — kisi data gaya ArcGIS Pro (components/TabelAtribut.jsx).
+   Memakai token GAYA PERKAKAS di atas; tidak menambah warna baru selain
+   sorotan pilihan (biru muda, padanan "cyan" ArcGIS yang lebih tenang).
+   ════════════════════════════════════════════════════════════════════ */
+.ta { display: flex; flex-direction: column; background: var(--c-surface);
+      border: 1px solid var(--c-border); border-radius: 6px; overflow: hidden; min-width: 0; }
+.ta-kepala { background: var(--c-surface2); border-bottom: 1px solid var(--c-border); }
+.ta-tab { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+          font-size: 12px; font-weight: 600; color: var(--c-text);
+          background: var(--c-surface); border-right: 1px solid var(--c-border);
+          border-top: 2px solid var(--c-accent2); margin-bottom: -1px; }
+.ta-bilah { display: flex; align-items: center; gap: 2px; padding: 3px 6px;
+            border-top: 1px solid var(--c-border); background: var(--c-surface); flex-wrap: wrap; }
+.ta-ket { font-size: 11px; color: var(--c-text2); padding: 0 6px; }
+.ta-sekat { width: 1px; height: 18px; background: var(--c-border); margin: 0 4px; }
+.ta-alat { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px;
+           border-radius: 4px; font-size: 11.5px; color: var(--c-text); background: transparent;
+           border: 1px solid transparent; }
+.ta-alat svg { color: var(--c-accent2); }
+.ta-alat:hover:not(:disabled) { background: var(--c-surface2); border-color: var(--c-border); }
+.ta-alat[data-aktif] { background: var(--c-accent3); border-color: var(--c-border2); }
+.ta-alat:disabled { opacity: .4; cursor: not-allowed; }
+.ta-cari { margin-left: auto; display: flex; align-items: center; gap: 4px; height: 24px;
+           padding: 0 6px; border: 1px solid var(--c-border); border-radius: 4px;
+           background: var(--c-surface); color: var(--c-text3); }
+.ta-cari input { border: 0; outline: 0; background: transparent; font-size: 11.5px;
+                 width: 150px; color: var(--c-text); }
+.ta-kisi { overflow: auto; position: relative; }
+.ta-kisi table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+.ta-kisi th { position: sticky; top: 0; z-index: 2; background: var(--c-surface2);
+              color: var(--c-text); font-weight: 600; font-size: 11.5px; text-align: left;
+              padding: 4px 8px; border-right: 1px solid var(--c-border);
+              border-bottom: 1px solid var(--c-border2); white-space: nowrap; overflow: hidden;
+              text-overflow: ellipsis; cursor: pointer; user-select: none; }
+.ta-kisi th:hover { background: var(--c-surface3); }
+.ta-kisi th svg { display: inline; vertical-align: -1px; margin-left: 3px; color: var(--c-accent2); }
+.ta-kisi th.num { text-align: right; }
+.ta-geser { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3; }
+.ta-kisi td { padding: 3px 8px; border-right: 1px solid var(--c-border);
+              border-bottom: 1px solid var(--c-border); white-space: nowrap; overflow: hidden;
+              text-overflow: ellipsis; color: var(--c-text); background: var(--c-surface); }
+.ta-kisi td.num { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.ta-kisi .ta-nomor { position: sticky; left: 0; z-index: 1; text-align: right;
+                     background: var(--c-surface2); color: var(--c-text3); font-size: 10.5px;
+                     padding: 3px 6px; cursor: default; }
+.ta-kisi th.ta-nomor { z-index: 4; }
+.ta-kisi tbody tr { cursor: default; }
+.ta-kisi tbody tr:hover td { background: var(--c-surface2); }
+.ta-kisi tbody tr[data-pilih] td { background: #cfe8ff; }
+.ta-kisi tbody tr[data-pilih] .ta-nomor { background: #8cc4f5; color: #0b2a4a; font-weight: 700; }
+:root[data-theme="dark"] .ta-kisi tbody tr[data-pilih] td { background: rgba(59,130,246,.28); }
+:root[data-theme="dark"] .ta-kisi tbody tr[data-pilih] .ta-nomor { background: rgba(59,130,246,.55); color: #fff; }
+.ta-kosong { text-align: center !important; padding: 28px !important; color: var(--c-text3) !important; }
+.ta-kaki { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 3px 10px;
+           font-size: 11.5px; color: var(--c-text2); background: var(--c-surface2);
+           border-top: 1px solid var(--c-border); min-height: 26px; }
+.ta-kaki b { color: var(--c-text); font-family: 'JetBrains Mono', monospace; }
+.ta-kisi td.ctr { text-align: center; }
+.ta-kisi td .badge { padding: 0 6px; }
+.ta-kisi td .btn-sm { padding: 1px 6px; }
+
+/* ── Semua tabel .tbl (laporan, modal, rincian) ikut berpenampilan kisi
+      atribut: garis sel tegas, judul abu, baris rapat. Tabel laporan yang
+      memakai rowSpan/colSpan tetap utuh karena hanya garis & warna yang diubah. ── */
+.tbl { border-collapse: collapse; }
+.tbl th { background: var(--c-surface2); color: var(--c-text);
+          border: 1px solid var(--c-border); border-bottom-color: var(--c-border2); }
+.tbl td { border: 1px solid var(--c-border); padding: 3px 8px; font-size: 12px; }
+.tbl tbody tr:hover td { background: #eaf3ff; }
+:root[data-theme="dark"] .tbl tbody tr:hover td { background: rgba(59,130,246,.12); }
+.tbl td.num { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+
+/* ── Laporan & rekapitulasi gaya perkakas ──────────────────────────────
+   Judul dokumen aktif, strip penyaring rata (bukan kartu tebal), dan kartu
+   angka ringkas berbentuk "sel" — selaras dengan tabel atribut. ── */
+.lap-judul { display: flex; align-items: baseline; gap: 8px; padding: 4px 10px;
+             background: var(--c-surface); border: 1px solid var(--c-border);
+             border-left: 3px solid var(--c-accent2); border-radius: 5px; }
+.lap-judul svg { align-self: center; }
+.lap-judul b { font-size: 13px; color: var(--c-text); }
+.lap-judul span { font-size: 11.5px; color: var(--c-text3); }
+
+/* Penyaring di badan laporan: strip rata ala bilah alat */
+.card.p-4:has(> .flex .label), .card.p-3:has(> .flex .label), .card.p-4:has(> form .label) {
+  padding: 8px 10px; background: var(--c-surface2); }
+.card .label { font-size: 11px; font-weight: 600; color: var(--c-text2); margin-bottom: 2px; }
+
+/* Kartu angka ringkas (KPI) jadi sel padat berbingkai */
+.card.p-3.text-center, .card.p-3.flex { padding: 6px 10px; }
+.kpi-sel { display: flex; flex-wrap: wrap; border: 1px solid var(--c-border); border-radius: 6px;
+           background: var(--c-surface); overflow: hidden; }
+.kpi-sel > div { flex: 1 1 140px; padding: 6px 12px; border-right: 1px solid var(--c-border); }
+.kpi-sel > div:last-child { border-right: 0; }
+.kpi-sel .k { font-size: 10.5px; color: var(--c-text2); text-transform: uppercase; letter-spacing: .03em; }
+.kpi-sel .v { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 15px; color: var(--c-text); }
+.kpi-sel .s { font-size: 10.5px; color: var(--c-text3); }
+
+/* Baris kelompok / subtotal / total pada tabel laporan */
+.tbl tr.sub td, .tbl tr.sub th { background: var(--c-surface2); font-weight: 600; }
+.tbl tr.total td { background: #e6eef8; font-weight: 700; border-top: 2px solid var(--c-border2); }
+:root[data-theme="dark"] .tbl tr.total td { background: rgba(59,130,246,.16); }
+.tbl-wrap { border: 1px solid var(--c-border); border-radius: 6px; overflow: auto; background: var(--c-surface); }
+.tbl-wrap > .tbl { border: 0; }
+.tbl-wrap .tbl thead th { position: sticky; top: 0; z-index: 1; }
+
+/* ── Rekapitulasi: pola kartu yang sama di semua halaman ────────────────
+   Kartu angka (grid gap-3) → sel padat bergaris aksen kiri; kepala tabel
+   berbingkai kartu → strip judul tipis; pilihan tab pil → bilah rata. ── */
+.grid.gap-3 > .card.p-3, .grid.gap-3 > .card.p-4 {
+  padding: 6px 12px; border-radius: 4px; border-left: 3px solid var(--c-accent2); background: var(--c-surface); }
+.grid.gap-3 > .card .w-8.h-8, .grid.gap-3 > .card .w-9.h-9 { display: none; }
+.grid.gap-3 > .card .font-bold.font-mono, .grid.gap-3 > .card .font-display.font-bold {
+  font-size: 15px !important; line-height: 1.2; }
+.grid.gap-3 > .card .text-xs.font-bold.uppercase { font-size: 10.5px; margin-bottom: 0; }
+
+.card > .px-4.py-3, .card > .px-4.py-2\.5 {
+  padding: 5px 10px !important; font-size: 12px; letter-spacing: .01em; text-transform: none;
+  background: var(--c-surface2); border-bottom: 1px solid var(--c-border2) !important; }
+.card > .px-4.py-3 .font-display, .card > .px-4.py-3.font-display { text-transform: none; letter-spacing: 0; }
+.card.overflow-hidden > .overflow-x-auto { max-height: calc(100vh - 360px); overflow: auto; }
+.card.overflow-hidden > .overflow-x-auto .tbl thead th { position: sticky; top: 0; z-index: 1; }
+
+.flex.gap-1.p-1.rounded-xl.w-fit { border-radius: 5px; padding: 2px; }
+.flex.gap-1.p-1.rounded-xl.w-fit > button { border-radius: 4px; padding: 3px 12px !important; font-size: 12px !important; }
+
+/* Baris total/subtotal tabel rekap yang diberi latar inline */
+.tbl tr[style*="surface2"] td { font-weight: 600; }
+
+/* Kartu keterangan format laporan (dulu amber mencolok) → catatan netral */
+.card.border-amber-500\/20 { background: var(--c-surface2) !important; border: 1px solid var(--c-border) !important;
+                              border-left: 3px solid var(--c-accent2) !important; padding: 8px 12px !important; }
+.card.border-amber-500\/20 .text-amber-400 { color: var(--c-accent) !important; }
+.card.border-amber-500\/20 svg.text-amber-400 { width: 18px; height: 18px; }
+.card.border-amber-500\/20 .font-semibold { font-size: 12px; }
+
+/* ════════════════════════════════════════════════════════════════════
+   HALAMAN DEPAN & MASUK — bahasa visual yang sama dengan perkakas:
+   bar judul 36 px, tab dokumen, panel katalog kiri, ubin datar bersudut
+   kecil, bar status 24 px. Memakai token tema, jadi mode gelap ikut.
+   ════════════════════════════════════════════════════════════════════ */
+.st-app { min-height: 100vh; display: flex; flex-direction: column; background: var(--c-bg); color: var(--c-text); }
+.st-judul { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 12px; flex-shrink: 0;
+            background: var(--c-surface); border-bottom: 1px solid var(--c-border); position: sticky; top: 0; z-index: 30; }
+.st-judul img { width: 22px; height: 22px; object-fit: contain; }
+.st-judul b { font-size: 13px; letter-spacing: .02em; }
+.st-judul .st-sub { font-size: 12px; color: var(--c-text3); }
+.st-tabdok { height: 26px; display: flex; align-items: flex-end; padding: 0 6px; gap: 4px; flex-shrink: 0;
+             background: var(--c-surface2); border-bottom: 1px solid var(--c-border); }
+.st-tabdok > span { display: flex; align-items: center; gap: 6px; height: 21px; padding: 0 10px; font-size: 12px; font-weight: 600;
+                    background: var(--c-surface); border: 1px solid var(--c-border); border-bottom: 0; border-radius: 5px 5px 0 0;
+                    border-top: 2px solid var(--c-accent2); }
+.st-badan { flex: 1; display: flex; min-height: 0; }
+.st-panel { width: 250px; flex-shrink: 0; background: var(--c-side-bg); border-right: 1px solid var(--c-border);
+            padding: 8px; display: flex; flex-direction: column; gap: 10px; }
+.st-panel h4 { font-size: 11.5px; font-weight: 700; margin: 0 0 4px; color: var(--c-text); display: flex; justify-content: space-between; }
+.st-kat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border-radius: 4px;
+          font-size: 12px; text-align: left; background: transparent; color: var(--c-text); }
+.st-kat:hover { background: var(--c-side-hover); }
+.st-kat[data-on] { background: var(--c-side-active); color: var(--c-side-active-text); font-weight: 600; }
+.st-kat .kotak { width: 12px; height: 12px; border: 1px solid var(--c-border2); border-radius: 3px; background: var(--c-surface);
+                 display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.st-kat[data-on] .kotak { background: var(--c-accent2); border-color: var(--c-accent2); }
+.st-kat .n { margin-left: auto; font-size: 11px; color: var(--c-text3); font-family: 'JetBrains Mono', monospace; }
+.st-utama { flex: 1; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.st-hero { border: 1px solid var(--c-border); border-radius: 6px; padding: 16px 18px; color: #fff;
+           background: linear-gradient(135deg, #1e3a5f 0%, #24527f 100%); }
+.st-hero h1 { font-size: 20px; font-weight: 700; margin: 0 0 4px; letter-spacing: .01em; }
+.st-hero p { font-size: 12.5px; margin: 0 0 12px; color: rgba(255,255,255,.78); max-width: 620px; line-height: 1.5; }
+.st-cari { position: relative; max-width: 480px; }
+.st-cari svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--c-text3); }
+.st-cari input { width: 100%; padding: 6px 30px 6px 30px; border-radius: 5px; border: 1px solid transparent;
+                 font-size: 12.5px; background: #fff; color: #1f2937; }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.st-ubin { display: flex; gap: 10px; padding: 10px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface);
+           text-decoration: none; color: var(--c-text); transition: border-color .12s, background .12s; }
+.st-ubin:hover { border-color: var(--c-accent2); background: var(--c-surface2); }
+.st-ubin .ik { width: 32px; height: 32px; border-radius: 5px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.st-ubin .jd { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.st-ubin .ds { font-size: 11.5px; color: var(--c-text2); line-height: 1.45; margin-top: 2px; }
+.st-ubin .tg { font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 3px; border: 1px solid var(--c-border); color: var(--c-text2); }
+.st-tombol { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 5px; font-size: 12.5px; font-weight: 600;
+             background: var(--c-accent); color: #fff; text-decoration: none; border: 0; cursor: pointer; }
+.st-tombol:hover { background: #16304f; }
+:root[data-theme="dark"] .st-tombol { color: #0f141b; }
+.st-status { height: 24px; display: flex; align-items: center; gap: 14px; padding: 0 10px; flex-shrink: 0; font-size: 11.5px;
+             background: var(--c-surface2); border-top: 1px solid var(--c-border); color: var(--c-text2); }
+
+/* Jendela masuk */
+.st-masuk { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px;
+            background-image: linear-gradient(var(--c-border) 1px, transparent 1px), linear-gradient(90deg, var(--c-border) 1px, transparent 1px);
+            background-size: 32px 32px; background-position: -1px -1px; }
+.st-jendela { width: 100%; max-width: 780px; display: flex; flex-direction: column; background: var(--c-surface);
+              border: 1px solid var(--c-border2); border-radius: 6px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.st-jendela > .bar { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; font-weight: 600;
+                     background: var(--c-surface2); border-bottom: 1px solid var(--c-border); }
+.st-jendela > .bar img { width: 16px; height: 16px; }
+.st-jendela > .isi { display: flex; }
+.st-info { width: 44%; padding: 20px; color: #fff; background: linear-gradient(170deg, #1e3a5f 0%, #24527f 100%);
+           display: flex; flex-direction: column; gap: 14px; }
+.st-info h2 { font-size: 18px; font-weight: 700; margin: 0; }
+.st-info li { list-style: none; display: flex; align-items: center; gap: 9px; font-size: 12px; color: rgba(255,255,255,.82); }
+.st-info li span.ik { width: 24px; height: 24px; border-radius: 4px; background: rgba(255,255,255,.14);
+                      display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.st-form { flex: 1; padding: 20px 22px; }
+.st-akun { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 9px; border-radius: 5px; text-align: left;
+           background: var(--c-surface); border: 1px solid var(--c-border); }
+.st-akun:hover { border-color: var(--c-accent2); background: var(--c-surface2); }
+@media (max-width: 860px) { .st-panel { display: none; } .st-info { display: none; } }
+
+/* ── KPI strip, chip penyaring, label penyaring panel ─────────────────── */
+.kpi-sel > div, .kpi-sel > .kpi-aksi { display: block; text-align: left; background: transparent; }
+.kpi-sel .k { display: flex; align-items: center; gap: 5px; }
+.kpi-aksi { cursor: pointer; transition: background .12s; }
+.kpi-aksi:hover { background: var(--c-surface2); }
+.kpi-sel > .kpi-aksi { flex: 1 1 140px; padding: 6px 12px; border: 0; border-right: 1px solid var(--c-border); }
+.kpi-sel > .kpi-aksi:last-child { border-right: 0; }
+.kpi-muat { opacity: .55; }
+.kpi-sel .v { line-height: 1.25; }
+
+.cf-baris { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px;
+            background: var(--c-accent3); border-bottom: 1px solid var(--c-border); font-size: 11.5px; }
+.cf-judul { color: var(--c-text2); font-weight: 600; }
+.cf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 7px; border-radius: 10px;
+           background: var(--c-surface); border: 1px solid var(--c-border2); color: var(--c-text); }
+.cf-chip .cf-l { color: var(--c-text2); }
+.cf-chip button { display: inline-flex; width: 15px; height: 15px; align-items: center; justify-content: center;
+                  border-radius: 50%; color: var(--c-text3); background: transparent; }
+.cf-chip button:hover { background: var(--c-surface3); color: var(--c-danger); }
+.cf-bersih { margin-left: auto; color: var(--c-accent2); font-weight: 600; background: transparent; }
+.cf-bersih:hover { text-decoration: underline; }
+
+/* Panel penyaring: label & isian seragam */
+.pf-lencana { margin-left: 4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; font-size: 10px;
+              font-weight: 700; line-height: 15px; text-align: center; background: var(--c-accent2); color: #fff; }
+aside .input, .st-panel .input { font-size: 12px; padding: 3px 7px; }
+aside label { font-size: 11px; color: var(--c-text2); }
+
+/* Dashboard: judul bagian di dalam kartu p-4 jadi strip judul, seragam dengan tabel */
+.card.p-4 > .text-sm.font-semibold.uppercase,
+.card.p-4 > .flex.justify-between.mb-3:first-child {
+  margin: -16px -16px 12px; padding: 5px 10px; background: var(--c-surface2);
+  border-bottom: 1px solid var(--c-border2); text-transform: none !important; letter-spacing: 0 !important;
+  font-size: 12px; font-weight: 700; }
+.card.p-4 > .flex.justify-between.mb-3:first-child > .text-sm.font-semibold.uppercase {
+  text-transform: none !important; letter-spacing: 0 !important; font-size: 12px; }
+.card > .kpi-sel { border: 0; border-radius: 0; }
+
+/* Bilah penyaring di dalam sub-tab (Penarikan: rekap, neraca, tracking, klaim) —
+   strip rata dengan chip di atas dan kontrol di bawahnya, selaras panel kiri. */
+.bf { border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface2); overflow: hidden; }
+.bf > .flex { padding: 7px 10px; }
+.bf label, .bf .label { font-size: 11px !important; font-weight: 600; color: var(--c-text2) !important; margin-bottom: 2px !important; }
+.bf .input { padding: 3px 7px; font-size: 12px; }
+.bf .cf-baris { border-bottom: 1px solid var(--c-border); }
+.card > .cf-baris { background: var(--c-accent3); }

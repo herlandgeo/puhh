@@ -5,9 +5,11 @@ import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2, Download, Upload, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useConfirm } from '../../components/ConfirmModal'
 import { tahunOptions } from '../../utils/tahun'
+import { fmtInt } from '../../utils/fmt'
 import { FormCard, fmtV } from './shared'
 
 const BLN_OP = ['-', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -192,34 +194,25 @@ export function TabRencanaOp() {
       )}
 
       <div className="card overflow-hidden">
-        <table className="tbl">
-          <thead><tr>
-            <th>Tahun</th><th>Blok</th><th>Petak</th><th>Penebangan</th><th>Pengukuran</th><th>LHP</th><th className="num">Luas (Ha)</th><th className="num">Pohon</th><th className="num">Vol (m³)</th><th>Kontraktor</th><th>Keterangan</th>{canEdit && <th className="ctr">Aksi</th>}
-          </tr></thead>
-          <tbody>
-            {loading ? <tr><td colSpan={11} className="text-center py-4 text-sm" style={{ color: 'var(--c-text2)' }}>Memuat…</td></tr>
-            : rows.length === 0 ? <tr><td colSpan={11} className="text-center py-6 text-sm" style={{ color: 'var(--c-text3)' }}>Belum ada rencana untuk {tahun}</td></tr>
-            : rows.map(r => (
-              <tr key={r.id}>
-                <td className="text-xs">{r.tahun}</td>
-                <td className="text-xs">{r.kode_blok}</td>
-                <td className="font-mono text-xs font-semibold">{r.petak}</td>
-                <td className="text-xs">{BLN_OP[r.bulan_penebangan] || '-'}</td>
-                <td className="text-xs">{BLN_OP[r.bulan_pengukuran] || '-'}</td>
-                <td className="text-xs">{BLN_OP[r.bulan_lhp] || '-'}</td>
-                <td className="num font-mono text-xs">{r.luas_ha != null ? fmtV(r.luas_ha) : '-'}</td>
-                <td className="num font-mono text-xs">{r.pohon != null ? Number(r.pohon).toLocaleString('id-ID') : '-'}</td>
-                <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtV(r.volume_m3) : '-'}</td>
-                <td className="text-xs">{r.nama_kontraktor || r.kode_kontraktor || '-'}</td>
-                <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
-                {canEdit && <td className="ctr"><div className="flex gap-1 justify-center">
-                  <button onClick={() => openEdit(r)} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={12} /></button>
-                  <button onClick={() => hapus(r)} className="btn btn-danger btn-sm px-1.5"><Trash2 size={12} /></button>
-                </div></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TabelAtribut
+          judul="Rencana operasional" kunciBaris="id"
+          kolom={[
+    { kunci: 'tahun', label: 'Tahun', lebar: 60 },
+    { kunci: 'kode_blok', label: 'Blok', lebar: 170 },
+    { kunci: 'petak', label: 'Petak', lebar: 70 },
+    { kunci: 'bulan_penebangan', label: 'Penebangan', lebar: 95, format: v => BLN_OP[v] || '' },
+    { kunci: 'bulan_pengukuran', label: 'Pengukuran', lebar: 95, format: v => BLN_OP[v] || '' },
+    { kunci: 'bulan_lhp', label: 'LHP', lebar: 90, format: v => BLN_OP[v] || '' },
+    { kunci: 'luas_ha', label: 'Luas (Ha)', lebar: 85, num: true, nilai: r => r.luas_ha != null ? Number(r.luas_ha) : null, format: v => v != null ? fmtV(v) : '', jumlah: true, labelJumlah: 'Luas' },
+    { kunci: 'pohon', label: 'Pohon', lebar: 75, num: true, nilai: r => r.pohon != null ? Number(r.pohon) : null, format: v => v != null ? fmtInt(v) : '', jumlah: true },
+    { kunci: 'volume_m3', label: 'Vol (m³)', lebar: 90, num: true, nilai: r => r.volume_m3 != null ? Number(r.volume_m3) : null, format: v => v != null ? fmtV(v) : '', jumlah: true, labelJumlah: 'Vol' },
+    { kunci: 'kontraktor', label: 'Kontraktor', lebar: 170, nilai: r => r.nama_kontraktor || r.kode_kontraktor || '' },
+    { kunci: 'keterangan', label: 'Keterangan', lebar: 160 },
+    canEdit && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>openEdit(r)} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
+  ].filter(Boolean)}
+          baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+        />
       </div>
     </div>
   )

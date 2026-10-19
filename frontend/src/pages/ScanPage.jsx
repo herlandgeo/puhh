@@ -13,6 +13,8 @@ import {
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
+import { useStatusHalaman } from '../components/BarStatus'
 
 import { fmtVol as fmtV, fmtTglSlashJam as fmtTgl } from '../utils/fmt'
 
@@ -20,28 +22,19 @@ import { fmtVol as fmtV, fmtTglSlashJam as fmtTgl } from '../utils/fmt'
 export default function ScanPage() {
   const { user } = useAuth()
   const [tab, setTab] = useState('scan')
-  return (
-    <div className="page-enter space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="font-display font-bold text-2xl tracking-wide" style={{color:'var(--c-text)'}}>QR & SCAN</h1>
-          <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Scan masuk/keluar TPK · Generate QR</p>
+  usePitaHalaman([
+    { label: 'Tampilan',
+      render: (
+        <div style={{ display: 'flex', gap: 2 }}>
+          <TombolBesar ikon={Send} teks={'Proses\nscan'} aktif={tab === 'scan'} aksi={() => setTab('scan')} />
+          <TombolBesar ikon={QrCode} teks={'Generate\nQR'} aktif={tab === 'qr'} aksi={() => setTab('qr')} />
         </div>
-      </div>
-      <div className="flex gap-1 p-1 rounded-xl w-fit" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
-        {[
-          {id:'scan', label:'Proses Scan', icon:Send},
-          {id:'qr',   label:'Generate QR', icon:QrCode},
-        ].map(t=>(
-          <button key={t.id} onClick={()=>setTab(t.id)}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-            style={{background:tab===t.id?'var(--c-surface)':'transparent',
-                    color:tab===t.id?'var(--c-accent)':'var(--c-text2)',
-                    boxShadow:tab===t.id?'var(--shadow-sm)':'none'}}>
-            <t.icon size={14}/>{t.label}
-          </button>
-        ))}
-      </div>
+      ) },
+  ], [tab])
+  useStatusHalaman(tab === 'scan' ? 'Perpindahan TPK lewat scan' : 'Generate QR batang', [tab])
+
+  return (
+    <div className="page-enter space-y-3">
       {tab==='scan' && <TabScan user={user}/>}
       {tab==='qr'   && <TabGenerateQR/>}
     </div>

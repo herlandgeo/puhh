@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2, Save, Info } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmtV } from './shared'
@@ -69,33 +70,20 @@ export function TabLuasPetak() {
           </div>
         </FormCard>
       )}
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="tbl">
-            <thead><tr><th>Blok</th><th>Petak</th><th className="num">Luas Rencana (ha)</th><th>Keterangan</th>{hasRole('admin') && <th className="ctr">Aksi</th>}</tr></thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={5} className="text-center py-6 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={5} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data - klik "Tambah Luas Petak".</td></tr>
-              ) : rows.map(r => (
-                <tr key={r.id}>
-                  <td className="text-sm">{r.kode_blok}</td>
-                  <td className="text-sm font-medium">{r.petak}</td>
-                  <td className="num font-mono">{fmtV(r.luas_rencana_ha)}</td>
-                  <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
-                  {hasRole('admin') && (
-                    <td className="ctr">
-                      <div className="flex gap-1 justify-center">
-                        <button onClick={() => setForm({ ...r })} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button>
-                        <button onClick={() => hapus(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={12}/></button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div>
+        <div>
+          <TabelAtribut
+            judul="Luas petak" kunciBaris="id"
+            kolom={[
+    { kunci: 'kode_blok', label: 'Blok', lebar: 180 },
+    { kunci: 'petak', label: 'Petak', lebar: 80 },
+    { kunci: 'luas_rencana_ha', label: 'Luas Rencana (ha)', lebar: 130, num: true, nilai: r => Number(r.luas_rencana_ha)||0, format: fmtV, jumlah: true, labelJumlah: 'Luas' },
+    { kunci: 'keterangan', label: 'Keterangan', lebar: 220 },
+    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({ ...r })} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
+  ].filter(Boolean)}
+            baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+          />
         </div>
       </div>
     </div>

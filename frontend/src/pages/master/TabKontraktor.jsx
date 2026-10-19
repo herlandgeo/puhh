@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react'
 import { Plus, Edit2 } from 'lucide-react'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { FormCard } from './shared'
 
@@ -53,21 +54,18 @@ export function TabKontraktor() {
         </FormCard>
       )}
       <div className="card overflow-hidden">
-        <table className="tbl">
-          <thead><tr><th>Kode</th><th>Nama Kontraktor</th><th>No Kontrak</th><th>Status</th>{hasRole('admin')&&<th className="ctr">Aksi</th>}</tr></thead>
-          <tbody>
-            {loading ? <tr><td colSpan={5} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-            : rows.map(r => (
-              <tr key={r.kode_kontraktor}>
-                <td className="font-mono text-xs">{r.kode_kontraktor}</td>
-                <td className="font-medium">{r.nama_kontraktor}</td>
-                <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{r.no_kontrak||'-'}</td>
-                <td>{r.status==='Aktif'?<span className="badge badge-teal text-xs">Aktif</span>:<span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}</td>
-                {hasRole('admin') && <td className="ctr"><button onClick={()=>setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TabelAtribut
+          judul="Kontraktor" kunciBaris="kode_kontraktor"
+          kolom={[
+    { kunci: 'kode_kontraktor', label: 'Kode', lebar: 100 },
+    { kunci: 'nama_kontraktor', label: 'Nama Kontraktor', lebar: 240 },
+    { kunci: 'no_kontrak', label: 'No Kontrak', lebar: 180 },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
+  ].filter(Boolean)}
+          baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+        />
       </div>
     </div>
   )

@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2 } from 'lucide-react'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard } from './shared'
@@ -120,58 +121,19 @@ export function TabPetugas() {
       )}
 
       <div className="card overflow-hidden">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Nama</th>
-              <th>Jabatan</th>
-              <th>Jenis</th>
-              <th>No. Reg</th>
-              <th>Status</th>
-              {hasRole('admin') && <th className="ctr">Aksi</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={6} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-            ) : rows.map(r => (
-              <tr key={r.id}>
-                <td className="font-medium">{r.nama}</td>
-                <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.jabatan}</td>
-                <td>
-                  <span className={`badge text-xs ${
-                    r.jenis==='pimpinan' ? 'badge-teal' :
-                    r.jenis==='ganisph'  ? 'badge-yellow' : ''
-                  }`} style={r.jenis==='petugas'?{background:'#f1f5f9',color:'#64748b'}:{}}>
-                    {r.jenis}
-                  </span>
-                </td>
-                <td className="font-mono text-xs">{r.no_reg || '-'}</td>
-                <td>{r.status==='Aktif'
-                  ? <span className="badge badge-teal text-xs">Aktif</span>
-                  : <span className="badge text-xs" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span>}
-                </td>
-                {hasRole('admin') && (
-                  <td className="ctr">
-                    <div className="flex gap-1 justify-center">
-                      <button onClick={()=>setForm({...r,_edit:true})} className="btn btn-secondary btn-sm px-2">
-                        <Edit2 size={12}/>
-                      </button>
-                      {r.status==='Aktif' && (
-                        <button onClick={()=>handleDelete(r.id)} className="btn btn-secondary btn-sm px-2"
-                          style={{ color:'#ef4444' }}>
-                          <Trash2 size={12}/>
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TabelAtribut
+          judul="Pimpinan & petugas" kunciBaris="id"
+          kolom={[
+    { kunci: 'nama', label: 'Nama', lebar: 200 },
+    { kunci: 'jabatan', label: 'Jabatan', lebar: 200 },
+    { kunci: 'jenis', label: 'Jenis', lebar: 90, render: r => <span className={`badge ${r.jenis==='pimpinan' ? 'badge-teal' : r.jenis==='ganisph' ? 'badge-yellow' : ''}`} style={r.jenis==='petugas'?{background:'#f1f5f9',color:'#64748b'}:{}}>{r.jenis}</span> },
+    { kunci: 'no_reg', label: 'No. Reg', lebar: 130 },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button>{r.status==='Aktif' && <button onClick={()=>handleDelete(r.id)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>}</span>) },
+  ].filter(Boolean)}
+          baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+        />
       </div>
     </div>
   )

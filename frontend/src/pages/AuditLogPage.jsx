@@ -8,6 +8,12 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
+import { fmtInt, fmtTglSlashJam } from '../utils/fmt'
+import { usePitaHalaman } from '../components/PitaPerintah'
+import KpiStrip from '../components/KpiStrip'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
+import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 const AKSI_STYLE = {
   INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Insert' },
@@ -186,156 +192,97 @@ export default function AuditLogPage() {
     } catch { toast.error('Gagal export') } finally { setExporting(false) }
   }
 
-  return (
-    <div className="page-enter space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold flex items-center gap-2" style={{ color:'var(--c-text)' }}>
-            <ClipboardList size={22}/> Audit Log
-          </h1>
-          <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-            Riwayat perubahan data di sistem (insert, update, delete).
-          </p>
-        </div>
-        <button onClick={exportExcel} disabled={exporting} className="btn btn-secondary btn-sm">
-          <Download size={13} className={exporting ? 'animate-bounce' : ''}/>
-          {exporting ? 'Mengekspor…' : 'Export Excel'}
-        </button>
-      </div>
+  usePitaHalaman([
+    { label: 'Data',
+      utama: { ikon: Download, teks: exporting ? 'Mengekspor…' : 'Export\nExcel', aksi: exportExcel, nonaktif: exporting },
+      kecil: [
+        { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(page) },
+        { ikon: X, teks: 'Bersihkan penyaring', aksi: resetFilter },
+      ] },
+  ], [exporting, page, filters])
 
-      {/* Stats strip */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          {[
-            { label:'Hari Ini',    val:stats.hari_ini,     color:'#0d7a6e' },
-            { label:'7 Hari',      val:stats.minggu_ini,   color:'#1a6fc4' },
-            { label:'Total Insert',val:stats.total_insert, color:'#16a34a' },
-            { label:'Total Update',val:stats.total_update, color:'#1e40af' },
-            { label:'Total Delete',val:stats.total_delete, color:'#dc2626' },
-          ].map(({ label, val, color }) => (
-            <div key={label} className="card p-3">
-              <div className="text-xs" style={{ color:'var(--c-text2)' }}>{label}</div>
-              <div className="font-display font-bold text-xl mt-0.5" style={{ color }}>
-                {(val || 0).toLocaleString('id-ID')}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Filters */}
-      <div className="card p-3 space-y-2">
-        <form onSubmit={applySearch} className="flex flex-wrap gap-2 items-end">
-          <div className="flex-1 min-w-[220px]">
-            <label className="label">Cari</label>
-            <div className="relative">
-              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color:'var(--c-text3)' }}/>
-              <input className="input pl-8" placeholder="Record ID / tabel…"
-                value={inputQ} onChange={e => setInputQ(e.target.value)}/>
-            </div>
-          </div>
-          <div className="min-w-[140px]">
-            <label className="label">Tabel</label>
-            <select className="input" value={filters.tabel}
-              onChange={e => setFilters(f => ({ ...f, tabel: e.target.value }))}>
-              <option value="">Semua</option>
-              {tables.map(t => <option key={t.tabel} value={t.tabel}>{t.tabel} ({t.jumlah})</option>)}
-            </select>
-          </div>
-          <div className="min-w-[120px]">
-            <label className="label">Aksi</label>
-            <select className="input" value={filters.aksi}
-              onChange={e => setFilters(f => ({ ...f, aksi: e.target.value }))}>
-              <option value="">Semua</option>
-              <option value="INSERT">Insert</option>
-              <option value="UPDATE">Update</option>
-              <option value="DELETE">Delete</option>
-            </select>
-          </div>
-          <div>
-            <label className="label">Dari</label>
-            <input type="date" className="input" value={filters.tgl_dari}
-              onChange={e => setFilters(f => ({ ...f, tgl_dari: e.target.value }))}/>
-          </div>
-          <div>
-            <label className="label">Sampai</label>
-            <input type="date" className="input" value={filters.tgl_sampai}
-              onChange={e => setFilters(f => ({ ...f, tgl_sampai: e.target.value }))}/>
-          </div>
-          <div className="flex gap-2">
-            <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
-            <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">
-              <RefreshCw size={13}/> Reset
-            </button>
-          </div>
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian">
+        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <input className="input" placeholder="Record ID / tabel…" value={inputQ} onChange={e => setInputQ(e.target.value)}/>
+          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
         </form>
-      </div>
-
-      {/* Table */}
-      <div className="card overflow-hidden">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Waktu</th>
-              <th>User</th>
-              <th>Tabel</th>
-              <th>Record</th>
-              <th>Aksi</th>
-              <th>IP</th>
-              <th className="ctr">Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={8} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={8} className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Tidak ada log</td></tr>
-            ) : rows.map(r => (
-              <tr key={r.id}>
-                <td className="font-mono text-xs">{r.id}</td>
-                <td className="text-xs font-mono">
-                  {new Date(r.created_at).toLocaleString('id-ID', { dateStyle:'short', timeStyle:'medium' })}
-                </td>
-                <td className="text-xs">
-                  <div className="font-medium">{r.user_nama || '-'}</div>
-                  <div className="font-mono" style={{ color:'var(--c-text3)' }}>{r.username || '-'}</div>
-                </td>
-                <td className="font-mono text-xs">{r.tabel}</td>
-                <td className="font-mono text-xs">{r.record_id || '-'}</td>
-                <td><AksiBadge aksi={r.aksi}/></td>
-                <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.ip_address || '-'}</td>
-                <td>
-                  <div className="flex justify-center">
-                    <button onClick={() => loadDetail(r.id)} title="Lihat detail"
-                      className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
-                      <Eye size={13}/>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-      {pagination.total_pages > 1 && (
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="text-xs" style={{ color:'var(--c-text2)' }}>
-            Halaman {page} dari {pagination.total_pages}
-          </div>
-          <div className="flex gap-1">
-            <button disabled={page <= 1} onClick={() => load(page - 1)} className="btn btn-secondary btn-sm">
-              <ChevronLeft size={13}/>
-            </button>
-            <button disabled={page >= pagination.total_pages} onClick={() => load(page + 1)} className="btn btn-secondary btn-sm">
-              <ChevronRight size={13}/>
-            </button>
-          </div>
-        </div>
+      </GrupPanel>
+      <GrupPanel label="Penyaring" aktif={[filters.tabel, filters.aksi, filters.tgl_dari, filters.tgl_sampai].filter(Boolean).length}>
+        <select className="input" value={filters.tabel}
+          onChange={e => setFilters(f => ({ ...f, tabel: e.target.value }))}>
+          <option value="">Semua tabel</option>
+          {tables.map(t => <option key={t.tabel} value={t.tabel}>{t.tabel} ({t.jumlah})</option>)}
+        </select>
+        <select className="input" value={filters.aksi}
+          onChange={e => setFilters(f => ({ ...f, aksi: e.target.value }))}>
+          <option value="">Semua aksi</option>
+          <option value="INSERT">Insert</option>
+          <option value="UPDATE">Update</option>
+          <option value="DELETE">Delete</option>
+        </select>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari</label>
+        <input type="date" className="input" value={filters.tgl_dari}
+          onChange={e => setFilters(f => ({ ...f, tgl_dari: e.target.value }))}/>
+        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai</label>
+        <input type="date" className="input" value={filters.tgl_sampai}
+          onChange={e => setFilters(f => ({ ...f, tgl_sampai: e.target.value }))}/>
+      </GrupPanel>
+      {stats && (
+        <GrupPanel label="Ringkasan">
+          <RingkasPanel label="Hari ini" nilai={fmtInt(stats.hari_ini)} />
+          <RingkasPanel label="7 hari" nilai={fmtInt(stats.minggu_ini)} />
+          <RingkasPanel label="Total insert" nilai={fmtInt(stats.total_insert)} />
+          <RingkasPanel label="Total update" nilai={fmtInt(stats.total_update)} />
+          <RingkasPanel label="Total delete" nilai={fmtInt(stats.total_delete)} tebal />
+        </GrupPanel>
       )}
+    </>,
+    [inputQ, filters, tables, stats])
+
+  useStatusHalaman(`${fmtInt(pagination.total)} log · halaman ${page} dari ${pagination.total_pages}`, [pagination, page])
+
+  const kolom = [
+    { kunci: 'id', label: 'ID', lebar: 70, num: true },
+    { kunci: 'created_at', label: 'Waktu', lebar: 140, format: v => fmtTglSlashJam(v) },
+    { kunci: 'user_nama', label: 'User', lebar: 150 },
+    { kunci: 'username', label: 'Username', lebar: 110 },
+    { kunci: 'tabel', label: 'Tabel', lebar: 150 },
+    { kunci: 'record_id', label: 'Record', lebar: 130 },
+    { kunci: 'aksi', label: 'Aksi', lebar: 80, render: r => <AksiBadge aksi={r.aksi}/> },
+    { kunci: 'ip_address', label: 'IP', lebar: 120 },
+    { kunci: 'detail', label: 'Detail', lebar: 60, urut: false, salin: false, tengah: true, nilai: () => '',
+      render: r => (
+        <button onClick={e => { e.stopPropagation(); loadDetail(r.id) }} title="Lihat detail" className="ta-alat"><Eye size={12}/></button>
+      ) },
+  ]
+
+  return (
+    <div className="page-enter space-y-3">
+      <KpiStrip items={[
+        { label: 'Hari Ini', ikon: Activity, warna: '#0d7a6e', nilai: fmtInt(stats?.hari_ini || 0) },
+        { label: '7 Hari', warna: '#1a6fc4', nilai: fmtInt(stats?.minggu_ini || 0) },
+        { label: 'Total Insert', warna: '#16a34a', nilai: fmtInt(stats?.total_insert || 0) },
+        { label: 'Total Update', warna: '#1e40af', nilai: fmtInt(stats?.total_update || 0) },
+        { label: 'Total Delete', warna: '#dc2626', nilai: fmtInt(stats?.total_delete || 0) },
+      ]} />
+      <TabelAtribut
+        chip={[
+          { label: 'Cari', nilai: filters.q, hapus: () => { setInputQ(''); setFilters(f => ({ ...f, q: '' })) } },
+          { label: 'Tabel', nilai: filters.tabel, hapus: () => setFilters(f => ({ ...f, tabel: '' })) },
+          { label: 'Aksi', nilai: filters.aksi, hapus: () => setFilters(f => ({ ...f, aksi: '' })) },
+          { label: 'Tanggal', nilai: (filters.tgl_dari || filters.tgl_sampai) && `${filters.tgl_dari || '…'} s/d ${filters.tgl_sampai || '…'}`,
+            hapus: () => setFilters(f => ({ ...f, tgl_dari: '', tgl_sampai: '' })) },
+        ]} bersihkan={resetFilter}
+       
+        judul="Audit log — riwayat perubahan data"
+        kolom={kolom} baris={rows} kunciBaris="id"
+        memuat={loading} kosong="Tidak ada log"
+        nomorAwal={(page - 1) * filters.per_page}
+        onKlikGanda={r => loadDetail(r.id)}
+        kaki={<Halaman hal={page} jumlahHal={pagination.total_pages} total={pagination.total} onHal={p => load(p)} />}
+      />
 
       <DetailModal entry={detail} onClose={() => setDetail(null)}/>
     </div>

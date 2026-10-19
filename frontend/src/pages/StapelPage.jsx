@@ -12,6 +12,11 @@ import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
+import KpiStrip from '../components/KpiStrip'
+import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
+import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 const KELOMPOK = ['Meranti', 'RC']
 import { fmtVol as fmtV2, fmtTglSlash as fmtTgl } from '../utils/fmt'
@@ -28,20 +33,6 @@ function bulanOptions() {
   return opts
 }
 const BULAN_OPTS = bulanOptions()
-
-/* ── Pagination helper ── */
-function Pager({ page, totalPages, onChange }) {
-  if (totalPages <= 1) return null
-  return (
-    <div className="flex items-center gap-1 justify-center mt-3">
-      <button onClick={() => onChange(page - 1)} disabled={page <= 1}
-        className="btn btn-secondary btn-sm px-2 py-1"><ChevronLeft size={13}/></button>
-      <span className="text-xs px-2" style={{ color: 'var(--c-text2)' }}>{page} / {totalPages}</span>
-      <button onClick={() => onChange(page + 1)} disabled={page >= totalPages}
-        className="btn btn-secondary btn-sm px-2 py-1"><ChevronRight size={13}/></button>
-    </div>
-  )
-}
 
 /* ══════════════════════════════════════════════════════
    TAB 1 - Pengukuran Stapel
@@ -208,75 +199,34 @@ function TabPengukuran() {
         </div>
       )}
 
-      {/* Table */}
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="tbl text-xs">
-            <thead>
-              <tr>
-                <th>ID Stapel</th>
-                <th>Tanggal</th>
-                <th>Kelompok</th>
-                <th>Jenis</th>
-                <th className="ctr">P × L × T (m)</th>
-                <th className="num">Vol SM</th>
-                <th className="num">Vol Konv.</th>
-                <th>Keterangan</th>
-                {canEdit && <th className="ctr">Aksi</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={9} className="text-center py-10"><RefreshCw size={16} className="animate-spin mx-auto" style={{ color: 'var(--c-text3)' }}/></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={9} className="text-center py-10 text-sm" style={{ color: 'var(--c-text2)' }}>Belum ada data tumpukan</td></tr>
-              ) : rows.map(r => (
-                <tr key={r.id}>
-                  <td>
-                    <div className="font-mono font-bold text-xs" style={{ color: 'var(--c-accent)' }}>{r.id_stapel || `#${r.id}`}</div>
-                    {r.id_barcode && r.id_barcode !== r.id_stapel && (
-                      <div className="font-mono text-[10px]" style={{ color: 'var(--c-text3)' }}>{r.id_barcode}</div>
-                    )}
-                  </td>
-                  <td>{fmtTgl(r.tanggal)}</td>
-                  <td>
-                    {r.kelompok_jenis && (
-                      <span className="badge text-xs font-bold"
-                        style={{
-                          background: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent3)' : 'var(--c-warn-bg)',
-                          color:      r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)'  : 'var(--c-warn)',
-                          border:     '1px solid ' + (r.kelompok_jenis === 'Meranti' ? 'var(--c-accent2)' : 'var(--c-warn)'),
-                        }}>
-                        {r.kelompok_jenis}
-                      </span>
-                    )}
-                  </td>
-                  <td>{r.jenis}</td>
-                  <td className="text-center font-mono text-[11px]">{r.panjang} × {r.lebar} × {r.tinggi}</td>
-                  <td className="num font-mono">{fmtV2(r.volume_sm)}</td>
-                  <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV2(r.volume_konversi)}</td>
-                  <td className="text-xs" style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
-                  {canEdit && (
-                    <td>
-                      <div className="flex gap-1 justify-center">
-                        <button onClick={() => initForm(r)} title="Edit"
-                          className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-accent)' }}>
-                          <Edit2 size={12}/>
-                        </button>
-                        <button onClick={() => handleDelete(r)} title="Hapus"
-                          className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-danger)' }}>
-                          <Trash2 size={12}/>
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={page} totalPages={totalPages} onChange={setPage}/>
-      </div>
+      <TabelAtribut
+        judul="Pengukuran tumpukan" kunciBaris="id"
+        kolom={[
+    { kunci: 'id_stapel', label: 'ID Stapel', lebar: 130, nilai: r => r.id_stapel || `#${r.id}`, render: r => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.id_stapel || `#${r.id}`}</span> },
+    { kunci: 'id_barcode', label: 'Barcode', lebar: 150 },
+    { kunci: 'tanggal', label: 'Tanggal', lebar: 90, format: fmtTgl },
+    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => r.kelompok_jenis ? (
+        <span className="badge"
+          style={{ background: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent3)' : 'var(--c-warn-bg)',
+                   color: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)' : 'var(--c-warn)' }}>
+          {r.kelompok_jenis}
+        </span>) : '' },
+    { kunci: 'jenis', label: 'Jenis', lebar: 130 },
+    { kunci: 'plt', label: 'P × L × T (m)', lebar: 120, nilai: r => `${r.panjang} × ${r.lebar} × ${r.tinggi}` },
+    { kunci: 'volume_sm', label: 'Vol SM', lebar: 90, num: true, nilai: r => Number(r.volume_sm) || 0, format: fmtV2, jumlah: true, labelJumlah: 'Vol SM' },
+    { kunci: 'volume_konversi', label: 'Vol Konv.', lebar: 90, num: true, nilai: r => Number(r.volume_konversi) || 0, format: fmtV2, jumlah: true, labelJumlah: 'Vol Konv.' },
+    { kunci: 'keterangan', label: 'Keterangan', lebar: 150 },
+    canEdit && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={() => initForm(r)} title="Edit" className="ta-alat"><Edit2 size={12}/></button>
+          <button onClick={() => handleDelete(r)} title="Hapus" className="ta-alat" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
+        </span>) },
+  ].filter(Boolean)}
+        baris={rows} memuat={loading} kosong="Belum ada data tumpukan"
+        tinggi="calc(100vh - 340px)"
+        kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
+      />
     </div>
   )
 }
@@ -400,44 +350,26 @@ function TabLHP() {
         </div>
       )}
 
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="tbl text-xs">
-            <thead>
-              <tr>
-                <th>No LHP</th><th>Tanggal</th><th>Tumpukkan</th>
-                <th>Lokasi Petak</th><th className="num">Total Volume</th>
-                <th>Keterangan</th>{canEdit && <th className="ctr">Aksi</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={7} className="text-center py-10"><RefreshCw size={16} className="animate-spin mx-auto" style={{ color: 'var(--c-text3)' }}/></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={7} className="text-center py-10 text-sm" style={{ color: 'var(--c-text2)' }}>Belum ada LHP stapel</td></tr>
-              ) : rows.map(r => (
-                <tr key={r.id}>
-                  <td><span className="font-mono font-bold text-xs" style={{ color: 'var(--c-accent)' }}>{r.no_lhp}</span></td>
-                  <td>{fmtTgl(r.tanggal)}</td>
-                  <td>{r.tumpukkan || '-'}</td>
-                  <td>{r.lokasi_petak || '-'}</td>
-                  <td className="num font-mono font-bold">{fmtV2(r.total_volume)} m³</td>
-                  <td style={{ color: 'var(--c-text2)' }}>{r.keterangan || '-'}</td>
-                  {canEdit && (
-                    <td>
-                      <div className="flex gap-1 justify-center">
-                        <button onClick={() => initForm(r)} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-accent)' }}><Edit2 size={12}/></button>
-                        <button onClick={() => handleDelete(r)} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={page} totalPages={totalPages} onChange={setPage}/>
-      </div>
+      <TabelAtribut
+        judul="LHP stapel" kunciBaris="id"
+        kolom={[
+    { kunci: 'no_lhp', label: 'No LHP', lebar: 140, render: r => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_lhp}</span> },
+    { kunci: 'tanggal', label: 'Tanggal', lebar: 90, format: fmtTgl },
+    { kunci: 'tumpukkan', label: 'Tumpukkan', lebar: 110 },
+    { kunci: 'lokasi_petak', label: 'Lokasi Petak', lebar: 120 },
+    { kunci: 'total_volume', label: 'Total Volume (m³)', lebar: 120, num: true, nilai: r => Number(r.total_volume) || 0, format: fmtV2, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'keterangan', label: 'Keterangan', lebar: 160 },
+    canEdit && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={() => initForm(r)} title="Edit" className="ta-alat"><Edit2 size={12}/></button>
+          <button onClick={() => handleDelete(r)} title="Hapus" className="ta-alat" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
+        </span>) },
+  ].filter(Boolean)}
+        baris={rows} memuat={loading} kosong="Belum ada LHP stapel"
+        tinggi="calc(100vh - 340px)"
+        kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
+      />
     </div>
   )
 }
@@ -625,56 +557,32 @@ function TabPenjualan() {
         </div>
       )}
 
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="tbl text-xs">
-            <thead>
-              <tr>
-                <th>No SKSHHK</th><th>No PO</th><th>Tanggal</th>
-                <th>Kelompok</th><th>Jenis</th><th>Tujuan</th>
-                <th className="num">Volume</th>
-                {canEdit && <th className="ctr">Aksi</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={8} className="text-center py-10"><RefreshCw size={16} className="animate-spin mx-auto" style={{ color: 'var(--c-text3)' }}/></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={8} className="text-center py-10 text-sm" style={{ color: 'var(--c-text2)' }}>Belum ada penjualan stapel</td></tr>
-              ) : rows.map(r => (
-                <tr key={r.id}>
-                  <td><span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_skshhk}</span></td>
-                  <td><span className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{r.no_po || '-'}</span></td>
-                  <td>{fmtTgl(r.tanggal)}</td>
-                  <td>
-                    {r.kelompok_jenis && (
-                      <span className="badge text-xs"
-                        style={{
-                          background: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent3)' : 'var(--c-warn-bg)',
-                          color:      r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)'  : 'var(--c-warn)',
-                        }}>
-                        {r.kelompok_jenis}
-                      </span>
-                    )}
-                  </td>
-                  <td>{r.jenis}</td>
-                  <td style={{ color: 'var(--c-text2)' }}>{r.tujuan || '-'}</td>
-                  <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV2(r.volume)} m³</td>
-                  {canEdit && (
-                    <td>
-                      <div className="flex gap-1 justify-center">
-                        <button onClick={() => initForm(r)} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-accent)' }}><Edit2 size={12}/></button>
-                        <button onClick={() => handleDelete(r)} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={page} totalPages={totalPages} onChange={setPage}/>
-      </div>
+      <TabelAtribut
+        judul="Penjualan / PO stapel" kunciBaris="id"
+        kolom={[
+    { kunci: 'no_skshhk', label: 'No SKSHHK', lebar: 150, render: r => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_skshhk}</span> },
+    { kunci: 'no_po', label: 'No PO', lebar: 120 },
+    { kunci: 'tanggal', label: 'Tanggal', lebar: 90, format: fmtTgl },
+    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => r.kelompok_jenis ? (
+        <span className="badge"
+          style={{ background: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent3)' : 'var(--c-warn-bg)',
+                   color: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)' : 'var(--c-warn)' }}>
+          {r.kelompok_jenis}
+        </span>) : '' },
+    { kunci: 'jenis', label: 'Jenis', lebar: 130 },
+    { kunci: 'tujuan', label: 'Tujuan', lebar: 180 },
+    { kunci: 'volume', label: 'Volume (m³)', lebar: 100, num: true, nilai: r => Number(r.volume) || 0, format: fmtV2, jumlah: true, labelJumlah: 'Volume' },
+    canEdit && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={() => initForm(r)} title="Edit" className="ta-alat"><Edit2 size={12}/></button>
+          <button onClick={() => handleDelete(r)} title="Hapus" className="ta-alat" style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button>
+        </span>) },
+  ].filter(Boolean)}
+        baris={rows} memuat={loading} kosong="Belum ada penjualan stapel"
+        tinggi="calc(100vh - 340px)"
+        kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
+      />
     </div>
   )
 }
@@ -683,9 +591,9 @@ function TabPenjualan() {
    MAIN PAGE
 ══════════════════════════════════════════════════════ */
 const TABS = [
-  { id: 'pengukuran', label: 'Pengukuran Tumpukan' },
-  { id: 'lhp',        label: 'LHP Stapel'          },
-  { id: 'penjualan',  label: 'Penjualan / PO'       },
+  { id: 'pengukuran', label: 'Pengukuran Tumpukan', teks: 'Pengukuran\ntumpukan', ikon: Layers },
+  { id: 'lhp',        label: 'LHP Stapel',          teks: 'LHP\nstapel',          ikon: FileSpreadsheet },
+  { id: 'penjualan',  label: 'Penjualan / PO',      teks: 'Penjualan\n/ PO',      ikon: QrCode },
 ]
 
 export default function StapelPage() {
@@ -696,51 +604,38 @@ export default function StapelPage() {
     api.get('/stapel-meter/rekap').then(({ data }) => setRekap(data)).catch(() => {})
   }, [])
 
-  return (
-    <div className="page-enter space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold flex items-center gap-2" style={{ color: 'var(--c-text)' }}>
-            <Layers size={22}/> Stapel Meter
-          </h1>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--c-text2)' }}>
-            Kayu tumpukan non-batang · Meranti & Rimba Campuran
-          </p>
-        </div>
-      </div>
-
-      {/* Rekap strip */}
-      {rekap && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { label: 'Total Volume SM',      val: fmtV2(rekap.summary?.total_volume_sm)       + ' m³' },
-            { label: 'Volume Konversi',      val: fmtV2(rekap.summary?.total_volume_konversi) + ' m³' },
-            { label: 'Total LHP',            val: fmtV2(rekap.summary?.total_lhp_volume)      + ' m³' },
-            { label: 'Total Terjual',        val: fmtV2(rekap.summary?.total_jual_volume)     + ' m³' },
-          ].map(({ label, val }) => (
-            <div key={label} className="card p-3 text-center">
-              <div className="font-display font-bold text-lg leading-none" style={{ color: 'var(--c-accent)' }}>{val}</div>
-              <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>{label}</div>
-            </div>
+  usePitaHalaman([
+    { label: 'Tampilan',
+      render: (
+        <div style={{ display: 'flex', gap: 2 }}>
+          {TABS.map(t => (
+            <TombolBesar key={t.id} ikon={t.ikon} teks={t.teks} aktif={tab === t.id} aksi={() => setTab(t.id)} />
           ))}
         </div>
+      ) },
+  ], [tab])
+
+  usePanelSamping(rekap ? (
+    <GrupPanel label="Ringkasan stapel">
+      <RingkasPanel label="Volume SM" nilai={`${fmtV2(rekap.summary?.total_volume_sm)} m³`} />
+      <RingkasPanel label="Volume konversi" nilai={`${fmtV2(rekap.summary?.total_volume_konversi)} m³`} />
+      <RingkasPanel label="Total LHP" nilai={`${fmtV2(rekap.summary?.total_lhp_volume)} m³`} tebal />
+      <RingkasPanel label="Total terjual" nilai={`${fmtV2(rekap.summary?.total_jual_volume)} m³`} tebal />
+    </GrupPanel>
+  ) : null, [rekap])
+
+  useStatusHalaman(`Stapel meter · ${TABS.find(t => t.id === tab)?.label}`, [tab])
+
+  return (
+    <div className="page-enter space-y-3">
+      {rekap && (
+        <KpiStrip items={[
+          { label: 'Total Volume SM', ikon: Layers, warna: 'var(--c-accent2)', nilai: `${fmtV2(rekap.summary?.total_volume_sm)} m³` },
+          { label: 'Volume Konversi', nilai: `${fmtV2(rekap.summary?.total_volume_konversi)} m³` },
+          { label: 'Total LHP', warna: '#d97706', nilai: `${fmtV2(rekap.summary?.total_lhp_volume)} m³` },
+          { label: 'Total Terjual', warna: '#16a34a', nilai: `${fmtV2(rekap.summary?.total_jual_volume)} m³` },
+        ]} />
       )}
-
-      {/* Tabs */}
-      <div className="flex gap-1 border-b border-[var(--c-border)]">
-        {TABS.map(t => (
-          <button key={t.id}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors
-              ${tab === t.id
-                ? 'border-[var(--c-accent)] text-[var(--c-accent)]'
-                : 'border-transparent text-[var(--c-text2)] hover:text-[var(--c-text)]'}`}
-            onClick={() => setTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
-
       {tab === 'pengukuran' && <TabPengukuran />}
       {tab === 'lhp'        && <TabLHP />}
       {tab === 'penjualan'  && <TabPenjualan />}

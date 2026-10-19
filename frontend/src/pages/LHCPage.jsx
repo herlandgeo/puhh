@@ -8,6 +8,11 @@ import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useConfirm } from '../components/ConfirmModal'
+import KpiStrip from '../components/KpiStrip'
+import { usePitaHalaman } from '../components/PitaPerintah'
+import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { useStatusHalaman } from '../components/BarStatus'
+import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 // ── Format helpers ───────────────────────────────────────
 import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord } from '../utils/fmt'
@@ -751,8 +756,93 @@ export default function LHCPage() {
     catch {}
   }
 
+  usePitaHalaman([
+    { label: 'Navigasi',
+      utama: { ikon: List, teks: 'Data\nLHC', aktif: tab === 'data', aksi: () => setTab('data') },
+      kecil: [
+        { ikon: LayoutGrid, teks: 'Rekapitulasi', aksi: () => setTab('rekap') },
+        { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => fetchData() },
+      ] },
+    (hasRole('operator') || hasRole('admin')) && { label: 'Data',
+      utama: hasRole('operator') && { ikon: Upload, teks: 'Upload\nExcel/CSV', aksi: () => setShowUpload(true) },
+      kecil: [
+        hasRole('admin') && { ikon: Trash2, teks: 'Hapus per blok', aksi: () => setShowHapusBlok(true) },
+      ] },
+  ], [tab, fetchData])
+
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian">
+        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <input className="input" placeholder="Cari jenis, petak, no pohon…"
+            value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
+          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
+        </form>
+      </GrupPanel>
+      <GrupPanel label="Penyaring" aktif={[filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
+        <select className="input" value={filters.kelompok}
+          onChange={e=>{setFilters(f=>({...f,kelompok:e.target.value}));setPage(1)}}>
+          <option value="">Semua kelompok</option>
+          <option value="Meranti">Meranti</option>
+          <option value="RC">RC</option>
+        </select>
+        <select className="input" value={filters.kel_diam}
+          onChange={e=>{setFilters(f=>({...f,kel_diam:e.target.value}));setPage(1)}}>
+          <option value="">Semua kelas diameter</option>
+          {KEL_DIAM_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
+        </select>
+        <select className="input" value={filters.sortimen}
+          onChange={e=>{setFilters(f=>({...f,sortimen:e.target.value}));setPage(1)}}>
+          <option value="">Semua sortimen</option>
+          {SORTIMEN_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
+        </select>
+        <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
+      </GrupPanel>
+      <GrupPanel label="Ringkasan">
+        <RingkasPanel label="Pohon" nilai={fmtN(total)} tebal />
+        <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
+      </GrupPanel>
+    </>,
+    [inputQ, filters, total, page, pages])
+
+  useStatusHalaman(`${fmtN(total)} pohon · halaman ${page} dari ${pages}`, [total, page, pages])
+
+  const kolom = [
+    { kunci: 'no_dokumen', label: 'No. Dokumen', lebar: 130 },
+    { kunci: 'tanggal_lhc', label: 'Tgl LHC', lebar: 90 },
+    { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
+    { kunci: 'id_petak', label: 'ID Petak', lebar: 80 },
+    { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
+    { kunci: 'no_pohon', label: 'No Pohon', lebar: 75, num: true },
+    { kunci: 'jenis', label: 'Jenis', lebar: 140 },
+    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 90, render: r => <BadgeJenis v={r.kelompok_jenis}/> },
+    { kunci: 'diameter_cm', label: 'Ø cm', lebar: 65, num: true, format: fmtD },
+    { kunci: 'tinggi_m', label: 'T m', lebar: 60, num: true, format: fmtD },
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 100, num: true, nilai: r => Number(r.volume_m3) || 0,
+      format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+    { kunci: 'kelompok_diameter', label: 'Kel. Diam', lebar: 90, render: r => <BadgeDiam v={r.kelompok_diameter}/> },
+    { kunci: 'sortimen', label: 'Sortimen', lebar: 80, render: r => <BadgeSortimen v={r.sortimen}/> },
+    { kunci: 'faktor_eksploitasi', label: 'FE', lebar: 60, num: true, nilai: r => r.faktor_eksploitasi || '0.700' },
+    { kunci: 'koord', label: 'Koordinat', lebar: 190,
+      nilai: r => (r.koordinat_x && r.koordinat_y ? `${fmtKoord(r.koordinat_x)}, ${fmtKoord(r.koordinat_y)}` : '') },
+    hasRole('operator') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, tengah: true, nilai: () => '',
+      render: r => (
+        <button onClick={e=>{ e.stopPropagation(); doDelete(r.id) }} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}>
+          <Trash2 size={12}/>
+        </button>) },
+  ].filter(Boolean)
+
+  const volHal = data.reduce((a, r) => a + (Number(r.volume_m3) || 0), 0)
+  const bagian = data.reduce((m, r) => { m[r.kelompok_jenis] = (m[r.kelompok_jenis] || 0) + 1; return m }, {})
+
   return (
-    <div className="page-enter space-y-5">
+    <div className="page-enter space-y-3">
+      <KpiStrip memuat={loading} items={[
+        { label: 'Total Pohon', ikon: TreePine, warna: 'var(--c-accent2)', nilai: fmtN(total), sub: 'sesuai penyaring' },
+        { label: 'Volume (halaman ini)', nilai: `${fmtV(volHal)} m³`, sub: `${data.length} pohon tampil` },
+        { label: 'Meranti', warna: '#0d9488', nilai: fmtN(bagian.Meranti || 0), sub: 'pohon di halaman' },
+        { label: 'RC', warna: '#2563eb', nilai: fmtN(bagian.RC || 0), sub: 'pohon di halaman' },
+      ]} />
       {/* Modals */}
       {showUpload && (
         <UploadModal
@@ -774,194 +864,24 @@ export default function LHCPage() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display font-bold text-2xl tracking-wide" style={{color:'var(--c-text)'}}>DATA LHC</h1>
-          <p className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>
-            Laporan Hasil Cruising - Inventarisasi pohon berdiri di hutan
-          </p>
-        </div>
-        <div className="flex gap-2 flex-wrap justify-end">
-          <button onClick={()=>fetchData()} className="btn btn-secondary btn-sm">
-            <RefreshCw size={13}/> Refresh
-          </button>
-          {hasRole('admin') && (
-            <button onClick={()=>setShowHapusBlok(true)}
-              className="btn btn-sm font-semibold"
-              style={{background:'#fef2f2',color:'var(--c-danger)',border:'1px solid #fca5a5'}}>
-              <Trash2 size={13} className="inline mr-1"/>Hapus per Blok
-            </button>
-          )}
-          {hasRole('operator') && (
-            <button onClick={()=>setShowUpload(true)} className="btn btn-primary btn-sm">
-              <Upload size={13}/> Upload Excel/CSV
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Tab switcher */}
-      <div className="flex gap-1 p-1 rounded-xl w-fit"
-        style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
-        {[{key:'data',icon:List,label:'Data LHC'},{key:'rekap',icon:LayoutGrid,label:'Rekapitulasi'}].map(({key,icon:Icon,label})=>(
-          <button key={key} onClick={()=>setTab(key)}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-            style={{
-              background:key===tab?'var(--c-surface)':'transparent',
-              color:     key===tab?'var(--c-accent)':'var(--c-text2)',
-              boxShadow: key===tab?'var(--shadow-sm)':'none',
-            }}>
-            <Icon size={14}/>{label}
-          </button>
-        ))}
-      </div>
-
       {tab==='rekap' && <RekapPanel blokFilter={filters.blok}/>}
 
       {tab==='data' && (
-        <>
-          {/* Filter */}
-          <div className="card p-4">
-            <form onSubmit={applySearch} className="flex flex-wrap gap-3">
-              <div className="flex-1 min-w-40 relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{color:'var(--c-text3)'}}/>
-                <input className="input pl-9" placeholder="Cari jenis, petak, no pohon…"
-                  value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
-              </div>
-              <select className="input w-auto" value={filters.kelompok}
-                onChange={e=>{setFilters(f=>({...f,kelompok:e.target.value}));setPage(1)}}>
-                <option value="">Semua Kelompok</option>
-                <option value="Meranti">Meranti</option>
-                <option value="RC">RC</option>
-              </select>
-              <select className="input w-auto" value={filters.kel_diam}
-                onChange={e=>{setFilters(f=>({...f,kel_diam:e.target.value}));setPage(1)}}>
-                <option value="">Semua Kel. Diam</option>
-                {KEL_DIAM_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
-              </select>
-              <select className="input w-auto" value={filters.sortimen}
-                onChange={e=>{setFilters(f=>({...f,sortimen:e.target.value}));setPage(1)}}>
-                <option value="">Semua Sortimen</option>
-                {SORTIMEN_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
-              </select>
-              <select className="input w-auto" value={filters.per_page}
-                onChange={e=>{setFilters(f=>({...f,per_page:+e.target.value}));setPage(1)}}>
-                {[25,50,100,200].map(n=><option key={n} value={n}>{n}/hal</option>)}
-              </select>
-              <button type="submit" className="btn btn-primary btn-sm">Cari</button>
-              <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Reset</button>
-            </form>
-          </div>
-
-          {/* Tabel */}
-          <div className="card overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3"
-              style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
-              <span className="text-xs font-semibold" style={{color:'var(--c-text2)'}}>
-                {loading?'Memuat…':`${fmtN(total)} pohon`}
-              </span>
-              <span className="text-xs" style={{color:'var(--c-text3)'}}>Hal {page}/{pages}</span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <th>No. Dokumen</th>
-                    <th>Tgl LHC</th>
-                    <th>Blok</th>
-                    <th>ID Petak</th>
-                    <th>ID Barcode</th>
-                    <th className="num">No Pohon</th>
-                    <th>Jenis</th>
-                    <th>Kelompok</th>
-                    <th className="num">Ø cm</th>
-                    <th className="num">T m</th>
-                    <th className="num" style={{color:'var(--c-accent)',minWidth:'110px'}}>Volume M3</th>
-                    <th>Kel. Diam</th>
-                    <th>Sortimen</th>
-                    <th className="num">FE</th>
-                    <th className="ctr" title="Koordinat X,Y"><MapPin size={13}/></th>
-                    {hasRole('operator') && <th className="ctr">Aksi</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
-                    <tr><td colSpan={16} className="text-center py-12">
-                      <RefreshCw size={22} className="animate-spin mx-auto mb-2" style={{color:'var(--c-text3)'}}/>
-                      <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat data…</div>
-                    </td></tr>
-                  ) : data.length===0 ? (
-                    <tr><td colSpan={16} className="text-center py-14">
-                      <TreePine size={36} className="mx-auto mb-3" style={{color:'var(--c-text3)'}}/>
-                      <div className="font-semibold text-sm mb-1" style={{color:'var(--c-text2)'}}>Belum ada data LHC</div>
-                      {hasRole('operator') && (
-                        <button onClick={()=>setShowUpload(true)} className="btn btn-primary btn-sm mt-2">
-                          <Upload size={13}/> Upload Excel Sekarang
-                        </button>
-                      )}
-                    </td></tr>
-                  ) : data.map(row=>(
-                    <tr key={row.id}>
-                      <td className="font-mono text-xs" style={{color:'var(--c-accent)'}}>{row.no_dokumen||'-'}</td>
-                      <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>{row.tanggal_lhc||'-'}</td>
-                      <td className="text-xs" style={{color:'var(--c-text2)'}}>
-                        {(row.kode_blok||'')}
-                      </td>
-                      <td className="font-mono font-bold">{row.id_petak||'-'}</td>
-                      <td className="font-mono text-xs" style={{color:'var(--c-text3)'}}>{row.id_barcode||'-'}</td>
-                      <td className="num font-mono font-bold">{row.no_pohon}</td>
-                      <td className="font-medium text-xs">{row.jenis}</td>
-                      <td><BadgeJenis v={row.kelompok_jenis}/></td>
-                      <td className="num font-mono font-bold">{fmtD(row.diameter_cm)}</td>
-                      <td className="num font-mono">{fmtD(row.tinggi_m)}</td>
-                      <td className="num">
-                        <div className="font-bold font-mono" style={{color:'var(--c-accent)',fontSize:'0.9rem'}}>
-                          {fmtV(row.volume_m3)}
-                        </div>
-                        <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
-                      </td>
-                      <td><BadgeDiam v={row.kelompok_diameter}/></td>
-                      <td><BadgeSortimen v={row.sortimen}/></td>
-                      <td className="num text-xs font-mono" style={{color:'var(--c-text3)'}}>
-                        {row.faktor_eksploitasi||'0.700'}
-                      </td>
-                      <td className="ctr">
-                        {row.koordinat_x && row.koordinat_y
-                          ? <span title={`X:${fmtKoord(row.koordinat_x)} Y:${fmtKoord(row.koordinat_y)}`}>
-                              <MapPin size={13} style={{color:'var(--c-accent)'}}/>
-                            </span>
-                          : <span style={{color:'var(--c-text3)',fontSize:'10px'}}>-</span>}
-                      </td>
-                      {hasRole('operator') && (
-                        <td className="ctr">
-                          <button onClick={()=>doDelete(row.id)} className="btn btn-danger btn-sm px-2">
-                            <Trash2 size={12}/>
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {pages>1 && (
-              <div className="flex items-center justify-center gap-2 p-4"
-                style={{borderTop:'1px solid var(--c-border)'}}>
-                <button className="page-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>
-                  <ChevronLeft size={14}/>
-                </button>
-                {Array.from({length:Math.min(7,pages)},(_,i)=>{
-                  let p=pages<=7?i+1:page<=4?i+1:page>=pages-3?pages-6+i:page-3+i
-                  return <button key={p} className={`page-btn ${page===p?'active':''}`} onClick={()=>setPage(p)}>{p}</button>
-                })}
-                <button className="page-btn" disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>
-                  <ChevronRight size={14}/>
-                </button>
-              </div>
-            )}
-          </div>
-        </>
+        <TabelAtribut
+          chip={[
+            { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
+            { label: 'Kelompok', nilai: filters.kelompok, hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
+            { label: 'Kelas diameter', nilai: filters.kel_diam, hapus: () => { setFilters(f => ({ ...f, kel_diam: '' })); setPage(1) } },
+            { label: 'Sortimen', nilai: filters.sortimen, hapus: () => { setFilters(f => ({ ...f, sortimen: '' })); setPage(1) } },
+          ]} bersihkan={resetFilter}
+         
+          judul="Data LHC — pohon berdiri"
+          kolom={kolom} baris={data} kunciBaris="id"
+          memuat={loading} kosong="Belum ada data LHC"
+          nomorAwal={(page - 1) * filters.per_page}
+          kaki={<Halaman hal={page} jumlahHal={pages} total={total} onHal={setPage}
+                  perHal={filters.per_page} onPerHal={n=>{setFilters(f=>({...f,per_page:n}));setPage(1)}} />}
+        />
       )}
     </div>
   )

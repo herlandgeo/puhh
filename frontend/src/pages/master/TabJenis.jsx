@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import { Plus, Edit2, RefreshCw, CheckCircle, XCircle, Database } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
+import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { FormCard } from './shared'
 
@@ -120,25 +121,19 @@ export function TabJenis() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {[['Meranti', meranti, '#0d7a6e'], ['RC', rc, '#1a6fc4']].map(([kel, list, color]) => (
-          <div key={kel} className="card overflow-hidden">
-            <div className="px-4 py-3 font-bold text-sm" style={{ background:'var(--c-surface2)', borderBottom:'1px solid var(--c-border)', color }}>
-              {kel} - {list.length} jenis
-            </div>
-            <table className="tbl">
-              <thead><tr><th>Kode</th><th>Nama Jenis</th><th>Status</th>{isSuper&&<th className="ctr">Aksi</th>}</tr></thead>
-              <tbody>
-                {loading ? <tr><td colSpan={4} className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</td></tr>
-                : list.map(r => (
-                  <tr key={r.kode_jenis}>
-                    <td className="font-mono text-xs">{r.kode_jenis}</td>
-                    <td className="text-sm font-medium">{r.nama_jenis}</td>
-                    <td>{r.status==='Aktif'?<CheckCircle size={14} style={{color:'var(--c-success)'}} className="mx-auto"/>:<XCircle size={14} style={{color:'var(--c-danger)'}} className="mx-auto"/>}</td>
-                    {isSuper && <td className="ctr"><button onClick={()=>setForm({...r,_edit:true,_origKode:r.kode_jenis})} className="btn btn-secondary btn-sm px-2"><Edit2 size={12}/></button></td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {[['Meranti', meranti, '#0d7a6e'], ['RC', rc, '#1a6fc4']].map(([kel, list]) => (
+          <div key={kel}>
+            <TabelAtribut
+              judul={`${kel} — ${list.length} jenis`} kunciBaris="kode_jenis"
+              kolom={[
+    { kunci: 'kode_jenis', label: 'Kode', lebar: 90 },
+    { kunci: 'nama_jenis', label: 'Nama Jenis', lebar: 220 },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true,_origKode:r.kode_jenis})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
+  ].filter(Boolean)}
+              baris={list} memuat={loading} tinggi="calc(100vh - 330px)"
+            />
           </div>
         ))}
       </div>

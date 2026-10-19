@@ -80,14 +80,14 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
       </div>
       {loading && !d ? <Loading /> : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="kpi-sel">
             <Kpi label="Stok Bahan Baku" value={`${fmtV(totBahan)} m³`} icon={Package} color="var(--c-accent)" />
             <Kpi label="Stok Produk Olahan" value={`${fmtV(totProd)} m³`} icon={Boxes} color="#0d9488" />
           </div>
 
           {/* Stok bahan baku per kelompok */}
-          <div className="card p-4">
-            <div className="font-bold text-sm mb-3" style={{ color: 'var(--c-text)' }}>Stok Bahan Baku per Kelompok Jenis</div>
+          <div className="card overflow-hidden">
+            <div className="px-4 py-3 font-bold" style={{ color: 'var(--c-text)' }}>Stok Bahan Baku per Kelompok Jenis</div>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead><tr><th>Kelompok</th><th className="num">Kayu Masuk (m³)</th><th className="num">Dipakai Produksi (m³)</th><th className="num">Stok (m³)</th></tr></thead>
@@ -108,8 +108,8 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
           </div>
 
           {/* Stok produk per jenis + kelompok */}
-          <div className="card p-4">
-            <div className="font-bold text-sm mb-3" style={{ color: 'var(--c-text)' }}>Stok Produk Olahan (per Jenis + Kelompok)</div>
+          <div className="card overflow-hidden">
+            <div className="px-4 py-3 font-bold" style={{ color: 'var(--c-text)' }}>Stok Produk Olahan (per Jenis + Kelompok)</div>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead><tr><th>Jenis Produksi</th><th>Kelompok</th><th className="num">Diproduksi (m³)</th><th className="num">Terjual (m³)</th><th className="num">Stok (m³)</th><th className="num">Stok Berat (ton)</th></tr></thead>
@@ -132,8 +132,8 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
           </div>
 
           {/* Produksi periode */}
-          <div className="card p-4">
-            <div className="font-bold text-sm mb-3" style={{ color: 'var(--c-text)' }}>Produksi (Volume Olahan m³)</div>
+          <div className="card overflow-hidden">
+            <div className="px-4 py-3 font-bold" style={{ color: 'var(--c-text)' }}>Produksi (Volume Olahan m³)</div>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead><tr><th>Jenis</th><th className="num">Bulan Lalu</th><th className="num">Bulan Ini ({BULAN_NAMA[bulan]})</th><th className="num">s.d Bulan Ini</th></tr></thead>
@@ -152,8 +152,8 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
           </div>
 
           {/* Penjualan periode */}
-          <div className="card p-4">
-            <div className="font-bold text-sm mb-3" style={{ color: 'var(--c-text)' }}>Penjualan Produk (Volume m³)</div>
+          <div className="card overflow-hidden">
+            <div className="px-4 py-3 font-bold" style={{ color: 'var(--c-text)' }}>Penjualan Produk (Volume m³)</div>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead><tr><th>Jenis</th><th className="num">Bulan Lalu</th><th className="num">Bulan Ini</th><th className="num">s.d Bulan Ini</th><th className="num">Nilai s.d Bulan Ini</th></tr></thead>
