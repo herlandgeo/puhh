@@ -3,7 +3,8 @@
 // AudioContext dibuat on-demand & ditutup setelah main supaya hemat resource.
 export function playSuccessSound() {
   try {
-    const AC = window.AudioContext || window.webkitAudioContext
+    // Safari lama hanya punya webkitAudioContext
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AC) return
     const ctx = new AC()
     if (ctx.state === 'suspended') ctx.resume().catch(() => {})

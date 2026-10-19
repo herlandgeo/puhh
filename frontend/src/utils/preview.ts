@@ -18,7 +18,7 @@ import api from './api'
 import toast from 'react-hot-toast'
 
 /** Unduh berkas lewat api (JWT ikut) lalu picu simpan dari blob. */
-export async function unduhBerkas(path) {
+export async function unduhBerkas(path: string) {
   const rel = path.startsWith('/api/') ? path.slice(4) : path
   try {
     const resp  = await api.get(rel, { responseType: 'blob' })
@@ -48,7 +48,7 @@ function pasangPendengar() {
 }
 
 /** Lapisan pratinjau di dalam jendela aplikasi (dipakai bila tab baru diblokir). */
-function tampilkanDiDalam(url, judul = 'Pratinjau') {
+function tampilkanDiDalam(url: string, judul = 'Pratinjau') {
   const lama = document.getElementById('sipuhh-pratinjau')
   if (lama) lama.remove()
 
@@ -66,7 +66,7 @@ function tampilkanDiDalam(url, judul = 'Pratinjau') {
   judulEl.textContent = judul
   judulEl.style.cssText = 'margin-right:auto;font-weight:600'
 
-  const bikinTombol = (teks, aksi, hantu = false) => {
+  const bikinTombol = (teks: string, aksi: any, hantu = false) => {
     const b = document.createElement('button')
     b.textContent = teks
     b.style.cssText = 'font:inherit;padding:5px 12px;border:0;border-radius:6px;cursor:pointer;' +
@@ -83,7 +83,7 @@ function tampilkanDiDalam(url, judul = 'Pratinjau') {
   bar.append(
     judulEl,
     bikinTombol('Cetak', () => {
-      try { bingkai.contentWindow.focus(); bingkai.contentWindow.print() }
+      try { bingkai.contentWindow!.focus(); bingkai.contentWindow!.print() }
       catch { window.print() }
     }),
     bikinTombol('Tutup', () => bungkus.remove(), true),
@@ -91,7 +91,7 @@ function tampilkanDiDalam(url, judul = 'Pratinjau') {
   bungkus.append(bar, bingkai)
   document.body.appendChild(bungkus)
 
-  const escTutup = e => {
+  const escTutup = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { bungkus.remove(); window.removeEventListener('keydown', escTutup) }
   }
   window.addEventListener('keydown', escTutup)
@@ -99,7 +99,7 @@ function tampilkanDiDalam(url, judul = 'Pratinjau') {
 }
 
 /** Buka hasil (blob) di tab baru; kalau diblokir, tampilkan di dalam aplikasi. */
-function sajikan(tab, url, judul) {
+function sajikan(tab: Window | null, url: string, judul: string) {
   if (tab && !tab.closed) {
     try {
       tab.location.href = url
@@ -125,7 +125,7 @@ function bukaTabKosong() {
   return tab
 }
 
-async function pesanGagal(e) {
+async function pesanGagal(e: any) {
   const blob = e?.response?.data
   if (blob instanceof Blob) {
     try {
@@ -136,7 +136,7 @@ async function pesanGagal(e) {
   return false
 }
 
-export async function bukaPratinjau(target, format = '') {
+export async function bukaPratinjau(target: any, format = '') {
   pasangPendengar()
   const tab = bukaTabKosong()
   const tunggu = toast.loading('Menyiapkan pratinjau…')
@@ -163,7 +163,7 @@ export async function bukaPratinjau(target, format = '') {
 }
 
 /** Pratinjau untuk endpoint yang sudah menyajikan halamannya sendiri (mis. BAP). */
-export async function bukaPratinjauLangsung(path, judul = 'Pratinjau & Cetak') {
+export async function bukaPratinjauLangsung(path: string, judul = 'Pratinjau & Cetak') {
   pasangPendengar()
   const tab = bukaTabKosong()
   const tunggu = toast.loading('Menyiapkan pratinjau…')

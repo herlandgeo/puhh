@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useState, useEffect, lazy, Suspense } from 'react'
+import { useState, useEffect, lazy, Suspense, type ReactNode } from 'react'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { ConfirmProvider } from './components/ConfirmModal'
 import Layout               from './components/Layout'
@@ -69,7 +69,7 @@ function DbOfflineBanner() {
   )
 }
 
-function RolesRoute({ children, roles }) {
+function RolesRoute({ children, roles }: { children: ReactNode; roles: string[] }) {
   const { user, loading } = useAuth()
   if (loading) return (
     <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
@@ -90,7 +90,7 @@ function RolesRoute({ children, roles }) {
   return children
 }
 
-function ProtectedRoute({ children, minRole, perm }) {
+function ProtectedRoute({ children, minRole, perm }: { children: ReactNode; minRole?: string; perm?: string }) {
   const { user, loading, hasRole, can } = useAuth()
   if (loading) return (
     <div className="flex items-center justify-center" style={{ minHeight: '60vh' }}>
