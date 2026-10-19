@@ -33,7 +33,7 @@ from services.rekap_bulanan_service import (
     _fetch_jual, _fetch_stok, _fetch_po_list, _fetch_stapel_jual, _fetch_stapel_lhp,
     _last_day, _is_industri, _norm_kelompok, _prod_tahun, _kelas_dari_diam,
     _norm_buyer, _kelompok_label,
-    BULAN_ID, KELAS_STOK,
+    BULAN_ID,
 )
 
 logger = logging.getLogger(__name__)

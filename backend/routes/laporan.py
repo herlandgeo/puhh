@@ -29,7 +29,6 @@ from services.sipashut_service import hitung_sipashut
 from services.sipashut_excel_service import buat_sipashut_xlsx
 from services.pemanenan_service import hitung_pemanenan
 from services.pemanenan_excel_service import buat_pemanenan_xlsx
-from services.rekap_bulanan_service import buat_rekap_bulanan_xlsx
 from services.rekap_bulanan11_service import buat_rekap_bulanan11_xlsx
 
 bp_laporan = Blueprint("laporan", __name__, url_prefix="/api/laporan")

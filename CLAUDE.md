@@ -222,7 +222,8 @@ Dua jalur output laporan:
 | `sipashut_excel_service.py` | Sipashut PSDH/DR Excel |
 | `pemanenan_excel_service.py` | Pemanenan (LHC vs LHP) Excel |
 | `trend_mingguan_service.py` | Trend penjualan mingguan × pembeli + LineChart embed (smooth, palet identik frontend) |
-| `rekap_bulanan_service.py` | Rekap Penjualan & Stok Kayu Bulanan, 8 sheet (Tabel_1..8). Lihat aturan di bawah |
+| `rekap_bulanan11_service.py` | Rekap Penjualan & Stok Kayu Bulanan, 11 sheet (generator tunggal, dipakai endpoint `/rekap-bulanan/*`). Lihat aturan di bawah |
+| `rekap_bulanan_service.py` | Helper bersama rekap bulanan (fetcher `_fetch_*`, util kelas/tahun). Bukan generator |
 
 **Word (.docx)** — via `template_renderer.py` yang pilih jalur:
 1. Jika file `.docx` tersimpan di `backend/templates/` → pakai `docxtpl` render Jinja2
@@ -238,12 +239,14 @@ TARIF PSDH/DR — **sumber utama tabel master `m_tarif_psdh_dr`** (per jenis × 
 
 **Fallback dict `TARIF`** (masih ada di `routes/laporan.py`) dipakai HANYA bila jenis/sortimen belum ada di master: Meranti `psdh=17920, dr_usd=16` · RC `psdh=10125, dr_usd=9`. **KI (Kayu Indah) sengaja TIDAK ada di `TARIF`** → guard fail-loud: `tarif_unverified=True` + `summary.tarif_unverified_kelompok` + log warning + banner amber. Jangan isi tarif tebakan (KI kayu premium, tarif > Meranti); isi angka resmi lewat UI master, bukan hardcode. `sql_sortimen_expr` dipakai di SELECT **dan** GROUP BY (pakai ekspresi, bukan alias — alias `sortimen` di GROUP BY error `GroupingError` di Postgres).
 
-### Rekap Bulanan (`rekap_bulanan_service.py`) — aturan periode & konsistensi
+### Rekap Bulanan (`rekap_bulanan11_service.py` + helper `rekap_bulanan_service.py`) — aturan periode & konsistensi
 
-Endpoint `routes/laporan.py` `/rekap-bulanan/download?tahun=&bulan=&ttd_id=`. 8 sheet meniru file referensi "Laporan Penjualan & Stok Kayu (Bulan X 20YY).xlsx".
+Endpoint `routes/laporan.py` `/rekap-bulanan/download?tahun=&bulan=&ttd_id=` (+ `/preview`). 11 sheet meniru file referensi "Laporan Penjualan & Stok Kayu (Bulan X 20YY).xlsx". Nama sheet: `Penj_*_1..3`, `Jual_Per_Diameter_4`, `Jual_Per_Tahun_5`, `Jual_Per_Mitra_Kayu_Bulat_6`, `Jual_Per_Mitra_Stapelmeter_7`, `Jual_PerTahun_Prod_8`, `Stok_Kayu_Jenis_Diameter_9`, `Prod_Ukur_10`, `Prod_LHP_11`.
+
+> **Catatan:** generator 8-sheet lama (`Tabel_1..8`) sudah dihapus. Aturan di bawah ditulis untuk penomoran lama `Tabel_N`; pemetaannya ke sheet 11 belum diverifikasi ulang — cek saat mengubah logika.
 
 - **Semua angka KUMULATIF year-to-date** s/d akhir bulan terpilih (penjualan & stok), BUKAN satu bulan. `_fetch_jual`/`_fetch_stapel_jual` filter `tanggal <= akhir_bulan` (jangan `DATE_TRUNC('month')=bulan`).
-- **Grand Total jual WAJIB identik** di Tabel_1, Tabel_2, Tabel_4. Sumber bug klasik: (a) Tabel_2 lupa kelas 10-19 cm (KBK) → pakai `KELAS_JUAL = ["10-19 cm"]+KELAS_STOK`; (b) akumulasi sub/grand dari nilai RAW, `round()` hanya saat tulis sel — jangan `sub += round(x)` (drift ±0.1).
+- **Grand Total jual WAJIB identik** antar sheet penjualan (lama: Tabel_1, Tabel_2, Tabel_4). Sumber bug klasik: (a) sheet per-diameter lupa kelas 10-19 cm (KBK) → pakai `KELAS6 = ["10-19 cm"]+KELAS5` (`rekap_bulanan11_service.py`); (b) akumulasi sub/grand dari nilai RAW, `round()` hanya saat tulis sel — jangan `sub += round(x)` (drift ±0.1).
 - **Tabel_3** ("Tahun Penjualan") group per **tahun transaksi** = `jual_tahun` (`EXTRACT(YEAR FROM tanggal_skshhk)`), BUKAN tahun produksi. Kolom "Industri" = pembeli IUI PT. ITCI Kartika Utama (`INDUSTRI_KEYWORDS`). **Tabel_6** ("Tahun Produksi") tetap pakai `_prod_tahun` (tahun `tanggal_lhp`).
 - **Tabel_8 (Stapel)** 6 kolom (Penjualan | Stok | Total | PO/Kontrak | Sisa), layout meniru referensi: grup **Buyer → PO** (buyer header, lalu PO sub-header, Meranti/RC, Sub Total). Baris HANYA PO customer terdaftar di `m_customer_po` kuota stapel >0; penjualan `tujuan` bebas tak ditampilkan. Group jual by **customer** (`_fetch_stapel_jual` JOIN `m_customer` via `id_customer`, BUKAN field `tujuan` yang sering salah). Stok stapel BUKAN per-PO: stok global = LHP gross (`_fetch_stapel_lhp` dari `t_stapel_meter_lhp`, BUKAN `t_stapel_meter` pengukuran) − total jual tampil, ditaruh di baris RC tiap PO + Sub Total; **Grand Total stok dihitung SEKALI** (bukan jumlah per-PO). Total keseluruhan = penjualan + stok global = LHP gross.
 - **Bucking/potongan WAJIB ikut dua sisi.** Jual: `_fetch_jual` sudah handle via `is_bucking` (join `t_bucking`). Stok: `_fetch_stok` = batang `t_lhp_batang` AKTIF **+ UNION** potongan `t_bucking` `status='AKTIF'` (batang DIBUCKING keluar dari stok, potongan aktif gantinya — pakai diameter/volume potongan, kelompok/jenis/blok/tahun dari batang induk). Jangan baca `t_lhp_batang` saja untuk stok kalau ada bucking.
@@ -297,7 +300,7 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 
 ### LMKB — perilaku kritis
 - **Bucking UNION approach** (`lmkb_excel_service.py` `d_bck`): potongan di-group by `_DIAM_BCK` (diameter potongan, `+1`), batang induk by `_DIAM_LOG` (diameter induk, `−1`). **Harus identik** dengan `lmkb_service.py` (UI). Jangan kembalikan ke net approach grouped by induk — akan beda per-baris dengan UI.
-- **Stapel masuk LHP** (`_query_stapel`): `masuk` dan `sa_in` dari `t_stapel_meter_lhp.total_volume` (SUDAH LHP), bukan `t_stapel_meter` (pengukuran lapangan). `t_stapel_meter_lhp` tidak punya kolom jenis → semua volume diperlakukan **Rimba Campuran**. Pola sama di `rekap_bulanan_service.py`.
+- **Stapel masuk LHP** (`_query_stapel`): `masuk` dan `sa_in` dari `t_stapel_meter_lhp.total_volume` (SUDAH LHP), bukan `t_stapel_meter` (pengukuran lapangan). `t_stapel_meter_lhp` tidak punya kolom jenis → semua volume diperlakukan **Rimba Campuran**. Pola sama di `rekap_bulanan11_service.py`.
 
 ### Pemanenan service — driver & sumber data
 `services/pemanenan_service.py` **didriver oleh `t_lhc_pengukuran`** (filter `tanggal_pengukuran`), bukan `t_lhp_batang`. Ini agar pohon yang sudah diukur (pengukuran) muncul di laporan meski belum formal LHP.
@@ -398,7 +401,7 @@ Guard `_guard_industri` di `app.py` mengizinkan semua method di prefix `/api/ind
 2. **Guard global `before_request` di `app.py`** (`_guard_industri`): role industri hanya boleh `/api/industri` + `/api/auth` + health/version. **Wajib** karena banyak endpoint internal hanya `@jwt_required()` tanpa `role_required` — tanpa guard, industri bisa baca data internal.
 3. Frontend: `App.jsx` redirect industri ke `/industri`, role lain ke `/dashboard`; login (`LoginPage.jsx`) redirect by role.
 
-Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, `"iui itci"`) — dipakai bersama oleh `rekap_bulanan_service` (kolom Industri) & portal. Saat ini 1 industri (hardcode keyword). Multi-industri butuh field per-akun.
+Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, `"iui itci"`) — dipakai bersama oleh rekap bulanan (`rekap_bulanan_service` helper → kolom Industri di `rekap_bulanan11_service`) & portal. Saat ini 1 industri (hardcode keyword). Multi-industri butuh field per-akun.
 
 **Bootstrap admin pertama** (DB kosong, belum ada user): `POST /api/auth/setup` `{username, nama, password}` (`routes/auth.py:256`). Otomatis ditolak 403 setelah ada user `status='Aktif'`. Backup/restore DB lokal: `docker compose exec db pg_dump -U <user> <db> > backup.sql` / `cat backup.sql | docker compose exec -T db psql -U <user> <db>`.
 
