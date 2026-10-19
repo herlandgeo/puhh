@@ -9,9 +9,9 @@ import { useConfirm } from '../../components/ConfirmModal'
 import type { Rec } from '../../types/data'
 // Editor WYSIWYG membawa tiptap + xlsx (~900 KB). Dimuat hanya saat tombol
 // Edit ditekan, supaya membuka halaman Master tidak menunggu berkas sebesar itu.
-const ExcelEditorModal = lazy(() => import('../../components/TemplateEditorModals.jsx')
+const ExcelEditorModal = lazy(() => import('../../components/TemplateEditorModals')
   .then(m => ({ default: m.ExcelEditorModal })))
-const WordEditorModal  = lazy(() => import('../../components/TemplateEditorModals.jsx')
+const WordEditorModal  = lazy(() => import('../../components/TemplateEditorModals')
   .then(m => ({ default: m.WordEditorModal })))
 
 const JENIS_COLOR: Record<string, Rec> = {

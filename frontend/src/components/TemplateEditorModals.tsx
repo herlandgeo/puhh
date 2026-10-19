@@ -6,7 +6,7 @@
  * WordEditorModal   - untuk template .docx menggunakan TipTap rich-text editor
  */
 
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef, useCallback, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react'
 import { X, Save, RefreshCw, AlertCircle, Info, Table, Bold,
          Italic, Underline, AlignLeft, AlignCenter, AlignRight,
          List, ListOrdered, Minus, Plus, Trash2, Code } from 'lucide-react'
@@ -23,11 +23,12 @@ import * as XLSX from 'xlsx-js-style'
 import api from '../utils/api'
 import { useConfirm } from './ConfirmModal'
 
+import type { Rec } from '../types/data'
 // ═══════════════════════════════════════════════════════════
 // SHARED: Modal wrapper
 // ═══════════════════════════════════════════════════════════
 
-function ModalShell({ title, subtitle, tipe, onClose, children, saving, loading = false, onSave, saveLabel = 'Simpan Template', isDirty = false, savedOk = false, error = null, onClearError }) {
+function ModalShell({ title, subtitle, tipe, onClose, children, saving, loading = false, onSave, saveLabel = 'Simpan Template', isDirty = false, savedOk = false, error = null, onClearError }: { title: ReactNode; subtitle: any; tipe: string; onClose: (...args: any[]) => any; children: ReactNode; saving?: boolean; loading?: boolean; onSave: (...args: any[]) => any; saveLabel?: string; isDirty?: boolean; savedOk?: boolean; error?: string | null; onClearError: (...args: any[]) => any }) {
   const confirmDialog = useConfirm()
   // Konfirmasi sebelum tutup jika ada perubahan belum disimpan
   const handleClose = useCallback(async () => {
@@ -42,7 +43,7 @@ function ModalShell({ title, subtitle, tipe, onClose, children, saving, loading 
 
   // Close on Escape
   useEffect(() => {
-    const h = (e) => { if (e.key === 'Escape') handleClose() }
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClose() }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [handleClose])
@@ -323,7 +324,7 @@ const _BORDER_STYLES = [
 ]
 
 // ── Helpers ──────────────────────────────────────────────────
-function _getVarsForFile(fileKey) {
+function _getVarsForFile(fileKey: any) {
   if (!fileKey) return []
   const k = fileKey.toLowerCase()
   if (k.includes('lampiran_bapb'))   return _TEMPLATE_VARS.lampiran_bapb
@@ -332,20 +333,20 @@ function _getVarsForFile(fileKey) {
   return []
 }
 
-function _colLetter(ci) {
+function _colLetter(ci: number) {
   let s = '', n = ci + 1
   while (n > 0) { s = String.fromCharCode(65 + ((n - 1) % 26)) + s; n = Math.floor((n - 1) / 26) }
   return s
 }
-function _cellAddr(r, c) { return `${_colLetter(c)}${r + 1}` }
+function _cellAddr(r: any, c: any) { return `${_colLetter(c)}${r + 1}` }
 
-function _parseCellVal(xlCell) {
+function _parseCellVal(xlCell: any) {
   if (!xlCell) return ''
   if (xlCell.f) return `=${xlCell.f}`
   return (xlCell.v !== undefined && xlCell.v !== null) ? String(xlCell.v) : ''
 }
 
-function _parseBorderVal(style) {
+function _parseBorderVal(style: any) {
   if (!style) return 0
   if (style === 'thick')  return 3
   if (style === 'medium') return 2
@@ -355,7 +356,7 @@ function _parseBorderVal(style) {
   return 1  // thin / hair / etc.
 }
 
-function _parseCellStyle(xlCell) {
+function _parseCellStyle(xlCell: any) {
   const s = xlCell?.s || {}
   const fgRgb = s?.fill?.fgColor?.rgb || ''
   const fcRgb = s?.font?.color?.rgb   || '000000'
@@ -384,13 +385,13 @@ function _parseCellStyle(xlCell) {
   }
 }
 
-function _buildXlsxStyle(m) {
+function _buildXlsxStyle(m: any) {
   if (!m) return {}
-  const bmap  = {1:'thin', 2:'medium', 3:'thick', 4:'double', 5:'dashed', 6:'dotted'}
-  const argb  = hex => ('FF' + (hex||'000000').replace('#','').slice(-6).toUpperCase())
+  const bmap: Record<number, string>  = {1:'thin', 2:'medium', 3:'thick', 4:'double', 5:'dashed', 6:'dotted'}
+  const argb  = (hex: any) => ('FF' + (hex||'000000').replace('#','').slice(-6).toUpperCase())
   const bcRgb = argb(m.bc || '000000')
-  const side  = v => v ? {style: bmap[v] || 'thin', color:{rgb: bcRgb}} : {style:'none'}
-  const s = {
+  const side  = (v: any) => v ? {style: bmap[v] || 'thin', color:{rgb: bcRgb}} : {style:'none'}
+  const s: Rec = {
     font:      { name: m.font||'Calibri', bold:!!m.b, italic:!!m.i, sz: m.size||10,
                  color: { rgb: argb(m.fc||'000000') } },
     alignment: { horizontal: m.a||'left', vertical: m.va||'center', wrapText: !!m.wt },
@@ -413,9 +414,9 @@ const _EXTRA_VARS_BAPB = [
   { name: 'tanggal_ddmm_yyyy', desc: 'Tanggal BA format DDMM/YYYY (0804/2026)' },
 ]
 
-function _cellBorderCss(m) {
+function _cellBorderCss(m: any) {
   const bc = m?.bc ? '#'+m.bc : '#000000'
-  const bmap = (v) => {
+  const bmap = (v: any) => {
     if (!v) return '1px solid #e2e8f0'
     if (v === 1) return `1px solid ${bc}`
     if (v === 2) return `2px solid ${bc}`
@@ -433,28 +434,28 @@ function _cellBorderCss(m) {
   }
 }
 
-export function ExcelEditorModal({ file, onClose, onSaved }) {
+export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
   // sheets: [{name, data, meta, widths, merges:[{r1,c1,r2,c2}]}]
-  const [sheets, setSheets]             = useState([])
+  const [sheets, setSheets]             = useState<Rec[]>([])
   const [activeSheet, setActive]        = useState(0)
   const [loading, setLoading]           = useState(true)
   const [saving, setSaving]             = useState(false)
-  const [error, setError]               = useState(null)
+  const [error, setError]               = useState<string | null>(null)
   const [isDirty, setIsDirty]           = useState(false)
   const [savedOk, setSavedOk]           = useState(false)
-  const [selCell, setSelCell]           = useState(null)   // {r,c} anchor
-  const [selEnd,  setSelEnd]            = useState(null)   // {r,c} end of range (null = single)
+  const [selCell, setSelCell]           = useState<Rec | null>(null)   // {r,c} anchor
+  const [selEnd,  setSelEnd]            = useState<Rec | null>(null)   // {r,c} end of range (null = single)
   const [formulaVal, setFormulaVal]     = useState('')
-  const [colWidths, setColWidths]       = useState({})
+  const [colWidths, setColWidths]       = useState<Rec>({})
   const [showVarPanel,      setShowVarPanel]      = useState(true)
   const [showBorderMenu,    setShowBorderMenu]    = useState(false)
   const [showTemplateMenu,  setShowTemplateMenu]  = useState(false)
   const [showFmtPanel,      setShowFmtPanel]      = useState(false)
   const [borderStyle,       setBorderStyle]       = useState(1)   // 1=thin…6=dotted
   const [borderColor,       setBorderColor]       = useState('000000')
-  const wbRef      = useRef(null)
-  const dragRef    = useRef(null)
-  const dragSelRef = useRef(null)   // for range-drag selection
+  const wbRef      = useRef<XLSX.WorkBook | null>(null)
+  const dragRef    = useRef<{ ci: number; startX: number; startW: number } | null>(null)
+  const dragSelRef = useRef<{ r: number; c: number } | null>(null)   // for range-drag selection
   const loadedRef  = useRef(false)  // tracks whether initial load is done
 
   const vars = _getVarsForFile(file.key)
@@ -486,7 +487,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
               }
               data.push(dr); meta.push(mr)
             }
-            const widths = {}
+            const widths: Rec = {}
             ;(ws['!cols'] || []).forEach((col, ci) => {
               if (col?.wch) widths[ci] = Math.max(50, col.wch * 7.5)
               else if (col?.wpx) widths[ci] = Math.max(50, col.wpx)
@@ -527,25 +528,25 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   const cur     = sheets[activeSheet] || { name:'Sheet1', data:[], meta:[], widths:{}, merges:[] }
   const numCols = (cur.data[0] || []).length || 10
 
-  const handleSetActive = (i) => {
+  const handleSetActive = (i: number) => {
     setActive(i); setSelCell(null); setSelEnd(null); setFormulaVal('')
     if (sheets[i]) setColWidths(sheets[i].widths || {})
   }
 
   // ── Cell helpers ─────────────────────────────────────────
-  const getCell     = (r, c) => (cur.data[r] || [])[c] ?? ''
-  const getCellMeta = (r, c) => (cur.meta[r] || [])[c] || {..._DM}
+  const getCell     = (r: any, c: any) => (cur.data[r] || [])[c] ?? ''
+  const getCellMeta = (r: any, c: any) => (cur.meta[r] || [])[c] || {..._DM}
   const selMeta     = selCell ? getCellMeta(selCell.r, selCell.c) : {..._DM}
 
   // ── Merge helpers ─────────────────────────────────────────
   const curMerges = cur.merges || []
 
   // Dapatkan info merge jika r,c adalah top-left dari sebuah merge
-  const getMerge = (r, c) => curMerges.find(m => m.r1 === r && m.c1 === c)
+  const getMerge = (r: any, c: any) => curMerges.find((m: Rec) => m.r1 === r && m.c1 === c)
 
   // Cek apakah sel harus disembunyikan (bagian dari merge tapi bukan top-left)
-  const isHiddenByMerge = (r, c) =>
-    curMerges.some(m => !(r === m.r1 && c === m.c1) && r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2)
+  const isHiddenByMerge = (r: any, c: any) =>
+    curMerges.some((m: Rec) => !(r === m.r1 && c === m.c1) && r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2)
 
   // Dapatkan range seleksi yang dinormalisasi
   const getSelRange = () => {
@@ -558,7 +559,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   }
 
   // Cek apakah sel ada dalam range seleksi
-  const isInSelRange = (r, c) => {
+  const isInSelRange = (r: any, c: any) => {
     const rng = getSelRange()
     return rng && r >= rng.r1 && r <= rng.r2 && c >= rng.c1 && c <= rng.c2
   }
@@ -569,32 +570,33 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
     if (!selEnd || (selEnd.r === selCell.r && selEnd.c === selCell.c))
       return _cellAddr(selCell.r, selCell.c)
     const rng = getSelRange()
+    if (!rng) return '-'
     return `${_cellAddr(rng.r1, rng.c1)}:${_cellAddr(rng.r2, rng.c2)}`
   }
 
-  const updateCell = useCallback((r, c, val) => {
+  const updateCell = useCallback((r: any, c: any, val: any) => {
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
-      const data = s.data.map((row, ri) => ri === r ? row.map((v, ci) => ci === c ? val : v) : row)
+      const data = s.data.map((row: Rec, ri: number) => ri === r ? row.map((v: any, ci: number) => ci === c ? val : v) : row)
       return { ...s, data }
     }))
   }, [activeSheet])
 
-  const handleCellFocus = (r, c) => { setSelCell({r,c}); setFormulaVal(getCell(r,c)) }
+  const handleCellFocus = (r: any, c: any) => { setSelCell({r,c}); setFormulaVal(getCell(r,c)) }
 
-  const handleFormulaChange = (val) => {
+  const handleFormulaChange = (val: any) => {
     setFormulaVal(val)
     if (selCell) updateCell(selCell.r, selCell.c, val)
   }
 
-  const insertVar = (varName) => {
+  const insertVar = (varName: any) => {
     if (!selCell) return
     const text = `{{ ${varName} }}`
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
       const { r, c } = selCell
-      return { ...s, data: s.data.map((row, ri) =>
-        ri === r ? row.map((v, ci) => ci === c ? String(v) + text : v) : row) }
+      return { ...s, data: s.data.map((row: Rec, ri: number) =>
+        ri === r ? row.map((v: any, ci: number) => ci === c ? String(v) + text : v) : row) }
     }))
     setFormulaVal(p => p + text)
   }
@@ -611,28 +613,28 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   const addCol = () => setSheets(prev => prev.map((s, i) => {
     if (i !== activeSheet) return s
     return { ...s,
-      data: s.data.map(row => [...row, '']),
-      meta: s.meta.map(row => [...row, {..._DM}]) }
+      data: s.data.map((row: any[]) => [...row, '']),
+      meta: s.meta.map((row: Rec[]) => [...row, {..._DM}]) }
   }))
 
-  const deleteRow = (r) => {
+  const deleteRow = (r: any) => {
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
       return { ...s,
-        data: s.data.filter((_, ri) => ri !== r),
-        meta: s.meta.filter((_, ri) => ri !== r) }
+        data: s.data.filter((_: Rec, ri: number) => ri !== r),
+        meta: s.meta.filter((_: Rec, ri: number) => ri !== r) }
     }))
     setSelCell(null)
   }
 
   // ── Formatting ────────────────────────────────────────────
   // Terapkan ke seluruh range seleksi
-  const applyFmt = (patch) => {
+  const applyFmt = (patch: any) => {
     const rng = getSelRange()
     if (!rng) return
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
-      const meta = s.meta.map((row, ri) => row.map((m, ci) =>
+      const meta = s.meta.map((row: Rec, ri: number) => row.map((m: Rec, ci: number) =>
         (ri >= rng.r1 && ri <= rng.r2 && ci >= rng.c1 && ci <= rng.c2)
           ? { ...m, ...patch } : m
       ))
@@ -647,12 +649,12 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
       // Hapus merge yang overlap dengan range baru
-      const newMerges = (s.merges || []).filter(m =>
+      const newMerges = (s.merges || []).filter((m: Rec) =>
         m.r2 < rng.r1 || m.r1 > rng.r2 || m.c2 < rng.c1 || m.c1 > rng.c2
       )
       newMerges.push({ ...rng })
       // Auto-center top-left cell of the merge
-      const meta = s.meta.map((row, ri) => row.map((m, ci) => {
+      const meta = s.meta.map((row: Rec, ri: number) => row.map((m: Rec, ci: number) => {
         if (ri === rng.r1 && ci === rng.c1) return { ...m, a: 'center', va: 'center' }
         return m
       }))
@@ -666,7 +668,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
     const { r, c } = selCell
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
-      return { ...s, merges: (s.merges || []).filter(m =>
+      return { ...s, merges: (s.merges || []).filter((m: Rec) =>
         !(r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2)
       )}
     }))
@@ -674,19 +676,19 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
 
   // Apakah sel aktif adalah bagian dari merge?
   const selInMerge = selCell
-    ? curMerges.find(m => selCell.r >= m.r1 && selCell.r <= m.r2 && selCell.c >= m.c1 && selCell.c <= m.c2)
+    ? curMerges.find((m: Rec) => selCell.r >= m.r1 && selCell.r <= m.r2 && selCell.c >= m.c1 && selCell.c <= m.c2)
     : null
 
   // Apply border to range using current borderStyle and borderColor
   // mode: 'all' | 'outer' | 'inner' | 'top' | 'bottom' | 'left' | 'right' | 'clear'
-  const applyBorderToRange = (mode) => {
+  const applyBorderToRange = (mode: string) => {
     const rng = getSelRange()
     if (!rng) return
     const bs = borderStyle
     const bc = borderColor
     setSheets(prev => prev.map((s, si) => {
       if (si !== activeSheet) return s
-      const meta = s.meta.map((row, ri) => row.map((m, ci) => {
+      const meta = s.meta.map((row: Rec, ri: number) => row.map((m: Rec, ci: number) => {
         if (ri < rng.r1 || ri > rng.r2 || ci < rng.c1 || ci > rng.c2) return m
         const top    = ri === rng.r1, bot  = ri === rng.r2
         const left   = ci === rng.c1, right = ci === rng.c2
@@ -720,7 +722,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   const clearAllBorders = () => {
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
-      return { ...s, meta: s.meta.map(row => row.map(m => ({...m, bl:0,br:0,bt:0,bb:0}))) }
+      return { ...s, meta: s.meta.map((row: Rec) => row.map((m: Rec) => ({...m, bl:0,br:0,bt:0,bb:0}))) }
     }))
   }
 
@@ -728,8 +730,8 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   const applyAutoBorders = () => {
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
-      const meta = s.meta.map((row, ri) =>
-        row.map((m, ci) => {
+      const meta = s.meta.map((row: Rec, ri: number) =>
+        row.map((m: Rec, ci: number) => {
           const hasContent = String(s.data[ri]?.[ci] ?? '') !== ''
           return hasContent ? {...m, bl:1,br:1,bt:1,bb:1, bc: borderColor} : m
         })
@@ -739,16 +741,16 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   }
 
   // Apply a preset template (seed data + meta)
-  const applyPreset = (preset) => {
-    const padRow = (row, n) => {
+  const applyPreset = (preset: any) => {
+    const padRow = (row: any, n: any) => {
       const r = [...row]; while (r.length < n) r.push(''); return r
     }
-    const padMeta = (mrow, n) => {
+    const padMeta = (mrow: any, n: any) => {
       const r = [...mrow]; while (r.length < n) r.push({..._DM}); return r
     }
-    const maxCols = Math.max(...preset.data.map(r => r.length))
-    const data = preset.data.map(r => padRow(r, maxCols))
-    const meta = preset.meta.map(m => padMeta(m, maxCols))
+    const maxCols = Math.max(...preset.data.map((r: Rec) => r.length))
+    const data = preset.data.map((r: Rec) => padRow(r, maxCols))
+    const meta = preset.meta.map((m: Rec) => padMeta(m, maxCols))
     setSheets(prev => prev.map((s, i) => {
       if (i !== activeSheet) return s
       return { ...s, data, meta, widths: preset.widths || {}, merges: preset.merges || [] }
@@ -760,10 +762,10 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   }
 
   // ── Column resize ─────────────────────────────────────────
-  const startResize = (ci, e) => {
+  const startResize = (ci: number, e: ReactMouseEvent) => {
     e.preventDefault(); e.stopPropagation()
     dragRef.current = { ci, startX: e.clientX, startW: colWidths[ci] || 100 }
-    const onMove = (me) => {
+    const onMove = (me: MouseEvent) => {
       if (!dragRef.current) return
       const { ci: dci, startX, startW } = dragRef.current
       setColWidths(prev => ({ ...prev, [dci]: Math.max(40, startW + me.clientX - startX) }))
@@ -791,8 +793,8 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
         const cols = s.data[0]?.length || 0
 
         // Build the AOA - formulas as {f:...} objects
-        const aoa = s.data.map(row =>
-          row.map(v => (typeof v === 'string' && v.startsWith('=')) ? { f: v.slice(1) } : v)
+        const aoa = s.data.map((row: Rec) =>
+          row.map((v: any) => (typeof v === 'string' && v.startsWith('=')) ? { f: v.slice(1) } : v)
         )
         const ws = XLSX.utils.aoa_to_sheet(aoa)
 
@@ -821,7 +823,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
           return w ? { wch: Math.max(4, Math.round(w / 7.5)) } : { wch: 10 }
         })
         // Merges
-        ws['!merges'] = (s.merges || []).map(m => ({ s:{r:m.r1,c:m.c1}, e:{r:m.r2,c:m.c2} }))
+        ws['!merges'] = (s.merges || []).map((m: Rec) => ({ s:{r:m.r1,c:m.c1}, e:{r:m.r2,c:m.c2} }))
 
         XLSX.utils.book_append_sheet(wb, ws, s.name)
       })
@@ -854,7 +856,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
   }
 
   // ── Shared button style ───────────────────────────────────
-  const tbBtn = (active, disabled, extra = {}) => ({
+  const tbBtn = (active: any, disabled: any, extra = {}) => ({
     border: '1px solid var(--c-border)',
     borderRadius: 4,
     padding: '2px 7px',
@@ -1182,7 +1184,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
                     <button
                       disabled={!selCell}
                       onClick={() => {
-                        const v = document.getElementById('customFmtInput')?.value || ''
+                        const v = (document.getElementById('customFmtInput') as HTMLInputElement | null)?.value || ''
                         applyFmt({ numfmt: v })
                       }}
                       style={{ ...tbBtn(false, !selCell), fontSize:10, padding:'2px 8px' }}>
@@ -1322,7 +1324,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {cur.data.map((row, ri) => (
+                  {cur.data.map((row: Rec, ri: number) => (
                     <tr key={ri}>
                       {/* Row number - klik untuk pilih seluruh baris */}
                       <td
@@ -1339,7 +1341,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }) {
                           position:'sticky', left:0, zIndex:1 }}>
                         {ri + 1}
                       </td>
-                      {row.map((cellVal, ci) => {
+                      {row.map((cellVal: Rec, ci: number) => {
                         // Sembunyikan sel yang tertutupi merge
                         if (isHiddenByMerge(ri, ci)) return null
 
@@ -1517,10 +1519,10 @@ const tiptapCss = `
 .ProseMirror-selectednode { outline: 2px solid #3b82f6; }
 `
 
-function TipTapToolbar({ editor }) {
+function TipTapToolbar({ editor }: { editor: any }) {
   if (!editor) return null
 
-  const btn = (active, onClick, title, children) => (
+  const btn = (active: any, onClick: any, title: any, children: any) => (
     <button
       title={title}
       onClick={onClick}
@@ -1617,10 +1619,10 @@ function TipTapToolbar({ editor }) {
   )
 }
 
-export function WordEditorModal({ file, onClose, onSaved }) {
+export function WordEditorModal({ file, onClose, onSaved }: { file: any; onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
-  const [error,   setError]   = useState(null)
+  const [error,   setError]   = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
   const [savedOk, setSavedOk] = useState(false)
   const [rawMode, setRawMode] = useState(false)
@@ -1705,7 +1707,7 @@ export function WordEditorModal({ file, onClose, onSaved }) {
     setRawMode(v => !v)
   }
 
-  const handleRawHtmlChange = (val) => {
+  const handleRawHtmlChange = (val: any) => {
     setRawHtml(val)
     if (loadedRef.current) { setIsDirty(true); setSavedOk(false) }
   }
@@ -1784,7 +1786,7 @@ export function WordEditorModal({ file, onClose, onSaved }) {
 }
 
 // ── Default content for new/empty docx templates ──────────
-function _defaultWordContent(file) {
+function _defaultWordContent(file: any) {
   const label = file.label || file.nama_file
   const isBAP = file.key?.includes('bap/BAP_')
   const isRekap = file.key?.includes('rekap/Rekap_SKSHHK')
