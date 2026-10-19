@@ -8,10 +8,11 @@
  * tanpa membaca semuanya, dan tiap tab terunduh hanya saat dibuka.
  */
 import { useState, useEffect, useRef, lazy, Suspense, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import api from '../utils/api'
 import { LogOut, Package, Layers, FileSpreadsheet, TrendingUp, FileText, Hammer, Warehouse, ShoppingCart,
-         MapPin, Printer, RefreshCw, Search, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
+         Home, MapPin, Printer, RefreshCw, Search, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
 import { TpkCtx, TPK_SIMPAN, namaTpk, Loading } from './industri/kerangka'
 import CariPerintah from '../components/CariPerintah'
 import BarStatus, { StatusProvider } from '../components/BarStatus'
@@ -68,9 +69,9 @@ function Tombol({ ikon: Ikon, teks, aksi, nonaktif, judul }: {
 
 export default function IndustriPortal() {
   const { user, logout } = useAuth()
+  const navigate = useNavigate()
   const [tab, setTab] = useState('ringkasan')
   const [muat, setMuat] = useState(0)          // naik = isi tab dipasang ulang (Muat ulang)
-  const [menuFile, setMenuFile] = useState(false)
   const [zoom, setZoomState] = useState(() => {
     try { return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(localStorage.getItem(ZOOM_SIMPAN)) || 100)) } catch { return 100 }
   })
@@ -107,14 +108,6 @@ export default function IndustriPortal() {
     return () => el.removeEventListener('wheel', roda)
   }, [])
 
-  // menu File ditutup bila klik di luarnya
-  useEffect(() => {
-    if (!menuFile) return
-    const tutup = () => setMenuFile(false)
-    window.addEventListener('mousedown', tutup)
-    return () => window.removeEventListener('mousedown', tutup)
-  }, [menuFile])
-
   const perintah = TAB_PORTAL.map(([key, label, Icon]) => ({
     kunci: key, label, jalur: 'Portal Industri', ikon: Icon, jalan: () => setTab(key),
   })).concat([{ kunci: 'keluar', label: 'Keluar', jalur: 'Akun', ikon: LogOut, jalan: logout }])
@@ -144,18 +137,11 @@ export default function IndustriPortal() {
         <button type="button" onClick={logout} title="Keluar"><LogOut size={13} /> Keluar</button>
       </header>
 
-      {/* Tab pita: File + tab portal */}
+      {/* Tab pita: Beranda (ke landing page) + tab portal */}
       <nav className="wd-tab" role="tablist" aria-label="Portal Industri">
-        <div style={{ position: 'relative' }} onMouseDown={e => e.stopPropagation()}>
-          <button type="button" className="wd-file" onClick={() => setMenuFile(m => !m)}>File</button>
-          {menuFile && (
-            <div className="wd-menu">
-              <button type="button" onClick={() => { setMenuFile(false); window.print() }}><Printer size={14} /> Cetak halaman</button>
-              <button type="button" onClick={() => { setMenuFile(false); setMuat(n => n + 1) }}><RefreshCw size={14} /> Muat ulang data</button>
-              <button type="button" onClick={logout}><LogOut size={14} /> Keluar</button>
-            </div>
-          )}
-        </div>
+        <button type="button" className="wd-file" onClick={() => navigate('/')} title="Ke halaman depan (landing page)">
+          <Home size={13} />Beranda
+        </button>
         {TAB_PORTAL.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>
         ))}

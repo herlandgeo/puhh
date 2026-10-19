@@ -1000,7 +1000,7 @@ aside label { font-size: 11px; color: var(--c-text2); }
    PORTAL INDUSTRI — tata letak gaya Microsoft Word
    Bar judul biru, tab pita bergaris bawah, badan pita bergrup berlabel, area
    kerja abu-abu dengan lembar putih ber-zoom, bar status di bawah.
-   Biru Word hanya dipakai di bar judul dan tab File; selebihnya token biasa.
+   Biru Word hanya dipakai di bar judul dan tombol Beranda; selebihnya token biasa.
    ════════════════════════════════════════════════════════════════════════ */
 .wd-root { --wd-biru: #2b579a; --wd-biru2: #3a6bb5; --wd-kerja: #e6e6e6; --wd-kertas: #ffffff;
            min-height: 100vh; display: flex; flex-direction: column; background: var(--wd-kerja); }
@@ -1021,7 +1021,8 @@ aside label { font-size: 11px; color: var(--c-text2); }
           border-color: var(--c-border); margin-bottom: -1px; padding-bottom: 7px; }
 [data-theme='dark'] .wd-tab button[aria-selected='true'] { color: var(--c-accent2); }
 .wd-tab button[aria-selected='true']::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: currentColor; }
-.wd-tab .wd-file { background: var(--wd-biru); color: #fff; font-weight: 600; border-radius: 3px 3px 0 0; margin-right: 4px; }
+.wd-tab .wd-file { display: inline-flex; align-items: center; gap: 6px; background: var(--wd-biru); color: #fff; font-weight: 600;
+                 border-radius: 3px 3px 0 0; margin-right: 4px; }
 .wd-tab .wd-file:hover { background: var(--wd-biru2); color: #fff; }
 .wd-pita { flex: none; display: flex; align-items: stretch; gap: 0; padding: 5px 6px 0; min-height: 78px; overflow-x: auto;
            background: var(--c-surface); border-bottom: 1px solid var(--c-border); }
@@ -1043,11 +1044,6 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .wd-zoom input[type=range] { width: 110px; height: 3px; accent-color: var(--wd-biru); }
 .wd-zoom button { width: 18px; height: 18px; line-height: 16px; border: 1px solid var(--c-border); border-radius: 3px;
                   color: var(--c-text2); background: var(--c-surface); font-size: 13px; }
-.wd-menu { position: absolute; z-index: 60; min-width: 190px; margin-top: 1px; padding: 4px 0;
-           background: var(--c-surface); border: 1px solid var(--c-border); box-shadow: 0 6px 18px rgba(0,0,0,.2); }
-.wd-menu button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12.5px;
-                  color: var(--c-text); background: transparent; text-align: left; border-radius: 0; margin: 0; border: 0; }
-.wd-menu button:hover { background: var(--c-surface2); }
 @media print {
   .wd-judul, .wd-tab, .wd-pita, .wd-status { display: none !important; }
   .wd-root { background: #fff; display: block; }
