@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2 } from 'lucide-react'
 import api from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard } from './shared'
 

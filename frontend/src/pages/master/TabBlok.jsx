@@ -6,7 +6,7 @@ import { Plus, Edit2, Database } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 import { FormCard, fmt, fmtV } from './shared'
 
 export function TabBlok() {

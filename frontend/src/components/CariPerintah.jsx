@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, CornerDownLeft, LogOut } from 'lucide-react'
 import { ALL_NAV, canSeeNav } from '../config/nav'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 
 /** Cocokkan kata kunci secara longgar: "pjl" cocok dengan "Penjualan". */
 function cocok(teks, cari) {

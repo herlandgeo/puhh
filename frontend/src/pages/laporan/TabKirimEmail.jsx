@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react'
 import { RefreshCw, Send, Settings, AlertCircle, CheckCircle2, X } from 'lucide-react'
 import api from '../../utils/api'
 import Spinner, { Field } from '../../components/Spinner'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 import { tahunOptions } from '../../utils/tahun'
 
 const now0 = new Date()

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 import HistoryModal from '../components/HistoryModal'
 import KpiStrip from '../components/KpiStrip'
 import TombolPratinjau from '../components/TombolPratinjau'

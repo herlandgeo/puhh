@@ -3,7 +3,7 @@
  * set ukuran hasil per jenis produksi.
  */
 import { useState, useEffect } from 'react'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, Upload, Eye } from 'lucide-react'

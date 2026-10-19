@@ -3,7 +3,7 @@ import { Download, Database, Shield, Github, Save, RefreshCw } from 'lucide-reac
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import Spinner from '../components/Spinner'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 
 const CURRENT_VERSION = '2.0.0'
 

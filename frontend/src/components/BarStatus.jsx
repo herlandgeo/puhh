@@ -10,7 +10,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Wifi, WifiOff, Clock } from 'lucide-react'
 import api, { pantauDataTersimpan } from '../utils/api'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 import { ALL_NAV } from '../config/nav'
 
 const StatusCtx = createContext({ pesan: '', setPesan: () => {} })

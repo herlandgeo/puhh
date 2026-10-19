@@ -6,7 +6,7 @@
  * tanpa membaca semuanya, dan tiap tab terunduh hanya saat dibuka.
  */
 import { useState, useEffect, lazy, Suspense } from 'react'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 import api from '../utils/api'
 import { LogOut, Factory, Package, Layers, FileSpreadsheet, TrendingUp,
          FileText, Hammer, Warehouse, ShoppingCart, MapPin } from 'lucide-react'

@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
 import api from '../utils/api'
+import { version as CURRENT_VERSION } from '../../package.json'
 
-const CURRENT_VERSION = '2.0.0'
+export interface InfoPembaruan { version: string; url: string; name: string }
 
 // Terima "owner/repo" atau full URL "https://github.com/owner/repo"
-function normalizeRepo(raw) {
+function normalizeRepo(raw: string | null | undefined): string {
   const s = (raw || '').trim().replace(/\.git$/, '')
   const m = s.match(/github\.com\/([^/]+\/[^/]+)/)
   if (m) return m[1]
@@ -15,12 +16,12 @@ const CACHE_KEY       = 'sipuhh_update_cache'
 const DISMISSED_KEY   = 'sipuhh_update_dismissed'
 const CACHE_TTL       = 24 * 60 * 60 * 1000  // 24 jam
 
-function parseSemver(v) {
+function parseSemver(v: string | null | undefined): [number, number, number] {
   const parts = (v || '').replace(/^v/, '').split('.').map(Number)
   return [parts[0] || 0, parts[1] || 0, parts[2] || 0]
 }
 
-function isNewer(latest, current) {
+function isNewer(latest: string, current: string): boolean {
   const [la, lb, lc] = parseSemver(latest)
   const [ca, cb, cc] = parseSemver(current)
   if (la !== ca) return la > ca
@@ -29,7 +30,7 @@ function isNewer(latest, current) {
 }
 
 export default function useUpdateCheck() {
-  const [updateInfo, setUpdateInfo] = useState(null)  // { version, url, name }
+  const [updateInfo, setUpdateInfo] = useState<InfoPembaruan | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -54,7 +55,7 @@ export default function useUpdateCheck() {
         const githubToken = (vResp.data?.github_token || '').trim()
         if (!githubRepo) return
 
-        const headers = { Accept: 'application/vnd.github+json' }
+        const headers: Record<string, string> = { Accept: 'application/vnd.github+json' }
         if (githubToken) headers['Authorization'] = `Bearer ${githubToken}`
 
         // Cek GitHub Releases API
@@ -66,7 +67,7 @@ export default function useUpdateCheck() {
 
         const release = await ghResp.json()
         const latestTag = release.tag_name || ''
-        const info = isNewer(latestTag, CURRENT_VERSION)
+        const info: InfoPembaruan | null = isNewer(latestTag, CURRENT_VERSION)
           ? { version: latestTag.replace(/^v/, ''), url: release.html_url, name: release.name || latestTag }
           : null
 

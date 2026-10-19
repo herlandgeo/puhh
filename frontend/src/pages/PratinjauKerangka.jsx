@@ -8,7 +8,7 @@
  *
  * Halaman bantu; hapus berkas ini beserta rutenya bila tidak diperlukan lagi.
  */
-import { AuthCtx } from '../hooks/useAuth.jsx'
+import { AuthCtx } from '../hooks/useAuth'
 import Layout from '../components/Layout'
 
 const PENGGUNA = {

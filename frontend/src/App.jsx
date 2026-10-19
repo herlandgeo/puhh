@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useState, useEffect, lazy, Suspense } from 'react'
-import { AuthProvider, useAuth } from './hooks/useAuth.jsx'
+import { AuthProvider, useAuth } from './hooks/useAuth'
 import { ConfirmProvider } from './components/ConfirmModal'
 import Layout               from './components/Layout'
 import LandingPage          from './pages/LandingPage'

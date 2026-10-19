@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Trash2, RefreshCw, FileText, Upload, File, MapPin } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 
 export function TabBatasPetak() {

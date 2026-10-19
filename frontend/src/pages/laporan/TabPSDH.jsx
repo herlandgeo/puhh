@@ -7,7 +7,7 @@ import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtRp, fmtTgl } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 
 export function TabPSDH() {
   const { hasRole } = useAuth()

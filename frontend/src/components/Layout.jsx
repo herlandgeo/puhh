@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav } from '../config/nav'
 import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,

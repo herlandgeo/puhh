@@ -6,7 +6,7 @@ import { Plus, Edit2, Trash2, Save, Info } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmtV } from './shared'
 

@@ -5,7 +5,7 @@ import {
   FileSpreadsheet, Calendar, History,
 } from 'lucide-react'
 import api from '../utils/api'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
 import HistoryModal from '../components/HistoryModal'

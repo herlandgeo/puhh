@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 
+export type Tema = 'light' | 'dark'
+
 // Tema light/dark. Disimpan di localStorage, di-set ke <html data-theme>.
 // Init awal sudah dilakukan inline di index.html (anti flash).
 export function useTheme() {
-  const [theme, setTheme] = useState(() =>
-    document.documentElement.getAttribute('data-theme') || 'light')
+  const [theme, setTheme] = useState<Tema>(() =>
+    document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light')
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)

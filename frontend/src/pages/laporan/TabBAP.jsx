@@ -7,7 +7,7 @@ import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
-import { useAuth } from '../../hooks/useAuth.jsx'
+import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { bukaPratinjauLangsung as bukaPratinjau } from '../../utils/preview'
 

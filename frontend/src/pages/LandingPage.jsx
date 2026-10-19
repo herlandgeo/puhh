@@ -6,7 +6,7 @@ import {
   FileText, Map, Factory, Database, Building2, QrCode, History, UserCog,
 } from 'lucide-react'
 import api from '../utils/api'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 
 /* ── Kategori (facet) ─────────────────────────────────────── */
 const CATS = [

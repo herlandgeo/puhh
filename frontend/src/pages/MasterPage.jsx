@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Layers, TreePine, Building2, Users, Truck, FileText, Receipt, MapPin, CalendarDays } from 'lucide-react'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 import { usePanelSamping, GrupPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import { TabBlok } from './master/TabBlok'

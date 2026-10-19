@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
-import { useAuth } from '../hooks/useAuth.jsx'
+import { useAuth } from '../hooks/useAuth'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { useStatusHalaman } from '../components/BarStatus'
 
