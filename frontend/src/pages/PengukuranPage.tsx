@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, type FormEvent, type DragEvent } from 'react'
 import {
   Upload, Download, Search, Trash2, RefreshCw, FileText,
   TreePine, BarChart2, CheckCircle2, XCircle, ChevronLeft,
@@ -20,8 +20,9 @@ import HistoryModal from '../components/HistoryModal'
 // ── Format helpers ────────────────────────────────────────
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 // ── Warna kelompok diameter ───────────────────────────────
-const KEL_DIAM_COLOR = {
+const KEL_DIAM_COLOR: Record<string, Rec> = {
   '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
   '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
   '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
@@ -30,7 +31,7 @@ const KEL_DIAM_COLOR = {
   '60 cm Up': { bg:'#fdf4ff', text:'#7e22ce', border:'#d8b4fe' },
 }
 
-function BadgeKelDiam({ val }) {
+function BadgeKelDiam({ val }: { val: any }) {
   const c = KEL_DIAM_COLOR[val] || { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' }
   return (
     <span className="badge text-xs" style={{ background: c.bg, color: c.text, border:`1px solid ${c.border}` }}>
@@ -38,7 +39,7 @@ function BadgeKelDiam({ val }) {
     </span>
   )
 }
-function BadgeKelompok({ val }) {
+function BadgeKelompok({ val }: { val: any }) {
   return val === 'Meranti'
     ? <span className="badge badge-teal">{val}</span>
     : <span className="badge badge-blue">{val}</span>
@@ -47,20 +48,20 @@ function BadgeKelompok({ val }) {
 // ══════════════════════════════════════════════════════════
 // UPLOAD MODAL
 // ══════════════════════════════════════════════════════════
-function UploadModal({ onClose, onSuccess }) {
+function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
   const [dragging, setDragging] = useState(false)
-  const [file,     setFile]     = useState(null)
+  const [file,     setFile]     = useState<File | null>(null)
   const [loading,  setLoading]  = useState(false)
-  const [result,   setResult]   = useState(null)
-  const inputRef = useRef()
+  const [result,   setResult]   = useState<Rec | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const handleFile = f => {
+  const handleFile = (f: any) => {
     if (!f) return
     if (!f.name.toLowerCase().match(/\.(xlsx|xls|csv)$/)) { toast.error('File harus .xlsx atau .csv'); return }
     setFile(f); setResult(null)
   }
 
-  const handleDrop = e => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files[0]) }
+  const handleDrop = (e: DragEvent) => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files?.[0]) }
 
   const doUpload = async () => {
     if (!file) return
@@ -142,7 +143,7 @@ function UploadModal({ onClose, onSuccess }) {
                 background:  dragging ? 'var(--c-accent3)' : file ? 'var(--c-success-bg)' : 'var(--c-surface2)',
               }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
-                onChange={e => handleFile(e.target.files[0])} />
+                onChange={e => handleFile(e.target.files?.[0])} />
               {file ? (
                 <>
                   <CheckCircle2 size={36} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
@@ -197,7 +198,7 @@ function UploadModal({ onClose, onSuccess }) {
                     ID Duplikat ({result.duplikat_ids.length} ditampilkan):
                   </div>
                   <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1">
-                    {result.duplikat_ids.map((id,i) => (
+                    {result.duplikat_ids.map((id: string,i: number) => (
                       <span key={i} className="font-mono text-xs px-2 py-0.5 rounded"
                         style={{ background:'rgba(217,119,6,0.1)', color:'#92400e', border:'1px solid #fde68a' }}>
                         {id}
@@ -210,7 +211,7 @@ function UploadModal({ onClose, onSuccess }) {
                 <div>
                   <div className="text-xs font-bold mb-1.5" style={{ color:'var(--c-danger)' }}>Detail Error:</div>
                   <div className="space-y-1 max-h-32 overflow-y-auto">
-                    {result.detail_error.slice(0,8).map((e,i) => (
+                    {result.detail_error.slice(0,8).map((e: Rec,i: number) => (
                       <div key={i} className="text-xs px-2 py-1 rounded" style={{ background:'rgba(239,68,68,0.08)', color:'var(--c-danger)' }}>
                         Baris {e.baris} [{e.id_batang}]: {Array.isArray(e.error)?e.error.join(' · '):e.error}
                       </div>
@@ -244,26 +245,26 @@ function UploadModal({ onClose, onSuccess }) {
 // ══════════════════════════════════════════════════════════
 // HAPUS BULK PANEL (inline, bukan modal)
 // ══════════════════════════════════════════════════════════
-function HapusBulkPanel({ onSuccess, onClose }) {
+function HapusBulkPanel({ onSuccess, onClose }: { onSuccess: (...args: any[]) => any; onClose: (...args: any[]) => any }) {
   const confirmDialog = useConfirm()
   const [inputVal, setInputVal] = useState('')
-  const [queue,    setQueue]    = useState([])   // IDs siap dihapus
+  const [queue,    setQueue]    = useState<string[]>([])   // IDs siap dihapus
   const [loading,  setLoading]  = useState(false)
-  const inputRef = useRef()
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
-  const parseIds = t => [...new Set(
-    t.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean)
+  const parseIds = (t: string): string[] => [...new Set<string>(
+    t.split(/[\n,;]+/).map((s: string) => s.trim()).filter(Boolean)
   )]
 
   const tambah = () => {
     const ids = parseIds(inputVal)
     if (!ids.length) return
-    setQueue(q => [...new Set([...q, ...ids])])
+    setQueue(q => [...new Set<string>([...q, ...ids])])
     setInputVal('')
     inputRef.current?.focus()
   }
 
-  const hapusDariQueue = id => setQueue(q => q.filter(x => x !== id))
+  const hapusDariQueue = (id: string) => setQueue(q => q.filter(x => x !== id))
 
   const doHapus = async () => {
     if (!queue.length) return
@@ -393,8 +394,8 @@ function rekapBulanOptions() {
 }
 const REKAP_BULAN_OPTS = rekapBulanOptions()
 
-function RekapPanel({ blokFilter }) {
-  const [rekap,      setRekap]     = useState(null)
+function RekapPanel({ blokFilter }: { blokFilter: string }) {
+  const [rekap,      setRekap]     = useState<Rec | null>(null)
   const [loading,    setLoading]   = useState(true)
   const [mode,       setMode]      = useState('bulan')   // 'bulan' | 'rentang'
   const [bulan,      setBulan]     = useState('')
@@ -403,7 +404,7 @@ function RekapPanel({ blokFilter }) {
   const [kelompok,   setKelompok]  = useState('')
 
   const buildParams = useCallback(() => {
-    const params = { blok: blokFilter }
+    const params: Rec = { blok: blokFilter }
     if (kelompok) params.kelompok = kelompok
     if (mode === 'bulan' && bulan) {
       const [y, m] = bulan.split('-')
@@ -534,9 +535,9 @@ function RekapPanel({ blokFilter }) {
             {(() => {
               const rows = rekap.per_kelompok||[]
               if (!rows.length) return <tr><td colSpan={5} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-              const totalB = rows.reduce((a,r)=>a+Number(r.batang),0)
+              const totalB = rows.reduce((a: number,r: Rec)=>a+Number(r.batang),0)
               return (<>
-                {rows.map((r,i) => (
+                {rows.map((r: Rec,i: number) => (
                   <tr key={i}>
                     <td><BadgeKelompok val={r.kelompok_jenis}/></td>
                     <td className="num font-mono font-bold">{fmt(r.batang)}</td>
@@ -550,7 +551,7 @@ function RekapPanel({ blokFilter }) {
                 <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                   <td className="font-bold text-xs uppercase tracking-wide" style={{ color:'var(--c-text2)' }}>Total</td>
                   <td className="num font-mono font-bold">{fmt(totalB)}</td>
-                  <td className="num font-mono font-bold">{fmtV(rows.reduce((a,r)=>a+Number(r.volume),0))}</td>
+                  <td className="num font-mono font-bold">{fmtV(rows.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}</td>
                   <td className="num font-mono">-</td>
                   <td className="num font-mono">100%</td>
                 </tr>
@@ -581,13 +582,13 @@ function RekapPanel({ blokFilter }) {
               {rekap.kel_diam.length === 0 ? (
                 <tr><td colSpan={5} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
               ) : (() => {
-                const totalB = rekap.kel_diam.reduce((a,r) => a+Number(r.batang),0)
-                const RENTANG = {
+                const totalB = rekap.kel_diam.reduce((a: number,r: Rec) => a+Number(r.batang),0)
+                const RENTANG: Record<string, string> = {
                   '10-19 cm':'10-19 cm','20-29 cm':'20-29 cm',
                   '30-39 cm':'30-39 cm','40-49 cm':'40-49 cm',
                   '50-59 cm':'50-59 cm','60 cm Up':'≥ 60 cm',
                 }
-                return rekap.kel_diam.map(r => (
+                return rekap.kel_diam.map((r: Rec) => (
                   <tr key={r.kelompok_diameter}>
                     <td><BadgeKelDiam val={r.kelompok_diameter}/></td>
                     <td className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>{RENTANG[r.kelompok_diameter]||'-'}</td>
@@ -602,8 +603,8 @@ function RekapPanel({ blokFilter }) {
               {rekap.kel_diam.length > 0 && (
                 <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                   <td colSpan={2} className="font-bold text-xs uppercase tracking-wide" style={{ color:'var(--c-text2)' }}>Total</td>
-                  <td className="num font-mono font-bold">{fmt(rekap.kel_diam.reduce((a,r)=>a+Number(r.batang),0))}</td>
-                  <td className="num font-mono font-bold">{fmtV(rekap.kel_diam.reduce((a,r)=>a+Number(r.volume),0))}</td>
+                  <td className="num font-mono font-bold">{fmt(rekap.kel_diam.reduce((a: number,r: Rec)=>a+Number(r.batang),0))}</td>
+                  <td className="num font-mono font-bold">{fmtV(rekap.kel_diam.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}</td>
                   <td className="num font-mono">100%</td>
                 </tr>
               )}
@@ -630,7 +631,7 @@ function RekapPanel({ blokFilter }) {
               <tbody>
                 {rekap.per_jenis.length === 0 ? (
                   <tr><td colSpan={4} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-                ) : rekap.per_jenis.map((r,i) => (
+                ) : rekap.per_jenis.map((r: Rec,i: number) => (
                   <tr key={i}>
                     <td className="font-medium text-xs">{r.jenis}</td>
                     <td><BadgeKelompok val={r.kelompok_jenis}/></td>
@@ -656,7 +657,7 @@ function RekapPanel({ blokFilter }) {
               <tr><th>Blok RKT</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">Jml Jenis</th></tr>
             </thead>
             <tbody>
-              {rekap.per_blok.map((r,i) => (
+              {rekap.per_blok.map((r: Rec,i: number) => (
                 <tr key={i}>
                   <td className="font-mono text-xs">{r.kode_blok}</td>
                   <td className="num font-mono font-bold">{fmt(r.batang)}</td>
@@ -692,9 +693,9 @@ function RekapPanel({ blokFilter }) {
                   if (!rows.length) return (
                     <tr><td colSpan={4} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   )
-                  const totalB = rows.reduce((a,r) => a + Number(r.batang), 0)
+                  const totalB = rows.reduce((a: number,r: Rec) => a + Number(r.batang), 0)
                   return (<>
-                    {rows.map((r,i) => (
+                    {rows.map((r: Rec,i: number) => (
                       <tr key={i}>
                         <td className="font-mono text-xs">{r.bulan_label}</td>
                         <td className="num font-mono font-bold">{fmt(r.batang)}</td>
@@ -707,7 +708,7 @@ function RekapPanel({ blokFilter }) {
                     <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                       <td className="font-bold text-xs uppercase tracking-wide" style={{ color:'var(--c-text2)' }}>Total</td>
                       <td className="num font-mono font-bold">{fmt(totalB)}</td>
-                      <td className="num font-mono font-bold">{fmtV(rows.reduce((a,r) => a + Number(r.volume), 0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(rows.reduce((a: number,r: Rec) => a + Number(r.volume), 0))}</td>
                       <td className="num font-mono">100%</td>
                     </tr>
                   </>)
@@ -739,9 +740,9 @@ function RekapPanel({ blokFilter }) {
                   if (!rows.length) return (
                     <tr><td colSpan={4} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   )
-                  const totalB = rows.reduce((a,r) => a + Number(r.batang), 0)
+                  const totalB = rows.reduce((a: number,r: Rec) => a + Number(r.batang), 0)
                   return (<>
-                    {rows.map((r,i) => (
+                    {rows.map((r: Rec,i: number) => (
                       <tr key={i}>
                         <td className="text-xs font-medium">{r.kontraktor}</td>
                         <td className="num font-mono font-bold">{fmt(r.batang)}</td>
@@ -754,7 +755,7 @@ function RekapPanel({ blokFilter }) {
                     <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                       <td className="font-bold text-xs uppercase tracking-wide" style={{ color:'var(--c-text2)' }}>Total</td>
                       <td className="num font-mono font-bold">{fmt(totalB)}</td>
-                      <td className="num font-mono font-bold">{fmtV(rows.reduce((a,r) => a + Number(r.volume), 0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(rows.reduce((a: number,r: Rec) => a + Number(r.volume), 0))}</td>
                       <td className="num font-mono">100%</td>
                     </tr>
                   </>)
@@ -784,27 +785,27 @@ function bukuUkurBulanOptions() {
 // ══════════════════════════════════════════════════════════
 // BUKU UKUR TAB
 // ══════════════════════════════════════════════════════════
-function BukuUkurPanel({ canEdit }) {
+function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
   const confirmDialog = useConfirm()
 
   // ── Lookup multi-ID ──
   const [lookupText,    setLookupText]    = useState('')
-  const [lookupResults, setLookupResults] = useState(null)
+  const [lookupResults, setLookupResults] = useState<Rec | null>(null)
   const [lookupLoading, setLookupLoading] = useState(false)
   const [batchForm,     setBatchForm]     = useState({ no_buku_ukur: '', tanggal: '' })
   const [addingBatch,   setAddingBatch]   = useState(false)
 
   // ── CRUD list ──
-  const [rows,    setRows]    = useState([])
+  const [rows,    setRows]    = useState<Rec[]>([])
   const [total,   setTotal]   = useState(0)
   const [page,    setPage]    = useState(1)
   const [pages,   setPages]   = useState(1)
   const [loading, setLoading] = useState(false)
-  const [rekap,   setRekap]   = useState(null)
-  const [filters, setFilters] = useState({ q: '', status: '', bulan: '', per_page: 50 })
+  const [rekap,   setRekap]   = useState<Rec | null>(null)
+  const [filters, setFilters] = useState<Rec>({ q: '', status: '', bulan: '', per_page: 50 })
   const [inputQ,  setInputQ]  = useState('')
-  const [form,    setForm]    = useState(null)
-  const [editRow, setEditRow] = useState(null)
+  const [form,    setForm]    = useState<Rec | null>(null)
+  const [editRow, setEditRow] = useState<Rec | null>(null)
   const [saving,  setSaving]  = useState(false)
 
   const emptyForm = { id_batang: '', no_buku_ukur: '', tanggal: '', keterangan: '' }
@@ -812,7 +813,7 @@ function BukuUkurPanel({ canEdit }) {
   const load = useCallback(async (pg = page) => {
     setLoading(true)
     try {
-      const apiParams = { page: pg, ...filters }
+      const apiParams: Rec = { page: pg, ...filters }
       if (filters.bulan) {
         const [y, m] = filters.bulan.split('-')
         const lastDay = new Date(Number(y), Number(m), 0).getDate()
@@ -831,7 +832,7 @@ function BukuUkurPanel({ canEdit }) {
 
   useEffect(() => { load() }, [load])
 
-  const applySearch = (e) => { e.preventDefault(); setFilters(f => ({ ...f, q: inputQ })); setPage(1) }
+  const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f => ({ ...f, q: inputQ })); setPage(1) }
   const resetFilter = () => { setFilters({ q: '', status: '', bulan: '', per_page: 50 }); setInputQ(''); setPage(1) }
 
   const doLookup = async () => {
@@ -847,7 +848,7 @@ function BukuUkurPanel({ canEdit }) {
   }
 
   const doAddBatch = async () => {
-    const foundIds = (lookupResults || []).filter(r => r.ditemukan).map(r => r.data.id_kayu)
+    const foundIds = (lookupResults || []).filter((r: Rec) => r.ditemukan).map((r: Rec) => r.data.id_kayu)
     if (!foundIds.length) { toast.error('Tidak ada data yang ditemukan'); return }
     if (!batchForm.no_buku_ukur) { toast.error('No. Buku Ukur wajib diisi'); return }
     if (!batchForm.tanggal)      { toast.error('Tanggal wajib diisi'); return }
@@ -864,7 +865,7 @@ function BukuUkurPanel({ canEdit }) {
     } finally { setAddingBatch(false) }
   }
 
-  const addFromLookup = (item) => {
+  const addFromLookup = (item: any) => {
     const d = item.data
     setForm({
       id_batang:    d?.id_kayu || item.id_cari,
@@ -895,18 +896,18 @@ function BukuUkurPanel({ canEdit }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id) => {
+  const doDelete = async (id: string) => {
     if (!await confirmDialog({ title: 'Hapus Buku Ukur', message: 'Hapus data ini?', confirmText: 'Ya, Hapus' })) return
     await api.delete(`/pengukuran/buku-ukur/${id}`)
     toast.success('Data dihapus')
     load()
   }
 
-  const StatusBadge = ({ v }) => v === 'sudah_lhp'
+  const StatusBadge = ({ v }: { v: any }) => v === 'sudah_lhp'
     ? <span className="badge badge-teal text-xs">Sudah LHP</span>
     : <span className="badge text-xs" style={{ background: '#fffbeb', color: '#854d0e', border: '1px solid #fde68a' }}>Belum LHP</span>
 
-  const LookupBadge = ({ ditemukan }) => ditemukan
+  const LookupBadge = ({ ditemukan }: { ditemukan: any }) => ditemukan
     ? <span className="badge badge-teal text-xs"><CheckCircle2 size={10}/> Ditemukan</span>
     : <span className="badge text-xs" style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fca5a5' }}><XCircle size={10}/> Tidak Ditemukan</span>
 
@@ -994,7 +995,7 @@ function BukuUkurPanel({ canEdit }) {
                 </tr>
               </thead>
               <tbody>
-                {lookupResults.map((item, i) => (
+                {lookupResults.map((item: Rec, i: number) => (
                   <tr key={i} style={{ background: item.ditemukan ? '' : '#fef2f255' }}>
                     <td className="font-mono font-bold text-xs" style={{ color: 'var(--c-accent)' }}>
                       {item.id_cari}
@@ -1027,18 +1028,18 @@ function BukuUkurPanel({ canEdit }) {
             </table>
             <div className="px-4 py-2 text-xs flex gap-4" style={{ borderTop: '1px solid var(--c-border)', color: 'var(--c-text3)' }}>
               <span>Total: {lookupResults.length}</span>
-              <span style={{ color: '#16a34a' }}>Ditemukan: {lookupResults.filter(r => r.ditemukan).length}</span>
-              <span style={{ color: '#dc2626' }}>Tidak Ditemukan: {lookupResults.filter(r => !r.ditemukan).length}</span>
+              <span style={{ color: '#16a34a' }}>Ditemukan: {lookupResults.filter((r: Rec) => r.ditemukan).length}</span>
+              <span style={{ color: '#dc2626' }}>Tidak Ditemukan: {lookupResults.filter((r: Rec) => !r.ditemukan).length}</span>
             </div>
           </div>
 
           {/* Panel Tambah Semua */}
-          {canEdit && lookupResults.some(r => r.ditemukan) && (
+          {canEdit && lookupResults.some((r: Rec) => r.ditemukan) && (
             <div className="rounded-xl p-4 space-y-3 mt-1"
               style={{ background:'var(--c-accent3)', border:'2px solid var(--c-accent)' }}>
               <div className="font-bold text-sm flex items-center gap-1.5" style={{ color:'var(--c-accent)' }}>
                 <Plus size={14}/>
-                Tambah Semua yang Ditemukan ({lookupResults.filter(r => r.ditemukan).length} batang)
+                Tambah Semua yang Ditemukan ({lookupResults.filter((r: Rec) => r.ditemukan).length} batang)
               </div>
               <div className="text-xs" style={{ color:'var(--c-text2)' }}>
                 Input No. Buku Ukur dan Tanggal yang sama untuk semua batang yang ditemukan di atas.
@@ -1059,7 +1060,7 @@ function BukuUkurPanel({ canEdit }) {
                 <button onClick={doAddBatch} disabled={addingBatch} className="btn btn-primary btn-sm">
                   {addingBatch
                     ? <><RefreshCw size={12} className="animate-spin"/> Menambahkan…</>
-                    : <><Plus size={12}/> Tambah Semua ({lookupResults.filter(r => r.ditemukan).length})</>}
+                    : <><Plus size={12}/> Tambah Semua ({lookupResults.filter((r: Rec) => r.ditemukan).length})</>}
                 </button>
               </div>
             </div>
@@ -1167,7 +1168,7 @@ function BukuUkurPanel({ canEdit }) {
                   <div className="text-sm" style={{ color: 'var(--c-text2)' }}>Belum ada data Buku Ukur</div>
                 </td></tr>
               ) : rows.map(r => (
-                editRow?.id === r.id ? (
+                editRow && editRow.id === r.id ? (
                   <tr key={r.id} style={{ background: 'var(--c-accent3)' }}>
                     <td><input className="input input-sm font-mono" value={editRow.id_batang}
                       onChange={e => setEditRow(d => ({ ...d, id_batang: e.target.value }))}/></td>
@@ -1235,23 +1236,23 @@ function BukuUkurPanel({ canEdit }) {
 // ══════════════════════════════════════════════════════════
 // STAPEL METER PANEL
 // ══════════════════════════════════════════════════════════
-function StapelMeterPanel({ canEdit }) {
+function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
   const confirmDialog = useConfirm()
   const KONVERSI_DEFAULT = 0.63
 
-  const [rows,    setRows]    = useState([])
+  const [rows,    setRows]    = useState<Rec[]>([])
   const [total,   setTotal]   = useState(0)
   const [page,    setPage]    = useState(1)
   const [pages,   setPages]   = useState(1)
   const [loading, setLoading] = useState(false)
-  const [rekap,   setRekap]   = useState(null)
+  const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [q,       setQ]       = useState('')
   const [inputQ,  setInputQ]  = useState('')
-  const [form,    setForm]    = useState(null)   // null = tutup, {} = tambah, {id,...} = edit
+  const [form,    setForm]    = useState<Rec | null>(null)   // null = tutup, {} = tambah, {id,...} = edit
   const [saving,  setSaving]  = useState(false)
   const [showUpload, setShowUpload] = useState(false)
-  const [uploadFile, setUploadFile] = useState(null)
-  const [uploadResult, setUploadResult] = useState(null)
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadResult, setUploadResult] = useState<Rec | null>(null)
   const [uploading, setUploading] = useState(false)
 
   const emptyForm = {
@@ -1260,7 +1261,7 @@ function StapelMeterPanel({ canEdit }) {
     konversi: KONVERSI_DEFAULT, keterangan: ''
   }
 
-  const calcVolume = (f) => {
+  const calcVolume = (f: any) => {
     const p = parseFloat(f.panjang) || 0
     const l = parseFloat(f.lebar)   || 0
     const t = parseFloat(f.tinggi)  || 0
@@ -1284,10 +1285,11 @@ function StapelMeterPanel({ canEdit }) {
 
   useEffect(() => { load() }, [load])
 
-  const applySearch = (e) => { e.preventDefault(); setQ(inputQ); setPage(1) }
+  const applySearch = (e: FormEvent) => { e.preventDefault(); setQ(inputQ); setPage(1) }
 
   const doSave = async () => {
     const d = form
+    if (!d) return
     if (!d.tanggal || !d.jenis) { toast.error('Tanggal & Jenis wajib diisi'); return }
     if (!(parseFloat(d.panjang) > 0) || !(parseFloat(d.lebar) > 0) || !(parseFloat(d.tinggi) > 0)) {
       toast.error('Panjang, Lebar, Tinggi harus > 0'); return
@@ -1307,7 +1309,7 @@ function StapelMeterPanel({ canEdit }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id) => {
+  const doDelete = async (id: string) => {
     if (!await confirmDialog({ title:'Hapus Data Stapel', message:'Hapus data ini?', confirmText:'Ya, Hapus' })) return
     await api.delete(`/stapel-meter/${id}`)
     toast.success('Data dihapus'); load(1)
@@ -1402,11 +1404,11 @@ function StapelMeterPanel({ canEdit }) {
                 </div>
               </button>
               {!uploadResult && (
-                <div onClick={() => document.getElementById('stapel-upload-input').click()}
+                <div onClick={() => document.getElementById('stapel-upload-input')?.click()}
                   className="rounded-xl border-2 border-dashed p-8 text-center cursor-pointer transition-all"
                   style={{ borderColor: uploadFile ? 'var(--c-success)' : 'var(--c-border)', background: uploadFile ? 'var(--c-success-bg)' : 'var(--c-surface2)' }}>
                   <input id="stapel-upload-input" type="file" accept=".xlsx,.xls" className="hidden"
-                    onChange={e => { setUploadFile(e.target.files[0]); setUploadResult(null) }}/>
+                    onChange={e => { setUploadFile(e.target.files?.[0] ?? null); setUploadResult(null) }}/>
                   {uploadFile
                     ? <><CheckCircle2 size={32} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
                         <div className="font-bold text-sm" style={{ color:'var(--c-success)' }}>{uploadFile.name}</div></>
@@ -1606,7 +1608,7 @@ function StapelMeterPanel({ canEdit }) {
               <th className="num">Volume Konversi (m³)</th>
             </tr></thead>
             <tbody>
-              {rekap.per_jenis.map((r, i) => (
+              {(rekap?.per_jenis || []).map((r: Rec, i: number) => (
                 <tr key={i}>
                   <td className="font-medium text-xs">{r.jenis}</td>
                   <td className="num font-mono">{r.cacah}</td>
@@ -1628,20 +1630,20 @@ export default function PengukuranPage() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const [tab, setTab]         = useState('data')   // 'data' | 'rekap' | 'buku_ukur'
-  const [data, setData]       = useState([])
+  const [data, setData]       = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal]     = useState(0)
   const [page, setPage]       = useState(1)
   const [pages, setPages]     = useState(1)
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
-  const [filters, setFilters] = useState({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
+  const [filters, setFilters] = useState<Rec>({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
   const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')
-  const [opts, setOpts]             = useState({ blok: [], kontraktor: [], tahun: [], tpn: [] })
-  const [setTpnRow, setSetTpnRow]   = useState(null)   // baris yang sedang diatur TPn-nya
-  const [riwayatRow, setRiwayatRow] = useState(null)   // baris yang riwayatnya dibuka
+  const [opts, setOpts]             = useState<{ blok: string[]; kontraktor: string[]; tahun: string[]; tpn: Rec[] }>({ blok: [], kontraktor: [], tahun: [], tpn: [] })
+  const [setTpnRow, setSetTpnRow]   = useState<Rec | null>(null)   // baris yang sedang diatur TPn-nya
+  const [riwayatRow, setRiwayatRow] = useState<Rec | null>(null)   // baris yang riwayatnya dibuka
 
   useEffect(() => {
     api.get('/pengukuran/options').then(r => setOpts(r.data)).catch(() => {})
@@ -1653,7 +1655,7 @@ export default function PengukuranPage() {
     ['09','September'],['10','Oktober'],['11','November'],['12','Desember'],
   ]
 
-  const applyQuickDate = (tahun, bulan) => {
+  const applyQuickDate = (tahun: any, bulan: any) => {
     if (!tahun) {
       setFilters(f => ({ ...f, tgl_dari: '', tgl_sampai: '' }))
       return
@@ -1785,44 +1787,44 @@ export default function PengukuranPage() {
     setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
     setInputQ(''); setQuickTahun(''); setQuickBulan(''); setPage(1)
   }
-  async function doDelete(id) {
+  async function doDelete(id: string) {
     if (!await confirmDialog({ title: 'Hapus Data', message: 'Hapus data ini?', confirmText: 'Ya, Hapus' })) return
     await api.delete(`/pengukuran/${id}`)
     fetchData()
   }
 
   // querystring dari filter aktif - dipakai tombol unduh maupun pratinjau
-  function qsFilter(f) {
+  function qsFilter(f: any) {
     return new URLSearchParams(
-      Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
+      Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false).map(([k, v]) => [k, String(v)]))
   }
 
   const kolom = [
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
-      render: r => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
+      render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'tanggal_pengukuran', label: 'Tgl Ukur', lebar: 90 },
     { kunci: 'kode_blok', label: 'Blok RKT', lebar: 150 },
     { kunci: 'petak', label: 'Petak', lebar: 70 },
     { kunci: 'kode_tpn', label: 'TPn', lebar: 75,
-      render: r => r.kode_tpn ? <span className="badge badge-teal">{r.kode_tpn}</span> : '' },
+      render: (r: any) => r.kode_tpn ? <span className="badge badge-teal">{r.kode_tpn}</span> : '' },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
-    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => <BadgeKelompok val={r.kelompok_jenis}/> },
+    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: (r: any) => <BadgeKelompok val={r.kelompok_jenis}/> },
     { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
     { kunci: 'no_pohon', label: 'No Pohon', lebar: 75, num: true },
     { kunci: 'panjang_m', label: 'Panjang', lebar: 70, num: true, format: fmtD },
     { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 75, num: true, format: fmtD },
     { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 70, num: true, format: fmtD },
     { kunci: 'diameter_rata_cm', label: 'D.Rata', lebar: 70, num: true, format: fmtD },
-    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: r => Number(r.volume_m3) || 0,
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: (r: any) => Number(r.volume_m3) || 0,
       format: fmtV, jumlah: true, labelJumlah: 'Volume' },
-    { kunci: 'kelompok_diameter', label: 'Kel. Diameter', lebar: 100, render: r => <BadgeKelDiam val={r.kelompok_diameter}/> },
-    { kunci: 'gr', label: 'GR m³', lebar: 70, num: true, format: v => v != null ? fmtV(v) : '' },
-    { kunci: 'pct_gr', label: '% GR', lebar: 60, num: true, format: v => v != null ? fmtD(v) + '%' : '' },
-    { kunci: 'vol_gr', label: 'Vol GR', lebar: 75, num: true, nilai: r => r.vol_gr != null ? Number(r.vol_gr) : null,
-      format: v => v != null ? fmtV(v) : '', jumlah: true, labelJumlah: 'Vol GR' },
+    { kunci: 'kelompok_diameter', label: 'Kel. Diameter', lebar: 100, render: (r: any) => <BadgeKelDiam val={r.kelompok_diameter}/> },
+    { kunci: 'gr', label: 'GR m³', lebar: 70, num: true, format: (v: any) => v != null ? fmtV(v) : '' },
+    { kunci: 'pct_gr', label: '% GR', lebar: 60, num: true, format: (v: any) => v != null ? fmtD(v) + '%' : '' },
+    { kunci: 'vol_gr', label: 'Vol GR', lebar: 75, num: true, nilai: (r: any) => r.vol_gr != null ? Number(r.vol_gr) : null,
+      format: (v: any) => v != null ? fmtV(v) : '', jumlah: true, labelJumlah: 'Vol GR' },
     { kunci: 'keterangan', label: 'Ket.', lebar: 120 },
     hasRole('operator') && { kunci: 'aksi', label: 'Aksi', lebar: 95, urut: false, salin: false, nilai: () => '',
-      render: r => (
+      render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => setRiwayatRow(r)} title="Riwayat perubahan" className="ta-alat"><History size={12}/></button>
           <button onClick={() => setSetTpnRow(r)} title="Setel TPn" className="ta-alat"><MapPin size={12}/></button>
@@ -1907,7 +1909,7 @@ export default function PengukuranPage() {
 
 
 /** Setel TPn satu baris pengukuran; pilihannya dari master TPn. */
-function ModalSetTpn({ row, daftar, onClose, onSaved }) {
+function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any; onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
   const [kode, setKode] = useState(row.kode_tpn || '')
   const [simpan, setSimpan] = useState(false)
 
@@ -1938,7 +1940,7 @@ function ModalSetTpn({ row, daftar, onClose, onSaved }) {
             <label className="label">TPn</label>
             <select className="input" value={kode} onChange={e => setKode(e.target.value)}>
               <option value="">- Tanpa TPn -</option>
-              {daftar.map(t => (
+              {daftar.map((t: Rec) => (
                 <option key={t.kode_tpn} value={t.kode_tpn}>
                   {t.kode_tpn}{t.nama_tpn ? ` — ${t.nama_tpn}` : ''}
                 </option>
