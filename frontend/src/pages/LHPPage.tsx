@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react'
+import React, { useEffect, useState, useCallback, useRef, type CSSProperties, type FormEvent } from 'react'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   FileCheck, ArrowRight, CheckCircle2, XCircle, ChevronLeft,
@@ -21,23 +21,24 @@ import { useConfirm } from '../components/ConfirmModal'
 
 // querystring dari objek filter (nilai kosong dibuang) - dipakai semua tombol
 // pratinjau di halaman ini
-function qsFilter(f) {
+function qsFilter(f: any) {
   return new URLSearchParams(
-    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
+    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false).map(([k, v]) => [k, String(v)]))
 }
 
 // ── Format helpers ──────────────────────────────────────
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 // Daftar blok LENGKAP dari data nyata (LHP+pengukuran) — bukan hardcode.
 function useBlokOptions() {
-  const [blok, setBlok] = useState([])
+  const [blok, setBlok] = useState<string[]>([])
   useEffect(() => { api.get('/master/blok-terpakai').then(r => setBlok(r.data || [])).catch(() => {}) }, [])
   return blok
 }
 
-function BadgeStatus({ val }) {
-  const map = {
+function BadgeStatus({ val }: { val: any }) {
+  const map: Record<string, Rec> = {
     AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'AKTIF' },
     TERJUAL: { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'TERJUAL' },
     VOID:    { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5', label:'VOID' },
@@ -45,12 +46,12 @@ function BadgeStatus({ val }) {
   const s = map[val] || { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:val }
   return <span className="badge text-xs" style={{ background:s.bg, color:s.color, border:`1px solid ${s.border}` }}>{s.label}</span>
 }
-function BadgeKelompok({ val }) {
+function BadgeKelompok({ val }: { val: any }) {
   return val==='Meranti'
     ? <span className="badge badge-teal">{val}</span>
     : <span className="badge badge-blue">{val}</span>
 }
-function BadgeLhc({ val }) {
+function BadgeLhc({ val }: { val: any }) {
   return val==='SUDAH_LHP'
     ? <span className="badge text-xs" style={{ background:'#f0fdf4', color:'#166534', border:'1px solid #86efac' }}>✓ LHP</span>
     : <span className="badge text-xs" style={{ background:'#fef9c3', color:'#854d0e', border:'1px solid #fde047' }}>Belum LHP</span>
@@ -59,16 +60,16 @@ function BadgeLhc({ val }) {
 // ══════════════════════════════════════════════════════
 // MODAL GENERATE DARI LHC
 // ══════════════════════════════════════════════════════
-function ModalGeneratePengukuran({ onClose, onSuccess }) {
+function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
   const [step, setStep]         = useState(1)   // 1=filter&pilih, 2=konfig, 3=hasil
   const [loading, setLoading]   = useState(false)
-  const [data, setData]         = useState([])
-  const [summary, setSummary]   = useState([])
+  const [data, setData]         = useState<Rec[]>([])
+  const [summary, setSummary]   = useState<Rec[]>([])
   const [selected, setSelected] = useState(new Set())
   const [blokFilter, setBlokFilter] = useState('')
-  const [blokList, setBlokList] = useState([])
-  const [result, setResult]     = useState(null)
-  const [konfig, setKonfig]     = useState({
+  const [blokList, setBlokList] = useState<Rec[]>([])
+  const [result, setResult]     = useState<Rec | null>(null)
+  const [konfig, setKonfig]     = useState<Rec>({
     no_lhp: '',
     tanggal_lhp: new Date().toISOString().slice(0,10),
     tahun_produksi: new Date().getFullYear(),
@@ -99,7 +100,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }) {
         })
         allData = [...allData, ...(r2.data || [])]
       }
-      setData(allData.filter(r => r.status_lhp === 'BELUM_LHP' || !r.status_lhp))
+      setData(allData.filter((r: Rec) => r.status_lhp === 'BELUM_LHP' || !r.status_lhp))
       setSummary([])
     } catch {} finally { setLoading(false) }
   }
@@ -108,7 +109,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }) {
     if (selected.size === data.length) setSelected(new Set())
     else setSelected(new Set(data.map(r => r.id)))
   }
-  const toggle = (id) => {
+  const toggle = (id: string) => {
     const s = new Set(selected)
     s.has(id) ? s.delete(id) : s.add(id)
     setSelected(s)
@@ -358,7 +359,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }) {
                     <table className="tbl">
                       <thead><tr><th>ID LHP (Baru)</th><th>Jenis</th></tr></thead>
                       <tbody>
-                        {result.data.map((r,i) => (
+                        {result.data.map((r: Rec,i: number) => (
                           <tr key={i}>
                             <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</td>
                             <td className="text-xs">{r.jenis}</td>
@@ -371,7 +372,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }) {
               )}
               {result.errors?.length > 0 && (
                 <div className="space-y-1">
-                  {result.errors.map((e,i) => (
+                  {result.errors.map((e: Rec,i: number) => (
                     <div key={i} className="text-xs px-3 py-1.5 rounded-lg" style={{ background:'var(--c-danger-bg)', color:'var(--c-danger)' }}>
                       LHC #{e.lhc_id}: {e.error}
                     </div>
@@ -420,12 +421,12 @@ const KELOMPOK_JENIS = ['Meranti','RC']
 
 function RekapLHPPanel() {
   const blokOpts = useBlokOptions()
-  const [rekap,        setRekap]        = useState(null)
+  const [rekap,        setRekap]        = useState<Rec | null>(null)
   const [loading,      setLoading]      = useState(true)
   const [filters,      setFilters]      = useState({ no_lhp:'', blok:'', bulan:'', tgl_dari:'', tgl_sampai:'', status:'semua' })
-  const [noLhpList,    setNoLhpList]    = useState([])
-  const [ganisphList,  setGanisphList]  = useState([])
-  const [pimpinanList, setPimpinanList] = useState([])
+  const [noLhpList,    setNoLhpList]    = useState<Rec[]>([])
+  const [ganisphList,  setGanisphList]  = useState<Rec[]>([])
+  const [pimpinanList, setPimpinanList] = useState<Rec[]>([])
   const [ttd,          setTtd]          = useState({ ttd_ganisph_id:'', ttd_kasie_id:'' })
 
   const load = async (f = filters) => {
@@ -447,7 +448,7 @@ function RekapLHPPanel() {
 
 
 
-  const KEL_DIAM_COLOR = {
+  const KEL_DIAM_COLOR: Record<string, Rec> = {
     '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
     '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
     '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
@@ -553,7 +554,7 @@ function RekapLHPPanel() {
                 <tbody>
                   {rekap.per_no_lhp?.length === 0 ? (
                     <tr><td colSpan={7} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-                  ) : rekap.per_no_lhp?.map((r,i) => (
+                  ) : rekap.per_no_lhp?.map((r: Rec,i: number) => (
                     <tr key={i}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp||'-'}</td>
                       <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.tanggal_lhp||'-'}</td>
@@ -567,10 +568,10 @@ function RekapLHPPanel() {
                   {rekap.per_no_lhp?.length > 0 && (
                     <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                       <td colSpan={2} className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Total</td>
-                      <td className="num font-mono font-bold">{fmt(rekap.per_no_lhp?.reduce((a,r)=>a+Number(r.batang),0))}</td>
-                      <td className="num font-mono font-bold">{fmtV(rekap.per_no_lhp?.reduce((a,r)=>a+Number(r.volume),0))}</td>
-                      <td className="num font-mono">{fmtV(rekap.per_no_lhp?.reduce((a,r)=>a+Number(r.meranti_volume||0),0))}</td>
-                      <td className="num font-mono">{fmtV(rekap.per_no_lhp?.reduce((a,r)=>a+Number(r.rc_volume||0),0))}</td>
+                      <td className="num font-mono font-bold">{fmt(rekap.per_no_lhp?.reduce((a: number,r: Rec)=>a+Number(r.batang),0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(rekap.per_no_lhp?.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}</td>
+                      <td className="num font-mono">{fmtV(rekap.per_no_lhp?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
+                      <td className="num font-mono">{fmtV(rekap.per_no_lhp?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
                       <td></td>
                     </tr>
                   )}
@@ -592,8 +593,8 @@ function RekapLHPPanel() {
                   {rekap.per_kelompok?.length === 0 ? (
                     <tr><td colSpan={5} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   ) : (() => {
-                    const tot = rekap.per_kelompok?.reduce((a,r)=>a+Number(r.batang),0)||0
-                    return rekap.per_kelompok?.map((r,i) => (
+                    const tot = rekap.per_kelompok?.reduce((a: number,r: Rec)=>a+Number(r.batang),0)||0
+                    return rekap.per_kelompok?.map((r: Rec,i: number) => (
                       <tr key={i}>
                         <td>{r.kelompok_jenis==='Meranti'
                           ? <span className="badge badge-teal">Meranti</span>
@@ -610,8 +611,8 @@ function RekapLHPPanel() {
                   {rekap.per_kelompok?.length > 0 && (
                     <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                       <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Total</td>
-                      <td className="num font-mono font-bold">{fmt(rekap.per_kelompok?.reduce((a,r)=>a+Number(r.batang),0))}</td>
-                      <td className="num font-mono font-bold">{fmtV(rekap.per_kelompok?.reduce((a,r)=>a+Number(r.volume),0))}</td>
+                      <td className="num font-mono font-bold">{fmt(rekap.per_kelompok?.reduce((a: number,r: Rec)=>a+Number(r.batang),0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(rekap.per_kelompok?.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}</td>
                       <td></td><td className="num font-mono">100%</td>
                     </tr>
                   )}
@@ -631,8 +632,8 @@ function RekapLHPPanel() {
                   {rekap.per_diameter?.length === 0 ? (
                     <tr><td colSpan={4} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   ) : (() => {
-                    const tot = rekap.per_diameter?.reduce((a,r)=>a+Number(r.batang),0)||0
-                    return rekap.per_diameter?.map((r,i) => {
+                    const tot = rekap.per_diameter?.reduce((a: number,r: Rec)=>a+Number(r.batang),0)||0
+                    return rekap.per_diameter?.map((r: Rec,i: number) => {
                       const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
                       return (
                         <tr key={i}>
@@ -649,8 +650,8 @@ function RekapLHPPanel() {
                   {rekap.per_diameter?.length > 0 && (
                     <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                       <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Total</td>
-                      <td className="num font-mono font-bold">{fmt(rekap.per_diameter?.reduce((a,r)=>a+Number(r.batang),0))}</td>
-                      <td className="num font-mono font-bold">{fmtV(rekap.per_diameter?.reduce((a,r)=>a+Number(r.volume),0))}</td>
+                      <td className="num font-mono font-bold">{fmt(rekap.per_diameter?.reduce((a: number,r: Rec)=>a+Number(r.batang),0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(rekap.per_diameter?.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}</td>
                       <td className="num font-mono">100%</td>
                     </tr>
                   )}
@@ -670,7 +671,7 @@ function RekapLHPPanel() {
               <tbody>
                 {rekap.per_blok?.length === 0 ? (
                   <tr><td colSpan={6} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-                ) : rekap.per_blok?.map((r,i) => (
+                ) : rekap.per_blok?.map((r: Rec,i: number) => (
                   <tr key={i}>
                     <td className="font-mono text-xs">{r.blok||'-'}</td>
                     <td className="num font-mono font-bold">{fmt(r.batang)}</td>
@@ -710,8 +711,8 @@ function RekapLHPPanel() {
                   {rekap.per_kontraktor?.length === 0 || !rekap.per_kontraktor ? (
                     <tr><td colSpan={10} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   ) : (() => {
-                    const totVol = rekap.per_kontraktor.reduce((a,r)=>a+Number(r.volume||0),0)
-                    return rekap.per_kontraktor.map((r,i) => (
+                    const totVol = rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0)
+                    return rekap.per_kontraktor.map((r: Rec,i: number) => (
                       <tr key={i}>
                         <td className="font-semibold text-xs">{r.kontraktor||'-'}</td>
                         <td className="num font-mono font-bold">{fmt(r.batang)}</td>
@@ -731,16 +732,16 @@ function RekapLHPPanel() {
                   {rekap.per_kontraktor?.length > 0 && (
                     <tr style={{ background:'var(--c-surface2)', fontWeight:'700' }}>
                       <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Total</td>
-                      <td className="num font-mono font-bold">{fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.batang),0))}</td>
-                      <td className="num font-mono font-bold">{fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.volume),0))}</td>
+                      <td className="num font-mono font-bold">{fmt(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.batang),0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}</td>
                       <td className="num font-mono text-xs">
-                        {fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.meranti_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.meranti_volume||0),0))}
+                        {fmt(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.meranti_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}
                       </td>
                       <td className="num font-mono text-xs">
-                        {fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.rc_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.rc_volume||0),0))}
+                        {fmt(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.rc_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}
                       </td>
                       <td className="num font-mono text-xs">
-                        {fmt(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.ki_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a,r)=>a+Number(r.ki_volume||0),0))}
+                        {fmt(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.ki_batang||0),0))} / {fmtV(rekap.per_kontraktor.reduce((a: number,r: Rec)=>a+Number(r.ki_volume||0),0))}
                       </td>
                       <td></td><td></td><td></td>
                       <td className="num font-mono">100%</td>
@@ -761,7 +762,7 @@ function RekapLHPPanel() {
               <table className="tbl">
                 <thead><tr><th>Bulan</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">Jumlah LHP</th></tr></thead>
                 <tbody>
-                  {rekap.per_bulan?.map((r,i) => (
+                  {rekap.per_bulan?.map((r: Rec,i: number) => (
                     <tr key={i}>
                       <td className="font-mono text-xs">{r.bulan}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang)}</td>
@@ -779,11 +780,11 @@ function RekapLHPPanel() {
   )
 }
 
-function UploadLHPModal({ onClose, onSuccess }) {
-  const [file,    setFile]    = useState(null)
+function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
-  const [result,  setResult]  = useState(null)
-  const inputRef = useRef()
+  const [result,  setResult]  = useState<Rec | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const doTemplate = async () => {
     const res = await api.get('/lhp/template', { responseType: 'blob' })
@@ -851,7 +852,7 @@ function UploadLHPModal({ onClose, onSuccess }) {
               className="rounded-xl border-2 border-dashed p-8 text-center cursor-pointer transition-all"
               style={{ borderColor: file ? 'var(--c-success)' : 'var(--c-border)', background: file ? 'var(--c-success-bg)' : 'var(--c-surface2)' }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden"
-                onChange={e => { setFile(e.target.files[0]); setResult(null) }}/>
+                onChange={e => { setFile(e.target.files?.[0] ?? null); setResult(null) }}/>
               {file ? (
                 <>
                   <CheckCircle2 size={36} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
@@ -898,7 +899,7 @@ function UploadLHPModal({ onClose, onSuccess }) {
                     Detail ({result.error_detail.length} baris bermasalah):
                   </div>
                   <div className="space-y-1 max-h-48 overflow-y-auto">
-                    {result.error_detail.map((e,i)=>(
+                    {result.error_detail.map((e: Rec,i: number)=>(
                       <div key={i} className="text-xs px-2 py-1.5 rounded" style={{ background:'rgba(239,68,68,0.08)', color:'var(--c-danger)' }}>
                         <span className="font-bold">{e.id_batang||`Baris ${e.baris}`}:</span> {e.error}
                       </div>
@@ -926,29 +927,29 @@ function UploadLHPModal({ onClose, onSuccess }) {
 // ══════════════════════════════════════════════════════
 function StokKayuPanel() {
   const blokOpts = useBlokOptions()
-  const [data,            setData]            = useState(null)
+  const [data,            setData]            = useState<Rec | null>(null)
   const [loading,         setLoading]         = useState(true)
   const [filter,          setFilter]          = useState({ blok:'', kelompok:'', kelompok_diameter:'', no_lhp:'', bulan:'', tgl_dari:'', tgl_sampai:'' })
-  const [noLhpList,       setNoLhpList]       = useState([])
+  const [noLhpList,       setNoLhpList]       = useState<Rec[]>([])
   const [pageB,           setPageB]           = useState(1)
   const [pageP,           setPageP]           = useState(1)
   const [bukaKelDiam,     setBukaKelDiam]     = useState(false)
-  const refKelDiam = useRef(null)
+  const refKelDiam = useRef<HTMLDivElement>(null)
 
   // tutup dropdown kelas diameter saat klik di luar
   useEffect(() => {
     if (!bukaKelDiam) return
-    const onKlik = e => {
-      if (refKelDiam.current && !refKelDiam.current.contains(e.target)) setBukaKelDiam(false)
+    const onKlik = (e: MouseEvent) => {
+      if (refKelDiam.current && !refKelDiam.current.contains(e.target as Node)) setBukaKelDiam(false)
     }
     document.addEventListener('mousedown', onKlik)
     return () => document.removeEventListener('mousedown', onKlik)
   }, [bukaKelDiam])
-  const [ganisphList,     setGanisphList]     = useState([])
-  const [pimpinanList,    setPimpinanList]    = useState([])
+  const [ganisphList,     setGanisphList]     = useState<Rec[]>([])
+  const [pimpinanList,    setPimpinanList]    = useState<Rec[]>([])
   const [ttdStok,         setTtdStok]         = useState({ ttd_ganisph_id:'', ttd_kasie_id:'' })
   const [subTab,          setSubTab]          = useState('batang') // 'batang' | 'potongan' | 'blok' | 'kontraktor'
-  const [stapelStok,      setStapelStok]      = useState(null)
+  const [stapelStok,      setStapelStok]      = useState<Rec | null>(null)
 
   const load = async (f = filter, pb = pageB, pp = pageP) => {
     setLoading(true)
@@ -978,7 +979,7 @@ function StokKayuPanel() {
 
 
 
-  const KEL_DIAM_COLOR = {
+  const KEL_DIAM_COLOR: Record<string, Rec> = {
     '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
     '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
     '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
@@ -1250,7 +1251,7 @@ function StokKayuPanel() {
                     <Package size={32} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
                     Tidak ada stok batang utuh
                   </td></tr>
-                ) : data.batang?.map((r,i) => {
+                ) : data.batang?.map((r: Rec,i: number) => {
                   const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
                   return (
                     <tr key={i}>
@@ -1339,7 +1340,7 @@ function StokKayuPanel() {
                     <Scissors size={32} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
                     Tidak ada stok potongan bucking
                   </td></tr>
-                ) : data.potongan?.map((r,i) => {
+                ) : data.potongan?.map((r: Rec,i: number) => {
                   const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
                   return (
                     <tr key={i}>
@@ -1420,16 +1421,16 @@ function StokKayuPanel() {
               <tbody>{(() => {
                 const rows = data?.per_kelompok_diameter || []
                 if (!rows.length) return <tr><td colSpan={9} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-                const groups = {}
-                rows.forEach(r => { if (!groups[r.kelompok_jenis]) groups[r.kelompok_jenis]=[]; groups[r.kelompok_jenis].push(r) })
-                const totalVol = rows.reduce((a,r)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0)
+                const groups: Rec = {}
+                rows.forEach((r: Rec) => { if (!groups[r.kelompok_jenis]) groups[r.kelompok_jenis]=[]; groups[r.kelompok_jenis].push(r) })
+                const totalVol = rows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0)
                 const out = []
                 Object.entries(groups).forEach(([kel, items]) => {
-                  const sB  = items.reduce((a,r)=>a+Number(r.batang||0),0)
-                  const sVB = items.reduce((a,r)=>a+Number(r.vol_batang||0),0)
-                  const sP  = items.reduce((a,r)=>a+Number(r.potongan||0),0)
-                  const sVP = items.reduce((a,r)=>a+Number(r.vol_potongan||0),0)
-                  items.forEach((r, i) => {
+                  const sB  = items.reduce((a: number,r: Rec)=>a+Number(r.batang||0),0)
+                  const sVB = items.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0),0)
+                  const sP  = items.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0)
+                  const sVP = items.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0)
+                  items.forEach((r: Rec, i: number) => {
                     const rv = Number(r.vol_batang||0)+Number(r.vol_potongan||0)
                     out.push(
                       <tr key={`${kel}-${r.kel_diam}`} style={{ borderTop:i===0?'2px solid var(--c-border)':undefined }}>
@@ -1466,7 +1467,7 @@ function StokKayuPanel() {
                     <td className="num font-mono" style={{ color:'var(--c-text2)' }}>{totalVol>0?((sv/totalVol)*100).toFixed(1)+'%':'-'}</td>
                   </tr>)
                 })
-                const gt = rows.reduce((a,r)=>({
+                const gt = rows.reduce((a: Rec,r: Rec)=>({
                   b:a.b+Number(r.batang||0), vb:a.vb+Number(r.vol_batang||0),
                   p:a.p+Number(r.potongan||0), vp:a.vp+Number(r.vol_potongan||0)
                 }),{b:0,vb:0,p:0,vp:0})
@@ -1500,7 +1501,7 @@ function StokKayuPanel() {
               <table className="tbl">
                 <thead><tr><th>Kelompok</th><th className="num">Batang</th><th className="num">Volume m³</th></tr></thead>
                 <tbody>
-                  {data.per_jenis_batang?.map((r,i) => (
+                  {data.per_jenis_batang?.map((r: Rec,i: number) => (
                     <tr key={i}>
                       <td>{r.kelompok_jenis==='Meranti'
                         ? <span className="badge badge-teal">Meranti</span>
@@ -1521,7 +1522,7 @@ function StokKayuPanel() {
               <table className="tbl">
                 <thead><tr><th>Kelompok</th><th className="num">Potongan</th><th className="num">Volume m³</th></tr></thead>
                 <tbody>
-                  {data.per_jenis_potongan?.map((r,i) => (
+                  {data.per_jenis_potongan?.map((r: Rec,i: number) => (
                     <tr key={i}>
                       <td>{r.kelompok_jenis==='Meranti'
                         ? <span className="badge badge-teal">Meranti</span>
@@ -1555,7 +1556,7 @@ function StokKayuPanel() {
                 <tbody>
                   {data.per_blok?.length === 0 ? (
                     <tr><td colSpan={6} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-                  ) : data.per_blok?.map((r,i) => (
+                  ) : data.per_blok?.map((r: Rec,i: number) => (
                     <tr key={i}>
                       <td className="font-mono text-xs">{r.nama_blok || (r.kode_blok||'-')}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
@@ -1570,11 +1571,11 @@ function StokKayuPanel() {
                   {data.per_blok?.length > 0 && (
                     <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
                       <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>TOTAL</td>
-                      <td className="num font-mono font-bold">{fmt(data.per_blok?.reduce((a,r)=>a+Number(r.batang_utuh||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(data.per_blok?.reduce((a,r)=>a+Number(r.vol_batang||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(data.per_blok?.reduce((a,r)=>a+Number(r.potongan||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(data.per_blok?.reduce((a,r)=>a+Number(r.vol_potongan||0),0))}</td>
-                      <td className="num font-mono font-bold">{fmtV(data.per_blok?.reduce((a,r)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
+                      <td className="num font-mono font-bold">{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
+                      <td className="num font-mono font-bold">{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
                     </tr>
                   )}
                 </tbody>
@@ -1608,7 +1609,7 @@ function StokKayuPanel() {
               <tbody>
                 {(!stapelStok.per_petak || stapelStok.per_petak.length === 0) ? (
                   <tr><td colSpan={3} className="text-center py-4" style={{ color:'var(--c-text2)' }}>Belum ada data LHP Stapel</td></tr>
-                ) : stapelStok.per_petak.map((r, i) => (
+                ) : stapelStok.per_petak.map((r: Rec, i: number) => (
                   <tr key={i}>
                     <td className="font-mono text-xs">{r.lokasi_petak}</td>
                     <td className="num font-mono">{fmt(r.jumlah_lhp)}</td>
@@ -1630,12 +1631,12 @@ function StokKayuPanel() {
             const kelas = data?.kelas_diameter_urut || ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
             if (!dia.length) return null
 
-            const LBL_JENIS = { Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah', '-':'Tidak dicatat' }
+            const LBL_JENIS: Record<string, string> = { Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah', '-':'Tidak dicatat' }
             const URUT_JENIS = ['Meranti','RC','KI','-']
 
             // kontraktor -> jenis -> kelas -> baris
-            const peta = {}
-            dia.forEach(r => {
+            const peta: Rec = {}
+            dia.forEach((r: Rec) => {
               const k = r.kontraktor || '(Tidak dicatat)'
               const j = r.kelompok_jenis || '-'
               peta[k] = peta[k] || {}
@@ -1643,36 +1644,36 @@ function StokKayuPanel() {
               peta[k][j][r.kelas_diameter] = r
             })
             const daftarKtr = Object.keys(peta).sort()
-            const urutJenis = js => js.slice().sort(
-              (a,b) => (URUT_JENIS.indexOf(a) + 1 || 99) - (URUT_JENIS.indexOf(b) + 1 || 99))
+            const urutJenis = (js: any) => js.slice().sort(
+              (a: any,b: any) => (URUT_JENIS.indexOf(a) + 1 || 99) - (URUT_JENIS.indexOf(b) + 1 || 99))
 
             // penjumlahan sekumpulan baris jadi {btg, vol} per kelas
-            const jumlahkan = brs => brs.reduce(
-              (a,r) => ({ btg: a.btg + Number(r?.total_batang||0), vol: a.vol + Number(r?.total_volume||0) }),
+            const jumlahkan = (brs: any) => brs.reduce(
+              (a: any,r: any) => ({ btg: a.btg + Number(r?.total_batang||0), vol: a.vol + Number(r?.total_volume||0) }),
               { btg:0, vol:0 })
 
-            const totKelas = kelas.map(kd => jumlahkan(dia.filter(r => r.kelas_diameter === kd)))
+            const totKelas = kelas.map((kd: string) => jumlahkan(dia.filter((r: Rec) => r.kelas_diameter === kd)))
             const totSemua = jumlahkan(dia)
 
             const grs   = '1px solid var(--c-border)'
             const grsTb = '2px solid var(--c-border)'
-            const sel   = { border: grs, padding: '6px 10px', fontSize: 12, whiteSpace: 'nowrap' }
-            const selNo = { ...sel, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
-            const thDsr = { ...sel, textAlign: 'center', fontFamily: "'Poppins', sans-serif",
+            const sel: CSSProperties   = { border: grs, padding: '6px 10px', fontSize: 12, whiteSpace: 'nowrap' }
+            const selNo: CSSProperties = { ...sel, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+            const thDsr: CSSProperties = { ...sel, textAlign: 'center', fontFamily: "'Poppins', sans-serif",
                             fontSize: 11, fontWeight: 700, letterSpacing: '0.04em',
                             color: 'var(--c-text2)', background: 'var(--c-surface2)' }
             // dua kolom kiri tetap terlihat saat tabel digeser ke samping
-            const kolKtr   = { position:'sticky', left: 0,   zIndex: 2, minWidth: 200 }
-            const kolJenis = { position:'sticky', left: 200, zIndex: 2, minWidth: 130,
+            const kolKtr: CSSProperties   = { position:'sticky', left: 0,   zIndex: 2, minWidth: 200 }
+            const kolJenis: CSSProperties = { position:'sticky', left: 200, zIndex: 2, minWidth: 130,
                                borderRight: grsTb }
 
             // satu baris angka: sel per kelas + kolom Total
-            const barisAngka = (ambil, bg, tebal) => {
+            const barisAngka = (ambil: any, bg: any, tebal: any) => {
               const brs = kelas.map(ambil)
               const tot = jumlahkan(brs)
               return (
                 <>
-                  {brs.map((r,ix) => (
+                  {brs.map((r: Rec,ix: number) => (
                     <React.Fragment key={ix}>
                       <td style={{ ...selNo, borderLeft: grsTb, background: bg,
                                    fontWeight: tebal ? 700 : 400 }}>
@@ -1710,7 +1711,7 @@ function StokKayuPanel() {
                         <th rowSpan={2} style={{ ...thDsr, ...kolJenis, textAlign:'left', zIndex: 3 }}>
                           Kelompok Jenis
                         </th>
-                        {kelas.map(kd => (
+                        {kelas.map((kd: string) => (
                           <th key={kd} colSpan={2} style={{ ...thDsr, borderLeft: grsTb }}>{kd}</th>
                         ))}
                         <th colSpan={2} style={{ ...thDsr, borderLeft: grsTb,
@@ -1719,7 +1720,7 @@ function StokKayuPanel() {
                         </th>
                       </tr>
                       <tr>
-                        {kelas.map(kd => (
+                        {kelas.map((kd: string) => (
                           <React.Fragment key={kd}>
                             <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 10 }}>Btg</th>
                             <th style={{ ...thDsr, fontSize: 10 }}>m³</th>
@@ -1750,8 +1751,8 @@ function StokKayuPanel() {
                                            borderTop: grsTb }}>
                                 Jumlah
                               </td>
-                              {barisAngka(kd => {
-                                const brs = jenisAda.map(j => peta[ktr][j][kd]).filter(Boolean)
+                              {barisAngka((kd: any) => {
+                                const brs = jenisAda.map((j: number) => peta[ktr][j][kd]).filter(Boolean)
                                 if (!brs.length) return null
                                 const t = jumlahkan(brs)
                                 return { total_batang: t.btg, total_volume: t.vol }
@@ -1759,12 +1760,12 @@ function StokKayuPanel() {
                             </tr>
 
                             {/* rincian per kelompok jenis */}
-                            {jenisAda.map(j => (
+                            {jenisAda.map((j: number) => (
                               <tr key={j}>
                                 <td style={{ ...sel, ...kolJenis, background: bgJenis }}>
                                   {LBL_JENIS[j] || j}
                                 </td>
-                                {barisAngka(kd => peta[ktr][j][kd], bgJenis, false)}
+                                {barisAngka((kd: any) => peta[ktr][j][kd], bgJenis, false)}
                               </tr>
                             ))}
                           </React.Fragment>
@@ -1780,7 +1781,7 @@ function StokKayuPanel() {
                                    color:'var(--c-text2)' }}>
                           Total Seluruh Kontraktor
                         </td>
-                        {totKelas.map((t,ix) => (
+                        {totKelas.map((t: Rec,ix: number) => (
                           <React.Fragment key={ix}>
                             <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb,
                                          fontWeight: 800, background:'var(--c-surface3)' }}>{fmt(t.btg)}</td>
@@ -1808,17 +1809,17 @@ function StokKayuPanel() {
               </div>
             )
             // Group by kontraktor → kelompok_jenis → blok rows
-            const grouped = {}
-            rows.forEach(r => {
+            const grouped: Rec = {}
+            rows.forEach((r: Rec) => {
               const k = r.kontraktor || '(Tidak dicatat)'
               const j = r.kelompok_jenis || '-'
               if (!grouped[k]) grouped[k] = {}
               if (!grouped[k][j]) grouped[k][j] = []
               grouped[k][j].push(r)
             })
-            return Object.entries(grouped).map(([ktk, jenisList]) => {
-              const totalBatang = Object.values(jenisList).flat().reduce((a,r)=>a+Number(r.batang_utuh||0)+Number(r.potongan||0),0)
-              const totalVol = Object.values(jenisList).flat().reduce((a,r)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0)
+            return Object.entries(grouped as Record<string, Record<string, Rec[]>>).map(([ktk, jenisList]) => {
+              const totalBatang = Object.values(jenisList).flat().reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0)+Number(r.potongan||0),0)
+              const totalVol = Object.values(jenisList).flat().reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0)
               return (
                 <div key={ktk} className="card overflow-hidden">
                   {/* Kontraktor header */}
@@ -1832,8 +1833,8 @@ function StokKayuPanel() {
                     </div>
                   </div>
                   {Object.entries(jenisList).map(([jenis, blokRows]) => {
-                    const jBatang = blokRows.reduce((a,r)=>a+Number(r.batang_utuh||0)+Number(r.potongan||0),0)
-                    const jVol    = blokRows.reduce((a,r)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0)
+                    const jBatang = blokRows.reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0)+Number(r.potongan||0),0)
+                    const jVol    = blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0)
                     return (
                       <div key={jenis}>
                         {/* Jenis sub-header */}
@@ -1859,7 +1860,7 @@ function StokKayuPanel() {
                               </tr>
                             </thead>
                             <tbody>
-                              {blokRows.map((r,i) => (
+                              {blokRows.map((r: Rec,i: number) => (
                                 <tr key={i}>
                                   <td className="font-mono text-xs">{r.nama_blok || r.kode_blok || '-'}</td>
                                   <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
@@ -1873,11 +1874,11 @@ function StokKayuPanel() {
                               ))}
                               <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
                                 <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Subtotal</td>
-                                <td className="num font-mono font-bold">{fmt(blokRows.reduce((a,r)=>a+Number(r.batang_utuh||0),0))}</td>
-                                <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(blokRows.reduce((a,r)=>a+Number(r.vol_batang||0),0))}</td>
-                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(blokRows.reduce((a,r)=>a+Number(r.potongan||0),0))}</td>
-                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(blokRows.reduce((a,r)=>a+Number(r.vol_potongan||0),0))}</td>
-                                <td className="num font-mono font-bold">{fmtV(blokRows.reduce((a,r)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
+                                <td className="num font-mono font-bold">{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0),0))}</td>
+                                <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0),0))}</td>
+                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
+                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
+                                <td className="num font-mono font-bold">{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
                               </tr>
                             </tbody>
                           </table>
@@ -1899,20 +1900,20 @@ function StokKayuPanel() {
 // ══════════════════════════════════════════════════════
 // STAPEL METER LHP PANEL
 // ══════════════════════════════════════════════════════
-function StapelLHPPanel({ canEdit }) {
+function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
   const konfirmasi = useConfirm()
   const fmtV2 = fmtV
 
-  const [rows,    setRows]    = useState([])
+  const [rows,    setRows]    = useState<Rec[]>([])
   const [total,   setTotal]   = useState(0)
   const [page,    setPage]    = useState(1)
   const [pages,   setPages]   = useState(1)
   const [loading, setLoading] = useState(false)
   const [q,       setQ]       = useState('')
   const [inputQ,  setInputQ]  = useState('')
-  const [form,    setForm]    = useState(null)
+  const [form,    setForm]    = useState<Rec | null>(null)
   const [saving,  setSaving]  = useState(false)
-  const [summary, setSummary] = useState(null)
+  const [summary, setSummary] = useState<Rec | null>(null)
 
   const emptyForm = {
     no_lhp: '', tanggal: new Date().toISOString().slice(0, 10),
@@ -1936,10 +1937,11 @@ function StapelLHPPanel({ canEdit }) {
 
   useEffect(() => { load(); loadSummary() }, [load, loadSummary])
 
-  const applySearch = (e) => { e.preventDefault(); setQ(inputQ); setPage(1) }
+  const applySearch = (e: FormEvent) => { e.preventDefault(); setQ(inputQ); setPage(1) }
 
   const doSave = async () => {
     const d = form
+    if (!d) return
     if (!d.no_lhp || !d.tanggal) { toast.error('Nomor LHP & Tanggal wajib diisi'); return }
     if (!(parseFloat(d.total_volume) > 0)) { toast.error('Total Volume harus > 0'); return }
     setSaving(true)
@@ -1957,7 +1959,7 @@ function StapelLHPPanel({ canEdit }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id) => {
+  const doDelete = async (id: string) => {
     if (!await konfirmasi({ title: 'Hapus LHP Stapel',
         message: 'Hapus data LHP Stapel ini?', confirmText: 'Ya, hapus' })) return
     await api.delete(`/stapel-meter/lhp/${id}`)
@@ -2000,7 +2002,7 @@ function StapelLHPPanel({ canEdit }) {
                 <th className="num">Volume (m³)</th>
               </tr></thead>
               <tbody>
-                {summary.per_lhp.map((r, i) => (
+                {(summary?.per_lhp || []).map((r: Rec, i: number) => (
                   <tr key={i}>
                     <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp || '-'}</td>
                     <td className="num font-mono">{Number(r.tumpukkan).toLocaleString('id-ID')}</td>
@@ -2162,7 +2164,7 @@ function StapelLHPPanel({ canEdit }) {
 export default function LHPPage() {
   const { hasRole } = useAuth()
   const blokOpts = useBlokOptions()
-  const [rows,    setRows]    = useState([])
+  const [rows,    setRows]    = useState<Rec[]>([])
   const [pg,      setPg]      = useState({ page:1, per_page:50, total:0, total_pages:1 })
   const [perPage, setPerPage] = useState(50)
   const [loading, setLoading] = useState(true)
@@ -2171,9 +2173,9 @@ export default function LHPPage() {
   const [showUpload,   setShowUpload]   = useState(false)
   const [tab,          setTab]          = useState('data')
   const [lhcCount, setLhcCount] = useState(0)
-  const [stats, setStats] = useState(null)
+  const [stats, setStats] = useState<Rec | null>(null)
   const [showHistory,  setShowHistory]  = useState(false)
-  const [historyRec,   setHistoryRec]   = useState(null)
+  const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
 
   // Stats KPI (semua status non-void)
   useEffect(() => {
@@ -2186,7 +2188,7 @@ export default function LHPPage() {
   useEffect(() => {
     api.get('/pengukuran/rekap')
       .then(r => {
-        const belum = r.data?.per_blok?.reduce((a,b)=>a+Number(b.belum_lhp||0),0)||0
+        const belum = r.data?.per_blok?.reduce((a: number,b: Rec)=>a+Number(b.belum_lhp||0),0)||0
         setLhcCount(belum)
       })
       .catch(()=>{})
@@ -2293,22 +2295,22 @@ export default function LHPPage() {
 
   const kolom = [
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
-      render: r => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
+      render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
     { kunci: 'petak', label: 'Petak', lebar: 65 },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
-    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => <BadgeKelompok val={r.kelompok_jenis}/> },
+    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: (r: any) => <BadgeKelompok val={r.kelompok_jenis}/> },
     { kunci: 'no_pohon', label: 'No Pohon', lebar: 75, num: true },
     { kunci: 'panjang_m', label: 'Panjang', lebar: 70, num: true, format: fmtD },
     { kunci: 'diameter_rata_cm', label: 'D.Rata (cm)', lebar: 85, num: true, format: fmtD },
-    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: r => Number(r.volume_m3) || 0,
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: (r: any) => Number(r.volume_m3) || 0,
       format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'kelompok_diameter', label: 'Kel. Diam', lebar: 85 },
-    { kunci: 'status_baris', label: 'Status', lebar: 90, render: r => <BadgeStatus val={r.status_baris}/> },
-    { kunci: 'sumber', label: 'Sumber', lebar: 75, nilai: r => (r.sumber_lhc_id ? 'dari LHC' : 'manual') },
+    { kunci: 'status_baris', label: 'Status', lebar: 90, render: (r: any) => <BadgeStatus val={r.status_baris}/> },
+    { kunci: 'sumber', label: 'Sumber', lebar: 75, nilai: (r: any) => (r.sumber_lhc_id ? 'dari LHC' : 'manual') },
     { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
-      render: r => (
+      render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
           {hasRole('admin') && r.status_baris !== 'TERJUAL' && (
@@ -2317,7 +2319,7 @@ export default function LHPPage() {
         </span>) },
   ]
 
-  async function handleVoid(id_kayu) {
+  async function handleVoid(id_kayu: any) {
     const alasan = window.prompt(`Alasan void batang ${id_kayu}:`)
     if (alasan === null) return
     try {
