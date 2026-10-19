@@ -340,3 +340,13 @@ export type PenjualanRow = Pick<Penjualan,
 export type StapelRow = Pick<StapelMeter,
   'id' | 'id_stapel' | 'id_barcode' | 'tanggal' | 'kelompok_jenis' | 'jenis' | 'panjang' | 'lebar' | 'tinggi' |
   'volume_sm' | 'konversi' | 'volume_konversi' | 'keterangan' | 'created_at'>
+
+/** GET /industri/petugas-list (m_petugas yang Aktif): penanda tangan laporan */
+export interface Petugas {
+  id: number
+  nama: string
+  jabatan: string | null
+  /** pimpinan = Kasie/Manager (kanan), ganisph = GANISPH (kiri, punya no_reg) */
+  jenis: 'pimpinan' | 'ganisph' | 'petugas'
+  no_reg: string | null
+}

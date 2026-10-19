@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { RefreshCw, Plus, Trash2, Save, X, Edit2 } from 'lucide-react'
 import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import { usePitaHalaman } from '../../components/PitaPerintah'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT } from './kerangka'
@@ -51,6 +52,21 @@ export default function TabDKDS() {
     catch { toast.error('Gagal memuat detail') }
   }
 
+  // Perintah tab ini tampil di pita (gaya Word), bukan di badan lembar
+  usePitaHalaman([{
+    label: 'DKDS',
+    utama: { ikon: Plus, teks: 'Buat\nDKDS', aksi: () => setForm(true) },
+    kecil: [{ ikon: RefreshCw, teks: 'Muat ulang', aksi: load, nonaktif: loading }],
+  }, {
+    label: 'Cetak',
+    render: (
+      <TombolPratinjau
+        judul="Pratinjau & cetak LMKO (tab baru)"
+        target={() => `/api/industri/mutasi-olahan/download?${new URLSearchParams(
+          Object.entries(pTpk(tpk, { tahun, bulan })).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]))}`}/>
+    ),
+  }], [loading, tahun, bulan, tpk])
+
   return (
     <div className="space-y-4">
       <div className="card p-4 flex flex-wrap items-end gap-3">
@@ -62,17 +78,6 @@ export default function TabDKDS() {
           <select className="input" value={bulan} onChange={e => setBulan(+e.target.value)}>
             {DKDS_BLN.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
           </select></div>
-        <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat
-        </button>
-        <div className="flex-1" />
-        <button className="btn btn-primary btn-sm" onClick={() => setForm(true)}>
-          <Plus size={13} /> Buat DKDS
-        </button>
-        <TombolPratinjau
-          judul="Pratinjau & cetak LMKO (tab baru)"
-          target={() => `/api/industri/mutasi-olahan/download?${new URLSearchParams(
-            Object.entries(pTpk(tpk, { tahun, bulan })).filter(([, v]) => v !== '' && v != null))}`}/>
       </div>
 
       {/* Stok siap kirim */}

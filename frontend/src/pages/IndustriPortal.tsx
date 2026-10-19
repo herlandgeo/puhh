@@ -16,6 +16,7 @@ import { LogOut, Package, Layers, FileSpreadsheet, TrendingUp, FileText, Hammer,
 import { TpkCtx, TPK_SIMPAN, namaTpk, Loading } from './industri/kerangka'
 import CariPerintah from '../components/CariPerintah'
 import BarStatus, { StatusProvider } from '../components/BarStatus'
+import { PitaProvider, useGrupHalaman, type Tombol as TombolPita } from '../components/PitaPerintah'
 import type { Rec } from '../types/data'
 
 const TabMonitoring  = lazy(() => import('./industri/TabMonitoring'))
@@ -67,10 +68,34 @@ function Tombol({ ikon: Ikon, teks, aksi, nonaktif, judul }: {
   )
 }
 
+/** Pita bisa berganti isi per tab (seperti Word): tab mengirim grupnya lewat usePitaHalaman(). */
+function GrupKonteks() {
+  const grup = useGrupHalaman().filter(g => !!g)
+  const tombol = (t: TombolPita, i: number) => (
+    <Tombol key={t.teks + i} ikon={t.ikon || FileText} teks={t.teks} aksi={t.aksi || (() => {})}
+      nonaktif={t.nonaktif} judul={t.judul} />
+  )
+  return (
+    <>
+      {grup.map((g, i) => g && (
+        <Grup key={g.label + i} label={g.label}>
+          {g.utama && tombol(g.utama, -1)}
+          {g.render}
+          {(g.kecil || []).filter((k): k is TombolPita => !!k).map(tombol)}
+        </Grup>
+      ))}
+    </>
+  )
+}
+
 export default function IndustriPortal() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const [tab, setTab] = useState('ringkasan')
+  // ?tab=dkds membuka tab tertentu (tautan langsung / pemeriksaan tampilan)
+  const [tab, setTab] = useState(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    return TAB_PORTAL.some(x => x[0] === t) ? (t as string) : 'ringkasan'
+  })
   const [muat, setMuat] = useState(0)          // naik = isi tab dipasang ulang (Muat ulang)
   const [zoom, setZoomState] = useState(() => {
     try { return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(localStorage.getItem(ZOOM_SIMPAN)) || 100)) } catch { return 100 }
@@ -116,6 +141,7 @@ export default function IndustriPortal() {
 
   return (
     <StatusProvider>
+    <PitaProvider>
     <div className="wd-root" style={{ paddingBottom: 24 }}>
       <CariPerintah daftar={perintah} />
       <div className="wd-status">
@@ -165,6 +191,7 @@ export default function IndustriPortal() {
           <Tombol ikon={ZoomIn} teks="Perbesar" aksi={() => setZoom(zoom + 10)} nonaktif={zoom >= ZOOM_MAX} />
           <Tombol ikon={ZoomOut} teks="Perkecil" aksi={() => setZoom(zoom - 10)} nonaktif={zoom <= ZOOM_MIN} />
         </Grup>
+        <GrupKonteks />
         <Grup label="Perintah">
           <Tombol ikon={Search} teks={'Cari\nperintah'} aksi={() => window.dispatchEvent(new Event('puhh:cari-perintah'))} judul="Cari perintah (Ctrl+K)" />
         </Grup>
@@ -200,6 +227,7 @@ export default function IndustriPortal() {
       </div>
       </TpkCtx.Provider>
     </div>
+    </PitaProvider>
     </StatusProvider>
   )
 }

@@ -6,7 +6,9 @@ import api from '../../utils/api'
 import { FileSpreadsheet } from 'lucide-react'
 import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import { usePitaHalaman } from '../../components/PitaPerintah'
 import { BULAN_NAMA } from './kerangka'
+import type { Petugas } from '../../types/entities'
 import type { Rec } from '../../types/data'
 
 // ─── LMKB / LMHHOK ───────────────────────────────────────────────────────────
@@ -21,13 +23,36 @@ export default function TabLMKB() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
-  const [petugas, setPetugas] = useState<Rec[]>([])
+  const [petugas, setPetugas] = useState<Petugas[]>([])
   const [ttd, setTtd] = useState({ ganis: '', ganis2: '', kasie: '' })
 
+  // Penanda tangan menurut data master (m_petugas): GANISPH = jenis ganisph;
+  // Kasie. PUHH = jenis pimpinan, terpilih otomatis (yang pertama, sama dengan
+  // aturan BAP/LHP di aplikasi utama) dan masih bisa diganti.
+  const daftarGanis = petugas.filter(p => p.jenis === 'ganisph')
+  const daftarKasie = petugas.filter(p => p.jenis === 'pimpinan')
   useEffect(() => {
-    api.get('/industri/petugas-list').then(r => setPetugas(r.data)).catch(() => {})
+    api.get<Petugas[]>('/industri/petugas-list').then(r => {
+      setPetugas(r.data)
+      const kasie = r.data.find(p => p.jenis === 'pimpinan')
+      if (kasie) setTtd(s => (s.kasie ? s : { ...s, kasie: String(kasie.id) }))
+    }).catch(() => {})
   }, [])
 
+
+  const urlDok = (jenis: string) => `/api/industri/lmkb/download?${new URLSearchParams(
+    Object.entries<string | number>({ tahun, bulan, jenis,
+      ttd_ganis_id: ttd.ganis, ttd_ganis2_id: ttd.ganis2, ttd_kasie_id: ttd.kasie
+    }).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]))}`
+
+  // Pita tab ini: menu cetak semua dokumen mutasi bulan terpilih
+  usePitaHalaman([{
+    label: 'Laporan Mutasi',
+    render: (
+      <TombolPratinjau label="Cetak laporan" judul={`Pratinjau & cetak laporan ${BULAN_NAMA[bulan]} ${tahun}`}
+        pilihan={DOKUMEN.map(([jenis, judul, desc]) => ({ label: judul, judul: desc, target: () => urlDok(jenis) }))} />
+    ),
+  }], [tahun, bulan, ttd.ganis, ttd.ganis2, ttd.kasie])
 
   const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
   return (
@@ -55,21 +80,21 @@ export default function TabLMKB() {
             <label style={lbl}>GANISPH (PKB/PKG)</label>
             <select className="input" value={ttd.ganis} onChange={e => setTtd(s => ({ ...s, ganis: e.target.value }))}>
               <option value="">- Pilih -</option>
-              {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
+              {daftarGanis.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
             </select>
           </div>
           <div>
             <label style={lbl}>GANISPH Pchip</label>
             <select className="input" value={ttd.ganis2} onChange={e => setTtd(s => ({ ...s, ganis2: e.target.value }))}>
               <option value="">- Pilih -</option>
-              {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
+              {daftarGanis.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
             </select>
           </div>
           <div>
-            <label style={lbl}>Kasie. PUHH</label>
+            <label style={lbl}>Kasie. PUHH &amp; PHH</label>
             <select className="input" value={ttd.kasie} onChange={e => setTtd(s => ({ ...s, kasie: e.target.value }))}>
               <option value="">- Pilih -</option>
-              {petugas.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
+              {daftarKasie.map(p => <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
             </select>
           </div>
         </div>
@@ -84,11 +109,7 @@ export default function TabLMKB() {
               <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>{BULAN_NAMA[bulan]} {tahun}</div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-            <TombolPratinjau
-              target={() => `/api/industri/lmkb/download?${new URLSearchParams(
-                Object.entries<string | number>({ tahun, bulan, jenis,
-                  ttd_ganis_id: ttd.ganis, ttd_ganis2_id: ttd.ganis2, ttd_kasie_id: ttd.kasie
-                }).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]))}`}/>
+            <TombolPratinjau target={() => urlDok(jenis)} />
             </div>
           </div>
         ))}

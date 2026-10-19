@@ -12,6 +12,7 @@ import {
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import { usePitaHalaman } from '../../components/PitaPerintah'
 import { useConfirm } from '../../components/ConfirmModal'
 
 const JENIS_LABEL: Record<string, string> = { gergajian: 'Kayu Gergajian', serpih: 'Kayu Serpih', chipper: 'Kayu Chipper' }
@@ -53,6 +54,13 @@ export default function TabBAPIndustri() {
     } catch { /* pesan dari api.js */ }
   }
 
+  // Perintah tab ini tampil di pita (gaya Word), bukan di badan lembar
+  usePitaHalaman([{
+    label: 'BAP Olahan',
+    utama: { ikon: Plus, teks: 'Buat\nBAP', aksi: () => setForm({}) },
+    kecil: [{ ikon: RefreshCw, teks: 'Muat ulang', aksi: muat, nonaktif: loading }],
+  }], [loading])
+
   return (
     <div className="space-y-4">
       <div className="card p-4">
@@ -73,12 +81,6 @@ export default function TabBAPIndustri() {
               placeholder="Cari no. BA / dokumen / pembeli"
               onChange={e => setCari(e.target.value)} />
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={muat} disabled={loading}>
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat Ulang
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={() => setForm({})}>
-            <Plus size={13} /> Buat BAP
-          </button>
         </div>
       </div>
 

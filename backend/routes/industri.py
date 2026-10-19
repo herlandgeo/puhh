@@ -1666,6 +1666,7 @@ def kayu_diterima_download():
 def petugas_list():
     """Daftar petugas untuk dropdown TTD laporan (akun industri tak boleh /api/master)."""
     rows = query("""SELECT id, nama, jabatan, jenis, no_reg FROM m_petugas
+                    WHERE COALESCE(status,'Aktif')='Aktif'
                     ORDER BY jenis, nama""")
     return jsonify(rows)
 
