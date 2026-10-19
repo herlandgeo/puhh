@@ -9,8 +9,6 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "allowJs": true,
-    "checkJs": false,
     "strict": true,
     "useUnknownInCatchVariables": false,
     "noEmit": true,

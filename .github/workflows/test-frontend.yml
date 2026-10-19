@@ -1,6 +1,6 @@
 name: Uji Frontend
 
-# Pemeriksa kode (ESLint) + pengujian perhitungan di layar (Vitest) + build.
+# Pemeriksa kode (ESLint) + pemeriksa tipe (tsc) + pengujian perhitungan di layar (Vitest) + build.
 # Build ikut diperiksa karena layar yang gagal dibangun tidak pernah terlihat
 # di pengembangan lokal yang memakai Vite dev server.
 on:
@@ -39,6 +39,9 @@ jobs:
         # peringatan dibiarkan lewat; yang menggagalkan hanya galat
         # (variabel tak dikenal, dialog bawaan peramban, aturan Hooks)
         run: npm run lint
+
+      - name: TypeScript
+        run: npm run typecheck
 
       - name: Vitest
         run: npm test

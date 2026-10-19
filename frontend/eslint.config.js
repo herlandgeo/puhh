@@ -81,6 +81,15 @@ export default [
   {
     // TypeScript: `tsc --noEmit` (npm run typecheck) yang memeriksa nama & tipe.
     files: ['**/*.{ts,tsx}'],
-    rules: { 'no-undef': 'off', 'no-unused-vars': 'off' },
+    rules: {
+      'no-undef': 'off',
+      'no-unused-vars': 'off',
+      // padanan no-unused-vars yang paham tipe (impor type-only tidak dihitung terpakai palsu)
+      '@typescript-eslint/no-unused-vars': ['warn', {
+        varsIgnorePattern: '^[A-Z_]',
+        argsIgnorePattern: '^_',
+        caughtErrors: 'none',
+      }],
+    },
   },
 ]

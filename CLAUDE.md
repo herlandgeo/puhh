@@ -195,21 +195,21 @@ alembic current
 
 ### Frontend
 - Halaman di `pages/`. Sub-panel besar di-extract sebagai fungsi komponen dalam file yang sama.
-- API calls: `api.get/post/put/delete` dari `utils/api.js` (sudah handle JWT auto-refresh). Gunakan `{silent:true}` untuk suppress auto-toast pada expected 404 (misal: cek stok).
+- API calls: `api.get/post/put/delete` dari `utils/api.ts` (sudah handle JWT auto-refresh). Gunakan `{silent:true}` untuk suppress auto-toast pada expected 404 (misal: cek stok).
 - Toast: `toast.error(...)` / `toast.success(...)` dari `react-hot-toast`.
 - Icon: `lucide-react`, `size={13}` tombol kecil, `size={16-18}` inline.
 - CSS: `card` · `btn btn-primary` · `btn btn-secondary` · `btn-sm` · `input` · `tbl` · `badge` · `badge-teal` · `badge-blue` · `num` (right-align angka).
-- **Format angka/tanggal: hanya dari `utils/fmt.js`.** `fmtVol` (2 desimal layar) · `fmtVol4` (4 desimal: Portal Industri & LMKB) · `fmtNum(n,d)` · `fmtInt` · `fmtDiam` (diameter 1–2 desimal) · `fmtRp` · `fmtTgl` (10 Mar 2026) · `fmtTglSlash` (10/03/2026) · `fmtTglSlashJam` · `fmtTglHari` · `fmtKoord`. Jangan tulis `toLocaleString('id-ID', {...})` baru di halaman — kalau butuh varian, tambah di `utils/fmt.js` + uji di `src/utils/__tests__/fmt.test.js`. Perilaku khusus (mis. nol ditulis kosong di Sipashut, 0,00 untuk kuota PO) dibungkus tipis di halaman, aturan desimalnya tetap dari `fmt.js`.
+- **Format angka/tanggal: hanya dari `utils/fmt.ts`.** `fmtVol` (2 desimal layar) · `fmtVol4` (4 desimal: Portal Industri & LMKB) · `fmtNum(n,d)` · `fmtInt` · `fmtDiam` (diameter 1–2 desimal) · `fmtRp` · `fmtTgl` (10 Mar 2026) · `fmtTglSlash` (10/03/2026) · `fmtTglSlashJam` · `fmtTglHari` · `fmtKoord`. Jangan tulis `toLocaleString('id-ID', {...})` baru di halaman — kalau butuh varian, tambah di `utils/fmt.ts` + uji di `src/utils/__tests__/fmt.test.ts`. Perilaku khusus (mis. nol ditulis kosong di Sipashut, 0,00 untuk kuota PO) dibungkus tipis di halaman, aturan desimalnya tetap dari `fmt.ts`.
 - **Kecepatan: basis data jauh.** Supabase pooler di `ap-southeast-1`; sekali perjalanan kueri 0,5–2,5 detik padahal eksekusi di server ±9 ms (diukur `EXPLAIN ANALYZE` vs waktu klien). Jadi yang menentukan bukan indeks, melainkan **jumlah kueri per layar**. Aturan: gabungkan agregat jadi satu kueri (lihat `summary` dan `_stok_produk_semua` di `routes/industri.py`), dan bungkus layar ringkasan dengan `@singgah()` dari `utils/cache_ringan.py` (singgahan memori 20 detik, dibuang otomatis oleh `_buang_singgahan` di `app.py` begitu ada permintaan non-GET yang berhasil). Pool DB memakai keepalive + `minconn=3` supaya koneksi tidak perlu dibangun ulang (±6 detik).
-- **Simpanan service worker** (`vite.config.js` `runtimeCaching`): `/api/(penjualan|industri|produksi|audit|admin|auth|user|laporan/nominal)` = `NetworkOnly` (data usaha tak boleh tertinggal di peramban pengguna); sisanya `NetworkFirst` masa simpan **1 jam**. Bila jawaban datang dari simpanan (umur > 2 menit menurut header `Date`), `pantauDataTersimpan()` di `utils/api.js` memberi tahu `Layout.jsx` → pita "DATA TERSIMPAN - terakhir diperbarui …".
+- **Simpanan service worker** (`vite.config.js` `runtimeCaching`): `/api/(penjualan|industri|produksi|audit|admin|auth|user|laporan/nominal)` = `NetworkOnly` (data usaha tak boleh tertinggal di peramban pengguna); sisanya `NetworkFirst` masa simpan **1 jam**. Bila jawaban datang dari simpanan (umur > 2 menit menurut header `Date`), `pantauDataTersimpan()` di `utils/api.ts` memberi tahu `Layout.tsx` → pita "DATA TERSIMPAN - terakhir diperbarui …".
 - **Gaya perkakas** — blok `GAYA PERKAKAS` di **akhir** `src/index.css` menimpa token dan komponen dasar: netral abu-kebiruan (`--c-bg #eef1f5`, `--c-surface2 #f3f5f8`, `--c-border #d9e0e8`), aksen navy `#1e3a5f` + biru `#2563eb`, sudut 5–6 px, bayangan nyaris nol, `.btn`/`.input` ramping, `.tbl` padat tanpa baris selang-seling. Semua halaman ikut karena memakai token & kelas yang sama — **jangan** menambahkan warna/ukuran baru langsung di halaman. Mengembalikan gaya lama = hapus satu blok itu.
 - **Merek tampilan = `PUHH&IN v.3`** (di JSX/HTML ditulis `PUHH&amp;IN v.3`); versi aplikasi **3.0.0** di `backend/app.py` (`/api/version`), `frontend/package.json`, `src-tauri/tauri.conf.json`, dan `src-tauri/Cargo.toml` — keempatnya harus sama, installer memakai angka itu (`PUHH_3.0.0_x64-setup.exe`). Nama teknis tetap `sipuhh`/`PUHH`: `productName` Tauri, nama container, kunci localStorage, dan nama berkas **jangan** diganti — mengubah `productName` berarti instalasi lama tak dikenali dan aplikasinya terpasang dua kali.
-- **Kerangka perkakas** (`Layout.jsx`): navigasi ada di **pita atas**: bar judul 36 px (logo, judul layar, tombol **Cari perintah Ctrl+K**, cari data, tema, lonceng, akun) + baris tab kelompok dengan tombol **Beranda** (ke halaman depan) di ujung kiri + isi pita + tab dokumen. Ketiganya ada di satu wadah yang **tingginya diukur `ResizeObserver`** (`tinggiKepala`), dipakai untuk `paddingTop` isi dan posisi panel — jangan kembali memakai angka tetap, pita bisa berubah tinggi saat teks tombol membungkus atau grup halaman bertambah; sidebar navigasi sudah dihapus. Sisi kiri kini **panel penyaring** (`components/PanelSamping.jsx`): halaman mengisinya lewat `usePanelSamping(node, deps)` dan panel hanya muncul bila diisi (lebar 250 px, bisa ditutup, tersimpan di `localStorage['sipuhh_panel']`). Tab pita ikut rute aktif. Di bawah 768 px pita disembunyikan dan dipakai drawer lama.
-- **Bar status & Ctrl+K** (`components/BarStatus.jsx`, `components/CariPerintah.jsx`, dipasang sekali di `Layout.jsx`): bar status menempel di bawah (tinggi 24 px, `main` diberi `paddingBottom: 24`). Halaman menaruh angkanya sendiri lewat `useStatusHalaman(teks, deps)` — contoh di `PenjualanPage.jsx`. Daftar perintah Ctrl+K dibangun dari `config/nav.js` + `canSeeNav`, jadi **jangan** tulis daftar layar kedua di `CariPerintah.jsx`.
-- **Pita perintah** (`components/PitaPerintah.jsx`): halaman **mengirim** grup perintahnya ke pita di kepala layar lewat `usePitaHalaman(grup, deps)` (dipakai `PenjualanPage.jsx` dan `Dashboard.jsx`); `Layout.jsx` merendernya di sebelah grup navigasi. Jangan menggambar pita sendiri di badan halaman — ekspor default `PitaPerintah` hanya untuk purwarupa. Entri `false`/`null` diabaikan sehingga perintah bergantung hak akses cukup ditulis `hasRole('operator') && {…}`; grup dengan `render` menerima elemen bebas (mis. `TombolPratinjau`). Purwarupa gaya penuhnya ada di `/contoh-gaya` (`pages/ContohGaya.jsx`, data statis). `/pratinjau-kerangka` (`pages/PratinjauKerangka.jsx`) membuka `Layout` dengan pengguna tiruan — dipakai memeriksa kerangka tanpa masuk; API tetap menolak tanpa token. Keduanya boleh dihapus bila tak diperlukan.
-- **Tabel atribut** (`components/TabelAtribut.jsx`, gaya ArcGIS Pro): semua daftar data utama (LHC, Pengukuran, LHP, Bucking, Stapel, Penarikan, Penjualan, Customer, User, Audit, tab Master, tab daftar Portal Industri, Peta) memakai komponen ini — kolom nomor baris, urut per kolom, lebar kolom digeser, pilih baris Ctrl/Shift, Σ kolom `jumlah:true` di kaki, Salin (TSV ke Excel/Word). Data per halaman server → `kaki={<Halaman …/>}`. Tabel laporan berkop/rowSpan tetap `<table className="tbl">` (ikut gaya kisi lewat CSS di akhir `index.css`). Halaman yang tertanam di halaman lain (mis. `BuckingPage embedded` di LHP) mengirim `false` ke `usePitaHalaman`/`usePanelSamping`/`useStatusHalaman` supaya tidak menimpa milik induk.
-- **KPI & penyaring aktif**: angka pokok layar = `components/KpiStrip.jsx` (jalur sel bergaris, **selalu terlihat**; jangan kembali ke kartu besar/tombol "tampilkan angka"). Di Portal Industri `Kpi` (kerangka.jsx) adalah satu sel — bungkus dengan `<div className="kpi-sel">`. Penyaring yang sedang berlaku = `components/ChipFilter.jsx` (chip bisa dicabut satu-satu); `TabelAtribut` menerimanya lewat prop `chip`/`bersihkan`, `GrupPanel` punya prop `aktif={n}` (lencana jumlah). Bilah penyaring di sub-tab pakai kelas `.bf`.
-- **TypeScript bertahap**: `tsconfig.json` (`allowJs`, `checkJs:false`, `strict`) — berkas `.js/.jsx` lama tetap jalan, berkas baru/yang dimigrasi jadi `.ts/.tsx`. Impor tanpa ekstensi sehingga migrasi tak mengubah pemanggil. Sudah `.ts`: `utils/fmt.ts`, `utils/tahun.ts` (+ ujinya), `utils/api.ts` (opsi `silent`/`noSuccessToast` dideklarasikan lewat `declare module 'axios'`, jadi `api.get(url, { silent: true })` bertipe), `utils/loginHistory.ts`, `hooks/useAuth.tsx` (tipe `Pengguna`/`NilaiAuth`), `hooks/useTheme.ts`, `hooks/useUpdateCheck.ts` (versi dibaca dari `package.json`, bukan konstanta). Periksa tipe: `npm run typecheck`. `config/nav.ts` (tipe `ItemNav`) dan semua `components/` sudah `.tsx` kecuali `TemplateEditorModals.jsx` (1840 baris, dimigrasi bersama halaman Master); tipe props yang bisa dipakai ulang diekspor dari komponennya (`Kolom` di `TabelAtribut`, `Grup`/`Tombol` di `PitaPerintah`, `ItemKpi`, `Chip`, `Perintah`, `OpsiKonfirmasi`). Ikon = `LucideIcon`. Berikutnya: halaman (`pages/`), mulai dari yang kecil.
+- **Kerangka perkakas** (`Layout.tsx`): navigasi ada di **pita atas**: bar judul 36 px (logo, judul layar, tombol **Cari perintah Ctrl+K**, cari data, tema, lonceng, akun) + baris tab kelompok dengan tombol **Beranda** (ke halaman depan) di ujung kiri + isi pita + tab dokumen. Ketiganya ada di satu wadah yang **tingginya diukur `ResizeObserver`** (`tinggiKepala`), dipakai untuk `paddingTop` isi dan posisi panel — jangan kembali memakai angka tetap, pita bisa berubah tinggi saat teks tombol membungkus atau grup halaman bertambah; sidebar navigasi sudah dihapus. Sisi kiri kini **panel penyaring** (`components/PanelSamping.tsx`): halaman mengisinya lewat `usePanelSamping(node, deps)` dan panel hanya muncul bila diisi (lebar 250 px, bisa ditutup, tersimpan di `localStorage['sipuhh_panel']`). Tab pita ikut rute aktif. Di bawah 768 px pita disembunyikan dan dipakai drawer lama.
+- **Bar status & Ctrl+K** (`components/BarStatus.tsx`, `components/CariPerintah.tsx`, dipasang sekali di `Layout.tsx`): bar status menempel di bawah (tinggi 24 px, `main` diberi `paddingBottom: 24`). Halaman menaruh angkanya sendiri lewat `useStatusHalaman(teks, deps)` — contoh di `PenjualanPage.tsx`. Daftar perintah Ctrl+K dibangun dari `config/nav.ts` + `canSeeNav`, jadi **jangan** tulis daftar layar kedua di `CariPerintah.tsx`.
+- **Pita perintah** (`components/PitaPerintah.tsx`): halaman **mengirim** grup perintahnya ke pita di kepala layar lewat `usePitaHalaman(grup, deps)` (dipakai `PenjualanPage.tsx` dan `Dashboard.tsx`); `Layout.tsx` merendernya di sebelah grup navigasi. Jangan menggambar pita sendiri di badan halaman — ekspor default `PitaPerintah` hanya untuk purwarupa. Entri `false`/`null` diabaikan sehingga perintah bergantung hak akses cukup ditulis `hasRole('operator') && {…}`; grup dengan `render` menerima elemen bebas (mis. `TombolPratinjau`). Purwarupa gaya penuhnya ada di `/contoh-gaya` (`pages/ContohGaya.tsx`, data statis). `/pratinjau-kerangka` (`pages/PratinjauKerangka.tsx`) membuka `Layout` dengan pengguna tiruan — dipakai memeriksa kerangka tanpa masuk; API tetap menolak tanpa token. Keduanya boleh dihapus bila tak diperlukan.
+- **Tabel atribut** (`components/TabelAtribut.tsx`, gaya ArcGIS Pro): semua daftar data utama (LHC, Pengukuran, LHP, Bucking, Stapel, Penarikan, Penjualan, Customer, User, Audit, tab Master, tab daftar Portal Industri, Peta) memakai komponen ini — kolom nomor baris, urut per kolom, lebar kolom digeser, pilih baris Ctrl/Shift, Σ kolom `jumlah:true` di kaki, Salin (TSV ke Excel/Word). Data per halaman server → `kaki={<Halaman …/>}`. Tabel laporan berkop/rowSpan tetap `<table className="tbl">` (ikut gaya kisi lewat CSS di akhir `index.css`). Halaman yang tertanam di halaman lain (mis. `BuckingPage embedded` di LHP) mengirim `false` ke `usePitaHalaman`/`usePanelSamping`/`useStatusHalaman` supaya tidak menimpa milik induk.
+- **KPI & penyaring aktif**: angka pokok layar = `components/KpiStrip.tsx` (jalur sel bergaris, **selalu terlihat**; jangan kembali ke kartu besar/tombol "tampilkan angka"). Di Portal Industri `Kpi` (kerangka.tsx) adalah satu sel — bungkus dengan `<div className="kpi-sel">`. Penyaring yang sedang berlaku = `components/ChipFilter.tsx` (chip bisa dicabut satu-satu); `TabelAtribut` menerimanya lewat prop `chip`/`bersihkan`, `GrupPanel` punya prop `aktif={n}` (lencana jumlah). Bilah penyaring di sub-tab pakai kelas `.bf`.
+- **TypeScript penuh**: seluruh `frontend/src/` sudah `.ts/.tsx` (tidak ada `.js/.jsx` lagi; `tsconfig.json` tanpa `allowJs`, `strict`, `useUnknownInCatchVariables:false` untuk pola `catch (e) { e.response?.data?.error }`). `npm run typecheck` wajib bersih dan ikut CI. Baris data API diketik `Rec` (`types/data.ts`, sengaja longgar = `Record<string, any>`); ganti dengan interface khusus saat sebuah layar dirapikan. Tipe bersama diekspor dari asalnya: `Pengguna`/`NilaiAuth` (useAuth), `ItemNav` (config/nav), `Kolom` (TabelAtribut, generik atas jenis kunci baris), `Grup`/`Tombol` (PitaPerintah), `ItemKpi`, `Chip`, `Perintah`, `OpsiKonfirmasi`, `Rentang`/`JENIS_META` (industri/kerangka). Ikon = `LucideIcon`. Impor tetap tanpa ekstensi.
 - Logo app di sidebar/topnav: `<img src="/puhh-logo.png">` (transparan PNG) — **bukan** icon lucide-react.
 
 ### Arsitektur Laporan & Template
@@ -232,8 +232,8 @@ Dua jalur output laporan:
 1. Jika file `.docx` tersimpan di `backend/templates/` → pakai `docxtpl` render Jinja2
 2. Jika tidak ada file → fallback ke `docx_service.py` (generate dari kode, `python-docx`)
 
-Template file dikelola via `routes/template.py` (8 managed templates, endpoint `/api/template/files`). Di frontend, `MasterPage.jsx` tab **Template Laporan** (`TabTemplateFiles`) menyediakan:
-- **Edit** → buka WYSIWYG editor langsung di browser (Word-like untuk .docx, spreadsheet untuk .xlsx via SheetJS/TipTap di `TemplateEditorModals.jsx`). Jika template belum ada, auto-generate default dulu.
+Template file dikelola via `routes/template.py` (8 managed templates, endpoint `/api/template/files`). Di frontend, `MasterPage.tsx` tab **Template Laporan** (`TabTemplateFiles`) menyediakan:
+- **Edit** → buka WYSIWYG editor langsung di browser (Word-like untuk .docx, spreadsheet untuk .xlsx via SheetJS/TipTap di `TemplateEditorModals.tsx`). Jika template belum ada, auto-generate default dulu.
 - **Generate** → buat file template default dari kode (mode `hybrid`)
 - **Upload** → ganti file dari desktop Word/Excel
 - **DL** → download untuk edit manual di desktop
@@ -299,7 +299,7 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 ### QR batch → Penjualan — DIBUCKING auto-substitusi
 - `_potongan_aktif(id_kayu)` di `routes/qr.py`: query `t_bucking WHERE id_batang_induk=%s AND status='AKTIF'`.
 - `generate_qr_batch` dan `detail_batch_pending`: tambah key `potongan_aktif` ke result jika `status_baris='DIBUCKING'`.
-- `ScanPage.jsx` `kirimPenjualan` (TabGenerateQR + BatchPendingTab): expand DIBUCKING → potongan IDs via `flatMap` sebelum tulis ke `sessionStorage('sipuhh_qr_ids')`.
+- `ScanPage.tsx` `kirimPenjualan` (TabGenerateQR + BatchPendingTab): expand DIBUCKING → potongan IDs via `flatMap` sebelum tulis ke `sessionStorage('sipuhh_qr_ids')`.
 
 ### LMKB — perilaku kritis
 - **Bucking UNION approach** (`lmkb_excel_service.py` `d_bck`): potongan di-group by `_DIAM_BCK` (diameter potongan, `+1`), batang induk by `_DIAM_LOG` (diameter induk, `−1`). **Harus identik** dengan `lmkb_service.py` (UI). Jangan kembalikan ke net approach grouped by induk — akan beda per-baris dengan UI.
@@ -377,34 +377,34 @@ DB = Supabase remote (pooler). Backup via `pg_dump` **di dalam container** (pg_d
 
 Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri123`
 
-### Portal Industri (`routes/industri.py`, `pages/IndustriPortal.jsx`)
+### Portal Industri (`routes/industri.py`, `pages/IndustriPortal.tsx`)
 
 Akun role `industri` (mis. IUI PT. ITCI Kartika Utama) login & lihat **hanya** kayu yang masuk ke mereka (penjualan dengan pembeli industri). Endpoint `/api/industri/*`: `summary`, `penjualan` (paginated), `trend`, `skshhk/<no>/download` (DKB Excel). Semua `@industri_required()` + scope WHERE via `utils.industri.industri_where()` (parameterized LIKE keyword) — tak bisa di-bypass query param.
 
 Tab: **Ringkasan · Kayu Masuk · Produksi · Penjualan · Rekap · DKDS · LMKB · BAP Olahan · Trend**.
 
-> **Struktur berkas:** `pages/IndustriPortal.jsx` hanya kerangka (kepala, pilihan TPK, tab) — tiap tab ada di `pages/industri/Tab*.jsx` dan dimuat `lazy()`. Pembantu bersama (`TpkCtx`/`useTpk`, `pTpk`, `pTgl`, `FilterTanggal`, `Kpi`, `Loading`, `JENIS_META`, `KELOMPOK_OPT`) di `pages/industri/kerangka.jsx`. Jangan kembalikan ke satu berkas; angka volume portal tetap 4 desimal (`fmtVol4`).
+> **Struktur berkas:** `pages/IndustriPortal.tsx` hanya kerangka (kepala, pilihan TPK, tab) — tiap tab ada di `pages/industri/Tab*.tsx` dan dimuat `lazy()`. Pembantu bersama (`TpkCtx`/`useTpk`, `pTpk`, `pTgl`, `FilterTanggal`, `Kpi`, `Loading`, `JENIS_META`, `KELOMPOK_OPT`) di `pages/industri/kerangka.tsx`. Jangan kembalikan ke satu berkas; angka volume portal tetap 4 desimal (`fmtVol4`).
 
 **Tab Produksi** (`TabProduksi`): akun industri input produksi kayu olahan (gergajian/chipper/serpih) ke tabel flow baru (`t_produksi` + `t_produksi_bahan` + `t_produksi_hasil`, migration 0013 — BUKAN `t_produksi_olahan` lama). Alur: tempel/scan **banyak ID batang** di textarea → `POST /bahan-baku/resolve` (kelompokkan per kelompok jenis; tandai invalid: *tidak ditemukan* / *sudah dipakai produksi* / *duplikat*) → tambah **banyak set ukuran** hasil → `POST /produksi` (`transaction()`, insert header+bahan+hasil; `UNIQUE` jaga habis-sekali-pakai → 409 bila batang dipakai ulang). Endpoint (semua `@industri_required`, scope `industri_nama`): `POST /bahan-baku/resolve`, `GET/POST /produksi`, `GET /produksi/<id>` (detail bahan+hasil), `DELETE /produksi/<id>` (CASCADE), `GET /produksi/ringkasan`. Volume/kelompok bahan baku diambil otoritatif dari DB (re-resolve), jangan percaya kiriman client.
 
 **Tab Penjualan** (`TabPenjualan`): jual produk olahan → `t_penjualan_olahan`. Endpoint: `GET /pembeli-list` (m_pembeli), `GET/POST /penjualan-olahan`, `DELETE /penjualan-olahan/<id>`, `GET /penjualan-olahan/ringkasan`. POST soft-check stok (produced−sold ≥ qty per jenis+kelompok) tolak oversell; `nilai` dihitung backend.
 
 **Formulir cetak resmi** (`services/industri_form_service.py`, dibangun dari kode — bukan mengisi berkas contoh, supaya data >1 halaman tetap rapi: tiap halaman diulang utuh beserta kop & tanda tangannya):
-- **ITCI.FRM.IND.01.09.00 — Laporan Harian Penggunaan Kayu Bulat** (tab Produksi, `LaporanPenggunaanKB.jsx`): batang yang dipakai produksi pada satu tanggal (dari `t_produksi_bahan` JOIN `t_produksi`). Kolom "Nomor Kayu" diisi **ID batang** (`t_produksi_bahan.id_kayu`, mis. `A1163`), bukan barcode panjang; nomor pohon dipakai bila ID batang kosong. Volume di keterangan 2 desimal. **Panjang tabel mengikuti data**: satu tabel saja selama isinya muat (≤38 baris), kolom kanan baru dipakai bila lebih panjang, >76 baris pindah halaman; blok tanda tangan ikut naik dan kode formulir pindah ke tepi kanan area cetak. Endpoint `GET /industri/penggunaan-kb[?tanggal=&tpk=]` (JSON + `dokumen` tersimpan), `POST /industri/penggunaan-kb` (simpan/ubah penanda tangan per tanggal, tabel `t_penggunaan_kb_dok`, migration 0050), `/penggunaan-kb/download[&ttd_id=]` (tanpa `ttd_id` → pakai yang tersimpan).
-- **ITCI.FRM.IND.01.07.00 — Daftar Kayu Diterima dan Diperiksa** (tab Kayu Masuk, `DaftarKayuDiterima.jsx`): batang satu SKSHHK + ukuran fisik, 45 baris/halaman, baris Jumlah per halaman. Volume 2 desimal, diameter bulat. Kolom **Keterangan = kondisi kayu** dari `t_lhp_batang.keterangan` (mis. `BAIK : 0`, `Growong : 8`); nilai sampah `#N/A` tidak dicetak. Endpoint `GET /industri/kayu-diterima?no_skshhk=`, `POST /industri/kayu-diterima` (simpan/ubah keterangan), `GET /kayu-diterima/download`.
+- **ITCI.FRM.IND.01.09.00 — Laporan Harian Penggunaan Kayu Bulat** (tab Produksi, `LaporanPenggunaanKB.tsx`): batang yang dipakai produksi pada satu tanggal (dari `t_produksi_bahan` JOIN `t_produksi`). Kolom "Nomor Kayu" diisi **ID batang** (`t_produksi_bahan.id_kayu`, mis. `A1163`), bukan barcode panjang; nomor pohon dipakai bila ID batang kosong. Volume di keterangan 2 desimal. **Panjang tabel mengikuti data**: satu tabel saja selama isinya muat (≤38 baris), kolom kanan baru dipakai bila lebih panjang, >76 baris pindah halaman; blok tanda tangan ikut naik dan kode formulir pindah ke tepi kanan area cetak. Endpoint `GET /industri/penggunaan-kb[?tanggal=&tpk=]` (JSON + `dokumen` tersimpan), `POST /industri/penggunaan-kb` (simpan/ubah penanda tangan per tanggal, tabel `t_penggunaan_kb_dok`, migration 0050), `/penggunaan-kb/download[&ttd_id=]` (tanpa `ttd_id` → pakai yang tersimpan).
+- **ITCI.FRM.IND.01.07.00 — Daftar Kayu Diterima dan Diperiksa** (tab Kayu Masuk, `DaftarKayuDiterima.tsx`): batang satu SKSHHK + ukuran fisik, 45 baris/halaman, baris Jumlah per halaman. Volume 2 desimal, diameter bulat. Kolom **Keterangan = kondisi kayu** dari `t_lhp_batang.keterangan` (mis. `BAIK : 0`, `Growong : 8`); nilai sampah `#N/A` tidak dicetak. Endpoint `GET /industri/kayu-diterima?no_skshhk=`, `POST /industri/kayu-diterima` (simpan/ubah keterangan), `GET /kayu-diterima/download`.
   **Keterangan dokumen disimpan** di `t_daftar_kayu_terima` (migration 0049, `UNIQUE(industri_nama,no_skshhk)` → satu baris per SKSHHK, POST = upsert): nomor & tanggal daftar, lokasi pemeriksaan, pengirim, penanda tangan kiri (`staff_id` dari `m_petugas` **atau** `staff_nama`+`jabatan_staff` diketik sendiri) dan GANISPH (`ttd_id`). Saat mencetak, urutan nilai = parameter di URL → yang tersimpan → bawaan dari data kayunya, jadi cetak tanpa parameter tetap memakai isian terakhir.
 - Logo kop dari `backend/assets/logo_itci.png` (**bukan** `templates/`). Kelompok jenis dicetak panjang (`RC` → `Rimba Campuran`) lewat `nama_kelompok()`. Pratinjau+cetak jalan karena `/api/preview` termasuk prefix yang boleh diakses role `industri`.
 
 **Tab Rekap** (`TabRekap`): `GET /rekap?tahun=&bulan=` → stok bahan baku per kelompok (kayu masuk − dikonsumsi) · stok produk per jenis+kelompok (produced − sold) · produksi & penjualan bulan lalu/bulan ini/s.d bulan ini.
 
-> **Portal juga memakai `BarStatus` + `CariPerintah`**: `CariPerintah` menerima prop `daftar` (dipakai portal dengan `TAB_PORTAL`, satu daftar untuk tombol tab dan Ctrl+K sekaligus), dan portal dibungkus `StatusProvider` sendiri karena tidak memakai `Layout.jsx`.
+> **Portal juga memakai `BarStatus` + `CariPerintah`**: `CariPerintah` menerima prop `daftar` (dipakai portal dengan `TAB_PORTAL`, satu daftar untuk tombol tab dan Ctrl+K sekaligus), dan portal dibungkus `StatusProvider` sendiri karena tidak memakai `Layout.tsx`.
 
 Guard `_guard_industri` di `app.py` mengizinkan semua method di prefix `/api/industri` (POST/DELETE aman).
 
 **Keamanan berlapis:**
 1. `industri` SENGAJA di luar `ROLE_LEVEL` → `role_required()`/`edit_required()` otomatis menolak (level 0).
 2. **Guard global `before_request` di `app.py`** (`_guard_industri`): role industri hanya boleh `/api/industri` + `/api/auth` + health/version. **Wajib** karena banyak endpoint internal hanya `@jwt_required()` tanpa `role_required` — tanpa guard, industri bisa baca data internal.
-3. Frontend: `App.jsx` redirect industri ke `/industri`, role lain ke `/dashboard`; login (`LoginPage.jsx`) redirect by role.
+3. Frontend: `App.tsx` redirect industri ke `/industri`, role lain ke `/dashboard`; login (`LoginPage.tsx`) redirect by role.
 
 Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, `"iui itci"`) — dipakai bersama oleh rekap bulanan (`rekap_bulanan_service` helper → kolom Industri di `rekap_bulanan11_service`) & portal. Saat ini 1 industri (hardcode keyword). Multi-industri butuh field per-akun.
 
@@ -418,54 +418,54 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 
 | Modul | File Backend | File Frontend |
 |---|---|---|
-| Auth JWT (login, refresh, role) | `routes/auth.py` | `LoginPage.jsx` |
-| Master data (jenis, blok, pembeli, kontraktor, petugas, TPK) | `routes/master.py` | `MasterPage.jsx` |
-| Customer + PO + lokasi | `routes/customer.py` | `CustomerPage.jsx` |
-| LHC cruising (CRUD + CSV import + koordinat) | `routes/lhc.py` | `LHCPage.jsx` |
-| Pengukuran LHC→LHP linking + export Excel "Daftar Kayu Bulat Pengukuran" | `routes/pengukuran.py` `/export` | `PengukuranPage.jsx` |
-| LHP produksi (CRUD + auto-generate dari LHC/pengukuran) | `routes/lhp.py` | `LHPPage.jsx` |
-| Bucking (potong batang → potongan, volume conversion) | `routes/bucking.py` | `BuckingPage.jsx` |
-| Penjualan SKSHHK (multi-batang, lookup stok, DIBUCKING expand) | `routes/penjualan.py` | `PenjualanPage.jsx` |
-| Laporan LMKB + BAP + PSDH/DR + rekap | `routes/laporan.py`, `services/report_service.py` | `LaporanPage.jsx` |
-| Stapel meter (stacked wood tracking) | `routes/stapel_meter.py` | `StapelPage.jsx` |
-| Penarikan kayu | `routes/penarikan.py` | `PenarikanPage.jsx` |
-| QR generation + scan + Fonnte WhatsApp | `routes/qr.py`, `services/qr_service.py` | `ScanPage.jsx` |
-| WebGIS (Leaflet map, koordinat, blok filter) | `routes/gis.py` | `MapPage.jsx` |
-| Dashboard KPI + trend + stok alert | `routes/dashboard.py` | `Dashboard.jsx` |
-| Trend penjualan mingguan × pembeli (chart "Bln W1, W2..." + ReferenceLine bulan + Excel download data+chart 1 file) | `routes/dashboard.py` `/trend-jual-mingguan[/download]`, `services/trend_mingguan_service.py` | `Dashboard.jsx` `TrendMingguanCard` |
-| Audit log (filter + export) | `routes/audit.py` | `AuditLogPage.jsx` |
-| Query Editor SQL (superadmin) | `routes/admin.py` | `QueryEditorPage.jsx` |
-| Landing page config + branding | `routes/admin.py` | `LandingSettingsPage.jsx` |
-| Landing page publik | — | `LandingPage.jsx` |
-| User management (CRUD akun) | `routes/admin.py` | `UserPage.jsx` |
-| Backup + GitHub update config + app config | `routes/admin.py` `/admin/config/github` | `PengaturanPage.jsx` |
+| Auth JWT (login, refresh, role) | `routes/auth.py` | `LoginPage.tsx` |
+| Master data (jenis, blok, pembeli, kontraktor, petugas, TPK) | `routes/master.py` | `MasterPage.tsx` |
+| Customer + PO + lokasi | `routes/customer.py` | `CustomerPage.tsx` |
+| LHC cruising (CRUD + CSV import + koordinat) | `routes/lhc.py` | `LHCPage.tsx` |
+| Pengukuran LHC→LHP linking + export Excel "Daftar Kayu Bulat Pengukuran" | `routes/pengukuran.py` `/export` | `PengukuranPage.tsx` |
+| LHP produksi (CRUD + auto-generate dari LHC/pengukuran) | `routes/lhp.py` | `LHPPage.tsx` |
+| Bucking (potong batang → potongan, volume conversion) | `routes/bucking.py` | `BuckingPage.tsx` |
+| Penjualan SKSHHK (multi-batang, lookup stok, DIBUCKING expand) | `routes/penjualan.py` | `PenjualanPage.tsx` |
+| Laporan LMKB + BAP + PSDH/DR + rekap | `routes/laporan.py`, `services/report_service.py` | `LaporanPage.tsx` |
+| Stapel meter (stacked wood tracking) | `routes/stapel_meter.py` | `StapelPage.tsx` |
+| Penarikan kayu | `routes/penarikan.py` | `PenarikanPage.tsx` |
+| QR generation + scan + Fonnte WhatsApp | `routes/qr.py`, `services/qr_service.py` | `ScanPage.tsx` |
+| WebGIS (Leaflet map, koordinat, blok filter) | `routes/gis.py` | `MapPage.tsx` |
+| Dashboard KPI + trend + stok alert | `routes/dashboard.py` | `Dashboard.tsx` |
+| Trend penjualan mingguan × pembeli (chart "Bln W1, W2..." + ReferenceLine bulan + Excel download data+chart 1 file) | `routes/dashboard.py` `/trend-jual-mingguan[/download]`, `services/trend_mingguan_service.py` | `Dashboard.tsx` `TrendMingguanCard` |
+| Audit log (filter + export) | `routes/audit.py` | `AuditLogPage.tsx` |
+| Query Editor SQL (superadmin) | `routes/admin.py` | `QueryEditorPage.tsx` |
+| Landing page config + branding | `routes/admin.py` | `LandingSettingsPage.tsx` |
+| Landing page publik | — | `LandingPage.tsx` |
+| User management (CRUD akun) | `routes/admin.py` | `UserPage.tsx` |
+| Backup + GitHub update config + app config | `routes/admin.py` `/admin/config/github` | `PengaturanPage.tsx` |
 | Backup DB terjadwal (pg_dump→gzip→rotasi, persist host, Task Scheduler) | `backend/scripts/backup_db.py`, `scripts/backup_db.ps1` | — |
 | Email laporan ke pembeli/pihak terkait | `routes/email_laporan.py` | — |
 | Export Excel: LMKB, BAP, SKSHHK rekap | `services/lmkb_excel_service.py`, `bap_excel_service.py`, `rekap_excel_service.py` | — |
 | Export DOCX: BAP, rekap penjualan | `services/docx_service.py`, `template_renderer.py` | — |
-| Template editor DOCX | `routes/template.py` | `TemplateEditorModals.jsx` |
-| Rekap penjualan per pembeli | `services/rekap_penjualan_service.py` | `RekapPage.jsx` |
+| Template editor DOCX | `routes/template.py` | `TemplateEditorModals.tsx` |
+| Rekap penjualan per pembeli | `services/rekap_penjualan_service.py` | `laporan/TabRekapPenjualan.tsx` |
 | Sipashut (PSDH/DR kalkulasi + export) | `services/sipashut_service.py`, `sipashut_excel_service.py` | — |
 | LMKB service (logika mutasi kayu) | `services/lmkb_service.py` | — |
 | Template DOCX generator | `services/template_generator.py`, `services/template_renderer.py` | — |
 | Rate limiting login (10x/5 menit) | `extensions.py` | — |
 | Atomisitas transaksi penting | `database.py` `transaction()` | — |
 | Error logging (except:pass → logger.error/warning di routes) | `routes/admin.py`, `lhp.py`, `master.py`, `penjualan.py` | — |
-| Barcode lookup penjualan + canonical id_db (resolve_stok) | `routes/penjualan.py` | `PenjualanPage.jsx` |
-| DIBUCKING handling: cek_stok return potongan_aktif, QR batch auto-substitusi, penjualan modal expand | `routes/penjualan.py`, `routes/qr.py` | `PenjualanPage.jsx`, `ScanPage.jsx` |
+| Barcode lookup penjualan + canonical id_db (resolve_stok) | `routes/penjualan.py` | `PenjualanPage.tsx` |
+| DIBUCKING handling: cek_stok return potongan_aktif, QR batch auto-substitusi, penjualan modal expand | `routes/penjualan.py`, `routes/qr.py` | `PenjualanPage.tsx`, `ScanPage.tsx` |
 | LMKB Excel bucking UNION approach (identik UI) + stapel dari t_stapel_meter_lhp | `services/lmkb_excel_service.py` | — |
 | Pemanenan driven t_lhc_pengukuran; LHP col dari pengukuran volume | `services/pemanenan_service.py` | — |
-| GitHub release update alert (cek versi, banner, dismiss per-versi) | `app.py` `/api/version` + `routes/admin.py` | `hooks/useUpdateCheck.js`, `components/UpdateBanner.jsx` |
+| GitHub release update alert (cek versi, banner, dismiss per-versi) | `app.py` `/api/version` + `routes/admin.py` | `hooks/useUpdateCheck.ts`, `components/UpdateBanner.tsx` |
 | Tauri desktop installer (NSIS + MSI, sidecar Flask, icon Windows) | `backend/sipuhh-backend.spec`, `run_server.py` | `src-tauri/src/lib.rs` |
 | Icon PUHH (favicon, PWA, Tauri, sidebar logo) | — | `public/favicon.ico`, `puhh-logo.png`, `src-tauri/icons/` |
-| Pagination server-side (page/per_page, cap 200; sort di-whitelist) | `routes/penjualan.py:72`, `lhp.py:60`, `lhc.py:520`, `stapel_meter.py:44`, `pengukuran.py:562` | masing-masing Page.jsx |
-| CSRF double-submit (JWT cookie + header X-CSRF-TOKEN) | `app.py` `JWT_COOKIE_CSRF_PROTECT` | `utils/api.js` interceptor |
-| ErrorBoundary (lapis app + page, auto-reset per route) | — | `components/ErrorBoundary.jsx`, `main.jsx`, `Layout.jsx` |
-| Portal Industri (role scoped: summary, kayu masuk, trend, DKB download) | `routes/industri.py`, `utils/industri.py`, `app.py` `_guard_industri` | `pages/IndustriPortal.jsx` |
-| Portal Industri — Tab Produksi flow baru (bahan baku input ID batang habis-sekali-pakai, multi set ukuran, rendemen on-read) | `routes/industri.py` `/bahan-baku/resolve`, `/produksi*`, migration 0013 | `IndustriPortal.jsx` `TabProduksi` |
-| Portal Industri — Tab Penjualan produk olahan + Tab Rekap (stok bahan baku/produk, produksi & jual per periode) | `routes/industri.py` `/penjualan-olahan*`, `/rekap`, `/pembeli-list`, migration 0013 | `IndustriPortal.jsx` `TabPenjualan`, `TabRekap` |
-| Portal Industri — formulir cetak ITCI.FRM.IND.01.09.00 (Laporan Harian Penggunaan Kayu Bulat) & 01.07.00 (Daftar Kayu Diterima dan Diperiksa) | `services/industri_form_service.py`, `routes/industri.py` `/penggunaan-kb*`, `/kayu-diterima*` | `industri/LaporanPenggunaanKB.jsx`, `industri/DaftarKayuDiterima.jsx` |
-| Tarif PSDH/DR per jenis × sortimen × tahun (master + UI, DR IDR/USD per tahun, fallback dict + fail-loud KI) | `routes/master.py` `/tarif-psdh*`, `routes/laporan.py` `list_psdh`, migration 0014 | `MasterPage.jsx` `TabTarif` |
+| Pagination server-side (page/per_page, cap 200; sort di-whitelist) | `routes/penjualan.py:72`, `lhp.py:60`, `lhc.py:520`, `stapel_meter.py:44`, `pengukuran.py:562` | masing-masing Page.tsx |
+| CSRF double-submit (JWT cookie + header X-CSRF-TOKEN) | `app.py` `JWT_COOKIE_CSRF_PROTECT` | `utils/api.ts` interceptor |
+| ErrorBoundary (lapis app + page, auto-reset per route) | — | `components/ErrorBoundary.tsx`, `main.tsx`, `Layout.tsx` |
+| Portal Industri (role scoped: summary, kayu masuk, trend, DKB download) | `routes/industri.py`, `utils/industri.py`, `app.py` `_guard_industri` | `pages/IndustriPortal.tsx` |
+| Portal Industri — Tab Produksi flow baru (bahan baku input ID batang habis-sekali-pakai, multi set ukuran, rendemen on-read) | `routes/industri.py` `/bahan-baku/resolve`, `/produksi*`, migration 0013 | `IndustriPortal.tsx` `TabProduksi` |
+| Portal Industri — Tab Penjualan produk olahan + Tab Rekap (stok bahan baku/produk, produksi & jual per periode) | `routes/industri.py` `/penjualan-olahan*`, `/rekap`, `/pembeli-list`, migration 0013 | `IndustriPortal.tsx` `TabPenjualan`, `TabRekap` |
+| Portal Industri — formulir cetak ITCI.FRM.IND.01.09.00 (Laporan Harian Penggunaan Kayu Bulat) & 01.07.00 (Daftar Kayu Diterima dan Diperiksa) | `services/industri_form_service.py`, `routes/industri.py` `/penggunaan-kb*`, `/kayu-diterima*` | `industri/LaporanPenggunaanKB.tsx`, `industri/DaftarKayuDiterima.tsx` |
+| Tarif PSDH/DR per jenis × sortimen × tahun (master + UI, DR IDR/USD per tahun, fallback dict + fail-loud KI) | `routes/master.py` `/tarif-psdh*`, `routes/laporan.py` `list_psdh`, migration 0014 | `MasterPage.tsx` `TabTarif` |
 
 ### 🔧 Perlu Dikembangkan Lebih Lanjut
 
