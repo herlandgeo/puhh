@@ -24,7 +24,10 @@ import datetime
 import io
 from pathlib import Path
 
+import copy
+
 import openpyxl
+from openpyxl.styles import Alignment, Font
 
 from database import query
 from utils.diameter import sql_kelas_expr
@@ -46,6 +49,9 @@ KB_KELAS_OFFSET = {
     "40-49 cm": 4, "50-59 cm": 5, "60 cm Up": 6,
 }
 # (kolom Btg, kolom Volume)
+KB_KET_COL = 20          # kolom T = Keterangan
+KB_KET_RUMUS = "Akhir = (Awal + Penerimaan) − (Diproduksi + Penjualan + Lain + WO)"
+HHOK_KET_RUMUS = "Akhir = (Awal + Perolehan) − Pengurangan"
 KB_COL = {
     "awal": (6, 7), "terima": (8, 9), "produksi": (10, 11), "jual": (12, 13),
     "lain": (14, 15), "wo": (16, 17), "akhir": (18, 19),
@@ -68,6 +74,8 @@ HHOK_ROW_TPKO = {
     ("veneer", "_jumlah"): 28,
 }
 # LMHHOK TPK Industri: triplet (pcs, m3, ton)
+HHOK_KET_COL_IND = 34      # AH:AI = KET
+HHOK_KET_COL_TPKO = 20     # T:U  = KET
 HHOK_COL_IND = {
     "awal": (4, 5, 6), "produksi": (7, 8, 9), "beli": (10, 11, 12),
     "tpko": (13, 14, 15), "diproduksi": (16, 17, 18), "pdn": (19, 20, 21),
@@ -359,6 +367,32 @@ def _set(ws, row, col, val, fmt):
     c.number_format = fmt
 
 
+def _ket(ws, row, col, teks, lebar=1):
+    """Isi kolom KETERANGAN/KET: rumus dalam kata-kata, satu baris, mengecil bila sempit.
+
+    `lebar` > 1 = jumlah kolom template yang disatukan untuk sel ini (KET di
+    LMHHOK Industri selebar dua kolom).
+    """
+    if lebar > 1:
+        try:
+            ws.merge_cells(start_row=row, start_column=col, end_row=row, end_column=col + lebar - 1)
+        except Exception:
+            pass
+    c = ws.cell(row=row, column=col)
+    c.value = teks
+    f = copy.copy(c.font)
+    c.font = Font(name=f.name, size=8, bold=False, italic=True, color=f.color)
+    c.alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True, indent=1)
+
+
+def _sejajarkan(ws, row, kolom, row_acuan):
+    """Angka baris Total/Grand Total mengikuti perataan baris data di atasnya,
+    supaya sejajar di semua penampil (Excel memaksa kanan pada format akuntansi,
+    penampil lain tidak)."""
+    for col in kolom:
+        ws.cell(row=row, column=col).alignment = copy.copy(ws.cell(row=row_acuan, column=col).alignment)
+
+
 def buat_lmkb_industri_xlsx(tahun: int, bulan: int,
                             ttd_ganis_id=None, ttd_kasie_id=None) -> bytes:
     wb, ws = _open_template("LMKB_INDUSTRI.xlsx", bulan)
@@ -423,6 +457,18 @@ def buat_lmkb_industri_xlsx(tahun: int, bulan: int,
     _set(ws, g, KB_COL["akhir"][0], grand["akhir_b"], FMT_B)
     _set(ws, g, KB_COL["akhir"][1], round(grand["akhir_v"], 4), FMT_V_KB)
 
+    # Keterangan: rumus persediaan akhir per baris; total & grand total diratakan
+    # seperti baris data di atasnya.
+    kolom_angka = range(KB_COL["awal"][0], KB_COL["akhir"][1] + 1)
+    for kelompok, start in KB_ROW_GROUP.items():
+        for off in range(0, 7):
+            _ket(ws, start + off, KB_KET_COL, KB_KET_RUMUS)
+        trow = KB_ROW_TOTAL[kelompok]
+        _ket(ws, trow, KB_KET_COL, "Jumlah kelas diameter di atas")
+        _sejajarkan(ws, trow, kolom_angka, trow - 1)
+    _ket(ws, KB_ROW_GRAND, KB_KET_COL, "Total Meranti + RC + KI")
+    _sejajarkan(ws, KB_ROW_GRAND, kolom_angka, KB_ROW_TOTAL["KI"] - 1)
+
     ganis, kasie = _petugas(ttd_ganis_id), _petugas(ttd_kasie_id)
     if ganis:
         ws["D44"] = (ganis["nama"] or "").upper()
@@ -432,7 +478,7 @@ def buat_lmkb_industri_xlsx(tahun: int, bulan: int,
     return _save(wb)
 
 
-def _isi_hhok(ws, data, rowmap, colmap, triplet: bool):
+def _isi_hhok(ws, data, rowmap, colmap, triplet: bool, ket_col=None, ket_lebar=1):
     """Isi baris LMHHOK. triplet=True → (pcs,m3,ton); False → (pcs,vol)."""
     def put(row, key, pcs, m3, ton):
         cols = colmap[key]
@@ -484,6 +530,17 @@ def _isi_hhok(ws, data, rowmap, colmap, triplet: bool):
         for key in kosong:
             put(row, key, 0, 0, 0)
 
+    # Keterangan (KET): rumus persediaan akhir; baris Jumlah diratakan seperti
+    # baris data di atasnya.
+    if ket_col:
+        kolom_angka = range(min(c[0] for c in colmap.values()), max(c[-1] for c in colmap.values()) + 1)
+        for (jo, sub), row in rowmap.items():
+            if sub == "_jumlah":
+                _ket(ws, row, ket_col, "Jumlah baris di atasnya", ket_lebar)
+                _sejajarkan(ws, row, kolom_angka, row - 1)
+            else:
+                _ket(ws, row, ket_col, HHOK_KET_RUMUS, ket_lebar)
+
 
 def buat_lmhhok_industri_xlsx(tahun: int, bulan: int, ttd_pkg_id=None,
                               ttd_pchip_id=None, ttd_kasie_id=None) -> bytes:
@@ -494,7 +551,9 @@ def buat_lmhhok_industri_xlsx(tahun: int, bulan: int, ttd_pkg_id=None,
     ws["D8"] = f":   {tahun}"
     ws["E5"] = f"Nomor : {_nomor('hhok', bulan, tahun)}"
 
-    _isi_hhok(ws, data, HHOK_ROW_IND, HHOK_COL_IND, triplet=True)
+    _isi_hhok(ws, data, HHOK_ROW_IND, HHOK_COL_IND, triplet=True, ket_col=HHOK_KET_COL_IND, ket_lebar=2)
+    if ws["AE33"].value == "perkiraan STOK":     # catatan lepas; isinya kini ada di kolom KET
+        ws["AE33"].value = None
 
     pkg, pchip, kasie = _petugas(ttd_pkg_id), _petugas(ttd_pchip_id), _petugas(ttd_kasie_id)
     if pkg:
@@ -520,7 +579,7 @@ def buat_lmhhok_tpko_xlsx(tahun: int, bulan: int, ttd_pkg_id=None,
     # Di TP-KO tak ada kolom "Hasil Produksi"; perolehan datang dari TPK Industri.
     colmap = dict(HHOK_COL_TPKO)
     colmap["produksi"] = colmap.pop("dari_industri")
-    _isi_hhok(ws, data, HHOK_ROW_TPKO, colmap, triplet=False)
+    _isi_hhok(ws, data, HHOK_ROW_TPKO, colmap, triplet=False, ket_col=HHOK_KET_COL_TPKO, ket_lebar=2)
 
     pkg, pchip, kasie = _petugas(ttd_pkg_id), _petugas(ttd_pchip_id), _petugas(ttd_kasie_id)
     if pkg:

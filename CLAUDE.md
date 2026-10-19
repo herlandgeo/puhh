@@ -302,6 +302,7 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 - `ScanPage.tsx` `kirimPenjualan` (TabGenerateQR + BatchPendingTab): expand DIBUCKING → potongan IDs via `flatMap` sebelum tulis ke `sessionStorage('sipuhh_qr_ids')`.
 
 ### LMKB — perilaku kritis
+- **Keterangan & total (Excel):** `lmkb_excel_service.py` mengisi Keterangan (Z11:AA13) dengan rumus langsung atas Stock Akhir V/W (bukan sel bantu J35:M37 yang dulu tampil di sebelah TTD saat rumus tak dihitung ulang; sel bantu dikosongkan) + catatan rumus di X14:AA16. `_rapikan_total` menyalin format & perataan baris data ke baris Total/Grand Total/Jumlah stapel (format kolom Stock Akhir Pcs template berbeda dari total → angka bergeser). `lmkb_industri_service.py`: kolom Keterangan/KET terisi rumus (`_ket`), baris Total/Jumlah disejajarkan (`_sejajarkan`), catatan lepas 'perkiraan STOK' (AE33) dibuang.
 - **Bucking UNION approach** (`lmkb_excel_service.py` `d_bck`): potongan di-group by `_DIAM_BCK` (diameter potongan, `+1`), batang induk by `_DIAM_LOG` (diameter induk, `−1`). **Harus identik** dengan `lmkb_service.py` (UI). Jangan kembalikan ke net approach grouped by induk — akan beda per-baris dengan UI.
 - **Stapel masuk LHP** (`_query_stapel`): `masuk` dan `sa_in` dari `t_stapel_meter_lhp.total_volume` (SUDAH LHP), bukan `t_stapel_meter` (pengukuran lapangan). `t_stapel_meter_lhp` tidak punya kolom jenis → semua volume diperlakukan **Rimba Campuran**. Pola sama di `rekap_bulanan11_service.py`.
 

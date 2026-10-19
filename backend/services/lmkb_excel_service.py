@@ -25,7 +25,7 @@ import io
 import calendar
 from pathlib import Path
 import openpyxl
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 from copy import copy
 from database import query
 
@@ -431,6 +431,52 @@ def _query_stapel(tahun: int, bulan: int):
 
 
 # ── Main ────────────────────────────────────────────────────────────────
+# Baris Total / Grand Total (bentuk 1) dan Jumlah stapel (bentuk 2), dengan baris
+# data acuannya. Angka total harus berformat & rata sama seperti baris di atasnya
+# (kolom Stock Akhir Pcs di template memakai format berpagar `_)`, total tidak,
+# sehingga angkanya bergeser satu karakter).
+TOTAL_ACUAN = {17: 16, 24: 23, 31: 30, 32: 30}
+STAPEL_TOTAL, STAPEL_ACUAN = 56, 55
+
+
+def _rapikan_total(ws):
+    def samakan(row, acuan, kolom):
+        for col in kolom:
+            c, r = ws.cell(row=row, column=col), ws.cell(row=acuan, column=col)
+            c.alignment = copy(r.alignment)
+            c.number_format = r.number_format
+    for row, acuan in TOTAL_ACUAN.items():
+        samakan(row, acuan, range(COL["sa_b"], 24))          # F..W
+    samakan(STAPEL_TOTAL, STAPEL_ACUAN, range(SM_COL["sa"], 22))   # G..U
+
+
+def _isi_keterangan(ws):
+    """Kolom Keterangan: stock akhir per sortimen (KBK / KBS / KB) + rumusnya.
+
+    Isi sel Z/AA dulu bergantung pada sel bantu J35:M37 di bawah, sebelah tanda
+    tangan; di penampil yang tak menghitung ulang rumus, Keterangan tampil
+    kosong dan angkanya malah muncul di sebelah TTD. Kini rumusnya langsung
+    memakai kolom Stock Akhir (V/W), dan sel bantu dikosongkan.
+    """
+    kelas = {11: (11, 18, 25),                                   # KBK
+             12: (12, 19, 26),                                   # KBS
+             13: (13, 14, 15, 16, 20, 21, 22, 23, 27, 28, 29, 30)}   # KB (30 cm ke atas)
+    for baris, sumber in kelas.items():
+        pcs = "+".join(f"V{r}" for r in sumber)
+        vol = "+".join(f"W{r}" for r in sumber)
+        ws.cell(row=baris, column=26).value = f'=ROUND({pcs},0)&" pcs,"'
+        ws.cell(row=baris, column=27).value = f'=ROUND({vol},2)&" m³"'
+    for r in (35, 36, 37):                                       # sel bantu lama
+        for col in range(10, 14):                                # J..M
+            ws.cell(row=r, column=col).value = None
+    # Rumus stock akhir, di bawah tiga baris di atas (X14:AA16)
+    ws.merge_cells("X14:AA16")
+    c = ws["X14"]
+    c.value = "Stock Akhir = (Awal + LHP + Bucking) − (Antara + Penjualan + DKDS + WO + Industri)"
+    c.font = Font(name=c.font.name, size=8, italic=True)
+    c.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
+
+
 def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
                    no_urut: int = None,
                    ttd_ganisph_id=None, ttd_kasie_id=None) -> bytes:
@@ -539,6 +585,9 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
             else:
                 c.value = 0.0
             c.number_format = FMT_V
+
+    _rapikan_total(ws)
+    _isi_keterangan(ws)
 
     # ── TTD ──────────────────────────────────────────────────────────────
     # LMKB template:
