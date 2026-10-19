@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react'
-import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp } from 'lucide-react'
+import React, { useEffect, useState, useCallback, useRef, type CSSProperties, type ChangeEvent } from 'react'
+import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp, type LucideIcon } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
@@ -15,10 +15,11 @@ import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
 import ChipFilter from '../components/ChipFilter'
 
+import type { Rec } from '../types/data'
 const BULAN_NM = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
-function fmtTgl2(v) {
+function fmtTgl2(v: any) {
   if (!v) return '-'
   const d = new Date(v)
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -26,7 +27,7 @@ function fmtTgl2(v) {
 
 // angka bisa datang sebagai teks dari backend → parse dulu, aturan desimal
 // tetap dari utils/fmt.js
-function fmtN2(v) {
+function fmtN2(v: any) {
   const n = parseFloat(v)
   return isNaN(n) ? '-' : fmtVol(n)
 }
@@ -38,21 +39,21 @@ export default function PenarikanPage() {
   const [tab, setTab] = useState('data')   // 'data' | 'klaim'
 
   const now = new Date()
-  const [tahun,    setTahun]    = useState(now.getFullYear())
+  const [tahun,    setTahun]    = useState<number | string>(now.getFullYear())
   const [bulan,    setBulan]    = useState('')
   const [blok,     setBlok]     = useState('')
   const [petak,    setPetak]    = useState('')
   const [tglDari,  setTglDari]  = useState('')
   const [tglKe,    setTglKe]    = useState('')
 
-  const [rows,           setRows]           = useState([])
+  const [rows,           setRows]           = useState<Rec[]>([])
   const [total,          setTotal]          = useState(0)
   const [loading,        setLoading]        = useState(false)
-  const [blokList,       setBlokList]       = useState([])
-  const [petakList,      setPetakList]      = useState([])
-  const [kontraktorList, setKontraktorList] = useState([])
+  const [blokList,       setBlokList]       = useState<Rec[]>([])
+  const [petakList,      setPetakList]      = useState<string[]>([])
+  const [kontraktorList, setKontraktorList] = useState<Rec[]>([])
   const [unggah, setUnggah] = useState(false)
-  const inputBerkas = useRef(null)
+  const inputBerkas = useRef<HTMLInputElement>(null)
 
   const unduhTemplate = async () => {
     try {
@@ -64,7 +65,7 @@ export default function PenarikanPage() {
     } catch { toast.error('Gagal mengunduh template') }
   }
 
-  const pilihBerkas = async e => {
+  const pilihBerkas = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''            // supaya berkas sama bisa dipilih lagi
     if (!file) return
@@ -84,9 +85,9 @@ export default function PenarikanPage() {
   }
 
   const [showForm,    setShowForm]    = useState(false)
-  const [editRec,     setEditRec]     = useState(null)
+  const [editRec,     setEditRec]     = useState<Rec | null>(null)
   const [showHistory, setShowHistory] = useState(false)
-  const [historyRec,  setHistoryRec]  = useState(null)
+  const [historyRec,  setHistoryRec]  = useState<Rec | null>(null)
 
   // ── Load blok list + kontraktor list ─────────────────────────────
   useEffect(() => {
@@ -99,7 +100,7 @@ export default function PenarikanPage() {
     // Daftar petak dari Rencana Operasional. Tidak memakai t_lhc karena nama
     // blok antar tabel kerap berbeda tanda baca, sehingga daftarnya jadi kosong.
     api.get('/penarikan/petak-rencana', { params: blok ? { kode_blok: blok } : {} })
-      .then(r => setPetakList((r.data?.rows || []).map(x => x.petak)))
+      .then(r => setPetakList((r.data?.rows || []).map((x: Rec) => x.petak)))
       .catch(() => setPetakList([]))
   }, [blok])
 
@@ -127,11 +128,11 @@ export default function PenarikanPage() {
   const totalPohon = rows.reduce((a, r) => a + (r.jumlah_pohon || 0), 0)
 
   // ── Delete ─────────────────────────────────────────────────────────
-  const handleDelete = async (r) => {
+  const handleDelete = async (r: any) => {
     const ok = await confirm({
       title: 'Hapus Penarikan',
       message: `Hapus data penarikan petak ${r.id_petak} tanggal ${fmtTgl2(r.tanggal)}?`,
-      confirmText: 'Hapus', danger: true,
+      confirmText: 'Hapus', variant: 'danger',
     })
     if (!ok) return
     try {
@@ -158,7 +159,7 @@ export default function PenarikanPage() {
     } catch { toast.error('Gagal mengunduh BAP') }
   }
 
-  const TAB_TARIK = [
+  const TAB_TARIK: [string, string, LucideIcon][] = [
     ['data', 'Data\npenarikan', Tractor], ['rekap', 'Rekap tarik\n& ukur', FileSpreadsheet],
     ['neraca', 'Neraca &\nselisih', Scale], ['klaim', 'Klaim\npembayaran', Wallet],
     ['tracking', 'Tracking\nklaim', TrendingUp],
@@ -222,17 +223,17 @@ export default function PenarikanPage() {
 
   const kolom = [
     { kunci: 'id_petak', label: 'Petak', lebar: 75 },
-    { kunci: 'blok', label: 'Blok RKT', lebar: 170, nilai: r => r.nama_blok || r.kode_blok },
-    { kunci: 'tanggal_tebang', label: 'Tgl. Tebang', lebar: 95, format: v => v ? fmtTgl2(v) : '' },
-    { kunci: 'jumlah_tebangan', label: 'Tebangan', lebar: 80, num: true, nilai: r => r.jumlah_tebangan ?? null, jumlah: true, format: v => v == null ? '' : fmtInt(v) },
-    { kunci: 'tanggal', label: 'Tgl. Penarikan', lebar: 105, format: v => fmtTgl2(v) },
-    { kunci: 'jumlah_pohon', label: 'Penarikan', lebar: 85, num: true, nilai: r => r.jumlah_pohon ?? null, jumlah: true, format: v => v == null ? '' : fmtInt(v) },
-    { kunci: 'luas_ha', label: 'Luas (ha)', lebar: 75, num: true, format: v => v ? fmtN2(v) : '' },
+    { kunci: 'blok', label: 'Blok RKT', lebar: 170, nilai: (r: any) => r.nama_blok || r.kode_blok },
+    { kunci: 'tanggal_tebang', label: 'Tgl. Tebang', lebar: 95, format: (v: any) => v ? fmtTgl2(v) : '' },
+    { kunci: 'jumlah_tebangan', label: 'Tebangan', lebar: 80, num: true, nilai: (r: any) => r.jumlah_tebangan ?? null, jumlah: true, format: (v: any) => v == null ? '' : fmtInt(v) },
+    { kunci: 'tanggal', label: 'Tgl. Penarikan', lebar: 105, format: (v: any) => fmtTgl2(v) },
+    { kunci: 'jumlah_pohon', label: 'Penarikan', lebar: 85, num: true, nilai: (r: any) => r.jumlah_pohon ?? null, jumlah: true, format: (v: any) => v == null ? '' : fmtInt(v) },
+    { kunci: 'luas_ha', label: 'Luas (ha)', lebar: 75, num: true, format: (v: any) => v ? fmtN2(v) : '' },
     { kunci: 'no_bap', label: 'No. BAP', lebar: 130 },
     { kunci: 'nama_kontraktor', label: 'Kontraktor', lebar: 170 },
     { kunci: 'keterangan', label: 'Keterangan', lebar: 160 },
     { kunci: 'aksi', label: 'Aksi', lebar: 90, urut: false, salin: false, nilai: () => '',
-      render: r => (
+      render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button className="ta-alat" title="Riwayat" onClick={() => { setHistoryRec(r); setShowHistory(true) }}><History size={12} /></button>
           {canEdit && (<>
@@ -302,7 +303,7 @@ export default function PenarikanPage() {
 //
 // Sisa belum klaim dihitung dari total batang terukur dikurangi klaim
 // kumulatif, jadi selalu sejalan dengan rekap penarikan & pengukuran.
-const WARNA_UMUR = {
+const WARNA_UMUR: Record<string, Rec> = {
   '0-30 hari':          { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' },
   '31-60 hari':         { background:'#fef9c3', color:'#a16207', border:'1px solid #fde047' },
   '61-90 hari':         { background:'#fed7aa', color:'#c2410c', border:'1px solid #fdba74' },
@@ -310,11 +311,11 @@ const WARNA_UMUR = {
   'Tanpa tanggal':      { background:'#e5e7eb', color:'#4b5563', border:'1px solid #d1d5db' },
 }
 
-function TrackingKlaim({ blokList }) {
+function TrackingKlaim({ blokList }: { blokList: any }) {
   const now = new Date()
-  const [tahun, setTahun]     = useState(now.getFullYear())
+  const [tahun, setTahun]     = useState<number | string>(now.getFullYear())
   const [blok, setBlok]       = useState('')
-  const [data, setData]       = useState(null)
+  const [data, setData]       = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
 
   const load = useCallback(async () => {
@@ -332,11 +333,11 @@ function TrackingKlaim({ blokList }) {
   const persen = t && t.ukur_batang ? (t.klaim_batang / t.ukur_batang * 100) : 0
 
   const grs   = '1px solid var(--c-border)'
-  const th    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
                   textAlign: 'center', background: 'var(--c-surface2)',
                   color: 'var(--c-text2)', whiteSpace: 'nowrap' }
-  const td    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
-  const tdNum = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+  const td: CSSProperties    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
+  const tdNum: CSSProperties = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
 
   return (
     <div className="space-y-4">
@@ -356,7 +357,7 @@ function TrackingKlaim({ blokList }) {
             <select className="input text-sm" style={{ width: 220 }}
               value={blok} onChange={e => setBlok(e.target.value)}>
               <option value="">Semua Blok</option>
-              {blokList.map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
+              {blokList.map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
           <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
@@ -423,7 +424,7 @@ function TrackingKlaim({ blokList }) {
               {!data?.periode?.length ? (
                 <tr><td colSpan={9} style={{ ...td, textAlign:'center', padding:24,
                   color:'var(--c-text2)' }}>Belum ada klaim pada tahun ini.</td></tr>
-              ) : data.periode.map((p, i) => (
+              ) : data.periode.map((p: Rec, i: number) => (
                 <tr key={p.periode} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
                   <td style={{ ...td, fontWeight:600 }}>{p.periode}</td>
                   <td style={tdNum}>{fmtInt(p.batang)}</td>
@@ -464,7 +465,7 @@ function TrackingKlaim({ blokList }) {
               {!data?.umur?.length ? (
                 <tr><td colSpan={4} style={{ ...td, textAlign:'center', padding:24,
                   color:'var(--c-text2)' }}>Semua kayu sudah diklaim.</td></tr>
-              ) : data.umur.map((u, i) => (
+              ) : data.umur.map((u: Rec, i: number) => (
                 <tr key={u.kelompok} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
                   <td style={td}>
                     <span className="badge text-xs" style={WARNA_UMUR[u.kelompok]}>{u.kelompok}</span>
@@ -497,7 +498,7 @@ function TrackingKlaim({ blokList }) {
               {!data?.kontraktor?.length ? (
                 <tr><td colSpan={4} style={{ ...td, textAlign:'center', padding:24,
                   color:'var(--c-text2)' }}>Belum ada klaim.</td></tr>
-              ) : data.kontraktor.map((k, i) => (
+              ) : data.kontraktor.map((k: Rec, i: number) => (
                 <tr key={k.kontraktor} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
                   <td style={{ ...td, fontWeight:600 }}>{k.kontraktor}</td>
                   <td style={tdNum}>{fmtInt(k.batang)}</td>
@@ -520,7 +521,7 @@ function TrackingKlaim({ blokList }) {
 // Aturan pencocokan: petak selalu memakai petak data pengukuran; LHC dicocokkan
 // lewat ID Barcode (bukan kode petak, karena LHC tanpa anak petak); jumlah
 // pohon & volume rencana dari Rencana Operasional yang sudah beranak petak.
-const WARNA_STATUS = {
+const WARNA_STATUS: Record<string, Rec> = {
   'OK':          { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' },
   'PERIKSA':     { background:'#fef3c7', color:'#b45309', border:'1px solid #fcd34d' },
   'LEBIH':       { background:'#fee2e2', color:'#b91c1c', border:'1px solid #fca5a5' },
@@ -528,14 +529,14 @@ const WARNA_STATUS = {
   'BELUM MULAI': { background:'#e0f2fe', color:'#0369a1', border:'1px solid #7dd3fc' },
 }
 
-function NeracaPetak({ blokList }) {
+function NeracaPetak({ blokList }: { blokList: any }) {
   const now = new Date()
-  const [tahun, setTahun]     = useState(now.getFullYear())
+  const [tahun, setTahun]     = useState<number | string>(now.getFullYear())
   const [blok, setBlok]       = useState('')
   const [petak, setPetak]     = useState('')
   const [status, setStatus]   = useState('')
-  const [rows, setRows]       = useState([])
-  const [total, setTotal]     = useState(null)
+  const [rows, setRows]       = useState<Rec[]>([])
+  const [total, setTotal]     = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
 
   const load = useCallback(async () => {
@@ -555,19 +556,19 @@ function NeracaPetak({ blokList }) {
 
   const grs   = '1px solid var(--c-border)'
   const grsTb = '2px solid var(--c-border)'
-  const th    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
                   textAlign: 'center', background: 'var(--c-surface2)',
                   color: 'var(--c-text2)', whiteSpace: 'nowrap' }
-  const td    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
-  const tdNum = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
-  const sel   = (v, lebihBurukBilaPositif = true) => {
+  const td: CSSProperties    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
+  const tdNum: CSSProperties = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+  const sel   = (v: any, lebihBurukBilaPositif = true) => {
     if (v === null || v === undefined) return { ...tdNum }
     if (v === 0) return { ...tdNum, color: 'var(--c-text3)' }
     const buruk = lebihBurukBilaPositif ? v > 0 : v !== 0
     return { ...tdNum, fontWeight: 700, color: buruk ? '#b91c1c' : '#15803d' }
   }
-  const angka = v => (v === null || v === undefined ? '' : fmtInt(v))
-  const angka2 = v => (v === null || v === undefined ? '' : fmtN2(v))
+  const angka = (v: any) => (v === null || v === undefined ? '' : fmtInt(v))
+  const angka2 = (v: any) => (v === null || v === undefined ? '' : fmtN2(v))
 
   return (
     <div className="space-y-4">
@@ -591,7 +592,7 @@ function NeracaPetak({ blokList }) {
             <select className="input text-sm" style={{ width: 220 }}
               value={blok} onChange={e => setBlok(e.target.value)}>
               <option value="">Semua Blok</option>
-              {blokList.map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
+              {blokList.map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
           <div>
@@ -614,7 +615,7 @@ function NeracaPetak({ blokList }) {
           <TombolPratinjau
             target={() => `/api/penarikan/neraca/download?${new URLSearchParams(
               Object.entries({ tahun, kode_blok: blok, petak, status })
-                .filter(([, v]) => v !== '' && v != null))}`}/>
+                .filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]))}`}/>
         </div>
       </div>
 
@@ -743,14 +744,14 @@ function NeracaPetak({ blokList }) {
 // Kayu yang sudah ditarik tetapi tidak diukur (gerowong, banir, bengkok,
 // patah, gubal). Angkanya mengisi kolom TIDAK DIUKUR pada rekap dan ikut
 // mengurangi Balance.
-function PanelTidakDiukur({ canEdit, confirm }) {
+function PanelTidakDiukur({ canEdit, confirm }: { canEdit?: boolean; confirm: any }) {
   const kosong = { tanggal: new Date().toISOString().slice(0, 10),
                    id_petak: '', jenis: '', jumlah: '', keterangan: '' }
-  const [list, setList]       = useState([])
+  const [list, setList]       = useState<Rec[]>([])
   const [total, setTotal]     = useState(0)
   const [loading, setLoading] = useState(false)
-  const [form, setForm]       = useState(null)
-  const [petakOpt, setPetak]  = useState([])
+  const [form, setForm]       = useState<Rec | null>(null)
+  const [petakOpt, setPetak]  = useState<string[]>([])
   const [unggah, setUnggah]   = useState(false)
 
   const unduhTemplate = async () => {
@@ -763,7 +764,7 @@ function PanelTidakDiukur({ canEdit, confirm }) {
     } catch { toast.error('Gagal mengunduh template') }
   }
 
-  const pilihBerkas = async e => {
+  const pilihBerkas = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''            // supaya berkas sama bisa dipilih lagi
     if (!file) return
@@ -793,11 +794,12 @@ function PanelTidakDiukur({ canEdit, confirm }) {
   useEffect(() => {
     load()
     api.get('/penarikan/petak-rencana')
-      .then(({ data }) => setPetak((data?.rows || []).map(r => r.petak)))
+      .then(({ data }) => setPetak((data?.rows || []).map((r: Rec) => r.petak)))
       .catch(() => setPetak([]))
   }, [])
 
   const simpan = async () => {
+    if (!form) return
     if (!form.id_petak?.trim()) return toast.error('Petak wajib diisi')
     if (!form.tanggal)          return toast.error('Tanggal wajib diisi')
     try {
@@ -808,14 +810,14 @@ function PanelTidakDiukur({ canEdit, confirm }) {
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
   }
 
-  const hapus = async (r) => {
-    if (!(await confirm({ title: 'Hapus Data', danger: true, confirmText: 'Ya, Hapus',
+  const hapus = async (r: any) => {
+    if (!(await confirm({ title: 'Hapus Data', variant: 'danger', confirmText: 'Ya, Hapus',
       message: `Hapus catatan tidak diukur petak ${r.id_petak} (${r.jumlah} pohon)?` }))) return
     try { await api.delete(`/penarikan/tidak-diukur/${r.id}`); load() }
     catch { toast.error('Gagal menghapus') }
   }
 
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }))
 
   return (
     <div className="card overflow-hidden">
@@ -936,14 +938,14 @@ function PanelTidakDiukur({ canEdit, confirm }) {
 // ── Pilih Petak (dropdown centang + pencarian) ─────────────────────────────
 // Daftar petak diambil dari Rencana Operasional; bila master itu masih kosong,
 // dipakai petak yang sudah ada datanya (ditandai di label).
-function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }) {
-  const [opt, setOpt]   = useState({ sumber: '', rows: [] })
+function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }: { nilai: any; onChange: (...args: any[]) => any; tahun?: string; blok?: string; lebar?: number }) {
+  const [opt, setOpt]   = useState<{ sumber: string; rows: Rec[] }>({ sumber: '', rows: [] })
   const [buka, setBuka] = useState(false)
   const [cari, setCari] = useState('')
-  const ref = useRef(null)
+  const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const params = {}
+    const params: Rec = {}
     if (tahun) params.tahun = tahun
     if (blok)  params.kode_blok = blok
     api.get('/penarikan/petak-rencana', { params })
@@ -953,8 +955,8 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }) {
 
   useEffect(() => {
     if (!buka) return
-    const onKlik = e => {
-      if (ref.current && !ref.current.contains(e.target)) { setBuka(false); setCari('') }
+    const onKlik = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) { setBuka(false); setCari('') }
     }
     document.addEventListener('mousedown', onKlik)
     return () => document.removeEventListener('mousedown', onKlik)
@@ -966,8 +968,8 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }) {
     ? opt.rows.filter(r => `${r.petak} ${r.kode_blok || ''}`.toUpperCase().includes(kunci))
     : opt.rows
 
-  const toggle = p => {
-    const kini = dipilih.includes(p) ? dipilih.filter(x => x !== p) : [...dipilih, p]
+  const toggle = (p: any) => {
+    const kini = dipilih.includes(p) ? dipilih.filter((x: Rec) => x !== p) : [...dipilih, p]
     const urut = opt.rows.map(r => r.petak).filter(x => kini.includes(x))
     onChange((urut.length ? urut : kini).join(','))
   }
@@ -1052,10 +1054,10 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }) {
 
 // ── Pilih Kelas Diameter (dropdown centang) ────────────────────────────────
 // Daftar kelasnya diambil dari server supaya sama dengan utils/diameter.py.
-function PilihKelasDiameter({ nilai, onChange, lebar = 170 }) {
-  const [opt, setOpt]   = useState([])
+function PilihKelasDiameter({ nilai, onChange, lebar = 170 }: { nilai: any; onChange: (...args: any[]) => any; lebar?: number }) {
+  const [opt, setOpt]   = useState<string[]>([])
   const [buka, setBuka] = useState(false)
-  const ref = useRef(null)
+  const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     api.get('/penarikan/kelas-diameter')
@@ -1065,16 +1067,16 @@ function PilihKelasDiameter({ nilai, onChange, lebar = 170 }) {
 
   useEffect(() => {
     if (!buka) return
-    const onKlik = e => {
-      if (ref.current && !ref.current.contains(e.target)) setBuka(false)
+    const onKlik = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setBuka(false)
     }
     document.addEventListener('mousedown', onKlik)
     return () => document.removeEventListener('mousedown', onKlik)
   }, [buka])
 
   const dipilih = (nilai || '').split(',').filter(Boolean)
-  const toggle = k => {
-    const kini = dipilih.includes(k) ? dipilih.filter(x => x !== k) : [...dipilih, k]
+  const toggle = (k: string) => {
+    const kini = dipilih.includes(k) ? dipilih.filter((x: string) => x !== k) : [...dipilih, k]
     onChange(opt.filter(x => kini.includes(x)).join(','))   // urut mengikuti daftar
   }
 
@@ -1132,20 +1134,20 @@ function PilihKelasDiameter({ nilai, onChange, lebar = 170 }) {
 // Bentuk kolom mengikuti berkas lapangan "Penarikan dan Pengukuran":
 // Laporan Penarikan (Pohon) · Hasil Pengukuran (Batang, Volume) · Bucking ·
 // Tidak Diukur · Balance · Keterangan.
-function RekapPenarikanPengukuran({ blokList }) {
+function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
   const [tahun, setTahun]   = useState('')
   const [blok, setBlok]     = useState('')
   const [petak, setPetak]   = useState('')      // dipisah koma
   const [klaim, setKlaim]   = useState('')      // '' | 'sudah' | 'belum'
   const [diam, setDiam]     = useState('')      // kelas diameter, dipisah koma
-  const [data, setData]     = useState(null)
+  const [data, setData]     = useState<Rec | null>(null)
   const [loading, setLoad]  = useState(false)
   const [dlBelum, setDlBelum] = useState(false)
 
   const unduhBelumKlaim = async () => {
     setDlBelum(true)
     try {
-      const params = {}
+      const params: Rec = {}
       if (tahun) params.tahun = tahun
       if (blok)  params.kode_blok = blok
       if (petak) params.petak = petak
@@ -1166,7 +1168,7 @@ function RekapPenarikanPengukuran({ blokList }) {
   const load = useCallback(async () => {
     setLoad(true)
     try {
-      const params = {}
+      const params: Rec = {}
       if (tahun) params.tahun = tahun
       if (blok)  params.kode_blok = blok
       if (petak) params.petak = petak
@@ -1179,30 +1181,30 @@ function RekapPenarikanPengukuran({ blokList }) {
   useEffect(() => { load() }, [load])
 
   // Baris dikelompokkan per blok, seperti satu sheet per blok pada berkas asli.
-  const grup = {}
-  ;(data?.rows || []).forEach(r => {
+  const grup: Rec = {}
+  ;(data?.rows || []).forEach((r: Rec) => {
     const k = r.kode_blok || '(Tanpa blok)'
     ;(grup[k] = grup[k] || []).push(r)
   })
 
-  const jml = (rows, key) => rows.reduce((a, r) => a + Number(r[key] || 0), 0)
-  const kosong = v => (v === null || v === undefined || v === '' ? '' : v)
+  const jml = (rows: Rec[], key: string) => rows.reduce((a: number, r: Rec) => a + Number(r[key] || 0), 0)
+  const kosong = (v: any) => (v === null || v === undefined || v === '' ? '' : v)
 
   const grs   = '1px solid var(--c-border)'
   const grsTb = '2px solid var(--c-border)'
-  const th    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
                   textAlign: 'center', background: 'var(--c-surface2)',
                   color: 'var(--c-text2)', whiteSpace: 'nowrap' }
-  const td    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
-  const tdNum = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
+  const td: CSSProperties    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
+  const tdNum: CSSProperties = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
 
-  const Tabel = ({ nama, rows }) => {
+  const Tabel = ({ nama, rows }: { nama: string; rows: Rec[] }) => {
     const t = {
       tarik: jml(rows, 'tarik_pohon'), ukurB: jml(rows, 'ukur_batang'),
       ukurV: jml(rows, 'ukur_volume'), bck: jml(rows, 'bucking_batang'),
       tdk: jml(rows, 'tidak_diukur_pohon'), bal: jml(rows, 'balance'),
     }
-    const adaTarik = rows.some(r => r.tarik_pohon !== null && r.tarik_pohon !== undefined)
+    const adaTarik = rows.some((r: Rec) => r.tarik_pohon !== null && r.tarik_pohon !== undefined)
     return (
       <div className="card overflow-hidden">
         <div className="px-4 py-2.5 flex items-center justify-between"
@@ -1247,7 +1249,7 @@ function RekapPenarikanPengukuran({ blokList }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {rows.map((r: Rec, i: number) => (
                 <tr key={i} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
                   <td style={{ ...td, textAlign:'center' }}>{i + 1}</td>
                   <td style={{ ...td, fontWeight:600 }}>{r.petak}</td>
@@ -1347,7 +1349,7 @@ function RekapPenarikanPengukuran({ blokList }) {
           <select className="input text-sm" style={{ minWidth:200 }} value={blok}
             onChange={e => setBlok(e.target.value)}>
             <option value="">Semua Blok</option>
-            {(blokList || []).map(b => (
+            {(blokList || []).map((b: Rec) => (
               <option key={b.kode_blok || b} value={b.kode_blok || b}>{b.kode_blok || b}</option>
             ))}
           </select>
@@ -1386,8 +1388,7 @@ function RekapPenarikanPengukuran({ blokList }) {
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
         : !data ? null
         : data.rows.length === 0
-          ? <EmptyState icon={FileSpreadsheet} title="Belum ada data"
-              desc="Tidak ada petak pada filter ini." />
+          ? <EmptyState msg="Belum ada data: tidak ada petak pada filter ini." />
           : (
             <>
               <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs"
@@ -1422,16 +1423,16 @@ function RekapPenarikanPengukuran({ blokList }) {
   )
 }
 
-function KlaimPenarikan({ canEdit, blokList, confirm }) {
+function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blokList: any; confirm: any }) {
   const today = new Date().toISOString().slice(0, 10)
   const [teks, setTeks]       = useState('')
-  const [hasil, setHasil]     = useState(null)   // hasil resolve
+  const [hasil, setHasil]     = useState<Rec | null>(null)   // hasil resolve
   const [resolving, setResolving] = useState(false)
   const [tanggal, setTanggal] = useState(today)
   const [ket, setKet]         = useState('')
   const [saving, setSaving]   = useState(false)
 
-  const [list, setList]       = useState([])
+  const [list, setList]       = useState<Rec[]>([])
   const [totVol, setTotVol]   = useState(0)
   const [fBlok, setFBlok]     = useState('')
   const [fPetak, setFPetak]   = useState('')      // dipisah koma
@@ -1467,13 +1468,13 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
     finally { setResolving(false) }
   }
 
-  const belum = (hasil || []).filter(r => r.found && r.status === 'belum')
+  const belum = (hasil || []).filter((r: Rec) => r.found && r.status === 'belum')
 
   const klaim = async () => {
     if (!belum.length) return toast.error('Tidak ada batang "belum klaim" untuk diklaim')
     setSaving(true)
     try {
-      const ids = belum.map(r => r.id_kayu)
+      const ids = belum.map((r: Rec) => r.id_kayu)
       const { data } = await api.post('/penarikan/klaim', { ids, tanggal_klaim: tanggal, keterangan: ket })
       toast.success(`${data.tersimpan} batang ditandai sudah klaim`)
       setTeks(''); setHasil(null); setKet(''); loadList()
@@ -1481,12 +1482,12 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
     finally { setSaving(false) }
   }
 
-  const batal = async (r) => {
-    if (!(await confirm({ title:'Batalkan Klaim', message:`Batalkan klaim penarikan batang ${r.id_kayu}?`, confirmText:'Ya, Batalkan', danger:true }))) return
+  const batal = async (r: any) => {
+    if (!(await confirm({ title:'Batalkan Klaim', message:`Batalkan klaim penarikan batang ${r.id_kayu}?`, confirmText:'Ya, Batalkan', variant: 'danger' }))) return
     try { await api.delete(`/penarikan/klaim/${encodeURIComponent(r.id_kayu)}`); loadList() } catch {}
   }
 
-  const StatusBadge = ({ s }) => s === 'sudah'
+  const StatusBadge = ({ s }: { s: string }) => s === 'sudah'
     ? <span className="badge" style={{ background:'#dcfce7', color:'#15803d' }}>Sudah Klaim Penarikan</span>
     : s === 'belum'
       ? <span className="badge" style={{ background:'#fef3c7', color:'#b45309' }}>Belum Klaim Penarikan</span>
@@ -1527,7 +1528,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
                     <th>Kontraktor</th><th className="num">Vol (m³)</th><th>Status</th>
                   </tr></thead>
                   <tbody>
-                    {hasil.map((r, i) => (
+                    {hasil.map((r: Rec, i: number) => (
                       <tr key={i}>
                         <td className="font-mono text-xs">{r.id_kayu || r.input}</td>
                         <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
@@ -1590,7 +1591,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
               <select className="input text-sm" style={{ width:190 }} value={fBlok}
                 onChange={e => setFBlok(e.target.value)}>
                 <option value="">Semua Blok</option>
-                {(blokList || []).map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
+                {(blokList || []).map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
               </select>
             </div>
             <PilihPetak nilai={fPetak} onChange={setFPetak} blok={fBlok} lebar={170} />
@@ -1659,18 +1660,18 @@ function KlaimPenarikan({ canEdit, blokList, confirm }) {
 // ════════════════════════════════════════════════════════
 // HISTORY MODAL
 // ════════════════════════════════════════════════════════
-const FIELD_LABELS = {
+const FIELD_LABELS: Record<string, string> = {
   kode_blok: 'Blok RKT', id_petak: 'Petak', tanggal: 'Tanggal',
   luas_ha: 'Luas (ha)', jumlah_pohon: 'Jml. Pohon', volume_m3: 'Volume (m³)',
   keterangan: 'Keterangan', no_bap: 'No. BAP', kode_kontraktor: 'Kontraktor',
 }
-const AKSI_STYLE = {
+const AKSI_STYLE: Record<string, Rec> = {
   INSERT: { label: 'Dibuat',     bg: '#dcfce7', color: '#15803d', border: '#86efac' },
   UPDATE: { label: 'Diperbarui', bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
   DELETE: { label: 'Dihapus',   bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
 }
 
-function HistoryEntry({ log }) {
+function HistoryEntry({ log }: { log: any }) {
   const [open, setOpen] = useState(false)
   const st = AKSI_STYLE[log.aksi] || AKSI_STYLE.UPDATE
   const ts = log.created_at
@@ -1724,8 +1725,8 @@ function HistoryEntry({ log }) {
   )
 }
 
-function HistoryModal({ rec, onClose }) {
-  const [logs,    setLogs]    = useState([])
+function HistoryModal({ rec, onClose }: { rec: Rec; onClose: (...args: any[]) => any }) {
+  const [logs,    setLogs]    = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -1764,11 +1765,11 @@ function HistoryModal({ rec, onClose }) {
 // ════════════════════════════════════════════════════════
 // FORM MODAL
 // ════════════════════════════════════════════════════════
-function FormModal({ rec, kontraktorList, onClose, onSaved }) {
+function FormModal({ rec, kontraktorList, onClose, onSaved }: { rec: Rec | null; kontraktorList: Rec[]; onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
   const isEdit = !!rec
   const [saving, setSaving] = useState(false)
-  const [petakOpt, setPetakOpt] = useState([])
-  const [rencana, setRencana] = useState(null)
+  const [petakOpt, setPetakOpt] = useState<Rec[]>([])
+  const [rencana, setRencana] = useState<Rec | null>(null)
   const [cekRencana, setCekRencana] = useState(false)
 
   // Hanya kolom di bawah ini yang diketik operator. Blok, luas, dan volume
@@ -1783,7 +1784,7 @@ function FormModal({ rec, kontraktorList, onClose, onSaved }) {
     kode_kontraktor: rec?.kode_kontraktor || '',
     keterangan:      rec?.keterangan      || '',
   })
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }))
 
   // daftar petak untuk saran pengetikan
   useEffect(() => {
@@ -1922,7 +1923,7 @@ function FormModal({ rec, kontraktorList, onClose, onSaved }) {
             <select className="input text-sm w-full"
               value={form.kode_kontraktor} onChange={e => set('kode_kontraktor', e.target.value)}>
               <option value="">- Pilih Kontraktor -</option>
-              {(kontraktorList || []).filter(k => k.status === 'Aktif').map(k => (
+              {(kontraktorList || []).filter((k: Rec) => k.status === 'Aktif').map((k: Rec) => (
                 <option key={k.kode_kontraktor} value={k.kode_kontraktor}>
                   {k.nama_kontraktor}
                 </option>
