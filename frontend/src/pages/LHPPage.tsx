@@ -30,6 +30,7 @@ function qsFilter(f: any) {
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import type { LhpBatang, DaftarHalaman } from '../types/entities'
 // Daftar blok LENGKAP dari data nyata (LHP+pengukuran) — bukan hardcode.
 function useBlokOptions() {
   const [blok, setBlok] = useState<string[]>([])
@@ -2164,7 +2165,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
 export default function LHPPage() {
   const { hasRole } = useAuth()
   const blokOpts = useBlokOptions()
-  const [rows,    setRows]    = useState<Rec[]>([])
+  const [rows,    setRows]    = useState<LhpBatang[]>([])
   const [pg,      setPg]      = useState({ page:1, per_page:50, total:0, total_pages:1 })
   const [perPage, setPerPage] = useState(50)
   const [loading, setLoading] = useState(true)
@@ -2197,7 +2198,7 @@ export default function LHPPage() {
   const load = useCallback(async (page = 1) => {
     setLoading(true)
     try {
-      const { data } = await api.get('/lhp', { params: { page, per_page:perPage, ...filter } })
+      const { data } = await api.get<DaftarHalaman<LhpBatang>>('/lhp', { params: { page, per_page:perPage, ...filter } })
       setRows(data.data)
       setPg(data.pagination)
     } catch {} finally { setLoading(false) }

@@ -19,6 +19,7 @@ import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
+import type { AkunUser } from '../types/entities'
 /* ─── Constants ──────────────────────────────────────────── */
 const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
 
@@ -477,7 +478,7 @@ export default function UserPage() {
   const confirmDialog          = useConfirm()
   const isSuper                = user?.role === 'superadmin'
 
-  const [rows, setRows]         = useState<Rec[]>([])
+  const [rows, setRows]         = useState<AkunUser[]>([])
   const [loading, setLoading]   = useState(true)
   const [q, setQ]               = useState('')
   const [form, setForm]         = useState<Rec | null>(null)
@@ -489,7 +490,7 @@ export default function UserPage() {
   const load = async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/auth/users')
+      const { data } = await api.get<AkunUser[]>('/auth/users')
       setRows(data)
     } catch {} finally { setLoading(false) }
   }
