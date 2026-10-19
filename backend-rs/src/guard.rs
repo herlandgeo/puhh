@@ -1,0 +1,168 @@
+//! Padanan `@jwt_required()` / `@jwt_required(refresh=True)` + `role_required`.
+//!
+//! Urutan sama dengan Flask (`JWT_TOKEN_LOCATION = ["headers", "cookies"]`):
+//! header `Authorization: Bearer` dulu, baru cookie. Token dari cookie pada
+//! method tulis wajib lolos double-submit CSRF (`X-CSRF-TOKEN` == klaim `csrf`).
+
+use crate::config::Config;
+use crate::jwt::{decode_token, Claims, JwtError, TokenKind};
+use axum::{
+    extract::{FromRef, FromRequestParts},
+    http::{header, request::Parts, Method, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use axum_extra::extract::CookieJar;
+use serde_json::json;
+use std::sync::Arc;
+
+pub struct ApiError {
+    pub status: StatusCode,
+    pub body: serde_json::Value,
+}
+
+impl ApiError {
+    pub fn new(status: StatusCode, msg: &str) -> Self {
+        Self { status, body: json!({ "error": msg }) }
+    }
+    fn with_detail(status: StatusCode, msg: &str, detail: &str) -> Self {
+        Self { status, body: json!({ "error": msg, "detail": detail }) }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.status, Json(self.body)).into_response()
+    }
+}
+
+/// Teks pesan identik dengan handler di `app.py`.
+fn dari_jwt(e: JwtError) -> ApiError {
+    match e {
+        JwtError::Expired => ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "Token kedaluwarsa, silakan login ulang",
+        ),
+        JwtError::WrongType => ApiError::with_detail(
+            StatusCode::UNAUTHORIZED,
+            "Token tidak valid",
+            "Only refresh tokens are allowed",
+        ),
+        JwtError::Invalid(d) => {
+            ApiError::with_detail(StatusCode::UNAUTHORIZED, "Token tidak valid", &d)
+        }
+    }
+}
+
+fn tak_ada(detail: &str) -> ApiError {
+    ApiError::with_detail(StatusCode::UNAUTHORIZED, "Token tidak ada", detail)
+}
+
+fn method_tulis(m: &Method) -> bool {
+    matches!(*m, Method::POST | Method::PUT | Method::PATCH | Method::DELETE)
+}
+
+fn autentikasi(parts: &Parts, cfg: &Config, kind: TokenKind) -> Result<Claims, ApiError> {
+    // 1) header Authorization
+    if let Some(h) = parts.headers.get(header::AUTHORIZATION) {
+        let h = h.to_str().unwrap_or_default();
+        let token = h
+            .strip_prefix("Bearer ")
+            .ok_or_else(|| {
+                ApiError::with_detail(
+                    StatusCode::UNAUTHORIZED,
+                    "Token tidak valid",
+                    "Bad Authorization header. Expected 'Authorization: Bearer <JWT>'",
+                )
+            })?;
+        return decode_token(cfg, token.trim(), kind).map_err(dari_jwt);
+    }
+
+    // 2) cookie (+ CSRF untuk method tulis)
+    let nama_cookie = match kind {
+        TokenKind::Access => "access_token_cookie",
+        TokenKind::Refresh => "refresh_token_cookie",
+    };
+    let jar = CookieJar::from_headers(&parts.headers);
+    let Some(c) = jar.get(nama_cookie) else {
+        return Err(tak_ada(
+            "Missing Authorization Header",
+        ));
+    };
+    let claims = decode_token(cfg, c.value(), kind).map_err(dari_jwt)?;
+
+    if cfg.csrf_protect && method_tulis(&parts.method) {
+        let kirim = parts
+            .headers
+            .get("X-CSRF-TOKEN")
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| {
+                ApiError::with_detail(StatusCode::UNAUTHORIZED, "Token tidak valid", "Missing CSRF token")
+            })?;
+        if claims.csrf.as_deref() != Some(kirim) {
+            return Err(ApiError::with_detail(
+                StatusCode::UNAUTHORIZED,
+                "Token tidak valid",
+                "CSRF double submit tokens do not match",
+            ));
+        }
+    }
+    Ok(claims)
+}
+
+/// Access token valid (`@jwt_required()`).
+pub struct AuthUser(pub Claims);
+/// Refresh token valid (`@jwt_required(refresh=True)`).
+pub struct RefreshUser(pub Claims);
+
+impl<S> FromRequestParts<S> for AuthUser
+where
+    Arc<Config>: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        let cfg = Arc::<Config>::from_ref(state);
+        autentikasi(parts, &cfg, TokenKind::Access).map(AuthUser)
+    }
+}
+
+impl<S> FromRequestParts<S> for RefreshUser
+where
+    Arc<Config>: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        let cfg = Arc::<Config>::from_ref(state);
+        autentikasi(parts, &cfg, TokenKind::Refresh).map(RefreshUser)
+    }
+}
+
+/// `ROLE_LEVEL` dari `utils/auth_helper.py`. `industri` sengaja tidak ada → level 0.
+pub fn role_level(role: &str) -> u8 {
+    match role {
+        "viewer" => 1,
+        "operator" => 2,
+        "admin" => 3,
+        "superadmin" => 4,
+        _ => 0,
+    }
+}
+
+impl AuthUser {
+    /// Padanan `role_required(min_role)`.
+    pub fn butuh_role(&self, min_role: &str) -> Result<(), ApiError> {
+        let role = self.0.role.as_deref().unwrap_or("viewer");
+        if role_level(role) < role_level(min_role) || role_level(min_role) == 0 {
+            return Err(ApiError {
+                status: StatusCode::FORBIDDEN,
+                body: json!({
+                    "error": format!("Akses ditolak. Butuh role minimal: {min_role}"),
+                    "role_anda": role,
+                }),
+            });
+        }
+        Ok(())
+    }
+}

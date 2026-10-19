@@ -1,0 +1,30 @@
+[package]
+name = "sipuhh-backend-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Spike: modul auth SIPUHH dalam Rust, kompatibel token/cookie dengan Flask-JWT-Extended"
+
+[lib]
+name = "sipuhh_rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sipuhh-backend-rs"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+axum-extra = { version = "0.10", features = ["cookie"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros"] }
+jsonwebtoken = "9"
+bcrypt = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+rand = "0.8"
+dotenvy = "0.15"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
