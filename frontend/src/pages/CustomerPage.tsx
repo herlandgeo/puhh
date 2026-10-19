@@ -3,7 +3,7 @@
  * Form: Nama, Alamat, Kontak, PIC
  * Rekap PO/Kontrak: dikelola terpisah di expanded section
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -18,6 +18,7 @@ import TabelAtribut from '../components/TabelAtribut'
 
 import { fmtVol as fmtV, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
   kode_customer:'', nama_customer:'',
@@ -28,14 +29,15 @@ const emptyForm = () => ({
   status:'Aktif', keterangan:''
 })
 
-function CustomerForm({ initial, onSave, onClose }) {
+function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSave: (...args: any[]) => any; onClose: (...args: any[]) => any }) {
   const [form, setForm]       = useState(initial ? {...initial} : emptyForm())
   const [loading, setLoading] = useState(false)
   const [tab, setTab]         = useState('identitas')
   const isEdit = !!initial?.id
-  const set = (k,v) => setForm(f=>({...f,[k]:v}))
+  const set = (k: string,v: any) => setForm((f: any)=>({...f,[k]:v}))
 
   const handleSave = async () => {
+    if (!form) return
     if (!form.kode_customer) { toast.error('Kode Customer wajib diisi'); return }
     if (!form.nama_customer)  { toast.error('Nama Customer wajib diisi'); return }
     setLoading(true)
@@ -178,15 +180,15 @@ function CustomerForm({ initial, onSave, onClose }) {
 const emptyPerpanjangan = () => ({ judul:'', tgl_mulai:'', tgl_berakhir:'', keterangan:'',
                                    volume_meranti_m3:'', volume_rc_m3:'' })
 // kuota PO: kosong ditulis 0,00 (bukan '-') karena nol itu angka kuota yang sah
-const fmtM3 = n => fmtV(n || 0)
+const fmtM3 = (n: any) => fmtV(n || 0)
 
 // Setiap perpanjangan boleh menambah volume kontrak kayu batang perbatang.
 // Volume kontrak efektif = volume awal PO + jumlah seluruh perpanjangan.
-function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awalRc = 0 }) {
+function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awalRc = 0 }: { customerId: any; poId: any; onChanged: (...args: any[]) => any; awalMeranti?: number; awalRc?: number }) {
   const confirm = useConfirm()
-  const [rows, setRows]   = useState([])
+  const [rows, setRows]   = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [form, setForm]   = useState(null)   // null | {judul,...} (baru/edit)
+  const [form, setForm]   = useState<Rec | null>(null)   // null | {judul,...} (baru/edit)
   const [saving, setSaving] = useState(false)
 
   const load = async () => {
@@ -196,9 +198,10 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
   }
   useEffect(() => { load() }, [customerId, poId])
 
-  const set = (k,v) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: string,v: any) => setForm(f => ({ ...f, [k]: v }))
 
   const simpan = async () => {
+    if (!form) return
     if (!form.judul?.trim()) { toast.error('Judul wajib diisi'); return }
     setSaving(true)
     try {
@@ -209,13 +212,13 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
     finally { setSaving(false) }
   }
 
-  const hapus = async (r) => {
+  const hapus = async (r: any) => {
     if (!(await confirm({ title:'Hapus Perpanjangan', message:`Hapus "${r.judul}"?`, confirmText:'Ya, Hapus' }))) return
     try { await api.delete(`/customer/${customerId}/perpanjangan/${r.id}`); load(); onChanged?.() } catch {}
   }
 
   const fmtTgl = fmtTglPendek
-  const sisaHari = d => d ? Math.ceil((new Date(d) - new Date()) / 86400000) : null
+  const sisaHari = (d: any) => d ? Math.ceil((new Date(d).getTime() - new Date().getTime()) / 86400000) : null
   const tambahM = rows.reduce((a, r) => a + (Number(r.volume_meranti_m3) || 0), 0)
   const tambahR = rows.reduce((a, r) => a + (Number(r.volume_rc_m3) || 0), 0)
   const awalM = Number(awalMeranti) || 0, awalR = Number(awalRc) || 0
@@ -347,8 +350,8 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
 // ── Form tambah/edit PO ───────────────────────────────────
 const emptyPO = () => ({ no_po_kontrak:'', volume_meranti_m3:'', volume_rc_m3:'', volume_stapel_meranti_m3:'', volume_stapel_rc_m3:'', harga_meranti_rp:'', harga_rc_rp:'', harga_ki_rp:'', tgl_mulai:'', tgl_berakhir:'', status:'Aktif', keterangan:'' })
 
-function POForm({ customerId, initial, onSaved, onClose, onRefresh }) {
-  const [form, setForm]   = useState(initial ? {
+function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customerId: any; initial: Rec | null; onSaved: (...args: any[]) => any; onClose: (...args: any[]) => any; onRefresh: (...args: any[]) => any }) {
+  const [form, setForm]   = useState<Rec>(initial ? {
     ...initial,
     volume_meranti_m3:        initial.volume_meranti_m3        ?? '',
     volume_rc_m3:             initial.volume_rc_m3             ?? '',
@@ -359,9 +362,10 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }) {
     harga_ki_rp:              initial.harga_ki_rp              ?? '',
   } : emptyPO())
   const [saving, setSaving] = useState(false)
-  const set = (k,v) => setForm(f=>({...f,[k]:v}))
+  const set = (k: string,v: any) => setForm((f: any)=>({...f,[k]:v}))
 
   const handleSave = async () => {
+    if (!form) return
     if (!form.no_po_kontrak?.trim()) { toast.error('No. PO/Kontrak wajib diisi'); return }
     setSaving(true)
     try {
@@ -476,7 +480,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }) {
 }
 
 // ── Status badge ──────────────────────────────────────────
-function StatusBadge({ warn, pct }) {
+function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
   if (warn === 'selesai') return (
     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'#0369a1'}}>✓ SELESAI</span>
   )
@@ -496,7 +500,7 @@ function StatusBadge({ warn, pct }) {
   return <span className="text-xs" style={{color:'var(--c-text3)'}}>-</span>
 }
 
-function Bar({ pct, warn }) {
+function Bar({ pct, warn }: { pct: number; warn?: string }) {
   const color = warn==='selesai' ? '#0369a1' : warn==='kritis' ? '#dc2626' : warn==='hampir' ? '#f59e0b' : '#10b981'
   return (
     <div style={{background:'var(--c-border)',borderRadius:9999,height:4,marginTop:3,overflow:'hidden'}}>
@@ -514,11 +518,11 @@ const JENIS_OPTS = [
 ]
 const JENIS_LABEL = { alamat: 'Alamat', tujuan: 'Tujuan', lokasi_bongkar: 'Lokasi Bongkar' }
 
-function LokasiManager({ customerId, canCreate, canEdit }) {
+function LokasiManager({ customerId, canCreate, canEdit }: { customerId: any; canCreate?: boolean; canEdit?: boolean }) {
   const confirmDialog         = useConfirm()
-  const [rows,    setRows]    = useState([])
+  const [rows,    setRows]    = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [form,    setForm]    = useState(null)   // null=tutup, {}=tambah, {...}=edit
+  const [form,    setForm]    = useState<Rec | null>(null)   // null=tutup, {}=tambah, {...}=edit
   const [saving,  setSaving]  = useState(false)
 
   const load = () => {
@@ -531,6 +535,7 @@ function LokasiManager({ customerId, canCreate, canEdit }) {
   useEffect(() => { load() }, [customerId])
 
   const handleSave = async () => {
+    if (!form) return
     if (!form.label || !form.nilai || !form.jenis)
       return toast.error('Jenis, Label, dan Nilai wajib diisi')
     setSaving(true)
@@ -546,7 +551,7 @@ function LokasiManager({ customerId, canCreate, canEdit }) {
     finally { setSaving(false) }
   }
 
-  const handleDelete = async (loc) => {
+  const handleDelete = async (loc: any) => {
     if (!await confirmDialog({
       title: 'Hapus Lokasi',
       message: `Hapus "${loc.label}"?`,
@@ -558,7 +563,7 @@ function LokasiManager({ customerId, canCreate, canEdit }) {
     } catch {}
   }
 
-  const byJenis = jenis => rows.filter(r => r.jenis === jenis)
+  const byJenis = (jenis: string) => rows.filter(r => r.jenis === jenis)
 
   return (
     <div className="mt-4">
@@ -661,11 +666,11 @@ function LokasiManager({ customerId, canCreate, canEdit }) {
 }
 
 
-function RekapPO({ customerId, canCreate, canEdit }) {
+function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreate?: boolean; canEdit?: boolean }) {
   const confirmDialog         = useConfirm()
-  const [rows,    setRows]    = useState([])
+  const [rows,    setRows]    = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [formPO,  setFormPO]  = useState(null)  // null=tutup, {}=tambah baru, {id,...}=edit
+  const [formPO,  setFormPO]  = useState<Rec | null>(null)  // null=tutup, {}=tambah baru, {id,...}=edit
 
   const load = () => {
     setLoading(true)
@@ -676,7 +681,7 @@ function RekapPO({ customerId, canCreate, canEdit }) {
   }
   useEffect(() => { load() }, [customerId])
 
-  const handleDelete = async (po) => {
+  const handleDelete = async (po: any) => {
     if (!await confirmDialog({
       title: 'Hapus PO/Kontrak',
       message: `Hapus "${po.no_po_kontrak}"?`,
@@ -881,12 +886,12 @@ function RekapPO({ customerId, canCreate, canEdit }) {
 export default function CustomerPage() {
   const { hasRole }               = useAuth()
   const confirmDialog             = useConfirm()
-  const [rows,     setRows]       = useState([])
+  const [rows,     setRows]       = useState<Rec[]>([])
   const [loading,  setLoading]    = useState(true)
-  const [modal,    setModal]      = useState(null)
+  const [modal,    setModal]      = useState<Rec | 'tambah' | null>(null)
   const [inputQ,       setInputQ]     = useState('')
   const [search,       setSearch]     = useState('')
-  const [expanded,     setExpanded]   = useState(null)
+  const [expanded,     setExpanded]   = useState<number | null>(null)
   const [showNonaktif, setShowNonaktif] = useState(false)
 
   const load = (q='', nonaktif=showNonaktif) => {
@@ -925,14 +930,14 @@ export default function CustomerPage() {
     }
   }, [rows, params])
 
-  const handleSave = async (form) => {
+  const handleSave = async (form: any) => {
     if (form.id) await api.put(`/customer/${form.id}`, form)
     else         await api.post('/customer', form)
     setModal(null)
     load(search)
   }
 
-  const handleDelete = async (r) => {
+  const handleDelete = async (r: any) => {
     if (!await confirmDialog({
       title: 'Hapus Customer',
       message: `Hapus customer "${r.nama_customer}"?`,
@@ -949,7 +954,7 @@ export default function CustomerPage() {
     } catch {}
   }
 
-  const applySearch = e => { e.preventDefault(); setSearch(inputQ); load(inputQ, showNonaktif) }
+  const applySearch = (e: FormEvent) => { e.preventDefault(); setSearch(inputQ); load(inputQ, showNonaktif) }
 
   usePitaHalaman([
     { label: 'Data',
@@ -981,18 +986,18 @@ export default function CustomerPage() {
   const kolom = [
     { kunci: 'kode_customer', label: 'Kode', lebar: 90 },
     { kunci: 'nama_customer', label: 'Nama Customer', lebar: 240,
-      render: r => <b style={{ color: 'var(--c-text)' }}>{r.nama_customer}</b> },
+      render: (r: any) => <b style={{ color: 'var(--c-text)' }}>{r.nama_customer}</b> },
     { kunci: 'status', label: 'Status', lebar: 80,
-      render: r => r.status === 'Aktif'
+      render: (r: any) => r.status === 'Aktif'
         ? <span className="badge badge-teal">Aktif</span>
         : <span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
     { kunci: 'no_iui', label: 'No. IUI', lebar: 150 },
     { kunci: 'no_hp', label: 'No. HP', lebar: 120 },
     { kunci: 'email', label: 'Email', lebar: 180 },
-    { kunci: 'kota', label: 'Kota', lebar: 160, nilai: r => [r.kota, r.provinsi].filter(Boolean).join(', ') },
-    { kunci: 'nama_pic', label: 'PIC', lebar: 160, nilai: r => [r.nama_pic, r.jabatan_pic && `(${r.jabatan_pic})`].filter(Boolean).join(' ') },
+    { kunci: 'kota', label: 'Kota', lebar: 160, nilai: (r: any) => [r.kota, r.provinsi].filter(Boolean).join(', ') },
+    { kunci: 'nama_pic', label: 'PIC', lebar: 160, nilai: (r: any) => [r.nama_pic, r.jabatan_pic && `(${r.jabatan_pic})`].filter(Boolean).join(' ') },
     hasRole('superadmin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
-      render: r => (
+      render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={()=>setModal({...r})} className="ta-alat" title="Edit"><Edit2 size={12}/></button>
           <button onClick={()=>handleDelete(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
@@ -1010,7 +1015,7 @@ export default function CustomerPage() {
       ]} />
       {modal && (
         <CustomerForm
-          initial={modal === 'tambah' ? null : modal}
+          initial={modal === 'tambah' ? null : (modal as Rec)}
           onSave={handleSave}
           onClose={() => setModal(null)}
         />
@@ -1027,8 +1032,8 @@ export default function CustomerPage() {
         kolom={kolom} baris={rows} kunciBaris="id"
         memuat={loading} kosong="Belum ada data customer"
         tinggi={dibuka ? 240 : 'calc(100vh - 300px)'}
-        terpilih={new Set(expanded != null ? [expanded] : [])}
-        onPilih={s => setExpanded(s.size ? [...s][s.size - 1] : null)}
+        terpilih={new Set<number>(expanded != null ? [expanded] : [])}
+        onPilih={(s: Set<number>) => setExpanded(s.size ? [...s][s.size - 1] : null)}
         keteranganKaki={<span style={{ color: 'var(--c-text3)' }}>Pilih satu baris untuk melihat PO / kontrak & lokasi</span>}
       />
 

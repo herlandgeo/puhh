@@ -6,6 +6,7 @@ import { Plus, Trash2, RefreshCw, CheckCircle, Download, Upload, ChevronDown, Ch
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useConfirm } from '../../components/ConfirmModal'
+import type { Rec } from '../../types/data'
 // Editor WYSIWYG membawa tiptap + xlsx (~900 KB). Dimuat hanya saat tombol
 // Edit ditekan, supaya membuka halaman Master tidak menunggu berkas sebesar itu.
 const ExcelEditorModal = lazy(() => import('../../components/TemplateEditorModals.jsx')
@@ -13,7 +14,7 @@ const ExcelEditorModal = lazy(() => import('../../components/TemplateEditorModal
 const WordEditorModal  = lazy(() => import('../../components/TemplateEditorModals.jsx')
   .then(m => ({ default: m.WordEditorModal })))
 
-const JENIS_COLOR = {
+const JENIS_COLOR: Record<string, Rec> = {
   LMKB:  { bg:'#dcfce7', color:'#15803d' },
   BAP:   { bg:'#dbeafe', color:'#1d4ed8' },
   Rekap: { bg:'#fef9c3', color:'#854d0e' },
@@ -198,12 +199,12 @@ function PlaceholderCheatSheet() {
   const [open, setOpen] = useState(false)
   const [activeGroup, setActiveGroup] = useState('bap')
 
-  const handleCopy = async (text) => {
+  const handleCopy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); toast.success(`Disalin: ${text}`) }
     catch { toast.error('Gagal menyalin') }
   }
 
-  const group = PLACEHOLDER_GROUPS.find(g => g.id === activeGroup)
+  const group = PLACEHOLDER_GROUPS.find(g => g.id === activeGroup) || PLACEHOLDER_GROUPS[0]
 
   return (
     <div className="card overflow-hidden" style={{ borderLeft:'3px solid #0891b2' }}>
@@ -319,12 +320,12 @@ function PlaceholderCheatSheet() {
 
 // ── Alias Manager - user define custom variable names ────────────────
 function AliasManager() {
-  const [aliases, setAliases] = useState({})   // { alias_name: source }
+  const [aliases, setAliases] = useState<Rec>({})   // { alias_name: source }
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
   const [newName, setNewName] = useState('')
   const [newSrc,  setNewSrc]  = useState('')
-  const [preview, setPreview] = useState(null)
+  const [preview, setPreview] = useState<Rec | null>(null)
   const [checking, setChecking] = useState(false)
 
   const load = async () => {
@@ -334,7 +335,7 @@ function AliasManager() {
   }
   useEffect(() => { load() }, [])
 
-  const save = async (updated) => {
+  const save = async (updated: any) => {
     setSaving(true)
     try {
       await api.put('/template/aliases', updated)
@@ -356,7 +357,7 @@ function AliasManager() {
     setNewName(''); setNewSrc('')
   }
 
-  const handleDelete = (name) => {
+  const handleDelete = (name: string) => {
     const upd = { ...aliases }
     delete upd[name]
     save(upd)
@@ -373,7 +374,7 @@ function AliasManager() {
     } finally { setChecking(false) }
   }
 
-  const handleCopy = (name) => {
+  const handleCopy = (name: string) => {
     const tag = `{{ ${name} }}`
     navigator.clipboard.writeText(tag).then(() => toast.success(`Disalin: ${tag}`))
   }
@@ -467,19 +468,19 @@ function AliasManager() {
 // ── Variable Builder - generic semua variabel + tombol Cek data ─────
 // Vars yang punya _n raw variant (boleh dipakai di Expression Mode)
 const MATH_PREFIXES = ['batang_', 'volume_', 'total_batang', 'total_volume']
-const isMathable = (name) => MATH_PREFIXES.some(p => name.startsWith(p)) && !name.endsWith('_terbilang')
-const toMathName = (name) => {
+const isMathable = (name: string) => MATH_PREFIXES.some(p => name.startsWith(p)) && !name.endsWith('_terbilang')
+const toMathName = (name: string) => {
   // strip _4d / _angka suffixes → tambah _n
   let n = name.replace(/_4d$/, '').replace(/_angka$/, '')
   return n.endsWith('_n') ? n : n + '_n'
 }
 function CustomVarBuilder() {
-  const [meta,    setMeta]    = useState(null)        // { kategori, variables }
+  const [meta,    setMeta]    = useState<Rec | null>(null)        // { kategori, variables }
   const [kategori, setKategori] = useState('')
   const [varName, setVarName] = useState('')
   const [search,  setSearch]  = useState('')
   const [noBa,    setNoBa]    = useState('')
-  const [preview, setPreview] = useState(null)        // { values, no_ba, ... }
+  const [preview, setPreview] = useState<Rec | null>(null)        // { values, no_ba, ... }
   const [checking, setChecking] = useState(false)
   // Expression mode
   const [exprMode, setExprMode] = useState(false)
@@ -501,11 +502,11 @@ function CustomVarBuilder() {
   // Filter berdasarkan search di kategori aktif
   const varsInKat = meta.variables[kategori] || []
   const filtered  = search
-    ? varsInKat.filter(v => v.name.toLowerCase().includes(search.toLowerCase())
+    ? varsInKat.filter((v: any) => v.name.toLowerCase().includes(search.toLowerCase())
                           || v.desc.toLowerCase().includes(search.toLowerCase()))
     : varsInKat
 
-  const selectedVar = varsInKat.find(v => v.name === varName) || filtered[0]
+  const selectedVar = varsInKat.find((v: any) => v.name === varName) || filtered[0]
 
   // Tag: mode normal pakai tag standar, mode ekspresi rakit dari A op B
   const tag = exprMode
@@ -514,7 +515,7 @@ function CustomVarBuilder() {
 
   // Semua var math-able untuk dropdown ekspresi
   const allMathVars = meta
-    ? Object.values(meta.variables).flat().filter(v => isMathable(v.name))
+    ? (Object.values(meta.variables).flat() as Rec[]).filter(v => isMathable(v.name))
     : []
 
   const handleCopy = async () => {
@@ -580,7 +581,7 @@ function CustomVarBuilder() {
               <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Kategori</label>
               <select value={kategori} onChange={e => { setKategori(e.target.value); setVarName(''); setSearch('') }}
                 className="input text-xs w-full">
-                {meta.kategori.map(k => <option key={k} value={k}>{k} ({meta.variables[k].length})</option>)}
+                {meta.kategori.map((k: string) => <option key={k} value={k}>{k} ({meta.variables[k].length})</option>)}
               </select>
             </div>
             <div>
@@ -595,7 +596,7 @@ function CustomVarBuilder() {
             <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Pilih Variabel ({filtered.length} hasil)</label>
             <select value={varName} onChange={e => setVarName(e.target.value)} size={6}
               className="input text-xs w-full font-mono">
-              {filtered.map(v => (
+              {filtered.map((v: any) => (
                 <option key={v.name} value={v.name}>
                   {v.tag}  -  {v.desc}
                 </option>
@@ -703,7 +704,7 @@ function CustomVarBuilder() {
               ))}
             </div>
             <div className="grid grid-cols-2 gap-1">
-              {meta.loops[0].fields.map(f => (
+              {meta.loops[0].fields.map((f: Rec) => (
                 <button key={f.tag} onClick={() => navigator.clipboard.writeText(f.tag).then(() => toast.success(`Disalin: ${f.tag}`))}
                   className="flex items-center gap-2 p-1.5 rounded text-left"
                   style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
@@ -721,13 +722,13 @@ function CustomVarBuilder() {
 }
 export function TabTemplateFiles() {
   const confirmDialog = useConfirm()
-  const [files, setFiles]           = useState([])
+  const [files, setFiles]           = useState<Rec[]>([])
   const [loading, setLoading]       = useState(true)
-  const [uploading, setUploading]   = useState(null)
-  const [generating, setGenerating] = useState(null)
+  const [uploading, setUploading]   = useState<Rec | null>(null)
+  const [generating, setGenerating] = useState<string | null>(null)
   const [filter, setFilter]         = useState('Semua')
-  const [editModal, setEditModal]   = useState(null)  // file object being edited
-  const fileRefs = useRef({})
+  const [editModal, setEditModal]   = useState<Rec | null>(null)  // file object being edited
+  const fileRefs = useRef<Record<string, HTMLInputElement | null>>({})
 
   const load = async () => {
     setLoading(true)
@@ -737,7 +738,7 @@ export function TabTemplateFiles() {
   useEffect(() => { load() }, [])
 
   // Buka editor; auto-generate file default dulu jika belum ada
-  const handleEditWithGenerate = async (f) => {
+  const handleEditWithGenerate = async (f: any) => {
     if (!f.ada && f.generator) {
       setGenerating(f.key)
       try {
@@ -745,7 +746,7 @@ export function TabTemplateFiles() {
         await api.post(`/template/files/${encoded}/generate`, { overwrite: false }, { silent: true })
         const { data: updated } = await api.get('/template/files')
         setFiles(updated)
-        const updatedFile = updated.find(x => x.key === f.key) || f
+        const updatedFile = updated.find((x: Rec) => x.key === f.key) || f
         setEditModal({ ...updatedFile, ada: true })
       } catch {
         setEditModal(f)
@@ -776,7 +777,7 @@ export function TabTemplateFiles() {
     else toast.error('Gagal generate template default')
   }
 
-  const handleDownload = async (f) => {
+  const handleDownload = async (f: any) => {
     try {
       const encoded = f.key.replace('/', '__')
       const res = await api.get(`/template/files/${encoded}/download`, { responseType:'blob' })
@@ -787,7 +788,7 @@ export function TabTemplateFiles() {
     } catch {}
   }
 
-  const handleUpload = async (f, file) => {
+  const handleUpload = async (f: any, file: any) => {
     if (!file) return
     const ext = file.name.split('.').pop().toLowerCase()
     const expected = f.nama_file.split('.').pop().toLowerCase()
@@ -805,14 +806,14 @@ export function TabTemplateFiles() {
     } catch {} finally { setUploading(null) }
   }
 
-  const fmtDate = (ts) => {
+  const fmtDate = (ts: any) => {
     if (!ts) return '-'
     return new Date(ts * 1000).toLocaleString('id-ID', {
       day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'
     })
   }
 
-  const handleConvertMarkers = async (f) => {
+  const handleConvertMarkers = async (f: any) => {
     if (!(await confirmDialog({
       title: 'Konversi Marker?',
       message: `Sistem akan ubah marker [NOMOR_BA], [PEMBELI], [B_NO], dll di file '${f.label}' menjadi Jinja2 placeholder.\n\nLanjutkan?`,
@@ -829,7 +830,7 @@ export function TabTemplateFiles() {
     }
   }
 
-  const handleGenerate = async (f, overwrite = false) => {
+  const handleGenerate = async (f: any, overwrite = false) => {
     if (overwrite && !(await confirmDialog({
       title: 'Timpa Template?',
       message: `Template '${f.label}' sudah ada.\nTimpa dengan template dasar baru? Perubahan kustom Anda akan hilang.`,
@@ -991,9 +992,9 @@ export function TabTemplateFiles() {
                               </button>
                             )}
                           </div>
-                          <input ref={el => fileRefs.current[f.key] = el} type="file"
+                          <input ref={el => { fileRefs.current[f.key] = el }} type="file"
                             accept={`.${f.tipe}`} className="hidden"
-                            onChange={e => { handleUpload(f, e.target.files[0]); e.target.value='' }}
+                            onChange={e => { handleUpload(f, e.target.files?.[0]); e.target.value='' }}
                           />
                           <button onClick={() => fileRefs.current[f.key]?.click()}
                             disabled={uploading === f.key}
@@ -1053,9 +1054,9 @@ export function TabTemplateFiles() {
                                 : <PenLine size={11}/>}
                               {f.ada ? 'Edit' : 'Edit (Generate Default)'}
                             </button>
-                            <input ref={el => fileRefs.current[f.key] = el} type="file"
+                            <input ref={el => { fileRefs.current[f.key] = el }} type="file"
                               accept={`.${f.tipe}`} className="hidden"
-                              onChange={e => { handleUpload(f, e.target.files[0]); e.target.value='' }}
+                              onChange={e => { handleUpload(f, e.target.files?.[0]); e.target.value='' }}
                             />
                             <button onClick={() => fileRefs.current[f.key]?.click()}
                               disabled={uploading === f.key}

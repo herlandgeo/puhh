@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import {
   Search, Download, RefreshCw, Trash2, CheckCircle2, XCircle,
   ChevronLeft, ChevronRight, Upload, X, Plus, Scissors, AlertCircle,
@@ -17,8 +17,9 @@ import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
-function BadgeStatus({ val }) {
-  const map = {
+import type { Rec } from '../types/data'
+function BadgeStatus({ val }: { val: string }) {
+  const map: Record<string, Rec> = {
     AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac' },
     TERJUAL: { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd' },
     VOID:    { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5' },
@@ -30,20 +31,20 @@ function BadgeStatus({ val }) {
 // ══════════════════════════════════════════════════════════
 // MODAL INPUT MANUAL BUCKING
 // ══════════════════════════════════════════════════════════
-function ModalBucking({ onClose, onSuccess }) {
+function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
   const [idInduk, setIdInduk]   = useState('')
-  const [batang,  setBatang]    = useState(null)
+  const [batang,  setBatang]    = useState<Rec | null>(null)
   const [loading, setLoading]   = useState(false)
   const [saving,  setSaving]    = useState(false)
   const [error,   setError]     = useState('')
-  const [result,  setResult]    = useState(null)
+  const [result,  setResult]    = useState<Rec | null>(null)
   const [tglBucking, setTglBucking] = useState(new Date().toISOString().slice(0,10))
   const [potongan, setPotongan] = useState([
     { panjang_m:'', diameter_pangkal_cm:'', diameter_ujung_cm:'', diameter_rata_cm:'', volume_m3:'', keterangan:'' },
     { panjang_m:'', diameter_pangkal_cm:'', diameter_ujung_cm:'', diameter_rata_cm:'', volume_m3:'', keterangan:'' },
   ])
 
-  const cariInput = useRef()
+  const cariInput = useRef<HTMLInputElement>(null)
 
   const cariBatang = async () => {
     if (!idInduk.trim()) return
@@ -56,7 +57,7 @@ function ModalBucking({ onClose, onSuccess }) {
     } finally { setLoading(false) }
   }
 
-  const updatePotongan = (i, field, val) => {
+  const updatePotongan = (i: number, field: string, val: any) => {
     const arr = [...potongan]
     arr[i] = { ...arr[i], [field]: val }
     // Auto D.rata = (pangkal + ujung) / 2 jika keduanya terisi
@@ -82,7 +83,7 @@ function ModalBucking({ onClose, onSuccess }) {
     { panjang_m:'', diameter_pangkal_cm:'', diameter_ujung_cm:'', diameter_rata_cm:'', volume_m3:'', keterangan:'' }
   ])
 
-  const hapusPotongan = (i) => { if (potongan.length > 2) setPotongan(potongan.filter((_,idx)=>idx!==i)) }
+  const hapusPotongan = (i: number) => { if (potongan.length > 2) setPotongan(potongan.filter((_,idx)=>idx!==i)) }
 
   const totalVolPot = potongan.reduce((a,p) => a + (parseFloat(p.volume_m3)||0), 0)
   const volInduk    = parseFloat(batang?.batang?.volume_m3 || 0)
@@ -171,7 +172,7 @@ function ModalBucking({ onClose, onSuccess }) {
                 </div>
                 {batang.potongan.length > 0 && (
                   <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>
-                    Potongan existing: {batang.potongan.map(p => p.id_potongan).join(', ')}
+                    Potongan existing: {batang.potongan.map((p: Rec) => p.id_potongan).join(', ')}
                   </div>
                 )}
               </div>
@@ -229,7 +230,7 @@ function ModalBucking({ onClose, onSuccess }) {
                         <div key={field}>
                           <label className="label text-xs">{label}</label>
                           <input className="input text-sm" type={type} step="0.01"
-                            value={p[field]} placeholder={field==='volume_m3'?'Auto':''}
+                            value={(p as Rec)[field]} placeholder={field==='volume_m3'?'Auto':''}
                             onChange={e => updatePotongan(i, field, e.target.value)}/>
                         </div>
                       ))}
@@ -277,11 +278,11 @@ function ModalBucking({ onClose, onSuccess }) {
 // ══════════════════════════════════════════════════════════
 // MODAL UPLOAD EXCEL
 // ══════════════════════════════════════════════════════════
-function ModalUploadBucking({ onClose, onSuccess }) {
-  const [file,    setFile]    = useState(null)
+function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
-  const [result,  setResult]  = useState(null)
-  const inputRef = useRef()
+  const [result,  setResult]  = useState<Rec | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const doTemplate = async () => {
     const res = await api.get('/bucking/template', { responseType:'blob' })
@@ -347,7 +348,7 @@ function ModalUploadBucking({ onClose, onSuccess }) {
               className="rounded-xl border-2 border-dashed p-8 text-center cursor-pointer"
               style={{ borderColor: file?'var(--c-success)':'var(--c-border)', background: file?'var(--c-success-bg)':'var(--c-surface2)' }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden"
-                onChange={e => { setFile(e.target.files[0]); setResult(null) }}/>
+                onChange={e => { setFile(e.target.files?.[0] ?? null); setResult(null) }}/>
               {file ? (
                 <>
                   <CheckCircle2 size={36} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
@@ -387,7 +388,7 @@ function ModalUploadBucking({ onClose, onSuccess }) {
               )}
               {result.error_detail?.length > 0 && (
                 <div className="space-y-1 max-h-32 overflow-y-auto">
-                  {result.error_detail.map((e,i) => (
+                  {result.error_detail.map((e: Rec,i: number) => (
                     <div key={i} className="text-xs px-2 py-1.5 rounded"
                       style={{ background:'rgba(239,68,68,0.08)', color:'var(--c-danger)' }}>
                       <span className="font-bold">Baris {e.baris} [{e.id_induk}]:</span> {e.error}
@@ -425,7 +426,7 @@ function ModalUploadBucking({ onClose, onSuccess }) {
 // PANEL REKAPITULASI
 // ══════════════════════════════════════════════════════════
 function RekapBucking() {
-  const [rekap,   setRekap]   = useState(null)
+  const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState({ bulan:'', tgl_dari:'', tgl_sampai:'' })
 
@@ -447,7 +448,7 @@ function RekapBucking() {
   )
   if (!rekap) return null
 
-  const TblHeader = ({ title }) => (
+  const TblHeader = ({ title }: { title: ReactNode }) => (
     <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
       style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>
       {title}
@@ -506,18 +507,18 @@ function RekapBucking() {
                   <tr><td colSpan={6} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                 )
                 // Group by kelompok_jenis
-                const groups = {}
-                data.forEach(r => {
+                const groups: Rec = {}
+                data.forEach((r: Rec) => {
                   if (!groups[r.kelompok_jenis]) groups[r.kelompok_jenis] = []
                   groups[r.kelompok_jenis].push(r)
                 })
-                const rows = []
-                Object.entries(groups).forEach(([kel, items]) => {
-                  const totalBtg = items.reduce((a,r)=>a+Number(r.batang),0)
-                  const totalInduk = items.reduce((a,r)=>a+Number(r.volume_induk),0)
-                  const totalPot = items.reduce((a,r)=>a+Number(r.volume_potongan),0)
-                  const totalSelisih = items.reduce((a,r)=>a+Number(r.selisih),0)
-                  items.forEach((r, i) => {
+                const rows: ReactNode[] = []
+                Object.entries(groups as Record<string, Rec[]>).forEach(([kel, items]) => {
+                  const totalBtg = items.reduce((a: number,r: Rec)=>a+Number(r.batang),0)
+                  const totalInduk = items.reduce((a: number,r: Rec)=>a+Number(r.volume_induk),0)
+                  const totalPot = items.reduce((a: number,r: Rec)=>a+Number(r.volume_potongan),0)
+                  const totalSelisih = items.reduce((a: number,r: Rec)=>a+Number(r.selisih),0)
+                  items.forEach((r: Rec, i: number) => {
                     rows.push(
                       <tr key={`${kel}-${r.kel_diam}`}
                         style={{ borderTop: i===0 ? '2px solid var(--c-border)' : undefined }}>
@@ -554,7 +555,7 @@ function RekapBucking() {
                   )
                 })
                 // Grand total
-                const gt = data.reduce((a,r)=>({
+                const gt = data.reduce((a: Rec,r: Rec)=>({
                   batang: a.batang+Number(r.batang),
                   vol_induk: a.vol_induk+Number(r.volume_induk),
                   vol_pot: a.vol_pot+Number(r.volume_potongan),
@@ -596,7 +597,7 @@ function RekapBucking() {
             <tbody>
               {rekap.per_batang?.length === 0 ? (
                 <tr><td colSpan={9} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-              ) : rekap.per_batang?.map((r,i) => (
+              ) : rekap.per_batang?.map((r: Rec,i: number) => (
                 <tr key={i}>
                   <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_batang_induk}</td>
                   <td className="text-xs">{r.jenis||'-'}</td>
@@ -626,7 +627,7 @@ function RekapBucking() {
               <th className="num">Vol. Induk</th><th className="num">Vol. Potongan</th>
             </tr></thead>
             <tbody>
-              {rekap.per_blok?.map((r,i) => (
+              {rekap.per_blok?.map((r: Rec,i: number) => (
                 <tr key={i}>
                   <td className="font-mono text-xs">{(r.blok||'-')}</td>
                   <td className="num font-mono">{fmt(r.batang)}</td>
@@ -647,7 +648,7 @@ function RekapBucking() {
             <tbody>
               {rekap.per_bulan?.length === 0 ? (
                 <tr><td colSpan={4} className="text-center py-4" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-              ) : rekap.per_bulan?.map((r,i) => (
+              ) : rekap.per_bulan?.map((r: Rec,i: number) => (
                 <tr key={i}>
                   <td className="font-mono text-xs">{r.bulan}</td>
                   <td className="num font-mono">{fmt(r.batang)}</td>
@@ -667,18 +668,18 @@ function RekapBucking() {
 export default function BuckingPage({ embedded = false }) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
-  const [data,    setData]    = useState([])
+  const [data,    setData]    = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
   const [page,    setPage]    = useState(1)
   const [pagination, setPagination] = useState({ total:0, total_pages:1 })
-  const [stats,   setStats]   = useState(null)
+  const [stats,   setStats]   = useState<Rec | null>(null)
   const [filter,  setFilter]  = useState({ q:'', blok:'', status:'', tgl_dari:'', tgl_sampai:'' })
   const [inputQ,  setInputQ]  = useState('')
   const [showManual, setShowManual] = useState(false)
   const [showUpload, setShowUpload] = useState(false)
   const [tab,       setTab]       = useState('data')
   const [showHistory,  setShowHistory]  = useState(false)
-  const [historyRec,   setHistoryRec]   = useState(null)
+  const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
 
   const load = useCallback(async (p=1) => {
     setLoading(true)
@@ -698,7 +699,7 @@ export default function BuckingPage({ embedded = false }) {
 
   useEffect(() => { load(1); loadStats() }, [load])
 
-  const hapus = async (id, id_pot) => {
+  const hapus = async (id: string, id_pot: any) => {
     if (!await confirmDialog({ title: 'Hapus Potongan', message: `Hapus potongan ${id_pot}?`, confirmText: 'Ya, Hapus' })) return
     try {
       await api.delete(`/bucking/${id}`)
@@ -709,10 +710,10 @@ export default function BuckingPage({ embedded = false }) {
   const onRefresh = () => { load(1); loadStats() }
 
   // querystring dari filter aktif - dipakai tombol unduh maupun pratinjau
-  const qsFilter = (f) => new URLSearchParams(
-    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false))
+  const qsFilter = (f: any) => new URLSearchParams(
+    Object.entries(f || {}).filter(([, v]) => v !== '' && v != null && v !== false).map(([k, v]) => [k, String(v)]))
 
-  const keHal = (p) => { setPage(p); load(p) }
+  const keHal = (p: any) => { setPage(p); load(p) }
   const cari = () => { setFilter(f => ({ ...f, q: inputQ })); setPage(1) }
   const bersihkan = () => { setFilter({q:'',blok:'',status:'',tgl_dari:'',tgl_sampai:''}); setInputQ(''); setPage(1) }
 
@@ -772,7 +773,7 @@ export default function BuckingPage({ embedded = false }) {
 
   const kolom = [
     { kunci: 'id_potongan', label: 'ID Potongan', lebar: 110,
-      render: r => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_potongan}</span> },
+      render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_potongan}</span> },
     { kunci: 'id_batang_induk', label: 'Batang Induk', lebar: 100 },
     { kunci: 'id_barcode_potongan', label: 'ID Barcode', lebar: 200 },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
@@ -784,12 +785,12 @@ export default function BuckingPage({ embedded = false }) {
     { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 75, num: true, format: fmtD },
     { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 70, num: true, format: fmtD },
     { kunci: 'diameter_rata_cm', label: 'D.Rata (cm)', lebar: 85, num: true, format: fmtD },
-    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: r => Number(r.volume_m3) || 0,
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: (r: any) => Number(r.volume_m3) || 0,
       format: fmtV, jumlah: true, labelJumlah: 'Volume' },
-    { kunci: 'status', label: 'Status', lebar: 85, render: r => <BadgeStatus val={r.status}/> },
+    { kunci: 'status', label: 'Status', lebar: 85, render: (r: any) => <BadgeStatus val={r.status}/> },
     { kunci: 'keterangan', label: 'Ket.', lebar: 120 },
     { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
-      render: r => (
+      render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
           {hasRole('operator') && r.status !== 'TERJUAL' && (

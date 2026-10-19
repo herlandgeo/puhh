@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, type FormEvent, type DragEvent } from 'react'
 import {
   Upload, Download, Search, Trash2, RefreshCw, TreePine,
   BarChart2, CheckCircle2, XCircle, ChevronLeft, ChevronRight,
@@ -17,8 +17,9 @@ import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 // ── Format helpers ───────────────────────────────────────
 import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 // ── Badges ───────────────────────────────────────────────
-const KEL_DIAM_C = {
+const KEL_DIAM_C: Record<string, Rec> = {
   '10-19 cm': {bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'},
   '20-29 cm': {bg:'#fefce8',tx:'#854d0e',bd:'#fde047'},
   '30-39 cm': {bg:'#eff6ff',tx:'#1d4ed8',bd:'#93c5fd'},
@@ -26,14 +27,14 @@ const KEL_DIAM_C = {
   '50-59 cm': {bg:'#fff7ed',tx:'#c2410c',bd:'#fdba74'},
   '60 cm Up': {bg:'#fdf4ff',tx:'#7e22ce',bd:'#d8b4fe'},
 }
-const BadgeDiam = ({v}) => {
+const BadgeDiam = ({v}: { v: any }) => {
   const c = KEL_DIAM_C[v]||{bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'}
   return <span className="badge text-xs" style={{background:c.bg,color:c.tx,border:`1px solid ${c.bd}`}}>{v||'-'}</span>
 }
-const BadgeJenis = ({v}) => v==='Meranti'
+const BadgeJenis = ({v}: { v: any }) => v==='Meranti'
   ? <span className="badge badge-teal text-xs">{v}</span>
   : <span className="badge badge-blue text-xs">{v}</span>
-const BadgeSortimen = ({v}) => {
+const BadgeSortimen = ({v}: { v: any }) => {
   const c = v==='KB'?{bg:'#f0fdf4',tx:'#166534'}:v==='KBK'?{bg:'#fef9c3',tx:'#92400e'}:v==='KBS'?{bg:'#ecfdf5',tx:'#065f46'}:{bg:'#f1f5f9',tx:'#475569'}
   return <span className="badge text-xs" style={{background:c.bg,color:c.tx}}>{v||'-'}</span>
 }
@@ -41,21 +42,21 @@ const BadgeSortimen = ({v}) => {
 // ══════════════════════════════════════════════════════════
 // UPLOAD MODAL - tampilan baru
 // ══════════════════════════════════════════════════════════
-function UploadModal({ onClose, onSuccess }) {
+function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
   const [dragging, setDragging] = useState(false)
-  const [file,     setFile]     = useState(null)
+  const [file,     setFile]     = useState<File | null>(null)
   const [loading,  setLoading]  = useState(false)
-  const [result,   setResult]   = useState(null)
-  const inputRef = useRef()
+  const [result,   setResult]   = useState<Rec | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const handleFile = f => {
+  const handleFile = (f: any) => {
     if (!f) return
     if (!f.name.toLowerCase().match(/\.(xlsx|xls|csv)$/)) {
       toast.error('File harus .xlsx, .xls, atau .csv'); return
     }
     setFile(f); setResult(null)
   }
-  const handleDrop = e => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files[0]) }
+  const handleDrop = (e: DragEvent) => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files?.[0]) }
 
   const doTemplate = async () => {
     try {
@@ -157,7 +158,7 @@ function UploadModal({ onClose, onSuccess }) {
                 transform: dragging?'scale(1.01)':'scale(1)',
               }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
-                onChange={e=>handleFile(e.target.files[0])}/>
+                onChange={e=>handleFile(e.target.files?.[0])}/>
               {file ? (
                 <div className="space-y-1">
                   <CheckCircle2 size={32} className="mx-auto" style={{color:'var(--c-success)'}}/>
@@ -213,7 +214,7 @@ function UploadModal({ onClose, onSuccess }) {
                   <div className="text-xs font-bold" style={{color:'var(--c-danger)'}}>
                     {result.error || `${result.detail_error.length} data bermasalah:`}
                   </div>
-                  {result.detail_error.map((e,i)=>(
+                  {result.detail_error.map((e: Rec,i: number)=>(
                     <div key={i} className="flex items-start gap-2 text-xs px-3 py-2 rounded-lg"
                       style={{background:'#fef2f2',color:'#991b1b'}}>
                       <XCircle size={12} className="flex-shrink-0 mt-0.5"/>
@@ -272,9 +273,9 @@ function UploadModal({ onClose, onSuccess }) {
 // ══════════════════════════════════════════════════════════
 // HAPUS BLOK MODAL - tampilan baru
 // ══════════════════════════════════════════════════════════
-function HapusBlokModal({ onClose, onSuccess }) {
-  const [blokList, setBlokList] = useState([])
-  const [selected, setSelected] = useState(null) // object blok terpilih
+function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  const [blokList, setBlokList] = useState<Rec[]>([])
+  const [selected, setSelected] = useState<Rec | null>(null) // object blok terpilih
   const [konfirm,  setKonfirm]  = useState(false)
   const [loading,  setLoading]  = useState(false)
   const [loadList, setLoadList] = useState(true)
@@ -286,7 +287,7 @@ function HapusBlokModal({ onClose, onSuccess }) {
       .finally(()=>setLoadList(false))
   }, [])
 
-  const handleSelect = (blok) => {
+  const handleSelect = (blok: any) => {
     setSelected(blok === selected ? null : blok)
     setKonfirm(false)
   }
@@ -440,8 +441,8 @@ function HapusBlokModal({ onClose, onSuccess }) {
 // ══════════════════════════════════════════════════════════
 // REKAP PANEL
 // ══════════════════════════════════════════════════════════
-function RekapPanel({ blokFilter }) {
-  const [rekap,   setRekap]   = useState(null)
+function RekapPanel({ blokFilter }: { blokFilter: string }) {
+  const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -459,7 +460,7 @@ function RekapPanel({ blokFilter }) {
   if (!rekap) return null
 
   const s    = rekap.summary
-  const RENT = {'10-19 cm':'10-19','20-29 cm':'20-29','30-39 cm':'30-39','40-49 cm':'40-49','50-59 cm':'50-59','60 cm Up':'≥60'}
+  const RENT: Record<string, string> = {'10-19 cm':'10-19','20-29 cm':'20-29','30-39 cm':'30-39','40-49 cm':'40-49','50-59 cm':'50-59','60 cm Up':'≥60'}
 
   return (
     <div className="space-y-4">
@@ -524,7 +525,7 @@ function RekapPanel({ blokFilter }) {
                 </tr>
               </thead>
               <tbody>
-                {rekap.per_blok_summary.map((r,i)=>(
+                {rekap.per_blok_summary.map((r: Rec,i: number)=>(
                   <tr key={i}>
                     <td className="font-mono text-xs font-bold" style={{color:'var(--c-accent)'}}>{r.kode_blok}</td>
                     <td className="num font-mono">{fmtN(r.jumlah_petak)}</td>
@@ -542,18 +543,18 @@ function RekapPanel({ blokFilter }) {
                 ))}
                 {/* Total */}
                 {(() => {
-                  const tp = rekap.per_blok_summary.reduce((a,r)=>a+Number(r.pohon||0),0)
-                  const tv = rekap.per_blok_summary.reduce((a,r)=>a+Number(r.volume||0),0)
+                  const tp = rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.pohon||0),0)
+                  const tv = rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0)
                   return (
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
                       <td className="font-bold text-xs uppercase" style={{color:'var(--c-text2)'}}>TOTAL</td>
                       <td className="num">-</td>
                       <td className="num font-mono font-bold">{fmtN(tp)}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a,r)=>a+Number(r.meranti_pohon||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a,r)=>a+Number(r.rc_pohon||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a,r)=>a+Number(r.kbk||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a,r)=>a+Number(r.kbs||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a,r)=>a+Number(r.kb||0),0))}</td>
+                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.meranti_pohon||0),0))}</td>
+                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.rc_pohon||0),0))}</td>
+                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.kbk||0),0))}</td>
+                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.kbs||0),0))}</td>
+                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.kb||0),0))}</td>
                       <td className="num">
                         <div className="font-bold font-mono text-base" style={{color:'var(--c-accent)'}}>{fmtV(tv)}</div>
                         <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
@@ -579,7 +580,7 @@ function RekapPanel({ blokFilter }) {
             <tbody>
               {rekap.per_kelompok.length===0
                 ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
-                : rekap.per_kelompok.map(r=>(
+                : rekap.per_kelompok.map((r: Rec)=>(
                   <tr key={r.kelompok_jenis}>
                     <td><BadgeJenis v={r.kelompok_jenis}/></td>
                     <td className="num font-mono font-bold">{fmtN(r.pohon)}</td>
@@ -603,13 +604,13 @@ function RekapPanel({ blokFilter }) {
               {rekap.per_sortimen.length===0
                 ? <tr><td colSpan={4} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
                 : (() => {
-                    const grouped = {}
-                    rekap.per_sortimen.forEach(r=>{
+                    const grouped: Rec = {}
+                    rekap.per_sortimen.forEach((r: Rec)=>{
                       if(!grouped[r.sortimen])grouped[r.sortimen]={rows:[]}
                       grouped[r.sortimen].rows.push(r)
                     })
                     return Object.entries(grouped).flatMap(([sort,g])=>
-                      g.rows.map((r,i)=>(
+                      g.rows.map((r: Rec,i: number)=>(
                         <tr key={sort+r.kelompok_jenis}>
                           {i===0&&<td rowSpan={g.rows.length} className="align-top"><BadgeSortimen v={sort}/></td>}
                           <td><BadgeJenis v={r.kelompok_jenis}/></td>
@@ -634,7 +635,7 @@ function RekapPanel({ blokFilter }) {
               <tbody>
                 {rekap.per_jenis.length===0
                   ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
-                  : rekap.per_jenis.map((r,i)=>(
+                  : rekap.per_jenis.map((r: Rec,i: number)=>(
                     <tr key={i}>
                       <td>
                         <div className="font-medium text-xs">{r.jenis}</div>
@@ -670,15 +671,15 @@ function RekapPanel({ blokFilter }) {
               {rekap.per_kel_diam.length === 0
                 ? <tr><td colSpan={6} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
                 : (() => {
-                    const totalVol = rekap.per_kel_diam.reduce((a,r)=>a+Number(r.volume),0)
-                    const grouped  = {}
-                    rekap.per_kel_diam.forEach(r=>{
+                    const totalVol = rekap.per_kel_diam.reduce((a: number,r: Rec)=>a+Number(r.volume),0)
+                    const grouped: Record<string, Rec[]> = {}
+                    rekap.per_kel_diam.forEach((r: Rec)=>{
                       if(!grouped[r.kelompok_diameter])grouped[r.kelompok_diameter]=[]
                       grouped[r.kelompok_diameter].push(r)
                     })
                     return [
                       ...Object.entries(grouped).flatMap(([kd,rows])=>
-                        rows.map((r,i)=>(
+                        rows.map((r: Rec,i: number)=>(
                           <tr key={kd+r.kelompok_jenis}>
                             {i===0&&<td rowSpan={rows.length} className="align-top font-bold"><BadgeDiam v={kd}/></td>}
                             {i===0&&<td rowSpan={rows.length} className="align-top text-xs font-mono" style={{color:'var(--c-text2)'}}>{RENT[kd]}</td>}
@@ -696,10 +697,10 @@ function RekapPanel({ blokFilter }) {
                       // Total row
                       <tr key="total" style={{background:'var(--c-surface2)',fontWeight:700}}>
                         <td colSpan={3} className="text-xs uppercase font-bold" style={{color:'var(--c-text2)'}}>TOTAL</td>
-                        <td className="num font-mono font-bold">{fmtN(rekap.per_kel_diam.reduce((a,r)=>a+Number(r.pohon),0))}</td>
+                        <td className="num font-mono font-bold">{fmtN(rekap.per_kel_diam.reduce((a: number,r: Rec)=>a+Number(r.pohon),0))}</td>
                         <td className="num">
                           <div className="font-bold font-mono" style={{color:'var(--c-accent)'}}>
-                            {fmtV(rekap.per_kel_diam.reduce((a,r)=>a+Number(r.volume),0))}
+                            {fmtV(rekap.per_kel_diam.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}
                           </div>
                         </td>
                         <td className="num font-mono">100%</td>
@@ -724,7 +725,7 @@ export default function LHCPage() {
   const { hasRole }                       = useAuth()
   const confirmDialog                     = useConfirm()
   const [tab, setTab]                     = useState('data')
-  const [data, setData]                   = useState([])
+  const [data, setData]                   = useState<Rec[]>([])
   const [loading, setLoading]             = useState(true)
   const [total, setTotal]                 = useState(0)
   const [page, setPage]                   = useState(1)
@@ -735,7 +736,7 @@ export default function LHCPage() {
   const [filters, setFilters]             = useState({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',per_page:50})
   const [inputQ, setInputQ]               = useState('')
 
-  const showToast = msg => { setToast(msg); setTimeout(()=>setToast(''),4000) }
+  const showToast = (msg: string) => { setToast(msg); setTimeout(()=>setToast(''),4000) }
 
   const fetchData = useCallback(async (pg=page) => {
     setLoading(true)
@@ -747,10 +748,10 @@ export default function LHCPage() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  const applySearch = e => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
+  const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
   const resetFilter = () => { setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',per_page:50}); setInputQ(''); setPage(1) }
 
-  const doDelete = async id => {
+  const doDelete = async (id: string) => {
     if (!await confirmDialog({ title: 'Hapus Data Pohon', message: 'Hapus data pohon ini?', confirmText: 'Ya, Hapus' })) return
     try { await api.delete(`/lhc/${id}`); fetchData() }
     catch {}
@@ -815,18 +816,18 @@ export default function LHCPage() {
     { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
     { kunci: 'no_pohon', label: 'No Pohon', lebar: 75, num: true },
     { kunci: 'jenis', label: 'Jenis', lebar: 140 },
-    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 90, render: r => <BadgeJenis v={r.kelompok_jenis}/> },
+    { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 90, render: (r: any) => <BadgeJenis v={r.kelompok_jenis}/> },
     { kunci: 'diameter_cm', label: 'Ø cm', lebar: 65, num: true, format: fmtD },
     { kunci: 'tinggi_m', label: 'T m', lebar: 60, num: true, format: fmtD },
-    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 100, num: true, nilai: r => Number(r.volume_m3) || 0,
+    { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 100, num: true, nilai: (r: any) => Number(r.volume_m3) || 0,
       format: fmtV, jumlah: true, labelJumlah: 'Volume' },
-    { kunci: 'kelompok_diameter', label: 'Kel. Diam', lebar: 90, render: r => <BadgeDiam v={r.kelompok_diameter}/> },
-    { kunci: 'sortimen', label: 'Sortimen', lebar: 80, render: r => <BadgeSortimen v={r.sortimen}/> },
-    { kunci: 'faktor_eksploitasi', label: 'FE', lebar: 60, num: true, nilai: r => r.faktor_eksploitasi || '0.700' },
+    { kunci: 'kelompok_diameter', label: 'Kel. Diam', lebar: 90, render: (r: any) => <BadgeDiam v={r.kelompok_diameter}/> },
+    { kunci: 'sortimen', label: 'Sortimen', lebar: 80, render: (r: any) => <BadgeSortimen v={r.sortimen}/> },
+    { kunci: 'faktor_eksploitasi', label: 'FE', lebar: 60, num: true, nilai: (r: any) => r.faktor_eksploitasi || '0.700' },
     { kunci: 'koord', label: 'Koordinat', lebar: 190,
-      nilai: r => (r.koordinat_x && r.koordinat_y ? `${fmtKoord(r.koordinat_x)}, ${fmtKoord(r.koordinat_y)}` : '') },
+      nilai: (r: any) => (r.koordinat_x && r.koordinat_y ? `${fmtKoord(r.koordinat_x)}, ${fmtKoord(r.koordinat_y)}` : '') },
     hasRole('operator') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, tengah: true, nilai: () => '',
-      render: r => (
+      render: (r: any) => (
         <button onClick={e=>{ e.stopPropagation(); doDelete(r.id) }} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}>
           <Trash2 size={12}/>
         </button>) },
@@ -853,7 +854,7 @@ export default function LHCPage() {
       {showHapusBlok && (
         <HapusBlokModal
           onClose={()=>setShowHapusBlok(false)}
-          onSuccess={msg=>{ showToast(msg); fetchData(1) }}
+          onSuccess={(msg: string)=>{ showToast(msg); fetchData(1) }}
         />
       )}
       {/* Toast */}

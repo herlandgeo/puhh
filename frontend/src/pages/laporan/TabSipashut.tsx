@@ -2,7 +2,7 @@
  * SIPASHUT - produksi & penjualan kayu bulat, termasuk sub-tab Realisasi/Luasan per Petak,
  * Pelaporan per Batang, dan Pemanenan (wajib pemerintah).
  */
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, type ReactNode } from 'react'
 import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
@@ -13,17 +13,18 @@ import { useConfirm } from '../../components/ConfirmModal'
 import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
 
+import type { Rec } from '../../types/data'
 const BULAN_NM_SP = ['','Januari','Februari','Maret','April','Mei','Juni',
                      'Juli','Agustus','September','Oktober','November','Desember']
 const KELAS_SP     = ['KBK','KBS','KB30','KB40','KB50','KB60']
-const JENIS_LBL_SP = { jumlah:'Jumlah', Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah' }
-function n0(v) { return Number(v || 0) }
+const JENIS_LBL_SP: Record<string, string> = { jumlah:'Jumlah', Meranti:'Meranti', RC:'Rimba Campuran', KI:'Kayu Indah' }
+function n0(v: any) { return Number(v || 0) }
 // Sipashut meniru formulir resmi: sel nol dibiarkan KOSONG, bukan '0'.
 // Varian ...z dipakai pada baris jumlah, di mana nol tetap harus terbaca.
-function fmtSB(v)  { const n = n0(v); return n === 0 ? '' : fmtInt(n) }
-function fmtSV(v)  { const n = n0(v); return n === 0 ? '' : fmtVol(n) }
-function fmtSBz(v) { return fmtInt(n0(v)) }
-function fmtSVz(v) { return fmtVol(n0(v)) }
+function fmtSB(v: any)  { const n = n0(v); return n === 0 ? '' : fmtInt(n) }
+function fmtSV(v: any)  { const n = n0(v); return n === 0 ? '' : fmtVol(n) }
+function fmtSBz(v: any) { return fmtInt(n0(v)) }
+function fmtSVz(v: any) { return fmtVol(n0(v)) }
 
 // ── Shared table header untuk SIPASHUT ─────────────────────────────────────────
 function SipashutTableHead() {
@@ -69,13 +70,13 @@ function SipashutTableHead() {
 }
 
 // ── Baris data per kategori (4 sub-baris: Jumlah + 3 jenis) ────────────────────
-function SipashutKatRows({ kat, isTotal }) {
-  const TIPE_BG = {
+function SipashutKatRows({ kat, isTotal }: { kat: Rec; isTotal?: boolean }) {
+  const TIPE_BG: Record<string, string> = {
     lhp:       '#dbeeff',
     penjualan: '#fff0f0',
     bucking:   '#fff8ed',
   }
-  const TIPE_BADGE = {
+  const TIPE_BADGE: Record<string, Rec> = {
     lhp:       { bg:'#1a6bb5', label:'LHP' },
     penjualan: { bg:'#b51a1a', label:'PENJ' },
     bucking:   { bg:'#b56a00', label:'BUCK' },
@@ -159,7 +160,7 @@ function SipashutKatRows({ kat, isTotal }) {
 }
 
 // ── Tabel satu bulan atau total ─────────────────────────────────────────────────
-function SipashutSection({ label, kategori, isTotal = false, labelStyle = {} }) {
+function SipashutSection({ label, kategori, isTotal = false, labelStyle = {} }: { label: ReactNode; kategori: Rec[]; isTotal?: boolean; labelStyle?: Rec }) {
   return (
     <div className="card overflow-hidden mb-3">
       <div className="px-4 py-2 text-sm font-bold flex items-center gap-2"
@@ -171,7 +172,7 @@ function SipashutSection({ label, kategori, isTotal = false, labelStyle = {} }) 
         <table className="w-full border-collapse text-xs" style={{minWidth:1000}}>
           <SipashutTableHead />
           <tbody>
-            {kategori.map((kat, ki) => (
+            {kategori.map((kat: Rec, ki: number) => (
               <SipashutKatRows key={ki} kat={kat} isTotal={isTotal} />
             ))}
           </tbody>
@@ -182,15 +183,15 @@ function SipashutSection({ label, kategori, isTotal = false, labelStyle = {} }) 
 }
 
 // ── Kartu ringkasan angka total per tipe ───────────────────────────────────────
-function SipashutGrandCards({ summary }) {
-  const META = {
+function SipashutGrandCards({ summary }: { summary: Rec }) {
+  const META: Record<string, Rec> = {
     lhp:       { judul: 'e-LHP (Produksi)',        warna: '#1a6bb5' },
     penjualan: { judul: 'Penjualan (SKSHHK)',      warna: '#b51a1a' },
     bucking:   { judul: 'Bucking (Selisih)',       warna: '#b56a00' },
   }
   return (
     <div className="grid gap-3 mb-3" style={{gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))'}}>
-      {summary.map(g => {
+      {summary.map((g: Rec) => {
         const j    = g.rows?.jumlah || {}
         const meta = META[g.tipe] || { judul: g.label, warna: '#444' }
         return (
@@ -262,7 +263,7 @@ const BLN_ABBR = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt'
 function RealisasiPerPetak() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
-  const [data, setData]   = useState(null)
+  const [data, setData]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
   const TAHUN_OPT = Array.from({length:7}, (_,i)=>now.getFullYear()-i)
 
@@ -275,7 +276,7 @@ function RealisasiPerPetak() {
 
 
   // Tiap bulan & tiap ringkasan tampil dua kolom: Btg lalu m3 (sama dgn Excel).
-  const Section = ({ title, sec, color }) => {
+  const Section = ({ title, sec, color }: { title: ReactNode; sec: Rec; color: string }) => {
     const grsKiri = { borderLeft: '2px solid var(--c-border)' }
     const thSub   = { fontSize: 9, fontWeight: 700, letterSpacing: '.02em' }
     const RINGKAS = [
@@ -285,7 +286,7 @@ function RealisasiPerPetak() {
     ]
     const NKOL = 2 + 12 * 2 + RINGKAS.length * 2
 
-    const selAngka = (btg, vol, bg, tebal) => (
+    const selAngka = (btg: any, vol: any, bg: any, tebal: any) => (
       <>
         <td className="num font-mono" style={{ ...grsKiri, background: bg,
                                                fontWeight: tebal ? 700 : 400 }}>
@@ -338,7 +339,7 @@ function RealisasiPerPetak() {
               {sec.rows.length===0 ? (
                 <tr><td colSpan={NKOL} className="text-center py-6"
                   style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
-              ) : sec.rows.map((p,i)=>(
+              ) : sec.rows.map((p: Rec,i: number)=>(
                 <tr key={i}>
                   <td className="text-xs" style={{ position:'sticky', left:0, zIndex:1,
                                                    background:'var(--c-surface)' }}>{p.kode_blok}</td>
@@ -386,7 +387,7 @@ function RealisasiPerPetak() {
       <div className="card p-4 flex flex-wrap items-end gap-3">
         <div>
           <label className="label">Tahun</label>
-          <select className="input" value={tahun} onChange={e=>setTahun(e.target.value)}>
+          <select className="input" value={tahun} onChange={e=>setTahun(Number(e.target.value))}>
             {TAHUN_OPT.map(y=><option key={y} value={y}>{y}</option>)}
           </select>
         </div>
@@ -428,10 +429,10 @@ function LuasanPerPetak() {
 
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
-  const [rows, setRows]   = useState([])
+  const [rows, setRows]   = useState<Rec[]>([])
   const [nMelebihi, setN] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [blokList, setBlokList] = useState([])
+  const [blokList, setBlokList] = useState<Rec[]>([])
 
   // form realisasi (rencana di-set di Master Data)
   const [fRl, setFRl] = useState({ kode_blok:'', petak:'', tanggal: today, luas_ha:'' })
@@ -558,20 +559,20 @@ function SipashutPelaporan() {
   const today = now.toISOString().slice(0, 10)
 
   const [teks, setTeks]       = useState('')
-  const [hasil, setHasil]     = useState(null)
+  const [hasil, setHasil]     = useState<Rec | null>(null)
   const [resolving, setResolving] = useState(false)
   const [tanggal, setTanggal] = useState(today)
   const [ket, setKet]         = useState('')
   const [saving, setSaving]   = useState(false)
 
-  const [list, setList]       = useState([])
+  const [list, setList]       = useState<Rec[]>([])
   const [totVol, setTotVol]   = useState(0)
   const [fq, setFq]           = useState('')
   const [loading, setLoading] = useState(false)
 
   const [tahun, setTahun]     = useState(now.getFullYear())
   const [bulan, setBulan]     = useState(now.getMonth() + 1)
-  const [rekap, setRekap]     = useState([])
+  const [rekap, setRekap]     = useState<Rec[]>([])
 
   const loadList = async () => {
     setLoading(true)
@@ -602,26 +603,26 @@ function SipashutPelaporan() {
     finally { setResolving(false) }
   }
 
-  const belum = (hasil || []).filter(r => r.found && r.status === 'belum')
+  const belum = (hasil || []).filter((r: Rec) => r.found && r.status === 'belum')
 
   const lapor = async () => {
     if (!belum.length) return toast.error('Tidak ada batang "belum" untuk dilaporkan')
     setSaving(true)
     try {
       const { data } = await api.post('/laporan/sipashut/lapor',
-        { ids: belum.map(r => r.id_kayu), tanggal_lapor: tanggal, keterangan: ket })
+        { ids: belum.map((r: Rec) => r.id_kayu), tanggal_lapor: tanggal, keterangan: ket })
       toast.success(`${data.tersimpan} batang ditandai sudah dilaporkan`)
       setTeks(''); setHasil(null); setKet(''); loadList(); loadRekap()
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
-  const batal = async (r) => {
-    if (!(await confirm({ title:'Batalkan Pelaporan', message:`Batalkan pelaporan batang ${r.id_kayu}?`, confirmText:'Ya', danger:true }))) return
+  const batal = async (r: any) => {
+    if (!(await confirm({ title:'Batalkan Pelaporan', message:`Batalkan pelaporan batang ${r.id_kayu}?`, confirmText:'Ya', variant: 'danger' }))) return
     try { await api.delete(`/laporan/sipashut/lapor/${encodeURIComponent(r.id_kayu)}`); loadList(); loadRekap() } catch {}
   }
 
-  const Badge = ({ s }) => s === 'sudah'
+  const Badge = ({ s }: { s: string }) => s === 'sudah'
     ? <span className="badge" style={{ background:'#dcfce7', color:'#15803d' }}>Sudah Dilaporkan</span>
     : s === 'belum'
       ? <span className="badge" style={{ background:'#fef3c7', color:'#b45309' }}>Belum Dilaporkan</span>
@@ -661,7 +662,7 @@ function SipashutPelaporan() {
                 <table className="tbl">
                   <thead><tr><th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th><th className="num">Vol (m³)</th><th>Status</th></tr></thead>
                   <tbody>
-                    {hasil.map((r, i) => (
+                    {hasil.map((r: Rec, i: number) => (
                       <tr key={i}>
                         <td className="font-mono text-xs">{r.id_kayu || r.input}</td>
                         <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
@@ -783,7 +784,7 @@ function TabSIPASHUTMain() {
   const now   = new Date()
   const [tahun,     setTahun]     = useState(now.getFullYear())
   const [bulan,     setBulan]     = useState(now.getMonth() + 1)
-  const [data,      setData]      = useState(null)
+  const [data,      setData]      = useState<Rec | null>(null)
   const [loading,   setLoading]   = useState(false)
 
   const load = async () => {
@@ -850,7 +851,7 @@ function TabSIPASHUTMain() {
           )}
 
           {/* Per-bulan sections */}
-          {(data.bulan || []).map(bul => (
+          {(data.bulan || []).map((bul: Rec) => (
             <SipashutSection
               key={bul.bulan}
               label={`${bul.label} ${data.tahun}`}
@@ -903,11 +904,11 @@ function TabPemanenan() {
                      'Juli','Agustus','September','Oktober','November','Desember']
   const [tahun,     setTahun]     = useState(now.getFullYear())
   const [bulan,     setBulan]     = useState(0)
-  const [data,      setData]      = useState(null)
+  const [data,      setData]      = useState<Rec | null>(null)
   const [loading,   setLoading]   = useState(false)
 
   const buildParams = () => {
-    const p = { tahun }
+    const p: Rec = { tahun }
     if (bulan) p.bulan = bulan
     return p
   }
@@ -922,10 +923,10 @@ function TabPemanenan() {
   }
 
 
-  const pct = v => v == null ? '-' : `${Number(v).toFixed(2)}%`
-  const fmtTglRange = (a, b) => {
+  const pct = (v: any) => v == null ? '-' : `${Number(v).toFixed(2)}%`
+  const fmtTglRange = (a: any, b: any) => {
     if (!a && !b) return '-'
-    const f = s => s ? s.split('-').reverse().join('-') : ''
+    const f = (s: any) => s ? s.split('-').reverse().join('-') : ''
     const fa = f(a), fb = f(b)
     return fa === fb ? fa : `${fa} s.d ${fb}`
   }
@@ -955,7 +956,7 @@ function TabPemanenan() {
         {hasRows && (
           <TombolPratinjau kelas="ml-auto"
             target={() => `/api/laporan/pemanenan/download?${new URLSearchParams(
-              Object.entries(buildParams()).filter(([, v]) => v !== '' && v != null))}`}/>
+              Object.entries(buildParams()).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]))}`}/>
         )}
       </div>
 
@@ -996,7 +997,7 @@ function TabPemanenan() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.rows.map((r, i) => (
+                  {data.rows.map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{i+1}</td>
                       <td className="font-mono text-[10px]">{r.id_barcode}</td>
@@ -1030,7 +1031,7 @@ function TabPemanenan() {
                           LHP Tanpa Match LHC ({data.unmatched.length} barcode)
                         </td>
                       </tr>
-                      {data.unmatched.map((u, i) => (
+                      {data.unmatched.map((u: Rec, i: number) => (
                         <tr key={`u-${i}`} style={{background:'#FFF4CE'}}>
                           <td>{i+1}</td>
                           <td className="font-mono text-[10px]">{u.id_barcode}</td>
