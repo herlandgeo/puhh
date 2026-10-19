@@ -36,7 +36,11 @@ export function useStatusHalaman(teks: string | false | null | undefined, deps: 
   }, deps)
 }
 
-export default function BarStatus() {
+/**
+ * `layar` menimpa nama layar (portal tanpa rute sendiri); `kanan` = kontrol tambahan
+ * di sisi kanan sebelum status jaringan (mis. penggeser zoom Portal Industri).
+ */
+export default function BarStatus({ layar: layarPaksa, kanan }: { layar?: string; kanan?: ReactNode } = {}) {
   const { pesan } = useContext(StatusCtx)
   const { user } = useAuth()
   const lokasi = useLocation()
@@ -69,8 +73,8 @@ export default function BarStatus() {
     const cocok = ALL_NAV
       .filter(i => lokasi.pathname === i.to || lokasi.pathname.startsWith(i.to + '/'))
       .sort((a, b) => b.to.length - a.to.length)[0]
-    return cocok?.label || 'Beranda'
-  }, [lokasi.pathname])
+    return layarPaksa || cocok?.label || 'Beranda'
+  }, [lokasi.pathname, layarPaksa])
 
   const gaya: CSSProperties = {
     position: 'fixed', left: 0, right: 0, bottom: 0, height: 24, zIndex: 45,
@@ -84,7 +88,8 @@ export default function BarStatus() {
       <span style={{ fontWeight: 700, color: 'var(--c-text)' }}>{layar}</span>
       {pesan && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{pesan}</span>}
 
-      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 5 }}>
+      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>{kanan}</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         {online
           ? <><Wifi size={12} style={{ color: '#15803d' }} /> Daring</>
           : <><WifiOff size={12} style={{ color: '#b45309' }} /> Luring</>}

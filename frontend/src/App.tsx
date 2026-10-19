@@ -38,6 +38,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 // dan baris ini kalau gayanya tidak jadi dipakai.
 const ContohGaya = lazy(() => import('./pages/ContohGaya'))
 const PratinjauKerangka = lazy(() => import('./pages/PratinjauKerangka'))
+const PratinjauPortal = lazy(() => import('./pages/PratinjauKerangka').then(m => ({ default: m.PratinjauPortal })))
 
 function DbOfflineBanner() {
   const [show, setShow] = useState(false)
@@ -130,6 +131,7 @@ function AppRoutes() {
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
       <Route path="/contoh-gaya" element={<ContohGaya />} />
+      <Route path="/pratinjau-portal" element={<PratinjauPortal />} />
       <Route path="/pratinjau-kerangka" element={<PratinjauKerangka />}>
         <Route index element={
           <div className="p-4">

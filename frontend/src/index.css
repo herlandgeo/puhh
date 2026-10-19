@@ -995,3 +995,62 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .bf .input { padding: 3px 7px; font-size: 12px; }
 .bf .cf-baris { border-bottom: 1px solid var(--c-border); }
 .card > .cf-baris { background: var(--c-accent3); }
+
+/* ════════════════════════════════════════════════════════════════════════
+   PORTAL INDUSTRI — tata letak gaya Microsoft Word
+   Bar judul biru, tab pita bergaris bawah, badan pita bergrup berlabel, area
+   kerja abu-abu dengan lembar putih ber-zoom, bar status di bawah.
+   Biru Word hanya dipakai di bar judul dan tab File; selebihnya token biasa.
+   ════════════════════════════════════════════════════════════════════════ */
+.wd-root { --wd-biru: #2b579a; --wd-biru2: #3a6bb5; --wd-kerja: #e6e6e6; --wd-kertas: #ffffff;
+           min-height: 100vh; display: flex; flex-direction: column; background: var(--wd-kerja); }
+[data-theme='dark'] .wd-root { --wd-kerja: #20252c; --wd-kertas: var(--c-surface); }
+.wd-judul { height: 30px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px;
+            background: var(--wd-biru); color: #fff; font-size: 12px; }
+.wd-judul img { width: 17px; height: 17px; filter: brightness(0) invert(1); }
+.wd-judul .wd-nama { flex: 1; text-align: center; opacity: .95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-judul button { color: #fff; background: transparent; border-radius: 3px; padding: 3px 8px; font-size: 12px;
+                   display: inline-flex; align-items: center; gap: 5px; }
+.wd-judul button:hover { background: rgba(255,255,255,.16); }
+.wd-tab { flex: none; display: flex; align-items: flex-end; gap: 1px; padding: 0 6px; overflow-x: auto;
+          background: var(--c-surface); border-bottom: 1px solid var(--c-border); }
+.wd-tab button { position: relative; padding: 7px 13px 6px; font-size: 12.5px; color: var(--c-text2); background: transparent;
+                 border: 1px solid transparent; border-bottom: 0; border-radius: 3px 3px 0 0; white-space: nowrap; }
+.wd-tab button:hover { background: var(--c-surface2); color: var(--c-text); }
+.wd-tab button[aria-selected='true'] { color: var(--wd-biru); font-weight: 600; background: var(--c-surface);
+          border-color: var(--c-border); margin-bottom: -1px; padding-bottom: 7px; }
+[data-theme='dark'] .wd-tab button[aria-selected='true'] { color: var(--c-accent2); }
+.wd-tab button[aria-selected='true']::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: currentColor; }
+.wd-tab .wd-file { background: var(--wd-biru); color: #fff; font-weight: 600; border-radius: 3px 3px 0 0; margin-right: 4px; }
+.wd-tab .wd-file:hover { background: var(--wd-biru2); color: #fff; }
+.wd-pita { flex: none; display: flex; align-items: stretch; gap: 0; padding: 5px 6px 0; min-height: 78px; overflow-x: auto;
+           background: var(--c-surface); border-bottom: 1px solid var(--c-border); }
+.wd-grup { display: flex; flex-direction: column; padding: 0 9px; border-right: 1px solid var(--c-border); }
+.wd-grup:last-child { border-right: 0; }
+.wd-grup > .wd-isi { flex: 1; display: flex; align-items: center; gap: 4px; }
+.wd-grup > .wd-label { text-align: center; font-size: 10.5px; color: var(--c-text3); padding: 2px 0 3px; }
+.wd-tombol { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 56px;
+             height: 56px; padding: 3px 6px; font-size: 10.5px; line-height: 1.1; text-align: center; color: var(--c-text);
+             background: transparent; border: 1px solid transparent; border-radius: 3px; }
+.wd-tombol:hover:not(:disabled) { background: var(--c-surface2); border-color: var(--c-border); }
+.wd-tombol:disabled { opacity: .5; cursor: not-allowed; }
+.wd-tombol svg { color: var(--wd-biru); }
+[data-theme='dark'] .wd-tombol svg { color: var(--c-accent2); }
+.wd-kerja { flex: 1; overflow: auto; padding: 18px 20px 40px; }
+.wd-kertas { background: var(--wd-kertas); max-width: 1500px; min-height: 70vh; margin: 0 auto; padding: 22px 26px 30px;
+             box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.18); transform-origin: top center; }
+.wd-zoom { display: inline-flex; align-items: center; gap: 6px; }
+.wd-zoom input[type=range] { width: 110px; height: 3px; accent-color: var(--wd-biru); }
+.wd-zoom button { width: 18px; height: 18px; line-height: 16px; border: 1px solid var(--c-border); border-radius: 3px;
+                  color: var(--c-text2); background: var(--c-surface); font-size: 13px; }
+.wd-menu { position: absolute; z-index: 60; min-width: 190px; margin-top: 1px; padding: 4px 0;
+           background: var(--c-surface); border: 1px solid var(--c-border); box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.wd-menu button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12.5px;
+                  color: var(--c-text); background: transparent; text-align: left; border-radius: 0; margin: 0; border: 0; }
+.wd-menu button:hover { background: var(--c-surface2); }
+@media print {
+  .wd-judul, .wd-tab, .wd-pita, .wd-status { display: none !important; }
+  .wd-root { background: #fff; display: block; }
+  .wd-kerja { padding: 0; overflow: visible; }
+  .wd-kertas { box-shadow: none; padding: 0; max-width: none; zoom: 1 !important; transform: none !important; }
+}
