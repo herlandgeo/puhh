@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react'
 import api from '../utils/api'
 import { version as CURRENT_VERSION } from '../../package.json'
 
+export { CURRENT_VERSION }
+
 export interface InfoPembaruan { version: string; url: string; name: string }
 
 // Terima "owner/repo" atau full URL "https://github.com/owner/repo"
-function normalizeRepo(raw: string | null | undefined): string {
+export function normalizeRepo(raw: string | null | undefined): string {
   const s = (raw || '').trim().replace(/\.git$/, '')
   const m = s.match(/github\.com\/([^/]+\/[^/]+)/)
   if (m) return m[1]
@@ -21,7 +23,7 @@ function parseSemver(v: string | null | undefined): [number, number, number] {
   return [parts[0] || 0, parts[1] || 0, parts[2] || 0]
 }
 
-function isNewer(latest: string, current: string): boolean {
+export function isNewer(latest: string, current: string): boolean {
   const [la, lb, lc] = parseSemver(latest)
   const [ca, cb, cc] = parseSemver(current)
   if (la !== ca) return la > ca

@@ -5,19 +5,20 @@
  * beserta ukuran fisiknya; yang diketik petugas hanya keterangan dokumen
  * (nomor & tanggal berita acara, lokasi pemeriksaan, penanda tangan).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { ClipboardCheck, Download, RefreshCw, Save, X } from 'lucide-react'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import type { Rec } from '../../types/data'
 
-export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
-  const [d, setD] = useState(null)
+export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: string; onClose: () => void }) {
+  const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [dl, setDl] = useState(false)
   const [simpan, setSimpan] = useState(false)
-  const [petugas, setPetugas] = useState([])
+  const [petugas, setPetugas] = useState<Rec[]>([])
   const [form, setForm] = useState({
     lokasi: '', nomor_ba: '', tanggal_ba: '', pengirim: '',
     staff_id: '', staff: '', jabatan_staff: '', ttd_id: '',
@@ -98,7 +99,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
   const h = d?.header || {}
   const rk = d?.ringkasan || {}
 
-  const isi = (k) => e => setForm(f => ({ ...f, [k]: e.target.value }))
+  const isi = (k: string) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-auto"
@@ -207,7 +208,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }) {
                 <tr><td colSpan={8} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Memuat…</td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={8} className="text-center py-8" style={{ color: 'var(--c-text2)' }}>Tidak ada batang</td></tr>
-              ) : rows.map((r, i) => (
+              ) : rows.map((r: Rec, i: number) => (
                 <tr key={i}>
                   <td className="num">{i + 1}</td>
                   <td className="text-xs">{r.jenis || '-'}</td>

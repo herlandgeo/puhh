@@ -14,18 +14,19 @@ import TombolPratinjau from '../../components/TombolPratinjau'
 import { fmtVol as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { useTpk, pTpk } from './kerangka'
+import type { Rec } from '../../types/data'
 
 export default function LaporanPenggunaanKB() {
   const { tpk } = useTpk()
   const hariIni = new Date().toISOString().slice(0, 10)
   const [tanggal, setTanggal] = useState(hariIni)
   const [ttdId, setTtdId] = useState('')
-  const [petugas, setPetugas] = useState([])
-  const [d, setD] = useState(null)
+  const [petugas, setPetugas] = useState<Rec[]>([])
+  const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
   const [dl, setDl] = useState(false)
   const [simpan, setSimpan] = useState(false)
-  const [tersimpan, setTersimpan] = useState([])
+  const [tersimpan, setTersimpan] = useState<Rec[]>([])
   const konfirmasi = useConfirm()
 
   useEffect(() => {
@@ -132,7 +133,7 @@ export default function LaporanPenggunaanKB() {
         style={{ borderBottom: '1px solid var(--c-border)', color: 'var(--c-text2)' }}>
         <span><b style={{ color: 'var(--c-text)' }}>{fmtN(rk.batang || 0)}</b> batang</span>
         <span><b style={{ color: 'var(--c-text)' }}>{fmtV(rk.volume_m3 || 0)}</b> m³</span>
-        {(rk.per_jenis || []).map(j => (
+        {(rk.per_jenis || []).map((j: Rec) => (
           <span key={j.jenis_produksi} style={{ textTransform: 'capitalize' }}>
             {j.jenis_produksi}: {fmtN(j.batang)} btg · {fmtV(j.volume_m3)} m³
           </span>
@@ -166,7 +167,7 @@ export default function LaporanPenggunaanKB() {
                     const ok = await konfirmasi({
                       title: 'Hapus keterangan laporan',
                       message: `Hapus keterangan tersimpan untuk ${t.tanggal}? Data produksinya tidak terhapus.`,
-                      confirmText: 'Ya, Hapus', danger: true,
+                      confirmText: 'Ya, Hapus', variant: 'danger',
                     })
                     if (!ok) return
                     try {
@@ -195,7 +196,7 @@ export default function LaporanPenggunaanKB() {
               <tr><td colSpan={6} className="text-center py-8" style={{ color: 'var(--c-text2)' }}>
                 Tidak ada kayu bulat yang dipakai pada tanggal ini
               </td></tr>
-            ) : rows.map((r, i) => (
+            ) : rows.map((r: Rec, i: number) => (
               <tr key={i}>
                 <td className="num">{i + 1}</td>
                 <td className="font-mono text-xs">

@@ -5,21 +5,23 @@ import { X } from 'lucide-react'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, namaTpk, JENIS_META } from './kerangka'
 
+import type { Rec } from '../../types/data'
+import type { ReactNode } from 'react'
 // Rincian satu dokumen penjualan: kepala dokumen + seluruh set ukurannya.
-export default function PenjualanDetailModal({ d, onClose }) {
+export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: () => void }) {
   const { daftar } = useTpk()
   const h = d.header || {}
   const items = d.items || []
   const isGerg = h.jenis_produksi === 'gergajian'
-  const totalVol = items.reduce((a, x) => a + (Number(x.volume_m3) || 0), 0)
+  const totalVol = items.reduce((a: number, x: Rec) => a + (Number(x.volume_m3) || 0), 0)
   const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
   const val = { fontSize: 13, color: 'var(--c-text)' }
 
-  const tgl = (v) => (v ? new Date(v).toLocaleDateString('id-ID') : '-')
-  const waktu = (v) => (v ? new Date(v).toLocaleString('id-ID') : '-')
+  const tgl = (v: any) => (v ? new Date(v).toLocaleDateString('id-ID') : '-')
+  const waktu = (v: any) => (v ? new Date(v).toLocaleString('id-ID') : '-')
 
   // Seluruh keterangan dokumen, dikelompokkan supaya mudah dibaca.
-  const bagian = [
+  const bagian: [string, [string, ReactNode][]][] = [
     ['Dokumen', [
       ['Tanggal', tgl(h.tanggal)],
       ['No. Dokumen', h.no_dokumen || '-'],
@@ -92,7 +94,7 @@ export default function PenjualanDetailModal({ d, onClose }) {
 
         {(d.per_kelompok || []).length > 0 && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
-            {d.per_kelompok.map(g => (
+            {d.per_kelompok.map((g: Rec) => (
               <div key={g.kelompok_jenis} className="rounded-lg p-2.5"
                 style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text2)' }}>
@@ -137,7 +139,7 @@ export default function PenjualanDetailModal({ d, onClose }) {
                     style={{ color: 'var(--c-text2)' }}>
                     Penjualan ini belum punya rincian volume.
                   </td></tr>
-                ) : items.map(x => isGerg ? (
+                ) : items.map((x: Rec) => isGerg ? (
                   <tr key={x.id}>
                     <td className="text-xs">{x.kelompok_jenis === 'RC' ? 'Rimba Campuran' : (x.kelompok_jenis || '-')}</td>
                     <td className="text-xs">{x.jenis_kayu || '-'}</td>

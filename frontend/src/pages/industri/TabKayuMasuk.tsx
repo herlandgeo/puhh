@@ -12,16 +12,17 @@ import { fmtTgl } from '../../utils/fmt'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, Loading } from './kerangka'
 import DaftarKayuDiterima from './DaftarKayuDiterima'
+import type { Rec } from '../../types/data'
 
 export default function TabKayuMasuk() {
   const { tpk, daftar } = useTpk()
-  const [d, setD] = useState(null)
-  const [pindahSk, setPindahSk] = useState(null)   // no. SKSHHK yang akan dipindah
-  const [daftarSk, setDaftarSk] = useState(null)   // no. SKSHHK yang daftar terimanya dibuka
+  const [d, setD] = useState<Rec | null>(null)
+  const [pindahSk, setPindahSk] = useState<string | null>(null)   // no. SKSHHK yang akan dipindah
+  const [daftarSk, setDaftarSk] = useState<string | null>(null)   // no. SKSHHK yang daftar terimanya dibuka
   const [refresh, setRefresh] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [dl, setDl] = useState(null)
+  const [dl, setDl] = useState<string | null>(null)
 
   const load = (p = page) => {
     setLoading(true)
@@ -32,7 +33,7 @@ export default function TabKayuMasuk() {
   }
   useEffect(() => { load(page) }, [page, refresh])
 
-  const download = async (no) => {
+  const download = async (no: string) => {
     setDl(no)
     try {
       const res = await api.get(`/industri/skshhk/${encodeURIComponent(no)}/download`, { responseType: 'blob' })
@@ -64,8 +65,8 @@ export default function TabKayuMasuk() {
       <div className="overflow-x-auto">
         <KpiStrip items={[
           { label: 'SKSHHK', ikon: Package, warna: 'var(--c-accent2)', nilai: fmtN(rows.length), sub: 'dokumen masuk' },
-          { label: 'Batang', nilai: fmtN(rows.reduce((a, r) => a + (Number(r.batang) || 0), 0)) },
-          { label: 'Volume', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.volume) || 0), 0))} m³`, warna: '#2563eb' },
+          { label: 'Batang', nilai: fmtN(rows.reduce((a: number, r: Rec) => a + (Number(r.batang) || 0), 0)) },
+          { label: 'Volume', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume) || 0), 0))} m³`, warna: '#2563eb' },
         ]} />
         <TabelAtribut
           judul="Kayu masuk — per SKSHHK" kunciBaris="no_skshhk" kosong="Belum ada kayu masuk"
@@ -85,7 +86,7 @@ export default function TabKayuMasuk() {
             {dl === r.no_skshhk ? <RefreshCw size={12} className="animate-spin" /> : <><FileSpreadsheet size={12} /><Download size={11} /></>}
           </button>
         </span>) },
-  ].filter(Boolean)}
+  ]}
           baris={rows}
         />
       </div>
@@ -97,14 +98,18 @@ export default function TabKayuMasuk() {
         </div>
       )}
     </div>
-    <DaftarKayuDiterima noSkshhk={daftarSk} onClose={() => setDaftarSk(null)} />
+    <DaftarKayuDiterima noSkshhk={daftarSk ?? ''} onClose={() => setDaftarSk(null)} />
     <RiwayatMutasiBahan refresh={refresh} />
     </div>
   )
 }
 
 // Pindah kayu masuk (bahan baku) antar TPK: per SKSHHK atau per ID batang.
-function PindahTpkPanel({ skshhk, onBatal, onSelesai }) {
+function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
+  skshhk: string | null
+  onBatal: () => void
+  onSelesai: () => void
+}) {
   const { daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const [buka, setBuka] = useState(false)
@@ -113,7 +118,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }) {
   const [tanggal, setTanggal] = useState(today)
   const [ket, setKet] = useState('')
   const [proses, setProses] = useState(false)
-  const [hasil, setHasil] = useState(null)
+  const [hasil, setHasil] = useState<Rec | null>(null)
 
   useEffect(() => { if (skshhk) { setBuka(true); setIds(''); setHasil(null) } }, [skshhk])
 
@@ -188,10 +193,10 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }) {
       {hasil?.lewat?.length > 0 && (
         <div className="rounded-lg p-2.5 mt-3 text-xs"
           style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e' }}>
-          <div className="font-bold">{hasil.dipindah} dipindah · {hasil.lewat.length} dilewati</div>
+          <div className="font-bold">{hasil?.dipindah} dipindah · {hasil?.lewat.length} dilewati</div>
           <ul className="mt-1 space-y-0.5">
-            {hasil.lewat.slice(0, 30).map((x, i) => <li key={i}>• {x.id}: {x.alasan}</li>)}
-            {hasil.lewat.length > 30 && <li>• … {hasil.lewat.length - 30} lainnya</li>}
+            {hasil?.lewat.slice(0, 30).map((x: Rec, i: number) => <li key={i}>• {x.id}: {x.alasan}</li>)}
+            {hasil?.lewat.length > 30 && <li>• … {hasil?.lewat.length - 30} lainnya</li>}
           </ul>
         </div>
       )}
@@ -199,8 +204,8 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }) {
   )
 }
 
-function RiwayatMutasiBahan({ refresh }) {
-  const [rows, setRows] = useState([])
+function RiwayatMutasiBahan({ refresh }: { refresh: number }) {
+  const [rows, setRows] = useState<Rec[]>([])
   useEffect(() => {
     api.get('/industri/bahan-baku/mutasi').then(r => setRows(r.data || [])).catch(() => {})
   }, [refresh])
@@ -222,7 +227,7 @@ function RiwayatMutasiBahan({ refresh }) {
     { kunci: 'volume', label: 'Volume (m³)', lebar: 105, num: true, nilai: r => Number(r.volume) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'keterangan', label: 'Keterangan', lebar: 180 },
     { kunci: 'created_by', label: 'Oleh', lebar: 110 },
-  ].filter(Boolean)}
+  ]}
           baris={rows}
           tinggi={280}
         />

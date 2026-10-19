@@ -9,6 +9,7 @@ import {
 } from 'recharts'
 import { fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, pTpk, Loading } from './kerangka'
+import type { Rec } from '../../types/data'
 
 // Tiga kegiatan pada satu sumbu bulan supaya alurnya terbaca berurutan:
 // bahan baku masuk -> diolah -> produknya dijual.
@@ -20,7 +21,7 @@ const SERI_TREND = [
 
 export default function TabTrend() {
   const { tpk } = useTpk()
-  const [d, setD] = useState(null)
+  const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [seri, setSeri] = useState(() => SERI_TREND.map(s => s.key))
 
@@ -32,10 +33,10 @@ export default function TabTrend() {
   }, [])
 
   if (loading) return <Loading />
-  const data = (d || []).map(r => ({ ...r, label: r.bulan }))
-  const jml = k => data.reduce((a, r) => a + (Number(r[k]) || 0), 0)
+  const data = (d || []).map((r: Rec) => ({ ...r, label: r.bulan }))
+  const jml = (k: string) => data.reduce((a: number, r: Rec) => a + (Number(r[k]) || 0), 0)
   const nilai = jml('jual_nilai')
-  const toggle = k => setSeri(v => v.includes(k) ? v.filter(x => x !== k) : [...v, k])
+  const toggle = (k: string) => setSeri(v => v.includes(k) ? v.filter(x => x !== k) : [...v, k])
 
   // Rendemen keseluruhan: hasil produksi dibanding bahan baku yang masuk.
   const rendemen = jml('masuk') ? jml('produksi') / jml('masuk') * 100 : null
@@ -91,7 +92,7 @@ export default function TabTrend() {
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} unit=" m³" width={70} />
               <Tooltip
-                formatter={(v, n) => [`${fmtT(v)} m³`, n]}
+                formatter={(v, n) => [`${fmtT(v as number)} m³`, n]}
                 labelFormatter={l => `Bulan ${l}`} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               {seri.includes('masuk') && (
@@ -135,7 +136,7 @@ export default function TabTrend() {
                 <tr><td colSpan={7} className="text-center py-8" style={{ color: 'var(--c-text2)' }}>
                   Belum ada data
                 </td></tr>
-              ) : data.map(r => (
+              ) : data.map((r: Rec) => (
                 <tr key={r.bulan}>
                   <td className="font-mono text-xs font-semibold">{r.bulan}</td>
                   <td className="num font-mono">{r.masuk ? fmtT(r.masuk) : '-'}</td>

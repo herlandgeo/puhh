@@ -1,15 +1,16 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import api from '../utils/api'
 import { batangFind, outboxAdd, potonganByInduk } from './store'
 import { hitungVolume, diameterRata } from './volume'
 
 import { fmtVol as nf } from '../utils/fmt'
+import type { Rec } from '../types/data'
 const emptyPot = () => ({ dPangkal: '', dUjung: '', panjang: '', keterangan: '' })
 
 // Bucking lapangan: cari batang di cache, tambah potongan (volume auto), simpan ke outbox.
-export default function MobileBucking({ online, afterQueue }) {
+export default function MobileBucking({ online, afterQueue }: { online: boolean; afterQueue?: () => void }) {
   const [idInduk, setIdInduk] = useState('')
-  const [batang,  setBatang]  = useState(null)
+  const [batang,  setBatang]  = useState<Rec | null>(null)
   const [volAda,  setVolAda]  = useState(0)      // volume potongan existing (dari server bila online)
   const [pots,    setPots]    = useState([emptyPot()])
   const [tgl,     setTgl]     = useState(new Date().toISOString().slice(0, 10))
@@ -30,7 +31,7 @@ export default function MobileBucking({ online, afterQueue }) {
     if (online) {
       try {
         const { data } = await api.get(`/bucking/batang/${encodeURIComponent(b.id_kayu)}`)
-        const sum = (data?.potongan || data?.potongan_list || []).reduce((a, p) => a + Number(p.volume_m3 || 0), 0)
+        const sum = (data?.potongan || data?.potongan_list || []).reduce((a: number, p: Rec) => a + Number(p.volume_m3 || 0), 0)
         va = Math.round(sum * 100) / 100
       } catch { /* pakai cache */ }
     }
@@ -40,11 +41,11 @@ export default function MobileBucking({ online, afterQueue }) {
     }
   }
 
-  const setPot = (i, k, v) => setPots(ps => ps.map((p, j) => j === i ? { ...p, [k]: v } : p))
+  const setPot = (i: number, k: string, v: any) => setPots(ps => ps.map((p, j) => j === i ? { ...p, [k]: v } : p))
   const addPot = () => setPots(ps => [...ps, emptyPot()])
-  const delPot = (i) => setPots(ps => ps.length > 1 ? ps.filter((_, j) => j !== i) : ps)
+  const delPot = (i: number) => setPots(ps => ps.length > 1 ? ps.filter((_, j) => j !== i) : ps)
 
-  const volPot = (p) => hitungVolume(null, p.panjang, p.dPangkal, p.dUjung)
+  const volPot = (p: Rec) => hitungVolume(null, p.panjang, p.dPangkal, p.dUjung)
   const totalBaru = pots.reduce((a, p) => a + volPot(p), 0)
   const volInduk = Number(batang?.volume_m3 || 0)
   const sisa = Math.round((volInduk - volAda - totalBaru) * 100) / 100
@@ -140,7 +141,7 @@ export default function MobileBucking({ online, afterQueue }) {
   )
 }
 
-const s = {
+const s: Record<string, CSSProperties> = {
   h: { margin: '4px 0 12px', fontSize: 18 },
   row: { display: 'flex', gap: 8, width: '100%' },
   input: { flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },

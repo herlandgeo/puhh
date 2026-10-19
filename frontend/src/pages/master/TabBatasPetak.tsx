@@ -7,16 +7,17 @@ import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
+import type { Rec } from '../../types/data'
 
 export function TabBatasPetak() {
   const konfirmasi = useConfirm()
   const { hasRole } = useAuth()
   const canEdit = hasRole('admin')
-  const [info, setInfo] = useState(null)     // {count, petak_key} | null
+  const [info, setInfo] = useState<Rec | null>(null)     // {count, petak_key} | null
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [crs, setCrs] = useState('auto')     // sistem koordinat sumber
-  const fileRef = useRef(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const CRS_OPT = [
     ['auto',   'Auto-deteksi'],
@@ -40,13 +41,13 @@ export function TabBatasPetak() {
   useEffect(() => { load() }, [])
 
   const [replace, setReplace] = useState(false)
-  const [pending, setPending] = useState([])       // File[] terpilih (belum diupload)
-  const [fields, setFields]   = useState([])        // property keys dari file
+  const [pending, setPending] = useState<File[]>([])       // File[] terpilih (belum diupload)
+  const [fields, setFields]   = useState<string[]>([])        // property keys dari file
   const [petakField, setPetakField] = useState('')
   const [luasField, setLuasField]   = useState('')
   const [blokField, setBlokField]   = useState('')
 
-  const pickFiles = async (fileList) => {
+  const pickFiles = async (fileList: FileList | null) => {
     const files = Array.from(fileList || [])
     if (!files.length) return
     setPending(files)
@@ -57,7 +58,7 @@ export function TabBatasPetak() {
       const props = f0.properties || f0.attributes || {}
       const keys = Object.keys(props)
       setFields(keys)
-      const low = keys.reduce((a, k) => (a[k.toLowerCase()] = k, a), {})
+      const low = keys.reduce((a: Record<string, string>, k: string) => (a[k.toLowerCase()] = k, a), {})
       setPetakField(['petak','no_petak','nama_petak','nama','kode_petak','label'].map(c => low[c]).find(Boolean) || keys[0] || '')
       setLuasField(['luas','luas_ha','luas_m2','area','area_ha','shape_area','shape__area','hektar','ha'].map(c => low[c]).find(Boolean) || '')
       setBlokField(['blok','blok_rkt','kode_blok','nama_blok','rkt'].map(c => low[c]).find(Boolean) || '')
@@ -89,7 +90,7 @@ export function TabBatasPetak() {
         confirmText: 'Ya, hapus semua' })) return
     try { await api.delete('/gis/petak-geojson'); toast.success('Semua batas petak dihapus'); load() } catch {}
   }
-  const hapusLayer = async (lid, name) => {
+  const hapusLayer = async (lid: Rec, name: string) => {
     if (!await konfirmasi({ title: 'Hapus berkas',
         message: `Hapus berkas "${name}"?`, confirmText: 'Ya, hapus' })) return
     try { await api.delete(`/gis/petak-geojson/${lid}`); toast.success('File dihapus'); load() } catch {}
@@ -116,7 +117,7 @@ export function TabBatasPetak() {
 
           {info.layers?.length > 0 && (
             <div className="mt-2 space-y-2">
-              {info.layers.map(lyr => (
+              {info.layers.map((lyr: Rec) => (
                 <div key={lyr.id} className="rounded-lg p-2" style={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)' }}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--c-text)' }}>
@@ -129,7 +130,7 @@ export function TabBatasPetak() {
                     </div>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {(lyr.fields || []).map(k => {
+                    {(lyr.fields || []).map((k: string) => {
                       const isNama = k === lyr.petak_key, isLuas = k === lyr.luas_key
                       return (
                         <span key={k} className="px-1.5 py-0.5 rounded text-[10px] font-semibold"

@@ -1,7 +1,7 @@
 /**
  * Master Tarif PSDH/DR per jenis x sortimen x tahun.
  */
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { Plus, Edit2, Trash2, RefreshCw, Download, Upload, Save, Info } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
@@ -9,23 +9,24 @@ import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmt } from './shared'
+import type { Rec } from '../../types/data'
 
 const SORTIMEN_META = [
   ['KB',  'KB - Kayu Bulat Besar (≥30 cm)'],
   ['KBS', 'KBS - Kayu Bulat Sedang (20-29 cm)'],
   ['KBK', 'KBK - Kayu Bulat Kecil (≤19 cm)'],
 ]
-const SORTIMEN_LBL = { KB:'KB (Besar)', KBS:'KBS (Sedang)', KBK:'KBK (Kecil)' }
+const SORTIMEN_LBL: Record<string, string> = { KB:'KB (Besar)', KBS:'KBS (Sedang)', KBK:'KBK (Kecil)' }
 export function TabTarif() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
-  const [rows, setRows]     = useState([])
-  const [jenisList, setJenis] = useState([])
+  const [rows, setRows]     = useState<Rec[]>([])
+  const [jenisList, setJenis] = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [form, setForm]     = useState(null)
+  const [form, setForm]     = useState<Rec | null>(null)
   const [tahun, setTahun]   = useState('')
   const [uploading, setUploading] = useState(false)
-  const fileRef = useRef(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const load = async () => {
     setLoading(true)
@@ -37,7 +38,7 @@ export function TabTarif() {
   useEffect(() => { load() }, [tahun])
   useEffect(() => { api.get('/master/jenis').then(r => setJenis(r.data)).catch(() => {}) }, [])
 
-  const handleSave = async (d) => {
+  const handleSave = async (d: Rec) => {
     if (!d.kode_jenis) return toast.error('Pilih jenis kayu')
     if (!d.tahun_berlaku) return toast.error('Isi tahun berlaku')
     try {
@@ -47,7 +48,7 @@ export function TabTarif() {
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
   }
 
-  const handleDelete = async (r) => {
+  const handleDelete = async (r: Rec) => {
     if (!(await confirmDialog({
       title: 'Hapus Tarif',
       message: `Hapus tarif ${r.nama_jenis} · ${r.sortimen} · ${r.tahun_berlaku}?`,
@@ -73,7 +74,7 @@ export function TabTarif() {
     } catch { toast.error('Gagal mengunduh template') }
   }
 
-  const handleUpload = async (e) => {
+  const handleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
@@ -84,7 +85,7 @@ export function TabTarif() {
         { headers: { 'Content-Type': 'multipart/form-data' }, noSuccessToast: true })
       const nErr = (data.errors || []).length
       toast.success(`${data.tersimpan} tarif tersimpan · ${data.dilewati} baris kosong dilewati${nErr ? ` · ${nErr} error` : ''}`)
-      if (nErr) data.errors.slice(0, 3).forEach(x => toast.error(`Baris ${x.row}: ${x.error}`))
+      if (nErr) data.errors.slice(0, 3).forEach((x: Rec) => toast.error(`Baris ${x.row}: ${x.error}`))
       load()
     } catch (err) { toast.error(err.response?.data?.error || 'Gagal upload') }
     finally { setUploading(false) }
@@ -192,7 +193,7 @@ export function TabTarif() {
     { kunci: 'keterangan', label: 'Ket.', lebar: 180 },
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({ ...r, psdh_rp: r.psdh_rp ?? '', dr_nilai: r.dr_nilai ?? '', kurs_usd: r.kurs_usd ?? '' })} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>handleDelete(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
-  ].filter(Boolean)}
+  ]}
             baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
           />
         </div>

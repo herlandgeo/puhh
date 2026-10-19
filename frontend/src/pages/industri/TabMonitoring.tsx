@@ -1,16 +1,17 @@
 /**
  * Portal Industri - tab Monitoring: ringkasan bahan baku, produksi, penjualan.
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type CSSProperties } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, Layers, TrendingUp, FileText, Hammer, Boxes, Warehouse, ShoppingCart } from 'lucide-react'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, JENIS_META, BULAN_NAMA, Kpi, Loading } from './kerangka'
+import type { Rec } from '../../types/data'
 
 export default function TabMonitoring() {
   const { tpk, daftar } = useTpk()
-  const [d, setD] = useState(null)
+  const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     api.get('/industri/summary', { params: pTpk(tpk) })
@@ -24,7 +25,7 @@ export default function TabMonitoring() {
   const s = d.summary || {}
   const prod = d.produksi || {}, jual = d.penjualan || {}
   const namaBulan = BULAN_NAMA[d.bulan || new Date().getMonth() + 1]
-  const rp = n => (n ? `Rp ${fmtN(Math.round(n))}` : 'Rp 0')
+  const rp = (n: number) => (n ? `Rp ${fmtN(Math.round(n))}` : 'Rp 0')
 
   return (
     <div className="space-y-4">
@@ -63,7 +64,7 @@ export default function TabMonitoring() {
           <tbody>
             {(d.per_jenis || []).length === 0 ? (
               <tr><td colSpan={3} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada kayu masuk</td></tr>
-            ) : (d.per_jenis || []).map((r, i) => (
+            ) : (d.per_jenis || []).map((r: Rec, i: number) => (
               <tr key={i}>
                 <td>{r.kelompok === 'Meranti'
                   ? <span className="badge badge-teal">Meranti</span>
@@ -80,13 +81,13 @@ export default function TabMonitoring() {
 }
 
 // Monitoring dipisah per TPK, lalu per jenis produksi di dalamnya.
-function MonitoringPerTpk({ tpkList }) {
+function MonitoringPerTpk({ tpkList }: { tpkList: string[] }) {
   const { daftar } = useTpk()
-  const [data, setData] = useState(null)
+  const [data, setData] = useState<Rec | null>(null)
 
   useEffect(() => {
     if (!tpkList.length) return
-    Promise.all(tpkList.map(async kode => {
+    Promise.all(tpkList.map(async (kode: string) => {
       const p = { params: { tpk: kode } }
       const [sm, pr, pj, dk] = await Promise.all([
         api.get('/industri/summary', p),
@@ -102,7 +103,7 @@ function MonitoringPerTpk({ tpkList }) {
   }, [tpkList.join(',')])
 
   if (!data) return <Loading />
-  const th = { textAlign: 'right' }
+  const th: CSSProperties = { textAlign: 'right' }
   return (
     <div className="card overflow-hidden">
       <div className="px-4 py-3 font-bold text-sm"
@@ -118,7 +119,7 @@ function MonitoringPerTpk({ tpkList }) {
             <th style={th}>Dikirim DKDS → Sisa (m³)</th><th style={th}>Rendemen</th>
           </tr></thead>
           <tbody>
-            {data.map(t => {
+            {data.map((t: Rec) => {
               const jenisAda = Object.keys(JENIS_META).filter(j => {
                 const r = t.produksi?.[j] || {}
                 return (r.saldo_awal || r.volume_olahan || r.stok || t.jual?.[j]?.volume)

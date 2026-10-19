@@ -5,15 +5,16 @@ import { useState, useEffect, useRef } from 'react'
 import { Upload, Music, Image, RefreshCw, CheckCircle2, X, Volume2, VolumeX, Eye } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
+import type { Rec } from '../types/data'
 
 export default function LandingSettingsPage() {
-  const [config,       setConfig]     = useState(null)
-  const [photoFile,    setPhotoFile]  = useState(null)
-  const [audioFile,    setAudioFile]  = useState(null)
+  const [config,       setConfig]     = useState<Rec | null>(null)
+  const [photoFile,    setPhotoFile]  = useState<File | null>(null)
+  const [audioFile,    setAudioFile]  = useState<File | null>(null)
   const [uploading,    setUploading]  = useState({ photo: false, audio: false })
-  const [previewPhoto, setPreview]    = useState(null)
-  const photoRef = useRef()
-  const audioRef = useRef()
+  const [previewPhoto, setPreview]    = useState<string | null>(null)
+  const photoRef = useRef<HTMLInputElement>(null)
+  const audioRef = useRef<HTMLInputElement>(null)
 
   const load = async () => {
     try {
@@ -53,7 +54,7 @@ export default function LandingSettingsPage() {
     } finally { setUploading(u => ({ ...u, audio: false })) }
   }
 
-  const toggleAudio = async (enabled) => {
+  const toggleAudio = async (enabled: boolean) => {
     try {
       await api.post('/admin/landing-audio-toggle', { enabled })
       toast.success(enabled ? 'Musik diaktifkan' : 'Musik dinonaktifkan')
@@ -61,12 +62,12 @@ export default function LandingSettingsPage() {
     } catch {}
   }
 
-  const handlePhotoChange = (f) => {
+  const handlePhotoChange = (f: File | null | undefined) => {
     if (!f) return
     if (!f.type.startsWith('image/')) { toast.error('File harus berupa gambar'); return }
     setPhotoFile(f)
     const reader = new FileReader()
-    reader.onload = e => setPreview(e.target.result)
+    reader.onload = () => setPreview(reader.result as string)
     reader.readAsDataURL(f)
   }
 
@@ -131,7 +132,7 @@ export default function LandingSettingsPage() {
             className="rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-all"
             style={{ borderColor: photoFile ? 'var(--c-accent)' : 'var(--c-border)' }}>
             <input ref={photoRef} type="file" accept="image/*" className="hidden"
-              onChange={e => handlePhotoChange(e.target.files[0])}/>
+              onChange={e => handlePhotoChange(e.target.files?.[0])}/>
             <Upload size={24} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }}/>
             <div className="text-sm font-medium" style={{ color: 'var(--c-text)' }}>
               {photoFile ? photoFile.name : 'Klik untuk pilih foto background'}
@@ -195,7 +196,7 @@ export default function LandingSettingsPage() {
             className="rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-all"
             style={{ borderColor: audioFile ? 'var(--c-accent)' : 'var(--c-border)' }}>
             <input ref={audioRef} type="file" accept=".mp3,.ogg,.wav,.m4a,audio/*" className="hidden"
-              onChange={e => setAudioFile(e.target.files[0])}/>
+              onChange={e => setAudioFile(e.target.files?.[0] ?? null)}/>
             <Music size={24} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }}/>
             <div className="text-sm font-medium" style={{ color: 'var(--c-text)' }}>
               {audioFile ? audioFile.name : 'Klik untuk pilih file audio'}

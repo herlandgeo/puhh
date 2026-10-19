@@ -5,26 +5,8 @@ import toast from 'react-hot-toast'
 import Spinner from '../components/Spinner'
 import { useAuth } from '../hooks/useAuth'
 
-const CURRENT_VERSION = '2.0.0'
-
-function normalizeRepo(raw) {
-  const s = (raw || '').trim().replace(/\.git$/, '')
-  const m = s.match(/github\.com\/([^/]+\/[^/]+)/)
-  if (m) return m[1]
-  if (/^[^/]+\/[^/]+$/.test(s)) return s
-  return ''
-}
-function parseSemver(v) {
-  const p = (v || '').replace(/^v/, '').split('.').map(Number)
-  return [p[0] || 0, p[1] || 0, p[2] || 0]
-}
-function isNewer(latest, cur) {
-  const [la, lb, lc] = parseSemver(latest)
-  const [ca, cb, cc] = parseSemver(cur)
-  if (la !== ca) return la > ca
-  if (lb !== cb) return lb > cb
-  return lc > cc
-}
+// Versi aplikasi & pembanding semver: satu sumber dengan banner pembaruan.
+import { CURRENT_VERSION, normalizeRepo, isNewer } from '../hooks/useUpdateCheck'
 
 export default function PengaturanPage() {
   const { hasRole } = useAuth()
@@ -67,7 +49,7 @@ export default function PengaturanPage() {
     if (!repo) { toast.error('Isi repo GitHub dulu (format: owner/repo)'); return }
     setCheckingUpdate(true)
     try {
-      const headers = { Accept: 'application/vnd.github+json' }
+      const headers: Record<string, string> = { Accept: 'application/vnd.github+json' }
       if (githubToken.trim()) headers['Authorization'] = `Bearer ${githubToken.trim()}`
 
       // Cek dulu apakah repo bisa diakses

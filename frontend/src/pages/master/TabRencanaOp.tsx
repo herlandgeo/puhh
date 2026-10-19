@@ -1,7 +1,7 @@
 /**
  * Master Rencana Operasional per blok/petak.
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ChangeEvent } from 'react'
 import { Plus, Edit2, Trash2, Download, Upload, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
@@ -11,6 +11,7 @@ import { useConfirm } from '../../components/ConfirmModal'
 import { tahunOptions } from '../../utils/tahun'
 import { fmtInt } from '../../utils/fmt'
 import { FormCard, fmtV } from './shared'
+import type { Rec } from '../../types/data'
 
 const BLN_OP = ['-', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -21,13 +22,13 @@ export function TabRencanaOp() {
   const confirmDialog = useConfirm()
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
-  const [rows, setRows]   = useState([])
+  const [rows, setRows]   = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
-  const [bd, setBd]       = useState({ blok: [], petak_by_blok: {} })
-  const [form, setForm]   = useState(null)
+  const [bd, setBd]       = useState<{ blok: string[]; petak_by_blok: Record<string, string[]> }>({ blok: [], petak_by_blok: {} })
+  const [form, setForm]   = useState<Rec | null>(null)
 
   const [unggah, setUnggah] = useState(false)
-  const [kontraktorList, setKontraktorList] = useState([])
+  const [kontraktorList, setKontraktorList] = useState<Rec[]>([])
 
   useEffect(() => {
     api.get('/master/kontraktor')
@@ -45,7 +46,7 @@ export function TabRencanaOp() {
     } catch { toast.error('Gagal mengunduh template') }
   }
 
-  const pilihBerkas = async e => {
+  const pilihBerkas = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''            // supaya berkas sama bisa dipilih lagi
     if (!file) return
@@ -77,11 +78,11 @@ export function TabRencanaOp() {
     bulan_penebangan: '', bulan_pengukuran: '', bulan_lhp: '',
     luas_ha: '', pohon: '', volume_m3: '', kode_kontraktor: '', keterangan: '' })
 
-  const openEdit = (r) => {
+  const openEdit = (r: Rec) => {
     // pisah anak petak (huruf terakhir A-E) dari petak base
     const m = /^(.*?)([A-E])$/.exec(r.petak || '')
     const base = m && bd.petak_by_blok[r.kode_blok]?.includes(m[1]) ? m[1] : r.petak
-    const anak = (base !== r.petak) ? m[2] : ''
+    const anak = (m && base !== r.petak) ? m[2] : ''
     setForm({ id: r.id, tahun: r.tahun, kode_blok: r.kode_blok, petak_base: base, anak,
       bulan_penebangan: r.bulan_penebangan || '', bulan_pengukuran: r.bulan_pengukuran || '',
       bulan_lhp: r.bulan_lhp || '', luas_ha: r.luas_ha ?? '', pohon: r.pohon ?? '',
@@ -91,6 +92,7 @@ export function TabRencanaOp() {
 
   const save = async () => {
     const f = form
+    if (!f) return
     if (!f.kode_blok || !f.petak_base) return toast.error('Blok & Petak wajib')
     const petak = (f.petak_base + (f.anak || '')).trim()
     const body = { tahun: f.tahun, kode_blok: f.kode_blok, petak,
@@ -105,7 +107,7 @@ export function TabRencanaOp() {
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
   }
 
-  const hapus = async (r) => {
+  const hapus = async (r: Rec) => {
     if (!(await confirmDialog({ title: 'Hapus Rencana', message: `Hapus rencana ${r.kode_blok} / ${r.petak}?`, confirmText: 'Hapus' }))) return
     try { await api.delete(`/master/rencana-operasional/${r.id}`); toast.success('Dihapus'); load() } catch {}
   }
@@ -210,7 +212,7 @@ export function TabRencanaOp() {
     { kunci: 'keterangan', label: 'Keterangan', lebar: 160 },
     canEdit && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>openEdit(r)} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
-  ].filter(Boolean)}
+  ]}
           baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
         />
       </div>

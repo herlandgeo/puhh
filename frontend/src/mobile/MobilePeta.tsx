@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { gisGet, metaGet } from './store'
 import { pullMasters } from './sync'
 
+import type { Rec } from '../types/data'
 // Peta lapangan: tile OSM (online, ter-cache), overlay GeoJSON proyek (cache lokal),
 // marker posisi GPS. GPS pakai navigator.geolocation (didukung Android WebView).
-export default function MobilePeta({ online }) {
-  const elRef   = useRef(null)
-  const mapRef  = useRef(null)
-  const gpsRef  = useRef(null)     // {marker, circle}
-  const dataRef = useRef(null)     // layer group data proyek
-  const watchRef = useRef(null)
+export default function MobilePeta({ online }: { online: boolean }) {
+  const elRef   = useRef<HTMLDivElement>(null)
+  const mapRef  = useRef<L.Map | null>(null)
+  const gpsRef  = useRef<{ marker: L.CircleMarker; circle: L.Circle } | null>(null)
+  const dataRef = useRef<L.LayerGroup | null>(null)     // layer group data proyek
+  const watchRef = useRef<number | null>(null)
   const followRef = useRef(false)
   const [follow, setFollow] = useState(false)   // default bebas → peta bisa digeser
   useEffect(() => { followRef.current = follow }, [follow])
@@ -41,12 +42,14 @@ export default function MobilePeta({ online }) {
 
   const loadCache = async (fit = true) => {
     const map = mapRef.current; if (!map) return
-    dataRef.current.clearLayers()
-    let nl = 0, bounds = []
+    const grup = dataRef.current; if (!grup) return
+    grup.clearLayers()
+    let nl = 0
+    const bounds: L.LatLngTuple[] = []
 
     // Hanya layer GeoJSON (batas petak/blok). Titik pohon (10000) tak ditampilkan.
     const layers = await gisGet('layers')
-    ;(layers?.geojson || []).forEach(lyr => {
+    ;(layers?.geojson || []).forEach((lyr: Rec) => {
       try {
         const gj = typeof lyr.geojson === 'string' ? JSON.parse(lyr.geojson) : lyr.geojson
         const style = (typeof lyr.style === 'string' ? JSON.parse(lyr.style) : lyr.style) || {}
@@ -61,10 +64,10 @@ export default function MobilePeta({ online }) {
               .map(([k, v]) => `<div><b>${k}</b>: ${v}</div>`).join('')
             ly.bindPopup(`<div style="font-size:12px;max-width:220px">${lbl ? `<div style="font-weight:700;margin-bottom:3px">${lbl}</div>` : ''}${rows || 'Tanpa atribut'}</div>`)
             // Label petak (permanen) di tengah fitur.
-            if (lbl && ly.getBounds) ly.bindTooltip(String(lbl), { permanent: true, direction: 'center', className: 'petak-lbl', opacity: 0.9 })
+            if (lbl && 'getBounds' in ly) ly.bindTooltip(String(lbl), { permanent: true, direction: 'center', className: 'petak-lbl', opacity: 0.9 })
           },
-        }).addTo(dataRef.current)
-        gl.eachLayer(l => { try { l.getBounds && bounds.push(...boundsToArr(l.getBounds())) } catch {} })
+        }).addTo(grup)
+        gl.eachLayer(l => { try { if ('getBounds' in l) bounds.push(...boundsToArr((l as L.Polygon).getBounds())) } catch {} })
         nl++
       } catch { /* skip layer rusak */ }
     })
@@ -80,7 +83,7 @@ export default function MobilePeta({ online }) {
       pos => {
         const { latitude, longitude, accuracy } = pos.coords
         const map = mapRef.current; if (!map) return
-        const ll = [latitude, longitude]
+        const ll: L.LatLngTuple = [latitude, longitude]
         if (!gpsRef.current) {
           const marker = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map)
           const circle = L.circle(ll, { radius: accuracy || 20, color: '#2563eb', weight: 1, fillOpacity: .1 }).addTo(map)
@@ -131,10 +134,10 @@ export default function MobilePeta({ online }) {
   )
 }
 
-function boundsToArr(b) { return [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] }
+function boundsToArr(b: L.LatLngBounds): L.LatLngTuple[] { return [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] }
 
 const _PETAK_KEYS = ['petak', 'no_petak', 'nama_petak', 'kode_petak', 'nama', 'name', 'blok', 'label', 'id_petak']
-function _petakLabel(p) {
+function _petakLabel(p: Rec) {
   for (const k of Object.keys(p || {})) {
     if (_PETAK_KEYS.includes(k.toLowerCase()) && p[k] != null && p[k] !== '') return p[k]
   }
@@ -148,7 +151,7 @@ if (typeof document !== 'undefined' && !document.getElementById('petak-lbl-css')
   document.head.appendChild(st)
 }
 
-const ov = {
+const ov: Record<string, CSSProperties> = {
   bar:  { position: 'absolute', top: 8, left: 8, right: 8, zIndex: 500, display: 'flex', gap: 6, flexWrap: 'wrap' },
   btn:  { padding: '8px 12px', borderRadius: 8, border: 'none', background: '#16294a', color: '#fff', fontSize: 13, fontWeight: 600, boxShadow: '0 1px 4px rgba(0,0,0,.3)' },
   info: { position: 'absolute', bottom: 8, left: 8, right: 8, zIndex: 500, background: 'rgba(15,32,56,.85)', color: '#fff', padding: '6px 10px', borderRadius: 8, fontSize: 12 },

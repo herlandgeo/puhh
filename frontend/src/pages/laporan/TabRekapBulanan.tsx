@@ -9,14 +9,15 @@ import Spinner, { Modal } from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import { TtdSignatureUpload } from './TtdSignatureUpload'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import type { Rec } from '../../types/data'
 
 export function TabRekapBulanan() {
   const now = new Date()
   const [tahun,    setTahun]   = useState(now.getFullYear())
   const [bulan,    setBulan]   = useState(now.getMonth() + 1)
   const [ttdId,    setTtdId]   = useState('')
-  const [petugas,  setPetugas] = useState([])
-  const [prev,     setPrev]    = useState(null)   // {sheets:[{name,rows}]}
+  const [petugas,  setPetugas] = useState<Rec[]>([])
+  const [prev,     setPrev]    = useState<Rec | null>(null)   // {sheets:[{name,rows}]}
   const [prevLoad, setPrevLoad] = useState(false)
   const [prevSheet, setPrevSheet] = useState(0)
 
@@ -30,7 +31,7 @@ export function TabRekapBulanan() {
   const preview = async () => {
     setPrevLoad(true)
     try {
-      const params = new URLSearchParams({ tahun, bulan })
+      const params = new URLSearchParams({ tahun: String(tahun), bulan: String(bulan) })
       if (ttdId) params.set('ttd_id', ttdId)
       const { data } = await api.get(`/laporan/rekap-bulanan/preview?${params}`)
       setPrev(data); setPrevSheet(0)
@@ -40,7 +41,7 @@ export function TabRekapBulanan() {
 
   // URL unduhan dipakai bersama tombol pratinjau supaya isinya pasti sama
   const urlUnduh = () => {
-    const params = new URLSearchParams({ tahun, bulan })
+    const params = new URLSearchParams({ tahun: String(tahun), bulan: String(bulan) })
     if (ttdId) params.set('ttd_id', ttdId)
     return `/api/laporan/rekap-bulanan/download?${params}`
   }
@@ -88,7 +89,7 @@ export function TabRekapBulanan() {
       {prev && (
         <Modal open title={`Preview Rekap ${BULAN_NM[prev.bulan]} ${prev.tahun}`} onClose={() => setPrev(null)} width="max-w-5xl">
           <div className="flex gap-1 flex-wrap mb-3">
-            {prev.sheets.map((s, i) => (
+            {prev.sheets.map((s: Rec, i: number) => (
               <button key={i} onClick={() => setPrevSheet(i)}
                 className="px-2 py-1 rounded text-xs font-medium"
                 style={{
@@ -107,16 +108,16 @@ export function TabRekapBulanan() {
               return (
                 <table className="text-sm" style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <tbody>
-                    {rows.map((row, ri) => {
+                    {rows.map((row: Rec, ri: number) => {
                       const isTitle = ri === 0
-                      const isTotal = row.some(c => typeof c === 'string' && /grand total|sub total|total/i.test(c))
+                      const isTotal = row.some((c: unknown) => typeof c === 'string' && /grand total|sub total|total/i.test(c))
                       return (
                         <tr key={ri} style={{
                           borderBottom: '1px solid var(--c-border)',
                           background: isTotal ? 'var(--c-surface2)' : undefined,
                           fontWeight: isTitle || isTotal ? 700 : 400,
                         }}>
-                          {row.map((c, ci) => {
+                          {row.map((c: any, ci: number) => {
                             const isFormula = typeof c === 'string' && c.startsWith('=')
                             const isNum = typeof c === 'number'
                             return (

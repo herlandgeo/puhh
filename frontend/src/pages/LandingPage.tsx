@@ -8,6 +8,7 @@ import {
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 
+import type { Rec } from '../types/data'
 /* ── Kategori (facet) ─────────────────────────────────────── */
 const CATS = [
   { id: 'produksi',  label: 'Produksi & Inventaris', color: '#16A34A' },
@@ -39,7 +40,7 @@ const MODULES = [
 ]
 
 /* ── Ubin modul: datar, bersudut kecil, ikon di kotak berwarna kategori ── */
-function ModuleCard({ m, href }) {
+function ModuleCard({ m, href }: { m: Rec; href: string }) {
   const c = CAT[m.cat]
   const Icon = m.icon
   return (
@@ -57,18 +58,18 @@ export default function LandingPage() {
   const { user } = useAuth()
   const [config, setConfig] = useState({ photo_url: '' })
   const [q, setQ]           = useState('')
-  const [sel, setSel]       = useState(new Set())   // kategori terpilih
+  const [sel, setSel]       = useState(new Set<string>())   // kategori terpilih
 
   useEffect(() => {
     api.get('/admin/landing-config').then(r => setConfig(r.data)).catch(() => {})
   }, [])
 
-  const toggleCat = (id) => setSel(s => {
-    const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n
+  const toggleCat = (id: string) => setSel(s => {
+    const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n
   })
 
   const counts = useMemo(() => {
-    const c = {}; MODULES.forEach(m => { c[m.cat] = (c[m.cat] || 0) + 1 }); return c
+    const c: Record<string, number> = {}; MODULES.forEach(m => { c[m.cat] = (c[m.cat] || 0) + 1 }); return c
   }, [])
 
   const shown = useMemo(() => {
@@ -80,7 +81,7 @@ export default function LandingPage() {
     })
   }, [q, sel])
 
-  const hrefFor = (m) => user ? m.to : '/login'
+  const hrefFor = (m: Rec) => user ? m.to : '/login'
 
   return (
     <div className="st-app">

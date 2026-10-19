@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, type MouseEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import toast from 'react-hot-toast'
@@ -6,6 +6,7 @@ import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine, X, UserPlus, ShoppingCar
 import Spinner from '../components/Spinner'
 import api from '../utils/api'
 import { getLoginHistory, rememberLogin, forgetLogin, clearToken, inisial, waktuRelatif } from '../utils/loginHistory'
+import type { Rec } from '../types/data'
 
 export default function LoginPage() {
   const { login, quickLogin } = useAuth()
@@ -14,11 +15,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [showPw,  setShowPw]  = useState(false)
   const [shake,   setShake]   = useState(false)
-  const [riwayat, setRiwayat] = useState([])
+  const [riwayat, setRiwayat] = useState<Rec[]>([])
   // Tampilkan daftar akun dulu bila ada riwayat; "akun lain" → form kosong.
   const [pilihAkun, setPilihAkun] = useState(false)
-  const [masukAkun, setMasukAkun] = useState(null)   // username yg sedang login instan
-  const pwRef = useRef(null)
+  const [masukAkun, setMasukAkun] = useState<Rec | null>(null)   // username yg sedang login instan
+  const pwRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const h = getLoginHistory()
@@ -27,7 +28,7 @@ export default function LoginPage() {
   }, [])
 
   // Minta password (token tak ada / sudah tak berlaku)
-  const mintaPassword = (u, pesan) => {
+  const mintaPassword = (u: Rec, pesan?: string) => {
     setForm({ username: u.username, password: '' })
     setPilihAkun(false)
     if (pesan) toast(pesan, { icon: '🔒' })
@@ -35,11 +36,11 @@ export default function LoginPage() {
   }
 
   // Klik akun → masuk instan pakai token perangkat; gagal → jatuh ke password.
-  const pakaiAkun = async (u) => {
+  const pakaiAkun = async (u: Rec) => {
     if (!u.selector || !u.validator) return mintaPassword(u)
     setMasukAkun(u.username)
     try {
-      const { user, remember } = await quickLogin(u)
+      const { user, remember } = await quickLogin({ selector: u.selector, validator: u.validator })
       rememberLogin(user, remember)
       toast.success(`Selamat datang, ${user?.nama || u.nama}!`)
       navigate(user?.role === 'industri' ? '/industri' : '/', { replace: true })
@@ -50,7 +51,7 @@ export default function LoginPage() {
     } finally { setMasukAkun(null) }
   }
 
-  const hapusAkun = async (e, u) => {
+  const hapusAkun = async (e: MouseEvent, u: Rec) => {
     e.stopPropagation()
     if (u.selector) {
       try { await api.post('/auth/forget-device', { selector: u.selector }, { silent: true }) } catch {}
@@ -61,7 +62,7 @@ export default function LoginPage() {
     if (!sisa.length) setPilihAkun(false)
   }
 
-  const handleSubmit = async e => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!form.username || !form.password) { toast.error('Username dan password wajib diisi'); return }
     setLoading(true)

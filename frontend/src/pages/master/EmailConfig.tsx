@@ -1,10 +1,21 @@
 /**
  * Konfigurasi pengiriman email (SMTP).
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { RefreshCw, CheckCircle, Upload, Save, Settings, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
+import type { Rec } from '../../types/data'
+
+/** Satu isian berlabel. Di luar komponen supaya input tidak dibuat ulang tiap ketikan. */
+function F({ label, children, span2 = false }: { label: string; children: ReactNode; span2?: boolean }) {
+  return (
+    <div className={span2 ? 'md:col-span-2' : ''}>
+      <label className="label">{label}</label>
+      {children}
+    </div>
+  )
+}
 
 export function TabEmailConfig() {
   const EMPTY = {
@@ -17,7 +28,7 @@ export function TabEmailConfig() {
   const [testing, setTesting] = useState(false)
   const [testEmail, setTestEmail] = useState('')
   const [saved, setSaved]     = useState(false)
-  const [testMsg, setTestMsg] = useState(null)
+  const [testMsg, setTestMsg] = useState<Rec | null>(null)
 
   useEffect(() => {
     api.get('/template/email-config')
@@ -50,12 +61,6 @@ export function TabEmailConfig() {
     } finally { setTesting(false) }
   }
 
-  const F = ({label, kids, span2=false}) => (
-    <div className={span2 ? 'md:col-span-2':''}>
-      <label className="label">{label}</label>
-      {kids}
-    </div>
-  )
 
   if (loading) return <div className="py-10 text-center text-sm" style={{ color:'var(--c-text2)' }}>Memuat…</div>
 

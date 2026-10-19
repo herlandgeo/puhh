@@ -47,52 +47,52 @@ export const fmtRp = (n: Angka): string => {
 // Format tanggal pendek: 10 Mar 2026
 const BLN = ['','Jan','Feb','Mar','Apr','Mei','Jun',
              'Jul','Agu','Sep','Okt','Nov','Des']
-export const fmtTgl = (str: Waktu): string | number | Date => {
+export const fmtTgl = (str: Waktu): string => {
   if (!str) return '-'
   try {
     const d = new Date(str)
     return `${d.getDate()} ${BLN[d.getMonth()+1]} ${d.getFullYear()}`
-  } catch { return str }
+  } catch { return String(str) }
 }
 
 // Format tanggal+jam: 10 Mar 2026 14:32
-export const fmtTglJam = (str: Waktu): string | number | Date => {
+export const fmtTglJam = (str: Waktu): string => {
   if (!str) return '-'
   try {
     const d = new Date(str)
     return `${fmtTgl(str)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`
-  } catch { return str }
+  } catch { return String(str) }
 }
 
 // Tanggal bergaris miring: 10/03/2026. Dipakai di tabel transaksi yang padat,
 // di mana nama bulan membuat kolom melebar.
-export const fmtTglSlash = (str: Waktu): string | number | Date => {
+export const fmtTglSlash = (str: Waktu): string => {
   if (!str) return '-'
   try {
     const d = new Date(str)
     const dd = String(d.getDate()).padStart(2, '0')
     const mm = String(d.getMonth() + 1).padStart(2, '0')
     return `${dd}/${mm}/${d.getFullYear()}`
-  } catch { return str }
+  } catch { return String(str) }
 }
 
 // 10/03/2026 14:32 — untuk log pemindaian dan riwayat.
-export const fmtTglSlashJam = (str: Waktu): string | number | Date => {
+export const fmtTglSlashJam = (str: Waktu): string => {
   if (!str) return '-'
   try {
     const d = new Date(str)
     return `${fmtTglSlash(str)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`
-  } catch { return str }
+  } catch { return String(str) }
 }
 
 // Sen, 10 Mar 2026 — laporan harian menyebut hari supaya mudah dicek.
-export const fmtTglHari = (str: Waktu): string | number | Date => {
+export const fmtTglHari = (str: Waktu): string => {
   if (!str) return '-'
   try {
     const d = new Date(String(str).length === 10 ? str + 'T00:00:00' : str)
     return d.toLocaleDateString('id-ID',
       { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
-  } catch { return str }
+  } catch { return String(str) }
 }
 
 // Koordinat desimal, 6 angka di belakang koma (≈0,1 m).

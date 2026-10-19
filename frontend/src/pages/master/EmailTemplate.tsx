@@ -1,24 +1,25 @@
 /**
  * Template isi email per jenis laporan.
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type CSSProperties } from 'react'
 import { RefreshCw, CheckCircle, Save } from 'lucide-react'
 import api from '../../utils/api'
 import { FormCard } from './shared'
+import type { Rec } from '../../types/data'
 
-const JENIS_EMAIL_INFO = {
+const JENIS_EMAIL_INFO: Record<string, { label: string; color: string; vars: string }> = {
   lmkb:         { label:'LMKB', color:'#15803d', vars:'{bulan} {tahun} {tpk}' },
   bap:          { label:'BAP',  color:'#1d4ed8', vars:'{nomor} {tanggal} {pembeli} {jumlah_batang}' },
   rekap:        { label:'Rekap Penjualan', color:'#854d0e', vars:'{tgl_dari} {tgl_ke} {pembeli}' },
   rekap_skshhk: { label:'Rekap SKSHHK', color:'#7c3aed', vars:'{no_skshhk} {pembeli} {total_vol}' },
 }
 export function TabEmailTemplate() {
-  const [grouped, setGrouped] = useState({})
-  const [values, setValues]   = useState({})
+  const [grouped, setGrouped] = useState<Rec>({})
+  const [values, setValues]   = useState<Rec>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving]   = useState(false)
   const [saved, setSaved]     = useState(false)
-  const [preview, setPreview] = useState(null)
+  const [preview, setPreview] = useState<Rec | null>(null)
 
   const load = async () => {
     setLoading(true)
@@ -26,8 +27,8 @@ export function TabEmailTemplate() {
       const {data} = await api.get('/template/config')
       const emailItems = data.grouped['Template Email'] || []
       setGrouped({'Template Email': emailItems})
-      const v = {}
-      emailItems.forEach(r => { v[r.kunci] = r.nilai || '' })
+      const v: Rec = {}
+      emailItems.forEach((r: Rec) => { v[r.kunci] = r.nilai || '' })
       setValues(v)
     } catch {} finally { setLoading(false) }
   }
@@ -51,8 +52,8 @@ export function TabEmailTemplate() {
   }
 
   const allItems = grouped['Template Email'] || []
-  const byKey = {}
-  allItems.forEach(r => { byKey[r.kunci] = r })
+  const byKey: Rec = {}
+  allItems.forEach((r: Rec) => { byKey[r.kunci] = r })
 
   if (loading) return <div className="py-10 text-center text-sm" style={{ color:'var(--c-text2)' }}>Memuat template email…</div>
 

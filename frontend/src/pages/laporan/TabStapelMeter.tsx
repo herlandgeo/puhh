@@ -6,16 +6,17 @@ import { RefreshCw, BarChart2, Layers } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtTglSlash } from '../../utils/fmt'
+import type { Rec } from '../../types/data'
 
 export function TabStapelMeter() {
   const fmtV2   = fmtVol
   const fmtTgl2 = fmtTglSlash
 
   const [tabSub,     setTabSub]     = useState('pengukuran')
-  const [pengukuran, setPengukuran] = useState(null)
-  const [lhpData,    setLhpData]    = useState(null)
-  const [penjualan,  setPenjualan]  = useState(null)
-  const [rekap,      setRekap]      = useState(null)
+  const [pengukuran, setPengukuran] = useState<Rec | null>(null)
+  const [lhpData,    setLhpData]    = useState<Rec | null>(null)
+  const [penjualan,  setPenjualan]  = useState<Rec | null>(null)
+  const [rekap,      setRekap]      = useState<Rec | null>(null)
   const [loading,    setLoading]    = useState(false)
 
   const load = async () => {
@@ -112,7 +113,7 @@ export function TabStapelMeter() {
                 {loading ? <tr><td colSpan={8} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
                 : !pengukuran?.data?.length ? <tr><td colSpan={8} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                 : <>
-                  {pengukuran.data.map(r => (
+                  {pengukuran.data.map((r: Rec) => (
                     <tr key={r.id}>
                       <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
                       <td className="text-xs font-medium">{r.jenis}</td>
@@ -126,9 +127,9 @@ export function TabStapelMeter() {
                   ))}
                   <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
                     <td colSpan={5} className="text-xs" style={{ color:'var(--c-text2)' }}>Total</td>
-                    <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV2(pengukuran.data.reduce((a,r)=>a+Number(r.volume_sm||0),0))}</td>
+                    <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV2(pengukuran.data.reduce((a: number,r: Rec)=>a+Number(r.volume_sm||0),0))}</td>
                     <td></td>
-                    <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV2(pengukuran.data.reduce((a,r)=>a+Number(r.volume_konversi||0),0))}</td>
+                    <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV2(pengukuran.data.reduce((a: number,r: Rec)=>a+Number(r.volume_konversi||0),0))}</td>
                   </tr>
                 </>}
               </tbody>
@@ -155,7 +156,7 @@ export function TabStapelMeter() {
                 {loading ? <tr><td colSpan={5} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
                 : !lhpData?.data?.length ? <tr><td colSpan={5} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada LHP Stapel</td></tr>
                 : <>
-                  {lhpData.data.map(r => (
+                  {lhpData.data.map((r: Rec) => (
                     <tr key={r.id}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp}</td>
                       <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
@@ -166,7 +167,7 @@ export function TabStapelMeter() {
                   ))}
                   <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
                     <td colSpan={4} className="text-xs" style={{ color:'var(--c-text2)' }}>Total</td>
-                    <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV2(lhpData.data.reduce((a,r)=>a+Number(r.total_volume||0),0))}</td>
+                    <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV2(lhpData.data.reduce((a: number,r: Rec)=>a+Number(r.total_volume||0),0))}</td>
                   </tr>
                 </>}
               </tbody>
@@ -193,7 +194,7 @@ export function TabStapelMeter() {
                 {loading ? <tr><td colSpan={6} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
                 : !penjualan?.data?.length ? <tr><td colSpan={6} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada penjualan stapel</td></tr>
                 : <>
-                  {penjualan.data.map(r => (
+                  {penjualan.data.map((r: Rec) => (
                     <tr key={r.id}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_skshhk}</td>
                       <td className="font-mono text-xs">{r.no_dkb || '-'}</td>
@@ -205,7 +206,7 @@ export function TabStapelMeter() {
                   ))}
                   <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
                     <td colSpan={5} className="text-xs" style={{ color:'var(--c-text2)' }}>Total</td>
-                    <td className="num font-mono font-bold" style={{ color:'#22c55e' }}>{fmtV2(penjualan.data.reduce((a,r)=>a+Number(r.volume||0),0))}</td>
+                    <td className="num font-mono font-bold" style={{ color:'#22c55e' }}>{fmtV2(penjualan.data.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0))}</td>
                   </tr>
                 </>}
               </tbody>
@@ -230,7 +231,7 @@ export function TabStapelMeter() {
               {loading ? <tr><td colSpan={4} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
               : !rekap?.per_jenis?.length ? <tr><td colSpan={4} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
               : <>
-                {rekap.per_jenis.map((r, i) => (
+                {rekap.per_jenis.map((r: Rec, i: number) => (
                   <tr key={i}>
                     <td className="font-medium text-xs">{r.jenis}</td>
                     <td className="num font-mono">{r.cacah}</td>
@@ -240,9 +241,9 @@ export function TabStapelMeter() {
                 ))}
                 <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
                   <td className="text-xs" style={{ color:'var(--c-text2)' }}>Total</td>
-                  <td className="num font-mono">{rekap.per_jenis.reduce((a,r)=>a+Number(r.cacah||0),0)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV2(rekap.per_jenis.reduce((a,r)=>a+Number(r.volume_sm||0),0))}</td>
-                  <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV2(rekap.per_jenis.reduce((a,r)=>a+Number(r.volume_konversi||0),0))}</td>
+                  <td className="num font-mono">{rekap.per_jenis.reduce((a: number,r: Rec)=>a+Number(r.cacah||0),0)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV2(rekap.per_jenis.reduce((a: number,r: Rec)=>a+Number(r.volume_sm||0),0))}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>{fmtV2(rekap.per_jenis.reduce((a: number,r: Rec)=>a+Number(r.volume_konversi||0),0))}</td>
                 </tr>
               </>}
             </tbody>

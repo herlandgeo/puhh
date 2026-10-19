@@ -7,14 +7,15 @@ import toast from 'react-hot-toast'
 import { Package, Boxes, MapPin } from 'lucide-react'
 import { tahunOptions } from '../../utils/tahun'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
-import { useTpk, namaTpk, pTgl, FilterTanggal, JENIS_META, BULAN_NAMA, Kpi, Loading } from './kerangka'
+import { useTpk, namaTpk, pTgl, FilterTanggal, JENIS_META, BULAN_NAMA, Kpi, Loading, type Rentang } from './kerangka'
+import type { Rec } from '../../types/data'
 
 export default function TabRekap() {
   const { tpk, daftar } = useTpk()
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
-  const [rentang, setRentang] = useState({ dari: '', ke: '' })
+  const [rentang, setRentang] = useState<Rentang>({ dari: '', ke: '' })
   const pakaiRentang = Boolean(rentang.dari || rentang.ke)
   // Tanpa pilihan TPK di portal, rekap ditampilkan terpisah untuk setiap TPK.
   const tpkList = tpk ? [tpk] : daftar.map(t => t.kode_tpk)
@@ -48,8 +49,14 @@ export default function TabRekap() {
   )
 }
 
-function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
-  const [d, setD] = useState(null)
+function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
+  kode: string
+  nama: string
+  tahun: number
+  bulan: number
+  rentang?: Rentang
+}) {
+  const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -61,9 +68,9 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kode, tahun, bulan, rentang.dari, rentang.ke])
 
-  const kelLabel = k => k === 'Meranti' ? 'Meranti' : k === 'RC' ? 'Rimba Campuran' : k
-  const totBahan = (d?.stok_bahan_baku || []).reduce((a, r) => a + (r.stok || 0), 0)
-  const totProd = (d?.stok_produk || []).reduce((a, r) => a + (r.stok || 0), 0)
+  const kelLabel = (k: string) => k === 'Meranti' ? 'Meranti' : k === 'RC' ? 'Rimba Campuran' : k
+  const totBahan = (d?.stok_bahan_baku || []).reduce((a: number, r: Rec) => a + (r.stok || 0), 0)
+  const totProd = (d?.stok_produk || []).reduce((a: number, r: Rec) => a + (r.stok || 0), 0)
 
   return (
     <div className="space-y-4 rounded-xl p-3" style={{ border: '2px solid var(--c-border)' }}>
@@ -94,7 +101,7 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
                 <tbody>
                   {(d?.stok_bahan_baku || []).length === 0 ? (
                     <tr><td colSpan={4} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
-                  ) : (d.stok_bahan_baku).map((r, i) => (
+                  ) : (d?.stok_bahan_baku || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{kelLabel(r.kelompok)}</td>
                       <td className="num font-mono">{fmtV(r.masuk)}</td>
@@ -116,7 +123,7 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
                 <tbody>
                   {(d?.stok_produk || []).length === 0 ? (
                     <tr><td colSpan={6} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
-                  ) : (d.stok_produk).map((r, i) => (
+                  ) : (d?.stok_produk || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td className="capitalize">{JENIS_META[r.jenis]?.label || r.jenis}</td>
                       <td className="text-xs">{r.kelompok === '-' ? '-' : kelLabel(r.kelompok)}</td>
@@ -138,7 +145,7 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
               <table className="tbl">
                 <thead><tr><th>Jenis</th><th className="num">Bulan Lalu</th><th className="num">Bulan Ini ({BULAN_NAMA[bulan]})</th><th className="num">s.d Bulan Ini</th></tr></thead>
                 <tbody>
-                  {(d?.produksi_periode || []).map((r, i) => (
+                  {(d?.produksi_periode || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{JENIS_META[r.jenis]?.label || r.jenis}</td>
                       <td className="num font-mono">{fmtV(r.bulan_lalu)}</td>
@@ -158,7 +165,7 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }) {
               <table className="tbl">
                 <thead><tr><th>Jenis</th><th className="num">Bulan Lalu</th><th className="num">Bulan Ini</th><th className="num">s.d Bulan Ini</th><th className="num">Nilai s.d Bulan Ini</th></tr></thead>
                 <tbody>
-                  {(d?.penjualan_periode || []).map((r, i) => (
+                  {(d?.penjualan_periode || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{JENIS_META[r.jenis]?.label || r.jenis}</td>
                       <td className="num font-mono">{fmtV(r.bulan_lalu)}</td>
