@@ -2,7 +2,7 @@
  * PenjualanPage.jsx - Transaksi Penjualan Kayu Bulat
  * Terintegrasi dengan m_customer (no kontrak, PO)
  */
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState, useCallback, type FormEvent, type ReactNode, type CSSProperties } from 'react'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   CheckCircle2, XCircle, ChevronLeft, ChevronRight, X,
@@ -24,10 +24,11 @@ import TabelAtribut from '../components/TabelAtribut'
 // ── Format ──────────────────────────────────────────────
 import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 // ── Toast helper ────────────────────────────────────────
 function useToast() {
-  const [msg, setMsg] = useState(null)
-  const show = (text, type='success') => { setMsg({text,type}); setTimeout(()=>setMsg(null),4000) }
+  const [msg, setMsg] = useState<Rec | null>(null)
+  const show = (text: string, type='success') => { setMsg({text,type}); setTimeout(()=>setMsg(null),4000) }
   const Toast = () => msg ? (
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl font-semibold text-sm shadow-xl"
       style={{background:msg.type==='success'?'var(--c-success)':'var(--c-danger)',color:'#fff'}}>
@@ -38,11 +39,11 @@ function useToast() {
 }
 
 // ── Modal Kirim Email ─────────────────────────────────────
-function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }) {
+function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: string; defaultEmail?: string; onClose: (...args: any[]) => any }) {
   const [email,   setEmail]   = useState(defaultEmail)
   const [catatan, setCatatan] = useState('')
   const [loading, setLoading] = useState(false)
-  const [msg,     setMsg]     = useState(null) // {ok, text}
+  const [msg,     setMsg]     = useState<Rec | null>(null) // {ok, text}
 
   const handleKirim = async () => {
     if (!email.trim()) return
@@ -116,13 +117,13 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }) {
 }
 
 // ── Modal Konfigurasi Email (superadmin) ──────────────────
-function EmailConfigModal({ onClose }) {
+function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
   const [cfg,     setCfg]     = useState({smtp_host:'',smtp_port:587,smtp_user:'',smtp_pass:'',from_name:'PUHH ITCI',from_email:'',use_tls:true,aktif:true,keterangan:''})
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
   const [testing, setTesting] = useState(false)
   const [testEmail,setTestEmail]= useState('')
-  const [msg,     setMsg]     = useState(null)
+  const [msg,     setMsg]     = useState<Rec | null>(null)
 
   useEffect(() => {
     api.get('/penjualan/email-config')
@@ -137,7 +138,7 @@ function EmailConfigModal({ onClose }) {
     setSaving(true); setMsg(null)
     try {
       // Jangan kirim smtp_pass jika kosong (tidak diubah)
-      const payload = {...cfg}
+      const payload: Rec = {...cfg}
       if (!payload.smtp_pass) delete payload.smtp_pass
       await api.put('/penjualan/email-config', payload)
       setMsg({ok:true, text:'Konfigurasi disimpan'})
@@ -157,7 +158,7 @@ function EmailConfigModal({ onClose }) {
     } finally { setTesting(false) }
   }
 
-  const F = ({label, children}) => (
+  const F = ({label, children}: { label: ReactNode; children: ReactNode }) => (
     <div><label className="label">{label}</label>{children}</div>
   )
 
@@ -278,8 +279,8 @@ function EmailConfigModal({ onClose }) {
 }
 
 // ── SKSHHK Detail Modal ──────────────────────────────────
-function SKSHHKDetailModal({ no_skshhk, onClose }) {
-  const [data, setData]         = useState(null)
+function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose: (...args: any[]) => any }) {
+  const [data, setData]         = useState<Rec | null>(null)
   const [loading, setLoading]   = useState(true)
   const [showEmail, setShowEmail] = useState(false)
   useEffect(() => {
@@ -332,7 +333,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }) {
                     <tr><th>#</th><th>ID Batang</th><th>Jenis</th><th className="num">Volume M3</th><th>Blok</th></tr>
                   </thead>
                   <tbody>
-                    {data.batang?.map((b,i)=>(
+                    {data.batang?.map((b: Rec,i: number)=>(
                       <tr key={b.id_kayu}>
                         <td className="text-xs" style={{color:'var(--c-text3)'}}>{i+1}</td>
                         <td className="font-mono font-bold text-xs" style={{color:'var(--c-accent)'}}>{b.id_kayu}</td>
@@ -378,15 +379,15 @@ function SKSHHKDetailModal({ no_skshhk, onClose }) {
 
 // ── Input SKSHHK Modal ───────────────────────────────────
 // ── PO Select - dropdown PO berdasarkan customer terpilih ─
-function POSelect({ customer, value, onChange }) {
+function POSelect({ customer, value, onChange }: { customer: Rec | null | undefined; value: any; onChange: (...args: any[]) => any }) {
   const [manual, setManual] = useState(false)
 
   // Kumpulkan semua opsi PO dari customer
-  const options = []
+  const options: string[] = []
   if (customer) {
     if (customer.no_kontrak) options.push(customer.no_kontrak)
     if (customer.no_po && customer.no_po !== customer.no_kontrak) options.push(customer.no_po)
-    ;(customer.po_list || []).forEach(p => {
+    ;(customer.po_list || []).forEach((p: Rec) => {
       if (p.no && !options.includes(p.no)) options.push(p.no)
     })
   }
@@ -435,10 +436,10 @@ function POSelect({ customer, value, onChange }) {
   )
 }
 
-function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }) {
+function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
-  const [header,   setHeader]   = useState({
+  const [header,   setHeader]   = useState<Rec>({
     no_skshhk:'', no_dkb:'',
     tanggal_skshhk: new Date().toISOString().slice(0,10),
     pembeli: initialExtra?.pembeli || '',
@@ -448,9 +449,9 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     po_perjanjian:'',
     id_customer: null,
   })
-  const [customers, setCustomers] = useState([])
+  const [customers, setCustomers] = useState<Rec[]>([])
   const [batangInput, setBatangInput] = useState(initialIds)
-  const [checked,    setChecked]    = useState([])
+  const [checked,    setChecked]    = useState<Rec[]>([])
   const [checking,   setChecking]   = useState(false)
   const [saving,     setSaving]     = useState(false)
   const [errMsg,     setErrMsg]     = useState('')
@@ -461,7 +462,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 
   const selectedCust = customers.find(c=>c.value===header.id_customer)
 
-  const handleCust = (id) => {
+  const handleCust = (id: string) => {
     const c = customers.find(x=>x.value===+id)
     if (c) {
       setHeader(h=>({...h, id_customer:+id, pembeli:c.label,
@@ -492,10 +493,10 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     } finally { setChecking(false) }
   }
 
-  const handleGantiPotongan = (dibuckingId, potongan) => {
+  const handleGantiPotongan = (dibuckingId: any, potongan: any) => {
     const lines = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
     const newLines = lines.flatMap(id =>
-      id === dibuckingId.toUpperCase() ? potongan.map(p=>p.id) : [id]
+      id === dibuckingId.toUpperCase() ? potongan.map((p: Rec)=>p.id) : [id]
     )
     setBatangInput(newLines.join('\n'))
     setChecked([])
@@ -507,7 +508,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     const batangList = checked.flatMap(r => {
       if (r.tersedia) return [{id_kayu: r.id_kayu}]
       if (r.status === 'DIBUCKING' && r.potongan_aktif?.length > 0)
-        return r.potongan_aktif.map(p => ({id_kayu: p.id}))
+        return r.potongan_aktif.map((p: Rec) => ({id_kayu: p.id}))
       return []
     })
     if (!batangList.length) { setErrMsg('Tidak ada batang yang tersedia'); return }
@@ -521,7 +522,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
         batang: batangList,
       })
       if (data.errors > 0) {
-        const detail = (data.error_detail || []).map(e => `${e.id_kayu}: ${e.error}`).join('\n')
+        const detail = (data.error_detail || []).map((e: Rec) => `${e.id_kayu}: ${e.error}`).join('\n')
         setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal:\n${detail}`)
         if (data.inserted > 0) {
           onSaved(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
@@ -534,7 +535,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     } catch(e) {
       const errData = e.response?.data
       if (errData?.error_detail?.length) {
-        const detail = errData.error_detail.map(x => `${x.id_kayu}: ${x.error}`).join('\n')
+        const detail = errData.error_detail.map((x: Rec) => `${x.id_kayu}: ${x.error}`).join('\n')
         setErrMsg(`Semua gagal tersimpan:\n${detail}`)
       } else {
         setErrMsg(errData?.error || 'Gagal simpan')
@@ -546,7 +547,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   const totalVol = checked.reduce((a,r) => {
     if (r.tersedia) return a + Number(r.batang?.volume_m3 || 0)
     if (r.status === 'DIBUCKING' && r.potongan_aktif?.length)
-      return a + r.potongan_aktif.reduce((s,p) => s + Number(p.vol || 0), 0)
+      return a + r.potongan_aktif.reduce((s: number,p: Rec) => s + Number(p.vol || 0), 0)
     return a
   }, 0)
 
@@ -623,7 +624,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                   <POSelect
                     customer={customers.find(c=>c.value===header.id_customer)}
                     value={header.po_perjanjian}
-                    onChange={v=>setHeader(h=>({...h,po_perjanjian:v}))}
+                    onChange={(v: any)=>setHeader(h=>({...h,po_perjanjian:v}))}
                   />
                 </div>
                 <div className="col-span-2">
@@ -703,7 +704,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                     {isDibucking && (
                       <div className="mt-1.5 pl-6 space-y-1">
                         <div className="text-xs flex flex-wrap gap-1">
-                          {r.potongan_aktif.map(p=>(
+                          {r.potongan_aktif.map((p: Rec)=>(
                             <span key={p.id} className="px-1.5 py-0.5 rounded font-mono"
                               style={{background:'var(--c-surface)',color:'var(--c-accent)',border:'1px solid var(--c-accent2)',fontSize:'11px'}}>
                               {p.id} <span style={{color:'var(--c-text3)'}}>{fmtV(p.vol)}m³</span>
@@ -756,11 +757,11 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 // ══════════════════════════════════════════════════════════
 // MODAL UPLOAD EXCEL PENJUALAN
 // ══════════════════════════════════════════════════════════
-function UploadSKSHHKModal({ onClose, onSaved }) {
-  const [file,    setFile]    = useState(null)
+function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
+  const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
-  const [result,  setResult]  = useState(null)
-  const inputRef = React.useRef()
+  const [result,  setResult]  = useState<Rec | null>(null)
+  const inputRef = React.useRef<HTMLInputElement>(null)
 
   const doTemplate = async () => {
     const res = await api.get('/penjualan/template', { responseType:'blob' })
@@ -820,7 +821,7 @@ function UploadSKSHHKModal({ onClose, onSaved }) {
               className="rounded-xl border-2 border-dashed p-8 text-center cursor-pointer"
               style={{ borderColor:file?'var(--c-success)':'var(--c-border)', background:file?'var(--c-success-bg)':'var(--c-surface2)' }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden"
-                onChange={e => { setFile(e.target.files[0]); setResult(null) }}/>
+                onChange={e => { setFile(e.target.files?.[0] ?? null); setResult(null) }}/>
               {file ? (
                 <><CheckCircle2 size={36} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
                 <div className="font-bold text-sm" style={{ color:'var(--c-success)' }}>{file.name}</div>
@@ -855,7 +856,7 @@ function UploadSKSHHKModal({ onClose, onSaved }) {
                 <div>
                   <div className="text-xs font-bold mb-1" style={{ color:'#d97706' }}>Dilewati ({result.skipped_detail.length} ditampilkan):</div>
                   <div className="space-y-1 max-h-32 overflow-y-auto">
-                    {result.skipped_detail.map((e,i) => (
+                    {result.skipped_detail.map((e: Rec,i: number) => (
                       <div key={i} className="text-xs px-2 py-1 rounded"
                         style={{ background:'rgba(217,119,6,0.08)', color:'#92400e' }}>
                         <span className="font-bold">{e.id_kayu}:</span> {e.alasan}
@@ -866,7 +867,7 @@ function UploadSKSHHKModal({ onClose, onSaved }) {
               )}
               {result.error_detail?.length > 0 && (
                 <div className="space-y-1 max-h-40 overflow-y-auto">
-                  {result.error_detail.map((e,i) => (
+                  {result.error_detail.map((e: Rec,i: number) => (
                     <div key={i} className="text-xs px-2 py-1.5 rounded"
                       style={{ background:'rgba(239,68,68,0.08)', color:'var(--c-danger)' }}>
                       <span className="font-bold">Baris {e.baris} [{e.id_kayu}]:</span> {e.error}
@@ -902,7 +903,7 @@ function UploadSKSHHKModal({ onClose, onSaved }) {
 // REKAP PENJUALAN
 // ══════════════════════════════════════════════════════════
 function RekapPenjualan() {
-  const [rekap,    setRekap]    = useState(null)
+  const [rekap,    setRekap]    = useState<Rec | null>(null)
   const [loading,  setLoading]  = useState(true)
   const [filters,  setFilters]  = useState({ tgl_dari:'', tgl_ke:'', pembeli:'', bulan:'' })
 
@@ -916,7 +917,7 @@ function RekapPenjualan() {
 
   React.useEffect(() => { load() }, [])
 
-  const TH = ({title}) => (
+  const TH = ({title}: { title: ReactNode }) => (
     <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
       style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>{title}</div>
   )
@@ -958,14 +959,14 @@ function RekapPenjualan() {
               <tbody>{(() => {
                 const data = rekap.per_kelompok_diameter || []
                 if (!data.length) return <tr><td colSpan={5} className="text-center py-6" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
-                const groups = {}
-                data.forEach(r => { if (!groups[r.kelompok_jenis]) groups[r.kelompok_jenis]=[]; groups[r.kelompok_jenis].push(r) })
-                const totalVol = data.reduce((a,r)=>a+Number(r.volume),0)
+                const groups: Rec = {}
+                data.forEach((r: Rec) => { if (!groups[r.kelompok_jenis]) groups[r.kelompok_jenis]=[]; groups[r.kelompok_jenis].push(r) })
+                const totalVol = data.reduce((a: number,r: Rec)=>a+Number(r.volume),0)
                 const rows = []
                 Object.entries(groups).forEach(([kel, items]) => {
-                  const subtotBtg = items.reduce((a,r)=>a+Number(r.batang),0)
-                  const subtotVol = items.reduce((a,r)=>a+Number(r.volume),0)
-                  items.forEach((r, i) => rows.push(
+                  const subtotBtg = items.reduce((a: number,r: Rec)=>a+Number(r.batang),0)
+                  const subtotVol = items.reduce((a: number,r: Rec)=>a+Number(r.volume),0)
+                  items.forEach((r: Rec, i: number) => rows.push(
                     <tr key={`${kel}-${r.kel_diam}`} style={{ borderTop:i===0?'2px solid var(--c-border)':undefined }}>
                       {i===0 && <td rowSpan={items.length+1} className="align-middle font-bold"
                         style={{ borderRight:'1px solid var(--c-border)', verticalAlign:'middle' }}>
@@ -986,7 +987,7 @@ function RekapPenjualan() {
                     <td className="num font-mono" style={{color:'var(--c-text2)'}}>{totalVol>0?((subtotVol/totalVol)*100).toFixed(1)+'%':'-'}</td>
                   </tr>)
                 })
-                const gt = data.reduce((a,r)=>({batang:a.batang+Number(r.batang),vol:a.vol+Number(r.volume)}),{batang:0,vol:0})
+                const gt = data.reduce((a: Rec,r: Rec)=>({batang:a.batang+Number(r.batang),vol:a.vol+Number(r.volume)}),{batang:0,vol:0})
                 rows.push(<tr key="gt" style={{background:'var(--c-accent3)',fontWeight:700,borderTop:'2px solid var(--c-accent2)'}}>
                   <td className="font-bold text-xs uppercase" style={{color:'var(--c-accent)'}}>TOTAL</td>
                   <td className="font-bold text-xs uppercase" style={{color:'var(--c-accent)'}}>KESELURUHAN</td>
@@ -1030,7 +1031,7 @@ function RekapPenjualan() {
                 <tbody>
                   {rekap.per_pembeli?.length === 0 ? (
                     <tr><td colSpan={8} className="text-center py-6" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
-                  ) : rekap.per_pembeli?.map((r,i) => (
+                  ) : rekap.per_pembeli?.map((r: Rec,i: number) => (
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.pembeli}</td>
                       {typeof r.jml_skshhk !== 'undefined' && (
@@ -1050,12 +1051,12 @@ function RekapPenjualan() {
                         Total {rekap.per_pembeli?.length} Pembeli
                       </td>
                       {typeof rekap.per_pembeli?.[0]?.jml_skshhk !== 'undefined' && <td/>}
-                      <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_pembeli?.reduce((a,r)=>a+(r.meranti_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_pembeli?.reduce((a,r)=>a+Number(r.meranti_volume||0),0))}</td>
-                      <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_pembeli?.reduce((a,r)=>a+(r.rc_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_pembeli?.reduce((a,r)=>a+Number(r.rc_volume||0),0))}</td>
-                      <td className="num font-mono font-bold">{fmtN(rekap.per_pembeli?.reduce((a,r)=>a+Number(r.batang||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_pembeli?.reduce((a,r)=>a+Number(r.volume||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
+                      <td className="num font-mono font-bold">{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.batang||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0))}</td>
                     </tr>
                   )}
                 </tbody>
@@ -1088,9 +1089,9 @@ function RekapPenjualan() {
                 <tbody>
                   {rekap.per_blok?.length === 0 ? (
                     <tr><td colSpan={8} className="text-center py-6" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
-                  ) : rekap.per_blok?.map((r,i) => {
+                  ) : rekap.per_blok?.map((r: Rec,i: number) => {
                     const blokLabel = (r.kode_blok||'-')
-                    const totPct = rekap.per_blok?.reduce((a,x)=>a+Number(x.volume||0),0)
+                    const totPct = rekap.per_blok?.reduce((a: number,x: Rec)=>a+Number(x.volume||0),0)
                     const pct = totPct > 0 ? ((Number(r.volume||0)/totPct)*100).toFixed(1) : '0.0'
                     return (
                       <tr key={i}>
@@ -1111,13 +1112,13 @@ function RekapPenjualan() {
                   {rekap.per_blok?.length > 0 && (
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
                       <td className="text-xs uppercase" style={{color:'var(--c-text2)'}}>Total {rekap.per_blok?.length} Blok</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok?.reduce((a,r)=>a+Number(r.jml_skshhk||0),0))}</td>
-                      <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_blok?.reduce((a,r)=>a+(r.meranti_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_blok?.reduce((a,r)=>a+Number(r.meranti_volume||0),0))}</td>
-                      <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_blok?.reduce((a,r)=>a+(r.rc_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_blok?.reduce((a,r)=>a+Number(r.rc_volume||0),0))}</td>
-                      <td className="num font-mono font-bold">{fmtN(rekap.per_blok?.reduce((a,r)=>a+Number(r.batang||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_blok?.reduce((a,r)=>a+Number(r.volume||0),0))}</td>
+                      <td className="num font-mono">{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
+                      <td className="num font-mono font-bold">{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.batang||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0))}</td>
                     </tr>
                   )}
                 </tbody>
@@ -1135,7 +1136,7 @@ function RekapPenjualan() {
               <tbody>
                 {rekap.per_bulan?.length===0 ? (
                   <tr><td colSpan={6} className="text-center py-4" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
-                ) : rekap.per_bulan?.map((r,i) => (
+                ) : rekap.per_bulan?.map((r: Rec,i: number) => (
                   <tr key={i}>
                     <td className="font-mono text-xs">{r.bulan}</td>
                     <td className="num font-mono">{fmtN(r.jml_skshhk)}</td>
@@ -1175,7 +1176,7 @@ function RekapPenjualan() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rekap.per_po?.map((r,i) => (
+                  {rekap.per_po?.map((r: Rec,i: number) => (
                     <tr key={i}>
                       <td className="text-xs font-mono font-bold" style={{color:'var(--c-accent)',maxWidth:200}}>{r.po_perjanjian||'-'}</td>
                       <td className="text-xs">{r.pembeli}</td>
@@ -1192,13 +1193,13 @@ function RekapPenjualan() {
                     <td colSpan={2} className="text-xs uppercase" style={{color:'var(--c-text2)'}}>
                       Total {rekap.per_po?.length} PO/Perjanjian
                     </td>
-                    <td className="num font-mono">{fmtN(rekap.per_po?.reduce((a,r)=>a+Number(r.jml_skshhk||0),0))}</td>
-                    <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_po?.reduce((a,r)=>a+(r.meranti_batang||0),0))}</td>
-                    <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_po?.reduce((a,r)=>a+Number(r.meranti_volume||0),0))}</td>
-                    <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_po?.reduce((a,r)=>a+(r.rc_batang||0),0))}</td>
-                    <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_po?.reduce((a,r)=>a+Number(r.rc_volume||0),0))}</td>
-                    <td className="num font-mono font-bold">{fmtN(rekap.per_po?.reduce((a,r)=>a+Number(r.batang||0),0))}</td>
-                    <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_po?.reduce((a,r)=>a+Number(r.volume||0),0))}</td>
+                    <td className="num font-mono">{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
+                    <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
+                    <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
+                    <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
+                    <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
+                    <td className="num font-mono font-bold">{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.batang||0),0))}</td>
+                    <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0))}</td>
                   </tr>
                 </tbody>
               </table>
@@ -1229,15 +1230,15 @@ function bulanOpts() {
 function RekapSKSHHK() {
   const [fil,      setFil]      = React.useState({ bulan:'', customer:'', kelompok_jenis:'' })
   const [inputCust,setInputCust]= React.useState('')
-  const [rows,     setRows]     = React.useState([])
-  const [totals,   setTotals]   = React.useState({})
+  const [rows,     setRows]     = React.useState<Rec[]>([])
+  const [totals,   setTotals]   = React.useState<Rec>({})
   const [loading,  setLoading]  = React.useState(true)
   const BULAN = bulanOpts()
 
   const load = React.useCallback(async (f = fil) => {
     setLoading(true)
     try {
-      const params = {}
+      const params: Rec = {}
       if (f.bulan)          params.bulan          = f.bulan
       if (f.customer)       params.customer       = f.customer
       if (f.kelompok_jenis) params.kelompok_jenis = f.kelompok_jenis
@@ -1342,7 +1343,7 @@ function RekapSKSHHK() {
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:11}}>
               <thead>
                 <tr style={{background:'#1e3a5f'}}>
-                  {[
+                  {([
                     {label:'Tanggal',     cols:1, align:'center'},
                     {label:'Customer',    cols:1, align:'left'},
                     {label:'No. SKSHHK', cols:1, align:'center'},
@@ -1351,7 +1352,7 @@ function RekapSKSHHK() {
                     {label:'KBS (Ø 20-29 cm)', cols:2, align:'center'},
                     {label:'KBB (Ø ≥ 30 cm)',  cols:2, align:'center'},
                     {label:'Total',      cols:2, align:'center'},
-                  ].map((h,i)=>(
+                  ] as { label: string; cols: number; align: CSSProperties['textAlign'] }[]).map((h,i)=>(
                     <th key={i} colSpan={h.cols} style={{
                       padding:'8px 8px', textAlign:h.align, color:'#fff',
                       fontWeight:700, fontSize:10, whiteSpace:'nowrap',
@@ -1432,22 +1433,22 @@ function RekapSKSHHK() {
 // ══════════════════════════════════════════════════════════
 // PENJUALAN STAPEL METER PANEL
 // ══════════════════════════════════════════════════════════
-function PenjualanStapelPanel({ canEdit }) {
+function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const konfirmasi = useConfirm()
   const fmtV2   = fmtV
   const fmtTgl2 = fmtTgl
 
-  const [rows,      setRows]      = useState([])
+  const [rows,      setRows]      = useState<Rec[]>([])
   const [total,     setTotal]     = useState(0)
   const [page,      setPage]      = useState(1)
   const [pages,     setPages]     = useState(1)
   const [loading,   setLoading]   = useState(false)
   const [q,         setQ]         = useState('')
   const [inputQ,    setInputQ]    = useState('')
-  const [form,      setForm]      = useState(null)
+  const [form,      setForm]      = useState<Rec | null>(null)
   const [saving,    setSaving]    = useState(false)
-  const [summary,   setSummary]   = useState(null)
-  const [customers, setCustomers] = useState([])
+  const [summary,   setSummary]   = useState<Rec | null>(null)
+  const [customers, setCustomers] = useState<Rec[]>([])
 
   useEffect(() => {
     api.get('/customer/dropdown').then(r => setCustomers(r.data)).catch(() => {})
@@ -1455,14 +1456,14 @@ function PenjualanStapelPanel({ canEdit }) {
 
   const selectedCust = form ? customers.find(c => c.value === form.id_customer) : null
 
-  const handleCustStapel = (id) => {
+  const handleCustStapel = (id: string) => {
     const c = customers.find(x => x.value === +id)
     if (c) {
       setForm(f => ({
         ...f,
         id_customer: +id,
-        tujuan: f.tujuan || c.label,
-        no_po: f.no_po || c.no_po || '',
+        tujuan: f?.tujuan || c.label,
+        no_po: f?.no_po || c.no_po || '',
       }))
     } else {
       setForm(f => ({ ...f, id_customer: null }))
@@ -1494,10 +1495,11 @@ function PenjualanStapelPanel({ canEdit }) {
 
   useEffect(() => { load(); loadSummary() }, [load, loadSummary])
 
-  const applySearch = (e) => { e.preventDefault(); setQ(inputQ); setPage(1) }
+  const applySearch = (e: FormEvent) => { e.preventDefault(); setQ(inputQ); setPage(1) }
 
   const doSave = async () => {
     const d = form
+    if (!d) return
     if (!d.no_skshhk || !d.tanggal || !d.jenis) { toast.error('No SKSHHK, Tanggal, dan Jenis wajib diisi'); return }
     if (!(parseFloat(d.volume) > 0)) { toast.error('Volume harus > 0'); return }
     setSaving(true)
@@ -1515,7 +1517,7 @@ function PenjualanStapelPanel({ canEdit }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id) => {
+  const doDelete = async (id: string) => {
     if (!await konfirmasi({ title: 'Hapus penjualan stapel',
         message: 'Hapus data penjualan stapel ini?', confirmText: 'Ya, hapus' })) return
     try {
@@ -1562,7 +1564,7 @@ function PenjualanStapelPanel({ canEdit }) {
                 <th className="num">Volume (m³)</th>
               </tr></thead>
               <tbody>
-                {summary.per_jenis.map((r, i) => (
+                {(summary?.per_jenis || []).map((r: Rec, i: number) => (
                   <tr key={i}>
                     <td className="font-medium text-sm">{r.jenis}</td>
                     <td className="num font-mono">{fmtN(r.transaksi,0)}</td>
@@ -1637,7 +1639,7 @@ function PenjualanStapelPanel({ canEdit }) {
               <POSelect
                 customer={selectedCust}
                 value={form.no_po}
-                onChange={v => setForm(f => ({ ...f, no_po: v }))}
+                onChange={(v: any) => setForm(f => ({ ...f, no_po: v }))}
               />
             </div>
             <div>
@@ -1778,21 +1780,21 @@ function PenjualanStapelPanel({ canEdit }) {
 export default function PenjualanPage() {
   const { hasRole }                   = useAuth()
   const { show: toast, Toast }        = useToast()
-  const [rows,    setRows]            = useState([])
+  const [rows,    setRows]            = useState<Rec[]>([])
   const [pg,      setPg]              = useState({page:1,total:0,total_pages:1})
   const [perPage, setPerPage]         = useState(50)
   const [loading, setLoading]         = useState(true)
-  const [stats,   setStats]           = useState(null)
+  const [stats,   setStats]           = useState<Rec | null>(null)
   const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',tujuan:'',sort:'tanggal_skshhk',dir:'desc'})
-  const [modal,   setModal]           = useState(null) // null | 'tambah' | 'upload' | {skshhk: no}
+  const [modal,   setModal]           = useState<Rec | 'tambah' | 'upload' | null>(null) // null | 'tambah' | 'upload' | {skshhk: no}
   const [initialIds, setInitialIds]   = useState('')
-  const [initialExtra, setInitialExtra] = useState(null)
+  const [initialExtra, setInitialExtra] = useState<Rec | null>(null)
   const [inputQ,  setInputQ]          = useState('')
   const [tab,     setTab]             = useState('data')
   // KPI memakan ruang layar; tabel yang dikerjakan operator lebih dulu.
   const [showEmailCfg, setShowEmailCfg] = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
-  const [historyRec,   setHistoryRec]   = useState(null)
+  const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
 
 
   // querystring filter penjualan - sama untuk unduh & pratinjau
@@ -1854,14 +1856,14 @@ export default function PenjualanPage() {
         <select className="input" value={filter.pembeli}
           onChange={e => setFilter(f => ({ ...f, pembeli: e.target.value }))}>
           <option value="">Semua pembeli</option>
-          {(stats?.per_pembeli || []).map(x => (
+          {(stats?.per_pembeli || []).map((x: Rec) => (
             <option key={x.pembeli} value={x.pembeli}>{x.pembeli}</option>
           ))}
         </select>
         <input className="input" list="daftar-tujuan-skshhk" placeholder="Semua tujuan"
           value={filter.tujuan} onChange={e => setFilter(f => ({ ...f, tujuan: e.target.value }))} />
         <datalist id="daftar-tujuan-skshhk">
-          {(stats?.per_tujuan || []).map(t => (
+          {(stats?.per_tujuan || []).map((t: Rec) => (
             <option key={t.tujuan} value={t.tujuan}>{`${t.batang} btg · ${t.volume} m³`}</option>
           ))}
         </datalist>
@@ -1927,8 +1929,8 @@ export default function PenjualanPage() {
 
   const kolomJual = [
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 150,
-      nilai: r => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
-      render: r => (
+      nilai: (r: any) => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
+      render: (r: any) => (
         <span className="font-mono font-bold" style={{color:'var(--c-accent)'}}>
           {r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu}
           {r.is_bucking && <span className="font-normal" style={{color:'var(--c-text3)'}}> ↳ {r.id_kayu}</span>}
@@ -1939,10 +1941,10 @@ export default function PenjualanPage() {
     { kunci: 'tanggal_skshhk', label: 'Tanggal', lebar: 95, format: fmtTgl },
     { kunci: 'pembeli', label: 'Pembeli', lebar: 200 },
     { kunci: 'volume_jual', label: 'Volume (m³)', lebar: 105, num: true,
-      nilai: r => Number(r.volume_jual) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
+      nilai: (r: any) => Number(r.volume_jual) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
     { kunci: 'aksi', label: 'Aksi', lebar: 100, urut: false, salin: false, nilai: () => '',
-      render: r => (
+      render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
           <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
@@ -1952,7 +1954,7 @@ export default function PenjualanPage() {
         </span>) },
   ]
 
-  const handleBatal = async (id, id_kayu) => {
+  const handleBatal = async (id: string, id_kayu: any) => {
     const alasan = window.prompt(`Alasan batal transaksi ${id_kayu}?`)
     if (alasan===null) return
     try {
@@ -1971,14 +1973,14 @@ export default function PenjualanPage() {
           initialIds={initialIds}
           initialExtra={initialExtra}
           onClose={()=>{ setModal(null); setInitialIds(''); setInitialExtra(null) }}
-          onSaved={(msg)=>{ toast(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
+          onSaved={(msg: string)=>{ toast(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
         />
       )}
-      {modal?.skshhk && (
+      {typeof modal === 'object' && modal?.skshhk && (
         <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)}/>
       )}
       {modal==='upload' && (
-        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg)=>{ toast(msg); setModal(null); load(1) }}/>
+        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast(msg); setModal(null); load(1) }}/>
       )}
 
 
