@@ -9,22 +9,23 @@ import { tahunOptions } from '../../utils/tahun'
 import { fmtVol } from '../../utils/fmt'
 import TombolPratinjau from '../../components/TombolPratinjau'
 
+import type { Rec } from '../../types/data'
 export function TabSasaranMutu() {
   const now = new Date()
   const [tahun,   setTahun]   = useState(now.getFullYear())
-  const [data,    setData]    = useState(null)
+  const [data,    setData]    = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
   const [sub,     setSub]     = useState('penarikan_vs_lhc')
 
-  function fmtN2(v) {
+  function fmtN2(v: any) {
     const n = parseFloat(v)
     return isNaN(n) ? '-' : fmtVol(n)
   }
-  function fmtPct(v) {
+  function fmtPct(v: any) {
     const n = parseFloat(v)
     return isNaN(n) ? '-' : `${fmtVol(n)}%`
   }
-  function pctColor(v) {
+  function pctColor(v: any) {
     if (v === null || v === undefined) return 'var(--c-text2)'
     const n = parseFloat(v)
     if (isNaN(n)) return 'var(--c-text2)'
@@ -60,7 +61,7 @@ export function TabSasaranMutu() {
         <div>
           <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
           <select className="input text-sm" style={{ width: 100 }}
-            value={tahun} onChange={e => setTahun(e.target.value)}>
+            value={tahun} onChange={e => setTahun(Number(e.target.value))}>
             {tahunOptions().map(y => <option key={y}>{y}</option>)}
           </select>
         </div>
@@ -128,7 +129,7 @@ export function TabSasaranMutu() {
                     Belum ada data
                   </td></tr>
                 ) : <>
-                  {data.perband1.map((r, i) => (
+                  {data.perband1.map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
@@ -147,7 +148,7 @@ export function TabSasaranMutu() {
                   ))}
                   {/* Total row */}
                   {(() => {
-                    const tot = data.perband1.reduce((a, r) => ({
+                    const tot = data.perband1.reduce((a: Rec, r: Rec) => ({
                       lhc_pohon:   a.lhc_pohon   + (r.lhc_pohon || 0),
                       lhc_vol:     a.lhc_vol     + parseFloat(r.lhc_vol   || 0),
                       tarik_pohon: a.tarik_pohon + (r.tarik_pohon || 0),
@@ -208,7 +209,7 @@ export function TabSasaranMutu() {
                     Belum ada data
                   </td></tr>
                 ) : <>
-                  {data.perband2.map((r, i) => (
+                  {data.perband2.map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="num font-mono">{r.lhc_pohon ?? '-'}</td>
@@ -225,7 +226,7 @@ export function TabSasaranMutu() {
                   ))}
                   {/* Total row */}
                   {(() => {
-                    const tot = data.perband2.reduce((a, r) => ({
+                    const tot = data.perband2.reduce((a: Rec, r: Rec) => ({
                       lhc_pohon: a.lhc_pohon + (r.lhc_pohon || 0),
                       lhc_vol:   a.lhc_vol   + parseFloat(r.lhc_vol  || 0),
                       lhp_pohon: a.lhp_pohon + (r.lhp_pohon || 0),
@@ -287,7 +288,7 @@ export function TabSasaranMutu() {
                     Belum ada data
                   </td></tr>
                 ) : <>
-                  {data.perband3.map((r, i) => (
+                  {data.perband3.map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
@@ -304,7 +305,7 @@ export function TabSasaranMutu() {
                     </tr>
                   ))}
                   {(() => {
-                    const tot = data.perband3.reduce((a, r) => ({
+                    const tot = data.perband3.reduce((a: Rec, r: Rec) => ({
                       t_phn: a.t_phn + (r.tarik_pohon || 0),
                       t_vol: a.t_vol + parseFloat(r.tarik_vol || 0),
                       u_btg: a.u_btg + (r.ukur_batang || 0),
@@ -366,7 +367,7 @@ export function TabSasaranMutu() {
                     Belum ada data
                   </td></tr>
                 ) : <>
-                  {data.perband4.map((r, i) => (
+                  {data.perband4.map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
@@ -383,7 +384,7 @@ export function TabSasaranMutu() {
                     </tr>
                   ))}
                   {(() => {
-                    const tot = data.perband4.reduce((a, r) => ({
+                    const tot = data.perband4.reduce((a: Rec, r: Rec) => ({
                       u_btg: a.u_btg + (r.ukur_batang || 0),
                       u_vol: a.u_vol + parseFloat(r.ukur_vol || 0),
                       h_btg: a.h_btg + (r.lhp_batang  || 0),
@@ -446,7 +447,7 @@ export function TabSasaranMutu() {
                     Belum ada data
                   </td></tr>
                 ) : <>
-                  {data.perband5.map((r, i) => (
+                  {data.perband5.map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td className="text-xs font-medium">{r.nama_blok}</td>
                       <td className="font-mono text-xs text-center">{r.id_petak}</td>
@@ -464,7 +465,7 @@ export function TabSasaranMutu() {
                     </tr>
                   ))}
                   {(() => {
-                    const tot = data.perband5.reduce((a, r) => ({
+                    const tot = data.perband5.reduce((a: Rec, r: Rec) => ({
                       lhc_phn: a.lhc_phn + (r.lhc_pohon || 0),
                       lhc_vol: a.lhc_vol + parseFloat(r.lhc_vol || 0),
                       lhp_btg: a.lhp_btg + (r.lhp_batang || 0),

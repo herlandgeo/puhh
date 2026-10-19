@@ -1,5 +1,6 @@
 // Format angka Indonesia: 1.234,56
-type Angka = number | string | null | undefined
+// unknown: nilai datang dari API/recharts apa adanya; semua dilewatkan Number()
+type Angka = unknown
 type Waktu = string | number | Date | null | undefined
 
 export const fmtAngka = (n: Angka, d = 2): string => {

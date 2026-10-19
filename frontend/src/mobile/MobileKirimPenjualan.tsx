@@ -1,29 +1,30 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import toast from 'react-hot-toast'
 import { useConfirm } from '../components/ConfirmModal'
 import api from '../utils/api'
 import { outboxAdd, metaGet, batangFind, potonganByInduk, outboxAll, outboxRemove, outboxUpdate } from './store'
 
+import type { Rec } from '../types/data'
 const KENDARAAN = ['TRUCK', 'TRUCK FUSO', 'LOGGING']
 
 // Kirim penjualan (tidak langsung masuk): kumpulkan ID batang + identitas angkut ->
 // antre jadi batch PENDING di QR & Scan (POST /api/qr/batch-pending saat sinkron).
-export default function MobileKirimPenjualan({ online, afterQueue }) {
+export default function MobileKirimPenjualan({ online, afterQueue }: { online: boolean; afterQueue?: () => void }) {
   const konfirmasi = useConfirm()
   const [teks, setTeks]   = useState('')
   const [nama, setNama]   = useState('')
   const [pembeli, setPembeli]     = useState('')
-  const [pembeliList, setPembeliList] = useState([])
+  const [pembeliList, setPembeliList] = useState<string[]>([])
   const [tujuan, setTujuan]       = useState('')
   const [alat, setAlat]           = useState('')
   const [kendaraan, setKendaraan] = useState('')
   const [msg,  setMsg]  = useState('')
   const [busy, setBusy] = useState(false)
 
-  const [pending, setPending] = useState([])
+  const [pending, setPending] = useState<Rec[]>([])
   const loadPending = async () => {
     // Lokal (outbox belum terkirim) — tampil walau offline.
-    let lokal = []
+    let lokal: Rec[] = []
     try {
       lokal = (await outboxAll())
         .filter(o => o.kind === 'penjualan' && o.status !== 'SENT')
@@ -36,7 +37,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
         }))
     } catch { /* ignore */ }
     // Server (sudah tersinkron, status PENDING)
-    let srv = []
+    let srv: Rec[] = []
     try { const { data } = await api.get('/qr/batch-pending', { silent: true }); srv = data || [] }
     catch { /* offline → hanya lokal */ }
     setPending([...lokal, ...srv])
@@ -50,23 +51,23 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   const unik = [...new Set(ids)]
 
   // ID yang sudah ada di batch pending → tak boleh diinput lagi.
-  const pendingSet = new Set(pending.flatMap(b => (b.ids_kayu || []).map(x => String(x).toUpperCase())))
+  const pendingSet = new Set(pending.flatMap(b => (b.ids_kayu || []).map((x: Rec) => String(x).toUpperCase())))
   const baru = unik.filter(id => !pendingSet.has(id))
   const dupCount = unik.length - baru.length
 
   // Detail / edit / hapus batch pending
-  const [detail, setDetail] = useState(null)     // batch dibuka
+  const [detail, setDetail] = useState<Rec | null>(null)     // batch dibuka
   const [dVol, setDVol] = useState({ total: 0, found: 0 })
-  const [edit, setEdit] = useState(null)          // {nama,pembeli,tujuan,alat_angkut,jenis_kendaraan}
+  const [edit, setEdit] = useState<Rec | null>(null)          // {nama,pembeli,tujuan,alat_angkut,jenis_kendaraan}
   const [dBusy, setDBusy] = useState(false)
 
-  const sumVol = async (arr) => {
+  const sumVol = async (arr: string[] | null | undefined) => {
     let t = 0, f = 0
     for (const id of (arr || [])) { const b = await batangFind(String(id).toUpperCase()); if (b && b.volume_m3 != null) { t += Number(b.volume_m3); f++ } }
     return { total: Math.round(t * 100) / 100, found: f }
   }
-  const openDetail = async (b) => { setDetail(b); setEdit(null); setDVol(await sumVol(b.ids_kayu)) }
-  const delBatch = async (b) => {
+  const openDetail = async (b: Rec) => { setDetail(b); setEdit(null); setDVol(await sumVol(b.ids_kayu)) }
+  const delBatch = async (b: Rec) => {
     if (!await konfirmasi({ title: 'Hapus batch',
         message: `Hapus batch "${b.nama}" (${(b.ids_kayu || []).length} batang)?`,
         confirmText: 'Ya, hapus' })) return
@@ -78,13 +79,14 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
     } catch (e) { toast.error('Gagal hapus: ' + (e?.response?.data?.error || e.message)) }
     finally { setDBusy(false) }
   }
-  const startEdit = (b) => setEdit({
+  const startEdit = (b: Rec) => setEdit({
     nama: b.nama || '', pembeli: b.pembeli || '', tujuan: b.tujuan || '',
     alat_angkut: b.alat_angkut || '', jenis_kendaraan: b.jenis_kendaraan || '',
     ids: (b.ids_kayu || []).join('\n'),
   })
   const saveEdit = async () => {
-    const arr = [...new Set((edit.ids || '').split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean))]
+    if (!edit || !detail) return
+    const arr = [...new Set<string>((edit.ids || '').split(/[\s,;]+/).map((x: string) => x.trim().toUpperCase()).filter(Boolean))]
     if (!arr.length) { toast.error('ID batang tidak boleh kosong'); return }
     setDBusy(true)
     try {
@@ -233,7 +235,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
                   <div><div style={s.mStatN}>{dVol.total.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div><div style={s.mStatL}>Volume (m³)</div></div>
                 </div>
                 <div style={s.mIdsHead}>ID Batang ({(detail.ids_kayu || []).length})</div>
-                <div style={s.mIds}>{(detail.ids_kayu || []).map(id => <div key={id} style={s.mId}>{id}</div>)}</div>
+                <div style={s.mIds}>{(detail.ids_kayu || []).map((id: string) => <div key={id} style={s.mId}>{id}</div>)}</div>
                 <div style={s.mBtns}>
                   <button style={s.mEdit} onClick={() => startEdit(detail)} disabled={dBusy}>✎ Edit</button>
                   <button style={s.mDel} onClick={() => delBatch(detail)} disabled={dBusy}>🗑 Hapus</button>
@@ -253,13 +255,13 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
                 <input style={s.input} value={edit.alat_angkut} onChange={e => setEdit(v => ({ ...v, alat_angkut: e.target.value.toUpperCase() }))} />
                 <label style={s.lbl}>Jenis Kendaraan</label>
                 <div style={s.chips}>{KENDARAAN.map(k => (
-                  <button key={k} type="button" onClick={() => setEdit(v => ({ ...v, jenis_kendaraan: v.jenis_kendaraan === k ? '' : k }))}
+                  <button key={k} type="button" onClick={() => setEdit(v => ({ ...v, jenis_kendaraan: v?.jenis_kendaraan === k ? '' : k }))}
                     style={{ ...s.chip, ...(edit.jenis_kendaraan === k ? s.chipOn : {}) }}>{k}</button>
                 ))}</div>
                 <label style={s.lbl}>ID / Barcode Batang (pisah spasi / baris / koma)</label>
                 <textarea style={s.area} rows={5} value={edit.ids}
                   onChange={e => setEdit(v => ({ ...v, ids: e.target.value }))} />
-                <div style={s.count}>{[...new Set((edit.ids || '').split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean))].length} ID unik</div>
+                <div style={s.count}>{[...new Set((edit.ids || '').split(/[\s,;]+/).map((x: Rec) => x.trim().toUpperCase()).filter(Boolean))].length} ID unik</div>
                 <div style={s.mBtns}>
                   <button style={s.mEdit} onClick={saveEdit} disabled={dBusy}>{dBusy ? 'Menyimpan…' : '✓ Simpan'}</button>
                   <button style={s.mClose} onClick={() => setEdit(null)}>Batal</button>
@@ -273,7 +275,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }) {
   )
 }
 
-const s = {
+const s: Record<string, CSSProperties> = {
   h: { margin: '4px 0 6px', fontSize: 18 },
   note: { fontSize: 12, color: '#64748b', marginBottom: 12 },
   lbl: { display: 'block', fontSize: 12, color: '#475569', margin: '10px 0 4px', fontWeight: 600 },

@@ -11,18 +11,19 @@ import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT } from './kerangka'
 
+import type { Rec } from '../../types/data'
 export default function TabDKDS() {
   const konfirmasi = useConfirm()
   const { tpk, daftar } = useTpk()
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
-  const [docs, setDocs] = useState([])
-  const [mut, setMut] = useState(null)
-  const [stok, setStok] = useState({})
+  const [docs, setDocs] = useState<Rec[]>([])
+  const [mut, setMut] = useState<Rec | null>(null)
+  const [stok, setStok] = useState<Rec>({})
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState(false)
-  const [detail, setDetail] = useState(null)
+  const [detail, setDetail] = useState<Rec | null>(null)
 
   const load = async () => {
     setLoading(true)
@@ -38,14 +39,14 @@ export default function TabDKDS() {
   }
   useEffect(() => { load()   }, [tahun, bulan])
 
-  const hapus = async (d) => {
+  const hapus = async (d: Rec) => {
     if (!await konfirmasi({ title: 'Hapus DKDS',
         message: `Hapus DKDS ${d.no_dkds}? Stok produk akan dikembalikan.`,
         confirmText: 'Ya, hapus' })) return
     try { await api.delete('/industri/dkds/' + d.id); toast.success('DKDS dihapus'); load() }
     catch (e) { toast.error((e.response && e.response.data && e.response.data.error) || 'Gagal hapus') }
   }
-  const buka = async (d) => {
+  const buka = async (d: Rec) => {
     try { const { data } = await api.get('/industri/dkds/' + d.id); setDetail(data) }
     catch { toast.error('Gagal memuat detail') }
   }
@@ -106,7 +107,7 @@ export default function TabDKDS() {
             <tbody>
               {!mut || mut.rows.length === 0 ? (
                 <tr><td colSpan={7} className="text-center py-6" style={{ color: 'var(--c-text3)' }}>Belum ada data</td></tr>
-              ) : mut.rows.map((r, i) => (
+              ) : mut.rows.map((r: Rec, i: number) => (
                 <tr key={i}>
                   <td className="font-semibold">{r.jenis_label}</td>
                   <td>{r.kelompok === 'RC' ? 'Rimba Campuran' : r.kelompok}</td>
@@ -155,7 +156,7 @@ export default function TabDKDS() {
                   <td>{namaTpk(daftar, d.kode_tpk)}</td>
                   <td>{d.penerima || '-'}</td>
                   <td>{d.tujuan || '-'}</td>
-                  <td>{(d.jenis || '').split(', ').filter(Boolean).map(j => (JENIS_META[j] && JENIS_META[j].label) || j).join(' · ') || '-'}</td>
+                  <td>{(d.jenis || '').split(', ').filter(Boolean).map((j: number) => (JENIS_META[j] && JENIS_META[j].label) || j).join(' · ') || '-'}</td>
                   <td className="num font-mono">{d.keping ? fmtN(d.keping) : '-'}</td>
                   <td className="num font-mono font-bold">{fmtV(d.volume_m3)}</td>
                   <td>
@@ -190,13 +191,13 @@ export default function TabDKDS() {
 // ─── DKDS Kayu Olahan — dokumen tersendiri, mengurangi stok produksi ─────────
 const DKDS_BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
-function _itemBaru(jenis) {
+function _itemBaru(jenis: string) {
   return jenis === 'gergajian'
     ? { jenis_produksi: 'gergajian', kelompok_jenis: 'Meranti', jenis_kayu: '', tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '', volume_m3: '', keterangan: '' }
     : { jenis_produksi: jenis, kelompok_jenis: '', volume_m3: '', berat_ton: '', keterangan: '' }
 }
 
-function _volItem(it) {
+function _volItem(it: Rec) {
   if (it.jenis_produksi === 'gergajian') {
     const man = String(it.volume_m3 == null ? '' : it.volume_m3).trim()
     if (man !== '') return Math.round(Number(it.volume_m3) * 1e4) / 1e4 || 0
@@ -206,7 +207,7 @@ function _volItem(it) {
   return Math.round((Number(it.volume_m3) || 0) * 1e4) / 1e4
 }
 
-function DKDSForm({ onClose, onSaved, edit }) {
+function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: () => void; edit?: Rec | null }) {
   const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
@@ -215,19 +216,19 @@ function DKDSForm({ onClose, onSaved, edit }) {
     kode_tpk: tpk || tpkBawaan('gergajian'),
   })
   // stok di TPK asal pengiriman, supaya terlihat sebelum disimpan
-  const [stokTpk, setStokTpk] = useState({})
+  const [stokTpk, setStokTpk] = useState<Rec>({})
   useEffect(() => {
     if (!h.kode_tpk) return
     api.get('/industri/dkds/stok', { params: { tpk: h.kode_tpk } })
       .then(r => setStokTpk(r.data || {})).catch(() => setStokTpk({}))
   }, [h.kode_tpk])
-  const [items, setItems] = useState(() => edit ? (edit.items || []).map(x => ({ ...x })) : [_itemBaru('gergajian')])
+  const [items, setItems] = useState<Rec[]>(() => edit ? (edit.items || []).map((x: Rec) => ({ ...x })) : [_itemBaru('gergajian')])
   const [saving, setSaving] = useState(false)
-  const set = (k, v) => setH(s => ({ ...s, [k]: v }))
-  const setI = (i, k, v) => setItems(rs => rs.map((r, idx) => idx === i ? { ...r, [k]: v } : r))
-  const addI = (jenis) => setItems(rs => [...rs, _itemBaru(jenis)])
-  const rmI = (i) => setItems(rs => rs.filter((_, idx) => idx !== i))
-  const total = Math.round(items.reduce((a, x) => a + _volItem(x), 0) * 1e4) / 1e4
+  const set = (k: string, v: any) => setH((s: Rec) => ({ ...s, [k]: v }))
+  const setI = (i: number, k: string, v: any) => setItems((rs: Rec[]) => rs.map((r: Rec, idx: number) => idx === i ? { ...r, [k]: v } : r))
+  const addI = (jenis: string) => setItems((rs: Rec[]) => [...rs, _itemBaru(jenis)])
+  const rmI = (i: number) => setItems((rs: Rec[]) => rs.filter((_: Rec, idx: number) => idx !== i))
+  const total = Math.round(items.reduce((a: number, x: Rec) => a + _volItem(x), 0) * 1e4) / 1e4
 
   const simpan = async () => {
     if (!h.no_dkds || !h.no_dkds.trim()) return toast.error('No. DKDS wajib diisi')
@@ -310,7 +311,7 @@ function DKDSForm({ onClose, onSaved, edit }) {
               <th className="num">Keping</th><th className="num">Volume (m³)</th><th className="num">Berat (ton)</th><th></th>
             </tr></thead>
             <tbody>
-              {items.map((it, i) => {
+              {items.map((it: Rec, i: number) => {
                 const gerg = it.jenis_produksi === 'gergajian'
                 return (
                   <tr key={i}>
@@ -351,12 +352,12 @@ function DKDSForm({ onClose, onSaved, edit }) {
   )
 }
 
-function DKDSDetail({ d, onClose, onSaved }) {
+function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSaved: () => void }) {
   const { daftar } = useTpk()
   const [edit, setEdit] = useState(false)
   if (edit) return <DKDSForm edit={d} onClose={() => setEdit(false)} onSaved={onSaved} />
   const h = d.header || {}
-  const total = (d.items || []).reduce((a, x) => a + Number(x.volume_m3 || 0), 0)
+  const total = (d.items || []).reduce((a: number, x: Rec) => a + Number(x.volume_m3 || 0), 0)
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-4xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
@@ -383,7 +384,7 @@ function DKDSDetail({ d, onClose, onSaved }) {
               <th className="num">Keping</th><th className="num">Volume (m³)</th><th className="num">Berat (ton)</th>
             </tr></thead>
             <tbody>
-              {(d.items || []).map(x => (
+              {(d.items || []).map((x: Rec) => (
                 <tr key={x.id}>
                   <td className="font-semibold">{(JENIS_META[x.jenis_produksi] && JENIS_META[x.jenis_produksi].label) || x.jenis_produksi}</td>
                   <td>{x.kelompok_jenis === 'RC' ? 'Rimba Campuran' : (x.kelompok_jenis || '-')}</td>

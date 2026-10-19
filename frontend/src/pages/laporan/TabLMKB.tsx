@@ -10,18 +10,19 @@ import Spinner from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import { bukaPratinjau } from '../../utils/preview'
 
+import type { Rec } from '../../types/data'
 export function TabLMKB() {
   const now   = new Date()
   const [tahun,      setTahun]      = useState(now.getFullYear())
   const [bulan,      setBulan]      = useState(now.getMonth() + 1)
-  const [data,       setData]       = useState(null)
+  const [data,       setData]       = useState<Rec | null>(null)
   const [loading,    setLoading]    = useState(false)
   const [tpk,        setTpk]        = useState('')
-  const [petugas,    setPetugas]    = useState([])
+  const [petugas,    setPetugas]    = useState<Rec[]>([])
   const [ttdGanisph, setTtdGanisph] = useState('')
   const [ttdKasie,   setTtdKasie]   = useState('')
   const [ttdManager, setTtdManager] = useState('')
-  const [ganisph,    setGanisph]    = useState([])
+  const [ganisph,    setGanisph]    = useState<Rec[]>([])
 
   const BULAN_NM = ['','Januari','Februari','Maret','April','Mei','Juni',
                     'Juli','Agustus','September','Oktober','November','Desember']
@@ -39,7 +40,7 @@ export function TabLMKB() {
   const load = async () => {
     setLoading(true)
     try {
-      const params = { tahun, bulan }
+      const params: Rec = { tahun, bulan }
       if (tpk) params.tpk = tpk
       const { data } = await api.get('/laporan/lmkb', { params })
       setData(data)
@@ -205,11 +206,11 @@ export function TabLMKB() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.detail.map((grp, gi) => {
+                  {data.detail.map((grp: Rec, gi: number) => {
                     const badgeCls = grp.kelompok_jenis==='Meranti'
                       ? 'badge-green' : grp.kelompok_jenis==='RC'
                       ? 'badge-amber' : 'badge-gray'
-                    const rowNo = data.detail.slice(0,gi).reduce((s,g)=>s+g.baris.length,0)
+                    const rowNo = data.detail.slice(0,gi).reduce((s: number,g: Rec)=>s+g.baris.length,0)
                     return [
                       /* sub-header kelompok */
                       <tr key={`hdr-${gi}`} className="bg-forest-800/70">
@@ -221,7 +222,7 @@ export function TabLMKB() {
                         </td>
                       </tr>,
                       /* baris detail per kelas_diam */
-                      ...grp.baris.map((r, di) => (
+                      ...grp.baris.map((r: Rec, di: number) => (
                         <tr key={`${gi}-${di}`} className={di%2===0?'':'bg-forest-900/20'}>
                           <td className="ctr text-[var(--c-text2)]">{rowNo+di+1}</td>
                           <td className="pl-4 text-[var(--c-text2)]">{r.kelas_diam_label}</td>

@@ -10,15 +10,16 @@ import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
-import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading } from './kerangka'
+import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, type Rentang } from './kerangka'
 import PenjualanDetailModal from './PenjualanDetailModal'
 
+import type { Rec } from '../../types/data'
 // ─── Penjualan Produk Olahan ─────────────────────────────────────────────────
 export default function TabPenjualan() {
   const { tpk } = useTpk()
-  const [ringkasan, setRingkasan] = useState(null)
+  const [ringkasan, setRingkasan] = useState<Rec | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
-  const [rentang, setRentang] = useState({ dari: '', ke: '' })
+  const [rentang, setRentang] = useState<Rentang>({ dari: '', ke: '' })
   useEffect(() => {
     api.get('/industri/penjualan-olahan/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
   }, [refreshKey])
@@ -54,7 +55,7 @@ export default function TabPenjualan() {
 // Draf penjualan ditahan per peramban; dihapus begitu penjualan tersimpan.
 const DRAF_JUAL = 'sipuhh_industri_draf_jual'
 
-function PenjualanForm({ onSaved }) {
+function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const blank = () => ({
@@ -71,9 +72,9 @@ function PenjualanForm({ onSaved }) {
   })
   const [f, setF] = useState(blank)
   const [items, setItems] = useState([blankItem()])
-  const [pembeli, setPembeli] = useState([])
+  const [pembeli, setPembeli] = useState<Rec[]>([])
   const [saving, setSaving] = useState(false)
-  const [draf, setDraf] = useState(null)        // {waktu} bila ada draf tertahan
+  const [draf, setDraf] = useState<Rec | null>(null)        // {waktu} bila ada draf tertahan
 
   // Draf ditahan di peramban ini saja; isinya belum masuk basis data sampai
   // tombol Simpan ditekan. Semua akses dibungkus try/catch karena penyimpanan
@@ -84,7 +85,7 @@ function PenjualanForm({ onSaved }) {
       return t ? JSON.parse(t) : null
     } catch { return null }
   }
-  const tulisDraf = (isi) => {
+  const tulisDraf = (isi: Rec) => {
     try { localStorage.setItem(DRAF_JUAL, JSON.stringify(isi)); return true }
     catch { return false }
   }
@@ -108,12 +109,12 @@ function PenjualanForm({ onSaved }) {
     if (Array.isArray(d.items) && d.items.length) setItems(d.items)
     setDraf({ waktu: d.waktu })
   }, [])
-  const set = (k, v) => setF(s => ({ ...s, [k]: v }))
-  const setI = (i, k, v) => setItems(xs => xs.map((x, idx) => idx === i ? { ...x, [k]: v } : x))
+  const set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }))
+  const setI = (i: number, k: string, v: any) => setItems(xs => xs.map((x, idx) => idx === i ? { ...x, [k]: v } : x))
   const addI = () => setItems(xs => [...xs, blankItem()])
-  const rmI  = (i) => setItems(xs => xs.filter((_, idx) => idx !== i))
+  const rmI  = (i: number) => setItems(xs => xs.filter((_, idx) => idx !== i))
 
-  const [stok, setStok] = useState({})
+  const [stok, setStok] = useState<Rec>({})
   // stok yang ditampilkan & diperiksa adalah stok di TPK penjualan ini
   const loadStok = (kode = f.kode_tpk) => api.get('/industri/stok-produk', { params: pTpk(kode) })
     .then(r => setStok(r.data || {})).catch(() => {})
@@ -126,7 +127,7 @@ function PenjualanForm({ onSaved }) {
 
   // Volume tiap set ukuran: gergajian dihitung dari dimensi, kecuali diisi
   // manual. Rumusnya sama dengan hasil produksi.
-  const volItem = (x) => {
+  const volItem = (x: Rec) => {
     const man = Number(x.volume_m3)
     if (man > 0) return man
     if (!isGerg) return 0
@@ -139,7 +140,7 @@ function PenjualanForm({ onSaved }) {
 
   // Stok diperiksa per kelompok, sesuai isi set ukuran.
   const sj = stok[f.jenis_produksi] || { per_kelompok: {}, total: 0 }
-  const perKel = items.reduce((a, x) => {
+  const perKel = items.reduce((a: Record<string, number>, x: Rec) => {
     const k = x.kelompok_jenis || ''
     a[k] = Math.round(((a[k] || 0) + volItem(x)) * 1e4) / 1e4
     return a
@@ -175,7 +176,7 @@ function PenjualanForm({ onSaved }) {
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <ShoppingCart size={16} style={{ color: 'var(--c-accent)' }} />
         <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Input Penjualan Produk Olahan</span>
-        <button className="btn btn-secondary btn-sm ml-auto" onClick={loadStok} title="Muat ulang stok">
+        <button className="btn btn-secondary btn-sm ml-auto" onClick={() => loadStok()} title="Muat ulang stok">
           <RefreshCw size={12} /> Stok
         </button>
       </div>
@@ -362,17 +363,22 @@ function PenjualanForm({ onSaved }) {
   )
 }
 
-function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
+function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
+  refreshKey: number
+  onChanged: () => void
+  rentang?: Rentang
+  onRentang: (r: Rentang) => void
+}) {
   const konfirmasi = useConfirm()
   const { tpk } = useTpk()
-  const [d, setD] = useState(null)
+  const [d, setD] = useState<Rec | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [del, setDel] = useState(null)
-  const [rinci, setRinci] = useState(null)      // {header, items}
+  const [del, setDel] = useState<string | null>(null)
+  const [rinci, setRinci] = useState<Rec | null>(null)      // {header, items}
   const [muatRinci, setMuatRinci] = useState(false)
 
-  const buka = async (id) => {
+  const buka = async (id: string) => {
     setMuatRinci(true)
     try {
       const { data } = await api.get(`/industri/penjualan-olahan/${id}`)
@@ -391,7 +397,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
 
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 
-  const hapus = async (id) => {
+  const hapus = async (id: string) => {
     if (!await konfirmasi({ title: 'Hapus penjualan',
         message: 'Hapus penjualan produk olahan ini?', confirmText: 'Ya, hapus' })) return
     setDel(id)
@@ -421,7 +427,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
       <div className="overflow-x-auto">
         <KpiStrip items={[
           { label: 'Transaksi', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: fmtN(rows.length) },
-          { label: 'Volume Terjual', nilai: `${fmtV(rows.reduce((a, r) => a + (Number(r.volume_m3) || 0), 0))} m³`, warna: '#dc2626' },
+          { label: 'Volume Terjual', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_m3) || 0), 0))} m³`, warna: '#dc2626' },
         ]} />
         <TabelAtribut
           judul="Penjualan produk olahan" kunciBaris="id" kosong="Belum ada penjualan produk"
@@ -440,7 +446,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }) {
             {del === r.id ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
           </button>
         </span>) },
-  ].filter(Boolean)}
+  ]}
           baris={rows}
           onKlikGanda={r => buka(r.id)}
         />

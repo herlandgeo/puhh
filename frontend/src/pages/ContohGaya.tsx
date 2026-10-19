@@ -13,12 +13,11 @@
  *   3. Bar status bawah — TPK aktif, periode, baris terpilih, total volume.
  *   4. Pencarian perintah (Ctrl+K) — satu kotak untuk semua perintah.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Search, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Printer, Download,
   FileSpreadsheet, Trash2, Edit2, Filter, ChevronRight, ChevronDown, Package,
-  ShoppingCart, ClipboardList, Layers, X,
-} from 'lucide-react'
+  ShoppingCart, ClipboardList, Layers, X, type LucideIcon } from 'lucide-react'
 import { fmtVol, fmtInt, fmtTglSlash } from '../utils/fmt'
 
 // ── palet purwarupa (netral abu-kebiruan + satu aksen) ──────────────────────
@@ -68,7 +67,7 @@ export default function ContohGaya() {
   const [grupBuka, setGrupBuka] = useState({ periode: true, pembeli: true, tpk: false })
 
   useEffect(() => {
-    const tekan = e => {
+    const tekan = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCari(v => !v) }
       if (e.key === 'Escape') setCari(false)
     }
@@ -82,7 +81,7 @@ export default function ContohGaya() {
     return { btg: dasar.reduce((a, b) => a + b.btg, 0), vol: dasar.reduce((a, b) => a + b.vol, 0) }
   }, [pilih])
 
-  const togglePilih = id => setPilih(s => {
+  const togglePilih = (id: string) => setPilih(s => {
     const baru = new Set(s)
     baru.has(id) ? baru.delete(id) : baru.add(id)
     return baru
@@ -315,7 +314,7 @@ export default function ContohGaya() {
 
 const sel = { padding: '4px 8px', borderBottom: `1px solid ${W.garis}`, whiteSpace: 'nowrap' }
 
-function Grup({ label, children, akhir }) {
+function Grup({ label, children, akhir }: { label: string; children: ReactNode; akhir?: boolean }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', padding: '0 10px',
                   borderRight: akhir ? 'none' : `1px solid ${W.garis}` }}>
@@ -325,11 +324,11 @@ function Grup({ label, children, akhir }) {
   )
 }
 
-function Kolom({ children }) {
+function Kolom({ children }: { children: ReactNode }) {
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>{children}</div>
 }
 
-function TombolBesar({ ikon: Ikon, teks, aktif }) {
+function TombolBesar({ ikon: Ikon, teks, aktif }: { ikon: LucideIcon; teks: string; aktif?: boolean }) {
   return (
     <button style={{ width: 64, display: 'flex', flexDirection: 'column', alignItems: 'center',
                      gap: 3, padding: '5px 2px', borderRadius: 5, fontSize: 11, lineHeight: 1.15,
@@ -342,7 +341,7 @@ function TombolBesar({ ikon: Ikon, teks, aktif }) {
   )
 }
 
-function TombolKecil({ ikon: Ikon, teks }) {
+function TombolKecil({ ikon: Ikon, teks }: { ikon: LucideIcon; teks: string }) {
   return (
     <button style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px',
                      borderRadius: 4, fontSize: 11.5, color: W.teks, background: 'transparent' }}>
@@ -351,7 +350,7 @@ function TombolKecil({ ikon: Ikon, teks }) {
   )
 }
 
-function GrupPanel({ label, buka, onToggle, children }) {
+function GrupPanel({ label, buka, onToggle, children }: { label: string; buka: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div>
       <button onClick={onToggle}
@@ -364,7 +363,7 @@ function GrupPanel({ label, buka, onToggle, children }) {
   )
 }
 
-function Baris({ label, nilai }) {
+function Baris({ label, nilai }: { label: string; nilai: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
       <span style={{ color: W.teks2, width: 48 }}>{label}</span>
@@ -374,7 +373,7 @@ function Baris({ label, nilai }) {
   )
 }
 
-function Centang({ teks }) {
+function Centang({ teks }: { teks: string }) {
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
       <input type="checkbox" defaultChecked /> {teks}
@@ -382,7 +381,7 @@ function Centang({ teks }) {
   )
 }
 
-function Ringkas({ label, nilai, tebal }) {
+function Ringkas({ label, nilai, tebal }: { label: string; nilai: ReactNode; tebal?: boolean }) {
   return (
     <div style={{ display: 'flex', fontSize: 12, padding: '1px 0' }}>
       <span style={{ color: W.teks2 }}>{label}</span>

@@ -8,6 +8,7 @@ import Spinner, { Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { tahunOptions } from '../../utils/tahun'
 
+import type { Rec } from '../../types/data'
 const now0 = new Date()
 const BULAN_NM2 = ['','Januari','Februari','Maret','April','Mei','Juni',
                    'Juli','Agustus','September','Oktober','November','Desember']
@@ -19,12 +20,12 @@ const JENIS_OPTS = [
 ]
 export function TabKirimEmail() {
   const { hasRole } = useAuth()
-  const [emailStatus, setEmailStatus] = useState(null)
+  const [emailStatus, setEmailStatus] = useState<boolean | null>(null)
   const [jenis,     setJenis]     = useState('lmkb')
   const [email,     setEmail]     = useState('')
   const [catatan,   setCatatan]   = useState('')
   const [sending,   setSending]   = useState(false)
-  const [msg,       setMsg]       = useState(null)
+  const [msg,       setMsg]       = useState<Rec | null>(null)
   const [showCfg,   setShowCfg]   = useState(false)
 
   const [tahun,     setTahun]     = useState(now0.getFullYear())
@@ -33,11 +34,11 @@ export function TabKirimEmail() {
   const [tglDari,   setTglDari]   = useState(`${now0.getFullYear()}-${String(now0.getMonth()+1).padStart(2,'0')}-01`)
   const [tglKe,     setTglKe]     = useState(now0.toISOString().slice(0,10))
   const [pembeli,   setPembeli]   = useState('')
-  const [pembeliList,setPembeliList]=useState([])
+  const [pembeliList,setPembeliList]=useState<string[]>([])
   const [noBA,      setNoBA]      = useState('')
-  const [baList,    setBAList]    = useState([])
+  const [baList,    setBAList]    = useState<Rec[]>([])
   const [noSKSHHK,  setNoSKSHHK] = useState('')
-  const [skshhkList,setSkshhkList]=useState([])
+  const [skshhkList,setSkshhkList]=useState<string[]>([])
 
   const refreshStatus = () =>
     api.get('/laporan/email-status').then(r=>setEmailStatus(r.data.tersedia)).catch(()=>setEmailStatus(false))
@@ -47,7 +48,7 @@ export function TabKirimEmail() {
     api.get('/laporan/rekap-penjualan/pembeli').then(r=>setPembeliList(r.data)).catch(()=>{})
     api.get('/laporan/bap').then(r=>setBAList(r.data||[])).catch(()=>{})
     api.get('/penjualan?per_page=100&sort=tanggal_skshhk&dir=desc')
-      .then(r=>setSkshhkList([...new Set((r.data.data||[]).map(x=>x.no_skshhk))]))
+      .then(r=>setSkshhkList([...new Set<string>((r.data.data||[]).map((x: Rec)=>x.no_skshhk))]))
       .catch(()=>{})
   }, [])
 
@@ -191,13 +192,13 @@ export function TabKirimEmail() {
     </div>
   )
 }
-function EmailConfigModal({ onClose }) {
+function EmailConfigModal({ onClose }: { onClose: () => void }) {
   const [cfg,setCfg]=useState({smtp_host:'',smtp_port:587,smtp_user:'',smtp_pass:'',from_name:'PUHH ITCI',from_email:'',use_tls:true,aktif:true,keterangan:''})
   const [loading,setLoading]=useState(true)
   const [saving,setSaving]=useState(false)
   const [testing,setTesting]=useState(false)
   const [testEmail,setTestEmail]=useState('')
-  const [msg,setMsg]=useState(null)
+  const [msg,setMsg]=useState<Rec | null>(null)
 
   useEffect(()=>{
     api.get('/penjualan/email-config')
@@ -211,7 +212,7 @@ function EmailConfigModal({ onClose }) {
     }
     setSaving(true);setMsg(null)
     try{
-      const payload={...cfg};if(!payload.smtp_pass)delete payload.smtp_pass
+      const payload: Rec={...cfg};if(!payload.smtp_pass)delete payload.smtp_pass
       await api.put('/penjualan/email-config',payload)
       setMsg({ok:true,text:'Konfigurasi disimpan'})
     }catch(e){setMsg({ok:false,text:e.response?.data?.error||'Gagal simpan'})}

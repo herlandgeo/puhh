@@ -14,16 +14,17 @@ import api from '../../utils/api'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { useConfirm } from '../../components/ConfirmModal'
 
-const JENIS_LABEL = { gergajian: 'Kayu Gergajian', serpih: 'Kayu Serpih', chipper: 'Kayu Chipper' }
+const JENIS_LABEL: Record<string, string> = { gergajian: 'Kayu Gergajian', serpih: 'Kayu Serpih', chipper: 'Kayu Chipper' }
 
 import { fmtTgl, fmtVol4 as fmtVol, fmtInt as fmtN } from '../../utils/fmt'
 
+import type { Rec } from '../../types/data'
 export default function TabBAPIndustri() {
   const konfirmasi = useConfirm()
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState<Rec[]>([])
   const [loading, setLoading] = useState(false)
   const [cari, setCari] = useState('')
-  const [form, setForm] = useState(null)
+  const [form, setForm] = useState<Rec | null>(null)
 
   async function muat() {
     setLoading(true)
@@ -41,7 +42,7 @@ export default function TabBAPIndustri() {
       .toLowerCase().includes(kw))
   }, [rows, cari])
 
-  async function hapus(r) {
+  async function hapus(r: Rec) {
     if (!await konfirmasi({ title: 'Hapus BAP',
         message: `Hapus BAP ${r.nomor_ba}? Dokumen tidak bisa dikembalikan.`,
         confirmText: 'Ya, hapus' })) return
@@ -140,11 +141,11 @@ export default function TabBAPIndustri() {
 }
 
 /** Form buat/sunting BAP: pilih penjualan olahan, nomor BA, dan para pihak. */
-function ModalBuatBAP({ awal = {}, onClose, onSaved }) {
+function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: () => void; onSaved: () => void }) {
   const sunting = !!awal._edit
-  const [daftar, setDaftar] = useState([])
-  const [petugas, setPetugas] = useState([])
-  const [kontrak, setKontrak] = useState([])
+  const [daftar, setDaftar] = useState<Rec[]>([])
+  const [petugas, setPetugas] = useState<Rec[]>([])
+  const [kontrak, setKontrak] = useState<Rec[]>([])
   const [simpan, setSimpan] = useState(false)
   const [f, setF] = useState({
     penjualan_id: awal.penjualan_id || '',
@@ -158,7 +159,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }) {
     tujuan_bongkar: awal.tujuan_bongkar || '', alamat_bongkar: awal.alamat_bongkar || '',
     keterangan: '',
   })
-  const ubah = (k, v) => setF(x => ({ ...x, [k]: v }))
+  const ubah = (k: string, v: any) => setF(x => ({ ...x, [k]: v }))
 
   useEffect(() => {
     api.get('/industri/bap-olahan/penjualan-tersedia')

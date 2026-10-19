@@ -23,10 +23,11 @@ const KOLOM = [
 
 import { fmtInt, fmtVol, fmtTglHari as fmtTgl } from '../../utils/fmt'
 
+import type { Rec } from '../../types/data'
 // Laporan harian: nol ditulis '-' supaya baris tanpa kegiatan terlihat kosong,
 // bukan seolah-olah ada angka nol yang dihitung.
-const fmtN = n => (n ? fmtInt(n) : '-')
-const fmtV = v => (v ? fmtVol(v) : '-')
+const fmtN = (n: any) => (n ? fmtInt(n) : '-')
+const fmtV = (v: any) => (v ? fmtVol(v) : '-')
 
 const awalBulan = () => {
   const d = new Date()
@@ -39,9 +40,9 @@ export function TabHarian() {
   const [dari, setDari]   = useState(awalBulan())
   const [ke, setKe]       = useState(new Date().toISOString().slice(0, 10))
   const [blok, setBlok]   = useState('')
-  const [data, setData]   = useState(null)
+  const [data, setData]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
-  const [form, setForm]   = useState(null)
+  const [form, setForm]   = useState<Rec | null>(null)
 
   const qs = useMemo(() => {
     const p = new URLSearchParams({ tgl_dari: dari, tgl_ke: ke })
@@ -58,7 +59,7 @@ export function TabHarian() {
   }
   useEffect(() => { muat() }, [])          // muat pertama; selanjutnya lewat tombol
 
-  async function hapusCatatan(c) {
+  async function hapusCatatan(c: Rec) {
     if (!await konfirmasi({ title: 'Hapus catatan',
         message: 'Hapus catatan kegiatan ini?', confirmText: 'Ya, hapus' })) return
     try {
@@ -120,7 +121,7 @@ export function TabHarian() {
             </tr>
           </thead>
           <tbody>
-            {baris.map(b => (
+            {baris.map((b: Rec) => (
               <tr key={b.tanggal}>
                 <td className="text-xs whitespace-nowrap">{fmtTgl(b.tanggal)}</td>
                 {KOLOM.map(([k]) => [
@@ -128,7 +129,7 @@ export function TabHarian() {
                   <td key={k + 'v'} className="num text-xs">{fmtV(b[k].volume)}</td>,
                 ])}
                 <td className="text-xs">
-                  {(b.catatan || []).map(c => (
+                  {(b.catatan || []).map((c: Rec) => (
                     <div key={c.id} className="mb-1 flex items-start gap-1">
                       <div className="flex-1">
                         {(c.kode_blok || c.petak) && (
@@ -196,7 +197,7 @@ export function TabHarian() {
   )
 }
 
-function ModalCatatan({ awal, onClose, onSaved }) {
+function ModalCatatan({ awal, onClose, onSaved }: { awal: Rec; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState({
     tanggal: awal.tanggal || new Date().toISOString().slice(0, 10),
     kode_blok: awal.kode_blok || '', petak: awal.petak || '',
@@ -205,7 +206,7 @@ function ModalCatatan({ awal, onClose, onSaved }) {
     kendala: awal.kendala || '', catatan: awal.catatan || '',
   })
   const [simpan, setSimpan] = useState(false)
-  const ubah = (k, v) => setF(x => ({ ...x, [k]: v }))
+  const ubah = (k: string, v: any) => setF(x => ({ ...x, [k]: v }))
 
   async function kirim() {
     if (!f.tanggal) { toast.error('Tanggal wajib diisi'); return }

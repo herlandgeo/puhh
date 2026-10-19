@@ -9,14 +9,15 @@ import { fmtVol, fmtRp, fmtTgl } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 
+import type { Rec } from '../../types/data'
 export function TabPSDH() {
   const { hasRole } = useAuth()
   const [mode,    setMode]    = useState('lhp')   // 'lhp' (produksi) | 'skshhk' (penjualan)
-  const [data,    setData]    = useState(null)
-  const [lhp,     setLhp]     = useState(null)
+  const [data,    setData]    = useState<Rec | null>(null)
+  const [lhp,     setLhp]     = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter,  setFilter]  = useState({ status: '' })
-  const [lhpModal, setLhpModal] = useState(null)  // null | true | no_lhp string
+  const [lhpModal, setLhpModal] = useState<boolean | string | null>(null)  // null | true | no_lhp string
 
   const load = async () => {
     setLoading(true)
@@ -33,16 +34,16 @@ export function TabPSDH() {
   useEffect(() => { load() }, [mode, filter])
 
   // Baris LHP terfilter status (client-side).
-  const lhpRows = (lhp || []).filter(r =>
+  const lhpRows = (lhp || []).filter((r: Rec) =>
     !filter.status || (filter.status === 'Belum'
       ? (r.status_psdh === 'Belum' || r.status_dr === 'Belum')
       : (r.status_psdh === 'Bayar' && r.status_dr === 'Bayar')))
-  const lhpSum = lhpRows.reduce((a, r) => ({
+  const lhpSum = lhpRows.reduce((a: Rec, r: Rec) => ({
     vol: a.vol + (r.volume_m3 || 0), psdh: a.psdh + (r.estimasi_psdh || 0),
     dr: a.dr + (r.estimasi_dr || 0),
     belum: a.belum + (r.status_psdh === 'Belum' ? 1 : 0),
   }), { vol: 0, psdh: 0, dr: 0, belum: 0 })
-  const lhpUnverified = (lhp || []).some(r => r.tarif_lengkap === false)
+  const lhpUnverified = (lhp || []).some((r: Rec) => r.tarif_lengkap === false)
 
   const isLhp = mode === 'lhp'
   const sum = isLhp
@@ -134,7 +135,7 @@ export function TabPSDH() {
                   <tr><td colSpan={9} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
                 ) : !lhpRows.length ? (
                   <tr><td colSpan={9}><EmptyState/></td></tr>
-                ) : lhpRows.map((r,i) => (
+                ) : lhpRows.map((r: Rec,i: number) => (
                   <tr key={i}>
                     <td className="font-mono text-xs max-w-64 truncate" title={r.no_lhp}>
                       {r.no_lhp}
@@ -186,7 +187,7 @@ export function TabPSDH() {
                 <tr><td colSpan={9} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
               ) : !data?.rows?.length ? (
                 <tr><td colSpan={9}><EmptyState/></td></tr>
-              ) : data.rows.map((r,i) => (
+              ) : data.rows.map((r: Rec,i: number) => (
                 <tr key={i}>
                   <td className="font-mono text-xs">{r.no_skshhk}</td>
                   <td className="text-xs">{fmtTgl(r.tanggal_skshhk)}</td>
@@ -221,10 +222,10 @@ export function TabPSDH() {
     </div>
   )
 }
-function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
-  const [lhpList, setLhpList] = useState([])
+function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => void; onSaved: () => void; initialLhp?: string }) {
+  const [lhpList, setLhpList] = useState<Rec[]>([])
   const [noLhp,   setNoLhp]   = useState('')
-  const [detail,  setDetail]  = useState(null)
+  const [detail,  setDetail]  = useState<Rec | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [saving,  setSaving]  = useState(false)
   const [form, setForm] = useState({
@@ -238,7 +239,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const pickLhp = async (no) => {
+  const pickLhp = async (no: string) => {
     setNoLhp(no); setDetail(null)
     if (!no) return
     setLoadingDetail(true)
@@ -298,7 +299,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {detail.rows.map((r,i) => (
+                      {detail.rows.map((r: Rec,i: number) => (
                         <tr key={i}>
                           <td className="text-xs">
                             {r.jenis}
@@ -327,7 +328,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
                   </tbody>
                 </table>
               </div>
-              {detail.rows.some(r => r.tarif_source !== 'master') && (
+              {detail.rows.some((r: Rec) => r.tarif_source !== 'master') && (
                 <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded p-2">
                   ⚠ Baris bertanda <b>*</b> memakai tarif fallback - tarif master (Master → Tarif PSDH/DR)
                   belum diisi utk jenis × sortimen × tahun tsb. Isi master agar estimasi pakai tarif resmi.
@@ -393,7 +394,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }) {
     </Modal>
   )
 }
-function InputPSDHModal({ no_skshhk, onClose, onSaved }) {
+function InputPSDHModal({ no_skshhk, onClose, onSaved }: { no_skshhk: string; onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState({
     no_skshhk,
     kode_billing_psdh:'', ntpn_psdh:'', tanggal_psdh:'',

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   RefreshCw, Layers, Upload, Search, X, LineChart as LineIcon, Table2,
-  Maximize2, ZoomIn, Ruler, Package, ShoppingCart, Map as MapIcon,
-} from 'lucide-react'
+  Maximize2, ZoomIn, Ruler, Package, ShoppingCart, Map as MapIcon, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import * as L from 'leaflet'
 import { LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
@@ -15,8 +14,9 @@ import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSam
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
 
+import type { Rec } from '../types/data'
 /* Fix leaflet default icon */
-delete L.Icon.Default.prototype._getIconUrl
+delete (L.Icon.Default.prototype as unknown as Rec)._getIconUrl
 L.Icon.Default.mergeOptions({
   iconUrl:       'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
   iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
@@ -24,29 +24,33 @@ L.Icon.Default.mergeOptions({
 })
 
 /* ── Metrik monitoring ─────────────────────────────────────── */
-const METRICS = {
+interface Metrik { label: string; vol: string; btg: string; base: string; ikon: LucideIcon; ramp: string[] }
+const METRICS: Record<string, Metrik> = {
   ukur: { label: 'Realisasi Pengukuran', vol: 'ukur_vol', btg: 'ukur_btg', base: '#d97706', ikon: Ruler,        ramp: ['#fef3c7','#fde68a','#fbbf24','#f59e0b','#b45309'] },
   lhp:  { label: 'Realisasi LHP',         vol: 'lhp_vol',  btg: 'lhp_btg',  base: '#2563eb', ikon: Package,      ramp: ['#dbeafe','#bfdbfe','#93c5fd','#3b82f6','#1d4ed8'] },
   jual: { label: 'Realisasi Penjualan',   vol: 'jual_vol', btg: 'jual_btg', base: '#16a34a', ikon: ShoppingCart, ramp: ['#dcfce7','#bbf7d0','#86efac','#22c55e','#15803d'] },
 }
-const BASEMAP = {
+const BASEMAP: Record<string, { label: string; url: string; attr: string }> = {
   topo: { label: 'Topografi', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', attr: 'Esri Topographic' },
   sat:  { label: 'Satelit',   url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: 'Esri Satellite' },
   osm:  { label: 'OpenStreetMap', url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap' },
 }
 // Warna sorotan pilihan — padanan cyan ArcGIS
 const WARNA_PILIH = '#00a8ff'
-const norm = s => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '')
+// lapisan satu petak + warna isinya (dipakai ulang saat sorotan pilihan berubah)
+type LapisPetak = L.GeoJSON & { _isi?: string }
+type Fitur = { f: Rec; k: string }
+const norm = (s: unknown) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '')
 
 export default function MapPage() {
-  const mapEl    = useRef(null)
-  const mapRef   = useRef(null)
-  const layerRef = useRef(null)
-  const baseRef  = useRef({})
-  const lyrPetak = useRef(new Map())   // kunci baris → layer leaflet
-  const selRef   = useRef(new Set())
-  const [geo, setGeo]       = useState(null)   // {geojson, petak_key, count}
-  const [mon, setMon]       = useState({})     // petak agg keyed by norm
+  const mapEl    = useRef<HTMLDivElement>(null)
+  const mapRef   = useRef<L.Map | null>(null)
+  const layerRef = useRef<L.FeatureGroup | null>(null)
+  const baseRef  = useRef<Record<string, L.TileLayer>>({})
+  const lyrPetak = useRef(new Map<string, LapisPetak>())   // kunci baris → layer leaflet
+  const selRef   = useRef(new Set<string>())
+  const [geo, setGeo]       = useState<Rec | null>(null)   // {geojson, petak_key, count}
+  const [mon, setMon]       = useState<Rec>({})     // petak agg keyed by norm
   const [metric, setMetric] = useState('ukur')
   const [tahun, setTahun]   = useState('')     // '' = semua tahun
   const [loading, setLoading] = useState(true)
@@ -58,13 +62,13 @@ export default function MapPage() {
   const [showChart, setShowChart]   = useState(false)
   const [showTabel, setShowTabel]   = useState(true)
   const [tinggiPeta, setTinggiPeta] = useState(() => Math.round(window.innerHeight * 0.42))
-  const [sel, setSel] = useState(() => new Set())
+  const [sel, setSel] = useState(() => new Set<string>())
   const TAHUN_OPT = tahunOptions()
 
   // Blok dari geojson (_blok) + fallback data monitoring.
   const blokList = useMemo(() => {
-    const s = new Set()
-    if (geo?.geojson) geo.geojson.features.forEach(f => { const b = f.properties?._blok; if (b != null && b !== '') s.add(String(b)) })
+    const s = new Set<string>()
+    if (geo?.geojson) geo.geojson.features.forEach((f: Rec) => { const b = f.properties?._blok; if (b != null && b !== '') s.add(String(b)) })
     Object.values(mon).forEach(r => { if (r.kode_blok && r.kode_blok !== '-') s.add(r.kode_blok) })
     return [...s].sort()
   }, [geo, mon])
@@ -74,7 +78,7 @@ export default function MapPage() {
     if (!geo?.geojson) return []
     const key = geo.petak_key
     const kw = q.trim().toLowerCase()
-    return geo.geojson.features.map((f, i) => ({ f, k: String(i) })).filter(({ f }) => {
+    return geo.geojson.features.map((f: Rec, i: number): Fitur => ({ f, k: String(i) })).filter(({ f }: Fitur) => {
       const nm = String(f.properties?.[key] ?? '')
       const rec = mon[norm(nm)]
       const fblok = f.properties?._blok != null && f.properties._blok !== '' ? String(f.properties._blok) : (rec?.kode_blok || '')
@@ -88,7 +92,7 @@ export default function MapPage() {
   const rows = useMemo(() => {
     if (!geo?.geojson) return []
     const key = geo.petak_key
-    return shown.map(({ f, k }) => {
+    return shown.map(({ f, k }: Fitur) => {
       const nm = String(f.properties?.[key] ?? '-')
       const rec = mon[norm(nm)] || {}
       const fblok = f.properties?._blok != null && f.properties._blok !== '' ? String(f.properties._blok) : (rec.kode_blok || '')
@@ -105,6 +109,7 @@ export default function MapPage() {
   /* ── Init map + basemaps ── */
   useEffect(() => {
     if (mapRef.current) return
+    if (!mapEl.current) return
     const map = L.map(mapEl.current, { center: [-0.5, 116.9], zoom: 9 })
     Object.entries(BASEMAP).forEach(([k, b]) => {
       baseRef.current[k] = L.tileLayer(b.url, { maxZoom: 19, attribution: b.attr })
@@ -142,7 +147,7 @@ export default function MapPage() {
   }, [tahun])
   useEffect(() => { load() }, [load])
 
-  const gayaFitur = useCallback((k, warnaIsi) => selRef.current.has(k)
+  const gayaFitur = useCallback((k: string, warnaIsi?: string): L.PathOptions => selRef.current.has(k)
     ? { color: WARNA_PILIH, weight: 3.5, fillColor: warnaIsi, fillOpacity: 0.85 }
     : { color: '#334155', weight: 1, fillColor: warnaIsi, fillOpacity: 0.7 }, [])
 
@@ -156,12 +161,12 @@ export default function MapPage() {
 
     const M = METRICS[metric]
     const key = geo.petak_key
-    const valOf = (feat) => {
+    const valOf = (feat: Rec) => {
       const rec = mon[norm(feat.properties?.[key])]
       return rec ? (rec[M.vol] || 0) : 0
     }
-    const maxV = Math.max(1, ...shown.map(({ f }) => valOf(f)))
-    const color = (v) => {
+    const maxV = Math.max(1, ...shown.map(({ f }: Fitur) => valOf(f)))
+    const color = (v: any) => {
       if (v <= 0) return '#e5e7eb'
       const t = v / maxV
       const i = t > 0.8 ? 4 : t > 0.6 ? 3 : t > 0.4 ? 2 : t > 0.2 ? 1 : 0
@@ -169,9 +174,9 @@ export default function MapPage() {
     }
 
     const group = L.featureGroup()
-    shown.forEach(({ f, k }) => {
+    shown.forEach(({ f, k }: Fitur) => {
       const isi = color(valOf(f))
-      const lyr = L.geoJSON(f, { style: () => gayaFitur(k, isi) })
+      const lyr: LapisPetak = L.geoJSON(f as GeoJSON.GeoJsonObject, { style: () => gayaFitur(k, isi) })
       const rec = mon[norm(f.properties?.[key])] || {}
       const nama = f.properties?.[key] ?? '-'
       const luas = geo.luas_key ? f.properties?.[geo.luas_key] : null
@@ -222,20 +227,20 @@ export default function MapPage() {
   // Pilihan yang petaknya hilang dari filter dibuang.
   useEffect(() => {
     setSel(s => {
-      const ada = new Set(rows.map(r => r._k))
+      const ada = new Set(rows.map((r: Rec) => r._k))
       const baru = new Set([...s].filter(k => ada.has(k)))
       return baru.size === s.size ? s : baru
     })
   }, [rows])
 
-  const perbesarKe = useCallback((kunci) => {
+  const perbesarKe = useCallback((kunci: string[]) => {
     const map = mapRef.current
     if (!map) return
-    const g = L.featureGroup(kunci.map(k => lyrPetak.current.get(k)).filter(Boolean))
+    const g = L.featureGroup(kunci.map(k => lyrPetak.current.get(k)).filter((l): l is LapisPetak => !!l))
     try { map.fitBounds(g.getBounds(), { padding: [30, 30], maxZoom: 15 }) } catch {}
   }, [])
   const perbesarSemua = () => {
-    try { mapRef.current.fitBounds(layerRef.current.getBounds(), { padding: [20, 20] }) } catch {}
+    try { if (mapRef.current && layerRef.current) mapRef.current.fitBounds(layerRef.current.getBounds(), { padding: [20, 20] }) } catch {}
   }
 
   const M = METRICS[metric]
@@ -243,10 +248,10 @@ export default function MapPage() {
 
   // Data chart: top petak by metrik (dari fitur yang ditampilkan).
   const chartData = useMemo(() => rows
-    .map(r => ({ petak: r.petak, vol: r[M.vol] }))
-    .filter(d => d.vol > 0).sort((a, b) => b.vol - a.vol).slice(0, 12), [rows, M])
+    .map((r: Rec) => ({ petak: r.petak, vol: r[M.vol] }))
+    .filter((d: Rec) => d.vol > 0).sort((a: Rec, b: Rec) => b.vol - a.vol).slice(0, 12), [rows, M])
 
-  const total = useMemo(() => rows.reduce((s, r) => ({
+  const total = useMemo(() => rows.reduce((s: Rec, r: Rec) => ({
     ukur: s.ukur + r.ukur_vol, lhp: s.lhp + r.lhp_vol, jual: s.jual + r.jual_vol,
   }), { ukur: 0, lhp: 0, jual: 0 }), [rows])
 
@@ -297,7 +302,7 @@ export default function MapPage() {
         <div style={{ paddingLeft: 20, fontSize: 11, color: 'var(--c-text2)' }}>
           <div style={{ marginBottom: 3 }}>{M.label} (m³)</div>
           <div className="flex items-center gap-1">
-            {M.ramp.map((c, i) => <span key={i} style={{ width: 16, height: 10, background: c, display: 'inline-block', border: '1px solid #33415533' }} />)}
+            {M.ramp.map((c: string, i: number) => <span key={i} style={{ width: 16, height: 10, background: c, display: 'inline-block', border: '1px solid #33415533' }} />)}
           </div>
           <div className="flex items-center gap-1 mt-1">
             <span style={{ width: 16, height: 10, background: '#e5e7eb', display: 'inline-block', border: '1px solid #33415533' }} /> tidak ada data
@@ -348,10 +353,10 @@ export default function MapPage() {
     [rows.length, sel.size, metric])
 
   // Geser pemisah peta ↔ tabel atribut
-  const mulaiGeser = (e) => {
+  const mulaiGeser = (e: ReactMouseEvent) => {
     e.preventDefault()
     const y0 = e.clientY, h0 = tinggiPeta
-    const gerak = ev => setTinggiPeta(Math.max(180, Math.min(window.innerHeight - 160, h0 + ev.clientY - y0)))
+    const gerak = (ev: MouseEvent) => setTinggiPeta(Math.max(180, Math.min(window.innerHeight - 160, h0 + ev.clientY - y0)))
     const lepas = () => { window.removeEventListener('mousemove', gerak); window.removeEventListener('mouseup', lepas) }
     window.addEventListener('mousemove', gerak)
     window.addEventListener('mouseup', lepas)

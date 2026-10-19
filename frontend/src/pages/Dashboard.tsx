@@ -19,6 +19,7 @@ import ChipFilter from '../components/ChipFilter'
 
 import { fmtInt as fmt, fmtVol as fmtV } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
 const C = {
@@ -26,20 +27,20 @@ const C = {
   slate:'#475569', violet:'#7c3aed',
 }
 
-const KELOMPOK_COLOR = { Meranti:'#0d7a6e', RC:'#1a6fc4', KI:'#d97706' }
+const KELOMPOK_COLOR: Record<string, string> = { Meranti:'#0d7a6e', RC:'#1a6fc4', KI:'#d97706' }
 
 export default function Dashboard() {
   const nav = useNavigate()
-  const [data, setData]       = useState(null)
+  const [data, setData]       = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
-  const [dl, setDl] = useState(null)
+  const [dl, setDl] = useState<string | null>(null)
   // Filter dashboard - default kosong = total keseluruhan
   const [fTahun, setFTahun] = useState('')
   const [fBulan, setFBulan] = useState('')
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const params = {}
+      const params: Rec = {}
       if (fTahun) params.tahun = fTahun
       if (fBulan) params.bulan = fBulan
       const { data } = await api.get('/dashboard/overview', { params })
@@ -49,7 +50,7 @@ export default function Dashboard() {
 
   useEffect(() => { load() }, [load])
 
-  const doDownload = async (kind) => {
+  const doDownload = async (kind: 'excel' | 'pdf') => {
     const t = fTahun ? +fTahun : new Date().getFullYear()
     const b = fBulan ? +fBulan : new Date().getMonth()+1
     setDl(kind)
@@ -240,7 +241,7 @@ export default function Dashboard() {
                 <PieChart>
                   <Pie data={data.stok_kelompok} dataKey="volume" nameKey="kelompok_jenis"
                        innerRadius={45} outerRadius={75} paddingAngle={2}>
-                    {data.stok_kelompok.map((r,i)=>(
+                    {data.stok_kelompok.map((r: Rec,i: number)=>(
                       <Cell key={i} fill={KELOMPOK_COLOR[r.kelompok_jenis] || C.slate}/>
                     ))}
                   </Pie>
@@ -250,7 +251,7 @@ export default function Dashboard() {
               <table className="tbl text-xs">
                 <thead><tr><th>Kelompok</th><th className="num">Batang</th><th className="num">Vol (m³)</th></tr></thead>
                 <tbody>
-                  {data.stok_kelompok.map((r,i)=>(
+                  {data.stok_kelompok.map((r: Rec,i: number)=>(
                     <tr key={i}>
                       <td><span className="badge" style={{ background:KELOMPOK_COLOR[r.kelompok_jenis]+'22', color:KELOMPOK_COLOR[r.kelompok_jenis] }}>{r.kelompok_jenis}</span></td>
                       <td className="num font-mono">{fmt(r.batang)}</td>
@@ -296,7 +297,7 @@ export default function Dashboard() {
             <tbody>
               {(data.top_pembeli||[]).length === 0 ? (
                 <tr><td colSpan={4} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-              ) : data.top_pembeli.map((r,i)=>(
+              ) : data.top_pembeli.map((r: Rec,i: number)=>(
                 <tr key={i}>
                   <td className="text-xs font-semibold">{r.pembeli}</td>
                   <td className="num font-mono">{fmt(r.batang)}</td>
@@ -319,7 +320,7 @@ export default function Dashboard() {
             <tbody>
               {(data.stok_blok||[]).length === 0 ? (
                 <tr><td colSpan={3} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
-              ) : data.stok_blok.map((r,i)=>(
+              ) : data.stok_blok.map((r: Rec,i: number)=>(
                 <tr key={i}>
                   <td className="font-mono text-xs">{r.blok}</td>
                   <td className="num font-mono">{fmt(r.batang)}</td>
@@ -334,7 +335,7 @@ export default function Dashboard() {
   )
 }
 
-function StatusBar({ label, val, tot, color }) {
+function StatusBar({ label, val, tot, color }: { label: string; val: number; tot: number; color: string }) {
   const pct = tot > 0 ? (val/tot)*100 : 0
   return (
     <div>
@@ -350,7 +351,7 @@ function StatusBar({ label, val, tot, color }) {
   )
 }
 
-function LhcVsLhpCard({ data }) {
+function LhcVsLhpCard({ data }: { data: Rec }) {
   const t = data?.total || {}
   const rows = data?.kelompok || []
   const lhcV = Number(t.lhc_volume || 0)
@@ -386,7 +387,7 @@ function LhcVsLhpCard({ data }) {
             <th className="num">Selisih (m³)</th><th className="num">% Susut</th>
           </tr></thead>
           <tbody>
-            {rows.map((r,i)=>{
+            {rows.map((r: Rec,i: number)=>{
               const sL = Number(r.lhc_volume||0)
               const sS = Number(r.selisih_volume||0)
               const pct = sL > 0 ? (sS/sL)*100 : 0
@@ -409,7 +410,7 @@ function LhcVsLhpCard({ data }) {
   )
 }
 
-function mergeTrend(lhp, jual) {
+function mergeTrend(lhp: Rec[], jual: Rec[]) {
   const m = new Map()
   for (const r of lhp)  m.set(r.bulan, { bulan:r.bulan, lhp_vol: Number(r.volume||0), jual_vol: 0 })
   for (const r of jual) {
@@ -430,13 +431,13 @@ function TrendMingguanCard() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(0)  // 0 = semua bulan dalam tahun
-  const [d, setD] = useState(null)
+  const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true); setD(null)
     try {
-      const params = { tahun }
+      const params: Rec = { tahun }
       if (bulan) params.bulan = bulan
       const { data } = await api.get('/dashboard/trend-jual-mingguan', { params })
       setD(data)
@@ -448,14 +449,14 @@ function TrendMingguanCard() {
 
   const urlUnduh = () => `/api/dashboard/trend-jual-mingguan/download?${
     new URLSearchParams(Object.entries({ tahun, bulan })
-      .filter(([, v]) => v !== '' && v != null))}`
+      .filter(([, v]) => v != null && String(v) !== '').map(([k, v]) => [k, String(v)]))}`
 
 
   const pembeli = d?.pembeli || []
   const rows    = d?.rows || []
 
   // Backend sudah kirim label "Mei W1" + bulan_lbl "Mei 25"
-  const chartRows = rows.map(r => ({ ...r, __bulan: r.bulan_lbl || '' }))
+  const chartRows = rows.map((r: Rec) => ({ ...r, __bulan: r.bulan_lbl || '' }))
 
   return (
     <div className="card p-4">
@@ -491,7 +492,7 @@ function TrendMingguanCard() {
         <ResponsiveContainer width="100%" height={360}>
           <LineChart data={chartRows} margin={{ top:24, right:24, left:0, bottom:28 }}>
             <defs>
-              {pembeli.map((p, i) => {
+              {pembeli.map((p: string, i: number) => {
                 const col = PEMBELI_COLORS[i % PEMBELI_COLORS.length]
                 return (
                   <linearGradient key={p} id={`g-${i}`} x1="0" y1="0" x2="1" y2="0">
@@ -517,7 +518,7 @@ function TrendMingguanCard() {
                 return b ? `${l} · ${b}` : l
               }}/>
             <Legend wrapperStyle={{ fontSize:11, paddingTop:8 }} iconType="circle"/>
-            {chartRows.map((r, idx) => {
+            {chartRows.map((r: Rec, idx: number) => {
               if (idx === 0) return null
               if (r.__bulan !== chartRows[idx-1].__bulan) {
                 return <ReferenceLine key={`sep-${idx}`} x={r.label}
@@ -526,7 +527,7 @@ function TrendMingguanCard() {
               }
               return null
             })}
-            {pembeli.map((p, i) => (
+            {pembeli.map((p: string, i: number) => (
               <Line key={p} type="monotone" dataKey={p} name={p}
                 stroke={`url(#g-${i})`}
                 strokeWidth={2.5}

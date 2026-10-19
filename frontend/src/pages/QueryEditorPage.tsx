@@ -1,7 +1,7 @@
 /**
  * QueryEditorPage - Superadmin only SQL editor
  */
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type KeyboardEvent } from 'react'
 import {
   Play, Download, RefreshCw, Database, Table2,
   ChevronRight, ChevronDown, Copy, Trash2, FileSpreadsheet,
@@ -12,10 +12,11 @@ import api from '../utils/api'
 
 import { fmtInt as fmt } from '../utils/fmt'
 
+import type { Rec } from '../types/data'
 /* ── Table Browser (sidebar) ──────────────────────────────── */
-function TableBrowser({ tables, onSelect }) {
-  const [expanded, setExpanded] = useState({})
-  const toggle = (name) => setExpanded(e => ({ ...e, [name]: !e[name] }))
+function TableBrowser({ tables, onSelect }: { tables: Rec[]; onSelect: (t: string, col: string | null) => void }) {
+  const [expanded, setExpanded] = useState<Rec>({})
+  const toggle = (name: string) => setExpanded(e => ({ ...e, [name]: !e[name] }))
 
   return (
     <div className="h-full overflow-y-auto">
@@ -23,7 +24,7 @@ function TableBrowser({ tables, onSelect }) {
         style={{ color: 'var(--c-text3)', borderBottom: '1px solid var(--c-border)' }}>
         {tables.length} Tabel
       </div>
-      {tables.map(t => (
+      {tables.map((t: Rec) => (
         <div key={t.name}>
           <button
             onClick={() => toggle(t.name)}
@@ -40,7 +41,7 @@ function TableBrowser({ tables, onSelect }) {
           </button>
           {expanded[t.name] && (
             <div className="pl-8 pb-1">
-              {(t.columns || []).map(c => (
+              {(t.columns || []).map((c: Rec) => (
                 <button key={c.name}
                   onClick={() => onSelect(t.name, c.name)}
                   className="w-full flex items-center gap-2 px-2 py-1 text-[11px] hover:bg-[var(--c-surface2)] text-left rounded"
@@ -66,7 +67,7 @@ function TableBrowser({ tables, onSelect }) {
 }
 
 /* ── Result Table ─────────────────────────────────────────── */
-function ResultTable({ rows, count, elapsed }) {
+function ResultTable({ rows, count, elapsed }: { rows: Rec[]; count: number; elapsed: number | null }) {
   if (!rows) return null
 
   if (rows.length === 0) return (
@@ -100,7 +101,7 @@ function ResultTable({ rows, count, elapsed }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, i) => (
+            {rows.map((row: Rec, i: number) => (
               <tr key={i}>
                 <td style={{ textAlign: 'center', fontFamily: 'monospace', color: 'var(--c-text3)', padding: '4px 8px' }}>
                   {i + 1}
@@ -125,14 +126,14 @@ function ResultTable({ rows, count, elapsed }) {
 /* ── Main Page ────────────────────────────────────────────── */
 export default function QueryEditorPage() {
   const [sql,       setSql]     = useState('SELECT * FROM m_user ORDER BY id LIMIT 100')
-  const [result,    setResult]  = useState(null)
-  const [error,     setError]   = useState(null)
+  const [result,    setResult]  = useState<Rec[] | null>(null)
+  const [error,     setError]   = useState<string | null>(null)
   const [loading,   setLoading] = useState(false)
-  const [elapsed,   setElapsed] = useState(null)
-  const [tables,    setTables]  = useState([])
+  const [elapsed,   setElapsed] = useState<number | null>(null)
+  const [tables,    setTables]  = useState<Rec[]>([])
   const [exporting, setExporting] = useState(false)
   const [limit,     setLimit]   = useState(5000)
-  const textRef = useRef()
+  const textRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     api.get('/admin/tables')
@@ -153,7 +154,7 @@ export default function QueryEditorPage() {
     } finally { setLoading(false) }
   }
 
-  const doExport = async (fmt) => {
+  const doExport = async (fmt: string) => {
     if (!sql.trim()) return
     setExporting(true)
     try {
@@ -174,7 +175,7 @@ export default function QueryEditorPage() {
     } finally { setExporting(false) }
   }
 
-  const insertToEditor = (table, col) => {
+  const insertToEditor = (table: string, col: string | null) => {
     if (!col) {
       setSql(`SELECT * FROM ${table} LIMIT 100`)
     } else {
@@ -187,14 +188,14 @@ export default function QueryEditorPage() {
     }
   }
 
-  const handleKey = (e) => {
+  const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); run() }
     if (e.key === 'Tab') {
       e.preventDefault()
-      const s = e.target.selectionStart
-      const newSql = sql.slice(0, s) + '  ' + sql.slice(e.target.selectionEnd)
+      const s = e.currentTarget.selectionStart
+      const newSql = sql.slice(0, s) + '  ' + sql.slice(e.currentTarget.selectionEnd)
       setSql(newSql)
-      setTimeout(() => { e.target.selectionStart = e.target.selectionEnd = s + 2 }, 0)
+      setTimeout(() => { e.currentTarget.selectionStart = e.currentTarget.selectionEnd = s + 2 }, 0)
     }
   }
 

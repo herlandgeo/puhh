@@ -72,7 +72,7 @@ function TombolAlat({ ikon: Ikon, judul, aksi, aktif, nonaktif, teks }: {
   )
 }
 
-export default function TabelAtribut({
+export default function TabelAtribut<K extends Kunci = Kunci>({
   judul = 'Tabel atribut', kolom: kolomMasuk, baris = [], kunciBaris = 'id',
   terpilih: terpilihLuar, onPilih, onKlikGanda,
   memuat = false, kosong = 'Tidak ada data', tinggi = 'calc(100vh - 300px)',
@@ -83,9 +83,9 @@ export default function TabelAtribut({
   /** entri false/null diabaikan: kolom bergantung hak akses cukup `bisa && { … }` */
   kolom: (Kolom | false | null | undefined)[]
   baris?: Baris[]
-  kunciBaris?: string | ((r: Baris) => Kunci)
-  terpilih?: Set<Kunci>
-  onPilih?: (s: Set<Kunci>) => void
+  kunciBaris?: string | ((r: Baris) => K)
+  terpilih?: Set<K>
+  onPilih?: (s: Set<K>) => void
   onKlikGanda?: (r: Baris) => void
   memuat?: boolean
   kosong?: ReactNode
@@ -100,8 +100,8 @@ export default function TabelAtribut({
   bersihkan?: (() => void) | null
 }) {
   const kolom = kolomMasuk.filter((k): k is Kolom => !!k)
-  const kunciDari = (typeof kunciBaris === 'function' ? kunciBaris : (r: Baris) => r[kunciBaris]) as (r: Baris) => Kunci
-  const [terpilihSendiri, setTerpilihSendiri] = useState<Set<Kunci>>(() => new Set())
+  const kunciDari = (typeof kunciBaris === 'function' ? kunciBaris : (r: Baris) => r[kunciBaris]) as (r: Baris) => K
+  const [terpilihSendiri, setTerpilihSendiri] = useState<Set<K>>(() => new Set())
   const terpilih = terpilihLuar ?? terpilihSendiri
   const setTerpilih = onPilih ?? setTerpilihSendiri
 
@@ -134,7 +134,7 @@ export default function TabelAtribut({
     const kunci = kunciDari(r)
     if (e.shiftKey && jangkar.current != null) {
       const a = Math.min(jangkar.current, i), b = Math.max(jangkar.current, i)
-      const baru = new Set<Kunci>(e.ctrlKey || e.metaKey ? terpilih : [])
+      const baru = new Set<K>(e.ctrlKey || e.metaKey ? terpilih : [])
       tampil.slice(a, b + 1).forEach(x => baru.add(kunciDari(x)))
       setTerpilih(baru)
       return
@@ -166,7 +166,7 @@ export default function TabelAtribut({
   }
 
   const balik = () => {
-    const baru = new Set<Kunci>()
+    const baru = new Set<K>()
     baris.forEach(r => { const k = kunciDari(r); if (!terpilih.has(k)) baru.add(k) })
     setTerpilih(baru)
   }

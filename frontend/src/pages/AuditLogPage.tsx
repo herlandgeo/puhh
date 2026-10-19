@@ -1,11 +1,10 @@
 /**
  * AuditLogPage.jsx - Riwayat perubahan data (admin+)
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type CSSProperties, type FormEvent } from 'react'
 import {
   ClipboardList, Search, RefreshCw, ChevronLeft, ChevronRight,
-  Plus, Pencil, Trash2, Eye, X, Download, Activity,
-} from 'lucide-react'
+  Plus, Pencil, Trash2, Eye, X, Download, Activity, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
 import { fmtInt, fmtTglSlashJam } from '../utils/fmt'
@@ -15,13 +14,14 @@ import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSam
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
-const AKSI_STYLE = {
+import type { Rec } from '../types/data'
+const AKSI_STYLE: Record<string, { bg: string; color: string; border: string; icon: LucideIcon; label: string }> = {
   INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Insert' },
   UPDATE: { bg:'rgba(59,142,246,0.10)', color:'#60aaff', border:'rgba(59,142,246,0.25)', icon: Pencil, label:'Update' },
   DELETE: { bg:'rgba(255,69,112,0.10)', color:'#ff4570', border:'rgba(255,69,112,0.25)', icon: Trash2, label:'Delete' },
 }
 
-function AksiBadge({ aksi }) {
+function AksiBadge({ aksi }: { aksi: string }) {
   const s = AKSI_STYLE[aksi] || AKSI_STYLE.UPDATE
   const Icon = s.icon
   return (
@@ -32,7 +32,7 @@ function AksiBadge({ aksi }) {
   )
 }
 
-function DetailModal({ entry, onClose }) {
+function DetailModal({ entry, onClose }: { entry: Rec; onClose: () => void }) {
   if (!entry) return null
   const lama = entry.data_lama
   const baru = entry.data_baru
@@ -42,13 +42,13 @@ function DetailModal({ entry, onClose }) {
     ...(baru ? Object.keys(baru) : []),
   ])].sort()
 
-  const isDiff = (k) => {
+  const isDiff = (k: string) => {
     const a = lama?.[k]
     const b = baru?.[k]
     return JSON.stringify(a) !== JSON.stringify(b)
   }
 
-  const fmt = v => v == null ? <span style={{ color:'var(--c-text3)' }}>-</span>
+  const fmt = (v: any) => v == null ? <span style={{ color:'var(--c-text3)' }}>-</span>
                   : typeof v === 'object' ? JSON.stringify(v)
                   : String(v)
 
@@ -133,13 +133,13 @@ function DetailModal({ entry, onClose }) {
 }
 
 export default function AuditLogPage() {
-  const [rows, setRows]       = useState([])
+  const [rows, setRows]       = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage]       = useState(1)
   const [pagination, setPagination] = useState({ total:0, total_pages:1 })
-  const [tables, setTables]   = useState([])
-  const [detail, setDetail]   = useState(null)
-  const [stats, setStats]     = useState(null)
+  const [tables, setTables]   = useState<Rec[]>([])
+  const [detail, setDetail]   = useState<Rec | null>(null)
+  const [stats, setStats]     = useState<Rec | null>(null)
   const [exporting, setExporting] = useState(false)
 
   const [filters, setFilters] = useState({
@@ -150,7 +150,7 @@ export default function AuditLogPage() {
   const load = async (pg = page) => {
     setLoading(true)
     try {
-      const params = { page: pg, ...filters }
+      const params: Rec = { page: pg, ...filters }
       Object.keys(params).forEach(k => { if (!params[k]) delete params[k] })
       const { data } = await api.get('/audit', { params })
       setRows(data.data)
@@ -165,13 +165,13 @@ export default function AuditLogPage() {
   }, [])
   useEffect(() => { load(1) }, [filters])
 
-  const applySearch = (e) => { e.preventDefault(); setFilters(f => ({ ...f, q: inputQ })) }
+  const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f => ({ ...f, q: inputQ })) }
   const resetFilter = () => {
     setFilters({ q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
     setInputQ('')
   }
 
-  const loadDetail = async (id) => {
+  const loadDetail = async (id: string) => {
     try {
       const { data } = await api.get(`/audit/${id}`)
       setDetail(data)
@@ -181,7 +181,7 @@ export default function AuditLogPage() {
   const exportExcel = async () => {
     setExporting(true)
     try {
-      const params = { ...filters }
+      const params: Rec = { ...filters }
       Object.keys(params).forEach(k => { if (!params[k]) delete params[k] })
       const res = await api.get('/audit/export', { params, responseType:'blob' })
       const url = URL.createObjectURL(res.data)
@@ -245,15 +245,15 @@ export default function AuditLogPage() {
 
   const kolom = [
     { kunci: 'id', label: 'ID', lebar: 70, num: true },
-    { kunci: 'created_at', label: 'Waktu', lebar: 140, format: v => fmtTglSlashJam(v) },
+    { kunci: 'created_at', label: 'Waktu', lebar: 140, format: (v: any) => fmtTglSlashJam(v) },
     { kunci: 'user_nama', label: 'User', lebar: 150 },
     { kunci: 'username', label: 'Username', lebar: 110 },
     { kunci: 'tabel', label: 'Tabel', lebar: 150 },
     { kunci: 'record_id', label: 'Record', lebar: 130 },
-    { kunci: 'aksi', label: 'Aksi', lebar: 80, render: r => <AksiBadge aksi={r.aksi}/> },
+    { kunci: 'aksi', label: 'Aksi', lebar: 80, render: (r: Rec) => <AksiBadge aksi={r.aksi}/> },
     { kunci: 'ip_address', label: 'IP', lebar: 120 },
     { kunci: 'detail', label: 'Detail', lebar: 60, urut: false, salin: false, tengah: true, nilai: () => '',
-      render: r => (
+      render: (r: Rec) => (
         <button onClick={e => { e.stopPropagation(); loadDetail(r.id) }} title="Lihat detail" className="ta-alat"><Eye size={12}/></button>
       ) },
   ]
@@ -284,7 +284,7 @@ export default function AuditLogPage() {
         kaki={<Halaman hal={page} jumlahHal={pagination.total_pages} total={pagination.total} onHal={p => load(p)} />}
       />
 
-      <DetailModal entry={detail} onClose={() => setDetail(null)}/>
+      <DetailModal entry={detail!} onClose={() => setDetail(null)}/>
     </div>
   )
 }
