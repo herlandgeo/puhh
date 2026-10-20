@@ -1743,7 +1743,7 @@ function HistoryModal({ rec, onClose }: { rec: Rec; onClose: (...args: any[]) =>
       <div className="p-4 space-y-2" style={{ minWidth: 480, maxHeight: '70vh', overflowY: 'auto' }}>
         {loading ? (
           <div className="text-center py-8">
-            <RefreshCw size={20} className="animate-spin mx-auto" style={{ color: 'var(--c-text3)' }} />
+            <Spinner size={28} className="ld-tengah" />
           </div>
         ) : !logs.length ? (
           <p className="text-center text-xs py-6" style={{ color: 'var(--c-text2)' }}>

@@ -22,6 +22,7 @@ Identifikasi Industri: pembeli ILIKE '%ITCI%' OR '%IUI%'
 Filter TPK: via l.tpk_hutan; jika semua NULL → tampilkan semua
 """
 import io
+import itertools
 import calendar
 from pathlib import Path
 import openpyxl
@@ -450,31 +451,33 @@ def _rapikan_total(ws):
     samakan(STAPEL_TOTAL, STAPEL_ACUAN, range(SM_COL["sa"], 22))   # G..U
 
 
-def _isi_keterangan(ws):
-    """Kolom Keterangan: stock akhir per sortimen (KBK / KBS / KB) + rumusnya.
+def _angka_id(n, desimal=0) -> str:
+    """1234.5 -> '1.234,50' (format Indonesia, tanpa bergantung pada locale penampil)."""
+    teks = f"{abs(n):,.{desimal}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return ("-" if n < 0 else "") + teks
 
-    Isi sel Z/AA dulu bergantung pada sel bantu J35:M37 di bawah, sebelah tanda
-    tangan; di penampil yang tak menghitung ulang rumus, Keterangan tampil
-    kosong dan angkanya malah muncul di sebelah TTD. Kini rumusnya langsung
-    memakai kolom Stock Akhir (V/W), dan sel bantu dikosongkan.
+
+def _isi_keterangan(ws, akhir):
+    """Kolom Keterangan: stock akhir per sortimen (KBK / KBS / KB), sebagai TEKS.
+
+    `akhir` = {(kelompok, diam): (pcs, m3)} yang dihitung dari angka yang sama
+    dengan yang ditulis ke baris data. Sebelumnya isinya rumus yang bergantung
+    pada sel bantu di sebelah tanda tangan (J35:M37, berlabel KBK/KBS/KB); di
+    penampil yang tak menghitung ulang, Keterangan kosong dan angkanya muncul
+    di dekat TTD. Sel bantu beserta labelnya dihapus.
     """
-    kelas = {11: (11, 18, 25),                                   # KBK
-             12: (12, 19, 26),                                   # KBS
-             13: (13, 14, 15, 16, 20, 21, 22, 23, 27, 28, 29, 30)}   # KB (30 cm ke atas)
-    for baris, sumber in kelas.items():
-        pcs = "+".join(f"V{r}" for r in sumber)
-        vol = "+".join(f"W{r}" for r in sumber)
-        ws.cell(row=baris, column=26).value = f'=ROUND({pcs},0)&" pcs,"'
-        ws.cell(row=baris, column=27).value = f'=ROUND({vol},2)&" m³"'
-    for r in (35, 36, 37):                                       # sel bantu lama
-        for col in range(10, 14):                                # J..M
+    grup = {11: ("KBK",), 12: ("KBS",), 13: ("KB_30", "KB_40", "KB_50", "KB_60")}
+    for baris, kelas in grup.items():
+        pcs = sum(akhir.get((k, d), (0, 0))[0] for k, d in itertools.product(ROW_GROUPS, kelas))
+        vol = sum(akhir.get((k, d), (0, 0))[1] for k, d in itertools.product(ROW_GROUPS, kelas))
+        ws.cell(row=baris, column=26).value = f"{_angka_id(pcs)} pcs,"
+        ws.cell(row=baris, column=27).value = f"{_angka_id(vol, 2)} m³"
+    # Sel bantu & labelnya di sebelah TTD (bentuk 1 dan bentuk Stapel Meter)
+    for r in (35, 36, 37):
+        for col in range(9, 14):                                 # I..M
             ws.cell(row=r, column=col).value = None
-    # Rumus stock akhir, di bawah tiga baris di atas (X14:AA16)
-    ws.merge_cells("X14:AA16")
-    c = ws["X14"]
-    c.value = "Stock Akhir = (Awal + LHP + Bucking) − (Antara + Penjualan + DKDS + WO + Industri)"
-    c.font = Font(name=c.font.name, size=8, italic=True)
-    c.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
+    for r in (59, 60, 61):
+        ws.cell(row=r, column=9).value = None                    # I
 
 
 def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
@@ -522,6 +525,7 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
     # Query semua data dari database
     d_sa, d_lhp, d_bck, d_jual, d_ind = _query_data(tahun, bulan, kode_tpk)
 
+    akhir = {}   # (kelompok, diam) -> (pcs, m3), untuk kolom Keterangan
     # Isi baris detail per kelompok × diameter class
     for kelompok, start_row in ROW_GROUPS.items():
         for diam in DIAM_ORDER:
@@ -542,6 +546,10 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
                 ind_b  = _get(d_ind,  kelompok, diam, "b")
                 ind_v  = _get(d_ind,  kelompok, diam, "v")
 
+            # Stock Akhir = (Awal + LHP + Bucking) - (Antara + Jual + DKDS + WO + Industri);
+            # Antara, DKDS, dan WO selalu 0 di laporan ini.
+            akhir[(kelompok, diam)] = (sa_b + lhp_b + bck_b - jual_b - ind_b,
+                                       sa_v + lhp_v + bck_v - jual_v - ind_v)
             _set(row, "sa_b",   sa_b,   FMT_B)
             _set(row, "sa_v",   sa_v,   FMT_V)
             _set(row, "lhp_b",  lhp_b,  FMT_B)
@@ -587,7 +595,7 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
             c.number_format = FMT_V
 
     _rapikan_total(ws)
-    _isi_keterangan(ws)
+    _isi_keterangan(ws, akhir)
 
     # ── TTD ──────────────────────────────────────────────────────────────
     # LMKB template:

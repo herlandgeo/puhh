@@ -20,6 +20,7 @@ import { fmtVol as fmtV, fmtTglSlashJam as fmtTgl } from '../utils/fmt'
 
 
 import type { Rec } from '../types/data'
+import Spinner from '../components/Spinner'
 export default function ScanPage() {
   const { user } = useAuth()
   const [tab, setTab] = useState('scan')
@@ -369,7 +370,7 @@ function PanelPending({ refreshSignal }: { refreshSignal: number }) {
   }
 
   if (loading) return (
-    <div className="card p-6 text-center"><RefreshCw size={18} className="animate-spin mx-auto" style={{color:'var(--c-text3)'}}/></div>
+    <div className="card p-6 text-center"><Spinner size={26} className="ld-tengah" /></div>
   )
   if (!list.length) return (
     <div className="card p-8 text-center" style={{color:'var(--c-text3)'}}>
@@ -442,7 +443,7 @@ function PanelPending({ refreshSignal }: { refreshSignal: number }) {
           {openId===b.id && (
             <div className="p-3 space-y-3">
               {loadDet ? (
-                <div className="text-center py-6"><RefreshCw size={16} className="animate-spin mx-auto" style={{color:'var(--c-text3)'}}/></div>
+                <div className="text-center py-6"><Spinner size={24} className="ld-tengah" /></div>
               ) : detail ? (
                 <QRGrid
                   results={detail.items}

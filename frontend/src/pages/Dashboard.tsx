@@ -20,6 +20,8 @@ import ChipFilter from '../components/ChipFilter'
 import { fmtInt as fmt, fmtVol as fmtV } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import Spinner from '../components/Spinner'
+import { KartuMuat } from '../components/LayarMuat'
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
 const C = {
@@ -144,9 +146,12 @@ export default function Dashboard() {
 
   if (loading || !data) {
     return (
-      <div className="card p-8 text-center">
-        <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-        <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat dashboard…</div>
+      <div className="space-y-3" role="status" aria-live="polite">
+        <div className="ld-kpi">{[0, 1, 2, 3].map(i => (
+          <div key={i}><span className="ld-baris" style={{ width: '45%' }} /><span className="ld-baris" style={{ width: '70%', height: 20 }} /><span className="ld-baris" style={{ width: '55%' }} /></div>))}</div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <KartuMuat judul="Memuat dashboard" /><KartuMuat judul="Menyiapkan grafik" />
+        </div>
       </div>
     )
   }
@@ -483,9 +488,7 @@ function TrendMingguanCard() {
         </div>
       </div>
       {loading ? (
-        <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>
-          <RefreshCw size={18} className="animate-spin inline mr-2"/> Memuat…
-        </div>
+        <KartuMuat />
       ) : rows.length === 0 ? (
         <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
       ) : (

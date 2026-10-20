@@ -112,7 +112,21 @@ a = Analysis(
     ],
     hookspath=[],
     runtime_hooks=[],
-    excludes=['gunicorn', 'alembic', 'tkinter', 'unittest', 'test'],
+    # Ukuran: yang dikecualikan di bawah TIDAK dipakai kode backend, tapi terseret
+    # karena terpasang di komputer pembangun (numpy+OpenBLAS saja 46 MB, ditarik
+    # lewat pytest; pywin32 dari docx2pdf; pandas/scipy/matplotlib dari paket
+    # lain). Backend memakai Flask, psycopg2, openpyxl, reportlab, python-docx,
+    # qrcode/Pillow, bcrypt - tidak satu pun butuh pustaka numerik.
+    excludes=[
+        'gunicorn', 'alembic', 'tkinter', 'unittest', 'test',
+        'numpy', 'scipy', 'pandas', 'matplotlib', 'contourpy', 'shapely', 'rasterio', 'streamlit',
+        'pytest', '_pytest', 'pygments', 'IPython', 'rich', 'pydeck',
+        'pythoncom', 'pywintypes', 'win32com', 'win32api', 'win32con', 'win32gui', 'win32ui',
+        'win32pipe', 'win32file', 'win32event', 'win32process', 'win32clipboard', 'win32print',
+        'win32security', 'win32service', 'win32trace', 'win32pdh', 'win32net', 'win32wnet', 'pythonwin',
+        'docx2pdf', 'tqdm', 'soundfile', 'dashscope', 'pdfminer',   # bs4 TIDAK: dipakai htmldocx (editor template Word)
+        'sqlalchemy', 'cryptography', 'cffi', 'pycparser',
+    ],
     # noarchive=True: ekstrak semua module ke disk → __file__ valid
     # path navigation seperti Path(__file__).parent.parent/"templates" berfungsi
     noarchive=True,

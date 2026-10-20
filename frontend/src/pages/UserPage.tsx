@@ -20,6 +20,7 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import type { Rec } from '../types/data'
 import type { AkunUser, UserOnline } from '../types/entities'
 import { ALL_NAV } from '../config/nav'
+import Spinner from '../components/Spinner'
 /* ─── Constants ──────────────────────────────────────────── */
 const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
 
@@ -438,7 +439,7 @@ function TabHakAkses() {
             <tbody>
               {loading ? (
                 <tr><td colSpan={5} className="text-center py-10">
-                  <RefreshCw size={16} className="animate-spin mx-auto" style={{ color: 'var(--c-text3)' }}/>
+                  <Spinner size={24} className="ld-tengah" />
                 </td></tr>
               ) : Object.entries(groups).map(([group, groupRows]) => (
                 <>

@@ -26,6 +26,7 @@ import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
+import Spinner from '../components/Spinner'
 // ── Toast helper ────────────────────────────────────────
 function useToast() {
   const [msg, setMsg] = useState<Rec | null>(null)
@@ -178,7 +179,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
         </div>
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {loading ? (
-            <div className="text-center py-8"><RefreshCw size={20} className="animate-spin mx-auto" style={{color:'var(--c-text3)'}}/></div>
+            <div className="text-center py-8"><Spinner size={28} className="ld-tengah" /></div>
           ) : (
             <>
               {/* Preset provider */}
@@ -304,7 +305,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
         </div>
         <div className="flex-1 overflow-y-auto p-5">
           {loading ? (
-            <div className="text-center py-12"><RefreshCw size={22} className="animate-spin mx-auto" style={{color:'var(--c-text3)'}}/></div>
+            <div className="text-center py-12"><Spinner size={30} className="ld-tengah" /></div>
           ) : !data ? (
             <div className="text-center py-12 text-sm" style={{color:'var(--c-text2)'}}>Data tidak ditemukan</div>
           ) : (
@@ -943,7 +944,7 @@ function RekapPenjualan() {
 
       {loading ? (
         <div className="card p-8 text-center">
-          <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+          <Spinner size={32} className="ld-tengah mb-2" />
           <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat rekapitulasi…</div>
         </div>
       ) : !rekap ? null : (<>
@@ -1334,7 +1335,7 @@ function RekapSKSHHK() {
 
         {loading ? (
           <div className="p-10 text-center">
-            <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{color:'var(--c-text3)'}}/>
+            <Spinner size={32} className="ld-tengah mb-2" />
             <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat data…</div>
           </div>
         ) : rows.length === 0 ? (
@@ -1725,7 +1726,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
             <tbody>
               {loading ? (
                 <tr><td colSpan={COLS} className="text-center py-10">
-                  <RefreshCw size={18} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+                  <Spinner size={26} className="ld-tengah mb-2" />
                 </td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={COLS} className="text-center py-12">

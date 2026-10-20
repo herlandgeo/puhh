@@ -19,6 +19,7 @@ import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord } from '../ut
 
 import type { Rec } from '../types/data'
 import type { DaftarDatar, LhcRow } from '../types/entities'
+import Spinner from '../components/Spinner'
 // ── Badges ───────────────────────────────────────────────
 const KEL_DIAM_C: Record<string, Rec> = {
   '10-19 cm': {bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'},
@@ -341,7 +342,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
             </div>
             {loadList ? (
               <div className="text-center py-6">
-                <RefreshCw size={20} className="animate-spin mx-auto" style={{color:'var(--c-text3)'}}/>
+                <Spinner size={28} className="ld-tengah" />
               </div>
             ) : blokList.length === 0 ? (
               <div className="text-center py-6 text-sm" style={{color:'var(--c-text2)'}}>
@@ -454,7 +455,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
 
   if (loading) return (
     <div className="card p-8 text-center">
-      <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{color:'var(--c-text3)'}}/>
+      <Spinner size={32} className="ld-tengah mb-2" />
       <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat rekapitulasi…</div>
     </div>
   )

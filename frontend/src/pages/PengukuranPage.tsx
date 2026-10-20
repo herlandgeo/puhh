@@ -22,6 +22,7 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarDatar, Pengukuran, StapelMeter } from '../types/entities'
+import Spinner from '../components/Spinner'
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR: Record<string, Rec> = {
   '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
@@ -490,7 +491,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
 
       {loading ? (
         <div className="card p-8 text-center">
-          <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+          <Spinner size={32} className="ld-tengah mb-2" />
           <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat rekapitulasi…</div>
         </div>
       ) : !rekap ? null : (<>
@@ -1161,7 +1162,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
             <tbody>
               {loading ? (
                 <tr><td colSpan={canEdit ? 6 : 5} className="text-center py-10">
-                  <RefreshCw size={18} className="animate-spin mx-auto mb-2" style={{ color: 'var(--c-text3)' }}/>
+                  <Spinner size={26} className="ld-tengah mb-2" />
                 </td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={canEdit ? 6 : 5} className="text-center py-12">
@@ -1543,7 +1544,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
             <tbody>
               {loading ? (
                 <tr><td colSpan={canEdit ? 10 : 9} className="text-center py-10">
-                  <RefreshCw size={18} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+                  <Spinner size={26} className="ld-tengah mb-2" />
                 </td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={canEdit ? 10 : 9} className="text-center py-12">

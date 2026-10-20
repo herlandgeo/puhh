@@ -10,6 +10,7 @@ import { fmtVol } from '../../utils/fmt'
 import TombolPratinjau from '../../components/TombolPratinjau'
 
 import type { Rec } from '../../types/data'
+import Spinner from '../../components/Spinner'
 export function TabSasaranMutu() {
   const now = new Date()
   const [tahun,   setTahun]   = useState(now.getFullYear())
@@ -89,7 +90,7 @@ export function TabSasaranMutu() {
 
       {loading && (
         <div className="text-center py-12">
-          <RefreshCw size={24} className="animate-spin mx-auto" style={{ color: 'var(--c-text3)' }} />
+          <Spinner size={32} className="ld-tengah" />
         </div>
       )}
 

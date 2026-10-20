@@ -31,6 +31,7 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { LhpBatang, DaftarHalaman } from '../types/entities'
+import Spinner from '../components/Spinner'
 // Daftar blok LENGKAP dari data nyata (LHP+pengukuran) — bukan hardcode.
 function useBlokOptions() {
   const [blok, setBlok] = useState<string[]>([])
@@ -236,7 +237,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
                 <div className="overflow-x-auto max-h-64">
                   {loading ? (
                     <div className="p-8 text-center">
-                      <RefreshCw size={20} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+                      <Spinner size={28} className="ld-tengah mb-2" />
                       <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat data LHC…</div>
                     </div>
                   ) : data.length === 0 ? (
@@ -529,7 +530,7 @@ function RekapLHPPanel() {
 
       {loading ? (
         <div className="card p-8 text-center">
-          <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+          <Spinner size={32} className="ld-tengah mb-2" />
           <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat rekapitulasi…</div>
         </div>
       ) : !rekap ? null : (
@@ -1213,7 +1214,7 @@ function StokKayuPanel() {
 
       {loading ? (
         <div className="card p-8 text-center">
-          <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+          <Spinner size={32} className="ld-tengah mb-2" />
           <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat stok kayu…</div>
         </div>
       ) : !data ? null : (<>
@@ -2111,7 +2112,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
             <tbody>
               {loading ? (
                 <tr><td colSpan={canEdit ? 7 : 6} className="text-center py-10">
-                  <RefreshCw size={18} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+                  <Spinner size={26} className="ld-tengah mb-2" />
                 </td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={canEdit ? 7 : 6} className="text-center py-12">

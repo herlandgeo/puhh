@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react'
 import { Download, Database, Shield, Github, Save, RefreshCw } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
-import Spinner from '../components/Spinner'
 import { useAuth } from '../hooks/useAuth'
 
 // Versi aplikasi & pembanding semver: satu sumber dengan banner pembaruan.
 import { CURRENT_VERSION, normalizeRepo, isNewer } from '../hooks/useUpdateCheck'
 
+import Spinner from '../components/Spinner'
 export default function PengaturanPage() {
   const { hasRole } = useAuth()
   const [backupLoading,   setBackupLoading]   = useState(false)

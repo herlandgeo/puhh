@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { fmtVol, fmtTglSlash } from '../../utils/fmt'
 import type { Rec } from '../../types/data'
 
+import Spinner from '../../components/Spinner'
 export function TabStapelMeter() {
   const fmtV2   = fmtVol
   const fmtTgl2 = fmtTglSlash
@@ -110,7 +111,7 @@ export function TabStapelMeter() {
                 <th className="num">Vol. Konversi (m³)</th>
               </tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={8} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
+                {loading ? <tr><td colSpan={8} className="text-center py-10"><Spinner size={26} className="ld-tengah" /></td></tr>
                 : !pengukuran?.data?.length ? <tr><td colSpan={8} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                 : <>
                   {pengukuran.data.map((r: Rec) => (
@@ -153,7 +154,7 @@ export function TabStapelMeter() {
                 <th>Lokasi / Petak</th><th className="num">Total Volume (m³)</th>
               </tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={5} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
+                {loading ? <tr><td colSpan={5} className="text-center py-10"><Spinner size={26} className="ld-tengah" /></td></tr>
                 : !lhpData?.data?.length ? <tr><td colSpan={5} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada LHP Stapel</td></tr>
                 : <>
                   {lhpData.data.map((r: Rec) => (
@@ -191,7 +192,7 @@ export function TabStapelMeter() {
                 <th>Tujuan</th><th>Jenis</th><th className="num">Volume (m³)</th>
               </tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={6} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
+                {loading ? <tr><td colSpan={6} className="text-center py-10"><Spinner size={26} className="ld-tengah" /></td></tr>
                 : !penjualan?.data?.length ? <tr><td colSpan={6} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada penjualan stapel</td></tr>
                 : <>
                   {penjualan.data.map((r: Rec) => (
@@ -228,7 +229,7 @@ export function TabStapelMeter() {
               <th className="num">Volume SM (m³)</th><th className="num">Vol. Setelah Konversi (m³)</th>
             </tr></thead>
             <tbody>
-              {loading ? <tr><td colSpan={4} className="text-center py-10"><RefreshCw size={18} className="animate-spin mx-auto" style={{ color:'var(--c-text3)' }}/></td></tr>
+              {loading ? <tr><td colSpan={4} className="text-center py-10"><Spinner size={26} className="ld-tengah" /></td></tr>
               : !rekap?.per_jenis?.length ? <tr><td colSpan={4} className="text-center py-8" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
               : <>
                 {rekap.per_jenis.map((r: Rec, i: number) => (

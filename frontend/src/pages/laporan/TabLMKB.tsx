@@ -6,11 +6,11 @@ import { Download, FileText, RefreshCw, Printer } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtVol4 } from '../../utils/fmt'
-import Spinner from '../../components/Spinner'
 import { tahunOptions } from '../../utils/tahun'
 import { bukaPratinjau } from '../../utils/preview'
 
 import type { Rec } from '../../types/data'
+import Spinner from '../../components/Spinner'
 export function TabLMKB() {
   const now   = new Date()
   const [tahun,      setTahun]      = useState(now.getFullYear())

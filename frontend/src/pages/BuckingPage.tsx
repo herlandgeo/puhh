@@ -19,6 +19,7 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { BuckingRow, DaftarHalaman } from '../types/entities'
+import Spinner from '../components/Spinner'
 function BadgeStatus({ val }: { val: string }) {
   const map: Record<string, Rec> = {
     AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac' },
@@ -443,7 +444,7 @@ function RekapBucking() {
 
   if (loading) return (
     <div className="card p-8 text-center">
-      <RefreshCw size={24} className="animate-spin mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+      <Spinner size={32} className="ld-tengah mb-2" />
       <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat rekapitulasi…</div>
     </div>
   )

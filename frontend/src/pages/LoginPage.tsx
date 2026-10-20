@@ -3,11 +3,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import toast from 'react-hot-toast'
 import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine, X, UserPlus, ShoppingCart, FileText, Map } from 'lucide-react'
-import Spinner from '../components/Spinner'
 import api from '../utils/api'
 import { getLoginHistory, rememberLogin, forgetLogin, clearToken, inisial, waktuRelatif } from '../utils/loginHistory'
 import type { Rec } from '../types/data'
 
+import Spinner from '../components/Spinner'
 export default function LoginPage() {
   const { login, quickLogin } = useAuth()
   const navigate   = useNavigate()
