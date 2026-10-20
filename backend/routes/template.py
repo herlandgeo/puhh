@@ -55,6 +55,51 @@ MANAGED_FILES = {
         "keterangan": "Template Excel resmi LMKB untuk TPK Hutan KM41",
     },
 
+    "lmkb/REKAP_MUTASI.xlsx": {
+        "label":      "Rekap Mutasi Kayu Bulat (12 bulan)",
+        "tipe":       "xlsx",
+        "jenis":      "LMKB",
+        "mode":       "file",
+        "keterangan": "Template Excel rekap mutasi (sheet 01-12 per bulan); dipakai rekap_excel_service",
+    },
+    "lmkb/SURAT_PENGANTAR_LMKB.docx": {
+        "label":      "Surat Pengantar LMKB",
+        "tipe":       "docx",
+        "jenis":      "LMKB",
+        "mode":       "file",
+        "keterangan": "Surat pengantar yang menyertai LMKB TPK",
+    },
+
+    # ── Portal Industri ────────────────────────────────────
+    "lmkb_industri/LMKB_INDUSTRI.xlsx": {
+        "label":      "LMKB Industri",
+        "tipe":       "xlsx",
+        "jenis":      "Industri",
+        "mode":       "file",
+        "keterangan": "Template LMKB Portal Industri (IUI)",
+    },
+    "lmkb_industri/LMHHOK_INDUSTRI.xlsx": {
+        "label":      "LMHHOK Industri",
+        "tipe":       "xlsx",
+        "jenis":      "Industri",
+        "mode":       "file",
+        "keterangan": "Template laporan mutasi hasil hutan olahan (industri)",
+    },
+    "lmkb_industri/LMHHOK_TPKO.xlsx": {
+        "label":      "LMHHOK TPK Olahan",
+        "tipe":       "xlsx",
+        "jenis":      "Industri",
+        "mode":       "file",
+        "keterangan": "Template laporan mutasi hasil hutan olahan (TPK olahan)",
+    },
+    "lmkb_industri/SURAT_PENGANTAR_INDUSTRI.docx": {
+        "label":      "Surat Pengantar Industri",
+        "tipe":       "docx",
+        "jenis":      "Industri",
+        "mode":       "file",
+        "keterangan": "Surat pengantar laporan Portal Industri",
+    },
+
     # ── BAP ────────────────────────────────────────────────
     "bap/BAP_BASTK.docx": {
         "label":      "BAP Serah Terima Kayu (BASTK)",

@@ -196,8 +196,8 @@ impl AuthUser {
 }
 
 /// `_INDUSTRI_ALLOWED` di `app.py`.
-const INDUSTRI_BOLEH: [&str; 5] =
-    ["/api/industri", "/api/auth", "/api/health", "/api/version", "/api/preview"];
+const INDUSTRI_BOLEH: [&str; 6] =
+    ["/api/industri", "/api/auth", "/api/health", "/api/version", "/api/update-check", "/api/preview"];
 
 /// True bila akun `role` tidak boleh mengakses `path` (guard global industri).
 pub fn industri_diblokir(path: &str, role: Option<&str>) -> bool {

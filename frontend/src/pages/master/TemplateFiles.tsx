@@ -18,6 +18,7 @@ const JENIS_COLOR: Record<string, Rec> = {
   LMKB:  { bg:'#dcfce7', color:'#15803d' },
   BAP:   { bg:'#dbeafe', color:'#1d4ed8' },
   Rekap: { bg:'#fef9c3', color:'#854d0e' },
+  Industri: { bg:'#f3e8ff', color:'#7e22ce' },
 }
 
 // ── Daftar placeholder Jinja2 per jenis template ─────────────

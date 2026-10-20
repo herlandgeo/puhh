@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['logo.png', 'puhh-logo.png', 'favicon.ico', 'apple-touch-icon.png'],
       manifest: {
-        name: 'PUHH&IN v.3',
-        short_name: 'PUHH&IN v.3',
+        name: 'PUHH&IN',
+        short_name: 'PUHH&IN',
         description: 'Sistem Informasi Penatausahaan Hasil Hutan',
         theme_color: '#1E3A5F',
         background_color: '#ffffff',

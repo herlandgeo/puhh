@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PUHH Mobile",
+  "productName": "PUHH&IN",
   "build": {
     "beforeDevCommand": "npm run dev:mobile",
     "beforeBuildCommand": "npm run build:mobile",
@@ -11,7 +11,7 @@
       {
         "label": "main",
         "url": "index.html",
-        "title": "PUHH Mobile"
+        "title": "PUHH&IN"
       }
     ]
   },

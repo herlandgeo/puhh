@@ -1,10 +1,19 @@
 import { useState, useEffect } from 'react'
 import api from '../utils/api'
+import { IS_MOBILE } from '../mobile/platform'
 import { version as CURRENT_VERSION } from '../../package.json'
 
 export { CURRENT_VERSION }
 
-export interface InfoPembaruan { version: string; url: string; name: string }
+/** `unduh` = tautan berkas pemasang untuk perangkat ini (Windows .exe/.msi atau Android .apk); bila rilis tak
+ *  melampirkannya, pemakai dibawa ke halaman rilis (`url`). */
+export interface InfoPembaruan { version: string; url: string; name: string; unduh?: string; catatan?: string }
+
+interface JawabanCek {
+  terpasang: string
+  ada_pembaruan: boolean
+  terbaru?: { versi: string; nama: string; url: string; catatan?: string; unduh_windows?: string | null; unduh_android?: string | null }
+}
 
 // Terima "owner/repo" atau full URL "https://github.com/owner/repo"
 export function normalizeRepo(raw: string | null | undefined): string {
@@ -16,7 +25,7 @@ export function normalizeRepo(raw: string | null | undefined): string {
 }
 const CACHE_KEY       = 'sipuhh_update_cache'
 const DISMISSED_KEY   = 'sipuhh_update_dismissed'
-const CACHE_TTL       = 24 * 60 * 60 * 1000  // 24 jam
+const CACHE_TTL       = 6 * 60 * 60 * 1000  // 6 jam (server juga menyimpan 6 jam)
 
 function parseSemver(v: string | null | undefined): [number, number, number] {
   const parts = (v || '').replace(/^v/, '').split('.').map(Number)
@@ -31,55 +40,38 @@ export function isNewer(latest: string, current: string): boolean {
   return lc > cc
 }
 
+/**
+ * Pemberitahuan pembaruan. Pengecekan ke GitHub dilakukan SERVER (`/api/update-check`): token repo privat
+ * tidak pernah sampai ke peramban/HP, dan semua pemakai berbagi satu hasil yang disimpan 6 jam.
+ * Yang dibandingkan adalah versi server vs versi rilis; versi aplikasi di perangkat dibandingkan
+ * di sini juga, karena HP/desktop bisa tertinggal dari server.
+ */
 export default function useUpdateCheck() {
   const [updateInfo, setUpdateInfo] = useState<InfoPembaruan | null>(null)
 
   useEffect(() => {
     let cancelled = false
+    const tampil = (info: InfoPembaruan | null) => {
+      if (cancelled || !info) return
+      if (localStorage.getItem(DISMISSED_KEY) !== info.version) setUpdateInfo(info)
+    }
 
     async function check() {
-      // Cache masih valid → pakai cache
       try {
         const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')
-        if (cached && Date.now() - cached.ts < CACHE_TTL) {
-          if (!cancelled && cached.updateInfo) {
-            const dismissed = localStorage.getItem(DISMISSED_KEY)
-            if (dismissed !== cached.updateInfo.version) setUpdateInfo(cached.updateInfo)
-          }
-          return
-        }
-      } catch {}
+        if (cached && Date.now() - cached.ts < CACHE_TTL) { tampil(cached.updateInfo); return }
+      } catch { /* abaikan */ }
 
-      // Ambil github_repo + token dari backend
       try {
-        const vResp = await api.get('/version', { silent: true })
-        const githubRepo  = normalizeRepo(vResp.data?.github_repo  || '')
-        const githubToken = (vResp.data?.github_token || '').trim()
-        if (!githubRepo) return
-
-        const headers: Record<string, string> = { Accept: 'application/vnd.github+json' }
-        if (githubToken) headers['Authorization'] = `Bearer ${githubToken}`
-
-        // Cek GitHub Releases API
-        const ghResp = await fetch(
-          `https://api.github.com/repos/${githubRepo}/releases/latest`,
-          { headers }
-        )
-        if (!ghResp.ok) return
-
-        const release = await ghResp.json()
-        const latestTag = release.tag_name || ''
-        const info: InfoPembaruan | null = isNewer(latestTag, CURRENT_VERSION)
-          ? { version: latestTag.replace(/^v/, ''), url: release.html_url, name: release.name || latestTag }
+        const { data } = await api.get<JawabanCek>('/update-check', { silent: true })
+        const t = data?.terbaru
+        const info: InfoPembaruan | null = t && t.versi && isNewer(t.versi, CURRENT_VERSION)
+          ? { version: t.versi, url: t.url, name: t.nama || t.versi, catatan: t.catatan,
+              unduh: (IS_MOBILE ? t.unduh_android : t.unduh_windows) || undefined }
           : null
-
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), updateInfo: info }))
-
-        if (!cancelled && info) {
-          const dismissed = localStorage.getItem(DISMISSED_KEY)
-          if (dismissed !== info.version) setUpdateInfo(info)
-        }
-      } catch {}
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), updateInfo: info })) } catch { /* abaikan */ }
+        tampil(info)
+      } catch { /* tanpa jaringan / belum dikonfigurasi: diam */ }
     }
 
     check()
@@ -87,7 +79,7 @@ export default function useUpdateCheck() {
   }, [])
 
   const dismiss = () => {
-    if (updateInfo) localStorage.setItem(DISMISSED_KEY, updateInfo.version)
+    if (updateInfo) try { localStorage.setItem(DISMISSED_KEY, updateInfo.version) } catch { /* abaikan */ }
     setUpdateInfo(null)
   }
 

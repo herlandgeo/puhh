@@ -5,7 +5,7 @@ PT. ITCI Kartika Utama
 
 import os
 from flask import Flask, jsonify, send_from_directory, send_file, request
-from flask_jwt_extended import get_jwt_identity, JWTManager, verify_jwt_in_request, get_jwt
+from flask_jwt_extended import get_jwt_identity, JWTManager, verify_jwt_in_request, get_jwt, jwt_required
 from flask_cors import CORS
 from dotenv import load_dotenv
 
@@ -96,7 +96,7 @@ for bp in [bp_auth, bp_dashboard, bp_lhp, bp_penjualan,
 # /api/preview hanya membungkus endpoint lain: permintaan ke endpoint sasaran
 # melewati guard ini lagi, jadi industri tetap tak bisa menembus data internal.
 _INDUSTRI_ALLOWED = ("/api/industri", "/api/auth", "/api/health", "/api/version",
-                     "/api/preview")
+                     "/api/update-check", "/api/preview")
 
 @app.before_request
 def _guard_industri():
@@ -261,19 +261,76 @@ def health_rinci():
     return jsonify(hasil), (200 if hasil["status"] == "ok" else 503)
 
 
+APP_VERSION = "3.0.0"
+
+
 @app.route("/api/version")
 def version():
-    github_repo = ""
-    github_token = ""
-    try:
-        rows = query("SELECT key, value FROM t_app_config WHERE key IN ('github_repo','github_token')") or []
-        cfg  = {r["key"]: r["value"] for r in rows}
-        github_repo  = cfg.get("github_repo",  "") or ""
-        github_token = cfg.get("github_token", "") or ""
-    except Exception:
-        pass
-    return jsonify({"app": "SIPUHH", "version": "3.0.0", "company": "PT. ITCI Kartika Utama",
-                    "github_repo": github_repo, "github_token": github_token})
+    """Versi terpasang. Publik (dipakai bar status & cek koneksi), jadi TIDAK memuat
+    repo/token GitHub — dulu keduanya ikut terkirim ke siapa pun tanpa login."""
+    return jsonify({"app": "SIPUHH", "version": APP_VERSION, "company": "PT. ITCI Kartika Utama"})
+
+
+_UPDATE_TTL = 6 * 3600          # detik; GitHub membatasi permintaan tanpa token
+_update_cache = {"ts": 0.0, "data": None}
+
+
+def _angka_versi(v):
+    bagian = (v or "").lstrip("vV").split(".")
+    hasil = []
+    for b in bagian[:3]:
+        digit = "".join(c for c in b if c.isdigit())
+        hasil.append(int(digit) if digit else 0)
+    return tuple(hasil + [0] * (3 - len(hasil)))
+
+
+def _cari_rilis_terbaru():
+    """Tanya GitHub Releases dari SERVER (token tidak pernah ke peramban). None bila
+    belum dikonfigurasi / gagal; galat jaringan tidak boleh mengganggu aplikasi."""
+    import json as _json
+    import re as _re
+    import urllib.request
+    rows = query("SELECT key, value FROM t_app_config WHERE key IN ('github_repo','github_token')") or []
+    cfg = {r["key"]: (r["value"] or "").strip() for r in rows}
+    m = _re.search(r"github\.com/([^/]+/[^/]+)", cfg.get("github_repo", "").replace(".git", ""))
+    repo = m.group(1) if m else (cfg.get("github_repo", "") if _re.fullmatch(r"[^/\s]+/[^/\s]+", cfg.get("github_repo", "")) else "")
+    if not repo:
+        return None
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "PUHH-IN"})
+    if cfg.get("github_token"):
+        req.add_header("Authorization", f"Bearer {cfg['github_token']}")
+    with urllib.request.urlopen(req, timeout=8) as r:
+        rel = _json.loads(r.read().decode("utf-8"))
+    aset = rel.get("assets") or []
+
+    def cari(*akhiran):
+        for a in aset:
+            if a.get("name", "").lower().endswith(akhiran):
+                return a.get("browser_download_url")
+        return None
+    return {"versi": (rel.get("tag_name") or "").lstrip("vV"), "nama": rel.get("name") or rel.get("tag_name") or "",
+            "url": rel.get("html_url"), "catatan": (rel.get("body") or "")[:600],
+            "unduh_windows": cari("-setup.exe", ".msi"), "unduh_android": cari(".apk")}
+
+
+@app.route("/api/update-check")
+@jwt_required()
+def update_check():
+    """Ada versi lebih baru di GitHub Releases? Hasil disimpan 6 jam di memori server."""
+    import time
+    sekarang = time.time()
+    if not _update_cache["data"] or sekarang - _update_cache["ts"] > _UPDATE_TTL or request.args.get("segar") == "1":
+        try:
+            _update_cache["data"] = _cari_rilis_terbaru() or {}
+        except Exception as e:
+            app.logger.warning("update-check gagal: %s", e)
+            _update_cache["data"] = _update_cache["data"] or {}
+        _update_cache["ts"] = sekarang
+    d = _update_cache["data"] or {}
+    ada = bool(d.get("versi")) and _angka_versi(d["versi"]) > _angka_versi(APP_VERSION)
+    return jsonify({"terpasang": APP_VERSION, "ada_pembaruan": ada, **({"terbaru": d} if d else {})})
+
 
 @app.route("/api/status")
 def status():
