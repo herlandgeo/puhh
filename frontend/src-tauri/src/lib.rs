@@ -39,38 +39,32 @@ fn bersihkan_sidecar_lama() {
 #[cfg(all(desktop, not(target_os = "windows")))]
 fn bersihkan_sidecar_lama() {}
 
-/// Layar pertama sebelum Flask siap. Gaya sama dengan layar pemuatan di web
-/// (cincin bergradien + batang mengalir); tanpa nama perusahaan. Tanpa berkas
-/// luar: jendela masih about:blank saat ini ditulis.
-const SPLASH_JS: &str = r##"
-(function () {
-  document.documentElement.style.background = '#0b1220';
-  document.body.style.cssText = 'margin:0;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center;' +
-    'background:radial-gradient(ellipse at 50% 38%,#17233a 0%,#0b1220 72%);font-family:Segoe UI,system-ui,sans-serif;color:#e8eef9';
+/// Logo aplikasi untuk splash (PNG 192 px, base64). Disematkan agar tampil seketika:
+/// jendela masih about:blank saat splash ditulis, jadi tak bisa memuat berkas luar.
+const SPLASH_LOGO_B64: &str = include_str!("splash_logo.b64");
+
+/// Layar pertama sebelum Flask siap: latar putih bersih, logo aplikasi, dan batang
+/// tipis yang mengalir di bawahnya. Tanpa teks. Gaya sama dengan `.boot` di index.html.
+fn splash_js() -> String {
+    format!(
+        r##"(function () {{
+  document.documentElement.style.background = '#ffffff';
+  document.body.style.cssText = 'margin:0;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#ffffff';
   document.body.innerHTML =
     '<style>' +
-    '@keyframes p{to{transform:rotate(360deg)}}' +
-    '@keyframes a{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}' +
-    '@keyframes m{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}' +
-    '@keyframes n{0%,100%{opacity:.5}50%{opacity:1}}' +
-    '.k{display:flex;flex-direction:column;align-items:center;gap:22px;animation:m .5s ease-out both}' +
-    '.w{font-size:68px;font-weight:800;letter-spacing:.18em;margin-right:-.18em;line-height:1;' +
-      'background:linear-gradient(135deg,#ffffff 20%,#5eead4 60%,#60a5fa 100%);-webkit-background-clip:text;background-clip:text;color:transparent}' +
-    '.s{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:#7f8fb0;margin-top:-6px}' +
-    '.c{width:38px;height:38px;border-radius:50%;margin-top:14px;' +
-      'background:conic-gradient(from 0deg,transparent 0 18%,#14b8a6 62%,#3b82f6 100%);' +
-      '-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));' +
-      'animation:p .85s cubic-bezier(.55,.1,.45,.9) infinite}' +
-    '.t{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#6b7ba0;animation:n 1.6s ease-in-out infinite}' +
-    '.b{position:fixed;left:0;right:0;top:0;height:2px;overflow:hidden}' +
-    '.b::before{content:"";position:absolute;top:0;bottom:0;left:0;width:30%;' +
-      'background:linear-gradient(90deg,transparent,#3b82f6,#14b8a6,transparent);animation:a 1.15s ease-in-out infinite}' +
+    '@keyframes a{{0%{{transform:translateX(-110%)}}100%{{transform:translateX(360%)}}}}' +
+    '@keyframes m{{from{{opacity:0;transform:scale(.96)}}to{{opacity:1;transform:none}}}}' +
+    '.k{{display:flex;flex-direction:column;align-items:center;gap:30px;animation:m .45s ease-out both}}' +
+    '.k img{{width:96px;height:96px;object-fit:contain}}' +
+    '.b{{width:96px;height:3px;border-radius:3px;background:#e6eaf0;overflow:hidden;position:relative}}' +
+    '.b::before{{content:"";position:absolute;top:0;bottom:0;left:0;width:34%;border-radius:3px;' +
+      'background:linear-gradient(90deg,#0a7566,#2563eb);animation:a 1.1s ease-in-out infinite}}' +
     '</style>' +
-    '<div class="b"></div>' +
-    '<div class="k"><div class="w">PUHH</div><div class="s">Penatausahaan Hasil Hutan</div>' +
-    '<div class="c"></div><div class="t">Menyiapkan aplikasi</div></div>';
-})();
-"##;
+    '<div class="k"><img alt="" src="data:image/png;base64,{logo}"><div class="b"></div></div>';
+}})();"##,
+        logo = SPLASH_LOGO_B64.trim()
+    )
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -115,7 +109,7 @@ pub fn run() {
 
             // Tampilkan splash loading sebelum Flask siap
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.eval(SPLASH_JS);
+                let _ = window.eval(&splash_js());
                 let _ = window.show();
             }
 

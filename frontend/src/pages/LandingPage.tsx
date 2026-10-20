@@ -137,9 +137,6 @@ export default function LandingPage() {
         <main className="st-utama">
           <section className="st-hero" style={config.photo_url
             ? { background: `linear-gradient(rgba(30,58,95,.86), rgba(30,58,95,.92)), url(${config.photo_url}) center/cover` } : undefined}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.04em', opacity: .8, marginBottom: 4 }}>
-              PT. ITCI Kartika Utama · TPK Antara KM 0
-            </div>
             <h1>Atlas Modul Penatausahaan Hasil Hutan</h1>
             <p>Cruising hutan, produksi, penjualan SKSHHK, laporan pajak, hingga peta spasial — pilih modul untuk mulai bekerja.</p>
             <div className="st-cari">
