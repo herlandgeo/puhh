@@ -12,6 +12,12 @@
                            TerminateProcess="0"
                            RebootPrompt="no"
                            Description="Tutup PUHH sebelum pemasangan dilanjutkan."/>
+    <util:CloseApplication Id="TutupPuhhIn"
+                           Target="PUHH&amp;IN.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="0"
+                           RebootPrompt="no"
+                           Description="Tutup PUHH&amp;IN sebelum pemasangan dilanjutkan."/>
     <!-- Nama sidecar di folder instalasi: sipuhh-backend.exe (tanpa akhiran
          target). Nama panjangnya hanya ada saat pengembangan. -->
     <util:CloseApplication Id="TutupSidecar"
