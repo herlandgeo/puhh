@@ -46,7 +46,7 @@ def buat_qr_png(data: str, size: int = 300) -> bytes:
         buf.seek(0)
         return buf.read()
     except ImportError:
-        pass
+        logger.warning("Pustaka qrcode tidak terpasang, QR diganti gambar SVG pengganti")
 
     # Fallback: SVG minimalis (untuk dev tanpa qrcode)
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}">

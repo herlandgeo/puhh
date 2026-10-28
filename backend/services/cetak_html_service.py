@@ -629,8 +629,8 @@ def _warna(w):
     try:
         if w and w.rgb and isinstance(w.rgb, str) and len(w.rgb) == 8:
             return "#" + w.rgb[2:]
-    except Exception:
-        pass
+    except (AttributeError, TypeError, ValueError):
+        pass  # warna tema/indeks tak punya rgb heksa
     return None
 
 

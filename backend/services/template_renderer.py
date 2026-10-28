@@ -802,10 +802,8 @@ def render_lampiran_bapb(data: dict) -> bytes:
     if tpl.exists():
         try:
             return _fill_user_lampiran_bapb(tpl, data)
-        except Exception as e:
-            from flask import current_app
-            try: current_app.logger.warning(f"Fill user lampiran failed: {e}, fallback ke code-gen")
-            except Exception: pass
+        except Exception:
+            logging.getLogger(__name__).warning("Pengisian template Lampiran BAPB user gagal, pakai code-gen", exc_info=True)
     from services.bap_excel_service import buat_lampiran_bapb
     return buat_lampiran_bapb(data)
 
