@@ -79,3 +79,35 @@ def test_daftar_blok_satu_kueri(client, auth_header, monkeypatch, izin):
     r = client.get("/api/master/blok", headers=auth_header("viewer"))
     assert r.status_code == 200
     assert len(panggilan) == 1, "daftar blok harus satu kueri, bukan satu per baris"
+
+
+@pytest.mark.parametrize("kode,tahun", [
+    ("THPB-KUKAR-RKT 2026", "2026"),
+    ("THPB-KUKAR-RKT-2025", "2025"),
+    ("THPB-KUKAR-RKT-CO 2025", "2026"),   # carry over → tahun berikutnya
+    ("THPB-KUKAR-RKT-CO-2024", "2025"),
+    ("TPTJ-KUKAR-RKT 2024", "2024"),
+])
+def test_tahun_blok(kode, tahun):
+    assert m._tahun_blok(kode) == tahun
+
+
+def test_jenis_blok():
+    assert m._jenis_blok("TPTJ-KUKAR-RKT 2026") == "TPTJ"
+    assert m._jenis_blok("BLOK-X") == "THPB"
+
+
+def test_sync_blok_baca_semua_sumber(client, auth_header, monkeypatch, izin):
+    """Blok yang hanya ada di LHC (belum diukur) juga ikut masuk master."""
+    kueri, ditulis = {}, []
+    def q(sql, p=None, one=False):
+        kueri["sql"] = sql
+        return [{"kode_blok": "TPTJ-KUKAR-RKT 2026"}]
+    monkeypatch.setattr(m, "query", q)
+    monkeypatch.setattr(m, "execute", lambda sql, p: ditulis.append(p))
+    r = client.post("/api/master/blok/sync", headers=auth_header("operator"))
+    assert r.status_code == 200 and r.get_json()["jumlah"] == 1
+    for t in ("t_lhc ", "t_lhc_pengukuran", "t_lhp_batang", "m_rencana_operasional"):
+        assert f"FROM {t.strip()}" in kueri["sql"]
+    assert "LOWER(b.kode_blok)=LOWER(s.kode_blok)" in kueri["sql"]
+    assert ditulis == [("TPTJ-KUKAR-RKT 2026", "TPTJ-KUKAR-RKT 2026", "2026", "TPTJ")]

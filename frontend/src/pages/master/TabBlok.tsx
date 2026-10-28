@@ -27,8 +27,8 @@ export function TabBlok() {
   const handleSync = async () => {
     setSyncing(true)
     try {
-      const {data} = await api.post('/master/blok/sync-dari-pengukuran')
-      toast.success(data.jumlah > 0 ? `${data.jumlah} blok baru ditambahkan` : 'Semua blok sudah sinkron')
+      const {data} = await api.post('/master/blok/sync')
+      toast.success(data.jumlah > 0 ? `${data.jumlah} blok baru ditambahkan: ${data.ditambahkan.join(', ')}` : 'Semua blok sudah sinkron')
       load()
     } catch {} finally { setSyncing(false) }
   }
@@ -52,7 +52,7 @@ export function TabBlok() {
         {hasRole('admin') && (
           <>
             <button onClick={handleSync} disabled={syncing} className="btn btn-secondary btn-sm">
-              <Database size={13}/> {syncing?'Sinkronisasi…':'Sync dari Pengukuran'}
+              <Database size={13}/> {syncing?'Sinkronisasi…':'Sync dari LHC/LHP/Renop'}
             </button>
             <button onClick={() => setForm({kode_blok:'',nama_blok:'',tahun_rkt:String(new Date().getFullYear()),jenis_hutan:'THPB',luas_ha:''})}
               className="btn btn-primary btn-sm"><Plus size={13}/> Tambah</button>

@@ -5,6 +5,7 @@ Pembeli, Blok RKT, Jenis Kayu, TPK, Kontraktor
 """
 import logging
 import math
+import re
 import datetime
 from flask import Blueprint, jsonify, request
 from utils.galat import ramah
@@ -176,28 +177,47 @@ def edit_blok(kode):
     execute(f"UPDATE m_blok_rkt SET {','.join(sets)} WHERE kode_blok=%s", vals)
     return jsonify({"ok":True})
 
+def _tahun_blok(kode):
+    """Tahun RKT dari kode blok: 'THPB-KUKAR-RKT 2026' → 2026.
+    Blok CO (carry over) dikerjakan tahun berikutnya: 'THPB-KUKAR-RKT-CO 2025' → 2026."""
+    m = re.findall(r"(?<!\d)(\d{4})(?!\d)", kode)
+    if not m:
+        return str(datetime.date.today().year)
+    tahun = int(m[-1])
+    if re.search(r"(^|[-\s])CO([-\s]|$)", kode.upper()):
+        tahun += 1
+    return str(tahun)
+
+
+def _jenis_blok(kode):
+    k = kode.upper()
+    return next((j for j in JENIS_HUTAN_BLOK if j in k), "THPB")
+
+
+# Blok master harus mencakup semua blok yang dipakai data lapangan & rencana.
+_SUMBER_BLOK = ("t_lhc", "t_lhc_pengukuran", "t_lhp_batang", "m_rencana_operasional")
+
+
+@bp_master.route("/blok/sync", methods=["POST"])
 @bp_master.route("/blok/sync-dari-pengukuran", methods=["POST"])
 @jwt_required()
 @permission_required("master_data")
-def sync_blok_dari_pengukuran():
-    """Auto-tambah blok RKT yang ada di data pengukuran tapi belum di master"""
-    blok_baru = query("""
-        SELECT DISTINCT p.kode_blok
-        FROM t_lhc_pengukuran p
-        WHERE p.kode_blok IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM m_blok_rkt b WHERE b.kode_blok=p.kode_blok)
+def sync_blok():
+    """Auto-tambah blok RKT yang ada di LHC/Pengukuran/LHP/Rencana Operasional tapi belum di master."""
+    gabung = " UNION ".join(f"SELECT TRIM(kode_blok) AS kode_blok FROM {t}" for t in _SUMBER_BLOK)
+    blok_baru = query(f"""
+        SELECT DISTINCT s.kode_blok FROM ({gabung}) s
+        WHERE COALESCE(s.kode_blok, '') <> ''
+          AND NOT EXISTS (SELECT 1 FROM m_blok_rkt b WHERE LOWER(b.kode_blok)=LOWER(s.kode_blok))
+        ORDER BY 1
     """)
     added = []
     for b in blok_baru:
         kode = b["kode_blok"]
-        # Deteksi tahun dari nama blok (contoh: THPB-KUKAR-RKT-2025)
-        parts = kode.split("-")
-        tahun = next((p for p in parts if p.isdigit() and len(p)==4), str(datetime.date.today().year))
-        jenis = "THPB" if "THPB" in kode.upper() else ("TPTJ" if "TPTJ" in kode.upper() else "THPB")
         execute("""
             INSERT INTO m_blok_rkt(kode_blok, nama_blok, tahun_rkt, jenis_hutan)
             VALUES(%s,%s,%s,%s) ON CONFLICT DO NOTHING
-        """, (kode, kode, tahun, jenis))
+        """, (kode, kode, _tahun_blok(kode), _jenis_blok(kode)))
         added.append(kode)
     return jsonify({"ok":True,"ditambahkan":added,"jumlah":len(added)})
 
