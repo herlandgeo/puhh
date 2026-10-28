@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Legend, ComposedChart, Line, PieChart, Pie, Cell,
+  ResponsiveContainer, Legend, ComposedChart, Line, PieChart, Pie, Cell, LabelList,
 } from 'recharts'
 import {
   TreePine, ShoppingCart, Package, Scissors,
@@ -16,7 +16,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import KpiStrip from '../components/KpiStrip'
 import ChipFilter from '../components/ChipFilter'
 
-import { fmtInt as fmt, fmtVol as fmtV } from '../utils/fmt'
+import { fmtInt as fmt, fmtVol as fmtV, fmtNum } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import Spinner from '../components/Spinner'
@@ -213,9 +213,9 @@ export default function Dashboard() {
         ) : (
           <ResponsiveContainer width="100%" height={280}>
             <ComposedChart data={trendMerged}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb"/>
-              <XAxis dataKey="bulan" tick={{ fontSize:11 }}/>
-              <YAxis tick={{ fontSize:11 }}/>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)"/>
+              <XAxis dataKey="bulan" tick={TIK}/>
+              <YAxis tick={TIK}/>
               <Tooltip formatter={(v)=>fmtV(v)+' m³'}/>
               <Legend wrapperStyle={{ fontSize:12 }}/>
               <Bar dataKey="lhp_vol"  name="LHP"       fill={C.teal}/>
@@ -278,9 +278,9 @@ export default function Dashboard() {
           ) : (
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={data.stok_diameter} layout="vertical" margin={{ left:24 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb"/>
-                <XAxis type="number" tick={{ fontSize:11 }}/>
-                <YAxis dataKey="kelompok_diameter" type="category" tick={{ fontSize:11 }} width={80}/>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)"/>
+                <XAxis type="number" tick={TIK}/>
+                <YAxis dataKey="kelompok_diameter" type="category" tick={TIK} width={80}/>
                 <Tooltip formatter={(v)=>fmtV(v)+' m³'}/>
                 <Bar dataKey="volume" name="Volume (m³)" fill={C.blue}/>
               </BarChart>
@@ -317,7 +317,7 @@ export default function Dashboard() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>
-            <MapPin size={14} className="inline mr-1"/> Stok Aktif per Blok RKT (Top 10)
+            <MapPin size={14} className="inline mr-1"/> Stok Aktif per Blok RKT
           </div>
           <table className="tbl">
             <thead><tr><th>Blok</th><th className="num">Batang</th><th className="num">Volume (m³)</th></tr></thead>
@@ -369,7 +369,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
         </div>
         <div className="text-xs" style={{ color:'var(--c-text3)' }}>
           Susut: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>
-            {fmtV(selisih)} m³ ({pctSusut.toFixed(2)}%)
+            {fmtV(selisih)} m³ ({fmtNum(pctSusut, 2)}%)
           </span>
         </div>
       </div>
@@ -388,7 +388,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
             <th>Kelompok</th>
             <th className="num">Pohon LHC</th><th className="num">Batang LHP</th>
             <th className="num">Vol LHC (m³)</th><th className="num">Vol LHP (m³)</th>
-            <th className="num">Selisih (m³)</th><th className="num">% Susut</th>
+            <th className="num">Selisih (m³)</th><th className="num">Susut</th>
           </tr></thead>
           <tbody>
             {rows.map((r: Rec,i: number)=>{
@@ -403,7 +403,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
                   <td className="num font-mono">{fmtV(r.lhc_volume)}</td>
                   <td className="num font-mono">{fmtV(r.lhp_volume)}</td>
                   <td className="num font-mono font-bold" style={{ color: sS > 0 ? C.red : C.teal }}>{fmtV(sS)}</td>
-                  <td className="num font-mono" style={{ color: sS > 0 ? C.red : C.teal }}>{pct.toFixed(2)}%</td>
+                  <td className="num font-mono" style={{ color: sS > 0 ? C.red : C.teal }}>{fmtNum(pct, 2)}%</td>
                 </tr>
               )
             })}
@@ -425,65 +425,29 @@ function mergeTrend(lhp: Rec[], jual: Rec[]) {
   return Array.from(m.values()).sort((a,b)=>a.bulan.localeCompare(b.bulan))
 }
 
-// Palet kategorikal: 6 slot pertama dari palet acuan skill dataviz (urut tetap, lolos uji buta warna).
-const WARNA_PEMBELI = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300']
-const WARNA_LAINNYA = '#9aa3ad'
-const MAKS_SERI = WARNA_PEMBELI.length
-
-function hashNama(s: string): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) }
-  return h >>> 0
-}
-
-// Warna mengikuti pembeli, bukan urutan: nama di-hash ke slot; bentrokan digeser ke slot kosong.
-function petaWarna(daftar: string[]): Record<string, string> {
-  const dipakai = new Set<number>()
-  const hasil: Record<string, string> = {}
-  for (const nama of [...daftar].sort()) {
-    let slot = hashNama(nama) % MAKS_SERI
-    for (let n = 0; n < MAKS_SERI && dipakai.has(slot); n++) slot = (slot + 1) % MAKS_SERI
-    dipakai.add(slot)
-    hasil[nama] = WARNA_PEMBELI[slot]
-  }
-  return hasil
-}
-
 // Baris backend = satu minggu (sudah dipivot per pembeli). Dijumlah per bulan, atau tetap per minggu.
-// Seri dikunci s0..s5 (bukan nama pembeli) karena nama mengandung titik, yang dibaca Recharts sebagai path.
-function agregatTrend(rows: Rec[], pembeli: string[], perMinggu: boolean, warna: Record<string, string>) {
-  const totalPer: Record<string, number> = {}
-  for (const p of pembeli) totalPer[p] = rows.reduce((a, r) => a + Number(r[p] || 0), 0)
-  const urut = [...pembeli].sort((a, b) => totalPer[b] - totalPer[a])
-  const tampil = urut.slice(0, MAKS_SERI)
-  const sisa = urut.slice(MAKS_SERI)
-
-  const seri = tampil.map((nama, i) => ({ key: `s${i}`, nama, warna: warna[nama] }))
-  if (sisa.length) seri.push({ key: 'lain', nama: `Lainnya (${sisa.length} pembeli)`, warna: WARNA_LAINNYA })
-
-  const grup = new Map<string, Rec>()
+function agregatTrend(rows: Rec[], pembeli: string[], perMinggu: boolean) {
+  const grup = new Map<string, { label: string; total: number; per: Record<string, number> }>()
   for (const r of rows) {
-    const k = perMinggu ? r.label : r.bulan_lbl
-    if (!grup.has(k)) grup.set(k, { label: k, total: 0 })
+    const k: string = perMinggu ? r.label : r.bulan_lbl
+    if (!grup.has(k)) grup.set(k, { label: k, total: 0, per: {} })
     const g = grup.get(k)!
-    tampil.forEach((nama, i) => {
-      const v = Number(r[nama] || 0)
-      g[`s${i}`] = (g[`s${i}`] || 0) + v
-      g.total += v
-    })
-    if (sisa.length) {
-      const v = sisa.reduce((a, n) => a + Number(r[n] || 0), 0)
-      g.lain = (g.lain || 0) + v
+    for (const p of pembeli) {
+      const v = Number(r[p] || 0)
+      g.per[p] = (g.per[p] || 0) + v
       g.total += v
     }
   }
-  return { data: Array.from(grup.values()), seri }
+  return Array.from(grup.values())
 }
+
+const TIK = { fontSize: 11, fill: 'var(--c-text2)' }
 
 function TrendMingguanCard() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(0)  // 0 = semua bulan dalam tahun
+  const [pilih, setPilih] = useState<string | null>(null)  // pembeli yang disorot
   const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -504,20 +468,30 @@ function TrendMingguanCard() {
     new URLSearchParams(Object.entries({ tahun, bulan })
       .filter(([, v]) => v != null && String(v) !== '').map(([k, v]) => [k, String(v)]))}`
 
-
-  const pembeli = d?.pembeli || []
-  const rows    = d?.rows || []
+  const pembeli: string[] = d?.pembeli || []
+  const rows: Rec[]       = d?.rows || []
   // Tanpa bulan: satu batang per bulan. Dengan bulan: satu batang per minggu di bulan itu.
   const perMinggu = !!bulan
-  const warna = petaWarna(pembeli)
-  const { data: dataChart, seri } = agregatTrend(rows, pembeli, perMinggu, warna)
-  const totalPeriode = dataChart.reduce((a, g) => a + (g.total as number), 0)
+  const grup = agregatTrend(rows, pembeli, perMinggu)
+  const aktif = pilih && pembeli.includes(pilih) ? pilih : null
+
+  // Peringkat pembeli (kanan) dan batang (kiri) dari satu sumber yang sama.
+  const peringkat = pembeli
+    .map(nama => ({ nama, vol: grup.reduce((a, g) => a + (g.per[nama] || 0), 0) }))
+    .sort((a, b) => b.vol - a.vol)
+  const totalSemua = peringkat.reduce((a, r) => a + r.vol, 0)
+  const terbesar = peringkat[0]?.vol || 0
+  const dataChart = grup.map(g => ({ label: g.label, nilai: aktif ? (g.per[aktif] || 0) : g.total }))
+  const totalTampil = aktif ? (peringkat.find(r => r.nama === aktif)?.vol || 0) : totalSemua
+  const rata = dataChart.length ? totalTampil / dataChart.length : 0
+  const puncak = dataChart.reduce((m, r) => (r.nilai > m.nilai ? r : m), { label: '-', nilai: 0 })
+  const satuan = perMinggu ? 'minggu' : 'bulan'
 
   return (
     <div className="card p-4">
       <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
         <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
-          <Activity size={14} className="inline mr-1"/> Trend Penjualan per Pembeli (m³) <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>· {perMinggu ? 'per minggu' : 'per bulan'} · detail mingguan di Excel</span>
+          <Activity size={14} className="inline mr-1"/> Trend Penjualan per Pembeli (m³) <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>· per {satuan} · detail mingguan di Excel</span>
         </div>
         <div className="flex gap-2 items-center">
           <select className="input w-auto text-sm" value={bulan}
@@ -542,45 +516,85 @@ function TrendMingguanCard() {
       ) : rows.length === 0 ? (
         <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
       ) : (
-        <>
-          <div className="text-xs mb-1" style={{ color:'var(--c-text3)' }}>
-            Total {bulan ? BULAN_NAMES[bulan] + ' ' + tahun : tahun} · <span className="font-bold" style={{ color:'var(--c-text)' }}>{fmtV(totalPeriode)} m³</span>
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-5">
+          {/* Kiri: volume per bulan/minggu. Satu warna; yang disorot pembeli terpilih. */}
+          <div>
+            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 mb-2">
+              <div>
+                <div className="text-xs" style={{ color:'var(--c-text3)' }}>{aktif || 'Semua pembeli'}</div>
+                <div className="text-xl font-bold font-mono leading-tight">{fmtV(totalTampil)} <span className="text-xs font-normal" style={{ color:'var(--c-text2)' }}>m³</span></div>
+              </div>
+              <div className="text-xs" style={{ color:'var(--c-text2)' }}>
+                Rata-rata per {satuan} <span className="font-mono font-semibold" style={{ color:'var(--c-text)' }}>{fmtV(rata)}</span>
+              </div>
+              <div className="text-xs" style={{ color:'var(--c-text2)' }}>
+                Tertinggi <span className="font-semibold" style={{ color:'var(--c-text)' }}>{puncak.label}</span> · <span className="font-mono">{fmtV(puncak.nilai)}</span>
+              </div>
+            </div>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={dataChart} margin={{ top:20, right:8, left:0, bottom:0 }}>
+                <CartesianGrid stroke="var(--c-border)" strokeDasharray="2 4" vertical={false}/>
+                <XAxis dataKey="label" tick={TIK} tickLine={false} axisLine={{ stroke:'var(--c-border2)' }}/>
+                <YAxis tick={TIK} width={48} tickLine={false} axisLine={false}
+                  tickCount={5} tickFormatter={(v)=>fmt(v)}/>
+                <Tooltip
+                  cursor={{ fill:'var(--c-blue3)' }}
+                  contentStyle={{ background:'var(--c-surface3)', border:'1px solid var(--c-border2)', borderRadius:6, padding:'6px 10px' }}
+                  labelStyle={{ color:'var(--c-text)', fontWeight:600, fontSize:11 }}
+                  itemStyle={{ color:'var(--c-text2)', fontSize:11 }}
+                  formatter={(v)=>[fmtV(v)+' m³', aktif || 'Semua pembeli']}/>
+                <Bar dataKey="nilai" fill="var(--c-blue)" radius={[3, 3, 0, 0]} maxBarSize={44}
+                  isAnimationActive={false}>
+                  <LabelList dataKey="nilai" position="top" fontSize={10} fill="var(--c-text2)"
+                    formatter={(v: unknown) => Number(v) > 0 ? fmt(Number(v)) : ''}/>
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
           </div>
-          <ResponsiveContainer width="100%" height={320}>
-            <BarChart data={dataChart} margin={{ top:8, right:12, left:0, bottom:4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false}/>
-              <XAxis dataKey="label" tick={{ fontSize:11, fill:'#475569' }}
-                tickLine={false} axisLine={{ stroke:'#cbd5e1' }}/>
-              <YAxis tick={{ fontSize:11, fill:'#475569' }} width={56}
-                tickLine={false} axisLine={false} tickFormatter={(v)=>fmt(v)}/>
-              <Tooltip
-                cursor={{ fill:'#f1f5f9' }}
-                contentStyle={{ background:'#0f172a', border:'none', borderRadius:8, padding:'8px 10px' }}
-                labelStyle={{ color:'#f1f5f9', fontWeight:600, fontSize:11 }}
-                itemStyle={{ color:'#e2e8f0', fontSize:11 }}
-                formatter={(v, nama)=>[fmtV(v)+' m³', nama]}
-                labelFormatter={(l)=>String(l)}/>
-              {seri.map((s, i) => (
-                <Bar key={s.key} dataKey={s.key} name={s.nama} stackId="pembeli"
-                  fill={s.warna} stroke="#fff" strokeWidth={2}
-                  radius={i === seri.length - 1 ? [3, 3, 0, 0] : 0}
-                  isAnimationActive={false}/>
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
-          {/* Keterangan = legenda + label langsung. Teks memakai warna tinta; swatch hanya penanda. */}
-          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs" aria-label="Keterangan pembeli">
-            {seri.map(sr => (
-              <li key={sr.key} className="flex items-center gap-1.5">
-                <span aria-hidden style={{ width:10, height:10, borderRadius:2, background:sr.warna, flexShrink:0 }}/>
-                <span style={{ color:'var(--c-text)' }}>{sr.nama}</span>
-                <span className="font-mono" style={{ color:'var(--c-text2)' }}>
-                  {fmtV(dataChart.reduce((acc, g) => acc + ((g[sr.key] as number) || 0), 0))} m³
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
+
+          {/* Kanan: peringkat pembeli. Klik untuk menyorot trennya; klik lagi untuk kembali ke semua. */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-xs font-semibold uppercase tracking-wider" style={{ color:'var(--c-text3)' }}>Pembeli</div>
+              {aktif && (
+                <button className="text-xs underline" style={{ color:'var(--c-blue)' }}
+                  onClick={() => setPilih(null)}>Tampilkan semua</button>
+              )}
+            </div>
+            <ul className="space-y-1" style={{ maxHeight: 300, overflowY: 'auto' }}>
+              {peringkat.map(r => {
+                const sorot = r.nama === aktif
+                const redup = !!aktif && !sorot
+                return (
+                  <li key={r.nama}>
+                    <button type="button" onClick={() => setPilih(sorot ? null : r.nama)}
+                      aria-pressed={sorot}
+                      className="w-full text-left rounded px-2 py-1.5"
+                      style={{
+                        background: sorot ? 'var(--c-blue3)' : 'transparent',
+                        opacity: redup ? 0.55 : 1,
+                        border: '1px solid ' + (sorot ? 'var(--c-blue)' : 'transparent'),
+                      }}>
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold" title={r.nama}>{r.nama}</span>
+                        <span className="font-mono shrink-0">{fmtV(r.vol)}</span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <div className="flex-1 h-1.5 rounded-full" style={{ background:'var(--c-border)' }}>
+                          <div className="h-full rounded-full"
+                            style={{ width: `${terbesar > 0 ? (r.vol / terbesar) * 100 : 0}%`, background:'var(--c-blue)' }}/>
+                        </div>
+                        <span className="text-[11px] font-mono w-11 text-right" style={{ color:'var(--c-text2)' }}>
+                          {fmtNum(totalSemua > 0 ? (r.vol / totalSemua) * 100 : 0, 1)}%
+                        </span>
+                      </div>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
       )}
     </div>
   )

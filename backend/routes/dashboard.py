@@ -13,6 +13,7 @@ Stok aktif = LHP AKTIF + bucking potongan yang belum terjual.
 from flask import Blueprint, jsonify, request, send_file
 from flask_jwt_extended import jwt_required
 from database import query
+from utils.urutan import sql_urut_blok
 from datetime import datetime
 import io
 
@@ -228,8 +229,7 @@ def overview():
         FROM t_lhp_batang
         WHERE status_baris='AKTIF' AND kode_blok IS NOT NULL {f_lhp}
         GROUP BY kode_blok
-        ORDER BY volume DESC
-        LIMIT 10
+        ORDER BY {sql_urut_blok("kode_blok")}
     """)
 
     # ── LHC (pohon) vs LHP/Pengukuran (batang/segmen) ────────
