@@ -368,7 +368,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
           <Layers size={14} className="inline mr-1"/> LHC vs LHP <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>(LHC yang sudah masuk Pengukuran - match ID Barcode strip .NN)</span>
         </div>
         <div className="text-xs" style={{ color:'var(--c-text3)' }}>
-          Susut: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>
+          Persentase: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>
             {fmtNum(pctSusut, 2)}%
           </span>
         </div>
@@ -388,7 +388,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
             <th>Kelompok</th>
             <th className="num">Pohon LHC</th><th className="num">Batang LHP</th>
             <th className="num">Vol LHC (m³)</th><th className="num">Vol LHP (m³)</th>
-            <th className="num">Selisih (m³)</th><th className="num">Susut</th>
+            <th className="num">Selisih (m³)</th><th className="num">Persentase</th>
           </tr></thead>
           <tbody>
             {rows.map((r: Rec,i: number)=>{
@@ -493,15 +493,15 @@ function TrendMingguanCard() {
         <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
           <Activity size={14} className="inline mr-1"/> Trend Penjualan per Pembeli (m³) <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>· per {satuan} · detail mingguan di Excel</span>
         </div>
-        <div className="flex gap-2 items-center">
-          <select className="input w-auto text-sm shrink-0" style={{ minWidth: 132 }} value={bulan}
+        <div className="flex flex-wrap gap-2 items-center">
+          <select className="input text-sm shrink-0" style={{ width: 'auto' }} value={bulan}
             onChange={e=>setBulan(Number(e.target.value))}>
             <option value={0}>Semua Bulan</option>
             {BULAN_NAMES.slice(1).map((nm, i) => (
               <option key={i+1} value={i+1}>{nm}</option>
             ))}
           </select>
-          <select className="input w-auto text-sm shrink-0" style={{ minWidth: 84 }} value={tahun}
+          <select className="input text-sm shrink-0" style={{ width: 'auto' }} value={tahun}
             onChange={e=>setTahun(Number(e.target.value))}>
             {Array.from({length: 8}, (_,i)=> now.getFullYear()-i).map(y=>(
               <option key={y} value={y}>{y}</option>
