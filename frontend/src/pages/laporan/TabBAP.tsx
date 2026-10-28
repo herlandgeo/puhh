@@ -335,7 +335,7 @@ function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba:
               </div>
               {infoSk.customer
                 ? <div className="text-green-400">✓ Cocok dengan master customer: {infoSk.customer.nama_customer}</div>
-                : <div className="text-amber-400">Pembeli ini belum terdaftar di master customer — isi lokasi secara manual.</div>}
+                : <div className="text-amber-400">Pembeli ini belum terdaftar di master pembeli — isi lokasi secara manual.</div>}
             </div>
           )}
           {infoSk?.error && <div className="mt-1 text-xs text-red-400">{infoSk.error}</div>}
@@ -395,7 +395,7 @@ function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba:
         <Field label="Pihak Kedua - Pembeli/Penerima *">
           <div className="space-y-1">
             <select className="input" value={selCust?.value || ''} onChange={handleCustChange}>
-              <option value="">- Pilih dari Master Customer -</option>
+              <option value="">- Pilih dari Master Pembeli -</option>
               {customers.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
@@ -638,7 +638,7 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }: { ba: Rec; onClose: (
                 <div className="text-xs text-[var(--c-text2)] font-semibold uppercase tracking-wide">Info Lokasi Lampiran</div>
                 {cust && (
                   <button type="button" className="btn btn-secondary btn-sm"
-                    title="Ganti alamat tujuan, tujuan, dan lokasi bongkar dengan data master customer"
+                    title="Ganti alamat tujuan, tujuan, dan lokasi bongkar dengan data master pembeli"
                     onClick={() => setF(x => ({
                       ...x,
                       alamat_pembeli: dariMaster('alamat') || x.alamat_pembeli,

@@ -57,7 +57,7 @@ const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; oper
       { label: 'Unduh PSDH / DR',           viewer:false, operator:true,  admin:true,  superadmin:true  },
       { label: 'Kirim Email Laporan',          viewer:false, operator:true,  admin:true,  superadmin:true  },
       { label: 'Master Data (Jenis, Blok…)',   viewer:false, operator:false, admin:true,  superadmin:true  },
-      { label: 'Master Customer',              viewer:false, operator:false, admin:true,  superadmin:true  },
+      { label: 'Master Pembeli',              viewer:false, operator:false, admin:true,  superadmin:true  },
     ]
   },
   { group: 'Administrasi',

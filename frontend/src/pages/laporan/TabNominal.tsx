@@ -69,7 +69,7 @@ export function TabNominal() {
       ) : (
         <div className="card overflow-hidden">
           <div className="px-4 py-3 flex items-center justify-between" style={{borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)'}}>
-            <span className="font-bold text-sm">Nominal Penjualan per Customer &amp; PO/Kontrak</span>
+            <span className="font-bold text-sm">Nominal Penjualan per Pembeli &amp; PO/Kontrak</span>
             <span className="text-sm font-mono font-bold" style={{color:'var(--c-accent)'}}>
               Total: Rp {fmtRp(data.grand_total_nominal)}
             </span>
@@ -77,7 +77,7 @@ export function TabNominal() {
           <div className="overflow-x-auto">
             <table className="tbl">
               <thead><tr>
-                <th>Customer / PO</th><th>Kelompok</th>
+                <th>Pembeli / PO</th><th>Kelompok</th>
                 <th className="num">Rencana (m³)</th><th className="num">Realisasi (m³)</th>
                 <th className="num">Harga (Rp/m³)</th><th className="num">Nominal (Rp)</th>
               </tr></thead>
@@ -135,7 +135,7 @@ export function TabNominal() {
         </div>
       )}
       <p className="text-xs" style={{color:'var(--c-text3)'}}>
-        Nominal = volume terjual per kelompok × harga PO. Atur harga di <b>Customer → PO/Kontrak</b>.
+        Nominal = volume terjual per kelompok × harga PO. Atur harga di <b>Pembeli → PO/Kontrak</b>.
         Penjualan yang PO-nya tak cocok masuk baris <b>"(PO tidak terdaftar)"</b>.
       </p>
     </div>

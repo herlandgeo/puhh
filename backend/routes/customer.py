@@ -388,8 +388,14 @@ def edit_customer(id_cust):
 def delete_customer(id_cust):
     c = query("SELECT nama_customer FROM m_customer WHERE id=%s",(id_cust,),one=True)
     if not c: return jsonify({"error":"Tidak ditemukan"}), 404
-    has_tx = query("SELECT 1 FROM t_penjualan WHERE LOWER(TRIM(pembeli))=LOWER(TRIM(%s)) LIMIT 1",
-                   (c["nama_customer"],), one=True)
+    # Pakai tautan id_customer/kode, bukan hanya nama: penjualan, penjualan olahan, dan stapel
+    # yang menunjuk customer ini harus mencegah penghapusan (FK akan memutus tautannya diam-diam).
+    has_tx = query("""SELECT 1 FROM t_penjualan
+                       WHERE id_customer=%s OR LOWER(TRIM(pembeli))=LOWER(TRIM(%s))
+                      UNION ALL SELECT 1 FROM t_penjualan_olahan
+                       WHERE kode_pembeli=(SELECT kode_customer FROM m_customer WHERE id=%s)
+                      UNION ALL SELECT 1 FROM t_penjualan_stapel WHERE id_customer=%s
+                      LIMIT 1""", (id_cust, c["nama_customer"], id_cust, id_cust), one=True)
     if has_tx:
         execute("UPDATE m_customer SET status='Nonaktif',updated_at=NOW() WHERE id=%s",(id_cust,))
         return jsonify({"ok":True,"pesan":"Dinonaktifkan (ada transaksi penjualan)"})

@@ -75,7 +75,7 @@ export const NAV_ITEMS: ItemNav[] = [
     group: 'Laporan & Peta', area: 'primary', priority: 4, perm: 'view_map_gis' },
 
   // ── Data Master ──────────────────────────────────────────────
-  { to: '/customer', icon: Building2, label: 'Customer',
+  { to: '/customer', icon: Building2, label: 'Pembeli',
     group: 'Data Master', area: 'admin', perm: 'master_customer' },
   { to: '/master',   icon: Database,  label: 'Master Data',
     group: 'Data Master', area: 'admin', perm: 'master_data' },

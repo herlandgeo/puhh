@@ -9,7 +9,6 @@ import { TabBatasPetak } from './master/TabBatasPetak'
 import { TabJenis } from './master/TabJenis'
 import { TabTarif } from './master/TabTarif'
 import { TabLuasPetak } from './master/TabLuasPetak'
-import { TabPembeli } from './master/TabPembeli'
 import { TabTPK } from './master/TabTPK'
 import { TabTPn } from './master/TabTPn'
 import { TabKontraktor } from './master/TabKontraktor'
@@ -23,7 +22,6 @@ const TABS = [
   { id:'luaspetak',  label:'Luas Petak',       icon:Layers },
   { id:'batespetak', label:'Batas Petak (GeoJSON)', icon:MapPin },
   { id:'rencanaop',  label:'Rencana Operasional', icon:CalendarDays },
-  { id:'pembeli',    label:'Pembeli',          icon:Users },
   { id:'tpk',        label:'TPK',              icon:Building2 },
   { id:'tpn',        label:'TPn',              icon:MapPin },
   { id:'kontraktor', label:'Kontraktor',       icon:Truck },
@@ -32,7 +30,7 @@ const TABS = [
 ]
 export default function MasterPage() {
   const { hasRole } = useAuth()
-  const [tab, setTab] = useTabUrl('blok', ['blok','jenis','tarif','luaspetak','batespetak','rencanaop','pembeli','tpk','tpn','kontraktor','petugas','template'])
+  const [tab, setTab] = useTabUrl('blok', ['blok','jenis','tarif','luaspetak','batespetak','rencanaop','tpk','tpn','kontraktor','petugas','template'])
   const visibleTabs = TABS.filter(t => !t.minRole || hasRole(t.minRole))
   const aktif = visibleTabs.find(t => t.id === tab)
 
@@ -72,7 +70,6 @@ export default function MasterPage() {
           {tab === 'luaspetak'  && <TabLuasPetak />}
           {tab === 'batespetak' && <TabBatasPetak />}
           {tab === 'rencanaop'  && <TabRencanaOp />}
-          {tab === 'pembeli'    && <TabPembeli />}
           {tab === 'tpk'        && <TabTPK />}
           {tab === 'tpn'        && <TabTPn />}
           {tab === 'kontraktor' && <TabKontraktor />}

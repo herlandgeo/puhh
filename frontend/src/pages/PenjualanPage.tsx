@@ -593,9 +593,9 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
             <div className="space-y-4">
               {/* Customer */}
               <div>
-                <label className="label">Customer / Pembeli *</label>
+                <label className="label">Pembeli *</label>
                 <select className="input" value={header.id_customer||''} onChange={e=>handleCust(e.target.value)}>
-                  <option value="">- Pilih customer -</option>
+                  <option value="">- Pilih pembeli -</option>
                   {customers.map(c=>(
                     <option key={c.value} value={c.value}>{c.label}</option>
                   ))}
@@ -1290,7 +1290,7 @@ function RekapSKSHHK() {
             </select>
           </div>
           <div>
-            <label className="label">Customer</label>
+            <label className="label">Pembeli</label>
             <input className="input" placeholder="Nama pembeli…"
               value={inputCust} onChange={e=>setInputCust(e.target.value)}
               onKeyDown={e=>e.key==='Enter'&&applyFilter()}/>
@@ -1349,7 +1349,7 @@ function RekapSKSHHK() {
                 <tr style={{background:'#1e3a5f'}}>
                   {([
                     {label:'Tanggal',     cols:1, align:'center'},
-                    {label:'Customer',    cols:1, align:'left'},
+                    {label:'Pembeli',    cols:1, align:'left'},
                     {label:'No. SKSHHK', cols:1, align:'center'},
                     {label:'Kel. Jenis', cols:1, align:'center'},
                     {label:'Jenis Kayu', cols:1, align:'left'},
@@ -1365,7 +1365,7 @@ function RekapSKSHHK() {
                   ))}
                 </tr>
                 <tr style={{background:'#2d4a6e'}}>
-                  {['Tanggal','Customer','No. SKSHHK','Kel. Jenis','Jenis Kayu',
+                  {['Tanggal','Pembeli','No. SKSHHK','Kel. Jenis','Jenis Kayu',
                     'Batang','Vol (m³)','Batang','Vol (m³)',
                     'Batang','Volume (m³)'].map((h,i)=>(
                     <th key={i} style={{
@@ -1610,9 +1610,9 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 
           {/* Customer */}
           <div>
-            <label className="label">Customer / Pembeli</label>
+            <label className="label">Pembeli</label>
             <select className="input w-full" value={form.id_customer || ''} onChange={e => handleCustStapel(e.target.value)}>
-              <option value="">- Pilih customer (opsional) -</option>
+              <option value="">- Pilih pembeli (opsional) -</option>
               {customers.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
@@ -1993,7 +1993,7 @@ export default function PenjualanPage() {
         { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual' },
         { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
         { label: 'SKSHHK', warna: '#7c3aed', nilai: fmtN(stats?.summary?.total_skshhk), sub: 'dokumen' },
-        { label: 'Pembeli Aktif', warna: '#d97706', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'customer' },
+        { label: 'Pembeli Aktif', warna: '#d97706', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli' },
       ]} />
 
       {tab === 'rekap'        && <RekapPenjualan />}

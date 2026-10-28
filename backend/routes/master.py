@@ -25,49 +25,13 @@ logger = logging.getLogger(__name__)
 @bp_master.route("/pembeli", methods=["GET"])
 @jwt_required()
 def list_pembeli():
+    """Daftar pembeli (baca-saja) dari VIEW m_pembeli = m_customer."""
     rows = query("SELECT * FROM m_pembeli ORDER BY nama_pembeli")
     return jsonify(rows)
 
-@bp_master.route("/pembeli", methods=["POST"])
-@jwt_required()
-@permission_required("master_data")
-def tambah_pembeli():
-    d = request.get_json() or {}
-    for f,l in [("kode_pembeli","Kode"),("nama_pembeli","Nama")]:
-        if not d.get(f): return jsonify({"error":f"{l} wajib diisi"}), 400
-    if query("SELECT 1 FROM m_pembeli WHERE kode_pembeli=%s",(d["kode_pembeli"],),one=True):
-        return jsonify({"error":"Kode sudah digunakan"}), 409
-    r = execute_returning("""
-        INSERT INTO m_pembeli(kode_pembeli,nama_pembeli,alamat,no_iui,no_hp,email)
-        VALUES(%s,%s,%s,%s,%s,%s) RETURNING *
-    """, (d["kode_pembeli"],d["nama_pembeli"],d.get("alamat"),d.get("no_iui"),
-          d.get("no_hp"),d.get("email")))
-    return jsonify({"ok":True,"data":r}), 201
-
-@bp_master.route("/pembeli/<kode>", methods=["PUT"])
-@jwt_required()
-@permission_required("master_data")
-def edit_pembeli(kode):
-    d = request.get_json() or {}
-    if not query("SELECT 1 FROM m_pembeli WHERE kode_pembeli=%s",(kode,),one=True):
-        return jsonify({"error":"Tidak ditemukan"}), 404
-    sets,vals = [],[]
-    for f in ["nama_pembeli","alamat","no_iui","no_hp","email","status"]:
-        if f in d: sets.append(f"{f}=%s"); vals.append(d[f])
-    if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
-    vals.append(kode)
-    execute(f"UPDATE m_pembeli SET {','.join(sets)} WHERE kode_pembeli=%s", vals)
-    return jsonify({"ok":True,"data":query("SELECT * FROM m_pembeli WHERE kode_pembeli=%s",(kode,),one=True)})
-
-@bp_master.route("/pembeli/<kode>", methods=["DELETE"])
-@jwt_required()
-@permission_required("master_data")
-def delete_pembeli(kode):
-    if query("SELECT 1 FROM t_penjualan WHERE kode_pembeli=%s LIMIT 1",(kode,),one=True):
-        execute("UPDATE m_pembeli SET status='Nonaktif' WHERE kode_pembeli=%s",(kode,))
-        return jsonify({"ok":True,"pesan":"Dinonaktifkan (ada data penjualan)"})
-    execute("DELETE FROM m_pembeli WHERE kode_pembeli=%s",(kode,))
-    return jsonify({"ok":True})
+# Menulis pembeli = menulis Customer (m_customer): satu daftar sejak migrasi 0052. POST/PUT/DELETE
+# /master/pembeli sengaja dihapus supaya tak ada dua pintu edit; kelola lewat menu Pembeli (/customer).
+# GET di atas tetap ada: m_pembeli kini VIEW baca-saja di atas m_customer.
 
 
 # ─────────────────────────────────────────────────────

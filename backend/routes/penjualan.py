@@ -244,6 +244,30 @@ def detail_penjualan(id_jual):
     if not row: return jsonify({"error":"Transaksi tidak ditemukan"}),404
     return jsonify(row)
 
+def resolve_customer(d):
+    """(id_customer, kode_customer) untuk pembeli sebuah penjualan.
+
+    Pembeli = Customer (m_customer, satu daftar; migrasi 0052). Prioritas: `id_customer` dari pilihan
+    di layar (harus ada); jika tidak, nama yang cocok TEPAT SATU customer (huruf besar/kecil dan spasi
+    diabaikan). Tidak ketemu = (None, None): penjualan tetap tersimpan dengan nama teks `pembeli`.
+    """
+    try:
+        cid = int(d.get("id_customer")) if d.get("id_customer") not in (None, "") else None
+    except (TypeError, ValueError):
+        cid = None
+    if cid:
+        r = query("SELECT id, kode_customer FROM m_customer WHERE id=%s", (cid,), one=True)
+        if r:
+            return r["id"], r["kode_customer"]
+    nama = (d.get("pembeli") or "").strip()
+    if nama:
+        rows = query("SELECT id, kode_customer FROM m_customer "
+                     "WHERE LOWER(TRIM(nama_customer))=LOWER(TRIM(%s)) LIMIT 2", (nama,)) or []
+        if len(rows) == 1:
+            return rows[0]["id"], rows[0]["kode_customer"]
+    return None, None
+
+
 # TAMBAH PENJUALAN
 @bp_penjualan.route("", methods=["POST"])
 @jwt_required()
@@ -259,6 +283,7 @@ def tambah_penjualan():
             return jsonify({"error":"Field 'batang' harus list non-kosong"}),400
         for f,lbl in [("no_skshhk","No. SKSHHK"),("pembeli","Pembeli"),("tanggal_skshhk","Tanggal")]:
             if not d.get(f): return jsonify({"error":f"{lbl} wajib diisi"}),400
+        id_cust, kode_cust = resolve_customer(d)
 
         inserted,errors=[],[]
         logger.info("BULK PENJUALAN skshhk=%s uid=%s total=%d", d["no_skshhk"], uid, len(batang_list))
@@ -277,12 +302,12 @@ def tambah_penjualan():
                     cur = conn.cursor()
                     cur.execute("""INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,pembeli,
                                tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by,
-                               alat_angkut,jenis_kendaraan)
-                               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                               alat_angkut,jenis_kendaraan,id_customer,kode_pembeli)
+                               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (id_db,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
                              d.get("tujuan_skshhk",d["pembeli"]),vol,
                              item.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid,
-                             d.get("alat_angkut"),d.get("jenis_kendaraan")))
+                             d.get("alat_angkut"),d.get("jenis_kendaraan"),id_cust,kode_cust))
                     if is_bck:
                         cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_db,))
                     else:
@@ -305,17 +330,18 @@ def tambah_penjualan():
     id_db=rec["id_kayu"]  # canonical ID dari DB
 
     vol=float(d.get("volume_jual") or rec["volume_m3"])
+    id_cust, kode_cust = resolve_customer(d)
     with transaction() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,
                        pembeli,tujuan_skshhk,volume_jual,keterangan,po_perjanjian,is_bucking,created_by,
-                       alat_angkut,jenis_kendaraan)
-                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       alat_angkut,jenis_kendaraan,id_customer,kode_pembeli)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        RETURNING id,id_kayu,no_skshhk,pembeli,volume_jual,tanggal_skshhk""",
                     (id_db,d["no_skshhk"],d.get("no_dkb"),d["tanggal_skshhk"],d["pembeli"],
                      d.get("tujuan_skshhk",d["pembeli"]),vol,
                      d.get("keterangan","Penjualan"),d.get("po_perjanjian"),is_bck,uid,
-                     d.get("alat_angkut"),d.get("jenis_kendaraan")))
+                     d.get("alat_angkut"),d.get("jenis_kendaraan"),id_cust,kode_cust))
         result = dict(cur.fetchone())
         if is_bck:
             cur.execute("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan=%s",(id_db,))
@@ -347,6 +373,10 @@ def edit_penjualan(id_jual):
     sets,vals=[],[]
     for f in editable:
         if f in d: sets.append(f"{f}=%s"); vals.append(d[f])
+    if "pembeli" in d or "id_customer" in d:
+        cid,kode=resolve_customer({"id_customer":d.get("id_customer"),
+                                   "pembeli":d.get("pembeli") or existing.get("pembeli")})
+        sets+=["id_customer=%s","kode_pembeli=%s"]; vals+=[cid,kode]
     if not sets: return jsonify({"error":"Tidak ada field yang diubah"}),400
     vals.append(id_jual)
     execute(f"UPDATE t_penjualan SET {', '.join(sets)} WHERE id=%s",vals)

@@ -33,7 +33,7 @@ const MODULES = [
   { to: '/map',        icon: Map,          cat: 'peta',      title: 'Monitoring Spasial',    desc: 'Peta Leaflet: koordinat pohon, blok RKT, filter spasial.' },
   { to: '/industri',   icon: Factory,      cat: 'industri',  title: 'Portal Industri',       desc: 'Kayu masuk IUI, produksi olahan, rendemen, penjualan produk.' },
   { to: '/master',     icon: Database,     cat: 'admin',     title: 'Master Data',           desc: 'Jenis kayu, blok, pembeli, petugas, TPK, tarif PSDH/DR.' },
-  { to: '/customer',   icon: Building2,    cat: 'admin',     title: 'Customer & PO',         desc: 'Data customer, PO, kontrak & perpanjangan.' },
+  { to: '/customer',   icon: Building2,    cat: 'admin',     title: 'Pembeli & PO',         desc: 'Data pembeli, PO, kontrak & perpanjangan.' },
   { to: '/scan',       icon: QrCode,       cat: 'admin',     title: 'QR & Scan',             desc: 'Buat QR batang, scan lapangan, notifikasi WhatsApp.' },
   { to: '/audit-log',  icon: History,      cat: 'admin',     title: 'Audit Log',             desc: 'Jejak aktivitas sistem, filter & ekspor.' },
   { to: '/users',      icon: UserCog,      cat: 'admin',     title: 'Manajemen User',        desc: 'Akun, peran (superadmin/admin/operator/viewer), hak akses.' },

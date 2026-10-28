@@ -40,8 +40,8 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
 
   const handleSave = async () => {
     if (!form) return
-    if (!form.kode_customer) { toast.error('Kode Customer wajib diisi'); return }
-    if (!form.nama_customer)  { toast.error('Nama Customer wajib diisi'); return }
+    if (!form.kode_customer) { toast.error('Kode Pembeli wajib diisi'); return }
+    if (!form.nama_customer)  { toast.error('Nama Pembeli wajib diisi'); return }
     setLoading(true)
     try { await onSave(form) }
     catch {}
@@ -64,7 +64,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
         <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
           <h2 className="font-display font-bold text-lg" style={{color:'var(--c-text)'}}>
-            {isEdit ? 'Edit Customer' : 'Tambah Customer Baru'}
+            {isEdit ? 'Edit Pembeli' : 'Tambah Pembeli Baru'}
           </h2>
           <button onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
         </div>
@@ -86,11 +86,11 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
           {tab === 'identitas' && (
             <>
               <div className={isEdit ? 'opacity-50' : ''}>
-                <label className="label">Kode Customer <span className="text-red-400">*</span></label>
+                <label className="label">Kode Pembeli <span className="text-red-400">*</span></label>
                 <input className="input" disabled={isEdit} value={form.kode_customer} onChange={e=>set('kode_customer',e.target.value)} placeholder="Contoh: PB-001"/>
               </div>
               <div>
-                <label className="label">Nama Customer <span className="text-red-400">*</span></label>
+                <label className="label">Nama Pembeli <span className="text-red-400">*</span></label>
                 <input className="input" value={form.nama_customer} onChange={e=>set('nama_customer',e.target.value)}/>
               </div>
               <div>
@@ -927,7 +927,7 @@ export default function CustomerPage() {
       }, 300)
       setParams({}, { replace: true })
     } else if (cid) {
-      toast.error('Customer tidak ada di daftar aktif. Aktifkan "Tampilkan Nonaktif".')
+      toast.error('Pembeli tidak ada di daftar aktif. Aktifkan "Tampilkan Nonaktif".')
       setParams({}, { replace: true })
     }
   }, [rows, params])
@@ -941,7 +941,7 @@ export default function CustomerPage() {
 
   const handleDelete = async (r: any) => {
     if (!await confirmDialog({
-      title: 'Hapus Customer',
+      title: 'Hapus Pembeli',
       message: `Hapus customer "${r.nama_customer}"?`,
       confirmText: 'Ya, Hapus',
     })) return
@@ -950,7 +950,7 @@ export default function CustomerPage() {
       if (res.data?.pesan) {
         toast(res.data.pesan, { icon: 'ℹ️', duration: 5000 })
       } else {
-        toast.success('Customer berhasil dihapus')
+        toast.success('Pembeli berhasil dihapus')
       }
       load(search, showNonaktif)
     } catch {}
@@ -971,23 +971,23 @@ export default function CustomerPage() {
     <>
       <GrupPanel label="Pencarian">
         <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input className="input" placeholder="Nama atau kode customer…" value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
+          <input className="input" placeholder="Nama atau kode pembeli…" value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
           <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
           <button type="button" onClick={()=>{setInputQ('');setSearch('');load('')}} className="btn btn-secondary btn-sm">Reset</button>
         </form>
       </GrupPanel>
       <GrupPanel label="Ringkasan">
-        <RingkasPanel label="Customer" nilai={rows.length} tebal />
+        <RingkasPanel label="Pembeli" nilai={rows.length} tebal />
         <RingkasPanel label="Aktif" nilai={rows.filter(r => r.status === 'Aktif').length} />
       </GrupPanel>
     </>,
     [inputQ, rows, showNonaktif])
 
-  useStatusHalaman(`${rows.length} customer` + (expanded ? ' · 1 dibuka' : ''), [rows.length, expanded])
+  useStatusHalaman(`${rows.length} pembeli` + (expanded ? ' · 1 dibuka' : ''), [rows.length, expanded])
 
   const kolom: (Kolom<Customer> | false)[] = [
     { kunci: 'kode_customer', label: 'Kode', lebar: 90 },
-    { kunci: 'nama_customer', label: 'Nama Customer', lebar: 240,
+    { kunci: 'nama_customer', label: 'Nama Pembeli', lebar: 240,
       render: (r: any) => <b style={{ color: 'var(--c-text)' }}>{r.nama_customer}</b> },
     { kunci: 'status', label: 'Status', lebar: 80,
       render: (r: any) => r.status === 'Aktif'
@@ -1011,7 +1011,7 @@ export default function CustomerPage() {
   return (
     <div className="page-enter space-y-3">
       <KpiStrip memuat={loading} items={[
-        { label: 'Customer', ikon: Users, warna: 'var(--c-accent2)', nilai: rows.length, sub: showNonaktif ? 'termasuk nonaktif' : 'aktif' },
+        { label: 'Pembeli', ikon: Users, warna: 'var(--c-accent2)', nilai: rows.length, sub: showNonaktif ? 'termasuk nonaktif' : 'aktif' },
         { label: 'Aktif', warna: '#16a34a', nilai: rows.filter(r => r.status === 'Aktif').length },
         { label: 'Nonaktif', nilai: rows.filter(r => r.status !== 'Aktif').length },
       ]} />
@@ -1030,9 +1030,9 @@ export default function CustomerPage() {
           { label: 'Nonaktif', nilai: showNonaktif && 'ikut tampil', hapus: () => setShowNonaktif(false) },
         ]}
        
-        judul="Customer"
+        judul="Pembeli"
         kolom={kolom} baris={rows} kunciBaris="id"
-        memuat={loading} kosong="Belum ada data customer"
+        memuat={loading} kosong="Belum ada data pembeli"
         tinggi={dibuka ? 240 : tinggiVh(300)}
         terpilih={new Set<number>(expanded != null ? [expanded] : [])}
         onPilih={(s: Set<number>) => setExpanded(s.size ? [...s][s.size - 1] : null)}

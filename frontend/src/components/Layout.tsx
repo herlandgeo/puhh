@@ -84,7 +84,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           <input ref={inputRef}
             className="flex-1 bg-transparent outline-none text-sm"
             style={{ color: 'var(--c-text)' }}
-            placeholder="Cari batang kayu, penjualan, customer…"
+            placeholder="Cari batang kayu, penjualan, pembeli…"
             value={q} onChange={e => setQ(e.target.value)} />
           {loading && (
             <div className="w-4 h-4 border-2 rounded-full animate-spin"
@@ -140,7 +140,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           )}
           {!!results?.customer?.length && (
             <div>
-              <div className="dropdown-section">Customer</div>
+              <div className="dropdown-section">Pembeli</div>
               {results.customer.map(r => (
                 <button key={r.id} onClick={() => go('/customer')}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[var(--c-surface2)] transition-colors">
