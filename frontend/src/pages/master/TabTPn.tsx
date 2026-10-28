@@ -10,6 +10,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmt } from './shared'
 import type { Rec } from '../../types/data'
+import { tinggiVh } from '../../utils/tinggi'
 
 export function TabTPn() {
   const { hasRole } = useAuth()
@@ -124,7 +125,7 @@ export function TabTPn() {
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
   ]}
-            baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+            baris={rows} memuat={loading} tinggi={tinggiVh(330)}
           />
         </div>
       </div>

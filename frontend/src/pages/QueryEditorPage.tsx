@@ -13,6 +13,7 @@ import api from '../utils/api'
 import { fmtInt as fmt } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
+import { tinggiVh } from '../utils/tinggi'
 /* ── Table Browser (sidebar) ──────────────────────────────── */
 function TableBrowser({ tables, onSelect }: { tables: Rec[]; onSelect: (t: string, col: string | null) => void }) {
   const [expanded, setExpanded] = useState<Rec>({})
@@ -200,7 +201,7 @@ export default function QueryEditorPage() {
   }
 
   return (
-    <div className="page-enter" style={{ height: 'calc(100vh - 90px)', display: 'flex', flexDirection: 'column', gap: 0 }}>
+    <div className="page-enter" style={{ height: tinggiVh(90), display: 'flex', flexDirection: 'column', gap: 0 }}>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>

@@ -10,6 +10,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import { FormCard, fmt } from './shared'
 import type { Rec } from '../../types/data'
+import { tinggiVh } from '../../utils/tinggi'
 
 const SORTIMEN_META = [
   ['KB',  'KB - Kayu Bulat Besar (≥30 cm)'],
@@ -194,7 +195,7 @@ export function TabTarif() {
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({ ...r, psdh_rp: r.psdh_rp ?? '', dr_nilai: r.dr_nilai ?? '', kurs_usd: r.kurs_usd ?? '' })} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>handleDelete(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
   ]}
-            baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+            baris={rows} memuat={loading} tinggi={tinggiVh(330)}
           />
         </div>
       </div>

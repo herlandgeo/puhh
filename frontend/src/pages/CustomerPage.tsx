@@ -20,6 +20,7 @@ import { fmtVol as fmtV, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '.
 
 import type { Rec } from '../types/data'
 import type { Customer, CustomerPo } from '../types/entities'
+import { tinggiVh } from '../utils/tinggi'
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
   kode_customer:'', nama_customer:'',
@@ -1032,7 +1033,7 @@ export default function CustomerPage() {
         judul="Customer"
         kolom={kolom} baris={rows} kunciBaris="id"
         memuat={loading} kosong="Belum ada data customer"
-        tinggi={dibuka ? 240 : 'calc(100vh - 300px)'}
+        tinggi={dibuka ? 240 : tinggiVh(300)}
         terpilih={new Set<number>(expanded != null ? [expanded] : [])}
         onPilih={(s: Set<number>) => setExpanded(s.size ? [...s][s.size - 1] : null)}
         keteranganKaki={<span style={{ color: 'var(--c-text3)' }}>Pilih satu baris untuk melihat PO / kontrak & lokasi</span>}

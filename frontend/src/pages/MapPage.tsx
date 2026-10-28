@@ -15,6 +15,7 @@ import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
+import { tinggiVh } from '../utils/tinggi'
 /* Fix leaflet default icon */
 delete (L.Icon.Default.prototype as unknown as Rec)._getIconUrl
 L.Icon.Default.mergeOptions({
@@ -382,7 +383,7 @@ export default function MapPage() {
         { label: 'LHP', warna: '#2563eb', nilai: `${fmtVol(total.lhp)} m³` },
         { label: 'Penjualan', warna: '#16a34a', nilai: `${fmtVol(total.jual)} m³` },
       ]} />
-      <div className="card overflow-hidden relative" style={{ height: showTabel ? tinggiPeta : 'calc(100vh - 230px)', minHeight: 300 }}>
+      <div className="card overflow-hidden relative" style={{ height: showTabel ? tinggiPeta : tinggiVh(230), minHeight: 300 }}>
         <div ref={mapEl} style={{ position: 'absolute', inset: 0 }} />
 
         {/* Chart overlay (line) — di dalam view */}

@@ -10,7 +10,7 @@ import {
   WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode, type CSSProperties } from 'react'
 import toast from 'react-hot-toast'
 import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
@@ -859,7 +859,10 @@ function IsiLayout() {
         paddingBottom: 24,
         marginLeft: (panelBuka && vw >= 768) ? 250 : 0,
         minHeight: '100vh', transition: 'margin .15s',
-      }}>
+        // dipakai tinggiVh() (utils/tinggi.ts): area gulir mengisi sisa layar pada zoom berapa pun
+        '--kepala': `${bannerH + tinggiKepala}px`,
+        '--zm': zoom / 100,
+      } as CSSProperties}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main"
           style={zoom !== 100 ? { zoom: zoom / 100 } : undefined}>

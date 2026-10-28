@@ -20,6 +20,7 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 import type { Rec } from '../types/data'
 import type { BuckingRow, DaftarHalaman } from '../types/entities'
 import Spinner from '../components/Spinner'
+import { tinggiVh } from '../utils/tinggi'
 function BadgeStatus({ val }: { val: string }) {
   const map: Record<string, Rec> = {
     AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac' },
@@ -893,7 +894,7 @@ export default function BuckingPage({ embedded = false }) {
         kolom={kolom} baris={data} kunciBaris="id"
         memuat={loading} kosong="Belum ada data bucking"
         nomorAwal={(page - 1) * 50}
-        tinggi={embedded ? 'calc(100vh - 360px)' : undefined}
+        tinggi={embedded ? tinggiVh(360) : undefined}
         gayaBaris={r => r.status === 'VOID' ? { opacity: .55 } : undefined}
         kaki={<Halaman hal={page} jumlahHal={pagination.total_pages} total={pagination.total} onHal={keHal} />}
       />

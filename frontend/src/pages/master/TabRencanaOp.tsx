@@ -12,6 +12,7 @@ import { tahunOptions } from '../../utils/tahun'
 import { fmtInt } from '../../utils/fmt'
 import { FormCard, fmtV } from './shared'
 import type { Rec } from '../../types/data'
+import { tinggiVh } from '../../utils/tinggi'
 
 const BLN_OP = ['-', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -213,7 +214,7 @@ export function TabRencanaOp() {
     canEdit && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>openEdit(r)} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
   ]}
-          baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+          baris={rows} memuat={loading} tinggi={tinggiVh(330)}
         />
       </div>
     </div>

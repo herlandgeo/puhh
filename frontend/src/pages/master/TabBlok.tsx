@@ -9,6 +9,7 @@ import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { FormCard, fmt, fmtV } from './shared'
 import type { Rec } from '../../types/data'
+import { tinggiVh } from '../../utils/tinggi'
 
 export function TabBlok() {
   const { hasRole } = useAuth()
@@ -121,7 +122,7 @@ export function TabBlok() {
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
   ]}
-          baris={rows} memuat={loading} tinggi="calc(100vh - 330px)"
+          baris={rows} memuat={loading} tinggi={tinggiVh(330)}
         />
       </div>
     </div>

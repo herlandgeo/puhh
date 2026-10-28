@@ -28,6 +28,7 @@ import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
 import Spinner from '../components/Spinner'
+import { tinggiVh } from '../utils/tinggi'
 // ── Toast helper ────────────────────────────────────────
 function useToast() {
   const [msg, setMsg] = useState<Rec | null>(null)
@@ -2014,7 +2015,7 @@ export default function PenjualanPage() {
         judul={`Penjualan — hal ${pg.page}/${pg.total_pages || 1}`}
         kolom={kolomJual} baris={rows} kunciBaris="id"
         memuat={loading} kosong="Belum ada transaksi penjualan"
-        tinggi="calc(100vh - 330px)"
+        tinggi={tinggiVh(330)}
         onKlikGanda={r => setModal({ skshhk: r.no_skshhk })}
         kaki={
           <span className="flex items-center gap-2">

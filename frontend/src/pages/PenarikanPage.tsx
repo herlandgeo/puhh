@@ -18,6 +18,7 @@ import ChipFilter from '../components/ChipFilter'
 
 import type { Rec } from '../types/data'
 import type { DaftarDatar, PenarikanRow } from '../types/entities'
+import { tinggiVh } from '../utils/tinggi'
 const BULAN_NM = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
@@ -273,7 +274,7 @@ export default function PenarikanPage() {
         judul="Data penarikan kayu"
         kolom={kolom} baris={rows} kunciBaris="id"
         memuat={loading} kosong={canEdit ? 'Belum ada data penarikan — pakai Tambah di pita' : 'Belum ada catatan penarikan'}
-        tinggi="calc(100vh - 420px)"
+        tinggi={tinggiVh(420)}
         onKlikGanda={r => { if (canEdit) { setEditRec(r); setShowForm(true) } }}
         kaki={<span>{fmtInt(total)} record</span>}
       />

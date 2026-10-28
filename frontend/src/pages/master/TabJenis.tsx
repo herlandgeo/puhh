@@ -9,6 +9,7 @@ import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { FormCard } from './shared'
 import type { Rec } from '../../types/data'
+import { tinggiVh } from '../../utils/tinggi'
 
 export function TabJenis() {
   const { hasRole, user } = useAuth()
@@ -133,7 +134,7 @@ export function TabJenis() {
     isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true,_origKode:r.kode_jenis})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
   ]}
-              baris={list} memuat={loading} tinggi="calc(100vh - 330px)"
+              baris={list} memuat={loading} tinggi={tinggiVh(330)}
             />
           </div>
         ))}

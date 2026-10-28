@@ -23,6 +23,7 @@ import { fmtVol as fmtV2, fmtTglSlash as fmtTgl } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { StapelMeter } from '../types/entities'
+import { tinggiVh } from '../utils/tinggi'
 function bulanOptions() {
   const now = new Date()
   const opts = []
@@ -227,7 +228,7 @@ function TabPengukuran() {
         </span>) },
   ]}
         baris={rows} memuat={loading} kosong="Belum ada data tumpukan"
-        tinggi="calc(100vh - 340px)"
+        tinggi={tinggiVh(340)}
         kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
       />
     </div>
@@ -371,7 +372,7 @@ function TabLHP() {
         </span>) },
   ]}
         baris={rows} memuat={loading} kosong="Belum ada LHP stapel"
-        tinggi="calc(100vh - 340px)"
+        tinggi={tinggiVh(340)}
         kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
       />
     </div>
@@ -585,7 +586,7 @@ function TabPenjualan() {
         </span>) },
   ]}
         baris={rows} memuat={loading} kosong="Belum ada penjualan stapel"
-        tinggi="calc(100vh - 340px)"
+        tinggi={tinggiVh(340)}
         kaki={<Halaman hal={page} jumlahHal={totalPages} onHal={setPage} />}
       />
     </div>
