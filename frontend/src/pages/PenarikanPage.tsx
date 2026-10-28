@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, type CSSProperties, type ChangeEvent } from 'react'
+import { useTabUrl } from '../hooks/useTabUrl'
 import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp, type LucideIcon } from 'lucide-react'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
@@ -37,7 +38,7 @@ export default function PenarikanPage() {
   const { hasRole } = useAuth()
   const confirm = useConfirm()
   const canEdit = hasRole('operator')
-  const [tab, setTab] = useState('data')   // 'data' | 'klaim'
+  const [tab, setTab] = useTabUrl('data', ['data','klaim','neraca','rekap','tracking'])   // tersimpan di ?tab=
 
   const now = new Date()
   const [tahun,    setTahun]    = useState<number | string>(now.getFullYear())

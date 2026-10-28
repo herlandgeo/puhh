@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type FormEvent, type DragEvent } from 'react'
+import { useTabUrl } from '../hooks/useTabUrl'
 import {
   Upload, Download, Search, Trash2, RefreshCw, FileText,
   TreePine, BarChart2, CheckCircle2, XCircle, ChevronLeft,
@@ -1631,7 +1632,7 @@ const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','6
 export default function PengukuranPage() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
-  const [tab, setTab]         = useState('data')   // 'data' | 'rekap' | 'buku_ukur'
+  const [tab, setTab]         = useTabUrl('data', ['data','rekap','buku_ukur','stapel'])   // 'data' | 'rekap' | 'buku_ukur' | 'stapel', tersimpan di ?tab=
   const [data, setData]       = useState<Pengukuran[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal]     = useState(0)

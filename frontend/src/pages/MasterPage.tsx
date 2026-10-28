@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTabUrl } from '../hooks/useTabUrl'
 import { Layers, TreePine, Building2, Users, Truck, FileText, Receipt, MapPin, CalendarDays } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { usePanelSamping, GrupPanel } from '../components/PanelSamping'
@@ -32,7 +32,7 @@ const TABS = [
 ]
 export default function MasterPage() {
   const { hasRole } = useAuth()
-  const [tab, setTab] = useState('blok')
+  const [tab, setTab] = useTabUrl('blok', ['blok','jenis','tarif','luaspetak','batespetak','rencanaop','pembeli','tpk','tpn','kontraktor','petugas','template'])
   const visibleTabs = TABS.filter(t => !t.minRole || hasRole(t.minRole))
   const aktif = visibleTabs.find(t => t.id === tab)
 

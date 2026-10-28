@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, type CSSProperties, type FormEvent } from 'react'
+import { useTabUrl } from '../hooks/useTabUrl'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   FileCheck, ArrowRight, CheckCircle2, XCircle, ChevronLeft,
@@ -2174,7 +2175,7 @@ export default function LHPPage() {
   const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
   const [showGenerate, setShowGenerate] = useState(false)
   const [showUpload,   setShowUpload]   = useState(false)
-  const [tab,          setTab]          = useState('data')
+  const [tab,          setTab]          = useTabUrl('data', ['data','rekap','stok','stapel_lhp','bucking'])
   const [lhcCount, setLhcCount] = useState(0)
   const [stats, setStats] = useState<Rec | null>(null)
   const [showHistory,  setShowHistory]  = useState(false)

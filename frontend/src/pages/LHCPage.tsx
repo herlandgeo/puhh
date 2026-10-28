@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type FormEvent, type DragEvent } from 'react'
+import { useTabUrl } from '../hooks/useTabUrl'
 import {
   Upload, Download, Search, Trash2, RefreshCw, TreePine,
   BarChart2, CheckCircle2, XCircle, ChevronLeft, ChevronRight,
@@ -726,7 +727,7 @@ const SORTIMEN_OPTS = ['KB','KBK','KBS','Kayu Bakar','Limbah']
 export default function LHCPage() {
   const { hasRole }                       = useAuth()
   const confirmDialog                     = useConfirm()
-  const [tab, setTab]                     = useState('data')
+  const [tab, setTab]                     = useTabUrl('data', ['data','rekap'])
   const [data, setData]                   = useState<LhcRow[]>([])
   const [loading, setLoading]             = useState(true)
   const [total, setTotal]                 = useState(0)

@@ -3,6 +3,7 @@
  * Terintegrasi dengan m_customer (no kontrak, PO)
  */
 import React, { useEffect, useState, useCallback, type FormEvent, type ReactNode, type CSSProperties } from 'react'
+import { useTabUrl } from '../hooks/useTabUrl'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   CheckCircle2, XCircle, ChevronLeft, ChevronRight, X,
@@ -1792,7 +1793,7 @@ export default function PenjualanPage() {
   const [initialIds, setInitialIds]   = useState('')
   const [initialExtra, setInitialExtra] = useState<Rec | null>(null)
   const [inputQ,  setInputQ]          = useState('')
-  const [tab,     setTab]             = useState('data')
+  const [tab,     setTab]             = useTabUrl('data', ['data','rekap','rekap_skshhk','stapel_jual'])
   // KPI memakan ruang layar; tabel yang dikerjakan operator lebih dulu.
   const [showEmailCfg, setShowEmailCfg] = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
