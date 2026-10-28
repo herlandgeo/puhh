@@ -11,6 +11,7 @@ import psycopg2.extras
 from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required, edit_required
 from utils.diameter import sql_kelas_expr, KELAS_ORDER
+from utils.urutan import sql_urut_blok, sql_urut_sortimen_lhp
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 from services.excel_print import seragamkan_font
@@ -176,7 +177,7 @@ def stats_lhp():
                COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric, 2) AS volume,
                COUNT(*) FILTER(WHERE status_baris='AKTIF')   AS stok,
                COUNT(*) FILTER(WHERE status_baris='TERJUAL') AS terjual
-        FROM t_lhp_batang {w} GROUP BY kode_blok ORDER BY kode_blok
+        FROM t_lhp_batang {w} GROUP BY kode_blok ORDER BY {sql_urut_blok("kode_blok")}
     """, p)
 
     per_kel = query(f"""
@@ -320,7 +321,7 @@ def stok_kayu():
         ) x
         LEFT JOIN m_blok_rkt m ON m.kode_blok = x.kode_blok
         GROUP BY x.kode_blok, m.nama_blok
-        ORDER BY x.kode_blok
+        ORDER BY {sql_urut_blok("x.kode_blok")}
     """, pb + pp)
 
     # ── Per kontraktor × blok × jenis ───────────────────────
@@ -357,7 +358,7 @@ def stok_kayu():
         ) x
         LEFT JOIN m_blok_rkt m ON m.kode_blok = x.kode_blok
         GROUP BY kontraktor, x.kode_blok, m.nama_blok, kelompok_jenis
-        ORDER BY kontraktor, x.kode_blok, kelompok_jenis
+        ORDER BY kontraktor, {sql_urut_blok("x.kode_blok")}, kelompok_jenis
     """, pb + pp)
 
     # ── Per kontraktor x kelas diameter ─────────────────────
@@ -466,9 +467,11 @@ def stok_kayu():
     """, pb + pp)
 
     # ── No LHP list (untuk dropdown filter) ─────────────
-    no_lhp_list = query("""
-        SELECT DISTINCT no_lhp, tanggal_lhp FROM t_lhp_batang
-        WHERE no_lhp IS NOT NULL ORDER BY tanggal_lhp DESC
+    no_lhp_list = query(f"""
+        SELECT * FROM (
+            SELECT DISTINCT no_lhp, tanggal_lhp FROM t_lhp_batang
+            WHERE no_lhp IS NOT NULL
+        ) x ORDER BY tanggal_lhp DESC NULLS LAST, {sql_urut_sortimen_lhp('no_lhp')}, no_lhp
     """)
 
     return jsonify({
@@ -1399,7 +1402,7 @@ def rekap_lhp():
             COUNT(DISTINCT kode_blok) AS jumlah_blok
         FROM t_lhp_batang WHERE {w}
         GROUP BY no_lhp, tanggal_lhp
-        ORDER BY tanggal_lhp DESC NULLS LAST, no_lhp
+        ORDER BY tanggal_lhp DESC NULLS LAST, {sql_urut_sortimen_lhp('no_lhp')}, no_lhp
     """, params)
 
     per_blok = query(f"""
@@ -1411,7 +1414,7 @@ def rekap_lhp():
             ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric, 2) AS meranti_volume,
             ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric, 2) AS rc_volume
         FROM t_lhp_batang WHERE {w}
-        GROUP BY kode_blok ORDER BY kode_blok
+        GROUP BY kode_blok ORDER BY {sql_urut_blok("kode_blok")}
     """, params)
 
     per_kelompok = query(f"""
@@ -1484,11 +1487,12 @@ def rekap_lhp():
         ORDER BY volume DESC
     """, params)
 
-    no_lhp_list = query("""
-        SELECT DISTINCT no_lhp, TO_CHAR(tanggal_lhp,'YYYY-MM-DD') AS tanggal_lhp
-        FROM t_lhp_batang
-        WHERE no_lhp IS NOT NULL AND no_lhp != '' AND status_baris != 'VOID'
-        ORDER BY tanggal_lhp DESC NULLS LAST, no_lhp
+    no_lhp_list = query(f"""
+        SELECT * FROM (
+            SELECT DISTINCT no_lhp, TO_CHAR(tanggal_lhp,'YYYY-MM-DD') AS tanggal_lhp
+            FROM t_lhp_batang
+            WHERE no_lhp IS NOT NULL AND no_lhp != '' AND status_baris != 'VOID'
+        ) x ORDER BY tanggal_lhp DESC NULLS LAST, {sql_urut_sortimen_lhp('no_lhp')}, no_lhp
     """)
 
     return jsonify({
@@ -1568,7 +1572,7 @@ def export_rekap_daftar():
             b_10, v_10, b_20, v_20, b_30, v_30, b_40, v_40, b_50, v_50, b_60, v_60,
             total_batang, total_volume
         FROM base
-        ORDER BY tanggal_lhp NULLS LAST, no_lhp, kelompok_jenis
+        ORDER BY base.tanggal_lhp NULLS LAST, {sql_urut_sortimen_lhp('base.no_lhp')}, base.no_lhp, base.kelompok_jenis
     """, params)
 
     # Tahun LHP untuk judul

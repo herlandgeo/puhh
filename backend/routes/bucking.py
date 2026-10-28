@@ -9,6 +9,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from database import query, execute, transaction
 from utils.auth_helper import role_required, edit_required
 from utils.audit_helper import audit_log
+from utils.urutan import sql_urut_blok
 
 bp_bucking = Blueprint("bucking", __name__, url_prefix="/api/bucking")
 
@@ -690,7 +691,7 @@ def rekap_bucking():
                 LEFT JOIN t_lhp_batang l2 ON l2.id_kayu=b2.id_batang_induk
                 WHERE l2.kode_blok=ib.kode_blok)::numeric,2) AS volume_potongan
         FROM induk_blok ib
-        GROUP BY ib.kode_blok ORDER BY ib.kode_blok
+        GROUP BY ib.kode_blok ORDER BY {sql_urut_blok("ib.kode_blok")}
     """, bparams)
 
     per_bulan = query(f"""

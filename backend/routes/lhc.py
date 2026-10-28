@@ -11,6 +11,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_many
 from utils.auth_helper import role_required, edit_required
 from utils.audit_helper import audit_log
+from utils.urutan import sql_urut_blok, sql_urut_sortimen_lhp
 
 bp_lhc = Blueprint("lhc", __name__, url_prefix="/api/lhc")
 
@@ -678,7 +679,7 @@ def rekap_lhc():
                COUNT(*) FILTER(WHERE ({sortimen_sql}) = 'KBS') AS kbs,
                COUNT(*) FILTER(WHERE ({sortimen_sql}) = 'KB')  AS kb
         FROM t_lhc
-        GROUP BY kode_blok ORDER BY kode_blok
+        GROUP BY kode_blok ORDER BY {sql_urut_blok("kode_blok")}
     """)
 
     return jsonify({
@@ -698,13 +699,13 @@ def rekap_lhc():
 @bp_lhc.route("/blok-list", methods=["GET"])
 @jwt_required()
 def list_blok():
-    rows = query("""
+    rows = query(f"""
         SELECT kode_blok,
                COUNT(*)                   AS pohon,
                COALESCE(SUM(volume_m3),0) AS volume,
                MIN(tanggal_lhc)           AS tgl_awal,
                MAX(tanggal_lhc)           AS tgl_akhir
-        FROM t_lhc GROUP BY kode_blok ORDER BY kode_blok
+        FROM t_lhc GROUP BY kode_blok ORDER BY {sql_urut_blok("kode_blok")}
     """)
     return jsonify(rows)
 

@@ -13,6 +13,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required
 from utils.permission import permission_required
+from utils.urutan import sql_urut_blok, sql_urut_sortimen_lhp
 
 bp_master = Blueprint("master", __name__, url_prefix="/api/master")
 logger = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ def _luas_blok(v):
 @jwt_required()
 def list_blok():
     # Satu kueri agregat, bukan dua kueri per blok (tiap kueri ke Supabase ±0,5–2,5 dtk).
-    rows = query("""
+    rows = query(f"""
         SELECT b.*,
                COALESCE(l.lhc_total, 0)  AS lhc_total,
                COALESCE(l.lhc_belum, 0)  AS lhc_belum,
@@ -113,7 +114,7 @@ def list_blok():
                    COALESCE(SUM(volume_m3),0) AS lhp_volume
             FROM t_lhp_batang WHERE status_baris <> 'VOID' GROUP BY kode_blok
         ) h ON h.kode_blok = b.kode_blok
-        ORDER BY b.tahun_rkt DESC, b.kode_blok
+        ORDER BY {sql_urut_blok("b.kode_blok", "b.tahun_rkt")}
     """)
     return jsonify(rows)
 
@@ -894,7 +895,7 @@ def edit_kontraktor(kode):
 @jwt_required()
 def dropdown_semua():
     return jsonify({
-        "blok":       query("SELECT kode_blok AS value, nama_blok AS label FROM m_blok_rkt WHERE status='Aktif' ORDER BY tahun_rkt DESC, kode_blok"),
+        "blok":       query("SELECT kode_blok AS value, nama_blok AS label FROM m_blok_rkt WHERE status='Aktif' ORDER BY " + sql_urut_blok("kode_blok", "tahun_rkt")),
         "jenis":      query("SELECT kode_jenis AS value, nama_jenis AS label, kelompok FROM m_jenis_kayu WHERE status='Aktif' ORDER BY kelompok, nama_jenis"),
         "tpk":        query("SELECT kode_tpk AS value, nama_tpk AS label, jenis_tpk FROM m_tpk WHERE status='Aktif' ORDER BY jenis_tpk, kode_tpk"),
         "pembeli":    query("SELECT kode_pembeli AS value, nama_pembeli AS label FROM m_pembeli WHERE status='Aktif' ORDER BY nama_pembeli"),
@@ -909,12 +910,12 @@ def blok_terpakai():
     """Daftar kode_blok LENGKAP yang benar-benar dipakai di data (LHP + pengukuran).
     Dipakai filter LHP/Stok/Pengukuran supaya nama blok cocok persis dengan data
     (bukan dari m_blok_rkt yang bisa punya varian salah/tak terpakai)."""
-    rows = query("""
+    rows = query(f"""
         SELECT DISTINCT kode_blok FROM (
             SELECT kode_blok FROM t_lhp_batang     WHERE kode_blok IS NOT NULL AND status_baris <> 'VOID'
             UNION
             SELECT kode_blok FROM t_lhc_pengukuran WHERE kode_blok IS NOT NULL
-        ) x ORDER BY kode_blok
+        ) x ORDER BY {sql_urut_blok("kode_blok")}
     """) or []
     return jsonify([r["kode_blok"] for r in rows])
 
