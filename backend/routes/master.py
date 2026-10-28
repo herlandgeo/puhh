@@ -4,8 +4,10 @@ Pembeli, Blok RKT, Jenis Kayu, TPK, Kontraktor
 + endpoint untuk sync blok/jenis dari data pengukuran
 """
 import logging
+import math
 import datetime
 from flask import Blueprint, jsonify, request
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required
@@ -69,29 +71,49 @@ def delete_pembeli(kode):
 # ─────────────────────────────────────────────────────
 # BLOK RKT
 # ─────────────────────────────────────────────────────
+JENIS_HUTAN_BLOK = ("THPB", "TPTJ", "HTI")
+
+
+def _luas_blok(v):
+    """Luas (Ha) opsional: kosong -> None, selain itu harus angka >= 0."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    try:
+        n = float(str(v).strip().replace(",", "."))
+    except (TypeError, ValueError):
+        raise ValueError("Luas (Ha) harus berupa angka")
+    if not math.isfinite(n) or n < 0:
+        raise ValueError("Luas (Ha) harus angka positif")
+    return n
+
+
 @bp_master.route("/blok", methods=["GET"])
 @jwt_required()
 def list_blok():
-    rows = query("SELECT * FROM m_blok_rkt ORDER BY tahun_rkt DESC, kode_blok")
-    # Tambah info: ada berapa data LHC & LHP per blok
-    for r in rows:
-        stat = query("""
-            SELECT
-                COUNT(*) FILTER(WHERE status_lhp='BELUM_LHP') AS lhc_belum,
-                COUNT(*) FILTER(WHERE status_lhp='SUDAH_LHP') AS lhc_sudah,
-                COUNT(*)                                       AS lhc_total
-            FROM t_lhc_pengukuran WHERE kode_blok=%s
-        """, (r["kode_blok"],), one=True)
-        lhp_stat = query("""
-            SELECT COUNT(*) AS lhp_total,
+    # Satu kueri agregat, bukan dua kueri per blok (tiap kueri ke Supabase ±0,5–2,5 dtk).
+    rows = query("""
+        SELECT b.*,
+               COALESCE(l.lhc_total, 0)  AS lhc_total,
+               COALESCE(l.lhc_belum, 0)  AS lhc_belum,
+               COALESCE(l.lhc_sudah, 0)  AS lhc_sudah,
+               COALESCE(h.lhp_total, 0)  AS lhp_total,
+               COALESCE(h.lhp_volume, 0) AS lhp_volume
+        FROM m_blok_rkt b
+        LEFT JOIN (
+            SELECT kode_blok,
+                   COUNT(*)                                          AS lhc_total,
+                   COUNT(*) FILTER (WHERE status_lhp='BELUM_LHP')    AS lhc_belum,
+                   COUNT(*) FILTER (WHERE status_lhp='SUDAH_LHP')    AS lhc_sudah
+            FROM t_lhc_pengukuran GROUP BY kode_blok
+        ) l ON l.kode_blok = b.kode_blok
+        LEFT JOIN (
+            SELECT kode_blok,
+                   COUNT(*)                   AS lhp_total,
                    COALESCE(SUM(volume_m3),0) AS lhp_volume
-            FROM t_lhp_batang WHERE kode_blok=%s AND status_baris != 'VOID'
-        """, (r["kode_blok"],), one=True)
-        r["lhc_belum"]  = stat["lhc_belum"]
-        r["lhc_sudah"]  = stat["lhc_sudah"]
-        r["lhc_total"]  = stat["lhc_total"]
-        r["lhp_total"]  = lhp_stat["lhp_total"]
-        r["lhp_volume"] = lhp_stat["lhp_volume"]
+            FROM t_lhp_batang WHERE status_baris <> 'VOID' GROUP BY kode_blok
+        ) h ON h.kode_blok = b.kode_blok
+        ORDER BY b.tahun_rkt DESC, b.kode_blok
+    """)
     return jsonify(rows)
 
 @bp_master.route("/blok", methods=["POST"])
@@ -99,15 +121,25 @@ def list_blok():
 @permission_required("master_data")
 def tambah_blok():
     d = request.get_json() or {}
-    for f,l in [("kode_blok","Kode Blok"),("nama_blok","Nama Blok")]:
-        if not d.get(f): return jsonify({"error":f"{l} wajib diisi"}), 400
-    if query("SELECT 1 FROM m_blok_rkt WHERE kode_blok=%s",(d["kode_blok"],),one=True):
-        return jsonify({"error":"Kode blok sudah ada"}), 409
+    kode = (d.get("kode_blok") or "").strip()
+    nama = (d.get("nama_blok") or "").strip()
+    if not kode: return jsonify({"error":"Kode Blok wajib diisi"}), 400
+    if not nama: return jsonify({"error":"Nama Blok wajib diisi"}), 400
+    jenis = (d.get("jenis_hutan") or "THPB").strip() or "THPB"
+    if jenis not in JENIS_HUTAN_BLOK:
+        return jsonify({"error":f"Jenis hutan harus salah satu dari {', '.join(JENIS_HUTAN_BLOK)}"}), 400
+    try:
+        luas = _luas_blok(d.get("luas_ha"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    # Pembanding tak peka huruf: "thpb-x" dan "THPB-X" dianggap blok yang sama.
+    if query("SELECT 1 FROM m_blok_rkt WHERE LOWER(kode_blok)=LOWER(%s)",(kode,),one=True):
+        return jsonify({"error":"Kode blok sudah ada (huruf besar/kecil tidak dibedakan)"}), 409
+    tahun = (d.get("tahun_rkt") or "").strip() or None
     r = execute_returning("""
         INSERT INTO m_blok_rkt(kode_blok,nama_blok,tahun_rkt,luas_ha,jenis_hutan)
         VALUES(%s,%s,%s,%s,%s) RETURNING *
-    """, (d["kode_blok"],d["nama_blok"],d.get("tahun_rkt"),
-          d.get("luas_ha"),d.get("jenis_hutan","THPB")))
+    """, (kode, nama, tahun, luas, jenis))
     return jsonify({"ok":True,"data":r}), 201
 
 @bp_master.route("/blok/<kode>", methods=["PUT"])
@@ -116,10 +148,29 @@ def tambah_blok():
 def edit_blok(kode):
     d = request.get_json() or {}
     if not query("SELECT 1 FROM m_blok_rkt WHERE kode_blok=%s",(kode,),one=True):
-        return jsonify({"error":"Tidak ditemukan"}), 404
+        return jsonify({"error":"Blok tidak ditemukan"}), 404
     sets,vals = [],[]
-    for f in ["nama_blok","tahun_rkt","luas_ha","jenis_hutan","status"]:
-        if f in d: sets.append(f"{f}=%s"); vals.append(d[f])
+    if "nama_blok" in d:
+        nama = (d["nama_blok"] or "").strip()
+        if not nama: return jsonify({"error":"Nama Blok wajib diisi"}), 400
+        sets.append("nama_blok=%s"); vals.append(nama)
+    if "tahun_rkt" in d:
+        sets.append("tahun_rkt=%s"); vals.append((d["tahun_rkt"] or "").strip() or None)
+    if "luas_ha" in d:
+        try:
+            luas = _luas_blok(d["luas_ha"])
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        sets.append("luas_ha=%s"); vals.append(luas)
+    if "jenis_hutan" in d:
+        jenis = (d["jenis_hutan"] or "").strip() or None
+        if jenis and jenis not in JENIS_HUTAN_BLOK:
+            return jsonify({"error":f"Jenis hutan harus salah satu dari {', '.join(JENIS_HUTAN_BLOK)}"}), 400
+        sets.append("jenis_hutan=%s"); vals.append(jenis)
+    if "status" in d:
+        if d["status"] not in ("Aktif", "Nonaktif"):
+            return jsonify({"error":"Status harus Aktif atau Nonaktif"}), 400
+        sets.append("status=%s"); vals.append(d["status"])
     if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
     vals.append(kode)
     execute(f"UPDATE m_blok_rkt SET {','.join(sets)} WHERE kode_blok=%s", vals)
@@ -707,7 +758,7 @@ def upload_tpn():
     try:
         wb = load_workbook(io.BytesIO(f.read()), data_only=True)
     except Exception as e:
-        return jsonify({"error": f"Gagal membaca Excel: {e}"}), 400
+        return jsonify({"error": ramah(e, "Gagal membaca Excel")}), 400
     ws = wb.active
 
     def kunci(v):
