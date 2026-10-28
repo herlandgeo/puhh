@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, ComposedChart, Line, PieChart, Pie, Cell,
-  LineChart, ReferenceLine
 } from 'recharts'
 import {
   TreePine, ShoppingCart, Package, Scissors,
@@ -426,11 +425,60 @@ function mergeTrend(lhp: Rec[], jual: Rec[]) {
   return Array.from(m.values()).sort((a,b)=>a.bulan.localeCompare(b.bulan))
 }
 
-// Color palette utk multi-line pembeli
-const PEMBELI_COLORS = [
-  '#0d7a6e','#d97706','#1a6fc4','#dc2626','#7c3aed','#059669','#db2777','#ea580c',
-  '#0891b2','#65a30d','#9333ea','#e11d48','#0284c7','#ca8a04','#16a34a','#c026d3',
-]
+// Palet kategorikal: 6 slot pertama dari palet acuan skill dataviz (urut tetap, lolos uji buta warna).
+const WARNA_PEMBELI = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300']
+const WARNA_LAINNYA = '#9aa3ad'
+const MAKS_SERI = WARNA_PEMBELI.length
+
+function hashNama(s: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) }
+  return h >>> 0
+}
+
+// Warna mengikuti pembeli, bukan urutan: nama di-hash ke slot; bentrokan digeser ke slot kosong.
+function petaWarna(daftar: string[]): Record<string, string> {
+  const dipakai = new Set<number>()
+  const hasil: Record<string, string> = {}
+  for (const nama of [...daftar].sort()) {
+    let slot = hashNama(nama) % MAKS_SERI
+    for (let n = 0; n < MAKS_SERI && dipakai.has(slot); n++) slot = (slot + 1) % MAKS_SERI
+    dipakai.add(slot)
+    hasil[nama] = WARNA_PEMBELI[slot]
+  }
+  return hasil
+}
+
+// Baris backend = satu minggu (sudah dipivot per pembeli). Dijumlah per bulan, atau tetap per minggu.
+// Seri dikunci s0..s5 (bukan nama pembeli) karena nama mengandung titik, yang dibaca Recharts sebagai path.
+function agregatTrend(rows: Rec[], pembeli: string[], perMinggu: boolean, warna: Record<string, string>) {
+  const totalPer: Record<string, number> = {}
+  for (const p of pembeli) totalPer[p] = rows.reduce((a, r) => a + Number(r[p] || 0), 0)
+  const urut = [...pembeli].sort((a, b) => totalPer[b] - totalPer[a])
+  const tampil = urut.slice(0, MAKS_SERI)
+  const sisa = urut.slice(MAKS_SERI)
+
+  const seri = tampil.map((nama, i) => ({ key: `s${i}`, nama, warna: warna[nama] }))
+  if (sisa.length) seri.push({ key: 'lain', nama: `Lainnya (${sisa.length} pembeli)`, warna: WARNA_LAINNYA })
+
+  const grup = new Map<string, Rec>()
+  for (const r of rows) {
+    const k = perMinggu ? r.label : r.bulan_lbl
+    if (!grup.has(k)) grup.set(k, { label: k, total: 0 })
+    const g = grup.get(k)!
+    tampil.forEach((nama, i) => {
+      const v = Number(r[nama] || 0)
+      g[`s${i}`] = (g[`s${i}`] || 0) + v
+      g.total += v
+    })
+    if (sisa.length) {
+      const v = sisa.reduce((a, n) => a + Number(r[n] || 0), 0)
+      g.lain = (g.lain || 0) + v
+      g.total += v
+    }
+  }
+  return { data: Array.from(grup.values()), seri }
+}
 
 function TrendMingguanCard() {
   const now = new Date()
@@ -459,15 +507,17 @@ function TrendMingguanCard() {
 
   const pembeli = d?.pembeli || []
   const rows    = d?.rows || []
-
-  // Backend sudah kirim label "Mei W1" + bulan_lbl "Mei 25"
-  const chartRows = rows.map((r: Rec) => ({ ...r, __bulan: r.bulan_lbl || '' }))
+  // Tanpa bulan: satu batang per bulan. Dengan bulan: satu batang per minggu di bulan itu.
+  const perMinggu = !!bulan
+  const warna = petaWarna(pembeli)
+  const { data: dataChart, seri } = agregatTrend(rows, pembeli, perMinggu, warna)
+  const totalPeriode = dataChart.reduce((a, g) => a + (g.total as number), 0)
 
   return (
     <div className="card p-4">
       <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
         <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
-          <Activity size={14} className="inline mr-1"/> Trend Penjualan per Pembeli (m³) <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>· chart bulanan · Excel detail mingguan</span>
+          <Activity size={14} className="inline mr-1"/> Trend Penjualan per Pembeli (m³) <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>· {perMinggu ? 'per minggu' : 'per bulan'} · detail mingguan di Excel</span>
         </div>
         <div className="flex gap-2 items-center">
           <select className="input w-auto text-sm" value={bulan}
@@ -492,54 +542,45 @@ function TrendMingguanCard() {
       ) : rows.length === 0 ? (
         <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
       ) : (
-        <ResponsiveContainer width="100%" height={360}>
-          <LineChart data={chartRows} margin={{ top:24, right:24, left:0, bottom:28 }}>
-            <defs>
-              {pembeli.map((p: string, i: number) => {
-                const col = PEMBELI_COLORS[i % PEMBELI_COLORS.length]
-                return (
-                  <linearGradient key={p} id={`g-${i}`} x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%"   stopColor={col} stopOpacity={0.55}/>
-                    <stop offset="100%" stopColor={col} stopOpacity={1}/>
-                  </linearGradient>
-                )
-              })}
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0"/>
-            <XAxis dataKey="label" tick={{ fontSize:10, fill:'#475569' }}
-              interval={0} angle={-40} textAnchor="end" height={62}
-              tickLine={false} axisLine={{ stroke:'#cbd5e1' }}/>
-            <YAxis tick={{ fontSize:11, fill:'#475569' }}
-              tickLine={false} axisLine={{ stroke:'#cbd5e1' }}/>
-            <Tooltip
-              contentStyle={{ background:'#0f172a', border:'none', borderRadius:8, padding:'8px 10px' }}
-              labelStyle={{ color:'#f1f5f9', fontWeight:600, fontSize:11 }}
-              itemStyle={{ color:'#e2e8f0', fontSize:11 }}
-              formatter={(v)=>fmtV(v)+' m³'}
-              labelFormatter={(l, payload)=>{
-                const b = payload?.[0]?.payload?.__bulan
-                return b ? `${l} · ${b}` : l
-              }}/>
-            <Legend wrapperStyle={{ fontSize:11, paddingTop:8 }} iconType="circle"/>
-            {chartRows.map((r: Rec, idx: number) => {
-              if (idx === 0) return null
-              if (r.__bulan !== chartRows[idx-1].__bulan) {
-                return <ReferenceLine key={`sep-${idx}`} x={r.label}
-                  stroke="#cbd5e1" strokeDasharray="3 5"
-                  label={{ value:r.__bulan, position:'top', fontSize:10, fill:'#475569', fontWeight:600 }}/>
-              }
-              return null
-            })}
-            {pembeli.map((p: string, i: number) => (
-              <Line key={p} type="monotone" dataKey={p} name={p}
-                stroke={`url(#g-${i})`}
-                strokeWidth={2.5}
-                dot={{ r:3, strokeWidth:2, stroke:'#fff', fill:PEMBELI_COLORS[i % PEMBELI_COLORS.length] }}
-                activeDot={{ r:6, strokeWidth:2, stroke:'#fff' }}
-                isAnimationActive={true} animationDuration={600}/>
+        <>
+          <div className="text-xs mb-1" style={{ color:'var(--c-text3)' }}>
+            Total {bulan ? BULAN_NAMES[bulan] + ' ' + tahun : tahun} · <span className="font-bold" style={{ color:'var(--c-text)' }}>{fmtV(totalPeriode)} m³</span>
+          </div>
+          <ResponsiveContainer width="100%" height={320}>
+            <BarChart data={dataChart} margin={{ top:8, right:12, left:0, bottom:4 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false}/>
+              <XAxis dataKey="label" tick={{ fontSize:11, fill:'#475569' }}
+                tickLine={false} axisLine={{ stroke:'#cbd5e1' }}/>
+              <YAxis tick={{ fontSize:11, fill:'#475569' }} width={56}
+                tickLine={false} axisLine={false} tickFormatter={(v)=>fmt(v)}/>
+              <Tooltip
+                cursor={{ fill:'#f1f5f9' }}
+                contentStyle={{ background:'#0f172a', border:'none', borderRadius:8, padding:'8px 10px' }}
+                labelStyle={{ color:'#f1f5f9', fontWeight:600, fontSize:11 }}
+                itemStyle={{ color:'#e2e8f0', fontSize:11 }}
+                formatter={(v, nama)=>[fmtV(v)+' m³', nama]}
+                labelFormatter={(l)=>String(l)}/>
+              {seri.map((s, i) => (
+                <Bar key={s.key} dataKey={s.key} name={s.nama} stackId="pembeli"
+                  fill={s.warna} stroke="#fff" strokeWidth={2}
+                  radius={i === seri.length - 1 ? [3, 3, 0, 0] : 0}
+                  isAnimationActive={false}/>
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+          {/* Keterangan = legenda + label langsung. Teks memakai warna tinta; swatch hanya penanda. */}
+          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs" aria-label="Keterangan pembeli">
+            {seri.map(sr => (
+              <li key={sr.key} className="flex items-center gap-1.5">
+                <span aria-hidden style={{ width:10, height:10, borderRadius:2, background:sr.warna, flexShrink:0 }}/>
+                <span style={{ color:'var(--c-text)' }}>{sr.nama}</span>
+                <span className="font-mono" style={{ color:'var(--c-text2)' }}>
+                  {fmtV(dataChart.reduce((acc, g) => acc + ((g[sr.key] as number) || 0), 0))} m³
+                </span>
+              </li>
             ))}
-          </LineChart>
-        </ResponsiveContainer>
+          </ul>
+        </>
       )}
     </div>
   )
