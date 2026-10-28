@@ -56,23 +56,37 @@ def fetch_nominal(tahun=None, bulan=None):
     sale_rows = query(f"""
         WITH jual AS (
             SELECT p.pembeli AS cust, p.po_perjanjian AS po_raw,
-                   l.kelompok_jenis AS kel, p.volume_jual AS vol
+                   l.kelompok_jenis AS kel, l.kode_blok AS blok, p.volume_jual AS vol
             FROM t_penjualan p
             JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
             WHERE p.is_bucking = FALSE AND {per_b}
             UNION ALL
-            SELECT p.pembeli, p.po_perjanjian, l.kelompok_jenis, p.volume_jual
+            SELECT p.pembeli, p.po_perjanjian, l.kelompok_jenis, l.kode_blok, p.volume_jual
             FROM t_penjualan p
             JOIN t_bucking b    ON b.id_potongan = p.id_kayu
             JOIN t_lhp_batang l ON l.id_kayu     = b.id_batang_induk
             WHERE p.is_bucking = TRUE AND {per_k}
         )
-        SELECT cust, po_raw, kel, ROUND(SUM(vol)::numeric, 2)::float AS vol
-        FROM jual GROUP BY cust, po_raw, kel
+        SELECT cust, po_raw, kel, blok, ROUND(SUM(vol)::numeric, 2)::float AS vol
+        FROM jual GROUP BY cust, po_raw, kel, blok
     """, p1 + p2)
 
+    # Harga per blok: PO yang punya rincian blok berharga memakai harga blok untuk penjualan dari
+    # blok itu; blok tanpa harga atau di luar rincian memakai harga PO.
+    harga_blok = {}     # (nama customer, no PO ternormalisasi, blok) -> {kelompok: harga}
+    for b in query("""
+            SELECT c.nama_customer AS cust, po.no_po_kontrak, b.kode_blok,
+                   COALESCE(b.harga_meranti_rp,0)::float AS hm, COALESCE(b.harga_rc_rp,0)::float AS hr,
+                   COALESCE(b.harga_ki_rp,0)::float AS hk
+            FROM m_customer_po_blok b
+            JOIN m_customer_po po ON po.id = b.id_po
+            JOIN m_customer c ON c.id = po.id_customer""") or []:
+        harga_blok[((b["cust"] or "").strip().lower(), _norm(b["no_po_kontrak"]), b["kode_blok"])] = {
+            "Meranti": b["hm"], "RC": b["hr"], "KI": b["hk"]}
+
     def _blank_items():
-        return {k: {"kelompok": k, "rencana": 0.0, "volume": 0.0, "harga": 0.0, "nominal": 0.0}
+        return {k: {"kelompok": k, "rencana": 0.0, "volume": 0.0, "harga": 0.0, "nominal": 0.0,
+                    "harga_beragam": False}
                 for k in _KEL_ORDER}
 
     # customers keyed by lower(nama)
@@ -111,6 +125,7 @@ def fetch_nominal(tahun=None, bulan=None):
         kel = s["kel"] if s["kel"] in _KEL_ORDER else "RC"
         vol = s["vol"] or 0.0
         po = c["_po_by_norm"].get(_norm(s["po_raw"]))
+        hb = harga_blok.get(((s["cust"] or "").strip().lower(), _norm(s["po_raw"]), s.get("blok")))
         if po is None:
             po = c["pos"].get("(PO tidak terdaftar)")
             if po is None:
@@ -120,7 +135,11 @@ def fetch_nominal(tahun=None, bulan=None):
                 c["pos"]["(PO tidak terdaftar)"] = po
         it = po["items"][kel]
         it["volume"] += vol
-        nominal = round(vol * it["harga"], 2)
+        harga = it["harga"]
+        if hb and hb.get(kel, 0) > 0:
+            harga = hb[kel]
+            it["harga_beragam"] = it["harga_beragam"] or harga != it["harga"]
+        nominal = round(vol * harga, 2)
         it["nominal"] += nominal
         po["total_vol"] += vol; po["total_nominal"] += nominal
         c["total_vol"] += vol;  c["total_nominal"] += nominal
@@ -136,6 +155,9 @@ def fetch_nominal(tahun=None, bulan=None):
                      if po["items"][k]["volume"] > 0 or po["items"][k]["harga"] > 0
                      or po["items"][k]["rencana"] > 0]
             for it in items:
+                # harga berbeda per blok -> tampilkan harga rata-rata tertimbang (nominal / volume)
+                if it["harga_beragam"] and it["volume"] > 0:
+                    it["harga"] = round(it["nominal"] / it["volume"], 2)
                 it["rencana"] = round(it["rencana"], 2)
                 it["volume"]  = round(it["volume"], 2)
                 it["nominal"] = round(it["nominal"], 2)
