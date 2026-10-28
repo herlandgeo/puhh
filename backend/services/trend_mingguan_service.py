@@ -73,12 +73,39 @@ def hitung_trend_mingguan(tahun=None, bulan=None, weeks_back=12):
         row["__skshhk__"]  = total_skshhk
         matrix.append(row)
 
+    # Total per BULAN langsung dari tanggal SKSHHK. Tidak boleh dijumlah dari baris mingguan:
+    # satu minggu bisa melintasi dua bulan, dan seluruh minggunya masuk ke bulan hari Senin.
+    rows_bln = query(f"""
+        SELECT date_trunc('month', tanggal_skshhk)::date AS bulan,
+               pembeli,
+               ROUND(COALESCE(SUM(volume_jual),0)::numeric, 2) AS volume
+        FROM t_penjualan
+        WHERE {' AND '.join(where)}
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+    """, params)
+    idx_bln = {(r["bulan"], r["pembeli"]): float(r["volume"]) for r in rows_bln}
+    bulanan = []
+    for b in sorted({r["bulan"] for r in rows_bln}):
+        row = {
+            "bulan":     b.strftime("%Y-%m"),
+            "label":     f"{BULAN_SHORT[b.month]} {str(b.year)[-2:]}",
+            "__total__": 0.0,
+        }
+        for p in pembeli_set:
+            v = idx_bln.get((b, p), 0.0)
+            row[p] = round(v, 2)
+            row["__total__"] += v
+        row["__total__"] = round(row["__total__"], 2)
+        bulanan.append(row)
+
     return {
         "tahun":   int(tahun) if tahun else None,
         "bulan":   int(bulan) if bulan else None,
         "weeks":   [r["minggu"] for r in matrix],
         "pembeli": pembeli_set,
         "rows":    matrix,
+        "bulanan": bulanan,
     }
 
 
@@ -107,9 +134,8 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
     ws = wb.active
     ws.title = "Trend Mingguan"
 
-    navy        = PatternFill("solid", fgColor="BFDBFE")   # biru muda: judul kolom & grand total
+    navy        = PatternFill("solid", fgColor="BFDBFE")   # biru muda: HANYA baris judul kolom
     blue        = navy                                     # judul kolom pembeli sama dengan judul lain
-    teal_total  = PatternFill("solid", fgColor="E0F2FE")   # kolom TOTAL
     thin        = Side(style="thin", color="C0C0C0")
     bd          = Border(left=thin, right=thin, top=thin, bottom=thin)
     center      = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -179,7 +205,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
                 c.number_format = '#,##0.00;-#,##0.00;"-"'
                 c.alignment = Alignment(horizontal="right")
             elif ci == 5 + len(pembeli):
-                c.number_format = "#,##0.00"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, size=10)
+                c.number_format = "#,##0.00"; c.font = Font(name="DIN Light", bold=True, size=10)
                 c.alignment = Alignment(horizontal="right")
             else:
                 c.number_format = "#,##0"
@@ -202,8 +228,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
         ws.cell(row=gr, column=1, value="GRAND TOTAL")
         ws.merge_cells(start_row=gr, start_column=1, end_row=gr, end_column=4)
         gc = ws.cell(row=gr, column=1)
-        gc.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
-        gc.fill = navy
+        gc.font = Font(name="DIN Light", bold=True, size=10)
         gc.alignment = Alignment(horizontal="right", vertical="center")
         for pi, p in enumerate(pembeli):
             col = 5 + pi
@@ -212,7 +237,6 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
             cell.number_format = "#,##0.00"
             cell.font = Font(name="DIN Light", bold=True, size=10)
-            cell.fill = teal_total
             cell.alignment = Alignment(horizontal="right")
         for off, fmt in enumerate(["#,##0.00", "#,##0", "#,##0"]):
             col = 5 + len(pembeli) + off
@@ -220,11 +244,11 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
             cell.number_format = fmt
-            cell.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
-            cell.fill = navy
+            cell.font = Font(name="DIN Light", bold=True, size=10)
             cell.alignment = Alignment(horizontal="right")
+        bd_total = Border(left=thin, right=thin, bottom=thin, top=Side(style="medium", color="000000"))
         for ci in range(1, len(headers) + 1):
-            ws.cell(row=gr, column=ci).border = bd
+            ws.cell(row=gr, column=ci).border = bd_total
 
     # ── Column widths ──────────────────────────────
     widths = [10, 11, 12, 12] + [15] * len(pembeli) + [15, 11, 11]

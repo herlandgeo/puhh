@@ -425,11 +425,12 @@ function mergeTrend(lhp: Rec[], jual: Rec[]) {
   return Array.from(m.values()).sort((a,b)=>a.bulan.localeCompare(b.bulan))
 }
 
-// Baris backend = satu minggu (sudah dipivot per pembeli). Dijumlah per bulan, atau tetap per minggu.
-function agregatTrend(rows: Rec[], pembeli: string[], perMinggu: boolean) {
+// Baris = satu minggu (bila bulan dipilih) atau satu bulan (`bulanan` dari backend, dihitung dari
+// tanggal SKSHHK). Jangan menjumlah minggu menjadi bulan: satu minggu bisa melintasi dua bulan.
+function agregatTrend(rows: Rec[], pembeli: string[]) {
   const grup = new Map<string, { label: string; total: number; per: Record<string, number> }>()
   for (const r of rows) {
-    const k: string = perMinggu ? r.label : r.bulan_lbl
+    const k: string = r.label
     if (!grup.has(k)) grup.set(k, { label: k, total: 0, per: {} })
     const g = grup.get(k)!
     for (const p of pembeli) {
@@ -472,7 +473,7 @@ function TrendMingguanCard() {
   const rows: Rec[]       = d?.rows || []
   // Tanpa bulan: satu batang per bulan. Dengan bulan: satu batang per minggu di bulan itu.
   const perMinggu = !!bulan
-  const grup = agregatTrend(rows, pembeli, perMinggu)
+  const grup = agregatTrend(perMinggu ? rows : (d?.bulanan || []), pembeli)
   const aktif = pilih && pembeli.includes(pilih) ? pilih : null
 
   // Peringkat pembeli (kanan) dan batang (kiri) dari satu sumber yang sama.
