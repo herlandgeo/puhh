@@ -488,7 +488,7 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 | Item | Masalah | Lokasi |
 |---|---|---|
 | **Email template system** | `email_service.py` hanya 2.9 KB, tidak ada template HTML, kirim plain SMTP saja | `backend/services/email_service.py` |
-| **Error logging granular** | 6 blok `except: pass` tersisa di `backend/routes/` — semua pola "try-next" intentional (date format loop & encoding loop); bukan silent failure. Sisa di services belum dicek. | `routes/pengukuran.py:134,219,356`, `routes/lhc.py:140,205,307` |
+| **Error logging granular** | 6 blok `except: pass` tersisa di `backend/routes/` — semua pola "try-next" intentional (date format loop & encoding loop); bukan silent failure. Services sudah dicek (2026-10-29). | `routes/pengukuran.py:134,219,356`, `routes/lhc.py:140,205,307` |
 | **Perluas test coverage** | Ada baseline (`backend/tests/`, 57 test: diameter, auth helper, login, decorator role/edit). Belum cover: penjualan race-condition end-to-end, LHC→LHP generate, export services | `backend/tests/` |
 | **Dokumentasi operasional** | `PANDUAN_OPERASIONAL.md` dan `PERMISSION_SYSTEM.md` ada tapi kelengkapannya belum diverifikasi | `*.md` di root |
 | **Template renderer dual-mode** | `template_renderer.py` pakai file `.docx` jika ada, else fallback ke kode — jalur migrasi tidak jelas | `backend/services/template_renderer.py` |
@@ -581,7 +581,7 @@ SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInst
 ## Prioritas Pengembangan Berikutnya
 
 1. **Email template HTML** — `email_service.py` masih plain SMTP, belum ada template HTML
-2. **Cek `except: pass` di `backend/services/`** — routes sudah bersih (lhp, penjualan, master, admin, lhc, pengukuran), services belum diaudit
+2. ~~Cek `except: pass` di `backend/services/`~~ — selesai 2026-10-29: sisa 3 blok sengaja (parse angka gagal di `cetak_html_service.py`, warna tema `_warna`); fallback template BAPB & `qrcode` hilang kini tercatat di log
 3. **Isi tarif PSDH/DR resmi** — via UI Master → Tarif PSDH/DR (tabel `m_tarif_psdh_dr`), per jenis × sortimen × tahun. Tabel masih kosong → semua PSDH pakai fallback dict lama. Prioritas isi angka SK/Permendag (termasuk KI saat ditambah)
 4. **Perluas test** — race-condition penjualan + generate LHP (butuh fixture DB; baseline sudah ada)
 5. **Backup offsite** — backup lokal `./backups/` sudah jalan; pertimbang upload ke cloud (S3/rclone) untuk disaster recovery
