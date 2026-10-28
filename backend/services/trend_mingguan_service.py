@@ -108,17 +108,15 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
     ws.title = "Trend Mingguan"
 
     navy        = PatternFill("solid", fgColor="BFDBFE")   # biru muda: judul kolom & grand total
-    blue        = PatternFill("solid", fgColor="DBEAFE")   # biru lebih muda: kolom pembeli
-    teal_total  = PatternFill("solid", fgColor="E0F2FE")
-    band_light  = PatternFill("solid", fgColor="F8FAFC")
-    month_band  = PatternFill("solid", fgColor="EFF6FF")
-    thin        = Side(style="thin", color="B6CDE6")
+    blue        = navy                                     # judul kolom pembeli sama dengan judul lain
+    teal_total  = PatternFill("solid", fgColor="E0F2FE")   # kolom TOTAL
+    thin        = Side(style="thin", color="C0C0C0")
     bd          = Border(left=thin, right=thin, top=thin, bottom=thin)
     center      = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
     # ── Banner ──────────────────────────────────────
     ws["A1"] = "TREND PENJUALAN MINGGUAN × PER PEMBELI"
-    ws["A1"].font = Font(name="DIN Light", bold=True, size=12, color="1E3A5F")
+    ws["A1"].font = Font(name="DIN Light", bold=True, size=12)
     periode = "Semua periode"
     if tahun and bulan: periode = f"Bulan {bulan}/{tahun}"
     elif tahun:         periode = f"Tahun {tahun}"
@@ -164,27 +162,24 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
         ws.cell(row=rownum, column=6 + len(pembeli), value=r["__batang__"])
         ws.cell(row=rownum, column=7 + len(pembeli), value=r["__skshhk__"])
 
-        is_band = (ri % 2 == 1)
         for ci in range(1, len(headers) + 1):
             c = ws.cell(row=rownum, column=ci)
             c.border = bd
             c.font = Font(name="DIN Light", size=10)
-            if is_band and ci != 5 + len(pembeli):
-                c.fill = band_light
             if ci == 1:
-                c.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
+                c.font = Font(name="DIN Light", size=10)
                 c.alignment = Alignment(horizontal="center")
             elif ci == 2:
                 c.alignment = Alignment(horizontal="center")
-                c.font = Font(name="DIN Light", color="64748B", italic=True, size=10)
+                c.font = Font(name="DIN Light", size=10)
             elif ci in (3, 4):
                 c.alignment = Alignment(horizontal="center")
-                c.font = Font(name="DIN Light", size=10, color="64748B")
+                c.font = Font(name="DIN Light", size=10)
             elif 5 <= ci <= 4 + len(pembeli):
                 c.number_format = '#,##0.00;-#,##0.00;"-"'
                 c.alignment = Alignment(horizontal="right")
             elif ci == 5 + len(pembeli):
-                c.number_format = "#,##0.00"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="1E40AF", size=10)
+                c.number_format = "#,##0.00"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, size=10)
                 c.alignment = Alignment(horizontal="right")
             else:
                 c.number_format = "#,##0"
@@ -197,8 +192,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
         if e > s:
             ws.merge_cells(start_row=s, start_column=2, end_row=e, end_column=2)
         cm = ws.cell(row=s, column=2, value=lbl)
-        cm.fill = month_band
-        cm.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
+        cm.font = Font(name="DIN Light", size=10)
         cm.alignment = center
         cm.border = bd
 
@@ -217,7 +211,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
             cell.number_format = "#,##0.00"
-            cell.font = Font(name="DIN Light", bold=True, color="1E40AF", size=10)
+            cell.font = Font(name="DIN Light", bold=True, size=10)
             cell.fill = teal_total
             cell.alignment = Alignment(horizontal="right")
         for off, fmt in enumerate(["#,##0.00", "#,##0", "#,##0"]):

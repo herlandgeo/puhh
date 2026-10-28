@@ -546,7 +546,7 @@ function TrendMingguanCard() {
                 <Bar dataKey="nilai" fill="var(--c-blue2)" radius={[3, 3, 0, 0]} maxBarSize={44}
                   isAnimationActive={false}>
                   <LabelList dataKey="nilai" position="top" fontSize={10} fill="var(--c-text2)"
-                    formatter={(v: unknown) => Number(v) > 0 ? fmt(Number(v)) : ''}/>
+                    formatter={(v: unknown) => Number(v) > 0 ? fmtV(Number(v)) : ''}/>
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
