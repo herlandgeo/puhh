@@ -369,7 +369,7 @@ function AliasManager() {
     try {
       const { data } = await api.get('/template/variables/preview')
       setPreview(data)
-      toast.success(`Preview BA ${data.no_ba} dimuat`)
+      toast.success(`Pratinjau BA ${data.no_ba} dimuat`)
     } catch (e) {
       toast.error('Gagal cek data')
     } finally { setChecking(false) }
@@ -884,7 +884,7 @@ export function TabTemplateFiles() {
         {[
           { label:'Total Template',           val: files.length,                                                       color:'var(--c-accent)' },
           { label:'File Aktif (Editable)',     val: files.filter(f=>f.ada).length,                                      color:'#15803d' },
-          { label:'Perlu Generate Default',   val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'#b45309' },
+          { label:'Perlu Dibuat (Default)',   val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'#b45309' },
           { label:'Pakai Kode Fallback',      val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'#7c3aed' },
         ].map(s => (
           <div key={s.label} className="card p-3 text-center">
@@ -911,11 +911,11 @@ export function TabTemplateFiles() {
             disabled={generating === '__all__'}
             className="btn btn-sm flex items-center gap-1.5 px-3"
             style={{ background:'#b45309', color:'#fff', border:'none', fontSize:12 }}
-            title="Generate template default dari kode untuk semua yang belum ada file-nya">
+            title="Buat template default dari kode untuk semua yang belum ada file-nya">
             {generating === '__all__'
               ? <RefreshCw size={12} className="animate-spin"/>
               : <Wand2 size={12}/>}
-            Generate Default Semua
+            Buat Default Semua
           </button>
         )}
       </div>
@@ -978,7 +978,7 @@ export function TabTemplateFiles() {
                         <div className="flex flex-col gap-1 items-center">
                           <div className="flex items-center gap-1">
                             {f.ada && (
-                              <button onClick={() => handleDownload(f)} title="Download template"
+                              <button onClick={() => handleDownload(f)} title="Unduh template"
                                 className="btn btn-secondary btn-sm px-2">
                                 <Download size={12}/>
                               </button>
@@ -999,7 +999,7 @@ export function TabTemplateFiles() {
                           />
                           <button onClick={() => fileRefs.current[f.key]?.click()}
                             disabled={uploading === f.key}
-                            title={f.ada ? 'Ganti template (upload file baru)' : 'Upload template'}
+                            title={f.ada ? 'Ganti template (upload file baru)' : 'Unggah template'}
                             className="btn btn-primary btn-sm px-2">
                             {uploading === f.key
                               ? <RefreshCw size={12} className="animate-spin"/>
@@ -1014,18 +1014,18 @@ export function TabTemplateFiles() {
                               onClick={() => handleGenerate(f)}
                               disabled={generating === f.key}
                               title={f.ada
-                                ? 'Regenerate: buat ulang template dasar (akan menimpa file lama)'
-                                : 'Generate template dasar dengan placeholder variabel'}
+                                ? 'Buat ulang: buat ulang template dasar (akan menimpa file lama)'
+                                : 'Buat template dasar dengan placeholder variabel'}
                               className="btn btn-sm px-2 flex items-center gap-1"
                               style={{ background:'#b45309', color:'#fff', border:'none', fontSize:11 }}>
                               {generating === f.key
                                 ? <RefreshCw size={11} className="animate-spin"/>
                                 : <Wand2 size={11}/>}
-                              {f.ada ? 'Regenerate' : 'Generate'}
+                              {f.ada ? 'Buat ulang' : 'Buat'}
                             </button>
                             {f.ada && (
                               <button onClick={() => handleDownload(f)}
-                                title="Download template - edit di Word/Excel lalu upload kembali"
+                                title="Unduh template - edit di Word/Excel lalu upload kembali"
                                 className="btn btn-secondary btn-sm px-2 flex items-center gap-1"
                                 style={{ fontSize:11 }}>
                                 <Download size={11}/> DL
@@ -1047,13 +1047,13 @@ export function TabTemplateFiles() {
                               disabled={generating === f.key}
                               title={f.ada
                                 ? 'Buka editor WYSIWYG langsung di browser'
-                                : 'Generate template default lalu buka editor WYSIWYG'}
+                                : 'Buat template default lalu buka editor WYSIWYG'}
                               className="btn btn-sm flex items-center gap-1 flex-1 justify-center"
                               style={{ background:'#4f46e5', color:'#fff', border:'none', fontSize:11 }}>
                               {generating === f.key
                                 ? <RefreshCw size={11} className="animate-spin"/>
                                 : <PenLine size={11}/>}
-                              {f.ada ? 'Edit' : 'Edit (Generate Default)'}
+                              {f.ada ? 'Edit' : 'Edit (Buat Default)'}
                             </button>
                             <input ref={el => { fileRefs.current[f.key] = el }} type="file"
                               accept={`.${f.tipe}`} className="hidden"
@@ -1062,14 +1062,14 @@ export function TabTemplateFiles() {
                             <button onClick={() => fileRefs.current[f.key]?.click()}
                               disabled={uploading === f.key}
                               title={f.ada
-                                ? 'Upload file dari komputer (ganti file yang ada di server)'
-                                : 'Upload file template dari komputer'}
+                                ? 'Unggah file dari komputer (ganti file yang ada di server)'
+                                : 'Unggah file template dari komputer'}
                               className="btn btn-primary btn-sm flex items-center gap-1 flex-1 justify-center"
                               style={{ fontSize:11 }}>
                               {uploading === f.key
                                 ? <RefreshCw size={11} className="animate-spin"/>
                                 : <Upload size={11}/>}
-                              Upload
+                              Unggah
                             </button>
                           </div>
                           <div className="text-xs" style={{ color: f.ada ? '#15803d' : '#b45309', fontSize:10 }}>
@@ -1133,13 +1133,13 @@ export function TabTemplateFiles() {
         <div className="p-2 rounded text-xs" style={{ background:'var(--c-surface2)', color:'var(--c-text2)', border:'1px solid var(--c-border)' }}>
           <div className="font-semibold mb-1" style={{ color:'var(--c-text)' }}>Cara Manual (Lanjutan) - untuk edit di Word/Excel desktop:</div>
           <div className="flex items-center gap-2">
-            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#b45309', fontSize:10 }}>Generate</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#b45309', fontSize:10 }}>Buat</span>
             <span style={{ color:'#94a3b8' }}>→</span>
             <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#0369a1', fontSize:10 }}>DL</span>
             <span style={{ color:'#94a3b8' }}>→</span>
             <span>Edit di Word/Excel desktop</span>
             <span style={{ color:'#94a3b8' }}>→</span>
-            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#15803d', fontSize:10 }}>Upload</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#15803d', fontSize:10 }}>Unggah</span>
           </div>
         </div>
         <div className="mt-2 text-xs p-2 rounded" style={{ background:'#fef3c7', color:'#92400e' }}>
@@ -1152,7 +1152,7 @@ export function TabTemplateFiles() {
         <div className="grid grid-cols-3 gap-3 text-xs" style={{ color:'var(--c-text2)' }}>
           <div>
             <span className="font-semibold" style={{ color:'#15803d' }}>File</span> - File fisik disimpan di server.
-            Klik <b>Edit</b> untuk buka editor browser, atau <b>Upload</b> untuk ganti file. Contoh: template LMKB Excel.
+            Klik <b>Edit</b> untuk buka editor browser, atau <b>Unggah</b> untuk ganti file. Contoh: template LMKB Excel.
           </div>
           <div>
             <span className="font-semibold" style={{ color:'#b45309' }}>Hybrid</span> - Sistem generate template dasar otomatis (sekali klik <b>Edit</b>), lalu dapat diedit di browser atau di Word/Excel desktop. File yang diupload/disimpan menjadi template aktif.

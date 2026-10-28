@@ -188,13 +188,13 @@ export default function AuditLogPage() {
       const a = document.createElement('a'); a.href = url
       a.download = `PUHH_Audit_Log_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click(); URL.revokeObjectURL(url)
-      toast.success('Export berhasil')
+      toast.success('Ekspor berhasil')
     } catch { toast.error('Gagal export') } finally { setExporting(false) }
   }
 
   usePitaHalaman([
     { label: 'Data',
-      utama: { ikon: Download, teks: exporting ? 'Mengekspor…' : 'Export\nExcel', aksi: exportExcel, nonaktif: exporting },
+      utama: { ikon: Download, teks: exporting ? 'Mengekspor…' : 'Ekspor\nExcel', aksi: exportExcel, nonaktif: exporting },
       kecil: [
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => load(page) },
         { ikon: X, teks: 'Bersihkan penyaring', aksi: resetFilter },

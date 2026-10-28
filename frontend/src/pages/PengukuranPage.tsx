@@ -75,7 +75,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
       const { data } = await api.post('/pengukuran/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       setResult({ ok: true, ...data })
     } catch (err) {
-      setResult({ ok: false, msg: err.response?.data?.error || 'Upload gagal', detail: err.response?.data })
+      setResult({ ok: false, msg: err.response?.data?.error || 'Unggah gagal', detail: err.response?.data })
     } finally { setLoading(false) }
   }
 
@@ -96,7 +96,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
         <div className="flex items-center justify-between px-6 py-4"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
-            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Upload Data Pengukuran</h2>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Data Pengukuran</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Format CSV · Auto-detect kelompok jenis & kelompok diameter</p>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
@@ -110,7 +110,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
             style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
             <Download size={20} className="flex-shrink-0"/>
             <div>
-              <div className="font-bold text-sm">Download Template Excel (.xlsx)</div>
+              <div className="font-bold text-sm">Unduh Template Excel (.xlsx)</div>
               <div className="text-xs opacity-75 mt-0.5">
                 13 kolom siap isi · Berwarna · Ada petunjuk · Support upload .xlsx & .csv
               </div>
@@ -231,7 +231,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
           <button onClick={onClose} className="btn btn-secondary">Tutup</button>
           {!result && (
             <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
-              {loading ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</> : <><Upload size={14}/> Upload Sekarang</>}
+              {loading ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</> : <><Upload size={14}/> Unggah Sekarang</>}
             </button>
           )}
           {result?.ok && (
@@ -1334,7 +1334,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
       setUploadResult({ ok: true, ...data })
       load(1)
     } catch (err) {
-      setUploadResult({ ok: false, msg: err.response?.data?.error || 'Upload gagal' })
+      setUploadResult({ ok: false, msg: err.response?.data?.error || 'Unggah gagal' })
     } finally { setUploading(false) }
   }
 
@@ -1378,7 +1378,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
         {canEdit && <>
           <button onClick={doTemplate} className="btn btn-secondary btn-sm"><Download size={13}/> Template</button>
           <button onClick={() => { setShowUpload(true); setUploadResult(null); setUploadFile(null) }}
-            className="btn btn-secondary btn-sm"><Upload size={13}/> Upload</button>
+            className="btn btn-secondary btn-sm"><Upload size={13}/> Unggah</button>
           <button onClick={() => setForm({ ...emptyForm })} className="btn btn-primary btn-sm">
             <Plus size={13}/> Tambah
           </button>
@@ -1393,7 +1393,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
             style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
             <div className="flex items-center justify-between px-6 py-4"
               style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
-              <div className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Upload Stapel Meter</div>
+              <div className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Stapel Meter</div>
               <button onClick={() => setShowUpload(false)} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
             </div>
             <div className="p-6 space-y-4">
@@ -1402,7 +1402,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
                 style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
                 <Download size={20} className="flex-shrink-0"/>
                 <div>
-                  <div className="font-bold text-sm">Download Template Excel (.xlsx)</div>
+                  <div className="font-bold text-sm">Unduh Template Excel (.xlsx)</div>
                   <div className="text-xs opacity-75">Tanggal · Jenis · P×L×T · Konversi</div>
                 </div>
               </button>
@@ -1435,7 +1435,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
               <button onClick={() => setShowUpload(false)} className="btn btn-secondary">Tutup</button>
               {!uploadResult && (
                 <button onClick={doUpload} disabled={!uploadFile || uploading} className="btn btn-primary">
-                  {uploading ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</> : <><Upload size={14}/> Upload</>}
+                  {uploading ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</> : <><Upload size={14}/> Unggah</>}
                 </button>
               )}
             </div>
@@ -1551,7 +1551,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
                 <tr><td colSpan={canEdit ? 10 : 9} className="text-center py-12">
                   <Layers size={32} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
                   <div className="text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data Stapel Meter</div>
-                  {canEdit && <div className="text-xs mt-1" style={{ color:'var(--c-text3)' }}>Klik "Tambah" atau "Upload" untuk memulai</div>}
+                  {canEdit && <div className="text-xs mt-1" style={{ color:'var(--c-text3)' }}>Klik "Tambah" atau "Unggah" untuk memulai</div>}
                 </td></tr>
               ) : rows.map(r => (
                 <tr key={r.id}>
@@ -1805,7 +1805,7 @@ export default function PengukuranPage() {
   const kolom: (Kolom<Pengukuran> | false)[] = [
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
-    { kunci: 'tanggal_pengukuran', label: 'Tgl Ukur', lebar: 90 },
+    { kunci: 'tanggal_pengukuran', label: 'Tanggal Ukur', lebar: 110 },
     { kunci: 'kode_blok', label: 'Blok RKT', lebar: 150 },
     { kunci: 'petak', label: 'Petak', lebar: 70 },
     { kunci: 'kode_tpn', label: 'TPn', lebar: 75,

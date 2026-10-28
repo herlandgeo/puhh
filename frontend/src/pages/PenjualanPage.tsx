@@ -333,7 +333,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
               <div className="card overflow-hidden">
                 <table className="tbl">
                   <thead>
-                    <tr><th>#</th><th>ID Batang</th><th>Jenis</th><th className="num">Volume M3</th><th>Blok</th></tr>
+                    <tr><th>#</th><th>ID Batang</th><th>Jenis</th><th className="num">Volume (m³)</th><th>Blok</th></tr>
                   </thead>
                   <tbody>
                     {data.batang?.map((b: Rec,i: number)=>(
@@ -363,7 +363,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
               </button>
               <button onClick={()=>window.open(`/api/laporan/rekap-skshhk/${encodeURIComponent(no_skshhk)}/download`,'_blank')}
                 className="btn btn-primary btn-sm">
-                <Download size={13}/> Download .docx
+                <Download size={13}/> Unduh .docx
               </button>
             </div>
           )}
@@ -784,7 +784,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
       })
       setResult(data)
     } catch (e) {
-      setResult({ ok:false, msg: e.response?.data?.error||'Upload gagal', error_detail:[] })
+      setResult({ ok:false, msg: e.response?.data?.error||'Unggah gagal', error_detail:[] })
     } finally { setLoading(false) }
   }
 
@@ -796,7 +796,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
         <div className="flex items-center justify-between px-6 py-4"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
-            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Upload Excel Penjualan</h2>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel Penjualan</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch input penjualan dari file Excel</p>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
@@ -807,7 +807,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
             style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
             <Download size={20} className="flex-shrink-0"/>
             <div>
-              <div className="font-bold text-sm">Download Template Excel Penjualan (.xlsx)</div>
+              <div className="font-bold text-sm">Unduh Template Excel Penjualan (.xlsx)</div>
               <div className="text-xs opacity-75 mt-0.5">7 kolom: ID Batang · No.SKSHHK · No.DKB · Tanggal · Pembeli · Tujuan · No.PO</div>
             </div>
           </button>
@@ -842,7 +842,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color:result.ok?'var(--c-success)':'var(--c-danger)' }}>
-                  {result.ok ? `Upload berhasil! ${result.inserted} batang dijual` : result.msg||'Upload gagal'}
+                  {result.ok ? `Unggah berhasil! ${result.inserted} batang dijual` : result.msg||'Unggah gagal'}
                 </span>
               </div>
               {result.ok && (
@@ -884,14 +884,14 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
         <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
           {result ? (
             <>
-              <button onClick={()=>{ setResult(null); setFile(null) }} className="btn btn-secondary">Upload Lagi</button>
+              <button onClick={()=>{ setResult(null); setFile(null) }} className="btn btn-secondary">Unggah Lagi</button>
               <button onClick={()=>{ onSaved(`${result.inserted||0} batang berhasil dijual${result.skipped>0?' ('+result.skipped+' dilewati)':''}`); onClose() }} className="btn btn-primary">Selesai</button>
             </>
           ) : (
             <>
               <button onClick={onClose} className="btn btn-secondary">Tutup</button>
               <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
-                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Upload Sekarang</>}
+                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah Sekarang</>}
               </button>
             </>
           )}
@@ -1867,7 +1867,7 @@ export default function PenjualanPage() {
           value={filter.tujuan} onChange={e => setFilter(f => ({ ...f, tujuan: e.target.value }))} />
         <datalist id="daftar-tujuan-skshhk">
           {(stats?.per_tujuan || []).map((t: Rec) => (
-            <option key={t.tujuan} value={t.tujuan}>{`${t.batang} btg · ${t.volume} m³`}</option>
+            <option key={t.tujuan} value={t.tujuan}>{`${t.batang} batang · ${t.volume} m³`}</option>
           ))}
         </datalist>
         <button className="btn btn-secondary btn-sm"
@@ -1901,7 +1901,7 @@ export default function PenjualanPage() {
     hasRole('operator') && { label: 'Tambah',
       utama: { ikon: Plus, teks: 'Input\nSKSHHK', aksi: () => setModal('tambah') },
       kecil: [
-        { ikon: Upload, teks: 'Upload Excel', aksi: () => setModal('upload') },
+        { ikon: Upload, teks: 'Unggah Excel', aksi: () => setModal('upload') },
       ] },
     { label: 'Cetak & Ekspor',
       render: (

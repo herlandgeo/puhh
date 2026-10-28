@@ -82,7 +82,7 @@ function TombolAlat({ ikon: Ikon, judul, aksi, aktif, nonaktif, teks }: {
 export default function TabelAtribut<R extends object = Baris, K extends Kunci = Kunci>({
   judul = 'Tabel atribut', kolom: kolomMasuk, baris = [], kunciBaris = 'id' as Extract<keyof R, string>,
   terpilih: terpilihLuar, onPilih, onKlikGanda,
-  memuat = false, kosong = 'Tidak ada data', tinggi = 'calc(100vh - 300px)',
+  memuat = false, kosong = 'Belum ada data', tinggi = 'calc(100vh - 300px)',
   alatTambahan = null, kaki = null, keteranganKaki = null,
   gayaBaris = null, nomorAwal = 0, className = '', chip = null, bersihkan = null,
 }: {

@@ -132,7 +132,7 @@ export function TabRencanaOp() {
           <label className="btn btn-secondary btn-sm" style={{ cursor: unggah ? 'wait' : 'pointer' }}
             title="Unggah Excel; baris dengan Tahun + Blok + Petak yang sama akan diperbarui">
             {unggah ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
-            {unggah ? 'Mengunggah…' : 'Upload'}
+            {unggah ? 'Mengunggah…' : 'Unggah'}
             <input type="file" accept=".xlsx" hidden disabled={unggah} onChange={pilihBerkas} />
           </label>
         )}

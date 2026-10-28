@@ -75,7 +75,7 @@ export function TabTPn() {
             <Download size={13}/> Template
           </button>
           <label className="btn btn-secondary btn-sm cursor-pointer mb-0">
-            <Upload size={13}/> Upload Excel
+            <Upload size={13}/> Unggah Excel
             <input type="file" accept=".xlsx" className="hidden"
               onChange={e => { unggah(e.target.files?.[0]); e.target.value = '' }}/>
           </label>

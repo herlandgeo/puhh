@@ -171,7 +171,7 @@ export default function QueryEditorPage() {
       }
       toast.success('File berhasil didownload')
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Export gagal')
+      toast.error(err.response?.data?.error || 'Ekspor gagal')
     } finally { setExporting(false) }
   }
 

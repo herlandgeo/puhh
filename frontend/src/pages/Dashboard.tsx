@@ -179,7 +179,7 @@ export default function Dashboard() {
             sub: `${fmt(p.bulan_batang)} batang · ${p.bulan_skshhk || 0} SKSHHK`, aksi: () => nav('/penjualan') },
           { label: filterActive ? 'Penjualan (periode)' : 'Penjualan Keseluruhan',
             ikon: Activity, warna: C.violet, nilai: `${fmtV(p.total_volume)} m³`,
-            sub: `${fmt(p.total_batang)} btg · ${p.total_skshhk || 0} SKSHHK · ${p.tahun_pembeli || 0} pembeli` },
+            sub: `${fmt(p.total_batang)} batang · ${p.total_skshhk || 0} SKSHHK · ${p.tahun_pembeli || 0} pembeli` },
           { label: filterActive ? 'Bucking (periode)' : 'Stok Bucking', ikon: Scissors, warna: C.slate,
             nilai: `${fmtV(k.bck_unsold_volume)} m³`, sub: `${fmt(k.bck_unsold_batang)} batang`, aksi: () => nav('/bucking') },
         ]} />

@@ -30,11 +30,11 @@ export default function ScanPage() {
       render: (
         <div style={{ display: 'flex', gap: 2 }}>
           <TombolBesar ikon={Send} teks={'Proses\nscan'} aktif={tab === 'scan'} aksi={() => setTab('scan')} />
-          <TombolBesar ikon={QrCode} teks={'Generate\nQR'} aktif={tab === 'qr'} aksi={() => setTab('qr')} />
+          <TombolBesar ikon={QrCode} teks={'Buat\nQR'} aktif={tab === 'qr'} aksi={() => setTab('qr')} />
         </div>
       ) },
   ], [tab])
-  useStatusHalaman(tab === 'scan' ? 'Perpindahan TPK lewat scan' : 'Generate QR batang', [tab])
+  useStatusHalaman(tab === 'scan' ? 'Perpindahan TPK lewat scan' : 'Buat QR batang', [tab])
 
   return (
     <div className="page-enter space-y-3">
@@ -266,7 +266,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
         {validCount > 0 && (
           <div className="flex flex-wrap gap-2">
             <button onClick={onDownloadSemua} className="btn btn-secondary btn-sm">
-              <DownloadCloud size={13}/> Download Semua
+              <DownloadCloud size={13}/> Unduh Semua
             </button>
             {onSimpanPending && (
               <button onClick={onSimpanPending} disabled={saving} className="btn btn-secondary btn-sm"
@@ -580,7 +580,7 @@ function TabGenerateQR() {
       <div className="card p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="font-display font-bold text-sm uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
-            Generate QR Code - Massal
+            Buat QR Code - Massal
           </div>
           {uniqueIds.length > 0 && (
             <span className="text-xs px-2.5 py-1 rounded-full font-bold"
@@ -636,7 +636,7 @@ function TabGenerateQR() {
         <button onClick={downloadBarcode} disabled={dlBc||!uniqueIds.length}
           className="btn btn-secondary btn-sm w-full">
           {dlBc ? <><RefreshCw size={13} className="animate-spin"/> Menyiapkan…</>
-                : <><FileSpreadsheet size={13}/> Download Barcode (Excel: ID Batang + ID Barcode)</>}
+                : <><FileSpreadsheet size={13}/> Unduh Barcode (Excel: ID Batang + ID Barcode)</>}
         </button>
         {error && (
           <div className="text-sm px-3 py-2 rounded-xl flex items-center gap-2"
@@ -654,7 +654,7 @@ function TabGenerateQR() {
           <button onClick={handleGenerate} disabled={loading||!uniqueIds.length} className="btn btn-primary flex-1">
             {loading
               ? <><RefreshCw size={14} className="animate-spin"/> Memuat…</>
-              : <><Layers size={14}/> Generate {uniqueIds.length>0?`${uniqueIds.length} QR`:'QR'}</>}
+              : <><Layers size={14}/> Buat {uniqueIds.length>0?`${uniqueIds.length} QR`:'QR'}</>}
           </button>
           {results.length > 0 && (
             <button onClick={()=>{setResults([]);setRawInput('');setSavedMsg('')}} className="btn btn-secondary px-3">
@@ -689,7 +689,7 @@ function TabGenerateQR() {
       {results.length===0 && !loading && (
         <div className="card p-8 text-center" style={{color:'var(--c-text3)'}}>
           <QrCode size={40} className="mx-auto mb-2 opacity-20"/>
-          <div className="text-sm">Masukkan ID Kayu di atas lalu klik Generate</div>
+          <div className="text-sm">Masukkan ID Kayu di atas lalu klik Buat</div>
         </div>
       )}
     </div>

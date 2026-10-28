@@ -38,7 +38,7 @@ const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; oper
       { label: 'Lihat Dashboard & Stok',      viewer:true,  operator:true,  admin:true,  superadmin:true  },
       { label: 'Lihat Data LHC / LHP / BCK',  viewer:true,  operator:true,  admin:true,  superadmin:true  },
       { label: 'Lihat Data Penjualan',         viewer:true,  operator:true,  admin:true,  superadmin:true  },
-      { label: 'Input LHC (Upload / Manual)',  viewer:false, operator:true,  admin:true,  superadmin:true  },
+      { label: 'Input LHC (Unggah / Manual)',  viewer:false, operator:true,  admin:true,  superadmin:true  },
       { label: 'Input LHP & Bucking',          viewer:false, operator:true,  admin:true,  superadmin:true  },
       { label: 'Input Penjualan',              viewer:false, operator:true,  admin:true,  superadmin:true  },
     ]
@@ -53,8 +53,8 @@ const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; oper
   },
   { group: 'Laporan & Master',
     rows: [
-      { label: 'Generate LMKB / BAP / SIPASHUT', viewer:false, operator:true, admin:true, superadmin:true },
-      { label: 'Download PSDH / DR',           viewer:false, operator:true,  admin:true,  superadmin:true  },
+      { label: 'Buat LMKB / BAP / SIPASHUT', viewer:false, operator:true, admin:true, superadmin:true },
+      { label: 'Unduh PSDH / DR',           viewer:false, operator:true,  admin:true,  superadmin:true  },
       { label: 'Kirim Email Laporan',          viewer:false, operator:true,  admin:true,  superadmin:true  },
       { label: 'Master Data (Jenis, Blok…)',   viewer:false, operator:false, admin:true,  superadmin:true  },
       { label: 'Master Customer',              viewer:false, operator:false, admin:true,  superadmin:true  },
@@ -63,7 +63,7 @@ const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; oper
   { group: 'Administrasi',
     rows: [
       { label: 'Lihat Audit Log',              viewer:false, operator:false, admin:true,  superadmin:true  },
-      { label: 'Export Audit Log',             viewer:false, operator:false, admin:true,  superadmin:true  },
+      { label: 'Ekspor Audit Log',             viewer:false, operator:false, admin:true,  superadmin:true  },
       { label: 'Lihat Daftar User',            viewer:false, operator:false, admin:true,  superadmin:true  },
       { label: 'Tambah / Edit User',           viewer:false, operator:false, admin:false, superadmin:true  },
       { label: 'Reset Password User',          viewer:false, operator:false, admin:false, superadmin:true  },

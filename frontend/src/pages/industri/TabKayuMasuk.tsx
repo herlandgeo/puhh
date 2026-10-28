@@ -77,7 +77,7 @@ export default function TabKayuMasuk() {
     { kunci: 'tanggal_skshhk', label: 'Tanggal', lebar: 95, format: v => v ? fmtTgl(v) : '' },
     { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
     { kunci: 'volume', label: 'Volume (m³)', lebar: 105, num: true, nilai: r => Number(r.volume) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
-    { kunci: 'per_tpk', label: 'Lokasi TPK', lebar: 230, nilai: r => Object.entries(r.per_tpk || {}).map(([k, n]) => `${namaTpk(daftar, k)} · ${n} btg`).join('; ') },
+    { kunci: 'per_tpk', label: 'Lokasi TPK', lebar: 230, nilai: r => Object.entries(r.per_tpk || {}).map(([k, n]) => `${namaTpk(daftar, k)} · ${n} batang`).join('; ') },
     { kunci: 'dok', label: 'Dokumen', lebar: 120, urut: false, salin: false, nilai: () => '',
       render: r => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>

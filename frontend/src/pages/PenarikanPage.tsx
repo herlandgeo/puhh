@@ -179,11 +179,11 @@ export default function PenarikanPage() {
       utama: canEdit && { ikon: Plus, teks: 'Tambah\npenarikan', aksi: () => { setEditRec(null); setShowForm(true) } },
       kecil: [
         { ikon: Download, teks: 'Template Excel', aksi: unduhTemplate },
-        canEdit && { ikon: Upload, teks: unggah ? 'Mengunggah…' : 'Upload Excel', aksi: () => inputBerkas.current?.click(), nonaktif: unggah },
+        canEdit && { ikon: Upload, teks: unggah ? 'Mengunggah…' : 'Unggah Excel', aksi: () => inputBerkas.current?.click(), nonaktif: unggah },
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: load },
       ] },
     tab === 'data' && { label: 'Dokumen',
-      utama: { ikon: FileSpreadsheet, teks: 'Generate\nBAP', aksi: handleDownloadBAP } },
+      utama: { ikon: FileSpreadsheet, teks: 'Buat\nBAP', aksi: handleDownloadBAP } },
   ], [tab, canEdit, unggah, load, blok, petak, tglDari, tglKe, bulan, tahun])
 
   usePanelSamping(tab === 'data' ? (
@@ -226,9 +226,9 @@ export default function PenarikanPage() {
   const kolom: (Kolom<PenarikanRow> | false)[] = [
     { kunci: 'id_petak', label: 'Petak', lebar: 75 },
     { kunci: 'blok', label: 'Blok RKT', lebar: 170, nilai: (r: any) => r.nama_blok || r.kode_blok },
-    { kunci: 'tanggal_tebang', label: 'Tgl. Tebang', lebar: 95, format: (v: any) => v ? fmtTgl2(v) : '' },
+    { kunci: 'tanggal_tebang', label: 'Tanggal Tebang', lebar: 120, format: (v: any) => v ? fmtTgl2(v) : '' },
     { kunci: 'jumlah_tebangan', label: 'Tebangan', lebar: 80, num: true, nilai: (r: any) => r.jumlah_tebangan ?? null, jumlah: true, format: (v: any) => v == null ? '' : fmtInt(v) },
-    { kunci: 'tanggal', label: 'Tgl. Penarikan', lebar: 105, format: (v: any) => fmtTgl2(v) },
+    { kunci: 'tanggal', label: 'Tanggal Penarikan', lebar: 135, format: (v: any) => fmtTgl2(v) },
     { kunci: 'jumlah_pohon', label: 'Penarikan', lebar: 85, num: true, nilai: (r: any) => r.jumlah_pohon ?? null, jumlah: true, format: (v: any) => v == null ? '' : fmtInt(v) },
     { kunci: 'luas_ha', label: 'Luas (ha)', lebar: 75, num: true, format: (v: any) => v ? fmtN2(v) : '' },
     { kunci: 'no_bap', label: 'No. BAP', lebar: 130 },
@@ -844,7 +844,7 @@ function PanelTidakDiukur({ canEdit, confirm }: { canEdit?: boolean; confirm: an
               style={{ cursor: unggah ? 'wait' : 'pointer' }}
               title="Unggah Excel; baris dengan Tanggal + Petak + Jenis yang sama akan diperbarui">
               {unggah ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
-              {unggah ? 'Mengunggah…' : 'Upload'}
+              {unggah ? 'Mengunggah…' : 'Unggah'}
               <input type="file" accept=".xlsx" hidden disabled={unggah} onChange={pilihBerkas} />
             </label>
           )}
@@ -1378,7 +1378,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
         <button className="btn btn-secondary btn-sm" onClick={unduhBelumKlaim}
           disabled={dlBelum}
           title="Unduh daftar batang yang belum diklaim, satu baris per batang">
-          <FileSpreadsheet size={13} /> {dlBelum ? 'Menyiapkan…' : 'Export Belum Klaim'}
+          <FileSpreadsheet size={13} /> {dlBelum ? 'Menyiapkan…' : 'Ekspor Belum Klaim'}
         </button>
         <TombolPratinjau
           target={() => `/api/penarikan/rekap-pengukuran/download?${new URLSearchParams(
@@ -1511,7 +1511,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
             </div>
             <div className="flex flex-col justify-start">
               <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
-                {resolving ? <RefreshCw size={13} className="animate-spin" /> : <><Sparkles size={13} /> Generate</>}
+                {resolving ? <RefreshCw size={13} className="animate-spin" /> : <><Sparkles size={13} /> Buat</>}
               </button>
               {hasil && (
                 <div className="text-xs mt-2 text-[var(--c-text2)]">
@@ -1584,7 +1584,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
             { label: 'Blok', nilai: fBlok, hapus: () => setFBlok('') },
             { label: 'Petak', nilai: fPetak, hapus: () => setFPetak('') },
             { label: 'Diameter', nilai: fDiam, hapus: () => setFDiam('') },
-            { label: 'Tgl klaim', nilai: (fDari || fKe) && `${fDari || '…'} s/d ${fKe || '…'}`, hapus: () => { setFDari(''); setFKe('') } },
+            { label: 'Tanggal klaim', nilai: (fDari || fKe) && `${fDari || '…'} s/d ${fKe || '…'}`, hapus: () => { setFDari(''); setFKe('') } },
             { label: 'Cari', nilai: fq, hapus: () => setFq('') },
           ]} />
           <div className="flex flex-wrap items-end gap-3 bf-isi">
@@ -1599,7 +1599,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
             <PilihPetak nilai={fPetak} onChange={setFPetak} blok={fBlok} lebar={170} />
             <PilihKelasDiameter nilai={fDiam} onChange={setFDiam} lebar={160} />
             <div>
-              <label className="text-xs text-[var(--c-text2)] block mb-1">Tgl Klaim Dari</label>
+              <label className="text-xs text-[var(--c-text2)] block mb-1">Tanggal Klaim Dari</label>
               <input type="date" className="input text-sm" style={{ width:150 }}
                 value={fDari} onChange={e => setFDari(e.target.value)} />
             </div>
@@ -1629,7 +1629,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
           <table className="tbl">
             <thead><tr>
               <th>ID Batang</th><th>ID Barcode</th><th>No. Pohon</th><th>Jenis</th><th>Blok/Petak</th>
-              <th>Kontraktor</th><th className="num">Vol (m³)</th><th>Tgl Klaim</th><th>Keterangan</th>
+              <th>Kontraktor</th><th className="num">Vol (m³)</th><th>Tanggal Klaim</th><th>Keterangan</th>
               {canEdit && <th></th>}
             </tr></thead>
             <tbody>

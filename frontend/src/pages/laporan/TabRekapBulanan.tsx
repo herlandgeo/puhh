@@ -77,7 +77,7 @@ export function TabRekapBulanan() {
             </select>
           </div>
           <button className="btn btn-secondary btn-sm" onClick={preview} disabled={prevLoad}>
-            {prevLoad ? <><Spinner size={14}/> Memuat…</> : <><Eye size={13}/> Preview</>}
+            {prevLoad ? <><Spinner size={14}/> Memuat…</> : <><Eye size={13}/> Pratinjau</>}
           </button>
           <TombolPratinjau target={urlUnduh} kelas="self-end"
             judul="Pratinjau & cetak Excel 11 sheet (tab baru)"/>
@@ -87,7 +87,7 @@ export function TabRekapBulanan() {
       </div>
 
       {prev && (
-        <Modal open title={`Preview Rekap ${BULAN_NM[prev.bulan]} ${prev.tahun}`} onClose={() => setPrev(null)} width="max-w-5xl">
+        <Modal open title={`Pratinjau Rekap ${BULAN_NM[prev.bulan]} ${prev.tahun}`} onClose={() => setPrev(null)} width="max-w-5xl">
           <div className="flex gap-1 flex-wrap mb-3">
             {prev.sheets.map((s: Rec, i: number) => (
               <button key={i} onClick={() => setPrevSheet(i)}
@@ -143,7 +143,7 @@ export function TabRekapBulanan() {
             })()}
           </div>
           <div className="text-[11px] mt-2" style={{ color: 'var(--c-text3)' }}>
-            Preview data — subtotal/total sudah dihitung. Baris tanda tangan & format persis di file Excel.
+            Pratinjau data — subtotal/total sudah dihitung. Baris tanda tangan & format persis di file Excel.
           </div>
         </Modal>
       )}

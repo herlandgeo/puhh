@@ -200,7 +200,7 @@ export default function PengaturanPage() {
           >
             {backupLoading
               ? <><Spinner size={13}/> Membuat backup…</>
-              : <><Download size={13}/> Download Backup</>}
+              : <><Download size={13}/> Unduh Backup</>}
           </button>
         ) : (
           <div className="flex items-center gap-2 text-xs text-[var(--c-text3)]">

@@ -181,7 +181,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
 
   const save = async () => {
     if (!tanggal) return toast.error('Tanggal wajib diisi')
-    if (!bahanList.length) return toast.error('Generate bahan baku (ID batang) dulu')
+    if (!bahanList.length) return toast.error('Proses bahan baku (ID batang) dulu')
     if (totalOlahan <= 0) return toast.error('Isi minimal 1 set ukuran hasil')
     setSaving(true)
     try {
@@ -248,7 +248,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
           </div>
           <div className="flex flex-col justify-start">
             <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
-              {resolving ? <RefreshCw size={13} className="animate-spin" /> : <><Sparkles size={13} /> Generate</>}
+              {resolving ? <RefreshCw size={13} className="animate-spin" /> : <><Sparkles size={13} /> Proses</>}
             </button>
             {groups && (
               <div className="text-xs mt-2" style={{ color: 'var(--c-text2)' }}>
@@ -299,7 +299,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
               style={{ cursor: bacaFile ? 'wait' : 'pointer' }}
               title="Unggah Excel; isinya mengisi daftar set ukuran di bawah untuk diperiksa dulu">
               {bacaFile ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
-              {bacaFile ? 'Membaca…' : 'Upload'}
+              {bacaFile ? 'Membaca…' : 'Unggah'}
               <input type="file" accept=".xlsx" hidden disabled={bacaFile} onChange={pilihBerkasHasil} />
             </label>
             <button className="btn btn-secondary btn-sm" onClick={addH}><Plus size={13} /> Tambah Ukuran</button>

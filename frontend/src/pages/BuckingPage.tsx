@@ -305,7 +305,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
       setResult(data)
       if ((data.inserted||0) > 0) setTimeout(onSuccess, 1500)
     } catch (e) {
-      setResult({ ok:false, msg: e.response?.data?.error||'Upload gagal', error_detail:[] })
+      setResult({ ok:false, msg: e.response?.data?.error||'Unggah gagal', error_detail:[] })
     } finally { setLoading(false) }
   }
 
@@ -317,7 +317,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
         <div className="flex items-center justify-between px-6 py-4"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
-            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Upload Excel Bucking</h2>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel Bucking</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch bucking dari file Excel</p>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
@@ -329,7 +329,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
             style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
             <Download size={20} className="flex-shrink-0"/>
             <div>
-              <div className="font-bold text-sm">Download Template Excel Bucking (.xlsx)</div>
+              <div className="font-bold text-sm">Unduh Template Excel Bucking (.xlsx)</div>
               <div className="text-xs opacity-75 mt-0.5">7 kolom: No.Batang Induk · Panjang · D.Pangkal · D.Ujung · D.Rata · Volume · Keterangan</div>
             </div>
           </button>
@@ -375,7 +375,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color: result.ok?'var(--c-success)':'var(--c-danger)' }}>
-                  {result.ok ? `Upload berhasil! ${result.inserted} potongan disimpan` : result.msg || 'Upload gagal'}
+                  {result.ok ? `Unggah berhasil! ${result.inserted} potongan disimpan` : result.msg || 'Unggah gagal'}
                 </span>
               </div>
               {result.ok && (
@@ -406,7 +406,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
           <button onClick={onClose} className="btn btn-secondary">Tutup</button>
           {!result && (
             <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
-              {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Upload Sekarang</>}
+              {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah Sekarang</>}
             </button>
           )}
           {result?.ok && (
@@ -590,7 +590,7 @@ function RekapBucking() {
           <table className="tbl">
             <thead><tr>
               <th>ID Batang</th><th>Jenis</th><th>Blok</th><th>Kel. Diam</th>
-              <th>Tgl Bucking</th>
+              <th>Tanggal Bucking</th>
               <th className="num">Jml Pot.</th>
               <th className="num">Vol. Induk</th>
               <th className="num">Vol. Potongan</th>
@@ -729,7 +729,7 @@ export default function BuckingPage({ embedded = false }) {
       ] },
     hasRole('operator') && { label: 'Tambah',
       utama: { ikon: Plus, teks: 'Input\nBucking', aksi: () => setShowManual(true) },
-      kecil: [{ ikon: Upload, teks: 'Upload Excel', aksi: () => setShowUpload(true) }] },
+      kecil: [{ ikon: Upload, teks: 'Unggah Excel', aksi: () => setShowUpload(true) }] },
     { label: 'Cetak & Ekspor',
       render: <TombolPratinjau target={() => `/api/bucking/export?${qsFilter(filter)}`}/> },
   ], [embedded, tab, filter])
@@ -781,7 +781,7 @@ export default function BuckingPage({ embedded = false }) {
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
     { kunci: 'petak', label: 'Petak', lebar: 65 },
-    { kunci: 'tanggal_bucking', label: 'Tgl Bucking', lebar: 95 },
+    { kunci: 'tanggal_bucking', label: 'Tanggal Bucking', lebar: 120 },
     { kunci: 'no_urut_potongan', label: 'Urut', lebar: 50, num: true },
     { kunci: 'panjang_m', label: 'Panjang (m)', lebar: 85, num: true, format: fmtD },
     { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 75, num: true, format: fmtD },
@@ -823,12 +823,12 @@ export default function BuckingPage({ embedded = false }) {
           </div>
           <div className="flex gap-2 flex-wrap">
             <button onClick={onRefresh} className="btn btn-secondary btn-sm">
-              <RefreshCw size={13}/> Refresh
+              <RefreshCw size={13}/> Muat ulang
             </button>
             {hasRole('operator') && (
               <>
                 <button onClick={() => setShowUpload(true)} className="btn btn-secondary btn-sm">
-                  <Upload size={13}/> Upload Excel
+                  <Upload size={13}/> Unggah Excel
                 </button>
                 <button onClick={() => setShowManual(true)} className="btn btn-primary btn-sm">
                   <Scissors size={13}/> Input Bucking

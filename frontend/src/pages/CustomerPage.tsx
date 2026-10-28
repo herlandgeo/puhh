@@ -433,11 +433,11 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">Tgl Mulai</label>
+          <label className="label">Tanggal Mulai</label>
           <input className="input" type="date" value={form.tgl_mulai||''} onChange={e=>set('tgl_mulai',e.target.value)}/>
         </div>
         <div>
-          <label className="label">Tgl Berakhir</label>
+          <label className="label">Tanggal Berakhir</label>
           <input className="input" type="date" value={form.tgl_berakhir||''} onChange={e=>set('tgl_berakhir',e.target.value)}/>
         </div>
       </div>

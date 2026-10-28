@@ -338,7 +338,7 @@ function RealisasiPerPetak() {
             <tbody>
               {sec.rows.length===0 ? (
                 <tr><td colSpan={NKOL} className="text-center py-6"
-                  style={{color:'var(--c-text3)'}}>Tidak ada data</td></tr>
+                  style={{color:'var(--c-text3)'}}>Belum ada data</td></tr>
               ) : sec.rows.map((p: Rec,i: number)=>(
                 <tr key={i}>
                   <td className="text-xs" style={{ position:'sticky', left:0, zIndex:1,
@@ -650,7 +650,7 @@ function SipashutPelaporan() {
             </div>
             <div className="flex flex-col justify-start">
               <button className="btn btn-secondary btn-sm" onClick={generate} disabled={resolving}>
-                {resolving ? <RefreshCw size={13} className="animate-spin" /> : <>Generate</>}
+                {resolving ? <RefreshCw size={13} className="animate-spin" /> : <>Proses</>}
               </button>
               {hasil && <div className="text-xs mt-2 text-[var(--c-text2)]">{hasil.length} baris · <b className="text-amber-600">{belum.length} belum</b></div>}
             </div>
@@ -757,7 +757,7 @@ function SipashutPelaporan() {
         </div>
         <div className="overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th><th className="num">Vol (m³)</th><th>Tgl Lapor</th><th>Ket.</th>{canEdit && <th></th>}</tr></thead>
+            <thead><tr><th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th><th className="num">Vol (m³)</th><th>Tanggal Lapor</th><th>Ket.</th>{canEdit && <th></th>}</tr></thead>
             <tbody>
               {list.length === 0 ? (
                 <tr><td colSpan={canEdit?8:7} className="text-center py-8 text-[var(--c-text2)]">Belum ada batang dilaporkan.</td></tr>

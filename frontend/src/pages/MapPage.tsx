@@ -367,11 +367,11 @@ export default function MapPage() {
     { kunci: 'blok',  label: 'Blok', lebar: 170 },
     geo?.luas_key && { kunci: 'luas', label: 'Luas', lebar: 80, num: true },
     { kunci: 'ukur_vol', label: 'Ukur (m³)', lebar: 100, num: true, format: fmtVol, jumlah: true, labelJumlah: 'Ukur' },
-    { kunci: 'ukur_btg', label: 'Ukur (btg)', lebar: 85, num: true, format: fmtInt },
+    { kunci: 'ukur_btg', label: 'Ukur (batang)', lebar: 85, num: true, format: fmtInt },
     { kunci: 'lhp_vol',  label: 'LHP (m³)', lebar: 100, num: true, format: fmtVol, jumlah: true, labelJumlah: 'LHP' },
-    { kunci: 'lhp_btg',  label: 'LHP (btg)', lebar: 85, num: true, format: fmtInt },
+    { kunci: 'lhp_btg',  label: 'LHP (batang)', lebar: 85, num: true, format: fmtInt },
     { kunci: 'jual_vol', label: 'Jual (m³)', lebar: 100, num: true, format: fmtVol, jumlah: true, labelJumlah: 'Jual' },
-    { kunci: 'jual_btg', label: 'Jual (btg)', lebar: 85, num: true, format: fmtInt },
+    { kunci: 'jual_btg', label: 'Jual (batang)', lebar: 85, num: true, format: fmtInt },
   ].filter(Boolean), [geo])
 
   return (
@@ -415,7 +415,7 @@ export default function MapPage() {
               <Upload size={34} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
               <div className="font-bold text-sm mb-1" style={{ color: 'var(--c-text)' }}>Batas petak belum diupload</div>
               <p className="text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
-                Upload file <b>GeoJSON</b> batas petak di Master Data untuk menampilkan peta monitoring.
+                Unggah file <b>GeoJSON</b> batas petak di Master Data untuk menampilkan peta monitoring.
               </p>
               <Link to="/master" className="btn btn-primary btn-sm"><Layers size={13} /> Buka Master Data</Link>
             </div>

@@ -90,7 +90,7 @@ export function TabStapelMeter() {
           ))}
         </div>
         <button onClick={load} disabled={loading} className="btn btn-secondary btn-sm">
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/> Refresh
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/> Muat ulang
         </button>
       </div>
 

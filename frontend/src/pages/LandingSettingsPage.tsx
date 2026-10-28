@@ -35,7 +35,7 @@ export default function LandingSettingsPage() {
       setPhotoFile(null); setPreview(null)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Upload gagal')
+      toast.error(err.response?.data?.error || 'Unggah gagal')
     } finally { setUploading(u => ({ ...u, photo: false })) }
   }
 
@@ -50,7 +50,7 @@ export default function LandingSettingsPage() {
       setAudioFile(null)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Upload gagal')
+      toast.error(err.response?.data?.error || 'Unggah gagal')
     } finally { setUploading(u => ({ ...u, audio: false })) }
   }
 
@@ -113,10 +113,10 @@ export default function LandingSettingsPage() {
           {previewPhoto && (
             <div>
               <div className="text-xs mb-1.5 flex items-center gap-2" style={{ color: 'var(--c-accent)' }}>
-                <CheckCircle2 size={12}/> Preview foto baru:
+                <CheckCircle2 size={12}/> Pratinjau foto baru:
               </div>
               <div className="relative rounded-xl overflow-hidden" style={{ height: 180 }}>
-                <img src={previewPhoto} alt="Preview" className="w-full h-full object-cover"/>
+                <img src={previewPhoto} alt="Pratinjau" className="w-full h-full object-cover"/>
                 <button onClick={() => { setPhotoFile(null); setPreview(null) }}
                   className="absolute top-2 right-2 p-1 rounded-full text-white"
                   style={{ background: 'rgba(0,0,0,0.5)' }}>
@@ -144,7 +144,7 @@ export default function LandingSettingsPage() {
             className="btn btn-primary w-full">
             {uploading.photo
               ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</>
-              : <><Upload size={14}/> Upload Foto</>}
+              : <><Upload size={14}/> Unggah Foto</>}
           </button>
         </div>
 
@@ -187,7 +187,7 @@ export default function LandingSettingsPage() {
             style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' }}>
             <div className="font-bold">Lagu yang dikonfigurasi:</div>
             <div>🎵 Backstreet Boys - Shape Of My Heart</div>
-            <div style={{ color: '#3b82f6', opacity: 0.8 }}>Upload file MP3 dari koleksi lokal Anda</div>
+            <div style={{ color: '#3b82f6', opacity: 0.8 }}>Unggah file MP3 dari koleksi lokal Anda</div>
           </div>
 
           {/* Upload audio */}
@@ -208,7 +208,7 @@ export default function LandingSettingsPage() {
             className="btn btn-primary w-full">
             {uploading.audio
               ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</>
-              : <><Upload size={14}/> Upload Audio</>}
+              : <><Upload size={14}/> Unggah Audio</>}
           </button>
         </div>
       </div>

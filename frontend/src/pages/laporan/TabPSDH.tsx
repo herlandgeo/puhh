@@ -354,7 +354,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
                     <input className="input font-mono text-xs" value={form.ntpn_psdh}
                       onChange={e=>setForm(f=>({...f,ntpn_psdh:e.target.value}))} />
                   </Field>
-                  <Field label="Tgl Bayar">
+                  <Field label="Tanggal Bayar">
                     <input type="date" className="input text-xs" value={form.tanggal_psdh}
                       onChange={e=>setForm(f=>({...f,tanggal_psdh:e.target.value}))} />
                   </Field>
@@ -371,7 +371,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
                     <input className="input font-mono text-xs" value={form.ntpn_dr}
                       onChange={e=>setForm(f=>({...f,ntpn_dr:e.target.value}))} />
                   </Field>
-                  <Field label="Tgl Bayar">
+                  <Field label="Tanggal Bayar">
                     <input type="date" className="input text-xs" value={form.tanggal_dr}
                       onChange={e=>setForm(f=>({...f,tanggal_dr:e.target.value}))} />
                   </Field>

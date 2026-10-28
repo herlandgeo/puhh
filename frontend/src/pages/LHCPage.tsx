@@ -82,7 +82,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
       const d = err.response?.data || {}
       setResult({
         ok: false,
-        pesan:        d.error || 'Upload gagal',
+        pesan:        d.error || 'Unggah gagal',
         berhasil:     d.berhasil || 0,
         gagal:        d.gagal || 0,
         total_baris:  d.total_baris || 0,
@@ -113,7 +113,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               <Upload size={20} color="#fff"/>
             </div>
             <div>
-              <h2 className="font-display font-bold text-lg text-white">Upload Data LHC</h2>
+              <h2 className="font-display font-bold text-lg text-white">Unggah Data LHC</h2>
               <p className="text-xs text-white/70 mt-0.5">Inventarisasi pohon berdiri · Excel (.xlsx) atau CSV</p>
             </div>
           </div>
@@ -129,7 +129,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               <Download size={16}/>
             </div>
             <div>
-              <div className="font-bold text-sm" style={{color:'var(--c-accent)'}}>Download Template Excel</div>
+              <div className="font-bold text-sm" style={{color:'var(--c-accent)'}}>Unduh Template Excel</div>
               <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>
                 14 kolom: No.Dokumen · Tanggal · Tahun · Blok · ID Petak · ID Barcode · No.Pohon · Jenis · Diameter · Tinggi · Volume · Faktor E · Koordinat X · Koordinat Y
               </div>
@@ -193,7 +193,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                   ? <CheckCircle2 size={20} color="#fff"/>
                   : <XCircle      size={20} color="#fff"/>}
                 <span className="font-bold text-sm text-white">
-                  {result.pesan || (isOk?'Upload berhasil':'Upload gagal')}
+                  {result.pesan || (isOk?'Unggah berhasil':'Unggah gagal')}
                 </span>
               </div>
               {/* Angka */}
@@ -250,7 +250,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
           style={{borderTop:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
           <button onClick={()=>{setFile(null);setResult(null)}} className="btn btn-secondary btn-sm"
             style={{display: result?'':'none'}}>
-            Upload Lagi
+            Unggah Lagi
           </button>
           <div className="flex gap-2 ml-auto">
             <button onClick={onClose} className="btn btn-secondary">Tutup</button>
@@ -258,7 +258,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
                 {loading
                   ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</>
-                  : <><Upload size={14}/> Upload Sekarang</>}
+                  : <><Upload size={14}/> Unggah Sekarang</>}
               </button>
             )}
             {result?.ok && (
@@ -524,7 +524,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
                   <th className="num">10-19 cm</th>
                   <th className="num">20-29 cm</th>
                   <th className="num">≥30 cm</th>
-                  <th className="num" style={{color:'var(--c-accent)',minWidth:'120px'}}>Volume M3</th>
+                  <th className="num" style={{color:'var(--c-accent)',minWidth:'120px'}}>Volume (m³)</th>
                 </tr>
               </thead>
               <tbody>
@@ -579,7 +579,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
             Per Kelompok Jenis
           </div>
           <table className="tbl">
-            <thead><tr><th>Kelompok</th><th className="num">Pohon</th><th className="num">Volume M3</th></tr></thead>
+            <thead><tr><th>Kelompok</th><th className="num">Pohon</th><th className="num">Volume (m³)</th></tr></thead>
             <tbody>
               {rekap.per_kelompok.length===0
                 ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
@@ -602,7 +602,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
             Per Sortimen
           </div>
           <table className="tbl">
-            <thead><tr><th>Sortimen</th><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume M3</th></tr></thead>
+            <thead><tr><th>Sortimen</th><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume (m³)</th></tr></thead>
             <tbody>
               {rekap.per_sortimen.length===0
                 ? <tr><td colSpan={4} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
@@ -634,7 +634,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
           </div>
           <div className="overflow-y-auto" style={{maxHeight:'240px'}}>
             <table className="tbl">
-              <thead><tr><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume M3</th></tr></thead>
+              <thead><tr><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume (m³)</th></tr></thead>
               <tbody>
                 {rekap.per_jenis.length===0
                   ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
@@ -666,7 +666,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
               <tr>
                 <th>Kelompok Diameter</th><th>Rentang (cm)</th><th>Kelompok Jenis</th>
                 <th className="num">Pohon</th>
-                <th className="num" style={{color:'var(--c-accent)'}}>Volume M3</th>
+                <th className="num" style={{color:'var(--c-accent)'}}>Volume (m³)</th>
                 <th className="num">%</th>
               </tr>
             </thead>
@@ -768,7 +768,7 @@ export default function LHCPage() {
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: () => fetchData() },
       ] },
     (hasRole('operator') || hasRole('admin')) && { label: 'Data',
-      utama: hasRole('operator') && { ikon: Upload, teks: 'Upload\nExcel/CSV', aksi: () => setShowUpload(true) },
+      utama: hasRole('operator') && { ikon: Upload, teks: 'Unggah\nExcel/CSV', aksi: () => setShowUpload(true) },
       kecil: [
         hasRole('admin') && { ikon: Trash2, teks: 'Hapus per blok', aksi: () => setShowHapusBlok(true) },
       ] },
@@ -813,7 +813,7 @@ export default function LHCPage() {
 
   const kolom: (Kolom<LhcRow> | false)[] = [
     { kunci: 'no_dokumen', label: 'No. Dokumen', lebar: 130 },
-    { kunci: 'tanggal_lhc', label: 'Tgl LHC', lebar: 90 },
+    { kunci: 'tanggal_lhc', label: 'Tanggal LHC', lebar: 105 },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
     { kunci: 'id_petak', label: 'ID Petak', lebar: 80 },
     { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },

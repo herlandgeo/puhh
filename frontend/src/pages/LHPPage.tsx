@@ -150,7 +150,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>
-              Generate LHP dari Data Pengukuran
+              Buat LHP dari Data Pengukuran
             </h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
               Pilih Data Pengukuran yang akan dibuatkan Laporan Hasil Produksi (LHP)
@@ -197,7 +197,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
                   <Search size={13}/> Cari
                 </button>
                 <button className="btn btn-secondary btn-sm" onClick={() => { setCariPengukuran(''); loadLHC(blokFilter, '') }}>
-                  <RefreshCw size={13}/> Refresh
+                  <RefreshCw size={13}/> Muat ulang
                 </button>
               </div>
 
@@ -401,7 +401,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
               <>
                 <button onClick={() => setStep(1)} className="btn btn-secondary">← Kembali</button>
                 <button onClick={doGenerate} disabled={loading} className="btn btn-primary">
-                  {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><FileCheck size={14}/> Generate LHP</>}
+                  {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><FileCheck size={14}/> Buat LHP</>}
                 </button>
               </>
             )}
@@ -702,9 +702,9 @@ function RekapLHPPanel() {
                     <th>Kontraktor</th>
                     <th className="num">Batang</th>
                     <th className="num">Volume (m³)</th>
-                    <th className="num">Meranti (btg / m³)</th>
-                    <th className="num">RC (btg / m³)</th>
-                    <th className="num">KI (btg / m³)</th>
+                    <th className="num">Meranti (batang / m³)</th>
+                    <th className="num">RC (batang / m³)</th>
+                    <th className="num">KI (batang / m³)</th>
                     <th className="num">Avg D (cm)</th>
                     <th className="num">Jml LHP</th>
                     <th className="num">Jml Blok</th>
@@ -811,11 +811,11 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
           errors: data.errors||0, error_detail: data.error_detail||[] })
         if ((data.inserted||0) > 0) setTimeout(onSuccess, 1500)
       } else {
-        setResult({ ok: false, msg: data.error || data.pesan || 'Upload gagal',
+        setResult({ ok: false, msg: data.error || data.pesan || 'Unggah gagal',
           skipped: data.skipped||0, error_detail: data.error_detail||[] })
       }
     } catch (err) {
-      setResult({ ok: false, msg: err.response?.data?.error || 'Upload gagal', error_detail: [] })
+      setResult({ ok: false, msg: err.response?.data?.error || 'Unggah gagal', error_detail: [] })
     } finally { setLoading(false) }
   }
 
@@ -827,7 +827,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
         <div className="flex items-center justify-between px-6 py-4"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
-            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Upload Excel LHP</h2>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel LHP</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Data harus cocok 100% dengan Data Pengukuran</p>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
@@ -838,7 +838,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
             style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
             <Download size={20} className="flex-shrink-0"/>
             <div>
-              <div className="font-bold text-sm">Download Template Excel LHP (.xlsx)</div>
+              <div className="font-bold text-sm">Unduh Template Excel LHP (.xlsx)</div>
               <div className="text-xs opacity-75 mt-0.5">12 kolom · No.LHP & Tanggal LHP · Validasi otomatis vs Data Pengukuran</div>
             </div>
           </button>
@@ -879,7 +879,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color: result.ok?'var(--c-success)':'var(--c-danger)' }}>
                   {result.ok
-                    ? `Upload berhasil! ${result.inserted} data baru diinsert`
+                    ? `Unggah berhasil! ${result.inserted} data baru diinsert`
                     : result.msg || result.error}
                 </span>
               </div>
@@ -917,7 +917,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
         <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
           <button onClick={onClose} className="btn btn-secondary">Tutup</button>
           {!result && <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
-            {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Upload Sekarang</>}
+            {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah Sekarang</>}
           </button>}
           {result?.ok && <button onClick={() => { onSuccess(); onClose() }} className="btn btn-primary"><Layers size={14}/> Lihat Data LHP</button>}
         </div>
@@ -1099,12 +1099,12 @@ function StokKayuPanel() {
               onChange={e => setFilter(f=>({...f,bulan:e.target.value, tgl_dari:'', tgl_sampai:''}))}/>
           </div>
           <div>
-            <div className="text-xs mb-1 font-semibold" style={{ color:'var(--c-text2)' }}>Dari Tgl</div>
+            <div className="text-xs mb-1 font-semibold" style={{ color:'var(--c-text2)' }}>Dari Tanggal</div>
             <input className="input w-auto" type="date" value={filter.tgl_dari}
               onChange={e => setFilter(f=>({...f,tgl_dari:e.target.value, bulan:''}))}/>
           </div>
           <div>
-            <div className="text-xs mb-1 font-semibold" style={{ color:'var(--c-text2)' }}>Sampai Tgl</div>
+            <div className="text-xs mb-1 font-semibold" style={{ color:'var(--c-text2)' }}>Sampai Tanggal</div>
             <input className="input w-auto" type="date" value={filter.tgl_sampai}
               onChange={e => setFilter(f=>({...f,tgl_sampai:e.target.value, bulan:''}))}/>
           </div>
@@ -1242,7 +1242,7 @@ function StokKayuPanel() {
                   <th>Kelompok</th>
                   <th>Blok / Petak</th>
                   <th>No. LHP</th>
-                  <th>Tgl LHP</th>
+                  <th>Tanggal LHP</th>
                   <th className="num">Panjang (m)</th>
                   <th className="num">D. Rata (cm)</th>
                   <th className="num">Volume m³</th>
@@ -1331,7 +1331,7 @@ function StokKayuPanel() {
                   <th>Kelompok</th>
                   <th>Blok</th>
                   <th>No. LHP</th>
-                  <th>Tgl Bucking</th>
+                  <th>Tanggal Bucking</th>
                   <th className="num">Panjang (m)</th>
                   <th className="num">D. Rata (cm)</th>
                   <th className="num">Volume m³</th>
@@ -2226,10 +2226,10 @@ export default function LHPPage() {
         { ikon: Layers, teks: 'Stapel LHP', aksi: () => setTab('stapel_lhp') },
       ] },
     hasRole('operator') && { label: 'Tambah',
-      utama: { ikon: Plus, teks: lhcCount > 0 ? `Generate\nLHP (${lhcCount > 99 ? '99+' : lhcCount})` : 'Buat dari\npengukuran',
+      utama: { ikon: Plus, teks: lhcCount > 0 ? `Buat\nLHP (${lhcCount > 99 ? '99+' : lhcCount})` : 'Buat dari\npengukuran',
                aksi: () => setShowGenerate(true) },
       kecil: [
-        { ikon: Upload, teks: 'Upload Excel', aksi: () => setShowUpload(true) },
+        { ikon: Upload, teks: 'Unggah Excel', aksi: () => setShowUpload(true) },
       ] },
     { label: 'Cetak & Ekspor',
       render: <TombolPratinjau target={() => `/api/lhp/export?${qsFilter(filter)}`}/> },
@@ -2369,7 +2369,7 @@ export default function LHPPage() {
           <AlertCircle size={18} style={{ color:'#d97706' }} className="flex-shrink-0"/>
           <div className="text-sm" style={{ color:'#92400e' }}>
             Ada <strong>{lhcCount} data Pengukuran</strong> yang belum dibuatkan LHP.
-            Klik <strong>"Generate LHP"</strong> untuk memprosesnya.
+            Klik <strong>"Buat LHP"</strong> untuk memprosesnya.
           </div>
         </div>
       )}
@@ -2380,7 +2380,7 @@ export default function LHPPage() {
           { label: 'Blok', nilai: filter.blok, hapus: () => setFilter(f => ({ ...f, blok: '' })) },
           { label: 'Kelompok', nilai: filter.kelompok, hapus: () => setFilter(f => ({ ...f, kelompok: '' })) },
           { label: 'Status', nilai: filter.status !== 'AKTIF' && (filter.status || 'semua'), hapus: () => setFilter(f => ({ ...f, status: 'AKTIF' })) },
-          { label: 'Tgl LHP', nilai: (filter.tgl_dari || filter.tgl_sampai) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_sampai || '…'}`,
+          { label: 'Tanggal LHP', nilai: (filter.tgl_dari || filter.tgl_sampai) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_sampai || '…'}`,
             hapus: () => setFilter(f => ({ ...f, tgl_dari: '', tgl_sampai: '' })) },
         ]} bersihkan={() => setFilter({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })}
        

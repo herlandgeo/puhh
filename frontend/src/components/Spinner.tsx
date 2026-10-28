@@ -68,7 +68,7 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg' }: {
 }
 
 // ── EmptyState ────────────────────────────────
-export function EmptyState({ msg = 'Tidak ada data' }: { msg?: ReactNode }) {
+export function EmptyState({ msg = 'Belum ada data' }: { msg?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-[var(--c-text2)]">
       <div className="text-4xl mb-3 opacity-30">⌀</div>

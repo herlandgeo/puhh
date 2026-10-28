@@ -107,7 +107,7 @@ export function TabEmailTemplate() {
               <div className="px-4 pb-3 flex gap-2">
                 <button onClick={() => setPreview({ label: info.label, html: values[keys[1]] })}
                   className="btn btn-secondary btn-sm text-xs">
-                  Preview Body Email
+                  Pratinjau Body Email
                 </button>
               </div>
             )}
@@ -148,7 +148,7 @@ export function TabEmailTemplate() {
           onClick={() => setPreview(null)}>
           <div className="card p-6 max-w-lg w-full mx-4" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold">Preview - {preview.label}</h3>
+              <h3 className="font-bold">Pratinjau - {preview.label}</h3>
               <button onClick={() => setPreview(null)} className="text-xs" style={{ color:'var(--c-text2)' }}>✕ Tutup</button>
             </div>
             <div className="p-3 rounded text-sm" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}
