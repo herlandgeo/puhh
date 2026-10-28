@@ -95,19 +95,29 @@ function redirectToLogin() {
 }
 
 // ── Ambil pesan error dari response (termasuk blob JSON) ───
+function _pesanStatus(status: number): string {
+  if (status === 401) return 'Sesi berakhir. Silakan masuk lagi.'
+  if (status === 403) return 'Anda tidak punya izin untuk tindakan ini.'
+  if (status === 404) return 'Data yang diminta tidak ditemukan.'
+  if (status === 413) return 'Berkas terlalu besar.'
+  if (status === 429) return 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.'
+  if (status >= 500) return 'Server sedang bermasalah. Coba lagi sebentar lagi.'
+  return 'Permintaan tidak bisa diproses. Periksa isian, lalu coba lagi.'
+}
+
 async function _extractError(err: AxiosError<DataGalat>): Promise<string> {
   const r = err.response
   if (!r) {
     // Network error / timeout
-    return err.code === 'ECONNABORTED' ? 'Koneksi timeout, coba lagi' : 'Gagal menghubungi server'
+    return err.code === 'ECONNABORTED' ? 'Server terlalu lama menjawab. Coba lagi.' : 'Tidak bisa menghubungi server. Periksa internet Anda.'
   }
   const d = r.data
   // Response adalah Blob (misal download) - parse JSON
   if (d instanceof Blob) {
-    try { return JSON.parse(await d.text()).error || `Error ${r.status}` }
-    catch { return `Error ${r.status}` }
+    try { return JSON.parse(await d.text()).error || _pesanStatus(r.status) }
+    catch { return _pesanStatus(r.status) }
   }
-  return d?.error || d?.message || `Error ${r.status}`
+  return d?.error || d?.message || _pesanStatus(r.status)
 }
 
 // ── De-duplikasi toast (cegah spam kalau banyak request gagal bareng) ──

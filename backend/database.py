@@ -2,6 +2,7 @@
 database.py — Koneksi PostgreSQL untuk SIPUHH v2
 Menggunakan psycopg2 dengan connection pool sederhana.
 """
+import logging
 
 import os
 import psycopg2
@@ -96,7 +97,8 @@ def _tandai_pengguna(conn):
         with conn.cursor() as cur:
             cur.execute("SELECT set_config('sipuhh.user_id', %s, false)", (uid,))
     except Exception:
-        pass            # pencatatan audit tidak boleh menghalangi pekerjaan
+        # pencatatan audit tidak boleh menghalangi pekerjaan, tapi jangan senyap
+        logging.getLogger(__name__).warning("Gagal menandai pengguna untuk audit trigger", exc_info=True)
 
 
 @contextmanager

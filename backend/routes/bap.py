@@ -22,6 +22,7 @@ berubah: /api/laporan/bap...
 import datetime, io, re
 
 from flask import jsonify, request, send_file, Response
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
 from database import query, execute, execute_returning
@@ -512,7 +513,7 @@ def download_bap(id_ba):
         import traceback
         from flask import current_app
         current_app.logger.error(f"BAP BASTK error: {traceback.format_exc()}")
-        return jsonify({"error": f"Gagal generate BAP: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal generate BAP")}), 500
 
     nomor = _no_urut_dari_no_ba(ba["no_ba"])
     return send_file(
@@ -594,7 +595,7 @@ def preview_bap(id_ba):
         import traceback
         from flask import current_app
         current_app.logger.error(f"BAP preview error: {traceback.format_exc()}")
-        return jsonify({"error": f"Gagal membuat pratinjau: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal membuat pratinjau")}), 500
 
     if pdf:
         nomor = _no_urut_dari_no_ba(ba["no_ba"])
@@ -609,7 +610,7 @@ def preview_bap(id_ba):
         import traceback
         from flask import current_app
         current_app.logger.error(f"BAP preview HTML error: {traceback.format_exc()}")
-        return jsonify({"error": f"Gagal membuat pratinjau: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal membuat pratinjau")}), 500
     return Response(html, mimetype="text/html")
 # BAP BAPB Word (.docx)
 @bp_laporan.route("/bap/<id_ba>/bapb")
@@ -645,7 +646,7 @@ def download_bapb(id_ba):
         import traceback
         from flask import current_app
         current_app.logger.error(f"BAP BAPB error: {traceback.format_exc()}")
-        return jsonify({"error": f"Gagal generate BAPB: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal generate BAPB")}), 500
 
     nomor = _no_urut_dari_no_ba(ba["no_ba"])
     return send_file(
@@ -688,7 +689,7 @@ def download_lampiran_bapb(id_ba):
         import traceback
         from flask import current_app
         current_app.logger.error(f"Lampiran BAPB error: {traceback.format_exc()}")
-        return jsonify({"error": f"Gagal generate Lampiran: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal generate Lampiran")}), 500
 
     nomor = _no_urut_dari_no_ba(ba["no_ba"])
     return send_file(

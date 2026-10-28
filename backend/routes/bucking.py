@@ -4,6 +4,7 @@ Memecah 1 batang LHP menjadi 2+ potongan
 """
 import math, io, datetime
 from flask import Blueprint, jsonify, request
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from database import query, execute, transaction
 from utils.auth_helper import role_required, edit_required
@@ -25,7 +26,7 @@ def hitung_volume(d_rata_cm, panjang, d_pangkal_cm=None, d_ujung_cm=None):
         if not d or d <= 0:
             return 0
         return round(d * d * 0.7854 / 10000 * float(panjang), 2)
-    except:
+    except (TypeError, ValueError):
         return 0
 
 
@@ -203,7 +204,7 @@ def simpan_bucking():
             audit_log("t_bucking", id_potongan, "INSERT", None,
                       {"id_batang_induk": id_kayu, "id_potongan": id_potongan, "volume_m3": volume}, _uid())
         except Exception as e:
-            errors.append({"urut": urut, "error": str(e)})
+            errors.append({"urut": urut, "error": ramah(e)})
 
     # Update status batang induk → DIBUCKING
     if inserted:
@@ -417,7 +418,7 @@ def upload_bucking():
         wb = openpyxl.load_workbook(f)
         ws = wb.active
     except Exception as e:
-        return jsonify({"error": f"File tidak valid: {e}"}), 400
+        return jsonify({"error": ramah(e, "File tidak valid")}), 400
 
     # Baca semua baris
     excel_rows = []
@@ -527,7 +528,7 @@ def upload_bucking():
                   r["keterangan"], uid))
             inserted.append(id_potongan)
         except Exception as e:
-            errors.append({"baris": r["baris"], "id_induk": kid, "error": str(e)})
+            errors.append({"baris": r["baris"], "id_induk": kid, "error": ramah(e)})
 
     # Update status batang yang berhasil
     if inserted:

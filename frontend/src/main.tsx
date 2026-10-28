@@ -25,7 +25,17 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           zIndex: 100000,
         },
         success: { iconTheme: { primary: '#57a659', secondary: '#163f1a' } },
-        error:   { iconTheme: { primary: '#f87171', secondary: '#163f1a' } },
+        error:   {
+          iconTheme: { primary: '#dc2626', secondary: '#fff' },
+          duration: 6000,
+          style: {
+            background: 'var(--c-danger-bg)',
+            color: 'var(--c-danger)',
+            border: '1px solid var(--c-danger)',
+            fontFamily: '"IBM Plex Sans", sans-serif',
+            fontSize: '14px',
+          },
+        },
       }}
     />
   </BrowserRouter>

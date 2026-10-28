@@ -10,6 +10,7 @@ Dokumen yang didukung:
   - Rekap Penjualan (rekap/Rekap_Penjualan.xlsx) → openpyxl fill
   - Lampiran BAPB  (bap/Lampiran_BAPB.xlsx)      → openpyxl fill
 """
+import logging
 
 import io
 import re
@@ -163,7 +164,7 @@ def _load_content(config_key: str, default: dict) -> dict:
             saved = _json.loads(row["nilai"])
             return {**default, **saved}
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("Gagal memuat pengaturan template tersimpan", exc_info=True)
     return default
 
 
@@ -186,7 +187,7 @@ def _load_style(config_key: str, default: dict) -> dict:
                     merged[k] = v
             return merged
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("Gagal memuat gaya template tersimpan", exc_info=True)
     return default
 
 
@@ -416,7 +417,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
         tgl_angka   = d.strftime('%d/%m/%Y')
         tgl_kata    = _tgl_kata(d)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("Tanggal BA tidak bisa diurai", exc_info=True)
 
     # ── Terbilang totals ────────────────────────────────────────────
     total_batang_kata = _terbilang(len(batang)).title() if batang else 'Nol'
@@ -599,7 +600,7 @@ def _compute_bap_context(data: dict, jenis: str) -> dict:
                     except Exception:
                         ctx[alias] = f'<error: {source}>'
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("Pengisian variabel template gagal", exc_info=True)
 
     return ctx
 
@@ -801,10 +802,8 @@ def render_lampiran_bapb(data: dict) -> bytes:
     if tpl.exists():
         try:
             return _fill_user_lampiran_bapb(tpl, data)
-        except Exception as e:
-            from flask import current_app
-            try: current_app.logger.warning(f"Fill user lampiran failed: {e}, fallback ke code-gen")
-            except Exception: pass
+        except Exception:
+            logging.getLogger(__name__).warning("Pengisian template Lampiran BAPB user gagal, pakai code-gen", exc_info=True)
     from services.bap_excel_service import buat_lampiran_bapb
     return buat_lampiran_bapb(data)
 
@@ -1422,7 +1421,7 @@ def _fill_lampiran_bapb_xlsx(tpl_path, data: dict) -> bytes:
             ws['G12'].value = ''
             ws['G13'].value = ''
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("Pembersihan baris contoh template gagal", exc_info=True)
 
         # 4. Hapus merge dan baris mulai DATA_START ke bawah
         to_unmerge = [str(r) for r in ws.merged_cells.ranges

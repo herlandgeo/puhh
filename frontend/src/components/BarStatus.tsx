@@ -12,6 +12,7 @@ import { useLocation } from 'react-router-dom'
 import { Wifi, WifiOff, Clock } from 'lucide-react'
 import api, { pantauDataTersimpan } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
+import { useStatusServer } from '../utils/statusServer'
 import { ALL_NAV } from '../config/nav'
 
 const StatusCtx = createContext<{ pesan: string; setPesan: (p: string) => void }>({ pesan: '', setPesan: () => {} })
@@ -44,17 +45,10 @@ export default function BarStatus({ layar: layarPaksa, kanan }: { layar?: string
   const { pesan } = useContext(StatusCtx)
   const { user } = useAuth()
   const lokasi = useLocation()
-  const [online, setOnline] = useState(navigator.onLine)
+  const statusServer = useStatusServer()
   const [tersimpan, setTersimpan] = useState<Date | null>(null)
   const [versi, setVersi] = useState('')
   const [jam, setJam] = useState(() => new Date())
-
-  useEffect(() => {
-    const on = () => setOnline(true), off = () => setOnline(false)
-    window.addEventListener('online', on)
-    window.addEventListener('offline', off)
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
-  }, [])
 
   useEffect(() => pantauDataTersimpan(setTersimpan), [])
 
@@ -90,9 +84,10 @@ export default function BarStatus({ layar: layarPaksa, kanan }: { layar?: string
 
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>{kanan}</span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-        {online
-          ? <><Wifi size={12} style={{ color: '#15803d' }} /> Daring</>
-          : <><WifiOff size={12} style={{ color: '#b45309' }} /> Luring</>}
+        {statusServer === 'tersambung' && <><Wifi size={12} style={{ color: '#15803d' }} /> Tersambung</>}
+        {statusServer === 'cek' && <><Wifi size={12} style={{ color: 'var(--c-text3)' }} /> Memeriksa…</>}
+        {statusServer === 'basisdata' && <><WifiOff size={12} style={{ color: 'var(--c-danger)' }} /> Basis data bermasalah</>}
+        {statusServer === 'putus' && <><WifiOff size={12} style={{ color: 'var(--c-danger)' }} /> Server tak terjangkau</>}
       </span>
       {tersimpan && (
         <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#b45309' }}>
@@ -103,9 +98,9 @@ export default function BarStatus({ layar: layarPaksa, kanan }: { layar?: string
       {user && (
         <span>{user.nama || user.username} · <b style={{ color: 'var(--c-text)' }}>{user.role}</b></span>
       )}
-      {versi && <span>v{versi}</span>}
-      <span>{jam.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
-      <span style={{ color: 'var(--c-text3)' }}>Ctrl+K</span>
+      {versi && <span className="bs-opsional">v{versi}</span>}
+      <span className="bs-opsional">{jam.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
+      <span className="bs-opsional" style={{ color: 'var(--c-text3)' }}>Ctrl+K</span>
     </div>
   )
 }

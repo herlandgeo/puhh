@@ -34,9 +34,14 @@ export function TabBlok() {
   }
 
   const handleSave = async (d: Rec) => {
+    if (!d.kode_blok?.trim() && !d._edit) return toast.error('Kode Blok wajib diisi')
+    if (!d.nama_blok?.trim()) return toast.error('Nama Blok wajib diisi')
+    // Hanya kolom yang bisa diubah yang dikirim; kolom turunan (LHC/LHP) tidak ikut.
+    const { kode_blok, nama_blok, tahun_rkt, luas_ha, jenis_hutan, status } = d
+    const isi = { kode_blok, nama_blok, tahun_rkt, luas_ha, jenis_hutan, status }
     try {
-      if (d._edit) { await api.put(`/master/blok/${d.kode_blok}`, d) }
-      else         { await api.post('/master/blok', d) }
+      if (d._edit) { await api.put(`/master/blok/${d.kode_blok}`, isi) }
+      else         { await api.post('/master/blok', isi) }
       setForm(null); load()
     } catch {}
   }
@@ -47,9 +52,9 @@ export function TabBlok() {
         {hasRole('admin') && (
           <>
             <button onClick={handleSync} disabled={syncing} className="btn btn-secondary btn-sm">
-              <Database size={13}/> {syncing?'Sinkronisasi…':'Sync dari LHC'}
+              <Database size={13}/> {syncing?'Sinkronisasi…':'Sync dari Pengukuran'}
             </button>
-            <button onClick={() => setForm({kode_blok:'',nama_blok:'',tahun_rkt:'2025',jenis_hutan:'THPB',luas_ha:''})}
+            <button onClick={() => setForm({kode_blok:'',nama_blok:'',tahun_rkt:String(new Date().getFullYear()),jenis_hutan:'THPB',luas_ha:''})}
               className="btn btn-primary btn-sm"><Plus size={13}/> Tambah</button>
           </>
         )}
@@ -77,10 +82,20 @@ export function TabBlok() {
             </div>
             <div>
               <label className="label">Jenis Hutan</label>
-              <select className="input" value={form.jenis_hutan} onChange={e=>setForm(f=>({...f,jenis_hutan:e.target.value}))}>
+              <select className="input" value={form.jenis_hutan ?? ''} onChange={e=>setForm(f=>({...f,jenis_hutan:e.target.value}))}>
+                {/* Blok lama yang belum punya jenis tampil kosong, tidak diam-diam berubah jadi THPB */}
+                {!form.jenis_hutan && <option value="">— belum diisi —</option>}
                 <option>THPB</option><option>TPTJ</option><option>HTI</option>
               </select>
             </div>
+            {form._edit && (
+              <div>
+                <label className="label">Status</label>
+                <select className="input" value={form.status ?? 'Aktif'} onChange={e=>setForm(f=>({...f,status:e.target.value}))}>
+                  <option>Aktif</option><option>Nonaktif</option>
+                </select>
+              </div>
+            )}
           </div>
           <div className="flex justify-end gap-2 mt-3">
             <button onClick={()=>setForm(null)} className="btn btn-secondary btn-sm">Batal</button>
@@ -97,7 +112,7 @@ export function TabBlok() {
     { kunci: 'nama_blok', label: 'Nama', lebar: 170 },
     { kunci: 'tahun_rkt', label: 'Tahun', lebar: 60 },
     { kunci: 'jenis_hutan', label: 'Jenis', lebar: 70 },
-    { kunci: 'luas_ha', label: 'Luas Ha', lebar: 80, num: true, format: v => v ? fmt(v,2) : '' },
+    { kunci: 'luas_ha', label: 'Luas Ha', lebar: 80, num: true, format: v => v == null || v === '' ? '' : fmt(v,2) },
     { kunci: 'lhc_total', label: 'LHC', lebar: 70, num: true, nilai: r => Number(r.lhc_total)||0, format: v => fmt(v), jumlah: true },
     { kunci: 'lhc_belum', label: 'Belum LHP', lebar: 80, num: true, nilai: r => Number(r.lhc_belum)||0, format: v => fmt(v), jumlah: true },
     { kunci: 'lhp_total', label: 'LHP', lebar: 70, num: true, nilai: r => Number(r.lhp_total)||0, format: v => fmt(v), jumlah: true },

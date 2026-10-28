@@ -2,6 +2,7 @@
 app.py — SIPUHH v2 Flask Application
 PT. ITCI Kartika Utama
 """
+import logging
 
 import os
 from flask import Flask, jsonify, send_from_directory, send_file, request
@@ -126,7 +127,7 @@ def _buang_singgahan(resp):
             from utils.cache_ringan import tandai_berubah
             tandai_berubah()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Gagal membuang singgahan", exc_info=True)
     return resp
 
 
@@ -143,7 +144,7 @@ def _catat_aktivitas(resp):
             uid = None
         catat_aktivitas(resp.status_code, uid)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("Gagal mencatat aktivitas permintaan", exc_info=True)
     return resp
 
 # ── JWT error handlers ─────────────────────────────────────

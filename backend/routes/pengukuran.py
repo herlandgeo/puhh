@@ -5,6 +5,7 @@ Upload  : bisa .xlsx atau .csv (semicolon/comma auto-detect)
 """
 import csv, io, math, json, datetime, re
 from flask import Blueprint, jsonify, request, Response, send_file
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute
 from utils.auth_helper import role_required
@@ -142,7 +143,7 @@ def parse_tgl(s):
     for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d",
                 "%d.%m.%Y", "%m/%d/%Y", "%d %b %Y", "%d %B %Y"):
         try: return datetime.datetime.strptime(s, fmt).date().isoformat()
-        except: pass
+        except ValueError: pass
     return None
 
 
@@ -227,7 +228,7 @@ def download_template():
                     # Simpan sebagai date object agar Excel tampilkan calendar picker
                     try:
                         val = datetime.datetime.strptime(val, "%Y-%m-%d").date()
-                    except: pass
+                    except (ValueError, TypeError): pass
                 c   = ws.cell(row=row_i, column=col_idx, value=val)
                 c.font      = font_contoh
                 c.fill      = fill_contoh
@@ -364,7 +365,7 @@ def upload_csv():
                 f.seek(0)
                 content = f.read().decode(enc)
                 break
-            except: pass
+            except UnicodeDecodeError: pass
         else:
             return jsonify({"error": "Gagal membaca CSV. Gunakan encoding UTF-8"}), 400
 
@@ -1179,7 +1180,7 @@ def create_buku_ukur():
         """, (id_batang, no_buku_ukur, tanggal, status, keterangan), one=True)
         return jsonify({"ok": True, "data": row}), 201
     except Exception as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": ramah(e)}), 400
 
 
 @bp_pengukuran.route("/buku-ukur/batch", methods=["POST"])
@@ -1226,7 +1227,7 @@ def batch_buku_ukur():
             if "unique" in msg or "duplicate" in msg:
                 skipped.append(id_batang)
             else:
-                errors.append({"id_batang": id_batang, "error": str(e)})
+                errors.append({"id_batang": id_batang, "error": ramah(e)})
 
     return jsonify({
         "ok": len(errors) == 0,

@@ -4,6 +4,7 @@ routes/admin.py - Superadmin: Query Editor + Landing Config
 import logging
 import os, re, io
 from flask import Blueprint, jsonify, request, send_from_directory
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
@@ -175,9 +176,15 @@ def config_github():
 _FORBIDDEN = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|EXEC|EXECUTE|"
     r"COPY|VACUUM|ANALYZE|REINDEX|CLUSTER|COMMENT|RULE|TRIGGER|FUNCTION|PROCEDURE|"
-    r"SEQUENCE|SCHEMA|DATABASE|ROLE|USER|INDEX|VIEW|MATERIALIZED)\b",
+    r"SEQUENCE|SCHEMA|DATABASE|ROLE|USER|INDEX|VIEW|MATERIALIZED|"
+    r"INTO|LOCK|SET|DO|CALL|LISTEN|NOTIFY|PREPARE|DEALLOCATE|"
+    r"PG_SLEEP\w*|PG_TERMINATE_BACKEND|PG_CANCEL_BACKEND|PG_READ_\w+|PG_LS_DIR|"
+    r"PG_RELOAD_CONF|PG_ADVISORY\w*|SET_CONFIG|LO_\w+|DBLINK\w*|NEXTVAL|SETVAL)\b",
     re.IGNORECASE
 )
+
+_BATAS_WAKTU_MS = 15000
+
 
 def _safe_sql(sql: str) -> str | None:
     """Return error message if SQL is unsafe, else None."""
@@ -187,9 +194,42 @@ def _safe_sql(sql: str) -> str | None:
     # Harus diawali SELECT
     if not re.match(r"^\s*SELECT\b", s, re.IGNORECASE):
         return "Hanya SELECT yang diizinkan"
+    if ";" in s:
+        return "Hanya satu perintah yang diizinkan (tanpa titik koma di tengah)"
     if _FORBIDDEN.search(s):
         return "Query mengandung kata kunci terlarang"
     return None
+
+
+def _bersihkan_sql(sql: str) -> str:
+    """Buang titik koma penutup supaya LIMIT bisa ditambahkan di belakangnya."""
+    return sql.strip().rstrip(";").rstrip()
+
+
+def _jalankan_baca_saja(sql: str) -> list:
+    """Jalankan SELECT dalam transaksi read-only dengan batas waktu.
+
+    Kata kunci terlarang hanya lapis pertama; yang menjaga sungguhan adalah
+    transaksi READ ONLY + statement_timeout di sini. `%` ditulis apa adanya
+    (mis. LIKE '%x%') karena tidak ada parameter yang dikirim.
+    """
+    import psycopg2.extras
+    from database import get_conn
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SET TRANSACTION READ ONLY")
+        cur.execute(f"SET LOCAL statement_timeout = {_BATAS_WAKTU_MS}")
+        cur.execute(sql)
+        return [dict(r) for r in cur.fetchall()]
+
+
+def _pesan_query(e: Exception) -> str:
+    """Pesan galat SQL untuk superadmin: cukup alasan utama, tanpa jejak internal."""
+    diag = getattr(e, "diag", None)
+    utama = getattr(diag, "message_primary", None)
+    if getattr(e, "pgcode", None) == "57014":
+        return f"Query dihentikan: melewati batas {_BATAS_WAKTU_MS // 1000} detik."
+    return utama or ramah(e)
 
 
 @bp_admin.route("/query", methods=["POST"])
@@ -197,8 +237,11 @@ def _safe_sql(sql: str) -> str | None:
 @role_required("superadmin")
 def run_query():
     d    = request.get_json() or {}
-    sql  = (d.get("sql") or "").strip()
-    limit = min(int(d.get("limit", 5000)), 10000)
+    sql  = _bersihkan_sql(d.get("sql") or "")
+    try:
+        limit = max(1, min(int(d.get("limit", 5000)), 10000))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Batas baris harus berupa angka"}), 400
 
     err = _safe_sql(sql)
     if err:
@@ -209,7 +252,7 @@ def run_query():
         sql = f"{sql} LIMIT {limit}"
 
     try:
-        rows = query(sql) or []
+        rows = _jalankan_baca_saja(sql)
         return jsonify({
             "ok":    True,
             "rows":  rows,
@@ -217,7 +260,7 @@ def run_query():
             "sql":   sql,
         })
     except Exception as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": _pesan_query(e)}), 400
 
 
 @bp_admin.route("/query/export", methods=["POST"])
@@ -225,9 +268,12 @@ def run_query():
 @role_required("superadmin")
 def export_query():
     d      = request.get_json() or {}
-    sql    = (d.get("sql") or "").strip()
+    sql    = _bersihkan_sql(d.get("sql") or "")
     fmt    = d.get("format", "xlsx")  # xlsx | csv
-    limit  = min(int(d.get("limit", 50000)), 50000)
+    try:
+        limit = max(1, min(int(d.get("limit", 50000)), 50000))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Batas baris harus berupa angka"}), 400
 
     err = _safe_sql(sql)
     if err:
@@ -237,9 +283,9 @@ def export_query():
         sql = f"{sql} LIMIT {limit}"
 
     try:
-        rows = query(sql) or []
+        rows = _jalankan_baca_saja(sql)
     except Exception as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": _pesan_query(e)}), 400
 
     if fmt == "csv":
         import csv
@@ -442,8 +488,11 @@ def backup_data():
                 )
                 if result.returncode == 0 and result.stdout:
                     zf.writestr(f"sipuhh_dump_{today}.sql", result.stdout)
+                else:
+                    logger.warning("pg_dump gagal (kode %s), ZIP backup tanpa dump SQL: %s",
+                                   result.returncode, (result.stderr or b"")[:300].decode("utf-8", "replace"))
             except Exception:
-                pass
+                logger.warning("pg_dump tidak bisa dijalankan, ZIP backup tanpa dump SQL", exc_info=True)
 
     buf.seek(0)
     return _sf(buf, as_attachment=True,

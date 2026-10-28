@@ -12,6 +12,7 @@ import re
 import datetime
 
 from flask import Blueprint, jsonify, request, send_file
+from utils.galat import ramah
 
 from database import query, execute_returning, execute, transaction
 from utils.auth_helper import industri_required, get_current_user
@@ -1710,7 +1711,7 @@ def lmkb_download():
         else:
             return jsonify({"error": "jenis harus kb/hhok/tpko/surat"}), 400
     except FileNotFoundError as e:
-        return jsonify({"error": str(e)}), 404
+        return jsonify({"error": ramah(e)}), 404
 
     return send_file(io.BytesIO(data), as_attachment=True,
                      download_name=nama, mimetype=mime)

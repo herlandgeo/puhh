@@ -5,6 +5,7 @@ Bisa input manual ATAU generate dari data LHC (t_lhc_pengukuran)
 import logging
 import math, csv, io, datetime, json
 from flask import Blueprint, jsonify, request, Response, send_file
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 import psycopg2.extras
 from database import query, execute, execute_returning, transaction
@@ -663,7 +664,7 @@ def generate_dari_lhc():
 
             except Exception as e:
                 cur.execute("ROLLBACK TO SAVEPOINT sp_lhc_item")
-                errors.append({"lhc_id": lhc["id"], "id_batang": lhc.get("id_kayu"), "error": str(e)})
+                errors.append({"lhc_id": lhc["id"], "id_batang": lhc.get("id_kayu"), "error": ramah(e)})
 
     return jsonify({
         "ok":      len(errors) == 0,
@@ -2081,7 +2082,7 @@ def upload_lhp():
             """, (id_kayu, now, uid, lhc["id"]))
             inserted += 1
         except Exception as e:
-            errors.append({"baris": row_idx, "id_batang": id_batang, "error": str(e)})
+            errors.append({"baris": row_idx, "id_batang": id_batang, "error": ramah(e)})
 
     ok = inserted > 0
     return jsonify({
@@ -2205,7 +2206,7 @@ def generate_dari_pengukuran():
                 inserted.append({"lhc_id": lhc["id"], "id_kayu": id_kayu, "jenis": lhc["jenis"]})
             except Exception as e:
                 cur.execute("ROLLBACK TO SAVEPOINT sp_lhc_item")
-                errors.append({"lhc_id": lhc["id"], "error": str(e)})
+                errors.append({"lhc_id": lhc["id"], "error": ramah(e)})
 
     return jsonify({
         "ok":       len(errors) == 0,

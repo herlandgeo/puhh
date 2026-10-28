@@ -1,3 +1,4 @@
+import logging
 """
 services/penarikan_rekap_service.py
 Excel "REKAPITULASI PENARIKAN DAN PENGUKURAN KAYU BULAT".
@@ -110,7 +111,7 @@ def _kop(ws, kode_blok):
             img.anchor = "A1"
             ws.add_image(img)
         except Exception:
-            pass   # logo hilang/rusak tidak boleh menggagalkan laporan
+            logging.getLogger(__name__).warning("Logo tidak bisa dipasang di laporan", exc_info=True)   # tidak boleh menggagalkan laporan
     ws.row_dimensions[R_LOGO].height = 62   # setinggi logo
 
     # Tanpa warna isian, DIN tebal 14 -- sepadan dengan kotak teks pada berkas asli.
@@ -318,7 +319,7 @@ def _sheet_klaim(ws, rows, info_filter=""):
             img.anchor = "A1"
             ws.add_image(img)
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("Logo tidak bisa dipasang di laporan", exc_info=True)
     ws.row_dimensions[1].height = 62
     _c(ws, 1, 3, PERUSAHAAN, bold=True, size=10, border=False)
     ws.merge_cells(start_row=1, start_column=3, end_row=1, end_column=6)

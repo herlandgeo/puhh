@@ -19,6 +19,7 @@ Persediaan Awal = kumulatif s/d akhir bulan sebelumnya; Akhir = Awal + masuk −
 Kelas diameter WAJIB diturunkan dari diameter_rata_cm (utils/diameter.py),
 bukan kolom tersimpan yang bisa stale.
 """
+import logging
 import calendar
 import datetime
 import io
@@ -377,7 +378,7 @@ def _ket(ws, row, col, teks, lebar=1):
         try:
             ws.merge_cells(start_row=row, start_column=col, end_row=row, end_column=col + lebar - 1)
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("Sel LMKB tidak bisa digabung", exc_info=True)
     c = ws.cell(row=row, column=col)
     c.value = teks
     f = copy.copy(c.font)

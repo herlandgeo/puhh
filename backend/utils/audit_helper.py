@@ -1,6 +1,7 @@
 """
 utils/audit_helper.py — Centralized audit logging for PUHH v2
 """
+import logging
 import json
 from flask import request
 from database import execute
@@ -43,7 +44,7 @@ def audit_log(tabel, record_id, aksi, data_lama, data_baru, user_id):
             ),
         )
     except Exception:
-        pass
+        logging.getLogger(__name__).error("Gagal menulis audit_log", exc_info=True)
 
 
 # ── Jejak aktivitas tingkat permintaan ─────────────────────────────────────

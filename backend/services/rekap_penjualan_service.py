@@ -1,3 +1,4 @@
+import logging
 from services.excel_print import cetak_penuh
 """
 services/rekap_penjualan_service.py
@@ -479,7 +480,7 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
             _img.anchor = f"B{r_jabatan + 1}"
             ws.add_image(_img)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("Logo tidak bisa dipasang di laporan", exc_info=True)
 
     # ── Simpan ────────────────────────────────────────────────────────
     ws.freeze_panes = ws.cell(row=7, column=1)
