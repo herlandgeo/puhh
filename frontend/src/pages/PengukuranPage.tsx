@@ -75,7 +75,8 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
       const { data } = await api.post('/pengukuran/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       setResult({ ok: true, ...data })
     } catch (err) {
-      setResult({ ok: false, msg: err.response?.data?.error || 'Unggah gagal', detail: err.response?.data })
+      const d = err.response?.data || {}
+      setResult({ ...d, ok: false, msg: d.error || 'Unggah gagal' })
     } finally { setLoading(false) }
   }
 
@@ -210,13 +211,29 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                   </div>
                 </div>
               )}
+              {result.ringkas_kolom && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(result.ringkas_kolom).map(([kolom, n]) => (
+                    <span key={kolom} className="text-xs font-bold px-2 py-0.5 rounded-full"
+                      style={{ background:'rgba(239,68,68,0.12)', color:'var(--c-danger)' }}>
+                      {kolom}: {String(n)} baris
+                    </span>
+                  ))}
+                </div>
+              )}
+              {!result.ok && result.tip && (
+                <div className="text-xs" style={{ color:'var(--c-text2)' }}>{result.tip}</div>
+              )}
               {result.detail_error?.length > 0 && (
                 <div>
-                  <div className="text-xs font-bold mb-1.5" style={{ color:'var(--c-danger)' }}>Detail Error:</div>
-                  <div className="space-y-1 max-h-32 overflow-y-auto">
-                    {result.detail_error.slice(0,8).map((e: Rec,i: number) => (
+                  <div className="text-xs font-bold mb-1.5" style={{ color:'var(--c-danger)' }}>
+                    Detail galat{result.total_error > result.detail_error.length
+                      ? ` (${result.detail_error.length} dari ${result.total_error} baris)` : ''}:
+                  </div>
+                  <div className="space-y-1 max-h-48 overflow-y-auto">
+                    {result.detail_error.map((e: Rec,i: number) => (
                       <div key={i} className="text-xs px-2 py-1 rounded" style={{ background:'rgba(239,68,68,0.08)', color:'var(--c-danger)' }}>
-                        Baris {e.baris} [{e.id_batang}]: {Array.isArray(e.error)?e.error.join(' · '):e.error}
+                        <b>Baris {e.baris}</b> [{e.id_batang}]{e.id_barcode ? ` · ${e.id_barcode}` : ''}: {Array.isArray(e.error)?e.error.join(' · '):e.error}
                       </div>
                     ))}
                   </div>

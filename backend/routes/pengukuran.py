@@ -312,6 +312,51 @@ def download_template():
 # ─────────────────────────────────────────────────────────
 # UPLOAD - terima .xlsx DAN .csv (semicolon/comma)
 # ─────────────────────────────────────────────────────────
+def _norm_teks(v):
+    """Huruf besar, spasi rapat: 'Meranti  merah ' == 'MERANTI MERAH'."""
+    return re.sub(r"\s+", " ", str(v or "").strip()).upper()
+
+
+def petak_cocok(a, b):
+    """Petak sama, atau salah satunya turunan dari yang lain.
+
+    Turunan = petak induk + akhiran huruf/pemisah (B05 -> B05A, B05B, B05.1). Akhiran ANGKA
+    berarti petak lain (B05 bukan induk B051), jadi tidak dianggap cocok.
+    """
+    a, b = _norm_teks(a), _norm_teks(b)
+    if a == b:
+        return True
+    pendek, panjang = sorted((a, b), key=len)
+    return bool(pendek) and panjang.startswith(pendek) and not panjang[len(pendek)].isdigit()
+
+
+def cocokkan_lhc(isian, lhc):
+    """Bandingkan isian baris pengukuran dengan pohon yang sama di LHC.
+
+    Mengembalikan [(kolom, pesan)] untuk tiap perbedaan; kosong = cocok.
+    Hanya dibandingkan bila kedua sisi terisi (sisi kosong sudah dilaporkan sebagai kolom wajib).
+    """
+    beda = []
+    if isian["blok"] and lhc["blok"] and _norm_teks(isian["blok"]) != _norm_teks(lhc["blok"]):
+        beda.append(("Blok", f"Blok '{isian['blok']}' tidak cocok dengan blok LHC '{lhc['blok']}'"))
+    if isian["petak"] and lhc["petak"] and not petak_cocok(isian["petak"], lhc["petak"]):
+        beda.append(("Petak", f"Petak '{isian['petak']}' tidak cocok dengan petak LHC '{lhc['petak']}' "
+                              f"(anak petak boleh, asal induknya sama)"))
+    if isian["jenis"] and lhc["jenis"] and _norm_teks(isian["jenis"]) != _norm_teks(lhc["jenis"]):
+        beda.append(("Jenis", f"Jenis '{isian['jenis']}' tidak cocok dengan jenis LHC '{lhc['jenis']}'"))
+    p_pohon, l_pohon = str(isian["no_pohon"] or "").strip(), str(lhc["no_pohon"] or "").strip()
+    if p_pohon and l_pohon:
+        sama = p_pohon == l_pohon
+        if not sama:
+            try:
+                sama = int(float(p_pohon)) == int(float(l_pohon))
+            except (TypeError, ValueError):
+                sama = False
+        if not sama:
+            beda.append(("No. Pohon", f"No. Pohon '{p_pohon}' tidak cocok dengan No. Pohon LHC '{l_pohon}'"))
+    return beda
+
+
 @bp_pengukuran.route("/upload", methods=["POST"])
 @jwt_required()
 @role_required("operator")
@@ -403,15 +448,16 @@ def upload_csv():
     rows_bc_err = []
 
     # ── Pre-load set id_barcode dari t_lhc untuk validasi ──
-    lhc_pohon = {}          # barcode -> (petak, no_pohon, jenis) dari LHC
+    lhc_pohon = {}          # barcode (huruf besar) -> {blok, petak, no_pohon, jenis} dari LHC
     for r in query("""
-            SELECT TRIM(id_barcode) AS bc, TRIM(COALESCE(id_petak,'')) AS petak,
+            SELECT TRIM(id_barcode) AS bc, TRIM(COALESCE(kode_blok,'')) AS blok,
+                   TRIM(COALESCE(id_petak,'')) AS petak,
                    COALESCE(no_pohon::text,'') AS no_pohon,
                    TRIM(COALESCE(jenis,'')) AS jenis
             FROM t_lhc
             WHERE id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''"""):
-        lhc_pohon.setdefault(r["bc"], (r["petak"], r["no_pohon"], r["jenis"]))
-    lhc_barcodes = set(lhc_pohon)
+        lhc_pohon.setdefault(r["bc"].upper(), {"blok": r["blok"], "petak": r["petak"],
+                                               "no_pohon": r["no_pohon"], "jenis": r["jenis"]})
 
     # ── Proses tiap baris ──
     rows_ok  = []
@@ -475,59 +521,27 @@ def upload_csv():
         if get("tanggal_pengukuran") and not tgl:
             errs.append(f"Tanggal format salah ({get('tanggal_pengukuran')!r}), gunakan YYYY-MM-DD")
 
-        # Validasi id_barcode harus ada di t_lhc (suffix .NN potongan bucking
-        # dilepas dulu). Barcode kosong atau asing = data pengukuran tanpa induk
-        # di LHC, jadi tidak boleh masuk sama sekali.
+        # Cocokkan dengan pohon yang sama di LHC: ID Barcode (suffix .NN potongan bucking dilepas),
+        # Blok, Petak, Jenis, dan Nomor Pohon. Satu saja berbeda = data ini bukan pohon LHC tersebut,
+        # jadi seluruh berkas ditolak (lihat pemeriksaan di bawah).
         bc_raw  = get("id_barcode").strip()
         bc_base = re.sub(r'\.\d+$', '', bc_raw) if bc_raw else ""
         if not bc_raw:
-            pesan_bc = "ID Barcode kosong"
-        elif bc_base not in lhc_barcodes:
-            pesan_bc = f"ID Barcode '{bc_raw}' tidak terdaftar di LHC"
+            beda = [("ID Barcode", "ID Barcode kosong")]
+        elif bc_base.upper() not in lhc_pohon:
+            beda = [("ID Barcode", f"ID Barcode '{bc_raw}' tidak terdaftar di LHC")]
         else:
-            pesan_bc = None
-        if pesan_bc:
-            errs.append(pesan_bc)
+            beda = cocokkan_lhc(
+                {"blok": get("blok_rkt"), "petak": get("petak"),
+                 "jenis": get("jenis"), "no_pohon": get("no_pohon")},
+                lhc_pohon[bc_base.upper()])
+        if beda:
+            errs.extend(pesan for _, pesan in beda if pesan not in errs)
             rows_bc_err.append({"baris": i,
                                 "id_batang": get("id_batang") or "?",
                                 "id_barcode": bc_raw or "(kosong)",
-                                "error": pesan_bc})
-        else:
-            # Cocokkan isian baris dengan pohon yang sama di LHC.
-            l_petak, l_pohon, l_jenis = lhc_pohon[bc_base]
-            beda = []
-
-            # Petak: boleh lebih rinci karena anak petak (LHC "C34" vs "C34B"),
-            # asalkan awalannya sama. Beda awalan = pohon lain.
-            p_petak = (get("petak") or "").strip()
-            if p_petak and l_petak:
-                a, b = p_petak.upper(), l_petak.upper()
-                if a != b and not a.startswith(b):
-                    beda.append(f"Petak '{p_petak}' tidak cocok dengan petak LHC '{l_petak}'")
-
-            # Nomor pohon: dibandingkan sebagai angka bila keduanya angka
-            p_pohon = (get("no_pohon") or "").strip()
-            if p_pohon and l_pohon:
-                sama = p_pohon == l_pohon
-                if not sama:
-                    try:
-                        sama = int(float(p_pohon)) == int(float(l_pohon))
-                    except (TypeError, ValueError):
-                        sama = False
-                if not sama:
-                    beda.append(f"No. Pohon '{p_pohon}' tidak cocok dengan LHC '{l_pohon}'")
-
-            # Jenis kayu: huruf besar/kecil & spasi diabaikan
-            p_jenis = (get("jenis") or "").strip()
-            if p_jenis and l_jenis and p_jenis.upper() != l_jenis.upper():
-                beda.append(f"Jenis '{p_jenis}' tidak cocok dengan LHC '{l_jenis}'")
-
-            if beda:
-                errs.extend(beda)
-                rows_bc_err.append({"baris": i,
-                                    "id_batang": get("id_batang") or "?",
-                                    "id_barcode": bc_raw,
-                                    "error": "; ".join(beda)})
+                                "kolom": [kolom for kolom, _ in beda],
+                                "error": "; ".join(pesan for _, pesan in beda)})
 
         if errs:
             rows_err.append({"baris":i, "id_batang":get("id_batang") or "?", "error":errs})
@@ -610,14 +624,17 @@ def upload_csv():
         tak_dikenal = sorted({b["id_barcode"] for b in rows_bc_err
                               if "tidak terdaftar" in b["error"] or b["id_barcode"] == "(kosong)"})
         contoh = "; ".join(f"baris {b['baris']}: {b['error']}" for b in rows_bc_err[:3])
+        from collections import Counter
+        per_kolom = dict(Counter(k for b in rows_bc_err for k in b["kolom"]))
         return jsonify({
             "error": (f"Upload dibatalkan: {len(rows_bc_err)} baris tidak cocok dengan data LHC. "
                       f"{contoh}{' …' if len(rows_bc_err) > 3 else ''}. "
                       "Tidak ada data yang disimpan."),
-            "tip": ("Data pengukuran harus merujuk pohon yang sama di LHC: ID Barcode terdaftar, "
-                    "petak sama (anak petak seperti 'C34B' untuk LHC 'C34' tetap dianggap cocok), "
-                    "nomor pohon dan jenis sama."),
+            "tip": ("Setiap baris harus merujuk pohon yang sama di LHC: ID Barcode terdaftar, serta Blok, "
+                    "Petak, Jenis, dan Nomor Pohon sama. Anak petak (mis. 'B05A' untuk LHC 'B05') boleh "
+                    "asal induknya sama; akhiran angka dianggap petak lain."),
             "total_error": len(rows_bc_err),
+            "ringkas_kolom": per_kolom,
             "detail_error": rows_bc_err[:20],
             "barcode_tidak_dikenal": tak_dikenal[:50],
         }), 422
