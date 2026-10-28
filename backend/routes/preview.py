@@ -22,6 +22,7 @@ import re
 from urllib.parse import unquote
 
 from flask import Blueprint, Response, current_app, jsonify, request
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required
 
 from services.cetak_html_service import buat_halaman as buat_halaman_cetak
@@ -138,7 +139,7 @@ def pratinjau():
         return jsonify({"error": "LibreOffice belum terpasang di server"}), 503
     except Exception as e:
         current_app.logger.error("Pratinjau %s gagal: %s: %s", target, type(e).__name__, e)
-        return jsonify({"error": f"Gagal membuat pratinjau: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal membuat pratinjau")}), 500
 
 
 def _inline(data: bytes, tipe: str, nama: str) -> Response:

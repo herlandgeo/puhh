@@ -9,6 +9,7 @@ GET  /api/laporan/rekap-skshhk/<no>/download
 """
 import datetime, io, re
 from flask import Blueprint, jsonify, request, send_file, Response
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
@@ -110,12 +111,12 @@ def download_lmkb():
                              ttd_ganisph_id=ttd_ganisph_id,
                              ttd_kasie_id=ttd_kasie_id)
     except (ValueError, FileNotFoundError) as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": ramah(e)}), 400
     except Exception as e:
         import traceback
         from flask import current_app
         current_app.logger.error(f"LMKB download error: {traceback.format_exc()}")
-        return jsonify({"error": f"Gagal generate LMKB: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal generate LMKB")}), 500
 
     nama_tpk  = TPK_LOKASI.get(tpk, tpk.replace("-", " "))
     form_kode = FORM_KODE.get(tpk, "ITCI.FRM.PUH.01.03.00")
@@ -143,7 +144,7 @@ def download_lmkb_rekap():
                               ttd_ganisph_id=ttd_ganisph_id,
                               ttd_kasie_id=ttd_kasie_id)
     except (ValueError, FileNotFoundError) as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": ramah(e)}), 400
 
     fname = f"{bulan:02d}. ITCI.FRM.PUH.01.14.00 - Daftar dan Rekapitulasi Mutasi Kayu Bulat.xlsx"
     return send_file(
@@ -646,7 +647,7 @@ def get_sipashut():
     try:
         return jsonify(hitung_sipashut(tahun, bulan_akhir))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": ramah(e)}), 500
 
 
 @bp_laporan.route("/sipashut/download")
@@ -660,7 +661,7 @@ def download_sipashut():
     try:
         buf = buat_sipashut_xlsx(tahun, bulan_akhir)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": ramah(e)}), 500
     suffix = f"_sd_{BULAN_ID[bulan_akhir]}" if bulan_akhir else ""
     return send_file(
         io.BytesIO(buf), as_attachment=True,
@@ -924,7 +925,7 @@ def get_pemanenan():
     try:
         return jsonify(hitung_pemanenan(tahun, bulan))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": ramah(e)}), 500
 
 
 @bp_laporan.route("/pemanenan/download")
@@ -935,7 +936,7 @@ def download_pemanenan():
     try:
         buf = buat_pemanenan_xlsx(tahun, bulan)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": ramah(e)}), 500
     suffix = f"_{tahun}" if tahun else ""
     if bulan: suffix += f"_{BULAN_ID[bulan]}"
     return send_file(
@@ -957,12 +958,12 @@ def download_rekap_bulanan():
     try:
         buf = buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=ttd_id)
     except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": ramah(e)}), 400
     except Exception as e:
         import traceback
         from flask import current_app
         current_app.logger.error(f"Rekap bulanan error: {traceback.format_exc()}")
-        return jsonify({"error": f"Gagal generate rekap: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal generate rekap")}), 500
     fname = f"PUHH_Rekap_Bulanan_{BULAN_ID[bulan]}_{tahun}.xlsx"
     return send_file(
         io.BytesIO(buf), as_attachment=True, download_name=fname,
@@ -983,7 +984,7 @@ def preview_rekap_bulanan():
     try:
         buf = buat_rekap_bulanan11_xlsx(tahun, bulan, ttd_id=ttd_id)
     except Exception as e:
-        return jsonify({"error": f"Gagal: {type(e).__name__}: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal")}), 500
     wb = load_workbook(io.BytesIO(buf), data_only=False)
     sheets = []
     for ws in wb.worksheets:

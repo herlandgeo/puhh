@@ -9,6 +9,7 @@ supaya berkasnya terlihat sekeluarga.
 Kolom: No · Blok/Petak · ID Barcode · No. Pohon · Jenis · Volume · Keterangan
 Nomor urut dan baris Total ditulis sebagai rumus Excel.
 """
+import logging
 import io
 import os
 import datetime
@@ -72,7 +73,7 @@ def build_xlsx(rows, info_filter="", judul=JUDUL) -> bytes:
             img.anchor = "A1"
             ws.add_image(img)
         except Exception:
-            pass   # logo hilang/rusak tidak boleh menggagalkan laporan
+            logging.getLogger(__name__).warning("Logo tidak bisa dipasang di laporan", exc_info=True)   # tidak boleh menggagalkan laporan
     # Logo selebar 2,14 cm menutupi kolom A (sempit, dipakai nomor urut) dan
     # meluber sedikit ke kolom B, jadi nama perusahaan ditaruh mulai kolom C.
     # Tinggi baris disesuaikan tinggi logo supaya tidak menindih baris judul.

@@ -323,7 +323,7 @@ def _angka(n, desimal=4):
     if n is None: return "-"
     try:
         return f"{float(n):,.{desimal}f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except:
+    except (TypeError, ValueError):
         return str(n)
 
 
@@ -337,7 +337,7 @@ def _tgl_indo(tgl_str):
         else:
             tgl = tgl_str
         return f"{tgl.day} {BULAN[tgl.month]} {tgl.year}"
-    except:
+    except (TypeError, ValueError, IndexError):
         return str(tgl_str)
 
 

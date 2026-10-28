@@ -5,6 +5,7 @@ import logging
 import math, csv, io, datetime, json
 import psycopg2.extras
 from flask import Blueprint, jsonify, request, Response, send_file
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 from database import query, execute, execute_returning, transaction
 from utils.auth_helper import role_required, edit_required
@@ -53,8 +54,8 @@ def validasi_jual(d, partial=False):
             if not d.get(f): errs.append(f"{lbl} wajib diisi")
     if d.get("volume_jual") is not None:
         try:
-            if float(d["volume_jual"])<=0: errs.append("Volume jual harus > 0")
-        except: errs.append("Volume jual harus angka")
+            if not (0 < float(d["volume_jual"]) < 1e9): errs.append("Volume jual harus > 0")
+        except (TypeError, ValueError): errs.append("Volume jual harus angka")
     return errs
 
 def audit(tabel, rid, aksi, lama, baru, uid):
@@ -290,7 +291,7 @@ def tambah_penjualan():
                 logger.info("INSERT OK id_db=%s", id_db)
             except Exception as e:
                 logger.error("INSERT GAGAL id=%s is_bck=%s err=%s", id_kayu, is_bck, e, exc_info=True)
-                errors.append({"index":i,"id_kayu":id_kayu,"error":str(e)})
+                errors.append({"index":i,"id_kayu":id_kayu,"error":ramah(e)})
 
         return jsonify({"ok":len(errors)==0,"inserted":len(inserted),"errors":len(errors),
                         "inserted_ids":inserted,"error_detail":errors[:10],"no_skshhk":d["no_skshhk"]}), 201 if inserted else 400
@@ -331,6 +332,17 @@ def edit_penjualan(id_jual):
     d=request.get_json() or {}
     existing=query("SELECT * FROM t_penjualan WHERE id=%s",(id_jual,),one=True)
     if not existing: return jsonify({"error":"Tidak ditemukan"}),404
+    errs=validasi_jual(d,partial=True)
+    if errs: return jsonify({"error":"Validasi gagal","detail":errs}),400
+    if d.get("volume_jual") is not None:
+        # Volume terjual tidak boleh melebihi volume batang/potongan di LHP/Bucking.
+        if existing["is_bucking"]:
+            asal=query("SELECT volume_m3 FROM t_bucking WHERE id_potongan=%s",(existing["id_kayu"],),one=True)
+        else:
+            asal=query("SELECT volume_m3 FROM t_lhp_batang WHERE id_kayu=%s",(existing["id_kayu"],),one=True)
+        if asal and asal["volume_m3"] is not None and float(d["volume_jual"])>float(asal["volume_m3"])+0.0001:
+            return jsonify({"error":f"Volume jual {float(d['volume_jual']):.4f} m³ melebihi volume batang "
+                                    f"({float(asal['volume_m3']):.4f} m³)."}),400
     editable=["no_skshhk","no_dkb","tanggal_skshhk","pembeli","tujuan_skshhk","volume_jual","keterangan","po_perjanjian"]
     sets,vals=[],[]
     for f in editable:
@@ -931,7 +943,7 @@ def upload_penjualan():
         ws = wb.active
         rows = list(ws.iter_rows(values_only=True))
     except Exception as e:
-        return jsonify({"error": f"Gagal membaca file: {e}"}), 400
+        return jsonify({"error": ramah(e, "Gagal membaca file")}), 400
 
     # Cari baris header (toleransi baris judul di awal)
     HEADER_ALIAS = {
@@ -1036,7 +1048,7 @@ def upload_penjualan():
                     cur.execute("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu=%s", (id_kayu,))
             inserted += 1
         except Exception as e:
-            errors.append({"baris": row_idx, "id_kayu": id_kayu, "error": str(e)})
+            errors.append({"baris": row_idx, "id_kayu": id_kayu, "error": ramah(e)})
 
     ok = inserted > 0
     return jsonify({
@@ -1629,7 +1641,7 @@ def kirim_email_skshhk():
             "batang":    [dict(r) for r in rows],
         })
     except Exception as e:
-        return jsonify({"error": f"Gagal generate dokumen: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal generate dokumen")}), 500
 
     # Format tanggal Indonesia
     try:

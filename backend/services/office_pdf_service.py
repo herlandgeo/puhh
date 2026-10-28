@@ -441,7 +441,7 @@ def pdf_ke_html(pdf: bytes, judul: str = "Pratinjau", tautan_pdf: str = None,
         lebar_mm = round(float(hal.mediabox.width) * 25.4 / 72)
         tinggi_mm = round(float(hal.mediabox.height) * 25.4 / 72)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("Ukuran halaman PDF tidak terbaca, pakai bawaan", exc_info=True)
     ukuran = f"size: {lebar_mm}mm {tinggi_mm}mm;" if lebar_mm else "size: A4;"
 
     gaya = f"""

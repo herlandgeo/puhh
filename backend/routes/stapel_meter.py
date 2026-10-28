@@ -2,8 +2,10 @@
 routes/stapel_meter.py - Modul Stapel Meter (Non-Batang / Kayu Gergajian)
 Pengukuran, LHP, dan Penjualan Kayu Stapel (volume dari ukuran tumpukan)
 """
+import logging
 import io, json, datetime, math
 from flask import Blueprint, jsonify, request, send_file
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
@@ -30,7 +32,7 @@ def _audit(tabel, rid, aksi, lama, baru, uid):
              json.dumps(baru,  default=str) if baru  else None, uid)
         )
     except Exception:
-        pass
+        logging.getLogger(__name__).error("Gagal menulis audit_log stapel", exc_info=True)
 
 
 # ═══════════════════════════════════════════════════════════
@@ -167,7 +169,8 @@ def create_stapel():
         execute("UPDATE t_stapel_meter SET id_stapel=%s, id_barcode=%s WHERE id=%s",
                 (id_stapel, id_stapel, row["id"]))
     except Exception:
-        pass  # kolom belum ada, abaikan sampai migration dijalankan
+        # kolom belum ada: abaikan sampai migrasi dijalankan, tapi catat
+        logging.getLogger(__name__).warning("Gagal mengisi id_stapel (migrasi belum dijalankan?)", exc_info=True)
 
     return jsonify({"ok": True, "id": row["id"], "id_stapel": id_stapel}), 201
 
@@ -333,7 +336,7 @@ def upload_stapel():
             tinggi  = float(gv(ri, "tinggi")  or 0)
             konversi = float(gv(ri, "konversi") or 0.63)
         except Exception as e:
-            gagal += 1; errors.append({"baris": ri, "error": f"Nilai angka tidak valid: {e}"}); continue
+            gagal += 1; errors.append({"baris": ri, "error": ramah(e, "Nilai angka tidak valid")}); continue
 
         if not jenis or panjang <= 0 or lebar <= 0 or tinggi <= 0:
             gagal += 1; errors.append({"baris": ri, "error": "Jenis/Panjang/Lebar/Tinggi wajib & > 0"}); continue
@@ -355,7 +358,7 @@ def upload_stapel():
             """, (tanggal, jenis, panjang, lebar, tinggi, volume_sm, konversi, volume_konversi, keterangan, uid))
             berhasil += 1
         except Exception as e:
-            gagal += 1; errors.append({"baris": ri, "error": str(e)})
+            gagal += 1; errors.append({"baris": ri, "error": ramah(e)})
 
     return jsonify({
         "ok": True,

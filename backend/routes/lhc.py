@@ -6,6 +6,7 @@ Rekap: Kelompok Jenis × Kelompok Diameter × Sortimen
 """
 import csv, io, math, datetime
 from flask import Blueprint, jsonify, request, Response, send_file
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_many
 from utils.auth_helper import role_required, edit_required
@@ -141,7 +142,7 @@ def parse_tgl(s):
     if not s or s.lower() in ("none","nat","-","nan"): return None
     for fmt in ("%Y-%m-%d","%d/%m/%Y","%d-%m-%Y","%Y/%m/%d","%d.%m.%Y"):
         try: return datetime.datetime.strptime(s, fmt).date().isoformat()
-        except: pass
+        except ValueError: pass
     return None
 
 
@@ -206,7 +207,7 @@ def download_template():
                 val = col[ex]
                 if ci == TGL_COL and val:
                     try: val = datetime.datetime.strptime(val, "%Y-%m-%d").date()
-                    except: pass
+                    except (ValueError, TypeError): pass
                 c = ws.cell(row=ri, column=ci, value=val if val != "" else None)
                 c.font=f_cth; c.fill=fill_cth; c.alignment=a_lft; c.border=thin
                 if ci == TGL_COL: c.number_format = "DD/MM/YYYY"
@@ -308,7 +309,7 @@ def upload_lhc():
     elif name.endswith(".csv"):
         for enc in ("utf-8-sig","utf-8","latin-1"):
             try: f.seek(0); content = f.read().decode(enc); break
-            except: pass
+            except UnicodeDecodeError: pass
         else: return jsonify({"error": "Gagal baca CSV"}), 400
         first = content.split("\n")[0]
         delim = ";" if first.count(";") > first.count(",") else ","
@@ -494,11 +495,17 @@ def upload_lhc():
     except Exception as e:
         err_msg = str(e)
         if "does not exist" in err_msg:
+            ramah(e, "Struktur tabel LHC")
             return jsonify({
-                "error": "Struktur tabel belum diupdate. Jalankan: migrate_lhc_rebuild.sql",
-                "detail_db": err_msg, "ok": False
+                "error": "Struktur tabel belum diperbarui. Minta admin menjalankan migrasi basis data.",
+                "ok": False
             }), 500
         return jsonify({
+            "error": ramah(e, "Gagal menyimpan data LHC"),
+            "ok": False
+        }), 500
+
+    return jsonify({
             "error": f"Gagal menyimpan ke database: {err_msg}",
             "detail_db": err_msg, "ok": False
         }), 500

@@ -17,6 +17,7 @@ import smtplib
 import ssl
 from pathlib import Path
 from flask import Blueprint, jsonify, request, send_file
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
@@ -282,7 +283,7 @@ def generate_template(nama):
             "pesan":     f"Template dasar '{target.name}' berhasil di-generate. Silakan download, edit, lalu upload kembali.",
         })
     except Exception as e:
-        return jsonify({"error": f"Gagal generate template: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal generate template")}), 500
 
 
 @bp_template.route("/files/<path:nama>/upload", methods=["POST"])
@@ -318,7 +319,7 @@ def upload_file(nama):
             convert_stats = convert_docx_markers(target)
         except Exception as e:
             from flask import current_app
-            current_app.logger.warning(f"Marker conversion failed: {e}")
+            current_app.logger.warning(ramah(e, "Marker conversion failed"))
 
     msg = f"Template '{target.name}' berhasil diperbarui"
     if convert_stats and (convert_stats['paragraphs'] or convert_stats['cells'] or convert_stats['loop_rows']):
@@ -357,7 +358,7 @@ def convert_markers_endpoint(nama):
             "stats": stats,
         })
     except Exception as e:
-        return jsonify({"error": f"Gagal konversi: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal konversi")}), 500
 
 
 @bp_template.route("/files/<path:nama>/upload-html", methods=["POST"])
@@ -400,7 +401,7 @@ def upload_html(nama):
             "pesan":     f"Template '{target.name}' berhasil disimpan dari editor",
         })
     except Exception as e:
-        return jsonify({"error": f"Gagal konversi HTML ke DOCX: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal konversi HTML ke DOCX")}), 500
 
 
 @bp_template.route("/files/<path:nama>/read-html", methods=["GET"])
@@ -429,7 +430,7 @@ def read_html(nama):
         # mammoth tidak tersedia - kembalikan placeholder
         return jsonify({"ada": True, "html": "<p>Konversi docx→HTML memerlukan mammoth. Silakan edit langsung.</p>"})
     except Exception as e:
-        return jsonify({"error": f"Gagal membaca template: {e}"}), 500
+        return jsonify({"error": ramah(e, "Gagal membaca template")}), 500
 
 
 # ══════════════════════════════════════════════════════════
@@ -575,7 +576,7 @@ def test_email():
     except smtplib.SMTPConnectError:
         return jsonify({"error": f"Tidak dapat terhubung ke {cfg['smtp_host']}:{cfg['smtp_port']}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 502
+        return jsonify({"error": ramah(e)}), 502
 
 
 # ══════════════════════════════════════════════════════════

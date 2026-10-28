@@ -36,7 +36,7 @@ def buat_qr_png(data: str, size: int = 300) -> bytes:
         buf.seek(0)
         return buf.getvalue()
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("QR gaya gagal dibuat, pakai QR polos", exc_info=True)
 
     try:
         import qrcode

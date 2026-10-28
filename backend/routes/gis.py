@@ -2,6 +2,7 @@
 routes/gis.py - Monitoring Spasial SIPUHH v2
 """
 from flask import Blueprint, jsonify, request
+from utils.galat import ramah
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database import query, execute, execute_returning
 from utils.auth_helper import role_required
@@ -107,7 +108,7 @@ def save_koordinat():
             else:
                 skipped += 1
         except Exception as e:
-            errors.append({"id": id_val, "error": str(e)})
+            errors.append({"id": id_val, "error": ramah(e)})
 
     return jsonify({
         "ok": True,
