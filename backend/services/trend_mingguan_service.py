@@ -107,12 +107,12 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
     ws = wb.active
     ws.title = "Trend Mingguan"
 
-    navy        = PatternFill("solid", fgColor="1E3A5F")
-    blue        = PatternFill("solid", fgColor="2D6A9F")
-    teal_total  = PatternFill("solid", fgColor="E0F2F1")
+    navy        = PatternFill("solid", fgColor="BFDBFE")   # biru muda: judul kolom & grand total
+    blue        = PatternFill("solid", fgColor="DBEAFE")   # biru lebih muda: kolom pembeli
+    teal_total  = PatternFill("solid", fgColor="E0F2FE")
     band_light  = PatternFill("solid", fgColor="F8FAFC")
-    month_band  = PatternFill("solid", fgColor="DBEAFE")
-    thin        = Side(style="thin", color="C0C0C0")
+    month_band  = PatternFill("solid", fgColor="EFF6FF")
+    thin        = Side(style="thin", color="B6CDE6")
     bd          = Border(left=thin, right=thin, top=thin, bottom=thin)
     center      = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
@@ -124,7 +124,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
     elif tahun:         periode = f"Tahun {tahun}"
     elif weeks_back:    periode = f"{weeks_back} minggu terakhir"
     ws["A2"] = f"PT. ITCI Kartika Utama  ·  Periode: {periode}"
-    ws["A2"].font = Font(name="DIN Light", italic=True, color="475569")
+    ws["A2"].font = Font(name="DIN Light", italic=True, color="475569", size=10)
     ws["A3"] = f"Pembeli: {len(pembeli)}  ·  Minggu: {len(rows)}"
     ws["A3"].font = Font(name="DIN Light", color="64748B", size=10)
 
@@ -135,7 +135,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
     for ci, h in enumerate(headers, 1):
         c = ws.cell(row=HDR_ROW, column=ci, value=h)
         c.fill = navy if (ci <= 4 or ci > 4 + len(pembeli)) else blue
-        c.font = Font(name="DIN Light", bold=True, color="FFFFFF", size=10)
+        c.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
         c.alignment = center
         c.border = bd
 
@@ -156,8 +156,8 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
 
         ws.cell(row=rownum, column=1, value=r["label"])       # "Mei W1"
         ws.cell(row=rownum, column=2, value=bln)              # "Mei 25"
-        ws.cell(row=rownum, column=3, value=r["tgl_mulai"])
-        ws.cell(row=rownum, column=4, value=r["tgl_akhir"])
+        ws.cell(row=rownum, column=3, value=date.fromisoformat(r["tgl_mulai"]).strftime("%d/%m/%Y"))
+        ws.cell(row=rownum, column=4, value=date.fromisoformat(r["tgl_akhir"]).strftime("%d/%m/%Y"))
         for pi, p in enumerate(pembeli):
             ws.cell(row=rownum, column=5 + pi, value=r.get(p, 0))
         ws.cell(row=rownum, column=5 + len(pembeli), value=r["__total__"])
@@ -168,10 +168,11 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
         for ci in range(1, len(headers) + 1):
             c = ws.cell(row=rownum, column=ci)
             c.border = bd
+            c.font = Font(name="DIN Light", size=10)
             if is_band and ci != 5 + len(pembeli):
                 c.fill = band_light
             if ci == 1:
-                c.font = Font(name="DIN Light", bold=True, color="1E3A5F")
+                c.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
                 c.alignment = Alignment(horizontal="center")
             elif ci == 2:
                 c.alignment = Alignment(horizontal="center")
@@ -180,10 +181,10 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
                 c.alignment = Alignment(horizontal="center")
                 c.font = Font(name="DIN Light", size=10, color="64748B")
             elif 5 <= ci <= 4 + len(pembeli):
-                c.number_format = "#,##0.00"
+                c.number_format = '#,##0.00;-#,##0.00;"-"'
                 c.alignment = Alignment(horizontal="right")
             elif ci == 5 + len(pembeli):
-                c.number_format = "#,##0.00"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="0D7A6E")
+                c.number_format = "#,##0.00"; c.fill = teal_total; c.font = Font(name="DIN Light", bold=True, color="1E40AF", size=10)
                 c.alignment = Alignment(horizontal="right")
             else:
                 c.number_format = "#,##0"
@@ -197,7 +198,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             ws.merge_cells(start_row=s, start_column=2, end_row=e, end_column=2)
         cm = ws.cell(row=s, column=2, value=lbl)
         cm.fill = month_band
-        cm.font = Font(name="DIN Light", bold=True, color="1E3A5F")
+        cm.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
         cm.alignment = center
         cm.border = bd
 
@@ -207,7 +208,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
         ws.cell(row=gr, column=1, value="GRAND TOTAL")
         ws.merge_cells(start_row=gr, start_column=1, end_row=gr, end_column=4)
         gc = ws.cell(row=gr, column=1)
-        gc.font = Font(name="DIN Light", bold=True, color="FFFFFF", size=11)
+        gc.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
         gc.fill = navy
         gc.alignment = Alignment(horizontal="right", vertical="center")
         for pi, p in enumerate(pembeli):
@@ -216,7 +217,7 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
             cell.number_format = "#,##0.00"
-            cell.font = Font(name="DIN Light", bold=True, color="0D7A6E")
+            cell.font = Font(name="DIN Light", bold=True, color="1E40AF", size=10)
             cell.fill = teal_total
             cell.alignment = Alignment(horizontal="right")
         for off, fmt in enumerate(["#,##0.00", "#,##0", "#,##0"]):
@@ -225,14 +226,14 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
             cell = ws.cell(row=gr, column=col,
                            value=f"=SUM({letter}{DATA_START}:{letter}{DATA_START + len(rows) - 1})")
             cell.number_format = fmt
-            cell.font = Font(name="DIN Light", bold=True, color="FFFFFF")
+            cell.font = Font(name="DIN Light", bold=True, color="1E3A5F", size=10)
             cell.fill = navy
             cell.alignment = Alignment(horizontal="right")
         for ci in range(1, len(headers) + 1):
             ws.cell(row=gr, column=ci).border = bd
 
     # ── Column widths ──────────────────────────────
-    widths = [11, 11, 12, 12] + [16] * len(pembeli) + [14, 10, 10]
+    widths = [10, 11, 12, 12] + [15] * len(pembeli) + [15, 11, 11]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.row_dimensions[HDR_ROW].height = 32
@@ -274,6 +275,17 @@ def buat_trend_mingguan_xlsx(tahun=None, bulan=None, weeks_back=12):
 
         anchor_row = DATA_START + len(rows) + 3
         ws.add_chart(chart, f"A{anchor_row}")
+
+    # Cetak/pratinjau: A4 landscape, muat satu halaman lebar, judul kolom diulang tiap halaman
+    from openpyxl.worksheet.properties import PageSetupProperties
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.print_title_rows = f"{HDR_ROW}:{HDR_ROW}"
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.page_margins.top = ws.page_margins.bottom = 0.5
 
     buf = io.BytesIO()
     wb.save(buf)

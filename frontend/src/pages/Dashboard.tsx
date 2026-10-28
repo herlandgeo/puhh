@@ -369,7 +369,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
         </div>
         <div className="text-xs" style={{ color:'var(--c-text3)' }}>
           Susut: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>
-            {fmtV(selisih)} m³ ({fmtNum(pctSusut, 2)}%)
+            {fmtNum(pctSusut, 2)}%
           </span>
         </div>
       </div>
@@ -494,14 +494,14 @@ function TrendMingguanCard() {
           <Activity size={14} className="inline mr-1"/> Trend Penjualan per Pembeli (m³) <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>· per {satuan} · detail mingguan di Excel</span>
         </div>
         <div className="flex gap-2 items-center">
-          <select className="input w-auto text-sm" value={bulan}
+          <select className="input w-auto text-sm shrink-0" style={{ minWidth: 132 }} value={bulan}
             onChange={e=>setBulan(Number(e.target.value))}>
             <option value={0}>Semua Bulan</option>
             {BULAN_NAMES.slice(1).map((nm, i) => (
               <option key={i+1} value={i+1}>{nm}</option>
             ))}
           </select>
-          <select className="input w-auto text-sm" value={tahun}
+          <select className="input w-auto text-sm shrink-0" style={{ minWidth: 84 }} value={tahun}
             onChange={e=>setTahun(Number(e.target.value))}>
             {Array.from({length: 8}, (_,i)=> now.getFullYear()-i).map(y=>(
               <option key={y} value={y}>{y}</option>
@@ -543,7 +543,7 @@ function TrendMingguanCard() {
                   labelStyle={{ color:'var(--c-text)', fontWeight:600, fontSize:11 }}
                   itemStyle={{ color:'var(--c-text2)', fontSize:11 }}
                   formatter={(v)=>[fmtV(v)+' m³', aktif || 'Semua pembeli']}/>
-                <Bar dataKey="nilai" fill="var(--c-blue)" radius={[3, 3, 0, 0]} maxBarSize={44}
+                <Bar dataKey="nilai" fill="var(--c-blue2)" radius={[3, 3, 0, 0]} maxBarSize={44}
                   isAnimationActive={false}>
                   <LabelList dataKey="nilai" position="top" fontSize={10} fill="var(--c-text2)"
                     formatter={(v: unknown) => Number(v) > 0 ? fmt(Number(v)) : ''}/>
@@ -582,7 +582,7 @@ function TrendMingguanCard() {
                       <div className="flex items-center gap-2 mt-1">
                         <div className="flex-1 h-1.5 rounded-full" style={{ background:'var(--c-border)' }}>
                           <div className="h-full rounded-full"
-                            style={{ width: `${terbesar > 0 ? (r.vol / terbesar) * 100 : 0}%`, background:'var(--c-blue)' }}/>
+                            style={{ width: `${terbesar > 0 ? (r.vol / terbesar) * 100 : 0}%`, background:'var(--c-blue2)' }}/>
                         </div>
                         <span className="text-[11px] font-mono w-11 text-right" style={{ color:'var(--c-text2)' }}>
                           {fmtNum(totalSemua > 0 ? (r.vol / totalSemua) * 100 : 0, 1)}%
