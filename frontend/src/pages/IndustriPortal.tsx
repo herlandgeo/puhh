@@ -8,6 +8,8 @@
  * tanpa membaca semuanya, dan tiap tab terunduh hanya saat dibuka.
  */
 import { useState, useEffect, useRef, lazy, Suspense, type ReactNode } from 'react'
+import KontrolZoom from '../components/KontrolZoom'
+import { useZoom, ZOOM_MAX, ZOOM_MIN } from '../hooks/useZoom'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import api from '../utils/api'
@@ -42,10 +44,6 @@ const TAB_PORTAL: [string, string, LucideIcon][] = [
   ['bap', 'BAP Olahan', FileText],
   ['trend', 'Trend', TrendingUp],
 ]
-
-const ZOOM_SIMPAN = 'sipuhh_portal_zoom'
-const ZOOM_MIN = 50
-const ZOOM_MAX = 200
 
 /** Satu kelompok di badan pita, berlabel di bawahnya (seperti grup pita Word). */
 function Grup({ label, children }: { label: string; children: ReactNode }) {
@@ -97,14 +95,9 @@ export default function IndustriPortal() {
     return TAB_PORTAL.some(x => x[0] === t) ? (t as string) : 'ringkasan'
   })
   const [muat, setMuat] = useState(0)          // naik = isi tab dipasang ulang (Muat ulang)
-  const [zoom, setZoomState] = useState(() => {
-    try { return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(localStorage.getItem(ZOOM_SIMPAN)) || 100)) } catch { return 100 }
-  })
-  const setZoom = (z: number) => {
-    const v = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)))
-    setZoomState(v)
-    try { localStorage.setItem(ZOOM_SIMPAN, String(v)) } catch { /* abaikan */ }
-  }
+  // Zoom lembar; Ctrl + roda tetikus di area kerja ikut mengubahnya, seperti di Word
+  const kerjaRef = useRef<HTMLDivElement>(null)
+  const { zoom, setZoom } = useZoom(kerjaRef)
   const [tpk, setTpkState] = useState(() => {
     try { return localStorage.getItem(TPK_SIMPAN) || '' } catch { return '' }
   })
@@ -116,22 +109,6 @@ export default function IndustriPortal() {
     setTpkState(v)
     try { localStorage.setItem(TPK_SIMPAN, v) } catch { /* abaikan */ }
   }
-
-  // Ctrl + roda tetikus = zoom lembar, seperti di Word
-  const kerjaRef = useRef<HTMLDivElement>(null)
-  const zoomRef = useRef(zoom)
-  zoomRef.current = zoom
-  useEffect(() => {
-    const el = kerjaRef.current
-    if (!el) return
-    const roda = (e: WheelEvent) => {
-      if (!e.ctrlKey) return
-      e.preventDefault()
-      setZoom(zoomRef.current + (e.deltaY < 0 ? 10 : -10))
-    }
-    el.addEventListener('wheel', roda, { passive: false })
-    return () => el.removeEventListener('wheel', roda)
-  }, [])
 
   const perintah = TAB_PORTAL.map(([key, label, Icon]) => ({
     kunci: key, label, jalur: 'Portal Industri', ikon: Icon, jalan: () => setTab(key),
@@ -146,13 +123,7 @@ export default function IndustriPortal() {
       <CariPerintah daftar={perintah} />
       <div className="wd-status">
         <BarStatus layar={namaTab} kanan={
-          <span className="wd-zoom" title="Ctrl + roda tetikus juga mengubah zoom">
-            <button type="button" onClick={() => setZoom(zoom - 10)} aria-label="Perkecil">−</button>
-            <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={10} value={zoom} aria-label="Zoom"
-              onChange={e => setZoom(Number(e.target.value))} />
-            <button type="button" onClick={() => setZoom(zoom + 10)} aria-label="Perbesar">+</button>
-            <button type="button" style={{ width: 'auto', padding: '0 5px' }} onClick={() => setZoom(100)}>{zoom}%</button>
-          </span>
+          <KontrolZoom zoom={zoom} setZoom={setZoom} />
         } />
       </div>
 

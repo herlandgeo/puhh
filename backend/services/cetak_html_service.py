@@ -23,6 +23,7 @@ import zipfile
 from html import escape
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from services.zoom_pratinjau import tambah_zoom
 
 log = logging.getLogger(__name__)
 
@@ -1039,7 +1040,7 @@ def buat_halaman(dokumen, judul: str = "Pratinjau", unduhan=None,
                      for l, t in (unduhan or []))
     pita = (f'<div class="bar" style="background:#8a6d00">{escape(catatan)}</div>'
             if catatan else "")
-    return f"""<!doctype html>
+    return tambah_zoom(f"""<!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(judul)}</title><style>{_css_font()}
@@ -1072,4 +1073,4 @@ def buat_halaman(dokumen, judul: str = "Pratinjau", unduhan=None,
       }});
     }});
   </script>
-</body></html>"""
+</body></html>""")

@@ -36,7 +36,8 @@ DIKECUALIKAN = {
     "penarikan.py":  {"klaim_resolve":          "POST tetapi hanya membaca"},
     "pengukuran.py": {"cari_bulk":              "POST tetapi hanya membaca",
                       "lookup_buku_ukur":       "POST tetapi hanya membaca"},
-    "qr.py":         {"generate_qr_batch":      "POST tetapi hanya membuat gambar QR, tidak menyimpan"},
+    "qr.py":         {"generate_qr_batch":      "POST tetapi hanya membuat gambar QR, tidak menyimpan",
+                      "ringkas_volume":         "POST tetapi hanya membaca (total volume dari ID yang diketik)"},
 }
 
 

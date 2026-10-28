@@ -13,6 +13,7 @@ import {
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { useAuth, type Pengguna } from '../hooks/useAuth'
+import { useRingkasVolume, type RingkasVolume } from '../hooks/useRingkasVolume'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { useStatusHalaman } from '../components/BarStatus'
 
@@ -43,6 +44,25 @@ export default function ScanPage() {
   )
 }
 
+// ── Garis total volume dari ID yang sedang diketik ──────────────────────────
+function InfoVolume({ ringkas, memuat }: { ringkas: RingkasVolume | null; memuat: boolean }) {
+  if (!ringkas && !memuat) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs mt-1" aria-live="polite">
+      <span style={{ color: 'var(--c-text2)' }}>Total volume</span>
+      <span className="font-bold font-mono text-sm" style={{ color: 'var(--c-text)', opacity: memuat ? 0.5 : 1 }}>
+        {ringkas ? fmtV(ringkas.total_volume) : '…'} m³
+      </span>
+      {ringkas && <span style={{ color: 'var(--c-text3)' }}>{ringkas.ditemukan} ditemukan</span>}
+      {ringkas && ringkas.tidak_ditemukan.length > 0 && (
+        <span style={{ color: 'var(--c-danger)' }} title={ringkas.tidak_ditemukan.join(', ')}>
+          {ringkas.tidak_ditemukan.length} tidak ditemukan
+        </span>
+      )}
+    </div>
+  )
+}
+
 // ── Tab Scan: perpindahan TPK untuk banyak batang sekaligus ──────────────────
 function TabScan({ user }: { user: Pengguna | null }) {
   const [teks, setTeks]       = useState('')
@@ -65,6 +85,7 @@ function TabScan({ user }: { user: Pengguna | null }) {
   }, [])
 
   const daftarId = teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
+  const { ringkas, memuat } = useRingkasVolume(daftarId, 'pindah')
   const tpkNama  = (k: string) => tpkList.find(t => t.kode_tpk === k)?.nama_tpk || k || '-'
 
   const proses = async () => {
@@ -128,6 +149,7 @@ function TabScan({ user }: { user: Pengguna | null }) {
           <div className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>
             {daftarId.length} ID siap diproses · potongan bucking ikut lewat batang induknya
           </div>
+          <InfoVolume ringkas={ringkas} memuat={memuat} />
         </div>
 
         <div>
@@ -159,7 +181,7 @@ function TabScan({ user }: { user: Pengguna | null }) {
         <button onClick={proses} disabled={loading || !daftarId.length} className="btn btn-primary w-full">
           {loading
             ? <><RefreshCw size={14} className="animate-spin" /> Memproses…</>
-            : <><Send size={14} /> Pindahkan {daftarId.length || ''} Batang</>}
+            : <><Send size={14} /> Pindahkan {daftarId.length || ''} Batang{ringkas ? ` · ${fmtV(ringkas.total_volume)} m³` : ''}</>}
         </button>
       </div>
 
@@ -214,6 +236,10 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
 }) {
   const validCount = results.filter((r: Rec) => r.qr_base64).length
   const errorCount = results.filter((r: Rec) => r.error).length
+  const valid = results.filter((r: Rec) => r.qr_base64)
+  const totalVol = valid.reduce((a: number, r: Rec) => a + Number(r.batang?.volume_m3 || 0), 0)
+  const volAktif = valid.filter((r: Rec) => r.batang?.status_baris === 'AKTIF')
+    .reduce((a: number, r: Rec) => a + Number(r.batang?.volume_m3 || 0), 0)
   if (!results.length) return null
   return (
     <div className="space-y-3">
@@ -228,6 +254,14 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
               <XCircle size={15}/> {errorCount} tidak ditemukan
             </span>
           )}
+          {validCount > 0 && (
+            <span className="font-semibold" style={{color:'var(--c-text)'}}>
+              Total volume <span className="font-mono">{fmtV(totalVol)} m³</span>
+              {Math.abs(volAktif - totalVol) > 0.00005 && (
+                <span className="font-normal" style={{color:'var(--c-text3)'}}> (aktif {fmtV(volAktif)} m³)</span>
+              )}
+            </span>
+          )}
         </div>
         {validCount > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -237,7 +271,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
             {onSimpanPending && (
               <button onClick={onSimpanPending} disabled={saving} className="btn btn-secondary btn-sm"
                 style={{color:'var(--c-accent)',borderColor:'var(--c-accent2)'}}>
-                {saving ? <><RefreshCw size={12} className="animate-spin"/> Menyimpan…</> : <><Save size={13}/> Simpan Pending</>}
+                {saving ? <><RefreshCw size={12} className="animate-spin"/> Menyimpan…</> : <><Save size={13}/> Simpan Pending · {fmtV(totalVol)} m³</>}
               </button>
             )}
             <button onClick={onKirimPenjualan} className="btn btn-primary btn-sm">
@@ -407,7 +441,7 @@ function PanelPending({ refreshSignal }: { refreshSignal: number }) {
                 </div>
               )}
               <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>
-                {b.jumlah} ID · {fmtTgl(b.created_at)} · oleh {b.created_by_nama||'-'}
+                {b.jumlah} ID · {fmtV(b.total_volume)} m³ · {fmtTgl(b.created_at)} · oleh {b.created_by_nama||'-'}
               </div>
               {(b.pembeli || b.tujuan || b.alat_angkut || b.jenis_kendaraan) && (
                 <div className="flex flex-wrap gap-1 mt-1">
@@ -481,6 +515,7 @@ function TabGenerateQR() {
 
   const parsedIds = rawInput.split(/[\n,;\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
   const uniqueIds = [...new Set(parsedIds)]
+  const { ringkas, memuat } = useRingkasVolume(uniqueIds, 'qr')
 
   const handleGenerate = async () => {
     if (!uniqueIds.length) return
@@ -518,7 +553,9 @@ function TabGenerateQR() {
     setSaving(true)
     try {
       await api.post('/qr/batch-pending', {ids, ...ang})
-      setSavedMsg(`${ids.length} ID disimpan sebagai Pending`)
+      const totalVol = results.filter(r=>r.qr_base64)
+        .reduce((a, r) => a + Number(r.batang?.volume_m3 || 0), 0)
+      setSavedMsg(`${ids.length} ID (${fmtV(totalVol)} m³) disimpan sebagai Pending`)
       setResults([]); setRawInput('')
       setPendingRefresh(v => v+1)
     } catch(e) {
@@ -558,6 +595,7 @@ function TabGenerateQR() {
             placeholder={"Kayu: K448 A3166\nPotongan: K448.01 A3166.02\nStapel: SM260001"}
             value={rawInput} onChange={e=>setRawInput(e.target.value.toUpperCase())}
             style={{lineHeight:'1.6'}}/>
+          <InfoVolume ringkas={ringkas} memuat={memuat} />
         </div>
 
         {/* Identitas angkutan — auto-isi ke penjualan / batch pending */}

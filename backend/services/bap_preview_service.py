@@ -24,6 +24,7 @@ from services.office_pdf_service import (          # mesin konversi bersama
 from services.template_renderer import (
     render_bap_bastk, render_bap_bapb, render_lampiran_bapb,
 )
+from services.zoom_pratinjau import tambah_zoom
 
 log = logging.getLogger(__name__)
 
@@ -132,7 +133,7 @@ def buat_bap_html(d: dict) -> str:
         bagian.append(f'<section class="kertas"><div class="isi">{isi}</div></section>')
 
     judul = f"BAP {d.get('nomor_ba') or d.get('no_ba') or ''}".strip()
-    return f"""<!doctype html>
+    return tambah_zoom(f"""<!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(judul)}</title><style>{_CSS_CADANGAN}</style></head>
@@ -144,4 +145,4 @@ def buat_bap_html(d: dict) -> str:
     hanya menampilkan isi dokumen tanpa tata letak Word. Untuk hasil persis,
     unduh berkas .docx / .xlsx-nya.</div>
   {''.join(bagian)}
-</body></html>"""
+</body></html>""")

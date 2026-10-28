@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from services.zoom_pratinjau import tambah_zoom
 
 log = logging.getLogger(__name__)
 
@@ -496,7 +497,7 @@ def pdf_ke_html(pdf: bytes, judul: str = "Pratinjau", tautan_pdf: str = None,
       });
     });
   </script>"""
-    return f"""<!doctype html>
+    return tambah_zoom(f"""<!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(judul)}</title>
@@ -510,7 +511,7 @@ def pdf_ke_html(pdf: bytes, judul: str = "Pratinjau", tautan_pdf: str = None,
     <a class="ghost" href="javascript:window.close()">Tutup</a></div>
   <div id="lembar">{isi}</div>
 {skrip}
-</body></html>"""
+</body></html>""")
 
 
 def office_ke_html(dokumen, judul: str = "Pratinjau", tautan_pdf: str = None,
@@ -628,7 +629,7 @@ def office_ke_html_sederhana(dokumen, judul: str = "Pratinjau", unduhan=None) ->
 
     tombol_unduh = "".join(f'<button data-unduh="{escape(t)}">{escape(l)}</button>'
                            for l, t in (unduhan or []))
-    return f"""<!doctype html>
+    return tambah_zoom(f"""<!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(judul)}</title><style>{_CSS_SEDERHANA}</style></head>
@@ -655,4 +656,4 @@ def office_ke_html_sederhana(dokumen, judul: str = "Pratinjau", unduhan=None) ->
       }});
     }});
   </script>
-</body></html>"""
+</body></html>""")

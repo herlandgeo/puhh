@@ -550,6 +550,90 @@ def simpan_batch_pending():
     return jsonify({"ok": True, "batch": dict(row)}), 201
 
 
+def _hitung_volume(ids, mode="qr"):
+    """Total volume dari daftar ID, memakai paling banyak tiga kueri (bukan satu per ID).
+
+    mode 'qr'    : volume item apa adanya — batang, potongan bucking, atau stapel; sama dengan
+                   angka di kartu QR.
+    mode 'pindah': perpindahan TPK bekerja per batang. Potongan ikut batang induknya, dan
+                   beberapa potongan dari induk yang sama dihitung satu kali.
+    """
+    daftar = list(dict.fromkeys(str(i).strip().upper() for i in ids if str(i).strip()))
+    volume = {}           # kunci item (id batang / potongan / stapel) -> volume m3
+    ketemu = set()        # ID masukan yang dikenali
+    sisa = list(daftar)
+
+    def f(v):
+        return float(v or 0)
+
+    if mode == "pindah":
+        baris = query("""SELECT id_kayu, id_barcode, volume_m3::float AS v FROM t_lhp_batang
+                         WHERE UPPER(id_kayu) = ANY(%s) OR UPPER(id_barcode) = ANY(%s)""",
+                      (sisa, sisa)) or []
+        for r in baris:
+            volume[r["id_kayu"]] = f(r["v"])
+            ketemu.update(x for x in (str(r["id_kayu"]).upper(), str(r.get("id_barcode") or "").upper())
+                          if x in daftar)
+        sisa = [i for i in daftar if i not in ketemu]
+        if sisa:
+            pot = query("""SELECT id_potongan, id_barcode_potongan, id_batang_induk FROM t_bucking
+                           WHERE UPPER(id_potongan) = ANY(%s)
+                              OR UPPER(COALESCE(id_barcode_potongan, '')) = ANY(%s)""",
+                        (sisa, sisa)) or []
+            induk = set()
+            for r in pot:
+                induk.add(r["id_batang_induk"])
+                ketemu.update(x for x in (str(r["id_potongan"]).upper(),
+                                          str(r.get("id_barcode_potongan") or "").upper()) if x in daftar)
+            butuh = [i for i in induk if i not in volume]
+            if butuh:
+                for r in query("""SELECT id_kayu, volume_m3::float AS v FROM t_lhp_batang
+                                  WHERE id_kayu = ANY(%s)""", (butuh,)) or []:
+                    volume[r["id_kayu"]] = f(r["v"])
+    else:
+        for r in query("""SELECT id_kayu, volume_m3::float AS v FROM t_lhp_batang
+                          WHERE id_kayu = ANY(%s)""", (sisa,)) or []:
+            volume[("b", r["id_kayu"])] = f(r["v"])
+            ketemu.add(str(r["id_kayu"]).upper())
+        sisa = [i for i in daftar if i not in ketemu]
+        if sisa:
+            for r in query("""SELECT id_potongan, id_barcode_potongan, volume_m3::float AS v FROM t_bucking
+                              WHERE id_potongan = ANY(%s) OR id_barcode_potongan = ANY(%s)""",
+                           (sisa, sisa)) or []:
+                volume[("p", r["id_potongan"])] = f(r["v"])
+                ketemu.update(x for x in (str(r["id_potongan"]).upper(),
+                                          str(r.get("id_barcode_potongan") or "").upper()) if x in daftar)
+            sisa = [i for i in daftar if i not in ketemu]
+        if sisa:
+            for r in query("""SELECT id_stapel, id_barcode, volume_sm::float AS v FROM t_stapel_meter
+                              WHERE id_stapel = ANY(%s) OR id_barcode = ANY(%s)""",
+                           (sisa, sisa)) or []:
+                volume[("s", r["id_stapel"])] = f(r["v"])
+                ketemu.update(x for x in (str(r["id_stapel"]).upper(),
+                                          str(r.get("id_barcode") or "").upper()) if x in daftar)
+
+    return {
+        "jumlah":          len(daftar),
+        "ditemukan":       len(volume),
+        "tidak_ditemukan": [i for i in daftar if i not in ketemu],
+        "total_volume":    round(sum(volume.values()), 4),
+    }
+
+
+@bp_qr.route("/ringkas-volume", methods=["POST"])
+@jwt_required()
+def ringkas_volume():
+    """Total volume dari ID yang sedang diketik/ditempel, sebelum diproses atau disimpan."""
+    d = request.get_json() or {}
+    ids = d.get("ids")
+    if not isinstance(ids, list):
+        return jsonify({"error": "ids harus berupa daftar"}), 400
+    if len(ids) > 500:
+        return jsonify({"error": "Maksimal 500 ID sekaligus"}), 400
+    mode = d.get("mode") if d.get("mode") in ("qr", "pindah") else "qr"
+    return jsonify(_hitung_volume(ids, mode))
+
+
 # DAFTAR BATCH PENDING
 @bp_qr.route("/batch-pending", methods=["GET"])
 @jwt_required()
@@ -560,7 +644,11 @@ def list_batch_pending():
                b.created_at, b.sent_at,
                b.pembeli, b.tujuan, b.alat_angkut, b.jenis_kendaraan,
                u.nama AS created_by_nama,
-               array_length(b.ids_kayu, 1) AS jumlah
+               array_length(b.ids_kayu, 1) AS jumlah,
+               (COALESCE((SELECT SUM(l.volume_m3) FROM t_lhp_batang l WHERE l.id_kayu = ANY(b.ids_kayu)), 0)
+              + COALESCE((SELECT SUM(k.volume_m3) FROM t_bucking k WHERE k.id_potongan = ANY(b.ids_kayu)), 0)
+              + COALESCE((SELECT SUM(m.volume_sm) FROM t_stapel_meter m WHERE m.id_stapel = ANY(b.ids_kayu)), 0)
+               )::float AS total_volume
         FROM t_qr_batch b
         LEFT JOIN m_user u ON u.id = b.created_by
         WHERE b.status = %s

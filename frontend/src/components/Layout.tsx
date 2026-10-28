@@ -18,6 +18,8 @@ import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
 import BarStatus, { StatusProvider } from './BarStatus'
+import KontrolZoom from './KontrolZoom'
+import { useZoom } from '../hooks/useZoom'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
 import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, type Grup } from './PitaPerintah'
 
@@ -611,6 +613,9 @@ function IsiLayout() {
   // isi halaman tertutup atau menyisakan celah.
   const kepalaRef = useRef<HTMLDivElement>(null)
   const [tinggiKepala, setTinggiKepala] = useState(ATAS_ISI)
+  // Zoom isi halaman (sama dengan Portal Industri); Ctrl + roda tetikus di area isi ikut mengubahnya
+  const mainRef = useRef<HTMLElement>(null)
+  const { zoom, setZoom } = useZoom(mainRef)
   const isiPanel = useIsiPanel()
   const resetPita = useResetPita()
   const resetPanel = useResetPanel()
@@ -849,14 +854,15 @@ function IsiLayout() {
       </div>
 
       {/* ── Isi halaman ── */}
-      <main style={{
+      <main ref={mainRef} style={{
         paddingTop: bannerH + tinggiKepala,
         paddingBottom: 24,
         marginLeft: (panelBuka && vw >= 768) ? 250 : 0,
         minHeight: '100vh', transition: 'margin .15s',
       }}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
-        <div key={location?.pathname || 'page'} className="page-enter app-main">
+        <div key={location?.pathname || 'page'} className="page-enter app-main"
+          style={zoom !== 100 ? { zoom: zoom / 100 } : undefined}>
           <ErrorBoundary level="page">
             <Outlet />
           </ErrorBoundary>
@@ -864,7 +870,7 @@ function IsiLayout() {
       </main>
 
       <CariPerintah />
-      <BarStatus />
+      <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}
     </div>
