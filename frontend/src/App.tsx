@@ -8,6 +8,7 @@ import LoginPage            from './pages/LoginPage'
 import Spinner              from './components/Spinner'
 import LayarMuat            from './components/LayarMuat'
 import { IS_MOBILE }        from './mobile/platform'
+import { useStatusServer, periksaServer } from './utils/statusServer'
 
 // Halaman besar diunduh saat pertama kali dibuka, bukan sekaligus di awal.
 // Tanpa ini pembukaan pertama harus menunggu seluruh aplikasi (±3 MB) terunduh,
@@ -42,31 +43,26 @@ const PratinjauKerangka = lazy(() => import('./pages/PratinjauKerangka'))
 const PratinjauPortal = lazy(() => import('./pages/PratinjauKerangka').then(m => ({ default: m.PratinjauPortal })))
 
 function DbOfflineBanner() {
-  const [show, setShow] = useState(false)
-  useEffect(() => {
-    fetch('/api/health')
-      .then(r => r.json())
-      .then(d => { if (!d.db) setShow(true) })
-      .catch(() => setShow(true))
-  }, [])
-  if (!show) return null
+  const status = useStatusServer()
+  const [ditutup, setDitutup] = useState(false)
+  useEffect(() => { if (status === 'tersambung') setDitutup(false) }, [status])
+  if (ditutup || (status !== 'putus' && status !== 'basisdata')) return null
+  const teks = status === 'putus'
+    ? 'Aplikasi belum tersambung ke server. Periksa internet, lalu tekan Coba Lagi.'
+    : 'Server aktif, tetapi basis data belum bisa dibuka. Coba lagi sebentar lagi.'
   return (
-    <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
-      background: '#b91c1c', color: '#fff',
-      padding: '10px 16px', fontSize: '13px',
+    <div role="alert" style={{
+      position: 'fixed', left: 0, right: 0, bottom: 24, zIndex: 9999,
+      background: 'var(--c-danger-bg)', color: 'var(--c-danger)',
+      borderTop: '1px solid var(--c-danger)',
+      padding: '8px 12px', fontSize: 13,
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
     }}>
-      <span>
-        ⚠ Tidak dapat terhubung ke database - pastikan internet aktif, lalu tutup dan buka ulang aplikasi.
+      <span>{teks}</span>
+      <span style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+        <button className="btn btn-secondary btn-sm" onClick={() => periksaServer()}>Coba Lagi</button>
+        <button className="btn btn-secondary btn-sm" onClick={() => setDitutup(true)} aria-label="Tutup peringatan">Tutup</button>
       </span>
-      <button
-        onClick={() => window.location.reload()}
-        style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.4)',
-          color: '#fff', padding: '3px 10px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}
-      >
-        Coba Lagi
-      </button>
     </div>
   )
 }

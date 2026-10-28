@@ -1097,3 +1097,8 @@ aside label { font-size: 11px; color: var(--c-text2); }
           border-radius: 6px; background: var(--c-surface); overflow: hidden; }
 .ld-kpi > div { display: flex; flex-direction: column; gap: 9px; padding: 14px 16px; border-right: 1px solid var(--c-border); }
 .ld-kpi > div:last-child { border-right: 0; }
+
+/* Bar status di layar sempit: hanya yang penting yang ditampilkan */
+@media (max-width: 640px) {
+  .bs-opsional { display: none; }
+}
