@@ -54,7 +54,8 @@ cd frontend && npm run build
 # 2. Rebuild sidecar PyInstaller (embed dist/ baru ke dalam binary)
 cd backend && python -m PyInstaller sipuhh-backend.spec --noconfirm
 
-# 3. Copy sidecar ke Tauri (bash / Git Bash)
+# 3. Copy sidecar ke Tauri (bash / Git Bash). Berkas ini TIDAK ada di git (di-ignore):
+#    setelah clone baru, langkah 2-3 wajib dijalankan dulu sebelum `npm run tauri build`.
 cp backend/dist/sipuhh-backend-x86_64-pc-windows-msvc.exe \
    frontend/src-tauri/binaries/sipuhh-backend-x86_64-pc-windows-msvc.exe
 # Windows PowerShell:

@@ -43,6 +43,8 @@ scripts/*.pdf
 frontend/src-tauri/target/
 # PyInstaller output
 backend/dist/
+# Sidecar Tauri (hasil langkah 2-3 pipeline build, ±31 MB). Dulu terlacak dan menambah ±31 MB tiap commit.
+frontend/src-tauri/binaries/*.exe
 backend/build/
 backend/__pycache__/
 # Data dump SQL (produksi — jangan masuk repo)
