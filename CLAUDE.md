@@ -324,6 +324,9 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 - Kolom **"LHC Vol"** = dari `t_lhc` (inventori pohon, fallback ke pengukuran volume jika tidak ada di LHC).
 - Tanggal "LHP" = `tanggal_pengukuran` min/max. **Tidak** query `t_lhp_batang` sama sekali.
 
+### Rekap Penarikan & Pengukuran — berbasis KLAIM
+`routes/penarikan.py` `_ambil_rekap_klaim(periode, kode_blok, petak)` (endpoint `/penarikan/rekap-pengukuran` + `/download`) membangun rekap dari **`t_klaim_penarikan`**, bukan dari seluruh `t_lhc_pengukuran`: rekap baru ada setelah klaim diinput. Susunan **periode klaim → blok → petak**; Excel (`services/penarikan_rekap_service.py`) = satu sheet per periode + blok. Per petak: pohon (barcode induk unik, potongan `.NN` dihitung sekali), batang, volume, bucking (baris klaim berupa potongan), kontraktor, Laporan Penarikan (pohon, `t_penarikan_kayu`; NULL bila belum diinput) dan **Selisih = penarikan − pohon diklaim sampai periode itu (kumulatif)**. Hanya 2 kueri (data + daftar periode). Kolom lama (Sudah/Belum klaim, Balance, Tidak Diukur, Keterangan, filter tahun/diameter/status klaim) sengaja dibuang; daftar batang BELUM klaim tetap lewat `/rekap-pengukuran/belum-klaim`. Kolom A Excel selebar 12 supaya logo muat dan nama perusahaan di kolom B tidak menumpuk logo. Uji: `tests/test_rekap_klaim.py`.
+
 ### LHC import — skip baris contoh
 `routes/lhc.py` upload sengaja **hanya** skip baris dengan `id_barcode in {"BC-LHC-001","BC-LHC-002"}`. Jangan kembalikan filter lama yang skip kalau `kode_blok=THPB-KUKAR-RKT-2025` atau `jenis=Meranti Merah/Bangkirai` — nilai-nilai itu adalah data produksi nyata yang dulu salah dianggap dummy template. Duplikasi tetap dijaga oleh cek `id_barcode` vs file & DB di bawahnya.
 

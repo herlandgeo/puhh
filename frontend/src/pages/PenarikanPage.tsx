@@ -1133,16 +1133,23 @@ function PilihKelasDiameter({ nilai, onChange, lebar = 170 }: { nilai: any; onCh
   )
 }
 
-// ── Rekap Penarikan & Pengukuran per petak ─────────────────────────────────
-// Bentuk kolom mengikuti berkas lapangan "Penarikan dan Pengukuran":
-// Laporan Penarikan (Pohon) · Hasil Pengukuran (Batang, Volume) · Bucking ·
-// Tidak Diukur · Balance · Keterangan.
+// ── Rekap Penarikan & Pengukuran ───────────────────────────────────────────
+// Lahir dari data KLAIM: hanya batang yang sudah diklaim pembayarannya, disusun
+// periode klaim → blok → petak. Laporan Penarikan (pohon) dipakai sebagai
+// pembanding, Selisih = penarikan − pohon yang sudah diklaim sampai periode itu.
+const BULAN_ID = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+function namaPeriode(p: string) {
+  const [t, b] = String(p || '').split('-')
+  return BULAN_ID[Number(b)] ? `${BULAN_ID[Number(b)]} ${t}` : String(p || '-')
+}
+
 function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
-  const [tahun, setTahun]   = useState('')
+  const [periode, setPeriode] = useState('')
   const [blok, setBlok]     = useState('')
   const [petak, setPetak]   = useState('')      // dipisah koma
-  const [klaim, setKlaim]   = useState('')      // '' | 'sudah' | 'belum'
-  const [diam, setDiam]     = useState('')      // kelas diameter, dipisah koma
+  const [tglDari, setTglDari] = useState('')     // tanggal klaim
+  const [tglKe, setTglKe]     = useState('')
   const [data, setData]     = useState<Rec | null>(null)
   const [loading, setLoad]  = useState(false)
   const [dlBelum, setDlBelum] = useState(false)
@@ -1151,10 +1158,8 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
     setDlBelum(true)
     try {
       const params: Rec = {}
-      if (tahun) params.tahun = tahun
       if (blok)  params.kode_blok = blok
       if (petak) params.petak = petak
-      if (diam)  params.diameter = diam
       const res = await api.get('/penarikan/rekap-pengukuran/belum-klaim',
                                 { params, responseType: 'blob' })
       const url = URL.createObjectURL(res.data)
@@ -1167,31 +1172,31 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
     finally { setDlBelum(false) }
   }
 
-
   const load = useCallback(async () => {
     setLoad(true)
     try {
       const params: Rec = {}
-      if (tahun) params.tahun = tahun
-      if (blok)  params.kode_blok = blok
-      if (petak) params.petak = petak
-      if (klaim) params.klaim = klaim
-      if (diam)  params.diameter = diam
+      if (periode) params.periode = periode
+      if (blok)    params.kode_blok = blok
+      if (petak)   params.petak = petak
+      if (tglDari) params.tgl_dari = tglDari
+      if (tglKe)   params.tgl_ke = tglKe
       const { data } = await api.get('/penarikan/rekap-pengukuran', { params })
       setData(data)
     } catch { toast.error('Gagal memuat rekap') } finally { setLoad(false) }
-  }, [tahun, blok, petak, klaim, diam])
+  }, [periode, blok, petak, tglDari, tglKe])
   useEffect(() => { load() }, [load])
 
-  // Baris dikelompokkan per blok, seperti satu sheet per blok pada berkas asli.
-  const grup: Rec = {}
+  // Periode → blok → baris petak; urutan mengikuti data (periode terbaru dulu).
+  const grup: Record<string, Record<string, Rec[]>> = {}
   ;(data?.rows || []).forEach((r: Rec) => {
-    const k = r.kode_blok || '(Tanpa blok)'
-    ;(grup[k] = grup[k] || []).push(r)
+    const per = r.periode || '-'
+    const bl  = r.kode_blok || '(Tanpa blok)'
+    grup[per] = grup[per] || {}
+    ;(grup[per][bl] = grup[per][bl] || []).push(r)
   })
 
   const jml = (rows: Rec[], key: string) => rows.reduce((a: number, r: Rec) => a + Number(r[key] || 0), 0)
-  const kosong = (v: any) => (v === null || v === undefined || v === '' ? '' : v)
 
   const grs   = '1px solid var(--c-border)'
   const grsTb = '2px solid var(--c-border)'
@@ -1202,11 +1207,6 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
   const tdNum: CSSProperties = { ...td, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace" }
 
   const Tabel = ({ nama, rows }: { nama: string; rows: Rec[] }) => {
-    const t = {
-      tarik: jml(rows, 'tarik_pohon'), ukurB: jml(rows, 'ukur_batang'),
-      ukurV: jml(rows, 'ukur_volume'), bck: jml(rows, 'bucking_batang'),
-      tdk: jml(rows, 'tidak_diukur_pohon'), bal: jml(rows, 'balance'),
-    }
     const adaTarik = rows.some((r: Rec) => r.tarik_pohon !== null && r.tarik_pohon !== undefined)
     return (
       <div className="card overflow-hidden">
@@ -1223,32 +1223,21 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
               <tr>
                 <th rowSpan={2} style={{ ...th, width:44 }}>NO</th>
                 <th rowSpan={2} style={{ ...th, textAlign:'left', minWidth:90 }}>PETAK</th>
-                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:96 }}>
+                <th colSpan={4} style={{ ...th, borderLeft:grsTb }}>DIKLAIM</th>
+                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, textAlign:'left', minWidth:180 }}>KONTRAKTOR</th>
+                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:110 }}>
                   LAPORAN PENARIKAN<br/><span style={{fontWeight:500}}>(Pohon)</span>
                 </th>
-                <th colSpan={2} style={{ ...th, borderLeft:grsTb }}>HASIL PENGUKURAN</th>
-                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:80 }}>
-                  BUCKING<br/><span style={{fontWeight:500}}>(Batang)</span>
+                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:90 }}
+                  title="Laporan Penarikan − pohon yang sudah diklaim sampai periode ini (kumulatif). Satu pohon dihitung sekali walau dibucking menjadi beberapa batang.">
+                  SELISIH<br/><span style={{fontWeight:500}}>(Pohon)</span>
                 </th>
-                <th colSpan={2} style={{ ...th, borderLeft:grsTb }}>TIDAK DIUKUR</th>
-                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, minWidth:80 }}>BALANCE</th>
-                <th colSpan={6} style={{ ...th, borderLeft:grsTb }}>KLAIM PEMBAYARAN</th>
-                <th rowSpan={2} style={{ ...th, borderLeft:grsTb, textAlign:'left', minWidth:150 }}>KETERANGAN</th>
               </tr>
               <tr>
-                <th style={{ ...th, borderLeft:grsTb }}>(Batang)</th>
-                <th style={th}>(Volume)</th>
                 <th style={{ ...th, borderLeft:grsTb }}>(Pohon)</th>
-                <th style={{ ...th, minWidth:150 }}>Ket.</th>
-                <th style={{ ...th, borderLeft:grsTb, minWidth:70 }}>Status</th>
-                <th style={{ ...th, minWidth:70 }}
-                  title="Laporan Penarikan − pohon yang sudah diklaim. Satu pohon dihitung sekali walau dibucking jadi beberapa batang.">
-                  Sisa Penarikan<br/>(Pohon)
-                </th>
-                <th style={{ ...th, minWidth:62 }}>Sudah<br/>(Batang)</th>
-                <th style={{ ...th, minWidth:78 }}>Sudah<br/>(m³)</th>
-                <th style={{ ...th, minWidth:62 }}>Belum<br/>(Batang)</th>
-                <th style={{ ...th, minWidth:78 }}>Belum<br/>(m³)</th>
+                <th style={th}>(Batang)</th>
+                <th style={th}>(m³)</th>
+                <th style={th}>Bucking<br/>(Batang)</th>
               </tr>
             </thead>
             <tbody>
@@ -1256,70 +1245,29 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
                 <tr key={i} style={{ background: i % 2 ? 'var(--c-surface2)' : 'var(--c-surface)' }}>
                   <td style={{ ...td, textAlign:'center' }}>{i + 1}</td>
                   <td style={{ ...td, fontWeight:600 }}>{r.petak}</td>
-                  <td style={{ ...tdNum, borderLeft:grsTb }}>{kosong(r.tarik_pohon) === '' ? '' : fmtInt(r.tarik_pohon)}</td>
-                  <td style={{ ...tdNum, borderLeft:grsTb }}>{r.ukur_batang ? fmtInt(r.ukur_batang) : ''}</td>
-                  <td style={{ ...tdNum, color:'var(--c-accent)' }}>{r.ukur_volume ? fmtN2(r.ukur_volume) : ''}</td>
-                  <td style={{ ...tdNum, borderLeft:grsTb }}>{r.bucking_batang ? fmtInt(r.bucking_batang) : ''}</td>
-                  <td style={{ ...tdNum, borderLeft:grsTb }}>{kosong(r.tidak_diukur_pohon) === '' ? '' : fmtInt(r.tidak_diukur_pohon)}</td>
-                  <td style={{ ...td, fontSize:11, color:'var(--c-text2)' }}>{kosong(r.tidak_diukur_ket)}</td>
-                  <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>
-                    {kosong(r.balance) === '' ? '' : fmtInt(r.balance)}
+                  <td style={{ ...tdNum, borderLeft:grsTb }}>{r.klaim_pohon ? fmtInt(r.klaim_pohon) : ''}</td>
+                  <td style={tdNum}>{r.klaim_batang ? fmtInt(r.klaim_batang) : ''}</td>
+                  <td style={{ ...tdNum, color:'var(--c-accent)' }}>{r.klaim_volume ? fmtN2(r.klaim_volume) : ''}</td>
+                  <td style={tdNum}>{r.bucking_batang ? fmtInt(r.bucking_batang) : ''}</td>
+                  <td style={{ ...td, borderLeft:grsTb, fontSize:11, color:'var(--c-text2)' }}>{r.kontraktor || ''}</td>
+                  <td style={{ ...tdNum, borderLeft:grsTb }}>
+                    {r.tarik_pohon === null || r.tarik_pohon === undefined ? '' : fmtInt(r.tarik_pohon)}
                   </td>
-                  <td style={{ ...td, borderLeft:grsTb, textAlign:'center' }}>
-                    <span className="badge text-xs"
-                      style={r.status_klaim === 'SUDAH'
-                        ? { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' }
-                        : { background:'#fef3c7', color:'#b45309', border:'1px solid #fcd34d' }}>
-                      {r.status_klaim === 'SUDAH' ? 'Sudah' : 'Belum'}
-                    </span>
-                  </td>
-                  <td style={{ ...tdNum, color:'#b45309', fontWeight:700 }}
-                    title={r.klaim_pohon ? `${fmtInt(r.tarik_pohon)} − ${fmtInt(r.klaim_pohon)} pohon sudah klaim` : undefined}>
-                    {kosong(r.sisa_pohon) === '' ? '' : fmtInt(r.sisa_pohon)}
-                  </td>
-                  <td style={{ ...tdNum, color:'#15803d', fontWeight:600 }}>
-                    {r.klaim_batang ? fmtInt(r.klaim_batang) : ''}
-                  </td>
-                  <td style={{ ...tdNum, color:'#15803d' }}>
-                    {r.klaim_volume ? fmtN2(r.klaim_volume) : ''}
-                  </td>
-                  <td style={{ ...tdNum, color:'#b45309', fontWeight:600 }}>
-                    {r.belum_batang ? fmtInt(r.belum_batang) : ''}
-                  </td>
-                  <td style={{ ...tdNum, color:'#b45309' }}>
-                    {r.belum_volume ? fmtN2(r.belum_volume) : ''}
-                  </td>
-                  <td style={{ ...td, borderLeft:grsTb, fontSize:11, color:'var(--c-text2)' }}>
-                    {kosong(r.keterangan)}
+                  <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700,
+                               color: Number(r.selisih_pohon) < 0 ? 'var(--c-danger)' : undefined }}>
+                    {r.selisih_pohon === null || r.selisih_pohon === undefined ? '' : fmtInt(r.selisih_pohon)}
                   </td>
                 </tr>
               ))}
               <tr style={{ background:'#e0f2f1', fontWeight:700 }}>
                 <td colSpan={2} style={{ ...td, textAlign:'center', fontWeight:700 }}>Total</td>
-                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{adaTarik ? fmtInt(t.tarik) : ''}</td>
-                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{fmtInt(t.ukurB)}</td>
-                <td style={{ ...tdNum, fontWeight:700 }}>{fmtN2(t.ukurV)}</td>
-                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{fmtInt(t.bck)}</td>
-                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{t.tdk ? fmtInt(t.tdk) : ''}</td>
-                <td style={td}></td>
-                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{adaTarik ? fmtInt(t.bal) : ''}</td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{fmtInt(jml(rows, 'klaim_pohon'))}</td>
+                <td style={{ ...tdNum, fontWeight:700 }}>{fmtInt(jml(rows, 'klaim_batang'))}</td>
+                <td style={{ ...tdNum, fontWeight:700 }}>{fmtN2(jml(rows, 'klaim_volume'))}</td>
+                <td style={{ ...tdNum, fontWeight:700 }}>{jml(rows, 'bucking_batang') ? fmtInt(jml(rows, 'bucking_batang')) : ''}</td>
                 <td style={{ ...td, borderLeft:grsTb }}></td>
-                <td style={{ ...tdNum, fontWeight:700, color:'#b45309' }}>
-                  {jml(rows,'sisa_pohon') || ''}
-                </td>
-                <td style={{ ...tdNum, fontWeight:700, color:'#15803d' }}>
-                  {jml(rows,'klaim_batang') || ''}
-                </td>
-                <td style={{ ...tdNum, fontWeight:700, color:'#15803d' }}>
-                  {jml(rows,'klaim_volume') ? fmtN2(jml(rows,'klaim_volume')) : ''}
-                </td>
-                <td style={{ ...tdNum, fontWeight:700, color:'#b45309' }}>
-                  {jml(rows,'belum_batang') || ''}
-                </td>
-                <td style={{ ...tdNum, fontWeight:700, color:'#b45309' }}>
-                  {jml(rows,'belum_volume') ? fmtN2(jml(rows,'belum_volume')) : ''}
-                </td>
-                <td style={{ ...td, borderLeft:grsTb }}></td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{adaTarik ? fmtInt(jml(rows, 'tarik_pohon')) : ''}</td>
+                <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{adaTarik ? fmtInt(jml(rows, 'selisih_pohon')) : ''}</td>
               </tr>
             </tbody>
           </table>
@@ -1331,20 +1279,22 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
   return (
     <div className="space-y-4">
       <div className="bf">
-      <ChipFilter bersihkan={() => { setTahun(''); setBlok(''); setPetak(''); setKlaim(''); setDiam('') }} chip={[
-        { label: 'Tahun', nilai: tahun, hapus: () => setTahun('') },
+      <ChipFilter bersihkan={() => { setPeriode(''); setBlok(''); setPetak(''); setTglDari(''); setTglKe('') }} chip={[
+        { label: 'Periode klaim', nilai: periode && namaPeriode(periode), hapus: () => setPeriode('') },
         { label: 'Blok', nilai: blok, hapus: () => setBlok('') },
         { label: 'Petak', nilai: petak, hapus: () => setPetak('') },
-        { label: 'Diameter', nilai: diam, hapus: () => setDiam('') },
-        { label: 'Klaim', nilai: klaim, hapus: () => setKlaim('') },
+        { label: 'Tanggal klaim', nilai: (tglDari || tglKe) && `${tglDari || '…'} s/d ${tglKe || '…'}`,
+          hapus: () => { setTglDari(''); setTglKe('') } },
       ]} />
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
-          <select className="input text-sm" style={{ width:90 }} value={tahun}
-            onChange={e => setTahun(e.target.value)}>
-            <option value="">Semua</option>
-            {tahunOptions().map(y => <option key={y}>{y}</option>)}
+          <label className="text-xs text-[var(--c-text2)] block mb-1">Periode Klaim</label>
+          <select className="input text-sm" style={{ minWidth:170 }} value={periode}
+            onChange={e => setPeriode(e.target.value)}>
+            <option value="">Semua periode</option>
+            {(data?.periode || []).map((p: Rec) => (
+              <option key={p.periode} value={p.periode}>{namaPeriode(p.periode)} · {fmtInt(p.batang)} batang</option>
+            ))}
           </select>
         </div>
         <div>
@@ -1357,23 +1307,23 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
             ))}
           </select>
         </div>
-        <PilihPetak nilai={petak} onChange={setPetak} tahun={tahun} blok={blok} />
-        <PilihKelasDiameter nilai={diam} onChange={setDiam} />
+        <PilihPetak nilai={petak} onChange={setPetak} blok={blok} />
         <div>
-          <label className="text-xs text-[var(--c-text2)] block mb-1">Klaim Pembayaran</label>
-          <select className="input text-sm" style={{ width:150 }} value={klaim}
-            onChange={e => setKlaim(e.target.value)}>
-            <option value="">Semua</option>
-            <option value="sudah">Sudah klaim</option>
-            <option value="belum">Belum klaim</option>
-          </select>
+          <label className="text-xs text-[var(--c-text2)] block mb-1">Tanggal Klaim Dari</label>
+          <input type="date" className="input text-sm" style={{ width:150 }}
+            value={tglDari} onChange={e => setTglDari(e.target.value)} />
+        </div>
+        <div>
+          <label className="text-xs text-[var(--c-text2)] block mb-1">Sampai</label>
+          <input type="date" className="input text-sm" style={{ width:150 }}
+            value={tglKe} onChange={e => setTglKe(e.target.value)} />
         </div>
         <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat
         </button>
-        {(tahun || blok || petak || klaim || diam) && (
+        {(periode || blok || petak || tglDari || tglKe) && (
           <button className="btn btn-secondary btn-sm"
-            onClick={() => { setTahun(''); setBlok(''); setPetak(''); setKlaim(''); setDiam('') }}>Reset</button>
+            onClick={() => { setPeriode(''); setBlok(''); setPetak(''); setTglDari(''); setTglKe('') }}>Reset</button>
         )}
         <div className="flex-1" />
         <button className="btn btn-secondary btn-sm" onClick={unduhBelumKlaim}
@@ -1383,7 +1333,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
         </button>
         <TombolPratinjau
           target={() => `/api/penarikan/rekap-pengukuran/download?${new URLSearchParams(
-            Object.entries({ tahun, kode_blok: blok, petak, klaim, diameter: diam })
+            Object.entries({ periode, kode_blok: blok, petak, tgl_dari: tglDari, tgl_ke: tglKe })
               .filter(([, v]) => v !== '' && v != null))}`}/>
       </div>
       </div>
@@ -1391,34 +1341,38 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
         : !data ? null
         : data.rows.length === 0
-          ? <EmptyState msg="Belum ada data: tidak ada petak pada filter ini." />
+          ? <EmptyState msg="Belum ada klaim pada filter ini. Rekap muncul setelah data klaim diinput." />
           : (
             <>
               <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs"
                 style={{ color:'var(--c-text2)' }}>
-                <span style={{ fontWeight:700 }}>KLAIM PEMBAYARAN</span>
-                <span>Sudah klaim: <b style={{ color:'#15803d' }}>{data.total.petak_sudah_klaim || 0}</b> petak</span>
-                <span>Belum klaim: <b style={{ color:'#b45309' }}>{data.total.petak_belum_klaim || 0}</b> petak</span>
-                <span style={{ color:'var(--c-text3)' }}>
-                  · {fmtInt(data.total.klaim_batang || 0)} batang
-                  · {fmtN2(data.total.klaim_volume || 0)} m³ sudah diklaim
-                </span>
+                <span style={{ fontWeight:700 }}>HASIL KLAIM</span>
+                <span><b>{data.total.petak || 0}</b> petak</span>
+                <span><b>{fmtInt(data.total.klaim_pohon || 0)}</b> pohon</span>
+                <span><b>{fmtInt(data.total.klaim_batang || 0)}</b> batang</span>
+                <span><b style={{ color:'var(--c-accent)' }}>{fmtN2(data.total.klaim_volume || 0)}</b> m³</span>
               </div>
 
-              {Object.entries(grup).map(([nama, rows]) => (
-                <Tabel key={nama} nama={nama} rows={rows} />
-              ))}
-              {!data.ada_penarikan && (
-                <p className="text-xs" style={{ color:'var(--c-text3)' }}>
-                  Kolom <b>Laporan Penarikan</b> dan <b>Balance</b> masih kosong karena data
-                  penarikan untuk petak-petak ini belum diinput di tab <b>Data Penarikan</b>.
-                </p>
-              )}
+              {Object.entries(grup).map(([per, perBlok]) => {
+                const semua = Object.values(perBlok).flat()
+                return (
+                  <div key={per} className="space-y-3">
+                    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+                      <span className="font-bold text-sm">Periode klaim {namaPeriode(per)}</span>
+                      <span className="text-xs" style={{ color:'var(--c-text3)' }}>
+                        {semua.length} petak · {fmtInt(jml(semua, 'klaim_batang'))} batang · {fmtN2(jml(semua, 'klaim_volume'))} m³
+                      </span>
+                    </div>
+                    {Object.entries(perBlok).map(([nama, rows]) => (
+                      <Tabel key={per + nama} nama={nama} rows={rows} />
+                    ))}
+                  </div>
+                )
+              })}
               <p className="text-xs" style={{ color:'var(--c-text3)' }}>
-                <b>Balance</b> = Penarikan − (Batang ukur − Bucking) − Tidak Diukur.
-                Satu pohon yang dibucking tercatat sebagai beberapa batang saat pengukuran,
-                jadi jumlah bucking dikembalikan agar setara pohon.
-                Kolom <b>Tidak Diukur</b> belum punya tempat penyimpanan, jadi masih kosong.
+                Hanya batang yang sudah diklaim pembayarannya. Pohon dihitung sekali walau dibucking
+                menjadi beberapa batang. <b>Selisih</b> = Laporan Penarikan − pohon yang sudah diklaim
+                sampai periode itu (kumulatif); kosong bila data penarikan petak belum diinput di tab <b>Data Penarikan</b>.
               </p>
             </>
           )}
