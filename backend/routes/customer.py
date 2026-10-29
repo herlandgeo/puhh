@@ -95,7 +95,8 @@ def rekap_po_customer(id_cust):
         blok_by_po.setdefault(d["id_po"], []).append(d)
         _idx[(d["id_po"], d["kode_blok"].lower())] = d
     for e in query("""
-            SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3
+            SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
+                   eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp
             FROM m_customer_perpanjangan_blok eb
             JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
             LEFT JOIN m_blok_rkt m ON m.kode_blok = eb.kode_blok
@@ -112,6 +113,8 @@ def rekap_po_customer(id_cust):
             _idx[(e["id_po"], e["kode_blok"].lower())] = d
         for k in _KEL:
             d[f"tambah_{k}"] += float(e[f"volume_{k}_m3"] or 0)
+        d.setdefault("ext", []).append({**{f"vol_{k}": float(e[f"volume_{k}_m3"] or 0) for k in _KEL},
+                                        **{f"harga_{k}": float(e[f"harga_{k}_rp"] or 0) for k in _KEL}})
     for daftar_blok in blok_by_po.values():
         for d in daftar_blok:
             for k in _KEL:
@@ -211,6 +214,10 @@ def rekap_po_customer(id_cust):
                 item[f"volume_{k}_m3"] = kontrak
                 item[f"awal_{k}"]      = b[f"awal_{k}"]
                 item[f"tambah_{k}"]    = b[f"tambah_{k}"]
+                # harga tiap tahap berurutan: awal, lalu tiap perpanjangan yang menambah volume kelompok ini
+                item[f"harga_tahap_{k}"] = (
+                    ([float(b[f"harga_{k}_rp"] or 0)] if b[f"awal_{k}"] > 0 else [])
+                    + [e[f"harga_{k}"] for e in b.get("ext", []) if e[f"vol_{k}"] > 0])
                 item[f"harga_{k}_rp"]  = float(b[f"harga_{k}_rp"]) if b[f"harga_{k}_rp"] else 0
                 item[f"terjual_{k}"]   = terjual
                 item[f"pct_{k}"]       = pct
@@ -507,10 +514,12 @@ def delete_po(id_cust, po_id):
 
 # ── RINCIAN BLOK PADA PERPANJANGAN ─────────────────────── (migrasi 0054)
 # Perpanjangan menambah volume PO; rincian ini menunjuk ke blok mana tambahan itu jatuh. Kuota efektif
-# sebuah blok = volume blok di PO + tambahan dari perpanjangan. Tanpa harga: harga blok tetap dari PO.
+# sebuah blok = volume blok di PO + tambahan dari perpanjangan. Harga perpanjangan (opsional) berlaku untuk volume
+# tambahannya saja; nominal dihitung berurutan (lihat nominal_penjualan_service.susun_tahap).
 _SQL_BLOK_PP = """
     SELECT b.id, b.id_perpanjangan, b.kode_blok, m.nama_blok,
-           b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3, b.keterangan
+           b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3,
+           b.harga_meranti_rp, b.harga_rc_rp, b.harga_ki_rp, b.keterangan
     FROM m_customer_perpanjangan_blok b LEFT JOIN m_blok_rkt m ON m.kode_blok = b.kode_blok
     WHERE {kondisi} ORDER BY b.id_perpanjangan, b.id"""
 
@@ -536,16 +545,24 @@ def _tulis_blok_pp(pp_id, bersih):
         for b in bersih:
             cur.execute("""
                 INSERT INTO m_customer_perpanjangan_blok
-                  (id_perpanjangan, kode_blok, volume_meranti_m3, volume_rc_m3, volume_ki_m3, keterangan)
-                VALUES (%s,%s,%s,%s,%s,%s)
+                  (id_perpanjangan, kode_blok, volume_meranti_m3, volume_rc_m3, volume_ki_m3,
+                   harga_meranti_rp, harga_rc_rp, harga_ki_rp, keterangan)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (id_perpanjangan, kode_blok) DO UPDATE SET
                   volume_meranti_m3 = EXCLUDED.volume_meranti_m3, volume_rc_m3 = EXCLUDED.volume_rc_m3,
-                  volume_ki_m3 = EXCLUDED.volume_ki_m3, keterangan = EXCLUDED.keterangan, updated_at = NOW()
+                  volume_ki_m3 = EXCLUDED.volume_ki_m3, harga_meranti_rp = EXCLUDED.harga_meranti_rp,
+                  harga_rc_rp = EXCLUDED.harga_rc_rp, harga_ki_rp = EXCLUDED.harga_ki_rp,
+                  keterangan = EXCLUDED.keterangan, updated_at = NOW()
                 WHERE (m_customer_perpanjangan_blok.volume_meranti_m3, m_customer_perpanjangan_blok.volume_rc_m3,
-                       m_customer_perpanjangan_blok.volume_ki_m3, m_customer_perpanjangan_blok.keterangan)
+                       m_customer_perpanjangan_blok.volume_ki_m3, m_customer_perpanjangan_blok.harga_meranti_rp,
+                       m_customer_perpanjangan_blok.harga_rc_rp, m_customer_perpanjangan_blok.harga_ki_rp,
+                       m_customer_perpanjangan_blok.keterangan)
                       IS DISTINCT FROM
-                      (EXCLUDED.volume_meranti_m3, EXCLUDED.volume_rc_m3, EXCLUDED.volume_ki_m3, EXCLUDED.keterangan)""",
-                (pp_id, b["kode_blok"], b["volume_meranti_m3"], b["volume_rc_m3"], b["volume_ki_m3"], b["keterangan"]))
+                      (EXCLUDED.volume_meranti_m3, EXCLUDED.volume_rc_m3, EXCLUDED.volume_ki_m3,
+                       EXCLUDED.harga_meranti_rp, EXCLUDED.harga_rc_rp, EXCLUDED.harga_ki_rp,
+                       EXCLUDED.keterangan)""",
+                (pp_id, b["kode_blok"], b["volume_meranti_m3"], b["volume_rc_m3"], b["volume_ki_m3"],
+                 b["harga_meranti_rp"], b["harga_rc_rp"], b["harga_ki_rp"], b["keterangan"]))
         cur.execute("DELETE FROM m_customer_perpanjangan_blok WHERE id_perpanjangan=%s AND NOT (kode_blok = ANY(%s))",
                     (pp_id, [b["kode_blok"] for b in bersih]))
 

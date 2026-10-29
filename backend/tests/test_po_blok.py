@@ -111,6 +111,8 @@ def test_simpan_blok_butuh_hak_akses(client, auth_header):
 # ---------------------------------------------------------------- nominal: harga per blok
 def _nominal(monkeypatch, harga_blok):
     def q(sql, params=None, one=False):
+        if "FROM m_customer_perpanjangan_blok" in sql:
+            return []
         if "FROM m_customer_po_blok" in sql:
             return harga_blok
         if "WITH jual" in sql:
@@ -132,7 +134,8 @@ def test_nominal_tanpa_rincian_blok_pakai_harga_po(monkeypatch):
 def test_nominal_pakai_harga_blok_bila_ada_dan_harga_po_bila_tidak(monkeypatch):
     # B1 berharga sendiri (2.000); B2 tanpa harga blok -> harga PO (1.000)
     it, po = _nominal(monkeypatch, [{"cust": "CV. A", "no_po_kontrak": "PO-1", "kode_blok": "B1",
-                                     "hm": 2000.0, "hr": 0.0, "hk": 0.0}])
+                                     "volume_meranti_m3": None, "volume_rc_m3": None, "volume_ki_m3": None,
+                                     "harga_meranti_rp": 2000.0, "harga_rc_rp": None, "harga_ki_rp": None}])
     assert it["nominal"] == 100 * 2000 + 50 * 1000 == 250000.0
     assert it["harga_beragam"] is True
     assert it["harga"] == round(250000.0 / 150.0, 2)           # harga rata-rata tertimbang untuk tampilan

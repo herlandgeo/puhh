@@ -300,8 +300,8 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
           </div>
           <BlokPO blok={form.blok || []} setBlok={b => set('blok', b)} opsi={opsiBlok}
             kontrak={{ meranti: angka(form.volume_meranti_m3), rc: angka(form.volume_rc_m3) }}
-            denganHarga={false} batasNama="perpanjangan" judul="Rincian Blok Tambahan"
-            petunjuk="Pilih blok yang menerima tambahan volume perpanjangan ini (boleh blok yang belum ada di rincian PO). Kuota sebuah blok = volume blok di PO + tambahan dari perpanjangan; harga mengikuti rincian blok PO atau harga PO."
+            batasNama="perpanjangan" judul="Rincian Blok Tambahan"
+            petunjuk="Pilih blok yang menerima tambahan volume perpanjangan ini (boleh blok yang belum ada di rincian PO). Harga (opsional) hanya untuk volume tambahan ini: volume awal blok dijual dengan harga lamanya sampai habis, baru sesudah itu memakai harga perpanjangan, perpanjangan pertama dulu. Harga kosong = memakai harga awal."
             kosong="Belum ada rincian blok: tambahan volume berlaku untuk PO secara keseluruhan."/>
           <div>
             <label className="label">Keterangan</label>
@@ -348,9 +348,9 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                         <span key={b.kode_blok} className="badge font-mono" title={b.nama_blok || ''}
                           style={{background:'var(--c-surface)',border:'1px solid var(--c-border)',color:'var(--c-text2)'}}>
                           {b.kode_blok}
-                          {Number(b.volume_meranti_m3) > 0 ? ` · M +${fmtM3(b.volume_meranti_m3)}` : ''}
-                          {Number(b.volume_rc_m3) > 0 ? ` · RC +${fmtM3(b.volume_rc_m3)}` : ''}
-                          {Number(b.volume_ki_m3) > 0 ? ` · KI +${fmtM3(b.volume_ki_m3)}` : ''}
+                          {Number(b.volume_meranti_m3) > 0 ? ` · M +${fmtM3(b.volume_meranti_m3)}${b.harga_meranti_rp > 0 ? ` @${fmtRp(b.harga_meranti_rp)}` : ''}` : ''}
+                          {Number(b.volume_rc_m3) > 0 ? ` · RC +${fmtM3(b.volume_rc_m3)}${b.harga_rc_rp > 0 ? ` @${fmtRp(b.harga_rc_rp)}` : ''}` : ''}
+                          {Number(b.volume_ki_m3) > 0 ? ` · KI +${fmtM3(b.volume_ki_m3)}${b.harga_ki_rp > 0 ? ` @${fmtRp(b.harga_ki_rp)}` : ''}` : ''}
                         </span>
                       ))}
                     </div>
@@ -363,6 +363,8 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                                                    blok: (r.blok || []).map((b: Rec) => ({
                                                      kode_blok: b.kode_blok, volume_meranti_m3: b.volume_meranti_m3 ?? '',
                                                      volume_rc_m3: b.volume_rc_m3 ?? '', volume_ki_m3: b.volume_ki_m3 ?? '',
+                                                     harga_meranti_rp: b.harga_meranti_rp || '', harga_rc_rp: b.harga_rc_rp || '',
+                                                     harga_ki_rp: b.harga_ki_rp || '',
                                                      keterangan: b.keterangan || '' })) })}
                     className="btn btn-secondary btn-sm px-2"><Edit2 size={11}/></button>
                   <button onClick={()=>hapus(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={11}/></button>
@@ -1017,8 +1019,13 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                                       {b[`tambah_${k}`] > 0 ? ` (+${fmtV(b[`tambah_${k}`])} perpanj.)` : ''}
                                       {b[`pct_${k}`] != null ? ` (${b[`pct_${k}`]}%)` : ''}
                                     </span>
-                                    <span className="font-mono" style={{color:'var(--c-text3)'}}>
-                                      {b[`harga_${k}_rp`] ? fmtRp(b[`harga_${k}_rp`]) : '-'}
+                                    <span className="font-mono" style={{color:'var(--c-text3)'}}
+                                      title="Harga berurutan: awal, lalu tiap perpanjangan">
+                                      {(() => {
+                                        const t: number[] = (b[`harga_tahap_${k}`] || []).filter((h: number) => h > 0)
+                                        if (t.length > 1 || (t.length === 1 && !b[`harga_${k}_rp`])) return t.map(h => fmtRp(h)).join(' → ')
+                                        return b[`harga_${k}_rp`] ? fmtRp(b[`harga_${k}_rp`]) : '-'
+                                      })()}
                                     </span>
                                   </div>
                                 )

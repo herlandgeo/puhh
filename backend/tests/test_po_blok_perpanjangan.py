@@ -157,9 +157,10 @@ def test_tulis_blok_pp_upsert_hanya_yang_berubah_lalu_hapus_yang_hilang(monkeypa
         yield Sambungan()
     monkeypatch.setattr(cust, "transaction", trx)
 
-    cust._tulis_blok_pp(9, [_blok_isi(kode_blok=MASTER[0], volume_meranti_m3=40.0)])
+    cust._tulis_blok_pp(9, [_blok_isi(kode_blok=MASTER[0], volume_meranti_m3=40.0, harga_meranti_rp=1800000.0)])
     assert "ON CONFLICT (id_perpanjangan, kode_blok) DO UPDATE" in log[0][0] and "IS DISTINCT FROM" in log[0][0]
-    assert log[0][1][:3] == (9, MASTER[0], 40.0)
+    assert "harga_meranti_rp = EXCLUDED.harga_meranti_rp" in log[0][0]
+    assert log[0][1][:3] == (9, MASTER[0], 40.0) and log[0][1][5] == 1800000.0     # harga ikut tertulis
     assert "DELETE FROM m_customer_perpanjangan_blok" in log[1][0] and log[1][1] == (9, [MASTER[0]])
 
 
@@ -181,9 +182,11 @@ def test_rekap_menggabungkan_tambahan_perpanjangan_ke_kuota_blok(client, auth_he
             return {"id": 1, "nama_customer": "CV. A"}
         if "FROM m_customer_perpanjangan_blok eb" in sql:        # tambahan: B1 +40 (sudah ada di PO), B2 +30 (baru)
             return [{"id_po": 5, "kode_blok": "B1", "nama_blok": "B1", "volume_meranti_m3": 40,
-                     "volume_rc_m3": None, "volume_ki_m3": None},
+                     "volume_rc_m3": None, "volume_ki_m3": None,
+                     "harga_meranti_rp": 1800, "harga_rc_rp": None, "harga_ki_rp": None},
                     {"id_po": 5, "kode_blok": "B2", "nama_blok": "B2", "volume_meranti_m3": 30,
-                     "volume_rc_m3": None, "volume_ki_m3": None}]
+                     "volume_rc_m3": None, "volume_ki_m3": None,
+                     "harga_meranti_rp": 1700, "harga_rc_rp": None, "harga_ki_rp": None}]
         if "FROM m_customer_po_blok b LEFT JOIN" in sql:
             return [blok_po("B1", 100, 1500)]
         if "FROM m_customer_po po" in sql and "LEFT JOIN (SELECT id_po" in sql:
@@ -207,9 +210,11 @@ def test_rekap_menggabungkan_tambahan_perpanjangan_ke_kuota_blok(client, auth_he
     assert (b1["awal_meranti"], b1["tambah_meranti"], b1["volume_meranti_m3"]) == (100.0, 40.0, 140.0)
     assert b1["terjual_meranti"] == 60.0 and b1["pct_meranti"] == 42.9 and b1["ada_di_po"] is True
     assert b1["harga_meranti_rp"] == 1500.0
+    assert b1["harga_tahap_meranti"] == [1500.0, 1800.0]        # awal, lalu perpanjangan
 
     b2 = per_blok["B2"]                                           # hanya ada karena perpanjangan
     assert b2["ada_di_po"] is False and b2["volume_meranti_m3"] == 30.0 and b2["tambah_meranti"] == 30.0
-    assert b2["terjual_meranti"] == 0.0 and b2["harga_meranti_rp"] == 0   # harga mengikuti PO
+    assert b2["terjual_meranti"] == 0.0 and b2["harga_meranti_rp"] == 0   # tak ada harga awal di PO
+    assert b2["harga_tahap_meranti"] == [1700.0]                         # hanya tahap perpanjangan
 
     assert entri["blok_di_luar"] == [{"kode_blok": "B3", "volume": 5.0}]

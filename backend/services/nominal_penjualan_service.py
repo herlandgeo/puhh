@@ -11,6 +11,7 @@ Nominal = volume terjual (per kelompok jenis) x harga PO (per kelompok).
 - Penjualan yang PO-nya tak cocok -> baris "(PO tidak terdaftar)" (harga 0).
 """
 import re
+from datetime import date
 from database import query
 
 _KEL_ORDER = ["Meranti", "RC", "KI"]
@@ -22,6 +23,57 @@ def _norm(s):
     s = re.sub(r"[^a-z0-9]+", "", (s or "").lower())
     s = re.sub(r"^(no|nomor)", "", s)
     return s
+
+
+def susun_tahap(kel, harga_po, blok_awal, perpanjangan):
+    """Tahap harga [(kapasitas|None, harga)] untuk satu blok dan kelompok, berurutan.
+
+    - Tanpa tambahan volume dari perpanjangan: satu tahap tak terbatas, harganya harga blok di PO
+      bila ada, selain itu harga PO (perilaku lama).
+    - Dengan tambahan: tahap awal (kapasitas = volume awal blok di PO, harga awal), lalu satu tahap
+      per perpanjangan menurut urutan pembuatannya (kapasitas = volume tambahannya; harga kosong =
+      harga awal). Blok yang hanya ada di perpanjangan tidak punya tahap awal.
+    """
+    harga_awal = ((blok_awal or {}).get("harga", {}).get(kel) or 0) or harga_po
+    tambahan = [e for e in (perpanjangan or []) if (e["vol"].get(kel) or 0) > 0]
+    if not tambahan:
+        return [(None, harga_awal)]
+    tahap = []
+    vol_awal = (blok_awal or {}).get("vol", {}).get(kel) or 0
+    if vol_awal > 0:
+        tahap.append((vol_awal, harga_awal))
+    for e in tambahan:
+        tahap.append((e["vol"][kel], e["harga"].get(kel) or harga_awal))
+    return tahap
+
+
+def hitung_nominal_berjenjang(sebelum, volume, tahap):
+    """Nominal `volume` yang dijual setelah `sebelum` m3 terjual lebih dulu pada blok/PO yang sama.
+
+    `tahap` = [(kapasitas|None, harga)] berurutan (None = tak terbatas). Volume diisi dari tahap
+    pertama sampai kapasitasnya habis, lalu tahap berikutnya (FIFO). Volume di atas seluruh kapasitas
+    memakai harga tahap terakhir. Dengan `sebelum` (volume sebelum periode laporan), jumlah nominal
+    per bulan sama dengan nominal seluruh waktu.
+    """
+    volume = float(volume or 0)
+    if volume <= 0 or not tahap:
+        return 0.0
+    mulai = float(sebelum or 0)
+    akhir = mulai + volume
+    nominal, bawah = 0.0, 0.0
+    tak_terbatas = False
+    for kapasitas, harga in tahap:
+        atas = float("inf") if kapasitas is None else bawah + float(kapasitas)
+        tumpang = min(akhir, atas) - max(mulai, bawah)
+        if tumpang > 0:
+            nominal += tumpang * harga
+        bawah = atas
+        if kapasitas is None:
+            tak_terbatas = True
+            break
+    if not tak_terbatas and akhir > bawah:                  # melebihi seluruh kapasitas kontrak
+        nominal += (akhir - max(mulai, bawah)) * tahap[-1][1]
+    return round(nominal, 2)
 
 
 def _periode_sql(kolom, tahun, bulan):
@@ -51,38 +103,62 @@ def fetch_nominal(tahun=None, bulan=None):
     """)
 
     # ── 2) Penjualan teragregasi (batang + bucking) per cust/po/kelompok ──
-    per_b, p1 = _periode_sql("p.tanggal_skshhk", tahun, bulan)
-    per_k, p2 = _periode_sql("p.tanggal_skshhk", tahun, bulan)
+    # Penjualan seluruh waktu per (customer, PO, kelompok, blok), dipisah: volume DALAM periode dan volume
+    # SEBELUM periode. Volume sebelumnya menentukan sudah sampai tahap harga mana (lihat susun_tahap).
+    per_f, p3 = _periode_sql("tgl", tahun, bulan)
+    mulai = date(int(tahun), int(bulan or 1), 1) if tahun else date(1, 1, 1)
     sale_rows = query(f"""
         WITH jual AS (
             SELECT p.pembeli AS cust, p.po_perjanjian AS po_raw,
-                   l.kelompok_jenis AS kel, l.kode_blok AS blok, p.volume_jual AS vol
+                   l.kelompok_jenis AS kel, l.kode_blok AS blok, p.volume_jual AS vol,
+                   p.tanggal_skshhk AS tgl
             FROM t_penjualan p
             JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
-            WHERE p.is_bucking = FALSE AND {per_b}
+            WHERE p.is_bucking = FALSE
             UNION ALL
-            SELECT p.pembeli, p.po_perjanjian, l.kelompok_jenis, l.kode_blok, p.volume_jual
+            SELECT p.pembeli, p.po_perjanjian, l.kelompok_jenis, l.kode_blok, p.volume_jual, p.tanggal_skshhk
             FROM t_penjualan p
             JOIN t_bucking b    ON b.id_potongan = p.id_kayu
             JOIN t_lhp_batang l ON l.id_kayu     = b.id_batang_induk
-            WHERE p.is_bucking = TRUE AND {per_k}
+            WHERE p.is_bucking = TRUE
         )
-        SELECT cust, po_raw, kel, blok, ROUND(SUM(vol)::numeric, 2)::float AS vol
+        SELECT cust, po_raw, kel, blok,
+               COALESCE(ROUND(SUM(vol) FILTER (WHERE {per_f})::numeric, 2), 0)::float AS vol,
+               COALESCE(ROUND(SUM(vol) FILTER (WHERE tgl < %s)::numeric, 4), 0)::float AS sebelum
         FROM jual GROUP BY cust, po_raw, kel, blok
-    """, p1 + p2)
+        HAVING COALESCE(SUM(vol) FILTER (WHERE {per_f}), 0) > 0
+    """, p3 + [mulai] + p3)
 
-    # Harga per blok: PO yang punya rincian blok berharga memakai harga blok untuk penjualan dari
-    # blok itu; blok tanpa harga atau di luar rincian memakai harga PO.
-    harga_blok = {}     # (nama customer, no PO ternormalisasi, blok) -> {kelompok: harga}
+    # Tahap harga per blok: kontrak awal blok (m_customer_po_blok), lalu tiap perpanjangan
+    # (m_customer_perpanjangan_blok) menurut urutan pembuatannya.
+    def _kunci_blok(r):
+        return ((r["cust"] or "").strip().lower(), _norm(r["no_po_kontrak"]), r["kode_blok"])
+
+    def _per_kel(r, awalan, akhiran):
+        return {"Meranti": float(r[f"{awalan}_meranti_{akhiran}"] or 0),
+                "RC":      float(r[f"{awalan}_rc_{akhiran}"] or 0),
+                "KI":      float(r[f"{awalan}_ki_{akhiran}"] or 0)}
+
+    awal_blok, ext_blok = {}, {}
     for b in query("""
             SELECT c.nama_customer AS cust, po.no_po_kontrak, b.kode_blok,
-                   COALESCE(b.harga_meranti_rp,0)::float AS hm, COALESCE(b.harga_rc_rp,0)::float AS hr,
-                   COALESCE(b.harga_ki_rp,0)::float AS hk
+                   b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3,
+                   b.harga_meranti_rp, b.harga_rc_rp, b.harga_ki_rp
             FROM m_customer_po_blok b
             JOIN m_customer_po po ON po.id = b.id_po
             JOIN m_customer c ON c.id = po.id_customer""") or []:
-        harga_blok[((b["cust"] or "").strip().lower(), _norm(b["no_po_kontrak"]), b["kode_blok"])] = {
-            "Meranti": b["hm"], "RC": b["hr"], "KI": b["hk"]}
+        awal_blok[_kunci_blok(b)] = {"vol": _per_kel(b, "volume", "m3"), "harga": _per_kel(b, "harga", "rp")}
+    for b in query("""
+            SELECT c.nama_customer AS cust, po.no_po_kontrak, eb.kode_blok,
+                   eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
+                   eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp
+            FROM m_customer_perpanjangan_blok eb
+            JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
+            JOIN m_customer_po po ON po.id = pp.id_po
+            JOIN m_customer c ON c.id = po.id_customer
+            ORDER BY pp.id, eb.id""") or []:
+        ext_blok.setdefault(_kunci_blok(b), []).append(
+            {"vol": _per_kel(b, "volume", "m3"), "harga": _per_kel(b, "harga", "rp")})
 
     def _blank_items():
         return {k: {"kelompok": k, "rencana": 0.0, "volume": 0.0, "harga": 0.0, "nominal": 0.0,
@@ -119,13 +195,21 @@ def fetch_nominal(tahun=None, bulan=None):
         c["pos"][po["no_po"]] = po
         c["_po_by_norm"][_norm(r["no_po_kontrak"])] = po
 
+    # Satukan penjualan per (customer, PO ternormalisasi, blok, kelompok): nomor PO bisa ditulis beda-beda
+    # (spasi/titik/prefix) tetapi harus menjadi SATU antrean volume, karena tahap harga dikonsumsi berurutan.
+    antrean = {}
+    for s_ in sale_rows:
+        kel = s_["kel"] if s_["kel"] in _KEL_ORDER else "RC"
+        kunci = ((s_["cust"] or "").strip().lower(), _norm(s_["po_raw"]), s_.get("blok"), kel)
+        a = antrean.setdefault(kunci, {"cust": s_["cust"], "vol": 0.0, "sebelum": 0.0})
+        a["vol"] += s_["vol"] or 0.0
+        a["sebelum"] += s_.get("sebelum") or 0.0
+
     # Distribusi penjualan ke PO (match by norm), sisanya -> (PO tidak terdaftar)
-    for s in sale_rows:
-        c = _get_cust(s["cust"])
-        kel = s["kel"] if s["kel"] in _KEL_ORDER else "RC"
-        vol = s["vol"] or 0.0
-        po = c["_po_by_norm"].get(_norm(s["po_raw"]))
-        hb = harga_blok.get(((s["cust"] or "").strip().lower(), _norm(s["po_raw"]), s.get("blok")))
+    for (ckey, pnorm, blok, kel), a in antrean.items():
+        c = _get_cust(a["cust"])
+        vol = a["vol"]
+        po = c["_po_by_norm"].get(pnorm)
         if po is None:
             po = c["pos"].get("(PO tidak terdaftar)")
             if po is None:
@@ -135,11 +219,10 @@ def fetch_nominal(tahun=None, bulan=None):
                 c["pos"]["(PO tidak terdaftar)"] = po
         it = po["items"][kel]
         it["volume"] += vol
-        harga = it["harga"]
-        if hb and hb.get(kel, 0) > 0:
-            harga = hb[kel]
-            it["harga_beragam"] = it["harga_beragam"] or harga != it["harga"]
-        nominal = round(vol * harga, 2)
+        tahap = susun_tahap(kel, it["harga"], awal_blok.get((ckey, pnorm, blok)), ext_blok.get((ckey, pnorm, blok)))
+        nominal = hitung_nominal_berjenjang(a["sebelum"], vol, tahap)
+        if vol > 0 and abs(nominal / vol - it["harga"]) > 0.005:
+            it["harga_beragam"] = True
         it["nominal"] += nominal
         po["total_vol"] += vol; po["total_nominal"] += nominal
         c["total_vol"] += vol;  c["total_nominal"] += nominal
