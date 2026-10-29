@@ -84,7 +84,7 @@ export default function LoginPage() {
       {/* Bar judul */}
       <header className="st-judul">
         <img src="/puhh-logo-v4.png" alt="PUHH" />
-        <b>PUHH&amp;IN v.3</b>
+        <b>PUHH&amp;IN</b>
         <span className="st-sub hidden sm:inline">Penatausahaan Hasil Hutan</span>
         <div style={{ flex: 1 }} />
         <Link to="/" className="ta-alat" title="Kembali ke Beranda"><ArrowLeft size={13} /> <span>Beranda</span></Link>
@@ -92,7 +92,7 @@ export default function LoginPage() {
 
       <div className="st-masuk">
         <div className="st-jendela">
-          <div className="bar"><LogIn size={13} style={{ color: 'var(--c-accent2)' }} /> Masuk — PUHH&amp;IN v.3</div>
+          <div className="bar"><LogIn size={13} style={{ color: 'var(--c-accent2)' }} /> Masuk — PUHH&amp;IN</div>
           <div className="isi">
             {/* Info */}
             <div className="st-info">

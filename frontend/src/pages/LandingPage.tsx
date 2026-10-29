@@ -88,7 +88,7 @@ export default function LandingPage() {
       {/* Bar judul */}
       <header className="st-judul">
         <img src="/puhh-logo-v4.png" alt="PUHH" />
-        <b>PUHH&amp;IN v.3</b>
+        <b>PUHH&amp;IN</b>
         <span className="st-sub hidden sm:inline">Penatausahaan Hasil Hutan</span>
         <div style={{ flex: 1 }} />
         {user ? (
