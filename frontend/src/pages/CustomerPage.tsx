@@ -1030,9 +1030,42 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                                   </div>
                                 )
                               })}
+                              {(b.tahap_jual || []).length > 0 && (
+                                <div className="mt-1.5 pt-1.5 space-y-0.5" style={{borderTop:'1px dashed var(--c-border)'}}>
+                                  <div className="text-[10px] uppercase tracking-wide" style={{color:'var(--c-text3)'}}>
+                                    Penjualan per tahap (menurut tanggal)
+                                  </div>
+                                  {b.tahap_jual.map((t: Rec, i: number) => (
+                                    <div key={i} className="flex items-baseline justify-between gap-2 text-[11px]">
+                                      <span className="truncate" style={{color:'var(--c-text2)'}} title={t.label}>
+                                        {t.kelompok} · {t.label}
+                                      </span>
+                                      <span className="font-mono whitespace-nowrap">
+                                        {fmtV(t.terjual)}{t.kuota != null ? ` / ${fmtV(t.kuota)}` : ''} m³
+                                        {t.sisa != null && (
+                                          <span style={{color: t.sisa < 0 ? 'var(--c-danger)' : 'var(--c-text3)', fontWeight: t.sisa < 0 ? 700 : 400}}>
+                                            {' '}· sisa {fmtV(t.sisa)}
+                                          </span>
+                                        )}
+                                        {' '}· {fmtRp(t.nominal)}
+                                      </span>
+                                    </div>
+                                  ))}
+                                  <div className="flex items-baseline justify-between text-[11px] font-semibold pt-0.5"
+                                    style={{borderTop:'1px solid var(--c-border)'}}>
+                                    <span>Pemasukan blok</span>
+                                    <span className="font-mono" style={{color:'#15803d'}}>{fmtRp(b.pemasukan)}</span>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
+                        {po.pemasukan_blok > 0 && (
+                          <div className="text-xs mt-2 text-right font-semibold" style={{color:'var(--c-text2)'}}>
+                            Total pemasukan dari rincian blok: <span className="font-mono" style={{color:'#15803d'}}>{fmtRp(po.pemasukan_blok)}</span>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   )}

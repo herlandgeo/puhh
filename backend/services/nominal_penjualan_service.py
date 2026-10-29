@@ -25,55 +25,73 @@ def _norm(s):
     return s
 
 
-def susun_tahap(kel, harga_po, blok_awal, perpanjangan):
-    """Tahap harga [(kapasitas|None, harga)] untuk satu blok dan kelompok, berurutan.
+def susun_tahap_berlabel(kel, harga_po, blok_awal, perpanjangan):
+    """Tahap harga berurutan untuk satu blok dan kelompok: [(kapasitas|None, harga, label)].
 
-    - Tanpa tambahan volume dari perpanjangan: satu tahap tak terbatas, harganya harga blok di PO
-      bila ada, selain itu harga PO (perilaku lama).
-    - Dengan tambahan: tahap awal (kapasitas = volume awal blok di PO, harga awal), lalu satu tahap
-      per perpanjangan menurut urutan pembuatannya (kapasitas = volume tambahannya; harga kosong =
-      harga awal). Blok yang hanya ada di perpanjangan tidak punya tahap awal.
+    label = "awal" untuk kontrak awal blok; selain itu `id` perpanjangan (e.get("id")).
+    - Tanpa tambahan volume dari perpanjangan: satu tahap tak terbatas (harga blok di PO, atau harga PO).
+    - Dengan tambahan: tahap awal (kapasitas = volume awal blok), lalu satu tahap per perpanjangan menurut
+      urutan pembuatannya (kapasitas = tambahannya; harga kosong = harga awal). Blok yang hanya ada di
+      perpanjangan tidak punya tahap awal.
     """
     harga_awal = ((blok_awal or {}).get("harga", {}).get(kel) or 0) or harga_po
     tambahan = [e for e in (perpanjangan or []) if (e["vol"].get(kel) or 0) > 0]
     if not tambahan:
-        return [(None, harga_awal)]
+        return [(None, harga_awal, "awal")]
     tahap = []
     vol_awal = (blok_awal or {}).get("vol", {}).get(kel) or 0
     if vol_awal > 0:
-        tahap.append((vol_awal, harga_awal))
+        tahap.append((vol_awal, harga_awal, "awal"))
     for e in tambahan:
-        tahap.append((e["vol"][kel], e["harga"].get(kel) or harga_awal))
+        tahap.append((e["vol"][kel], e["harga"].get(kel) or harga_awal, e.get("id")))
     return tahap
+
+
+def susun_tahap(kel, harga_po, blok_awal, perpanjangan):
+    """Seperti susun_tahap_berlabel tanpa label: [(kapasitas|None, harga)]."""
+    return [(k, h) for k, h, _ in susun_tahap_berlabel(kel, harga_po, blok_awal, perpanjangan)]
+
+
+def alokasi_berurutan(sebelum, volume, tahap):
+    """Pecah `volume` yang dijual setelah `sebelum` m3 ke tahap harga berurutan.
+
+    tahap = [(kapasitas|None, harga, label)] (label boleh tidak ada). Mengembalikan
+    [{"label", "vol", "nominal"}] per bagian yang kebagian volume. Volume di atas seluruh kapasitas
+    masuk ke tahap terakhir dengan harga tahap terakhir (label tahap terakhir).
+    """
+    volume = float(volume or 0)
+    if volume <= 0 or not tahap:
+        return []
+    mulai = float(sebelum or 0)
+    akhir = mulai + volume
+    hasil, bawah = [], 0.0
+    for t in tahap:
+        kapasitas, harga = t[0], t[1]
+        label = t[2] if len(t) > 2 else None
+        atas = float("inf") if kapasitas is None else bawah + float(kapasitas)
+        tumpang = min(akhir, atas) - max(mulai, bawah)
+        if tumpang > 0:
+            hasil.append({"label": label, "vol": tumpang, "nominal": tumpang * harga})
+        bawah = atas
+        if kapasitas is None:
+            return hasil
+    dari = max(mulai, bawah)
+    if akhir > dari:                                        # melebihi seluruh kapasitas kontrak
+        t = tahap[-1]
+        hasil.append({"label": t[2] if len(t) > 2 else None, "vol": akhir - dari, "nominal": (akhir - dari) * t[1]})
+    return hasil
 
 
 def hitung_nominal_berjenjang(sebelum, volume, tahap):
     """Nominal `volume` yang dijual setelah `sebelum` m3 terjual lebih dulu pada blok/PO yang sama.
 
     `tahap` = [(kapasitas|None, harga)] berurutan (None = tak terbatas). Volume diisi dari tahap
-    pertama sampai kapasitasnya habis, lalu tahap berikutnya (FIFO). Volume di atas seluruh kapasitas
-    memakai harga tahap terakhir. Dengan `sebelum` (volume sebelum periode laporan), jumlah nominal
-    per bulan sama dengan nominal seluruh waktu.
+    pertama sampai kapasitasnya habis, lalu tahap berikutnya. Volume di atas seluruh kapasitas memakai
+    harga tahap terakhir. Dengan `sebelum` (volume sebelum periode laporan), jumlah nominal per bulan
+    sama dengan nominal seluruh waktu.
     """
-    volume = float(volume or 0)
-    if volume <= 0 or not tahap:
-        return 0.0
-    mulai = float(sebelum or 0)
-    akhir = mulai + volume
-    nominal, bawah = 0.0, 0.0
-    tak_terbatas = False
-    for kapasitas, harga in tahap:
-        atas = float("inf") if kapasitas is None else bawah + float(kapasitas)
-        tumpang = min(akhir, atas) - max(mulai, bawah)
-        if tumpang > 0:
-            nominal += tumpang * harga
-        bawah = atas
-        if kapasitas is None:
-            tak_terbatas = True
-            break
-    if not tak_terbatas and akhir > bawah:                  # melebihi seluruh kapasitas kontrak
-        nominal += (akhir - max(mulai, bawah)) * tahap[-1][1]
-    return round(nominal, 2)
+    t3 = [(t[0], t[1], None) for t in tahap]
+    return round(sum(x["nominal"] for x in alokasi_berurutan(sebelum, volume, t3)), 2)
 
 
 def _periode_sql(kolom, tahun, bulan):

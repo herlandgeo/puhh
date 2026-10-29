@@ -48,6 +48,56 @@ def detail_customer(id_cust):
 
 # ── REKAP PO ─────────────────────────────────────────────
 
+_KEL_KEY = (("Meranti", "meranti"), ("RC", "rc"), ("KI", "ki"))
+
+
+def _pelacakan_tahap(b, po, jual_urut, kunci_po):
+    """Pecah penjualan sebuah blok per tahap harga (kontrak awal, lalu tiap perpanjangan) menurut tanggal.
+
+    Mengembalikan (daftar_tahap, total_pemasukan). Tiap tahap: kuota, volume terjual, sisa (kuota dikurangi
+    terjual; negatif = melebihi kuota), harga, dan pemasukan (Rp). Penjualan dari blok di luar rincian
+    tidak dipecah (kontrak untuk pembelian kayu, bukan per blok).
+    """
+    from services.nominal_penjualan_service import susun_tahap_berlabel, alokasi_berurutan
+    judul = {e["id"]: e["judul"] for e in b.get("ext", [])}
+    daftar, total = [], 0.0
+    for kel, k in _KEL_KEY:
+        ext = [{"id": e["id"], "judul": e["judul"], "vol": {kel: e[f"vol_{k}"]}, "harga": {kel: e[f"harga_{k}"]}}
+               for e in b.get("ext", []) if e[f"vol_{k}"] > 0]
+        awal_vol = float(b[f"awal_{k}"] or 0)
+        awal = {"vol": {kel: awal_vol}, "harga": {kel: float(b[f"harga_{k}_rp"] or 0)}}
+        tahap = susun_tahap_berlabel(kel, float(po[f"harga_{k}_rp"] or 0), awal, ext)
+        kumulatif = 0.0
+        hasil = {}
+        for vol in jual_urut.get((kunci_po, (b["kode_blok"] or "").lower(), kel), []):
+            for bag in alokasi_berurutan(kumulatif, vol, tahap):
+                h = hasil.setdefault(bag["label"], {"vol": 0.0, "nominal": 0.0})
+                h["vol"] += bag["vol"]
+                h["nominal"] += bag["nominal"]
+            kumulatif += vol
+        for kap, harga, label in tahap:
+            h = hasil.get(label, {"vol": 0.0, "nominal": 0.0})
+            if label == "awal":
+                kuota = awal_vol or None
+                nama = "Kontrak awal"
+            else:
+                kuota = kap
+                nama = f"Perpanjangan: {judul.get(label) or '#' + str(label)}"
+            if kuota is None and h["vol"] <= 0:
+                continue
+            total += h["nominal"]
+            daftar.append({
+                "kelompok": kel, "label": nama,
+                "id_perpanjangan": None if label == "awal" else label,
+                "harga": round(harga, 2),
+                "kuota": round(kuota, 4) if kuota is not None else None,
+                "terjual": round(h["vol"], 2),
+                "sisa": round(kuota - h["vol"], 2) if kuota is not None else None,
+                "nominal": round(h["nominal"], 2),
+            })
+    return daftar, round(total, 2)
+
+
 @bp_customer.route("/<int:id_cust>/rekap_po", methods=["GET"])
 @jwt_required()
 def rekap_po_customer(id_cust):
@@ -96,11 +146,11 @@ def rekap_po_customer(id_cust):
         _idx[(d["id_po"], d["kode_blok"].lower())] = d
     for e in query("""
             SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
-                   eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp
+                   eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp, pp.id AS id_pp, pp.judul
             FROM m_customer_perpanjangan_blok eb
             JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
             LEFT JOIN m_blok_rkt m ON m.kode_blok = eb.kode_blok
-            WHERE pp.id_customer=%s ORDER BY pp.id_po, eb.id""", (id_cust,)) or []:
+            WHERE pp.id_customer=%s ORDER BY pp.id_po, pp.id, eb.id""", (id_cust,)) or []:
         d = _idx.get((e["id_po"], e["kode_blok"].lower()))
         if d is None:
             d = {"id_po": e["id_po"], "kode_blok": e["kode_blok"], "nama_blok": e["nama_blok"],
@@ -113,7 +163,8 @@ def rekap_po_customer(id_cust):
             _idx[(e["id_po"], e["kode_blok"].lower())] = d
         for k in _KEL:
             d[f"tambah_{k}"] += float(e[f"volume_{k}_m3"] or 0)
-        d.setdefault("ext", []).append({**{f"vol_{k}": float(e[f"volume_{k}_m3"] or 0) for k in _KEL},
+        d.setdefault("ext", []).append({"id": e["id_pp"], "judul": e["judul"],
+                                        **{f"vol_{k}": float(e[f"volume_{k}_m3"] or 0) for k in _KEL},
                                         **{f"harga_{k}": float(e[f"harga_{k}_rp"] or 0) for k in _KEL}})
     for daftar_blok in blok_by_po.values():
         for d in daftar_blok:
@@ -136,6 +187,24 @@ def rekap_po_customer(id_cust):
             d = real_blok.setdefault((r["po"], (r["blok"] or "").lower()), {})
             kel = r["kel"] if r["kel"] in ("Meranti", "RC", "KI") else "RC"
             d[kel] = d.get(kel, 0.0) + float(r["vol"] or 0)
+
+    # Penjualan per blok satu per satu menurut tanggal: dasar pelacakan per tahap perpanjangan
+    jual_urut = {}
+    if blok_by_po:
+        for r in query("""
+            SELECT LOWER(TRIM(p.po_perjanjian)) AS po,
+                   COALESCE(lb.kode_blok, l.kode_blok) AS blok,
+                   COALESCE(lb.kelompok_jenis, l.kelompok_jenis) AS kel,
+                   p.volume_jual AS vol
+            FROM t_penjualan p
+            LEFT JOIN t_lhp_batang l  ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
+            LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
+            LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk
+            WHERE (p.id_customer=%s OR LOWER(TRIM(p.pembeli))=LOWER(TRIM(%s)))
+              AND COALESCE(TRIM(p.po_perjanjian),'') <> ''
+            ORDER BY p.tanggal_skshhk NULLS LAST, p.id""", (id_cust, c["nama_customer"])) or []:
+            kel = r["kel"] if r["kel"] in ("Meranti", "RC", "KI") else "RC"
+            jual_urut.setdefault((r["po"], (r["blok"] or "").lower(), kel), []).append(float(r["vol"] or 0))
 
     def _pct(vol, kontrak):
         if not kontrak or not vol: return None
@@ -221,6 +290,7 @@ def rekap_po_customer(id_cust):
                 item[f"terjual_{k}"]   = terjual
                 item[f"pct_{k}"]       = pct
                 item[f"warning_{k}"]   = _warn(pct, st)
+            item["tahap_jual"], item["pemasukan"] = _pelacakan_tahap(b, po, jual_urut, kunci_po)
             rincian_blok.append(item)
         # Kontrak/PO adalah untuk pembelian kayu, bukan per blok: penjualan dari blok yang tidak ada di
         # rincian itu wajar dan sengaja TIDAK diberi peringatan. Rincian blok hanya pelengkap volume/harga.
@@ -247,6 +317,7 @@ def rekap_po_customer(id_cust):
             "harga_rc_rp":      float(po["harga_rc_rp"])      if po["harga_rc_rp"]      else 0,
             "harga_ki_rp":      float(po["harga_ki_rp"])      if po["harga_ki_rp"]      else 0,
             "blok":           rincian_blok,
+            "pemasukan_blok": round(sum(x["pemasukan"] for x in rincian_blok), 2),
             "jml_skshhk":     sold["jml_skshhk"],
             "batang":         sold["batang"],
             "volume_meranti": vm,

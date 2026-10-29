@@ -181,10 +181,10 @@ def test_rekap_menggabungkan_tambahan_perpanjangan_ke_kuota_blok(client, auth_he
         if "SELECT id, nama_customer FROM m_customer" in sql:
             return {"id": 1, "nama_customer": "CV. A"}
         if "FROM m_customer_perpanjangan_blok eb" in sql:        # tambahan: B1 +40 (sudah ada di PO), B2 +30 (baru)
-            return [{"id_po": 5, "kode_blok": "B1", "nama_blok": "B1", "volume_meranti_m3": 40,
+            return [{"id_po": 5, "id_pp": 77, "judul": "Tahap I", "kode_blok": "B1", "nama_blok": "B1", "volume_meranti_m3": 40,
                      "volume_rc_m3": None, "volume_ki_m3": None,
                      "harga_meranti_rp": 1800, "harga_rc_rp": None, "harga_ki_rp": None},
-                    {"id_po": 5, "kode_blok": "B2", "nama_blok": "B2", "volume_meranti_m3": 30,
+                    {"id_po": 5, "id_pp": 78, "judul": "Tahap II", "kode_blok": "B2", "nama_blok": "B2", "volume_meranti_m3": 30,
                      "volume_rc_m3": None, "volume_ki_m3": None,
                      "harga_meranti_rp": 1700, "harga_rc_rp": None, "harga_ki_rp": None}]
         if "FROM m_customer_po_blok b LEFT JOIN" in sql:
