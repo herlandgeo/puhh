@@ -217,4 +217,5 @@ def test_rekap_menggabungkan_tambahan_perpanjangan_ke_kuota_blok(client, auth_he
     assert b2["terjual_meranti"] == 0.0 and b2["harga_meranti_rp"] == 0   # tak ada harga awal di PO
     assert b2["harga_tahap_meranti"] == [1700.0]                         # hanya tahap perpanjangan
 
-    assert entri["blok_di_luar"] == [{"kode_blok": "B3", "volume": 5.0}]
+    # penjualan dari blok di luar rincian (B3) wajar: tidak muncul sebagai blok dan tanpa peringatan apa pun
+    assert "B3" not in per_blok and "blok_di_luar" not in entri

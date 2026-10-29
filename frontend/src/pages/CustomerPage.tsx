@@ -1033,11 +1033,6 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                             </div>
                           ))}
                         </div>
-                        {po.blok_di_luar?.length > 0 && (
-                          <div className="text-xs mt-1.5" style={{color:'#b45309'}}>
-                            ⚠ Terjual dari blok di luar rincian: {po.blok_di_luar.map((x: Rec) => `${x.kode_blok} (${fmtV(x.volume)} m³)`).join(', ')}
-                          </div>
-                        )}
                       </td>
                     </tr>
                   )}

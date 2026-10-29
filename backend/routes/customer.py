@@ -133,8 +133,7 @@ def rekap_po_customer(id_cust):
             WHERE (p.id_customer=%s OR LOWER(TRIM(p.pembeli))=LOWER(TRIM(%s)))
               AND COALESCE(TRIM(p.po_perjanjian),'') <> ''
             GROUP BY 1, 2, 3""", (id_cust, c["nama_customer"])) or []:
-            d = real_blok.setdefault((r["po"], (r["blok"] or "").lower()),
-                                     {"_blok": r["blok"] or "(tanpa blok)"})
+            d = real_blok.setdefault((r["po"], (r["blok"] or "").lower()), {})
             kel = r["kel"] if r["kel"] in ("Meranti", "RC", "KI") else "RC"
             d[kel] = d.get(kel, 0.0) + float(r["vol"] or 0)
 
@@ -223,14 +222,8 @@ def rekap_po_customer(id_cust):
                 item[f"pct_{k}"]       = pct
                 item[f"warning_{k}"]   = _warn(pct, st)
             rincian_blok.append(item)
-        # penjualan dari blok yang tidak ada di rincian (hanya bila PO memang punya rincian blok)
-        blok_di_luar = []
-        if rincian_blok:
-            terdaftar = {x["kode_blok"].lower() for x in rincian_blok}
-            for (po_k, blok_k), per_kel in real_blok.items():
-                if po_k == kunci_po and blok_k not in terdaftar:
-                    blok_di_luar.append({"kode_blok": per_kel["_blok"],
-                                         "volume": round(sum(v for kk, v in per_kel.items() if kk != "_blok"), 2)})
+        # Kontrak/PO adalah untuk pembelian kayu, bukan per blok: penjualan dari blok yang tidak ada di
+        # rincian itu wajar dan sengaja TIDAK diberi peringatan. Rincian blok hanya pelengkap volume/harga.
 
         result.append({
             "id":             po["id"],
@@ -254,7 +247,6 @@ def rekap_po_customer(id_cust):
             "harga_rc_rp":      float(po["harga_rc_rp"])      if po["harga_rc_rp"]      else 0,
             "harga_ki_rp":      float(po["harga_ki_rp"])      if po["harga_ki_rp"]      else 0,
             "blok":           rincian_blok,
-            "blok_di_luar":   blok_di_luar,
             "jml_skshhk":     sold["jml_skshhk"],
             "batang":         sold["batang"],
             "volume_meranti": vm,
