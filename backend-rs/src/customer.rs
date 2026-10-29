@@ -1,0 +1,723 @@
+//! `/api/customer/*` — padanan `routes/customer.py`, bagian BACA.
+//! Bagian tulis ada di `customer_tulis.rs`.
+//!
+//! `rekap_po` dan `po-alerts` di Flask menjalankan 1–2 kueri per PO berurutan; di sini kueri
+//! per PO dijalankan serentak. Perhitungan tahap harga meniru `nominal_penjualan_service`
+//! (`susun_tahap_berlabel`, `alokasi_berurutan`) apa adanya, termasuk urutan penjumlahan float.
+
+use crate::auth::AppState;
+use crate::dashboard::round_py;
+use crate::db::{self, Baris};
+use crate::guard::{ApiError, AuthUser};
+use axum::{
+    extract::{Path, Query, State},
+    http::StatusCode,
+    routing::get,
+    Json, Router,
+};
+use chrono::NaiveDate;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/customer", get(list_customer))
+        .route("/api/customer/dropdown", get(dropdown))
+        .route("/api/customer/po-alerts", get(po_alerts))
+        .route("/api/customer/{id}", get(detail_customer))
+        .route("/api/customer/{id}/rekap_po", get(rekap_po))
+        .route("/api/customer/{id}/po", get(list_po))
+        .route("/api/customer/{id}/po/{po}/blok", get(list_po_blok))
+        .route("/api/customer/{id}/po/{po}/perpanjangan", get(list_perpanjangan))
+        .route("/api/customer/{id}/lokasi", get(list_lokasi))
+}
+
+type Hasil = Result<Json<Value>, ApiError>;
+type Q = Query<HashMap<String, String>>;
+
+// ── pembantu angka & tanggal ───────────────────────────────
+
+/// NUMERIC/angka → Some(float); NULL → None.
+pub fn opt(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.parse().ok(),
+        _ => None,
+    }
+}
+/// `float(x or 0)`.
+pub fn f0(v: &Value) -> f64 {
+    opt(v).unwrap_or(0.0)
+}
+/// `float(x) if x else None` (Decimal 0 dianggap kosong).
+pub fn f_atau_none(v: &Value) -> Option<f64> {
+    opt(v).filter(|x| *x != 0.0)
+}
+/// Tanggal dari JSON ala Flask (`http_date`) → NaiveDate.
+pub fn tanggal(v: &Value) -> Option<NaiveDate> {
+    let s = v.as_str()?;
+    chrono::NaiveDateTime::parse_from_str(s, "%a, %d %b %Y %H:%M:%S GMT").ok().map(|t| t.date())
+}
+/// `str(date)` → "YYYY-MM-DD".
+fn tanggal_str(v: &Value) -> Value {
+    tanggal(v).map(|d| json!(d.format("%Y-%m-%d").to_string())).unwrap_or(Value::Null)
+}
+fn tidak_ada(msg: &str) -> ApiError {
+    ApiError::new(StatusCode::NOT_FOUND, msg)
+}
+
+// ── daftar & detail ────────────────────────────────────────
+
+async fn list_customer(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let cari = a.get("q").map(|v| v.trim().to_string()).unwrap_or_default();
+    let status = a.get("status").cloned().unwrap_or_else(|| "Aktif".into());
+    let mut p = db::Param::default();
+    let mut w = Vec::new();
+    if !cari.is_empty() {
+        let pola = format!("%{cari}%");
+        let (x, y) = (p.ikat_str(&pola), p.ikat_str(&pola));
+        w.push(format!("(nama_customer ILIKE {x} OR kode_customer ILIKE {y})"));
+    }
+    if !status.is_empty() && status != "semua" {
+        w.push(format!("status={}", p.ikat_str(&status)));
+    }
+    let w = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let sql = format!("SELECT * FROM m_customer {w} ORDER BY nama_customer");
+    Ok(Json(db::daftar(&s.pool, p.kueri(&sql)).await?))
+}
+
+async fn detail_customer(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
+    match db::satu(&mut c, sqlx::query("SELECT * FROM m_customer WHERE id=$1").bind(id)).await? {
+        Some(r) => Ok(Json(Value::Object(r))),
+        None => Err(tidak_ada("Tidak ditemukan")),
+    }
+}
+
+async fn list_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    let q = sqlx::query("SELECT * FROM m_customer_po WHERE id_customer=$1 ORDER BY created_at").bind(id);
+    Ok(Json(db::daftar(&s.pool, q).await?))
+}
+
+pub const SQL_LIST_BLOK: &str = "
+    SELECT b.id, b.id_po, b.kode_blok, m.nama_blok, b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3,
+           b.harga_meranti_rp, b.harga_rc_rp, b.harga_ki_rp, b.keterangan
+    FROM m_customer_po_blok b LEFT JOIN m_blok_rkt m ON m.kode_blok = b.kode_blok
+    WHERE {kondisi} ORDER BY b.id_po, b.id";
+
+pub const SQL_BLOK_PP: &str = "
+    SELECT b.id, b.id_perpanjangan, b.kode_blok, m.nama_blok,
+           b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3,
+           b.harga_meranti_rp, b.harga_rc_rp, b.harga_ki_rp, b.keterangan
+    FROM m_customer_perpanjangan_blok b LEFT JOIN m_blok_rkt m ON m.kode_blok = b.kode_blok
+    WHERE {kondisi} ORDER BY b.id_perpanjangan, b.id";
+
+pub async fn po_milik(c: &mut sqlx::PgConnection, id: i32, po: i32) -> Result<bool, ApiError> {
+    Ok(db::satu(c, sqlx::query("SELECT 1 FROM m_customer_po WHERE id=$1 AND id_customer=$2").bind(po).bind(id))
+        .await?
+        .is_some())
+}
+
+pub async fn blok_po(c: &mut sqlx::PgConnection, po: i32) -> Result<Vec<Baris>, ApiError> {
+    db::semua_di(c, sqlx::query(&SQL_LIST_BLOK.replace("{kondisi}", "b.id_po=$1")).bind(po)).await
+}
+
+async fn list_po_blok(_u: AuthUser, State(s): State<AppState>, Path((id, po)): Path<(i32, i32)>) -> Hasil {
+    let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
+    if !po_milik(&mut c, id, po).await? {
+        return Err(tidak_ada("PO tidak ditemukan"));
+    }
+    Ok(Json(json!(blok_po(&mut c, po).await?)))
+}
+
+/// `_blok_perpanjangan`: {id_perpanjangan: [baris blok]} dalam satu kueri.
+pub async fn blok_perpanjangan(c: &mut sqlx::PgConnection, ids: &[i32]) -> Result<HashMap<i64, Vec<Value>>, ApiError> {
+    let mut hasil: HashMap<i64, Vec<Value>> = ids.iter().map(|i| (*i as i64, Vec::new())).collect();
+    if !ids.is_empty() {
+        let q = SQL_BLOK_PP.replace("{kondisi}", "b.id_perpanjangan = ANY($1)");
+        for b in db::semua_di(c, sqlx::query(&q).bind(ids.to_vec())).await? {
+            let k = b["id_perpanjangan"].as_i64().unwrap_or(0);
+            hasil.entry(k).or_default().push(Value::Object(b));
+        }
+    }
+    Ok(hasil)
+}
+
+async fn list_perpanjangan(_u: AuthUser, State(s): State<AppState>, Path((_id, po)): Path<(i32, i32)>) -> Hasil {
+    let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
+    let rows = db::semua_di(
+        &mut c,
+        sqlx::query("SELECT * FROM m_customer_perpanjangan WHERE id_po=$1 ORDER BY tgl_berakhir DESC NULLS LAST, id DESC")
+            .bind(po),
+    )
+    .await?;
+    let ids: Vec<i32> = rows.iter().filter_map(|r| r["id"].as_i64()).map(|i| i as i32).collect();
+    let mut peta = blok_perpanjangan(&mut c, &ids).await?;
+    let out: Vec<Value> = rows
+        .into_iter()
+        .map(|mut r| {
+            let k = r["id"].as_i64().unwrap_or(0);
+            r.insert("blok".into(), Value::Array(peta.remove(&k).unwrap_or_default()));
+            Value::Object(r)
+        })
+        .collect();
+    Ok(Json(Value::Array(out)))
+}
+
+async fn list_lokasi(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    let q = sqlx::query("SELECT * FROM m_customer_lokasi WHERE id_customer=$1 ORDER BY jenis, urutan, id").bind(id);
+    Ok(Json(db::daftar(&s.pool, q).await?))
+}
+
+async fn dropdown(_u: AuthUser, State(s): State<AppState>) -> Hasil {
+    let q = sqlx::query(
+        "SELECT c.id AS value, c.nama_customer AS label, c.kode_customer, c.no_iui, c.no_kontrak, c.no_po, c.alamat,
+            COALESCE(
+                json_agg(
+                    json_build_object('id', p.id, 'no', p.no_po_kontrak,
+                                      'tgl_mulai', p.tgl_mulai, 'tgl_berakhir', p.tgl_berakhir,
+                                      'status', p.status)
+                    ORDER BY p.created_at
+                ) FILTER (WHERE p.id IS NOT NULL),
+                '[]'::json
+            ) AS po_list,
+            COALESCE(
+                (SELECT json_agg(
+                    json_build_object('id', l.id, 'jenis', l.jenis,
+                                      'label', l.label, 'nilai', l.nilai,
+                                      'urutan', l.urutan)
+                    ORDER BY l.jenis, l.urutan, l.id
+                ) FROM m_customer_lokasi l
+                WHERE l.id_customer = c.id AND l.aktif = TRUE),
+                '[]'::json
+            ) AS lokasi_list
+         FROM m_customer c
+         LEFT JOIN m_customer_po p ON p.id_customer = c.id AND p.status = 'Aktif'
+         WHERE c.status = 'Aktif'
+         GROUP BY c.id
+         ORDER BY c.nama_customer",
+    );
+    Ok(Json(db::daftar(&s.pool, q).await?))
+}
+
+// ── tahap harga (nominal_penjualan_service) ────────────────
+
+/// Label tahap: kontrak awal atau id perpanjangan.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Label {
+    Awal,
+    Pp(i64),
+}
+
+/// (kapasitas|None, harga, label)
+pub type Tahap = (Option<f64>, f64, Label);
+
+pub struct Ext {
+    pub id: i64,
+    pub judul: Value,
+    pub vol: [f64; 3],
+    pub harga: [f64; 3],
+}
+
+/// `susun_tahap_berlabel` untuk satu kelompok (indeks k).
+pub fn susun_tahap(k: usize, harga_po: f64, vol_awal: f64, harga_blok_awal: f64, ext: &[Ext]) -> Vec<Tahap> {
+    let harga_awal = if harga_blok_awal != 0.0 { harga_blok_awal } else { harga_po };
+    let tambahan: Vec<&Ext> = ext.iter().filter(|e| e.vol[k] > 0.0).collect();
+    if tambahan.is_empty() {
+        return vec![(None, harga_awal, Label::Awal)];
+    }
+    let mut t = Vec::new();
+    if vol_awal > 0.0 {
+        t.push((Some(vol_awal), harga_awal, Label::Awal));
+    }
+    for e in tambahan {
+        t.push((Some(e.vol[k]), if e.harga[k] != 0.0 { e.harga[k] } else { harga_awal }, Label::Pp(e.id)));
+    }
+    t
+}
+
+/// `alokasi_berurutan`: pecah `volume` yang dijual setelah `sebelum` ke tahap berurutan.
+pub fn alokasi_berurutan(sebelum: f64, volume: f64, tahap: &[Tahap]) -> Vec<(Label, f64, f64)> {
+    if volume <= 0.0 || tahap.is_empty() {
+        return Vec::new();
+    }
+    let (mulai, akhir) = (sebelum, sebelum + volume);
+    let mut hasil = Vec::new();
+    let mut bawah = 0.0f64;
+    for (kap, harga, label) in tahap {
+        let atas = match kap {
+            None => f64::INFINITY,
+            Some(k) => bawah + k,
+        };
+        let tumpang = akhir.min(atas) - mulai.max(bawah);
+        if tumpang > 0.0 {
+            hasil.push((*label, tumpang, tumpang * harga));
+        }
+        bawah = atas;
+        if kap.is_none() {
+            return hasil;
+        }
+    }
+    let dari = mulai.max(bawah);
+    if akhir > dari {
+        let (_, harga, label) = tahap[tahap.len() - 1];
+        hasil.push((label, akhir - dari, (akhir - dari) * harga));
+    }
+    hasil
+}
+
+const KEL: [(&str, &str); 3] = [("Meranti", "meranti"), ("RC", "rc"), ("KI", "ki")];
+
+/// Rincian satu blok dalam rekap (gabungan PO + perpanjangan).
+struct Blok {
+    kode_blok: Value,
+    nama_blok: Value,
+    keterangan: Value,
+    ada_di_po: bool,
+    harga: [Value; 3], // harga_<k>_rp dari PO blok (None bila hanya di perpanjangan)
+    awal: [f64; 3],
+    tambah: [f64; 3],
+    ext: Vec<Ext>,
+}
+
+fn kel_normal(v: &Value) -> &'static str {
+    match v.as_str() {
+        Some("Meranti") => "Meranti",
+        Some("KI") => "KI",
+        _ => "RC",
+    }
+}
+
+fn pct(vol: f64, kontrak: Option<f64>) -> Option<f64> {
+    match kontrak {
+        Some(k) if k != 0.0 && vol != 0.0 => Some(round_py(vol / k * 100.0, 1)),
+        _ => None,
+    }
+}
+
+fn warn(p: Option<f64>, status: &Value) -> Value {
+    if matches!(status.as_str(), Some("Nonaktif") | Some("Selesai")) {
+        return json!("selesai");
+    }
+    match p {
+        Some(x) if x >= 90.0 => json!("kritis"),
+        Some(x) if x >= 75.0 => json!("hampir"),
+        _ => Value::Null,
+    }
+}
+
+/// `_pelacakan_tahap`: penjualan sebuah blok per tahap harga menurut tanggal.
+fn pelacakan_tahap(b: &Blok, po: &Baris, jual: &HashMap<(String, String, &str), Vec<f64>>, kunci_po: &str) -> (Vec<Value>, f64) {
+    let judul: HashMap<i64, &Value> = b.ext.iter().map(|e| (e.id, &e.judul)).collect();
+    let mut daftar = Vec::new();
+    let mut total = 0.0f64;
+    let blok_l = b.kode_blok.as_str().unwrap_or("").to_lowercase();
+    for (ki, (kel, k)) in KEL.iter().enumerate() {
+        let ext: Vec<Ext> = b
+            .ext
+            .iter()
+            .filter(|e| e.vol[ki] > 0.0)
+            .map(|e| Ext { id: e.id, judul: e.judul.clone(), vol: e.vol, harga: e.harga })
+            .collect();
+        let awal_vol = b.awal[ki];
+        let tahap = susun_tahap(ki, f0(&po[&format!("harga_{k}_rp")]), awal_vol, f0(&b.harga[ki]), &ext);
+        let mut kumulatif = 0.0f64;
+        let mut hasil: HashMap<Label, (f64, f64)> = HashMap::new();
+        if let Some(vols) = jual.get(&(kunci_po.to_string(), blok_l.clone(), *kel)) {
+            for vol in vols {
+                for (label, v, n) in alokasi_berurutan(kumulatif, *vol, &tahap) {
+                    let h = hasil.entry(label).or_insert((0.0, 0.0));
+                    h.0 += v;
+                    h.1 += n;
+                }
+                kumulatif += vol;
+            }
+        }
+        for (kap, harga, label) in &tahap {
+            let h = hasil.get(label).copied().unwrap_or((0.0, 0.0));
+            let (kuota, nama) = match label {
+                Label::Awal => (Some(awal_vol).filter(|v| *v != 0.0), "Kontrak awal".to_string()),
+                Label::Pp(id) => {
+                    let j = judul.get(id).and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+                    (*kap, format!("Perpanjangan: {}", j.map(String::from).unwrap_or_else(|| format!("#{id}"))))
+                }
+            };
+            if kuota.is_none() && h.0 <= 0.0 {
+                continue;
+            }
+            total += h.1;
+            daftar.push(json!({
+                "kelompok": kel, "label": nama,
+                "id_perpanjangan": match label { Label::Awal => Value::Null, Label::Pp(id) => json!(id) },
+                "harga": round_py(*harga, 2),
+                "kuota": kuota.map(|q| round_py(q, 4)),
+                "terjual": round_py(h.0, 2),
+                "sisa": kuota.map(|q| round_py(q - h.0, 2)),
+                "nominal": round_py(h.1, 2),
+            }));
+        }
+    }
+    (daftar, round_py(total, 2))
+}
+
+const JOIN_KELOMPOK: &str = "
+    FROM t_penjualan p
+    LEFT JOIN t_lhp_batang l  ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
+    LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
+    LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk";
+
+async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    let pool = &s.pool;
+    let mut c = pool.acquire().await.map_err(db::galat_db)?;
+    let Some(cust) = db::satu(&mut c, sqlx::query("SELECT id, nama_customer FROM m_customer WHERE id=$1").bind(id)).await? else {
+        return Err(tidak_ada("Tidak ditemukan"));
+    };
+    let nama = crate::py::sql(Some(&cust["nama_customer"]));
+
+    let sql_pos = "SELECT po.id, po.no_po_kontrak,
+               po.volume_meranti_m3 AS volume_meranti_awal,
+               po.volume_rc_m3      AS volume_rc_awal,
+               COALESCE(pv.tambah_meranti,0) AS tambah_meranti,
+               COALESCE(pv.tambah_rc,0)      AS tambah_rc,
+               NULLIF(COALESCE(po.volume_meranti_m3,0) + COALESCE(pv.tambah_meranti,0), 0) AS volume_meranti_m3,
+               NULLIF(COALESCE(po.volume_rc_m3,0) + COALESCE(pv.tambah_rc,0), 0)           AS volume_rc_m3,
+               po.volume_stapel_meranti_m3, po.volume_stapel_rc_m3,
+               po.harga_meranti_rp, po.harga_rc_rp, po.harga_ki_rp,
+               po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
+               (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id) AS tgl_perpanjangan
+        FROM m_customer_po po
+        LEFT JOIN (SELECT id_po, SUM(volume_meranti_m3) AS tambah_meranti, SUM(volume_rc_m3) AS tambah_rc
+                   FROM m_customer_perpanjangan GROUP BY id_po) pv ON pv.id_po = po.id
+        WHERE po.id_customer=$1 ORDER BY po.created_at";
+    let sql_blok = SQL_LIST_BLOK.replace("{kondisi}", "b.id_po IN (SELECT id FROM m_customer_po WHERE id_customer=$1)");
+    let sql_ext = "SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
+                   eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp, pp.id AS id_pp, pp.judul
+            FROM m_customer_perpanjangan_blok eb
+            JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
+            LEFT JOIN m_blok_rkt m ON m.kode_blok = eb.kode_blok
+            WHERE pp.id_customer=$1 ORDER BY pp.id_po, pp.id, eb.id";
+    let syarat_cust = "WHERE (p.id_customer=$1 OR LOWER(TRIM(p.pembeli))=LOWER(TRIM($2)))
+              AND COALESCE(TRIM(p.po_perjanjian),'') <> ''";
+    let sql_real = format!(
+        "SELECT LOWER(TRIM(p.po_perjanjian)) AS po, COALESCE(lb.kode_blok, l.kode_blok) AS blok,
+                COALESCE(lb.kelompok_jenis, l.kelompok_jenis) AS kel,
+                ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS vol
+         {JOIN_KELOMPOK} {syarat_cust} GROUP BY 1, 2, 3"
+    );
+    let sql_urut = format!(
+        "SELECT LOWER(TRIM(p.po_perjanjian)) AS po, COALESCE(lb.kode_blok, l.kode_blok) AS blok,
+                COALESCE(lb.kelompok_jenis, l.kelompok_jenis) AS kel, p.volume_jual AS vol
+         {JOIN_KELOMPOK} {syarat_cust} ORDER BY p.tanggal_skshhk NULLS LAST, p.id"
+    );
+    let (pos, blok_rows, ext_rows) = tokio::try_join!(
+        db::semua(pool, sqlx::query(sql_pos).bind(id)),
+        db::semua(pool, sqlx::query(&sql_blok).bind(id)),
+        db::semua(pool, sqlx::query(sql_ext).bind(id)),
+    )?;
+
+    // blok per PO, urut sisip; indeks (id_po, kode_blok huruf kecil)
+    let mut blok_by_po: HashMap<i64, Vec<Blok>> = HashMap::new();
+    let mut idx: HashMap<(i64, String), (i64, usize)> = HashMap::new();
+    for b in blok_rows {
+        let po_id = b["id_po"].as_i64().unwrap_or(0);
+        let kode = b["kode_blok"].as_str().unwrap_or("").to_lowercase();
+        let v = blok_by_po.entry(po_id).or_default();
+        v.push(Blok {
+            kode_blok: b["kode_blok"].clone(),
+            nama_blok: b["nama_blok"].clone(),
+            keterangan: b["keterangan"].clone(),
+            ada_di_po: true,
+            harga: [b["harga_meranti_rp"].clone(), b["harga_rc_rp"].clone(), b["harga_ki_rp"].clone()],
+            awal: [f0(&b["volume_meranti_m3"]), f0(&b["volume_rc_m3"]), f0(&b["volume_ki_m3"])],
+            tambah: [0.0; 3],
+            ext: Vec::new(),
+        });
+        idx.insert((po_id, kode), (po_id, v.len() - 1));
+    }
+    for e in ext_rows {
+        let po_id = e["id_po"].as_i64().unwrap_or(0);
+        let kode = e["kode_blok"].as_str().unwrap_or("").to_lowercase();
+        let (p, i) = match idx.get(&(po_id, kode.clone())) {
+            Some(x) => *x,
+            None => {
+                let v = blok_by_po.entry(po_id).or_default();
+                v.push(Blok {
+                    kode_blok: e["kode_blok"].clone(),
+                    nama_blok: e["nama_blok"].clone(),
+                    keterangan: Value::Null,
+                    ada_di_po: false,
+                    harga: [Value::Null, Value::Null, Value::Null],
+                    awal: [0.0; 3],
+                    tambah: [0.0; 3],
+                    ext: Vec::new(),
+                });
+                idx.insert((po_id, kode), (po_id, v.len() - 1));
+                (po_id, v.len() - 1)
+            }
+        };
+        let d = &mut blok_by_po.get_mut(&p).unwrap()[i];
+        let vol = [f0(&e["volume_meranti_m3"]), f0(&e["volume_rc_m3"]), f0(&e["volume_ki_m3"])];
+        for k in 0..3 {
+            d.tambah[k] += vol[k];
+        }
+        d.ext.push(Ext {
+            id: e["id_pp"].as_i64().unwrap_or(0),
+            judul: e["judul"].clone(),
+            vol,
+            harga: [f0(&e["harga_meranti_rp"]), f0(&e["harga_rc_rp"]), f0(&e["harga_ki_rp"])],
+        });
+    }
+
+    // realisasi per (po, blok) dan penjualan berurutan per (po, blok, kelompok)
+    let mut real: HashMap<(String, String), HashMap<&str, f64>> = HashMap::new();
+    let mut jual: HashMap<(String, String, &str), Vec<f64>> = HashMap::new();
+    if !blok_by_po.is_empty() {
+        let (rr, ru) = tokio::try_join!(
+            db::semua(pool, sqlx::query(&sql_real).bind(id).bind(&nama)),
+            db::semua(pool, sqlx::query(&sql_urut).bind(id).bind(&nama)),
+        )?;
+        for r in rr {
+            let kunci = (r["po"].as_str().unwrap_or("").to_string(), r["blok"].as_str().unwrap_or("").to_lowercase());
+            *real.entry(kunci).or_default().entry(kel_normal(&r["kel"])).or_insert(0.0) += f0(&r["vol"]);
+        }
+        for r in ru {
+            let kunci = (r["po"].as_str().unwrap_or("").to_string(), r["blok"].as_str().unwrap_or("").to_lowercase(), kel_normal(&r["kel"]));
+            jual.entry(kunci).or_default().push(f0(&r["vol"]));
+        }
+    }
+
+    // terjual per PO (kayu bulat + stapel) — serentak
+    let sql_sold = format!(
+        "SELECT COUNT(DISTINCT p.no_skshhk) AS jml_skshhk, COUNT(*) AS batang,
+                ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS volume_total,
+                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS volume_meranti,
+                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS volume_rc
+         {JOIN_KELOMPOK}
+         WHERE LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1)) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))"
+    );
+    let sql_stapel = "SELECT
+            ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_meranti,
+            ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis NOT ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_rc,
+            ROUND(COALESCE(SUM(ps.volume),0)::numeric, 2) AS volume_stapel
+        FROM t_penjualan_stapel ps
+        WHERE ((ps.id_customer = $1 AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM($2)))
+            OR (ps.id_customer IS NULL AND LOWER(TRIM(ps.tujuan)) = LOWER(TRIM($3)) AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM($2))))";
+    let per_po = futures::future::try_join_all(pos.iter().map(|po| {
+        let no = crate::py::sql(Some(&po["no_po_kontrak"]));
+        let (sql_sold, nama) = (&sql_sold, &nama);
+        async move {
+            tokio::try_join!(
+                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone())),
+                db::semua(pool, sqlx::query(sql_stapel).bind(id).bind(no.clone()).bind(nama.clone())),
+            )
+        }
+    }))
+    .await?;
+
+    let mut result = Vec::new();
+    let (mut total_m, mut total_r) = (0.0f64, 0.0f64);
+    for (po, (sold, stapel)) in pos.iter().zip(per_po) {
+        let sold = sold.into_iter().next().unwrap_or_default();
+        let stapel = stapel.into_iter().next().unwrap_or_default();
+        let (vm, vr) = (f0(&sold["volume_meranti"]), f0(&sold["volume_rc"]));
+        let (vsm, vsr, vs) = (f0(&stapel["volume_stapel_meranti"]), f0(&stapel["volume_stapel_rc"]), f0(&stapel["volume_stapel"]));
+        total_m += vm;
+        total_r += vr;
+        let (pm, pr) = (pct(vm, opt(&po["volume_meranti_m3"])), pct(vr, opt(&po["volume_rc_m3"])));
+        let (psm, psr) = (pct(vsm, opt(&po["volume_stapel_meranti_m3"])), pct(vsr, opt(&po["volume_stapel_rc_m3"])));
+        let st = &po["status"];
+        let kunci_po = po["no_po_kontrak"].as_str().unwrap_or("").trim().to_lowercase();
+
+        let mut rincian = Vec::new();
+        let mut pemasukan_blok = 0.0f64;
+        for b in blok_by_po.get(&po["id"].as_i64().unwrap_or(0)).map(|v| v.as_slice()).unwrap_or(&[]) {
+            let r = real.get(&(kunci_po.clone(), b.kode_blok.as_str().unwrap_or("").to_lowercase()));
+            let mut item = Map::new();
+            item.insert("kode_blok".into(), b.kode_blok.clone());
+            item.insert("nama_blok".into(), b.nama_blok.clone());
+            item.insert("keterangan".into(), b.keterangan.clone());
+            item.insert("ada_di_po".into(), json!(b.ada_di_po));
+            for (ki, (kel, k)) in KEL.iter().enumerate() {
+                let efektif = b.awal[ki] + b.tambah[ki];
+                let kontrak = Some(efektif).filter(|v| *v != 0.0);
+                let terjual = round_py(r.and_then(|m| m.get(kel)).copied().unwrap_or(0.0), 2);
+                let p = pct(terjual, kontrak);
+                let mut tahap: Vec<Value> = Vec::new();
+                if b.awal[ki] > 0.0 {
+                    tahap.push(json!(f0(&b.harga[ki])));
+                }
+                tahap.extend(b.ext.iter().filter(|e| e.vol[ki] > 0.0).map(|e| json!(e.harga[ki])));
+                item.insert(format!("volume_{k}_m3"), json!(kontrak));
+                item.insert(format!("awal_{k}"), json!(b.awal[ki]));
+                item.insert(format!("tambah_{k}"), json!(b.tambah[ki]));
+                item.insert(format!("harga_tahap_{k}"), Value::Array(tahap));
+                item.insert(format!("harga_{k}_rp"), json!(f_atau_none(&b.harga[ki]).unwrap_or(0.0)));
+                item.insert(format!("terjual_{k}"), json!(terjual));
+                item.insert(format!("pct_{k}"), json!(p));
+                item.insert(format!("warning_{k}"), warn(p, st));
+            }
+            let (tahap_jual, pemasukan) = pelacakan_tahap(b, po, &jual, &kunci_po);
+            pemasukan_blok += pemasukan;
+            item.insert("tahap_jual".into(), json!(tahap_jual));
+            item.insert("pemasukan".into(), json!(pemasukan));
+            rincian.push(Value::Object(item));
+        }
+
+        result.push(json!({
+            "id": po["id"],
+            "no_po_kontrak": po["no_po_kontrak"],
+            "status_po": st,
+            "tgl_mulai": tanggal_str(&po["tgl_mulai"]),
+            "tgl_berakhir": tanggal_str(&po["tgl_berakhir"]),
+            "tgl_perpanjangan": tanggal_str(&po["tgl_perpanjangan"]),
+            "keterangan": po["keterangan"],
+            "volume_kontrak_meranti": f_atau_none(&po["volume_meranti_m3"]),
+            "volume_kontrak_rc": f_atau_none(&po["volume_rc_m3"]),
+            "volume_kontrak_meranti_awal": f_atau_none(&po["volume_meranti_awal"]),
+            "volume_kontrak_rc_awal": f_atau_none(&po["volume_rc_awal"]),
+            "tambah_meranti": f0(&po["tambah_meranti"]),
+            "tambah_rc": f0(&po["tambah_rc"]),
+            "volume_kontrak_stapel_meranti": f_atau_none(&po["volume_stapel_meranti_m3"]),
+            "volume_kontrak_stapel_rc": f_atau_none(&po["volume_stapel_rc_m3"]),
+            "harga_meranti_rp": f_atau_none(&po["harga_meranti_rp"]).unwrap_or(0.0),
+            "harga_rc_rp": f_atau_none(&po["harga_rc_rp"]).unwrap_or(0.0),
+            "harga_ki_rp": f_atau_none(&po["harga_ki_rp"]).unwrap_or(0.0),
+            "blok": rincian,
+            "pemasukan_blok": round_py(pemasukan_blok, 2),
+            "jml_skshhk": sold.get("jml_skshhk").cloned().unwrap_or(Value::Null),
+            "batang": sold.get("batang").cloned().unwrap_or(Value::Null),
+            "volume_meranti": vm, "volume_rc": vr,
+            "volume_stapel_meranti": vsm, "volume_stapel_rc": vsr, "volume_stapel": vs,
+            "pct_meranti": pm, "warning_meranti": warn(pm, st),
+            "pct_rc": pr, "warning_rc": warn(pr, st),
+            "pct_stapel_meranti": psm, "warning_stapel_meranti": warn(psm, st),
+            "pct_stapel_rc": psr, "warning_stapel_rc": warn(psr, st),
+        }));
+    }
+    Ok(Json(json!({
+        "total_meranti": round_py(total_m, 2),
+        "total_rc": round_py(total_r, 2),
+        "per_po": result,
+    })))
+}
+
+// ── peringatan PO ──────────────────────────────────────────
+
+async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let days: i64 = match a.get("days") {
+        None => 14,
+        Some(v) => v.trim().parse().map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "days harus angka"))?,
+    };
+    let ambang: f64 = match a.get("pct") {
+        None => 85.0,
+        Some(v) => v.trim().parse().map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "pct harus angka"))?,
+    };
+    let pool = &s.pool;
+    let pos = db::semua(
+        pool,
+        sqlx::query(
+            "SELECT po.id, po.id_customer, po.no_po_kontrak,
+               COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM(pp.volume_meranti_m3)
+                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_meranti_m3,
+               COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM(pp.volume_rc_m3)
+                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_rc_m3,
+               po.tgl_mulai, po.status, c.nama_customer,
+               COALESCE(GREATEST(po.tgl_berakhir,
+                        (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id)),
+                        po.tgl_berakhir) AS tgl_berakhir
+             FROM m_customer_po po
+             JOIN m_customer c ON c.id = po.id_customer
+             WHERE po.status = 'Aktif'",
+        ),
+    )
+    .await?;
+    let sql_sold = format!(
+        "SELECT ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS v_meranti,
+                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS v_rc
+         {JOIN_KELOMPOK} WHERE p.po_perjanjian = $1"
+    );
+    let terjual = futures::future::try_join_all(pos.iter().map(|po| {
+        let no = crate::py::sql(Some(&po["no_po_kontrak"]));
+        let sql = &sql_sold;
+        async move { db::semua(pool, sqlx::query(sql).bind(no)).await }
+    }))
+    .await?;
+
+    let hari_ini = chrono::Local::now().date_naive();
+    let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
+    for (po, sold) in pos.iter().zip(terjual) {
+        let sold = sold.into_iter().next().unwrap_or_default();
+        let (vm, vr) = (f0(&sold["v_meranti"]), f0(&sold["v_rc"]));
+        let (km, kr) = (f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]));
+        // _vol_fully_used
+        if !(km == 0.0 && kr == 0.0) && (km == 0.0 || vm >= km) && (kr == 0.0 || vr >= kr) {
+            continue;
+        }
+        let pm = if km != 0.0 { vm / km * 100.0 } else { 0.0 };
+        let pr = if kr != 0.0 { vr / kr * 100.0 } else { 0.0 };
+        let akhir = tanggal(&po["tgl_berakhir"]);
+        let sisa = akhir.map(|d| (d - hari_ini).num_days());
+        let sd = akhir.map(|d| format!(" (s/d {})", d.format("%d/%m/%Y"))).unwrap_or_default();
+        let mut alasan = Vec::new();
+        let mut level: Option<&str> = None;
+        if let Some(n) = sisa {
+            if n < 0 {
+                alasan.push(format!("Kontrak/PO sudah lewat {} hari{sd}", n.abs()));
+                level = Some("danger");
+            } else if n <= 3 {
+                alasan.push(format!("Kontrak/PO berakhir {n} hari lagi{sd}"));
+                level = Some("danger");
+            } else if n <= days {
+                alasan.push(format!("Kontrak/PO berakhir {n} hari lagi{sd}"));
+                level = level.or(Some("warning"));
+            }
+        }
+        if pm >= ambang {
+            alasan.push(format!("Meranti {pm:.1}% terpakai"));
+            level = if pm >= 95.0 { Some("danger") } else { level.or(Some("warning")) };
+        }
+        if pr >= ambang {
+            alasan.push(format!("RC {pr:.1}% terpakai"));
+            level = if pr >= 95.0 { Some("danger") } else { level.or(Some("warning")) };
+        }
+        if alasan.is_empty() {
+            continue;
+        }
+        let urut0 = if level == Some("danger") { 0 } else { 1 };
+        alerts.push((urut0, sisa.unwrap_or(9999), json!({
+            "id": po["id"], "id_customer": po["id_customer"], "nama_customer": po["nama_customer"],
+            "no_po_kontrak": po["no_po_kontrak"],
+            "tgl_berakhir": akhir.map(|d| d.format("%Y-%m-%d").to_string()),
+            "hari_tersisa": sisa,
+            "pct_meranti": round_py(pm, 1), "pct_rc": round_py(pr, 1),
+            "volume_kontrak_meranti": Some(km).filter(|v| *v != 0.0),
+            "volume_kontrak_rc": Some(kr).filter(|v| *v != 0.0),
+            "volume_terjual_meranti": vm, "volume_terjual_rc": vr,
+            "level": level, "reasons": alasan,
+        })));
+    }
+    alerts.sort_by_key(|a| (a.0, a.1)); // stabil, sama dengan list.sort Python
+    let n = alerts.len();
+    Ok(Json(json!({ "alerts": alerts.into_iter().map(|a| a.2).collect::<Vec<_>>(), "total": n })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alokasi_seperti_python() {
+        // tahap: awal 10 m3 @100, perpanjangan #7 5 m3 @200
+        let t = vec![(Some(10.0), 100.0, Label::Awal), (Some(5.0), 200.0, Label::Pp(7))];
+        assert_eq!(alokasi_berurutan(8.0, 4.0, &t), vec![(Label::Awal, 2.0, 200.0), (Label::Pp(7), 2.0, 400.0)]);
+        // melebihi seluruh kuota → sisa ke tahap terakhir
+        assert_eq!(alokasi_berurutan(14.0, 3.0, &t), vec![(Label::Pp(7), 1.0, 200.0), (Label::Pp(7), 2.0, 400.0)]);
+        // tahap tak terbatas
+        assert_eq!(alokasi_berurutan(0.0, 3.0, &[(None, 50.0, Label::Awal)]), vec![(Label::Awal, 3.0, 150.0)]);
+        assert!(alokasi_berurutan(0.0, 0.0, &t).is_empty());
+    }
+}

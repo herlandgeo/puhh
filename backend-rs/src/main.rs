@@ -2,6 +2,7 @@ use axum::{middleware, routing::get, Json, Router};
 use serde_json::json;
 use sipuhh_rs::{
     aktivitas::catat_aktivitas,
+    audit, customer, customer_tulis, dashboard,
     auth::{self, AppState, Limiter},
     config::Config,
     guard::guard_industri,
@@ -45,7 +46,11 @@ async fn main() {
     let mut api = Router::new()
         .route("/api/rs/health", get(|| async { Json(json!({ "status": "ok", "engine": "rust" })) }))
         .merge(master::router())
-        .merge(master_tulis::router());
+        .merge(master_tulis::router())
+        .merge(audit::router())
+        .merge(dashboard::router())
+        .merge(customer::router())
+        .merge(customer_tulis::router());
     // Login/refresh/logout Rust belum diuji paritas jawabannya -> bawaan tetap Flask.
     if std::env::var("RS_AUTH").is_ok_and(|v| v == "1") {
         api = api.merge(auth::router());

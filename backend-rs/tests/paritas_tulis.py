@@ -31,6 +31,9 @@ u = urlparse(URL)
 if (u.hostname, u.port) != ("127.0.0.1", 55433):
     sys.exit(f"Menolak: DB uji harus 127.0.0.1:55433, bukan {u.hostname}:{u.port}")
 
+# tiga blok nyata dari master untuk rincian PO
+BLOK_UJI = ("THPB-KUKAR-RKT-CO 2024", "THPB-KUKAR-RKT 2024", "THPB-KUKAR-RKT 2025")
+
 # akun nyata di DB uji (id dipakai trigger audit & catat_aktivitas)
 SUPER, OPERATOR, VIEWER = ("1", "superadmin"), ("7", "operator"), ("4", "viewer")
 
@@ -110,6 +113,74 @@ def skenario(x):
     ]
 
 
+def skenario_customer(x):
+    """Customer + PO + rincian blok + perpanjangan + lokasi, lalu dihapus lagi."""
+    a, b, c = BLOK_UJI
+    cust = "/api/customer/{id_cust}"
+    return [
+        ("customer baru", "POST", "/api/customer",
+         {"kode_customer": f"PB-UJ{x}", "nama_customer": f"Uji Pembeli {x}", "tgl_kontrak": "2026-01-01",
+          "nilai_kontrak": "", "kota": None}, OPERATOR),
+        ("customer ganda", "POST", "/api/customer", {"kode_customer": f"PB-UJ{x}", "nama_customer": "a"}, OPERATOR),
+        ("customer tanpa nama", "POST", "/api/customer", {"kode_customer": f"PB-UK{x}"}, OPERATOR),
+        ("customer ubah bukan superadmin", "PUT", cust, {"kota": "x"}, OPERATOR),
+        ("customer ubah", "PUT", cust, {"kota": "Samarinda", "tgl_po": "", "nilai_kontrak": 1500000}, SUPER),
+        ("customer ubah kosong", "PUT", cust, {"x": 1}, SUPER),
+        ("customer detail", "GET", cust, None, OPERATOR),
+        ("po baru", "POST", cust + "/po",
+         {"no_po_kontrak": f"PO-UJ{x}", "volume_meranti_m3": "100", "volume_rc_m3": 50, "harga_meranti_rp": 1000,
+          "tgl_mulai": "2026-01-01", "tgl_berakhir": "2026-11-05", "harga_rc_rp": "",
+          "blok": [{"kode_blok": a.lower(), "volume_meranti_m3": "60,5", "harga_meranti_rp": 1200, "keterangan": " k "},
+                   {"kode_blok": b, "volume_rc_m3": 20}]}, OPERATOR),
+        ("po blok melebihi", "POST", cust + "/po",
+         {"no_po_kontrak": "PO-LEBIH", "volume_meranti_m3": 10, "blok": [{"kode_blok": a, "volume_meranti_m3": 11}]}, OPERATOR),
+        ("po blok tak dikenal", "POST", cust + "/po", {"no_po_kontrak": "PO-X", "blok": [{"kode_blok": "TIDAK ADA"}]}, OPERATOR),
+        ("po tanpa nomor", "POST", cust + "/po", {"volume_meranti_m3": 1}, OPERATOR),
+        ("po customer tak ada", "POST", "/api/customer/999999/po", {"no_po_kontrak": "x"}, OPERATOR),
+        ("po daftar", "GET", cust + "/po", None, OPERATOR),
+        ("po blok simpan", "PUT", cust + "/po/{id_po}/blok",
+         {"blok": [{"kode_blok": a, "volume_meranti_m3": 70, "harga_meranti_rp": 1300}, {"kode_blok": c, "volume_rc_m3": "5"}]}, OPERATOR),
+        ("po blok simpan ganda", "PUT", cust + "/po/{id_po}/blok", {"blok": [{"kode_blok": a}, {"kode_blok": a}]}, OPERATOR),
+        ("po blok daftar", "GET", cust + "/po/{id_po}/blok", None, OPERATOR),
+        ("perpanjangan baru", "POST", cust + "/po/{id_po}/perpanjangan",
+         {"judul": " Tambah 1 ", "tgl_berakhir": "2026-12-31", "volume_meranti_m3": 30,
+          "blok": [{"kode_blok": a, "volume_meranti_m3": 20, "harga_meranti_rp": 1500}, {"kode_blok": b, "volume_meranti_m3": 10}]}, OPERATOR),
+        ("perpanjangan tanpa judul", "POST", cust + "/po/{id_po}/perpanjangan", {"judul": "  "}, OPERATOR),
+        ("perpanjangan blok melebihi", "POST", cust + "/po/{id_po}/perpanjangan",
+         {"judul": "T2", "volume_meranti_m3": 1, "blok": [{"kode_blok": a, "volume_meranti_m3": 2}]}, OPERATOR),
+        ("perpanjangan volume < blok", "PUT", cust + "/perpanjangan/{id_pp}", {"volume_meranti_m3": 5}, OPERATOR),
+        ("perpanjangan ubah", "PUT", cust + "/perpanjangan/{id_pp}", {"keterangan": "k", "tgl_mulai": ""}, OPERATOR),
+        ("perpanjangan daftar", "GET", cust + "/po/{id_po}/perpanjangan", None, OPERATOR),
+        ("po blok batas setelah perpanjangan", "PUT", cust + "/po/{id_po}/blok",
+         {"blok": [{"kode_blok": a, "volume_meranti_m3": 121}]}, OPERATOR),
+        ("rekap po", "GET", cust + "/rekap_po", None, OPERATOR),
+        ("po ubah", "PUT", cust + "/po/{id_po}", {"status": "Selesai", "harga_rc_rp": "", "volume_rc_m3": "75.5"}, SUPER),
+        ("po ubah bukan superadmin", "PUT", cust + "/po/{id_po}", {"status": "Aktif"}, OPERATOR),
+        ("lokasi baru", "POST", cust + "/lokasi", {"jenis": "tujuan", "label": "Gudang", "nilai": "Jl X", "urutan": "2"}, OPERATOR),
+        ("lokasi jenis salah", "POST", cust + "/lokasi", {"jenis": "rumah", "label": "a", "nilai": "b"}, OPERATOR),
+        ("lokasi ubah", "PUT", cust + "/lokasi/{id_lok}", {"aktif": False, "urutan": 5, "label": "Gudang 2"}, SUPER),
+        ("lokasi daftar", "GET", cust + "/lokasi", None, OPERATOR),
+        ("lokasi hapus", "DELETE", cust + "/lokasi/{id_lok}", None, SUPER),
+        ("perpanjangan blok kosongkan", "PUT", cust + "/perpanjangan/{id_pp}", {"blok": []}, OPERATOR),
+        ("perpanjangan hapus", "DELETE", cust + "/perpanjangan/{id_pp}", None, OPERATOR),
+        ("po hapus", "DELETE", cust + "/po/{id_po}", None, SUPER),
+        ("customer hapus", "DELETE", cust, None, SUPER),
+        ("customer hapus lagi", "DELETE", cust, None, SUPER),
+    ]
+
+
+TANGKAP = {
+    "tarif baru": ("id_tarif", lambda d: d.get("id")),
+    "luas petak": ("id_luas", lambda d: d.get("id")),
+    "petugas baru": ("id_petugas", lambda d: (d.get("data") or {}).get("id")),
+    "renop baru": ("id_renop", lambda d: d.get("id")),
+    "customer baru": ("id_cust", lambda d: (d.get("data") or {}).get("id")),
+    "po baru": ("id_po", lambda d: (d.get("data") or {}).get("id")),
+    "perpanjangan baru": ("id_pp", lambda d: (d.get("data") or {}).get("id")),
+    "lokasi baru": ("id_lok", lambda d: (d.get("data") or {}).get("id")),
+}
+
+
 def token(akun):
     from paritas import token as buat
     return buat(akun[1], identitas=akun[0]) if akun else None
@@ -117,17 +188,12 @@ def token(akun):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun), badan)
-        if nama == "tarif baru":
-            ids["id_tarif"] = data.get("id")
-        if nama == "luas petak":
-            ids["id_luas"] = data.get("id")
-        if nama == "petugas baru":
-            ids["id_petugas"] = (data.get("data") or {}).get("id")
-        if nama == "renop baru":
-            ids["id_renop"] = data.get("id")
+        if nama in TANGKAP and isinstance(data, dict):
+            k, ambil = TANGKAP[nama]
+            ids[k] = ambil(data)
         hasil.append((nama, status, data))
     return hasil, ids
 
@@ -177,10 +243,11 @@ def normal(v, x, ids):
     v = json.loads(json.dumps(v, ensure_ascii=False, default=str))
 
     def teks(t):
-        t = re.sub(r"/\d+$", "/<id>", t)                       # jalur .../petugas/123
+        t = re.sub(r"/\d+(?=/|$)", "/<id>", t)                       # jalur .../petugas/123
         t = t.replace(f"UJI-{x}-2026", "UJI-X-2026").replace(f"uji-{x.lower()}-2026", "uji-x-2026")
         t = t.replace(f"UJ{x}", "UJX").replace(f"UK{x}", "UKX").replace(f"TIDAK-ADA-{x}", "TIDAK-ADA-X")
-        t = t.replace(f"TAK{x}", "TAKX")
+        t = t.replace(f"TAK{x}", "TAKX").replace(f"PB-UJ{x}", "PB-UJX").replace(f"PB-UK{x}", "PB-UKX")
+        t = t.replace(f"PO-UJ{x}", "PO-UJX").replace(f"Uji Pembeli {x}", "Uji Pembeli X")
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
             t = t.replace(awal + x, awal + "X")
         return t
@@ -190,7 +257,8 @@ def normal(v, x, ids):
             return {teks(k): jalan(w, k) for k, w in o.items() if k not in ABAIKAN}
         if isinstance(o, list):
             return [jalan(w) for w in o]
-        if kunci == "id" and o is not None:
+        angka = (isinstance(o, int) and not isinstance(o, bool)) or (isinstance(o, str) and o.isdigit())
+        if (kunci == "id" or (kunci or "").startswith("id_")) and angka:
             return "<id>"                                      # id hasil sequence beda tiap jalur
         if isinstance(o, str):
             return teks(o)
@@ -211,6 +279,7 @@ def bersihkan(c):
         "DELETE FROM m_tpn WHERE kode_tpn IN ('TPN-UJF','TPN-UJR')",
         "DELETE FROM m_kontraktor WHERE kode_kontraktor IN ('KTR-UJF','KTR-UJR')",
         "DELETE FROM m_petugas WHERE nama LIKE 'Uji Petugas _'",
+        "DELETE FROM m_customer WHERE kode_customer IN ('PB-UJF','PB-UJR','PB-UKF','PB-UKR')",
     ]:
         cur.execute(sql)
 
@@ -259,6 +328,37 @@ def uji_sync(c, gagal):
     lapor("sync kelompok", hasil[0:2], hasil[2:4], gagal)
 
 
+def uji_rekap(c, gagal):
+    """Rekap PO nyata (customer 1, PO 12, +-890 penjualan) dengan rincian blok + perpanjangan dari SQL.
+
+    Menguji pelacakan tahap harga (kontrak awal -> perpanjangan, kelebihan ke tahap terakhir)
+    terhadap penjualan sungguhan berurutan tanggal."""
+    cur = c.cursor()
+    a, b, k = BLOK_UJI
+    cur.execute("""INSERT INTO m_customer_po_blok(id_po,kode_blok,volume_meranti_m3,volume_rc_m3,harga_meranti_rp,harga_rc_rp)
+                   VALUES (12,%s,300,100,1200,900),(12,%s,200,NULL,NULL,NULL)""", (a, b))
+    cur.execute("""INSERT INTO m_customer_perpanjangan(id_customer,id_po,judul,volume_meranti_m3,volume_rc_m3)
+                   VALUES (1,12,'Uji Tahap 1',400,60) RETURNING id""")
+    pp1 = cur.fetchone()[0]
+    cur.execute("""INSERT INTO m_customer_perpanjangan(id_customer,id_po,judul,volume_meranti_m3)
+                   VALUES (1,12,'',100) RETURNING id""")
+    pp2 = cur.fetchone()[0]
+    cur.execute("""INSERT INTO m_customer_perpanjangan_blok(id_perpanjangan,kode_blok,volume_meranti_m3,volume_rc_m3,harga_meranti_rp)
+                   VALUES (%s,%s,250,50,1500),(%s,%s,0,10,NULL),(%s,%s,80,NULL,0)""", (pp1, a, pp1, k, pp2, a))
+    try:
+        tok = token(OPERATOR)
+        for path in ("/api/customer/1/rekap_po", "/api/customer/1/po/12/perpanjangan", "/api/customer/1/po/12/blok",
+                     "/api/customer/po-alerts?days=400&pct=1"):
+            lapor(f"rekap nyata {path}", minta_json(FLASK, path, "GET", tok), minta_json(RUST, path, "GET", tok), gagal)
+        _, data = minta_json(RUST, "/api/customer/1/rekap_po", "GET", tok)
+        tahap = [t for po in data["per_po"] for bl in po["blok"] for t in bl["tahap_jual"]]
+        pem = next(po["pemasukan_blok"] for po in data["per_po"] if po["id"] == 12)
+        print(f"     tahap_jual: {len(tahap)} baris, pemasukan_blok PO 12 = {pem}")
+    finally:
+        cur.execute("DELETE FROM m_customer_perpanjangan WHERE id IN (%s,%s)", (pp1, pp2))
+        cur.execute("DELETE FROM m_customer_po_blok WHERE id_po=12")
+
+
 def lapor(nama, a, b, gagal):
     d = beda(a, b)
     print(("BEDA " if d else "ok   ") + nama + (f"\n     {d}" if d else ""))
@@ -289,8 +389,9 @@ def main():
         lapor(f"isi {tbl}", f["baris"][tbl], r["baris"][tbl], gagal)
     lapor(f"audit_log ({len(f['jejak'])} vs {len(r['jejak'])} baris)", f["jejak"], r["jejak"], gagal)
     uji_sync(c, gagal)
+    uji_rekap(c, gagal)
     bersihkan(c)
-    total = len(f["jawaban"]) + len(f["baris"]) + 4
+    total = len(f["jawaban"]) + len(f["baris"]) + 4 + 4
     print(f"\n{total - len(gagal)}/{total} sama")
     sys.exit(1 if gagal else 0)
 

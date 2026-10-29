@@ -1,6 +1,10 @@
 pub mod aktivitas;
+pub mod audit;
 pub mod auth;
 pub mod config;
+pub mod customer;
+pub mod customer_tulis;
+pub mod dashboard;
 pub mod db;
 pub mod guard;
 pub mod izin;

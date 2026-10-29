@@ -44,9 +44,56 @@ DIPORTING = [
     "/api/master/lhc-petak",
     "/api/master/rencana-operasional",
     "/api/master/rencana-operasional?tahun=2026",
+    "/api/dashboard/overview",
+    "/api/dashboard/overview?tahun=2026",
+    "/api/dashboard/overview?tahun=2025&bulan=7",
+    "/api/dashboard/overview?bulan=13&tahun=x",
+    "/api/dashboard/alert",
+    "/api/dashboard/search?q=a",
+    "/api/dashboard/search?q=meranti",
+    "/api/dashboard/search?q=K69",
+    "/api/dashboard/trend-jual-mingguan",
+    "/api/dashboard/trend-jual-mingguan?weeks_back=52",
+    "/api/dashboard/trend-jual-mingguan?weeks_back=0",
+    "/api/dashboard/trend-jual-mingguan?tahun=2026",
+    "/api/dashboard/trend-jual-mingguan?tahun=2025&bulan=12",
+    "/api/customer",
+    "/api/customer?status=semua",
+    "/api/customer?q=berkah&status=",
+    "/api/customer/1",
+    "/api/customer/99999",
+    "/api/customer/1/po",
+    "/api/customer/1/rekap_po",
+    "/api/customer/5/rekap_po",
+    "/api/customer/11/rekap_po",
+    "/api/customer/99999/rekap_po",
+    "/api/customer/dropdown",
+    "/api/customer/po-alerts",
+    "/api/customer/po-alerts?days=60&pct=50",
+    "/api/customer/1/po/12/perpanjangan",
+    "/api/customer/1/po/12/blok",
+    "/api/customer/1/po/999/blok",
+    "/api/customer/1/lokasi",
+]
+# Butuh izin lihat_audit -> diuji dengan akun superadmin.
+DIPORTING_SUPER = [
+    "/api/audit",
+    "/api/audit?page=2&per_page=7",
+    "/api/audit?tabel=m_blok_rkt&aksi=UPDATE",
+    "/api/audit?q=uji&tgl_dari=2026-10-01&tgl_sampai=2026-12-31",
+    "/api/audit?user_id=7&page=x",
+    "/api/audit/1",
+    "/api/audit/999999999",
+    "/api/audit/tables",
+    "/api/audit/stats",
+    "/api/audit/riwayat?tabel=m_blok_rkt&record_id=UJI-F-2026",
+    "/api/audit/riwayat?tabel=t_lhp_batang&record_id=K699",
+    "/api/audit/riwayat?tabel=x_rahasia&record_id=1",
+    "/api/audit/riwayat?tabel=t_lhc",
 ]
 # Harus diteruskan Rust ke Flask apa adanya.
-DITERUSKAN = ["/api/version", "/api/customer", "/api/master/tarif-psdh/template"]
+DITERUSKAN = ["/api/version", "/api/master/tarif-psdh/template", "/api/audit/export",
+              "/api/dashboard/trend-jual-mingguan/download?tahun=2026"]
 
 
 def token(role, identitas="0"):
@@ -146,9 +193,11 @@ def bandingkan(path, method="GET", tok=None, json_saja=True):
 
 
 def main():
-    viewer, industri = token("viewer"), token("industri")
+    viewer, industri, sup = token("viewer"), token("industri"), token("superadmin", "1")
     kasus = (
         [(f"GET {p}", lambda p=p: bandingkan(p, tok=viewer)) for p in DIPORTING]
+        + [(f"GET {p} (superadmin)", lambda p=p: bandingkan(p, tok=sup)) for p in DIPORTING_SUPER]
+        + [("GET /api/audit (viewer)", lambda: bandingkan("/api/audit", tok=viewer))]
         + [(f"GET {p} (industri)", lambda p=p: bandingkan(p, tok=industri)) for p in DIPORTING[:2]]
         + [(f"GET {p} (tanpa token)", lambda p=p: bandingkan(p)) for p in DIPORTING[:2]]
         + [(f"GET {p} [teruskan]", lambda p=p: bandingkan(p, tok=viewer, json_saja=False)) for p in DITERUSKAN]
