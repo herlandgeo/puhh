@@ -1,0 +1,114 @@
+# Rencana Migrasi Backend Flask → Rust
+
+Keputusan 2026-10-30: backend API penuh pindah ke Rust (`backend-rs/`, axum + sqlx).
+UI tetap TypeScript. Container memakai Podman.
+
+## Ruang lingkup
+
+| | Ukuran saat mulai |
+|---|---|
+| Endpoint Flask | ±397 (`backend/routes/*.py` + `app.py`) |
+| Kode routes | ±21,6 rb baris |
+| Kode services | ±16 rb baris (59 impor `openpyxl`, 20 impor `docx`) |
+| Sudah di Rust | auth (login/refresh/logout/me), guard role/edit/industri, token & CSRF kompatibel |
+
+## Prinsip
+
+1. **Bertahap, aplikasi tetap jalan.** Rust menjadi *pintu depan*: rute yang sudah
+   diporting dilayani Rust, sisanya diteruskan apa adanya ke Flask (proxy cadangan).
+   Pemindahan per **endpoint**, bukan per berkas — endpoint berat (unggah/unduh Excel)
+   boleh tertinggal di Flask sementara saudaranya sudah pindah.
+2. **Paritas jawaban.** Frontend tidak diubah. JSON Rust harus sama dengan Flask setelah
+   di-parse:
+   - `NUMERIC` → **string** (Flask mengirim `Decimal` sebagai `str`, mis. `"12.3400"`).
+   - `DATE`/`TIMESTAMP` → format HTTP Flask: `"Fri, 30 Oct 2026 00:00:00 GMT"`.
+   - `TIMESTAMPTZ` → diubah ke UTC lalu format yang sama.
+   - `JSON/JSONB` → objek; enum Postgres → teks; `NULL` → `null`.
+   - Pesan galat (`{"error": ...}`) dan kode status sama persis.
+3. **Perilaku sampingan ikut.** Setiap koneksi menyetel `sipuhh.user_id` (trigger audit
+   migrasi 0046); permintaan tulis yang berhasil dicatat ke `audit_log` (`tabel='api'`)
+   seperti `catat_aktivitas`; singgahan `@singgah` dibuang setelah tulis berhasil.
+4. **Skema tetap milik Alembic** sampai Flask mati. Rust tidak membuat migrasi sendiri.
+5. **Uji paritas wajib** sebelum sebuah endpoint dialihkan di produksi: skrip memanggil
+   endpoint yang sama di Flask (5000) dan Rust (5001) dengan token yang sama, lalu
+   membandingkan JSON hasil parse (`backend-rs/tests/paritas.py`).
+
+## Dokumen baku tetap Python (opsi b)
+
+Pratinjau dan unduhan yang **wajib sesuai templat baku** tidak ditulis ulang di Rust.
+Pustaka Rust tidak bisa membuka lalu mengisi berkas `.xlsx`/`.docx` templat dengan
+setia (gaya, sel gabung, cetak, gambar kop), jadi risikonya tidak sepadan.
+
+Tetap di **layanan dokumen Python** (Flask yang menyusut, hanya rute ini):
+
+| Keluaran | Berkas |
+|---|---|
+| LMKB Excel + pratinjau (perusahaan & industri) | `lmkb_excel_service.py`, `lmkb_industri_service.py` |
+| BAP / Lampiran BAPB Excel + pratinjau | `bap_excel_service.py`, `bap_preview_service.py`, `routes/bap.py` |
+| Rekap SKSHHK (memuat templat) | `rekap_excel_service.py` |
+| Cetak HTML dari templat | `cetak_html_service.py` |
+| Word/.docx + editor templat | `template_renderer.py`, `template_generator.py`, `docx_service.py`, `routes/template.py` |
+| Konversi PDF (office) | `office_pdf_service.py`, `routes/preview.py` |
+| Formulir industri ITCI.FRM.* | `industri_form_service.py` |
+
+Laporan Excel **tanpa templat** (dibangun dari kode, mis. Sipashut, pemanenan, trend
+mingguan, rekap bulanan 11 sheet, ekspor daftar) boleh pindah ke Rust
+(`rust_xlsxwriter`) di Fase 5, **setelah** hasilnya dibandingkan sel per sel dengan
+keluaran Python. Bila ada keraguan sebuah laporan dianggap baku, laporan itu tetap Python.
+
+## Fase
+
+| Fase | Isi | Selesai bila |
+|---|---|---|
+| **1** | Pintu depan Rust + proxy cadangan ke Flask · lapisan DB generik (baris → JSON ala Flask, `sipuhh.user_id`) · catat aktivitas · `permission_required` · modul **master** (JSON CRUD) | Vite diarahkan ke Rust, semua layar jalan, uji paritas master lulus |
+| 2 | customer/PO (termasuk `validasi_blok`, nominal berjenjang), dashboard, audit, admin/user, auth sisa (quick-login, ping/online, setup) | paritas lulus |
+| 3 | Transaksi: LHC, pengukuran, LHP, bucking, stapel, penarikan, penjualan (`resolve_stok`, `SELECT FOR UPDATE`, unique index) | uji race penjualan di DB uji |
+| 4 | Portal Industri (JSON), QR/scan, GIS, mobile, laporan JSON (LMKB layar, PSDH, rekap) | paritas lulus |
+| 5 | Excel tanpa templat → `rust_xlsxwriter` | banding sel per sel lulus |
+| 6 | Flask dipangkas jadi layanan dokumen saja; produksi (Podman compose + nginx) menunjuk Rust | Flask tidak melayani rute non-dokumen |
+| 7 | Tauri: Rust backend tertanam di proses aplikasi; sidecar Python hanya untuk dokumen | installer baru diuji |
+
+## Kemajuan
+
+| Tanggal | Hasil |
+|---|---|
+| 2026-10-30 | Fase 1 bagian baca: pintu depan Rust + proxy cadangan ke Flask (termasuk metode yang belum diporting), baris→JSON ala Flask (NUMERIC persis `str(Decimal)`, tanggal `http_date`), 13 GET `/api/master/*` pindah. `tests/paritas.py` 24/24 sama terhadap Flask. `/api/master/dropdown` 1,14 s → 0,13 s (6 kueri serentak). Ditemukan & diperbaiki: `/api/master/blok-terpakai` selalu 500 di Flask (`SELECT DISTINCT` + `ORDER BY` berekspresi). |
+
+DB uji siap 2026-10-30: Podman `sipuhh_db_uji` port 55433 (lihat CLAUDE.md → *DB uji lokal*), backup 28 Okt + Alembic 0055.
+
+Sisa Fase 1: POST/PUT/DELETE master (diuji di DB uji + catat aktivitas `audit_log` + `sipuhh.user_id` per transaksi + `permission_required`), lalu Vite/nginx default ke Rust.
+
+## Peta pustaka
+
+| Python | Rust |
+|---|---|
+| Flask / blueprint | axum `Router` |
+| psycopg2 pool + RealDictCursor | sqlx `PgPool` + `db::baris_ke_json` |
+| flask-jwt-extended | `jwt.rs` + `guard.rs` (sudah) |
+| flask-limiter | `auth::Limiter` (sudah, login) |
+| bcrypt | `bcrypt` (sudah) |
+| openpyxl (tanpa templat) | `rust_xlsxwriter` (tulis) · `calamine` (baca unggahan) |
+| openpyxl/docxtpl (templat) | **tetap Python** |
+| smtplib (email) | `lettre` |
+| urllib (GitHub, Fonnte) | `reqwest` |
+
+## Jalan berdampingan (pengembangan)
+
+```bash
+# Flask tetap di 5000
+cd backend && python run_server.py
+# Rust pintu depan di 5001, meneruskan yang belum diporting ke FLASK_URL
+cd backend-rs && cargo run
+# Vite memakai Rust
+cd frontend && set VITE_API_TARGET=http://localhost:5001 && npm run dev
+```
+
+## Risiko
+
+- **Singgahan dua proses**: tulis lewat Rust tidak membuang singgahan Flask (dan
+  sebaliknya). Umur singgahan 20 detik; diterima selama transisi (gunicorn 2 worker pun
+  sudah tidak berbagi singgahan).
+- **Format angka**: bila sebuah route Flask memakai `::float` di SQL, Rust otomatis ikut
+  (FLOAT8 → angka JSON). Jangan "merapikan" tipe di Rust — itu mengubah kontrak frontend.
+- **Unggahan Excel** (template/unggah TPn, tarif, rencana operasional) tetap Flask sampai
+  Fase 5.

@@ -87,9 +87,10 @@ fn autentikasi(parts: &Parts, cfg: &Config, kind: TokenKind) -> Result<Claims, A
     };
     let jar = CookieJar::from_headers(&parts.headers);
     let Some(c) = jar.get(nama_cookie) else {
-        return Err(tak_ada(
-            "Missing Authorization Header",
-        ));
+        // Teks flask-jwt-extended untuk JWT_TOKEN_LOCATION = ["headers", "cookies"].
+        return Err(tak_ada(&format!(
+            "Missing JWT in headers or cookies (Missing Authorization Header; Missing cookie \"{nama_cookie}\")"
+        )));
     };
     let claims = decode_token(cfg, c.value(), kind).map_err(dari_jwt)?;
 

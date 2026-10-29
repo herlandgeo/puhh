@@ -81,7 +81,8 @@ export default defineConfig({
   base: '/',
   server: {
     proxy: {
-      '/api': { target: 'http://localhost:5000', changeOrigin: true }
+      // VITE_API_TARGET=http://localhost:5001 -> backend Rust (meneruskan yang belum diporting ke Flask)
+      '/api': { target: process.env.VITE_API_TARGET || 'http://localhost:5000', changeOrigin: true }
     }
   },
   build: { outDir: 'dist' }

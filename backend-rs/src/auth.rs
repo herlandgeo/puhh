@@ -27,6 +27,13 @@ pub struct AppState {
     pub pool: PgPool,
     pub cfg: Arc<Config>,
     pub limiter: Arc<Limiter>,
+    pub proxy: Arc<crate::proxy::Proxy>,
+}
+
+impl FromRef<AppState> for Arc<crate::proxy::Proxy> {
+    fn from_ref(s: &AppState) -> Self {
+        s.proxy.clone()
+    }
 }
 
 impl FromRef<AppState> for Arc<Config> {

@@ -874,8 +874,10 @@ def blok_terpakai():
     """Daftar kode_blok LENGKAP yang benar-benar dipakai di data (LHP + pengukuran).
     Dipakai filter LHP/Stok/Pengukuran supaya nama blok cocok persis dengan data
     (bukan dari m_blok_rkt yang bisa punya varian salah/tak terpakai)."""
+    # UNION sudah membuang duplikat. DISTINCT di luar membuat ORDER BY berekspresi gagal:
+    # "for SELECT DISTINCT, ORDER BY expressions must appear in select list" (selalu 500).
     rows = query(f"""
-        SELECT DISTINCT kode_blok FROM (
+        SELECT kode_blok FROM (
             SELECT kode_blok FROM t_lhp_batang     WHERE kode_blok IS NOT NULL AND status_baris <> 'VOID'
             UNION
             SELECT kode_blok FROM t_lhc_pengukuran WHERE kode_blok IS NOT NULL

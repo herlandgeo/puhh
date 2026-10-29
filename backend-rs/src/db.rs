@@ -1,0 +1,203 @@
+//! Padanan `database.query()` + `jsonify()` Flask: baris Postgres → JSON dengan
+//! format yang SAMA dengan yang selama ini diterima frontend.
+//!
+//! Aturan Flask (DefaultJSONProvider) yang ditiru:
+//! - `NUMERIC` → string (`Decimal` dikirim sebagai `str`, skala dipertahankan: `"12.30"`).
+//! - `DATE`/`TIMESTAMP`/`TIMESTAMPTZ` → `http_date`: `"Thu, 30 Oct 2026 00:00:00 GMT"`
+//!   (TIMESTAMPTZ diubah ke UTC dulu, mikrodetik dibuang).
+//! - `JSON`/`JSONB` → objek; enum & tipe teks lain → string; `NULL` → `null`.
+
+use crate::guard::ApiError;
+use axum::http::StatusCode;
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use serde_json::{Map, Value};
+use sqlx::{
+    postgres::{PgArguments, PgRow},
+    query::Query,
+    Column, PgPool, Postgres, Row, TypeInfo, ValueRef,
+};
+
+pub type Baris = Map<String, Value>;
+
+const HTTP_DATE: &str = "%a, %d %b %Y %H:%M:%S GMT";
+
+pub fn tanggal_http(d: NaiveDate) -> String {
+    d.and_hms_opt(0, 0, 0).unwrap().format(HTTP_DATE).to_string()
+}
+
+pub fn waktu_http(t: NaiveDateTime) -> String {
+    t.format(HTTP_DATE).to_string()
+}
+
+fn nilai(row: &PgRow, i: usize) -> Value {
+    let raw = match row.try_get_raw(i) {
+        Ok(r) => r,
+        Err(_) => return Value::Null,
+    };
+    if raw.is_null() {
+        return Value::Null;
+    }
+    let tipe = raw.type_info().name().to_string();
+    macro_rules! ambil {
+        ($t:ty) => {
+            row.try_get::<$t, _>(i).ok()
+        };
+    }
+    let v = match tipe.as_str() {
+        "BOOL" => ambil!(bool).map(Value::from),
+        "INT2" => ambil!(i16).map(Value::from),
+        "INT4" => ambil!(i32).map(Value::from),
+        "INT8" => ambil!(i64).map(Value::from),
+        "FLOAT4" => ambil!(f32).map(|f| Value::from(f as f64)),
+        "FLOAT8" => ambil!(f64).map(Value::from),
+        "NUMERIC" => row.try_get_unchecked::<NumerikPy, _>(i).ok().map(|n| Value::String(n.0)),
+        "DATE" => ambil!(NaiveDate).map(|d| Value::String(tanggal_http(d))),
+        "TIMESTAMP" => ambil!(NaiveDateTime).map(|t| Value::String(waktu_http(t))),
+        "TIMESTAMPTZ" => {
+            ambil!(DateTime<Utc>).map(|t| Value::String(waktu_http(t.naive_utc())))
+        }
+        "JSON" | "JSONB" => ambil!(Value),
+        "UUID" => ambil!(sqlx::types::Uuid).map(|u| Value::String(u.to_string())),
+        "TEXT[]" | "VARCHAR[]" => ambil!(Vec<String>).map(Value::from),
+        "INT4[]" => ambil!(Vec<i32>).map(Value::from),
+        // TEXT, VARCHAR, BPCHAR, NAME, enum (mis. role_user) → teks apa adanya
+        _ => row.try_get_unchecked::<String, _>(i).ok().map(Value::String),
+    };
+    v.unwrap_or(Value::Null)
+}
+
+/// NUMERIC dalam teks persis `str(Decimal)` Python. psycopg2 membuat `Decimal` dari teks
+/// Postgres (skala = dscale), jadi `0.00` tetap `"0.00"` — `rust_decimal` membuangnya jadi `"0"`.
+pub struct NumerikPy(pub String);
+
+impl<'r> sqlx::Decode<'r, Postgres> for NumerikPy {
+    fn decode(v: sqlx::postgres::PgValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        let b = <&[u8] as sqlx::Decode<Postgres>>::decode(v)?;
+        numerik_biner_ke_teks(b).map(NumerikPy).ok_or_else(|| "NUMERIC rusak".into())
+    }
+}
+
+/// Format biner NUMERIC: ndigits, weight, sign, dscale (i16/u16), lalu digit basis 10000.
+pub fn numerik_biner_ke_teks(b: &[u8]) -> Option<String> {
+    let u16_at = |i: usize| b.get(i..i + 2).map(|s| u16::from_be_bytes([s[0], s[1]]));
+    let ndigits = u16_at(0)? as usize;
+    let weight = u16_at(2)? as i16 as i32;
+    let sign = u16_at(4)?;
+    let dscale = u16_at(6)? as usize;
+    match sign {
+        0xC000 => return Some("NaN".into()),
+        0xD000 => return Some("Infinity".into()),
+        0xF000 => return Some("-Infinity".into()),
+        _ => {}
+    }
+    let digit: Vec<u16> = (0..ndigits).map(|k| u16_at(8 + 2 * k)).collect::<Option<_>>()?;
+    let grup = |idx: i32| -> u16 { if idx >= 0 && (idx as usize) < ndigits { digit[idx as usize] } else { 0 } };
+
+    // bagian bulat: grup ke-0..=weight; bagian pecahan: grup weight+1.. (4 digit per grup)
+    let mut bulat = String::new();
+    for k in 0..=weight.max(-1) {
+        if k < 0 { break; }
+        bulat.push_str(&format!("{:04}", grup(k)));
+    }
+    let mut pecahan = String::new();
+    let mut k = weight + 1;
+    while pecahan.len() < dscale {
+        pecahan.push_str(&format!("{:04}", grup(k)));
+        k += 1;
+    }
+    pecahan.truncate(dscale);
+
+    // koefisien & eksponen seperti Decimal: nilai = koef * 10^(-dscale)
+    let mentah = format!("{bulat}{pecahan}");
+    let koef = mentah.trim_start_matches('0');
+    let koef = if koef.is_empty() { "0" } else { koef };
+    let e = -(dscale as i64);
+    let n = koef.len() as i64;
+    let disesuaikan = e + n - 1;
+    let tubuh = if e <= 0 && disesuaikan >= -6 {
+        if e == 0 {
+            koef.to_string()
+        } else if n > -e {
+            let titik = (n + e) as usize;
+            format!("{}.{}", &koef[..titik], &koef[titik..])
+        } else {
+            format!("0.{}{}", "0".repeat((-e - n) as usize), koef)
+        }
+    } else {
+        let mut t = koef[..1].to_string();
+        if n > 1 {
+            t.push('.');
+            t.push_str(&koef[1..]);
+        }
+        format!("{t}E{}{}", if disesuaikan >= 0 { "+" } else { "-" }, disesuaikan.abs())
+    };
+    Some(if sign == 0x4000 { format!("-{tubuh}") } else { tubuh })
+}
+
+pub fn baris_ke_json(row: &PgRow) -> Baris {
+    let mut m = Map::with_capacity(row.columns().len());
+    for (i, c) in row.columns().iter().enumerate() {
+        m.insert(c.name().to_string(), nilai(row, i));
+    }
+    m
+}
+
+pub fn galat_db(e: sqlx::Error) -> ApiError {
+    eprintln!("galat DB: {e}");
+    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada basis data")
+}
+
+/// `query(sql, params)` → daftar baris.
+pub async fn semua(pool: &PgPool, q: Query<'_, Postgres, PgArguments>) -> Result<Vec<Baris>, ApiError> {
+    let rows = q.fetch_all(pool).await.map_err(galat_db)?;
+    Ok(rows.iter().map(baris_ke_json).collect())
+}
+
+/// Daftar baris sebagai JSON array.
+pub async fn daftar(pool: &PgPool, q: Query<'_, Postgres, PgArguments>) -> Result<Value, ApiError> {
+    Ok(Value::Array(semua(pool, q).await?.into_iter().map(Value::Object).collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_tanggal_sama_dengan_flask() {
+        // flask.json.provider: http_date(date(2026,10,30))
+        let d = NaiveDate::from_ymd_opt(2026, 10, 30).unwrap();
+        assert_eq!(tanggal_http(d), "Fri, 30 Oct 2026 00:00:00 GMT");
+        let t = d.and_hms_micro_opt(7, 5, 9, 123456).unwrap();
+        assert_eq!(waktu_http(t), "Fri, 30 Oct 2026 07:05:09 GMT");
+    }
+
+    /// Biner NUMERIC Postgres (lihat numeric_send di numeric.c).
+    fn biner(weight: i16, neg: bool, dscale: u16, digit: &[u16]) -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend((digit.len() as u16).to_be_bytes());
+        v.extend(weight.to_be_bytes());
+        v.extend((if neg { 0x4000u16 } else { 0 }).to_be_bytes());
+        v.extend(dscale.to_be_bytes());
+        for d in digit {
+            v.extend(d.to_be_bytes());
+        }
+        v
+    }
+
+    #[test]
+    fn numerik_sama_dengan_str_decimal_python() {
+        let t = |w, n, s, d: &[u16]| numerik_biner_ke_teks(&biner(w, n, s, d)).unwrap();
+        // nilai harapan = str(Decimal('<teks postgres>')) di Python
+        assert_eq!(t(0, false, 2, &[]), "0.00"); // 0.00 (Postgres tak mengirim digit untuk nol)
+        assert_eq!(t(0, false, 0, &[]), "0");
+        assert_eq!(t(0, false, 2, &[12, 3000]), "12.30");
+        assert_eq!(t(1, false, 4, &[1, 2345, 6789]), "12345.6789");
+        assert_eq!(t(-1, false, 4, &[500]), "0.0500");
+        assert_eq!(t(0, true, 0, &[5]), "-5");
+        assert_eq!(t(2, false, 0, &[1]), "100000000"); // 1 * 10000^2, grup belakang nol tak dikirim
+        assert_eq!(t(1, false, 2, &[16, 0]), "160000.00");
+        assert_eq!(t(-2, false, 7, &[10]), "1E-7"); // 0.0000001
+        assert_eq!(t(0, false, 7, &[]), "0E-7"); // 0.0000000
+        assert_eq!(t(-2, false, 6, &[100]), "0.000001");
+    }
+}

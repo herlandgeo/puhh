@@ -4,9 +4,11 @@ use sipuhh_rs::{
     auth::{self, AppState, Limiter},
     config::Config,
     guard::guard_industri,
+    master,
+    proxy::{self, Proxy},
 };
 use sqlx::postgres::PgPoolOptions;
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 #[tokio::main]
 async fn main() {
@@ -20,21 +22,37 @@ async fn main() {
         std::process::exit(1);
     });
 
-    // Lazy: server naik tanpa menunggu DB; koneksi dibuat saat dipakai pertama kali.
+    // Lazy: server naik tanpa menunggu DB. min 3 koneksi dijaga hangat (setara pool Flask):
+    // membangun koneksi baru ke Supabase bisa ±6 detik.
     let pool = PgPoolOptions::new()
-        .max_connections(5)
+        .max_connections(10)
+        .min_connections(3)
+        .idle_timeout(Duration::from_secs(600))
         .connect_lazy(&db_url)
         .unwrap_or_else(|e| {
             eprintln!("DATABASE_URL tidak valid: {e}");
             std::process::exit(1);
         });
 
-    let cfg = Arc::new(cfg);
-    let state = AppState { pool, cfg: cfg.clone(), limiter: Arc::new(Limiter::new()) };
+    // Semua yang belum diporting diteruskan ke Flask.
+    let flask_url = std::env::var("FLASK_URL").unwrap_or_else(|_| "http://127.0.0.1:5000".into());
+    let px = Arc::new(Proxy::baru(flask_url.clone()));
 
-    let app = Router::new()
-        .route("/api/health", get(|| async { Json(json!({ "status": "ok", "engine": "rust" })) }))
-        .merge(auth::router())
+    let cfg = Arc::new(cfg);
+    let state = AppState { pool, cfg: cfg.clone(), limiter: Arc::new(Limiter::new()), proxy: px };
+
+    let mut api = Router::new()
+        .route("/api/rs/health", get(|| async { Json(json!({ "status": "ok", "engine": "rust" })) }))
+        .merge(master::router());
+    // Login/refresh/logout Rust belum diuji paritas jawabannya -> bawaan tetap Flask.
+    if std::env::var("RS_AUTH").is_ok_and(|v| v == "1") {
+        api = api.merge(auth::router());
+    }
+
+    let app = api
+        // jalur tak dikenal DAN jalur dikenal dengan metode yang belum diporting -> Flask
+        .fallback(proxy::teruskan)
+        .method_not_allowed_fallback(proxy::teruskan)
         .with_state(state)
         .layer(middleware::from_fn_with_state(cfg, guard_industri));
 
@@ -42,7 +60,7 @@ async fn main() {
     let port: u16 = std::env::var("RS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5001);
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
-    println!("sipuhh-backend-rs di http://{addr}");
+    println!("sipuhh-backend-rs di http://{addr} (cadangan: {flask_url})");
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .await
         .expect("server berhenti");

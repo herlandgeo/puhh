@@ -1,4 +1,19 @@
-# backend-rs — spike modul auth dalam Rust
+# backend-rs — backend Rust SIPUHH (pengganti Flask bertahap)
+
+Rencana & kemajuan: `docs/RENCANA_MIGRASI_RUST.md`.
+
+**Pintu depan:** rute yang sudah diporting dilayani Rust; selain itu (termasuk metode yang
+belum diporting pada jalur yang sama) diteruskan utuh ke `FLASK_URL` (bawaan
+`http://127.0.0.1:5000`). Sudah dilayani Rust: 13 GET `/api/master/*` (lihat `src/master.rs`).
+Rute auth Rust hanya aktif bila `RS_AUTH=1` (jawabannya belum diuji paritas).
+
+Uji paritas terhadap Flask yang sedang jalan (hanya GET + tulis tanpa token, aman):
+
+```bash
+python tests/paritas.py
+```
+
+## Modul auth
 
 Eksperimen porting bertahap backend Flask → Rust (axum + sqlx). Belum dipakai produksi,
 tidak menyentuh `backend/`. Port bawaan **5001** (`RS_PORT`), Flask tetap 5000.
