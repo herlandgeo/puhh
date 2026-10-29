@@ -41,15 +41,19 @@ function Write-Log($msg) {
     "$ts  $msg" | Tee-Object -FilePath $logFile -Append
 }
 
+# Podman (pengganti Docker Desktop). Task Scheduler bisa jalan tanpa PATH Podman -> pakai path terpasang.
+$podman = (Get-Command podman -ErrorAction SilentlyContinue).Source
+if (-not $podman) { $podman = "$env:LOCALAPPDATA\Programs\Podman\podman.exe" }
+
 # Pastikan container jalan
-$running = docker ps --filter "name=$container" --filter "status=running" --format "{{.Names}}"
+$running = & $podman ps --filter "name=$container" --filter "status=running" --format "{{.Names}}"
 if ($running -ne $container) {
     Write-Log "GAGAL: container '$container' tidak berjalan"
     exit 1
 }
 
-Write-Log "mulai backup via docker exec $container"
-docker exec $container python scripts/backup_db.py
+Write-Log "mulai backup via podman exec $container"
+& $podman exec $container python scripts/backup_db.py
 $code = $LASTEXITCODE
 
 if ($code -ne 0) {

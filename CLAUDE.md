@@ -13,14 +13,16 @@ SIPUHH PT. ITCI Kartika Utama: LHC (cruising) → LHP (produksi) → Penjualan (
 | Backend | Flask 3.1 + PostgreSQL 16, gunicorn 2 workers (no hot-reload) |
 | Frontend | React 18 + Vite + Tailwind CSS, di-serve dari `frontend/dist/` |
 | Proxy | Nginx port 80/443 |
-| Container | Docker Compose |
+| Container | Podman (podman compose; dulu Docker Desktop) |
 | Desktop | Tauri v2 — **aktif produksi** (NSIS/MSI installer Windows) |
+
+> **Arah (keputusan 2026-10-30): backend Rust penuh menggantikan Flask.** UI tetap TypeScript. Backend baru = `backend-rs/` (axum + sqlx), dipindah bertahap per modul; selama transisi Flask tetap melayani modul yang belum diporting, jadi bentuk JSON, token/cookie JWT, dan CSRF **wajib identik** dengan Flask. Fitur backend baru ditulis di `backend-rs/`, bukan `backend/`. Container memakai **Podman** (`podman` = pengganti `docker`, nama container sama).
 
 ## Workflow Wajib
 
 ```bash
 # Setelah ubah Python → restart wajib
-docker restart sipuhh_backend
+podman restart sipuhh_backend
 
 # Setelah ubah JSX/CSS → build wajib (nginx serve static)
 cd frontend && npm run build
@@ -32,7 +34,7 @@ cd frontend && npm run build
 
 ```bash
 # Backend dev — pakai docker-compose.dev.yml (PostgreSQL lokal, flask --debug)
-docker compose -f docker-compose.dev.yml up
+podman compose -f docker-compose.dev.yml up
 
 # Backend dev — tanpa Docker (butuh DATABASE_URL di .env)
 cd backend && python run_server.py
@@ -334,7 +336,16 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 
 ## Testing
 
-> **backend-rs** (spike Rust, belum produksi): `cd backend-rs && python tests/gen_py_fixtures.py && cargo test` (18 uji kompatibilitas token/CSRF/role/guard industri dengan Flask).
+> **backend-rs** (pengganti Flask bertahap, belum produksi): `cd backend-rs && python tests/gen_py_fixtures.py && cargo test` (uji kompatibilitas token/CSRF/role/guard + format JSON NUMERIC/tanggal). Paritas jawaban terhadap Flask yang sedang jalan: `python tests/paritas.py` (Flask :5000, Rust :5001; wajib lulus sebelum endpoint baru dialihkan ke Rust). Jalankan biner Rust dengan cwd `backend/` supaya `.env` terbaca. Dev UI lewat Rust: `VITE_API_TARGET=http://localhost:5001`.
+
+### DB uji lokal (Podman)
+
+Container `sipuhh_db_uji` (postgres:17-alpine, volume `sipuhh_uji_pg`, `--restart unless-stopped`), port **55433** di `127.0.0.1`, URL di `backend/.env.uji` (`TEST_DATABASE_URL`, di-ignore git). Isi = restore `backups/sipuhh/sipuhh_20261028_185345.sql.gz` (data produksi 28 Okt 2026, termasuk hash password `m_user` — jangan dibagikan) lalu `alembic upgrade head` (0051 → 0055). Pakai DB ini untuk uji tulis & paritas, **bukan** Supabase.
+
+- Port 5433 dipakai layanan Windows `postgresql-x64-18` — jangan dipakai.
+- **Podman di mesin WSL ini tidak bisa `-p`/`ports:`**: netavark memakai nftables `fib` dan kernel WSL `6.6.87.2-microsoft-standard-WSL2` tidak punya `nft_fib_inet` → `nftables error ... Could not process rule`. Jalan pintas: `--network host` + atur port aplikasinya sendiri (WSL meneruskan `localhost` ke Windows). Berlaku juga untuk `podman compose` (nginx 80/443) sampai diselesaikan.
+- Alembic ke DB uji: set `DATABASE_URL` ke URL uji di environment lebih dulu (`load_dotenv` tidak menimpa env yang sudah ada), periksa host:port = `127.0.0.1:55433` sebelum `upgrade`.
+- Isi ulang dari backup lain: `podman cp <dump.sql.gz> sipuhh_db_uji:/tmp/dump.sql.gz`, lalu di container `PGPORT=55433`, buat role Supabase (`anon`, `authenticated`, `service_role`, …) dan `gunzip -c /tmp/dump.sql.gz | psql -U sipuhh_uji -d sipuhh_uji`. Galat `supabase_vault`/`vault.secrets` wajar.
 
 ### Frontend — ESLint + Vitest
 
@@ -355,14 +366,14 @@ Suite di `backend/tests/` (pytest). Jalankan **di dalam container** (semua dep a
 
 ```bash
 # Sekali per container (pytest tidak ada di image produksi)
-docker exec sipuhh_backend pip install -r requirements-dev.txt
+podman exec sipuhh_backend pip install -r requirements-dev.txt
 # Jalankan
-docker exec sipuhh_backend sh -c "cd /app && python -m pytest"
+podman exec sipuhh_backend sh -c "cd /app && python -m pytest"
 ```
 
 - **57 test, no-DB.** `conftest.py` set env dummy + `DATABASE_URL=""` (paksa kosong, tak sentuh DB prod) sebelum import `app`; route test mock `routes.auth.query`/`execute`; decorator diuji via route sintetis `/api/_t/*` + token Bearer (CSRF off untuk test).
 - File: `test_diameter.py` (single source of truth kelas/sortimen), `test_auth_helper.py` (bcrypt + ROLE_LEVEL), `test_auth_routes.py` (login mock DB), `test_role_decorators.py` (`role_required`/`edit_required`, termasuk admin-diblokir).
-- **Integration DB** (`test_integration_db.py`) auto-skip kecuali `TEST_DATABASE_URL` di-set — arahkan ke DB test, BUKAN prod: `docker exec -e TEST_DATABASE_URL=postgresql://... sipuhh_backend sh -c "cd /app && python -m pytest tests/test_integration_db.py"`.
+- **Integration DB** (`test_integration_db.py`) auto-skip kecuali `TEST_DATABASE_URL` di-set — arahkan ke DB test, BUKAN prod: `podman exec -e TEST_DATABASE_URL=postgresql://... sipuhh_backend sh -c "cd /app && python -m pytest tests/test_integration_db.py"`.
 - Tambah test baru: util pure → langsung; route → mock layer `database.*`; jangan andalkan DB nyata di test default.
 
 ---
@@ -373,10 +384,10 @@ DB = Supabase remote (pooler). Backup via `pg_dump` **di dalam container** (pg_d
 
 - Script: `backend/scripts/backup_db.py` — `pg_dump --no-owner --no-privileges` → gzip → simpan `BACKUP_DIR/sipuhh_YYYYMMDD_HHMMSS.sql.gz`, rotasi simpan `BACKUP_KEEP` terbaru (default 14). Exit 0/1/2.
 - Persist ke host: compose mount `./backups:/backup` + env `BACKUP_DIR`/`BACKUP_KEEP`. File muncul di `./backups/` (gitignored).
-- Manual: `docker exec sipuhh_backend python scripts/backup_db.py`
-- Terjadwal (Windows host): `scripts/backup_db.ps1` (wrapper `docker exec` + log ke `backups/backup.log`). Registrasi sekali via Task Scheduler — perintah `schtasks /Create` ada di header `.ps1` (default harian 02:00).
-- **Restore**: `gunzip -c backups/sipuhh/sipuhh_*.sql.gz | psql "<DATABASE_URL>"` (pakai psql ≥15; dump pg_dump 17 berisi `\restrict`/`\unrestrict`). Atau via `docker compose exec`.
-- **Catatan:** `pg_dump --data-only` TIDAK dipakai (dump penuh schema+data agar self-contained). Setelah recreate container (`docker compose up -d backend`) mount/env baru aktif.
+- Manual: `podman exec sipuhh_backend python scripts/backup_db.py`
+- Terjadwal (Windows host): `scripts/backup_db.ps1` (wrapper `podman exec` + log ke `backups/backup.log`). Registrasi sekali via Task Scheduler — perintah `schtasks /Create` ada di header `.ps1` (default harian 02:00).
+- **Restore**: `gunzip -c backups/sipuhh/sipuhh_*.sql.gz | psql "<DATABASE_URL>"` (pakai psql ≥15; dump pg_dump 17 berisi `\restrict`/`\unrestrict`). Atau via `podman compose exec`.
+- **Catatan:** `pg_dump --data-only` TIDAK dipakai (dump penuh schema+data agar self-contained). Setelah recreate container (`podman compose up -d backend`) mount/env baru aktif.
 
 ---
 
@@ -438,7 +449,7 @@ Guard `_guard_industri` di `app.py` mengizinkan semua method di prefix `/api/ind
 
 Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, `"iui itci"`) — dipakai bersama oleh rekap bulanan (`rekap_bulanan_service` helper → kolom Industri di `rekap_bulanan11_service`) & portal. Saat ini 1 industri (hardcode keyword). Multi-industri butuh field per-akun.
 
-**Bootstrap admin pertama** (DB kosong, belum ada user): `POST /api/auth/setup` `{username, nama, password}` (`routes/auth.py:256`). Otomatis ditolak 403 setelah ada user `status='Aktif'`. Backup/restore DB lokal: `docker compose exec db pg_dump -U <user> <db> > backup.sql` / `cat backup.sql | docker compose exec -T db psql -U <user> <db>`.
+**Bootstrap admin pertama** (DB kosong, belum ada user): `POST /api/auth/setup` `{username, nama, password}` (`routes/auth.py:256`). Otomatis ditolak 403 setelah ada user `status='Aktif'`. Backup/restore DB lokal: `podman compose exec db pg_dump -U <user> <db> > backup.sql` / `cat backup.sql | podman compose exec -T db psql -U <user> <db>`.
 
 ---
 
