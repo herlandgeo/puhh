@@ -180,7 +180,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
 
 // ── Perpanjangan Kontrak ──────────────────────────────────
 const emptyPerpanjangan = () => ({ judul:'', tgl_mulai:'', tgl_berakhir:'', keterangan:'',
-                                   volume_meranti_m3:'', volume_rc_m3:'' })
+                                   volume_meranti_m3:'', volume_rc_m3:'', blok: [] as Rec[] })
 // kuota PO: kosong ditulis 0,00 (bukan '-') karena nol itu angka kuota yang sah
 const fmtM3 = (n: any) => fmtV(n || 0)
 
@@ -192,6 +192,10 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
   const [loading, setLoading] = useState(true)
   const [form, setForm]   = useState<Rec | null>(null)   // null | {judul,...} (baru/edit)
   const [saving, setSaving] = useState(false)
+  const [opsiBlok, setOpsiBlok] = useState<Rec[]>([])
+  useEffect(() => {
+    api.get('/master/dropdown').then(r => setOpsiBlok(r.data?.blok || [])).catch(() => {})
+  }, [])
 
   const load = async () => {
     setLoading(true)
@@ -205,6 +209,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
   const simpan = async () => {
     if (!form) return
     if (!form.judul?.trim()) { toast.error('Judul wajib diisi'); return }
+    if ((form.blok || []).some((b: Rec) => !b.kode_blok)) { toast.error('Pilih blok pada setiap baris rincian, atau hapus barisnya'); return }
     setSaving(true)
     try {
       if (form.id) await api.put(`/customer/${customerId}/perpanjangan/${form.id}`, form)
@@ -293,6 +298,11 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                 onChange={e=>set('volume_rc_m3',e.target.value)} placeholder="0"/>
             </div>
           </div>
+          <BlokPO blok={form.blok || []} setBlok={b => set('blok', b)} opsi={opsiBlok}
+            kontrak={{ meranti: angka(form.volume_meranti_m3), rc: angka(form.volume_rc_m3) }}
+            denganHarga={false} batasNama="perpanjangan" judul="Rincian Blok Tambahan"
+            petunjuk="Pilih blok yang menerima tambahan volume perpanjangan ini (boleh blok yang belum ada di rincian PO). Kuota sebuah blok = volume blok di PO + tambahan dari perpanjangan; harga mengikuti rincian blok PO atau harga PO."
+            kosong="Belum ada rincian blok: tambahan volume berlaku untuk PO secara keseluruhan."/>
           <div>
             <label className="label">Keterangan</label>
             <input className="input" value={form.keterangan||''} onChange={e=>set('keterangan',e.target.value)} placeholder="Opsional…"/>
@@ -332,11 +342,28 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                       + Meranti {fmtM3(r.volume_meranti_m3)} m³ · + RC {fmtM3(r.volume_rc_m3)} m³
                     </div>
                   )}
+                  {r.blok?.length > 0 && (
+                    <div className="text-xs mt-1 flex flex-wrap gap-1.5">
+                      {r.blok.map((b: Rec) => (
+                        <span key={b.kode_blok} className="badge font-mono" title={b.nama_blok || ''}
+                          style={{background:'var(--c-surface)',border:'1px solid var(--c-border)',color:'var(--c-text2)'}}>
+                          {b.kode_blok}
+                          {Number(b.volume_meranti_m3) > 0 ? ` · M +${fmtM3(b.volume_meranti_m3)}` : ''}
+                          {Number(b.volume_rc_m3) > 0 ? ` · RC +${fmtM3(b.volume_rc_m3)}` : ''}
+                          {Number(b.volume_ki_m3) > 0 ? ` · KI +${fmtM3(b.volume_ki_m3)}` : ''}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {r.keterangan && <div className="text-xs mt-1" style={{color:'var(--c-text2)'}}>{r.keterangan}</div>}
                 </div>
                 <div className="flex gap-1 shrink-0">
                   <button onClick={()=>setForm({ ...r, tgl_mulai: r.tgl_mulai?.slice(0,10)||'', tgl_berakhir: r.tgl_berakhir?.slice(0,10)||'',
-                                                   volume_meranti_m3: r.volume_meranti_m3 ?? '', volume_rc_m3: r.volume_rc_m3 ?? '' })}
+                                                   volume_meranti_m3: r.volume_meranti_m3 ?? '', volume_rc_m3: r.volume_rc_m3 ?? '',
+                                                   blok: (r.blok || []).map((b: Rec) => ({
+                                                     kode_blok: b.kode_blok, volume_meranti_m3: b.volume_meranti_m3 ?? '',
+                                                     volume_rc_m3: b.volume_rc_m3 ?? '', volume_ki_m3: b.volume_ki_m3 ?? '',
+                                                     keterangan: b.keterangan || '' })) })}
                     className="btn btn-secondary btn-sm px-2"><Edit2 size={11}/></button>
                   <button onClick={()=>hapus(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={11}/></button>
                 </div>
@@ -360,8 +387,13 @@ const emptyBlok = () => ({ kode_blok:'', volume_meranti_m3:'', volume_rc_m3:'', 
 
 const angka = (v: any) => Number(String(v ?? '').replace(',', '.')) || 0
 
-function BlokPO({ blok, setBlok, opsi, kontrak }: {
+const PETUNJUK_PO = 'Isi bila PO ini terdiri dari beberapa blok dengan volume atau harga berbeda. Harga blok dipakai ' +
+  'menghitung nominal penjualan dari blok itu; blok tanpa harga memakai harga PO di atas.'
+
+function BlokPO({ blok, setBlok, opsi, kontrak, denganHarga = true, batasNama = 'PO', judul = 'Rincian per Blok',
+  petunjuk = PETUNJUK_PO, kosong = 'Belum ada rincian blok: volume dan harga di atas berlaku untuk semua blok.' }: {
   blok: Rec[]; setBlok: (b: Rec[]) => void; opsi: Rec[]; kontrak: { meranti: number; rc: number }
+  denganHarga?: boolean; batasNama?: string; judul?: string; petunjuk?: string; kosong?: string
 }) {
   const dipakai = new Set(blok.map(b => b.kode_blok))
   // blok yang sudah ada di PO tetap bisa dipilih walau kini tidak aktif di master
@@ -374,19 +406,14 @@ function BlokPO({ blok, setBlok, opsi, kontrak }: {
   return (
     <div className="pt-3 mt-1 space-y-2" style={{borderTop:'1px dashed var(--c-border)'}}>
       <div className="flex items-center justify-between">
-        <div className="text-xs font-semibold uppercase tracking-wide" style={{color:'#b45309'}}>Rincian per Blok</div>
+        <div className="text-xs font-semibold uppercase tracking-wide" style={{color:'#b45309'}}>{judul}</div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBlok([...blok, emptyBlok()])}>
           <Plus size={12}/> Tambah Blok
         </button>
       </div>
-      <div className="text-xs" style={{color:'var(--c-text3)'}}>
-        Isi bila PO ini terdiri dari beberapa blok dengan volume atau harga berbeda. Harga blok dipakai menghitung
-        nominal penjualan dari blok itu; blok tanpa harga memakai harga PO di atas.
-      </div>
+      <div className="text-xs" style={{color:'var(--c-text3)'}}>{petunjuk}</div>
       {blok.length === 0 && (
-        <div className="text-xs italic" style={{color:'var(--c-text3)'}}>
-          Belum ada rincian blok: volume dan harga di atas berlaku untuk semua blok.
-        </div>
+        <div className="text-xs italic" style={{color:'var(--c-text3)'}}>{kosong}</div>
       )}
       {blok.map((b, i) => (
         <div key={i} className="rounded-lg p-2.5 space-y-2"
@@ -415,15 +442,17 @@ function BlokPO({ blok, setBlok, opsi, kontrak }: {
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {KEL.map(([lbl, k]) => (
-              <div key={k}>
-                <label className="label">Harga {lbl} (Rp/m³)</label>
-                <input className="input" type="number" step="1" min="0" placeholder="0"
-                  value={b[`harga_${k}_rp`]} onChange={e => ubah(i, `harga_${k}_rp`, e.target.value)}/>
-              </div>
-            ))}
-          </div>
+          {denganHarga && (
+            <div className="grid grid-cols-3 gap-2">
+              {KEL.map(([lbl, k]) => (
+                <div key={k}>
+                  <label className="label">Harga {lbl} (Rp/m³)</label>
+                  <input className="input" type="number" step="1" min="0" placeholder="0"
+                    value={b[`harga_${k}_rp`]} onChange={e => ubah(i, `harga_${k}_rp`, e.target.value)}/>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ))}
       {blok.length > 0 && (
@@ -434,7 +463,7 @@ function BlokPO({ blok, setBlok, opsi, kontrak }: {
             return (
               <span key={k} style={{color: lebih ? 'var(--c-danger)' : 'var(--c-text2)', fontWeight: lebih ? 700 : 400}}>
                 Total {lbl} per blok: <span className="font-mono">{fmtV(t)}</span>
-                {batas > 0 ? ` dari ${fmtV(batas)} m³ PO (${lebih ? 'LEBIH ' + fmtV(t - batas) : 'sisa ' + fmtV(batas - t)})` : ' m³'}
+                {batas > 0 ? ` dari ${fmtV(batas)} m³ ${batasNama} (${lebih ? 'LEBIH ' + fmtV(t - batas) : 'sisa ' + fmtV(batas - t)})` : ' m³'}
               </span>
             )
           })}
@@ -455,9 +484,12 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
     harga_rc_rp:              initial.harga_rc_rp              ?? '',
     harga_ki_rp:              initial.harga_ki_rp              ?? '',
   } : emptyPO())
-  const [blok, setBlok] = useState<Rec[]>(() => (initial?.blok || []).map((b: Rec) => ({
+  // Rekap mengirim kuota GABUNGAN (awal + perpanjangan) dan blok yang hanya ada di perpanjangan. Form PO hanya
+  // mengedit rincian milik PO, dengan volume AWAL; kalau tidak, tambahan perpanjangan ikut tersimpan ke PO.
+  const awalBlok = (b: Rec, k: string) => (b[`awal_${k}`] ?? b[`volume_${k}_m3`]) || ''
+  const [blok, setBlok] = useState<Rec[]>(() => (initial?.blok || []).filter((b: Rec) => b.ada_di_po !== false).map((b: Rec) => ({
     kode_blok: b.kode_blok,
-    volume_meranti_m3: b.volume_meranti_m3 ?? '', volume_rc_m3: b.volume_rc_m3 ?? '', volume_ki_m3: b.volume_ki_m3 ?? '',
+    volume_meranti_m3: awalBlok(b, 'meranti'), volume_rc_m3: awalBlok(b, 'rc'), volume_ki_m3: awalBlok(b, 'ki'),
     harga_meranti_rp: b.harga_meranti_rp || '', harga_rc_rp: b.harga_rc_rp || '', harga_ki_rp: b.harga_ki_rp || '',
     keterangan: b.keterangan || '',
   })))
@@ -467,6 +499,9 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
   }, [])
   const [saving, setSaving] = useState(false)
   const set = (k: string,v: any) => setForm((f: any)=>({...f,[k]:v}))
+  // volume tambahan yang sudah dialokasikan ke blok oleh perpanjangan; tidak ikut jatah rincian blok PO
+  const dialokasiPerpanjangan = (k: string) =>
+    (initial?.blok || []).reduce((a: number, b: Rec) => a + (Number(b[`tambah_${k}`]) || 0), 0)
 
   const handleSave = async () => {
     if (!form) return
@@ -477,7 +512,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
       if (initial?.id) {
         await api.put(`/customer/${customerId}/po/${initial.id}`, form)
         // rincian blok disimpan terpisah; dilewati bila PO memang tidak pernah punya rincian
-        if (blok.length > 0 || (initial.blok?.length ?? 0) > 0)
+        if (blok.length > 0 || (initial.blok || []).some((b: Rec) => b.ada_di_po !== false))
           await api.put(`/customer/${customerId}/po/${initial.id}/blok`, { blok })
       } else {
         // PO baru: blok ikut dalam satu permintaan (divalidasi sebelum PO dibuat, tak ada PO setengah jadi)
@@ -543,8 +578,8 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
         </div>
       </div>
       <BlokPO blok={blok} setBlok={setBlok} opsi={opsiBlok}
-        kontrak={{ meranti: angka(form.volume_meranti_m3) + angka(initial?.tambah_meranti),
-                   rc:      angka(form.volume_rc_m3)      + angka(initial?.tambah_rc) }}/>
+        kontrak={{ meranti: angka(form.volume_meranti_m3) + angka(initial?.tambah_meranti) - dialokasiPerpanjangan('meranti'),
+                   rc:      angka(form.volume_rc_m3)      + angka(initial?.tambah_rc)      - dialokasiPerpanjangan('rc') }}/>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label">Tanggal Mulai</label>
@@ -969,7 +1004,9 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                           {po.blok.map((b: Rec) => (
                             <div key={b.kode_blok} className="rounded-lg px-2.5 py-1.5"
                               style={{border:'1px solid var(--c-border)',background:'var(--c-surface)',minWidth:240}}>
-                              <div className="font-mono font-bold text-xs" title={b.nama_blok || ''}>{b.kode_blok}</div>
+                              <div className="font-mono font-bold text-xs" title={b.nama_blok || ''}>{b.kode_blok}
+                                {b.ada_di_po === false && <span className="ml-1.5 font-sans font-normal" style={{color:'#0369a1'}}>(dari perpanjangan)</span>}
+                              </div>
                               {([['Meranti','meranti'],['RC','rc'],['KI','ki']] as [string,string][]).map(([lbl,k]) => {
                                 if (!b[`volume_${k}_m3`] && !b[`terjual_${k}`] && !b[`harga_${k}_rp`]) return null
                                 return (
@@ -977,6 +1014,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                                     <span style={{color:'var(--c-text2)'}}>{lbl}</span>
                                     <span className="font-mono">
                                       {fmtV(b[`terjual_${k}`])}{b[`volume_${k}_m3`] ? ` / ${fmtV(b[`volume_${k}_m3`])}` : ''} m³
+                                      {b[`tambah_${k}`] > 0 ? ` (+${fmtV(b[`tambah_${k}`])} perpanj.)` : ''}
                                       {b[`pct_${k}`] != null ? ` (${b[`pct_${k}`]}%)` : ''}
                                     </span>
                                     <span className="font-mono" style={{color:'var(--c-text3)'}}>

@@ -81,10 +81,41 @@ def rekap_po_customer(id_cust):
 
     # Rincian per blok: kontrak (m_customer_po_blok) dan realisasi (penjualan per blok asal kayu).
     # Dua kueri untuk seluruh PO customer ini, bukan satu per PO.
-    blok_by_po = {}
+    # Kuota blok = volume blok di PO (awal) + tambahan dari perpanjangan; blok yang hanya ada di
+    # perpanjangan ikut tampil (ada_di_po=False, harga mengikuti PO).
+    _KEL = ("meranti", "rc", "ki")
+    blok_by_po, _idx = {}, {}
     for b in query(_SQL_LIST_BLOK.format(
             kondisi="b.id_po IN (SELECT id FROM m_customer_po WHERE id_customer=%s)"), (id_cust,)) or []:
-        blok_by_po.setdefault(b["id_po"], []).append(b)
+        d = dict(b)
+        d["ada_di_po"] = True
+        for k in _KEL:
+            d[f"awal_{k}"] = float(d[f"volume_{k}_m3"] or 0)
+            d[f"tambah_{k}"] = 0.0
+        blok_by_po.setdefault(d["id_po"], []).append(d)
+        _idx[(d["id_po"], d["kode_blok"].lower())] = d
+    for e in query("""
+            SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3
+            FROM m_customer_perpanjangan_blok eb
+            JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
+            LEFT JOIN m_blok_rkt m ON m.kode_blok = eb.kode_blok
+            WHERE pp.id_customer=%s ORDER BY pp.id_po, eb.id""", (id_cust,)) or []:
+        d = _idx.get((e["id_po"], e["kode_blok"].lower()))
+        if d is None:
+            d = {"id_po": e["id_po"], "kode_blok": e["kode_blok"], "nama_blok": e["nama_blok"],
+                 "keterangan": None, "ada_di_po": False}
+            for k in _KEL:
+                d[f"harga_{k}_rp"] = None
+                d[f"awal_{k}"] = 0.0
+                d[f"tambah_{k}"] = 0.0
+            blok_by_po.setdefault(e["id_po"], []).append(d)
+            _idx[(e["id_po"], e["kode_blok"].lower())] = d
+        for k in _KEL:
+            d[f"tambah_{k}"] += float(e[f"volume_{k}_m3"] or 0)
+    for daftar_blok in blok_by_po.values():
+        for d in daftar_blok:
+            for k in _KEL:
+                d[f"volume_{k}_m3"] = (d[f"awal_{k}"] + d[f"tambah_{k}"]) or None
     real_blok = {}
     if blok_by_po:
         for r in query("""
@@ -171,12 +202,15 @@ def rekap_po_customer(id_cust):
         rincian_blok = []
         for b in blok_by_po.get(po["id"], []):
             r = real_blok.get((kunci_po, (b["kode_blok"] or "").lower()), {})
-            item = {"kode_blok": b["kode_blok"], "nama_blok": b["nama_blok"], "keterangan": b["keterangan"]}
+            item = {"kode_blok": b["kode_blok"], "nama_blok": b["nama_blok"], "keterangan": b["keterangan"],
+                    "ada_di_po": b["ada_di_po"]}
             for kel, k in (("Meranti", "meranti"), ("RC", "rc"), ("KI", "ki")):
                 kontrak = float(b[f"volume_{k}_m3"]) if b[f"volume_{k}_m3"] else None
                 terjual = round(float(r.get(kel, 0.0)), 2)
                 pct = _pct(terjual, kontrak)
                 item[f"volume_{k}_m3"] = kontrak
+                item[f"awal_{k}"]      = b[f"awal_{k}"]
+                item[f"tambah_{k}"]    = b[f"tambah_{k}"]
                 item[f"harga_{k}_rp"]  = float(b[f"harga_{k}_rp"]) if b[f"harga_{k}_rp"] else 0
                 item[f"terjual_{k}"]   = terjual
                 item[f"pct_{k}"]       = pct
@@ -255,7 +289,7 @@ def _angka_blok(v, label):
     return round(n, 4)
 
 
-def validasi_blok(daftar, blok_master, volume_po):
+def validasi_blok(daftar, blok_master, volume_po, batas_nama="PO"):
     """Bersihkan dan periksa rincian blok sebuah PO; ValueError berisi alasan yang bisa ditampilkan.
 
     - blok harus ada di master Blok RKT (huruf besar/kecil diabaikan; kode dipulihkan ke ejaan master),
@@ -278,7 +312,7 @@ def validasi_blok(daftar, blok_master, volume_po):
         if not kode:
             raise ValueError(f"Blok '{masukan}' tidak ada di master Blok RKT")
         if kode.lower() in terlihat:
-            raise ValueError(f"Blok '{kode}' diisi dua kali pada PO yang sama")
+            raise ValueError(f"Blok '{kode}' diisi dua kali")
         terlihat.add(kode.lower())
         baris = {"kode_blok": kode, "keterangan": (str(b.get("keterangan") or "").strip() or None)}
         for f in _BLOK_VOL + _BLOK_HRG:
@@ -287,8 +321,9 @@ def validasi_blok(daftar, blok_master, volume_po):
     for kelompok, f in (("Meranti", "volume_meranti_m3"), ("RC", "volume_rc_m3")):
         batas = (volume_po or {}).get(kelompok.lower())
         total = round(sum(x[f] or 0 for x in hasil), 4)
-        if batas and total > batas + 0.0001:
-            raise ValueError(f"Total volume {kelompok} per blok ({total:.2f} m³) melebihi volume PO ({batas:.2f} m³)")
+        # None = tidak dibatasi; 0 adalah batas yang sah (mis. seluruh volume PO sudah dialokasikan)
+        if batas is not None and total > batas + 0.0001:
+            raise ValueError(f"Total volume {kelompok} per blok ({total:.2f} m³) melebihi volume {batas_nama} ({batas:.2f} m³)")
     return hasil
 
 
@@ -339,6 +374,16 @@ def _tulis_blok(po_id, bersih):
                     (po_id, [b["kode_blok"] for b in bersih]))
 
 
+def _tambahan_blok_po(po_id):
+    """Total volume tambahan yang SUDAH dialokasikan ke blok lewat perpanjangan PO ini."""
+    r = query("""SELECT COALESCE(SUM(eb.volume_meranti_m3),0)::float AS meranti,
+                        COALESCE(SUM(eb.volume_rc_m3),0)::float AS rc
+                 FROM m_customer_perpanjangan_blok eb
+                 JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
+                 WHERE pp.id_po = %s""", (po_id,), one=True) or {}
+    return {"meranti": r.get("meranti") or 0.0, "rc": r.get("rc") or 0.0}
+
+
 @bp_customer.route("/<int:id_cust>/po/<int:po_id>/blok", methods=["GET"])
 @jwt_required()
 def list_po_blok(id_cust, po_id):
@@ -357,8 +402,14 @@ def simpan_po_blok(id_cust, po_id):
         return jsonify({"error": "PO tidak ditemukan"}), 404
     d = request.get_json() or {}
     master = [r["kode_blok"] for r in query("SELECT kode_blok FROM m_blok_rkt") or []]
+    # Rincian blok PO = kontrak awal per blok; tambahan dari perpanjangan dialokasikan terpisah.
+    # Jadi batasnya = volume efektif PO dikurangi yang sudah dialokasikan perpanjangan.
+    efektif, tambah = _volume_po_efektif(po_id), _tambahan_blok_po(po_id)
+    batas = {k: (max(0.0, efektif[k] - tambah[k]) if efektif.get(k) else None) for k in ("meranti", "rc")}
     try:
-        bersih = validasi_blok(d.get("blok", []), master, _volume_po_efektif(po_id))
+        bersih = validasi_blok(d.get("blok", []), master, batas,
+                               batas_nama="PO" if not (tambah["meranti"] or tambah["rc"])
+                               else "PO setelah dikurangi rincian blok perpanjangan")
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     _tulis_blok(po_id, bersih)
@@ -388,8 +439,8 @@ def tambah_po(id_cust):
         master = [x["kode_blok"] for x in query("SELECT kode_blok FROM m_blok_rkt") or []]
         try:
             bersih = validasi_blok(d["blok"], master, {
-                "meranti": _angka_blok(d.get("volume_meranti_m3"), "Volume Meranti PO"),
-                "rc":      _angka_blok(d.get("volume_rc_m3"), "Volume RC PO")})
+                "meranti": _angka_blok(d.get("volume_meranti_m3"), "Volume Meranti PO") or None,
+                "rc":      _angka_blok(d.get("volume_rc_m3"), "Volume RC PO") or None})
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
     r = execute_returning("""
@@ -454,12 +505,67 @@ def delete_po(id_cust, po_id):
 
 # ── PERPANJANGAN KONTRAK (per No. PO/Kontrak) ─────────────
 
+# ── RINCIAN BLOK PADA PERPANJANGAN ─────────────────────── (migrasi 0054)
+# Perpanjangan menambah volume PO; rincian ini menunjuk ke blok mana tambahan itu jatuh. Kuota efektif
+# sebuah blok = volume blok di PO + tambahan dari perpanjangan. Tanpa harga: harga blok tetap dari PO.
+_SQL_BLOK_PP = """
+    SELECT b.id, b.id_perpanjangan, b.kode_blok, m.nama_blok,
+           b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3, b.keterangan
+    FROM m_customer_perpanjangan_blok b LEFT JOIN m_blok_rkt m ON m.kode_blok = b.kode_blok
+    WHERE {kondisi} ORDER BY b.id_perpanjangan, b.id"""
+
+
+def _master_blok():
+    return [r["kode_blok"] for r in query("SELECT kode_blok FROM m_blok_rkt") or []]
+
+
+def _blok_perpanjangan(pp_ids):
+    """{id_perpanjangan: [baris blok]} untuk banyak perpanjangan sekaligus (satu kueri)."""
+    hasil = {i: [] for i in pp_ids}
+    if pp_ids:
+        for b in query(_SQL_BLOK_PP.format(kondisi="b.id_perpanjangan = ANY(%s)"), (list(pp_ids),)) or []:
+            hasil.setdefault(b["id_perpanjangan"], []).append(b)
+    return hasil
+
+
+def _tulis_blok_pp(pp_id, bersih):
+    """Simpan rincian blok perpanjangan yang sudah divalidasi: upsert, hapus yang hilang, satu transaksi.
+    Baris yang nilainya tidak berubah tidak disentuh, jadi tidak tercatat di audit_log."""
+    with transaction() as conn:
+        cur = conn.cursor()
+        for b in bersih:
+            cur.execute("""
+                INSERT INTO m_customer_perpanjangan_blok
+                  (id_perpanjangan, kode_blok, volume_meranti_m3, volume_rc_m3, volume_ki_m3, keterangan)
+                VALUES (%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (id_perpanjangan, kode_blok) DO UPDATE SET
+                  volume_meranti_m3 = EXCLUDED.volume_meranti_m3, volume_rc_m3 = EXCLUDED.volume_rc_m3,
+                  volume_ki_m3 = EXCLUDED.volume_ki_m3, keterangan = EXCLUDED.keterangan, updated_at = NOW()
+                WHERE (m_customer_perpanjangan_blok.volume_meranti_m3, m_customer_perpanjangan_blok.volume_rc_m3,
+                       m_customer_perpanjangan_blok.volume_ki_m3, m_customer_perpanjangan_blok.keterangan)
+                      IS DISTINCT FROM
+                      (EXCLUDED.volume_meranti_m3, EXCLUDED.volume_rc_m3, EXCLUDED.volume_ki_m3, EXCLUDED.keterangan)""",
+                (pp_id, b["kode_blok"], b["volume_meranti_m3"], b["volume_rc_m3"], b["volume_ki_m3"], b["keterangan"]))
+        cur.execute("DELETE FROM m_customer_perpanjangan_blok WHERE id_perpanjangan=%s AND NOT (kode_blok = ANY(%s))",
+                    (pp_id, [b["kode_blok"] for b in bersih]))
+
+
+def _validasi_blok_pp(blok, volume_meranti, volume_rc):
+    """Total volume blok sebuah perpanjangan tidak boleh melebihi tambahan volume perpanjangan itu sendiri."""
+    return validasi_blok(blok, _master_blok(), {
+        "meranti": _angka_blok(volume_meranti, "Tambahan Meranti") or None,
+        "rc":      _angka_blok(volume_rc, "Tambahan RC") or None}, batas_nama="perpanjangan")
+
+
 @bp_customer.route("/<int:id_cust>/po/<int:po_id>/perpanjangan", methods=["GET"])
 @jwt_required()
 def list_perpanjangan(id_cust, po_id):
     rows = query("""SELECT * FROM m_customer_perpanjangan
                     WHERE id_po=%s
-                    ORDER BY tgl_berakhir DESC NULLS LAST, id DESC""", (po_id,))
+                    ORDER BY tgl_berakhir DESC NULLS LAST, id DESC""", (po_id,)) or []
+    peta = _blok_perpanjangan([r["id"] for r in rows])
+    for r in rows:
+        r["blok"] = peta.get(r["id"], [])
     return jsonify(rows)
 
 
@@ -474,6 +580,13 @@ def tambah_perpanjangan(id_cust, po_id):
     d = request.get_json() or {}
     if not (d.get("judul") or "").strip():
         return jsonify({"error":"Judul wajib diisi"}), 400
+    # blok divalidasi SEBELUM perpanjangan dibuat: tak ada perpanjangan setengah jadi
+    bersih = None
+    if d.get("blok"):
+        try:
+            bersih = _validasi_blok_pp(d["blok"], d.get("volume_meranti_m3"), d.get("volume_rc_m3"))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
     tgl_berakhir = d.get("tgl_berakhir") or None
     r = execute_returning("""
         INSERT INTO m_customer_perpanjangan
@@ -483,6 +596,8 @@ def tambah_perpanjangan(id_cust, po_id):
     """, (id_cust, po_id, d["judul"].strip(),
           d.get("tgl_mulai") or None, tgl_berakhir, d.get("keterangan"),
           d.get("volume_meranti_m3") or None, d.get("volume_rc_m3") or None))
+    if bersih:
+        _tulis_blok_pp(r["id"], bersih)
     # Perpanjangan = memperpanjang masa berlaku PO → update tgl_berakhir PO.
     if tgl_berakhir:
         execute("UPDATE m_customer_po SET tgl_berakhir=%s, updated_at=NOW() WHERE id=%s",
@@ -494,8 +609,9 @@ def tambah_perpanjangan(id_cust, po_id):
 @jwt_required()
 @permission_required("master_customer")
 def edit_perpanjangan(id_cust, pp_id):
-    if not query("SELECT 1 FROM m_customer_perpanjangan WHERE id=%s AND id_customer=%s",
-                 (pp_id, id_cust), one=True):
+    saat_ini = query("SELECT volume_meranti_m3, volume_rc_m3 FROM m_customer_perpanjangan "
+                     "WHERE id=%s AND id_customer=%s", (pp_id, id_cust), one=True)
+    if not saat_ini:
         return jsonify({"error":"Tidak ditemukan"}), 404
     d = request.get_json() or {}
     sets, vals = [], []
@@ -503,9 +619,29 @@ def edit_perpanjangan(id_cust, pp_id):
               "volume_meranti_m3","volume_rc_m3"]:
         if f in d:
             sets.append(f"{f}=%s"); vals.append(d[f] if d[f] != "" else None)
-    if not sets: return jsonify({"error":"Tidak ada perubahan"}), 400
-    vals.append(pp_id)
-    execute(f"UPDATE m_customer_perpanjangan SET {','.join(sets)} WHERE id=%s", vals)
+
+    # Rincian blok: dikirim = diganti seluruhnya; tidak dikirim tetapi volume berubah = periksa blok yang
+    # tersimpan terhadap volume baru (tambahan tidak boleh lebih kecil dari yang sudah dialokasikan).
+    bersih = None
+    if "blok" in d or "volume_meranti_m3" in d or "volume_rc_m3" in d:
+        blok_masuk = d["blok"] if "blok" in d else _blok_perpanjangan([pp_id]).get(pp_id, [])
+        if blok_masuk:
+            try:
+                bersih = _validasi_blok_pp(
+                    blok_masuk,
+                    d["volume_meranti_m3"] if "volume_meranti_m3" in d else saat_ini.get("volume_meranti_m3"),
+                    d["volume_rc_m3"] if "volume_rc_m3" in d else saat_ini.get("volume_rc_m3"))
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 400
+        elif "blok" in d:
+            bersih = []
+    if not sets and "blok" not in d:
+        return jsonify({"error":"Tidak ada perubahan"}), 400
+    if sets:
+        vals.append(pp_id)
+        execute(f"UPDATE m_customer_perpanjangan SET {','.join(sets)} WHERE id=%s", vals)
+    if "blok" in d:
+        _tulis_blok_pp(pp_id, bersih or [])
     return jsonify({"ok":True,"data":query(
         "SELECT * FROM m_customer_perpanjangan WHERE id=%s",(pp_id,),one=True)})
 
