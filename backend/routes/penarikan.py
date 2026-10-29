@@ -1754,8 +1754,6 @@ def klaim_export():
     bagian = []
     if blok:   bagian.append("Blok " + blok)
     if petak:  bagian.append("Petak " + petak)
-    if tgl_dr or tgl_ke:
-        bagian.append("Tanggal klaim " + (tgl_dr or "…") + " s.d " + (tgl_ke or "…"))
     if q:      bagian.append("Pencarian '" + q + "'")
     if _kelas_dipilih(diameter):
         bagian.append("Diameter " + ", ".join(_kelas_dipilih(diameter)))

@@ -12,6 +12,7 @@ Nomor urut dan baris Total ditulis sebagai rumus Excel.
 import logging
 import io
 import os
+import re
 import datetime
 
 from openpyxl import Workbook
@@ -19,7 +20,7 @@ from services.excel_print import cetak_penuh, seragamkan_font
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.drawing.image import Image as XLImage
 
-JUDUL       = "DAFTAR KAYU SUDAH KLAIM PEMBAYARAN PENARIKAN"
+JUDUL       = "DAFTAR KAYU BULAT"
 JUDUL_BELUM = "DAFTAR KAYU BELUM KLAIM PEMBAYARAN PENARIKAN"
 PERUSAHAAN = "PT ITCI KARTIKA UTAMA"
 
@@ -37,7 +38,7 @@ FMT_INT = '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-'
 FMT_VOL = '_-* #,##0.00_-;\\-* #,##0.00_-;_-* "-"??_-;_-@_-'
 
 # No | Blok/Petak | ID Barcode | No. Pohon | Jenis | Volume | Keterangan
-KOLOM = [("No", 6), ("Blok / Petak", 30), ("ID Barcode", 30), ("No. Pohon", 11),
+KOLOM = [("No", 12), ("Blok / Petak", 30), ("ID Barcode", 30), ("No. Pohon", 11),
          ("Jenis", 20), ("Volume (m³)", 13), ("Keterangan", 34)]
 NCOL = len(KOLOM)
 
@@ -59,10 +60,20 @@ def _c(ws, r, col, v=None, bold=False, size=10, h=None, fmt=None, fill=None,
     return cell
 
 
-def build_xlsx(rows, info_filter="", judul=JUDUL) -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Klaim Penarikan"
+def _nama_sheet(blok, petak, dipakai):
+    """Nama tab Excel dari blok & petak: tanpa karakter terlarang, maks 31 huruf, unik."""
+    dasar = " ".join(x for x in [blok, petak] if x) or "Tanpa Petak"
+    dasar = re.sub(r"[\[\]:*?/\\]", "-", dasar)[:31]
+    nama, n = dasar, 2
+    while nama.lower() in dipakai:
+        akhiran = f" ({n})"
+        nama = dasar[:31 - len(akhiran)] + akhiran
+        n += 1
+    dipakai.add(nama.lower())
+    return nama
+
+
+def _tulis_sheet(ws, rows, info_filter, judul):
     ws.sheet_view.showGridLines = False
 
     # ── kop ────────────────────────────────────────────────────────────
@@ -74,12 +85,13 @@ def build_xlsx(rows, info_filter="", judul=JUDUL) -> bytes:
             ws.add_image(img)
         except Exception:
             logging.getLogger(__name__).warning("Logo tidak bisa dipasang di laporan", exc_info=True)   # tidak boleh menggagalkan laporan
-    # Logo selebar 2,14 cm menutupi kolom A (sempit, dipakai nomor urut) dan
-    # meluber sedikit ke kolom B, jadi nama perusahaan ditaruh mulai kolom C.
+    # Logo selebar 2,14 cm muat di kolom A (lebar 12 supaya logo tidak menutupi B). Nama
+    # perusahaan mulai di kolom B, tepat setelah logo, tanpa indent.
     # Tinggi baris disesuaikan tinggi logo supaya tidak menindih baris judul.
     ws.row_dimensions[R_LOGO].height = 62
-    _c(ws, R_LOGO, 3, PERUSAHAAN, bold=True, size=10, border=False)
-    ws.merge_cells(start_row=R_LOGO, start_column=3, end_row=R_LOGO, end_column=5)
+    _c(ws, R_LOGO, 2, PERUSAHAAN, bold=True, size=10, border=False)
+    ws.cell(row=R_LOGO, column=2).alignment = Alignment(horizontal="left", vertical="center")
+    ws.merge_cells(start_row=R_LOGO, start_column=2, end_row=R_LOGO, end_column=5)
 
     _c(ws, R_JUDUL, 1, judul, bold=True, size=10, h="center", border=False)
     ws.merge_cells(start_row=R_JUDUL, start_column=1, end_row=R_JUDUL, end_column=NCOL)
@@ -124,6 +136,22 @@ def build_xlsx(rows, info_filter="", judul=JUDUL) -> bytes:
     # A4, pas selebar kertas, sampai baris terakhir, kepala diulang
     cetak_penuh(ws)
     ws.print_title_rows = f"{R_HDR}:{R_HDR}"
+
+
+def build_xlsx(rows, info_filter="", judul=JUDUL) -> bytes:
+    """Satu sheet per petak: blok + petak berbeda = sheet berbeda, urut sesuai data."""
+    kelompok = {}
+    for x in rows:
+        kelompok.setdefault((x.get("kode_blok") or "", x.get("petak") or ""), []).append(x)
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    dipakai = set()
+    for (blok, petak), isi in kelompok.items():
+        ws = wb.create_sheet(_nama_sheet(blok, petak, dipakai))
+        _tulis_sheet(ws, isi, info_filter, judul)
+    if not kelompok:
+        _tulis_sheet(wb.create_sheet("Klaim Penarikan"), [], info_filter, judul)
 
     buf = io.BytesIO()
     seragamkan_font(wb)        # satu font & ukuran di seluruh berkas
