@@ -4,14 +4,19 @@ Rencana & kemajuan: `docs/RENCANA_MIGRASI_RUST.md`.
 
 **Pintu depan:** rute yang sudah diporting dilayani Rust; selain itu (termasuk metode yang
 belum diporting pada jalur yang sama) diteruskan utuh ke `FLASK_URL` (bawaan
-`http://127.0.0.1:5000`). Sudah dilayani Rust: 13 GET `/api/master/*` (lihat `src/master.rs`).
+`http://127.0.0.1:5000`). Sudah dilayani Rust: seluruh `/api/master/*` JSON — 13 GET (`src/master.rs`) dan 25 POST/PUT/DELETE
+(`src/master_tulis.rs`); unggah/templat Excel master masih Flask.
 Rute auth Rust hanya aktif bila `RS_AUTH=1` (jawabannya belum diuji paritas).
 
-Uji paritas terhadap Flask yang sedang jalan (hanya GET + tulis tanpa token, aman):
+Uji paritas terhadap Flask yang sedang jalan:
 
 ```bash
-python tests/paritas.py
+python tests/paritas.py        # baca: GET + tulis tanpa token, aman untuk DB mana pun
+python tests/paritas_tulis.py  # tulis: HANYA DB uji (menolak selain 127.0.0.1:55433)
 ```
+
+Untuk uji tulis, Flask & Rust dijalankan dengan `DATABASE_URL` = `TEST_DATABASE_URL` dari
+`backend/.env.uji`.
 
 ## Modul auth
 

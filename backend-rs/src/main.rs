@@ -1,10 +1,11 @@
 use axum::{middleware, routing::get, Json, Router};
 use serde_json::json;
 use sipuhh_rs::{
+    aktivitas::catat_aktivitas,
     auth::{self, AppState, Limiter},
     config::Config,
     guard::guard_industri,
-    master,
+    master, master_tulis,
     proxy::{self, Proxy},
 };
 use sqlx::postgres::PgPoolOptions;
@@ -43,7 +44,8 @@ async fn main() {
 
     let mut api = Router::new()
         .route("/api/rs/health", get(|| async { Json(json!({ "status": "ok", "engine": "rust" })) }))
-        .merge(master::router());
+        .merge(master::router())
+        .merge(master_tulis::router());
     // Login/refresh/logout Rust belum diuji paritas jawabannya -> bawaan tetap Flask.
     if std::env::var("RS_AUTH").is_ok_and(|v| v == "1") {
         api = api.merge(auth::router());
@@ -53,6 +55,8 @@ async fn main() {
         // jalur tak dikenal DAN jalur dikenal dengan metode yang belum diporting -> Flask
         .fallback(proxy::teruskan)
         .method_not_allowed_fallback(proxy::teruskan)
+        // jejak audit_log untuk tulis yang dilayani Rust (jawaban proxy dilewati)
+        .layer(middleware::from_fn_with_state(state.clone(), catat_aktivitas))
         .with_state(state)
         .layer(middleware::from_fn_with_state(cfg, guard_industri));
 

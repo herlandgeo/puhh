@@ -94,7 +94,9 @@ pub async fn teruskan(
         }
     };
 
-    let mut res = Response::builder().status(jawab.status());
+    let mut res = Response::builder()
+        .status(jawab.status())
+        .extension(crate::aktivitas::Diteruskan); // Flask sudah mencatat aktivitasnya sendiri
     if let Some(hm) = res.headers_mut() {
         salin_header(jawab.headers(), hm);
     }

@@ -64,7 +64,7 @@ fn method_tulis(m: &Method) -> bool {
     matches!(*m, Method::POST | Method::PUT | Method::PATCH | Method::DELETE)
 }
 
-fn autentikasi(parts: &Parts, cfg: &Config, kind: TokenKind) -> Result<Claims, ApiError> {
+pub(crate) fn autentikasi(parts: &Parts, cfg: &Config, kind: TokenKind) -> Result<Claims, ApiError> {
     // 1) header Authorization
     if let Some(h) = parts.headers.get(header::AUTHORIZATION) {
         let h = h.to_str().unwrap_or_default();

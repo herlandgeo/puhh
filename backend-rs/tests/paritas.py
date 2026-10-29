@@ -49,13 +49,13 @@ DIPORTING = [
 DITERUSKAN = ["/api/version", "/api/customer", "/api/master/tarif-psdh/template"]
 
 
-def token(role):
+def token(role, identitas="0"):
     app = Flask(__name__)
     app.config.update(JWT_SECRET_KEY=os.environ["JWT_SECRET_KEY"])
     JWTManager(app)
     with app.app_context():
-        # identitas 0 = bukan akun nyata; hanya untuk membaca
-        return create_access_token(identity="0", expires_delta=datetime.timedelta(minutes=5),
+        # identitas 0 = bukan akun nyata (cukup untuk membaca); uji tulis memakai id akun DB uji
+        return create_access_token(identity=identitas, expires_delta=datetime.timedelta(minutes=5),
                                    additional_claims={"username": "paritas", "nama": "Uji Paritas",
                                                       "role": role})
 
@@ -72,6 +72,25 @@ def minta(base, path, method="GET", tok=None):
             return r.status, r.headers.get("Content-Type", ""), r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.headers.get("Content-Type", ""), e.read()
+
+
+def minta_json(base, path, method="GET", tok=None, badan=None):
+    """(status, JSON hasil parse | teks) dengan badan JSON opsional."""
+    data = json.dumps(badan).encode() if badan is not None else (b"{}" if method != "GET" else None)
+    req = urllib.request.Request(base + path, method=method, data=data)
+    if tok:
+        req.add_header("Authorization", f"Bearer {tok}")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            status, b = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        status, b = e.code, e.read()
+    try:
+        return status, json.loads(b)
+    except ValueError:
+        return status, b.decode("utf-8", "replace")[:200]
 
 
 def beda(a, b, jalur="$"):

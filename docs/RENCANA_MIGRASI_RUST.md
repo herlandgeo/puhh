@@ -73,10 +73,13 @@ keluaran Python. Bila ada keraguan sebuah laporan dianggap baku, laporan itu tet
 | Tanggal | Hasil |
 |---|---|
 | 2026-10-30 | Fase 1 bagian baca: pintu depan Rust + proxy cadangan ke Flask (termasuk metode yang belum diporting), baris→JSON ala Flask (NUMERIC persis `str(Decimal)`, tanggal `http_date`), 13 GET `/api/master/*` pindah. `tests/paritas.py` 24/24 sama terhadap Flask. `/api/master/dropdown` 1,14 s → 0,13 s (6 kueri serentak). Ditemukan & diperbaiki: `/api/master/blok-terpakai` selalu 500 di Flask (`SELECT DISTINCT` + `ORDER BY` berekspresi). |
+| 2026-10-30 | Fase 1 tulis: 25 POST/PUT/DELETE `/api/master/*` pindah (`master_tulis.rs`) + `permission_required` (`izin.rs`) + `sipuhh.user_id` per koneksi/transaksi + catat aktivitas `audit_log` (`aktivitas.rs`, jawaban proxy dilewati supaya tak ganda). `tests/paritas_tulis.py` di DB uji: **56/56 sama** (jawaban, isi tabel, audit_log api + trigger, sinkron blok/jenis/kelompok). |
 
-DB uji siap 2026-10-30: Podman `sipuhh_db_uji` port 55433 (lihat CLAUDE.md → *DB uji lokal*), backup 28 Okt + Alembic 0055.
+DB uji: Podman `sipuhh_db_uji` port 55433 (lihat CLAUDE.md → *DB uji lokal*), backup 28 Okt + Alembic 0055.
 
-Sisa Fase 1: POST/PUT/DELETE master (diuji di DB uji + catat aktivitas `audit_log` + `sipuhh.user_id` per transaksi + `permission_required`), lalu Vite/nginx default ke Rust.
+Sisa Fase 1: unggah/templat Excel master (tetap Flask sampai Fase 5), lalu Vite/nginx default ke Rust setelah dicoba di layar.
+
+Perbedaan yang disengaja: galat basis data (mis. bentrok unik) → Rust menjawab JSON `{"error": ...}` 500, Flask halaman HTML 500. `sync-kelompok` 8 UPDATE berbasis himpunan, bukan N×8.
 
 ## Peta pustaka
 

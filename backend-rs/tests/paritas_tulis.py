@@ -1,0 +1,299 @@
+"""Uji paritas TULIS Flask vs Rust di DB UJI (bukan produksi!).
+
+Skenario yang sama dijalankan dua kali: lewat Flask dengan kode data ber-akhiran F, lalu
+lewat Rust dengan akhiran R. Dibandingkan (setelah akhiran & id dinormalkan):
+  1. status + JSON setiap jawaban,
+  2. isi baris tabel master setelah skenario,
+  3. jejak audit_log: baris 'api' (catat_aktivitas) dan baris trigger (user_id dari sipuhh.user_id).
+
+Prasyarat: Flask (:5000) dan Rust (:5001) jalan dengan DATABASE_URL = TEST_DATABASE_URL
+(backend/.env.uji). Skrip menolak jalan bila URL bukan 127.0.0.1:55433.
+
+    python tests/paritas_tulis.py
+"""
+import json
+import os
+import pathlib
+import re
+import sys
+import time
+from urllib.parse import urlparse
+
+import psycopg2
+import psycopg2.extras
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from paritas import FLASK, RUST, beda, minta_json  # noqa: E402
+
+ENV_UJI = pathlib.Path(__file__).resolve().parents[2] / "backend" / ".env.uji"
+URL = next(l.split("=", 1)[1].strip() for l in open(ENV_UJI) if l.startswith("TEST_DATABASE_URL="))
+u = urlparse(URL)
+if (u.hostname, u.port) != ("127.0.0.1", 55433):
+    sys.exit(f"Menolak: DB uji harus 127.0.0.1:55433, bukan {u.hostname}:{u.port}")
+
+# akun nyata di DB uji (id dipakai trigger audit & catat_aktivitas)
+SUPER, OPERATOR, VIEWER = ("1", "superadmin"), ("7", "operator"), ("4", "viewer")
+
+
+def db():
+    c = psycopg2.connect(URL)
+    c.autocommit = True
+    return c
+
+
+def skenario(x):
+    """Daftar (nama, metode, jalur, badan, akun). `{id_*}` diisi dari jawaban sebelumnya."""
+    blok = f"UJI-{x}-2026"
+    return [
+        ("blok baru", "POST", "/api/master/blok",
+         {"kode_blok": blok, "nama_blok": "Uji", "tahun_rkt": "2026", "luas_ha": "12,5", "jenis_hutan": "TPTJ"}, OPERATOR),
+        ("blok ganda (beda huruf)", "POST", "/api/master/blok", {"kode_blok": blok.lower(), "nama_blok": "Uji"}, OPERATOR),
+        ("blok luas salah", "POST", "/api/master/blok", {"kode_blok": blok + "B", "nama_blok": "U", "luas_ha": "abc"}, OPERATOR),
+        ("blok luas negatif", "POST", "/api/master/blok", {"kode_blok": blok + "B", "nama_blok": "U", "luas_ha": -1}, OPERATOR),
+        ("blok tanpa nama", "POST", "/api/master/blok", {"kode_blok": blok + "B"}, OPERATOR),
+        ("blok jenis salah", "POST", "/api/master/blok", {"kode_blok": blok + "B", "nama_blok": "U", "jenis_hutan": "X"}, OPERATOR),
+        ("blok ubah", "PUT", f"/api/master/blok/{blok}", {"nama_blok": " Uji 2 ", "status": "Nonaktif", "luas_ha": ""}, OPERATOR),
+        ("blok ubah kosong", "PUT", f"/api/master/blok/{blok}", {}, OPERATOR),
+        ("blok ubah status salah", "PUT", f"/api/master/blok/{blok}", {"status": "Hapus"}, OPERATOR),
+        ("blok ubah tak ada", "PUT", f"/api/master/blok/TIDAK-ADA-{x}", {"nama_blok": "x"}, OPERATOR),
+        ("blok tanpa token", "POST", "/api/master/blok", {"kode_blok": blok + "C", "nama_blok": "U"}, None),
+
+        ("jenis baru", "POST", "/api/master/jenis",
+         {"kode_jenis": f"UJ{x}", "nama_jenis": f"Uji Jenis {x}", "kelompok": "RC", "tarif_psdh": 1500}, OPERATOR),
+        ("jenis ganda", "POST", "/api/master/jenis", {"kode_jenis": f"UJ{x}", "nama_jenis": "a", "kelompok": "RC"}, OPERATOR),
+        ("jenis kelompok salah", "POST", "/api/master/jenis", {"kode_jenis": f"UK{x}", "nama_jenis": "a", "kelompok": "KI"}, OPERATOR),
+        ("jenis ubah bukan superadmin", "PUT", f"/api/master/jenis/UJ{x}", {"kelompok": "Meranti"}, OPERATOR),
+        ("jenis ubah", "PUT", f"/api/master/jenis/UJ{x}", {"kelompok": "Meranti", "tarif_dr": 2.5}, SUPER),
+        ("jenis ubah tak ada", "PUT", f"/api/master/jenis/TAK{x}", {"kelompok": "RC"}, SUPER),
+
+        ("tarif baru", "POST", "/api/master/tarif-psdh",
+         {"kode_jenis": f"UJ{x}", "sortimen": "kbs", "tahun_berlaku": "2026", "psdh_rp": "1000",
+          "dr_nilai": "", "dr_mata_uang": "usd", "kurs_usd": 16000, "keterangan": "  "}, OPERATOR),
+        ("tarif upsert", "POST", "/api/master/tarif-psdh",
+         {"kode_jenis": f"UJ{x}", "sortimen": "KBS", "tahun_berlaku": 2026, "psdh_rp": "x", "dr_mata_uang": "eur"}, OPERATOR),
+        ("tarif sortimen salah", "POST", "/api/master/tarif-psdh", {"kode_jenis": f"UJ{x}", "sortimen": "KX"}, OPERATOR),
+        ("tarif tahun salah", "POST", "/api/master/tarif-psdh", {"kode_jenis": f"UJ{x}", "sortimen": "KB", "tahun_berlaku": "20x"}, OPERATOR),
+        ("tarif jenis tak ada", "POST", "/api/master/tarif-psdh", {"kode_jenis": "TAK", "sortimen": "KB", "tahun_berlaku": 1}, OPERATOR),
+        ("tarif hapus", "DELETE", "/api/master/tarif-psdh/{id_tarif}", None, OPERATOR),
+        ("tarif hapus lagi", "DELETE", "/api/master/tarif-psdh/{id_tarif}", None, OPERATOR),
+
+        ("luas petak", "POST", "/api/master/luas-petak", {"kode_blok": blok, "petak": "P1", "luas_rencana_ha": "3.25"}, OPERATOR),
+        ("luas petak nol", "POST", "/api/master/luas-petak", {"kode_blok": blok, "petak": "P2", "luas_rencana_ha": ""}, OPERATOR),
+        ("luas petak salah", "POST", "/api/master/luas-petak", {"kode_blok": blok, "petak": "P3", "luas_rencana_ha": "x"}, OPERATOR),
+        ("luas petak hapus", "DELETE", "/api/master/luas-petak/{id_luas}", None, OPERATOR),
+
+        ("tpk baru", "POST", "/api/master/tpk", {"kode_tpk": f"TPK-UJ{x}", "nama_tpk": "Uji"}, OPERATOR),
+        ("tpk ganda", "POST", "/api/master/tpk", {"kode_tpk": f"TPK-UJ{x}", "nama_tpk": "Uji"}, OPERATOR),
+        ("tpk ubah", "PUT", f"/api/master/tpk/TPK-UJ{x}", {"kapasitas_m3": 100, "status": "Nonaktif", "jenis_tpk": "Antara"}, OPERATOR),
+
+        ("tpn baru", "POST", "/api/master/tpn", {"kode_tpn": f"TPN-UJ{x}", "nama_tpn": "Uji", "kapasitas_m3": ""}, OPERATOR),
+        ("tpn ubah", "PUT", f"/api/master/tpn/TPN-UJ{x}", {"lokasi": "", "kapasitas_m3": "7.5"}, OPERATOR),
+        ("tpn hapus", "DELETE", f"/api/master/tpn/TPN-UJ{x}", None, OPERATOR),
+        ("tpn hapus lagi", "DELETE", f"/api/master/tpn/TPN-UJ{x}", None, OPERATOR),
+
+        ("kontraktor baru", "POST", "/api/master/kontraktor", {"kode_kontraktor": f"KTR-UJ{x}", "nama_kontraktor": f"Uji Kontraktor {x}"}, OPERATOR),
+        ("kontraktor ubah", "PUT", f"/api/master/kontraktor/KTR-UJ{x}", {"no_kontrak": "K1"}, OPERATOR),
+        ("kontraktor ubah kosong", "PUT", f"/api/master/kontraktor/KTR-UJ{x}", {"x": 1}, OPERATOR),
+
+        ("petugas baru", "POST", "/api/master/petugas", {"nama": f"Uji Petugas {x}", "jabatan": "J", "jenis": "ganisph", "no_reg": ""}, OPERATOR),
+        ("petugas jenis salah", "POST", "/api/master/petugas", {"nama": "a", "jabatan": "J", "jenis": "bos"}, OPERATOR),
+        ("petugas ubah", "PUT", "/api/master/petugas/{id_petugas}", {"no_reg": "R1", "jabatan": "J2"}, VIEWER),
+        ("petugas hapus", "DELETE", "/api/master/petugas/{id_petugas}", None, OPERATOR),
+
+        ("renop baru", "POST", "/api/master/rencana-operasional",
+         {"tahun": "2026", "kode_blok": blok, "petak": " P1 ", "bulan_penebangan": "13", "bulan_lhp": 2.9,
+          "luas_ha": "2.5", "pohon": "10.7", "kode_kontraktor": f"uji kontraktor {x}", "keterangan": " k "}, OPERATOR),
+        ("renop ganda", "POST", "/api/master/rencana-operasional", {"tahun": 2026, "kode_blok": blok, "petak": " P1 "}, OPERATOR),
+        ("renop ubah", "PUT", "/api/master/rencana-operasional/{id_renop}",
+         {"bulan_lhp": 3, "kode_kontraktor": "", "keterangan": "  ", "volume_m3": "x", "petak": "P9"}, OPERATOR),
+        ("renop hapus", "DELETE", "/api/master/rencana-operasional/{id_renop}", None, OPERATOR),
+    ]
+
+
+def token(akun):
+    from paritas import token as buat
+    return buat(akun[1], identitas=akun[0]) if akun else None
+
+
+def jalankan(base, x):
+    ids, hasil = {}, []
+    for nama, metode, jalur, badan, akun in skenario(x):
+        jalur = jalur.format(**ids) if "{" in jalur else jalur
+        status, data = minta_json(base, jalur, metode, token(akun), badan)
+        if nama == "tarif baru":
+            ids["id_tarif"] = data.get("id")
+        if nama == "luas petak":
+            ids["id_luas"] = data.get("id")
+        if nama == "petugas baru":
+            ids["id_petugas"] = (data.get("data") or {}).get("id")
+        if nama == "renop baru":
+            ids["id_renop"] = data.get("id")
+        hasil.append((nama, status, data))
+    return hasil, ids
+
+
+ABAIKAN = {"created_at", "updated_at"}
+
+
+def baris_akhir(c, x, ids):
+    cur = c.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    out = {}
+    for tbl, sql, arg in [
+        ("m_blok_rkt", "SELECT * FROM m_blok_rkt WHERE kode_blok=%s", f"UJI-{x}-2026"),
+        ("m_jenis_kayu", "SELECT * FROM m_jenis_kayu WHERE kode_jenis=%s", f"UJ{x}"),
+        ("m_luas_petak", "SELECT * FROM m_luas_petak WHERE kode_blok=%s ORDER BY petak", f"UJI-{x}-2026"),
+        ("m_tpk", "SELECT * FROM m_tpk WHERE kode_tpk=%s", f"TPK-UJ{x}"),
+        ("m_kontraktor", "SELECT * FROM m_kontraktor WHERE kode_kontraktor=%s", f"KTR-UJ{x}"),
+        ("m_petugas", "SELECT * FROM m_petugas WHERE id=%s", ids.get("id_petugas")),
+    ]:
+        cur.execute(sql, (arg,))
+        out[tbl] = [{k: (str(v) if v is not None else None) for k, v in r.items() if k not in ABAIKAN} for r in cur.fetchall()]
+    return out
+
+
+def jejak(c, sejak):
+    cur = c.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cur.execute("SELECT tabel, record_id, aksi, data_baru, data_lama, user_id FROM audit_log WHERE id > %s ORDER BY id", (sejak,))
+    out = []
+    for r in cur.fetchall():
+        if r["tabel"] == "api":
+            out.append(("api", r["record_id"], r["aksi"], r["data_baru"], r["user_id"]))
+        else:
+            lama = {k: v for k, v in (r["data_lama"] or {}).items() if k not in ABAIKAN}
+            baru = {k: v for k, v in (r["data_baru"] or {}).items() if k not in ABAIKAN}
+            rid = "<id>" if (r["record_id"] or "").isdigit() else r["record_id"]
+            out.append((r["tabel"], rid, r["aksi"], lama, baru, r["user_id"]))
+    return out
+
+
+def id_terakhir(c):
+    cur = c.cursor()
+    cur.execute("SELECT COALESCE(MAX(id), 0) FROM audit_log")
+    return cur.fetchone()[0]
+
+
+def normal(v, x, ids):
+    """Akhiran F/R & id hasil insert diganti penanda supaya kedua jalur bisa dibandingkan."""
+    v = json.loads(json.dumps(v, ensure_ascii=False, default=str))
+
+    def teks(t):
+        t = re.sub(r"/\d+$", "/<id>", t)                       # jalur .../petugas/123
+        t = t.replace(f"UJI-{x}-2026", "UJI-X-2026").replace(f"uji-{x.lower()}-2026", "uji-x-2026")
+        t = t.replace(f"UJ{x}", "UJX").replace(f"UK{x}", "UKX").replace(f"TIDAK-ADA-{x}", "TIDAK-ADA-X")
+        t = t.replace(f"TAK{x}", "TAKX")
+        for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
+            t = t.replace(awal + x, awal + "X")
+        return t
+
+    def jalan(o, kunci=None):
+        if isinstance(o, dict):
+            return {teks(k): jalan(w, k) for k, w in o.items() if k not in ABAIKAN}
+        if isinstance(o, list):
+            return [jalan(w) for w in o]
+        if kunci == "id" and o is not None:
+            return "<id>"                                      # id hasil sequence beda tiap jalur
+        if isinstance(o, str):
+            return teks(o)
+        return o
+
+    return jalan(v)
+
+
+def bersihkan(c):
+    cur = c.cursor()
+    for sql in [
+        "DELETE FROM m_rencana_operasional WHERE kode_blok LIKE 'UJI-_-2026'",
+        "DELETE FROM m_luas_petak WHERE kode_blok LIKE 'UJI-_-2026'",
+        "DELETE FROM m_blok_rkt WHERE kode_blok LIKE 'UJI-_-2026%%'",
+        "DELETE FROM m_tarif_psdh_dr WHERE kode_jenis IN ('UJF','UJR')",
+        "DELETE FROM m_jenis_kayu WHERE kode_jenis IN ('UJF','UJR','UKF','UKR')",
+        "DELETE FROM m_tpk WHERE kode_tpk IN ('TPK-UJF','TPK-UJR')",
+        "DELETE FROM m_tpn WHERE kode_tpn IN ('TPN-UJF','TPN-UJR')",
+        "DELETE FROM m_kontraktor WHERE kode_kontraktor IN ('KTR-UJF','KTR-UJR')",
+        "DELETE FROM m_petugas WHERE nama LIKE 'Uji Petugas _'",
+    ]:
+        cur.execute(sql)
+
+
+def uji_sync(c, gagal):
+    """Sinkron global: jalankan Flask, kembalikan keadaan, jalankan Rust, bandingkan."""
+    cur = c.cursor()
+    sup = token(SUPER)
+    # 1) blok/sync: buat satu blok "yatim" di data lapangan
+    cur.execute("INSERT INTO m_rencana_operasional(tahun,kode_blok,petak) VALUES(2099,'UJI-SYNC-CO 2098','S1')")
+    hasil = []
+    for base in (FLASK, RUST):
+        hasil.append(minta_json(base, "/api/master/blok/sync", "POST", sup, {}))
+        cur.execute("SELECT kode_blok,nama_blok,tahun_rkt,jenis_hutan FROM m_blok_rkt WHERE kode_blok='UJI-SYNC-CO 2098'")
+        hasil.append(cur.fetchall())
+        cur.execute("DELETE FROM m_blok_rkt WHERE kode_blok='UJI-SYNC-CO 2098'")
+    cur.execute("DELETE FROM m_rencana_operasional WHERE kode_blok='UJI-SYNC-CO 2098'")
+    print("     sync blok:", hasil[0][1], hasil[1])
+    lapor("sync blok", hasil[0:2], hasil[2:4], gagal)
+
+    # 2) jenis/sync-dari-pengukuran: spesies baru di pengukuran
+    cur.execute("SELECT id, jenis, kelompok_jenis FROM t_lhc_pengukuran LIMIT 1")
+    pid, jenis_asli, kel_asli = cur.fetchone()
+    cur.execute("UPDATE t_lhc_pengukuran SET jenis='Uji Spesies Sync', kelompok_jenis='Meranti' WHERE id=%s", (pid,))
+    hasil = []
+    for base in (FLASK, RUST):
+        hasil.append(minta_json(base, "/api/master/jenis/sync-dari-pengukuran", "POST", sup, {}))
+        cur.execute("DELETE FROM m_jenis_kayu WHERE nama_jenis='Uji Spesies Sync'")
+    cur.execute("UPDATE t_lhc_pengukuran SET jenis=%s, kelompok_jenis=%s WHERE id=%s", (jenis_asli, kel_asli, pid))
+    print("     sync jenis:", hasil[0][1])
+    lapor("sync jenis dari pengukuran", hasil[0], hasil[1], gagal)
+
+    # 3) jenis/sync-kelompok: buat baris basi di t_lhp_batang lalu selaraskan
+    cur.execute("""SELECT b.id_kayu, b.kelompok_jenis FROM t_lhp_batang b
+                   JOIN m_jenis_kayu j ON lower(j.nama_jenis)=lower(b.jenis)
+                   WHERE b.kelompok_jenis = j.kelompok LIMIT 3""")
+    basi = cur.fetchall()
+    hasil = []
+    for base in (FLASK, RUST):
+        for bid, _ in basi:
+            cur.execute("""UPDATE t_lhp_batang SET kelompok_jenis =
+                           CASE WHEN kelompok_jenis='RC' THEN 'Meranti' ELSE 'RC' END WHERE id_kayu=%s""", (bid,))
+        hasil.append(minta_json(base, "/api/master/jenis/sync-kelompok", "POST", sup, {}))
+        hasil.append(minta_json(base, "/api/master/jenis/sync-kelompok", "POST", token(OPERATOR), {}))
+    print("     sync kelompok:", hasil[0][1], "|", hasil[1][0])
+    lapor("sync kelompok", hasil[0:2], hasil[2:4], gagal)
+
+
+def lapor(nama, a, b, gagal):
+    d = beda(a, b)
+    print(("BEDA " if d else "ok   ") + nama + (f"\n     {d}" if d else ""))
+    if d:
+        gagal.append(nama)
+
+
+def main():
+    c = db()
+    bersihkan(c)
+    gagal = []
+    keadaan = {}
+    for x, base in (("F", FLASK), ("R", RUST)):
+        awal = id_terakhir(c)
+        hasil, ids = jalankan(base, x)
+        time.sleep(1.5)   # catat_aktivitas Rust ditulis di latar belakang
+        keadaan[x] = {
+            "jawaban": normal(hasil, x, ids),
+            "baris": normal(baris_akhir(c, x, ids), x, ids),
+            "jejak": normal(jejak(c, awal), x, ids),
+        }
+    f, r = keadaan["F"], keadaan["R"]
+    for (nama, sf, jf), (_, sr, jr) in zip(f["jawaban"], r["jawaban"]):
+        if sf == sr == 500:
+            jf = jr = "galat server"   # Flask: halaman HTML bawaan, Rust: JSON; yang dibandingkan statusnya
+        lapor(f"{nama} [{sf}]", [sf, jf], [sr, jr], gagal)
+    for tbl in f["baris"]:
+        lapor(f"isi {tbl}", f["baris"][tbl], r["baris"][tbl], gagal)
+    lapor(f"audit_log ({len(f['jejak'])} vs {len(r['jejak'])} baris)", f["jejak"], r["jejak"], gagal)
+    uji_sync(c, gagal)
+    bersihkan(c)
+    total = len(f["jawaban"]) + len(f["baris"]) + 4
+    print(f"\n{total - len(gagal)}/{total} sama")
+    sys.exit(1 if gagal else 0)
+
+
+if __name__ == "__main__":
+    main()

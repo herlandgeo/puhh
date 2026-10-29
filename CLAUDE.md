@@ -336,7 +336,7 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 
 ## Testing
 
-> **backend-rs** (pengganti Flask bertahap, belum produksi): `cd backend-rs && python tests/gen_py_fixtures.py && cargo test` (uji kompatibilitas token/CSRF/role/guard + format JSON NUMERIC/tanggal). Paritas jawaban terhadap Flask yang sedang jalan: `python tests/paritas.py` (Flask :5000, Rust :5001; wajib lulus sebelum endpoint baru dialihkan ke Rust). Jalankan biner Rust dengan cwd `backend/` supaya `.env` terbaca. Dev UI lewat Rust: `VITE_API_TARGET=http://localhost:5001`.
+> **backend-rs** (pengganti Flask bertahap, belum produksi): `cd backend-rs && python tests/gen_py_fixtures.py && cargo test` (uji kompatibilitas token/CSRF/role/guard + format JSON NUMERIC/tanggal). Paritas jawaban terhadap Flask yang sedang jalan: `python tests/paritas.py` (baca) dan `python tests/paritas_tulis.py` (tulis, hanya DB uji :55433 — Flask & Rust dijalankan dengan `DATABASE_URL` dari `backend/.env.uji`); Flask :5000, Rust :5001; wajib lulus sebelum endpoint dialihkan ke Rust. Tulis di Rust wajib: `butuh_izin` bila Flask pakai `permission_required`, koneksi dari `db::koneksi_tulis`/`db::transaksi` (mengisi `sipuhh.user_id` untuk trigger audit), nilai ke SQL lewat `py::sql` + cast di SQL. Jalankan biner Rust dengan cwd `backend/` supaya `.env` terbaca. Dev UI lewat Rust: `VITE_API_TARGET=http://localhost:5001`.
 
 ### DB uji lokal (Podman)
 

@@ -3,7 +3,7 @@
 //!
 //! Aturan Flask (DefaultJSONProvider) yang ditiru:
 //! - `NUMERIC` → string (`Decimal` dikirim sebagai `str`, skala dipertahankan: `"12.30"`).
-//! - `DATE`/`TIMESTAMP`/`TIMESTAMPTZ` → `http_date`: `"Thu, 30 Oct 2026 00:00:00 GMT"`
+//! - `DATE`/`TIMESTAMP`/`TIMESTAMPTZ` → `http_date`: `"Fri, 30 Oct 2026 00:00:00 GMT"`
 //!   (TIMESTAMPTZ diubah ke UTC dulu, mikrodetik dibuang).
 //! - `JSON`/`JSONB` → objek; enum & tipe teks lain → string; `NULL` → `null`.
 
@@ -14,7 +14,8 @@ use serde_json::{Map, Value};
 use sqlx::{
     postgres::{PgArguments, PgRow},
     query::Query,
-    Column, PgPool, Postgres, Row, TypeInfo, ValueRef,
+    pool::PoolConnection,
+    Column, PgConnection, PgPool, Postgres, Row, Transaction, TypeInfo, ValueRef,
 };
 
 pub type Baris = Map<String, Value>;
@@ -156,6 +157,68 @@ pub async fn semua(pool: &PgPool, q: Query<'_, Postgres, PgArguments>) -> Result
 /// Daftar baris sebagai JSON array.
 pub async fn daftar(pool: &PgPool, q: Query<'_, Postgres, PgArguments>) -> Result<Value, ApiError> {
     Ok(Value::Array(semua(pool, q).await?.into_iter().map(Value::Object).collect()))
+}
+
+// ── Tulis ─────────────────────────────────────────────────────────────────
+
+/// SQL berparameter teks: `p.ikat(v)` menambah nilai dan mengembalikan `$n`.
+/// Semua parameter bertipe teks; SQL meng-cast sendiri (`$1::numeric`) seperti literal psycopg2.
+#[derive(Default)]
+pub struct Param(pub Vec<Option<String>>);
+
+impl Param {
+    pub fn ikat(&mut self, v: Option<String>) -> String {
+        self.0.push(v);
+        format!("${}", self.0.len())
+    }
+    pub fn ikat_str(&mut self, v: &str) -> String {
+        self.ikat(Some(v.to_string()))
+    }
+    pub fn kueri<'a>(&'a self, sql: &'a str) -> Query<'a, Postgres, PgArguments> {
+        let mut q = sqlx::query(sql);
+        for v in &self.0 {
+            q = q.bind(v.as_deref());
+        }
+        q
+    }
+}
+
+/// Koneksi untuk menulis: `sipuhh.user_id` diset dulu (dibaca trigger audit migrasi 0046),
+/// sama dengan `_tandai_pengguna` di `database.py`. Tiap perintah berikutnya autocommit.
+pub async fn koneksi_tulis(pool: &PgPool, uid: &str) -> Result<PoolConnection<Postgres>, ApiError> {
+    let mut c = pool.acquire().await.map_err(galat_db)?;
+    sqlx::query("SELECT set_config('sipuhh.user_id', $1, false)")
+        .bind(uid)
+        .execute(&mut *c)
+        .await
+        .map_err(galat_db)?;
+    Ok(c)
+}
+
+/// Padanan `transaction()`; `sipuhh.user_id` berlaku sampai transaksi selesai.
+pub async fn transaksi(pool: &PgPool, uid: &str) -> Result<Transaction<'static, Postgres>, ApiError> {
+    let mut tx = pool.begin().await.map_err(galat_db)?;
+    sqlx::query("SELECT set_config('sipuhh.user_id', $1, true)")
+        .bind(uid)
+        .execute(&mut *tx)
+        .await
+        .map_err(galat_db)?;
+    Ok(tx)
+}
+
+/// `query(..., one=True)`.
+pub async fn satu(c: &mut PgConnection, q: Query<'_, Postgres, PgArguments>) -> Result<Option<Baris>, ApiError> {
+    Ok(q.fetch_optional(c).await.map_err(galat_db)?.as_ref().map(baris_ke_json))
+}
+
+/// `query(...)` pada koneksi yang sama.
+pub async fn semua_di(c: &mut PgConnection, q: Query<'_, Postgres, PgArguments>) -> Result<Vec<Baris>, ApiError> {
+    Ok(q.fetch_all(c).await.map_err(galat_db)?.iter().map(baris_ke_json).collect())
+}
+
+/// `execute(...)` → rowcount.
+pub async fn jalankan(c: &mut PgConnection, q: Query<'_, Postgres, PgArguments>) -> Result<u64, ApiError> {
+    Ok(q.execute(c).await.map_err(galat_db)?.rows_affected())
 }
 
 #[cfg(test)]
