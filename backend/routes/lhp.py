@@ -598,6 +598,9 @@ def generate_dari_lhc():
     with transaction() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
+        # Kunci advisory per prefix: FOR UPDATE di bawah tidak mengunci apa pun bila belum
+        # ada baris berprefix itu, sehingga dua request bersamaan mengambil nomor yang sama.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (prefix,))
         # Lock baris terakhir dengan prefix ini agar nomor urut diambil serial
         cur.execute(
             "SELECT id_kayu FROM t_lhp_batang WHERE id_kayu LIKE %s "
@@ -2144,6 +2147,9 @@ def generate_dari_pengukuran():
     with transaction() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
+        # Kunci advisory per prefix: FOR UPDATE di bawah tidak mengunci apa pun bila belum
+        # ada baris berprefix itu, sehingga dua request bersamaan mengambil nomor yang sama.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (prefix,))
         cur.execute(
             "SELECT id_kayu FROM t_lhp_batang WHERE id_kayu LIKE %s "
             "ORDER BY id_kayu DESC LIMIT 1 FOR UPDATE",
