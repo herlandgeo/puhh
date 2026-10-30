@@ -21,6 +21,13 @@ use std::net::SocketAddr;
 #[derive(Clone, Copy)]
 pub struct Diteruskan;
 
+/// Kunci yang DITAMBAHKAN handler ke badan JSON permintaan. Di Flask ringkasan aktivitas dibuat
+/// sesudah view berjalan dan membaca objek `request.get_json()` yang sama (sudah dimutasi view),
+/// sehingga kunci hasil hitungan (mis. `volume_m3`, `vol_gr` pada PUT LHP) ikut tercatat.
+/// Handler Rust menyertakannya lewat `res.extensions_mut().insert(KolomTambahan(..))`.
+#[derive(Clone, Default)]
+pub struct KolomTambahan(pub Vec<String>);
+
 const LEWATI: [&str; 11] = [
     "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/quick-login", "/api/auth/ping",
     "/api/preview", "/api/qr/generate-batch", "/api/pengukuran/cari-bulk",
@@ -138,6 +145,12 @@ pub async fn catat_aktivitas(State(s): State<AppState>, req: Request, next: Next
     let ip = ip_klien(&parts.headers, parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0));
 
     let res = next.run(Request::from_parts(parts, body)).await;
+    let mut data = data;
+    if let (Some(Value::Object(o)), Some(KolomTambahan(k))) = (data.as_mut(), res.extensions().get::<KolomTambahan>().cloned()) {
+        for kunci in k {
+            o.entry(kunci).or_insert(Value::Null);
+        }
+    }
     let status = res.status().as_u16();
     if res.extensions().get::<Diteruskan>().is_some() || status >= 400 {
         return res;

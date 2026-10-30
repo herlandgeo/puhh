@@ -14,6 +14,7 @@ pub mod guard;
 pub mod izin;
 pub mod jwt;
 pub mod lhc;
+pub mod lhp;
 pub mod master;
 pub mod master_tulis;
 pub mod proxy;

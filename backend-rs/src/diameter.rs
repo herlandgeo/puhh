@@ -1,6 +1,9 @@
 //! Padanan `utils/diameter.py` (sumber tunggal kelas diameter & sortimen).
 //! Kelas/sortimen selalu diturunkan dari diameter aktual, bukan kolom tersimpan yang bisa basi.
 
+/// `KELAS_ORDER` (urutan baku kelas diameter).
+pub const KELAS_ORDER: [&str; 6] = ["10-19 cm", "20-29 cm", "30-39 cm", "40-49 cm", "50-59 cm", "60 cm Up"];
+
 /// `sql_kelas_expr(col)`: kelas diameter dari kolom numerik.
 pub fn sql_kelas_expr(col: &str) -> String {
     format!(

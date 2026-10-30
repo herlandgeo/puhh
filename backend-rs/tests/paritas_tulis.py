@@ -384,6 +384,67 @@ def skenario_bucking(x):
     ]
 
 
+def skenario_lhp(x):
+    """LHP: tambah (validasi, volume otomatis), ubah (hitung ulang volume/vol_gr, TERJUAL), void
+    (mengembalikan status pengukuran LHC), batch campuran. Tanpa memicu galat DB di batch
+    (Flask memuat potongan SQL dalam str(e), tidak bisa disamakan)."""
+    a, b, t, v = f"UJLH{x}1", f"UJLH{x}2", f"UJLH{x}3", f"UJLH{x}4"
+    cur = db().cursor()
+    pid = KEADAAN_ASLI["pengukuran"][0]
+    # batang uji siap pakai: TERJUAL (b) dan satu dari pengukuran LHC (v)
+    cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3, status_baris)
+                   VALUES (%s, %s, 'Meranti Merah', 'Meranti', 5, 30, 2.5, 'TERJUAL'::status_batang)""", (b, "BC" + b))
+    cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3, sumber_pengukuran_id)
+                   VALUES (%s, %s, 'Meranti Merah', 'Meranti', 5, 30, 2.5, %s)""", (v, "BC" + v, pid))
+    item = lambda i, **k: {"id_kayu": i, "jenis": "Medang", "kelompok_jenis": "RC", "panjang_m": 4, "diameter_rata_cm": 25, **k}
+    return [
+        ("lhp tanpa field", "POST", "/api/lhp", {}, OPERATOR),
+        ("lhp kelompok salah", "POST", "/api/lhp", item(a, kelompok_jenis="KI"), OPERATOR),
+        ("lhp kelompok daftar", "POST", "/api/lhp", item(a, kelompok_jenis=["x"]), OPERATOR),
+        ("lhp angka salah", "POST", "/api/lhp", item(a, panjang_m=-1, volume_m3="abc", diameter_ujung_cm=[1]), OPERATOR),
+        ("lhp id bukan teks", "POST", "/api/lhp", item(5), OPERATOR),
+        ("lhp oleh viewer", "POST", "/api/lhp", item(a), VIEWER),
+        ("lhp oleh admin", "POST", "/api/lhp", item(a), ADMIN),
+        ("lhp baru", "POST", "/api/lhp",
+         {"id_kayu": f"  {a.lower()} ", "id_barcode": "BC" + a, "jenis": "Meranti Merah", "kelompok_jenis": "Meranti",
+          "panjang_m": 5.5, "diameter_rata_cm": 32, "diameter_pangkal_cm": 34, "pct_gr": 10, "gr": 2, "kode_blok": "UJI-BLOK",
+          "petak": "P1", "no_pohon": 7, "no_urut": "3", "tahun_produksi": 2025, "keterangan": "uji"}, OPERATOR),
+        ("lhp ganda", "POST", "/api/lhp", item(a.lower()), OPERATOR),
+        ("lhp volume sendiri", "POST", "/api/lhp", item(t, volume_m3="1.5", sortimen=None, tahun_produksi=None, pct_gr=33.3), OPERATOR),
+        ("lhp daftar uji", "GET", f"/api/lhp?q=UJLH{x}&status=semua", None, VIEWER),
+        ("lhp detail", "GET", f"/api/lhp/{a.lower()}", None, VIEWER),
+        ("lhp ubah ukuran", "PUT", f"/api/lhp/{a.lower()}", {"diameter_rata_cm": 40}, OPERATOR),
+        ("lhp ubah petak dan gr", "PUT", f"/api/lhp/{a}", {"petak": "P9", "pct_gr": 20, "kontraktor": "K"}, OPERATOR),
+        ("lhp ubah null", "PUT", f"/api/lhp/{a}", {"keterangan": None}, OPERATOR),
+        ("lhp ubah kosong", "PUT", f"/api/lhp/{a}", {"x": 1}, OPERATOR),
+        ("lhp ubah volume salah", "PUT", f"/api/lhp/{a}", {"volume_m3": "x"}, OPERATOR),
+        ("lhp ubah jenis null", "PUT", f"/api/lhp/{a}", {"jenis": None}, OPERATOR),
+        ("lhp ubah pct null", "PUT", f"/api/lhp/{a}", {"pct_gr": None}, OPERATOR),
+        ("lhp ubah tak ada", "PUT", "/api/lhp/TIDAK-ADA", {"petak": "x"}, OPERATOR),
+        ("lhp ubah oleh viewer", "PUT", f"/api/lhp/{a}", {"petak": "x"}, VIEWER),
+        ("lhp ubah oleh admin", "PUT", f"/api/lhp/{a}", {"petak": "x"}, ADMIN),
+        ("lhp ubah terjual oleh operator", "PUT", f"/api/lhp/{b}", {"petak": "T"}, OPERATOR),
+        ("lhp ubah terjual oleh superadmin", "PUT", f"/api/lhp/{b}", {"petak": "T", "panjang_m": 6}, SUPER),
+        ("lhp void terjual", "DELETE", f"/api/lhp/{b}", {"alasan": "x"}, OPERATOR),
+        ("lhp void tak ada", "DELETE", "/api/lhp/TIDAK-ADA", None, OPERATOR),
+        ("lhp void oleh viewer", "DELETE", f"/api/lhp/{a}", None, VIEWER),
+        ("lhp void alasan null", "DELETE", f"/api/lhp/{t}", {"alasan": None}, OPERATOR),
+        ("lhp void dari pengukuran", "DELETE", f"/api/lhp/{v}", {"alasan": 5}, OPERATOR),
+        ("lhp void", "DELETE", f"/api/lhp/{a}", {"alasan": "salah input"}, OPERATOR),
+        ("lhp void tanpa badan", "DELETE", f"/api/lhp/{a}", None, SUPER),
+        ("lhp batch kosong", "POST", "/api/lhp/batch", {}, OPERATOR),
+        ("lhp batch bukan daftar", "POST", "/api/lhp/batch", {"data": "x"}, OPERATOR),
+        ("lhp batch terlalu banyak", "POST", "/api/lhp/batch", {"data": [{}] * 1001}, OPERATOR),
+        ("lhp batch bukan dict", "POST", "/api/lhp/batch", {"data": [5]}, OPERATOR),
+        ("lhp batch oleh viewer", "POST", "/api/lhp/batch", {"data": [item(f"UJLH{x}5")]}, VIEWER),
+        ("lhp batch campuran", "POST", "/api/lhp/batch",
+         {"data": [item(f"UJLH{x}5"), item(f"UJLH{x}6", kelompok_jenis="KI"), item(a.lower()), item(f"ujlh{x}7", tahun_produksi="2024", no_pohon=3),
+                   {"id_kayu": f"UJLH{x}8"}]}, OPERATOR),
+        ("lhp batch semua gagal", "POST", "/api/lhp/batch", {"data": [item(a)]}, OPERATOR),
+        ("lhp daftar akhir", "GET", f"/api/lhp?q=UJLH{x}&status=semua&sort=id_kayu&dir=desc", None, VIEWER),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -412,7 +473,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -444,6 +505,8 @@ def baris_akhir(c, x, ids):
         ("t_stapel_meter_lhp", "SELECT * FROM t_stapel_meter_lhp WHERE no_lhp=%s", f"UJI-LHP-{x}"),
         ("t_penjualan_stapel", "SELECT * FROM t_penjualan_stapel WHERE no_skshhk=%s", f"UJI-SK-{x}"),
         ("t_bucking", "SELECT * FROM t_bucking WHERE id_batang_induk LIKE %s ORDER BY id_potongan", f"UJBK{x}%"),
+        ("t_lhp_batang_lhp", "SELECT * FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJLH{x}%"),
+        ("t_lhc_pengukuran_uji", "SELECT id, status_lhp::text AS status_lhp, id_lhp_kayu, tgl_lhp FROM t_lhc_pengukuran WHERE id=%s", KEADAAN_ASLI["pengukuran"][0]),
         ("t_lhp_batang_uji", "SELECT id_kayu, id_barcode, status_baris::text AS status_baris, volume_m3 FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJBK{x}%"),
     ]:
         cur.execute(sql, (arg,))
@@ -488,7 +551,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJBK{x}", "UJBKX")
+        t = t.replace(f"UJBK{x}", "UJBKX").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -519,6 +582,9 @@ def simpan_asli(c):
     KEADAAN_ASLI["izin"] = cur.fetchone()
     cur.execute("SELECT key, value FROM t_app_config")
     KEADAAN_ASLI["config"] = cur.fetchall()
+    # baris pengukuran LHC yang status LHP-nya akan diubah oleh "void dari pengukuran"
+    cur.execute("SELECT id, status_lhp::text, id_lhp_kayu, tgl_lhp FROM t_lhc_pengukuran WHERE status_lhp='SUDAH_LHP' ORDER BY id LIMIT 1")
+    KEADAAN_ASLI["pengukuran"] = cur.fetchone()
 
 
 def kembalikan_asli(c):
@@ -526,6 +592,8 @@ def kembalikan_asli(c):
     cur = c.cursor()
     cur.execute("UPDATE m_role_permission SET viewer=%s, operator=%s, admin_role=%s, superadmin=%s "
                 "WHERE feature_key='lihat_users'", KEADAAN_ASLI["izin"])
+    pid, st, kayu, tgl = KEADAAN_ASLI["pengukuran"]
+    cur.execute("UPDATE t_lhc_pengukuran SET status_lhp=%s, id_lhp_kayu=%s, tgl_lhp=%s WHERE id=%s", (st, kayu, tgl, pid))
     cur.execute("DELETE FROM t_app_config")
     for k, v in KEADAAN_ASLI["config"]:
         cur.execute("INSERT INTO t_app_config (key, value) VALUES (%s, %s)", (k, v))
@@ -537,6 +605,8 @@ def bersihkan(c):
         r"DELETE FROM audit_log WHERE user_id IN (SELECT id FROM m_user WHERE username LIKE 'uji\_user\__')",
         r"DELETE FROM m_user WHERE username LIKE 'uji\_user\__'",
         "DELETE FROM t_lhc WHERE kode_blok IN ('UJI-LHC-F','UJI-LHC-R')",
+        "UPDATE t_lhc_pengukuran SET id_lhp_kayu=NULL WHERE id_lhp_kayu LIKE 'UJLH%'",
+        "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJLHF%' OR id_kayu LIKE 'UJLHR%'",
         "DELETE FROM t_bucking WHERE id_batang_induk IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",
         "DELETE FROM t_lhp_batang WHERE id_kayu IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",
         "DELETE FROM t_stapel_meter WHERE jenis IN ('UJI-STP-F','UJI-STP-R')",

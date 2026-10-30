@@ -48,6 +48,9 @@ Write-Host "Memulihkan $db dari $(Split-Path $Backup -Leaf) ..."
 # Database dibuat ulang dari nol (aman: hanya sipuhh_uji milik role ini).
 Psql postgres "DROP DATABASE IF EXISTS $db WITH (FORCE)" | Out-Null
 Psql postgres "CREATE DATABASE $db OWNER $pguser" | Out-Null
+# Zona waktu UTC seperti produksi (Supabase) dan sqlx (selalu UTC). Tanpa ini PostgreSQL Windows memakai
+# zona OS (mis. Asia/Kuala_Lumpur) dan CURRENT_DATE / ::date / TO_CHAR berbeda antara Flask dan Rust.
+Psql postgres "ALTER DATABASE $db SET timezone TO 'UTC'" | Out-Null
 
 # Role Supabase yang dirujuk dump (tidak ada di postgres biasa). Role bersifat global di klaster,
 # NOLOGIN tanpa hak apa pun -> tidak memengaruhi database lain.

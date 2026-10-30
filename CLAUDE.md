@@ -348,6 +348,7 @@ Database `sipuhh_uji` (milik role `sipuhh_uji`) di layanan Windows `postgresql-x
 
 - **Buat sekali** (perlu kata sandi superuser `postgres`): perintah di komentar `scripts/buat_db_uji.sql` (kata sandi role dibaca dari `.env.uji`).
 - **Isi/isi ulang**: `.\scripts\restore_db_uji.ps1 [-Backup <file.sql.gz>]` — membuat ulang database dari nol, membuat role Supabase `NOLOGIN` yang dirujuk dump, memulihkan, lalu migrasi. Menolak jalan bila URL bukan database lokal bernama `sipuhh_uji`. Galat `pg_stat_statements`, event trigger, `log_min_messages`, `vault`, dan `backslash commands are restricted` wajar (komponen khusus Supabase); periksa hasilnya: 60 tabel public, 42 trigger audit, 39 FK, 182 indeks.
+- **Zona waktu DB uji = UTC** (`ALTER DATABASE sipuhh_uji SET timezone TO 'UTC'`, sudah di `restore_db_uji.ps1`), sama dengan produksi dan dengan sqlx (selalu UTC). PostgreSQL Windows memakai zona OS (Asia/Kuala_Lumpur) bila tidak diset, sehingga `CURRENT_DATE`/`::date`/`TO_CHAR` berbeda antara Flask dan Rust. Setelah mengubahnya, **mulai ulang Flask** (pool koneksi lama masih membawa zona lama); `Get-Process python` di folder proyek bisa menyisakan proses reloader yatim — hentikan semuanya.
 - Port 5433 = PostgreSQL 18; **jangan** pakai 55433 — jatuh di rentang port yang dicadangkan Windows (`netsh int ipv4 show excludedportrange protocol=tcp`), rentangnya bergeser antar reboot.
 - Alembic ke DB uji: set `DATABASE_URL` ke URL uji di environment lebih dulu (`load_dotenv` tidak menimpa env yang sudah ada).
 
