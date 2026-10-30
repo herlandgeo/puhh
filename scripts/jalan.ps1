@@ -1,0 +1,53 @@
+# Jalankan satu layanan dev LANGSUNG di Windows (tanpa container), dipanggil oleh task VS Code
+# (.vscode/tasks.json) atau manual:
+#
+#   .\scripts\jalan.ps1 flask   # Flask :5000 (venv backend, --debug, muat ulang otomatis)
+#   .\scripts\jalan.ps1 rust    # Rust  :5001 (pintu depan; yang belum diporting -> Flask :5000)
+#   .\scripts\jalan.ps1 vite    # Vite  :5173 (HMR; /api -> Rust :5001)
+#
+# DB BAWAAN = DB UJI (TEST_DATABASE_URL di backend/.env.uji, hanya 127.0.0.1/localhost).
+# Produksi (Supabase, DATABASE_URL di backend/.env) HANYA bila sengaja:  $env:SIPUHH_PROD = "1"
+# Alasan: uji tulis pernah mendarat di produksi; pool Supabase hanya 15 koneksi.
+param([Parameter(Mandatory)][ValidateSet('flask', 'rust', 'vite')][string]$Layanan)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+
+function Url-Uji {
+    $f = Join-Path $root 'backend\.env.uji'
+    if (-not (Test-Path $f)) { throw "backend\.env.uji tidak ada (butuh TEST_DATABASE_URL)." }
+    $baris = Get-Content $f | Where-Object { $_ -match '^TEST_DATABASE_URL=' } | Select-Object -First 1
+    if (-not $baris) { throw 'TEST_DATABASE_URL tidak ada di backend\.env.uji.' }
+    $url = $baris.Substring($baris.IndexOf('=') + 1).Trim()
+    $uri = [Uri]$url
+    if ($uri.Host -notin '127.0.0.1', 'localhost') { throw "DB uji harus lokal, bukan $($uri.Host)." }
+    $url
+}
+
+if ($env:SIPUHH_PROD -eq '1') {
+    Write-Warning 'MODE PRODUKSI: terhubung ke Supabase produksi. Tulis = data asli.'
+} elseif ($Layanan -ne 'vite') {
+    $env:DATABASE_URL = Url-Uji           # menimpa DATABASE_URL di .env (load_dotenv tidak menimpa env)
+    Write-Host ("DB: " + ([Uri]$env:DATABASE_URL).Authority + ([Uri]$env:DATABASE_URL).AbsolutePath)
+}
+$env:JWT_COOKIE_SECURE = 'false'
+
+switch ($Layanan) {
+    'flask' {
+        Set-Location (Join-Path $root 'backend')
+        # bukan run_server.py: ia membunuh proses apa pun yang memakai port 5000
+        & .\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 5000 --debug
+    }
+    'rust' {
+        Set-Location (Join-Path $root 'backend')     # cwd backend/ supaya .env terbaca
+        $env:FLASK_URL = 'http://127.0.0.1:5000'
+        $env:RS_PORT = '5001'
+        & cargo run --manifest-path ..\backend-rs\Cargo.toml
+    }
+    'vite' {
+        Set-Location (Join-Path $root 'frontend')
+        $env:VITE_API_TARGET = if ($env:SIPUHH_API) { $env:SIPUHH_API } else { 'http://127.0.0.1:5001' }
+        # node langsung: '&' pada nama folder merusak shim .bin npm di Windows
+        & node node_modules\vite\bin\vite.js --host localhost --port 5173 --strictPort
+    }
+}

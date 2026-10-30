@@ -1,0 +1,38 @@
+{
+    // Jalankan: Ctrl+Shift+P -> "Tasks: Run Task" -> "Dev: semua" (atau satu per satu).
+    // Server berjalan langsung di Windows; DB bawaan = DB UJI (lihat scripts/jalan.ps1).
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Dev: Flask :5000",
+            "type": "shell",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/jalan.ps1 flask",
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": { "group": "dev", "panel": "dedicated", "reveal": "always" }
+        },
+        {
+            "label": "Dev: Rust :5001",
+            "type": "shell",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/jalan.ps1 rust",
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": { "group": "dev", "panel": "dedicated", "reveal": "always" }
+        },
+        {
+            "label": "Dev: Vite :5173",
+            "type": "shell",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/jalan.ps1 vite",
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": { "group": "dev", "panel": "dedicated", "reveal": "always" }
+        },
+        {
+            "label": "Dev: semua",
+            "dependsOn": ["Dev: Flask :5000", "Dev: Rust :5001", "Dev: Vite :5173"],
+            "dependsOrder": "parallel",
+            "problemMatcher": [],
+            "group": { "kind": "build", "isDefault": true }
+        }
+    ]
+}

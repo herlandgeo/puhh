@@ -93,6 +93,27 @@ DIPORTING = [
     "/api/lhc/rekap?blok=THPB-KUKAR-RKT%202025",
     "/api/lhc/rekap?blok=TIDAK-ADA",
     "/api/lhc/blok-list",
+    "/api/stapel-meter",
+    "/api/stapel-meter?page=2&per_page=10",
+    "/api/stapel-meter?per_page=3&page=0",
+    "/api/stapel-meter?per_page=500",
+    "/api/stapel-meter?q=meranti",
+    "/api/stapel-meter?q=%25_%25",
+    "/api/stapel-meter?kelompok=RC",
+    "/api/stapel-meter?kelompok=Meranti&bulan=2026-03",
+    "/api/stapel-meter?bulan=2099-01",
+    "/api/stapel-meter/rekap",
+    "/api/stapel-meter/stok-petak",
+    "/api/stapel-meter/lhp",
+    "/api/stapel-meter/lhp?page=2&per_page=10",
+    "/api/stapel-meter/lhp?q=lhp",
+    "/api/stapel-meter/lhp?bulan=2026-03",
+    "/api/stapel-meter/lhp/summary",
+    "/api/stapel-meter/penjualan",
+    "/api/stapel-meter/penjualan?page=2&per_page=10",
+    "/api/stapel-meter/penjualan?q=po",
+    "/api/stapel-meter/penjualan?bulan=2026-03",
+    "/api/stapel-meter/penjualan/summary",
 ]
 # Butuh izin lihat_audit -> diuji dengan akun superadmin.
 DIPORTING_SUPER = [
@@ -116,7 +137,7 @@ DIPORTING_SUPER = [
     "/api/admin/config/github",
 ]
 # Harus diteruskan Rust ke Flask apa adanya.
-DITERUSKAN = ["/api/version", "/api/lhc/template", "/api/master/tarif-psdh/template", "/api/audit/export",
+DITERUSKAN = ["/api/version", "/api/lhc/template", "/api/stapel-meter/template", "/api/master/tarif-psdh/template", "/api/audit/export",
               "/api/dashboard/trend-jual-mingguan/download?tahun=2026"]
 
 

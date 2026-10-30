@@ -8,7 +8,7 @@ use crate::auth::AppState;
 use crate::db::{self, Param};
 use crate::diameter::{sql_kelas_expr, sql_sortimen_expr};
 use crate::guard::{ApiError, AuthUser};
-use crate::py::{benar, int_py, sql, Badan};
+use crate::py::{arg, arg_int, benar, sql, Badan};
 use crate::urutan::sql_urut_blok;
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
@@ -31,22 +31,6 @@ pub fn router() -> Router<AppState> {
 
 type Hasil = Result<Response, ApiError>;
 type Q = Query<HashMap<String, String>>;
-
-fn galat_server() -> ApiError {
-    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada server")
-}
-
-/// `int(request.args.get(k, bawaan))` — teks bukan bilangan bulat → ValueError (500).
-fn arg_int(a: &HashMap<String, String>, k: &str, bawaan: i64) -> Result<i64, ApiError> {
-    match a.get(k) {
-        None => Ok(bawaan),
-        Some(s) => int_py(Some(&json!(s))).ok_or_else(galat_server),
-    }
-}
-
-fn arg<'a>(a: &'a HashMap<String, String>, k: &str) -> &'a str {
-    a.get(k).map(String::as_str).unwrap_or("")
-}
 
 // ── daftar ─────────────────────────────────────────────────
 

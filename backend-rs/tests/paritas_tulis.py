@@ -7,7 +7,7 @@ lewat Rust dengan akhiran R. Dibandingkan (setelah akhiran & id dinormalkan):
   3. jejak audit_log: baris 'api' (catat_aktivitas) dan baris trigger (user_id dari sipuhh.user_id).
 
 Prasyarat: Flask (:5000) dan Rust (:5001) jalan dengan DATABASE_URL = TEST_DATABASE_URL
-(backend/.env.uji). Skrip menolak jalan bila URL bukan 127.0.0.1:55433.
+(backend/.env.uji). Skrip menolak jalan bila URL bukan database lokal bernama sipuhh_uji.
 
     python tests/paritas_tulis.py
 """
@@ -28,8 +28,9 @@ from paritas import FLASK, RUST, beda, minta_json  # noqa: E402
 ENV_UJI = pathlib.Path(__file__).resolve().parents[2] / "backend" / ".env.uji"
 URL = next(l.split("=", 1)[1].strip() for l in open(ENV_UJI) if l.startswith("TEST_DATABASE_URL="))
 u = urlparse(URL)
-if (u.hostname, u.port) != ("127.0.0.1", 55433):
-    sys.exit(f"Menolak: DB uji harus 127.0.0.1:55433, bukan {u.hostname}:{u.port}")
+# Port bebas (PostgreSQL 18 Windows = 5433); yang menentukan: host lokal + database bernama sipuhh_uji.
+if u.hostname not in ("127.0.0.1", "localhost") or u.path.lstrip("/") != "sipuhh_uji":
+    sys.exit(f"Menolak: DB uji harus lokal dan bernama sipuhh_uji, bukan {u.hostname}:{u.port}{u.path}")
 
 # tiga blok nyata dari master untuk rincian PO
 BLOK_UJI = ("THPB-KUKAR-RKT-CO 2024", "THPB-KUKAR-RKT 2024", "THPB-KUKAR-RKT 2025")
@@ -269,6 +270,63 @@ def skenario_lhc(x):
     ]
 
 
+def skenario_stapel(x):
+    """Pengukuran / LHP / penjualan stapel: validasi, hitung volume (round 2 desimal), 404, hak akses."""
+    jn, lhp, sk = f"UJI-STP-{x}", f"UJI-LHP-{x}", f"UJI-SK-{x}"
+    sm, lh, pj = "/api/stapel-meter/{id_sm}", "/api/stapel-meter/lhp/{id_lhps}", "/api/stapel-meter/penjualan/{id_jual}"
+    return [
+        ("stapel baru", "POST", "/api/stapel-meter",
+         {"jenis": f"  {jn} ", "kelompok_jenis": "RC", "tanggal": "2026-03-04", "panjang": "2,5".replace(",", "."),
+          "lebar": 1.333, "tinggi": "1.17", "konversi": 0.63, "keterangan": "uji"}, OPERATOR),
+        ("stapel baru bawaan konversi", "POST", "/api/stapel-meter",
+         {"jenis": jn, "tanggal": "2026-03-05", "panjang": 3, "lebar": 2.675, "tinggi": 1}, OPERATOR),
+        ("stapel baru kosong", "POST", "/api/stapel-meter", {}, OPERATOR),
+        ("stapel kelompok salah", "POST", "/api/stapel-meter",
+         {"jenis": jn, "kelompok_jenis": "KI", "tanggal": "2026-03-04", "panjang": 1, "lebar": 1, "tinggi": 1}, OPERATOR),
+        ("stapel ukuran salah", "POST", "/api/stapel-meter",
+         {"jenis": jn, "tanggal": "2026-03-04", "panjang": "abc", "lebar": -1, "tinggi": 0}, OPERATOR),
+        ("stapel konversi bukan angka", "POST", "/api/stapel-meter",
+         {"jenis": jn, "tanggal": "2026-03-04", "panjang": 1, "lebar": 1, "tinggi": 1, "konversi": "x"}, OPERATOR),
+        ("stapel oleh viewer", "POST", "/api/stapel-meter", {"jenis": jn}, VIEWER),
+        ("stapel oleh admin", "POST", "/api/stapel-meter",
+         {"jenis": jn, "tanggal": "2026-03-06", "panjang": 1, "lebar": 1, "tinggi": 1}, ADMIN),
+        ("stapel daftar uji", "GET", f"/api/stapel-meter?q={jn}", None, VIEWER),
+        ("stapel ubah", "PUT", sm, {"panjang": 4, "tinggi": "0.5", "konversi": 0.7, "kelompok_jenis": "Meranti",
+                                    "keterangan": "ubah"}, OPERATOR),
+        ("stapel ubah kosongkan kelompok", "PUT", sm, {"kelompok_jenis": ""}, OPERATOR),
+        ("stapel ubah kelompok salah", "PUT", sm, {"kelompok_jenis": "KI"}, OPERATOR),
+        ("stapel ubah ukuran salah", "PUT", sm, {"lebar": "x"}, OPERATOR),
+        ("stapel ubah konversi salah", "PUT", sm, {"konversi": "x"}, OPERATOR),
+        ("stapel ubah tak ada", "PUT", "/api/stapel-meter/999999999", {"panjang": 1}, OPERATOR),
+        ("stapel ubah oleh viewer", "PUT", sm, {"panjang": 1}, VIEWER),
+        ("stapel hapus", "DELETE", sm, None, OPERATOR),
+        ("stapel hapus lagi", "DELETE", sm, None, OPERATOR),
+
+        ("lhp stapel baru", "POST", "/api/stapel-meter/lhp",
+         {"no_lhp": f" {lhp} ", "tanggal": "2026-03-04", "tumpukkan": "T1", "lokasi_petak": "P1", "total_volume": "12.345"}, OPERATOR),
+        ("lhp stapel tanpa nomor", "POST", "/api/stapel-meter/lhp", {"tanggal": "2026-03-04", "total_volume": 0}, OPERATOR),
+        ("lhp stapel volume salah", "POST", "/api/stapel-meter/lhp", {"no_lhp": lhp, "tanggal": "2026-03-04", "total_volume": "x"}, OPERATOR),
+        ("lhp stapel ubah", "PUT", lh, {"total_volume": 20, "lokasi_petak": "P2", "keterangan": ""}, OPERATOR),
+        ("lhp stapel ubah volume salah", "PUT", lh, {"total_volume": "x"}, OPERATOR),
+        ("lhp stapel ubah tak ada", "PUT", "/api/stapel-meter/lhp/999999999", {"total_volume": 1}, OPERATOR),
+        ("lhp stapel hapus", "DELETE", lh, None, OPERATOR),
+        ("lhp stapel hapus lagi", "DELETE", lh, None, OPERATOR),
+
+        ("jual stapel baru", "POST", "/api/stapel-meter/penjualan",
+         {"no_skshhk": sk, "no_dkb": "D1", "no_po": "PO1", "tanggal": "2026-03-07", "tujuan": "Uji", "alamat": "A",
+          "lokasi_bongkar": "L", "jenis": jn, "volume": "7.5", "id_customer": "1", "id_stapel_meter": "abc"}, OPERATOR),
+        ("jual stapel tanpa field", "POST", "/api/stapel-meter/penjualan", {}, OPERATOR),
+        ("jual stapel volume salah", "POST", "/api/stapel-meter/penjualan",
+         {"no_skshhk": sk, "tanggal": "2026-03-07", "jenis": jn, "volume": "x"}, OPERATOR),
+        ("jual stapel ubah", "PUT", pj, {"volume": 9, "tujuan": "Uji 2", "id_customer": 0, "keterangan": "k"}, OPERATOR),
+        ("jual stapel ubah volume salah", "PUT", pj, {"volume": "x"}, OPERATOR),
+        ("jual stapel ubah tak ada", "PUT", "/api/stapel-meter/penjualan/999999999", {"volume": 1}, OPERATOR),
+        ("jual stapel daftar uji", "GET", f"/api/stapel-meter/penjualan?q={sk}", None, VIEWER),
+        ("jual stapel hapus", "DELETE", pj, None, OPERATOR),
+        ("jual stapel hapus lagi", "DELETE", pj, None, OPERATOR),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -279,6 +337,9 @@ TANGKAP = {
     "perpanjangan baru": ("id_pp", lambda d: (d.get("data") or {}).get("id")),
     "lokasi baru": ("id_lok", lambda d: (d.get("data") or {}).get("id")),
     "user baru": ("id_user", lambda d: (d.get("user") or {}).get("id")),
+    "stapel baru": ("id_sm", lambda d: d.get("id")),
+    "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
+    "jual stapel baru": ("id_jual", lambda d: d.get("id")),
 }
 
 
@@ -291,7 +352,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -318,6 +379,9 @@ def baris_akhir(c, x, ids):
         ("m_role_permission", "SELECT * FROM m_role_permission WHERE feature_key=%s", "lihat_users"),
         ("t_app_config", "SELECT * FROM t_app_config WHERE key LIKE %s ORDER BY key", "%"),
         ("t_lhc", "SELECT * FROM t_lhc WHERE kode_blok=%s ORDER BY id_barcode", f"UJI-LHC-{x}"),
+        ("t_stapel_meter", "SELECT * FROM t_stapel_meter WHERE jenis=%s ORDER BY tanggal, panjang", f"UJI-STP-{x}"),
+        ("t_stapel_meter_lhp", "SELECT * FROM t_stapel_meter_lhp WHERE no_lhp=%s", f"UJI-LHP-{x}"),
+        ("t_penjualan_stapel", "SELECT * FROM t_penjualan_stapel WHERE no_skshhk=%s", f"UJI-SK-{x}"),
     ]:
         cur.execute(sql, (arg,))
         out[tbl] = [{k: (str(v) if v is not None else None) for k, v in r.items() if k not in ABAIKAN} for r in cur.fetchall()]
@@ -361,6 +425,8 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
+        t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
+        t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
             t = t.replace(awal + x, awal + "X")
         return t
@@ -407,6 +473,9 @@ def bersihkan(c):
         r"DELETE FROM audit_log WHERE user_id IN (SELECT id FROM m_user WHERE username LIKE 'uji\_user\__')",
         r"DELETE FROM m_user WHERE username LIKE 'uji\_user\__'",
         "DELETE FROM t_lhc WHERE kode_blok IN ('UJI-LHC-F','UJI-LHC-R')",
+        "DELETE FROM t_stapel_meter WHERE jenis IN ('UJI-STP-F','UJI-STP-R')",
+        "DELETE FROM t_stapel_meter_lhp WHERE no_lhp IN ('UJI-LHP-F','UJI-LHP-R')",
+        "DELETE FROM t_penjualan_stapel WHERE no_skshhk IN ('UJI-SK-F','UJI-SK-R')",
         "DELETE FROM m_rencana_operasional WHERE kode_blok LIKE 'UJI-_-2026'",
         "DELETE FROM m_luas_petak WHERE kode_blok LIKE 'UJI-_-2026'",
         "DELETE FROM m_blok_rkt WHERE kode_blok LIKE 'UJI-_-2026%%'",

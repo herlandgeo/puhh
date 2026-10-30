@@ -30,7 +30,8 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 
 # ── Editor ────────────────────────────────────────────────
-.vscode/
+.vscode/*
+!.vscode/tasks.json
 .idea/
 *.swp
 
@@ -67,6 +68,7 @@ backend/fonts/*.ttf
 backups/
 *.sql
 *.sql.gz
+!scripts/buat_db_uji.sql
 
 # Berkas kerja kantor yang ditaruh di folder proyek (bukan bagian aplikasi)
 *.xlsx

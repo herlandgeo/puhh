@@ -4,11 +4,14 @@
 //! Prinsip: parameter SQL selalu dikirim sebagai TEKS (atau NULL) dan di-cast di SQL
 //! (`$1::numeric`, `$1::text::status_aktif`), meniru psycopg2 yang menyisipkan literal.
 
+use crate::guard::ApiError;
 use axum::{
     body::Bytes,
     extract::{FromRequest, Request},
+    http::StatusCode,
 };
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 /// Badan permintaan JSON = `request.get_json() or {}` (bukan objek / rusak → `{}`).
 pub struct Badan(pub Map<String, Value>);
@@ -114,6 +117,43 @@ pub fn float_py(v: Option<&Value>) -> Option<f64> {
     }
 }
 
+/// Galat yang di Flask berupa exception tak tertangkap (halaman 500 bawaan).
+pub fn galat_500() -> ApiError {
+    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada server")
+}
+
+/// `int(request.args.get(k, bawaan))` — teks bukan bilangan bulat → ValueError (500).
+pub fn arg_int(a: &HashMap<String, String>, k: &str, bawaan: i64) -> Result<i64, ApiError> {
+    match a.get(k) {
+        None => Ok(bawaan),
+        Some(s) => int_py(Some(&Value::String(s.clone()))).ok_or_else(galat_500),
+    }
+}
+
+/// `request.args.get(k, "")`.
+pub fn arg<'a>(a: &'a HashMap<String, String>, k: &str) -> &'a str {
+    a.get(k).map(String::as_str).unwrap_or("")
+}
+
+/// `round(x, 2)` Python: dibulatkan dari nilai biner persisnya, seri → genap (Rust `{:.2}` sama).
+pub fn bulat2(x: f64) -> f64 {
+    format!("{x:.2}").parse().unwrap_or(x)
+}
+
+/// `d.get(k) is not None` → nilainya.
+pub fn ada<'a>(d: &'a Map<String, Value>, k: &str) -> Option<&'a Value> {
+    d.get(k).filter(|v| !v.is_null())
+}
+
+/// `(v or "").strip()`: nilai "benar" bukan teks → AttributeError (500).
+pub fn strip_atau_kosong(v: Option<&Value>) -> Result<String, ApiError> {
+    match v {
+        v if !benar(v) => Ok(String::new()),
+        Some(Value::String(t)) => Ok(t.trim().to_string()),
+        _ => Err(galat_500()),
+    }
+}
+
 /// `v in (None, "")`.
 pub fn kosong(v: Option<&Value>) -> bool {
     matches!(v, None | Some(Value::Null)) || matches!(v, Some(Value::String(s)) if s.is_empty())
@@ -143,6 +183,14 @@ mod tests {
         assert!(!benar(Some(&json!(""))));
         assert!(benar(Some(&json!("0"))));
         assert_eq!(sql(Some(&json!(true))).as_deref(), Some("true"));
+        // round(x, 2) Python
+        assert_eq!(bulat2(2.675), 2.67); // biner 2.67499999...
+        assert_eq!(bulat2(0.125), 0.12); // seri → genap
+        assert_eq!(bulat2(1.005), 1.0);
+        assert_eq!(bulat2(12.345678), 12.35);
+        assert_eq!(strip_atau_kosong(Some(&json!("  a "))).unwrap(), "a");
+        assert!(strip_atau_kosong(Some(&json!(5))).is_err());
+        assert_eq!(strip_atau_kosong(None).unwrap(), "");
         assert_eq!(sql(Some(&json!(null))), None);
     }
 }

@@ -18,6 +18,7 @@ use axum_extra::extract::CookieJar;
 use serde_json::json;
 use std::sync::Arc;
 
+#[derive(Debug)]
 pub struct ApiError {
     pub status: StatusCode,
     pub body: serde_json::Value,

@@ -14,7 +14,7 @@ Uji paritas terhadap Flask yang sedang jalan:
 
 ```bash
 python tests/paritas.py        # baca: GET + tulis tanpa token, aman untuk DB mana pun
-python tests/paritas_tulis.py  # tulis: HANYA DB uji (menolak selain 127.0.0.1:55433)
+python tests/paritas_tulis.py  # tulis: HANYA DB uji (menolak selain database lokal sipuhh_uji)
 python tests/paritas_auth.py   # auth + pemakaian silang token Flask<->Rust (HANYA DB uji)
 ```
 

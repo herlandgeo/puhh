@@ -9,6 +9,7 @@ use sipuhh_rs::{
     lhc,
     master, master_tulis,
     proxy::{self, Proxy},
+    stapel,
     user,
 };
 use sqlx::postgres::PgPoolOptions;
@@ -55,7 +56,8 @@ async fn main() {
         .merge(customer_tulis::router())
         .merge(user::router())
         .merge(admin::router())
-        .merge(lhc::router());
+        .merge(lhc::router())
+        .merge(stapel::router());
     // Auth Rust (login, quick-login, refresh, logout, me) sudah lulus tests/paritas_auth.py.
     // RS_AUTH=0 mengembalikannya ke Flask bila perlu.
     if std::env::var("RS_AUTH").map_or(true, |v| v != "0") {
@@ -73,7 +75,9 @@ async fn main() {
 
     // Port 5001 supaya tidak bentrok dengan Flask (5000) saat dijalankan berdampingan.
     let port: u16 = std::env::var("RS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5001);
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    // RS_HOST=0.0.0.0 di container (port yang dipublikasikan tidak sampai ke loopback container).
+    let host: std::net::IpAddr = std::env::var("RS_HOST").ok().and_then(|h| h.parse().ok()).unwrap_or([127, 0, 0, 1].into());
+    let addr = SocketAddr::from((host, port));
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
     println!("sipuhh-backend-rs di http://{addr} (cadangan: {flask_url})");
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())

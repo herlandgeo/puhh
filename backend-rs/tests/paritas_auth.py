@@ -19,7 +19,7 @@ import bcrypt
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from paritas import FLASK, RUST, beda  # noqa: E402
-from paritas_tulis import db, pastikan_db_uji  # noqa: E402  (menolak selain DB uji 127.0.0.1:55433)
+from paritas_tulis import db, pastikan_db_uji  # noqa: E402  (menolak selain DB uji lokal sipuhh_uji)
 
 USER, PW = "uji_auth_x", "rahasia-uji-123"
 UA = "Uji-Paritas/1.0 " + "x" * 250   # device dipotong 200 karakter
