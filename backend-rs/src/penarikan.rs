@@ -30,6 +30,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/kelas-diameter", get(kelas_diameter))
         .route("/api/penarikan/petak-rencana", get(petak_rencana))
         .route("/api/penarikan/neraca", get(neraca))
+        .route("/api/penarikan/rekap-pengukuran", get(rekap_pengukuran))
         .route("/api/penarikan/tidak-diukur", get(tdk_daftar).post(tdk_buat))
         .route("/api/penarikan/tidak-diukur/{rid}", put(tdk_ubah).delete(tdk_hapus))
         .route("/api/penarikan/rencana-petak", get(detail_rencana_petak))
@@ -1043,4 +1044,136 @@ async fn tdk_hapus(u: AuthUser, State(s): State<AppState>, Path(rid): Path<i32>)
         return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Tidak ditemukan" }));
     }
     berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+// ── rekap penarikan & pengukuran (dari klaim) ──────────────
+
+/// Sumber baris klaim untuk rekap: blok_key dan petak_key sudah dinormalisasi.
+const DASAR_KLAIM: &str = r"
+    SELECT COALESCE(k.periode_klaim, TO_CHAR(k.tanggal_klaim,'YYYY-MM')) AS periode,
+           k.kode_blok,
+           UPPER(REGEXP_REPLACE(COALESCE(k.kode_blok,''),'[^A-Za-z0-9]','','g')) AS blok_key,
+           TRIM(k.petak) AS petak, UPPER(TRIM(k.petak)) AS petak_key,
+           REGEXP_REPLACE(COALESCE(NULLIF(k.id_barcode,''), k.id_kayu),'[.][0-9]+$','') AS base,
+           (COALESCE(k.id_barcode,'') ~ '[.][0-9]+$') AS potongan,
+           k.volume_m3, k.kontraktor, k.tanggal_klaim
+    FROM t_klaim_penarikan k
+    WHERE k.petak IS NOT NULL AND TRIM(k.petak) <> ''";
+
+/// `_ambil_rekap_klaim`: `{"periode": daftar (tanpa filter), "rows", "total"}`.
+/// Dipakai JSON dan (nanti) unduhan Excel; selisih kumulatif per periode.
+async fn rekap_klaim(
+    s: &AppState,
+    periode: &str,
+    kode: &str,
+    petak: &str,
+    tgl_dari: &str,
+    tgl_ke: &str,
+) -> Result<Value, ApiError> {
+    let mut p = Param::default();
+    let mut w = vec!["TRUE".to_string()];
+    if !periode.is_empty() {
+        w.push(format!("periode = {}", p.ikat_str(periode)));
+    }
+    if !kode.is_empty() {
+        // nama blok ditulis berbeda-beda, samakan lewat kunci tanpa tanda baca
+        w.push(format!("blok_key = UPPER(REGEXP_REPLACE({},'[^A-Za-z0-9]','','g'))", p.ikat_str(kode)));
+    }
+    let daftar: Vec<String> = petak.split(',').map(|x| x.trim().to_uppercase()).filter(|x| !x.is_empty()).collect();
+    if daftar.len() > 1 {
+        let ph: Vec<String> = daftar.iter().map(|x| p.ikat_str(x)).collect();
+        w.push(format!("petak_key IN ({})", ph.join(",")));
+    } else if let Some(satu) = daftar.first() {
+        // satu nilai → cocok sebagian, "C29" dapat C29A..C29E
+        w.push(format!("petak_key LIKE {}", p.ikat(Some(format!("%{satu}%")))));
+    }
+    // tanggal klaim menyaring baris klaimnya; selisih tetap kumulatif per periode
+    if !tgl_dari.is_empty() {
+        w.push(format!("tanggal_klaim >= {}::date", p.ikat_str(tgl_dari)));
+    }
+    if !tgl_ke.is_empty() {
+        w.push(format!("tanggal_klaim <= {}::date", p.ikat_str(tgl_ke)));
+    }
+    let wstr = w.join(" AND ");
+
+    let sql_rows = format!(
+        r"WITH dasar AS ({DASAR_KLAIM}),
+        tr AS (
+            SELECT UPPER(TRIM(id_petak)) AS petak_key, SUM(jumlah_pohon)::int AS tarik_pohon
+            FROM t_penarikan_kayu WHERE id_petak IS NOT NULL GROUP BY 1
+        ),
+        grup AS (
+            SELECT periode, blok_key, petak_key,
+                   MAX(kode_blok) AS kode_blok, MAX(petak) AS petak,
+                   COUNT(DISTINCT base)::int AS klaim_pohon,
+                   COUNT(*)::int AS klaim_batang,
+                   ROUND(COALESCE(SUM(volume_m3),0)::numeric,2)::float AS klaim_volume,
+                   COUNT(*) FILTER (WHERE potongan)::int AS bucking_batang,
+                   STRING_AGG(DISTINCT NULLIF(TRIM(kontraktor),''), ', ') AS kontraktor,
+                   MIN(tanggal_klaim) AS tgl_awal, MAX(tanggal_klaim) AS tgl_akhir
+            FROM dasar WHERE {wstr}
+            GROUP BY 1,2,3
+        )
+        SELECT g.periode, g.kode_blok, g.petak, g.klaim_pohon, g.klaim_batang,
+               g.klaim_volume, g.bucking_batang, g.kontraktor, g.tgl_awal, g.tgl_akhir,
+               tr.tarik_pohon,
+               CASE WHEN tr.tarik_pohon IS NULL THEN NULL
+                    ELSE tr.tarik_pohon - (
+                        SELECT COUNT(DISTINCT d.base) FROM dasar d
+                        WHERE d.petak_key = g.petak_key AND d.blok_key = g.blok_key
+                          AND d.periode <= g.periode)
+               END::int AS selisih_pohon
+        FROM grup g LEFT JOIN tr ON tr.petak_key = g.petak_key
+        ORDER BY g.periode DESC, g.kode_blok, g.petak"
+    );
+    let rows = db::daftar(&s.pool, p.kueri(&sql_rows)).await?;
+
+    // daftar periode untuk pilihan di layar: tidak ikut disaring
+    let daftar_periode = db::daftar(
+        &s.pool,
+        sqlx::query(
+            "SELECT COALESCE(k.periode_klaim, TO_CHAR(k.tanggal_klaim,'YYYY-MM')) AS periode,
+                    COUNT(*)::int AS batang,
+                    ROUND(COALESCE(SUM(k.volume_m3),0)::numeric,2)::float AS volume,
+                    COUNT(DISTINCT UPPER(TRIM(k.petak)))::int AS petak
+             FROM t_klaim_penarikan k
+             WHERE k.petak IS NOT NULL AND TRIM(k.petak) <> ''
+             GROUP BY 1 ORDER BY 1 DESC",
+        ),
+    )
+    .await?;
+
+    let arr = rows.as_array().cloned().unwrap_or_default();
+    let jumlah_int = |k: &str| -> i64 { arr.iter().map(|r| r.get(k).and_then(Value::as_i64).unwrap_or(0)).sum() };
+    let klaim_volume: f64 = arr.iter().map(|r| r.get("klaim_volume").and_then(Value::as_f64).unwrap_or(0.0)).sum();
+    let petak_unik: std::collections::HashSet<(Option<String>, Option<String>)> = arr
+        .iter()
+        .map(|r| {
+            (
+                r.get("kode_blok").and_then(Value::as_str).map(String::from),
+                r.get("petak").and_then(Value::as_str).map(String::from),
+            )
+        })
+        .collect();
+    let total = json!({
+        "klaim_pohon": jumlah_int("klaim_pohon"),
+        "klaim_batang": jumlah_int("klaim_batang"),
+        "klaim_volume": bulat2(klaim_volume),
+        "bucking_batang": jumlah_int("bucking_batang"),
+        "petak": petak_unik.len(),
+    });
+    Ok(json!({ "periode": daftar_periode, "rows": rows, "total": total }))
+}
+
+async fn rekap_pengukuran(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let v = rekap_klaim(
+        &s,
+        arg(&a, "periode"),
+        arg(&a, "kode_blok"),
+        arg(&a, "petak"),
+        arg(&a, "tgl_dari").trim(),
+        arg(&a, "tgl_ke").trim(),
+    )
+    .await?;
+    berhasil(StatusCode::OK, v)
 }
