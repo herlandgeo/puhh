@@ -585,6 +585,48 @@ def skenario_tdk(x):
     ]
 
 
+def skenario_pengukuran(x):
+    """Pengukuran (tahap 1): daftar & opsi, set-tpn, cari/hapus massal, hapus satu & blok."""
+    blok = f"UJI-PG-{x}"
+    cur = db().cursor()
+    ids = []
+    for i, nama in enumerate(["a", "b", "c"], 1):
+        kode = f"UJPG{x}{nama}"
+        cur.execute("""INSERT INTO t_lhc_pengukuran(id_kayu, id_barcode, kode_blok, petak, jenis, kelompok_jenis, no_pohon,
+                                                    panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3)
+                       VALUES (%s, %s, %s, 'P9', 'Meranti Merah', 'Meranti', %s, 4, 30, 32, 31, 1.25) RETURNING id""",
+                    (kode, "BC" + kode, blok, i))
+        ids.append(cur.fetchone()[0])
+    a, b, c = ids
+    return [
+        ("pengukuran daftar", "GET", f"/api/pengukuran?q=UJPG{x}", None, VIEWER),
+        ("pengukuran daftar filter", "GET",
+         f"/api/pengukuran?blok={blok}&belum_lhp=1&belum_buku_ukur=true&tpn=-&page=1&per_page=5&tgl_dari=2026-01-01&tgl_sampai=2026-12-31&kelompok=Meranti&kel_diam=30-39%20cm&q=UJPG{x}", None, VIEWER),
+        ("pengukuran daftar tpn", "GET", f"/api/pengukuran?tpn=TIDAK-ADA&blok={blok}", None, VIEWER),
+        ("pengukuran daftar page salah", "GET", "/api/pengukuran?page=x", None, VIEWER),
+        ("pengukuran daftar per_page batas", "GET", f"/api/pengukuran?per_page=999&page=0&blok={blok}", None, VIEWER),
+        ("pengukuran opsi", "GET", "/api/pengukuran/options", None, VIEWER),
+        ("pengukuran set tpn kosong", "PUT", "/api/pengukuran/set-tpn", {"ids": [], "kode_tpn": ""}, OPERATOR),
+        ("pengukuran set tpn oleh viewer", "PUT", "/api/pengukuran/set-tpn", {"ids": [a], "kode_tpn": ""}, VIEWER),
+        ("pengukuran set tpn tak ada master", "PUT", "/api/pengukuran/set-tpn", {"ids": [a], "kode_tpn": "NGAWUR-UJI"}, OPERATOR),
+        ("pengukuran set tpn", "PUT", "/api/pengukuran/set-tpn", {"ids": [a, "x", 12.5, " " + str(b) + " "], "kode_tpn": ""}, OPERATOR),
+        ("pengukuran cari bulk", "POST", "/api/pengukuran/cari-bulk",
+         {"id_list": [f"UJPG{x}a", f"ujpg{x}B ", "TIDAK-ADA-PG", None, "  "]}, VIEWER),
+        ("pengukuran cari bulk kosong", "POST", "/api/pengukuran/cari-bulk", {"id_list": []}, VIEWER),
+        ("pengukuran cari bulk banyak", "POST", "/api/pengukuran/cari-bulk", {"id_list": ["x"] * 501}, VIEWER),
+        ("pengukuran hapus bulk oleh viewer", "DELETE", "/api/pengukuran/hapus-bulk", {"id_list": [f"UJPG{x}c"]}, VIEWER),
+        ("pengukuran hapus bulk kosong", "DELETE", "/api/pengukuran/hapus-bulk", {"id_list": []}, OPERATOR),
+        ("pengukuran hapus bulk", "DELETE", "/api/pengukuran/hapus-bulk", {"id_list": [f"UJPG{x}c", "TIDAK-ADA-PG"]}, OPERATOR),
+        ("pengukuran hapus satu oleh viewer", "DELETE", f"/api/pengukuran/{a}", None, VIEWER),
+        ("pengukuran hapus satu tak ada", "DELETE", "/api/pengukuran/999999999", None, OPERATOR),
+        ("pengukuran hapus blok oleh operator", "DELETE", "/api/pengukuran/hapus-blok", {"kode_blok": blok}, OPERATOR),
+        ("pengukuran hapus blok kosong", "DELETE", "/api/pengukuran/hapus-blok", {"kode_blok": ""}, ADMIN),
+        ("pengukuran hapus satu", "DELETE", f"/api/pengukuran/{a}", None, OPERATOR),
+        ("pengukuran hapus satu lagi", "DELETE", f"/api/pengukuran/{a}", None, OPERATOR),
+        ("pengukuran hapus blok", "DELETE", "/api/pengukuran/hapus-blok", {"kode_blok": blok}, ADMIN),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -615,7 +657,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -695,7 +737,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"UJPG{x}", "UJPGX").replace(f"UJI-PG-{x}", "UJI-PG-X").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -754,6 +796,7 @@ def bersihkan(c):
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJLHF%' OR id_kayu LIKE 'UJLHR%'",
         "DELETE FROM t_penarikan_kayu WHERE id_petak LIKE 'UJPN%'",
         "DELETE FROM t_tidak_diukur WHERE id_petak LIKE 'UJTD%'",
+        "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJPG%'",
         "DELETE FROM t_klaim_penarikan WHERE id_kayu LIKE 'UJKL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJKL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJG%'",

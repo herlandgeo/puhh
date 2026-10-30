@@ -17,6 +17,7 @@ pub mod lhc;
 pub mod lhp;
 pub mod master;
 pub mod penarikan;
+pub mod pengukuran;
 pub mod master_tulis;
 pub mod proxy;
 pub mod py;

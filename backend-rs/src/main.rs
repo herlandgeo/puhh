@@ -7,7 +7,7 @@ use sipuhh_rs::{
     config::Config,
     guard::guard_industri,
     lhc,
-    lhp, penarikan,
+    lhp, penarikan, pengukuran,
     master, master_tulis,
     proxy::{self, Proxy},
     stapel,
@@ -61,7 +61,8 @@ async fn main() {
         .merge(stapel::router())
         .merge(bucking::router())
         .merge(lhp::router())
-        .merge(penarikan::router());
+        .merge(penarikan::router())
+        .merge(pengukuran::router());
     // Auth Rust (login, quick-login, refresh, logout, me) sudah lulus tests/paritas_auth.py.
     // RS_AUTH=0 mengembalikannya ke Flask bila perlu.
     if std::env::var("RS_AUTH").map_or(true, |v| v != "0") {
