@@ -11,7 +11,7 @@ use crate::auth::AppState;
 use crate::db::{self, Baris, Param};
 use crate::diameter::{sql_kelas_expr, KELAS_ORDER};
 use crate::guard::{ApiError, AuthUser};
-use crate::py::{arg, arg_int, benar, float_py, galat_500, int_py, repr_float, sql, str_py, strip_atau_kosong, Badan};
+use crate::py::{arg, arg_int, benar, bulat2, float_py, galat_500, int_py, repr_float, sql, str_py, strip_atau_kosong, Badan};
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
     http::StatusCode,
@@ -29,6 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/lhc-summary", get(lhc_summary))
         .route("/api/penarikan/kelas-diameter", get(kelas_diameter))
         .route("/api/penarikan/petak-rencana", get(petak_rencana))
+        .route("/api/penarikan/neraca", get(neraca))
         .route("/api/penarikan/rencana-petak", get(detail_rencana_petak))
         .route("/api/penarikan/klaim", get(klaim_daftar).post(klaim_buat))
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
@@ -705,4 +706,197 @@ async fn klaim_hapus(u: AuthUser, State(s): State<AppState>, Path(id_kayu): Path
         return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Klaim tidak ditemukan" }));
     }
     berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+// ── neraca petak: rencana vs LHC vs penarikan vs pengukuran ──
+
+/// `_nilai_selisih`: kolom selisih, persen volume, dan status pada satu baris neraca.
+fn nilai_selisih(r: &mut Map<String, Value>) {
+    let int = |k: &str| r.get(k).and_then(Value::as_i64);
+    let flt = |k: &str| r.get(k).and_then(Value::as_f64);
+    let tarik = int("tarik_pohon");
+    let ukur = int("ukur_pohon").unwrap_or(0);
+    let tdk = int("tdk_pohon").unwrap_or(0);
+    let ren_p = int("ren_pohon");
+    let ren_v = flt("ren_vol").unwrap_or(0.0);
+    let tebang = int("tebang_pohon");
+    let ukur_vol = flt("ukur_vol").unwrap_or(0.0);
+
+    // pohon ditarik yang belum berkas sebagai batang terukur maupun catatan kayu tidak diukur
+    let selisih_lapangan = tarik.map(|t| t - ukur - tdk);
+    let selisih_tebang = match (tarik, tebang) {
+        (Some(t), Some(b)) => Some(t - b),
+        _ => None,
+    };
+    let selisih_rencana = match (tarik, ren_p) {
+        (Some(t), Some(rp)) => Some(t - rp),
+        _ => None,
+    };
+    let selisih_ukur_ren = ren_p.map(|rp| ukur - rp);
+    let persen_vol = if ren_v != 0.0 { Some(bulat1(ukur_vol / ren_v * 100.0)) } else { None };
+
+    let status = if ukur == 0 && tarik.unwrap_or(0) == 0 && tdk == 0 {
+        "BELUM MULAI"
+    } else if selisih_rencana.is_some_and(|x| x > 0) || selisih_ukur_ren.is_some_and(|x| x > 0) {
+        "LEBIH"
+    } else if ren_p.is_none() {
+        "DATA KURANG"
+    } else if selisih_lapangan.is_some_and(|x| x != 0) {
+        "PERIKSA"
+    } else {
+        "OK"
+    };
+
+    r.insert("selisih_lapangan".into(), selisih_lapangan.map_or(Value::Null, Value::from));
+    r.insert("selisih_tebang".into(), selisih_tebang.map_or(Value::Null, Value::from));
+    r.insert("selisih_rencana".into(), selisih_rencana.map_or(Value::Null, Value::from));
+    r.insert("selisih_ukur_ren".into(), selisih_ukur_ren.map_or(Value::Null, Value::from));
+    r.insert("persen_vol".into(), persen_vol.map_or(Value::Null, Value::from));
+    r.insert("status".into(), json!(status));
+}
+
+/// `round(x, 1)` Python.
+fn bulat1(x: f64) -> f64 {
+    format!("{x:.1}").parse().unwrap_or(x)
+}
+
+async fn neraca(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let kode = arg(&a, "kode_blok");
+    let tahun = arg(&a, "tahun");
+    let petak = arg(&a, "petak");
+
+    let mut p = Param::default();
+    let mut w_uk = vec!["p.petak IS NOT NULL".to_string(), "TRIM(p.petak) <> ''".to_string()];
+    let mut w_tr = vec!["t.id_petak IS NOT NULL".to_string()];
+    let mut w_td = vec!["1=1".to_string()];
+    let mut w_rn = vec!["r.petak IS NOT NULL".to_string()];
+    if !tahun.is_empty() {
+        // int(tahun): teks bukan angka → ValueError (500)
+        let n = int_py(Some(&Value::String(tahun.to_string()))).ok_or_else(galat_500)?;
+        let v = p.ikat(Some(n.to_string()));
+        w_uk.push(format!("EXTRACT(YEAR FROM p.tanggal_pengukuran) = {v}::int"));
+        w_tr.push(format!("EXTRACT(YEAR FROM t.tanggal) = {v}::int"));
+        w_td.push(format!("EXTRACT(YEAR FROM t.tanggal) = {v}::int"));
+        w_rn.push(format!("r.tahun = {v}::int"));
+    }
+    let daftar: Vec<String> = petak.split(',').map(|x| x.trim().to_uppercase()).filter(|x| !x.is_empty()).collect();
+    if !daftar.is_empty() {
+        let ph: Vec<String> = daftar.iter().map(|x| p.ikat_str(x)).collect();
+        w_uk.push(format!("UPPER(TRIM(p.petak)) IN ({})", ph.join(",")));
+        w_tr.push(format!("UPPER(TRIM(t.id_petak)) IN ({})", ph.join(",")));
+    }
+    let w_luar = if kode.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "WHERE UPPER(REGEXP_REPLACE(COALESCE(uk.kode_blok, tr.kode_blok),'[^A-Za-z0-9]','','g')) = UPPER(REGEXP_REPLACE({},'[^A-Za-z0-9]','','g'))",
+            p.ikat_str(kode)
+        )
+    };
+    let (wuk, wtr, wtd, wrn) = (w_uk.join(" AND "), w_tr.join(" AND "), w_td.join(" AND "), w_rn.join(" AND "));
+
+    let sql_q = format!(
+        r"WITH uk AS (
+            SELECT UPPER(TRIM(p.petak))   AS petak_key,
+                   MAX(TRIM(p.petak))     AS petak,
+                   MAX(p.kode_blok)       AS kode_blok,
+                   COUNT(*)::int          AS ukur_batang,
+                   COUNT(DISTINCT REGEXP_REPLACE(p.id_barcode,'[.][0-9]+$',''))::int AS ukur_pohon,
+                   COUNT(*) FILTER (WHERE p.id_barcode ~ '[.][0-9]+$')::int AS potongan,
+                   ROUND(SUM(p.volume_m3)::numeric,2)::float AS ukur_vol,
+                   COUNT(*) FILTER (
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu))::int AS klaim_batang,
+                   ROUND(COALESCE(SUM(p.volume_m3) FILTER (
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu)),0)::numeric,2)::float
+                                          AS klaim_vol
+            FROM t_lhc_pengukuran p
+            WHERE {wuk}
+            GROUP BY 1
+        ),
+        lhcx AS (
+            -- satu baris per pohon terukur supaya volume LHC tidak berlipat untuk pohon yang dibucking
+            SELECT pb.petak_key,
+                   COUNT(*) FILTER (WHERE l.id_barcode IS NOT NULL)::int AS lhc_pohon,
+                   ROUND(COALESCE(SUM(l.volume_m3),0)::numeric,2)::float AS lhc_vol,
+                   COUNT(*) FILTER (WHERE l.id_barcode IS NULL)::int     AS tanpa_lhc
+            FROM (
+                SELECT DISTINCT UPPER(TRIM(p.petak)) AS petak_key,
+                       REGEXP_REPLACE(p.id_barcode,'[.][0-9]+$','') AS base
+                FROM t_lhc_pengukuran p
+                WHERE {wuk}
+            ) pb
+            LEFT JOIN t_lhc l ON l.id_barcode = pb.base
+            GROUP BY 1
+        ),
+        ren AS (
+            SELECT UPPER(TRIM(r.petak))  AS petak_key,
+                   SUM(r.pohon)::int     AS ren_pohon,
+                   ROUND(COALESCE(SUM(r.volume_m3),0)::numeric,2)::float AS ren_vol,
+                   ROUND(COALESCE(SUM(r.luas_ha),0)::numeric,2)::float   AS luas_ha
+            FROM m_rencana_operasional r
+            WHERE {wrn}
+            GROUP BY 1
+        ),
+        tr AS (
+            SELECT UPPER(TRIM(t.id_petak)) AS petak_key,
+                   MAX(TRIM(t.id_petak))   AS petak_tarik,
+                   MAX(t.kode_blok)        AS kode_blok,
+                   SUM(t.jumlah_pohon)::int    AS tarik_pohon,
+                   SUM(t.jumlah_tebangan)::int AS tebang_pohon
+            FROM t_penarikan_kayu t
+            WHERE {wtr}
+            GROUP BY 1
+        ),
+        tdk AS (
+            SELECT UPPER(TRIM(t.id_petak)) AS petak_key,
+                   SUM(t.jumlah)::int      AS tdk_pohon
+            FROM t_tidak_diukur t
+            WHERE {wtd}
+            GROUP BY 1
+        )
+        SELECT COALESCE(uk.kode_blok, tr.kode_blok)     AS kode_blok,
+               COALESCE(uk.petak, tr.petak_tarik)       AS petak,
+               ren.luas_ha, ren.ren_pohon, ren.ren_vol,
+               COALESCE(lhcx.lhc_pohon,0)               AS lhc_pohon,
+               COALESCE(lhcx.lhc_vol,0)::float          AS lhc_vol,
+               COALESCE(lhcx.tanpa_lhc,0)               AS tanpa_lhc,
+               tr.tebang_pohon, tr.tarik_pohon,
+               COALESCE(uk.ukur_batang,0)               AS ukur_batang,
+               COALESCE(uk.ukur_pohon,0)                AS ukur_pohon,
+               COALESCE(uk.potongan,0)                  AS potongan,
+               COALESCE(uk.ukur_vol,0)::float           AS ukur_vol,
+               COALESCE(tdk.tdk_pohon,0)                AS tdk_pohon,
+               COALESCE(uk.klaim_batang,0)              AS klaim_batang,
+               COALESCE(uk.klaim_vol,0)::float          AS klaim_vol,
+               (COALESCE(uk.ukur_batang,0) - COALESCE(uk.klaim_batang,0)) AS belum_batang,
+               ROUND((COALESCE(uk.ukur_vol,0) - COALESCE(uk.klaim_vol,0))::numeric,2)::float AS belum_vol
+        FROM uk
+        FULL OUTER JOIN tr   ON tr.petak_key   = uk.petak_key
+        LEFT JOIN lhcx       ON lhcx.petak_key = uk.petak_key
+        LEFT JOIN ren        ON ren.petak_key  = COALESCE(uk.petak_key, tr.petak_key)
+        LEFT JOIN tdk        ON tdk.petak_key  = COALESCE(uk.petak_key, tr.petak_key)
+        {w_luar}
+        ORDER BY 1, 2"
+    );
+    let hasil = db::daftar(&s.pool, p.kueri(&sql_q)).await?;
+    let mut rows: Vec<Map<String, Value>> = hasil
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_object().cloned()).collect())
+        .unwrap_or_default();
+    for r in rows.iter_mut() {
+        nilai_selisih(r);
+    }
+
+    // total: jumlah tiap kolom (NULL dihitung 0), dibulatkan 2 desimal seperti Python
+    let kunci = [
+        "luas_ha", "ren_pohon", "ren_vol", "lhc_pohon", "lhc_vol", "tebang_pohon", "tarik_pohon", "ukur_batang",
+        "ukur_pohon", "potongan", "ukur_vol", "tdk_pohon", "klaim_batang", "klaim_vol", "belum_batang", "belum_vol",
+    ];
+    let mut total = Map::new();
+    for k in kunci {
+        let jumlah: f64 = rows.iter().map(|r| r.get(k).and_then(Value::as_f64).unwrap_or(0.0)).sum();
+        total.insert(k.to_string(), json!(bulat2(jumlah)));
+    }
+    total.insert("petak".into(), json!(rows.len()));
+    berhasil(StatusCode::OK, json!({ "rows": rows, "total": total }))
 }
