@@ -85,3 +85,9 @@ backend/templates/**/_backup_*/
 # Kunci privat sertifikat HTTPS tidak boleh masuk repo
 nginx/certs/*.key
 nginx/certs/*.pem
+
+# devstack (state lokal)
+.devstack/
+
+# known_hosts yang ditulis `podman machine ssh` (Windows memetakan /dev/null ke berkas NUL)
+NUL

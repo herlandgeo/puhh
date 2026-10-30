@@ -80,6 +80,11 @@ export default defineConfig({
   ],
   base: '/',
   server: {
+    // VITE_POLLING=1 (container Podman): berkas dari disk Windows tak mengirim event inotify
+    // src-tauri (target/ Rust ±11 rb berkas) & hasil build tak perlu dipantau — polling-nya memakan CPU.
+    watch: process.env.VITE_POLLING
+      ? { usePolling: true, interval: 500, ignored: ['**/src-tauri/**', '**/dist/**', '**/dist-mobile/**'] }
+      : undefined,
     proxy: {
       // VITE_API_TARGET=http://localhost:5001 -> backend Rust (meneruskan yang belum diporting ke Flask)
       '/api': { target: process.env.VITE_API_TARGET || 'http://localhost:5000', changeOrigin: true }
