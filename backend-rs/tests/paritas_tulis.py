@@ -523,6 +523,38 @@ def skenario_penarikan(x):
     ]
 
 
+def skenario_klaim(x):
+    """Klaim penarikan per batang: resolve (id & barcode, duplikat), buat (dilewati, default
+    tanggal/periode), daftar dengan filter, hapus."""
+    k, bc = f"UJKL{x}1", f"BCUJKL{x}1"
+    cur = db().cursor()
+    cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, kode_blok, petak, panjang_m,
+                                            diameter_rata_cm, volume_m3, status_baris, kontraktor)
+                   VALUES (%s, %s, 'Meranti Merah', 'Meranti', 'THPB-KUKAR-RKT 2026', 'P9', 5, 30, 2.5, 'AKTIF'::status_batang, 'KTR-UJI')""",
+                (k, bc))
+    return [
+        ("klaim resolve", "POST", "/api/penarikan/klaim/resolve", {"ids": [k, bc, "TIDAK-ADA-KL", "  ", k]}, VIEWER),
+        ("klaim resolve kosong", "POST", "/api/penarikan/klaim/resolve", {}, VIEWER),
+        ("klaim resolve teks", "POST", "/api/penarikan/klaim/resolve", {"ids": f" {k.lower()} "}, VIEWER),
+        ("klaim resolve angka", "POST", "/api/penarikan/klaim/resolve", {"ids": [5, None, True]}, VIEWER),
+        ("klaim buat oleh viewer", "POST", "/api/penarikan/klaim", {"ids": [k]}, VIEWER),
+        ("klaim buat tanpa ids", "POST", "/api/penarikan/klaim", {"tanggal_klaim": "2026-03-10"}, OPERATOR),
+        ("klaim buat tanggal salah", "POST", "/api/penarikan/klaim", {"ids": [k], "tanggal_klaim": 5}, OPERATOR),
+        ("klaim buat", "POST", "/api/penarikan/klaim",
+         {"ids": [k, bc, "TIDAK-ADA-KL"], "tanggal_klaim": "2026-03-10", "keterangan": " uji ", "no_tagihan": "TG/UJ/1",
+          "periode_klaim": ""}, OPERATOR),
+        ("klaim buat default", "POST", "/api/penarikan/klaim", {"ids": [f"{k}x"], "periode_klaim": " Q1 "}, OPERATOR),
+        ("klaim daftar", "GET", f"/api/penarikan/klaim?q=UJKL{x}", None, VIEWER),
+        ("klaim daftar petak", "GET", f"/api/penarikan/klaim?petak=P9&q=UJKL{x}&tgl_dari=2026-01-01&tgl_ke=2026-12-31", None, VIEWER),
+        ("klaim daftar diameter", "GET", f"/api/penarikan/klaim?diameter=30-39%20cm,20-29%20cm&q=UJKL{x}", None, VIEWER),
+        ("klaim daftar blok", "GET", f"/api/penarikan/klaim?kode_blok=THPB-KUKAR-RKT%202026&q=UJKL{x}", None, VIEWER),
+        ("klaim daftar diameter salah", "GET", f"/api/penarikan/klaim?diameter=ngawur&q=UJKL{x}", None, VIEWER),
+        ("klaim hapus oleh viewer", "DELETE", f"/api/penarikan/klaim/{k}", None, VIEWER),
+        ("klaim hapus", "DELETE", f"/api/penarikan/klaim/{k}", None, OPERATOR),
+        ("klaim hapus lagi", "DELETE", f"/api/penarikan/klaim/{k}", None, OPERATOR),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -552,7 +584,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -632,7 +664,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -690,6 +722,8 @@ def bersihkan(c):
         "UPDATE t_lhc_pengukuran SET id_lhp_kayu=NULL WHERE id_lhp_kayu LIKE 'UJLH%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJLHF%' OR id_kayu LIKE 'UJLHR%'",
         "DELETE FROM t_penarikan_kayu WHERE id_petak LIKE 'UJPN%'",
+        "DELETE FROM t_klaim_penarikan WHERE id_kayu LIKE 'UJKL%'",
+        "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJKL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJG%'",
         "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJG%'",
         "DELETE FROM t_bucking WHERE id_batang_induk IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",
