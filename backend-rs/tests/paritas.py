@@ -114,6 +114,26 @@ DIPORTING = [
     "/api/stapel-meter/penjualan?q=po",
     "/api/stapel-meter/penjualan?bulan=2026-03",
     "/api/stapel-meter/penjualan/summary",
+    "/api/bucking",
+    "/api/bucking?page=2&per_page=10",
+    "/api/bucking?per_page=3&page=0",
+    "/api/bucking?q=C503",
+    "/api/bucking?q=%25_%25",
+    "/api/bucking?status=AKTIF",
+    "/api/bucking?status=TERJUAL&per_page=20",
+    "/api/bucking?induk=C503",
+    "/api/bucking?blok=THPB-KUKAR-RKT%202025",
+    "/api/bucking?tgl_dari=2026-05-01&tgl_sampai=2026-05-31",
+    "/api/bucking/batang/C503",
+    "/api/bucking/batang/A2554",
+    "/api/bucking/batang/A4438",
+    "/api/bucking/batang/A847",
+    "/api/bucking/batang/TIDAK-ADA",
+    "/api/bucking/rekap",
+    "/api/bucking/rekap?bulan=2026-07",
+    "/api/bucking/rekap?tgl_dari=2026-05-01",
+    "/api/bucking/rekap?tgl_dari=2026-05-01&tgl_sampai=2026-08-31",
+    "/api/bucking/stats",
 ]
 # Butuh izin lihat_audit -> diuji dengan akun superadmin.
 DIPORTING_SUPER = [
@@ -137,7 +157,7 @@ DIPORTING_SUPER = [
     "/api/admin/config/github",
 ]
 # Harus diteruskan Rust ke Flask apa adanya.
-DITERUSKAN = ["/api/version", "/api/lhc/template", "/api/stapel-meter/template", "/api/master/tarif-psdh/template", "/api/audit/export",
+DITERUSKAN = ["/api/version", "/api/lhc/template", "/api/stapel-meter/template", "/api/bucking/template", "/api/master/tarif-psdh/template", "/api/audit/export",
               "/api/dashboard/trend-jual-mingguan/download?tahun=2026"]
 
 

@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod aktivitas;
 pub mod audit;
+pub mod bucking;
 pub mod auth;
 pub mod config;
 pub mod customer;
@@ -8,6 +9,7 @@ pub mod customer_tulis;
 pub mod dashboard;
 pub mod db;
 pub mod diameter;
+pub mod galat;
 pub mod guard;
 pub mod izin;
 pub mod jwt;

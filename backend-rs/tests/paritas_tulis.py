@@ -327,6 +327,63 @@ def skenario_stapel(x):
     ]
 
 
+def skenario_bucking(x):
+    """Bucking: simpan per potongan (galat dilaporkan per potongan, tanpa transaksi), batas volume,
+    bypass superadmin, hapus potongan (status induk kembali AKTIF bila potongan habis)."""
+    induk, terjual = f"UJBK{x}1", f"UJBK{x}2"
+    cur = db().cursor()
+    for kode, vol, st in ((induk, 3.0, "AKTIF"), (terjual, 1.0, "DIBUCKING")):
+        cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3, status_baris)
+                       VALUES (%s, %s, 'Meranti Merah', 'Meranti', 5, 30, %s, %s::status_batang)""",
+                    (kode, "BC" + kode, vol, st))
+    cur.execute("""INSERT INTO t_bucking(id_batang_induk, id_potongan, id_barcode_potongan, no_urut_potongan, tanggal_bucking,
+                                         panjang_m, diameter_rata_cm, volume_m3, status, created_by)
+                   VALUES (%s, %s, %s, 1, '2026-03-01', 2, 30, 0.14, 'TERJUAL', 1) RETURNING id""",
+                (terjual, terjual + ".01", "BC" + terjual + ".01"))
+    id_terjual = cur.fetchone()[0]
+    p = lambda **k: k
+    return [
+        ("bucking tanpa induk", "POST", "/api/bucking", {}, OPERATOR),
+        ("bucking tanpa potongan", "POST", "/api/bucking", {"id_batang_induk": induk}, OPERATOR),
+        ("bucking potongan kosong", "POST", "/api/bucking", {"id_batang_induk": induk, "potongan": []}, OPERATOR),
+        ("bucking batang tak ada", "POST", "/api/bucking", {"id_batang_induk": "tidak-ada", "potongan": [{"panjang_m": 1}]}, OPERATOR),
+        ("bucking batang terjual", "POST", "/api/bucking", {"id_batang_induk": "a847", "potongan": [{"panjang_m": 1}]}, OPERATOR),
+        ("bucking induk bukan teks", "POST", "/api/bucking", {"id_batang_induk": 5, "potongan": [1]}, OPERATOR),
+        ("bucking oleh viewer", "POST", "/api/bucking", {"id_batang_induk": induk, "potongan": [{"panjang_m": 1}]}, VIEWER),
+        ("bucking oleh admin", "POST", "/api/bucking", {"id_batang_induk": "tidak-ada", "potongan": [{"panjang_m": 1}]}, ADMIN),
+        ("bucking detail sebelum", "GET", f"/api/bucking/batang/{induk}", None, VIEWER),
+        ("bucking baru", "POST", "/api/bucking",
+         {"id_batang_induk": f"  {induk.lower()} ", "potongan": [
+             {"diameter_rata_cm": 30, "panjang_m": 2, "tanggal_bucking": "2026-03-01", "keterangan": "a"},
+             {"diameter_pangkal_cm": 31, "diameter_ujung_cm": 30, "panjang_m": 1.5, "volume_m3": 0.2},
+             {"diameter_rata_cm": "abc", "panjang_m": 1},
+             {"panjang_m": 1},
+             "bukan-dict",
+             {"diameter_rata_cm": 100, "panjang_m": 20},
+             {"diameter_rata_cm": 10, "panjang_m": 1, "tanggal_bucking": "bukan-tanggal"},
+             {"diameter_rata_cm": [1], "panjang_m": 1},
+         ]}, OPERATOR),
+        ("bucking tambah", "POST", "/api/bucking", {"id_batang_induk": induk, "potongan": [{"diameter_rata_cm": 20, "panjang_m": 3}]}, OPERATOR),
+        ("bucking superadmin lampaui induk", "POST", "/api/bucking",
+         {"id_batang_induk": induk, "potongan": [{"diameter_rata_cm": 100, "panjang_m": 20, "keterangan": 5}]}, SUPER),
+        ("bucking potongan objek", "POST", "/api/bucking", {"id_batang_induk": induk, "potongan": {"a": 1}}, OPERATOR),
+        ("bucking detail sesudah", "GET", f"/api/bucking/batang/{induk}", None, VIEWER),
+        ("bucking daftar induk", "GET", f"/api/bucking?induk={induk}", None, VIEWER),
+        ("bucking cari", "GET", f"/api/bucking?q={induk.lower()}&status=AKTIF", None, VIEWER),
+        ("bucking hapus oleh admin", "DELETE", "/api/bucking/{id_p0}", None, ADMIN),
+        ("bucking hapus oleh viewer", "DELETE", "/api/bucking/{id_p0}", None, VIEWER),
+        ("bucking hapus tak ada", "DELETE", "/api/bucking/999999999", None, OPERATOR),
+        ("bucking hapus terjual", "DELETE", f"/api/bucking/{id_terjual}", None, OPERATOR),
+        ("bucking hapus 1", "DELETE", "/api/bucking/{id_p0}", None, OPERATOR),
+        ("bucking hapus 1 lagi", "DELETE", "/api/bucking/{id_p0}", None, OPERATOR),
+        ("bucking hapus 2", "DELETE", "/api/bucking/{id_p1}", None, OPERATOR),
+        ("bucking hapus 3", "DELETE", "/api/bucking/{id_p2}", None, OPERATOR),
+        ("bucking detail akhir", "GET", f"/api/bucking/batang/{induk}", None, VIEWER),
+        ("bucking hapus 4 (terakhir)", "DELETE", "/api/bucking/{id_p3}", None, SUPER),
+        ("bucking detail induk kembali aktif", "GET", f"/api/bucking/batang/{induk}", None, VIEWER),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -340,6 +397,9 @@ TANGKAP = {
     "stapel baru": ("id_sm", lambda d: d.get("id")),
     "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
     "jual stapel baru": ("id_jual", lambda d: d.get("id")),
+    # satu jawaban -> beberapa id: daftar potongan induk uji, urut no_urut_potongan
+    "bucking daftar induk": [(f"id_p{i}", (lambda d, i=i: (d.get("data") or [{}] * 4)[i].get("id") if len(d.get("data") or []) > i else None))
+                             for i in range(4)],
 }
 
 
@@ -352,12 +412,13 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
-            k, ambil = TANGKAP[nama]
-            ids[k] = ambil(data)
+            entri = TANGKAP[nama]
+            for k, ambil in (entri if isinstance(entri, list) else [entri]):
+                ids[k] = ambil(data)
         hasil.append((nama, status, data))
     return hasil, ids
 
@@ -382,6 +443,8 @@ def baris_akhir(c, x, ids):
         ("t_stapel_meter", "SELECT * FROM t_stapel_meter WHERE jenis=%s ORDER BY tanggal, panjang", f"UJI-STP-{x}"),
         ("t_stapel_meter_lhp", "SELECT * FROM t_stapel_meter_lhp WHERE no_lhp=%s", f"UJI-LHP-{x}"),
         ("t_penjualan_stapel", "SELECT * FROM t_penjualan_stapel WHERE no_skshhk=%s", f"UJI-SK-{x}"),
+        ("t_bucking", "SELECT * FROM t_bucking WHERE id_batang_induk LIKE %s ORDER BY id_potongan", f"UJBK{x}%"),
+        ("t_lhp_batang_uji", "SELECT id_kayu, id_barcode, status_baris::text AS status_baris, volume_m3 FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJBK{x}%"),
     ]:
         cur.execute(sql, (arg,))
         out[tbl] = [{k: (str(v) if v is not None else None) for k, v in r.items() if k not in ABAIKAN} for r in cur.fetchall()]
@@ -425,6 +488,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
+        t = t.replace(f"UJBK{x}", "UJBKX")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -473,6 +537,8 @@ def bersihkan(c):
         r"DELETE FROM audit_log WHERE user_id IN (SELECT id FROM m_user WHERE username LIKE 'uji\_user\__')",
         r"DELETE FROM m_user WHERE username LIKE 'uji\_user\__'",
         "DELETE FROM t_lhc WHERE kode_blok IN ('UJI-LHC-F','UJI-LHC-R')",
+        "DELETE FROM t_bucking WHERE id_batang_induk IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",
+        "DELETE FROM t_lhp_batang WHERE id_kayu IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",
         "DELETE FROM t_stapel_meter WHERE jenis IN ('UJI-STP-F','UJI-STP-R')",
         "DELETE FROM t_stapel_meter_lhp WHERE no_lhp IN ('UJI-LHP-F','UJI-LHP-R')",
         "DELETE FROM t_penjualan_stapel WHERE no_skshhk IN ('UJI-SK-F','UJI-SK-R')",

@@ -2,7 +2,7 @@ use axum::{middleware, routing::get, Json, Router};
 use serde_json::json;
 use sipuhh_rs::{
     aktivitas::catat_aktivitas,
-    admin, audit, customer, customer_tulis, dashboard,
+    admin, audit, bucking, customer, customer_tulis, dashboard,
     auth::{self, AppState, Limiter},
     config::Config,
     guard::guard_industri,
@@ -57,7 +57,8 @@ async fn main() {
         .merge(user::router())
         .merge(admin::router())
         .merge(lhc::router())
-        .merge(stapel::router());
+        .merge(stapel::router())
+        .merge(bucking::router());
     // Auth Rust (login, quick-login, refresh, logout, me) sudah lulus tests/paritas_auth.py.
     // RS_AUTH=0 mengembalikannya ke Flask bila perlu.
     if std::env::var("RS_AUTH").map_or(true, |v| v != "0") {
