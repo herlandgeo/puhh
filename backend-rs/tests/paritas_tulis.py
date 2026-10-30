@@ -555,6 +555,36 @@ def skenario_klaim(x):
     ]
 
 
+def skenario_tdk(x):
+    """Kayu tidak diukur: daftar (filter), buat (blok default, validasi), ubah, hapus."""
+    p = f"UJTD{x}"
+    return [
+        ("tdk buat tanpa petak", "POST", "/api/penarikan/tidak-diukur", {"tanggal": "2026-03-05", "jumlah": 1}, OPERATOR),
+        ("tdk buat tanpa tanggal", "POST", "/api/penarikan/tidak-diukur", {"id_petak": p, "jumlah": 1}, OPERATOR),
+        ("tdk buat jumlah salah", "POST", "/api/penarikan/tidak-diukur", {"id_petak": p, "tanggal": "2026-03-05", "jumlah": "abc"}, OPERATOR),
+        ("tdk buat oleh viewer", "POST", "/api/penarikan/tidak-diukur", {"id_petak": p, "tanggal": "2026-03-05", "jumlah": 1}, VIEWER),
+        ("tdk buat", "POST", "/api/penarikan/tidak-diukur",
+         {"id_petak": f" {p.lower()} ", "tanggal": "2026-03-05", "jumlah": " 7 ", "jenis": " meranti ", "keterangan": "uji", "kode_blok": ""}, OPERATOR),
+        ("tdk buat jumlah kosong", "POST", "/api/penarikan/tidak-diukur",
+         {"id_petak": p, "tanggal": "2026-03-06", "kode_blok": " THPB-KUKAR-RKT 2026 ", "jenis": "", "keterangan": "  "}, OPERATOR),
+        ("tdk ubah", "PUT", "/api/penarikan/tidak-diukur/{id_tdk}", {"jumlah": 9, "keterangan": " "}, OPERATOR),
+        ("tdk ubah kosong", "PUT", "/api/penarikan/tidak-diukur/{id_tdk}", {"x": 1}, OPERATOR),
+        ("tdk ubah jumlah salah", "PUT", "/api/penarikan/tidak-diukur/{id_tdk}", {"jumlah": "x"}, OPERATOR),
+        ("tdk ubah jumlah spasi", "PUT", "/api/penarikan/tidak-diukur/{id_tdk}", {"jumlah": "   "}, OPERATOR),
+        ("tdk ubah tanggal dan petak", "PUT", "/api/penarikan/tidak-diukur/{id_tdk}",
+         {"id_petak": f" ujtd{x}b ", "tanggal": "2026-04-01", "kode_blok": "THPB-KUKAR-RKT 2026", "jenis": ""}, OPERATOR),
+        ("tdk ubah tak ada", "PUT", "/api/penarikan/tidak-diukur/999999999", {"jumlah": 1}, OPERATOR),
+        ("tdk ubah oleh viewer", "PUT", "/api/penarikan/tidak-diukur/{id_tdk}", {"jumlah": 1}, VIEWER),
+        ("tdk daftar petak", "GET", f"/api/penarikan/tidak-diukur?petak={p}", None, VIEWER),
+        ("tdk daftar tahun blok", "GET", f"/api/penarikan/tidak-diukur?tahun=2026&kode_blok=THPB-KUKAR-RKT%202026&petak={p}", None, VIEWER),
+        ("tdk daftar tahun salah", "GET", "/api/penarikan/tidak-diukur?tahun=x", None, VIEWER),
+        ("tdk daftar multi", "GET", f"/api/penarikan/tidak-diukur?petak={p},{p}X", None, VIEWER),
+        ("tdk hapus oleh viewer", "DELETE", "/api/penarikan/tidak-diukur/{id_tdk}", None, VIEWER),
+        ("tdk hapus", "DELETE", "/api/penarikan/tidak-diukur/{id_tdk}", None, OPERATOR),
+        ("tdk hapus lagi", "DELETE", "/api/penarikan/tidak-diukur/{id_tdk}", None, OPERATOR),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -566,6 +596,7 @@ TANGKAP = {
     "lokasi baru": ("id_lok", lambda d: (d.get("data") or {}).get("id")),
     "user baru": ("id_user", lambda d: (d.get("user") or {}).get("id")),
     "penarikan baru": ("id_pn", lambda d: (d.get("data") or {}).get("id")),
+    "tdk buat": ("id_tdk", lambda d: d.get("id")),
     "stapel baru": ("id_sm", lambda d: d.get("id")),
     "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
     "jual stapel baru": ("id_jual", lambda d: d.get("id")),
@@ -584,7 +615,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -664,7 +695,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -722,6 +753,7 @@ def bersihkan(c):
         "UPDATE t_lhc_pengukuran SET id_lhp_kayu=NULL WHERE id_lhp_kayu LIKE 'UJLH%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJLHF%' OR id_kayu LIKE 'UJLHR%'",
         "DELETE FROM t_penarikan_kayu WHERE id_petak LIKE 'UJPN%'",
+        "DELETE FROM t_tidak_diukur WHERE id_petak LIKE 'UJTD%'",
         "DELETE FROM t_klaim_penarikan WHERE id_kayu LIKE 'UJKL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJKL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJG%'",

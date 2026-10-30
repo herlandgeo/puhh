@@ -30,6 +30,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/kelas-diameter", get(kelas_diameter))
         .route("/api/penarikan/petak-rencana", get(petak_rencana))
         .route("/api/penarikan/neraca", get(neraca))
+        .route("/api/penarikan/tidak-diukur", get(tdk_daftar).post(tdk_buat))
+        .route("/api/penarikan/tidak-diukur/{rid}", put(tdk_ubah).delete(tdk_hapus))
         .route("/api/penarikan/rencana-petak", get(detail_rencana_petak))
         .route("/api/penarikan/klaim", get(klaim_daftar).post(klaim_buat))
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
@@ -899,4 +901,146 @@ async fn neraca(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     }
     total.insert("petak".into(), json!(rows.len()));
     berhasil(StatusCode::OK, json!({ "rows": rows, "total": total }))
+}
+
+// ── kayu ditarik tetapi tidak diukur (t_tidak_diukur) ──────
+
+/// Kolom teks opsional: `(v or "").strip() or None`.
+fn teks_opsi(v: Option<&Value>) -> Result<Option<String>, ApiError> {
+    let s = strip_atau_kosong(v)?;
+    Ok(if s.is_empty() { None } else { Some(s) })
+}
+
+async fn tdk_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let mut p = Param::default();
+    let mut w = vec!["1=1".to_string()];
+    let tahun = arg(&a, "tahun");
+    if !tahun.is_empty() {
+        // int(tahun): teks bukan angka → ValueError (500)
+        let n = int_py(Some(&Value::String(tahun.to_string()))).ok_or_else(galat_500)?;
+        w.push(format!("EXTRACT(YEAR FROM t.tanggal)={}::int", p.ikat(Some(n.to_string()))));
+    }
+    let blok = arg(&a, "kode_blok");
+    if !blok.is_empty() {
+        w.push(format!(
+            "UPPER(REGEXP_REPLACE(COALESCE(t.kode_blok,''),'[^A-Za-z0-9]','','g')) = UPPER(REGEXP_REPLACE({},'[^A-Za-z0-9]','','g'))",
+            p.ikat_str(blok)
+        ));
+    }
+    let daftar: Vec<String> = arg(&a, "petak").split(',').map(|x| x.trim().to_uppercase()).filter(|x| !x.is_empty()).collect();
+    if daftar.len() > 1 {
+        let ph: Vec<String> = daftar.iter().map(|x| p.ikat_str(x)).collect();
+        w.push(format!("UPPER(TRIM(t.id_petak)) IN ({})", ph.join(",")));
+    } else if let Some(satu) = daftar.first() {
+        w.push(format!("UPPER(TRIM(t.id_petak)) LIKE {}", p.ikat(Some(format!("%{satu}%")))));
+    }
+    let wstr = w.join(" AND ");
+    let sql_rows = format!(
+        "SELECT t.id, t.tanggal, t.kode_blok, t.id_petak, t.jenis, t.jumlah, t.keterangan, t.created_by
+         FROM t_tidak_diukur t WHERE {wstr}
+         ORDER BY t.tanggal DESC, t.id DESC"
+    );
+    let sql_tot = format!("SELECT COALESCE(SUM(t.jumlah),0)::int AS n FROM t_tidak_diukur t WHERE {wstr}");
+    let (rows, tot) = tokio::try_join!(db::daftar(&s.pool, p.kueri(&sql_rows)), db::semua(&s.pool, p.kueri(&sql_tot)))?;
+    let n = tot.first().and_then(|r| r.get("n")).cloned().unwrap_or(Value::Null);
+    berhasil(StatusCode::OK, json!({ "data": rows, "total_pohon": n }))
+}
+
+async fn tdk_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let petak = teks_input(d.get("id_petak").unwrap_or(&Value::Null)).to_uppercase();
+    let tgl = strip_atau_kosong(d.get("tanggal"))?;
+    if petak.is_empty() {
+        return salah("Petak wajib diisi");
+    }
+    if tgl.is_empty() {
+        return salah("Tanggal wajib diisi");
+    }
+    let Some(jumlah) = (if benar(d.get("jumlah")) { int_py(d.get("jumlah")) } else { Some(0) }) else {
+        return salah("Jumlah harus angka");
+    };
+
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // blok mengikuti Rencana Operasional petak (tahun = 4 huruf pertama tanggal)
+    let t4: String = tgl.chars().take(4).collect();
+    let ren = rencana_petak(&mut c, &petak, Some(&t4), "").await?;
+    let ren_kb = ren.as_ref().and_then(|r| r.get("kode_blok")).and_then(Value::as_str).unwrap_or("").to_string();
+    let kode_blok = if benar(d.get("kode_blok")) { strip_atau_kosong(d.get("kode_blok"))? } else { ren_kb.trim().to_string() };
+    let kode_blok = if kode_blok.is_empty() { None } else { Some(kode_blok) };
+    let jenis = teks_opsi(d.get("jenis"))?;
+    let keterangan = teks_opsi(d.get("keterangan"))?;
+    let created_by = u.0.username.clone().filter(|x| !x.is_empty()).unwrap_or_else(|| u.0.sub.clone());
+
+    let mut p = Param::default();
+    let sql_ins = format!(
+        "INSERT INTO t_tidak_diukur (tanggal, kode_blok, id_petak, jenis, jumlah, keterangan, created_by)
+         VALUES ({}::date, {}, {}, {}, {}::int, {}, {})
+         RETURNING id",
+        p.ikat(Some(tgl)),
+        p.ikat(kode_blok),
+        p.ikat(Some(petak)),
+        p.ikat(jenis),
+        p.ikat(Some(jumlah.to_string())),
+        p.ikat(keterangan),
+        p.ikat(Some(created_by)),
+    );
+    let row = p.kueri(&sql_ins).fetch_one(&mut *c).await.map_err(db::galat_db)?;
+    let id = db::baris_ke_json(&row).get("id").cloned().unwrap_or(Value::Null);
+    berhasil(StatusCode::CREATED, json!({ "ok": true, "id": id }))
+}
+
+async fn tdk_ubah(u: AuthUser, State(s): State<AppState>, Path(rid): Path<i32>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let ada = db::satu(&mut c, sqlx::query("SELECT 1 FROM t_tidak_diukur WHERE id=$1").bind(rid)).await?;
+    if ada.is_none() {
+        return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Tidak ditemukan" }));
+    }
+
+    let mut p = Param::default();
+    let mut sets = Vec::new();
+    for f in ["tanggal", "kode_blok", "id_petak", "jenis", "jumlah", "keterangan"] {
+        let Some(raw) = d.get(f) else { continue };
+        // string: di-strip, kosong → NULL, id_petak huruf besar (seperti Flask)
+        let v = match raw {
+            Value::String(t) => {
+                let t = t.trim();
+                if t.is_empty() {
+                    Value::Null
+                } else if f == "id_petak" {
+                    json!(t.to_uppercase())
+                } else {
+                    json!(t)
+                }
+            }
+            v => v.clone(),
+        };
+        if f == "jumlah" {
+            let Some(n) = (if benar(Some(&v)) { int_py(Some(&v)) } else { Some(0) }) else {
+                return salah("Jumlah harus angka");
+            };
+            sets.push(format!("jumlah={}::int", p.ikat(Some(n.to_string()))));
+        } else {
+            let cast = if f == "tanggal" { "::date" } else { "" };
+            sets.push(format!("{f}={}{cast}", p.ikat(sql(Some(&v)))));
+        }
+    }
+    if sets.is_empty() {
+        return salah("Tidak ada perubahan");
+    }
+    sets.push("updated_at=NOW()".to_string());
+    let n_id = p.ikat(Some(rid.to_string()));
+    let sql_upd = format!("UPDATE t_tidak_diukur SET {} WHERE id={n_id}::int", sets.join(","));
+    db::jalankan(&mut c, p.kueri(&sql_upd)).await?;
+    berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+async fn tdk_hapus(u: AuthUser, State(s): State<AppState>, Path(rid): Path<i32>) -> Hasil {
+    u.butuh_role("operator")?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let n = db::jalankan(&mut c, sqlx::query("DELETE FROM t_tidak_diukur WHERE id=$1").bind(rid)).await?;
+    if n == 0 {
+        return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Tidak ditemukan" }));
+    }
+    berhasil(StatusCode::OK, json!({ "ok": true }))
 }
