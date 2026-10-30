@@ -2,6 +2,7 @@
 routes/penarikan.py
 Penarikan Kayu - pencatatan penarikan kayu dari petak LHC
 """
+import decimal
 import io
 import json
 import datetime
@@ -17,9 +18,15 @@ bp_penarikan = Blueprint("penarikan", __name__, url_prefix="/api/penarikan")
 
 
 def _serialize(obj):
-    """Make dict JSON-safe for audit log."""
+    """Make dict JSON-safe for audit log.
+
+    Decimal (kolom NUMERIC: luas_ha, volume_m3) harus diubah: json.dumps melempar
+    TypeError, sehingga PUT/DELETE sudah tertulis di DB tetapi jawabannya 500.
+    """
     if isinstance(obj, dict):
         return {k: _serialize(v) for k, v in obj.items()}
+    if isinstance(obj, decimal.Decimal):
+        return float(obj)
     if isinstance(obj, (datetime.date, datetime.datetime)):
         return obj.isoformat()
     return obj
