@@ -181,6 +181,20 @@ DIPORTING = [
     "/api/lhp/lhc-pending",
     "/api/lhp/lhc-pending?blok=THPB-KUKAR-RKT%202025&petak=P1",
     "/api/lhp/lhc-pending?per_page=5",
+    "/api/lhp/stok",
+    "/api/lhp/stok?blok=THPB-KUKAR-RKT%202025",
+    "/api/lhp/stok?kelompok=RC",
+    "/api/lhp/stok?kelompok=Meranti&blok=THPB-KUKAR-RKT%202025",
+    "/api/lhp/stok?kelompok_diameter=30-39%20cm,60%20cm%20Up",
+    "/api/lhp/stok?kelompok_diameter=ngawur",
+    "/api/lhp/stok?bulan=2025-11",
+    "/api/lhp/stok?tgl_dari=2025-12-01&tgl_sampai=2026-03-31",
+    "/api/lhp/stok?tgl_dari=2025-11-01&tgl_sampai=2025-11-30&kelompok=Meranti",
+    "/api/lhp/stok?no_lhp=01%2FITCIKU%2FLHP-KB%2FTHPB.DPd-KUKAR-RKT-2025%2F2025",
+    "/api/lhp/stok?page_b=3&page_p=2",
+    "/api/lhp/stok?page_b=0&page_p=-4",
+    "/api/lhp/stok?page_b=x",
+    "/api/lhp/stok?blok=TIDAK-ADA",
     "/api/lhp/K111",
     "/api/lhp/k111",
     "/api/lhp/T122",
@@ -210,7 +224,7 @@ DIPORTING_SUPER = [
     "/api/admin/config/github",
 ]
 # Harus diteruskan Rust ke Flask apa adanya.
-DITERUSKAN = ["/api/version", "/api/lhc/template", "/api/stapel-meter/template", "/api/bucking/template", "/api/lhp/template", "/api/lhp/stok", "/api/lhp/stok?blok=THPB-KUKAR-RKT%202025", "/api/master/tarif-psdh/template", "/api/audit/export",
+DITERUSKAN = ["/api/version", "/api/lhc/template", "/api/stapel-meter/template", "/api/bucking/template", "/api/lhp/template", "/api/master/tarif-psdh/template", "/api/audit/export",
               "/api/dashboard/trend-jual-mingguan/download?tahun=2026"]
 
 
@@ -298,6 +312,9 @@ def bandingkan(path, method="GET", tok=None, json_saja=True):
     sr, tr, br = minta(RUST, path, method, tok)
     if sf != sr:
         return f"status {sf} vs {sr}"
+    # 500 = galat server: Flask halaman HTML bawaan, Rust JSON. Yang dibandingkan hanya statusnya.
+    if sf == 500:
+        return None
     if json_saja or "json" in tf:
         try:
             d = beda(json.loads(bf), json.loads(br))

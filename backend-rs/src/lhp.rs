@@ -1,8 +1,8 @@
-//! `/api/lhp/*` JSON — padanan `routes/lhp.py`: daftar, ringkasan, rekap, detail, `next-id`,
+//! `/api/lhp/*` JSON — padanan `routes/lhp.py`: daftar, ringkasan, stok, rekap, detail, `next-id`,
 //! `lhc-pending`, dan tulis sederhana (tambah, ubah, void, `batch`).
 //!
-//! Masih Flask (tahap berikutnya): `stok`, seluruh ekspor/templat/unggah, serta
-//! `generate-dari-lhc` / `generate-dari-pengukuran` (transaksi + `SELECT FOR UPDATE`).
+//! Masih Flask: seluruh ekspor/templat/unggah, serta `generate-dari-lhc` /
+//! `generate-dari-pengukuran` (transaksi + `SELECT FOR UPDATE`).
 //!
 //! `audit()` manual di Flask TIDAK pernah menulis apa pun: `json.dumps` gagal pada `Decimal`/
 //! `datetime` dan galatnya ditelan. Jejak audit LHP hanya dari trigger DB (UPDATE/DELETE), jadi
@@ -38,7 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/lhp/lhc-pending", get(lhc_pending))
         .route("/api/lhp/{id}", get(detail).put(ubah).delete(void))
         // belum diporting -> Flask (harus mendahului {id})
-        .route("/api/lhp/stok", get(teruskan))
+        .route("/api/lhp/stok", get(stok))
         .route("/api/lhp/export", get(teruskan))
         .route("/api/lhp/export-stok", get(teruskan))
         .route("/api/lhp/export-rekap-kontraktor", get(teruskan))
@@ -756,4 +756,284 @@ async fn batch(u: AuthUser, State(s): State<AppState>, Badan(body): Badan) -> Ha
             "error_detail": galat.iter().take(10).cloned().collect::<Vec<_>>(),
         }),
     )
+}
+
+// ═══ STOK (batang utuh AKTIF + potongan bucking AKTIF) ═════
+
+/// Filter batang utuh (`wb` / `wb_l` di Flask). `alias`: kolom diawali "l." (JOIN pengukuran).
+fn saring_batang(a: &HashMap<String, String>, kel: &[String], p: &mut Param, alias: bool) -> String {
+    let c = if alias { "l." } else { "" };
+    let mut w = vec![format!("{c}status_baris='AKTIF'")];
+    if !arg(a, "blok").is_empty() {
+        w.push(format!("{c}kode_blok={}", p.ikat_str(arg(a, "blok"))));
+    }
+    if !arg(a, "kelompok").is_empty() {
+        w.push(format!("{c}kelompok_jenis={}", p.ikat_str(arg(a, "kelompok"))));
+    }
+    if !kel.is_empty() {
+        let ph: Vec<String> = kel.iter().map(|k| p.ikat_str(k)).collect();
+        w.push(format!("({}) IN ({})", sql_kelas_expr(&format!("{c}diameter_rata_cm")), ph.join(",")));
+    }
+    if !arg(a, "no_lhp").is_empty() {
+        w.push(format!("{c}no_lhp={}", p.ikat_str(arg(a, "no_lhp"))));
+    }
+    if !arg(a, "bulan").is_empty() {
+        w.push(format!("TO_CHAR({c}tanggal_lhp,'YYYY-MM')={}", p.ikat_str(arg(a, "bulan"))));
+    }
+    if !arg(a, "tgl_dari").is_empty() {
+        w.push(format!("{c}tanggal_lhp>={}::date", p.ikat_str(arg(a, "tgl_dari"))));
+    }
+    if !arg(a, "tgl_sampai").is_empty() {
+        w.push(format!("{c}tanggal_lhp<={}::date", p.ikat_str(arg(a, "tgl_sampai"))));
+    }
+    w.join(" AND ")
+}
+
+/// Filter potongan bucking (`wp` di Flask); selalu memakai alias `b.` dan `l.`.
+fn saring_potongan(a: &HashMap<String, String>, kel: &[String], p: &mut Param) -> String {
+    let mut w = vec!["b.status='AKTIF'".to_string()];
+    if !arg(a, "blok").is_empty() {
+        w.push(format!("l.kode_blok={}", p.ikat_str(arg(a, "blok"))));
+    }
+    if !arg(a, "kelompok").is_empty() {
+        w.push(format!("l.kelompok_jenis={}", p.ikat_str(arg(a, "kelompok"))));
+    }
+    if !kel.is_empty() {
+        let ph: Vec<String> = kel.iter().map(|k| p.ikat_str(k)).collect();
+        w.push(format!("({}) IN ({})", sql_kelas_expr("b.diameter_rata_cm"), ph.join(",")));
+    }
+    if !arg(a, "no_lhp").is_empty() {
+        w.push(format!("l.no_lhp={}", p.ikat_str(arg(a, "no_lhp"))));
+    }
+    if !arg(a, "bulan").is_empty() {
+        w.push(format!("TO_CHAR(b.tanggal_bucking,'YYYY-MM')={}", p.ikat_str(arg(a, "bulan"))));
+    }
+    if !arg(a, "tgl_dari").is_empty() {
+        w.push(format!("b.tanggal_bucking>={}::date", p.ikat_str(arg(a, "tgl_dari"))));
+    }
+    if !arg(a, "tgl_sampai").is_empty() {
+        w.push(format!("b.tanggal_bucking<={}::date", p.ikat_str(arg(a, "tgl_sampai"))));
+    }
+    w.join(" AND ")
+}
+
+/// `max(1, int(request.args.get(k, 1)))`.
+fn halaman_stok(a: &HashMap<String, String>, k: &str) -> Result<i64, ApiError> {
+    Ok(arg_int(a, k, 1)?.max(1))
+}
+
+async fn stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let kel = kelas_terpilih(arg(&a, "kelompok_diameter"));
+    let page_b = halaman_stok(&a, "page_b")?;
+    let page_p = halaman_stok(&a, "page_p")?;
+    let per_page: i64 = 50;
+
+    // Empat Param, masing-masing berisi tepat parameter yang dipakai satu kueri (urutan ikat
+    // = urutan kemunculan di Flask: batang dulu, lalu potongan).
+    let mut pb = Param::default();
+    let wb = saring_batang(&a, &kel, &mut pb, false);
+    let mut pp = Param::default();
+    let wp = saring_potongan(&a, &kel, &mut pp);
+    let mut pc = Param::default(); // wb + wp (tanpa alias)
+    let wbc = saring_batang(&a, &kel, &mut pc, false);
+    let wpc = saring_potongan(&a, &kel, &mut pc);
+    let mut pl = Param::default(); // wb_l + wp (alias l.)
+    let wbl = saring_batang(&a, &kel, &mut pl, true);
+    let wpl = saring_potongan(&a, &kel, &mut pl);
+
+    let sql_sum_b = format!("SELECT COUNT(*) AS total_batang, COALESCE(SUM(volume_m3),0)::float AS total_volume FROM t_lhp_batang WHERE {wb}");
+    let sql_sum_p = format!(
+        "SELECT COUNT(*) AS total_potongan, COALESCE(SUM(b.volume_m3),0)::float AS total_volume
+         FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk WHERE {wp}"
+    );
+    let sql_jenis_b = format!(
+        "SELECT kelompok_jenis, COUNT(*) AS batang, ROUND(COALESCE(SUM(volume_m3),0)::numeric, 2)::float AS volume
+         FROM t_lhp_batang WHERE {wb} GROUP BY kelompok_jenis ORDER BY kelompok_jenis"
+    );
+    let sql_jenis_p = format!(
+        "SELECT l.kelompok_jenis, COUNT(*) AS potongan, ROUND(COALESCE(SUM(b.volume_m3),0)::numeric, 2)::float AS volume
+         FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
+         WHERE {wp} GROUP BY l.kelompok_jenis ORDER BY l.kelompok_jenis"
+    );
+    let sql_blok = format!(
+        "SELECT x.kode_blok, COALESCE(m.nama_blok, x.kode_blok) AS nama_blok,
+                SUM(CASE WHEN src='batang'   THEN batang ELSE 0 END)::int   AS batang_utuh,
+                SUM(CASE WHEN src='batang'   THEN volume ELSE 0 END)::float AS vol_batang,
+                SUM(CASE WHEN src='potongan' THEN batang ELSE 0 END)::int   AS potongan,
+                SUM(CASE WHEN src='potongan' THEN volume ELSE 0 END)::float AS vol_potongan
+         FROM (
+            SELECT kode_blok, COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume, 'batang' AS src
+            FROM t_lhp_batang WHERE {wbc} GROUP BY kode_blok
+            UNION ALL
+            SELECT l.kode_blok, COUNT(*) AS batang, COALESCE(SUM(b.volume_m3),0) AS volume, 'potongan' AS src
+            FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
+            WHERE {wpc} GROUP BY l.kode_blok
+         ) x
+         LEFT JOIN m_blok_rkt m ON m.kode_blok = x.kode_blok
+         GROUP BY x.kode_blok, m.nama_blok
+         ORDER BY {}",
+        sql_urut_blok("x.kode_blok", None)
+    );
+    let sql_kontraktor = format!(
+        "SELECT kontraktor, x.kode_blok, COALESCE(m.nama_blok, x.kode_blok) AS nama_blok, kelompok_jenis,
+                SUM(CASE WHEN src='batang'   THEN cnt ELSE 0 END)::int   AS batang_utuh,
+                SUM(CASE WHEN src='batang'   THEN vol ELSE 0 END)::float AS vol_batang,
+                SUM(CASE WHEN src='potongan' THEN cnt ELSE 0 END)::int   AS potongan,
+                SUM(CASE WHEN src='potongan' THEN vol ELSE 0 END)::float AS vol_potongan
+         FROM (
+            SELECT COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)') AS kontraktor,
+                   l.kode_blok, l.kelompok_jenis,
+                   COUNT(*) AS cnt, COALESCE(SUM(l.volume_m3),0) AS vol, 'batang' AS src
+            FROM t_lhp_batang l
+            LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
+            WHERE {wbl}
+            GROUP BY COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)'), l.kode_blok, l.kelompok_jenis
+            UNION ALL
+            SELECT COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)') AS kontraktor,
+                   l.kode_blok, l.kelompok_jenis,
+                   COUNT(*) AS cnt, COALESCE(SUM(b.volume_m3),0) AS vol, 'potongan' AS src
+            FROM t_bucking b
+            LEFT JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
+            LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
+            WHERE {wpl}
+            GROUP BY COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)'), l.kode_blok, l.kelompok_jenis
+         ) x
+         LEFT JOIN m_blok_rkt m ON m.kode_blok = x.kode_blok
+         GROUP BY kontraktor, x.kode_blok, m.nama_blok, kelompok_jenis
+         ORDER BY kontraktor, {}, kelompok_jenis",
+        sql_urut_blok("x.kode_blok", None)
+    );
+    let sql_kon_diam = format!(
+        "SELECT kontraktor, kelompok_jenis, kelas_diameter,
+                SUM(CASE WHEN src='batang'   THEN cnt ELSE 0 END)::int   AS batang_utuh,
+                SUM(CASE WHEN src='batang'   THEN vol ELSE 0 END)::float AS vol_batang,
+                SUM(CASE WHEN src='potongan' THEN cnt ELSE 0 END)::int   AS potongan,
+                SUM(CASE WHEN src='potongan' THEN vol ELSE 0 END)::float AS vol_potongan,
+                SUM(cnt)::int   AS total_batang,
+                SUM(vol)::float AS total_volume
+         FROM (
+            SELECT COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)') AS kontraktor,
+                   COALESCE(NULLIF(TRIM(l.kelompok_jenis),''), '-') AS kelompok_jenis,
+                   ({k_l}) AS kelas_diameter,
+                   COUNT(*) AS cnt, COALESCE(SUM(l.volume_m3),0) AS vol, 'batang' AS src
+            FROM t_lhp_batang l
+            LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
+            WHERE {wbl}
+            GROUP BY 1, 2, 3
+            UNION ALL
+            SELECT COALESCE(NULLIF(TRIM(pk.kontraktor),''), '(Tidak dicatat)') AS kontraktor,
+                   COALESCE(NULLIF(TRIM(l.kelompok_jenis),''), '-') AS kelompok_jenis,
+                   ({k_b}) AS kelas_diameter,
+                   COUNT(*) AS cnt, COALESCE(SUM(b.volume_m3),0) AS vol, 'potongan' AS src
+            FROM t_bucking b
+            LEFT JOIN t_lhp_batang l      ON l.id_kayu = b.id_batang_induk
+            LEFT JOIN t_lhc_pengukuran pk ON pk.id_lhp_kayu = l.id_kayu
+            WHERE {wpl}
+            GROUP BY 1, 2, 3
+         ) x
+         GROUP BY kontraktor, kelompok_jenis, kelas_diameter
+         ORDER BY kontraktor, kelompok_jenis, kelas_diameter",
+        k_l = sql_kelas_expr("l.diameter_rata_cm"),
+        k_b = sql_kelas_expr("b.diameter_rata_cm"),
+    );
+
+    // baris data (paginasi): salinan Param + LIMIT/OFFSET
+    let mut pbr = Param(pb.0.clone());
+    let lim_b = pbr.ikat(Some(per_page.to_string()));
+    let off_b = pbr.ikat(Some(((page_b - 1) * per_page).to_string()));
+    let sql_batang = format!(
+        "SELECT id_kayu, jenis, kelompok_jenis, kode_blok, petak, no_lhp, tanggal_lhp, panjang_m,
+                diameter_rata_cm, volume_m3, kelompok_diameter
+         FROM t_lhp_batang WHERE {wb}
+         ORDER BY kode_blok, lpad(regexp_replace(id_kayu,'[^0-9]','','g')||'0',10,'0'), id_kayu
+         LIMIT {lim_b}::bigint OFFSET {off_b}::bigint"
+    );
+    let mut ppr = Param(pp.0.clone());
+    let lim_p = ppr.ikat(Some(per_page.to_string()));
+    let off_p = ppr.ikat(Some(((page_p - 1) * per_page).to_string()));
+    let sql_potongan = format!(
+        "SELECT b.id_potongan, b.id_batang_induk, b.panjang_m, b.diameter_rata_cm, b.volume_m3, b.status,
+                b.tanggal_bucking, l.jenis, l.kelompok_jenis, l.kode_blok, l.no_lhp, l.kelompok_diameter
+         FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
+         WHERE {wp}
+         ORDER BY b.id_batang_induk, b.no_urut_potongan
+         LIMIT {lim_p}::bigint OFFSET {off_p}::bigint"
+    );
+
+    let sql_kel_diam = format!(
+        "SELECT kelompok_jenis, kel_diam,
+                SUM(CASE WHEN src='batang'   THEN cnt ELSE 0 END)::int   AS batang,
+                ROUND(SUM(CASE WHEN src='batang'   THEN vol ELSE 0 END)::numeric, 2)::float AS vol_batang,
+                SUM(CASE WHEN src='potongan' THEN cnt ELSE 0 END)::int   AS potongan,
+                ROUND(SUM(CASE WHEN src='potongan' THEN vol ELSE 0 END)::numeric, 2)::float AS vol_potongan
+         FROM (
+            SELECT kelompok_jenis, kelompok_diameter AS kel_diam,
+                   COUNT(*) AS cnt, COALESCE(SUM(volume_m3),0) AS vol, 'batang' AS src
+            FROM t_lhp_batang WHERE {wbc}
+            GROUP BY kelompok_jenis, kelompok_diameter
+            UNION ALL
+            SELECT l.kelompok_jenis, {kel_b} AS kel_diam,
+                   COUNT(*) AS cnt, COALESCE(SUM(b.volume_m3),0) AS vol, 'potongan' AS src
+            FROM t_bucking b
+            LEFT JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
+            WHERE {wpc}
+            GROUP BY l.kelompok_jenis, {kel_b}
+         ) x
+         GROUP BY kelompok_jenis, kel_diam
+         ORDER BY kelompok_jenis,
+                  CASE kel_diam WHEN '10-19 cm' THEN 1 WHEN '20-29 cm' THEN 2 WHEN '30-39 cm' THEN 3
+                                WHEN '40-49 cm' THEN 4 WHEN '50-59 cm' THEN 5 WHEN '60 cm Up' THEN 6 ELSE 99 END",
+        kel_b = "CASE WHEN b.diameter_rata_cm <= 19 THEN '10-19 cm' WHEN b.diameter_rata_cm <= 29 THEN '20-29 cm' WHEN b.diameter_rata_cm <= 39 THEN '30-39 cm' WHEN b.diameter_rata_cm <= 49 THEN '40-49 cm' WHEN b.diameter_rata_cm <= 59 THEN '50-59 cm' ELSE '60 cm Up' END",
+    );
+
+    let sql_nolhp = "SELECT * FROM (SELECT DISTINCT no_lhp, tanggal_lhp FROM t_lhp_batang WHERE no_lhp IS NOT NULL) x
+                     ORDER BY tanggal_lhp DESC NULLS LAST, ".to_string()
+        + &sql_urut_sortimen_lhp("no_lhp") + ", no_lhp";
+
+    let tanpa = Param::default();
+    let (sum_b, sum_p, jenis_b, jenis_p, per_blok, kontraktor, kon_diam, batang, potongan, kel_diam, no_lhp) = tokio::try_join!(
+        db::semua(&s.pool, pb.kueri(&sql_sum_b)),
+        db::semua(&s.pool, pp.kueri(&sql_sum_p)),
+        db::daftar(&s.pool, pb.kueri(&sql_jenis_b)),
+        db::daftar(&s.pool, pp.kueri(&sql_jenis_p)),
+        db::daftar(&s.pool, pc.kueri(&sql_blok)),
+        db::daftar(&s.pool, pl.kueri(&sql_kontraktor)),
+        db::daftar(&s.pool, pl.kueri(&sql_kon_diam)),
+        db::daftar(&s.pool, pbr.kueri(&sql_batang)),
+        db::daftar(&s.pool, ppr.kueri(&sql_potongan)),
+        db::daftar(&s.pool, pc.kueri(&sql_kel_diam)),
+        db::daftar(&s.pool, tanpa.kueri(&sql_nolhp)),
+    )?;
+
+    let sb = sum_b.into_iter().next().unwrap_or_default();
+    let sp = sum_p.into_iter().next().unwrap_or_default();
+    let n_b = sb.get("total_batang").and_then(Value::as_i64).unwrap_or(0);
+    let n_p = sp.get("total_potongan").and_then(Value::as_i64).unwrap_or(0);
+    let v_b = sb.get("total_volume").and_then(Value::as_f64).unwrap_or(0.0);
+    let v_p = sp.get("total_volume").and_then(Value::as_f64).unwrap_or(0.0);
+    let halaman_dari = |total: i64| if total > 0 { (total + per_page - 1) / per_page } else { 1 };
+
+    Ok(Json(json!({
+        "summary": {
+            "batang_utuh": sb,
+            "potongan": sp,
+            "grand_total_batang": n_b + n_p,
+            "grand_total_volume": v_b + v_p,
+        },
+        "per_jenis_batang": jenis_b,
+        "per_jenis_potongan": jenis_p,
+        "per_kelompok_diameter": kel_diam,
+        "per_blok": per_blok,
+        "per_kontraktor": kontraktor,
+        "per_kontraktor_diameter": kon_diam,
+        "kelas_diameter_urut": KELAS_ORDER,
+        "batang": batang,
+        "potongan": potongan,
+        "pagination": {
+            "batang": { "total": n_b, "total_pages": halaman_dari(n_b), "page": page_b },
+            "potongan": { "total": n_p, "total_pages": halaman_dari(n_p), "page": page_p },
+        },
+        "no_lhp_list": no_lhp,
+    }))
+    .into_response())
 }
