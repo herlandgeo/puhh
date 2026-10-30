@@ -2,12 +2,14 @@ use axum::{middleware, routing::get, Json, Router};
 use serde_json::json;
 use sipuhh_rs::{
     aktivitas::catat_aktivitas,
-    audit, customer, customer_tulis, dashboard,
+    admin, audit, customer, customer_tulis, dashboard,
     auth::{self, AppState, Limiter},
     config::Config,
     guard::guard_industri,
+    lhc,
     master, master_tulis,
     proxy::{self, Proxy},
+    user,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
@@ -50,9 +52,13 @@ async fn main() {
         .merge(audit::router())
         .merge(dashboard::router())
         .merge(customer::router())
-        .merge(customer_tulis::router());
-    // Login/refresh/logout Rust belum diuji paritas jawabannya -> bawaan tetap Flask.
-    if std::env::var("RS_AUTH").is_ok_and(|v| v == "1") {
+        .merge(customer_tulis::router())
+        .merge(user::router())
+        .merge(admin::router())
+        .merge(lhc::router());
+    // Auth Rust (login, quick-login, refresh, logout, me) sudah lulus tests/paritas_auth.py.
+    // RS_AUTH=0 mengembalikannya ke Flask bila perlu.
+    if std::env::var("RS_AUTH").map_or(true, |v| v != "0") {
         api = api.merge(auth::router());
     }
 

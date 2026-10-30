@@ -35,13 +35,36 @@ if (u.hostname, u.port) != ("127.0.0.1", 55433):
 BLOK_UJI = ("THPB-KUKAR-RKT-CO 2024", "THPB-KUKAR-RKT 2024", "THPB-KUKAR-RKT 2025")
 
 # akun nyata di DB uji (id dipakai trigger audit & catat_aktivitas)
-SUPER, OPERATOR, VIEWER = ("1", "superadmin"), ("7", "operator"), ("4", "viewer")
+SUPER, OPERATOR, VIEWER, ADMIN = ("1", "superadmin"), ("7", "operator"), ("4", "viewer"), ("3", "admin")
 
 
 def db():
     c = psycopg2.connect(URL)
     c.autocommit = True
     return c
+
+
+def pastikan_db_uji():
+    """Tolak jalan bila Flask ATAU Rust yang dituju tidak membaca DB uji.
+
+    Pernah terjadi: Rust lokal gagal bind :5001 karena port dipakai container dev yang
+    tersambung ke Supabase PRODUKSI, lalu uji tulis mendarat di produksi. Penanda acak
+    disisipkan ke DB uji lalu harus terlihat lewat /api/master/tpk di kedua server."""
+    import secrets
+    from paritas import token as buat
+    kode = "TPK-PENANDA-" + secrets.token_hex(4)
+    cur = db().cursor()
+    cur.execute("INSERT INTO m_tpk(kode_tpk, nama_tpk) VALUES (%s, 'penanda uji paritas')", (kode,))
+    try:
+        for nama, base in (("Flask", FLASK), ("Rust", RUST)):
+            # parameter acak: singgahan Flask (20 dtk) berkunci path+query, jangan sampai basi
+            st, data = minta_json(base, f"/api/master/tpk?_={kode}", "GET", buat("viewer"))
+            if st != 200 or not any(r.get("kode_tpk") == kode for r in data):
+                sys.exit(f"Menolak: {nama} {base} tidak membaca DB uji (status {st}). "
+                         "Periksa port (container dev?) dan DATABASE_URL server itu.")
+    finally:
+        cur.execute("DELETE FROM m_tpk WHERE kode_tpk=%s", (kode,))
+    print("DB uji terkonfirmasi di Flask & Rust")
 
 
 def skenario(x):
@@ -169,6 +192,83 @@ def skenario_customer(x):
     ]
 
 
+def skenario_user(x):
+    """Manajemen user (auth.py) + matriks izin & konfigurasi (admin.py).
+
+    Akun `BARU` = user yang dibuat skenario ini (id diisi dari jawaban `user baru`)."""
+    nama = f"uji_user_{x.lower()}"
+    user = "/api/auth/user/{id_user}"
+    BARU = ("{id_user}", "viewer")
+    return [
+        ("user baru", "POST", "/api/auth/user",
+         {"username": nama.upper(), "nama": f"Uji User {x}", "password": "rahasia123", "role": "operator",
+          "jabatan": "Uji", "no_hp": None}, SUPER),
+        ("user ganda", "POST", "/api/auth/user", {"username": nama, "nama": "a", "password": "b", "role": "viewer"}, SUPER),
+        ("user tanpa field", "POST", "/api/auth/user", {"username": nama, "password": ""}, SUPER),
+        ("user role salah", "POST", "/api/auth/user", {"username": "zz", "nama": "a", "password": "b", "role": "root"}, SUPER),
+        ("user baru bukan superadmin", "POST", "/api/auth/user", {"username": "zz"}, OPERATOR),
+        ("user ubah", "PUT", user, {"nama": "Uji User Ubah", "no_hp": "0812", "role": "viewer", "x": 1}, SUPER),
+        ("user ubah role salah", "PUT", user, {"role": "root"}, SUPER),
+        ("user ubah kosong", "PUT", user, {"x": 1}, SUPER),
+        ("user ubah tak ada", "PUT", "/api/auth/user/999999", {"nama": "x"}, SUPER),
+        ("user ubah oleh operator", "PUT", user, {"nama": "x"}, OPERATOR),
+        ("password orang lain oleh operator", "PUT", user + "/password", {"password_baru": "abcdefgh"}, OPERATOR),
+        ("password terlalu pendek", "PUT", user + "/password", {"password_baru": "abc"}, SUPER),
+        ("password oleh superadmin", "PUT", user + "/password", {"password_baru": "rahasia456"}, SUPER),
+        ("password sendiri tanpa lama", "PUT", user + "/password", {"password_baru": "rahasia789"}, BARU),
+        ("password sendiri lama salah", "PUT", user + "/password",
+         {"password_lama": "salah", "password_baru": "rahasia789"}, BARU),
+        ("password sendiri", "PUT", user + "/password", {"password_lama": "rahasia456", "password_baru": "rahasia789"}, BARU),
+        ("ping", "POST", "/api/auth/ping", {"halaman": "/uji/" + "x" * 200}, BARU),
+        ("online bukan superadmin", "GET", "/api/auth/online", None, BARU),
+        ("setup sudah ada user", "POST", "/api/auth/setup", {"username": "a", "nama": "b", "password": "12345678"}, None),
+        ("hapus diri sendiri", "DELETE", "/api/auth/user/1", None, SUPER),
+        ("user hapus", "DELETE", user, None, SUPER),
+
+        ("izin ubah", "PUT", "/api/admin/permissions/lihat_users", {"viewer": 0, "operator": "ya", "lain": 1}, SUPER),
+        ("izin ubah kosong", "PUT", "/api/admin/permissions/lihat_users", {}, SUPER),
+        ("izin ubah tak ada", "PUT", "/api/admin/permissions/tak_ada", {"viewer": True}, SUPER),
+        ("izin ubah oleh admin", "PUT", "/api/admin/permissions/lihat_users", {"viewer": True}, ADMIN),
+        ("izin daftar oleh viewer", "GET", "/api/admin/permissions", None, VIEWER),
+        ("github simpan", "POST", "/api/admin/config/github", {"github_repo": "  uji/repo  ", "github_token": None}, SUPER),
+        ("github baca", "GET", "/api/admin/config/github", None, SUPER),
+        ("github simpan bukan teks", "POST", "/api/admin/config/github", {"github_repo": 5}, SUPER),
+        ("github oleh operator", "POST", "/api/admin/config/github", {"github_repo": "x"}, OPERATOR),
+        ("audio mati", "POST", "/api/admin/landing-audio-toggle", {"enabled": 0}, SUPER),
+        ("audio teks", "POST", "/api/admin/landing-audio-toggle", {"enabled": "ya"}, SUPER),
+        ("audio bawaan", "POST", "/api/admin/landing-audio-toggle", {}, SUPER),
+        ("landing config", "GET", "/api/admin/landing-config", None, None),
+    ]
+
+
+def skenario_lhc(x):
+    """Hapus LHC per id & per blok. Baris uji disisipkan langsung ke t_lhc (impor tetap Flask)."""
+    blok = f"UJI-LHC-{x}"
+    cur = db().cursor()
+    ids = []
+    for i, (diam, tgl) in enumerate([(35.5, "2026-01-02"), (18, None), (62.25, "2026-02-03")]):
+        cur.execute("""INSERT INTO t_lhc(no_dokumen, tanggal_lhc, tahun_rkt, kode_blok, id_petak, id_barcode, no_pohon,
+                                         jenis, kelompok_jenis, diameter_cm, tinggi_m, volume_m3, faktor_eksploitasi,
+                                         koordinat_x, koordinat_y, keterangan, created_by)
+                       VALUES ('LHC-UJI', %s, '2026', %s, 'P1', %s, %s, 'Meranti Merah', 'Meranti', %s, 15.2, 1.2345,
+                               0.7, 116.123456, -0.5, 'uji', 1) RETURNING id""",
+                    (tgl, blok, f"BC-UJI-{x}-{i}", str(i + 1), diam))
+        ids.append(cur.fetchone()[0])
+    return [
+        ("lhc daftar blok uji", "GET", f"/api/lhc?blok={blok}", None, VIEWER),
+        ("lhc rekap blok uji", "GET", f"/api/lhc/rekap?blok={blok}", None, VIEWER),
+        ("lhc hapus oleh admin", "DELETE", f"/api/lhc/{ids[0]}", None, ADMIN),
+        ("lhc hapus oleh viewer", "DELETE", f"/api/lhc/{ids[0]}", None, VIEWER),
+        ("lhc hapus", "DELETE", f"/api/lhc/{ids[0]}", None, OPERATOR),
+        ("lhc hapus lagi", "DELETE", f"/api/lhc/{ids[0]}", None, OPERATOR),
+        ("lhc hapus tak ada", "DELETE", "/api/lhc/999999999", None, SUPER),
+        ("lhc hapus blok tanpa kode", "DELETE", "/api/lhc/hapus-blok", {"kode_blok": ""}, OPERATOR),
+        ("lhc hapus blok oleh admin", "DELETE", "/api/lhc/hapus-blok", {"kode_blok": blok}, ADMIN),
+        ("lhc hapus blok", "DELETE", "/api/lhc/hapus-blok", {"kode_blok": blok}, OPERATOR),
+        ("lhc hapus blok kosong", "DELETE", "/api/lhc/hapus-blok", {"kode_blok": blok}, SUPER),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -178,19 +278,22 @@ TANGKAP = {
     "po baru": ("id_po", lambda d: (d.get("data") or {}).get("id")),
     "perpanjangan baru": ("id_pp", lambda d: (d.get("data") or {}).get("id")),
     "lokasi baru": ("id_lok", lambda d: (d.get("data") or {}).get("id")),
+    "user baru": ("id_user", lambda d: (d.get("user") or {}).get("id")),
 }
 
 
-def token(akun):
+def token(akun, ids=None):
     from paritas import token as buat
-    return buat(akun[1], identitas=akun[0]) if akun else None
+    if not akun:
+        return None
+    return buat(akun[1], identitas=str(akun[0]).format(**(ids or {})))
 
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
-        status, data = minta_json(base, jalur, metode, token(akun), badan)
+        status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
             k, ambil = TANGKAP[nama]
             ids[k] = ambil(data)
@@ -198,7 +301,7 @@ def jalankan(base, x):
     return hasil, ids
 
 
-ABAIKAN = {"created_at", "updated_at"}
+ABAIKAN = {"created_at", "updated_at", "password_hash", "last_seen", "last_login"}
 
 
 def baris_akhir(c, x, ids):
@@ -211,17 +314,24 @@ def baris_akhir(c, x, ids):
         ("m_tpk", "SELECT * FROM m_tpk WHERE kode_tpk=%s", f"TPK-UJ{x}"),
         ("m_kontraktor", "SELECT * FROM m_kontraktor WHERE kode_kontraktor=%s", f"KTR-UJ{x}"),
         ("m_petugas", "SELECT * FROM m_petugas WHERE id=%s", ids.get("id_petugas")),
+        ("m_user", "SELECT * FROM m_user WHERE username=%s", f"uji_user_{x.lower()}"),
+        ("m_role_permission", "SELECT * FROM m_role_permission WHERE feature_key=%s", "lihat_users"),
+        ("t_app_config", "SELECT * FROM t_app_config WHERE key LIKE %s ORDER BY key", "%"),
+        ("t_lhc", "SELECT * FROM t_lhc WHERE kode_blok=%s ORDER BY id_barcode", f"UJI-LHC-{x}"),
     ]:
         cur.execute(sql, (arg,))
         out[tbl] = [{k: (str(v) if v is not None else None) for k, v in r.items() if k not in ABAIKAN} for r in cur.fetchall()]
     return out
 
 
-def jejak(c, sejak):
+def jejak(c, sejak, ids):
+    """user_id milik user yang dibuat skenario diganti penanda (id-nya beda tiap jalur)."""
     cur = c.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cur.execute("SELECT tabel, record_id, aksi, data_baru, data_lama, user_id FROM audit_log WHERE id > %s ORDER BY id", (sejak,))
     out = []
     for r in cur.fetchall():
+        if r["user_id"] is not None and r["user_id"] == ids.get("id_user"):
+            r["user_id"] = "<id_user>"
         if r["tabel"] == "api":
             out.append(("api", r["record_id"], r["aksi"], r["data_baru"], r["user_id"]))
         else:
@@ -248,6 +358,9 @@ def normal(v, x, ids):
         t = t.replace(f"UJ{x}", "UJX").replace(f"UK{x}", "UKX").replace(f"TIDAK-ADA-{x}", "TIDAK-ADA-X")
         t = t.replace(f"TAK{x}", "TAKX").replace(f"PB-UJ{x}", "PB-UJX").replace(f"PB-UK{x}", "PB-UKX")
         t = t.replace(f"PO-UJ{x}", "PO-UJX").replace(f"Uji Pembeli {x}", "Uji Pembeli X")
+        t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
+        t = t.replace(f"Uji User {x}", "Uji User X")
+        t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
             t = t.replace(awal + x, awal + "X")
         return t
@@ -267,9 +380,33 @@ def normal(v, x, ids):
     return jalan(v)
 
 
+KEADAAN_ASLI = {}
+
+
+def simpan_asli(c):
+    cur = c.cursor()
+    cur.execute("SELECT viewer, operator, admin_role, superadmin FROM m_role_permission WHERE feature_key='lihat_users'")
+    KEADAAN_ASLI["izin"] = cur.fetchone()
+    cur.execute("SELECT key, value FROM t_app_config")
+    KEADAAN_ASLI["config"] = cur.fetchall()
+
+
+def kembalikan_asli(c):
+    """Matriks izin & t_app_config kembali seperti sebelum skenario (juga di antara jalur F dan R)."""
+    cur = c.cursor()
+    cur.execute("UPDATE m_role_permission SET viewer=%s, operator=%s, admin_role=%s, superadmin=%s "
+                "WHERE feature_key='lihat_users'", KEADAAN_ASLI["izin"])
+    cur.execute("DELETE FROM t_app_config")
+    for k, v in KEADAAN_ASLI["config"]:
+        cur.execute("INSERT INTO t_app_config (key, value) VALUES (%s, %s)", (k, v))
+
+
 def bersihkan(c):
     cur = c.cursor()
     for sql in [
+        r"DELETE FROM audit_log WHERE user_id IN (SELECT id FROM m_user WHERE username LIKE 'uji\_user\__')",
+        r"DELETE FROM m_user WHERE username LIKE 'uji\_user\__'",
+        "DELETE FROM t_lhc WHERE kode_blok IN ('UJI-LHC-F','UJI-LHC-R')",
         "DELETE FROM m_rencana_operasional WHERE kode_blok LIKE 'UJI-_-2026'",
         "DELETE FROM m_luas_petak WHERE kode_blok LIKE 'UJI-_-2026'",
         "DELETE FROM m_blok_rkt WHERE kode_blok LIKE 'UJI-_-2026%%'",
@@ -367,18 +504,21 @@ def lapor(nama, a, b, gagal):
 
 
 def main():
+    pastikan_db_uji()
     c = db()
     bersihkan(c)
+    simpan_asli(c)
     gagal = []
     keadaan = {}
     for x, base in (("F", FLASK), ("R", RUST)):
+        kembalikan_asli(c)
         awal = id_terakhir(c)
         hasil, ids = jalankan(base, x)
         time.sleep(1.5)   # catat_aktivitas Rust ditulis di latar belakang
         keadaan[x] = {
             "jawaban": normal(hasil, x, ids),
             "baris": normal(baris_akhir(c, x, ids), x, ids),
-            "jejak": normal(jejak(c, awal), x, ids),
+            "jejak": normal(jejak(c, awal, ids), x, ids),
         }
     f, r = keadaan["F"], keadaan["R"]
     for (nama, sf, jf), (_, sr, jr) in zip(f["jawaban"], r["jawaban"]):
@@ -390,6 +530,7 @@ def main():
     lapor(f"audit_log ({len(f['jejak'])} vs {len(r['jejak'])} baris)", f["jejak"], r["jejak"], gagal)
     uji_sync(c, gagal)
     uji_rekap(c, gagal)
+    kembalikan_asli(c)
     bersihkan(c)
     total = len(f["jawaban"]) + len(f["baris"]) + 4 + 4
     print(f"\n{total - len(gagal)}/{total} sama")

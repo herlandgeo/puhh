@@ -1,20 +1,22 @@
 //! `/api/auth/*` — padanan `routes/auth.py` (bagian login/refresh/logout/me).
 //!
-//! Belum dipindah: quick-login/remember-token, manajemen user, ganti password.
+//! Juga quick-login + token perangkat (`t_remember_token`, pola selector/validator).
+//! Manajemen user ada di `user.rs`.
 
 use crate::config::Config;
 use crate::guard::{ApiError, AuthUser, RefreshUser};
+use crate::py::Badan;
 use crate::jwt::{issue, Identity, TokenKind};
 use axum::{
     extract::{ConnectInfo, FromRef, State},
-    http::StatusCode,
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
-use serde_json::{json, Value};
-use sqlx::{PgPool, Row};
+use serde_json::{json, Map, Value};
+use sqlx::{PgConnection, PgPool, Row};
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
@@ -42,18 +44,18 @@ impl FromRef<AppState> for Arc<Config> {
     }
 }
 
-/// Pembatas laju per IP di memori ("10 per 5 minutes" seperti `extensions.limiter`).
-pub struct Limiter(Mutex<HashMap<IpAddr, Vec<Instant>>>);
+/// Pembatas laju per IP per rute di memori (seperti `extensions.limiter` + `@limiter.limit`).
+pub struct Limiter(Mutex<HashMap<(IpAddr, &'static str), Vec<Instant>>>);
 
 impl Limiter {
     pub fn new() -> Self {
         Self(Mutex::new(HashMap::new()))
     }
     /// true = boleh lanjut.
-    pub fn izinkan(&self, ip: IpAddr, maks: usize, jendela: Duration) -> bool {
+    pub fn izinkan(&self, rute: &'static str, ip: IpAddr, maks: usize, jendela: Duration) -> bool {
         let mut m = self.0.lock().unwrap();
         let sekarang = Instant::now();
-        let hit = m.entry(ip).or_default();
+        let hit = m.entry((ip, rute)).or_default();
         hit.retain(|t| sekarang.duration_since(*t) < jendela);
         if hit.len() >= maks {
             return false;
@@ -72,6 +74,8 @@ impl Default for Limiter {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/auth/login", post(login))
+        .route("/api/auth/quick-login", post(quick_login))
+        .route("/api/auth/forget-device", post(forget_device))
         .route("/api/auth/refresh", post(refresh))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
@@ -139,85 +143,251 @@ fn galat_db(e: impl std::fmt::Display) -> ApiError {
     ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Kesalahan server")
 }
 
+// ── token perangkat (remember) ─────────────────────────────
+
+const REMEMBER_HARI: i32 = 90;
+
+/// `hashlib.sha256(validator.encode()).hexdigest()`.
+fn hash_validator(v: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(v.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `secrets.token_urlsafe(32)`: 32 byte acak, base64url tanpa '='.
+fn validator_baru() -> String {
+    use base64::Engine;
+    use rand::RngCore;
+    let mut b = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut b);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+}
+
+/// `secrets.token_hex(16)`.
+fn selector_baru() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut b);
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// `hmac.compare_digest` untuk teks.
+fn sama_waktu_tetap(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// `_issue_remember`: token perangkat baru; validator hanya dikirim sekali ke klien.
+async fn terbitkan_remember(c: &mut PgConnection, user_id: i32, device: &str) -> Result<Value, sqlx::Error> {
+    let (sel, val) = (selector_baru(), validator_baru());
+    let device: String = device.chars().take(200).collect();
+    sqlx::query(
+        "INSERT INTO t_remember_token (user_id, selector, validator_hash, device, expires_at)
+         VALUES ($1, $2, $3, $4, NOW() + make_interval(days => $5))",
+    )
+    .bind(user_id)
+    .bind(&sel)
+    .bind(hash_validator(&val))
+    .bind(device)
+    .bind(REMEMBER_HARI)
+    .execute(c)
+    .await?;
+    Ok(json!({ "selector": sel, "validator": val }))
+}
+
+/// Akun aktif + `_user_payload` (dengan izin) + bahan token.
+struct Akun {
+    id: i32,
+    username: String,
+    nama: String,
+    role: String,
+    payload: Value,
+}
+
+const SQL_AKUN: &str = "SELECT id, username, nama, jabatan, role::text AS role, password_hash FROM m_user";
+
+/// Baris akun → (Akun, password_hash).
+async fn jadi_akun(st: &AppState, r: Option<sqlx::postgres::PgRow>) -> Result<Option<(Akun, String)>, ApiError> {
+    let Some(r) = r else { return Ok(None) };
+    let id: i32 = r.get("id");
+    let username: String = r.get("username");
+    let nama: String = r.get("nama");
+    let jabatan: Option<String> = r.get("jabatan");
+    let role: String = r.get("role");
+    let hash: String = r.get::<Option<String>, _>("password_hash").unwrap_or_default();
+    let permissions = user_permissions(&st.pool, &role).await.map_err(galat_db)?;
+    let payload = json!({
+        "id": id, "username": username, "nama": nama, "jabatan": jabatan,
+        "role": role, "permissions": permissions,
+    });
+    Ok(Some((Akun { id, username, nama, role, payload }, hash)))
+}
+
+/// Token access + refresh, cookie, dan `last_login`.
+async fn mulai_sesi(st: &AppState, c: &mut PgConnection, jar: CookieJar, a: &Akun) -> Result<(CookieJar, String), ApiError> {
+    let who = Identity { user_id: a.id as i64, username: &a.username, nama: &a.nama, role: &a.role };
+    let (access, ac) = issue(&st.cfg, TokenKind::Access, &who, true);
+    let (refresh, rc) = issue(&st.cfg, TokenKind::Refresh, &who, true);
+    sqlx::query("UPDATE m_user SET last_login = NOW() WHERE id = $1")
+        .bind(a.id)
+        .execute(c)
+        .await
+        .map_err(galat_db)?;
+    let jar = pasang_access(&st.cfg, jar, access.clone(), ac.csrf);
+    let jar = pasang_refresh(&st.cfg, jar, refresh, rc.csrf);
+    Ok((jar, access))
+}
+
+/// `(d.get(k) or "")` sebagai teks; nilai "benar" bukan teks → Flask AttributeError (500).
+fn teks_badan<'a>(d: &'a Map<String, Value>, k: &str) -> Result<&'a str, ApiError> {
+    match d.get(k) {
+        v if !crate::py::benar(v) => Ok(""),
+        Some(Value::String(t)) => Ok(t),
+        _ => Err(ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Kesalahan server")),
+    }
+}
+
 // ── handler ────────────────────────────────────────────────
 
 async fn login(
     State(st): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
-    Json(body): Json<Value>,
+    Badan(d): Badan,
 ) -> Result<Response, ApiError> {
-    if !st.limiter.izinkan(addr.ip(), 10, Duration::from_secs(300)) {
+    if !st.limiter.izinkan("login", addr.ip(), 10, Duration::from_secs(300)) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "Terlalu banyak percobaan login. Coba lagi dalam 5 menit.",
         ));
     }
 
-    let username = body["username"].as_str().unwrap_or("").trim().to_lowercase();
-    let password = body["password"].as_str().unwrap_or("").to_string();
-    if username.is_empty() || password.is_empty() {
-        return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "Username dan password wajib diisi",
-        ));
+    let username = teks_badan(&d, "username")?.trim().to_lowercase();
+    // password bukan teks → check_password gagal di dalam try → dianggap salah (None)
+    let password = match d.get("password") {
+        v if !crate::py::benar(v) => Some(String::new()),
+        Some(Value::String(t)) => Some(t.clone()),
+        _ => None,
+    };
+    if username.is_empty() || password.as_deref() == Some("") {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Username dan password wajib diisi"));
     }
 
-    let row = sqlx::query(
-        "SELECT id, username, nama, jabatan, role::text AS role, password_hash \
-         FROM m_user WHERE username = $1 AND status = 'Aktif'",
-    )
-    .bind(&username)
-    .fetch_optional(&st.pool)
-    .await
-    .map_err(galat_db)?;
-
-    // bcrypt sengaja berat → jangan di thread async.
-    let hash = row.as_ref().map(|r| r.get::<String, _>("password_hash"));
-    let cocok = match hash {
-        Some(h) => tokio::task::spawn_blocking(move || bcrypt::verify(password, &h).unwrap_or(false))
-            .await
-            .unwrap_or(false),
-        None => false,
-    };
-    let Some(row) = row.filter(|_| cocok) else {
-        return Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
-            "Username atau password salah",
-        ));
-    };
-
-    let id: i32 = row.get("id");
-    let uname: String = row.get("username");
-    let nama: String = row.get("nama");
-    let jabatan: Option<String> = row.get("jabatan");
-    let role: String = row.get("role");
-    let who = Identity { user_id: id as i64, username: &uname, nama: &nama, role: &role };
-
-    let (access, ac) = issue(&st.cfg, TokenKind::Access, &who, true);
-    let (refresh, rc) = issue(&st.cfg, TokenKind::Refresh, &who, true);
-
-    sqlx::query("UPDATE m_user SET last_login = NOW() WHERE id = $1")
-        .bind(id)
-        .execute(&st.pool)
+    // Tanpa token: sipuhh.user_id dikosongkan (koneksi pool bisa membawa milik pemakai lain).
+    let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
+    let row = sqlx::query(&format!("{SQL_AKUN} WHERE username = $1 AND status = 'Aktif'"))
+        .bind(&username)
+        .fetch_optional(&mut *c)
         .await
         .map_err(galat_db)?;
+    let akun = jadi_akun(&st, row).await?;
 
-    let permissions = user_permissions(&st.pool, &role).await.map_err(galat_db)?;
+    // bcrypt sengaja berat → jangan di thread async.
+    let cocok = match (&akun, password) {
+        (Some((_, h)), Some(pw)) => {
+            let h = h.clone();
+            tokio::task::spawn_blocking(move || bcrypt::verify(pw, &h).unwrap_or(false)).await.unwrap_or(false)
+        }
+        _ => false,
+    };
+    let Some((akun, _)) = akun.filter(|_| cocok) else {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Username atau password salah"));
+    };
 
-    let jar = pasang_access(&st.cfg, jar, access.clone(), ac.csrf);
-    let jar = pasang_refresh(&st.cfg, jar, refresh, rc.csrf);
+    let (jar, access) = mulai_sesi(&st, &mut c, jar, &akun).await?;
+    let device = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
+    // Gagal membuat token perangkat tidak menggagalkan login (Flask: remember = None).
+    let remember = match terbitkan_remember(&mut c, akun.id, device).await {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Gagal membuat remember token: {e}");
+            Value::Null
+        }
+    };
+    let body = json!({ "ok": true, "access_token": access, "user": akun.payload, "remember": remember });
+    Ok((jar, Json(body)).into_response())
+}
+
+/// Tukar token perangkat (selector + validator) dengan sesi JWT, tanpa password.
+async fn quick_login(
+    State(st): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    jar: CookieJar,
+    Badan(d): Badan,
+) -> Result<Response, ApiError> {
+    if !st.limiter.izinkan("quick-login", addr.ip(), 20, Duration::from_secs(300)) {
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi dalam 5 menit."));
+    }
+    let selector = teks_badan(&d, "selector")?.trim().to_string();
+    let validator = teks_badan(&d, "validator")?.to_string();
+    if selector.is_empty() || validator.is_empty() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Token perangkat tidak lengkap"));
+    }
+    let tolak = |m: &str| Err(ApiError::new(StatusCode::UNAUTHORIZED, m));
+
+    let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
+    let row = sqlx::query(
+        "SELECT t.id, t.user_id, t.validator_hash, (t.expires_at <= NOW()) AS kadaluarsa
+         FROM t_remember_token t WHERE t.selector=$1",
+    )
+    .bind(&selector)
+    .fetch_optional(&mut *c)
+    .await
+    .map_err(galat_db)?;
+    let Some(row) = row else { return tolak("Sesi tersimpan tidak valid") };
+    let tid: i32 = row.get("id");
+    let hash: Option<String> = row.get("validator_hash");
+    if !hash.is_some_and(|h| sama_waktu_tetap(&h, &hash_validator(&validator))) {
+        return tolak("Sesi tersimpan tidak valid");
+    }
+    let hapus = "DELETE FROM t_remember_token WHERE id=$1";
+    if row.get::<Option<bool>, _>("kadaluarsa").unwrap_or(false) {
+        sqlx::query(hapus).bind(tid).execute(&mut *c).await.map_err(galat_db)?;
+        return tolak("Sesi tersimpan sudah berakhir");
+    }
+    let uid: Option<i32> = row.get("user_id");
+    let row = sqlx::query(&format!("{SQL_AKUN} WHERE id = $1 AND status = 'Aktif'"))
+        .bind(uid)
+        .fetch_optional(&mut *c)
+        .await
+        .map_err(galat_db)?;
+    let Some((akun, _)) = jadi_akun(&st, row).await? else {
+        sqlx::query(hapus).bind(tid).execute(&mut *c).await.map_err(galat_db)?;
+        return tolak("Akun tidak aktif");
+    };
+
+    let (jar, access) = mulai_sesi(&st, &mut c, jar, &akun).await?;
+    // Rotasi validator tiap dipakai + perpanjang masa berlaku (sliding).
+    let baru = validator_baru();
+    sqlx::query(
+        "UPDATE t_remember_token SET validator_hash=$1, last_used=NOW(),
+                expires_at = NOW() + make_interval(days => $2)
+         WHERE id=$3",
+    )
+    .bind(hash_validator(&baru))
+    .bind(REMEMBER_HARI)
+    .bind(tid)
+    .execute(&mut *c)
+    .await
+    .map_err(galat_db)?;
     let body = json!({
-        "ok": true,
-        "access_token": access,
-        "user": {
-            "id": id, "username": uname, "nama": nama, "jabatan": jabatan,
-            "role": role, "permissions": permissions,
-        },
-        // TODO: remember-token / quick-login belum dipindah
-        "remember": null,
+        "ok": true, "access_token": access, "user": akun.payload,
+        "remember": { "selector": selector, "validator": baru },
     });
     Ok((jar, Json(body)).into_response())
+}
+
+/// Cabut token perangkat (tombol ✕ pada daftar akun tersimpan).
+async fn forget_device(State(st): State<AppState>, Badan(d): Badan) -> Result<Response, ApiError> {
+    let selector = teks_badan(&d, "selector")?.trim().to_string();
+    if !selector.is_empty() {
+        let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
+        sqlx::query("DELETE FROM t_remember_token WHERE selector=$1")
+            .bind(selector)
+            .execute(&mut *c)
+            .await
+            .map_err(galat_db)?;
+    }
+    Ok(Json(json!({ "ok": true })).into_response())
 }
 
 async fn refresh(
@@ -242,14 +412,16 @@ async fn refresh(
 async fn logout(State(st): State<AppState>, jar: CookieJar) -> Response {
     // unset_jwt_cookies: kosongkan keempat cookie.
     let mut jar = jar;
-    for nama in [
-        "access_token_cookie",
-        "refresh_token_cookie",
-        "csrf_access_token",
-        "csrf_refresh_token",
+    // Persis set_cookie(nama, "", expires=0, httponly=...) milik flask-jwt-extended:
+    // Expires 1970 tanpa Max-Age; cookie token HttpOnly, cookie CSRF tidak.
+    for (nama, http_only) in [
+        ("access_token_cookie", true),
+        ("refresh_token_cookie", true),
+        ("csrf_access_token", false),
+        ("csrf_refresh_token", false),
     ] {
-        let mut c = cookie(&st.cfg, nama, String::new(), false);
-        c.make_removal();
+        let mut c = cookie(&st.cfg, nama, String::new(), http_only);
+        c.set_expires(time::OffsetDateTime::UNIX_EPOCH);
         jar = jar.add(c);
     }
     (jar, Json(json!({ "ok": true, "pesan": "Logout berhasil" }))).into_response()
@@ -261,9 +433,7 @@ async fn me(State(st): State<AppState>, AuthUser(c): AuthUser) -> Result<Respons
         .parse()
         .map_err(|_| ApiError::new(StatusCode::UNAUTHORIZED, "Token tidak valid"))?;
     let row = sqlx::query(
-        "SELECT id, username, nama, jabatan, no_hp, role::text AS role, status::text AS status, \
-                last_login::text AS last_login \
-         FROM m_user WHERE id = $1",
+        "SELECT id, username, nama, jabatan, no_hp, role, status, last_login FROM m_user WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&st.pool)
@@ -272,18 +442,26 @@ async fn me(State(st): State<AppState>, AuthUser(c): AuthUser) -> Result<Respons
     let Some(r) = row else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "User tidak ditemukan"));
     };
-    let role: String = r.get("role");
+    // baris_ke_json: last_login TIMESTAMPTZ → http_date seperti jsonify Flask
+    let mut user = crate::db::baris_ke_json(&r);
+    let role = user.get("role").and_then(Value::as_str).unwrap_or("").to_string();
     let permissions = user_permissions(&st.pool, &role).await.unwrap_or_default();
-    Ok(Json(json!({
-        "id": r.get::<i32, _>("id"),
-        "username": r.get::<String, _>("username"),
-        "nama": r.get::<String, _>("nama"),
-        "jabatan": r.get::<Option<String>, _>("jabatan"),
-        "no_hp": r.get::<Option<String>, _>("no_hp"),
-        "role": role,
-        "status": r.get::<String, _>("status"),
-        "last_login": r.get::<Option<String>, _>("last_login"),
-        "permissions": permissions,
-    }))
-    .into_response())
+    user.insert("permissions".into(), json!(permissions));
+    Ok(Json(Value::Object(user)).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_perangkat_sama_bentuk_dengan_python() {
+        // hashlib.sha256(b"abc").hexdigest()
+        assert_eq!(hash_validator("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(selector_baru().len(), 32); // secrets.token_hex(16)
+        let v = validator_baru();
+        assert_eq!(v.len(), 43); // secrets.token_urlsafe(32)
+        assert!(v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        assert!(sama_waktu_tetap("ab", "ab") && !sama_waktu_tetap("ab", "ac") && !sama_waktu_tetap("a", "ab"));
+    }
 }

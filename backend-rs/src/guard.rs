@@ -99,15 +99,10 @@ pub(crate) fn autentikasi(parts: &Parts, cfg: &Config, kind: TokenKind) -> Resul
             .headers
             .get("X-CSRF-TOKEN")
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| {
-                ApiError::with_detail(StatusCode::UNAUTHORIZED, "Token tidak valid", "Missing CSRF token")
-            })?;
+            // CSRFError ditangani flask-jwt-extended lewat unauthorized_loader -> "Token tidak ada".
+            .ok_or_else(|| tak_ada("Missing CSRF token"))?;
         if claims.csrf.as_deref() != Some(kirim) {
-            return Err(ApiError::with_detail(
-                StatusCode::UNAUTHORIZED,
-                "Token tidak valid",
-                "CSRF double submit tokens do not match",
-            ));
+            return Err(tak_ada("CSRF double submit tokens do not match"));
         }
     }
     Ok(claims)

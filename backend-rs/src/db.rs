@@ -143,6 +143,36 @@ pub fn baris_ke_json(row: &PgRow) -> Baris {
     m
 }
 
+/// Baris → JSON seperti `json.dumps(dict(row), default=str)` di `utils/audit_helper.audit_log`:
+/// angka/bool tetap, NUMERIC/tanggal jadi `str()` Python (`"12.30"`, `"2026-10-30"`,
+/// `"2026-10-30 07:05:09.123456+00:00"`). TIMESTAMPTZ ditulis dalam UTC (TimeZone sesi Supabase
+/// & DB uji = UTC, sama dengan yang diterima psycopg2).
+pub fn baris_ke_json_str_py(row: &PgRow) -> Baris {
+    let mut m = Map::with_capacity(row.columns().len());
+    for (i, c) in row.columns().iter().enumerate() {
+        let tipe = c.type_info().name().to_string();
+        let teks_waktu = |t: NaiveDateTime| {
+            if t.and_utc().timestamp_subsec_micros() == 0 {
+                t.format("%Y-%m-%d %H:%M:%S").to_string()
+            } else {
+                t.format("%Y-%m-%d %H:%M:%S%.6f").to_string()
+            }
+        };
+        let v = match tipe.as_str() {
+            "DATE" => row.try_get::<Option<NaiveDate>, _>(i).ok().flatten().map(|d| Value::String(d.to_string())),
+            "TIMESTAMP" => row.try_get::<Option<NaiveDateTime>, _>(i).ok().flatten().map(|t| Value::String(teks_waktu(t))),
+            "TIMESTAMPTZ" => row
+                .try_get::<Option<DateTime<Utc>>, _>(i)
+                .ok()
+                .flatten()
+                .map(|t| Value::String(format!("{}+00:00", teks_waktu(t.naive_utc())))),
+            _ => Some(nilai(row, i)),
+        };
+        m.insert(c.name().to_string(), v.unwrap_or(Value::Null));
+    }
+    m
+}
+
 pub fn galat_db(e: sqlx::Error) -> ApiError {
     eprintln!("galat DB: {e}");
     ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada basis data")

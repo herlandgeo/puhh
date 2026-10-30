@@ -202,7 +202,11 @@ async fn cookie_post_wajib_csrf() {
         .header("X-CSRF-TOKEN", "bukan-csrf-yang-benar")
         .body(Body::empty())
         .unwrap();
-    assert_eq!(kirim(&a, salah).await.0, StatusCode::UNAUTHORIZED);
+    let (st, b) = kirim(&a, salah).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    // flask-jwt-extended: CSRFError -> unauthorized_loader
+    assert_eq!(b["error"], "Token tidak ada");
+    assert_eq!(b["detail"], "CSRF double submit tokens do not match");
 
     let benar = Request::post("/tulis")
         .header(header::COOKIE, format!("access_token_cookie={tok}"))

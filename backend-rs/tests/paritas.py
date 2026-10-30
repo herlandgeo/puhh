@@ -74,6 +74,25 @@ DIPORTING = [
     "/api/customer/1/po/12/blok",
     "/api/customer/1/po/999/blok",
     "/api/customer/1/lokasi",
+    "/api/admin/landing-config",
+    "/api/admin/rekap-ttd-signature",
+    "/api/admin/permissions",
+    "/api/auth/users",
+    "/api/auth/online",
+    "/api/admin/tables",
+    "/api/admin/config/github",
+    "/api/lhc",
+    "/api/lhc?page=3&per_page=20",
+    "/api/lhc?per_page=5&page=0",
+    "/api/lhc?per_page=999",
+    "/api/lhc?blok=THPB-KUKAR-RKT%202025&kelompok=Meranti",
+    "/api/lhc?kel_diam=60%20cm%20Up&sortimen=KB",
+    "/api/lhc?sortimen=KBK&q=meranti",
+    "/api/lhc?q=%25_%25",
+    "/api/lhc/rekap",
+    "/api/lhc/rekap?blok=THPB-KUKAR-RKT%202025",
+    "/api/lhc/rekap?blok=TIDAK-ADA",
+    "/api/lhc/blok-list",
 ]
 # Butuh izin lihat_audit -> diuji dengan akun superadmin.
 DIPORTING_SUPER = [
@@ -90,9 +109,14 @@ DIPORTING_SUPER = [
     "/api/audit/riwayat?tabel=t_lhp_batang&record_id=K699",
     "/api/audit/riwayat?tabel=x_rahasia&record_id=1",
     "/api/audit/riwayat?tabel=t_lhc",
+    "/api/auth/users",
+    "/api/auth/online",
+    "/api/admin/tables",
+    "/api/admin/permissions",
+    "/api/admin/config/github",
 ]
 # Harus diteruskan Rust ke Flask apa adanya.
-DITERUSKAN = ["/api/version", "/api/master/tarif-psdh/template", "/api/audit/export",
+DITERUSKAN = ["/api/version", "/api/lhc/template", "/api/master/tarif-psdh/template", "/api/audit/export",
               "/api/dashboard/trend-jual-mingguan/download?tahun=2026"]
 
 
@@ -102,9 +126,12 @@ def token(role, identitas="0"):
     JWTManager(app)
     with app.app_context():
         # identitas 0 = bukan akun nyata (cukup untuk membaca); uji tulis memakai id akun DB uji
-        return create_access_token(identity=identitas, expires_delta=datetime.timedelta(minutes=5),
+        # iat/nbf dimundurkan: jam Windows bisa lebih maju beberapa detik dari jam container Podman
+        # ("The token is not yet valid (iat)"). Claim tambahan menimpa iat/nbf bawaan.
+        lalu = int(datetime.datetime.now(datetime.timezone.utc).timestamp()) - 300
+        return create_access_token(identity=identitas, expires_delta=datetime.timedelta(minutes=30),
                                    additional_claims={"username": "paritas", "nama": "Uji Paritas",
-                                                      "role": role})
+                                                      "role": role, "iat": lalu, "nbf": lalu})
 
 
 def minta(base, path, method="GET", tok=None):
@@ -203,6 +230,7 @@ def main():
         + [(f"GET {p} [teruskan]", lambda p=p: bandingkan(p, tok=viewer, json_saja=False)) for p in DITERUSKAN]
         # metode belum diporting -> diteruskan; tanpa token Flask menolak 401 (tak menulis apa pun)
         + [("POST /api/master/blok [teruskan, tanpa token]", lambda: bandingkan("/api/master/blok", "POST"))]
+        + [("POST /api/admin/query [teruskan, tanpa token]", lambda: bandingkan("/api/admin/query", "POST"))]
     )
     gagal = 0
     for nama, f in kasus:
