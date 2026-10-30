@@ -491,6 +491,38 @@ def skenario_gen(x):
     ]
 
 
+def skenario_penarikan(x):
+    """Penarikan kayu: tulis t_penarikan_kayu (rencana petak, kontraktor, ubah, hapus) + audit manual."""
+    p, blok = f"UJPN{x}", "THPB-KUKAR-RKT 2026"
+    return [
+        ("penarikan tanpa petak", "POST", "/api/penarikan", {"tanggal": "2026-03-05", "kode_blok": blok}, OPERATOR),
+        ("penarikan tanpa tanggal", "POST", "/api/penarikan", {"id_petak": p, "kode_blok": blok}, OPERATOR),
+        ("penarikan tanpa blok", "POST", "/api/penarikan", {"id_petak": p + "Z", "tanggal": "2026-03-05"}, OPERATOR),
+        ("penarikan oleh viewer", "POST", "/api/penarikan", {"id_petak": p, "kode_blok": blok, "tanggal": "2026-03-05"}, VIEWER),
+        ("penarikan tahun salah", "POST", "/api/penarikan",
+         {"id_petak": p, "kode_blok": blok, "tanggal": "2026-03-05", "tahun": "x"}, OPERATOR),
+        ("penarikan baru", "POST", "/api/penarikan",
+         {"id_petak": f" {p.lower()} ", "kode_blok": blok, "tanggal": "2026-03-05", "tanggal_tebang": "2026-02-01",
+          "jumlah_tebangan": "190", "jumlah_pohon": 175.9, "luas_ha": "1,5", "volume_m3": "2.25", "keterangan": "uji",
+          "no_bap": "", "kode_kontraktor": f"uji kontraktor {x}"}, OPERATOR),
+        ("penarikan ubah", "PUT", "/api/penarikan/{id_pn}", {"jumlah_pohon": 4, "luas_ha": "2", "keterangan": " "}, OPERATOR),
+        ("penarikan ubah kosong", "PUT", "/api/penarikan/{id_pn}", {"x": 1}, OPERATOR),
+        ("penarikan ubah tanggal null", "PUT", "/api/penarikan/{id_pn}", {"keterangan": None, "no_bap": "  "}, OPERATOR),
+        ("penarikan ubah tak ada", "PUT", "/api/penarikan/999999999", {"jumlah_pohon": 1}, OPERATOR),
+        ("penarikan ubah oleh viewer", "PUT", "/api/penarikan/{id_pn}", {"jumlah_pohon": 1}, VIEWER),
+        ("penarikan riwayat", "GET", "/api/penarikan/{id_pn}/history", None, VIEWER),
+        ("penarikan daftar petak", "GET", f"/api/penarikan?id_petak={p.upper()}&per_page=20", None, VIEWER),
+        ("penarikan daftar multi", "GET", f"/api/penarikan?id_petak={p.upper()},{p.upper()}X&bulan=3&tahun=2026", None, VIEWER),
+        ("penarikan daftar tanggal", "GET", f"/api/penarikan?tgl_dari=2026-01-01&tgl_ke=2026-12-31&kode_blok={blok.replace(' ', '%20')}&id_petak={p.upper()}", None, VIEWER),
+        ("penarikan daftar page salah", "GET", "/api/penarikan?page=x", None, VIEWER),
+        ("penarikan petak list blok", "GET", f"/api/penarikan/petak-list?kode_blok={blok.replace(' ', '%20')}", None, VIEWER),
+        ("penarikan lhc summary", "GET", f"/api/penarikan/lhc-summary?kode_blok={blok.replace(' ', '%20')}", None, VIEWER),
+        ("penarikan kelas", "GET", "/api/penarikan/kelas-diameter", None, VIEWER),
+        ("penarikan hapus", "DELETE", "/api/penarikan/{id_pn}", None, OPERATOR),
+        ("penarikan hapus lagi", "DELETE", "/api/penarikan/{id_pn}", None, OPERATOR),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -501,6 +533,7 @@ TANGKAP = {
     "perpanjangan baru": ("id_pp", lambda d: (d.get("data") or {}).get("id")),
     "lokasi baru": ("id_lok", lambda d: (d.get("data") or {}).get("id")),
     "user baru": ("id_user", lambda d: (d.get("user") or {}).get("id")),
+    "penarikan baru": ("id_pn", lambda d: (d.get("data") or {}).get("id")),
     "stapel baru": ("id_sm", lambda d: d.get("id")),
     "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
     "jual stapel baru": ("id_jual", lambda d: d.get("id")),
@@ -519,7 +552,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -599,7 +632,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -656,6 +689,7 @@ def bersihkan(c):
         "DELETE FROM t_lhc WHERE kode_blok IN ('UJI-LHC-F','UJI-LHC-R')",
         "UPDATE t_lhc_pengukuran SET id_lhp_kayu=NULL WHERE id_lhp_kayu LIKE 'UJLH%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJLHF%' OR id_kayu LIKE 'UJLHR%'",
+        "DELETE FROM t_penarikan_kayu WHERE id_petak LIKE 'UJPN%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJG%'",
         "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJG%'",
         "DELETE FROM t_bucking WHERE id_batang_induk IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",

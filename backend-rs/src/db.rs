@@ -173,6 +173,47 @@ pub fn baris_ke_json_str_py(row: &PgRow) -> Baris {
     m
 }
 
+/// Baris → JSON seperti `_serialize` Flask untuk `audit_log` (tulis manual): tanggal dan waktu
+/// dalam `isoformat()` Python, NUMERIC sebagai float (json.dumps), selain itu seperti `nilai`.
+pub fn baris_ke_json_iso(row: &PgRow) -> Baris {
+    let mut m = Map::with_capacity(row.columns().len());
+    for (i, c) in row.columns().iter().enumerate() {
+        if row.try_get_raw(i).map(|r| r.is_null()).unwrap_or(true) {
+            m.insert(c.name().to_string(), Value::Null);
+            continue;
+        }
+        let tipe = c.type_info().name().to_string();
+        let v = match tipe.as_str() {
+            "DATE" => row
+                .try_get::<NaiveDate, _>(i)
+                .ok()
+                .map(|d| Value::String(d.format("%Y-%m-%d").to_string())),
+            "TIMESTAMP" => row.try_get::<NaiveDateTime, _>(i).ok().map(|t| Value::String(iso_naive(t))),
+            "TIMESTAMPTZ" => row
+                .try_get::<DateTime<Utc>, _>(i)
+                .ok()
+                .map(|t| Value::String(format!("{}+00:00", iso_naive(t.naive_utc())))),
+            "NUMERIC" => row
+                .try_get_unchecked::<NumerikPy, _>(i)
+                .ok()
+                .and_then(|n| n.0.parse::<f64>().ok())
+                .map(Value::from),
+            _ => Some(nilai(row, i)),
+        };
+        m.insert(c.name().to_string(), v.unwrap_or(Value::Null));
+    }
+    m
+}
+
+/// `datetime.isoformat()` Python: mikrodetik dicetak hanya bila tidak nol.
+fn iso_naive(t: NaiveDateTime) -> String {
+    if t.and_utc().timestamp_subsec_micros() == 0 {
+        t.format("%Y-%m-%dT%H:%M:%S").to_string()
+    } else {
+        t.format("%Y-%m-%dT%H:%M:%S%.6f").to_string()
+    }
+}
+
 pub fn galat_db(e: sqlx::Error) -> ApiError {
     eprintln!("galat DB: {e}");
     ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada basis data")
