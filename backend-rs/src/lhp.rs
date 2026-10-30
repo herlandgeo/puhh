@@ -1,8 +1,7 @@
 //! `/api/lhp/*` JSON — padanan `routes/lhp.py`: daftar, ringkasan, stok, rekap, detail, `next-id`,
 //! `lhc-pending`, dan tulis sederhana (tambah, ubah, void, `batch`).
 //!
-//! Masih Flask: seluruh ekspor/templat/unggah, serta `generate-dari-lhc` /
-//! `generate-dari-pengukuran` (transaksi + `SELECT FOR UPDATE`).
+//! Masih Flask: seluruh ekspor/templat/unggah.
 //!
 //! `audit()` manual di Flask TIDAK pernah menulis apa pun: `json.dumps` gagal pada `Decimal`/
 //! `datetime` dan galatnya ditelan. Jejak audit LHP hanya dari trigger DB (UPDATE/DELETE), jadi
@@ -16,7 +15,9 @@ use crate::db::{self, Baris, Param};
 use crate::diameter::{sql_kelas_expr, KELAS_ORDER};
 use crate::guard::{ApiError, AuthUser};
 use crate::proxy::teruskan;
-use crate::py::{ada, arg, arg_int, benar, bulat2, float_py, galat_500, int_py, sql, Badan};
+use crate::galat::ramah_sqlx;
+use crate::py::{ada, arg, arg_int, benar, bulat2, float_py, galat_500, int_py, repr_float, sql, Badan};
+use sqlx::{Postgres, Row};
 use crate::urutan::{sql_urut_blok, sql_urut_sortimen_lhp};
 use axum::{
     extract::{Path, Query, State},
@@ -32,6 +33,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/lhp", get(daftar).post(tambah))
         .route("/api/lhp/batch", post(batch))
+        .route("/api/lhp/generate-dari-lhc", post(generate_dari_lhc))
+        .route("/api/lhp/generate-dari-pengukuran", post(generate_dari_pengukuran))
         .route("/api/lhp/stats", get(statistik))
         .route("/api/lhp/rekap", get(rekap))
         .route("/api/lhp/next-id", get(next_id))
@@ -1036,4 +1039,310 @@ async fn stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         "no_lhp_list": no_lhp,
     }))
     .into_response())
+}
+
+
+// ═══ GENERATE LHP DARI LHC / PENGUKURAN ═══════════════════
+
+/// Parameter bersama `generate-dari-lhc` dan `generate-dari-pengukuran` (nilai sudah diterjemahkan
+/// dari body JSON seperti `d.get(k, bawaan)` di Python).
+struct Gen {
+    tahun: i64,
+    tpk_hutan: Option<String>,
+    kontraktor: Option<String>,
+    prefix: String,
+    no_lhp: Option<String>,
+    tanggal_lhp: Option<String>,
+}
+
+/// `d.get(k, bawaan)` → nilai teks SQL (null tetap NULL, seperti psycopg2).
+fn teks_dengan_bawaan(d: &D, k: &str, bawaan: Option<&str>) -> Result<Option<String>, ApiError> {
+    match d.get(k) {
+        None => Ok(bawaan.map(String::from)),
+        v => skalar(v),
+    }
+}
+
+/// Daftar id dari body. Urutan pemeriksaan = Flask: kosong → 400, > 500 → 400.
+/// Nilai: bilangan bulat / teks angka cocok; null tidak cocok (dilewati); lainnya → galat server.
+fn ambil_ids(d: &D, kunci: &str, pesan_kosong: &str) -> Result<Vec<i32>, ApiError> {
+    let raw: Vec<Value> = match d.get(kunci) {
+        None => vec![],
+        Some(Value::Array(a)) => a.clone(),
+        Some(v) if !benar(Some(v)) => vec![],
+        Some(_) => return Err(galat_500()),
+    };
+    if raw.is_empty() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, pesan_kosong));
+    }
+    if raw.len() > 500 {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Maksimum 500 batang per proses"));
+    }
+    let mut ids = Vec::new();
+    for v in &raw {
+        match v {
+            Value::Null => {}
+            Value::Number(n) => {
+                if let Some(i) = n.as_i64().and_then(|i| i32::try_from(i).ok()) {
+                    ids.push(i);
+                } else if let Some(f) = n.as_f64().filter(|f| f.fract() == 0.0) {
+                    ids.push(f as i32);
+                } // pecahan: tidak ada baris id yang cocok
+            }
+            Value::String(t) => ids.push(t.trim().parse::<i32>().map_err(|_| galat_500())?),
+            _ => return Err(galat_500()),
+        }
+    }
+    Ok(ids)
+}
+
+fn gen_dari_body(d: &D, pengukuran: bool) -> Result<Gen, ApiError> {
+    let tahun = match d.get("tahun_produksi") {
+        None => chrono::Local::now().format("%Y").to_string().parse::<i64>().map_err(|_| galat_500())?,
+        Some(v) => int_py(Some(v)).ok_or_else(galat_500)?,
+    };
+    let prefix = match d.get("prefix_id") {
+        None => format!("A{}", tahun.to_string().chars().skip(2).collect::<String>()),
+        // f"{prefix}%" di Python mengubah null menjadi teks "None"
+        Some(v) => sql(Some(v)).unwrap_or_else(|| "None".to_string()),
+    };
+    let no_lhp = if pengukuran {
+        teks_dengan_bawaan(d, "no_lhp", Some(""))?.filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    let tanggal_lhp = if pengukuran { teks_dengan_bawaan(d, "tanggal_lhp", None)? } else { None };
+    Ok(Gen {
+        tahun,
+        tpk_hutan: teks_dengan_bawaan(d, "tpk_hutan", Some("TPK-HTN-KM88"))?,
+        kontraktor: teks_dengan_bawaan(d, "kontraktor", Some(""))?,
+        prefix,
+        no_lhp,
+        tanggal_lhp,
+    })
+}
+
+/// `float(x or 0)` untuk kolom NUMERIC dari baris.
+fn angka_baris(r: &Baris, k: &str) -> f64 {
+    r.get(k).and_then(Value::as_str).and_then(|t| t.parse().ok()).unwrap_or(0.0)
+}
+
+/// INSERT + UPDATE status pengukuran untuk satu baris (dalam savepoint pemanggil).
+async fn tulis_satu(
+    tx: &mut sqlx::Transaction<'static, Postgres>,
+    r: &Baris,
+    id_kayu: &str,
+    gen: &Gen,
+    pengukuran: bool,
+    uid: i32,
+    now: &str,
+) -> Result<(), sqlx::Error> {
+    let lhc_id = r.get("id").and_then(Value::as_i64).unwrap_or(0);
+    let d_rata = angka_baris(r, "diameter_rata_cm");
+    let panjang = angka_baris(r, "panjang_m");
+    let mut volume = angka_baris(r, "volume_m3");
+    if volume == 0.0 {
+        volume = hitung_volume(d_rata, panjang);
+    }
+    let mut p = Param::default();
+    let sql_ins = if pengukuran {
+        format!(
+            "INSERT INTO t_lhp_batang
+               (id_kayu, id_barcode, tahun_produksi, kode_blok, tahun_rkt, tpk_hutan, petak, jenis, kelompok_jenis,
+                no_pohon, panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3,
+                gr, pct_gr, vol_gr, keterangan, sortimen, kontraktor, no_lhp, tanggal_lhp,
+                status_baris, sumber_pengukuran_id, created_by)
+             VALUES ({}, {}, {}::smallint, {}, {}, {}, {}, {}, {}, {}::int, {}::numeric, {}::numeric, {}::numeric, {}::numeric,
+                     {}::numeric, 0, 0, 0, {}, 'KB', {}, {}, {}::date, 'AKTIF', {}::int, {}::int)",
+            p.ikat(Some(id_kayu.to_string())),
+            p.ikat(sql(r.get("id_barcode"))),
+            p.ikat(Some(gen.tahun.to_string())),
+            p.ikat(sql(r.get("kode_blok"))),
+            p.ikat(Some(gen.tahun.to_string())),
+            p.ikat(gen.tpk_hutan.clone()),
+            p.ikat(sql(r.get("petak"))),
+            p.ikat(sql(r.get("jenis"))),
+            p.ikat(sql(r.get("kelompok_jenis"))),
+            p.ikat(sql(r.get("no_pohon"))),
+            p.ikat(Some(repr_float(panjang))),
+            p.ikat(Some(repr_float(angka_baris(r, "diameter_pangkal_cm")))),
+            p.ikat(Some(repr_float(angka_baris(r, "diameter_ujung_cm")))),
+            p.ikat(Some(repr_float(d_rata))),
+            p.ikat(Some(repr_float(volume))),
+            p.ikat(sql(r.get("keterangan"))),
+            p.ikat(gen.kontraktor.clone()),
+            p.ikat(gen.no_lhp.clone()),
+            p.ikat(gen.tanggal_lhp.clone()),
+            p.ikat(Some(lhc_id.to_string())),
+            p.ikat(Some(uid.to_string())),
+        )
+    } else {
+        format!(
+            "INSERT INTO t_lhp_batang
+               (id_kayu, id_barcode, tahun_produksi, kode_blok, tahun_rkt, tpk_hutan, petak, jenis, kelompok_jenis,
+                no_pohon, panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3,
+                gr, pct_gr, vol_gr, keterangan, sortimen, kontraktor, status_baris, sumber_pengukuran_id, created_by)
+             VALUES ({}, {}, {}::smallint, {}, {}, {}, {}, {}, {}, {}::int, {}::numeric, {}::numeric, {}::numeric, {}::numeric,
+                     {}::numeric, 0, 0, 0, {}, 'KB', {}, 'AKTIF', {}::int, {}::int)",
+            p.ikat(Some(id_kayu.to_string())),
+            p.ikat(sql(r.get("id_barcode"))),
+            p.ikat(Some(gen.tahun.to_string())),
+            p.ikat(sql(r.get("kode_blok"))),
+            p.ikat(Some(gen.tahun.to_string())),
+            p.ikat(gen.tpk_hutan.clone()),
+            p.ikat(sql(r.get("petak"))),
+            p.ikat(sql(r.get("jenis"))),
+            p.ikat(sql(r.get("kelompok_jenis"))),
+            p.ikat(sql(r.get("no_pohon"))),
+            p.ikat(Some(repr_float(panjang))),
+            p.ikat(Some(repr_float(angka_baris(r, "diameter_pangkal_cm")))),
+            p.ikat(Some(repr_float(angka_baris(r, "diameter_ujung_cm")))),
+            p.ikat(Some(repr_float(d_rata))),
+            p.ikat(Some(repr_float(volume))),
+            p.ikat(sql(r.get("keterangan"))),
+            p.ikat(gen.kontraktor.clone()),
+            p.ikat(Some(lhc_id.to_string())),
+            p.ikat(Some(uid.to_string())),
+        )
+    };
+    p.kueri(&sql_ins).execute(&mut **tx).await?;
+
+    let mut pu = Param::default();
+    let sql_upd = format!(
+        "UPDATE t_lhc_pengukuran
+         SET status_lhp='SUDAH_LHP', id_lhp_kayu={}, tgl_lhp={}::timestamp, created_by_lhp={}::int
+         WHERE id={}::int",
+        pu.ikat(Some(id_kayu.to_string())),
+        pu.ikat(Some(now.to_string())),
+        pu.ikat(Some(uid.to_string())),
+        pu.ikat(Some(lhc_id.to_string())),
+    );
+    pu.kueri(&sql_upd).execute(&mut **tx).await?;
+    Ok(())
+}
+
+/// Inti `generate-dari-lhc` / `generate-dari-pengukuran`: satu transaksi, nomor urut diambil dari
+/// baris berprefiks terakhir (FOR UPDATE), tiap baris dibungkus savepoint `sp_lhc_item`.
+async fn generate(u: &AuthUser, s: &AppState, ids: Vec<i32>, gen: Gen, pengukuran: bool) -> Hasil {
+    let uid: i32 = u.0.sub.parse().map_err(|_| galat_500())?;
+    let sumber = if pengukuran { "Pengukuran" } else { "LHC" };
+    let rows = if ids.is_empty() {
+        vec![]
+    } else {
+        db::semua(
+            &s.pool,
+            sqlx::query(
+                "SELECT id, id_kayu, id_barcode, kode_blok, petak, jenis, kelompok_jenis, no_pohon, keterangan,
+                        diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, panjang_m, volume_m3
+                 FROM t_lhc_pengukuran
+                 WHERE id = ANY($1) AND status_lhp='BELUM_LHP'
+                 ORDER BY kode_blok, petak, no_pohon",
+            )
+            .bind(ids),
+        )
+        .await?
+    };
+    if rows.is_empty() {
+        let pesan = if pengukuran {
+            "Tidak ada data Pengukuran valid (sudah jadi LHP atau tidak ditemukan)"
+        } else {
+            "Tidak ada data LHC valid (sudah jadi LHP atau tidak ditemukan)"
+        };
+        return berhasil(StatusCode::BAD_REQUEST, json!({ "error": pesan }));
+    }
+
+    let now = chrono::Local::now().naive_local().format("%Y-%m-%d %H:%M:%S%.6f").to_string();
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+
+    // Kunci advisory per prefiks: FOR UPDATE di bawah tidak mengunci apa pun bila belum ada baris
+    // berprefiks itu, sehingga dua permintaan bersamaan mengambil nomor yang sama (Flask ikut
+    // begitu: satu batang gagal "Data yang sama sudah ada"). Kunci ini menunggu permintaan lain
+    // selesai commit, lalu membaca nomor terakhir yang sudah tertulis.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(&gen.prefix)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+
+    // nomor urut: baris berprefiks terakhir, dikunci agar dua permintaan tidak mengambil nomor sama
+    let terakhir: Option<String> = sqlx::query(
+        "SELECT id_kayu FROM t_lhp_batang WHERE id_kayu LIKE $1 ORDER BY id_kayu DESC LIMIT 1 FOR UPDATE",
+    )
+    .bind(format!("{}%", gen.prefix))
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db::galat_db)?
+    .map(|r| r.get::<String, _>("id_kayu"));
+    let mut nomor: i64 = 1;
+    if let Some(id) = terakhir {
+        let sisa: String = id.chars().skip(gen.prefix.chars().count()).collect();
+        match int_py(Some(&Value::String(sisa))) {
+            Some(n) => nomor = n + 1,
+            None => eprintln!("Gagal parse suffix ID '{id}', fallback nomor=1"),
+        }
+    }
+
+    let (mut masuk, mut galat): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+    for r in &rows {
+        let lhc_id = r.get("id").and_then(Value::as_i64).unwrap_or(0);
+        let mut id_kayu = format!("{}{:04}", gen.prefix, nomor);
+        nomor += 1;
+        while sqlx::query("SELECT 1 FROM t_lhp_batang WHERE id_kayu=$1")
+            .bind(&id_kayu)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db::galat_db)?
+            .is_some()
+        {
+            id_kayu = format!("{}{:04}", gen.prefix, nomor);
+            nomor += 1;
+        }
+
+        sqlx::query("SAVEPOINT sp_lhc_item").execute(&mut *tx).await.map_err(db::galat_db)?;
+        match tulis_satu(&mut tx, r, &id_kayu, &gen, pengukuran, uid, &now).await {
+            Ok(()) => {
+                sqlx::query("RELEASE SAVEPOINT sp_lhc_item").execute(&mut *tx).await.map_err(db::galat_db)?;
+                masuk.push(json!({ "lhc_id": lhc_id, "id_kayu": id_kayu, "jenis": sql(r.get("jenis")) }));
+            }
+            Err(e) => {
+                sqlx::query("ROLLBACK TO SAVEPOINT sp_lhc_item").execute(&mut *tx).await.map_err(db::galat_db)?;
+                let pesan = ramah_sqlx(&e);
+                galat.push(if pengukuran {
+                    json!({ "lhc_id": lhc_id, "error": pesan })
+                } else {
+                    json!({ "lhc_id": lhc_id, "id_batang": r.get("id_kayu").cloned().unwrap_or(Value::Null), "error": pesan })
+                });
+            }
+        }
+    }
+    tx.commit().await.map_err(db::galat_db)?;
+
+    let pesan = format!("{} batang LHP berhasil dibuat dari data {sumber}", masuk.len())
+        + &if galat.is_empty() { String::new() } else { format!(", {} gagal", galat.len()) };
+    let status = if masuk.is_empty() { StatusCode::BAD_REQUEST } else { StatusCode::CREATED };
+    berhasil(
+        status,
+        json!({
+            "ok": galat.is_empty(),
+            "berhasil": masuk.len(),
+            "gagal": galat.len(),
+            "data": masuk.iter().take(50).cloned().collect::<Vec<_>>(),
+            "errors": galat.iter().take(10).cloned().collect::<Vec<_>>(),
+            "pesan": pesan,
+        }),
+    )
+}
+
+async fn generate_dari_lhc(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let ids = ambil_ids(&d, "lhc_ids", "lhc_ids tidak boleh kosong")?;
+    let gen = gen_dari_body(&d, false)?;
+    generate(&u, &s, ids, gen, false).await
+}
+
+async fn generate_dari_pengukuran(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let ids = ambil_ids(&d, "pengukuran_ids", "pengukuran_ids tidak boleh kosong")?;
+    let gen = gen_dari_body(&d, true)?;
+    generate(&u, &s, ids, gen, true).await
 }

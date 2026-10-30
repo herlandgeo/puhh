@@ -445,6 +445,52 @@ def skenario_lhp(x):
     ]
 
 
+def skenario_gen(x):
+    """generate-dari-lhc / generate-dari-pengukuran: nomor urut, volume otomatis, galat per item
+    (barcode ganda -> savepoint), status pengukuran, batas 500, dan urutan nomor lanjutan."""
+    p = f"UJG{x}"
+    cur = db().cursor()
+    cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3, status_baris)
+                   VALUES (%s, %s, 'Medang', 'RC', 5, 30, 2.5, 'AKTIF'::status_batang)""", (p + "DUP", "BC" + p + "DUP"))
+    rows = [
+        ("P1", "BC" + p + "P1", 30, 5, 0, "Meranti Merah", "Meranti", 1, "uji gen"),
+        ("P2", "BC" + p + "P2", 40, 6, 1.2345, "Medang", "RC", 2, None),
+        ("P3", "BC" + p + "P3", 20, 4.5, 0, "Medang", "RC", 3, None),
+        ("P4", "BC" + p + "P4", 25, 3, 0, "Meranti Merah", "Meranti", 4, None),
+        ("P5", "BC" + p + "DUP", 30, 5, 0, "Meranti Merah", "Meranti", 5, None),
+    ]
+    ids = []
+    for petak, bc, diam, panjang, vol, jenis, kel, pohon, ket in rows:
+        cur.execute("""INSERT INTO t_lhc_pengukuran(id_kayu, id_barcode, kode_blok, petak, jenis, kelompok_jenis, no_pohon,
+                                                    panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
+                                                    volume_m3, keterangan)
+                       VALUES (%s, %s, 'UJI-GEN-2026', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                    (p + petak, bc, petak, jenis, kel, pohon, panjang, diam - 1, diam + 1, diam, vol, ket))
+        ids.append(cur.fetchone()[0])
+    a1, a2, a3, a4, a5 = ids
+    LHC, PENG = "/api/lhp/generate-dari-lhc", "/api/lhp/generate-dari-pengukuran"
+    return [
+        ("gen lhc tanpa ids", "POST", LHC, {"prefix_id": p}, OPERATOR),
+        ("gen lhc id tak ada", "POST", LHC, {"lhc_ids": [99999999], "prefix_id": p}, OPERATOR),
+        ("gen lhc oleh viewer", "POST", LHC, {"lhc_ids": [a1], "prefix_id": p}, VIEWER),
+        ("gen lhc id bool", "POST", LHC, {"lhc_ids": [True], "prefix_id": p}, OPERATOR),
+        ("gen lhc tahun salah", "POST", LHC, {"lhc_ids": [a1], "tahun_produksi": "x", "prefix_id": p}, OPERATOR),
+        ("gen lhc ok", "POST", LHC, {"lhc_ids": [a1, a2, a3, 99999999], "prefix_id": p, "tahun_produksi": 2025,
+                                     "kontraktor": "K-UJI", "tpk_hutan": "TPK-UJI"}, OPERATOR),
+        ("gen lhc ulang", "POST", LHC, {"lhc_ids": [a1, a2], "prefix_id": p}, OPERATOR),
+        ("gen lhc item galat", "POST", LHC, {"lhc_ids": [a5], "prefix_id": p, "tahun_produksi": 2025}, OPERATOR),
+        ("gen pengukuran tanpa ids", "POST", PENG, {"prefix_id": p}, OPERATOR),
+        ("gen pengukuran > 500", "POST", PENG, {"pengukuran_ids": list(range(1, 502)), "prefix_id": p}, OPERATOR),
+        ("gen pengukuran ok", "POST", PENG, {"pengukuran_ids": [a4], "prefix_id": p, "tahun_produksi": 2025,
+                                             "no_lhp": p + "/LHP", "tanggal_lhp": "2026-02-02", "kontraktor": ""}, OPERATOR),
+        ("gen pengukuran campuran", "POST", PENG, {"pengukuran_ids": [a5, a4, 99999], "prefix_id": p,
+                                                   "tahun_produksi": 2025}, OPERATOR),
+        ("gen daftar", "GET", f"/api/lhp?q={p}&status=semua&sort=id_kayu&dir=asc", None, VIEWER),
+        ("gen detail", "GET", f"/api/lhp/{p}0001", None, VIEWER),
+        ("gen detail pengukuran", "GET", f"/api/lhp/{p}0005", None, VIEWER),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -473,7 +519,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -484,7 +530,7 @@ def jalankan(base, x):
     return hasil, ids
 
 
-ABAIKAN = {"created_at", "updated_at", "password_hash", "last_seen", "last_login"}
+ABAIKAN = {"created_at", "updated_at", "password_hash", "last_seen", "last_login", "tgl_lhp"}
 
 
 def baris_akhir(c, x, ids):
@@ -506,6 +552,8 @@ def baris_akhir(c, x, ids):
         ("t_penjualan_stapel", "SELECT * FROM t_penjualan_stapel WHERE no_skshhk=%s", f"UJI-SK-{x}"),
         ("t_bucking", "SELECT * FROM t_bucking WHERE id_batang_induk LIKE %s ORDER BY id_potongan", f"UJBK{x}%"),
         ("t_lhp_batang_lhp", "SELECT * FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJLH{x}%"),
+        ("t_lhp_gen", "SELECT id_kayu, id_barcode, jenis, kelompok_jenis, kode_blok, petak, no_pohon, panjang_m, diameter_rata_cm, volume_m3, gr, pct_gr, vol_gr, sortimen, kontraktor, no_lhp, tanggal_lhp, status_baris::text AS status_baris, keterangan, created_by FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJG{x}%"),
+        ("t_lhc_gen", "SELECT id_kayu, status_lhp, id_lhp_kayu, created_by_lhp FROM t_lhc_pengukuran WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJG{x}%"),
         ("t_lhc_pengukuran_uji", "SELECT id, status_lhp::text AS status_lhp, id_lhp_kayu, tgl_lhp FROM t_lhc_pengukuran WHERE id=%s", KEADAAN_ASLI["pengukuran"][0]),
         ("t_lhp_batang_uji", "SELECT id_kayu, id_barcode, status_baris::text AS status_baris, volume_m3 FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJBK{x}%"),
     ]:
@@ -551,7 +599,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJBK{x}", "UJBKX").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -564,7 +612,7 @@ def normal(v, x, ids):
         if isinstance(o, list):
             return [jalan(w) for w in o]
         angka = (isinstance(o, int) and not isinstance(o, bool)) or (isinstance(o, str) and o.isdigit())
-        if (kunci == "id" or (kunci or "").startswith("id_")) and angka:
+        if (kunci in ("id", "lhc_id") or (kunci or "").startswith("id_") or (kunci or "").endswith("_id")) and angka:
             return "<id>"                                      # id hasil sequence beda tiap jalur
         if isinstance(o, str):
             return teks(o)
@@ -602,11 +650,14 @@ def kembalikan_asli(c):
 def bersihkan(c):
     cur = c.cursor()
     for sql in [
+        "DELETE FROM m_blok_rkt WHERE kode_blok = 'UJI-GEN-2026'",
         r"DELETE FROM audit_log WHERE user_id IN (SELECT id FROM m_user WHERE username LIKE 'uji\_user\__')",
         r"DELETE FROM m_user WHERE username LIKE 'uji\_user\__'",
         "DELETE FROM t_lhc WHERE kode_blok IN ('UJI-LHC-F','UJI-LHC-R')",
         "UPDATE t_lhc_pengukuran SET id_lhp_kayu=NULL WHERE id_lhp_kayu LIKE 'UJLH%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJLHF%' OR id_kayu LIKE 'UJLHR%'",
+        "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJG%'",
+        "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJG%'",
         "DELETE FROM t_bucking WHERE id_batang_induk IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",
         "DELETE FROM t_lhp_batang WHERE id_kayu IN ('UJBKF1','UJBKF2','UJBKR1','UJBKR2')",
         "DELETE FROM t_stapel_meter WHERE jenis IN ('UJI-STP-F','UJI-STP-R')",
@@ -637,7 +688,8 @@ def uji_sync(c, gagal):
         hasil.append(minta_json(base, "/api/master/blok/sync", "POST", sup, {}))
         cur.execute("SELECT kode_blok,nama_blok,tahun_rkt,jenis_hutan FROM m_blok_rkt WHERE kode_blok='UJI-SYNC-CO 2098'")
         hasil.append(cur.fetchall())
-        cur.execute("DELETE FROM m_blok_rkt WHERE kode_blok='UJI-SYNC-CO 2098'")
+        # blok dari skenario generate ikut tersinkron; hapus di sela dua run agar keduanya setara
+        cur.execute("DELETE FROM m_blok_rkt WHERE kode_blok IN ('UJI-SYNC-CO 2098','UJI-GEN-2026')")
     cur.execute("DELETE FROM m_rencana_operasional WHERE kode_blok='UJI-SYNC-CO 2098'")
     print("     sync blok:", hasil[0][1], hasil[1])
     lapor("sync blok", hasil[0:2], hasil[2:4], gagal)
