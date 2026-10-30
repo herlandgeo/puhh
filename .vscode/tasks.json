@@ -32,7 +32,10 @@
             "dependsOn": ["Dev: Flask :5000", "Dev: Rust :5001", "Dev: Vite :5173"],
             "dependsOrder": "parallel",
             "problemMatcher": [],
-            "group": { "kind": "build", "isDefault": true }
+            "group": { "kind": "build", "isDefault": true },
+            // Menyala sendiri saat folder dibuka di VS Code. Sekali saja VS Code bertanya
+            // "Allow Automatic Tasks in Folder" -> pilih Allow. Matikan: hapus runOptions ini.
+            "runOptions": { "runOn": "folderOpen" }
         }
     ]
 }
