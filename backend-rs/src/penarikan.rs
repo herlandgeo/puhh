@@ -28,6 +28,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/petak-list", get(petak_list))
         .route("/api/penarikan/lhc-summary", get(lhc_summary))
         .route("/api/penarikan/kelas-diameter", get(kelas_diameter))
+        .route("/api/penarikan/petak-rencana", get(petak_rencana))
+        .route("/api/penarikan/rencana-petak", get(detail_rencana_petak))
         .route("/api/penarikan/{id}", put(ubah).delete(hapus))
         .route("/api/penarikan/{id}/history", get(riwayat))
 }
@@ -420,4 +422,71 @@ async fn riwayat(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -
     )
     .await?;
     berhasil(StatusCode::OK, rows)
+}
+
+// ── petak untuk filter & detail rencana ────────────────────
+
+/// `petak-rencana`: petak dari Rencana Operasional; bila kosong, cadangan dari data lapangan.
+async fn petak_rencana(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let tahun = arg(&a, "tahun");
+    let kode = arg(&a, "kode_blok");
+    let mut p = Param::default();
+    let mut w = vec!["petak IS NOT NULL".to_string(), "TRIM(petak) <> ''".to_string()];
+    if !tahun.is_empty() {
+        let n = int_py(Some(&Value::String(tahun.to_string()))).ok_or_else(galat_500)?;
+        w.push(format!("tahun = {}::int", p.ikat(Some(n.to_string()))));
+    }
+    if !kode.is_empty() {
+        w.push(format!(
+            "UPPER(REGEXP_REPLACE(kode_blok,'[^A-Za-z0-9]','','g')) = UPPER(REGEXP_REPLACE({},'[^A-Za-z0-9]','','g'))",
+            p.ikat_str(kode)
+        ));
+    }
+    let sql_rencana = format!(
+        "SELECT UPPER(TRIM(petak)) AS petak, MIN(kode_blok) AS kode_blok
+         FROM m_rencana_operasional WHERE {}
+         GROUP BY UPPER(TRIM(petak)) ORDER BY 1",
+        w.join(" AND ")
+    );
+    let rows = db::daftar(&s.pool, p.kueri(&sql_rencana)).await?;
+    if rows.as_array().is_some_and(|a| !a.is_empty()) {
+        return berhasil(StatusCode::OK, json!({ "sumber": "rencana_operasional", "rows": rows }));
+    }
+
+    // cadangan: petak yang ada datanya (pengukuran + inventarisasi LHC), satu baris per petak
+    let mut p2 = Param::default();
+    let w2 = if kode.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "WHERE UPPER(REGEXP_REPLACE(kode_blok,'[^A-Za-z0-9]','','g')) = UPPER(REGEXP_REPLACE({},'[^A-Za-z0-9]','','g'))",
+            p2.ikat_str(kode)
+        )
+    };
+    let sql_lapangan = format!(
+        "SELECT UPPER(petak) AS petak, MIN(kode_blok) AS kode_blok
+         FROM (
+            SELECT kode_blok, TRIM(petak) AS petak
+            FROM t_lhc_pengukuran WHERE petak IS NOT NULL AND TRIM(petak) <> ''
+            UNION
+            SELECT kode_blok, TRIM(id_petak)
+            FROM t_lhc WHERE id_petak IS NOT NULL AND TRIM(id_petak) <> ''
+         ) x {w2}
+         GROUP BY UPPER(petak) ORDER BY 1"
+    );
+    let rows = db::daftar(&s.pool, p2.kueri(&sql_lapangan)).await?;
+    berhasil(StatusCode::OK, json!({ "sumber": "data_lapangan", "rows": rows }))
+}
+
+/// `rencana-petak`: detail rencana operasional satu petak (`{"ada": false}` bila tidak ada).
+async fn detail_rencana_petak(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
+    let tahun = if arg(&a, "tahun").is_empty() { None } else { Some(arg(&a, "tahun")) };
+    match rencana_petak(&mut c, arg(&a, "petak"), tahun, arg(&a, "kode_blok")).await? {
+        None => berhasil(StatusCode::OK, json!({ "ada": false })),
+        Some(mut r) => {
+            r.insert("ada".to_string(), json!(true));
+            berhasil(StatusCode::OK, Value::Object(r))
+        }
+    }
 }
