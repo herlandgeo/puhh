@@ -24,6 +24,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/pengukuran", get(daftar))
         .route("/api/pengukuran/options", get(opsi))
+        .route("/api/pengukuran/rekap", get(rekap))
         .route("/api/pengukuran/set-tpn", put(set_tpn))
         .route("/api/pengukuran/cari-bulk", post(cari_bulk))
         .route("/api/pengukuran/hapus-bulk", delete(hapus_bulk))
@@ -73,21 +74,14 @@ fn kolom(rows: &Value, k: &str) -> Value {
 
 // ── daftar & opsi ──────────────────────────────────────────
 
-async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let page = arg_int(&a, "page", 1)?.max(1);
-    let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 200);
-    let blok = arg(&a, "blok");
-    let kelompok = arg(&a, "kelompok");
-    let kel_d = arg(&a, "kel_diam");
-    let search = arg(&a, "q").trim();
-    let kontraktor = arg(&a, "kontraktor");
-    let tgl_dari = arg(&a, "tgl_dari").trim();
-    let tgl_sampai = arg(&a, "tgl_sampai").trim();
-    let belum_lhp = matches!(arg(&a, "belum_lhp"), "1" | "true" | "True");
-    let belum_buku = matches!(arg(&a, "belum_buku_ukur"), "1" | "true" | "True");
-
-    let mut p = Param::default();
-    let mut w: Vec<String> = Vec::new();
+/// Filter bersama daftar dan rekap: blok, kelompok, diameter, kontraktor, TPn, tanggal.
+fn saring_dasar(a: &HashMap<String, String>, p: &mut Param, w: &mut Vec<String>) {
+    let blok = arg(a, "blok");
+    let kelompok = arg(a, "kelompok");
+    let kel_d = arg(a, "kel_diam");
+    let kontraktor = arg(a, "kontraktor");
+    let tgl_dari = arg(a, "tgl_dari").trim();
+    let tgl_sampai = arg(a, "tgl_sampai").trim();
     if !blok.is_empty() {
         w.push(format!("kode_blok={}", p.ikat_str(blok)));
     }
@@ -100,7 +94,7 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     if !kontraktor.is_empty() {
         w.push(format!("COALESCE(TRIM(kontraktor),'')={}", p.ikat_str(kontraktor)));
     }
-    let tpn = arg(&a, "tpn");
+    let tpn = arg(a, "tpn");
     if tpn == "-" {
         // "-" = belum ada TPn
         w.push("COALESCE(TRIM(kode_tpn),'')=''".to_string());
@@ -113,6 +107,18 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     if !tgl_sampai.is_empty() {
         w.push(format!("tanggal_pengukuran<={}::date", p.ikat_str(tgl_sampai)));
     }
+}
+
+async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let page = arg_int(&a, "page", 1)?.max(1);
+    let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 200);
+    let search = arg(&a, "q").trim();
+    let belum_lhp = matches!(arg(&a, "belum_lhp"), "1" | "true" | "True");
+    let belum_buku = matches!(arg(&a, "belum_buku_ukur"), "1" | "true" | "True");
+
+    let mut p = Param::default();
+    let mut w: Vec<String> = Vec::new();
+    saring_dasar(&a, &mut p, &mut w);
     if belum_lhp {
         w.push("COALESCE(status_lhp,'BELUM_LHP') <> 'SUDAH_LHP'".to_string());
     }
@@ -328,4 +334,91 @@ async fn hapus_blok(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> 
     .unwrap_or(0);
     db::jalankan(&mut c, sqlx::query("DELETE FROM t_lhc_pengukuran WHERE kode_blok=$1").bind(&blok)).await?;
     berhasil(StatusCode::OK, json!({ "ok": true, "pesan": format!("{n} data dihapus") }))
+}
+
+// ── rekap ──────────────────────────────────────────────────
+
+async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let mut p = Param::default();
+    let mut w: Vec<String> = Vec::new();
+    saring_dasar(&a, &mut p, &mut w);
+    let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let w_bulan = if w.is_empty() {
+        "WHERE tanggal_pengukuran IS NOT NULL".to_string()
+    } else {
+        format!("{wstr} AND tanggal_pengukuran IS NOT NULL")
+    };
+
+    let sql_summary = format!(
+        "SELECT COUNT(*) AS total_batang, COALESCE(SUM(volume_m3),0) AS total_volume,
+                COALESCE(AVG(diameter_rata_cm),0) AS avg_diameter,
+                COALESCE(AVG(panjang_m),0) AS avg_panjang,
+                COUNT(DISTINCT kode_blok) AS jumlah_blok, COUNT(DISTINCT jenis) AS jumlah_jenis,
+                COUNT(*) FILTER (WHERE kelompok_jenis='Meranti') AS meranti_batang,
+                COALESCE(SUM(volume_m3) FILTER (WHERE kelompok_jenis='Meranti'),0) AS meranti_volume,
+                COUNT(*) FILTER (WHERE kelompok_jenis='RC') AS rc_batang,
+                COALESCE(SUM(volume_m3) FILTER (WHERE kelompok_jenis='RC'),0) AS rc_volume
+         FROM t_lhc_pengukuran {wstr}"
+    );
+    let sql_kelompok = format!(
+        "SELECT kelompok_jenis, COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume,
+                COALESCE(AVG(diameter_rata_cm),0) AS avg_diameter
+         FROM t_lhc_pengukuran {wstr}
+         GROUP BY kelompok_jenis ORDER BY kelompok_jenis"
+    );
+    let sql_kel_diam = format!(
+        "SELECT kelompok_diameter, COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume
+         FROM t_lhc_pengukuran {wstr}
+         GROUP BY kelompok_diameter
+         ORDER BY CASE kelompok_diameter
+             WHEN '10-19 cm' THEN 1 WHEN '20-29 cm' THEN 2 WHEN '30-39 cm' THEN 3
+             WHEN '40-49 cm' THEN 4 WHEN '50-59 cm' THEN 5 WHEN '60 cm Up' THEN 6 ELSE 7 END"
+    );
+    let sql_blok = format!(
+        "SELECT kode_blok, COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume,
+                COUNT(DISTINCT jenis) AS jenis
+         FROM t_lhc_pengukuran {wstr} GROUP BY kode_blok ORDER BY batang DESC LIMIT 20"
+    );
+    let sql_jenis = format!(
+        "SELECT jenis, kelompok_jenis, COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume
+         FROM t_lhc_pengukuran {wstr}
+         GROUP BY jenis, kelompok_jenis ORDER BY batang DESC LIMIT 15"
+    );
+    let sql_bulan = format!(
+        "SELECT TO_CHAR(tanggal_pengukuran, 'YYYY-MM') AS bulan,
+                TO_CHAR(tanggal_pengukuran, 'Mon YYYY') AS bulan_label,
+                COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume
+         FROM t_lhc_pengukuran {w_bulan}
+         GROUP BY TO_CHAR(tanggal_pengukuran,'YYYY-MM'), TO_CHAR(tanggal_pengukuran,'Mon YYYY')
+         ORDER BY bulan DESC"
+    );
+    let sql_kontraktor = format!(
+        "SELECT COALESCE(NULLIF(TRIM(kontraktor),''), '(Tidak dicatat)') AS kontraktor,
+                COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume
+         FROM t_lhc_pengukuran {wstr}
+         GROUP BY COALESCE(NULLIF(TRIM(kontraktor),''), '(Tidak dicatat)')
+         ORDER BY batang DESC"
+    );
+
+    let (summary, per_kelompok, kel_diam, per_blok, per_jenis, per_bulan, per_kontraktor) = tokio::try_join!(
+        db::semua(&s.pool, p.kueri(&sql_summary)),
+        db::daftar(&s.pool, p.kueri(&sql_kelompok)),
+        db::daftar(&s.pool, p.kueri(&sql_kel_diam)),
+        db::daftar(&s.pool, p.kueri(&sql_blok)),
+        db::daftar(&s.pool, p.kueri(&sql_jenis)),
+        db::daftar(&s.pool, p.kueri(&sql_bulan)),
+        db::daftar(&s.pool, p.kueri(&sql_kontraktor)),
+    )?;
+    berhasil(
+        StatusCode::OK,
+        json!({
+            "summary": summary.first().cloned().map(Value::Object).unwrap_or(Value::Null),
+            "per_kelompok": per_kelompok,
+            "kel_diam": kel_diam,
+            "per_blok": per_blok,
+            "per_jenis": per_jenis,
+            "per_bulan": per_bulan,
+            "per_kontraktor": per_kontraktor,
+        }),
+    )
 }
