@@ -30,6 +30,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/kelas-diameter", get(kelas_diameter))
         .route("/api/penarikan/petak-rencana", get(petak_rencana))
         .route("/api/penarikan/neraca", get(neraca))
+        .route("/api/penarikan/neraca/download", get(neraca_download))
         .route("/api/penarikan/rekap-pengukuran", get(rekap_pengukuran))
         .route("/api/penarikan/rekap-pengukuran/download", get(rekap_download))
         .route("/api/penarikan/tidak-diukur", get(tdk_daftar).post(tdk_buat))
@@ -765,10 +766,13 @@ fn bulat1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 
-async fn neraca(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let kode = arg(&a, "kode_blok");
-    let tahun = arg(&a, "tahun");
-    let petak = arg(&a, "petak");
+/// `_ambil_neraca`: baris neraca per petak dan totalnya (dipakai JSON dan unduhan Excel).
+async fn ambil_neraca(
+    s: &AppState,
+    kode: &str,
+    tahun: &str,
+    petak: &str,
+) -> Result<(Vec<Map<String, Value>>, Map<String, Value>), ApiError> {
 
     let mut p = Param::default();
     let mut w_uk = vec!["p.petak IS NOT NULL".to_string(), "TRIM(p.petak) <> ''".to_string()];
@@ -903,6 +907,11 @@ async fn neraca(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         total.insert(k.to_string(), json!(bulat2(jumlah)));
     }
     total.insert("petak".into(), json!(rows.len()));
+    Ok((rows, total))
+}
+
+async fn neraca(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let (rows, total) = ambil_neraca(&s, arg(&a, "kode_blok"), arg(&a, "tahun"), arg(&a, "petak")).await?;
     berhasil(StatusCode::OK, json!({ "rows": rows, "total": total }))
 }
 
@@ -1314,6 +1323,51 @@ async fn rekap_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
         galat_500()
     })?;
     let nama = format!("PUHH_Rekap_Penarikan_Pengukuran_{}.xlsx", sekarang.format("%Y%m%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+// ── unduhan Excel neraca ───────────────────────────────────
+
+/// `neraca/download`: Excel neraca petak (satu sheet), kolom selisih dan total sebagai rumus.
+async fn neraca_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
+    let tahun = arg(&a, "tahun");
+    let blok = arg(&a, "kode_blok");
+    let petak = arg(&a, "petak");
+    let stat = arg(&a, "status").to_uppercase();
+
+    let (mut rows, _total) = ambil_neraca(&s, blok, tahun, petak).await?;
+    if !stat.is_empty() {
+        rows.retain(|r| r.get("status").and_then(Value::as_str) == Some(stat.as_str()));
+    }
+
+    let mut bagian: Vec<String> = Vec::new();
+    if !tahun.is_empty() {
+        bagian.push(format!("Tahun {tahun}"));
+    }
+    if !blok.is_empty() {
+        bagian.push(format!("Blok {blok}"));
+    }
+    if !petak.is_empty() {
+        bagian.push(format!("Petak {petak}"));
+    }
+    if !stat.is_empty() {
+        bagian.push(format!("Status {stat}"));
+    }
+    let info = bagian.join(" · ");
+
+    let sekarang = chrono::Local::now();
+    let bytes = crate::laporan_xlsx::neraca_xlsx(&rows, &info, &sekarang.format("%d-%m-%Y").to_string()).map_err(|e| {
+        eprintln!("Galat Excel neraca: {e}");
+        galat_500()
+    })?;
+    let nama = format!("PUHH_Neraca_Petak_{}.xlsx", sekarang.format("%Y%m%d"));
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),

@@ -580,3 +580,224 @@ pub fn tgl_indonesia(d: chrono::NaiveDate) -> String {
     use chrono::Datelike;
     format!("{} {} {}", d.day(), BLN_ID[d.month() as usize], d.year())
 }
+
+// ── neraca petak (`services/neraca_excel_service.py`) ────────────────────────
+
+const NR_JUDUL: &str = "NERACA PETAK - RENCANA, LHC, PENARIKAN & PENGUKURAN";
+const NR_RENCANA: u32 = 0xFFF2CC;
+const NR_LHC: u32 = 0xDDEBF7;
+const NR_PENARIKAN: u32 = 0xFCE4D6;
+const NR_PENGUKURAN: u32 = 0xC6E0B4;
+const NR_SELISIH: u32 = 0xF2F2F2;
+const FMT_PST: &str = "0.0%";
+const NR_NCOL: u16 = 19;
+
+/// (judul kelompok, judul kolom, kunci data, lebar, format, warna)
+struct Kol {
+    grup: &'static str,
+    judul: &'static str,
+    kunci: Option<&'static str>,
+    lebar: f64,
+    fmt: Option<&'static str>,
+    warna: Option<u32>,
+}
+
+const fn kol(grup: &'static str, judul: &'static str, kunci: Option<&'static str>, lebar: f64, fmt: Option<&'static str>, warna: Option<u32>) -> Kol {
+    Kol { grup, judul, kunci, lebar, fmt, warna }
+}
+
+const KOLOM_NR: [Kol; 19] = [
+    kol("", "NO", None, 6.0, None, None),
+    kol("", "PETAK", Some("petak"), 11.0, None, None),
+    kol("RENCANA OPERASIONAL", "Luas (ha)", Some("luas_ha"), 10.0, Some(FMT_VOL), Some(NR_RENCANA)),
+    kol("RENCANA OPERASIONAL", "Pohon", Some("ren_pohon"), 9.0, Some(FMT_INT), Some(NR_RENCANA)),
+    kol("RENCANA OPERASIONAL", "Volume", Some("ren_vol"), 11.0, Some(FMT_VOL), Some(NR_RENCANA)),
+    kol("LHC (per barcode)", "Pohon", Some("lhc_pohon"), 9.0, Some(FMT_INT), Some(NR_LHC)),
+    kol("LHC (per barcode)", "Volume", Some("lhc_vol"), 11.0, Some(FMT_VOL), Some(NR_LHC)),
+    kol("LAPANGAN", "Tebang", Some("tebang_pohon"), 9.0, Some(FMT_INT), Some(NR_PENARIKAN)),
+    kol("LAPANGAN", "Tarik", Some("tarik_pohon"), 9.0, Some(FMT_INT), Some(NR_PENARIKAN)),
+    kol("HASIL PENGUKURAN", "Batang", Some("ukur_batang"), 9.0, Some(FMT_INT), Some(NR_PENGUKURAN)),
+    kol("HASIL PENGUKURAN", "Pohon", Some("ukur_pohon"), 9.0, Some(FMT_INT), Some(NR_PENGUKURAN)),
+    kol("HASIL PENGUKURAN", "Potongan", Some("potongan"), 10.0, Some(FMT_INT), Some(NR_PENGUKURAN)),
+    kol("HASIL PENGUKURAN", "Volume", Some("ukur_vol"), 11.0, Some(FMT_VOL), Some(NR_PENGUKURAN)),
+    kol("", "TIDAK\nDIUKUR", Some("tdk_pohon"), 9.0, Some(FMT_INT), Some(NR_PENGUKURAN)),
+    kol("SELISIH", "Lapangan", None, 10.0, Some(FMT_INT), Some(NR_SELISIH)),
+    kol("SELISIH", "Tebang", None, 9.0, Some(FMT_INT), Some(NR_SELISIH)),
+    kol("SELISIH", "Rencana", None, 9.0, Some(FMT_INT), Some(NR_SELISIH)),
+    kol("SELISIH", "% Volume", None, 10.0, Some(FMT_PST), Some(NR_SELISIH)),
+    kol("", "STATUS", Some("status"), 14.0, None, None),
+];
+
+fn warna_status(status: &str) -> Option<u32> {
+    match status {
+        "OK" => Some(0xC6EFCE),
+        "PERIKSA" => Some(0xFFEB9C),
+        "LEBIH" => Some(0xFFC7CE),
+        "DATA KURANG" => Some(0xE7E6E6),
+        "BELUM MULAI" => Some(0xDDEBF7),
+        _ => None,
+    }
+}
+
+/// Huruf kolom Excel dari nomor 1-based (A..Z cukup untuk 19 kolom).
+fn huruf(c: u16) -> char {
+    (b'A' + (c - 1) as u8) as char
+}
+
+/// Buku kerja neraca: satu sheet "Neraca Petak". Kolom selisih dan total adalah rumus.
+pub fn neraca_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Result<Vec<u8>, XlsxError> {
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    ws.set_name("Neraca Petak")?;
+    ws.set_screen_gridlines(false);
+
+    // ── kop ──────────────────────────────────────────────
+    // logo 2,22 cm menutupi kolom A dan meluber ke B, jadi nama perusahaan mulai kolom C
+    pasang_logo(ws)?;
+    ws.set_row_height(0, 64)?;
+    ws.merge_range(0, 2, 0, 6, PERUSAHAAN, &Gaya::new(12.0).tebal().tanpa_garis().format())?;
+    ws.merge_range(1, 0, 1, NR_NCOL - 1, NR_JUDUL, &Gaya::new(10.0).tebal().rata(FormatAlign::Center).tanpa_garis().format())?;
+    let mut ket = format!("Dicetak: {tgl}");
+    if !info.is_empty() {
+        ket.push_str(&format!("  |  {info}"));
+    }
+    ws.merge_range(2, 0, 2, NR_NCOL - 1, &ket, &Gaya::new(8.0).rata(FormatAlign::Center).warna(C_ABU).tanpa_garis().format())?;
+
+    // ── judul kolom: kelompok digabung mendatar, kolom tanpa kelompok menurun ──
+    const H1: u32 = 5;
+    const H2: u32 = 6;
+    const DATA: u32 = 7;
+    ws.set_row_height(H1 - 1, 26)?;
+    ws.set_row_height(H2 - 1, 24)?;
+    let hdr = Gaya::new(9.0).tebal().rata(FormatAlign::Center).bungkus().latar(C_HEADER).format();
+    let mut i: u16 = 1;
+    while i <= NR_NCOL {
+        let k = &KOLOM_NR[(i - 1) as usize];
+        if k.grup.is_empty() {
+            ws.merge_range(H1 - 1, i - 1, H2 - 1, i - 1, k.judul, &hdr)?;
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < NR_NCOL && KOLOM_NR[j as usize].grup == k.grup {
+            j += 1;
+        }
+        if j > i {
+            ws.merge_range(H1 - 1, i - 1, H1 - 1, j - 1, k.grup, &hdr)?;
+        } else {
+            ws.write_string_with_format(H1 - 1, i - 1, k.grup, &hdr)?;
+        }
+        for c in i..=j {
+            let kk = &KOLOM_NR[(c - 1) as usize];
+            let f = Gaya::new(9.0).tebal().rata(FormatAlign::Center).bungkus().latar(kk.warna.unwrap_or(C_HEADER)).format();
+            ws.write_string_with_format(H2 - 1, c - 1, kk.judul, &f)?;
+        }
+        i = j + 1;
+    }
+    for (c, k) in KOLOM_NR.iter().enumerate() {
+        ws.set_column_width(c as u16, k.lebar)?;
+    }
+
+    // ── isi: satu baris per petak ────────────────────────
+    let mut r = DATA;
+    for (idx, x) in rows.iter().enumerate() {
+        let r0 = r - 1;
+        let no = Gaya::new(9.0).rata(FormatAlign::Right).format();
+        if idx == 0 {
+            ws.write_number_with_format(r0, 0, 1.0, &no)?;
+        } else {
+            ws.write_formula_with_format(r0, 0, format!("=1+A{}", r - 1).as_str(), &no)?;
+        }
+        for c in 2..=NR_NCOL {
+            let k = &KOLOM_NR[(c - 1) as usize];
+            let Some(kunci) = k.kunci else { continue };
+            match kunci {
+                "status" => {
+                    let st = x.get("status").and_then(Value::as_str);
+                    let mut g = Gaya::new(9.0).tebal().rata(FormatAlign::Center);
+                    if let Some(w) = st.and_then(warna_status) {
+                        g = g.latar(w);
+                    }
+                    match st {
+                        Some(t) => ws.write_string_with_format(r0, c - 1, t, &g.format())?,
+                        None => ws.write_blank(r0, c - 1, &g.format())?,
+                    };
+                }
+                "petak" => {
+                    ws.write_string_with_format(r0, c - 1, &teks_baris(x, "petak"), &Gaya::new(9.0).format())?;
+                }
+                _ => {
+                    // nol pada kolom angka dibiarkan kosong supaya baris yang belum ada datanya
+                    // tidak terbaca sebagai benar-benar nol
+                    let mut g = Gaya::new(9.0).rata(FormatAlign::Right).angka(k.fmt.unwrap_or(FMT_INT));
+                    if let Some(w) = k.warna {
+                        g = g.latar(w);
+                    }
+                    match x.get(kunci).and_then(Value::as_f64).filter(|n| *n != 0.0) {
+                        Some(n) => ws.write_number_with_format(r0, c - 1, n, &g.format())?,
+                        None => ws.write_blank(r0, c - 1, &g.format())?,
+                    };
+                }
+            }
+        }
+        // kolom selisih sebagai rumus; kosong bila pembandingnya belum ada
+        let sel = |ang: &'static str| Gaya::new(9.0).rata(FormatAlign::Right).angka(ang).latar(NR_SELISIH).format();
+        ws.write_formula_with_format(r0, 14, format!("=IF(I{r}=\"\",\"\",I{r}-K{r}-N{r})").as_str(), &sel(FMT_INT))?;
+        ws.write_formula_with_format(r0, 15, format!("=IF(OR(I{r}=\"\",H{r}=\"\"),\"\",I{r}-H{r})").as_str(), &sel(FMT_INT))?;
+        ws.write_formula_with_format(r0, 16, format!("=IF(OR(I{r}=\"\",D{r}=\"\"),\"\",I{r}-D{r})").as_str(), &sel(FMT_INT))?;
+        ws.write_formula_with_format(r0, 17, format!("=IF(E{r}=\"\",\"\",M{r}/E{r})").as_str(), &sel(FMT_PST))?;
+        r += 1;
+    }
+
+    // ── baris total ──────────────────────────────────────
+    let (awal, akhir) = (DATA, r - 1);
+    let rt0 = r - 1;
+    ws.merge_range(rt0, 0, rt0, 1, "Total", &Gaya::new(9.0).tebal().rata(FormatAlign::Center).format())?;
+    for c in 3..=14u16 {
+        let k = &KOLOM_NR[(c - 1) as usize];
+        let mut g = Gaya::new(9.0).tebal().rata(FormatAlign::Right).angka(k.fmt.unwrap_or(FMT_INT));
+        if let Some(w) = k.warna {
+            g = g.latar(w);
+        }
+        if rows.is_empty() {
+            ws.write_number_with_format(rt0, c - 1, 0.0, &g.format())?;
+        } else {
+            let h = huruf(c);
+            ws.write_formula_with_format(rt0, c - 1, format!("=SUM({h}{awal}:{h}{akhir})").as_str(), &g.format())?;
+        }
+    }
+    let tsel = |ang: &'static str| Gaya::new(9.0).tebal().rata(FormatAlign::Right).angka(ang).latar(NR_SELISIH).format();
+    if rows.is_empty() {
+        for (col, ang) in [(14u16, FMT_INT), (15, FMT_INT), (16, FMT_INT), (17, FMT_PST)] {
+            ws.write_number_with_format(rt0, col, 0.0, &tsel(ang))?;
+        }
+    } else {
+        ws.write_formula_with_format(rt0, 14, format!("=I{r}-K{r}-N{r}").as_str(), &tsel(FMT_INT))?;
+        ws.write_formula_with_format(rt0, 15, format!("=I{r}-H{r}").as_str(), &tsel(FMT_INT))?;
+        ws.write_formula_with_format(rt0, 16, format!("=I{r}-D{r}").as_str(), &tsel(FMT_INT))?;
+        ws.write_formula_with_format(rt0, 17, format!("=IF(E{r}=0,\"\",M{r}/E{r})").as_str(), &tsel(FMT_PST))?;
+    }
+    ws.write_blank(rt0, 18, &Gaya::new(10.0).tebal().format())?;
+
+    // ── keterangan ───────────────────────────────────────
+    let mut r = r + 2;
+    for teks in [
+        "Pohon pada Hasil Pengukuran dihitung dari ID Barcode induk yang unik, bukan jumlah batang: satu pohon yang dibucking menjadi beberapa batang.",
+        "LHC dicocokkan lewat ID Barcode lalu diikat ke petak data pengukuran, karena LHC tidak memakai anak petak.",
+        "Rencana diambil dari Rencana Operasional tahun terpilih. Petak yang rencananya belum ada bertanda DATA KURANG.",
+        "Selisih Lapangan = Tarik - Pohon ukur - Tidak diukur. Angka positif berarti ada pohon ditarik yang belum berkas.",
+    ] {
+        ws.merge_range(r - 1, 0, r - 1, NR_NCOL - 1, teks, &Gaya::new(8.0).warna(C_ABU).tanpa_garis().format())?;
+        r += 1;
+    }
+
+    // ── tampilan & cetak ─────────────────────────────────
+    ws.set_freeze_panes(DATA - 1, 2)?;
+    ws.set_landscape();
+    ws.set_paper_size(9);
+    ws.set_print_fit_to_pages(1, 0);
+    ws.set_margins(0.3, 0.3, 0.4, 0.4, 0.3, 0.3);
+    ws.set_print_area(0, 0, r - 2, NR_NCOL - 1)?;
+    ws.set_repeat_rows(H1 - 1, H2 - 1)?;
+    wb.save_to_buffer()
+}
