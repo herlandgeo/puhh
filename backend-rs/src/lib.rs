@@ -54,6 +54,7 @@ pub mod lap_rekap_mutasi;
 pub mod lap_lmkb_surat;
 pub mod lap_rekap_penjualan;
 pub mod lap_rekap_bulanan;
+pub mod bap;
 pub mod model_xlsx;
 pub mod docx_xml;
 pub mod tmpl;
