@@ -42,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/template", get(templat_penarikan))
         .route("/api/penarikan/upload", post(unggah_penarikan).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
         .route("/api/penarikan/tidak-diukur/template", get(templat_tidak_diukur))
+        .route("/api/penarikan/tidak-diukur/upload", post(unggah_tidak_diukur).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
         .route("/api/penarikan/rekap-pengukuran/belum-klaim", get(belum_klaim_export))
         .route("/api/penarikan/klaim/{id_kayu}", delete(klaim_hapus))
         .route("/api/penarikan/{id}", put(ubah).delete(hapus))
@@ -1756,6 +1757,131 @@ async fn unggah_penarikan(u: AuthUser, State(s): State<AppState>, mut mp: Multip
             &created_by,
         )
         .await;
+        match hasil {
+            Ok(true) => diperbarui += 1,
+            Ok(false) => baru += 1,
+            Err(e) => {
+                dilewati += 1;
+                if galat.len() < 10 {
+                    galat.push(format!("Baris {no}: {}", crate::galat::nama_kelas_psycopg(&e)));
+                }
+            }
+        }
+    }
+    berhasil(StatusCode::OK, json!({ "ok": true, "baru": baru, "diperbarui": diperbarui, "dilewati": dilewati, "galat": galat }))
+}
+
+const KOLOM_UNGGAH_TDK: [(&str, &str, bool); 5] = [
+    ("tanggal", "Tanggal", true),
+    ("id_petak", "Petak", true),
+    ("jenis", "Jenis", false),
+    ("jumlah", "Jumlah (Pohon)", false),
+    ("keterangan", "Keterangan", false),
+];
+
+/// Simpan satu baris kayu tidak diukur: perbarui bila Tanggal + Petak + Jenis sama, selain itu tambah.
+/// `Ok(true)` = diperbarui, `Ok(false)` = baru.
+#[allow(clippy::too_many_arguments)]
+async fn simpan_tdk(
+    c: &mut sqlx::PgConnection,
+    petak: &str,
+    tgl: &str,
+    jenis: Option<String>,
+    kode_blok: Option<String>,
+    jumlah: i64,
+    ket: Option<String>,
+    created_by: &str,
+) -> Result<bool, sqlx::Error> {
+    let mut p = Param::default();
+    let n_petak = p.ikat_str(petak);
+    let n_tgl = p.ikat_str(tgl);
+    let n_jenis = p.ikat(jenis.clone());
+    let cari = format!(
+        "SELECT id FROM t_tidak_diukur
+         WHERE UPPER(TRIM(id_petak))={n_petak} AND tanggal={n_tgl}::date
+           AND COALESCE(UPPER(TRIM(jenis)),'')=COALESCE(UPPER(TRIM({n_jenis}::text)),'')"
+    );
+    let ada = p.kueri(&cari).fetch_optional(&mut *c).await?;
+
+    let mut q = Param::default();
+    if let Some(row) = ada {
+        let id: i32 = sqlx::Row::get(&row, "id");
+        let sql_u = format!(
+            "UPDATE t_tidak_diukur SET kode_blok={}, jenis={}, jumlah={}::int, keterangan={}, updated_at=NOW()
+             WHERE id={}::int",
+            q.ikat(kode_blok),
+            q.ikat(jenis),
+            q.ikat(Some(jumlah.to_string())),
+            q.ikat(ket),
+            q.ikat(Some(id.to_string())),
+        );
+        q.kueri(&sql_u).execute(&mut *c).await?;
+        Ok(true)
+    } else {
+        let sql_i = format!(
+            "INSERT INTO t_tidak_diukur (tanggal, kode_blok, id_petak, jenis, jumlah, keterangan, created_by)
+             VALUES ({}::date, {}, {}, {}, {}::int, {}, {})",
+            q.ikat(Some(tgl.to_string())),
+            q.ikat(kode_blok),
+            q.ikat(Some(petak.to_string())),
+            q.ikat(jenis),
+            q.ikat(Some(jumlah.to_string())),
+            q.ikat(ket),
+            q.ikat(Some(created_by.to_string())),
+        );
+        q.kueri(&sql_i).execute(&mut *c).await?;
+        Ok(false)
+    }
+}
+
+/// `tidak-diukur/upload`: unggah Kayu Tidak Diukur. Blok dari Rencana Operasional petak (kosong
+/// bila belum terdaftar, baris tetap disimpan); Tanggal + Petak + Jenis yang sama diperbarui.
+async fn unggah_tidak_diukur(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
+    use crate::unggah::{buka, int_float_py, tgl_py, Sel};
+    u.butuh_role("operator")?;
+    let Some(bytes) = ambil_berkas(&mut mp).await? else {
+        return salah("File belum dipilih");
+    };
+    let Ok(lembar) = buka(&bytes, "Tidak Diukur") else {
+        return salah("File tidak bisa dibaca. Pastikan berformat .xlsx");
+    };
+    let judul = peta_judul(&lembar, &KOLOM_UNGGAH_TDK);
+    let kurang: Vec<&str> = KOLOM_UNGGAH_TDK
+        .iter()
+        .filter(|(k, _, wajib)| *wajib && !judul.contains_key(*k))
+        .map(|(_, l, _)| *l)
+        .collect();
+    if !kurang.is_empty() {
+        return salah(&format!("Kolom wajib tidak ditemukan: {}", kurang.join(", ")));
+    }
+    let ambil = |baris: u32, k: &str| -> Sel { judul.get(k).map_or(Sel::Kosong, |c| lembar.sel(baris, *c)) };
+
+    let created_by = u.0.username.clone().filter(|x| !x.is_empty()).unwrap_or_else(|| u.0.sub.clone());
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let (mut baru, mut diperbarui, mut dilewati) = (0i64, 0i64, 0i64);
+    let mut galat: Vec<String> = Vec::new();
+
+    for no in 2..=lembar.max_row {
+        let petak = ambil(no, "id_petak").teks_strip().to_uppercase();
+        let tgl = tgl_py(&ambil(no, "tanggal"));
+        let Some(tgl) = tgl.filter(|_| !petak.is_empty()) else {
+            dilewati += 1;
+            continue;
+        };
+        let ket = ambil(no, "keterangan").teks_strip();
+        if petak == "AAB43A" && ket == "Contoh, hapus baris ini" {
+            dilewati += 1;
+            continue;
+        }
+
+        let jenis = Some(ambil(no, "jenis").teks_strip()).filter(|j| !j.is_empty());
+        let tahun: String = tgl.chars().take(4).collect();
+        let ren = rencana_petak(&mut c, &petak, Some(&tahun), "").await?;
+        let kode_blok = ren.as_ref().and_then(|r| r.get("kode_blok")).and_then(Value::as_str).map(String::from);
+        // `_int`: kosong atau tidak terbaca dianggap 0
+        let jumlah = int_float_py(&ambil(no, "jumlah")).unwrap_or(0);
+
+        let hasil = simpan_tdk(&mut c, &petak, &tgl, jenis, kode_blok, jumlah, Some(ket).filter(|k| !k.is_empty()), &created_by).await;
         match hasil {
             Ok(true) => diperbarui += 1,
             Ok(false) => baru += 1,
