@@ -188,7 +188,10 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
     }
     let (l1, l2) = pecah(&singkat(&d.lokasi_bongkar));
     tulis(ws, 8, 12, &format!(": {}", s(&l1)));
-    if !l2.is_empty() {
+    if l2.is_empty() {
+        // Alamat muat satu baris: buang sisa baris lanjutan dari templat (data contoh BA lama).
+        kosongkan(ws, 8, 13);
+    } else {
         tulis(ws, 8, 13, &format!("  {l2}"));
         for c in 1..=KOLOM {
             if let Some(g) = ws.get_cell((c, 12)).map(|x| x.get_style().clone()) {

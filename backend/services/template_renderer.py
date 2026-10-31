@@ -928,6 +928,9 @@ def _fill_user_lampiran_bapb(tpl_path: Path, data: dict) -> bytes:
             dst.font      = _copy(src.font)
             dst.alignment = _copy(src.alignment)
             dst.fill      = _copy(src.fill)
+    else:
+        # Alamat muat satu baris: kosongkan sisa baris lanjutan dari templat (data contoh BA lama).
+        ws.cell(13, 8).value = None
 
     # ── 4. Detect & capture row templates ───────────────────────────
     # Cari row pertama yang mengandung 'KEL.' di col C (3) → group header
