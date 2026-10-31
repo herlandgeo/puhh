@@ -126,12 +126,14 @@ def buat_pemanenan_xlsx(tahun=None, bulan=None):
                 c.alignment = CTR
         r += 1
 
-    # Grand total LHP
+    # Grand total LHP: batang & volume sebagai rumus SUM atas kolom di atasnya
     r += 1
     g = data["grand"]
+    n_data = len(rows)
     vals_g = [
         "GRAND TOTAL LHP", "", "", "", "", "", "", "", "", "", "",
-        g["lhp_batang"], g["lhp_vol"], "", "",
+        (f"=SUM(L6:L{5 + n_data})" if n_data else g["lhp_batang"]),
+        (f"=SUM(M6:M{5 + n_data})" if n_data else g["lhp_vol"]), "", "",
     ]
     for i, v in enumerate(vals_g, start=1):
         c = ws.cell(row=r, column=i, value=v)

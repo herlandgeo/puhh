@@ -354,7 +354,7 @@ def build_xlsx(tahun: int, bulan, data) -> bytes:
     ws.cell(row=r, column=3, value=data["grand_total_rencana"]).number_format = vol_f
     ws.cell(row=r, column=4, value=data["grand_total_vol"]).number_format = vol_f
     ws.cell(row=r, column=6, value=data["grand_total_nominal"]).number_format = money
-    for col in (3, 4, 6): ws.cell(row=r, column=col).font = Font(name="DIN Light", bold=True)
+    for col in (3, 4, 6): ws.cell(row=r, column=col).font = Font(name="DIN Light", bold=True, size=9)
 
     for col, w in zip("ABCDEF", [40, 12, 16, 16, 15, 20]):
         ws.column_dimensions[col].width = w
