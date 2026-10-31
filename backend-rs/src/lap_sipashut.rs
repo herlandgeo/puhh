@@ -470,7 +470,7 @@ fn tulis_header(l: &mut Lembar, subtitle: &str, tgl_cetak: &str) -> Result<(), X
     for (r, h) in [(0u32, 64.0), (1, 16.0), (2, 14.0)] {
         l.ws.set_row_height(r, h)?;
     }
-    l.g(0, 1, 0, 4, V::T("PT ITCI KARTIKA UTAMA"), &f8(true, 12.0).rata(FormatAlign::Left))?;
+    l.g(0, 2, 0, 5, V::T("PT ITCI KARTIKA UTAMA"), &f8(true, 12.0).rata(FormatAlign::Left))?;
     l.g(1, 0, 1, KOLOM_AKHIR, V::T("LAPORAN SIPASHUT - PRODUKSI & PENJUALAN KAYU BULAT"), &f8(true, 10.0).rata(FormatAlign::Center).bungkus())?;
     l.g(
         2, 0, 2, KOLOM_AKHIR,

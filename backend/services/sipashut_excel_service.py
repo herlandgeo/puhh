@@ -126,8 +126,9 @@ def _write_header(ws, subtitle_period, tgl_cetak):
     ws.row_dimensions[2].height = 16
     ws.row_dimensions[3].height = 14
 
-    ws.merge_cells("B1:E1")
-    c = ws["B1"]
+    # logo 2,22 cm menutupi kolom A dan sebagian B → nama perusahaan mulai kolom C
+    ws.merge_cells("C1:F1")
+    c = ws["C1"]
     c.value = PERUSAHAAN
     _apply(c, font=_font(bold=True, size=12), align=Alignment(horizontal="left", vertical="center"))
 
