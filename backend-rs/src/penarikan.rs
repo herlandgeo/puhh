@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/petak-rencana", get(petak_rencana))
         .route("/api/penarikan/neraca", get(neraca))
         .route("/api/penarikan/rekap-pengukuran", get(rekap_pengukuran))
+        .route("/api/penarikan/rekap-pengukuran/download", get(rekap_download))
         .route("/api/penarikan/tidak-diukur", get(tdk_daftar).post(tdk_buat))
         .route("/api/penarikan/tidak-diukur/{rid}", put(tdk_ubah).delete(tdk_hapus))
         .route("/api/penarikan/rencana-petak", get(detail_rencana_petak))
@@ -1228,6 +1229,91 @@ async fn klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> R
         galat_500()
     })?;
     let nama = format!("PUHH_Klaim_Penarikan_{}.xlsx", sekarang.format("%Y%m%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+// ── unduhan Excel rekap penarikan & pengukuran ─────────────
+
+/// Petugas penanda tangan: yang dipilih lewat `param`, selain itu yang pertama menurut jabatannya.
+async fn petugas_ttd(
+    s: &AppState,
+    a: &HashMap<String, String>,
+    param: &str,
+    jabatan_bawaan: &str,
+) -> Result<Map<String, Value>, ApiError> {
+    let pid = arg(a, param);
+    if !pid.is_empty() {
+        let mut p = Param::default();
+        let n = p.ikat_str(pid);
+        let sql_q = format!("SELECT nama, jabatan, no_reg FROM m_petugas WHERE id={n}::int");
+        if let Some(r) = db::semua(&s.pool, p.kueri(&sql_q)).await?.into_iter().next() {
+            return Ok(r);
+        }
+    }
+    let baris = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT nama, jabatan, no_reg FROM m_petugas
+             WHERE jabatan = $1 AND COALESCE(status,'Aktif') <> 'Nonaktif'
+             ORDER BY id LIMIT 1",
+        )
+        .bind(jabatan_bawaan),
+    )
+    .await?;
+    Ok(baris.into_iter().next().unwrap_or_else(|| {
+        let mut m = Map::new();
+        m.insert("jabatan".to_string(), json!(jabatan_bawaan));
+        m
+    }))
+}
+
+/// `rekap-pengukuran/download`: Excel rekap klaim, satu sheet per periode klaim + blok.
+async fn rekap_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
+    let tgl_dr = arg(&a, "tgl_dari").trim();
+    let tgl_ke = arg(&a, "tgl_ke").trim();
+    let data = rekap_klaim(&s, arg(&a, "periode"), arg(&a, "kode_blok"), arg(&a, "petak"), tgl_dr, tgl_ke).await?;
+    let rows: Vec<Map<String, Value>> = data
+        .get("rows")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|v| v.as_object().cloned()).collect())
+        .unwrap_or_default();
+    let dibuat = petugas_ttd(&s, &a, "ttd_dibuat_id", "Staff Produksi").await?;
+    let diperiksa = petugas_ttd(&s, &a, "ttd_diperiksa_id", "Kasie. PUHH & PHH").await?;
+
+    // filter yang dipakai ikut dicetak supaya berkas tidak salah dibaca
+    let mut bagian: Vec<String> = Vec::new();
+    if !arg(&a, "periode").is_empty() {
+        bagian.push(format!("Periode {}", arg(&a, "periode")));
+    }
+    if !arg(&a, "kode_blok").is_empty() {
+        bagian.push(format!("Blok {}", arg(&a, "kode_blok")));
+    }
+    if !arg(&a, "petak").is_empty() {
+        bagian.push(format!("Petak {}", arg(&a, "petak")));
+    }
+    if !tgl_dr.is_empty() || !tgl_ke.is_empty() {
+        bagian.push(format!(
+            "Tanggal klaim {} s.d {}",
+            if tgl_dr.is_empty() { "…" } else { tgl_dr },
+            if tgl_ke.is_empty() { "…" } else { tgl_ke },
+        ));
+    }
+    let info = bagian.join(" · ");
+
+    let sekarang = chrono::Local::now();
+    let tgl_ind = crate::laporan_xlsx::tgl_indonesia(sekarang.date_naive());
+    let bytes = crate::laporan_xlsx::rekap_xlsx(&rows, &dibuat, &diperiksa, &info, &tgl_ind).map_err(|e| {
+        eprintln!("Galat Excel rekap: {e}");
+        galat_500()
+    })?;
+    let nama = format!("PUHH_Rekap_Penarikan_Pengukuran_{}.xlsx", sekarang.format("%Y%m%d"));
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),

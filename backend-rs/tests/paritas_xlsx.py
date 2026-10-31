@@ -62,7 +62,7 @@ def ringkas(wb):
                 # alpha ARGB diabaikan: 00FFF2CC dan FFFFF2CC warna yang sama
                 fill = c.fill.fgColor.rgb[-6:] if c.fill and c.fill.fill_type == "solid" else None
                 sel[c.coordinate] = {
-                    "v": c.value,
+                    "v": None if c.value == "" else c.value,
                     "fmt": c.number_format,
                     "font": (f.name, f.sz, bool(f.b)),
                     "fill": fill,
@@ -131,6 +131,12 @@ def main():
         ("klaim cari", "/api/penarikan/klaim/export?q=" + urllib.parse.quote("BC")),
         ("klaim diameter", "/api/penarikan/klaim/export?diameter=" + urllib.parse.quote("30-39 cm,20-29 cm")),
         ("klaim kosong", "/api/penarikan/klaim/export?q=TIDAK-ADA-XYZ"),
+        ("rekap semua", "/api/penarikan/rekap-pengukuran/download"),
+        ("rekap periode", "/api/penarikan/rekap-pengukuran/download?periode=2026-07"),
+        ("rekap blok", "/api/penarikan/rekap-pengukuran/download?kode_blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2026")),
+        ("rekap petak", "/api/penarikan/rekap-pengukuran/download?petak=C29A,C29B&tgl_dari=2026-01-01&tgl_ke=2026-12-31"),
+        ("rekap petugas tak ada", "/api/penarikan/rekap-pengukuran/download?periode=2026-07&ttd_dibuat_id=999999&ttd_diperiksa_id=999998"),
+        ("rekap kosong", "/api/penarikan/rekap-pengukuran/download?periode=TIDAK-ADA"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)

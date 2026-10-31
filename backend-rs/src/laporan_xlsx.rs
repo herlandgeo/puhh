@@ -149,22 +149,28 @@ pub fn nama_sheet(blok: &str, petak: &str, dipakai: &mut HashSet<String>) -> Str
     nama
 }
 
+/// Logo di sel A1, tampil tepat LOGO_LEBAR x LOGO_TINGGI piksel (2,22 cm pada 96 dpi).
+/// rust_xlsxwriter menskalakan ukuran logis dengan DPI gambar (96/dpi): dikompensasi.
+fn pasang_logo(ws: &mut Worksheet) -> Result<(), XlsxError> {
+    let logo = logo_path();
+    if !logo.exists() {
+        return Ok(()); // seperti Flask: logo hilang tidak menggagalkan laporan
+    }
+    let dasar = Image::new(&logo)?;
+    let (dpi_w, dpi_h) = (dasar.width_dpi(), dasar.height_dpi());
+    let img = dasar
+        .set_width((LOGO_LEBAR as f64 * dpi_w / 96.0).round() as u32)
+        .set_height((LOGO_TINGGI as f64 * dpi_h / 96.0).round() as u32);
+    ws.insert_image(0, 0, &img)?;
+    Ok(())
+}
+
 /// `_tulis_sheet`: satu sheet = satu petak (atau sheet kosong bila tanpa data).
 fn tulis_sheet(ws: &mut Worksheet, rows: &[&Map<String, Value>], info: &str, judul: &str, tgl: &str) -> Result<(), XlsxError> {
     ws.set_screen_gridlines(false);
 
     // ── kop ──────────────────────────────────────────────
-    let logo = logo_path();
-    if logo.exists() {
-        // rust_xlsxwriter menskalakan ukuran logis dengan DPI gambar (96/dpi): dikompensasi
-        // agar tampil tepat LOGO_LEBAR x LOGO_TINGGI piksel (2,22 cm pada 96 dpi)
-        let dasar = Image::new(&logo)?;
-        let (dpi_w, dpi_h) = (dasar.width_dpi(), dasar.height_dpi());
-        let img = dasar
-            .set_width((LOGO_LEBAR as f64 * dpi_w / 96.0).round() as u32)
-            .set_height((LOGO_TINGGI as f64 * dpi_h / 96.0).round() as u32);
-        ws.insert_image(0, 0, &img)?;
-    }
+    pasang_logo(ws)?;
     ws.set_row_height(R_LOGO - 1, 64)?;
     ws.merge_range(R_LOGO - 1, 1, R_LOGO - 1, 4, PERUSAHAAN, &Gaya::new(12.0).tebal().rata(FormatAlign::Left).tanpa_garis().format())?;
 
@@ -291,4 +297,286 @@ pub fn klaim_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Result<
         }
     }
     wb.save_to_buffer()
+}
+
+// ── rekap penarikan & pengukuran (`services/penarikan_rekap_service.py`) ─────
+
+const REKAP_LEBAR: [f64; 10] = [12.0, 11.0, 13.0, 13.0, 14.0, 13.0, 30.0, 16.0, 14.0, 14.0];
+const REKAP_JUDUL: &str = "REKAPITULASI PENARIKAN DAN PENGUKURAN KAYU BULAT";
+const KOTA: &str = "Kenangan";
+const C_PENARIKAN: u32 = 0xFFF2CC;
+const BLN_ID: [&str; 13] = [
+    "", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+// baris (1-based): logo, judul, judul kolom 1 dan 2, data
+const RK_LOGO: u32 = 1;
+const RK_JUDUL: u32 = 2;
+const RK_H1: u32 = 5;
+const RK_H2: u32 = 6;
+const RK_DATA: u32 = 7;
+const RK_NCOL: u16 = 10;
+
+/// `nama_periode`: "2026-07" → "Juli 2026"; bentuk lain dikembalikan apa adanya.
+pub fn nama_periode(periode: &str) -> String {
+    let bagian: Vec<&str> = periode.split('-').collect();
+    if bagian.len() == 2 {
+        if let Ok(b) = bagian[1].trim().parse::<usize>() {
+            if b < BLN_ID.len() {
+                return format!("{} {}", BLN_ID[b], bagian[0]);
+            }
+        }
+    }
+    if periode.is_empty() { "-".to_string() } else { periode.to_string() }
+}
+
+/// `_nama_sheet`: nama tab aman (tanpa karakter terlarang, maks 31, unik dengan akhiran `-n`).
+fn nama_sheet_rekap(teks: &str, dipakai: &mut HashSet<String>) -> String {
+    let mut nama: String = teks.chars().map(|c| if "[]:*?/\\".contains(c) { '-' } else { c }).collect();
+    nama = nama.trim().chars().take(31).collect();
+    if nama.is_empty() {
+        nama = "Rekap".to_string();
+    }
+    let asli = nama.clone();
+    let mut n = 2;
+    while dipakai.contains(&nama.to_lowercase()) {
+        let sfx = format!("-{n}");
+        let potong: String = asli.chars().take(31 - sfx.chars().count()).collect();
+        nama = format!("{potong}{sfx}");
+        n += 1;
+    }
+    dipakai.insert(nama.to_lowercase());
+    nama
+}
+
+fn angka_baris(x: &Map<String, Value>, k: &str) -> Option<f64> {
+    x.get(k).and_then(Value::as_f64)
+}
+
+/// Judul kolom bertingkat: gabungan sel dengan gaya judul penuh.
+fn sel_header(ws: &mut Worksheet, r1: u32, c1: u16, r2: u32, c2: u16, teks: &str, fill: u32) -> Result<(), XlsxError> {
+    let f = Gaya::new(9.0).tebal().rata(FormatAlign::Center).bungkus().latar(fill).format();
+    if r1 == r2 && c1 == c2 {
+        ws.write_string_with_format(r1 - 1, c1 - 1, teks, &f)?;
+    } else {
+        ws.merge_range(r1 - 1, c1 - 1, r2 - 1, c2 - 1, teks, &f)?;
+    }
+    Ok(())
+}
+
+/// Satu sheet rekap: kop, judul kolom, satu baris per petak, total (SUM), catatan, tanda tangan.
+fn tulis_rekap(
+    ws: &mut Worksheet,
+    periode: &str,
+    kode_blok: &str,
+    rows: &[&Map<String, Value>],
+    dibuat: &Map<String, Value>,
+    diperiksa: &Map<String, Value>,
+    info: &str,
+    tgl_ind: &str,
+) -> Result<(), XlsxError> {
+    // ── kop ──────────────────────────────────────────────
+    pasang_logo(ws)?;
+    ws.set_row_height(RK_LOGO - 1, 64)?;
+    ws.merge_range(RK_LOGO - 1, 1, RK_LOGO - 1, 5, PERUSAHAAN, &Gaya::new(12.0).tebal().rata(FormatAlign::Left).tanpa_garis().format())?;
+    ws.merge_range(RK_JUDUL - 1, 0, RK_JUDUL - 1, RK_NCOL - 1, REKAP_JUDUL, &Gaya::new(10.0).tebal().rata(FormatAlign::Center).tanpa_garis().format())?;
+    ws.merge_range(
+        RK_JUDUL,
+        0,
+        RK_JUDUL,
+        RK_NCOL - 1,
+        &format!("Periode klaim {}  |  {}", nama_periode(periode), kode_blok),
+        &Gaya::new(9.0).tebal().rata(FormatAlign::Center).tanpa_garis().format(),
+    )?;
+    if !info.is_empty() {
+        ws.merge_range(
+            RK_JUDUL + 1,
+            0,
+            RK_JUDUL + 1,
+            RK_NCOL - 1,
+            &format!("Filter: {info}"),
+            &Gaya::new(8.0).rata(FormatAlign::Center).tanpa_garis().format(),
+        )?;
+    }
+
+    // ── judul kolom ──────────────────────────────────────
+    ws.set_row_height(RK_H1 - 1, 30)?;
+    sel_header(ws, RK_H1, 1, RK_H2, 1, "NO", C_HEADER)?;
+    sel_header(ws, RK_H1, 2, RK_H2, 2, "PETAK", C_HEADER)?;
+    sel_header(ws, RK_H1, 3, RK_H1, 6, "DIKLAIM", C_HEADER)?;
+    for (kol, teks) in [(3u16, "(Pohon)"), (4, "(Batang)"), (5, "(Volume m³)"), (6, "Bucking\n(Batang)")] {
+        ws.write_string_with_format(RK_H2 - 1, kol - 1, teks, &Gaya::new(9.0).tebal().rata(FormatAlign::Center).bungkus().latar(C_HEADER).format())?;
+    }
+    sel_header(ws, RK_H1, 7, RK_H2, 7, "KONTRAKTOR", C_HEADER)?;
+    let fp = Gaya::new(9.0).tebal().rata(FormatAlign::Center).bungkus().latar(C_PENARIKAN).format();
+    ws.write_string_with_format(RK_H1 - 1, 7, "LAPORAN PENARIKAN", &fp)?;
+    ws.write_string_with_format(RK_H2 - 1, 7, "(Pohon)", &fp)?;
+    sel_header(ws, RK_H1, 9, RK_H2, 9, "KLAIM S.D. PERIODE (Pohon)", C_HEADER)?;
+    sel_header(ws, RK_H1, 10, RK_H2, 10, "SELISIH (Pohon)", C_HEADER)?;
+
+    // ── isi: satu baris per petak ────────────────────────
+    let kanan = |ang: &'static str| Gaya::new(9.0).rata(FormatAlign::Right).angka(ang);
+    let mut r = RK_DATA;
+    for (i, x) in rows.iter().enumerate() {
+        let r0 = r - 1;
+        if i == 0 {
+            ws.write_number_with_format(r0, 0, 1.0, &Gaya::new(9.0).rata(FormatAlign::Right).format())?;
+        } else {
+            ws.write_formula_with_format(r0, 0, format!("=1+A{}", r - 1).as_str(), &Gaya::new(9.0).rata(FormatAlign::Right).format())?;
+        }
+        ws.write_string_with_format(r0, 1, &teks_baris(x, "petak"), &Gaya::new(9.0).format())?;
+        // `x.get(k) or None`: nol dan kosong ditulis sebagai sel kosong
+        let angka_atau_kosong = |ws: &mut Worksheet, kol: u16, v: Option<f64>, fmt: &'static str| -> Result<(), XlsxError> {
+            match v.filter(|n| *n != 0.0) {
+                Some(n) => ws.write_number_with_format(r0, kol, n, &kanan(fmt).format()).map(|_| ()),
+                None => ws.write_blank(r0, kol, &kanan(fmt).format()).map(|_| ()),
+            }
+        };
+        angka_atau_kosong(ws, 2, angka_baris(x, "klaim_pohon"), FMT_INT)?;
+        angka_atau_kosong(ws, 3, angka_baris(x, "klaim_batang"), FMT_INT)?;
+        angka_atau_kosong(ws, 4, angka_baris(x, "klaim_volume").map(bulat2), FMT_VOL)?;
+        angka_atau_kosong(ws, 5, angka_baris(x, "bucking_batang"), FMT_INT)?;
+        let ktr = teks_baris(x, "kontraktor");
+        if ktr.is_empty() {
+            ws.write_blank(r0, 6, &Gaya::new(9.0).format())?;
+        } else {
+            ws.write_string_with_format(r0, 6, &ktr, &Gaya::new(9.0).format())?;
+        }
+        // Laporan Penarikan: nilai apa adanya (nol tetap tertulis), kosong bila belum diinput
+        let tarik = angka_baris(x, "tarik_pohon");
+        let f_tarik = kanan(FMT_INT).latar(C_PENARIKAN).format();
+        match tarik {
+            Some(n) => ws.write_number_with_format(r0, 7, n, &f_tarik)?,
+            None => ws.write_blank(r0, 7, &f_tarik)?,
+        };
+        // kumulatif (nilai) = penarikan - selisih; selisih dihitung rumus dari dua kolom ini
+        let selisih = angka_baris(x, "selisih_pohon");
+        match (tarik, selisih) {
+            (Some(t), Some(s)) => ws.write_number_with_format(r0, 8, t - s, &kanan(FMT_INT).format())?,
+            _ => ws.write_blank(r0, 8, &kanan(FMT_INT).format())?,
+        };
+        ws.write_formula_with_format(r0, 9, format!("=IF(H{r}=\"\",\"\",H{r}-I{r})").as_str(), &kanan(FMT_INT).format())?;
+        r += 1;
+    }
+
+    // ── baris total: SUM tiap kolom angka ────────────────
+    let (awal, akhir) = (RK_DATA, r - 1);
+    let rt0 = r - 1;
+    ws.merge_range(rt0, 0, rt0, 1, "Total", &Gaya::new(9.0).tebal().rata(FormatAlign::Center).format())?;
+    for (kol, fmt, warna) in [
+        (3u16, FMT_INT, None),
+        (4, FMT_INT, None),
+        (5, FMT_VOL, None),
+        (6, FMT_INT, None),
+        (8, FMT_INT, Some(C_PENARIKAN)),
+        (9, FMT_INT, None),
+        (10, FMT_INT, None),
+    ] {
+        let huruf = (b'A' + (kol - 1) as u8) as char;
+        let mut g = Gaya::new(9.0).tebal().rata(FormatAlign::Right).angka(fmt);
+        if let Some(w) = warna {
+            g = g.latar(w);
+        }
+        if rows.is_empty() {
+            ws.write_number_with_format(rt0, kol - 1, 0.0, &g.format())?;
+        } else {
+            ws.write_formula_with_format(rt0, kol - 1, format!("=SUM({huruf}{awal}:{huruf}{akhir})").as_str(), &g.format())?;
+        }
+    }
+    ws.write_blank(rt0, 6, &Gaya::new(10.0).tebal().format())?;
+
+    // ── catatan ──────────────────────────────────────────
+    let mut r = r + 2;
+    for teks in [
+        "Hanya batang yang sudah diklaim pembayarannya pada periode ini. Pohon dihitung sekali walau dibucking menjadi beberapa batang.",
+        "Selisih = Laporan Penarikan - pohon yang sudah diklaim sampai periode ini (kumulatif); kosong bila data penarikan petak belum diinput.",
+    ] {
+        ws.merge_range(r - 1, 0, r - 1, RK_NCOL - 1, teks, &Gaya::new(8.0).warna(C_ABU).tanpa_garis().format())?;
+        r += 1;
+    }
+
+    // ── tanda tangan ─────────────────────────────────────
+    let t = r + 1;
+    let tengah = |ukuran: f64| Gaya::new(ukuran).rata(FormatAlign::Center).tanpa_garis().format();
+    ws.write_string_with_format(t - 1, 2, &format!("{KOTA}, {tgl_ind}"), &tengah(9.0))?;
+    ws.write_string_with_format(t, 2, "Dibuat Oleh,", &tengah(9.0))?;
+    ws.write_string_with_format(t, 6, "Diperiksa Oleh,", &tengah(9.0))?;
+    ws.write_string_with_format(t + 1, 2, &teks_baris(dibuat, "jabatan"), &tengah(9.0))?;
+    ws.write_string_with_format(t + 1, 6, &teks_baris(diperiksa, "jabatan"), &tengah(9.0))?;
+    // nama di baris (T+6, 1-based) = indeks 0-based t+5; No. Register satu baris di bawahnya
+    let r_nama = t + 5;
+    let mut baris_akhir = r_nama;
+    for (kol, org) in [(2u16, dibuat), (6u16, diperiksa)] {
+        ws.write_string_with_format(
+            r_nama,
+            kol,
+            &teks_baris(org, "nama"),
+            &Gaya::new(9.0).tebal().rata(FormatAlign::Center).tanpa_garis().format(),
+        )?;
+        let reg = teks_baris(org, "no_reg");
+        if !reg.is_empty() {
+            ws.write_string_with_format(r_nama + 1, kol, &format!("No. Register : {reg}"), &tengah(8.0))?;
+            baris_akhir = r_nama + 1;
+        }
+    }
+
+    // ── tampilan & cetak ─────────────────────────────────
+    for (i, lebar) in REKAP_LEBAR.iter().enumerate() {
+        ws.set_column_width(i as u16, *lebar)?;
+    }
+    ws.set_screen_gridlines(false);
+    ws.set_freeze_panes(RK_DATA - 1, 2)?;
+    ws.set_landscape();
+    ws.set_paper_size(9);
+    ws.set_print_fit_to_pages(1, 0);
+    ws.set_margins(0.3, 0.3, 0.4, 0.4, 0.3, 0.3);
+    ws.set_print_area(0, 0, baris_akhir, RK_NCOL - 1)?;
+    ws.set_repeat_rows(RK_H1 - 1, RK_H2 - 1)?;
+    Ok(())
+}
+
+/// Buku kerja rekap: satu sheet per (periode klaim, blok), urut sesuai data.
+pub fn rekap_xlsx(
+    rows: &[Map<String, Value>],
+    dibuat: &Map<String, Value>,
+    diperiksa: &Map<String, Value>,
+    info: &str,
+    tgl_ind: &str,
+) -> Result<Vec<u8>, XlsxError> {
+    let mut urut: Vec<((String, String), Vec<&Map<String, Value>>)> = Vec::new();
+    for x in rows {
+        let periode = match teks_baris(x, "periode") {
+            t if t.is_empty() => "-".to_string(),
+            t => t,
+        };
+        let blok = match teks_baris(x, "kode_blok") {
+            t if t.is_empty() => "(Tanpa blok)".to_string(),
+            t => t,
+        };
+        let kunci = (periode, blok);
+        match urut.iter_mut().find(|(k, _)| *k == kunci) {
+            Some((_, isi)) => isi.push(x),
+            None => urut.push((kunci, vec![x])),
+        }
+    }
+
+    let mut wb = Workbook::new();
+    let mut dipakai = HashSet::new();
+    if urut.is_empty() {
+        let ws = wb.add_worksheet();
+        ws.set_name("Rekap")?;
+        tulis_rekap(ws, "-", "-", &[], dibuat, diperiksa, info, tgl_ind)?;
+    } else {
+        for ((periode, blok), isi) in &urut {
+            let ws = wb.add_worksheet();
+            ws.set_name(nama_sheet_rekap(&format!("{periode} {blok}"), &mut dipakai))?;
+            tulis_rekap(ws, periode, blok, isi, dibuat, diperiksa, info, tgl_ind)?;
+        }
+    }
+    wb.save_to_buffer()
+}
+
+/// "5 Februari 2026" (hari tanpa nol di depan), seperti `_tgl_indonesia`.
+pub fn tgl_indonesia(d: chrono::NaiveDate) -> String {
+    use chrono::Datelike;
+    format!("{} {} {}", d.day(), BLN_ID[d.month() as usize], d.year())
 }
