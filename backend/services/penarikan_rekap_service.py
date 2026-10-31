@@ -48,8 +48,9 @@ FMT_VOL = '_-* #,##0.00_-;\\-* #,##0.00_-;_-* "-"??_-;_-@_-'
 
 # A selebar 12 supaya logo (2,14 cm) muat seluruhnya di kolom A
 LEBAR = {"A": 12.0, "B": 11.0, "C": 13.0, "D": 13.0, "E": 14.0,
-         "F": 13.0, "G": 30.0, "H": 16.0, "I": 14.0}
-NCOL = 9
+         "F": 13.0, "G": 30.0, "H": 16.0, "I": 14.0,
+         "J": 14.0}
+NCOL = 10
 
 R_LOGO, R_JUDUL, R_H1, R_H2, R_DATA = 1, 2, 5, 6, 7
 
@@ -132,7 +133,8 @@ def _header(ws):
     sel(R_H2, 6, "Bucking\n(Batang)")
     gabung(R_H1, 7, R_H2, 7, "KONTRAKTOR")
     sel(R_H1, 8, "LAPORAN PENARIKAN", fill=C_PENARIKAN); sel(R_H2, 8, "(Pohon)", fill=C_PENARIKAN)
-    gabung(R_H1, 9, R_H2, 9, "SELISIH")
+    gabung(R_H1, 9, R_H2, 9, "KLAIM S.D. PERIODE (Pohon)")
+    gabung(R_H1, 10, R_H2, 10, "SELISIH (Pohon)")
 
 
 def _tanda_tangan(ws, r, dibuat, diperiksa):
@@ -170,7 +172,11 @@ def _sheet(ws, periode, kode_blok, rows, dibuat, diperiksa, info_filter=""):
         _c(ws, r, 7, x.get("kontraktor") or None, size=9)
         _c(ws, r, 8, x.get("tarik_pohon"), size=9, h="right", fmt=FMT_INT,
            fill=C_PENARIKAN)
-        _c(ws, r, 9, x.get("selisih_pohon"), size=9, h="right", fmt=FMT_INT)
+        # kumulatif (nilai) = penarikan - selisih; selisih dihitung rumus dari dua kolom ini
+        tarik, selisih = x.get("tarik_pohon"), x.get("selisih_pohon")
+        kumulatif = tarik - selisih if tarik is not None and selisih is not None else None
+        _c(ws, r, 9, kumulatif, size=9, h="right", fmt=FMT_INT)
+        _c(ws, r, 10, f'=IF(H{r}="","",H{r}-I{r})', size=9, h="right", fmt=FMT_INT)
         r += 1
 
     r_awal, r_akhir = R_DATA, r - 1
@@ -179,7 +185,7 @@ def _sheet(ws, periode, kode_blok, rows, dibuat, diperiksa, info_filter=""):
     ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=2)
     for col, fmt, warna in ((3, FMT_INT, None), (4, FMT_INT, None), (5, FMT_VOL, None),
                             (6, FMT_INT, None), (8, FMT_INT, C_PENARIKAN),
-                            (9, FMT_INT, None)):
+                            (9, FMT_INT, None), (10, FMT_INT, None)):
         huruf = chr(64 + col)
         _c(ws, r, col, f"=SUM({huruf}{r_awal}:{huruf}{r_akhir})" if rows else 0,
            bold=True, size=9, h="right", fmt=fmt, fill=warna)
