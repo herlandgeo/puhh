@@ -507,11 +507,6 @@ def upload_lhc():
         }), 500
 
     return jsonify({
-            "error": f"Gagal menyimpan ke database: {err_msg}",
-            "detail_db": err_msg, "ok": False
-        }), 500
-
-    return jsonify({
         "ok":           True,
         "berhasil":     inserted,
         "gagal":        len(rows_err),

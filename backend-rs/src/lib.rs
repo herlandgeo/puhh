@@ -20,6 +20,7 @@ pub mod industri_xlsx;
 pub mod izin;
 pub mod jwt;
 pub mod lhc;
+pub mod lhc_unggah;
 pub mod laporan_harian;
 pub mod laporan_xlsx;
 pub mod lhp;

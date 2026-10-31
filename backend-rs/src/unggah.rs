@@ -106,7 +106,7 @@ pub fn tgl_py(v: &Sel) -> Option<String> {
 }
 
 /// `strptime` Python: tahun tepat 4 angka, hari/bulan 1-2 angka, tanggal harus ada di kalender.
-fn parse_tgl(t: &str, pemisah: char, urutan: &str) -> Option<NaiveDate> {
+pub fn parse_tgl(t: &str, pemisah: char, urutan: &str) -> Option<NaiveDate> {
     let b: Vec<&str> = t.split(pemisah).collect();
     if b.len() != 3 || b.iter().any(|x| x.is_empty() || !x.chars().all(|c| c.is_ascii_digit())) {
         return None;

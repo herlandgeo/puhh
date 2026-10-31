@@ -89,7 +89,7 @@ fn norm_key(raw: &str) -> String {
 // ── Python: repr(str) dan angka ────────────────────────────
 
 /// `repr(str)` Python: tanda petik tunggal (ganda bila ada ' tanpa "), dengan escape standar.
-fn repr_str(s: &str) -> String {
+pub fn repr_str(s: &str) -> String {
     let ada_tunggal = s.contains('\'');
     let ada_ganda = s.contains('"');
     let kutip = if ada_tunggal && !ada_ganda { '"' } else { '\'' };

@@ -43,11 +43,12 @@ pub struct F {
     latar: Option<u32>,
     warna: Option<u32>,
     garis_warna: Option<u32>,
+    bawah_sedang: Option<u32>,
 }
 
 impl F {
     pub fn new(font: &'static str, ukuran: f64) -> F {
-        F { font, ukuran, tebal: false, miring: false, bawah: false, garis: false, rata: None, bungkus: false, angka: None, latar: None, warna: None, garis_warna: None }
+        F { font, ukuran, tebal: false, miring: false, bawah: false, garis: false, rata: None, bungkus: false, angka: None, latar: None, warna: None, garis_warna: None, bawah_sedang: None }
     }
     pub fn tebal(mut self) -> F {
         self.tebal = true;
@@ -90,6 +91,11 @@ impl F {
         self.garis_warna = Some(w);
         self
     }
+    /// Garis bawah sedang berwarna (judul kolom templat); garis tipis pada sisi lain.
+    pub fn bawah_sedang(mut self, w: u32) -> F {
+        self.bawah_sedang = Some(w);
+        self
+    }
     pub fn format(&self) -> Format {
         let mut x = Format::new().set_font_name(self.font).set_font_size(self.ukuran);
         if self.tebal {
@@ -122,6 +128,9 @@ impl F {
             if let Some(w) = self.garis_warna {
                 x = x.set_border_color(Color::RGB(w));
             }
+        }
+        if let Some(w) = self.bawah_sedang {
+            x = x.set_border_bottom(FormatBorder::Medium).set_border_bottom_color(Color::RGB(w));
         }
         x
     }

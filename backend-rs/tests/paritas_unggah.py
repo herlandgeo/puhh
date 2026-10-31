@@ -425,11 +425,93 @@ def bersih_baca_hasil(c):
     pass
 
 
+# ── impor LHC (tabel t_lhc, blok uji UJLHC) ─────────────────────────────────────────────────────
+JUDUL_LHC = ["No. Dokumen LHC", "Tanggal LHC", "Tahun", "Blok", "ID Petak", "ID Barcode", "Nomor Pohon", "Jenis", "Diameter Cm",
+             "Tinggi M", "Volume M3", "Faktor Exploitasi", "Koordinat X", "Koordinat Y"]
+UL = "/api/lhc/upload"
+JUDUL_PENDEK = ["Blok", "ID Petak", "ID Barcode", "Nomor Pohon", "Jenis", "Diameter Cm", "Tinggi M"]
+
+
+def csv_lhc(baris, judul=JUDUL_LHC, pemisah=",", bom=False, enc="utf-8"):
+    teks = "\n".join(pemisah.join("" if c is None else str(c) for c in b) for b in ([judul] if judul else []) + baris)
+    return (("﻿" if bom else "") + teks).encode(enc)
+
+
+def skenario_lhc():
+    def r(*a):
+        return list(a)
+
+    def x(baris, judul=JUDUL_LHC):
+        return buku(baris, judul=judul, nama="Data LHC")
+
+    return [
+        ("tanpa file", UL, None, None, "operator"),
+        ("bukan xlsx", UL, "x.xlsx", b"ini bukan excel", "operator"),
+        ("ekstensi txt", UL, "x.txt", b"a,b", "operator"),
+        ("oleh viewer", UL, "x.xlsx", x([["a"]]), "viewer"),
+        ("header tidak ada", UL, "x.xlsx", buku([["a", "b"], ["c", "d"]], nama="Data LHC"), "operator"),
+        ("kolom wajib hilang", UL, "x.xlsx", x([["UJLHC", "1"]], ["Blok", "ID Petak"]), "operator"),
+        ("hanya judul", UL, "x.xlsx", x([]), "operator"),
+        ("baru", UL, "x.xlsx", x([
+            r("LHC-UJ", D(2026, 12, 3), "2026", "UJLHC-1", "P1", "UJLU-001", "11", "Meranti Merah", "48,5", "22", None, None, "117,123456", "0.5"),
+            r(None, "2026-12-04", None, "UJLHC-1", "P1", "UJLU-002", "12", "Bangkirai", 62, 28.5, "1,25", "0,65", None, None),
+            r(None, "05/12/2026", "2026", "UJLHC-1", "P2", None, "13", "Jenis Baru Entah", 15, 10, None, None, 0, 0),
+            r(None, None, None, "UJLHC-2", "P3", "UJLU-004", "14", "", 9.5, 8, None, None, None, None),
+            r(None, 46000, None, "UJLHC-2", "P3", None, "15", "keruing", "35", "20", "abc", None, "x", "y"),
+        ]), "operator"),
+        ("barcode sudah di database", UL, "x.xlsx", x([
+            r(None, None, None, "UJLHC-3", "P1", "UJLU-001", "21", "Meranti", 40, 20, None, None, None, None),
+            r(None, None, None, "UJLHC-3", "P1", "UJLU-009", "22", "Meranti", 40, 20, None, None, None, None)]), "operator"),
+        ("barcode ganda dalam file", UL, "x.xlsx", x([
+            r(None, None, None, "UJLHC-3", "P1", "UJLU-010", "21", "Meranti", 40, 20, None, None, None, None),
+            r(None, None, None, "UJLHC-3", "P1", "UJLU-010", "22", "Meranti", 40, 20, None, None, None, None)]), "operator"),
+        ("sebagian salah", UL, "x.xlsx", x([
+            r(None, "bukan tanggal", None, "UJLHC-4", "P1", "UJLU-020", "31", "Meranti", 40, 20, None, None, None, None),
+            r(None, None, None, "UJLHC-4", "P1", "UJLU-021", "32", "Meranti", "abc", 20, None, None, None, None),
+            r(None, None, None, "UJLHC-4", "P1", "UJLU-022", "33", "Meranti", 40, 0, None, None, None, None),
+            r(None, None, None, "UJLHC-4", "P1", "UJLU-023", None, "Meranti", 40, 20, None, None, None, None),
+            r(None, None, None, "UJLHC-4", "P1", "UJLU-024", "35", "Meranti", 40, 20, None, None, None, None),
+            r(None, "2026-12-06", None, "UJLHC-4", "P1", "BC-LHC-001", "36", "Contoh", 40, 20, None, None, None, None)]), "operator"),
+        ("semua salah", UL, "x.xlsx", x([
+            r(None, None, None, "UJLHC-5", "P1", "UJLU-030", "41", "Meranti", "x", "y", None, None, None, None)]), "operator"),
+        ("judul alias dan urutan acak", UL, "x.xlsx", x([
+            ["UJLHC-6", "P9", 55, 25, "51", "Rimba", "UJLU-040", 0.7]],
+            ["blok", "petak", "dbh", "tinggi", "no pohon", "jenis kayu", "barcode", "fe"]), "operator"),
+        ("judul tidak di baris pertama", UL, "x.xlsx", buku(
+            [["UJLHC-6", "P9", "UJLU-041", "52", "Meranti", 45, 21]], judul=JUDUL_PENDEK, nama="Data LHC", sheet_lain_dulu=True), "operator"),
+        ("kolom terlalu panjang", UL, "x.xlsx", x([
+            ["UJLHC-7", "P1234567890123456789012", "UJLU-050", "61", "Meranti", 45, 21]], JUDUL_PENDEK), "operator"),
+        ("csv titik koma", UL, "x.csv", csv_lhc([
+            [None, "2026-12-07", "2026", "UJLHC-8", "P1", "UJLU-060", "71", "Meranti", "48,5", "22", None, None, None, None],
+            [None, "08-12-2026", None, "UJLHC-8", "P1", "UJLU-061", "72", "Kapur", "30", "15", "2,5", "0,6", "1,5", "2,5"]], pemisah=";"), "operator"),
+        ("csv koma dengan BOM", UL, "x.csv", csv_lhc([
+            [None, None, None, "UJLHC-9", "P1", "UJLU-070", "81", "Meranti", "48.5", "22", None, None, None, None]], bom=True), "operator"),
+        ("csv latin-1", UL, "x.csv", csv_lhc([
+            [None, None, None, "UJLHC-9", "P1", "UJLU-071", "82", "Mérante", "48.5", "22", None, None, None, None]], enc="latin-1"), "operator"),
+        ("csv kosong", UL, "x.csv", b"", "operator"),
+        ("csv hanya judul", UL, "x.csv", csv_lhc([]), "operator"),
+        ("csv kolom berlebih", UL, "x.csv", csv_lhc([[None, None, None, "UJLHC-9", "P1", "UJLU-072", "83", "Meranti", "48.5", "22", None, None, None, None, "lebih"]]), "operator"),
+    ]
+
+
+def isi_lhc(cur):
+    cur.execute("""SELECT no_dokumen, tanggal_lhc::text, tahun_rkt, kode_blok, id_petak, id_barcode, no_pohon, jenis,
+                          kelompok_jenis, diameter_cm::text, tinggi_m::text, volume_m3::text, faktor_eksploitasi::text,
+                          kelompok_diameter, sortimen, koordinat_x::text, koordinat_y::text, created_by
+                   FROM t_lhc WHERE kode_blok LIKE 'UJLHC%' ORDER BY kode_blok, id_barcode NULLS FIRST, no_pohon""")
+    return [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_lhc(c):
+    c.cursor().execute("DELETE FROM t_lhc WHERE kode_blok LIKE 'UJLHC%'")
+
+
 SUITE = {
     "penarikan": (skenario_penarikan, isi_penarikan, bersih_penarikan, "t_penarikan_kayu"),
     "tidak-diukur": (skenario_tdk, isi_tdk, bersih_tdk, "t_tidak_diukur"),
     "pengukuran": (skenario_pg, isi_pg, bersih_pg, None),
     "baca-hasil": (skenario_baca_hasil, isi_baca_hasil, bersih_baca_hasil, None),
+    "lhc": (skenario_lhc, isi_lhc, bersih_lhc, 'ISI'),
 }
 
 
@@ -473,11 +555,15 @@ def main():
     total = gagal = 0
     for nama in pilih:
         skenario, isi_tabel, bersih, tabel = SUITE[nama]
-        if tabel is None:
+        if tabel == "ISI":
+            sisa = len(isi_tabel(cur))
+        elif tabel is None:
             cur.execute("SELECT COUNT(*) FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJUK%'")
+            sisa = cur.fetchone()[0]
         else:
             cur.execute(f"SELECT COUNT(*) FROM {tabel} WHERE tanggal BETWEEN %s AND %s", JENDELA)
-        if cur.fetchone()[0]:
+            sisa = cur.fetchone()[0]
+        if sisa:
             print(f"Data uji {nama} tidak kosong, berhenti.")
             sys.exit(2)
         print(f"== {nama}")
