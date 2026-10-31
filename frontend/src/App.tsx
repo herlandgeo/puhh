@@ -134,6 +134,7 @@ function AppRoutes() {
         <Route path="penjualan"  element={<PenjualanPage />} />
         <Route path="lhp"        element={<LHPPage />} />
         <Route path="pengukuran" element={<PengukuranPage />} />
+        <Route path="map"        element={<MapPage />} />
       </Route>
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 

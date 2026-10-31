@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState, useCallback, useMemo, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import {
-  RefreshCw, Layers, Upload, Search, X, LineChart as LineIcon, Table2,
-  Maximize2, ZoomIn, Ruler, Package, ShoppingCart, Map as MapIcon, type LucideIcon } from 'lucide-react'
+  RefreshCw, Layers, Upload, Search, X, LineChart as LineIcon, Table2, Tag,
+  Maximize2, ZoomIn, Ruler, Package, ShoppingCart, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import * as L from 'leaflet'
 import { LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import api from '../utils/api'
 import { fmtVol, fmtInt } from '../utils/fmt'
 import { tahunOptions } from '../utils/tahun'
-import { usePitaHalaman } from '../components/PitaPerintah'
-import KpiStrip from '../components/KpiStrip'
-import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
 
@@ -38,6 +35,7 @@ const BASEMAP: Record<string, { label: string; url: string; attr: string }> = {
 }
 // Warna sorotan pilihan — padanan cyan ArcGIS
 const WARNA_PILIH = '#00a8ff'
+const WARNA_KOSONG = '#e5e7eb'
 // lapisan satu petak + warna isinya (dipakai ulang saat sorotan pilihan berubah)
 type LapisPetak = L.GeoJSON & { _isi?: string }
 
@@ -78,7 +76,8 @@ export default function MapPage() {
   })
   useEffect(() => { localStorage.setItem('sipuhh_gis_skala_label', String(skalaLabel)) }, [skalaLabel])
   const [showChart, setShowChart]   = useState(false)
-  const [showTabel, setShowTabel]   = useState(true)
+  const [showTabel, setShowTabel]   = useState(false)   // peta dulu; tabel atribut = laci bawah
+  const [panelLapisan, setPanelLapisan] = useState(false)
   const [tinggiPeta, setTinggiPeta] = useState(() => Math.round(window.innerHeight * 0.42))
   const [sel, setSel] = useState(() => new Set<string>())
   const TAHUN_OPT = tahunOptions()
@@ -129,12 +128,13 @@ export default function MapPage() {
     if (mapRef.current) return
     if (!mapEl.current) return
     // preferCanvas: ribuan poligon digambar di satu kanvas, bukan elemen SVG per petak.
-    const map = L.map(mapEl.current, { center: [-0.5, 116.9], zoom: 9, preferCanvas: true })
+    const map = L.map(mapEl.current, { center: [-0.5, 116.9], zoom: 9, preferCanvas: true, zoomControl: false })
     Object.entries(BASEMAP).forEach(([k, b]) => {
       baseRef.current[k] = L.tileLayer(b.url, { maxZoom: 19, attribution: b.attr })
     })
     baseRef.current.topo.addTo(map)
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map)
+    L.control.zoom({ position: 'bottomright' }).addTo(map)
     mapRef.current = map
     setTimeout(() => map.invalidateSize(), 200)
   }, [])
@@ -191,6 +191,17 @@ export default function MapPage() {
       } else if (lyr.isTooltipOpen()) lyr.closeTooltip()
     })
   }, [showLabels, skalaLabel])
+  // Dipanggil dari effect render lewat ref: mengubah skala/label tidak boleh membangun ulang poligon.
+  const perbaruRef = useRef(perbaruLabel)
+  perbaruRef.current = perbaruLabel
+
+  // Nilai metrik terbesar di antara petak yang tampil (skala warna + legenda).
+  const maxMetrik = useMemo(() => {
+    if (!geo?.geojson) return 1
+    const key = geo.petak_key
+    const vol = METRICS[metric].vol
+    return Math.max(1, ...shown.map(({ f }: Fitur) => mon[norm(f.properties?.[key])]?.[vol] || 0))
+  }, [geo, shown, mon, metric])
 
   /* ── Render choropleth ── */
   useEffect(() => {
@@ -206,10 +217,9 @@ export default function MapPage() {
       const rec = mon[norm(feat.properties?.[key])]
       return rec ? (rec[M.vol] || 0) : 0
     }
-    const maxV = Math.max(1, ...shown.map(({ f }: Fitur) => valOf(f)))
     const color = (v: any) => {
-      if (v <= 0) return '#e5e7eb'
-      const t = v / maxV
+      if (v <= 0) return WARNA_KOSONG
+      const t = v / maxMetrik
       const i = t > 0.8 ? 4 : t > 0.6 ? 3 : t > 0.4 ? 2 : t > 0.2 ? 1 : 0
       return M.ramp[i]
     }
@@ -253,8 +263,8 @@ export default function MapPage() {
     group.addTo(map)
     layerRef.current = group
     try { map.fitBounds(group.getBounds(), { padding: [20, 20] }) } catch {}
-    perbaruLabel()
-  }, [shown, mon, metric, showPetak, geo, gayaFitur, perbaruLabel])
+    perbaruRef.current()
+  }, [shown, mon, metric, showPetak, geo, gayaFitur, maxMetrik])
 
   useEffect(() => { perbaruLabel() }, [perbaruLabel])
   useEffect(() => {
@@ -304,105 +314,11 @@ export default function MapPage() {
     ukur: s.ukur + r.ukur_vol, lhp: s.lhp + r.lhp_vol, jual: s.jual + r.jual_vol,
   }), { ukur: 0, lhp: 0, jual: 0 }), [rows])
 
-  /* ── Pita perintah ── */
-  usePitaHalaman([
-    { label: 'Navigasi',
-      utama: { ikon: Maximize2, teks: 'Perbesar\nsemua', aksi: perbesarSemua, nonaktif: !hasGeo },
-      kecil: [
-        { ikon: ZoomIn, teks: 'Ke terpilih', aksi: () => perbesarKe([...sel]), nonaktif: !sel.size },
-        { ikon: X, teks: 'Hapus pilihan', aksi: () => setSel(new Set()), nonaktif: !sel.size },
-        { ikon: RefreshCw, teks: 'Muat ulang', aksi: load },
-      ] },
-    { label: 'Simbologi',
-      render: (
-        <div style={{ display: 'flex', gap: 2 }}>
-          {Object.entries(METRICS).map(([k, m]) => {
-            const Ikon = m.ikon
-            return (
-              <button key={k} onClick={() => setMetric(k)} title={m.label}
-                style={{ width: 72, height: 54, display: 'flex', flexDirection: 'column',
-                         alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 6,
-                         fontSize: 10.5, lineHeight: 1.1, color: 'var(--c-text)',
-                         background: metric === k ? 'var(--c-side-active)' : 'transparent',
-                         border: `1px solid ${metric === k ? 'var(--c-border)' : 'transparent'}` }}>
-                <Ikon size={20} style={{ color: m.base }} />
-                {m.label.replace('Realisasi ', '')}
-              </button>
-            )
-          })}
-        </div>
-      ) },
-    { label: 'Tampilan',
-      utama: { ikon: Table2, teks: 'Tabel\natribut', aktif: showTabel, aksi: () => setShowTabel(v => !v) },
-      kecil: [
-        { ikon: LineIcon, teks: showChart ? 'Sembunyikan grafik' : 'Grafik top petak', aksi: () => setShowChart(v => !v) },
-        { ikon: Layers, teks: showLabels ? 'Sembunyikan label' : 'Tampilkan label', aksi: () => setShowLabels(v => !v) },
-      ] },
-  ], [metric, sel, showTabel, showChart, showLabels, hasGeo, load])
-
-  /* ── Panel Isi Peta (Contents pane) ── */
-  usePanelSamping(
-    <>
-      <GrupPanel label="Isi peta">
-        <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text)' }}>
-          <input type="checkbox" checked={showPetak} onChange={e => setShowPetak(e.target.checked)} />
-          <b>Batas petak</b>
-        </label>
-        <div style={{ paddingLeft: 20, fontSize: 11, color: 'var(--c-text2)' }}>
-          <div style={{ marginBottom: 3 }}>{M.label} (m³)</div>
-          <div className="flex items-center gap-1">
-            {M.ramp.map((c: string, i: number) => <span key={i} style={{ width: 16, height: 10, background: c, display: 'inline-block', border: '1px solid #33415533' }} />)}
-          </div>
-          <div className="flex items-center gap-1 mt-1">
-            <span style={{ width: 16, height: 10, background: '#e5e7eb', display: 'inline-block', border: '1px solid #33415533' }} /> tidak ada data
-          </div>
-          <div className="flex items-center gap-1 mt-1">
-            <span style={{ width: 16, height: 10, display: 'inline-block', border: `2px solid ${WARNA_PILIH}` }} /> terpilih
-          </div>
-        </div>
-        <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)', paddingLeft: 20 }}>
-          <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} /> Label petak
-        </label>
-        <div style={{ paddingLeft: 20, fontSize: 11, color: 'var(--c-text2)' }} className="flex items-center gap-1.5 mt-1">
-          Muncul pada skala
-          <select className="input" style={{ height: 24, fontSize: 11, padding: '0 4px' }} value={skalaLabel}
-            disabled={!showLabels} onChange={e => setSkalaLabel(Number(e.target.value))}>
-            {SKALA_LABEL.map(s => <option key={s.nilai} value={s.nilai}>{s.teks}</option>)}
-          </select>
-        </div>
-        <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--c-text)', marginTop: 4 }}>Peta dasar</div>
-        {Object.entries(BASEMAP).map(([k, b]) => (
-          <label key={k} className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)', paddingLeft: 6 }}>
-            <input type="radio" name="basemap" checked={basemap === k} onChange={() => setBasemap(k)} /> {b.label}
-          </label>
-        ))}
-      </GrupPanel>
-
-      <GrupPanel label="Penyaring" aktif={[tahun, blok, q].filter(Boolean).length}>
-        <select className="input" value={tahun} onChange={e => setTahun(e.target.value)}>
-          <option value="">Semua tahun</option>
-          {TAHUN_OPT.map(y => <option key={y} value={y}>{y}</option>)}
-        </select>
-        <select className="input" value={blok} onChange={e => setBlok(e.target.value)}>
-          <option value="">Semua blok</option>
-          {blokList.map(b => <option key={b} value={b}>{b}</option>)}
-        </select>
-        <div className="relative">
-          <Search size={13} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--c-text3)' }} />
-          <input className="input" style={{ paddingLeft: 26, width: '100%' }} placeholder="Cari petak…"
-            value={q} onChange={e => setQ(e.target.value)} />
-        </div>
-      </GrupPanel>
-
-      <GrupPanel label="Ringkasan">
-        <RingkasPanel label="Petak tampil" nilai={fmtInt(rows.length)} />
-        <RingkasPanel label="Terpilih" nilai={fmtInt(sel.size)} />
-        <RingkasPanel label="Pengukuran" nilai={`${fmtVol(total.ukur)} m³`} />
-        <RingkasPanel label="LHP" nilai={`${fmtVol(total.lhp)} m³`} />
-        <RingkasPanel label="Penjualan" nilai={`${fmtVol(total.jual)} m³`} tebal />
-      </GrupPanel>
-    </>,
-    [showPetak, showLabels, skalaLabel, basemap, tahun, blok, q, blokList, metric, rows.length, sel.size, total])
+  const aktifFilter = [tahun, blok, q].filter(Boolean).length
+  const nama = (k: string) => METRICS[k].label.replace('Realisasi ', '')
+  const volTerpilih = useMemo(
+    () => rows.reduce((a: number, r: Rec) => a + (sel.has(r._k) ? (r[M.vol] || 0) : 0), 0),
+    [rows, sel, M])
 
   useStatusHalaman(
     `${fmtInt(rows.length)} petak · ${fmtInt(sel.size)} terpilih · ${M.label}`,
@@ -431,45 +347,134 @@ export default function MapPage() {
   ].filter(Boolean), [geo])
 
   return (
-    <div className="space-y-0">
-      <KpiStrip className="mb-2" memuat={loading} items={[
-        { label: 'Petak Tampil', ikon: MapIcon, warna: 'var(--c-accent2)', nilai: fmtInt(rows.length), sub: `${fmtInt(sel.size)} terpilih` },
-        { label: 'Pengukuran', warna: '#d97706', nilai: `${fmtVol(total.ukur)} m³` },
-        { label: 'LHP', warna: '#2563eb', nilai: `${fmtVol(total.lhp)} m³` },
-        { label: 'Penjualan', warna: '#16a34a', nilai: `${fmtVol(total.jual)} m³` },
-      ]} />
-      <div className="card overflow-hidden relative" style={{ height: showTabel ? tinggiPeta : tinggiVh(230), minHeight: 300 }}>
+    <div>
+      <div className="card overflow-hidden relative" style={{ height: showTabel ? tinggiPeta : tinggiVh(190), minHeight: 340 }}>
         <div ref={mapEl} style={{ position: 'absolute', inset: 0 }} />
+        {loading && <div className="ld-bar" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 600 }} />}
 
-        {/* Chart overlay (line) — di dalam view */}
+        {/* Kiri atas: pilih metrik (sekaligus total) + penyaring */}
+        <div style={{ position: 'absolute', top: 10, left: 10, right: 56, zIndex: 500, display: 'flex', flexWrap: 'wrap', gap: 8, pointerEvents: 'none' }}>
+          <div className="gis-kartu gis-seg" style={{ pointerEvents: 'auto' }}>
+            {Object.entries(METRICS).map(([k, m]) => (
+              <button key={k} aria-pressed={metric === k} onClick={() => setMetric(k)} title={m.label}>
+                <span><i style={{ width: 8, height: 8, borderRadius: 2, background: m.base, display: 'inline-block' }} />{nama(k)}</span>
+                <b>{fmtVol(total[k])} m³</b>
+              </button>
+            ))}
+          </div>
+          <div className="gis-kartu" style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 6, padding: 6 }}>
+            <div className="relative">
+              <Search size={13} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--c-text3)' }} />
+              <input className="input" style={{ paddingLeft: 26, width: 140 }} placeholder="Cari petak…"
+                value={q} onChange={e => setQ(e.target.value)} />
+            </div>
+            <select className="input" style={{ width: 126 }} value={tahun} onChange={e => setTahun(e.target.value)} title="Tahun">
+              <option value="">Semua tahun</option>
+              {TAHUN_OPT.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <select className="input" style={{ width: 150 }} value={blok} onChange={e => setBlok(e.target.value)} title="Blok">
+              <option value="">Semua blok</option>
+              {blokList.map(b => <option key={b} value={b}>{b}</option>)}
+            </select>
+            {aktifFilter > 0 && (
+              <button className="gis-alat" title="Hapus penyaring" aria-label="Hapus penyaring"
+                onClick={() => { setTahun(''); setBlok(''); setQ('') }}><X size={14} /></button>
+            )}
+          </div>
+        </div>
+
+        {/* Kanan atas: alat */}
+        <div className="gis-kartu" style={{ position: 'absolute', top: 10, right: 10, zIndex: 500, display: 'flex', flexDirection: 'column', gap: 2, padding: 3 }}>
+          <Alat ikon={Maximize2} judul="Perbesar ke semua petak" aksi={perbesarSemua} nonaktif={!hasGeo} />
+          <Alat ikon={Tag} judul={showLabels ? 'Sembunyikan label petak' : 'Tampilkan label petak'} aksi={() => setShowLabels(v => !v)} aktif={showLabels} />
+          <Alat ikon={Layers} judul="Peta dasar & label" aksi={() => setPanelLapisan(v => !v)} aktif={panelLapisan} />
+          <Alat ikon={LineIcon} judul="Grafik petak teratas" aksi={() => setShowChart(v => !v)} aktif={showChart} />
+          <Alat ikon={Table2} judul={showTabel ? 'Tutup tabel atribut' : 'Buka tabel atribut'} aksi={() => setShowTabel(v => !v)} aktif={showTabel} />
+          <Alat ikon={RefreshCw} judul="Muat ulang" aksi={load} />
+        </div>
+
+        {/* Peta dasar & label */}
+        {panelLapisan && (
+          <div className="gis-kartu" style={{ position: 'absolute', top: 10, right: 52, zIndex: 500, width: 252, padding: 10, fontSize: 12, color: 'var(--c-text)' }}>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>Peta dasar</div>
+            <div className="gis-seg" style={{ padding: 0, marginBottom: 10 }}>
+              {Object.entries(BASEMAP).map(([k, b]) => (
+                <button key={k} aria-pressed={basemap === k} onClick={() => setBasemap(k)}
+                  style={{ minWidth: 0, flex: 1, alignItems: 'center', padding: '4px 6px', fontSize: 11 }}>{b.label}</button>
+              ))}
+            </div>
+            <label className="flex items-center gap-1.5 cursor-pointer" style={{ marginBottom: 8 }}>
+              <input type="checkbox" checked={showPetak} onChange={e => setShowPetak(e.target.checked)} /> Batas petak
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} /> Label petak
+            </label>
+            <div className="flex items-center gap-1.5" style={{ marginTop: 6, paddingLeft: 20, color: 'var(--c-text2)', fontSize: 11 }}>
+              Skala
+              <select className="input" style={{ height: 24, fontSize: 11, padding: '0 4px', flex: 1 }} value={skalaLabel}
+                disabled={!showLabels} onChange={e => setSkalaLabel(Number(e.target.value))}>
+                {SKALA_LABEL.map(s => <option key={s.nilai} value={s.nilai}>{s.teks}</option>)}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* Kiri bawah: legenda */}
+        {hasGeo && showPetak && (
+          <div className="gis-kartu" style={{ position: 'absolute', left: 10, bottom: 34, zIndex: 500, padding: '6px 8px', fontSize: 11, color: 'var(--c-text2)' }}>
+            <div style={{ fontWeight: 700, color: 'var(--c-text)', marginBottom: 4 }}>{nama(metric)} (m³)</div>
+            <div className="flex items-center" style={{ gap: 0 }}>
+              {M.ramp.map((c: string, i: number) => <span key={i} style={{ width: 24, height: 9, background: c, display: 'inline-block' }} />)}
+            </div>
+            <div className="flex justify-between" style={{ marginTop: 2 }}>
+              <span>0</span><span>{fmtVol(maxMetrik)}</span>
+            </div>
+            <div className="flex items-center gap-3" style={{ marginTop: 4 }}>
+              <span className="flex items-center gap-1"><span style={{ width: 10, height: 9, background: WARNA_KOSONG, display: 'inline-block', border: '1px solid #33415533' }} />tanpa data</span>
+              <span className="flex items-center gap-1"><span style={{ width: 10, height: 9, display: 'inline-block', border: `2px solid ${WARNA_PILIH}` }} />terpilih</span>
+            </div>
+          </div>
+        )}
+
+        {/* Bawah tengah: ringkasan pilihan */}
+        {sel.size > 0 && (
+          <div className="gis-kartu" style={{ position: 'absolute', left: '50%', bottom: 34, transform: 'translateX(-50%)', zIndex: 500,
+                                              display: 'flex', alignItems: 'center', gap: 8, padding: '3px 4px 3px 12px', fontSize: 12, color: 'var(--c-text)' }}>
+            <span><b>{fmtInt(sel.size)}</b> petak terpilih · <b>{fmtVol(volTerpilih)}</b> m³ {nama(metric).toLowerCase()}</span>
+            <Alat ikon={ZoomIn} judul="Perbesar ke petak terpilih" aksi={() => perbesarKe([...sel])} />
+            <Alat ikon={X} judul="Hapus pilihan" aksi={() => setSel(new Set())} />
+          </div>
+        )}
+
+        {/* Grafik petak teratas */}
         {hasGeo && showChart && (
-          <div className="absolute z-[500] top-3 right-3 rounded-lg" style={{ width: 360, background: 'rgba(255,255,255,.95)', boxShadow: '0 2px 12px rgba(0,0,0,.18)' }}>
-            <div className="flex items-center justify-between px-3 pt-2" style={{ color: '#0f172a' }}>
-              <span className="text-xs font-bold">{M.label} — Top {chartData.length} Petak (m³)</span>
-              <button onClick={() => setShowChart(false)} style={{ color: '#64748b' }} title="Sembunyikan"><X size={14} /></button>
+          <div className="gis-kartu" style={{ position: 'absolute', zIndex: 500, top: 64, right: 52, width: 340 }}>
+            <div className="flex items-center justify-between px-3 pt-2" style={{ color: 'var(--c-text)' }}>
+              <span className="text-xs font-bold">{nama(metric)} — {chartData.length} petak teratas (m³)</span>
+              <button onClick={() => setShowChart(false)} style={{ color: 'var(--c-text3)' }} title="Sembunyikan"><X size={14} /></button>
             </div>
             {chartData.length > 0 ? (
               <ResponsiveContainer width="100%" height={170}>
                 <LineChart data={chartData} margin={{ top: 8, right: 14, bottom: 4, left: -8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" />
-                  <XAxis dataKey="petak" tick={{ fontSize: 9, fill: '#64748b' }} interval={0} angle={-32} textAnchor="end" height={44} />
-                  <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={40} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)" />
+                  <XAxis dataKey="petak" tick={{ fontSize: 9, fill: 'var(--c-text2)' }} interval={0} angle={-32} textAnchor="end" height={44} />
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--c-text2)' }} width={40} />
                   <RTooltip formatter={(v) => [`${fmtVol(v)} m³`, M.label]} />
                   <Line type="monotone" dataKey="vol" stroke={M.base} strokeWidth={2.5} dot={{ r: 3, fill: M.base }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             ) : (
-              <div className="px-3 pb-3 pt-1 text-xs" style={{ color: '#64748b' }}>Belum ada data pada filter ini.</div>
+              <div className="px-3 pb-3 pt-1 text-xs" style={{ color: 'var(--c-text2)' }}>Belum ada data pada penyaring ini.</div>
             )}
           </div>
         )}
 
-        {/* No geojson state */}
+        {/* Belum ada batas petak */}
         {!loading && !hasGeo && (
-          <div className="absolute inset-0 z-[500] flex items-center justify-center" style={{ background: 'rgba(248,250,252,.85)' }}>
+          <div className="absolute inset-0 z-[700] flex items-center justify-center" style={{ background: 'color-mix(in srgb, var(--c-bg) 85%, transparent)' }}>
             <div className="text-center card p-6 max-w-sm">
               <Upload size={34} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
-              <div className="font-bold text-sm mb-1" style={{ color: 'var(--c-text)' }}>Batas petak belum diupload</div>
+              <div className="font-bold text-sm mb-1" style={{ color: 'var(--c-text)' }}>Batas petak belum diunggah</div>
               <p className="text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
                 Unggah file <b>GeoJSON</b> batas petak di Master Data untuk menampilkan peta monitoring.
               </p>
@@ -491,12 +496,11 @@ export default function MapPage() {
               { label: 'Blok', nilai: blok, hapus: () => setBlok('') },
               { label: 'Cari petak', nilai: q, hapus: () => setQ('') },
             ]} bersihkan={() => { setTahun(''); setBlok(''); setQ('') }}
-           
             judul={`Batas petak — ${fmtInt(rows.length)} fitur`}
             kolom={kolom} baris={rows} kunciBaris="_k"
             terpilih={sel} onPilih={setSel}
             onKlikGanda={r => perbesarKe([r._k])}
-            memuat={loading} kosong={hasGeo ? 'Tidak ada petak pada penyaring ini' : 'Batas petak belum diupload'}
+            memuat={loading} kosong={hasGeo ? 'Tidak ada petak pada penyaring ini' : 'Batas petak belum diunggah'}
             tinggi={Math.max(160, window.innerHeight - tinggiPeta - 330)}
             alatTambahan={
               <button className="ta-alat" title="Perbesar peta ke petak terpilih"
@@ -509,5 +513,14 @@ export default function MapPage() {
         </>
       )}
     </div>
+  )
+}
+
+function Alat({ ikon: Ikon, judul, aksi, aktif, nonaktif }: {
+  ikon: LucideIcon; judul: string; aksi: () => void; aktif?: boolean; nonaktif?: boolean }) {
+  return (
+    <button className="gis-alat" title={judul} aria-label={judul} aria-pressed={aktif} disabled={nonaktif} onClick={aksi}>
+      <Ikon size={16} />
+    </button>
   )
 }
