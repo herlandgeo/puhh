@@ -348,7 +348,7 @@ export default function MapPage() {
 
   return (
     <div>
-      <div className="card overflow-hidden relative" style={{ height: showTabel ? tinggiPeta : tinggiVh(190), minHeight: 340 }}>
+      <div className="card overflow-hidden relative" style={{ height: showTabel ? tinggiPeta : tinggiVh(238), minHeight: 340, isolation: 'isolate' }}>
         <div ref={mapEl} style={{ position: 'absolute', inset: 0 }} />
         {loading && <div className="ld-bar" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 600 }} />}
 
@@ -501,7 +501,7 @@ export default function MapPage() {
             terpilih={sel} onPilih={setSel}
             onKlikGanda={r => perbesarKe([r._k])}
             memuat={loading} kosong={hasGeo ? 'Tidak ada petak pada penyaring ini' : 'Batas petak belum diunggah'}
-            tinggi={Math.max(160, window.innerHeight - tinggiPeta - 330)}
+            tinggi={Math.max(100, window.innerHeight - tinggiPeta - 372)}
             alatTambahan={
               <button className="ta-alat" title="Perbesar peta ke petak terpilih"
                 disabled={!sel.size} onClick={() => perbesarKe([...sel])}>
