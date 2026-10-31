@@ -42,7 +42,7 @@ pub struct Sel {
 
 pub type Peta = HashMap<(String, String), Sel>;
 
-fn ke_peta(rows: &[Baris]) -> Peta {
+pub fn ke_peta(rows: &[Baris]) -> Peta {
     let mut m = Peta::new();
     for r in rows {
         let k = (
@@ -64,7 +64,7 @@ fn ke_peta(rows: &[Baris]) -> Peta {
     m
 }
 
-fn tambah(a: &Peta, b: &Peta) -> Peta {
+pub fn tambah(a: &Peta, b: &Peta) -> Peta {
     let mut hasil = a.clone();
     for (k, v) in b {
         match hasil.get_mut(k) {
