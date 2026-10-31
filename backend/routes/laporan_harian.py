@@ -290,11 +290,12 @@ def download_harian():
     # Grand total angka otomatis
     ws.cell(row=r, column=1, value="TOTAL")
     kol = 2
-    for _, kunci in grup:
-        ws.cell(row=r, column=kol, value=sum(b[kunci]["jumlah"] for b in baris) or None)
-        sel = ws.cell(row=r, column=kol + 1,
-                      value=round(sum(b[kunci]["volume"] for b in baris), 2) or None)
-        sel.number_format = "#,##0.00"
+    for _ in grup:
+        # rumus SUM supaya total ikut berubah bila angkanya disunting; kosong bila tak ada baris
+        for k_i in (kol, kol + 1):
+            huruf = ws.cell(row=r, column=k_i).column_letter
+            ws.cell(row=r, column=k_i, value=(f"=SUM({huruf}7:{huruf}{r - 1})" if r > 7 else None))
+        ws.cell(row=r, column=kol + 1).number_format = "#,##0.00"
         kol += 2
     for c_i in range(1, kol_akhir + 1):
         sel = ws.cell(row=r, column=c_i)

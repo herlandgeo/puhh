@@ -668,6 +668,33 @@ def skenario_bukuukur(x):
     ]
 
 
+def skenario_harian(x):
+    """Laporan harian: catatan lapangan (validasi, buat, upsert), daftar, hapus (edit_required)."""
+    jalur, petak = "/api/laporan-harian/catatan", f"UJHR{x}"
+    blok = f"UJHR-{x}"   # blok uji sendiri: daftar disaring per-run, sisa run Flask tidak ikut terbaca
+    return [
+        ("hr catatan tanpa tanggal", "POST", jalur, {}, OPERATOR),
+        ("hr catatan tanggal salah", "POST", jalur, {"tanggal": "bukan"}, OPERATOR),
+        ("hr catatan tanggal angka", "POST", jalur, {"tanggal": 20261231}, OPERATOR),
+        ("hr catatan oleh viewer", "POST", jalur, {"tanggal": "2026-12-21"}, VIEWER),
+        ("hr catatan buat", "POST", jalur,
+         {"tanggal": "2026-12-21T10:00", "kode_blok": f" {blok} ", "petak": petak, "kegiatan": " tebang ", "cuaca": "cerah",
+          "tenaga_kerja": "12", "alat": "chainsaw", "kendala": "", "catatan": "uji"}, OPERATOR),
+        ("hr catatan perbarui", "POST", jalur,
+         {"tanggal": "2026-12-21", "kode_blok": blok, "petak": petak, "kegiatan": "angkut", "tenaga_kerja": "abc"}, OPERATOR),
+        ("hr catatan kompak", "POST", jalur, {"tanggal": "20261222", "kode_blok": blok, "petak": petak, "kegiatan": "lain", "tenaga_kerja": 5}, OPERATOR),
+        ("hr catatan tanpa lokasi", "POST", jalur, {"tanggal": "2026-12-23", "kegiatan": "umum"}, OPERATOR),
+        ("hr daftar", "GET", f"/api/laporan-harian?tgl_dari=2026-12-01&tgl_ke=2026-12-31&kode_blok={blok.replace(' ', '%20')}", None, VIEWER),
+        ("hr daftar sempit", "GET", f"/api/laporan-harian?tgl_dari=2026-12-21&tgl_ke=2026-12-22&kode_blok={blok}", None, VIEWER),
+        ("hr daftar rentang salah", "GET", "/api/laporan-harian?tgl_dari=x", None, VIEWER),
+        ("hr hapus oleh admin", "DELETE", "/api/laporan-harian/catatan/{id_hr}", None, ADMIN),
+        ("hr hapus oleh viewer", "DELETE", "/api/laporan-harian/catatan/{id_hr}", None, VIEWER),
+        ("hr hapus", "DELETE", "/api/laporan-harian/catatan/{id_hr}", None, OPERATOR),
+        ("hr hapus lagi", "DELETE", "/api/laporan-harian/catatan/{id_hr}", None, OPERATOR),
+        ("hr hapus tanpa lokasi", "DELETE", "/api/laporan-harian/catatan/{id_hr2}", None, OPERATOR),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -681,6 +708,8 @@ TANGKAP = {
     "penarikan baru": ("id_pn", lambda d: (d.get("data") or {}).get("id")),
     "tdk buat": ("id_tdk", lambda d: d.get("id")),
     "bu buat": ("id_bu", lambda d: (d.get("data") or {}).get("id")),
+    "hr catatan buat": ("id_hr", lambda d: d.get("id")),
+    "hr catatan tanpa lokasi": ("id_hr2", lambda d: d.get("id")),
     "stapel baru": ("id_sm", lambda d: d.get("id")),
     "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
     "jual stapel baru": ("id_jual", lambda d: d.get("id")),
@@ -699,7 +728,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x) + skenario_harian(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -733,6 +762,7 @@ def baris_akhir(c, x, ids):
         ("t_bucking", "SELECT * FROM t_bucking WHERE id_batang_induk LIKE %s ORDER BY id_potongan", f"UJBK{x}%"),
         ("t_lhp_batang_lhp", "SELECT * FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJLH{x}%"),
         ("t_lhp_gen", "SELECT id_kayu, id_barcode, jenis, kelompok_jenis, kode_blok, petak, no_pohon, panjang_m, diameter_rata_cm, volume_m3, gr, pct_gr, vol_gr, sortimen, kontraktor, no_lhp, tanggal_lhp, status_baris::text AS status_baris, keterangan, created_by FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJG{x}%"),
+        ("t_laporan_harian", "SELECT * FROM t_laporan_harian WHERE petak LIKE %s ORDER BY tanggal, petak", f"UJHR{x}%"),
         ("t_lhc_gen", "SELECT id_kayu, status_lhp, id_lhp_kayu, created_by_lhp FROM t_lhc_pengukuran WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJG{x}%"),
         ("t_lhc_pengukuran_uji", "SELECT id, status_lhp::text AS status_lhp, id_lhp_kayu, tgl_lhp FROM t_lhc_pengukuran WHERE id=%s", KEADAAN_ASLI["pengukuran"][0]),
         ("t_lhp_batang_uji", "SELECT id_kayu, id_barcode, status_baris::text AS status_baris, volume_m3 FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJBK{x}%"),
@@ -779,7 +809,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"UJPG{x}", "UJPGX").replace(f"UJI-PG-{x}", "UJI-PG-X").replace(f"UJBU{x}", "UJBUX").replace(f"ujbu{x.lower()}", "ujbux").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"UJPG{x}", "UJPGX").replace(f"UJI-PG-{x}", "UJI-PG-X").replace(f"UJBU{x}", "UJBUX").replace(f"UJHR-{x}", "UJHR-X").replace(f"UJHR{x}", "UJHRX").replace(f"ujbu{x.lower()}", "ujbux").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -839,6 +869,7 @@ def bersihkan(c):
         "DELETE FROM t_penarikan_kayu WHERE id_petak LIKE 'UJPN%'",
         "DELETE FROM t_tidak_diukur WHERE id_petak LIKE 'UJTD%'",
         "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJPG%'",
+        "DELETE FROM t_laporan_harian WHERE petak LIKE 'UJHR%' OR kode_blok LIKE 'UJHR-%' OR (tanggal='2026-12-23' AND kegiatan='umum')",
         "DELETE FROM t_buku_ukur WHERE id_batang ILIKE 'UJBU%'",
         "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJBU%'",
         "DELETE FROM t_klaim_penarikan WHERE id_kayu LIKE 'UJKL%'",

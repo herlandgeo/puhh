@@ -944,3 +944,146 @@ pub fn pengukuran_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Re
     ws.set_repeat_rows(0, 4)?;
     wb.save_to_buffer()
 }
+
+// ── laporan harian (`routes/laporan_harian.py::download_harian`) ─────────────
+
+/// Buku kerja "Laporan Harian": angka otomatis per grup (Btg/Vol) + catatan lapangan; TOTAL berumus SUM.
+pub fn harian_xlsx(
+    baris: &[crate::laporan_harian::BarisHarian],
+    dari: &str,
+    ke: &str,
+    blok: &str,
+    tgl: &str,
+) -> Result<Vec<u8>, XlsxError> {
+    const NAVY: u32 = 0x1E3A5F;
+    const BIRU: u32 = 0x2D6A9F;
+    const TOTAL: u32 = 0xE0F2F1;
+    const FMT_VOLUME: &str = "#,##0.00";
+    let grup: [(&str, &str); 7] = [
+        ("LHC", "lhc"),
+        ("Pengukuran", "pengukuran"),
+        ("LHP", "lhp"),
+        ("Bucking", "bucking"),
+        ("Penarikan", "penarikan"),
+        ("Penjualan", "penjualan"),
+        ("Stapel", "stapel"),
+    ];
+    let judul_teks = ["Kegiatan", "Cuaca", "Tenaga Kerja", "Alat", "Kendala", "Catatan"];
+    let kol_akhir: u16 = 1 + (grup.len() as u16) * 2 + judul_teks.len() as u16; // 21 (U)
+
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    ws.set_name("Laporan Harian")?;
+
+    // ── kop (tanpa gabungan, tanpa garis) ────────────────
+    ws.write_string_with_format(0, 0, "PT. ITCI KARTIKA UTAMA", &Gaya::new(12.0).tebal().tanpa_garis().format())?;
+    ws.write_string_with_format(1, 0, "LAPORAN KEGIATAN HARIAN", &Gaya::new(9.0).tebal().tanpa_garis().format())?;
+    let mut periode = format!("Periode : {dari} s/d {ke}");
+    if !blok.is_empty() {
+        periode.push_str(&format!("  |  Blok : {blok}"));
+    }
+    ws.write_string_with_format(2, 0, &periode, &Gaya::new(9.0).tanpa_garis().format())?;
+    ws.write_string_with_format(3, 0, &format!("Dicetak : {tgl}"), &Gaya::new(9.0).tanpa_garis().format())?;
+
+    // ── judul (baris 5-6) ────────────────────────────────
+    let h1 = Gaya::new(9.0).tebal().warna(0xFFFFFF).latar(NAVY).rata(FormatAlign::Center).bungkus().format();
+    let h2 = Gaya::new(9.0).tebal().warna(0xFFFFFF).latar(BIRU).rata(FormatAlign::Center).bungkus().format();
+    ws.merge_range(4, 0, 5, 0, "Tanggal", &h1)?;
+    ws.write_blank(5, 0, &h2)?;
+    let mut kol: u16 = 1;
+    for (label, _) in grup {
+        ws.merge_range(4, kol, 4, kol + 1, label, &h1)?;
+        ws.write_string_with_format(5, kol, "Btg", &h2)?;
+        ws.write_string_with_format(5, kol + 1, "Vol (m³)", &h2)?;
+        kol += 2;
+    }
+    for judul in judul_teks {
+        ws.merge_range(4, kol, 5, kol, judul, &h1)?;
+        ws.write_blank(5, kol, &h2)?;
+        kol += 1;
+    }
+
+    // ── isi ──────────────────────────────────────────────
+    let biasa = Gaya::new(9.0).format();
+    let volume = Gaya::new(9.0).angka(FMT_VOLUME).format();
+    let teks_kosong = |ws: &mut Worksheet, r: u32, c: u16, t: &str| -> Result<(), XlsxError> {
+        if t.is_empty() { ws.write_blank(r, c, &biasa).map(|_| ()) } else { ws.write_string_with_format(r, c, t, &biasa).map(|_| ()) }
+    };
+    let mut r: u32 = 6; // baris 0-based = 7 Excel
+    for b in baris {
+        let kosong = vec![Map::new()];
+        let catatan = if b.catatan.is_empty() { &kosong } else { &b.catatan };
+        for (i, c) in catatan.iter().enumerate() {
+            teks_kosong(ws, r, 0, if i == 0 { &b.tanggal } else { "" })?;
+            let mut kol: u16 = 1;
+            for (_, kunci) in grup {
+                let (jumlah, vol) = b.angka.get(kunci).copied().unwrap_or((0, 0.0));
+                // `(x if i == 0 else None) or None`: nol dan baris lanjutan = sel kosong
+                match Some(jumlah).filter(|n| i == 0 && *n != 0) {
+                    Some(n) => ws.write_number_with_format(r, kol, n as f64, &biasa)?,
+                    None => ws.write_blank(r, kol, &biasa)?,
+                };
+                match Some(bulat2(vol)).filter(|v| i == 0 && *v != 0.0) {
+                    Some(v) => ws.write_number_with_format(r, kol + 1, v, &volume)?,
+                    None => ws.write_blank(r, kol + 1, &volume)?,
+                };
+                kol += 2;
+            }
+            let t = |k: &str| -> String { c.get(k).and_then(Value::as_str).unwrap_or("").to_string() };
+            let lokasi: Vec<String> = [t("kode_blok"), t("petak")].into_iter().filter(|x| !x.is_empty()).collect();
+            let kegiatan = t("kegiatan");
+            let isi_kegiatan = if lokasi.is_empty() { kegiatan } else { format!("[{}] {}", lokasi.join(" / "), kegiatan).trim().to_string() };
+            teks_kosong(ws, r, kol, &isi_kegiatan)?;
+            teks_kosong(ws, r, kol + 1, &t("cuaca"))?;
+            match c.get("tenaga_kerja").and_then(Value::as_f64) {
+                Some(n) => ws.write_number_with_format(r, kol + 2, n, &biasa)?,
+                None => ws.write_blank(r, kol + 2, &biasa)?,
+            };
+            teks_kosong(ws, r, kol + 3, &t("alat"))?;
+            teks_kosong(ws, r, kol + 4, &t("kendala"))?;
+            teks_kosong(ws, r, kol + 5, &t("catatan"))?;
+            r += 1;
+        }
+    }
+
+    // ── TOTAL: rumus SUM tiap kolom angka ────────────────
+    let awal = 7;
+    let akhir = r; // baris Excel terakhir data = r (0-based r = baris total)
+    let f_total = Gaya::new(9.0).tebal().latar(TOTAL);
+    ws.write_string_with_format(r, 0, "TOTAL", &f_total.format())?;
+    let mut kol: u16 = 1;
+    for _ in grup {
+        for (k, fmt) in [(kol, None), (kol + 1, Some(FMT_VOLUME))] {
+            let g = match fmt {
+                Some(f) => f_total.angka(f),
+                None => f_total,
+            };
+            if r > 6 {
+                let huruf = (b'A' + k as u8) as char;
+                ws.write_formula_with_format(r, k, format!("=SUM({huruf}{awal}:{huruf}{akhir})").as_str(), &g.format())?;
+            } else {
+                ws.write_blank(r, k, &g.format())?;
+            }
+        }
+        kol += 2;
+    }
+    for c in (1 + grup.len() as u16 * 2)..kol_akhir {
+        ws.write_blank(r, c, &f_total.format())?;
+    }
+
+    // ── lebar kolom, tampilan, cetak ─────────────────────
+    ws.set_column_width(0, 12.0)?;
+    for c in 1..(1 + grup.len() as u16 * 2) {
+        ws.set_column_width(c, 9.0)?;
+    }
+    for (i, lebar) in [28.0, 12.0, 10.0, 16.0, 20.0, 24.0].iter().enumerate() {
+        ws.set_column_width(1 + grup.len() as u16 * 2 + i as u16, *lebar)?;
+    }
+    ws.set_landscape();
+    ws.set_paper_size(9);
+    ws.set_print_fit_to_pages(1, 0);
+    ws.set_margins(0.3, 0.3, 0.4, 0.4, 0.3, 0.3);
+    ws.set_print_area(0, 0, r, kol_akhir - 1)?;
+    ws.set_repeat_rows(4, 5)?;
+    wb.save_to_buffer()
+}

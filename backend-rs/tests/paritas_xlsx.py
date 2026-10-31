@@ -162,6 +162,10 @@ def main():
         ("templat penarikan", "/api/penarikan/template"),
         ("templat tidak diukur", "/api/penarikan/tidak-diukur/template"),
         ("templat pengukuran", "/api/pengukuran/template"),
+        ("harian semua", "/api/laporan-harian/download?tgl_dari=2025-01-01&tgl_ke=2026-12-31"),
+        ("harian blok", "/api/laporan-harian/download?tgl_dari=2025-11-01&tgl_ke=2025-11-30&kode_blok=" + urllib.parse.quote("THPB-KUKAR-RKT-CO 2025")),
+        ("harian kosong", "/api/laporan-harian/download?tgl_dari=1990-01-01&tgl_ke=1990-01-31"),
+        ("harian catatan", "/api/laporan-harian/download?tgl_dari=2026-12-01&tgl_ke=2026-12-31"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)
