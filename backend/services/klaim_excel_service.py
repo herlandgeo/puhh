@@ -43,8 +43,8 @@ KOLOM = [("No", 12), ("Blok / Petak", 30), ("ID Barcode", 30), ("No. Pohon", 11)
 NCOL = len(KOLOM)
 
 CM_KE_PX   = 96 / 2.54
-LOGO_LEBAR = round(2.14 * CM_KE_PX)
-LOGO_TINGI = round(2.09 * CM_KE_PX)
+LOGO_LEBAR = round(2.22 * CM_KE_PX)   # 2,22 cm x 2,22 cm
+LOGO_TINGI = round(2.22 * CM_KE_PX)
 
 R_LOGO, R_JUDUL, R_INFO, R_HDR, R_DATA = 1, 2, 3, 5, 6
 
@@ -88,8 +88,8 @@ def _tulis_sheet(ws, rows, info_filter, judul):
     # Logo selebar 2,14 cm muat di kolom A (lebar 12 supaya logo tidak menutupi B). Nama
     # perusahaan mulai di kolom B, tepat setelah logo, tanpa indent.
     # Tinggi baris disesuaikan tinggi logo supaya tidak menindih baris judul.
-    ws.row_dimensions[R_LOGO].height = 62
-    _c(ws, R_LOGO, 2, PERUSAHAAN, bold=True, size=10, border=False)
+    ws.row_dimensions[R_LOGO].height = 64
+    _c(ws, R_LOGO, 2, PERUSAHAAN, bold=True, size=12, border=False)
     ws.cell(row=R_LOGO, column=2).alignment = Alignment(horizontal="left", vertical="center")
     ws.merge_cells(start_row=R_LOGO, start_column=2, end_row=R_LOGO, end_column=5)
 

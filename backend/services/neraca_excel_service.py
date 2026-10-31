@@ -84,8 +84,8 @@ KOLOM = [
 NCOL = len(KOLOM)
 
 CM_KE_PX   = 96 / 2.54
-LOGO_LEBAR = round(2.14 * CM_KE_PX)
-LOGO_TINGI = round(2.09 * CM_KE_PX)
+LOGO_LEBAR = round(2.22 * CM_KE_PX)   # 2,22 cm x 2,22 cm
+LOGO_TINGI = round(2.22 * CM_KE_PX)
 
 R_LOGO, R_JUDUL, R_INFO, R_H1, R_H2, R_DATA = 1, 2, 3, 5, 6, 7
 
@@ -112,8 +112,8 @@ def _kop(ws, info_filter):
             logging.getLogger(__name__).warning("Logo tidak bisa dipasang di laporan", exc_info=True)   # tidak boleh menggagalkan laporan
     # Logo selebar 2,14 cm menutupi kolom A dan meluber ke B, jadi nama
     # perusahaan mulai kolom C.
-    ws.row_dimensions[R_LOGO].height = 62
-    _c(ws, R_LOGO, 3, PERUSAHAAN, bold=True, size=10, border=False)
+    ws.row_dimensions[R_LOGO].height = 64
+    _c(ws, R_LOGO, 3, PERUSAHAAN, bold=True, size=12, border=False)
     ws.merge_cells(start_row=R_LOGO, start_column=3, end_row=R_LOGO, end_column=7)
 
     _c(ws, R_JUDUL, 1, JUDUL, bold=True, size=10, h="center", border=False)

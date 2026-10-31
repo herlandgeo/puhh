@@ -39,9 +39,9 @@ const KOLOM: [(&str, f64); 7] = [
     ("Keterangan", 34.0),
 ];
 
-/// Logo 2,14 × 2,09 cm pada 96 dpi (sama dengan `round(cm * 96 / 2.54)` Python).
-const LOGO_LEBAR: u32 = 81;
-const LOGO_TINGGI: u32 = 79;
+/// Logo 2,22 × 2,22 cm pada 96 dpi (sama dengan `round(cm * 96 / 2.54)` Python): 84 px.
+const LOGO_LEBAR: u32 = 84;
+const LOGO_TINGGI: u32 = 84;
 
 fn logo_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/assets/logo_itci.png")
@@ -156,11 +156,17 @@ fn tulis_sheet(ws: &mut Worksheet, rows: &[&Map<String, Value>], info: &str, jud
     // ── kop ──────────────────────────────────────────────
     let logo = logo_path();
     if logo.exists() {
-        let img = Image::new(&logo)?.set_width(LOGO_LEBAR).set_height(LOGO_TINGGI);
+        // rust_xlsxwriter menskalakan ukuran logis dengan DPI gambar (96/dpi): dikompensasi
+        // agar tampil tepat LOGO_LEBAR x LOGO_TINGGI piksel (2,22 cm pada 96 dpi)
+        let dasar = Image::new(&logo)?;
+        let (dpi_w, dpi_h) = (dasar.width_dpi(), dasar.height_dpi());
+        let img = dasar
+            .set_width((LOGO_LEBAR as f64 * dpi_w / 96.0).round() as u32)
+            .set_height((LOGO_TINGGI as f64 * dpi_h / 96.0).round() as u32);
         ws.insert_image(0, 0, &img)?;
     }
-    ws.set_row_height(R_LOGO - 1, 62)?;
-    ws.merge_range(R_LOGO - 1, 1, R_LOGO - 1, 4, PERUSAHAAN, &Gaya::new(10.0).tebal().rata(FormatAlign::Left).tanpa_garis().format())?;
+    ws.set_row_height(R_LOGO - 1, 64)?;
+    ws.merge_range(R_LOGO - 1, 1, R_LOGO - 1, 4, PERUSAHAAN, &Gaya::new(12.0).tebal().rata(FormatAlign::Left).tanpa_garis().format())?;
 
     ws.merge_range(R_JUDUL - 1, 0, R_JUDUL - 1, 6, judul, &Gaya::new(10.0).tebal().rata(FormatAlign::Center).tanpa_garis().format())?;
 

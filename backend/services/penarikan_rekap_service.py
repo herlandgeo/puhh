@@ -55,8 +55,8 @@ NCOL = 10
 R_LOGO, R_JUDUL, R_H1, R_H2, R_DATA = 1, 2, 5, 6, 7
 
 CM_KE_PX   = 96 / 2.54
-LOGO_LEBAR = round(2.14 * CM_KE_PX)   # 81 px
-LOGO_TINGI = round(2.09 * CM_KE_PX)   # 79 px
+LOGO_LEBAR = round(2.22 * CM_KE_PX)   # 2,22 cm = 84 px
+LOGO_TINGI = round(2.22 * CM_KE_PX)
 
 
 def _c(ws, r, col, v=None, bold=False, size=10, h=None, fmt=None, fill=None,
@@ -94,9 +94,9 @@ def _kop(ws, periode, kode_blok, info_filter):
             ws.add_image(img)
         except Exception:
             logging.getLogger(__name__).warning("Logo tidak bisa dipasang di laporan", exc_info=True)   # tidak boleh menggagalkan laporan
-    ws.row_dimensions[R_LOGO].height = 62   # setinggi logo
+    ws.row_dimensions[R_LOGO].height = 64   # setinggi logo 2,22 cm
 
-    _c(ws, R_LOGO, 2, PERUSAHAAN, bold=True, size=10, h="left", border=False)
+    _c(ws, R_LOGO, 2, PERUSAHAAN, bold=True, size=12, h="left", border=False)
     ws.merge_cells(start_row=R_LOGO, start_column=2, end_row=R_LOGO, end_column=6)
 
     _c(ws, R_JUDUL, 1, JUDUL, bold=True, size=10, h="center", border=False)
