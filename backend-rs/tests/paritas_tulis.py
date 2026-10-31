@@ -925,6 +925,61 @@ def skenario_industri(x):
     ]
 
 
+def skenario_penjualan(x):
+    """Penjualan SKSHHK: satu batang, banyak batang (sebagian galat), potongan bucking, ubah (batas volume),
+    batalkan (status batang kembali AKTIF)."""
+    cur = db().cursor()
+    for i, (vol, st) in enumerate(((2.0, "AKTIF"), (1.5, "AKTIF"), (1.0, "AKTIF"), (3.0, "VOID"), (4.0, "AKTIF"), (0.8, "DIBUCKING")), 1):
+        kode = f"UJJL{x}{i}"
+        cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3, status_baris)
+                       VALUES (%s, %s, 'Meranti Merah', 'Meranti', 5, 30, %s, %s::status_batang)""", (kode, "BC" + kode, vol, st))
+    ind = f"UJJL{x}6"
+    cur.execute("""INSERT INTO t_bucking(id_batang_induk, id_potongan, id_barcode_potongan, no_urut_potongan, tanggal_bucking,
+                                         panjang_m, diameter_rata_cm, volume_m3, status, created_by)
+                   VALUES (%s, %s, %s, 1, '2026-03-01', 2, 30, 0.4, 'AKTIF', 1)""", (ind, ind + ".01", "BC" + ind + ".01"))
+    k = lambda i: f"UJJL{x}{i}"
+    sk_no = f"UJJL-SK-{x}"
+    dasar = {"no_skshhk": sk_no, "tanggal_skshhk": "2025-11-10", "pembeli": f"Uji Pembeli JL {x}", "no_dkb": "DKB-1"}
+    return [
+        ("jl tanpa data", "POST", "/api/penjualan", {}, OPERATOR),
+        ("jl oleh viewer", "POST", "/api/penjualan", dict(dasar, id_kayu=k(1)), VIEWER),
+        ("jl batang kosong", "POST", "/api/penjualan", dict(dasar, batang=[]), OPERATOR),
+        ("jl batang tanpa skshhk", "POST", "/api/penjualan", {"batang": [{"id_kayu": k(1)}]}, OPERATOR),
+        ("jl volume bukan angka", "POST", "/api/penjualan", dict(dasar, id_kayu=k(1), volume_jual="abc"), OPERATOR),
+        ("jl volume nol", "POST", "/api/penjualan", dict(dasar, id_kayu=k(1), volume_jual=0), OPERATOR),
+        ("jl id tak ada", "POST", "/api/penjualan", dict(dasar, id_kayu="TIDAK-ADA-JL"), OPERATOR),
+        ("jl batang void", "POST", "/api/penjualan", dict(dasar, id_kayu=k(4)), OPERATOR),
+        ("jl cek stok sebelum", "GET", f"/api/penjualan/cek-stok/{k(1).lower()}", None, VIEWER),
+        ("jl cek stok dibucking", "GET", f"/api/penjualan/cek-stok/{k(6)}", None, VIEWER),
+        ("jl cek stok potongan", "GET", f"/api/penjualan/cek-stok/{k(6)}.01", None, VIEWER),
+        ("jl tunggal", "POST", "/api/penjualan", dict(dasar, id_kayu=f" {k(1).lower()} ", keterangan="satu"), OPERATOR),
+        ("jl tunggal lagi", "POST", "/api/penjualan", dict(dasar, id_kayu=k(1)), OPERATOR),
+        ("jl banyak", "POST", "/api/penjualan", dict(dasar, batang=[
+            {"id_kayu": k(2), "volume_jual": 1.2}, {"id_kayu": k(2)}, {"id_kayu": ""}, {"id_kayu": k(4)},
+            {"id_kayu": k(6) + ".01", "keterangan": "potongan"}, {"id_kayu": "BC" + k(5)}]), OPERATOR),
+        ("jl banyak semua galat", "POST", "/api/penjualan", dict(dasar, batang=[{"id_kayu": "TIDAK-ADA-JL"}]), OPERATOR),
+        ("jl cek stok sesudah", "GET", f"/api/penjualan/cek-stok/{k(1)}", None, VIEWER),
+        ("jl daftar", "GET", f"/api/penjualan?skshhk={sk_no}&sort=id&dir=asc", None, VIEWER),
+        ("jl skshhk detail", "GET", f"/api/penjualan/skshhk/{sk_no}", None, VIEWER),
+        ("jl skshhk tak ada", "GET", "/api/penjualan/skshhk/TIDAK-ADA", None, VIEWER),
+        ("jl daftar id", "GET", f"/api/penjualan?q=UJJL{x}&sort=id&dir=asc&per_page=10", None, VIEWER),
+        ("jl ubah oleh admin", "PUT", "/api/penjualan/{id_jl0}", {"keterangan": "x"}, ADMIN),
+        ("jl ubah kosong", "PUT", "/api/penjualan/{id_jl0}", {}, OPERATOR),
+        ("jl ubah volume berlebih", "PUT", "/api/penjualan/{id_jl0}", {"volume_jual": 99}, OPERATOR),
+        ("jl ubah volume bukan angka", "PUT", "/api/penjualan/{id_jl0}", {"volume_jual": "abc"}, OPERATOR),
+        ("jl ubah tak ada", "PUT", "/api/penjualan/999999999", {"keterangan": "x"}, OPERATOR),
+        ("jl ubah", "PUT", "/api/penjualan/{id_jl0}", {"volume_jual": 1.9, "keterangan": "ubah", "po_perjanjian": "PO-1", "tujuan_skshhk": "Tujuan"}, OPERATOR),
+        ("jl ubah pembeli", "PUT", "/api/penjualan/{id_jl0}", {"pembeli": "Tanpa Customer"}, SUPER),
+        ("jl hapus oleh viewer", "DELETE", "/api/penjualan/{id_jl0}", None, VIEWER),
+        ("jl hapus tak ada", "DELETE", "/api/penjualan/999999999", None, OPERATOR),
+        ("jl hapus", "DELETE", "/api/penjualan/{id_jl0}", None, OPERATOR),
+        ("jl hapus lagi", "DELETE", "/api/penjualan/{id_jl0}", None, OPERATOR),
+        ("jl cek stok akhir", "GET", f"/api/penjualan/cek-stok/{k(1)}", None, VIEWER),
+        ("jl hapus potongan", "DELETE", "/api/penjualan/{id_jl3}", None, OPERATOR),
+        ("jl rekap skshhk", "GET", f"/api/penjualan/rekap_skshhk?customer=Uji%20Pembeli%20JL%20{x}", None, VIEWER),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -952,6 +1007,8 @@ TANGKAP = {
     "stapel baru": ("id_sm", lambda d: d.get("id")),
     "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
     "jual stapel baru": ("id_jual", lambda d: d.get("id")),
+    "jl daftar": [(f"id_jl{i}", (lambda d, i=i: (d.get("data") or [{}] * 4)[i].get("id") if len(d.get("data") or []) > i else None))
+                  for i in range(4)],
     # satu jawaban -> beberapa id: daftar potongan induk uji, urut no_urut_potongan
     "bucking daftar induk": [(f"id_p{i}", (lambda d, i=i: (d.get("data") or [{}] * 4)[i].get("id") if len(d.get("data") or []) > i else None))
                              for i in range(4)],
@@ -978,7 +1035,7 @@ def _isi_badan(o, ids):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x) + skenario_harian(x) + skenario_industri(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x) + skenario_harian(x) + skenario_industri(x) + skenario_penjualan(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), _isi_badan(badan, ids))
         if nama in TANGKAP and isinstance(data, dict):
@@ -1015,6 +1072,9 @@ def baris_akhir(c, x, ids):
         ("t_laporan_harian", "SELECT * FROM t_laporan_harian WHERE petak LIKE %s ORDER BY tanggal, petak", f"UJHR{x}%"),
         ("t_lhc_gen", "SELECT id_kayu, status_lhp, id_lhp_kayu, created_by_lhp FROM t_lhc_pengukuran WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJG{x}%"),
         ("t_lhc_pengukuran_uji", "SELECT id, status_lhp::text AS status_lhp, id_lhp_kayu, tgl_lhp FROM t_lhc_pengukuran WHERE id=%s", KEADAAN_ASLI["pengukuran"][0]),
+        ("t_penjualan_jl", "SELECT id_kayu, no_skshhk, no_dkb, tanggal_skshhk, pembeli, tujuan_skshhk, volume_jual, keterangan, po_perjanjian, is_bucking, alat_angkut, id_customer, kode_pembeli FROM t_penjualan WHERE no_skshhk=%s ORDER BY id_kayu", f"UJJL-SK-{x}"),
+        ("t_lhp_batang_jl", "SELECT id_kayu, status_baris::text AS status_baris FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJJL{x}%"),
+        ("t_bucking_jl", "SELECT id_potongan, status::text AS status FROM t_bucking WHERE id_batang_induk LIKE %s ORDER BY id_potongan", f"UJJL{x}%"),
         ("t_lhp_batang_uji", "SELECT id_kayu, id_barcode, status_baris::text AS status_baris, volume_m3 FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJBK{x}%"),
     ]:
         cur.execute(sql, (arg,))
@@ -1053,6 +1113,7 @@ def normal(v, x, ids):
     def teks(t):
         t = re.sub(r"/\d+(?=/|$)", "/<id>", t)                       # jalur .../petugas/123
         t = t.replace(f"UJI-{x}-2026", "UJI-X-2026").replace(f"uji-{x.lower()}-2026", "uji-x-2026")
+        t = t.replace(f"UJJL{x}", "UJJLX").replace(f"ujjl{x.lower()}", "ujjlx").replace(f"UJJL-SK-{x}", "UJJL-SK-X").replace(f"Uji Pembeli JL {x}", "Uji Pembeli JL X")
         t = t.replace(f"UJ{x}", "UJX").replace(f"UK{x}", "UKX").replace(f"TIDAK-ADA-{x}", "TIDAK-ADA-X")
         t = t.replace(f"TAK{x}", "TAKX").replace(f"PB-UJ{x}", "PB-UJX").replace(f"PB-UK{x}", "PB-UKX")
         t = t.replace(f"PO-UJ{x}", "PO-UJX").replace(f"Uji Pembeli {x}", "Uji Pembeli X")
@@ -1134,6 +1195,9 @@ def bersihkan(c):
     cur = c.cursor()
     bersih_industri(cur)
     for sql in [
+        "DELETE FROM t_penjualan WHERE no_skshhk LIKE 'UJJL-SK-%'",
+        "DELETE FROM t_bucking WHERE id_batang_induk LIKE 'UJJL%'",
+        "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJJL%'",
         "DELETE FROM m_blok_rkt WHERE kode_blok = 'UJI-GEN-2026'",
         r"DELETE FROM audit_log WHERE user_id IN (SELECT id FROM m_user WHERE username LIKE 'uji\_user\__')",
         r"DELETE FROM m_user WHERE username LIKE 'uji\_user\__'",

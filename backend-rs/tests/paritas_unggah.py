@@ -820,6 +820,67 @@ def bersih_renop_unggah(c):
     c.cursor().execute("DELETE FROM m_rencana_operasional WHERE tahun = 2099")
 
 
+# ── unggah penjualan (batang UJPU*) ──────────────────────────────────────────────────────────
+JUDUL_PJ = ["ID Batang", "No. SKSHHK", "No. DKB", "Tanggal", "Pembeli", "Tujuan SKSHHK", "No. PO/Perjanjian"]
+UPJ = "/api/penjualan/upload"
+
+
+def siap_penjualan(c):
+    cur = c.cursor()
+    for kode, status, vol in (("UJPU1", "AKTIF", 2.0), ("UJPU2", "AKTIF", 1.5), ("UJPU3", "TERJUAL", 1.0), ("UJPU4", "AKTIF", 3.0),
+                              ("UJPU5", "AKTIF", 0.5), ("UJPU6", "AKTIF", 0.7), ("UJPU7", "AKTIF", 0.9)):
+        cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3, status_baris)
+                       VALUES (%s, %s, 'Meranti', 'Meranti', 5, 30, %s, %s::status_batang)""", (kode, "BC" + kode, vol, status))
+    cur.execute("""INSERT INTO t_bucking(id_batang_induk, id_potongan, id_barcode_potongan, no_urut_potongan, tanggal_bucking,
+                                         panjang_m, diameter_rata_cm, volume_m3, status, created_by)
+                   VALUES ('UJPU5', 'UJPU5.01', 'BCUJPU5.01', 1, '2026-03-01', 2, 30, 0.3, 'AKTIF', 1)""")
+
+
+def skenario_penjualan_unggah():
+    def x(baris, judul=JUDUL_PJ, **k):
+        return buku(baris, judul=judul, nama="Template Penjualan", **k)
+
+    return [
+        ("tanpa file", UPJ, None, None, "operator"),
+        ("ekstensi txt", UPJ, "x.txt", b"a", "operator"),
+        ("oleh viewer", UPJ, "x.xlsx", x([["UJPU1", "UJPU-SK1", None, "2026-12-01", "Pembeli A"]]), "viewer"),
+        ("bukan xlsx", UPJ, "x.xlsx", b"ini bukan excel", "operator"),
+        ("header tidak ada", UPJ, "x.xlsx", buku([["a", "b"]], nama="Template Penjualan"), "operator"),
+        ("hanya judul", UPJ, "x.xlsx", x([]), "operator"),
+        ("sukses", UPJ, "x.xlsx", x([
+            [" ujpu1 ", "UJPU-SK1", "DKB-1", "2026-12-01", "Pembeli A", "Tujuan A", "PO-1"],
+            ["UJPU2", "UJPU-SK1", None, "05/12/2026", "Pembeli A", None, None],
+            ["UJPU3", "UJPU-SK1", None, "2026-12-01", "Pembeli A", None, None],
+            ["TIDAK-ADA-PU", "UJPU-SK1", None, "2026-12-01", "Pembeli A", None, None],
+            ["UJPU4", None, None, "2026-12-01", "Pembeli A", None, None],
+            ["UJPU4", "UJPU-SK2", None, D(2026, 12, 3), None, None, None],
+            ["UJPU4", "UJPU-SK2", None, D(2026, 12, 3), "Pembeli B", None, None],
+            ["UJPU5.01", "UJPU-SK2", None, "bukan tanggal", "Pembeli B", "Tujuan B", None],
+            [None, None, None, None, None, None, None],
+            ["NONE", "UJPU-SK2", None, None, "Pembeli B", None, None],
+            ["BCUJPU6", "UJPU-SK3", None, 46000, "Pembeli C", None, None],
+        ]), "operator"),
+        ("ulang sama", UPJ, "x.xlsx", x([["UJPU1", "UJPU-SK1", None, "2026-12-01", "Pembeli A"]]), "operator"),
+        ("judul alias", UPJ, "x.xlsx", x([["UJPU7", "UJPU-SK4", "2026-12-09", "Pembeli D", "Bandung"]],
+                                         ["id kayu", "skshhk", "tgl jual", "pembeli", "tujuan"]), "operator"),
+    ]
+
+
+def isi_penjualan_unggah(cur):
+    cur.execute("""SELECT id_kayu, no_skshhk, no_dkb, tanggal_skshhk::text, pembeli, tujuan_skshhk, volume_jual::text, keterangan,
+                          po_perjanjian, is_bucking, created_by FROM t_penjualan WHERE id_kayu LIKE '%UJPU%' ORDER BY id_kayu""")
+    a = [tuple(x) for x in cur.fetchall()]
+    cur.execute("SELECT id_kayu, status_baris::text FROM t_lhp_batang WHERE id_kayu LIKE 'UJPU%' ORDER BY id_kayu")
+    b = [tuple(x) for x in cur.fetchall()]
+    cur.execute("SELECT id_potongan, status::text FROM t_bucking WHERE id_batang_induk LIKE 'UJPU%' ORDER BY id_potongan")
+    return a + b + [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_penjualan_unggah(c):
+    cur = c.cursor()
+    cur.execute("DELETE FROM t_penjualan WHERE id_kayu LIKE '%UJPU%'")
+    cur.execute("DELETE FROM t_bucking WHERE id_batang_induk LIKE 'UJPU%'")
+    cur.execute("DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJPU%'")
 SUITE = {
     "penarikan": (skenario_penarikan, isi_penarikan, bersih_penarikan, "t_penarikan_kayu"),
     "tidak-diukur": (skenario_tdk, isi_tdk, bersih_tdk, "t_tidak_diukur"),
@@ -832,10 +893,11 @@ SUITE = {
     "tarif-unggah": (skenario_tarif_unggah, isi_tarif_unggah, bersih_tarif_unggah, 'ISI'),
     "tpn-unggah": (skenario_tpn_unggah, isi_tpn_unggah, bersih_tpn_unggah, 'ISI'),
     "renop-unggah": (skenario_renop_unggah, isi_renop_unggah, bersih_renop_unggah, 'ISI'),
+    "penjualan-unggah": (skenario_penjualan_unggah, isi_penjualan_unggah, bersih_penjualan_unggah, 'ISI'),
 }
 
 
-SIAP = {"lhp-unggah": siap_lhp, "bucking-unggah": siap_bucking}
+SIAP = {"lhp-unggah": siap_lhp, "bucking-unggah": siap_bucking, "penjualan-unggah": siap_penjualan}
 
 
 def jalankan(c, base, skenario, isi_tabel, bersih, siap=None):
