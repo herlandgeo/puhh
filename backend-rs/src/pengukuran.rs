@@ -14,7 +14,7 @@ use crate::py::{arg, arg_int, benar, galat_500, str_py, strip_atau_kosong, Badan
 use chrono::{Datelike, Duration, NaiveDate};
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
     Json, Router,
@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/pengukuran", get(daftar))
         .route("/api/pengukuran/options", get(opsi))
         .route("/api/pengukuran/rekap", get(rekap))
+        .route("/api/pengukuran/export", get(export))
         .route("/api/pengukuran/buku-ukur", get(bu_daftar).post(bu_buat))
         .route("/api/pengukuran/buku-ukur/batch", post(bu_batch))
         .route("/api/pengukuran/buku-ukur/rekap", get(bu_rekap))
@@ -761,4 +762,74 @@ async fn bu_hapus(u: AuthUser, State(s): State<AppState>, Path(rid): Path<i32>) 
     }
     db::jalankan(&mut c, sqlx::query("DELETE FROM t_buku_ukur WHERE id=$1").bind(rid)).await?;
     berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+// ── unduhan Excel ──────────────────────────────────────────
+
+/// `export`: daftar kayu bulat pengukuran (satu sheet), mengikuti filter layar.
+async fn export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
+    let mut p = Param::default();
+    let mut w: Vec<String> = Vec::new();
+    saring_dasar(&a, &mut p, &mut w);
+    let search = arg(&a, "q").trim();
+    if !search.is_empty() {
+        let n = p.ikat(Some(format!("%{search}%")));
+        w.push(format!("(jenis ILIKE {n} OR petak ILIKE {n} OR id_kayu ILIKE {n} OR kode_blok ILIKE {n})"));
+    }
+    let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let sql_q = format!(
+        "SELECT id_kayu, id_barcode, COALESCE(tanggal_pengukuran::text,'') AS tanggal_pengukuran, kode_blok, petak,
+                no_pohon, jenis, kelompok_jenis,
+                panjang_m::float8 AS panjang_m, diameter_pangkal_cm::float8 AS diameter_pangkal_cm,
+                diameter_ujung_cm::float8 AS diameter_ujung_cm, diameter_rata_cm::float8 AS diameter_rata_cm,
+                volume_m3::float8 AS volume_m3, kelompok_diameter, gr::float8 AS gr, pct_gr::float8 AS pct_gr,
+                vol_gr::float8 AS vol_gr, kontraktor, kode_tpn, keterangan
+         FROM t_lhc_pengukuran {wstr}
+         ORDER BY kode_blok, petak, tanggal_pengukuran, id_kayu"
+    );
+    let rows = db::daftar(&s.pool, p.kueri(&sql_q)).await?;
+    let arr: Vec<Map<String, Value>> = rows
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_object().cloned()).collect())
+        .unwrap_or_default();
+
+    // keterangan filter di kepala lembar (kelompok diameter dan cari tidak ikut dicetak, seperti Flask)
+    let tgl_dari = arg(&a, "tgl_dari").trim();
+    let tgl_sampai = arg(&a, "tgl_sampai").trim();
+    let tpn = arg(&a, "tpn");
+    let mut bagian: Vec<String> = Vec::new();
+    if !tgl_dari.is_empty() {
+        bagian.push(format!("Dari: {tgl_dari}"));
+    }
+    if !tgl_sampai.is_empty() {
+        bagian.push(format!("Sampai: {tgl_sampai}"));
+    }
+    if !arg(&a, "blok").is_empty() {
+        bagian.push(format!("Blok: {}", arg(&a, "blok")));
+    }
+    if !arg(&a, "kelompok").is_empty() {
+        bagian.push(format!("Kelompok: {}", arg(&a, "kelompok")));
+    }
+    if !arg(&a, "kontraktor").is_empty() {
+        bagian.push(format!("Kontraktor: {}", arg(&a, "kontraktor")));
+    }
+    if !tpn.is_empty() {
+        bagian.push(format!("TPn: {}", if tpn == "-" { "belum diisi" } else { tpn }));
+    }
+    let info = if bagian.is_empty() { "Semua data".to_string() } else { bagian.join("  |  ") };
+
+    let sekarang = chrono::Local::now();
+    let bytes = crate::laporan_xlsx::pengukuran_xlsx(&arr, &info, &sekarang.format("%d-%m-%Y").to_string()).map_err(|e| {
+        eprintln!("Galat Excel pengukuran: {e}");
+        galat_500()
+    })?;
+    let nama = format!("PUHH_Daftar_Kayu_Pengukuran_{}.xlsx", sekarang.format("%Y%m%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+        ],
+        bytes,
+    )
+        .into_response())
 }

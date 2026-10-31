@@ -151,6 +151,13 @@ def main():
         ("belum klaim petak", "/api/penarikan/rekap-pengukuran/belum-klaim?petak=AAB43A,AAB43B"),
         ("belum klaim diameter", "/api/penarikan/rekap-pengukuran/belum-klaim?diameter=" + urllib.parse.quote("30-39 cm,60 cm Up") + "&tahun=2026"),
         ("belum klaim kosong", "/api/penarikan/rekap-pengukuran/belum-klaim?petak=TIDAK-ADA"),
+        ("ukur semua", "/api/pengukuran/export"),
+        ("ukur blok", "/api/pengukuran/export?blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2026")),
+        ("ukur kelompok", "/api/pengukuran/export?kelompok=Meranti&kel_diam=" + urllib.parse.quote("30-39 cm")),
+        ("ukur tanggal", "/api/pengukuran/export?tgl_dari=2026-01-01&tgl_sampai=2026-06-30"),
+        ("ukur tpn kosong", "/api/pengukuran/export?tpn=-&blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2026")),
+        ("ukur cari", "/api/pengukuran/export?q=C29A&kontraktor=" + urllib.parse.quote("PT Esindo Rizky Buana")),
+        ("ukur kosong", "/api/pengukuran/export?q=TIDAK-ADA-XYZ"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)

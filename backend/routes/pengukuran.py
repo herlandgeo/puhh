@@ -1088,12 +1088,11 @@ def export_pengukuran():
             if ci == 15:
                 cell.font = Font(name="DIN Light", bold=True, size=9)
 
-    # Grand total
-    tot_v = sum(float(r.get("volume_m3") or 0) for r in rows)
+    # Grand total: rumus SUM kolom Volume supaya ikut berubah bila angkanya disunting
     tr = len(rows) + 6
     tc = ws.cell(row=tr, column=1, value="TOTAL")
     tc.font = Font(name="DIN Light", bold=True, size=9)
-    tv = ws.cell(row=tr, column=15, value=round(tot_v, 4))
+    tv = ws.cell(row=tr, column=15, value=(f"=SUM(O6:O{tr - 1})" if rows else 0))
     tv.font = Font(name="DIN Light", bold=True, size=9)
     tv.number_format = '#,##0.00;-#,##0.00;"-"'
     tv.alignment = RGT

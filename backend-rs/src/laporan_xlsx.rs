@@ -59,11 +59,12 @@ struct Gaya {
     bungkus: bool,
     garis: bool,
     warna: Option<u32>,
+    miring: bool,
 }
 
 impl Gaya {
     fn new(ukuran: f64) -> Gaya {
-        Gaya { ukuran, tebal: false, rata: None, angka: None, latar: None, bungkus: false, garis: true, warna: None }
+        Gaya { ukuran, tebal: false, rata: None, angka: None, latar: None, bungkus: false, garis: true, warna: None, miring: false }
     }
     fn tebal(mut self) -> Gaya {
         self.tebal = true;
@@ -93,11 +94,18 @@ impl Gaya {
         self.warna = Some(w);
         self
     }
+    fn miring(mut self) -> Gaya {
+        self.miring = true;
+        self
+    }
 
     fn format(self) -> Format {
         let mut f = Format::new().set_font_name(FONT).set_font_size(self.ukuran);
         if self.tebal {
             f = f.set_bold();
+        }
+        if self.miring {
+            f = f.set_italic();
         }
         if let Some(r) = self.rata {
             f = f.set_align(r);
@@ -800,5 +808,139 @@ pub fn neraca_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Result
     ws.set_margins(0.3, 0.3, 0.4, 0.4, 0.3, 0.3);
     ws.set_print_area(0, 0, r - 2, NR_NCOL - 1)?;
     ws.set_repeat_rows(H1 - 1, H2 - 1)?;
+    wb.save_to_buffer()
+}
+
+// ── ekspor pengukuran (`routes/pengukuran.py::export_pengukuran`) ────────────
+
+const FMT_ANGKA2: &str = "#,##0.00;-#,##0.00;\"-\"";
+const PG_HEADER: u32 = 0x1E3A5F;
+const PG_TURQUOISE: u32 = 0x0A7566;
+const PG_TOTAL: u32 = 0xE0F2F1;
+const PG_NCOL: u16 = 20;
+
+/// (judul kolom, lebar)
+const KOLOM_PG: [(&str, f64); 20] = [
+    ("No", 4.0),
+    ("ID Batang", 16.0),
+    ("Tgl Ukur", 12.0),
+    ("Blok RKT", 26.0),
+    ("Petak", 7.0),
+    ("TPn", 12.0),
+    ("No Pohon", 8.0),
+    ("Jenis", 18.0),
+    ("Kelompok", 10.0),
+    ("ID Barcode", 18.0),
+    ("Panjang (m)", 10.0),
+    ("D.Pangkal\n(cm)", 11.0),
+    ("D.Ujung\n(cm)", 11.0),
+    ("D.Rata\n(cm)", 11.0),
+    ("Volume\n(m³)", 11.0),
+    ("Kel. Diameter", 13.0),
+    ("GR (m³)", 9.0),
+    ("% GR", 7.0),
+    ("Vol GR\n(m³)", 10.0),
+    ("Keterangan", 20.0),
+];
+
+/// Tulis string, atau sel kosong ber-gaya bila kosong (Python menulis "" yang terbaca kosong).
+fn tulis_teks(ws: &mut Worksheet, r: u32, c: u16, teks: &str, f: &Format) -> Result<(), XlsxError> {
+    if teks.is_empty() {
+        ws.write_blank(r, c, f)?;
+    } else {
+        ws.write_string_with_format(r, c, teks, f)?;
+    }
+    Ok(())
+}
+
+/// Buku kerja "Pengukuran": kop 4 baris, judul kolom, satu baris per batang, TOTAL (rumus SUM).
+pub fn pengukuran_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Result<Vec<u8>, XlsxError> {
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    ws.set_name("Pengukuran")?;
+
+    // ── kop (baris 1-4 digabung A..T) ────────────────────
+    ws.merge_range(0, 0, 0, PG_NCOL - 1, "DAFTAR KAYU BULAT PENGUKURAN", &Gaya::new(12.0).tebal().warna(PG_HEADER).tanpa_garis().format())?;
+    ws.merge_range(1, 0, 1, PG_NCOL - 1, "PT. ITCI KARTIKA UTAMA", &Gaya::new(10.0).tebal().warna(PG_HEADER).tanpa_garis().format())?;
+    ws.merge_range(
+        2,
+        0,
+        2,
+        PG_NCOL - 1,
+        &format!("Dicetak: {tgl}  |  Filter: {info}"),
+        &Gaya::new(9.0).miring().warna(C_ABU).tanpa_garis().format(),
+    )?;
+    ws.merge_range(3, 0, 3, PG_NCOL - 1, &format!("Total: {} batang", rows.len()), &Gaya::new(9.0).warna(0x444444).tanpa_garis().format())?;
+    ws.set_row_height(0, 20)?;
+
+    // ── judul kolom (baris 5) ────────────────────────────
+    let hdr = Gaya::new(9.0).tebal().warna(0xFFFFFF).latar(PG_HEADER).rata(FormatAlign::Center).bungkus().format();
+    for (i, (teks, lebar)) in KOLOM_PG.iter().enumerate() {
+        ws.write_string_with_format(4, i as u16, *teks, &hdr)?;
+        ws.set_column_width(i as u16, *lebar)?;
+    }
+    ws.set_row_height(4, 32)?;
+
+    // ── isi ──────────────────────────────────────────────
+    let kanan = Gaya::new(9.0).rata(FormatAlign::Right).angka(FMT_ANGKA2);
+    let angka_atau_kosong = |ws: &mut Worksheet, r0: u32, c: u16, v: Option<f64>, g: Gaya| -> Result<(), XlsxError> {
+        match v {
+            Some(n) => ws.write_number_with_format(r0, c, n, &g.format()).map(|_| ()),
+            None => ws.write_blank(r0, c, &g.format()).map(|_| ()),
+        }
+    };
+    for (idx, x) in rows.iter().enumerate() {
+        let r0 = (idx + 5) as u32;
+        let tengah = Gaya::new(9.0).rata(FormatAlign::Center);
+        ws.write_number_with_format(r0, 0, (idx + 1) as f64, &tengah.format())?;
+        tulis_teks(ws, r0, 1, &teks_baris(x, "id_kayu"), &Gaya::new(9.0).tebal().warna(PG_TURQUOISE).format())?;
+        let biasa = Gaya::new(9.0).format();
+        tulis_teks(ws, r0, 2, &teks_baris(x, "tanggal_pengukuran"), &biasa)?;
+        tulis_teks(ws, r0, 3, &teks_baris(x, "kode_blok"), &biasa)?;
+        tulis_teks(ws, r0, 4, &teks_baris(x, "petak"), &biasa)?;
+        tulis_teks(ws, r0, 5, &teks_baris(x, "kode_tpn"), &biasa)?;
+        tulis_teks(ws, r0, 6, &teks_baris(x, "no_pohon"), &tengah.format())?;
+        tulis_teks(ws, r0, 7, &teks_baris(x, "jenis"), &biasa)?;
+        tulis_teks(ws, r0, 8, &teks_baris(x, "kelompok_jenis"), &biasa)?;
+        tulis_teks(ws, r0, 9, &teks_baris(x, "id_barcode"), &biasa)?;
+        let ang = |k: &str| x.get(k).and_then(Value::as_f64);
+        angka_atau_kosong(ws, r0, 10, ang("panjang_m"), kanan)?;
+        angka_atau_kosong(ws, r0, 11, ang("diameter_pangkal_cm"), kanan)?;
+        angka_atau_kosong(ws, r0, 12, ang("diameter_ujung_cm"), kanan)?;
+        angka_atau_kosong(ws, r0, 13, ang("diameter_rata_cm"), kanan)?;
+        // volume kayu bulat: 2 angka di belakang koma, termasuk data lama
+        angka_atau_kosong(ws, r0, 14, ang("volume_m3").map(bulat2), Gaya::new(9.0).tebal().rata(FormatAlign::Right).angka(FMT_ANGKA2))?;
+        tulis_teks(ws, r0, 15, &teks_baris(x, "kelompok_diameter"), &biasa)?;
+        angka_atau_kosong(ws, r0, 16, ang("gr"), kanan)?;
+        angka_atau_kosong(ws, r0, 17, ang("pct_gr"), kanan)?;
+        angka_atau_kosong(ws, r0, 18, ang("vol_gr").map(bulat2), kanan)?;
+        tulis_teks(ws, r0, 19, &teks_baris(x, "keterangan"), &biasa)?;
+    }
+
+    // ── TOTAL: rumus SUM kolom Volume ────────────────────
+    let tr0 = (rows.len() + 5) as u32; // baris Excel len+6
+    let isi_polos = Format::new().set_background_color(Color::RGB(PG_TOTAL)).set_border(FormatBorder::Thin);
+    for c in 0..PG_NCOL {
+        if c == 0 || c == 14 {
+            continue;
+        }
+        ws.write_blank(tr0, c, &isi_polos)?;
+    }
+    let f_total = Gaya::new(9.0).tebal().latar(PG_TOTAL);
+    ws.write_string_with_format(tr0, 0, "TOTAL", &f_total.format())?;
+    let f_jumlah = f_total.rata(FormatAlign::Right).angka(FMT_ANGKA2).format();
+    if rows.is_empty() {
+        ws.write_number_with_format(tr0, 14, 0.0, &f_jumlah)?;
+    } else {
+        ws.write_formula_with_format(tr0, 14, format!("=SUM(O6:O{})", tr0).as_str(), &f_jumlah)?;
+    }
+
+    // ── tampilan & cetak ─────────────────────────────────
+    ws.set_freeze_panes(5, 0)?;
+    ws.set_landscape();
+    ws.set_paper_size(9);
+    ws.set_print_fit_to_pages(1, 0);
+    ws.set_margins(0.75, 0.75, 1.0, 1.0, 0.5, 0.5);
+    ws.set_repeat_rows(0, 4)?;
     wb.save_to_buffer()
 }
