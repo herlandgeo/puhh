@@ -29,11 +29,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/laporan/bap/{id}/bapb", get(unduh_bapb))
 }
 
-fn txt(r: &Baris, k: &str) -> Option<String> {
+pub(crate) fn txt(r: &Baris, k: &str) -> Option<String> {
     r.get(k).and_then(Value::as_str).map(String::from)
 }
 
-fn angka(r: &Baris, k: &str) -> f64 {
+pub(crate) fn angka(r: &Baris, k: &str) -> f64 {
     match r.get(k) {
         Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
         Some(Value::String(s)) => s.parse().unwrap_or(0.0),
@@ -41,7 +41,7 @@ fn angka(r: &Baris, k: &str) -> f64 {
     }
 }
 
-fn no_urut_dari_no_ba(no_ba: &str) -> String {
+pub(crate) fn no_urut_dari_no_ba(no_ba: &str) -> String {
     let angka_semua = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
     if let Some((a, b)) = no_ba.split_once("-BA-") {
         if angka_semua(a) && b.len() == 8 && angka_semua(b) {
@@ -96,14 +96,14 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 
 // ── data BAP ────────────────────────────────────────────────
 
-async fn ambil_ba(s: &AppState, id: &str) -> Result<Option<Baris>, ApiError> {
+pub(crate) async fn ambil_ba(s: &AppState, id: &str) -> Result<Option<Baris>, ApiError> {
     let mut p = Param::default();
     let i = p.ikat_str(id);
     baris1(s, &p, &format!("SELECT * FROM t_berita_acara WHERE no_ba={i}")).await
 }
 
 /// `_fetch_bap_data`: (batang, sk, tpk, pembeli_info).
-async fn data_bap(s: &AppState, ba: &Baris) -> Result<(Vec<Baris>, Option<Baris>, Option<Baris>, Option<Baris>), ApiError> {
+pub(crate) async fn data_bap(s: &AppState, ba: &Baris) -> Result<(Vec<Baris>, Option<Baris>, Option<Baris>, Option<Baris>), ApiError> {
     let id = ba.get("id").and_then(Value::as_i64).unwrap_or(0).to_string();
     let mut p = Param::default();
     let (a, b, c) = (p.ikat_str(&id), p.ikat_str(&id), p.ikat_str(&id));
