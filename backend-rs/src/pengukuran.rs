@@ -436,7 +436,7 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 
 /// `parse_tgl`: None/kosong → None; angka = serial Excel (bool ikut sebagai 0/1, seperti Python);
 /// teks dicoba beberapa format berurutan. Hasil `YYYY-MM-DD` atau None.
-fn parse_tgl(v: &Value) -> Option<String> {
+pub(crate) fn parse_tgl(v: &Value) -> Option<String> {
     const EPOCH: (i32, u32, u32) = (1899, 12, 30);
     let serial = |hari: f64| -> Option<String> {
         if !hari.is_finite() || hari.abs() > 4_000_000.0 {
@@ -849,4 +849,17 @@ async fn templat(_u: AuthUser) -> Result<Response, ApiError> {
         bytes,
     )
         .into_response())
+}
+
+/// `parse_tgl` untuk nilai sel Excel/CSV: objek tanggal langsung, angka = serial Excel, teks = format.
+pub fn parse_tgl_sel(v: &crate::unggah::Sel) -> Option<String> {
+    use crate::unggah::Sel;
+    match v {
+        Sel::Tgl(d) => Some(d.format("%Y-%m-%d").to_string()),
+        Sel::Kosong => None,
+        Sel::Teks(x) => parse_tgl(&Value::String(x.clone())),
+        Sel::Int(i) => parse_tgl(&Value::from(*i)),
+        Sel::Float(f) => serde_json::Number::from_f64(*f).and_then(|n| parse_tgl(&Value::Number(n))),
+        Sel::Bool(b) => parse_tgl(&Value::Bool(*b)),
+    }
 }

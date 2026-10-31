@@ -170,6 +170,28 @@ pub fn buka(bytes: &[u8], pilih: &str) -> Result<Lembar, ()> {
     Ok(Lembar { range, max_row })
 }
 
+/// `wb.active`: sheet aktif menurut `activeTab` di workbook.xml (bawaan sheet pertama).
+/// Gagal dengan pesan galat Python bila berkas bukan zip (`BadZipFile`).
+pub fn buka_aktif(bytes: &[u8]) -> Result<Lembar, String> {
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| "File is not a zip file".to_string())?;
+    let indeks = baca_xml(&mut z, "xl/workbook.xml")
+        .and_then(|x| {
+            let i = x.find("<workbookView")?;
+            let akhir = x[i..].find('>')?;
+            atribut(&x[i..i + akhir], "activeTab")?.parse::<usize>().ok()
+        })
+        .unwrap_or(0);
+    let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes.to_vec())).map_err(|e| e.to_string())?;
+    let nama = {
+        let semua = wb.sheet_names();
+        semua.get(indeks).or_else(|| semua.first()).cloned().ok_or_else(|| "Workbook tidak punya sheet".to_string())?
+    };
+    let range = wb.worksheet_range(&nama).map_err(|e| e.to_string())?;
+    let cadangan = range.end().map_or(1, |e| e.0 + 1);
+    let max_row = max_row_xml(bytes, &nama).unwrap_or(cadangan);
+    Ok(Lembar { range, max_row })
+}
+
 fn baca_xml(z: &mut zip::ZipArchive<Cursor<&[u8]>>, nama: &str) -> Option<String> {
     let mut f = z.by_name(nama).ok()?;
     let mut s = String::new();
@@ -229,4 +251,15 @@ fn max_row_xml(bytes: &[u8], nama: &str) -> Option<u32> {
         }
     }
     Some(maks.max(1))
+}
+
+/// `re.sub(r'\.\d+$', '', s)`: buang akhiran potongan `.NN`.
+pub fn buang_akhiran_angka(s: &str) -> String {
+    if let Some(i) = s.rfind('.') {
+        let sisa = &s[i + 1..];
+        if !sisa.is_empty() && sisa.chars().all(|c| c.is_ascii_digit()) {
+            return s[..i].to_string();
+        }
+    }
+    s.to_string()
 }

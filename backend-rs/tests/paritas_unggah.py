@@ -219,9 +219,162 @@ def bersih_tdk(c):
     c.cursor().execute("DELETE FROM t_tidak_diukur WHERE tanggal BETWEEN %s AND %s", JENDELA)
 
 
+
+
+# ── skenario unggah pengukuran ──────────────────────────────────────────────────────────────
+JALUR_PG = "/api/pengukuran/upload"
+JUDUL_PG = ["ID Batang", "Tanggal Pengukuran", "Blok RKT", "Petak", "TPn", "Jenis", "ID Barcode", "Nomor Pohon", "Panjang (m)",
+            "Diameter Pangkal (cm)", "Diameter Ujung (cm)", "Diameter Rata-Rata (cm)", "Volume (m³)", "Keterangan",
+            "Kontraktor", "GR (m³)", "Persen GR (%)", "Volume GR (m³)"]
+
+
+def pohon_lhc(n=40):
+    """Pohon LHC yang barcode-nya belum dipakai di pengukuran; satu per jenis lebih dulu."""
+    cur = T.db().cursor()
+    cur.execute("""SELECT TRIM(l.id_barcode), TRIM(COALESCE(l.kode_blok,'')), TRIM(COALESCE(l.id_petak,'')),
+                          COALESCE(l.no_pohon::text,''), TRIM(COALESCE(l.jenis,''))
+                   FROM t_lhc l
+                   WHERE l.id_barcode IS NOT NULL AND TRIM(l.id_barcode) <> ''
+                     AND TRIM(l.id_barcode) NOT IN (SELECT id_barcode FROM t_lhc_pengukuran WHERE id_barcode IS NOT NULL)
+                     AND l.no_pohon IS NOT NULL AND TRIM(COALESCE(l.kode_blok,'')) <> '' AND TRIM(COALESCE(l.id_petak,'')) <> ''
+                   ORDER BY l.jenis, l.id_barcode LIMIT 4000""")
+    semua = cur.fetchall()
+    per_jenis, pilih = {}, []
+    for r in semua:
+        if r[4] not in per_jenis:
+            per_jenis[r[4]] = r
+            pilih.append(r)
+    for r in semua:
+        if len(pilih) >= n:
+            break
+        if r not in pilih:
+            pilih.append(r)
+    return pilih[:n]
+
+
+def baris_pg(i, lhc, **o):
+    """Satu baris data valid untuk pohon LHC `lhc`; nilai bisa ditimpa lewat kata kunci kolom."""
+    bc, blok, petak, no, jenis = lhc
+    d = dict(id=f"UJUK{i:03d}", tgl="2026-12-05", blok=blok, petak=petak, tpn=None, jenis=jenis, bc=bc, no=no,
+             p=6.5, dp=48.0, du=44.0, dr=46.0, vol=None, ket=None, ktr=None, gr=None, pct=None, vgr=None)
+    d.update(o)
+    return [d["id"], d["tgl"], d["blok"], d["petak"], d["tpn"], d["jenis"], d["bc"], d["no"], d["p"], d["dp"], d["du"],
+            d["dr"], d["vol"], d["ket"], d["ktr"], d["gr"], d["pct"], d["vgr"]]
+
+
+def buku_pg(baris, judul=None, atas=0, aktif=None):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Data Pengukuran"
+    for _ in range(atas):
+        ws.append(["JUDUL DOKUMEN"])
+    ws.append(judul if judul is not None else JUDUL_PG)
+    for b in baris:
+        ws.append(b)
+    if aktif is not None:
+        wb.create_sheet("Lain")
+        wb.worksheets[1].append(["x"])
+        wb.active = aktif
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def csv_pg(baris, judul=None, pemisah=";", enc="utf-8", bom=False, kutip=False):
+    def sel(v):
+        t = "" if v is None else str(v)
+        if kutip and (pemisah in t or '"' in t or "\n" in t or kutip == "semua"):
+            t = '"' + t.replace('"', '""') + '"'
+        return t
+    teks = "\r\n".join(pemisah.join(sel(v) for v in b) for b in [judul or JUDUL_PG] + baris) + "\r\n"
+    data = teks.encode(enc)
+    return (b"\xef\xbb\xbf" + data) if bom else data
+
+
+def skenario_pg():
+    L = pohon_lhc()
+    assert len(L) >= 30, "pohon LHC uji kurang"
+    ok3 = [baris_pg(1, L[0]), baris_pg(2, L[1], vol="1,25", ket="uji"), baris_pg(3, L[2], gr=0.5, pct=10)]
+    lain = lambda n: n + 3  # noqa: E731
+    sk = [
+        ("pg tanpa field file", JALUR_PG, None, None, "operator"),
+        ("pg nama berkas kosong", JALUR_PG, "", b"x", "operator"),
+        ("pg ekstensi salah", JALUR_PG, "x.txt", b"x", "operator"),
+        ("pg xlsx bukan zip", JALUR_PG, "x.xlsx", b"ini bukan excel", "operator"),
+        ("pg xls bukan zip", JALUR_PG, "x.xls", b"ini bukan excel", "operator"),
+        ("pg oleh viewer", JALUR_PG, "x.xlsx", buku_pg(ok3), "viewer"),
+        ("pg xlsx tanpa header", JALUR_PG, "x.xlsx", buku_pg([["a", "b"]], judul=["foo", "bar"]), "operator"),
+        ("pg xlsx hanya header", JALUR_PG, "x.xlsx", buku_pg([]), "operator"),
+        ("pg kolom wajib hilang", JALUR_PG, "x.xlsx", buku_pg([[1, 2]], judul=["ID Batang", "Jenis"]), "operator"),
+        ("pg csv kosong", JALUR_PG, "x.csv", b"", "operator"),
+        ("pg csv baris pertama kosong", JALUR_PG, "x.csv", b"\nID Batang;Jenis\n", "operator"),
+        ("pg csv hanya header", JALUR_PG, "x.csv", ("ID Batang;Jenis\n").encode(), "operator"),
+        ("pg xlsx valid", JALUR_PG, "x.xlsx", buku_pg(ok3), "operator"),
+        ("pg xlsx ulang (id sama)", JALUR_PG, "x.xlsx", buku_pg(ok3), "operator"),
+        ("pg barcode dipakai id baru", JALUR_PG, "x.xlsx", buku_pg([baris_pg(4, L[0])]), "operator"),
+        ("pg csv titik koma bom", JALUR_PG, "x.csv", csv_pg([baris_pg(10, L[3]), baris_pg(11, L[4], ket="a;b", ktr="PT; Uji")], bom=True, kutip=True), "operator"),
+        ("pg csv koma kutip", JALUR_PG, "x.csv", csv_pg([baris_pg(12, L[5], ket='kata "kutip", koma')], pemisah=",", kutip="semua"), "operator"),
+        ("pg csv latin1", JALUR_PG, "x.csv", csv_pg([baris_pg(13, L[6], ket="café résumé")], enc="latin-1"), "operator"),
+        ("pg csv kolom ekstra", JALUR_PG, "x.csv", (";".join(JUDUL_PG) + "\n" + ";".join(str(v or "") for v in baris_pg(14, L[7])) + ";ekstra\n").encode(), "operator"),
+        ("pg csv baris pendek", JALUR_PG, "x.csv", (";".join(JUDUL_PG) + "\n" + ";".join(str(v or "") for v in baris_pg(15, L[8])[:10]) + "\n").encode(), "operator"),
+        ("pg header alias", JALUR_PG, "x.xlsx", buku_pg([baris_pg(20, L[9])], judul=[
+            "ID_KAYU", "tgl", "blok", "petak", "tpn", "jenis kayu", "barcode", "no pohon", "panjang (m)", "d pangkal", "d ujung",
+            "d rata", "vol", "keterangan", "nama kontraktor", "gr", "persen gr", "vol gr"]), "operator"),
+        ("pg judul di bawah baris atas", JALUR_PG, "x.xlsx", buku_pg([baris_pg(21, L[10])], atas=3), "operator"),
+        ("pg sheet aktif kedua", JALUR_PG, "x.xlsx", buku_pg([baris_pg(22, L[11])], aktif=1), "operator"),
+        ("pg validasi per baris", JALUR_PG, "x.xlsx", buku_pg([
+            baris_pg(30, L[12]),
+            baris_pg(31, L[13], p="abc"),
+            baris_pg(32, L[14], du=0),
+            baris_pg(33, L[15], dp=30, du=40),
+            baris_pg(34, L[16], tgl="bukan tanggal"),
+            baris_pg(35, L[17], petak=None),
+            baris_pg(36, L[18], p=-2),
+            baris_pg(37, L[19], dr="1,5x"),
+            [None] * 18,
+            baris_pg(38, L[20], tgl=46000),
+        ]), "operator"),
+        ("pg semua baris invalid", JALUR_PG, "x.xlsx", buku_pg([baris_pg(40, L[21], p="abc"), baris_pg(41, L[22], du=0)]), "operator"),
+        ("pg barcode asing batalkan", JALUR_PG, "x.xlsx", buku_pg([baris_pg(50, L[23]), baris_pg(51, L[24], bc="BARCODE-ASING-1"), baris_pg(52, L[25], bc=None)]), "operator"),
+        ("pg isian beda dengan LHC", JALUR_PG, "x.xlsx", buku_pg([
+            baris_pg(53, L[26], blok="BLOK LAIN"),
+            baris_pg(54, L[27], petak=L[27][2] + "9"),
+            baris_pg(55, L[28], jenis="Jenis Lain"),
+            baris_pg(56, L[29], no="99999"),
+            baris_pg(57, L[30]),
+        ]), "operator"),
+        ("pg anak petak dan nomor pohon setara", JALUR_PG, "x.xlsx", buku_pg([
+            baris_pg(60, L[31], petak=L[31][2] + "A"),
+            baris_pg(61, L[32], no=f"{L[32][3]}.0"),
+            baris_pg(62, L[33], blok=L[33][1].lower(), jenis=L[33][4].upper()),
+        ]), "operator"),
+        ("pg tpn tak terdaftar", JALUR_PG, "x.xlsx", buku_pg([baris_pg(70, L[34], tpn="TPn-XYZ"), baris_pg(71, L[35], tpn="TPn-ABC")]), "operator"),
+        ("pg tpn kode dan nama", JALUR_PG, "x.xlsx", buku_pg([baris_pg(72, L[36], tpn="tpn-01"), baris_pg(73, L[37], tpn=" TPn ")]), "operator"),
+        ("pg volume dan gr", JALUR_PG, "x.xlsx", buku_pg([
+            baris_pg(80, L[38], vol="abc", gr="0,25", pct=12.5),
+            baris_pg(81, L[39], gr=-1, pct="x", vgr="3,3333"),
+        ]), "operator"),
+        ("pg galat basis data", JALUR_PG, "x.xlsx", buku_pg([baris_pg(90, L[1], bc=L[1][0] + ".01", p=99999999)]), "operator"),
+    ]
+    return sk
+
+
+def isi_pg(cur):
+    cur.execute("""SELECT id_kayu, id_barcode, tanggal_pengukuran::text, kode_blok, petak, jenis, kelompok_jenis, no_pohon,
+                          panjang_m::text, diameter_pangkal_cm::text, diameter_ujung_cm::text, diameter_rata_cm::text,
+                          volume_m3::text, kelompok_diameter, keterangan, kontraktor, gr::text, pct_gr::text, vol_gr::text, kode_tpn
+                   FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJUK%' ORDER BY id_kayu""")
+    return [list(r) for r in cur.fetchall()]
+
+
+def bersih_pg(c):
+    c.cursor().execute("DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJUK%'")
+
+
 SUITE = {
     "penarikan": (skenario_penarikan, isi_penarikan, bersih_penarikan, "t_penarikan_kayu"),
     "tidak-diukur": (skenario_tdk, isi_tdk, bersih_tdk, "t_tidak_diukur"),
+    "pengukuran": (skenario_pg, isi_pg, bersih_pg, None),
 }
 
 
@@ -265,9 +418,12 @@ def main():
     total = gagal = 0
     for nama in pilih:
         skenario, isi_tabel, bersih, tabel = SUITE[nama]
-        cur.execute(f"SELECT COUNT(*) FROM {tabel} WHERE tanggal BETWEEN %s AND %s", JENDELA)
+        if tabel is None:
+            cur.execute("SELECT COUNT(*) FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJUK%'")
+        else:
+            cur.execute(f"SELECT COUNT(*) FROM {tabel} WHERE tanggal BETWEEN %s AND %s", JENDELA)
         if cur.fetchone()[0]:
-            print(f"Jendela uji {tabel} tidak kosong, berhenti.")
+            print(f"Data uji {nama} tidak kosong, berhenti.")
             sys.exit(2)
         print(f"== {nama}")
         sk = skenario()
