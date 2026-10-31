@@ -47,6 +47,7 @@ pub mod lap_nominal;
 pub mod lap_realisasi;
 pub mod lap_pemanenan;
 pub mod lap_sipashut;
+pub mod lap_sasaran;
 pub mod templat_xlsx;
 pub mod unggah;
 pub mod unggah_pengukuran;
