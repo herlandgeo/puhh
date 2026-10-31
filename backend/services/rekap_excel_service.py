@@ -123,10 +123,24 @@ def _insert_rows_safe(ws, at_row: int, count: int):
                 (mr.min_row, mr.max_row, mr.min_col, mr.max_col)
             )
             ws.unmerge_cells(str(mr))
+    # tinggi baris & area cetak ikut bergeser (openpyxl tidak melakukannya sendiri)
+    tinggi = {r: d.height for r, d in ws.row_dimensions.items() if r >= at_row and d.height}
+    area = ws.print_area
     ws.insert_rows(at_row, count)
+    for r in sorted(tinggi, reverse=True):
+        ws.row_dimensions[r].height = None
+    for r, h in tinggi.items():
+        ws.row_dimensions[r + count].height = h
     for (r1, r2, c1, c2) in merges_to_shift:
         ws.merge_cells(start_row=r1 + count, end_row=r2 + count,
                        start_column=c1, end_column=c2)
+    if area:
+        def _geser(m):
+            baris = int(m.group(2))
+            return f"${m.group(1)}${baris + count if baris >= at_row else baris}"
+        teks = area if isinstance(area, str) else ",".join(area)
+        baru = re.sub(r"\$([A-Z]+)\$(\d+)", _geser, teks.split("!")[-1])
+        ws.print_area = baru.replace("$", "")
 
 
 def _query_penjualan(tahun: int, bulan: int):
