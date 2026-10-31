@@ -52,6 +52,7 @@ pub mod lap_lmkb;
 pub mod lap_lmkb_xlsx;
 pub mod lap_rekap_mutasi;
 pub mod lap_lmkb_surat;
+pub mod lap_rekap_penjualan;
 pub mod docx_xml;
 pub mod tmpl;
 pub mod templat_xlsx;

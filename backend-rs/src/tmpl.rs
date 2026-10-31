@@ -121,3 +121,17 @@ pub fn logo_tinggi(ws: &mut Worksheet, tinggi_cm: f64, rasio: f64) {
 }
 
 pub const RASIO_BANNER_BULAT: f64 = 345.0 / 126.0;
+
+/// `_sig_path`: berkas gambar tanda tangan rekap (`t_app_config.rekap_ttd_signature`) bila ada.
+pub async fn path_tanda_tangan(s: &crate::auth::AppState) -> Option<PathBuf> {
+    let row = crate::industri::baris1(s, &crate::db::Param::default(), "SELECT value FROM t_app_config WHERE key='rekap_ttd_signature'")
+        .await
+        .ok()??;
+    let nilai = row.get("value")?.as_str()?.to_string();
+    if nilai.is_empty() {
+        return None;
+    }
+    let nama = nilai.rsplit('/').next()?.to_string();
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/uploads").join(nama);
+    p.exists().then_some(p)
+}

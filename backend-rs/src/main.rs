@@ -7,7 +7,7 @@ use sipuhh_rs::{
     config::Config,
     guard::guard_industri,
     lhc,
-    lhp, penarikan, pengukuran, unggah_pengukuran, sistem, mobile, laporan_harian, industri, industri_dok, industri_tulis, industri_unduh, ekspor_xlsx, lhc_unggah, lhp_xlsx, lhp_rekap_xlsx, lhp_unggah, bucking_unggah, stapel_unggah, master_unggah, penjualan, penjualan_xlsx, dashboard_xlsx, laporan, lap_nominal, lap_realisasi, lap_pemanenan, lap_sipashut, lap_sasaran, lap_lmkb, lap_lmkb_xlsx, lap_rekap_mutasi, lap_lmkb_surat,
+    lhp, penarikan, pengukuran, unggah_pengukuran, sistem, mobile, laporan_harian, industri, industri_dok, industri_tulis, industri_unduh, ekspor_xlsx, lhc_unggah, lhp_xlsx, lhp_rekap_xlsx, lhp_unggah, bucking_unggah, stapel_unggah, master_unggah, penjualan, penjualan_xlsx, dashboard_xlsx, laporan, lap_nominal, lap_realisasi, lap_pemanenan, lap_sipashut, lap_sasaran, lap_lmkb, lap_lmkb_xlsx, lap_rekap_mutasi, lap_lmkb_surat, lap_rekap_penjualan,
     master, master_tulis,
     proxy::{self, Proxy},
     stapel,
@@ -91,6 +91,7 @@ async fn main() {
         .merge(lap_lmkb_xlsx::router())
         .merge(lap_rekap_mutasi::router())
         .merge(lap_lmkb_surat::router())
+        .merge(lap_rekap_penjualan::router())
         .merge(master_unggah::router());
     // Auth Rust (login, quick-login, refresh, logout, me) sudah lulus tests/paritas_auth.py.
     // RS_AUTH=0 mengembalikannya ke Flask bila perlu.

@@ -174,6 +174,8 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
     NUM_COLS = set(range(6, 20))
     VOL_COLS = {7, 9, 11, 13, 15, 17, 19}
     fmt_vol  = '#,##0.00'      # volume kayu bulat: 2 desimal
+    FMT_VOL_RUMUS = '#,##0.00;-#,##0.00;"-"'
+    FMT_BTG_RUMUS = '#,##0;-#,##0;"-"'
 
     # ── Penandatangan ─────────────────────────────────────────────────
     if ttd_ganisph_id:
@@ -255,6 +257,8 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
             else:              cell.alignment = C_AL
             if ci in VOL_COLS and isinstance(v, (int, float)):
                 cell.number_format = fmt_vol
+            elif isinstance(v, str) and v.startswith("="):
+                cell.number_format = (FMT_VOL_RUMUS if ci in VOL_COLS else FMT_BTG_RUMUS)
 
     # ── Workbook ─────────────────────────────────────────────────────
     wb = openpyxl.Workbook()
@@ -336,6 +340,7 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
 
     for sks_key, sks_keys in sks_groups.items():
         sks_sub = {"b": 0, "v": 0.0, **{d: {"b": 0, "v": 0.0} for d in DIAM_ORDER}}
+        sks_awal = data_row
 
         for idx, k in enumerate(sks_keys):
             tanggal_str, no_skshhk, no_dkb, pbl, kelompok = k
@@ -380,10 +385,8 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
             data_row += 1
 
         # Total per No. SKSHHK (border bawah menutup grup)
-        tot_vals = ["", "TOTAL", "", "", ""]
-        for diam in DIAM_ORDER:
-            tot_vals.extend([fz(sks_sub[diam]["b"]), fz(round(sks_sub[diam]["v"], 2))])
-        tot_vals.extend([sks_sub["b"], round(sks_sub["v"], 2)])
+        tot_vals = ["", "TOTAL", "", ""] + [""] + [
+            f"=SUM({CL(ci)}{sks_awal}:{CL(ci)}{data_row - 1})" for ci in range(6, NCOL + 1)]
         write_row(data_row, tot_vals, SKS_TOT_FNT, brd=brd_bot)
         ws.merge_cells(f"B{data_row}:E{data_row}")
         ws.cell(row=data_row, column=2).alignment = L_AL
@@ -392,18 +395,19 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
 
     # ── Subtotal per kelompok jenis ───────────────────────────────────
     grand = {"b": 0, "v": 0.0, **{d: {"b": 0, "v": 0.0} for d in DIAM_ORDER}}
+    akhir_data = data_row - 1
+    sub_awal = data_row
 
     for kelompok in KELOMPOK_ORDER:
         s = summary[kelompok]
         if s["b"] == 0:
             continue
-        sub_vals = ["", f"SUB TOTAL  {kelompok}", "", "", ""]
+        sub_vals = ["", f"SUB TOTAL  {kelompok}", "", "", ""] + [
+            f'=SUMIF($E$7:$E${akhir_data},"{kelompok}",{CL(ci)}$7:{CL(ci)}${akhir_data})'
+            for ci in range(6, NCOL + 1)]
         for diam in DIAM_ORDER:
-            b = s[diam]["b"]; v = s[diam]["v"]
-            sub_vals.extend([fz(b), fz(round(v, 2))])
-            grand[diam]["b"] += b
-            grand[diam]["v"]  = round(grand[diam]["v"] + v, 2)
-        sub_vals.extend([s["b"], round(s["v"], 2)])
+            grand[diam]["b"] += s[diam]["b"]
+            grand[diam]["v"]  = round(grand[diam]["v"] + s[diam]["v"], 2)
         grand["b"] += s["b"]
         grand["v"]  = round(grand["v"] + s["v"], 2)
         write_row(data_row, sub_vals, SUB_FONT)
@@ -413,10 +417,11 @@ def buat_rekap_penjualan_xlsx(tgl_dari: str, tgl_ke: str,
         data_row += 1
 
     # Grand Total
-    gt_vals = ["", "GRAND TOTAL", "", "", ""]
-    for diam in DIAM_ORDER:
-        gt_vals.extend([grand[diam]["b"], round(grand[diam]["v"], 2)])
-    gt_vals.extend([grand["b"], round(grand["v"], 2)])
+    if data_row > sub_awal:
+        gt_vals = ["", "GRAND TOTAL", "", "", ""] + [
+            f"=SUM({CL(ci)}{sub_awal}:{CL(ci)}{data_row - 1})" for ci in range(6, NCOL + 1)]
+    else:
+        gt_vals = ["", "GRAND TOTAL", "", "", ""] + [0] * (NCOL - 5)
     write_row(data_row, gt_vals, TOT_FONT, fill=TOT_FILL)
     ws.merge_cells(f"B{data_row}:E{data_row}")
     ws.cell(row=data_row, column=2).alignment = C_AL
