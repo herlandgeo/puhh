@@ -230,7 +230,7 @@ def _s4_diameter(ws, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab):
     _c(ws, r, 1, None, fill=TOT)
     for col in (3, 4, 5):
         L = "CDE"[col - 3]
-        _c(ws, r, col, "=%s" % "+".join("%s%d" % (L, s) for s in subs), bold=True, h="right", fmt=FV, fill=TOT)
+        _c(ws, r, col, "=%s" % ("+".join("%s%d" % (L, s) for s in subs) or "0"), bold=True, h="right", fmt=FV, fill=TOT)
     r += 2
     _c(ws, r, 1, "Catatan :", border=False); r += 1
     _c(ws, r, 1, "Penjualan mulai tahun 2024, 2025 sampai %s %d" % (BULAN_ID[bulan], tahun), border=False)
@@ -290,7 +290,7 @@ def _s9_jenis_diameter(ws, stok_rows, ttd_nama, ttd_jab):
     _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
     for col in range(3, gcol + 1):
         L = ws.cell(row=r, column=col).column_letter
-        _c(ws, r, col, "=%s" % "+".join("%s%d" % (L, s) for s in subs), bold=True, h="right", fmt=FV, fill=TOT)
+        _c(ws, r, col, "=%s" % ("+".join("%s%d" % (L, s) for s in subs) or "0"), bold=True, h="right", fmt=FV, fill=TOT)
     _ttd(ws, r + 2, gcol - 1, ttd_nama, ttd_jab)
 
 
@@ -445,7 +445,7 @@ def _s5_tahun_jual(ws, jual, tahun, bulan, ttd_nama, ttd_jab):
     _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
     for col in (3, 4, 5):
         L = _gcl(col)
-        _c(ws, r, col, "=%s" % "+".join("%s%d" % (L, s) for s in subs), bold=True, h="right", fmt=FV, fill=TOT)
+        _c(ws, r, col, "=%s" % ("+".join("%s%d" % (L, s) for s in subs) or "0"), bold=True, h="right", fmt=FV, fill=TOT)
     r += 2
     _c(ws, r, 1, "Catatan :", border=False); r += 1
     _c(ws, r, 1, "Tahun penjualan = tahun transaksi SKSHHK. Kolom Industri = IUI PT. ITCI Kartika Utama.", border=False)
@@ -459,7 +459,7 @@ def _s5_tahun_jual(ws, jual, tahun, bulan, ttd_nama, ttd_jab):
 def _s6_buyer_po(ws, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_jab):
     _colw(ws, {'A': 4.5, 'B': 40.0, 'C': 18.0, 'D': 16.0, 'E': 20.0, 'F': 18.0, 'G': 20.0})
     _title(ws, 1, 1, 7, "Total Penjualan dan Stok Kayu Berdasarkan PO / Kontrak")
-    _mg(ws, 2, 1, 2, 1); _c(ws, 2, 1, "No", bold=True, h="center", fill=HEAD)
+    _c(ws, 2, 1, "No", bold=True, h="center", fill=HEAD)   # satu sel: tak perlu digabung
     hdr = ["Buyer / PO", "Volume Penjualan", "Stok Kayu", "Total Volume",
            "PO / Kontrak", "Sisa PO / Kontrak"]
     for i, h in enumerate(hdr, 2):
@@ -543,7 +543,7 @@ def _s6_buyer_po(ws, jual, stok_rows, po_list, tahun, bulan, ttd_nama, ttd_jab):
 def _s7_stapel(ws, stapel_jual, stapel_lhp, po_list, tahun, bulan, ttd_nama, ttd_jab):
     _colw(ws, {'A': 4.5, 'B': 40.0, 'C': 18.0, 'D': 16.0, 'E': 22.0, 'F': 18.0, 'G': 20.0})
     _title(ws, 1, 1, 7, "Stapel Meter — Penjualan dan Stok Berdasarkan PO / Kontrak")
-    _mg(ws, 2, 1, 2, 1); _c(ws, 2, 1, "No", bold=True, h="center", fill=HEAD)
+    _c(ws, 2, 1, "No", bold=True, h="center", fill=HEAD)   # satu sel: tak perlu digabung
     hdr = ["Buyer / PO", "Volume Penjualan", "Stok Kayu", "Total Volume",
            "PO / Kontrak", "Sisa PO / Kontrak"]
     for i, h in enumerate(hdr, 2):
@@ -670,7 +670,7 @@ def _s8_tahun_produksi(ws, jual, stok_rows, tahun, bulan, ttd_nama, ttd_jab):
     _c(ws, r, 1, None, fill=TOT); _c(ws, r, 2, "Grand Total", bold=True, fill=TOT)
     for col in (3, 4, 5, 6):
         L = _gcl(col)
-        _c(ws, r, col, "=%s" % "+".join("%s%d" % (L, s) for s in subs), bold=True, h="right", fmt=FV, fill=TOT)
+        _c(ws, r, col, "=%s" % ("+".join("%s%d" % (L, s) for s in subs) or "0"), bold=True, h="right", fmt=FV, fill=TOT)
     r += 2
     _c(ws, r, 1, "Catatan :", border=False); r += 1
     _c(ws, r, 1, "Tahun produksi = tahun dokumen LHP (tanggal_lhp).", border=False)

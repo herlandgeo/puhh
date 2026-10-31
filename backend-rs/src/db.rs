@@ -216,6 +216,10 @@ fn iso_naive(t: NaiveDateTime) -> String {
 
 pub fn galat_db(e: sqlx::Error) -> ApiError {
     eprintln!("galat DB: {e}");
+    // hanya untuk pengembangan lokal: SIPUHH_DEBUG_DB=1 menampilkan pesan asli
+    if std::env::var("SIPUHH_DEBUG_DB").as_deref() == Ok("1") {
+        return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("DB: {e}"));
+    }
     ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada basis data")
 }
 
