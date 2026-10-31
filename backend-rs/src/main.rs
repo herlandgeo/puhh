@@ -16,9 +16,51 @@ use sipuhh_rs::{
 use sqlx::postgres::PgPoolOptions;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
+#[cfg(windows)]
+mod induk {
+    use std::ffi::c_void;
+
+    extern "system" {
+        fn OpenProcess(akses: u32, warisi: i32, pid: u32) -> *mut c_void;
+        fn WaitForSingleObject(handle: *mut c_void, ms: u32) -> u32;
+    }
+
+    /// Sidecar ikut berhenti bila proses induk (jendela Tauri) mati: tanpa ini
+    /// proses yatim mengunci port 5000 dan berkas programnya. Padanan
+    /// `_ikut_mati_dengan_induk()` di run_server.py.
+    pub fn awasi() {
+        let Some(pid) = std::env::var("SIPUHH_PARENT_PID").ok().and_then(|p| p.trim().parse::<u32>().ok()) else {
+            return;
+        };
+        std::thread::spawn(move || {
+            const SYNCHRONIZE: u32 = 0x0010_0000;
+            const INFINITE: u32 = 0xFFFF_FFFF;
+            // SAFETY: handle dari OpenProcess dipakai hanya untuk menunggu, lalu proses keluar.
+            unsafe {
+                let h = OpenProcess(SYNCHRONIZE, 0, pid);
+                if h.is_null() {
+                    return;
+                }
+                WaitForSingleObject(h, INFINITE);
+            }
+            std::process::exit(0);
+        });
+    }
+}
+
+#[cfg(not(windows))]
+mod induk {
+    pub fn awasi() {}
+}
+
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
+    // Sidecar terpasang: `.env` disalin Tauri ke samping berkas ini (lihat tauri.conf.json → resources).
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        let _ = dotenvy::from_path(dir.join("sipuhh.env"));
+    }
+    induk::awasi();
     let cfg = Config::from_env().unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);

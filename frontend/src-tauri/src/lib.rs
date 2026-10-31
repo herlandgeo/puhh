@@ -4,7 +4,12 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 
-static SIDECAR: Mutex<Option<CommandChild>> = Mutex::new(None);
+/// Dua sidecar: Flask (internal, port 5002) dan Rust (publik, port 5000).
+static SIDECAR: Mutex<Vec<CommandChild>> = Mutex::new(Vec::new());
+
+/// Port Flask internal. Rust (5000) meneruskan rute yang belum diporting ke sini.
+const PORT_FLASK: u16 = 5002;
+const PORT_PUBLIK: u16 = 5000;
 
 fn wait_for_port(port: u16, timeout_secs: u64) -> bool {
     let addr = format!("127.0.0.1:{}", port);
@@ -28,7 +33,12 @@ fn bersihkan_sidecar_lama() {
     // membuang akhiran target saat menyalin), nama panjang dipakai saat
     // pengembangan. Keduanya dibersihkan supaya tidak ada sisa yang mengunci
     // port 5000 maupun berkas programnya.
-    for nama in ["sipuhh-backend.exe", "sipuhh-backend-x86_64-pc-windows-msvc.exe"] {
+    for nama in [
+        "sipuhh-backend.exe",
+        "sipuhh-backend-x86_64-pc-windows-msvc.exe",
+        "sipuhh-backend-rs.exe",
+        "sipuhh-backend-rs-x86_64-pc-windows-msvc.exe",
+    ] {
         let _ = std::process::Command::new("taskkill")
             .args(["/F", "/T", "/IM", nama])
             .creation_flags(CREATE_NO_WINDOW)
@@ -90,15 +100,28 @@ pub fn run() {
             // PID jendela ini dikirim ke sidecar: kalau jendelanya mati paksa
             // (End Task, crash), sidecar ikut berhenti sendiri dan tidak lagi
             // mengunci berkas programnya saat pemasangan ulang.
-            let (_rx, child) = app
+            // Flask di port internal. Harus naik dulu: sidecar Rust meneruskan ke sini.
+            let (_rx_flask, flask) = app
                 .shell()
                 .sidecar("sipuhh-backend")
                 .expect("sipuhh-backend sidecar tidak ditemukan")
                 .env("SIPUHH_PARENT_PID", std::process::id().to_string())
+                .env("SIPUHH_FLASK_PORT", PORT_FLASK.to_string())
                 .spawn()
                 .expect("Gagal menjalankan sipuhh-backend");
 
-            *SIDECAR.lock().unwrap() = Some(child);
+            // Rust di port publik: API yang sudah diporting dilayani di sini, sisanya diteruskan.
+            let (_rx_rs, rs) = app
+                .shell()
+                .sidecar("sipuhh-backend-rs")
+                .expect("sipuhh-backend-rs sidecar tidak ditemukan")
+                .env("SIPUHH_PARENT_PID", std::process::id().to_string())
+                .env("RS_PORT", PORT_PUBLIK.to_string())
+                .env("FLASK_URL", format!("http://127.0.0.1:{PORT_FLASK}"))
+                .spawn()
+                .expect("Gagal menjalankan sipuhh-backend-rs");
+
+            *SIDECAR.lock().unwrap() = vec![flask, rs];
 
             // Set window icon eksplisit dari bundle (paksa refresh taskbar icon)
             if let Some(window) = app.get_webview_window("main") {
@@ -115,7 +138,7 @@ pub fn run() {
 
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                if wait_for_port(5000, 60) {
+                if wait_for_port(PORT_FLASK, 60) && wait_for_port(PORT_PUBLIK, 60) {
                     if let Some(window) = handle.get_webview_window("main") {
                         // Timestamp di URL bypass service worker precache lama
                         let ts = std::time::SystemTime::now()
@@ -169,7 +192,7 @@ pub fn run() {
 
 fn matikan_sidecar() {
     if let Ok(mut guard) = SIDECAR.lock() {
-        if let Some(child) = guard.take() {
+        for child in guard.drain(..) {
             let _ = child.kill();
         }
     }

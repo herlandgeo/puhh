@@ -40,8 +40,12 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/sipuhh-backend"
+      "binaries/sipuhh-backend",
+      "binaries/sipuhh-backend-rs"
     ],
+    "resources": {
+      "../../backend/.env": "sipuhh.env"
+    },
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper"

@@ -32,5 +32,11 @@
                            TerminateProcess="1"
                            RebootPrompt="no"
                            Description="Tutup layanan PUHH yang masih berjalan."/>
+    <util:CloseApplication Id="TutupSidecarRs"
+                           Target="sipuhh-backend-rs.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="1"
+                           RebootPrompt="no"
+                           Description="Tutup layanan PUHH yang masih berjalan."/>
   </Fragment>
 </Wix>

@@ -18,6 +18,9 @@
   nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend.exe"'
   Pop $0
   nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend-x86_64-pc-windows-msvc.exe"'
+  nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend-rs.exe"'
+  Pop $0
+  nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend-rs-x86_64-pc-windows-msvc.exe"'
   Pop $0
   nsExec::Exec 'taskkill /F /T /IM "sipuhh.exe"'
   Pop $0
@@ -47,6 +50,9 @@
   nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend.exe"'
   Pop $0
   nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend-x86_64-pc-windows-msvc.exe"'
+  nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend-rs.exe"'
+  Pop $0
+  nsExec::Exec 'taskkill /F /T /IM "sipuhh-backend-rs-x86_64-pc-windows-msvc.exe"'
   Pop $0
   nsExec::Exec 'taskkill /F /T /IM "sipuhh.exe"'
   Pop $0

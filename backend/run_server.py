@@ -7,7 +7,9 @@ import socket
 import sys
 from pathlib import Path
 
-PORT = 5000
+# Port Flask. Dalam aplikasi terpasang Flask naik di 5002 (internal) dan sidecar Rust
+# memegang 5000 lalu meneruskan rute yang belum diport (lihat frontend/src-tauri/src/lib.rs).
+PORT = int(os.environ.get('SIPUHH_FLASK_PORT', '5000'))
 
 def _port_in_use(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
