@@ -575,6 +575,114 @@ def bersih_lhp_unggah(c):
     cur.execute("DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJLP%'")
 
 
+# ── unggah bucking (fixture batang UJBX* dibuat ulang tiap jalur) ──────────────────────────────
+JUDUL_BK = ["No. Batang Induk", "Tanggal Bucking", "Panjang (m)", "D. Pangkal (cm)", "D. Ujung (cm)", "D. Rata (cm)", "Volume (m³)", "Keterangan"]
+UBK = "/api/bucking/upload"
+
+
+def siap_bucking(c):
+    cur = c.cursor()
+    for kode, status, vol in (("UJBX1", "AKTIF", 5.0), ("UJBX2", "AKTIF", 1.0), ("UJBX3", "TERJUAL", 5.0), ("UJBX4", "AKTIF", 5.0),
+                              ("UJBX5", "AKTIF", 5.0)):
+        cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, kode_blok, jenis, kelompok_jenis, panjang_m, diameter_rata_cm,
+                                                volume_m3, status_baris, sortimen)
+                       VALUES (%s, %s, 'UJI-BX', 'Meranti', 'Meranti', 8, 31, %s, %s, 'KB')""",
+                    (kode, None if kode == "UJBX5" else "BC" + kode, vol, status))
+    cur.execute("""INSERT INTO t_bucking(id_batang_induk, id_potongan, id_barcode_potongan, no_urut_potongan, tanggal_bucking,
+                                         panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, status)
+                   VALUES ('UJBX4', 'UJBX4.01', 'BCUJBX4.01', 1, '2026-12-01', 2, 30, 30, 30, 1.0, 'AKTIF')""")
+
+
+def skenario_bucking_unggah():
+    def x(baris, judul=JUDUL_BK, **k):
+        return buku(baris, judul=judul, nama="Template Bucking", **k)
+
+    return [
+        ("tanpa file", UBK, None, None, "operator"),
+        ("bukan xlsx", UBK, "x.xlsx", b"ini bukan excel", "operator"),
+        ("oleh viewer", UBK, "x.xlsx", x([["UJBX1", "2026-12-01", 2, 31, 31, 31, None, "a"]]), "viewer"),
+        ("hanya judul", UBK, "x.xlsx", x([]), "operator"),
+        ("sukses", UBK, "x.xlsx", x([
+            [" ujbx1 ", D(2026, 12, 2), 4, 31, 29, 30, 2.5, "satu"],
+            ["UJBX1", "2026-12-03 10:00:00", 3.5, 28, 26, None, None, None],
+            ["UJBX1", None, 2, None, None, 20, None, 123],
+            ["UJBX5", "2026-12-04", 2, 30, 30, 30, 1, "tanpa barcode"],
+            [None, None, None, None, None, None, None, None],
+            ["NONE", "2026-12-04", 2, 30, 30, 30, 1, "dilewati"],
+        ]), "operator"),
+        ("batang tak ada", UBK, "x.xlsx", x([["TIDAK-ADA-BX", "2026-12-05", 2, 30, 30, 30, 1, "x"]]), "operator"),
+        ("status bukan aktif", UBK, "x.xlsx", x([["UJBX3", "2026-12-05", 2, 30, 30, 30, 1, "x"]]), "operator"),
+        ("ukuran kosong", UBK, "x.xlsx", x([["UJBX4", "2026-12-05", None, 30, 30, 30, 1, "x"], ["UJBX4", "2026-12-05", 2, None, 30, None, 1, "y"]]), "operator"),
+        ("volume melebihi induk", UBK, "x.xlsx", x([["UJBX2", "2026-12-05", 2, 30, 30, 30, 0.8, "a"], ["UJBX2", "2026-12-05", 2, 30, 30, 30, 0.8, "b"]]), "operator"),
+        ("lanjut urut", UBK, "x.xlsx", x([["UJBX4", "2026-12-05", 2, 30, 30, 30, 1.5, "urut berikutnya"]]), "operator"),
+        ("superadmin melewati batas volume", UBK, "x.xlsx", x([["UJBX2", "2026-12-06", 2, 30, 30, 30, 9, "lebih"]]), "superadmin"),
+        ("tanggal salah", UBK, "x.xlsx", x([["UJBX5", "bukan tanggal", 2, 30, 30, 30, 0.5, "x"]]), "operator"),
+        ("panjang bukan angka", UBK, "x.xlsx", x([["UJBX1", "2026-12-05", "abc", 30, 30, 30, 1, "x"]]), "operator"),
+    ]
+
+
+def isi_bucking_unggah(cur):
+    cur.execute("""SELECT id_batang_induk, id_potongan, id_barcode_potongan, no_urut_potongan, tanggal_bucking::text,
+                          panjang_m::text, diameter_pangkal_cm::text, diameter_ujung_cm::text, diameter_rata_cm::text,
+                          volume_m3::text, keterangan, status::text, created_by
+                   FROM t_bucking WHERE id_batang_induk LIKE 'UJBX%' ORDER BY id_potongan""")
+    a = [tuple(x) for x in cur.fetchall()]
+    cur.execute("SELECT id_kayu, status_baris::text FROM t_lhp_batang WHERE id_kayu LIKE 'UJBX%' ORDER BY id_kayu")
+    return a + [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_bucking_unggah(c):
+    cur = c.cursor()
+    cur.execute("DELETE FROM t_bucking WHERE id_batang_induk LIKE 'UJBX%'")
+    cur.execute("DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJBX%'")
+
+
+# ── unggah stapel meter (jenis uji UJST*) ───────────────────────────────────────────────────────
+JUDUL_ST = ["Tanggal (YYYY-MM-DD)", "Jenis Kayu", "Panjang (m)", "Lebar (m)", "Tinggi (m)", "Volume SM (auto-hitung)", "Konversi",
+            "Volume Setelah Konversi (auto-hitung)", "Keterangan"]
+UST = "/api/stapel-meter/upload"
+
+
+def skenario_stapel_unggah():
+    def x(baris, judul=JUDUL_ST, **k):
+        return buku(baris, judul=judul, nama="Stapel Meter", **k)
+
+    return [
+        ("tanpa file", UST, None, None, "operator"),
+        ("ekstensi txt", UST, "x.txt", b"a", "operator"),
+        ("oleh viewer", UST, "x.xlsx", x([["2026-12-01", "UJST A", 4, 1, 1, None, None, None, "a"]]), "viewer"),
+        ("bukan xlsx", UST, "x.xlsx", b"ini bukan excel", "operator"),
+        ("sukses", UST, "x.xlsx", x([
+            ["2026-12-01", "UJST A", 4.5, 1.2, 1.0, 5.4, 0.63, 3.4, "Tumpukkan A"],
+            [D(2026, 12, 2), "UJST B", 3, 1, 0.9, None, 0.5, None, 77],
+            ["2026-12-03 08:00", "UJST C", 5, 1.5, 0.8, None, None, None, None],
+            [46000, "UJST D", 1, 1, 1, None, 0, None, None],
+            [None, None, None, None, None, None, None, None, None],
+            ["2026-12-04", "UJST E", "4,5", 1, 1, None, None, None, "koma"],
+            ["2026-12-04", "UJST F", 0, 1, 1, None, None, None, "nol"],
+            ["2026-12-04", "", 4, 1, 1, None, None, None, "tanpa jenis"],
+            [None, "UJST G", 2, 2, 2, None, 0.7, None, ""],
+            ["bukan tanggal", "UJST H", 2, 2, 2, None, None, None, "tgl salah"],
+        ]), "operator"),
+        ("judul alias dan acak", UST, "x.xlsx", x([["UJST I", 2, 3, 2, "2026-12-05", "ket"]],
+                                                  ["jenis", "panjang", "lebar", "tinggi", "tanggal", "keterangan"]), "operator"),
+        ("tanpa kolom wajib", UST, "x.xlsx", x([["2026-12-06", "UJST J"]], ["Tanggal", "Jenis Kayu"]), "operator"),
+        ("tanggal sebagai angka dan bool", UST, "x.xlsx", x([[True, "UJST K", 1, 1, True, None, None, None, None]]), "operator"),
+        ("hanya judul", UST, "x.xlsx", x([]), "operator"),
+    ]
+
+
+def isi_stapel_unggah(cur):
+    cur.execute("""SELECT tanggal::text, jenis, panjang::text, lebar::text, tinggi::text, volume_sm::text, konversi::text,
+                          volume_konversi::text, keterangan, created_by
+                   FROM t_stapel_meter WHERE jenis LIKE 'UJST%' ORDER BY jenis, tanggal""")
+    return [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_stapel_unggah(c):
+    c.cursor().execute("DELETE FROM t_stapel_meter WHERE jenis LIKE 'UJST%'")
+
+
 SUITE = {
     "penarikan": (skenario_penarikan, isi_penarikan, bersih_penarikan, "t_penarikan_kayu"),
     "tidak-diukur": (skenario_tdk, isi_tdk, bersih_tdk, "t_tidak_diukur"),
@@ -582,10 +690,12 @@ SUITE = {
     "baca-hasil": (skenario_baca_hasil, isi_baca_hasil, bersih_baca_hasil, None),
     "lhc": (skenario_lhc, isi_lhc, bersih_lhc, 'ISI'),
     "lhp-unggah": (skenario_lhp_unggah, isi_lhp_unggah, bersih_lhp_unggah, 'ISI'),
+    "bucking-unggah": (skenario_bucking_unggah, isi_bucking_unggah, bersih_bucking_unggah, 'ISI'),
+    "stapel-unggah": (skenario_stapel_unggah, isi_stapel_unggah, bersih_stapel_unggah, 'ISI'),
 }
 
 
-SIAP = {"lhp-unggah": siap_lhp}
+SIAP = {"lhp-unggah": siap_lhp, "bucking-unggah": siap_bucking}
 
 
 def jalankan(c, base, skenario, isi_tabel, bersih, siap=None):
