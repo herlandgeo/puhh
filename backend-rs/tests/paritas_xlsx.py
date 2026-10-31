@@ -50,6 +50,7 @@ def ringkas(wb):
         d["margin"] = (ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom)
         d["grid"] = ws.sheet_view.showGridLines
         d["gambar"] = len(ws._images)
+        d["grafik"] = len(ws._charts)
         # lebar per kolom (rentang min..max dibuka), tinggi per baris; konversi piksel Excel
         # menggeser nilai rust_xlsxwriter sekitar 0,7 karakter dan 0,25 pt: dibulatkan ke 1 desimal
         lebar = {}
@@ -243,6 +244,12 @@ def main():
         ("bucking ekspor kosong", "/api/bucking/export?q=TIDAK-ADA-XYZ"),
         ("bap penarikan semua", "/api/penarikan/bap-excel"),
         ("jual templat", "/api/penjualan/template"),
+        ("trend 12 minggu", "/api/dashboard/trend-jual-mingguan/download"),
+        ("trend 26 minggu", "/api/dashboard/trend-jual-mingguan/download?weeks_back=26"),
+        ("trend tahun", "/api/dashboard/trend-jual-mingguan/download?tahun=2026"),
+        ("trend bulan", "/api/dashboard/trend-jual-mingguan/download?tahun=2026&bulan=10"),
+        ("trend bulan saja", "/api/dashboard/trend-jual-mingguan/download?bulan=9&weeks_back=abc"),
+        ("trend kosong", "/api/dashboard/trend-jual-mingguan/download?tahun=1999"),
         ("jual dkb sks", "/api/penjualan/daftar-kayu-bulat?no_skshhk=KB.C.7837847"),
         ("jual dkb tanggal", "/api/penjualan/daftar-kayu-bulat?tgl_dari=2026-10-01&tgl_ke=2026-10-31&pembeli=berkah"),
         ("jual dkb tujuan", "/api/penjualan/daftar-kayu-bulat?tujuan=a&tgl_dari=2026-01-01"),

@@ -1,5 +1,5 @@
 //! `/api/dashboard/*` — padanan `routes/dashboard.py` + `services/trend_mingguan_service.py`
-//! (bagian JSON). Unduhan (`/trend-jual-mingguan/download`, `/report/excel|pdf`) tetap Flask.
+//! (bagian JSON). Unduhan trend ada di `dashboard_xlsx.rs`; `/report/excel|pdf` tetap Flask.
 //!
 //! Flask menjalankan kueri overview satu per satu (±12 perjalanan ke Supabase); di sini
 //! semuanya serentak. SQL & konversi angka (`int()`, `float()`, `round(x, 2)`) sama.
@@ -384,7 +384,16 @@ async fn global_search(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
 const BULAN_SHORT: [&str; 13] = ["", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
 async fn trend_jual_mingguan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let (tahun, bulan) = periode(&a);
+    let (v, _, _, _) = hitung_trend(&s, &a).await?;
+    Ok(Json(v))
+}
+
+/// `hitung_trend_mingguan(tahun, bulan, weeks_back)` + parameter yang terbaca dari kueri URL.
+pub(crate) async fn hitung_trend(
+    s: &AppState,
+    a: &HashMap<String, String>,
+) -> Result<(Value, Option<i64>, Option<i64>, i64), ApiError> {
+    let (tahun, bulan) = periode(a);
     let weeks_back = a
         .get("weeks_back")
         .filter(|v| !v.is_empty())
@@ -488,11 +497,16 @@ async fn trend_jual_mingguan(_u: AuthUser, State(s): State<AppState>, Query(a): 
     }
 
     let weeks: Vec<Value> = rows.iter().map(|r| r["minggu"].clone()).collect();
-    Ok(Json(json!({
-        "tahun": tahun, "bulan": bulan, "weeks": weeks,
-        "pembeli": pembeli_set.into_iter().collect::<Vec<_>>(),
-        "rows": rows, "bulanan": bulanan,
-    })))
+    Ok((
+        json!({
+            "tahun": tahun, "bulan": bulan, "weeks": weeks,
+            "pembeli": pembeli_set.into_iter().collect::<Vec<_>>(),
+            "rows": rows, "bulanan": bulanan,
+        }),
+        tahun,
+        bulan,
+        weeks_back,
+    ))
 }
 
 #[cfg(test)]
