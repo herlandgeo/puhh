@@ -35,6 +35,7 @@ calamine = { version = "0.37.0", features = ["dates"] }
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 csv = "1.4.0"
 umya-spreadsheet = "3.1.1"
+printpdf = { version = "0.7", default-features = false, features = ["embedded_images"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

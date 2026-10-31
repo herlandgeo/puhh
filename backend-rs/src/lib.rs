@@ -57,6 +57,8 @@ pub mod lap_rekap_bulanan;
 pub mod bap;
 pub mod gis;
 pub mod bap_lampiran;
+pub mod dash_laporan;
+pub mod dash_pdf;
 pub mod model_xlsx;
 pub mod docx_xml;
 pub mod tmpl;
