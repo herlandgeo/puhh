@@ -232,6 +232,8 @@ DIPORTING = [
     "/api/penjualan/rekap_skshhk",
     "/api/penjualan/rekap_skshhk?bulan=2026-05&kelompok_jenis=RC",
     "/api/penjualan/export",
+    "/api/penjualan/rekap-skshhk/export?format=csv&bulan=2026-10",
+    "/api/penjualan/rekap_skshhk/export?format=csv",
     "/api/penjualan/export?pembeli=itci",
     "/api/penjualan/cek-stok/TIDAK-ADA",
     "/api/penjualan/999999",

@@ -40,6 +40,7 @@ pub mod sistem;
 pub mod stapel;
 pub mod stapel_unggah;
 pub mod penjualan;
+pub mod penjualan_xlsx;
 pub mod templat_xlsx;
 pub mod unggah;
 pub mod unggah_pengukuran;

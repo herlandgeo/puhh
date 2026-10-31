@@ -587,7 +587,7 @@ def daftar_kayu_bulat():
     ct.fill = C_TOT; ct.border = thin
     ct.font = Font(bold=True, size=10, name="DIN Light")
     ct.alignment = Alignment(horizontal="right", vertical="center")
-    cv = ws.cell(row=tr, column=13, value=total_vol)
+    cv = ws.cell(row=tr, column=13, value=f"=SUM(M6:M{tr - 1})")
     cv.fill = C_TOT; cv.border = thin
     cv.font = Font(bold=True, size=10, name="DIN Light")
     cv.alignment = RGT; cv.number_format = '#,##0.00'
@@ -896,7 +896,7 @@ def export_penjualan_excel():
     ct.fill = C_TOT; ct.border = thin
     ct.font = Font(bold=True, size=10, name="DIN Light")
     ct.alignment = Alignment(horizontal="right", vertical="center")
-    cv = ws.cell(row=tr, column=28, value=total_vol)
+    cv = ws.cell(row=tr, column=28, value=(f"=SUM(AB7:AB{tr - 1})" if rows else 0))
     cv.fill = C_TOT; cv.border = thin
     cv.font = Font(bold=True, size=10, name="DIN Light")
     cv.alignment = RGT; cv.number_format = fmt_vol
@@ -1471,9 +1471,12 @@ def rekap_skshhk_export():
 
         data_row  = 7
         sub_by_kj = {}
+        FMT_TOT = {5: '#,##0;-#,##0;"-"', 6: '#,##0.00;-#,##0.00;"-"', 7: '#,##0;-#,##0;"-"',
+                   8: '#,##0.00;-#,##0.00;"-"', 9: '#,##0;-#,##0;"-"', 10: '#,##0.00;-#,##0.00;"-"'}
 
         for sks_key, sks_rows in sks_groups.items():
             sks_sub = sub_zeros()
+            sks_awal = data_row
 
             for idx, r in enumerate(sks_rows):
                 kj  = r.get("kelompok_jenis") or "-"
@@ -1506,23 +1509,25 @@ def rekap_skshhk_export():
                 data_row += 1
 
             # Total per No. SKSHHK
-            tot_sks = ["", "TOTAL", "", "",
-                       fz(sks_sub[0]), fz(round(sks_sub[1],2)),
-                       fz(sks_sub[2]), fz(round(sks_sub[3],2)),
-                       sks_sub[4], round(sks_sub[5],2)]
+            tot_sks = ["", "TOTAL", "", ""] + [f"=SUM({CL(ci)}{sks_awal}:{CL(ci)}{data_row - 1})" for ci in range(5, 11)]
             write_cells(data_row, tot_sks, SKS_TOT_FNT, brd=brd_bot)
+            for ci in range(5, 11):
+                ws.cell(row=data_row, column=ci).number_format = FMT_TOT[ci]
             ws.merge_cells(f"B{data_row}:D{data_row}")
             ws.cell(row=data_row, column=2).alignment = L_AL
             ws.row_dimensions[data_row].height = 14
             data_row += 1
 
-        # Subtotal per kelompok jenis
+        # Subtotal per kelompok jenis (rumus SUMIF atas kolom D; baris TOTAL grup tidak ikut karena D kosong)
+        akhir_data = data_row - 1
+        sub_awal = data_row
         for kj, sub in sub_by_kj.items():
-            sub_vals = ["", f"SUB TOTAL  {kj}", "", "",
-                        fz(sub[0]), fz(round(sub[1],2)),
-                        fz(sub[2]), fz(round(sub[3],2)),
-                        sub[4], round(sub[5],2)]
+            kj_f = str(kj).replace('"', '""')
+            sub_vals = ["", f"SUB TOTAL  {kj}", "", ""] + [
+                f'=SUMIF($D$7:$D${akhir_data},"{kj_f}",{CL(ci)}$7:{CL(ci)}${akhir_data})' for ci in range(5, 11)]
             write_cells(data_row, sub_vals, SUB_FONT)
+            for ci in range(5, 11):
+                ws.cell(row=data_row, column=ci).number_format = FMT_TOT[ci]
             ws.merge_cells(f"B{data_row}:D{data_row}")
             ws.cell(row=data_row, column=2).alignment = L_AL
             ws.row_dimensions[data_row].height = 16
@@ -1533,9 +1538,13 @@ def rekap_skshhk_export():
         gt_vks = round(sum(float(r.get("volume_kbs") or 0) for r in rows), 2)
         gt_bkb = sum(int(r.get("batang_kbb") or 0) for r in rows)
         gt_vkb = round(sum(float(r.get("volume_kbb") or 0) for r in rows), 2)
-        gt_vals = ["", "GRAND TOTAL", "", "",
-                   gt_bks, gt_vks, gt_bkb, gt_vkb, total_b, total_v]
+        if sub_by_kj:
+            gt_vals = ["", "GRAND TOTAL", "", ""] + [f"=SUM({CL(ci)}{sub_awal}:{CL(ci)}{data_row - 1})" for ci in range(5, 11)]
+        else:
+            gt_vals = ["", "GRAND TOTAL", "", "", 0, 0, 0, 0, 0, 0]
         write_cells(data_row, gt_vals, TOT_FONT, fill=TOT_FILL)
+        for ci in range(5, 11):
+            ws.cell(row=data_row, column=ci).number_format = FMT_TOT[ci]
         ws.merge_cells(f"B{data_row}:D{data_row}")
         ws.cell(row=data_row, column=2).alignment = C_AL
         ws.row_dimensions[data_row].height = 18

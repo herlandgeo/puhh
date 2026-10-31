@@ -33,9 +33,6 @@ pub fn router() -> Router<AppState> {
         .route("/api/penjualan/rekap", get(rekap))
         .route("/api/penjualan/rekap_skshhk", get(rekap_skshhk))
         .route("/api/penjualan/upload", post(unggah).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
-        .route("/api/penjualan/export-excel", get(teruskan))
-        .route("/api/penjualan/template", get(teruskan))
-        .route("/api/penjualan/daftar-kayu-bulat", get(teruskan))
         // email (SMTP) tetap di Flask; harus mendahului {id} agar tak dibaca sebagai ID
         .route("/api/penjualan/email-status", get(teruskan))
         .route("/api/penjualan/email-config", get(teruskan).put(teruskan))
