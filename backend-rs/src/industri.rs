@@ -51,6 +51,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/industri/petugas", get(petugas_list))
         .route("/api/industri/pembeli-list", get(pembeli_list))
         .route("/api/industri/kontrak-list", get(kontrak_list))
+        .route("/api/industri/produksi", get(produksi_daftar))
         .route("/api/industri/produksi/ringkasan", get(produksi_ringkasan))
         .route("/api/industri/produksi/{pid}", get(produksi_detail))
         .route("/api/industri/rekap", get(rekap))
@@ -680,6 +681,60 @@ async fn produksi_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q)
         out.insert(j.to_string(), Value::Object(r));
     }
     jawab(StatusCode::OK, Value::Object(out))
+}
+
+async fn produksi_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    u.butuh_industri()?;
+    let jenis = arg(&a, "jenis");
+    let (page, per_page) = halaman(&a)?;
+    let tpk = tpk_arg(&a);
+    let (tgl_dari, tgl_ke) = rentang_arg(&a);
+    let bangun = |p: &mut Param| -> String {
+        let mut w = format!("pr.industri_nama = {}", p.ikat_str(INDUSTRI_NAMA));
+        if JENIS_PRODUKSI.contains(&jenis) {
+            w += &format!(" AND pr.jenis_produksi = {}", p.ikat_str(jenis));
+        }
+        if let Some(x) = &tpk {
+            w += &format!(" AND pr.kode_tpk = {}", p.ikat_str(x));
+        }
+        if let Some(d) = tgl_dari {
+            w += &format!(" AND pr.tanggal >= {}::date", p.ikat_str(&tgl_teks(d)));
+        }
+        if let Some(d) = tgl_ke {
+            w += &format!(" AND pr.tanggal <= {}::date", p.ikat_str(&tgl_teks(d)));
+        }
+        w
+    };
+    let mut p = Param::default();
+    let w = bangun(&mut p);
+    let total = baris1(&s, &p, &format!("SELECT COUNT(*) AS n FROM t_produksi pr WHERE {w}"))
+        .await?
+        .and_then(|r| r.get("n").and_then(Value::as_i64))
+        .unwrap_or(0);
+    let mut p = Param::default();
+    let w = bangun(&mut p);
+    let (lim, off) = (p.ikat_str(&per_page.to_string()), p.ikat_str(&((page - 1) * per_page).to_string()));
+    let rows = baris(
+        &s,
+        &p,
+        &format!(
+            "SELECT pr.id, pr.jenis_produksi, pr.tanggal, pr.keterangan, pr.created_by, pr.created_at,
+                    pr.saldo_awal, pr.kode_tpk,
+                    COALESCE(b.bahan,0)::float AS bahan_baku_m3, COALESCE(b.batang,0) AS batang,
+                    COALESCE(h.olahan,0)::float AS volume_olahan_m3, COALESCE(h.berat,0)::float AS berat_ton,
+                    COALESCE(h.hasil_count,0) AS hasil_count,
+                    CASE WHEN COALESCE(b.bahan,0) > 0 THEN ROUND(COALESCE(h.olahan,0)/b.bahan*100,2)
+                         ELSE NULL END::float AS rendemen
+             FROM t_produksi pr
+             LEFT JOIN (SELECT produksi_id, SUM(volume_m3) AS bahan, COUNT(*) AS batang
+                        FROM t_produksi_bahan GROUP BY produksi_id) b ON b.produksi_id = pr.id
+             LEFT JOIN (SELECT produksi_id, SUM(volume_olahan_m3) AS olahan, SUM(berat_ton) AS berat, COUNT(*) AS hasil_count
+                        FROM t_produksi_hasil GROUP BY produksi_id) h ON h.produksi_id = pr.id
+             WHERE {w} ORDER BY pr.tanggal DESC, pr.id DESC LIMIT {lim}::bigint OFFSET {off}::bigint"
+        ),
+    )
+    .await?;
+    jawab(StatusCode::OK, json!({ "data": rows, "pagination": paging(page, per_page, total) }))
 }
 
 async fn produksi_detail(u: AuthUser, State(s): State<AppState>, Path(pid): Path<i32>) -> Hasil {
