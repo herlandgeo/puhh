@@ -1334,18 +1334,22 @@ def sasaran_mutu_excel():
     today = datetime.date.today().strftime("%d-%m-%Y")
     label_tahun = f"Tahun {tahun}" if tahun else "Semua Tahun"
 
-    C_NAV  = PatternFill("solid", fgColor="1E3A5F")
-    C_NAV2 = PatternFill("solid", fgColor="2D6A9F")
-    C_TOT  = PatternFill("solid", fgColor="E0F2F1")
+    # Gaya seragam dengan "Daftar Kayu Sudah Klaim Pembayaran Penarikan":
+    # judul kolom biru, baris total kuning, garis hitam tipis, kop berlogo.
+    C_NAV  = PatternFill("solid", fgColor="8FAADC")
+    C_NAV2 = PatternFill("solid", fgColor="8FAADC")
+    C_TOT  = PatternFill("solid", fgColor="FFF2CC")
     C_GRP  = PatternFill("solid", fgColor="F0F7FF")
-    thin   = Border(left=Side(style="thin"), right=Side(style="thin"),
-                    top=Side(style="thin"),  bottom=Side(style="thin"))
+    _s     = Side(style="thin", color="000000")
+    thin   = Border(left=_s, right=_s, top=_s, bottom=_s)
     CTR = Alignment(horizontal="center", vertical="center", wrap_text=True)
     RGT = Alignment(horizontal="right",  vertical="center")
     LFT = Alignment(horizontal="left",   vertical="center")
-    FNT_HDR  = lambda bold=True: Font(bold=bold, size=9,  color="FFFFFF", name="DIN Light")
+    FNT_HDR  = lambda bold=True: Font(bold=bold, size=9,  color="000000", name="DIN Light")
     FNT_DATA = lambda bold=False: Font(bold=bold, size=9, name="DIN Light")
     FNT_TOT  = lambda: Font(bold=True, size=9, name="DIN Light")
+    _LOGO = __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.dirname(
+        __import__("os").path.abspath(__file__))), "assets", "logo_itci.png")
 
     def _pct_color(v):
         if v is None: return "888888"
@@ -1354,13 +1358,31 @@ def sasaran_mutu_excel():
         return "991B1B"
 
     def _nav_row(ws, rn, txt, fill, bold, size, h, height):
-        nc = ws.max_column or 1
+        """Kop bersih tanpa spanduk: baris 1 = logo + nama perusahaan, 2 = judul,
+        3-4 = keterangan kecil (warna `fill` diabaikan)."""
+        nc = max(len(ws.column_dimensions), ws.max_column or 1)   # lebar kolom sudah ditetapkan
         end = openpyxl.utils.get_column_letter(nc)
+        if rn == 1:
+            try:
+                from openpyxl.drawing.image import Image as _XLImage
+                im = _XLImage(_LOGO)
+                im.width = im.height = round(2.22 * 96 / 2.54)
+                im.anchor = "A1"
+                ws.add_image(im)
+            except Exception:
+                pass
+            ws.row_dimensions[1].height = 64
+            ws.merge_cells(f"B1:{openpyxl.utils.get_column_letter(min(nc, 4))}1")
+            c = ws.cell(row=1, column=2, value="PT ITCI KARTIKA UTAMA")
+            c.font = Font(bold=True, size=12, name="DIN Light")
+            c.alignment = Alignment(horizontal="left", vertical="center")
+            return
         ws.merge_cells(f"A{rn}:{end}{rn}")
         c = ws.cell(row=rn, column=1, value=txt)
-        c.fill = fill; c.alignment = Alignment(horizontal=h, vertical="center")
-        c.font = Font(bold=bold, size=size, color="FFFFFF", name="DIN Light")
-        ws.row_dimensions[rn].height = height
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.font = (Font(bold=True, size=10, name="DIN Light") if rn == 2
+                  else Font(size=8, color="666666", name="DIN Light"))
+        ws.row_dimensions[rn].height = 16 if rn == 2 else 13
 
     def _hdr_cell(ws, row, col, val, height=22):
         c = ws.cell(row=row, column=col, value=val)
@@ -1731,149 +1753,86 @@ def sasaran_mutu_excel():
         [(r["kode_blok"], r["id_petak"]) for r in lhp_monthly]
     ))
 
+    # Sheet 6 memakai bentuk "panjang" (satu baris per petak per bulan) supaya tetap
+    # terbaca saat dicetak/dipratinjau; matriks bulan ke samping bisa 60+ kolom.
     ws6 = wb.create_sheet("6. Pengukuran vs LHP Bulanan")
     ws6.sheet_view.showGridLines = False
-
-    N_FIXED = 2; N_SUB = 6
-    SUB_HDRS = ["Ukur Btg", "Ukur Vol", "LHP Btg", "LHP Vol", "% Btg", "% Vol"]
-    total_cols6 = N_FIXED + len(active_months) * N_SUB + N_SUB
-
-    ws6.column_dimensions[openpyxl.utils.get_column_letter(1)].width = 30
-    ws6.column_dimensions[openpyxl.utils.get_column_letter(2)].width = 10
-    for i in range(len(active_months)):
-        for j in range(N_SUB):
-            ws6.column_dimensions[openpyxl.utils.get_column_letter(N_FIXED + i*N_SUB + j + 1)].width = 10
-    for j in range(N_SUB):
-        ws6.column_dimensions[openpyxl.utils.get_column_letter(N_FIXED + len(active_months)*N_SUB + j + 1)].width = 11
-
+    cols6   = ["Blok RKT", "Petak", "Bulan", "Batang Pengukuran", "Vol Pengukuran (m³)",
+               "Batang LHP", "Vol LHP (m³)", "% Batang", "% Volume"]
+    widths6 = [30, 10, 10, 16, 18, 12, 14, 10, 10]
+    for ci, w in enumerate(widths6, 1):
+        ws6.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
     _nav_row(ws6, 1, "PT. ITCI KARTIKA UTAMA", C_NAV, True, 12, "center", 22)
     _nav_row(ws6, 2, "SASARAN MUTU - PENGUKURAN vs LHP BULANAN (Per Petak)", C_NAV, True, 11, "center", 18)
     _nav_row(ws6, 3, label_tahun, C_NAV2, False, 9, "left", 13)
     _nav_row(ws6, 4, f"Cetak: {today}", C_NAV2, False, 9, "right", 13)
-    ws6.row_dimensions[5].height = 18
-    ws6.row_dimensions[6].height = 22
+    for ci, h in enumerate(cols6, 1):
+        _hdr_cell(ws6, 5, ci, h)
+    ws6.freeze_panes = "A6"
 
-    # Row 5 fixed headers (span rows 5-6)
-    for col, lbl in [(1,"Blok RKT"), (2,"Petak")]:
-        cl = openpyxl.utils.get_column_letter(col)
-        ws6.merge_cells(f"{cl}5:{cl}6")
-        c = ws6.cell(row=5, column=col, value=lbl)
-        c.fill = C_NAV; c.font = FNT_HDR(); c.alignment = CTR; c.border = thin
+    def _pct_cell(c, val):
+        c.number_format = '#,##0.00"%"'
+        c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
 
-    # Row 5 month merged headers + row 6 sub-headers
-    for i, m in enumerate(active_months):
-        base = N_FIXED + i * N_SUB + 1
-        cl_s = openpyxl.utils.get_column_letter(base)
-        cl_e = openpyxl.utils.get_column_letter(base + N_SUB - 1)
-        ws6.merge_cells(f"{cl_s}5:{cl_e}5")
-        c = ws6.cell(row=5, column=base, value=BULAN_ID[m])
-        c.fill = C_NAV; c.font = FNT_HDR(); c.alignment = CTR; c.border = thin
-        for j, sh in enumerate(SUB_HDRS):
-            c2 = ws6.cell(row=6, column=base+j, value=sh)
-            c2.fill = C_NAV2; c2.font = FNT_HDR(); c2.alignment = CTR; c2.border = thin
-
-    # Row 5 TOTAL merged + row 6 sub-headers
-    base_tot6 = N_FIXED + len(active_months) * N_SUB + 1
-    cl_s = openpyxl.utils.get_column_letter(base_tot6)
-    cl_e = openpyxl.utils.get_column_letter(base_tot6 + N_SUB - 1)
-    ws6.merge_cells(f"{cl_s}5:{cl_e}5")
-    ct = ws6.cell(row=5, column=base_tot6, value="TOTAL")
-    ct.fill = C_TOT; ct.font = Font(bold=True, size=9, color="1E3A5F", name="DIN Light")
-    ct.alignment = CTR; ct.border = thin
-    for j, sh in enumerate(SUB_HDRS):
-        c2 = ws6.cell(row=6, column=base_tot6+j, value=sh)
-        c2.fill = C_TOT; c2.font = Font(bold=True, size=9, color="1E3A5F", name="DIN Light")
-        c2.alignment = CTR; c2.border = thin
-
-    ws6.freeze_panes = "C7"
-    rn6 = 7
+    rn6 = 6
+    sub_rows = []                    # baris subtotal petak (untuk TOTAL)
     gt6 = dict(u_btg=0, u_vol=0.0, h_btg=0, h_vol=0.0)
-
     for blok, petak in all_keys6:
-        blok_v = blok or ""  # blok ditulis utuh sesuai Master Blok RKT
+        blok_v = blok or ""
+        awal = rn6
+        s_ub = s_uv = s_hb = s_hv = 0
+        for m in active_months:
+            uk = ukur_m_idx.get((blok, petak, m))
+            lh = lhp_m_idx.get((blok, petak, m))
+            if not uk and not lh:
+                continue
+            u_btg = int((uk or {}).get("ukur_batang") or 0)
+            u_vol = round(float((uk or {}).get("ukur_vol") or 0), 2)
+            h_btg = int((lh or {}).get("lhp_batang") or 0)
+            h_vol = round(float((lh or {}).get("lhp_vol") or 0), 2)
+            pb = round(h_btg / u_btg * 100, 2) if u_btg else None
+            pv = round(h_vol / u_vol * 100, 2) if u_vol else None
+            ws6.row_dimensions[rn6].height = 14
+            for ci, val in enumerate([blok_v, petak, BULAN_ID[m], u_btg, u_vol, h_btg, h_vol, pb, pv], 1):
+                c = ws6.cell(row=rn6, column=ci, value=val)
+                c.border = thin; c.font = FNT_DATA()
+                c.alignment = LFT if ci == 1 else (CTR if ci in (2, 3) else RGT)
+                if ci in (5, 7): c.number_format = '#,##0.00'
+                if ci in (8, 9): _pct_cell(c, val)
+            s_ub += u_btg; s_uv += u_vol; s_hb += h_btg; s_hv += h_vol
+            rn6 += 1
+        if rn6 == awal:
+            continue
         ws6.row_dimensions[rn6].height = 14
-        for col, val, aln in [(1, blok_v, LFT), (2, petak, CTR)]:
-            c = ws6.cell(row=rn6, column=col, value=val)
-            c.border = thin; c.font = FNT_DATA(); c.alignment = aln
-
-        row_u_btg = 0; row_u_vol = 0.0; row_h_btg = 0; row_h_vol = 0.0
-        for i, m in enumerate(active_months):
-            base = N_FIXED + i * N_SUB + 1
-            uk = ukur_m_idx.get((blok, petak, m), {})
-            lh = lhp_m_idx.get((blok, petak, m), {})
-            u_btg = int(uk.get("ukur_batang") or 0)
-            u_vol = float(uk.get("ukur_vol") or 0)
-            h_btg = int(lh.get("lhp_batang") or 0)
-            h_vol = float(lh.get("lhp_vol") or 0)
-            pct_btg = round(h_btg / u_btg * 100, 2) if u_btg else None
-            pct_vol = round(h_vol / u_vol * 100, 2) if u_vol else None
-            for j, val in enumerate([u_btg or None, round(u_vol,2) if u_vol else None,
-                                      h_btg or None, round(h_vol,2) if h_vol else None,
-                                      pct_btg, pct_vol]):
-                c = ws6.cell(row=rn6, column=base+j, value=val)
-                c.border = thin; c.font = FNT_DATA(); c.alignment = RGT
-                if j in (1, 3): c.number_format = '#,##0.00'
-                if j in (4, 5) and val is not None:
-                    c.number_format = '#,##0.00"%"'
-                    c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
-            row_u_btg += u_btg; row_u_vol += u_vol
-            row_h_btg += h_btg; row_h_vol += h_vol
-
-        rt_pct_btg = round(row_h_btg / row_u_btg * 100, 2) if row_u_btg else None
-        rt_pct_vol = round(row_h_vol / row_u_vol * 100, 2) if row_u_vol else None
-        for j, val in enumerate([row_u_btg or None, round(row_u_vol,2) if row_u_vol else None,
-                                  row_h_btg or None, round(row_h_vol,2) if row_h_vol else None,
-                                  rt_pct_btg, rt_pct_vol]):
-            c = ws6.cell(row=rn6, column=base_tot6+j, value=val)
-            c.fill = PatternFill("solid", fgColor="F0F7FF")
-            c.border = thin; c.font = Font(bold=True, size=9, name="DIN Light"); c.alignment = RGT
-            if j in (1, 3): c.number_format = '#,##0.00'
-            if j in (4, 5) and val is not None:
-                c.number_format = '#,##0.00"%"'
-                c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
-
-        gt6["u_btg"] += row_u_btg; gt6["u_vol"] += row_u_vol
-        gt6["h_btg"] += row_h_btg; gt6["h_vol"] += row_h_vol
+        vals = [blok_v, petak, "Jumlah", f"=SUM(D{awal}:D{rn6-1})", f"=SUM(E{awal}:E{rn6-1})",
+                f"=SUM(F{awal}:F{rn6-1})", f"=SUM(G{awal}:G{rn6-1})",
+                round(s_hb / s_ub * 100, 2) if s_ub else None,
+                round(s_hv / s_uv * 100, 2) if s_uv else None]
+        for ci, val in enumerate(vals, 1):
+            c = ws6.cell(row=rn6, column=ci, value=val)
+            c.fill = C_TOT; c.border = thin; c.font = FNT_TOT()
+            c.alignment = LFT if ci == 1 else (CTR if ci in (2, 3) else RGT)
+            if ci in (5, 7): c.number_format = '#,##0.00'
+            if ci in (8, 9): _pct_cell(c, val)
+        sub_rows.append(rn6)
+        gt6["u_btg"] += s_ub; gt6["u_vol"] += s_uv; gt6["h_btg"] += s_hb; gt6["h_vol"] += s_hv
         rn6 += 1
 
-    # Grand total row
     ws6.row_dimensions[rn6].height = 16
-    for col in range(1, total_cols6 + 1):
-        ws6.cell(row=rn6, column=col).fill = C_TOT
-        ws6.cell(row=rn6, column=col).border = thin
-    ws6.cell(row=rn6, column=1, value="TOTAL").font = Font(bold=True, size=9, name="DIN Light")
-    ws6.cell(row=rn6, column=1).alignment = CTR
+    def _jml(col):
+        return ("=" + "+".join(f"{col}{x}" for x in sub_rows)) if sub_rows else 0
+    gpb = round(gt6["h_btg"] / gt6["u_btg"] * 100, 2) if gt6["u_btg"] else None
+    gpv = round(gt6["h_vol"] / gt6["u_vol"] * 100, 2) if gt6["u_vol"] else None
+    for ci, val in enumerate(["TOTAL", "", "", _jml("D"), _jml("E"), _jml("F"), _jml("G"), gpb, gpv], 1):
+        c = ws6.cell(row=rn6, column=ci, value=val)
+        c.fill = C_TOT; c.border = thin; c.font = FNT_TOT()
+        c.alignment = LFT if ci == 1 else RGT
+        if ci in (5, 7): c.number_format = '#,##0.00'
+        if ci in (8, 9): _pct_cell(c, val)
 
-    for i, m in enumerate(active_months):
-        base = N_FIXED + i * N_SUB + 1
-        m_u_btg = sum(int((ukur_m_idx.get((b,p,m)) or {}).get("ukur_batang") or 0) for b,p in all_keys6)
-        m_u_vol = sum(float((ukur_m_idx.get((b,p,m)) or {}).get("ukur_vol") or 0) for b,p in all_keys6)
-        m_h_btg = sum(int((lhp_m_idx.get((b,p,m)) or {}).get("lhp_batang") or 0) for b,p in all_keys6)
-        m_h_vol = sum(float((lhp_m_idx.get((b,p,m)) or {}).get("lhp_vol") or 0) for b,p in all_keys6)
-        m_pct_btg = round(m_h_btg / m_u_btg * 100, 2) if m_u_btg else None
-        m_pct_vol = round(m_h_vol / m_u_vol * 100, 2) if m_u_vol else None
-        for j, val in enumerate([m_u_btg or None, round(m_u_vol,2) if m_u_vol else None,
-                                  m_h_btg or None, round(m_h_vol,2) if m_h_vol else None,
-                                  m_pct_btg, m_pct_vol]):
-            c = ws6.cell(row=rn6, column=base+j, value=val)
-            c.fill = C_TOT; c.border = thin; c.font = FNT_TOT(); c.alignment = RGT
-            if j in (1, 3): c.number_format = '#,##0.00'
-            if j in (4, 5) and val is not None:
-                c.number_format = '#,##0.00"%"'
-                c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
-
-    gt_pct_btg = round(gt6["h_btg"] / gt6["u_btg"] * 100, 2) if gt6["u_btg"] else None
-    gt_pct_vol = round(gt6["h_vol"] / gt6["u_vol"] * 100, 2) if gt6["u_vol"] else None
-    for j, val in enumerate([gt6["u_btg"] or None, round(gt6["u_vol"],2) if gt6["u_vol"] else None,
-                              gt6["h_btg"] or None, round(gt6["h_vol"],2) if gt6["h_vol"] else None,
-                              gt_pct_btg, gt_pct_vol]):
-        c = ws6.cell(row=rn6, column=base_tot6+j, value=val)
-        c.fill = C_TOT; c.border = thin; c.font = FNT_TOT(); c.alignment = RGT
-        if j in (1, 3): c.number_format = '#,##0.00'
-        if j in (4, 5) and val is not None:
-            c.number_format = '#,##0.00"%"'
-            c.font = Font(bold=True, size=9, color=_pct_color(val), name="DIN Light")
-
+    from services.excel_print import cetak_penuh
+    for _ws in wb.worksheets:
+        cetak_penuh(_ws)
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)
     fname = f"PUHH_Sasaran_Mutu_{tahun or 'Semua'}_{datetime.date.today().strftime('%Y%m%d')}.xlsx"

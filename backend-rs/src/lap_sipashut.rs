@@ -142,7 +142,7 @@ struct Kat {
     rows: Rows,
 }
 
-struct Data {
+pub struct Data {
     tahun: i64,
     bulan_akhir: usize,
     bulan: Vec<(usize, Vec<Kat>)>,
@@ -399,19 +399,21 @@ fn huruf(c: u16) -> String {
 
 const FMT_BTG: &str = "#,##0;-#,##0;\"-\"";
 const FMT_VOL: &str = "#,##0.00;-#,##0.00;\"-\"";
-const COL_KEY: u16 = 23; // X
+const KOLOM_AKHIR: u16 = 21; // V
+const HEAD: u32 = 0x8FAADC;
+const TOTAL: u32 = 0xFFF2CC;
 // kolom rollup (0-based) → kolom sumber
 const ROLLUP: [(u16, &[u16]); 6] = [
+    (16, &[8, 10, 12, 14]),
     (17, &[9, 11, 13, 15]),
-    (18, &[10, 12, 14, 16]),
+    (18, &[6, 8, 10, 12, 14]),
     (19, &[7, 9, 11, 13, 15]),
-    (20, &[8, 10, 12, 14, 16]),
+    (20, &[4, 6, 8, 10, 12, 14]),
     (21, &[5, 7, 9, 11, 13, 15]),
-    (22, &[6, 8, 10, 12, 14, 16]),
 ];
 
 fn kolom_batang(c: u16) -> bool {
-    matches!(c, 5 | 7 | 9 | 11 | 13 | 15 | 17 | 19 | 21)
+    matches!(c, 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20)
 }
 
 fn jenis_label(k: &str) -> &str {
@@ -427,6 +429,15 @@ fn jenis_label(k: &str) -> &str {
 fn f8(tebal: bool, ukuran: f64) -> F {
     let g = F::new("DIN Light", ukuran);
     if tebal { g.tebal() } else { g }
+}
+
+/// Gaya sel dasar: font 9, garis tipis, latar hanya bila `fill` ada.
+fn dasar(tebal: bool, fill: Option<u32>) -> F {
+    let g = f8(tebal, 9.0).garis();
+    match fill {
+        Some(w) => g.latar(w),
+        None => g,
+    }
 }
 
 struct Lembar<'a> {
@@ -445,53 +456,46 @@ impl Lembar<'_> {
     }
 }
 
-fn rollup(l: &mut Lembar, r: u32, fill: u32, tebal: bool) -> Result<(), XlsxError> {
+fn rollup(l: &mut Lembar, r: u32, fill: Option<u32>, tebal: bool) -> Result<(), XlsxError> {
     for (col, srcs) in ROLLUP {
         let rumus = format!("={}", srcs.iter().map(|c| format!("{}{}", huruf(*c), r + 1)).collect::<Vec<_>>().join("+"));
-        let g = f8(tebal, 8.0).latar(fill).garis().rata(FormatAlign::Right).angka(if kolom_batang(col) { FMT_BTG } else { FMT_VOL });
+        let g = dasar(tebal, fill).rata(FormatAlign::Right).angka(if kolom_batang(col) { FMT_BTG } else { FMT_VOL });
         l.t(r, col, V::R(&rumus), &g)?;
     }
     Ok(())
 }
 
 fn tulis_header(l: &mut Lembar, subtitle: &str, tgl_cetak: &str) -> Result<(), XlsxError> {
-    for (r, h) in [(0u32, 18.0), (1, 15.0), (2, 15.0), (3, 12.0)] {
+    crate::laporan_xlsx::pasang_logo(l.ws)?;
+    for (r, h) in [(0u32, 64.0), (1, 16.0), (2, 14.0)] {
         l.ws.set_row_height(r, h)?;
     }
-    l.g(0, 0, 0, 22, V::T("LAPORAN SIPASHUT - PRODUKSI & PENJUALAN KAYU BULAT"), &f8(true, 12.0).warna(0xFFFFFF).latar(0x1F3864).rata(FormatAlign::Center))?;
-    l.g(1, 0, 1, 22, V::T(&format!("PT. ITCI KARTIKA UTAMA  |  {subtitle}")), &f8(true, 10.0).warna(0xFFFFFF).latar(0x2F5496).rata(FormatAlign::Center))?;
+    l.g(0, 1, 0, 4, V::T("PT ITCI KARTIKA UTAMA"), &f8(true, 12.0).rata(FormatAlign::Left))?;
+    l.g(1, 0, 1, KOLOM_AKHIR, V::T("LAPORAN SIPASHUT - PRODUKSI & PENJUALAN KAYU BULAT"), &f8(true, 10.0).rata(FormatAlign::Center).bungkus())?;
     l.g(
-        2, 0, 2, 22,
-        V::T(&format!("Dicetak: {tgl_cetak}  ·  seluruh angka Total/Grand Total memakai rumus Excel")),
-        &f8(false, 8.0).warna(0x666666).rata(FormatAlign::Right),
+        2, 0, 2, KOLOM_AKHIR,
+        V::T(&format!("Dicetak: {tgl_cetak}  |  {subtitle}")),
+        &f8(false, 8.0).warna(0x666666).rata(FormatAlign::Center).bungkus(),
     )?;
-    l.g(3, 0, 3, 22, V::K, &F::new("Calibri", 11.0))?;
 
     let (r1, r2) = (4u32, 5u32);
     l.ws.set_row_height(r1, 30)?;
     l.ws.set_row_height(r2, 30)?;
-    let hdr = |fill: u32| f8(true, 8.0).latar(fill).garis().rata(FormatAlign::Center).bungkus();
-    let terang = 0xD6DCE4;
+    let hdr = || f8(true, 9.0).latar(HEAD).garis().rata(FormatAlign::Center).bungkus();
     for (col, label) in [(0u16, "No."), (1, "Bulan"), (2, "Uraian"), (3, "Jenis Kayu")] {
-        l.g(r1, col, r2, col, V::T(label), &hdr(terang))?;
+        l.g(r1, col, r2, col, V::T(label), &hdr())?;
     }
-    l.g(r1, 4, r2, 4, V::T("KBK-N\nVol Stapel\n(m³)"), &hdr(terang))?;
     for (i, label) in ["KBK (≤19 cm)", "KBS (20-29 cm)", "KB30 (30-39 cm)", "KB40 (40-49 cm)", "KB50 (50-59 cm)", "KB60 (≥60 cm)"].iter().enumerate() {
-        let cb = 5 + (i as u16) * 2;
-        l.g(r1, cb, r1, cb + 1, V::T(label), &hdr(terang))?;
-        l.t(r2, cb, V::T("Batang"), &hdr(terang))?;
-        l.t(r2, cb + 1, V::T("Vol (m³)"), &hdr(terang))?;
+        let cb = 4 + (i as u16) * 2;
+        l.g(r1, cb, r1, cb + 1, V::T(label), &hdr())?;
+        l.t(r2, cb, V::T("Batang"), &hdr())?;
+        l.t(r2, cb + 1, V::T("Vol (m³)"), &hdr())?;
     }
-    for (c, judul, fill) in [
-        (17u16, "Total (KB30-KB60)\n[rumus]", 0xFFE699),
-        (19, "Grand Total (KBS-KB60)\n[rumus]", 0xBDD7EE),
-        (21, "TOTAL SEMUA KELAS (KBK-KB60)\n[rumus]", 0xC6E0B4),
-    ] {
-        l.g(r1, c, r1, c + 1, V::T(judul), &hdr(fill))?;
-        l.t(r2, c, V::T("Batang"), &hdr(fill))?;
-        l.t(r2, c + 1, V::T("Vol (m³)"), &hdr(fill))?;
+    for (c, judul) in [(16u16, "Total (KB30-KB60)"), (18, "Grand Total (KBS-KB60)"), (20, "Total Semua Kelas (KBK-KB60)")] {
+        l.g(r1, c, r1, c + 1, V::T(judul), &hdr())?;
+        l.t(r2, c, V::T("Batang"), &hdr())?;
+        l.t(r2, c + 1, V::T("Vol (m³)"), &hdr())?;
     }
-    l.t(r2, COL_KEY, V::T("_key"), &f8(false, 7.0).warna(0x999999))?;
     Ok(())
 }
 
@@ -507,31 +511,26 @@ fn tulis_data(
     mut jumlah_by_tipe: Option<&mut Vec<(&'static str, Vec<u32>)>>,
 ) -> Result<u32, XlsxError> {
     let mut cur = mulai;
-    let fill = if is_total { 0xFFF2CC } else { 0xFFFFFF };
+    let fill = if is_total { Some(TOTAL) } else { None };
     let bulan_awal = cur;
     for kat in kats {
-        let kat_awal = cur;
         let blok = [("jumlah", &kat.rows.jumlah), ("Meranti", &kat.rows.jenis[0]), ("RC", &kat.rows.jenis[1]), ("KI", &kat.rows.jenis[2])];
         for (ji, (jk, ext)) in blok.iter().enumerate() {
             let is_jml = ji == 0;
             let r = cur;
             if is_jml {
                 *no += 1;
-                l.t(r, 0, V::N(*no as f64), &f8(false, 8.0).latar(fill).garis().rata(FormatAlign::Center).bungkus())?;
+                l.t(r, 0, V::N(*no as f64), &dasar(false, fill).rata(FormatAlign::Center).bungkus())?;
             } else {
-                l.t(r, 0, V::K, &f8(false, 8.0).latar(fill).garis().rata(FormatAlign::Center).bungkus())?;
+                l.t(r, 0, V::K, &dasar(false, fill).rata(FormatAlign::Center).bungkus())?;
             }
-            l.t(r, 1, V::K, &f8(false, 8.0).latar(fill).garis().rata(FormatAlign::Center).bungkus())?;
-            let gc = f8(is_jml, 8.0).latar(fill).garis().rata(FormatAlign::Left).bungkus();
-            if is_jml {
-                l.t(r, 2, V::T(&kat.label), &gc)?;
-            } else {
-                l.t(r, 2, V::K, &gc)?;
-            }
-            l.t(r, 3, V::T(jenis_label(jk)), &f8(is_jml, 8.0).latar(fill).garis().rata(FormatAlign::Left))?;
-            l.t(r, 4, V::N(0.0), &f8(false, 8.0).latar(fill).garis().rata(FormatAlign::Right).angka(FMT_VOL))?;
-            for col in 5u16..=16 {
-                let g = f8(is_jml, 8.0).latar(fill).garis().rata(FormatAlign::Right).angka(if kolom_batang(col) { FMT_BTG } else { FMT_VOL });
+            l.t(r, 1, V::K, &dasar(false, fill).rata(FormatAlign::Center).bungkus())?;
+            // label di SEMUA baris (kunci SUMIFS); di baris jenis disembunyikan lewat format ";;;"
+            let gc = dasar(is_jml, fill).rata(FormatAlign::Left).bungkus();
+            l.t(r, 2, V::T(&kat.label), &if is_jml { gc } else { gc.angka(";;;") })?;
+            l.t(r, 3, V::T(jenis_label(jk)), &dasar(is_jml, fill).rata(FormatAlign::Left))?;
+            for col in 4u16..=15 {
+                let g = dasar(is_jml, fill).rata(FormatAlign::Right).angka(if kolom_batang(col) { FMT_BTG } else { FMT_VOL });
                 let h = huruf(col);
                 if is_jml {
                     l.t(r, col, V::R(&format!("=SUM({h}{}:{h}{})", r + 2, r + 4)), &g)?;
@@ -539,12 +538,12 @@ fn tulis_data(
                     let (ms, me) = sumifs.unwrap();
                     l.t(
                         r, col,
-                        V::R(&format!("=SUMIFS({h}${}:{h}${},$X${}:$X${},$X{})", ms + 1, me + 1, ms + 1, me + 1, r + 1)),
+                        V::R(&format!("=SUMIFS({h}${}:{h}${},$C${}:$C${},$C{},$D${}:$D${},$D{})", ms + 1, me + 1, ms + 1, me + 1, r + 1, ms + 1, me + 1, r + 1)),
                         &g,
                     )?;
                 } else {
-                    let k = ((col - 5) / 2) as usize;
-                    if col % 2 == 1 {
+                    let k = ((col - 4) / 2) as usize;
+                    if col % 2 == 0 {
                         l.t(r, col, V::N(ext.d[k].0 as f64), &g)?;
                     } else {
                         l.t(r, col, V::N(round_py(ext.d[k].1, 2)), &g)?;
@@ -552,7 +551,6 @@ fn tulis_data(
                 }
             }
             rollup(l, r, fill, is_jml)?;
-            l.t(r, COL_KEY, V::T(&format!("{}||{}", kat.label, jenis_label(jk))), &f8(false, 7.0).warna(0x999999))?;
             if is_jml {
                 if let Some(m) = jumlah_by_tipe.as_deref_mut() {
                     match m.iter_mut().find(|(t, _)| *t == kat.tipe) {
@@ -563,27 +561,23 @@ fn tulis_data(
             }
             cur += 1;
         }
-        // gabung kolom C (uraian) 4 baris
-        if kat_awal < cur - 1 {
-            l.g(kat_awal, 2, cur - 1, 2, V::T(&kat.label), &f8(true, 8.0).latar(fill).garis().rata(FormatAlign::Left).bungkus())?;
-        }
     }
     if let Some(lbl) = bulan_label {
         if bulan_awal < cur - 1 {
-            l.g(bulan_awal, 1, cur - 1, 1, V::T(lbl), &f8(true, 9.0).latar(fill).garis().rata(FormatAlign::Center).bungkus())?;
+            l.g(bulan_awal, 1, cur - 1, 1, V::T(lbl), &dasar(true, fill).rata(FormatAlign::Center).bungkus())?;
         }
     }
     Ok(cur)
 }
 
 fn tulis_ringkasan(l: &mut Lembar, mut cur: u32, grand: &[(&'static str, String, Rows)], jumlah_by_tipe: &[(&'static str, Vec<u32>)]) -> Result<u32, XlsxError> {
-    let fill = 0xE2EFDA;
+    let fill = Some(TOTAL);
     l.ws.set_row_height(cur, 6)?;
     cur += 1;
     l.g(
-        cur, 0, cur, 22,
+        cur, 0, cur, KOLOM_AKHIR,
         V::T("RINGKASAN TOTAL — SEMUA BLOK DIGABUNG (SUBTOTAL)"),
-        &f8(true, 10.0).warna(0xFFFFFF).latar(0x375623).garis().rata(FormatAlign::Center).bungkus(),
+        &f8(true, 10.0).latar(HEAD).garis().rata(FormatAlign::Center).bungkus(),
     )?;
     l.ws.set_row_height(cur, 16)?;
     cur += 1;
@@ -596,14 +590,13 @@ fn tulis_ringkasan(l: &mut Lembar, mut cur: u32, grand: &[(&'static str, String,
         };
         let rows: Vec<u32> = jumlah_by_tipe.iter().find(|(t, _)| t == tipe).map(|x| x.1.clone()).unwrap_or_default();
         let r = cur;
-        let tengah = f8(false, 8.0).latar(fill).garis().rata(FormatAlign::Center).bungkus();
+        let tengah = dasar(false, fill).rata(FormatAlign::Center).bungkus();
         l.t(r, 0, V::K, &tengah)?;
         l.t(r, 1, V::K, &tengah)?;
-        l.t(r, 2, V::T(judul), &f8(true, 8.0).latar(fill).garis().rata(FormatAlign::Left).bungkus())?;
-        l.t(r, 3, V::T("Jumlah (semua jenis)"), &f8(true, 8.0).latar(fill).garis().rata(FormatAlign::Left))?;
-        l.t(r, 4, V::N(0.0), &f8(false, 8.0).latar(fill).garis().rata(FormatAlign::Right).angka(FMT_VOL))?;
-        for col in 5u16..=16 {
-            let g = f8(true, 8.0).latar(fill).garis().rata(FormatAlign::Right).angka(if kolom_batang(col) { FMT_BTG } else { FMT_VOL });
+        l.t(r, 2, V::T(judul), &dasar(true, fill).rata(FormatAlign::Left).bungkus())?;
+        l.t(r, 3, V::T("Jumlah (semua jenis)"), &dasar(true, fill).rata(FormatAlign::Left))?;
+        for col in 4u16..=15 {
+            let g = dasar(true, fill).rata(FormatAlign::Right).angka(if kolom_batang(col) { FMT_BTG } else { FMT_VOL });
             if rows.is_empty() {
                 l.t(r, col, V::N(0.0), &g)?;
             } else {
@@ -616,7 +609,7 @@ fn tulis_ringkasan(l: &mut Lembar, mut cur: u32, grand: &[(&'static str, String,
         cur += 1;
     }
     l.g(
-        cur, 0, cur, 22,
+        cur, 0, cur, KOLOM_AKHIR,
         V::T("Catatan: Grand Total (KBS-KB60) TIDAK memuat KBK 10-19 cm. Kolom TOTAL SEMUA KELAS (KBK-KB60) = total keseluruhan termasuk KBK. Semua sel total memakai rumus (SUM / SUMIFS / SUBTOTAL) sehingga ikut berubah bila data disunting."),
         &f8(false, 8.0).warna(0x666666).rata(FormatAlign::Left).bungkus(),
     )?;
@@ -636,17 +629,15 @@ async fn sipashut_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
     ws.set_name(format!("SIPASHUT {tahun}")).map_err(e)?;
     ws.set_screen_gridlines(false);
     margin_bawaan(ws);
-    for (c, w) in [(0u16, 5.0), (1, 12.0), (2, 32.0), (3, 18.0), (4, 10.0)] {
+    for (c, w) in [(0u16, 5.0), (1, 11.0), (2, 28.0), (3, 15.0)] {
         ws.set_column_width(c, w).map_err(e)?;
     }
-    for c in 5u16..=16 {
-        ws.set_column_width(c, 9.0).map_err(e)?;
+    for c in 4u16..=15 {
+        ws.set_column_width(c, 8.5).map_err(e)?;
     }
-    for c in 17u16..=22 {
-        ws.set_column_width(c, 11.0).map_err(e)?;
+    for c in 16u16..=21 {
+        ws.set_column_width(c, 9.5).map_err(e)?;
     }
-    ws.set_column_width(COL_KEY, 2.0).map_err(e)?;
-    ws.set_column_hidden(COL_KEY).map_err(e)?;
 
     let mut l = Lembar { ws, ultimo: 0 };
     let tgl = hari_ini().format("%d %B %Y").to_string();
@@ -663,9 +654,9 @@ async fn sipashut_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
     l.ws.set_row_height(cur, 6).map_err(e)?;
     cur += 1;
     l.g(
-        cur, 0, cur, 22,
+        cur, 0, cur, KOLOM_AKHIR,
         V::T(&format!("{}  —  rincian per blok (rumus SUMIFS)", d.total_label)),
-        &f8(true, 10.0).warna(0xFFFFFF).latar(0x1F3864).garis().rata(FormatAlign::Center).bungkus(),
+        &f8(true, 10.0).latar(HEAD).garis().rata(FormatAlign::Center).bungkus(),
     )
     .map_err(e)?;
     l.ws.set_row_height(cur, 16).map_err(e)?;
@@ -684,10 +675,10 @@ async fn sipashut_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
     let ultimo = l.ultimo;
     l.ws.set_freeze_panes(6, 4).map_err(e)?;
     l.ws.set_landscape();
-    l.ws.set_paper_size(9);
+    l.ws.set_paper_size(8);
     l.ws.set_print_fit_to_pages(1, 0);
     l.ws.set_margins(0.3, 0.3, 0.4, 0.4, 0.3, 0.3);
-    l.ws.set_print_area(0, 0, ultimo, COL_KEY).map_err(e)?;
+    l.ws.set_print_area(0, 0, ultimo, KOLOM_AKHIR).map_err(e)?;
     l.ws.set_repeat_rows(0, 5).map_err(e)?;
 
     let suf = match bulan.filter(|b| *b != 0) {

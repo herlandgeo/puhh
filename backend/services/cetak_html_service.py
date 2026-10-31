@@ -539,6 +539,20 @@ def _hitung_rumus(ws, rumus: str, memo: dict, dalam=0):
         Total LMKB yang menjumlahkan tiap baris berlabel "Total".
         """
         arg = isi.split(",")
+        if nama == "SUMIFS" and len(arg) >= 5 and len(arg) % 2 == 1:
+            # beberapa syarat sekaligus: SUMIFS(jumlah, rentang1, syarat1, rentang2, syarat2, ...)
+            sel_jumlah = daftar_sel(arg[0])
+            pasangan = []
+            for k in range(1, len(arg), 2):
+                sel_s = daftar_sel(arg[k])
+                if len(sel_s) != len(sel_jumlah):
+                    return None
+                pasangan.append((sel_s, teks_sel(arg[k + 1])))
+            total = 0.0
+            for i in range(len(sel_jumlah)):
+                if all(teks_sel(sel_s[i]) == cari for sel_s, cari in pasangan):
+                    total += nilai_sel(sel_jumlah[i])
+            return total
         if nama == "SUMIFS" and len(arg) >= 3:
             r_jumlah, r_syarat, syarat = arg[0], arg[1], arg[2]
         elif nama in ("SUMIF", "COUNTIF") and len(arg) >= 2:
@@ -562,6 +576,8 @@ def _hitung_rumus(ws, rumus: str, memo: dict, dalam=0):
         return None
 
     # 1) SUM(...) dan ROUND(...) dihitung lebih dulu, dari yang terdalam
+    # SUBTOTAL(9, ...) = jumlah biasa (kode fungsi 9 dibuang)
+    f = re.sub(r"SUBTOTAL\((?:9|109),", "SUM(", f, flags=re.I)
     pola_fungsi = re.compile(r"(SUMIFS|SUMIF|COUNTIF|SUM|ROUND)\(([^()]*)\)", re.I)
     batas = 0
     while True:
@@ -608,6 +624,8 @@ def _nilai_sel(cell, ws=None, memo=None):
         if v is None:
             return ""
     if isinstance(v, str):
+        if (cell.number_format or "") == ";;;":      # format "sembunyikan isi sel"
+            return ""
         return v
     if isinstance(v, bool):
         return "YA" if v else "TIDAK"

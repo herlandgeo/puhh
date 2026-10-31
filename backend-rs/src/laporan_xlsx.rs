@@ -44,7 +44,7 @@ const KOLOM: [(&str, f64); 7] = [
 const LOGO_LEBAR: u32 = 84;
 const LOGO_TINGGI: u32 = 84;
 
-fn logo_path() -> PathBuf {
+pub(crate) fn logo_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/assets/logo_itci.png")
 }
 
@@ -160,7 +160,7 @@ pub fn nama_sheet(blok: &str, petak: &str, dipakai: &mut HashSet<String>) -> Str
 
 /// Logo di sel A1, tampil tepat LOGO_LEBAR x LOGO_TINGGI piksel (2,22 cm pada 96 dpi).
 /// rust_xlsxwriter menskalakan ukuran logis dengan DPI gambar (96/dpi): dikompensasi.
-fn pasang_logo(ws: &mut Worksheet) -> Result<(), XlsxError> {
+pub(crate) fn pasang_logo(ws: &mut Worksheet) -> Result<(), XlsxError> {
     let logo = logo_path();
     if !logo.exists() {
         return Ok(()); // seperti Flask: logo hilang tidak menggagalkan laporan
