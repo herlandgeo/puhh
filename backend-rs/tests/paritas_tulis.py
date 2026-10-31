@@ -695,6 +695,236 @@ def skenario_harian(x):
     ]
 
 
+def _industri_data():
+    """Batang bebas (belum dipakai produksi, belum dipindah) + SKSHHK tanpa keterangan dokumen, dari DB uji."""
+    cur = db().cursor()
+    scope = "(lower(p.pembeli) LIKE '%itci kartika%' OR lower(p.pembeli) LIKE '%iui pt. itci%' OR lower(p.pembeli) LIKE '%iui itci%')"
+    cur.execute(f"""SELECT p.id_kayu, p.no_skshhk FROM t_penjualan p
+                    WHERE {scope} AND p.is_bucking=FALSE
+                      AND NOT EXISTS (SELECT 1 FROM t_produksi_bahan b WHERE b.id_kayu=p.id_kayu AND b.is_bucking=p.is_bucking)
+                      AND NOT EXISTS (SELECT 1 FROM t_mutasi_bahan_tpk m WHERE m.id_kayu=p.id_kayu)
+                    ORDER BY p.id LIMIT 8""")
+    bebas = cur.fetchall()
+    cur.execute(f"""SELECT p.no_skshhk FROM t_penjualan p WHERE {scope}
+                    AND p.no_skshhk NOT IN (SELECT no_skshhk FROM t_daftar_kayu_terima) GROUP BY 1 ORDER BY 1 LIMIT 1""")
+    sk = cur.fetchone()
+    # semua SKSHHK sudah punya keterangan dokumen: pakai yang ada (isinya dipulihkan antar jalur)
+    if sk is None:
+        cur.execute("SELECT no_skshhk FROM t_daftar_kayu_terima ORDER BY id LIMIT 1")
+        sk = cur.fetchone()
+    sk = sk[0]
+    cur.execute("SELECT b.id_kayu FROM t_produksi_bahan b LIMIT 1")
+    terpakai = cur.fetchone()[0]
+    cur.execute("SELECT kode_pembeli FROM m_pembeli WHERE status='Aktif' ORDER BY kode_pembeli LIMIT 1")
+    pembeli = cur.fetchone()[0]
+    cur.execute("SELECT id FROM m_user WHERE username='industri'")
+    uid = cur.fetchone()[0]
+    cur.execute("SELECT id FROM m_petugas ORDER BY id LIMIT 1")
+    petugas = cur.fetchone()[0]
+    return [b[0] for b in bebas], bebas[-1][1], sk, terpakai, pembeli, uid, petugas
+
+
+def skenario_industri(x):
+    """Portal Industri: resolve/pindah bahan baku, produksi, penjualan olahan, DKDS, BAP, dokumen cetak."""
+    b, sk_pindah, sk_doc, terpakai, pembeli, uid_ind, petugas = _industri_data()
+    IND = (str(uid_ind), "industri")
+    ket = f"UJIND{x}"
+    S = "/api/industri"
+    hasil_ok = [
+        {"kelompok_jenis": "rimba campuran", "jenis_kayu": " Uji ", "tebal_cm": 3, "lebar_cm": 20, "panjang_m": 4,
+         "jumlah_keping": 50, "no_po_ko": "PO-X", "keterangan": "k"},
+        {"kelompok_jenis": "meranti", "tebal_cm": "5", "lebar_cm": "10", "panjang_m": "3", "jumlah_keping": "20"},
+    ]
+    return [
+        # ── akses ──
+        ("in resolve oleh operator", "POST", S + "/bahan-baku/resolve", {"ids": []}, OPERATOR),
+        ("in produksi hapus oleh viewer", "DELETE", S + "/produksi/1", None, VIEWER),
+        # ── resolve ──
+        ("in resolve kosong", "POST", S + "/bahan-baku/resolve", {}, SUPER),
+        ("in resolve campur", "POST", S + "/bahan-baku/resolve",
+         {"ids": [b[0], b[0], f"TIDAK-ADA-{x}", terpakai, b[1], "", None, 5]}, SUPER),
+        ("in resolve teks", "POST", S + "/bahan-baku/resolve", {"ids": b[2]}, SUPER),
+        ("in resolve tpk tujuan", "POST", S + "/bahan-baku/resolve", {"ids": [b[0], b[1]], "kode_tpk": "TPKO-KM1"}, SUPER),
+        ("in resolve tpk sama", "POST", S + "/bahan-baku/resolve", {"ids": [b[0]], "kode_tpk": "TPK-IND-KM41"}, SUPER),
+        ("in resolve ids angka", "POST", S + "/bahan-baku/resolve", {"ids": 5}, SUPER),
+        # ── produksi: validasi ──
+        ("in produksi jenis salah", "POST", S + "/produksi", {"jenis_produksi": "kayu"}, SUPER),
+        ("in produksi tanpa tanggal", "POST", S + "/produksi", {"jenis_produksi": "gergajian"}, SUPER),
+        ("in produksi tanpa bahan", "POST", S + "/produksi", {"jenis_produksi": "gergajian", "tanggal": "2026-12-24"}, SUPER),
+        ("in produksi tanpa hasil", "POST", S + "/produksi",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "bahan_baku": [b[0]]}, SUPER),
+        ("in produksi batang tak ada", "POST", S + "/produksi",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "bahan_baku": [f"TIDAK-ADA-{x}"], "hasil": hasil_ok}, SUPER),
+        ("in produksi bahan kosong semua", "POST", S + "/produksi",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "bahan_baku": ["", None], "hasil": hasil_ok}, SUPER),
+        ("in produksi hasil tak valid", "POST", S + "/produksi",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "bahan_baku": [b[0]], "hasil": [{"tebal_cm": 3}]}, SUPER),
+        ("in produksi tanggal salah", "POST", S + "/produksi",
+         {"jenis_produksi": "gergajian", "tanggal": "bukan", "bahan_baku": [b[0]], "hasil": hasil_ok}, SUPER),
+        # ── produksi: buat ──
+        ("in produksi buat", "POST", S + "/produksi",
+         {"jenis_produksi": " Gergajian ", "tanggal": "2026-12-24", "keterangan": ket, "kode_tpk": "TPK-IND-KM41",
+          "bahan_baku": [b[0], {"id_kayu": b[1]}, b[0]], "hasil": hasil_ok}, SUPER),
+        ("in produksi batang dipakai", "POST", S + "/produksi",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "bahan_baku": [b[0]], "hasil": hasil_ok}, SUPER),
+        ("in produksi buat chipper", "POST", S + "/produksi",
+         {"jenis_produksi": "chipper", "tanggal": "2026-12-24", "keterangan": ket, "bahan_baku": [b[2]],
+          "hasil": [{"volume_olahan_m3": 2.5, "berat_ton": "1,2"}, {"volume_olahan_m3": "3.5", "berat_ton": 1.5, "no_po_ko": " PO-C "}]},
+         SUPER),
+        ("in produksi detail", "GET", S + "/produksi/{id_prod}", None, SUPER),
+        ("in produksi daftar", "GET", S + "/produksi?tgl_dari=2026-12-24&tgl_ke=2026-12-24", None, SUPER),
+        ("in produksi ringkasan", "GET", S + "/produksi/ringkasan", None, SUPER),
+        ("in penggunaan kb baca", "GET", S + "/penggunaan-kb?tanggal=2026-12-24", None, SUPER),
+        ("in resolve setelah dipakai", "POST", S + "/bahan-baku/resolve", {"ids": [b[0], b[3]]}, SUPER),
+        # ── produksi: ubah ──
+        ("in produksi ubah oleh industri", "PUT", S + "/produksi/{id_prod}", {"hasil": hasil_ok}, IND),
+        ("in produksi ubah tak ada", "PUT", S + "/produksi/999999", {"hasil": hasil_ok}, SUPER),
+        ("in produksi ubah tanpa hasil", "PUT", S + "/produksi/{id_prod}", {}, SUPER),
+        ("in produksi ubah hasil kosong", "PUT", S + "/produksi/{id_prod}", {"hasil": [{"tebal_cm": 1}]}, SUPER),
+        ("in produksi ubah format tanggal", "PUT", S + "/produksi/{id_prod}",
+         {"hasil": [{"kelompok_jenis": "RC", "tebal_cm": 4, "lebar_cm": 25, "panjang_m": 4, "jumlah_keping": 60},
+                    {"kelompok_jenis": "Meranti", "tebal_cm": 5, "lebar_cm": 10, "panjang_m": 3, "jumlah_keping": 20}],
+          "tanggal": "24/12/2026", "keterangan": "abaikan"}, SUPER),
+        ("in produksi ubah", "PUT", S + "/produksi/{id_prod}",
+         {"hasil": [{"kelompok_jenis": "RC", "tebal_cm": 4, "lebar_cm": 25, "panjang_m": 4, "jumlah_keping": 60, "no_po_ko": "PO-Y"},
+                    {"kelompok_jenis": "Meranti", "tebal_cm": 5, "lebar_cm": 10, "panjang_m": 3, "jumlah_keping": 20}],
+          "tanggal": "2026-12-24", "keterangan": ket}, SUPER),
+        # ── pindah antar TPK ──
+        ("in pindah tanpa tujuan", "POST", S + "/bahan-baku/pindah", {"ids": [b[4]]}, SUPER),
+        ("in pindah tanggal salah", "POST", S + "/bahan-baku/pindah", {"ids": [b[4]], "ke_tpk": "TPKO-KM1", "tanggal": "24-12-2026"}, SUPER),
+        ("in pindah", "POST", S + "/bahan-baku/pindah",
+         {"ids": [b[4], b[4], f"TIDAK-ADA-{x}", b[0]], "ke_tpk": "TPKO-KM1", "tanggal": "2026-12-24", "keterangan": ket}, SUPER),
+        ("in pindah lagi", "POST", S + "/bahan-baku/pindah", {"ids": f"{b[4]}, {b[0]}", "ke_tpk": "TPKO-KM1", "keterangan": ket}, SUPER),
+        ("in pindah skshhk", "POST", S + "/bahan-baku/pindah",
+         {"no_skshhk": sk_pindah, "ke_tpk": "TPKO-KM1", "tanggal": "2026-12-25", "keterangan": ket}, SUPER),
+        ("in pindah balik", "POST", S + "/bahan-baku/pindah",
+         {"no_skshhk": [sk_pindah], "ke_tpk": "TPK-IND-KM41", "tanggal": "2026-12-26", "keterangan": ket}, SUPER),
+        ("in mutasi riwayat", "GET", S + "/bahan-baku/mutasi", None, SUPER),
+        ("in resolve pindah", "POST", S + "/bahan-baku/resolve", {"ids": [b[4]], "kode_tpk": "TPKO-KM1"}, SUPER),
+        ("in summary tpko", "GET", S + "/summary?tpk=TPKO-KM1", None, SUPER),
+        # ── penjualan produk olahan ──
+        ("in jual jenis salah", "POST", S + "/penjualan-olahan", {"jenis_produksi": "x"}, SUPER),
+        ("in jual tanpa tanggal", "POST", S + "/penjualan-olahan", {"jenis_produksi": "gergajian"}, SUPER),
+        ("in jual tanpa pembeli", "POST", S + "/penjualan-olahan", {"jenis_produksi": "gergajian", "tanggal": "2026-12-24"}, SUPER),
+        ("in jual pembeli tak ada", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": f"PB-TIDAK-{x}"}, SUPER),
+        ("in jual set ukuran kurang", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": pembeli, "items": [{"kelompok_jenis": "RC", "tebal_cm": 4}]}, SUPER),
+        ("in jual volume nol", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "chipper", "tanggal": "2026-12-24", "kode_pembeli": pembeli, "items": [{"volume_m3": 0}]}, SUPER),
+        ("in jual tanpa volume", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": pembeli}, SUPER),
+        ("in jual stok item kurang", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": pembeli,
+          "items": [{"kelompok_jenis": "RC", "volume_m3": 99999}]}, SUPER),
+        ("in jual stok kelompok kurang", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": pembeli, "kelompok_jenis": "Meranti", "volume_m3": 99999}, SUPER),
+        ("in jual stok total kurang", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": pembeli, "volume_m3": 99999}, SUPER),
+        ("in jual buat", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": pembeli, "no_dokumen": ket, "harga_satuan": "1500000",
+          "tujuan_bongkar": "Gudang", "alamat_bongkar": "Jl. Uji", "alat_angkut": "Truk", "jenis_kendaraan": "Colt", "keterangan": ket,
+          "kode_tpk": "TPK-IND-KM41",
+          "items": [{"kelompok_jenis": "rc", "tebal_cm": 4, "lebar_cm": 25, "panjang_m": 4, "jumlah_keping": 10, "no_po_ko": "PO-UJ", "keterangan": "a"},
+                    {"kelompok_jenis": "Meranti", "volume_m3": 0.1, "berat_ton": 0.05}]}, SUPER),
+        ("in jual buat lama", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-24", "kode_pembeli": pembeli, "no_dokumen": ket, "kelompok_jenis": "RC",
+          "volume_m3": "0.3", "keterangan": ket}, SUPER),
+        ("in jual buat tanpa kelompok", "POST", S + "/penjualan-olahan",
+         {"jenis_produksi": "gergajian", "tanggal": "2026-12-25", "kode_pembeli": pembeli, "volume_m3": 0.05, "keterangan": ket}, SUPER),
+        ("in jual detail", "GET", S + "/penjualan-olahan/{id_jual}", None, SUPER),
+        ("in jual detail tak ada", "GET", S + "/penjualan-olahan/999999", None, SUPER),
+        ("in jual daftar", "GET", S + "/penjualan-olahan?tgl_dari=2026-12-24&tgl_ke=2026-12-25", None, SUPER),
+        ("in jual ringkasan", "GET", S + "/penjualan-olahan/ringkasan", None, SUPER),
+        ("in stok produk", "GET", S + "/stok-produk", None, SUPER),
+        ("in rekap desember", "GET", S + "/rekap?tahun=2026&bulan=12", None, SUPER),
+        # ── DKDS ──
+        ("in dkds tanpa nomor", "POST", S + "/dkds", {}, SUPER),
+        ("in dkds tanpa tanggal", "POST", S + "/dkds", {"no_dkds": ket}, SUPER),
+        ("in dkds tanpa item", "POST", S + "/dkds", {"no_dkds": ket, "tanggal": "2026-12-24"}, SUPER),
+        ("in dkds item tak valid", "POST", S + "/dkds",
+         {"no_dkds": ket, "tanggal": "2026-12-24", "items": [{"jenis_produksi": "x", "volume_m3": 1}, {"jenis_produksi": "serpih"}]}, SUPER),
+        ("in dkds stok kurang", "POST", S + "/dkds",
+         {"no_dkds": ket, "tanggal": "2026-12-24", "items": [{"jenis_produksi": "gergajian", "kelompok_jenis": "RC", "volume_m3": 99999}]}, SUPER),
+        ("in dkds buat", "POST", S + "/dkds",
+         {"no_dkds": ket, "tanggal": "2026-12-24", "penerima": "PT Uji", "tujuan": "Samarinda", "alamat_tujuan": "Jl. A", "alat_angkut": "Truk",
+          "jenis_kendaraan": "Fuso", "no_skshhk": "SK-1", "keterangan": ket,
+          "items": [{"jenis_produksi": "gergajian", "kelompok_jenis": "RC", "jenis_kayu": "Uji", "tebal_cm": 4, "lebar_cm": 25, "panjang_m": 4,
+                     "jumlah_keping": 5, "keterangan": "i"},
+                    {"jenis_produksi": "gergajian", "kelompok_jenis": "Meranti", "volume_m3": 0.05, "berat_ton": 0.02}]}, SUPER),
+        ("in dkds ganda", "POST", S + "/dkds",
+         {"no_dkds": ket, "tanggal": "2026-12-24", "items": [{"jenis_produksi": "serpih", "volume_m3": 1}]}, SUPER),
+        ("in dkds detail", "GET", S + "/dkds/{id_dkds}", None, SUPER),
+        ("in dkds daftar", "GET", S + "/dkds?tahun=2026&bulan=12", None, SUPER),
+        ("in dkds stok", "GET", S + "/dkds/stok", None, SUPER),
+        ("in dkds ubah tak ada", "PUT", S + "/dkds/999999", {"penerima": "x"}, SUPER),
+        ("in dkds ubah stok kurang", "PUT", S + "/dkds/{id_dkds}",
+         {"items": [{"jenis_produksi": "gergajian", "kelompok_jenis": "RC", "volume_m3": 99999}]}, SUPER),
+        ("in dkds ubah", "PUT", S + "/dkds/{id_dkds}",
+         {"penerima": " PT Uji 2 ", "tanggal": "", "tujuan": "", "keterangan": ket, "kode_tpk": "TPK-IND-KM41",
+          "items": [{"jenis_produksi": "gergajian", "kelompok_jenis": "RC", "tebal_cm": 4, "lebar_cm": 25, "panjang_m": 4, "jumlah_keping": 8}]}, SUPER),
+        ("in dkds ubah header saja", "PUT", S + "/dkds/{id_dkds}", {"alat_angkut": "Tronton", "tanggal": "2026-12-26"}, SUPER),
+        ("in mutasi olahan", "GET", S + "/mutasi-olahan?tahun=2026&bulan=12", None, SUPER),
+        ("in mutasi olahan tpk", "GET", S + "/mutasi-olahan?tahun=2026&bulan=12&tpk=TPK-IND-KM41", None, SUPER),
+        # ── BAP kayu olahan ──
+        ("in bap tanpa isian", "POST", S + "/bap-olahan", {}, SUPER),
+        ("in bap penjualan salah", "POST", S + "/bap-olahan",
+         {"penjualan_id": "abc", "nomor_urut": ket, "tanggal_ba": "2026-12-24", "pihak_pertama": "A", "pihak_kedua": "B"}, SUPER),
+        ("in bap penjualan tak ada", "POST", S + "/bap-olahan",
+         {"penjualan_id": 999999, "nomor_urut": ket, "tanggal_ba": "2026-12-24", "pihak_pertama": "A", "pihak_kedua": "B"}, SUPER),
+        ("in bap tanggal salah", "POST", S + "/bap-olahan",
+         {"penjualan_id": "{id_jual}", "nomor_urut": ket, "tanggal_ba": "bukan", "pihak_pertama": "A", "pihak_kedua": "B"}, SUPER),
+        ("in bap buat", "POST", S + "/bap-olahan",
+         {"penjualan_id": "{id_jual}", "nomor_urut": f" {ket} ", "tanggal_ba": "2026-12-24T10:00", "pihak_pertama": "Pimpinan",
+          "pihak_kedua": "Pembeli", "jabatan_pertama": "Kasie", "petugas_industri": "Petugas", "no_reg_ganisph": "REG-1",
+          "ganis_pkgr": "Ganis", "no_reg_ganis_pkgr": "REG-2", "no_kontrak": "KT-1", "keterangan": ket}, SUPER),
+        ("in bap sudah ada", "POST", S + "/bap-olahan",
+         {"penjualan_id": "{id_jual}", "nomor_urut": ket + "B", "tanggal_ba": "2026-12-24", "pihak_pertama": "A", "pihak_kedua": "B"}, SUPER),
+        ("in bap nomor dipakai", "POST", S + "/bap-olahan",
+         {"penjualan_id": "{id_jual2}", "nomor_urut": ket, "tanggal_ba": "2026-12-24", "pihak_pertama": "A", "pihak_kedua": "B"}, SUPER),
+        ("in bap detail", "GET", S + f"/bap-olahan/{ket}-BAO-24122026", None, SUPER),
+        ("in bap daftar", "GET", S + "/bap-olahan", None, SUPER),
+        ("in bap tersedia", "GET", S + "/bap-olahan/penjualan-tersedia", None, SUPER),
+        ("in bap ubah tak ada", "PUT", S + "/bap-olahan/TIDAK-ADA", {"pihak_pertama": "x"}, SUPER),
+        ("in bap ubah tanggal salah", "PUT", S + f"/bap-olahan/{ket}-BAO-24122026", {"tanggal_ba": "bukan"}, SUPER),
+        ("in bap ubah", "PUT", S + f"/bap-olahan/{ket}-BAO-24122026",
+         {"pihak_pertama": " Pimpinan 2 ", "jabatan_pertama": "", "petugas_industri": "Petugas 2", "tujuan_bongkar": "Tujuan",
+          "alamat_bongkar": "Alamat", "no_kontrak": "KT-2"}, SUPER),
+        ("in bap ubah nomor", "PUT", S + f"/bap-olahan/{ket}-BAO-24122026", {"nomor_urut": ket + "X", "tanggal_ba": "2026-12-27"}, SUPER),
+        ("in bap hapus tak ada", "DELETE", S + "/bap-olahan/TIDAK-ADA", None, SUPER),
+        ("in bap hapus", "DELETE", S + f"/bap-olahan/{ket}X-BAO-27122026", None, SUPER),
+        # ── dokumen cetak ──
+        ("in kb simpan tanggal salah", "POST", S + "/penggunaan-kb", {"tanggal": "bukan"}, SUPER),
+        ("in kb simpan", "POST", S + "/penggunaan-kb", {"tanggal": "2026-12-24", "ttd_id": str(petugas), "catatan": f" {ket} "}, SUPER),
+        ("in kb simpan ubah", "POST", S + "/penggunaan-kb", {"tanggal": "2026-12-24", "tpk": "TPK-IND-KM41", "catatan": ""}, SUPER),
+        ("in kb simpan bawaan", "POST", S + "/penggunaan-kb", {}, SUPER),
+        ("in kb baca", "GET", S + "/penggunaan-kb?tanggal=2026-12-24", None, SUPER),
+        ("in kb tersimpan", "GET", S + "/penggunaan-kb/tersimpan", None, SUPER),
+        ("in kb hapus tak ada", "DELETE", S + "/penggunaan-kb/tersimpan/999999", None, SUPER),
+        ("in kb hapus", "DELETE", S + "/penggunaan-kb/tersimpan/{id_kb}", None, SUPER),
+        ("in kb hapus bawaan", "DELETE", S + "/penggunaan-kb/tersimpan/{id_kb2}", None, SUPER),
+        ("in kb hapus bawaan 3", "DELETE", S + "/penggunaan-kb/tersimpan/{id_kb3}", None, SUPER),
+        ("in terima tanpa nomor", "POST", S + "/kayu-diterima", {}, SUPER),
+        ("in terima tak ada", "POST", S + "/kayu-diterima", {"no_skshhk": f"TIDAK-ADA-{x}"}, SUPER),
+        ("in terima tanggal salah", "POST", S + "/kayu-diterima", {"no_skshhk": sk_doc, "tanggal": "bukan"}, SUPER),
+        ("in terima simpan", "POST", S + "/kayu-diterima",
+         {"no_skshhk": sk_doc, "nomor": ket, "tanggal": "2026-12-24", "lokasi": " TPK ", "pengirim": "PT A", "staff_id": str(petugas),
+          "staff_nama": "Staf", "jabatan_staff": "Jab", "ttd_id": petugas}, SUPER),
+        ("in terima ubah", "POST", S + "/kayu-diterima", {"no_skshhk": sk_doc, "nomor": ket}, SUPER),
+        ("in terima baca", "GET", S + f"/kayu-diterima?no_skshhk={sk_doc}", None, SUPER),
+        # ── hapus ──
+        ("in jual hapus", "DELETE", S + "/penjualan-olahan/{id_jual}", None, SUPER),
+        ("in jual hapus lagi", "DELETE", S + "/penjualan-olahan/{id_jual}", None, SUPER),
+        ("in jual hapus 2", "DELETE", S + "/penjualan-olahan/{id_jual2}", None, SUPER),
+        ("in jual hapus 3", "DELETE", S + "/penjualan-olahan/{id_jual3}", None, SUPER),
+        ("in dkds hapus", "DELETE", S + "/dkds/{id_dkds}", None, SUPER),
+        ("in dkds hapus lagi", "DELETE", S + "/dkds/{id_dkds}", None, SUPER),
+        ("in produksi hapus 2", "DELETE", S + "/produksi/{id_prod2}", None, SUPER),
+        ("in produksi hapus", "DELETE", S + "/produksi/{id_prod}", None, SUPER),
+        ("in produksi hapus lagi", "DELETE", S + "/produksi/{id_prod}", None, SUPER),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -709,6 +939,15 @@ TANGKAP = {
     "tdk buat": ("id_tdk", lambda d: d.get("id")),
     "bu buat": ("id_bu", lambda d: (d.get("data") or {}).get("id")),
     "hr catatan buat": ("id_hr", lambda d: d.get("id")),
+    "in produksi buat": ("id_prod", lambda d: d.get("id")),
+    "in produksi buat chipper": ("id_prod2", lambda d: d.get("id")),
+    "in jual buat": ("id_jual", lambda d: d.get("id")),
+    "in jual buat lama": ("id_jual2", lambda d: d.get("id")),
+    "in jual buat tanpa kelompok": ("id_jual3", lambda d: d.get("id")),
+    "in dkds buat": ("id_dkds", lambda d: d.get("id")),
+    "in kb simpan": ("id_kb", lambda d: (d.get("dokumen") or {}).get("id")),
+    "in kb simpan ubah": ("id_kb2", lambda d: (d.get("dokumen") or {}).get("id")),
+    "in kb simpan bawaan": ("id_kb3", lambda d: (d.get("dokumen") or {}).get("id")),
     "hr catatan tanpa lokasi": ("id_hr2", lambda d: d.get("id")),
     "stapel baru": ("id_sm", lambda d: d.get("id")),
     "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
@@ -726,11 +965,22 @@ def token(akun, ids=None):
     return buat(akun[1], identitas=str(akun[0]).format(**(ids or {})))
 
 
+def _isi_badan(o, ids):
+    """Teks bertanda {id_xxx} di badan permintaan diganti id hasil tangkapan."""
+    if isinstance(o, dict):
+        return {k: _isi_badan(v, ids) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_isi_badan(v, ids) for v in o]
+    if isinstance(o, str) and "{id_" in o:
+        return o.format(**ids)
+    return o
+
+
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x) + skenario_harian(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x) + skenario_harian(x) + skenario_industri(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
-        status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
+        status, data = minta_json(base, jalur, metode, token(akun, ids), _isi_badan(badan, ids))
         if nama in TANGKAP and isinstance(data, dict):
             entri = TANGKAP[nama]
             for k, ambil in (entri if isinstance(entri, list) else [entri]):
@@ -739,7 +989,7 @@ def jalankan(base, x):
     return hasil, ids
 
 
-ABAIKAN = {"created_at", "updated_at", "password_hash", "last_seen", "last_login", "tgl_lhp"}
+ABAIKAN = {"created_at", "updated_at", "password_hash", "last_seen", "last_login", "tgl_lhp", "waktu"}
 
 
 def baris_akhir(c, x, ids):
@@ -809,8 +1059,9 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"UJPG{x}", "UJPGX").replace(f"UJI-PG-{x}", "UJI-PG-X").replace(f"UJBU{x}", "UJBUX").replace(f"UJHR-{x}", "UJHR-X").replace(f"UJHR{x}", "UJHRX").replace(f"ujbu{x.lower()}", "ujbux").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"UJPG{x}", "UJPGX").replace(f"UJI-PG-{x}", "UJI-PG-X").replace(f"UJBU{x}", "UJBUX").replace(f"UJHR-{x}", "UJHR-X").replace(f"UJHR{x}", "UJHRX").replace(f"UJIND{x}", "UJINDX").replace(f"ujbu{x.lower()}", "ujbux").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
+        t = re.sub(r"\b(ID:|OLAHAN-)\d+", r"\1<id>", t)         # kunci gabung / kunci detail BA memuat id baris
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
             t = t.replace(awal + x, awal + "X")
@@ -820,6 +1071,8 @@ def normal(v, x, ids):
         if isinstance(o, dict):
             return {teks(k): jalan(w, k) for k, w in o.items() if k not in ABAIKAN}
         if isinstance(o, list):
+            if kunci == "ids" and all(isinstance(w, int) for w in o):
+                return ["<id>"] * len(o)      # daftar id baris hasil sequence
             return [jalan(w) for w in o]
         angka = (isinstance(o, int) and not isinstance(o, bool)) or (isinstance(o, str) and o.isdigit())
         if (kunci in ("id", "lhc_id") or (kunci or "").startswith("id_") or (kunci or "").endswith("_id")) and angka:
@@ -840,6 +1093,8 @@ def simpan_asli(c):
     KEADAAN_ASLI["izin"] = cur.fetchone()
     cur.execute("SELECT key, value FROM t_app_config")
     KEADAAN_ASLI["config"] = cur.fetchall()
+    cur.execute("SELECT * FROM t_daftar_kayu_terima ORDER BY id")
+    KEADAAN_ASLI["dok_terima"] = ([d[0] for d in cur.description], cur.fetchall())
     # baris pengukuran LHC yang status LHP-nya akan diubah oleh "void dari pengukuran"
     cur.execute("SELECT id, status_lhp::text, id_lhp_kayu, tgl_lhp FROM t_lhc_pengukuran WHERE status_lhp='SUDAH_LHP' ORDER BY id LIMIT 1")
     KEADAAN_ASLI["pengukuran"] = cur.fetchone()
@@ -852,13 +1107,32 @@ def kembalikan_asli(c):
                 "WHERE feature_key='lihat_users'", KEADAAN_ASLI["izin"])
     pid, st, kayu, tgl = KEADAAN_ASLI["pengukuran"]
     cur.execute("UPDATE t_lhc_pengukuran SET status_lhp=%s, id_lhp_kayu=%s, tgl_lhp=%s WHERE id=%s", (st, kayu, tgl, pid))
+    bersih_industri(cur)
+    kol, baris_ = KEADAAN_ASLI["dok_terima"]
+    cur.execute("DELETE FROM t_daftar_kayu_terima")
+    for r in baris_:
+        cur.execute(f"INSERT INTO t_daftar_kayu_terima ({','.join(kol)}) VALUES ({','.join(['%s'] * len(kol))})", r)
     cur.execute("DELETE FROM t_app_config")
     for k, v in KEADAAN_ASLI["config"]:
         cur.execute("INSERT INTO t_app_config (key, value) VALUES (%s, %s)", (k, v))
 
 
+def bersih_industri(cur):
+    for sql in [
+        "DELETE FROM t_ba_detail WHERE id_ba IN (SELECT id FROM t_berita_acara WHERE no_ba LIKE 'UJIND%-BAO-%')",
+        "DELETE FROM t_berita_acara WHERE no_ba LIKE 'UJIND%-BAO-%'",
+        "DELETE FROM t_penjualan_olahan WHERE no_dokumen LIKE 'UJIND%' OR keterangan LIKE 'UJIND%'",
+        "DELETE FROM t_dkds WHERE no_dkds LIKE 'UJIND%'",
+        "DELETE FROM t_produksi WHERE keterangan LIKE 'UJIND%'",
+        "DELETE FROM t_mutasi_bahan_tpk WHERE keterangan LIKE 'UJIND%'",
+        "DELETE FROM t_penggunaan_kb_dok WHERE tanggal = '2026-12-24'",
+    ]:
+        cur.execute(sql)
+
+
 def bersihkan(c):
     cur = c.cursor()
+    bersih_industri(cur)
     for sql in [
         "DELETE FROM m_blok_rkt WHERE kode_blok = 'UJI-GEN-2026'",
         r"DELETE FROM audit_log WHERE user_id IN (SELECT id FROM m_user WHERE username LIKE 'uji\_user\__')",

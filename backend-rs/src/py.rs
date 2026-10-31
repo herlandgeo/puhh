@@ -68,7 +68,44 @@ pub fn str_py(v: &Value) -> String {
         Value::Bool(false) => "False".into(),
         Value::Number(n) => angka_teks(n),
         Value::String(s) => s.clone(),
-        other => other.to_string(),
+        other => repr_py(other),
+    }
+}
+
+/// `repr(str)` Python: tanda kutip tunggal kecuali ada `'` tanpa `"`.
+fn repr_teks(s: &str) -> String {
+    let tunggal = '\'';
+    let kutip = if s.contains(tunggal) && !s.contains('"') { '"' } else { tunggal };
+    let mut o = String::new();
+    o.push(kutip);
+    for c in s.chars() {
+        match c {
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            c if c == kutip => {
+                o.push('\\');
+                o.push(c);
+            }
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => o.push_str(&format!("\\x{:02x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push(kutip);
+    o
+}
+
+/// `repr(v)` Python untuk nilai JSON (list/dict dalam `str()` memakai repr isinya).
+pub fn repr_py(v: &Value) -> String {
+    match v {
+        Value::String(s) => repr_teks(s),
+        Value::Array(a) => format!("[{}]", a.iter().map(repr_py).collect::<Vec<_>>().join(", ")),
+        Value::Object(m) => format!(
+            "{{{}}}",
+            m.iter().map(|(k, w)| format!("{}: {}", repr_teks(k), repr_py(w))).collect::<Vec<_>>().join(", ")
+        ),
+        x => str_py(x),
     }
 }
 
