@@ -24,5 +24,6 @@ pub mod proxy;
 pub mod py;
 pub mod stapel;
 pub mod templat_xlsx;
+pub mod unggah;
 pub mod urutan;
 pub mod user;

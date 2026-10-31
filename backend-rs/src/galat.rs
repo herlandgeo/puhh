@@ -23,6 +23,30 @@ fn dari_sqlstate(kode: &str) -> &'static str {
     }
 }
 
+/// `type(e).__name__` psycopg2 untuk galat basis data (dipakai pesan "Baris n: <kelas>" pada unggah).
+pub fn nama_kelas_psycopg(e: &sqlx::Error) -> &'static str {
+    let kode = e.as_database_error().and_then(|d| d.code().map(|c| c.to_string()));
+    match kode.as_deref() {
+        Some("23503") => "ForeignKeyViolation",
+        Some("23505") => "UniqueViolation",
+        Some("23502") => "NotNullViolation",
+        Some("23514") => "CheckViolation",
+        Some("22001") => "StringDataRightTruncation",
+        Some("22003") => "NumericValueOutOfRange",
+        Some("22P02") => "InvalidTextRepresentation",
+        Some("22007") => "InvalidDatetimeFormat",
+        Some("22008") => "DatetimeFieldOverflow",
+        Some("22012") => "DivisionByZero",
+        Some("42703") => "UndefinedColumn",
+        Some("42P01") => "UndefinedTable",
+        Some(k) if k.starts_with("22") => "DataError",
+        Some(k) if k.starts_with("23") => "IntegrityError",
+        Some(k) if k.starts_with("42") => "ProgrammingError",
+        Some(k) if k.starts_with("08") => "OperationalError",
+        _ => "DatabaseError",
+    }
+}
+
 /// `ramah(e)` untuk galat basis data; mencatat galat asli ke log.
 pub fn ramah_sqlx(e: &sqlx::Error) -> String {
     eprintln!("Galat: {e}");

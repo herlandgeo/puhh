@@ -13,7 +13,7 @@ use crate::diameter::{sql_kelas_expr, KELAS_ORDER};
 use crate::guard::{ApiError, AuthUser};
 use crate::py::{arg, arg_int, benar, bulat2, float_py, galat_500, int_py, repr_float, sql, str_py, strip_atau_kosong, Badan};
 use axum::{
-    extract::{ConnectInfo, Path, Query, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
@@ -40,6 +40,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
         .route("/api/penarikan/klaim/export", get(klaim_export))
         .route("/api/penarikan/template", get(templat_penarikan))
+        .route("/api/penarikan/upload", post(unggah_penarikan).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
         .route("/api/penarikan/tidak-diukur/template", get(templat_tidak_diukur))
         .route("/api/penarikan/rekap-pengukuran/belum-klaim", get(belum_klaim_export))
         .route("/api/penarikan/klaim/{id_kayu}", delete(klaim_hapus))
@@ -1569,4 +1570,202 @@ async fn templat_tidak_diukur(_u: AuthUser, State(s): State<AppState>) -> Result
         galat_500()
     })?;
     Ok(berkas_xlsx(bytes, "PUHH_Template_Kayu_Tidak_Diukur.xlsx"))
+}
+
+// ── unggah Excel ───────────────────────────────────────────
+
+/// Berkas pada field `file` multipart; None bila tidak ada atau namanya kosong (seperti `request.files.get`).
+async fn ambil_berkas(mp: &mut Multipart) -> Result<Option<Vec<u8>>, ApiError> {
+    let mut hasil = None;
+    while let Some(f) = mp.next_field().await.map_err(|_| galat_500())? {
+        if f.name() == Some("file") && hasil.is_none() {
+            let punya_nama = f.file_name().is_some_and(|n| !n.is_empty());
+            let data = f.bytes().await.map_err(|_| galat_500())?;
+            if punya_nama {
+                hasil = Some(data.to_vec());
+            }
+        }
+    }
+    Ok(hasil)
+}
+
+/// Kolom judul → nomor kolom (1-based) menurut label (tanpa peduli huruf) atau kuncinya.
+fn peta_judul(lembar: &crate::unggah::Lembar, kolom: &[(&str, &str, bool)]) -> HashMap<String, u32> {
+    let mut judul = HashMap::new();
+    for i in 1..=lembar.max_kolom() {
+        let teks = lembar.sel(1, i).teks_strip().to_lowercase();
+        for (k, label, _) in kolom {
+            if teks == label.to_lowercase() || teks == *k {
+                judul.insert(k.to_string(), i);
+            }
+        }
+    }
+    judul
+}
+
+const KOLOM_UNGGAH_TARIK: [(&str, &str, bool); 8] = [
+    ("id_petak", "Petak", true),
+    ("tanggal_tebang", "Tanggal Tebang", false),
+    ("jumlah_tebangan", "Tebangan (Pohon)", false),
+    ("tanggal", "Tanggal Penarikan", true),
+    ("jumlah_pohon", "Penarikan (Pohon)", false),
+    ("no_bap", "No. BAP", false),
+    ("kode_kontraktor", "Kontraktor", false),
+    ("keterangan", "Keterangan", false),
+];
+
+/// Simpan satu baris penarikan: perbarui bila Petak + Tanggal sudah ada, selain itu tambah.
+/// `Ok(true)` = diperbarui, `Ok(false)` = baru.
+#[allow(clippy::too_many_arguments)]
+async fn simpan_penarikan(
+    c: &mut sqlx::PgConnection,
+    petak: &str,
+    tgl: &str,
+    kode_blok: &str,
+    tebang: Option<String>,
+    jum_tebang: Option<i64>,
+    jum_pohon: Option<i64>,
+    luas: Option<f64>,
+    volume: Option<f64>,
+    no_bap: Option<String>,
+    ktr: Option<String>,
+    ket: Option<String>,
+    created_by: &str,
+) -> Result<bool, sqlx::Error> {
+    let mut p = Param::default();
+    let n_petak = p.ikat_str(petak);
+    let n_tgl = p.ikat_str(tgl);
+    let cari = format!("SELECT id FROM t_penarikan_kayu WHERE UPPER(TRIM(id_petak))={n_petak} AND tanggal={n_tgl}::date");
+    let ada = p.kueri(&cari).fetch_optional(&mut *c).await?;
+
+    let mut q = Param::default();
+    let v = [
+        q.ikat(Some(kode_blok.to_string())),
+        format!("{}::date", q.ikat(tebang)),
+        format!("{}::int", q.ikat(jum_tebang.map(|n| n.to_string()))),
+        format!("{}::int", q.ikat(jum_pohon.map(|n| n.to_string()))),
+        format!("{}::numeric", q.ikat(luas.map(repr_float))),
+        format!("{}::numeric", q.ikat(volume.map(repr_float))),
+        q.ikat(no_bap),
+        q.ikat(ktr),
+        q.ikat(ket),
+    ];
+    if let Some(row) = ada {
+        let id: i32 = sqlx::Row::get(&row, "id");
+        let n_id = q.ikat(Some(id.to_string()));
+        let sql_u = format!(
+            "UPDATE t_penarikan_kayu SET kode_blok={}, tanggal_tebang={}, jumlah_tebangan={}, jumlah_pohon={},
+                    luas_ha={}, volume_m3={}, no_bap={}, kode_kontraktor={}, keterangan={}, updated_at=NOW()
+             WHERE id={n_id}::int",
+            v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]
+        );
+        q.kueri(&sql_u).execute(&mut *c).await?;
+        Ok(true)
+    } else {
+        let n_p = q.ikat(Some(petak.to_string()));
+        let n_t = q.ikat(Some(tgl.to_string()));
+        let n_by = q.ikat(Some(created_by.to_string()));
+        let sql_i = format!(
+            "INSERT INTO t_penarikan_kayu (id_petak, tanggal, kode_blok, tanggal_tebang, jumlah_tebangan, jumlah_pohon,
+                    luas_ha, volume_m3, no_bap, kode_kontraktor, keterangan, created_by)
+             VALUES ({n_p}, {n_t}::date, {}, {}, {}, {}, {}, {}, {}, {}, {}, {n_by})",
+            v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]
+        );
+        q.kueri(&sql_i).execute(&mut *c).await?;
+        Ok(false)
+    }
+}
+
+/// `upload`: unggah Data Penarikan Kayu. Blok, luas, dan volume dari Rencana Operasional;
+/// Petak + Tanggal Penarikan yang sama diperbarui, bukan digandakan.
+async fn unggah_penarikan(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
+    use crate::unggah::{buka, int_float_py, tgl_py, Sel};
+    u.butuh_role("operator")?;
+    let Some(bytes) = ambil_berkas(&mut mp).await? else {
+        return salah("File belum dipilih");
+    };
+    let Ok(lembar) = buka(&bytes, "Penarikan") else {
+        return salah("File tidak bisa dibaca. Pastikan berformat .xlsx");
+    };
+    let judul = peta_judul(&lembar, &KOLOM_UNGGAH_TARIK);
+    let kurang: Vec<&str> = KOLOM_UNGGAH_TARIK
+        .iter()
+        .filter(|(k, _, wajib)| *wajib && !judul.contains_key(*k))
+        .map(|(_, l, _)| *l)
+        .collect();
+    if !kurang.is_empty() {
+        return salah(&format!("Kolom wajib tidak ditemukan: {}", kurang.join(", ")));
+    }
+    let ambil = |baris: u32, k: &str| -> Sel { judul.get(k).map_or(Sel::Kosong, |c| lembar.sel(baris, *c)) };
+
+    let created_by = u.0.username.clone().filter(|x| !x.is_empty()).unwrap_or_else(|| u.0.sub.clone());
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let (mut baru, mut diperbarui, mut dilewati) = (0i64, 0i64, 0i64);
+    let mut galat: Vec<String> = Vec::new();
+
+    for no in 2..=lembar.max_row {
+        let petak = ambil(no, "id_petak").teks_strip().to_uppercase();
+        let tgl = tgl_py(&ambil(no, "tanggal"));
+        let Some(tgl) = tgl.filter(|_| !petak.is_empty()) else {
+            dilewati += 1;
+            continue;
+        };
+        if petak == "AAB43A" && ambil(no, "keterangan").teks_strip() == "Contoh, hapus baris ini" {
+            dilewati += 1;
+            continue;
+        }
+
+        let tahun: String = tgl.chars().take(4).collect();
+        let ren = rencana_petak(&mut c, &petak, Some(&tahun), "").await?;
+        let kode_blok = ren.as_ref().and_then(|r| r.get("kode_blok")).and_then(Value::as_str).map(String::from);
+        let Some(kode_blok) = kode_blok.filter(|k| !k.is_empty()) else {
+            dilewati += 1;
+            if galat.len() < 10 {
+                galat.push(format!("Baris {no}: petak {petak} belum ada di Rencana Operasional"));
+            }
+            continue;
+        };
+
+        let sel_ktr = ambil(no, "kode_kontraktor");
+        let teks_ktr = if sel_ktr.benar() {
+            sel_ktr.py_str()
+        } else {
+            ren.as_ref().and_then(|r| r.get("kode_kontraktor")).and_then(Value::as_str).unwrap_or("").to_string()
+        };
+        let ktr = kode_kontraktor(&mut c, &teks_ktr).await?.filter(|k| !k.is_empty());
+        let luas = ren.as_ref().and_then(|r| r.get("luas_ha")).and_then(Value::as_f64);
+        let volume = ren.as_ref().and_then(|r| r.get("volume_m3")).and_then(Value::as_f64);
+        let strip_atau_none = |k: &str| -> Option<String> {
+            let t = ambil(no, k).teks_strip();
+            if t.is_empty() { None } else { Some(t) }
+        };
+
+        let hasil = simpan_penarikan(
+            &mut c,
+            &petak,
+            &tgl,
+            &kode_blok,
+            tgl_py(&ambil(no, "tanggal_tebang")),
+            int_float_py(&ambil(no, "jumlah_tebangan")),
+            int_float_py(&ambil(no, "jumlah_pohon")),
+            luas,
+            volume,
+            strip_atau_none("no_bap"),
+            ktr,
+            strip_atau_none("keterangan"),
+            &created_by,
+        )
+        .await;
+        match hasil {
+            Ok(true) => diperbarui += 1,
+            Ok(false) => baru += 1,
+            Err(e) => {
+                dilewati += 1;
+                if galat.len() < 10 {
+                    galat.push(format!("Baris {no}: {}", crate::galat::nama_kelas_psycopg(&e)));
+                }
+            }
+        }
+    }
+    berhasil(StatusCode::OK, json!({ "ok": true, "baru": baru, "diperbarui": diperbarui, "dilewati": dilewati, "galat": galat }))
 }
