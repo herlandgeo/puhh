@@ -15,11 +15,17 @@ from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.worksheet.properties import PageSetupProperties
 
 
-def atur_logo_tinggi(ws, tinggi_cm=2.14):
-    """Logo banner di templat: tinggi tetap `tinggi_cm`, lebar mengikuti rasio asli gambar.
+# Banner logo di templat LMKB/SKSHHK (JPEG 345 x 141 px): emblem daunnya hanya 126 px lebar
+# dengan tinggi penuh 141 px, jadi pada rasio asli (2,447) emblem tampak lonjong. Lebar
+# tampil 345/126 membuat emblem tepat bulat (templat asli memakai 2,475 dan 2,77).
+RASIO_BANNER_BULAT = 345 / 126
+
+
+def atur_logo_tinggi(ws, tinggi_cm=2.14, rasio=RASIO_BANNER_BULAT):
+    """Logo banner di templat: tinggi tetap `tinggi_cm`, lebar = tinggi x `rasio`.
 
     Ukuran disimpan sebagai OneCellAnchor (ext) supaya Excel menampilkan ukuran ini,
-    bukan ukuran asli gambar. Gambar tidak digepengkan.
+    bukan ukuran asli gambar. Rasio bawaan membuat emblem logo bulat sempurna.
     """
     from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor
     from openpyxl.drawing.xdr import XDRPositiveSize2D
@@ -27,7 +33,7 @@ def atur_logo_tinggi(ws, tinggi_cm=2.14):
 
     cy = int(cm_to_EMU(tinggi_cm))
     for im in ws._images:
-        cx = int(cy * im.width / im.height)
+        cx = int(cy * rasio)
         im.anchor = OneCellAnchor(_from=im.anchor._from, ext=XDRPositiveSize2D(cx, cy))
 
 

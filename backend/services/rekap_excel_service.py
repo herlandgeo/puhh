@@ -210,7 +210,12 @@ def buat_rekap_xlsx(tahun: int, bulan: int,
         if s != sn:
             del wb[s]
     ws = wb[sn]
-    atur_logo_tinggi(ws)      # logo banner 2,14 cm (tinggi), lebar ikut rasio
+    atur_logo_tinggi(ws)      # logo banner 2,14 cm (tinggi), emblem bulat
+    # Kotak logo di templat = kolom B:C (lebar dalam 5,32 cm). Logo 5,86 cm (+0,11 cm
+    # geser) berakhir di 5,97 cm dari tepi kiri B, jadi kolom C dilebarkan agar logo
+    # tetap di dalam kotak dan tidak menimpa garis judul di kolom D.
+    if ws.column_dimensions["C"].width and ws.column_dimensions["C"].width < 25.0:
+        ws.column_dimensions["C"].width = 25.0
 
     total_row       = _find_total_row(ws)
     tmpl_data_count = total_row - DATA_START
