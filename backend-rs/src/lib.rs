@@ -24,6 +24,7 @@ pub mod lhc_unggah;
 pub mod laporan_harian;
 pub mod laporan_xlsx;
 pub mod lhp;
+pub mod lhp_xlsx;
 pub mod mobile;
 pub mod master;
 pub mod penarikan;

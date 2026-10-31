@@ -42,8 +42,6 @@ pub fn router() -> Router<AppState> {
         .route("/api/lhp/{id}", get(detail).put(ubah).delete(void))
         // belum diporting -> Flask (harus mendahului {id})
         .route("/api/lhp/stok", get(stok))
-        .route("/api/lhp/export", get(teruskan))
-        .route("/api/lhp/export-stok", get(teruskan))
         .route("/api/lhp/export-rekap-kontraktor", get(teruskan))
         .route("/api/lhp/export-rekap-daftar", get(teruskan))
         .route("/api/lhp/template", get(teruskan))

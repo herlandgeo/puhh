@@ -244,6 +244,18 @@ def main():
         ("bap penarikan petak", "/api/penarikan/bap-excel?id_petak=AAB43A"),
         ("bap penarikan tanggal", "/api/penarikan/bap-excel?tgl_dari=2025-01-01&tgl_ke=2026-12-31"),
         ("bap penarikan bulan", "/api/penarikan/bap-excel?bulan=3&tahun=2026"),
+        ("lhp ekspor aktif", "/api/lhp/export"),
+        ("lhp ekspor semua", "/api/lhp/export?status=semua"),
+        ("lhp ekspor terjual", "/api/lhp/export?status=terjual&kelompok=Meranti"),
+        ("lhp ekspor blok", "/api/lhp/export?status=semua&blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2025")),
+        ("lhp ekspor cari", "/api/lhp/export?status=semua&q=A1&tgl_dari=2025-01-01&tgl_sampai=2026-12-31"),
+        ("lhp ekspor kosong", "/api/lhp/export?q=TIDAK-ADA-XYZ"),
+        ("lhp stok semua", "/api/lhp/export-stok"),
+        ("lhp stok kelompok", "/api/lhp/export-stok?kelompok=RC&kelompok_diameter=" + urllib.parse.quote("30-39 cm,60 cm Up")),
+        ("lhp stok blok bulan", "/api/lhp/export-stok?blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2025") + "&bulan=2025-11"),
+        ("lhp stok no_lhp", "/api/lhp/export-stok?no_lhp=" + urllib.parse.quote("01/ITCIKU/LHP-KB/THPB.DPd-KUKAR-RKT-2025/2025")),
+        ("lhp stok tanggal", "/api/lhp/export-stok?tgl_dari=2025-11-01&tgl_sampai=2026-12-31"),
+        ("lhp stok kosong", "/api/lhp/export-stok?no_lhp=TIDAK-ADA"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)
