@@ -33,6 +33,27 @@ pub type Hasil = Result<Response, ApiError>;
 pub type Q = Query<HashMap<String, String>>;
 pub type Baris = Map<String, Value>;
 
+/// `Content-Disposition: attachment` seperti `send_file(as_attachment=True)` werkzeug: nama berisi spasi
+/// atau karakter di luar token dikutip; nama non-ASCII mendapat tambahan `filename*=UTF-8''...`.
+pub fn cd_lampiran(nama: &str) -> String {
+    let token = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
+    let ascii: String = nama.chars().filter(|c| c.is_ascii()).collect();
+    let utama = if !ascii.is_empty() && ascii.chars().all(token) {
+        format!("attachment; filename={ascii}")
+    } else {
+        format!("attachment; filename=\"{}\"", ascii.replace('\\', "\\\\").replace('"', "\\\""))
+    };
+    if nama.is_ascii() {
+        utama
+    } else {
+        let enc: String = nama
+            .bytes()
+            .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+            .collect();
+        format!("{utama}; filename*=UTF-8''{enc}")
+    }
+}
+
 pub fn jawab(status: StatusCode, v: Value) -> Hasil {
     Ok((status, Json(v)).into_response())
 }

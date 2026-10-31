@@ -376,14 +376,15 @@ def export_bucking():
             ws.cell(row=row_num, column=17).fill = STATUS_FILL[st]
             ws.cell(row=row_num, column=17).alignment = Alignment(horizontal="center")
         # Bold volume
-        ws.cell(row=row_num, column=16).font = Font(name="DIN Light", bold=True)
-        ws.cell(row=row_num, column=2).font = Font(name="DIN Light", bold=True, color="0A7566")
+        ws.cell(row=row_num, column=16).font = Font(name="DIN Light", bold=True, size=11)
+        ws.cell(row=row_num, column=2).font = Font(name="DIN Light", bold=True, size=11, color="0A7566")
 
     # Totals row
-    total_vol = sum(float(r.get("volume_m3") or 0) for r in rows)
     tot_row = len(rows) + 6
-    ws.cell(row=tot_row, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True)
-    ws.cell(row=tot_row, column=16, value=round(total_vol, 2)).font = Font(name="DIN Light", bold=True)
+    ws.cell(row=tot_row, column=1, value="TOTAL").font = Font(name="DIN Light", bold=True, size=11)
+    # total volume berupa rumus supaya ikut berubah bila angka disunting
+    ws.cell(row=tot_row, column=16,
+            value=(f"=SUM(P6:P{tot_row - 1})" if rows else 0)).font = Font(name="DIN Light", bold=True, size=11)
     for col in range(1, 20):
         ws.cell(row=tot_row, column=col).fill = PatternFill("solid", fgColor="E0F2F1")
         ws.cell(row=tot_row, column=col).border = thin

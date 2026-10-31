@@ -1388,7 +1388,7 @@ async fn klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> R
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+            (header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(&nama)),
         ],
         bytes,
     )
@@ -1473,7 +1473,7 @@ async fn rekap_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+            (header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(&nama)),
         ],
         bytes,
     )
@@ -1518,7 +1518,7 @@ async fn neraca_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+            (header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(&nama)),
         ],
         bytes,
     )
@@ -1609,7 +1609,7 @@ async fn belum_klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+            (header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(&nama)),
         ],
         bytes,
     )
@@ -1664,7 +1664,7 @@ fn berkas_xlsx(bytes: Vec<u8>, nama: &str) -> Response {
     (
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+            (header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(&nama)),
         ],
         bytes,
     )

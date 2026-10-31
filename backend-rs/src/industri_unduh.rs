@@ -41,7 +41,7 @@ fn xlsx(bytes: Vec<u8>, nama: &str) -> Hasil {
     Ok((
         [
             (header::CONTENT_TYPE, MIME_XLSX.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+            (header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(nama)),
         ],
         bytes,
     )

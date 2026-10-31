@@ -1783,10 +1783,11 @@ def bap_excel():
     ct.fill = C_TOT; ct.border = thin
     ct.font = Font(bold=True, size=10, name="DIN Light")
     ct.alignment = Alignment(horizontal="right", vertical="center")
-    c7 = ws.cell(row=tr, column=7, value=total_pohon)
+    # jumlah pohon & volume berupa rumus SUM atas baris datanya
+    c7 = ws.cell(row=tr, column=7, value=f"=SUM(G6:G{tr - 1})")
     c7.fill = C_TOT; c7.border = thin; c7.alignment = RGT
     c7.font = Font(bold=True, size=10, name="DIN Light")
-    c8 = ws.cell(row=tr, column=8, value=round(total_vol, 2))
+    c8 = ws.cell(row=tr, column=8, value=f"=SUM(H6:H{tr - 1})")
     c8.fill = C_TOT; c8.border = thin; c8.alignment = RGT
     c8.font = Font(bold=True, size=10, name="DIN Light")
     c8.number_format = '#,##0.00'
@@ -1795,7 +1796,11 @@ def bap_excel():
 
     ws.print_area = f"A1:{col_l}{tr}"
     ws.page_setup.orientation = "landscape"
+    # muat satu halaman selebar kertas (tanpa fitToPage, fitToWidth tak berlaku)
+    from openpyxl.worksheet.properties import PageSetupProperties
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     ws.page_setup.fitToWidth  = 1
+    ws.page_setup.fitToHeight = 0
 
     buf = io.BytesIO()
     wb.save(buf); buf.seek(0)

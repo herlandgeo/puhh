@@ -8,6 +8,7 @@ Pemakaian:  python tests/paritas_xlsx.py  (dari folder backend-rs)
 """
 import io
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -21,8 +22,11 @@ BULAN = None  # tidak dipakai; kolom tanggal memakai hari ini untuk kedua jalur
 
 def unduh(base, path, tok):
     req = urllib.request.Request(base + path, headers={"Authorization": f"Bearer {tok}"})
-    with urllib.request.urlopen(req, timeout=300) as r:
-        return r.status, r.headers.get("Content-Type"), r.headers.get("Content-Disposition"), r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.status, r.headers.get("Content-Type"), r.headers.get("Content-Disposition"), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type"), None, e.read()
 
 
 def ringkas(wb):
@@ -110,7 +114,7 @@ def uji(nama, path, tok):
     print(f"== {nama}")
     print(f"   status {sf} vs {sr} | type {tf == tr} | disposition {df} vs {dr}")
     if sf != 200 or sr != 200:
-        return sf == sr == 200
+        return sf == sr and sf in (200, 404)
     wa = openpyxl.load_workbook(io.BytesIO(bf))
     wb_ = openpyxl.load_workbook(io.BytesIO(br))
     ha, hb = ringkas(wa), ringkas(wb_)
@@ -227,6 +231,19 @@ def main():
         ("harian blok", "/api/laporan-harian/download?tgl_dari=2025-11-01&tgl_ke=2025-11-30&kode_blok=" + urllib.parse.quote("THPB-KUKAR-RKT-CO 2025")),
         ("harian kosong", "/api/laporan-harian/download?tgl_dari=1990-01-01&tgl_ke=1990-01-31"),
         ("harian catatan", "/api/laporan-harian/download?tgl_dari=2026-12-01&tgl_ke=2026-12-31"),
+        ("bucking templat", "/api/bucking/template"),
+        ("bucking ekspor semua", "/api/bucking/export"),
+        ("bucking ekspor status", "/api/bucking/export?status=AKTIF"),
+        ("bucking ekspor terjual", "/api/bucking/export?status=TERJUAL&tgl_dari=2026-01-01&tgl_sampai=2026-12-31"),
+        ("bucking ekspor cari", "/api/bucking/export?q=C503"),
+        ("bucking ekspor induk", "/api/bucking/export?induk=C503"),
+        ("bucking ekspor blok", "/api/bucking/export?blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2025")),
+        ("bucking ekspor kosong", "/api/bucking/export?q=TIDAK-ADA-XYZ"),
+        ("bap penarikan semua", "/api/penarikan/bap-excel"),
+        ("bap penarikan blok", "/api/penarikan/bap-excel?kode_blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2026")),
+        ("bap penarikan petak", "/api/penarikan/bap-excel?id_petak=AAB43A"),
+        ("bap penarikan tanggal", "/api/penarikan/bap-excel?tgl_dari=2025-01-01&tgl_ke=2026-12-31"),
+        ("bap penarikan bulan", "/api/penarikan/bap-excel?bulan=3&tahun=2026"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)

@@ -24,13 +24,13 @@ const BULAN_ID: [&str; 13] = [
 ];
 
 /// Margin cetak bawaan openpyxl.
-fn margin_bawaan(ws: &mut Worksheet) {
+pub fn margin_bawaan(ws: &mut Worksheet) {
     ws.set_margins(0.75, 0.75, 1.0, 1.0, 0.5, 0.5);
 }
 
 /// Gaya satu sel (padanan `_c`/`_sel` Python): rata tengah vertikal selalu.
 #[derive(Clone)]
-struct F {
+pub struct F {
     font: &'static str,
     ukuran: f64,
     tebal: bool,
@@ -46,51 +46,51 @@ struct F {
 }
 
 impl F {
-    fn new(font: &'static str, ukuran: f64) -> F {
+    pub fn new(font: &'static str, ukuran: f64) -> F {
         F { font, ukuran, tebal: false, miring: false, bawah: false, garis: false, rata: None, bungkus: false, angka: None, latar: None, warna: None, garis_warna: None }
     }
-    fn tebal(mut self) -> F {
+    pub fn tebal(mut self) -> F {
         self.tebal = true;
         self
     }
-    fn miring(mut self) -> F {
+    pub fn miring(mut self) -> F {
         self.miring = true;
         self
     }
-    fn bawah(mut self) -> F {
+    pub fn bawah(mut self) -> F {
         self.bawah = true;
         self
     }
-    fn garis(mut self) -> F {
+    pub fn garis(mut self) -> F {
         self.garis = true;
         self
     }
-    fn rata(mut self, r: FormatAlign) -> F {
+    pub fn rata(mut self, r: FormatAlign) -> F {
         self.rata = Some(r);
         self
     }
-    fn bungkus(mut self) -> F {
+    pub fn bungkus(mut self) -> F {
         self.bungkus = true;
         self
     }
-    fn angka(mut self, a: &'static str) -> F {
+    pub fn angka(mut self, a: &'static str) -> F {
         self.angka = Some(a);
         self
     }
-    fn latar(mut self, w: u32) -> F {
+    pub fn latar(mut self, w: u32) -> F {
         self.latar = Some(w);
         self
     }
-    fn warna(mut self, w: u32) -> F {
+    pub fn warna(mut self, w: u32) -> F {
         self.warna = Some(w);
         self
     }
-    fn garis_warna(mut self, w: u32) -> F {
+    pub fn garis_warna(mut self, w: u32) -> F {
         self.garis = true;
         self.garis_warna = Some(w);
         self
     }
-    fn format(&self) -> Format {
+    pub fn format(&self) -> Format {
         let mut x = Format::new().set_font_name(self.font).set_font_size(self.ukuran);
         if self.tebal {
             x = x.set_bold();
@@ -128,14 +128,14 @@ impl F {
 }
 
 /// Isi sel: teks, angka, rumus, atau kosong (hanya gaya).
-enum V<'a> {
+pub enum V<'a> {
     T(&'a str),
     N(f64),
     R(&'a str),
     K,
 }
 
-fn tulis(ws: &mut Worksheet, r: u32, c: u16, v: V, g: &F) -> Result<(), XlsxError> {
+pub fn tulis(ws: &mut Worksheet, r: u32, c: u16, v: V, g: &F) -> Result<(), XlsxError> {
     let fm = g.format();
     match v {
         V::T(s) if s.is_empty() => ws.write_blank(r, c, &fm).map(|_| ()),
@@ -147,12 +147,12 @@ fn tulis(ws: &mut Worksheet, r: u32, c: u16, v: V, g: &F) -> Result<(), XlsxErro
 }
 
 /// Gabung sel lalu isi sel kiri-atasnya (seluruh sel gabungan mengikuti gaya `g`).
-fn gabung(ws: &mut Worksheet, r1: u32, c1: u16, r2: u32, c2: u16, v: V, g: &F) -> Result<(), XlsxError> {
+pub fn gabung(ws: &mut Worksheet, r1: u32, c1: u16, r2: u32, c2: u16, v: V, g: &F) -> Result<(), XlsxError> {
     ws.merge_range(r1, c1, r2, c2, "", &g.format())?;
     tulis(ws, r1, c1, v, g)
 }
 
-fn simpan(mut wb: Workbook) -> Result<Vec<u8>, XlsxError> {
+pub fn simpan(mut wb: Workbook) -> Result<Vec<u8>, XlsxError> {
     wb.save_to_buffer()
 }
 

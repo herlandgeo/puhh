@@ -242,7 +242,7 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+            (header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(&nama)),
         ],
         bytes,
     )

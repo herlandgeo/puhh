@@ -9,6 +9,7 @@ pub mod customer_tulis;
 pub mod dashboard;
 pub mod db;
 pub mod diameter;
+pub mod ekspor_xlsx;
 pub mod galat;
 pub mod guard;
 pub mod industri;
