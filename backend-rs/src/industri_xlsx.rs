@@ -44,11 +44,14 @@ pub struct F {
     warna: Option<u32>,
     garis_warna: Option<u32>,
     bawah_sedang: Option<u32>,
+    indent: u8,
+    atas_sedang: bool,
+    sisi: Option<(bool, bool, bool, bool)>,
 }
 
 impl F {
     pub fn new(font: &'static str, ukuran: f64) -> F {
-        F { font, ukuran, tebal: false, miring: false, bawah: false, garis: false, rata: None, bungkus: false, angka: None, latar: None, warna: None, garis_warna: None, bawah_sedang: None }
+        F { font, ukuran, tebal: false, miring: false, bawah: false, garis: false, rata: None, bungkus: false, angka: None, latar: None, warna: None, garis_warna: None, bawah_sedang: None, indent: 0, atas_sedang: false, sisi: None }
     }
     pub fn tebal(mut self) -> F {
         self.tebal = true;
@@ -91,6 +94,21 @@ impl F {
         self.garis_warna = Some(w);
         self
     }
+    /// Indentasi teks (butuh rata kiri/kanan).
+    pub fn indent(mut self, n: u8) -> F {
+        self.indent = n;
+        self
+    }
+    /// Garis atas sedang hitam.
+    pub fn atas_sedang(mut self) -> F {
+        self.atas_sedang = true;
+        self
+    }
+    /// Garis tipis hanya pada sisi tertentu (kiri, kanan, atas, bawah).
+    pub fn sisi(mut self, kiri: bool, kanan: bool, atas: bool, bawah: bool) -> F {
+        self.sisi = Some((kiri, kanan, atas, bawah));
+        self
+    }
     /// Garis bawah sedang berwarna (judul kolom templat); garis tipis pada sisi lain.
     pub fn bawah_sedang(mut self, w: u32) -> F {
         self.bawah_sedang = Some(w);
@@ -128,6 +146,26 @@ impl F {
             if let Some(w) = self.garis_warna {
                 x = x.set_border_color(Color::RGB(w));
             }
+        }
+        if let Some((k, r, a, b)) = self.sisi {
+            if k {
+                x = x.set_border_left(FormatBorder::Thin);
+            }
+            if r {
+                x = x.set_border_right(FormatBorder::Thin);
+            }
+            if a {
+                x = x.set_border_top(FormatBorder::Thin);
+            }
+            if b {
+                x = x.set_border_bottom(FormatBorder::Thin);
+            }
+        }
+        if self.atas_sedang {
+            x = x.set_border_top(FormatBorder::Medium);
+        }
+        if self.indent > 0 {
+            x = x.set_indent(self.indent);
         }
         if let Some(w) = self.bawah_sedang {
             x = x.set_border_bottom(FormatBorder::Medium).set_border_bottom_color(Color::RGB(w));

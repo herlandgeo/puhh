@@ -14,7 +14,6 @@ use crate::auth::AppState;
 use crate::db::{self, Baris, Param};
 use crate::diameter::{sql_kelas_expr, KELAS_ORDER};
 use crate::guard::{ApiError, AuthUser};
-use crate::proxy::teruskan;
 use crate::galat::ramah_sqlx;
 use crate::py::{ada, arg, arg_int, benar, bulat2, float_py, galat_500, int_py, repr_float, sql, Badan};
 use sqlx::{Postgres, Row};
@@ -42,9 +41,6 @@ pub fn router() -> Router<AppState> {
         .route("/api/lhp/{id}", get(detail).put(ubah).delete(void))
         // belum diporting -> Flask (harus mendahului {id})
         .route("/api/lhp/stok", get(stok))
-        .route("/api/lhp/export-rekap-kontraktor", get(teruskan))
-        .route("/api/lhp/export-rekap-daftar", get(teruskan))
-        .route("/api/lhp/template", get(teruskan))
 }
 
 type Hasil = Result<Response, ApiError>;

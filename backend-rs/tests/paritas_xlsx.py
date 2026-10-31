@@ -57,7 +57,9 @@ def ringkas(wb):
             for i in range(dim.min or 1, (dim.max or dim.min or 1) + 1):
                 lebar[i] = round(dim.width or 0, 3)
         d["lebar"] = lebar
-        d["tinggi"] = {r: round(dim.height or 0, 3) for r, dim in ws.row_dimensions.items() if dim.height}
+        # tinggi 15 pt = bawaan lembar: rust_xlsxwriter tidak menuliskannya, jadi tak dibandingkan
+        d["tinggi"] = {r: round(dim.height or 0, 3) for r, dim in ws.row_dimensions.items()
+                       if dim.height and abs(dim.height - 15.0) > 0.01}
         sel = {}
         for row in ws.iter_rows():
             for c in row:
@@ -256,6 +258,18 @@ def main():
         ("lhp stok no_lhp", "/api/lhp/export-stok?no_lhp=" + urllib.parse.quote("01/ITCIKU/LHP-KB/THPB.DPd-KUKAR-RKT-2025/2025")),
         ("lhp stok tanggal", "/api/lhp/export-stok?tgl_dari=2025-11-01&tgl_sampai=2026-12-31"),
         ("lhp stok kosong", "/api/lhp/export-stok?no_lhp=TIDAK-ADA"),
+        ("lhp templat", "/api/lhp/template"),
+        ("lhp rekap kontraktor", "/api/lhp/export-rekap-kontraktor"),
+        ("lhp rekap kontraktor kelompok", "/api/lhp/export-rekap-kontraktor?kelompok=RC&kelompok_diameter=" + urllib.parse.quote("30-39 cm,60 cm Up")),
+        ("lhp rekap kontraktor blok", "/api/lhp/export-rekap-kontraktor?blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2025") + "&tgl_dari=2025-01-01&tgl_sampai=2026-12-31"),
+        ("lhp rekap kontraktor kosong", "/api/lhp/export-rekap-kontraktor?no_lhp=TIDAK-ADA"),
+        ("lhp rekap daftar", "/api/lhp/export-rekap-daftar"),
+        ("lhp rekap daftar aktif", "/api/lhp/export-rekap-daftar?status=aktif"),
+        ("lhp rekap daftar blok", "/api/lhp/export-rekap-daftar?blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2025")),
+        ("lhp rekap daftar bulan", "/api/lhp/export-rekap-daftar?bulan=2025-11"),
+        ("lhp rekap daftar tanggal", "/api/lhp/export-rekap-daftar?tgl_dari=2025-11-01&tgl_sampai=2025-12-31&ttd_ganisph_id=5&ttd_kasie_id=4"),
+        ("lhp rekap daftar no lhp", "/api/lhp/export-rekap-daftar?no_lhp=" + urllib.parse.quote("01/ITCIKU/LHP-KB/THPB.DPd-KUKAR-RKT-2025/2025")),
+        ("lhp rekap daftar kosong", "/api/lhp/export-rekap-daftar?no_lhp=TIDAK-ADA"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)

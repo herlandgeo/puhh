@@ -506,17 +506,92 @@ def bersih_lhc(c):
     c.cursor().execute("DELETE FROM t_lhc WHERE kode_blok LIKE 'UJLHC%'")
 
 
+# ── unggah LHP (butuh baris pengukuran BELUM_LHP, dibuat ulang tiap jalur) ───────────────────────
+JUDUL_LP = ["ID Batang", "No. LHP", "Tanggal LHP"]
+ULP = "/api/lhp/upload"
+
+
+def siap_lhp(c):
+    cur = c.cursor()
+    for i, (status, vol) in enumerate([("BELUM_LHP", 1.25), ("BELUM_LHP", 2.5), ("BELUM_LHP", 0), ("BELUM_LHP", 1),
+                                       ("BELUM_LHP", 1), ("BELUM_LHP", 1), ("SUDAH_LHP", 1)], 1):
+        cur.execute("""INSERT INTO t_lhc_pengukuran(id_kayu, id_barcode, kode_blok, petak, jenis, kelompok_jenis, no_pohon,
+                                                    panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
+                                                    volume_m3, status_lhp, keterangan)
+                       VALUES (%s, %s, 'UJI-LP', 'P9', 'Meranti Merah', 'Meranti', %s, 4, 30, 32, 31, %s, %s, 'k')""",
+                    (f"UJLP{i:03d}", f"BCUJLP{i:03d}", i, vol, status))
+    cur.execute("""INSERT INTO t_lhp_batang(id_kayu, kode_blok, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3,
+                                            status_baris, sortimen)
+                   VALUES ('UJLP008', 'UJI-LP', 'Meranti', 'Meranti', 4, 31, 1, 'AKTIF', 'KB')""")
+    cur.execute("""INSERT INTO t_lhc_pengukuran(id_kayu, id_barcode, kode_blok, petak, jenis, kelompok_jenis, no_pohon,
+                                                panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3)
+                   VALUES ('UJLP008', 'BCUJLP008', 'UJI-LP', 'P9', 'Meranti Merah', 'Meranti', 8, 4, 30, 32, 31, 1)""")
+
+
+def skenario_lhp_unggah():
+    def x(baris, judul=JUDUL_LP, nama="Data LHP", **k):
+        return buku(baris, judul=judul, nama=nama, **k)
+
+    return [
+        ("tanpa file", ULP, None, None, "operator"),
+        ("ekstensi csv", ULP, "x.csv", b"a,b", "operator"),
+        ("bukan xlsx", ULP, "x.xlsx", b"ini bukan excel", "operator"),
+        ("oleh viewer", ULP, "x.xlsx", x([["UJLP001", "LHP-1", "2026-12-01"]]), "viewer"),
+        ("hanya satu baris", ULP, "x.xlsx", buku([["ID Batang"]], nama="Data LHP"), "operator"),
+        ("header tidak ada", ULP, "x.xlsx", buku([["a", "b", "c"], ["d", "e", "f"]], nama="Data LHP"), "operator"),
+        ("tanpa kolom tanggal", ULP, "x.xlsx", x([["UJLP001", "LHP-1"]], ["ID Batang", "No. LHP"]), "operator"),
+        ("sukses", ULP, "x.xlsx", x([
+            [" ujlp001 ", "LHP-UJ-1", D(2026, 12, 1)],
+            ["UJLP002", 55, "2026-12-02"],
+            ["UJLP003", "LHP-UJ-3", "bukan tanggal"],
+            [None, None, None],
+            ["UJLP004", None, None],
+        ]), "operator"),
+        ("ulang duplikat", ULP, "x.xlsx", x([["UJLP001", "LHP-UJ-1", "2026-12-01"], ["UJLP005", "LHP-UJ-5", "20261205"]]), "operator"),
+        ("id tak ada dan sudah LHP", ULP, "x.xlsx", x([
+            ["TIDAK-ADA-LP", "LHP-X", "2026-12-06"], ["UJLP007", "LHP-X", "2026-12-06"], ["UJLP008", "LHP-X", "2026-12-06"]]), "operator"),
+        ("semua gagal", ULP, "x.xlsx", x([["TIDAK-ADA-LP", "LHP-X", "2026-12-06"]]), "operator"),
+        ("judul alias", ULP, "x.xlsx", x([["UJLP006", "LHP-UJ-6", "2026-12-07"]], ["id kayu", "nomor lhp", "tgl lhp"]), "operator"),
+        ("hanya judul", ULP, "x.xlsx", x([]), "operator"),
+        ("baris kosong bergaya", ULP, "x.xlsx", x([[None, None, None]], gaya_kosong=4), "operator"),
+    ]
+
+
+def isi_lhp_unggah(cur):
+    cur.execute("""SELECT id_kayu, id_barcode, tahun_produksi, kode_blok, tpk_hutan, petak, jenis, kelompok_jenis, no_pohon,
+                          panjang_m::text, diameter_pangkal_cm::text, diameter_ujung_cm::text, diameter_rata_cm::text,
+                          volume_m3::text, keterangan, sortimen, no_lhp, tanggal_lhp::text, status_baris::text,
+                          sumber_pengukuran_id IS NOT NULL, created_by
+                   FROM t_lhp_batang WHERE id_kayu LIKE 'UJLP%' ORDER BY id_kayu""")
+    a = [tuple(x) for x in cur.fetchall()]
+    cur.execute("""SELECT id_kayu, status_lhp, id_lhp_kayu, tgl_lhp IS NOT NULL, created_by_lhp
+                   FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJLP%' ORDER BY id_kayu""")
+    return a + [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_lhp_unggah(c):
+    cur = c.cursor()
+    cur.execute("DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJLP%'")
+    cur.execute("DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJLP%'")
+
+
 SUITE = {
     "penarikan": (skenario_penarikan, isi_penarikan, bersih_penarikan, "t_penarikan_kayu"),
     "tidak-diukur": (skenario_tdk, isi_tdk, bersih_tdk, "t_tidak_diukur"),
     "pengukuran": (skenario_pg, isi_pg, bersih_pg, None),
     "baca-hasil": (skenario_baca_hasil, isi_baca_hasil, bersih_baca_hasil, None),
     "lhc": (skenario_lhc, isi_lhc, bersih_lhc, 'ISI'),
+    "lhp-unggah": (skenario_lhp_unggah, isi_lhp_unggah, bersih_lhp_unggah, 'ISI'),
 }
 
 
-def jalankan(c, base, skenario, isi_tabel, bersih):
+SIAP = {"lhp-unggah": siap_lhp}
+
+
+def jalankan(c, base, skenario, isi_tabel, bersih, siap=None):
     bersih(c)
+    if siap:
+        siap(c)
     cur = c.cursor()
     hasil = []
     for nama, jalur, berkas, isi, peran in skenario:
@@ -568,8 +643,8 @@ def main():
             sys.exit(2)
         print(f"== {nama}")
         sk = skenario()
-        f = jalankan(c, FLASK, sk, isi_tabel, bersih)
-        r = jalankan(c, RUST, sk, isi_tabel, bersih)
+        f = jalankan(c, FLASK, sk, isi_tabel, bersih, SIAP.get(nama))
+        r = jalankan(c, RUST, sk, isi_tabel, bersih, SIAP.get(nama))
         total += len(f)
         gagal += bandingkan(f, r)
     print(f"\n{total - gagal}/{total} sama")

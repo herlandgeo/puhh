@@ -1758,10 +1758,20 @@ def export_rekap_daftar():
     seq       = 0
     sub_by_kj = {}   # {kj: [...]} - subtotal per kelompok jenis
 
+    FMT_B = '#,##0;-#,##0;"-"'
+    FMT_V = '#,##0.00;-#,##0.00;"-"'
+
+    def _format_total(ws_row):
+        """Kolom ganjil (Batang) dan genap (Volume) pada baris total berumus."""
+        for ci in range(5, 19):
+            ws.cell(row=ws_row, column=ci).number_format = FMT_B if ci % 2 else FMT_V
+
+    lhp_total_rows = []
     for lhp_key, lhp_rows in lhp_groups.items():
         lhp_sub  = sub_zeros()
         n_data   = len(lhp_rows)   # jumlah baris data (kj) dalam grup ini
         first    = True
+        grup_awal = data_row
 
         for idx, r in enumerate(lhp_rows):
             kj = r.get("kelompok_jenis") or "-"
@@ -1808,43 +1818,40 @@ def export_rekap_daftar():
             ws.row_dimensions[data_row].height = 15
             data_row += 1
 
-        # Total per No. LHP - border bawah untuk menutup grup
-        tot_lhp = ["", "TOTAL", "", "",
-                   fz(lhp_sub[0]), fz(round(lhp_sub[1],2)),
-                   fz(lhp_sub[2]), fz(round(lhp_sub[3],2)),
-                   fz(lhp_sub[4]), fz(round(lhp_sub[5],2)),
-                   fz(lhp_sub[6]), fz(round(lhp_sub[7],2)),
-                   fz(lhp_sub[8]), fz(round(lhp_sub[9],2)),
-                   fz(lhp_sub[10]), fz(round(lhp_sub[11],2)),
-                   lhp_sub[12], round(lhp_sub[13],2)]
+        # Total per No. LHP - border bawah untuk menutup grup; angkanya rumus SUM
+        grup_akhir = data_row - 1
+        tot_lhp = ["", "TOTAL", "", ""] + [
+            f"=SUM({CL(ci)}{grup_awal}:{CL(ci)}{grup_akhir})" for ci in range(5, NCOLS + 1)]
         write_cells(data_row, tot_lhp, LHP_TOT_FNT, brd=brd_bot)
+        _format_total(data_row)
         ws.merge_cells(f"B{data_row}:D{data_row}")
         ws.cell(row=data_row, column=2).alignment = L_AL
         ws.row_dimensions[data_row].height = 14
+        lhp_total_rows.append(data_row)
         data_row += 1
 
-    # Subtotal per Kelompok Jenis - tanpa warna background
+    # Subtotal per Kelompok Jenis - tanpa warna background; SUMIF atas kolom Kelompok Jenis
+    data_akhir = data_row - 1
+    sub_awal = data_row
     for kj, sub in sub_by_kj.items():
-        sub_vals = ["", f"SUB TOTAL  {kj}", "", "",
-                    fz(sub[0]), fz(round(sub[1],2)), fz(sub[2]), fz(round(sub[3],2)),
-                    fz(sub[4]), fz(round(sub[5],2)), fz(sub[6]), fz(round(sub[7],2)),
-                    fz(sub[8]), fz(round(sub[9],2)), fz(sub[10]), fz(round(sub[11],2)),
-                    sub[12], round(sub[13],2)]
+        kj_rumus = str(kj).replace('"', '""')
+        sub_vals = ["", f"SUB TOTAL  {kj}", "", ""] + [
+            f'=SUMIF($D$7:$D${data_akhir},"{kj_rumus}",{CL(ci)}$7:{CL(ci)}${data_akhir})'
+            for ci in range(5, NCOLS + 1)]
         write_cells(data_row, sub_vals, SUB_FONT)
+        _format_total(data_row)
         ws.merge_cells(f"B{data_row}:D{data_row}")
         ws.cell(row=data_row, column=2).alignment = L_AL
         ws.row_dimensions[data_row].height = 16
         data_row += 1
+    sub_akhir = data_row - 1
 
     # Grand total - tetap berwarna
-    def gsum(key): return sum(int(r.get(key) or 0) for r in rows)
-    def gvol(key): return round(sum(float(r.get(key) or 0) for r in rows), 2)
-    gt_vals = ["", "GRAND TOTAL", "", "",
-               gsum("b_10"), gvol("v_10"), gsum("b_20"), gvol("v_20"),
-               gsum("b_30"), gvol("v_30"), gsum("b_40"), gvol("v_40"),
-               gsum("b_50"), gvol("v_50"), gsum("b_60"), gvol("v_60"),
-               total_batang, round(total_volume, 2)]
+    gt_vals = ["", "GRAND TOTAL", "", ""] + [
+        (f"=SUM({CL(ci)}{sub_awal}:{CL(ci)}{sub_akhir})" if sub_by_kj else 0)
+        for ci in range(5, NCOLS + 1)]
     write_cells(data_row, gt_vals, TOT_FONT, fill=TOT_FILL)
+    _format_total(data_row)
     ws.merge_cells(f"B{data_row}:D{data_row}")
     ws.cell(row=data_row, column=2).alignment = C_AL
     ws.row_dimensions[data_row].height = 18
