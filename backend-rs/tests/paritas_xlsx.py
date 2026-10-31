@@ -84,8 +84,8 @@ def beda(a, b, jalur=""):
             if kunci == "sel":
                 continue
             if kunci in ("lebar", "tinggi"):
-                # konversi piksel Excel: lebar bergeser ≤0,8 karakter, tinggi ≤0,3 pt
-                toleransi = 0.8 if kunci == "lebar" else 0.3
+                # konversi piksel Excel: lebar bergeser ≤0,8 karakter, tinggi ≤0,4 pt (1 piksel = 0,75 pt)
+                toleransi = 0.8 if kunci == "lebar" else 0.4
                 if x[kunci].keys() != y[kunci].keys() or any(
                         abs(x[kunci][i] - y[kunci][i]) > toleransi for i in x[kunci]):
                     hasil.append(f"[{k}] {kunci}: {x[kunci]} vs {y[kunci]}")
@@ -121,6 +121,67 @@ def uji(nama, path, tok):
     else:
         print(f"   sama: {len(ha['sheets'])} sheet")
     return not d and df == dr and tf == tr
+
+
+def uji_industri():
+    """Unduhan Portal Industri (butuh akun industri/superadmin). Data panjang dibuat sementara di DB uji."""
+    import psycopg2
+    from paritas_tulis import URL  # menolak jalan bila bukan DB uji lokal
+    tok = token("superadmin")
+    q = urllib.parse.quote
+    c = psycopg2.connect(URL)
+    c.autocommit = True
+    cur = c.cursor()
+    # 1) penggunaan kayu bulat: 45 baris (dua kolom) dan 90 baris (dua halaman) pada tanggal sementara
+    cur.execute("SELECT 1 FROM t_produksi WHERE tanggal IN ('2026-11-15','2026-11-16')")
+    assert cur.fetchone() is None, "tanggal sementara sudah terpakai"
+    ids = []
+    for tgl, n in (("2026-11-15", 45), ("2026-11-16", 90)):
+        cur.execute("INSERT INTO t_produksi (industri_nama, jenis_produksi, tanggal, keterangan, kode_tpk) "
+                    "VALUES ('IUI PT. ITCI Kartika Utama','gergajian',%s,'UJXL','TPK-IND-KM41') RETURNING id", (tgl,))
+        pid = cur.fetchone()[0]
+        ids.append(pid)
+        for i in range(n):
+            cur.execute("INSERT INTO t_produksi_bahan (produksi_id, industri_nama, id_kayu, is_bucking, kelompok_jenis, volume_m3, no_skshhk) "
+                        "VALUES (%s,'IUI PT. ITCI Kartika Utama',%s,FALSE,'Meranti',%s,'UJXL')", (pid, f"UJXL{tgl[-2:]}{i:03d}", 0.5 + i / 100))
+    # 2) SKSHHK panjang: gabungkan tiga SKSHHK nyata (17+17+24 = 58 batang) lalu kembalikan
+    cur.execute("SELECT id, no_skshhk FROM t_penjualan WHERE no_skshhk IN ('KB.C.6477727','KB.C.6836349')")
+    asli = cur.fetchall()
+    cur.execute("UPDATE t_penjualan SET no_skshhk='KB.C.7640551' WHERE no_skshhk IN ('KB.C.6477727','KB.C.6836349')")
+    ok = True
+    try:
+        kasus = [
+            ("industri dkb", "/api/industri/skshhk/KB.C.6477710/download"),
+            ("industri dkb besar", "/api/industri/skshhk/KB.C.7640551/download"),
+            ("industri templat gergajian", "/api/industri/produksi/template-hasil?jenis=gergajian"),
+            ("industri templat chipper", "/api/industri/produksi/template-hasil?jenis=chipper"),
+            ("industri templat serpih", "/api/industri/produksi/template-hasil?jenis=serpih"),
+            ("industri templat bawaan", "/api/industri/produksi/template-hasil"),
+            ("industri dkds", "/api/industri/dkds/2/download"),
+            ("industri lmko", "/api/industri/mutasi-olahan/download?tahun=2026&bulan=8"),
+            ("industri lmko kosong", "/api/industri/mutasi-olahan/download?tahun=2030&bulan=1"),
+            ("industri lmko tpko", "/api/industri/mutasi-olahan/download?tahun=2026&bulan=1&tpk=TPKO-KM1"),
+            ("industri lmko dasar", "/api/industri/mutasi-olahan/download?tahun=2026&bulan=99"),
+            ("industri kb satu", "/api/industri/penggunaan-kb/download?tanggal=2026-07-09"),
+            ("industri kb satu ttd", "/api/industri/penggunaan-kb/download?tanggal=2026-04-03&ttd_id=5"),
+            ("industri kb kosong", "/api/industri/penggunaan-kb/download?tanggal=2026-01-01"),
+            ("industri kb tpk", "/api/industri/penggunaan-kb/download?tanggal=2026-08-12&tpk=TPK-IND-KM41"),
+            ("industri kb dua kolom", "/api/industri/penggunaan-kb/download?tanggal=2026-11-15"),
+            ("industri kb dua halaman", "/api/industri/penggunaan-kb/download?tanggal=2026-11-16&ttd_id=7"),
+            ("industri terima", "/api/industri/kayu-diterima/download?no_skshhk=KB.C.6477710"),
+            ("industri terima tersimpan", "/api/industri/kayu-diterima/download?no_skshhk=KB.C.7203854"),
+            ("industri terima param", "/api/industri/kayu-diterima/download?no_skshhk=KB.C.6988775&lokasi=" + q("Gudang A")
+             + "&nomor=" + q("01/UJI") + "&tanggal=2026-05-05&pengirim=" + q("PT Uji") + "&staff=" + q("Budi")
+             + "&jabatan_staff=Mandor&staff_id=3&ttd_id=5"),
+            ("industri terima panjang", "/api/industri/kayu-diterima/download?no_skshhk=KB.C.7640551"),
+        ]
+        for nama, path in kasus:
+            ok &= uji(nama, path, tok)
+    finally:
+        for i, n in asli:
+            cur.execute("UPDATE t_penjualan SET no_skshhk=%s WHERE id=%s", (n, i))
+        cur.execute("DELETE FROM t_produksi WHERE id = ANY(%s)", (ids,))
+    return ok
 
 
 def main():
@@ -169,6 +230,7 @@ def main():
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)
+    semua &= uji_industri()
     print("\nSEMUA SAMA" if semua else "\nADA BEDA")
     sys.exit(0 if semua else 1)
 

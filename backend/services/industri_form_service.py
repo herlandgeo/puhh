@@ -411,14 +411,15 @@ def buat_kayu_diterima_xlsx(info, rows, ganis=None, staff_nama=None,
             _sel(ws, jr, kol, garis=True)
         _sel(ws, jr, 6, garis=True)
         _gabung(ws, jr, 7, jr, 8)
-        jml_btg = min(_D_BARIS_DATA, max(0, total - awal))
-        _sel(ws, jr, 7, "%d batang" % jml_btg, rata="center", garis=True)
+        # jumlah batang & volume halaman ini = rumus atas baris datanya
+        _sel(ws, jr, 7, '=COUNT(C%d:C%d)&" batang"' % (o + 12, o + 56),
+             rata="center", garis=True)
         _sel(ws, jr, 8, garis=True)
         _sel(ws, jr, 9, garis=True)
         _sel(ws, jr, 10, garis=True)
         _gabung(ws, jr, 11, jr, 13)
-        _sel(ws, jr, 11, round(sub_vol, 2), tebal=True, rata="center", garis=True,
-             fmt="0.00")
+        _sel(ws, jr, 11, "=SUM(K%d:K%d)" % (o + 12, o + 56), tebal=True,
+             rata="center", garis=True, fmt="0.00")
         for kol in (12, 13):
             _sel(ws, jr, kol, garis=True)
         ket_jml = None

@@ -14,6 +14,8 @@ pub mod guard;
 pub mod industri;
 pub mod industri_dok;
 pub mod industri_tulis;
+pub mod industri_unduh;
+pub mod industri_xlsx;
 pub mod izin;
 pub mod jwt;
 pub mod lhc;

@@ -371,10 +371,65 @@ def bersih_pg(c):
     c.cursor().execute("DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJUK%'")
 
 
+# ── pembaca set ukuran hasil produksi (Portal Industri): tidak menulis ke DB ───────────────────
+J_GERGAJIAN = ["No. Po.KO", "Kelompok", "Jenis Kayu", "Tebal (cm)", "Lebar (cm)", "Panjang (m)", "Keping", "Keterangan"]
+J_CHIPPER = ["No. Po.KO", "Volume (m3)", "Berat (ton)", "Keterangan"]
+BH = "/api/industri/produksi/baca-hasil"
+
+
+def skenario_baca_hasil():
+    return [
+        ("tanpa field file", BH, None, None, "superadmin"),
+        ("bukan xlsx", BH, "x.xlsx", b"ini bukan excel", "superadmin"),
+        ("oleh operator", BH, "x.xlsx", buku([["a"]], judul=J_GERGAJIAN, nama="Set Ukuran"), "operator"),
+        ("judul tak dikenal", BH, "x.xlsx", buku([["a", "b"]], judul=["Foo", "Bar"], nama="Set Ukuran"), "superadmin"),
+        ("gergajian baik", BH, "x.xlsx", buku([
+            ["PO-1", "rimba campuran", "Meranti Merah", 3, 20, 4, 50, "k1"],
+            [None, "meranti", None, "5,5", "10", 3.5, "20", None],
+            ["PO-2", "KI", "Kayu Indah", " 4 ", 15, 2, 7.9, "k3"],
+            [None, None, None, None, None, None, None, "Contoh, hapus baris ini"],
+            [None, None, None, None, None, None, None, None],
+        ], judul=J_GERGAJIAN, nama="Set Ukuran"), "superadmin"),
+        ("gergajian kolom diacak", BH, "x.xlsx", buku([
+            [50, 3, 20, "Rimba Campuran", 4]], judul=["keping", "tebal_cm", "LEBAR (CM)", "kelompok", "panjang_m"], nama="Set Ukuran"), "superadmin"),
+        ("gergajian salah isi", BH, "x.xlsx", buku([
+            ["PO-1", "Meranti", "x", "abc", 20, 4, 50, None],
+            ["PO-1", "Meranti", "x", 3, None, 4, 50, None],
+            ["PO-1", "Meranti", "x", 3, 20, -4, 50, None],
+            ["PO-1", "Meranti", "x", 3, 20, 4, 0, None],
+            ["PO-1", "Meranti", "x", 3, 20, 4, 5, "ok"],
+        ], judul=J_GERGAJIAN, nama="Set Ukuran"), "superadmin"),
+        ("semua salah", BH, "x.xlsx", buku([["PO", "Meranti", "x", "abc", 20, 4, 50, None]], judul=J_GERGAJIAN, nama="Set Ukuran"), "superadmin"),
+        ("hanya judul", BH, "x.xlsx", buku([], judul=J_GERGAJIAN, nama="Set Ukuran"), "superadmin"),
+        ("chipper baik", BH + "?jenis=chipper", "x.xlsx", buku([
+            ["PO-C", 12.5, 8.4, "a"], [None, "3,5", None, None], [None, 2, 0, "b"],
+            [None, None, None, "Contoh, hapus baris ini"]], judul=J_CHIPPER, nama="Set Ukuran"), "superadmin"),
+        ("serpih salah isi", BH + "?jenis=serpih", "x.xlsx", buku([
+            ["PO-C", None, 1, "a"], ["PO-C", "abc", 1, "b"], ["PO-C", -1, 1, "c"], ["PO-C", 0, 1, "d"]], judul=J_CHIPPER, nama="Set Ukuran"), "superadmin"),
+        ("jenis tak dikenal", BH + "?jenis=ngawur", "x.xlsx", buku([
+            ["PO-1", "Meranti", "x", 3, 20, 4, 50, None]], judul=J_GERGAJIAN, nama="Set Ukuran"), "superadmin"),
+        ("sheet bernama lain", BH, "x.xlsx", buku([
+            ["PO-1", "Meranti", "x", 3, 20, 4, 50, None]], judul=J_GERGAJIAN, nama="Sheet1"), "superadmin"),
+        ("sheet Set Ukuran di urutan kedua", BH, "x.xlsx", buku([
+            ["PO-1", "Meranti", "x", 3, 20, 4, 50, None]], judul=J_GERGAJIAN, nama="Set Ukuran", sheet_lain_dulu=True), "superadmin"),
+        ("baris kosong bergaya", BH, "x.xlsx", buku([
+            ["PO-1", "Meranti", "x", 3, 20, 4, 50, None], [None] * 8], judul=J_GERGAJIAN, nama="Set Ukuran", gaya_kosong=5), "superadmin"),
+    ]
+
+
+def isi_baca_hasil(cur):
+    return []
+
+
+def bersih_baca_hasil(c):
+    pass
+
+
 SUITE = {
     "penarikan": (skenario_penarikan, isi_penarikan, bersih_penarikan, "t_penarikan_kayu"),
     "tidak-diukur": (skenario_tdk, isi_tdk, bersih_tdk, "t_tidak_diukur"),
     "pengukuran": (skenario_pg, isi_pg, bersih_pg, None),
+    "baca-hasil": (skenario_baca_hasil, isi_baca_hasil, bersih_baca_hasil, None),
 }
 
 
