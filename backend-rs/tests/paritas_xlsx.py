@@ -111,6 +111,21 @@ def beda(a, b, jalur=""):
     return hasil
 
 
+def nama_berkas_docx(disposisi):
+    return bool(disposisi) and ".docx" in str(disposisi).lower()
+
+
+def teks_docx(blob):
+    """Teks tiap paragraf (w:p) pada document.xml, dengan penanda tab/baris, untuk perbandingan isi Word."""
+    import re, zipfile
+    xml = zipfile.ZipFile(io.BytesIO(blob)).read("word/document.xml").decode("utf-8")
+    out = []
+    for p in re.findall(r"<w:p[ >].*?</w:p>|<w:p/>", xml, flags=re.S):
+        bagian = re.findall(r"<w:t[^>]*>([^<]*)</w:t>|(<w:tab/>)|(<w:br[^>]*/>)", p)
+        out.append("".join(a or ("\t" if b else "\n") for a, b, c in bagian))
+    return out
+
+
 def uji(nama, path, tok):
     sf, tf, df, bf = unduh(FLASK, path, tok)
     sr, tr, dr, br = unduh(RUST, path, tok)
@@ -118,6 +133,17 @@ def uji(nama, path, tok):
     print(f"   status {sf} vs {sr} | type {tf == tr} | disposition {df} vs {dr}")
     if sf != 200 or sr != 200:
         return sf == sr and sf in (200, 404)
+    if nama_berkas_docx(df):
+        ta, tb = teks_docx(bf), teks_docx(br)
+        if ta == tb:
+            print(f"   sama: docx {len(ta)} paragraf")
+            return df == dr and tf == tr
+        for i, (x, y) in enumerate(zip(ta, tb)):
+            if x != y:
+                print(f"   BEDA paragraf {i}: {x!r} vs {y!r}")
+        if len(ta) != len(tb):
+            print(f"   BEDA jumlah paragraf {len(ta)} vs {len(tb)}")
+        return False
     wa = openpyxl.load_workbook(io.BytesIO(bf))
     wb_ = openpyxl.load_workbook(io.BytesIO(br))
     ha, hb = ringkas(wa), ringkas(wb_)
@@ -244,6 +270,9 @@ def main():
         ("bucking ekspor kosong", "/api/bucking/export?q=TIDAK-ADA-XYZ"),
         ("bap penarikan semua", "/api/penarikan/bap-excel"),
         ("jual templat", "/api/penjualan/template"),
+        ("surat lmkb mei", "/api/laporan/lmkb/surat-download?tahun=2026&bulan=5"),
+        ("surat lmkb feb ttd", "/api/laporan/lmkb/surat-download?tahun=2028&bulan=2&ttd_manager_id=1&ttd_kasie_id=4"),
+        ("surat lmkb salah", "/api/laporan/lmkb/surat-download?bulan=13"),
         ("rekap mutasi okt", "/api/laporan/lmkb/rekap-download?tahun=2026&bulan=10"),
         ("rekap mutasi okt ttd", "/api/laporan/lmkb/rekap-download?tahun=2026&bulan=10&ttd_ganisph_id=3&ttd_kasie_id=4"),
         ("rekap mutasi mei", "/api/laporan/lmkb/rekap-download?tahun=2026&bulan=5"),
@@ -334,6 +363,14 @@ def main():
         ("lhp rekap daftar no lhp", "/api/lhp/export-rekap-daftar?no_lhp=" + urllib.parse.quote("01/ITCIKU/LHP-KB/THPB.DPd-KUKAR-RKT-2025/2025")),
         ("lhp rekap daftar kosong", "/api/lhp/export-rekap-daftar?no_lhp=TIDAK-ADA"),
     ]
+    import os
+    hanya = os.environ.get("HANYA", "").lower()
+    if hanya:
+        for nama, path in kasus:
+            if hanya in nama.lower():
+                semua &= uji(nama, path, tok)
+        print("SEMUA SAMA" if semua else "ADA BEDA")
+        sys.exit(0 if semua else 1)
     for nama, path in kasus:
         semua &= uji(nama, path, tok)
     tok_super = token("superadmin")
