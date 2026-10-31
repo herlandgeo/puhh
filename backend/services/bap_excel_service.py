@@ -104,6 +104,44 @@ def _set_outer_border(ws, r1, c1, r2, c2):
             )
 
 
+_PRIORITAS_GARIS = {None: 0, 'thin': 1, 'medium': 2, 'double': 3}
+
+
+def _samakan_garis(ws, max_row, max_col=9):
+    """Sisi yang dipakai bersama dua sel bertetangga harus sama di kedua sel.
+
+    Excel menyimpan garis per sel. Bila sel kiri menyatakan kanan=thin tetapi sel kanan
+    kiri=kosong (atau top/bottom berbeda), garisnya tampak tidak konsisten. Sel gabung
+    dilewati karena garisnya diatur dari sel kiri-atas (lihat _mrg dan _set_outer_border).
+    Untuk tiap pasangan dipilih gaya yang paling tegas: double > medium > thin > kosong.
+    """
+    gabung = set()
+    for mr in ws.merged_cells.ranges:
+        for r in range(mr.min_row, mr.max_row + 1):
+            for c in range(mr.min_col, mr.max_col + 1):
+                gabung.add((r, c))
+
+    def kuat(a, b):
+        sa, sb = a.style if a else None, b.style if b else None
+        return a if _PRIORITAS_GARIS[sa] >= _PRIORITAS_GARIS[sb] else b
+
+    for r in range(1, max_row + 1):
+        for c in range(1, max_col + 1):
+            if (r, c) in gabung:
+                continue
+            cell = ws.cell(r, c)
+            if c < max_col and (r, c + 1) not in gabung:
+                nb = ws.cell(r, c + 1)
+                sisi = kuat(cell.border.right, nb.border.left)
+                cell.border = Border(left=cell.border.left, right=sisi, top=cell.border.top, bottom=cell.border.bottom)
+                nb.border = Border(left=sisi, right=nb.border.right, top=nb.border.top, bottom=nb.border.bottom)
+            if r < max_row and (r + 1, c) not in gabung:
+                nb = ws.cell(r + 1, c)
+                sisi = kuat(cell.border.bottom, nb.border.top)
+                cell.border = Border(left=cell.border.left, right=cell.border.right, top=cell.border.top, bottom=sisi)
+                nb.border = Border(left=nb.border.left, right=nb.border.right, top=sisi, bottom=nb.border.bottom)
+
+
 # ── main ───────────────────────────────────────────────────────────────
 def buat_lampiran_bapb(data: dict) -> bytes:
     wb = Workbook()
@@ -532,6 +570,8 @@ def buat_lampiran_bapb(data: dict) -> bytes:
 
     # Area cetak
     ws.print_area = f'A1:I{row + 1}'
+
+    _samakan_garis(ws, row + 1)
 
     buf = io.BytesIO()
     wb.save(buf)

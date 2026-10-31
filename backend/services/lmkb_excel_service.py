@@ -29,6 +29,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Font
 from copy import copy
 from database import query
+from services.excel_print import atur_logo_tinggi
 
 # ── Paths & Maps ───────────────────────────────────────────────────────
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates" / "lmkb"
@@ -451,6 +452,23 @@ def _rapikan_total(ws):
     samakan(STAPEL_TOTAL, STAPEL_ACUAN, range(SM_COL["sa"], 22))   # G..U
 
 
+def _rapikan_label(ws):
+    """Label dirapikan supaya sejajar dengan kolomnya.
+
+    - Grand Total Stapel ditulis di kolom C (rata kiri, sejajar label jenis di C), bukan E.
+    - Teks diameter di kolom E dipangkas spasinya agar rata tengah sesuai kolom.
+    """
+    if ws["E56"].value == "Grand Total":
+        ws["C56"].value = "Grand Total"
+        ws["C56"].font = copy(ws["E56"].font)
+        ws["C56"].alignment = Alignment(horizontal="left", vertical="center")
+        ws["E56"].value = None
+    for row in range(ROW_GROUPS["Meranti"], ROW_GROUPS["KI"] + 6):
+        c = ws.cell(row=row, column=5)          # kolom E: diameter
+        if isinstance(c.value, str):
+            c.value = c.value.strip()
+
+
 def _angka_id(n, desimal=0) -> str:
     """1234.5 -> '1.234,50' (format Indonesia, tanpa bergantung pada locale penampil)."""
     teks = f"{abs(n):,.{desimal}f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -507,6 +525,7 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
             del wb[sn]
 
     ws = wb[sheet_name]
+    atur_logo_tinggi(ws)      # logo banner 2,14 cm (tinggi), lebar ikut rasio
 
     # Update header
     ws["E6"]  = f"{BULAN_ID[bulan]} {tahun}"
@@ -595,6 +614,7 @@ def buat_lmkb_xlsx(tahun: int, bulan: int, kode_tpk: str,
             c.number_format = FMT_V
 
     _rapikan_total(ws)
+    _rapikan_label(ws)
     _isi_keterangan(ws, akhir)
 
     # ── TTD ──────────────────────────────────────────────────────────────

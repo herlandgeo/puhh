@@ -15,6 +15,22 @@ from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.worksheet.properties import PageSetupProperties
 
 
+def atur_logo_tinggi(ws, tinggi_cm=2.14):
+    """Logo banner di templat: tinggi tetap `tinggi_cm`, lebar mengikuti rasio asli gambar.
+
+    Ukuran disimpan sebagai OneCellAnchor (ext) supaya Excel menampilkan ukuran ini,
+    bukan ukuran asli gambar. Gambar tidak digepengkan.
+    """
+    from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor
+    from openpyxl.drawing.xdr import XDRPositiveSize2D
+    from openpyxl.utils.units import cm_to_EMU
+
+    cy = int(cm_to_EMU(tinggi_cm))
+    for im in ws._images:
+        cx = int(cy * im.width / im.height)
+        im.anchor = OneCellAnchor(_from=im.anchor._from, ext=XDRPositiveSize2D(cx, cy))
+
+
 def cetak_penuh(ws, landscape=True, kolom=None, baris_kepala=None,
                 margin=0.3, margin_atas=0.4):
     """Setel satu worksheet agar tercetak penuh selebar kertas A4.

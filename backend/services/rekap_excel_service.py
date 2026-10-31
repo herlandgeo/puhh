@@ -11,6 +11,7 @@ import openpyxl
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from database import query
+from services.excel_print import atur_logo_tinggi
 
 TMPL = Path(__file__).parent.parent / "templates" / "lmkb" / "REKAP_MUTASI.xlsx"
 
@@ -209,6 +210,7 @@ def buat_rekap_xlsx(tahun: int, bulan: int,
         if s != sn:
             del wb[s]
     ws = wb[sn]
+    atur_logo_tinggi(ws)      # logo banner 2,14 cm (tinggi), lebar ikut rasio
 
     total_row       = _find_total_row(ws)
     tmpl_data_count = total_row - DATA_START
