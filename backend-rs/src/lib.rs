@@ -14,6 +14,7 @@ pub mod guard;
 pub mod izin;
 pub mod jwt;
 pub mod lhc;
+pub mod laporan_xlsx;
 pub mod lhp;
 pub mod master;
 pub mod penarikan;

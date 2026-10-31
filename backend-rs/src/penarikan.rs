@@ -14,7 +14,7 @@ use crate::guard::{ApiError, AuthUser};
 use crate::py::{arg, arg_int, benar, bulat2, float_py, galat_500, int_py, repr_float, sql, str_py, strip_atau_kosong, Badan};
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
-    http::StatusCode,
+    http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
     Json, Router,
@@ -36,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/rencana-petak", get(detail_rencana_petak))
         .route("/api/penarikan/klaim", get(klaim_daftar).post(klaim_buat))
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
+        .route("/api/penarikan/klaim/export", get(klaim_export))
         .route("/api/penarikan/klaim/{id_kayu}", delete(klaim_hapus))
         .route("/api/penarikan/{id}", put(ubah).delete(hapus))
         .route("/api/penarikan/{id}/history", get(riwayat))
@@ -1176,4 +1177,63 @@ async fn rekap_pengukuran(_u: AuthUser, State(s): State<AppState>, Query(a): Q) 
     )
     .await?;
     berhasil(StatusCode::OK, v)
+}
+
+// ── unduhan Excel klaim ────────────────────────────────────
+
+/// `klaim/export`: daftar klaim per petak (sheet), mengikuti filter layar.
+async fn klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
+    let blok = arg(&a, "kode_blok");
+    let petak = arg(&a, "petak");
+    let q = arg(&a, "q").trim();
+    let diameter = arg(&a, "diameter");
+    let mut p = Param::default();
+    let w = saring_klaim(blok, petak, q, arg(&a, "tgl_dari").trim(), arg(&a, "tgl_ke").trim(), diameter, &mut p);
+    let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let sql_q = format!(
+        "SELECT k.id_kayu, k.id_barcode, k.kode_blok, k.petak, k.jenis,
+                l.no_pohon, k.volume_m3::float AS volume_m3, k.tanggal_klaim, k.keterangan
+         FROM t_klaim_penarikan k
+         LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu
+         {wstr}
+         ORDER BY k.kode_blok, k.petak, l.no_pohon, k.id_kayu"
+    );
+    let rows = db::daftar(&s.pool, p.kueri(&sql_q)).await?;
+    let arr: Vec<Map<String, Value>> = rows
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_object().cloned()).collect())
+        .unwrap_or_default();
+
+    // keterangan di kepala lembar, sama dengan `bagian` Flask
+    let mut bagian: Vec<String> = Vec::new();
+    if !blok.is_empty() {
+        bagian.push(format!("Blok {blok}"));
+    }
+    if !petak.is_empty() {
+        bagian.push(format!("Petak {petak}"));
+    }
+    if !q.is_empty() {
+        bagian.push(format!("Pencarian '{q}'"));
+    }
+    let kelas = kelas_dipilih(diameter);
+    if !kelas.is_empty() {
+        bagian.push(format!("Diameter {}", kelas.join(", ")));
+    }
+    let info = bagian.join(" · ");
+
+    let sekarang = chrono::Local::now();
+    let tgl = sekarang.format("%d-%m-%Y").to_string();
+    let bytes = crate::laporan_xlsx::klaim_xlsx(&arr, &info, &tgl).map_err(|e| {
+        eprintln!("Galat Excel klaim: {e}");
+        galat_500()
+    })?;
+    let nama = format!("PUHH_Klaim_Penarikan_{}.xlsx", sekarang.format("%Y%m%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+        ],
+        bytes,
+    )
+        .into_response())
 }
