@@ -814,9 +814,9 @@ pub fn neraca_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Result
 // ── ekspor pengukuran (`routes/pengukuran.py::export_pengukuran`) ────────────
 
 const FMT_ANGKA2: &str = "#,##0.00;-#,##0.00;\"-\"";
-const PG_HEADER: u32 = 0x1E3A5F;
-const PG_TURQUOISE: u32 = 0x0A7566;
-const PG_TOTAL: u32 = 0xE0F2F1;
+const PG_HEADER: u32 = 0x8FAADC;
+const PG_TURQUOISE: u32 = 0x000000;
+const PG_TOTAL: u32 = 0xFFF2CC;
 const PG_NCOL: u16 = 20;
 
 /// (judul kolom, lebar)
@@ -860,8 +860,8 @@ pub fn pengukuran_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Re
     ws.set_name("Pengukuran")?;
 
     // ── kop (baris 1-4 digabung A..T) ────────────────────
-    ws.merge_range(0, 0, 0, PG_NCOL - 1, "DAFTAR KAYU BULAT PENGUKURAN", &Gaya::new(12.0).tebal().warna(PG_HEADER).tanpa_garis().format())?;
-    ws.merge_range(1, 0, 1, PG_NCOL - 1, "PT. ITCI KARTIKA UTAMA", &Gaya::new(10.0).tebal().warna(PG_HEADER).tanpa_garis().format())?;
+    ws.merge_range(0, 0, 0, PG_NCOL - 1, "DAFTAR KAYU BULAT PENGUKURAN", &Gaya::new(12.0).tebal().warna(0x000000).tanpa_garis().format())?;
+    ws.merge_range(1, 0, 1, PG_NCOL - 1, "PT. ITCI KARTIKA UTAMA", &Gaya::new(10.0).tebal().warna(0x000000).tanpa_garis().format())?;
     ws.merge_range(
         2,
         0,
@@ -874,7 +874,7 @@ pub fn pengukuran_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Re
     ws.set_row_height(0, 20)?;
 
     // ── judul kolom (baris 5) ────────────────────────────
-    let hdr = Gaya::new(9.0).tebal().warna(0xFFFFFF).latar(PG_HEADER).rata(FormatAlign::Center).bungkus().format();
+    let hdr = Gaya::new(9.0).tebal().latar(PG_HEADER).rata(FormatAlign::Center).bungkus().format();
     for (i, (teks, lebar)) in KOLOM_PG.iter().enumerate() {
         ws.write_string_with_format(4, i as u16, *teks, &hdr)?;
         ws.set_column_width(i as u16, *lebar)?;
@@ -955,9 +955,9 @@ pub fn harian_xlsx(
     blok: &str,
     tgl: &str,
 ) -> Result<Vec<u8>, XlsxError> {
-    const NAVY: u32 = 0x1E3A5F;
-    const BIRU: u32 = 0x2D6A9F;
-    const TOTAL: u32 = 0xE0F2F1;
+    const NAVY: u32 = 0x8FAADC;
+    const BIRU: u32 = 0x8FAADC;
+    const TOTAL: u32 = 0xFFF2CC;
     const FMT_VOLUME: &str = "#,##0.00";
     let grup: [(&str, &str); 7] = [
         ("LHC", "lhc"),
@@ -986,8 +986,8 @@ pub fn harian_xlsx(
     ws.write_string_with_format(3, 0, &format!("Dicetak : {tgl}"), &Gaya::new(9.0).tanpa_garis().format())?;
 
     // ── judul (baris 5-6) ────────────────────────────────
-    let h1 = Gaya::new(9.0).tebal().warna(0xFFFFFF).latar(NAVY).rata(FormatAlign::Center).bungkus().format();
-    let h2 = Gaya::new(9.0).tebal().warna(0xFFFFFF).latar(BIRU).rata(FormatAlign::Center).bungkus().format();
+    let h1 = Gaya::new(9.0).tebal().latar(NAVY).rata(FormatAlign::Center).bungkus().format();
+    let h2 = Gaya::new(9.0).tebal().latar(BIRU).rata(FormatAlign::Center).bungkus().format();
     ws.merge_range(4, 0, 5, 0, "Tanggal", &h1)?;
     ws.write_blank(5, 0, &h2)?;
     let mut kol: u16 = 1;

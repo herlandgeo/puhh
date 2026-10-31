@@ -409,12 +409,12 @@ async fn nominal_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
         (Some(t), Some(b)) => format!("{} {t}", BULAN.get(b as usize).copied().unwrap_or("")),
         (Some(t), None) => format!("Tahun {t}"),
     };
-    tulis(ws, 0, 0, V::T("REKAP NOMINAL PENJUALAN PER CUSTOMER & PO/KONTRAK"), &F::new("DIN Light", 12.0).tebal()).map_err(e)?;
-    tulis(ws, 1, 0, V::T(&format!("Periode: {periode_teks}")), &F::new("DIN Light", 10.0)).map_err(e)?;
+    tulis(ws, 0, 0, V::T("REKAP NOMINAL PENJUALAN PER CUSTOMER & PO/KONTRAK"), &F::lap("DIN Light", 12.0).tebal()).map_err(e)?;
+    tulis(ws, 1, 0, V::T(&format!("Periode: {periode_teks}")), &F::lap("DIN Light", 10.0)).map_err(e)?;
 
     let abu = 0xB0B8C4;
     let kotak = |g: F| g.garis().garis_warna(abu);
-    let hdr = kotak(F::new("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus());
+    let hdr = kotak(F::lap("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus());
     for (i, h) in ["Customer / PO", "Kelompok", "Vol Rencana (m3)", "Vol Realisasi (m3)", "Harga (Rp/m3)", "Nominal (Rp)"].iter().enumerate() {
         tulis(ws, 3, i as u16, V::T(h), &hdr).map_err(e)?;
     }
@@ -423,44 +423,44 @@ async fn nominal_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     let customers = data["customers"].as_array().cloned().unwrap_or_default();
     for cust in &customers {
         let g_isi = |g: F| kotak(g.latar(0xE8F0FE));
-        tulis(ws, r, 0, V::T(cust["customer"].as_str().unwrap_or("")), &g_isi(F::new("DIN Light", 10.0).tebal())).map_err(e)?;
-        tulis(ws, r, 1, V::K, &g_isi(F::new("DIN Light", 9.0))).map_err(e)?;
-        tulis(ws, r, 2, V::N(num(cust, "total_rencana")), &g_isi(F::new("DIN Light", 10.0).tebal().angka(vol_f))).map_err(e)?;
-        tulis(ws, r, 3, V::N(num(cust, "total_vol")), &g_isi(F::new("DIN Light", 10.0).tebal().angka(vol_f))).map_err(e)?;
-        tulis(ws, r, 4, V::K, &g_isi(F::new("DIN Light", 9.0))).map_err(e)?;
-        tulis(ws, r, 5, V::N(num(cust, "total_nominal")), &g_isi(F::new("DIN Light", 10.0).tebal().angka(money))).map_err(e)?;
+        tulis(ws, r, 0, V::T(cust["customer"].as_str().unwrap_or("")), &g_isi(F::lap("DIN Light", 10.0).tebal())).map_err(e)?;
+        tulis(ws, r, 1, V::K, &g_isi(F::lap("DIN Light", 9.0))).map_err(e)?;
+        tulis(ws, r, 2, V::N(num(cust, "total_rencana")), &g_isi(F::lap("DIN Light", 10.0).tebal().angka(vol_f))).map_err(e)?;
+        tulis(ws, r, 3, V::N(num(cust, "total_vol")), &g_isi(F::lap("DIN Light", 10.0).tebal().angka(vol_f))).map_err(e)?;
+        tulis(ws, r, 4, V::K, &g_isi(F::lap("DIN Light", 9.0))).map_err(e)?;
+        tulis(ws, r, 5, V::N(num(cust, "total_nominal")), &g_isi(F::lap("DIN Light", 10.0).tebal().angka(money))).map_err(e)?;
         r += 1;
         for po in cust["pos"].as_array().cloned().unwrap_or_default() {
             let st = po["status"].as_str().unwrap_or("-");
             let lbl = format!("   {}{}", po["no_po"].as_str().unwrap_or(""), if !st.is_empty() && st != "-" { format!("  [{st}]") } else { String::new() });
             let g_po = |g: F| kotak(g.latar(0xF5F7FA));
-            tulis(ws, r, 0, V::T(&lbl), &g_po(F::new("DIN Light", 9.0).miring())).map_err(e)?;
-            tulis(ws, r, 1, V::K, &g_po(F::new("DIN Light", 9.0))).map_err(e)?;
-            tulis(ws, r, 2, V::N(num(&po, "total_rencana")), &g_po(F::new("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
-            tulis(ws, r, 3, V::N(num(&po, "total_vol")), &g_po(F::new("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
-            tulis(ws, r, 4, V::K, &g_po(F::new("DIN Light", 9.0))).map_err(e)?;
-            tulis(ws, r, 5, V::N(num(&po, "total_nominal")), &g_po(F::new("DIN Light", 9.0).angka(money))).map_err(e)?;
+            tulis(ws, r, 0, V::T(&lbl), &g_po(F::lap("DIN Light", 9.0).miring())).map_err(e)?;
+            tulis(ws, r, 1, V::K, &g_po(F::lap("DIN Light", 9.0))).map_err(e)?;
+            tulis(ws, r, 2, V::N(num(&po, "total_rencana")), &g_po(F::lap("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
+            tulis(ws, r, 3, V::N(num(&po, "total_vol")), &g_po(F::lap("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
+            tulis(ws, r, 4, V::K, &g_po(F::lap("DIN Light", 9.0))).map_err(e)?;
+            tulis(ws, r, 5, V::N(num(&po, "total_nominal")), &g_po(F::lap("DIN Light", 9.0).angka(money))).map_err(e)?;
             r += 1;
             for it in po["items"].as_array().cloned().unwrap_or_default() {
                 let kel = it["kelompok"].as_str().unwrap_or("");
                 let d = |g: F| kotak(g);
-                tulis(ws, r, 0, V::T(&format!("      - {kel}")), &d(F::new("DIN Light", 9.0))).map_err(e)?;
-                tulis(ws, r, 1, V::T(kel), &d(F::new("DIN Light", 9.0))).map_err(e)?;
-                tulis(ws, r, 2, V::N(num(&it, "rencana")), &d(F::new("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
-                tulis(ws, r, 3, V::N(num(&it, "volume")), &d(F::new("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
-                tulis(ws, r, 4, V::N(num(&it, "harga")), &d(F::new("DIN Light", 9.0).angka(money))).map_err(e)?;
-                tulis(ws, r, 5, V::N(num(&it, "nominal")), &d(F::new("DIN Light", 9.0).angka(money))).map_err(e)?;
+                tulis(ws, r, 0, V::T(&format!("      - {kel}")), &d(F::lap("DIN Light", 9.0))).map_err(e)?;
+                tulis(ws, r, 1, V::T(kel), &d(F::lap("DIN Light", 9.0))).map_err(e)?;
+                tulis(ws, r, 2, V::N(num(&it, "rencana")), &d(F::lap("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
+                tulis(ws, r, 3, V::N(num(&it, "volume")), &d(F::lap("DIN Light", 9.0).angka(vol_f))).map_err(e)?;
+                tulis(ws, r, 4, V::N(num(&it, "harga")), &d(F::lap("DIN Light", 9.0).angka(money))).map_err(e)?;
+                tulis(ws, r, 5, V::N(num(&it, "nominal")), &d(F::lap("DIN Light", 9.0).angka(money))).map_err(e)?;
                 r += 1;
             }
         }
     }
     let g_gt = |g: F| kotak(g.latar(0xE0F2F1));
-    tulis(ws, r, 0, V::T("GRAND TOTAL"), &g_gt(F::new("DIN Light", 11.0).tebal())).map_err(e)?;
-    tulis(ws, r, 1, V::K, &g_gt(F::new("DIN Light", 9.0))).map_err(e)?;
-    tulis(ws, r, 2, V::N(num(&data, "grand_total_rencana")), &g_gt(F::new("DIN Light", 9.0).tebal().angka(vol_f))).map_err(e)?;
-    tulis(ws, r, 3, V::N(num(&data, "grand_total_vol")), &g_gt(F::new("DIN Light", 9.0).tebal().angka(vol_f))).map_err(e)?;
-    tulis(ws, r, 4, V::K, &g_gt(F::new("DIN Light", 9.0))).map_err(e)?;
-    tulis(ws, r, 5, V::N(num(&data, "grand_total_nominal")), &g_gt(F::new("DIN Light", 9.0).tebal().angka(money))).map_err(e)?;
+    tulis(ws, r, 0, V::T("GRAND TOTAL"), &g_gt(F::lap("DIN Light", 11.0).tebal())).map_err(e)?;
+    tulis(ws, r, 1, V::K, &g_gt(F::lap("DIN Light", 9.0))).map_err(e)?;
+    tulis(ws, r, 2, V::N(num(&data, "grand_total_rencana")), &g_gt(F::lap("DIN Light", 9.0).tebal().angka(vol_f))).map_err(e)?;
+    tulis(ws, r, 3, V::N(num(&data, "grand_total_vol")), &g_gt(F::lap("DIN Light", 9.0).tebal().angka(vol_f))).map_err(e)?;
+    tulis(ws, r, 4, V::K, &g_gt(F::lap("DIN Light", 9.0))).map_err(e)?;
+    tulis(ws, r, 5, V::N(num(&data, "grand_total_nominal")), &g_gt(F::lap("DIN Light", 9.0).tebal().angka(money))).map_err(e)?;
     for (i, w) in [40.0, 12.0, 16.0, 16.0, 15.0, 20.0].iter().enumerate() {
         ws.set_column_width(i as u16, *w).map_err(e)?;
     }

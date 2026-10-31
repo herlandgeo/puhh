@@ -121,7 +121,7 @@ fn sel(
     ws: &mut Worksheet, r1: u32, col: u16, v: V, tebal: bool, ukuran: f64, rata: FormatAlign, fill: Option<u32>,
     fmt: Option<&'static str>, warna: Option<u32>, bungkus: bool, indent: u8, atas_sedang: bool,
 ) -> Result<(), XlsxError> {
-    let mut g = F::new("DIN Light", ukuran).garis_warna(0x000000).rata(rata);
+    let mut g = F::lap("DIN Light", ukuran).garis_warna(0x000000).rata(rata);
     if tebal {
         g = g.tebal();
     }
@@ -316,7 +316,7 @@ fn tulis_rekap_kontraktor(daftar: &[Jenis], info_filter: &str) -> Result<Vec<u8>
 
     // judul (merge dulu, lalu isi seperti _c lalu merge)
     let judul = |ws: &mut Worksheet, r: u32, teks_: &str, tebal: bool, ukuran: f64, rata: FormatAlign, fill: Option<u32>, warna: u32| -> Result<(), XlsxError> {
-        let mut g = F::new("DIN Light", ukuran).garis_warna(0x000000).rata(rata).warna(warna);
+        let mut g = F::lap("DIN Light", ukuran).garis_warna(0x000000).rata(rata).warna(warna);
         if tebal {
             g = g.tebal();
         }
@@ -338,20 +338,20 @@ fn tulis_rekap_kontraktor(daftar: &[Jenis], info_filter: &str) -> Result<Vec<u8>
     ws.set_row_height(4, 24)?;
     ws.set_row_height(5, 24)?;
     for (col, t) in [(1u16, "No"), (2, "Kontraktor"), (COL_KELOMPOK, "Kelompok Jenis"), (COL_JENIS, "Jenis Kayu")] {
-        let g = F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(NAVY).rata(Center).bungkus().garis_warna(0x000000);
+        let g = F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(NAVY).rata(Center).bungkus().garis_warna(0x000000);
         gabung(ws, 4, col - 1, 5, col - 1, V::T(t), &g)?;
     }
     for (i, kelas) in KELAS_ORDER.iter().enumerate() {
         let ca = COL_KELAS_0 + (i as u16) * 2;
-        let g = F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(NAVY).rata(Center).bungkus().garis_warna(0x000000);
+        let g = F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(NAVY).rata(Center).bungkus().garis_warna(0x000000);
         gabung(ws, 4, ca - 1, 4, ca, V::T(kelas), &g)?;
-        let g2 = F::new("DIN Light", 8.0).tebal().warna(0xFFFFFF).latar(BIRU_SUB).rata(Center).garis_warna(0x000000);
+        let g2 = F::lap("DIN Light", 8.0).tebal().warna(0xFFFFFF).latar(BIRU_SUB).rata(Center).garis_warna(0x000000);
         tulis(ws, 5, ca - 1, V::T("Btg"), &g2)?;
         tulis(ws, 5, ca, V::T("m³"), &g2)?;
     }
-    let gt = F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(HIJAU_TT).rata(Center).bungkus().garis_warna(0x000000);
+    let gt = F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(HIJAU_TT).rata(Center).bungkus().garis_warna(0x000000);
     gabung(ws, 4, COL_TOT_BTG - 1, 4, COL_TOT_VOL - 1, V::T("TOTAL"), &gt)?;
-    let gt2 = F::new("DIN Light", 8.0).tebal().warna(0xFFFFFF).latar(HIJAU_TT).rata(Center).garis_warna(0x000000);
+    let gt2 = F::lap("DIN Light", 8.0).tebal().warna(0xFFFFFF).latar(HIJAU_TT).rata(Center).garis_warna(0x000000);
     tulis(ws, 5, COL_TOT_BTG - 1, V::T("Btg"), &gt2)?;
     tulis(ws, 5, COL_TOT_VOL - 1, V::T("m³"), &gt2)?;
 
@@ -439,7 +439,7 @@ fn tulis_rekap_kontraktor(daftar: &[Jenis], info_filter: &str) -> Result<Vec<u8>
 
     // baris TOTAL
     sel(ws, r_total, 1, V::K, false, 9.0, Left, Some(HIJAU), None, None, false, 0, false)?;
-    let g_tot = F::new("DIN Light", 9.0).tebal().latar(HIJAU).garis_warna(0x000000).rata(Left).atas_sedang().bawah_sedang(0x000000);
+    let g_tot = F::lap("DIN Light", 9.0).tebal().latar(HIJAU).garis_warna(0x000000).rata(Left).atas_sedang().bawah_sedang(0x000000);
     gabung(ws, r_total - 1, 1, r_total - 1, COL_JENIS - 1, V::T("TOTAL SELURUH KONTRAKTOR"), &g_tot)?;
     kunci(ws, r_total, None, None, "TOTAL")?;
     sumifs(ws, r_total, HIJAU, false, false, true)?;
@@ -647,12 +647,12 @@ fn tulis_rekap_daftar(
 
     // kop (4 baris, digabung A..R)
     let kop: [(String, F, f64); 4] = [
-        ("PT. ITCI KARTIKA UTAMA".into(), F::new("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(Center), 22.0),
-        (format!("REKAPITULASI DAFTAR LHP TAHUN {tahun_str}"), F::new("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(Center), 18.0),
-        (format!("Filter  :  {info}"), F::new("DIN Light", 9.0).warna(0x444444).rata(Left), 14.0),
+        ("PT. ITCI KARTIKA UTAMA".into(), F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(Center), 22.0),
+        (format!("REKAPITULASI DAFTAR LHP TAHUN {tahun_str}"), F::lap("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(Center), 18.0),
+        (format!("Filter  :  {info}"), F::lap("DIN Light", 9.0).warna(0x444444).rata(Left), 14.0),
         (
             format!("Total  :  {total_batang} batang  |  Volume : {} m³  |  Dicetak : {}", total_volume, dmy("-")),
-            F::new("DIN Light", 9.0).warna(0x444444).rata(Left),
+            F::lap("DIN Light", 9.0).warna(0x444444).rata(Left),
             13.0,
         ),
     ];
@@ -662,10 +662,10 @@ fn tulis_rekap_daftar(
     }
 
     // kepala dua tingkat (baris 5-6)
-    let h_font = |fill: u32| F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(fill).rata(Center).bungkus().garis();
+    let h_font = |fill: u32| F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(fill).rata(Center).bungkus().garis();
     for hr in [4u32, 5] {
         for ci in 0..NCOLS {
-            tulis(ws, hr, ci, V::K, &F::new("DIN Light", 9.0).latar(0x1E3A5F).garis())?;
+            tulis(ws, hr, ci, V::K, &F::lap("DIN Light", 9.0).latar(0x1E3A5F).garis())?;
         }
     }
     for (ci, lbl) in ["No.", "No. LHP", "Tanggal LHP", "Kelompok Jenis"].iter().enumerate() {
@@ -700,7 +700,7 @@ fn tulis_rekap_daftar(
 
     // gaya baris data
     let (tebal_font_navy, tot_font) = (0x0A3D62_u32, 10.0);
-    let n_font = || F::new("DIN Light", 9.0);
+    let n_font = || F::lap("DIN Light", 9.0);
     let sel_baris = |ws: &mut Worksheet, r: u32, nilai: &[Isi], font: F, formula: Option<&[String]>, sisi: Option<(bool, bool, bool, bool)>, fmt_total: bool| -> Result<(), XlsxError> {
         for ci in 1..=NCOLS {
             let mut g = font.clone();
@@ -763,7 +763,7 @@ fn tulis_rekap_daftar(
             sel_baris(ws, data_row - 1, &nilai, n_font(), None, Some(sisi), false)?;
             if pertama {
                 // nomor LHP tebal berwarna
-                let g = F::new("DIN Light", 9.0).tebal().warna(0x0A4D8C).rata(Left).sisi(sisi.0, sisi.1, sisi.2, sisi.3);
+                let g = F::lap("DIN Light", 9.0).tebal().warna(0x0A4D8C).rata(Left).sisi(sisi.0, sisi.1, sisi.2, sisi.3);
                 tulis(ws, data_row - 1, 1, V::T(&show_lhp), &g)?;
             }
             ws.set_row_height(data_row - 1, 15)?;
@@ -774,10 +774,10 @@ fn tulis_rekap_daftar(
         let grup_akhir = data_row - 1;
         let formula: Vec<String> = (5..=NCOLS).map(|ci| format!("=SUM({c}{grup_awal}:{c}{grup_akhir})", c = huruf(ci))).collect();
         let nilai: Vec<Isi> = vec![Isi::Teks(String::new()), Isi::Teks("TOTAL".into())].into_iter().chain((0..16).map(|_| Isi::Teks(String::new()))).collect();
-        let font = F::new("DIN Light", 9.0).tebal().warna(tebal_font_navy);
+        let font = F::lap("DIN Light", 9.0).tebal().warna(tebal_font_navy);
         sel_baris(ws, data_row - 1, &nilai, font, Some(&formula), Some((true, true, false, true)), true)?;
         // gabung B:D (nilai "TOTAL" di B, rata kiri)
-        let g = F::new("DIN Light", 9.0).tebal().warna(tebal_font_navy).rata(Left).sisi(true, true, false, true);
+        let g = F::lap("DIN Light", 9.0).tebal().warna(tebal_font_navy).rata(Left).sisi(true, true, false, true);
         gabung(ws, data_row - 1, 1, data_row - 1, 3, V::T("TOTAL"), &g)?;
         ws.set_row_height(data_row - 1, 14)?;
         data_row += 1;
@@ -792,8 +792,8 @@ fn tulis_rekap_daftar(
             .map(|ci| format!("=SUMIF($D$7:$D${data_akhir},\"{kj_rumus}\",{c}$7:{c}${data_akhir})", c = huruf(ci)))
             .collect();
         let nilai: Vec<Isi> = (0..18).map(|_| Isi::Teks(String::new())).collect();
-        sel_baris(ws, data_row - 1, &nilai, F::new("DIN Light", 9.0).tebal().warna(0x1A3A5C), Some(&formula), None, true)?;
-        let g = F::new("DIN Light", 9.0).tebal().warna(0x1A3A5C).rata(Left).garis();
+        sel_baris(ws, data_row - 1, &nilai, F::lap("DIN Light", 9.0).tebal().warna(0x1A3A5C), Some(&formula), None, true)?;
+        let g = F::lap("DIN Light", 9.0).tebal().warna(0x1A3A5C).rata(Left).garis();
         gabung(ws, data_row - 1, 1, data_row - 1, 3, V::T(&format!("SUB TOTAL  {kj}")), &g)?;
         ws.set_row_height(data_row - 1, 16)?;
         data_row += 1;
@@ -808,16 +808,16 @@ fn tulis_rekap_daftar(
     // sel tanpa subtotal bernilai 0 (angka), bukan rumus
     if sub_kj.is_empty() {
         for ci in 5..=NCOLS {
-            let g = F::new("DIN Light", tot_font).tebal().latar(0xE0F2F1).garis().rata(Right).angka(if ci % 2 == 1 { FMT_B } else { FMT_V });
+            let g = F::lap("DIN Light", tot_font).tebal().latar(0xE0F2F1).garis().rata(Right).angka(if ci % 2 == 1 { FMT_B } else { FMT_V });
             tulis(ws, data_row - 1, ci - 1, V::N(0.0), &g)?;
         }
         for ci in 1..=4u16 {
-            tulis(ws, data_row - 1, ci - 1, V::K, &F::new("DIN Light", tot_font).tebal().latar(0xE0F2F1).garis().rata(if ci == 1 { Center } else { Left }))?;
+            tulis(ws, data_row - 1, ci - 1, V::K, &F::lap("DIN Light", tot_font).tebal().latar(0xE0F2F1).garis().rata(if ci == 1 { Center } else { Left }))?;
         }
     } else {
-        sel_baris(ws, data_row - 1, &nilai, F::new("DIN Light", tot_font).tebal().latar(0xE0F2F1), Some(&formula), None, true)?;
+        sel_baris(ws, data_row - 1, &nilai, F::lap("DIN Light", tot_font).tebal().latar(0xE0F2F1), Some(&formula), None, true)?;
     }
-    let g = F::new("DIN Light", tot_font).tebal().latar(0xE0F2F1).garis().rata(Center).bungkus();
+    let g = F::lap("DIN Light", tot_font).tebal().latar(0xE0F2F1).garis().rata(Center).bungkus();
     gabung(ws, data_row - 1, 1, data_row - 1, 3, V::T("GRAND TOTAL"), &g)?;
     ws.set_row_height(data_row - 1, 18)?;
     let tr = data_row;
@@ -826,7 +826,7 @@ fn tulis_rekap_daftar(
     let hari = hari_ini();
     let bulan_id = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
     let tgl_ttd = format!("Kenangan, {} {} {}", hari.day(), bulan_id[hari.month() as usize], hari.year());
-    let ttd = F::new("DIN Light", 10.0).rata(Center);
+    let ttd = F::lap("DIN Light", 10.0).rata(Center);
     let r_date = tr + 2;
     gabung(ws, r_date - 1, 0, r_date - 1, 6, V::T(&tgl_ttd), &ttd)?;
     ws.set_row_height(r_date - 1, 16)?;
@@ -838,13 +838,13 @@ fn tulis_rekap_daftar(
         ws.set_row_height(rx - 1, 15)?;
     }
     let r_nama = r_jabatan + 6;
-    let nama_g = F::new("DIN Light", 10.0).tebal().bawah().rata(Center);
+    let nama_g = F::lap("DIN Light", 10.0).tebal().bawah().rata(Center);
     gabung(ws, r_nama - 1, 0, r_nama - 1, 6, V::T(ganisph.1), &nama_g)?;
     gabung(ws, r_nama - 1, 11, r_nama - 1, NCOLS - 1, V::T(kasie.1), &nama_g)?;
     ws.set_row_height(r_nama - 1, 16)?;
     if !ganisph.2.is_empty() {
         let r_noreg = r_nama + 1;
-        gabung(ws, r_noreg - 1, 0, r_noreg - 1, 6, V::T(&format!("No. Reg. {}", ganisph.2)), &F::new("DIN Light", 9.0).miring().rata(Center))?;
+        gabung(ws, r_noreg - 1, 0, r_noreg - 1, 6, V::T(&format!("No. Reg. {}", ganisph.2)), &F::lap("DIN Light", 9.0).miring().rata(Center))?;
         ws.set_row_height(r_noreg - 1, 14)?;
     }
     ws.set_freeze_panes(6, 0)?;

@@ -400,7 +400,7 @@ async fn ekspor_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
     let info = if fp.is_empty() { "Semua data".to_string() } else { fp.join("  |  ") };
     let total_vol: f64 = rows.iter().map(|r| angka(r, "volume_jual").unwrap_or(0.0)).sum();
     let hrow = |ws: &mut Worksheet, rn: u32, txt: &str, fill: u32, tebal: bool, size: f64, rata: FormatAlign, tinggi: f64| -> Result<(), ApiError> {
-        let mut g = F::new("DIN Light", size).warna(PUTIH).latar(fill).rata(rata);
+        let mut g = F::lap("DIN Light", size).warna(PUTIH).latar(fill).rata(rata);
         if tebal {
             g = g.tebal();
         }
@@ -422,7 +422,7 @@ async fn ekspor_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
     )?;
 
     ws.set_row_height(4, 15).map_err(e)?;
-    let grup = |fill: u32| F::new("DIN Light", 9.0).tebal().warna(PUTIH).latar(fill).rata(FormatAlign::Center).garis();
+    let grup = |fill: u32| F::lap("DIN Light", 9.0).tebal().warna(PUTIH).latar(fill).rata(FormatAlign::Center).garis();
     gabung(ws, 4, 0, 4, 21, V::T("INFORMASI KAYU  (DATA LHP)"), &grup(0x1A5276)).map_err(e)?;
     gabung(ws, 4, 22, 4, 29, V::T("DATA TRANSAKSI PENJUALAN"), &grup(0x145A32)).map_err(e)?;
 
@@ -437,7 +437,7 @@ async fn ekspor_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
         22.0, 22.0, 13.0, 26.0, 22.0, 13.0, 13.0, 22.0,
     ];
     ws.set_row_height(5, 30).map_err(e)?;
-    let hdr = F::new("DIN Light", 9.0).tebal().warna(PUTIH).latar(nav1).rata(FormatAlign::Center).bungkus().garis();
+    let hdr = F::lap("DIN Light", 9.0).tebal().warna(PUTIH).latar(nav1).rata(FormatAlign::Center).bungkus().garis();
     for (i, (h, w)) in hdrs.iter().zip(lebar).enumerate() {
         tulis(ws, 5, i as u16, V::T(h), &hdr).map_err(e)?;
         ws.set_column_width(i as u16, w).map_err(e)?;
@@ -483,7 +483,7 @@ async fn ekspor_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
             (26, atau_kosong(r, "pembeli")),
         ];
         let gaya = |ci: usize| -> F {
-            let mut g = F::new("DIN Light", 9.0).garis();
+            let mut g = F::lap("DIN Light", 9.0).garis();
             g = if tengah_k.contains(&ci) {
                 g.rata(FormatAlign::Center)
             } else if kanan_k.contains(&ci) {
@@ -506,7 +506,7 @@ async fn ekspor_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
         for (ci, t) in &teks_k {
             let mut g = gaya(*ci);
             if *ci == 2 {
-                g = F::new("DIN Light", 9.0).tebal().warna(0x0A7566).garis().rata(FormatAlign::Left);
+                g = F::lap("DIN Light", 9.0).tebal().warna(0x0A7566).garis().rata(FormatAlign::Left);
                 if alt {
                     g = g.latar(0xF4F8FC);
                 }
@@ -525,7 +525,7 @@ async fn ekspor_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
             tulis_angka(ws, rn, (ci - 1) as u16, angka(r, k), &gaya(ci))?;
         }
         tulis(ws, rn, 26, V::T(&atau_kosong(r, "po_perjanjian")), &gaya(27)).map_err(e)?;
-        let mut gv = F::new("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right).angka("#,##0.00");
+        let mut gv = F::lap("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right).angka("#,##0.00");
         if alt {
             gv = gv.latar(0xF4F8FC);
         }
@@ -547,15 +547,15 @@ async fn ekspor_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
     let tr = 6 + rows.len() as u32;
     ws.set_row_height(tr, 16).map_err(e)?;
     let tot = 0xD6E4F0;
-    gabung(ws, tr, 0, tr, 26, V::T("GRAND TOTAL"), &F::new("DIN Light", 10.0).tebal().latar(tot).rata(FormatAlign::Right).garis()).map_err(e)?;
-    let gt = F::new("DIN Light", 10.0).tebal().latar(tot).rata(FormatAlign::Right).garis().angka("#,##0.00");
+    gabung(ws, tr, 0, tr, 26, V::T("GRAND TOTAL"), &F::lap("DIN Light", 10.0).tebal().latar(tot).rata(FormatAlign::Right).garis()).map_err(e)?;
+    let gt = F::lap("DIN Light", 10.0).tebal().latar(tot).rata(FormatAlign::Right).garis().angka("#,##0.00");
     if rows.is_empty() {
         tulis(ws, tr, 27, V::N(0.0), &gt).map_err(e)?;
     } else {
         tulis(ws, tr, 27, V::R(&format!("=SUM(AB7:AB{tr})")), &gt).map_err(e)?;
     }
     for c in [28u16, 29] {
-        tulis(ws, tr, c, V::K, &F::new("Calibri", 11.0).latar(tot).garis()).map_err(e)?;
+        tulis(ws, tr, c, V::K, &F::lap("Calibri", 11.0).latar(tot).garis()).map_err(e)?;
     }
     cetak_penuh(ws, akhir, tr, Some((5, 5))).map_err(e)?;
     xlsx(simpan(wb).map_err(e)?, &format!("penjualan_{}.xlsx", hari_ini().format("%Y%m%d")))
@@ -661,9 +661,9 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
         gabung(ws, rn, 0, rn, ncols - 1, V::T(txt), &g).map_err(e)?;
         ws.set_row_height(rn, tinggi).map(|_| ()).map_err(e)
     };
-    nav(ws, 0, "PT. ITCI KARTIKA UTAMA", F::new("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 22.0)?;
-    nav(ws, 1, "REKAPITULASI PENJUALAN KAYU BULAT", F::new("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 18.0)?;
-    nav(ws, 2, &format!("Filter  :  {info}"), F::new("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left), 14.0)?;
+    nav(ws, 0, "PT. ITCI KARTIKA UTAMA", F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 22.0)?;
+    nav(ws, 1, "REKAPITULASI PENJUALAN KAYU BULAT", F::lap("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 18.0)?;
+    nav(ws, 2, &format!("Filter  :  {info}"), F::lap("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left), 14.0)?;
     nav(
         ws, 3,
         &format!(
@@ -671,16 +671,16 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
             jumlah_teks(rows.len(), total_v),
             hari_ini().format("%d-%m-%Y")
         ),
-        F::new("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left),
+        F::lap("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left),
         13.0,
     )?;
 
     let (h_fill, s_fill, tot_fill) = (0x1E3A5F, 0x2D6A9F, 0xE0F2F1);
-    let h_font = |fill: u32| F::new("DIN Light", 9.0).tebal().warna(PUTIH).latar(fill).rata(FormatAlign::Center).bungkus().garis();
+    let h_font = |fill: u32| F::lap("DIN Light", 9.0).tebal().warna(PUTIH).latar(fill).rata(FormatAlign::Center).bungkus().garis();
     // baris 5-6: seluruh kolom berlatar H_FILL berbingkai
     for rn in [4u32, 5] {
         for c in 0..ncols {
-            tulis(ws, rn, c, V::K, &F::new("Calibri", 11.0).latar(h_fill).garis()).map_err(e)?;
+            tulis(ws, rn, c, V::K, &F::lap("Calibri", 11.0).latar(h_fill).garis()).map_err(e)?;
         }
     }
     for (c1, c2, lbl, fill) in [
@@ -694,9 +694,9 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
     let kolom = ["Tanggal", "Customer", "No. SKSHHK", "Kelompok Jenis", "Batang", "Volume (m³)", "Batang", "Volume (m³)", "Batang", "Volume (m³)"];
     for (ci, lbl) in kolom.iter().enumerate() {
         let g = if (4..=7).contains(&ci) {
-            F::new("DIN Light", 9.0).tebal().warna(PUTIH).latar(s_fill).rata(FormatAlign::Center).bungkus().garis()
+            F::lap("DIN Light", 9.0).tebal().warna(PUTIH).latar(s_fill).rata(FormatAlign::Center).bungkus().garis()
         } else {
-            F::new("DIN Light", 9.0).tebal().warna(PUTIH).latar(h_fill).rata(FormatAlign::Center).bungkus().garis()
+            F::lap("DIN Light", 9.0).tebal().warna(PUTIH).latar(h_fill).rata(FormatAlign::Center).bungkus().garis()
         };
         tulis(ws, 5, ci as u16, V::T(lbl), &g).map_err(e)?;
     }
@@ -735,7 +735,7 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
         }
         if penuh { g.garis() } else { g.sisi(true, true, atas, bawah) }
     };
-    let n_font = F::new("DIN Light", 9.0);
+    let n_font = F::lap("DIN Light", 9.0);
     let mut data_row: u32 = 6;
     let mut sub_kj: Vec<(String, ())> = Vec::new();
     for (gi, rg) in grup.iter().enumerate() {
@@ -758,7 +758,7 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
             let sks_tampil = if idx == 0 { sks_key.clone() } else { String::new() };
             tulis(ws, data_row, 0, V::T(&tgl), &sel(0, n_font.clone(), atas, bawah, false)).map_err(e)?;
             tulis(ws, data_row, 1, V::T(teks(r, "customer")), &sel(1, n_font.clone(), atas, bawah, false)).map_err(e)?;
-            let g3 = if idx == 0 { F::new("DIN Light", 9.0).tebal().warna(0x0A4D8C) } else { n_font.clone() };
+            let g3 = if idx == 0 { F::lap("DIN Light", 9.0).tebal().warna(0x0A4D8C) } else { n_font.clone() };
             tulis(ws, data_row, 2, V::T(&sks_tampil), &sel(2, g3, atas, bawah, false)).map_err(e)?;
             tulis(ws, data_row, 3, V::T(&kj), &sel(3, n_font.clone(), atas, bawah, false)).map_err(e)?;
             for (k, v) in vals.iter().enumerate() {
@@ -779,7 +779,7 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
             data_row += 1;
         }
         // total per No. SKSHHK
-        let sks_font = F::new("DIN Light", 9.0).tebal().warna(0x0A3D62);
+        let sks_font = F::lap("DIN Light", 9.0).tebal().warna(0x0A3D62);
         gabung(ws, data_row, 1, data_row, 3, V::T("TOTAL"), &sel(1, sks_font.clone(), false, true, false)).map_err(e)?;
         tulis(ws, data_row, 0, V::K, &sel(0, sks_font.clone(), false, true, false)).map_err(e)?;
         for c in 4..10usize {
@@ -794,7 +794,7 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
     // subtotal per kelompok jenis (SUMIF atas kolom D)
     let akhir_data = data_row; // baris data terakhir (1-based = data_row)
     let sub_awal = data_row;
-    let sub_font = F::new("DIN Light", 9.0).tebal().warna(0x1A3A5C);
+    let sub_font = F::lap("DIN Light", 9.0).tebal().warna(0x1A3A5C);
     for (kj, _) in &sub_kj {
         let kj_f = kj.replace('"', "\"\"");
         tulis(ws, data_row, 0, V::K, &sel(0, sub_font.clone(), false, false, true)).map_err(e)?;
@@ -809,7 +809,7 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
     }
 
     // grand total
-    let gt_font = F::new("DIN Light", 10.0).tebal();
+    let gt_font = F::lap("DIN Light", 10.0).tebal();
     tulis(ws, data_row, 0, V::K, &sel(0, gt_font.clone(), false, false, true).latar(tot_fill)).map_err(e)?;
     gabung(ws, data_row, 1, data_row, 3, V::T("GRAND TOTAL"), &sel(1, gt_font.clone(), false, false, true).latar(tot_fill).rata(FormatAlign::Center)).map_err(e)?;
     for c in 4..10usize {
@@ -827,7 +827,7 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
     // tanda tangan
     let hari = hari_ini();
     let tgl_ttd = format!("Kenangan, {} {} {}", hari.day(), BULAN_ID[hari.month() as usize], hari.year());
-    let ttd = F::new("DIN Light", 10.0).rata(FormatAlign::Center);
+    let ttd = F::lap("DIN Light", 10.0).rata(FormatAlign::Center);
     let r_date = tr + 2;
     gabung(ws, r_date, 0, r_date, 3, V::T(&tgl_ttd), &ttd).map_err(e)?;
     ws.set_row_height(r_date, 16).map_err(e)?;
@@ -839,14 +839,14 @@ async fn rekap_skshhk_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): 
         ws.set_row_height(rx, 15).map_err(e)?;
     }
     let r_nama = r_jab + 6;
-    let garis_bawah = F::new("DIN Light", 10.0).tebal().bawah().rata(FormatAlign::Center);
+    let garis_bawah = F::lap("DIN Light", 10.0).tebal().bawah().rata(FormatAlign::Center);
     gabung(ws, r_nama, 0, r_nama, 3, V::T(&ganis_nama), &garis_bawah).map_err(e)?;
     gabung(ws, r_nama, 6, r_nama, 9, V::T(&kasie_nama), &garis_bawah).map_err(e)?;
     ws.set_row_height(r_nama, 16).map_err(e)?;
     let mut akhir = r_nama;
     if !ganis_noreg.is_empty() {
         let r_noreg = r_nama + 1;
-        gabung(ws, r_noreg, 0, r_noreg, 3, V::T(&format!("No. Reg. {ganis_noreg}")), &F::new("DIN Light", 9.0).miring().rata(FormatAlign::Center)).map_err(e)?;
+        gabung(ws, r_noreg, 0, r_noreg, 3, V::T(&format!("No. Reg. {ganis_noreg}")), &F::lap("DIN Light", 9.0).miring().rata(FormatAlign::Center)).map_err(e)?;
         ws.set_row_height(r_noreg, 14).map_err(e)?;
         akhir = r_noreg;
     }

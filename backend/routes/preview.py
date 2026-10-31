@@ -76,10 +76,7 @@ def pratinjau():
         if request.headers.get(h):
             teruskan[h] = request.headers[h]
 
-    klien = current_app.test_client()
-    for nama, nilai in request.cookies.items():
-        klien.set_cookie(nama, nilai)
-    resp = klien.get(target, headers=teruskan)
+    resp = _ambil_sumber(target, teruskan)
 
     if resp.status_code != 200:
         isi = resp.get_data()[:300].decode(errors="replace")
@@ -140,6 +137,50 @@ def pratinjau():
     except Exception as e:
         current_app.logger.error("Pratinjau %s gagal: %s: %s", target, type(e).__name__, e)
         return jsonify({"error": ramah(e, "Gagal membuat pratinjau")}), 500
+
+
+class _Jawaban:
+    """Meniru bagian respons `test_client` yang dipakai pratinjau."""
+
+    def __init__(self, status_code, headers, data):
+        self.status_code = status_code
+        self.headers = headers
+        self._data = data
+
+    def get_data(self):
+        return self._data
+
+
+def _ambil_sumber(target, teruskan):
+    """Ambil berkas sumber pratinjau.
+
+    Bila `SIPUHH_RS_URL` diset (mis. http://127.0.0.1:5000 pada aplikasi terpasang, tempat server Rust
+    di depan Flask), berkas diambil dari server Rust supaya pratinjau SAMA dengan unduhan yang
+    dilayani Rust — gaya laporan hanya didefinisikan di satu tempat. Tanpa itu, atau bila Rust tidak
+    terjangkau, dipakai endpoint Flask di dalam aplikasi ini.
+    """
+    import os
+    import urllib.error
+    import urllib.request
+
+    basis = (os.environ.get("SIPUHH_RS_URL") or "").rstrip("/")
+    if basis:
+        kepala = dict(teruskan)
+        if request.cookies:
+            kepala["Cookie"] = "; ".join(f"{k}={v}" for k, v in request.cookies.items())
+        try:
+            with urllib.request.urlopen(urllib.request.Request(basis + target, headers=kepala),
+                                        timeout=120) as r:
+                return _Jawaban(r.status, r.headers, r.read())
+        except urllib.error.HTTPError as e:
+            return _Jawaban(e.code, e.headers, e.read())
+        except (urllib.error.URLError, OSError):
+            current_app.logger.warning("Server Rust (%s) tak terjangkau, pratinjau memakai Flask", basis)
+
+    klien = current_app.test_client()
+    for nama, nilai in request.cookies.items():
+        klien.set_cookie(nama, nilai)
+    return klien.get(target, headers=teruskan)
 
 
 def _inline(data: bytes, tipe: str, nama: str) -> Response:

@@ -229,6 +229,10 @@ alembic current
 
 ### Arsitektur Laporan & Template
 
+> **Gaya laporan seragam (Rust):** semua laporan di luar BAP, LMKB, dan formulir resmi Portal Industri memakai satu gaya, acuannya Klaim Penarikan & SIPASHUT: kop berlogo, header tabel biru `8FAADC` berteks hitam, baris total/subtotal kuning `FFF2CC`, tanpa pita baris, font DIN Light, total berupa rumus `SUM`. Di Rust cukup membangun sel dengan `F::lap(font, ukuran)` (`industri_xlsx.rs`) — warna lama (header gelap berteks putih, total teal) dipetakan otomatis oleh `seragam()`; laporan baru pakai `F::lap`, bukan `F::new`. Dashboard report (`dash_laporan.rs` Excel, `dash_pdf.rs` PDF lewat `printpdf` + font Helvetica bawaan) ditulis langsung dengan gaya ini. Generator Flask lama (openpyxl/reportlab) TIDAK ikut diubah — ia hanya cadangan; paritas dengan Flask dibandingkan dengan `ABAIKAN_GAYA=1 python tests/paritas_xlsx.py` (isi, merge, tata letak; warna/font diabaikan).
+>
+> **Pratinjau (`/api/preview`)** mengambil berkas dari server Rust bila `SIPUHH_RS_URL` diset (aplikasi terpasang: `http://127.0.0.1:5000`; dev: task Flask di `scripts/jalan.ps1` mengisinya `:5001`), jadi pratinjau selalu sama dengan unduhan Rust. Tanpa variabel itu, atau bila Rust tak terjangkau, dipakai endpoint Flask (gaya lama).
+
 Dua jalur output laporan:
 
 **Excel** — `openpyxl` langsung (tidak pakai template file):

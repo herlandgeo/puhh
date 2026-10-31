@@ -47,11 +47,20 @@ pub struct F {
     indent: u8,
     atas_sedang: bool,
     sisi: Option<(bool, bool, bool, bool)>,
+    /// Gaya laporan seragam (lihat `seragam`): header biru, total kuning, tanpa pita baris.
+    lap: bool,
 }
 
 impl F {
     pub fn new(font: &'static str, ukuran: f64) -> F {
-        F { font, ukuran, tebal: false, miring: false, bawah: false, garis: false, rata: None, bungkus: false, angka: None, latar: None, warna: None, garis_warna: None, bawah_sedang: None, indent: 0, atas_sedang: false, sisi: None }
+        F { font, ukuran, tebal: false, miring: false, bawah: false, garis: false, rata: None, bungkus: false, angka: None, latar: None, warna: None, garis_warna: None, bawah_sedang: None, indent: 0, atas_sedang: false, sisi: None, lap: false }
+    }
+    /// Seperti `new`, tetapi warna disesuaikan ke gaya laporan seragam (acuan: Klaim Penarikan & SIPASHUT):
+    /// header 8FAADC berteks hitam, total FFF2CC, tanpa pita baris, font DIN Light.
+    pub fn lap(font: &'static str, ukuran: f64) -> F {
+        let mut f = F::new(font, ukuran);
+        f.lap = true;
+        f
     }
     pub fn tebal(mut self) -> F {
         self.tebal = true;
@@ -115,7 +124,8 @@ impl F {
         self
     }
     pub fn format(&self) -> Format {
-        let mut x = Format::new().set_font_name(self.font).set_font_size(self.ukuran);
+        let (font, latar, warna) = if self.lap { seragam(self.font, self.latar, self.warna) } else { (self.font, self.latar, self.warna) };
+        let mut x = Format::new().set_font_name(font).set_font_size(self.ukuran);
         if self.tebal {
             x = x.set_bold();
         }
@@ -135,10 +145,10 @@ impl F {
         if let Some(a) = self.angka {
             x = x.set_num_format(a);
         }
-        if let Some(w) = self.latar {
+        if let Some(w) = latar {
             x = x.set_background_color(Color::RGB(w));
         }
-        if let Some(w) = self.warna {
+        if let Some(w) = warna {
             x = x.set_font_color(Color::RGB(w));
         }
         if self.garis {
@@ -172,6 +182,31 @@ impl F {
         }
         x
     }
+}
+
+/// Warna gaya laporan seragam. Header gelap berteks putih → biru 8FAADC berteks hitam; total teal/hijau
+/// muda → kuning FFF2CC; pita baris selang-seling dibuang; teks berwarna biru tua/teal → hitam.
+fn seragam(font: &'static str, latar: Option<u32>, warna: Option<u32>) -> (&'static str, Option<u32>, Option<u32>) {
+    const HEADER: u32 = 0x8FAADC;
+    const TOTAL: u32 = 0xFFF2CC;
+    let gelap = |w: u32| 0.299 * f64::from(w >> 16 & 0xFF) + 0.587 * f64::from(w >> 8 & 0xFF) + 0.114 * f64::from(w & 0xFF) < 140.0;
+    let font = if font == "Calibri" { "DIN Light" } else { font };
+    let (mut l, mut w) = (latar, warna);
+    if let (Some(fl), Some(0xFFFFFF)) = (l, w) {
+        if gelap(fl) {
+            l = Some(HEADER);
+            w = Some(0x000000);
+        }
+    }
+    match l {
+        Some(0xE0F2F1 | 0xE8F8F6) => l = Some(TOTAL),
+        Some(0xF4F8FC | 0xE8F0FE | 0xF5F7FA | 0xF0FDF9) => l = None,
+        _ => {}
+    }
+    if let Some(0x1E3A5F | 0x1A3A5C | 0x0A3D62 | 0x2D5F8A | 0x0D7A6E | 0x0A7566 | 0x2D6A9F) = w {
+        w = Some(0x000000);
+    }
+    (font, l, w)
 }
 
 /// Isi sel: teks, angka, rumus, atau kosong (hanya gaya).

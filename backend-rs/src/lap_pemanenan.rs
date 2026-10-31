@@ -241,18 +241,18 @@ async fn pemanenan_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
     if let Some(b) = bulan.filter(|b| *b != 0) {
         label.push_str(&format!(" - Bulan {}", BULAN_ID[b as usize]));
     }
-    let dasar = F::new("Calibri", 11.0);
-    gabung(ws, 0, 0, 0, ncol - 1, V::T("LAPORAN PEMANENAN - Per Pohon (LHC ↔ LHP via ID Barcode)"), &F::new("DIN Light", 12.0).tebal()).map_err(e)?;
+    let dasar = F::lap("Calibri", 11.0);
+    gabung(ws, 0, 0, 0, ncol - 1, V::T("LAPORAN PEMANENAN - Per Pohon (LHC ↔ LHP via ID Barcode)"), &F::lap("DIN Light", 12.0).tebal()).map_err(e)?;
     gabung(ws, 1, 0, 1, ncol - 1, V::T("PT. ITCI KARTIKA UTAMA"), &dasar).map_err(e)?;
     gabung(ws, 2, 0, 2, ncol - 1, V::T(&format!("Periode: {label}")), &dasar).map_err(e)?;
-    gabung(ws, 3, 0, 3, ncol - 1, V::T(&format!("Dicetak: {}", hari_ini().format("%d-%m-%Y"))), &F::new("DIN Light", 8.0).miring().warna(0x666666)).map_err(e)?;
+    gabung(ws, 3, 0, 3, ncol - 1, V::T(&format!("Dicetak: {}", hari_ini().format("%d-%m-%Y"))), &F::lap("DIN Light", 8.0).miring().warna(0x666666)).map_err(e)?;
 
     let judul = [
         ("No", 5.0), ("ID Barcode", 16.0), ("Kode Blok", 14.0), ("Nama Blok", 22.0), ("Petak", 10.0), ("No Pohon", 9.0), ("Jenis", 20.0),
         ("Kelompok", 10.0), ("Ø (cm)", 9.0), ("Tinggi (m)", 9.0), ("LHC Vol (m³)", 12.0), ("LHP Batang", 10.0), ("LHP Vol (m³)", 12.0),
         ("Tanggal LHP", 22.0), ("% Vol", 9.0),
     ];
-    let hdr = F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus().garis();
+    let hdr = F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus().garis();
     for (i, (l, w)) in judul.iter().enumerate() {
         tulis(ws, 4, i as u16, V::T(l), &hdr).map_err(e)?;
         ws.set_column_width(i as u16, *w).map_err(e)?;
@@ -260,7 +260,7 @@ async fn pemanenan_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
     ws.set_row_height(4, 30).map_err(e)?;
 
     let (n_int, n_vol, n_dim, n_pct) = ("#,##0;-#,##0;\"-\"", "#,##0.00;-#,##0.00;\"-\"", "#,##0.0;-#,##0.0;\"-\"", "0.00\"%\";-0.00\"%\";\"-\"");
-    let isi = || F::new("DIN Light", 9.0).garis();
+    let isi = || F::lap("DIN Light", 9.0).garis();
     let mut r = 5u32;
     for (idx, row) in h.rows.iter().enumerate() {
         let t = |k: &str| row.get(k).and_then(Value::as_str).map(String::from);
@@ -304,7 +304,7 @@ async fn pemanenan_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
     // GRAND TOTAL LHP: batang & volume sebagai rumus SUM
     let n = h.rows.len() as u32;
     r += 1;
-    let gt = || F::new("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x2D6A9F).garis();
+    let gt = || F::lap("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x2D6A9F).garis();
     gabung(ws, r, 0, r, 10, V::T("GRAND TOTAL LHP"), &gt().rata(FormatAlign::Center).bungkus()).map_err(e)?;
     for (c, fmt) in [(11u16, n_int), (12, n_vol)] {
         let g = gt().rata(FormatAlign::Right).angka(fmt);

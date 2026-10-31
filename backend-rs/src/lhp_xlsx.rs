@@ -90,7 +90,7 @@ pub fn kelas_terpilih(raw: &str) -> Vec<String> {
 const ORDER_ID: &str = "lpad(regexp_replace(id_kayu,'[^0-9]','','g')||'0',10,'0')";
 
 fn dasar() -> F {
-    F::new("DIN Light", 9.0).garis()
+    F::lap("DIN Light", 9.0).garis()
 }
 
 fn status_warna(st: &str) -> Option<u32> {
@@ -192,9 +192,9 @@ async fn ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         }
     }
     let info = if bagian.is_empty() { "Semua data".to_string() } else { bagian.join("  |  ") };
-    gabung(ws, 0, 0, 0, 23, V::T("DATA LHP - SIPUHH"), &F::new("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
-    gabung(ws, 1, 0, 1, 23, V::T(&format!("Dicetak: {}  |  Filter: {info}", dmy("-"))), &F::new("DIN Light", 9.0).miring().warna(0x666666)).map_err(e)?;
-    gabung(ws, 2, 0, 2, 23, V::T(&format!("Total: {} batang", rows.len())), &F::new("DIN Light", 9.0).warna(0x444444)).map_err(e)?;
+    gabung(ws, 0, 0, 0, 23, V::T("DATA LHP - SIPUHH"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
+    gabung(ws, 1, 0, 1, 23, V::T(&format!("Dicetak: {}  |  Filter: {info}", dmy("-"))), &F::lap("DIN Light", 9.0).miring().warna(0x666666)).map_err(e)?;
+    gabung(ws, 2, 0, 2, 23, V::T(&format!("Total: {} batang", rows.len())), &F::lap("DIN Light", 9.0).warna(0x444444)).map_err(e)?;
     ws.set_row_height(0, 20).map_err(e)?;
 
     let headers = [
@@ -202,7 +202,7 @@ async fn ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         "D.Pangkal (cm)", "D.Ujung (cm)", "D.Rata (cm)", "Volume (m³)", "GR", "%GR", "Vol GR", "Kel. Diameter", "Sortimen",
         "Kontraktor", "No. LHP", "Tgl LHP", "Status", "Keterangan",
     ];
-    let hdr = F::new("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus().garis();
+    let hdr = F::lap("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus().garis();
     for (c, h) in headers.iter().enumerate() {
         tulis(ws, 4, c as u16, V::T(h), &hdr).map_err(e)?;
     }
@@ -213,7 +213,7 @@ async fn ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         let rn = 5 + i as u32;
         let st = teks(r, "status_baris");
         tulis(ws, rn, 0, V::N((i + 1) as f64), &tengah).map_err(e)?;
-        tulis(ws, rn, 1, V::T(teks(r, "id_kayu")), &F::new("DIN Light", 9.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
+        tulis(ws, rn, 1, V::T(teks(r, "id_kayu")), &F::lap("DIN Light", 9.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
         tulis(ws, rn, 2, V::T(teks(r, "id_barcode")), &dasar()).map_err(e)?;
         sel_angka(ws, rn, 3, angka(r, "tahun_produksi"), &tengah).map_err(e)?;
         for (k, c) in [("kode_blok", 4u16), ("petak", 5), ("jenis", 6), ("kelompok_jenis", 7)] {
@@ -223,7 +223,7 @@ async fn ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         for (k, c) in [("panjang_m", 9u16), ("diameter_pangkal_cm", 10), ("diameter_ujung_cm", 11), ("diameter_rata_cm", 12)] {
             sel_angka(ws, rn, c, angka(r, k), &kanan).map_err(e)?;
         }
-        sel_angka(ws, rn, 13, angka(r, "volume_m3"), &F::new("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right)).map_err(e)?;
+        sel_angka(ws, rn, 13, angka(r, "volume_m3"), &F::lap("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right)).map_err(e)?;
         for (k, c) in [("gr", 14u16), ("pct_gr", 15), ("vol_gr", 16)] {
             sel_angka(ws, rn, c, angka(r, k), &kanan).map_err(e)?;
         }
@@ -238,11 +238,11 @@ async fn ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     }
     // total: rumus SUM atas kolom volume
     let tr = 5 + rows.len() as u32;
-    let tot = F::new("DIN Light", 9.0).latar(0xE0F2F1).garis();
+    let tot = F::lap("DIN Light", 9.0).latar(0xE0F2F1).garis();
     for c in 0..headers.len() as u16 {
         tulis(ws, tr, c, V::K, &tot).map_err(e)?;
     }
-    let tebal = F::new("DIN Light", 9.0).tebal().latar(0xE0F2F1).garis();
+    let tebal = F::lap("DIN Light", 9.0).tebal().latar(0xE0F2F1).garis();
     tulis(ws, tr, 0, V::T("TOTAL"), &tebal).map_err(e)?;
     if rows.is_empty() {
         tulis(ws, tr, 13, V::N(0.0), &tebal).map_err(e)?;
@@ -363,15 +363,15 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
 
     let e = galat_xlsx;
     let mut wb = Workbook::new();
-    let hdr = F::new("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).garis();
+    let hdr = F::lap("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).garis();
     let (kanan, tengah) = (dasar().rata(FormatAlign::Right), dasar().rata(FormatAlign::Center));
 
     let kop = |ws: &mut Worksheet, ncols: u16, judul: &str, total: &str| -> Result<(), XlsxError> {
         let baris_kop: Vec<(String, u32, F, FormatAlign, f64)> = vec![
-            ("PT. ITCI KARTIKA UTAMA".to_string(), 0x1E3A5F, F::new("DIN Light", 12.0).tebal().warna(0xFFFFFF), FormatAlign::Center, 22.0),
-            (judul.to_string(), 0x1E3A5F, F::new("DIN Light", 11.0).tebal().warna(0xFFFFFF), FormatAlign::Center, 18.0),
-            (format!("Filter  :  {info}"), 0x2D5F8A, F::new("DIN Light", 9.0).warna(0xFFFFFF), FormatAlign::Left, 14.0),
-            (format!("Total  :  {total}  |  Dicetak : {}", dmy("-")), 0x2D5F8A, F::new("DIN Light", 9.0).warna(0xFFFFFF), FormatAlign::Left, 13.0),
+            ("PT. ITCI KARTIKA UTAMA".to_string(), 0x1E3A5F, F::lap("DIN Light", 12.0).tebal().warna(0xFFFFFF), FormatAlign::Center, 22.0),
+            (judul.to_string(), 0x1E3A5F, F::lap("DIN Light", 11.0).tebal().warna(0xFFFFFF), FormatAlign::Center, 18.0),
+            (format!("Filter  :  {info}"), 0x2D5F8A, F::lap("DIN Light", 9.0).warna(0xFFFFFF), FormatAlign::Left, 14.0),
+            (format!("Total  :  {total}  |  Dicetak : {}", dmy("-")), 0x2D5F8A, F::lap("DIN Light", 9.0).warna(0xFFFFFF), FormatAlign::Left, 13.0),
         ];
         for (i, (t, w, f, h, tg)) in baris_kop.into_iter().enumerate() {
             gabung(ws, i as u32, 0, i as u32, ncols - 1, V::T(&t), &f.latar(w).rata(h))?;
@@ -399,7 +399,7 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
         let rn = 5 + i as u32;
         let st = teks(r, "status_baris");
         tulis(ws1, rn, 0, V::N((i + 1) as f64), &tengah).map_err(e)?;
-        tulis(ws1, rn, 1, V::T(teks(r, "id_kayu")), &F::new("DIN Light", 9.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
+        tulis(ws1, rn, 1, V::T(teks(r, "id_kayu")), &F::lap("DIN Light", 9.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
         tulis(ws1, rn, 2, V::T(teks(r, "id_barcode")), &dasar()).map_err(e)?;
         sel_angka(ws1, rn, 3, angka(r, "tahun_produksi"), &tengah).map_err(e)?;
         for (k, c) in [("kode_blok", 4u16), ("petak", 5), ("jenis", 6), ("kelompok_jenis", 7)] {
@@ -409,7 +409,7 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
         for (k, c) in [("panjang_m", 9u16), ("diameter_pangkal_cm", 10), ("diameter_ujung_cm", 11), ("diameter_rata_cm", 12)] {
             sel_angka(ws1, rn, c, angka(r, k), &kanan).map_err(e)?;
         }
-        sel_angka(ws1, rn, 13, angka(r, "volume_m3"), &F::new("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right)).map_err(e)?;
+        sel_angka(ws1, rn, 13, angka(r, "volume_m3"), &F::lap("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right)).map_err(e)?;
         for (k, c) in [("gr", 14u16), ("pct_gr", 15), ("vol_gr", 16)] {
             sel_angka(ws1, rn, c, angka(r, k), &kanan).map_err(e)?;
         }
@@ -423,11 +423,11 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
         tulis(ws1, rn, 23, V::T(teks(r, "keterangan")), &dasar()).map_err(e)?;
     }
     let tr1 = 5 + batang.len() as u32;
-    let tot = F::new("DIN Light", 9.0).latar(0xE0F2F1).garis();
+    let tot = F::lap("DIN Light", 9.0).latar(0xE0F2F1).garis();
     for c in 0..24u16 {
         tulis(ws1, tr1, c, V::K, &tot).map_err(e)?;
     }
-    let tebal = F::new("DIN Light", 9.0).tebal().latar(0xE0F2F1).garis();
+    let tebal = F::lap("DIN Light", 9.0).tebal().latar(0xE0F2F1).garis();
     tulis(ws1, tr1, 0, V::T("TOTAL"), &tebal).map_err(e)?;
     if batang.is_empty() {
         tulis(ws1, tr1, 13, V::N(0.0), &tebal).map_err(e)?;
@@ -457,7 +457,7 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
     for (i, r) in potongan.iter().enumerate() {
         let rn = 5 + i as u32;
         tulis(ws2, rn, 0, V::N((i + 1) as f64), &tengah).map_err(e)?;
-        tulis(ws2, rn, 1, V::T(teks(r, "id_potongan")), &F::new("DIN Light", 9.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
+        tulis(ws2, rn, 1, V::T(teks(r, "id_potongan")), &F::lap("DIN Light", 9.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
         tulis(ws2, rn, 2, V::T(teks(r, "id_barcode_potongan")), &dasar()).map_err(e)?;
         sel_angka(ws2, rn, 3, angka(r, "no_urut_potongan"), &tengah).map_err(e)?;
         for (k, c) in [("id_batang_induk", 4u16), ("no_lhp", 5), ("kode_blok", 6), ("petak", 7), ("jenis", 8), ("kelompok_jenis", 9)] {
@@ -467,7 +467,7 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
         for (k, c) in [("panjang_m", 11u16), ("diameter_pangkal_cm", 12), ("diameter_ujung_cm", 13), ("diameter_rata_cm", 14)] {
             sel_angka(ws2, rn, c, angka(r, k), &kanan).map_err(e)?;
         }
-        sel_angka(ws2, rn, 15, angka(r, "volume_m3"), &F::new("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right)).map_err(e)?;
+        sel_angka(ws2, rn, 15, angka(r, "volume_m3"), &F::lap("DIN Light", 9.0).tebal().garis().rata(FormatAlign::Right)).map_err(e)?;
         tulis(ws2, rn, 16, V::T(teks(r, "kelompok_diameter")), &dasar()).map_err(e)?;
         tulis(ws2, rn, 17, V::T(teks(r, "status")), &tengah).map_err(e)?;
         tulis(ws2, rn, 18, V::T(teks(r, "tanggal_bucking")), &dasar()).map_err(e)?;

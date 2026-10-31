@@ -35,6 +35,8 @@ $env:JWT_COOKIE_SECURE = 'false'
 switch ($Layanan) {
     'flask' {
         Set-Location (Join-Path $root 'backend')
+        # pratinjau (/api/preview) mengambil berkas dari server Rust supaya sama dengan unduhannya
+        $env:SIPUHH_RS_URL = 'http://127.0.0.1:5001'
         # bukan run_server.py: ia membunuh proses apa pun yang memakai port 5000
         & .\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 5000 --debug
     }

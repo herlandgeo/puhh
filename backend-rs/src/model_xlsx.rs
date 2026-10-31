@@ -135,7 +135,7 @@ impl Lembar {
     /// `_title`: judul tengah tebal berwarna navy.
     pub fn judul(&mut self, r: u32, c1: u32, c2: u32, teks: &str) {
         self.mg(r, c1, r, c2);
-        self.t(r, c1, teks, O::d().b().s(12.0).h("center").col(0x1E3A5F).nb());
+        self.t(r, c1, teks, O::d().b().s(12.0).h("center").col(0x000000).nb());
         self.tinggi.insert(r, 20.0);
     }
 

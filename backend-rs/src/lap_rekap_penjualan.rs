@@ -248,25 +248,25 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
         gabung(ws, r, 0, r, NCOL - 1, V::T(txt), &g).map_err(e)?;
         ws.set_row_height(r, tinggi).map(|_| ()).map_err(e)
     };
-    nav(ws, 0, "PT. ITCI KARTIKA UTAMA", F::new("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 22.0)?;
-    nav(ws, 1, "REKAPITULASI PENJUALAN KAYU BULAT", F::new("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 18.0)?;
+    nav(ws, 0, "PT. ITCI KARTIKA UTAMA", F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 22.0)?;
+    nav(ws, 1, "REKAPITULASI PENJUALAN KAYU BULAT", F::lap("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 18.0)?;
     let mut fp = vec![format!("Tujuan : {pembeli_label}")];
     if !po_label.is_empty() {
         fp.push(format!("Perjanjian : {po_label}"));
     }
     fp.push(format!("Periode : {periode}"));
-    nav(ws, 2, &fp.join("  |  "), F::new("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left), 14.0)?;
+    nav(ws, 2, &fp.join("  |  "), F::lap("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left), 14.0)?;
     nav(
         ws, 3,
         &format!("Total  :  {total_b} batang  |  Volume : {total_v_txt} m³  |  Dicetak : {}", hari_ini().format("%d-%m-%Y")),
-        F::new("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left), 13.0,
+        F::lap("DIN Light", 9.0).warna(0x444444).rata(FormatAlign::Left), 13.0,
     )?;
 
     let (h_fill, s_fill, tot_fill) = (0x1E3A5F, 0x2D6A9F, 0xE0F2F1);
-    let h_font = || F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).rata(FormatAlign::Center).bungkus().garis();
+    let h_font = || F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).rata(FormatAlign::Center).bungkus().garis();
     for r in [4u32, 5] {
         for c in 0..NCOL {
-            tulis(ws, r, c, V::K, &F::new("Calibri", 11.0).latar(h_fill).garis()).map_err(e)?;
+            tulis(ws, r, c, V::K, &F::lap("Calibri", 11.0).latar(h_fill).garis()).map_err(e)?;
         }
     }
     for (i, lbl) in ["No.", "Tanggal", "No. SKSHHK", "No. DKB", "Kel.\nJenis"].iter().enumerate() {
@@ -290,7 +290,7 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
             None => grup.push((k.1.clone(), vec![k.clone()])),
         }
     }
-    let n_font = || F::new("DIN Light", 9.0);
+    let n_font = || F::lap("DIN Light", 9.0);
     let mut ringkas_kel: Vec<(&str, i64)> = KELOMPOK.iter().map(|k| (*k, 0i64)).collect();
     let mut data_row = 6u32;
     let mut seq = 0i64;
@@ -324,7 +324,7 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
             }
             tulis_baris(ws, data_row, &vals, n_font(), None, if idx == 0 { Tepi::Atas } else { Tepi::Tengah }).map_err(e)?;
             if idx == 0 {
-                tulis(ws, data_row, 2, V::T(&k.1), &tepi(F::new("DIN Light", 9.0).tebal().warna(0x0A4D8C), Tepi::Atas).rata(FormatAlign::Center).bungkus())
+                tulis(ws, data_row, 2, V::T(&k.1), &tepi(F::lap("DIN Light", 9.0).tebal().warna(0x0A4D8C), Tepi::Atas).rata(FormatAlign::Center).bungkus())
                     .map_err(e)?;
             }
             ws.set_row_height(data_row, 14).map_err(e)?;
@@ -335,8 +335,8 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
         for ci in 5..NCOL {
             tot.push(Sel::R(format!("=SUM({}{}:{}{})", huruf(ci), awal + 1, huruf(ci), data_row)));
         }
-        tulis_baris(ws, data_row, &tot, F::new("DIN Light", 9.0).tebal().warna(0x0A3D62), None, Tepi::Bawah).map_err(e)?;
-        gabung(ws, data_row, 1, data_row, 4, V::T("TOTAL"), &tepi(F::new("DIN Light", 9.0).tebal().warna(0x0A3D62), Tepi::Bawah).rata(FormatAlign::Left)).map_err(e)?;
+        tulis_baris(ws, data_row, &tot, F::lap("DIN Light", 9.0).tebal().warna(0x0A3D62), None, Tepi::Bawah).map_err(e)?;
+        gabung(ws, data_row, 1, data_row, 4, V::T("TOTAL"), &tepi(F::lap("DIN Light", 9.0).tebal().warna(0x0A3D62), Tepi::Bawah).rata(FormatAlign::Left)).map_err(e)?;
         ws.set_row_height(data_row, 14).map_err(e)?;
         data_row += 1;
     }
@@ -352,8 +352,8 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
         for ci in 5..NCOL {
             sub.push(Sel::R(format!("=SUMIF($E$7:$E${akhir_data},\"{kel}\",{0}$7:{0}${akhir_data})", huruf(ci))));
         }
-        tulis_baris(ws, data_row, &sub, F::new("DIN Light", 9.0).tebal().warna(0x1A3A5C), None, Tepi::Penuh).map_err(e)?;
-        gabung(ws, data_row, 1, data_row, 4, V::T(&format!("SUB TOTAL  {kel}")), &tepi(F::new("DIN Light", 9.0).tebal().warna(0x1A3A5C), Tepi::Penuh).rata(FormatAlign::Left)).map_err(e)?;
+        tulis_baris(ws, data_row, &sub, F::lap("DIN Light", 9.0).tebal().warna(0x1A3A5C), None, Tepi::Penuh).map_err(e)?;
+        gabung(ws, data_row, 1, data_row, 4, V::T(&format!("SUB TOTAL  {kel}")), &tepi(F::lap("DIN Light", 9.0).tebal().warna(0x1A3A5C), Tepi::Penuh).rata(FormatAlign::Left)).map_err(e)?;
         ws.set_row_height(data_row, 16).map_err(e)?;
         data_row += 1;
     }
@@ -366,15 +366,15 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
             gt.push(Sel::N(0.0));
         }
     }
-    tulis_baris(ws, data_row, &gt, F::new("DIN Light", 10.0).tebal(), Some(tot_fill), Tepi::Penuh).map_err(e)?;
-    gabung(ws, data_row, 1, data_row, 4, V::T("GRAND TOTAL"), &tepi(F::new("DIN Light", 10.0).tebal().latar(tot_fill), Tepi::Penuh).rata(FormatAlign::Center)).map_err(e)?;
+    tulis_baris(ws, data_row, &gt, F::lap("DIN Light", 10.0).tebal(), Some(tot_fill), Tepi::Penuh).map_err(e)?;
+    gabung(ws, data_row, 1, data_row, 4, V::T("GRAND TOTAL"), &tepi(F::lap("DIN Light", 10.0).tebal().latar(tot_fill), Tepi::Penuh).rata(FormatAlign::Center)).map_err(e)?;
     ws.set_row_height(data_row, 18).map_err(e)?;
     let tr = data_row;
 
     // TTD
     let hari = hari_ini();
     let tgl_ttd = format!("Kenangan, {} {} {}", hari.day(), BULAN[hari.month() as usize], hari.year());
-    let ttd = F::new("DIN Light", 10.0).rata(FormatAlign::Center);
+    let ttd = F::lap("DIN Light", 10.0).rata(FormatAlign::Center);
     let r_date = tr + 2;
     gabung(ws, r_date, 0, r_date, 5, V::T(&tgl_ttd), &ttd).map_err(e)?;
     ws.set_row_height(r_date, 16).map_err(e)?;
@@ -386,14 +386,14 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
         ws.set_row_height(rx, 15).map_err(e)?;
     }
     let r_nama = r_jab + 6;
-    let bawah = F::new("DIN Light", 10.0).tebal().bawah().rata(FormatAlign::Center);
+    let bawah = F::lap("DIN Light", 10.0).tebal().bawah().rata(FormatAlign::Center);
     gabung(ws, r_nama, 0, r_nama, 5, V::T(&g_nama), &bawah).map_err(e)?;
     gabung(ws, r_nama, 13, r_nama, NCOL - 1, V::T(&k_nama), &bawah).map_err(e)?;
     ws.set_row_height(r_nama, 16).map_err(e)?;
     let mut akhir = r_nama;
     if !g_reg.is_empty() {
         let rr = r_nama + 1;
-        gabung(ws, rr, 0, rr, 5, V::T(&format!("No. Reg. {g_reg}")), &F::new("DIN Light", 9.0).miring().rata(FormatAlign::Center)).map_err(e)?;
+        gabung(ws, rr, 0, rr, 5, V::T(&format!("No. Reg. {g_reg}")), &F::lap("DIN Light", 9.0).miring().rata(FormatAlign::Center)).map_err(e)?;
         ws.set_row_height(rr, 14).map_err(e)?;
         akhir = rr;
     }

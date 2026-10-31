@@ -71,7 +71,7 @@ async fn trend_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Re
     tulis(ws, 2, 0, V::T(&format!("Pembeli: {np}  ·  Minggu: {}", rows.len())), &F::new("DIN Light", 10.0).warna(0x64748B)).map_err(e)?;
 
     let abu = 0xC0C0C0;
-    let judul = F::new("DIN Light", 10.0).tebal().warna(0x1E3A5F).latar(0xBFDBFE).rata(FormatAlign::Center).bungkus().garis().garis_warna(abu);
+    let judul = F::new("DIN Light", 10.0).tebal().latar(0x8FAADC).rata(FormatAlign::Center).bungkus().garis().garis_warna(abu);
     let mut headers: Vec<String> = vec!["Minggu".into(), "Periode".into(), "Tgl Mulai".into(), "Tgl Akhir".into()];
     headers.extend(pembeli.iter().cloned());
     headers.extend(["TOTAL (m³)".to_string(), "Batang".into(), "SKSHHK".into()]);
@@ -120,13 +120,13 @@ async fn trend_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Re
         let gr = awal + rows.len() as u32;
         let akhir_data = gr; // baris data terakhir, 1-based
         let bawah = |g: F| g.garis().garis_warna(abu).atas_sedang();
-        gabung(ws, gr, 0, gr, 3, V::T("GRAND TOTAL"), &bawah(F::new("DIN Light", 10.0).tebal().rata(FormatAlign::Right))).map_err(e)?;
+        gabung(ws, gr, 0, gr, 3, V::T("GRAND TOTAL"), &bawah(F::new("DIN Light", 10.0).tebal().latar(0xFFF2CC).rata(FormatAlign::Right))).map_err(e)?;
         for pi in 0..np {
             let col = (4 + pi) as u16;
             let h = huruf(col);
             tulis(
                 ws, gr, col, V::R(&format!("=SUM({h}{}:{h}{akhir_data})", awal + 1)),
-                &bawah(F::new("DIN Light", 10.0).tebal().rata(FormatAlign::Right).angka("#,##0.00")),
+                &bawah(F::new("DIN Light", 10.0).tebal().latar(0xFFF2CC).rata(FormatAlign::Right).angka("#,##0.00")),
             )
             .map_err(e)?;
         }
@@ -135,7 +135,7 @@ async fn trend_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Re
             let h = huruf(col);
             tulis(
                 ws, gr, col, V::R(&format!("=SUM({h}{}:{h}{akhir_data})", awal + 1)),
-                &bawah(F::new("DIN Light", 10.0).tebal().rata(FormatAlign::Right).angka(fmt)),
+                &bawah(F::new("DIN Light", 10.0).tebal().latar(0xFFF2CC).rata(FormatAlign::Right).angka(fmt)),
             )
             .map_err(e)?;
         }

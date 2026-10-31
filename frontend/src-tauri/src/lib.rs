@@ -107,6 +107,8 @@ pub fn run() {
                 .expect("sipuhh-backend sidecar tidak ditemukan")
                 .env("SIPUHH_PARENT_PID", std::process::id().to_string())
                 .env("SIPUHH_FLASK_PORT", PORT_FLASK.to_string())
+                // Pratinjau Flask mengambil berkas dari Rust (sama dengan unduhannya).
+                .env("SIPUHH_RS_URL", format!("http://127.0.0.1:{PORT_PUBLIK}"))
                 .spawn()
                 .expect("Gagal menjalankan sipuhh-backend");
 

@@ -31,8 +31,8 @@ const BULAN_ID: [&str; 13] =
     ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const FV: &str = "#,##0.00";
 const FI: &str = "#,##0";
-const HEAD: u32 = 0xB4C7E7;
-const TOT: u32 = 0xB4C7E7;
+const HEAD: u32 = 0x8FAADC;
+const TOT: u32 = 0xFFF2CC;
 const KELAS6: [&str; 6] = ["10-19 cm", "20-29 cm", "30-39 cm", "40-49 cm", "50-59 cm", "60 cm Up"];
 
 fn last_day(tahun: i64, bulan: i64) -> u32 {

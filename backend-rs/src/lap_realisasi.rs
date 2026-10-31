@@ -202,8 +202,8 @@ fn seksi(ws: &mut Worksheet, judul: &str, g: &Grup, top: u32, ba: usize) -> Resu
     let abu = 0xB0B8C4;
     let navy = 0x1E3A5F;
     let biru = 0x2D6A9F;
-    let putih = F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).rata(FormatAlign::Center).bungkus().garis().garis_warna(abu);
-    tulis(ws, top, 0, V::T(judul), &F::new("DIN Light", 11.0).tebal())?;
+    let putih = F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).rata(FormatAlign::Center).bungkus().garis().garis_warna(abu);
+    tulis(ws, top, 0, V::T(judul), &F::lap("DIN Light", 11.0).tebal())?;
     let (h1, h2) = (top + 1, top + 2);
     ws.set_row_height(h1, 18)?;
     ws.set_row_height(h2, 18)?;
@@ -213,7 +213,7 @@ fn seksi(ws: &mut Worksheet, judul: &str, g: &Grup, top: u32, ba: usize) -> Resu
     let grup = |ws: &mut Worksheet, col: u16, judul: &str, fj: u32, fs: u32, sub_putih: bool| -> Result<(), XlsxError> {
         gabung(ws, h1, col, h1, col + 1, V::T(judul), &putih.clone().latar(fj))?;
         let warna_sub = if sub_putih { 0xFFFFFF } else { 0x1E3A5F };
-        let sub = F::new("DIN Light", 8.0).tebal().warna(warna_sub).latar(fs).rata(FormatAlign::Center).bungkus().garis().garis_warna(abu);
+        let sub = F::lap("DIN Light", 8.0).tebal().warna(warna_sub).latar(fs).rata(FormatAlign::Center).bungkus().garis().garis_warna(abu);
         tulis(ws, h2, col, V::T("Btg"), &sub)?;
         tulis(ws, h2, col + 1, V::T("m³"), &sub)
     };
@@ -225,7 +225,7 @@ fn seksi(ws: &mut Worksheet, judul: &str, g: &Grup, top: u32, ba: usize) -> Resu
     grup(ws, C_RING + 4, "s.d Bln Ini", navy, 0xE0F2FE, false)?;
 
     let (nf, vf) = ("#,##0", "#,##0.00");
-    let isi = || F::new("DIN Light", 9.0).garis().garis_warna(abu);
+    let isi = || F::lap("DIN Light", 9.0).garis().garis_warna(abu);
     let mut r = h2 + 1;
     let r_awal = r;
     let ring: [(u16, String, u32); 3] = [
@@ -258,7 +258,7 @@ fn seksi(ws: &mut Worksheet, judul: &str, g: &Grup, top: u32, ba: usize) -> Resu
         r += 1;
     }
     let r_akhir = r; // 1-based baris data terakhir = r (0-based r-1 + 1)
-    let tot = || F::new("DIN Light", 9.0).tebal().latar(0xE0F2F1).garis().garis_warna(abu);
+    let tot = || F::lap("DIN Light", 9.0).tebal().latar(0xE0F2F1).garis().garis_warna(abu);
     tulis(ws, r, 0, V::T("TOTAL"), &tot())?;
     tulis(ws, r, 1, V::K, &tot())?;
     for m in 1..=12u16 {
@@ -286,9 +286,9 @@ async fn realisasi_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
     let ws = wb.add_worksheet();
     ws.set_name("Realisasi per Petak").map_err(e)?;
     margin_bawaan(ws);
-    tulis(ws, 0, 0, V::T("REALISASI PENGUKURAN & LHP PER PETAK"), &F::new("DIN Light", 12.0).tebal()).map_err(e)?;
-    tulis(ws, 1, 0, V::T(&format!("Tahun {} · Bulan acuan: {}", d.tahun, BLN[d.ba])), &F::new("DIN Light", 10.0)).map_err(e)?;
-    let kecil = F::new("DIN Light", 9.0);
+    tulis(ws, 0, 0, V::T("REALISASI PENGUKURAN & LHP PER PETAK"), &F::lap("DIN Light", 12.0).tebal()).map_err(e)?;
+    tulis(ws, 1, 0, V::T(&format!("Tahun {} · Bulan acuan: {}", d.tahun, BLN[d.ba])), &F::lap("DIN Light", 10.0)).map_err(e)?;
+    let kecil = F::lap("DIN Light", 9.0);
     for m in 1..=12u16 {
         let c = C_BLN0 + (m - 1) * 2;
         tulis(ws, 2, c, V::N(m as f64), &kecil).map_err(e)?;

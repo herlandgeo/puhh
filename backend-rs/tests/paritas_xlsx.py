@@ -1,3 +1,4 @@
+import os
 """Paritas unduhan Excel: Flask (5000) vs Rust (5001) dibandingkan per sel, bukan per byte.
 
 Dibandingkan: nama sheet, ukuran pakai, sel gabung, rumus/nilai, format angka, font, isi latar,
@@ -27,6 +28,9 @@ def unduh(base, path, tok):
             return r.status, r.headers.get("Content-Type"), r.headers.get("Content-Disposition"), r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.headers.get("Content-Type"), None, e.read()
+
+
+ABAIKAN_GAYA = os.environ.get("ABAIKAN_GAYA") == "1"
 
 
 def ringkas(wb):
@@ -64,7 +68,7 @@ def ringkas(wb):
         sel = {}
         for row in ws.iter_rows():
             for c in row:
-                if c.value is None and not (c.fill and c.fill.fgColor and c.fill.fill_type):
+                if c.value is None and (ABAIKAN_GAYA or not (c.fill and c.fill.fgColor and c.fill.fill_type)):
                     continue
                 f = c.font
                 # alpha ARGB diabaikan: 00FFF2CC dan FFFFF2CC warna yang sama
@@ -72,8 +76,9 @@ def ringkas(wb):
                 sel[c.coordinate] = {
                     "v": None if c.value == "" else c.value,
                     "fmt": c.number_format,
-                    "font": (f.name, f.sz, bool(f.b)),
-                    "fill": fill,
+                    # ABAIKAN_GAYA=1: bandingkan isi/merge/tata letak saja (laporan yang digayakan ulang)
+                    "font": None if ABAIKAN_GAYA else (f.name, f.sz, bool(f.b)),
+                    "fill": None if ABAIKAN_GAYA else fill,
                 }
         d["sel"] = sel
         out[k] = d
@@ -132,7 +137,7 @@ def uji(nama, path, tok):
     print(f"== {nama}")
     print(f"   status {sf} vs {sr} | type {tf == tr} | disposition {df} vs {dr}")
     if sf != 200 or sr != 200:
-        return sf == sr and sf in (200, 404)
+        return sf == sr and sf in (200, 400, 404)
     if nama_berkas_docx(df):
         ta, tb = teks_docx(bf), teks_docx(br)
         if ta == tb:

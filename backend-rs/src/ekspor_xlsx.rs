@@ -143,14 +143,14 @@ async fn bucking_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
     .collect();
     let info = if judul_filter.is_empty() { "Semua data".to_string() } else { judul_filter.join("  |  ") };
 
-    gabung(ws, 0, 0, 0, 18, V::T("DATA BUCKING - SIPUHH"), &F::new("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
+    gabung(ws, 0, 0, 0, 18, V::T("DATA BUCKING - SIPUHH"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
     gabung(
         ws, 1, 0, 1, 18,
         V::T(&format!("Dicetak: {}  |  Filter: {info}", tgl_dmy(hari_ini(), "-"))),
-        &F::new("DIN Light", 9.0).miring().warna(0x666666),
+        &F::lap("DIN Light", 9.0).miring().warna(0x666666),
     )
     .map_err(e)?;
-    gabung(ws, 2, 0, 2, 18, V::T(&format!("Total: {} potongan", rows.len())), &F::new("DIN Light", 9.0).warna(0x444444)).map_err(e)?;
+    gabung(ws, 2, 0, 2, 18, V::T(&format!("Total: {} potongan", rows.len())), &F::lap("DIN Light", 9.0).warna(0x444444)).map_err(e)?;
     ws.set_row_height(0, 20).map_err(e)?;
     ws.set_row_height(1, 14).map_err(e)?;
     ws.set_row_height(2, 14).map_err(e)?;
@@ -160,20 +160,20 @@ async fn bucking_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
         "Tgl Bucking", "Urut", "Panjang (m)", "D.Pangkal (cm)", "D.Ujung (cm)", "D.Rata (cm)", "Volume (m³)", "Status",
         "Keterangan", "Dibuat",
     ];
-    let hdr = F::new("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus().garis();
+    let hdr = F::lap("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x1E3A5F).rata(FormatAlign::Center).bungkus().garis();
     for (c, h) in headers.iter().enumerate() {
         tulis(ws, 4, c as u16, V::T(h), &hdr).map_err(e)?;
     }
     ws.set_row_height(4, 28).map_err(e)?;
 
-    let dasar = F::new("Calibri", 11.0).garis();
+    let dasar = F::lap("Calibri", 11.0).garis();
     let kanan = dasar.clone().rata(FormatAlign::Right);
     let tengah = dasar.clone().rata(FormatAlign::Center);
     for (i, r) in rows.iter().enumerate() {
         let rn = 5 + i as u32;
         let tulis_t = |ws: &mut rust_xlsxwriter::Worksheet, c: u16, v: &str, g: &F| tulis(ws, rn, c, V::T(v), g);
         tulis(ws, rn, 0, V::N((i + 1) as f64), &tengah).map_err(e)?;
-        tulis_t(ws, 1, teks(r, "id_potongan"), &F::new("DIN Light", 11.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
+        tulis_t(ws, 1, teks(r, "id_potongan"), &F::lap("DIN Light", 11.0).tebal().warna(0x0A7566).garis()).map_err(e)?;
         tulis_t(ws, 2, teks(r, "id_batang_induk"), &dasar).map_err(e)?;
         tulis_t(ws, 3, teks(r, "no_lhp"), &dasar).map_err(e)?;
         tulis_t(ws, 4, teks(r, "id_barcode_potongan"), &dasar).map_err(e)?;
@@ -192,7 +192,7 @@ async fn bucking_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
                 None => tulis(ws, rn, c, V::K, &kanan).map_err(e)?,
             }
         }
-        let vol_tebal = F::new("DIN Light", 11.0).tebal().garis().rata(FormatAlign::Right);
+        let vol_tebal = F::lap("DIN Light", 11.0).tebal().garis().rata(FormatAlign::Right);
         match angka(r, "volume_m3") {
             Some(n) => tulis(ws, rn, 15, V::N(n), &vol_tebal).map_err(e)?,
             None => tulis(ws, rn, 15, V::K, &vol_tebal).map_err(e)?,
@@ -215,12 +215,12 @@ async fn bucking_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
 
     // baris total: rumus SUM atas kolom volume
     let tr = 5 + rows.len() as u32;
-    let tot = F::new("Calibri", 11.0).latar(0xE0F2F1).garis();
+    let tot = F::lap("Calibri", 11.0).latar(0xE0F2F1).garis();
     for c in 0..19u16 {
         tulis(ws, tr, c, V::K, &tot).map_err(e)?;
     }
-    tulis(ws, tr, 0, V::T("TOTAL"), &F::new("DIN Light", 11.0).tebal().latar(0xE0F2F1).garis()).map_err(e)?;
-    let g = F::new("DIN Light", 11.0).tebal().latar(0xE0F2F1).garis();
+    tulis(ws, tr, 0, V::T("TOTAL"), &F::lap("DIN Light", 11.0).tebal().latar(0xE0F2F1).garis()).map_err(e)?;
+    let g = F::lap("DIN Light", 11.0).tebal().latar(0xE0F2F1).garis();
     if rows.is_empty() {
         tulis(ws, tr, 15, V::N(0.0), &g).map_err(e)?;
     } else {
@@ -287,7 +287,7 @@ async fn bap_penarikan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     let today = tgl_dmy(hari_ini(), "-");
 
     let hrow = |ws: &mut rust_xlsxwriter::Worksheet, rn: u32, txt: &str, fill: u32, bold: bool, size: f64, h: FormatAlign, tinggi: f64| -> Result<(), XlsxError> {
-        let mut g = F::new("DIN Light", size).warna(0xFFFFFF).latar(fill).rata(h);
+        let mut g = F::lap("DIN Light", size).warna(0xFFFFFF).latar(fill).rata(h);
         if bold {
             g = g.tebal();
         }
@@ -305,14 +305,14 @@ async fn bap_penarikan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     let hdrs = ["No.", "No. BAP", "Tanggal", "Blok RKT", "Petak", "Luas (ha)", "Jml. Pohon", "Volume (m³)", "Keterangan"];
     let widths = [5.0, 18.0, 14.0, 32.0, 12.0, 12.0, 12.0, 14.0, 35.0];
     ws.set_row_height(4, 28).map_err(e)?;
-    let hdr = F::new("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(NAV).rata(FormatAlign::Center).bungkus().garis();
+    let hdr = F::lap("DIN Light", 9.0).tebal().warna(0xFFFFFF).latar(NAV).rata(FormatAlign::Center).bungkus().garis();
     for (ci, (h, cw)) in hdrs.iter().zip(widths).enumerate() {
         tulis(ws, 4, ci as u16, V::T(h), &hdr).map_err(e)?;
         ws.set_column_width(ci as u16, cw).map_err(e)?;
     }
     ws.set_freeze_panes(5, 0).map_err(e)?;
 
-    let isi = F::new("DIN Light", 9.0).garis();
+    let isi = F::lap("DIN Light", 9.0).garis();
     for (i, r) in rows.iter().enumerate() {
         let rn = 5 + i as u32;
         ws.set_row_height(rn, 14).map_err(e)?;
@@ -344,11 +344,11 @@ async fn bap_penarikan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     // GRAND TOTAL: jumlah pohon dan volume sebagai rumus
     let tr = 5 + rows.len() as u32;
     ws.set_row_height(tr, 16).map_err(e)?;
-    gabung(ws, tr, 0, tr, 5, V::T("GRAND TOTAL"), &F::new("DIN Light", 10.0).tebal().latar(TOT).rata(FormatAlign::Right).garis()).map_err(e)?;
-    let gt = F::new("DIN Light", 10.0).tebal().latar(TOT).rata(FormatAlign::Right).garis();
+    gabung(ws, tr, 0, tr, 5, V::T("GRAND TOTAL"), &F::lap("DIN Light", 10.0).tebal().latar(TOT).rata(FormatAlign::Right).garis()).map_err(e)?;
+    let gt = F::lap("DIN Light", 10.0).tebal().latar(TOT).rata(FormatAlign::Right).garis();
     tulis(ws, tr, 6, V::R(&format!("=SUM(G6:G{tr})")), &gt).map_err(e)?;
     tulis(ws, tr, 7, V::R(&format!("=SUM(H6:H{tr})")), &gt.clone().angka("#,##0.00")).map_err(e)?;
-    tulis(ws, tr, 8, V::K, &F::new("Calibri", 11.0).latar(TOT).garis()).map_err(e)?;
+    tulis(ws, tr, 8, V::K, &F::lap("Calibri", 11.0).latar(TOT).garis()).map_err(e)?;
 
     ws.set_print_area(0, 0, tr, 8).map_err(e)?;
     ws.set_landscape();
@@ -366,7 +366,7 @@ pub fn audit_xlsx(rows: &[Baris]) -> Result<Vec<u8>, XlsxError> {
     let ws = wb.add_worksheet();
     ws.set_name("Audit Log")?;
     margin_bawaan(ws);
-    let hdr = F::new("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x0D7A6E).rata(FormatAlign::Center);
+    let hdr = F::lap("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x0D7A6E).rata(FormatAlign::Center);
     for (i, h) in ["ID", "Waktu", "Username", "Nama User", "Tabel", "Record ID", "Aksi", "IP Address"].iter().enumerate() {
         tulis(ws, 0, i as u16, V::T(h), &hdr)?;
     }
@@ -383,7 +383,7 @@ pub fn audit_xlsx(rows: &[Baris]) -> Result<Vec<u8>, XlsxError> {
             _ => None,
         };
         let g = {
-            let g = F::new("Calibri", 11.0);
+            let g = F::lap("Calibri", 11.0);
             match warna {
                 Some(w) => g.latar(w),
                 None => g,
