@@ -39,6 +39,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/klaim", get(klaim_daftar).post(klaim_buat))
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
         .route("/api/penarikan/klaim/export", get(klaim_export))
+        .route("/api/penarikan/rekap-pengukuran/belum-klaim", get(belum_klaim_export))
         .route("/api/penarikan/klaim/{id_kayu}", delete(klaim_hapus))
         .route("/api/penarikan/{id}", put(ubah).delete(hapus))
         .route("/api/penarikan/{id}/history", get(riwayat))
@@ -1233,7 +1234,7 @@ async fn klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> R
 
     let sekarang = chrono::Local::now();
     let tgl = sekarang.format("%d-%m-%Y").to_string();
-    let bytes = crate::laporan_xlsx::klaim_xlsx(&arr, &info, &tgl).map_err(|e| {
+    let bytes = crate::laporan_xlsx::klaim_xlsx(&arr, &info, crate::laporan_xlsx::JUDUL_KLAIM, &tgl).map_err(|e| {
         eprintln!("Galat Excel klaim: {e}");
         galat_500()
     })?;
@@ -1368,6 +1369,97 @@ async fn neraca_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
         galat_500()
     })?;
     let nama = format!("PUHH_Neraca_Petak_{}.xlsx", sekarang.format("%Y%m%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// `rekap-pengukuran/belum-klaim`: Excel batang pengukuran yang BELUM diklaim, bentuk sama dengan klaim.
+async fn belum_klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
+    let tahun = arg(&a, "tahun");
+    let kode = arg(&a, "kode_blok");
+    let petak = arg(&a, "petak");
+    let diameter = arg(&a, "diameter");
+
+    let mut p = Param::default();
+    let mut w = vec![
+        "p.petak IS NOT NULL".to_string(),
+        "NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu)".to_string(),
+    ];
+    if !tahun.is_empty() {
+        // int(tahun): teks bukan angka → ValueError (500)
+        let n = int_py(Some(&Value::String(tahun.to_string()))).ok_or_else(galat_500)?;
+        w.push(format!("EXTRACT(YEAR FROM p.tanggal_pengukuran) = {}::int", p.ikat(Some(n.to_string()))));
+    }
+    if !kode.is_empty() {
+        w.push(format!(
+            "UPPER(REGEXP_REPLACE(p.kode_blok,'[^A-Za-z0-9]','','g')) = UPPER(REGEXP_REPLACE({},'[^A-Za-z0-9]','','g'))",
+            p.ikat_str(kode)
+        ));
+    }
+    let daftar_petak: Vec<String> = petak.split(',').map(|x| x.trim().to_uppercase()).filter(|x| !x.is_empty()).collect();
+    if daftar_petak.len() > 1 {
+        let ph: Vec<String> = daftar_petak.iter().map(|x| p.ikat_str(x)).collect();
+        w.push(format!("UPPER(TRIM(p.petak)) IN ({})", ph.join(",")));
+    } else if let Some(satu) = daftar_petak.first() {
+        w.push(format!("UPPER(TRIM(p.petak)) LIKE {}", p.ikat(Some(format!("%{satu}%")))));
+    }
+    let kelas = kelas_dipilih(diameter);
+    if !kelas.is_empty() {
+        let ph: Vec<String> = kelas.iter().map(|k| p.ikat_str(k)).collect();
+        w.push(format!("({}) IN ({})", sql_kelas_expr("p.diameter_rata_cm"), ph.join(",")));
+    }
+
+    // No. Pohon disimpan sebagai teks; diambil angkanya saja agar bisa diurut dan jadi bilangan
+    let sql_q = format!(
+        "SELECT p.kode_blok, p.petak, p.id_barcode, p.id_kayu, p.jenis,
+                NULLIF(REGEXP_REPLACE(COALESCE(p.no_pohon,''),'[^0-9]','','g'),'')::int AS no_pohon,
+                p.volume_m3::float AS volume_m3, p.keterangan
+         FROM t_lhc_pengukuran p
+         WHERE {}
+         ORDER BY p.kode_blok, p.petak,
+                  NULLIF(REGEXP_REPLACE(COALESCE(p.no_pohon,''),'[^0-9]','','g'),'')::int,
+                  p.id_barcode",
+        w.join(" AND ")
+    );
+    let rows = db::daftar(&s.pool, p.kueri(&sql_q)).await?;
+    let arr: Vec<Map<String, Value>> = rows
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_object().cloned()).collect())
+        .unwrap_or_default();
+
+    let mut bagian: Vec<String> = vec!["belum klaim pembayaran".to_string()];
+    if !tahun.is_empty() {
+        bagian.push(format!("Tahun {tahun}"));
+    }
+    if !kode.is_empty() {
+        bagian.push(format!("Blok {kode}"));
+    }
+    if !daftar_petak.is_empty() {
+        bagian.push(format!("Petak {}", daftar_petak.join(", ")));
+    }
+    if !kelas.is_empty() {
+        bagian.push(format!("Diameter {}", kelas.join(", ")));
+    }
+    let info = bagian.join(" · ");
+
+    let sekarang = chrono::Local::now();
+    let bytes = crate::laporan_xlsx::klaim_xlsx(
+        &arr,
+        &info,
+        crate::laporan_xlsx::JUDUL_BELUM_KLAIM,
+        &sekarang.format("%d-%m-%Y").to_string(),
+    )
+    .map_err(|e| {
+        eprintln!("Galat Excel belum klaim: {e}");
+        galat_500()
+    })?;
+    let nama = format!("PUHH_Belum_Klaim_Penarikan_{}.xlsx", sekarang.format("%Y%m%d"));
     Ok((
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),

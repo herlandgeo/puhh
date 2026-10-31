@@ -145,6 +145,12 @@ def main():
         ("neraca status", "/api/penarikan/neraca/download?tahun=2025&status=data%20kurang"),
         ("neraca status ok", "/api/penarikan/neraca/download?status=OK"),
         ("neraca kosong", "/api/penarikan/neraca/download?petak=TIDAK-ADA"),
+        ("belum klaim semua", "/api/penarikan/rekap-pengukuran/belum-klaim"),
+        ("belum klaim 2025", "/api/penarikan/rekap-pengukuran/belum-klaim?tahun=2025"),
+        ("belum klaim blok", "/api/penarikan/rekap-pengukuran/belum-klaim?kode_blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2026")),
+        ("belum klaim petak", "/api/penarikan/rekap-pengukuran/belum-klaim?petak=AAB43A,AAB43B"),
+        ("belum klaim diameter", "/api/penarikan/rekap-pengukuran/belum-klaim?diameter=" + urllib.parse.quote("30-39 cm,60 cm Up") + "&tahun=2026"),
+        ("belum klaim kosong", "/api/penarikan/rekap-pengukuran/belum-klaim?petak=TIDAK-ADA"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)

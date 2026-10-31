@@ -19,7 +19,8 @@ const C_HEADER: u32 = 0x8FAADC;
 const C_TOTAL: u32 = 0xFFF2CC;
 const C_ABU: u32 = 0x666666;
 const PERUSAHAAN: &str = "PT ITCI KARTIKA UTAMA";
-const JUDUL: &str = "DAFTAR KAYU BULAT";
+pub const JUDUL_KLAIM: &str = "DAFTAR KAYU BULAT";
+pub const JUDUL_BELUM_KLAIM: &str = "DAFTAR KAYU BELUM KLAIM PEMBAYARAN PENARIKAN";
 
 // baris (1-based): kop logo, judul, keterangan, judul kolom, data
 const R_LOGO: u32 = 1;
@@ -273,7 +274,7 @@ fn tulis_sheet(ws: &mut Worksheet, rows: &[&Map<String, Value>], info: &str, jud
 }
 
 /// Buku kerja klaim: satu sheet per (blok, petak) dalam urutan kemunculan data.
-pub fn klaim_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Result<Vec<u8>, XlsxError> {
+pub fn klaim_xlsx(rows: &[Map<String, Value>], info: &str, judul: &str, tgl: &str) -> Result<Vec<u8>, XlsxError> {
     let mut urut: Vec<((String, String), Vec<&Map<String, Value>>)> = Vec::new();
     for x in rows {
         let kunci = (teks_baris(x, "kode_blok"), teks_baris(x, "petak"));
@@ -288,12 +289,12 @@ pub fn klaim_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Result<
     if urut.is_empty() {
         let ws = wb.add_worksheet();
         ws.set_name("Klaim Penarikan")?;
-        tulis_sheet(ws, &[], info, JUDUL, tgl)?;
+        tulis_sheet(ws, &[], info, judul, tgl)?;
     } else {
         for ((blok, petak), isi) in &urut {
             let ws = wb.add_worksheet();
             ws.set_name(nama_sheet(blok, petak, &mut dipakai))?;
-            tulis_sheet(ws, isi, info, JUDUL, tgl)?;
+            tulis_sheet(ws, isi, info, judul, tgl)?;
         }
     }
     wb.save_to_buffer()
