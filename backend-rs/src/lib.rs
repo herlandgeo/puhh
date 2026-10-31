@@ -23,5 +23,6 @@ pub mod master_tulis;
 pub mod proxy;
 pub mod py;
 pub mod stapel;
+pub mod templat_xlsx;
 pub mod urutan;
 pub mod user;

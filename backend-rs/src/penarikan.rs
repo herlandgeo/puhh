@@ -39,6 +39,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/klaim", get(klaim_daftar).post(klaim_buat))
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
         .route("/api/penarikan/klaim/export", get(klaim_export))
+        .route("/api/penarikan/template", get(templat_penarikan))
+        .route("/api/penarikan/tidak-diukur/template", get(templat_tidak_diukur))
         .route("/api/penarikan/rekap-pengukuran/belum-klaim", get(belum_klaim_export))
         .route("/api/penarikan/klaim/{id_kayu}", delete(klaim_hapus))
         .route("/api/penarikan/{id}", put(ubah).delete(hapus))
@@ -1468,4 +1470,103 @@ async fn belum_klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q
         bytes,
     )
         .into_response())
+}
+
+// ── templat Excel unggah ───────────────────────────────────
+
+/// Baris rujukan (kolom A, kolom B) dari hasil kueri dua kolom.
+fn pasangan(rows: &[Map<String, Value>], a: &str, b: &str) -> Vec<(Option<String>, Option<String>)> {
+    rows.iter()
+        .map(|r| {
+            (
+                r.get(a).and_then(Value::as_str).map(String::from),
+                r.get(b).and_then(Value::as_str).map(String::from),
+            )
+        })
+        .collect()
+}
+
+/// Daftar petak untuk lembar rujukan: dari Rencana Operasional, selain itu dari data lapangan.
+async fn petak_rujukan(s: &AppState) -> Result<Vec<(Option<String>, Option<String>)>, ApiError> {
+    let rencana = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT UPPER(TRIM(petak)) AS petak, MIN(kode_blok) AS kode_blok
+             FROM m_rencana_operasional WHERE petak IS NOT NULL
+             GROUP BY UPPER(TRIM(petak)) ORDER BY 1",
+        ),
+    )
+    .await?;
+    if !rencana.is_empty() {
+        return Ok(pasangan(&rencana, "petak", "kode_blok"));
+    }
+    let lapangan = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT petak, MIN(kode_blok) AS kode_blok FROM (
+                SELECT UPPER(TRIM(petak)) AS petak, kode_blok
+                FROM t_lhc_pengukuran WHERE petak IS NOT NULL AND TRIM(petak) <> ''
+                UNION
+                SELECT UPPER(TRIM(id_petak)), kode_blok
+                FROM t_lhc WHERE id_petak IS NOT NULL AND TRIM(id_petak) <> ''
+             ) x GROUP BY petak ORDER BY 1",
+        ),
+    )
+    .await?;
+    Ok(pasangan(&lapangan, "petak", "kode_blok"))
+}
+
+fn berkas_xlsx(bytes: Vec<u8>, nama: &str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+/// `template`: templat unggah Data Penarikan Kayu.
+async fn templat_penarikan(_u: AuthUser, State(s): State<AppState>) -> Result<Response, ApiError> {
+    use crate::templat_xlsx::{templat_unggah, Templat, KOLOM_PENARIKAN, PETUNJUK_PENARIKAN};
+    let kontraktor = db::semua(&s.pool, sqlx::query("SELECT kode_kontraktor, nama_kontraktor FROM m_kontraktor ORDER BY 1")).await?;
+    let t = Templat {
+        nama_sheet: "Penarikan",
+        kolom: &KOLOM_PENARIKAN,
+        lebar_tambah: 4,
+        petak: petak_rujukan(&s).await?,
+        rujukan_nama: "Daftar Kontraktor",
+        rujukan_judul: ("Kode", "Nama Kontraktor"),
+        rujukan_lebar: (16.0, 36.0),
+        rujukan_baris: pasangan(&kontraktor, "kode_kontraktor", "nama_kontraktor"),
+        petunjuk: &PETUNJUK_PENARIKAN,
+    };
+    let bytes = templat_unggah(&t).map_err(|e| {
+        eprintln!("Galat templat penarikan: {e}");
+        galat_500()
+    })?;
+    Ok(berkas_xlsx(bytes, "PUHH_Template_Penarikan_Kayu.xlsx"))
+}
+
+/// `tidak-diukur/template`: templat unggah Kayu Tidak Diukur.
+async fn templat_tidak_diukur(_u: AuthUser, State(s): State<AppState>) -> Result<Response, ApiError> {
+    use crate::templat_xlsx::{templat_unggah, Templat, KOLOM_TIDAK_DIUKUR, PETUNJUK_TIDAK_DIUKUR};
+    let jenis = db::semua(&s.pool, sqlx::query("SELECT nama_jenis, kelompok FROM m_jenis_kayu ORDER BY 1")).await?;
+    let t = Templat {
+        nama_sheet: "Tidak Diukur",
+        kolom: &KOLOM_TIDAK_DIUKUR,
+        lebar_tambah: 6,
+        petak: petak_rujukan(&s).await?,
+        rujukan_nama: "Daftar Jenis",
+        rujukan_judul: ("Nama Jenis", "Kelompok"),
+        rujukan_lebar: (30.0, 18.0),
+        rujukan_baris: pasangan(&jenis, "nama_jenis", "kelompok"),
+        petunjuk: &PETUNJUK_TIDAK_DIUKUR,
+    };
+    let bytes = templat_unggah(&t).map_err(|e| {
+        eprintln!("Galat templat tidak-diukur: {e}");
+        galat_500()
+    })?;
+    Ok(berkas_xlsx(bytes, "PUHH_Template_Kayu_Tidak_Diukur.xlsx"))
 }

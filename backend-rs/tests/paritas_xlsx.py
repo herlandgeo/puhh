@@ -36,7 +36,8 @@ def ringkas(wb):
         d["freeze"] = ws.freeze_panes
         d["cetak_judul"] = ws.print_title_rows
         d["area"] = ws.print_area
-        d["orient"] = ws.page_setup.orientation
+        # orientasi tanpa atribut berarti bawaan portrait (spesifikasi OOXML)
+        d["orient"] = ws.page_setup.orientation or "portrait"
         d["kertas"] = ws.page_setup.paperSize
         d["fit_page"] = bool(ws.sheet_properties.pageSetUpPr and ws.sheet_properties.pageSetUpPr.fitToPage)
         # fitToWidth tanpa atribut berarti bawaan 1 (spesifikasi OOXML)
@@ -158,6 +159,9 @@ def main():
         ("ukur tpn kosong", "/api/pengukuran/export?tpn=-&blok=" + urllib.parse.quote("THPB-KUKAR-RKT 2026")),
         ("ukur cari", "/api/pengukuran/export?q=C29A&kontraktor=" + urllib.parse.quote("PT Esindo Rizky Buana")),
         ("ukur kosong", "/api/pengukuran/export?q=TIDAK-ADA-XYZ"),
+        ("templat penarikan", "/api/penarikan/template"),
+        ("templat tidak diukur", "/api/penarikan/tidak-diukur/template"),
+        ("templat pengukuran", "/api/pengukuran/template"),
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)

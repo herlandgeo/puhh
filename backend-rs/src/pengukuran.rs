@@ -28,6 +28,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/pengukuran/options", get(opsi))
         .route("/api/pengukuran/rekap", get(rekap))
         .route("/api/pengukuran/export", get(export))
+        .route("/api/pengukuran/template", get(templat))
         .route("/api/pengukuran/buku-ukur", get(bu_daftar).post(bu_buat))
         .route("/api/pengukuran/buku-ukur/batch", post(bu_batch))
         .route("/api/pengukuran/buku-ukur/rekap", get(bu_rekap))
@@ -828,6 +829,22 @@ async fn export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<
         [
             (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
             (header::CONTENT_DISPOSITION, format!("attachment; filename={nama}")),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// `template`: templat unggah Data Pengukuran (statis).
+async fn templat(_u: AuthUser) -> Result<Response, ApiError> {
+    let bytes = crate::templat_xlsx::templat_pengukuran().map_err(|e| {
+        eprintln!("Galat templat pengukuran: {e}");
+        galat_500()
+    })?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, crate::laporan_xlsx::MIME_XLSX.to_string()),
+            (header::CONTENT_DISPOSITION, "attachment; filename=PUHH_Template_Pengukuran.xlsx".to_string()),
         ],
         bytes,
     )
