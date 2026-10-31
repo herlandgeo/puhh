@@ -980,6 +980,47 @@ def skenario_penjualan(x):
     ]
 
 
+def skenario_psdh(x):
+    """PSDH/DR: input billing per SKSHHK dan per No. LHP (insert lalu ubah), daftar & rincian."""
+    cur = db().cursor()
+    no_lhp, sk_no = f"UJPS-LHP-{x}", f"UJPS-SK-{x}"
+    for i, (jenis, kj, diam) in enumerate((("Meranti Merah", "Meranti", 35), ("Kapur", "RC", 25), ("Ulin", "RC", 15)), 1):
+        kode = f"UJPS{x}{i}"
+        cur.execute("""INSERT INTO t_lhp_batang(id_kayu, id_barcode, jenis, kelompok_jenis, panjang_m, diameter_rata_cm, volume_m3,
+                                                status_baris, no_lhp, tanggal_lhp)
+                       VALUES (%s, %s, %s, %s, 5, %s, %s, 'TERJUAL'::status_batang, %s, '2025-11-12')""",
+                    (kode, "BC" + kode, jenis, kj, diam, 1.5 * i, no_lhp))
+        cur.execute("""INSERT INTO t_penjualan(id_kayu, no_skshhk, tanggal_skshhk, pembeli, volume_jual, is_bucking)
+                       VALUES (%s, %s, '2025-11-12', %s, %s, FALSE)""", (kode, sk_no, f"Uji Pembeli PS {x}", 1.5 * i))
+    jalur = lambda s: "/api/laporan/psdh" + s
+    return [
+        ("ps petugas", "GET", "/api/laporan/petugas", None, VIEWER),
+        ("ps petugas ganisph", "GET", "/api/laporan/petugas?jenis=ganisph", None, VIEWER),
+        ("ps pembeli", "GET", "/api/laporan/rekap-penjualan/pembeli", None, VIEWER),
+        ("ps input tanpa sks", "POST", jalur("/input"), {}, OPERATOR),
+        ("ps input oleh viewer", "POST", jalur("/input"), {"no_skshhk": sk_no}, VIEWER),
+        ("ps input tak ada", "POST", jalur("/input"), {"no_skshhk": "TIDAK-ADA-PS"}, OPERATOR),
+        ("ps input", "POST", jalur("/input"),
+         {"no_skshhk": sk_no, "kode_billing_psdh": "KB1", "ntpn_psdh": "NT1", "tanggal_psdh": "2025-11-20"}, OPERATOR),
+        ("ps input ubah", "POST", jalur("/input"),
+         {"no_skshhk": sk_no, "kode_billing_dr": "KB2", "ntpn_dr": "NT2", "tanggal_dr": "2025-11-21", "nomor_elhp": "E1"}, OPERATOR),
+        ("ps daftar", "GET", jalur(f"?tgl_dari=2025-11-12&tgl_ke=2025-11-12"), None, VIEWER),
+        ("ps daftar belum", "GET", jalur("?tgl_dari=2025-11-12&tgl_ke=2025-11-12&status=Belum"), None, VIEWER),
+        ("ps daftar bayar", "GET", jalur("?tgl_dari=2025-11-12&tgl_ke=2025-11-12&status=Bayar"), None, VIEWER),
+        ("ps lhp tanpa no", "GET", jalur("/lhp-detail"), None, VIEWER),
+        ("ps lhp tak ada", "GET", jalur("/lhp-detail?no_lhp=TIDAK-ADA"), None, VIEWER),
+        ("ps lhp detail sebelum", "GET", jalur(f"/lhp-detail?no_lhp={no_lhp}"), None, VIEWER),
+        ("ps lhp input tanpa no", "POST", jalur("/input-lhp"), {}, OPERATOR),
+        ("ps lhp input oleh viewer", "POST", jalur("/input-lhp"), {"no_lhp": no_lhp}, VIEWER),
+        ("ps lhp input tak ada", "POST", jalur("/input-lhp"), {"no_lhp": "TIDAK-ADA"}, OPERATOR),
+        ("ps lhp input bukan teks", "POST", jalur("/input-lhp"), {"no_lhp": 5}, OPERATOR),
+        ("ps lhp input", "POST", jalur("/input-lhp"),
+         {"no_lhp": f" {no_lhp} ", "kode_billing_psdh": "KB3", "ntpn_psdh": "NT3", "tanggal_psdh": "2025-12-01"}, OPERATOR),
+        ("ps lhp detail sesudah", "GET", jalur(f"/lhp-detail?no_lhp={no_lhp}"), None, VIEWER),
+        ("ps lhp daftar", "GET", jalur("/lhp-list"), None, VIEWER),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -1035,7 +1076,7 @@ def _isi_badan(o, ids):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x) + skenario_harian(x) + skenario_industri(x) + skenario_penjualan(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x) + skenario_harian(x) + skenario_industri(x) + skenario_penjualan(x) + skenario_psdh(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), _isi_badan(badan, ids))
         if nama in TANGKAP and isinstance(data, dict):
@@ -1072,6 +1113,7 @@ def baris_akhir(c, x, ids):
         ("t_laporan_harian", "SELECT * FROM t_laporan_harian WHERE petak LIKE %s ORDER BY tanggal, petak", f"UJHR{x}%"),
         ("t_lhc_gen", "SELECT id_kayu, status_lhp, id_lhp_kayu, created_by_lhp FROM t_lhc_pengukuran WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJG{x}%"),
         ("t_lhc_pengukuran_uji", "SELECT id, status_lhp::text AS status_lhp, id_lhp_kayu, tgl_lhp FROM t_lhc_pengukuran WHERE id=%s", KEADAAN_ASLI["pengukuran"][0]),
+        ("t_dr_psdh_ps", "SELECT id_barcode_ref, nomor_elhp, kode_billing_psdh, ntpn_psdh, tanggal_psdh, kode_billing_dr, ntpn_dr, tanggal_dr FROM t_dr_psdh WHERE id_barcode_ref LIKE %s ORDER BY id_barcode_ref", f"BCUJPS{x}%"),
         ("t_penjualan_jl", "SELECT id_kayu, no_skshhk, no_dkb, tanggal_skshhk, pembeli, tujuan_skshhk, volume_jual, keterangan, po_perjanjian, is_bucking, alat_angkut, id_customer, kode_pembeli FROM t_penjualan WHERE no_skshhk=%s ORDER BY id_kayu", f"UJJL-SK-{x}"),
         ("t_lhp_batang_jl", "SELECT id_kayu, status_baris::text AS status_baris FROM t_lhp_batang WHERE id_kayu LIKE %s ORDER BY id_kayu", f"UJJL{x}%"),
         ("t_bucking_jl", "SELECT id_potongan, status::text AS status FROM t_bucking WHERE id_batang_induk LIKE %s ORDER BY id_potongan", f"UJJL{x}%"),
@@ -1113,6 +1155,7 @@ def normal(v, x, ids):
     def teks(t):
         t = re.sub(r"/\d+(?=/|$)", "/<id>", t)                       # jalur .../petugas/123
         t = t.replace(f"UJI-{x}-2026", "UJI-X-2026").replace(f"uji-{x.lower()}-2026", "uji-x-2026")
+        t = t.replace(f"UJPS{x}", "UJPSX").replace(f"UJPS-LHP-{x}", "UJPS-LHP-X").replace(f"UJPS-SK-{x}", "UJPS-SK-X").replace(f"Uji Pembeli PS {x}", "Uji Pembeli PS X")
         t = t.replace(f"UJJL{x}", "UJJLX").replace(f"ujjl{x.lower()}", "ujjlx").replace(f"UJJL-SK-{x}", "UJJL-SK-X").replace(f"Uji Pembeli JL {x}", "Uji Pembeli JL X")
         t = t.replace(f"UJ{x}", "UJX").replace(f"UK{x}", "UKX").replace(f"TIDAK-ADA-{x}", "TIDAK-ADA-X")
         t = t.replace(f"TAK{x}", "TAKX").replace(f"PB-UJ{x}", "PB-UJX").replace(f"PB-UK{x}", "PB-UKX")
@@ -1191,10 +1234,25 @@ def bersih_industri(cur):
         cur.execute(sql)
 
 
+def bersih_antar(c):
+    """Data uji yang memengaruhi daftar/rekap global dibuang setelah tiap jalur (Flask lalu Rust)."""
+    cur = c.cursor()
+    for sql in [
+        "DELETE FROM t_dr_psdh WHERE id_barcode_ref LIKE 'BCUJPS%'",
+        "DELETE FROM t_penjualan WHERE no_skshhk LIKE 'UJPS-SK-%' OR no_skshhk LIKE 'UJJL-SK-%'",
+        "DELETE FROM t_bucking WHERE id_batang_induk LIKE 'UJJL%'",
+        "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJPS%' OR id_kayu LIKE 'UJJL%'",
+    ]:
+        cur.execute(sql)
+
+
 def bersihkan(c):
     cur = c.cursor()
     bersih_industri(cur)
     for sql in [
+        "DELETE FROM t_dr_psdh WHERE id_barcode_ref LIKE 'BCUJPS%'",
+        "DELETE FROM t_penjualan WHERE no_skshhk LIKE 'UJPS-SK-%'",
+        "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJPS%'",
         "DELETE FROM t_penjualan WHERE no_skshhk LIKE 'UJJL-SK-%'",
         "DELETE FROM t_bucking WHERE id_batang_induk LIKE 'UJJL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJJL%'",
@@ -1333,6 +1391,7 @@ def main():
             "baris": normal(baris_akhir(c, x, ids), x, ids),
             "jejak": normal(jejak(c, awal, ids), x, ids),
         }
+        bersihkan(c)
     f, r = keadaan["F"], keadaan["R"]
     for (nama, sf, jf), (_, sr, jr) in zip(f["jawaban"], r["jawaban"]):
         if sf == sr == 500:
