@@ -279,6 +279,14 @@ def main():
     ]
     for nama, path in kasus:
         semua &= uji(nama, path, tok)
+    tok_super = token("superadmin")
+    for nama, path in [
+        ("audit semua", "/api/audit/export"),
+        ("audit filter", "/api/audit/export?tabel=t_lhp_batang&aksi=UPDATE&q=A1"),
+        ("audit tanggal", "/api/audit/export?tgl_dari=2026-01-01&tgl_sampai=2026-12-31&aksi=INSERT"),
+        ("audit kosong", "/api/audit/export?q=TIDAK-ADA-XYZ-123"),
+    ]:
+        semua &= uji(nama, path, tok_super)
     semua &= uji_industri()
     print("\nSEMUA SAMA" if semua else "\nADA BEDA")
     sys.exit(0 if semua else 1)

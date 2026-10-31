@@ -1,5 +1,5 @@
 //! `/api/audit/*` — padanan `routes/audit.py` (bagian JSON).
-//! `/api/audit/export` (Excel) tetap Flask.
+//! `/api/audit/export` (Excel) diunduh lewat `ekspor_xlsx::audit_xlsx`.
 
 use crate::auth::AppState;
 use crate::db::{self, Param};
@@ -18,7 +18,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/audit", get(list_audit))
         .route("/api/audit/{id}", get(detail_audit))
         // Flask `<int:log_id>` tak cocok dengan "export": rute statis ini mendahului {id}
-        .route("/api/audit/export", get(crate::proxy::teruskan))
+        .route("/api/audit/export", get(export))
         .route("/api/audit/tables", get(list_tables))
         .route("/api/audit/stats", get(audit_stats))
         .route("/api/audit/riwayat", get(riwayat_dokumen))
@@ -228,4 +228,54 @@ async fn riwayat_dokumen(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
         "jumlah": riwayat.len(),
         "riwayat": riwayat,
     })))
+}
+
+
+/// `GET /api/audit/export`: Excel audit log (maks. 5000 baris, terbaru dulu).
+async fn export(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    u.butuh_izin(&s.pool, IZIN).await?;
+    let mut p = Param::default();
+    let mut w = Vec::new();
+    if let Some(v) = arg(&a, "tabel") {
+        w.push(format!("a.tabel = {}", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(&a, "aksi") {
+        w.push(format!("a.aksi = {}", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(&a, "q") {
+        let pola = format!("%{v}%");
+        let (x, y) = (p.ikat_str(&pola), p.ikat_str(&pola));
+        w.push(format!("(a.record_id ILIKE {x} OR a.tabel ILIKE {y})"));
+    }
+    if let Some(v) = arg(&a, "tgl_dari") {
+        w.push(format!("a.created_at >= {}::timestamptz", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(&a, "tgl_sampai") {
+        w.push(format!("a.created_at < ({}::date + INTERVAL '1 day')", p.ikat_str(v)));
+    }
+    let where_sql = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let rows = db::semua(
+        &s.pool,
+        p.kueri(&format!(
+            "SELECT a.id, TO_CHAR(a.created_at AT TIME ZONE 'UTC', 'DD/MM/YYYY HH24:MI:SS') AS waktu, u.username,
+                    u.nama AS user_nama, a.tabel, a.record_id, a.aksi, a.ip_address
+             FROM audit_log a LEFT JOIN m_user u ON u.id = a.user_id
+             {where_sql} ORDER BY a.created_at DESC LIMIT 5000"
+        )),
+    )
+    .await?;
+    let bytes = crate::ekspor_xlsx::audit_xlsx(&rows).map_err(|e| {
+        eprintln!("Galat Excel audit: {e}");
+        crate::py::galat_500()
+    })?;
+    let nama = format!("PUHH_Audit_Log_{}.xlsx", crate::industri::hari_ini().format("%Y%m%d"));
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, crate::industri_xlsx::MIME_XLSX.to_string()),
+            (axum::http::header::CONTENT_DISPOSITION, crate::industri::cd_lampiran(&nama)),
+        ],
+        bytes,
+    )
+        .into_response())
 }

@@ -357,3 +357,49 @@ async fn bap_penarikan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     let nama = format!("PUHH_BAP_Penarikan_{aman}_{}.xlsx", hari_ini().format("%Y%m%d"));
     xlsx(simpan(wb).map_err(e)?, &nama)
 }
+
+// ── audit log ───────────────────────────────────────────────
+
+/// `export_audit`: tabel audit log; baris berwarna menurut aksi.
+pub fn audit_xlsx(rows: &[Baris]) -> Result<Vec<u8>, XlsxError> {
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    ws.set_name("Audit Log")?;
+    margin_bawaan(ws);
+    let hdr = F::new("DIN Light", 10.0).tebal().warna(0xFFFFFF).latar(0x0D7A6E).rata(FormatAlign::Center);
+    for (i, h) in ["ID", "Waktu", "Username", "Nama User", "Tabel", "Record ID", "Aksi", "IP Address"].iter().enumerate() {
+        tulis(ws, 0, i as u16, V::T(h), &hdr)?;
+    }
+    let atau = |r: &Baris, k: &str| -> String {
+        let t = teks(r, k);
+        if t.is_empty() { "-".to_string() } else { t.to_string() }
+    };
+    for (i, r) in rows.iter().enumerate() {
+        let rn = 1 + i as u32;
+        let warna = match teks(r, "aksi") {
+            "INSERT" => Some(0xDCFCE7),
+            "UPDATE" => Some(0xDBEAFE),
+            "DELETE" => Some(0xFEE2E2),
+            _ => None,
+        };
+        let g = {
+            let g = F::new("Calibri", 11.0);
+            match warna {
+                Some(w) => g.latar(w),
+                None => g,
+            }
+        };
+        tulis(ws, rn, 0, V::N(r.get("id").and_then(Value::as_f64).unwrap_or(0.0)), &g)?;
+        tulis(ws, rn, 1, V::T(teks(r, "waktu")), &g)?;
+        tulis(ws, rn, 2, V::T(&atau(r, "username")), &g)?;
+        tulis(ws, rn, 3, V::T(&atau(r, "user_nama")), &g)?;
+        tulis(ws, rn, 4, V::T(teks(r, "tabel")), &g)?;
+        tulis(ws, rn, 5, V::T(&atau(r, "record_id")), &g)?;
+        tulis(ws, rn, 6, V::T(teks(r, "aksi")), &g)?;
+        tulis(ws, rn, 7, V::T(&atau(r, "ip_address")), &g)?;
+    }
+    for (i, w) in [8.0, 18.0, 14.0, 20.0, 20.0, 20.0, 10.0, 15.0].iter().enumerate() {
+        ws.set_column_width(i as u16, *w)?;
+    }
+    simpan(wb)
+}
