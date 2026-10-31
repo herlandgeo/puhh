@@ -40,6 +40,17 @@ const BASEMAP: Record<string, { label: string; url: string; attr: string }> = {
 const WARNA_PILIH = '#00a8ff'
 // lapisan satu petak + warna isinya (dipakai ulang saat sorotan pilihan berubah)
 type LapisPetak = L.GeoJSON & { _isi?: string }
+
+const SKALA_LABEL_BAWAAN = 25000
+const SKALA_LABEL: { nilai: number; teks: string }[] = [
+  { nilai: 50000, teks: '1 : 50.000' },
+  { nilai: 25000, teks: '1 : 25.000' },
+  { nilai: 10000, teks: '1 : 10.000' },
+  { nilai: 5000,  teks: '1 : 5.000' },
+  { nilai: 0,     teks: 'Selalu (berat)' },
+]
+// Batas label yang tampil bersamaan; di atas ini peta melambat walau skala sudah pas.
+const MAKS_LABEL = 400
 type Fitur = { f: Rec; k: string }
 const norm = (s: unknown) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '')
 
@@ -60,6 +71,12 @@ export default function MapPage() {
   const [basemap, setBasemap] = useState('topo')
   const [showPetak, setShowPetak]   = useState(true)
   const [showLabels, setShowLabels] = useState(true)
+  // Skala referensi label: label hanya tampil bila peta sudah di-zoom sampai penyebut skala ini (0 = selalu).
+  const [skalaLabel, setSkalaLabel] = useState<number>(() => {
+    const v = Number(localStorage.getItem('sipuhh_gis_skala_label') ?? SKALA_LABEL_BAWAAN)
+    return Number.isFinite(v) ? v : SKALA_LABEL_BAWAAN
+  })
+  useEffect(() => { localStorage.setItem('sipuhh_gis_skala_label', String(skalaLabel)) }, [skalaLabel])
   const [showChart, setShowChart]   = useState(false)
   const [showTabel, setShowTabel]   = useState(true)
   const [tinggiPeta, setTinggiPeta] = useState(() => Math.round(window.innerHeight * 0.42))
@@ -111,7 +128,8 @@ export default function MapPage() {
   useEffect(() => {
     if (mapRef.current) return
     if (!mapEl.current) return
-    const map = L.map(mapEl.current, { center: [-0.5, 116.9], zoom: 9 })
+    // preferCanvas: ribuan poligon digambar di satu kanvas, bukan elemen SVG per petak.
+    const map = L.map(mapEl.current, { center: [-0.5, 116.9], zoom: 9, preferCanvas: true })
     Object.entries(BASEMAP).forEach(([k, b]) => {
       baseRef.current[k] = L.tileLayer(b.url, { maxZoom: 19, attribution: b.attr })
     })
@@ -152,6 +170,28 @@ export default function MapPage() {
     ? { color: WARNA_PILIH, weight: 3.5, fillColor: warnaIsi, fillOpacity: 0.85 }
     : { color: '#334155', weight: 1, fillColor: warnaIsi, fillOpacity: 0.7 }, [])
 
+  /* ── Label petak: hanya yang lolos skala referensi, berada di viewport, dan ≤ MAKS_LABEL ── */
+  const perbaruLabel = useCallback(() => {
+    const map = mapRef.current
+    if (!map) return
+    let zoomCukup = showLabels
+    if (zoomCukup && skalaLabel > 0) {
+      // Penyebut skala Leaflet: meter per piksel × 3779,5 (piksel 0,2646 mm).
+      const lat = map.getCenter().lat
+      const mPerPx = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.getZoom())
+      zoomCukup = mPerPx * 3779.5 <= skalaLabel
+    }
+    const batas = map.getBounds()
+    let n = 0
+    lyrPetak.current.forEach(lyr => {
+      const tampil = zoomCukup && n < MAKS_LABEL && lyr.getBounds().intersects(batas)
+      if (tampil) {
+        n++
+        if (!lyr.isTooltipOpen()) lyr.openTooltip()
+      } else if (lyr.isTooltipOpen()) lyr.closeTooltip()
+    })
+  }, [showLabels, skalaLabel])
+
   /* ── Render choropleth ── */
   useEffect(() => {
     const map = mapRef.current
@@ -181,9 +221,8 @@ export default function MapPage() {
       const rec = mon[norm(f.properties?.[key])] || {}
       const nama = f.properties?.[key] ?? '-'
       const luas = geo.luas_key ? f.properties?.[geo.luas_key] : null
-      lyr.bindTooltip(String(nama), showLabels
-        ? { permanent: true, direction: 'center', className: 'petak-label' }
-        : { sticky: true })
+      // Label TIDAK permanen di sini; perbaruiLabel() yang membukanya sesuai skala & viewport.
+      lyr.bindTooltip(String(nama), { direction: 'center', className: 'petak-label', sticky: true })
       lyr.bindPopup(`
         <div style="font-family:sans-serif;min-width:190px">
           <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${nama}</div>
@@ -214,7 +253,16 @@ export default function MapPage() {
     group.addTo(map)
     layerRef.current = group
     try { map.fitBounds(group.getBounds(), { padding: [20, 20] }) } catch {}
-  }, [shown, mon, metric, showLabels, showPetak, geo, gayaFitur])
+    perbaruLabel()
+  }, [shown, mon, metric, showPetak, geo, gayaFitur, perbaruLabel])
+
+  useEffect(() => { perbaruLabel() }, [perbaruLabel])
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    map.on('moveend zoomend', perbaruLabel)
+    return () => { map.off('moveend zoomend', perbaruLabel) }
+  }, [perbaruLabel])
 
   /* ── Sorot petak terpilih tanpa membangun ulang lapisan ── */
   useEffect(() => {
@@ -315,6 +363,13 @@ export default function MapPage() {
         <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)', paddingLeft: 20 }}>
           <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} /> Label petak
         </label>
+        <div style={{ paddingLeft: 20, fontSize: 11, color: 'var(--c-text2)' }} className="flex items-center gap-1.5 mt-1">
+          Muncul pada skala
+          <select className="input" style={{ height: 24, fontSize: 11, padding: '0 4px' }} value={skalaLabel}
+            disabled={!showLabels} onChange={e => setSkalaLabel(Number(e.target.value))}>
+            {SKALA_LABEL.map(s => <option key={s.nilai} value={s.nilai}>{s.teks}</option>)}
+          </select>
+        </div>
         <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--c-text)', marginTop: 4 }}>Peta dasar</div>
         {Object.entries(BASEMAP).map(([k, b]) => (
           <label key={k} className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)', paddingLeft: 6 }}>
@@ -347,7 +402,7 @@ export default function MapPage() {
         <RingkasPanel label="Penjualan" nilai={`${fmtVol(total.jual)} m³`} tebal />
       </GrupPanel>
     </>,
-    [showPetak, showLabels, basemap, tahun, blok, q, blokList, metric, rows.length, sel.size, total])
+    [showPetak, showLabels, skalaLabel, basemap, tahun, blok, q, blokList, metric, rows.length, sel.size, total])
 
   useStatusHalaman(
     `${fmtInt(rows.length)} petak · ${fmtInt(sel.size)} terpilih · ${M.label}`,
