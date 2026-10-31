@@ -798,18 +798,18 @@ async fn delete_petugas(u: AuthUser, State(s): State<AppState>, Path(id): Path<i
 
 // ── RENCANA OPERASIONAL ────────────────────────────────────
 
-fn numf(v: Option<&Value>) -> Option<String> {
+pub(crate) fn numf(v: Option<&Value>) -> Option<String> {
     if kosong(v) { None } else { float_py(v).map(repr_float) }
 }
-fn numi(v: Option<&Value>) -> Option<String> {
+pub(crate) fn numi(v: Option<&Value>) -> Option<String> {
     if kosong(v) { None } else { float_py(v).filter(|f| f.is_finite()).map(|f| (f.trunc() as i64).to_string()) }
 }
-fn bln(v: Option<&Value>) -> Option<String> {
+pub(crate) fn bln(v: Option<&Value>) -> Option<String> {
     int_py(v).filter(|n| (1..=12).contains(n)).map(|n| n.to_string())
 }
 
 /// `_kode_kontraktor`: terima kode maupun nama kontraktor, kembalikan kodenya.
-async fn kode_kontraktor(c: &mut sqlx::PgConnection, v: Option<&Value>) -> Result<Option<String>, ApiError> {
+pub(crate) async fn kode_kontraktor(c: &mut sqlx::PgConnection, v: Option<&Value>) -> Result<Option<String>, ApiError> {
     let t = if benar(v) { str_py(v.unwrap()).trim().to_string() } else { String::new() };
     if t.is_empty() {
         return Ok(None);

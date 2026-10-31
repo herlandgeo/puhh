@@ -683,6 +683,143 @@ def bersih_stapel_unggah(c):
     c.cursor().execute("DELETE FROM t_stapel_meter WHERE jenis LIKE 'UJST%'")
 
 
+# ── unggah master: tarif PSDH/DR, TPn, rencana operasional ──────────────────────────────────────
+JUDUL_TF = ["Kode Jenis", "Nama Jenis", "Kelompok", "Sortimen", "Tahun Berlaku", "PSDH (Rp/m3)", "DR Nilai", "DR Mata Uang", "Kurs USD", "Keterangan"]
+UTF = "/api/master/tarif-psdh/upload"
+
+
+def _jenis_uji():
+    cur = T.db().cursor()
+    cur.execute("SELECT kode_jenis, nama_jenis FROM m_jenis_kayu ORDER BY kode_jenis LIMIT 3")
+    return cur.fetchall()
+
+
+def skenario_tarif_unggah():
+    (k1, n1), (k2, n2), (k3, n3) = _jenis_uji()
+
+    def x(baris, judul=JUDUL_TF, **k):
+        return buku(baris, judul=judul, nama="Tarif PSDH DR", **k)
+
+    return [
+        ("tanpa file", UTF, None, None, "superadmin"),
+        ("bukan xlsx", UTF, "x.xlsx", b"ini bukan excel", "superadmin"),
+        ("oleh viewer", UTF, "x.xlsx", x([[k1, n1, "RC", "KB", 2099, 100, 200, "IDR", None, None]]), "viewer"),
+        ("header tidak ada", UTF, "x.xlsx", buku([["a", "b"]], nama="Tarif PSDH DR"), "superadmin"),
+        ("sukses", UTF, "x.xlsx", x([
+            [k1, n1, "RC", "KB", 2099, 17920, 145000, "IDR", None, "uji a"],
+            [k1, n1, "RC", "kbs", "2099", 10000, 0, "usd", 16000, None],
+            [None, n2, "RC", "KBK", 2099.0, None, 5000, "XYZ", None, "pakai nama"],
+            [k3, n3, "RC", "KB", 2099, None, None, "IDR", None, "kosong dilewati"],
+            [None, None, None, None, None, None, None, None, None, None],
+            ["ZZZ-TIDAK-ADA", "x", "RC", "KB", 2099, 1, 1, "IDR", None, None],
+            [k2, n2, "RC", "SORT", 2099, 1, 1, "IDR", None, None],
+            [k2, n2, "RC", "KB", "bukan tahun", 1, 1, "IDR", None, None],
+            [k2, n2, "RC", "KB", None, 1, 1, "IDR", None, None],
+            [k2, n2, "RC", "KB", 2099, "abc", "1,5", "IDR", None, "angka rusak"],
+        ]), "superadmin"),
+        ("perbarui", UTF, "x.xlsx", x([[k1, n1, "RC", "KB", 2099, 99999, 88888, "USD", 15000, "ubah"]]), "superadmin"),
+        ("hanya judul", UTF, "x.xlsx", x([]), "superadmin"),
+    ]
+
+
+def isi_tarif_unggah(cur):
+    cur.execute("""SELECT kode_jenis, sortimen, tahun_berlaku, psdh_rp::text, dr_nilai::text, dr_mata_uang, kurs_usd::text, keterangan
+                   FROM m_tarif_psdh_dr WHERE tahun_berlaku = 2099 ORDER BY kode_jenis, sortimen""")
+    return [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_tarif_unggah(c):
+    c.cursor().execute("DELETE FROM m_tarif_psdh_dr WHERE tahun_berlaku = 2099")
+
+
+JUDUL_TPN = ["Kode TPn", "Nama TPn", "Blok RKT", "Petak", "Lokasi"]
+UTP = "/api/master/tpn/upload"
+
+
+def skenario_tpn_unggah():
+    def x(baris, judul=JUDUL_TPN, **k):
+        return buku(baris, judul=judul, nama="TPn", **k)
+
+    return [
+        ("tanpa file", UTP, None, None, "superadmin"),
+        ("bukan xlsx", UTP, "x.xlsx", b"ini bukan excel", "superadmin"),
+        ("oleh viewer", UTP, "x.xlsx", x([["UJTP-1", "Satu"]]), "viewer"),
+        ("header tidak ada", UTP, "x.xlsx", buku([["a", "b"]], nama="TPn"), "superadmin"),
+        ("sukses", UTP, "x.xlsx", x([
+            ["UJTP-1", "TPn Satu", "THPB-KUKAR-RKT 2026", "AAB42A", "Tepi jalan"],
+            ["UJTP-2", "TPn Dua", None, None, None],
+            ["TPN-001", "TPn Km 12", "THPB-KUKAR-RKT 2026", "AAB42A", "Tepi jalan koridor Km 12"],
+            ["UJTP-3", None, None, None, None],
+            [None, "Tanpa kode", None, None, None],
+            [None, None, None, None, None],
+            [" ujtp-4 ", " TPn Empat ", "BLOK", "P1", "Lokasi"],
+        ]), "superadmin"),
+        ("perbarui", UTP, "x.xlsx", x([["UJTP-1", "TPn Satu Baru", "BLOK-B", "P2", "Lokasi baru"], ["UJTP-5", "TPn Lima", None, None, None]]), "superadmin"),
+        ("kolom tambahan dan alias", UTP, "x.xlsx", x([
+            ["UJTP-6", "TPn Enam", "BLOK", "P3", "Lok", "117.1,0.5", "12,5", "0812"],
+            ["UJTP-7", "TPn Tujuh", None, None, None, None, "abc", None]],
+            ["kode", "nama", "blok", "petak", "lokasi", "koordinat", "kapasitas", "no hp"]), "superadmin"),
+        ("judul di baris ketiga", UTP, "x.xlsx", buku(
+            [["UJTP-8", "TPn Delapan"]], judul=JUDUL_TPN[:2], nama="TPn", sheet_lain_dulu=True), "superadmin"),
+    ]
+
+
+def isi_tpn_unggah(cur):
+    cur.execute("""SELECT kode_tpn, nama_tpn, kode_blok, petak, lokasi, koordinat, kapasitas_m3::text, no_hp_petugas
+                   FROM m_tpn WHERE kode_tpn ILIKE 'UJTP%' ORDER BY kode_tpn""")
+    return [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_tpn_unggah(c):
+    c.cursor().execute("DELETE FROM m_tpn WHERE kode_tpn ILIKE 'UJTP%'")
+
+
+JUDUL_RO = ["Tahun", "Kode Blok", "Petak", "Bulan Penebangan", "Bulan Pengukuran", "Bulan LHP", "Luas (Ha)", "Rencana Pohon",
+            "Rencana Volume m3", "Kontraktor", "Keterangan"]
+URO = "/api/master/rencana-operasional/upload"
+
+
+def skenario_renop_unggah():
+    cur = T.db().cursor()
+    cur.execute("SELECT kode_kontraktor, nama_kontraktor FROM m_kontraktor ORDER BY kode_kontraktor LIMIT 1")
+    kk, nk = cur.fetchone()
+
+    def x(baris, judul=JUDUL_RO, **k):
+        return buku(baris, judul=judul, nama="Rencana Operasional", **k)
+
+    return [
+        ("tanpa file", URO, None, None, "superadmin"),
+        ("bukan xlsx", URO, "x.xlsx", b"ini bukan excel", "superadmin"),
+        ("oleh viewer", URO, "x.xlsx", x([[2099, "UJRO-1", "P1"]]), "viewer"),
+        ("kolom wajib hilang", URO, "x.xlsx", x([[2099, "UJRO-1"]], ["Tahun", "Kode Blok"]), "superadmin"),
+        ("sukses", URO, "x.xlsx", x([
+            [2099, "UJRO-1", " p1 ", 1, 2, 3, 12.5, 180, 450.75, kk, "satu"],
+            ["2099", "UJRO-1", "P2", "13", 0, "x", "5,5", "7.9", None, nk, None],
+            [2099, "UJRO-2", "P3", None, None, None, None, None, None, "KTR-BARU-PANJANG-SEKALI-LEBIH-DARI-20", "tiga"],
+            [None, "UJRO-2", "P4", None, None, None, None, None, None, None, None],
+            [2099, None, "P5"],
+            [2026, "THPB-KUKAR-RKT 2026", "AAB42A", 1, 2, 2, 12.5, 180, 450.75, "KTR-001", "Blok prioritas"],
+        ]), "superadmin"),
+        ("perbarui", URO, "x.xlsx", x([[2099, "UJRO-1", "P1", 4, 5, 6, 1, 2, 3, None, "ubah"]]), "superadmin"),
+        ("kolom diacak", URO, "x.xlsx", x([["P9", 2099, "UJRO-3", 10]], ["Petak", "Tahun", "Kode Blok", "bulan_lhp"]), "superadmin"),
+        ("tahun salah dan petak panjang", URO, "x.xlsx", x([
+            ["abc", "UJRO-4", "P1"], [2099, "UJRO-4", "P" * 40]]), "superadmin"),
+        ("hanya judul", URO, "x.xlsx", x([]), "superadmin"),
+    ]
+
+
+def isi_renop_unggah(cur):
+    cur.execute("""SELECT tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran, bulan_lhp, luas_ha::text, pohon,
+                          volume_m3::text, kode_kontraktor, keterangan
+                   FROM m_rencana_operasional WHERE tahun = 2099
+                   ORDER BY tahun, kode_blok, petak""")
+    return [tuple(x) for x in cur.fetchall()]
+
+
+def bersih_renop_unggah(c):
+    c.cursor().execute("DELETE FROM m_rencana_operasional WHERE tahun = 2099")
+
+
 SUITE = {
     "penarikan": (skenario_penarikan, isi_penarikan, bersih_penarikan, "t_penarikan_kayu"),
     "tidak-diukur": (skenario_tdk, isi_tdk, bersih_tdk, "t_tidak_diukur"),
@@ -692,6 +829,9 @@ SUITE = {
     "lhp-unggah": (skenario_lhp_unggah, isi_lhp_unggah, bersih_lhp_unggah, 'ISI'),
     "bucking-unggah": (skenario_bucking_unggah, isi_bucking_unggah, bersih_bucking_unggah, 'ISI'),
     "stapel-unggah": (skenario_stapel_unggah, isi_stapel_unggah, bersih_stapel_unggah, 'ISI'),
+    "tarif-unggah": (skenario_tarif_unggah, isi_tarif_unggah, bersih_tarif_unggah, 'ISI'),
+    "tpn-unggah": (skenario_tpn_unggah, isi_tpn_unggah, bersih_tpn_unggah, 'ISI'),
+    "renop-unggah": (skenario_renop_unggah, isi_renop_unggah, bersih_renop_unggah, 'ISI'),
 }
 
 
