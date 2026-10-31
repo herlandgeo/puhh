@@ -95,7 +95,7 @@ def _add_letterhead(doc, form_no):
     p_left.alignment = WD_ALIGN_PARAGRAPH.LEFT
     if os.path.exists(_LOGO_PATH):
         run_img = p_left.add_run()
-        run_img.add_picture(_LOGO_PATH, width=Cm(2.04), height=Cm(2.04))
+        run_img.add_picture(_LOGO_PATH, width=Cm(2.14), height=Cm(2.14))
     run_nm = p_left.add_run('  PT. ITCI KARTIKA UTAMA')
     run_nm.bold      = True
     run_nm.font.size = Pt(12)
@@ -150,7 +150,7 @@ def _add_doc_header(doc, form_no):
     p_logo.paragraph_format.space_after  = Pt(0)
     if os.path.exists(_LOGO_PATH):
         run_img = p_logo.add_run()
-        run_img.add_picture(_LOGO_PATH, width=Cm(2.04), height=Cm(2.04))
+        run_img.add_picture(_LOGO_PATH, width=Cm(2.14), height=Cm(2.14))
 
     # ── Kolom nama perusahaan: rata kiri, vertikal tengah ──
     nm_cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
