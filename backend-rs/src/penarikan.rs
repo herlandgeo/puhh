@@ -38,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/rencana-petak", get(detail_rencana_petak))
         .route("/api/penarikan/klaim", get(klaim_daftar).post(klaim_buat))
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
+        .route("/api/penarikan/klaim/tracking", get(klaim_tracking))
         .route("/api/penarikan/klaim/export", get(klaim_export))
         .route("/api/penarikan/template", get(templat_penarikan))
         .route("/api/penarikan/upload", post(unggah_penarikan).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
@@ -1179,6 +1180,147 @@ async fn rekap_klaim(
         "petak": petak_unik.len(),
     });
     Ok(json!({ "periode": daftar_periode, "rows": rows, "total": total }))
+}
+
+// ── pelacakan klaim ────────────────────────────────────────
+
+/// `_filter_blok`: pencocokan blok tanpa peduli tanda baca.
+fn filter_blok(kolom: &str, kode: &str, p: &mut Param) -> Option<String> {
+    if kode.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "UPPER(REGEXP_REPLACE(COALESCE({kolom},''),'[^A-Za-z0-9]','','g')) = UPPER(REGEXP_REPLACE({},'[^A-Za-z0-9]','','g'))",
+        p.ikat_str(kode)
+    ))
+}
+
+/// `GET /klaim/tracking`: per periode (kumulatif + sisa), umur belum klaim, per kontraktor.
+async fn klaim_tracking(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let tahun = arg(&a, "tahun");
+    let blok = arg(&a, "kode_blok");
+
+    // total batang terukur dalam cakupan filter
+    let mut pu = Param::default();
+    let mut w_uk = vec!["1=1".to_string()];
+    if !tahun.is_empty() {
+        let n = int_py(Some(&Value::String(tahun.to_string()))).ok_or_else(galat_500)?;
+        w_uk.push(format!("EXTRACT(YEAR FROM p.tanggal_pengukuran) = {}::int", pu.ikat_str(&n.to_string())));
+    }
+    if let Some(k) = filter_blok("p.kode_blok", blok, &mut pu) {
+        w_uk.push(k);
+    }
+    let wuk = w_uk.join(" AND ");
+    let tot = db::daftar(
+        &s.pool,
+        pu.kueri(&format!(
+            "SELECT COUNT(*)::int AS batang, ROUND(COALESCE(SUM(p.volume_m3),0)::numeric,2)::float AS volume
+             FROM t_lhc_pengukuran p WHERE {wuk}"
+        )),
+    )
+    .await?;
+    let tot = tot.as_array().and_then(|a| a.first()).cloned().unwrap_or_else(|| json!({ "batang": 0, "volume": 0 }));
+    let tot_b = tot.get("batang").and_then(Value::as_i64).unwrap_or(0);
+    let tot_v = tot.get("volume").and_then(Value::as_f64).unwrap_or(0.0);
+
+    // klaim per periode
+    let mut pk = Param::default();
+    let mut w_k = vec!["k.periode_klaim IS NOT NULL".to_string()];
+    if !tahun.is_empty() {
+        w_k.push(format!("LEFT(k.periode_klaim,4) = {}", pk.ikat_str(tahun)));
+    }
+    if let Some(k) = filter_blok("k.kode_blok", blok, &mut pk) {
+        w_k.push(k);
+    }
+    let wk = w_k.join(" AND ");
+    let periode = db::daftar(
+        &s.pool,
+        pk.kueri(&format!(
+            "SELECT k.periode_klaim AS periode, COUNT(*)::int AS batang,
+                    ROUND(COALESCE(SUM(k.volume_m3),0)::numeric,2)::float AS volume,
+                    COUNT(DISTINCT k.petak)::int AS petak,
+                    STRING_AGG(DISTINCT NULLIF(TRIM(k.no_tagihan),''), ', ') AS no_tagihan,
+                    MIN(k.tanggal_klaim) AS tgl_awal, MAX(k.tanggal_klaim) AS tgl_akhir
+             FROM t_klaim_penarikan k WHERE {wk} GROUP BY 1 ORDER BY 1"
+        )),
+    )
+    .await?;
+    let mut periode: Vec<Value> = periode.as_array().cloned().unwrap_or_default();
+    let (mut kum_b, mut kum_v) = (0i64, 0.0f64);
+    for r in periode.iter_mut() {
+        kum_b += r.get("batang").and_then(Value::as_i64).unwrap_or(0);
+        kum_v += r.get("volume").and_then(Value::as_f64).unwrap_or(0.0);
+        if let Some(o) = r.as_object_mut() {
+            o.insert("kumulatif_batang".into(), json!(kum_b));
+            o.insert("kumulatif_volume".into(), json!(bulat2(kum_v)));
+            o.insert("sisa_batang".into(), json!(tot_b - kum_b));
+            o.insert("sisa_volume".into(), json!(bulat2(tot_v - kum_v)));
+        }
+    }
+
+    // umur kayu yang belum diklaim
+    let umur = db::daftar(
+        &s.pool,
+        pu.kueri(&format!(
+            "SELECT CASE
+                      WHEN p.tanggal_pengukuran IS NULL THEN 'Tanpa tanggal'
+                      WHEN NOW()::date - p.tanggal_pengukuran <= 30 THEN '0-30 hari'
+                      WHEN NOW()::date - p.tanggal_pengukuran <= 60 THEN '31-60 hari'
+                      WHEN NOW()::date - p.tanggal_pengukuran <= 90 THEN '61-90 hari'
+                      ELSE 'Lebih dari 90 hari'
+                    END AS kelompok,
+                    COUNT(*)::int AS batang,
+                    ROUND(COALESCE(SUM(p.volume_m3),0)::numeric,2)::float AS volume,
+                    MIN(p.tanggal_pengukuran) AS tertua
+             FROM t_lhc_pengukuran p
+             WHERE {wuk}
+               AND NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu)
+             GROUP BY 1"
+        )),
+    )
+    .await?;
+    let mut umur: Vec<Value> = umur.as_array().cloned().unwrap_or_default();
+    let urut = |v: &Value| match v.get("kelompok").and_then(Value::as_str).unwrap_or("") {
+        "0-30 hari" => 1,
+        "31-60 hari" => 2,
+        "61-90 hari" => 3,
+        "Lebih dari 90 hari" => 4,
+        "Tanpa tanggal" => 5,
+        _ => 9,
+    };
+    umur.sort_by_key(urut);
+
+    // per kontraktor
+    let kontraktor = db::daftar(
+        &s.pool,
+        pk.kueri(&format!(
+            "SELECT COALESCE(NULLIF(TRIM(k.kontraktor),''),'(tanpa kontraktor)') AS kontraktor,
+                    COUNT(*)::int AS batang,
+                    ROUND(COALESCE(SUM(k.volume_m3),0)::numeric,2)::float AS volume,
+                    COUNT(DISTINCT k.periode_klaim)::int AS periode
+             FROM t_klaim_penarikan k WHERE {wk} GROUP BY 1 ORDER BY 2 DESC"
+        )),
+    )
+    .await?;
+
+    let sudah_b: i64 = periode.iter().map(|r| r.get("batang").and_then(Value::as_i64).unwrap_or(0)).sum();
+    let sudah_v = bulat2(periode.iter().map(|r| r.get("volume").and_then(Value::as_f64).unwrap_or(0.0)).sum());
+    berhasil(
+        StatusCode::OK,
+        json!({
+            "periode": periode,
+            "umur": umur,
+            "kontraktor": kontraktor,
+            "total": {
+                "ukur_batang": tot_b,
+                "ukur_volume": tot_v,
+                "klaim_batang": sudah_b,
+                "klaim_volume": sudah_v,
+                "belum_batang": tot_b - sudah_b,
+                "belum_volume": bulat2(tot_v - sudah_v),
+            },
+        }),
+    )
 }
 
 async fn rekap_pengukuran(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
