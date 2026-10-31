@@ -6,10 +6,12 @@
 //! sebagai teks Python `str()`), galat audit ditelan dan tidak menggagalkan hapus.
 
 use crate::aktivitas::ip_klien;
+use crate::galat::ramah_sqlx;
 use crate::auth::AppState;
 use crate::db::{self, Param};
 use crate::guard::{ApiError, AuthUser};
 use crate::py::{arg, arg_int, benar, galat_500, str_py, strip_atau_kosong, Badan};
+use chrono::{Datelike, Duration, NaiveDate};
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, StatusCode},
@@ -25,6 +27,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/pengukuran", get(daftar))
         .route("/api/pengukuran/options", get(opsi))
         .route("/api/pengukuran/rekap", get(rekap))
+        .route("/api/pengukuran/buku-ukur", get(bu_daftar).post(bu_buat))
+        .route("/api/pengukuran/buku-ukur/batch", post(bu_batch))
+        .route("/api/pengukuran/buku-ukur/rekap", get(bu_rekap))
+        .route("/api/pengukuran/buku-ukur/lookup", post(bu_lookup))
+        .route("/api/pengukuran/buku-ukur/{id}", put(bu_ubah).delete(bu_hapus))
         .route("/api/pengukuran/set-tpn", put(set_tpn))
         .route("/api/pengukuran/cari-bulk", post(cari_bulk))
         .route("/api/pengukuran/hapus-bulk", delete(hapus_bulk))
@@ -421,4 +428,337 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
             "per_kontraktor": per_kontraktor,
         }),
     )
+}
+
+// ── buku ukur (t_buku_ukur) ────────────────────────────────
+
+/// `parse_tgl`: None/kosong → None; angka = serial Excel (bool ikut sebagai 0/1, seperti Python);
+/// teks dicoba beberapa format berurutan. Hasil `YYYY-MM-DD` atau None.
+fn parse_tgl(v: &Value) -> Option<String> {
+    const EPOCH: (i32, u32, u32) = (1899, 12, 30);
+    let serial = |hari: f64| -> Option<String> {
+        if !hari.is_finite() || hari.abs() > 4_000_000.0 {
+            return None;
+        }
+        let d = NaiveDate::from_ymd_opt(EPOCH.0, EPOCH.1, EPOCH.2)?.checked_add_signed(Duration::days(hari.trunc() as i64))?;
+        (1..=9999).contains(&d.year()).then(|| d.format("%Y-%m-%d").to_string())
+    };
+    match v {
+        Value::Null => None,
+        Value::String(t) if t.is_empty() => None,
+        Value::Bool(b) => serial(if *b { 1.0 } else { 0.0 }),
+        Value::Number(n) => serial(n.as_f64()?),
+        _ => {
+            let t = str_py(v).trim().to_string();
+            if t.is_empty() || ["none", "nat", "-", "nan"].contains(&t.to_lowercase().as_str()) {
+                return None;
+            }
+            const FORMAT: [&str; 8] = ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d.%m.%Y", "%m/%d/%Y", "%d %b %Y", "%d %B %Y"];
+            FORMAT
+                .iter()
+                .find_map(|f| NaiveDate::parse_from_str(&t, f).ok())
+                .map(|d| d.format("%Y-%m-%d").to_string())
+        }
+    }
+}
+
+/// Kolom teks opsional: `(v or "").strip() or None`.
+fn teks_opsi_bu(v: Option<&Value>) -> Result<Option<String>, ApiError> {
+    let s = strip_atau_kosong(v)?;
+    Ok(if s.is_empty() { None } else { Some(s) })
+}
+
+/// `re.sub(r'\.\d+$', '', s)`: buang akhiran potongan `.NN`.
+fn buang_akhiran_potongan(s: &str) -> String {
+    if let Some(i) = s.rfind('.') {
+        let sisa = &s[i + 1..];
+        if !sisa.is_empty() && sisa.chars().all(|c| c.is_ascii_digit()) {
+            return s[..i].to_string();
+        }
+    }
+    s.to_string()
+}
+
+/// Status buku ukur dari LHP pengukuran: `sudah_lhp` bila status_lhp = SUDAH_LHP.
+async fn status_bu(c: &mut sqlx::PgConnection, id_batang: &str) -> Result<&'static str, ApiError> {
+    let r = db::satu(c, sqlx::query("SELECT status_lhp FROM t_lhc_pengukuran WHERE id_kayu=$1").bind(id_batang)).await?;
+    let sudah = r.as_ref().and_then(|m| m.get("status_lhp")).and_then(Value::as_str) == Some("SUDAH_LHP");
+    Ok(if sudah { "sudah_lhp" } else { "belum_lhp" })
+}
+
+async fn bu_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let page = arg_int(&a, "page", 1)?.max(1);
+    let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 2000);
+    let q = arg(&a, "q").trim();
+    let status = arg(&a, "status");
+    let tgl_dari = arg(&a, "tgl_dari").trim();
+    let tgl_sampai = arg(&a, "tgl_sampai").trim();
+
+    let mut p = Param::default();
+    let mut w: Vec<String> = Vec::new();
+    if !q.is_empty() {
+        let n = p.ikat(Some(format!("%{q}%")));
+        w.push(format!("(b.id_batang ILIKE {n} OR b.no_buku_ukur ILIKE {n})"));
+    }
+    if status == "sudah_lhp" {
+        w.push("COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP'".to_string());
+    } else if !status.is_empty() {
+        w.push("COALESCE(p.status_lhp, 'BELUM_LHP') != 'SUDAH_LHP'".to_string());
+    }
+    if !tgl_dari.is_empty() {
+        w.push(format!("b.tanggal>={}::date", p.ikat_str(tgl_dari)));
+    }
+    if !tgl_sampai.is_empty() {
+        w.push(format!("b.tanggal<={}::date", p.ikat_str(tgl_sampai)));
+    }
+    let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    // DISTINCT ON: satu baris per ID batang (entri terbaru), duplikat input diabaikan
+    let base = "FROM t_buku_ukur b LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = LOWER(b.id_batang)";
+
+    let sql_n = format!("SELECT COUNT(DISTINCT LOWER(b.id_batang)) AS n {base} {wstr}");
+    let mut p2 = Param(p.0.clone());
+    let lim = p2.ikat(Some(per_page.to_string()));
+    let off = p2.ikat(Some(((page - 1) * per_page).to_string()));
+    let sql_rows = format!(
+        "SELECT * FROM (
+            SELECT DISTINCT ON (LOWER(b.id_batang))
+                   b.id, b.id_batang, b.no_buku_ukur, b.tanggal, b.keterangan, b.created_at,
+                   CASE WHEN COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP'
+                        THEN 'sudah_lhp' ELSE 'belum_lhp' END AS status
+            {base} {wstr}
+            ORDER BY LOWER(b.id_batang), b.id DESC
+         ) x
+         ORDER BY x.created_at DESC LIMIT {lim}::bigint OFFSET {off}::bigint"
+    );
+    let (total_rows, rows) = tokio::try_join!(
+        db::semua(&s.pool, p.kueri(&sql_n)),
+        db::daftar(&s.pool, p2.kueri(&sql_rows))
+    )?;
+    let total = total_rows.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
+    let total_pages = if total > 0 { (total + per_page - 1) / per_page } else { 1 };
+    berhasil(
+        StatusCode::OK,
+        json!({ "data": rows, "total": total, "page": page, "per_page": per_page, "total_pages": total_pages }),
+    )
+}
+
+async fn bu_rekap(_u: AuthUser, State(s): State<AppState>) -> Hasil {
+    let (r, d, lhp) = tokio::try_join!(
+        db::semua(
+            &s.pool,
+            sqlx::query(
+                "WITH bu AS (SELECT DISTINCT LOWER(id_batang) AS idb FROM t_buku_ukur)
+                 SELECT COUNT(*) AS total,
+                        COUNT(*) FILTER (WHERE COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP') AS sudah_lhp,
+                        COUNT(*) FILTER (WHERE COALESCE(p.status_lhp, 'BELUM_LHP') != 'SUDAH_LHP') AS belum_lhp
+                 FROM bu LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = bu.idb",
+            ),
+        ),
+        db::semua(
+            &s.pool,
+            sqlx::query("SELECT COUNT(*) AS baris, COUNT(DISTINCT LOWER(id_batang)) AS unik FROM t_buku_ukur"),
+        ),
+        db::semua(
+            &s.pool,
+            sqlx::query("SELECT COUNT(*) AS n FROM t_lhp_batang WHERE status_baris <> 'VOID'"),
+        ),
+    )?;
+    let r = r.first().cloned().unwrap_or_default();
+    let d = d.first().cloned().unwrap_or_default();
+    let angka = |m: &Map<String, Value>, k: &str| m.get(k).and_then(Value::as_i64).unwrap_or(0);
+    let baris = angka(&d, "baris");
+    let unik = angka(&d, "unik");
+    let total_lhp = lhp.first().map(|m| angka(m, "n")).unwrap_or(0);
+    berhasil(
+        StatusCode::OK,
+        json!({
+            "total": angka(&r, "total"),
+            "sudah_lhp": angka(&r, "sudah_lhp"),
+            "belum_lhp": angka(&r, "belum_lhp"),
+            "baris_tersimpan": baris,
+            "batang_unik": unik,
+            "duplikat": baris - unik,
+            "total_lhp": total_lhp,
+        }),
+    )
+}
+
+async fn bu_lookup(_u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    let ids = teks_bersih(&daftar_item(d.get("ids"))?);
+    let mut hasil = Vec::new();
+    for raw in &ids {
+        let base = buang_akhiran_potongan(raw);
+        let baris = db::semua(
+            &s.pool,
+            sqlx::query(
+                "SELECT id_kayu, id_barcode, jenis, kelompok_jenis, kode_blok, petak,
+                        ROUND(volume_m3::numeric, 2) AS volume_m3,
+                        ROUND(diameter_rata_cm::numeric,2) AS diameter_rata_cm,
+                        panjang_m, status_lhp, tanggal_pengukuran, kontraktor
+                 FROM t_lhc_pengukuran
+                 WHERE id_kayu = $1 OR id_kayu = $2 OR id_barcode = $3 OR id_barcode = $4
+                 LIMIT 1",
+            )
+            .bind(raw)
+            .bind(&base)
+            .bind(raw)
+            .bind(&base),
+        )
+        .await?;
+        let data = baris.first().cloned().map(Value::Object).unwrap_or(Value::Null);
+        hasil.push(json!({ "id_cari": raw, "ditemukan": !data.is_null(), "data": data }));
+    }
+    berhasil(StatusCode::OK, Value::Array(hasil))
+}
+
+async fn bu_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let id_batang = strip_atau_kosong(d.get("id_batang"))?;
+    let no = strip_atau_kosong(d.get("no_buku_ukur"))?;
+    let tgl_raw = d.get("tanggal").filter(|v| benar(Some(*v))).cloned();
+    let keterangan = teks_opsi_bu(d.get("keterangan"))?;
+    if id_batang.is_empty() || no.is_empty() {
+        return salah("ID Batang dan No Buku Ukur wajib diisi");
+    }
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let ada = db::satu(&mut c, sqlx::query("SELECT 1 FROM t_buku_ukur WHERE LOWER(id_batang)=LOWER($1)").bind(&id_batang)).await?;
+    if ada.is_some() {
+        return berhasil(StatusCode::CONFLICT, json!({ "error": format!("ID Batang {id_batang} sudah ada di Buku Ukur") }));
+    }
+    let tanggal = match &tgl_raw {
+        Some(v) => match parse_tgl(v) {
+            Some(t) => Some(t),
+            None => return salah("Format tanggal salah, gunakan YYYY-MM-DD"),
+        },
+        None => None,
+    };
+    let status = status_bu(&mut c, &id_batang).await?;
+    let insert = sqlx::query(
+        "INSERT INTO t_buku_ukur (id_batang, no_buku_ukur, tanggal, status, keterangan)
+         VALUES ($1, $2, $3::date, $4, $5) RETURNING *",
+    )
+    .bind(&id_batang)
+    .bind(&no)
+    .bind(&tanggal)
+    .bind(status)
+    .bind(&keterangan)
+    .fetch_one(&mut *c)
+    .await;
+    match insert {
+        Ok(row) => berhasil(StatusCode::CREATED, json!({ "ok": true, "data": db::baris_ke_json(&row) })),
+        Err(e) => berhasil(StatusCode::BAD_REQUEST, json!({ "error": ramah_sqlx(&e) })),
+    }
+}
+
+async fn bu_batch(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let ids = teks_bersih(&daftar_item(d.get("ids"))?);
+    let no = strip_atau_kosong(d.get("no_buku_ukur"))?;
+    let tgl_raw = d.get("tanggal").filter(|v| benar(Some(*v))).cloned();
+    let keterangan = teks_opsi_bu(d.get("keterangan"))?;
+    if ids.is_empty() {
+        return salah("Minimal 1 ID Batang diperlukan");
+    }
+    if no.is_empty() {
+        return salah("No. Buku Ukur wajib diisi");
+    }
+    if ids.len() > 2000 {
+        return salah("Maksimal 2000 ID per batch");
+    }
+    let tanggal = match &tgl_raw {
+        Some(v) => match parse_tgl(v) {
+            Some(t) => Some(t),
+            None => return salah("Format tanggal salah, gunakan YYYY-MM-DD"),
+        },
+        None => None,
+    };
+
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let (mut inserted, mut skipped) = (0usize, 0usize);
+    let mut errors: Vec<Value> = Vec::new();
+    for id in &ids {
+        // 1 batang cukup 1 entri buku ukur; ID yang sudah ada dilewati (bukan galat)
+        let ada = db::satu(&mut c, sqlx::query("SELECT 1 FROM t_buku_ukur WHERE LOWER(id_batang)=LOWER($1)").bind(id)).await?;
+        if ada.is_some() {
+            skipped += 1;
+            continue;
+        }
+        let status = status_bu(&mut c, id).await?;
+        let hasil = sqlx::query(
+            "INSERT INTO t_buku_ukur (id_batang, no_buku_ukur, tanggal, status, keterangan)
+             VALUES ($1, $2, $3::date, $4, $5) RETURNING id",
+        )
+        .bind(id)
+        .bind(&no)
+        .bind(&tanggal)
+        .bind(status)
+        .bind(&keterangan)
+        .fetch_one(&mut *c)
+        .await;
+        match hasil {
+            Ok(_) => inserted += 1,
+            Err(e) => {
+                let msg = e.to_string().to_lowercase();
+                if msg.contains("unique") || msg.contains("duplicate") {
+                    skipped += 1;
+                } else {
+                    errors.push(json!({ "id_batang": id, "error": ramah_sqlx(&e) }));
+                }
+            }
+        }
+    }
+    let status = if inserted > 0 { StatusCode::CREATED } else { StatusCode::OK };
+    let detail: Vec<Value> = errors.iter().take(10).cloned().collect();
+    berhasil(
+        status,
+        json!({
+            "ok": errors.is_empty(),
+            "inserted": inserted, "skipped": skipped, "errors": errors.len(),
+            "error_detail": detail,
+        }),
+    )
+}
+
+async fn bu_ubah(u: AuthUser, State(s): State<AppState>, Path(rid): Path<i32>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let ada = db::satu(&mut c, sqlx::query("SELECT id FROM t_buku_ukur WHERE id=$1").bind(rid)).await?;
+    if ada.is_none() {
+        return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Data tidak ditemukan" }));
+    }
+    let id_batang = strip_atau_kosong(d.get("id_batang"))?;
+    let no = strip_atau_kosong(d.get("no_buku_ukur"))?;
+    let tgl_raw = d.get("tanggal").filter(|v| benar(Some(*v))).cloned();
+    let keterangan = teks_opsi_bu(d.get("keterangan"))?;
+    if id_batang.is_empty() || no.is_empty() {
+        return salah("ID Batang dan No Buku Ukur wajib diisi");
+    }
+    // pada ubah, tanggal yang tak terbaca menjadi NULL (tanpa galat), seperti Flask
+    let tanggal = tgl_raw.as_ref().and_then(parse_tgl);
+    let status = status_bu(&mut c, &id_batang).await?;
+    db::jalankan(
+        &mut c,
+        sqlx::query(
+            "UPDATE t_buku_ukur SET id_batang=$1, no_buku_ukur=$2, tanggal=$3::date, status=$4, keterangan=$5 WHERE id=$6",
+        )
+        .bind(&id_batang)
+        .bind(&no)
+        .bind(&tanggal)
+        .bind(status)
+        .bind(&keterangan)
+        .bind(rid),
+    )
+    .await?;
+    berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+async fn bu_hapus(u: AuthUser, State(s): State<AppState>, Path(rid): Path<i32>) -> Hasil {
+    u.butuh_role("operator")?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let ada = db::satu(&mut c, sqlx::query("SELECT id FROM t_buku_ukur WHERE id=$1").bind(rid)).await?;
+    if ada.is_none() {
+        return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Data tidak ditemukan" }));
+    }
+    db::jalankan(&mut c, sqlx::query("DELETE FROM t_buku_ukur WHERE id=$1").bind(rid)).await?;
+    berhasil(StatusCode::OK, json!({ "ok": true }))
 }

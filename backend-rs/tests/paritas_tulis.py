@@ -627,6 +627,47 @@ def skenario_pengukuran(x):
     ]
 
 
+def skenario_bukuukur(x):
+    """Buku ukur: daftar, rekap, lookup, buat (validasi & tanggal), batch, ubah, hapus."""
+    cur = db().cursor()
+    for nama, status in (("a", "SUDAH_LHP"), ("b", "BELUM_LHP"), ("c", "BELUM_LHP"), ("d", "BELUM_LHP"), ("e", "BELUM_LHP")):
+        kode = f"UJBU{x}{nama}"
+        cur.execute("""INSERT INTO t_lhc_pengukuran(id_kayu, id_barcode, kode_blok, petak, jenis, kelompok_jenis, no_pohon,
+                                                    panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, status_lhp)
+                       VALUES (%s, %s, 'UJI-BU', 'P9', 'Meranti Merah', 'Meranti', 1, 4, 30, 32, 31, 1.25, %s)""",
+                    (kode, "BC" + kode, status))
+    a, b, c, d, e = [f"UJBU{x}{n}" for n in "abcde"]
+    return [
+        ("bu daftar", "GET", f"/api/pengukuran/buku-ukur?q=UJBU{x}", None, VIEWER),
+        ("bu daftar status", "GET", f"/api/pengukuran/buku-ukur?q=UJBU{x}&status=sudah_lhp&tgl_dari=2026-01-01&tgl_sampai=2026-12-31", None, VIEWER),
+        ("bu daftar belum", "GET", f"/api/pengukuran/buku-ukur?q=UJBU{x}&status=belum&per_page=2000", None, VIEWER),
+        ("bu daftar page salah", "GET", "/api/pengukuran/buku-ukur?page=x", None, VIEWER),
+        ("bu lookup", "POST", "/api/pengukuran/buku-ukur/lookup", {"ids": [a, f"{b}.01", "TIDAK-ADA-BU"]}, VIEWER),
+        ("bu lookup kosong", "POST", "/api/pengukuran/buku-ukur/lookup", {"ids": []}, VIEWER),
+        ("bu lookup angka", "POST", "/api/pengukuran/buku-ukur/lookup", {"ids": 5}, VIEWER),
+        ("bu buat tanpa id", "POST", "/api/pengukuran/buku-ukur", {"no_buku_ukur": "BU/1"}, OPERATOR),
+        ("bu buat oleh viewer", "POST", "/api/pengukuran/buku-ukur", {"id_batang": b, "no_buku_ukur": "BU/1"}, VIEWER),
+        ("bu buat", "POST", "/api/pengukuran/buku-ukur",
+         {"id_batang": f" {a} ", "no_buku_ukur": "BU/UJI/1", "tanggal": "05/03/2026", "keterangan": " "}, OPERATOR),
+        ("bu buat duplikat", "POST", "/api/pengukuran/buku-ukur", {"id_batang": a.lower(), "no_buku_ukur": "X"}, OPERATOR),
+        ("bu buat tanggal salah", "POST", "/api/pengukuran/buku-ukur", {"id_batang": b, "no_buku_ukur": "BU/2", "tanggal": "tanggal ngawur"}, OPERATOR),
+        ("bu buat tanggal serial", "POST", "/api/pengukuran/buku-ukur", {"id_batang": c, "no_buku_ukur": "BU/3", "tanggal": 46000}, OPERATOR),
+        ("bu batch kosong", "POST", "/api/pengukuran/buku-ukur/batch", {"ids": [], "no_buku_ukur": "BU/B"}, OPERATOR),
+        ("bu batch tanpa no", "POST", "/api/pengukuran/buku-ukur/batch", {"ids": [d]}, OPERATOR),
+        ("bu batch tanggal salah", "POST", "/api/pengukuran/buku-ukur/batch", {"ids": [d], "no_buku_ukur": "B", "tanggal": "x"}, OPERATOR),
+        ("bu batch banyak", "POST", "/api/pengukuran/buku-ukur/batch", {"ids": ["x"] * 2001, "no_buku_ukur": "B"}, OPERATOR),
+        ("bu batch", "POST", "/api/pengukuran/buku-ukur/batch",
+         {"ids": [d, a, e, f"UJBU{x}z", "  "], "no_buku_ukur": "BATCH/UJI", "tanggal": "2026-03-10", "keterangan": "uji"}, OPERATOR),
+        ("bu ubah", "PUT", "/api/pengukuran/buku-ukur/{id_bu}", {"id_batang": f"UJBU{x}z", "no_buku_ukur": "BU/UBAH", "tanggal": "tanggal ngawur"}, OPERATOR),
+        ("bu ubah kosong", "PUT", "/api/pengukuran/buku-ukur/{id_bu}", {"id_batang": "", "no_buku_ukur": "x"}, OPERATOR),
+        ("bu ubah tak ada", "PUT", "/api/pengukuran/buku-ukur/999999999", {"id_batang": b, "no_buku_ukur": "x"}, OPERATOR),
+        ("bu ubah oleh viewer", "PUT", "/api/pengukuran/buku-ukur/{id_bu}", {"id_batang": b, "no_buku_ukur": "x"}, VIEWER),
+        ("bu hapus oleh viewer", "DELETE", "/api/pengukuran/buku-ukur/{id_bu}", None, VIEWER),
+        ("bu hapus", "DELETE", "/api/pengukuran/buku-ukur/{id_bu}", None, OPERATOR),
+        ("bu hapus lagi", "DELETE", "/api/pengukuran/buku-ukur/{id_bu}", None, OPERATOR),
+    ]
+
+
 TANGKAP = {
     "tarif baru": ("id_tarif", lambda d: d.get("id")),
     "luas petak": ("id_luas", lambda d: d.get("id")),
@@ -639,6 +680,7 @@ TANGKAP = {
     "user baru": ("id_user", lambda d: (d.get("user") or {}).get("id")),
     "penarikan baru": ("id_pn", lambda d: (d.get("data") or {}).get("id")),
     "tdk buat": ("id_tdk", lambda d: d.get("id")),
+    "bu buat": ("id_bu", lambda d: (d.get("data") or {}).get("id")),
     "stapel baru": ("id_sm", lambda d: d.get("id")),
     "lhp stapel baru": ("id_lhps", lambda d: d.get("id")),
     "jual stapel baru": ("id_jual", lambda d: d.get("id")),
@@ -657,7 +699,7 @@ def token(akun, ids=None):
 
 def jalankan(base, x):
     ids, hasil = {}, []
-    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x):
+    for nama, metode, jalur, badan, akun in skenario(x) + skenario_customer(x) + skenario_user(x) + skenario_lhc(x) + skenario_stapel(x) + skenario_bucking(x) + skenario_lhp(x) + skenario_gen(x) + skenario_penarikan(x) + skenario_klaim(x) + skenario_tdk(x) + skenario_pengukuran(x) + skenario_bukuukur(x):
         jalur = jalur.format(**ids) if "{" in jalur else jalur
         status, data = minta_json(base, jalur, metode, token(akun, ids), badan)
         if nama in TANGKAP and isinstance(data, dict):
@@ -737,7 +779,7 @@ def normal(v, x, ids):
         t = t.replace(f"uji_user_{x.lower()}", "uji_user_x").replace(f"UJI_USER_{x}", "UJI_USER_X")
         t = t.replace(f"Uji User {x}", "Uji User X")
         t = t.replace(f"UJI-LHC-{x}", "UJI-LHC-X").replace(f"BC-UJI-{x}-", "BC-UJI-X-")
-        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"UJPG{x}", "UJPGX").replace(f"UJI-PG-{x}", "UJI-PG-X").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
+        t = t.replace(f"UJG{x}", "UJGX").replace(f"UJBK{x}", "UJBKX").replace(f"UJPN{x}", "UJPNX").replace(f"UJKL{x}", "UJKLX").replace(f"UJTD{x}", "UJTDX").replace(f"UJPG{x}", "UJPGX").replace(f"UJI-PG-{x}", "UJI-PG-X").replace(f"UJBU{x}", "UJBUX").replace(f"ujbu{x.lower()}", "ujbux").replace(f"ujkl{x.lower()}", "ujklx").replace(f"UJLH{x}", "UJLHX").replace(f"ujlh{x.lower()}", "ujlhx")
         t = t.replace(f"UJI-STP-{x}", "UJI-STP-X").replace(f"UJI-LHP-{x}", "UJI-LHP-X").replace(f"UJI-SK-{x}", "UJI-SK-X")
         t = re.sub(r"\bSM\d{6}\b", "SM<id>", t)       # id_stapel / id_barcode memuat id baris
         for awal in ("Uji Jenis ", "Uji Petugas ", "Uji Kontraktor ", "uji kontraktor ", "UJI KONTRAKTOR "):
@@ -797,6 +839,8 @@ def bersihkan(c):
         "DELETE FROM t_penarikan_kayu WHERE id_petak LIKE 'UJPN%'",
         "DELETE FROM t_tidak_diukur WHERE id_petak LIKE 'UJTD%'",
         "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJPG%'",
+        "DELETE FROM t_buku_ukur WHERE id_batang ILIKE 'UJBU%'",
+        "DELETE FROM t_lhc_pengukuran WHERE id_kayu LIKE 'UJBU%'",
         "DELETE FROM t_klaim_penarikan WHERE id_kayu LIKE 'UJKL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJKL%'",
         "DELETE FROM t_lhp_batang WHERE id_kayu LIKE 'UJG%'",
