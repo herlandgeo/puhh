@@ -11,6 +11,7 @@ pub mod db;
 pub mod diameter;
 pub mod galat;
 pub mod guard;
+pub mod industri;
 pub mod izin;
 pub mod jwt;
 pub mod lhc;
