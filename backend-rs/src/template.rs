@@ -1,10 +1,11 @@
 //! `/api/template/*` — padanan `routes/template.py`: daftar & unduh berkas templat, konfigurasi
 //! laporan, konfigurasi SMTP, style/konten per dokumen, alias variabel, metadata & pratinjau variabel.
 //!
-//! Tetap di Flask (butuh pustaka Python untuk mengubah isi berkas): `files/<k>/generate`
-//! (template_generator), `files/<k>/upload` + `convert-markers` (python-docx), `upload-html`
-//! (htmldocx), `read-html` (mammoth), `email-config/test` (smtplib). Rute itu tidak didaftarkan
-//! di sini, jadi jatuh ke proxy cadangan. Berkas yang ditulis Flask dibaca dari folder yang sama.
+//! `files/<k>/upload` + `convert-markers` (marker [NAMA] → Jinja): `template_marker.rs`.
+//! Tetap di Flask (pembungkus pustaka dokumen Python): `files/<k>/generate` (template_generator,
+//! python-docx/openpyxl), `upload-html` (htmldocx), `read-html` (mammoth). Rute itu tidak
+//! didaftarkan di sini, jadi jatuh ke proxy cadangan. Berkas yang ditulis Flask dibaca dari folder
+//! yang sama.
 
 use crate::auth::AppState;
 use crate::bap::{data_bap, konteks_bertipe};
@@ -45,12 +46,12 @@ fn galat(st: StatusCode, msg: &str) -> Hasil {
 
 // ── Berkas templat ────────────────────────────────────────────────────────
 
-struct Berkas {
-    key: &'static str,
+pub(crate) struct Berkas {
+    pub(crate) key: &'static str,
     label: &'static str,
-    tipe: &'static str,
+    pub(crate) tipe: &'static str,
     jenis: &'static str,
-    mode: &'static str,
+    pub(crate) mode: &'static str,
     keterangan: &'static str,
     form_no: Option<&'static str>,
     generator: Option<&'static str>,
@@ -104,7 +105,7 @@ const BERKAS: [Berkas; 14] = [
 ];
 
 /// `_safe_key`: `__` pertama → `/`, atau cocok dengan akhiran nama berkas.
-fn cari_berkas(nama: &str) -> Option<&'static Berkas> {
+pub(crate) fn cari_berkas(nama: &str) -> Option<&'static Berkas> {
     let bersih = nama.replacen("__", "/", 1);
     BERKAS
         .iter()
@@ -112,16 +113,16 @@ fn cari_berkas(nama: &str) -> Option<&'static Berkas> {
         .or_else(|| BERKAS.iter().find(|b| b.key.ends_with(&format!("/{nama}")) || b.key == nama))
 }
 
-fn jalur(b: &Berkas) -> std::path::PathBuf {
+pub(crate) fn jalur(b: &Berkas) -> std::path::PathBuf {
     crate::tmpl::dir_templat().join(b.key)
 }
 
-fn nama_berkas(key: &str) -> &str {
+pub(crate) fn nama_berkas(key: &str) -> &str {
     key.rsplit('/').next().unwrap_or(key)
 }
 
 /// `round(x, 1)` Python.
-fn bulat1(x: f64) -> f64 {
+pub(crate) fn bulat1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 

@@ -77,6 +77,7 @@ pub mod email;
 pub mod tmpl;
 pub mod templat_xlsx;
 pub mod template;
+pub mod template_marker;
 pub mod unggah;
 pub mod unggah_pengukuran;
 pub mod urutan;
