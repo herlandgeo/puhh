@@ -66,7 +66,8 @@ pub fn mmf(x: f64, skala: f64) -> f64 {
 
 /// `repr(float)` / `str(float)` Python.
 pub fn pf(x: f64) -> String {
-    if x.is_finite() && x.abs() >= 1e16 {
+    // Python memakai notasi ilmiah bila eksponen desimal < -4 atau >= 16
+    if x.is_finite() && x != 0.0 && (x.abs() >= 1e16 || x.abs() < 1e-4) {
         // notasi ilmiah Python: 1e+16
         let s = format!("{x:e}");
         let (m, e) = s.split_once('e').unwrap();

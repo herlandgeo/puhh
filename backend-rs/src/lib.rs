@@ -66,6 +66,7 @@ pub mod lap_rekap_skshhk;
 pub mod lap_rekap_bulanan;
 pub mod bap;
 pub mod gis;
+pub mod gis_shp;
 pub mod bap_lampiran;
 pub mod dash_laporan;
 pub mod dash_pdf;

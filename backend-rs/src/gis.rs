@@ -1,7 +1,7 @@
 //! `/api/gis/*` — padanan `routes/gis.py`: titik pohon, koordinat, layer GIS, batas petak
 //! (unggah GeoJSON / Esri JSON + reproyeksi), dan monitoring realisasi per petak.
 //!
-//! Tetap di Flask: `POST /api/gis/parse-shp` (pembaca SHP biner via pyshp).
+//! `POST /api/gis/parse-shp` (pembaca SHP biner, padanan pyshp): `gis_shp.rs`.
 //!
 //! Catatan kolom: `t_gis_layers.geojson` berjenis TEXT (Flask `json.loads`), `style` JSONB.
 
