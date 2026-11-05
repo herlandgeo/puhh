@@ -1,3 +1,6 @@
+# Image tunggal (HuggingFace Spaces / Render): backend Rust melayani API + frontend React.
+# Flask tidak lagi dipakai.
+
 # ── Stage 1: Build React frontend ────────────────────────
 FROM node:20-slim AS frontend-builder
 WORKDIR /frontend
@@ -6,25 +9,34 @@ RUN npm ci --silent
 COPY frontend/ ./
 RUN npm run build
 
-# ── Stage 2: Flask backend ────────────────────────────────
-FROM python:3.12-slim
-WORKDIR /app
+# ── Stage 2: Build backend Rust ──────────────────────────
+FROM rust:1-slim-bookworm AS rust-builder
+WORKDIR /src
+COPY backend-rs/Cargo.toml backend-rs/Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
+    && cargo build --release --locked \
+    && rm -rf src
+COPY backend-rs/assets ./assets
+COPY backend-rs/src ./src
+RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 
+# ── Stage 3: Runtime ─────────────────────────────────────
+# trixie: postgresql-client 17 (pg_dump untuk /api/admin/backup)
+FROM debian:trixie-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client \
+    && apt-get install -y --no-install-recommends ca-certificates postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY backend/ .
-
-# Salin hasil build frontend — Flask serve via ../frontend/dist
+COPY --from=rust-builder /src/target/release/sipuhh-backend-rs /usr/local/bin/sipuhh-backend-rs
+# Folder data yang dibaca saat berjalan (src/lokasi.rs): /app = folder sumber daya & data,
+# frontend di /frontend/dist (= /app/../frontend/dist).
+WORKDIR /app
+COPY backend/templates ./templates
+COPY backend/assets ./assets
 COPY --from=frontend-builder /frontend/dist /frontend/dist
-
 RUN mkdir -p /app/uploads
 
-# 7860 = default HuggingFace Spaces; PORT env override untuk platform lain
+# 7860 = default HuggingFace Spaces; PORT env override untuk platform lain (Render)
+ENV RS_HOST=0.0.0.0 FLASK_URL=""
 EXPOSE 7860
-
-CMD gunicorn --bind 0.0.0.0:${PORT:-7860} --workers 1 --timeout 300 app:app
+CMD ["sh", "-c", "RS_PORT=${PORT:-7860} exec sipuhh-backend-rs"]

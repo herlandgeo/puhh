@@ -602,7 +602,7 @@ pub fn mutasi_xlsx(data: &Value) -> Result<Vec<u8>, XlsxError> {
 // ═══ formulir cetak ══════════════════════════════════════════
 
 fn logo_lengkap() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/assets/logo_itci_lengkap.png")
+    crate::lokasi::dir_assets().join("logo_itci_lengkap.png")
 }
 
 /// Logo tampil tepat `lebar_px` × `tinggi_px` (96 dpi), digeser `gx`/`gy` piksel dari pojok sel.

@@ -2,7 +2,7 @@
 # (.vscode/tasks.json) atau manual:
 #
 #   .\scripts\jalan.ps1 flask   # Flask :5000 (venv backend, --debug, muat ulang otomatis)
-#   .\scripts\jalan.ps1 rust    # Rust  :5001 (pintu depan; yang belum diporting -> Flask :5000)
+#   .\scripts\jalan.ps1 rust    # Rust  :5001 (berdiri sendiri; $env:SIPUHH_FLASK='1' = jalur tak dikenal -> Flask :5000)
 #   .\scripts\jalan.ps1 vite    # Vite  :5173 (HMR; /api -> Rust :5001)
 #
 # DB BAWAAN = DB UJI (TEST_DATABASE_URL di backend/.env.uji, hanya 127.0.0.1/localhost).
@@ -42,7 +42,8 @@ switch ($Layanan) {
     }
     'rust' {
         Set-Location (Join-Path $root 'backend')     # cwd backend/ supaya .env terbaca
-        $env:FLASK_URL = 'http://127.0.0.1:5000'
+        # Flask hanya untuk uji paritas: jalur yang tak dikenal Rust diteruskan bila diminta
+        $env:FLASK_URL = if ($env:SIPUHH_FLASK -eq '1') { 'http://127.0.0.1:5000' } else { '' }
         $env:RS_PORT = '5001'
         & cargo run --manifest-path ..\backend-rs\Cargo.toml
     }

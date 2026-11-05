@@ -45,7 +45,7 @@ const LOGO_LEBAR: u32 = 84;
 const LOGO_TINGGI: u32 = 84;
 
 pub(crate) fn logo_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/assets/logo_itci.png")
+    crate::lokasi::dir_assets().join("logo_itci.png")
 }
 
 /// Gaya satu sel: ukuran, tebal, perataan, format angka, isi latar, dan garis.

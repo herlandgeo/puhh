@@ -30,7 +30,7 @@ const GAMBAR: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
 const AUDIO: [&str; 4] = ["mp3", "ogg", "wav", "m4a"];
 
 pub fn dir_uploads() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/uploads")
+    crate::lokasi::dir_uploads()
 }
 
 /// `_ext(filename)`.

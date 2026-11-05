@@ -10,19 +10,19 @@ SIPUHH PT. ITCI Kartika Utama: LHC (cruising) → LHP (produksi) → Penjualan (
 
 | Layer | Teknologi |
 |---|---|
-| Backend | Flask 3.1 + PostgreSQL 16, gunicorn 2 workers (no hot-reload) |
+| Backend | **Rust** (`backend-rs/`, axum + sqlx) + PostgreSQL. Flask (`backend/`) tinggal acuan paritas & cadangan, tidak dikemas/di-deploy lagi |
 | Frontend | React 18 + Vite + Tailwind CSS, di-serve dari `frontend/dist/` |
 | Proxy | Nginx port 80/443 |
 | Container | `docker-compose.yml` (produksi; Podman/Docker). **Dev lokal tanpa container** — task VS Code, lihat *Dev* |
 | Desktop | Tauri v2 — **aktif produksi** (NSIS/MSI installer Windows) |
 
-> **Arah (keputusan 2026-10-30): backend Rust penuh menggantikan Flask.** UI tetap TypeScript. Backend baru = `backend-rs/` (axum + sqlx), dipindah bertahap per modul; selama transisi Flask tetap melayani modul yang belum diporting, jadi bentuk JSON, token/cookie JWT, dan CSRF **wajib identik** dengan Flask. Fitur backend baru ditulis di `backend-rs/`, bukan `backend/`. Produksi memakai container (`docker-compose.yml`); dev lokal tanpa container.
+> **Arah (keputusan 2026-10-30): backend Rust penuh menggantikan Flask — selesai 2026-11-05.** UI tetap TypeScript. Semua rute API, unduhan, pratinjau, dan pengisian templat dilayani `backend-rs/`; Rust juga menyajikan frontend (`statis.rs`) bila `FLASK_URL` tidak diset (desktop & container). Bentuk JSON, token/cookie JWT, dan CSRF tetap identik dengan Flask (uji paritas masih dipakai). Fitur backend baru ditulis di `backend-rs/`, bukan `backend/`. Produksi memakai container (`docker-compose.yml`); dev lokal tanpa container.
 
 ## Workflow Wajib
 
 ```bash
-# Setelah ubah Python → restart wajib
-podman restart sipuhh_backend
+# Setelah ubah backend-rs/ (produksi container) → bangun ulang image lalu jalankan ulang
+podman compose build backend && podman compose up -d backend
 
 # Setelah ubah JSX/CSS → build wajib (nginx serve static)
 cd frontend && npm run build
@@ -45,45 +45,35 @@ cd frontend && npm run dev
 
 Dev URLs: backend `http://127.0.0.1:5000`, frontend (Vite proxy) `http://localhost:5173`.
 
-**Dev lokal = tanpa container (cara utama di mesin Windows ini):** VS Code → `Ctrl+Shift+P` → *Tasks: Run Task* → **Dev: semua** (`.vscode/tasks.json` → `scripts/jalan.ps1 flask|rust|vite`): Flask `:5000` (venv `backend/.venv`, `flask run --debug`, **bukan** `run_server.py` — ia membunuh proses apa pun di port 5000), Rust `:5001` (`cargo run`, pintu depan; yang belum diporting → Flask; **tidak** muat ulang otomatis, mulai ulang task-nya setelah ubah `backend-rs/`), Vite `:5173` (HMR, `/api` → Rust; dijalankan `node node_modules/vite/bin/vite.js` karena `&` pada nama folder merusak shim `.bin` npm). **DB bawaan = DB UJI** (`TEST_DATABASE_URL` di `backend/.env.uji`, hanya lokal); produksi (Supabase) hanya bila sengaja `$env:SIPUHH_PROD="1"`. Sejarah: dulu Podman lalu Rancher Desktop dengan compose — ditinggalkan karena kernel WSL tanpa `nft_fib_inet` (Podman tak bisa `ports:`), Docker API pipe Podman gagal, semua distro WSL berbagi satu namespace jaringan (container lama menahan port), dan port 55433 jatuh di rentang cadangan Windows. `backend-rs/Dockerfile` tetap ada untuk produksi.
+**Dev lokal = tanpa container (cara utama di mesin Windows ini):** VS Code → `Ctrl+Shift+P` → *Tasks: Run Task* → **Dev: semua** (`.vscode/tasks.json` → `scripts/jalan.ps1 flask|rust|vite`): Flask `:5000` (venv `backend/.venv`, `flask run --debug`, **bukan** `run_server.py` — ia membunuh proses apa pun di port 5000), Rust `:5001` (`cargo run`, berdiri sendiri; `$env:SIPUHH_FLASK="1"` = jalur tak dikenal diteruskan ke Flask untuk uji paritas; **tidak** muat ulang otomatis, mulai ulang task-nya setelah ubah `backend-rs/`), Vite `:5173` (HMR, `/api` → Rust; dijalankan `node node_modules/vite/bin/vite.js` karena `&` pada nama folder merusak shim `.bin` npm). **DB bawaan = DB UJI** (`TEST_DATABASE_URL` di `backend/.env.uji`, hanya lokal); produksi (Supabase) hanya bila sengaja `$env:SIPUHH_PROD="1"`. Sejarah: dulu Podman lalu Rancher Desktop dengan compose — ditinggalkan karena kernel WSL tanpa `nft_fib_inet` (Podman tak bisa `ports:`), Docker API pipe Podman gagal, semua distro WSL berbagi satu namespace jaringan (container lama menahan port), dan port 55433 jatuh di rentang cadangan Windows. Produksi: `docker-compose.yml` service `backend` = image `backend-rs/Dockerfile` (debian trixie: pg_dump 17 + python3 untuk `scripts/backup_db.py`; nama container tetap `sipuhh_backend`, port 5000, `./backend` dipasang ke `/app`); `Dockerfile` root (HF Space/Render, dipakai app HP) = Rust + frontend + templates/assets dalam satu image. Keduanya belum dibangun/diuji di mesin ini (container tak bisa jalan di sini).
 
 ### Tauri Desktop Build Pipeline
 
 Setiap rilis installer Windows harus urut 5 langkah — melewati satu langkah mengakibatkan perubahan tidak masuk ke app terinstal:
 
 ```bash
-# 1. Build frontend (update dist/)
+# 1. Build frontend (update dist/ — dikemas sebagai resource "frontend_dist/")
 cd frontend && npm run build
 
-# 2. Rebuild sidecar PyInstaller (embed dist/ baru ke dalam binary)
-cd backend && python -m PyInstaller sipuhh-backend.spec --noconfirm
-
-# 3. Copy sidecar ke Tauri (bash / Git Bash). Berkas ini TIDAK ada di git (di-ignore):
-#    setelah clone baru, langkah 2-3 wajib dijalankan dulu sebelum `npm run tauri build`.
-cp backend/dist/sipuhh-backend-x86_64-pc-windows-msvc.exe \
-   frontend/src-tauri/binaries/sipuhh-backend-x86_64-pc-windows-msvc.exe
-# Windows PowerShell:
-# Copy-Item backend\dist\sipuhh-backend-x86_64-pc-windows-msvc.exe `
-#   frontend\src-tauri\binaries\sipuhh-backend-x86_64-pc-windows-msvc.exe -Force
-
-# 3b. Sidecar Rust (pintu depan port 5000 di aplikasi terpasang; Flask internal 5002)
+# 2. Sidecar Rust (satu-satunya backend; API + frontend di port 5000). Berkas ini TIDAK ada di
+#    git (di-ignore): setelah clone baru, langkah 2 wajib dijalankan dulu.
 cd backend-rs && cargo build --release
-cp backend-rs/target/release/sipuhh-backend-rs.exe    frontend/src-tauri/binaries/sipuhh-backend-rs-x86_64-pc-windows-msvc.exe
+cp backend-rs/target/release/sipuhh-backend-rs.exe frontend/src-tauri/binaries/sipuhh-backend-rs-x86_64-pc-windows-msvc.exe
 
-# 4. Build Tauri installer. `npm run tauri build` menjalankan beforeBuildCommand `npm run build`
+# 3. Build Tauri installer. `npm run tauri build` menjalankan beforeBuildCommand `npm run build`
 #    yang gagal karena '&' di nama folder merusak shim npm — dist sudah dibangun di langkah 1:
 cd frontend && node node_modules/@tauri-apps/cli/tauri.js build --config '{"build":{"beforeBuildCommand":""}}'
 
-# 5. Instal dari installer baru
+# 4. Instal dari installer baru
 # Output: frontend/src-tauri/target/release/bundle/nsis/PUHH&IN_3.0.0_x64-setup.exe
 # (MSI tidak lagi dibangun: WiX tak meng-escape '&' di nama produk -> candle.exe gagal; `bundle.targets` = ["nsis"])
 ```
 
-> **Nama proses sidecar saat terpasang = `sipuhh-backend.exe`** (Tauri membuang akhiran target: `/oname=sipuhh-backend.exe` di `installer.nsi`). Nama panjang `sipuhh-backend-x86_64-pc-windows-msvc.exe` hanya ada di `binaries/`. `installer.nsh`, `wix/tutup-aplikasi.wxs`, dan `bersihkan_sidecar_lama()` di `lib.rs` harus menyasar **kedua** nama — kalau hanya nama panjang, `taskkill` tak pernah kena dan pemasangan ulang minta End Task manual.
+> **Tanpa Flask/PyInstaller sejak 2026-11-05.** `tauri.conf.json` mengemas satu `externalBin` (`sipuhh-backend-rs`) + resource: `backend/.env` → `sipuhh.env`, `backend/templates/{bap,lmkb,lmkb_industri}/`, `backend/assets/`, `backend/fonts/` (wajib ada di mesin pembangun; berlisensi, tidak di git), `frontend/dist/` → `frontend_dist/`. `lib.rs` mengirim `SIPUHH_BACKEND_DIR` (= resource/backend, baca saja), `SIPUHH_DIST`, `SIPUHH_DATA_DIR` (= app_data_dir/backend: uploads, templat yang diunggah, `_riwayat`; folder instalasi perMachine tidak bisa ditulis) dan `FLASK_URL=""`. Templat bawaan disalin ke folder data saat mulai (`lokasi::siapkan_data`, sidik `.bawaan.json`: templat bawaan rilis baru menimpa salinan yang belum diubah pengguna). **Rust TIDAK boleh lagi memakai `env!("CARGO_MANIFEST_DIR")` untuk folder data** — jalur itu hanya ada di mesin pembangun; pakai `crate::lokasi::*`.
 >
-> Lapis kedua: `lib.rs` mengirim `SIPUHH_PARENT_PID` ke sidecar; `run_server.py` `_ikut_mati_dengan_induk()` menunggu PID itu dengan `WaitForSingleObject` lalu `os._exit(0)`. Jadi jendela yang di-End Task/crash tidak meninggalkan sidecar yatim. Cek lewat `/api/health` → `induk_diawasi` (PID yang sedang diawasi; `null` di server Docker).
-
-**Kenapa:** `frontend/dist/` di-bundle **di dalam** sidecar PyInstaller (bukan dibaca dari filesystem). `run_server.py` set `SIPUHH_DIST` ke `sys._MEIPASS/frontend_dist` saat berjalan sebagai bundle. Tauri window navigate ke `http://127.0.0.1:5000` setelah Flask siap (lihat `src-tauri/src/lib.rs`).
+> Nama proses sidecar saat terpasang = `sipuhh-backend-rs.exe` (Tauri membuang akhiran target). `installer.nsh`, `wix/tutup-aplikasi.wxs`, dan `bersihkan_sidecar_lama()` tetap juga menyasar `sipuhh-backend.exe` (sidecar Flask dari instalasi lama) supaya pemasangan ulang di atas versi lama tidak minta End Task.
+>
+> `lib.rs` mengirim `SIPUHH_PARENT_PID`; Rust `main.rs` `induk::awasi()` menunggu PID itu (`WaitForSingleObject`) lalu keluar, jadi jendela yang di-End Task/crash tidak meninggalkan sidecar yatim. Tauri window navigate ke `http://127.0.0.1:5000` setelah port terbuka.
 
 #### Regenerasi Icon
 
@@ -431,7 +421,7 @@ Aplikasi mengirim denyut `POST /api/auth/ping` {halaman} tiap 60 dtk (`hooks/use
 - **App HP** (`src/mobile/`, Tauri Android, build `npm run android:build`): tab **Beranda** (default) = `MobileBeranda.tsx` ← `GET /api/mobile/beranda` (SATU kueri: stok, jual hari/bulan ini, bucking hari ini, tren 7 hari, 5 SKSHHK terbaru; `@singgah`; hasil terakhir disimpan di IndexedDB `meta.beranda_cache` untuk mode offline). **Notifikasi** = lonceng di header → `notifikasi.ts` menyusun daftar dari keadaan yang sudah diketahui app (kiriman gagal/menunggu, cache lapangan kosong/usang >24 jam, pembaruan, SKSHHK baru); "dibaca" = satu cap waktu di `meta.notif_dibaca_ts`. Belum ada notifikasi dorong (FCM) — itu butuh layanan terpisah. Setelah mengubah `src/mobile/`, bangun ulang APK (`android:build`); build desktop tidak memuatnya.
 
 ### Ukuran aplikasi
-Installer ±60 MB hampir seluruhnya **sidecar PyInstaller (Python + pustakanya)**, bukan Tauri/Rust (cangkang Rust beberapa MB) dan bukan TypeScript. Daftar `excludes` di `backend/sipuhh-backend.spec` membuang pustaka yang terpasang di komputer pembangun tapi tak dipakai (numpy+OpenBLAS 46 MB, pywin32, pandas, scipy, matplotlib, pytest…): sidecar 56,8 → ±32 MB. Sebelum menambah impor baru di backend, cek bahwa paketnya tidak ada di daftar itu; `bs4` sengaja TIDAK dikecualikan (dipakai `htmldocx`). Bangun di virtualenv bersih supaya paket lain tak ikut terseret.
+Sejak sidecar PyInstaller dilepas (2026-11-05) installer = cangkang Tauri + sidecar Rust + resource (templat ±4,5 MB, font, frontend). Catatan di bawah tentang PyInstaller hanya berlaku bila sidecar Flask dikemas lagi. Daftar `excludes` di `backend/sipuhh-backend.spec` membuang pustaka yang terpasang di komputer pembangun tapi tak dipakai (numpy+OpenBLAS 46 MB, pywin32, pandas, scipy, matplotlib, pytest…): sidecar 56,8 → ±32 MB. Sebelum menambah impor baru di backend, cek bahwa paketnya tidak ada di daftar itu; `bs4` sengaja TIDAK dikecualikan (dipakai `htmldocx`). Bangun di virtualenv bersih supaya paket lain tak ikut terseret.
 
 ### Pemuatan (loading) — satu bahasa visual
 `ld-*` di akhir `index.css`: `.ld-cincin` (cincin bergradien, dipakai `Spinner`), `.ld-bar` (batang mengalir di tepi atas), `LayarMuat`/`KartuMuat` (`components/LayarMuat.tsx`, fallback Suspense & cek sesi), `.ld-baris` (kerangka bergelombang; baris `memuat` `TabelAtribut`). Layar pertama sebelum React siap = blok `.boot` di `index.html`; splash desktop = `splash_js()` di `src-tauri/src/lib.rs` (logo disematkan dari `src-tauri/src/splash_logo.b64`, PNG 192 px base64 dari `puhh-logo.png`; regenerasi bila logo berubah). Keduanya sengaja **putih bersih + logo + batang tipis, tanpa teks** — ubah bersama. Judul jendela Tauri sengaja kosong.

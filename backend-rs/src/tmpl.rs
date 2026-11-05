@@ -10,7 +10,7 @@ use umya_spreadsheet::{
 };
 
 pub fn dir_templat() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/templates")
+    crate::lokasi::dir_templat()
 }
 
 pub fn buka(path: &Path) -> Result<Spreadsheet, ApiError> {
@@ -132,7 +132,7 @@ pub async fn path_tanda_tangan(s: &crate::auth::AppState) -> Option<PathBuf> {
         return None;
     }
     let nama = nilai.rsplit('/').next()?.to_string();
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/uploads").join(nama);
+    let p = crate::lokasi::dir_uploads().join(nama);
     p.exists().then_some(p)
 }
 

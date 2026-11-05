@@ -1,18 +1,21 @@
 services:
 
-  # ── Flask Backend ───────────────────────────────────────
+  # ── Backend Rust (API) ───────────────────────────────────
+  # Menggantikan Flask (backend/). Nama container tetap "sipuhh_backend" dan port 5000,
+  # jadi nginx.conf dan scripts/backup_db.ps1 (podman exec … python scripts/backup_db.py)
+  # tidak berubah. Folder ./backend dipasang ke /app: templates/, assets/, fonts/,
+  # uploads/, scripts/ dibaca dari sana saat berjalan.
   backend:
     build:
-      context: ./backend
+      context: ./backend-rs
       dockerfile: Dockerfile
     container_name: sipuhh_backend
     restart: unless-stopped
+    working_dir: /app
     environment:
       DATABASE_URL:    ${DATABASE_URL:?DATABASE_URL wajib di-set di .env}
       SECRET_KEY:      ${SECRET_KEY:?SECRET_KEY wajib di-set di .env}
       JWT_SECRET_KEY:  ${JWT_SECRET_KEY:?JWT_SECRET_KEY wajib di-set di .env}
-      FLASK_ENV:       ${FLASK_ENV:-production}
-      FLASK_DEBUG:     ${FLASK_DEBUG:-false}
       # Cookie Secure membuat peramban MENOLAK cookie sesi di http://, sehingga
       # login lewat http://localhost (pengembangan) gagal. Dinyalakan bersama
       # NGINX_CONF=nginx-paksa-https.conf saat semua akses sudah lewat HTTPS.
@@ -21,6 +24,10 @@ services:
       CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost,http://localhost:3000}
       BACKUP_DIR:      ${BACKUP_DIR:-/backup}
       BACKUP_KEEP:     ${BACKUP_KEEP:-14}
+      RS_HOST:         0.0.0.0
+      RS_PORT:         "5000"
+      # kosong = berdiri sendiri (tanpa Flask); jalur /api tak dikenal → 404
+      FLASK_URL:       ""
     volumes:
       - ./backend:/app
       - uploads:/app/uploads
@@ -33,15 +40,14 @@ services:
       - net.ipv6.conf.default.disable_ipv6=1
     expose:
       - "5000"
-    command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 300 app:app
     # Container yang hidup tetapi tidak melayani permintaan akan ditandai
     # unhealthy, lalu dijalankan ulang oleh restart policy.
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/api/health', timeout=5).status==200 else 1)\""]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/api/health || exit 1"]
       interval: 60s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 20s
 
   # ── Nginx reverse proxy ─────────────────────────────────
   nginx:

@@ -4,11 +4,9 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 
-/// Dua sidecar: Flask (internal, port 5002) dan Rust (publik, port 5000).
+/// Sidecar backend Rust (API + frontend, port 5000).
 static SIDECAR: Mutex<Vec<CommandChild>> = Mutex::new(Vec::new());
 
-/// Port Flask internal. Rust (5000) meneruskan rute yang belum diporting ke sini.
-const PORT_FLASK: u16 = 5002;
 const PORT_PUBLIK: u16 = 5000;
 
 fn wait_for_port(port: u16, timeout_secs: u64) -> bool {
@@ -53,7 +51,7 @@ fn bersihkan_sidecar_lama() {}
 /// jendela masih about:blank saat splash ditulis, jadi tak bisa memuat berkas luar.
 const SPLASH_LOGO_B64: &str = include_str!("splash_logo.b64");
 
-/// Layar pertama sebelum Flask siap: latar putih bersih, logo aplikasi, dan batang
+/// Layar pertama sebelum backend siap: latar putih bersih, logo aplikasi, dan batang
 /// tipis yang mengalir di bawahnya. Tanpa teks. Gaya sama dengan `.boot` di index.html.
 fn splash_js() -> String {
     format!(
@@ -81,7 +79,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
-            // ── Android/iOS: TANPA sidecar Flask (binary Windows tak jalan di HP).
+            // ── Android/iOS: TANPA sidecar (binary Windows tak jalan di HP).
             // App langsung memuat frontend bundel (index.html) yang menembak backend
             // publik (VITE_API_URL=https://herlan96-puhh.hf.space) via Bearer token.
             #[cfg(mobile)]
@@ -97,33 +95,30 @@ pub fn run() {
             // ulang minta End Task manual. Dibersihkan dulu di sini.
             bersihkan_sidecar_lama();
 
+            // Satu sidecar Rust melayani API + frontend di port 5000 (Flask tidak lagi
+            // dikemas). Folder instalasi (Program Files) hanya-baca: templat bawaan,
+            // logo, font, dan frontend dibaca dari sumber daya; unggahan, templat yang
+            // disunting, dan riwayat versinya ditulis ke folder data pengguna.
             // PID jendela ini dikirim ke sidecar: kalau jendelanya mati paksa
             // (End Task, crash), sidecar ikut berhenti sendiri dan tidak lagi
             // mengunci berkas programnya saat pemasangan ulang.
-            // Flask di port internal. Harus naik dulu: sidecar Rust meneruskan ke sini.
-            let (_rx_flask, flask) = app
-                .shell()
-                .sidecar("sipuhh-backend")
-                .expect("sipuhh-backend sidecar tidak ditemukan")
-                .env("SIPUHH_PARENT_PID", std::process::id().to_string())
-                .env("SIPUHH_FLASK_PORT", PORT_FLASK.to_string())
-                // Pratinjau Flask mengambil berkas dari Rust (sama dengan unduhannya).
-                .env("SIPUHH_RS_URL", format!("http://127.0.0.1:{PORT_PUBLIK}"))
-                .spawn()
-                .expect("Gagal menjalankan sipuhh-backend");
-
-            // Rust di port publik: API yang sudah diporting dilayani di sini, sisanya diteruskan.
+            let sumber = app.path().resource_dir().expect("folder sumber daya aplikasi");
+            let data = app.path().app_data_dir().expect("folder data aplikasi");
             let (_rx_rs, rs) = app
                 .shell()
                 .sidecar("sipuhh-backend-rs")
                 .expect("sipuhh-backend-rs sidecar tidak ditemukan")
                 .env("SIPUHH_PARENT_PID", std::process::id().to_string())
                 .env("RS_PORT", PORT_PUBLIK.to_string())
-                .env("FLASK_URL", format!("http://127.0.0.1:{PORT_FLASK}"))
+                .env("FLASK_URL", "")
+                .env("SIPUHH_BACKEND_DIR", sumber.join("backend"))
+                .env("SIPUHH_DIST", sumber.join("frontend_dist"))
+                .env("SIPUHH_DATA_DIR", data.join("backend"))
+                .current_dir(&sumber)
                 .spawn()
                 .expect("Gagal menjalankan sipuhh-backend-rs");
 
-            *SIDECAR.lock().unwrap() = vec![flask, rs];
+            *SIDECAR.lock().unwrap() = vec![rs];
 
             // Set window icon eksplisit dari bundle (paksa refresh taskbar icon)
             if let Some(window) = app.get_webview_window("main") {
@@ -132,7 +127,7 @@ pub fn run() {
                 }
             }
 
-            // Tampilkan splash loading sebelum Flask siap
+            // Tampilkan splash loading sebelum backend siap
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.eval(&splash_js());
                 let _ = window.show();
@@ -140,7 +135,7 @@ pub fn run() {
 
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                if wait_for_port(PORT_FLASK, 60) && wait_for_port(PORT_PUBLIK, 60) {
+                if wait_for_port(PORT_PUBLIK, 60) {
                     if let Some(window) = handle.get_webview_window("main") {
                         // Timestamp di URL bypass service worker precache lama
                         let ts = std::time::SystemTime::now()
@@ -153,7 +148,7 @@ pub fn run() {
                         let _ = window.set_focus();
                     }
                 } else {
-                    // Flask gagal connect ke Supabase atau port konflik
+                    // Backend gagal mulai (port konflik / konfigurasi)
                     if let Some(window) = handle.get_webview_window("main") {
                         let _ = window.eval(concat!(
                             "document.documentElement.style.background='#fff';",

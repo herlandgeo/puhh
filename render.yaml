@@ -11,8 +11,6 @@ services:
         sync: false
       - key: JWT_SECRET_KEY
         sync: false
-      - key: FLASK_ENV
-        value: production
       - key: FONNTE_TOKEN
         sync: false
       - key: CORS_ORIGINS

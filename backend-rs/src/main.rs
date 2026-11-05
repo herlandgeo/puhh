@@ -10,7 +10,7 @@ use sipuhh_rs::{
     lhp, penarikan, pengukuran, unggah_pengukuran, sistem, mobile, laporan_harian, industri, industri_dok, industri_tulis, industri_unduh, ekspor_xlsx, lhc_unggah, lhp_xlsx, lhp_rekap_xlsx, lhp_unggah, bucking_unggah, stapel_unggah, master_unggah, penjualan, penjualan_xlsx, dashboard_xlsx, laporan, lap_nominal, lap_realisasi, lap_pemanenan, lap_sipashut, lap_sasaran, lap_lmkb, lap_lmkb_xlsx, lap_rekap_mutasi, lap_lmkb_surat, lap_rekap_penjualan, lap_rekap_bulanan, bap, bap_lampiran, gis, dash_laporan,
     master, master_tulis,
     proxy::{self, Proxy},
-    qr, stapel, template, email, admin_backup, admin_berkas, admin_query, lap_rekap_skshhk, lap_lmkb_industri, industri_bap_docx, pratinjau, gis_shp, template_marker, template_dok, template_bantu,
+    qr, stapel, template, email, admin_backup, admin_berkas, admin_query, lap_rekap_skshhk, lap_lmkb_industri, industri_bap_docx, pratinjau, gis_shp, template_marker, template_dok, template_bantu, statis, lokasi,
     user,
 };
 use sqlx::postgres::PgPoolOptions;
@@ -87,9 +87,19 @@ async fn main() {
         .acquire_timeout(Duration::from_secs(15))
         .connect_lazy_with(db_opts);
 
-    // Semua yang belum diporting diteruskan ke Flask.
-    let flask_url = std::env::var("FLASK_URL").unwrap_or_else(|_| "http://127.0.0.1:5000".into());
+    // FLASK_URL diset (pengembangan/paritas) → jalur tak dikenal diteruskan ke Flask.
+    // Tidak diset/kosong (desktop & produksi) → Rust berdiri sendiri: frontend dari dist,
+    // /api tak dikenal → 404.
+    let flask_url = std::env::var("FLASK_URL").unwrap_or_default().trim().to_string();
+    let pakai_flask = !flask_url.is_empty();
     let px = Arc::new(Proxy::baru(flask_url.clone()));
+    lokasi::siapkan_data();
+    println!(
+        "folder sumber daya: {} · folder data: {} · frontend: {}",
+        lokasi::dir_backend().display(),
+        lokasi::dir_data().display(),
+        lokasi::dir_dist().display()
+    );
 
     let cfg = Arc::new(cfg);
     let state = AppState { pool, cfg: cfg.clone(), limiter: Arc::new(Limiter::new()), proxy: px };
@@ -165,10 +175,13 @@ async fn main() {
         api = api.merge(auth::router());
     }
 
-    let app = api
+    let api = if pakai_flask {
         // jalur tak dikenal DAN jalur dikenal dengan metode yang belum diporting -> Flask
-        .fallback(proxy::teruskan)
-        .method_not_allowed_fallback(proxy::teruskan)
+        api.fallback(proxy::teruskan).method_not_allowed_fallback(proxy::teruskan)
+    } else {
+        api.fallback(statis::layani)
+    };
+    let app = api
         // jejak audit_log untuk tulis yang dilayani Rust (jawaban proxy dilewati)
         .layer(middleware::from_fn_with_state(state.clone(), catat_aktivitas))
         .with_state(state)
@@ -180,7 +193,11 @@ async fn main() {
     let host: std::net::IpAddr = std::env::var("RS_HOST").ok().and_then(|h| h.parse().ok()).unwrap_or([127, 0, 0, 1].into());
     let addr = SocketAddr::from((host, port));
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
-    println!("sipuhh-backend-rs di http://{addr} (cadangan: {flask_url})");
+    if pakai_flask {
+        println!("sipuhh-backend-rs di http://{addr} (cadangan: {flask_url})");
+    } else {
+        println!("sipuhh-backend-rs di http://{addr} (tanpa Flask)");
+    }
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .await
         .expect("server berhenti");

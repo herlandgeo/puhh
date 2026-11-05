@@ -40,11 +40,16 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/sipuhh-backend",
       "binaries/sipuhh-backend-rs"
     ],
     "resources": {
-      "../../backend/.env": "sipuhh.env"
+      "../../backend/.env": "sipuhh.env",
+      "../../backend/templates/bap/": "backend/templates/bap/",
+      "../../backend/templates/lmkb/": "backend/templates/lmkb/",
+      "../../backend/templates/lmkb_industri/": "backend/templates/lmkb_industri/",
+      "../../backend/assets/": "backend/assets/",
+      "../../backend/fonts/": "backend/fonts/",
+      "../dist/": "frontend_dist/"
     },
     "windows": {
       "webviewInstallMode": {

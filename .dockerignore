@@ -1,0 +1,16 @@
+# Konteks build Dockerfile root (HF Space / Render): hanya yang dibutuhkan image Rust + frontend
+.git
+**/node_modules
+frontend/dist
+frontend/src-tauri
+backend-rs/target
+backend-rs/tests
+backend/.venv
+backend/**/__pycache__
+backend/uploads
+backend/templates/_*
+backups
+*.pptx
+*.xlsx
+*.log
+!backend/templates/**/*.xlsx

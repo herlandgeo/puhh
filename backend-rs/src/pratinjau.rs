@@ -37,7 +37,7 @@ const TEMPLAT: &str = include_str!("pratinjau_halaman.html");
 fn css_font() -> &'static str {
     static CACHE: OnceLock<String> = OnceLock::new();
     CACHE.get_or_init(|| {
-        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/fonts");
+        let dir = crate::lokasi::dir_fonts();
         let berkas = [
             ("DIN Light", "FF_DIN_Light.otf", 400),
             ("DIN Light", "FF_DIN_Bold.otf", 700),
