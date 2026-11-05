@@ -18,6 +18,7 @@ pub mod galat;
 pub mod guard;
 pub mod industri;
 pub mod industri_dok;
+pub mod industri_bap_docx;
 pub mod industri_tulis;
 pub mod industri_unduh;
 pub mod industri_xlsx;
