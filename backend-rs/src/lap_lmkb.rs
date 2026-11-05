@@ -233,10 +233,16 @@ async fn lmkb(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     if !(1..=12).contains(&bulan) {
         return galat(StatusCode::BAD_REQUEST, "Bulan harus 1-12");
     }
+    jawab(StatusCode::OK, hitung(&s, tahun, bulan, tpk).await?)
+}
+
+/// `hitung_lmkb(tahun, bulan, tpk)`: data LMKB (header, detail per kelompok × kelas diameter, total).
+/// Dipakai JSON `/api/laporan/lmkb` dan unduhan `format=docx`.
+pub async fn hitung(s: &AppState, tahun: i64, bulan: i64, tpk: Option<&str>) -> Result<Value, ApiError> {
     let akhir = akhir_bulan(tahun as i32, bulan as u32).ok_or_else(crate::py::galat_500)?;
     let tgl_awal = format!("{tahun}-{bulan:02}-01");
     let tgl_akhir = format!("{tahun}-{bulan:02}-{akhir:02}");
-    let m = kumpulkan(&s, &tgl_awal, tpk).await?;
+    let m = kumpulkan(s, &tgl_awal, tpk).await?;
 
     let ambil = |p: &Peta, k: &str, d: &str| p.get(&(k.to_string(), d.to_string())).copied().unwrap_or_default();
     let mut detail = Vec::new();
@@ -289,15 +295,12 @@ async fn lmkb(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     for (i, n) in nama.iter().enumerate() {
         total_json.insert((*n).into(), if i % 2 == 0 { json!(total[i] as i64) } else { json!(total[i]) });
     }
-    jawab(
-        StatusCode::OK,
-        json!({
+    Ok(json!({
             "header": {
                 "tahun": tahun, "bulan": bulan, "nama_bulan": BULAN_ID[bulan as usize],
                 "periode": format!("{tgl_awal} s/d {tgl_akhir}"), "kode_tpk": tpk.unwrap_or("TPK-ANT-KM0"),
             },
             "detail": detail,
             "total": total_json,
-        }),
-    )
+        }))
 }

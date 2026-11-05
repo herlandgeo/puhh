@@ -77,12 +77,17 @@ backups/
 *.docx
 !backend/templates/**/*.docx
 !backend/templates/**/*.xlsx
+# templat bawaan yang disematkan ke biner Rust (tests/gen_templat_bawaan.py)
+!backend-rs/assets/templat_bawaan/*.docx
+!backend-rs/assets/templat_bawaan/*.xlsx
 
 # Font FF DIN berlisensi: disalin manual ke backend/fonts, tidak masuk repo
 backend/fonts/
 # Cadangan template hasil penyuntingan (arsip lokal, bukan sumber)
 backend/templates/_backup_*/
 backend/templates/**/_backup_*/
+# Riwayat versi templat (otomatis, per instalasi)
+backend/templates/_riwayat/
 
 # Kunci privat sertifikat HTTPS tidak boleh masuk repo
 nginx/certs/*.key

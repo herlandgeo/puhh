@@ -6,14 +6,14 @@
 //! Semantik python-docx ditiru: `Paragraph.runs` = anak `w:r` langsung, `Run.text` (t/tab/ptab/
 //! br/cr/noBreakHyphen), penulisan ulang run (rPr dipertahankan), `_Row.cells` (gridSpan diulang,
 //! vMerge "continue" = sel di atasnya), header/footer bawaan tiap section (tertaut ke section
-//! sebelumnya). Dokumen yang membuat python-docx MENAMBAH bagian baru (section pertama tanpa
-//! header/footer) atau berstruktur tak lazim diteruskan ke Flask agar hasilnya tetap sama.
+//! sebelumnya). Section pertama tanpa header/footer diberi part kosong seperti python-docx
+//! (`tambah_hdrftr`); sel `vMerge` "continue" tanpa sel di atasnya dianggap sel biasa. Berkas yang tak terbaca dilaporkan sebagai galat (Flask: galat python-docx).
 
 use crate::auth::AppState;
 use crate::guard::{ApiError, AuthUser};
 use crate::template::{bulat1, cari_berkas, jalur, nama_berkas};
 use axum::{
-    extract::{ConnectInfo, DefaultBodyLimit, Multipart, Path, Request, State},
+    extract::{DefaultBodyLimit, Multipart, Path, Request},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::post,
@@ -24,7 +24,6 @@ use roxmltree::{Document, Node};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
-use std::net::SocketAddr;
 use std::sync::OnceLock;
 
 pub fn router() -> Router<AppState> {
@@ -99,6 +98,170 @@ const MARKER: &[(&str, &str)] = &[
     ("[B_KETERANGAN]", "{{ b.keterangan }}"),
 ];
 
+/// Field baris `batang` (loop tabel) → penanda `[B_…]` yang diterima.
+const FIELD_BATANG: &[(&str, &str)] = &[
+    ("NO", "no"), ("NOMOR", "no"), ("BARCODE", "id_barcode"), ("ID_BARCODE", "id_barcode"), ("ID", "id_barcode"),
+    ("JENIS", "jenis"), ("KELOMPOK", "kelompok"), ("KELOMPOK_JENIS", "kelompok"), ("PANJANG", "panjang_m"),
+    ("PANJANG_M", "panjang_m"), ("DP", "dp"), ("DIAMETER_PANGKAL", "dp"), ("DU", "du"), ("DIAMETER_UJUNG", "du"),
+    ("DR", "dr"), ("DIAMETER", "dr"), ("DIAMETER_RATA", "dr"), ("VOLUME", "volume"), ("VOL", "volume"),
+    ("VOLUME_4D", "volume_4d"), ("KETERANGAN", "keterangan"), ("KET", "keterangan"),
+];
+
+/// Variabel Rekap SKSHHK selain variabel BAP (`render_rekap_skshhk`).
+pub(crate) const VARIABEL_REKAP: &[&str] = &[
+    "tanggal", "judul", "sub_judul", "col_no", "col_barcode", "col_jenis", "col_panjang", "col_dp", "col_du", "col_dr", "col_vol",
+    "col_ket",
+];
+
+/// Field `b.…` yang tersedia di dalam loop `{% for b in batang %}`.
+pub(crate) const FIELD_B: &[&str] = &["no", "id_barcode", "jenis", "kelompok", "panjang_m", "dp", "du", "dr", "volume", "volume_4d", "keterangan"];
+
+/// Semua nama variabel yang boleh dipakai di templat Word (BAP + Rekap SKSHHK).
+pub(crate) fn variabel_dikenal() -> &'static std::collections::BTreeSet<String> {
+    static V: OnceLock<std::collections::BTreeSet<String>> = OnceLock::new();
+    V.get_or_init(|| {
+        let mut v: std::collections::BTreeSet<String> = crate::template::metadata_bap().into_iter().map(|x| x.1).collect();
+        v.extend(VARIABEL_REKAP.iter().map(|x| x.to_string()));
+        v.insert("batang".into());
+        v
+    })
+}
+
+pub(crate) fn re_kurung() -> &'static Regex {
+    static R_: OnceLock<Regex> = OnceLock::new();
+    R_.get_or_init(|| Regex::new(r"\[([^\[\]{}%\n]{2,60})\]").unwrap())
+}
+
+/// Isi `[…]` dinormalkan: huruf besar, selain huruf/angka → `_`.
+fn normal(t: &str) -> String {
+    let mut n = String::new();
+    for c in t.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            n.push(c.to_ascii_uppercase());
+        } else if !n.ends_with('_') {
+            n.push('_');
+        }
+    }
+    n.trim_matches('_').to_string()
+}
+
+fn dari_marker(n: &str) -> Option<String> {
+    MARKER
+        .iter()
+        .find(|(k, _)| k[1..k.len() - 1] == *n)
+        .map(|(_, v)| v.trim_start_matches("{{").trim_end_matches("}}").trim().to_string())
+}
+
+/// Penanda bebas → ekspresi Jinja (`nama` atau `b.field`): `[Nama Pembeli]`, `[volume meranti 30-39]`,
+/// `[BTG RC D50]`, `[B Diameter]`, `[TOTAL_VOLUME]` … ; None = tak dikenal (teks dibiarkan).
+pub(crate) fn penanda_ke_jinja(isi: &str) -> Option<String> {
+    if isi.trim_start().starts_with('@') {
+        return None;
+    }
+    let n = normal(isi);
+    if n.is_empty() {
+        return None;
+    }
+    if let Some(v) = dari_marker(&n) {
+        return Some(v);
+    }
+    if let Some(f) = n.strip_prefix("B_") {
+        return FIELD_BATANG.iter().find(|(k, _)| *k == f).map(|(_, v)| format!("b.{v}"));
+    }
+    let dikenal = variabel_dikenal();
+    let coba = |x: &str| -> Option<String> {
+        let l = x.to_lowercase();
+        dikenal.contains(&l).then_some(l)
+    };
+    if let Some(v) = coba(&n) {
+        return Some(v);
+    }
+    // sinonim kata
+    let mut m = format!("_{n}_");
+    for (a, b) in [
+        ("_BTG_", "_BATANG_"),
+        ("_JUMLAH_BATANG_", "_BATANG_"),
+        ("_VOL_", "_VOLUME_"),
+        ("_RIMBA_CAMPURAN_", "_RC_"),
+        ("_KAYU_INDAH_", "_KI_"),
+        ("_KATA_", "_TERBILANG_"),
+        ("_NAMA_PEMBELI_", "_PEMBELI_"),
+        ("_TANGGAL_BA_", "_TANGGAL_TEXT_"),
+        ("_NOMOR_BA_LENGKAP_", "_NOMOR_BA_FULL_"),
+        ("_4_DESIMAL_", "_4D_"),
+        ("_DIAMETER_", "_"),
+        ("_DIAM_", "_"),
+        ("_CM_", "_"),
+        ("_KE_ATAS_", "_UP_"),
+    ] {
+        while m.contains(a) {
+            m = m.replacen(a, b, 1);
+        }
+    }
+    // kelas diameter: 30_39 / 30 / D_30 / 60_UP → D30, D60
+    let bagian: Vec<&str> = m.trim_matches('_').split('_').collect();
+    let mut keluar: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < bagian.len() {
+        let b = bagian[i];
+        let angka = b.strip_prefix('D').filter(|x| !x.is_empty()).unwrap_or(b);
+        let lanjut_d = b == "D" && bagian.get(i + 1).is_some_and(|x| matches!(*x, "10" | "20" | "30" | "40" | "50" | "60"));
+        if lanjut_d {
+            i += 1;
+            continue;
+        }
+        if matches!(angka, "10" | "20" | "30" | "40" | "50" | "60") {
+            keluar.push(format!("D{angka}"));
+            // lewati batas atas (19/29/…) atau UP
+            if let Some(nx) = bagian.get(i + 1) {
+                let atas = angka.parse::<u32>().unwrap_or(0) + 9;
+                if *nx == atas.to_string() || *nx == "UP" {
+                    i += 1;
+                }
+            }
+        } else {
+            keluar.push(b.to_string());
+        }
+        i += 1;
+    }
+    let m = keluar.join("_");
+    dari_marker(&m).or_else(|| coba(&m)).or_else(|| m.strip_prefix("NAMA_").and_then(coba))
+}
+
+/// Paragraf memuat penanda baris batang (`[B_…]` dalam bentuk apa pun).
+fn ada_penanda_batang(t: &str) -> bool {
+    re_loop().is_match(t) || re_kurung().captures_iter(t).any(|c| penanda_ke_jinja(&c[1]).is_some_and(|v| v.starts_with("b.")))
+}
+
+/// Daftar penanda untuk dokumentasi: (penanda, variabel Jinja, kategori, keterangan, contoh).
+pub(crate) fn daftar_penanda() -> Vec<(String, String, String, String, String)> {
+    let mut v = Vec::new();
+    for (kat, nama, ket, contoh) in crate::template::metadata_bap() {
+        let penanda = MARKER
+            .iter()
+            .find(|(_, j)| j.trim_start_matches("{{").trim_end_matches("}}").trim() == nama)
+            .map(|(k, _)| k.to_string())
+            .unwrap_or_else(|| format!("[{}]", nama.to_uppercase()));
+        v.push((penanda, nama, kat, ket, contoh));
+    }
+    const KET_B: &[(&str, &str, &str)] = &[
+        ("[B_NO]", "b.no", "Nomor urut batang"),
+        ("[B_BARCODE]", "b.id_barcode", "Barcode / ID batang"),
+        ("[B_JENIS]", "b.jenis", "Jenis kayu"),
+        ("[B_KELOMPOK]", "b.kelompok", "Kelompok jenis"),
+        ("[B_PANJANG]", "b.panjang_m", "Panjang (m)"),
+        ("[B_DP]", "b.dp", "Diameter pangkal (cm)"),
+        ("[B_DU]", "b.du", "Diameter ujung (cm)"),
+        ("[B_DR]", "b.dr", "Diameter rata-rata (cm)"),
+        ("[B_VOLUME]", "b.volume", "Volume (m³)"),
+        ("[B_KETERANGAN]", "b.keterangan", "Kondisi kayu"),
+    ];
+    for (p, n, k) in KET_B {
+        v.push((p.to_string(), n.to_string(), "Baris tabel (diulang per batang)".into(), k.to_string(), String::new()));
+    }
+    v
+}
+
 fn re_alias() -> &'static Regex {
     static R_: OnceLock<Regex> = OnceLock::new();
     R_.get_or_init(|| Regex::new(r"\[@([a-zA-Z][a-zA-Z0-9_]*)\]").unwrap())
@@ -117,13 +280,13 @@ pub struct Statistik {
 }
 
 impl Statistik {
-    fn json(&self) -> Value {
+    pub(crate) fn json(&self) -> Value {
         json!({ "paragraphs": self.paragraphs, "cells": self.cells, "loop_rows": self.loop_rows })
     }
 }
 
-/// Struktur di luar jangkauan port: diteruskan ke Flask.
-const TERUSKAN: &str = "§teruskan§";
+/// Struktur dokumen yang tak terbaca.
+const TERUSKAN: &str = "struktur dokumen .docx tidak dikenali";
 
 fn is_w(n: &Node, nama: &str) -> bool {
     n.is_element() && n.tag_name().name() == nama && n.tag_name().namespace() == Some(W)
@@ -138,6 +301,9 @@ fn anak<'a, 'i>(n: Node<'a, 'i>, nama: &'a str) -> impl Iterator<Item = Node<'a,
 struct Part {
     run_baru: HashMap<usize, String>,
     run_tambah: HashMap<usize, Vec<String>>,
+    /// Baris loop `batang`: (awal, akhir baris `w:tr`, jumlah kolom kisi) — diapit baris
+    /// `{%tr for b in batang %}` / `{%tr endfor %}` tersendiri (pola docxtpl).
+    baris_loop: Vec<(usize, usize, usize)>,
 }
 
 impl Part {
@@ -176,7 +342,8 @@ impl Part {
     /// `_replace_in_paragraph`.
     fn ganti_paragraf(&mut self, p: Node) -> bool {
         let penuh = self.teks_paragraf(p);
-        if !MARKER.iter().any(|(k, _)| penuh.contains(k)) && !re_alias().is_match(&penuh) {
+        let bebas = re_kurung().captures_iter(&penuh).any(|c| penanda_ke_jinja(&c[1]).is_some());
+        if !MARKER.iter().any(|(k, _)| penuh.contains(k)) && !re_alias().is_match(&penuh) && !bebas {
             return false;
         }
         let mut baru = penuh.clone();
@@ -184,6 +351,13 @@ impl Part {
             baru = baru.replace(k, v);
         }
         baru = re_alias().replace_all(&baru, "{{ $1 }}").into_owned();
+        // penanda bebas (tak peka huruf/spasi, nama variabel apa pun)
+        baru = re_kurung()
+            .replace_all(&baru, |c: &regex::Captures| match penanda_ke_jinja(&c[1]) {
+                Some(v) => format!("{{{{ {v} }}}}"),
+                None => c[0].to_string(),
+            })
+            .into_owned();
         if baru == penuh {
             return false;
         }
@@ -203,29 +377,6 @@ impl Part {
             self.run_tambah.insert(p.range().start, v);
         }
         true
-    }
-
-    fn prepend_run_pertama(&mut self, p: Node, awalan: &str) {
-        if let Some(r) = anak(p, "r").next() {
-            let t = self.teks_run(r);
-            self.run_baru.insert(r.range().start, format!("{awalan}{t}"));
-        } else if let Some(v) = self.run_tambah.get_mut(&p.range().start).filter(|v| !v.is_empty()) {
-            v[0] = format!("{awalan}{}", v[0]);
-        } else {
-            self.run_tambah.entry(p.range().start).or_default().push(awalan.to_string());
-        }
-    }
-
-    fn append_run_akhir(&mut self, p: Node, akhiran: &str) {
-        if let Some(v) = self.run_tambah.get_mut(&p.range().start).filter(|v| !v.is_empty()) {
-            let n = v.len();
-            v[n - 1].push_str(akhiran);
-        } else if let Some(r) = anak(p, "r").last() {
-            let t = self.teks_run(r);
-            self.run_baru.insert(r.range().start, format!("{t}{akhiran}"));
-        } else {
-            self.run_tambah.entry(p.range().start).or_default().push(akhiran.to_string());
-        }
     }
 }
 
@@ -261,7 +412,7 @@ fn sel_grid<'a, 'i>(tc: Node<'a, 'i>, baris: &[Node<'a, 'i>], idx: usize) -> Res
     let vmerge = anak(tc, "tcPr").next().and_then(|p| anak(p, "vMerge").next()).map(|v| v.attribute((W, "val")).unwrap_or("continue").to_string());
     if vmerge.as_deref() == Some("continue") {
         if idx == 0 {
-            return Err(TERUSKAN.into());
+            return Ok(vec![tc; grid_span(tc)]);
         }
         let tr = baris[idx];
         let off = offset_tc(tr, tc);
@@ -273,7 +424,7 @@ fn sel_grid<'a, 'i>(tc: Node<'a, 'i>, baris: &[Node<'a, 'i>], idx: usize) -> Res
             }
             o += grid_span(x);
         }
-        return Err(TERUSKAN.into());
+        return Ok(vec![tc; grid_span(tc)]);
     }
     Ok(vec![tc; grid_span(tc)])
 }
@@ -355,12 +506,98 @@ fn tulis_part(xml: &str, doc: &Document, part: &Part) -> String {
             }
         }
     }
+    let baris_tanda = |teks: &str, kolom: usize| {
+        let span = if kolom > 1 { format!("<w:tcPr><w:gridSpan w:val=\"{kolom}\"/></w:tcPr>") } else { String::new() };
+        format!("<w:tr><w:tc>{span}<w:p><w:r><w:t>{teks}</w:t></w:r></w:p></w:tc></w:tr>")
+    };
+    for (awal, akhir, kolom) in &part.baris_loop {
+        ganti.push((*akhir, *akhir, baris_tanda("{%tr endfor %}", *kolom)));
+        ganti.push((*awal, *awal, baris_tanda("{%tr for b in batang %}", *kolom)));
+    }
     ganti.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
     let mut o = xml.to_string();
     for (a, b, t) in ganti {
         o.replace_range(a..b, &t);
     }
     o
+}
+
+const NS_HDRFTR: &str = "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" \
+xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" \
+xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" \
+xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" \
+xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" \
+xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" \
+xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" \
+xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"";
+
+/// python-docx `_HeaderFooter._add_definition`: bila section pertama tak punya header/footer
+/// bawaan, membaca `section.header` menambah part kosong (`default-header.xml`) dan merujuknya
+/// dari `sectPr` pertama. Ditiru supaya hasil konversi sama dengan Flask.
+fn tambah_hdrftr(isi: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
+    let teks = |isi: &Vec<(String, Vec<u8>)>, n: &str| isi.iter().find(|(k, _)| k == n).and_then(|(_, b)| String::from_utf8(b.clone()).ok());
+    for (jenis, akar, gaya, ct) in [
+        ("header", "hdr", "Header", "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"),
+        ("footer", "ftr", "Footer", "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"),
+    ] {
+        let doc_xml = teks(isi, "word/document.xml").ok_or(TERUSKAN)?;
+        let rels_xml = teks(isi, "word/_rels/document.xml.rels").ok_or(TERUSKAN)?;
+        let (sisip, rid) = {
+            let doc = Document::parse(&doc_xml).map_err(|_| TERUSKAN.to_string())?;
+            let Some(s0) = doc.descendants().find(|n| is_w(n, "sectPr")) else { return Ok(()) };
+            let elemen = format!("{jenis}Reference");
+            if anak(s0, &elemen).any(|r| matches!(r.attribute((W, "type")), Some("default"))) {
+                continue;
+            }
+            let rels = Document::parse(&rels_xml).map_err(|_| TERUSKAN.to_string())?;
+            let ids: Vec<String> = rels.root_element().children().filter(|n| n.is_element()).filter_map(|r| r.attribute("Id").map(String::from)).collect();
+            let rid = (1..).map(|i| format!("rId{i}")).find(|x| !ids.contains(x)).unwrap();
+            // headerReference: setelah headerReference lain; footerReference: setelah header/footerReference
+            let lewati: &[&str] = if jenis == "header" { &["headerReference"] } else { &["headerReference", "footerReference"] };
+            let pos = s0
+                .children()
+                .filter(|c| c.is_element())
+                .find(|c| !lewati.iter().any(|l| is_w(c, l)))
+                .map(|c| c.range().start)
+                .unwrap_or_else(|| {
+                    let r = s0.range();
+                    if doc_xml[r.clone()].ends_with("/>") { r.end - 2 } else { doc_xml[..r.end].rfind("</").unwrap_or(r.end) }
+                });
+            (pos, rid)
+        };
+        let n = (1..).find(|i| !isi.iter().any(|(k, _)| *k == format!("word/{jenis}{i}.xml"))).unwrap();
+        let tag = format!("<w:{jenis}Reference w:type=\"default\" r:id=\"{rid}\"/>");
+        let mut doc_baru = doc_xml.clone();
+        // sectPr kosong `<w:sectPr/>` perlu dibuka dulu
+        if doc_baru[..sisip].ends_with("<w:sectPr") || doc_xml[sisip..].starts_with("/>") {
+            doc_baru.replace_range(sisip..sisip + 2, &format!(">{tag}</w:sectPr>"));
+        } else {
+            doc_baru.insert_str(sisip, &tag);
+        }
+        let mut rels_baru = rels_xml.clone();
+        let i = rels_baru.rfind("</Relationships>").ok_or(TERUSKAN)?;
+        rels_baru.insert_str(
+            i,
+            &format!("<Relationship Id=\"{rid}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{jenis}\" Target=\"{jenis}{n}.xml\"/>"),
+        );
+        let part = format!(
+            "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<w:{akar} {NS_HDRFTR}><w:p><w:pPr><w:pStyle w:val=\"{gaya}\"/></w:pPr></w:p></w:{akar}>"
+        );
+        for (k, v) in isi.iter_mut() {
+            if k == "word/document.xml" {
+                *v = doc_baru.clone().into_bytes();
+            } else if k == "word/_rels/document.xml.rels" {
+                *v = rels_baru.clone().into_bytes();
+            } else if k == "[Content_Types].xml" {
+                let t = String::from_utf8_lossy(v).into_owned();
+                if let Some(j) = t.rfind("</Types>") {
+                    *v = format!("{}<Override PartName=\"/word/{jenis}{n}.xml\" ContentType=\"{ct}\"/>{}", &t[..j], &t[j..]).into_bytes();
+                }
+            }
+        }
+        isi.push((format!("word/{jenis}{n}.xml"), part.into_bytes()));
+    }
+    Ok(())
 }
 
 /// `convert_docx_markers(path)`: (berkas baru, statistik). Err(TERUSKAN) = serahkan ke Flask.
@@ -373,6 +610,7 @@ pub fn konversi_docx(blob: &[u8]) -> Result<(Vec<u8>, Statistik), String> {
         f.read_to_end(&mut b).map_err(|e| e.to_string())?;
         isi.push((f.name().map(|x| x.to_string()).unwrap_or_default(), b));
     }
+    tambah_hdrftr(&mut isi)?;
     let teks = |n: &str| -> Option<String> { isi.iter().find(|(k, _)| k == n).and_then(|(_, b)| String::from_utf8(b.clone()).ok()) };
     let doc_xml = teks("word/document.xml").ok_or(TERUSKAN)?;
     if !doc_xml.contains("<w:document") {
@@ -399,21 +637,18 @@ pub fn konversi_docx(blob: &[u8]) -> Result<(Vec<u8>, Statistik), String> {
         let baris: Vec<Node> = anak(t, "tr").collect();
         for (i, tr) in baris.iter().enumerate() {
             let sel = sel_baris(*tr, &baris, i)?;
-            let ada_loop = sel.iter().any(|c| anak(*c, "p").any(|p| re_loop().is_match(&part.teks_paragraf(p))));
+            let ada_loop = sel.iter().any(|c| anak(*c, "p").any(|p| ada_penanda_batang(&part.teks_paragraf(p))));
             for c in &sel {
                 if ganti_sel(&mut part, *c)? {
                     st.cells += 1;
                 }
             }
             if ada_loop {
-                if let (Some(pertama), Some(akhir)) = (sel.first(), sel.last()) {
-                    if let Some(p) = anak(*pertama, "p").next() {
-                        part.prepend_run_pertama(p, "{%tr for b in batang %}");
-                    }
-                    if let Some(p) = anak(*akhir, "p").last() {
-                        part.append_run_akhir(p, "{%tr endfor %}");
-                    }
-                }
+                // Flask menaruh {%tr for%}/{%tr endfor%} di baris data itu sendiri, padahal
+                // docxtpl membuang SELURUH baris yang memuat {%tr …%} → "unknown tag 'endfor'".
+                // Di sini keduanya diberi baris sendiri sebelum & sesudah baris data.
+                let kolom = anak(t, "tblGrid").next().map(|g| anak(g, "gridCol").count()).filter(|n| *n > 0).unwrap_or(sel.len().max(1));
+                part.baris_loop.push((tr.range().start, tr.range().end, kolom));
                 st.loop_rows += 1;
             }
         }
@@ -431,7 +666,7 @@ pub fn konversi_docx(blob: &[u8]) -> Result<(Vec<u8>, Statistik), String> {
                 .and_then(|id| peta.get(id).cloned());
             let p = match def.or_else(|| sebelumnya.clone()) {
                 Some(p) => p,
-                None => return Err(TERUSKAN.into()), // python-docx akan menambah part baru
+                None => continue, // tak ada header/footer: tak ada penanda untuk dikonversi
             };
             sebelumnya = Some(p.clone());
             urutan.push(p);
@@ -499,13 +734,7 @@ fn galat(st: StatusCode, m: &str) -> Response {
     (st, Json(json!({ "error": m }))).into_response()
 }
 
-async fn konversi(
-    u: AuthUser,
-    State(s): State<AppState>,
-    ConnectInfo(alamat): ConnectInfo<SocketAddr>,
-    Path(nama): Path<String>,
-    req: Request,
-) -> Result<Response, ApiError> {
+async fn konversi(u: AuthUser, Path(nama): Path<String>) -> Result<Response, ApiError> {
     u.butuh_role("superadmin")?;
     let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal")) };
     if b.tipe != "docx" {
@@ -518,6 +747,7 @@ async fn konversi(
     let data = std::fs::read(&target).map_err(|_| crate::py::galat_500())?;
     match konversi_docx(&data) {
         Ok((baru, st)) => {
+            crate::template_bantu::simpan_riwayat(b.key, u.0.username.as_deref().unwrap_or(""));
             std::fs::write(&target, baru).map_err(|_| crate::py::galat_500())?;
             Ok(Json(json!({
                 "ok": true, "key": b.key,
@@ -526,22 +756,16 @@ async fn konversi(
             }))
             .into_response())
         }
-        Err(_) => Ok(crate::proxy::teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await),
+        Err(e) => Ok(galat(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal konversi: {e}"))),
     }
 }
 
-async fn unggah(
-    u: AuthUser,
-    State(s): State<AppState>,
-    Path(nama): Path<String>,
-    req: Request,
-) -> Result<Response, ApiError> {
+async fn unggah(u: AuthUser, Path(nama): Path<String>, req: Request) -> Result<Response, ApiError> {
     u.butuh_role("superadmin")?;
     let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal")) };
     if !matches!(b.mode, "file" | "hybrid") {
         return Ok(galat(StatusCode::BAD_REQUEST, "Mode file ini tidak mendukung upload"));
     }
-    let kepala = req.headers().clone();
     let mut mp = <Multipart as axum::extract::FromRequest<()>>::from_request(req, &()).await.map_err(|_| crate::py::galat_500())?;
     let mut berkas: Option<(String, Vec<u8>)> = None;
     while let Ok(Some(f)) = mp.next_field().await {
@@ -572,6 +796,7 @@ async fn unggah(
     if let Some(d) = target.parent() {
         let _ = std::fs::create_dir_all(d);
     }
+    crate::template_bantu::simpan_riwayat(b.key, u.0.username.as_deref().unwrap_or(""));
     std::fs::write(&target, &isi).map_err(|_| crate::py::galat_500())?;
     let ukuran = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0) as f64;
 
@@ -581,21 +806,6 @@ async fn unggah(
             Ok((baru, st)) => {
                 std::fs::write(&target, baru).map_err(|_| crate::py::galat_500())?;
                 stat = Some(st.json());
-            }
-            Err(e) if e == TERUSKAN => {
-                // struktur di luar jangkauan: konversi oleh Flask atas berkas yang baru disimpan
-                let url = format!("{}/api/template/files/{}/convert-markers", s.proxy.flask_url, nama);
-                let mut rb = s.proxy.klien.post(url);
-                for h in ["authorization", "cookie", "x-csrf-token"] {
-                    if let Some(v) = kepala.get(h) {
-                        rb = rb.header(h, v.clone());
-                    }
-                }
-                if let Ok(r) = rb.send().await {
-                    if r.status().is_success() {
-                        stat = r.bytes().await.ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|j| j.get("stats").cloned());
-                    }
-                }
             }
             Err(e) => eprintln!("Marker conversion failed: {e}"),
         }
@@ -613,4 +823,29 @@ async fn unggah(
         "pesan": pesan, "konversi": stat.unwrap_or(Value::Null),
     }))
     .into_response())
+}
+
+#[cfg(test)]
+mod tests_penanda {
+    #[test]
+    fn penanda_bebas() {
+        let t = |x: &str| super::penanda_ke_jinja(x);
+        assert_eq!(t("Nama Pembeli").as_deref(), Some("pembeli"));
+        assert_eq!(t("pembeli").as_deref(), Some("pembeli"));
+        assert_eq!(t("Volume Meranti 30-39").as_deref(), Some("volume_meranti_d30"));
+        assert_eq!(t("BTG RC D50").as_deref(), Some("batang_rc_d50"));
+        assert_eq!(t("btg rc d 50").as_deref(), Some("batang_rc_d50"));
+        assert_eq!(t("Batang Kayu Indah 60 up kata").as_deref(), Some("batang_ki_d60_terbilang"));
+        assert_eq!(t("Volume Ø 20-29 cm").as_deref(), Some("volume_d20"));
+        assert_eq!(t("total volume").as_deref(), Some("total_volume"));
+        assert_eq!(t("Tanggal").as_deref(), Some("tanggal_text"));
+        assert_eq!(t("B Diameter").as_deref(), Some("b.dr"));
+        assert_eq!(t("b_no").as_deref(), Some("b.no"));
+        assert_eq!(t("Nomor BA lengkap").as_deref(), Some("nomor_ba_full"));
+        assert_eq!(t("Nomor_BA").as_deref(), Some("nomor_ba"));
+        assert_eq!(t("tidak ada"), None);
+        assert_eq!(t(" "), None);
+        assert_eq!(t("@alias"), None);
+        assert_eq!(t("B_TIDAK_ADA"), None);
+    }
 }

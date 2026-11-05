@@ -12,3 +12,4 @@ frontend/public/puhh-logo.png filter=lfs diff=lfs merge=lfs -text
 
 # disematkan ke biner Rust (include_str!) dan harus sama persis dengan keluaran Python: tetap LF
 backend-rs/src/pratinjau_halaman.html text eol=lf
+backend-rs/src/pratinjau_sederhana.html text eol=lf

@@ -4,16 +4,15 @@
 //!
 //! Berkas sumber diambil dari endpoint unduhan lewat server ini sendiri (pintu depan Rust: endpoint
 //! yang belum diporting ikut diteruskan ke Flask), lalu dirender `pratinjau_docx`/`pratinjau_xlsx`.
-//! Tetap di Flask (diteruskan): `format=pdf` (LibreOffice) dan jalur cadangan bila renderer gagal
+//! `format=pdf` (LibreOffice) dan tampilan sederhana bila renderer gagal: `pratinjau_cadangan.rs`
 //! (mis. berkas .xls/.doc lama).
 
 use crate::auth::AppState;
-use crate::guard::{ApiError, AuthUser};
+use crate::guard::AuthUser;
 use crate::pratinjau_docx::{docx_ke_html, esc};
 use crate::pratinjau_xlsx::xlsx_ke_html;
-use crate::proxy::teruskan;
 use axum::{
-    extract::{ConnectInfo, Path, Query, Request, State},
+    extract::{Path, Query, Request, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
@@ -23,7 +22,6 @@ use base64::Engine;
 use regex::Regex;
 use serde_json::json;
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::sync::OnceLock;
 
 pub fn router() -> Router<AppState> {
@@ -207,8 +205,7 @@ const TIPE_OFFICE: [&str; 4] = [
 
 async fn pratinjau(
     _u: AuthUser,
-    State(s): State<AppState>,
-    ConnectInfo(alamat): ConnectInfo<SocketAddr>,
+    State(_s): State<AppState>,
     Query(a): Query<HashMap<String, String>>,
     req: Request,
 ) -> Response {
@@ -220,14 +217,18 @@ async fn pratinjau(
     if target.contains("://") || target.starts_with("/api/preview") {
         return galat(StatusCode::BAD_REQUEST, "target tidak diizinkan");
     }
-    if bentuk == "pdf" {
-        return teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await;
+    // Tanpa LibreOffice pratinjau tetap dilayani (jalur HTML); versi PDF tidak.
+    if bentuk == "pdf" && crate::pratinjau_cadangan::soffice().is_none() {
+        return galat(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "LibreOffice belum terpasang, versi PDF tidak tersedia. Gunakan pratinjau biasa atau unduh berkasnya.",
+        );
     }
     let (st, hd, data) = match ambil(&target, req.headers()).await {
         Ok(x) => x,
         Err(e) => {
             eprintln!("Pratinjau {target}: sumber tak terjangkau ({e})");
-            return teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await;
+            return galat(StatusCode::BAD_GATEWAY, "Gagal membuat pratinjau: sumber tidak terjangkau");
         }
     };
     if st != 200 {
@@ -257,13 +258,34 @@ async fn pratinjau(
     }
     let dasar = nama.rsplit_once('.').map(|(d, _)| d.to_string()).unwrap_or_else(|| nama.clone());
     let label = if matches!(ext.as_str(), ".xlsx" | ".xlsm" | ".xls") { "Unduh Excel" } else { "Unduh Word" };
-    match buat_halaman(&[(nama, data)], &dasar, &[(label.to_string(), target.clone())]) {
+    let dok = [(nama, data)];
+    if bentuk == "pdf" {
+        return pdf_inline(&dok, &format!("{dasar}.pdf")).await;
+    }
+    let unduhan = [(label.to_string(), target.clone())];
+    match buat_halaman(&dok, &dasar, &unduhan) {
         Ok(h) => html(h),
         Err(e) => {
-            // jalur cadangan Flask (LibreOffice / tampilan sederhana)
-            eprintln!("Renderer cetak gagal ({e}), pakai jalur cadangan Flask");
-            teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await
+            eprintln!("Renderer cetak gagal ({e}), pakai tampilan sederhana");
+            cadangan(&dok, &dasar, &unduhan)
         }
+    }
+}
+
+/// Tampilan isi sederhana (`office_ke_html_sederhana`) bila renderer cetak gagal.
+fn cadangan(dok: &[(String, Vec<u8>)], judul: &str, unduhan: &[(String, String)]) -> Response {
+    match crate::pratinjau_cadangan::html_sederhana(dok, judul, unduhan) {
+        Ok(h) => html(h),
+        Err(e) => galat(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal membuat pratinjau: {e}")),
+    }
+}
+
+/// Berkas Office → PDF (LibreOffice) ditampilkan inline.
+async fn pdf_inline(dok: &[(String, Vec<u8>)], nama: &str) -> Response {
+    match crate::pratinjau_cadangan::office_ke_pdf(dok).await {
+        Ok(pdf) => ([(header::CONTENT_TYPE, "application/pdf".to_string()), (header::CONTENT_DISPOSITION, format!("inline; filename=\"{nama}\""))], pdf).into_response(),
+        Err(None) => galat(StatusCode::SERVICE_UNAVAILABLE, "LibreOffice belum terpasang di server"),
+        Err(Some(e)) => galat(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal membuat pratinjau: {e}")),
     }
 }
 
@@ -277,7 +299,6 @@ fn quote(s: &str) -> String {
 async fn pratinjau_bap(
     _u: AuthUser,
     State(s): State<AppState>,
-    ConnectInfo(alamat): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
     Query(a): Query<HashMap<String, String>>,
     req: Request,
@@ -292,17 +313,23 @@ async fn pratinjau_bap(
         Ok(None) => return galat(StatusCode::NOT_FOUND, "BAP tidak ditemukan"),
         Err(e) => return crate::db::galat_db(e).into_response(),
     };
-    if bentuk == "pdf" {
-        return teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await;
-    }
     let url = format!("/api/laporan/bap/{}", quote(&id));
     let sumber = [("BASTK.docx", format!("{url}/download")), ("BAPB.docx", format!("{url}/bapb")), ("Lampiran.xlsx", format!("{url}/lampiran"))];
     let mut dok = Vec::new();
     for (nama, t) in &sumber {
         match ambil(t, req.headers()).await {
             Ok((200, _, b)) => dok.push((nama.to_string(), b)),
-            _ => return teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await,
+            Ok((st, _, b)) => {
+                let isi = String::from_utf8_lossy(&b[..b.len().min(300)]).into_owned();
+                return galat(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal membuat pratinjau: {nama} ({st}) {isi}"));
+            }
+            Err(e) => return galat(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal membuat pratinjau: {e}")),
         }
+    }
+    // PDF hanya bila LibreOffice ada; tanpa itu jatuh ke pratinjau HTML (seperti Flask)
+    if bentuk == "pdf" && crate::pratinjau_cadangan::soffice().is_some() {
+        let nomor = crate::bap::no_urut_dari_no_ba(&ba.0);
+        return pdf_inline(&dok, &format!("No. {nomor} - BAP {}.pdf", ba.0)).await;
     }
     let judul = format!("BAP {}", ba.1.filter(|x| !x.is_empty()).unwrap_or(ba.0)).trim().to_string();
     let unduhan = [
@@ -312,23 +339,20 @@ async fn pratinjau_bap(
     ];
     match buat_halaman(&dok, &judul, &unduhan) {
         Ok(h) => html(h),
-        Err(_) => teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await,
+        Err(e) => {
+            eprintln!("Renderer cetak BAP gagal ({e}), pakai tampilan sederhana");
+            cadangan(&dok, &judul, &unduhan)
+        }
     }
 }
 
 async fn pratinjau_bap_olahan(
     u: AuthUser,
     State(s): State<AppState>,
-    ConnectInfo(alamat): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
-    req: Request,
 ) -> Response {
     if let Err(e) = u.butuh_industri(&s.pool).await {
         return e.into_response();
-    }
-    let ada_templat = ["BAP_BASTK.docx", "BAP_BAPB.docx"].iter().all(|n| crate::tmpl::dir_templat().join("bap").join(n).exists());
-    if !ada_templat {
-        return teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await;
     }
     let mut dok = Vec::new();
     for (nama, bapb) in [("Berita Acara Serah Terima.docx", false), ("Berita Acara Pengukuran Bersama.docx", true)] {
@@ -349,7 +373,7 @@ async fn pratinjau_bap_olahan(
     ];
     match buat_halaman(&dok, &format!("BAP {nomor}"), &unduhan) {
         Ok(h) => html(h),
-        Err(_) => teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await,
+        Err(e) => galat(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal membuat pratinjau: {e}")),
     }
 }
 

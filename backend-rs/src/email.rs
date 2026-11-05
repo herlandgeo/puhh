@@ -11,8 +11,7 @@ use crate::db::{self, Baris, Param};
 use crate::guard::{ApiError, AuthUser};
 use crate::py::{benar, galat_500, int_py, sql, str_py, strip_atau_kosong, Badan};
 use axum::{
-    body::Body,
-    extract::{ConnectInfo, Path, Query, Request, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -23,9 +22,8 @@ use lettre::{
     transport::smtp::authentication::Credentials,
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::time::Duration;
 
 pub fn router() -> Router<AppState> {
@@ -316,7 +314,6 @@ fn total_volume(rows: &[Baris]) -> f64 {
 async fn kirim_laporan(
     u: AuthUser,
     State(s): State<AppState>,
-    ConnectInfo(alamat): ConnectInfo<SocketAddr>,
     Badan(d): Badan,
 ) -> Hasil {
     u.butuh_role("operator")?;
@@ -344,7 +341,7 @@ async fn kirim_laporan(
             q.insert("tahun".to_string(), tahun.to_string());
             q.insert("bulan".to_string(), bulan.to_string());
             q.insert("tpk".to_string(), tpk.clone());
-            let r = crate::lap_lmkb_xlsx::unduh(sama_pengguna(&u), State(s.clone()), ConnectInfo(alamat), Query(q), Request::new(Body::empty()))
+            let r = crate::lap_lmkb_xlsx::unduh(sama_pengguna(&u), State(s.clone()), Query(q))
                 .await?;
             let isi = match ambil_berkas(r).await? {
                 Ok(b) => b,
@@ -476,7 +473,7 @@ async fn kirim_laporan(
             }
             let pembeli = teks(&rows[0], "pembeli");
             let dkb = rows[0].get("no_dkb").filter(|v| benar(Some(v))).map(str_py).unwrap_or_default();
-            let isi = crate::docx_tulis::rekap_skshhk(&no, &pembeli, &teks(&rows[0], "tanggal_skshhk"), &dkb, &rows)?;
+            let isi = crate::lap_rekap_skshhk::buat(&s, &no, &rows, Value::String(dkb.clone()), &dkb).await?;
             (
                 isi,
                 format!("Rekap_{}.docx", no.replace('/', "_")),
@@ -567,7 +564,7 @@ mod tests {
     #[tokio::test]
     async fn gagal_sambung_dikenali() {
         // port tertutup di loopback: harus jatuh ke "Sambung", bukan panik
-        let mut cfg = Map::new();
+        let mut cfg = serde_json::Map::new();
         cfg.insert("smtp_host".into(), json!("127.0.0.1"));
         cfg.insert("smtp_port".into(), json!(9));
         cfg.insert("smtp_user".into(), json!("u"));

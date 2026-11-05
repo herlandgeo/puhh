@@ -1,11 +1,10 @@
 //! `/api/laporan/bap*` — padanan `routes/bap.py`: daftar, buat, detail, info SKSHHK, sunting, hapus,
-//! serta unduhan BASTK dan BAPB (.docx, templat diisi dengan mengganti `{{ variabel }}` pada XML).
+//! serta unduhan BASTK dan BAPB (.docx, templat diisi mesin docxtpl `docxtpl.rs`).
 //! Lampiran (.xlsx) dan pratinjau tetap di Flask.
 
 use crate::auth::AppState;
 use crate::dashboard::round_py;
 use crate::db::{self, Param};
-use crate::docx_xml as dx;
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{baris, baris1, cd_lampiran, galat, jawab, Baris, Hasil, Q};
 use crate::py::{arg, benar, galat_500, int_py, repr_float, sql, strip_atau_kosong, Badan};
@@ -717,7 +716,7 @@ fn extract_no_urut(s: &str) -> String {
     angka.last().cloned().unwrap_or(s)
 }
 
-async fn muat_isi(s: &AppState, kunci: &str, dasar: &[(&str, &str)]) -> BTreeMap<String, String> {
+pub(crate) async fn muat_isi(s: &AppState, kunci: &str, dasar: &[(&str, &str)]) -> BTreeMap<String, String> {
     let mut m: BTreeMap<String, String> = dasar.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
     let mut p = Param::default();
     let k = p.ikat_str(kunci);
@@ -764,13 +763,7 @@ const KONTEN_BAPB: [(&str, &str); 14] = [
     ("col_ket", "Ket."),
 ];
 
-/// `_compute_bap_context` → peta variabel templat (nilai sudah berupa teks hasil `str()`),
-/// termasuk alias kustom.
-pub(crate) async fn konteks(s: &AppState, data: &Map<String, Value>, bastk: bool) -> BTreeMap<String, String> {
-    konteks_bertipe(s, data, bastk).await.into_iter().map(|(k, v)| (k, teks_py(&v))).collect()
-}
-
-/// Seperti `konteks`, tetapi nilai bertipe seperti dict Python (angka `_n`, `has_nbpb` bool),
+/// Konteks templat BAP bertipe seperti dict Python (angka `_n`, `has_nbpb` bool),
 /// lalu alias kustom (`custom_aliases`) diterapkan berurutan.
 pub(crate) async fn konteks_bertipe(s: &AppState, data: &Map<String, Value>, bastk: bool) -> BTreeMap<String, Value> {
     let dasar = konteks_dasar(s, data, bastk).await;
@@ -785,14 +778,6 @@ pub(crate) async fn konteks_bertipe(s: &AppState, data: &Map<String, Value>, bas
         }
     }
     ctx
-}
-
-/// `str(v)` untuk nilai konteks.
-fn teks_py(v: &Value) -> String {
-    match v {
-        Value::String(t) => t.clone(),
-        other => crate::py::str_py(other),
-    }
 }
 
 /// Teks hasil `konteks_dasar` → tipe aslinya di Python.
@@ -1200,37 +1185,58 @@ async fn konteks_dasar(s: &AppState, data: &Map<String, Value>, bastk: bool) -> 
     ctx
 }
 
-/// Ganti `{{ nama }}` pada XML dokumen; nama yang tak dikenal menjadi kosong (seperti Jinja).
-fn isi_placeholder(xml: &str, ctx: &BTreeMap<String, String>) -> String {
-    let mut hasil = String::with_capacity(xml.len());
-    let mut sisa = xml;
-    while let Some(i) = sisa.find("{{") {
-        hasil.push_str(&sisa[..i]);
-        let setelah = &sisa[i + 2..];
-        match setelah.find("}}") {
-            Some(j) => {
-                let nama = setelah[..j].trim();
-                let nilai = ctx.get(nama).cloned().unwrap_or_default();
-                hasil.push_str(&dx::escape(&nilai));
-                sisa = &setelah[j + 2..];
-            }
-            None => {
-                hasil.push_str(&sisa[i..]);
-                sisa = "";
-            }
-        }
-    }
-    hasil.push_str(sisa);
-    hasil
+/// Daftar `batang` untuk loop templat (`_compute_bap_context`): hanya batang berdiameter (BPB).
+pub(crate) fn batang_konteks(data: &Map<String, Value>) -> Value {
+    use crate::docxtpl::{ambil_atau, angka_py, atau, benar_py, vol_py};
+    let semua: Vec<&Map<String, Value>> = data.get("batang").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_object).collect()).unwrap_or_default();
+    let bpb = semua.into_iter().filter(|b| crate::docxtpl::float_py(b.get("diameter_rata_cm")).unwrap_or(0.0) > 0.0);
+    let hasil: Vec<Value> = bpb
+        .enumerate()
+        .map(|(i, b)| {
+            let id = if benar_py(b.get("id_barcode")) { b["id_barcode"].clone() } else { ambil_atau(b, "id_kayu", "-") };
+            let ket = if benar_py(b.get("keterangan")) { b["keterangan"].clone() } else { json!("BAIK : 0") };
+            json!({
+                "no": i + 1,
+                "id_barcode": id,
+                "jenis": ambil_atau(b, "jenis", "-"),
+                "kelompok": ambil_atau(b, "kelompok_jenis", "-"),
+                "panjang_m": angka_py(b.get("panjang_m")),
+                "dp": angka_py(atau(b.get("diameter_pangkal_cm"), b.get("diameter_rata_cm"))),
+                "du": angka_py(atau(b.get("diameter_ujung_cm"), b.get("diameter_rata_cm"))),
+                "dr": angka_py(b.get("diameter_rata_cm")),
+                "volume": vol_py(b.get("volume_m3"), 2),
+                "volume_4d": vol_py(b.get("volume_m3"), 2),
+                "keterangan": ket,
+            })
+        })
+        .collect();
+    Value::Array(hasil)
 }
 
+/// Konteks templat BAP lengkap untuk satu BA (dipakai pratinjau uji templat); None = BA tak ada.
+pub(crate) async fn konteks_unduh(s: &AppState, id: &str, bastk: bool) -> Result<Option<Value>, ApiError> {
+    let Some(ba) = ambil_ba(s, id).await? else { return Ok(None) };
+    let data = bangun_data(s, &ba, bastk).await?;
+    let mut ctx: Map<String, Value> = konteks_bertipe(s, &data, bastk).await.into_iter().collect();
+    ctx.entry("batang").or_insert_with(|| batang_konteks(&data));
+    Ok(Some(Value::Object(ctx)))
+}
+
+/// Nama semua variabel konteks BAP (BASTK ∪ BAPB, termasuk konten & alias kustom) + `batang`.
+pub(crate) async fn kunci_konteks(s: &AppState) -> std::collections::BTreeSet<String> {
+    let mut k: std::collections::BTreeSet<String> = konteks_bertipe(s, &Map::new(), true).await.into_keys().collect();
+    k.extend(konteks_bertipe(s, &Map::new(), false).await.into_keys());
+    k.insert("batang".into());
+    k
+}
+
+/// Isi templat BAP dengan mesin docxtpl (`_render_bap_docx`): variabel bertipe + alias + `batang`.
 async fn render_docx(s: &AppState, berkas: &str, data: &Map<String, Value>, bastk: bool) -> Result<Vec<u8>, ApiError> {
     let path = crate::tmpl::dir_templat().join("bap").join(berkas);
     let bytes = std::fs::read(&path).map_err(|_| galat_500())?;
-    let mut doc = dx::buka(&bytes)?;
-    let ctx = konteks(s, data, bastk).await;
-    doc.xml = isi_placeholder(&doc.xml, &ctx);
-    doc.simpan()
+    let mut ctx: Map<String, Value> = konteks_bertipe(s, data, bastk).await.into_iter().collect();
+    ctx.entry("batang").or_insert_with(|| batang_konteks(data));
+    crate::docxtpl::render(&bytes, &Value::Object(ctx)).map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal mengisi templat {berkas}: {e}")))
 }
 
 fn nilai_atau(m: &Option<Baris>, k: &str, bawaan: &str) -> Value {

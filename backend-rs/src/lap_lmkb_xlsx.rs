@@ -6,11 +6,10 @@ use crate::db::Param;
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{baris, baris1, cd_lampiran, hari_ini, Baris, Q};
 use crate::lap_lmkb::{kelas_sql, ke_peta, tambah, Peta, Sel, DIAM};
-use crate::proxy::{teruskan, Proxy};
 use crate::py::{galat_500, int_py};
 use crate::tmpl;
 use axum::{
-    extract::{ConnectInfo, Query, Request, State},
+    extract::{Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
@@ -18,8 +17,6 @@ use axum::{
 };
 use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
-use std::net::SocketAddr;
-use std::sync::Arc;
 
 pub fn router() -> Router<AppState> {
     Router::new().route("/api/laporan/lmkb/download", get(unduh))
@@ -282,9 +279,7 @@ fn ambil(p: &Peta, k: &str, d: &str) -> Sel {
 pub(crate) async fn unduh(
     _u: AuthUser,
     State(s): State<AppState>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Query(a): Q,
-    req: Request,
 ) -> Result<Response, ApiError> {
     let hari = hari_ini();
     let ambil_int = |k: &str, bawaan: i64| -> Result<i64, ApiError> {
@@ -303,8 +298,7 @@ pub(crate) async fn unduh(
         return Ok((StatusCode::BAD_REQUEST, axum::Json(json!({ "error": "Bulan harus 1-12" }))).into_response());
     }
     if fmt == "docx" {
-        let px: Arc<Proxy> = s.proxy.clone();
-        return Ok(teruskan(State(px), ConnectInfo(addr), req).await);
+        return unduh_docx(&s, tahun, bulan, &tpk, ttd_ganisph.as_deref(), ttd_kasie.as_deref()).await;
     }
     let no_urut = match a.get("no_urut") {
         Some(v) if !v.is_empty() => Some(int_py(Some(&Value::String(v.clone()))).ok_or_else(galat_500)?),
@@ -472,6 +466,49 @@ pub(crate) async fn unduh(
     let bytes = tmpl::simpan(&book)?;
     let nama_file = format!("{bulan:02}. {} - Laporan Mutasi Kayu Bulat {}.xlsx", form_kode(&tpk), lokasi(&tpk));
     Ok(([(header::CONTENT_TYPE, MIME.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama_file))], bytes).into_response())
+}
+
+/// `format=docx`: LMKB Word dari `lap_lmkb::hitung` (`docx_tulis::lmkb`). Dulu diteruskan ke
+/// Flask, yang selalu 500 (`buat_lmkb` menunggu bentuk data lama).
+async fn unduh_docx(
+    s: &AppState,
+    tahun: i64,
+    bulan: i64,
+    tpk: &str,
+    ganisph: Option<&str>,
+    kasie: Option<&str>,
+) -> Result<Response, ApiError> {
+    use crate::docx_tulis::Ttd;
+    let data = crate::lap_lmkb::hitung(s, tahun, bulan, Some(tpk)).await?;
+    let ttd = |r: Option<Baris>, judul: &str| {
+        r.map(|r| {
+            let t = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let reg = t("no_reg");
+            Ttd { judul: judul.into(), nama: t("nama"), keterangan: if reg.is_empty() { String::new() } else { format!("No. Reg : {reg}") } }
+        })
+    };
+    let kiri = match ganisph {
+        Some(id) => ttd(petugas(s, id).await?, "GANISPH PKB"),
+        None => None,
+    };
+    let kanan = match kasie {
+        Some(id) => ttd(petugas(s, id).await?, "Kasie. PUHH & PHH"),
+        None => None,
+    };
+    let akhir = NaiveDate::from_ymd_opt(tahun as i32, bulan as u32, 1)
+        .and_then(|d| d.checked_add_months(chrono::Months::new(1)))
+        .and_then(|d| d.pred_opt())
+        .ok_or_else(galat_500)?;
+    let bytes = crate::docx_tulis::lmkb(&data, kiri, kanan, &akhir.format("%Y-%m-%d").to_string())?;
+    let nama_file = format!("LMKB_{}_{tahun}.docx", BULAN_ID[bulan as usize]);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/vnd.openxmlformats-officedocument.wordprocessingml.document".to_string()),
+            (header::CONTENT_DISPOSITION, cd_lampiran(&nama_file)),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 async fn petugas(s: &AppState, id: &str) -> Result<Option<Baris>, ApiError> {

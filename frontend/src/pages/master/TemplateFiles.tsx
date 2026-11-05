@@ -1,12 +1,13 @@
 /**
  * Template Laporan - kelola berkas .docx/.xlsx, daftar placeholder, alias & variabel.
  */
-import { useState, useEffect, useRef, lazy, Suspense } from 'react'
-import { Plus, Trash2, RefreshCw, CheckCircle, Download, Upload, ChevronDown, ChevronRight, AlertCircle, File, Wand2, PenLine, Copy, Code } from 'lucide-react'
+import { useState, useEffect, lazy, Suspense } from 'react'
+import { Plus, Trash2, RefreshCw, CheckCircle, Download, Upload, ChevronDown, ChevronRight, AlertCircle, File, Wand2, PenLine, Copy, Code, FileSearch, History } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useConfirm } from '../../components/ConfirmModal'
 import type { Rec } from '../../types/data'
+import { UnggahPeriksaModal, RiwayatModal, TombolDaftarPenanda, BISA_DIPERIKSA } from './TemplatBantu'
 // Editor WYSIWYG membawa tiptap + xlsx (~900 KB). Dimuat hanya saat tombol
 // Edit ditekan, supaya membuka halaman Master tidak menunggu berkas sebesar itu.
 const ExcelEditorModal = lazy(() => import('../../components/TemplateEditorModals')
@@ -725,11 +726,11 @@ export function TabTemplateFiles() {
   const confirmDialog = useConfirm()
   const [files, setFiles]           = useState<Rec[]>([])
   const [loading, setLoading]       = useState(true)
-  const [uploading, setUploading]   = useState<Rec | null>(null)
+  const [unggahModal, setUnggahModal] = useState<{ file: Rec; tersimpan: boolean } | null>(null)
+  const [riwayatModal, setRiwayatModal] = useState<Rec | null>(null)
   const [generating, setGenerating] = useState<string | null>(null)
   const [filter, setFilter]         = useState('Semua')
   const [editModal, setEditModal]   = useState<Rec | null>(null)  // file object being edited
-  const fileRefs = useRef<Record<string, HTMLInputElement | null>>({})
 
   const load = async () => {
     setLoading(true)
@@ -789,24 +790,6 @@ export function TabTemplateFiles() {
     } catch {}
   }
 
-  const handleUpload = async (f: any, file: any) => {
-    if (!file) return
-    const ext = file.name.split('.').pop().toLowerCase()
-    const expected = f.nama_file.split('.').pop().toLowerCase()
-    if (ext !== expected) { toast.error(`Ekstensi harus .${expected}, Anda memilih .${ext}`); return }
-    setUploading(f.key)
-    try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const encoded = f.key.replace('/', '__')
-      await api.post(`/template/files/${encoded}/upload`, fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }, noSuccessToast: true
-      })
-      toast.success(`Template '${f.label}' berhasil diperbarui`)
-      load()
-    } catch {} finally { setUploading(null) }
-  }
-
   const fmtDate = (ts: any) => {
     if (!ts) return '-'
     return new Date(ts * 1000).toLocaleString('id-ID', {
@@ -858,6 +841,14 @@ export function TabTemplateFiles() {
 
   return (
     <div className="space-y-4">
+      {unggahModal && (
+        <UnggahPeriksaModal file={unggahModal.file} tersimpan={unggahModal.tersimpan}
+          onClose={() => setUnggahModal(null)} onSaved={() => load()} />
+      )}
+      {riwayatModal && (
+        <RiwayatModal file={riwayatModal} onClose={() => setRiwayatModal(null)} onRestored={() => load()} />
+      )}
+
       {/* WYSIWYG Editor Modals */}
       {editModal && (
         <Suspense fallback={
@@ -905,6 +896,7 @@ export function TabTemplateFiles() {
             }}>{k}</button>
         ))}
         <div className="flex-1"/>
+        <TombolDaftarPenanda/>
         {files.some(f => f.mode==='hybrid' && !f.ada) && (
           <button
             onClick={handleGenerateAll}
@@ -993,18 +985,19 @@ export function TabTemplateFiles() {
                               </button>
                             )}
                           </div>
-                          <input ref={el => { fileRefs.current[f.key] = el }} type="file"
-                            accept={`.${f.tipe}`} className="hidden"
-                            onChange={e => { handleUpload(f, e.target.files?.[0]); e.target.value='' }}
-                          />
-                          <button onClick={() => fileRefs.current[f.key]?.click()}
-                            disabled={uploading === f.key}
-                            title={f.ada ? 'Ganti template (upload file baru)' : 'Unggah template'}
-                            className="btn btn-primary btn-sm px-2">
-                            {uploading === f.key
-                              ? <RefreshCw size={12} className="animate-spin"/>
-                              : <Upload size={12}/>}
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button onClick={() => setUnggahModal({ file: f, tersimpan: false })}
+                              title={f.ada ? 'Ganti template (unggah file baru)' : 'Unggah template'}
+                              className="btn btn-primary btn-sm px-2">
+                              <Upload size={12}/>
+                            </button>
+                            {f.ada && (
+                              <button onClick={() => setRiwayatModal(f)} title="Riwayat versi (unduh / kembalikan)"
+                                className="btn btn-secondary btn-sm px-2">
+                                <History size={12}/>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ) : f.mode === 'hybrid' ? (
                         <div className="flex flex-col gap-1 items-center">
@@ -1055,23 +1048,32 @@ export function TabTemplateFiles() {
                                 : <PenLine size={11}/>}
                               {f.ada ? 'Edit' : 'Edit (Buat Default)'}
                             </button>
-                            <input ref={el => { fileRefs.current[f.key] = el }} type="file"
-                              accept={`.${f.tipe}`} className="hidden"
-                              onChange={e => { handleUpload(f, e.target.files?.[0]); e.target.value='' }}
-                            />
-                            <button onClick={() => fileRefs.current[f.key]?.click()}
-                              disabled={uploading === f.key}
+                            <button onClick={() => setUnggahModal({ file: f, tersimpan: false })}
                               title={f.ada
-                                ? 'Unggah file dari komputer (ganti file yang ada di server)'
+                                ? 'Unggah file dari komputer — diperiksa & dipratinjau dulu sebelum mengganti templat'
                                 : 'Unggah file template dari komputer'}
                               className="btn btn-primary btn-sm flex items-center gap-1 flex-1 justify-center"
                               style={{ fontSize:11 }}>
-                              {uploading === f.key
-                                ? <RefreshCw size={11} className="animate-spin"/>
-                                : <Upload size={11}/>}
+                              <Upload size={11}/>
                               Unggah
                             </button>
                           </div>
+                          {/* Baris 3: Periksa + Riwayat */}
+                          {f.ada && (
+                            <div className="flex items-center gap-1 w-full">
+                              {BISA_DIPERIKSA.includes(f.key) && (
+                                <button onClick={() => setUnggahModal({ file: f, tersimpan: true })}
+                                  title="Periksa templat aktif & lihat hasil cetak dengan data sungguhan"
+                                  className="btn btn-secondary btn-sm flex items-center gap-1 flex-1 justify-center" style={{ fontSize:11 }}>
+                                  <FileSearch size={11}/> Periksa
+                                </button>
+                              )}
+                              <button onClick={() => setRiwayatModal(f)} title="Riwayat versi (unduh / kembalikan)"
+                                className="btn btn-secondary btn-sm flex items-center gap-1 flex-1 justify-center" style={{ fontSize:11 }}>
+                                <History size={11}/> Riwayat
+                              </button>
+                            </div>
+                          )}
                           <div className="text-xs" style={{ color: f.ada ? '#15803d' : '#b45309', fontSize:10 }}>
                             {f.ada
                               ? <><CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>Template file aktif</>
@@ -1137,10 +1139,12 @@ export function TabTemplateFiles() {
             <span style={{ color:'#94a3b8' }}>→</span>
             <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#0369a1', fontSize:10 }}>DL</span>
             <span style={{ color:'#94a3b8' }}>→</span>
-            <span>Edit di Word/Excel desktop</span>
+            <span>Edit di Word/Excel desktop — tulis penanda seperti <code>[Nama Pembeli]</code>, <code>[Volume Meranti 30-39]</code></span>
             <span style={{ color:'#94a3b8' }}>→</span>
             <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#15803d', fontSize:10 }}>Unggah</span>
+            <span>(diperiksa + pratinjau data sungguhan sebelum disimpan)</span>
           </div>
+          <div className="mt-1">Daftar semua penanda: tombol <b>Daftar Penanda (Word)</b>. Versi lama tersimpan otomatis — tombol <b>Riwayat</b> untuk mengembalikan.</div>
         </div>
         <div className="mt-2 text-xs p-2 rounded" style={{ background:'#fef3c7', color:'#92400e' }}>
           <b>Tips:</b> Jangan hapus/ubah teks <code>{'{{ variabel }}'}</code> - diisi otomatis saat cetak. Ubah hanya format, font, warna, dan tata letak.

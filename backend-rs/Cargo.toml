@@ -42,6 +42,11 @@ lettre = { version = "0.11.23", default-features = false, features = ["builder",
 rusqlite = { version = "0.32", features = ["bundled", "serialize"] }
 regex = "1.13.1"
 roxmltree = "0.21.2"
+scraper = "0.29.0"
+ego-tree = "0.11.0"
+fancy-regex = "0.20.0"
+minijinja = { version = "3.0.5", features = ["serde"] }
+lopdf = "0.47.0"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

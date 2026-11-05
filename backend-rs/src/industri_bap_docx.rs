@@ -15,7 +15,7 @@ use crate::industri::{baris1, cd_lampiran, galat, hari_ini, Baris};
 use crate::industri_dok::{bap_olahan, nomor_bap_olahan};
 use crate::py::{galat_500, str_py};
 use axum::{
-    extract::{ConnectInfo, Path, Request, State},
+    extract::{Path, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
@@ -23,7 +23,6 @@ use axum::{
 };
 use chrono::{Datelike, NaiveDate};
 use serde_json::Value;
-use std::net::SocketAddr;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -506,21 +505,8 @@ fn render_bapb(doc: &mut dx::Docx, d: &Data) -> Result<(), ApiError> {
     })
 }
 
-async fn unduh(
-    u: AuthUser,
-    s: AppState,
-    alamat: SocketAddr,
-    id_ba: String,
-    req: Request,
-    bapb: bool,
-) -> Result<Response, ApiError> {
+async fn unduh(u: AuthUser, s: AppState, id_ba: String, bapb: bool) -> Result<Response, ApiError> {
     u.butuh_industri(&s.pool).await?;
-    let nama_tmpl = if bapb { "BAP_BAPB.docx" } else { "BAP_BASTK.docx" };
-    let path = crate::tmpl::dir_templat().join("bap").join(nama_tmpl);
-    if !path.exists() {
-        // Flask memakai dokumen kosong bawaan python-docx bila templat tak ada
-        return Ok(crate::proxy::teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await);
-    }
     let Some((no_ba, isi)) = dokumen_bap(&s, &id_ba, bapb).await? else {
         return galat(StatusCode::NOT_FOUND, "BAP tidak ditemukan");
     };
@@ -531,13 +517,15 @@ async fn unduh(
 }
 
 /// Berkas .docx BAST (`bapb=false`) atau BAPB satu BAP olahan: (no_ba, isi); None = tak ada.
-/// Templat wajib ada (pemanggil memeriksanya lebih dulu).
+/// Templat tak ada → dokumen kosong bawaan python-docx (`Document()`), seperti Flask.
 pub(crate) async fn dokumen_bap(s: &AppState, id_ba: &str, bapb: bool) -> Result<Option<(String, Vec<u8>)>, ApiError> {
+    const KOSONG: &[u8] = include_bytes!("../assets/templat_bawaan/python_docx_kosong.docx");
     let nama_tmpl = if bapb { "BAP_BAPB.docx" } else { "BAP_BASTK.docx" };
     let path = crate::tmpl::dir_templat().join("bap").join(nama_tmpl);
     let Some((ba, p, item)) = bap_olahan(s, id_ba).await? else { return Ok(None) };
     let d = data_dokumen(s, &ba, &p, item).await?;
-    let mut doc = dx::buka(&std::fs::read(&path).map_err(|_| galat_500())?)?;
+    let bytes = if path.exists() { std::fs::read(&path).map_err(|_| galat_500())? } else { KOSONG.to_vec() };
+    let mut doc = dx::buka(&bytes)?;
     if bapb {
         render_bapb(&mut doc, &d)?;
     } else {
@@ -553,24 +541,12 @@ pub(crate) async fn nomor_ba(s: &AppState, id_ba: &str) -> Result<Option<String>
     Ok(Some(tx(&ba, "nomor_ba").unwrap_or(no_ba)))
 }
 
-async fn unduh_bast(
-    u: AuthUser,
-    State(s): State<AppState>,
-    ConnectInfo(alamat): ConnectInfo<SocketAddr>,
-    Path(id_ba): Path<String>,
-    req: Request,
-) -> Result<Response, ApiError> {
-    unduh(u, s, alamat, id_ba, req, false).await
+async fn unduh_bast(u: AuthUser, State(s): State<AppState>, Path(id_ba): Path<String>) -> Result<Response, ApiError> {
+    unduh(u, s, id_ba, false).await
 }
 
-async fn unduh_bapb(
-    u: AuthUser,
-    State(s): State<AppState>,
-    ConnectInfo(alamat): ConnectInfo<SocketAddr>,
-    Path(id_ba): Path<String>,
-    req: Request,
-) -> Result<Response, ApiError> {
-    unduh(u, s, alamat, id_ba, req, true).await
+async fn unduh_bapb(u: AuthUser, State(s): State<AppState>, Path(id_ba): Path<String>) -> Result<Response, ApiError> {
+    unduh(u, s, id_ba, true).await
 }
 
 #[cfg(test)]

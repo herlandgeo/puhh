@@ -2,10 +2,7 @@
 //! laporan, konfigurasi SMTP, style/konten per dokumen, alias variabel, metadata & pratinjau variabel.
 //!
 //! `files/<k>/upload` + `convert-markers` (marker [NAMA] → Jinja): `template_marker.rs`.
-//! Tetap di Flask (pembungkus pustaka dokumen Python): `files/<k>/generate` (template_generator,
-//! python-docx/openpyxl), `upload-html` (htmldocx), `read-html` (mammoth). Rute itu tidak
-//! didaftarkan di sini, jadi jatuh ke proxy cadangan. Berkas yang ditulis Flask dibaca dari folder
-//! yang sama.
+//! `files/<k>/generate`, `read-html`, `upload-html`: `template_dok.rs`.
 
 use crate::auth::AppState;
 use crate::bap::{data_bap, konteks_bertipe};
@@ -54,7 +51,7 @@ pub(crate) struct Berkas {
     pub(crate) mode: &'static str,
     keterangan: &'static str,
     form_no: Option<&'static str>,
-    generator: Option<&'static str>,
+    pub(crate) generator: Option<&'static str>,
 }
 
 const fn f(key: &'static str, label: &'static str, tipe: &'static str, jenis: &'static str, keterangan: &'static str) -> Berkas {
@@ -555,7 +552,7 @@ async fn simpan_alias(u: AuthUser, State(s): State<AppState>, b: Bytes) -> Hasil
 // ── Variabel templat ──────────────────────────────────────────────────────
 
 /// `VAR_METADATA_BAP` (kategori, tag, deskripsi, contoh) — urutan sama.
-fn metadata_bap() -> Vec<(String, String, String, String)> {
+pub(crate) fn metadata_bap() -> Vec<(String, String, String, String)> {
     const DASAR: [(&str, &str, &str, &str); 66] = [
         ("Tanggal", "tanggal_text", "Tanggal bhs Indonesia", "10 April 2026"),
         ("Tanggal", "tanggal_angka", "Tanggal angka DD/MM/YYYY", "10/04/2026"),

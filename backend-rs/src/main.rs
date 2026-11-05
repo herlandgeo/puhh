@@ -10,7 +10,7 @@ use sipuhh_rs::{
     lhp, penarikan, pengukuran, unggah_pengukuran, sistem, mobile, laporan_harian, industri, industri_dok, industri_tulis, industri_unduh, ekspor_xlsx, lhc_unggah, lhp_xlsx, lhp_rekap_xlsx, lhp_unggah, bucking_unggah, stapel_unggah, master_unggah, penjualan, penjualan_xlsx, dashboard_xlsx, laporan, lap_nominal, lap_realisasi, lap_pemanenan, lap_sipashut, lap_sasaran, lap_lmkb, lap_lmkb_xlsx, lap_rekap_mutasi, lap_lmkb_surat, lap_rekap_penjualan, lap_rekap_bulanan, bap, bap_lampiran, gis, dash_laporan,
     master, master_tulis,
     proxy::{self, Proxy},
-    qr, stapel, template, email, admin_backup, admin_berkas, admin_query, lap_rekap_skshhk, lap_lmkb_industri, industri_bap_docx, pratinjau, gis_shp, template_marker,
+    qr, stapel, template, email, admin_backup, admin_berkas, admin_query, lap_rekap_skshhk, lap_lmkb_industri, industri_bap_docx, pratinjau, gis_shp, template_marker, template_dok, template_bantu,
     user,
 };
 use sqlx::postgres::PgPoolOptions;
@@ -156,6 +156,8 @@ async fn main() {
         .merge(pratinjau::router())
         .merge(gis_shp::router())
         .merge(template_marker::router())
+        .merge(template_dok::router())
+        .merge(template_bantu::router())
         .merge(lap_rekap_skshhk::router());
     // Auth Rust (login, quick-login, refresh, logout, me) sudah lulus tests/paritas_auth.py.
     // RS_AUTH=0 mengembalikannya ke Flask bila perlu.

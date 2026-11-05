@@ -100,15 +100,21 @@ fn sel(s: &Sel) -> String {
     )
 }
 
-/// Kemas `document.xml` menjadi berkas .docx.
+/// Kertas Letter tegak (seperti dokumen python-docx `buat_rekap_skshhk`).
+const SECT_LETTER: &str = "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/>\
+     <w:pgMar w:top=\"1418\" w:right=\"1134\" w:bottom=\"1418\" w:left=\"1701\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>";
+
+/// Kemas `document.xml` menjadi berkas .docx (kertas Letter tegak).
 fn kemas(isi_body: &str) -> Result<Vec<u8>, ApiError> {
+    kemas_dengan(isi_body, SECT_LETTER)
+}
+
+/// Kemas `document.xml` dengan pengaturan halaman (`<w:sectPr>`) sendiri.
+fn kemas_dengan(isi_body: &str, sect_pr: &str) -> Result<Vec<u8>, ApiError> {
     let dokumen = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
          <w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" \
-         xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><w:body>{isi_body}\
-         <w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/>\
-         <w:pgMar w:top=\"1418\" w:right=\"1134\" w:bottom=\"1418\" w:left=\"1701\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/>\
-         </w:sectPr></w:body></w:document>"
+         xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><w:body>{isi_body}{sect_pr}</w:body></w:document>"
     );
     let berkas: [(&str, String); 4] = [
         (
@@ -245,6 +251,178 @@ pub fn rekap_skshhk(no_skshhk: &str, pembeli: &str, tanggal: &str, no_dkb: &str,
     kemas(&b)
 }
 
+/// Penanda tangan LMKB: jabatan (di atas ruang tanda tangan), nama, keterangan di bawah nama.
+pub struct Ttd {
+    pub judul: String,
+    pub nama: String,
+    pub keterangan: String,
+}
+
+/// LMKB Word (`/api/laporan/lmkb/download?format=docx`) dari data `lap_lmkb::hitung`:
+/// satu tabel kelompok jenis × kelas diameter + Sub Total per kelompok + Total, gaya laporan
+/// seragam (header biru `8FAADC` berteks hitam, total kuning `FFF2CC`, font DIN Light),
+/// kertas F4 melintang. Tanda tangan: GANISPH di kiri, Kasie. PUHH & PHH di kanan.
+///
+/// Generator Flask lama (`docx_service.buat_lmkb`) menunggu `detail` datar (`r["jenis"]`)
+/// dan selalu gagal `KeyError` dengan keluaran `hitung_lmkb` sekarang; versi ini mengikuti
+/// bentuk data yang berlaku.
+pub fn lmkb(data: &Value, kiri: Option<Ttd>, kanan: Option<Ttd>, tanggal_ttd: &str) -> Result<Vec<u8>, ApiError> {
+    const BIRU: &str = "8FAADC";
+    const KUNING: &str = "FFF2CC";
+    const KOLOM: [(&str, f64); 11] = [
+        ("No", 1.0),
+        ("Kelompok Jenis", 3.0),
+        ("Kelas Diameter", 3.2),
+        ("Batang", 2.0),
+        ("Volume (m³)", 2.6),
+        ("Batang", 2.0),
+        ("Volume (m³)", 2.6),
+        ("Batang", 2.0),
+        ("Volume (m³)", 2.6),
+        ("Batang", 2.0),
+        ("Volume (m³)", 2.6),
+    ];
+    const NILAI: [(&str, &str); 8] = [
+        ("saldo_awal_batang", "saldo_awal_b"),
+        ("saldo_awal_volume", "saldo_awal_v"),
+        ("masuk_batang", "masuk_b"),
+        ("masuk_volume", "masuk_v"),
+        ("keluar_batang", "keluar_b"),
+        ("keluar_volume", "keluar_v"),
+        ("saldo_akhir_batang", "saldo_akhir_b"),
+        ("saldo_akhir_volume", "saldo_akhir_v"),
+    ];
+    let h = &data["header"];
+    let teks_h = |k: &str| match &h[k] {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        v => crate::py::str_py(v),
+    };
+    let par = |t: &str, ukuran: u32, tebal: bool, garis_bawah: bool| {
+        format!(
+            "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr>\
+             <w:rFonts w:ascii=\"DIN Light\" w:hAnsi=\"DIN Light\" w:cs=\"DIN Light\"/>{}{}<w:sz w:val=\"{}\"/></w:rPr>\
+             <w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
+            if tebal { "<w:b/>" } else { "" },
+            if garis_bawah { "<w:u w:val=\"single\"/>" } else { "" },
+            ukuran * 2,
+            x(t)
+        )
+    };
+    let mut b = String::new();
+    b.push_str(&par("LAPORAN MUTASI KAYU BULAT", 14, true, false));
+    b.push_str(&par(&format!("PT. ITCI Kartika Utama - {}", teks_h("kode_tpk")), 11, false, false));
+    b.push_str(&par(&format!("Periode: {} {} ({})", teks_h("nama_bulan"), teks_h("tahun"), teks_h("periode")), 11, false, false));
+    b.push_str("<w:p/>");
+
+    b.push_str(
+        "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"0\" w:type=\"auto\"/>\
+         <w:jc w:val=\"center\"/><w:tblLook w:val=\"04A0\"/></w:tblPr><w:tblGrid>",
+    );
+    for (_, w) in KOLOM {
+        b.push_str(&format!("<w:gridCol w:w=\"{}\"/>", (w * 567.0) as i64));
+    }
+    b.push_str("</w:tblGrid>");
+    let lebar = |a: usize, n: usize| KOLOM[a..a + n].iter().map(|k| k.1).sum::<f64>();
+    // sel judul: biru, tebal, rata tengah vertikal; `vmerge` untuk gabungan dua baris judul
+    let kepala = |teks: &str, lebar_cm: f64, rentang: u32, vmerge: Option<&str>| {
+        let c = sel(&Sel { lebar_cm, teks, tebal: true, ukuran: 9, rata: "center", latar: Some(BIRU), warna: None, rentang });
+        let tambah = match vmerge {
+            Some(v) => format!("<w:vMerge w:val=\"{v}\"/><w:vAlign w:val=\"center\"/>"),
+            None => "<w:vAlign w:val=\"center\"/>".into(),
+        };
+        let c = c.replacen("</w:tcPr>", &format!("{tambah}</w:tcPr>"), 1);
+        if vmerge == Some("continue") {
+            let a = c.find("<w:p>").unwrap_or(c.len());
+            format!("{}<w:p/></w:tc>", &c[..a])
+        } else {
+            c
+        }
+    };
+    b.push_str("<w:tr><w:trPr><w:tblHeader/></w:trPr>");
+    for (i, t) in ["No", "Kelompok Jenis", "Kelas Diameter"].iter().enumerate() {
+        b.push_str(&kepala(t, KOLOM[i].1, 1, Some("restart")));
+    }
+    for (i, t) in ["Saldo Awal", "Masuk", "Keluar", "Saldo Akhir"].iter().enumerate() {
+        b.push_str(&kepala(t, lebar(3 + i * 2, 2), 2, None));
+    }
+    b.push_str("</w:tr><w:tr><w:trPr><w:tblHeader/></w:trPr>");
+    for k in &KOLOM[..3] {
+        b.push_str(&kepala("", k.1, 1, Some("continue")));
+    }
+    for (t, w) in &KOLOM[3..] {
+        b.push_str(&kepala(t, *w, 1, None));
+    }
+    b.push_str("</w:tr>");
+
+    // batang tanpa desimal, volume 2 desimal (format Indonesia)
+    let nilai = |b: &mut String, ambil: &dyn Fn(usize) -> Option<Value>, tebal: bool, latar: Option<&str>| {
+        for j in 0..8 {
+            let t = angka(ambil(j).as_ref(), if j % 2 == 0 { 0 } else { 2 });
+            b.push_str(&sel(&Sel { lebar_cm: KOLOM[3 + j].1, teks: &t, tebal, ukuran: 9, rata: "right", latar, warna: None, rentang: 1 }));
+        }
+    };
+    let biasa = |lebar_cm: f64, teks: &str, rata: &str| sel(&Sel { lebar_cm, teks, tebal: false, ukuran: 9, rata, latar: None, warna: None, rentang: 1 });
+    let kosong = Vec::new();
+    let mut no = 0;
+    for grup in data["detail"].as_array().unwrap_or(&kosong) {
+        let kel = grup["kelompok_jenis"].as_str().unwrap_or("");
+        for r in grup["baris"].as_array().unwrap_or(&kosong) {
+            no += 1;
+            b.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+            b.push_str(&biasa(KOLOM[0].1, &no.to_string(), "center"));
+            b.push_str(&biasa(KOLOM[1].1, kel, "left"));
+            b.push_str(&biasa(KOLOM[2].1, r["kelas_diam_label"].as_str().unwrap_or(""), "left"));
+            nilai(&mut b, &|j| r.get(NILAI[j].0).cloned(), false, None);
+            b.push_str("</w:tr>");
+        }
+        b.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+        let judul_sub = format!("Sub Total {kel}");
+        b.push_str(&sel(&Sel { lebar_cm: lebar(0, 3), teks: &judul_sub, tebal: true, ukuran: 9, rata: "center", latar: Some(KUNING), warna: None, rentang: 3 }));
+        let sub = &grup["subtotal"];
+        nilai(&mut b, &|j| sub.get(NILAI[j].1).cloned(), true, Some(KUNING));
+        b.push_str("</w:tr>");
+    }
+    b.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+    b.push_str(&sel(&Sel { lebar_cm: lebar(0, 3), teks: "TOTAL", tebal: true, ukuran: 10, rata: "center", latar: Some(KUNING), warna: None, rentang: 3 }));
+    let total = &data["total"];
+    nilai(&mut b, &|j| total.get(NILAI[j].1).cloned(), true, Some(KUNING));
+    b.push_str("</w:tr></w:tbl><w:p/>");
+
+    // ── tanda tangan: tabel dua kolom tanpa garis ──
+    let blok = |t: Option<Ttd>, judul_bawaan: &str, baris_atas: &str| -> String {
+        let t = t.unwrap_or(Ttd { judul: judul_bawaan.into(), nama: String::new(), keterangan: String::new() });
+        let mut c = String::from("<w:tc><w:tcPr><w:tcW w:w=\"7371\" w:type=\"dxa\"/></w:tcPr>");
+        c.push_str(&par(baris_atas, 10, false, false));
+        c.push_str(&par(&t.judul, 10, false, false));
+        for _ in 0..4 {
+            c.push_str(&par("", 10, false, false));
+        }
+        if t.nama.is_empty() {
+            c.push_str(&par("(__________________________)", 10, true, false));
+        } else {
+            c.push_str(&par(&t.nama, 10, true, true));
+        }
+        c.push_str(&par(&t.keterangan, 10, false, false));
+        c.push_str("</w:tc>");
+        c
+    };
+    b.push_str(
+        "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:jc w:val=\"center\"/><w:tblBorders>\
+         <w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/><w:right w:val=\"nil\"/>\
+         <w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders><w:tblLook w:val=\"04A0\"/></w:tblPr>\
+         <w:tblGrid><w:gridCol w:w=\"7371\"/><w:gridCol w:w=\"7371\"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>",
+    );
+    b.push_str(&blok(kiri, "GANISPH PKB", "Dibuat oleh,"));
+    b.push_str(&blok(kanan, "Kasie. PUHH & PHH", &format!("{}, Diperiksa oleh,", tgl_indo(tanggal_ttd))));
+    b.push_str("</w:tr></w:tbl>");
+
+    // F4/Folio melintang 33 × 21,5 cm, margin 1,5 cm
+    let sect = "<w:sectPr><w:pgSz w:w=\"18711\" w:h=\"12191\" w:orient=\"landscape\"/>\
+                <w:pgMar w:top=\"851\" w:right=\"851\" w:bottom=\"851\" w:left=\"851\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr>";
+    kemas_dengan(&b, sect)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +455,36 @@ mod tests {
         assert!(doc.contains("TOTAL  1 Batang"));
         assert!(doc.contains("1,23"));
         assert!(doc.contains("10 April 2026"));
+    }
+
+    #[test]
+    fn lmkb_docx_terbaca() {
+        let sel = json!({"saldo_awal_b": 1200, "saldo_awal_v": 1234.5, "masuk_b": 3, "masuk_v": 1.0,
+                         "keluar_b": 0, "keluar_v": 0.0, "saldo_akhir_b": 1203, "saldo_akhir_v": 1235.5});
+        let data = json!({
+            "header": {"tahun": 2026, "bulan": 4, "nama_bulan": "April", "periode": "2026-04-01 s/d 2026-04-30", "kode_tpk": "TPK-HTN-KM88"},
+            "detail": [{"kelompok_jenis": "Meranti", "baris": [
+                {"kelas_diam_label": "KBK (≤19 cm)", "saldo_awal_batang": 1200, "saldo_awal_volume": 1234.5,
+                 "masuk_batang": 3, "masuk_volume": 1.0, "keluar_batang": 0, "keluar_volume": 0.0,
+                 "saldo_akhir_batang": 1203, "saldo_akhir_volume": 1235.5}],
+                "subtotal": sel.clone()}],
+            "total": sel
+        });
+        let kanan = Ttd { judul: "Kasie. PUHH & PHH".into(), nama: "Budi <B>".into(), keterangan: "No. Reg 1".into() };
+        let isi = lmkb(&data, None, Some(kanan), "2026-04-30").unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(isi)).unwrap();
+        let mut doc = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut doc).unwrap();
+        assert!(doc.contains("TPK-HTN-KM88"));
+        assert!(doc.contains("Sub Total Meranti"));
+        assert!(doc.contains("1.234,50"));
+        assert!(doc.contains(">1.203<"));
+        assert!(doc.contains("Budi &lt;B&gt;"));
+        assert!(doc.contains("Kasie. PUHH &amp; PHH"));
+        assert!(doc.contains("GANISPH PKB"));
+        assert!(doc.contains("30 April 2026"));
+        assert!(doc.contains("w:orient=\"landscape\""));
+        assert_eq!(doc.matches("<w:tc>").count(), doc.matches("</w:tc>").count());
+        assert_eq!(doc.matches("<w:tr>").count(), doc.matches("</w:tr>").count());
     }
 }
