@@ -1,7 +1,7 @@
 //! `/api/admin/*` JSON — padanan `routes/admin.py`: konfigurasi landing & GitHub,
 //! tanda tangan rekap (baca), matriks hak akses, daftar tabel query editor.
 //!
-//! Tetap di Flask: berkas (`/uploads/*`, unggah foto/audio/TTD, hapus TTD), query editor
+//! Berkas (`/uploads/*`, unggah foto/audio/TTD, hapus TTD): `admin_berkas.rs`. Tetap di Flask: query editor
 //! (`/query`, `/query/export`), dan `/backup` (ZIP + pg_dump).
 
 use crate::auth::AppState;
@@ -22,7 +22,13 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/admin/landing-config", get(landing_config))
         .route("/api/admin/landing-audio-toggle", post(toggle_audio))
-        .route("/api/admin/rekap-ttd-signature", get(ttd_signature))
+        .route(
+            "/api/admin/rekap-ttd-signature",
+            get(ttd_signature)
+                .post(crate::admin_berkas::unggah_ttd)
+                .delete(crate::admin_berkas::hapus_ttd)
+                .layer(axum::extract::DefaultBodyLimit::max(50 * 1024 * 1024)),
+        )
         .route("/api/admin/config/github", get(github_baca).post(github_simpan))
         .route("/api/admin/tables", get(daftar_tabel))
         .route("/api/admin/permissions", get(daftar_izin))

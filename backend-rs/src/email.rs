@@ -287,7 +287,7 @@ fn hari_ini() -> chrono::NaiveDate {
 }
 
 /// Baris batang SKSHHK untuk rekap (kueri sama di email laporan & email penjualan).
-async fn batang_skshhk(s: &AppState, no: &str) -> Result<Vec<Baris>, ApiError> {
+pub(crate) async fn batang_skshhk(s: &AppState, no: &str) -> Result<Vec<Baris>, ApiError> {
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
     db::semua_di(
         &mut c,

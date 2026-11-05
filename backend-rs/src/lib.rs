@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod admin_berkas;
 pub mod aktivitas;
 pub mod audit;
 pub mod bucking;
@@ -54,6 +55,7 @@ pub mod lap_lmkb_xlsx;
 pub mod lap_rekap_mutasi;
 pub mod lap_lmkb_surat;
 pub mod lap_rekap_penjualan;
+pub mod lap_rekap_skshhk;
 pub mod lap_rekap_bulanan;
 pub mod bap;
 pub mod gis;
