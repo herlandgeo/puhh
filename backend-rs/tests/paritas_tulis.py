@@ -1400,6 +1400,14 @@ def main():
     for tbl in f["baris"]:
         lapor(f"isi {tbl}", f["baris"][tbl], r["baris"][tbl], gagal)
     lapor(f"audit_log ({len(f['jejak'])} vs {len(r['jejak'])} baris)", f["jejak"], r["jejak"], gagal)
+    if len(f["jejak"]) != len(r["jejak"]):
+        # tunjukkan baris audit yang tak berpasangan (urutan diabaikan)
+        import difflib
+        fa = [repr(x)[:220] for x in f["jejak"]]
+        ra = [repr(x)[:220] for x in r["jejak"]]
+        for d in difflib.unified_diff(fa, ra, "flask", "rust", n=0, lineterm=""):
+            if d[:1] in "+-" and not d.startswith(("+++", "---")):
+                print("     ", d)
     uji_sync(c, gagal)
     uji_rekap(c, gagal)
     kembalikan_asli(c)

@@ -101,40 +101,20 @@ def detail_dkds(dkds_id):
 
 
 def stok_olahan(jenis=None, tpk=None):
-    """Stok produk olahan siap kirim = produksi − DKDS keluar, per jenis+kelompok.
+    """Stok produk olahan siap kirim = produksi − penjualan − DKDS keluar, per jenis+kelompok.
 
-    Bila `tpk` diisi, hanya stok di TPK itu: produksi yang dicatat di TPK
-    tersebut dikurangi DKDS yang dikirim dari TPK tersebut.
+    Satu definisi dengan LMHHOK dan cek stok penjualan (services/stok_olahan_service.py).
+    Bila `tpk` diisi, hanya stok di TPK itu. Kelompok yang hanya muncul di pengeluaran ikut
+    tampil (negatif) supaya selisihnya terlihat.
     """
-    wp, pp = "", [INDUSTRI_NAMA]
-    if jenis:
-        wp = "AND p.jenis_produksi=%s"; pp.append(jenis)
-    if tpk:
-        wp += " AND p.kode_tpk=%s"; pp.append(tpk)
-    prod = query(f"""
-        SELECT p.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kel,
-               COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
-        FROM t_produksi_hasil h JOIN t_produksi p ON p.id=h.produksi_id
-        WHERE h.industri_nama=%s {wp} GROUP BY 1,2
-    """, pp) or []
-    wk, pk = "", [INDUSTRI_NAMA]
-    if jenis:
-        wk = "AND i.jenis_produksi=%s"; pk.append(jenis)
-    if tpk:
-        wk += " AND d.kode_tpk=%s"; pk.append(tpk)
-    keluar = query(f"""
-        SELECT i.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kel,
-               COALESCE(SUM(i.volume_m3),0)::float AS v
-        FROM t_dkds_item i JOIN t_dkds d ON d.id = i.dkds_id
-        WHERE i.industri_nama=%s {wk} GROUP BY 1,2
-    """, pk) or []
-    pm = {(r["jenis"], r["kel"]): r["v"] or 0.0 for r in prod}
-    km = {(r["jenis"], r["kel"]): r["v"] or 0.0 for r in keluar}
+    from services.stok_olahan_service import keluar_olahan, produksi_olahan
+    pm = produksi_olahan(tpk, jenis)
+    jm, km = keluar_olahan(tpk, jenis)
     out = {}
-    for key in set(pm) | set(km):
+    for key in set(pm) | set(jm) | set(km):
         j, k = key
         out.setdefault(j, {"per_kelompok": {}, "total": 0.0})
-        sisa = round(pm.get(key, 0.0) - km.get(key, 0.0), 4)
+        sisa = round(pm.get(key, 0.0) - jm.get(key, 0.0) - km.get(key, 0.0), 4)
         if k != "-":
             out[j]["per_kelompok"][k] = sisa
         out[j]["total"] = round(out[j]["total"] + sisa, 4)

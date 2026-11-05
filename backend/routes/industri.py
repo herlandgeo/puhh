@@ -1825,89 +1825,20 @@ def penjualan_olahan_list():
 def _stok_produk_semua(tpk=None):
     """Stok produk olahan SELURUH jenis sekaligus: {jenis: {per_kelompok, total}}.
 
-    Dipanggil sekali per layar. Versi per-jenis membuat dua kueri untuk tiap
-    jenis produksi, dan dengan basis data yang jauh (tiap kueri 1-2 detik)
-    itu saja sudah membuat ringkasan menunggu belasan detik.
+    stok = produksi − penjualan − DKDS (services/stok_olahan_service.py, sama dengan LMHHOK).
+    Dipanggil sekali per layar: dengan basis data yang jauh tiap kueri 1-2 detik.
     """
-    prod = query("""
-        SELECT p.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kel,
-               COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
-        FROM t_produksi_hasil h JOIN t_produksi p ON p.id = h.produksi_id
-        WHERE h.industri_nama=%s AND p.industri_nama=%s
-          AND (%s::text IS NULL OR p.kode_tpk = %s)
-        GROUP BY 1,2""", [INDUSTRI_NAMA, INDUSTRI_NAMA, tpk, tpk]) or []
-    sold = query("""
-        SELECT jenis, kel, COALESCE(SUM(v),0)::float AS v FROM (
-            SELECT p.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kel,
-                   i.volume_m3 AS v
-            FROM t_penjualan_olahan_item i
-            JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
-            WHERE p.industri_nama=%s AND (%s::text IS NULL OR p.kode_tpk = %s)
-            UNION ALL
-            SELECT p.jenis_produksi, COALESCE(p.kelompok_jenis,'-'), p.volume_m3
-            FROM t_penjualan_olahan p
-            WHERE p.industri_nama=%s AND (%s::text IS NULL OR p.kode_tpk = %s)
-              AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i
-                              WHERE i.penjualan_id = p.id)
-        ) z GROUP BY 1,2""",
-        [INDUSTRI_NAMA, tpk, tpk, INDUSTRI_NAMA, tpk, tpk]) or []
-
-    hasil = {}
-    for r in prod:
-        d = hasil.setdefault(r["jenis"], {"prod": {}, "sold": {}})
-        d["prod"][r["kel"]] = r["v"] or 0.0
-    for r in sold:
-        d = hasil.setdefault(r["jenis"], {"prod": {}, "sold": {}})
-        d["sold"][r["kel"]] = r["v"] or 0.0
-
-    out = {}
-    for jenis in JENIS_PRODUKSI:
-        d = hasil.get(jenis, {"prod": {}, "sold": {}})
-        pmap, smap = d["prod"], d["sold"]
-        out[jenis] = {
-            "per_kelompok": {k: round(v - smap.get(k, 0.0), 4)
-                             for k, v in pmap.items() if k != "-"},
-            "total": round(sum(pmap.values()) - sum(smap.values()), 4),
-        }
-    return out
+    from services.stok_olahan_service import stok_bersih
+    st = stok_bersih(tpk)
+    return {j: st.get(j, {"per_kelompok": {}, "total": 0.0}) for j in JENIS_PRODUKSI}
 
 
 def _stok_produk_detail(jenis, tpk=None):
-    """Stok produk olahan (diproduksi − terjual) untuk satu jenis_produksi.
+    """Stok produk olahan satu jenis_produksi = produksi − penjualan − DKDS.
     Return {"per_kelompok": {kel: stok}, "total": float}.
-    Penjualan tanpa kelompok (NULL) dikurangkan dari TOTAL saja."""
-    prod = query("""
-        SELECT COALESCE(h.kelompok_jenis,'-') AS kel,
-               COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
-        FROM t_produksi_hasil h JOIN t_produksi p ON p.id = h.produksi_id
-        WHERE h.industri_nama=%s AND p.jenis_produksi=%s AND p.industri_nama=%s
-          AND (%s::text IS NULL OR p.kode_tpk = %s)
-        GROUP BY 1""", [INDUSTRI_NAMA, jenis, INDUSTRI_NAMA, tpk, tpk]) or []
-    # Penjualan yang punya rincian set ukuran dihitung dari rinciannya, karena
-    # kelompok jenisnya ada di sana; kepala dokumennya sengaja dikosongkan bila
-    # memuat lebih dari satu kelompok. Penjualan lama tanpa rincian tetap
-    # dihitung dari kepala dokumen.
-    sold = query("""
-        SELECT kel, COALESCE(SUM(v),0)::float AS v FROM (
-            SELECT COALESCE(i.kelompok_jenis,'-') AS kel, i.volume_m3 AS v
-            FROM t_penjualan_olahan_item i
-            JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
-            WHERE p.industri_nama=%s AND p.jenis_produksi=%s
-              AND (%s::text IS NULL OR p.kode_tpk = %s)
-            UNION ALL
-            SELECT COALESCE(p.kelompok_jenis,'-'), p.volume_m3
-            FROM t_penjualan_olahan p
-            WHERE p.industri_nama=%s AND p.jenis_produksi=%s
-              AND (%s::text IS NULL OR p.kode_tpk = %s)
-              AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i
-                              WHERE i.penjualan_id = p.id)
-        ) z GROUP BY 1""",
-        [INDUSTRI_NAMA, jenis, tpk, tpk, INDUSTRI_NAMA, jenis, tpk, tpk]) or []
-    pmap = {r["kel"]: r["v"] or 0.0 for r in prod}
-    smap = {r["kel"]: r["v"] or 0.0 for r in sold}
-    per = {k: round(v - smap.get(k, 0.0), 4) for k, v in pmap.items() if k != "-"}
-    total = round(sum(pmap.values()) - sum(smap.values()), 4)
-    return {"per_kelompok": per, "total": total}
+    Pengeluaran tanpa kelompok (NULL) dikurangkan dari TOTAL saja."""
+    from services.stok_olahan_service import stok_bersih
+    return stok_bersih(tpk, jenis).get(jenis, {"per_kelompok": {}, "total": 0.0})
 
 
 @bp_industri.route("/stok-produk", methods=["GET"])

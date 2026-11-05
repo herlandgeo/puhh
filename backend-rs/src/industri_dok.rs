@@ -527,50 +527,13 @@ async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
     )
 }
 
-/// `_stok_produk_detail(jenis, tpk)`: (per_kelompok, total) satu jenis.
+/// `_stok_produk_detail(jenis, tpk)`: (per_kelompok, total) satu jenis = produksi − penjualan − DKDS.
 async fn stok_produk_detail(
     s: &AppState,
     jenis: &str,
     tpk: Option<&str>,
 ) -> Result<(BTreeMap<String, f64>, f64), ApiError> {
-    let mut p = Param::default();
-    let (nama, j, tp) = (p.ikat_str(INDUSTRI_NAMA), p.ikat_str(jenis), p.ikat(tpk.map(String::from)));
-    let prod = baris(
-        s,
-        &p,
-        &format!(
-            "SELECT COALESCE(h.kelompok_jenis,'-') AS kel, COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
-             FROM t_produksi_hasil h JOIN t_produksi p ON p.id = h.produksi_id
-             WHERE h.industri_nama={nama} AND p.jenis_produksi={j} AND p.industri_nama={nama}
-               AND ({tp}::text IS NULL OR p.kode_tpk = {tp}) GROUP BY 1"
-        ),
-    )
-    .await?;
-    let sold = baris(
-        s,
-        &p,
-        &format!(
-            "SELECT kel, COALESCE(SUM(v),0)::float AS v FROM (
-                SELECT COALESCE(i.kelompok_jenis,'-') AS kel, i.volume_m3 AS v
-                FROM t_penjualan_olahan_item i JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
-                WHERE p.industri_nama={nama} AND p.jenis_produksi={j} AND ({tp}::text IS NULL OR p.kode_tpk = {tp})
-                UNION ALL
-                SELECT COALESCE(p.kelompok_jenis,'-'), p.volume_m3
-                FROM t_penjualan_olahan p
-                WHERE p.industri_nama={nama} AND p.jenis_produksi={j} AND ({tp}::text IS NULL OR p.kode_tpk = {tp})
-                  AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i WHERE i.penjualan_id = p.id)
-             ) z GROUP BY 1"
-        ),
-    )
-    .await?;
-    let pm: BTreeMap<String, f64> = prod.iter().map(|r| (t(r, "kel").unwrap_or("").to_string(), f(r, "v"))).collect();
-    let sm: BTreeMap<String, f64> = sold.iter().map(|r| (t(r, "kel").unwrap_or("").to_string(), f(r, "v"))).collect();
-    let per = pm
-        .iter()
-        .filter(|(k, _)| k.as_str() != "-")
-        .map(|(k, v)| (k.clone(), bulat(v - sm.get(k).copied().unwrap_or(0.0), 4)))
-        .collect();
-    Ok((per, bulat(pm.values().sum::<f64>() - sm.values().sum::<f64>(), 4)))
+    Ok(crate::industri::stok_bersih(s, tpk, Some(jenis)).await?.remove(jenis).unwrap_or_default())
 }
 
 struct ItemJual {
@@ -971,45 +934,18 @@ async fn dkds_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
     jawab(StatusCode::OK, json!(rows))
 }
 
-/// `stok_olahan(tpk=)`: {jenis: (per_kelompok, total)} — produksi dikurangi DKDS keluar.
+/// `stok_olahan(tpk=)`: {jenis: (per_kelompok, total)} siap kirim = produksi − penjualan − DKDS.
+/// Kelompok yang hanya muncul di pengeluaran ikut tampil (negatif) supaya selisihnya terlihat.
 pub async fn stok_olahan(s: &AppState, tpk: Option<&str>) -> Result<StokJenis, ApiError> {
-    let mut p = Param::default();
-    let nama = p.ikat_str(INDUSTRI_NAMA);
-    let wp = tpk.map(|x| format!(" AND p.kode_tpk={}", p.ikat_str(x))).unwrap_or_default();
-    let prod = baris(
-        s,
-        &p,
-        &format!(
-            "SELECT p.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kel,
-                    COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
-             FROM t_produksi_hasil h JOIN t_produksi p ON p.id=h.produksi_id
-             WHERE h.industri_nama={nama} {wp} GROUP BY 1,2"
-        ),
-    )
-    .await?;
-    let mut p = Param::default();
-    let nama = p.ikat_str(INDUSTRI_NAMA);
-    let wk = tpk.map(|x| format!(" AND d.kode_tpk={}", p.ikat_str(x))).unwrap_or_default();
-    let keluar = baris(
-        s,
-        &p,
-        &format!(
-            "SELECT i.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kel,
-                    COALESCE(SUM(i.volume_m3),0)::float AS v
-             FROM t_dkds_item i JOIN t_dkds d ON d.id = i.dkds_id
-             WHERE i.industri_nama={nama} {wk} GROUP BY 1,2"
-        ),
-    )
-    .await?;
-    let kunci = |r: &Baris| (t(r, "jenis").unwrap_or("").to_string(), t(r, "kel").unwrap_or("").to_string());
-    let pm: BTreeMap<_, _> = prod.iter().map(|r| (kunci(r), f(r, "v"))).collect();
-    let km: BTreeMap<_, _> = keluar.iter().map(|r| (kunci(r), f(r, "v"))).collect();
-    let semua: std::collections::BTreeSet<_> = pm.keys().chain(km.keys()).cloned().collect();
+    let pm = crate::industri::produksi_olahan(s, tpk, None).await?;
+    let (jm, km) = crate::industri::keluar_olahan(s, tpk, None).await?;
+    let semua: std::collections::BTreeSet<_> = pm.keys().chain(jm.keys()).chain(km.keys()).cloned().collect();
     let mut out = StokJenis::new();
     for key in semua {
         let (j, k) = (key.0.clone(), key.1.clone());
         let e = out.entry(j).or_insert_with(|| (BTreeMap::new(), 0.0));
-        let sisa = bulat(pm.get(&key).copied().unwrap_or(0.0) - km.get(&key).copied().unwrap_or(0.0), 4);
+        let ambil = |m: &crate::industri::PerJenisKel| m.get(&key).copied().unwrap_or(0.0);
+        let sisa = bulat(ambil(&pm) - ambil(&jm) - ambil(&km), 4);
         if k != "-" {
             e.0.insert(k, sisa);
         }
@@ -1432,7 +1368,7 @@ async fn penjualan_olahan_lengkap(s: &AppState, pid: i64) -> Result<Option<(Bari
 }
 
 /// `_bap_olahan(id_ba)`: (ba, penjualan, item) atau None.
-async fn bap_olahan(s: &AppState, id_ba: &str) -> Result<Option<(Baris, Baris, Vec<Baris>)>, ApiError> {
+pub(crate) async fn bap_olahan(s: &AppState, id_ba: &str) -> Result<Option<(Baris, Baris, Vec<Baris>)>, ApiError> {
     let mut p = Param::default();
     let (n, j) = (p.ikat_str(id_ba), p.ikat_str(JENIS_BA_OLAHAN));
     let Some(ba) = baris1(
