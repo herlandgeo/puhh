@@ -1026,7 +1026,8 @@ aside label { font-size: 11px; color: var(--c-text2); }
 [data-theme='dark'] .wd-root { --wd-kerja: #1c1d20; --wd-kertas: var(--c-surface); }
 .wd-judul { height: 30px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px;
             background: var(--wd-biru); color: #fff; font-size: 12px; }
-.wd-judul img { width: 17px; height: 17px; filter: brightness(0) invert(1); }
+/* logo badge bulat berwarna: tampil apa adanya (filter putih membuatnya jadi lingkaran polos) */
+.wd-judul img { width: 20px; height: 20px; object-fit: contain; }
 .wd-judul .wd-nama { flex: 1; text-align: center; opacity: .95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-judul button { color: #fff; background: transparent; border-radius: 3px; padding: 3px 8px; font-size: 12px;
                    display: inline-flex; align-items: center; gap: 5px; }
