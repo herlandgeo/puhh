@@ -82,6 +82,7 @@ pub mod template_dok;
 pub mod template_bantu;
 pub mod lokasi;
 pub mod statis;
+pub mod cors;
 pub mod docx_html;
 pub mod docxtpl;
 pub mod pratinjau_cadangan;
