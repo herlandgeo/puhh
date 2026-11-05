@@ -70,17 +70,22 @@ async fn main() {
         std::process::exit(1);
     });
 
-    // Lazy: server naik tanpa menunggu DB. min 3 koneksi dijaga hangat (setara pool Flask):
-    // membangun koneksi baru ke Supabase bisa ±6 detik.
-    let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .min_connections(3)
-        .idle_timeout(Duration::from_secs(600))
-        .connect_lazy(&db_url)
+    let db_opts = db_url
+        .parse::<sqlx::postgres::PgConnectOptions>()
         .unwrap_or_else(|e| {
             eprintln!("DATABASE_URL tidak valid: {e}");
             std::process::exit(1);
-        });
+        })
+        .statement_cache_capacity(0);
+
+    // Pool koneksi dijaga ramping agar tidak melebihi batas 15 client Supabase session pooler.
+    // min 1 koneksi hangat, max 5 koneksi bersamaan.
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .min_connections(1)
+        .idle_timeout(Duration::from_secs(60))
+        .acquire_timeout(Duration::from_secs(15))
+        .connect_lazy_with(db_opts);
 
     // Semua yang belum diporting diteruskan ke Flask.
     let flask_url = std::env::var("FLASK_URL").unwrap_or_else(|_| "http://127.0.0.1:5000".into());

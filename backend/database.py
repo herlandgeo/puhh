@@ -30,10 +30,11 @@ def init_pool(database_url: str = None):
         if opsi not in url:
             sep = '&' if '?' in url else '?'
             url = f"{url}{sep}{opsi}={nilai}"
-    # minconn 3: beberapa koneksi sudah hangat sejak awal, jadi layar pertama
-    # setelah aplikasi dibuka tidak membayar ongkos sambungan baru.
+    # Pool ramping (1..4): session pooler Supabase hanya 15 client, dibagi
+    # dengan server Rust (maks 5) dan pengguna lain -> cegah EMAXCONNSESSION.
+    # minconn 1 tetap menjaga satu koneksi hangat untuk layar pertama.
     _pool = psycopg2.pool.ThreadedConnectionPool(
-        minconn=3, maxconn=8, dsn=url
+        minconn=1, maxconn=4, dsn=url
     )
     return _pool
 
