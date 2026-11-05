@@ -119,16 +119,17 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
             <div className="px-4 py-3 font-bold" style={{ color: 'var(--c-text)' }}>Stok Produk Olahan (per Jenis + Kelompok)</div>
             <div className="overflow-x-auto">
               <table className="tbl">
-                <thead><tr><th>Jenis Produksi</th><th>Kelompok</th><th className="num">Diproduksi (m³)</th><th className="num">Terjual (m³)</th><th className="num">Stok (m³)</th><th className="num">Stok Berat (ton)</th></tr></thead>
+                <thead><tr><th>Jenis Produksi</th><th>Kelompok</th><th className="num">Diproduksi (m³)</th><th className="num">Terjual (m³)</th><th className="num" title="Dikeluarkan lewat DKDS (sama dengan kolom lain-lain LMHHOK)">Dikirim DKDS (m³)</th><th className="num">Stok (m³)</th><th className="num">Stok Berat (ton)</th></tr></thead>
                 <tbody>
                   {(d?.stok_produk || []).length === 0 ? (
-                    <tr><td colSpan={6} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
+                    <tr><td colSpan={7} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
                   ) : (d?.stok_produk || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td className="capitalize">{JENIS_META[r.jenis]?.label || r.jenis}</td>
                       <td className="text-xs">{r.kelompok === '-' ? '-' : kelLabel(r.kelompok)}</td>
                       <td className="num font-mono">{fmtV(r.produksi)}</td>
                       <td className="num font-mono">{fmtV(r.terjual)}</td>
+                      <td className="num font-mono">{fmtV(r.dkds)}</td>
                       <td className="num font-mono font-bold">{fmtV(r.stok)}</td>
                       <td className="num font-mono">{r.berat_stok ? fmtT(r.berat_stok) : '-'}</td>
                     </tr>

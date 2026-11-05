@@ -940,19 +940,37 @@ async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         ),
     )
     .await?;
+    // DKDS = pengeluaran hasil olahan lewat dokumen tersendiri; ikut mengurangi stok,
+    // sama dengan kolom "lain-lain" LMHHOK (lap_lmkb_industri::agg_hhok).
+    let mut p = Param::default();
+    let (nama, l) = (p.ikat_str(INDUSTRI_NAMA), p.ikat_str(&d_last));
+    let wd = tpk.as_ref().map(|x| format!(" AND d.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
+    let dkds = baris(
+        &s,
+        &p,
+        &format!(
+            "SELECT i.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kelompok,
+                    ROUND(COALESCE(SUM(i.volume_m3),0)::numeric,4)::float AS vol,
+                    ROUND(COALESCE(SUM(i.berat_ton),0)::numeric,4)::float AS berat
+             FROM t_dkds_item i JOIN t_dkds d ON d.id = i.dkds_id
+             WHERE d.industri_nama={nama} AND d.tanggal <= {l}::date{wd} GROUP BY 1,2"
+        ),
+    )
+    .await?;
     let kunci_jk = |r: &Baris| (t(r, "jenis").unwrap_or("").to_string(), t(r, "kelompok").unwrap_or("").to_string());
     let pk: BTreeMap<_, _> = prod.iter().map(|r| (kunci_jk(r), r)).collect();
     let jk: BTreeMap<_, _> = jual.iter().map(|r| (kunci_jk(r), r)).collect();
-    let semua: BTreeSet<_> = pk.keys().chain(jk.keys()).cloned().collect();
+    let dk: BTreeMap<_, _> = dkds.iter().map(|r| (kunci_jk(r), r)).collect();
+    let semua: BTreeSet<_> = pk.keys().chain(jk.keys()).chain(dk.keys()).cloned().collect();
     let stok_produk: Vec<Value> = semua
         .into_iter()
         .map(|key| {
-            let (pv, pb) = pk.get(&key).map(|r| (f(r, "vol"), f(r, "berat"))).unwrap_or((0.0, 0.0));
-            let (jv, jb) = jk.get(&key).map(|r| (f(r, "vol"), f(r, "berat"))).unwrap_or((0.0, 0.0));
+            let vb = |m: &BTreeMap<_, &Baris>| m.get(&key).map(|r| (f(r, "vol"), f(r, "berat"))).unwrap_or((0.0, 0.0));
+            let ((pv, pb), (jv, jb), (dv, db)) = (vb(&pk), vb(&jk), vb(&dk));
             json!({
                 "jenis": key.0, "kelompok": key.1, "produksi": bulat(pv, 4), "terjual": bulat(jv, 4),
-                "stok": bulat(pv - jv, 4), "berat_produksi": bulat(pb, 4), "berat_terjual": bulat(jb, 4),
-                "berat_stok": bulat(pb - jb, 4),
+                "dkds": bulat(dv, 4), "stok": bulat(pv - jv - dv, 4), "berat_produksi": bulat(pb, 4),
+                "berat_terjual": bulat(jb, 4), "berat_dkds": bulat(db, 4), "berat_stok": bulat(pb - jb - db, 4),
             })
         })
         .collect();

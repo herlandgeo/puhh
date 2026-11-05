@@ -1224,18 +1224,29 @@ def rekap():
                               WHERE i.penjualan_id = p.id)
         ) z GROUP BY 1,2
     """, [INDUSTRI_NAMA, last] + p_tpk + [INDUSTRI_NAMA, last] + p_tpk)
+    # DKDS = pengeluaran hasil olahan lewat dokumen tersendiri; ikut mengurangi
+    # stok, sama dengan kolom "lain-lain" LMHHOK (lmkb_industri_service._agg_hhok).
+    dkds = query(f"""
+        SELECT i.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kelompok,
+               ROUND(COALESCE(SUM(i.volume_m3),0)::numeric,4)::float AS vol,
+               ROUND(COALESCE(SUM(i.berat_ton),0)::numeric,4)::float AS berat
+        FROM t_dkds_item i JOIN t_dkds d ON d.id = i.dkds_id
+        WHERE d.industri_nama=%s AND d.tanggal <= %s{" AND d.kode_tpk = %s" if tpk else ""}
+        GROUP BY 1,2
+    """, [INDUSTRI_NAMA, last] + p_tpk) or []
     pk = {(r["jenis"], r["kelompok"]): r for r in prod}
     jk = {(r["jenis"], r["kelompok"]): r for r in jual}
+    dk = {(r["jenis"], r["kelompok"]): r for r in dkds}
     stok_produk = []
-    for key in sorted(set(pk) | set(jk)):
-        p = pk.get(key, {}); j = jk.get(key, {})
-        pv, jv = p.get("vol", 0) or 0, j.get("vol", 0) or 0
-        pb, jb = p.get("berat", 0) or 0, j.get("berat", 0) or 0
+    for key in sorted(set(pk) | set(jk) | set(dk)):
+        p = pk.get(key, {}); j = jk.get(key, {}); x = dk.get(key, {})
+        pv, jv, dv = p.get("vol", 0) or 0, j.get("vol", 0) or 0, x.get("vol", 0) or 0
+        pb, jb, db = p.get("berat", 0) or 0, j.get("berat", 0) or 0, x.get("berat", 0) or 0
         stok_produk.append({"jenis": key[0], "kelompok": key[1],
                             "produksi": round(pv, 4), "terjual": round(jv, 4),
-                            "stok": round(pv - jv, 4),
+                            "dkds": round(dv, 4), "stok": round(pv - jv - dv, 4),
                             "berat_produksi": round(pb, 4), "berat_terjual": round(jb, 4),
-                            "berat_stok": round(pb - jb, 4)})
+                            "berat_dkds": round(db, 4), "berat_stok": round(pb - jb - db, 4)})
 
     # Produksi per jenis: bulan lalu / bulan ini / s.d bulan ini.
     prod_per = query(f"""
