@@ -521,20 +521,36 @@ async fn unduh(
         // Flask memakai dokumen kosong bawaan python-docx bila templat tak ada
         return Ok(crate::proxy::teruskan(State(s.proxy.clone()), ConnectInfo(alamat), req).await);
     }
-    let Some((ba, p, item)) = bap_olahan(&s, &id_ba).await? else {
+    let Some((no_ba, isi)) = dokumen_bap(&s, &id_ba, bapb).await? else {
         return galat(StatusCode::NOT_FOUND, "BAP tidak ditemukan");
     };
-    let d = data_dokumen(&s, &ba, &p, item).await?;
+    let nomor = no_ba.split("-BAO-").next().unwrap_or("").to_string();
+    let judul = if bapb { "Berita Acara Pengukuran Bersama Kayu Olahan" } else { "Berita Acara Serah Terima Kayu Olahan" };
+    let nama = format!("No. {nomor} - {judul}.docx");
+    Ok(([(header::CONTENT_TYPE, DOCX_MIME.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], isi).into_response())
+}
+
+/// Berkas .docx BAST (`bapb=false`) atau BAPB satu BAP olahan: (no_ba, isi); None = tak ada.
+/// Templat wajib ada (pemanggil memeriksanya lebih dulu).
+pub(crate) async fn dokumen_bap(s: &AppState, id_ba: &str, bapb: bool) -> Result<Option<(String, Vec<u8>)>, ApiError> {
+    let nama_tmpl = if bapb { "BAP_BAPB.docx" } else { "BAP_BASTK.docx" };
+    let path = crate::tmpl::dir_templat().join("bap").join(nama_tmpl);
+    let Some((ba, p, item)) = bap_olahan(s, id_ba).await? else { return Ok(None) };
+    let d = data_dokumen(s, &ba, &p, item).await?;
     let mut doc = dx::buka(&std::fs::read(&path).map_err(|_| galat_500())?)?;
     if bapb {
         render_bapb(&mut doc, &d)?;
     } else {
         render_bast(&mut doc, &d)?;
     }
-    let nomor = tx(&ba, "no_ba").unwrap_or_default().split("-BAO-").next().unwrap_or("").to_string();
-    let judul = if bapb { "Berita Acara Pengukuran Bersama Kayu Olahan" } else { "Berita Acara Serah Terima Kayu Olahan" };
-    let nama = format!("No. {nomor} - {judul}.docx");
-    Ok(([(header::CONTENT_TYPE, DOCX_MIME.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], doc.simpan()?).into_response())
+    Ok(Some((tx(&ba, "no_ba").unwrap_or_default(), doc.simpan()?)))
+}
+
+/// Nomor BAP untuk judul pratinjau (`data['nomor_ba']`).
+pub(crate) async fn nomor_ba(s: &AppState, id_ba: &str) -> Result<Option<String>, ApiError> {
+    let Some((ba, _, _)) = bap_olahan(s, id_ba).await? else { return Ok(None) };
+    let no_ba = tx(&ba, "no_ba").unwrap_or_default();
+    Ok(Some(tx(&ba, "nomor_ba").unwrap_or(no_ba)))
 }
 
 async fn unduh_bast(

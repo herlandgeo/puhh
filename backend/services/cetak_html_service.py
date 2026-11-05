@@ -752,13 +752,23 @@ def xlsx_ke_html(blob: bytes, judul: str = "") -> str:
                     if (r, c) != (rng.min_row, rng.min_col):
                         lewati.add((r, c))
 
+        # Lebar kolom per indeks. openpyxl menyimpan satu <col min..max> di bawah huruf kolom
+        # PERTAMA saja, jadi kolom lain dalam rentang itu harus diturunkan sendiri — tanpa ini
+        # kolom kedua dst. (rust_xlsxwriter menggabungkan kolom berlebar sama) jatuh ke 8,43.
+        from openpyxl.utils import column_index_from_string
+        dim_kolom = {}
+        for d in ws.column_dimensions.values():
+            awal = d.min or column_index_from_string(d.index)
+            for i in range(awal, (d.max or awal) + 1):
+                dim_kolom[i] = d
+
         memo_rumus = {}          # hasil rumus dipakai ulang antar sel
         data_gambar = {}         # isi gambar, dibaca sekali per lembar
         for kol1, bar1, kol2, bar2 in _area_cetak(ws):
             # lebar kolom Excel (satuan karakter) → mm
             lebar_kol = []
             for c in range(kol1, kol2 + 1):
-                d = ws.column_dimensions.get(get_column_letter(c))
+                d = dim_kolom.get(c)
                 if d is not None and d.hidden:
                     lebar_kol.append(0.0)
                     continue
