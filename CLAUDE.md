@@ -66,8 +66,13 @@ cp backend/dist/sipuhh-backend-x86_64-pc-windows-msvc.exe \
 # Copy-Item backend\dist\sipuhh-backend-x86_64-pc-windows-msvc.exe `
 #   frontend\src-tauri\binaries\sipuhh-backend-x86_64-pc-windows-msvc.exe -Force
 
-# 4. Build Tauri installer
-cd frontend && npm run tauri build
+# 3b. Sidecar Rust (pintu depan port 5000 di aplikasi terpasang; Flask internal 5002)
+cd backend-rs && cargo build --release
+cp backend-rs/target/release/sipuhh-backend-rs.exe    frontend/src-tauri/binaries/sipuhh-backend-rs-x86_64-pc-windows-msvc.exe
+
+# 4. Build Tauri installer. `npm run tauri build` menjalankan beforeBuildCommand `npm run build`
+#    yang gagal karena '&' di nama folder merusak shim npm — dist sudah dibangun di langkah 1:
+cd frontend && node node_modules/@tauri-apps/cli/tauri.js build --config '{"build":{"beforeBuildCommand":""}}'
 
 # 5. Instal dari installer baru
 # Output: frontend/src-tauri/target/release/bundle/nsis/PUHH&IN_3.0.0_x64-setup.exe
