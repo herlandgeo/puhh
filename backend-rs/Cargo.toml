@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 axum = { version = "0.8", features = ["multipart"] }
 axum-extra = { version = "0.10", features = ["cookie"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "process"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "chrono", "json", "uuid"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls"] }
@@ -39,6 +39,7 @@ printpdf = { version = "0.7", default-features = false, features = ["embedded_im
 qrcode = { version = "0.14.1", default-features = false }
 png = "0.17"
 lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
+rusqlite = { version = "0.32", features = ["bundled", "serialize"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

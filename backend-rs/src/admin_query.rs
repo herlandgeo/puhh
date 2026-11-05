@@ -153,7 +153,7 @@ async fn jalankan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Ha
 }
 
 /// Nama kolom unik menurut urutan pertama muncul (`rows[0].keys()` dari RealDictCursor).
-fn nama_kolom(row: &PgRow) -> Vec<(String, usize)> {
+pub(crate) fn nama_kolom(row: &PgRow) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
     for (i, c) in row.columns().iter().enumerate() {
         match out.iter_mut().find(|(n, _)| n == c.name()) {
@@ -201,26 +201,34 @@ fn sel_csv(t: &str, tunggal: bool) -> String {
     }
 }
 
-fn csv(rows: &[PgRow]) -> Vec<u8> {
-    let mut o = String::from("\u{feff}");
-    let Some(pertama) = rows.first() else { return o.into_bytes() };
+/// Nilai baris sebagai `str(v)` Python (`None` untuk NULL) menurut daftar kolom `kol`.
+/// Kolom bernama ganda: Map menyimpan nilai terakhir, seperti dict RealDictCursor.
+pub(crate) fn teks_py(r: &PgRow, kol: &[(String, usize)]) -> Vec<Option<String>> {
+    let m = db::baris_ke_json_str_py(r);
+    kol.iter()
+        .map(|(n, i)| match m.get(n) {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(json_urut(r, *i).unwrap_or_else(|| str_py(v))),
+        })
+        .collect()
+}
+
+/// Isi `csv.writer` Python (tanpa BOM); kosong bila tidak ada baris.
+pub(crate) fn csv_teks(rows: &[PgRow]) -> String {
+    let mut o = String::new();
+    let Some(pertama) = rows.first() else { return o };
     let kol = nama_kolom(pertama);
     let tunggal = kol.len() == 1;
     let baris = |sel: Vec<String>| sel.iter().map(|t| sel_csv(t, tunggal)).collect::<Vec<_>>().join(",") + "\r\n";
     o.push_str(&baris(kol.iter().map(|(n, _)| n.clone()).collect()));
     for r in rows {
-        // kolom bernama ganda: Map menyimpan nilai terakhir, seperti dict RealDictCursor
-        let m = db::baris_ke_json_str_py(r);
-        o.push_str(&baris(
-            kol.iter()
-                .map(|(n, i)| match m.get(n) {
-                    None | Some(Value::Null) => String::new(),
-                    Some(v) => json_urut(r, *i).unwrap_or_else(|| str_py(v)),
-                })
-                .collect(),
-        ));
+        o.push_str(&baris(teks_py(r, &kol).into_iter().map(Option::unwrap_or_default).collect()));
     }
-    o.into_bytes()
+    o
+}
+
+fn csv(rows: &[PgRow]) -> Vec<u8> {
+    format!("\u{feff}{}", csv_teks(rows)).into_bytes()
 }
 
 /// Kolom JSON/JSONB → `str()` Python dengan urutan kunci seperti yang dikirim Postgres
