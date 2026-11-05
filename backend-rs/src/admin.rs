@@ -1,8 +1,8 @@
 //! `/api/admin/*` JSON — padanan `routes/admin.py`: konfigurasi landing & GitHub,
 //! tanda tangan rekap (baca), matriks hak akses, daftar tabel query editor.
 //!
-//! Berkas (`/uploads/*`, unggah foto/audio/TTD, hapus TTD): `admin_berkas.rs`. Tetap di Flask: query editor
-//! (`/query`, `/query/export`), dan `/backup` (ZIP + pg_dump).
+//! Berkas (`/uploads/*`, unggah foto/audio/TTD, hapus TTD): `admin_berkas.rs`; query editor: `admin_query.rs`.
+//! Tetap di Flask: `/backup` (ZIP + pg_dump).
 
 use crate::auth::AppState;
 use crate::db::{self, Param};

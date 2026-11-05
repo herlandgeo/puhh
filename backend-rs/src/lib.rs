@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod admin_berkas;
+pub mod admin_query;
 pub mod aktivitas;
 pub mod audit;
 pub mod bucking;

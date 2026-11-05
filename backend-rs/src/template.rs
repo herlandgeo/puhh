@@ -277,6 +277,33 @@ impl Urut {
         }
     }
 
+    /// `str(x)` Python atas hasil `json.loads` (urutan kunci objek dipertahankan).
+    pub(crate) fn str_py(&self) -> String {
+        match self {
+            Urut::Teks(s) => s.clone(),
+            x => x.repr(),
+        }
+    }
+
+    /// `repr(x)` Python atas hasil `json.loads`.
+    pub(crate) fn repr(&self) -> String {
+        match self {
+            Urut::Null => "None".into(),
+            Urut::Bool(true) => "True".into(),
+            Urut::Bool(false) => "False".into(),
+            Urut::Teks(s) => crate::py::repr_py(&Value::String(s.clone())),
+            Urut::Angka(_) => self.dumps(),
+            Urut::Daftar(a) => format!("[{}]", a.iter().map(Urut::repr).collect::<Vec<_>>().join(", ")),
+            Urut::Objek(o) => format!(
+                "{{{}}}",
+                o.iter()
+                    .map(|(k, v)| format!("{}: {}", crate::py::repr_py(&Value::String(k.clone())), v.repr()))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        }
+    }
+
     /// `json.dumps(x, ensure_ascii=False)`.
     pub(crate) fn dumps(&self) -> String {
         match self {
