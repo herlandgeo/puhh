@@ -2,7 +2,8 @@
 # Flask tidak lagi dipakai.
 
 # ── Stage 1: Build React frontend ────────────────────────
-FROM node:20-slim AS frontend-builder
+# npm 11: package-lock.json ditulis npm 11 (Node 25 di mesin pengembang); npm 10 (Node 20) menolaknya
+FROM node:24-slim AS frontend-builder
 WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN npm ci --silent
