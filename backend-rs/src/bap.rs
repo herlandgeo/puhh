@@ -1276,7 +1276,7 @@ async fn bangun_data(s: &AppState, ba: &Baris, dengan_gm_po: bool) -> Result<Map
 
 const MIME_DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-async fn unduh_bastk(_u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
+pub(crate) async fn unduh_bastk(_u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
     let Some(ba) = ambil_ba(&s, &id).await? else {
         return Ok(ApiError::new(StatusCode::NOT_FOUND, "BAP tidak ditemukan").into_response());
     };
@@ -1287,7 +1287,7 @@ async fn unduh_bastk(_u: AuthUser, State(s): State<AppState>, Path(id): Path<Str
     Ok(([(header::CONTENT_TYPE, MIME_DOCX.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], bytes).into_response())
 }
 
-async fn unduh_bapb(_u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
+pub(crate) async fn unduh_bapb(_u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
     let Some(ba) = ambil_ba(&s, &id).await? else {
         return Ok(ApiError::new(StatusCode::NOT_FOUND, "BAP tidak ditemukan").into_response());
     };

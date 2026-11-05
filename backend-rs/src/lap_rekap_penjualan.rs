@@ -203,7 +203,7 @@ fn tgl_valid(t: &str) -> bool {
     NaiveDate::parse_from_str(t, "%Y-%m-%d").is_ok() || NaiveDate::parse_from_str(t, "%Y%m%d").is_ok()
 }
 
-async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
+pub(crate) async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
     let (dari, ke) = (arg(&a, "tgl_dari"), arg(&a, "tgl_ke"));
     let pembeli = Some(arg(&a, "pembeli")).filter(|x| !x.is_empty());
     let ttd_g = Some(arg(&a, "ttd_ganisph_id")).filter(|x| !x.is_empty());

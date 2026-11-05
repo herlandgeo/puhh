@@ -279,7 +279,7 @@ fn ambil(p: &Peta, k: &str, d: &str) -> Sel {
     p.get(&(k.to_string(), d.to_string())).copied().unwrap_or_default()
 }
 
-async fn unduh(
+pub(crate) async fn unduh(
     _u: AuthUser,
     State(s): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,

@@ -522,7 +522,7 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 
 | Item | Masalah | Lokasi |
 |---|---|---|
-| **Email template system** | `email_service.py` hanya 2.9 KB, tidak ada template HTML, kirim plain SMTP saja | `backend/services/email_service.py` |
+| **Email template system** | `email_service.py` (Flask) & `backend-rs/src/email.rs` hanya HTML sederhana tanpa sistem templat. **Rust kini melayani semua email** (`/api/laporan/email-status|kirim-email`, `/api/penjualan/email-status|email-config|email-test|kirim-email`, `/api/template/email-config/test`) lewat `lettre` (STARTTLS bila `use_tls`, selain itu TLS langsung; akar CA = webpki-roots). Lampiran memakai handler unduhan Rust yang sama (LMKB, Rekap Penjualan, BAP) dan `docx_tulis::rekap_skshhk` (Rekap SKSHHK .docx). Paritas: `python tests/paritas_email.py` (SMTP uji = port tertutup, tidak pernah mengirim sungguhan). | `backend-rs/src/email.rs` |
 | **Error logging granular** | 6 blok `except: pass` tersisa di `backend/routes/` — semua pola "try-next" intentional (date format loop & encoding loop); bukan silent failure. Services sudah dicek (2026-10-29). | `routes/pengukuran.py:134,219,356`, `routes/lhc.py:140,205,307` |
 | **Perluas test coverage** | Ada baseline (`backend/tests/`, 57 test: diameter, auth helper, login, decorator role/edit). Belum cover: penjualan race-condition end-to-end, LHC→LHP generate, export services | `backend/tests/` |
 | **Dokumentasi operasional** | `PANDUAN_OPERASIONAL.md` dan `PERMISSION_SYSTEM.md` ada tapi kelengkapannya belum diverifikasi | `*.md` di root |

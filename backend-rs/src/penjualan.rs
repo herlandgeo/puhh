@@ -9,7 +9,6 @@ use crate::db::{self, Param};
 use crate::galat::ramah_sqlx;
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{baris, baris1, bulat, galat, jawab, tgl_iso, Baris, Hasil, Q};
-use crate::proxy::teruskan;
 use crate::py::{arg, arg_int, benar, float_py, galat_500, int_py, repr_float, sql, str_py, strip_atau_kosong, Badan};
 use crate::unggah::{buka_aktif, Sel};
 use axum::{
@@ -33,9 +32,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penjualan/rekap", get(rekap))
         .route("/api/penjualan/rekap_skshhk", get(rekap_skshhk))
         .route("/api/penjualan/upload", post(unggah).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
-        // email (SMTP) tetap di Flask; harus mendahului {id} agar tak dibaca sebagai ID
-        .route("/api/penjualan/email-status", get(teruskan))
-        .route("/api/penjualan/email-config", get(teruskan).put(teruskan))
+        // email-status / email-config / email-test / kirim-email: lihat email.rs
         .route("/api/penjualan/{id}", get(detail).put(ubah).delete(batal))
 }
 

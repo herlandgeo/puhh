@@ -7,7 +7,6 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 from database import query
 from utils.auth_helper import role_required
-from services.lmkb_service import hitung_lmkb
 from services.lmkb_excel_service import buat_lmkb_xlsx
 from services.template_renderer import (
     render_bap_bastk, render_bap_bapb,
@@ -63,7 +62,7 @@ def kirim_email_laporan():
         tpk   = d.get("tpk") or "TPK-ANT-KM0"
         if not (1 <= bulan <= 12):
             return jsonify({"error": "Bulan tidak valid"}), 400
-        buf       = buat_lmkb_xlsx(hitung_lmkb(tahun, bulan, tpk))
+        buf       = buat_lmkb_xlsx(tahun, bulan, tpk)
         fname     = f"LMKB_{BULAN_ID[bulan]}_{tahun}.xlsx"
         subject   = f"LMKB {BULAN_ID[bulan]} {tahun} - {tpk}"
         body      = _body(
