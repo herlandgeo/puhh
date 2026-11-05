@@ -251,7 +251,7 @@ fn halaman(a: &HashMap<String, String>) -> Result<(i64, i64), ApiError> {
 // ── summary ─────────────────────────────────────────────────
 
 async fn summary(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let clause = industri_where("p.pembeli", &mut p);
@@ -343,7 +343,7 @@ async fn summary(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 // ── daftar penjualan (SKSHHK masuk) ─────────────────────────
 
 async fn penjualan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let (page, per_page) = halaman(&a)?;
     let tpk = tpk_arg(&a);
     let lok = lokasi_bahan("p", None);
@@ -397,7 +397,7 @@ async fn penjualan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
 // ── tren bulanan ────────────────────────────────────────────
 
 async fn trend(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
 
     let mut p = Param::default();
@@ -487,7 +487,7 @@ async fn trend(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 // ── daftar rujukan ──────────────────────────────────────────
 
 async fn tpk_list(u: AuthUser, State(s): State<AppState>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut p = Param::default();
     let ph: Vec<String> = TPK_PORTAL.iter().map(|k| p.ikat_str(k)).collect();
     let rows = baris(
@@ -500,7 +500,7 @@ async fn tpk_list(u: AuthUser, State(s): State<AppState>) -> Hasil {
 }
 
 async fn petugas_list(u: AuthUser, State(s): State<AppState>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let rows = baris(
         &s,
         &Param::default(),
@@ -512,7 +512,7 @@ async fn petugas_list(u: AuthUser, State(s): State<AppState>) -> Hasil {
 }
 
 async fn pembeli_list(u: AuthUser, State(s): State<AppState>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let rows = baris(
         &s,
         &Param::default(),
@@ -523,7 +523,7 @@ async fn pembeli_list(u: AuthUser, State(s): State<AppState>) -> Hasil {
 }
 
 async fn kontrak_list(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let pembeli = arg(&a, "pembeli").trim();
     let mut rows: Vec<Baris> = Vec::new();
     if !pembeli.is_empty() {
@@ -681,7 +681,7 @@ pub fn stok_ke_json(st: &StokJenis) -> Value {
 }
 
 async fn stok_produk(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let st = stok_produk_semua(&s, tpk_arg(&a).as_deref()).await?;
     jawab(StatusCode::OK, stok_ke_json(&st))
 }
@@ -689,7 +689,7 @@ async fn stok_produk(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
 // ── produksi ────────────────────────────────────────────────
 
 async fn produksi_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
@@ -746,7 +746,7 @@ async fn produksi_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q)
 }
 
 async fn produksi_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let jenis = arg(&a, "jenis");
     let (page, per_page) = halaman(&a)?;
     let tpk = tpk_arg(&a);
@@ -800,7 +800,7 @@ async fn produksi_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
 }
 
 async fn produksi_detail(u: AuthUser, State(s): State<AppState>, Path(pid): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut p = Param::default();
     let id = p.ikat_str(&pid.to_string());
     let nama = p.ikat_str(INDUSTRI_NAMA);
@@ -862,7 +862,7 @@ fn periode(tahun: i64, bulan: i64) -> Result<(NaiveDate, NaiveDate, NaiveDate, N
 }
 
 async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let hari = hari_ini();
     // int() gagal pada salah satunya → keduanya kembali ke hari ini
     let baca = |k: &str, bawaan: i64| -> Option<i64> {

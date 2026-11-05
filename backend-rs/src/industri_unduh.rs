@@ -56,7 +56,7 @@ fn galat_xlsx(e: rust_xlsxwriter::XlsxError) -> ApiError {
 // ── DKB satu SKSHHK ─────────────────────────────────────────
 
 async fn dkb_unduh(u: AuthUser, State(s): State<AppState>, Path(no): Path<String>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     // pastikan SKSHHK ini milik industri (batas tak bisa ditembus)
     let mut p = Param::default();
     let clause = industri_where("pembeli", &mut p);
@@ -98,8 +98,8 @@ fn jenis_hasil(raw: &str) -> String {
     if JENIS_PRODUKSI.contains(&j.as_str()) { j } else { "gergajian".into() }
 }
 
-async fn templat_hasil(u: AuthUser, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+async fn templat_hasil(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    u.butuh_industri(&s.pool).await?;
     let jenis = jenis_hasil(arg(&a, "jenis"));
     let bytes = templat_hasil_xlsx(&jenis).map_err(galat_xlsx)?;
     xlsx(bytes, &format!("PUHH_Template_Set_Ukuran_{jenis}.xlsx"))
@@ -127,8 +127,8 @@ fn kosong_sel(sel: &Sel) -> bool {
     matches!(sel, Sel::Kosong) || matches!(sel, Sel::Teks(s) if s.is_empty())
 }
 
-async fn baca_hasil(u: AuthUser, Query(a): Q, mut mp: Multipart) -> Hasil {
-    u.butuh_industri()?;
+async fn baca_hasil(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Multipart) -> Hasil {
+    u.butuh_industri(&s.pool).await?;
     let (mut berkas, mut jenis_form): (Option<Vec<u8>>, Option<String>) = (None, None);
     while let Some(fld) = mp.next_field().await.map_err(|_| galat_500())? {
         match fld.name() {
@@ -268,7 +268,7 @@ async fn baca_hasil(u: AuthUser, Query(a): Q, mut mp: Multipart) -> Hasil {
 // ── DKDS & LMKO ─────────────────────────────────────────────
 
 async fn dkds_unduh(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let Some((head, items)) = detail_dkds(&s, did).await? else {
         return galat(StatusCode::NOT_FOUND, "DKDS tidak ditemukan");
     };
@@ -283,7 +283,7 @@ async fn dkds_unduh(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>
 }
 
 async fn mutasi_unduh(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let (tahun, bulan) = tahun_bulan(&a);
     let data = hitung_mutasi_olahan(&s, tahun, bulan.clamp(1, 12), tpk_arg(&a).as_deref()).await?;
     let bytes = mutasi_xlsx(&data).map_err(galat_xlsx)?;
@@ -308,7 +308,7 @@ fn id_teks(v: Option<&Value>) -> Option<String> {
 }
 
 async fn kb_unduh(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let raw = arg(&a, "tanggal").trim();
     let tanggal = if raw.is_empty() {
         hari_ini()
@@ -355,7 +355,7 @@ fn ket_kayu(teks: Option<&str>) -> String {
 }
 
 async fn terima_unduh(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let no = arg(&a, "no_skshhk").trim();
     if no.is_empty() {
         return galat(StatusCode::BAD_REQUEST, "no_skshhk wajib diisi");

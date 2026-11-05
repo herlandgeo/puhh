@@ -701,7 +701,7 @@ fn surat(tahun: i32, bulan: u32) -> Result<Vec<u8>, ApiError> {
 }
 
 async fn unduh(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let hari = hari_ini();
     let salah = |st: StatusCode, m: &str| Ok((st, Json(json!({ "error": m }))).into_response());
     // `int(request.args.get(k) or bawaan)`

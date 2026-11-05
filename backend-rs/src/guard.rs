@@ -184,13 +184,19 @@ impl AuthUser {
     }
 
     /// Padanan `industri_required()`: hanya `industri` dan `superadmin`.
-    pub fn butuh_industri(&self) -> Result<(), ApiError> {
+    /// `industri_required()`: akun industri & superadmin selalu boleh; role lain hanya bila diberi
+    /// izin `portal_industri` di matriks Hak Akses (`m_role_permission`).
+    pub async fn butuh_industri(&self, pool: &sqlx::PgPool) -> Result<(), ApiError> {
         match self.0.role.as_deref().unwrap_or("") {
             "industri" | "superadmin" => Ok(()),
+            _ if self.butuh_izin(pool, PORTAL_INDUSTRI).await.is_ok() => Ok(()),
             _ => Err(ApiError::new(StatusCode::FORBIDDEN, "Khusus akun industri")),
         }
     }
 }
+
+/// Kunci izin matriks Hak Akses untuk membuka Portal Industri (migrasi 0056).
+pub const PORTAL_INDUSTRI: &str = "portal_industri";
 
 /// `_INDUSTRI_ALLOWED` di `app.py`.
 const INDUSTRI_BOLEH: [&str; 6] =

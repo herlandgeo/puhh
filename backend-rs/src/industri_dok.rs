@@ -137,7 +137,7 @@ pub async fn ket_penggunaan_kb(
 }
 
 async fn kb_baca(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let Some(tanggal) = tanggal_arg(&a) else {
         return galat(StatusCode::BAD_REQUEST, "Tanggal tidak valid");
     };
@@ -172,7 +172,7 @@ async fn kb_baca(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 }
 
 async fn kb_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let raw = strip_atau_kosong(d.get("tanggal"))?;
     let tanggal = if raw.is_empty() {
         hari_ini()
@@ -207,7 +207,7 @@ async fn kb_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
 }
 
 async fn kb_tersimpan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
@@ -236,7 +236,7 @@ async fn kb_tersimpan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
 }
 
 async fn kb_hapus(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut p = Param::default();
     let (id, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
     let ada = baris1(&s, &p, &format!("SELECT id FROM t_penggunaan_kb_dok WHERE id={id}::int AND industri_nama={nama}")).await?;
@@ -326,7 +326,7 @@ pub async fn ket_daftar_terima(s: &AppState, no: &str) -> Result<Value, ApiError
 }
 
 async fn terima_baca(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let no = arg(&a, "no_skshhk").trim();
     if no.is_empty() {
         return galat(StatusCode::BAD_REQUEST, "no_skshhk wajib diisi");
@@ -352,7 +352,7 @@ async fn terima_baca(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
 }
 
 async fn terima_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let no = strip_atau_kosong(d.get("no_skshhk"))?;
     if no.is_empty() {
         return galat(StatusCode::BAD_REQUEST, "no_skshhk wajib diisi");
@@ -408,7 +408,7 @@ async fn terima_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) 
 // ═══ riwayat perpindahan antar TPK ═══════════════════════════
 
 async fn bahan_mutasi(u: AuthUser, State(s): State<AppState>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
     let rows = baris(
@@ -435,7 +435,7 @@ async fn bahan_mutasi(u: AuthUser, State(s): State<AppState>) -> Hasil {
 // ═══ penjualan produk olahan ═════════════════════════════════
 
 async fn jual_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
@@ -464,7 +464,7 @@ async fn jual_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
 }
 
 async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let jenis = arg(&a, "jenis");
     let page = arg_int(&a, "page", 1)?.max(1);
     let per_page = arg_int(&a, "per_page", 50)?.max(10).min(200);
@@ -602,7 +602,7 @@ fn item_jual(raw: Option<&Value>, jenis: &str) -> (Vec<ItemJual>, Option<String>
 }
 
 async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let jenis = strip_atau_kosong(d.get("jenis_produksi"))?.to_lowercase();
     if !JENIS_PRODUKSI.contains(&jenis.as_str()) {
         return galat(StatusCode::BAD_REQUEST, "jenis_produksi harus gergajian/chipper/serpih");
@@ -763,7 +763,7 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
 }
 
 async fn jual_detail(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut p = Param::default();
     let (id, nama) = (p.ikat_str(&sid.to_string()), p.ikat_str(INDUSTRI_NAMA));
     let Some(mut head) = baris1(
@@ -871,7 +871,7 @@ async fn jual_detail(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32
 }
 
 async fn jual_hapus(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let (id, nama) = (p.ikat_str(&sid.to_string()), p.ikat_str(INDUSTRI_NAMA));
@@ -896,7 +896,7 @@ pub fn jenis_label(j: &str) -> String {
 }
 
 async fn dkds_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let mut w = vec![format!("d.industri_nama={}", p.ikat_str(INDUSTRI_NAMA))];
@@ -955,7 +955,7 @@ pub async fn stok_olahan(s: &AppState, tpk: Option<&str>) -> Result<StokJenis, A
 }
 
 async fn dkds_stok(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let st = stok_olahan(&s, tpk_arg(&a).as_deref()).await?;
     jawab(StatusCode::OK, stok_ke_json(&st))
 }
@@ -982,7 +982,7 @@ pub async fn detail_dkds(s: &AppState, id: i32) -> Result<Option<(Baris, Vec<Bar
 }
 
 async fn dkds_detail(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     match detail_dkds(&s, did).await? {
         Some((h, i)) => jawab(StatusCode::OK, json!({ "header": h, "items": i })),
         None => galat(StatusCode::NOT_FOUND, "DKDS tidak ditemukan"),
@@ -1115,7 +1115,7 @@ async fn sisip_item_dkds(c: &mut PgConnection, did: i64, it: &ItemDkds) -> Resul
 }
 
 async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let no = strip_atau_kosong(d.get("no_dkds"))?;
     let tanggal = strip_atau_kosong(d.get("tanggal"))?;
     if no.is_empty() {
@@ -1173,7 +1173,7 @@ async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
 }
 
 async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut p = Param::default();
     let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
     let Some(head) =
@@ -1222,7 +1222,7 @@ async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>,
 }
 
 async fn dkds_hapus(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
@@ -1326,7 +1326,7 @@ pub fn tahun_bulan(a: &HashMap<String, String>) -> (i64, i64) {
 }
 
 async fn mutasi_olahan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let (tahun, bulan) = tahun_bulan(&a);
     let v = hitung_mutasi_olahan(&s, tahun, bulan.clamp(1, 12), tpk_arg(&a).as_deref()).await?;
     jawab(StatusCode::OK, v)
@@ -1388,7 +1388,7 @@ pub(crate) async fn bap_olahan(s: &AppState, id_ba: &str) -> Result<Option<(Bari
 }
 
 async fn bap_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let (j, nama) = (p.ikat_str(JENIS_BA_OLAHAN), p.ikat_str(INDUSTRI_NAMA));
@@ -1415,7 +1415,7 @@ async fn bap_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
 }
 
 async fn bap_tersedia(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let (j, nama) = (p.ikat_str(JENIS_BA_OLAHAN), p.ikat_str(INDUSTRI_NAMA));
@@ -1438,7 +1438,7 @@ async fn bap_tersedia(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
 }
 
 async fn bap_detail(u: AuthUser, State(s): State<AppState>, Path(id_ba): Path<String>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let Some((mut ba, pj, item)) = bap_olahan(&s, &id_ba).await? else {
         return galat(StatusCode::NOT_FOUND, "BAP tidak ditemukan");
     };
@@ -1448,7 +1448,7 @@ async fn bap_detail(u: AuthUser, State(s): State<AppState>, Path(id_ba): Path<St
 }
 
 async fn bap_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     for (fld, lbl) in [
         ("penjualan_id", "Penjualan olahan"), ("nomor_urut", "Nomor urut"), ("tanggal_ba", "Tanggal"),
         ("pihak_pertama", "Diserahkan oleh"), ("pihak_kedua", "Diterima oleh"),
@@ -1585,7 +1585,7 @@ async fn bap_buat_benar(
 }
 
 async fn bap_sunting(u: AuthUser, State(s): State<AppState>, Path(id_ba): Path<String>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let Some((ba, pj, _)) = bap_olahan(&s, &id_ba).await? else {
         return galat(StatusCode::NOT_FOUND, "BAP tidak ditemukan");
     };
@@ -1658,7 +1658,7 @@ async fn bap_sunting(u: AuthUser, State(s): State<AppState>, Path(id_ba): Path<S
 }
 
 async fn bap_hapus(u: AuthUser, State(s): State<AppState>, Path(id_ba): Path<String>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let Some((ba, _, _)) = bap_olahan(&s, &id_ba).await? else {
         return galat(StatusCode::NOT_FOUND, "BAP tidak ditemukan");
     };

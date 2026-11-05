@@ -75,9 +75,11 @@ def edit_required():
 
 def industri_required():
     """
-    Decorator endpoint Portal Industri. Hanya role 'industri' (akun pihak industri)
-    + 'superadmin' (untuk uji/admin). 'industri' SENGAJA tidak ada di ROLE_LEVEL,
-    jadi role_required()/edit_required() otomatis menolaknya di endpoint internal.
+    Decorator endpoint Portal Industri. Role 'industri' (akun pihak industri) dan
+    'superadmin' selalu boleh; role internal lain hanya bila diberi izin
+    `portal_industri` di matriks Hak Akses (m_role_permission, migrasi 0056).
+    'industri' SENGAJA tidak ada di ROLE_LEVEL, jadi role_required()/edit_required()
+    otomatis menolaknya di endpoint internal.
     """
     def decorator(fn):
         @wraps(fn)
@@ -85,7 +87,9 @@ def industri_required():
             verify_jwt_in_request()
             role = get_jwt().get("role", "")
             if role not in ("industri", "superadmin"):
-                return jsonify({"error": "Khusus akun industri"}), 403
+                from utils.permission import has_permission
+                if not has_permission(role, "portal_industri"):
+                    return jsonify({"error": "Khusus akun industri"}), 403
             return fn(*args, **kwargs)
         return wrapper
     return decorator

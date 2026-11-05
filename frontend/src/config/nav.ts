@@ -21,6 +21,8 @@
  *   perm      kunci m_role_permission (diprioritaskan di atas minRole)
  *   minRole   level minimum (viewer < operator < admin < superadmin)
  *   onlyRoles daftar role yang boleh (mengabaikan hierarki)
+ *   akses     kunci izin untuk MASUK; menu tetap tampil untuk semua pengguna, yang belum
+ *             diberi akses melihat gembok dan halaman "belum diberi akses" (lihat bolehMasuk)
  *   badge     penanda kecil di dropdown, mis. 'SA'
  */
 import {
@@ -42,6 +44,7 @@ export interface ItemNav {
   perm?: string
   minRole?: string
   onlyRoles?: string[]
+  akses?: string
   badge?: string
 }
 
@@ -74,6 +77,12 @@ export const NAV_ITEMS: ItemNav[] = [
   { to: '/map',     icon: Map,      label: 'Monitoring Spasial',
     group: 'Laporan & Peta', area: 'primary', priority: 4, perm: 'view_map_gis' },
 
+  // ── Industri ─────────────────────────────────────────────────
+  // Tampil untuk semua pengguna; masuk hanya akun industri, superadmin, atau role yang
+  // diberi izin "Buka Portal Industri" di Hak Akses (migrasi 0056).
+  { to: '/industri', icon: Factory, label: 'Portal Industri',
+    group: 'Industri', area: 'primary', priority: 4, akses: 'portal_industri' },
+
   // ── Data Master ──────────────────────────────────────────────
   { to: '/customer', icon: Building2, label: 'Pembeli',
     group: 'Data Master', area: 'admin', perm: 'master_customer' },
@@ -81,8 +90,6 @@ export const NAV_ITEMS: ItemNav[] = [
     group: 'Data Master', area: 'admin', perm: 'master_data' },
 
   // ── Administrasi ─────────────────────────────────────────────
-  { to: '/industri',         icon: Factory,  label: 'Portal Industri',
-    group: 'Administrasi', area: 'admin', onlyRoles: ['superadmin'], badge: 'SA' },
   { to: '/users',            icon: UserCog,  label: 'Manajemen User',
     group: 'Administrasi', area: 'admin', perm: 'lihat_users' },
   { to: '/audit-log',        icon: History,  label: 'Audit Log',
@@ -123,6 +130,17 @@ export function maxPriority(w: number): number {
 /**
  * Satu-satunya aturan boleh/tidak sebuah menu tampil.
  * onlyRoles → perm → minRole. Dipakai semua tampilan agar tidak berbeda.
+ */
+export function bolehMasuk(
+  item: ItemNav,
+  { user, can }: Pick<NilaiAuth, 'user' | 'can'>,
+): boolean {
+  if (!item.akses) return true
+  return !!user && (user.role === 'industri' || can(item.akses))
+}
+
+/**
+ * Menu tampil atau tidak (bukan izin masuk: lihat `bolehMasuk`).
  */
 export function canSeeNav(
   item: ItemNav,

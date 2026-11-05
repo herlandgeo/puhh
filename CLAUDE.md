@@ -187,6 +187,7 @@ alembic current
 | 0053 | `m_customer_po_blok`: rincian PO/Kontrak per blok (volume + harga Meranti/RC/KI per blok, FK `m_blok_rkt`) |
 | 0054 | `m_customer_perpanjangan_blok`: volume tambahan per blok pada perpanjangan kontrak |
 | 0055 | Harga Meranti/RC/KI per blok pada perpanjangan (`m_customer_perpanjangan_blok.harga_*`, CHECK ≥ 0) |
+| 0056 | Izin `portal_industri` ("Buka Portal Industri") di `m_role_permission`; bawaan hanya superadmin |
 
 > **Catatan:** Jika DB dibuat dari `init_db.sql` (bukan Alembic), jalankan `scripts/migrate_drop_penjualan_fk.sql` terlebih dahulu sebelum `alembic upgrade head`.
 
@@ -410,6 +411,8 @@ DB = Supabase remote (pooler). Backup via `pg_dump` **di dalam container** (pg_d
 | `operator` | Input transaksi |
 | `viewer` | Baca saja |
 | `industri` | **Scoped — Portal Industri saja.** Lihat penjualan yang masuk ke industrinya (IUI ITCI). Di luar hierarki ROLE_LEVEL. |
+
+> **Akses Portal Industri:** menu "Portal Industri" (tab pita **Industri**, `config/nav.ts` field `akses`) tampil untuk SEMUA pengguna; yang boleh masuk = role `industri`, superadmin, dan role yang dicentang fitur **Buka Portal Industri** (`portal_industri`, migrasi 0056) di Hak Akses. Penjaga: Flask `industri_required()` (`utils/auth_helper.py`), Rust `AuthUser::butuh_industri(&pool)` (`guard.rs`). Yang belum diberi akses dialihkan ke `/akses-industri` (AKSES DITOLAK di dalam kerangka aplikasi) dan melihat ikon gembok di pita (`bolehMasuk`).
 
 Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri123`
 

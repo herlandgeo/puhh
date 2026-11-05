@@ -514,7 +514,7 @@ async fn unduh(
     req: Request,
     bapb: bool,
 ) -> Result<Response, ApiError> {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let nama_tmpl = if bapb { "BAP_BAPB.docx" } else { "BAP_BASTK.docx" };
     let path = crate::tmpl::dir_templat().join("bap").join(nama_tmpl);
     if !path.exists() {

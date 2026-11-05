@@ -1,13 +1,13 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav, type ItemNav } from '../config/nav'
+import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav, bolehMasuk, type ItemNav } from '../config/nav'
 import type { NilaiAuth } from '../hooks/useAuth'
 import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 import { useState, useEffect, useRef, type ReactNode, type CSSProperties } from 'react'
@@ -404,7 +404,8 @@ function PitaNavigasi() {
               const aktif = it.end ? location.pathname === it.to
                                    : location.pathname.startsWith(it.to)
               return (
-                <NavLink key={it.to} to={it.to} title={it.label}
+                <NavLink key={it.to} to={it.to}
+                  title={bolehMasuk(it, { user, can }) ? it.label : `${it.label} — belum diberi akses (Pengaturan → Hak Akses)`}
                   style={{
                     width: 72, minWidth: 60, height: 54, flexShrink: 1,
                     display: 'flex', flexDirection: 'column',
@@ -417,7 +418,12 @@ function PitaNavigasi() {
                   }}
                   onMouseEnter={e => { if (!aktif) e.currentTarget.style.background = 'var(--c-side-hover)' }}
                   onMouseLeave={e => { if (!aktif) e.currentTarget.style.background = 'transparent' }}>
-                  <it.icon size={19} style={{ color: 'var(--c-accent)', flexShrink: 0 }} />
+                  <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
+                    <it.icon size={19} style={{ color: 'var(--c-accent)', opacity: bolehMasuk(it, { user, can }) ? 1 : 0.45 }} />
+                    {!bolehMasuk(it, { user, can }) && (
+                      <Lock size={10} style={{ position: 'absolute', right: -6, bottom: -3, color: 'var(--c-text2)' }} />
+                    )}
+                  </span>
                   <span style={{ padding: '0 2px', width: '100%', overflow: 'hidden',
                                  display: '-webkit-box', WebkitLineClamp: 2,
                                  WebkitBoxOrient: 'vertical' }}>{it.label}</span>

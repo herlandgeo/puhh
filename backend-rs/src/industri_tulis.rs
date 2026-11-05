@@ -82,7 +82,7 @@ fn daftar_id(v: Option<&Value>) -> Result<Vec<String>, ApiError> {
 }
 
 async fn bahan_resolve(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let ids = daftar_id(d.get("ids"))?;
     // bila TPK produksi dikirim, bahan baku harus sedang berada di TPK itu
     let tpk = tpk_pilih(d.get("kode_tpk"), None);
@@ -136,7 +136,7 @@ async fn bahan_resolve(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) 
 }
 
 async fn bahan_pindah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let Some(ke) = tpk_pilih(d.get("ke_tpk"), None) else {
         return galat(StatusCode::BAD_REQUEST, "TPK tujuan tidak dikenal");
     };
@@ -311,7 +311,7 @@ fn daftar_json(v: Option<&Value>) -> Result<Vec<Value>, ApiError> {
 }
 
 async fn produksi_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let jenis = strip_atau_kosong(d.get("jenis_produksi"))?.to_lowercase();
     if !JENIS_PRODUKSI.contains(&jenis.as_str()) {
         return galat(StatusCode::BAD_REQUEST, "jenis_produksi harus gergajian/chipper/serpih");
@@ -423,7 +423,7 @@ async fn produksi_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) 
 }
 
 async fn produksi_ubah(u: AuthUser, State(s): State<AppState>, Path(pid): Path<i32>, Badan(d): Badan) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     if u.0.role.as_deref().unwrap_or("") != "superadmin" {
         return galat(StatusCode::FORBIDDEN, "Hanya superadmin yang boleh mengubah riwayat produksi");
     }
@@ -469,7 +469,7 @@ async fn produksi_ubah(u: AuthUser, State(s): State<AppState>, Path(pid): Path<i
 }
 
 async fn produksi_hapus(u: AuthUser, State(s): State<AppState>, Path(pid): Path<i32>) -> Hasil {
-    u.butuh_industri()?;
+    u.butuh_industri(&s.pool).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let (i, nama) = (p.ikat_str(&pid.to_string()), p.ikat_str(INDUSTRI_NAMA));

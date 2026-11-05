@@ -110,7 +110,7 @@ function ProtectedRoute({ children, minRole, perm }: { children: ReactNode; minR
 }
 
 function AppRoutes() {
-  const { user, loading } = useAuth()
+  const { user, loading, can } = useAuth()
 
   if (loading) return (
     <LayarMuat />
@@ -138,10 +138,12 @@ function AppRoutes() {
       </Route>
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 
-      {/* Portal Industri - terpisah dari app internal (role 'industri' + superadmin) */}
+      {/* Portal Industri - terpisah dari app internal. Masuk: akun industri, superadmin, atau role
+          yang diberi izin "portal_industri" di Hak Akses; lainnya melihat AKSES DITOLAK di dalam
+          kerangka aplikasi (menu Portal Industri tetap tampil untuk semua pengguna). */}
       <Route path="/industri"
         element={user
-          ? ((user.role === 'industri' || user.role === 'superadmin') ? <IndustriPortal /> : <Navigate to="/dashboard" replace />)
+          ? ((user.role === 'industri' || can('portal_industri')) ? <IndustriPortal /> : <Navigate to="/akses-industri" replace />)
           : <Navigate to="/" replace />} />
 
       {/* App layout - hanya jika sudah login. Akun industri dialihkan ke portal-nya */}
@@ -166,6 +168,7 @@ function AppRoutes() {
         <Route path="query-editor"     element={<ProtectedRoute perm="view_query_editor"><QueryEditorPage /></ProtectedRoute>} />
         <Route path="landing-settings" element={<ProtectedRoute perm="view_landing_settings"><LandingSettingsPage /></ProtectedRoute>} />
         <Route path="pengaturan"       element={<ProtectedRoute perm="view_app_config"><PengaturanPage /></ProtectedRoute>} />
+        <Route path="akses-industri"   element={<ProtectedRoute perm="portal_industri"><Navigate to="/industri" replace /></ProtectedRoute>} />
       </Route>
 
       <Route path="*" element={<Navigate to={user ? (user.role === 'industri' ? '/industri' : '/dashboard') : '/'} replace />} />
