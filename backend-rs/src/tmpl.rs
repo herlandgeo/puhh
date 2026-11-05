@@ -135,3 +135,44 @@ pub async fn path_tanda_tangan(s: &crate::auth::AppState) -> Option<PathBuf> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend/uploads").join(nama);
     p.exists().then_some(p)
 }
+
+/// umya-spreadsheet tidak mengenal `shrinkToFit`: tambahkan atribut itu pada setiap `<alignment>`
+/// di `xl/styles.xml` yang memuat semua atribut `penanda` (mis. gaya khusus sel KET).
+pub fn tambah_shrink(xlsx: &[u8], penanda: &[&str]) -> Result<Vec<u8>, ApiError> {
+    use std::io::{Read, Write};
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(xlsx)).map_err(|_| galat_500())?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut out);
+        let opsi = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).map_err(|_| galat_500())?;
+            let nama = f.name().map_err(|_| galat_500())?.to_string();
+            let mut isi = Vec::new();
+            f.read_to_end(&mut isi).map_err(|_| galat_500())?;
+            if nama == "xl/styles.xml" {
+                let teks = String::from_utf8(isi).map_err(|_| galat_500())?;
+                let mut hasil = String::with_capacity(teks.len());
+                let mut sisa = teks.as_str();
+                while let Some(i) = sisa.find("<alignment") {
+                    let akhir = i + sisa[i..].find('>').unwrap_or(sisa.len() - i);
+                    let tag = &sisa[i..akhir];
+                    hasil.push_str(&sisa[..i]);
+                    if penanda.iter().all(|p| tag.contains(p)) && !tag.contains("shrinkToFit") {
+                        let (badan, tutup) = if tag.ends_with('/') { (&tag[..tag.len() - 1], "/") } else { (tag, "") };
+                        hasil.push_str(&format!("{badan} shrinkToFit=\"1\"{tutup}"));
+                    } else {
+                        hasil.push_str(tag);
+                    }
+                    sisa = &sisa[akhir..];
+                }
+                hasil.push_str(sisa);
+                isi = hasil.into_bytes();
+            }
+            w.start_file(nama, opsi).map_err(|_| galat_500())?;
+            w.write_all(&isi).map_err(|_| galat_500())?;
+        }
+        w.finish().map_err(|_| galat_500())?;
+    }
+    Ok(out.into_inner())
+}

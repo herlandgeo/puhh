@@ -72,7 +72,11 @@ def ringkas(wb):
                     continue
                 f = c.font
                 # alpha ARGB diabaikan: 00FFF2CC dan FFFFF2CC warna yang sama
-                fill = c.fill.fgColor.rgb[-6:] if c.fill and c.fill.fill_type == "solid" else None
+                fill = None
+                if c.fill and c.fill.fill_type == "solid":
+                    w = c.fill.fgColor
+                    # warna tema/indeks tidak punya teks RGB
+                    fill = w.rgb[-6:] if isinstance(w.rgb, str) else ("tema", w.theme, round(w.tint or 0, 4), w.indexed)
                 sel[c.coordinate] = {
                     "v": None if c.value == "" else c.value,
                     "fmt": c.number_format,
@@ -127,7 +131,8 @@ def teks_docx(blob):
     out = []
     for p in re.findall(r"<w:p[ >].*?</w:p>|<w:p/>", xml, flags=re.S):
         bagian = re.findall(r"<w:t[^>]*>([^<]*)</w:t>|(<w:tab/>)|(<w:br[^>]*/>)", p)
-        out.append("".join(a or ("\t" if b else "\n") for a, b, c in bagian))
+        # <w:t></w:t> kosong (a == "") bukan baris baru: hanya w:tab / w:br yang jadi \t / \n
+        out.append("".join("\t" if b else ("\n" if c else a) for a, b, c in bagian))
     return out
 
 

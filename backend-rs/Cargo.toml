@@ -40,6 +40,7 @@ qrcode = { version = "0.14.1", default-features = false }
 png = "0.17"
 lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 rusqlite = { version = "0.32", features = ["bundled", "serialize"] }
+regex = "1.13.1"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
