@@ -123,7 +123,13 @@ fn app(cfg: Config) -> Router {
         Ok("ok".into())
     }
     async fn industri(u: AuthUser) -> Result<String, sipuhh_rs::guard::ApiError> {
-        u.butuh_industri()?;
+        // industri & superadmin lolos tanpa DB; role lain bertanya ke matriks izin — DB tak
+        // terjangkau di uji ini, jadi harus tertolak (fail closed), bukan 500.
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_secs(2))
+            .connect_lazy("postgres://uji@127.0.0.1:1/uji")
+            .unwrap();
+        u.butuh_industri(&pool).await?;
         Ok("ok".into())
     }
     async fn segarkan(RefreshUser(c): RefreshUser) -> String {
@@ -310,7 +316,7 @@ async fn edit_required_admin_diblokir_operator_dan_superadmin_lolos() {
 }
 
 #[tokio::test]
-async fn industri_required_hanya_industri_dan_superadmin() {
+async fn industri_required_industri_superadmin_atau_izin() {
     assert_eq!(status_dengan_role("/industri", false, "industri").await.0, StatusCode::OK);
     assert_eq!(status_dengan_role("/industri", false, "superadmin").await.0, StatusCode::OK);
     let (st, body) = status_dengan_role("/industri", false, "operator").await;
