@@ -844,7 +844,7 @@ def variables_preview():
         return jsonify({'error': 'Tidak ada BA tersedia untuk preview'}), 404
 
     # Reuse fetch logic dari routes/laporan.py
-    from routes.laporan import _fetch_bap_data
+    from routes.bap import _fetch_bap_data
     batang, sk, tpk, pembeli_info = _fetch_bap_data(ba)
 
     nama_tpk = tpk["nama_tpk"] if tpk else ba.get("kode_tpk", "TPK Antara KM 0")

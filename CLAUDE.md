@@ -251,7 +251,7 @@ Dua jalur output laporan:
 1. Jika file `.docx` tersimpan di `backend/templates/` → pakai `docxtpl` render Jinja2
 2. Jika tidak ada file → fallback ke `docx_service.py` (generate dari kode, `python-docx`)
 
-Template file dikelola via `routes/template.py` (8 managed templates, endpoint `/api/template/files`). Di frontend, `MasterPage.tsx` tab **Template Laporan** (`TabTemplateFiles`) menyediakan:
+Template file dikelola via `routes/template.py` (8 managed templates, endpoint `/api/template/files`). **Rust (`backend-rs/src/template.rs`) melayani** daftar/unduh berkas, `config`, `email-config` (GET/PUT), `style`, `content`, `aliases`, `variables/metadata` & `variables/preview`; yang mengubah isi berkas dengan pustaka Python tetap di Flask lewat proxy: `files/<k>/generate`, `upload`, `convert-markers`, `upload-html`, `read-html`, `email-config/test`. Simpan style/konten/alias menulis JSON persis `json.dumps(…, ensure_ascii=False)` dengan urutan kunci kiriman (`template::Urut`). **Alias kustom** (`custom_aliases`) kini juga diterapkan di konteks BAP Rust (`bap::konteks_bertipe` + `terapkan_alias`: salin variabel atau ekspresi Jinja terbatas `+ - * / // %` dan kurung; ekspresi rusak → `<error: …>`, variabel tak dikenal → `-`), jadi unduhan BAP dari Rust ikut mengisi alias. Paritas: `python tests/paritas_template.py`. Di frontend, `MasterPage.tsx` tab **Template Laporan** (`TabTemplateFiles`) menyediakan:
 - **Edit** → buka WYSIWYG editor langsung di browser (Word-like untuk .docx, spreadsheet untuk .xlsx via SheetJS/TipTap di `TemplateEditorModals.tsx`). Jika template belum ada, auto-generate default dulu.
 - **Generate** → buat file template default dari kode (mode `hybrid`)
 - **Upload** → ganti file dari desktop Word/Excel

@@ -64,6 +64,7 @@ pub mod model_xlsx;
 pub mod docx_xml;
 pub mod tmpl;
 pub mod templat_xlsx;
+pub mod template;
 pub mod unggah;
 pub mod unggah_pengukuran;
 pub mod urutan;

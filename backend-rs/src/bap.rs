@@ -764,8 +764,283 @@ const KONTEN_BAPB: [(&str, &str); 14] = [
     ("col_ket", "Ket."),
 ];
 
-/// `_compute_bap_context` → peta variabel templat (nilai sudah berupa teks hasil `str()`).
-async fn konteks(s: &AppState, data: &Map<String, Value>, bastk: bool) -> BTreeMap<String, String> {
+/// `_compute_bap_context` → peta variabel templat (nilai sudah berupa teks hasil `str()`),
+/// termasuk alias kustom.
+pub(crate) async fn konteks(s: &AppState, data: &Map<String, Value>, bastk: bool) -> BTreeMap<String, String> {
+    konteks_bertipe(s, data, bastk).await.into_iter().map(|(k, v)| (k, teks_py(&v))).collect()
+}
+
+/// Seperti `konteks`, tetapi nilai bertipe seperti dict Python (angka `_n`, `has_nbpb` bool),
+/// lalu alias kustom (`custom_aliases`) diterapkan berurutan.
+pub(crate) async fn konteks_bertipe(s: &AppState, data: &Map<String, Value>, bastk: bool) -> BTreeMap<String, Value> {
+    let dasar = konteks_dasar(s, data, bastk).await;
+    let mut ctx: BTreeMap<String, Value> = dasar.iter().map(|(k, v)| (k.clone(), nilai_bertipe(k, v))).collect();
+    let mut p = Param::default();
+    let k = p.ikat_str("custom_aliases");
+    if let Ok(Some(r)) = baris1(s, &p, &format!("SELECT nilai FROM m_konfigurasi_laporan WHERE kunci={k}")).await {
+        if let Some(t) = txt(&r, "nilai").filter(|x| !x.is_empty()) {
+            if let Ok(crate::template::Urut::Objek(daftar)) = serde_json::from_str::<crate::template::Urut>(&t) {
+                terapkan_alias(&mut ctx, &daftar);
+            }
+        }
+    }
+    ctx
+}
+
+/// `str(v)` untuk nilai konteks.
+fn teks_py(v: &Value) -> String {
+    match v {
+        Value::String(t) => t.clone(),
+        other => crate::py::str_py(other),
+    }
+}
+
+/// Teks hasil `konteks_dasar` → tipe aslinya di Python.
+pub(crate) fn nilai_bertipe(k: &str, v: &str) -> Value {
+    if k == "has_nbpb" {
+        return json!(v == "True");
+    }
+    if k.ends_with("_n") {
+        if let Ok(i) = v.parse::<i64>() {
+            return json!(i);
+        }
+        if let Ok(f) = v.parse::<f64>() {
+            return json!(f);
+        }
+    }
+    json!(v)
+}
+
+/// Nilai ekspresi Jinja sederhana.
+#[derive(Debug, Clone, PartialEq)]
+enum Ek {
+    Int(i64),
+    Float(f64),
+    Teks(String),
+    TakAda,
+}
+
+/// Pengurai ekspresi Jinja terbatas: nama variabel, angka, teks berkutip, `+ - * / // %`, kurung.
+/// Apa pun di luar itu (mis. `{{` bersarang) = galat, seperti `compile_expression` yang gagal.
+struct Pengurai<'a> {
+    t: Vec<char>,
+    i: usize,
+    ctx: &'a BTreeMap<String, Value>,
+}
+
+impl Pengurai<'_> {
+    fn spasi(&mut self) {
+        while self.t.get(self.i).is_some_and(|c| c.is_whitespace()) {
+            self.i += 1;
+        }
+    }
+    fn lihat(&mut self, op: &str) -> bool {
+        self.spasi();
+        let o: Vec<char> = op.chars().collect();
+        if self.t.len() >= self.i + o.len() && self.t[self.i..self.i + o.len()] == o[..] {
+            // `/` tidak boleh mengambil awal `//`
+            if op == "/" && self.t.get(self.i + 1) == Some(&'/') {
+                return false;
+            }
+            self.i += o.len();
+            return true;
+        }
+        false
+    }
+    fn jumlah(&mut self) -> Result<Ek, ()> {
+        let mut a = self.kali()?;
+        loop {
+            if self.lihat("+") {
+                a = operasi(a, '+', self.kali()?)?;
+            } else if self.lihat("-") {
+                a = operasi(a, '-', self.kali()?)?;
+            } else {
+                return Ok(a);
+            }
+        }
+    }
+    fn kali(&mut self) -> Result<Ek, ()> {
+        let mut a = self.unari()?;
+        loop {
+            if self.lihat("*") {
+                a = operasi(a, '*', self.unari()?)?;
+            } else if self.lihat("//") {
+                a = operasi(a, 'f', self.unari()?)?;
+            } else if self.lihat("/") {
+                a = operasi(a, '/', self.unari()?)?;
+            } else if self.lihat("%") {
+                a = operasi(a, '%', self.unari()?)?;
+            } else {
+                return Ok(a);
+            }
+        }
+    }
+    fn unari(&mut self) -> Result<Ek, ()> {
+        if self.lihat("-") {
+            return operasi(Ek::Int(0), '-', self.unari()?);
+        }
+        if self.lihat("+") {
+            return operasi(Ek::Int(0), '+', self.unari()?);
+        }
+        self.atom()
+    }
+    fn atom(&mut self) -> Result<Ek, ()> {
+        self.spasi();
+        if self.lihat("(") {
+            let v = self.jumlah()?;
+            return if self.lihat(")") { Ok(v) } else { Err(()) };
+        }
+        let c = *self.t.get(self.i).ok_or(())?;
+        if c.is_ascii_digit() {
+            let mulai = self.i;
+            while self.t.get(self.i).is_some_and(|c| c.is_ascii_digit() || *c == '.' || *c == '_') {
+                self.i += 1;
+            }
+            let x: String = self.t[mulai..self.i].iter().filter(|c| **c != '_').collect();
+            return if x.contains('.') { x.parse().map(Ek::Float).map_err(|_| ()) } else { x.parse().map(Ek::Int).map_err(|_| ()) };
+        }
+        if c == '\'' || c == '"' {
+            let mulai = self.i + 1;
+            let akhir = self.t[mulai..].iter().position(|x| *x == c).ok_or(())? + mulai;
+            self.i = akhir + 1;
+            return Ok(Ek::Teks(self.t[mulai..akhir].iter().collect()));
+        }
+        if c.is_alphabetic() || c == '_' {
+            let mulai = self.i;
+            while self.t.get(self.i).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+                self.i += 1;
+            }
+            let nama: String = self.t[mulai..self.i].iter().collect();
+            return Ok(match nama.as_str() {
+                "true" | "True" => Ek::Int(1),
+                "false" | "False" => Ek::Int(0),
+                _ => match self.ctx.get(&nama) {
+                    Some(Value::String(t)) => Ek::Teks(t.clone()),
+                    Some(Value::Bool(b)) => Ek::Int(*b as i64),
+                    Some(Value::Number(n)) if n.is_f64() => Ek::Float(n.as_f64().unwrap_or(0.0)),
+                    Some(Value::Number(n)) => Ek::Int(n.as_i64().unwrap_or(0)),
+                    _ => Ek::TakAda,
+                },
+            });
+        }
+        Err(())
+    }
+}
+
+/// Operator biner dengan aturan Python (int/int `/` → float, `//` dan `%` mengikuti tanda pembagi).
+fn operasi(a: Ek, op: char, b: Ek) -> Result<Ek, ()> {
+    use Ek::*;
+    let f = |x: &Ek| match x {
+        Int(i) => Some(*i as f64),
+        Float(v) => Some(*v),
+        _ => None,
+    };
+    Ok(match (&a, &b) {
+        (Teks(x), Teks(y)) if op == '+' => Teks(format!("{x}{y}")),
+        (Int(x), Int(y)) => match op {
+            '+' => Int(x.checked_add(*y).ok_or(())?),
+            '-' => Int(x.checked_sub(*y).ok_or(())?),
+            '*' => Int(x.checked_mul(*y).ok_or(())?),
+            '/' if *y != 0 => Float(*x as f64 / *y as f64),
+            'f' if *y != 0 => Int((*x as f64 / *y as f64).floor() as i64),
+            '%' if *y != 0 => Int(x - y * (*x as f64 / *y as f64).floor() as i64),
+            _ => return Err(()),
+        },
+        _ => {
+            let (x, y) = (f(&a).ok_or(())?, f(&b).ok_or(())?);
+            match op {
+                '+' => Float(x + y),
+                '-' => Float(x - y),
+                '*' => Float(x * y),
+                '/' if y != 0.0 => Float(x / y),
+                'f' if y != 0.0 => Float((x / y).floor()),
+                '%' if y != 0.0 => Float(x - y * (x / y).floor()),
+                _ => return Err(()),
+            }
+        }
+    })
+}
+
+/// Blok "Inject custom aliases" di `_compute_bap_context`.
+fn terapkan_alias(ctx: &mut BTreeMap<String, Value>, daftar: &[(String, crate::template::Urut)]) {
+    use crate::template::Urut;
+    for (alias, sumber) in daftar {
+        let sumber = match sumber {
+            Urut::Teks(t) => t.trim().to_string(),
+            Urut::Null => "None".into(),
+            lain => lain.dumps(),
+        };
+        if sumber.is_empty() {
+            continue;
+        }
+        if let Some(v) = ctx.get(&sumber).cloned() {
+            ctx.insert(alias.clone(), v);
+            continue;
+        }
+        let hasil = {
+            let mut p = Pengurai { t: sumber.chars().collect(), i: 0, ctx };
+            p.jumlah().and_then(|v| {
+                p.spasi();
+                if p.i == p.t.len() { Ok(v) } else { Err(()) }
+            })
+        };
+        match hasil {
+            Err(()) => {
+                ctx.insert(alias.clone(), json!(format!("<error: {sumber}>")));
+            }
+            Ok(Ek::Int(n)) => {
+                ctx.insert(alias.clone(), if n == 0 { json!("-") } else { json!(n) });
+                ctx.insert(format!("{alias}_n"), json!(n));
+            }
+            Ok(Ek::Float(x)) => {
+                ctx.insert(alias.clone(), if x == 0.0 { json!("-") } else { json!(gelembung(x, 2)) });
+                ctx.insert(format!("{alias}_n"), json!(x));
+            }
+            Ok(Ek::Teks(t)) => {
+                ctx.insert(alias.clone(), if t.is_empty() { json!("-") } else { json!(t) });
+            }
+            // compile_expression: undefined_to_none=True -> None -> '-'
+            Ok(Ek::TakAda) => {
+                ctx.insert(alias.clone(), json!("-"));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod uji_alias {
+    use super::*;
+    use crate::template::Urut;
+
+    fn jalankan(src: &str) -> BTreeMap<String, Value> {
+        let mut ctx: BTreeMap<String, Value> = BTreeMap::new();
+        ctx.insert("a_n".into(), json!(3));
+        ctx.insert("b_n".into(), json!(1.5));
+        ctx.insert("c".into(), json!("-"));
+        let d: Urut = serde_json::from_str(src).unwrap();
+        let Urut::Objek(d) = d else { panic!() };
+        terapkan_alias(&mut ctx, &d);
+        ctx
+    }
+
+    #[test]
+    fn alias_seperti_jinja() {
+        let c = jalankan(r#"{"salin": "c", "jml": "a_n + 2", "pecah": "a_n * b_n", "nol": "a_n - 3", "rusak": "{{ a_n }}", "teks": "c + 1", "lanjut": "jml_n * 2", "bagi": "7 // -2", "kosong": "tak_ada"}"#);
+        assert_eq!(c["kosong"], json!("-"));
+        assert_eq!(c["salin"], json!("-"));
+        assert_eq!(c["jml"], json!(5));
+        assert_eq!(c["jml_n"], json!(5));
+        assert_eq!(c["pecah"], json!("4,50"));
+        assert_eq!(c["nol"], json!("-"));
+        assert_eq!(c["rusak"], json!("<error: {{ a_n }}>"));
+        assert_eq!(c["teks"], json!("<error: c + 1>"));
+        assert_eq!(c["lanjut"], json!(10));
+        assert_eq!(c["bagi"], json!(-4));
+    }
+}
+
+/// Perhitungan inti `_compute_bap_context` (tanpa alias), nilai sebagai teks `str()`.
+async fn konteks_dasar(s: &AppState, data: &Map<String, Value>, bastk: bool) -> BTreeMap<String, String> {
     let mut ctx = muat_isi(s, if bastk { "content_bap_bastk" } else { "content_bap_bapb" }, if bastk { &KONTEN_BASTK } else { &KONTEN_BAPB }).await;
     let semua: Vec<Baris> = data.get("batang").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_object().cloned()).collect()).unwrap_or_default();
     let diam = |b: &Baris| angka(b, "diameter_rata_cm");
