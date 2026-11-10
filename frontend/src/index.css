@@ -797,6 +797,8 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .ta-kisi th svg { display: inline; vertical-align: -1px; margin-left: 3px; color: var(--c-accent2); }
 .ta-kisi th.num { text-align: right; }
 .ta-geser { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3; }
+/* pegangan geser di tabel .tbl biasa (hooks/useLebarKolom); aturan sticky yang lebih spesifik tetap menang */
+.tbl th:has(> .ta-geser) { position: relative; }
 .ta-kisi td { padding: 3px 8px; border-right: 1px solid var(--c-border);
               border-bottom: 1px solid var(--c-border); white-space: nowrap; overflow: hidden;
               text-overflow: ellipsis; color: var(--c-text); background: var(--c-surface); }

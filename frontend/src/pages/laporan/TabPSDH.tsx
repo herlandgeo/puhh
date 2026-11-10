@@ -12,6 +12,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { TabelTarifLhp, useRincianLhp, tarifBerubah, simpanTarifLhp, ModalUnggahTarif, urlLaporanPsdh } from './TarifLhp'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { unduhBerkas } from '../../utils/preview'
+import { useLebarKolom } from '../../hooks/useLebarKolom'
 
 import type { Rec } from '../../types/data'
 export function TabPSDH() {
@@ -24,6 +25,8 @@ export function TabPSDH() {
   const [lhpModal, setLhpModal] = useState<boolean | string | null>(null)  // null | true | no_lhp string
   const [tahun, setTahun] = useState('')          // filter tahun LHP (mode per LHP & ekspor)
   const [unggah, setUnggah] = useState(false)
+  // kolom teks panjang bisa digeser lebarnya (No. LHP bisa sampai ±50 karakter)
+  const kl = useLebarKolom('psdh', { no_lhp: 340, no_skshhk: 150, pembeli: 200 })
 
   const load = async () => {
     setLoading(true)
@@ -148,7 +151,7 @@ export function TabPSDH() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>No. LHP</th><th>Tanggal</th><th className="num">Batang</th>
+                  <th style={kl.th('no_lhp')}>No. LHP{kl.pegangan('no_lhp')}</th><th>Tanggal</th><th className="num">Batang</th>
                   <th className="num">Volume (m³)</th><th>Tarif</th><th className="num">Est. PSDH (Rp)</th>
                   <th className="num">Est. DR (Rp)</th><th>PSDH</th><th>DR</th>
                   {hasRole('operator') && <th className="ctr">Tarif & Bayar</th>}
@@ -161,7 +164,7 @@ export function TabPSDH() {
                   <tr><td colSpan={10}><EmptyState/></td></tr>
                 ) : lhpRows.map((r: Rec,i: number) => (
                   <tr key={i}>
-                    <td className="font-mono text-xs max-w-64 truncate" title={r.no_lhp}>
+                    <td className="font-mono text-xs truncate" style={kl.td('no_lhp')} title={r.no_lhp}>
                       {r.no_lhp}
                       {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Sebagian spesies/sortimen belum diisi tarifnya">*</span>}
                     </td>
@@ -200,9 +203,9 @@ export function TabPSDH() {
           <table className="tbl">
             <thead>
               <tr>
-                <th>No. SKSHHK</th>
+                <th style={kl.th('no_skshhk')}>No. SKSHHK{kl.pegangan('no_skshhk')}</th>
                 <th>Tanggal</th>
-                <th>Pembeli</th>
+                <th style={kl.th('pembeli')}>Pembeli{kl.pegangan('pembeli')}</th>
                 <th>Kel.</th>
                 <th>Spesies</th>
                 <th>Sortimen</th>
@@ -220,12 +223,12 @@ export function TabPSDH() {
                 <tr><td colSpan={11}><EmptyState/></td></tr>
               ) : data.rows.map((r: Rec,i: number) => (
                 <tr key={i}>
-                  <td className="font-mono text-xs">
+                  <td className="font-mono text-xs truncate" style={kl.td('no_skshhk')} title={r.no_skshhk}>
                     {r.no_skshhk}
                     {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Tarif LHP asal batang belum (lengkap) diisi">*</span>}
                   </td>
                   <td className="text-xs">{fmtTgl(r.tanggal_skshhk)}</td>
-                  <td className="text-sm max-w-36 truncate">{r.pembeli}</td>
+                  <td className="text-sm truncate" style={kl.td('pembeli')} title={r.pembeli}>{r.pembeli}</td>
                   <td><span className={`badge ${r.kelompok_jenis==='Meranti'?'badge-green':'badge-amber'}`}>
                     {r.kelompok_jenis==='RC'?'RC':'Mer'}
                   </span></td>
