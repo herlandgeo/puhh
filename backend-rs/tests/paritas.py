@@ -235,10 +235,8 @@ DIPORTING = [
     "/api/laporan/petugas",
     "/api/laporan/petugas?jenis=pimpinan",
     "/api/laporan/rekap-penjualan/pembeli",
-    "/api/laporan/psdh",
-    "/api/laporan/psdh?status=Belum&tgl_dari=2026-01-01&tgl_ke=2026-12-31",
-    "/api/laporan/psdh?status=Bayar",
-    "/api/laporan/psdh/lhp-list",
+    # /api/laporan/psdh, /psdh/lhp-list, /psdh/lhp-detail?no_lhp=… SENGAJA beda sejak migrasi 0057:
+    # Rust memakai tarif per No. LHP (t_tarif_psdh_lhp), Flask masih tarif tahunan + fallback.
     "/api/laporan/rekap-bulanan/preview?tahun=2026&bulan=10",
     "/api/laporan/rekap-bulanan/preview?tahun=2025&bulan=12&ttd_id=1",
     "/api/laporan/rekap-bulanan/preview?tahun=1999&bulan=2",
@@ -314,7 +312,6 @@ DIPORTING = [
     "/api/laporan/realisasi-petak?tahun=abc",
     "/api/laporan/psdh/lhp-detail",
     "/api/laporan/psdh/lhp-detail?no_lhp=TIDAK-ADA",
-    "/api/laporan/psdh/lhp-detail?no_lhp=01/ITCIKU/LHP-KB/THPB.DPd-KUKAR-RKT-2025/2025",
     "/api/penjualan/rekap-skshhk/export?format=csv&bulan=2026-10",
     "/api/penjualan/rekap_skshhk/export?format=csv",
     "/api/penjualan/export?pembeli=itci",

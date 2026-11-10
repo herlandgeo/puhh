@@ -7,7 +7,7 @@ use sipuhh_rs::{
     config::Config,
     guard::guard_industri,
     lhc,
-    lhp, penarikan, pengukuran, unggah_pengukuran, sistem, mobile, laporan_harian, industri, industri_dok, industri_tulis, industri_unduh, ekspor_xlsx, lhc_unggah, lhp_xlsx, lhp_rekap_xlsx, lhp_unggah, bucking_unggah, stapel_unggah, master_unggah, penjualan, penjualan_xlsx, dashboard_xlsx, laporan, lap_nominal, lap_realisasi, lap_pemanenan, lap_sipashut, lap_sasaran, lap_lmkb, lap_lmkb_xlsx, lap_rekap_mutasi, lap_lmkb_surat, lap_rekap_penjualan, lap_rekap_bulanan, bap, bap_lampiran, gis, dash_laporan,
+    lhp, penarikan, pengukuran, unggah_pengukuran, sistem, mobile, laporan_harian, industri, industri_dok, industri_tulis, industri_unduh, ekspor_xlsx, lhc_unggah, lhp_xlsx, lhp_rekap_xlsx, lhp_unggah, bucking_unggah, stapel_unggah, master_unggah, penjualan, penjualan_xlsx, dashboard_xlsx, laporan, lap_nominal, lap_realisasi, lap_psdh, lap_pemanenan, lap_sipashut, lap_sasaran, lap_lmkb, lap_lmkb_xlsx, lap_rekap_mutasi, lap_lmkb_surat, lap_rekap_penjualan, lap_rekap_bulanan, bap, bap_lampiran, gis, dash_laporan,
     master, master_tulis,
     proxy::{self, Proxy},
     qr, stapel, template, email, admin_backup, admin_berkas, admin_query, lap_rekap_skshhk, lap_lmkb_industri, industri_bap_docx, pratinjau, gis_shp, template_marker, template_dok, template_bantu, statis, lokasi, cors,
@@ -141,6 +141,7 @@ async fn main() {
         .merge(laporan::router())
         .merge(lap_nominal::router())
         .merge(lap_realisasi::router())
+        .merge(lap_psdh::router())
         .merge(lap_pemanenan::router())
         .merge(lap_sipashut::router())
         .merge(lap_sasaran::router())

@@ -1,13 +1,17 @@
 /**
- * PSDH/DR - hitungan PNBP per jenis & sortimen (wajib pemerintah).
+ * PSDH/DR - hitungan PNBP per No. LHP × spesies × sortimen (wajib pemerintah).
+ * Tarif satuan diisi per LHP (TarifLhp.tsx); LHP tanpa tarif = estimasi kosong.
  */
 import { useState, useEffect } from 'react'
-import { Receipt, RefreshCw } from 'lucide-react'
+import { Receipt, RefreshCw, Upload, FileSpreadsheet } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtRp, fmtTgl } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
+import { TabelTarifLhp, useRincianLhp, tarifBerubah, simpanTarifLhp, ModalUnggahTarif, urlLaporanPsdh } from './TarifLhp'
+import TombolPratinjau from '../../components/TombolPratinjau'
+import { unduhBerkas } from '../../utils/preview'
 
 import type { Rec } from '../../types/data'
 export function TabPSDH() {
@@ -18,6 +22,8 @@ export function TabPSDH() {
   const [loading, setLoading] = useState(true)
   const [filter,  setFilter]  = useState({ status: '' })
   const [lhpModal, setLhpModal] = useState<boolean | string | null>(null)  // null | true | no_lhp string
+  const [tahun, setTahun] = useState('')          // filter tahun LHP (mode per LHP & ekspor)
+  const [unggah, setUnggah] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -35,23 +41,22 @@ export function TabPSDH() {
 
   // Baris LHP terfilter status (client-side).
   const lhpRows = (lhp || []).filter((r: Rec) =>
-    !filter.status || (filter.status === 'Belum'
+    (!tahun || String(new Date(r.tanggal_lhp).getFullYear()) === tahun) &&
+    (!filter.status || (filter.status === 'Belum'
       ? (r.status_psdh === 'Belum' || r.status_dr === 'Belum')
-      : (r.status_psdh === 'Bayar' && r.status_dr === 'Bayar')))
+      : (r.status_psdh === 'Bayar' && r.status_dr === 'Bayar'))))
   const lhpSum = lhpRows.reduce((a: Rec, r: Rec) => ({
     vol: a.vol + (r.volume_m3 || 0), psdh: a.psdh + (r.estimasi_psdh || 0),
     dr: a.dr + (r.estimasi_dr || 0),
     belum: a.belum + (r.status_psdh === 'Belum' ? 1 : 0),
   }), { vol: 0, psdh: 0, dr: 0, belum: 0 })
-  const lhpUnverified = (lhp || []).some((r: Rec) => r.tarif_lengkap === false)
+  const lhpBelumTarif = (lhp || []).filter((r: Rec) => r.tarif_lengkap === false).length
 
   const isLhp = mode === 'lhp'
   const sum = isLhp
     ? { belum: lhpSum.belum, total_volume: lhpSum.vol, estimasi_psdh: lhpSum.psdh, estimasi_dr: lhpSum.dr }
     : data?.summary
-  const unverified = isLhp
-    ? (lhpUnverified ? ['- sebagian jenis/sortimen'] : [])
-    : (data?.summary?.tarif_unverified_kelompok || [])
+  const belumTarif = isLhp ? lhpBelumTarif : (data?.summary?.tarif_kosong || 0)
 
   return (
     <div className="space-y-4">
@@ -83,20 +88,28 @@ export function TabPSDH() {
         </div>
       )}
 
-      {/* Peringatan tarif belum terverifikasi */}
-      {unverified.length > 0 && (
+      {/* Peringatan tarif LHP belum diisi */}
+      {belumTarif > 0 && (
         <div className="card p-3 border-amber-500/50 bg-amber-500/10 flex items-start gap-2">
           <span className="text-amber-400 text-lg leading-none">⚠</span>
           <div className="text-xs text-amber-300">
-            <b>Tarif PSDH/DR belum terverifikasi</b> ({unverified.join(', ')}). Estimasi pakai
-            tarif fallback - <b>jangan dipakai untuk pembayaran PNBP</b> sebelum tarif resmi
-            diisi di <b>Master → Tarif PSDH/DR</b>.
+            <b>{belumTarif} {isLhp ? 'No. LHP' : 'baris SKSHHK'} belum lengkap tarifnya</b> (bertanda <b>*</b>).
+            Estimasi hanya dihitung dari spesies yang sudah bertarif, sisanya <b>kosong</b> (tidak ditebak).
+            Isi tarif satuan sesuai dokumen LHP lewat tombol <b>Tarif & Bayar</b> atau <b>Master → Tarif PSDH/DR</b>.
           </div>
         </div>
       )}
 
       {/* Filter */}
-      <div className="card p-3 flex gap-3 items-center">
+      <div className="card p-3 flex flex-wrap gap-3 items-center">
+        {isLhp && (
+          <label className="flex items-center gap-1 text-xs">Tahun LHP
+            <select className="input w-auto text-xs py-1" value={tahun} onChange={e => setTahun(e.target.value)}>
+              <option value="">Semua</option>
+              {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </label>
+        )}
         <label className="label mb-0">Status:</label>
         {['','Belum','Bayar'].map(s => (
           <button key={s}
@@ -105,12 +118,23 @@ export function TabPSDH() {
             {s||'Semua'}
           </button>
         ))}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
           {hasRole('operator') && (
-            <button className="btn btn-primary btn-sm" onClick={() => setLhpModal(true)}>
-              <Receipt size={13}/> Input per LHP
-            </button>
+            <>
+              <button className="btn btn-primary btn-sm" onClick={() => setLhpModal(true)}>
+                <Receipt size={13}/> Tarif & Bayar per LHP
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => setUnggah(true)} title="Isi tarif banyak LHP sekaligus lewat Excel">
+                <Upload size={13}/> Unggah Excel
+              </button>
+            </>
           )}
+          <TombolPratinjau judul="Pratinjau laporan & rekap PSDH/DR per LHP"
+            target={() => urlLaporanPsdh({ tahun, status: filter.status })} />
+          <button className="btn btn-secondary btn-sm" title="Ekspor laporan & rekap PSDH/DR per LHP (Excel: rekap, rincian, per spesies)"
+            onClick={() => unduhBerkas(urlLaporanPsdh({ tahun, status: filter.status }))}>
+            <FileSpreadsheet size={13}/> Ekspor
+          </button>
           <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading?'animate-spin':''}/> Muat
           </button>
@@ -125,25 +149,30 @@ export function TabPSDH() {
               <thead>
                 <tr>
                   <th>No. LHP</th><th>Tanggal</th><th className="num">Batang</th>
-                  <th className="num">Vol (m³)</th><th className="num">Est. PSDH (Rp)</th>
+                  <th className="num">Volume (m³)</th><th>Tarif</th><th className="num">Est. PSDH (Rp)</th>
                   <th className="num">Est. DR (Rp)</th><th>PSDH</th><th>DR</th>
-                  {hasRole('operator') && <th className="ctr">Input</th>}
+                  {hasRole('operator') && <th className="ctr">Tarif & Bayar</th>}
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={9} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
+                  <tr><td colSpan={10} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
                 ) : !lhpRows.length ? (
-                  <tr><td colSpan={9}><EmptyState/></td></tr>
+                  <tr><td colSpan={10}><EmptyState/></td></tr>
                 ) : lhpRows.map((r: Rec,i: number) => (
                   <tr key={i}>
                     <td className="font-mono text-xs max-w-64 truncate" title={r.no_lhp}>
                       {r.no_lhp}
-                      {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Sebagian jenis/sortimen pakai tarif fallback">*</span>}
+                      {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Sebagian spesies/sortimen belum diisi tarifnya">*</span>}
                     </td>
                     <td className="text-xs">{fmtTgl(r.tanggal_lhp)}</td>
                     <td className="num font-mono text-xs">{r.batang}</td>
                     <td className="num font-mono text-xs">{fmtVol(r.volume_m3)}</td>
+                    <td className="text-xs">
+                      <span className={`badge ${r.tarif_lengkap ? 'badge-green' : r.tarif_terisi > 0 ? 'badge-amber' : 'badge-red'}`}>
+                        {r.tarif_lengkap ? 'Lengkap' : r.tarif_terisi > 0 ? `${r.tarif_terisi}/${r.tarif_grup}` : 'Belum diisi'}
+                      </span>
+                    </td>
                     <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh)}</td>
                     <td className="num font-mono text-xs">{fmtRp(r.estimasi_dr)}</td>
                     <td><span className={`badge ${r.status_psdh==='Bayar'?'badge-green':'badge-red'}`}>{r.status_psdh}</span></td>
@@ -175,7 +204,9 @@ export function TabPSDH() {
                 <th>Tanggal</th>
                 <th>Pembeli</th>
                 <th>Kel.</th>
-                <th className="num">Vol (m³)</th>
+                <th>Spesies</th>
+                <th>Sortimen</th>
+                <th className="num">Volume (m³)</th>
                 <th className="num">Est. PSDH (Rp)</th>
                 <th className="num">Est. DR (Rp)</th>
                 <th>PSDH</th>
@@ -184,17 +215,22 @@ export function TabPSDH() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={9} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
+                <tr><td colSpan={11} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
               ) : !data?.rows?.length ? (
-                <tr><td colSpan={9}><EmptyState/></td></tr>
+                <tr><td colSpan={11}><EmptyState/></td></tr>
               ) : data.rows.map((r: Rec,i: number) => (
                 <tr key={i}>
-                  <td className="font-mono text-xs">{r.no_skshhk}</td>
+                  <td className="font-mono text-xs">
+                    {r.no_skshhk}
+                    {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Tarif LHP asal batang belum (lengkap) diisi">*</span>}
+                  </td>
                   <td className="text-xs">{fmtTgl(r.tanggal_skshhk)}</td>
                   <td className="text-sm max-w-36 truncate">{r.pembeli}</td>
                   <td><span className={`badge ${r.kelompok_jenis==='Meranti'?'badge-green':'badge-amber'}`}>
                     {r.kelompok_jenis==='RC'?'RC':'Mer'}
                   </span></td>
+                  <td className="text-xs">{r.jenis}</td>
+                  <td className="text-xs font-mono">{r.sortimen}</td>
                   <td className="num font-mono text-xs">{fmtVol(r.volume_m3)}</td>
                   <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh_idr)}</td>
                   <td className="num font-mono text-xs">{fmtRp(r.estimasi_dr_idr)}</td>
@@ -216,178 +252,122 @@ export function TabPSDH() {
       </div>
       )}
 
+      {unggah && <ModalUnggahTarif onClose={() => setUnggah(false)} onSaved={() => { setUnggah(false); load() }} />}
       {lhpModal && <InputLHPModal
                   initialLhp={typeof lhpModal === 'string' ? lhpModal : ''}
                   onClose={()=>setLhpModal(null)} onSaved={()=>{setLhpModal(null);load()}} />}
     </div>
   )
 }
+const BILLING_KOSONG = {
+  kode_billing_psdh:'', ntpn_psdh:'', tanggal_psdh:'',
+  kode_billing_dr:'',   ntpn_dr:'',   tanggal_dr:'',
+}
+const tglIso = (v: unknown) => {
+  if (!v) return ''
+  const d = new Date(String(v))
+  return Number.isNaN(d.getTime()) ? String(v).slice(0, 10) : d.toISOString().slice(0, 10)
+}
+
+/** Tarif satuan (per spesies × sortimen) + billing/NTPN satu No. LHP. */
 function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => void; onSaved: () => void; initialLhp?: string }) {
+  const { hasRole } = useAuth()
   const [lhpList, setLhpList] = useState<Rec[]>([])
-  const [noLhp,   setNoLhp]   = useState('')
-  const [detail,  setDetail]  = useState<Rec | null>(null)
-  const [loadingDetail, setLoadingDetail] = useState(false)
+  const [noLhp,   setNoLhp]   = useState(initialLhp)
+  const { detail, tarif, setTarif, awal, memuat } = useRincianLhp(noLhp)
   const [saving,  setSaving]  = useState(false)
-  const [form, setForm] = useState({
-    kode_billing_psdh:'', ntpn_psdh:'', tanggal_psdh:'',
-    kode_billing_dr:'',   ntpn_dr:'',   tanggal_dr:'',
-  })
+  const [form, setForm] = useState(BILLING_KOSONG)
+  const [formAwal, setFormAwal] = useState(BILLING_KOSONG)
 
   useEffect(() => {
     api.get('/laporan/psdh/lhp-list').then(r => setLhpList(r.data)).catch(() => {})
-    if (initialLhp) pickLhp(initialLhp)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  useEffect(() => {
+    const b = detail?.billing || {}
+    const f = {
+      kode_billing_psdh: b.kode_billing_psdh || '', ntpn_psdh: b.ntpn_psdh || '', tanggal_psdh: tglIso(b.tanggal_psdh),
+      kode_billing_dr: b.kode_billing_dr || '', ntpn_dr: b.ntpn_dr || '', tanggal_dr: tglIso(b.tanggal_dr),
+    }
+    setForm(f); setFormAwal(f)
+  }, [detail])
 
-  const pickLhp = async (no: string) => {
-    setNoLhp(no); setDetail(null)
-    if (!no) return
-    setLoadingDetail(true)
-    try {
-      const { data } = await api.get('/laporan/psdh/lhp-detail', { params: { no_lhp: no } })
-      setDetail(data)
-      const b = data.billing || {}
-      setForm({
-        kode_billing_psdh: b.kode_billing_psdh || '', ntpn_psdh: b.ntpn_psdh || '',
-        tanggal_psdh: b.tanggal_psdh ? String(b.tanggal_psdh).slice(0,10) : '',
-        kode_billing_dr: b.kode_billing_dr || '', ntpn_dr: b.ntpn_dr || '',
-        tanggal_dr: b.tanggal_dr ? String(b.tanggal_dr).slice(0,10) : '',
-      })
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memuat detail LHP') }
-    finally { setLoadingDetail(false) }
-  }
+  const ubahTarif = tarifBerubah(awal, tarif)
+  const ubahBilling = (Object.keys(form) as (keyof typeof form)[]).some(k => form[k] !== formAwal[k])
 
   const handleSave = async () => {
-    if (!noLhp) return toast.error('Pilih No. LHP dulu')
+    if (!noLhp || !detail) return toast.error('Pilih No. LHP dulu')
+    if (!ubahTarif && !ubahBilling) return toast('Tidak ada perubahan')
     setSaving(true)
     try {
-      const { data } = await api.post('/laporan/psdh/input-lhp', { no_lhp: noLhp, ...form })
-      toast.success(`PSDH/DR tersimpan untuk ${data.updated} batang LHP`)
+      const pesan: string[] = []
+      if (ubahTarif) {
+        const r = await simpanTarifLhp(noLhp, detail.rows, tarif)
+        pesan.push(`tarif ${r.disimpan} baris${r.dihapus ? `, ${r.dihapus} dihapus` : ''}`)
+      }
+      if (ubahBilling) {
+        const { data } = await api.post('/laporan/psdh/input-lhp', { no_lhp: noLhp, ...form })
+        pesan.push(`billing ${data.updated} batang`)
+      }
+      toast.success(`Tersimpan: ${pesan.join(' · ')}`)
       onSaved()
     } catch(e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
     finally { setSaving(false) }
   }
 
-  const s = detail?.summary
+  const bil = (k: keyof typeof form, label: string, type = 'text') => (
+    <Field label={label}>
+      <input type={type} className={`input text-xs ${type === 'text' ? 'font-mono' : ''}`} value={form[k]}
+        onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} />
+    </Field>
+  )
+
   return (
-    <Modal open title="Input PSDH/DR per No. LHP" onClose={onClose} width="max-w-5xl">
+    <Modal open title="Tarif & Pembayaran PSDH/DR per No. LHP" onClose={onClose} width="max-w-6xl">
       <div className="space-y-3">
         <Field label="No. LHP *">
-          <select className="input font-mono text-sm" value={noLhp} onChange={e => pickLhp(e.target.value)}>
-            <option value="">- Pilih No. LHP - (data batang, volume & estimasi ditarik otomatis)</option>
+          <select className="input font-mono text-sm" value={noLhp} onChange={e => setNoLhp(e.target.value)}>
+            <option value="">- Pilih No. LHP - (spesies, sortimen & volume ditarik otomatis)</option>
             {lhpList.map(l => (
               <option key={l.no_lhp} value={l.no_lhp}>
-                {l.no_lhp} · {l.batang} btg · {fmtVol(l.volume_m3)} m³ · PSDH {l.status_psdh}
+                {l.no_lhp} · {l.batang} batang · {fmtVol(l.volume_m3)} m³ · tarif {l.tarif_terisi}/{l.tarif_grup} · PSDH {l.status_psdh}
               </option>
             ))}
           </select>
         </Field>
 
-        {loadingDetail && <div className="flex justify-center py-4"><Spinner/></div>}
+        {memuat && <div className="flex justify-center py-4"><Spinner/></div>}
 
         {detail && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Kiri - rekap estimasi (scroll internal bila grup banyak) */}
-            <div className="space-y-2">
-              <div className="border border-[var(--c-border)] rounded overflow-hidden">
-                <div className="overflow-y-auto max-h-[32vh] overflow-x-auto">
-                  <table className="tbl">
-                    <thead className="sticky top-0" style={{ background:'var(--c-surface2)' }}>
-                      <tr>
-                        <th>Jenis</th><th>Srt</th><th className="num">Btg</th>
-                        <th className="num">Vol (m³)</th><th className="num">Est. PSDH</th><th className="num">Est. DR</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detail.rows.map((r: Rec,i: number) => (
-                        <tr key={i}>
-                          <td className="text-xs">
-                            {r.jenis}
-                            {r.tarif_source !== 'master' && (
-                              <span className="ml-1 text-amber-400" title="Tarif master belum diisi utk jenis/sortimen ini - pakai estimasi fallback">*</span>
-                            )}
-                          </td>
-                          <td className="text-xs font-mono">{r.sortimen}</td>
-                          <td className="num font-mono text-xs">{r.jumlah_batang}</td>
-                          <td className="num font-mono text-xs">{fmtVol(r.volume_m3)}</td>
-                          <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh_idr)}</td>
-                          <td className="num font-mono text-xs">{fmtRp(r.estimasi_dr_idr)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <table className="tbl">
-                  <tbody>
-                    <tr className="font-bold" style={{ background:'var(--c-surface2)' }}>
-                      <td className="text-xs">TOTAL · {s.jumlah_batang} btg</td>
-                      <td className="num font-mono text-xs">{fmtVol(s.total_volume)} m³</td>
-                      <td className="num font-mono text-xs">{fmtRp(s.estimasi_psdh)}</td>
-                      <td className="num font-mono text-xs">{fmtRp(s.estimasi_dr)}</td>
-                    </tr>
-                  </tbody>
-                </table>
+          <>
+            <div>
+              <div className="text-xs font-semibold mb-1 uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
+                Tarif satuan sesuai dokumen LHP
               </div>
-              {detail.rows.some((r: Rec) => r.tarif_source !== 'master') && (
-                <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded p-2">
-                  ⚠ Baris bertanda <b>*</b> memakai tarif fallback - tarif master (Master → Tarif PSDH/DR)
-                  belum diisi utk jenis × sortimen × tahun tsb. Isi master agar estimasi pakai tarif resmi.
-                </div>
-              )}
-              {s.tarif_unverified_kelompok?.length > 0 && (
-                <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded p-2">
-                  ⚠ Tarif belum terverifikasi utk: {s.tarif_unverified_kelompok.join(', ')} - estimasi pakai fallback.
-                </div>
-              )}
+              <TabelTarifLhp noLhp={noLhp} rows={detail.rows} tarif={tarif} setTarif={setTarif}
+                bisaEdit={hasRole('operator')} lhpList={lhpList} />
             </div>
-
-            {/* Kanan - form billing PSDH + DR (kompak, 3 field sebaris) */}
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[var(--c-border)] pt-2">
               <div>
                 <div className="text-xs font-semibold text-green-400 mb-1 uppercase tracking-wider">PSDH</div>
                 <div className="grid grid-cols-3 gap-2">
-                  <Field label="Kode Billing">
-                    <input className="input font-mono text-xs" value={form.kode_billing_psdh}
-                      onChange={e=>setForm(f=>({...f,kode_billing_psdh:e.target.value}))} />
-                  </Field>
-                  <Field label="NTPN">
-                    <input className="input font-mono text-xs" value={form.ntpn_psdh}
-                      onChange={e=>setForm(f=>({...f,ntpn_psdh:e.target.value}))} />
-                  </Field>
-                  <Field label="Tanggal Bayar">
-                    <input type="date" className="input text-xs" value={form.tanggal_psdh}
-                      onChange={e=>setForm(f=>({...f,tanggal_psdh:e.target.value}))} />
-                  </Field>
+                  {bil('kode_billing_psdh', 'Kode Billing')}{bil('ntpn_psdh', 'NTPN')}{bil('tanggal_psdh', 'Tanggal Bayar', 'date')}
                 </div>
               </div>
-              <div className="border-t border-[var(--c-border)] pt-2">
+              <div>
                 <div className="text-xs font-semibold text-amber-400 mb-1 uppercase tracking-wider">Dana Reboisasi (DR)</div>
                 <div className="grid grid-cols-3 gap-2">
-                  <Field label="Kode Billing">
-                    <input className="input font-mono text-xs" value={form.kode_billing_dr}
-                      onChange={e=>setForm(f=>({...f,kode_billing_dr:e.target.value}))} />
-                  </Field>
-                  <Field label="NTPN">
-                    <input className="input font-mono text-xs" value={form.ntpn_dr}
-                      onChange={e=>setForm(f=>({...f,ntpn_dr:e.target.value}))} />
-                  </Field>
-                  <Field label="Tanggal Bayar">
-                    <input type="date" className="input text-xs" value={form.tanggal_dr}
-                      onChange={e=>setForm(f=>({...f,tanggal_dr:e.target.value}))} />
-                  </Field>
+                  {bil('kode_billing_dr', 'Kode Billing')}{bil('ntpn_dr', 'NTPN')}{bil('tanggal_dr', 'Tanggal Bayar', 'date')}
                 </div>
               </div>
-              <div className="text-[11px] text-[var(--c-text2)]">
-                Billing/NTPN tersimpan ke semua batang LHP ini.
-              </div>
             </div>
-          </div>
+            <div className="text-[11px] text-[var(--c-text2)]">Billing/NTPN tersimpan ke semua batang LHP ini.</div>
+          </>
         )}
 
         <div className="flex justify-end gap-2 pt-1 border-t border-[var(--c-border)]">
           <button className="btn btn-secondary" onClick={onClose}>Batal</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving || !detail}>
-            {saving ? <><Spinner size={14}/> Menyimpan…</> : 'Simpan PSDH/DR'}
+          <button className="btn btn-primary" onClick={handleSave} disabled={saving || !detail || (!ubahTarif && !ubahBilling)}>
+            {saving ? <><Spinner size={14}/> Menyimpan…</> : 'Simpan'}
           </button>
         </div>
       </div>

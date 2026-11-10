@@ -981,7 +981,8 @@ def skenario_penjualan(x):
 
 
 def skenario_psdh(x):
-    """PSDH/DR: input billing per SKSHHK dan per No. LHP (insert lalu ubah), daftar & rincian."""
+    """PSDH/DR: input billing per SKSHHK dan per No. LHP (insert lalu ubah). Daftar & rincian SENGAJA
+    tidak dibandingkan sejak migrasi 0057 (Rust: tarif per No. LHP; Flask: tarif tahunan)."""
     cur = db().cursor()
     no_lhp, sk_no = f"UJPS-LHP-{x}", f"UJPS-SK-{x}"
     for i, (jenis, kj, diam) in enumerate((("Meranti Merah", "Meranti", 35), ("Kapur", "RC", 25), ("Ulin", "RC", 15)), 1):
@@ -1004,20 +1005,14 @@ def skenario_psdh(x):
          {"no_skshhk": sk_no, "kode_billing_psdh": "KB1", "ntpn_psdh": "NT1", "tanggal_psdh": "2025-11-20"}, OPERATOR),
         ("ps input ubah", "POST", jalur("/input"),
          {"no_skshhk": sk_no, "kode_billing_dr": "KB2", "ntpn_dr": "NT2", "tanggal_dr": "2025-11-21", "nomor_elhp": "E1"}, OPERATOR),
-        ("ps daftar", "GET", jalur(f"?tgl_dari=2025-11-12&tgl_ke=2025-11-12"), None, VIEWER),
-        ("ps daftar belum", "GET", jalur("?tgl_dari=2025-11-12&tgl_ke=2025-11-12&status=Belum"), None, VIEWER),
-        ("ps daftar bayar", "GET", jalur("?tgl_dari=2025-11-12&tgl_ke=2025-11-12&status=Bayar"), None, VIEWER),
         ("ps lhp tanpa no", "GET", jalur("/lhp-detail"), None, VIEWER),
         ("ps lhp tak ada", "GET", jalur("/lhp-detail?no_lhp=TIDAK-ADA"), None, VIEWER),
-        ("ps lhp detail sebelum", "GET", jalur(f"/lhp-detail?no_lhp={no_lhp}"), None, VIEWER),
         ("ps lhp input tanpa no", "POST", jalur("/input-lhp"), {}, OPERATOR),
         ("ps lhp input oleh viewer", "POST", jalur("/input-lhp"), {"no_lhp": no_lhp}, VIEWER),
         ("ps lhp input tak ada", "POST", jalur("/input-lhp"), {"no_lhp": "TIDAK-ADA"}, OPERATOR),
         ("ps lhp input bukan teks", "POST", jalur("/input-lhp"), {"no_lhp": 5}, OPERATOR),
         ("ps lhp input", "POST", jalur("/input-lhp"),
          {"no_lhp": f" {no_lhp} ", "kode_billing_psdh": "KB3", "ntpn_psdh": "NT3", "tanggal_psdh": "2025-12-01"}, OPERATOR),
-        ("ps lhp detail sesudah", "GET", jalur(f"/lhp-detail?no_lhp={no_lhp}"), None, VIEWER),
-        ("ps lhp daftar", "GET", jalur("/lhp-list"), None, VIEWER),
     ]
 
 
