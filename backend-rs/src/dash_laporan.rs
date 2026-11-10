@@ -332,6 +332,8 @@ enum Isi {
     T(String),
     N(f64),
     R(String),
+    /// Rumus beserta hasil tersimpannya.
+    RN(String, f64),
 }
 
 struct Tabel<'a> {
@@ -363,11 +365,17 @@ impl Tabel<'_> {
                 Isi::T(x) => tulis(self.ws, self.r, i as u16, V::T(x), &g)?,
                 Isi::N(x) => tulis(self.ws, self.r, i as u16, V::N(*x), &g)?,
                 Isi::R(x) => tulis(self.ws, self.r, i as u16, V::R(x), &g)?,
+                Isi::RN(x, n) => tulis(self.ws, self.r, i as u16, V::RN(x, *n), &g)?,
             }
         }
         self.r += 1;
         Ok(())
     }
+}
+
+/// Persen 1 desimal seperti `pct()`: pembagi nol → 0.
+fn rumus_pct(a: &str, b: &str) -> String {
+    format!("=IF(N({b})=0,0,ROUND({a}/{b}*100,1))")
 }
 
 fn huruf(c: u16) -> String {
@@ -473,7 +481,9 @@ fn sheet_ringkasan(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
     let mut akhir = r0;
     for (c0, blok) in [(0u16, &kiri), (4u16, &kanan)] {
         let mut r = r0;
+        let kol_nilai = huruf(c0 + 1);
         for (judul, items) in blok {
+            let mut baris_lbl: HashMap<&str, u32> = HashMap::new();
             for (i, h) in [judul.as_str(), "Nilai", "Satuan"].iter().enumerate() {
                 tulis(ws, r, c0 + i as u16, V::T(h), &header_f().rata(if i == 0 { FormatAlign::Left } else { FormatAlign::Center }))?;
             }
@@ -481,7 +491,14 @@ fn sheet_ringkasan(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
             for (lbl, nilai, fmt, sat) in items {
                 tulis(ws, r, c0, V::T(lbl), &kotak(false))?;
                 let g = kotak(true).rata(FormatAlign::Right).angka(if matches!(fmt, Fmt::Vol) { FV } else { FN });
-                tulis(ws, r, c0 + 1, V::N(*nilai), &g)?;
+                match (*lbl, baris_lbl.get("Volume LHP Induk"), baris_lbl.get("Volume Potongan")) {
+                    ("Susut Bucking", Some(a), Some(b)) => {
+                        let f = format!("={kol_nilai}{}-{kol_nilai}{}", a + 1, b + 1);
+                        tulis(ws, r, c0 + 1, V::RN(&f, *nilai), &g)?
+                    }
+                    _ => tulis(ws, r, c0 + 1, V::N(*nilai), &g)?,
+                }
+                baris_lbl.insert(*lbl, r);
                 tulis(ws, r, c0 + 2, V::T(sat), &kotak(false).rata(FormatAlign::Center))?;
                 r += 1;
             }
@@ -567,7 +584,8 @@ fn sheet_lhp(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
     for row in &d.blok {
         let mut sel = vec![Isi::T(t(row, "kode_blok").unwrap_or("").to_string())];
         sel.extend(angka_lhp(row, &["total_batang", "total_volume", "stok_batang", "stok_volume", "terjual_batang", "terjual_volume", "bucking_batang", "jumlah_jenis"]));
-        sel.push(Isi::N(pct(f(row, "terjual_batang"), f(row, "total_batang"))));
+        let x = tb.r + 1;
+        sel.push(Isi::RN(rumus_pct(&format!("F{x}"), &format!("B{x}")), pct(f(row, "terjual_batang"), f(row, "total_batang"))));
         tb.baris(&sel, false)?;
     }
     let akhir = tb.r.saturating_sub(1);
@@ -578,7 +596,8 @@ fn sheet_lhp(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
             sel.push(Isi::R(rumus_sum(i, mulai, akhir)));
         }
         sel.push(Isi::T(String::new()));
-        sel.push(Isi::N(pct(tot_t, tot_b)));
+        let x = tb.r + 1;
+        sel.push(Isi::RN(rumus_pct(&format!("F{x}"), &format!("B{x}")), pct(tot_t, tot_b)));
         tb.baris(&sel, true)?;
     }
     let r_akhir = tb.r.saturating_sub(1);
@@ -623,7 +642,8 @@ fn sheet_penjualan(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
     for (i, row) in d.bulanan.iter().enumerate() {
         tb.baris(
             &[Isi::N((i + 1) as f64), Isi::T(label_bulan(row)), Isi::N(f(row, "batang")), Isi::N(f(row, "volume")), Isi::N(f(row, "skshhk")),
-              Isi::N(f(row, "vol_meranti")), Isi::N(f(row, "vol_rc")), Isi::N(pct(f(row, "vol_meranti"), f(row, "volume")))],
+              Isi::N(f(row, "vol_meranti")), Isi::N(f(row, "vol_rc")),
+              Isi::RN(rumus_pct(&format!("F{}", tb.r + 1), &format!("D{}", tb.r + 1)), pct(f(row, "vol_meranti"), f(row, "volume")))],
             false,
         )?;
     }
@@ -631,7 +651,8 @@ fn sheet_penjualan(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
     if !d.bulanan.is_empty() {
         let (vm, vt) = d.bulanan.iter().fold((0.0, 0.0), |a, x| (a.0 + f(x, "vol_meranti"), a.1 + f(x, "volume")));
         let s = |c: u16| Isi::R(format!("=SUM({c}{}:{c}{})", mulai + 1, akhir + 1, c = huruf(c)));
-        tb.baris(&[Isi::T(String::new()), Isi::T("TOTAL".into()), s(2), s(3), s(4), s(5), s(6), Isi::N(pct(vm, vt))], true)?;
+        let x = tb.r + 1;
+        tb.baris(&[Isi::T(String::new()), Isi::T("TOTAL".into()), s(2), s(3), s(4), s(5), s(6), Isi::RN(rumus_pct(&format!("F{x}"), &format!("D{x}")), pct(vm, vt))], true)?;
     }
     let r_akhir = tb.r.saturating_sub(1);
     for (c, w) in [(0u16, 6.0), (1, 34.0), (2, 12.0), (3, 16.0), (4, 11.0), (5, 18.0), (6, 14.0), (7, 13.0)] {
@@ -648,17 +669,22 @@ fn sheet_stok(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
     tb.header(&["No", "Jenis Kayu", "Kelompok", "Batang Stok", "Volume Stok (m³)", "% dari Stok Total"])?;
     let total_v: f64 = d.stok.iter().map(|x| f(x, "volume")).sum();
     let mulai = tb.r;
+    // baris TOTAL STOK (1-based) = setelah seluruh baris data
+    let x_tot = mulai + d.stok.len() as u32 + 1;
     for (i, row) in d.stok.iter().enumerate() {
+        let x = tb.r + 1;
         tb.baris(
             &[Isi::N((i + 1) as f64), Isi::T(t(row, "jenis").unwrap_or("").to_string()), Isi::T(t(row, "kelompok_jenis").unwrap_or("").to_string()),
-              Isi::N(f(row, "batang")), Isi::N(f(row, "volume")), Isi::N(pct(f(row, "volume"), total_v))],
+              Isi::N(f(row, "batang")), Isi::N(f(row, "volume")),
+              Isi::RN(rumus_pct(&format!("E{x}"), &format!("$E${x_tot}")), pct(f(row, "volume"), total_v))],
             false,
         )?;
     }
     let akhir = tb.r.saturating_sub(1);
     if !d.stok.is_empty() {
         let s = |c: u16| Isi::R(format!("=SUM({c}{}:{c}{})", mulai + 1, akhir + 1, c = huruf(c)));
-        tb.baris(&[Isi::T(String::new()), Isi::T("TOTAL STOK".into()), Isi::T(String::new()), s(3), s(4), Isi::N(100.0)], true)?;
+        tb.baris(&[Isi::T(String::new()), Isi::T("TOTAL STOK".into()), Isi::T(String::new()), s(3), s(4),
+            Isi::RN(rumus_pct(&format!("SUM(E{}:E{})", mulai + 1, akhir + 1), &format!("E{x_tot}")), if total_v == 0.0 { 0.0 } else { 100.0 })], true)?;
     }
 
     tb.r += 1;
@@ -675,9 +701,16 @@ fn sheet_stok(ws: &mut Worksheet, d: &Data) -> Result<(), XlsxError> {
         ("Susut Volume Bucking", f(b, "vol_susut"), "m³", Fmt::Vol),
         ("% Susut", pct(f(b, "vol_susut"), f(b, "vol_lhp_induk")), "%", Fmt::Pct),
     ];
-    for (lbl, nilai, sat, fmt) in rows {
+    // baris 1-based: Induk = awal+3, Potongan = awal+4, Susut = awal+5
+    let awal = tb.r;
+    for (i, (lbl, nilai, sat, fmt)) in rows.into_iter().enumerate() {
         tb.fmt = vec![Fmt::Teks, fmt, Fmt::Teks];
-        tb.baris(&[Isi::T(lbl.into()), Isi::N(nilai), Isi::T(sat.into())], false)?;
+        let isi = match i {
+            4 => Isi::RN(format!("=B{}-B{}", awal + 3, awal + 4), nilai),
+            5 => Isi::RN(rumus_pct(&format!("B{}", awal + 5), &format!("B{}", awal + 3)), nilai),
+            _ => Isi::N(nilai),
+        };
+        tb.baris(&[Isi::T(lbl.into()), isi, Isi::T(sat.into())], false)?;
     }
     let r_akhir = tb.r.saturating_sub(1);
     for (c, w) in [(0u16, 8.0), (1, 30.0), (2, 14.0), (3, 14.0), (4, 18.0), (5, 18.0)] {

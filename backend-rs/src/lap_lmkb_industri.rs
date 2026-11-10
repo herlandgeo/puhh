@@ -391,6 +391,18 @@ fn set(ws: &mut Worksheet, row: u32, col: u32, v: f64, fmt: &str) {
     tmpl::angka(ws, col, row, v, Some(fmt));
 }
 
+/// Ganti isi sel (angka yang sudah ditulis, gaya tetap) dengan rumus; angka itu jadi hasil tersimpannya.
+fn jadikan_rumus(ws: &mut Worksheet, row: u32, col: u32, f: &str) {
+    let c = ws.get_cell_mut((col, row));
+    let nilai = c.get_value_number().unwrap_or(0.0);
+    c.set_formula(f.trim_start_matches('=')).set_formula_result_number(nilai);
+}
+
+/// Sel `kol`+`row` (1-based) → "F21".
+fn sel(col: u32, row: u32) -> String {
+    format!("{}{row}", huruf_kolom(col))
+}
+
 fn huruf_kolom(mut c: u32) -> String {
     let mut s = String::new();
     while c > 0 {
@@ -533,6 +545,26 @@ async fn lmkb_kb(s: &AppState, tahun: i32, bulan: u32, ganis: Option<&String>, k
     }
     tulis_kb(ws, KB_ROW_GRAND, &bulat_kb(&grand));
 
+    // Rumus: Akhir tiap baris = (Awal + Penerimaan) − (Diproduksi + Penjualan + Lain + WO);
+    // Total kelompok = SUM baris di atasnya; Grand Total = jumlah ketiga Total.
+    for (kelompok, start) in KB_ROW_GROUP {
+        let trow = KB_ROW_TOTAL.iter().find(|x| x.0 == kelompok).unwrap().1;
+        for row in start..trow {
+            for i in 0..2 {
+                let k = |nama: &str| sel(if i == 0 { kol_kb(nama).0 } else { kol_kb(nama).1 }, row);
+                let f = format!("={}+{}-{}-{}-{}-{}", k("awal"), k("terima"), k("produksi"), k("jual"), k("lain"), k("wo"));
+                jadikan_rumus(ws, row, if i == 0 { kol_kb("akhir").0 } else { kol_kb("akhir").1 }, &f);
+            }
+        }
+        for col in kol_kb("awal").0..=kol_kb("akhir").1 {
+            jadikan_rumus(ws, trow, col, &format!("=SUM({}:{})", sel(col, start), sel(col, trow - 1)));
+        }
+    }
+    for col in kol_kb("awal").0..=kol_kb("akhir").1 {
+        let f = format!("={}", KB_ROW_TOTAL.iter().map(|x| sel(col, x.1)).collect::<Vec<_>>().join("+"));
+        jadikan_rumus(ws, KB_ROW_GRAND, col, &f);
+    }
+
     let kolom_angka = kol_kb("awal").0..=kol_kb("akhir").1;
     for (kelompok, start) in KB_ROW_GROUP {
         for off in 0..7 {
@@ -608,6 +640,30 @@ fn isi_hhok(ws: &mut Worksheet, data: &HashMap<KunciH, BarisH>, rowmap: &[(Kunci
             put(ws, row, k, Pmt::default());
         }
     }
+    // Rumus: Akhir = (Awal + Perolehan) − Pengurangan per baris; baris Jumlah = SUM baris di atasnya.
+    const TAMBAH: [&str; 4] = ["awal", "produksi", "beli", "tpko"];
+    const KURANG: [&str; 5] = ["diproduksi", "pdn", "ekspor", "lain", "wo"];
+    let akhir = colmap.iter().find(|x| x.0 == "akhir").unwrap().1;
+    for ((jo, sub), row) in rowmap.iter().copied() {
+        if sub == "_jumlah" {
+            let baris: Vec<u32> = rowmap.iter().filter(|x| x.0 .0 == jo && x.0 .1 != "_jumlah").map(|x| x.1).collect();
+            let (a, b) = (*baris.iter().min().unwrap(), *baris.iter().max().unwrap());
+            for (_, cols) in colmap {
+                for &col in cols.iter() {
+                    jadikan_rumus(ws, row, col, &format!("=SUM({}:{})", sel(col, a), sel(col, b)));
+                }
+            }
+            continue;
+        }
+        for (i, &col_akhir) in akhir.iter().enumerate() {
+            let suku = |daftar: &[&str]| -> Vec<String> {
+                daftar.iter().filter_map(|k| colmap.iter().find(|x| x.0 == *k)).map(|x| sel(x.1[i], row)).collect()
+            };
+            let f = format!("={}-{}", suku(&TAMBAH).join("+"), suku(&KURANG).join("-"));
+            jadikan_rumus(ws, row, col_akhir, &f);
+        }
+    }
+
     let min = colmap.iter().map(|x| x.1[0]).min().unwrap();
     let max = colmap.iter().map(|x| *x.1.last().unwrap()).max().unwrap();
     for ((_, sub), row) in rowmap.iter().copied() {

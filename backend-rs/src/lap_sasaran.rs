@@ -6,7 +6,7 @@ use crate::dashboard::round_py;
 use crate::db::{self, Param};
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{baris, cd_lampiran, hari_ini, jawab, Baris, Hasil, Q};
-use crate::industri_xlsx::{gabung, margin_bawaan, simpan, tulis, F, V, MIME_XLSX};
+use crate::industri_xlsx::{alamat, gabung, margin_bawaan, simpan, tulis, F, V, MIME_XLSX};
 use crate::py::{arg, galat_500};
 use axum::{
     extract::{Query, State},
@@ -359,7 +359,23 @@ fn r2(v: &Value, k: &str) -> Value {
     json!(round_py(v.get(k).and_then(Value::as_f64).unwrap_or(0.0), 2))
 }
 
-fn baris_total(l: &mut Lembar, r: u32, vals: &[Value], pct_kolom: &[usize]) -> Result<(), XlsxError> {
+/// Kolom persen selalu `kolom - 2` dibagi `kolom - 4` (mis. % Volume = Vol LHP / Vol LHC).
+fn rumus_pct(r: u32, ci: usize) -> String {
+    let (a, b) = (alamat(r, ci as u16 - 2), alamat(r, ci as u16 - 4));
+    format!("=IF(N({b})=0,\"\",ROUND({a}/{b}*100,2))")
+}
+
+/// Tulis sel persen sebagai rumus; hasil tersimpannya = angka yang dihitung server.
+fn sel_pct(l: &mut Lembar, r: u32, ci: usize, v: &Value, g: &F) -> Result<(), XlsxError> {
+    let f = rumus_pct(r, ci);
+    match v.as_f64() {
+        Some(x) => l.t(r, ci as u16, V::RN(&f, x), g),
+        None => l.t(r, ci as u16, V::RT(&f, ""), g),
+    }
+}
+
+/// Baris total: kolom angka = SUM baris data `rentang` (0-based, inklusif), kolom persen = rumus persen.
+fn baris_total(l: &mut Lembar, r: u32, vals: &[Value], pct_kolom: &[usize], rentang: Option<(u32, u32)>) -> Result<(), XlsxError> {
     l.ws.set_row_height(r, 16)?;
     for (i, v) in vals.iter().enumerate() {
         let rata = if i == 0 {
@@ -373,9 +389,17 @@ fn baris_total(l: &mut Lembar, r: u32, vals: &[Value], pct_kolom: &[usize]) -> R
         if pct_kolom.contains(&i) {
             g = F::new("DIN Light", 9.0).tebal().warna(warna_pct(v.as_f64())).latar(TOT).garis().rata(rata).angka("#,##0.00\"%\"");
         }
-        match v {
-            Value::Number(n) => l.t(r, i as u16, V::N(n.as_f64().unwrap_or(0.0)), &g)?,
-            Value::String(s) => l.t(r, i as u16, V::T(s), &g)?,
+        if pct_kolom.contains(&i) && rentang.is_some() {
+            sel_pct(l, r, i, v, &g)?;
+            continue;
+        }
+        match (v, rentang) {
+            (Value::Number(n), Some((a, b))) => {
+                let f = format!("=SUM({}:{})", alamat(a, i as u16), alamat(b, i as u16));
+                l.t(r, i as u16, V::RN(&f, n.as_f64().unwrap_or(0.0)), &g)?
+            }
+            (Value::Number(n), None) => l.t(r, i as u16, V::N(n.as_f64().unwrap_or(0.0)), &g)?,
+            (Value::String(s), _) => l.t(r, i as u16, V::T(s), &g)?,
             _ => l.t(r, i as u16, V::K, &g)?,
         }
     }
@@ -444,14 +468,16 @@ fn sheet_tabel(
                 g = g.angka("#,##0.00");
             }
             if pct_kolom.contains(&ci) {
-                g = pct_f(v);
+                sel_pct(&mut l, rn, ci, v, &pct_f(v)).map_err(e)?;
+                continue;
             }
             sel_data(&mut l, rn, ci as u16, v, &g).map_err(e)?;
         }
         rn += 1;
     }
     let tv = total(data);
-    baris_total(&mut l, rn, &tv, pct_kolom).map_err(e)?;
+    let rentang = if data.is_empty() { None } else { Some((5, rn - 1)) };
+    baris_total(&mut l, rn, &tv, pct_kolom, rentang).map_err(e)?;
     rn += 2;
     let mut semua: Vec<&str> = vec!["Keterangan:"];
     semua.extend_from_slice(ket);
@@ -663,7 +689,8 @@ async fn sheet_bulanan(wb: &mut Workbook, s: &AppState, tahun: &str, label: &str
                     g = g.angka("#,##0.00");
                 }
                 if ci >= 7 {
-                    g = pct_f(v);
+                    sel_pct(&mut l, rn, ci, v, &pct_f(v)).map_err(e)?;
+                    continue;
                 }
                 sel_data(&mut l, rn, ci as u16, v, &g).map_err(e)?;
             }
@@ -689,18 +716,21 @@ async fn sheet_bulanan(wb: &mut Workbook, s: &AppState, tahun: &str, label: &str
             if ci >= 7 {
                 g = F::new("DIN Light", 9.0).tebal().warna(warna_pct(v.as_f64())).latar(TOT).garis().rata(rata(ci)).angka("#,##0.00\"%\"");
             }
+            if ci >= 7 {
+                return sel_pct(l, rn, ci, &v, &g);
+            }
             match formula {
-                Some(f) => l.t(rn, ci as u16, V::R(&f), &g),
+                Some(f) => l.t(rn, ci as u16, V::RN(&f, v.as_f64().unwrap_or(0.0)), &g),
                 None => sel_data(l, rn, ci as u16, &v, &g),
             }
         };
         isi_sub(0, json!(blok_t), None, &mut l).map_err(e)?;
         isi_sub(1, json!(petak.clone().unwrap_or_default()), None, &mut l).map_err(e)?;
         isi_sub(2, json!("Jumlah"), None, &mut l).map_err(e)?;
-        isi_sub(3, Value::Null, Some(rumus('D')), &mut l).map_err(e)?;
-        isi_sub(4, Value::Null, Some(rumus('E')), &mut l).map_err(e)?;
-        isi_sub(5, Value::Null, Some(rumus('F')), &mut l).map_err(e)?;
-        isi_sub(6, Value::Null, Some(rumus('G')), &mut l).map_err(e)?;
+        isi_sub(3, json!(s_ub), Some(rumus('D')), &mut l).map_err(e)?;
+        isi_sub(4, json!(round_py(s_uv, 2)), Some(rumus('E')), &mut l).map_err(e)?;
+        isi_sub(5, json!(s_hb), Some(rumus('F')), &mut l).map_err(e)?;
+        isi_sub(6, json!(round_py(s_hv, 2)), Some(rumus('G')), &mut l).map_err(e)?;
         isi_sub(7, ov(pb), None, &mut l).map_err(e)?;
         isi_sub(8, ov(pv), None, &mut l).map_err(e)?;
         sub_baris.push(rn + 1);
@@ -732,11 +762,19 @@ async fn sheet_bulanan(wb: &mut Workbook, s: &AppState, tahun: &str, label: &str
             g = F::new("DIN Light", 9.0).tebal().warna(warna_pct(v.as_f64())).latar(TOT).garis().rata(FormatAlign::Right).angka("#,##0.00\"%\"");
         }
         let kolom_huruf = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'][ci];
+        let nilai = match ci {
+            3 => g_ub as f64,
+            4 => round_py(g_uv, 2),
+            5 => g_hb as f64,
+            _ => round_py(g_hv, 2),
+        };
         if (3..=6).contains(&ci) {
             match jumlah(kolom_huruf) {
-                Some(f) => l.t(rn, ci as u16, V::R(&f), &g).map_err(e)?,
+                Some(f) => l.t(rn, ci as u16, V::RN(&f, nilai), &g).map_err(e)?,
                 None => l.t(rn, ci as u16, V::N(0.0), &g).map_err(e)?,
             }
+        } else if ci >= 7 && !sub_baris.is_empty() {
+            sel_pct(&mut l, rn, ci, &v, &g).map_err(e)?;
         } else {
             sel_data(&mut l, rn, ci as u16, &v, &g).map_err(e)?;
         }

@@ -783,7 +783,12 @@ fn lembar_spesies(ws: &mut Worksheet, d: &[Lhp], ket: &str) -> Result<(), XlsxEr
     let (data1, data2) = (rh + 2, r + 1); // baris Excel (1-based) data pertama & terakhir
     r += 1;
     gabung(ws, r, 0, r, 3, V::T("TOTAL"), &tot().rata(FormatAlign::Center))?;
-    tulis(ws, r, 4, V::N(d.len() as f64), &tot().angka(FMT_INT))?;
+    // jumlah No. LHP berbeda = banyaknya baris di lembar "Rekap per LHP" (kop selalu 4 baris → data mulai baris 6)
+    if d.is_empty() {
+        tulis(ws, r, 4, V::N(0.0), &tot().angka(FMT_INT))?;
+    } else {
+        tulis(ws, r, 4, V::RN(&format!("=COUNTA('Rekap per LHP'!B6:B{})", 5 + d.len()), d.len() as f64), &tot().angka(FMT_INT))?;
+    }
     for (c, fm) in [(5u16, FMT_INT), (6, FMT_VOL), (7, FMT_VOL), (8, FMT_RP), (9, FMT_RP), (10, FMT_RP)] {
         let h = huruf(c);
         let rumus = if peta.is_empty() { "=0".to_string() } else { format!("=SUM({h}{data1}:{h}{data2})") };

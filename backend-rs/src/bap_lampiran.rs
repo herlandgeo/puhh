@@ -107,6 +107,10 @@ fn tulis(ws: &mut Worksheet, kol: u32, bar: u32, v: &str) {
 fn angka_sel(ws: &mut Worksheet, kol: u32, bar: u32, v: f64) {
     ws.get_cell_mut((kol, bar)).set_value_number(v);
 }
+/// Rumus + hasil tersimpannya (pratinjau dan penampil tanpa hitung ulang tetap benar).
+fn rumus_sel(ws: &mut Worksheet, kol: u32, bar: u32, f: &str, nilai: f64) {
+    ws.get_cell_mut((kol, bar)).set_formula(f.trim_start_matches('=')).set_formula_result_number(nilai);
+}
 fn kosongkan(ws: &mut Worksheet, kol: u32, bar: u32) {
     ws.get_cell_mut((kol, bar)).set_blank();
 }
@@ -259,7 +263,8 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
     // ── 4. Data per kelompok ──────────────────────────────────
     let (bpb, stapel): (Vec<&Baris>, Vec<&Baris>) = d.batang.iter().partition(|b| angka(b, "diameter_rata_cm") > 0.0);
     let grup = [("Meranti", "KEL. MERANTI", "I"), ("Rimba Campuran", "KEL. RIMBA CAMPURAN", "II"), ("Kayu Indah", "KEL. KAYU INDAH", "III")];
-    let mut ringkas: Vec<(usize, f64)> = Vec::new();
+    // (jumlah batang, volume, baris data pertama..terakhir, baris Total) per kelompok
+    let mut ringkas: Vec<(usize, f64, Option<(u32, u32)>, u32)> = Vec::new();
     let mut r = gh;
     for (kunci, label, romawi) in grup {
         let isi_grup: Vec<&&Baris> = bpb
@@ -277,6 +282,7 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
         r += 1;
 
         let mut vol_grup = 0.0;
+        let awal_grup = r;
         if isi_grup.is_empty() {
             pasang(ws, r, &g_data, None);
             tinggi(ws, r, 13.0);
@@ -314,16 +320,21 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
         pasang(ws, r, &g_total, Some(true));
         tinggi(ws, r, 14.0);
         tulis(ws, 3, r, "Total");
-        if vol_grup != 0.0 { angka_sel(ws, 9, r, round_py(vol_grup, 2)) } else { tulis(ws, 9, r, "-") }
+        let rentang = if isi_grup.is_empty() { None } else { Some((awal_grup, r - 1)) };
+        match rentang {
+            Some((a, b)) if vol_grup != 0.0 => rumus_sel(ws, 9, r, &format!("SUM(I{a}:I{b})"), round_py(vol_grup, 2)),
+            _ => tulis(ws, 9, r, "-"),
+        }
         for c in [2, 4, 5, 6, 7, 8, 10] {
             kosongkan(ws, c, r);
         }
+        ringkas.push((isi_grup.len(), round_py(vol_grup, 2), rentang, r));
         r += 1;
-        ringkas.push((isi_grup.len(), round_py(vol_grup, 2)));
     }
 
     // ── 5. Non batang perbatang (stapel meter) ────────────────
     let mut vol_nbpb = 0.0;
+    let mut r_total_nbpb = 0u32;
     if !stapel.is_empty() {
         pasang(ws, r, &g_grup, Some(true));
         tinggi(ws, r, 14.0);
@@ -342,6 +353,7 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
         kosongkan(ws, 10, r);
         r += 1;
 
+        let awal_nbpb = r;
         for (i, b) in stapel.iter().enumerate() {
             pasang(ws, r, &g_data, None);
             tinggi(ws, r, 13.0);
@@ -361,7 +373,8 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
         pasang(ws, r, &g_total, Some(true));
         tinggi(ws, r, 14.0);
         tulis(ws, 3, r, "Total");
-        if vol_nbpb != 0.0 { angka_sel(ws, 8, r, round_py(vol_nbpb, 2)) } else { tulis(ws, 8, r, "-") }
+        if vol_nbpb != 0.0 { rumus_sel(ws, 8, r, &format!("SUM(H{awal_nbpb}:H{})", r - 1), round_py(vol_nbpb, 2)) } else { tulis(ws, 8, r, "-") }
+        r_total_nbpb = r;
         for c in [2, 4, 5, 6, 7, 9, 10] {
             kosongkan(ws, c, r);
         }
@@ -387,12 +400,17 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
             kosongkan(ws, c, r);
         }
         r += 1;
-        for ((kunci, _, romawi), (cnt, vol)) in grup.iter().zip(&ringkas) {
+        let awal_rekap = r;
+        for ((kunci, _, romawi), (cnt, vol, rentang, r_tot)) in grup.iter().zip(&ringkas) {
             pasang(ws, r, g_dat, None);
             tulis(ws, 2, r, romawi);
             tulis(ws, 3, r, &format!("Kel. {kunci}"));
-            if *cnt != 0 { angka_sel(ws, 8, r, *cnt as f64) } else { tulis(ws, 8, r, "-") }
-            if *vol != 0.0 { angka_sel(ws, 9, r, *vol) } else { tulis(ws, 9, r, "-") }
+            // pcs = banyaknya kode batang di kelompok itu; volume = sel Total kelompoknya
+            match rentang {
+                Some((a, b)) if *cnt != 0 => rumus_sel(ws, 8, r, &format!("COUNTA(C{a}:C{b})"), *cnt as f64),
+                _ => tulis(ws, 8, r, "-"),
+            }
+            if *vol != 0.0 { rumus_sel(ws, 9, r, &format!("I{r_tot}"), *vol) } else { tulis(ws, 9, r, "-") }
             for c in [4, 5, 6, 7, 10] {
                 kosongkan(ws, c, r);
             }
@@ -403,7 +421,7 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
             tulis(ws, 2, r, "IV");
             tulis(ws, 3, r, "Non Batang Perbatang");
             tulis(ws, 8, r, "-");
-            if vol_nbpb != 0.0 { angka_sel(ws, 9, r, round_py(vol_nbpb, 2)) } else { tulis(ws, 9, r, "-") }
+            if vol_nbpb != 0.0 { rumus_sel(ws, 9, r, &format!("H{r_total_nbpb}"), round_py(vol_nbpb, 2)) } else { tulis(ws, 9, r, "-") }
             for c in [4, 5, 6, 7, 10] {
                 kosongkan(ws, c, r);
             }
@@ -413,8 +431,8 @@ fn isi(ws: &mut Worksheet, d: &Lampiran) -> String {
         let total_vol: f64 = ringkas.iter().map(|x| x.1).sum::<f64>() + vol_nbpb;
         pasang(ws, r, g_tot, Some(true));
         tulis(ws, 3, r, "Grand Total");
-        if total_cnt != 0 { angka_sel(ws, 8, r, total_cnt as f64) } else { tulis(ws, 8, r, "-") }
-        if total_vol != 0.0 { angka_sel(ws, 9, r, round_py(total_vol, 2)) } else { tulis(ws, 9, r, "-") }
+        if total_cnt != 0 { rumus_sel(ws, 8, r, &format!("SUM(H{awal_rekap}:H{})", r - 1), total_cnt as f64) } else { tulis(ws, 8, r, "-") }
+        if total_vol != 0.0 { rumus_sel(ws, 9, r, &format!("SUM(I{awal_rekap}:I{})", r - 1), round_py(total_vol, 2)) } else { tulis(ws, 9, r, "-") }
         for c in [2, 4, 5, 6, 7, 10] {
             kosongkan(ws, c, r);
         }

@@ -1986,7 +1986,9 @@ fn lembar_list(wb: &mut Workbook, d: &Data, tp: &Tpk, isi: &Isian, tba: NaiveDat
                 i += 1;
             }
             gabung(ws, r, 0, r, 4, V::T(&format!("Jumlah Batang Perbatang Produksi RKT {t}")), &tb)?;
-            gabung(ws, r, 5, r, 6, V::N(n), &tb.clone().angka("#,##0\" Btg\""))?;
+            // jumlah batang = banyaknya barcode di baris data tahun ini
+            let fb = format!("=COUNTA({}:{})", sel(awal, 2), sel(r - 1, 2));
+            gabung(ws, r, 5, r, 6, V::RN(&fb, n), &tb.clone().angka("#,##0\" Btg\""))?;
             rumus(ws, r, 7, &format!("=SUM({}:{})", sel(awal, 7), sel(r - 1, 7)), v, &tb.clone().angka("#,##0.00"))?;
             gabung(ws, r, 8, r, akhir_kol, V::K, &tb)?;
             sub_baris.push((r, n, v));
@@ -1994,7 +1996,8 @@ fn lembar_list(wb: &mut Workbook, d: &Data, tp: &Tpk, isi: &Isian, tba: NaiveDat
         }
         let (jn, jv): (f64, f64) = (sub_baris.iter().map(|x| x.1).sum(), sub_baris.iter().map(|x| x.2).sum());
         gabung(ws, r, 0, r, 4, V::T("Jumlah Batang Perbatang"), &tb)?;
-        gabung(ws, r, 5, r, 6, V::N(jn), &tb.clone().angka("#,##0\" Btg\""))?;
+        let fb = if sub_baris.is_empty() { "=0".to_string() } else { format!("={}", sub_baris.iter().map(|x| sel(x.0, 5)).collect::<Vec<_>>().join("+")) };
+        gabung(ws, r, 5, r, 6, V::RN(&fb, jn), &tb.clone().angka("#,##0\" Btg\""))?;
         let fr = if sub_baris.is_empty() { "=0".to_string() } else { format!("={}", sub_baris.iter().map(|x| sel(x.0, 7)).collect::<Vec<_>>().join("+")) };
         rumus(ws, r, 7, &fr, jv, &tb.clone().angka("#,##0.00"))?;
         gabung(ws, r, 8, r, akhir_kol, V::K, &tb)?;
@@ -2034,7 +2037,7 @@ fn lembar_list(wb: &mut Workbook, d: &Data, tp: &Tpk, isi: &Isian, tba: NaiveDat
         let r_jn = r;
         r += 1;
         gabung(ws, r, 0, r, 4, V::T("Jumlah Keseluruhan"), &tb)?;
-        gabung(ws, r, 5, r, 6, V::N(jn), &tb.clone().angka("#,##0\" Btg\""))?;
+        gabung(ws, r, 5, r, 6, V::RN(&format!("={}", sel(r_jb, 5)), jn), &tb.clone().angka("#,##0\" Btg\""))?;
         rumus(ws, r, 7, &format!("={}+{}", sel(r_jb, 7), sel(r_jn, 7)), jv + vn, &tb.clone().angka("#,##0.00"))?;
         gabung(ws, r, 8, r, akhir_kol, V::K, &tb)?;
         r += 1;

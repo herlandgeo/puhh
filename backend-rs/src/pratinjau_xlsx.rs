@@ -139,6 +139,11 @@ struct Gaya {
 struct Sel {
     nilai: Nilai,
     gaya: usize,
+    /// Hasil tersimpan sel rumus (`t`, `<v>`): dipakai bila penghitung pratinjau tak mengenal rumusnya
+    /// (IF, COUNTA, rujukan antar-lembar, …). "0" diabaikan: rust_xlsxwriter menulis `<v>0</v>` untuk
+    /// rumus tanpa hasil, sehingga sel seperti itu tetap kosong seperti sebelumnya. Rumus yang merujuk
+    /// berkas luar (`[1]…`) tidak diberi cadangan.
+    simpan: Option<(String, String)>,
 }
 
 struct Anchor {
@@ -532,6 +537,9 @@ fn baca_lembar(berkas: &HashMap<String, Vec<u8>>, path: &str, judul: &str, berba
                 let t = c.attribute("t").unwrap_or("n");
                 let s: usize = c.attribute("s").and_then(|x| x.parse().ok()).unwrap_or(0);
                 let v = el(c, "v").and_then(|v| v.text()).filter(|x| !x.is_empty());
+                // rujukan ke berkas luar ('[1]Sheet'!A1) tak bisa dipercaya: hasil tersimpannya basi
+                let luar = el(c, "f").and_then(|f| f.text()).is_some_and(|f| f.contains('['));
+                let simpan = el(c, "f").and(v).filter(|x| *x != "0" && !luar).map(|x| (t.to_string(), x.to_string()));
                 let nilai = if let Some(f) = el(c, "f") {
                     let mut teks_f = format!("={}", f.text().unwrap_or(""));
                     if f.attribute("t") == Some("shared") {
@@ -580,7 +588,7 @@ fn baca_lembar(berkas: &HashMap<String, Vec<u8>>, path: &str, judul: &str, berba
                 } else {
                     Nilai::Kosong
                 };
-                lb.sel.insert((r, k), Sel { nilai, gaya: s });
+                lb.sel.insert((r, k), Sel { nilai, gaya: s, simpan });
             }
         }
     }
@@ -795,7 +803,11 @@ impl<'a> Hitung<'a> {
         }
         self.memo.insert(kunci, 0.0);
         let hasil = match self.nilai_mentah(kunci.0, kunci.1).cloned() {
-            Some(Nilai::Teks(t)) if t.starts_with('=') => self.hitung(&t, dalam + 1).unwrap_or(0.0),
+            Some(Nilai::Teks(t)) if t.starts_with('=') => match self.hitung(&t, dalam + 1) {
+                Some(x) => x,
+                // rumus yang tak dikenal penghitung (COUNTA, IF, …): pakai hasil tersimpannya
+                None => self.lb.sel.get(&kunci).and_then(|s| s.simpan.as_ref()).and_then(|(_, v)| float_py(v)).unwrap_or(0.0),
+            },
             Some(Nilai::Angka(x, _)) => x,
             _ => 0.0,
         };
@@ -1122,12 +1134,20 @@ fn angka_id(v: f64, d: usize) -> String {
 static RE_DESIMAL: OnceLock<Regex> = OnceLock::new();
 
 /// `_nilai_sel(cell, ws, memo)`.
-fn teks_tampil(n: &Nilai, gaya: &Gaya, h: &mut Hitung) -> String {
+fn teks_tampil(n: &Nilai, gaya: &Gaya, h: &mut Hitung, simpan: Option<&(String, String)>) -> String {
     let (v, int) = match n {
         Nilai::Kosong => return String::new(),
         Nilai::Teks(t) if t.starts_with('=') => match h.hitung(t, 0) {
             Some(x) => (x, false),
-            None => return String::new(),
+            None => match simpan {
+                Some((t, v)) if t == "str" || t == "e" => return v.clone(),
+                Some((t, v)) if t == "b" => return if v.trim() != "0" { "YA" } else { "TIDAK" }.into(),
+                Some((_, v)) => match float_py(v) {
+                    Some(x) => (x, false),
+                    None => return String::new(),
+                },
+                None => return String::new(),
+            },
         },
         Nilai::Teks(t) => return if gaya.fmt == ";;;" { String::new() } else { t.clone() },
         Nilai::Bool(b) => return if *b { "YA" } else { "TIDAK" }.into(),
@@ -1309,7 +1329,7 @@ pub fn xlsx_ke_html(blob: &[u8], _judul: &str) -> Result<String, Galat> {
                     if cs > 1 {
                         atr.push_str(&format!(" colspan=\"{cs}\""));
                     }
-                    let teks = esc(&teks_tampil(nilai, g, &mut h)).replace('\n', "<br>");
+                    let teks = esc(&teks_tampil(nilai, g, &mut h, lb.sel.get(&(r, c)).and_then(|s| s.simpan.as_ref()))).replace('\n', "<br>");
                     let garis = lb.garis_gabung.get(&(r, c)).unwrap_or(&g.garis);
                     let mut css = css_sel(g, garis, nilai, skala);
                     let isi_sel = if teks.is_empty() { "&nbsp;".to_string() } else { teks.clone() };

@@ -6,7 +6,7 @@
 
 use crate::industri::{f, t, Baris};
 use rust_xlsxwriter::{
-    Color, Format, FormatAlign, FormatBorder, FormatUnderline, Image, Workbook, Worksheet, XlsxError,
+    Color, Format, FormatAlign, FormatBorder, FormatUnderline, Formula, Image, Workbook, Worksheet, XlsxError,
 };
 use serde_json::Value;
 use std::path::PathBuf;
@@ -214,6 +214,11 @@ pub enum V<'a> {
     T(&'a str),
     N(f64),
     R(&'a str),
+    /// Rumus beserta hasil tersimpannya: Excel tetap menghitung ulang, tetapi penampil yang tidak
+    /// menghitung (pratinjau, pratinjau berkas di HP/surel) langsung menampilkan angka yang benar.
+    RN(&'a str, f64),
+    /// Rumus dengan hasil tersimpan berupa teks (mis. "" untuk persen yang pembaginya nol).
+    RT(&'a str, &'a str),
     K,
 }
 
@@ -224,8 +229,32 @@ pub fn tulis(ws: &mut Worksheet, r: u32, c: u16, v: V, g: &F) -> Result<(), Xlsx
         V::T(s) => ws.write_string_with_format(r, c, s, &fm).map(|_| ()),
         V::N(n) => ws.write_number_with_format(r, c, n, &fm).map(|_| ()),
         V::R(rumus) => ws.write_formula_with_format(r, c, rumus, &fm).map(|_| ()),
+        V::RN(rumus, n) => ws.write_formula_with_format(r, c, Formula::new(rumus).set_result(hasil_rumus(n)), &fm).map(|_| ()),
+        V::RT(rumus, hasil) => ws.write_formula_with_format(r, c, Formula::new(rumus).set_result(hasil), &fm).map(|_| ()),
         V::K => ws.write_blank(r, c, &fm).map(|_| ()),
     }
+}
+
+/// Teks hasil tersimpan sebuah rumus (dibulatkan 6 desimal supaya tidak membawa galat biner).
+pub fn hasil_rumus(n: f64) -> String {
+    let x = (n * 1e6).round() / 1e6;
+    if x == 0.0 { "0".to_string() } else { format!("{x}") }
+}
+
+/// Huruf kolom Excel dari indeks 0 (0 → A, 26 → AA).
+pub fn kol(c: u16) -> String {
+    let mut n = c as u32 + 1;
+    let mut s = String::new();
+    while n > 0 {
+        s.insert(0, (b'A' + ((n - 1) % 26) as u8) as char);
+        n = (n - 1) / 26;
+    }
+    s
+}
+
+/// Alamat sel Excel dari baris/kolom 0-based (0,0 → A1).
+pub fn alamat(r: u32, c: u16) -> String {
+    format!("{}{}", kol(c), r + 1)
 }
 
 /// Gabung sel lalu isi sel kiri-atasnya (seluruh sel gabungan mengikuti gaya `g`).
