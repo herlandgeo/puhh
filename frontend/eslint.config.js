@@ -79,6 +79,11 @@ export default [
     languageOptions: { globals: { ...globals.node, ...globals.vitest } },
   },
   {
+    // Berkas konfigurasi (vite, tailwind, postcss) dijalankan Node: `process` sah.
+    files: ['*.config.{js,ts,mjs,cjs}'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
     // TypeScript: `tsc --noEmit` (npm run typecheck) yang memeriksa nama & tipe.
     files: ['**/*.{ts,tsx}'],
     rules: {
