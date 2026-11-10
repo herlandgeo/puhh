@@ -54,6 +54,7 @@ pub mod laporan;
 pub mod lap_nominal;
 pub mod lap_realisasi;
 pub mod lap_psdh;
+pub mod lap_ba_so;
 pub mod lap_pemanenan;
 pub mod lap_sipashut;
 pub mod lap_sasaran;

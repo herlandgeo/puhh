@@ -580,7 +580,7 @@ const BULAN_ID: [&str; 13] =
     ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const HARI_ID: [&str; 7] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 
-fn terbilang(n: i64) -> String {
+pub(crate) fn terbilang(n: i64) -> String {
     const SAT: [&str; 12] = ["", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas"];
     if n <= 11 {
         return SAT[n.max(0) as usize].to_string();

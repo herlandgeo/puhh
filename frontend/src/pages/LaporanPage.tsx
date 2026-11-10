@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { useStatusHalaman } from '../components/BarStatus'
-import { Download, FileText, ClipboardList, Receipt, Mail, BarChart2, Layers, Target, FileBarChart, Wallet, CalendarDays } from 'lucide-react'
-/* 10 laporan dikelompokkan menurut PERUNTUKANNYA, bukan urutan pembuatan:
+import { Download, FileText, ClipboardList, ClipboardCheck, Receipt, Mail, BarChart2, Layers, Target, FileBarChart, Wallet, CalendarDays } from 'lucide-react'
+/* 12 laporan dikelompokkan menurut PERUNTUKANNYA, bukan urutan pembuatan:
    - wajib   : dokumen yang dikirim/dilaporkan ke instansi
    - internal: rekap untuk kebutuhan manajemen sendiri
    - lain    : penunjang & pengiriman  */
@@ -17,6 +17,7 @@ import { TabSIPASHUT } from './laporan/TabSipashut'
 import { TabStapelMeter } from './laporan/TabStapelMeter'
 import { TabSasaranMutu } from './laporan/TabSasaranMutu'
 import { TabHarian } from './laporan/TabHarian'
+import { TabBAStokOpname } from './laporan/TabBAStokOpname'
 
 const TAB_GROUPS = [
   { id:'wajib', title:'Wajib Pemerintah',
@@ -26,6 +27,7 @@ const TAB_GROUPS = [
       { id:'sipashut', label:'SIPASHUT', icon: BarChart2,     desc:'Produksi & penjualan kayu bulat' },
       { id:'psdh',     label:'PSDH/DR',  icon: Receipt,       desc:'Hitungan PNBP per jenis & sortimen' },
       { id:'bap',      label:'BAP',      icon: ClipboardList, desc:'Berita Acara Pemeriksaan' },
+      { id:'ba_so',    label:'BA Stok Opname', icon: ClipboardCheck, desc:'BA Pemeriksaan Stock Opname (ITCI.FRM.PUH.01.12.00)' },
     ]},
   { id:'internal', title:'Internal',
     desc:'Rekap untuk kebutuhan manajemen',
@@ -86,6 +88,7 @@ export default function LaporanPage() {
       {tab === 'email'        && <TabKirimEmail />}
       {tab === 'stapel'       && <TabStapelMeter />}
       {tab === 'harian'       && <TabHarian />}
+      {tab === 'ba_so'        && <TabBAStokOpname />}
     </div>
   )
 }

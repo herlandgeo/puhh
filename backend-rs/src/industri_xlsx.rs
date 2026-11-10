@@ -606,7 +606,7 @@ fn logo_lengkap() -> PathBuf {
 }
 
 /// Logo tampil tepat `lebar_px` × `tinggi_px` (96 dpi), digeser `gx`/`gy` piksel dari pojok sel.
-fn pasang_logo(ws: &mut Worksheet, baris: u32, kol: u16, lebar_px: u32, tinggi_px: u32, gx: u32, gy: u32) -> Result<(), XlsxError> {
+pub(crate) fn pasang_logo(ws: &mut Worksheet, baris: u32, kol: u16, lebar_px: u32, tinggi_px: u32, gx: u32, gy: u32) -> Result<(), XlsxError> {
     let p = logo_lengkap();
     if !p.exists() {
         return Ok(());
