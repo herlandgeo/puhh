@@ -214,9 +214,10 @@ async fn jadi_akun(st: &AppState, r: Option<sqlx::postgres::PgRow>) -> Result<Op
     let role: String = r.get("role");
     let hash: String = r.get::<Option<String>, _>("password_hash").unwrap_or_default();
     let permissions = user_permissions(&st.pool, &role).await.map_err(galat_db)?;
+    let plugins = crate::plugin_app::plugin_user(&st.pool, &id.to_string(), &role).await;
     let payload = json!({
         "id": id, "username": username, "nama": nama, "jabatan": jabatan,
-        "role": role, "permissions": permissions,
+        "role": role, "permissions": permissions, "plugins": plugins,
     });
     Ok(Some((Akun { id, username, nama, role, payload }, hash)))
 }
@@ -447,6 +448,7 @@ async fn me(State(st): State<AppState>, AuthUser(c): AuthUser) -> Result<Respons
     let role = user.get("role").and_then(Value::as_str).unwrap_or("").to_string();
     let permissions = user_permissions(&st.pool, &role).await.unwrap_or_default();
     user.insert("permissions".into(), json!(permissions));
+    user.insert("plugins".into(), json!(crate::plugin_app::plugin_user(&st.pool, &id.to_string(), &role).await));
     Ok(Json(Value::Object(user)).into_response())
 }
 

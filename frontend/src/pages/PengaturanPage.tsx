@@ -9,6 +9,7 @@ import { CURRENT_VERSION, normalizeRepo, isNewer } from '../hooks/useUpdateCheck
 
 import Spinner from '../components/Spinner'
 import PengaturanAsisten from '../components/PengaturanAsisten'
+import PengaturanPluginApp from '../components/PengaturanPluginApp'
 export default function PengaturanPage() {
   const { hasRole } = useAuth()
   const [backupLoading,   setBackupLoading]   = useState(false)
@@ -126,6 +127,9 @@ export default function PengaturanPage() {
 
       {/* Asisten AI & plugin (superadmin) */}
       {hasRole('superadmin') && <PengaturanAsisten />}
+
+      {/* Plugin aplikasi: pasang + izin per user (superadmin) */}
+      {hasRole('superadmin') && <PengaturanPluginApp />}
 
       {/* GitHub Release Update Check */}
       {hasRole('admin') && (

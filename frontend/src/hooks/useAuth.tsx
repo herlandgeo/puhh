@@ -9,6 +9,8 @@ export interface Pengguna {
   nama: string
   role: 'viewer' | 'operator' | 'admin' | 'superadmin' | 'industri'
   permissions?: string[]
+  /** plugin aplikasi yang boleh dipakai (Pengaturan → Plugin Aplikasi) */
+  plugins?: string[]
   [k: string]: unknown
 }
 type Remember = { selector?: string; validator?: string } | null | undefined
@@ -26,7 +28,8 @@ export interface NilaiAuth {
 export const AuthCtx = createContext<NilaiAuth | null>(null)
 const TOKEN_KEY = 'sipuhh_token'
 const saveToken  = (t?: string) => { try { if (t) localStorage.setItem(TOKEN_KEY, t) } catch {} }
-const clearToken = ()  => { try { localStorage.removeItem(TOKEN_KEY) } catch {} }
+const ME_KEY = 'sipuhh_me'
+const clearToken = ()  => { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(ME_KEY) } catch {} }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user,    setUser]    = useState<Pengguna | null>(null)
@@ -40,10 +43,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     try {
-      const { data } = await api.get('/auth/me')
+      const { data } = await api.get('/auth/me', { silent: true })
       setUser(data)
-    } catch {
-      setUser(null)
+      try { localStorage.setItem(ME_KEY, JSON.stringify(data)) } catch {}
+    } catch (e) {
+      // Server/DB tak terjangkau (bukan 401) → pakai sesi terakhir supaya plugin offline tetap bisa
+      // dibuka; API yang butuh basis data tetap menolak sendiri.
+      const kode = e?.response?.status
+      let simpan: Pengguna | null = null
+      if (kode !== 401 && kode !== 403 && kode !== 422) {
+        try { simpan = JSON.parse(localStorage.getItem(ME_KEY) || 'null') } catch {}
+      }
+      setUser(simpan)
     } finally {
       setLoading(false)
     }

@@ -30,6 +30,8 @@ const MapPage = lazy(() => import('./pages/MapPage'))
 const StapelPage = lazy(() => import('./pages/StapelPage'))
 const PenarikanPage = lazy(() => import('./pages/PenarikanPage'))
 const IndustriPortal = lazy(() => import('./pages/IndustriPortal'))
+const PluginLauncher = lazy(() => import('./pages/plugin/PluginLauncher'))
+const PluginHost = lazy(() => import('./pages/plugin/PluginHost'))
 // Tampilan ponsel dimuat terpisah: pada build web ia tidak pernah diunduh,
 // jadi pustaka peta dan seluruh layar ponsel tidak membebani pembukaan pertama.
 const MobileApp = lazy(() => import('./mobile/MobileApp'))
@@ -168,6 +170,8 @@ function AppRoutes() {
         <Route path="query-editor"     element={<ProtectedRoute perm="view_query_editor"><QueryEditorPage /></ProtectedRoute>} />
         <Route path="landing-settings" element={<ProtectedRoute perm="view_landing_settings"><LandingSettingsPage /></ProtectedRoute>} />
         <Route path="pengaturan"       element={<ProtectedRoute perm="view_app_config"><PengaturanPage /></ProtectedRoute>} />
+        <Route path="plugin"           element={<PluginLauncher />} />
+        <Route path="plugin/:id"       element={<PluginHost />} />
         <Route path="akses-industri"   element={<ProtectedRoute perm="portal_industri"><Navigate to="/industri" replace /></ProtectedRoute>} />
       </Route>
 

@@ -31,7 +31,7 @@ fn jawab(status: StatusCode, v: Value) -> Hasil {
 
 // ── kolom ──────────────────────────────────────────────────
 
-const KEYS: [&str; 18] = [
+pub(crate) const KEYS: [&str; 18] = [
     "id_batang", "tanggal_pengukuran", "blok_rkt", "petak", "kode_tpn", "jenis", "id_barcode", "no_pohon", "panjang",
     "diameter_pangkal", "diameter_ujung", "diameter_rata", "volume", "keterangan", "kontraktor", "gr", "pct_gr", "vol_gr",
 ];
@@ -263,7 +263,7 @@ fn cocokkan_lhc(i: &Isian, l: &PohonLhc) -> Vec<(&'static str, String)> {
 // ── pembacaan berkas ───────────────────────────────────────
 
 /// Satu baris mentah: pasangan (judul, nilai) berurutan seperti `dict(zip(headers, vals))`.
-struct Mentah {
+pub(crate) struct Mentah {
     pasangan: Vec<(String, Sel)>,
     /// baris CSV punya kolom lebih banyak dari judul (Flask: AttributeError → 500)
     ekstra: bool,
@@ -424,6 +424,23 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         Baca::Galat(v, st) => return jawab(st, v),
         Baca::Ok { judul, baris } => (judul, baris),
     };
+    proses(&s, &u, judul, mentah, false).await
+}
+
+/// Satu baris teks berjudul (dipakai plugin Data Ukur saat pengajuan disetujui).
+pub(crate) fn baris_teks(judul: &[String], nilai: Vec<String>) -> Mentah {
+    let sel = nilai.into_iter().map(|t| if t.is_empty() { Sel::Kosong } else { Sel::Teks(t) }).collect();
+    Mentah { pasangan: buat_dict(judul, sel), ekstra: false }
+}
+
+/// Judul kolom templat (dipakai bersama `baris_teks`).
+pub(crate) fn judul_templat() -> Vec<String> {
+    LABELS.iter().map(|l| l.to_string()).collect()
+}
+
+/// Validasi + simpan baris pengukuran. `uji = true`: hanya memeriksa (aturan sama persis) dan
+/// mengembalikan `{ok, uji, valid, gagal, detail_error, id_sudah_ada}` tanpa menulis apa pun.
+pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, mentah: Vec<Mentah>, uji: bool) -> Hasil {
     if mentah.is_empty() {
         return jawab(StatusCode::BAD_REQUEST, json!({ "error": "File tidak mengandung data (hanya header)" }));
     }
@@ -709,6 +726,20 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
                 "total_error": baris_err.len(),
                 "detail_error": baris_err.iter().take(10).collect::<Vec<_>>(),
             }),
+        );
+    }
+
+    if uji {
+        let ids: Vec<String> = baris_ok.iter().map(|r| r.id_kayu.clone()).collect();
+        let ada: Vec<String> = db::semua(&s.pool, sqlx::query("SELECT id_kayu FROM t_lhc_pengukuran WHERE id_kayu = ANY($1)").bind(&ids))
+            .await?
+            .iter()
+            .filter_map(|r| r.get("id_kayu").and_then(Value::as_str).map(String::from))
+            .collect();
+        return jawab(
+            StatusCode::OK,
+            json!({ "ok": baris_err.is_empty() && ada.is_empty(), "uji": true, "valid": baris_ok.len(), "gagal": baris_err.len(),
+                    "detail_error": baris_err.iter().take(50).collect::<Vec<_>>(), "id_sudah_ada": ada }),
         );
     }
 

@@ -1,0 +1,757 @@
+//! Layanan bawaan untuk plugin aplikasi (`plugin_app.rs`). Plugin berjalan di iframe ter-sandbox dan
+//! memanggil layanan ini lewat `postMessage` → halaman induk → `POST /api/plugin-host/{id}/{metode}`.
+//! Setiap metode hanya boleh dipakai bila layanannya tercantum di `manifest.layanan` plugin itu.
+//!
+//! Penyimpanan LOKAL = SQLite `{folder data}/plugins/host.sqlite` (desktop: di perangkat), jadi
+//! plugin tetap bekerja offline: salinan LHC/master (Sinkron LHC, online), dokumen plugin per user
+//! (`penyimpanan.*`), dan cache izin (≤ 30 hari). Bila PostgreSQL gagal dijangkau, 30 dtk berikutnya
+//! langsung dianggap offline (`GAGAL_PADA`) supaya tiap panggilan tidak menunggu batas waktu.
+//!
+//! Layanan & metode:
+//!   info         : info.pengguna, info.status
+//!   penyimpanan  : penyimpanan.daftar {koleksi}, .ambil {koleksi,id}, .simpan {koleksi,id?,data}, .hapus {koleksi,id}
+//!   lhc          : lhc.blok (online), lhc.sinkron {blok:[…]} (online), lhc.cari {cari?,petak?,blok?}, lhc.ambil {barcode}
+//!   master       : master.jenis, master.tpn (dari salinan sinkron)
+//!   pengajuan:X  : pengajuan.kirim {tujuan:X, baris:[{…}], ref:[…]}, pengajuan.daftar, pengajuan.tarik {id}
+//!
+//! Pengajuan tidak pernah menulis ke tabel utama. Superadmin (layar Review Pengajuan) memeriksa →
+//! `ditinjau` (validasi sama persis dengan unggah Pengukuran, tanpa menulis) → menyetujui (ditulis
+//! lewat `unggah_pengukuran::proses`) atau menolak dengan catatan.
+
+use crate::auth::AppState;
+use crate::db;
+use crate::guard::{ApiError, AuthUser};
+use crate::plugin_app;
+use crate::py::Badan;
+use axum::{
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/plugin-host/{id}/{metode}", post(panggil))
+        .route("/api/plugin-pengajuan", get(review_daftar))
+        .route("/api/plugin-pengajuan/{id}", get(review_detail))
+        .route("/api/plugin-pengajuan/{id}/periksa", post(periksa))
+        .route("/api/plugin-pengajuan/{id}/setujui", post(setujui))
+        .route("/api/plugin-pengajuan/{id}/tolak", post(tolak))
+}
+
+type Hasil = Result<Response, ApiError>;
+
+fn salah(msg: &str) -> ApiError {
+    ApiError::new(StatusCode::BAD_REQUEST, msg)
+}
+
+fn tak_terjangkau() -> ApiError {
+    ApiError::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Server basis data tidak terjangkau (offline). Langkah ini butuh koneksi; data di perangkat tetap tersimpan.",
+    )
+}
+
+/// Tujuan pengajuan yang dikenal: kunci baris yang diterima (sama dengan kolom templat unggahnya).
+const TUJUAN_PENGUKURAN: &str = "pengukuran";
+
+// ── SQLite lokal ─────────────────────────────────────────────
+
+fn lokal() -> Result<std::sync::MutexGuard<'static, Connection>, ApiError> {
+    static K: OnceLock<Result<Mutex<Connection>, String>> = OnceLock::new();
+    let k = K.get_or_init(|| {
+        let dir = crate::lokasi::dir_data().join("plugins");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("folder plugins: {e}"))?;
+        let c = Connection::open(dir.join("host.sqlite")).map_err(|e| e.to_string())?;
+        c.execute_batch(SKEMA_LOKAL).map_err(|e| e.to_string())?;
+        Ok(Mutex::new(c))
+    });
+    match k {
+        Ok(m) => Ok(m.lock().unwrap_or_else(|e| e.into_inner())),
+        Err(e) => Err(ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Penyimpanan lokal plugin gagal dibuka: {e}"))),
+    }
+}
+
+const SKEMA_LOKAL: &str = "
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS lhc (
+    id_barcode TEXT PRIMARY KEY, kode_blok TEXT, petak TEXT, no_pohon TEXT, jenis TEXT,
+    kelompok_jenis TEXT, diameter REAL, volume REAL);
+CREATE INDEX IF NOT EXISTS lhc_blok_petak ON lhc(kode_blok, petak, no_pohon);
+CREATE TABLE IF NOT EXISTS jenis (nama TEXT PRIMARY KEY, kelompok TEXT);
+CREATE TABLE IF NOT EXISTS tpn (kode TEXT PRIMARY KEY, nama TEXT);
+CREATE TABLE IF NOT EXISTS meta (kunci TEXT PRIMARY KEY, nilai TEXT);
+CREATE TABLE IF NOT EXISTS izin (user_id TEXT NOT NULL, plugin_id TEXT NOT NULL, boleh INTEGER NOT NULL, waktu TEXT NOT NULL,
+    PRIMARY KEY (user_id, plugin_id));
+CREATE TABLE IF NOT EXISTS dok (
+    plugin_id TEXT NOT NULL, user_id TEXT NOT NULL, koleksi TEXT NOT NULL, id TEXT NOT NULL,
+    data TEXT NOT NULL, diubah TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (plugin_id, user_id, koleksi, id));
+";
+
+fn galat_sqlite(e: rusqlite::Error) -> ApiError {
+    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Penyimpanan lokal: {e}"))
+}
+
+fn meta(c: &Connection, k: &str) -> Option<String> {
+    c.query_row("SELECT nilai FROM meta WHERE kunci=?1", [k], |r| r.get(0)).optional().ok().flatten()
+}
+
+// ── online / offline ─────────────────────────────────────────
+
+static GAGAL_PADA: AtomicU64 = AtomicU64::new(0);
+
+fn detik() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// PostgreSQL gagal dijangkau dalam 30 dtk terakhir.
+pub fn sedang_offline() -> bool {
+    detik().saturating_sub(GAGAL_PADA.load(Ordering::Relaxed)) < 30
+}
+
+fn tandai_offline() {
+    GAGAL_PADA.store(detik(), Ordering::Relaxed);
+}
+
+async fn online(s: &AppState) -> Result<(), ApiError> {
+    if sedang_offline() {
+        return Err(tak_terjangkau());
+    }
+    match tokio::time::timeout(Duration::from_secs(5), sqlx::query("SELECT 1").persistent(false).execute(&s.pool)).await {
+        Ok(Ok(_)) => Ok(()),
+        _ => {
+            tandai_offline();
+            Err(tak_terjangkau())
+        }
+    }
+}
+
+/// Izin plugin: diperiksa ke PostgreSQL (batas 5 dtk) lalu disimpan di SQLite; offline → izin
+/// tersimpan yang berumur ≤ 30 hari.
+pub async fn izin(u: &AuthUser, s: &AppState, plugin: &str) -> Result<(), ApiError> {
+    let uid = u.uid();
+    let role = u.0.role.clone().unwrap_or_default();
+    let cek = if sedang_offline() {
+        None
+    } else {
+        Some(tokio::time::timeout(Duration::from_secs(5), plugin_app::plugin_user_hasil(&s.pool, &uid, &role)).await)
+    };
+    let c = lokal()?;
+    match cek {
+        Some(Ok(Ok(daftar))) => {
+            let boleh = daftar.iter().any(|p| p == plugin);
+            let _ = c.execute(
+                "INSERT INTO izin(user_id, plugin_id, boleh, waktu) VALUES (?1, ?2, ?3, datetime('now'))
+                 ON CONFLICT(user_id, plugin_id) DO UPDATE SET boleh=?3, waktu=datetime('now')",
+                params![uid, plugin, boleh as i64],
+            );
+            if boleh {
+                Ok(())
+            } else {
+                Err(ApiError::new(StatusCode::FORBIDDEN, "Plugin belum dipasang atau Anda belum diberi izin memakainya."))
+            }
+        }
+        lain => {
+            if lain.is_some() {
+                tandai_offline();
+            }
+            let simpan: Option<i64> = c
+                .query_row(
+                    "SELECT boleh FROM izin WHERE user_id=?1 AND plugin_id=?2 AND waktu >= datetime('now','-30 days')",
+                    params![uid, plugin],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(galat_sqlite)?;
+            match simpan {
+                Some(1) => Ok(()),
+                Some(_) => Err(ApiError::new(StatusCode::FORBIDDEN, "Anda belum diberi izin memakai plugin ini.")),
+                None => Err(tak_terjangkau()),
+            }
+        }
+    }
+}
+
+/// Layanan yang diminta manifest plugin (cache lokal; bila belum ada, dari PostgreSQL).
+async fn layanan_plugin(s: &AppState, plugin: &str) -> Result<Vec<String>, ApiError> {
+    let m = match plugin_app::manifest_cache(plugin) {
+        Some(m) => m,
+        None => {
+            online(s).await?;
+            sqlx::query_scalar::<_, Value>("SELECT manifest FROM m_plugin_app WHERE id = $1")
+                .bind(plugin)
+                .persistent(false)
+                .fetch_optional(&s.pool)
+                .await
+                .map_err(db::galat_db)?
+                .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Plugin tidak ditemukan"))?
+        }
+    };
+    Ok(m.get("layanan").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default())
+}
+
+// ── PostgreSQL: pengajuan ────────────────────────────────────
+
+static SIAP: AtomicBool = AtomicBool::new(false);
+
+pub const SQL_TABEL: [&str; 3] = [
+    "CREATE TABLE IF NOT EXISTS t_plugin_pengajuan (
+        id SERIAL PRIMARY KEY,
+        plugin_id VARCHAR(40) NOT NULL,
+        tujuan VARCHAR(40) NOT NULL,
+        no_pengajuan VARCHAR(40) NOT NULL UNIQUE,
+        status VARCHAR(12) NOT NULL DEFAULT 'diajukan'
+            CHECK (status IN ('diajukan','ditinjau','disetujui','ditolak')),
+        jumlah INTEGER NOT NULL DEFAULT 0,
+        volume NUMERIC(14,2) NOT NULL DEFAULT 0,
+        diajukan_oleh INTEGER, diajukan_nama VARCHAR(150),
+        diajukan_pada TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        ditinjau_oleh INTEGER, ditinjau_pada TIMESTAMPTZ,
+        diputus_oleh INTEGER, diputus_pada TIMESTAMPTZ,
+        catatan TEXT,
+        hasil JSONB)",
+    "CREATE TABLE IF NOT EXISTS t_plugin_pengajuan_baris (
+        id SERIAL PRIMARY KEY,
+        pengajuan_id INTEGER NOT NULL REFERENCES t_plugin_pengajuan(id) ON DELETE CASCADE,
+        urut INTEGER NOT NULL,
+        ref_id VARCHAR(100),
+        data JSONB NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS t_plugin_pengajuan_baris_pj ON t_plugin_pengajuan_baris(pengajuan_id)",
+];
+
+pub async fn pastikan_tabel(pool: &sqlx::PgPool) -> Result<(), ApiError> {
+    if SIAP.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    for sql in SQL_TABEL {
+        sqlx::query(sql).persistent(false).execute(pool).await.map_err(db::galat_db)?;
+    }
+    SIAP.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+// ── RPC dari plugin ──────────────────────────────────────────
+
+fn teks(a: &Value, k: &str) -> String {
+    match a.get(k) {
+        Some(Value::String(t)) => t.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn koleksi_sah(k: &str) -> Result<(), ApiError> {
+    if k.is_empty() || k.len() > 40 || !k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err(salah("koleksi wajib: huruf/angka/_/-, maks. 40 karakter"));
+    }
+    Ok(())
+}
+
+/// Body: {arg: {...}} — hasil: {ok:true, data:…}
+async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)): Path<(String, String)>, Badan(d): Badan) -> Hasil {
+    izin(&u, &s, &plugin).await?;
+    let layanan = layanan_plugin(&s, &plugin).await?;
+    let arg = d.get("arg").cloned().unwrap_or(json!({}));
+    let butuh = match metode.split('.').next().unwrap_or("") {
+        "pengajuan" => format!("pengajuan:{}", teks(&arg, "tujuan").if_empty(TUJUAN_PENGUKURAN)),
+        x => x.to_string(),
+    };
+    let boleh = layanan.iter().any(|l| *l == butuh)
+        || (metode.starts_with("pengajuan.") && metode != "pengajuan.kirim" && layanan.iter().any(|l| l.starts_with("pengajuan:")));
+    if !boleh {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            &format!("Plugin tidak meminta layanan '{butuh}' di manifest-nya, jadi metode '{metode}' ditolak."),
+        ));
+    }
+    let uid = u.uid();
+    let data = match metode.as_str() {
+        "info.pengguna" => json!({ "id": uid, "nama": u.0.nama, "role": u.0.role }),
+        "info.status" => {
+            let terhubung = online(&s).await.is_ok();
+            let c = lokal()?;
+            json!({
+                "online": terhubung,
+                "lhc": c.query_row("SELECT COUNT(*) FROM lhc", [], |r| r.get::<_, i64>(0)).unwrap_or(0),
+                "sinkron_terakhir": meta(&c, "sinkron_waktu"),
+                "blok": meta(&c, "sinkron_blok").and_then(|b| serde_json::from_str::<Value>(&b).ok()).unwrap_or(json!([])),
+            })
+        }
+        "penyimpanan.daftar" => {
+            let k = teks(&arg, "koleksi");
+            koleksi_sah(&k)?;
+            let c = lokal()?;
+            let mut st = c
+                .prepare("SELECT id, data, diubah FROM dok WHERE plugin_id=?1 AND user_id=?2 AND koleksi=?3 ORDER BY diubah DESC LIMIT 20000")
+                .map_err(galat_sqlite)?;
+            let v: Vec<Value> = st
+                .query_map(params![plugin, uid, k], |r| {
+                    let data: String = r.get(1)?;
+                    Ok(json!({ "id": r.get::<_, String>(0)?, "data": serde_json::from_str::<Value>(&data).unwrap_or(Value::Null), "diubah": r.get::<_, String>(2)? }))
+                })
+                .map_err(galat_sqlite)?
+                .filter_map(Result::ok)
+                .collect();
+            json!(v)
+        }
+        "penyimpanan.ambil" => {
+            let (k, id) = (teks(&arg, "koleksi"), teks(&arg, "id"));
+            koleksi_sah(&k)?;
+            let c = lokal()?;
+            let d: Option<String> = c
+                .query_row("SELECT data FROM dok WHERE plugin_id=?1 AND user_id=?2 AND koleksi=?3 AND id=?4", params![plugin, uid, k, id], |r| r.get(0))
+                .optional()
+                .map_err(galat_sqlite)?;
+            d.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
+        }
+        "penyimpanan.simpan" => {
+            let k = teks(&arg, "koleksi");
+            koleksi_sah(&k)?;
+            let id = Some(teks(&arg, "id")).filter(|t| !t.is_empty()).unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+            if id.len() > 100 {
+                return Err(salah("id dokumen maks. 100 karakter"));
+            }
+            let isi = arg.get("data").cloned().unwrap_or(Value::Null).to_string();
+            if isi.len() > 256 * 1024 {
+                return Err(salah("Satu dokumen maks. 256 KB"));
+            }
+            let c = lokal()?;
+            let n: i64 = c
+                .query_row("SELECT COUNT(*) FROM dok WHERE plugin_id=?1 AND user_id=?2", params![plugin, uid], |r| r.get(0))
+                .map_err(galat_sqlite)?;
+            if n >= 100_000 {
+                return Err(salah("Penyimpanan plugin penuh (100.000 dokumen)"));
+            }
+            c.execute(
+                "INSERT INTO dok (plugin_id, user_id, koleksi, id, data) VALUES (?1,?2,?3,?4,?5)
+                 ON CONFLICT(plugin_id, user_id, koleksi, id) DO UPDATE SET data=?5, diubah=datetime('now')",
+                params![plugin, uid, k, id, isi],
+            )
+            .map_err(galat_sqlite)?;
+            json!({ "id": id })
+        }
+        "penyimpanan.hapus" => {
+            let (k, id) = (teks(&arg, "koleksi"), teks(&arg, "id"));
+            koleksi_sah(&k)?;
+            let n = lokal()?
+                .execute("DELETE FROM dok WHERE plugin_id=?1 AND user_id=?2 AND koleksi=?3 AND id=?4", params![plugin, uid, k, id])
+                .map_err(galat_sqlite)?;
+            json!({ "dihapus": n })
+        }
+        "lhc.blok" => {
+            online(&s).await?;
+            json!(db::semua(
+                &s.pool,
+                sqlx::query(
+                    "SELECT kode_blok, COUNT(*) AS pohon, MAX(tahun_rkt) AS tahun FROM t_lhc
+                     WHERE kode_blok IS NOT NULL AND id_barcode IS NOT NULL
+                     GROUP BY kode_blok ORDER BY MAX(tahun_rkt) DESC NULLS LAST, kode_blok",
+                ),
+            )
+            .await?)
+        }
+        "lhc.sinkron" => sinkron(&s, &arg).await?,
+        "lhc.cari" => cari_lhc(&arg)?,
+        "lhc.ambil" => {
+            let dasar = crate::unggah::buang_akhiran_angka(&teks(&arg, "barcode").replace('+', "")).to_uppercase();
+            let c = lokal()?;
+            c.query_row(
+                "SELECT id_barcode, kode_blok, petak, no_pohon, jenis, kelompok_jenis, diameter, volume FROM lhc WHERE UPPER(id_barcode)=?1",
+                [dasar],
+                pohon_json,
+            )
+            .optional()
+            .map_err(galat_sqlite)?
+            .unwrap_or(Value::Null)
+        }
+        "master.jenis" | "master.tpn" => {
+            let sql = if metode == "master.jenis" { "SELECT nama, kelompok FROM jenis ORDER BY nama" } else { "SELECT kode, nama FROM tpn ORDER BY kode" };
+            let c = lokal()?;
+            let mut st = c.prepare(sql).map_err(galat_sqlite)?;
+            let v: Vec<Value> = st
+                .query_map([], |r| Ok(json!([r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?])))
+                .map_err(galat_sqlite)?
+                .filter_map(Result::ok)
+                .collect();
+            json!(v)
+        }
+        "pengajuan.kirim" => kirim(&s, &u, &plugin, &arg).await?,
+        "pengajuan.daftar" => {
+            online(&s).await?;
+            pastikan_tabel(&s.pool).await?;
+            let rows = db::semua(
+                &s.pool,
+                sqlx::query(
+                    "SELECT p.id, p.no_pengajuan, p.tujuan, p.status, p.jumlah, p.volume, p.diajukan_pada, p.ditinjau_pada,
+                            p.diputus_pada, p.catatan, p.hasil->>'pesan' AS hasil_pesan,
+                            (SELECT json_agg(b.ref_id ORDER BY b.urut) FROM t_plugin_pengajuan_baris b WHERE b.pengajuan_id = p.id) AS ref
+                     FROM t_plugin_pengajuan p
+                     WHERE p.plugin_id = $1 AND p.diajukan_oleh = NULLIF($2, '')::int
+                     ORDER BY p.diajukan_pada DESC LIMIT 300",
+                )
+                .bind(&plugin)
+                .bind(&uid),
+            )
+            .await?;
+            json!(rows)
+        }
+        "pengajuan.tarik" => {
+            online(&s).await?;
+            let id = arg.get("id").and_then(Value::as_i64).ok_or_else(|| salah("id pengajuan wajib"))? as i32;
+            let mut c = db::koneksi_tulis(&s.pool, &uid).await?;
+            let n = db::jalankan(
+                &mut c,
+                sqlx::query(
+                    "DELETE FROM t_plugin_pengajuan WHERE id = $1 AND plugin_id = $2 AND diajukan_oleh = NULLIF($3, '')::int
+                       AND status IN ('diajukan','ditinjau')",
+                )
+                .bind(id)
+                .bind(&plugin)
+                .bind(&uid),
+            )
+            .await?;
+            if n == 0 {
+                return Err(salah("Pengajuan tidak ditemukan atau sudah diputus"));
+            }
+            json!({ "ditarik": true })
+        }
+        _ => return Err(ApiError::new(StatusCode::NOT_FOUND, &format!("Metode '{metode}' tidak dikenal"))),
+    };
+    Ok(Json(json!({ "ok": true, "data": data })).into_response())
+}
+
+trait KosongJadi {
+    fn if_empty(self, lain: &str) -> String;
+}
+impl KosongJadi for String {
+    fn if_empty(self, lain: &str) -> String {
+        if self.is_empty() { lain.to_string() } else { self }
+    }
+}
+
+fn pohon_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
+    Ok(json!({
+        "id_barcode": r.get::<_, String>(0)?, "kode_blok": r.get::<_, Option<String>>(1)?, "petak": r.get::<_, Option<String>>(2)?,
+        "no_pohon": r.get::<_, Option<String>>(3)?, "jenis": r.get::<_, Option<String>>(4)?,
+        "kelompok_jenis": r.get::<_, Option<String>>(5)?, "diameter": r.get::<_, Option<f64>>(6)?, "volume": r.get::<_, Option<f64>>(7)?,
+    }))
+}
+
+fn cari_lhc(a: &Value) -> Result<Value, ApiError> {
+    let cari = teks(a, "cari").to_uppercase();
+    let petak = teks(a, "petak").to_uppercase();
+    let blok = teks(a, "blok");
+    if cari.is_empty() && petak.is_empty() && blok.is_empty() {
+        return Ok(json!([]));
+    }
+    let batas = a.get("batas").and_then(Value::as_i64).unwrap_or(50).clamp(1, 500);
+    let c = lokal()?;
+    let mut st = c
+        .prepare(
+            "SELECT id_barcode, kode_blok, petak, no_pohon, jenis, kelompok_jenis, diameter, volume FROM lhc
+             WHERE (?1 = '' OR UPPER(id_barcode) LIKE '%' || ?1 || '%' OR UPPER(no_pohon) = ?1)
+               AND (?2 = '' OR UPPER(petak) = ?2) AND (?3 = '' OR kode_blok = ?3)
+             ORDER BY (UPPER(id_barcode) = ?1) DESC, petak, CAST(no_pohon AS INTEGER) LIMIT ?4",
+        )
+        .map_err(galat_sqlite)?;
+    let v: Vec<Value> = st.query_map(params![cari, petak, blok, batas], pohon_json).map_err(galat_sqlite)?.filter_map(Result::ok).collect();
+    Ok(json!(v))
+}
+
+/// LHC blok terpilih + master jenis & TPn → SQLite (LHC blok lain diganti).
+async fn sinkron(s: &AppState, a: &Value) -> Result<Value, ApiError> {
+    online(s).await?;
+    let blok: Vec<String> = a
+        .get("blok")
+        .and_then(Value::as_array)
+        .map(|x| x.iter().filter_map(Value::as_str).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect())
+        .unwrap_or_default();
+    if blok.is_empty() {
+        return Err(salah("Pilih minimal satu blok"));
+    }
+    type BarisLhc = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<f64>, Option<f64>);
+    let lhc: Vec<BarisLhc> = sqlx::query_as(
+        "SELECT TRIM(id_barcode), kode_blok, id_petak, no_pohon::text, jenis, kelompok_jenis, diameter_cm::float8, volume_m3::float8
+         FROM t_lhc WHERE kode_blok = ANY($1) AND id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''",
+    )
+    .bind(&blok)
+    .persistent(false)
+    .fetch_all(&s.pool)
+    .await
+    .map_err(db::galat_db)?;
+    let jenis: Vec<(String, String)> = sqlx::query_as("SELECT nama_jenis, kelompok FROM m_jenis_kayu WHERE status='Aktif'")
+        .persistent(false)
+        .fetch_all(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+    let tpn: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT kode_tpn, nama_tpn FROM m_tpn").persistent(false).fetch_all(&s.pool).await.unwrap_or_default();
+    let mut c = lokal()?;
+    let tx = c.transaction().map_err(galat_sqlite)?;
+    tx.execute("DELETE FROM lhc", []).map_err(galat_sqlite)?;
+    {
+        let mut st = tx.prepare("INSERT OR REPLACE INTO lhc VALUES (?1,?2,?3,?4,?5,?6,?7,?8)").map_err(galat_sqlite)?;
+        for r in &lhc {
+            st.execute(params![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7]).map_err(galat_sqlite)?;
+        }
+    }
+    tx.execute("DELETE FROM jenis", []).map_err(galat_sqlite)?;
+    for (n, k) in &jenis {
+        tx.execute("INSERT OR REPLACE INTO jenis VALUES (?1,?2)", params![n, k]).map_err(galat_sqlite)?;
+    }
+    tx.execute("DELETE FROM tpn", []).map_err(galat_sqlite)?;
+    for (k, n) in &tpn {
+        tx.execute("INSERT OR REPLACE INTO tpn VALUES (?1,?2)", params![k, n]).map_err(galat_sqlite)?;
+    }
+    for (k, v) in [("sinkron_waktu", chrono::Local::now().format("%Y-%m-%d %H:%M").to_string()), ("sinkron_blok", json!(blok).to_string())] {
+        tx.execute("INSERT OR REPLACE INTO meta VALUES (?1,?2)", params![k, v]).map_err(galat_sqlite)?;
+    }
+    tx.commit().map_err(galat_sqlite)?;
+    Ok(json!({ "lhc": lhc.len(), "jenis": jenis.len(), "tpn": tpn.len() }))
+}
+
+/// Baris pengajuan ke Pengukuran: objek berkunci kolom templat unggah Pengukuran
+/// (`id_batang, tanggal_pengukuran, blok_rkt, petak, kode_tpn, jenis, id_barcode, no_pohon, panjang,
+/// diameter_pangkal, diameter_ujung, diameter_rata, volume, keterangan, kontraktor, gr, pct_gr, vol_gr`).
+fn baris_pengukuran(b: &Value) -> Result<Vec<String>, String> {
+    let obj = b.as_object().ok_or("tiap baris harus objek")?;
+    if let Some(k) = obj.keys().find(|k| !crate::unggah_pengukuran::KEYS.contains(&k.as_str())) {
+        return Err(format!("kolom '{k}' tidak dikenal untuk tujuan pengukuran"));
+    }
+    Ok(crate::unggah_pengukuran::KEYS
+        .iter()
+        .map(|k| match obj.get(*k) {
+            Some(Value::String(t)) => t.trim().chars().take(300).collect(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => String::new(),
+        })
+        .collect())
+}
+
+async fn kirim(s: &AppState, u: &AuthUser, plugin: &str, a: &Value) -> Result<Value, ApiError> {
+    online(s).await?;
+    pastikan_tabel(&s.pool).await?;
+    let tujuan = teks(a, "tujuan").if_empty(TUJUAN_PENGUKURAN);
+    if tujuan != TUJUAN_PENGUKURAN {
+        return Err(salah(&format!("Tujuan pengajuan '{tujuan}' tidak dikenal")));
+    }
+    let baris = a.get("baris").and_then(Value::as_array).cloned().unwrap_or_default();
+    if baris.is_empty() || baris.len() > 5000 {
+        return Err(salah("Pengajuan wajib berisi 1–5000 baris"));
+    }
+    for (i, b) in baris.iter().enumerate() {
+        baris_pengukuran(b).map_err(|e| salah(&format!("baris {}: {e}", i + 1)))?;
+    }
+    let refs: Vec<Option<String>> = (0..baris.len())
+        .map(|i| a.get("ref").and_then(|r| r.get(i)).map(|v| match v { Value::String(t) => t.clone(), x => x.to_string() }))
+        .collect();
+    let volume: f64 = baris
+        .iter()
+        .filter_map(|b| match &b["volume"] { Value::Number(n) => n.as_f64(), Value::String(t) => t.replace(',', ".").parse().ok(), _ => None })
+        .sum();
+    let uid = u.uid();
+    let mut tx = db::transaksi(&s.pool, &uid).await?;
+    let urut: i64 = sqlx::query_scalar("SELECT COUNT(*) + 1 FROM t_plugin_pengajuan WHERE diajukan_pada::date = CURRENT_DATE")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+    let awalan: String = plugin.split('-').filter_map(|w| w.chars().next()).collect::<String>().to_uppercase();
+    let no = format!("{}-{}-{:04}", if awalan.is_empty() { "PL".into() } else { awalan }, chrono::Utc::now().format("%Y%m%d"), urut);
+    let pid: i32 = sqlx::query_scalar(
+        "INSERT INTO t_plugin_pengajuan (plugin_id, tujuan, no_pengajuan, jumlah, volume, diajukan_oleh, diajukan_nama)
+         VALUES ($1, $2, $3, $4, ROUND($5::numeric, 2), NULLIF($6, '')::int, $7) RETURNING id",
+    )
+    .bind(plugin)
+    .bind(&tujuan)
+    .bind(&no)
+    .bind(baris.len() as i32)
+    .bind(volume)
+    .bind(&uid)
+    .bind(u.0.nama.clone().unwrap_or_default())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db::galat_db)?;
+    for (i, b) in baris.iter().enumerate() {
+        sqlx::query("INSERT INTO t_plugin_pengajuan_baris (pengajuan_id, urut, ref_id, data) VALUES ($1, $2, $3, $4)")
+            .bind(pid)
+            .bind(i as i32 + 1)
+            .bind(refs[i].clone())
+            .bind(b)
+            .execute(&mut *tx)
+            .await
+            .map_err(db::galat_db)?;
+    }
+    tx.commit().await.map_err(db::galat_db)?;
+    Ok(json!({ "id": pid, "no_pengajuan": no, "jumlah": baris.len() }))
+}
+
+// ── review superadmin ────────────────────────────────────────
+
+async fn review_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    pastikan_tabel(&s.pool).await?;
+    let st = a.get("status").cloned().unwrap_or_default();
+    let rows = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT p.id, p.plugin_id, a.nama AS plugin_nama, p.tujuan, p.no_pengajuan, p.status, p.jumlah, p.volume,
+                    p.diajukan_nama, p.diajukan_pada, p.ditinjau_pada, p.diputus_pada, p.catatan, p.hasil->>'pesan' AS hasil_pesan
+             FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id
+             WHERE ($1 = '' OR p.status = $1 OR ($1 = 'terbuka' AND p.status IN ('diajukan','ditinjau')))
+             ORDER BY (p.status IN ('diajukan','ditinjau')) DESC, p.diajukan_pada DESC LIMIT 500",
+        )
+        .bind(st),
+    )
+    .await?;
+    Ok(Json(json!({ "pengajuan": rows })).into_response())
+}
+
+async fn muat(s: &AppState, id: i32) -> Result<(Map<String, Value>, Vec<Value>), ApiError> {
+    pastikan_tabel(&s.pool).await?;
+    let kepala = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT p.id, p.plugin_id, a.nama AS plugin_nama, p.tujuan, p.no_pengajuan, p.status, p.jumlah, p.volume,
+                    p.diajukan_oleh, p.diajukan_nama, p.diajukan_pada, p.ditinjau_pada, p.diputus_pada, p.catatan, p.hasil
+             FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id WHERE p.id = $1",
+        )
+        .bind(id),
+    )
+    .await?
+    .into_iter()
+    .next()
+    .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Pengajuan tidak ditemukan"))?;
+    let baris: Vec<Value> = sqlx::query_scalar("SELECT data FROM t_plugin_pengajuan_baris WHERE pengajuan_id = $1 ORDER BY urut")
+        .bind(id)
+        .persistent(false)
+        .fetch_all(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+    Ok((kepala, baris))
+}
+
+async fn review_detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    let (kepala, baris) = muat(&s, id).await?;
+    Ok(Json(json!({ "pengajuan": kepala, "baris": baris, "kolom": crate::unggah_pengukuran::KEYS })).into_response())
+}
+
+/// Jalankan `unggah_pengukuran::proses` atas baris pengajuan (`uji` = hanya memeriksa).
+async fn ke_pengukuran(s: &AppState, u: &AuthUser, baris: &[Value], uji: bool) -> Result<(StatusCode, Value), ApiError> {
+    let judul = crate::unggah_pengukuran::judul_templat();
+    let mut mentah = Vec::new();
+    for b in baris {
+        let v = baris_pengukuran(b).map_err(|e| salah(&e))?;
+        mentah.push(crate::unggah_pengukuran::baris_teks(&judul, v));
+    }
+    let r = crate::unggah_pengukuran::proses(s, u, judul, mentah, uji).await?;
+    let st = r.status();
+    let badan = axum::body::to_bytes(r.into_body(), 4 * 1024 * 1024).await.unwrap_or_default();
+    Ok((st, serde_json::from_slice(&badan).unwrap_or(Value::Null)))
+}
+
+async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    let (kepala, baris) = muat(&s, id).await?;
+    let (kode, hasil) = ke_pengukuran(&s, &u, &baris, true).await?;
+    if kepala.get("status").and_then(Value::as_str) == Some("diajukan") {
+        let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+        db::jalankan(
+            &mut c,
+            sqlx::query(
+                "UPDATE t_plugin_pengajuan SET status='ditinjau', ditinjau_oleh=NULLIF($2, '')::int, ditinjau_pada=NOW()
+                 WHERE id=$1 AND status='diajukan'",
+            )
+            .bind(id)
+            .bind(u.uid()),
+        )
+        .await?;
+    }
+    Ok(Json(json!({ "http": kode.as_u16(), "periksa": hasil })).into_response())
+}
+
+async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    let (kepala, baris) = muat(&s, id).await?;
+    match kepala.get("status").and_then(Value::as_str).unwrap_or("") {
+        "ditinjau" => {}
+        "diajukan" => return Err(salah("Periksa (review) pengajuan ini dulu sebelum menyetujui")),
+        st => return Err(salah(&format!("Pengajuan sudah {st}"))),
+    }
+    let (kode, uji) = ke_pengukuran(&s, &u, &baris, true).await?;
+    if kode != StatusCode::OK || uji["ok"] != true {
+        return Ok((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "error": "Pengajuan belum lolos pemeriksaan — tolak dengan catatan agar pengaju memperbaikinya.", "periksa": uji })),
+        )
+            .into_response());
+    }
+    let (kode, hasil) = ke_pengukuran(&s, &u, &baris, false).await?;
+    if kode != StatusCode::OK {
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": "Gagal menulis ke Pengukuran", "hasil": hasil }))).into_response());
+    }
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    db::jalankan(
+        &mut c,
+        sqlx::query("UPDATE t_plugin_pengajuan SET status='disetujui', diputus_oleh=NULLIF($2, '')::int, diputus_pada=NOW(), hasil=$3 WHERE id=$1")
+            .bind(id)
+            .bind(u.uid())
+            .bind(&hasil),
+    )
+    .await?;
+    Ok(Json(json!({ "ok": true, "hasil": hasil })).into_response())
+}
+
+async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("superadmin")?;
+    pastikan_tabel(&s.pool).await?;
+    let catatan = d.get("catatan").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    if catatan.is_empty() {
+        return Err(salah("Tulis alasan penolakan supaya pengaju tahu yang harus diperbaiki"));
+    }
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let n = db::jalankan(
+        &mut c,
+        sqlx::query(
+            "UPDATE t_plugin_pengajuan SET status='ditolak', diputus_oleh=NULLIF($2, '')::int, diputus_pada=NOW(), catatan=$3
+             WHERE id=$1 AND status IN ('diajukan','ditinjau')",
+        )
+        .bind(id)
+        .bind(u.uid())
+        .bind(catatan.chars().take(2000).collect::<String>()),
+    )
+    .await?;
+    if n == 0 {
+        return Err(salah("Pengajuan sudah diputus"));
+    }
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn baris_pengukuran_hanya_kolom_templat() {
+        let v = baris_pengukuran(&json!({"id_batang": "C1", "panjang": 8.5, "volume": "2,42"})).unwrap();
+        assert_eq!(v.len(), crate::unggah_pengukuran::KEYS.len());
+        assert_eq!((v[0].as_str(), v[8].as_str(), v[12].as_str()), ("C1", "8.5", "2,42"));
+        assert!(baris_pengukuran(&json!({"id_batang": "C1", "status_lhp": "SUDAH_LHP"})).is_err());
+        assert!(baris_pengukuran(&json!(["x"])).is_err());
+    }
+
+    #[test]
+    fn koleksi_dibatasi() {
+        assert!(koleksi_sah("ukur").is_ok());
+        assert!(koleksi_sah("../x").is_err() && koleksi_sah("").is_err());
+    }
+}

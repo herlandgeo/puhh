@@ -24,11 +24,12 @@
  *   akses     kunci izin untuk MASUK; menu tetap tampil untuk semua pengguna, yang belum
  *             diberi akses melihat gembok dan halaman "belum diberi akses" (lihat bolehMasuk)
  *   badge     penanda kecil di dropdown, mis. 'SA'
+ *   plugin    '*' = tampil bila user punya plugin berizin (user.plugins) atau superadmin
  */
 import {
   LayoutDashboard, TreePine, Ruler, Package, Layers, Tractor,
   ShoppingCart, QrCode, FileText, Map, Building2, Database,
-  Factory, UserCog, History, Settings, Terminal, Image,
+  Factory, UserCog, History, Settings, Terminal, Image, Blocks,
   type LucideIcon,
 } from 'lucide-react'
 import type { NilaiAuth } from '../hooks/useAuth'
@@ -46,6 +47,7 @@ export interface ItemNav {
   onlyRoles?: string[]
   akses?: string
   badge?: string
+  plugin?: string
 }
 
 export const NAV_ITEMS: ItemNav[] = [
@@ -64,6 +66,10 @@ export const NAV_ITEMS: ItemNav[] = [
     group: 'Produksi', area: 'primary', priority: 3 },
   { to: '/penarikan',  icon: Tractor,  label: 'Penarikan Kayu',
     group: 'Produksi', area: 'primary', priority: 3 },
+  // Plugin aplikasi (paket .puhhplugin, Pengaturan → Plugin Aplikasi): tampil bila user punya
+  // minimal satu plugin berizin; superadmin selalu (layar Review Pengajuan ada di sini)
+  { to: '/plugin', icon: Blocks, label: 'Plugin',
+    group: 'Produksi', area: 'primary', priority: 4, plugin: '*' },
 
   // ── Penjualan ────────────────────────────────────────────────
   { to: '/penjualan', icon: ShoppingCart, label: 'Penjualan',
@@ -146,6 +152,7 @@ export function canSeeNav(
   item: ItemNav,
   { user, can, hasRole }: Pick<NilaiAuth, 'user' | 'can' | 'hasRole'>,
 ): boolean {
+  if (item.plugin)    return !!user && (user.role === 'superadmin' || (user.plugins || []).length > 0)
   if (item.onlyRoles) return !!user && item.onlyRoles.includes(user.role)
   if (item.perm)      return can(item.perm)
   if (item.minRole)   return hasRole(item.minRole)

@@ -98,3 +98,7 @@ nginx/certs/*.pem
 
 # known_hosts yang ditulis `podman machine ssh` (Windows memetakan /dev/null ke berkas NUL)
 NUL
+
+# plugin aplikasi: penyimpanan lokal (SQLite + salinan paket) & hasil build paket
+backend/plugins/
+plugins/*/dist/
