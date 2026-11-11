@@ -73,6 +73,10 @@ fn lokal() -> Result<std::sync::MutexGuard<'static, Connection>, ApiError> {
         std::fs::create_dir_all(&dir).map_err(|e| format!("folder plugins: {e}"))?;
         let c = Connection::open(dir.join("host.sqlite")).map_err(|e| e.to_string())?;
         c.execute_batch(SKEMA_LOKAL).map_err(|e| e.to_string())?;
+        // kolom status pemakaian pohon (ditambahkan 2026-11-12; berkas lama diperbarui)
+        for kol in ["pakai_ukur TEXT", "pakai_lhp TEXT"] {
+            let _ = c.execute(&format!("ALTER TABLE lhc ADD COLUMN {kol}"), []);
+        }
         Ok(Mutex::new(c))
     });
     match k {
@@ -85,7 +89,7 @@ const SKEMA_LOKAL: &str = "
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS lhc (
     id_barcode TEXT PRIMARY KEY, kode_blok TEXT, petak TEXT, no_pohon TEXT, jenis TEXT,
-    kelompok_jenis TEXT, diameter REAL, volume REAL);
+    kelompok_jenis TEXT, diameter REAL, volume REAL, pakai_ukur TEXT, pakai_lhp TEXT);
 CREATE INDEX IF NOT EXISTS lhc_blok_petak ON lhc(kode_blok, petak, no_pohon);
 CREATE TABLE IF NOT EXISTS jenis (nama TEXT PRIMARY KEY, kelompok TEXT);
 CREATE TABLE IF NOT EXISTS tpn (kode TEXT PRIMARY KEY, nama TEXT);
@@ -284,6 +288,7 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
             json!({
                 "online": terhubung,
                 "lhc": c.query_row("SELECT COUNT(*) FROM lhc", [], |r| r.get::<_, i64>(0)).unwrap_or(0),
+                "lhc_belum": c.query_row("SELECT COUNT(*) FROM lhc WHERE COALESCE(pakai_ukur, '') = '' AND COALESCE(pakai_lhp, '') = ''", [], |r| r.get::<_, i64>(0)).unwrap_or(0),
                 "sinkron_terakhir": meta(&c, "sinkron_waktu"),
                 "blok": meta(&c, "sinkron_blok").and_then(|b| serde_json::from_str::<Value>(&b).ok()).unwrap_or(json!([])),
             })
@@ -367,7 +372,7 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
             let dasar = crate::unggah::buang_akhiran_angka(&teks(&arg, "barcode").replace('+', "")).to_uppercase();
             let c = lokal()?;
             c.query_row(
-                "SELECT id_barcode, kode_blok, petak, no_pohon, jenis, kelompok_jenis, diameter, volume FROM lhc WHERE UPPER(id_barcode)=?1",
+                &format!("SELECT {KOL_POHON} FROM lhc WHERE UPPER(id_barcode)=?1"),
                 [dasar],
                 pohon_json,
             )
@@ -445,11 +450,26 @@ impl KosongJadi for String {
     }
 }
 
+/// Kolom pohon dari salinan LHC (urutan = `pohon_json`).
+const KOL_POHON: &str = "id_barcode, kode_blok, petak, no_pohon, jenis, kelompok_jenis, diameter, volume, pakai_ukur, pakai_lhp";
+
+/// Pohon + status pemakaian saat sinkron: `pakai_ukur`/`pakai_lhp` = daftar barcode batang (dengan
+/// akhiran potongan) yang sudah ada di Pengukuran / LHP; keduanya kosong = belum digunakan.
 fn pohon_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
+    let ukur: Option<String> = r.get(8)?;
+    let lhp: Option<String> = r.get(9)?;
+    let status = if lhp.as_deref().is_some_and(|t| !t.is_empty()) {
+        "lhp"
+    } else if ukur.as_deref().is_some_and(|t| !t.is_empty()) {
+        "pengukuran"
+    } else {
+        "belum"
+    };
     Ok(json!({
         "id_barcode": r.get::<_, String>(0)?, "kode_blok": r.get::<_, Option<String>>(1)?, "petak": r.get::<_, Option<String>>(2)?,
         "no_pohon": r.get::<_, Option<String>>(3)?, "jenis": r.get::<_, Option<String>>(4)?,
         "kelompok_jenis": r.get::<_, Option<String>>(5)?, "diameter": r.get::<_, Option<f64>>(6)?, "volume": r.get::<_, Option<f64>>(7)?,
+        "pakai_ukur": ukur, "pakai_lhp": lhp, "status_pakai": status,
     }))
 }
 
@@ -472,22 +492,28 @@ fn cari_lhc(a: &Value) -> Result<Value, ApiError> {
     let blok = teks(a, "blok");
     let jenis = teks(a, "jenis").to_uppercase();
     let (d_min, d_maks) = rentang_kelas(&teks(a, "kelas")).unwrap_or((-1.0, 1e12));
+    // pakai: '' semua · 'belum' belum di Pengukuran/LHP · 'sudah' sudah di salah satunya
+    let pakai = teks(a, "pakai");
     if cari.is_empty() && petak.is_empty() && blok.is_empty() && jenis.is_empty() {
         return Ok(json!([]));
     }
     let batas = a.get("batas").and_then(Value::as_i64).unwrap_or(100).clamp(1, 500);
     let c = lokal()?;
     let mut st = c
-        .prepare(
-            "SELECT id_barcode, kode_blok, petak, no_pohon, jenis, kelompok_jenis, diameter, volume FROM lhc
+        .prepare(&format!(
+            "SELECT {KOL_POHON} FROM lhc
              WHERE (?1 = '' OR UPPER(id_barcode) LIKE '%' || ?1 || '%' OR UPPER(no_pohon) = ?1)
                AND (?2 = '' OR UPPER(petak) = ?2) AND (?3 = '' OR kode_blok = ?3) AND (?4 = '' OR UPPER(jenis) = ?4)
                AND COALESCE(diameter, 0) >= ?5 AND COALESCE(diameter, 0) < ?6
-             ORDER BY (UPPER(id_barcode) = ?1) DESC, kode_blok, petak, CAST(no_pohon AS INTEGER) LIMIT ?7",
-        )
+               AND (?8 = '' OR (?8 = 'belum') = (COALESCE(pakai_ukur, '') = '' AND COALESCE(pakai_lhp, '') = ''))
+             ORDER BY (UPPER(id_barcode) = ?1) DESC, kode_blok, petak, CAST(no_pohon AS INTEGER) LIMIT ?7"
+        ))
         .map_err(galat_sqlite)?;
-    let v: Vec<Value> =
-        st.query_map(params![cari, petak, blok, jenis, d_min, d_maks, batas], pohon_json).map_err(galat_sqlite)?.filter_map(Result::ok).collect();
+    let v: Vec<Value> = st
+        .query_map(params![cari, petak, blok, jenis, d_min, d_maks, batas, pakai], pohon_json)
+        .map_err(galat_sqlite)?
+        .filter_map(Result::ok)
+        .collect();
     Ok(json!(v))
 }
 
@@ -521,10 +547,21 @@ async fn sinkron(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     if blok.is_empty() {
         return Err(salah("Pilih minimal satu blok"));
     }
-    type BarisLhc = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<f64>, Option<f64>);
+    type BarisLhc = (
+        String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<f64>, Option<f64>,
+        Option<String>, Option<String>,
+    );
+    // pemakaian dicocokkan dengan barcode pohon (akhiran potongan .NN dibuang), seperti laporan Pemanenan
     let lhc: Vec<BarisLhc> = sqlx::query_as(
-        "SELECT TRIM(id_barcode), kode_blok, id_petak, no_pohon::text, jenis, kelompok_jenis, diameter_cm::float8, volume_m3::float8
-         FROM t_lhc WHERE kode_blok = ANY($1) AND id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''",
+        "WITH l AS (SELECT TRIM(id_barcode) AS bc, kode_blok, id_petak, no_pohon::text AS no_pohon, jenis, kelompok_jenis,
+                           diameter_cm::float8 AS d, volume_m3::float8 AS v
+                    FROM t_lhc WHERE kode_blok = ANY($1) AND id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''),
+              u AS (SELECT regexp_replace(TRIM(p.id_barcode), '\\.\\d+$', '') AS bc, string_agg(TRIM(p.id_barcode), ', ' ORDER BY p.id_barcode) AS daftar
+                    FROM t_lhc_pengukuran p WHERE p.kode_blok = ANY($1) AND p.id_barcode IS NOT NULL GROUP BY 1),
+              h AS (SELECT regexp_replace(TRIM(b.id_barcode), '\\.\\d+$', '') AS bc, string_agg(TRIM(b.id_barcode), ', ' ORDER BY b.id_barcode) AS daftar
+                    FROM t_lhp_batang b WHERE b.kode_blok = ANY($1) AND b.id_barcode IS NOT NULL AND b.status_baris <> 'VOID' GROUP BY 1)
+         SELECT l.bc, l.kode_blok, l.id_petak, l.no_pohon, l.jenis, l.kelompok_jenis, l.d, l.v, u.daftar, h.daftar
+         FROM l LEFT JOIN u ON u.bc = l.bc LEFT JOIN h ON h.bc = l.bc",
     )
     .bind(&blok)
     .persistent(false)
@@ -548,9 +585,9 @@ async fn sinkron(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     let tx = c.transaction().map_err(galat_sqlite)?;
     tx.execute("DELETE FROM lhc", []).map_err(galat_sqlite)?;
     {
-        let mut st = tx.prepare("INSERT OR REPLACE INTO lhc VALUES (?1,?2,?3,?4,?5,?6,?7,?8)").map_err(galat_sqlite)?;
+        let mut st = tx.prepare(&format!("INSERT OR REPLACE INTO lhc ({KOL_POHON}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)")).map_err(galat_sqlite)?;
         for r in &lhc {
-            st.execute(params![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7]).map_err(galat_sqlite)?;
+            st.execute(params![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9]).map_err(galat_sqlite)?;
         }
     }
     tx.execute("DELETE FROM jenis", []).map_err(galat_sqlite)?;
@@ -569,7 +606,8 @@ async fn sinkron(s: &AppState, a: &Value) -> Result<Value, ApiError> {
         tx.execute("INSERT OR REPLACE INTO meta VALUES (?1,?2)", params![k, v]).map_err(galat_sqlite)?;
     }
     tx.commit().map_err(galat_sqlite)?;
-    Ok(json!({ "lhc": lhc.len(), "jenis": jenis.len(), "tpn": tpn.len(), "kontraktor": kontraktor.len() }))
+    let belum = lhc.iter().filter(|r| r.8.is_none() && r.9.is_none()).count();
+    Ok(json!({ "lhc": lhc.len(), "belum": belum, "jenis": jenis.len(), "tpn": tpn.len(), "kontraktor": kontraktor.len() }))
 }
 
 /// Baris pengajuan ke Pengukuran: objek berkunci kolom templat unggah Pengukuran
@@ -695,7 +733,75 @@ async fn muat(s: &AppState, id: i32) -> Result<(Map<String, Value>, Vec<Value>),
 async fn review_detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     u.butuh_role("superadmin")?;
     let (kepala, baris) = muat(&s, id).await?;
-    Ok(Json(json!({ "pengajuan": kepala, "baris": baris, "kolom": crate::unggah_pengukuran::KEYS })).into_response())
+    let cek = cek_pemakaian(&s, &baris).await?;
+    Ok(Json(json!({ "pengajuan": kepala, "baris": baris, "cek": cek, "kolom": crate::unggah_pengukuran::KEYS })).into_response())
+}
+
+/// Status pemakaian tiap baris pengajuan, LANGSUNG dari basis data (salinan di perangkat pengaju
+/// bisa sudah usang): barcode batang yang sama persis sudah ada (pasti bentrok: id_barcode unik),
+/// pohon yang sama sudah punya batang lain di Pengukuran / LHP, dan No. Batang yang sudah dipakai.
+async fn cek_pemakaian(s: &AppState, baris: &[Value]) -> Result<Vec<Value>, ApiError> {
+    let t = |b: &Value, k: &str| b.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
+    let bc: Vec<String> = baris.iter().map(|b| t(b, "id_barcode")).collect();
+    let pohon: Vec<String> = bc.iter().map(|x| crate::unggah::buang_akhiran_angka(x)).collect();
+    let idk: Vec<String> = baris.iter().map(|b| t(b, "id_batang")).collect();
+    type Pakai = (String, String, String);
+    let rows: Vec<Pakai> = sqlx::query_as(
+        "SELECT 'ukur', TRIM(id_barcode), id_kayu FROM t_lhc_pengukuran
+           WHERE regexp_replace(TRIM(id_barcode), '\\.\\d+$', '') = ANY($1) OR id_kayu = ANY($2)
+         UNION ALL
+         SELECT 'lhp', TRIM(id_barcode), id_kayu FROM t_lhp_batang
+           WHERE status_baris <> 'VOID' AND regexp_replace(TRIM(id_barcode), '\\.\\d+$', '') = ANY($1)",
+    )
+    .bind(&pohon)
+    .bind(&idk)
+    .persistent(false)
+    .fetch_all(&s.pool)
+    .await
+    .map_err(db::galat_db)?;
+    Ok((0..baris.len())
+        .map(|i| {
+            let dasar = &pohon[i];
+            let pada = |asal: &str| -> Vec<String> {
+                rows.iter()
+                    .filter(|r| r.0 == asal && !dasar.is_empty() && crate::unggah::buang_akhiran_angka(&r.1).eq_ignore_ascii_case(dasar))
+                    .map(|r| format!("{} ({})", r.1, r.2))
+                    .collect()
+            };
+            let (ukur, lhp) = (pada("ukur"), pada("lhp"));
+            let sama = !bc[i].is_empty() && rows.iter().any(|r| r.1.eq_ignore_ascii_case(&bc[i]));
+            let id_dipakai = !idk[i].is_empty() && rows.iter().any(|r| r.0 == "ukur" && r.2.eq_ignore_ascii_case(&idk[i]));
+            let status = if sama || id_dipakai { "bentrok" } else if !lhp.is_empty() { "lhp" } else if !ukur.is_empty() { "pengukuran" } else { "belum" };
+            json!({ "status": status, "barcode_sama": sama, "id_batang_dipakai": id_dipakai, "pengukuran": ukur, "lhp": lhp })
+        })
+        .collect())
+}
+
+/// Pemeriksaan lengkap: aturan unggah Pengukuran (`proses(uji)`) DITAMBAH bentrok barcode batang /
+/// No. Batang dengan data yang sudah ada. Unggah lama menghitung barcode ganda sebagai "duplikat"
+/// lalu melewatinya diam-diam (id_barcode unik), jadi bentrok wajib menggagalkan pemeriksaan.
+async fn periksa_lengkap(s: &AppState, u: &AuthUser, baris: &[Value]) -> Result<(StatusCode, Value), ApiError> {
+    let (kode, mut hasil) = ke_pengukuran(s, u, baris, true).await?;
+    let cek = cek_pemakaian(s, baris).await?;
+    let bentrok: Vec<Value> = baris
+        .iter()
+        .zip(&cek)
+        .filter(|(_, c)| c["status"] == "bentrok")
+        .map(|(b, c)| {
+            let alasan = if c["barcode_sama"] == true { "barcode batang sudah ada di Pengukuran/LHP" } else { "No. Batang sudah ada di Pengukuran" };
+            json!({ "id_batang": b.get("id_batang"), "error": [format!("{} ({})", alasan, b.get("id_barcode").and_then(Value::as_str).unwrap_or(""))] })
+        })
+        .collect();
+    if !bentrok.is_empty() {
+        if let Some(m) = hasil.as_object_mut() {
+            m.insert("ok".into(), json!(false));
+            m.insert("error".into(), json!(format!("{} baris bentrok dengan data yang sudah ada", bentrok.len())));
+            let mut d = m.get("detail_error").and_then(Value::as_array).cloned().unwrap_or_default();
+            d.extend(bentrok);
+            m.insert("detail_error".into(), json!(d));
+        }
+    }
+    Ok((kode, hasil))
 }
 
 /// Jalankan `unggah_pengukuran::proses` atas baris pengajuan (`uji` = hanya memeriksa).
@@ -715,7 +821,7 @@ async fn ke_pengukuran(s: &AppState, u: &AuthUser, baris: &[Value], uji: bool) -
 async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     u.butuh_role("superadmin")?;
     let (kepala, baris) = muat(&s, id).await?;
-    let (kode, hasil) = ke_pengukuran(&s, &u, &baris, true).await?;
+    let (kode, hasil) = periksa_lengkap(&s, &u, &baris).await?;
     if kepala.get("status").and_then(Value::as_str) == Some("diajukan") {
         let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
         db::jalankan(
@@ -740,7 +846,7 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
         "diajukan" => return Err(salah("Periksa (review) pengajuan ini dulu sebelum menyetujui")),
         st => return Err(salah(&format!("Pengajuan sudah {st}"))),
     }
-    let (kode, uji) = ke_pengukuran(&s, &u, &baris, true).await?;
+    let (kode, uji) = periksa_lengkap(&s, &u, &baris).await?;
     if kode != StatusCode::OK || uji["ok"] != true {
         return Ok((
             StatusCode::UNPROCESSABLE_ENTITY,

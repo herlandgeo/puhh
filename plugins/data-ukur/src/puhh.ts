@@ -42,8 +42,11 @@ export interface Dok<T> { id: string; data: T; diubah: string }
 export interface Pohon {
   id_barcode: string; kode_blok: string | null; petak: string | null; no_pohon: string | null
   jenis: string | null; kelompok_jenis: string | null; diameter: number | null; volume: number | null
+  /** barcode batang (dengan akhiran potongan) yang sudah ada di Pengukuran / LHP saat Sinkron LHC */
+  pakai_ukur: string | null; pakai_lhp: string | null
+  status_pakai: 'belum' | 'pengukuran' | 'lhp'
 }
-export interface StatusHost { online: boolean; lhc: number; sinkron_terakhir: string | null; blok: string[] }
+export interface StatusHost { online: boolean; lhc: number; lhc_belum: number; sinkron_terakhir: string | null; blok: string[] }
 export interface Pengajuan {
   id: number; no_pengajuan: string; tujuan: string; status: 'diajukan' | 'ditinjau' | 'disetujui' | 'ditolak'
   jumlah: number; volume: string | number; diajukan_pada: string; catatan: string | null; hasil_pesan: string | null; ref: string[] | null
@@ -63,9 +66,10 @@ export const puhh = {
   },
   lhc: {
     blok: () => panggil<{ kode_blok: string; pohon: number; tahun: string | null }[]>('lhc.blok'),
-    sinkron: (blok: string[]) => panggil<{ lhc: number; jenis: number; tpn: number }>('lhc.sinkron', { blok }),
+    sinkron: (blok: string[]) => panggil<{ lhc: number; belum: number; jenis: number; tpn: number; kontraktor: number }>('lhc.sinkron', { blok }),
     /** kelas: '10' (10–19 cm) … '50' (50–59 cm), '60' (≥ 60 cm) */
-    cari: (q: { cari?: string; blok?: string; petak?: string; jenis?: string; kelas?: string; batas?: number }) => panggil<Pohon[]>('lhc.cari', q),
+    /** pakai: '' semua · 'belum' belum di Pengukuran/LHP · 'sudah' */
+    cari: (q: { cari?: string; blok?: string; petak?: string; jenis?: string; kelas?: string; pakai?: string; batas?: number }) => panggil<Pohon[]>('lhc.cari', q),
     ambil: (barcode: string) => panggil<Pohon | null>('lhc.ambil', { barcode }),
     /** isi daftar pilihan dari salinan LHC: blok [kode], petak [blok, petak], jenis [jenis, kelompok] */
     pilihan: () => panggil<{ blok: [string, null][]; petak: [string, string][]; jenis: [string, string | null][] }>('lhc.pilihan'),

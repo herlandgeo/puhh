@@ -144,6 +144,18 @@ function ReviewPengajuan() {
   )
 }
 
+/** Status pemakaian pohon dari basis data (backend `cek_pemakaian`). */
+function StatusPohon({ c }: { c?: Rec }) {
+  if (!c) return null
+  const rinci = [...(c.pengukuran || []).map((x: string) => `Pengukuran: ${x}`), ...(c.lhp || []).map((x: string) => `LHP: ${x}`)].join('\n')
+  const [kls, teks] = c.status === 'bentrok'
+    ? ['badge-red', c.barcode_sama ? 'Barcode sudah ada' : 'No. batang sudah ada']
+    : c.status === 'lhp' ? ['badge-amber', `Pohon sudah di LHP (${c.lhp.length})`]
+    : c.status === 'pengukuran' ? ['badge-amber', `Pohon sudah diukur (${c.pengukuran.length})`]
+    : ['badge-green', 'Belum digunakan']
+  return <span className={`badge ${kls} whitespace-nowrap`} title={rinci || 'Belum ada di Pengukuran maupun LHP'}>{teks}</span>
+}
+
 const JUDUL_KOLOM: Record<string, string> = {
   id_batang: 'ID Batang', tanggal_pengukuran: 'Tanggal', blok_rkt: 'Blok', petak: 'Petak', kode_tpn: 'TPn', jenis: 'Jenis',
   id_barcode: 'ID Barcode', no_pohon: 'Pohon', panjang: 'P (m)', diameter_pangkal: 'D pangkal', diameter_ujung: 'D ujung',
@@ -192,13 +204,27 @@ function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: () => vo
       {!d ? <div className="flex justify-center py-6"><Spinner /></div> : (
         <div className="space-y-3 text-xs">
           <BarProses status={status || ''} />
+          {(() => {
+            const cek: Rec[] = d.cek || []
+            const n = (s: string) => cek.filter(c => c.status === s).length
+            return (
+              <div className="flex gap-2 flex-wrap items-center">
+                <span>Kesesuaian dengan data saat ini:</span>
+                <span className="badge badge-green">{n('belum')} belum digunakan</span>
+                {n('pengukuran') > 0 && <span className="badge badge-amber">{n('pengukuran')} pohon sudah diukur (potongan lain?)</span>}
+                {n('lhp') > 0 && <span className="badge badge-amber">{n('lhp')} pohon sudah di LHP</span>}
+                {n('bentrok') > 0 && <span className="badge badge-red">{n('bentrok')} bentrok — tidak bisa masuk</span>}
+              </div>
+            )
+          })()}
           <div className="max-h-80 overflow-auto border rounded" style={{ borderColor: 'var(--c-border)' }}>
             <table className="tbl">
               <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
-                <tr><th>#</th>{kolom.map(k => <th key={k}>{JUDUL_KOLOM[k] || k}</th>)}</tr>
+                <tr><th>#</th><th>Status pohon (saat ini)</th>{kolom.map(k => <th key={k}>{JUDUL_KOLOM[k] || k}</th>)}</tr>
               </thead>
               <tbody>{(d.baris as Rec[]).map((b, i) => (
-                <tr key={i}><td>{i + 1}</td>{kolom.map(k => <td key={k} className={k === 'id_barcode' ? 'font-mono' : ''}>{String(b[k] ?? '')}</td>)}</tr>
+                <tr key={i}><td>{i + 1}</td><td><StatusPohon c={d.cek?.[i]} /></td>
+                  {kolom.map(k => <td key={k} className={k === 'id_barcode' ? 'font-mono' : ''}>{String(b[k] ?? '')}</td>)}</tr>
               ))}</tbody>
             </table>
           </div>

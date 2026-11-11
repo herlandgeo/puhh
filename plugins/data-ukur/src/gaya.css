@@ -17,6 +17,7 @@ body { margin: 0; font: 12px/1.45 system-ui, "Segoe UI", sans-serif; color: #1f2
 .btn:hover:not(:disabled) { background: var(--latar); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn.utama { background: var(--biru); border-color: var(--biru); color: #fff; }
+.btn.utama:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
 .btn.tipis { padding: 2px 7px; }
 .input { width: 100%; border: 1px solid var(--garis); border-radius: 5px; padding: 5px 7px; font: inherit; }
 .input:focus { outline: 2px solid #bfdbfe; border-color: var(--biru); }
@@ -74,3 +75,9 @@ legend { font-weight: 600; padding: 0 4px; }
 .unggah-kepala { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 label.btn { display: inline-flex; align-items: center; }
 @media (max-width: 700px) { .kisi5 { grid-template-columns: 1fr 1fr; } .pt-isi { grid-template-columns: 1fr 1fr; } .pt-isi div:first-child { grid-column: span 2; } }
+.l-belum { background: #dcfce7; color: #166534; } .l-pengukuran { background: #fef3c7; color: #92400e; }
+.l-lhp { background: #ffedd5; color: #9a3412; } .l-draflain { background: #e0e7ff; color: #3730a3; }
+.peringatan { border-radius: 5px; padding: 6px 9px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.pt-status { grid-column: span 3; }
+.kisi6 { display: grid; gap: 8px; grid-template-columns: 1.4fr 1fr 1.2fr 1fr 1fr 1.3fr; }
+@media (max-width: 900px) { .kisi6 { grid-template-columns: 1fr 1fr 1fr; } }

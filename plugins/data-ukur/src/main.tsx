@@ -17,6 +17,8 @@ interface Ukur {
   id_batang: string; tanggal: string; potongan?: string; id_barcode?: string
   kode_blok?: string | null; petak?: string | null; no_pohon?: string | null; jenis?: string | null; kelompok_jenis?: string | null
   diameter_lhc?: number | null
+  /** status pemakaian pohon saat dipilih (dari Sinkron LHC) */
+  status_pakai?: string | null; pakai_ukur?: string | null; pakai_lhp?: string | null
   jenis_lapangan?: string; kode_tpn?: string; kontraktor?: string; catatan?: string
   p_kotor?: string; dp_kotor?: string; du_kotor?: string; gr_kotor?: string
   p_bersih?: string; dp_bersih?: string; du_bersih?: string; gr_bersih?: string
@@ -54,6 +56,35 @@ function keBarisPengukuran(u: Ukur) {
   }
 }
 
+const daftarBc = (t?: string | null) => (t || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean)
+const dasarBc = (t?: string | null) => (t || '').trim().toUpperCase().replace(/\.\d+$/, '')
+
+/** Data pohon dari LHC ke baris ukur (termasuk status pemakaiannya). */
+const dariPohon = (p: Pohon): Partial<Ukur> => ({
+  id_barcode: p.id_barcode, kode_blok: p.kode_blok, petak: p.petak, no_pohon: p.no_pohon, jenis: p.jenis,
+  kelompok_jenis: p.kelompok_jenis, diameter_lhc: p.diameter, status_pakai: p.status_pakai, pakai_ukur: p.pakai_ukur, pakai_lhp: p.pakai_lhp,
+})
+const TANPA_POHON: Partial<Ukur> = { id_barcode: '', kode_blok: null, petak: null, no_pohon: null, jenis: null, kelompok_jenis: null,
+  diameter_lhc: null, status_pakai: null, pakai_ukur: null, pakai_lhp: null }
+
+/** Keterangan pemakaian pohon untuk baris ini: barcode batang persis sudah ada = bentrok (id_barcode unik). */
+function cekPakai(u: Ukur): { bentrok: string; info: string } {
+  const bc = barcodeBatang(u.id_barcode, u.potongan).toUpperCase()
+  if (!bc) return { bentrok: '', info: '' }
+  if (daftarBc(u.pakai_lhp).includes(bc)) return { bentrok: `Barcode ${bc} sudah ada di LHP`, info: '' }
+  if (daftarBc(u.pakai_ukur).includes(bc)) return { bentrok: `Barcode ${bc} sudah ada di Pengukuran`, info: '' }
+  const lain = [...daftarBc(u.pakai_ukur), ...daftarBc(u.pakai_lhp)]
+  return { bentrok: '', info: lain.length ? `Pohon ini sudah punya batang lain: ${lain.join(', ')} — pastikan potongannya berbeda` : '' }
+}
+
+const LABEL_PAKAI: Record<string, string> = { belum: 'Belum digunakan', pengukuran: 'Sudah diukur', lhp: 'Sudah di LHP' }
+function StatusPakai({ s, draf }: { s?: string | null; draf?: string[] }) {
+  return <>
+    {s && <span className={`lencana l-${s}`}>{LABEL_PAKAI[s] || s}</span>}
+    {!!draf?.length && <span className="lencana l-draflain" title={`Dipakai draf: ${draf.join(', ')}`}> draf {draf.join(', ')}</span>}
+  </>
+}
+
 /** Pemeriksaan satu baris ukur (formulir & unggah Excel memakai aturan yang sama). Kosong = sah. */
 function periksaUkur(u: Ukur, semua: Baris[], idSendiri?: string): string {
   if (!u.id_batang?.trim()) return 'No. batang wajib diisi'
@@ -65,15 +96,20 @@ function periksaUkur(u: Ukur, semua: Baris[], idSendiri?: string): string {
   if (u.potongan && !/^[1-9]$/.test(String(u.potongan).trim())) return 'Potongan harus 1–9 atau kosong'
   const id = u.id_batang.trim().toUpperCase()
   if (semua.some(x => x.id !== idSendiri && x.data.status !== 'masuk' && x.data.id_batang.toUpperCase() === id)) return `No. batang ${u.id_batang} sudah ada`
+  const bc = barcodeBatang(u.id_barcode, u.potongan).toUpperCase()
+  if (bc && semua.some(x => x.id !== idSendiri && x.data.status !== 'masuk' && barcodeBatang(x.data.id_barcode, x.data.potongan).toUpperCase() === bc))
+    return `Barcode batang ${bc} sudah dipakai baris lain di daftar Anda (isi Potongan bila ini potongan lain)`
   return ''
 }
 
 /** Lengkapi data pohon dari salinan LHC (barcode wajib terdaftar bila diisi). */
 async function lengkapiLhc(u: Ukur): Promise<Ukur | string> {
-  if (!u.id_barcode?.trim()) return { ...u, id_barcode: '', kode_blok: null, petak: null, no_pohon: null, jenis: null, kelompok_jenis: null, diameter_lhc: null }
+  if (!u.id_barcode?.trim()) return { ...u, ...TANPA_POHON }
   const p = await puhh.lhc.ambil(u.id_barcode.trim()).catch(() => null)
   if (!p) return `Barcode ${u.id_barcode} tidak ada di LHC tersimpan (sinkronkan bloknya dulu)`
-  return { ...u, id_barcode: p.id_barcode, kode_blok: p.kode_blok, petak: p.petak, no_pohon: p.no_pohon, jenis: p.jenis, kelompok_jenis: p.kelompok_jenis, diameter_lhc: p.diameter }
+  const hasil = { ...u, ...dariPohon(p) }
+  const { bentrok } = cekPakai(hasil)
+  return bentrok || hasil
 }
 
 // ── komponen kecil ───────────────────────────────────────────
@@ -225,7 +261,7 @@ function App() {
           <div className="judul">Data Ukur Kayu Bulat</div>
           <div className="redup">
             {st ? <>{st.online ? <span className="titik hijau" /> : <span className="titik kuning" />}{st.online ? 'Online' : 'Offline — data tetap tersimpan di perangkat'}
-              {' · '}LHC tersimpan {st.lhc.toLocaleString('id-ID')} pohon{st.sinkron_terakhir ? ` (sinkron ${st.sinkron_terakhir})` : ' (belum sinkron)'}</> : 'Memuat…'}
+              {' · '}LHC tersimpan {st.lhc.toLocaleString('id-ID')} pohon ({(st.lhc_belum ?? 0).toLocaleString('id-ID')} belum digunakan){st.sinkron_terakhir ? ` (sinkron ${st.sinkron_terakhir})` : ' (belum sinkron)'}</> : 'Memuat…'}
           </div>
         </div>
         <div className="aksi">
@@ -253,11 +289,11 @@ function App() {
               <thead><tr>
                 <th><input type="checkbox" checked={pilih.size > 0 && pilih.size === draf.length}
                   onChange={e => setPilih(e.target.checked ? new Set(draf.map(b => b.id)) : new Set())} /></th>
-                <th>Status</th><th>No. Batang</th><th>Tanggal</th><th>ID Barcode</th><th>Petak</th><th>Pohon</th><th>Jenis (LHC)</th>
+                <th>Status</th><th>No. Batang</th><th>Tanggal</th><th>ID Barcode</th><th>Status pohon</th><th>Petak</th><th>Pohon</th><th>Jenis (LHC)</th>
                 <th className="num">P (m)</th><th className="num">D rata</th><th className="num">% Gr</th><th className="num">Volume (m³)</th><th>Sortimen</th><th>Catatan review</th><th />
               </tr></thead>
               <tbody>
-                {tampil.length === 0 && <tr><td colSpan={15} className="kosong">
+                {tampil.length === 0 && <tr><td colSpan={16} className="kosong">
                   {st?.lhc ? 'Belum ada data. Klik Tambah ukur.' : 'Sinkronkan LHC dulu (butuh koneksi), lalu tambah data ukur.'}</td></tr>}
                 {tampil.map(b => {
                   const u = b.data
@@ -271,6 +307,7 @@ function App() {
                       <td><Lencana s={u.status} /></td>
                       <td>{u.id_batang}</td><td>{u.tanggal}</td>
                       <td className="mono">{u.id_barcode ? barcodeBatang(u.id_barcode, u.potongan) : <span className="lencana l-draf">belum cocok LHC</span>}</td>
+                      <td title={cekPakai(u).info}>{u.status === 'masuk' ? null : <StatusPakai s={u.status_pakai} />}</td>
                       <td>{u.petak}</td><td>{u.no_pohon}</td><td>{u.jenis}</td>
                       <td className="num">{fmt(ub(u).p)}</td>
                       <td className="num">{h.dr}</td><td className="num">{h.pct_gr}</td><td className="num">{fmt(h.vol)}</td>
@@ -348,6 +385,8 @@ function FormUkur({ awal, semua, master, tutup, tersimpan }: {
 
   const kotor = hitung({ p: angka(f.p_kotor) ?? 0, dp: angka(f.dp_kotor) ?? 0, du: angka(f.du_kotor) ?? 0, gr: angka(f.gr_kotor) ?? 0 })
   const bersih = hitung(ub(f))
+  const pakai = cekPakai(f)
+  const drafLain = semua.filter(b => b.id !== awal.id && b.data.status !== 'masuk' && f.id_barcode && dasarBc(b.data.id_barcode) === dasarBc(f.id_barcode)).map(b => b.data.id_batang)
 
   const simpan = async () => {
     setGalat('')
@@ -355,6 +394,8 @@ function FormUkur({ awal, semua, master, tutup, tersimpan }: {
     if (g) return setGalat(g)
     const lengkap = await lengkapiLhc({ ...f, id_batang: f.id_batang.trim(), status: 'draf' })
     if (typeof lengkap === 'string') return setGalat(lengkap)
+    const info = cekPakai(lengkap).info
+    if (info && !confirm(`${info}.\n\nTetap simpan?`)) return
     try { await puhh.simpan.tulis(KOL, lengkap, awal.id); tersimpan() } catch (e) { setGalat(pesan(e)) }
   }
 
@@ -388,18 +429,20 @@ function FormUkur({ awal, semua, master, tutup, tersimpan }: {
               <div><span>No. Pohon</span><b>{f.no_pohon || '-'}</b></div>
               <div><span>Jenis</span><b>{f.jenis || '-'}{f.kelompok_jenis ? ` (${f.kelompok_jenis})` : ''}</b></div>
               <div><span>Diameter LHC</span><b>{f.diameter_lhc != null ? `${f.diameter_lhc} cm` : '-'}</b></div>
+              <div className="pt-status"><span>Status pemakaian (saat Sinkron LHC)</span><b><StatusPakai s={f.status_pakai} draf={drafLain} /></b></div>
             </div>
             <div className="aksi">
               <button className="btn tipis" onClick={() => setCariPohon(true)}>Ganti pohon</button>
-              <button className="btn tipis" onClick={() => setF(x => ({ ...x, id_barcode: '', kode_blok: null, petak: null, no_pohon: null, jenis: null, kelompok_jenis: null, diameter_lhc: null }))}>Lepas</button>
+              <button className="btn tipis" onClick={() => setF(x => ({ ...x, ...TANPA_POHON }))}>Lepas</button>
             </div>
           </div>
         ) : (
-          <CariPohon master={master} pilih={p => {
-            setF(x => ({ ...x, id_barcode: p.id_barcode, kode_blok: p.kode_blok, petak: p.petak, no_pohon: p.no_pohon, jenis: p.jenis, kelompok_jenis: p.kelompok_jenis, diameter_lhc: p.diameter }))
+          <CariPohon master={master} semua={semua} idSendiri={awal.id} pilih={p => {
+            setF(x => ({ ...x, ...dariPohon(p) }))
             setCariPohon(false)
           }} batal={f.id_barcode ? () => setCariPohon(false) : undefined} />
         )}
+        {f.id_barcode && !cariPohon && (pakai.bentrok || pakai.info) && <div className={pakai.bentrok ? 'kabar galat' : 'peringatan'}>{pakai.bentrok || pakai.info}</div>}
       </fieldset>
 
       <div className="kisi2">
@@ -421,8 +464,20 @@ function FormUkur({ awal, semua, master, tutup, tersimpan }: {
 }
 
 /** Cari pohon di salinan LHC menurut blok, petak, jenis, kelas diameter (+ barcode/no. pohon). */
-function CariPohon({ master, pilih, batal }: { master: Master; pilih: (p: Pohon) => void; batal?: () => void }) {
-  const [q, setQ] = useState({ blok: master.blok.length === 1 ? master.blok[0] : '', petak: '', jenis: '', kelas: '', cari: '' })
+function CariPohon({ master, semua, idSendiri, pilih, batal }: {
+  master: Master; semua: Baris[]; idSendiri?: string; pilih: (p: Pohon) => void; batal?: () => void
+}) {
+  const [q, setQ] = useState({ blok: master.blok.length === 1 ? master.blok[0] : '', petak: '', jenis: '', kelas: '', pakai: 'belum', cari: '' })
+  // pohon yang sudah dipakai draf lain di perangkat ini
+  const draf = useMemo(() => {
+    const m = new Map<string, string[]>()
+    for (const b of semua) {
+      if (b.id === idSendiri || b.data.status === 'masuk' || !b.data.id_barcode) continue
+      const k = dasarBc(b.data.id_barcode)
+      m.set(k, [...(m.get(k) || []), b.data.id_batang])
+    }
+    return m
+  }, [semua, idSendiri])
   const [hasil, setHasil] = useState<Pohon[] | null>(null)
   const set = (k: keyof typeof q, v: string) => setQ(x => ({ ...x, [k]: v, ...(k === 'blok' ? { petak: '' } : {}) }))
   const petak = master.petak.filter(([b]) => !q.blok || b === q.blok).map(([, p]) => p)
@@ -430,31 +485,35 @@ function CariPohon({ master, pilih, batal }: { master: Master; pilih: (p: Pohon)
 
   useEffect(() => {
     if (!q.blok && !q.petak && !q.jenis && !q.cari.trim()) { setHasil(null); return }
-    const t = setTimeout(() => { puhh.lhc.cari({ ...q, batas: 200 }).then(setHasil).catch(() => setHasil([])) }, 250)
+    // pencarian barcode/no. pohon langsung mencari semua status
+    const t = setTimeout(() => { puhh.lhc.cari({ ...q, pakai: q.cari.trim() ? '' : q.pakai, batas: 200 }).then(setHasil).catch(() => setHasil([])) }, 250)
     return () => clearTimeout(t)
   }, [q])
 
   return (
     <div className="cari-pohon">
-      <div className="kisi5">
+      <div className="kisi6">
         <label className="isian"><span>Blok</span><Pilih nilai={q.blok} ubah={v => set('blok', v)} opsi={master.blok.map(b => [b, b])} kosong="Semua blok" /></label>
         <label className="isian"><span>Petak</span><Pilih nilai={q.petak} ubah={v => set('petak', v)} opsi={petakUnik.map(p => [p, p])} kosong="Semua petak" /></label>
         <label className="isian"><span>Jenis</span><Pilih nilai={q.jenis} ubah={v => set('jenis', v)} opsi={master.jenisLhc.map(([j]) => [j, j])} kosong="Semua jenis" /></label>
         <label className="isian"><span>Kelompok diameter</span><Pilih nilai={q.kelas} ubah={v => set('kelas', v)} opsi={KELAS as [string, string][]} kosong="Semua" /></label>
+        <label className="isian"><span>Status</span><Pilih nilai={q.pakai} ubah={v => set('pakai', v)} opsi={[['belum', 'Belum digunakan'], ['sudah', 'Sudah digunakan']]} kosong="Semua" /></label>
         <label className="isian"><span>Barcode / no. pohon</span><input className="input" value={q.cari} onChange={e => set('cari', e.target.value)} placeholder="ketik sebagian" /></label>
       </div>
       {master.blok.length === 0 && <div className="redup">Belum ada LHC di perangkat — klik Sinkron LHC dulu.</div>}
       {hasil && (
         <div className="pilihan tinggi">
           <table className="tabel">
-            <thead><tr><th>ID Barcode</th><th>Blok</th><th>Petak</th><th>Pohon</th><th>Jenis</th><th className="num">Diameter</th><th /></tr></thead>
+            <thead><tr><th>ID Barcode</th><th>Blok</th><th>Petak</th><th>Pohon</th><th>Jenis</th><th className="num">Diameter</th><th>Status</th><th /></tr></thead>
             <tbody>
-              {hasil.length === 0 && <tr><td colSpan={7} className="kosong">Tidak ada pohon yang cocok</td></tr>}
+              {hasil.length === 0 && <tr><td colSpan={8} className="kosong">Tidak ada pohon yang cocok</td></tr>}
               {hasil.map(p => (
                 <tr key={p.id_barcode} className="bisa-klik" onClick={() => pilih(p)}>
                   <td className="mono">{p.id_barcode}</td><td>{p.kode_blok}</td><td>{p.petak}</td><td>{p.no_pohon}</td>
                   <td>{p.jenis}{p.kelompok_jenis ? <span className="redup"> · {p.kelompok_jenis}</span> : null}</td>
                   <td className="num">{p.diameter ?? '-'} cm</td>
+                  <td title={[p.pakai_ukur && `Pengukuran: ${p.pakai_ukur}`, p.pakai_lhp && `LHP: ${p.pakai_lhp}`].filter(Boolean).join('\n')}>
+                    <StatusPakai s={p.status_pakai} draf={draf.get(dasarBc(p.id_barcode))} /></td>
                   <td><button className="btn tipis">Pilih</button></td>
                 </tr>
               ))}
@@ -463,6 +522,7 @@ function CariPohon({ master, pilih, batal }: { master: Master; pilih: (p: Pohon)
         </div>
       )}
       {hasil && hasil.length >= 200 && <div className="redup">Menampilkan 200 pohon pertama — persempit pencarian.</div>}
+      <div className="redup">Status pemakaian menurut Sinkron LHC terakhir; superadmin memeriksa ulang dengan data terbaru saat review.</div>
       {batal && <div><button className="btn tipis" onClick={batal}>Batal ganti</button></div>}
     </div>
   )
@@ -602,7 +662,8 @@ function UnggahExcel({ semua, master, tutup, tersimpan }: { semua: Baris[]; mast
                   <td>{b.nomor}</td><td>{b.data.id_batang}</td><td>{b.data.tanggal}</td>
                   <td className="mono">{b.data.id_barcode || '-'}</td><td>{b.data.jenis || '-'}</td>
                   <td className="num">{b.galat ? '' : fmt(hitung(ub(b.data)).vol)}</td>
-                  <td>{b.galat ? <span className="merah">{b.galat}</span> : <span className="lencana l-masuk">OK</span>}</td>
+                  <td>{b.galat ? <span className="merah">{b.galat}</span> : <><span className="lencana l-masuk">OK</span> <StatusPakai s={b.data.status_pakai} />
+                    {cekPakai(b.data).info && <div className="redup">{cekPakai(b.data).info}</div>}</>}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -625,12 +686,12 @@ function ModalSinkron({ awal, tutup, selesai }: { awal: string[]; tutup: () => v
   useEffect(() => { puhh.lhc.blok().then(setBlok).catch(e => setGalat(pesan(e))) }, [])
   const jalan = async () => {
     setSibuk(true)
-    try { const r = await puhh.lhc.sinkron([...pilih]); selesai(`LHC tersimpan di perangkat: ${r.lhc.toLocaleString('id-ID')} pohon`) }
+    try { const r = await puhh.lhc.sinkron([...pilih]); selesai(`LHC tersimpan di perangkat: ${r.lhc.toLocaleString('id-ID')} pohon — ${r.belum.toLocaleString('id-ID')} belum digunakan, ${(r.lhc - r.belum).toLocaleString('id-ID')} sudah di Pengukuran/LHP`) }
     catch (e) { setGalat(pesan(e)) } finally { setSibuk(false) }
   }
   return (
     <Modal judul="Sinkron LHC ke perangkat" tutup={tutup} lebar={560}>
-      <div className="redup">Pilih blok yang akan diukur. LHC blok terpilih + master TPn/jenis/kontraktor disimpan di perangkat supaya tetap jalan tanpa internet.</div>
+      <div className="redup">Pilih blok yang akan diukur. LHC blok terpilih (beserta status sudah/belum digunakan di Pengukuran & LHP) + master TPn/jenis/kontraktor disimpan di perangkat supaya tetap jalan tanpa internet. Sinkron ulang untuk memperbarui status.</div>
       {galat && <div className="kabar galat">{galat}</div>}
       {!blok ? !galat && <div className="redup">Memuat…</div> : (
         <div className="pilihan tinggi">
