@@ -60,3 +60,17 @@ legend { font-weight: 600; padding: 0 4px; }
 .opsi { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 10px; padding: 4px 8px; cursor: pointer; align-items: center; }
 .opsi:hover { background: #eff6ff; }
 @media (max-width: 700px) { .kisi2, .kisi4, .kisi3 { grid-template-columns: 1fr 1fr; } }
+.bisa-klik { cursor: pointer; }
+.bisa-klik:hover td { background: #eff6ff; }
+.kisi5 { display: grid; gap: 8px; grid-template-columns: 1.4fr 1fr 1.2fr 1fr 1.4fr; }
+.cari-pohon { display: flex; flex-direction: column; gap: 6px; }
+.pilihan .tabel th { top: 0; }
+.pohon-terpilih { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; background: #f0f7ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 8px 10px; }
+.pt-isi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; flex: 1; }
+.pt-isi div { display: flex; flex-direction: column; min-width: 0; }
+.pt-isi span { font-size: 10.5px; color: var(--redup); }
+.pt-isi b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-isi div:first-child { grid-column: span 3; }
+.unggah-kepala { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+label.btn { display: inline-flex; align-items: center; }
+@media (max-width: 700px) { .kisi5 { grid-template-columns: 1fr 1fr; } .pt-isi { grid-template-columns: 1fr 1fr; } .pt-isi div:first-child { grid-column: span 2; } }

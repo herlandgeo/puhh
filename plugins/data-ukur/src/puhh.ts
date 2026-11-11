@@ -64,12 +64,16 @@ export const puhh = {
   lhc: {
     blok: () => panggil<{ kode_blok: string; pohon: number; tahun: string | null }[]>('lhc.blok'),
     sinkron: (blok: string[]) => panggil<{ lhc: number; jenis: number; tpn: number }>('lhc.sinkron', { blok }),
-    cari: (q: { cari?: string; petak?: string; blok?: string; batas?: number }) => panggil<Pohon[]>('lhc.cari', q),
+    /** kelas: '10' (10–19 cm) … '50' (50–59 cm), '60' (≥ 60 cm) */
+    cari: (q: { cari?: string; blok?: string; petak?: string; jenis?: string; kelas?: string; batas?: number }) => panggil<Pohon[]>('lhc.cari', q),
     ambil: (barcode: string) => panggil<Pohon | null>('lhc.ambil', { barcode }),
+    /** isi daftar pilihan dari salinan LHC: blok [kode], petak [blok, petak], jenis [jenis, kelompok] */
+    pilihan: () => panggil<{ blok: [string, null][]; petak: [string, string][]; jenis: [string, string | null][] }>('lhc.pilihan'),
   },
   master: {
     jenis: () => panggil<[string, string][]>('master.jenis'),
     tpn: () => panggil<[string, string | null][]>('master.tpn'),
+    kontraktor: () => panggil<[string, null][]>('master.kontraktor'),
   },
   pengajuan: {
     kirim: (tujuan: string, baris: Record<string, unknown>[], ref: string[]) =>

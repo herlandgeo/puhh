@@ -123,6 +123,8 @@ pub struct Paket {
     pub versi: String,
     pub layanan: Vec<String>,
     pub html: String,
+    /// `ikon.svg` / `ikon.png` dalam paket sebagai data URI (≤ 200 KB)
+    pub ikon: Option<String>,
 }
 
 fn id_sah(s: &str) -> bool {
@@ -174,7 +176,18 @@ pub fn baca_paket(isi: &[u8]) -> Result<Paket, String> {
         return Err(format!("Layanan '{x}' tidak dikenal. Yang tersedia: {}", LAYANAN.map(|l| l.0).join(", ")));
     }
     let html = String::from_utf8(html).map_err(|_| "index.html harus UTF-8".to_string())?;
-    Ok(Paket { manifest, id, nama, versi, layanan, html })
+    let mut ikon = None;
+    for (berkas, mime) in [("ikon.svg", "image/svg+xml"), ("ikon.png", "image/png")] {
+        if let Some(b) = ambil(berkas)? {
+            if b.len() > 200 * 1024 {
+                return Err(format!("{berkas} maks. 200 KB"));
+            }
+            use base64::Engine;
+            ikon = Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&b)));
+            break;
+        }
+    }
+    Ok(Paket { manifest, id, nama, versi, layanan, html, ikon })
 }
 
 /// CSP disisipkan paling awal di `<head>`: tanpa jaringan sama sekali, skrip/gaya hanya dari dalam berkas.
@@ -259,7 +272,7 @@ async fn daftar(u: AuthUser, State(s): State<AppState>) -> Hasil {
             let layanan: Vec<String> =
                 m.get("layanan").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
             json!({
-                "id": id, "nama": nama, "versi": versi, "pembuat": m.get("pembuat"), "deskripsi": m.get("deskripsi"),
+                "id": id, "nama": nama, "versi": versi, "pembuat": m.get("pembuat"), "deskripsi": m.get("deskripsi"), "ikon": m.get("ikon"),
                 "layanan": ringkas_layanan(&layanan), "ukuran": ukuran, "dipasang_pada": dipasang, "diperbarui_pada": diperbarui,
                 "jumlah_user": if sa { Some(n) } else { None }, "boleh": boleh.contains(&id),
             })
@@ -280,7 +293,7 @@ async fn versi_terpasang(s: &AppState, id: &str) -> Result<Option<String>, ApiEr
 fn ringkas_paket(p: &Paket, ukuran: usize, lama: Option<String>) -> Value {
     json!({
         "id": p.id, "nama": p.nama, "versi": p.versi, "pembuat": p.manifest.get("pembuat"), "deskripsi": p.manifest.get("deskripsi"),
-        "layanan": ringkas_layanan(&p.layanan), "ukuran": ukuran, "versi_terpasang": lama,
+        "layanan": ringkas_layanan(&p.layanan), "ukuran": ukuran, "versi_terpasang": lama, "ikon": p.ikon,
     })
 }
 
@@ -307,6 +320,11 @@ async fn pasang_isi(s: &AppState, u: &AuthUser, isi: &[u8], izin_semua: bool) ->
     let p = baca_paket(isi).map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, &e))?;
     let lama = versi_terpasang(s, &p.id).await?;
     let ringkas = ringkas_paket(&p, isi.len(), lama.clone());
+    // ikon disimpan di manifest supaya daftar plugin tidak perlu membuka paketnya
+    let mut manifest_simpan = p.manifest.clone();
+    if let (Some(ik), Some(m)) = (&p.ikon, manifest_simpan.as_object_mut()) {
+        m.insert("ikon".into(), json!(ik));
+    }
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     db::jalankan(
         &mut c,
@@ -318,7 +336,7 @@ async fn pasang_isi(s: &AppState, u: &AuthUser, isi: &[u8], izin_semua: bool) ->
         .bind(&p.id)
         .bind(&p.nama)
         .bind(&p.versi)
-        .bind(&p.manifest)
+        .bind(&manifest_simpan)
         .bind(isi)
         .bind(isi.len() as i32)
         .bind(u.uid()),

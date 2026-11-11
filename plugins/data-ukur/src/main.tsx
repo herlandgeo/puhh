@@ -1,13 +1,14 @@
 /**
- * Plugin "Data Ukur Kayu Bulat" — dibangun jadi `dist/data-ukur-<versi>.puhhplugin` oleh `build.mjs`.
+ * Plugin "Data Ukur Kayu Bulat" — dibangun jadi `plugins/paket/data-ukur-<versi>.puhhplugin` oleh `build.mjs`.
  *
  * Data ukur disimpan di perangkat (layanan `penyimpanan`, koleksi `ukur`) sehingga bisa diisi offline.
- * Pohon dicocokkan dengan salinan LHC (layanan `lhc`). Baris draf diajukan ke Pengukuran
- * (`pengajuan:pengukuran`); statusnya diperbarui dari daftar pengajuan: ditolak → kembali draf +
- * catatan, disetujui → "Masuk Pengukuran".
+ * Pohon dicocokkan dengan salinan LHC (layanan `lhc`). Pilihan TPn / jenis / kontraktor dari master
+ * (disalin saat Sinkron LHC). Baris draf diajukan ke Pengukuran (`pengajuan:pengukuran`); statusnya
+ * diperbarui dari daftar pengajuan: ditolak → kembali draf + catatan, disetujui → "Masuk Pengukuran".
  */
 import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import * as XLSX from 'xlsx-js-style'
 import { puhh, GalatPuhh, unduhTeks, type Dok, type Pohon, type Pengajuan, type StatusHost } from './puhh'
 import { hitung, kelasDiameter, sortimen, angka, ukuranBersih } from './hitung'
 
@@ -15,17 +16,25 @@ type Status = 'draf' | 'diajukan' | 'masuk'
 interface Ukur {
   id_batang: string; tanggal: string; potongan?: string; id_barcode?: string
   kode_blok?: string | null; petak?: string | null; no_pohon?: string | null; jenis?: string | null; kelompok_jenis?: string | null
+  diameter_lhc?: number | null
   jenis_lapangan?: string; kode_tpn?: string; kontraktor?: string; catatan?: string
   p_kotor?: string; dp_kotor?: string; du_kotor?: string; gr_kotor?: string
   p_bersih?: string; dp_bersih?: string; du_bersih?: string; gr_bersih?: string
   status: Status; pengajuan_id?: number | null; no_pengajuan?: string | null; catatan_review?: string | null
 }
 type Baris = Dok<Ukur>
+interface Master {
+  tpn: [string, string | null][]; jenis: [string, string][]; kontraktor: string[]
+  blok: string[]; petak: [string, string][]; jenisLhc: [string, string | null][]
+}
+const MASTER_KOSONG: Master = { tpn: [], jenis: [], kontraktor: [], blok: [], petak: [], jenisLhc: [] }
 const KOL = 'ukur'
+const KELAS = [['10', '10–19 cm'], ['20', '20–29 cm'], ['30', '30–39 cm'], ['40', '40–49 cm'], ['50', '50–59 cm'], ['60', '≥ 60 cm']]
 
 const pesan = (e: unknown) => (e instanceof GalatPuhh ? e.message : String(e))
 const fmt = (n: number, d = 2) => n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d })
 const tglHariIni = () => new Date().toISOString().slice(0, 10)
+const ub = (u: Ukur) => ukuranBersih(u as unknown as Record<string, unknown>)
 
 function barcodeBatang(dasar: string | undefined, potongan: string | undefined) {
   const b = (dasar || '').replace(/\+/g, '').trim()
@@ -33,9 +42,9 @@ function barcodeBatang(dasar: string | undefined, potongan: string | undefined) 
   return b && Number.isInteger(n) && n >= 1 && n <= 9 ? `${b}.0${n}` : b
 }
 
-/** Baris ukur → kolom templat Pengukuran (yang diperiksa ulang server saat review). */
+/** Baris ukur → kolom templat Pengukuran (diperiksa ulang server saat review). */
 function keBarisPengukuran(u: Ukur) {
-  const b = ukuranBersih(u as unknown as Record<string, unknown>)
+  const b = ub(u)
   const h = hitung(b)
   return {
     id_batang: u.id_batang, tanggal_pengukuran: u.tanggal, blok_rkt: u.kode_blok || '', petak: u.petak || '',
@@ -43,6 +52,28 @@ function keBarisPengukuran(u: Ukur) {
     no_pohon: u.no_pohon || '', panjang: b.p, diameter_pangkal: b.dp, diameter_ujung: b.du, diameter_rata: h.dr,
     volume: h.vol, keterangan: h.ket, kontraktor: u.kontraktor || '', gr: b.gr || '', pct_gr: h.pct_gr, vol_gr: h.vol_gr,
   }
+}
+
+/** Pemeriksaan satu baris ukur (formulir & unggah Excel memakai aturan yang sama). Kosong = sah. */
+function periksaUkur(u: Ukur, semua: Baris[], idSendiri?: string): string {
+  if (!u.id_batang?.trim()) return 'No. batang wajib diisi'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(u.tanggal || '')) return 'Tanggal wajib diisi (dd/mm/yyyy)'
+  if (!(angka(u.p_kotor) || angka(u.p_bersih))) return 'Panjang wajib diisi'
+  if (!angka(u.dp_kotor) || !angka(u.du_kotor)) return 'Diameter pangkal & ujung (kotor) wajib diisi'
+  const b = ub(u)
+  if (b.dp < b.du) return `Diameter pangkal (${b.dp}) lebih kecil dari ujung (${b.du})`
+  if (u.potongan && !/^[1-9]$/.test(String(u.potongan).trim())) return 'Potongan harus 1–9 atau kosong'
+  const id = u.id_batang.trim().toUpperCase()
+  if (semua.some(x => x.id !== idSendiri && x.data.status !== 'masuk' && x.data.id_batang.toUpperCase() === id)) return `No. batang ${u.id_batang} sudah ada`
+  return ''
+}
+
+/** Lengkapi data pohon dari salinan LHC (barcode wajib terdaftar bila diisi). */
+async function lengkapiLhc(u: Ukur): Promise<Ukur | string> {
+  if (!u.id_barcode?.trim()) return { ...u, id_barcode: '', kode_blok: null, petak: null, no_pohon: null, jenis: null, kelompok_jenis: null, diameter_lhc: null }
+  const p = await puhh.lhc.ambil(u.id_barcode.trim()).catch(() => null)
+  if (!p) return `Barcode ${u.id_barcode} tidak ada di LHC tersimpan (sinkronkan bloknya dulu)`
+  return { ...u, id_barcode: p.id_barcode, kode_blok: p.kode_blok, petak: p.petak, no_pohon: p.no_pohon, jenis: p.jenis, kelompok_jenis: p.kelompok_jenis, diameter_lhc: p.diameter }
 }
 
 // ── komponen kecil ───────────────────────────────────────────
@@ -75,11 +106,24 @@ function BarProses({ status }: { status: string }) {
 const LABEL: Record<string, string> = { draf: 'Draf', diajukan: 'Diajukan', masuk: 'Masuk Pengukuran', ditinjau: 'Direview', disetujui: 'Disetujui', ditolak: 'Ditolak' }
 const Lencana = ({ s }: { s: string }) => <span className={`lencana l-${s}`}>{LABEL[s] || s}</span>
 
+/** Daftar pilihan; nilai lama yang tidak ada di master tetap ditampilkan. */
+function Pilih({ nilai, ubah, opsi, kosong = '— pilih —' }: { nilai?: string; ubah: (v: string) => void; opsi: [string, string][]; kosong?: string }) {
+  const ada = !nilai || opsi.some(([v]) => v === nilai)
+  return (
+    <select className="input" value={nilai || ''} onChange={e => ubah(e.target.value)}>
+      <option value="">{kosong}</option>
+      {!ada && <option value={nilai}>{nilai} (tidak di master)</option>}
+      {opsi.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  )
+}
+
 // ── aplikasi ─────────────────────────────────────────────────
 
 function App() {
   const [st, setSt] = useState<StatusHost | null>(null)
   const [baris, setBaris] = useState<Baris[]>([])
+  const [master, setMaster] = useState<Master>(MASTER_KOSONG)
   const [pengajuan, setPengajuan] = useState<Pengajuan[] | null>(null)
   const [tab, setTab] = useState<'ukur' | 'pengajuan'>('ukur')
   const [pilih, setPilih] = useState<Set<string>>(new Set())
@@ -89,6 +133,13 @@ function App() {
   const [cari, setCari] = useState('')
 
   const kabar = (teks: string, galat = false) => { setInfo({ teks, galat }); setTimeout(() => setInfo(null), 5000) }
+
+  const muatMaster = useCallback(async () => {
+    try {
+      const [tpn, jenis, kontraktor, p] = await Promise.all([puhh.master.tpn(), puhh.master.jenis(), puhh.master.kontraktor(), puhh.lhc.pilihan()])
+      setMaster({ tpn, jenis, kontraktor: kontraktor.map(k => k[0]), blok: p.blok.map(b => b[0]), petak: p.petak, jenisLhc: p.jenis })
+    } catch { /* master kosong sampai sinkron */ }
+  }, [])
 
   const muat = useCallback(async () => {
     try {
@@ -116,7 +167,7 @@ function App() {
     if (berubah) setBaris(await puhh.simpan.daftar<Ukur>(KOL))
   }
 
-  useEffect(() => { muat() }, [muat])
+  useEffect(() => { muat(); muatMaster() }, [muat, muatMaster])
 
   const tampil = useMemo(() => {
     const q = cari.trim().toLowerCase()
@@ -125,7 +176,7 @@ function App() {
       .sort((a, b) => (b.data.tanggal || '').localeCompare(a.data.tanggal || '') || b.diubah.localeCompare(a.diubah))
   }, [baris, cari])
   const draf = baris.filter(b => b.data.status === 'draf')
-  const totalVol = tampil.reduce((s, b) => s + hitung(ukuranBersih(b.data as unknown as Record<string, unknown>)).vol, 0)
+  const totalVol = tampil.reduce((s, b) => s + hitung(ub(b.data)).vol, 0)
 
   const ajukan = async () => {
     const ids = [...pilih].filter(id => draf.some(b => b.id === id))
@@ -156,12 +207,12 @@ function App() {
   }
 
   const ekspor = () => {
-    const kolom = ['id_batang', 'tanggal', 'potongan', 'id_barcode', 'kode_blok', 'petak', 'no_pohon', 'jenis', 'jenis_lapangan',
+    const kolom = ['id_batang', 'tanggal', 'potongan', 'id_barcode', 'kode_blok', 'petak', 'no_pohon', 'jenis', 'jenis_lapangan', 'kode_tpn', 'kontraktor',
       'p_kotor', 'dp_kotor', 'du_kotor', 'gr_kotor', 'p_bersih', 'dp_bersih', 'du_bersih', 'gr_bersih', 'status'] as const
     const sel = (v: unknown) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
     const isi = [[...kolom, 'd_rata', 'pct_gr', 'volume', 'sortimen'].join(';'),
       ...tampil.map(b => {
-        const h = hitung(ukuranBersih(b.data as unknown as Record<string, unknown>))
+        const h = hitung(ub(b.data))
         return [...kolom.map(k => sel(b.data[k])), h.dr, String(h.pct_gr).replace('.', ','), String(h.vol).replace('.', ','), sortimen(h.dr)].join(';')
       })].join('\r\n')
     unduhTeks(`Data Ukur ${tglHariIni()}.csv`, isi)
@@ -195,7 +246,7 @@ function App() {
         <>
           <div className="baris-alat">
             <input className="input" placeholder="Cari no. batang / barcode / petak / jenis" value={cari} onChange={e => setCari(e.target.value)} />
-            <span className="redup">{tampil.length} batang · {fmt(totalVol)} m³</span>
+            <span className="redup">{tampil.length} batang · {fmt(totalVol)} m³ · klik baris draf untuk mengubah</span>
           </div>
           <div className="tabel-wadah">
             <table className="tabel">
@@ -210,21 +261,22 @@ function App() {
                   {st?.lhc ? 'Belum ada data. Klik Tambah ukur.' : 'Sinkronkan LHC dulu (butuh koneksi), lalu tambah data ukur.'}</td></tr>}
                 {tampil.map(b => {
                   const u = b.data
-                  const h = hitung(ukuranBersih(u as unknown as Record<string, unknown>))
+                  const h = hitung(ub(u))
+                  const bisaUbah = u.status === 'draf'
                   return (
-                    <tr key={b.id} onDoubleClick={() => u.status === 'draf' && setForm({ id: b.id, data: u })}>
-                      <td>{u.status === 'draf' && <input type="checkbox" checked={pilih.has(b.id)}
+                    <tr key={b.id} className={bisaUbah ? 'bisa-klik' : ''} title={bisaUbah ? 'Klik untuk mengubah' : ''}
+                      onClick={() => bisaUbah && setForm({ id: b.id, data: u })}>
+                      <td onClick={e => e.stopPropagation()}>{bisaUbah && <input type="checkbox" checked={pilih.has(b.id)}
                         onChange={e => setPilih(p => { const n = new Set(p); if (e.target.checked) n.add(b.id); else n.delete(b.id); return n })} />}</td>
                       <td><Lencana s={u.status} /></td>
                       <td>{u.id_batang}</td><td>{u.tanggal}</td>
                       <td className="mono">{u.id_barcode ? barcodeBatang(u.id_barcode, u.potongan) : <span className="lencana l-draf">belum cocok LHC</span>}</td>
                       <td>{u.petak}</td><td>{u.no_pohon}</td><td>{u.jenis}</td>
-                      <td className="num">{fmt(h.dr ? ukuranBersih(u as unknown as Record<string, unknown>).p : 0)}</td>
+                      <td className="num">{fmt(ub(u).p)}</td>
                       <td className="num">{h.dr}</td><td className="num">{h.pct_gr}</td><td className="num">{fmt(h.vol)}</td>
                       <td>{sortimen(h.dr)}</td>
                       <td className="merah">{u.catatan_review}</td>
-                      <td className="nowrap">
-                        {u.status === 'draf' && <button className="btn tipis" onClick={() => setForm({ id: b.id, data: u })}>Ubah</button>}
+                      <td className="nowrap" onClick={e => e.stopPropagation()}>
                         {u.status !== 'diajukan' && <button className="btn tipis" onClick={() => hapus(b)}>Hapus</button>}
                       </td>
                     </tr>
@@ -257,100 +309,313 @@ function App() {
         </div>
       )}
 
-      {form && <FormUkur awal={form} semua={baris} tutup={() => setForm(null)} tersimpan={() => { setForm(null); muat() }} />}
-      {sinkron && <ModalSinkron awal={st?.blok || []} tutup={() => setSinkron(false)} selesai={t => { setSinkron(false); kabar(t); muat() }} />}
+      {form && <ModalUkur awal={form} semua={baris} master={master} tutup={() => setForm(null)}
+        tersimpan={t => { setForm(null); if (t) kabar(t); muat() }} />}
+      {sinkron && <ModalSinkron awal={st?.blok || []} tutup={() => setSinkron(false)}
+        selesai={t => { setSinkron(false); kabar(t); muat(); muatMaster() }} />}
     </div>
   )
 }
 
-// ── formulir ─────────────────────────────────────────────────
+// ── tambah / ubah ukur: satu pop-up, dua cara ───────────────
 
-function FormUkur({ awal, semua, tutup, tersimpan }: { awal: { id?: string; data: Ukur }; semua: Baris[]; tutup: () => void; tersimpan: () => void }) {
+function ModalUkur({ awal, semua, master, tutup, tersimpan }: {
+  awal: { id?: string; data: Ukur }; semua: Baris[]; master: Master; tutup: () => void; tersimpan: (t?: string) => void
+}) {
+  const [cara, setCara] = useState<'manual' | 'excel'>('manual')
+  return (
+    <Modal judul={awal.id ? `Ubah ukur ${awal.data.id_batang}` : 'Tambah data ukur'} tutup={tutup} lebar={920}>
+      {!awal.id && (
+        <div className="tab">
+          <button className={cara === 'manual' ? 'aktif' : ''} onClick={() => setCara('manual')}>✎ Isi manual</button>
+          <button className={cara === 'excel' ? 'aktif' : ''} onClick={() => setCara('excel')}>⇪ Unggah Excel</button>
+        </div>
+      )}
+      {cara === 'manual'
+        ? <FormUkur awal={awal} semua={semua} master={master} tutup={tutup} tersimpan={() => tersimpan()} />
+        : <UnggahExcel semua={semua} master={master} tutup={tutup} tersimpan={tersimpan} />}
+    </Modal>
+  )
+}
+
+function FormUkur({ awal, semua, master, tutup, tersimpan }: {
+  awal: { id?: string; data: Ukur }; semua: Baris[]; master: Master; tutup: () => void; tersimpan: () => void
+}) {
   const [f, setF] = useState<Ukur>({ ...awal.data })
-  const [q, setQ] = useState('')
-  const [petak, setPetak] = useState(awal.data.petak || '')
-  const [hasil, setHasil] = useState<Pohon[]>([])
   const [galat, setGalat] = useState('')
+  const [cariPohon, setCariPohon] = useState(!awal.data.id_barcode)
   const set = (k: keyof Ukur, v: string) => setF(x => ({ ...x, [k]: v }))
 
-  useEffect(() => {
-    if (!q.trim() && !petak.trim()) { setHasil([]); return }
-    const t = setTimeout(() => { puhh.lhc.cari({ cari: q, petak }).then(setHasil).catch(() => {}) }, 250)
-    return () => clearTimeout(t)
-  }, [q, petak])
-
   const kotor = hitung({ p: angka(f.p_kotor) ?? 0, dp: angka(f.dp_kotor) ?? 0, du: angka(f.du_kotor) ?? 0, gr: angka(f.gr_kotor) ?? 0 })
-  const bersih = hitung(ukuranBersih(f as unknown as Record<string, unknown>))
+  const bersih = hitung(ub(f))
 
   const simpan = async () => {
     setGalat('')
-    const id = f.id_batang.trim()
-    if (!id) return setGalat('No. batang wajib diisi')
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.tanggal)) return setGalat('Tanggal wajib diisi')
-    if (!(angka(f.p_kotor) || angka(f.p_bersih))) return setGalat('Panjang wajib diisi')
-    if (!angka(f.dp_kotor) || !angka(f.du_kotor)) return setGalat('Diameter pangkal & ujung (kotor) wajib diisi')
-    if ((angka(f.dp_bersih) ?? angka(f.dp_kotor)!) < (angka(f.du_bersih) ?? angka(f.du_kotor)!)) return setGalat('Diameter pangkal lebih kecil dari diameter ujung')
-    if (f.potongan && !/^[1-9]$/.test(f.potongan.trim())) return setGalat('Potongan harus 1–9 atau kosong')
-    if (semua.some(b => b.id !== awal.id && b.data.status !== 'masuk' && b.data.id_batang.toUpperCase() === id.toUpperCase()))
-      return setGalat(`No. batang ${id} sudah ada`)
-    let data: Ukur = { ...f, id_batang: id, status: 'draf' }
-    if (f.id_barcode?.trim()) {
-      const p = await puhh.lhc.ambil(f.id_barcode.trim()).catch(() => null)
-      if (!p) return setGalat(`Barcode ${f.id_barcode} tidak ada di LHC tersimpan. Sinkronkan LHC bloknya atau kosongkan barcode.`)
-      data = { ...data, id_barcode: p.id_barcode, kode_blok: p.kode_blok, petak: p.petak, no_pohon: p.no_pohon, jenis: p.jenis, kelompok_jenis: p.kelompok_jenis }
-    }
-    try { await puhh.simpan.tulis(KOL, data, awal.id); tersimpan() } catch (e) { setGalat(pesan(e)) }
+    const g = periksaUkur({ ...f, id_batang: f.id_batang.trim() }, semua, awal.id)
+    if (g) return setGalat(g)
+    const lengkap = await lengkapiLhc({ ...f, id_batang: f.id_batang.trim(), status: 'draf' })
+    if (typeof lengkap === 'string') return setGalat(lengkap)
+    try { await puhh.simpan.tulis(KOL, lengkap, awal.id); tersimpan() } catch (e) { setGalat(pesan(e)) }
   }
 
   const inp = (k: keyof Ukur, label: string, ph = '') => (
     <label className="isian"><span>{label}</span><input className="input num" inputMode="decimal" value={(f[k] as string) ?? ''} placeholder={ph} onChange={e => set(k, e.target.value)} /></label>
   )
   return (
-    <Modal judul={awal.id ? `Ubah ukur ${awal.data.id_batang}` : 'Tambah data ukur'} tutup={tutup} lebar={860}>
+    <>
       <div className="kisi4">
         <label className="isian"><span>No. Batang *</span><input className="input" value={f.id_batang} placeholder="mis. C1303" onChange={e => set('id_batang', e.target.value)} /></label>
         <label className="isian"><span>Tanggal *</span><input type="date" className="input" value={f.tanggal} onChange={e => set('tanggal', e.target.value)} /></label>
         <label className="isian"><span>Potongan</span><input className="input" value={f.potongan ?? ''} placeholder="kosong / 1–4" onChange={e => set('potongan', e.target.value)} /></label>
-        <label className="isian"><span>TPn</span><input className="input" value={f.kode_tpn ?? ''} onChange={e => set('kode_tpn', e.target.value)} /></label>
-        <label className="isian"><span>Jenis lapangan</span><input className="input" value={f.jenis_lapangan ?? ''} onChange={e => set('jenis_lapangan', e.target.value)} /></label>
-        <label className="isian"><span>Kontraktor</span><input className="input" value={f.kontraktor ?? ''} onChange={e => set('kontraktor', e.target.value)} /></label>
+        <label className="isian"><span>TPn</span>
+          <Pilih nilai={f.kode_tpn} ubah={v => set('kode_tpn', v)} opsi={master.tpn.map(([k, n]) => [k, n && n !== k ? `${k} — ${n}` : k])} /></label>
+        <label className="isian"><span>Jenis lapangan</span>
+          <Pilih nilai={f.jenis_lapangan} ubah={v => set('jenis_lapangan', v)} opsi={master.jenis.map(([n, k]) => [n, `${n}${k ? ` (${k})` : ''}`])} /></label>
+        <label className="isian"><span>Kontraktor</span>
+          <Pilih nilai={f.kontraktor} ubah={v => set('kontraktor', v)} opsi={master.kontraktor.map(k => [k, k])} /></label>
         <label className="isian lebar2"><span>Catatan</span><input className="input" value={f.catatan ?? ''} onChange={e => set('catatan', e.target.value)} /></label>
       </div>
+      {(master.tpn.length === 0 || master.kontraktor.length === 0) && <div className="redup">Daftar TPn/jenis/kontraktor diambil dari master saat Sinkron LHC.</div>}
+
       <fieldset>
         <legend>Pohon LHC</legend>
-        <div className="kisi3">
-          <label className="isian"><span>Cari barcode / no. pohon</span><input className="input" value={q} onChange={e => setQ(e.target.value)} /></label>
-          <label className="isian"><span>Petak</span><input className="input" value={petak} onChange={e => setPetak(e.target.value)} /></label>
-          <label className="isian"><span>Barcode terpilih</span><input className="input mono" value={f.id_barcode ?? ''} onChange={e => set('id_barcode', e.target.value)} /></label>
-        </div>
-        {f.id_barcode && f.jenis && <div className="redup">{f.kode_blok} · petak {f.petak} · pohon {f.no_pohon} · {f.jenis}</div>}
-        {hasil.length > 0 && (
-          <div className="pilihan">
-            {hasil.map(p => (
-              <div key={p.id_barcode} className="opsi" onClick={() => { setF(x => ({ ...x, id_barcode: p.id_barcode, kode_blok: p.kode_blok, petak: p.petak, no_pohon: p.no_pohon, jenis: p.jenis, kelompok_jenis: p.kelompok_jenis })); setHasil([]); setQ('') }}>
-                <span className="mono">{p.id_barcode}</span><span>{p.petak}</span><span>pohon {p.no_pohon}</span><span>{p.jenis}</span><span>{p.diameter ?? '-'} cm</span>
-              </div>
-            ))}
+        {f.id_barcode && !cariPohon ? (
+          <div className="pohon-terpilih">
+            <div className="pt-isi">
+              <div><span>ID Barcode</span><b className="mono">{f.id_barcode}{f.potongan ? ` · potongan ${f.potongan}` : ''}</b></div>
+              <div><span>Blok</span><b>{f.kode_blok || '-'}</b></div>
+              <div><span>Petak</span><b>{f.petak || '-'}</b></div>
+              <div><span>No. Pohon</span><b>{f.no_pohon || '-'}</b></div>
+              <div><span>Jenis</span><b>{f.jenis || '-'}{f.kelompok_jenis ? ` (${f.kelompok_jenis})` : ''}</b></div>
+              <div><span>Diameter LHC</span><b>{f.diameter_lhc != null ? `${f.diameter_lhc} cm` : '-'}</b></div>
+            </div>
+            <div className="aksi">
+              <button className="btn tipis" onClick={() => setCariPohon(true)}>Ganti pohon</button>
+              <button className="btn tipis" onClick={() => setF(x => ({ ...x, id_barcode: '', kode_blok: null, petak: null, no_pohon: null, jenis: null, kelompok_jenis: null, diameter_lhc: null }))}>Lepas</button>
+            </div>
           </div>
+        ) : (
+          <CariPohon master={master} pilih={p => {
+            setF(x => ({ ...x, id_barcode: p.id_barcode, kode_blok: p.kode_blok, petak: p.petak, no_pohon: p.no_pohon, jenis: p.jenis, kelompok_jenis: p.kelompok_jenis, diameter_lhc: p.diameter }))
+            setCariPohon(false)
+          }} batal={f.id_barcode ? () => setCariPohon(false) : undefined} />
         )}
       </fieldset>
+
       <div className="kisi2">
         <fieldset>
           <legend>Ukuran kotor</legend>
-          <div className="kisi4">{inp('p_kotor', 'Panjang (m)')}{inp('dp_kotor', 'D pangkal')}{inp('du_kotor', 'D ujung')}{inp('gr_kotor', 'Gerowong')}</div>
+          <div className="kisi4">{inp('p_kotor', 'Panjang (m)')}{inp('dp_kotor', 'D pangkal (cm)')}{inp('du_kotor', 'D ujung (cm)')}{inp('gr_kotor', 'Gerowong (cm)')}</div>
           <div className="redup">D rata {kotor.dr} cm · {kotor.ket} · Volume <b>{fmt(kotor.vol)}</b> m³</div>
         </fieldset>
         <fieldset>
           <legend>Ukuran bersih (kosong = ikut kotor)</legend>
-          <div className="kisi4">{inp('p_bersih', 'Panjang (m)', f.p_kotor)}{inp('dp_bersih', 'D pangkal', f.dp_kotor)}{inp('du_bersih', 'D ujung', f.du_kotor)}{inp('gr_bersih', 'Gerowong', f.gr_kotor)}</div>
+          <div className="kisi4">{inp('p_bersih', 'Panjang (m)', f.p_kotor)}{inp('dp_bersih', 'D pangkal (cm)', f.dp_kotor)}{inp('du_bersih', 'D ujung (cm)', f.du_kotor)}{inp('gr_bersih', 'Gerowong (cm)', f.gr_kotor)}</div>
           <div className="redup">D rata {bersih.dr} cm · {kelasDiameter(bersih.dr)} · {sortimen(bersih.dr)} · {bersih.ket} · Volume <b>{fmt(bersih.vol)}</b> m³</div>
         </fieldset>
       </div>
       {galat && <div className="kabar galat">{galat}</div>}
       <div className="kaki"><button className="btn" onClick={tutup}>Batal</button><button className="btn utama" onClick={simpan}>Simpan</button></div>
-    </Modal>
+    </>
   )
 }
+
+/** Cari pohon di salinan LHC menurut blok, petak, jenis, kelas diameter (+ barcode/no. pohon). */
+function CariPohon({ master, pilih, batal }: { master: Master; pilih: (p: Pohon) => void; batal?: () => void }) {
+  const [q, setQ] = useState({ blok: master.blok.length === 1 ? master.blok[0] : '', petak: '', jenis: '', kelas: '', cari: '' })
+  const [hasil, setHasil] = useState<Pohon[] | null>(null)
+  const set = (k: keyof typeof q, v: string) => setQ(x => ({ ...x, [k]: v, ...(k === 'blok' ? { petak: '' } : {}) }))
+  const petak = master.petak.filter(([b]) => !q.blok || b === q.blok).map(([, p]) => p)
+  const petakUnik = [...new Set(petak)]
+
+  useEffect(() => {
+    if (!q.blok && !q.petak && !q.jenis && !q.cari.trim()) { setHasil(null); return }
+    const t = setTimeout(() => { puhh.lhc.cari({ ...q, batas: 200 }).then(setHasil).catch(() => setHasil([])) }, 250)
+    return () => clearTimeout(t)
+  }, [q])
+
+  return (
+    <div className="cari-pohon">
+      <div className="kisi5">
+        <label className="isian"><span>Blok</span><Pilih nilai={q.blok} ubah={v => set('blok', v)} opsi={master.blok.map(b => [b, b])} kosong="Semua blok" /></label>
+        <label className="isian"><span>Petak</span><Pilih nilai={q.petak} ubah={v => set('petak', v)} opsi={petakUnik.map(p => [p, p])} kosong="Semua petak" /></label>
+        <label className="isian"><span>Jenis</span><Pilih nilai={q.jenis} ubah={v => set('jenis', v)} opsi={master.jenisLhc.map(([j]) => [j, j])} kosong="Semua jenis" /></label>
+        <label className="isian"><span>Kelompok diameter</span><Pilih nilai={q.kelas} ubah={v => set('kelas', v)} opsi={KELAS as [string, string][]} kosong="Semua" /></label>
+        <label className="isian"><span>Barcode / no. pohon</span><input className="input" value={q.cari} onChange={e => set('cari', e.target.value)} placeholder="ketik sebagian" /></label>
+      </div>
+      {master.blok.length === 0 && <div className="redup">Belum ada LHC di perangkat — klik Sinkron LHC dulu.</div>}
+      {hasil && (
+        <div className="pilihan tinggi">
+          <table className="tabel">
+            <thead><tr><th>ID Barcode</th><th>Blok</th><th>Petak</th><th>Pohon</th><th>Jenis</th><th className="num">Diameter</th><th /></tr></thead>
+            <tbody>
+              {hasil.length === 0 && <tr><td colSpan={7} className="kosong">Tidak ada pohon yang cocok</td></tr>}
+              {hasil.map(p => (
+                <tr key={p.id_barcode} className="bisa-klik" onClick={() => pilih(p)}>
+                  <td className="mono">{p.id_barcode}</td><td>{p.kode_blok}</td><td>{p.petak}</td><td>{p.no_pohon}</td>
+                  <td>{p.jenis}{p.kelompok_jenis ? <span className="redup"> · {p.kelompok_jenis}</span> : null}</td>
+                  <td className="num">{p.diameter ?? '-'} cm</td>
+                  <td><button className="btn tipis">Pilih</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {hasil && hasil.length >= 200 && <div className="redup">Menampilkan 200 pohon pertama — persempit pencarian.</div>}
+      {batal && <div><button className="btn tipis" onClick={batal}>Batal ganti</button></div>}
+    </div>
+  )
+}
+
+// ── unggah Excel ─────────────────────────────────────────────
+
+const KOLOM_XLS: [keyof Ukur, string][] = [
+  ['id_batang', 'No. Batang'], ['tanggal', 'Tanggal (dd/mm/yyyy)'], ['potongan', 'Potongan'], ['id_barcode', 'ID Barcode'],
+  ['kode_tpn', 'TPn'], ['jenis_lapangan', 'Jenis Lapangan'], ['kontraktor', 'Kontraktor'],
+  ['p_kotor', 'P Kotor (m)'], ['dp_kotor', 'Dp Kotor (cm)'], ['du_kotor', 'Du Kotor (cm)'], ['gr_kotor', 'Gr Kotor (cm)'],
+  ['p_bersih', 'P Bersih (m)'], ['dp_bersih', 'Dp Bersih (cm)'], ['du_bersih', 'Du Bersih (cm)'], ['gr_bersih', 'Gr Bersih (cm)'],
+  ['catatan', 'Catatan'],
+]
+const normJudul = (t: string) => t.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]/g, '')
+
+function unduhTemplat(master: Master) {
+  const kepala = KOLOM_XLS.map(([, l]) => l)
+  const contoh = ['C1303', '11/11/2026', '', '1907A01ITCI0000000001225001', master.tpn[0]?.[0] || '', master.jenis[0]?.[0] || '',
+    master.kontraktor[0] || '', 8.2, 70, 57, '', 8, 69, 56, '', '']
+  const ws = XLSX.utils.aoa_to_sheet([kepala, contoh])
+  ws['!cols'] = kepala.map((k, i) => ({ wch: i === 3 ? 30 : Math.max(12, k.length + 2) }))
+  const gaya = { font: { bold: true }, fill: { fgColor: { rgb: '8FAADC' } }, alignment: { horizontal: 'center', wrapText: true } }
+  kepala.forEach((_, i) => { const a = XLSX.utils.encode_cell({ r: 0, c: i }); if (ws[a]) ws[a].s = gaya })
+  const petunjuk = XLSX.utils.aoa_to_sheet([
+    ['Petunjuk pengisian'],
+    ['• Satu baris = satu batang. Baris 2 di lembar Data Ukur hanya contoh — hapus atau timpa.'],
+    ['• Wajib: No. Batang, Tanggal, Panjang (kotor atau bersih), Dp & Du kotor.'],
+    ['• ID Barcode = barcode pohon di LHC (tanpa .01); isi Potongan 1–4 untuk potongan. Sinkronkan LHC bloknya dulu.'],
+    ['• Ukuran bersih yang kosong mengikuti ukuran kotor.'],
+    ['• TPn, Jenis Lapangan, Kontraktor sebaiknya sama dengan daftar di lembar Master.'],
+  ])
+  petunjuk['!cols'] = [{ wch: 110 }]
+  const panjang = Math.max(master.tpn.length, master.jenis.length, master.kontraktor.length)
+  const mst = XLSX.utils.aoa_to_sheet([['TPn', 'Jenis Lapangan', 'Kontraktor'],
+    ...Array.from({ length: panjang }, (_, i) => [master.tpn[i]?.[0] || '', master.jenis[i]?.[0] || '', master.kontraktor[i] || ''])])
+  mst['!cols'] = [{ wch: 14 }, { wch: 26 }, { wch: 34 }]
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Data Ukur')
+  XLSX.utils.book_append_sheet(wb, petunjuk, 'Petunjuk')
+  XLSX.utils.book_append_sheet(wb, mst, 'Master')
+  const isi = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+  const url = URL.createObjectURL(new Blob([isi], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+  const a = document.createElement('a'); a.href = url; a.download = 'Template Data Ukur.xlsx'; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function tglDariSel(v: unknown): string {
+  if (v instanceof Date && !isNaN(v.getTime())) {
+    const d = new Date(v.getTime() - v.getTimezoneOffset() * 60000)
+    return d.toISOString().slice(0, 10)
+  }
+  const t = String(v ?? '').trim()
+  let m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/)
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+  m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+  return t
+}
+
+interface BarisXls { nomor: number; data: Ukur; galat: string }
+
+function UnggahExcel({ semua, master, tutup, tersimpan }: { semua: Baris[]; master: Master; tutup: () => void; tersimpan: (t?: string) => void }) {
+  const [baris, setBaris] = useState<BarisXls[] | null>(null)
+  const [nama, setNama] = useState('')
+  const [sibuk, setSibuk] = useState(false)
+  const [galat, setGalat] = useState('')
+
+  const baca = async (berkas: File) => {
+    setGalat(''); setBaris(null); setNama(berkas.name); setSibuk(true)
+    try {
+      const wb = XLSX.read(await berkas.arrayBuffer(), { type: 'array', cellDates: true })
+      const ws = wb.Sheets['Data Ukur'] || wb.Sheets[wb.SheetNames[0]]
+      const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: '' })
+      const iKepala = aoa.findIndex(r => r.some(c => normJudul(String(c)) === 'nobatang'))
+      if (iKepala < 0) throw new Error('Kolom "No. Batang" tidak ditemukan — pakai templat dari tombol Unduh templat')
+      const peta = new Map<number, keyof Ukur>()
+      aoa[iKepala].forEach((c, i) => {
+        const k = KOLOM_XLS.find(([, l]) => normJudul(l) === normJudul(String(c)))
+        if (k) peta.set(i, k[0])
+      })
+      const hasil: BarisXls[] = []
+      const sudah: Baris[] = [...semua]
+      for (let r = iKepala + 1; r < aoa.length; r++) {
+        const sel = aoa[r]
+        if (!sel.some(c => String(c ?? '').trim() !== '')) continue
+        const u: Ukur = { id_batang: '', tanggal: '', status: 'draf' }
+        peta.forEach((k, i) => {
+          const v = sel[i]
+          ;(u as unknown as Record<string, string>)[k] = k === 'tanggal' ? tglDariSel(v) : String(v ?? '').trim()
+        })
+        u.id_batang = u.id_batang.trim()
+        let g = periksaUkur(u, sudah)
+        let data = u
+        if (!g) {
+          const l = await lengkapiLhc(u)
+          if (typeof l === 'string') g = l
+          else data = l
+        }
+        if (!g) sudah.push({ id: `xls-${r}`, data, diubah: '' })
+        hasil.push({ nomor: r + 1, data, galat: g })
+      }
+      if (!hasil.length) throw new Error('Tidak ada baris data di berkas')
+      setBaris(hasil)
+    } catch (e) { setGalat(e instanceof Error ? e.message : pesan(e)) }
+    finally { setSibuk(false) }
+  }
+
+  const sah = (baris || []).filter(b => !b.galat)
+  const simpan = async () => {
+    setSibuk(true)
+    try {
+      for (const b of sah) await puhh.simpan.tulis(KOL, b.data)
+      tersimpan(`${sah.length} baris dari ${nama} tersimpan sebagai draf`)
+    } catch (e) { setGalat(pesan(e)) } finally { setSibuk(false) }
+  }
+
+  return (
+    <>
+      <div className="unggah-kepala">
+        <button className="btn" onClick={() => unduhTemplat(master)}>⤓ Unduh templat Excel</button>
+        <label className="btn utama">⇪ Pilih berkas Excel
+          <input type="file" accept=".xlsx,.xls" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) baca(f) }} />
+        </label>
+        <span className="redup">{nama || 'Isi templat lalu pilih berkasnya. Baris yang valid disimpan sebagai draf.'}</span>
+      </div>
+      {sibuk && !baris && <div className="redup">Membaca berkas…</div>}
+      {galat && <div className="kabar galat">{galat}</div>}
+      {baris && (
+        <>
+          <div className="redup"><b>{sah.length}</b> baris siap disimpan · <b className="merah">{baris.length - sah.length}</b> baris bermasalah (dilewati)</div>
+          <div className="pilihan tinggi">
+            <table className="tabel">
+              <thead><tr><th>Baris</th><th>No. Batang</th><th>Tanggal</th><th>ID Barcode</th><th>Jenis (LHC)</th><th className="num">Volume (m³)</th><th>Keterangan</th></tr></thead>
+              <tbody>{baris.map(b => (
+                <tr key={b.nomor}>
+                  <td>{b.nomor}</td><td>{b.data.id_batang}</td><td>{b.data.tanggal}</td>
+                  <td className="mono">{b.data.id_barcode || '-'}</td><td>{b.data.jenis || '-'}</td>
+                  <td className="num">{b.galat ? '' : fmt(hitung(ub(b.data)).vol)}</td>
+                  <td>{b.galat ? <span className="merah">{b.galat}</span> : <span className="lencana l-masuk">OK</span>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <div className="kaki"><button className="btn" onClick={tutup}>Batal</button>
+        <button className="btn utama" onClick={simpan} disabled={sibuk || !sah.length}>Simpan {sah.length || ''} baris sebagai draf</button></div>
+    </>
+  )
+}
+
+// ── sinkron ──────────────────────────────────────────────────
 
 function ModalSinkron({ awal, tutup, selesai }: { awal: string[]; tutup: () => void; selesai: (t: string) => void }) {
   const [blok, setBlok] = useState<{ kode_blok: string; pohon: number; tahun: string | null }[] | null>(null)
@@ -365,7 +630,7 @@ function ModalSinkron({ awal, tutup, selesai }: { awal: string[]; tutup: () => v
   }
   return (
     <Modal judul="Sinkron LHC ke perangkat" tutup={tutup} lebar={560}>
-      <div className="redup">Pilih blok yang akan diukur. LHC blok terpilih disimpan di perangkat supaya pencocokan tetap jalan tanpa internet.</div>
+      <div className="redup">Pilih blok yang akan diukur. LHC blok terpilih + master TPn/jenis/kontraktor disimpan di perangkat supaya tetap jalan tanpa internet.</div>
       {galat && <div className="kabar galat">{galat}</div>}
       {!blok ? !galat && <div className="redup">Memuat…</div> : (
         <div className="pilihan tinggi">

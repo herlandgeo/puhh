@@ -53,5 +53,8 @@ writeFileSync(join(DIR, 'dist/index.html'), html)
 // Pengaturan → Plugin Aplikasi → Tambah dari berkas)
 mkdirSync(join(DIR, '../paket'), { recursive: true })
 const keluar = join(DIR, `../paket/${manifest.id}-${manifest.versi}.puhhplugin`)
-writeFileSync(keluar, zip([['manifest.json', JSON.stringify(manifest, null, 2)], ['index.html', html]]))
+const berkas = [['manifest.json', JSON.stringify(manifest, null, 2)], ['index.html', html]]
+// ikon kartu plugin (opsional): ikon.svg di folder plugin
+try { berkas.push(['ikon.svg', readFileSync(join(DIR, 'ikon.svg'), 'utf8')]) } catch { /* tanpa ikon */ }
+writeFileSync(keluar, zip(berkas))
 console.log(`Paket: ${keluar} (${(readFileSync(keluar).length / 1024).toFixed(0)} KB)`)

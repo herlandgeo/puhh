@@ -57,7 +57,7 @@ const BadgeStatus = ({ s }: { s: string }) => {
 
 // ── halaman ──────────────────────────────────────────────────
 
-interface PluginRingkas { id: string; nama: string; versi: string; deskripsi?: string; pembuat?: string; boleh: boolean }
+interface PluginRingkas { id: string; nama: string; versi: string; deskripsi?: string; pembuat?: string; ikon?: string | null; boleh: boolean }
 
 export default function PluginLauncher() {
   const { hasRole } = useAuth()
@@ -74,12 +74,17 @@ export default function PluginLauncher() {
         {!daftar ? <Spinner /> : milik.length === 0
           ? <div className="card p-3 text-xs" style={{ color: 'var(--c-text2)' }}>Belum ada plugin yang diizinkan untuk Anda.</div>
           : (
-            <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+            <div className="flex flex-wrap gap-3">
               {milik.map(p => (
-                <Link key={p.id} to={`/plugin/${p.id}`} className="card p-3 hover:shadow-md block">
-                  <div className="font-semibold text-sm">{p.nama}</div>
-                  <div className="text-[11px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
-                  {p.deskripsi && <div className="text-xs mt-1">{p.deskripsi}</div>}
+                <Link key={p.id} to={`/plugin/${p.id}`} title={p.deskripsi || p.nama}
+                  className="card p-3 hover:shadow-md flex flex-col items-center text-center gap-1.5" style={{ width: 168 }}>
+                  {p.ikon
+                    ? <img src={p.ikon} alt="" style={{ width: 56, height: 56, objectFit: 'contain' }} />
+                    : <div className="flex items-center justify-center rounded-xl" style={{ width: 56, height: 56, background: 'var(--c-surface2)' }}>
+                        <Blocks size={28} style={{ color: 'var(--c-accent)' }} /></div>}
+                  <div className="font-semibold text-xs leading-tight">{p.nama}</div>
+                  <div className="text-[10px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
+                  {p.deskripsi && <div className="text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--c-text2)' }}>{p.deskripsi}</div>}
                 </Link>
               ))}
             </div>

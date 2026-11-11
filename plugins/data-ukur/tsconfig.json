@@ -12,7 +12,8 @@
     "paths": {
       "react": ["../../frontend/node_modules/@types/react"],
       "react/*": ["../../frontend/node_modules/@types/react/*"],
-      "react-dom/*": ["../../frontend/node_modules/@types/react-dom/*"]
+      "react-dom/*": ["../../frontend/node_modules/@types/react-dom/*"],
+      "xlsx-js-style": ["../../frontend/node_modules/xlsx-js-style/types"]
     }
   },
   "include": ["src"]

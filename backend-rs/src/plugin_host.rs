@@ -10,8 +10,9 @@
 //! Layanan & metode:
 //!   info         : info.pengguna, info.status
 //!   penyimpanan  : penyimpanan.daftar {koleksi}, .ambil {koleksi,id}, .simpan {koleksi,id?,data}, .hapus {koleksi,id}
-//!   lhc          : lhc.blok (online), lhc.sinkron {blok:[…]} (online), lhc.cari {cari?,petak?,blok?}, lhc.ambil {barcode}
-//!   master       : master.jenis, master.tpn (dari salinan sinkron)
+//!   lhc          : lhc.blok (online), lhc.sinkron {blok:[…]} (online), lhc.cari {cari?,blok?,petak?,jenis?,kelas?,batas?},
+//!                  lhc.ambil {barcode}, lhc.pilihan (daftar blok/petak/jenis di salinan)
+//!   master       : master.jenis, master.tpn, master.kontraktor (dari salinan sinkron)
 //!   pengajuan:X  : pengajuan.kirim {tujuan:X, baris:[{…}], ref:[…]}, pengajuan.daftar, pengajuan.tarik {id}
 //!
 //! Pengajuan tidak pernah menulis ke tabel utama. Superadmin (layar Review Pengajuan) memeriksa →
@@ -88,6 +89,7 @@ CREATE TABLE IF NOT EXISTS lhc (
 CREATE INDEX IF NOT EXISTS lhc_blok_petak ON lhc(kode_blok, petak, no_pohon);
 CREATE TABLE IF NOT EXISTS jenis (nama TEXT PRIMARY KEY, kelompok TEXT);
 CREATE TABLE IF NOT EXISTS tpn (kode TEXT PRIMARY KEY, nama TEXT);
+CREATE TABLE IF NOT EXISTS kontraktor (nama TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS meta (kunci TEXT PRIMARY KEY, nilai TEXT);
 CREATE TABLE IF NOT EXISTS izin (user_id TEXT NOT NULL, plugin_id TEXT NOT NULL, boleh INTEGER NOT NULL, waktu TEXT NOT NULL,
     PRIMARY KEY (user_id, plugin_id));
@@ -373,8 +375,13 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
             .map_err(galat_sqlite)?
             .unwrap_or(Value::Null)
         }
-        "master.jenis" | "master.tpn" => {
-            let sql = if metode == "master.jenis" { "SELECT nama, kelompok FROM jenis ORDER BY nama" } else { "SELECT kode, nama FROM tpn ORDER BY kode" };
+        "lhc.pilihan" => pilihan_lhc()?,
+        "master.jenis" | "master.tpn" | "master.kontraktor" => {
+            let sql = match metode.as_str() {
+                "master.jenis" => "SELECT nama, kelompok FROM jenis ORDER BY nama",
+                "master.tpn" => "SELECT kode, nama FROM tpn ORDER BY kode",
+                _ => "SELECT nama, NULL FROM kontraktor ORDER BY nama",
+            };
             let c = lokal()?;
             let mut st = c.prepare(sql).map_err(galat_sqlite)?;
             let v: Vec<Value> = st
@@ -446,25 +453,61 @@ fn pohon_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     }))
 }
 
+/// Kelas diameter LHC: "10" = 10–19 cm … "50" = 50–59 cm, "60" = ≥ 60 cm.
+fn rentang_kelas(k: &str) -> Option<(f64, f64)> {
+    match k {
+        "10" => Some((0.0, 20.0)),
+        "20" => Some((20.0, 30.0)),
+        "30" => Some((30.0, 40.0)),
+        "40" => Some((40.0, 50.0)),
+        "50" => Some((50.0, 60.0)),
+        "60" => Some((60.0, 1e9)),
+        _ => None,
+    }
+}
+
 fn cari_lhc(a: &Value) -> Result<Value, ApiError> {
     let cari = teks(a, "cari").to_uppercase();
     let petak = teks(a, "petak").to_uppercase();
     let blok = teks(a, "blok");
-    if cari.is_empty() && petak.is_empty() && blok.is_empty() {
+    let jenis = teks(a, "jenis").to_uppercase();
+    let (d_min, d_maks) = rentang_kelas(&teks(a, "kelas")).unwrap_or((-1.0, 1e12));
+    if cari.is_empty() && petak.is_empty() && blok.is_empty() && jenis.is_empty() {
         return Ok(json!([]));
     }
-    let batas = a.get("batas").and_then(Value::as_i64).unwrap_or(50).clamp(1, 500);
+    let batas = a.get("batas").and_then(Value::as_i64).unwrap_or(100).clamp(1, 500);
     let c = lokal()?;
     let mut st = c
         .prepare(
             "SELECT id_barcode, kode_blok, petak, no_pohon, jenis, kelompok_jenis, diameter, volume FROM lhc
              WHERE (?1 = '' OR UPPER(id_barcode) LIKE '%' || ?1 || '%' OR UPPER(no_pohon) = ?1)
-               AND (?2 = '' OR UPPER(petak) = ?2) AND (?3 = '' OR kode_blok = ?3)
-             ORDER BY (UPPER(id_barcode) = ?1) DESC, petak, CAST(no_pohon AS INTEGER) LIMIT ?4",
+               AND (?2 = '' OR UPPER(petak) = ?2) AND (?3 = '' OR kode_blok = ?3) AND (?4 = '' OR UPPER(jenis) = ?4)
+               AND COALESCE(diameter, 0) >= ?5 AND COALESCE(diameter, 0) < ?6
+             ORDER BY (UPPER(id_barcode) = ?1) DESC, kode_blok, petak, CAST(no_pohon AS INTEGER) LIMIT ?7",
         )
         .map_err(galat_sqlite)?;
-    let v: Vec<Value> = st.query_map(params![cari, petak, blok, batas], pohon_json).map_err(galat_sqlite)?.filter_map(Result::ok).collect();
+    let v: Vec<Value> =
+        st.query_map(params![cari, petak, blok, jenis, d_min, d_maks, batas], pohon_json).map_err(galat_sqlite)?.filter_map(Result::ok).collect();
     Ok(json!(v))
+}
+
+/// Isi daftar pilihan pencarian pohon dari salinan LHC: blok, petak per blok, jenis.
+fn pilihan_lhc() -> Result<Value, ApiError> {
+    let c = lokal()?;
+    let daftar = |sql: &str| -> Result<Vec<Value>, ApiError> {
+        let mut st = c.prepare(sql).map_err(galat_sqlite)?;
+        let v = st
+            .query_map([], |r| Ok(json!([r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?])))
+            .map_err(galat_sqlite)?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(v)
+    };
+    Ok(json!({
+        "blok": daftar("SELECT DISTINCT kode_blok, NULL FROM lhc WHERE kode_blok IS NOT NULL ORDER BY 1")?,
+        "petak": daftar("SELECT DISTINCT kode_blok, petak FROM lhc WHERE petak IS NOT NULL ORDER BY 1, 2")?,
+        "jenis": daftar("SELECT DISTINCT jenis, kelompok_jenis FROM lhc WHERE jenis IS NOT NULL ORDER BY 1")?,
+    }))
 }
 
 /// LHC blok terpilih + master jenis & TPn → SQLite (LHC blok lain diganti).
@@ -495,6 +538,12 @@ async fn sinkron(s: &AppState, a: &Value) -> Result<Value, ApiError> {
         .map_err(db::galat_db)?;
     let tpn: Vec<(String, Option<String>)> =
         sqlx::query_as("SELECT kode_tpn, nama_tpn FROM m_tpn").persistent(false).fetch_all(&s.pool).await.unwrap_or_default();
+    let kontraktor: Vec<String> =
+        sqlx::query_scalar("SELECT nama_kontraktor FROM m_kontraktor WHERE COALESCE(status::text, 'Aktif') = 'Aktif' ORDER BY 1")
+            .persistent(false)
+            .fetch_all(&s.pool)
+            .await
+            .unwrap_or_default();
     let mut c = lokal()?;
     let tx = c.transaction().map_err(galat_sqlite)?;
     tx.execute("DELETE FROM lhc", []).map_err(galat_sqlite)?;
@@ -512,11 +561,15 @@ async fn sinkron(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     for (k, n) in &tpn {
         tx.execute("INSERT OR REPLACE INTO tpn VALUES (?1,?2)", params![k, n]).map_err(galat_sqlite)?;
     }
+    tx.execute("DELETE FROM kontraktor", []).map_err(galat_sqlite)?;
+    for n in &kontraktor {
+        tx.execute("INSERT OR REPLACE INTO kontraktor VALUES (?1)", params![n]).map_err(galat_sqlite)?;
+    }
     for (k, v) in [("sinkron_waktu", chrono::Local::now().format("%Y-%m-%d %H:%M").to_string()), ("sinkron_blok", json!(blok).to_string())] {
         tx.execute("INSERT OR REPLACE INTO meta VALUES (?1,?2)", params![k, v]).map_err(galat_sqlite)?;
     }
     tx.commit().map_err(galat_sqlite)?;
-    Ok(json!({ "lhc": lhc.len(), "jenis": jenis.len(), "tpn": tpn.len() }))
+    Ok(json!({ "lhc": lhc.len(), "jenis": jenis.len(), "tpn": tpn.len(), "kontraktor": kontraktor.len() }))
 }
 
 /// Baris pengajuan ke Pengukuran: objek berkunci kolom templat unggah Pengukuran
@@ -747,6 +800,13 @@ mod tests {
         assert_eq!((v[0].as_str(), v[8].as_str(), v[12].as_str()), ("C1", "8.5", "2,42"));
         assert!(baris_pengukuran(&json!({"id_batang": "C1", "status_lhp": "SUDAH_LHP"})).is_err());
         assert!(baris_pengukuran(&json!(["x"])).is_err());
+    }
+
+    #[test]
+    fn kelas_diameter_lhc() {
+        assert_eq!(rentang_kelas("10"), Some((0.0, 20.0)));
+        assert_eq!(rentang_kelas("60").map(|r| r.0), Some(60.0));
+        assert_eq!(rentang_kelas(""), None);
     }
 
     #[test]

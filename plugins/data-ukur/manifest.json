@@ -1,8 +1,8 @@
 {
   "id": "data-ukur",
   "nama": "Data Ukur Kayu Bulat",
-  "versi": "1.0.0",
+  "versi": "1.1.0",
   "pembuat": "Tim PUHH",
-  "deskripsi": "Input data ukur lapangan (kotor/bersih, gerowong) dicocokkan dengan LHC, bisa offline. Hasilnya diajukan ke Pengukuran dan masuk setelah disetujui superadmin.",
+  "deskripsi": "Input data ukur lapangan",
   "layanan": ["penyimpanan", "lhc", "master", "pengajuan:pengukuran", "info"]
 }
