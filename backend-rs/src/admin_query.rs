@@ -138,7 +138,7 @@ async fn baca_di(c: &mut sqlx::PgConnection, sql: &str) -> Result<Vec<PgRow>, sq
 }
 
 /// `_jalankan_baca_saja`.
-async fn baca_saja(s: &AppState, sql: &str) -> Result<Vec<PgRow>, ApiError> {
+pub(crate) async fn baca_saja(s: &AppState, sql: &str) -> Result<Vec<PgRow>, ApiError> {
     let mut tx = s.pool.begin().await.map_err(db::galat_db)?;
     let hasil = baca_di(&mut tx, sql).await;
     let _ = tx.rollback().await;
@@ -227,7 +227,7 @@ pub(crate) fn csv_teks(rows: &[PgRow]) -> String {
     o
 }
 
-fn csv(rows: &[PgRow]) -> Vec<u8> {
+pub(crate) fn csv(rows: &[PgRow]) -> Vec<u8> {
     format!("\u{feff}{}", csv_teks(rows)).into_bytes()
 }
 
@@ -259,6 +259,12 @@ fn xlsx(rows: &[PgRow]) -> Result<Vec<u8>, XlsxError> {
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name("Query Result")?;
+    isi_lembar(ws, rows)?;
+    simpan(wb)
+}
+
+/// Hasil SELECT ke satu lembar (judul kolom di baris 1, tipe angka/tanggal dipertahankan).
+pub(crate) fn isi_lembar(ws: &mut rust_xlsxwriter::Worksheet, rows: &[PgRow]) -> Result<(), XlsxError> {
     if let Some(pertama) = rows.first() {
         let kol = nama_kolom(pertama);
         let kepala = F::lap("DIN Light", 10.0).tebal().latar(0x0D7A6E).warna(0xFFFFFF).rata(FormatAlign::Center).format();
@@ -327,7 +333,7 @@ fn xlsx(rows: &[PgRow]) -> Result<Vec<u8>, XlsxError> {
             }
         }
     }
-    simpan(wb)
+    Ok(())
 }
 
 #[cfg(test)]

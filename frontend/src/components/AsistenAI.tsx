@@ -1,5 +1,5 @@
 /**
- * Panel Asisten AI (hanya baca). Dibuka dari tombol ✦ di bar judul (Layout.tsx).
+ * Panel Asisten AI (hanya baca + membuat berkas unduhan Excel/CSV). Dibuka dari tombol ✦ di bar judul (Layout.tsx).
  *
  * Asisten menjawab pertanyaan tentang data lewat server (`POST /api/asisten/chat`): server yang
  * menjalankan kueri SELECT di transaksi READ ONLY, jadi asisten tidak bisa menambah, mengubah, atau
@@ -7,19 +7,22 @@
  * pakai, panduan, dan saran pertanyaan.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Sparkles, X, Send, RotateCcw, Lock, Database, ChevronDown, ChevronRight, Puzzle } from 'lucide-react'
+import { Sparkles, X, Send, RotateCcw, Lock, Database, ChevronDown, ChevronRight, Puzzle, FileSpreadsheet } from 'lucide-react'
+import { unduhBerkas } from '../utils/preview'
 import api from '../utils/api'
 import Spinner from './Spinner'
 
 type Langkah = { alat: string; alasan?: string | null; sql?: string | null; baris?: number | null; galat?: string | null }
-type Pesan = { role: 'user' | 'assistant'; teks: string; langkah?: Langkah[]; galat?: boolean }
-type Status = { aktif: boolean; siap: boolean; boleh: boolean; model: string; plugins: { id: string; nama: string; saran: string[] }[] }
+type BerkasAI = { id: string; nama: string; ukuran: number; lembar: string[] }
+type Pesan = { role: 'user' | 'assistant'; teks: string; langkah?: Langkah[]; berkas?: BerkasAI[]; galat?: boolean }
+type Status = { aktif: boolean; siap: boolean; boleh: boolean; model: string; provider_nama?: string; plugins: { id: string; nama: string; saran: string[] }[] }
 
 const KUNCI_SIMPAN = 'sipuhh_asisten_percakapan'
 const SARAN_BAWAAN = [
   'Berapa stok batang aktif per kelompok jenis?',
   'Rekap penjualan bulan ini per pembeli (batang & volume)',
   'No. LHP mana yang tarif PSDH/DR-nya belum diisi?',
+  'Buat file Excel daftar SKSHHK bulan ini beserta volumenya',
   'Bagaimana cara menambah data penjualan?',
 ]
 
@@ -123,7 +126,7 @@ export default function AsistenAI({ onClose, atas = 36 }: { onClose: () => void;
       const { data } = await api.post('/asisten/chat',
         { pesan: riwayat.filter(p => !p.galat).map(p => ({ role: p.role, teks: p.teks })) }, { silent: true })
       const jawab = [data.jawaban, data.catatan ? `_${data.catatan}_` : ''].filter(Boolean).join('\n\n') || '(tidak ada jawaban)'
-      setPesan(p => [...p, { role: 'assistant', teks: jawab, langkah: data.langkah || [] }])
+      setPesan(p => [...p, { role: 'assistant', teks: jawab, langkah: data.langkah || [], berkas: data.berkas || [] }])
     } catch (e) {
       setPesan(p => [...p, { role: 'assistant', teks: e.response?.data?.error || 'Gagal menghubungi asisten.', galat: true }])
     } finally { setSibuk(false) }
@@ -140,7 +143,7 @@ export default function AsistenAI({ onClose, atas = 36 }: { onClose: () => void;
         <Sparkles size={16} style={{ color: 'var(--c-accent)' }} />
         <b className="text-sm">Asisten AI</b>
         <span className="badge badge-blue flex items-center gap-1" title="Asisten tidak dapat menambah, mengubah, atau menghapus data">
-          <Lock size={10} /> Hanya baca
+          <Lock size={10} /> Hanya baca · bisa ekspor
         </span>
         <div className="flex-1" />
         <button className="btn btn-secondary btn-sm p-1.5" title="Percakapan baru" onClick={() => setPesan([])} disabled={sibuk}>
@@ -181,6 +184,17 @@ export default function AsistenAI({ onClose, atas = 36 }: { onClose: () => void;
                 color: p.role === 'user' ? '#fff' : p.galat ? '#dc2626' : 'var(--c-text)',
                 border: p.role === 'user' ? 'none' : '1px solid var(--c-border)' }}>
                 {p.role === 'user' ? <div className="text-[12.5px] whitespace-pre-wrap">{p.teks}</div> : <Markdown teks={p.teks} />}
+                {!!p.berkas?.length && (
+                  <div className="mt-2 flex flex-col gap-1">
+                    {p.berkas.map(b => (
+                      <button key={b.id} className="btn btn-secondary btn-sm justify-start text-left"
+                        title={`${b.lembar.join(' · ')} — tersedia 1 jam`} onClick={() => unduhBerkas(`/asisten/berkas/${b.id}`)}>
+                        <FileSpreadsheet size={13} /> Unduh {b.nama}
+                        <span style={{ color: 'var(--c-text2)' }}>({Math.max(1, Math.round(b.ukuran / 1024))} KB)</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {p.langkah && <DaftarLangkah langkah={p.langkah} />}
               </div>
             </div>
@@ -201,7 +215,7 @@ export default function AsistenAI({ onClose, atas = 36 }: { onClose: () => void;
           </button>
         </div>
         <div className="text-[10px] mt-1" style={{ color: 'var(--c-text2)' }}>
-          Jawaban AI bisa keliru — periksa angka penting di laporan resmi. {status?.model && <>Model: {status.model}</>}
+          Jawaban AI bisa keliru — periksa angka penting di laporan resmi. {status?.model && <>Model: {status.provider_nama ? `${status.provider_nama} · ` : ''}{status.model}</>}
         </div>
       </div>
     </div>
