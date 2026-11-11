@@ -4,7 +4,7 @@
  * plugin (manifest.layanan) ditampilkan untuk disetujui. Backend: backend-rs/src/plugin_app.rs.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Blocks, Upload, Trash2, Users, Search, ShieldCheck, Download, PackageCheck } from 'lucide-react'
+import { Blocks, Upload, Trash2, Users, Search, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
@@ -26,15 +26,13 @@ interface PratinjauPaket {
 export default function PengaturanPluginApp() {
   const [daftar, setDaftar] = useState<PluginApp[] | null>(null)
   const [akses, setAkses] = useState<PluginApp | null>(null)
-  const [paket, setPaket] = useState<{ berkas?: File; bawaan?: string; info: PratinjauPaket } | null>(null)
-  const [tersedia, setTersedia] = useState<PratinjauPaket[]>([])
+  const [paket, setPaket] = useState<{ berkas: File; info: PratinjauPaket } | null>(null)
   const [izinSemua, setIzinSemua] = useState(true)
   const { segarkan } = useAuth()
   const [sibuk, setSibuk] = useState(false)
   const pilih = useRef<HTMLInputElement>(null)
   const konfirmasi = useConfirm()
-  const muat = () => api.get<{ plugins: PluginApp[]; tersedia: PratinjauPaket[] }>('/plugin-app')
-    .then(r => { setDaftar(r.data.plugins); setTersedia(r.data.tersedia || []) }).catch(() => setDaftar([]))
+  const muat = () => api.get<{ plugins: PluginApp[] }>('/plugin-app').then(r => setDaftar(r.data.plugins)).catch(() => setDaftar([]))
   useEffect(() => { muat() }, [])
 
   const kirimBerkas = async (berkas: File, uji: boolean) => {
@@ -51,9 +49,7 @@ export default function PengaturanPluginApp() {
     if (!paket) return
     setSibuk(true)
     try {
-      const d = paket.bawaan
-        ? (await api.post(`/plugin-app/bawaan/${paket.bawaan}/pasang`, { izin_semua: izinSemua }, { silent: true })).data
-        : await kirimBerkas(paket.berkas!, false)
+      const d = await kirimBerkas(paket.berkas, false)
       toast.success(d.diperbarui ? `${d.paket.nama} diperbarui ke v${d.paket.versi}`
         : `${d.paket.nama} terpasang${d.user_diberi_izin ? ` — ${d.user_diberi_izin} user diberi izin` : ''}. Buka lewat menu Plugin.`)
       setPaket(null); muat(); segarkan()
@@ -81,26 +77,6 @@ export default function PengaturanPluginApp() {
         langsung, hanya memakai layanan bawaan aplikasi yang tercantum di manifest-nya. Menu plugin hanya tampil untuk user
         yang diberi izin (user perlu memuat ulang aplikasi setelah izin berubah).
       </p>
-      {tersedia.length > 0 && (
-        <div className="space-y-1">
-          <div className="text-xs font-semibold flex items-center gap-1"><PackageCheck size={13} /> Plugin siap pasang (bawaan aplikasi)</div>
-          <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-            {tersedia.map(t => {
-              const sama = t.versi_terpasang === t.versi
-              return (
-                <div key={t.id} className="border rounded p-2 text-xs space-y-1" style={{ borderColor: 'var(--c-border)' }}>
-                  <div><b>{t.nama}</b> <span style={{ color: 'var(--c-text2)' }}>v{t.versi}</span></div>
-                  {t.deskripsi && <div style={{ color: 'var(--c-text2)' }}>{t.deskripsi}</div>}
-                  {sama ? <span className="badge badge-green">Sudah terpasang</span>
-                    : <button className="btn btn-primary btn-sm" onClick={() => setPaket({ bawaan: t.id, info: t })}>
-                        <Download size={13} /> {t.versi_terpasang ? `Perbarui (terpasang v${t.versi_terpasang})` : 'Pasang'}
-                      </button>}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
       {!daftar ? <div className="flex justify-center py-3"><Spinner /></div> : daftar.length === 0
         ? <div className="text-xs" style={{ color: 'var(--c-text2)' }}>Belum ada plugin terpasang.</div>
         : (

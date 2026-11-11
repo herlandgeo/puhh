@@ -1,4 +1,4 @@
-// Bangun plugin jadi satu berkas paket:  node build.mjs   →  dist/<id>-<versi>.puhhplugin
+// Bangun plugin jadi satu berkas paket:  node build.mjs   →  ../paket/<id>-<versi>.puhhplugin
 //
 // Paket = ZIP berisi manifest.json + index.html (JS & CSS disisipkan ke dalam index.html, karena
 // plugin berjalan tanpa jaringan). esbuild & React diambil dari frontend/node_modules aplikasi.
@@ -49,15 +49,9 @@ function zip(berkas) {
 
 mkdirSync(join(DIR, 'dist'), { recursive: true })
 writeFileSync(join(DIR, 'dist/index.html'), html)
-const keluar = join(DIR, `dist/${manifest.id}-${manifest.versi}.puhhplugin`)
+// paket siap pasang dikumpulkan di plugins/paket/ (di luar aplikasi; dipasang lewat
+// Pengaturan → Plugin Aplikasi → Tambah dari berkas)
+mkdirSync(join(DIR, '../paket'), { recursive: true })
+const keluar = join(DIR, `../paket/${manifest.id}-${manifest.versi}.puhhplugin`)
 writeFileSync(keluar, zip([['manifest.json', JSON.stringify(manifest, null, 2)], ['index.html', html]]))
 console.log(`Paket: ${keluar} (${(readFileSync(keluar).length / 1024).toFixed(0)} KB)`)
-
-// `node build.mjs --bawaan` = salin juga ke plugin bawaan aplikasi (disematkan di program, tampil
-// sebagai "Plugin siap pasang"). Daftarkan id-nya sekali di BAWAAN (backend-rs/src/plugin_app.rs).
-if (process.argv.includes('--bawaan')) {
-  const tujuan = resolve(DIR, `../../backend-rs/assets/plugin_bawaan/${manifest.id}.puhhplugin`)
-  mkdirSync(dirname(tujuan), { recursive: true })
-  writeFileSync(tujuan, readFileSync(keluar))
-  console.log(`Disalin ke plugin bawaan: ${tujuan} — bangun ulang backend-rs supaya ikut tersemat`)
-}

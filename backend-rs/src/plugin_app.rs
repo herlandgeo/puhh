@@ -15,7 +15,8 @@
 //!
 //! Endpoint:
 //! - `GET    /api/plugin-app`                      — daftar terpasang (+ `boleh` untuk user ini)
-//! - `POST   /api/plugin-app/unggah[?uji=1]`       — superadmin; `uji=1` hanya membaca & memeriksa paket
+//! - `POST   /api/plugin-app/unggah[?uji=1|izin_semua=1]` — superadmin; `uji=1` hanya membaca & memeriksa paket,
+//!   `izin_semua=1` = semua user Aktif (selain industri) langsung diberi izin
 //! - `DELETE /api/plugin-app/{id}`                 — superadmin (copot; izin user ikut terhapus)
 //! - `GET/PUT /api/plugin-app/{id}/akses`          — superadmin; PUT {user_ids:[…]}
 //! - `GET    /api/plugin-app/{id}/halaman`         — user berizin: {manifest, html} (CSP disisipkan)
@@ -41,7 +42,6 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/plugin-app", get(daftar))
         .route("/api/plugin-app/unggah", post(unggah).layer(DefaultBodyLimit::max(MAKS_PAKET + 64 * 1024)))
-        .route("/api/plugin-app/bawaan/{id}/pasang", post(pasang_bawaan))
         .route("/api/plugin-app/{id}", delete(copot))
         .route("/api/plugin-app/{id}/akses", get(akses_baca).put(akses_simpan))
         .route("/api/plugin-app/{id}/halaman", get(halaman))
@@ -249,29 +249,8 @@ async fn daftar(u: AuthUser, State(s): State<AppState>) -> Hasil {
             })
         })
         .collect();
-    // plugin bawaan yang bisa dipasang sekali klik (superadmin)
-    let tersedia: Vec<Value> = if sa {
-        let terpasang: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT id, versi FROM m_plugin_app")
-            .persistent(false)
-            .fetch_all(&s.pool)
-            .await
-            .map_err(db::galat_db)?
-            .into_iter()
-            .collect();
-        BAWAAN
-            .iter()
-            .filter_map(|(_, isi)| baca_paket(isi).ok().map(|p| ringkas_paket(&p, isi.len(), terpasang.get(&p.id).cloned())))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    Ok(Json(json!({ "plugins": v, "tersedia": tersedia, "layanan_tersedia": LAYANAN.map(|(k, d)| json!({"kunci": k, "keterangan": d})) }))
-        .into_response())
+    Ok(Json(json!({ "plugins": v, "layanan_tersedia": LAYANAN.map(|(k, d)| json!({"kunci": k, "keterangan": d})) })).into_response())
 }
-
-/// Paket plugin bawaan yang disematkan di program: tampil di Pengaturan sebagai "Plugin siap
-/// pasang" (sekali klik). Perbarui berkasnya dengan `node build.mjs` di folder plugin.
-pub const BAWAAN: [(&str, &[u8]); 1] = [("data-ukur", include_bytes!("../assets/plugin_bawaan/data-ukur.puhhplugin"))];
 
 async fn versi_terpasang(s: &AppState, id: &str) -> Result<Option<String>, ApiError> {
     sqlx::query_scalar("SELECT versi FROM m_plugin_app WHERE id = $1")
@@ -305,14 +284,6 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         return Ok(Json(json!({ "ok": true, "uji": true, "paket": ringkas_paket(&p, isi.len(), lama) })).into_response());
     }
     pasang_isi(&s, &u, &isi, a.get("izin_semua").map(String::as_str) == Some("1")).await
-}
-
-/// Body: {izin_semua?: bool} — pasang paket bawaan sekali klik.
-async fn pasang_bawaan(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {
-    u.butuh_role("superadmin")?;
-    pastikan_tabel(&s.pool).await?;
-    let (_, isi) = BAWAAN.iter().find(|(k, _)| *k == id).ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Plugin bawaan tidak ditemukan"))?;
-    pasang_isi(&s, &u, isi, d.get("izin_semua").and_then(Value::as_bool).unwrap_or(false)).await
 }
 
 /// Tulis paket ke `m_plugin_app` (baru/perbarui). `izin_semua` = semua user Aktif (selain industri) diberi izin.
@@ -494,14 +465,6 @@ mod tests {
         assert!(baca_paket(&zip(&[("manifest.json", jahat), ("index.html", "x")])).unwrap_err().contains("tidak dikenal"));
         let id_salah = r#"{"id":"../etc","nama":"X","versi":"1","layanan":[]}"#;
         assert!(baca_paket(&zip(&[("manifest.json", id_salah), ("index.html", "x")])).is_err());
-    }
-
-    #[test]
-    fn paket_bawaan_sah() {
-        for (id, isi) in BAWAAN {
-            let p = baca_paket(isi).unwrap();
-            assert_eq!(p.id, id);
-        }
     }
 
     #[test]

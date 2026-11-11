@@ -1,6 +1,6 @@
 # Plugin Aplikasi PUHH&IN
 
-Plugin = satu berkas **`.puhhplugin`** yang dipasang superadmin di **Pengaturan → Plugin Aplikasi →
+Paket siap pasang ada di folder **`plugins/paket/`**. Plugin = satu berkas **`.puhhplugin`** yang dipasang superadmin di **Pengaturan → Plugin Aplikasi →
 Tambah dari berkas**, lalu diberi izin per user (**Izin user**). Menu **Plugin** hanya tampil untuk
 user berizin (dan superadmin).
 
@@ -58,7 +58,7 @@ sama persis dengan unggah Pengukuran.
 2. Tulis tampilan di `src/main.tsx` (TypeScript + React; React diambil dari `frontend/node_modules`).
    `src/puhh.ts` (SDK) disalin apa adanya.
 3. Periksa tipe: `node ../../frontend/node_modules/typescript/bin/tsc -p .`
-4. Bangun: `node build.mjs` → `dist/<id>-<versi>.puhhplugin`
+4. Bangun: `node build.mjs` → `plugins/paket/<id>-<versi>.puhhplugin`
 5. Pasang lewat Pengaturan → Plugin Aplikasi → Tambah dari berkas, lalu atur Izin user.
 
 Pakai `confirm()`/`alert()` bawaan boleh di dalam plugin (iframe diberi `allow-modals`); unduh berkas
