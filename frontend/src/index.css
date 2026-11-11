@@ -111,7 +111,7 @@
 :root[data-theme="dark"] img.puhh-invert { filter: none; }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scrollbar-gutter: stable; } /* lebar halaman tetap saat bilah gulir muncul/hilang (isi tidak bergeser) */
+html { scroll-behavior: smooth; overflow-y: scroll; scrollbar-gutter: stable; } /* bilah gulir halaman selalu ada: lebar isi tetap saat data datang/hilang (tabel tidak "bergetar"); gutter saja tidak cukup di sebagian peramban */
 
 /* ── Smooth defaults ── */
 button, a, .nav-tab, .dropdown-item, .btn, .badge, .page-btn, .card-hover, .kpi {
@@ -880,7 +880,7 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
   padding: 5px 10px !important; font-size: 12px; letter-spacing: .01em; text-transform: none;
   background: var(--c-surface2); border-bottom: 1px solid var(--c-border2) !important; }
 .card > .px-4.py-3 .font-display, .card > .px-4.py-3.font-display { text-transform: none; letter-spacing: 0; }
-.card.overflow-hidden > .overflow-x-auto { max-height: calc((100vh - var(--kepala, 150px) - 24px) / var(--zm, 1) - (360px - var(--kepala, 150px) - 24px)); overflow: auto; }
+.card.overflow-hidden > .overflow-x-auto { max-height: calc((100vh - var(--kepala, 150px) - 24px) / var(--zm, 1) - (360px - var(--kepala, 150px) - 24px)); overflow: auto; scrollbar-gutter: stable; }
 .card.overflow-hidden > .overflow-x-auto .tbl thead th { position: sticky; top: 0; z-index: 1; }
 
 .flex.gap-1.p-1.rounded-xl.w-fit { border-radius: 5px; padding: 2px; }

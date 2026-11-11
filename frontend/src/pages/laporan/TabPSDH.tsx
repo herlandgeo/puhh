@@ -97,34 +97,20 @@ export function TabPSDH() {
         ))}
       </div>
 
-      {/* Summary */}
-      {sum && (
+      {/* Summary — selalu dirender (nilai '…' saat memuat) supaya tabel di bawahnya tidak melompat */}
+      {(
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[
-            ['Belum Bayar',    sum.belum_bayar ?? sum.belum,   true],
-            ['Total Volume',   fmtVol(sum.total_volume)+' m³', false],
-            ['Est. PSDH',      fmtRp(sum.estimasi_psdh), false],
-            ['Est. DR',        fmtRp(sum.estimasi_dr), false],
+            ['Belum Bayar',    sum ? (sum.belum_bayar ?? sum.belum) : '…',   true],
+            ['Total Volume',   sum ? fmtVol(sum.total_volume)+' m³' : '…', false],
+            ['Est. PSDH',      sum ? fmtRp(sum.estimasi_psdh) : '…', false],
+            ['Est. DR',        sum ? fmtRp(sum.estimasi_dr) : '…', false],
           ].map(([l,v,warn]) => (
             <div key={l} className={`card p-3 ${warn?'border-amber-500/40':''}`}>
               <div className="text-[10px] uppercase tracking-widest text-[var(--c-text2)]">{l}</div>
               <div className={`font-display font-bold text-lg mt-0.5 ${warn?'text-amber-400':''}`}>{v}</div>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* Peringatan tarif LHP belum diisi */}
-      {belumTarif > 0 && (
-        <div className="card p-3 border-amber-500/50 bg-amber-500/10 flex items-start gap-2">
-          <span className="text-amber-400 text-lg leading-none">⚠</span>
-          <div className="text-xs text-amber-300">
-            <b>{belumTarif} {isLhp ? 'No. LHP' : isStapel ? 'No. LHP stapel' : 'baris SKSHHK'} belum lengkap tarifnya</b> (bertanda <b>*</b>).
-            Estimasi hanya dihitung dari spesies yang sudah bertarif, sisanya <b>kosong</b> (tidak ditebak).
-            {isStapel
-              ? <>Isi tarif satuan stapel lewat tombol <b>Tarif & Bayar</b> di baris tabel.</>
-              : <>Isi tarif satuan sesuai dokumen LHP lewat tombol <b>Tarif & Bayar</b> atau <b>Master → Tarif PSDH/DR</b>.</>}
-          </div>
         </div>
       )}
 
@@ -189,7 +175,7 @@ export function TabPSDH() {
               </thead>
               <tbody>
                 {memuatAwal ? (
-                  <tr><td colSpan={11} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
+                  <tr><td colSpan={11} className="text-center" style={{ height: 360 }}><div className="flex justify-center"><Spinner/></div></td></tr>
                 ) : !stapelRows.length ? (
                   <tr><td colSpan={11}><EmptyState/></td></tr>
                 ) : stapelRows.map((r: Rec) => (
@@ -236,7 +222,7 @@ export function TabPSDH() {
               </thead>
               <tbody>
                 {memuatAwal ? (
-                  <tr><td colSpan={10} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
+                  <tr><td colSpan={10} className="text-center" style={{ height: 360 }}><div className="flex justify-center"><Spinner/></div></td></tr>
                 ) : !lhpRows.length ? (
                   <tr><td colSpan={10}><EmptyState/></td></tr>
                 ) : lhpRows.map((r: Rec,i: number) => (
@@ -295,7 +281,7 @@ export function TabPSDH() {
             </thead>
             <tbody>
               {memuatAwal ? (
-                <tr><td colSpan={11} className="text-center py-10"><div className="flex justify-center"><Spinner/></div></td></tr>
+                <tr><td colSpan={11} className="text-center" style={{ height: 360 }}><div className="flex justify-center"><Spinner/></div></td></tr>
               ) : !data?.rows?.length ? (
                 <tr><td colSpan={11}><EmptyState/></td></tr>
               ) : data.rows.map((r: Rec,i: number) => (
@@ -330,6 +316,20 @@ export function TabPSDH() {
           </table>
         </div>
       </div>
+      )}
+
+      {/* Peringatan tarif LHP belum diisi — di BAWAH tabel: muncul setelah data datang tanpa menggeser tabel */}
+      {belumTarif > 0 && (
+        <div className="card p-3 border-amber-500/50 bg-amber-500/10 flex items-start gap-2">
+          <span className="text-amber-400 text-lg leading-none">⚠</span>
+          <div className="text-xs text-amber-300">
+            <b>{belumTarif} {isLhp ? 'No. LHP' : isStapel ? 'No. LHP stapel' : 'baris SKSHHK'} belum lengkap tarifnya</b> (bertanda <b>*</b>).
+            Estimasi hanya dihitung dari spesies yang sudah bertarif, sisanya <b>kosong</b> (tidak ditebak).
+            {isStapel
+              ? <>Isi tarif satuan stapel lewat tombol <b>Tarif & Bayar</b> di baris tabel.</>
+              : <>Isi tarif satuan sesuai dokumen LHP lewat tombol <b>Tarif & Bayar</b> atau <b>Master → Tarif PSDH/DR</b>.</>}
+          </div>
+        </div>
       )}
 
       {stapelModal && <ModalStapel baris={stapelModal}
