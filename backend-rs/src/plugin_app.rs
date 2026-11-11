@@ -66,7 +66,23 @@ pub fn nama_layanan(k: &str) -> Option<&'static str> {
 
 static SIAP: AtomicBool = AtomicBool::new(false);
 
-pub const SQL_TABEL: [&str; 2] = [
+pub const SQL_TABEL: [&str; 3] = [
+    // Versi awal (plugin tertanam, 2026-11-11) membuat m_plugin_app tanpa kolom paket. Tabel itu
+    // diperbarui: barisnya dibuang (tidak punya paket, izinnya ikut terhapus) lalu kolom ditambah.
+    "DO $$ BEGIN
+       IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'm_plugin_app')
+          AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                          WHERE table_schema = current_schema() AND table_name = 'm_plugin_app' AND column_name = 'paket') THEN
+         DELETE FROM m_plugin_app;
+         ALTER TABLE m_plugin_app
+           ADD COLUMN nama VARCHAR(120) NOT NULL,
+           ADD COLUMN versi VARCHAR(30) NOT NULL,
+           ADD COLUMN manifest JSONB NOT NULL,
+           ADD COLUMN paket BYTEA NOT NULL,
+           ADD COLUMN ukuran INTEGER NOT NULL,
+           ADD COLUMN IF NOT EXISTS diperbarui_pada TIMESTAMPTZ NOT NULL DEFAULT NOW();
+       END IF;
+     END $$",
     "CREATE TABLE IF NOT EXISTS m_plugin_app (
         id VARCHAR(40) PRIMARY KEY,
         nama VARCHAR(120) NOT NULL,
