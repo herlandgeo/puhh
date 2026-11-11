@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth'
 import { CURRENT_VERSION, normalizeRepo, isNewer } from '../hooks/useUpdateCheck'
 
 import Spinner from '../components/Spinner'
+import PengaturanAsisten from '../components/PengaturanAsisten'
 export default function PengaturanPage() {
   const { hasRole } = useAuth()
   const [backupLoading,   setBackupLoading]   = useState(false)
@@ -122,6 +123,9 @@ export default function PengaturanPage() {
         <h1 className="font-display font-bold text-2xl tracking-wide">PENGATURAN</h1>
         <p className="text-xs text-[var(--c-text2)]">Konfigurasi sistem &amp; utilitas admin</p>
       </div>
+
+      {/* Asisten AI & plugin (superadmin) */}
+      {hasRole('superadmin') && <PengaturanAsisten />}
 
       {/* GitHub Release Update Check */}
       {hasRole('admin') && (

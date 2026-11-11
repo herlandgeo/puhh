@@ -201,38 +201,7 @@ async fn pembeli(_u: AuthUser, State(s): State<AppState>) -> Hasil {
 
 async fn psdh_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let (tgl_dari, tgl_ke, status) = (arg(&a, "tgl_dari"), arg(&a, "tgl_ke"), arg(&a, "status"));
-    let mut p = Param::default();
-    let mut w = vec!["p.is_bucking=FALSE".to_string()];
-    if !tgl_dari.is_empty() {
-        w.push(format!("p.tanggal_skshhk>={}::date", p.ikat_str(tgl_dari)));
-    }
-    if !tgl_ke.is_empty() {
-        w.push(format!("p.tanggal_skshhk<={}::date", p.ikat_str(tgl_ke)));
-    }
-    // Dipecah juga per No. LHP: batang satu SKSHHK bisa berasal dari beberapa LHP yang tarif
-    // satuannya berbeda. Hasilnya digabung lagi per SKSHHK × spesies × sortimen di bawah.
-    let pecahan = baris(
-        &s,
-        &p,
-        &format!(
-            "SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
-                    ({SORTIMEN}) AS sortimen, COALESCE(l.no_lhp,'') AS no_lhp,
-                    COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume_m3,
-                    MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
-                    MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
-                    MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
-             FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
-             LEFT JOIN t_dr_psdh d ON d.id_barcode_ref IN(
-                 SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=p.id_kayu AND id_barcode IS NOT NULL)
-             WHERE {}
-             GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,({SORTIMEN}),l.no_lhp
-             ORDER BY p.tanggal_skshhk DESC,p.no_skshhk,l.kelompok_jenis,l.jenis,l.no_lhp",
-            w.join(" AND ")
-        ),
-    )
-    .await?;
-    let tarif = TarifLhp::muat(&s, None).await?;
-    let mut rows = gabung_per_skshhk(pecahan, &tarif);
+    let mut rows = daftar_skshhk(&s, tgl_dari, tgl_ke).await?;
     if !status.is_empty() {
         rows.retain(|r| r.get("status_psdh").and_then(Value::as_str) == Some(status));
     }
@@ -251,6 +220,43 @@ async fn psdh_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
             "rows": rows,
         }),
     )
+}
+
+/// Baris PSDH/DR per SKSHHK × spesies × sortimen (tarif per No. LHP asal batang, billing ikut LHP).
+/// Dipakai layar (`/laporan/psdh`) dan lembar Excel "Per SKSHHK (Penjualan)".
+pub(crate) async fn daftar_skshhk(s: &AppState, tgl_dari: &str, tgl_ke: &str) -> Result<Vec<Baris>, ApiError> {
+    let mut p = Param::default();
+    let mut w = vec!["p.is_bucking=FALSE".to_string()];
+    if !tgl_dari.is_empty() {
+        w.push(format!("p.tanggal_skshhk>={}::date", p.ikat_str(tgl_dari)));
+    }
+    if !tgl_ke.is_empty() {
+        w.push(format!("p.tanggal_skshhk<={}::date", p.ikat_str(tgl_ke)));
+    }
+    // Dipecah juga per No. LHP: batang satu SKSHHK bisa berasal dari beberapa LHP yang tarif
+    // satuannya berbeda. Hasilnya digabung lagi per SKSHHK × spesies × sortimen di bawah.
+    let pecahan = baris(
+        s,
+        &p,
+        &format!(
+            "SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
+                    ({SORTIMEN}) AS sortimen, COALESCE(l.no_lhp,'') AS no_lhp,
+                    COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume_m3,
+                    MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
+                    MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
+                    MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
+             FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
+             LEFT JOIN t_dr_psdh d ON d.id_barcode_ref IN(
+                 SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=p.id_kayu AND id_barcode IS NOT NULL)
+             WHERE {}
+             GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,({SORTIMEN}),l.no_lhp
+             ORDER BY p.tanggal_skshhk DESC,p.no_skshhk,l.kelompok_jenis,l.jenis,l.no_lhp",
+            w.join(" AND ")
+        ),
+    )
+    .await?;
+    let tarif = TarifLhp::muat(s, None).await?;
+    Ok(gabung_per_skshhk(pecahan, &tarif))
 }
 
 /// Gabungkan pecahan (SKSHHK × spesies × sortimen × No. LHP) jadi satu baris per SKSHHK × spesies ×
@@ -434,7 +440,9 @@ async fn psdh_lhp_daftar(_u: AuthUser, State(s): State<AppState>) -> Hasil {
         &kosong,
         "SELECT l.no_lhp,
                 CASE WHEN MAX(d.ntpn_psdh) IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_psdh,
-                CASE WHEN MAX(d.ntpn_dr)   IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_dr
+                CASE WHEN MAX(d.ntpn_dr)   IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_dr,
+                MAX(d.ntpn_psdh) AS ntpn_psdh, TO_CHAR(MAX(d.tanggal_psdh), 'YYYY-MM-DD') AS tanggal_psdh,
+                MAX(d.ntpn_dr) AS ntpn_dr, TO_CHAR(MAX(d.tanggal_dr), 'YYYY-MM-DD') AS tanggal_dr
          FROM t_lhp_batang l LEFT JOIN t_dr_psdh d ON d.id_barcode_ref=l.id_barcode
          WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID' GROUP BY l.no_lhp",
     )
@@ -484,6 +492,7 @@ async fn psdh_lhp_daftar(_u: AuthUser, State(s): State<AppState>) -> Hasil {
         let a = &acc[&no];
         let b = st.get(&no);
         let status = |k: &str| b.and_then(|m| m.get(k)).and_then(Value::as_str).unwrap_or("Belum").to_string();
+        let teks = |k: &str| b.and_then(|m| m.get(k)).cloned().unwrap_or(Value::Null);
         keluar.push((
             a.tgl.clone(),
             no.clone(),
@@ -492,6 +501,8 @@ async fn psdh_lhp_daftar(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                 "volume_m3": bulat2(a.vol), "estimasi_psdh": a.psdh, "estimasi_dr": a.dr,
                 "tarif_lengkap": a.terisi == a.grup, "tarif_terisi": a.terisi, "tarif_grup": a.grup,
                 "status_psdh": status("status_psdh"), "status_dr": status("status_dr"),
+                "ntpn_psdh": teks("ntpn_psdh"), "tanggal_psdh": teks("tanggal_psdh"),
+                "ntpn_dr": teks("ntpn_dr"), "tanggal_dr": teks("tanggal_dr"),
             }),
         ));
     }

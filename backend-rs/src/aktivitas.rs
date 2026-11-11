@@ -34,8 +34,8 @@ const LEWATI: [&str; 11] = [
     "/api/pengukuran/buku-ukur/lookup", "/api/penarikan/klaim/resolve",
     "/api/laporan/sipashut/lapor/resolve",
 ];
-const RAHASIA: [&str; 8] = ["password", "password_baru", "password_lama", "token", "validator",
-    "secret", "github_token", "fonnte_token"];
+const RAHASIA: [&str; 9] = ["password", "password_baru", "password_lama", "token", "validator",
+    "secret", "github_token", "fonnte_token", "api_key"];
 const PENANDA: [&str; 12] = ["id", "id_kayu", "no_skshhk", "no_ba", "no_lhp", "kode_blok", "petak",
     "kode_tpk", "kode_tpn", "username", "tanggal", "penjualan_id"];
 /// Badan JSON lebih besar dari ini tidak diringkas (hanya untuk badan yang dibaca Rust).

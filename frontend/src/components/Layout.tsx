@@ -7,10 +7,12 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
-import { useState, useEffect, useRef, type ReactNode, type CSSProperties } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
+// panel Asisten AI dimuat hanya saat dibuka
+const AsistenAI = lazy(() => import('./AsistenAI'))
 import toast from 'react-hot-toast'
 import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
@@ -546,6 +548,7 @@ function IsiLayout() {
   const [poAlerts,     setPoAlerts]     = useState<PeringatanPo[]>([])
   const [showAlerts,   setShowAlerts]   = useState(false)
   const [showSearch,   setShowSearch]   = useState(false)
+  const [showAsisten,  setShowAsisten]  = useState(false)
   const [showMobile,   setShowMobile]   = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isOnline,     setIsOnline]     = useState(navigator.onLine)
@@ -735,6 +738,12 @@ function IsiLayout() {
                borderRadius: 4, padding: '0 4px', fontSize: 10.5 }}>Ctrl+K</kbd>
         </button>
 
+        {/* Asisten AI (hanya baca) */}
+        <button onClick={() => setShowAsisten(o => !o)} title="Asisten AI (hanya baca)"
+          style={{ ...topbarIcon, color: showAsisten ? 'var(--c-accent)' : topbarIcon.color }}>
+          <Sparkles size={15} />
+        </button>
+
         {/* Pencarian isi data (dokumen, batang, SKSHHK) */}
         <button onClick={() => setShowSearch(true)} title="Cari data (/)" style={topbarIcon}>
           <Database size={15} />
@@ -879,6 +888,11 @@ function IsiLayout() {
       </main>
 
       <CariPerintah />
+      {showAsisten && (
+        <Suspense fallback={null}>
+          <AsistenAI atas={bannerH + 36} onClose={() => setShowAsisten(false)} />
+        </Suspense>
+      )}
       <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}

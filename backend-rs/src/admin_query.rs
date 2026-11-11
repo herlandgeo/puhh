@@ -30,7 +30,7 @@ pub fn router() -> Router<AppState> {
 
 type Hasil = Result<Response, ApiError>;
 
-const BATAS_WAKTU_MS: u32 = 15000;
+pub(crate) const BATAS_WAKTU_MS: u32 = 15000;
 
 /// `_FORBIDDEN`: kata utuh, tanpa membedakan huruf besar/kecil.
 const TERLARANG: [&str; 45] = [
@@ -46,7 +46,7 @@ const AWALAN_BOLEH_KOSONG: [&str; 3] = ["PG_SLEEP", "PG_ADVISORY", "DBLINK"];
 const AWALAN_BEREKOR: [&str; 2] = ["PG_READ_", "LO_"];
 
 /// Kata (`\w+` Python) dalam teks, huruf besar. `\bKATA\b` cocok ⇔ salah satu kata sama persis.
-fn kata(s: &str) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn kata(s: &str) -> impl Iterator<Item = String> + '_ {
     s.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|k| !k.is_empty()).map(str::to_uppercase)
 }
 
@@ -63,7 +63,7 @@ fn ada_limit(s: &str) -> bool {
 }
 
 /// `_safe_sql`.
-fn periksa(sql: &str) -> Option<&'static str> {
+pub(crate) fn periksa(sql: &str) -> Option<&'static str> {
     let s = sql.trim();
     if s.is_empty() {
         return Some("Query kosong");
@@ -81,7 +81,7 @@ fn periksa(sql: &str) -> Option<&'static str> {
 }
 
 /// `_bersihkan_sql`.
-fn bersihkan(sql: &str) -> String {
+pub(crate) fn bersihkan(sql: &str) -> String {
     sql.trim().trim_end_matches(';').trim_end().to_string()
 }
 
@@ -118,7 +118,7 @@ fn siapkan(d: &Map<String, Value>, bawaan: i64, atas: i64) -> Result<String, Api
 }
 
 /// `_pesan_query`: pesan utama Postgres untuk superadmin, atau pesan batas waktu.
-fn pesan(e: &sqlx::Error) -> String {
+pub(crate) fn pesan(e: &sqlx::Error) -> String {
     if let Some(d) = e.as_database_error() {
         if d.code().as_deref() == Some("57014") {
             return format!("Query dihentikan: melewati batas {} detik.", BATAS_WAKTU_MS / 1000);
