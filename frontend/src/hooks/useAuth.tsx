@@ -22,6 +22,8 @@ export interface NilaiAuth {
   quickLogin: (t: { selector: string; validator: string }) => Promise<HasilLogin>
   logout: () => Promise<void>
   hasRole: (...roles: string[]) => boolean
+  /** muat ulang data akun (izin, plugin) tanpa memuat ulang halaman */
+  segarkan: () => Promise<void>
   can: (featureKey: string) => boolean
 }
 
@@ -115,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthCtx.Provider value={{ user, loading, login, quickLogin, logout, hasRole, can }}>
+    <AuthCtx.Provider value={{ user, loading, login, quickLogin, logout, hasRole, can, segarkan: loadMe }}>
       {children}
     </AuthCtx.Provider>
   )

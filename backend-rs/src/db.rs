@@ -214,8 +214,26 @@ fn iso_naive(t: NaiveDateTime) -> String {
     }
 }
 
+/// Catat galat basis data ke `{folder data}/log/galat-db.log` (desktop: stderr sidecar tidak tersimpan,
+/// jadi pesan aslinya hanya bisa dibaca dari berkas ini). Berkas digilir saat > 1 MB.
+pub fn catat_galat(teks: &str) {
+    use std::io::Write;
+    let dir = crate::lokasi::dir_data().join("log");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let f = dir.join("galat-db.log");
+    if std::fs::metadata(&f).map(|m| m.len() > 1024 * 1024).unwrap_or(false) {
+        let _ = std::fs::rename(&f, dir.join("galat-db.1.log"));
+    }
+    if let Ok(mut h) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
+        let _ = writeln!(h, "{} {}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), teks.replace('\n', " "));
+    }
+}
+
 pub fn galat_db(e: sqlx::Error) -> ApiError {
     eprintln!("galat DB: {e}");
+    catat_galat(&e.to_string());
     // hanya untuk pengembangan lokal: SIPUHH_DEBUG_DB=1 menampilkan pesan asli
     if std::env::var("SIPUHH_DEBUG_DB").as_deref() == Ok("1") {
         return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("DB: {e}"));

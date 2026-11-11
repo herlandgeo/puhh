@@ -20,6 +20,7 @@ const PENGGUNA: NilaiAuth = {
   loading: false,
   login: tolak,
   quickLogin: tolak,
+  segarkan: async () => {},
   logout: async () => {},
   hasRole: () => true,
   can: () => true,

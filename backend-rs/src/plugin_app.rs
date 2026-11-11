@@ -41,6 +41,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/plugin-app", get(daftar))
         .route("/api/plugin-app/unggah", post(unggah).layer(DefaultBodyLimit::max(MAKS_PAKET + 64 * 1024)))
+        .route("/api/plugin-app/bawaan/{id}/pasang", post(pasang_bawaan))
         .route("/api/plugin-app/{id}", delete(copot))
         .route("/api/plugin-app/{id}/akses", get(akses_baca).put(akses_simpan))
         .route("/api/plugin-app/{id}/halaman", get(halaman))
@@ -248,7 +249,44 @@ async fn daftar(u: AuthUser, State(s): State<AppState>) -> Hasil {
             })
         })
         .collect();
-    Ok(Json(json!({ "plugins": v, "layanan_tersedia": LAYANAN.map(|(k, d)| json!({"kunci": k, "keterangan": d})) })).into_response())
+    // plugin bawaan yang bisa dipasang sekali klik (superadmin)
+    let tersedia: Vec<Value> = if sa {
+        let terpasang: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT id, versi FROM m_plugin_app")
+            .persistent(false)
+            .fetch_all(&s.pool)
+            .await
+            .map_err(db::galat_db)?
+            .into_iter()
+            .collect();
+        BAWAAN
+            .iter()
+            .filter_map(|(_, isi)| baca_paket(isi).ok().map(|p| ringkas_paket(&p, isi.len(), terpasang.get(&p.id).cloned())))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Json(json!({ "plugins": v, "tersedia": tersedia, "layanan_tersedia": LAYANAN.map(|(k, d)| json!({"kunci": k, "keterangan": d})) }))
+        .into_response())
+}
+
+/// Paket plugin bawaan yang disematkan di program: tampil di Pengaturan sebagai "Plugin siap
+/// pasang" (sekali klik). Perbarui berkasnya dengan `node build.mjs` di folder plugin.
+pub const BAWAAN: [(&str, &[u8]); 1] = [("data-ukur", include_bytes!("../assets/plugin_bawaan/data-ukur.puhhplugin"))];
+
+async fn versi_terpasang(s: &AppState, id: &str) -> Result<Option<String>, ApiError> {
+    sqlx::query_scalar("SELECT versi FROM m_plugin_app WHERE id = $1")
+        .bind(id)
+        .persistent(false)
+        .fetch_optional(&s.pool)
+        .await
+        .map_err(db::galat_db)
+}
+
+fn ringkas_paket(p: &Paket, ukuran: usize, lama: Option<String>) -> Value {
+    json!({
+        "id": p.id, "nama": p.nama, "versi": p.versi, "pembuat": p.manifest.get("pembuat"), "deskripsi": p.manifest.get("deskripsi"),
+        "layanan": ringkas_layanan(&p.layanan), "ukuran": ukuran, "versi_terpasang": lama,
+    })
 }
 
 async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>, mut mp: Multipart) -> Hasil {
@@ -261,20 +299,27 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         }
     }
     let isi = isi.ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "Pilih berkas paket plugin"))?;
-    let p = baca_paket(&isi).map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, &e))?;
-    let lama: Option<String> = sqlx::query_scalar("SELECT versi FROM m_plugin_app WHERE id = $1")
-        .bind(&p.id)
-        .persistent(false)
-        .fetch_optional(&s.pool)
-        .await
-        .map_err(db::galat_db)?;
-    let ringkas = json!({
-        "id": p.id, "nama": p.nama, "versi": p.versi, "pembuat": p.manifest.get("pembuat"), "deskripsi": p.manifest.get("deskripsi"),
-        "layanan": ringkas_layanan(&p.layanan), "ukuran": isi.len(), "versi_terpasang": lama,
-    });
     if a.get("uji").map(String::as_str) == Some("1") {
-        return Ok(Json(json!({ "ok": true, "uji": true, "paket": ringkas })).into_response());
+        let p = baca_paket(&isi).map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, &e))?;
+        let lama = versi_terpasang(&s, &p.id).await?;
+        return Ok(Json(json!({ "ok": true, "uji": true, "paket": ringkas_paket(&p, isi.len(), lama) })).into_response());
     }
+    pasang_isi(&s, &u, &isi, a.get("izin_semua").map(String::as_str) == Some("1")).await
+}
+
+/// Body: {izin_semua?: bool} — pasang paket bawaan sekali klik.
+async fn pasang_bawaan(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("superadmin")?;
+    pastikan_tabel(&s.pool).await?;
+    let (_, isi) = BAWAAN.iter().find(|(k, _)| *k == id).ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Plugin bawaan tidak ditemukan"))?;
+    pasang_isi(&s, &u, isi, d.get("izin_semua").and_then(Value::as_bool).unwrap_or(false)).await
+}
+
+/// Tulis paket ke `m_plugin_app` (baru/perbarui). `izin_semua` = semua user Aktif (selain industri) diberi izin.
+async fn pasang_isi(s: &AppState, u: &AuthUser, isi: &[u8], izin_semua: bool) -> Hasil {
+    let p = baca_paket(isi).map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, &e))?;
+    let lama = versi_terpasang(s, &p.id).await?;
+    let ringkas = ringkas_paket(&p, isi.len(), lama.clone());
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     db::jalankan(
         &mut c,
@@ -287,16 +332,31 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         .bind(&p.nama)
         .bind(&p.versi)
         .bind(&p.manifest)
-        .bind(&isi)
+        .bind(isi)
         .bind(isi.len() as i32)
         .bind(u.uid()),
     )
     .await?;
+    let mut diberi = 0;
+    if izin_semua {
+        diberi = db::jalankan(
+            &mut c,
+            sqlx::query(
+                "INSERT INTO m_plugin_akses (plugin_id, user_id, diberi_oleh)
+                 SELECT $1, id, NULLIF($2, '')::int FROM m_user
+                 WHERE status::text = 'Aktif' AND role::text NOT IN ('industri', 'superadmin')
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(&p.id)
+            .bind(u.uid()),
+        )
+        .await?;
+    }
     tulis_cache(&p);
     if p.layanan.iter().any(|l| l.starts_with("pengajuan:")) {
         crate::plugin_host::pastikan_tabel(&s.pool).await?;
     }
-    Ok(Json(json!({ "ok": true, "paket": ringkas, "diperbarui": lama.is_some() })).into_response())
+    Ok(Json(json!({ "ok": true, "paket": ringkas, "diperbarui": lama.is_some(), "user_diberi_izin": diberi })).into_response())
 }
 
 async fn copot(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) -> Hasil {
@@ -434,6 +494,14 @@ mod tests {
         assert!(baca_paket(&zip(&[("manifest.json", jahat), ("index.html", "x")])).unwrap_err().contains("tidak dikenal"));
         let id_salah = r#"{"id":"../etc","nama":"X","versi":"1","layanan":[]}"#;
         assert!(baca_paket(&zip(&[("manifest.json", id_salah), ("index.html", "x")])).is_err());
+    }
+
+    #[test]
+    fn paket_bawaan_sah() {
+        for (id, isi) in BAWAAN {
+            let p = baca_paket(isi).unwrap();
+            assert_eq!(p.id, id);
+        }
     }
 
     #[test]
