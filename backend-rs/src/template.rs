@@ -123,7 +123,7 @@ pub(crate) fn bulat1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 
-async fn daftar_berkas(_u: AuthUser) -> Hasil {
+async fn daftar_berkas(_u: AuthUser, axum::extract::State(s): axum::extract::State<AppState>) -> Hasil {
     let mut hasil = Vec::new();
     for b in &BERKAS {
         let mut m = Map::new();
@@ -134,7 +134,14 @@ async fn daftar_berkas(_u: AuthUser) -> Hasil {
         m.insert("jenis".into(), json!(b.jenis));
         m.insert("mode".into(), json!(b.mode));
         m.insert("keterangan".into(), json!(b.keterangan));
-        m.insert("form_no".into(), json!(b.form_no));
+        // kode formulir dari Master → Dokumen ISO (nilai di BERKAS = bawaan / penanda ada-tidaknya)
+        let form_no = match (b.form_no, b.generator) {
+            (Some(_), Some("bap_bastk")) => Some(crate::dokumen_iso::no_register(&s.pool, "bap_bastk").await),
+            (Some(_), Some("bap_bapb")) => Some(crate::dokumen_iso::no_register(&s.pool, "bap_bapb").await),
+            (Some(_), Some("lampiran_bapb")) => Some(crate::dokumen_iso::no_register(&s.pool, "bap_lampiran").await),
+            (x, _) => x.map(String::from),
+        };
+        m.insert("form_no".into(), json!(form_no.filter(|x| !x.is_empty())));
         m.insert("generator".into(), json!(b.generator));
         match std::fs::metadata(jalur(b)) {
             Ok(md) if md.is_file() => {

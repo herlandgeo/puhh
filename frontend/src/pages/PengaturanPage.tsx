@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Download, Database, Shield, Github, Save, RefreshCw } from 'lucide-react'
+import { Download, Database, Shield, Github, Save, RefreshCw, Blocks } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth'
@@ -9,7 +10,6 @@ import { CURRENT_VERSION, normalizeRepo, isNewer } from '../hooks/useUpdateCheck
 
 import Spinner from '../components/Spinner'
 import PengaturanAsisten from '../components/PengaturanAsisten'
-import PengaturanPluginApp from '../components/PengaturanPluginApp'
 export default function PengaturanPage() {
   const { hasRole } = useAuth()
   const [backupLoading,   setBackupLoading]   = useState(false)
@@ -128,8 +128,15 @@ export default function PengaturanPage() {
       {/* Asisten AI & plugin (superadmin) */}
       {hasRole('superadmin') && <PengaturanAsisten />}
 
-      {/* Plugin aplikasi: pasang + izin per user (superadmin) */}
-      {hasRole('superadmin') && <PengaturanPluginApp />}
+      {/* Plugin aplikasi kini dikelola di menu Plugin → Kelola plugin */}
+      {hasRole('superadmin') && (
+        <div className="card p-3 flex items-center gap-2 text-xs">
+          <Blocks size={15} style={{ color: 'var(--c-accent)' }} />
+          <span>Plugin Aplikasi (pasang, perbarui, copot, izin user) sekarang ada di menu <b>Plugin</b>.</span>
+          <div className="flex-1" />
+          <Link to="/plugin?tab=kelola" className="btn btn-secondary btn-sm">Buka Kelola plugin</Link>
+        </div>
+      )}
 
       {/* GitHub Release Update Check */}
       {hasRole('admin') && (

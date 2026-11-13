@@ -1236,7 +1236,21 @@ async fn render_docx(s: &AppState, berkas: &str, data: &Map<String, Value>, bast
     let bytes = std::fs::read(&path).map_err(|_| galat_500())?;
     let mut ctx: Map<String, Value> = konteks_bertipe(s, data, bastk).await.into_iter().collect();
     ctx.entry("batang").or_insert_with(|| batang_konteks(data));
-    crate::docxtpl::render(&bytes, &Value::Object(ctx)).map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal mengisi templat {berkas}: {e}")))
+    let hasil = crate::docxtpl::render(&bytes, &Value::Object(ctx))
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal mengisi templat {berkas}: {e}")))?;
+    // kode formulir di header templat (nilai bawaan) diganti No. Register dari Master → Dokumen ISO
+    let (kunci, lama) = if bastk { ("bap_bastk", "ITCI.FRM.PUH.01.09.00") } else { ("bap_bapb", "ITCI.FRM.PUH.01.10.00") };
+    let baru = crate::dokumen_iso::no_register(&s.pool, kunci).await;
+    crate::dokumen_iso::ganti_teks_docx(&hasil, |n| n.starts_with("word/header") || n.starts_with("word/footer"), lama, &baru)
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal menulis kode formulir: {e}")))
+}
+
+/// Nama berkas BAP: `No. 12 - ITCI.FRM.PUH.01.09.00 - Form Berita Acara Serah Terima Kayu.docx`
+/// (kode dari Master → Dokumen ISO; dipakai unduhan & lampiran email).
+pub(crate) async fn nama_berkas_bap(s: &AppState, nomor: &str, bastk: bool) -> String {
+    let (kunci, judul) = if bastk { ("bap_bastk", "Form Berita Acara Serah Terima Kayu") } else { ("bap_bapb", "Form Berita Acara Pengukuran Bersama") };
+    let no = crate::dokumen_iso::no_register(&s.pool, kunci).await;
+    format!("No. {nomor} - {}{judul}.docx", crate::dokumen_iso::awalan_berkas(&no))
 }
 
 fn nilai_atau(m: &Option<Baris>, k: &str, bawaan: &str) -> Value {
@@ -1289,7 +1303,7 @@ pub(crate) async fn unduh_bastk(_u: AuthUser, State(s): State<AppState>, Path(id
     let data = bangun_data(&s, &ba, true).await?;
     let bytes = render_docx(&s, "BAP_BASTK.docx", &data, true).await?;
     let nomor = no_urut_dari_no_ba(&txt(&ba, "no_ba").unwrap_or_default());
-    let nama = format!("No. {nomor} - ITCI.FRM.PUH.01.09.00 - Form Berita Acara Serah Terima Kayu.docx");
+    let nama = nama_berkas_bap(&s, &nomor, true).await;
     Ok(([(header::CONTENT_TYPE, MIME_DOCX.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], bytes).into_response())
 }
 
@@ -1300,7 +1314,7 @@ pub(crate) async fn unduh_bapb(_u: AuthUser, State(s): State<AppState>, Path(id)
     let data = bangun_data(&s, &ba, false).await?;
     let bytes = render_docx(&s, "BAP_BAPB.docx", &data, false).await?;
     let nomor = no_urut_dari_no_ba(&txt(&ba, "no_ba").unwrap_or_default());
-    let nama = format!("No. {nomor} - ITCI.FRM.PUH.01.10.00 - Form Berita Acara Pengukuran Bersama.docx");
+    let nama = nama_berkas_bap(&s, &nomor, false).await;
     Ok(([(header::CONTENT_TYPE, MIME_DOCX.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], bytes).into_response())
 }
 

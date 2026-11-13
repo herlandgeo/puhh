@@ -679,7 +679,13 @@ const P_BARIS_DATA: usize = 38;
 const P_PER_HALAMAN: usize = P_BARIS_DATA * 2;
 
 /// `buat_penggunaan_kb_xlsx`: ITCI.FRM.IND.01.09.00.
-pub fn penggunaan_kb_xlsx(tanggal: &str, rows: &[BarisKb], ganis: Option<&Baris>, judul_tambahan: &str) -> Result<Vec<u8>, XlsxError> {
+pub fn penggunaan_kb_xlsx(
+    tanggal: &str,
+    rows: &[BarisKb],
+    ganis: Option<&Baris>,
+    judul_tambahan: &str,
+    iso: &crate::dokumen_iso::Dok,
+) -> Result<Vec<u8>, XlsxError> {
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name("Penggunaan BB")?;
@@ -705,7 +711,9 @@ pub fn penggunaan_kb_xlsx(tanggal: &str, rows: &[BarisKb], ganis: Option<&Baris>
     let mut breaks: Vec<u32> = Vec::new();
     for h in 0..hal {
         let o = h as u32 * blok;
-        tulis(ws, o, if dua_kolom { 10 } else { 4 }, V::T("ITCI.FRM.IND.01.09.00"), &dl.clone().rata(FormatAlign::Right))?;
+        if !iso.no_register.is_empty() {
+            tulis(ws, o, if dua_kolom { 10 } else { 4 }, V::T(&iso.no_register), &dl.clone().rata(FormatAlign::Right))?;
+        }
         pasang_logo(ws, o, 1, 196, 76, 0, 4)?;
 
         let tabel_awal = o + 8; // baris 0-based dari Excel o+9
@@ -800,6 +808,7 @@ pub fn kayu_diterima_xlsx(
     staff_nama: Option<&str>,
     staff_jabatan: Option<&str>,
     staff_reg: Option<&str>,
+    iso: &crate::dokumen_iso::Dok,
 ) -> Result<Vec<u8>, XlsxError> {
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
@@ -841,11 +850,19 @@ pub fn kayu_diterima_xlsx(
         };
         gabung(ws, o + 4, 6, o + 4, 9, V::T(&format!("Nomor : {nomor}          Tanggal : {tgl_ba}")), &dl.clone().rata(FormatAlign::Center).garis())?;
 
+        // kop ISO dari Master → Dokumen ISO (revisi angka tetap ditulis sebagai angka)
+        let terbit = iso.tgl_terbit.map(crate::dokumen_iso::tgl_panjang).unwrap_or_default();
+        let tgl_revisi = iso.tgl_revisi.map(crate::dokumen_iso::tgl_panjang).unwrap_or_default();
+        let revisi = match iso.revisi.as_deref() {
+            Some(r) if r.parse::<f64>().is_ok() && !r.starts_with('0') || r == "0" => V::N(r.parse::<f64>().unwrap_or(0.0)),
+            Some(r) => V::T(r),
+            None => V::T(""),
+        };
         let kop_kanan: [(&str, V); 4] = [
-            ("Nomor", V::T("ITCI.FRM.IND.01.07.00")),
-            ("Tanggal Terbit", V::T("02 Januari 2025")),
-            ("Revisi", V::N(0.0)),
-            ("Tanggal Revisi", V::T("02 Januari 2025")),
+            ("Nomor", V::T(&iso.no_register)),
+            ("Tanggal Terbit", V::T(&terbit)),
+            ("Revisi", revisi),
+            ("Tanggal Revisi", V::T(&tgl_revisi)),
         ];
         for (i, (label, nilai)) in kop_kanan.into_iter().enumerate() {
             let r = o + 1 + i as u32;

@@ -46,7 +46,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/laporan/ba-stok-opname/download", get(unduh))
 }
 
-const KODE_FORM: &str = "ITCI.FRM.PUH.01.12.00";
+/// Kunci Master → Dokumen ISO (bawaan ITCI.FRM.PUH.01.12.00).
+const KUNCI_ISO: &str = "ba_stok_opname";
 const PERUSAHAAN: &str = "PT. ITCI KARTIKA UTAMA";
 const FONT: &str = "Arial";
 const N0: &str = "#,##0;-#,##0;\"-\"";
@@ -998,7 +999,7 @@ impl<'a> Ba<'a> {
     }
 }
 
-fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh) -> Result<(), XlsxError> {
+fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &str) -> Result<(), XlsxError> {
     let y = d.y;
     let ws = wb.add_worksheet();
     ws.set_name("BA")?;
@@ -1008,7 +1009,9 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh) -> Result<(), 
     let mut b = Ba::baru(ws);
 
     // kop
-    tulis(b.ws, 0, 8, V::T(KODE_FORM), &F::new(FONT, 9.0).rata(FormatAlign::Right))?;
+    if !kode_form.is_empty() {
+        tulis(b.ws, 0, 8, V::T(kode_form), &F::new(FONT, 9.0).rata(FormatAlign::Right))?;
+    }
     pasang_logo(b.ws, 1, 1, 280, 58, 0, 0)?;
     b.r = 5;
     let judul_tahun = format!("TAHUN {y}");
@@ -2055,11 +2058,11 @@ fn lembar_list(wb: &mut Workbook, d: &Data, tp: &Tpk, isi: &Isian, tba: NaiveDat
 
 // ═══ unduh ══════════════════════════════════════════════════
 
-fn buat_xlsx(d: &Data, isi: &Isian) -> Result<Vec<u8>, XlsxError> {
+fn buat_xlsx(d: &Data, isi: &Isian, kode_form: &str) -> Result<Vec<u8>, XlsxError> {
     let ps = hitung_psdh(d);
     let tba = tgl(&isi.tanggal_ba).unwrap_or_else(|| NaiveDate::from_ymd_opt(d.y + 1, 1, 5).unwrap_or(d.akhir));
     let mut wb = Workbook::new();
-    lembar_ba(&mut wb, d, isi, &ps)?;
+    lembar_ba(&mut wb, d, isi, &ps, kode_form)?;
     lembar_vi(&mut wb, d)?;
     lembar_vii(&mut wb, d)?;
     lembar_stock(&mut wb, d, isi, tba)?;
@@ -2076,8 +2079,9 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let y = tahun_arg(&a)?;
     let (isi, _) = muat_isian(&s, y).await;
     let d = muat(&s, y).await?;
-    let bytes = buat_xlsx(&d, &isi).map_err(galat_xlsx)?;
-    let nama = format!("{KODE_FORM} - BA Stock Opname Tahun {y}.xlsx");
+    let kode_form = crate::dokumen_iso::no_register(&s.pool, KUNCI_ISO).await;
+    let bytes = buat_xlsx(&d, &isi, &kode_form).map_err(galat_xlsx)?;
+    let nama = format!("{}BA Stock Opname Tahun {y}.xlsx", crate::dokumen_iso::awalan_berkas(&kode_form));
     Ok(([(header::CONTENT_TYPE, MIME_XLSX.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], bytes).into_response())
 }
 

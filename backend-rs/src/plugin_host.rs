@@ -124,8 +124,39 @@ pub fn sedang_offline() -> bool {
     detik().saturating_sub(GAGAL_PADA.load(Ordering::Relaxed)) < 30
 }
 
-fn tandai_offline() {
+pub(crate) fn tandai_offline() {
     GAGAL_PADA.store(detik(), Ordering::Relaxed);
+}
+
+/// Simpan izin user untuk semua plugin terpasang sekaligus (dipanggil daftar plugin saat online),
+/// supaya plugin yang belum pernah dibuka pun bisa dipakai offline.
+pub fn simpan_izin_semua(uid: &str, terpasang: &[String], boleh: &[String]) {
+    let Ok(c) = lokal() else { return };
+    for p in terpasang {
+        let _ = c.execute(
+            "INSERT INTO izin(user_id, plugin_id, boleh, waktu) VALUES (?1, ?2, ?3, datetime('now'))
+             ON CONFLICT(user_id, plugin_id) DO UPDATE SET boleh=?3, waktu=datetime('now')",
+            params![uid, p, boleh.contains(p) as i64],
+        );
+    }
+    // plugin yang sudah dicopot di server tidak lagi boleh dibuka dari salinan lokal
+    let mut daftar: Vec<String> = terpasang.iter().map(|p| format!("'{}'", p.replace('\'', "''"))).collect();
+    if daftar.is_empty() {
+        daftar.push("''".into());
+    }
+    let _ = c.execute(
+        &format!("UPDATE izin SET boleh=0 WHERE user_id=?1 AND plugin_id NOT IN ({})", daftar.join(",")),
+        params![uid],
+    );
+}
+
+/// Plugin yang boleh dipakai user menurut izin tersimpan (≤ 30 hari) — dipakai saat offline.
+pub fn izin_tersimpan(uid: &str) -> Vec<String> {
+    let Ok(c) = lokal() else { return vec![] };
+    let Ok(mut st) = c.prepare("SELECT plugin_id FROM izin WHERE user_id=?1 AND boleh=1 AND waktu >= datetime('now','-30 days')") else {
+        return vec![];
+    };
+    st.query_map(params![uid], |r| r.get::<_, String>(0)).map(|it| it.filter_map(Result::ok).collect()).unwrap_or_default()
 }
 
 async fn online(s: &AppState) -> Result<(), ApiError> {

@@ -125,17 +125,25 @@ function Modal({ judul, children, tutup, lebar = 720 }: { judul: string; childre
   )
 }
 
-const TAHAP = ['Draf (perangkat)', 'Diajukan', 'Direview superadmin', 'Disetujui · masuk Pengukuran']
+const TAHAP: [string, string][] = [['Draf', 'di perangkat'], ['Diajukan', 'menunggu review'], ['Direview', 'superadmin'], ['Disetujui', 'masuk Pengukuran']]
+/** Daftar proses bernomor 1 → 4 (padanan `components/DaftarLangkah.tsx` aplikasi). */
 function BarProses({ status }: { status: string }) {
   const tolak = status === 'ditolak'
-  const idx = tolak ? 3 : ({ draf: 0, diajukan: 1, ditinjau: 2, disetujui: 3 } as Record<string, number>)[status] ?? 0
+  const aktif = tolak ? 3 : status === 'disetujui' ? 4 : ({ draf: 0, diajukan: 1, ditinjau: 2 } as Record<string, number>)[status] ?? 0
   return (
-    <div className="proses">
-      {TAHAP.map((t, i) => {
-        const cls = tolak && i === idx ? 'tolak' : i < idx || (i === idx && status === 'disetujui') ? 'selesai' : i === idx ? 'kini' : ''
-        return <div key={t} className={`tahap ${cls}`}><div className="garis" /><span>{tolak && i === idx ? 'Ditolak' : t}</span></div>
+    <ol className="lk">
+      {TAHAP.map(([t, ket], i) => {
+        const k = i < aktif ? 'selesai' : i === aktif ? (tolak ? 'gagal' : 'aktif') : 'nanti'
+        return (
+          <li key={t} className={`lk-item lk-${k}`}>
+            {i > 0 && <span className="lk-garis"><span className="lk-isi" /></span>}
+            <span className="lk-bulat">{k === 'selesai' ? '✓' : k === 'gagal' ? '✕' : i + 1}</span>
+            <span className="lk-label">{k === 'gagal' ? 'Ditolak' : t}</span>
+            <span className="lk-ket">{ket}</span>
+          </li>
+        )
       })}
-    </div>
+    </ol>
   )
 }
 

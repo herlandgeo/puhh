@@ -26,6 +26,7 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
       ['Tanggal', tgl(h.tanggal)],
       ['No. Dokumen', h.no_dokumen || '-'],
       ['No. DKDS', h.no_dkds || '-'],
+      ['No. DKO', h.no_dko || '-'],
       ['TPK', namaTpk(daftar, h.kode_tpk)],
       ['Jenis Produk', JENIS_META[h.jenis_produksi]?.label || h.jenis_produksi || '-'],
       ['Kelompok Jenis', h.kelompok_jenis

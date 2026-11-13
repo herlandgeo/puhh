@@ -16,6 +16,8 @@ const AsistenAI = lazy(() => import('./AsistenAI'))
 import toast from 'react-hot-toast'
 import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
+import { useNotifikasi } from '../hooks/useNotifikasi'
+import { fmtTglSlashJam } from '../utils/fmt'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
@@ -585,6 +587,10 @@ function IsiLayout() {
     ]).then(() => setAlertCount(stokN + poN))
   }, [])
 
+  // pengajuan plugin & pengingat data (GET /api/notifikasi, tiap 2 menit)
+  const notif = useNotifikasi(!!user)
+  const jumlahLonceng = alertCount + notif.belum
+
   useEffect(() => {
     if (!showAlerts) return
     const fn = (e: MouseEvent) => { if (!alertMenuRef.current?.contains(e.target as Node)) setShowAlerts(false) }
@@ -755,12 +761,12 @@ function IsiLayout() {
 
         {/* Lonceng peringatan kontrak/PO */}
         <div ref={alertMenuRef} style={{ position: 'relative' }}>
-          <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o => !o)} title="Peringatan">
+          <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o => !o)} title="Notifikasi">
             <Bell size={16} />
-            {alertCount > 0 && (
+            {jumlahLonceng > 0 && (
               <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
                 style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
-                {alertCount > 9 ? '9+' : alertCount}
+                {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
             )}
           </button>
@@ -770,7 +776,42 @@ function IsiLayout() {
               overflowY: 'auto', background: 'var(--c-surface)', border: '1px solid var(--c-border)',
               borderRadius: 6, boxShadow: 'var(--shadow-md)', zIndex: 1000,
             }}>
-              <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)',
+              <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)', display: 'flex', alignItems: 'center',
+                            fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>
+                <span style={{ flex: 1 }}>Notifikasi ({notif.daftar.length})</span>
+                {notif.belum > 0 && (
+                  <button onClick={() => notif.tandaiDibaca(notif.daftar.map(n => n.id))}
+                    style={{ fontSize: 11, fontWeight: 400, color: 'var(--c-accent)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                    Tandai semua dibaca
+                  </button>
+                )}
+              </div>
+              {notif.daftar.length === 0 && (
+                <div style={{ padding: 12, fontSize: 12, color: 'var(--c-text3)', textAlign: 'center' }}>
+                  Tidak ada notifikasi baru.
+                </div>
+              )}
+              {notif.daftar.map(n => {
+                const warna = { info: '#2563eb', warning: '#d97706', danger: '#dc2626', success: '#16a34a' }[n.level]
+                const baru = !notif.dibaca.has(n.id)
+                return (
+                  <button key={n.id}
+                    onClick={() => { notif.tandaiDibaca([n.id]); setShowAlerts(false); navigate(n.ke) }}
+                    style={{
+                      display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px',
+                      background: baru ? 'var(--c-surface2)' : 'transparent', border: 'none',
+                      borderBottom: '1px solid var(--c-border)', cursor: 'pointer', borderLeft: `3px solid ${warna}`,
+                    }}>
+                    <div style={{ fontSize: 12, fontWeight: baru ? 600 : 500, color: 'var(--c-text)', display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {baru && <span style={{ width: 6, height: 6, borderRadius: 3, background: warna, flexShrink: 0 }} />}
+                      {n.judul}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--c-text2)', marginTop: 2 }}>{n.isi}</div>
+                    {n.waktu && <div style={{ fontSize: 10, color: 'var(--c-text3)', marginTop: 2 }}>{fmtTglSlashJam(n.waktu)}</div>}
+                  </button>
+                )
+              })}
+              <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)',
                             fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>
                 Peringatan Kontrak/PO ({poAlerts.length})
               </div>

@@ -239,22 +239,18 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
          GROUP BY p.kelompok_jenis"
     );
 
+    // 14 kueri dalam SATU perjalanan (dulu 14 perjalanan berurutan: 7–35 dtk ke Supabase)
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
-    let q = sqlx::query;
-    let lhp = db::semua_di(&mut c, q(&sql_lhp)).await?;
-    let bck = db::semua_di(&mut c, q(&sql_bck)).await?;
-    let lhc = db::semua_di(&mut c, q(&sql_lhc)).await?;
-    let jp = db::semua_di(&mut c, q(&sql_jual)).await?;
-    let trend_jual = db::semua_di(&mut c, q(sql_trend_jual)).await?;
-    let trend_lhp = db::semua_di(&mut c, q(sql_trend_lhp)).await?;
-    let stok_kel = db::semua_di(&mut c, q(&sql_kel)).await?;
-    let stok_diam = db::semua_di(&mut c, q(&sql_diam)).await?;
-    let top = db::semua_di(&mut c, q(&sql_top)).await?;
-    let stok_blok = db::semua_di(&mut c, q(&sql_blok)).await?;
-    let lhc_side = db::semua_di(&mut c, q(&sql_lhc_side)).await?;
-    let lhp_side = db::semua_di(&mut c, q(&sql_lhp_side)).await?;
-    let lhc_kel = db::semua_di(&mut c, q(&sql_lhc_kel)).await?;
-    let lhp_kel = db::semua_di(&mut c, q(&sql_lhp_kel)).await?;
+    let mut h = db::semua_banyak(
+        &mut c,
+        &[&sql_lhp, &sql_bck, &sql_lhc, &sql_jual, sql_trend_jual, sql_trend_lhp, &sql_kel, &sql_diam, &sql_top, &sql_blok,
+          &sql_lhc_side, &sql_lhp_side, &sql_lhc_kel, &sql_lhp_kel],
+    )
+    .await?
+    .into_iter();
+    let mut ambil = || h.next().unwrap_or_default();
+    let (lhp, bck, lhc, jp, trend_jual, trend_lhp, stok_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
+    let (stok_diam, top, stok_blok, lhc_side, lhp_side, lhc_kel, lhp_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
     let (lhp, bck, lhc, lhc_side, lhp_side) = (pertama(lhp), pertama(bck), pertama(lhc), pertama(lhc_side), pertama(lhp_side));
     let g = |m: &Baris, k: &str| m.get(k).cloned().unwrap_or(Value::Null);
 

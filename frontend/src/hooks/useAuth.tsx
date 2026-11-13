@@ -44,6 +44,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       return
     }
+    // Sesi terakhir yang tersimpan langsung dipakai supaya layar pertama tidak menunggu perjalanan
+    // ke basis data (/auth/me 0,5–2,5 dtk ke Supabase); /auth/me tetap dijalankan dan menimpanya.
+    // Token tak sah → 401 → user dikosongkan dan diarahkan ke login seperti biasa.
+    let tersimpan: Pengguna | null = null
+    try { tersimpan = JSON.parse(localStorage.getItem(ME_KEY) || 'null') } catch {}
+    if (tersimpan?.id) { setUser(tersimpan); setLoading(false) }
     try {
       const { data } = await api.get('/auth/me', { silent: true })
       setUser(data)
@@ -73,10 +79,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (document.hidden) return
       api.post('/auth/ping', { halaman: window.location.pathname }, { silent: true }).catch(() => {})
     }
-    denyut()
+    // denyut pertama ditunda: jangan berebut koneksi dengan kueri layar pertama
+    const awal = setTimeout(denyut, 8_000)
     const t = setInterval(denyut, 60_000)
     document.addEventListener('visibilitychange', denyut)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', denyut) }
+    return () => { clearTimeout(awal); clearInterval(t); document.removeEventListener('visibilitychange', denyut) }
   }, [user?.id])
 
   const login = async (username: string, password: string): Promise<HasilLogin> => {

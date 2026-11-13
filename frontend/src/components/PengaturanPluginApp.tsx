@@ -1,5 +1,5 @@
 /**
- * Pengaturan → Plugin Aplikasi (superadmin): tambah plugin dari berkas paket `.puhhplugin`,
+ * Menu Plugin → Kelola plugin (superadmin): tambah plugin dari berkas paket `.puhhplugin`,
  * perbarui, copot, dan atur user yang boleh memakainya. Sebelum dipasang, layanan yang diminta
  * plugin (manifest.layanan) ditampilkan untuk disetujui. Backend: backend-rs/src/plugin_app.rs.
  */

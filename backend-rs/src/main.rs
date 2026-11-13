@@ -84,6 +84,10 @@ async fn main() {
         .max_connections(5)
         .min_connections(1)
         .idle_timeout(Duration::from_secs(60))
+        // koneksi lama (mis. sebelum laptop tidur / Wi-Fi berganti) dibuang lebih cepat dan diuji
+        // dulu sebelum dipakai; sisanya ditangani `db::ulang_bila_putus`
+        .max_lifetime(Duration::from_secs(600))
+        .test_before_acquire(true)
         .acquire_timeout(Duration::from_secs(15))
         .connect_lazy_with(db_opts);
 
@@ -103,6 +107,11 @@ async fn main() {
 
     let cfg = Arc::new(cfg);
     let state = AppState { pool, cfg: cfg.clone(), limiter: Arc::new(Limiter::new()), proxy: px };
+    {
+        // nama kontraktor baku (trigger + perbaikan data lama, migrasi 0061) — sekali, di latar belakang
+        let pool = state.pool.clone();
+        tokio::spawn(async move { sipuhh_rs::kontraktor_baku::pastikan(&pool).await });
+    }
 
     let mut api = Router::new()
         .route("/api/rs/health", get(|| async { Json(json!({ "status": "ok", "engine": "rust" })) }))
@@ -166,6 +175,9 @@ async fn main() {
         .merge(asisten::router())
         .merge(plugin_app::router())
         .merge(plugin_host::router())
+        .merge(sipuhh_rs::notifikasi::router())
+        .merge(sipuhh_rs::dokumen_iso::router())
+        .merge(sipuhh_rs::industri_poko::router())
         .merge(admin_backup::router())
         .merge(lap_lmkb_industri::router())
         .merge(industri_bap_docx::router())
@@ -190,6 +202,8 @@ async fn main() {
     let app = api
         // jejak audit_log untuk tulis yang dilayani Rust (jawaban proxy dilewati)
         .layer(middleware::from_fn_with_state(state.clone(), catat_aktivitas))
+        // GET yang gagal karena koneksi DB putus sesaat diulang otomatis
+        .layer(middleware::from_fn(sipuhh_rs::db::ulang_bila_putus))
         .with_state(state)
         .layer(middleware::from_fn_with_state(cfg, guard_industri))
         // paling luar: preflight CORS dijawab sebelum penjaga auth

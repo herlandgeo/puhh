@@ -617,8 +617,9 @@ async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
     // sum() daftar kosong di Python = int 0 → "0"
     let total_volume = if rows.is_empty() { "0".to_string() } else { repr_float(bulat2(rows.iter().map(|r| angka(r, "total_volume")).sum())) };
 
+    let no_reg_iso = crate::dokumen_iso::no_register(&s.pool, "lhp_rekap_daftar").await;
     let bytes = tulis_rekap_daftar(
-        &rows, &tahun_str, &info, total_batang, total_volume,
+        &rows, &tahun_str, &info, total_batang, total_volume, &no_reg_iso,
         (&ganisph_jabatan, &ganisph_nama, &ganisph_noreg), (&kasie_jabatan, &kasie_nama),
     )
     .map_err(galat_xlsx)?;
@@ -635,6 +636,7 @@ fn tulis_rekap_daftar(
     info: &str,
     total_batang: i64,
     total_volume: String,
+    no_reg_iso: &str,
     ganisph: (&str, &str, &str),
     kasie: (&str, &str),
 ) -> Result<Vec<u8>, XlsxError> {
@@ -657,7 +659,13 @@ fn tulis_rekap_daftar(
         ),
     ];
     for (i, (t, g, h)) in kop.iter().enumerate() {
-        gabung(ws, i as u32, 0, i as u32, NCOLS - 1, V::T(t), g)?;
+        // baris paling atas: kanan O:R = No. Register Dokumen ISO (Master → Dokumen ISO)
+        if i == 0 && !no_reg_iso.is_empty() {
+            gabung(ws, 0, 0, 0, NCOLS - 5, V::T(t), g)?;
+            gabung(ws, 0, NCOLS - 4, 0, NCOLS - 1, V::T(no_reg_iso), &F::lap("DIN Light", 9.0).tebal().warna(0x1E3A5F).rata(Right))?;
+        } else {
+            gabung(ws, i as u32, 0, i as u32, NCOLS - 1, V::T(t), g)?;
+        }
         ws.set_row_height(i as u32, *h)?;
     }
 

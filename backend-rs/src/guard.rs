@@ -35,7 +35,12 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(self.body)).into_response()
+        let putus = self.body.get("db_putus").and_then(|v| v.as_bool()).unwrap_or(false);
+        let mut r = (self.status, Json(self.body)).into_response();
+        if putus {
+            r.headers_mut().insert(crate::db::HEADER_PUTUS, axum::http::HeaderValue::from_static("1"));
+        }
+        r
     }
 }
 

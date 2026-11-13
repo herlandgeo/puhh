@@ -50,6 +50,7 @@ export interface PenjualanOlahanRow {
   kode_pembeli: string | null
   pembeli: string | null
   no_dokumen: string | null
+  no_dko?: string | null
   volume_m3: number
   berat_ton: number
   harga_satuan: number | null

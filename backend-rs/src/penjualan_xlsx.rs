@@ -226,7 +226,17 @@ async fn daftar_kayu_bulat(_u: AuthUser, State(s): State<AppState>, Query(a): Q)
         gabung(ws, rn, 0, rn, ncol_akhir, V::T(txt), &g).map_err(e)?;
         ws.set_row_height(rn, tinggi).map(|_| ()).map_err(e)
     };
-    hrow(ws, 0, "PT. ITCI KARTIKA UTAMA", nav, true, 12.0, FormatAlign::Center, 22.0)?;
+    // baris paling atas: kanan L:O = No. Register Dokumen ISO (Master → Dokumen ISO)
+    let no_reg_iso = crate::dokumen_iso::no_register(&s.pool, "penjualan_dkb").await;
+    if no_reg_iso.is_empty() {
+        hrow(ws, 0, "PT. ITCI KARTIKA UTAMA", nav, true, 12.0, FormatAlign::Center, 22.0)?;
+    } else {
+        gabung(ws, 0, 0, 0, ncol_akhir - 4, V::T("PT. ITCI KARTIKA UTAMA"),
+            &F::new("DIN Light", 12.0).warna(PUTIH).latar(nav).rata(FormatAlign::Center).tebal()).map_err(e)?;
+        gabung(ws, 0, ncol_akhir - 3, 0, ncol_akhir, V::T(&no_reg_iso),
+            &F::new("DIN Light", 9.0).warna(PUTIH).latar(nav).rata(FormatAlign::Right).tebal()).map_err(e)?;
+        ws.set_row_height(0, 22.0).map_err(e)?;
+    }
     hrow(ws, 1, "DAFTAR KAYU BULAT", nav, true, 11.0, FormatAlign::Center, 18.0)?;
     hrow(ws, 2, &format!("Filter  :  {filter_info}"), nav2, false, 9.0, FormatAlign::Left, 14.0)?;
     hrow(

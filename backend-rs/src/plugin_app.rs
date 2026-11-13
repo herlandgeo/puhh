@@ -252,19 +252,112 @@ fn ringkas_layanan(l: &[String]) -> Vec<Value> {
     l.iter().map(|k| json!({ "kunci": k, "keterangan": nama_layanan(k) })).collect()
 }
 
-async fn daftar(u: AuthUser, State(s): State<AppState>) -> Hasil {
-    pastikan_tabel(&s.pool).await?;
+/// Versi salinan lokal sebuah plugin (None = belum terpasang di perangkat ini).
+fn versi_cache(id: &str) -> Option<String> {
+    let v: Value = serde_json::from_slice(&std::fs::read(file_cache(id)).ok()?).ok()?;
+    v.get("versi").and_then(Value::as_str).map(String::from)
+}
+
+/// Semua plugin yang terpasang di perangkat ini (salinan lokal).
+fn daftar_cache() -> Vec<Value> {
+    let dir = crate::lokasi::dir_data().join("plugins");
+    let mut v: Vec<Value> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| serde_json::from_slice::<Value>(&std::fs::read(e.path()).ok()?).ok())
+        .filter(|v| v.get("manifest").is_some())
+        .collect();
+    v.sort_by(|a, b| a["manifest"]["nama"].as_str().cmp(&b["manifest"]["nama"].as_str()));
+    v
+}
+
+/// Pasang (salin) ke perangkat ini plugin yang belum ada / versinya lama. Dijalankan di latar
+/// belakang setelah daftar dikirim, jadi layar tidak menunggu unduhan paket.
+async fn sinkron_ke_perangkat(pool: PgPool, perlu: Vec<String>) {
+    for id in perlu {
+        let paket: Result<Option<Vec<u8>>, _> = sqlx::query_scalar("SELECT paket FROM m_plugin_app WHERE id = $1")
+            .bind(&id)
+            .persistent(false)
+            .fetch_optional(&pool)
+            .await;
+        if let Ok(Some(b)) = paket {
+            if let Ok(p) = baca_paket(&b) {
+                tulis_cache(&p);
+            }
+        }
+    }
+}
+
+/// Daftar dari salinan lokal saat basis data tidak terjangkau.
+fn daftar_offline(u: &AuthUser) -> Response {
     let sa = u.0.role.as_deref() == Some("superadmin");
-    let boleh = plugin_user(&s.pool, &u.uid(), u.0.role.as_deref().unwrap_or("")).await;
-    let rows: Vec<(String, String, String, Value, i32, Option<String>, Option<String>, i64)> = sqlx::query_as(
-        "SELECT a.id, a.nama, a.versi, a.manifest, a.ukuran, a.dipasang_pada::text, a.diperbarui_pada::text,
-                (SELECT COUNT(*) FROM m_plugin_akses k WHERE k.plugin_id = a.id)
-         FROM m_plugin_app a ORDER BY a.nama",
-    )
-    .persistent(false)
-    .fetch_all(&s.pool)
-    .await
-    .map_err(db::galat_db)?;
+    let boleh = crate::plugin_host::izin_tersimpan(&u.uid());
+    let v: Vec<Value> = daftar_cache()
+        .into_iter()
+        .filter_map(|c| {
+            let m = &c["manifest"];
+            let id = m.get("id")?.as_str()?.to_string();
+            let ok = boleh.contains(&id);
+            if !(sa || ok) {
+                return None;
+            }
+            let layanan: Vec<String> =
+                m.get("layanan").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
+            Some(json!({
+                "id": id, "nama": m.get("nama"), "versi": c.get("versi"), "pembuat": m.get("pembuat"), "deskripsi": m.get("deskripsi"),
+                "ikon": m.get("ikon"), "layanan": ringkas_layanan(&layanan), "boleh": ok || sa, "di_perangkat": true,
+            }))
+        })
+        .collect();
+    Json(json!({ "plugins": v, "offline": true, "layanan_tersedia": LAYANAN.map(|(k, d)| json!({"kunci": k, "keterangan": d})) })).into_response()
+}
+
+async fn daftar(u: AuthUser, State(s): State<AppState>) -> Hasil {
+    if crate::plugin_host::sedang_offline() {
+        return Ok(daftar_offline(&u));
+    }
+    let online = async {
+        pastikan_tabel(&s.pool).await?;
+        let boleh = plugin_user_hasil(&s.pool, &u.uid(), u.0.role.as_deref().unwrap_or("")).await?;
+        let rows: Vec<(String, String, String, Value, i32, Option<String>, Option<String>, i64)> = sqlx::query_as(
+            "SELECT a.id, a.nama, a.versi, a.manifest, a.ukuran, a.dipasang_pada::text, a.diperbarui_pada::text,
+                    (SELECT COUNT(*) FROM m_plugin_akses k WHERE k.plugin_id = a.id)
+             FROM m_plugin_app a ORDER BY a.nama",
+        )
+        .persistent(false)
+        .fetch_all(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+        Ok::<_, ApiError>((boleh, rows))
+    };
+    let (boleh, rows) = match tokio::time::timeout(std::time::Duration::from_secs(8), online).await {
+        Ok(Ok(x)) => x,
+        // basis data tidak terjangkau → tetap tampilkan plugin yang terpasang di perangkat ini
+        _ => {
+            crate::plugin_host::tandai_offline();
+            return Ok(daftar_offline(&u));
+        }
+    };
+    let sa = u.0.role.as_deref() == Some("superadmin");
+    let terpasang: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+    crate::plugin_host::simpan_izin_semua(&u.uid(), &terpasang, &boleh);
+    // plugin berizin yang belum / versi lama di perangkat → dipasang otomatis di latar belakang
+    let perlu: Vec<String> =
+        rows.iter().filter(|r| (sa || boleh.contains(&r.0)) && versi_cache(&r.0).as_deref() != Some(r.2.as_str())).map(|r| r.0.clone()).collect();
+    let sedang_dipasang = perlu.clone();
+    if !perlu.is_empty() {
+        tokio::spawn(sinkron_ke_perangkat(s.pool.clone(), perlu));
+    }
+    // salinan lokal plugin yang sudah dicopot di server dibuang
+    for c in daftar_cache() {
+        if let Some(id) = c["manifest"]["id"].as_str() {
+            if !terpasang.iter().any(|t| t == id) {
+                let _ = std::fs::remove_file(file_cache(id));
+            }
+        }
+    }
     let v: Vec<Value> = rows
         .into_iter()
         .filter(|r| sa || boleh.contains(&r.0))
@@ -275,6 +368,7 @@ async fn daftar(u: AuthUser, State(s): State<AppState>) -> Hasil {
                 "id": id, "nama": nama, "versi": versi, "pembuat": m.get("pembuat"), "deskripsi": m.get("deskripsi"), "ikon": m.get("ikon"),
                 "layanan": ringkas_layanan(&layanan), "ukuran": ukuran, "dipasang_pada": dipasang, "diperbarui_pada": diperbarui,
                 "jumlah_user": if sa { Some(n) } else { None }, "boleh": boleh.contains(&id),
+                "di_perangkat": !sedang_dipasang.contains(&id),
             })
         })
         .collect();

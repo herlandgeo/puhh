@@ -12,6 +12,7 @@ import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, type Rentang } from './kerangka'
 import PenjualanDetailModal from './PenjualanDetailModal'
+import PilihPoKo, { alokasiSemua, type PoKo } from './PilihPoKo'
 
 import type { Rec } from '../../types/data'
 import type { DaftarHalaman, PenjualanOlahanRow } from '../../types/industri'
@@ -62,12 +63,12 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   const blank = () => ({
     tanggal: today, jenis_produksi: 'gergajian', kode_pembeli: '',
     kode_tpk: tpk || tpkBawaan('gergajian'),
-    no_dokumen: '', harga_satuan: '',
+    no_dokumen: '', no_dko: '', harga_satuan: '',
     tujuan_bongkar: '', alamat_bongkar: '', keterangan: '',
   })
   // Satu dokumen boleh memuat beberapa kelompok jenis & set ukuran.
   const blankItem = () => ({
-    kelompok_jenis: 'Meranti', jenis_kayu: '', no_po_ko: '',
+    kelompok_jenis: 'Meranti', jenis_kayu: '', no_po_ko_list: [] as string[],
     tebal_cm: '', lebar_cm: '', panjang_m: '', jumlah_keping: '',
     volume_m3: '', berat_ton: '', keterangan: '',
   })
@@ -107,7 +108,11 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
     const d = bacaDraf()
     if (!d) return
     if (d.f) setF(s => ({ ...s, ...d.f }))
-    if (Array.isArray(d.items) && d.items.length) setItems(d.items)
+    // draf lama (no_po_ko teks) → daftar pilihan
+    if (Array.isArray(d.items) && d.items.length) setItems(d.items.map((x: Rec) => ({
+      ...x, no_po_ko_list: Array.isArray(x.no_po_ko_list) ? x.no_po_ko_list
+        : String(x.no_po_ko || '').split(',').map(s => s.trim()).filter(Boolean),
+    })))
     setDraf({ waktu: d.waktu })
   }, [])
   const set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }))
@@ -119,10 +124,16 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   // stok yang ditampilkan & diperiksa adalah stok di TPK penjualan ini
   const loadStok = (kode = f.kode_tpk) => api.get('/industri/stok-produk', { params: pTpk(kode) })
     .then(r => setStok(r.data || {})).catch(() => {})
+  // No. Po.KO dari produksi (jenis produk + TPK penjualan) beserta produksi/terjual/sisa
+  const [poko, setPoko] = useState<PoKo[]>([])
+  const loadPoko = (jenis = f.jenis_produksi, kode = f.kode_tpk) =>
+    api.get<{ data: PoKo[] }>('/industri/po-ko', { params: { jenis_produksi: jenis, ...pTpk(kode) } })
+      .then(r => setPoko(r.data.data || [])).catch(() => setPoko([]))
   useEffect(() => {
     api.get('/industri/pembeli-list').then(r => setPembeli(r.data)).catch(() => {})
     loadStok()
   }, [])
+  useEffect(() => { loadPoko() }, [f.jenis_produksi, f.kode_tpk])
 
   const isGerg = f.jenis_produksi === 'gergajian'
 
@@ -154,11 +165,22 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   const stokKurang = kurang.length > 0
   const stokTersedia = sj.total ?? 0
 
+  // Alokasi No. Po.KO per set ukuran (sama dengan server): wajib dipilih & sisa harus cukup
+  const alok = alokasiSemua(poko, items.map(x => ({
+    po: x.no_po_ko_list || [], kel: x.kelompok_jenis || '', vol: volItem(x),
+  })))
+  const poMasalah = alok.map((a, i) => ({ a, i })).filter(({ a, i }) => volItem(items[i]) > 0 && (a.kosong || a.kurang > 0))
+
   const save = async () => {
     if (!f.tanggal) return toast.error('Tanggal wajib diisi')
     if (!f.kode_pembeli) return toast.error('Pilih pembeli')
     const isi = items.filter(x => volItem(x) > 0)
     if (!isi.length) return toast.error('Isi minimal 1 set ukuran dengan volume > 0')
+    if (poMasalah.length) {
+      const { a, i } = poMasalah[0]
+      return toast.error(a.kosong ? `Set ukuran ke-${i + 1}: No. Po.KO wajib dipilih`
+        : `Set ukuran ke-${i + 1}: sisa stok No. Po.KO tidak cukup (tersedia ${fmtV(a.tersedia)} m³, kurang ${fmtV(a.kurang)} m³)`)
+    }
     setSaving(true)
     try {
       await api.post('/industri/penjualan-olahan', {
@@ -166,8 +188,8 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
         items: isi.map(x => ({ ...x, volume_m3: volItem(x) })),
       })
       toast.success(`Penjualan tersimpan · ${isi.length} set ukuran`)
-      setF(blank()); setItems([blankItem()]); buangDraf(); loadStok(); onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+      setF(blank()); setItems([blankItem()]); buangDraf(); loadStok(); loadPoko(); onSaved()
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan'); loadPoko() }
     finally { setSaving(false) }
   }
 
@@ -177,7 +199,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <ShoppingCart size={16} style={{ color: 'var(--c-accent)' }} />
         <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Input Penjualan Produk Olahan</span>
-        <button className="btn btn-secondary btn-sm ml-auto" onClick={() => loadStok()} title="Muat ulang stok">
+        <button className="btn btn-secondary btn-sm ml-auto" onClick={() => { loadStok(); loadPoko() }} title="Muat ulang stok & No. Po.KO">
           <RefreshCw size={12} /> Stok
         </button>
       </div>
@@ -237,9 +259,11 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
           </select>
         </div>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
         <div><label style={lbl}>No. Dokumen</label>
           <input className="input" value={f.no_dokumen} onChange={e => set('no_dokumen', e.target.value)} placeholder="Nota/Faktur…" /></div>
+        <div><label style={lbl}>No. DKO</label>
+          <input className="input" value={f.no_dko} onChange={e => set('no_dko', e.target.value)} placeholder="Daftar Kayu Olahan…" /></div>
         <div><label style={lbl}>Harga Satuan (Rp/m³)</label>
           <input type="number" step="1" className="input font-mono" value={f.harga_satuan} onChange={e => set('harga_satuan', e.target.value)} placeholder="0" /></div>
         <div><label style={lbl}>Keterangan</label>
@@ -286,7 +310,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
             <div key={i} className="rounded-lg p-2"
               style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
               {isGerg ? (
-                <div className="grid grid-cols-2 md:grid-cols-9 gap-2 items-end">
+                <div className="grid grid-cols-2 md:grid-cols-10 gap-2 items-start">
                   <div><label style={lbl}>Kelompok</label>
                     <select className="input" value={x.kelompok_jenis}
                       onChange={e => setI(i, 'kelompok_jenis', e.target.value)}>
@@ -295,9 +319,9 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
                   <div><label style={lbl}>Jenis Kayu</label>
                     <input className="input" value={x.jenis_kayu}
                       onChange={e => setI(i, 'jenis_kayu', e.target.value)} placeholder="Meranti…" /></div>
-                  <div><label style={lbl}>No. Po.KO</label>
-                    <input className="input" value={x.no_po_ko}
-                      onChange={e => setI(i, 'no_po_ko', e.target.value)} placeholder="Po-KO/001" /></div>
+                  <div className="md:col-span-2"><label style={lbl}>No. Po.KO *</label>
+                    <PilihPoKo daftar={poko} nilai={x.no_po_ko_list || []} kelompok={x.kelompok_jenis || ''}
+                      ubah={v => setI(i, 'no_po_ko_list', v)} hasil={volItem(x) > 0 ? alok[i] : undefined} /></div>
                   <div><label style={lbl}>Tebal (cm)</label>
                     <input type="number" step="0.01" className="input font-mono" value={x.tebal_cm}
                       onChange={e => setI(i, 'tebal_cm', e.target.value)} /></div>
@@ -324,16 +348,16 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+                <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-start">
                   <div><label style={lbl}>Kelompok</label>
                     <select className="input" value={x.kelompok_jenis}
                       onChange={e => setI(i, 'kelompok_jenis', e.target.value)}>
                       <option value="">- Semua -</option>
                       {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
                     </select></div>
-                  <div><label style={lbl}>No. Po.KO</label>
-                    <input className="input" value={x.no_po_ko}
-                      onChange={e => setI(i, 'no_po_ko', e.target.value)} placeholder="Po-KO/001" /></div>
+                  <div className="md:col-span-2"><label style={lbl}>No. Po.KO *</label>
+                    <PilihPoKo daftar={poko} nilai={x.no_po_ko_list || []} kelompok={x.kelompok_jenis || ''}
+                      ubah={v => setI(i, 'no_po_ko_list', v)} hasil={volItem(x) > 0 ? alok[i] : undefined} /></div>
                   <div><label style={lbl}>Berat (ton)</label>
                     <input type="number" step="0.0001" className="input font-mono" value={x.berat_ton}
                       onChange={e => setI(i, 'berat_ton', e.target.value)} placeholder="0" /></div>
@@ -356,7 +380,12 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
           <span>Total Volume: <span className="font-mono font-bold" style={{ color: 'var(--c-text)' }}>{fmtV(totalVol)} m³</span></span>
           <span>Nilai: <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{nilai > 0 ? `Rp ${fmtN(Math.round(nilai))}` : '-'}</span></span>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>
+        {poMasalah.length > 0 && (
+          <span className="text-xs font-bold" style={{ color: 'var(--c-danger)' }}>
+            ⚠ {poMasalah.length} set ukuran: No. Po.KO belum dipilih / sisa stok tidak cukup — belum bisa disimpan
+          </span>
+        )}
+        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving || poMasalah.length > 0}>
           {saving ? <RefreshCw size={13} className="animate-spin" /> : <><Save size={13} /> Simpan</>}
         </button>
       </div>
@@ -436,6 +465,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
     { kunci: 'tanggal', label: 'Tanggal', lebar: 95, format: v => v ? fmtTgl(v) : '' },
     { kunci: 'jenis_produksi', label: 'Jenis', lebar: 110, format: v => JENIS_META[v]?.label || v },
     { kunci: 'no_dokumen', label: 'No. Dok', lebar: 140 },
+    { kunci: 'no_dko', label: 'No. DKO', lebar: 130 },
     { kunci: 'pembeli', label: 'Pembeli', lebar: 200, nilai: r => r.pembeli || r.kode_pembeli || '' },
     { kunci: 'tujuan_bongkar', label: 'Tujuan Bongkar', lebar: 180 },
     { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 105, num: true, nilai: r => Number(r.volume_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },

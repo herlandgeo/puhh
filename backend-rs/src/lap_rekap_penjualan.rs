@@ -248,7 +248,15 @@ pub(crate) async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) 
         gabung(ws, r, 0, r, NCOL - 1, V::T(txt), &g).map_err(e)?;
         ws.set_row_height(r, tinggi).map(|_| ()).map_err(e)
     };
-    nav(ws, 0, "PT. ITCI KARTIKA UTAMA", F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 22.0)?;
+    // baris paling atas: kanan M:S = No. Register Dokumen ISO (Master → Dokumen ISO)
+    let no_reg_iso = crate::dokumen_iso::no_register(&s.pool, "laporan_rekap_penjualan").await;
+    if no_reg_iso.is_empty() {
+        nav(ws, 0, "PT. ITCI KARTIKA UTAMA", F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 22.0)?;
+    } else {
+        gabung(ws, 0, 0, 0, 11, V::T("PT. ITCI KARTIKA UTAMA"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center)).map_err(e)?;
+        gabung(ws, 0, 12, 0, NCOL - 1, V::T(&no_reg_iso), &F::lap("DIN Light", 9.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Right)).map_err(e)?;
+        ws.set_row_height(0, 22.0).map_err(e)?;
+    }
     nav(ws, 1, "REKAPITULASI PENJUALAN KAYU BULAT", F::lap("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 18.0)?;
     let mut fp = vec![format!("Tujuan : {pembeli_label}")];
     if !po_label.is_empty() {

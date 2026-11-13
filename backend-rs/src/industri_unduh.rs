@@ -344,7 +344,8 @@ async fn kb_unduh(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil 
         Some(x) => nama_tpk(&s, Some(x)).await?,
         None => String::new(),
     };
-    let bytes = penggunaan_kb_xlsx(&tgl_teks(tanggal), &baris_kb, ganis.as_ref(), &judul).map_err(galat_xlsx)?;
+    let iso = crate::dokumen_iso::ambil(&s.pool, "industri_penggunaan_kb").await;
+    let bytes = penggunaan_kb_xlsx(&tgl_teks(tanggal), &baris_kb, ganis.as_ref(), &judul, &iso).map_err(galat_xlsx)?;
     xlsx(bytes, &format!("Penggunaan_Kayu_Bulat_{}.xlsx", tgl_teks(tanggal)))
 }
 
@@ -414,7 +415,8 @@ async fn terima_unduh(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
     };
     let ganis = petugas_ttd(&s, ttd.as_deref()).await?;
     let reg = pet_staff.as_ref().and_then(|p| t(p, "no_reg")).map(String::from);
-    let bytes = kayu_diterima_xlsx(&info, &baris_t, ganis.as_ref(), staff_nama.as_deref(), staff_jabatan.as_deref(), reg.as_deref())
+    let iso = crate::dokumen_iso::ambil(&s.pool, "industri_kayu_diterima").await;
+    let bytes = kayu_diterima_xlsx(&info, &baris_t, ganis.as_ref(), staff_nama.as_deref(), staff_jabatan.as_deref(), reg.as_deref(), &iso)
         .map_err(galat_xlsx)?;
     xlsx(bytes, &format!("Daftar_Kayu_Diterima_{}.xlsx", no.replace(['/', '\\'], "_")))
 }

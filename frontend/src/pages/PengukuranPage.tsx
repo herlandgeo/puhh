@@ -1657,7 +1657,8 @@ export default function PengukuranPage() {
   const [pages, setPages]     = useState(1)
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
-  const [filters, setFilters] = useState({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', belum_buku_ukur:'', belum_lhp:'', per_page:50 })
+  // ?belum_lhp=1 (dari lonceng notifikasi) langsung menyaring batang yang belum masuk LHP
+  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
   const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')

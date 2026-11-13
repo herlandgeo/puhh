@@ -1127,3 +1127,34 @@ aside label { font-size: 11px; color: var(--c-text2); }
 @media (max-width: 640px) {
   .bs-opsional { display: none; }
 }
+
+/* ── Daftar proses bernomor (components/DaftarLangkah.tsx) ──────────────────
+   Pengganti bar proses: 1 → 2 → 3 …, gerak halus (warna, garis terisi, denyut cincin). */
+.lk { display: flex; align-items: flex-start; width: 100%; margin: 0; padding: 0; list-style: none; }
+.lk-item { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.lk-garis { position: absolute; top: 11px; right: calc(50% + 15px); left: calc(-50% + 15px); height: 2px; border-radius: 2px;
+  background: var(--c-border); overflow: hidden; }
+.lk-isi { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: var(--c-success);
+  transition: transform .5s cubic-bezier(.4,0,.2,1); }
+.lk-selesai .lk-isi, .lk-aktif .lk-isi, .lk-gagal .lk-isi { transform: scaleX(1); }
+.lk-bulat { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border-radius: 50%; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--c-surface); color: var(--c-text3); border: 1.5px solid var(--c-border);
+  transition: background-color .35s ease, border-color .35s ease, color .35s ease, transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .35s ease; }
+.lk-selesai .lk-bulat { background: var(--c-success); border-color: var(--c-success); color: #fff; }
+.lk-aktif .lk-bulat { background: #2563eb; border-color: #2563eb; color: #fff; transform: scale(1.08);
+  animation: lkDenyut 2.2s ease-in-out infinite; }
+.lk-gagal .lk-bulat { background: var(--c-danger); border-color: var(--c-danger); color: #fff; }
+.lk-teks { display: flex; flex-direction: column; gap: 1px; margin-top: 5px; padding: 0 4px; max-width: 100%; }
+.lk-label { font-size: 11px; line-height: 1.25; color: var(--c-text2); transition: color .35s ease; overflow-wrap: anywhere; }
+.lk-aktif .lk-label { color: #2563eb; font-weight: 600; }
+.lk-selesai .lk-label { color: var(--c-text); }
+.lk-gagal .lk-label { color: var(--c-danger); font-weight: 600; }
+.lk-ket { font-size: 10px; color: var(--c-text3); }
+.lk-ringkas .lk-bulat { width: 20px; height: 20px; font-size: 10px; }
+.lk-ringkas .lk-garis { top: 9px; right: calc(50% + 13px); left: calc(-50% + 13px); }
+.lk-ringkas .lk-label { font-size: 10px; }
+@keyframes lkDenyut { 0%,100% { box-shadow: 0 0 0 0 rgba(37,99,235,.35); } 50% { box-shadow: 0 0 0 5px rgba(37,99,235,0); } }
+:root[data-theme="dark"] .lk-aktif .lk-bulat { background: #3b82f6; border-color: #3b82f6; }
+:root[data-theme="dark"] .lk-aktif .lk-label { color: #60a5fa; }
+@media (prefers-reduced-motion: reduce) { .lk-aktif .lk-bulat { animation: none; } .lk-isi, .lk-bulat, .lk-label { transition: none; } }

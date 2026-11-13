@@ -73,6 +73,10 @@ pub struct NumerikPy(pub String);
 
 impl<'r> sqlx::Decode<'r, Postgres> for NumerikPy {
     fn decode(v: sqlx::postgres::PgValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        // format teks (protokol simple-query, lihat `semua_banyak`): teks Postgres = str(Decimal)
+        if v.format() == sqlx::postgres::PgValueFormat::Text {
+            return Ok(NumerikPy(<&str as sqlx::Decode<Postgres>>::decode(v)?.to_string()));
+        }
         let b = <&[u8] as sqlx::Decode<Postgres>>::decode(v)?;
         numerik_biner_ke_teks(b).map(NumerikPy).ok_or_else(|| "NUMERIC rusak".into())
     }
@@ -231,6 +235,27 @@ pub fn catat_galat(teks: &str) {
     }
 }
 
+/// Galat jaringan/koneksi (bukan kesalahan kueri): soket diputus server/NAT (os 10054), DNS gagal
+/// sesaat (os 11001), baca terpotong ("expected to read … at EOF"), TLS, pool penuh. Kueri yang
+/// sama biasanya berhasil bila diulang dengan koneksi baru — lihat `ulang_bila_putus`.
+pub fn galat_koneksi(e: &sqlx::Error) -> bool {
+    use sqlx::Error as E;
+    match e {
+        E::Io(_) | E::Tls(_) | E::PoolTimedOut | E::PoolClosed | E::WorkerCrashed => true,
+        E::Protocol(m) => m.contains("expected to read") || m.contains("EOF"),
+        E::Database(d) => {
+            // 08xxx = connection exception; 57P01/57P02/57P03 = server dimatikan/belum siap;
+            // XX000 "client_termination"/"(EMAXCONN…)" = batas Supavisor
+            let kode = d.code().map(|c| c.to_string()).unwrap_or_default();
+            kode.starts_with("08") || kode.starts_with("57P") || d.message().contains("EMAXCONN")
+        }
+        _ => false,
+    }
+}
+
+/// Header penanda jawaban 503 karena koneksi basis data putus (dibaca `ulang_bila_putus` & frontend).
+pub const HEADER_PUTUS: &str = "x-sipuhh-db-putus";
+
 pub fn galat_db(e: sqlx::Error) -> ApiError {
     eprintln!("galat DB: {e}");
     catat_galat(&e.to_string());
@@ -238,7 +263,44 @@ pub fn galat_db(e: sqlx::Error) -> ApiError {
     if std::env::var("SIPUHH_DEBUG_DB").as_deref() == Ok("1") {
         return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("DB: {e}"));
     }
+    if galat_koneksi(&e) {
+        let mut g = ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Koneksi ke basis data terputus sesaat. Coba lagi dalam beberapa detik.",
+        );
+        // pool penuh: mengulang hanya menambah antrean 15 dtk lagi
+        g.body["db_putus"] = serde_json::Value::Bool(!matches!(e, sqlx::Error::PoolTimedOut));
+        return g;
+    }
     ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada basis data")
+}
+
+/// Middleware: GET/HEAD yang gagal karena koneksi basis data putus diulang otomatis (maks. 2 kali,
+/// jeda 0,4 lalu 1,2 dtk). Aman karena GET tidak menulis. Tulis TIDAK diulang (bisa sudah tersimpan).
+pub async fn ulang_bila_putus(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    use axum::http::Method;
+    if !matches!(*req.method(), Method::GET | Method::HEAD) || !req.uri().path().starts_with("/api/") {
+        return next.run(req).await;
+    }
+    let (parts, _body) = req.into_parts();
+    let salin = |p: &axum::http::request::Parts| {
+        let mut r = axum::extract::Request::new(axum::body::Body::empty());
+        *r.method_mut() = p.method.clone();
+        *r.uri_mut() = p.uri.clone();
+        *r.version_mut() = p.version;
+        *r.headers_mut() = p.headers.clone();
+        *r.extensions_mut() = p.extensions.clone();
+        r
+    };
+    let mut res = next.clone().run(salin(&parts)).await;
+    for jeda in [400u64, 1200] {
+        if !res.headers().contains_key(HEADER_PUTUS) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(jeda)).await;
+        res = next.clone().run(salin(&parts)).await;
+    }
+    res
 }
 
 /// `query(sql, params)` → daftar baris.
@@ -309,6 +371,31 @@ pub async fn semua_di(c: &mut PgConnection, q: Query<'_, Postgres, PgArguments>)
     Ok(q.fetch_all(c).await.map_err(galat_db)?.iter().map(baris_ke_json).collect())
 }
 
+/// Banyak SELECT TANPA parameter dalam SATU perjalanan ke server (protokol simple-query, pernyataan
+/// dipisah `;`). Basis data jauh (0,5–2,5 dtk per perjalanan) → layar ringkasan dengan 14 kueri
+/// berurutan turun dari belasan detik ke satu perjalanan. Hasil per pernyataan, format sama dengan
+/// `semua_di` (NUMERIC teks, tanggal http_date). JANGAN dipakai untuk SQL yang memuat masukan
+/// pengguna mentah — tidak ada pengikatan parameter di sini.
+pub async fn semua_banyak(c: &mut PgConnection, sqls: &[&str]) -> Result<Vec<Vec<Baris>>, ApiError> {
+    use futures::TryStreamExt;
+    use sqlx::Either;
+    let gabung = sqls.iter().map(|q| q.trim().trim_end_matches(';')).collect::<Vec<_>>().join(";
+");
+    let mut hasil: Vec<Vec<Baris>> = vec![Vec::new()];
+    let mut aliran = sqlx::raw_sql(&gabung).fetch_many(&mut *c);
+    while let Some(x) = aliran.try_next().await.map_err(galat_db)? {
+        match x {
+            Either::Left(_) => hasil.push(Vec::new()),
+            Either::Right(row) => hasil.last_mut().expect("selalu ada").push(baris_ke_json(&row)),
+        }
+    }
+    hasil.truncate(sqls.len());
+    if hasil.len() != sqls.len() {
+        return Err(galat_db(sqlx::Error::Protocol(format!("semua_banyak: {} hasil untuk {} kueri", hasil.len(), sqls.len()))));
+    }
+    Ok(hasil)
+}
+
 /// `execute(...)` → rowcount.
 pub async fn jalankan(c: &mut PgConnection, q: Query<'_, Postgres, PgArguments>) -> Result<u64, ApiError> {
     Ok(q.execute(c).await.map_err(galat_db)?.rows_affected())
@@ -317,6 +404,21 @@ pub async fn jalankan(c: &mut PgConnection, q: Query<'_, Postgres, PgArguments>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn galat_koneksi_dikenali() {
+        let io = |k| sqlx::Error::Io(std::io::Error::new(k, "x"));
+        assert!(galat_koneksi(&io(std::io::ErrorKind::ConnectionReset)));
+        assert!(galat_koneksi(&sqlx::Error::Protocol("expected to read 133 bytes, got 110 bytes at EOF".into())));
+        assert!(galat_koneksi(&sqlx::Error::PoolTimedOut));
+        assert!(!galat_koneksi(&sqlx::Error::RowNotFound));
+        assert!(!galat_koneksi(&sqlx::Error::Protocol("unexpected message".into())));
+        // pool penuh: 503 tanpa penanda ulang
+        let g = galat_db(sqlx::Error::PoolTimedOut);
+        assert_eq!(g.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(g.body["db_putus"], false);
+        assert_eq!(galat_db(io(std::io::ErrorKind::ConnectionReset)).body["db_putus"], true);
+    }
 
     #[test]
     fn format_tanggal_sama_dengan_flask() {

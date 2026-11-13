@@ -504,6 +504,7 @@ async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
                     MAX(p.tanggal) AS tanggal, MIN(p.jenis_produksi) AS jenis_produksi,
                     CASE WHEN COUNT(DISTINCT p.kelompok_jenis) = 1 THEN MIN(p.kelompok_jenis) END AS kelompok_jenis,
                     MIN(p.kode_pembeli) AS kode_pembeli, MIN(p.pembeli) AS pembeli, MAX(p.no_dokumen) AS no_dokumen,
+                    STRING_AGG(DISTINCT NULLIF(TRIM(p.no_dko),''), ', ') AS no_dko,
                     ROUND(SUM(p.volume_m3)::numeric,4)::float AS volume_m3,
                     ROUND(SUM(p.berat_ton)::numeric,4)::float AS berat_ton,
                     MAX(p.harga_satuan)::float AS harga_satuan,
@@ -546,6 +547,8 @@ struct ItemJual {
     volume: f64,
     berat: Option<f64>,
     no_po_ko: Option<String>,
+    /// No. Po.KO terpilih (urutan = urutan alokasi)
+    po: Vec<String>,
     keterangan: Option<String>,
 }
 
@@ -594,7 +597,11 @@ fn item_jual(raw: Option<&Value>, jenis: &str) -> (Vec<ItemJual>, Option<String>
             keping: if nol(keping) { None } else { keping.map(|k| k.trunc() as i64) },
             volume: bulat(v, 4),
             berat: num(r.get("berat_ton")),
-            no_po_ko: teks_lunak(r.get("no_po_ko")),
+            no_po_ko: {
+                let po = crate::industri_poko::pilihan_item(r);
+                if po.is_empty() { None } else { Some(po.join(", ")) }
+            },
+            po: crate::industri_poko::pilihan_item(r),
             keterangan: teks_lunak(r.get("keterangan")),
         });
     }
@@ -689,8 +696,30 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         );
     }
 
+    if items.is_empty() {
+        return galat(StatusCode::BAD_REQUEST, "Isi minimal 1 set ukuran beserta No. Po.KO-nya");
+    }
+
     let nilai = harga.filter(|h| *h != 0.0).map(|h| bulat2(vol * h));
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // Satu transaksi + kunci per industri: sisa No. Po.KO diperiksa dan dialokasikan tanpa bisa
+    // didahului penjualan lain yang sedang disimpan bersamaan.
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
+    crate::industri_poko::pastikan(&mut c).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('sipuhh_penjualan_olahan_po'))")
+        .persistent(false)
+        .execute(&mut *c)
+        .await
+        .map_err(db::galat_db)?;
+    let peta = crate::industri_poko::peta_po(&mut c, &jenis, &tpk_jual).await?;
+    let mut pakai = HashMap::new();
+    let mut alok: Vec<Vec<(String, f64)>> = Vec::new();
+    for (n, i) in items.iter().enumerate() {
+        let label = format!("Set ukuran ke-{}", n + 1);
+        match crate::industri_poko::alokasi(&peta, &mut pakai, &i.po, i.kelompok_jenis.as_deref().unwrap_or(""), i.volume, &label) {
+            Ok(a) => alok.push(a),
+            Err(m) => return galat(StatusCode::BAD_REQUEST, &m),
+        }
+    }
     let mut p = Param::default();
     let v = [
         p.ikat_str(INDUSTRI_NAMA),
@@ -712,6 +741,7 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         p.ikat(opsi(&d, "keterangan")?),
         p.ikat(username(&u)),
         p.ikat_str(&tpk_jual),
+        p.ikat(opsi(&d, "no_dko")?),
     ];
     let row = sql_satu(
         &mut c,
@@ -720,16 +750,16 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
             "INSERT INTO t_penjualan_olahan
                 (industri_nama, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli, no_dokumen, no_dkds,
                  volume_m3, berat_ton, harga_satuan, nilai, tujuan_bongkar, alamat_bongkar, alat_angkut,
-                 jenis_kendaraan, keterangan, created_by, kode_tpk)
+                 jenis_kendaraan, keterangan, created_by, kode_tpk, no_dko)
              VALUES ({}, {}::date, {}, {}, {}, {}, {}, {}, {}::numeric, {}::numeric, {}::numeric, {}::numeric,
-                     {}, {}, {}, {}, {}, {}, {}) RETURNING id",
+                     {}, {}, {}, {}, {}, {}, {}, {}) RETURNING id",
             v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
-            v[16], v[17], v[18]
+            v[16], v[17], v[18], v[19]
         ),
     )
     .await?;
     let id = row.get("id").cloned().unwrap_or(Value::Null);
-    for i in &items {
+    for (i, alokasi_item) in items.iter().zip(&alok) {
         let mut p = Param::default();
         let w = [
             p.ikat_str(&id.to_string()),
@@ -745,7 +775,7 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
             p.ikat(i.no_po_ko.clone()),
             p.ikat(i.keterangan.clone()),
         ];
-        sql_jalan(
+        let r_item = sql_satu(
             &mut c,
             &p,
             &format!(
@@ -753,12 +783,35 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
                     (penjualan_id, industri_nama, kelompok_jenis, jenis_kayu, tebal_cm, lebar_cm, panjang_m,
                      jumlah_keping, volume_m3, berat_ton, no_po_ko, keterangan)
                  VALUES ({}::int, {}, {}, {}, {}::numeric, {}::numeric, {}::numeric, {}::int, {}::numeric,
-                         {}::numeric, {}, {})",
+                         {}::numeric, {}, {}) RETURNING id",
                 w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]
             ),
         )
         .await?;
+        let item_id = r_item.get("id").cloned().unwrap_or(Value::Null).to_string();
+        for (po, v) in alokasi_item {
+            let mut p = Param::default();
+            let a = [
+                p.ikat_str(&id.to_string()),
+                p.ikat_str(&item_id),
+                p.ikat_str(INDUSTRI_NAMA),
+                p.ikat_str(po),
+                p.ikat(i.kelompok_jenis.clone()),
+                p.ikat_str(&ft(*v)),
+            ];
+            sql_jalan(
+                &mut c,
+                &p,
+                &format!(
+                    "INSERT INTO t_penjualan_olahan_po (penjualan_id, item_id, industri_nama, no_po_ko, kelompok_jenis, volume_m3)
+                     VALUES ({}::int, {}::int, {}, {}, {}, {}::numeric)",
+                    a[0], a[1], a[2], a[3], a[4], a[5]
+                ),
+            )
+            .await?;
+        }
     }
+    c.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::CREATED, json!({ "ok": true, "id": id, "nilai": nilai, "volume_m3": vol, "item": items.len() }))
 }
 
@@ -770,7 +823,7 @@ async fn jual_detail(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32
         &s,
         &p,
         &format!(
-            "SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli, no_dokumen, no_dkds,
+            "SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli, no_dokumen, no_dkds, no_dko,
                     volume_m3::float AS volume_m3, berat_ton::float AS berat_ton, harga_satuan::float AS harga_satuan,
                     nilai::float AS nilai, tujuan_bongkar, alamat_bongkar, alat_angkut, jenis_kendaraan, keterangan,
                     created_by, created_at, kode_tpk

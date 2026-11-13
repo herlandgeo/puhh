@@ -428,18 +428,46 @@ async fn logout(State(st): State<AppState>, jar: CookieJar) -> Response {
     (jar, Json(json!({ "ok": true, "pesan": "Logout berhasil" }))).into_response()
 }
 
+/// Satu perjalanan ke basis data: akun + izin + plugin (dulu 3–6 kueri berurutan; /auth/me menahan
+/// layar pertama). Bila tabel plugin belum ada (DB lama) → jalur lama yang membuatnya.
+const SQL_ME: &str = "
+SELECT u.id, u.username, u.nama, u.jabatan, u.no_hp, u.role, u.status, u.last_login,
+       ARRAY(SELECT p.feature_key FROM m_role_permission p
+              WHERE CASE u.role::text WHEN 'superadmin' THEN TRUE WHEN 'viewer' THEN p.viewer
+                                      WHEN 'operator' THEN p.operator WHEN 'admin' THEN p.admin_role ELSE FALSE END
+              ORDER BY p.feature_key COLLATE \"C\")::text[] AS _izin,
+       ARRAY(SELECT a.id FROM m_plugin_app a
+              WHERE u.role::text = 'superadmin'
+                 OR EXISTS (SELECT 1 FROM m_plugin_akses k WHERE k.plugin_id = a.id AND k.user_id = u.id)
+              ORDER BY a.nama)::text[] AS _plugin
+  FROM m_user u WHERE u.id = $1";
+
 async fn me(State(st): State<AppState>, AuthUser(c): AuthUser) -> Result<Response, ApiError> {
     let id: i32 = c
         .sub
         .parse()
         .map_err(|_| ApiError::new(StatusCode::UNAUTHORIZED, "Token tidak valid"))?;
+    match sqlx::query(SQL_ME).bind(id).persistent(false).fetch_optional(&st.pool).await {
+        Ok(Some(r)) => {
+            let mut user = crate::db::baris_ke_json(&r);
+            let izin = user.remove("_izin").unwrap_or(json!([]));
+            let plugin = user.remove("_plugin").unwrap_or(json!([]));
+            user.insert("permissions".into(), izin);
+            user.insert("plugins".into(), plugin);
+            return Ok(Json(Value::Object(user)).into_response());
+        }
+        Ok(None) => return Err(ApiError::new(StatusCode::NOT_FOUND, "User tidak ditemukan")),
+        // 42P01 = tabel plugin belum ada → jalur lama di bawah (membuat tabelnya)
+        Err(e) if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("42P01") => {}
+        Err(e) => return Err(crate::db::galat_db(e)),
+    }
     let row = sqlx::query(
         "SELECT id, username, nama, jabatan, no_hp, role, status, last_login FROM m_user WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&st.pool)
     .await
-    .map_err(galat_db)?;
+    .map_err(crate::db::galat_db)?;
     let Some(r) = row else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "User tidak ditemukan"));
     };

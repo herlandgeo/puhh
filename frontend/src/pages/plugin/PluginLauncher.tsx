@@ -1,49 +1,40 @@
 /**
- * Rute `/plugin`: daftar plugin aplikasi yang boleh dipakai user ini, dan (superadmin) Review
- * Pengajuan dari plugin — Periksa → Setujui (masuk tabel tujuan) / Tolak, dengan bar proses.
- * Backend: plugin_app.rs (daftar) & plugin_host.rs (`/api/plugin-pengajuan*`).
+ * Rute `/plugin`: satu tempat untuk semua urusan plugin aplikasi.
+ *  - **Plugin saya** — plugin yang boleh dipakai user ini. Daftar dibaca dari salinan di perangkat
+ *    bila server tidak terjangkau (plugin otomatis dipasang ke perangkat saat online).
+ *  - **Review pengajuan** (superadmin) — Periksa → Setujui (masuk tabel tujuan) / Tolak.
+ *  - **Kelola plugin** (superadmin) — tambah dari berkas .puhhplugin, perbarui, copot, izin user
+ *    (dulu di Pengaturan → Plugin Aplikasi).
+ * Backend: plugin_app.rs (daftar, pasang) & plugin_host.rs (`/api/plugin-pengajuan*`).
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Blocks, ClipboardCheck, CheckCircle2, XCircle, Eye, RefreshCw } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Blocks, ClipboardCheck, CheckCircle2, XCircle, Eye, RefreshCw, WifiOff, Settings2, HardDriveDownload } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import Spinner, { Modal } from '../../components/Spinner'
 import { useConfirm } from '../../components/ConfirmModal'
 import { useAuth } from '../../hooks/useAuth'
+import DaftarLangkah from '../../components/DaftarLangkah'
+import PengaturanPluginApp from '../../components/PengaturanPluginApp'
 import { fmtVol, fmtNum, fmtTglSlashJam } from '../../utils/fmt'
 import type { Rec } from '../../types/data'
 
-// ── bar proses ───────────────────────────────────────────────
+// ── tahap proses pengajuan ───────────────────────────────────
 
 const TAHAP = [
-  { kunci: 'draf', label: 'Draf (perangkat)' },
-  { kunci: 'diajukan', label: 'Diajukan' },
-  { kunci: 'ditinjau', label: 'Direview superadmin' },
-  { kunci: 'disetujui', label: 'Disetujui · masuk tujuan' },
+  { kunci: 'draf', label: 'Draf', ket: 'di perangkat' },
+  { kunci: 'diajukan', label: 'Diajukan', ket: 'menunggu review' },
+  { kunci: 'ditinjau', label: 'Direview', ket: 'superadmin' },
+  { kunci: 'disetujui', label: 'Disetujui', ket: 'masuk tujuan' },
 ]
 
-export function BarProses({ status }: { status: string }) {
+export function BarProses({ status, ringkas }: { status: string; ringkas?: boolean }) {
   const ditolak = status === 'ditolak'
-  const idx = ditolak ? 3 : Math.max(0, TAHAP.findIndex(t => t.kunci === status))
-  return (
-    <div className="flex items-center gap-1 w-full">
-      {TAHAP.map((t, i) => {
-        const selesai = i < idx || (i === idx && status === 'disetujui')
-        const kini = i === idx
-        const warna = ditolak && kini ? 'var(--c-danger, #dc2626)'
-          : selesai ? 'var(--c-success, #16a34a)' : kini ? 'var(--c-accent, #2563eb)' : 'var(--c-border)'
-        return (
-          <div key={t.kunci} className="flex-1 min-w-0">
-            <div style={{ height: 6, borderRadius: 3, background: warna }} />
-            <div className="text-[10px] truncate mt-0.5" style={{ color: kini ? warna : 'var(--c-text2)', fontWeight: kini ? 600 : 400 }}>
-              {ditolak && kini ? 'Ditolak' : t.label}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
+  // ditolak = gagal pada tahap keputusan (4); disetujui = semua selesai
+  const aktif = ditolak ? 3 : status === 'disetujui' ? TAHAP.length : Math.max(0, TAHAP.findIndex(t => t.kunci === status))
+  return <DaftarLangkah langkah={TAHAP} aktif={aktif} gagal={ditolak} labelGagal="Ditolak" ringkas={ringkas} />
 }
 
 const LABEL_STATUS: Record<string, [string, string]> = {
@@ -57,40 +48,81 @@ const BadgeStatus = ({ s }: { s: string }) => {
 
 // ── halaman ──────────────────────────────────────────────────
 
-interface PluginRingkas { id: string; nama: string; versi: string; deskripsi?: string; pembuat?: string; ikon?: string | null; boleh: boolean }
+interface PluginRingkas {
+  id: string; nama: string; versi: string; deskripsi?: string; pembuat?: string; ikon?: string | null; boleh: boolean
+  di_perangkat?: boolean
+}
+
+type Tab = 'saya' | 'review' | 'kelola'
+const TABS: [Tab, string, LucideIcon][] = [
+  ['saya', 'Plugin saya', Blocks], ['review', 'Review pengajuan', ClipboardCheck], ['kelola', 'Kelola plugin', Settings2],
+]
 
 export default function PluginLauncher() {
   const { hasRole } = useAuth()
   const sa = hasRole('superadmin')
+  const [sp, setSp] = useSearchParams()
+  const minta = sp.get('tab')
+  const tab: Tab = sa && (minta === 'review' || minta === 'kelola') ? minta : 'saya'
+  const pilihTab = (t: Tab) => setSp(t === 'saya' ? {} : { tab: t }, { replace: true })
+  return (
+    <div className="p-3 space-y-3">
+      {sa && (
+        <div className="flex gap-1 border-b" style={{ borderColor: 'var(--c-border)' }}>
+          {TABS.map(([k, l, Ikon]) => (
+            <button key={k} onClick={() => pilihTab(k)}
+              className="px-3 py-1.5 text-xs flex items-center gap-1 -mb-px border-b-2 transition-colors"
+              style={{ borderColor: tab === k ? 'var(--c-accent)' : 'transparent', color: tab === k ? 'var(--c-text)' : 'var(--c-text2)', fontWeight: tab === k ? 600 : 400 }}>
+              <Ikon size={13} /> {l}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'saya' && <PluginSaya />}
+      {tab === 'review' && <ReviewPengajuan />}
+      {tab === 'kelola' && <PengaturanPluginApp />}
+    </div>
+  )
+}
+
+function PluginSaya() {
   const [daftar, setDaftar] = useState<PluginRingkas[] | null>(null)
+  const [offline, setOffline] = useState(false)
   useEffect(() => {
-    api.get<{ plugins: PluginRingkas[] }>('/plugin-app', { silent: true }).then(r => setDaftar(r.data.plugins)).catch(() => setDaftar([]))
+    api.get<{ plugins: PluginRingkas[]; offline?: boolean }>('/plugin-app', { silent: true })
+      .then(r => { setDaftar(r.data.plugins); setOffline(!!r.data.offline) })
+      .catch(() => { setDaftar([]); setOffline(true) })
   }, [])
   const milik = (daftar || []).filter(p => p.boleh)
   return (
-    <div className="p-3 space-y-4">
-      <div>
-        <h2 className="font-semibold text-sm mb-2 flex items-center gap-1"><Blocks size={15} /> Plugin saya</h2>
-        {!daftar ? <Spinner /> : milik.length === 0
-          ? <div className="card p-3 text-xs" style={{ color: 'var(--c-text2)' }}>Belum ada plugin yang diizinkan untuk Anda.</div>
-          : (
-            <div className="flex flex-wrap gap-3">
-              {milik.map(p => (
-                <Link key={p.id} to={`/plugin/${p.id}`} title={p.deskripsi || p.nama}
-                  className="card p-3 hover:shadow-md flex flex-col items-center text-center gap-1.5" style={{ width: 168 }}>
-                  {p.ikon
-                    ? <img src={p.ikon} alt="" style={{ width: 56, height: 56, objectFit: 'contain' }} />
-                    : <div className="flex items-center justify-center rounded-xl" style={{ width: 56, height: 56, background: 'var(--c-surface2)' }}>
-                        <Blocks size={28} style={{ color: 'var(--c-accent)' }} /></div>}
-                  <div className="font-semibold text-xs leading-tight">{p.nama}</div>
-                  <div className="text-[10px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
-                  {p.deskripsi && <div className="text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--c-text2)' }}>{p.deskripsi}</div>}
-                </Link>
-              ))}
-            </div>
-          )}
-      </div>
-      {sa && <ReviewPengajuan />}
+    <div>
+      <h2 className="font-semibold text-sm mb-2 flex items-center gap-1"><Blocks size={15} /> Plugin saya
+        {offline && <span className="badge badge-amber ml-1 inline-flex items-center gap-1"><WifiOff size={11} /> Offline — dari perangkat ini</span>}
+      </h2>
+      {!daftar ? <Spinner /> : milik.length === 0
+        ? <div className="card p-3 text-xs" style={{ color: 'var(--c-text2)' }}>
+            {offline ? 'Server tidak terjangkau dan belum ada plugin yang terpasang di perangkat ini. Buka halaman ini sekali saat online supaya plugin terpasang ke perangkat.'
+              : 'Belum ada plugin yang diizinkan untuk Anda.'}
+          </div>
+        : (
+          <div className="flex flex-wrap gap-3">
+            {milik.map(p => (
+              <Link key={p.id} to={`/plugin/${p.id}`} title={p.deskripsi || p.nama}
+                className="card p-3 hover:shadow-md flex flex-col items-center text-center gap-1.5" style={{ width: 168 }}>
+                {p.ikon
+                  ? <img src={p.ikon} alt="" style={{ width: 56, height: 56, objectFit: 'contain' }} />
+                  : <div className="flex items-center justify-center rounded-xl" style={{ width: 56, height: 56, background: 'var(--c-surface2)' }}>
+                      <Blocks size={28} style={{ color: 'var(--c-accent)' }} /></div>}
+                <div className="font-semibold text-xs leading-tight">{p.nama}</div>
+                <div className="text-[10px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
+                {p.deskripsi && <div className="text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--c-text2)' }}>{p.deskripsi}</div>}
+                {p.di_perangkat === false
+                  ? <div className="text-[10px] flex items-center gap-1" style={{ color: 'var(--c-text3)' }}><HardDriveDownload size={11} /> Sedang dipasang ke perangkat…</div>
+                  : <div className="text-[10px] flex items-center gap-1" style={{ color: 'var(--c-success)' }}><CheckCircle2 size={11} /> Terpasang di perangkat · bisa offline</div>}
+              </Link>
+            ))}
+          </div>
+        )}
     </div>
   )
 }
@@ -134,7 +166,7 @@ function ReviewPengajuan() {
                 {['diajukan', 'ditinjau'].includes(p.status) ? <><ClipboardCheck size={13} /> Review</> : <><Eye size={13} /> Rincian</>}
               </button>
             </div>
-            <BarProses status={p.status} />
+            <BarProses status={p.status} ringkas />
             {p.catatan && <div className="text-xs" style={{ color: 'var(--c-danger, #dc2626)' }}>Catatan: {p.catatan}</div>}
             {p.hasil_pesan && <div className="text-xs" style={{ color: 'var(--c-text2)' }}>{p.hasil_pesan}</div>}
           </div>
