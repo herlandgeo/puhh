@@ -1,5 +1,6 @@
 import { Download, X } from 'lucide-react'
 import type { InfoPembaruan } from '../hooks/useUpdateCheck'
+import { klikTautanLuar } from '../utils/bukaTautan'
 
 export default function UpdateBanner({ updateInfo, onDismiss }: {
   updateInfo: InfoPembaruan | null
@@ -28,6 +29,7 @@ export default function UpdateBanner({ updateInfo, onDismiss }: {
           href={updateInfo.unduh || updateInfo.url}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={klikTautanLuar}
           style={{ color: '#a7f3d0', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 2 }}
         >
           {updateInfo.unduh ? 'Unduh pembaruan' : 'Lihat di GitHub Releases'}

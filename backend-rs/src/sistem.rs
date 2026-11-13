@@ -18,7 +18,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub const APP_VERSION: &str = "3.0.2";
+pub const APP_VERSION: &str = "3.0.3";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -28,6 +28,64 @@ pub fn router() -> Router<AppState> {
         .route("/api/version", get(versi))
         .route("/api/status", get(status))
         .route("/api/update-check", get(update_check))
+        .route("/api/sistem/buka-tautan", axum::routing::post(buka_tautan))
+}
+
+/// Aplikasi desktop: buka tautan https di peramban bawaan Windows. WebView Tauri mengabaikan
+/// `target="_blank"` dan halaman (dimuat dari 127.0.0.1) tak punya akses API Tauri, jadi sidecar —
+/// yang berjalan di komputer pengguna sendiri — yang membukanya. Hanya aktif bila backend dijalankan
+/// sebagai sidecar desktop (`SIPUHH_PARENT_PID`); di server (HF/container) → 404 dan peramban
+/// membuka tautannya sendiri (`window.open`).
+async fn buka_tautan(_u: AuthUser, Json(b): Json<Value>) -> Response {
+    if std::env::var("SIPUHH_PARENT_PID").map_or(true, |v| v.trim().is_empty()) {
+        return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
+    }
+    let url = b.get("url").and_then(Value::as_str).unwrap_or("").trim();
+    if !tautan_aman(url) {
+        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Tautan harus https://" }));
+    }
+    match buka_di_peramban(url) {
+        Ok(()) => jawab(StatusCode::OK, json!({ "ok": true })),
+        Err(e) => jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": format!("Gagal membuka peramban: {e}") })),
+    }
+}
+
+/// Hanya https tanpa spasi/tanda kutip/karakter kendali (tak bisa menjadi perintah atau berkas lokal).
+fn tautan_aman(url: &str) -> bool {
+    url.len() <= 2048
+        && url.starts_with("https://")
+        && url.len() > "https://".len()
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '\'' || c == '`')
+}
+
+#[cfg(target_os = "windows")]
+fn buka_di_peramban(url: &str) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // rundll32 url.dll: tanpa cmd.exe, jadi '&' di URL tidak ditafsirkan sebagai pemisah perintah.
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(|_| ())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn buka_di_peramban(url: &str) -> std::io::Result<()> {
+    std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(url).spawn().map(|_| ())
+}
+
+#[cfg(test)]
+mod uji_tautan {
+    use super::tautan_aman;
+    #[test]
+    fn hanya_https_bersih() {
+        assert!(tautan_aman("https://github.com/o/r/releases/download/v3.0.3/PUHH&IN_3.0.3_x64-setup.exe"));
+        assert!(!tautan_aman("http://contoh.com"));
+        assert!(!tautan_aman("file:///C:/Windows/system32/calc.exe"));
+        assert!(!tautan_aman("https://a.com\" & calc"));
+        assert!(!tautan_aman("https://"));
+    }
 }
 
 fn jawab(status: StatusCode, v: Value) -> Response {
@@ -243,11 +301,19 @@ async fn update_check(_u: AuthUser, State(s): State<AppState>, Query(a): Query<H
         (g.0, g.1.clone())
     };
     let skrg = sekarang();
-    let data = if ada.is_none() || skrg - ts > UPDATE_TTL || a.get("segar").is_some_and(|v| v == "1") {
+    let segar = a.get("segar").is_some_and(|v| v == "1");
+    // Alasan gagal hanya dikirim pada cek manual (`segar=1`, tombol di Pengaturan).
+    let mut galat: Option<String> = None;
+    let data = if ada.is_none() || skrg - ts > UPDATE_TTL || segar {
         let baru = match cari_rilis_terbaru(&s).await {
-            Ok(v) => v.unwrap_or_else(|| json!({})),
+            Ok(Some(v)) => v,
+            Ok(None) => {
+                galat = Some("Repo GitHub belum diisi di Pengaturan → Update Otomatis".into());
+                json!({})
+            }
             Err(e) => {
                 eprintln!("update-check gagal: {e}");
+                galat = Some(alasan_gagal(&e));
                 ada.unwrap_or_else(|| json!({}))
             }
         };
@@ -262,5 +328,21 @@ async fn update_check(_u: AuthUser, State(s): State<AppState>, Query(a): Query<H
     if data.as_object().is_some_and(|o| !o.is_empty()) {
         jawaban["terbaru"] = data;
     }
+    if let Some(g) = galat.filter(|_| segar) {
+        jawaban["galat"] = json!(g);
+    }
     jawab(StatusCode::OK, jawaban)
+}
+
+/// Pesan galat GitHub yang bisa dipahami pengguna.
+fn alasan_gagal(e: &str) -> String {
+    if e.contains("HTTP 404") {
+        "Repo tidak ditemukan atau belum ada rilis yang diterbitkan (Draft/Pre-release tidak dihitung). Repo privat butuh token.".into()
+    } else if e.contains("HTTP 401") {
+        "Token GitHub tidak valid atau kedaluwarsa".into()
+    } else if e.contains("HTTP 403") {
+        "Akses GitHub ditolak atau batas permintaan API tercapai - coba lagi nanti".into()
+    } else {
+        format!("Gagal menghubungi GitHub: {e}")
+    }
 }

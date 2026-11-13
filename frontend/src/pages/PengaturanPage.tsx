@@ -6,7 +6,11 @@ import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth'
 
 // Versi aplikasi & pembanding semver: satu sumber dengan banner pembaruan.
-import { CURRENT_VERSION, normalizeRepo, isNewer } from '../hooks/useUpdateCheck'
+import { CURRENT_VERSION, normalizeRepo, isNewer, cekPembaruanSekarang } from '../hooks/useUpdateCheck'
+import type { JawabanCek } from '../hooks/useUpdateCheck'
+import { IS_MOBILE } from '../mobile/platform'
+import { klikTautanLuar } from '../utils/bukaTautan'
+import { fmtTglSlashJam } from '../utils/fmt'
 
 import Spinner from '../components/Spinner'
 import PengaturanAsisten from '../components/PengaturanAsisten'
@@ -18,6 +22,7 @@ export default function PengaturanPage() {
   const [githubLoading,   setGithubLoading]   = useState(false)
   const [githubSaving,    setGithubSaving]    = useState(false)
   const [checkingUpdate,  setCheckingUpdate]  = useState(false)
+  const [hasilCek,        setHasilCek]        = useState<(JawabanCek & { waktu: Date }) | null>(null)
 
   useEffect(() => {
     if (!hasRole('admin')) return
@@ -46,54 +51,23 @@ export default function PengaturanPage() {
     }
   }
 
+  // Cek lewat SERVER (`segar=1`, melewati simpanan 6 jam) — jalur yang sama dengan banner, jadi
+  // hasilnya langsung tampil sebagai banner tanpa muat ulang. Admin: isian repo/token disimpan dulu.
   const handleCheckUpdate = async () => {
-    const repo = normalizeRepo(githubRepo)
-    if (!repo) { toast.error('Isi repo GitHub dulu (format: owner/repo)'); return }
     setCheckingUpdate(true)
     try {
-      const headers: Record<string, string> = { Accept: 'application/vnd.github+json' }
-      if (githubToken.trim()) headers['Authorization'] = `Bearer ${githubToken.trim()}`
-
-      // Cek dulu apakah repo bisa diakses
-      const repoResp = await fetch(`https://api.github.com/repos/${repo}`, { headers })
-      if (repoResp.status === 404) {
-        toast.error(`Repo "${repo}" tidak ditemukan atau private (perlu token)`, { duration: 7000 })
-        return
+      if (hasRole('admin') && normalizeRepo(githubRepo)) {
+        const repo = normalizeRepo(githubRepo)
+        await api.post('/admin/config/github', { github_repo: repo, github_token: githubToken }, { silent: true })
+        setGithubRepo(repo)
       }
-      if (repoResp.status === 401) {
-        toast.error('Token GitHub tidak valid atau kadaluarsa', { duration: 5000 })
-        return
-      }
-      if (repoResp.status === 403) {
-        toast.error('GitHub API rate limit atau akses ditolak - coba lagi nanti', { duration: 5000 })
-        return
-      }
-
-      // Cek releases
-      const relResp = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers })
-      if (relResp.status === 404) {
-        toast.error(`Repo "${repo}" ditemukan tapi belum ada release yang dipublish`, { duration: 7000 })
-        return
-      }
-      if (!relResp.ok) {
-        toast.error(`GitHub API error: HTTP ${relResp.status}`)
-        return
-      }
-
-      const release = await relResp.json()
-      const latestTag = release.tag_name || ''
-      if (!latestTag) { toast.error('Release tidak memiliki tag version'); return }
-
-      if (isNewer(latestTag, CURRENT_VERSION)) {
-        localStorage.removeItem('sipuhh_update_cache')
-        localStorage.removeItem('sipuhh_update_dismissed')
-        toast.success(`Update tersedia: ${latestTag} - banner muncul setelah reload`, { duration: 4000 })
-        setTimeout(() => window.location.reload(), 2500)
-      } else {
-        toast.success(`Sudah versi terbaru - GitHub: ${latestTag} | App: v${CURRENT_VERSION}`, { duration: 5000 })
-      }
+      const { data, info } = await cekPembaruanSekarang()
+      setHasilCek({ ...data, waktu: new Date() })
+      if (data.galat) toast.error(data.galat, { duration: 7000 })
+      else if (info) toast.success(`Versi baru v${info.version} tersedia`, { duration: 5000 })
+      else toast.success(`Sudah versi terbaru (v${CURRENT_VERSION})`, { duration: 4000 })
     } catch (e) {
-      toast.error(`Gagal cek update: ${e.message}`)
+      toast.error(`Gagal cek pembaruan: ${e.response?.data?.error || e.message}`)
     } finally {
       setCheckingUpdate(false)
     }
@@ -138,6 +112,49 @@ export default function PengaturanPage() {
         </div>
       )}
 
+      {/* Pembaruan aplikasi — semua pengguna */}
+      <div className="card p-4 space-y-3">
+        <div className="flex items-center gap-2 font-semibold text-sm">
+          <Download size={15} style={{ color: 'var(--c-accent)' }} />
+          Pembaruan Aplikasi
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span>Versi terpasang: <b>v{CURRENT_VERSION}</b></span>
+          {hasilCek?.terbaru?.versi && (
+            <span>Rilis terbaru di GitHub: <b>v{hasilCek.terbaru.versi}</b></span>
+          )}
+          <div className="flex-1" />
+          <button className="btn btn-primary btn-sm gap-1.5" onClick={handleCheckUpdate} disabled={checkingUpdate}>
+            {checkingUpdate ? <Spinner size={12}/> : <RefreshCw size={12}/>}
+            Cek pembaruan sekarang
+          </button>
+        </div>
+        {hasilCek && (() => {
+          const t = hasilCek.terbaru
+          const baru = !!t?.versi && isNewer(t.versi, CURRENT_VERSION)
+          const unduh = t && ((IS_MOBILE ? t.unduh_android : t.unduh_windows) || t.url)
+          return (
+            <div className="text-xs rounded px-3 py-2"
+              style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
+              {hasilCek.galat ? (
+                <span style={{ color: 'var(--c-danger, #dc2626)' }}>{hasilCek.galat}</span>
+              ) : baru ? (
+                <span>
+                  Versi baru <b>v{t!.versi}</b> tersedia — banner pembaruan sudah ditampilkan di atas.{' '}
+                  {unduh && <a href={unduh} target="_blank" rel="noopener noreferrer" onClick={klikTautanLuar}
+                    className="underline font-semibold">
+                    {(IS_MOBILE ? t!.unduh_android : t!.unduh_windows) ? 'Unduh pembaruan' : 'Lihat di GitHub Releases'}
+                  </a>}
+                </span>
+              ) : (
+                <span>Aplikasi sudah versi terbaru.</span>
+              )}
+              <span className="text-[var(--c-text3)]"> · dicek {fmtTglSlashJam(hasilCek.waktu.toISOString())}</span>
+            </div>
+          )
+        })()}
+      </div>
+
       {/* GitHub Release Update Check */}
       {hasRole('admin') && (
         <div className="card p-4 space-y-3">
@@ -147,7 +164,8 @@ export default function PengaturanPage() {
           </div>
           <p className="text-xs text-[var(--c-text2)] leading-relaxed">
             Isi dengan nama repo GitHub (format: <code className="bg-[var(--c-surface2)] px-1 rounded">owner/repo</code>).
-            Aplikasi akan mengecek release terbaru setiap 24 jam dan menampilkan notifikasi jika ada versi baru.
+            Server mengecek rilis terbaru (bukan Draft/Pre-release, tag <code className="bg-[var(--c-surface2)] px-1 rounded">v&lt;versi&gt;</code>)
+            paling lama tiap 6 jam dan menampilkan banner bila ada versi baru.
           </p>
           {githubLoading ? (
             <div className="flex items-center gap-2 text-xs text-[var(--c-text3)]">
@@ -183,9 +201,10 @@ export default function PengaturanPage() {
                   className="btn btn-secondary btn-sm gap-1.5"
                   onClick={handleCheckUpdate}
                   disabled={checkingUpdate || !githubRepo.trim()}
+                  title="Simpan repo & token, lalu cek rilis terbaru lewat server"
                 >
                   {checkingUpdate ? <Spinner size={12}/> : <RefreshCw size={12}/>}
-                  Cek Sekarang
+                  Simpan &amp; Cek
                 </button>
               </div>
               <p className="text-xs text-[var(--c-text3)]">
