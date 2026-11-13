@@ -208,7 +208,9 @@ export default function PengaturanPage() {
                 </button>
               </div>
               <p className="text-xs text-[var(--c-text3)]">
-                Token diperlukan jika repo private. Buat di GitHub → Settings → Developer settings → Personal access tokens → read:packages scope.
+                Token diperlukan jika repo private. Buat di GitHub → Settings → Developer settings → Personal access tokens:
+                Fine-grained token untuk repo ini dengan izin <b>Contents: Read-only</b> (atau token classic dengan scope <code className="bg-[var(--c-surface2)] px-1 rounded">repo</code>).
+                Token hanya disimpan di server, tidak dikirim ke peramban.
               </p>
             </>
           )}
