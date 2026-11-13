@@ -9,8 +9,11 @@
 //! (`isi_kop_templat`, `ganti_teks_docx`). Isian master yang kosong: No. Register kosong = tidak
 //! dicetak; tanggal/revisi kosong = nilai di templat/kode dibiarkan.
 //!
-//! Endpoint: `GET /api/master/dokumen-iso` (semua user login), `PUT /api/master/dokumen-iso/{kunci}`
-//! (admin+; tercatat di audit_log lewat trigger).
+//! Endpoint: `GET /api/master/dokumen-iso` (semua user login; `bawaan` = baris yang dipakai laporan),
+//! `PUT /api/master/dokumen-iso/{kunci}` (admin+), `POST /api/master/dokumen-iso` (superadmin: dokumen
+//! tambahan, kunci `dok_<waktu>`), `DELETE /api/master/dokumen-iso/{kunci}` (superadmin; baris bawaan
+//! tidak bisa dihapus karena dipakai laporan — kosongkan No. Register-nya bila tidak ingin dicetak).
+//! Semua tulis tercatat di audit_log lewat trigger.
 
 use crate::auth::AppState;
 use crate::db;
@@ -32,8 +35,8 @@ type Hasil = Result<Response, ApiError>;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/master/dokumen-iso", get(daftar))
-        .route("/api/master/dokumen-iso/{kunci}", put(simpan))
+        .route("/api/master/dokumen-iso", get(daftar).post(tambah))
+        .route("/api/master/dokumen-iso/{kunci}", put(simpan).delete(hapus))
 }
 
 /// Baris bawaan (diisi sekali bila belum ada; nilainya = yang dicetak aplikasi sebelum master ini ada).
@@ -196,6 +199,33 @@ pub fn serial_excel(d: NaiveDate) -> f64 {
     (d - NaiveDate::from_ymd_opt(1899, 12, 30).expect("tanggal sah")).num_days() as f64
 }
 
+/// Rentang kolom (awal, akhir) judul kop yang berbagi baris dengan No. Register di kolom
+/// `reg_awal..`. Dipilih dari lebar kolom sebenarnya supaya bagian kosong di kiri ≈ bagian kanan
+/// (No. Register + kolom kosong sebelumnya) → teks rata tengah jatuh di TENGAH halaman, bukan di
+/// tengah sisa kolom. Lebar rentang minimal `min_lebar` satuan lebar kolom Excel (supaya teks tidak
+/// terpotong); bila tidak ada yang memenuhi, rentang terlebar dipakai.
+pub fn rentang_tengah(lebar: &[f64], reg_awal: usize, min_lebar: f64) -> (usize, usize) {
+    let jumlah = |a: usize, b: usize| -> f64 { lebar.get(a..b).map(|x| x.iter().sum()).unwrap_or(0.0) };
+    let mut terbaik = (0usize, reg_awal.saturating_sub(1), f64::MAX, 0.0f64);
+    for s in 0..reg_awal {
+        for e in s..reg_awal {
+            let isi = jumlah(s, e + 1);
+            if isi < min_lebar {
+                continue;
+            }
+            let selisih = (jumlah(0, s) - jumlah(e + 1, lebar.len())).abs();
+            // selisih terkecil; bila sama, rentang terlebar
+            if selisih < terbaik.2 - 1e-9 || ((selisih - terbaik.2).abs() <= 1e-9 && isi > terbaik.3) {
+                terbaik = (s, e, selisih, isi);
+            }
+        }
+    }
+    if terbaik.2 == f64::MAX {
+        return (0, reg_awal.saturating_sub(1));
+    }
+    (terbaik.0, terbaik.1)
+}
+
 /// Cara menulis tanggal di sel kop templat.
 #[derive(Clone, Copy)]
 pub enum FormatTgl {
@@ -278,6 +308,10 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>) -> Hasil {
         BAWAAN.iter().position(|x| x.kunci == k).unwrap_or(usize::MAX)
     };
     rows.sort_by_key(pos);
+    for r in rows.iter_mut() {
+        let k = r.get("kunci").and_then(Value::as_str).unwrap_or("").to_string();
+        r.insert("bawaan".into(), Value::Bool(BAWAAN.iter().any(|x| x.kunci == k)));
+    }
     Ok(Json(rows).into_response())
 }
 
@@ -304,10 +338,12 @@ async fn simpan(u: AuthUser, State(s): State<AppState>, Path(kunci): Path<String
     pastikan_tabel(&s.pool).await?;
     let terbit = tanggal(&d, "tgl_terbit", "tanggal terbit")?;
     let revisi_tgl = tanggal(&d, "tgl_revisi", "tanggal revisi")?;
+    // nama laporan baris bawaan tetap (menunjukkan tempat cetaknya); dokumen tambahan boleh diganti
+    let laporan = if BAWAAN.iter().any(|x| x.kunci == kunci) { None } else { teks(&d, "laporan", 150)? };
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let r = sqlx::query(
         "UPDATE m_dokumen_iso SET nama_dokumen = $2, no_register = $3, revisi = $4, tgl_terbit = $5::date,
-                tgl_revisi = $6::date, keterangan = $7, diperbarui_pada = NOW()
+                tgl_revisi = $6::date, keterangan = $7, laporan = COALESCE($8, laporan), diperbarui_pada = NOW()
           WHERE kunci = $1",
     )
     .bind(&kunci)
@@ -317,6 +353,7 @@ async fn simpan(u: AuthUser, State(s): State<AppState>, Path(kunci): Path<String
     .bind(terbit)
     .bind(revisi_tgl)
     .bind(teks(&d, "keterangan", 2000)?)
+    .bind(laporan)
     .persistent(false)
     .execute(&mut *c)
     .await
@@ -325,6 +362,63 @@ async fn simpan(u: AuthUser, State(s): State<AppState>, Path(kunci): Path<String
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Dokumen tidak ditemukan"));
     }
     Ok(Json(json!({ "ok": true, "pesan": "Dokumen ISO disimpan" })).into_response())
+}
+
+async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("superadmin")?;
+    pastikan_tabel(&s.pool).await?;
+    let Some(laporan) = teks(&d, "laporan", 150)? else {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Nama laporan / penggunaan dokumen wajib diisi"));
+    };
+    let Some(no) = teks(&d, "no_register", 60)? else {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "No. Register wajib diisi"));
+    };
+    let terbit = tanggal(&d, "tgl_terbit", "tanggal terbit")?;
+    let revisi_tgl = tanggal(&d, "tgl_revisi", "tanggal revisi")?;
+    let kunci = format!("dok_{}", chrono::Utc::now().format("%Y%m%d%H%M%S%3f"));
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    sqlx::query(
+        "INSERT INTO m_dokumen_iso(kunci, laporan, nama_dokumen, no_register, revisi, tgl_terbit, tgl_revisi, keterangan)
+         VALUES ($1, $2, $3, $4, $5, $6::date, $7::date, $8)",
+    )
+    .bind(&kunci)
+    .bind(laporan)
+    .bind(teks(&d, "nama_dokumen", 200)?)
+    .bind(no)
+    .bind(teks(&d, "revisi", 20)?)
+    .bind(terbit)
+    .bind(revisi_tgl)
+    .bind(teks(&d, "keterangan", 2000)?)
+    .persistent(false)
+    .execute(&mut *c)
+    .await
+    .map_err(db::galat_db)?;
+    Ok((StatusCode::CREATED, Json(json!({ "ok": true, "kunci": kunci, "pesan": "Dokumen ISO ditambahkan" }))).into_response())
+}
+
+async fn hapus(u: AuthUser, State(s): State<AppState>, Path(kunci): Path<String>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    if let Some(b) = BAWAAN.iter().find(|x| x.kunci == kunci) {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            &format!(
+                "Dokumen ini dipakai laporan \"{}\" dan tidak bisa dihapus. Kosongkan No. Register-nya bila tidak ingin dicetak.",
+                b.laporan
+            ),
+        ));
+    }
+    pastikan_tabel(&s.pool).await?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let r = sqlx::query("DELETE FROM m_dokumen_iso WHERE kunci = $1")
+        .bind(&kunci)
+        .persistent(false)
+        .execute(&mut *c)
+        .await
+        .map_err(db::galat_db)?;
+    if r.rows_affected() == 0 {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Dokumen tidak ditemukan"));
+    }
+    Ok(Json(json!({ "ok": true, "pesan": "Dokumen ISO dihapus" })).into_response())
 }
 
 #[cfg(test)]
@@ -339,6 +433,14 @@ mod tests {
         assert_eq!(serial_excel(d), 45659.0);
         assert_eq!(dari_bawaan("lmkb_antara").no_register, "ITCI.FRM.PUH.01.05.00");
         assert_eq!(awalan_berkas(""), "");
+        // tengah halaman: kiri kosong ≈ kanan (register + sisa)
+        let l = [10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0];
+        assert_eq!(rentang_tengah(&l, 8, 40.0), (2, 7));
+        let (s, e) = rentang_tengah(&[4.0, 10.0, 16.0, 28.0, 9.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 6.0, 9.0], 12, 34.0);
+        let w = [4.0, 10.0, 16.0, 28.0, 9.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 5.0, 8.0, 6.0, 9.0];
+        let kiri: f64 = w[..s].iter().sum();
+        let kanan: f64 = w[e + 1..].iter().sum();
+        assert!((kiri - kanan).abs() <= 4.0, "{s} {e} {kiri} {kanan}");
         // kunci unik
         let mut k: Vec<_> = BAWAAN.iter().map(|x| x.kunci).collect();
         k.sort();

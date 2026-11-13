@@ -627,6 +627,8 @@ async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
 }
 
 const FMT_B: &str = "#,##0;-#,##0;\"-\"";
+/// Lebar kolom A..R Rekap Daftar LHP (dipakai juga untuk menengahkan kop).
+const LEBAR_REKAP_DAFTAR: [f64; 18] = [5.0, 22.0, 13.0, 18.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 10.0, 14.0];
 const FMT_V: &str = "#,##0.00;-#,##0.00;\"-\"";
 
 #[allow(clippy::too_many_arguments)]
@@ -661,8 +663,10 @@ fn tulis_rekap_daftar(
     for (i, (t, g, h)) in kop.iter().enumerate() {
         // baris paling atas: kanan O:R = No. Register Dokumen ISO (Master → Dokumen ISO)
         if i == 0 && !no_reg_iso.is_empty() {
-            gabung(ws, 0, 0, 0, NCOLS - 5, V::T(t), g)?;
-            gabung(ws, 0, NCOLS - 4, 0, NCOLS - 1, V::T(no_reg_iso), &F::lap("DIN Light", 9.0).tebal().warna(0x1E3A5F).rata(Right))?;
+            crate::industri_xlsx::kop_judul_register(
+                ws, 0, &LEBAR_REKAP_DAFTAR, NCOLS - 4, NCOLS - 1, t, g,
+                no_reg_iso, &F::lap("DIN Light", 9.0).tebal().warna(0x1E3A5F).rata(Right), None,
+            )?;
         } else {
             gabung(ws, i as u32, 0, i as u32, NCOLS - 1, V::T(t), g)?;
         }
@@ -702,7 +706,7 @@ fn tulis_rekap_daftar(
     }
     ws.set_row_height(4, 28)?;
     ws.set_row_height(5, 32)?;
-    for (i, w) in [5.0, 22.0, 13.0, 18.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 8.0, 13.0, 10.0, 14.0].iter().enumerate() {
+    for (i, w) in LEBAR_REKAP_DAFTAR.iter().enumerate() {
         ws.set_column_width(i as u16, *w)?;
     }
 

@@ -143,6 +143,9 @@ async fn templat(_u: AuthUser) -> Hasil {
 
 // ── daftar kayu bulat ───────────────────────────────────────
 
+/// Lebar kolom A..O Daftar Kayu Bulat (dipakai juga untuk menengahkan kop).
+const LEBAR_DKB: [f64; 15] = [5.0, 24.0, 18.0, 16.0, 16.0, 18.0, 12.0, 10.0, 11.0, 14.0, 12.0, 15.0, 13.0, 10.0, 13.0];
+
 async fn daftar_kayu_bulat(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let no_skshhk = arg(&a, "no_skshhk").trim();
     let (tgl_dari, tgl_ke, pembeli, tujuan) = (arg(&a, "tgl_dari"), arg(&a, "tgl_ke"), arg(&a, "pembeli"), arg(&a, "tujuan"));
@@ -231,10 +234,13 @@ async fn daftar_kayu_bulat(_u: AuthUser, State(s): State<AppState>, Query(a): Q)
     if no_reg_iso.is_empty() {
         hrow(ws, 0, "PT. ITCI KARTIKA UTAMA", nav, true, 12.0, FormatAlign::Center, 22.0)?;
     } else {
-        gabung(ws, 0, 0, 0, ncol_akhir - 4, V::T("PT. ITCI KARTIKA UTAMA"),
-            &F::new("DIN Light", 12.0).warna(PUTIH).latar(nav).rata(FormatAlign::Center).tebal()).map_err(e)?;
-        gabung(ws, 0, ncol_akhir - 3, 0, ncol_akhir, V::T(&no_reg_iso),
-            &F::new("DIN Light", 9.0).warna(PUTIH).latar(nav).rata(FormatAlign::Right).tebal()).map_err(e)?;
+        crate::industri_xlsx::kop_judul_register(
+            ws, 0, &LEBAR_DKB, ncol_akhir - 3, ncol_akhir, "PT. ITCI KARTIKA UTAMA",
+            &F::new("DIN Light", 12.0).warna(PUTIH).latar(nav).rata(FormatAlign::Center).tebal(),
+            &no_reg_iso, &F::new("DIN Light", 9.0).warna(PUTIH).latar(nav).rata(FormatAlign::Right).tebal(),
+            Some(&F::new("DIN Light", 9.0).latar(nav)),
+        )
+        .map_err(e)?;
         ws.set_row_height(0, 22.0).map_err(e)?;
     }
     hrow(ws, 1, "DAFTAR KAYU BULAT", nav, true, 11.0, FormatAlign::Center, 18.0)?;
@@ -254,7 +260,7 @@ async fn daftar_kayu_bulat(_u: AuthUser, State(s): State<AppState>, Query(a): Q)
         "No.", "No. SKSHHK", "No. DKB", "No. LHP", "ID Barcode", "Jenis Kayu", "Kel. Jenis", "No. Pohon", "Panjang (m)",
         "D. Pangkal (cm)", "D. Ujung (cm)", "D. Rata-rata (cm)", "Volume (m³)", "Sortimen", "Kel. Diameter",
     ];
-    let lebar = [5.0, 24.0, 18.0, 16.0, 16.0, 18.0, 12.0, 10.0, 11.0, 14.0, 12.0, 15.0, 13.0, 10.0, 13.0];
+    let lebar = LEBAR_DKB;
     ws.set_row_height(4, 30).map_err(e)?;
     let hdr = F::new("DIN Light", 9.0).tebal().warna(PUTIH).latar(nav).rata(FormatAlign::Center).bungkus().garis();
     for (i, (h, w)) in hdrs.iter().zip(lebar).enumerate() {

@@ -253,8 +253,12 @@ pub(crate) async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) 
     if no_reg_iso.is_empty() {
         nav(ws, 0, "PT. ITCI KARTIKA UTAMA", F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 22.0)?;
     } else {
-        gabung(ws, 0, 0, 0, 11, V::T("PT. ITCI KARTIKA UTAMA"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center)).map_err(e)?;
-        gabung(ws, 0, 12, 0, NCOL - 1, V::T(&no_reg_iso), &F::lap("DIN Light", 9.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Right)).map_err(e)?;
+        crate::industri_xlsx::kop_judul_register(
+            ws, 0, &lebar, 12, NCOL - 1, "PT. ITCI KARTIKA UTAMA",
+            &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center),
+            &no_reg_iso, &F::lap("DIN Light", 9.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Right), None,
+        )
+        .map_err(e)?;
         ws.set_row_height(0, 22.0).map_err(e)?;
     }
     nav(ws, 1, "REKAPITULASI PENJUALAN KAYU BULAT", F::lap("DIN Light", 11.0).tebal().warna(0x1E3A5F).rata(FormatAlign::Center), 18.0)?;

@@ -263,6 +263,37 @@ pub fn gabung(ws: &mut Worksheet, r1: u32, c1: u16, r2: u32, c2: u16, v: V, g: &
     tulis(ws, r1, c1, v, g)
 }
 
+/// `gabung` yang juga menerima rentang satu sel (merge_range satu sel = galat).
+pub fn gabung_aman(ws: &mut Worksheet, r1: u32, c1: u16, r2: u32, c2: u16, v: V, g: &F) -> Result<(), XlsxError> {
+    if r1 == r2 && c1 == c2 {
+        tulis(ws, r1, c1, v, g)
+    } else {
+        gabung(ws, r1, c1, r2, c2, v, g)
+    }
+}
+
+/// Baris kop berisi judul di TENGAH halaman + No. Register Dokumen ISO di kolom `reg_awal..=akhir`.
+/// Rentang judul simetris terhadap lebar kolom (`dokumen_iso::rentang_tengah`); sel kosong di kiri dan
+/// di antara judul–register diberi gaya `kosong` (mis. latar navy pada DKB).
+#[allow(clippy::too_many_arguments)]
+pub fn kop_judul_register(
+    ws: &mut Worksheet, r: u32, lebar: &[f64], reg_awal: u16, akhir: u16,
+    judul: &str, g_judul: &F, no_reg: &str, g_reg: &F, kosong: Option<&F>,
+) -> Result<(), XlsxError> {
+    let (s, e) = crate::dokumen_iso::rentang_tengah(&lebar[..=akhir as usize], reg_awal as usize, 34.0);
+    let (s, e) = (s as u16, e as u16);
+    if let Some(k) = kosong {
+        if s > 0 {
+            gabung_aman(ws, r, 0, r, s - 1, V::K, k)?;
+        }
+        if e + 1 < reg_awal {
+            gabung_aman(ws, r, e + 1, r, reg_awal - 1, V::K, k)?;
+        }
+    }
+    gabung_aman(ws, r, s, r, e, V::T(judul), g_judul)?;
+    gabung_aman(ws, r, reg_awal, r, akhir, V::T(no_reg), g_reg)
+}
+
 pub fn simpan(mut wb: Workbook) -> Result<Vec<u8>, XlsxError> {
     wb.save_to_buffer()
 }
