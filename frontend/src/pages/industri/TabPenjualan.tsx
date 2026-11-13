@@ -12,7 +12,7 @@ import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, type Rentang } from './kerangka'
 import PenjualanDetailModal from './PenjualanDetailModal'
-import PilihPoKo, { alokasiSemua, type PoKo } from './PilihPoKo'
+import PilihPoKo, { alokasiSemua, bermasalah, RingkasanPoKo, type PoKo } from './PilihPoKo'
 
 import type { Rec } from '../../types/data'
 import type { DaftarHalaman, PenjualanOlahanRow } from '../../types/industri'
@@ -166,10 +166,9 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   const stokTersedia = sj.total ?? 0
 
   // Alokasi No. Po.KO per set ukuran (sama dengan server): wajib dipilih & sisa harus cukup
-  const alok = alokasiSemua(poko, items.map(x => ({
-    po: x.no_po_ko_list || [], kel: x.kelompok_jenis || '', vol: volItem(x),
-  })))
-  const poMasalah = alok.map((a, i) => ({ a, i })).filter(({ a, i }) => volItem(items[i]) > 0 && (a.kosong || a.kurang > 0))
+  const itemPo = items.map(x => ({ po: (x.no_po_ko_list || []) as string[], kel: x.kelompok_jenis || '', vol: volItem(x) }))
+  const alok = alokasiSemua(poko, itemPo)
+  const poMasalah = alok.map((a, i) => ({ a, i })).filter(({ a, i }) => bermasalah(a, itemPo[i].vol))
 
   const save = async () => {
     if (!f.tanggal) return toast.error('Tanggal wajib diisi')
@@ -179,7 +178,8 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
     if (poMasalah.length) {
       const { a, i } = poMasalah[0]
       return toast.error(a.kosong ? `Set ukuran ke-${i + 1}: No. Po.KO wajib dipilih`
-        : `Set ukuran ke-${i + 1}: sisa stok No. Po.KO tidak cukup (tersedia ${fmtV(a.tersedia)} m³, kurang ${fmtV(a.kurang)} m³)`)
+        : a.salah ? `Set ukuran ke-${i + 1}: ${a.salah}`
+        : `Set ukuran ke-${i + 1}: sisa stok No. Po.KO kelompok ${itemPo[i].kel || '-'} tidak cukup (tersedia ${fmtV(a.tersedia)} m³, kurang ${fmtV(a.kurang)} m³)`)
     }
     setSaving(true)
     try {
@@ -373,6 +373,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
             </div>
           ))}
         </div>
+        <RingkasanPoKo daftar={poko} items={itemPo} hasil={alok} />
       </div>
 
       <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
@@ -382,7 +383,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
         </div>
         {poMasalah.length > 0 && (
           <span className="text-xs font-bold" style={{ color: 'var(--c-danger)' }}>
-            ⚠ {poMasalah.length} set ukuran: No. Po.KO belum dipilih / sisa stok tidak cukup — belum bisa disimpan
+            ⚠ {poMasalah.length} set ukuran: No. Po.KO belum dipilih / kelompok tidak sesuai / sisa stok kelompok tidak cukup — belum bisa disimpan
           </span>
         )}
         <button className="btn btn-primary btn-sm" onClick={save} disabled={saving || poMasalah.length > 0}>

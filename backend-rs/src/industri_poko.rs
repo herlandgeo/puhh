@@ -124,15 +124,29 @@ pub fn alokasi(
     if pilihan.is_empty() {
         return Err(format!("{label}: No. Po.KO wajib dipilih"));
     }
-    let tersedia: Vec<(String, f64)> = pilihan.iter().map(|po| (po.clone(), sisa(peta, pakai, po, kel).max(0.0))).collect();
-    if let Some((po, _)) = tersedia.iter().find(|(po, _)| !peta.keys().any(|k| &k.0 == po)) {
+    if let Some(po) = pilihan.iter().find(|po| !peta.keys().any(|k| &k.0 == *po)) {
         return Err(format!("{label}: No. Po.KO {po} tidak ada di produksi (jenis produk & TPK ini)"));
     }
+    // stok Po.KO dicatat per kelompok jenis → kelompok wajib dipilih & harus diproduksi Po.KO itu
+    let punya_kelompok = |po: &str| peta.keys().any(|k| k.0 == po && !k.1.is_empty());
+    if kel.is_empty() {
+        if let Some(po) = pilihan.iter().find(|po| punya_kelompok(po)) {
+            return Err(format!("{label}: pilih Kelompok Jenis — stok No. Po.KO {po} dicatat per kelompok jenis"));
+        }
+    } else if let Some(po) = pilihan.iter().find(|po| !peta.keys().any(|k| &k.0 == *po && k.1 == kel)) {
+        let ada: Vec<&str> = peta.keys().filter(|k| &k.0 == po && !k.1.is_empty()).map(|k| k.1.as_str()).collect();
+        return Err(format!(
+            "{label}: No. Po.KO {po} tidak memproduksi kelompok {kel}{}",
+            if ada.is_empty() { String::new() } else { format!(" (hanya {})", ada.join(", ")) }
+        ));
+    }
+    let tersedia: Vec<(String, f64)> = pilihan.iter().map(|po| (po.clone(), sisa(peta, pakai, po, kel).max(0.0))).collect();
     let total: f64 = b4(tersedia.iter().map(|x| x.1).sum());
     if volume > total + 1e-6 {
         let rinci = tersedia.iter().map(|(po, v)| format!("{po}: {}", fmt4(*v))).collect::<Vec<_>>().join(", ");
         return Err(format!(
-            "{label}: sisa stok No. Po.KO tidak cukup — tersedia {} m³ ({rinci}), diminta {} m³.",
+            "{label}: sisa stok No. Po.KO kelompok {} tidak cukup — tersedia {} m³ ({rinci}), diminta {} m³.",
+            if kel.is_empty() { "-" } else { kel },
             fmt4(total), fmt4(volume)
         ));
     }
@@ -221,6 +235,9 @@ mod tests {
         // wajib dipilih & harus ada di produksi
         assert!(alokasi(&p, &mut pakai, &[], "RC", 1.0, "Set 4").unwrap_err().contains("wajib"));
         assert!(alokasi(&p, &mut pakai, &["Z".into()], "RC", 1.0, "Set 5").unwrap_err().contains("tidak ada"));
+        // B tidak memproduksi RC; kelompok kosong ditolak bila Po.KO dicatat per kelompok
+        assert!(alokasi(&p, &mut pakai, &["B".into()], "RC", 0.1, "Set 6").unwrap_err().contains("tidak memproduksi kelompok RC (hanya Meranti)"));
+        assert!(alokasi(&p, &mut pakai, &["A".into()], "", 0.1, "Set 7").unwrap_err().contains("pilih Kelompok Jenis"));
     }
 
     #[test]

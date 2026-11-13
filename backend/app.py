@@ -262,7 +262,7 @@ def health_rinci():
     return jsonify(hasil), (200 if hasil["status"] == "ok" else 503)
 
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 
 
 @app.route("/api/version")
