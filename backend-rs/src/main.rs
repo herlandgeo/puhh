@@ -111,6 +111,9 @@ async fn main() {
         // nama kontraktor baku (trigger + perbaikan data lama, migrasi 0061) — sekali, di latar belakang
         let pool = state.pool.clone();
         tokio::spawn(async move { sipuhh_rs::kontraktor_baku::pastikan(&pool).await });
+        // alur persetujuan, DKDS/Afkir kayu bulat, kolom angkutan (migrasi 0064)
+        let pool = state.pool.clone();
+        tokio::spawn(async move { sipuhh_rs::skema_tambahan::pastikan(&pool).await });
     }
 
     let mut api = Router::new()
@@ -176,6 +179,8 @@ async fn main() {
         .merge(plugin_app::router())
         .merge(plugin_host::router())
         .merge(sipuhh_rs::notifikasi::router())
+        .merge(sipuhh_rs::persetujuan::router())
+        .merge(sipuhh_rs::afkir_kb::router())
         .merge(sipuhh_rs::dokumen_iso::router())
         .merge(sipuhh_rs::industri_poko::router())
         .merge(admin_backup::router())
@@ -204,6 +209,8 @@ async fn main() {
         .layer(middleware::from_fn_with_state(state.clone(), catat_aktivitas))
         // GET yang gagal karena koneksi DB putus sesaat diulang otomatis
         .layer(middleware::from_fn(sipuhh_rs::db::ulang_bila_putus))
+        // tulis ke modul beralur persetujuan ditahan sampai disetujui (persetujuan.rs)
+        .layer(middleware::from_fn_with_state(state.clone(), sipuhh_rs::persetujuan::tahan))
         .with_state(state)
         .layer(middleware::from_fn_with_state(cfg, guard_industri))
         // paling luar: preflight CORS dijawab sebelum penjaga auth
@@ -214,6 +221,8 @@ async fn main() {
     // RS_HOST=0.0.0.0 di container (port yang dipublikasikan tidak sampai ke loopback container).
     let host: std::net::IpAddr = std::env::var("RS_HOST").ok().and_then(|h| h.parse().ok()).unwrap_or([127, 0, 0, 1].into());
     let addr = SocketAddr::from((host, port));
+    // router lengkap untuk memutar ulang permintaan yang disetujui
+    sipuhh_rs::persetujuan::pasang_router(app.clone());
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
     if pakai_flask {
         println!("sipuhh-backend-rs di http://{addr} (cadangan: {flask_url})");

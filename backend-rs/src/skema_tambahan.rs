@@ -1,0 +1,109 @@
+//! Skema migrasi 0064 (alembic `0064_persetujuan_afkir.py` berisi SQL yang sama). Rust juga
+//! menjalankannya sendiri saat mulai dan sebelum handler yang memakainya, supaya DB yang belum
+//! dimigrasi tetap jalan:
+//!   * `m_persetujuan_alur` — per modul: aktif?, peninjau (user id[]), penyetuju (user id[]);
+//!   * `t_persetujuan` — permintaan tulis yang ditahan menunggu review/persetujuan + riwayatnya;
+//!   * `t_penjualan_olahan` / `t_dkds` — identitas alat angkut & nama pengemudi; `t_dkds.jenis_dokumen`
+//!     (DKDS | AFKIR: kayu olahan afkir dicatat lewat dokumen yang sama, ikut mengurangi stok);
+//!   * `t_afkir_kb` (+ `_batang`) — DKDS / Afkir kayu bulat di aplikasi utama; batang/potongannya
+//!     berstatus `AFKIR` (nilai baru enum `status_batang`) sehingga keluar dari stok.
+
+use sqlx::PgPool;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub const SQL: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS m_persetujuan_alur (
+        modul        TEXT PRIMARY KEY,
+        aktif        BOOLEAN NOT NULL DEFAULT FALSE,
+        peninjau     INTEGER[] NOT NULL DEFAULT '{}',
+        penyetuju    INTEGER[] NOT NULL DEFAULT '{}',
+        diubah_oleh  INTEGER,
+        diubah_pada  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )",
+    "CREATE TABLE IF NOT EXISTS t_persetujuan (
+        id             SERIAL PRIMARY KEY,
+        modul          TEXT NOT NULL,
+        ringkasan      TEXT NOT NULL,
+        metode         TEXT NOT NULL,
+        jalur          TEXT NOT NULL,
+        content_type   TEXT,
+        badan          BYTEA,
+        badan_json     JSONB,
+        berkas         TEXT,
+        status         TEXT NOT NULL DEFAULT 'menunggu'
+                       CHECK (status IN ('menunggu','ditinjau','disetujui','ditolak','dibatalkan','gagal')),
+        diajukan_oleh  INTEGER,
+        diajukan_nama  TEXT,
+        diajukan_pada  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        ditinjau_oleh  INTEGER,
+        ditinjau_nama  TEXT,
+        ditinjau_pada  TIMESTAMPTZ,
+        diputus_oleh   INTEGER,
+        diputus_nama   TEXT,
+        diputus_pada   TIMESTAMPTZ,
+        catatan        TEXT,
+        hasil_status   INTEGER,
+        hasil          JSONB,
+        riwayat        JSONB NOT NULL DEFAULT '[]'::jsonb
+    )",
+    "CREATE INDEX IF NOT EXISTS ix_persetujuan_status ON t_persetujuan (status, modul)",
+    "CREATE INDEX IF NOT EXISTS ix_persetujuan_pengaju ON t_persetujuan (diajukan_oleh, diajukan_pada DESC)",
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS nama_driver TEXT",
+    "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
+    "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
+    "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS jenis_dokumen TEXT NOT NULL DEFAULT 'DKDS'",
+    "ALTER TYPE status_batang ADD VALUE IF NOT EXISTS 'AFKIR'",
+    "CREATE TABLE IF NOT EXISTS t_afkir_kb (
+        id                     SERIAL PRIMARY KEY,
+        jenis_dokumen          TEXT NOT NULL DEFAULT 'AFKIR' CHECK (jenis_dokumen IN ('DKDS','AFKIR')),
+        no_dokumen             TEXT NOT NULL UNIQUE,
+        tanggal                DATE NOT NULL,
+        kode_tpk               TEXT,
+        penerima               TEXT,
+        tujuan                 TEXT,
+        alat_angkut            TEXT,
+        jenis_kendaraan        TEXT,
+        identitas_alat_angkut  TEXT,
+        nama_driver            TEXT,
+        alasan                 TEXT,
+        keterangan             TEXT,
+        created_by             TEXT,
+        created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )",
+    "CREATE TABLE IF NOT EXISTS t_afkir_kb_batang (
+        id                SERIAL PRIMARY KEY,
+        afkir_id          INTEGER NOT NULL REFERENCES t_afkir_kb(id) ON DELETE CASCADE,
+        id_kayu           TEXT NOT NULL,
+        is_bucking        BOOLEAN NOT NULL DEFAULT FALSE,
+        id_barcode        TEXT,
+        no_lhp            TEXT,
+        jenis             TEXT,
+        kelompok_jenis    TEXT,
+        diameter_rata_cm  NUMERIC(10,2),
+        panjang_m         NUMERIC(10,2),
+        volume_m3         NUMERIC(14,4) NOT NULL DEFAULT 0,
+        UNIQUE (id_kayu, is_bucking)
+    )",
+    "CREATE INDEX IF NOT EXISTS ix_afkir_kb_batang ON t_afkir_kb_batang (afkir_id)",
+];
+
+static SIAP: AtomicBool = AtomicBool::new(false);
+
+/// Jalankan skema sekali per proses (pernyataan satu per satu: `ALTER TYPE … ADD VALUE` tidak boleh
+/// dipakai dalam transaksi yang sama dengan pemakaiannya).
+pub async fn pastikan(pool: &PgPool) {
+    if SIAP.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut gagal = false;
+    for q in SQL {
+        if let Err(e) = sqlx::raw_sql(q).execute(pool).await {
+            gagal = true;
+            crate::db::catat_galat(&format!("skema 0064: {e}"));
+        }
+    }
+    if !gagal {
+        SIAP.store(true, Ordering::Relaxed);
+    }
+}

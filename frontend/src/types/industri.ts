@@ -57,6 +57,10 @@ export interface PenjualanOlahanRow {
   nilai: number
   tujuan_bongkar: string | null
   alamat_bongkar: string | null
+  alat_angkut?: string | null
+  jenis_kendaraan?: string | null
+  identitas_alat_angkut?: string | null
+  nama_driver?: string | null
   keterangan: string | null
   created_by: string | number | null
   kode_tpk: string | null

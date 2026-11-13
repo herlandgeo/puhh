@@ -508,20 +508,24 @@ pub fn dkds_xlsx(head: &Baris, items: &[Baris]) -> Result<Vec<u8>, XlsxError> {
     ws.set_screen_gridlines(false);
     const NC: u16 = 10;
     let font = "DIN Light";
-    gabung(ws, 0, 0, 0, NC - 1, V::T("DAFTAR KAYU DALAM SKSHHK (DKDS) - KAYU OLAHAN"), &F::new(font, 12.0).tebal().rata(FormatAlign::Center).warna(NAVY))?;
+    // jenis_dokumen AFKIR (migrasi 0064): kayu olahan afkir dicatat lewat dokumen yang sama
+    let afkir = t(head, "jenis_dokumen") == Some("AFKIR");
+    let judul = if afkir { "DAFTAR KAYU OLAHAN AFKIR" } else { "DAFTAR KAYU DALAM SKSHHK (DKDS) - KAYU OLAHAN" };
+    gabung(ws, 0, 0, 0, NC - 1, V::T(judul), &F::new(font, 12.0).tebal().rata(FormatAlign::Center).warna(NAVY))?;
     gabung(ws, 1, 0, 1, NC - 1, V::T(crate::industri::INDUSTRI_NAMA), &F::new(font, 10.0).rata(FormatAlign::Center))?;
 
     let ambil = |k: &str| t(head, k).filter(|x| !x.is_empty()).map(String::from);
-    let angkut: Vec<String> = ["jenis_kendaraan", "alat_angkut"].iter().filter_map(|k| ambil(k)).collect();
+    let angkut: Vec<String> = ["alat_angkut", "jenis_kendaraan", "identitas_alat_angkut"].iter().filter_map(|k| ambil(k)).collect();
     let angkut = angkut.join(" / ");
     let tgl = head.get("tanggal").map(tgl_atau_iso).filter(|x| !x.is_empty()).unwrap_or_else(|| "-".into());
     let info: Vec<(&str, String)> = vec![
-        ("No. DKDS", ambil("no_dkds").unwrap_or_else(|| "-".into())),
+        (if afkir { "No. Dokumen" } else { "No. DKDS" }, ambil("no_dkds").unwrap_or_else(|| "-".into())),
         ("Tanggal", tgl),
         ("No. SKSHHK", ambil("no_skshhk").unwrap_or_else(|| "-".into())),
         ("Penerima", ambil("penerima").unwrap_or_else(|| "-".into())),
         ("Tujuan", ambil("tujuan").unwrap_or_else(|| "-".into())),
         ("Alat Angkut", if angkut.is_empty() { "-".into() } else { angkut }),
+        ("Pengemudi", ambil("nama_driver").unwrap_or_else(|| "-".into())),
     ];
     let mut r: u32 = 3;
     for (k, v) in &info {

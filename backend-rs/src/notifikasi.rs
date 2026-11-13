@@ -44,19 +44,38 @@ SELECT
   CASE WHEN $3::bool THEN (SELECT COALESCE(json_agg(k ORDER BY k), '[]'::json) FROM (
      SELECT DISTINCT p.kontraktor AS k FROM t_lhc_pengukuran p
       WHERE btrim(COALESCE(p.kontraktor, '')) <> ''
-        AND NOT EXISTS (SELECT 1 FROM m_kontraktor m WHERE m.nama_kontraktor = p.kontraktor)) z) END AS kontraktor_asing";
+        AND NOT EXISTS (SELECT 1 FROM m_kontraktor m WHERE m.nama_kontraktor = p.kontraktor)) z) END AS kontraktor_asing,
+  (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+     SELECT t.id, t.modul, t.ringkasan, t.status, t.diajukan_nama, t.diajukan_pada
+       FROM t_persetujuan t LEFT JOIN m_persetujuan_alur a ON a.modul = t.modul
+      WHERE t.status IN ('menunggu','ditinjau','gagal')
+        AND t.diajukan_oleh IS DISTINCT FROM NULLIF($2, '')::int
+        AND ($4::bool
+             OR (t.status = 'menunggu' AND cardinality(a.peninjau) > 0 AND NULLIF($2, '')::int = ANY(a.peninjau))
+             OR ((t.status <> 'menunggu' OR cardinality(a.peninjau) = 0) AND NULLIF($2, '')::int = ANY(a.penyetuju)))
+      ORDER BY t.diajukan_pada DESC LIMIT 30) x) AS setuju_tugas,
+  (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+     SELECT t.id, t.modul, t.ringkasan, t.status, t.diputus_nama, t.diputus_pada, t.catatan
+       FROM t_persetujuan t
+      WHERE t.diajukan_oleh = NULLIF($2, '')::int AND t.status IN ('disetujui','ditolak','gagal')
+        AND t.diputus_pada > NOW() - INTERVAL '14 days'
+      ORDER BY t.diputus_pada DESC LIMIT 20) x) AS setuju_diputus";
 
 async fn notifikasi(u: AuthUser, State(s): State<AppState>) -> Hasil {
     let role = u.0.role.clone().unwrap_or_default();
     let sa = role == "superadmin";
+    // peninjau/penyetuju pengajuan plugin (Master → Alur Persetujuan) ikut melihat antrean plugin
+    let (t, st) = crate::persetujuan::peran(&s.pool, &u, "plugin").await.unwrap_or((sa, sa));
+    crate::skema_tambahan::pastikan(&s.pool).await;
     let operator = role_level(&role) >= role_level("operator");
     // tabel pengajuan dibuat bila belum ada (DB lama tanpa migrasi 0060)
     crate::plugin_app::pastikan_tabel(&s.pool).await?;
     crate::plugin_host::pastikan_tabel(&s.pool).await?;
-    let r: (Value, Value, Option<i32>, Option<i32>, Option<Value>) = sqlx::query_as(SQL)
-        .bind(sa)
+    let r: (Value, Value, Option<i32>, Option<i32>, Option<Value>, Value, Value) = sqlx::query_as(SQL)
+        .bind(sa || t || st)
         .bind(u.uid())
         .bind(operator)
+        .bind(sa)
         .persistent(false)
         .fetch_one(&s.pool)
         .await
@@ -64,6 +83,7 @@ async fn notifikasi(u: AuthUser, State(s): State<AppState>) -> Hasil {
     Ok(Json(json!({
         "menunggu": r.0, "diputus": r.1, "ukur_lama": r.2, "lhp_tanpa_tarif": r.3,
         "kontraktor_asing": r.4.unwrap_or(json!([])),
+        "setuju_tugas": r.5, "setuju_diputus": r.6,
     }))
     .into_response())
 }

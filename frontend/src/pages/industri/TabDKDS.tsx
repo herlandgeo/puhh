@@ -10,7 +10,7 @@ import TombolPratinjau from '../../components/TombolPratinjau'
 import { usePitaHalaman } from '../../components/PitaPerintah'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
-import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT } from './kerangka'
+import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT, IsianAngkut } from './kerangka'
 
 import type { Rec } from '../../types/data'
 export default function TabDKDS() {
@@ -146,16 +146,17 @@ export default function TabDKDS() {
         <div className="overflow-x-auto">
           <table className="tbl text-xs">
             <thead><tr>
-              <th>No. DKDS</th><th>Tanggal</th><th>TPK</th><th>Penerima</th><th>Tujuan</th><th>Jenis Produk</th>
+              <th>Jenis</th><th>No. DKDS</th><th>Tanggal</th><th>TPK</th><th>Penerima</th><th>Tujuan</th><th>Jenis Produk</th>
               <th className="num">Keping</th><th className="num">Volume (m³)</th><th></th>
             </tr></thead>
             <tbody>
               {docs.length === 0 ? (
-                <tr><td colSpan={9} className="text-center py-6" style={{ color: 'var(--c-text3)' }}>
+                <tr><td colSpan={10} className="text-center py-6" style={{ color: 'var(--c-text3)' }}>
                   Belum ada DKDS pada periode ini. Klik <b>Buat DKDS</b> untuk menerbitkan dokumen.
                 </td></tr>
               ) : docs.map(d => (
                 <tr key={d.id}>
+                  <td><span className={`badge ${d.jenis_dokumen === 'AFKIR' ? 'badge-amber' : 'badge-blue'}`}>{d.jenis_dokumen === 'AFKIR' ? 'Afkir' : 'DKDS'}</span></td>
                   <td className="font-mono font-semibold">{d.no_dkds}</td>
                   <td>{d.tanggal ? new Date(d.tanggal).toLocaleDateString('id-ID') : '-'}</td>
                   <td>{namaTpk(daftar, d.kode_tpk)}</td>
@@ -216,8 +217,8 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
   const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
-    no_dkds: '', tanggal: today, penerima: '', tujuan: '', alamat_tujuan: '',
-    alat_angkut: '', jenis_kendaraan: '', no_skshhk: '', keterangan: '',
+    jenis_dokumen: 'DKDS', no_dkds: '', tanggal: today, penerima: '', tujuan: '', alamat_tujuan: '',
+    alat_angkut: '', jenis_kendaraan: '', identitas_alat_angkut: '', nama_driver: '', no_skshhk: '', keterangan: '',
     kode_tpk: tpk || tpkBawaan('gergajian'),
   })
   // stok di TPK asal pengiriman, supaya terlihat sebelum disimpan
@@ -276,7 +277,12 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div><label style={lbl}>No. DKDS *</label>
+          <div><label style={lbl}>Jenis Dokumen *</label>
+            <select className="input" value={h.jenis_dokumen || 'DKDS'} onChange={e => set('jenis_dokumen', e.target.value)}>
+              <option value="DKDS">DKDS (dikirim)</option>
+              <option value="AFKIR">Kayu Afkir</option>
+            </select></div>
+          <div><label style={lbl}>{h.jenis_dokumen === 'AFKIR' ? 'No. Dokumen Afkir *' : 'No. DKDS *'}</label>
             <input className="input font-mono" value={h.no_dkds || ''} onChange={e => set('no_dkds', e.target.value)} placeholder="mis. 01/DKDS/ITCI/2026" /></div>
           <div><label style={lbl}>Tanggal *</label>
             <input type="date" className="input" value={h.tanggal || ''} onChange={e => set('tanggal', e.target.value)} /></div>
@@ -288,13 +294,7 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
             <input className="input" value={h.tujuan || ''} onChange={e => set('tujuan', e.target.value)} /></div>
           <div><label style={lbl}>Alamat Tujuan</label>
             <input className="input" value={h.alamat_tujuan || ''} onChange={e => set('alamat_tujuan', e.target.value)} /></div>
-          <div><label style={lbl}>Identitas Alat Angkut</label>
-            <input className="input" value={h.alat_angkut || ''} onChange={e => set('alat_angkut', e.target.value.toUpperCase())} placeholder="No. polisi…" /></div>
-          <div><label style={lbl}>Jenis Kendaraan</label>
-            <select className="input" value={h.jenis_kendaraan || ''} onChange={e => set('jenis_kendaraan', e.target.value)}>
-              <option value="">- Pilih -</option>
-              {['TRUCK', 'TRUCK FUSO', 'LOGGING', 'PONTON', 'TONGKANG'].map(k => <option key={k} value={k}>{k}</option>)}
-            </select></div>
+          <IsianAngkut h={h} set={set} />
         </div>
 
         <div className="flex items-center justify-between mt-4 mb-2">
@@ -367,7 +367,7 @@ function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSa
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-4xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
-          <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>DKDS {h.no_dkds}</span>
+          <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>{h.jenis_dokumen === 'AFKIR' ? 'Kayu Afkir' : 'DKDS'} {h.no_dkds}</span>
           <div className="flex gap-2">
             <button className="btn btn-secondary btn-sm" onClick={() => setEdit(true)}><Edit2 size={13} /> Edit</button>
             <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
@@ -379,7 +379,8 @@ function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSa
           <div>No. SKSHHK: <b style={{ color: 'var(--c-text)' }}>{h.no_skshhk || '-'}</b></div>
           <div>Penerima: <b style={{ color: 'var(--c-text)' }}>{h.penerima || '-'}</b></div>
           <div>Tujuan: <b style={{ color: 'var(--c-text)' }}>{h.tujuan || '-'}</b></div>
-          <div>Alat Angkut: <b style={{ color: 'var(--c-text)' }}>{[h.jenis_kendaraan, h.alat_angkut].filter(Boolean).join(' · ') || '-'}</b></div>
+          <div>Alat Angkut: <b style={{ color: 'var(--c-text)' }}>{[h.alat_angkut, h.jenis_kendaraan, h.identitas_alat_angkut].filter(Boolean).join(' · ') || '-'}</b></div>
+          <div>Pengemudi: <b style={{ color: 'var(--c-text)' }}>{h.nama_driver || '-'}</b></div>
           <div>Total Volume: <b style={{ color: 'var(--c-accent)' }}>{fmtV(total)} m³</b></div>
         </div>
         <div className="overflow-x-auto">

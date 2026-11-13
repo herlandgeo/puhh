@@ -10,7 +10,7 @@ import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
-import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, type Rentang } from './kerangka'
+import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, IsianAngkut, type Rentang } from './kerangka'
 import PenjualanDetailModal from './PenjualanDetailModal'
 import PilihPoKo, { alokasiSemua, bermasalah, RingkasanPoKo, type PoKo } from './PilihPoKo'
 
@@ -65,6 +65,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
     kode_tpk: tpk || tpkBawaan('gergajian'),
     no_dokumen: '', no_dko: '', harga_satuan: '',
     tujuan_bongkar: '', alamat_bongkar: '', keterangan: '',
+    alat_angkut: '', jenis_kendaraan: '', identitas_alat_angkut: '', nama_driver: '',
   })
   // Satu dokumen boleh memuat beberapa kelompok jenis & set ukuran.
   const blankItem = () => ({
@@ -275,6 +276,9 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
         <div className="md:col-span-2"><label style={lbl}>Alamat Loka Bongkar</label>
           <input className="input" value={f.alamat_bongkar} onChange={e => set('alamat_bongkar', e.target.value)} placeholder="Alamat lengkap lokasi bongkar…" /></div>
       </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+        <IsianAngkut h={f} set={set} />
+      </div>
       {/* Set ukuran: boleh beberapa kelompok jenis dalam satu dokumen */}
       <div className="mt-4 pt-3" style={{ borderTop: '1px solid var(--c-border)' }}>
         <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
@@ -469,6 +473,9 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
     { kunci: 'no_dko', label: 'No. DKO', lebar: 130 },
     { kunci: 'pembeli', label: 'Pembeli', lebar: 200, nilai: r => r.pembeli || r.kode_pembeli || '' },
     { kunci: 'tujuan_bongkar', label: 'Tujuan Bongkar', lebar: 180 },
+    { kunci: 'jenis_kendaraan', label: 'Kendaraan', lebar: 100 },
+    { kunci: 'identitas_alat_angkut', label: 'Identitas Alat Angkut', lebar: 130 },
+    { kunci: 'nama_driver', label: 'Pengemudi', lebar: 120 },
     { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 105, num: true, nilai: r => Number(r.volume_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (

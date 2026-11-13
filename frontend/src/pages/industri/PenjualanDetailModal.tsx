@@ -40,6 +40,8 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
       ['Alamat Loka Bongkar', h.alamat_bongkar || '-'],
       ['Alat Angkut', h.alat_angkut || '-'],
       ['Jenis Kendaraan', h.jenis_kendaraan || '-'],
+      ['Identitas Alat Angkut', h.identitas_alat_angkut || '-'],
+      ['Nama Pengemudi', h.nama_driver || '-'],
     ]],
     ['Volume & Nilai', [
       ['Volume Dokumen', h.volume_m3 != null ? `${fmtV(h.volume_m3)} m³` : '-'],

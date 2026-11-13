@@ -4,9 +4,11 @@
  * tab terlihat. "Dibaca" = id notifikasi disimpan di localStorage (`sipuhh_notif_dibaca`), jadi
  * lencana hanya menghitung yang belum dibuka. Peringatan Kontrak/PO tetap di Layout.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import api from '../utils/api'
 import { fmtNum, fmtVol } from '../utils/fmt'
+import { playNotifSound } from '../utils/sound'
+import { NAMA_MODUL } from '../config/persetujuan'
 
 export interface Notif {
   id: string
@@ -23,6 +25,8 @@ interface JawabanNotif {
   ukur_lama: number | null
   lhp_tanpa_tarif: number | null
   kontraktor_asing: string[]
+  setuju_tugas?: { id: number; modul: string; ringkasan: string; status: string; diajukan_nama?: string; diajukan_pada: string }[]
+  setuju_diputus?: { id: number; modul: string; ringkasan: string; status: string; diputus_nama?: string; diputus_pada: string; catatan?: string }[]
 }
 
 const KUNCI = 'sipuhh_notif_dibaca'
@@ -32,6 +36,22 @@ const bacaDibaca = (): Set<string> => {
 
 export function susunNotif(d: JawabanNotif): Notif[] {
   const n: Notif[] = []
+  for (const p of d.setuju_tugas || []) {
+    const lbl = p.status === 'menunggu' ? 'Perlu ditinjau/disetujui' : p.status === 'ditinjau' ? 'Sudah ditinjau — perlu persetujuan' : 'Gagal dimasukkan — perlu tindakan'
+    n.push({
+      id: `ps-${p.id}-${p.status}`, level: p.status === 'gagal' ? 'danger' : 'info', ke: `/persetujuan?id=${p.id}`, waktu: p.diajukan_pada,
+      judul: `${lbl}: ${NAMA_MODUL[p.modul] || p.modul} No. ${p.id}`,
+      isi: `${p.ringkasan}${p.diajukan_nama ? ` · oleh ${p.diajukan_nama}` : ''}`,
+    })
+  }
+  for (const p of d.setuju_diputus || []) {
+    const ok = p.status === 'disetujui'
+    n.push({
+      id: `ps-${p.id}-${p.status}`, level: ok ? 'success' : 'danger', ke: `/persetujuan?tab=saya&id=${p.id}`, waktu: p.diputus_pada,
+      judul: `Pengajuan No. ${p.id} ${ok ? 'disetujui' : p.status === 'gagal' ? 'gagal dimasukkan' : 'ditolak'}${p.diputus_nama ? ` oleh ${p.diputus_nama}` : ''}`,
+      isi: ok ? p.ringkasan : `Catatan: ${p.catatan || '-'} · ${p.ringkasan}`,
+    })
+  }
   for (const p of d.menunggu || []) {
     n.push({
       id: `pj-${p.id}-${p.status}`, level: 'info', ke: '/plugin?tab=review', waktu: p.diajukan_pada,
@@ -92,5 +112,12 @@ export function useNotifikasi(aktif: boolean) {
   }, [])
 
   const belum = daftar.filter(x => !dibaca.has(x.id)).length
+  // bunyi saat ada notifikasi baru yang belum dibaca (bukan saat pertama memuat)
+  const sebelum = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const ids = new Set(daftar.filter(x => !dibaca.has(x.id)).map(x => x.id))
+    if (sebelum.current && [...ids].some(i => !sebelum.current!.has(i))) playNotifSound()
+    sebelum.current = ids
+  }, [daftar, dibaca])
   return { daftar, dibaca, belum, tandaiDibaca, muat }
 }

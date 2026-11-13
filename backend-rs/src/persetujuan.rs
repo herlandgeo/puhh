@@ -1,0 +1,750 @@
+//! Alur persetujuan input data (migrasi 0064).
+//!
+//! Superadmin menentukan per modul (Master → Alur Persetujuan): aktif atau tidak, siapa PENINJAU
+//! (review) dan siapa PENYETUJU (approval). Bila aktif, setiap permintaan tulis (POST/PUT/PATCH/
+//! DELETE) ke rute modul itu oleh selain superadmin TIDAK dijalankan: middleware `tahan` menyimpan
+//! metode, jalur, jenis isi, dan badan mentahnya (JSON maupun unggahan berkas) ke `t_persetujuan`
+//! lalu menjawab 202 `{menunggu_persetujuan: true}`.
+//!
+//! Alur: menunggu → (peninjau: Tinjau) ditinjau → (penyetuju: Setujui) disetujui / (Tolak) ditolak.
+//! Tanpa peninjau, penyetuju bisa langsung menyetujui. Saat disetujui, permintaan aslinya DIPUTAR
+//! ULANG lewat router aplikasi sebagai pengaju (token akses baru atas namanya), sehingga validasi,
+//! trigger audit, dan aturan stok tetap sama persis dengan input langsung. Bila handler menolak,
+//! status menjadi `gagal` (bisa dicoba lagi atau ditolak). Setiap langkah dicatat di `riwayat`.
+//!
+//! Modul `plugin` tidak lewat middleware: pengajuan plugin sudah punya antreannya sendiri
+//! (`plugin_host.rs`); alurnya hanya menentukan siapa yang boleh memeriksa & memutus.
+
+use crate::auth::AppState;
+use crate::db;
+use crate::guard::{autentikasi, role_level, ApiError, AuthUser};
+use crate::jwt::{self, Identity, TokenKind};
+use crate::py::Badan;
+use axum::{
+    body::{to_bytes, Body},
+    extract::{ConnectInfo, Path, Query, Request, State},
+    http::{header, Method, StatusCode},
+    middleware::Next,
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tower::ServiceExt;
+
+type Hasil = Result<Response, ApiError>;
+
+/// (kunci, nama tampilan, keterangan cakupan)
+pub const MODUL: &[(&str, &str, &str)] = &[
+    ("lhc", "LHC", "Hapus/unggah LHC"),
+    ("pengukuran", "Pengukuran", "Buku ukur, unggah, set TPn, hapus"),
+    ("lhp", "LHP & Stok", "LHP, bucking, unggah LHP, DKDS / Afkir kayu bulat"),
+    ("stapel", "Stapel Meter", "Pengukuran stapel, LHP stapel, penjualan stapel"),
+    ("penarikan", "Penarikan Kayu", "Penarikan, tidak diukur, klaim, unggah"),
+    ("plugin", "Plugin", "Pengajuan dari plugin aplikasi (mis. Data Ukur)"),
+    ("sipashut", "Laporan: SIPASHUT, Luasan Petak, Kegiatan Harian", "Lapor per batang, realisasi luasan petak, catatan kegiatan harian"),
+    ("master", "Master Data", "Semua tab Master Data"),
+];
+
+/// Modul sebuah jalur API (None = tidak lewat alur persetujuan).
+pub fn modul_jalur(path: &str) -> Option<&'static str> {
+    let ada = |p: &str| path == p || path.starts_with(&format!("{p}/"));
+    if ada("/api/lhc") {
+        Some("lhc")
+    } else if ada("/api/pengukuran") {
+        Some("pengukuran")
+    } else if ada("/api/lhp") || ada("/api/bucking") || ada("/api/afkir-kb") {
+        Some("lhp")
+    } else if ada("/api/stapel-meter") {
+        Some("stapel")
+    } else if ada("/api/penarikan") {
+        Some("penarikan")
+    } else if ada("/api/laporan/sipashut/lapor") || ada("/api/laporan/sipashut/luas-petak") || ada("/api/laporan-harian") {
+        Some("sipashut")
+    } else if ada("/api/master") {
+        Some("master")
+    } else {
+        None
+    }
+}
+
+/// POST yang hanya membaca (pencarian/resolusi), tidak ditahan.
+const BACA_SAJA: &[&str] = &[
+    "/api/pengukuran/buku-ukur/lookup",
+    "/api/pengukuran/cari-bulk",
+    "/api/penarikan/klaim/resolve",
+    "/api/laporan/sipashut/lapor/resolve",
+    "/api/afkir-kb/resolve",
+];
+
+fn hanya_uji(query: Option<&str>) -> bool {
+    query.unwrap_or("").split('&').any(|kv| {
+        let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+        matches!(k, "uji" | "preview" | "dry_run" | "cek") && !matches!(v, "" | "0" | "false")
+    })
+}
+
+/// Penanda permintaan yang sedang diputar ulang setelah disetujui (melewati `tahan`).
+#[derive(Clone, Copy)]
+struct Diputar;
+
+static ROUTER: OnceLock<Router> = OnceLock::new();
+
+/// Dipanggil `main` dengan router lengkap (beserta seluruh lapisannya) untuk pemutaran ulang.
+pub fn pasang_router(r: Router) {
+    let _ = ROUTER.set(r);
+}
+
+// ── konfigurasi alur ─────────────────────────────────────────
+
+#[derive(Clone, Default, Debug)]
+pub struct Alur {
+    pub aktif: bool,
+    pub peninjau: Vec<i32>,
+    pub penyetuju: Vec<i32>,
+}
+
+type Cache = Option<(Instant, HashMap<String, Alur>)>;
+static CACHE: Mutex<Cache> = Mutex::new(None);
+
+fn buang_cache() {
+    if let Ok(mut c) = CACHE.lock() {
+        *c = None;
+    }
+}
+
+pub async fn semua_alur(pool: &sqlx::PgPool) -> Result<HashMap<String, Alur>, ApiError> {
+    if let Ok(c) = CACHE.lock() {
+        if let Some((t, m)) = c.as_ref() {
+            if t.elapsed() < Duration::from_secs(20) {
+                return Ok(m.clone());
+            }
+        }
+    }
+    crate::skema_tambahan::pastikan(pool).await;
+    let rows: Vec<(String, bool, Vec<i32>, Vec<i32>)> =
+        sqlx::query_as("SELECT modul, aktif, peninjau, penyetuju FROM m_persetujuan_alur")
+            .persistent(false)
+            .fetch_all(pool)
+            .await
+            .map_err(db::galat_db)?;
+    let m: HashMap<String, Alur> = rows
+        .into_iter()
+        .map(|(k, aktif, peninjau, penyetuju)| (k, Alur { aktif, peninjau, penyetuju }))
+        .collect();
+    if let Ok(mut c) = CACHE.lock() {
+        *c = Some((Instant::now(), m.clone()));
+    }
+    Ok(m)
+}
+
+fn uid_angka(u: &AuthUser) -> Option<i32> {
+    u.uid().parse().ok()
+}
+
+/// (boleh meninjau, boleh menyetujui) modul ini. Superadmin selalu keduanya.
+pub async fn peran(pool: &sqlx::PgPool, u: &AuthUser, modul: &str) -> Result<(bool, bool), ApiError> {
+    if u.role() == "superadmin" {
+        return Ok((true, true));
+    }
+    let Some(id) = uid_angka(u) else { return Ok((false, false)) };
+    let a = semua_alur(pool).await?.remove(modul).unwrap_or_default();
+    Ok((a.peninjau.contains(&id), a.penyetuju.contains(&id)))
+}
+
+// ── middleware ───────────────────────────────────────────────
+
+fn tulis(m: &Method) -> bool {
+    matches!(*m, Method::POST | Method::PUT | Method::PATCH | Method::DELETE)
+}
+
+fn galat(status: StatusCode, msg: &str) -> Response {
+    ApiError::new(status, msg).into_response()
+}
+
+pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Response {
+    if !tulis(req.method()) || req.extensions().get::<Diputar>().is_some() {
+        return next.run(req).await;
+    }
+    let path = req.uri().path().to_string();
+    let Some(modul) = modul_jalur(&path) else { return next.run(req).await };
+    if BACA_SAJA.contains(&path.as_str()) || hanya_uji(req.uri().query()) {
+        return next.run(req).await;
+    }
+    let (parts, body) = req.into_parts();
+    let claims = match autentikasi(&parts, &s.cfg, TokenKind::Access) {
+        Ok(c) => c,
+        Err(_) => return next.run(Request::from_parts(parts, body)).await,
+    };
+    let role = claims.role.clone().unwrap_or_default();
+    // superadmin langsung; role tanpa hak tulis dibiarkan ditolak handler-nya seperti biasa
+    if role == "superadmin" || role_level(&role) < role_level("operator") {
+        return next.run(Request::from_parts(parts, body)).await;
+    }
+    let aktif = match semua_alur(&s.pool).await {
+        Ok(m) => m.get(modul).map(|a| a.aktif).unwrap_or(false),
+        Err(_) => false,
+    };
+    if !aktif {
+        return next.run(Request::from_parts(parts, body)).await;
+    }
+    let badan = match to_bytes(body, 60 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(_) => return galat(StatusCode::PAYLOAD_TOO_LARGE, "Berkas terlalu besar"),
+    };
+    let ct = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(String::from);
+    let jalur = parts.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or(path.clone());
+    let json_badan: Option<Value> = if ct.as_deref().unwrap_or("").contains("json") && badan.len() <= 4 * 1024 * 1024 {
+        serde_json::from_slice(&badan).ok()
+    } else {
+        None
+    };
+    let berkas = nama_berkas(&badan, ct.as_deref());
+    let ringkasan = ringkas(&parts.method, &path, json_badan.as_ref(), berkas.as_deref());
+    let uid: Option<i32> = claims.sub.parse().ok();
+    let nama = claims.nama.clone().or(claims.username.clone()).unwrap_or_default();
+    let r: Result<(i32,), _> = sqlx::query_as(
+        "INSERT INTO t_persetujuan (modul, ringkasan, metode, jalur, content_type, badan, badan_json, berkas,
+                                    diajukan_oleh, diajukan_nama, riwayat)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                 jsonb_build_array(jsonb_build_object('waktu', NOW(), 'aksi', 'diajukan', 'oleh', $10::text)))
+         RETURNING id",
+    )
+    .bind(modul)
+    .bind(&ringkasan)
+    .bind(parts.method.as_str())
+    .bind(&jalur)
+    .bind(&ct)
+    .bind(badan.to_vec())
+    .bind(&json_badan)
+    .bind(&berkas)
+    .bind(uid)
+    .bind(&nama)
+    .persistent(false)
+    .fetch_one(&s.pool)
+    .await;
+    match r {
+        Ok((id,)) => (
+            StatusCode::ACCEPTED,
+            Json(json!({
+                "ok": true,
+                "menunggu_persetujuan": true,
+                "id_persetujuan": id,
+                "pesan": format!("Dikirim untuk persetujuan (No. {id}). Data masuk setelah disetujui."),
+            })),
+        )
+            .into_response(),
+        Err(e) => db::galat_db(e).into_response(),
+    }
+}
+
+/// `filename="…"` pertama di badan multipart.
+fn nama_berkas(b: &[u8], ct: Option<&str>) -> Option<String> {
+    if !ct.unwrap_or("").starts_with("multipart/") {
+        return None;
+    }
+    let awal = &b[..b.len().min(64 * 1024)];
+    let teks = String::from_utf8_lossy(awal);
+    let i = teks.find("filename=\"")? + 10;
+    let j = teks[i..].find('"')?;
+    Some(teks[i..i + j].to_string())
+}
+
+const PENANDA: &[&str] = &[
+    "id_kayu", "id_barcode", "no_lhp", "no_dokumen", "kode_blok", "blok_rkt", "petak", "tanggal", "kode_tpk", "kode_tpn",
+    "nama", "nama_jenis", "kode_jenis", "nama_kontraktor", "nama_petugas", "no_pengajuan",
+];
+
+pub fn ringkas(m: &Method, path: &str, d: Option<&Value>, berkas: Option<&str>) -> String {
+    let aksi = match *m {
+        Method::POST if berkas.is_some() => "Unggah",
+        Method::POST => "Tambah",
+        Method::PUT | Method::PATCH => "Ubah",
+        Method::DELETE => "Hapus",
+        _ => "Ubah",
+    };
+    let objek = path.trim_start_matches("/api/").replace('/', " › ");
+    let mut s = format!("{aksi} {objek}");
+    if let Some(f) = berkas {
+        s.push_str(&format!(" — berkas {f}"));
+    }
+    let obj = match d {
+        Some(Value::Object(o)) => Some(o.clone()),
+        Some(Value::Array(a)) => {
+            s.push_str(&format!(" — {} baris", a.len()));
+            a.first().and_then(Value::as_object).cloned()
+        }
+        _ => None,
+    };
+    if let Some(o) = obj {
+        for (k, v) in &o {
+            if let Value::Array(a) = v {
+                if a.len() > 1 {
+                    s.push_str(&format!(" — {k}: {} item", a.len()));
+                }
+            }
+        }
+        let tanda: Vec<String> = PENANDA
+            .iter()
+            .filter_map(|k| {
+                o.get(*k).and_then(|v| match v {
+                    Value::String(x) if !x.trim().is_empty() => Some(format!("{k}={}", x.trim())),
+                    Value::Number(n) => Some(format!("{k}={n}")),
+                    _ => None,
+                })
+            })
+            .take(4)
+            .collect();
+        if !tanda.is_empty() {
+            s.push_str(&format!(" ({})", tanda.join(", ")));
+        }
+    }
+    s.chars().take(400).collect()
+}
+
+// ── rute ─────────────────────────────────────────────────────
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/persetujuan", get(daftar))
+        .route("/api/persetujuan/peran", get(peran_saya))
+        .route("/api/persetujuan/alur", get(alur_baca).put(alur_simpan))
+        .route("/api/persetujuan/{id}", get(detail))
+        .route("/api/persetujuan/{id}/tinjau", post(tinjau))
+        .route("/api/persetujuan/{id}/setujui", post(setujui))
+        .route("/api/persetujuan/{id}/tolak", post(tolak))
+        .route("/api/persetujuan/{id}/batal", post(batal))
+}
+
+fn salah(m: &str) -> ApiError {
+    ApiError::new(StatusCode::BAD_REQUEST, m)
+}
+
+async fn peran_saya(u: AuthUser, State(s): State<AppState>) -> Hasil {
+    let alur = semua_alur(&s.pool).await?;
+    let sa = u.role() == "superadmin";
+    let id = uid_angka(&u);
+    let mut tinjau = Vec::new();
+    let mut setuju = Vec::new();
+    for (k, _, _) in MODUL {
+        let a = alur.get(*k).cloned().unwrap_or_default();
+        if sa || id.is_some_and(|i| a.peninjau.contains(&i)) {
+            tinjau.push(*k);
+        }
+        if sa || id.is_some_and(|i| a.penyetuju.contains(&i)) {
+            setuju.push(*k);
+        }
+    }
+    let aktif: Vec<&str> = MODUL.iter().filter(|m| alur.get(m.0).is_some_and(|a| a.aktif)).map(|m| m.0).collect();
+    Ok(Json(json!({ "superadmin": sa, "tinjau": tinjau, "setuju": setuju, "aktif": aktif })).into_response())
+}
+
+const KOLOM: &str = "t.id, t.modul, t.ringkasan, t.metode, t.jalur, t.berkas, t.status, t.diajukan_oleh, t.diajukan_nama,
+    t.diajukan_pada, t.ditinjau_nama, t.ditinjau_pada, t.diputus_nama, t.diputus_pada, t.catatan, t.hasil_status";
+
+async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    let alur = semua_alur(&s.pool).await?;
+    let sa = u.role() == "superadmin";
+    let id = uid_angka(&u).unwrap_or(-1);
+    // modul yang boleh dilihat sebagai peninjau/penyetuju
+    let mut tinjau: Vec<String> = Vec::new();
+    let mut setuju: Vec<String> = Vec::new();
+    let mut tanpa_peninjau: Vec<String> = Vec::new();
+    for (k, _, _) in MODUL {
+        let x = alur.get(*k).cloned().unwrap_or_default();
+        if sa || x.peninjau.contains(&id) {
+            tinjau.push(k.to_string());
+        }
+        if sa || x.penyetuju.contains(&id) {
+            setuju.push(k.to_string());
+        }
+        if x.peninjau.is_empty() {
+            tanpa_peninjau.push(k.to_string());
+        }
+    }
+    let lingkup = a.get("lingkup").map(String::as_str).unwrap_or("tugas");
+    let status = a.get("status").cloned().unwrap_or_default();
+    let modul = a.get("modul").cloned().unwrap_or_default();
+    let cari = a.get("cari").map(|c| c.trim().to_lowercase()).unwrap_or_default();
+    let syarat = match lingkup {
+        // menunggu tindakan saya
+        "tugas" => "((t.status = 'menunggu' AND t.modul = ANY($2) AND NOT (t.modul = ANY($4)))
+                     OR (t.status IN ('ditinjau','gagal') AND t.modul = ANY($3))
+                     OR (t.status = 'menunggu' AND t.modul = ANY($4) AND t.modul = ANY($3)))
+                    AND t.diajukan_oleh IS DISTINCT FROM $1",
+        "saya" => "t.diajukan_oleh = $1",
+        // riwayat: semua yang boleh saya lihat (modul saya + pengajuan saya)
+        _ => "(t.modul = ANY($2) OR t.modul = ANY($3) OR t.diajukan_oleh = $1)",
+    };
+    let sql = format!(
+        "SELECT {KOLOM} FROM t_persetujuan t
+         WHERE {syarat}
+           AND ($5 = '' OR t.status = $5 OR ($5 = 'terbuka' AND t.status IN ('menunggu','ditinjau','gagal'))
+                OR ($5 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
+           AND ($6 = '' OR t.modul = $6)
+           AND ($7 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $7 || '%')
+         ORDER BY t.diajukan_pada DESC LIMIT 500"
+    );
+    let rows = db::semua(
+        &s.pool,
+        sqlx::query(&sql).bind(id).bind(&tinjau).bind(&setuju).bind(&tanpa_peninjau).bind(&status).bind(&modul).bind(&cari),
+    )
+    .await?;
+    Ok(Json(json!({ "data": rows, "modul": modul_json() })).into_response())
+}
+
+fn modul_json() -> Value {
+    json!(MODUL.iter().map(|(k, n, c)| json!({ "kunci": k, "nama": n, "cakupan": c })).collect::<Vec<_>>())
+}
+
+struct Baris {
+    modul: String,
+    status: String,
+    diajukan_oleh: Option<i32>,
+    metode: String,
+    jalur: String,
+    content_type: Option<String>,
+    badan: Vec<u8>,
+}
+
+async fn muat(s: &AppState, id: i32) -> Result<Baris, ApiError> {
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    type R = (String, String, Option<i32>, String, String, Option<String>, Option<Vec<u8>>);
+    let r: Option<R> = sqlx::query_as(
+        "SELECT modul, status, diajukan_oleh, metode, jalur, content_type, badan FROM t_persetujuan WHERE id=$1",
+    )
+    .bind(id)
+    .persistent(false)
+    .fetch_optional(&s.pool)
+    .await
+    .map_err(db::galat_db)?;
+    let r = r.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Pengajuan tidak ditemukan"))?;
+    Ok(Baris { modul: r.0, status: r.1, diajukan_oleh: r.2, metode: r.3, jalur: r.4, content_type: r.5, badan: r.6.unwrap_or_default() })
+}
+
+async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    let b = muat(&s, id).await?;
+    let (t, st) = peran(&s.pool, &u, &b.modul).await?;
+    let milik = b.diajukan_oleh.is_some() && b.diajukan_oleh == uid_angka(&u);
+    if !(t || st || milik) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Bukan peninjau/penyetuju modul ini"));
+    }
+    let rows = db::semua(
+        &s.pool,
+        sqlx::query(&format!("SELECT {KOLOM}, t.content_type, t.badan_json, t.hasil, t.riwayat, octet_length(t.badan) AS ukuran FROM t_persetujuan t WHERE t.id=$1"))
+            .bind(id),
+    )
+    .await?;
+    let alur = semua_alur(&s.pool).await?.remove(&b.modul).unwrap_or_default();
+    Ok(Json(json!({
+        "data": rows.into_iter().next(),
+        "boleh_tinjau": t && b.status == "menunggu" && !alur.peninjau.is_empty(),
+        "boleh_setuju": st && (b.status == "ditinjau" || b.status == "gagal" || (b.status == "menunggu" && (alur.peninjau.is_empty() || u.role() == "superadmin"))),
+        "boleh_tolak": (t || st) && matches!(b.status.as_str(), "menunggu" | "ditinjau" | "gagal"),
+        "boleh_batal": milik && matches!(b.status.as_str(), "menunggu" | "ditinjau" | "gagal"),
+        "perlu_tinjau": !alur.peninjau.is_empty(),
+        "milik_sendiri": milik,
+    }))
+    .into_response())
+}
+
+fn nama(u: &AuthUser) -> String {
+    u.0.nama.clone().or(u.0.username.clone()).unwrap_or_default()
+}
+
+fn catatan(d: &Map<String, Value>) -> String {
+    d.get("catatan").and_then(Value::as_str).map(str::trim).unwrap_or("").chars().take(2000).collect()
+}
+
+const RIWAYAT: &str = "riwayat = riwayat || jsonb_build_array(jsonb_build_object('waktu', NOW(), 'aksi', $2::text, 'oleh', $3::text, 'catatan', NULLIF($4::text, '')))";
+
+async fn tinjau(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+    let b = muat(&s, id).await?;
+    let (t, _) = peran(&s.pool, &u, &b.modul).await?;
+    if !t {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Anda bukan peninjau modul ini"));
+    }
+    if b.status != "menunggu" {
+        return Err(salah(&format!("Pengajuan sudah {}", b.status)));
+    }
+    if b.diajukan_oleh.is_some() && b.diajukan_oleh == uid_angka(&u) && u.role() != "superadmin" {
+        return Err(salah("Pengajuan sendiri tidak bisa ditinjau sendiri"));
+    }
+    sqlx::query(&format!(
+        "UPDATE t_persetujuan SET status='ditinjau', ditinjau_oleh=$5, ditinjau_nama=$3, ditinjau_pada=NOW(), {RIWAYAT}
+         WHERE id=$1 AND status='menunggu'"
+    ))
+    .bind(id)
+    .bind("ditinjau")
+    .bind(nama(&u))
+    .bind(catatan(&d))
+    .bind(uid_angka(&u))
+    .persistent(false)
+    .execute(&s.pool)
+    .await
+    .map_err(db::galat_db)?;
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+    let b = muat(&s, id).await?;
+    let (t, st) = peran(&s.pool, &u, &b.modul).await?;
+    if !(t || st) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Anda bukan peninjau/penyetuju modul ini"));
+    }
+    let c = catatan(&d);
+    if c.is_empty() {
+        return Err(salah("Tulis alasan penolakan supaya pengaju tahu yang harus diperbaiki"));
+    }
+    let n = sqlx::query(&format!(
+        "UPDATE t_persetujuan SET status='ditolak', diputus_oleh=$5, diputus_nama=$3, diputus_pada=NOW(), catatan=$4, {RIWAYAT}
+         WHERE id=$1 AND status IN ('menunggu','ditinjau','gagal')"
+    ))
+    .bind(id)
+    .bind("ditolak")
+    .bind(nama(&u))
+    .bind(&c)
+    .bind(uid_angka(&u))
+    .persistent(false)
+    .execute(&s.pool)
+    .await
+    .map_err(db::galat_db)?
+    .rows_affected();
+    if n == 0 {
+        return Err(salah("Pengajuan sudah diputus"));
+    }
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    let b = muat(&s, id).await?;
+    if b.diajukan_oleh.is_none() || b.diajukan_oleh != uid_angka(&u) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Hanya pengaju yang bisa membatalkan"));
+    }
+    let n = sqlx::query(&format!(
+        "UPDATE t_persetujuan SET status='dibatalkan', diputus_pada=NOW(), {RIWAYAT}
+         WHERE id=$1 AND status IN ('menunggu','ditinjau','gagal')"
+    ))
+    .bind(id)
+    .bind("dibatalkan")
+    .bind(nama(&u))
+    .bind("")
+    .persistent(false)
+    .execute(&s.pool)
+    .await
+    .map_err(db::galat_db)?
+    .rows_affected();
+    if n == 0 {
+        return Err(salah("Pengajuan sudah diputus"));
+    }
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+    let b = muat(&s, id).await?;
+    let (_, st) = peran(&s.pool, &u, &b.modul).await?;
+    if !st {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Anda bukan penyetuju modul ini"));
+    }
+    let sa = u.role() == "superadmin";
+    if b.diajukan_oleh.is_some() && b.diajukan_oleh == uid_angka(&u) && !sa {
+        return Err(salah("Pengajuan sendiri tidak bisa disetujui sendiri"));
+    }
+    let alur = semua_alur(&s.pool).await?.remove(&b.modul).unwrap_or_default();
+    match b.status.as_str() {
+        "ditinjau" | "gagal" => {}
+        "menunggu" if alur.peninjau.is_empty() || sa => {}
+        "menunggu" => return Err(salah("Pengajuan ini perlu ditinjau (review) dulu oleh peninjau")),
+        st => return Err(salah(&format!("Pengajuan sudah {st}"))),
+    }
+    // kunci: tandai sedang diproses supaya dua penyetuju tidak memutar ulang bersamaan
+    let n = sqlx::query("UPDATE t_persetujuan SET status='disetujui' WHERE id=$1 AND status=$2")
+        .bind(id)
+        .bind(&b.status)
+        .persistent(false)
+        .execute(&s.pool)
+        .await
+        .map_err(db::galat_db)?
+        .rows_affected();
+    if n == 0 {
+        return Err(salah("Pengajuan sedang/sudah diproses penyetuju lain"));
+    }
+    let (kode, hasil) = match putar(&s, &b).await {
+        Ok(x) => x,
+        Err(m) => (500, json!({ "error": m })),
+    };
+    let ok = (200..300).contains(&kode);
+    let aksi = if ok { "disetujui" } else { "gagal" };
+    sqlx::query(&format!(
+        "UPDATE t_persetujuan SET status=$6, diputus_oleh=$5, diputus_nama=$3, diputus_pada=NOW(),
+                hasil_status=$7, hasil=$8, catatan=COALESCE(NULLIF($4,''), catatan), {RIWAYAT}
+         WHERE id=$1"
+    ))
+    .bind(id)
+    .bind(aksi)
+    .bind(nama(&u))
+    .bind(catatan(&d))
+    .bind(uid_angka(&u))
+    .bind(aksi)
+    .bind(kode as i32)
+    .bind(&hasil)
+    .persistent(false)
+    .execute(&s.pool)
+    .await
+    .map_err(db::galat_db)?;
+    if ok {
+        Ok(Json(json!({ "ok": true, "http": kode, "hasil": hasil })).into_response())
+    } else {
+        let pesan = hasil.get("error").and_then(Value::as_str).unwrap_or("Data ditolak oleh pemeriksaan");
+        Ok((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "error": format!("Gagal dimasukkan: {pesan}"), "http": kode, "hasil": hasil })),
+        )
+            .into_response())
+    }
+}
+
+/// Putar ulang permintaan asli sebagai pengaju.
+async fn putar(s: &AppState, b: &Baris) -> Result<(u16, Value), String> {
+    let router = ROUTER.get().ok_or("router belum siap")?.clone();
+    let uid = b.diajukan_oleh.ok_or("pengaju tidak dikenal")?;
+    let akun: Option<(String, Option<String>, String, String)> =
+        sqlx::query_as("SELECT username, nama, role::text, status::text FROM m_user WHERE id=$1")
+            .bind(uid)
+            .persistent(false)
+            .fetch_optional(&s.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+    let (username, nm, role, status) = akun.ok_or("akun pengaju sudah dihapus")?;
+    if status != "Aktif" {
+        return Err("akun pengaju tidak aktif".into());
+    }
+    let nm = nm.unwrap_or_else(|| username.clone());
+    let (token, _) = jwt::issue(&s.cfg, TokenKind::Access, &Identity { user_id: uid as i64, username: &username, nama: &nm, role: &role }, false);
+    let metode = Method::from_bytes(b.metode.as_bytes()).map_err(|e| e.to_string())?;
+    let mut rb = Request::builder().method(metode).uri(&b.jalur).header(header::AUTHORIZATION, format!("Bearer {token}"));
+    if let Some(ct) = &b.content_type {
+        rb = rb.header(header::CONTENT_TYPE, ct);
+    }
+    let mut req = rb.body(Body::from(b.badan.clone())).map_err(|e| e.to_string())?;
+    req.extensions_mut().insert(Diputar);
+    req.extensions_mut().insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0))));
+    let res = router.oneshot(req).await.map_err(|e| e.to_string())?;
+    let kode = res.status().as_u16();
+    let isi = to_bytes(res.into_body(), 8 * 1024 * 1024).await.unwrap_or_default();
+    let v = serde_json::from_slice::<Value>(&isi)
+        .unwrap_or_else(|_| json!({ "teks": String::from_utf8_lossy(&isi[..isi.len().min(2000)]) }));
+    Ok((kode, v))
+}
+
+// ── konfigurasi (superadmin) ─────────────────────────────────
+
+async fn alur_baca(u: AuthUser, State(s): State<AppState>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    let alur = semua_alur(&s.pool).await?;
+    let users = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT id, username, nama, role::text AS role FROM m_user
+             WHERE status::text = 'Aktif' AND role::text <> 'industri' ORDER BY nama, username",
+        ),
+    )
+    .await?;
+    let data: Vec<Value> = MODUL
+        .iter()
+        .map(|(k, n, c)| {
+            let a = alur.get(*k).cloned().unwrap_or_default();
+            json!({ "modul": k, "nama": n, "cakupan": c, "aktif": a.aktif, "peninjau": a.peninjau, "penyetuju": a.penyetuju })
+        })
+        .collect();
+    Ok(Json(json!({ "data": data, "users": users })).into_response())
+}
+
+async fn alur_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("superadmin")?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    let daftar = d.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
+    let ids = |v: Option<&Value>| -> Vec<i32> {
+        let mut x: Vec<i32> = v
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|i| i.as_i64().or_else(|| i.as_str().and_then(|t| t.parse().ok()))).map(|i| i as i32).collect())
+            .unwrap_or_default();
+        x.sort();
+        x.dedup();
+        x
+    };
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    for a in &daftar {
+        let Some(k) = a.get("modul").and_then(Value::as_str) else { continue };
+        if !MODUL.iter().any(|m| m.0 == k) {
+            return Err(salah(&format!("Modul tidak dikenal: {k}")));
+        }
+        let aktif = a.get("aktif").and_then(Value::as_bool).unwrap_or(false);
+        let (pen, set) = (ids(a.get("peninjau")), ids(a.get("penyetuju")));
+        if aktif && set.is_empty() {
+            let nm = MODUL.iter().find(|m| m.0 == k).map(|m| m.1).unwrap_or(k);
+            return Err(salah(&format!("{nm}: pilih minimal satu penyetuju sebelum mengaktifkan alur")));
+        }
+        sqlx::query(
+            "INSERT INTO m_persetujuan_alur (modul, aktif, peninjau, penyetuju, diubah_oleh, diubah_pada)
+             VALUES ($1,$2,$3,$4,$5,NOW())
+             ON CONFLICT (modul) DO UPDATE SET aktif=EXCLUDED.aktif, peninjau=EXCLUDED.peninjau,
+                 penyetuju=EXCLUDED.penyetuju, diubah_oleh=EXCLUDED.diubah_oleh, diubah_pada=NOW()",
+        )
+        .bind(k)
+        .bind(aktif)
+        .bind(&pen)
+        .bind(&set)
+        .bind(uid_angka(&u))
+        .persistent(false)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+    }
+    tx.commit().await.map_err(db::galat_db)?;
+    buang_cache();
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persetujuan_modul_jalur() {
+        assert_eq!(modul_jalur("/api/lhc/upload"), Some("lhc"));
+        assert_eq!(modul_jalur("/api/lhcx"), None);
+        assert_eq!(modul_jalur("/api/bucking/12"), Some("lhp"));
+        assert_eq!(modul_jalur("/api/afkir-kb"), Some("lhp"));
+        assert_eq!(modul_jalur("/api/laporan/sipashut/lapor/A1"), Some("sipashut"));
+        assert_eq!(modul_jalur("/api/laporan/sipashut/download"), None);
+        assert_eq!(modul_jalur("/api/laporan-harian/catatan"), Some("sipashut"));
+        assert_eq!(modul_jalur("/api/master/dokumen-iso"), Some("master"));
+        assert_eq!(modul_jalur("/api/penjualan"), None);
+        assert_eq!(modul_jalur("/api/persetujuan/1/setujui"), None);
+    }
+
+    #[test]
+    fn persetujuan_uji_dilewati() {
+        assert!(hanya_uji(Some("uji=1")));
+        assert!(hanya_uji(Some("a=b&uji=true")));
+        assert!(!hanya_uji(Some("uji=0")));
+        assert!(!hanya_uji(None));
+    }
+
+    #[test]
+    fn persetujuan_ringkasan() {
+        let d = json!({ "no_lhp": "LHP-1", "items": [1, 2, 3] });
+        let r = ringkas(&Method::POST, "/api/lhp", Some(&d), None);
+        assert!(r.starts_with("Tambah lhp"));
+        assert!(r.contains("no_lhp=LHP-1"));
+        assert!(r.contains("items: 3 item"));
+        let b = b"--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"lhc.xlsx\"\r\n";
+        assert_eq!(nama_berkas(b, Some("multipart/form-data; boundary=x")).as_deref(), Some("lhc.xlsx"));
+    }
+}

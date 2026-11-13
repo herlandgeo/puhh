@@ -26,7 +26,7 @@ import type { Rec } from '../../types/data'
 const TAHAP = [
   { kunci: 'draf', label: 'Draf', ket: 'di perangkat' },
   { kunci: 'diajukan', label: 'Diajukan', ket: 'menunggu review' },
-  { kunci: 'ditinjau', label: 'Direview', ket: 'superadmin' },
+  { kunci: 'ditinjau', label: 'Direview', ket: 'peninjau' },
   { kunci: 'disetujui', label: 'Disetujui', ket: 'masuk tujuan' },
 ]
 
@@ -61,15 +61,23 @@ const TABS: [Tab, string, LucideIcon][] = [
 export default function PluginLauncher() {
   const { hasRole } = useAuth()
   const sa = hasRole('superadmin')
+  // peninjau/penyetuju pengajuan plugin (Master → Alur Persetujuan) juga boleh membuka Review
+  const [reviewer, setReviewer] = useState(false)
+  useEffect(() => {
+    if (sa) return
+    api.get('/persetujuan/peran', { silent: true })
+      .then(r => setReviewer(r.data.tinjau.includes('plugin') || r.data.setuju.includes('plugin'))).catch(() => {})
+  }, [sa])
   const [sp, setSp] = useSearchParams()
   const minta = sp.get('tab')
-  const tab: Tab = sa && (minta === 'review' || minta === 'kelola') ? minta : 'saya'
+  const tab: Tab = (sa && minta === 'kelola') ? 'kelola' : ((sa || reviewer) && minta === 'review') ? 'review' : 'saya'
   const pilihTab = (t: Tab) => setSp(t === 'saya' ? {} : { tab: t }, { replace: true })
+  const tabs = TABS.filter(([k]) => sa || k !== 'kelola')
   return (
     <div className="p-3 space-y-3">
-      {sa && (
+      {(sa || reviewer) && (
         <div className="flex gap-1 border-b" style={{ borderColor: 'var(--c-border)' }}>
-          {TABS.map(([k, l, Ikon]) => (
+          {tabs.map(([k, l, Ikon]) => (
             <button key={k} onClick={() => pilihTab(k)}
               className="px-3 py-1.5 text-xs flex items-center gap-1 -mb-px border-b-2 transition-colors"
               style={{ borderColor: tab === k ? 'var(--c-accent)' : 'transparent', color: tab === k ? 'var(--c-text)' : 'var(--c-text2)', fontWeight: tab === k ? 600 : 400 }}>
@@ -167,11 +175,28 @@ function ReviewPengajuan() {
               </button>
             </div>
             <BarProses status={p.status} ringkas />
+            <RiwayatPengajuan p={p} />
             {p.catatan && <div className="text-xs" style={{ color: 'var(--c-danger, #dc2626)' }}>Catatan: {p.catatan}</div>}
             {p.hasil_pesan && <div className="text-xs" style={{ color: 'var(--c-text2)' }}>{p.hasil_pesan}</div>}
           </div>
         ))}
       {buka !== null && <ModalReview id={buka} onClose={() => setBuka(null)} onBerubah={() => { setBuka(null); muat() }} />}
+    </div>
+  )
+}
+
+/** Jejak siapa mengajukan, memeriksa, dan memutus sebuah pengajuan plugin. */
+function RiwayatPengajuan({ p }: { p: Rec }) {
+  const langkah: [string, string | null | undefined, string | null | undefined][] = [
+    ['Diajukan', p.diajukan_nama, p.diajukan_pada],
+    ['Diperiksa', p.ditinjau_nama, p.ditinjau_pada],
+    [p.status === 'ditolak' ? 'Ditolak' : 'Disetujui', p.diputus_nama, p.diputus_pada],
+  ]
+  return (
+    <div className="text-[11px] flex flex-wrap gap-x-4 gap-y-0.5" style={{ color: 'var(--c-text2)' }}>
+      {langkah.filter(([, , w]) => !!w).map(([l, n, w]) => (
+        <span key={l}><b>{l}</b> {n ? `oleh ${n}` : ''} · {fmtTglSlashJam(w)}</span>
+      ))}
     </div>
   )
 }
@@ -236,6 +261,7 @@ function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: () => vo
       {!d ? <div className="flex justify-center py-6"><Spinner /></div> : (
         <div className="space-y-3 text-xs">
           <BarProses status={status || ''} />
+          <RiwayatPengajuan p={d.pengajuan} />
           {(() => {
             const cek: Rec[] = d.cek || []
             const n = (s: string) => cek.filter(c => c.status === s).length

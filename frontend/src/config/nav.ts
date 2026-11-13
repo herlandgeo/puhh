@@ -29,7 +29,7 @@
 import {
   LayoutDashboard, TreePine, Ruler, Package, Layers, Tractor,
   ShoppingCart, QrCode, FileText, Map, Building2, Database,
-  Factory, UserCog, History, Settings, Terminal, Image, Blocks,
+  Factory, UserCog, History, Settings, Terminal, Image, Blocks, PackageX, ClipboardCheck,
   type LucideIcon,
 } from 'lucide-react'
 import type { NilaiAuth } from '../hooks/useAuth'
@@ -74,6 +74,9 @@ export const NAV_ITEMS: ItemNav[] = [
   // ── Penjualan ────────────────────────────────────────────────
   { to: '/penjualan', icon: ShoppingCart, label: 'Penjualan',
     group: 'Penjualan', area: 'primary', priority: 1 },
+  // DKDS / Afkir kayu bulat (afkir_kb.rs): batang keluar dari stok tanpa penjualan
+  { to: '/afkir-kb',  icon: PackageX,     label: 'DKDS / Afkir Kayu',
+    group: 'Penjualan', area: 'primary', priority: 3, minRole: 'viewer' },
   { to: '/scan',      icon: QrCode,       label: 'QR & Scan',
     group: 'Penjualan', area: 'admin', onlyRoles: ['operator', 'superadmin'] },
 
@@ -82,6 +85,12 @@ export const NAV_ITEMS: ItemNav[] = [
     group: 'Laporan & Peta', area: 'primary', priority: 2, perm: 'generate_laporan' },
   { to: '/map',     icon: Map,      label: 'Monitoring Spasial',
     group: 'Laporan & Peta', area: 'primary', priority: 4, perm: 'view_map_gis' },
+
+  // ── Persetujuan ──────────────────────────────────────────────
+  // Antrean & riwayat alur persetujuan input (persetujuan.rs). Semua pengguna: pengaju melihat
+  // pengajuannya, peninjau/penyetuju (Master → Alur Persetujuan) melihat tugasnya.
+  { to: '/persetujuan', icon: ClipboardCheck, label: 'Persetujuan',
+    group: 'Persetujuan', area: 'primary', priority: 2, minRole: 'viewer' },
 
   // ── Industri ─────────────────────────────────────────────────
   // Tampil untuk semua pengguna; masuk hanya akun industri, superadmin, atau role yang

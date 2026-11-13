@@ -716,18 +716,29 @@ async fn kirim(s: &AppState, u: &AuthUser, plugin: &str, a: &Value) -> Result<Va
     Ok(json!({ "id": pid, "no_pengajuan": no, "jumlah": baris.len() }))
 }
 
-// ── review superadmin ────────────────────────────────────────
+// ── review (peninjau / penyetuju modul `plugin` di Master → Alur Persetujuan; superadmin selalu) ──
+
+async fn butuh_peran(s: &AppState, u: &AuthUser, tinjau: bool, setuju: bool) -> Result<(), ApiError> {
+    let (t, st) = crate::persetujuan::peran(&s.pool, u, "plugin").await?;
+    if (tinjau && t) || (setuju && st) {
+        return Ok(());
+    }
+    Err(ApiError::new(StatusCode::FORBIDDEN, "Anda bukan peninjau/penyetuju pengajuan plugin"))
+}
+
 
 async fn review_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
-    u.butuh_role("superadmin")?;
+    butuh_peran(&s, &u, true, true).await?;
     pastikan_tabel(&s.pool).await?;
     let st = a.get("status").cloned().unwrap_or_default();
     let rows = db::semua(
         &s.pool,
         sqlx::query(
             "SELECT p.id, p.plugin_id, a.nama AS plugin_nama, p.tujuan, p.no_pengajuan, p.status, p.jumlah, p.volume,
-                    p.diajukan_nama, p.diajukan_pada, p.ditinjau_pada, p.diputus_pada, p.catatan, p.hasil->>'pesan' AS hasil_pesan
+                    p.diajukan_nama, p.diajukan_pada, p.ditinjau_pada, p.diputus_pada, p.catatan, p.hasil->>'pesan' AS hasil_pesan,
+                    COALESCE(ut.nama, ut.username) AS ditinjau_nama, COALESCE(ud.nama, ud.username) AS diputus_nama
              FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id
+             LEFT JOIN m_user ut ON ut.id = p.ditinjau_oleh LEFT JOIN m_user ud ON ud.id = p.diputus_oleh
              WHERE ($1 = '' OR p.status = $1 OR ($1 = 'terbuka' AND p.status IN ('diajukan','ditinjau')))
              ORDER BY (p.status IN ('diajukan','ditinjau')) DESC, p.diajukan_pada DESC LIMIT 500",
         )
@@ -743,8 +754,11 @@ async fn muat(s: &AppState, id: i32) -> Result<(Map<String, Value>, Vec<Value>),
         &s.pool,
         sqlx::query(
             "SELECT p.id, p.plugin_id, a.nama AS plugin_nama, p.tujuan, p.no_pengajuan, p.status, p.jumlah, p.volume,
-                    p.diajukan_oleh, p.diajukan_nama, p.diajukan_pada, p.ditinjau_pada, p.diputus_pada, p.catatan, p.hasil
-             FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id WHERE p.id = $1",
+                    p.diajukan_oleh, p.diajukan_nama, p.diajukan_pada, p.ditinjau_pada, p.diputus_pada, p.catatan, p.hasil,
+                    COALESCE(ut.nama, ut.username) AS ditinjau_nama, COALESCE(ud.nama, ud.username) AS diputus_nama
+             FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id
+             LEFT JOIN m_user ut ON ut.id = p.ditinjau_oleh LEFT JOIN m_user ud ON ud.id = p.diputus_oleh
+             WHERE p.id = $1",
         )
         .bind(id),
     )
@@ -762,7 +776,7 @@ async fn muat(s: &AppState, id: i32) -> Result<(Map<String, Value>, Vec<Value>),
 }
 
 async fn review_detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
-    u.butuh_role("superadmin")?;
+    butuh_peran(&s, &u, true, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
     let cek = cek_pemakaian(&s, &baris).await?;
     Ok(Json(json!({ "pengajuan": kepala, "baris": baris, "cek": cek, "kolom": crate::unggah_pengukuran::KEYS })).into_response())
@@ -850,7 +864,8 @@ async fn ke_pengukuran(s: &AppState, u: &AuthUser, baris: &[Value], uji: bool) -
 }
 
 async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
-    u.butuh_role("superadmin")?;
+    // penyetuju juga boleh memeriksa ulang (Setujui mensyaratkan status ditinjau)
+    butuh_peran(&s, &u, true, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
     let (kode, hasil) = periksa_lengkap(&s, &u, &baris).await?;
     if kepala.get("status").and_then(Value::as_str) == Some("diajukan") {
@@ -870,7 +885,7 @@ async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
 }
 
 async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
-    u.butuh_role("superadmin")?;
+    butuh_peran(&s, &u, false, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
     match kepala.get("status").and_then(Value::as_str).unwrap_or("") {
         "ditinjau" => {}
@@ -902,7 +917,7 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
 }
 
 async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
-    u.butuh_role("superadmin")?;
+    butuh_peran(&s, &u, true, true).await?;
     pastikan_tabel(&s.pool).await?;
     let catatan = d.get("catatan").and_then(Value::as_str).map(str::trim).unwrap_or("");
     if catatan.is_empty() {

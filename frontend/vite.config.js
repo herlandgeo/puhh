@@ -49,7 +49,7 @@ export default defineConfig({
             // JANGAN disimpan di peramban pengguna. Dulu ikut tersimpan 24 jam —
             // artinya angka penjualan tertinggal di komputer siapa pun yang
             // pernah membukanya, dan layar bisa menampilkan angka kemarin.
-            urlPattern: /^\/api\/(penjualan|industri|produksi|audit|admin|auth|user|laporan\/nominal)/i,
+            urlPattern: /^\/api\/(penjualan|industri|produksi|audit|admin|auth|user|laporan\/nominal|persetujuan|notifikasi)/i,
             handler: 'NetworkOnly',
           },
           {

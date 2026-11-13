@@ -7,7 +7,7 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
@@ -17,6 +17,7 @@ import toast from 'react-hot-toast'
 import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import { useNotifikasi } from '../hooks/useNotifikasi'
+import { suaraAktif, aturSuara, playNotifSound } from '../utils/sound'
 import { fmtTglSlashJam } from '../utils/fmt'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
@@ -589,6 +590,7 @@ function IsiLayout() {
 
   // pengajuan plugin & pengingat data (GET /api/notifikasi, tiap 2 menit)
   const notif = useNotifikasi(!!user)
+  const [suara, setSuara] = useState(suaraAktif)
   const jumlahLonceng = alertCount + notif.belum
 
   useEffect(() => {
@@ -779,6 +781,12 @@ function IsiLayout() {
               <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)', display: 'flex', alignItems: 'center',
                             fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>
                 <span style={{ flex: 1 }}>Notifikasi ({notif.daftar.length})</span>
+                <button onClick={() => { const v = !suara; aturSuara(v); setSuara(v); if (v) playNotifSound() }}
+                  title={suara ? 'Matikan suara notifikasi & input' : 'Hidupkan suara notifikasi & input'}
+                  style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, marginRight: 8,
+                           color: suara ? 'var(--c-accent)' : 'var(--c-text3)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                  {suara ? <Volume2 size={13} /> : <VolumeX size={13} />} Suara
+                </button>
                 {notif.belum > 0 && (
                   <button onClick={() => notif.tandaiDibaca(notif.daftar.map(n => n.id))}
                     style={{ fontSize: 11, fontWeight: 400, color: 'var(--c-accent)', background: 'none', border: 'none', cursor: 'pointer' }}>

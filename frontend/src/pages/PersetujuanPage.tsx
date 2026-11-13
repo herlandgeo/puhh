@@ -1,0 +1,295 @@
+/**
+ * Rute `/persetujuan` — antrean & riwayat alur persetujuan input (backend `persetujuan.rs`).
+ *  - **Perlu tindakan**: pengajuan yang menunggu saya tinjau / setujui (peninjau & penyetuju diatur
+ *    superadmin di Master → Alur Persetujuan).
+ *  - **Pengajuan saya**: input saya yang ditahan, beserta statusnya (bisa dibatalkan selama terbuka).
+ *  - **Riwayat**: semua pengajuan modul yang saya tangani + milik saya, lengkap dengan jejak
+ *    siapa mengajukan, meninjau, dan memutus.
+ * Pengajuan dari plugin aplikasi tetap di menu Plugin → Review pengajuan.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ClipboardCheck, Inbox, History, RefreshCw, CheckCircle2, XCircle, Eye, Ban, Send, Blocks, FileUp } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import toast from 'react-hot-toast'
+import api from '../utils/api'
+import Spinner, { Modal } from '../components/Spinner'
+import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
+import DaftarLangkah from '../components/DaftarLangkah'
+import { useConfirm } from '../components/ConfirmModal'
+import { useStatusHalaman } from '../components/BarStatus'
+import { fmtTglSlashJam } from '../utils/fmt'
+import { NAMA_MODUL, STATUS_PERSETUJUAN } from '../config/persetujuan'
+import type { Rec } from '../types/data'
+
+interface BarisPersetujuan {
+  id: number; modul: string; ringkasan: string; metode: string; jalur: string; berkas?: string | null
+  status: string; diajukan_oleh?: number; diajukan_nama?: string; diajukan_pada: string
+  ditinjau_nama?: string | null; ditinjau_pada?: string | null; diputus_nama?: string | null; diputus_pada?: string | null
+  catatan?: string | null; hasil_status?: number | null
+}
+
+type Tab = 'tugas' | 'saya' | 'riwayat'
+const TABS: [Tab, string, LucideIcon][] = [
+  ['tugas', 'Perlu tindakan', Inbox], ['saya', 'Pengajuan saya', Send], ['riwayat', 'Riwayat', History],
+]
+
+export const BadgeStatus = ({ s }: { s: string }) => {
+  const [k, l] = STATUS_PERSETUJUAN[s] || ['badge-gray', s]
+  return <span className={`badge ${k}`}>{l}</span>
+}
+
+export default function PersetujuanPage() {
+  const [sp, setSp] = useSearchParams()
+  const tab = (['tugas', 'saya', 'riwayat'].includes(sp.get('tab') || '') ? sp.get('tab') : 'tugas') as Tab
+  const buka = Number(sp.get('id')) || null
+  const [status, setStatus] = useState('')
+  const [modul, setModul] = useState('')
+  const [cari, setCari] = useState('')
+  const [rows, setRows] = useState<BarisPersetujuan[]>([])
+  const [memuat, setMemuat] = useState(true)
+  const [peran, setPeran] = useState<{ superadmin: boolean; tinjau: string[]; setuju: string[]; aktif: string[] } | null>(null)
+
+  const atur = (t: Tab, id?: number | null) => {
+    const p: Record<string, string> = {}
+    if (t !== 'tugas') p.tab = t
+    if (id) p.id = String(id)
+    setSp(p, { replace: true })
+  }
+
+  const muat = useCallback(() => {
+    setMemuat(true)
+    api.get<{ data: BarisPersetujuan[] }>('/persetujuan', { params: { lingkup: tab, status, modul, cari }, silent: true })
+      .then(r => setRows(r.data.data))
+      .catch(e => toast.error(e.response?.data?.error || 'Gagal memuat'))
+      .finally(() => setMemuat(false))
+  }, [tab, status, modul, cari])
+  useEffect(() => { muat() }, [muat])
+  useEffect(() => { api.get('/persetujuan/peran', { silent: true }).then(r => setPeran(r.data)).catch(() => {}) }, [])
+
+  useStatusHalaman(`Persetujuan · ${rows.length} pengajuan`, [rows.length])
+
+  const kolom: (Kolom<BarisPersetujuan> | false)[] = [
+    { kunci: 'id', label: 'No.', lebar: 60, num: true },
+    { kunci: 'status', label: 'Status', lebar: 100, render: r => <BadgeStatus s={r.status} /> },
+    { kunci: 'modul', label: 'Modul', lebar: 130, format: v => NAMA_MODUL[v] || v },
+    { kunci: 'ringkasan', label: 'Isi pengajuan', lebar: 380 },
+    { kunci: 'diajukan_nama', label: 'Diajukan oleh', lebar: 140 },
+    { kunci: 'diajukan_pada', label: 'Diajukan', lebar: 130, format: v => fmtTglSlashJam(v) },
+    { kunci: 'ditinjau_nama', label: 'Ditinjau oleh', lebar: 130 },
+    { kunci: 'diputus_nama', label: 'Diputus oleh', lebar: 130 },
+    { kunci: 'diputus_pada', label: 'Diputus', lebar: 130, format: v => v ? fmtTglSlashJam(v) : '' },
+    { kunci: 'catatan', label: 'Catatan', lebar: 220 },
+  ]
+
+  const bisaPlugin = !!peran && (peran.superadmin || peran.tinjau.includes('plugin') || peran.setuju.includes('plugin'))
+
+  return (
+    <div className="p-3 space-y-3 page-enter">
+      <div className="flex gap-1 border-b items-end" style={{ borderColor: 'var(--c-border)' }}>
+        {TABS.map(([k, l, Ikon]) => (
+          <button key={k} onClick={() => atur(k)}
+            className="px-3 py-1.5 text-xs flex items-center gap-1 -mb-px border-b-2 transition-colors"
+            style={{ borderColor: tab === k ? 'var(--c-accent)' : 'transparent', color: tab === k ? 'var(--c-text)' : 'var(--c-text2)', fontWeight: tab === k ? 600 : 400 }}>
+            <Ikon size={13} /> {l}
+          </button>
+        ))}
+        <div className="flex-1" />
+        {bisaPlugin && (
+          <Link to="/plugin?tab=review" className="text-xs flex items-center gap-1 pb-1.5" style={{ color: 'var(--c-accent)' }}>
+            <Blocks size={13} /> Pengajuan dari plugin
+          </Link>
+        )}
+      </div>
+
+      {peran && peran.aktif.length === 0 && (
+        <div className="card p-2 text-xs" style={{ color: 'var(--c-text2)' }}>
+          Belum ada modul yang memakai alur persetujuan. Superadmin mengaturnya di Master Data → Alur Persetujuan.
+        </div>
+      )}
+
+      <div className="bf flex flex-wrap gap-2 items-center">
+        <select className="input text-xs w-auto" value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="">Semua status</option>
+          <option value="terbuka">Terbuka (menunggu/ditinjau/gagal)</option>
+          <option value="selesai">Selesai</option>
+          {Object.entries(STATUS_PERSETUJUAN).map(([k, [, l]]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <select className="input text-xs w-auto" value={modul} onChange={e => setModul(e.target.value)}>
+          <option value="">Semua modul</option>
+          {Object.entries(NAMA_MODUL).filter(([k]) => k !== 'plugin').map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <input className="input text-xs w-56" placeholder="Cari isi / pengaju / nomor" value={cari} onChange={e => setCari(e.target.value)} />
+        <button className="btn btn-secondary btn-sm" onClick={muat}><RefreshCw size={13} /> Muat ulang</button>
+      </div>
+
+      <TabelAtribut<BarisPersetujuan>
+        judul={TABS.find(t => t[0] === tab)?.[1]}
+        kolom={kolom} baris={rows} memuat={memuat}
+        kosong={tab === 'tugas' ? 'Tidak ada pengajuan yang menunggu tindakan Anda' : 'Belum ada data'}
+        onKlikGanda={r => atur(tab, r.id)}
+        alatTambahan={<span className="text-[11px]" style={{ color: 'var(--c-text3)' }}>Klik ganda baris untuk membuka rincian</span>}
+      />
+
+      {buka && <ModalPersetujuan id={buka} onClose={() => atur(tab)} onBerubah={() => { atur(tab); muat() }} />}
+    </div>
+  )
+}
+
+const TAHAP = [
+  { kunci: 'diajukan', label: 'Diajukan' },
+  { kunci: 'ditinjau', label: 'Ditinjau', ket: 'peninjau' },
+  { kunci: 'disetujui', label: 'Disetujui', ket: 'masuk data' },
+]
+
+function aktifTahap(status: string, perluTinjau: boolean): number {
+  if (status === 'disetujui') return 3
+  if (status === 'ditinjau' || status === 'gagal') return 2
+  if (status === 'menunggu') return 1
+  return perluTinjau ? 1 : 1
+}
+
+const LABEL_AKSI: Record<string, string> = {
+  diajukan: 'Diajukan', ditinjau: 'Ditinjau', disetujui: 'Disetujui & dimasukkan', ditolak: 'Ditolak',
+  dibatalkan: 'Dibatalkan pengaju', gagal: 'Disetujui, tetapi gagal dimasukkan',
+}
+
+/** Isi badan JSON: objek → tabel kunci/nilai; daftar objek → tabel baris. */
+function IsiData({ data }: { data: unknown }) {
+  if (data == null) return <div style={{ color: 'var(--c-text3)' }}>Tanpa isi</div>
+  const teks = (v: unknown) => v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+  const daftar = Array.isArray(data) ? data
+    : Object.values(data as Rec).find(v => Array.isArray(v) && v.length > 0 && typeof v[0] === 'object') as Rec[] | undefined
+  const kepala = Array.isArray(data) ? null : Object.entries(data as Rec).filter(([, v]) => !(Array.isArray(v) && v.length > 0 && typeof v[0] === 'object'))
+  const kolom = daftar ? [...new Set(daftar.slice(0, 200).flatMap(r => typeof r === 'object' && r ? Object.keys(r) : []))] : []
+  return (
+    <div className="space-y-2">
+      {kepala && kepala.length > 0 && (
+        <table className="tbl"><tbody>
+          {kepala.map(([k, v]) => <tr key={k}><td className="font-mono" style={{ width: 200 }}>{k}</td><td>{teks(v)}</td></tr>)}
+        </tbody></table>
+      )}
+      {daftar && (
+        <div className="max-h-72 overflow-auto border rounded" style={{ borderColor: 'var(--c-border)' }}>
+          <table className="tbl">
+            <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
+              <tr><th>#</th>{kolom.map(k => <th key={k}>{k}</th>)}</tr>
+            </thead>
+            <tbody>{daftar.slice(0, 500).map((r, i) => (
+              <tr key={i}><td>{i + 1}</td>{kolom.map(k => <td key={k}>{teks((r as Rec)?.[k])}</td>)}</tr>
+            ))}</tbody>
+          </table>
+          {daftar.length > 500 && <div className="p-1 text-[11px]">… {daftar.length - 500} baris lagi</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () => void; onBerubah: () => void }) {
+  const [d, setD] = useState<Rec | null>(null)
+  const [catatan, setCatatan] = useState('')
+  const [sibuk, setSibuk] = useState('')
+  const konfirmasi = useConfirm()
+  const muat = useCallback(() => {
+    api.get(`/persetujuan/${id}`).then(r => setD(r.data)).catch(() => onClose())
+  }, [id, onClose])
+  useEffect(() => { muat() }, [muat])
+
+  const aksi = async (jenis: 'tinjau' | 'setujui' | 'tolak' | 'batal') => {
+    if (jenis === 'setujui' && !await konfirmasi({ title: 'Setujui pengajuan?', message: 'Data akan dimasukkan sekarang atas nama pengaju.', confirmText: 'Setujui' })) return
+    if (jenis === 'batal' && !await konfirmasi({ title: 'Batalkan pengajuan?', message: 'Pengajuan ini tidak akan diproses.', confirmText: 'Batalkan', variant: 'danger' })) return
+    setSibuk(jenis)
+    try {
+      await api.post(`/persetujuan/${id}/${jenis}`, { catatan })
+      toast.success({ tinjau: 'Ditandai sudah ditinjau', setujui: 'Disetujui — data sudah masuk', tolak: 'Pengajuan ditolak', batal: 'Pengajuan dibatalkan' }[jenis])
+      onBerubah()
+    } catch (e) {
+      if (e.response?.data?.hasil) muat()
+    } finally { setSibuk('') }
+  }
+
+  const p: Rec | undefined = d?.data
+  const riwayat: Rec[] = p?.riwayat || []
+  return (
+    <Modal open onClose={onClose} title={p ? `Pengajuan No. ${p.id} — ${NAMA_MODUL[p.modul] || p.modul}` : 'Pengajuan'} width="max-w-5xl">
+      {!p ? <div className="flex justify-center py-6"><Spinner /></div> : (
+        <div className="space-y-3 text-xs">
+          <DaftarLangkah langkah={d!.perlu_tinjau ? TAHAP : TAHAP.filter(t => t.kunci !== 'ditinjau')}
+            aktif={d!.perlu_tinjau ? aktifTahap(p.status, true) : Math.min(aktifTahap(p.status, false), p.status === 'disetujui' ? 2 : 1)}
+            gagal={['ditolak', 'gagal', 'dibatalkan'].includes(p.status)} labelGagal={STATUS_PERSETUJUAN[p.status]?.[1]} />
+          <div className="flex flex-wrap gap-2 items-center">
+            <BadgeStatus s={p.status} />
+            <b>{p.ringkasan}</b>
+          </div>
+          <div style={{ color: 'var(--c-text2)' }}>
+            <span className="font-mono">{p.metode} {p.jalur}</span>
+            {p.berkas && <span className="ml-2 inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas} ({Math.round((p.ukuran || 0) / 1024)} KB)</span>}
+          </div>
+
+          <div>
+            <div className="font-semibold mb-1">Isi data yang diajukan</div>
+            {p.badan_json != null ? <IsiData data={p.badan_json} />
+              : p.berkas ? <div>Unggahan berkas <b>{p.berkas}</b> — isinya diproses saat disetujui (aturan unggah biasa berlaku).</div>
+              : <div style={{ color: 'var(--c-text3)' }}>Tanpa isi (mis. permintaan hapus)</div>}
+          </div>
+
+          <div>
+            <div className="font-semibold mb-1">Riwayat</div>
+            <ol className="space-y-1">
+              {riwayat.map((r, i) => (
+                <li key={i} className="flex gap-2">
+                  <span style={{ color: 'var(--c-text3)', minWidth: 120 }}>{fmtTglSlashJam(r.waktu)}</span>
+                  <span><b>{LABEL_AKSI[r.aksi] || r.aksi}</b> oleh {r.oleh || '-'}{r.catatan ? ` — ${r.catatan}` : ''}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          {p.hasil != null && (
+            <div className="border rounded p-2" style={{ borderColor: p.status === 'gagal' ? 'var(--c-danger)' : 'var(--c-border)' }}>
+              <div className="font-semibold">Hasil saat dimasukkan (HTTP {p.hasil_status})</div>
+              <div className="break-all">{p.hasil.error || p.hasil.message || p.hasil.pesan || JSON.stringify(p.hasil).slice(0, 600)}</div>
+            </div>
+          )}
+
+          {(d!.boleh_tinjau || d!.boleh_setuju || d!.boleh_tolak || d!.boleh_batal) && (
+            <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--c-border)' }}>
+              <input className="input text-xs w-full" value={catatan} onChange={e => setCatatan(e.target.value)}
+                placeholder="Catatan (wajib untuk menolak)" />
+              <div className="flex gap-2 flex-wrap">
+                {d!.boleh_tinjau && (
+                  <button className="btn btn-secondary" disabled={!!sibuk} onClick={() => aksi('tinjau')}>
+                    {sibuk === 'tinjau' ? <Spinner size={13} /> : <ClipboardCheck size={13} />} Tandai sudah ditinjau
+                  </button>
+                )}
+                {d!.boleh_setuju && (
+                  <button className="btn btn-primary" disabled={!!sibuk} onClick={() => aksi('setujui')}>
+                    {sibuk === 'setujui' ? <Spinner size={13} /> : <CheckCircle2 size={13} />} {p.status === 'gagal' ? 'Coba masukkan lagi' : 'Setujui & masukkan'}
+                  </button>
+                )}
+                {d!.boleh_tolak && (
+                  <button className="btn btn-secondary" disabled={!!sibuk || !catatan.trim()} onClick={() => aksi('tolak')}
+                    title={!catatan.trim() ? 'Tulis alasan penolakan dulu' : ''}>
+                    <XCircle size={13} /> Tolak
+                  </button>
+                )}
+                {d!.boleh_batal && (
+                  <button className="btn btn-secondary" disabled={!!sibuk} onClick={() => aksi('batal')}>
+                    <Ban size={13} /> Batalkan pengajuan saya
+                  </button>
+                )}
+              </div>
+              {d!.milik_sendiri && !d!.boleh_setuju && (d!.boleh_tinjau === false) && (
+                <div style={{ color: 'var(--c-text3)' }}>Pengajuan Anda sendiri ditinjau & disetujui orang lain.</div>
+              )}
+            </div>
+          )}
+          {!(d!.boleh_tinjau || d!.boleh_setuju || d!.boleh_tolak || d!.boleh_batal) && ['menunggu', 'ditinjau'].includes(p.status) && (
+            <div className="flex items-center gap-1" style={{ color: 'var(--c-text3)' }}><Eye size={12} /> Menunggu {p.status === 'menunggu' && d!.perlu_tinjau ? 'peninjau' : 'penyetuju'}.</div>
+          )}
+        </div>
+      )}
+    </Modal>
+  )
+}

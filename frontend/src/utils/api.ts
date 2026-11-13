@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import toast from 'react-hot-toast'
-import { playSuccessSound } from './sound'
+import { playSuccessSound, playErrorSound, playPendingSound } from './sound'
 import { IS_MOBILE } from '../mobile/platform'
 
 // Opsi tambahan per permintaan, mis. api.get(url, { silent: true }).
@@ -123,10 +123,25 @@ async function _extractError(err: AxiosError<DataGalat>): Promise<string> {
 // ── De-duplikasi toast (cegah spam kalau banyak request gagal bareng) ──
 let _lastToast = { msg: '', at: 0 }
 function _toastError(msg: string) {
+  playErrorSound()   // bunyi gagal (input/ekspor/unduh)
   const now = Date.now()
   if (msg === _lastToast.msg && now - _lastToast.at < 1500) return
   _lastToast = { msg, at: now }
   toast.error(msg)
+}
+
+// ── Alur persetujuan (backend persetujuan.rs) ───────────────────────────────
+// Tulis ke modul beralur persetujuan dijawab 202 {menunggu_persetujuan:true}: datanya BELUM masuk.
+// Halaman yang memanggil biasanya langsung menulis toast "Berhasil disimpan" — toast sukses itu
+// diredam sebentar supaya pengguna tidak mengira datanya sudah tersimpan.
+let _redamSuksesHingga = 0
+const _toastSuksesAsli = toast.success
+toast.success = ((pesan: Parameters<typeof toast.success>[0], opsi?: Parameters<typeof toast.success>[1]) =>
+  Date.now() < _redamSuksesHingga ? '' : _toastSuksesAsli(pesan, opsi)) as typeof toast.success
+
+/** True bila jawaban berarti "ditahan menunggu persetujuan" (data belum masuk). */
+export function menungguPersetujuan(res?: AxiosResponse | null): boolean {
+  return res?.status === 202 && !!(res.data as { menunggu_persetujuan?: boolean } | undefined)?.menunggu_persetujuan
 }
 
 // ── Notifikasi sukses otomatis: download file & upload file ──────────────────
@@ -142,10 +157,26 @@ function _toastOk(msg: string) {
   playSuccessSound()   // bunyi notifikasi sukses (upload/download/export)
 }
 
+// POST yang hanya mencari/memeriksa (bukan input) tidak berbunyi
+const BUKAN_INPUT = /\/(resolve|lookup|cari-bulk|ringkas-volume|preview|periksa|pratinjau-uji)([/?]|$)|\/auth\/|[?&]uji=1/
+
 function _notifySukses(res: AxiosResponse) {
   const cfg: Partial<InternalAxiosRequestConfig> = res.config || {}
-  if (cfg.silent || cfg.noSuccessToast) return
   const method = (cfg.method || 'get').toLowerCase()
+  if (menungguPersetujuan(res)) {
+    _redamSuksesHingga = Date.now() + 3000
+    playPendingSound()
+    toast((res.data as { pesan?: string }).pesan || 'Dikirim untuk persetujuan', { icon: '⏳', duration: 6000 })
+    return
+  }
+  if (cfg.silent) return
+  // bunyi sukses untuk setiap input (simpan/ubah/hapus) — toast-nya urusan halaman
+  if (MUTATING.includes(method) && !(typeof FormData !== 'undefined' && cfg.data instanceof FormData)
+      && !BUKAN_INPUT.test(cfg.url || '')) playSuccessSound()
+  if (cfg.noSuccessToast) {
+    if (cfg.responseType === 'blob') playSuccessSound()
+    return
+  }
 
   // Download: response bertipe blob & benar-benar berisi file (bukan JSON error)
   if (cfg.responseType === 'blob' && res.data instanceof Blob && res.data.size > 0) {
