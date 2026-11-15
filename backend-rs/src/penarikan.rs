@@ -1,7 +1,6 @@
 //! `/api/penarikan/*` JSON — padanan `routes/penarikan.py` (bagian daftar, tulis `t_penarikan_kayu`,
 //! riwayat, petak, ringkasan LHC).
 //!
-//! Tetap di Flask (tahap berikutnya): template/unggah/ekspor Excel, `rekap-pengukuran`, `neraca`,
 //! `klaim/*`, `tidak-diukur/*`, `rencana-petak`, `petak-rencana`, `bap-excel`.
 //!
 //! Audit: `_audit` Flask menulis baris manual `t_penarikan_kayu` DI SAMPING trigger DB; keduanya
@@ -650,7 +649,7 @@ async fn klaim_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
 async fn klaim_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let hari_ini = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let hari_ini = crate::db::hari_ini_wib().format("%Y-%m-%d").to_string();
     // (d.get("tanggal_klaim") or "").strip() or str(date.today())
     let tanggal = match strip_atau_kosong(d.get("tanggal_klaim"))? {
         t if t.is_empty() => hari_ini,

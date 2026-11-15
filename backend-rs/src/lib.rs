@@ -48,7 +48,6 @@ pub mod penarikan;
 pub mod pengukuran;
 pub mod master_tulis;
 pub mod master_unggah;
-pub mod proxy;
 pub mod py;
 pub mod qr;
 pub mod sistem;

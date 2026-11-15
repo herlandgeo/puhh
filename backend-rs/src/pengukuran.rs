@@ -1,7 +1,6 @@
 //! `/api/pengukuran/*` JSON — padanan `routes/pengukuran.py` (tahap 1: daftar, opsi, hapus,
 //! set-tpn, cari/hapus massal).
 //!
-//! Tetap di Flask: `template`, `upload`, `export` (Excel), `rekap`, `buku-ukur/*`.
 //! Audit mengikuti `utils/audit_helper.audit_log`: data lama `default=str` (NUMERIC dan tanggal
 //! sebagai teks Python `str()`), galat audit ditelan dan tidak menggagalkan hapus.
 

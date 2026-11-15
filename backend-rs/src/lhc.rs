@@ -1,6 +1,5 @@
 //! `/api/lhc/*` JSON — padanan `routes/lhc.py`: daftar berhalaman, rekap, daftar blok, hapus.
 //!
-//! Tetap di Flask: `/template` (unduh xlsx) dan `/upload` (impor CSV/Excel).
 //! Kelas diameter & sortimen dihitung dari `diameter_cm` (`diameter.rs`), bukan kolom tersimpan.
 
 use crate::aktivitas::ip_klien;

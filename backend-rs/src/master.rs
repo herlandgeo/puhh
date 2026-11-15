@@ -1,9 +1,6 @@
 //! `/api/master/*` — padanan `routes/master.py`, bagian BACA (GET JSON).
 //!
-//! Belum dipindah (tetap dilayani Flask lewat proxy cadangan):
-//! - semua POST/PUT/DELETE (tunggu uji paritas di DB uji + catat aktivitas),
-//! - templat/unggah Excel: `/tarif-psdh/template|upload`, `/tpn/template|upload`,
-//!   `/rencana-operasional/template|upload`.
+//! Tulisan (POST/PUT/DELETE) ada di `master_tulis.rs`; templat/unggah Excel di `master_unggah.rs`.
 //!
 //! SQL disalin dari Flask apa adanya — termasuk `::float` — karena tipe kolom menentukan
 //! bentuk JSON (string vs angka) yang dipakai frontend.

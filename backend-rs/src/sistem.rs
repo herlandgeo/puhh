@@ -97,29 +97,30 @@ fn bulat1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 
+/// Publik: hanya status, tanpa angka usaha (jumlah batang/penjualan) dan tanpa nama berkas.
+/// Pemantauan cukup tahu server & basis data hidup; rincian hanya lewat jalur berotentikasi.
 async fn ping(State(s): State<AppState>) -> Response {
-    match db::semua(&s.pool, sqlx::query("SELECT COUNT(*) AS n FROM t_lhp_batang")).await {
-        Ok(r) => {
-            let n = r.first().and_then(|m| m.get("n")).cloned().unwrap_or(Value::Null);
-            jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "total_batang": n, "version": "3.0" }))
+    match db::semua(&s.pool, sqlx::query("SELECT 1 AS ok")).await {
+        Ok(_) => jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "version": "3.0" })),
+        Err(e) => {
+            eprintln!("ping gagal: {e:?}");
+            jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "status": "error" }))
         }
-        Err(e) => jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "status": "error", "detail": format!("{e:?}") })),
     }
 }
 
 async fn health(State(s): State<AppState>) -> Response {
-    let hasil = sqlx::query("SELECT NOW() AS ts, COUNT(*) AS batang FROM t_lhp_batang").fetch_one(&s.pool).await;
-    match hasil {
+    match sqlx::query("SELECT NOW() AS ts").fetch_one(&s.pool).await {
         Ok(row) => {
             use sqlx::Row;
             let ts: chrono::DateTime<chrono::Utc> = row.get("ts");
-            let batang: i64 = row.get("batang");
-            // str(datetime) Python: spasi sebagai pemisah, mikrodetik, zona +00:00
             let ts = ts.format("%Y-%m-%d %H:%M:%S%.6f+00:00").to_string();
-            let induk = std::env::var("SIPUHH_INDUK_DIAWASI").ok();
-            jawab(StatusCode::OK, json!({ "status": "ok", "db": "connected", "batang": batang, "ts": ts, "induk_diawasi": induk }))
+            jawab(StatusCode::OK, json!({ "status": "ok", "db": "connected", "ts": ts }))
         }
-        Err(e) => jawab(StatusCode::SERVICE_UNAVAILABLE, json!({ "status": "error", "db": e.to_string() })),
+        Err(e) => {
+            eprintln!("health gagal: {e}");
+            jawab(StatusCode::SERVICE_UNAVAILABLE, json!({ "status": "error", "db": "gagal" }))
+        }
     }
 }
 
@@ -141,27 +142,12 @@ fn berkas_backup(dasar: &str) -> Vec<(std::path::PathBuf, SystemTime, u64)> {
     semua
 }
 
-async fn health_rinci(State(s): State<AppState>) -> Response {
+/// Rincian kesehatan: hanya untuk pengguna yang sudah login (tidak lagi publik).
+async fn health_rinci(_u: AuthUser, State(s): State<AppState>) -> Response {
     let mut hasil = json!({ "status": "ok", "waktu": chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string() });
 
-    let r = db::semua(
-        &s.pool,
-        sqlx::query(
-            "SELECT (SELECT COUNT(*) FROM t_lhp_batang) AS batang, (SELECT COUNT(*) FROM t_penjualan) AS penjualan,
-                    (SELECT MAX(tanggal_skshhk)::text FROM t_penjualan) AS jual_terakhir",
-        ),
-    )
-    .await;
-    match r {
-        Ok(rows) => {
-            let m = rows.first().cloned().unwrap_or_default();
-            hasil["basis_data"] = json!({
-                "status": "ok",
-                "batang": m.get("batang"),
-                "penjualan": m.get("penjualan"),
-                "penjualan_terakhir": m.get("jual_terakhir").and_then(Value::as_str).unwrap_or(""),
-            });
-        }
+    match db::semua(&s.pool, sqlx::query("SELECT 1 AS ok")).await {
+        Ok(_) => hasil["basis_data"] = json!({ "status": "ok" }),
         Err(e) => {
             hasil["status"] = json!("gangguan");
             let pesan: String = format!("{e:?}").chars().take(200).collect();
@@ -172,13 +158,11 @@ async fn health_rinci(State(s): State<AppState>) -> Response {
     // backup dianggap basi bila berkas terbarunya lebih tua dari 36 jam
     let dasar = std::env::var("BACKUP_DIR").unwrap_or_else(|_| "/backup".to_string());
     let berkas = berkas_backup(&dasar);
-    if let Some((jalur, waktu, ukuran)) = berkas.first() {
+    if let Some((_, waktu, _)) = berkas.first() {
         let umur_jam = SystemTime::now().duration_since(*waktu).map(|d| d.as_secs_f64()).unwrap_or(0.0) / 3600.0;
         hasil["backup"] = json!({
             "status": if umur_jam <= 36.0 { "ok" } else { "basi" },
-            "berkas": jalur.file_name().and_then(|n| n.to_str()).unwrap_or(""),
             "umur_jam": bulat1(umur_jam),
-            "ukuran_mb": bulat1(*ukuran as f64 / 1048576.0),
             "jumlah_tersimpan": berkas.len(),
         });
         if umur_jam > 36.0 {

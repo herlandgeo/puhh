@@ -4,14 +4,6 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Dev: Flask :5000",
-            "type": "shell",
-            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/jalan.ps1 flask",
-            "isBackground": true,
-            "problemMatcher": [],
-            "presentation": { "group": "dev", "panel": "dedicated", "reveal": "always" }
-        },
-        {
             "label": "Dev: Rust :5001",
             "type": "shell",
             "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/jalan.ps1 rust",
@@ -29,7 +21,7 @@
         },
         {
             "label": "Dev: semua",
-            "dependsOn": ["Dev: Flask :5000", "Dev: Rust :5001", "Dev: Vite :5173"],
+            "dependsOn": ["Dev: Rust :5001", "Dev: Vite :5173"],
             "dependsOrder": "parallel",
             "problemMatcher": [],
             "group": { "kind": "build", "isDefault": true },

@@ -1,3 +1,0 @@
-# Dependensi pengembangan/test (tidak dibutuhkan runtime produksi)
--r requirements.txt
-pytest==8.3.4

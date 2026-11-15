@@ -3,6 +3,7 @@
 //! Juga quick-login + token perangkat (`t_remember_token`, pola selector/validator).
 //! Manajemen user ada di `user.rs`.
 
+use crate::aktivitas::ip_pembatas;
 use crate::config::Config;
 use crate::guard::{ApiError, AuthUser, RefreshUser};
 use crate::py::Badan;
@@ -29,13 +30,6 @@ pub struct AppState {
     pub pool: PgPool,
     pub cfg: Arc<Config>,
     pub limiter: Arc<Limiter>,
-    pub proxy: Arc<crate::proxy::Proxy>,
-}
-
-impl FromRef<AppState> for Arc<crate::proxy::Proxy> {
-    fn from_ref(s: &AppState) -> Self {
-        s.proxy.clone()
-    }
 }
 
 impl FromRef<AppState> for Arc<Config> {
@@ -53,8 +47,12 @@ impl Limiter {
     }
     /// true = boleh lanjut.
     pub fn izinkan(&self, rute: &'static str, ip: IpAddr, maks: usize, jendela: Duration) -> bool {
-        let mut m = self.0.lock().unwrap();
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let sekarang = Instant::now();
+        // buang kunci yang semua catatannya sudah lewat jendela (tanpa ini peta tumbuh terus)
+        if m.len() > 1024 {
+            m.retain(|_, v| v.last().is_some_and(|t| sekarang.duration_since(*t) < jendela));
+        }
         let hit = m.entry((ip, rute)).or_default();
         hit.retain(|t| sekarang.duration_since(*t) < jendela);
         if hit.len() >= maks {
@@ -255,7 +253,7 @@ async fn login(
     jar: CookieJar,
     Badan(d): Badan,
 ) -> Result<Response, ApiError> {
-    if !st.limiter.izinkan("login", addr.ip(), 10, Duration::from_secs(300)) {
+    if !st.limiter.izinkan("login", ip_pembatas(&headers, addr), 10, Duration::from_secs(300)) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "Terlalu banyak percobaan login. Coba lagi dalam 5 menit.",
@@ -312,10 +310,11 @@ async fn login(
 async fn quick_login(
     State(st): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
     Badan(d): Badan,
 ) -> Result<Response, ApiError> {
-    if !st.limiter.izinkan("quick-login", addr.ip(), 20, Duration::from_secs(300)) {
+    if !st.limiter.izinkan("quick-login", ip_pembatas(&headers, addr), 20, Duration::from_secs(300)) {
         return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi dalam 5 menit."));
     }
     let selector = teks_badan(&d, "selector")?.trim().to_string();

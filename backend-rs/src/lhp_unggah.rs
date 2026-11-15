@@ -105,7 +105,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
     let (mut inserted, mut skipped) = (0i64, 0i64);
     let mut errors: Vec<Value> = Vec::new();
     let now = chrono::Local::now().naive_local().format("%Y-%m-%d %H:%M:%S%.6f").to_string();
-    let tahun = chrono::Local::now().date_naive().year();
+    let tahun = crate::db::hari_ini_wib().year();
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
 
     for ri in (header_idx + 1)..tinggi {

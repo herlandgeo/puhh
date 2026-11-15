@@ -9,7 +9,6 @@ use sipuhh_rs::{
     lhc,
     lhp, penarikan, pengukuran, unggah_pengukuran, sistem, mobile, laporan_harian, industri, industri_dok, industri_tulis, industri_unduh, ekspor_xlsx, lhc_unggah, lhp_xlsx, lhp_rekap_xlsx, lhp_unggah, bucking_unggah, stapel_unggah, master_unggah, penjualan, penjualan_xlsx, dashboard_xlsx, laporan, lap_nominal, lap_realisasi, lap_psdh, lap_ba_so, lap_pemanenan, lap_sipashut, lap_sasaran, lap_lmkb, lap_lmkb_xlsx, lap_rekap_mutasi, lap_lmkb_surat, lap_rekap_penjualan, lap_rekap_bulanan, bap, bap_lampiran, gis, dash_laporan,
     master, master_tulis,
-    proxy::{self, Proxy},
     qr, stapel, template, email, admin_backup, admin_berkas, admin_query, asisten, plugin_app, plugin_host, lap_rekap_skshhk, lap_lmkb_industri, industri_bap_docx, pratinjau, gis_shp, template_marker, template_dok, template_bantu, statis, lokasi, cors,
     user,
 };
@@ -81,6 +80,14 @@ async fn main() {
     // Pool koneksi dijaga ramping agar tidak melebihi batas 15 client Supabase session pooler.
     // min 1 koneksi hangat, max 5 koneksi bersamaan.
     let pool = PgPoolOptions::new()
+        // batas waktu query umum: satu laporan yang macet tidak menahan koneksi selamanya.
+        // Query Editor & Asisten AI memasang batas sendiri yang lebih rapat (transaksi READ ONLY).
+        .after_connect(|conn, _meta| {
+            Box::pin(async move {
+                sqlx::query("SET statement_timeout = '120s'").execute(&mut *conn).await?;
+                Ok(())
+            })
+        })
         .max_connections(5)
         .min_connections(1)
         .idle_timeout(Duration::from_secs(60))
@@ -91,12 +98,6 @@ async fn main() {
         .acquire_timeout(Duration::from_secs(15))
         .connect_lazy_with(db_opts);
 
-    // FLASK_URL diset (pengembangan/paritas) → jalur tak dikenal diteruskan ke Flask.
-    // Tidak diset/kosong (desktop & produksi) → Rust berdiri sendiri: frontend dari dist,
-    // /api tak dikenal → 404.
-    let flask_url = std::env::var("FLASK_URL").unwrap_or_default().trim().to_string();
-    let pakai_flask = !flask_url.is_empty();
-    let px = Arc::new(Proxy::baru(flask_url.clone()));
     lokasi::siapkan_data();
     println!(
         "folder sumber daya: {} · folder data: {} · frontend: {}",
@@ -106,7 +107,7 @@ async fn main() {
     );
 
     let cfg = Arc::new(cfg);
-    let state = AppState { pool, cfg: cfg.clone(), limiter: Arc::new(Limiter::new()), proxy: px };
+    let state = AppState { pool, cfg: cfg.clone(), limiter: Arc::new(Limiter::new()) };
     {
         // nama kontraktor baku (trigger + perbaikan data lama, migrasi 0061) — sekali, di latar belakang
         let pool = state.pool.clone();
@@ -114,6 +115,12 @@ async fn main() {
         // alur persetujuan, DKDS/Afkir kayu bulat, kolom angkutan (migrasi 0064)
         let pool = state.pool.clone();
         tokio::spawn(async move { sipuhh_rs::skema_tambahan::pastikan(&pool).await });
+        // pengajuan yang tertinggal 'diproses' saat server berhenti mendadak
+        let pool = state.pool.clone();
+        tokio::spawn(async move {
+            sipuhh_rs::persetujuan::pulihkan_macet(&pool).await;
+            sipuhh_rs::plugin_host::pulihkan_macet(&pool).await;
+        });
     }
 
     let mut api = Router::new()
@@ -192,20 +199,12 @@ async fn main() {
         .merge(template_dok::router())
         .merge(template_bantu::router())
         .merge(lap_rekap_skshhk::router());
-    // Auth Rust (login, quick-login, refresh, logout, me) sudah lulus tests/paritas_auth.py.
-    // RS_AUTH=0 mengembalikannya ke Flask bila perlu.
-    if std::env::var("RS_AUTH").map_or(true, |v| v != "0") {
-        api = api.merge(auth::router());
-    }
+    let api = api.merge(auth::router());
 
-    let api = if pakai_flask {
-        // jalur tak dikenal DAN jalur dikenal dengan metode yang belum diporting -> Flask
-        api.fallback(proxy::teruskan).method_not_allowed_fallback(proxy::teruskan)
-    } else {
-        api.fallback(statis::layani)
-    };
+    // frontend React dari dist; /api tak dikenal → 404 JSON
+    let api = api.fallback(statis::layani);
     let app = api
-        // jejak audit_log untuk tulis yang dilayani Rust (jawaban proxy dilewati)
+        // jejak audit_log untuk setiap tulis yang berhasil
         .layer(middleware::from_fn_with_state(state.clone(), catat_aktivitas))
         // GET yang gagal karena koneksi DB putus sesaat diulang otomatis
         .layer(middleware::from_fn(sipuhh_rs::db::ulang_bila_putus))
@@ -224,11 +223,7 @@ async fn main() {
     // router lengkap untuk memutar ulang permintaan yang disetujui
     sipuhh_rs::persetujuan::pasang_router(app.clone());
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
-    if pakai_flask {
-        println!("sipuhh-backend-rs di http://{addr} (cadangan: {flask_url})");
-    } else {
-        println!("sipuhh-backend-rs di http://{addr} (tanpa Flask)");
-    }
+    println!("sipuhh-backend-rs di http://{addr}");
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .await
         .expect("server berhenti");

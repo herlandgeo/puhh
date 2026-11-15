@@ -863,3 +863,37 @@ mod tests {
         assert!(angka_tarif(Some(&json!("abc")), "PSDH").is_err());
     }
 }
+
+#[cfg(test)]
+mod uji_estimasi {
+    use super::{estimasi, Tarif, KURS_USD};
+
+    fn rp(psdh: f64, dr: f64) -> Tarif {
+        Tarif { psdh, dr_nilai: dr, dr_mata_uang: "IDR".into(), kurs: None }
+    }
+
+    #[test]
+    fn bulat_ke_rupiah_genap_terdekat() {
+        // 2,5 -> 2 (ties-to-even), 3,5 -> 4, 2,6 -> 3
+        assert_eq!(estimasi(2.5, &rp(1.0, 0.0)).0, 2);
+        assert_eq!(estimasi(3.5, &rp(1.0, 0.0)).0, 4);
+        assert_eq!(estimasi(2.6, &rp(1.0, 0.0)).0, 3);
+    }
+
+    #[test]
+    fn dr_usd_pakai_kurs_atau_bawaan() {
+        let t = Tarif { psdh: 10.0, dr_nilai: 0.5, dr_mata_uang: "USD".into(), kurs: None };
+        let (psdh, dr_rp, dr_usd) = estimasi(4.0, &t);
+        assert_eq!(psdh, 40);
+        assert_eq!(dr_rp, (4.0 * 0.5 * KURS_USD) as i64);
+        assert_eq!(dr_usd, Some(2.0));
+        // kurs 0 atau kosong memakai kurs bawaan, bukan nol
+        let t0 = Tarif { kurs: Some(0.0), ..t };
+        assert_eq!(estimasi(4.0, &t0).1, dr_rp);
+    }
+
+    #[test]
+    fn volume_nol_tidak_menghasilkan_biaya() {
+        assert_eq!(estimasi(0.0, &rp(5000.0, 3000.0)), (0, 0, None));
+    }
+}

@@ -86,12 +86,39 @@ pub const SQL: &[&str] = &[
         UNIQUE (id_kayu, is_bucking)
     )",
     "CREATE INDEX IF NOT EXISTS ix_afkir_kb_batang ON t_afkir_kb_batang (afkir_id)",
+    // Role baca-saja untuk SQL Asisten AI (asisten.rs `baca`): SELECT umum, tanpa tabel rahasia.
+    // Tanpa hak CREATE ROLE/GRANT, blok ini tidak berbuat apa-apa dan asisten menolak jalan.
+    "DO $$
+    DECLARE t TEXT;
+    BEGIN
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asisten_baca') THEN
+          CREATE ROLE asisten_baca NOLOGIN;
+        END IF;
+        GRANT USAGE ON SCHEMA public TO asisten_baca;
+        GRANT SELECT ON ALL TABLES IN SCHEMA public TO asisten_baca;
+        FOREACH t IN ARRAY ARRAY['m_user', 't_app_config', 'm_wa_config', 't_remember_token'] LOOP
+          IF to_regclass(t) IS NOT NULL THEN
+            EXECUTE format('REVOKE ALL ON %I FROM asisten_baca', t);
+          END IF;
+        END LOOP;
+        GRANT asisten_baca TO CURRENT_USER;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'asisten_baca belum siap: %', SQLERRM;
+        RAISE EXCEPTION 'asisten_baca belum siap';
+      END;
+    END $$",
 ];
 
 static SIAP: AtomicBool = AtomicBool::new(false);
 
 /// Jalankan skema sekali per proses (pernyataan satu per satu: `ALTER TYPE … ADD VALUE` tidak boleh
 /// dipakai dalam transaksi yang sama dengan pemakaiannya).
+/// Role baca asisten sudah terpasang (lihat entri `asisten_baca` di `SQL`).
+pub fn siap() -> bool {
+    SIAP.load(Ordering::Relaxed)
+}
+
 pub async fn pastikan(pool: &PgPool) {
     if SIAP.load(Ordering::Relaxed) {
         return;

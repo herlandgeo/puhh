@@ -37,7 +37,7 @@ SELECT
         AND p.diputus_pada > NOW() - INTERVAL '14 days'
       ORDER BY p.diputus_pada DESC LIMIT 20) x) AS diputus,
   CASE WHEN $3::bool THEN (SELECT COUNT(*) FROM t_lhc_pengukuran
-     WHERE status_lhp = 'BELUM_LHP' AND tanggal_pengukuran < CURRENT_DATE - 30)::int END AS ukur_lama,
+     WHERE status_lhp = 'BELUM_LHP' AND tanggal_pengukuran < (NOW() AT TIME ZONE 'Asia/Jakarta')::date - 30)::int END AS ukur_lama,
   CASE WHEN $3::bool THEN (SELECT COUNT(DISTINCT b.no_lhp) FROM t_lhp_batang b
      WHERE b.status_baris <> 'VOID' AND COALESCE(b.no_lhp, '') <> ''
        AND NOT EXISTS (SELECT 1 FROM t_tarif_psdh_lhp t WHERE t.no_lhp = b.no_lhp))::int END AS lhp_tanpa_tarif,

@@ -682,7 +682,7 @@ async fn kirim(s: &AppState, u: &AuthUser, plugin: &str, a: &Value) -> Result<Va
         .sum();
     let uid = u.uid();
     let mut tx = db::transaksi(&s.pool, &uid).await?;
-    let urut: i64 = sqlx::query_scalar("SELECT COUNT(*) + 1 FROM t_plugin_pengajuan WHERE diajukan_pada::date = CURRENT_DATE")
+    let urut: i64 = sqlx::query_scalar("SELECT COUNT(*) + 1 FROM t_plugin_pengajuan WHERE diajukan_pada::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date")
         .fetch_one(&mut *tx)
         .await
         .map_err(db::galat_db)?;
@@ -900,8 +900,24 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
         )
             .into_response());
     }
-    let (kode, hasil) = ke_pengukuran(&s, &u, &baris, false).await?;
+    // klaim dulu: dua penyetuju yang menekan bersamaan tidak menulis dua kali
+    let klaim = sqlx::query("UPDATE t_plugin_pengajuan SET status='diproses' WHERE id=$1 AND status='ditinjau'")
+        .bind(id)
+        .execute(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+    if klaim.rows_affected() == 0 {
+        return Err(salah("Pengajuan sedang/sudah diproses penyetuju lain"));
+    }
+    let (kode, hasil) = match ke_pengukuran(&s, &u, &baris, false).await {
+        Ok(x) => x,
+        Err(e) => {
+            lepas_klaim(&s, id).await;
+            return Err(e);
+        }
+    };
     if kode != StatusCode::OK {
+        lepas_klaim(&s, id).await;
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": "Gagal menulis ke Pengukuran", "hasil": hasil }))).into_response());
     }
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -914,6 +930,25 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
     )
     .await?;
     Ok(Json(json!({ "ok": true, "hasil": hasil })).into_response())
+}
+
+/// Kembalikan pengajuan dari 'diproses' ke 'ditinjau' bila penulisan gagal (bisa dicoba lagi).
+async fn lepas_klaim(s: &AppState, id: i32) {
+    let _ = sqlx::query("UPDATE t_plugin_pengajuan SET status='ditinjau' WHERE id=$1 AND status='diproses'")
+        .bind(id)
+        .execute(&s.pool)
+        .await;
+}
+
+/// Saat server mulai: pengajuan yang tertinggal 'diproses' dikembalikan ke 'ditinjau'.
+/// Penulisan Pengukuran melewati baris kembar, jadi mengulang penyetujuan tidak menggandakan data.
+pub async fn pulihkan_macet(pool: &sqlx::PgPool) {
+    if let Err(e) = sqlx::query("UPDATE t_plugin_pengajuan SET status='ditinjau' WHERE status='diproses'")
+        .execute(pool)
+        .await
+    {
+        eprintln!("plugin: gagal memulihkan pengajuan macet: {e}");
+    }
 }
 
 async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {

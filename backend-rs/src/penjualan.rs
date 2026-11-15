@@ -1113,3 +1113,44 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         }),
     )
 }
+
+#[cfg(test)]
+mod uji_validasi {
+    use super::validasi_jual;
+    use serde_json::{json, Map, Value};
+
+    fn lengkap() -> Map<String, Value> {
+        json!({ "id_kayu": "A1", "no_skshhk": "S-1", "tanggal_skshhk": "2026-11-16", "pembeli": "PT X", "volume_jual": 1.5 })
+            .as_object()
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn data_lengkap_lolos() {
+        assert!(validasi_jual(&lengkap(), false).is_empty());
+    }
+
+    #[test]
+    fn field_wajib_kosong_ditolak() {
+        let mut d = lengkap();
+        d.remove("pembeli");
+        d.insert("no_skshhk".into(), json!(""));
+        assert_eq!(validasi_jual(&d, false).len(), 2);
+    }
+
+    #[test]
+    fn ubah_sebagian_tidak_wajibkan_field_wajib() {
+        let d = Map::new();
+        assert!(validasi_jual(&d, true).is_empty());
+    }
+
+    #[test]
+    fn volume_harus_positif_dan_angka() {
+        let mut d = lengkap();
+        d.insert("volume_jual".into(), json!(0));
+        assert_eq!(validasi_jual(&d, false), vec!["Volume jual harus > 0".to_string()]);
+        d.insert("volume_jual".into(), json!("abc"));
+        assert_eq!(validasi_jual(&d, false), vec!["Volume jual harus angka".to_string()]);
+    }
+}

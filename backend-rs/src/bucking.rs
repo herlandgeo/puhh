@@ -1,7 +1,6 @@
 //! `/api/bucking/*` JSON — padanan `routes/bucking.py`: daftar, detail batang induk, simpan
 //! (POST, per potongan, galat dilaporkan per potongan), hapus potongan, rekap, statistik.
 //!
-//! Tetap di Flask: `/template`, `/export`, `/upload` (Excel).
 //!
 //! Perilaku yang sengaja ditiru dari Flask:
 //! - `simpan` TIDAK memakai transaksi: tiap potongan di-INSERT sendiri (autocommit); potongan yang

@@ -561,9 +561,15 @@ async fn plugin_hapus(u: AuthUser, State(s): State<AppState>, Path(id): Path<Str
 
 /// Jalankan SELECT di transaksi READ ONLY (selalu rollback), argumen di-bind sebagai teks.
 async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, String> {
+    // fail closed: tanpa role baca terbatas, SQL dari model tidak dijalankan sama sekali
+    if !crate::skema_tambahan::siap() {
+        return Err("Asisten AI belum siap (role baca basis data belum terpasang). Hubungi superadmin.".into());
+    }
     let mut tx = s.pool.begin().await.map_err(|e| pesan(&e))?;
     let hasil = async {
         sqlx::query("SET TRANSACTION READ ONLY").execute(&mut *tx).await?;
+        // hak akses di tingkat basis data: tabel rahasia tak terbaca walau kata-kunci lolos penyaring
+        sqlx::query("SET LOCAL ROLE asisten_baca").execute(&mut *tx).await?;
         sqlx::query("SELECT set_config('statement_timeout', $1, true)")
             .bind(BATAS_WAKTU_MS.to_string())
             .execute(&mut *tx)
@@ -852,7 +858,7 @@ fn sistem_lengkap(plugins: &[Plugin], nama_user: &str) -> String {
     }
     t.push_str(&format!(
         "\n\nTanggal hari ini: {}. Pengguna: {}.",
-        chrono::Local::now().format("%Y-%m-%d"),
+        crate::db::hari_ini_wib().format("%Y-%m-%d"),
         if nama_user.is_empty() { "-" } else { nama_user }
     ));
     t

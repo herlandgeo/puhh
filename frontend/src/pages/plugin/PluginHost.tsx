@@ -66,7 +66,7 @@ export default function PluginHost() {
         </div>
       )}
       <iframe ref={bingkai} title={hal.manifest.nama} srcDoc={hal.html}
-        sandbox="allow-scripts allow-forms allow-modals allow-downloads allow-popups"
+        sandbox="allow-scripts allow-forms allow-modals allow-downloads"
         className="w-full rounded border border-[var(--c-border)]"
         style={{ height: tinggiVh(110), background: '#fff' }} />
     </div>

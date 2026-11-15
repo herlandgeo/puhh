@@ -563,7 +563,8 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
         st => return Err(salah(&format!("Pengajuan sudah {st}"))),
     }
     // kunci: tandai sedang diproses supaya dua penyetuju tidak memutar ulang bersamaan
-    let n = sqlx::query("UPDATE t_persetujuan SET status='disetujui' WHERE id=$1 AND status=$2")
+    // 'diproses' hanya sementara: 'disetujui' ditulis setelah data benar-benar masuk (lihat putar)
+    let n = sqlx::query("UPDATE t_persetujuan SET status='diproses' WHERE id=$1 AND status=$2")
         .bind(id)
         .bind(&b.status)
         .persistent(false)
@@ -640,6 +641,24 @@ async fn putar(s: &AppState, b: &Baris) -> Result<(u16, Value), String> {
     let v = serde_json::from_slice::<Value>(&isi)
         .unwrap_or_else(|_| json!({ "teks": String::from_utf8_lossy(&isi[..isi.len().min(2000)]) }));
     Ok((kode, v))
+}
+
+/// Saat server mulai: pengajuan yang tertinggal 'diproses' (server berhenti di tengah pemutaran)
+/// dikembalikan ke 'gagal' supaya bisa disetujui ulang. Pemutaran yang sudah sempat menulis
+/// data tidak akan terulang dobel: penjualan ditolak indeks unik, Pengukuran melewati baris kembar.
+pub async fn pulihkan_macet(pool: &sqlx::PgPool) {
+    let r = sqlx::query(
+        "UPDATE t_persetujuan SET status='gagal', hasil_status=500,
+                catatan='Server berhenti saat diproses; silakan setujui ulang'
+         WHERE status='diproses'",
+    )
+    .execute(pool)
+    .await;
+    match r {
+        Ok(n) if n.rows_affected() > 0 => eprintln!("persetujuan: {} pengajuan macet dikembalikan ke gagal", n.rows_affected()),
+        Err(e) => eprintln!("persetujuan: gagal memulihkan pengajuan macet: {e}"),
+        _ => {}
+    }
 }
 
 // ── konfigurasi (superadmin) ─────────────────────────────────

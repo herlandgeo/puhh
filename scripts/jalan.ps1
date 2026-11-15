@@ -1,14 +1,13 @@
 # Jalankan satu layanan dev LANGSUNG di Windows (tanpa container), dipanggil oleh task VS Code
 # (.vscode/tasks.json) atau manual:
 #
-#   .\scripts\jalan.ps1 flask   # Flask :5000 (venv backend, --debug, muat ulang otomatis)
-#   .\scripts\jalan.ps1 rust    # Rust  :5001 (berdiri sendiri; $env:SIPUHH_FLASK='1' = jalur tak dikenal -> Flask :5000)
+#   .\scripts\jalan.ps1 rust    # Rust  :5001 (cargo run; tidak muat ulang otomatis)
 #   .\scripts\jalan.ps1 vite    # Vite  :5173 (HMR; /api -> Rust :5001)
 #
 # DB BAWAAN = DB UJI (TEST_DATABASE_URL di backend/.env.uji, hanya 127.0.0.1/localhost).
 # Produksi (Supabase, DATABASE_URL di backend/.env) HANYA bila sengaja:  $env:SIPUHH_PROD = "1"
 # Alasan: uji tulis pernah mendarat di produksi; pool Supabase hanya 15 koneksi.
-param([Parameter(Mandatory)][ValidateSet('flask', 'rust', 'vite')][string]$Layanan)
+param([Parameter(Mandatory)][ValidateSet('rust', 'vite')][string]$Layanan)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -33,17 +32,8 @@ if ($env:SIPUHH_PROD -eq '1') {
 $env:JWT_COOKIE_SECURE = 'false'
 
 switch ($Layanan) {
-    'flask' {
-        Set-Location (Join-Path $root 'backend')
-        # pratinjau (/api/preview) mengambil berkas dari server Rust supaya sama dengan unduhannya
-        $env:SIPUHH_RS_URL = 'http://127.0.0.1:5001'
-        # bukan run_server.py: ia membunuh proses apa pun yang memakai port 5000
-        & .\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 5000 --debug
-    }
     'rust' {
         Set-Location (Join-Path $root 'backend')     # cwd backend/ supaya .env terbaca
-        # Flask hanya untuk uji paritas: jalur yang tak dikenal Rust diteruskan bila diminta
-        $env:FLASK_URL = if ($env:SIPUHH_FLASK -eq '1') { 'http://127.0.0.1:5000' } else { '' }
         $env:RS_PORT = '5001'
         & cargo run --manifest-path ..\backend-rs\Cargo.toml
     }

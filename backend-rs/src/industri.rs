@@ -170,7 +170,7 @@ pub fn tgl_teks(d: NaiveDate) -> String {
 }
 
 pub fn hari_ini() -> NaiveDate {
-    chrono::Local::now().date_naive()
+    crate::db::hari_ini_wib()
 }
 
 /// `_rentang_arg()`: (tgl_dari, tgl_ke) dari query; format tak dikenal diabaikan.

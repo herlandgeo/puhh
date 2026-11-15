@@ -1,6 +1,5 @@
 //! `/api/laporan/bap*` — padanan `routes/bap.py`: daftar, buat, detail, info SKSHHK, sunting, hapus,
 //! serta unduhan BASTK dan BAPB (.docx, templat diisi mesin docxtpl `docxtpl.rs`).
-//! Lampiran (.xlsx) dan pratinjau tetap di Flask.
 
 use crate::auth::AppState;
 use crate::dashboard::round_py;

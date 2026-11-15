@@ -647,7 +647,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     }))
     .await?;
 
-    let hari_ini = chrono::Local::now().date_naive();
+    let hari_ini = crate::db::hari_ini_wib();
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for (po, sold) in pos.iter().zip(terjual) {
         let sold = sold.into_iter().next().unwrap_or_default();

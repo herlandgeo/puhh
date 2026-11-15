@@ -459,3 +459,21 @@ mod tests {
         assert_eq!(t(-2, false, 6, &[100]), "0.000001");
     }
 }
+
+/// Tanggal "hari ini" menurut waktu Indonesia barat (UTC+7). Dipakai untuk tanggal bisnis
+/// (laporan harian, tahun berjalan). Jam server (`Local`) dan `CURRENT_DATE` SQL keduanya UTC.
+pub fn hari_ini_wib() -> chrono::NaiveDate {
+    (chrono::Utc::now() + chrono::TimeDelta::hours(7)).date_naive()
+}
+
+#[cfg(test)]
+mod uji_wib {
+    use super::hari_ini_wib;
+    #[test]
+    fn hari_ini_wib_tidak_mundur() {
+        // WIB = UTC+7, jadi tanggal WIB tidak pernah tertinggal dari tanggal UTC
+        let utc = chrono::Utc::now().date_naive();
+        let wib = hari_ini_wib();
+        assert!(wib == utc || wib == utc.succ_opt().unwrap());
+    }
+}

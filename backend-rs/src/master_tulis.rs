@@ -9,7 +9,6 @@
 //! bukan per jenis × tabel. Hasilnya sama karena `nama_jenis` unik tanpa memandang huruf;
 //! jumlah perjalanan ke Supabase turun dari ±8×N jadi 8.
 //!
-//! Tetap di Flask: unggah/templat Excel (`/tarif-psdh/upload`, `/tpn/upload`,
 //! `/rencana-operasional/upload`, dan `/template`-nya).
 
 use crate::auth::AppState;
@@ -210,8 +209,7 @@ fn tahun_blok(kode: &str) -> String {
         }
     }
     let Some(mut tahun) = terakhir else {
-        use chrono::Datelike;
-        return chrono::Local::now().year().to_string();
+        return crate::db::hari_ini_wib().format("%Y").to_string();
     };
     if blok_co(&kode.to_uppercase()) {
         tahun += 1;

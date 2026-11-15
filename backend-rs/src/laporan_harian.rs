@@ -44,7 +44,7 @@ pub const KUNCI_GRUP: [&str; 7] = ["lhc", "pengukuran", "lhp", "bucking", "penar
 
 /// `_rentang`: rentang tanggal dari parameter (bawaan bulan berjalan), dipotong 10 huruf.
 fn rentang(a: &HashMap<String, String>) -> (String, String) {
-    let hari_ini = chrono::Local::now().date_naive();
+    let hari_ini = crate::db::hari_ini_wib();
     let dari = match arg(a, "tgl_dari") {
         "" => hari_ini.format("%Y-%m-01").to_string(),
         t => t.to_string(),
@@ -233,7 +233,7 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
     let (dari, ke) = rentang(&a);
     let blok = arg(&a, "kode_blok");
     let baris = data_harian(&s, &dari, &ke, blok).await?;
-    let tgl = chrono::Local::now().format("%d-%m-%Y").to_string();
+    let tgl = crate::db::hari_ini_wib().format("%d-%m-%Y").to_string();
     let bytes = crate::laporan_xlsx::harian_xlsx(&baris, &dari, &ke, blok, &tgl).map_err(|e| {
         eprintln!("Galat Excel laporan harian: {e}");
         galat_500()
