@@ -128,19 +128,26 @@ pub(crate) fn pesan(e: &sqlx::Error) -> String {
     crate::galat::ramah_sqlx(e)
 }
 
-async fn baca_di(c: &mut sqlx::PgConnection, sql: &str) -> Result<Vec<PgRow>, sqlx::Error> {
+/// Pagar baris di sisi basis data: SQL dibungkus `SELECT * FROM (…) LIMIT n`, jadi hanya `n`
+/// baris yang dikirim walau SQL asli memuat kata `LIMIT` di subkueri (tak ada batas luar).
+pub(crate) fn bungkus_batas(sql: &str, maks: u32) -> String {
+    format!("SELECT * FROM ({sql}\n) AS _q LIMIT {maks}")
+}
+
+async fn baca_di(c: &mut sqlx::PgConnection, sql: &str, maks: u32) -> Result<Vec<PgRow>, sqlx::Error> {
     sqlx::query("SET TRANSACTION READ ONLY").execute(&mut *c).await?;
     sqlx::query("SELECT set_config('statement_timeout', $1, true)")
         .bind(BATAS_WAKTU_MS.to_string())
         .execute(&mut *c)
         .await?;
-    sqlx::query(sql).persistent(false).fetch_all(&mut *c).await
+    let kueri = bungkus_batas(sql, maks);
+    sqlx::query(&kueri).persistent(false).fetch_all(&mut *c).await
 }
 
 /// `_jalankan_baca_saja`.
-pub(crate) async fn baca_saja(s: &AppState, sql: &str) -> Result<Vec<PgRow>, ApiError> {
+pub(crate) async fn baca_saja(s: &AppState, sql: &str, maks: u32) -> Result<Vec<PgRow>, ApiError> {
     let mut tx = s.pool.begin().await.map_err(db::galat_db)?;
-    let hasil = baca_di(&mut tx, sql).await;
+    let hasil = baca_di(&mut tx, sql, maks).await;
     let _ = tx.rollback().await;
     hasil.map_err(|e| salah(&pesan(&e)))
 }
@@ -148,7 +155,7 @@ pub(crate) async fn baca_saja(s: &AppState, sql: &str) -> Result<Vec<PgRow>, Api
 async fn jalankan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("superadmin")?;
     let sql = siapkan(&d, 5000, 10000)?;
-    let rows: Vec<Baris> = baca_saja(&s, &sql).await?.iter().map(db::baris_ke_json).collect();
+    let rows: Vec<Baris> = baca_saja(&s, &sql, 10000).await?.iter().map(db::baris_ke_json).collect();
     Ok(Json(json!({ "ok": true, "count": rows.len(), "rows": rows, "sql": sql })).into_response())
 }
 
@@ -167,7 +174,7 @@ pub(crate) fn nama_kolom(row: &PgRow) -> Vec<(String, usize)> {
 async fn ekspor(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("superadmin")?;
     let sql = siapkan(&d, 50000, 50000)?;
-    let rows = baca_saja(&s, &sql).await?;
+    let rows = baca_saja(&s, &sql, 50000).await?;
     if d.get("format").and_then(Value::as_str) == Some("csv") {
         return Ok((
             [
@@ -363,6 +370,14 @@ mod tests {
         assert_eq!(sel_csv("x\"y", false), "\"x\"\"y\"");
         assert_eq!(sel_csv("", true), "\"\"");
         assert_eq!(sel_csv("", false), "");
+    }
+
+    #[test]
+    fn bungkus_batas_selalu_memasang_limit_luar() {
+        // LIMIT di subkueri tak boleh mematikan batas luar
+        let q = bungkus_batas("SELECT * FROM t WHERE x IN (SELECT x FROM u LIMIT 5)", 100);
+        assert!(q.starts_with("SELECT * FROM (SELECT * FROM t"));
+        assert!(q.ends_with(") AS _q LIMIT 100"));
     }
 }
 

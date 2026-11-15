@@ -286,6 +286,13 @@ async fn login(
             let h = h.clone();
             tokio::task::spawn_blocking(move || bcrypt::verify(pw, &h).unwrap_or(false)).await.unwrap_or(false)
         }
+        // akun tak dikenal: tetap bayar biaya bcrypt supaya waktu jawaban tidak membocorkan nama akun
+        (None, Some(pw)) => tokio::task::spawn_blocking(move || {
+            let _ = bcrypt::verify(pw, &HASH_PALSU);
+            false
+        })
+        .await
+        .unwrap_or(false),
         _ => false,
     };
     let Some((akun, _)) = akun.filter(|_| cocok) else {
@@ -305,6 +312,10 @@ async fn login(
     let body = json!({ "ok": true, "access_token": access, "user": akun.payload, "remember": remember });
     Ok((jar, Json(body)).into_response())
 }
+
+/// Hash bcrypt cadangan (cost sama dengan akun asli), dihitung sekali saat pertama dibutuhkan.
+static HASH_PALSU: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| bcrypt::hash("tidak-dipakai", 12).unwrap_or_default());
 
 /// Tukar token perangkat (selector + validator) dengan sesi JWT, tanpa password.
 async fn quick_login(

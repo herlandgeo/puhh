@@ -81,11 +81,14 @@ const BACA_SAJA: &[&str] = &[
     "/api/afkir-kb/resolve",
 ];
 
-fn hanya_uji(query: Option<&str>) -> bool {
-    query.unwrap_or("").split('&').any(|kv| {
-        let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
-        matches!(k, "uji" | "preview" | "dry_run" | "cek") && !matches!(v, "" | "0" | "false")
-    })
+/// `?uji=1` hanya dihormati handler unggah Pengukuran (pratinjau tanpa tulis). Flag lain
+/// tak dibaca handler mana pun, jadi tak boleh melewati persetujuan.
+fn hanya_uji(path: &str, query: Option<&str>) -> bool {
+    path == "/api/pengukuran/upload"
+        && query.unwrap_or("").split('&').any(|kv| {
+            let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+            k == "uji" && !matches!(v, "" | "0" | "false")
+        })
 }
 
 /// Penanda permintaan yang sedang diputar ulang setelah disetujui (melewati `tahan`).
@@ -172,7 +175,7 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     }
     let path = req.uri().path().to_string();
     let Some(modul) = modul_jalur(&path) else { return next.run(req).await };
-    if BACA_SAJA.contains(&path.as_str()) || hanya_uji(req.uri().query()) {
+    if BACA_SAJA.contains(&path.as_str()) || hanya_uji(&path, req.uri().query()) {
         return next.run(req).await;
     }
     let (parts, body) = req.into_parts();
@@ -502,7 +505,7 @@ async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bada
         return Err(salah("Tulis alasan penolakan supaya pengaju tahu yang harus diperbaiki"));
     }
     let n = sqlx::query(&format!(
-        "UPDATE t_persetujuan SET status='ditolak', diputus_oleh=$5, diputus_nama=$3, diputus_pada=NOW(), catatan=$4, {RIWAYAT}
+        "UPDATE t_persetujuan SET status='ditolak', diputus_oleh=$5, diputus_nama=$3, diputus_pada=NOW(), catatan=$4, badan=NULL, {RIWAYAT}
          WHERE id=$1 AND status IN ('menunggu','ditinjau','gagal')"
     ))
     .bind(id)
@@ -527,7 +530,7 @@ async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> H
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Hanya pengaju yang bisa membatalkan"));
     }
     let n = sqlx::query(&format!(
-        "UPDATE t_persetujuan SET status='dibatalkan', diputus_pada=NOW(), {RIWAYAT}
+        "UPDATE t_persetujuan SET status='dibatalkan', diputus_pada=NOW(), badan=NULL, {RIWAYAT}
          WHERE id=$1 AND status IN ('menunggu','ditinjau','gagal')"
     ))
     .bind(id)
@@ -583,7 +586,8 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
     let aksi = if ok { "disetujui" } else { "gagal" };
     sqlx::query(&format!(
         "UPDATE t_persetujuan SET status=$6, diputus_oleh=$5, diputus_nama=$3, diputus_pada=NOW(),
-                hasil_status=$7, hasil=$8, catatan=COALESCE(NULLIF($4,''), catatan), {RIWAYAT}
+                hasil_status=$7, hasil=$8, catatan=COALESCE(NULLIF($4,''), catatan),
+                badan=CASE WHEN $6 = 'disetujui' THEN NULL ELSE badan END, {RIWAYAT}
          WHERE id=$1"
     ))
     .bind(id)
@@ -750,10 +754,15 @@ mod tests {
 
     #[test]
     fn persetujuan_uji_dilewati() {
-        assert!(hanya_uji(Some("uji=1")));
-        assert!(hanya_uji(Some("a=b&uji=true")));
-        assert!(!hanya_uji(Some("uji=0")));
-        assert!(!hanya_uji(None));
+        let p = "/api/pengukuran/upload";
+        assert!(hanya_uji(p, Some("uji=1")));
+        assert!(hanya_uji(p, Some("a=b&uji=true")));
+        assert!(!hanya_uji(p, Some("uji=0")));
+        assert!(!hanya_uji(p, None));
+        // flag lain atau rute lain tak boleh melewati persetujuan
+        assert!(!hanya_uji(p, Some("cek=1")));
+        assert!(!hanya_uji("/api/lhc", Some("uji=1")));
+        assert!(!hanya_uji("/api/lhc", Some("preview=1&dry_run=1")));
     }
 
     #[test]

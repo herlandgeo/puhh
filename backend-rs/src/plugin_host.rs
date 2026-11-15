@@ -63,6 +63,8 @@ fn tak_terjangkau() -> ApiError {
 
 /// Tujuan pengajuan yang dikenal: kunci baris yang diterima (sama dengan kolom templat unggahnya).
 const TUJUAN_PENGUKURAN: &str = "pengukuran";
+/// Total isi penyimpanan satu plugin untuk satu pengguna (lihat `penyimpanan.simpan`).
+const MAKS_PENYIMPANAN_BYTE: i64 = 100 * 1024 * 1024;
 
 // ── SQLite lokal ─────────────────────────────────────────────
 
@@ -324,6 +326,7 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
                 "blok": meta(&c, "sinkron_blok").and_then(|b| serde_json::from_str::<Value>(&b).ok()).unwrap_or(json!([])),
             })
         }
+        // daftar memuat semua dokumen sekaligus; `MAKS_PENYIMPANAN_BYTE` membatasi totalnya
         "penyimpanan.daftar" => {
             let k = teks(&arg, "koleksi");
             koleksi_sah(&k)?;
@@ -363,11 +366,18 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
                 return Err(salah("Satu dokumen maks. 256 KB"));
             }
             let c = lokal()?;
-            let n: i64 = c
-                .query_row("SELECT COUNT(*) FROM dok WHERE plugin_id=?1 AND user_id=?2", params![plugin, uid], |r| r.get(0))
+            // batas ukuran (bukan jumlah): `daftar` memuat semua dokumen sekaligus, jadi total
+            // byte-lah yang membatasi memori. Dokumen yang sama (id) dihitung sebagai pengganti.
+            let terpakai: i64 = c
+                .query_row(
+                    "SELECT COALESCE(SUM(length(CAST(data AS BLOB))),0) - COALESCE(SUM(CASE WHEN id=?3 THEN length(CAST(data AS BLOB)) END),0)
+                     FROM dok WHERE plugin_id=?1 AND user_id=?2",
+                    params![plugin, uid, id],
+                    |r| r.get(0),
+                )
                 .map_err(galat_sqlite)?;
-            if n >= 100_000 {
-                return Err(salah("Penyimpanan plugin penuh (100.000 dokumen)"));
+            if terpakai + isi.len() as i64 > MAKS_PENYIMPANAN_BYTE {
+                return Err(salah("Penyimpanan plugin penuh (maks. 100 MB per plugin dan pengguna)"));
             }
             c.execute(
                 "INSERT INTO dok (plugin_id, user_id, koleksi, id, data) VALUES (?1,?2,?3,?4,?5)

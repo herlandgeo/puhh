@@ -51,6 +51,8 @@ const API_VERSI: &str = "2026-10-21";
 const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";
 const MAKS_PUTARAN: usize = 10;
 const MAKS_BARIS: usize = 200;
+/// Batas baris yang diambil dari basis data untuk satu kueri alat (sebelum dipotong ke model).
+const MAKS_AMBIL_KUERI: u32 = 10_000;
 const MAKS_TEKS_HASIL: usize = 40_000;
 
 /// Kata (seperti `admin_query::kata`, huruf besar) yang membuat SQL asisten ditolak walau SELECT:
@@ -574,7 +576,8 @@ async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, St
             .bind(BATAS_WAKTU_MS.to_string())
             .execute(&mut *tx)
             .await?;
-        let mut q = sqlx::query(sql).persistent(false);
+        let kueri = crate::admin_query::bungkus_batas(sql, MAKS_AMBIL_KUERI);
+        let mut q = sqlx::query(&kueri).persistent(false);
         for a in args {
             q = q.bind(a);
         }
@@ -696,7 +699,7 @@ async fn alat_berkas(s: &AppState, uid: &str, input: &Value) -> Result<(String, 
             return Err(format!("lembar {}: {e}", i + 1));
         }
         let sql = if kata(&sql).any(|k| k == "LIMIT") { sql } else { format!("{sql} LIMIT {}", MAKS_BARIS_BERKAS + 1) };
-        let rows = crate::admin_query::baca_saja(s, &sql)
+        let rows = crate::admin_query::baca_saja(s, &sql, MAKS_BARIS_BERKAS as u32 + 1)
             .await
             .map_err(|e| format!("lembar {}: {}", i + 1, e.body.get("error").and_then(Value::as_str).unwrap_or("kueri gagal")))?;
         if rows.len() > MAKS_BARIS_BERKAS {

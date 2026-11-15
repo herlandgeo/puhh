@@ -151,8 +151,9 @@ export function TabEmailTemplate() {
               <h3 className="font-bold">Pratinjau - {preview.label}</h3>
               <button onClick={() => setPreview(null)} className="text-xs" style={{ color:'var(--c-text2)' }}>✕ Tutup</button>
             </div>
-            <div className="p-3 rounded text-sm" style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}
-              dangerouslySetInnerHTML={{ __html: preview.html }}/>
+            {/* sandbox kosong: HTML templat tak bisa menjalankan skrip atau membaca sesi aplikasi */}
+            <iframe title={`Pratinjau ${preview.label}`} sandbox="" srcDoc={preview.html}
+              className="w-full rounded" style={{ height: 320, border:'1px solid var(--c-border)', background:'#fff' }}/>
             <p className="text-xs mt-3" style={{ color:'var(--c-text2)' }}>
               Variabel {'{ }'} akan diganti dengan nilai aktual saat email dikirim.
             </p>

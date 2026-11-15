@@ -77,8 +77,14 @@ async fn main() {
         })
         .statement_cache_capacity(0);
 
-    // Pool koneksi dijaga ramping agar tidak melebihi batas 15 client Supabase session pooler.
-    // min 1 koneksi hangat, max 5 koneksi bersamaan.
+    // Pool koneksi dijaga ramping agar tidak melebihi batas 15 client Supabase session pooler
+    // (dipakai bersama semua instance). Default 5; naikkan lewat DB_MAX_KONEKSI bila batas
+    // proyek Supabase mengizinkan (lihat .env.example).
+    let maks_koneksi: u32 = std::env::var("DB_MAX_KONEKSI")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .filter(|n| (1..=50).contains(n))
+        .unwrap_or(5);
     let pool = PgPoolOptions::new()
         // batas waktu query umum: satu laporan yang macet tidak menahan koneksi selamanya.
         // Query Editor & Asisten AI memasang batas sendiri yang lebih rapat (transaksi READ ONLY).
@@ -88,7 +94,7 @@ async fn main() {
                 Ok(())
             })
         })
-        .max_connections(5)
+        .max_connections(maks_koneksi)
         .min_connections(1)
         .idle_timeout(Duration::from_secs(60))
         // koneksi lama (mis. sebelum laptop tidur / Wi-Fi berganti) dibuang lebih cepat dan diuji

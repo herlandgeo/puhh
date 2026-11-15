@@ -733,6 +733,16 @@ fn angka_volume(rec: &Baris) -> f64 {
     angka_num(rec, "volume_m3")
 }
 
+/// Volume jual tak boleh melebihi volume batang/potongan asal. Dipakai `tambah` dan `ubah`
+/// supaya aturan yang sama berlaku di keduanya. `None` = aman.
+fn volume_melebihi(asal: &Baris, minta: f64) -> Option<String> {
+    if !asal.get("volume_m3").is_some_and(|x| !x.is_null()) {
+        return None;
+    }
+    let maks = angka_num(asal, "volume_m3");
+    (minta > maks + 0.0001).then(|| format!("Volume jual {minta:.4} m³ melebihi volume batang ({maks:.4} m³)."))
+}
+
 async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
     let uid: i32 = u.0.sub.parse().map_err(|_| galat_500())?;
@@ -765,6 +775,10 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
             };
             let id_db = rec.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
             let vol = float_atau(item.get("volume_jual"), angka_volume(&rec)).map_err(|_| galat_500())?;
+            if let Some(m) = volume_melebihi(&rec, vol) {
+                errors.push(json!({ "index": i, "id_kayu": id_kayu, "error": m }));
+                continue;
+            }
             let ket = match item.get("keterangan") {
                 Some(v) => sql(Some(v)),
                 None => Some("Penjualan".to_string()),
@@ -803,6 +817,9 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
     };
     let id_db = rec.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
     let vol = float_atau(d.get("volume_jual"), angka_volume(&rec)).map_err(|_| galat_500())?;
+    if let Some(m) = volume_melebihi(&rec, vol) {
+        return galat(StatusCode::BAD_REQUEST, &m);
+    }
     let cust = resolve_customer(&s, &d).await?;
     let ket = match d.get("keterangan") {
         Some(v) => sql(Some(v)),
@@ -834,17 +851,8 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan
         } else {
             baris1(&s, &q, &format!("SELECT volume_m3 FROM t_lhp_batang WHERE id_kayu={k}")).await?
         };
-        if let Some(asal) = asal {
-            if asal.get("volume_m3").is_some_and(|x| !x.is_null()) {
-                let maks = angka_num(&asal, "volume_m3");
-                let minta = float_py(Some(v)).unwrap_or(0.0);
-                if minta > maks + 0.0001 {
-                    return galat(
-                        StatusCode::BAD_REQUEST,
-                        &format!("Volume jual {minta:.4} m³ melebihi volume batang ({maks:.4} m³)."),
-                    );
-                }
-            }
+        if let Some(m) = asal.and_then(|a| volume_melebihi(&a, float_py(Some(v)).unwrap_or(0.0))) {
+            return galat(StatusCode::BAD_REQUEST, &m);
         }
     }
     let mut p = Param::default();
@@ -1116,7 +1124,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
 
 #[cfg(test)]
 mod uji_validasi {
-    use super::validasi_jual;
+    use super::{validasi_jual, volume_melebihi};
     use serde_json::{json, Map, Value};
 
     fn lengkap() -> Map<String, Value> {
@@ -1152,5 +1160,15 @@ mod uji_validasi {
         assert_eq!(validasi_jual(&d, false), vec!["Volume jual harus > 0".to_string()]);
         d.insert("volume_jual".into(), json!("abc"));
         assert_eq!(validasi_jual(&d, false), vec!["Volume jual harus angka".to_string()]);
+    }
+
+    #[test]
+    fn volume_jual_tak_melebihi_batang() {
+        let asal = json!({ "volume_m3": 2.0 }).as_object().unwrap().clone();
+        assert!(volume_melebihi(&asal, 2.0).is_none());
+        assert!(volume_melebihi(&asal, 2.00005).is_none());
+        assert!(volume_melebihi(&asal, 50.0).is_some());
+        let tanpa = json!({ "volume_m3": null }).as_object().unwrap().clone();
+        assert!(volume_melebihi(&tanpa, 50.0).is_none());
     }
 }
