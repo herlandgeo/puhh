@@ -4,7 +4,7 @@
  */
 import { useState, useEffect, type ChangeEvent } from 'react'
 import { useAuth } from '../../hooks/useAuth'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, Upload, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
@@ -17,6 +17,7 @@ import LaporanPenggunaanKB from './LaporanPenggunaanKB'
 
 import type { Rec } from '../../types/data'
 import type { DaftarHalaman, ProduksiRow } from '../../types/industri'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 export default function TabProduksi() {
   const { tpk } = useTpk()
   const [jenis, setJenis] = useState('gergajian')
@@ -108,7 +109,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
       const valid = (r.data.groups || []).reduce((a: number, g: Rec) => a + g.count, 0)
       if (valid) toast.success(`${valid} batang valid`)
       else toast.error('Tidak ada batang valid')
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses ID batang') }
+    } catch (e) { tampilGalat(e, 'Gagal memproses ID batang') }
     finally { setResolving(false) }
   }
 
@@ -199,7 +200,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
       toast.success(`Produksi ${m.label} tersimpan`)
       setBahanText(''); setGroups(null); setInvalid([]); setHasil([blankHasil()]); setKeterangan('')
       onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
@@ -516,6 +517,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
 }
 
 function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d: Rec; onClose: () => void; onSaved: () => void }) {
+  usePopupTutup(onClose)
   const isGerg = jenis === 'gergajian'
   const { user } = useAuth()
   const isSuper = user?.role === 'superadmin'
@@ -565,12 +567,12 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d:
         : { volume_olahan_m3: h.volume_olahan_m3, berat_ton: h.berat_ton, keterangan: h.keterangan })
       await api.put(`/industri/produksi/${d.id}`, { tanggal, keterangan, hasil })
       toast.success('Produksi diperbarui'); onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-3xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Detail Produksi #{d.id}</span>

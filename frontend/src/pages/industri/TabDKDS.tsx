@@ -13,6 +13,7 @@ import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt
 import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT, IsianAngkut } from './kerangka'
 
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 export default function TabDKDS() {
   const konfirmasi = useConfirm()
   const { tpk, daftar } = useTpk()
@@ -214,6 +215,7 @@ function _volItem(it: Rec) {
 }
 
 function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: () => void; edit?: Rec | null }) {
+  usePopupTutup(onClose)
   const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
@@ -252,7 +254,7 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
 
   const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-5xl w-full max-h-[88vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>
@@ -358,13 +360,14 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
 }
 
 function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSaved: () => void }) {
+  usePopupTutup(onClose)
   const { daftar } = useTpk()
   const [edit, setEdit] = useState(false)
   if (edit) return <DKDSForm edit={d} onClose={() => setEdit(false)} onSaved={onSaved} />
   const h = d.header || {}
   const total = (d.items || []).reduce((a: number, x: Rec) => a + Number(x.volume_m3 || 0), 0)
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-4xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>{h.jenis_dokumen === 'AFKIR' ? 'Kayu Afkir' : 'DKDS'} {h.no_dkds}</span>

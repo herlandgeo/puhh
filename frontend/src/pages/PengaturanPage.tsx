@@ -224,8 +224,9 @@ export default function PengaturanPage() {
           Backup Data
         </div>
         <p className="text-xs text-[var(--c-text2)] leading-relaxed">
-          Export seluruh data database ke file ZIP berisi CSV per tabel, file SQLite (.db), dan SQL dump.
-          File ini dapat digunakan untuk keperluan arsip atau pemulihan data.
+          ZIP berisi CSV semua baris tiap tabel, LAPORAN_BACKUP.txt, dan SQL dump bila tersedia.
+          Buka LAPORAN_BACKUP.txt: bila tertulis "SQL dump: TIDAK ADA", cadangan lengkap dibuat
+          dengan scripts/backup_db.py di server.
         </p>
 
         {hasRole('admin') ? (

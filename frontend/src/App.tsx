@@ -42,9 +42,7 @@ const MobileApp = lazy(() => import('./mobile/MobileApp'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 // Purwarupa gaya antarmuka; tanpa data nyata, tidak masuk menu. Hapus berkas
 // dan baris ini kalau gayanya tidak jadi dipakai.
-const ContohGaya = lazy(() => import('./pages/ContohGaya'))
-const PratinjauKerangka = lazy(() => import('./pages/PratinjauKerangka'))
-const PratinjauPortal = lazy(() => import('./pages/PratinjauKerangka').then(m => ({ default: m.PratinjauPortal })))
+const PratinjauPortal = lazy(() => import('./pages/PratinjauPortal').then(m => ({ default: m.PratinjauPortal })))
 
 function DbOfflineBanner() {
   const status = useStatusServer()
@@ -125,21 +123,7 @@ function AppRoutes() {
     <Routes>
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
-      <Route path="/contoh-gaya" element={<ContohGaya />} />
       <Route path="/pratinjau-portal" element={<PratinjauPortal />} />
-      <Route path="/pratinjau-kerangka" element={<PratinjauKerangka />}>
-        <Route index element={
-          <div className="p-4">
-            <div className="card p-4">Isi halaman contoh — kerangka di sekitarnya yang sedang diperiksa.</div>
-          </div>} />
-        {/* Halaman asli dimuat tanpa masuk, untuk memeriksa pita & panelnya.
-            API tetap menolak tanpa token, jadi tabelnya kosong. */}
-        <Route path="dashboard"  element={<Dashboard />} />
-        <Route path="penjualan"  element={<PenjualanPage />} />
-        <Route path="lhp"        element={<LHPPage />} />
-        <Route path="pengukuran" element={<PengukuranPage />} />
-        <Route path="map"        element={<MapPage />} />
-      </Route>
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 
       {/* Portal Industri - terpisah dari app internal. Masuk: akun industri, superadmin, atau role

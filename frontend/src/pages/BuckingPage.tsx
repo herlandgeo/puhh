@@ -4,7 +4,7 @@ import {
   ChevronLeft, ChevronRight, Upload, X, Plus, Scissors, AlertCircle,
   FileSpreadsheet, Calendar, History,
 } from 'lucide-react'
-import api from '../utils/api'
+import api, { pesanGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
@@ -21,6 +21,7 @@ import type { Rec } from '../types/data'
 import type { BuckingRow, DaftarHalaman } from '../types/entities'
 import Spinner from '../components/Spinner'
 import { tinggiVh } from '../utils/tinggi'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 function BadgeStatus({ val }: { val: string }) {
   const map: Record<string, Rec> = {
     AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac' },
@@ -35,6 +36,7 @@ function BadgeStatus({ val }: { val: string }) {
 // MODAL INPUT MANUAL BUCKING
 // ══════════════════════════════════════════════════════════
 function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [idInduk, setIdInduk]   = useState('')
   const [batang,  setBatang]    = useState<Rec | null>(null)
   const [loading, setLoading]   = useState(false)
@@ -56,7 +58,7 @@ function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any
       const { data } = await api.get(`/bucking/batang/${idInduk.trim().toUpperCase()}`)
       setBatang(data)
     } catch (e) {
-      setError(e.response?.data?.error || 'Batang tidak ditemukan')
+      setError(pesanGalat(e, 'Batang tidak ditemukan'))
     } finally { setLoading(false) }
   }
 
@@ -106,12 +108,12 @@ function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any
       setResult(data)
       if (data.ok) setTimeout(onSuccess, 1500)
     } catch (e) {
-      setError(e.response?.data?.error || 'Gagal menyimpan')
+      setError(pesanGalat(e, 'Gagal menyimpan'))
     } finally { setSaving(false) }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.6)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -282,6 +284,7 @@ function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any
 // MODAL UPLOAD EXCEL
 // ══════════════════════════════════════════════════════════
 function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [result,  setResult]  = useState<Rec | null>(null)
@@ -311,7 +314,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-xl rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>

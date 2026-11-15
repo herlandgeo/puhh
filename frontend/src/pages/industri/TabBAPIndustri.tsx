@@ -20,6 +20,7 @@ const JENIS_LABEL: Record<string, string> = { gergajian: 'Kayu Gergajian', serpi
 import { fmtTgl, fmtVol4 as fmtVol, fmtInt as fmtN } from '../../utils/fmt'
 
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 export default function TabBAPIndustri() {
   const konfirmasi = useConfirm()
   const [rows, setRows] = useState<Rec[]>([])
@@ -144,6 +145,7 @@ export default function TabBAPIndustri() {
 
 /** Form buat/sunting BAP: pilih penjualan olahan, nomor BA, dan para pihak. */
 function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: () => void; onSaved: () => void }) {
+  usePopupTutup(onClose)
   const sunting = !!awal._edit
   const [daftar, setDaftar] = useState<Rec[]>([])
   const [petugas, setPetugas] = useState<Rec[]>([])
@@ -214,7 +216,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: '#0b1220cc' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card w-full max-w-2xl max-h-[90vh] overflow-auto">

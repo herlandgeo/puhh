@@ -8,7 +8,7 @@ import {
   Terminal, AlertCircle, CheckCircle2, X, Info
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat, pesanGalat } from '../utils/api'
 
 import { fmtInt as fmt } from '../utils/fmt'
 
@@ -154,7 +154,7 @@ export default function QueryEditorPage() {
       setDipotong(!!data.dipotong)
       setElapsed(Date.now() - t0)
     } catch (err) {
-      setError(err.response?.data?.error || 'Query gagal')
+      setError(pesanGalat(err, 'Query gagal'))
     } finally { setLoading(false) }
   }
 
@@ -175,7 +175,7 @@ export default function QueryEditorPage() {
       }
       toast.success('File berhasil didownload')
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Ekspor gagal')
+      tampilGalat(err, 'Ekspor gagal')
     } finally { setExporting(false) }
   }
 

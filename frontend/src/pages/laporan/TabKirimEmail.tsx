@@ -9,6 +9,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { tahunOptions } from '../../utils/tahun'
 
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 const now0 = new Date()
 const BULAN_NM2 = ['','Januari','Februari','Maret','April','Mei','Juni',
                    'Juli','Agustus','September','Oktober','November','Desember']
@@ -193,6 +194,7 @@ export function TabKirimEmail() {
   )
 }
 function EmailConfigModal({ onClose }: { onClose: () => void }) {
+  usePopupTutup(onClose)
   const [cfg,setCfg]=useState({smtp_host:'',smtp_port:587,smtp_user:'',smtp_pass:'',from_name:'PUHH ITCI',from_email:'',use_tls:true,aktif:true,keterangan:''})
   const [loading,setLoading]=useState(true)
   const [saving,setSaving]=useState(false)
@@ -228,7 +230,7 @@ function EmailConfigModal({ onClose }: { onClose: () => void }) {
   }
 
   return(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.6)',backdropFilter:'blur(4px)'}}>
       <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>

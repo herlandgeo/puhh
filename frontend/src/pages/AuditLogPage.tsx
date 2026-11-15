@@ -15,6 +15,7 @@ import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 const AKSI_STYLE: Record<string, { bg: string; color: string; border: string; icon: LucideIcon; label: string }> = {
   INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Insert' },
   UPDATE: { bg:'rgba(59,142,246,0.10)', color:'#60aaff', border:'rgba(59,142,246,0.25)', icon: Pencil, label:'Update' },
@@ -33,6 +34,7 @@ function AksiBadge({ aksi }: { aksi: string }) {
 }
 
 function DetailModal({ entry, onClose }: { entry: Rec; onClose: () => void }) {
+  usePopupTutup(onClose)
   if (!entry) return null
   const lama = entry.data_lama
   const baru = entry.data_baru
@@ -53,7 +55,7 @@ function DetailModal({ entry, onClose }: { entry: Rec; onClose: () => void }) {
                   : String(v)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70" onClick={onClose}/>
       <div className="relative card w-full max-w-3xl max-h-[85vh] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between px-5 py-3"

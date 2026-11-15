@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Upload, Music, Image, RefreshCw, CheckCircle2, X, Volume2, VolumeX, Eye } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import type { Rec } from '../types/data'
 
 export default function LandingSettingsPage() {
@@ -35,7 +35,7 @@ export default function LandingSettingsPage() {
       setPhotoFile(null); setPreview(null)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Unggah gagal')
+      tampilGalat(err, 'Unggah gagal')
     } finally { setUploading(u => ({ ...u, photo: false })) }
   }
 
@@ -50,7 +50,7 @@ export default function LandingSettingsPage() {
       setAudioFile(null)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Unggah gagal')
+      tampilGalat(err, 'Unggah gagal')
     } finally { setUploading(u => ({ ...u, audio: false })) }
   }
 

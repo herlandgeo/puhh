@@ -7,7 +7,7 @@ import { useState, useEffect, Fragment, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
@@ -21,6 +21,7 @@ import { fmtVol as fmtV, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } 
 import type { Rec } from '../types/data'
 import type { Customer, CustomerPo } from '../types/entities'
 import { tinggiVh } from '../utils/tinggi'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
   kode_customer:'', nama_customer:'',
@@ -32,6 +33,7 @@ const emptyForm = () => ({
 })
 
 function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSave: (...args: any[]) => any; onClose: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [form, setForm]       = useState(initial ? {...initial} : emptyForm())
   const [loading, setLoading] = useState(false)
   const [tab, setTab]         = useState('identitas')
@@ -55,7 +57,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
   ]
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
       <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
@@ -215,7 +217,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
       if (form.id) await api.put(`/customer/${customerId}/perpanjangan/${form.id}`, form)
       else         await api.post(`/customer/${customerId}/po/${poId}/perpanjangan`, form)
       toast.success('Perpanjangan tersimpan'); setForm(null); load(); onChanged?.()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 

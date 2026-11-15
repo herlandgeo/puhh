@@ -3,6 +3,9 @@ import toast from 'react-hot-toast'
 import { playSuccessSound, playErrorSound, playPendingSound } from './sound'
 import { IS_MOBILE } from '../mobile/platform'
 import { nasibRefresh } from './sesi'
+import { pesanGalat } from './galat'
+
+export { pesanGalat }
 
 // Opsi tambahan per permintaan, mis. api.get(url, { silent: true }).
 declare module 'axios' {
@@ -129,6 +132,11 @@ function _toastError(msg: string) {
   if (msg === _lastToast.msg && now - _lastToast.at < 1500) return
   _lastToast = { msg, at: now }
   toast.error(msg)
+}
+
+/** Toast galat di halaman. Permintaan biasa sudah ditampilkan interceptor → tak perlu diulang. */
+export function tampilGalat(e: any, cadangan: string): void {
+  if (!e?.config || e.config.silent) _toastError(pesanGalat(e, cadangan))
 }
 
 // ── Alur persetujuan (backend persetujuan.rs) ───────────────────────────────

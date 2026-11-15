@@ -3,7 +3,7 @@
  */
 import React, { useState, useEffect, type ChangeEvent } from 'react'
 import { Plus, Trash2, Edit2, Save, X, Printer } from 'lucide-react'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
@@ -63,7 +63,7 @@ export function TabBAP() {
       await api.delete(`/laporan/bap/${encodeURIComponent(id_ba)}`)
       toast.success('BAP berhasil dihapus')
       load()
-    } catch(e) { toast.error(e.response?.data?.error || 'Gagal hapus BAP') }
+    } catch(e) { tampilGalat(e, 'Gagal hapus BAP') }
   }
 
   return (
@@ -263,7 +263,7 @@ function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba:
       const { data } = await api.post('/laporan/bap', form)
       toast.success('BAP berhasil dibuat')
       onSaved(data.ba)
-    } catch(e) { toast.error(e.response?.data?.error || 'Gagal buat BAP') }
+    } catch(e) { tampilGalat(e, 'Gagal buat BAP') }
     finally { setSaving(false) }
   }
 
@@ -512,7 +512,7 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }: { ba: Rec; onClose: (
         ? `BAP diperbarui · No. BA menjadi ${data.no_ba}` : 'BAP diperbarui')
       setEdit(false)
       onSaved?.(data.no_ba)
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan BAP') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan BAP') }
     finally { setSaving(false) }
   }
 

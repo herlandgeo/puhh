@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles, Save, Upload, Trash2, Download, Puzzle, KeyRound, RefreshCw } from 'lucide-react'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import toast from 'react-hot-toast'
 import Spinner from './Spinner'
 import { useConfirm } from './ConfirmModal'
@@ -67,7 +67,7 @@ export default function PengaturanAsisten() {
       setKunci('')
       toast.success('Pengaturan asisten disimpan')
       muat()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSimpan(false) }
   }
 
@@ -87,7 +87,7 @@ export default function PengaturanAsisten() {
       const { data } = await api.post<{ model: string[] }>('/asisten/models', { provider: k.provider, api_key: kunci, base_url: k.base_url })
       setDaftarModel(data.model)
       toast.success(data.model.length ? `${data.model.length} model ditemukan` : 'Penyedia tidak mengembalikan daftar model')
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memuat daftar model') }
+    } catch (e) { tampilGalat(e, 'Gagal memuat daftar model') }
     finally { setMuatModel(false) }
   }
 
@@ -99,13 +99,13 @@ export default function PengaturanAsisten() {
       toast.success(data.diganti ? `Plugin ${data.id} diperbarui` : `Plugin ${data.id} terpasang`)
       setTeksPlugin('')
       muat()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memasang plugin') }
+    } catch (e) { tampilGalat(e, 'Gagal memasang plugin') }
   }
 
   const hapus = async (p: PluginRingkas) => {
     if (!await konfirmasi({ title: 'Hapus plugin?', message: `Plugin "${p.nama}" akan dilepas dari asisten.`, confirmText: 'Hapus', variant: 'danger' })) return
     try { await api.delete(`/asisten/plugin/${encodeURIComponent(p.id)}`); toast.success('Plugin dihapus'); muat() }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
+    catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
   const unduhContoh = () => {

@@ -24,6 +24,7 @@ export default function TabLMKB() {
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
   const [petugas, setPetugas] = useState<Petugas[]>([])
+  const [muatPetugas, setMuatPetugas] = useState<'memuat' | 'ok' | 'gagal'>('memuat')
   const [ttd, setTtd] = useState({ ganis: '', ganis2: '', kasie: '' })
 
   // Penanda tangan menurut data master (m_petugas): GANISPH = jenis ganisph;
@@ -32,11 +33,12 @@ export default function TabLMKB() {
   const daftarGanis = petugas.filter(p => p.jenis === 'ganisph')
   const daftarKasie = petugas.filter(p => p.jenis === 'pimpinan')
   useEffect(() => {
-    api.get<Petugas[]>('/industri/petugas-list').then(r => {
+    api.get<Petugas[]>('/industri/petugas-list', { silent: true }).then(r => {
       setPetugas(r.data)
+      setMuatPetugas('ok')
       const kasie = r.data.find(p => p.jenis === 'pimpinan')
       if (kasie) setTtd(s => (s.kasie ? s : { ...s, kasie: String(kasie.id) }))
-    }).catch(() => {})
+    }).catch(() => setMuatPetugas('gagal'))
   }, [])
 
 
@@ -79,21 +81,21 @@ export default function TabLMKB() {
           <div>
             <label style={lbl}>GANISPH (PKB/PKG)</label>
             <select className="input" value={ttd.ganis} onChange={e => setTtd(s => ({ ...s, ganis: e.target.value }))}>
-              <option value="">- Pilih -</option>
+              <option value="">{muatPetugas === 'memuat' ? 'Memuat daftar petugas…' : muatPetugas === 'gagal' ? 'Daftar petugas gagal dimuat' : '- Pilih -'}</option>
               {daftarGanis.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
             </select>
           </div>
           <div>
             <label style={lbl}>GANISPH Pchip</label>
             <select className="input" value={ttd.ganis2} onChange={e => setTtd(s => ({ ...s, ganis2: e.target.value }))}>
-              <option value="">- Pilih -</option>
+              <option value="">{muatPetugas === 'memuat' ? 'Memuat daftar petugas…' : muatPetugas === 'gagal' ? 'Daftar petugas gagal dimuat' : '- Pilih -'}</option>
               {daftarGanis.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>)}
             </select>
           </div>
           <div>
             <label style={lbl}>Kasie. PUHH &amp; PHH</label>
             <select className="input" value={ttd.kasie} onChange={e => setTtd(s => ({ ...s, kasie: e.target.value }))}>
-              <option value="">- Pilih -</option>
+              <option value="">{muatPetugas === 'memuat' ? 'Memuat daftar petugas…' : muatPetugas === 'gagal' ? 'Daftar petugas gagal dimuat' : '- Pilih -'}</option>
               {daftarKasie.map(p => <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
             </select>
           </div>

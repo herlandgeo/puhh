@@ -21,6 +21,7 @@ import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord } from '../ut
 import type { Rec } from '../types/data'
 import type { DaftarDatar, LhcRow } from '../types/entities'
 import Spinner from '../components/Spinner'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Badges ───────────────────────────────────────────────
 const KEL_DIAM_C: Record<string, Rec> = {
   '10-19 cm': {bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'},
@@ -46,6 +47,7 @@ const BadgeSortimen = ({v}: { v: any }) => {
 // UPLOAD MODAL - tampilan baru
 // ══════════════════════════════════════════════════════════
 function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [dragging, setDragging] = useState(false)
   const [file,     setFile]     = useState<File | null>(null)
   const [loading,  setLoading]  = useState(false)
@@ -96,7 +98,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
   const hasWarn = isOk && (result?.gagal ?? 0) > 0
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.6)',backdropFilter:'blur(8px)'}}>
       <div className="w-full max-w-lg rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'0 25px 60px rgba(0,0,0,0.25)'}}>
@@ -277,6 +279,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
 // HAPUS BLOK MODAL - tampilan baru
 // ══════════════════════════════════════════════════════════
 function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [blokList, setBlokList] = useState<Rec[]>([])
   const [selected, setSelected] = useState<Rec | null>(null) // object blok terpilih
   const [konfirm,  setKonfirm]  = useState(false)
@@ -307,7 +310,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.6)',backdropFilter:'blur(8px)'}}>
       <div className="w-full max-w-md rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'0 25px 60px rgba(0,0,0,0.25)'}}>

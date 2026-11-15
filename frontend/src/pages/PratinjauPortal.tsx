@@ -1,16 +1,10 @@
 /**
- * Pratinjau kerangka — membuka Layout (pita navigasi + panel penyaring + bar
- * status) tanpa perlu masuk, dengan pengguna tiruan dan isi halaman contoh.
- *
- * Dipakai untuk memeriksa tampilan kerangka: apa yang terlihat di sini sama
- * persis dengan yang dilihat operator, kecuali datanya. Tidak menyentuh sesi
- * sungguhan dan tidak memanggil API mana pun selain yang dipanggil Layout.
- *
- * Halaman bantu; hapus berkas ini beserta rutenya bila tidak diperlukan lagi.
+ * Pratinjau Portal Industri (/pratinjau-portal): membuka Portal Industri dengan pengguna tiruan
+ * tanpa perlu masuk. Dipakai memeriksa tata letak gaya Word; `?tema=terang|gelap` memaksa tema
+ * tanpa menyentuh pilihan tersimpan. Tidak menyentuh sesi sungguhan.
  */
 import { useEffect } from 'react'
 import { AuthCtx, type NilaiAuth } from '../hooks/useAuth'
-import Layout from '../components/Layout'
 import IndustriPortal from './IndustriPortal'
 
 const tolak = async (): Promise<never> => { throw new Error('Pratinjau kerangka tidak bisa masuk') }
@@ -24,14 +18,6 @@ const PENGGUNA: NilaiAuth = {
   logout: async () => {},
   hasRole: () => true,
   can: () => true,
-}
-
-export default function PratinjauKerangka() {
-  return (
-    <AuthCtx.Provider value={PENGGUNA}>
-      <Layout />
-    </AuthCtx.Provider>
-  )
 }
 
 /** Portal Industri dengan pengguna tiruan (/pratinjau-portal): memeriksa tata letak gaya Word tanpa masuk. */

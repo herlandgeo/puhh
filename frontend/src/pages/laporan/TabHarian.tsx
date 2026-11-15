@@ -24,6 +24,7 @@ const KOLOM = [
 import { fmtInt, fmtVol, fmtTglHari as fmtTgl } from '../../utils/fmt'
 
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 // Laporan harian: nol ditulis '-' supaya baris tanpa kegiatan terlihat kosong,
 // bukan seolah-olah ada angka nol yang dihitung.
 const fmtN = (n: any) => (n ? fmtInt(n) : '-')
@@ -198,6 +199,7 @@ export function TabHarian() {
 }
 
 function ModalCatatan({ awal, onClose, onSaved }: { awal: Rec; onClose: () => void; onSaved: () => void }) {
+  usePopupTutup(onClose)
   const [f, setF] = useState({
     tanggal: awal.tanggal || new Date().toISOString().slice(0, 10),
     kode_blok: awal.kode_blok || '', petak: awal.petak || '',
@@ -219,7 +221,7 @@ function ModalCatatan({ awal, onClose, onSaved }: { awal: Rec; onClose: () => vo
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: '#0b1220cc' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card w-full max-w-xl max-h-[90vh] overflow-auto">

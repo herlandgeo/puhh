@@ -4,7 +4,7 @@
  */
 import { useState, useEffect, type CSSProperties } from 'react'
 import { Receipt, RefreshCw, Upload, FileSpreadsheet } from 'lucide-react'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtRp, fmtTgl, fmtNum } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
@@ -384,7 +384,7 @@ function ModalStapel({ baris, onClose, onSaved }: { baris: Rec; onClose: () => v
       })
       toast.success('Tarif & pembayaran stapel tersimpan')
       onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
+    } catch (e) { tampilGalat(e, 'Gagal simpan') }
     finally { setSaving(false) }
   }
   const isi = (k: keyof typeof form, label: string, type = 'text') => (
@@ -495,7 +495,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
       }
       toast.success(`Tersimpan: ${pesan.join(' · ')}`)
       onSaved()
-    } catch(e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
+    } catch(e) { tampilGalat(e, 'Gagal simpan') }
     finally { setSaving(false) }
   }
 
@@ -574,7 +574,7 @@ function InputPSDHModal({ no_skshhk, onClose, onSaved }: { no_skshhk: string; on
       await api.post('/laporan/psdh/input', form)
       toast.success('Data PSDH/DR berhasil disimpan')
       onSaved()
-    } catch(e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
+    } catch(e) { tampilGalat(e, 'Gagal simpan') }
     finally { setSaving(false) }
   }
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef, type CSSProperties, type ChangeEvent } from 'react'
 import { useTabUrl } from '../hooks/useTabUrl'
 import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp, type LucideIcon } from 'lucide-react'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
 import Spinner, { Modal, EmptyState } from '../components/Spinner'
@@ -810,7 +810,7 @@ function PanelTidakDiukur({ canEdit, confirm }: { canEdit?: boolean; confirm: an
       else         await api.post('/penarikan/tidak-diukur', form)
       toast.success('Data tidak diukur tersimpan')
       setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
 
   const hapus = async (r: any) => {
@@ -1421,7 +1421,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
     try {
       const { data } = await api.post('/penarikan/klaim/resolve', { ids })
       setHasil(data.data || [])
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses') }
+    } catch (e) { tampilGalat(e, 'Gagal memproses') }
     finally { setResolving(false) }
   }
 
@@ -1435,7 +1435,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
       const { data } = await api.post('/penarikan/klaim', { ids, tanggal_klaim: tanggal, keterangan: ket })
       toast.success(`${data.tersimpan} batang ditandai sudah klaim`)
       setTeks(''); setHasil(null); setKet(''); loadList()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan klaim') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan klaim') }
     finally { setSaving(false) }
   }
 

@@ -4,7 +4,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { Plus, Trash2, RefreshCw, CheckCircle, Download, Upload, ChevronDown, ChevronRight, AlertCircle, File, Wand2, PenLine, Copy, Code, FileSearch, History } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import { useConfirm } from '../../components/ConfirmModal'
 import type { Rec } from '../../types/data'
 import { UnggahPeriksaModal, RiwayatModal, TombolDaftarPenanda, BISA_DIPERIKSA } from './TemplatBantu'
@@ -344,7 +344,7 @@ function AliasManager() {
       setAliases(updated)
       toast.success('Alias disimpan')
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Gagal simpan')
+      tampilGalat(e, 'Gagal simpan')
     } finally { setSaving(false) }
   }
 
@@ -535,7 +535,7 @@ function CustomVarBuilder() {
       setPreview(data)
       toast.success(`Data BA ${data.no_ba} dimuat`)
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Gagal cek data')
+      tampilGalat(e, 'Gagal cek data')
       setPreview(null)
     } finally { setChecking(false) }
   }
@@ -810,7 +810,7 @@ export function TabTemplateFiles() {
       toast.success(data.pesan)
       load()
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Gagal konversi')
+      tampilGalat(e, 'Gagal konversi')
     }
   }
 
@@ -831,7 +831,7 @@ export function TabTemplateFiles() {
       if (e.response?.status === 409) {
         handleGenerate(f, true)
       } else {
-        toast.error(e.response?.data?.error || 'Gagal generate template')
+        tampilGalat(e, 'Gagal generate template')
       }
     } finally { setGenerating(null) }
   }
@@ -852,7 +852,7 @@ export function TabTemplateFiles() {
       {/* WYSIWYG Editor Modals */}
       {editModal && (
         <Suspense fallback={
-          <div className="fixed inset-0 z-50 flex items-center justify-center"
+          <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center"
             style={{ background: 'rgba(0,0,0,.4)' }}>
             <div className="card px-5 py-4 flex items-center gap-3">
               <RefreshCw size={18} className="animate-spin" />

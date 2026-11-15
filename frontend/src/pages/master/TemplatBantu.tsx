@@ -10,6 +10,7 @@ import api from '../../utils/api'
 import { fmtTglSlashJam } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 
 /** Templat Word yang diisi otomatis (bisa diperiksa & diuji). */
 export const BISA_DIPERIKSA = ['bap/BAP_BASTK.docx', 'bap/BAP_BAPB.docx', 'rekap/Rekap_SKSHHK.docx']
@@ -30,8 +31,9 @@ interface BaRingkas { id_ba?: string; nomor_ba?: string; perihal?: string }
 const kode = (k: string) => k.replace('/', '__')
 
 function Kerangka({ judul, onClose, children, lebar = 'max-w-6xl' }: { judul: string; onClose: () => void; children: React.ReactNode; lebar?: string }) {
+  usePopupTutup(onClose)
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className={`relative card w-full ${lebar} shadow-2xl flex flex-col`} style={{ maxHeight: '92vh' }}>
         <div className="flex items-center gap-2 px-4 py-2" style={{ borderBottom: '1px solid var(--c-border)' }}>

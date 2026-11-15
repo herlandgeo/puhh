@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, RefreshCw, Trash2, Eye, Search, Ban } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api, { menungguPersetujuan } from '../utils/api'
+import api, { menungguPersetujuan, tampilGalat } from '../utils/api'
 import Spinner, { Modal } from '../components/Spinner'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import KpiStrip from '../components/KpiStrip'
@@ -42,7 +42,7 @@ export default function AfkirKbPage() {
   const muat = useCallback(() => {
     setMemuat(true)
     api.get<{ data: DokAfkir[] }>('/afkir-kb', { params: { tahun: tahun || 0, jenis }, silent: true })
-      .then(r => setRows(r.data.data)).catch(e => toast.error(e.response?.data?.error || 'Gagal memuat'))
+      .then(r => setRows(r.data.data)).catch(e => tampilGalat(e, 'Gagal memuat'))
       .finally(() => setMemuat(false))
   }, [tahun, jenis])
   useEffect(() => { muat() }, [muat])

@@ -12,8 +12,10 @@ import { ClipboardCheck, Download, RefreshCw, Save, X } from 'lucide-react'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 
 export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: string; onClose: () => void }) {
+  usePopupTutup(onClose)
   const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [dl, setDl] = useState(false)
@@ -102,7 +104,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: st
   const isi = (k: string) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-auto"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-auto"
       style={{ background: 'rgba(0,0,0,.45)' }}>
       <div className="card w-full" style={{ maxWidth: 1000, marginTop: 24 }}>
         <div className="px-4 py-3 flex items-center gap-2"

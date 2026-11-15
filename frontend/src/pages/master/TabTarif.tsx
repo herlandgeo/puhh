@@ -6,7 +6,7 @@
 import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { Plus, Edit2, Trash2, RefreshCw, Download, Upload, Save, Info, Receipt, FileSpreadsheet } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -138,7 +138,7 @@ function ModalTarifLhp({ noLhp, lhpList, onClose, onSaved }: { noLhp: string; lh
       const r = await simpanTarifLhp(noLhp, detail.rows, tarif)
       toast.success(`Tarif tersimpan: ${r.disimpan} baris${r.dihapus ? `, ${r.dihapus} dihapus` : ''}`)
       onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan tarif') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan tarif') }
     finally { setSaving(false) }
   }
 
@@ -189,7 +189,7 @@ function TarifTahunan() {
       await api.post('/master/tarif-psdh', d)
       toast.success('Tarif tersimpan')
       setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
 
   const handleDelete = async (r: Rec) => {
@@ -231,7 +231,7 @@ function TarifTahunan() {
       toast.success(`${data.tersimpan} tarif tersimpan · ${data.dilewati} baris kosong dilewati${nErr ? ` · ${nErr} error` : ''}`)
       if (nErr) data.errors.slice(0, 3).forEach((x: Rec) => toast.error(`Baris ${x.row}: ${x.error}`))
       load()
-    } catch (err) { toast.error(err.response?.data?.error || 'Gagal upload') }
+    } catch (err) { tampilGalat(err, 'Gagal upload') }
     finally { setUploading(false) }
   }
 

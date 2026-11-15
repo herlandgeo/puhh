@@ -8,7 +8,7 @@
 import { useState, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { Copy, CalendarRange, Eraser, Download, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import Spinner, { Modal } from '../../components/Spinner'
 import { unduhBerkas } from '../../utils/preview'
 import { fmtVol, fmtRp, fmtNum, fmtTglSlash } from '../../utils/fmt'
@@ -128,7 +128,7 @@ export function TabelTarifLhp({ noLhp, rows, tarif, setTarif, bisaEdit, lhpList 
       const { data } = await api.get('/laporan/psdh/lhp-detail', { params: { no_lhp: salinDari } })
       const sumber = tarifDariRincian(data.rows.filter((r: Rec) => r.tarif_source === 'lhp'))
       terapkan(sumber, true, salinDari)
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memuat tarif LHP sumber') }
+    } catch (e) { tampilGalat(e, 'Gagal memuat tarif LHP sumber') }
     finally { setSibuk(false) }
   }
 
@@ -266,7 +266,7 @@ export function useRincianLhp(noLhp: string) {
       const t = tarifDariRincian(data.rows)
       setDetail(data); setTarif(t); setAwal(t)
       return data as Rec
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memuat rincian LHP'); return null }
+    } catch (e) { tampilGalat(e, 'Gagal memuat rincian LHP'); return null }
     finally { setMemuat(false) }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps

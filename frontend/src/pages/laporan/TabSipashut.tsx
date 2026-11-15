@@ -4,7 +4,7 @@
  */
 import React, { useState, useEffect, type ReactNode } from 'react'
 import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
 import Spinner, { EmptyState } from '../../components/Spinner'
@@ -453,7 +453,7 @@ function LuasanPerPetak() {
     try {
       await api.post('/laporan/sipashut/luas-petak/realisasi', fRl)
       toast.success('Realisasi ditambahkan'); setFRl({ kode_blok:'', petak:'', tanggal: today, luas_ha:'' }); loadRekap()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
   const tot = rows.reduce((a, r) => ({
     ren: a.ren + (r.luas_rencana||0), lalu: a.lalu + (r.r_lalu||0),
@@ -599,7 +599,7 @@ function SipashutPelaporan() {
     try {
       const { data } = await api.post('/laporan/sipashut/lapor/resolve', { ids })
       setHasil(data.data || [])
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses') }
+    } catch (e) { tampilGalat(e, 'Gagal memproses') }
     finally { setResolving(false) }
   }
 
@@ -613,7 +613,7 @@ function SipashutPelaporan() {
         { ids: belum.map((r: Rec) => r.id_kayu), tanggal_lapor: tanggal, keterangan: ket })
       toast.success(`${data.tersimpan} batang ditandai sudah dilaporkan`)
       setTeks(''); setHasil(null); setKet(''); loadList(); loadRekap()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 

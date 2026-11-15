@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Blocks, Upload, Trash2, Users, Search, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import Spinner, { Modal } from './Spinner'
 import { useConfirm } from './ConfirmModal'
 import { fmtTglSlashJam } from '../utils/fmt'
@@ -43,7 +43,7 @@ export default function PengaturanPluginApp() {
   }
   const periksa = async (berkas: File) => {
     try { const d = await kirimBerkas(berkas, true); setPaket({ berkas, info: d.paket }) }
-    catch (e) { toast.error(e.response?.data?.error || 'Paket tidak dapat dibaca') }
+    catch (e) { tampilGalat(e, 'Paket tidak dapat dibaca') }
   }
   const pasang = async () => {
     if (!paket) return
@@ -53,13 +53,13 @@ export default function PengaturanPluginApp() {
       toast.success(d.diperbarui ? `${d.paket.nama} diperbarui ke v${d.paket.versi}`
         : `${d.paket.nama} terpasang${d.user_diberi_izin ? ` — ${d.user_diberi_izin} user diberi izin` : ''}. Buka lewat menu Plugin.`)
       setPaket(null); muat(); segarkan()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memasang') }
+    } catch (e) { tampilGalat(e, 'Gagal memasang') }
     finally { setSibuk(false) }
   }
   const copot = async (p: PluginApp) => {
     if (!await konfirmasi({ title: 'Copot plugin?', message: `Menu ${p.nama} hilang untuk semua user dan izin user dihapus. Pengajuan yang sudah dikirim tetap tersimpan.`, confirmText: 'Copot', variant: 'danger' })) return
     try { await api.delete(`/plugin-app/${p.id}`); toast.success('Plugin dicopot'); muat() }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal mencopot') }
+    catch (e) { tampilGalat(e, 'Gagal mencopot') }
   }
 
   return (
@@ -146,7 +146,7 @@ function ModalAkses({ plugin, onClose, onSaved }: { plugin: PluginApp; onClose: 
   const simpan = async () => {
     setSibuk(true)
     try { await api.put(`/plugin-app/${plugin.id}/akses`, { user_ids: [...pilih] }); toast.success('Izin disimpan'); onSaved() }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSibuk(false) }
   }
   const tampil = (users || []).filter(u => !cari || `${u.nama} ${u.username}`.toLowerCase().includes(cari.toLowerCase()))

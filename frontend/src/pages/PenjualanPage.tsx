@@ -11,7 +11,7 @@ import {
   Mail, Send, Settings, AlertCircle, Layers, Edit2, Save, FileSpreadsheet, History, Scissors
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import HistoryModal from '../components/HistoryModal'
 import KpiStrip from '../components/KpiStrip'
@@ -29,6 +29,7 @@ import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
 import Spinner from '../components/Spinner'
 import { tinggiVh } from '../utils/tinggi'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Toast helper ────────────────────────────────────────
 function useToast() {
   const [msg, setMsg] = useState<Rec | null>(null)
@@ -44,6 +45,7 @@ function useToast() {
 
 // ── Modal Kirim Email ─────────────────────────────────────
 function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: string; defaultEmail?: string; onClose: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [email,   setEmail]   = useState(defaultEmail)
   const [catatan, setCatatan] = useState('')
   const [loading, setLoading] = useState(false)
@@ -122,6 +124,7 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
 
 // ── Modal Konfigurasi Email (superadmin) ──────────────────
 function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [cfg,     setCfg]     = useState({smtp_host:'',smtp_port:587,smtp_user:'',smtp_pass:'',from_name:'PUHH ITCI',from_email:'',use_tls:true,aktif:true,keterangan:''})
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
@@ -284,6 +287,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
 
 // ── SKSHHK Detail Modal ──────────────────────────────────
 function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [data, setData]         = useState<Rec | null>(null)
   const [loading, setLoading]   = useState(true)
   const [showEmail, setShowEmail] = useState(false)
@@ -293,7 +297,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
   }, [no_skshhk])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
       <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
@@ -441,6 +445,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
 }
 
 function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
+  usePopupTutup(onClose)
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
@@ -556,7 +561,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   }, 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
       <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
@@ -762,6 +767,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 // MODAL UPLOAD EXCEL PENJUALAN
 // ══════════════════════════════════════════════════════════
 function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [result,  setResult]  = useState<Rec | null>(null)
@@ -790,7 +796,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-xl rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -1517,7 +1523,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
       }
       setForm(null); load(1); loadSummary()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(err, 'Gagal menyimpan')
     } finally { setSaving(false) }
   }
 
@@ -1527,7 +1533,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     try {
       await api.delete(`/stapel-meter/penjualan/${id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
-    } catch (err) { toast.error(err.response?.data?.error || 'Gagal hapus') }
+    } catch (err) { tampilGalat(err, 'Gagal hapus') }
   }
 
   const sm = summary?.summary

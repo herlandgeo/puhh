@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2, Save, Info } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -33,7 +33,7 @@ export function TabLuasPetak() {
     try {
       await api.post('/master/luas-petak', d)
       toast.success('Luas rencana tersimpan'); setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
   const hapus = async (r: Rec) => {
     if (!(await confirmDialog({ title:'Hapus Luas Petak', message:`Hapus rencana petak ${r.kode_blok} / ${r.petak}?`, confirmText:'Ya, Hapus' }))) return

@@ -10,7 +10,7 @@ import {
   ShoppingCart, AlertCircle, DownloadCloud, Layers, Save, Clock,
   Trash2, ChevronDown, ChevronUp, Edit2, Check, FileSpreadsheet
 } from 'lucide-react'
-import api from '../utils/api'
+import api, { tampilGalat, pesanGalat } from '../utils/api'
 import toast from 'react-hot-toast'
 import { useAuth, type Pengguna } from '../hooks/useAuth'
 import { useRingkasVolume, type RingkasVolume } from '../hooks/useRingkasVolume'
@@ -102,7 +102,7 @@ function TabScan({ user }: { user: Pengguna | null }) {
       else            toast.error('Tidak ada batang yang berpindah')
       if (r.berhasil) setTeks('')
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Gagal memproses perpindahan')
+      tampilGalat(e, 'Gagal memproses perpindahan')
     } finally { setLoading(false) }
   }
 
@@ -524,7 +524,7 @@ function TabGenerateQR() {
       const {data} = await api.post('/qr/generate-batch', {ids: uniqueIds})
       setResults(data)
     } catch(e) {
-      setError(e.response?.data?.error || 'Gagal generate QR')
+      setError(pesanGalat(e, 'Gagal generate QR'))
     } finally { setLoading(false) }
   }
 
@@ -559,7 +559,7 @@ function TabGenerateQR() {
       setResults([]); setRawInput('')
       setPendingRefresh(v => v+1)
     } catch(e) {
-      setError(e.response?.data?.error || 'Gagal menyimpan')
+      setError(pesanGalat(e, 'Gagal menyimpan'))
     } finally { setSaving(false) }
   }
   const downloadBarcode = async () => {
@@ -570,7 +570,7 @@ function TabGenerateQR() {
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a'); a.href=url; a.download='PUHH_Barcode_Batang.xlsx'; a.click()
       URL.revokeObjectURL(url)
-    } catch(e) { setError(e.response?.data?.error || 'Gagal download barcode') }
+    } catch(e) { setError(pesanGalat(e, 'Gagal download barcode')) }
     finally { setDlBc(false) }
   }
 

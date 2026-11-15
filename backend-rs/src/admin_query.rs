@@ -226,12 +226,19 @@ pub(crate) fn teks_py(r: &PgRow, kol: &[(String, usize)]) -> Vec<Option<String>>
 
 /// Isi `csv.writer` Python (tanpa BOM); kosong bila tidak ada baris.
 pub(crate) fn csv_teks(rows: &[PgRow]) -> String {
+    csv_bagian(rows, true)
+}
+
+/// CSV untuk sebagian baris (dipakai backup yang membaca per bagian). `kepala`: tulis baris judul.
+pub(crate) fn csv_bagian(rows: &[PgRow], kepala: bool) -> String {
     let mut o = String::new();
     let Some(pertama) = rows.first() else { return o };
     let kol = nama_kolom(pertama);
     let tunggal = kol.len() == 1;
     let baris = |sel: Vec<String>| sel.iter().map(|t| sel_csv(t, tunggal)).collect::<Vec<_>>().join(",") + "\r\n";
-    o.push_str(&baris(kol.iter().map(|(n, _)| n.clone()).collect()));
+    if kepala {
+        o.push_str(&baris(kol.iter().map(|(n, _)| n.clone()).collect()));
+    }
     for r in rows {
         o.push_str(&baris(teks_py(r, &kol).into_iter().map(Option::unwrap_or_default).collect()));
     }

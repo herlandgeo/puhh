@@ -143,7 +143,7 @@ export function TabEmailTemplate() {
 
       {/* Preview Modal */}
       {preview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center"
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center"
           style={{ background:'rgba(0,0,0,0.5)' }}
           onClick={() => setPreview(null)}>
           <div className="card p-6 max-w-lg w-full mx-4" onClick={e => e.stopPropagation()}>

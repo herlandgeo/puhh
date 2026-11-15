@@ -12,7 +12,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ClipboardCheck, Inbox, History, RefreshCw, CheckCircle2, XCircle, Eye, Ban, Send, Blocks, FileUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import Spinner, { Modal } from '../components/Spinner'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import DaftarLangkah from '../components/DaftarLangkah'
@@ -61,7 +61,7 @@ export default function PersetujuanPage() {
     setMemuat(true)
     api.get<{ data: BarisPersetujuan[] }>('/persetujuan', { params: { lingkup: tab, status, modul, cari }, silent: true })
       .then(r => setRows(r.data.data))
-      .catch(e => toast.error(e.response?.data?.error || 'Gagal memuat'))
+      .catch(e => tampilGalat(e, 'Gagal memuat'))
       .finally(() => setMemuat(false))
   }, [tab, status, modul, cari])
   useEffect(() => { muat() }, [muat])

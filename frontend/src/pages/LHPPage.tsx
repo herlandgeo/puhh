@@ -8,7 +8,7 @@ import {
   FileSpreadsheet, Calendar, History, ChevronDown,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import BuckingPage from './BuckingPage'
 import HistoryModal from '../components/HistoryModal'
@@ -33,6 +33,7 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 import type { Rec } from '../types/data'
 import type { LhpBatang, DaftarHalaman } from '../types/entities'
 import Spinner from '../components/Spinner'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // Daftar blok LENGKAP dari data nyata (LHP+pengukuran) — bukan hardcode.
 function useBlokOptions() {
   const [blok, setBlok] = useState<string[]>([])
@@ -64,6 +65,7 @@ function BadgeLhc({ val }: { val: any }) {
 // MODAL GENERATE DARI LHC
 // ══════════════════════════════════════════════════════
 function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [step, setStep]         = useState(1)   // 1=filter&pilih, 2=konfig, 3=hasil
   const [loading, setLoading]   = useState(false)
   const [data, setData]         = useState<Rec[]>([])
@@ -140,7 +142,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
   const totalVolPilih = selectedRows.reduce((a,r) => a + Number(r.volume_m3||0), 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.6)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -785,6 +787,7 @@ function RekapLHPPanel() {
 }
 
 function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [result,  setResult]  = useState<Rec | null>(null)
@@ -820,7 +823,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-2xl rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -1959,7 +1962,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
       }
       setForm(null); load(1); loadSummary()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(err, 'Gagal menyimpan')
     } finally { setSaving(false) }
   }
 

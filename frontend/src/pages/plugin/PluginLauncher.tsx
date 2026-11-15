@@ -12,7 +12,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Blocks, ClipboardCheck, CheckCircle2, XCircle, Eye, RefreshCw, WifiOff, Settings2, HardDriveDownload } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import Spinner, { Modal } from '../../components/Spinner'
 import { useConfirm } from '../../components/ConfirmModal'
 import { useAuth } from '../../hooks/useAuth'
@@ -144,7 +144,7 @@ function ReviewPengajuan() {
   const muat = useCallback(() => {
     setRows(null)
     api.get('/plugin-pengajuan', { params: { status: filter }, silent: true })
-      .then(r => setRows(r.data.pengajuan)).catch(e => { toast.error(e.response?.data?.error || 'Gagal memuat'); setRows([]) })
+      .then(r => setRows(r.data.pengajuan)).catch(e => { tampilGalat(e, 'Gagal memuat'); setRows([]) })
   }, [filter])
   useEffect(() => { muat() }, [muat])
   return (
@@ -237,20 +237,20 @@ function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: () => vo
   const jalankanPeriksa = async () => {
     setSibuk('periksa')
     try { const { data } = await api.post(`/plugin-pengajuan/${id}/periksa`); setPeriksa(data.periksa); muat() }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal memeriksa') }
+    catch (e) { tampilGalat(e, 'Gagal memeriksa') }
     finally { setSibuk('') }
   }
   const setujui = async () => {
     if (!await konfirmasi({ title: 'Setujui pengajuan?', message: `${d?.pengajuan?.jumlah} baris akan ditulis ke ${d?.pengajuan?.tujuan}.`, confirmText: 'Setujui' })) return
     setSibuk('setujui')
     try { const { data } = await api.post(`/plugin-pengajuan/${id}/setujui`); toast.success(data.hasil?.pesan || 'Disetujui'); onBerubah() }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal menyetujui'); if (e.response?.data?.periksa) setPeriksa(e.response.data.periksa) }
+    catch (e) { tampilGalat(e, 'Gagal menyetujui'); if (e.response?.data?.periksa) setPeriksa(e.response.data.periksa) }
     finally { setSibuk('') }
   }
   const tolak = async () => {
     setSibuk('tolak')
     try { await api.post(`/plugin-pengajuan/${id}/tolak`, { catatan }); toast.success('Pengajuan ditolak'); onBerubah() }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal menolak') }
+    catch (e) { tampilGalat(e, 'Gagal menolak') }
     finally { setSibuk('') }
   }
   const lolos = periksa?.ok === true

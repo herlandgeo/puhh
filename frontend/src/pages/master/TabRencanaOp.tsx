@@ -4,7 +4,7 @@
 import { useState, useEffect, type ChangeEvent } from 'react'
 import { Plus, Edit2, Trash2, Download, Upload, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -105,7 +105,7 @@ export function TabRencanaOp() {
       if (f.id) await api.put(`/master/rencana-operasional/${f.id}`, body)
       else      await api.post('/master/rencana-operasional', body)
       toast.success('Rencana tersimpan'); setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
+    } catch (e) { tampilGalat(e, 'Gagal simpan') }
   }
 
   const hapus = async (r: Rec) => {

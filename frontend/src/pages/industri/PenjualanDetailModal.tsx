@@ -7,8 +7,10 @@ import { useTpk, namaTpk, JENIS_META } from './kerangka'
 
 import type { Rec } from '../../types/data'
 import type { ReactNode } from 'react'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 // Rincian satu dokumen penjualan: kepala dokumen + seluruh set ukurannya.
 export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: () => void }) {
+  usePopupTutup(onClose)
   const { daftar } = useTpk()
   const h = d.header || {}
   const items = d.items || []
@@ -58,7 +60,7 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
   ]
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-4xl w-full max-h-[85vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}>

@@ -7,7 +7,7 @@ import {
   Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers, MapPin, History, Ruler
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
@@ -24,6 +24,7 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 import type { Rec } from '../types/data'
 import type { DaftarDatar, Pengukuran, StapelMeter } from '../types/entities'
 import Spinner from '../components/Spinner'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR: Record<string, Rec> = {
   '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
@@ -52,6 +53,7 @@ function BadgeKelompok({ val }: { val: any }) {
 // UPLOAD MODAL
 // ══════════════════════════════════════════════════════════
 function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [dragging, setDragging] = useState(false)
   const [file,     setFile]     = useState<File | null>(null)
   const [loading,  setLoading]  = useState(false)
@@ -88,7 +90,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-xl rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -304,7 +306,7 @@ function HapusBulkPanel({ onSuccess, onClose }: { onSuccess: (...args: any[]) =>
       setInputVal('')
       onSuccess()
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Gagal menghapus data')
+      tampilGalat(e, 'Gagal menghapus data')
     } finally { setLoading(false) }
   }
 
@@ -863,7 +865,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
       const { data } = await api.post('/pengukuran/buku-ukur/lookup', { ids })
       setLookupResults(data)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal mencari data')
+      tampilGalat(err, 'Gagal mencari data')
     } finally { setLookupLoading(false) }
   }
 
@@ -881,7 +883,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
       setLookupResults(null); setLookupText(''); setBatchForm({ no_buku_ukur: '', tanggal: '' })
       load(1)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menambahkan batch')
+      tampilGalat(err, 'Gagal menambahkan batch')
     } finally { setAddingBatch(false) }
   }
 
@@ -912,7 +914,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
       }
       load(1)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(err, 'Gagal menyimpan')
     } finally { setSaving(false) }
   }
 
@@ -1325,7 +1327,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
       }
       setForm(null); load(1)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(err, 'Gagal menyimpan')
     } finally { setSaving(false) }
   }
 
@@ -1404,7 +1406,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
 
       {/* Upload modal */}
       {showUpload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
           <div className="w-full max-w-md rounded-2xl overflow-hidden"
             style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -1931,6 +1933,7 @@ export default function PengukuranPage() {
 
 /** Setel TPn satu baris pengukuran; pilihannya dari master TPn. */
 function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any; onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [kode, setKode] = useState(row.kode_tpn || '')
   const [simpan, setSimpan] = useState(false)
 
@@ -1944,7 +1947,7 @@ function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any;
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'#0b1220cc' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card w-full max-w-md">

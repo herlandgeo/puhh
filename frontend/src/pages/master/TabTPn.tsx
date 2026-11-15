@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2, Save, Info, Download, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -34,7 +34,7 @@ export function TabTPn() {
       if (d._edit) await api.put(`/master/tpn/${d.kode_tpn}`, d)
       else         await api.post('/master/tpn', d)
       toast.success('TPn tersimpan'); setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
   const hapus = async (r: Rec) => {
     if (!(await confirmDialog({ title:'Hapus TPn', message:`Hapus "${r.nama_tpn}"?`, confirmText:'Ya, Hapus' }))) return
@@ -61,7 +61,7 @@ export function TabTPn() {
       toast.success(`TPn: ${data.baru} baru, ${data.diperbarui} diperbarui`)
       if (data.galat?.length) toast.error(data.galat[0])
       load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal mengunggah') }
+    } catch (e) { tampilGalat(e, 'Gagal mengunggah') }
   }
 
   return (

@@ -3,7 +3,7 @@
  * riwayat mutasi bahan baku.
  */
 import { useState, useEffect } from 'react'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, FileSpreadsheet, Download, RefreshCw, X, ArrowRightLeft, ClipboardCheck } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
@@ -139,7 +139,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
       } else {
         toast.error('Tidak ada batang yang dipindah — lihat rinciannya')
       }
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memindahkan') }
+    } catch (e) { tampilGalat(e, 'Gagal memindahkan') }
     finally { setProses(false) }
   }
 

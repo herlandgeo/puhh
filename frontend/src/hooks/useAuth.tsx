@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import api from '../utils/api'
 import { nasibRefresh } from '../utils/sesi'
 
-// Diekspor supaya halaman pratinjau kerangka (/pratinjau-kerangka) bisa
+// Diekspor supaya halaman pratinjau portal (/pratinjau-portal) bisa
 // memasang pengguna tiruan tanpa menyentuh sesi sungguhan.
 export interface Pengguna {
   id: number
@@ -132,5 +132,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 }
 
-// Selalu di dalam <AuthProvider> (App.jsx) atau penyedia tiruan (/pratinjau-kerangka).
+// Selalu di dalam <AuthProvider> (App.jsx) atau penyedia tiruan (/pratinjau-portal).
 export const useAuth = () => useContext(AuthCtx) as NilaiAuth

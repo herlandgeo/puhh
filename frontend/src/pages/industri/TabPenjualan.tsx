@@ -2,7 +2,7 @@
  * Portal Industri - tab Penjualan: jual produk olahan, tolak oversell.
  */
 import { useState, useEffect } from 'react'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { RefreshCw, Plus, Trash2, Save, ShoppingCart, X, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
@@ -190,7 +190,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
       })
       toast.success(`Penjualan tersimpan · ${isi.length} set ukuran`)
       setF(blank()); setItems([blankItem()]); buangDraf(); loadStok(); loadPoko(); onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan'); loadPoko() }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan'); loadPoko() }
     finally { setSaving(false) }
   }
 
