@@ -698,7 +698,6 @@ async fn alat_berkas(s: &AppState, uid: &str, input: &Value) -> Result<(String, 
         if let Some(e) = periksa_ai(&sql) {
             return Err(format!("lembar {}: {e}", i + 1));
         }
-        let sql = if kata(&sql).any(|k| k == "LIMIT") { sql } else { format!("{sql} LIMIT {}", MAKS_BARIS_BERKAS + 1) };
         let rows = crate::admin_query::baca_saja(s, &sql, MAKS_BARIS_BERKAS as u32 + 1)
             .await
             .map_err(|e| format!("lembar {}: {}", i + 1, e.body.get("error").and_then(Value::as_str).unwrap_or("kueri gagal")))?;

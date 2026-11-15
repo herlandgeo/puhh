@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
 import api from '../utils/api'
+import { nasibRefresh } from '../utils/sesi'
 
 // Diekspor supaya halaman pratinjau kerangka (/pratinjau-kerangka) bisa
 // memasang pengguna tiruan tanpa menyentuh sesi sungguhan.
@@ -57,9 +58,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       // Server/DB tak terjangkau (bukan 401) → pakai sesi terakhir supaya plugin offline tetap bisa
       // dibuka; API yang butuh basis data tetap menolak sendiri.
+      // `sesiTertahan`: refresh tak terjawab (offline) → sesi tersimpan tetap dipakai
       const kode = e?.response?.status
       let simpan: Pengguna | null = null
-      if (kode !== 401 && kode !== 403 && kode !== 422) {
+      if (e?.sesiTertahan || nasibRefresh(kode) === 'tahan') {
         try { simpan = JSON.parse(localStorage.getItem(ME_KEY) || 'null') } catch {}
       }
       setUser(simpan)

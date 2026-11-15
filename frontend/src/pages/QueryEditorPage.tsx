@@ -68,7 +68,7 @@ function TableBrowser({ tables, onSelect }: { tables: Rec[]; onSelect: (t: strin
 }
 
 /* ── Result Table ─────────────────────────────────────────── */
-function ResultTable({ rows, count, elapsed }: { rows: Rec[]; count: number; elapsed: number | null }) {
+function ResultTable({ rows, count, elapsed, dipotong }: { rows: Rec[]; count: number; elapsed: number | null; dipotong: boolean }) {
   if (!rows) return null
 
   if (rows.length === 0) return (
@@ -88,6 +88,7 @@ function ResultTable({ rows, count, elapsed }: { rows: Rec[]; count: number; ela
         <CheckCircle2 size={12} style={{ color: 'var(--c-success)' }}/>
         <span style={{ color: 'var(--c-text2)' }}>
           <strong style={{ color: 'var(--c-text)' }}>{fmt(count)}</strong> baris
+          {dipotong && <span className="ml-2" style={{ color: 'var(--c-warning, #b45309)' }}>• dipotong: hanya {fmt(count)} baris pertama ditampilkan (batas layar)</span>}
           {elapsed != null && <span className="ml-2" style={{ color: 'var(--c-text3)' }}>• {elapsed}ms</span>}
         </span>
       </div>
@@ -131,6 +132,7 @@ export default function QueryEditorPage() {
   const [error,     setError]   = useState<string | null>(null)
   const [loading,   setLoading] = useState(false)
   const [elapsed,   setElapsed] = useState<number | null>(null)
+  const [dipotong,  setDipotong] = useState(false)
   const [tables,    setTables]  = useState<Rec[]>([])
   const [exporting, setExporting] = useState(false)
   const [limit,     setLimit]   = useState(5000)
@@ -149,6 +151,7 @@ export default function QueryEditorPage() {
     try {
       const { data } = await api.post('/admin/query', { sql, limit })
       setResult(data.rows)
+      setDipotong(!!data.dipotong)
       setElapsed(Date.now() - t0)
     } catch (err) {
       setError(err.response?.data?.error || 'Query gagal')
@@ -323,7 +326,7 @@ export default function QueryEditorPage() {
                 <div className="text-sm">Menjalankan query…</div>
               </div>
             ) : result ? (
-              <ResultTable rows={result} count={result.length} elapsed={elapsed}/>
+              <ResultTable rows={result} count={result.length} elapsed={elapsed} dipotong={dipotong}/>
             ) : !error ? (
               <div className="flex flex-col items-center justify-center h-full" style={{ color: 'var(--c-text3)' }}>
                 <Database size={32} className="mb-3" style={{ color: 'var(--c-border)' }}/>

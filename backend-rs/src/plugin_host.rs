@@ -103,10 +103,77 @@ CREATE TABLE IF NOT EXISTS dok (
     plugin_id TEXT NOT NULL, user_id TEXT NOT NULL, koleksi TEXT NOT NULL, id TEXT NOT NULL,
     data TEXT NOT NULL, diubah TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (plugin_id, user_id, koleksi, id));
+CREATE TABLE IF NOT EXISTS dok_ukuran (
+    plugin_id TEXT NOT NULL, user_id TEXT NOT NULL, bytes INTEGER NOT NULL,
+    PRIMARY KEY (plugin_id, user_id));
 ";
 
 fn galat_sqlite(e: rusqlite::Error) -> ApiError {
     ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Penyimpanan lokal: {e}"))
+}
+
+// ── penyimpanan dokumen: batas total byte per plugin + pengguna ──
+// `daftar` memuat semua dokumen sekaligus, jadi total byte yang dibatasi (bukan jumlah).
+// Total dijaga di `dok_ukuran` supaya tiap simpan tak memindai semua dokumen. Baris penghitung
+// belum ada → dihitung sekali dari `dok`. Penulisan dokumen dan penghitung selalu satu transaksi.
+
+/// Total byte dokumen plugin+pengguna sebelum penulisan.
+fn ukuran_terpakai(c: &Connection, plugin: &str, uid: &str) -> Result<i64, ApiError> {
+    c.query_row(
+        "SELECT COALESCE((SELECT bytes FROM dok_ukuran WHERE plugin_id=?1 AND user_id=?2),
+                         (SELECT COALESCE(SUM(length(CAST(data AS BLOB))),0) FROM dok WHERE plugin_id=?1 AND user_id=?2))",
+        params![plugin, uid],
+        |r| r.get(0),
+    )
+    .map_err(galat_sqlite)
+}
+
+/// Ukuran satu dokumen (0 bila belum ada).
+fn ukuran_dok(c: &Connection, plugin: &str, uid: &str, k: &str, id: &str) -> Result<i64, ApiError> {
+    c.query_row(
+        "SELECT COALESCE((SELECT length(CAST(data AS BLOB)) FROM dok WHERE plugin_id=?1 AND user_id=?2 AND koleksi=?3 AND id=?4), 0)",
+        params![plugin, uid, k, id],
+        |r| r.get(0),
+    )
+    .map_err(galat_sqlite)
+}
+
+fn set_ukuran(c: &Connection, plugin: &str, uid: &str, bytes: i64) -> Result<(), ApiError> {
+    c.execute(
+        "INSERT INTO dok_ukuran (plugin_id, user_id, bytes) VALUES (?1,?2,?3)
+         ON CONFLICT(plugin_id, user_id) DO UPDATE SET bytes=?3",
+        params![plugin, uid, bytes],
+    )
+    .map(|_| ())
+    .map_err(galat_sqlite)
+}
+
+fn simpan_dok(c: &mut Connection, plugin: &str, uid: &str, k: &str, id: &str, isi: &str, batas: i64) -> Result<(), ApiError> {
+    let tx = c.transaction().map_err(galat_sqlite)?;
+    // dokumen yang sama (koleksi + id) diganti, jadi ukuran lamanya dikurangkan dulu
+    let baru = ukuran_terpakai(&tx, plugin, uid)? - ukuran_dok(&tx, plugin, uid, k, id)? + isi.len() as i64;
+    if baru > batas {
+        return Err(salah("Penyimpanan plugin penuh (maks. 100 MB per plugin dan pengguna)"));
+    }
+    tx.execute(
+        "INSERT INTO dok (plugin_id, user_id, koleksi, id, data) VALUES (?1,?2,?3,?4,?5)
+         ON CONFLICT(plugin_id, user_id, koleksi, id) DO UPDATE SET data=?5, diubah=datetime('now')",
+        params![plugin, uid, k, id, isi],
+    )
+    .map_err(galat_sqlite)?;
+    set_ukuran(&tx, plugin, uid, baru)?;
+    tx.commit().map_err(galat_sqlite)
+}
+
+fn hapus_dok(c: &mut Connection, plugin: &str, uid: &str, k: &str, id: &str) -> Result<usize, ApiError> {
+    let tx = c.transaction().map_err(galat_sqlite)?;
+    let sisa = ukuran_terpakai(&tx, plugin, uid)? - ukuran_dok(&tx, plugin, uid, k, id)?;
+    let n = tx
+        .execute("DELETE FROM dok WHERE plugin_id=?1 AND user_id=?2 AND koleksi=?3 AND id=?4", params![plugin, uid, k, id])
+        .map_err(galat_sqlite)?;
+    set_ukuran(&tx, plugin, uid, sisa)?;
+    tx.commit().map_err(galat_sqlite)?;
+    Ok(n)
 }
 
 fn meta(c: &Connection, k: &str) -> Option<String> {
@@ -249,7 +316,7 @@ pub const SQL_TABEL: [&str; 3] = [
         tujuan VARCHAR(40) NOT NULL,
         no_pengajuan VARCHAR(40) NOT NULL UNIQUE,
         status VARCHAR(12) NOT NULL DEFAULT 'diajukan'
-            CHECK (status IN ('diajukan','ditinjau','disetujui','ditolak')),
+            CHECK (status IN ('diajukan','ditinjau','diproses','disetujui','ditolak')),
         jumlah INTEGER NOT NULL DEFAULT 0,
         volume NUMERIC(14,2) NOT NULL DEFAULT 0,
         diajukan_oleh INTEGER, diajukan_nama VARCHAR(150),
@@ -365,34 +432,15 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
             if isi.len() > 256 * 1024 {
                 return Err(salah("Satu dokumen maks. 256 KB"));
             }
-            let c = lokal()?;
-            // batas ukuran (bukan jumlah): `daftar` memuat semua dokumen sekaligus, jadi total
-            // byte-lah yang membatasi memori. Dokumen yang sama (id) dihitung sebagai pengganti.
-            let terpakai: i64 = c
-                .query_row(
-                    "SELECT COALESCE(SUM(length(CAST(data AS BLOB))),0) - COALESCE(SUM(CASE WHEN id=?3 THEN length(CAST(data AS BLOB)) END),0)
-                     FROM dok WHERE plugin_id=?1 AND user_id=?2",
-                    params![plugin, uid, id],
-                    |r| r.get(0),
-                )
-                .map_err(galat_sqlite)?;
-            if terpakai + isi.len() as i64 > MAKS_PENYIMPANAN_BYTE {
-                return Err(salah("Penyimpanan plugin penuh (maks. 100 MB per plugin dan pengguna)"));
-            }
-            c.execute(
-                "INSERT INTO dok (plugin_id, user_id, koleksi, id, data) VALUES (?1,?2,?3,?4,?5)
-                 ON CONFLICT(plugin_id, user_id, koleksi, id) DO UPDATE SET data=?5, diubah=datetime('now')",
-                params![plugin, uid, k, id, isi],
-            )
-            .map_err(galat_sqlite)?;
+            let mut c = lokal()?;
+            simpan_dok(&mut c, &plugin, &uid, &k, &id, &isi, MAKS_PENYIMPANAN_BYTE)?;
             json!({ "id": id })
         }
         "penyimpanan.hapus" => {
             let (k, id) = (teks(&arg, "koleksi"), teks(&arg, "id"));
             koleksi_sah(&k)?;
-            let n = lokal()?
-                .execute("DELETE FROM dok WHERE plugin_id=?1 AND user_id=?2 AND koleksi=?3 AND id=?4", params![plugin, uid, k, id])
-                .map_err(galat_sqlite)?;
+            let mut c = lokal()?;
+            let n = hapus_dok(&mut c, &plugin, &uid, &k, &id)?;
             json!({ "dihapus": n })
         }
         "lhc.blok" => {
@@ -1010,5 +1058,48 @@ mod tests {
     fn koleksi_dibatasi() {
         assert!(koleksi_sah("ukur").is_ok());
         assert!(koleksi_sah("../x").is_err() && koleksi_sah("").is_err());
+    }
+}
+
+#[cfg(test)]
+mod uji_penyimpanan {
+    use super::*;
+
+    fn db() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SKEMA_LOKAL).unwrap();
+        c
+    }
+
+    #[test]
+    fn total_ikut_simpan_dan_hapus() {
+        let mut c = db();
+        simpan_dok(&mut c, "p", "1", "k", "a", "12345", 1000).unwrap();
+        assert_eq!(ukuran_terpakai(&c, "p", "1").unwrap(), 5);
+        // dokumen yang sama diganti: ukuran lama dikurangkan
+        simpan_dok(&mut c, "p", "1", "k", "a", "123", 1000).unwrap();
+        assert_eq!(ukuran_terpakai(&c, "p", "1").unwrap(), 3);
+        assert_eq!(hapus_dok(&mut c, "p", "1", "k", "a").unwrap(), 1);
+        assert_eq!(ukuran_terpakai(&c, "p", "1").unwrap(), 0);
+    }
+
+    #[test]
+    fn koleksi_beda_dengan_id_sama_tidak_saling_menimpa() {
+        let mut c = db();
+        simpan_dok(&mut c, "p", "1", "k1", "a", "12345", 1000).unwrap();
+        simpan_dok(&mut c, "p", "1", "k2", "a", "12345", 1000).unwrap();
+        assert_eq!(ukuran_terpakai(&c, "p", "1").unwrap(), 10);
+        // penghitung ikut terhitung bila baris penghitung belum ada (data sebelum perubahan ini)
+        c.execute("DELETE FROM dok_ukuran", []).unwrap();
+        assert_eq!(ukuran_terpakai(&c, "p", "1").unwrap(), 10);
+    }
+
+    #[test]
+    fn tolak_bila_melewati_batas_dan_pengguna_lain_tak_terpengaruh() {
+        let mut c = db();
+        simpan_dok(&mut c, "p", "1", "k", "a", "12345", 10).unwrap();
+        assert!(simpan_dok(&mut c, "p", "1", "k", "b", "123456", 10).is_err());
+        assert_eq!(ukuran_terpakai(&c, "p", "1").unwrap(), 5);
+        assert_eq!(ukuran_terpakai(&c, "p", "2").unwrap(), 0);
     }
 }

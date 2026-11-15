@@ -2,6 +2,7 @@ import axios, { type AxiosError, type AxiosResponse, type InternalAxiosRequestCo
 import toast from 'react-hot-toast'
 import { playSuccessSound, playErrorSound, playPendingSound } from './sound'
 import { IS_MOBILE } from '../mobile/platform'
+import { nasibRefresh } from './sesi'
 
 // Opsi tambahan per permintaan, mis. api.get(url, { silent: true }).
 declare module 'axios' {
@@ -282,11 +283,19 @@ api.interceptors.response.use(
       waitQueue    = []
       refreshing   = false
       return api(orig)
-    } catch {
-      // Probe "am I logged in?" (/auth/me) tak boleh memaksa redirect - dipakai
-      // di halaman publik (landing). Cukup reject → useAuth set user=null.
-      if (!orig.url?.includes('/auth/me')) redirectToLogin()
-      return Promise.reject(err)
+    } catch (rfErr) {
+      if (nasibRefresh(rfErr?.response?.status) === 'login') {
+        // Probe "am I logged in?" (/auth/me) tak boleh memaksa redirect - dipakai
+        // di halaman publik (landing). Cukup reject → useAuth set user=null.
+        if (!orig.url?.includes('/auth/me')) redirectToLogin()
+        return Promise.reject(err)
+      }
+      // Refresh tak terjawab (offline / server tak terjangkau): JANGAN usir ke login.
+      // Tandai `sesiTertahan` supaya useAuth tetap memakai sesi tersimpan (plugin offline).
+      refreshing = false
+      waitQueue.forEach(p => p.reject(err))
+      waitQueue = []
+      return Promise.reject(Object.assign(err, { sesiTertahan: true }))
     }
   }
 )

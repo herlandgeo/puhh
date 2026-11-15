@@ -31,7 +31,7 @@ pub const SQL: &[&str] = &[
         badan_json     JSONB,
         berkas         TEXT,
         status         TEXT NOT NULL DEFAULT 'menunggu'
-                       CHECK (status IN ('menunggu','ditinjau','disetujui','ditolak','dibatalkan','gagal')),
+                       CHECK (status IN ('menunggu','ditinjau','diproses','disetujui','ditolak','dibatalkan','gagal')),
         diajukan_oleh  INTEGER,
         diajukan_nama  TEXT,
         diajukan_pada  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -46,6 +46,22 @@ pub const SQL: &[&str] = &[
         hasil          JSONB,
         riwayat        JSONB NOT NULL DEFAULT '[]'::jsonb
     )",
+    // status 'diproses' (kunci penyetuju, lihat persetujuan::setujui) belum ada di CHECK versi lama:
+    // database yang sudah ada diperbarui di sini (idempoten; tabel plugin bila sudah dibuat)
+    "DO $$ BEGIN
+       IF to_regclass('t_persetujuan') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_constraint
+            WHERE conname = 't_persetujuan_status_check' AND pg_get_constraintdef(oid) LIKE '%diproses%') THEN
+         ALTER TABLE t_persetujuan DROP CONSTRAINT IF EXISTS t_persetujuan_status_check;
+         ALTER TABLE t_persetujuan ADD CONSTRAINT t_persetujuan_status_check CHECK (status IN
+            ('menunggu','ditinjau','diproses','disetujui','ditolak','dibatalkan','gagal'));
+       END IF;
+       IF to_regclass('t_plugin_pengajuan') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_constraint
+            WHERE conname = 't_plugin_pengajuan_status_check' AND pg_get_constraintdef(oid) LIKE '%diproses%') THEN
+         ALTER TABLE t_plugin_pengajuan DROP CONSTRAINT IF EXISTS t_plugin_pengajuan_status_check;
+         ALTER TABLE t_plugin_pengajuan ADD CONSTRAINT t_plugin_pengajuan_status_check CHECK (status IN
+            ('diajukan','ditinjau','diproses','disetujui','ditolak'));
+       END IF;
+     END $$",
     "CREATE INDEX IF NOT EXISTS ix_persetujuan_status ON t_persetujuan (status, modul)",
     "CREATE INDEX IF NOT EXISTS ix_persetujuan_pengaju ON t_persetujuan (diajukan_oleh, diajukan_pada DESC)",
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",

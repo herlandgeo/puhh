@@ -155,8 +155,12 @@ pub(crate) async fn baca_saja(s: &AppState, sql: &str, maks: u32) -> Result<Vec<
 async fn jalankan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("superadmin")?;
     let sql = siapkan(&d, 5000, 10000)?;
-    let rows: Vec<Baris> = baca_saja(&s, &sql, 10000).await?.iter().map(db::baris_ke_json).collect();
-    Ok(Json(json!({ "ok": true, "count": rows.len(), "rows": rows, "sql": sql })).into_response())
+    const MAKS_LAYAR: u32 = 10_000;
+    let mentah = baca_saja(&s, &sql, MAKS_LAYAR).await?;
+    // baris tepat sebanyak batas = kemungkinan besar masih ada sisanya: beri tahu layar
+    let dipotong = mentah.len() >= MAKS_LAYAR as usize;
+    let rows: Vec<Baris> = mentah.iter().map(db::baris_ke_json).collect();
+    Ok(Json(json!({ "ok": true, "count": rows.len(), "rows": rows, "sql": sql, "dipotong": dipotong })).into_response())
 }
 
 /// Nama kolom unik menurut urutan pertama muncul (`rows[0].keys()` dari RealDictCursor).
