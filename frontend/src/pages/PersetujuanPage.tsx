@@ -9,7 +9,8 @@
  * saya; rincian & tindakannya ada di menu Plugin → Review pengajuan (klik baris membuka halaman itu).
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ModalReview } from './plugin/PluginLauncher'
 import { ClipboardCheck, Inbox, History, RefreshCw, CheckCircle2, XCircle, Eye, Ban, Send, Blocks, FileUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -42,8 +43,8 @@ export const BadgeStatus = ({ s }: { s: string }) => {
 
 export default function PersetujuanPage() {
   const [sp, setSp] = useSearchParams()
-  const nav = useNavigate()
-  const tab = (['tugas', 'saya', 'riwayat'].includes(sp.get('tab') || '') ? sp.get('tab') : 'tugas') as Tab
+  const [bukaPlugin, setBukaPlugin] = useState<number | null>(null)
+  const tab =(['tugas', 'saya', 'riwayat'].includes(sp.get('tab') || '') ? sp.get('tab') : 'tugas') as Tab
   const buka = Number(sp.get('id')) || null
   const [status, setStatus] = useState('')
   const [modul, setModul] = useState('')
@@ -129,11 +130,12 @@ export default function PersetujuanPage() {
         judul={TABS.find(t => t[0] === tab)?.[1]}
         kolom={kolom} baris={rows} memuat={memuat}
         kosong={tab === 'tugas' ? 'Tidak ada pengajuan yang menunggu tindakan Anda' : 'Belum ada data'}
-        onKlikGanda={r => r.modul === 'plugin' ? nav('/plugin?tab=review') : atur(tab, r.id)}
+        onKlikGanda={r => r.modul === 'plugin' ? setBukaPlugin(r.id) : atur(tab, r.id)}
         alatTambahan={<span className="text-[11px]" style={{ color: 'var(--c-text3)' }}>Klik ganda baris untuk membuka rincian</span>}
       />
 
       {buka && <ModalPersetujuan id={buka} onClose={() => atur(tab)} onBerubah={() => { atur(tab); muat() }} />}
+      {bukaPlugin !== null && <ModalReview id={bukaPlugin} onClose={() => setBukaPlugin(null)} onBerubah={() => { setBukaPlugin(null); muat() }} />}
     </div>
   )
 }

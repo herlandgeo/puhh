@@ -219,7 +219,7 @@ const JUDUL_KOLOM: Record<string, string> = {
   diameter_rata: 'D rata', volume: 'Volume (m³)', keterangan: 'Ket.', kontraktor: 'Kontraktor', gr: 'Gr', pct_gr: '% Gr', vol_gr: 'Vol Gr',
 }
 
-function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: () => void; onBerubah: () => void }) {
+export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: () => void; onBerubah: () => void }) {
   const [d, setD] = useState<Rec | null>(null)
   const [periksa, setPeriksa] = useState<Rec | null>(null)
   const [catatan, setCatatan] = useState('')
@@ -297,7 +297,7 @@ function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: () => vo
               {periksa.tip && <div style={{ color: 'var(--c-text2)' }}>{periksa.tip}</div>}
             </div>
           )}
-          {terbuka && (
+          {terbuka && d?.boleh_tindak !== false && (
             <div className="space-y-2 border-t border-[var(--c-border)] pt-2">
               <div className="flex gap-2 flex-wrap">
                 <button className="btn btn-secondary" onClick={jalankanPeriksa} disabled={!!sibuk}>

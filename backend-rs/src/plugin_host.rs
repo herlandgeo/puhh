@@ -853,11 +853,17 @@ async fn muat(s: &AppState, id: i32) -> Result<(Map<String, Value>, Vec<Value>),
     Ok((kepala, baris))
 }
 
+/// Rincian pengajuan: peninjau/penyetuju, superadmin, monitor (riwayat), dan pengaju sendiri.
+/// `boleh_tindak` hanya untuk peninjau/penyetuju; yang lain melihat saja (cek pemakaian tidak dikirim).
 async fn review_detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
-    butuh_peran(&s, &u, true, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
-    let cek = cek_pemakaian(&s, &baris).await?;
-    Ok(Json(json!({ "pengajuan": kepala, "baris": baris, "cek": cek, "kolom": crate::unggah_pengukuran::KEYS })).into_response())
+    let (t, st) = crate::persetujuan::peran(&s.pool, &u, "plugin").await?;
+    let pemilik = kepala.get("diajukan_oleh").and_then(Value::as_i64).map(|v| v.to_string()).as_deref() == Some(u.uid().as_str());
+    if !(t || st || pemilik || u.role() == "monitor") {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Anda tidak berhak melihat pengajuan ini"));
+    }
+    let cek = if t || st { cek_pemakaian(&s, &baris).await? } else { Vec::new() };
+    Ok(Json(json!({ "pengajuan": kepala, "baris": baris, "cek": cek, "kolom": crate::unggah_pengukuran::KEYS, "boleh_tindak": t || st })).into_response())
 }
 
 /// Status pemakaian tiap baris pengajuan, LANGSUNG dari basis data (salinan di perangkat pengaju
