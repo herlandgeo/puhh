@@ -433,6 +433,32 @@ pub(crate) fn baris_teks(judul: &[String], nilai: Vec<String>) -> Mentah {
     Mentah { pasangan: buat_dict(judul, sel), ekstra: false }
 }
 
+/// Pratinjau isi berkas unggahan untuk layar persetujuan: judul kolom + baris teks (maks 500 baris).
+/// `None` bila bukan Excel/CSV yang terbaca.
+pub(crate) fn pratinjau_berkas(nama: &str, bytes: &[u8]) -> Option<Value> {
+    let nama = nama.to_lowercase();
+    let bacaan = if nama.ends_with(".xlsx") || nama.ends_with(".xls") {
+        baca_excel(bytes)
+    } else if nama.ends_with(".csv") {
+        baca_csv(bytes)
+    } else {
+        return None;
+    };
+    let Baca::Ok { judul, baris } = bacaan else { return None };
+    let total = baris.len();
+    let isi: Vec<Vec<String>> = baris
+        .iter()
+        .take(500)
+        .map(|m| {
+            judul
+                .iter()
+                .map(|h| m.pasangan.iter().find(|(k, _)| k == h).map(|(_, s)| s.teks()).unwrap_or_default())
+                .collect()
+        })
+        .collect();
+    Some(json!({ "judul": judul, "baris": isi, "total": total }))
+}
+
 /// Judul kolom templat (dipakai bersama `baris_teks`).
 pub(crate) fn judul_templat() -> Vec<String> {
     LABELS.iter().map(|l| l.to_string()).collect()

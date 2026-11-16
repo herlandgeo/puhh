@@ -147,6 +147,39 @@ function BarProses({ status }: { status: string }) {
   )
 }
 
+/** Kolom tabel data ukur (urutannya = urutan sel di baris), kunci = kunci urut. */
+const KOLOM_URUT: [string, string, boolean][] = [
+  ['status', 'Status', false], ['id_batang', 'No. Batang', false], ['tanggal', 'Tanggal', false], ['id_barcode', 'ID Barcode', false],
+  ['pakai', 'Status pohon', false], ['petak', 'Petak', false], ['no_pohon', 'Pohon', false], ['jenis', 'Jenis (LHC)', false],
+  ['p', 'P (m)', true], ['dr', 'D rata', true], ['pct', '% Gr', true], ['vol', 'Volume (m³)', true], ['sortimen', 'Sortimen', false],
+  ['catatan_review', 'Catatan review', false],
+]
+
+/** Nilai pengurutan satu baris menurut kunci kolom (angka dihitung dari ukuran bersih). */
+function nilaiUrut(b: Baris, k: string): unknown {
+  const u = b.data
+  const h = hitung(ub(u))
+  switch (k) {
+    case 'pakai': return u.status === 'masuk' ? '' : (LABEL_PAKAI[u.status_pakai || ''] || u.status_pakai || '')
+    case 'p': return ub(u).p
+    case 'dr': return h.dr
+    case 'pct': return h.pct_gr
+    case 'vol': return h.vol
+    case 'sortimen': return sortimen(h.dr)
+    case 'id_barcode': return barcodeBatang(u.id_barcode, u.potongan)
+    default: return u[k as keyof Ukur]
+  }
+}
+
+/** Pembanding: kosong selalu di akhir; angka dibandingkan sebagai angka, teks secara alami. */
+function banding(a: unknown, b: unknown): number {
+  if (a == null || a === '') return b == null || b === '' ? 0 : 1
+  if (b == null || b === '') return -1
+  const na = Number(a), nb = Number(b)
+  if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb
+  return String(a).localeCompare(String(b), 'id', { numeric: true })
+}
+
 const LABEL: Record<string, string> = { draf: 'Draf', diajukan: 'Diajukan', masuk: 'Masuk Pengukuran', ditinjau: 'Direview', disetujui: 'Disetujui', ditolak: 'Ditolak' }
 const Lencana = ({ s }: { s: string }) => <span className={`lencana l-${s}`}>{LABEL[s] || s}</span>
 
@@ -175,6 +208,9 @@ function App() {
   const [sinkron, setSinkron] = useState(false)
   const [info, setInfo] = useState<{ teks: string; galat?: boolean } | null>(null)
   const [cari, setCari] = useState('')
+  // urut per kolom seperti Tabel Atribut: klik = naik → turun → mati
+  const [urut, setUrut] = useState<{ kunci: string | null; arah: 1 | -1 }>({ kunci: null, arah: 1 })
+  const klikUrut = (k: string) => setUrut(u => u.kunci !== k ? { kunci: k, arah: 1 } : u.arah === 1 ? { kunci: k, arah: -1 } : { kunci: null, arah: 1 })
 
   const kabar = (teks: string, galat = false) => { setInfo({ teks, galat }); setTimeout(() => setInfo(null), 5000) }
 
@@ -215,10 +251,13 @@ function App() {
 
   const tampil = useMemo(() => {
     const q = cari.trim().toLowerCase()
-    return baris
+    const hasil = baris
       .filter(b => !q || [b.data.id_batang, b.data.id_barcode, b.data.petak, b.data.jenis].some(x => (x || '').toLowerCase().includes(q)))
       .sort((a, b) => (b.data.tanggal || '').localeCompare(a.data.tanggal || '') || b.diubah.localeCompare(a.diubah))
-  }, [baris, cari])
+    if (!urut.kunci) return hasil
+    const k = urut.kunci
+    return [...hasil].sort((a, b) => banding(nilaiUrut(a, k), nilaiUrut(b, k)) * urut.arah)
+  }, [baris, cari, urut])
   const draf = baris.filter(b => b.data.status === 'draf')
   const totalVol = tampil.reduce((s, b) => s + hitung(ub(b.data)).vol, 0)
 
@@ -297,8 +336,12 @@ function App() {
               <thead><tr>
                 <th><input type="checkbox" checked={pilih.size > 0 && pilih.size === draf.length}
                   onChange={e => setPilih(e.target.checked ? new Set(draf.map(b => b.id)) : new Set())} /></th>
-                <th>Status</th><th>No. Batang</th><th>Tanggal</th><th>ID Barcode</th><th>Status pohon</th><th>Petak</th><th>Pohon</th><th>Jenis (LHC)</th>
-                <th className="num">P (m)</th><th className="num">D rata</th><th className="num">% Gr</th><th className="num">Volume (m³)</th><th>Sortimen</th><th>Catatan review</th><th />
+                {KOLOM_URUT.map(([k, l, num]) => (
+                  <th key={k} className={`${num ? 'num ' : ''}sortir`} onClick={() => klikUrut(k)}>
+                    {l}{urut.kunci === k ? (urut.arah === 1 ? ' ▲' : ' ▼') : ''}
+                  </th>
+                ))}
+                <th />
               </tr></thead>
               <tbody>
                 {tampil.length === 0 && <tr><td colSpan={16} className="kosong">

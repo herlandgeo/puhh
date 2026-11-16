@@ -29,6 +29,8 @@ body { margin: 0; font: 12px/1.45 system-ui, "Segoe UI", sans-serif; color: #1f2
 .tabel-wadah { overflow: auto; border: 1px solid var(--garis); border-radius: 5px; max-height: calc(100vh - 170px); }
 .tabel { border-collapse: collapse; width: 100%; }
 .tabel th { position: sticky; top: 0; background: #8faadc; color: #000; font-weight: 600; text-align: left; }
+.tabel th.sortir { cursor: pointer; user-select: none; }
+.tabel th.sortir:hover { background: #7a9bd0; }
 .tabel th, .tabel td { border-bottom: 1px solid var(--garis); padding: 4px 6px; white-space: nowrap; }
 .tabel tbody tr:hover { background: #f8fafc; }
 .kosong { text-align: center; color: var(--redup); padding: 24px !important; }

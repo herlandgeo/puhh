@@ -186,6 +186,27 @@ function IsiData({ data }: { data: unknown }) {
   )
 }
 
+/** Pratinjau isi berkas Excel/CSV yang ditahan (backend `pratinjau_berkas`): judul kolom + baris teks. */
+function IsiBerkas({ isi }: { isi: { judul: string[]; baris: string[][]; total: number } }) {
+  return (
+    <div className="space-y-1">
+      <div style={{ color: 'var(--c-text2)' }}>
+        {isi.total} baris{isi.total > isi.baris.length ? ` — ${isi.baris.length} pertama ditampilkan` : ''}
+      </div>
+      <div className="max-h-72 overflow-auto border rounded" style={{ borderColor: 'var(--c-border)' }}>
+        <table className="tbl">
+          <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
+            <tr><th>#</th>{isi.judul.map((h, i) => <th key={i}>{h}</th>)}</tr>
+          </thead>
+          <tbody>{isi.baris.map((r, i) => (
+            <tr key={i}><td>{i + 1}</td>{r.map((v, j) => <td key={j}>{v}</td>)}</tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () => void; onBerubah: () => void }) {
   const [d, setD] = useState<Rec | null>(null)
   const [catatan, setCatatan] = useState('')
@@ -230,6 +251,7 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
           <div>
             <div className="font-semibold mb-1">Isi data yang diajukan</div>
             {p.badan_json != null ? <IsiData data={p.badan_json} />
+              : d!.isi_berkas ? <IsiBerkas isi={d!.isi_berkas} />
               : p.berkas ? <div>Unggahan berkas <b>{p.berkas}</b> — isinya diproses saat disetujui (aturan unggah biasa berlaku).</div>
               : <div style={{ color: 'var(--c-text3)' }}>Tanpa isi (mis. permintaan hapus)</div>}
           </div>

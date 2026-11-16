@@ -430,13 +430,39 @@ async fn muat(s: &AppState, id: i32) -> Result<Baris, ApiError> {
     Ok(Baris { modul: r.0, status: r.1, diajukan_oleh: r.2, metode: r.3, jalur: r.4, content_type: r.5, badan: r.6.unwrap_or_default() })
 }
 
+/// Isi (`filename`, bytes) berkas pertama dari badan multipart yang ditahan.
+fn berkas_badan(badan: &[u8], ct: &str) -> Option<(String, Vec<u8>)> {
+    fn cari(h: &[u8], n: &[u8]) -> Option<usize> {
+        h.windows(n.len()).position(|w| w == n)
+    }
+    let nama = nama_berkas(badan, Some(ct))?;
+    let batas = ct.split("boundary=").nth(1)?.split(';').next()?.trim().trim_matches('"');
+    let p = cari(badan, b"filename=\"")?;
+    let awal = p + cari(&badan[p..], b"\r\n\r\n")? + 4;
+    let akhir = awal + cari(&badan[awal..], format!("\r\n--{batas}").as_bytes())?;
+    Some((nama, badan[awal..akhir].to_vec()))
+}
+
 async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
-    let b = muat(&s, id).await?;
+    let mut b = muat(&s, id).await?;
     let (t, st) = peran(&s.pool, &u, &b.modul).await?;
     let milik = b.diajukan_oleh.is_some() && b.diajukan_oleh == uid_angka(&u);
     if !(t || st || milik) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Bukan peninjau/penyetuju modul ini"));
     }
+    // unggahan Excel/CSV ditahan sebagai multipart: tampilkan isinya, bukan hanya nama berkas
+    let isi_berkas = match b.content_type.clone() {
+        Some(ct) if ct.starts_with("multipart/") => {
+            let badan = std::mem::take(&mut b.badan);
+            tokio::task::spawn_blocking(move || {
+                berkas_badan(&badan, &ct).and_then(|(nama, bytes)| crate::unggah_pengukuran::pratinjau_berkas(&nama, &bytes))
+            })
+            .await
+            .ok()
+            .flatten()
+        }
+        _ => None,
+    };
     let rows = db::semua(
         &s.pool,
         sqlx::query(&format!("SELECT {KOLOM}, t.content_type, t.badan_json, t.hasil, t.riwayat, octet_length(t.badan) AS ukuran FROM t_persetujuan t WHERE t.id=$1"))
@@ -446,6 +472,7 @@ async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> 
     let alur = semua_alur(&s.pool).await?.remove(&b.modul).unwrap_or_default();
     Ok(Json(json!({
         "data": rows.into_iter().next(),
+        "isi_berkas": isi_berkas,
         "boleh_tinjau": t && b.status == "menunggu" && !alur.peninjau.is_empty(),
         "boleh_setuju": st && (b.status == "ditinjau" || b.status == "gagal" || (b.status == "menunggu" && (alur.peninjau.is_empty() || u.role() == "superadmin"))),
         "boleh_tolak": (t || st) && matches!(b.status.as_str(), "menunggu" | "ditinjau" | "gagal"),
@@ -737,6 +764,15 @@ async fn alur_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn berkas_dari_badan_multipart() {
+        let badan = b"--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\nContent-Type: text/csv\r\n\r\nno;nama\r\n1;x\r\n--XX--\r\n";
+        let (nama, isi) = berkas_badan(badan, "multipart/form-data; boundary=XX").unwrap();
+        assert_eq!(nama, "a.csv");
+        assert_eq!(isi, b"no;nama\r\n1;x");
+        assert!(berkas_badan(b"tanpa berkas", "multipart/form-data; boundary=XX").is_none());
+    }
 
     #[test]
     fn persetujuan_modul_jalur() {
