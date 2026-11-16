@@ -261,7 +261,16 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
       {!d ? <div className="flex justify-center py-6"><Spinner /></div> : (
         <div className="space-y-3 text-xs">
           <BarProses status={status || ''} />
+          <div className="text-[11px]" style={{ color: 'var(--c-text2)' }}>
+            Tujuan <b>{d.pengajuan.tujuan}</b> · {fmtNum(Number(d.pengajuan.jumlah) || 0, 0)} baris · {fmtVol(Number(d.pengajuan.volume) || 0)} m³
+          </div>
           <RiwayatPengajuan p={d.pengajuan} />
+          {d.pengajuan.catatan && (
+            <div className="text-xs p-2 rounded" style={{ color: 'var(--c-danger, #dc2626)', background: 'var(--c-surface2)' }}>
+              <b>Catatan:</b> {d.pengajuan.catatan}
+            </div>
+          )}
+          {d.pengajuan.hasil?.pesan && <div className="text-xs" style={{ color: 'var(--c-text2)' }}>{d.pengajuan.hasil.pesan}</div>}
           {(() => {
             const cek: Rec[] = d.cek || []
             const n = (s: string) => cek.filter(c => c.status === s).length

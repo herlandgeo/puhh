@@ -93,7 +93,8 @@ export function useNotifikasi(aktif: boolean) {
     if (document.visibilityState === 'hidden') return
     api.get<JawabanNotif>('/notifikasi', { silent: true }).then(r => {
       setDaftar(susunNotif(r.data))
-      setTugas(r.data.setuju_tugas?.length || 0)
+      // + pengajuan plugin yang menunggu peninjau (daftar `menunggu` sudah disaring backend per peran)
+      setTugas((r.data.setuju_tugas?.length || 0) + (r.data.menunggu?.length || 0))
     }).catch(() => {})
   }, [])
 
