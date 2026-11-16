@@ -189,7 +189,7 @@ async fn daftar_izin(u: AuthUser, State(s): State<AppState>) -> Hasil {
         &s.pool,
         sqlx::query(
             "SELECT feature_key, feature_label, feature_group,
-                    viewer, operator, admin_role, superadmin,
+                    viewer, monitor, operator, admin_role, superadmin,
                     is_locked, lock_note, sort_order
              FROM m_role_permission
              ORDER BY sort_order, id",
@@ -211,7 +211,7 @@ async fn ubah_izin(u: AuthUser, State(s): State<AppState>, Path(fitur): Path<Str
     }
     let mut p = Param::default();
     let mut sets = Vec::new();
-    for kol in ["viewer", "operator", "admin_role", "superadmin"] {
+    for kol in ["viewer", "monitor", "operator", "admin_role", "superadmin"] {
         if d.contains_key(kol) {
             let n = p.ikat(Some(benar(d.get(kol)).to_string()));
             sets.push(format!("{kol}={n}::boolean"));

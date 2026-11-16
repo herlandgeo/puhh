@@ -10,7 +10,7 @@ import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
-import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, IsianAngkut, type Rentang } from './kerangka'
+import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, IsianAngkut, useBisaTulis, type Rentang } from './kerangka'
 import PenjualanDetailModal from './PenjualanDetailModal'
 import PilihPoKo, { alokasiSemua, bermasalah, RingkasanPoKo, type PoKo } from './PilihPoKo'
 
@@ -58,6 +58,7 @@ export default function TabPenjualan() {
 const DRAF_JUAL = 'sipuhh_industri_draf_jual'
 
 function PenjualanForm({ onSaved }: { onSaved: () => void }) {
+  const bisaTulis = useBisaTulis()
   const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const blank = () => ({
@@ -390,7 +391,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
             ⚠ {poMasalah.length} set ukuran: No. Po.KO belum dipilih / kelompok tidak sesuai / sisa stok kelompok tidak cukup — belum bisa disimpan
           </span>
         )}
-        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving || poMasalah.length > 0}>
+        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving || poMasalah.length > 0 || !bisaTulis}>
           {saving ? <RefreshCw size={13} className="animate-spin" /> : <><Save size={13} /> Simpan</>}
         </button>
       </div>
@@ -406,6 +407,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
 }) {
   const konfirmasi = useConfirm()
   const { tpk } = useTpk()
+  const bisaTulis = useBisaTulis()
   const [d, setD] = useState<DaftarHalaman<PenjualanOlahanRow> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -481,7 +483,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
       render: r => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button className="ta-alat" onClick={() => buka(r.id)} title="Rincian set ukuran"><Eye size={12} /></button>
-          <button className="ta-alat" disabled={del === r.id} onClick={() => hapus(r.id)} title="Hapus" style={{ color: 'var(--c-danger)' }}>
+          <button className="ta-alat" disabled={del === r.id || !bisaTulis} onClick={() => hapus(r.id)} title="Hapus" style={{ color: 'var(--c-danger)' }}>
             {del === r.id ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
           </button>
         </span>) },

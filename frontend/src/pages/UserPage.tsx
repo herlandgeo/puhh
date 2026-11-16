@@ -23,9 +23,8 @@ import { ALL_NAV } from '../config/nav'
 import Spinner from '../components/Spinner'
 /* ─── Constants ──────────────────────────────────────────── */
 const ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin', 'industri']
-// Kolom matriks Hak Akses: monitor tidak disimpan sendiri, diturunkan dari viewer + dua fitur ini (izin.rs / auth.rs)
+// Kolom matriks Hak Akses (monitor = kolom sendiri di m_role_permission, migrasi 0067)
 const MATRIX_ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin']
-const FITUR_MONITOR = ['lihat_audit', 'lihat_users']
 
 const ROLE_CFG: Record<string, { bg: string; color: string; border: string; label: string; level: number }> = {
   viewer:     { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:'Viewer',     level:1 },
@@ -344,11 +343,11 @@ function TabHakAkses() {
   const DB_COLS = ['viewer', 'operator', 'admin_role', 'superadmin']
 
   const Cell = ({ row, col }: { row: Rec; col: string }) => {
-    const val     = col === 'monitor' ? !!(row.viewer || FITUR_MONITOR.includes(row.feature_key)) : row[col]
+    const val     = row[col]
     const key     = row.feature_key + col
     const isSaving = saving === key
 
-    if (col === 'monitor' || !isSuper || isStatic) {
+    if (!isSuper || isStatic) {
       return (
         <td className="text-center py-2.5 px-3">
           {val

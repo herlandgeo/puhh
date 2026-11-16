@@ -228,5 +228,36 @@ pub async fn guard_industri(
         return ApiError::new(StatusCode::FORBIDDEN, "Akses ditolak untuk akun industri")
             .into_response();
     }
+    if industri_tulis_diblokir(parts.uri.path(), &parts.method, role.as_deref()) {
+        return ApiError::new(StatusCode::FORBIDDEN, "Akun monitor hanya dapat melihat Portal Industri")
+            .into_response();
+    }
     next.run(Request::from_parts(parts, body)).await
+}
+
+/// Rute POST di Portal Industri yang sebenarnya hanya membaca (lookup & pratinjau unggahan).
+const INDUSTRI_POST_BACA: [&str; 2] = ["/api/industri/bahan-baku/resolve", "/api/industri/produksi/baca-hasil"];
+
+/// Monitor boleh membuka Portal Industri tapi tidak menulis: selain GET/HEAD dan POST baca-saja, ditolak.
+pub fn industri_tulis_diblokir(path: &str, metode: &Method, role: Option<&str>) -> bool {
+    role == Some("monitor")
+        && path.starts_with("/api/industri")
+        && method_tulis(metode)
+        && !INDUSTRI_POST_BACA.contains(&path)
+}
+
+#[cfg(test)]
+mod uji_monitor_industri {
+    use super::*;
+
+    #[test]
+    fn monitor_hanya_baca_di_portal() {
+        let m = |s: &str| Method::from_bytes(s.as_bytes()).unwrap();
+        assert!(!industri_tulis_diblokir("/api/industri/rekap", &Method::GET, Some("monitor")));
+        assert!(!industri_tulis_diblokir("/api/industri/bahan-baku/resolve", &Method::POST, Some("monitor")));
+        assert!(industri_tulis_diblokir("/api/industri/produksi", &Method::POST, Some("monitor")));
+        assert!(industri_tulis_diblokir("/api/industri/produksi/3", &m("DELETE"), Some("monitor")));
+        assert!(!industri_tulis_diblokir("/api/industri/produksi", &Method::POST, Some("operator")));
+        assert!(!industri_tulis_diblokir("/api/penjualan", &Method::POST, Some("monitor")));
+    }
 }

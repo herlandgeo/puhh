@@ -10,12 +10,13 @@ import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl } from '../../utils/fmt'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
-import { useTpk, namaTpk, pTpk, Loading } from './kerangka'
+import { useTpk, namaTpk, pTpk, Loading, useBisaTulis } from './kerangka'
 import DaftarKayuDiterima from './DaftarKayuDiterima'
 import type { Rec } from '../../types/data'
 import type { DaftarHalaman, KayuMasukRow } from '../../types/industri'
 
 export default function TabKayuMasuk() {
+  const bisaTulis = useBisaTulis()
   const { tpk, daftar } = useTpk()
   const [d, setD] = useState<DaftarHalaman<KayuMasukRow> | null>(null)
   const [pindahSk, setPindahSk] = useState<string | null>(null)   // no. SKSHHK yang akan dipindah
@@ -81,7 +82,7 @@ export default function TabKayuMasuk() {
     { kunci: 'dok', label: 'Dokumen', lebar: 120, urut: false, salin: false, nilai: () => '',
       render: r => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
-          <button className="ta-alat" onClick={() => setPindahSk(r.no_skshhk)} title="Pindahkan seluruh batang SKSHHK ini ke TPK lain"><ArrowRightLeft size={12} /></button>
+          <button className="ta-alat" disabled={!bisaTulis} onClick={() => setPindahSk(r.no_skshhk)} title="Pindahkan seluruh batang SKSHHK ini ke TPK lain"><ArrowRightLeft size={12} /></button>
           <button className="ta-alat" onClick={() => setDaftarSk(r.no_skshhk)} title="Daftar Kayu Diterima dan Diperiksa (ITCI.FRM.IND.01.07.00)"><ClipboardCheck size={12} /></button>
           <button className="ta-alat" disabled={dl === r.no_skshhk} onClick={() => download(r.no_skshhk)} title="Unduh DKB Excel">
             {dl === r.no_skshhk ? <RefreshCw size={12} className="animate-spin" /> : <><FileSpreadsheet size={12} /><Download size={11} /></>}

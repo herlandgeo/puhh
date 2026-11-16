@@ -8,7 +8,7 @@ export interface Pengguna {
   id: number
   username: string
   nama: string
-  role: 'viewer' | 'operator' | 'admin' | 'superadmin' | 'industri'
+  role: 'viewer' | 'monitor' | 'operator' | 'admin' | 'superadmin' | 'industri'
   permissions?: string[]
   /** plugin aplikasi yang boleh dipakai (Pengaturan → Plugin Aplikasi) */
   plugins?: string[]

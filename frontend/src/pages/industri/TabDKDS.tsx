@@ -10,7 +10,7 @@ import TombolPratinjau from '../../components/TombolPratinjau'
 import { usePitaHalaman } from '../../components/PitaPerintah'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
-import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT, IsianAngkut } from './kerangka'
+import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT, IsianAngkut, useBisaTulis } from './kerangka'
 
 import type { Rec } from '../../types/data'
 import { usePopupTutup } from '../../hooks/usePopupTutup'
@@ -54,9 +54,10 @@ export default function TabDKDS() {
   }
 
   // Perintah tab ini tampil di pita (gaya Word), bukan di badan lembar
+  const bisaTulis = useBisaTulis()
   usePitaHalaman([{
     label: 'DKDS',
-    utama: { ikon: Plus, teks: 'Buat\nDKDS', aksi: () => setForm(true) },
+    utama: bisaTulis && { ikon: Plus, teks: 'Buat\nDKDS', aksi: () => setForm(true) },
     kecil: [{ ikon: RefreshCw, teks: 'Muat ulang', aksi: load, nonaktif: loading }],
   }, {
     label: 'Cetak',
@@ -173,7 +174,7 @@ export default function TabDKDS() {
                         label={null}
                         judul="Pratinjau & cetak DKDS (tab baru)"
                         target={`/api/industri/dkds/${d.id}/download`}/>
-                      <button className="btn btn-secondary btn-sm" onClick={() => hapus(d)}><Trash2 size={12} /></button>
+                      <button className="btn btn-secondary btn-sm" disabled={!bisaTulis} onClick={() => hapus(d)}><Trash2 size={12} /></button>
                     </div>
                   </td>
                 </tr>
@@ -360,6 +361,7 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
 }
 
 function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSaved: () => void }) {
+  const bisaTulis = useBisaTulis()
   usePopupTutup(onClose)
   const { daftar } = useTpk()
   const [edit, setEdit] = useState(false)
@@ -372,7 +374,7 @@ function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSa
         <div className="flex items-center justify-between mb-3">
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>{h.jenis_dokumen === 'AFKIR' ? 'Kayu Afkir' : 'DKDS'} {h.no_dkds}</span>
           <div className="flex gap-2">
-            <button className="btn btn-secondary btn-sm" onClick={() => setEdit(true)}><Edit2 size={13} /> Edit</button>
+            <button className="btn btn-secondary btn-sm" disabled={!bisaTulis} onClick={() => setEdit(true)}><Edit2 size={13} /> Edit</button>
             <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
           </div>
         </div>

@@ -5,6 +5,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Hammer, Boxes, Scissors, type LucideIcon } from 'lucide-react'
 import { KartuMuat } from '../../components/LayarMuat'
+import { useAuth } from '../../hooks/useAuth'
 import type { Rec } from '../../types/data'
 
 export interface Rentang { dari?: string; ke?: string }
@@ -17,6 +18,9 @@ export const TpkCtx = createContext<{ tpk: string; daftar: Rec[] }>({ tpk: '', d
 export const useTpk = () => useContext(TpkCtx)
 
 export const TPK_SIMPAN = 'sipuhh_industri_tpk'
+
+// Monitor hanya melihat Portal Industri: tombol tulis dinonaktifkan (server tetap menolak POST/PUT/DELETE).
+export const useBisaTulis = () => useAuth().user?.role !== 'monitor'
 
 // TPK bawaan menurut jenis produk: gergajian di TPK Industri, serpih/chipper di TPKO.
 export const tpkBawaan = (jenis: string) => (jenis === 'gergajian' ? 'TPK-IND-KM41' : 'TPKO-KM1')

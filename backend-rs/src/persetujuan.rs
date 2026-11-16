@@ -353,6 +353,8 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
     crate::skema_tambahan::pastikan(&s.pool).await;
     let alur = semua_alur(&s.pool).await?;
     let sa = u.role() == "superadmin";
+    // monitor melihat seluruh riwayat (tanpa tindakan), seperti superadmin
+    let pantau = sa || u.role() == "monitor";
     let id = uid_angka(&u).unwrap_or(-1);
     // modul yang boleh dilihat sebagai peninjau/penyetuju
     let mut tinjau: Vec<String> = Vec::new();
@@ -382,6 +384,7 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
                     AND t.diajukan_oleh IS DISTINCT FROM $1",
         "saya" => "t.diajukan_oleh = $1",
         // riwayat: semua yang boleh saya lihat (modul saya + pengajuan saya)
+        _ if pantau => "TRUE",
         _ => "(t.modul = ANY($2) OR t.modul = ANY($3) OR t.diajukan_oleh = $1)",
     };
     let sql = format!(

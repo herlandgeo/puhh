@@ -10,7 +10,7 @@ use sqlx::PgPool;
 fn kolom_role(role: &str) -> Option<&'static str> {
     match role {
         "viewer" => Some("viewer = TRUE"),
-        "monitor" => Some("(viewer = TRUE OR feature_key IN ('lihat_audit','lihat_users'))"),
+        "monitor" => Some("monitor = TRUE"),
         "operator" => Some("operator = TRUE"),
         "admin" => Some("admin_role = TRUE"),
         "superadmin" => Some("superadmin = TRUE"),

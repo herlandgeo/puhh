@@ -143,6 +143,7 @@ fn angka_f(s: &Sel) -> Option<f64> {
 }
 
 async fn unggah_tarif(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
         return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
@@ -290,6 +291,7 @@ fn alias_tpn(k: &str) -> Option<&'static str> {
 }
 
 async fn unggah_tpn(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
         return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
@@ -464,6 +466,7 @@ async fn templat_renop(_u: AuthUser) -> Hasil {
 }
 
 async fn unggah_renop(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
         return galat(StatusCode::BAD_REQUEST, "File belum dipilih");
