@@ -36,7 +36,7 @@ const MODULES = [
   { to: '/customer',   icon: Building2,    cat: 'admin',     title: 'Pembeli & PO',         desc: 'Data pembeli, PO, kontrak & perpanjangan.' },
   { to: '/scan',       icon: QrCode,       cat: 'admin',     title: 'QR & Scan',             desc: 'Buat QR batang, scan lapangan, notifikasi WhatsApp.' },
   { to: '/audit-log',  icon: History,      cat: 'admin',     title: 'Audit Log',             desc: 'Jejak aktivitas sistem, filter & ekspor.' },
-  { to: '/users',      icon: UserCog,      cat: 'admin',     title: 'Manajemen User',        desc: 'Akun, peran (superadmin/admin/operator/viewer), hak akses.' },
+  { to: '/users',      icon: UserCog,      cat: 'admin',     title: 'Manajemen User',        desc: 'Akun pengguna dan hak akses.' },
 ]
 
 /* ── Ubin modul: datar, bersudut kecil, ikon di kotak berwarna kategori ── */
