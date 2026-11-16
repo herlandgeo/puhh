@@ -22,10 +22,14 @@ import type { AkunUser, UserOnline } from '../types/entities'
 import { ALL_NAV } from '../config/nav'
 import Spinner from '../components/Spinner'
 /* ─── Constants ──────────────────────────────────────────── */
-const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
+const ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin', 'industri']
+// Kolom matriks Hak Akses: monitor tidak disimpan sendiri, diturunkan dari viewer + dua fitur ini (izin.rs / auth.rs)
+const MATRIX_ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin']
+const FITUR_MONITOR = ['lihat_audit', 'lihat_users']
 
 const ROLE_CFG: Record<string, { bg: string; color: string; border: string; label: string; level: number }> = {
   viewer:     { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:'Viewer',     level:1 },
+  monitor:    { bg:'#ecfeff', color:'#155e75', border:'#67e8f9', label:'Viewer/Monitor', level:1 },
   operator:   { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'Operator',   level:2 },
   admin:      { bg:'#fefce8', color:'#854d0e', border:'#fde047', label:'Admin',      level:3 },
   superadmin: { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5', label:'Superadmin', level:4 },
@@ -340,11 +344,11 @@ function TabHakAkses() {
   const DB_COLS = ['viewer', 'operator', 'admin_role', 'superadmin']
 
   const Cell = ({ row, col }: { row: Rec; col: string }) => {
-    const val     = row[col]
+    const val     = col === 'monitor' ? !!(row.viewer || FITUR_MONITOR.includes(row.feature_key)) : row[col]
     const key     = row.feature_key + col
     const isSaving = saving === key
 
-    if (!isSuper || isStatic) {
+    if (col === 'monitor' || !isSuper || isStatic) {
       return (
         <td className="text-center py-2.5 px-3">
           {val
@@ -431,7 +435,7 @@ function TabHakAkses() {
             <thead>
               <tr>
                 <th className="text-left py-3 px-4 w-64">Fitur / Aksi</th>
-                {ROLES.map(r => (
+                {MATRIX_ROLES.map(r => (
                   <th key={r} className="text-center py-3 px-3 min-w-[90px]">
                     <RoleBadge role={r}/>
                   </th>
@@ -440,13 +444,13 @@ function TabHakAkses() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} className="text-center py-10">
+                <tr><td colSpan={MATRIX_ROLES.length + 1} className="text-center py-10">
                   <Spinner size={24} className="ld-tengah" />
                 </td></tr>
               ) : Object.entries(groups).map(([group, groupRows]) => (
                 <>
                   <tr key={group} style={{ background: 'var(--c-surface2)' }}>
-                    <td colSpan={5} className="py-2 px-4 font-display font-bold text-xs uppercase tracking-widest"
+                    <td colSpan={MATRIX_ROLES.length + 1} className="py-2 px-4 font-display font-bold text-xs uppercase tracking-widest"
                       style={{ color: 'var(--c-text2)' }}>
                       {group}
                     </td>
@@ -457,6 +461,7 @@ function TabHakAkses() {
                         {row.feature_label}
                       </td>
                       <Cell row={row} col="viewer"/>
+                      <Cell row={row} col="monitor"/>
                       <Cell row={row} col="operator"/>
                       <Cell row={row} col="admin_role"/>
                       <Cell row={row} col="superadmin"/>
