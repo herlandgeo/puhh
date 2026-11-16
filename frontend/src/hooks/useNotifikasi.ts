@@ -86,10 +86,15 @@ export function susunNotif(d: JawabanNotif): Notif[] {
 export function useNotifikasi(aktif: boolean) {
   const [daftar, setDaftar] = useState<Notif[]>([])
   const [dibaca, setDibaca] = useState<Set<string>>(bacaDibaca)
+  // jumlah pengajuan yang menunggu tindakan Anda (lencana di menu Persetujuan); tak ikut "dibaca"
+  const [tugas, setTugas] = useState(0)
 
   const muat = useCallback(() => {
     if (document.visibilityState === 'hidden') return
-    api.get<JawabanNotif>('/notifikasi', { silent: true }).then(r => setDaftar(susunNotif(r.data))).catch(() => {})
+    api.get<JawabanNotif>('/notifikasi', { silent: true }).then(r => {
+      setDaftar(susunNotif(r.data))
+      setTugas(r.data.setuju_tugas?.length || 0)
+    }).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -119,5 +124,5 @@ export function useNotifikasi(aktif: boolean) {
     if (sebelum.current && [...ids].some(i => !sebelum.current!.has(i))) playNotifSound()
     sebelum.current = ids
   }, [daftar, dibaca])
-  return { daftar, dibaca, belum, tandaiDibaca, muat }
+  return { daftar, dibaca, belum, tandaiDibaca, muat, tugas }
 }

@@ -348,7 +348,7 @@ function LiveClock() {
  * sama tingginya untuk semua halaman, dan ruang kiri bebas dipakai panel
  * penyaring. Sumbernya tetap config/nav.js beserta aturan hak aksesnya.
  */
-function PitaNavigasi() {
+function PitaNavigasi({ tugas }: { tugas: number }) {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
   const grupHalaman = useGrupHalaman().filter((g): g is Grup => !!g)
@@ -427,6 +427,14 @@ function PitaNavigasi() {
                     <it.icon size={19} style={{ color: 'var(--c-accent)', opacity: bolehMasuk(it, { user, can }) ? 1 : 0.45 }} />
                     {!bolehMasuk(it, { user, can }) && (
                       <Lock size={10} style={{ position: 'absolute', right: -6, bottom: -3, color: 'var(--c-text2)' }} />
+                    )}
+                    {it.to === '/persetujuan' && tugas > 0 && (
+                      <span title={`${tugas} pengajuan menunggu tindakan Anda`}
+                        style={{ position: 'absolute', top: -7, right: -9, minWidth: 16, height: 16, padding: '0 4px',
+                                 borderRadius: 8, background: '#dc2626', color: '#fff', fontSize: 9.5,
+                                 fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>
+                        {tugas > 9 ? '9+' : tugas}
+                      </span>
                     )}
                   </span>
                   <span style={{ padding: '0 2px', width: '100%', overflow: 'hidden',
@@ -890,7 +898,7 @@ function IsiLayout() {
       </header>
 
       {/* ── Pita navigasi (desktop) ── */}
-      {vw >= 768 && <PitaNavigasi />}
+      {vw >= 768 && <PitaNavigasi tugas={notif.tugas} />}
 
       {/* ── Panel penyaring dok kiri ── */}
       <PanelPenyaring atas={bannerH + tinggiKepala} buka={panelBuka && vw >= 768}

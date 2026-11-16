@@ -868,12 +868,13 @@ async fn cek_pemakaian(s: &AppState, baris: &[Value]) -> Result<Vec<Value>, ApiE
     let bc: Vec<String> = baris.iter().map(|b| t(b, "id_barcode")).collect();
     let pohon: Vec<String> = bc.iter().map(|x| crate::unggah::buang_akhiran_angka(x)).collect();
     let idk: Vec<String> = baris.iter().map(|b| t(b, "id_batang")).collect();
-    type Pakai = (String, String, String);
+    // (asal, id_barcode, id_kayu, blok, petak): blok & petak hanya terisi untuk Pengukuran
+    type Pakai = (String, String, String, String, String);
     let rows: Vec<Pakai> = sqlx::query_as(
-        "SELECT 'ukur', TRIM(id_barcode), id_kayu FROM t_lhc_pengukuran
+        "SELECT 'ukur', TRIM(id_barcode), id_kayu, TRIM(COALESCE(kode_blok,'')), TRIM(COALESCE(petak,'')) FROM t_lhc_pengukuran
            WHERE regexp_replace(TRIM(id_barcode), '\\.\\d+$', '') = ANY($1) OR id_kayu = ANY($2)
          UNION ALL
-         SELECT 'lhp', TRIM(id_barcode), id_kayu FROM t_lhp_batang
+         SELECT 'lhp', TRIM(id_barcode), id_kayu, '', '' FROM t_lhp_batang
            WHERE status_baris <> 'VOID' AND regexp_replace(TRIM(id_barcode), '\\.\\d+$', '') = ANY($1)",
     )
     .bind(&pohon)
@@ -892,10 +893,13 @@ async fn cek_pemakaian(s: &AppState, baris: &[Value]) -> Result<Vec<Value>, ApiE
                     .collect()
             };
             let (ukur, lhp) = (pada("ukur"), pada("lhp"));
-            let sama = !bc[i].is_empty() && rows.iter().any(|r| r.1.eq_ignore_ascii_case(&bc[i]));
-            let id_dipakai = !idk[i].is_empty() && rows.iter().any(|r| r.0 == "ukur" && r.2.eq_ignore_ascii_case(&idk[i]));
+            let baris_sama = rows.iter().find(|r| !bc[i].is_empty() && r.1.eq_ignore_ascii_case(&bc[i]));
+            let baris_id = rows.iter().find(|r| r.0 == "ukur" && !idk[i].is_empty() && r.2.eq_ignore_ascii_case(&idk[i]));
+            let (sama, id_dipakai) = (baris_sama.is_some(), baris_id.is_some());
+            // lokasi data yang sudah ada, untuk pesan bentrok (barcode dulu, lalu No. Batang)
+            let lokasi = baris_sama.or(baris_id).map(|r| if r.0 == "ukur" { format!("Pengukuran blok {} petak {}", r.3, r.4) } else { "LHP".to_string() });
             let status = if sama || id_dipakai { "bentrok" } else if !lhp.is_empty() { "lhp" } else if !ukur.is_empty() { "pengukuran" } else { "belum" };
-            json!({ "status": status, "barcode_sama": sama, "id_batang_dipakai": id_dipakai, "pengukuran": ukur, "lhp": lhp })
+            json!({ "status": status, "barcode_sama": sama, "id_batang_dipakai": id_dipakai, "lokasi": lokasi, "pengukuran": ukur, "lhp": lhp })
         })
         .collect())
 }
@@ -911,7 +915,8 @@ async fn periksa_lengkap(s: &AppState, u: &AuthUser, baris: &[Value]) -> Result<
         .zip(&cek)
         .filter(|(_, c)| c["status"] == "bentrok")
         .map(|(b, c)| {
-            let alasan = if c["barcode_sama"] == true { "barcode batang sudah ada di Pengukuran/LHP" } else { "No. Batang sudah ada di Pengukuran" };
+            let lok = c["lokasi"].as_str().unwrap_or("Pengukuran/LHP");
+            let alasan = if c["barcode_sama"] == true { format!("barcode batang sudah ada di {lok}") } else { format!("No. Batang sudah ada di {lok}") };
             json!({ "id_batang": b.get("id_batang"), "error": [format!("{} ({})", alasan, b.get("id_barcode").and_then(Value::as_str).unwrap_or(""))] })
         })
         .collect();

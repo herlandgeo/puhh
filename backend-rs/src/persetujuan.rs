@@ -396,13 +396,46 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
            AND ($7 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $7 || '%')
          ORDER BY t.diajukan_pada DESC LIMIT 500"
     );
-    let rows = db::semua(
+    let mut rows = db::semua(
         &s.pool,
         sqlx::query(&sql).bind(id).bind(&tinjau).bind(&setuju).bind(&tanpa_peninjau).bind(&status).bind(&modul).bind(&cari),
     )
     .await?;
+    // pengajuan plugin (Data Ukur) yang sudah diputus tetap tampil di riwayat & pengajuan saya
+    if lingkup == "riwayat" || lingkup == "saya" {
+        crate::plugin_host::pastikan_tabel(&s.pool).await?;
+        let (t, st) = crate::persetujuan::peran(&s.pool, &u, "plugin").await.unwrap_or((false, false));
+        let lihat_semua = lingkup == "riwayat" && (pantau || t || st);
+        rows.extend(db::semua(
+            &s.pool,
+            sqlx::query(SQL_PLUGIN).bind(lihat_semua).bind(id).bind(&status).bind(&modul).bind(&cari),
+        )
+        .await?);
+        rows.sort_by(|x, y| y["diajukan_pada"].as_str().cmp(&x["diajukan_pada"].as_str()));
+        rows.truncate(500);
+    }
     Ok(Json(json!({ "data": rows, "modul": modul_json() })).into_response())
 }
+
+/// Pengajuan plugin, dipetakan ke kolom `KOLOM` (modul = 'plugin'; status 'diajukan' → 'menunggu').
+/// Tanpa `$1` (lihat semua) hanya milik pengaju sendiri. Filter status/modul/cari sama dengan daftar utama.
+const SQL_PLUGIN: &str = "
+SELECT * FROM (
+  SELECT p.id, 'plugin' AS modul,
+         p.no_pengajuan || ' · ' || COALESCE(a.nama, p.plugin_id) || ' → ' || p.tujuan || ' · ' || p.jumlah::text || ' baris' AS ringkasan,
+         'plugin' AS metode, 'plugin' AS jalur, NULL::text AS berkas,
+         CASE p.status WHEN 'diajukan' THEN 'menunggu' ELSE p.status END AS status,
+         p.diajukan_oleh, p.diajukan_nama, p.diajukan_pada,
+         NULL::text AS ditinjau_nama, p.ditinjau_pada, NULL::text AS diputus_nama, p.diputus_pada,
+         p.catatan, NULL::int AS hasil_status, NULL::bigint AS ukuran
+    FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id
+   WHERE ($1::bool OR p.diajukan_oleh = $2::int)
+) t
+WHERE ($3 = '' OR t.status = $3 OR ($3 = 'terbuka' AND t.status IN ('menunggu','ditinjau','diproses','gagal'))
+       OR ($3 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
+  AND ($4 = '' OR $4 = 'plugin')
+  AND ($5 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $5 || '%')
+ORDER BY t.diajukan_pada DESC LIMIT 500";
 
 fn modul_json() -> Value {
     json!(MODUL.iter().map(|(k, n, c)| json!({ "kunci": k, "nama": n, "cakupan": c })).collect::<Vec<_>>())
