@@ -9,7 +9,7 @@
 import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as XLSX from 'xlsx-js-style'
-import { puhh, GalatPuhh, unduhTeks, type Dok, type Pohon, type Pengajuan, type StatusHost } from './puhh'
+import { puhh, GalatPuhh, unduhTeks, type Dok, type DetailPengajuan, type Pohon, type Pengajuan, type StatusHost } from './puhh'
 import { hitung, kelasDiameter, sortimen, angka, ukuranBersih } from './hitung'
 
 type Status = 'draf' | 'diajukan' | 'masuk'
@@ -195,6 +195,27 @@ function Pilih({ nilai, ubah, opsi, kosong = '— pilih —' }: { nilai?: string
   )
 }
 
+/** Isian terakhir per kolom (nilai tak kosong terbaru) untuk form ukur baru. */
+const KOLOM_ISIAN = ['tanggal', 'kode_tpn', 'kontraktor', 'jenis_lapangan', 'kode_blok', 'petak', 'jenis'] as const
+type Isian = Partial<Record<(typeof KOLOM_ISIAN)[number], string>>
+function isianTerakhir(baris: Baris[]): Isian {
+  const urut = [...baris].sort((a, b) => b.diubah.localeCompare(a.diubah))
+  const hasil: Isian = {}
+  for (const k of KOLOM_ISIAN) {
+    const v = urut.find(b => b.data[k])?.data[k]
+    if (v) hasil[k] = v
+  }
+  return hasil
+}
+
+/** Kolom form yang masih kosong diisi dari isian terakhir; yang sudah terisi tidak disentuh. */
+const LABEL_ISIAN: Partial<Record<(typeof KOLOM_ISIAN)[number], string>> = { tanggal: 'Tanggal', kode_tpn: 'TPn', kontraktor: 'Kontraktor', jenis_lapangan: 'Jenis lapangan' }
+function isiKosong(u: Ukur, isian: Isian): Partial<Ukur> {
+  const hasil: Partial<Ukur> = {}
+  for (const k of ['tanggal', 'kode_tpn', 'kontraktor', 'jenis_lapangan'] as const) if (!u[k] && isian[k]) hasil[k] = isian[k]
+  return hasil
+}
+
 // ── aplikasi ─────────────────────────────────────────────────
 
 function App() {
@@ -205,6 +226,7 @@ function App() {
   const [tab, setTab] = useState<'ukur' | 'pengajuan'>('ukur')
   const [pilih, setPilih] = useState<Set<string>>(new Set())
   const [form, setForm] = useState<{ id?: string; data: Ukur } | null>(null)
+  const [detail, setDetail] = useState<Pengajuan | null>(null)
   const [sinkron, setSinkron] = useState(false)
   const [info, setInfo] = useState<{ teks: string; galat?: boolean } | null>(null)
   const [cari, setCari] = useState('')
@@ -258,6 +280,7 @@ function App() {
     const k = urut.kunci
     return [...hasil].sort((a, b) => banding(nilaiUrut(a, k), nilaiUrut(b, k)) * urut.arah)
   }, [baris, cari, urut])
+  const isian = useMemo(() => isianTerakhir(baris), [baris])
   const draf = baris.filter(b => b.data.status === 'draf')
   const totalVol = tampil.reduce((s, b) => s + hitung(ub(b.data)).vol, 0)
 
@@ -315,7 +338,7 @@ function App() {
           <button className="btn" onClick={() => setSinkron(true)} disabled={!st?.online}>⟳ Sinkron LHC</button>
           <button className="btn" onClick={ekspor} disabled={!tampil.length}>⤓ Ekspor CSV</button>
           <button className="btn" onClick={ajukan} disabled={!st?.online || !draf.length}>➤ {pilih.size ? `Ajukan ${pilih.size} terpilih` : 'Ajukan semua draf'}</button>
-          <button className="btn utama" onClick={() => setForm({ data: { id_batang: '', tanggal: tglHariIni(), status: 'draf' } })}>＋ Tambah ukur</button>
+          <button className="btn utama" onClick={() => setForm({ data: { id_batang: '', tanggal: isian.tanggal || tglHariIni(), kode_tpn: isian.kode_tpn, kontraktor: isian.kontraktor, jenis_lapangan: isian.jenis_lapangan, status: 'draf' } })}>＋ Tambah ukur</button>
         </div>
       </div>
       {info && <div className={`kabar ${info.galat ? 'galat' : ''}`}>{info.teks}</div>}
@@ -387,6 +410,7 @@ function App() {
                 <span>{p.jumlah} batang · {fmt(Number(p.volume))} m³</span>
                 <span className="redup">{new Date(p.diajukan_pada).toLocaleString('id-ID')}</span>
                 <span className="isi" />
+                <button className="btn tipis" onClick={() => setDetail(p)}>Detail</button>
                 {['diajukan', 'ditinjau'].includes(p.status) && <button className="btn tipis" onClick={() => tarik(p)}>Tarik</button>}
               </div>
               <BarProses status={p.status} />
@@ -397,18 +421,71 @@ function App() {
         </div>
       )}
 
-      {form && <ModalUkur awal={form} semua={baris} master={master} tutup={() => setForm(null)}
+      {form && <ModalUkur awal={form} semua={baris} master={master} isian={isian} tutup={() => setForm(null)}
         tersimpan={t => { setForm(null); if (t) kabar(t); muat() }} />}
+      {detail && <ModalDetailPengajuan p={detail} tutup={() => setDetail(null)} />}
       {sinkron && <ModalSinkron awal={st?.blok || []} tutup={() => setSinkron(false)}
         selesai={t => { setSinkron(false); kabar(t); muat(); muatMaster() }} />}
     </div>
   )
 }
 
+// ── detail pengajuan (tab Pengajuan saya) ────────────────────
+
+const KOLOM_DETAIL: [string, string, boolean][] = [
+  ['id_batang', 'No. Batang', false], ['tanggal_pengukuran', 'Tanggal', false], ['id_barcode', 'ID Barcode', false],
+  ['blok_rkt', 'Blok', false], ['petak', 'Petak', false], ['no_pohon', 'Pohon', false], ['jenis', 'Jenis', false],
+  ['panjang', 'P (m)', true], ['diameter_pangkal', 'D pangkal', true], ['diameter_ujung', 'D ujung', true],
+  ['diameter_rata', 'D rata', true], ['volume', 'Volume (m³)', true], ['keterangan', 'Keterangan', false], ['kontraktor', 'Kontraktor', false],
+]
+const waktu = (t: string | null | undefined) => (t ? new Date(t).toLocaleString('id-ID') : '-')
+
+/** Isi pengajuan: kepala + baris sebagaimana diajukan (tetap ada walau sudah disetujui/ditolak). */
+function ModalDetailPengajuan({ p, tutup }: { p: Pengajuan; tutup: () => void }) {
+  const [data, setData] = useState<DetailPengajuan | null>(null)
+  const [galat, setGalat] = useState('')
+  useEffect(() => { puhh.pengajuan.ambil(p.id).then(setData).catch(e => setGalat(pesan(e))) }, [p.id])
+  const total = (data?.baris || []).reduce((s, b) => s + (Number(b.volume) || 0), 0)
+  return (
+    <Modal judul={`Detail ${p.no_pengajuan}`} tutup={tutup} lebar={1040}>
+      {galat && <div className="kabar galat">{galat}</div>}
+      {!data && !galat && <div className="redup">Memuat…</div>}
+      {data && (
+        <>
+          <div className="kartu-kepala">
+            <Lencana s={data.pengajuan.status} />
+            <span>{data.baris.length} batang · {fmt(Number(data.pengajuan.volume))} m³ · tujuan {data.pengajuan.tujuan}</span>
+          </div>
+          <BarProses status={data.pengajuan.status} />
+          <div className="redup">Diajukan {waktu(data.pengajuan.diajukan_pada)}
+            {data.pengajuan.ditinjau_pada && ` · Direview ${waktu(data.pengajuan.ditinjau_pada)}`}
+            {data.pengajuan.diputus_pada && ` · Diputus ${waktu(data.pengajuan.diputus_pada)}`}</div>
+          {data.pengajuan.catatan && <div className="merah">Catatan superadmin: {data.pengajuan.catatan}</div>}
+          {data.pengajuan.hasil_pesan && <div className="redup">{data.pengajuan.hasil_pesan}</div>}
+          <div className="pilihan tinggi">
+            <table className="tabel">
+              <thead><tr>{KOLOM_DETAIL.map(([k, l, num]) => <th key={k} className={num ? 'num' : ''}>{l}</th>)}</tr></thead>
+              <tbody>{data.baris.map((b, i) => (
+                <tr key={i}>{KOLOM_DETAIL.map(([k, , num]) => {
+                  const v = b[k]
+                  const kosong = v === '' || v == null
+                  return <td key={k} className={num ? 'num' : ''}>{num && !kosong ? fmt(Number(v), k === 'volume' ? 4 : 2) : String(v ?? '')}</td>
+                })}</tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <div className="redup">Total volume <b>{fmt(total, 4)}</b> m³</div>
+        </>
+      )}
+      <div className="kaki"><button className="btn" onClick={tutup}>Tutup</button></div>
+    </Modal>
+  )
+}
+
 // ── tambah / ubah ukur: satu pop-up, dua cara ───────────────
 
-function ModalUkur({ awal, semua, master, tutup, tersimpan }: {
-  awal: { id?: string; data: Ukur }; semua: Baris[]; master: Master; tutup: () => void; tersimpan: (t?: string) => void
+function ModalUkur({ awal, semua, master, isian, tutup, tersimpan }: {
+  awal: { id?: string; data: Ukur }; semua: Baris[]; master: Master; isian: Isian; tutup: () => void; tersimpan: (t?: string) => void
 }) {
   const [cara, setCara] = useState<'manual' | 'excel'>('manual')
   return (
@@ -420,16 +497,17 @@ function ModalUkur({ awal, semua, master, tutup, tersimpan }: {
         </div>
       )}
       {cara === 'manual'
-        ? <FormUkur awal={awal} semua={semua} master={master} tutup={tutup} tersimpan={() => tersimpan()} />
+        ? <FormUkur awal={awal} semua={semua} master={master} isian={isian} tutup={tutup} tersimpan={() => tersimpan()} />
         : <UnggahExcel semua={semua} master={master} tutup={tutup} tersimpan={tersimpan} />}
     </Modal>
   )
 }
 
-function FormUkur({ awal, semua, master, tutup, tersimpan }: {
-  awal: { id?: string; data: Ukur }; semua: Baris[]; master: Master; tutup: () => void; tersimpan: () => void
+function FormUkur({ awal, semua, master, isian, tutup, tersimpan }: {
+  awal: { id?: string; data: Ukur }; semua: Baris[]; master: Master; isian: Isian; tutup: () => void; tersimpan: () => void
 }) {
-  const [f, setF] = useState<Ukur>({ ...awal.data })
+  const tambahan = isiKosong(awal.data, isian)
+  const [f, setF] = useState<Ukur>({ ...awal.data, ...tambahan })
   const [galat, setGalat] = useState('')
   const [cariPohon, setCariPohon] = useState(!awal.data.id_barcode)
   const set = (k: keyof Ukur, v: string) => setF(x => ({ ...x, [k]: v }))
@@ -467,7 +545,8 @@ function FormUkur({ awal, semua, master, tutup, tersimpan }: {
           <Pilih nilai={f.kontraktor} ubah={v => set('kontraktor', v)} opsi={master.kontraktor.map(k => [k, k])} /></label>
         <label className="isian lebar2"><span>Catatan</span><input className="input" value={f.catatan ?? ''} onChange={e => set('catatan', e.target.value)} /></label>
       </div>
-      {(master.tpn.length === 0 || master.kontraktor.length === 0) && <div className="redup">Daftar TPn/jenis/kontraktor diambil dari master saat Sinkron LHC.</div>}
+      {Object.keys(tambahan).length > 0 && <div className="peringatan">Kolom yang masih kosong diisi dari isian sebelumnya: {Object.keys(tambahan).map(k => LABEL_ISIAN[k as keyof typeof LABEL_ISIAN]).join(', ')}. Ubah bila perlu.</div>}
+      {(master.tpn.length === 0 || master.kontraktor.length === 0) &&<div className="redup">Daftar TPn/jenis/kontraktor diambil dari master saat Sinkron LHC.</div>}
 
       <fieldset>
         <legend>Pohon LHC</legend>
@@ -488,7 +567,7 @@ function FormUkur({ awal, semua, master, tutup, tersimpan }: {
             </div>
           </div>
         ) : (
-          <CariPohon master={master} semua={semua} idSendiri={awal.id} pilih={p => {
+          <CariPohon master={master} semua={semua} idSendiri={awal.id} isian={isian} pilih={p => {
             setF(x => ({ ...x, ...dariPohon(p) }))
             setCariPohon(false)
           }} batal={f.id_barcode ? () => setCariPohon(false) : undefined} />
@@ -515,10 +594,14 @@ function FormUkur({ awal, semua, master, tutup, tersimpan }: {
 }
 
 /** Cari pohon di salinan LHC menurut blok, petak, jenis, kelas diameter (+ barcode/no. pohon). */
-function CariPohon({ master, semua, idSendiri, pilih, batal }: {
-  master: Master; semua: Baris[]; idSendiri?: string; pilih: (p: Pohon) => void; batal?: () => void
+function CariPohon({ master, semua, idSendiri, isian, pilih, batal }: {
+  master: Master; semua: Baris[]; idSendiri?: string; isian?: Isian; pilih: (p: Pohon) => void; batal?: () => void
 }) {
-  const [q, setQ] = useState({ blok: master.blok.length === 1 ? master.blok[0] : '', petak: '', jenis: '', kelas: '', pakai: 'belum', cari: '' })
+  // blok/petak/jenis dari pohon terakhir diisikan sebagai filter awal
+  const [q, setQ] = useState({
+    blok: isian?.kode_blok || (master.blok.length === 1 ? master.blok[0] : ''), petak: isian?.petak || '', jenis: isian?.jenis || '',
+    kelas: '', pakai: 'belum', cari: '',
+  })
   // pohon yang sudah dipakai draf lain di perangkat ini
   const draf = useMemo(() => {
     const m = new Map<string, string[]>()

@@ -24,7 +24,7 @@ export interface DaftarHalaman<T> {
   pagination: { page: number; per_page: number; total: number; total_pages: number }
 }
 
-export type RoleUser = 'viewer' | 'operator' | 'admin' | 'superadmin' | 'industri'
+export type RoleUser = 'viewer' | 'monitor' | 'operator' | 'admin' | 'superadmin' | 'industri'
 export type StatusAktif = 'Aktif' | 'Nonaktif'
 
 /** GET /auth/users */

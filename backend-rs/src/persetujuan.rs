@@ -385,7 +385,7 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         _ => "(t.modul = ANY($2) OR t.modul = ANY($3) OR t.diajukan_oleh = $1)",
     };
     let sql = format!(
-        "SELECT {KOLOM} FROM t_persetujuan t
+        "SELECT {KOLOM}, octet_length(t.badan) AS ukuran FROM t_persetujuan t
          WHERE {syarat}
            AND ($5 = '' OR t.status = $5 OR ($5 = 'terbuka' AND t.status IN ('menunggu','ditinjau','gagal'))
                 OR ($5 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))

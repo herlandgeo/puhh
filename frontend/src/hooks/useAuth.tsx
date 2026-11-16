@@ -113,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hasRole = (...roles: string[]) => {
     if (!user) return false
-    const lvl: Record<string, number> = { viewer:1, operator:2, admin:3, superadmin:4 }
+    const lvl: Record<string, number> = { viewer:1, monitor:1, operator:2, admin:3, superadmin:4 }
     return roles.some(r => (lvl[user.role] || 0) >= (lvl[r] || 99))
   }
 

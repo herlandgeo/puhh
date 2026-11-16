@@ -146,7 +146,8 @@ where
 /// `ROLE_LEVEL` dari `utils/auth_helper.py`. `industri` sengaja tidak ada → level 0.
 pub fn role_level(role: &str) -> u8 {
     match role {
-        "viewer" => 1,
+        // monitor = viewer + baca audit log & daftar user; level 1 → tak bisa input/ubah/hapus
+        "viewer" | "monitor" => 1,
         "operator" => 2,
         "admin" => 3,
         "superadmin" => 4,

@@ -621,7 +621,7 @@ function IsiLayout() {
   const { updateInfo, dismiss: dismissUpdate } = useUpdateCheck()
   const vw = useViewportWidth()
 
-  const ROLE_LABEL: Record<string, string> = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
+  const ROLE_LABEL: Record<string, string> = { viewer: 'Viewer', monitor: 'Viewer/Monitor', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
   const bannerH = (!isOnline || dataTersimpan) ? 30 : 0

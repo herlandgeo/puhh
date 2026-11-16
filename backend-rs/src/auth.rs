@@ -122,6 +122,7 @@ pub async fn user_permissions(pool: &PgPool, role: &str) -> Result<Vec<String>, 
     let sql = match role {
         "superadmin" => "SELECT feature_key FROM m_role_permission",
         "viewer" => "SELECT feature_key FROM m_role_permission WHERE viewer = TRUE",
+        "monitor" => "SELECT feature_key FROM m_role_permission WHERE viewer = TRUE OR feature_key IN ('lihat_audit','lihat_users')",
         "operator" => "SELECT feature_key FROM m_role_permission WHERE operator = TRUE",
         "admin" => "SELECT feature_key FROM m_role_permission WHERE admin_role = TRUE",
         _ => return Ok(vec![]), // di luar matrix (mis. 'industri')
@@ -444,6 +445,7 @@ const SQL_ME: &str = "
 SELECT u.id, u.username, u.nama, u.jabatan, u.no_hp, u.role, u.status, u.last_login,
        ARRAY(SELECT p.feature_key FROM m_role_permission p
               WHERE CASE u.role::text WHEN 'superadmin' THEN TRUE WHEN 'viewer' THEN p.viewer
+                                      WHEN 'monitor' THEN (p.viewer OR p.feature_key IN ('lihat_audit','lihat_users'))
                                       WHEN 'operator' THEN p.operator WHEN 'admin' THEN p.admin_role ELSE FALSE END
               ORDER BY p.feature_key COLLATE \"C\")::text[] AS _izin,
        ARRAY(SELECT a.id FROM m_plugin_app a

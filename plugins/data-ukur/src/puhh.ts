@@ -52,6 +52,13 @@ export interface Pengajuan {
   jumlah: number; volume: string | number; diajukan_pada: string; catatan: string | null; hasil_pesan: string | null; ref: string[] | null
 }
 
+export interface DetailPengajuan {
+  pengajuan: Pick<Pengajuan, 'id' | 'no_pengajuan' | 'tujuan' | 'status' | 'jumlah' | 'volume' | 'diajukan_pada' | 'catatan' | 'hasil_pesan'>
+    & { ditinjau_pada: string | null; diputus_pada: string | null }
+  /** salinan baris (format kolom Pengukuran) saat diajukan */
+  baris: Record<string, unknown>[]
+}
+
 export const puhh = {
   info: {
     pengguna: () => panggil<{ id: string; nama: string | null; role: string | null }>('info.pengguna'),
@@ -83,6 +90,7 @@ export const puhh = {
     kirim: (tujuan: string, baris: Record<string, unknown>[], ref: string[]) =>
       panggil<{ id: number; no_pengajuan: string; jumlah: number }>('pengajuan.kirim', { tujuan, baris, ref }),
     daftar: () => panggil<Pengajuan[]>('pengajuan.daftar'),
+    ambil: (id: number) => panggil<DetailPengajuan>('pengajuan.ambil', { id }),
     tarik: (id: number) => panggil<{ ditarik: boolean }>('pengajuan.tarik', { id }),
   },
 }

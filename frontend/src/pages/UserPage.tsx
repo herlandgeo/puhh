@@ -208,6 +208,7 @@ function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; 
             {form.role === 'operator' && 'Dapat input data, tidak bisa edit/hapus'}
             {form.role === 'admin'    && 'Dapat lihat semua, tidak bisa edit/hapus (audit trail)'}
             {form.role === 'viewer'   && 'Hanya bisa melihat data, tidak bisa input'}
+            {form.role === 'monitor'  && 'Bisa melihat semua data dan riwayat (audit log, daftar user), tidak bisa input, ubah, atau hapus'}
             {form.role === 'superadmin' && 'Akses penuh ke semua fitur termasuk edit/hapus'}
           </p>
         </div>
@@ -390,6 +391,7 @@ function TabHakAkses() {
             { role: 'superadmin', width: 'w-48',   label: 'Superadmin', desc: 'Akses penuh + manajemen user'          },
             { role: 'admin',      width: 'w-64',   label: 'Admin',      desc: 'Pantau data, tidak bisa edit/hapus'    },
             { role: 'operator',   width: 'w-80',   label: 'Operator',   desc: 'Input + edit/hapus data operasional'   },
+            { role: 'monitor',    width: 'w-full', label: 'Viewer/Monitor', desc: 'Lihat semua data + riwayat (audit log, daftar user), tanpa input/ubah/hapus' },
             { role: 'viewer',     width: 'w-full', label: 'Viewer',     desc: 'Hanya lihat data (read-only)'          },
           ].map(({ role, width, label, desc }) => {
             const cfg = ROLE_CFG[role]

@@ -13,7 +13,7 @@
 //!   lhc          : lhc.blok (online), lhc.sinkron {blok:[…]} (online), lhc.cari {cari?,blok?,petak?,jenis?,kelas?,batas?},
 //!                  lhc.ambil {barcode}, lhc.pilihan (daftar blok/petak/jenis di salinan)
 //!   master       : master.jenis, master.tpn, master.kontraktor (dari salinan sinkron)
-//!   pengajuan:X  : pengajuan.kirim {tujuan:X, baris:[{…}], ref:[…]}, pengajuan.daftar, pengajuan.tarik {id}
+//!   pengajuan:X  : pengajuan.kirim {tujuan:X, baris:[{…}], ref:[…]}, pengajuan.daftar, pengajuan.ambil {id}, pengajuan.tarik {id}
 //!
 //! Pengajuan tidak pernah menulis ke tabel utama. Superadmin (layar Review Pengajuan) memeriksa →
 //! `ditinjau` (validasi sama persis dengan unggah Pengukuran, tanpa menulis) → menyetujui (ditulis
@@ -504,6 +504,26 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
             )
             .await?;
             json!(rows)
+        }
+        // detail satu pengajuan milik pengaju sendiri (baris = salinan saat diajukan, tetap ada setelah diputus)
+        "pengajuan.ambil" => {
+            online(&s).await?;
+            let id = arg.get("id").and_then(Value::as_i64).ok_or_else(|| salah("id pengajuan wajib"))? as i32;
+            let (kepala, baris) = muat(&s, id).await?;
+            let ambil = |k: &str| kepala.get(k).cloned().unwrap_or(Value::Null);
+            let milik = ambil("diajukan_oleh").as_i64().map(|v| v.to_string()).as_deref() == Some(uid.as_str());
+            if !milik || kepala.get("plugin_id").and_then(Value::as_str) != Some(plugin.as_str()) {
+                return Err(ApiError::new(StatusCode::NOT_FOUND, "Pengajuan tidak ditemukan"));
+            }
+            json!({
+                "pengajuan": {
+                    "id": ambil("id"), "no_pengajuan": ambil("no_pengajuan"), "tujuan": ambil("tujuan"), "status": ambil("status"),
+                    "jumlah": ambil("jumlah"), "volume": ambil("volume"), "diajukan_pada": ambil("diajukan_pada"),
+                    "ditinjau_pada": ambil("ditinjau_pada"), "diputus_pada": ambil("diputus_pada"), "catatan": ambil("catatan"),
+                    "hasil_pesan": ambil("hasil").get("pesan").cloned().unwrap_or(Value::Null),
+                },
+                "baris": baris,
+            })
         }
         "pengajuan.tarik" => {
             online(&s).await?;

@@ -244,8 +244,7 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
             <b>{p.ringkasan}</b>
           </div>
           <div style={{ color: 'var(--c-text2)' }}>
-            <span className="font-mono">{p.metode} {p.jalur}</span>
-            {p.berkas && <span className="ml-2 inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas} ({Math.round((p.ukuran || 0) / 1024)} KB)</span>}
+            {p.berkas && <span className="inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas} ({Math.round((p.ukuran || 0) / 1024)} KB)</span>}
           </div>
 
           <div>
@@ -270,7 +269,7 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
 
           {p.hasil != null && (
             <div className="border rounded p-2" style={{ borderColor: p.status === 'gagal' ? 'var(--c-danger)' : 'var(--c-border)' }}>
-              <div className="font-semibold">Hasil saat dimasukkan (HTTP {p.hasil_status})</div>
+              <div className="font-semibold">Hasil saat dimasukkan</div>
               <div className="break-all">{p.hasil.error || p.hasil.message || p.hasil.pesan || JSON.stringify(p.hasil).slice(0, 600)}</div>
             </div>
           )}

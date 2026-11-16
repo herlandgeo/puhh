@@ -70,6 +70,19 @@ pub const SQL: &[&str] = &[
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS jenis_dokumen TEXT NOT NULL DEFAULT 'DKDS'",
     "ALTER TYPE status_batang ADD VALUE IF NOT EXISTS 'AFKIR'",
+    "ALTER TYPE role_user ADD VALUE IF NOT EXISTS 'monitor'",
+    "CREATE TABLE IF NOT EXISTS t_ba_skshhk (
+        no_skshhk TEXT PRIMARY KEY,
+        sk_nomor TEXT NOT NULL DEFAULT '',
+        sk_tanggal DATE,
+        tpk TEXT NOT NULL DEFAULT '',
+        tgl_pemeriksaan DATE,
+        tgl_diterima DATE,
+        sesuai BOOLEAN NOT NULL DEFAULT TRUE,
+        ganisph_id INTEGER REFERENCES m_petugas(id) ON DELETE SET NULL,
+        petugas_id INTEGER REFERENCES m_petugas(id) ON DELETE SET NULL,
+        diubah TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )",
     "CREATE TABLE IF NOT EXISTS t_afkir_kb (
         id                     SERIAL PRIMARY KEY,
         jenis_dokumen          TEXT NOT NULL DEFAULT 'AFKIR' CHECK (jenis_dokumen IN ('DKDS','AFKIR')),

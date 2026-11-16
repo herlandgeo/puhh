@@ -9,10 +9,11 @@ use sqlx::PgPool;
 /// `ROLE_COL`: role → kolom di `m_role_permission`.
 fn kolom_role(role: &str) -> Option<&'static str> {
     match role {
-        "viewer" => Some("viewer"),
-        "operator" => Some("operator"),
-        "admin" => Some("admin_role"),
-        "superadmin" => Some("superadmin"),
+        "viewer" => Some("viewer = TRUE"),
+        "monitor" => Some("(viewer = TRUE OR feature_key IN ('lihat_audit','lihat_users'))"),
+        "operator" => Some("operator = TRUE"),
+        "admin" => Some("admin_role = TRUE"),
+        "superadmin" => Some("superadmin = TRUE"),
         _ => None,
     }
 }
@@ -34,8 +35,8 @@ impl AuthUser {
         let boleh = role == "superadmin"
             || match kolom_role(role) {
                 None => false,
-                Some(kol) => sqlx::query(&format!(
-                    "SELECT 1 AS ok FROM m_role_permission WHERE feature_key=$1 AND {kol} = TRUE"
+                Some(syarat) => sqlx::query(&format!(
+                    "SELECT 1 AS ok FROM m_role_permission WHERE feature_key=$1 AND {syarat}"
                 ))
                 .bind(fitur)
                 .fetch_optional(pool)

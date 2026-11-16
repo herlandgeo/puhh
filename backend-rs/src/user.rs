@@ -36,7 +36,7 @@ type D = Map<String, Value>;
 
 const BATAS_ONLINE_DETIK: i32 = 180;
 /// `VALID_ROLES` = ROLE_LEVEL + industri.
-const ROLE_SAH: [&str; 5] = ["viewer", "operator", "admin", "superadmin", "industri"];
+const ROLE_SAH: [&str; 6] = ["viewer", "monitor", "operator", "admin", "superadmin", "industri"];
 
 fn galat(status: StatusCode, msg: &str) -> Hasil {
     Err(ApiError::new(status, msg))
@@ -333,7 +333,7 @@ mod tests {
         // f"Role tidak valid. Pilih: {sorted(VALID_ROLES)}"
         assert_eq!(
             pesan_role(),
-            "Role tidak valid. Pilih: ['admin', 'industri', 'operator', 'superadmin', 'viewer']"
+            "Role tidak valid. Pilih: ['admin', 'industri', 'monitor', 'operator', 'superadmin', 'viewer']"
         );
         assert!(role_sah(Some(&json!("industri"))));
         assert!(!role_sah(Some(&json!("root"))));
