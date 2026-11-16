@@ -670,3 +670,24 @@ SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInst
 4. **Perluas test** — race-condition penjualan + generate LHP (butuh fixture DB; baseline sudah ada)
 5. **Backup offsite** — backup lokal `./backups/` sudah jalan; pertimbang upload ke cloud (S3/rclone) untuk disaster recovery
 6. **Sipashut — verifikasi lebih lanjut** — kalkulasi penjualan Mei 2026 sudah diverifikasi benar (316 btg / 464.40 m³ grand total KBS-KB60); issues lain belum dispesifikasi user
+
+## PM2 Services
+
+Alternatif `scripts/jalan.ps1` untuk dev lokal. Konfigurasi: `ecosystem.config.cjs` (sama-sama memakai DB uji, kecuali `PM2_PROD=1`).
+
+| Port | Nama PM2 | Tipe |
+|------|----------|------|
+| 5001 | puhh-5001 | Rust (binary release `backend-rs/target/release/sipuhh-backend-rs.exe`) |
+| 5173 | puhh-5173 | Vite (frontend, HMR, `/api` → 5001) |
+
+**Perintah terminal:**
+```bash
+pm2 start ecosystem.config.cjs   # pertama kali
+pm2 start all                    # setelah itu
+pm2 stop all / pm2 restart all
+pm2 start puhh-5001 / pm2 stop puhh-5001
+pm2 logs / pm2 status / pm2 monit
+pm2 save                         # simpan daftar proses
+```
+
+**Penting:** setelah mengubah `backend-rs/`, bangun ulang dulu: `cd backend-rs && cargo build --release`, lalu `pm2 restart puhh-5001`. PM2 tidak mengompilasi ulang otomatis.
