@@ -52,7 +52,8 @@ type Hasil = Result<Response, ApiError>;
 const MAKS_PAKET: usize = 15 * 1024 * 1024;
 
 /// Layanan bawaan yang boleh diminta plugin (lihat `plugin_host.rs`).
-pub const LAYANAN: [(&str, &str); 5] = [
+pub const LAYANAN: [(&str, &str); 6] = [
+    ("pemasaran", "Pemasaran: stok kayu ≥ 40 cm, buyers & kontrak, laporan penjualan; input kontrak & harga diajukan lewat persetujuan"),
     ("penyimpanan", "Menyimpan data plugin di perangkat (SQLite, bisa offline)"),
     ("lhc", "Membaca LHC: sinkron per blok (online) lalu cari/ambil pohon dari salinan di perangkat"),
     ("master", "Membaca master jenis kayu, TPn, dan blok"),

@@ -129,7 +129,10 @@ export default function PersetujuanPage() {
       <TabelAtribut<BarisPersetujuan>
         judul={TABS.find(t => t[0] === tab)?.[1]}
         kolom={kolom} baris={rows} memuat={memuat}
-        kosong={tab === 'tugas' ? 'Tidak ada pengajuan yang menunggu tindakan Anda' : 'Belum ada data'}
+        kosong={tab !== 'tugas' ? 'Belum ada data'
+          : peran && !peran.superadmin && peran.tinjau.length === 0 && peran.setuju.length === 0
+            ? 'Akun Anda belum ditetapkan sebagai peninjau atau penyetuju modul mana pun, jadi tidak ada tugas. Superadmin mengaturnya di Master Data → Alur Persetujuan.'
+            : 'Tidak ada pengajuan yang menunggu tindakan Anda'}
         onKlikGanda={r => r.modul === 'plugin' ? setBukaPlugin(r.id) : atur(tab, r.id)}
         alatTambahan={<span className="text-[11px]" style={{ color: 'var(--c-text3)' }}>Klik ganda baris untuk membuka rincian</span>}
       />

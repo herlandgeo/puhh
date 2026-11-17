@@ -48,6 +48,19 @@ pub const SQL: &[&str] = &[
     )",
     // input admin ditahan dan hanya superadmin yang memutusnya (lihat persetujuan::tahan)
     "ALTER TABLE t_persetujuan ADD COLUMN IF NOT EXISTS diajukan_role TEXT",
+    // pembatasan akses per user (akses.rs): akses_terbatas = hanya modul di m_user_modul yang boleh
+    "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS akses_terbatas BOOLEAN NOT NULL DEFAULT FALSE",
+    "CREATE TABLE IF NOT EXISTS m_user_modul (
+        user_id INTEGER NOT NULL REFERENCES m_user(id) ON DELETE CASCADE,
+        modul   TEXT NOT NULL,
+        PRIMARY KEY (user_id, modul))",
+    // hak tulis Portal Industri (input/ubah/hapus); bawaan admin & superadmin. DO NOTHING: pilihan matriks tak ditimpa
+    "INSERT INTO m_role_permission
+       (feature_key, feature_label, feature_group, viewer, operator, admin_role, superadmin,
+        is_locked, lock_note, sort_order)
+     VALUES ('portal_industri_tulis', 'Input, Ubah & Hapus Portal Industri', 'Portal Industri',
+             FALSE, FALSE, TRUE, TRUE, FALSE, NULL, 79)
+     ON CONFLICT (feature_key) DO NOTHING",
     // status 'diproses' (kunci penyetuju, lihat persetujuan::setujui) belum ada di CHECK versi lama:
     // database yang sudah ada diperbarui di sini (idempoten; tabel plugin bila sudah dibuat)
     "DO $$ BEGIN

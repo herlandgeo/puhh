@@ -1,0 +1,315 @@
+//! Layanan `pemasaran` untuk plugin Pemasaran (lewat `plugin_host`). Tiga kelompok:
+//!
+//! * **stok** — stok kayu berdiameter ≥ 40 cm: batang AKTIF utuh, ditambah potongan bucking AKTIF
+//!   bila induknya ≥ 40 cm (potongan ikut stok karena induknya termasuk kelas 40 cm up).
+//! * **baca** — pembacaan data buyers, kontrak/PO, BAP, PSDH/DR, rekap & nominal penjualan. Tidak
+//!   menduplikasi kueri: permintaan diteruskan ke endpoint JSON yang sudah ada, sebagai akun pengguna
+//!   (hak akses dan penjagaan rute tetap berlaku), dan hanya jalur dari daftar `BACA` yang diizinkan.
+//! * **ajukan** — tulisan buyers/kontrak/harga. Tidak pernah langsung menulis: setiap permintaan
+//!   masuk `t_persetujuan` (modul `pemasaran`) dan baru dijalankan setelah disetujui penyetuju yang
+//!   ditentukan di Alur Persetujuan (mis. Manager Pemasaran) atau superadmin.
+
+use crate::auth::AppState;
+use crate::db;
+use crate::guard::{ApiError, AuthUser};
+use crate::persetujuan::{self, Catatan, MODUL_PEMASARAN};
+use axum::http::{Method, StatusCode};
+use serde_json::{json, Value};
+
+/// Diameter minimum (cm) kelas "40 up" yang masuk stok pemasaran.
+pub const DIAMETER_MIN: f64 = 40.0;
+
+/// Jalur GET yang boleh dibaca plugin: sama dengan layar Pembeli, Penjualan, dan Laporan.
+const BACA: &[&str] = &[
+    "/api/customer",
+    "/api/laporan/bap",
+    "/api/laporan/psdh",
+    "/api/laporan/nominal-penjualan",
+    "/api/laporan/rekap-bulanan/preview",
+    "/api/penjualan/rekap",
+    "/api/penjualan/rekap_skshhk",
+    "/api/penjualan/stats",
+    "/api/persetujuan",
+];
+
+/// Jalur baca yang diizinkan (tanpa berkas unduhan/ekspor/pratinjau).
+pub fn baca_boleh(jalur: &str) -> bool {
+    let path = jalur.split_once('?').map_or(jalur, |(p, _)| p);
+    let di_daftar = BACA.iter().any(|p| path == *p || path.starts_with(&format!("{p}/")));
+    // rekap bulanan memang pratinjau JSON (sheet & baris); pratinjau HTML BAP lewat `unduh`, bukan di sini
+    let pratinjau_json = path.starts_with("/api/laporan/rekap-bulanan/");
+    let berkas = ["/download", "/export", "/lampiran", "/bapb"].iter().any(|k| path.contains(k))
+        || (path.contains("/preview") && !pratinjau_json);
+    di_daftar && !berkas && !path.contains("..")
+}
+
+/// Berkas unduhan/pratinjau yang boleh diambil plugin (Excel, PDF, dan pratinjau HTML BAP).
+/// Tiap jalur persis; BAP berbentuk `/api/laporan/bap/{id_ba}/(preview|download)` (id_ba: huruf, angka, '-', '_').
+const UNDUH: &[&str] = &[
+    "/api/laporan/rekap-bulanan/download",
+    "/api/laporan/nominal-penjualan/download",
+    "/api/laporan/psdh/download",
+    "/api/penjualan/rekap-skshhk/export",
+    "/api/dashboard/report/excel",
+    "/api/dashboard/report/pdf",
+];
+
+pub fn unduh_boleh(jalur: &str) -> bool {
+    let path = jalur.split_once('?').map_or(jalur, |(p, _)| p);
+    if UNDUH.contains(&path) {
+        return true;
+    }
+    let bagian: Vec<&str> = path.split('/').collect();
+    matches!(bagian.as_slice(), ["", "api", "laporan", "bap", id, "preview" | "download"]
+        if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+}
+
+/// Ambil berkas: pratinjau HTML dikembalikan sebagai teks; berkas lain dalam base64 beserta namanya.
+pub async fn unduh(s: &AppState, u: &AuthUser, a: &Value) -> Result<Value, ApiError> {
+    use base64::Engine;
+    let jalur = a.get("jalur").and_then(Value::as_str).unwrap_or("");
+    if !unduh_boleh(jalur) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Berkas ini tidak tersedia untuk plugin Pemasaran"));
+    }
+    let (kode, tipe, isi) = persetujuan::ambil_sebagai(s, &u.0, Method::GET, jalur, None, Vec::new())
+        .await
+        .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, &e))?;
+    if !(200..300).contains(&kode) {
+        let pesan = serde_json::from_slice::<Value>(&isi)
+            .ok()
+            .and_then(|v| v.get("error").and_then(Value::as_str).map(String::from))
+            .unwrap_or_else(|| "Berkas belum bisa dibuat".to_string());
+        return Err(ApiError::new(StatusCode::from_u16(kode).unwrap_or(StatusCode::BAD_GATEWAY), &pesan));
+    }
+    if tipe.starts_with("text/html") {
+        return Ok(json!({ "tipe": "html", "teks": String::from_utf8_lossy(&isi) }));
+    }
+    Ok(json!({
+        "tipe": tipe,
+        "nama": nama_berkas(jalur, &tipe),
+        "base64": base64::engine::general_purpose::STANDARD.encode(&isi),
+    }))
+}
+
+/// Nama unduhan dari jalur (`/api/laporan/bap/42/download` → `laporan-bap-42-download.docx`).
+fn nama_berkas(jalur: &str, tipe: &str) -> String {
+    let path = jalur.split_once('?').map_or(jalur, |(p, _)| p);
+    let slug = path.trim_start_matches("/api/").replace('/', "-");
+    let ext = if tipe.contains("pdf") {
+        "pdf"
+    } else if tipe.contains("spreadsheet") {
+        "xlsx"
+    } else if tipe.contains("wordprocessing") {
+        "docx"
+    } else {
+        "bin"
+    };
+    format!("{slug}.{ext}")
+}
+
+/// Tulisan yang boleh diajukan plugin: buyers & kontrak di bawah `/api/customer` (tanpa hapus).
+pub fn ajukan_boleh(metode: &str, jalur: &str) -> bool {
+    matches!(metode, "POST" | "PUT")
+        && !jalur.contains('?')
+        && !jalur.contains("..")
+        && (jalur == "/api/customer" || jalur.starts_with("/api/customer/"))
+}
+
+/// Batang & potongan stok dengan diameter dalam [$1, $2): batang AKTIF utuh, ditambah potongan bucking
+/// AKTIF bila induknya juga dalam rentang itu.
+const SQL_STOK: &str = "
+SELECT b.id_kayu AS id, 'batang' AS asal, b.kelompok_jenis, b.no_lhp, b.id_barcode,
+       b.diameter_rata_cm::float8 AS diameter, b.volume_m3::float8 AS volume
+  FROM t_lhp_batang b
+ WHERE b.status_baris = 'AKTIF' AND b.diameter_rata_cm >= $1 AND b.diameter_rata_cm < $2
+UNION ALL
+SELECT k.id_potongan, 'bucking', induk.kelompok_jenis, induk.no_lhp, k.id_barcode_potongan,
+       k.diameter_rata_cm::float8, k.volume_m3::float8
+  FROM t_bucking k JOIN t_lhp_batang induk ON induk.id_kayu = k.id_batang_induk
+ WHERE k.status = 'AKTIF' AND induk.diameter_rata_cm >= $1 AND induk.diameter_rata_cm < $2";
+
+/// Batas atas "tanpa batas" untuk rentang 40 cm up.
+const TANPA_BATAS: f64 = 1.0e9;
+
+/// Ringkasan satu rentang diameter: total, per kelompok jenis, dan per kelas diameter.
+async fn ringkas_rentang(s: &AppState, min: f64, maks: f64) -> Result<Value, ApiError> {
+    let per_kelompok = db::semua(
+        &s.pool,
+        sqlx::query(&format!(
+            "SELECT COALESCE(kelompok_jenis,'-') AS kelompok_jenis, asal, COUNT(*)::bigint AS batang,
+                    COALESCE(SUM(volume),0)::float8 AS volume
+               FROM ({SQL_STOK}) s GROUP BY 1, 2 ORDER BY 1, 2"
+        ))
+        .bind(min)
+        .bind(maks),
+    )
+    .await?;
+    let per_kelas = db::semua(
+        &s.pool,
+        sqlx::query(&format!(
+            "SELECT CASE WHEN diameter >= 60 THEN '60 cm up' WHEN diameter >= 50 THEN '50-59 cm'
+                         WHEN diameter >= 40 THEN '40-49 cm' ELSE '30-39 cm' END AS kelas,
+                    COUNT(*)::bigint AS batang, COALESCE(SUM(volume),0)::float8 AS volume
+               FROM ({SQL_STOK}) s GROUP BY 1 ORDER BY 1"
+        ))
+        .bind(min)
+        .bind(maks),
+    )
+    .await?;
+    let total = db::semua(
+        &s.pool,
+        sqlx::query(&format!(
+            "SELECT COUNT(*)::bigint AS batang, COALESCE(SUM(volume),0)::float8 AS volume,
+                    COUNT(*) FILTER (WHERE asal = 'bucking')::bigint AS dari_bucking
+               FROM ({SQL_STOK}) s"
+        ))
+        .bind(min)
+        .bind(maks),
+    )
+    .await?;
+    Ok(json!({
+        "total": total.into_iter().next().map(Value::Object).unwrap_or(json!({})),
+        "per_kelompok": per_kelompok,
+        "per_kelas": per_kelas,
+    }))
+}
+
+/// Stok ≥ 40 cm (utama, dengan daftar batang) dan stok 30–39 cm (terpisah, tanpa daftar).
+pub async fn stok(s: &AppState, a: &Value) -> Result<Value, ApiError> {
+    let batas = a.get("batas").and_then(Value::as_i64).unwrap_or(500).clamp(1, 2000);
+    let utama = ringkas_rentang(s, DIAMETER_MIN, TANPA_BATAS).await?;
+    let kelas_30 = ringkas_rentang(s, 30.0, DIAMETER_MIN).await?;
+    let daftar = db::semua(
+        &s.pool,
+        sqlx::query(&format!(
+            "SELECT * FROM ({SQL_STOK}) s ORDER BY volume DESC NULLS LAST, id LIMIT {batas}"
+        ))
+        .bind(DIAMETER_MIN)
+        .bind(TANPA_BATAS),
+    )
+    .await?;
+    Ok(json!({
+        "diameter_min": DIAMETER_MIN,
+        "total": utama["total"],
+        "per_kelompok": utama["per_kelompok"],
+        "per_kelas": utama["per_kelas"],
+        "batang": daftar,
+        "batas": batas,
+        "kelas_30": kelas_30,
+    }))
+}
+
+/// Laporan PDF dari data yang tampil di plugin (isinya dikirim plugin; tidak ada kueri tambahan).
+pub async fn pdf(_s: &AppState, a: &Value) -> Result<Value, ApiError> {
+    use base64::Engine;
+    let laporan = a.get("laporan").cloned().unwrap_or(Value::Null);
+    if !laporan.is_object() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Data laporan tidak lengkap"));
+    }
+    let tahun = laporan.get("tahun").and_then(Value::as_i64).unwrap_or(0);
+    let bytes = crate::dash_pdf::susun_pemasaran(&laporan)
+        .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "PDF laporan pemasaran gagal dibuat"))?;
+    Ok(json!({
+        "tipe": "application/pdf",
+        "nama": format!("laporan-pemasaran-{tahun}.pdf"),
+        "base64": base64::engine::general_purpose::STANDARD.encode(&bytes),
+    }))
+}
+
+/// Baca jalur JSON dengan akun pengguna. Galat dari endpoint diteruskan sebagai pesan.
+pub async fn baca(s: &AppState, u: &AuthUser, a: &Value) -> Result<Value, ApiError> {
+    let jalur = a.get("jalur").and_then(Value::as_str).unwrap_or("");
+    if !baca_boleh(jalur) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Jalur ini tidak tersedia untuk plugin Pemasaran"));
+    }
+    let (kode, isi) = persetujuan::kirim_sebagai(s, &u.0, Method::GET, jalur, None, Vec::new())
+        .await
+        .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, &e))?;
+    if !(200..300).contains(&kode) {
+        let pesan = isi.get("error").and_then(Value::as_str).unwrap_or("Gagal membaca data");
+        return Err(ApiError::new(StatusCode::from_u16(kode).unwrap_or(StatusCode::BAD_GATEWAY), pesan));
+    }
+    Ok(isi)
+}
+
+/// Catat tulisan sebagai pengajuan menunggu persetujuan. Tidak menjalankan apa pun sekarang.
+pub async fn ajukan(s: &AppState, u: &AuthUser, a: &Value) -> Result<Value, ApiError> {
+    let metode = a.get("metode").and_then(Value::as_str).unwrap_or("").to_uppercase();
+    let jalur = a.get("jalur").and_then(Value::as_str).unwrap_or("").to_string();
+    if !ajukan_boleh(&metode, &jalur) {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Tulisan ini tidak bisa diajukan dari plugin Pemasaran"));
+    }
+    let badan = a.get("badan").cloned().unwrap_or_else(|| json!({}));
+    let bytes = serde_json::to_vec(&badan).map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, &e.to_string()))?;
+    let method = Method::from_bytes(metode.as_bytes()).map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "Metode tidak dikenal"))?;
+    let ringkasan = persetujuan::ringkas(&method, &jalur, Some(&badan), None);
+    let c = &u.0;
+    let id = persetujuan::catat(
+        &s.pool,
+        Catatan {
+            modul: MODUL_PEMASARAN.to_string(),
+            ringkasan,
+            metode,
+            jalur,
+            content_type: Some("application/json".to_string()),
+            badan: bytes,
+            badan_json: Some(badan),
+            berkas: None,
+            diajukan_oleh: c.sub.parse().ok(),
+            diajukan_nama: c.nama.clone().or(c.username.clone()).unwrap_or_default(),
+            diajukan_role: c.role.clone().unwrap_or_default(),
+        },
+    )
+    .await
+    .map_err(db::galat_db)?;
+    Ok(json!({
+        "id_persetujuan": id,
+        "status": "menunggu",
+        "pesan": format!("Dikirim untuk persetujuan (No. {id}). Data masuk setelah disetujui."),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn baca_hanya_jalur_data_bukan_berkas() {
+        assert!(baca_boleh("/api/customer"));
+        assert!(baca_boleh("/api/customer/3/po?x=1"));
+        assert!(baca_boleh("/api/laporan/psdh?tgl_dari=2026-01-01"));
+        assert!(baca_boleh("/api/penjualan/rekap?tahun=2026"));
+        assert!(!baca_boleh("/api/laporan/psdh/download?tahun=2026"));
+        assert!(!baca_boleh("/api/laporan/bap/4/download"));
+        assert!(!baca_boleh("/api/penjualan/rekap-skshhk/export"));
+        assert!(baca_boleh("/api/laporan/rekap-bulanan/preview?tahun=2026&bulan=10"));
+        assert!(!baca_boleh("/api/laporan/bap/42/preview"));
+        assert!(!baca_boleh("/api/master/jenis"));
+        assert!(!baca_boleh("/api/customer/../master"));
+    }
+
+    #[test]
+    fn unduh_hanya_berkas_laporan_dan_bap_berangka() {
+        assert!(unduh_boleh("/api/laporan/rekap-bulanan/download?tahun=2026&bulan=10"));
+        assert!(unduh_boleh("/api/dashboard/report/pdf?tahun=2026&bulan=10"));
+        assert!(unduh_boleh("/api/laporan/bap/42/preview"));
+        assert!(unduh_boleh("/api/laporan/bap/423-BA-27102026/download"));
+        assert!(!unduh_boleh("/api/laporan/bap/a%20b/download"));
+        assert!(!unduh_boleh("/api/laporan/bap/../download"));
+        assert!(!unduh_boleh("/api/laporan/bap/42/bapb"));
+        assert!(!unduh_boleh("/api/laporan/bap/preview"));
+        assert!(!unduh_boleh("/api/master/jenis"));
+        assert!(!unduh_boleh("/api/customer/3/po"));
+    }
+
+    #[test]
+    fn ajukan_hanya_tulis_buyers_kontrak() {
+        assert!(ajukan_boleh("POST", "/api/customer"));
+        assert!(ajukan_boleh("POST", "/api/customer/3/po"));
+        assert!(ajukan_boleh("PUT", "/api/customer/3/po/9/blok"));
+        assert!(!ajukan_boleh("DELETE", "/api/customer/3"));
+        assert!(!ajukan_boleh("GET", "/api/customer/3"));
+        assert!(!ajukan_boleh("POST", "/api/master/jenis"));
+        assert!(!ajukan_boleh("POST", "/api/customer?x=1"));
+    }
+}

@@ -545,6 +545,12 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
             }
             json!({ "ditarik": true })
         }
+        // layanan Pemasaran (pemasaran.rs): stok ≥ 40 cm, baca data lewat akun pengguna, tulisan diajukan
+        "pemasaran.stok" => crate::pemasaran::stok(&s, &arg).await?,
+        "pemasaran.baca" => crate::pemasaran::baca(&s, &u, &arg).await?,
+        "pemasaran.ajukan" => crate::pemasaran::ajukan(&s, &u, &arg).await?,
+        "pemasaran.unduh" => crate::pemasaran::unduh(&s, &u, &arg).await?,
+        "pemasaran.pdf" => crate::pemasaran::pdf(&s, &arg).await?,
         _ => return Err(ApiError::new(StatusCode::NOT_FOUND, &format!("Metode '{metode}' tidak dikenal"))),
     };
     Ok(Json(json!({ "ok": true, "data": data })).into_response())

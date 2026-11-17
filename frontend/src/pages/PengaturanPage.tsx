@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { bahasaAktif, simpanBahasa, type Bahasa } from '../utils/bahasa'
 import { Download, Database, Shield, Github, Save, RefreshCw, Blocks } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import api from '../utils/api'
@@ -111,6 +112,20 @@ export default function PengaturanPage() {
           <Link to="/plugin?tab=kelola" className="btn btn-secondary btn-sm">Buka Kelola plugin</Link>
         </div>
       )}
+
+      {/* Bahasa tampilan — semua pengguna (per peramban, lihat utils/bahasa.ts) */}
+      <div className="card p-4 space-y-3">
+        <div className="flex items-center gap-2 font-semibold text-sm">Bahasa Tampilan</div>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span>Bahasa aplikasi di peramban ini:</span>
+          <select className="input" style={{ maxWidth: 220 }} value={bahasaAktif()}
+            onChange={e => simpanBahasa(e.target.value as Bahasa)}>
+            <option value="id">Bahasa Indonesia</option>
+            <option value="en">English</option>
+          </select>
+          <span className="text-[var(--c-text2)]">Menu & judul grup berganti bahasa; halaman lain masih dalam Bahasa Indonesia.</span>
+        </div>
+      </div>
 
       {/* Pembaruan aplikasi — semua pengguna */}
       <div className="card p-4 space-y-3">

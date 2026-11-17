@@ -466,6 +466,9 @@ async fn me(State(st): State<AppState>, AuthUser(c): AuthUser) -> Result<Respons
             let plugin = user.remove("_plugin").unwrap_or(json!([]));
             user.insert("permissions".into(), izin);
             user.insert("plugins".into(), plugin);
+            // null = tanpa pembatasan; daftar = hanya modul ini (akses.rs)
+            let batas = crate::akses::akses_user(&st.pool, id).await?;
+            user.insert("akses_modul".into(), batas.map_or(Value::Null, |s| json!(s.into_iter().collect::<Vec<_>>())));
             return Ok(Json(Value::Object(user)).into_response());
         }
         Ok(None) => return Err(ApiError::new(StatusCode::NOT_FOUND, "User tidak ditemukan")),

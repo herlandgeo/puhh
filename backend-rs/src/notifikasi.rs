@@ -50,7 +50,7 @@ SELECT
        FROM t_persetujuan t LEFT JOIN m_persetujuan_alur a ON a.modul = t.modul
       WHERE t.status IN ('menunggu','ditinjau','gagal')
         AND t.diajukan_oleh IS DISTINCT FROM NULLIF($2, '')::int
-        AND ($4::bool OR t.diajukan_role IS DISTINCT FROM 'admin')
+        AND ($4::bool OR t.diajukan_role IS DISTINCT FROM 'admin' OR t.modul = 'industri')
         AND ($4::bool
              OR (t.status = 'menunggu' AND cardinality(a.peninjau) > 0 AND NULLIF($2, '')::int = ANY(a.peninjau))
              OR ((t.status <> 'menunggu' OR cardinality(a.peninjau) = 0) AND NULLIF($2, '')::int = ANY(a.penyetuju)))

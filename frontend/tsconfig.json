@@ -1,5 +1,8 @@
 {
   "compilerOptions": {
+		"paths": {
+			"xlsx-js-style": ["./node_modules/xlsx-js-style/types"]
+		},
     "target": "ES2022",
     "lib": [
       "ES2022",

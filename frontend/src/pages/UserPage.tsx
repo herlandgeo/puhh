@@ -9,6 +9,7 @@ import {
   Activity, Clock, UserCheck, UserX, Eye, EyeOff, AlertCircle, Wifi } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
+import AksesModulForm from '../components/AksesModulForm'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
@@ -490,6 +491,7 @@ export default function UserPage() {
   const [q, setQ]               = useState('')
   const [form, setForm]         = useState<(Partial<AkunUser> & { password?: string }) | null>(null)
   const [pwUser, setPwUser]     = useState<AkunUser | null>(null)
+  const [aksesUser, setAksesUser] = useState<AkunUser | null>(null)
   // Siapa yang sedang online (superadmin saja): diperbarui tiap 30 detik
   const [online, setOnline]     = useState<Record<number, UserOnline>>({})
   useEffect(() => {
@@ -663,6 +665,7 @@ export default function UserPage() {
           {/* Form */}
           {form   && <UserForm initial={form.id ? form : null} isSuper={isSuper} onSave={handleSave} onClose={() => setForm(null)}/>}
           {pwUser && <PasswordForm user={pwUser} onClose={() => setPwUser(null)}/>}
+          {aksesUser && <AksesModulForm userId={aksesUser.id} username={aksesUser.username} onClose={() => setAksesUser(null)}/>}
 
           <TabelAtribut
             chip={[

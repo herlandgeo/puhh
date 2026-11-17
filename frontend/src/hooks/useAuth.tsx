@@ -12,6 +12,8 @@ export interface Pengguna {
   permissions?: string[]
   /** plugin aplikasi yang boleh dipakai (Pengaturan → Plugin Aplikasi) */
   plugins?: string[]
+  /** pembatasan per user oleh superadmin: null = tanpa batas, daftar = hanya kunci modul ini */
+  akses_modul?: string[] | null
   [k: string]: unknown
 }
 type Remember = { selector?: string; validator?: string } | null | undefined

@@ -1,6 +1,7 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav, bolehMasuk, type ItemNav } from '../config/nav'
+import { t } from '../utils/bahasa'
 import type { NilaiAuth } from '../hooks/useAuth'
 import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
@@ -115,7 +116,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           )}
           {!!results?.lhp?.length && (
             <div className="mb-1">
-              <div className="dropdown-section">LHP</div>
+              <div className="dropdown-section">{t('LHP')}</div>
               {results.lhp.map(r => (
                 <button key={r.id_kayu} onClick={() => go('/lhp')}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[var(--c-surface2)] transition-colors">
@@ -130,7 +131,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           )}
           {!!results?.penjualan?.length && (
             <div className="mb-1">
-              <div className="dropdown-section">Penjualan</div>
+              <div className="dropdown-section">{t('Penjualan')}</div>
               {results.penjualan.map(r => (
                 <button key={r.id} onClick={() => go('/penjualan')}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[var(--c-surface2)] transition-colors">
@@ -145,7 +146,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           )}
           {!!results?.customer?.length && (
             <div>
-              <div className="dropdown-section">Pembeli</div>
+              <div className="dropdown-section">{t('Pembeli')}</div>
               {results.customer.map(r => (
                 <button key={r.id} onClick={() => go('/customer')}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[var(--c-surface2)] transition-colors">
@@ -219,7 +220,7 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
         <div className="dropdown-menu">
           {overflowItems.length > 0 && (
             <>
-              <div className="dropdown-section">Menu Utama</div>
+              <div className="dropdown-section">{t('Menu Utama')}</div>
               {overflowItems.map(item => {
                 if (item.onlyRoles && !item.onlyRoles.includes(user?.role ?? '')) return null
                 if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
@@ -230,11 +231,11 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
                     onClick={() => setOpen(false)}
                     className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}>
                     <item.icon size={14} />
-                    {item.label}
+                    {t(item.label)}
                   </NavLink>
                 )
               })}
-              <div className="dropdown-section">Administrasi</div>
+              <div className="dropdown-section">{t('Pengaturan')}</div>
             </>
           )}
           {ADMIN_ITEMS.map(item => {
@@ -246,7 +247,7 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
                 onClick={() => setOpen(false)}
                 className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}>
                 <item.icon size={14} />
-                {item.label}
+                {t(item.label)}
                 {item.badge && (
                   <span className="ml-auto text-[9px] px-1 rounded"
                     style={{ background: '#fef2f2', color: '#991b1b' }}>{item.badge}</span>
@@ -307,7 +308,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }: {
                   transition: 'all 0.12s',
                 }}>
                 <item.icon size={15} />
-                {item.label}
+                {t(item.label)}
               </NavLink>
             )
           })}
@@ -382,7 +383,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
           Beranda
         </NavLink>
         {grup.map((g, i) => (
-          <button key={g.judul} onClick={() => setTab(i)}
+          <button key={t(g.judul)} onClick={() => setTab(i)}
             style={{ height: 24, padding: '0 13px', fontSize: 12.5,
                      fontWeight: i === tab ? 700 : 500,
                      color: i === tab ? 'var(--c-accent)' : 'var(--c-text2)',
@@ -390,7 +391,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                      border: `1px solid ${i === tab ? 'var(--c-border)' : 'transparent'}`,
                      borderBottom: `1px solid ${i === tab ? 'var(--c-surface)' : 'transparent'}`,
                      borderRadius: '5px 5px 0 0', cursor: 'pointer' }}>
-            {g.judul}
+            {t(g.judul)}
           </button>
         ))}
       </div>
@@ -410,7 +411,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                                    : location.pathname.startsWith(it.to)
               return (
                 <NavLink key={it.to} to={it.to}
-                  title={bolehMasuk(it, { user, can }) ? it.label : `${it.label} — belum diberi akses (Pengaturan → Hak Akses)`}
+                  title={bolehMasuk(it, { user, can }) ? it.label : `${t(it.label)} — belum diberi akses (Pengaturan → Hak Akses)`}
                   style={{
                     width: 72, minWidth: 60, height: 54, flexShrink: 1,
                     display: 'flex', flexDirection: 'column',
@@ -439,14 +440,14 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                   </span>
                   <span style={{ padding: '0 2px', width: '100%', overflow: 'hidden',
                                  display: '-webkit-box', WebkitLineClamp: 2,
-                                 WebkitBoxOrient: 'vertical' }}>{it.label}</span>
+                                 WebkitBoxOrient: 'vertical' }}>{t(it.label)}</span>
                 </NavLink>
               )
             })}
           </div>
           <div style={{ textAlign: 'center', fontSize: 10.5, color: 'var(--c-text3)',
                         padding: '1px 0 3px' }}>
-            {isi.judul}
+            {t(isi.judul)}
           </div>
         </div>
 
@@ -476,7 +477,7 @@ function KeteranganLayar({ layar }: { layar: string }) {
       {tetangga.length > 1 && (
         <div>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text)', margin: '2px 0 4px' }}>
-            {kelompok?.title || 'Layar lain'}
+            {t(kelompok?.title || 'Layar lain')}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {tetangga.map(it => (
@@ -487,7 +488,7 @@ function KeteranganLayar({ layar }: { layar: string }) {
                            ? 'var(--c-side-active-text)' : 'var(--c-text)',
                          background: location.pathname.startsWith(it.to)
                            ? 'var(--c-side-active)' : 'transparent' }}>
-                <it.icon size={14} style={{ color: 'var(--c-accent)' }} /> {it.label}
+                <it.icon size={14} style={{ color: 'var(--c-accent)' }} /> {t(it.label)}
               </NavLink>
             ))}
           </div>

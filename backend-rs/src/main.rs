@@ -205,7 +205,8 @@ async fn main() {
         .merge(template_marker::router())
         .merge(template_dok::router())
         .merge(template_bantu::router())
-        .merge(lap_rekap_skshhk::router());
+        .merge(lap_rekap_skshhk::router())
+        .merge(sipuhh_rs::akses::router());
     let api = api.merge(auth::router());
 
     // frontend React dari dist; /api tak dikenal → 404 JSON
@@ -217,6 +218,8 @@ async fn main() {
         .layer(middleware::from_fn(sipuhh_rs::db::ulang_bila_putus))
         // tulis ke modul beralur persetujuan ditahan sampai disetujui (persetujuan.rs)
         .layer(middleware::from_fn_with_state(state.clone(), sipuhh_rs::persetujuan::tahan))
+        // pengguna terbatas (akses.rs): modul di luar daftar yang dicentang superadmin ditolak
+        .layer(middleware::from_fn_with_state(state.clone(), sipuhh_rs::akses::guard_akses))
         .with_state(state)
         .layer(middleware::from_fn_with_state(cfg, guard_industri))
         // paling luar: preflight CORS dijawab sebelum penjaga auth

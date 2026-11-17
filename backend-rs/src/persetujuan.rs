@@ -48,7 +48,18 @@ pub const MODUL: &[(&str, &str, &str)] = &[
     ("plugin", "Plugin", "Pengajuan dari plugin aplikasi (mis. Data Ukur)"),
     ("sipashut", "Laporan: SIPASHUT, Luasan Petak, Kegiatan Harian", "Lapor per batang, realisasi luasan petak, catatan kegiatan harian"),
     ("master", "Master Data", "Semua tab Master Data"),
+    ("industri", "Portal Industri", "Input, ubah & hapus data Portal Industri (produksi, penjualan, DKDS, dokumen). Pengajuan admin diputus peninjau/penyetuju di sini"),
+    ("pemasaran", "Pemasaran", "Kontrak buyers & harga kayu dari plugin Pemasaran (buyers baru, PO/kontrak, harga per kelompok). Diputus penyetuju yang ditentukan, mis. Manager Pemasaran"),
 ];
+
+/// Izin matriks yang wajib dipegang role selain superadmin/industri untuk menulis ke Portal Industri.
+const IZIN_INDUSTRI_TULIS: &str = "portal_industri_tulis";
+
+/// Pengajuan admin diputus superadmin saja, kecuali modul Portal Industri (yang diputus
+/// peninjau/penyetuju yang ditentukan di Alur Persetujuan).
+pub fn admin_khusus_sa(diajukan_role: Option<&str>, modul: &str) -> bool {
+    diajukan_role == Some("admin") && modul != "industri" && modul != "pemasaran"
+}
 
 /// Modul sebuah jalur API (None = tidak lewat alur persetujuan).
 pub fn modul_jalur(path: &str) -> Option<&'static str> {
@@ -67,6 +78,10 @@ pub fn modul_jalur(path: &str) -> Option<&'static str> {
         Some("sipashut")
     } else if ada("/api/master") {
         Some("master")
+    } else if ada("/api/industri") {
+        Some("industri")
+    } else if ada("/api/customer") {
+        Some("pemasaran")
     } else {
         None
     }
@@ -97,6 +112,8 @@ pub(crate) struct Diputar;
 
 /// Pseudo-modul untuk input admin di luar modul alur (penjualan, customer, BAP, GIS, dll.).
 pub const MODUL_ADMIN: &str = "admin";
+/// Modul kontrak buyers & harga dari plugin Pemasaran (lihat pemasaran.rs).
+pub const MODUL_PEMASARAN: &str = "pemasaran";
 
 /// Jalur yang TIDAK ditahan untuk admin: sesi/akun, persetujuan itu sendiri, konfigurasi sistem,
 /// plugin, dan asisten. Manajemen user tetap diatur matriks hak akses (superadmin), bukan persetujuan.
@@ -114,11 +131,14 @@ fn ada_di(path: &str, p: &str) -> bool {
     path == p || path.starts_with(&format!("{p}/"))
 }
 
-/// Tulisan admin yang harus menunggu persetujuan superadmin.
+/// POST yang sebenarnya hanya membaca (pencarian, pratinjau, uji kirim): tak pernah ditahan.
+fn baca_saja(path: &str) -> bool {
+    ADMIN_BACA_AKHIR.iter().any(|s| path.ends_with(s))
+}
+
+/// Tulisan admin yang harus menunggu persetujuan.
 fn admin_ditahan(path: &str) -> bool {
-    path.starts_with("/api/")
-        && !ADMIN_LEWAT.iter().any(|p| ada_di(path, p))
-        && !ADMIN_BACA_AKHIR.iter().any(|s| path.ends_with(s))
+    path.starts_with("/api/") && !ADMIN_LEWAT.iter().any(|p| ada_di(path, p)) && !baca_saja(path)
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
@@ -188,7 +208,7 @@ pub async fn peran(pool: &sqlx::PgPool, u: &AuthUser, modul: &str) -> Result<(bo
 /// `peran` untuk satu pengajuan: input admin hanya boleh ditinjau/disetujui superadmin,
 /// apa pun daftar peninjau/penyetuju modulnya.
 async fn peran_pengajuan(pool: &sqlx::PgPool, u: &AuthUser, b: &Baris) -> Result<(bool, bool), ApiError> {
-    if b.diajukan_role.as_deref() == Some("admin") {
+    if admin_khusus_sa(b.diajukan_role.as_deref(), &b.modul) {
         let sa = u.role() == "superadmin";
         return Ok((sa, sa));
     }
@@ -219,6 +239,12 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
         Err(_) => return next.run(Request::from_parts(parts, body)).await,
     };
     let role = claims.role.clone().unwrap_or_default();
+    // tulis Portal Industri oleh role selain superadmin/industri wajib izin matriks (sebelum cabang di bawah)
+    if ada_di(&path, "/api/industri") && !matches!(role.as_str(), "superadmin" | "industri") && !baca_saja(&path) {
+        if AuthUser(claims.clone()).butuh_izin(&s.pool, IZIN_INDUSTRI_TULIS).await.is_err() {
+            return galat(StatusCode::FORBIDDEN, "Akun ini tidak diizinkan mengubah data Portal Industri");
+        }
+    }
     // superadmin langsung; role tanpa hak tulis dibiarkan ditolak handler-nya seperti biasa
     if role == "superadmin" || role_level(&role) < role_level("operator") {
         return next.run(Request::from_parts(parts, body)).await;
@@ -262,29 +288,25 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     let ringkasan = ringkas(&parts.method, &path, json_badan.as_ref(), berkas.as_deref());
     let uid: Option<i32> = claims.sub.parse().ok();
     let nama = claims.nama.clone().or(claims.username.clone()).unwrap_or_default();
-    let r: Result<(i32,), _> = sqlx::query_as(
-        "INSERT INTO t_persetujuan (modul, ringkasan, metode, jalur, content_type, badan, badan_json, berkas,
-                                    diajukan_oleh, diajukan_nama, riwayat, diajukan_role)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                 jsonb_build_array(jsonb_build_object('waktu', NOW(), 'aksi', 'diajukan', 'oleh', $10::text)), $11)
-         RETURNING id",
+    let r = catat(
+        &s.pool,
+        Catatan {
+            modul: modul.to_string(),
+            ringkasan: ringkasan.clone(),
+            metode: parts.method.as_str().to_string(),
+            jalur: jalur.clone(),
+            content_type: ct.clone(),
+            badan: badan.to_vec(),
+            badan_json: json_badan.clone(),
+            berkas: berkas.clone(),
+            diajukan_oleh: uid,
+            diajukan_nama: nama.clone(),
+            diajukan_role: role.clone(),
+        },
     )
-    .bind(modul)
-    .bind(&ringkasan)
-    .bind(parts.method.as_str())
-    .bind(&jalur)
-    .bind(&ct)
-    .bind(badan.to_vec())
-    .bind(&json_badan)
-    .bind(&berkas)
-    .bind(uid)
-    .bind(&nama)
-    .bind(&role)
-    .persistent(false)
-    .fetch_one(&s.pool)
     .await;
     match r {
-        Ok((id,)) => (
+        Ok(id) => (
             StatusCode::ACCEPTED,
             Json(json!({
                 "ok": true,
@@ -442,7 +464,7 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         "tugas" => "((t.status = 'menunggu' AND t.modul = ANY($2) AND NOT (t.modul = ANY($4)))
                      OR (t.status IN ('ditinjau','gagal') AND t.modul = ANY($3))
                      OR (t.status = 'menunggu' AND t.modul = ANY($4) AND t.modul = ANY($3)))
-                    AND t.diajukan_oleh IS DISTINCT FROM $1",
+                    AND ($8 OR t.diajukan_oleh IS DISTINCT FROM $1)",
         "saya" => "t.diajukan_oleh = $1",
         // riwayat: semua yang boleh saya lihat (modul saya + pengajuan saya)
         _ if pantau => "TRUE",
@@ -454,7 +476,7 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
            AND ($5 = '' OR t.status = $5 OR ($5 = 'terbuka' AND t.status IN ('menunggu','ditinjau','gagal'))
                 OR ($5 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
            AND ($6 = '' OR t.modul = $6)
-           AND ($8 OR t.diajukan_role IS DISTINCT FROM 'admin' OR t.diajukan_oleh = $1)
+           AND ($8 OR t.diajukan_role IS DISTINCT FROM 'admin' OR t.modul = 'industri' OR t.diajukan_oleh = $1)
            AND ($7 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $7 || '%')
          ORDER BY t.diajukan_pada DESC LIMIT 500"
     );
@@ -875,6 +897,91 @@ async fn alur_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) ->
     Ok(Json(json!({ "ok": true })).into_response())
 }
 
+/// Satu pengajuan yang dicatat ke `t_persetujuan` (dipakai middleware `tahan` dan plugin Pemasaran).
+pub struct Catatan {
+    pub modul: String,
+    pub ringkasan: String,
+    pub metode: String,
+    pub jalur: String,
+    pub content_type: Option<String>,
+    pub badan: Vec<u8>,
+    pub badan_json: Option<Value>,
+    pub berkas: Option<String>,
+    pub diajukan_oleh: Option<i32>,
+    pub diajukan_nama: String,
+    pub diajukan_role: String,
+}
+
+/// Simpan pengajuan dengan status `menunggu` dan kembalikan id-nya.
+pub async fn catat(pool: &sqlx::PgPool, c: Catatan) -> Result<i32, sqlx::Error> {
+    let (id,): (i32,) = sqlx::query_as(
+        "INSERT INTO t_persetujuan (modul, ringkasan, metode, jalur, content_type, badan, badan_json, berkas,
+                                    diajukan_oleh, diajukan_nama, riwayat, diajukan_role)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                 jsonb_build_array(jsonb_build_object('waktu', NOW(), 'aksi', 'diajukan', 'oleh', $10::text)), $11)
+         RETURNING id",
+    )
+    .bind(c.modul)
+    .bind(c.ringkasan)
+    .bind(c.metode)
+    .bind(c.jalur)
+    .bind(c.content_type)
+    .bind(c.badan)
+    .bind(c.badan_json)
+    .bind(c.berkas)
+    .bind(c.diajukan_oleh)
+    .bind(c.diajukan_nama)
+    .bind(c.diajukan_role)
+    .persistent(false)
+    .fetch_one(pool)
+    .await?;
+    Ok(id)
+}
+
+/// Jalankan permintaan sebagai akun `c` lewat router aplikasi (tanpa melewati `tahan` untuk tulisan —
+/// pemanggil memastikan jalurnya boleh). Hasil: (status, content-type, badan mentah).
+pub async fn ambil_sebagai(
+    s: &AppState,
+    c: &crate::jwt::Claims,
+    metode: Method,
+    jalur: &str,
+    ct: Option<&str>,
+    badan: Vec<u8>,
+) -> Result<(u16, String, Vec<u8>), String> {
+    let router = ROUTER.get().ok_or("router belum siap")?.clone();
+    let uid: i64 = c.sub.parse().map_err(|_| "akun tidak dikenal".to_string())?;
+    let username = c.username.clone().unwrap_or_default();
+    let nama = c.nama.clone().unwrap_or_else(|| username.clone());
+    let role = c.role.clone().unwrap_or_default();
+    let (token, _) = jwt::issue(&s.cfg, TokenKind::Access, &Identity { user_id: uid, username: &username, nama: &nama, role: &role }, false);
+    let mut rb = Request::builder().method(metode).uri(jalur).header(header::AUTHORIZATION, format!("Bearer {token}"));
+    if let Some(ct) = ct {
+        rb = rb.header(header::CONTENT_TYPE, ct);
+    }
+    let mut req = rb.body(Body::from(badan)).map_err(|e| e.to_string())?;
+    req.extensions_mut().insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0))));
+    let res = router.oneshot(req).await.map_err(|e| e.to_string())?;
+    let kode = res.status().as_u16();
+    let tipe = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let isi = to_bytes(res.into_body(), 25 * 1024 * 1024).await.map_err(|e| e.to_string())?;
+    Ok((kode, tipe, isi.to_vec()))
+}
+
+/// Seperti `ambil_sebagai`, tetapi jawaban dibaca sebagai JSON (teks biasa dibungkus `{teks}`).
+pub async fn kirim_sebagai(
+    s: &AppState,
+    c: &crate::jwt::Claims,
+    metode: Method,
+    jalur: &str,
+    ct: Option<&str>,
+    badan: Vec<u8>,
+) -> Result<(u16, Value), String> {
+    let (kode, _, isi) = ambil_sebagai(s, c, metode, jalur, ct, badan).await?;
+    let v = serde_json::from_slice::<Value>(&isi)
+        .unwrap_or_else(|_| json!({ "teks": String::from_utf8_lossy(&isi[..isi.len().min(2000)]) }));
+    Ok((kode, v))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -918,6 +1025,18 @@ mod tests {
         assert!(!admin_ditahan("/api/persetujuan/3/setujui"));
         assert!(!admin_ditahan("/api/sistem/buka-tautan"));
         assert!(!admin_ditahan("/api/plugin-host/x/info"));
+    }
+
+    #[test]
+    fn portal_industri_modul_dan_pengajuan_admin() {
+        assert_eq!(modul_jalur("/api/industri/produksi/3"), Some("industri"));
+        assert_eq!(modul_jalur("/api/industri/produksi/baca-hasil"), Some("industri"));
+        assert!(admin_ditahan("/api/industri/dkds"));
+        // pengajuan admin di Portal Industri diputus peninjau/penyetuju yang ditentukan, modul lain superadmin
+        assert!(!admin_khusus_sa(Some("admin"), "industri"));
+        assert!(admin_khusus_sa(Some("admin"), "lhc"));
+        assert!(!admin_khusus_sa(Some("operator"), "lhc"));
+        assert!(!admin_khusus_sa(None, "lhc"));
     }
 
     #[test]

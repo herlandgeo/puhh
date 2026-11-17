@@ -46,75 +46,79 @@ export interface ItemNav {
   minRole?: string
   onlyRoles?: string[]
   akses?: string
+  /** kunci pembatasan per user (akses.rs); 'plugin:*' = plugin apa pun */
+  modul?: string
   badge?: string
   plugin?: string
 }
 
 export const NAV_ITEMS: ItemNav[] = [
   // ── Dashboard ────────────────────────────────────────────────
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard',
+  { to: '/dashboard', modul: 'dashboard', icon: LayoutDashboard, label: 'Dashboard',
     group: null, area: 'primary', priority: 1, end: true },
 
   // ── Produksi ─────────────────────────────────────────────────
-  { to: '/lhc',        icon: TreePine, label: 'LHC',
+  { to: '/lhc', modul: 'lhc',        icon: TreePine, label: 'LHC',
     group: 'Produksi', area: 'primary', priority: 1 },
-  { to: '/pengukuran', icon: Ruler,    label: 'Pengukuran',
+  { to: '/pengukuran', modul: 'pengukuran', icon: Ruler,    label: 'Pengukuran',
     group: 'Produksi', area: 'primary', priority: 2 },
-  { to: '/lhp',        icon: Package,  label: 'LHP & Stok',
+  { to: '/lhp', modul: 'lhp',        icon: Package,  label: 'LHP & Stok',
     group: 'Produksi', area: 'primary', priority: 1 },
-  { to: '/stapel',     icon: Layers,   label: 'Stapel Meter',
+  { to: '/stapel', modul: 'stapel',     icon: Layers,   label: 'Stapel Meter',
     group: 'Produksi', area: 'primary', priority: 3 },
-  { to: '/penarikan',  icon: Tractor,  label: 'Penarikan Kayu',
+  { to: '/penarikan', modul: 'penarikan',  icon: Tractor,  label: 'Penarikan Kayu',
     group: 'Produksi', area: 'primary', priority: 3 },
-  // Plugin aplikasi (paket .puhhplugin, Pengaturan → Plugin Aplikasi): tampil bila user punya
-  // minimal satu plugin berizin; superadmin selalu (layar Review Pengajuan ada di sini)
-  { to: '/plugin', icon: Blocks, label: 'Plugin',
-    group: 'Produksi', area: 'primary', priority: 4, plugin: '*' },
 
   // ── Penjualan ────────────────────────────────────────────────
-  { to: '/penjualan', icon: ShoppingCart, label: 'Penjualan',
+  { to: '/penjualan', modul: 'penjualan', icon: ShoppingCart, label: 'Penjualan',
     group: 'Penjualan', area: 'primary', priority: 1 },
   // DKDS / Afkir kayu bulat (afkir_kb.rs): batang keluar dari stok tanpa penjualan
-  { to: '/afkir-kb',  icon: PackageX,     label: 'DKDS / Afkir Kayu',
+  { to: '/afkir-kb', modul: 'lhp',  icon: PackageX,     label: 'DKDS / Afkir Kayu',
     group: 'Penjualan', area: 'primary', priority: 3, minRole: 'viewer' },
-  { to: '/scan',      icon: QrCode,       label: 'QR & Scan',
+  { to: '/scan', modul: 'qr',      icon: QrCode,       label: 'QR & Scan',
     group: 'Penjualan', area: 'admin', onlyRoles: ['operator', 'superadmin'] },
 
   // ── Laporan & Peta ───────────────────────────────────────────
-  { to: '/laporan', icon: FileText, label: 'Laporan',
+  { to: '/laporan', modul: 'laporan', icon: FileText, label: 'Laporan',
     group: 'Laporan & Peta', area: 'primary', priority: 2, perm: 'generate_laporan' },
-  { to: '/map',     icon: Map,      label: 'Monitoring Spasial',
+  { to: '/map', modul: 'peta',     icon: Map,      label: 'Monitoring Spasial',
     group: 'Laporan & Peta', area: 'primary', priority: 4, perm: 'view_map_gis' },
 
-  // ── Persetujuan ──────────────────────────────────────────────
-  // Antrean & riwayat alur persetujuan input (persetujuan.rs). Semua pengguna: pengaju melihat
-  // pengajuannya, peninjau/penyetuju (Master → Alur Persetujuan) melihat tugasnya.
-  { to: '/persetujuan', icon: ClipboardCheck, label: 'Persetujuan',
-    group: 'Persetujuan', area: 'primary', priority: 2, minRole: 'viewer' },
+  // ── Plugin ───────────────────────────────────────────────────
+  // Plugin aplikasi (paket .puhhplugin, Pengaturan → Plugin Aplikasi): tampil bila user punya
+  // minimal satu plugin berizin; superadmin selalu (layar Review Pengajuan ada di sini)
+  { to: '/plugin', modul: 'plugin:*', icon: Blocks, label: 'Plugin',
+    group: 'Plugin', area: 'primary', priority: 4, plugin: '*' },
 
   // ── Industri ─────────────────────────────────────────────────
   // Tampil untuk semua pengguna; masuk hanya akun industri, superadmin, atau role yang
   // diberi izin "Buka Portal Industri" di Hak Akses (migrasi 0056).
-  { to: '/industri', icon: Factory, label: 'Portal Industri',
+  { to: '/industri', modul: 'industri', icon: Factory, label: 'Portal Industri',
     group: 'Industri', area: 'primary', priority: 4, akses: 'portal_industri' },
 
   // ── Data Master ──────────────────────────────────────────────
-  { to: '/customer', icon: Building2, label: 'Pembeli',
+  { to: '/customer', modul: 'pembeli', icon: Building2, label: 'Pembeli',
     group: 'Data Master', area: 'admin', perm: 'master_customer' },
-  { to: '/master',   icon: Database,  label: 'Master Data',
+  { to: '/master', modul: 'master',   icon: Database,  label: 'Master Data',
     group: 'Data Master', area: 'admin', perm: 'master_data' },
 
-  // ── Administrasi ─────────────────────────────────────────────
-  { to: '/users',            icon: UserCog,  label: 'Manajemen User',
-    group: 'Administrasi', area: 'admin', perm: 'lihat_users' },
-  { to: '/audit-log',        icon: History,  label: 'Audit Log',
-    group: 'Administrasi', area: 'admin', perm: 'lihat_audit' },
-  { to: '/pengaturan',       icon: Settings, label: 'Pengaturan Sistem',
-    group: 'Administrasi', area: 'admin', perm: 'view_app_config' },
-  { to: '/query-editor',     icon: Terminal, label: 'Query Editor',
-    group: 'Administrasi', area: 'admin', perm: 'view_query_editor', badge: 'SA' },
-  { to: '/landing-settings', icon: Image,    label: 'Landing Page',
-    group: 'Administrasi', area: 'admin', perm: 'view_landing_settings', badge: 'SA' },
+  // ── Persetujuan ──────────────────────────────────────────────
+  // Antrean & riwayat alur persetujuan input (persetujuan.rs). Semua pengguna: pengaju melihat
+  // pengajuannya, peninjau/penyetuju (Master → Alur Persetujuan) melihat tugasnya.
+  { to: '/persetujuan', modul: 'persetujuan', icon: ClipboardCheck, label: 'Persetujuan',
+    group: 'Persetujuan', area: 'primary', priority: 2, minRole: 'viewer' },
+
+  // ── Pengaturan ───────────────────────────────────────────────
+  { to: '/users', modul: 'pengguna',            icon: UserCog,  label: 'Manajemen User',
+    group: 'Pengaturan', area: 'admin', perm: 'lihat_users' },
+  { to: '/audit-log', modul: 'audit',        icon: History,  label: 'Audit Log',
+    group: 'Pengaturan', area: 'admin', perm: 'lihat_audit' },
+  { to: '/pengaturan', modul: 'pengaturan',       icon: Settings, label: 'Pengaturan Sistem',
+    group: 'Pengaturan', area: 'admin', perm: 'view_app_config' },
+  { to: '/query-editor', modul: 'pengaturan',     icon: Terminal, label: 'Query Editor',
+    group: 'Pengaturan', area: 'admin', perm: 'view_query_editor', badge: 'SA' },
+  { to: '/landing-settings', modul: 'pengaturan', icon: Image,    label: 'Landing Page',
+    group: 'Pengaturan', area: 'admin', perm: 'view_landing_settings', badge: 'SA' },
 ]
 
 /** Menu top-nav (dipangkas menurut lebar layar). */
@@ -150,6 +154,7 @@ export function bolehMasuk(
   item: ItemNav,
   { user, can }: Pick<NilaiAuth, 'user' | 'can'>,
 ): boolean {
+  if (!aksesModulBolehh(user, item.modul)) return false
   if (!item.akses) return true
   return !!user && (user.role === 'industri' || can(item.akses))
 }
@@ -157,10 +162,21 @@ export function bolehMasuk(
 /**
  * Menu tampil atau tidak (bukan izin masuk: lihat `bolehMasuk`).
  */
+/**
+ * Pembatasan akses per user (akses.rs): `akses_modul` null = tanpa batas; daftar = hanya kunci itu.
+ * Kunci `plugin:*` diperiksa sebagai "ada plugin yang diizinkan".
+ */
+export function aksesModulBolehh(user: { akses_modul?: string[] | null } | null | undefined, kunci?: string): boolean {
+  if (!kunci || !user || user.akses_modul == null) return true
+  if (kunci === 'plugin:*') return user.akses_modul.some(k => k.startsWith('plugin:'))
+  return user.akses_modul.includes(kunci)
+}
+
 export function canSeeNav(
   item: ItemNav,
   { user, can, hasRole }: Pick<NilaiAuth, 'user' | 'can' | 'hasRole'>,
 ): boolean {
+  if (!aksesModulBolehh(user, item.modul)) return false
   if (item.plugin)    return !!user && (user.role === 'superadmin' || (user.plugins || []).length > 0)
   if (item.onlyRoles) return !!user && item.onlyRoles.includes(user.role)
   if (item.perm)      return can(item.perm)
