@@ -93,7 +93,33 @@ fn hanya_uji(path: &str, query: Option<&str>) -> bool {
 
 /// Penanda permintaan yang sedang diputar ulang setelah disetujui (melewati `tahan`).
 #[derive(Clone, Copy)]
-struct Diputar;
+pub(crate) struct Diputar;
+
+/// Pseudo-modul untuk input admin di luar modul alur (penjualan, customer, BAP, GIS, dll.).
+pub const MODUL_ADMIN: &str = "admin";
+
+/// Jalur yang TIDAK ditahan untuk admin: sesi/akun, persetujuan itu sendiri, konfigurasi sistem,
+/// plugin, dan asisten. Manajemen user tetap diatur matriks hak akses (superadmin), bukan persetujuan.
+const ADMIN_LEWAT: &[&str] = &[
+    "/api/auth", "/api/persetujuan", "/api/notifikasi", "/api/update-check", "/api/sistem", "/api/admin",
+    "/api/asisten", "/api/plugin-host", "/api/plugin-pengajuan", "/api/plugin-app",
+];
+/// Akhiran POST yang hanya membaca (pencarian, pratinjau, uji kirim) dan tak pernah ditahan.
+const ADMIN_BACA_AKHIR: &[&str] = &[
+    "/resolve", "/lookup", "/cari-bulk", "/baca-hasil", "/ringkas-volume", "/periksa", "/pratinjau-uji",
+    "/parse-shp", "/test", "/models",
+];
+
+fn ada_di(path: &str, p: &str) -> bool {
+    path == p || path.starts_with(&format!("{p}/"))
+}
+
+/// Tulisan admin yang harus menunggu persetujuan superadmin.
+fn admin_ditahan(path: &str) -> bool {
+    path.starts_with("/api/")
+        && !ADMIN_LEWAT.iter().any(|p| ada_di(path, p))
+        && !ADMIN_BACA_AKHIR.iter().any(|s| path.ends_with(s))
+}
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
 
@@ -159,6 +185,16 @@ pub async fn peran(pool: &sqlx::PgPool, u: &AuthUser, modul: &str) -> Result<(bo
     Ok((a.peninjau.contains(&id), a.penyetuju.contains(&id)))
 }
 
+/// `peran` untuk satu pengajuan: input admin hanya boleh ditinjau/disetujui superadmin,
+/// apa pun daftar peninjau/penyetuju modulnya.
+async fn peran_pengajuan(pool: &sqlx::PgPool, u: &AuthUser, b: &Baris) -> Result<(bool, bool), ApiError> {
+    if b.diajukan_role.as_deref() == Some("admin") {
+        let sa = u.role() == "superadmin";
+        return Ok((sa, sa));
+    }
+    peran(pool, u, &b.modul).await
+}
+
 // ── middleware ───────────────────────────────────────────────
 
 fn tulis(m: &Method) -> bool {
@@ -174,7 +210,6 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
         return next.run(req).await;
     }
     let path = req.uri().path().to_string();
-    let Some(modul) = modul_jalur(&path) else { return next.run(req).await };
     if BACA_SAJA.contains(&path.as_str()) || hanya_uji(&path, req.uri().query()) {
         return next.run(req).await;
     }
@@ -188,9 +223,26 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     if role == "superadmin" || role_level(&role) < role_level("operator") {
         return next.run(Request::from_parts(parts, body)).await;
     }
-    let aktif = match semua_alur(&s.pool).await {
-        Ok(m) => m.get(modul).map(|a| a.aktif).unwrap_or(false),
-        Err(_) => false,
+    // admin: SEMUA tulis ditahan (alur aktif atau tidak); hanya superadmin yang memutusnya
+    let admin = role == "admin";
+    let modul = if admin {
+        if !admin_ditahan(&path) {
+            return next.run(Request::from_parts(parts, body)).await;
+        }
+        modul_jalur(&path).unwrap_or(MODUL_ADMIN)
+    } else {
+        match modul_jalur(&path) {
+            Some(m) => m,
+            None => return next.run(Request::from_parts(parts, body)).await,
+        }
+    };
+    let aktif = if admin {
+        true
+    } else {
+        match semua_alur(&s.pool).await {
+            Ok(m) => m.get(modul).map(|a| a.aktif).unwrap_or(false),
+            Err(_) => false,
+        }
     };
     if !aktif {
         return next.run(Request::from_parts(parts, body)).await;
@@ -212,9 +264,9 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     let nama = claims.nama.clone().or(claims.username.clone()).unwrap_or_default();
     let r: Result<(i32,), _> = sqlx::query_as(
         "INSERT INTO t_persetujuan (modul, ringkasan, metode, jalur, content_type, badan, badan_json, berkas,
-                                    diajukan_oleh, diajukan_nama, riwayat)
+                                    diajukan_oleh, diajukan_nama, riwayat, diajukan_role)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                 jsonb_build_array(jsonb_build_object('waktu', NOW(), 'aksi', 'diajukan', 'oleh', $10::text)))
+                 jsonb_build_array(jsonb_build_object('waktu', NOW(), 'aksi', 'diajukan', 'oleh', $10::text)), $11)
          RETURNING id",
     )
     .bind(modul)
@@ -227,6 +279,7 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     .bind(&berkas)
     .bind(uid)
     .bind(&nama)
+    .bind(&role)
     .persistent(false)
     .fetch_one(&s.pool)
     .await;
@@ -237,7 +290,10 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
                 "ok": true,
                 "menunggu_persetujuan": true,
                 "id_persetujuan": id,
-                "pesan": format!("Dikirim untuk persetujuan (No. {id}). Data masuk setelah disetujui."),
+                "pesan": format!(
+                    "Dikirim untuk persetujuan (No. {id}). Data masuk setelah disetujui{}.",
+                    if admin { " superadmin" } else { "" }
+                ),
             })),
         )
             .into_response(),
@@ -372,6 +428,11 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
             tanpa_peninjau.push(k.to_string());
         }
     }
+    // input admin (penjualan & customer) hanya diputus superadmin
+    if sa {
+        tinjau.push(MODUL_ADMIN.into());
+        setuju.push(MODUL_ADMIN.into());
+    }
     let lingkup = a.get("lingkup").map(String::as_str).unwrap_or("tugas");
     let status = a.get("status").cloned().unwrap_or_default();
     let modul = a.get("modul").cloned().unwrap_or_default();
@@ -393,12 +454,13 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
            AND ($5 = '' OR t.status = $5 OR ($5 = 'terbuka' AND t.status IN ('menunggu','ditinjau','gagal'))
                 OR ($5 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
            AND ($6 = '' OR t.modul = $6)
+           AND ($8 OR t.diajukan_role IS DISTINCT FROM 'admin' OR t.diajukan_oleh = $1)
            AND ($7 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $7 || '%')
          ORDER BY t.diajukan_pada DESC LIMIT 500"
     );
     let mut rows = db::semua(
         &s.pool,
-        sqlx::query(&sql).bind(id).bind(&tinjau).bind(&setuju).bind(&tanpa_peninjau).bind(&status).bind(&modul).bind(&cari),
+        sqlx::query(&sql).bind(id).bind(&tinjau).bind(&setuju).bind(&tanpa_peninjau).bind(&status).bind(&modul).bind(&cari).bind(pantau),
     )
     .await?;
     // pengajuan plugin (Data Ukur) yang sudah diputus tetap tampil di riwayat & pengajuan saya
@@ -438,7 +500,13 @@ WHERE ($3 = '' OR t.status = $3 OR ($3 = 'terbuka' AND t.status IN ('menunggu','
 ORDER BY t.diajukan_pada DESC LIMIT 500";
 
 fn modul_json() -> Value {
-    json!(MODUL.iter().map(|(k, n, c)| json!({ "kunci": k, "nama": n, "cakupan": c })).collect::<Vec<_>>())
+    let mut v: Vec<Value> = MODUL.iter().map(|(k, n, c)| json!({ "kunci": k, "nama": n, "cakupan": c })).collect();
+    v.push(json!({
+        "kunci": MODUL_ADMIN,
+        "nama": "Input Admin",
+        "cakupan": "Input admin di luar modul lain (penjualan, customer, BAP, GIS, laporan, QR, dll.); selalu disetujui superadmin",
+    }));
+    json!(v)
 }
 
 struct Baris {
@@ -449,13 +517,14 @@ struct Baris {
     jalur: String,
     content_type: Option<String>,
     badan: Vec<u8>,
+    diajukan_role: Option<String>,
 }
 
 async fn muat(s: &AppState, id: i32) -> Result<Baris, ApiError> {
     crate::skema_tambahan::pastikan(&s.pool).await;
-    type R = (String, String, Option<i32>, String, String, Option<String>, Option<Vec<u8>>);
+    type R = (String, String, Option<i32>, String, String, Option<String>, Option<Vec<u8>>, Option<String>);
     let r: Option<R> = sqlx::query_as(
-        "SELECT modul, status, diajukan_oleh, metode, jalur, content_type, badan FROM t_persetujuan WHERE id=$1",
+        "SELECT modul, status, diajukan_oleh, metode, jalur, content_type, badan, diajukan_role FROM t_persetujuan WHERE id=$1",
     )
     .bind(id)
     .persistent(false)
@@ -463,7 +532,16 @@ async fn muat(s: &AppState, id: i32) -> Result<Baris, ApiError> {
     .await
     .map_err(db::galat_db)?;
     let r = r.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Pengajuan tidak ditemukan"))?;
-    Ok(Baris { modul: r.0, status: r.1, diajukan_oleh: r.2, metode: r.3, jalur: r.4, content_type: r.5, badan: r.6.unwrap_or_default() })
+    Ok(Baris {
+        modul: r.0,
+        status: r.1,
+        diajukan_oleh: r.2,
+        metode: r.3,
+        jalur: r.4,
+        content_type: r.5,
+        badan: r.6.unwrap_or_default(),
+        diajukan_role: r.7,
+    })
 }
 
 /// Isi (`filename`, bytes) berkas pertama dari badan multipart yang ditahan.
@@ -481,7 +559,7 @@ fn berkas_badan(badan: &[u8], ct: &str) -> Option<(String, Vec<u8>)> {
 
 async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     let mut b = muat(&s, id).await?;
-    let (t, st) = peran(&s.pool, &u, &b.modul).await?;
+    let (t, st) = peran_pengajuan(&s.pool, &u, &b).await?;
     let milik = b.diajukan_oleh.is_some() && b.diajukan_oleh == uid_angka(&u);
     if !(t || st || milik) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Bukan peninjau/penyetuju modul ini"));
@@ -531,7 +609,7 @@ const RIWAYAT: &str = "riwayat = riwayat || jsonb_build_array(jsonb_build_object
 
 async fn tinjau(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
     let b = muat(&s, id).await?;
-    let (t, _) = peran(&s.pool, &u, &b.modul).await?;
+    let (t, _) = peran_pengajuan(&s.pool, &u, &b).await?;
     if !t {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Anda bukan peninjau modul ini"));
     }
@@ -559,7 +637,7 @@ async fn tinjau(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bad
 
 async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
     let b = muat(&s, id).await?;
-    let (t, st) = peran(&s.pool, &u, &b.modul).await?;
+    let (t, st) = peran_pengajuan(&s.pool, &u, &b).await?;
     if !(t || st) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Anda bukan peninjau/penyetuju modul ini"));
     }
@@ -613,7 +691,7 @@ async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> H
 
 async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
     let b = muat(&s, id).await?;
-    let (_, st) = peran(&s.pool, &u, &b.modul).await?;
+    let (_, st) = peran_pengajuan(&s.pool, &u, &b).await?;
     if !st {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Anda bukan penyetuju modul ini"));
     }
@@ -822,6 +900,24 @@ mod tests {
         assert_eq!(modul_jalur("/api/master/dokumen-iso"), Some("master"));
         assert_eq!(modul_jalur("/api/penjualan"), None);
         assert_eq!(modul_jalur("/api/persetujuan/1/setujui"), None);
+    }
+
+    #[test]
+    fn admin_ditahan_semua_tulis_kecuali_baca_dan_sistem() {
+        // tulisan data ditahan (termasuk yang di luar modul alur)
+        assert!(admin_ditahan("/api/penjualan/upload"));
+        assert!(admin_ditahan("/api/customer/3/po"));
+        assert!(admin_ditahan("/api/laporan/ba-stok-opname"));
+        assert!(admin_ditahan("/api/gis/layers/4"));
+        assert!(admin_ditahan("/api/penjualanx"));
+        // baca saja, sesi, persetujuan, sistem: tidak ditahan
+        assert!(!admin_ditahan("/api/qr/ringkas-volume"));
+        assert!(!admin_ditahan("/api/pengukuran/buku-ukur/lookup"));
+        assert!(!admin_ditahan("/api/template/files/bap/periksa"));
+        assert!(!admin_ditahan("/api/auth/refresh"));
+        assert!(!admin_ditahan("/api/persetujuan/3/setujui"));
+        assert!(!admin_ditahan("/api/sistem/buka-tautan"));
+        assert!(!admin_ditahan("/api/plugin-host/x/info"));
     }
 
     #[test]

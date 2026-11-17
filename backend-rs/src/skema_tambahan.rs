@@ -46,6 +46,8 @@ pub const SQL: &[&str] = &[
         hasil          JSONB,
         riwayat        JSONB NOT NULL DEFAULT '[]'::jsonb
     )",
+    // input admin ditahan dan hanya superadmin yang memutusnya (lihat persetujuan::tahan)
+    "ALTER TABLE t_persetujuan ADD COLUMN IF NOT EXISTS diajukan_role TEXT",
     // status 'diproses' (kunci penyetuju, lihat persetujuan::setujui) belum ada di CHECK versi lama:
     // database yang sudah ada diperbarui di sini (idempoten; tabel plugin bila sudah dibuat)
     "DO $$ BEGIN
