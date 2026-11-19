@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import api from '../utils/api'
+import { klikTautanLuar } from '../utils/bukaTautan'
 import { IS_MOBILE } from '../mobile/platform'
 import { version as CURRENT_VERSION } from '../../package.json'
 
@@ -41,6 +42,24 @@ export async function cekPembaruanSekarang(): Promise<{ data: JawabanCek; info: 
   } catch { /* abaikan */ }
   window.dispatchEvent(new CustomEvent(EVENT_CEK, { detail: info }))
   return { data, info }
+}
+
+/** Unduh berkas pemasang lewat server (repo privat: token GitHub hanya ada di server, login ikut terkirim). */
+export async function unduhPembaruan(path: string): Promise<void> {
+  const res = await api.get(path.replace(/^\/api/, ''), { responseType: 'blob' })
+  const nama = /filename="([^"]+)"/.exec(res.headers['content-disposition'] || '')?.[1] || 'PUHH&IN-setup.exe'
+  const url = URL.createObjectURL(res.data)
+  const a = document.createElement('a')
+  a.href = url; a.download = nama; a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** onClick tautan unduh pembaruan: tautan lewat server diunduh dengan login, selain itu dibuka seperti biasa. */
+export function klikPembaruan(e: { preventDefault: () => void; currentTarget: HTMLAnchorElement }) {
+  const path = e.currentTarget.getAttribute('href') || ''
+  if (!path.startsWith('/api/')) return klikTautanLuar(e)
+  e.preventDefault()
+  unduhPembaruan(path).catch(() => { /* galat sudah ditampilkan api.ts */ })
 }
 
 // Terima "owner/repo" atau full URL "https://github.com/owner/repo"

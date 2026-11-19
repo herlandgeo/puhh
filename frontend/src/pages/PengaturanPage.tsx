@@ -7,10 +7,9 @@ import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth'
 
 // Versi aplikasi & pembanding semver: satu sumber dengan banner pembaruan.
-import { CURRENT_VERSION, normalizeRepo, isNewer, cekPembaruanSekarang } from '../hooks/useUpdateCheck'
+import { CURRENT_VERSION, normalizeRepo, isNewer, cekPembaruanSekarang, klikPembaruan } from '../hooks/useUpdateCheck'
 import type { JawabanCek } from '../hooks/useUpdateCheck'
 import { IS_MOBILE } from '../mobile/platform'
-import { klikTautanLuar } from '../utils/bukaTautan'
 import { fmtTglSlashJam } from '../utils/fmt'
 
 import Spinner from '../components/Spinner'
@@ -156,7 +155,7 @@ export default function PengaturanPage() {
               ) : baru ? (
                 <span>
                   Versi baru <b>v{t!.versi}</b> tersedia — banner pembaruan sudah ditampilkan di atas.{' '}
-                  {unduh && <a href={unduh} target="_blank" rel="noopener noreferrer" onClick={klikTautanLuar}
+                  {unduh && <a href={unduh} target="_blank" rel="noopener noreferrer" onClick={klikPembaruan}
                     className="underline font-semibold">
                     {(IS_MOBILE ? t!.unduh_android : t!.unduh_windows) ? 'Unduh pembaruan' : 'Lihat di GitHub Releases'}
                   </a>}

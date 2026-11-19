@@ -6,7 +6,7 @@ use crate::db;
 use crate::guard::AuthUser;
 use axum::{
     extract::{Query, State},
-    http::StatusCode,
+    http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
     Json, Router,
@@ -18,7 +18,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub const APP_VERSION: &str = "3.0.5";
+pub const APP_VERSION: &str = "3.0.6";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -29,6 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/status", get(status))
         .route("/api/update-check", get(update_check))
         .route("/api/sistem/buka-tautan", axum::routing::post(buka_tautan))
+        .route("/api/sistem/unduh-pembaruan", get(unduh_pembaruan))
 }
 
 /// Aplikasi desktop: buka tautan https di peramban bawaan Windows. WebView Tauri mengabaikan
@@ -85,6 +86,21 @@ mod uji_tautan {
         assert!(!tautan_aman("file:///C:/Windows/system32/calc.exe"));
         assert!(!tautan_aman("https://a.com\" & calc"));
         assert!(!tautan_aman("https://"));
+    }
+}
+
+#[cfg(test)]
+mod uji_pemasang {
+    use super::{cari_aset, AKHIRAN_PEMASANG};
+    use serde_json::{json, Value};
+    #[test]
+    fn pilih_pemasang_bukan_apk() {
+        let rel = json!({ "assets": [
+            { "name": "app.apk", "url": "a" },
+            { "name": "PUHH.IN_3.0.5_x64-setup.exe", "url": "b" },
+        ] });
+        assert_eq!(cari_aset(&rel, AKHIRAN_PEMASANG).and_then(|a| a.get("url")).and_then(Value::as_str), Some("b"));
+        assert!(cari_aset(&json!({ "assets": [] }), AKHIRAN_PEMASANG).is_none());
     }
 }
 
@@ -225,7 +241,8 @@ fn nama_repo(cfg: &str) -> String {
     if ok { cfg.to_string() } else { String::new() }
 }
 
-async fn cari_rilis_terbaru(s: &AppState) -> Result<Option<Value>, String> {
+/// Rilis terbaru dari GitHub + token (bila diisi). `None` = repo belum diisi di Pengaturan.
+async fn ambil_rilis(s: &AppState) -> Result<Option<(Value, Option<String>)>, String> {
     let rows = db::semua(&s.pool, sqlx::query("SELECT key, value FROM t_app_config WHERE key IN ('github_repo','github_token')"))
         .await
         .map_err(|e| format!("{e:?}"))?;
@@ -242,12 +259,13 @@ async fn cari_rilis_terbaru(s: &AppState) -> Result<Option<Value>, String> {
     if repo.is_empty() {
         return Ok(None);
     }
+    let token = cfg.get("github_token").filter(|t| !t.is_empty()).cloned();
     let klien = reqwest::Client::builder().timeout(Duration::from_secs(8)).build().map_err(|e| e.to_string())?;
     let mut req = klien
         .get(format!("https://api.github.com/repos/{repo}/releases/latest"))
         .header("Accept", "application/vnd.github+json")
         .header("User-Agent", "PUHH-IN");
-    if let Some(t) = cfg.get("github_token").filter(|t| !t.is_empty()) {
+    if let Some(t) = &token {
         req = req.header("Authorization", format!("Bearer {t}"));
     }
     let resp = req.send().await.map_err(|e| e.to_string())?;
@@ -255,15 +273,23 @@ async fn cari_rilis_terbaru(s: &AppState) -> Result<Option<Value>, String> {
         return Err(format!("HTTP {}", resp.status()));
     }
     let rel: Value = serde_json::from_slice(&resp.bytes().await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    let aset = rel.get("assets").and_then(Value::as_array).cloned().unwrap_or_default();
-    let cari = |akhiran: &[&str]| -> Option<String> {
-        aset.iter()
-            .find(|a| {
-                let n = a.get("name").and_then(Value::as_str).unwrap_or("").to_lowercase();
-                akhiran.iter().any(|x| n.ends_with(x))
-            })
-            .and_then(|a| a.get("browser_download_url").and_then(Value::as_str).map(String::from))
-    };
+    Ok(Some((rel, token)))
+}
+
+/// Aset pertama rilis yang namanya berakhiran salah satu `akhiran`.
+fn cari_aset<'a>(rel: &'a Value, akhiran: &[&str]) -> Option<&'a Value> {
+    rel.get("assets").and_then(Value::as_array)?.iter().find(|a| {
+        let n = a.get("name").and_then(Value::as_str).unwrap_or("").to_lowercase();
+        akhiran.iter().any(|x| n.ends_with(x))
+    })
+}
+
+const AKHIRAN_PEMASANG: &[&str] = &["-setup.exe", ".msi"];
+/// Tautan unduhan lewat server (bukan GitHub): repo privat tak bisa diunduh peramban tanpa login.
+const UNDUH_PEMASANG: &str = "/api/sistem/unduh-pembaruan";
+
+async fn cari_rilis_terbaru(s: &AppState) -> Result<Option<Value>, String> {
+    let Some((rel, _)) = ambil_rilis(s).await? else { return Ok(None) };
     let tag = rel.get("tag_name").and_then(Value::as_str).unwrap_or("");
     let nama = rel.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).unwrap_or(tag);
     let catatan: String = rel.get("body").and_then(Value::as_str).unwrap_or("").chars().take(600).collect();
@@ -272,9 +298,61 @@ async fn cari_rilis_terbaru(s: &AppState) -> Result<Option<Value>, String> {
         "nama": nama,
         "url": rel.get("html_url"),
         "catatan": catatan,
-        "unduh_windows": cari(&["-setup.exe", ".msi"]),
-        "unduh_android": cari(&[".apk"]),
+        "unduh_windows": cari_aset(&rel, AKHIRAN_PEMASANG).map(|_| UNDUH_PEMASANG),
+        "unduh_android": cari_aset(&rel, &[".apk"]).and_then(|a| a.get("browser_download_url")).cloned(),
     })))
+}
+
+/// Unduh berkas aset dari API GitHub (`url` aset, bukan `browser_download_url`) dengan token.
+async fn unduh_aset(api_url: &str, token: Option<&str>) -> Result<Vec<u8>, String> {
+    let klien = reqwest::Client::builder().timeout(Duration::from_secs(120)).build().map_err(|e| e.to_string())?;
+    let mut req = klien
+        .get(api_url)
+        .header("Accept", "application/octet-stream")
+        .header("User-Agent", "PUHH-IN");
+    if let Some(t) = token {
+        req = req.header("Authorization", format!("Bearer {t}"));
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    Ok(resp.bytes().await.map_err(|e| e.to_string())?.to_vec())
+}
+
+/// Berkas pemasang rilis terbaru, diteruskan server ke pengguna yang sudah login.
+/// Token GitHub tetap di server; peramban tidak pernah menerimanya.
+async fn unduh_pembaruan(_u: AuthUser, State(s): State<AppState>) -> Response {
+    let (rel, token) = match ambil_rilis(&s).await {
+        Ok(Some(x)) => x,
+        Ok(None) => return jawab(StatusCode::NOT_FOUND, json!({ "error": "Repo GitHub belum diisi di Pengaturan → Update Otomatis" })),
+        Err(e) => {
+            eprintln!("unduh-pembaruan gagal: {e}");
+            return jawab(StatusCode::BAD_GATEWAY, json!({ "error": alasan_gagal(&e) }));
+        }
+    };
+    let Some(aset) = cari_aset(&rel, AKHIRAN_PEMASANG) else {
+        return jawab(StatusCode::NOT_FOUND, json!({ "error": "Rilis terbaru belum melampirkan berkas pemasang" }));
+    };
+    let (Some(api_url), Some(nama)) = (aset.get("url").and_then(Value::as_str), aset.get("name").and_then(Value::as_str)) else {
+        return jawab(StatusCode::BAD_GATEWAY, json!({ "error": "Data aset rilis tidak lengkap" }));
+    };
+    let isi = match unduh_aset(api_url, token.as_deref()).await {
+        Ok(isi) => isi,
+        Err(e) => {
+            eprintln!("unduh-pembaruan gagal: {e}");
+            return jawab(StatusCode::BAD_GATEWAY, json!({ "error": alasan_gagal(&e) }));
+        }
+    };
+    let nama: String = nama.chars().filter(|c| c.is_ascii() && !c.is_control() && *c != '"').collect();
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{nama}\"")),
+        ],
+        isi,
+    )
+        .into_response()
 }
 
 /// Ada versi lebih baru di GitHub Releases? Hasil disimpan 6 jam di memori server.
