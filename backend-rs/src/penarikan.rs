@@ -38,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/klaim", get(klaim_daftar).post(klaim_buat))
         .route("/api/penarikan/klaim/resolve", post(klaim_resolve))
         .route("/api/penarikan/klaim/tracking", get(klaim_tracking))
+        .route("/api/penarikan/klaim/rekap", get(klaim_rekap))
         .route("/api/penarikan/klaim/export", get(klaim_export))
         .route("/api/penarikan/template", get(templat_penarikan))
         .route("/api/penarikan/upload", post(unggah_penarikan).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
@@ -1195,6 +1196,58 @@ fn filter_blok(kolom: &str, kode: &str, p: &mut Param) -> Option<String> {
 }
 
 /// `GET /klaim/tracking`: per periode (kumulatif + sisa), umur belum klaim, per kontraktor.
+/// Rekap klaim pembayaran: total, per periode (bulan klaim), per kontraktor, dan per blok.
+/// Memakai penyaring yang sama dengan daftar klaim (saring_klaim), tanpa batas 1000 baris.
+async fn klaim_rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
+    let mut p = Param::default();
+    let w = saring_klaim(
+        arg(&a, "kode_blok"),
+        arg(&a, "petak"),
+        arg(&a, "q").trim(),
+        arg(&a, "tgl_dari").trim(),
+        arg(&a, "tgl_ke").trim(),
+        arg(&a, "diameter"),
+        &mut p,
+    );
+    let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let dari = "FROM t_klaim_penarikan k LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu";
+    let sql_total = format!(
+        "SELECT COUNT(*) AS batang, ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS volume,
+                COUNT(DISTINCT k.kode_blok) AS blok, COUNT(DISTINCT k.petak) AS petak
+         {dari} {wstr}"
+    );
+    let sql_periode = format!(
+        "SELECT TO_CHAR(k.tanggal_klaim, 'YYYY-MM') AS periode, COUNT(*) AS batang,
+                ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS volume
+         {dari} {wstr} GROUP BY 1 ORDER BY 1 DESC"
+    );
+    let sql_kontraktor = format!(
+        "SELECT COALESCE(NULLIF(TRIM(k.kontraktor),''), '(Tidak dicatat)') AS kontraktor, COUNT(*) AS batang,
+                ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS volume
+         {dari} {wstr} GROUP BY 1 ORDER BY batang DESC"
+    );
+    let sql_blok = format!(
+        "SELECT k.kode_blok, COUNT(DISTINCT k.petak) AS petak, COUNT(*) AS batang,
+                ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS volume
+         {dari} {wstr} GROUP BY k.kode_blok ORDER BY k.kode_blok"
+    );
+    let (total, per_periode, per_kontraktor, per_blok) = tokio::try_join!(
+        db::semua(&s.pool, p.kueri(&sql_total)),
+        db::daftar(&s.pool, p.kueri(&sql_periode)),
+        db::daftar(&s.pool, p.kueri(&sql_kontraktor)),
+        db::daftar(&s.pool, p.kueri(&sql_blok)),
+    )?;
+    berhasil(
+        StatusCode::OK,
+        json!({
+            "total": total.first().cloned().map(Value::Object).unwrap_or(Value::Null),
+            "per_periode": per_periode,
+            "per_kontraktor": per_kontraktor,
+            "per_blok": per_blok,
+        }),
+    )
+}
+
 async fn klaim_tracking(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let tahun = arg(&a, "tahun");
     let blok = arg(&a, "kode_blok");

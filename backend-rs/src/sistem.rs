@@ -29,6 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/status", get(status))
         .route("/api/update-check", get(update_check))
         .route("/api/sistem/buka-tautan", axum::routing::post(buka_tautan))
+        .route("/api/sistem/buka-berkas", axum::routing::post(buka_berkas))
         .route("/api/sistem/unduh-pembaruan", get(unduh_pembaruan))
 }
 
@@ -48,6 +49,49 @@ async fn buka_tautan(_u: AuthUser, Json(b): Json<Value>) -> Response {
     match buka_di_peramban(url) {
         Ok(()) => jawab(StatusCode::OK, json!({ "ok": true })),
         Err(e) => jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": format!("Gagal membuka peramban: {e}") })),
+    }
+}
+
+/// Pratinjau dari plugin (mis. HTML Pemasaran, PDF) dibuka di peramban pemakai. WebView desktop tak
+/// membuka blob lewat \`window.open\`, jadi berkasnya disimpan di folder data lalu dibuka penangan
+/// berkas sistem. Hanya desktop (\`SIPUHH_PARENT_PID\`), seperti \`buka_tautan\`; di web → 404.
+async fn buka_berkas(_u: AuthUser, Json(b): Json<Value>) -> Response {
+    use base64::Engine as _;
+    if std::env::var("SIPUHH_PARENT_PID").map_or(true, |v| v.trim().is_empty()) {
+        return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
+    }
+    let Some(ext) = ekstensi_pratinjau(b.get("tipe").and_then(Value::as_str).unwrap_or("")) else {
+        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Jenis berkas tidak didukung" }));
+    };
+    let isi: Vec<u8> = match (b.get("teks").and_then(Value::as_str), b.get("base64").and_then(Value::as_str)) {
+        (Some(t), _) => t.as_bytes().to_vec(),
+        (None, Some(x)) => match base64::engine::general_purpose::STANDARD.decode(x) {
+            Ok(v) => v,
+            Err(_) => return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Isi berkas tidak valid" })),
+        },
+        _ => return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Isi berkas kosong" })),
+    };
+    if isi.is_empty() || isi.len() > 30 * 1024 * 1024 {
+        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Ukuran berkas tidak valid" }));
+    }
+    let dir = crate::lokasi::dir_data().join("pratinjau");
+    let milidetik = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let path = dir.join(format!("pratinjau-{milidetik}.{ext}"));
+    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, &isi)) {
+        return jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": format!("Gagal menyimpan pratinjau: {e}") }));
+    }
+    match buka_di_peramban(&path.to_string_lossy()) {
+        Ok(()) => jawab(StatusCode::OK, json!({ "ok": true })),
+        Err(e) => jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": format!("Gagal membuka pratinjau: {e}") })),
+    }
+}
+
+/// Jenis berkas pratinjau yang boleh dibuka (tipe MIME → ekstensi).
+fn ekstensi_pratinjau(tipe: &str) -> Option<&'static str> {
+    match tipe.split(';').next().unwrap_or("").trim() {
+        "text/html" => Some("html"),
+        "application/pdf" => Some("pdf"),
+        _ => None,
     }
 }
 

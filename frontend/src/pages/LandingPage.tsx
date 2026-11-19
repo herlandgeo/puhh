@@ -136,9 +136,11 @@ export default function LandingPage() {
         {/* Isi */}
         <main className="st-utama">
           <section className="st-hero" style={config.photo_url
-            ? { background: `linear-gradient(rgba(30,58,95,.86), rgba(30,58,95,.92)), url(${config.photo_url}) center/cover` } : undefined}>
-            <h1>Atlas Modul Penatausahaan Hasil Hutan</h1>
-            <p>Cruising hutan, produksi, penjualan SKSHHK, laporan pajak, hingga peta spasial — pilih modul untuk mulai bekerja.</p>
+            ? { backgroundImage: 'linear-gradient(180deg, rgba(15,40,70,.25) 0%, rgba(15,40,70,.9) 100%), url(' + config.photo_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' }
+            : undefined}>
+            <div className="st-hero-sapa">{user ? 'Selamat datang kembali' : 'Selamat datang'}</div>
+            <h1>{user ? 'Halo, ' + (user.nama || user.username) : 'Selamat datang di PUHH&amp;IN'}</h1>
+            <p>Atlas modul penatausahaan hasil hutan: cruising, produksi, penjualan SKSHHK, laporan pajak, dan peta spasial. Pilih modul untuk mulai bekerja.</p>
             <div className="st-cari">
               <Search size={14} />
               <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cari modul… (mis. LHP, penjualan, laporan)" />

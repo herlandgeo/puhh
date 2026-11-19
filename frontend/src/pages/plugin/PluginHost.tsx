@@ -53,12 +53,24 @@ export default function PluginHost() {
       // pratinjau di tab baru (PDF biner atau HTML). Plugin tak bisa membuka jendela sendiri (sandbox),
       // jadi induk yang membuka; HTML diberi CSP ketat supaya skrip dari isinya tak berjalan.
       if (m?.puhh === 'buka' && (typeof m.base64 === 'string' || typeof m.teks === 'string')) {
+        // desktop: WebView tak membuka blob lewat window.open, jadi sidecar yang membuka berkasnya
+        const isiKirim = typeof m.base64 === 'string' ? { base64: m.base64 } : { teks: String(m.teks) }
+        if (await api.post('/sistem/buka-berkas', { ...isiKirim, tipe: m.tipe }, { silent: true }).then(() => true, () => false)) return
         const bagian = typeof m.base64 === 'string'
           ? [Uint8Array.from(atob(m.base64), c => c.charCodeAt(0))]
           : [sisipkanCsp(String(m.teks))]
         const url = URL.createObjectURL(new Blob(bagian, { type: String(m.tipe || 'application/octet-stream') }))
-        if (!window.open(url, '_blank')) toast.error('Pop-up diblokir peramban. Izinkan pop-up untuk aplikasi ini.')
-        setTimeout(() => URL.revokeObjectURL(url), 60_000)
+        // pesan dari iframe tak membawa klik pengguna, jadi peramban bisa memblokir pop-up:
+        // bila diblokir, pemberitahuan berisi tombol yang membukanya dengan klik
+        if (!window.open(url, '_blank')) {
+          toast((t) => (
+            <span className="flex items-center gap-2">
+              Pratinjau siap.
+              <button className="btn btn-primary btn-sm" onClick={() => { toast.dismiss(t.id); window.open(url, '_blank') }}>Buka pratinjau</button>
+            </span>
+          ), { duration: 120_000 })
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 600_000)
         return
       }
       if (!m || m.puhh !== 'rpc' || typeof m.metode !== 'string' || !/^[a-z]+\.[a-z_]+$/.test(m.metode)) return

@@ -1028,6 +1028,29 @@ mod tests {
     }
 
     #[test]
+    fn unggah_excel_ikut_persetujuan_admin() {
+        // setiap unggahan berkas admin ditahan; hanya pratinjau ?uji=1 yang lewat (tanpa tulis)
+        for p in [
+            "/api/lhc/upload",
+            "/api/lhp/upload",
+            "/api/pengukuran/upload",
+            "/api/bucking/upload",
+            "/api/penarikan/upload",
+            "/api/penarikan/tidak-diukur/upload",
+            "/api/penjualan/upload",
+            "/api/stapel-meter/upload",
+            "/api/master/tarif-psdh/upload",
+            "/api/master/tpn/upload",
+            "/api/master/rencana-operasional/upload",
+            "/api/laporan/psdh/tarif-lhp/upload",
+        ] {
+            assert!(admin_ditahan(p), "{p} harus ditahan");
+        }
+        assert!(hanya_uji("/api/laporan/psdh/tarif-lhp/upload", Some("uji=1")));
+        assert!(!hanya_uji("/api/laporan/psdh/tarif-lhp/upload", None));
+    }
+
+    #[test]
     fn portal_industri_modul_dan_pengajuan_admin() {
         assert_eq!(modul_jalur("/api/industri/produksi/3"), Some("industri"));
         assert_eq!(modul_jalur("/api/industri/produksi/baca-hasil"), Some("industri"));

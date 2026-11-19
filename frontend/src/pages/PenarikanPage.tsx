@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
 import Spinner, { Modal, EmptyState } from '../components/Spinner'
 import KpiStrip from '../components/KpiStrip'
+import KartuRekap, { persen, jumlahKolom } from '../components/KartuRekap'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import { tahunOptions } from '../utils/tahun'
@@ -1398,6 +1399,15 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
   const [fKe, setFKe]         = useState('')
   const [fq, setFq]           = useState('')
   const [loading, setLoading] = useState(false)
+  const [rk, setRk] = useState<Rec | null>(null)
+
+  const loadRekap = async () => {
+    try {
+      const { data } = await api.get('/penarikan/klaim/rekap',
+        { params: { kode_blok: fBlok, petak: fPetak, q: fq, tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam }, silent: true })
+      setRk(data)
+    } catch { setRk(null) }
+  }
 
   const loadList = async () => {
     setLoading(true)
@@ -1406,6 +1416,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
         { params: { kode_blok: fBlok, petak: fPetak, q: fq,
                     tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam } })
       setList(data.data || []); setTotVol(data.total_volume || 0)
+      loadRekap()
     } catch { toast.error('Gagal memuat daftar klaim') }
     finally { setLoading(false) }
   }
@@ -1452,6 +1463,111 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
 
   return (
     <div className="space-y-4">
+      {/* Rekapitulasi klaim pembayaran: mengikuti penyaring daftar di bawah */}
+      {rk?.total && (
+        <div className="space-y-4">
+          <KpiStrip items={[
+            { label: 'Batang diklaim', nilai: fmtInt(rk.total.batang), sub: fmtInt(rk.total.blok) + ' blok · ' + fmtInt(rk.total.petak) + ' petak', warna: 'var(--c-accent)' },
+            { label: 'Volume diklaim', nilai: fmtN2(rk.total.volume) + ' m³', sub: 'batang yang sudah diklaim', warna: 'var(--c-accent)' },
+            { label: 'Periode klaim', nilai: fmtInt((rk.per_periode || []).length), sub: 'bulan dengan klaim' },
+            { label: 'Kontraktor', nilai: fmtInt((rk.per_kontraktor || []).length), sub: 'tercatat pada klaim' },
+          ]} />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <KartuRekap judul="Per periode klaim" catatan={fmtInt((rk.per_periode || []).length) + ' bulan'}>
+              <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
+                <table className="tbl">
+                  <thead><tr><th>Periode</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">%</th></tr></thead>
+                  <tbody>
+                    {(rk.per_periode || []).length === 0
+                      ? <tr><td colSpan={4} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada klaim</td></tr>
+                      : (rk.per_periode || []).map((r: Rec) => (
+                        <tr key={r.periode}>
+                          <td className="text-xs">{namaPeriode(r.periode)}</td>
+                          <td className="num font-mono">{fmtInt(r.batang)}</td>
+                          <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtN2(r.volume)}</td>
+                          <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), jumlahKolom(rk.per_periode || [], 'volume'))}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  {(rk.per_periode || []).length > 0 && (
+                    <tfoot>
+                      <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                        <td className="text-xs uppercase">Total</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_periode, 'batang'))}</td>
+                        <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtN2(jumlahKolom(rk.per_periode, 'volume'))}</td>
+                        <td className="num font-mono">100%</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </KartuRekap>
+
+            <KartuRekap judul="Per kontraktor" catatan={fmtInt((rk.per_kontraktor || []).length) + ' kontraktor'}>
+              <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
+                <table className="tbl">
+                  <thead><tr><th>Kontraktor</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">%</th></tr></thead>
+                  <tbody>
+                    {(rk.per_kontraktor || []).length === 0
+                      ? <tr><td colSpan={4} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada klaim</td></tr>
+                      : (rk.per_kontraktor || []).map((r: Rec) => (
+                        <tr key={r.kontraktor}>
+                          <td className="text-xs">{r.kontraktor}</td>
+                          <td className="num font-mono">{fmtInt(r.batang)}</td>
+                          <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtN2(r.volume)}</td>
+                          <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), jumlahKolom(rk.per_kontraktor || [], 'volume'))}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  {(rk.per_kontraktor || []).length > 0 && (
+                    <tfoot>
+                      <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                        <td className="text-xs uppercase">Total</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_kontraktor, 'batang'))}</td>
+                        <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtN2(jumlahKolom(rk.per_kontraktor, 'volume'))}</td>
+                        <td className="num font-mono">100%</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </KartuRekap>
+
+            <KartuRekap judul="Per blok RKT" catatan={fmtInt((rk.per_blok || []).length) + ' blok'}>
+              <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
+                <table className="tbl">
+                  <thead><tr><th>Blok RKT</th><th className="num">Petak</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">%</th></tr></thead>
+                  <tbody>
+                    {(rk.per_blok || []).length === 0
+                      ? <tr><td colSpan={5} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada klaim</td></tr>
+                      : (rk.per_blok || []).map((r: Rec) => (
+                        <tr key={r.kode_blok}>
+                          <td className="font-mono text-xs font-bold" style={{ color: 'var(--c-accent)' }}>{r.kode_blok}</td>
+                          <td className="num font-mono text-xs">{fmtInt(r.petak)}</td>
+                          <td className="num font-mono">{fmtInt(r.batang)}</td>
+                          <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtN2(r.volume)}</td>
+                          <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), jumlahKolom(rk.per_blok || [], 'volume'))}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  {(rk.per_blok || []).length > 0 && (
+                    <tfoot>
+                      <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                        <td className="text-xs uppercase">Total</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_blok, 'petak'))}</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_blok, 'batang'))}</td>
+                        <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtN2(jumlahKolom(rk.per_blok, 'volume'))}</td>
+                        <td className="num font-mono">100%</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </KartuRekap>
+          </div>
+        </div>
+      )}
+
       {/* Input generate */}
       {canEdit && (
         <div className="card p-4 space-y-3">

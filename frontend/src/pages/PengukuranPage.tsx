@@ -692,6 +692,54 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
         </div>
       )}
 
+      {/* Rekap Per Petak */}
+      {rekap.per_petak?.length > 0 && (
+        <div className="card overflow-hidden">
+          <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
+            style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>
+            Rekapitulasi Per Petak
+          </div>
+          <div className="overflow-x-auto">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Blok RKT</th><th>Petak</th>
+                  <th className="num">Batang</th><th className="num">Meranti</th><th className="num">RC</th>
+                  <th className="num">Jml Jenis</th><th className="num">Volume (m³)</th><th className="num">%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rekap.per_petak.map((r: Rec, i: number) => (
+                  <tr key={r.kode_blok + '|' + r.petak + '|' + i}>
+                    <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.kode_blok}</td>
+                    <td className="font-mono text-xs">{r.petak}</td>
+                    <td className="num font-mono font-bold">{fmt(r.batang)}</td>
+                    <td className="num font-mono">{fmt(r.meranti_batang)}</td>
+                    <td className="num font-mono">{fmt(r.rc_batang)}</td>
+                    <td className="num">{r.jenis}</td>
+                    <td className="num font-mono">{fmtV(r.volume)}</td>
+                    <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>
+                      {(() => { const t = rekap.per_petak.reduce((a: number, x: Rec) => a + Number(x.volume || 0), 0); return t > 0 ? ((Number(r.volume || 0) / t) * 100).toFixed(1) + '%' : '-' })()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
+                  <td className="text-xs uppercase" colSpan={2}>Total</td>
+                  <td className="num font-mono">{fmt(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.batang || 0), 0))}</td>
+                  <td className="num font-mono">{fmt(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.meranti_batang || 0), 0))}</td>
+                  <td className="num font-mono">{fmt(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.rc_batang || 0), 0))}</td>
+                  <td></td>
+                  <td className="num font-mono">{fmtV(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.volume || 0), 0))}</td>
+                  <td className="num font-mono">100%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Rekap Per Bulan */}
         <div className="card overflow-hidden">

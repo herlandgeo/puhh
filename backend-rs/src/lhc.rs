@@ -47,6 +47,10 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     if !arg(&a, "kelompok").is_empty() {
         w.push(format!("kelompok_jenis={}", p.ikat_str(arg(&a, "kelompok"))));
     }
+    // tahun = tahun tanggal LHC (bukan tahun RKT)
+    if !arg(&a, "tahun").is_empty() {
+        w.push(format!("EXTRACT(YEAR FROM tanggal_lhc)::text={}", p.ikat_str(arg(&a, "tahun"))));
+    }
     // filter memakai kelas/sortimen hasil hitung, jadi penulisan lama yang berbeda tetap tersaring
     if !arg(&a, "kel_diam").is_empty() {
         w.push(format!("({kelas})={}", p.ikat_str(arg(&a, "kel_diam"))));
@@ -101,6 +105,9 @@ fn where_rekap(p: &mut Param, a: &HashMap<String, String>, dengan_blok: bool) ->
     }
     if !arg(a, "kelompok").is_empty() {
         w.push(format!("kelompok_jenis={}", p.ikat_str(arg(a, "kelompok"))));
+    }
+    if !arg(a, "tahun").is_empty() {
+        w.push(format!("EXTRACT(YEAR FROM tanggal_lhc)::text={}", p.ikat_str(arg(a, "tahun"))));
     }
     if !arg(a, "kel_diam").is_empty() {
         w.push(format!("({kelas})={}", p.ikat_str(arg(a, "kel_diam"))));

@@ -9,12 +9,22 @@ import toast from 'react-hot-toast'
 import { fmtVol, fmtRp, fmtTgl, fmtNum } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
-import { TabelTarifLhp, useRincianLhp, tarifBerubah, simpanTarifLhp, ModalUnggahTarif, urlLaporanPsdh } from './TarifLhp'
+import { TabelTarifLhp, useRincianLhp, tarifBerubah, kunciTarif, simpanTarifLhp, ModalUnggahTarif, urlLaporanPsdh } from './TarifLhp'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { unduhBerkas } from '../../utils/preview'
 import { useLebarKolom } from '../../hooks/useLebarKolom'
 
 import type { Rec } from '../../types/data'
+/** Ringkasan pengajuan memuat `no_lhp=<nomor>` diapit spasi, ·, koma, `(` atau `)` (lihat persetujuan.rs ringkas). */
+function cocokLhp(ringkasan: unknown, no: string) {
+  const teks = String(ringkasan || '')
+  const i = teks.indexOf('no_lhp=' + no)
+  if (i < 0) return false
+  const sebelum = i === 0 ? ' ' : teks[i - 1]
+  const sesudah = teks[i + 7 + no.length] ?? ')'
+  return ' ·,('.includes(sebelum) && ' ,)'.includes(sesudah)
+}
+
 export function TabPSDH() {
   const { hasRole } = useAuth()
   const [mode,    setMode]    = useState('lhp')   // 'lhp' (produksi) | 'skshhk' (penjualan) | 'stapel'
@@ -29,8 +39,7 @@ export function TabPSDH() {
   const [unggah, setUnggah] = useState(false)
   // pengajuan PSDH/DR milik saya yang belum diputus; baris LHP dicocokkan dari ringkasan `no_lhp=…`
   const [pending, setPending] = useState<Rec[]>([])
-  const menungguLhp = (no: string) => pending.some((p: Rec) =>
-    new RegExp(`(^|[\\s·,])no_lhp=${no.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[\\s·,])`).test(String(p.ringkasan || '')))
+  const menungguLhp = (no: string) => pending.some((p: Rec) => cocokLhp(p.ringkasan, no))
   const unggahMenunggu = pending.filter((p: Rec) => String(p.jalur || '').includes('/tarif-lhp/upload')).length
   // kolom teks panjang bisa digeser lebarnya (No. LHP bisa sampai ±50 karakter)
   const kl = useLebarKolom('psdh', { no_lhp: 340, no_skshhk: 150, pembeli: 200 })
@@ -202,8 +211,8 @@ export function TabPSDH() {
                     </td>
                     <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh)}</td>
                     <td className="num font-mono text-xs">{fmtRp(r.estimasi_dr)}</td>
-                    <td><StatusBayar status={r.status_psdh} ntpn={r.ntpn_psdh} tanggal={r.tanggal_psdh} /></td>
-                    <td><StatusBayar status={r.status_dr} ntpn={r.ntpn_dr} tanggal={r.tanggal_dr} /></td>
+                    <td>{menungguLhp(r.no_lhp) ? <span className="badge badge-amber">Menunggu persetujuan</span> : <StatusBayar status={r.status_psdh} ntpn={r.ntpn_psdh} tanggal={r.tanggal_psdh} />}</td>
+                    <td>{menungguLhp(r.no_lhp) ? <span className="badge badge-amber">Menunggu persetujuan</span> : <StatusBayar status={r.status_dr} ntpn={r.ntpn_dr} tanggal={r.tanggal_dr} />}</td>
                     {hasRole('operator') && (
                       <td className="ctr">
                         <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setStapelModal(r)}>
@@ -251,8 +260,8 @@ export function TabPSDH() {
                     </td>
                     <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh)}</td>
                     <td className="num font-mono text-xs">{fmtRp(r.estimasi_dr)}</td>
-                    <td><StatusBayar status={r.status_psdh} ntpn={r.ntpn_psdh} tanggal={r.tanggal_psdh} /></td>
-                    <td><StatusBayar status={r.status_dr} ntpn={r.ntpn_dr} tanggal={r.tanggal_dr} /></td>
+                    <td>{menungguLhp(r.no_lhp) ? <span className="badge badge-amber">Menunggu persetujuan</span> : <StatusBayar status={r.status_psdh} ntpn={r.ntpn_psdh} tanggal={r.tanggal_psdh} />}</td>
+                    <td>{menungguLhp(r.no_lhp) ? <span className="badge badge-amber">Menunggu persetujuan</span> : <StatusBayar status={r.status_dr} ntpn={r.ntpn_dr} tanggal={r.tanggal_dr} />}</td>
                     {hasRole('operator') && (
                       <td className="ctr">
                         <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setLhpModal(r.no_lhp)}>
@@ -353,7 +362,7 @@ export function TabPSDH() {
       {unggah && <ModalUnggahTarif onClose={() => setUnggah(false)} onSaved={() => { setUnggah(false); load() }} />}
       {lhpModal && <InputLHPModal
                   initialLhp={typeof lhpModal === 'string' ? lhpModal : ''}
-                  onClose={()=>setLhpModal(null)} onSaved={()=>{setLhpModal(null);load()}} />}
+                  onClose={()=>setLhpModal(null)} onSaved={()=>{setLhpModal(null);load()}} onDiajukan={load} />}
     </div>
   )
 }
@@ -472,11 +481,11 @@ const tglIso = (v: unknown) => {
 }
 
 /** Tarif satuan (per spesies × sortimen) + billing/NTPN satu No. LHP. */
-function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => void; onSaved: () => void; initialLhp?: string }) {
+function InputLHPModal({ onClose, onSaved, onDiajukan, initialLhp = '' }: { onClose: () => void; onSaved: () => void; onDiajukan: () => void; initialLhp?: string }) {
   const { hasRole } = useAuth()
   const [lhpList, setLhpList] = useState<Rec[]>([])
   const [noLhp,   setNoLhp]   = useState(initialLhp)
-  const { detail, tarif, setTarif, awal, memuat } = useRincianLhp(noLhp)
+  const { detail, tarif, setTarif, awal, memuat, muat } = useRincianLhp(noLhp)
   const [saving,  setSaving]  = useState(false)
   const [form, setForm] = useState(BILLING_KOSONG)
   const [formAwal, setFormAwal] = useState(BILLING_KOSONG)
@@ -493,6 +502,47 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
     setForm(f); setFormAwal(f)
   }, [detail])
 
+  // pengajuan admin yang masih menunggu untuk LHP ini (id pengajuan tarif & billing)
+  const [tahan, setTahan] = useState<{ tarif?: number; billing?: number } | null>(null)
+  const [versi, setVersi] = useState(0)
+
+  // isian yang masih menunggu persetujuan ditampilkan lagi di tempatnya, supaya tidak tampak hilang
+  useEffect(() => {
+    if (!detail || !noLhp) return
+    let aktif = true
+    api.get('/persetujuan', { params: { lingkup: 'saya', status: 'terbuka' } }).then(async ({ data }) => {
+      const daftar: Rec[] = data?.data || []
+      const t = daftar.find(p => p.jalur === '/api/laporan/psdh/tarif-lhp' && cocokLhp(p.ringkasan, noLhp))
+      const b = daftar.find(p => p.jalur === '/api/laporan/psdh/input-lhp' && cocokLhp(p.ringkasan, noLhp))
+      if (!aktif) return
+      if (!t && !b) { setTahan(null); return }
+      const [dt, db] = await Promise.all([
+        t ? api.get('/persetujuan/' + t.id) : null,
+        b ? api.get('/persetujuan/' + b.id) : null,
+      ])
+      if (!aktif) return
+      if (dt) {
+        const isi: Rec[] = dt.data?.data?.badan_json?.tarif || []
+        setTarif(p => {
+          const baru = { ...p }
+          for (const x of isi) baru[kunciTarif(x)] = { psdh_rp: String(x.psdh_rp ?? ''), dr_nilai: String(x.dr_nilai ?? ''),
+            dr_mata_uang: String(x.dr_mata_uang || 'IDR'), kurs_usd: String(x.kurs_usd ?? '') }
+          return baru
+        })
+      }
+      if (db) {
+        const j: Rec = db.data?.data?.badan_json || {}
+        setForm(f => {
+          const g = { ...f }
+          for (const k of Object.keys(BILLING_KOSONG) as (keyof typeof BILLING_KOSONG)[]) if (j[k] != null) g[k] = String(j[k])
+          return g
+        })
+      }
+      setTahan({ tarif: t?.id, billing: b?.id })
+    }).catch(() => {})
+    return () => { aktif = false }
+  }, [detail, noLhp, versi])
+
   const ubahTarif = tarifBerubah(awal, tarif)
   const ubahBilling = (Object.keys(form) as (keyof typeof form)[]).some(k => form[k] !== formAwal[k])
 
@@ -502,21 +552,44 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
     setSaving(true)
     try {
       const pesan: string[] = []
+      let menunggu = false
       if (ubahTarif) {
         const r = await simpanTarifLhp(noLhp, detail.rows, tarif)
-        pesan.push(r.menunggu_persetujuan ? 'tarif menunggu persetujuan' : `tarif ${r.disimpan} baris${r.dihapus ? `, ${r.dihapus} dihapus` : ''}`)
+        if (r.menunggu_persetujuan) menunggu = true
+        pesan.push(r.menunggu_persetujuan ? 'tarif' : 'tarif ' + r.disimpan + ' baris' + (r.dihapus ? ', ' + r.dihapus + ' dihapus' : ''))
       }
       if (ubahBilling) {
         const { data } = await api.post('/laporan/psdh/input-lhp', { no_lhp: noLhp, ...form })
-        pesan.push(data.menunggu_persetujuan ? 'billing menunggu persetujuan' : `billing ${data.updated} batang`)
+        if (data.menunggu_persetujuan) menunggu = true
+        pesan.push(data.menunggu_persetujuan ? 'billing' : 'billing ' + data.updated + ' batang')
       }
-      if (pesan.some(p => p.includes('menunggu'))) toast(`Diajukan: ${pesan.join(' · ')}`, { icon: '⏳' })
-      else toast.success(`Tersimpan: ${pesan.join(' · ')}`)
-      onSaved()
-    } catch(e) { tampilGalat(e, 'Gagal simpan') }
+      if (menunggu) {
+        // tetap di modal: isian yang diajukan ditampilkan lagi dari pengajuan (lihat efek di bawah)
+        toast('Diajukan, menunggu persetujuan: ' + pesan.join(' · '), { icon: '⏳' })
+        setVersi(v => v + 1)
+        onDiajukan()
+      } else {
+        toast.success('Tersimpan: ' + pesan.join(' · '))
+        onSaved()
+      }
+    } catch (e) { tampilGalat(e, 'Gagal simpan') }
     finally { setSaving(false) }
   }
 
+  const batalkan = async () => {
+    if (!tahan) return
+    setSaving(true)
+    try {
+      for (const id of [tahan.tarif, tahan.billing]) {
+        if (id) await api.post('/persetujuan/' + id + '/batal')
+      }
+      toast.success('Pengajuan dibatalkan')
+      setTahan(null)
+      await muat()
+      onDiajukan()
+    } catch (e) { tampilGalat(e, 'Gagal membatalkan pengajuan') }
+    finally { setSaving(false) }
+  }
   const bil = (k: keyof typeof form, label: string, type = 'text') => (
     <Field label={label}>
       <input type={type} className={`input text-xs ${type === 'text' ? 'font-mono' : ''}`} value={form[k]}
@@ -538,6 +611,14 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
           </select>
         </Field>
 
+        {tahan && (
+          <div className="card p-3 border-amber-500/50 bg-amber-500/10 text-xs text-amber-300 flex flex-wrap items-center gap-2">
+            <span className="flex-1">
+              <b>Menunggu persetujuan superadmin.</b> Isian {[tahan.tarif && 'tarif', tahan.billing && 'billing/NTPN'].filter(Boolean).join(' dan ')} di bawah adalah yang Anda ajukan dan <b>belum tersimpan</b> ke data.
+            </span>
+            <button className="btn btn-secondary btn-sm" onClick={batalkan} disabled={saving}>Batalkan pengajuan</button>
+          </div>
+        )}
         {memuat && <div className="flex justify-center py-4"><Spinner/></div>}
 
         {detail && (
@@ -569,7 +650,7 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
 
         <div className="flex justify-end gap-2 pt-1 border-t border-[var(--c-border)]">
           <button className="btn btn-secondary" onClick={onClose}>Batal</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving || !detail || (!ubahTarif && !ubahBilling)}>
+          <button className="btn btn-primary" onClick={handleSave} disabled={saving || !detail || !!tahan || (!ubahTarif && !ubahBilling)}>
             {saving ? <><Spinner size={14}/> Menyimpan…</> : 'Simpan'}
           </button>
         </div>

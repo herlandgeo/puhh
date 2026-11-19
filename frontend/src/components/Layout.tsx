@@ -24,6 +24,7 @@ import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
 import BarStatus, { StatusProvider } from './BarStatus'
+import PenundaanSaya from './PenundaanSaya'
 import KontrolZoom from './KontrolZoom'
 import { useZoom } from '../hooks/useZoom'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
@@ -589,8 +590,13 @@ function IsiLayout() {
         const list: PeringatanPo[] = r.data?.alerts || []
         setPoAlerts(list)
         poN = list.length
+        // toast hanya saat ada PO kritis yang BELUM pernah diberitahukan (bukan tiap buka/refresh);
+        // lonceng tetap menampilkan jumlahnya. Bila sudah tidak ada yang kritis, pengingat direset.
         const danger = list.filter(a => a.level === 'danger')
-        if (danger.length > 0) {
+        const sig = danger.map(a => a.id).sort((x, y) => x - y).join(',')
+        if (!danger.length) localStorage.removeItem('sipuhh_po_kritis')
+        else if (localStorage.getItem('sipuhh_po_kritis') !== sig) {
+          localStorage.setItem('sipuhh_po_kritis', sig)
           toast.error(`${danger.length} Kontrak/PO kritis: deadline/volume hampir habis`, { duration: 6000 })
         }
       }).catch(() => {}),
@@ -940,6 +946,7 @@ function IsiLayout() {
         <div key={location?.pathname || 'page'} className="page-enter app-main"
           style={zoom !== 100 ? { zoom: zoom / 100 } : undefined}>
           <ErrorBoundary level="page">
+            <PenundaanSaya />
             <Outlet />
           </ErrorBoundary>
         </div>

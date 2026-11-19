@@ -408,7 +408,19 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ORDER BY batang DESC"
     );
 
-    let (summary, per_kelompok, kel_diam, per_blok, per_jenis, per_bulan, per_kontraktor) = tokio::try_join!(
+    // rekap per petak: setiap blok dirinci ke petaknya (petak kosong = '(tanpa petak)')
+    let sql_petak = format!(
+        "SELECT kode_blok, COALESCE(NULLIF(TRIM(petak),''), '(tanpa petak)') AS petak,
+                COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume,
+                COUNT(*) FILTER (WHERE kelompok_jenis='Meranti') AS meranti_batang,
+                COUNT(*) FILTER (WHERE kelompok_jenis='RC') AS rc_batang,
+                COUNT(DISTINCT jenis) AS jenis
+         FROM t_lhc_pengukuran {wstr}
+         GROUP BY kode_blok, COALESCE(NULLIF(TRIM(petak),''), '(tanpa petak)')
+         ORDER BY kode_blok, petak"
+    );
+
+    let (summary, per_kelompok, kel_diam, per_blok, per_jenis, per_bulan, per_kontraktor, per_petak) = tokio::try_join!(
         db::semua(&s.pool, p.kueri(&sql_summary)),
         db::daftar(&s.pool, p.kueri(&sql_kelompok)),
         db::daftar(&s.pool, p.kueri(&sql_kel_diam)),
@@ -416,6 +428,7 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         db::daftar(&s.pool, p.kueri(&sql_jenis)),
         db::daftar(&s.pool, p.kueri(&sql_bulan)),
         db::daftar(&s.pool, p.kueri(&sql_kontraktor)),
+        db::daftar(&s.pool, p.kueri(&sql_petak)),
     )?;
     berhasil(
         StatusCode::OK,
@@ -427,6 +440,7 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
             "per_jenis": per_jenis,
             "per_bulan": per_bulan,
             "per_kontraktor": per_kontraktor,
+            "per_petak": per_petak,
         }),
     )
 }

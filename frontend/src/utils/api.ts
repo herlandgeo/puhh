@@ -175,6 +175,7 @@ function _notifySukses(res: AxiosResponse) {
   if (menungguPersetujuan(res)) {
     _redamSuksesHingga = Date.now() + 3000
     playPendingSound()
+    window.dispatchEvent(new Event('sipuhh:tahan'))   // PenundaanSaya memuat ulang daftar
     toast((res.data as { pesan?: string }).pesan || 'Dikirim untuk persetujuan', { icon: '⏳', duration: 6000 })
     return
   }

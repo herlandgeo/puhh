@@ -14,12 +14,11 @@ import RealisasiView from './views/RealisasiView'
 import LaporanView from './views/LaporanView'
 import PengajuanView from './views/PengajuanView'
 import StokView from './views/StokView'
-import { DIAMETER_MIN } from './domain/pemasaran'
 
 type Tab = 'dashboard' | 'stok' | 'kontrak' | 'realisasi' | 'laporan' | 'pengajuan'
 const TAB: { kunci: Tab; label: string }[] = [
   { kunci: 'dashboard', label: 'Dashboard' },
-  { kunci: 'stok', label: `Stok ≥ ${DIAMETER_MIN} cm` },
+  { kunci: 'stok', label: 'Stok' },
   { kunci: 'kontrak', label: 'Pembeli & Kontrak' },
   { kunci: 'realisasi', label: 'Realisasi & Rencana' },
   { kunci: 'laporan', label: 'Laporan' },

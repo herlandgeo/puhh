@@ -10,6 +10,7 @@ import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
+import KartuRekap, { persen, jumlahKolom } from '../components/KartuRekap'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
@@ -447,284 +448,207 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 // ══════════════════════════════════════════════════════════
 // REKAP PANEL
 // ══════════════════════════════════════════════════════════
-function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; kel_diam: string; sortimen: string } }) {
+
+function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; kel_diam: string; sortimen: string; tahun: string } }) {
   const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [galat,   setGalat]   = useState('')
   // penyaring yang sama dengan daftar LHC; hanya perubahan nilainya yang memicu muat ulang
-  const params = { blok: filters.blok, kelompok: filters.kelompok, kel_diam: filters.kel_diam, sortimen: filters.sortimen }
+  const params = { blok: filters.blok, kelompok: filters.kelompok, kel_diam: filters.kel_diam, sortimen: filters.sortimen, tahun: filters.tahun }
   const kunci = JSON.stringify(params)
 
   useEffect(() => {
     setLoading(true); setGalat('')
-    api.get('/lhc/rekap', {params})
-      .then(r=>setRekap(r.data))
-      .catch(()=>setGalat('Rekapitulasi gagal dimuat. Coba lagi.'))
-      .finally(()=>setLoading(false))
+    api.get('/lhc/rekap', { params })
+      .then(r => setRekap(r.data))
+      .catch(() => setGalat('Rekapitulasi gagal dimuat. Coba lagi.'))
+      .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kunci])
 
   if (loading) return (
     <div className="card p-8 text-center">
       <Spinner size={32} className="ld-tengah mb-2" />
-      <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat rekapitulasi…</div>
+      <div className="text-sm" style={{ color: 'var(--c-text2)' }}>Memuat rekapitulasi…</div>
     </div>
   )
-  if (galat) return <div className="card p-4 text-sm" style={{color:'var(--c-danger, #dc2626)'}}>{galat}</div>
+  if (galat) return <div className="card p-4 text-sm" style={{ color: 'var(--c-danger, #dc2626)' }}>{galat}</div>
   if (!rekap) return null
 
-  const s    = rekap.summary
-  const RENT: Record<string, string> = {'10-19 cm':'10-19','20-29 cm':'20-29','30-39 cm':'30-39','40-49 cm':'40-49','50-59 cm':'50-59','60 cm Up':'≥60'}
+  const s = rekap.summary
+  const blok = (rekap.per_blok_summary || []) as Rec[]
+  const kelompok = (rekap.per_kelompok || []) as Rec[]
+  const sortimen = (rekap.per_sortimen || []) as Rec[]
+  const jenis = (rekap.per_jenis || []) as Rec[]
+  const kelDiam = (rekap.per_kel_diam || []) as Rec[]
+  const RENT: Record<string, string> = { '10-19 cm': '10-19', '20-29 cm': '20-29', '30-39 cm': '30-39', '40-49 cm': '40-49', '50-59 cm': '50-59', '60 cm Up': '≥60' }
+  const totVolBlok = jumlahKolom(blok, 'volume')
+  const totVolKel = jumlahKolom(kelompok, 'volume')
+  const totVolDiam = jumlahKolom(kelDiam, 'volume')
+  const grupDiam: Record<string, Rec[]> = {}
+  for (const r of kelDiam) { if (!grupDiam[r.kelompok_diameter]) grupDiam[r.kelompok_diameter] = []; grupDiam[r.kelompok_diameter].push(r) }
+  const grupSort: Record<string, Rec[]> = {}
+  for (const r of sortimen) { if (!grupSort[r.sortimen]) grupSort[r.sortimen] = []; grupSort[r.sortimen].push(r) }
 
   return (
     <div className="space-y-4">
-      {/* ── KPI volume cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          {l:'Total Volume',   v:s?.total_volume,   n:s?.total_pohon,   c:'var(--c-accent)',  sub:'pohon terdata'},
-          {l:'Volume Meranti', v:s?.meranti_volume, n:s?.meranti_pohon, c:'#0d9488',          sub:'pohon Meranti'},
-          {l:'Volume RC',      v:s?.rc_volume,      n:s?.rc_pohon,      c:'#2563eb',          sub:'pohon RC'},
-          {l:'Rata-rata',      v:null,              n:null,             c:'#d97706',          sub:'stats'},
-        ].map(({l,v,n,c,sub},i) => i < 3 ? (
-          <div key={l} className="card p-4 space-y-1.5">
-            <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>{l}</div>
-            <div className="font-bold font-mono leading-none" style={{color:c,fontSize:'1.5rem'}}>
-              {fmtV(v)}
-            </div>
-            <div className="text-xs font-bold font-mono" style={{color:'var(--c-text3)'}}>m³</div>
-            <div className="text-xs" style={{color:'var(--c-text2)'}}>
-              {fmtN(n)} {sub}
-            </div>
-          </div>
-        ) : (
-          <div key={l} className="card p-4 space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Statistik</div>
-            <div className="space-y-1.5">
-              {[
-                {lbl:'Avg Diameter', v:`${fmtD(s?.avg_diameter)} cm`},
-                {lbl:'Avg Tinggi',   v:`${fmtD(s?.avg_tinggi)} m`},
-                {lbl:'Avg FE',       v:fmtD(s?.avg_fe)},
-                {lbl:'Jml Jenis',    v:fmtN(s?.jumlah_jenis)},
-              ].map(({lbl,v})=>(
-                <div key={lbl} className="flex justify-between">
-                  <span className="text-xs" style={{color:'var(--c-text2)'}}>{lbl}</span>
-                  <span className="text-xs font-bold font-mono" style={{color:'var(--c-text)'}}>{v}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      <KpiStrip items={[
+        { label: 'Total volume', nilai: fmtV(s?.total_volume) + ' m³', sub: fmtN(s?.total_pohon) + ' pohon', warna: 'var(--c-accent)' },
+        { label: 'Meranti', nilai: fmtV(s?.meranti_volume) + ' m³', sub: fmtN(s?.meranti_pohon) + ' pohon', warna: '#0d9488' },
+        { label: 'RC', nilai: fmtV(s?.rc_volume) + ' m³', sub: fmtN(s?.rc_pohon) + ' pohon', warna: '#2563eb' },
+        { label: 'Rata-rata diameter', nilai: fmtD(s?.avg_diameter) + ' cm', sub: 'tinggi ' + fmtD(s?.avg_tinggi) + ' m · FE ' + fmtD(s?.avg_fe) },
+        { label: 'Cakupan', nilai: fmtN(s?.jumlah_blok) + ' blok', sub: fmtN(s?.jumlah_jenis) + ' jenis' },
+      ]} />
 
-      {/* ── Rekap Per Blok ── */}
-      {rekap.per_blok_summary?.length > 0 && (
-        <div className="card overflow-hidden">
-          <div className="px-4 py-3 font-display font-bold text-xs uppercase tracking-widest"
-            style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)',color:'var(--c-text2)'}}>
-            Rekapitulasi per Blok RKT
-          </div>
+      {blok.length > 0 && (
+        <KartuRekap judul="Per blok RKT" catatan={fmtN(blok.length) + ' blok'}>
           <div className="overflow-x-auto">
             <table className="tbl">
               <thead>
                 <tr>
                   <th>Blok RKT</th>
                   <th className="num">Petak</th>
-                  <th className="num">Total Pohon</th>
+                  <th className="num">Pohon</th>
                   <th className="num">Meranti</th>
                   <th className="num">RC</th>
-                  <th className="num">10-19 cm</th>
-                  <th className="num">20-29 cm</th>
-                  <th className="num">≥30 cm</th>
-                  <th className="num" style={{color:'var(--c-accent)',minWidth:'120px'}}>Volume (m³)</th>
+                  <th className="num" title="Diameter 10–19 cm">KBK</th>
+                  <th className="num" title="Diameter 20–29 cm">KBS</th>
+                  <th className="num" title="Diameter 30 cm ke atas">KB</th>
+                  <th className="num">Volume (m³)</th>
+                  <th className="num">%</th>
                 </tr>
               </thead>
               <tbody>
-                {rekap.per_blok_summary.map((r: Rec,i: number)=>(
-                  <tr key={i}>
-                    <td className="font-mono text-xs font-bold" style={{color:'var(--c-accent)'}}>{r.kode_blok}</td>
-                    <td className="num font-mono">{fmtN(r.jumlah_petak)}</td>
-                    <td className="num font-mono font-bold">{fmtN(r.pohon)}</td>
-                    <td className="num"><span className="badge badge-teal text-xs">{fmtN(r.meranti_pohon)}</span></td>
-                    <td className="num"><span className="badge badge-blue text-xs">{fmtN(r.rc_pohon)}</span></td>
-                    <td className="num font-mono text-xs" style={{color:'#475569'}}>{fmtN(r.kbk)}</td>
-                    <td className="num font-mono text-xs" style={{color:'#854d0e'}}>{fmtN(r.kbs)}</td>
-                    <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(r.kb)}</td>
-                    <td className="num">
-                      <div className="font-bold font-mono text-base" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</div>
-                      <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
-                    </td>
+                {blok.map(r => (
+                  <tr key={r.kode_blok}>
+                    <td className="font-mono text-xs font-bold" style={{ color: 'var(--c-accent)' }}>{r.kode_blok}</td>
+                    <td className="num font-mono text-xs">{fmtN(r.jumlah_petak)}</td>
+                    <td className="num font-mono">{fmtN(r.pohon)}</td>
+                    <td className="num font-mono">{fmtN(r.meranti_pohon)}</td>
+                    <td className="num font-mono">{fmtN(r.rc_pohon)}</td>
+                    <td className="num font-mono text-xs">{fmtN(r.kbk)}</td>
+                    <td className="num font-mono text-xs">{fmtN(r.kbs)}</td>
+                    <td className="num font-mono text-xs">{fmtN(r.kb)}</td>
+                    <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV(r.volume)}</td>
+                    <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), totVolBlok)}</td>
                   </tr>
                 ))}
-                {/* Total */}
-                {(() => {
-                  const tp = rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.pohon||0),0)
-                  const tv = rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0)
-                  return (
-                    <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
-                      <td className="font-bold text-xs uppercase" style={{color:'var(--c-text2)'}}>TOTAL</td>
-                      <td className="num">-</td>
-                      <td className="num font-mono font-bold">{fmtN(tp)}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.meranti_pohon||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.rc_pohon||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.kbk||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.kbs||0),0))}</td>
-                      <td className="num font-mono">{fmtN(rekap.per_blok_summary.reduce((a: number,r: Rec)=>a+Number(r.kb||0),0))}</td>
-                      <td className="num">
-                        <div className="font-bold font-mono text-base" style={{color:'var(--c-accent)'}}>{fmtV(tv)}</div>
-                        <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
-                      </td>
-                    </tr>
-                  )
-                })()}
               </tbody>
+              <tfoot>
+                <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                  <td className="text-xs uppercase">Total</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(blok, 'jumlah_petak'))}</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(blok, 'pohon'))}</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(blok, 'meranti_pohon'))}</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(blok, 'rc_pohon'))}</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(blok, 'kbk'))}</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(blok, 'kbs'))}</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(blok, 'kb'))}</td>
+                  <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtV(totVolBlok)}</td>
+                  <td className="num font-mono">100%</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
-        </div>
+        </KartuRekap>
       )}
 
-      {/* ── 3 kolom: Kelompok Jenis, Sortimen, Top Jenis ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="card overflow-hidden">
-          <div className="px-4 py-3 font-display font-bold text-xs uppercase tracking-widest"
-            style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)',color:'var(--c-text2)'}}>
-            Per Kelompok Jenis
-          </div>
+        <KartuRekap judul="Per kelompok jenis">
           <table className="tbl">
-            <thead><tr><th>Kelompok</th><th className="num">Pohon</th><th className="num">Volume (m³)</th></tr></thead>
+            <thead><tr><th>Kelompok</th><th className="num">Pohon</th><th className="num">Volume (m³)</th><th className="num">%</th></tr></thead>
             <tbody>
-              {rekap.per_kelompok.length===0
-                ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
-                : rekap.per_kelompok.map((r: Rec)=>(
+              {kelompok.length === 0
+                ? <tr><td colSpan={4} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
+                : kelompok.map(r => (
                   <tr key={r.kelompok_jenis}>
-                    <td><BadgeJenis v={r.kelompok_jenis}/></td>
-                    <td className="num font-mono font-bold">{fmtN(r.pohon)}</td>
-                    <td className="num">
-                      <div className="font-bold font-mono" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</div>
-                    </td>
+                    <td><BadgeJenis v={r.kelompok_jenis} /></td>
+                    <td className="num font-mono">{fmtN(r.pohon)}</td>
+                    <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV(r.volume)}</td>
+                    <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), totVolKel)}</td>
                   </tr>
                 ))}
             </tbody>
           </table>
-        </div>
+        </KartuRekap>
 
-        <div className="card overflow-hidden">
-          <div className="px-4 py-3 font-display font-bold text-xs uppercase tracking-widest"
-            style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)',color:'var(--c-text2)'}}>
-            Per Sortimen
-          </div>
+        <KartuRekap judul="Per sortimen">
           <table className="tbl">
             <thead><tr><th>Sortimen</th><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume (m³)</th></tr></thead>
             <tbody>
-              {rekap.per_sortimen.length===0
-                ? <tr><td colSpan={4} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
-                : (() => {
-                    const grouped: Rec = {}
-                    rekap.per_sortimen.forEach((r: Rec)=>{
-                      if(!grouped[r.sortimen])grouped[r.sortimen]={rows:[]}
-                      grouped[r.sortimen].rows.push(r)
-                    })
-                    return Object.entries(grouped).flatMap(([sort,g])=>
-                      g.rows.map((r: Rec,i: number)=>(
-                        <tr key={sort+r.kelompok_jenis}>
-                          {i===0&&<td rowSpan={g.rows.length} className="align-top"><BadgeSortimen v={sort}/></td>}
-                          <td><BadgeJenis v={r.kelompok_jenis}/></td>
-                          <td className="num font-mono">{fmtN(r.pohon)}</td>
-                          <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</td>
-                        </tr>
-                      ))
-                    )
-                  })()}
+              {sortimen.length === 0
+                ? <tr><td colSpan={4} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
+                : Object.entries(grupSort).flatMap(([srt, rows]) => rows.map((r, i) => (
+                  <tr key={srt + r.kelompok_jenis}>
+                    {i === 0 && <td rowSpan={rows.length} className="align-top"><BadgeSortimen v={srt} /></td>}
+                    <td><BadgeJenis v={r.kelompok_jenis} /></td>
+                    <td className="num font-mono">{fmtN(r.pohon)}</td>
+                    <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV(r.volume)}</td>
+                  </tr>
+                )))}
             </tbody>
           </table>
-        </div>
+        </KartuRekap>
 
-        <div className="card overflow-hidden">
-          <div className="px-4 py-3 font-display font-bold text-xs uppercase tracking-widest"
-            style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)',color:'var(--c-text2)'}}>
-            Top 15 Jenis
-          </div>
-          <div className="overflow-y-auto" style={{maxHeight:'240px'}}>
+        <KartuRekap judul="Top 15 jenis">
+          <div className="overflow-y-auto" style={{ maxHeight: 280 }}>
             <table className="tbl">
               <thead><tr><th>Jenis</th><th className="num">Pohon</th><th className="num">Volume (m³)</th></tr></thead>
               <tbody>
-                {rekap.per_jenis.length===0
-                  ? <tr><td colSpan={3} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
-                  : rekap.per_jenis.map((r: Rec,i: number)=>(
+                {jenis.length === 0
+                  ? <tr><td colSpan={3} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
+                  : jenis.map((r, i) => (
                     <tr key={i}>
                       <td>
                         <div className="font-medium text-xs">{r.jenis}</div>
-                        <BadgeJenis v={r.kelompok_jenis}/>
+                        <BadgeJenis v={r.kelompok_jenis} />
                       </td>
                       <td className="num font-mono">{fmtN(r.pohon)}</td>
-                      <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</td>
+                      <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV(r.volume)}</td>
                     </tr>
                   ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </KartuRekap>
       </div>
 
-      {/* ── Rekap Kelompok Diameter ── */}
-      <div className="card overflow-hidden">
-        <div className="px-4 py-3 font-display font-bold text-xs uppercase tracking-widest"
-          style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)',color:'var(--c-text2)'}}>
-          Rekapitulasi Kelompok Diameter × Kelompok Jenis
-        </div>
+      <KartuRekap judul="Kelompok diameter × kelompok jenis" catatan="rentang diameter dalam cm">
         <div className="overflow-x-auto">
           <table className="tbl">
             <thead>
               <tr>
-                <th>Kelompok Diameter</th><th>Rentang (cm)</th><th>Kelompok Jenis</th>
-                <th className="num">Pohon</th>
-                <th className="num" style={{color:'var(--c-accent)'}}>Volume (m³)</th>
-                <th className="num">%</th>
+                <th>Kelompok diameter</th><th>Rentang (cm)</th><th>Kelompok jenis</th>
+                <th className="num">Pohon</th><th className="num">Volume (m³)</th><th className="num">%</th>
               </tr>
             </thead>
             <tbody>
-              {rekap.per_kel_diam.length === 0
-                ? <tr><td colSpan={6} className="text-center py-6" style={{color:'var(--c-text2)'}}>-</td></tr>
-                : (() => {
-                    const totalVol = rekap.per_kel_diam.reduce((a: number,r: Rec)=>a+Number(r.volume),0)
-                    const grouped: Record<string, Rec[]> = {}
-                    rekap.per_kel_diam.forEach((r: Rec)=>{
-                      if(!grouped[r.kelompok_diameter])grouped[r.kelompok_diameter]=[]
-                      grouped[r.kelompok_diameter].push(r)
-                    })
-                    return [
-                      ...Object.entries(grouped).flatMap(([kd,rows])=>
-                        rows.map((r: Rec,i: number)=>(
-                          <tr key={kd+r.kelompok_jenis}>
-                            {i===0&&<td rowSpan={rows.length} className="align-top font-bold"><BadgeDiam v={kd}/></td>}
-                            {i===0&&<td rowSpan={rows.length} className="align-top text-xs font-mono" style={{color:'var(--c-text2)'}}>{RENT[kd]}</td>}
-                            <td><BadgeJenis v={r.kelompok_jenis}/></td>
-                            <td className="num font-mono font-bold">{fmtN(r.pohon)}</td>
-                            <td className="num">
-                              <div className="font-bold font-mono" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</div>
-                            </td>
-                            <td className="num text-xs font-mono" style={{color:'var(--c-text2)'}}>
-                              {totalVol>0?((r.volume/totalVol)*100).toFixed(1)+'%':'-'}
-                            </td>
-                          </tr>
-                        ))
-                      ),
-                      // Total row
-                      <tr key="total" style={{background:'var(--c-surface2)',fontWeight:700}}>
-                        <td colSpan={3} className="text-xs uppercase font-bold" style={{color:'var(--c-text2)'}}>TOTAL</td>
-                        <td className="num font-mono font-bold">{fmtN(rekap.per_kel_diam.reduce((a: number,r: Rec)=>a+Number(r.pohon),0))}</td>
-                        <td className="num">
-                          <div className="font-bold font-mono" style={{color:'var(--c-accent)'}}>
-                            {fmtV(rekap.per_kel_diam.reduce((a: number,r: Rec)=>a+Number(r.volume),0))}
-                          </div>
-                        </td>
-                        <td className="num font-mono">100%</td>
-                      </tr>
-                    ]
-                  })()}
+              {kelDiam.length === 0
+                ? <tr><td colSpan={6} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada data</td></tr>
+                : Object.entries(grupDiam).flatMap(([kd, rows]) => rows.map((r, i) => (
+                  <tr key={kd + r.kelompok_jenis}>
+                    {i === 0 && <td rowSpan={rows.length} className="align-top"><BadgeDiam v={kd} /></td>}
+                    {i === 0 && <td rowSpan={rows.length} className="align-top font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{RENT[kd]}</td>}
+                    <td><BadgeJenis v={r.kelompok_jenis} /></td>
+                    <td className="num font-mono">{fmtN(r.pohon)}</td>
+                    <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV(r.volume)}</td>
+                    <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), totVolDiam)}</td>
+                  </tr>
+                )))}
             </tbody>
+            {kelDiam.length > 0 && (
+              <tfoot>
+                <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                  <td colSpan={3} className="text-xs uppercase">Total</td>
+                  <td className="num font-mono">{fmtN(jumlahKolom(kelDiam, 'pohon'))}</td>
+                  <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtV(totVolDiam)}</td>
+                  <td className="num font-mono">100%</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
-      </div>
+      </KartuRekap>
     </div>
   )
 }
@@ -732,6 +656,7 @@ function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; ke
 // ══════════════════════════════════════════════════════════
 // MAIN PAGE
 // ══════════════════════════════════════════════════════════
+const TAHUN_OPTS = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i)
 const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
 const SORTIMEN_OPTS = ['KB','KBK','KBS','Kayu Bakar','Limbah']
 
@@ -747,7 +672,7 @@ export default function LHCPage() {
   const [showUpload, setShowUpload]       = useState(false)
   const [showHapusBlok, setShowHapusBlok] = useState(false)
   const [toast, setToast]                 = useState('')
-  const [filters, setFilters]             = useState({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',per_page:50})
+  const [filters, setFilters]             = useState({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50})
   const [inputQ, setInputQ]               = useState('')
   const [bloks, setBloks]                 = useState<string[]>([])
 
@@ -768,7 +693,7 @@ export default function LHCPage() {
   useEffect(() => { fetchData() }, [fetchData])
 
   const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
-  const resetFilter = () => { setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',per_page:50}); setInputQ(''); setPage(1) }
+  const resetFilter = () => { setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50}); setInputQ(''); setPage(1) }
 
   const doDelete = async (id: string) => {
     if (!await confirmDialog({ title: 'Hapus Data Pohon', message: 'Hapus data pohon ini?', confirmText: 'Ya, Hapus' })) return
@@ -799,7 +724,12 @@ export default function LHCPage() {
           <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
         </form>
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
+      <GrupPanel label="Penyaring" aktif={[filters.tahun, filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
+        <select className="input" value={filters.tahun}
+          onChange={e=>{setFilters(f=>({...f,tahun:e.target.value}));setPage(1)}}>
+          <option value="">Semua tahun</option>
+          {TAHUN_OPTS.map(t=><option key={t} value={String(t)}>{t}</option>)}
+        </select>
         <select className="input" value={filters.blok}
           onChange={e=>{setFilters(f=>({...f,blok:e.target.value}));setPage(1)}}>
           <option value="">Semua blok</option>
@@ -897,6 +827,7 @@ export default function LHCPage() {
             { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
             { label: 'Kelompok', nilai: filters.kelompok, hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
             { label: 'Kelas diameter', nilai: filters.kel_diam, hapus: () => { setFilters(f => ({ ...f, kel_diam: '' })); setPage(1) } },
+            { label: 'Tahun', nilai: filters.tahun, hapus: () => { setFilters(f => ({ ...f, tahun: '' })); setPage(1) } },
             { label: 'Sortimen', nilai: filters.sortimen, hapus: () => { setFilters(f => ({ ...f, sortimen: '' })); setPage(1) } },
           ]} bersihkan={resetFilter}
          
