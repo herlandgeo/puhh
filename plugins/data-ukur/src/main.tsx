@@ -16,6 +16,8 @@ type Status = 'draf' | 'diajukan' | 'masuk'
 interface Ukur {
   id_batang: string; tanggal: string; potongan?: string; id_barcode?: string
   kode_blok?: string | null; petak?: string | null; no_pohon?: string | null; jenis?: string | null; kelompok_jenis?: string | null
+  /** petak lapangan: isian manual (berbeda dengan `petak` yang diambil dari LHC) */
+  petak_lapangan?: string | null
   diameter_lhc?: number | null
   /** status pemakaian pohon saat dipilih (dari Sinkron LHC) */
   status_pakai?: string | null; pakai_ukur?: string | null; pakai_lhp?: string | null
@@ -50,6 +52,7 @@ function keBarisPengukuran(u: Ukur) {
   const h = hitung(b)
   return {
     id_batang: u.id_batang, tanggal_pengukuran: u.tanggal, blok_rkt: u.kode_blok || '', petak: u.petak || '',
+    petak_lapangan: u.petak_lapangan || '',
     kode_tpn: u.kode_tpn || '', jenis: u.jenis || '', id_barcode: barcodeBatang(u.id_barcode, u.potongan),
     no_pohon: u.no_pohon || '', panjang: b.p, diameter_pangkal: b.dp, diameter_ujung: b.du, diameter_rata: h.dr,
     volume: h.vol, keterangan: h.ket, kontraktor: u.kontraktor || '', gr: b.gr || '', pct_gr: h.pct_gr, vol_gr: h.vol_gr,
@@ -536,6 +539,7 @@ function FormUkur({ awal, semua, master, isian, tutup, tersimpan }: {
       <div className="kisi4">
         <label className="isian"><span>No. Batang *</span><input className="input" value={f.id_batang} placeholder="mis. C1303" onChange={e => set('id_batang', e.target.value)} /></label>
         <label className="isian"><span>Tanggal *</span><input type="date" className="input" value={f.tanggal} onChange={e => set('tanggal', e.target.value)} /></label>
+        <label className="isian"><span>Petak lapangan</span><input className="input" value={f.petak_lapangan ?? ''} placeholder="isi manual" onChange={e => set('petak_lapangan', e.target.value)} /></label>
         <label className="isian"><span>Potongan</span><input className="input" value={f.potongan ?? ''} placeholder="kosong / 1–4" onChange={e => set('potongan', e.target.value)} /></label>
         <label className="isian"><span>TPn</span>
           <Pilih nilai={f.kode_tpn} ubah={v => set('kode_tpn', v)} opsi={master.tpn.map(([k, n]) => [k, n && n !== k ? `${k} — ${n}` : k])} /></label>
@@ -666,7 +670,7 @@ function CariPohon({ master, semua, idSendiri, isian, pilih, batal }: {
 
 const KOLOM_XLS: [keyof Ukur, string][] = [
   ['id_batang', 'No. Batang'], ['tanggal', 'Tanggal (dd/mm/yyyy)'], ['potongan', 'Potongan'], ['id_barcode', 'ID Barcode'],
-  ['kode_tpn', 'TPn'], ['jenis_lapangan', 'Jenis Lapangan'], ['kontraktor', 'Kontraktor'],
+  ['petak_lapangan', 'Petak Lapangan'], ['kode_tpn', 'TPn'], ['jenis_lapangan', 'Jenis Lapangan'], ['kontraktor', 'Kontraktor'],
   ['p_kotor', 'P Kotor (m)'], ['dp_kotor', 'Dp Kotor (cm)'], ['du_kotor', 'Du Kotor (cm)'], ['gr_kotor', 'Gr Kotor (cm)'],
   ['p_bersih', 'P Bersih (m)'], ['dp_bersih', 'Dp Bersih (cm)'], ['du_bersih', 'Du Bersih (cm)'], ['gr_bersih', 'Gr Bersih (cm)'],
   ['catatan', 'Catatan'],
@@ -675,7 +679,7 @@ const normJudul = (t: string) => t.toLowerCase().replace(/\(.*?\)/g, '').replace
 
 function unduhTemplat(master: Master) {
   const kepala = KOLOM_XLS.map(([, l]) => l)
-  const contoh = ['C1303', '11/11/2026', '', '1907A01ITCI0000000001225001', master.tpn[0]?.[0] || '', master.jenis[0]?.[0] || '',
+  const contoh = ['C1303', '11/11/2026', '', '1907A01ITCI0000000001225001', 'PL-01', master.tpn[0]?.[0] || '', master.jenis[0]?.[0] || '',
     master.kontraktor[0] || '', 8.2, 70, 57, '', 8, 69, 56, '', '']
   const ws = XLSX.utils.aoa_to_sheet([kepala, contoh])
   ws['!cols'] = kepala.map((k, i) => ({ wch: i === 3 ? 30 : Math.max(12, k.length + 2) }))
@@ -686,6 +690,7 @@ function unduhTemplat(master: Master) {
     ['• Satu baris = satu batang. Baris 2 di lembar Data Ukur hanya contoh — hapus atau timpa.'],
     ['• Wajib: No. Batang, Tanggal, Panjang (kotor atau bersih), Dp & Du kotor.'],
     ['• ID Barcode = barcode pohon di LHC (tanpa .01); isi Potongan 1–4 untuk potongan. Sinkronkan LHC bloknya dulu.'],
+    ['• Petak Lapangan = isian manual dari lapangan. Berbeda dengan Petak, yang diambil otomatis dari LHC.'],
     ['• Ukuran bersih yang kosong mengikuti ukuran kotor.'],
     ['• TPn, Jenis Lapangan, Kontraktor sebaiknya sama dengan daftar di lembar Master.'],
   ])

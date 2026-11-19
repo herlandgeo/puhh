@@ -447,15 +447,22 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 // ══════════════════════════════════════════════════════════
 // REKAP PANEL
 // ══════════════════════════════════════════════════════════
-function RekapPanel({ blokFilter }: { blokFilter: string }) {
+function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; kel_diam: string; sortimen: string } }) {
   const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
+  const [galat,   setGalat]   = useState('')
+  // penyaring yang sama dengan daftar LHC; hanya perubahan nilainya yang memicu muat ulang
+  const params = { blok: filters.blok, kelompok: filters.kelompok, kel_diam: filters.kel_diam, sortimen: filters.sortimen }
+  const kunci = JSON.stringify(params)
 
   useEffect(() => {
-    setLoading(true)
-    api.get('/lhc/rekap', {params:{blok:blokFilter}})
-      .then(r=>setRekap(r.data)).catch(()=>{}).finally(()=>setLoading(false))
-  }, [blokFilter])
+    setLoading(true); setGalat('')
+    api.get('/lhc/rekap', {params})
+      .then(r=>setRekap(r.data))
+      .catch(()=>setGalat('Rekapitulasi gagal dimuat. Coba lagi.'))
+      .finally(()=>setLoading(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kunci])
 
   if (loading) return (
     <div className="card p-8 text-center">
@@ -463,6 +470,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
       <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat rekapitulasi…</div>
     </div>
   )
+  if (galat) return <div className="card p-4 text-sm" style={{color:'var(--c-danger, #dc2626)'}}>{galat}</div>
   if (!rekap) return null
 
   const s    = rekap.summary
@@ -741,6 +749,11 @@ export default function LHCPage() {
   const [toast, setToast]                 = useState('')
   const [filters, setFilters]             = useState({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',per_page:50})
   const [inputQ, setInputQ]               = useState('')
+  const [bloks, setBloks]                 = useState<string[]>([])
+
+  useEffect(() => {
+    api.get('/lhc/blok-list').then(r => setBloks((r.data || []).map((b: Rec) => b.kode_blok))).catch(() => {})
+  }, [])
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(()=>setToast(''),4000) }
 
@@ -786,7 +799,12 @@ export default function LHCPage() {
           <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
         </form>
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
+      <GrupPanel label="Penyaring" aktif={[filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
+        <select className="input" value={filters.blok}
+          onChange={e=>{setFilters(f=>({...f,blok:e.target.value}));setPage(1)}}>
+          <option value="">Semua blok</option>
+          {bloks.map(b=><option key={b} value={b}>{b}</option>)}
+        </select>
         <select className="input" value={filters.kelompok}
           onChange={e=>{setFilters(f=>({...f,kelompok:e.target.value}));setPage(1)}}>
           <option value="">Semua kelompok</option>
@@ -871,7 +889,7 @@ export default function LHCPage() {
         </div>
       )}
 
-      {tab==='rekap' && <RekapPanel blokFilter={filters.blok}/>}
+      {tab==='rekap' && <RekapPanel filters={filters}/>}
 
       {tab==='data' && (
         <TabelAtribut

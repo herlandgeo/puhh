@@ -31,12 +31,12 @@ fn jawab(status: StatusCode, v: Value) -> Hasil {
 
 // ── kolom ──────────────────────────────────────────────────
 
-pub(crate) const KEYS: [&str; 18] = [
-    "id_batang", "tanggal_pengukuran", "blok_rkt", "petak", "kode_tpn", "jenis", "id_barcode", "no_pohon", "panjang",
+pub(crate) const KEYS: [&str; 19] = [
+    "id_batang", "tanggal_pengukuran", "blok_rkt", "petak", "petak_lapangan", "kode_tpn", "jenis", "id_barcode", "no_pohon", "panjang",
     "diameter_pangkal", "diameter_ujung", "diameter_rata", "volume", "keterangan", "kontraktor", "gr", "pct_gr", "vol_gr",
 ];
-const LABELS: [&str; 18] = [
-    "ID Batang", "Tanggal Pengukuran", "Blok RKT", "Petak", "TPn", "Jenis", "ID Barcode", "Nomor Pohon", "Panjang (m)",
+const LABELS: [&str; 19] = [
+    "ID Batang", "Tanggal Pengukuran", "Blok RKT", "Petak", "Petak Lapangan", "TPn", "Jenis", "ID Barcode", "Nomor Pohon", "Panjang (m)",
     "Diameter Pangkal (cm)", "Diameter Ujung (cm)", "Diameter Rata-Rata (cm)", "Volume (m³)", "Keterangan", "Kontraktor",
     "GR (m³)", "Persen GR (%)", "Volume GR (m³)",
 ];
@@ -358,6 +358,7 @@ struct BarisOk {
     tanggal: String,
     kode_blok: String,
     petak: String,
+    petak_lapangan: Option<String>,
     jenis: String,
     kelompok_jenis: String,
     no_pohon: String,
@@ -661,6 +662,7 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
             tanggal: tgl.unwrap_or_default(),
             kode_blok: get("blok_rkt"),
             petak: get("petak"),
+            petak_lapangan: atau_none(get("petak_lapangan").trim().to_string()),
             kelompok_jenis: detect_kelompok(&jenis, &peta_jenis),
             jenis,
             no_pohon: get("no_pohon"),
@@ -778,16 +780,17 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
         let opsi = |p: &mut Param, v: Option<f64>| format!("{}::numeric", p.ikat(v.map(repr_float)));
         let sql_i = format!(
             "INSERT INTO t_lhc_pengukuran
-               (id_kayu, id_barcode, tanggal_pengukuran, kode_blok, petak, jenis, kelompok_jenis, no_pohon, panjang_m,
-                diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, kelompok_diameter, keterangan,
+               (id_kayu, id_barcode, tanggal_pengukuran, kode_blok, petak, petak_lapangan, jenis, kelompok_jenis, no_pohon,
+                panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, kelompok_diameter, keterangan,
                 kontraktor, gr, pct_gr, vol_gr, kode_tpn)
-             VALUES ({}, {}, {}::date, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+             VALUES ({}, {}, {}::date, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
              ON CONFLICT (id_kayu) DO NOTHING",
             p.ikat(Some(r.id_kayu.clone())),
             p.ikat(r.id_barcode.clone()),
             p.ikat(Some(r.tanggal.clone())),
             p.ikat(Some(r.kode_blok.clone())),
             p.ikat(Some(r.petak.clone())),
+            p.ikat(r.petak_lapangan.clone()),
             p.ikat(Some(r.jenis.clone())),
             p.ikat(Some(r.kelompok_jenis.clone())),
             p.ikat(Some(r.no_pohon.clone())),

@@ -83,6 +83,8 @@ pub const SQL: &[&str] = &[
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS nama_driver TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
+    // petak lapangan: isian manual (Data Ukur / unggah Pengukuran), terpisah dari `petak` yang diambil dari LHC
+    "ALTER TABLE t_lhc_pengukuran ADD COLUMN IF NOT EXISTS petak_lapangan TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS jenis_dokumen TEXT NOT NULL DEFAULT 'DKDS'",
     "ALTER TYPE status_batang ADD VALUE IF NOT EXISTS 'AFKIR'",
     "ALTER TYPE role_user ADD VALUE IF NOT EXISTS 'monitor'",

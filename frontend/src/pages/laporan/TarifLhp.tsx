@@ -53,7 +53,7 @@ export async function simpanTarifLhp(noLhp: string, rows: Rec[], tarif: PetaTari
              dr_mata_uang: t.dr_mata_uang, kurs_usd: t.dr_mata_uang === 'USD' ? t.kurs_usd : '' }
   })
   const { data } = await api.put('/laporan/psdh/tarif-lhp', { no_lhp: noLhp, tarif: daftar })
-  return data as { disimpan: number; dihapus: number }
+  return data as { disimpan: number; dihapus: number; menunggu_persetujuan?: boolean }
 }
 
 /** Bulat ke rupiah dengan aturan yang sama dengan backend (ties-to-even). */
@@ -330,6 +330,11 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
     setSibuk('simpan')
     try {
       const { data } = await kirim(berkas, false)
+      if (data.menunggu_persetujuan) {
+        toast('Unggahan diajukan — menunggu persetujuan', { icon: '⏳' })
+        onSaved()
+        return
+      }
       const r = data.ringkas
       toast.success(`Tersimpan: ${r.baru} tarif baru · ${r.ubah} diubah · ${r.lhp} LHP`
         + (r.bayar_lhp ? ` · pembayaran ${r.bayar_lhp} LHP` : ''))

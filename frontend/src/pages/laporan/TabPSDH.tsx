@@ -27,11 +27,19 @@ export function TabPSDH() {
   const [lhpModal, setLhpModal] = useState<boolean | string | null>(null)  // null | true | no_lhp string
   const [tahun, setTahun] = useState('')          // filter tahun LHP (mode per LHP & ekspor)
   const [unggah, setUnggah] = useState(false)
+  // pengajuan PSDH/DR milik saya yang belum diputus; baris LHP dicocokkan dari ringkasan `no_lhp=…`
+  const [pending, setPending] = useState<Rec[]>([])
+  const menungguLhp = (no: string) => pending.some((p: Rec) =>
+    new RegExp(`(^|[\\s·,])no_lhp=${no.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[\\s·,])`).test(String(p.ringkasan || '')))
+  const unggahMenunggu = pending.filter((p: Rec) => String(p.jalur || '').includes('/tarif-lhp/upload')).length
   // kolom teks panjang bisa digeser lebarnya (No. LHP bisa sampai ±50 karakter)
   const kl = useLebarKolom('psdh', { no_lhp: 340, no_skshhk: 150, pembeli: 200 })
 
   const load = async () => {
     setLoading(true)
+    api.get('/persetujuan', { params: { lingkup: 'saya', status: 'terbuka' } })
+      .then(r => setPending((r.data?.data || []).filter((p: Rec) => String(p.jalur || '').startsWith('/api/laporan/psdh'))))
+      .catch(() => {})
     try {
       if (mode === 'skshhk') {
         const { data } = await api.get('/laporan/psdh', { params: filter })
@@ -183,6 +191,7 @@ export function TabPSDH() {
                     <td className="font-mono text-xs truncate" style={kl.td('no_lhp')} title={r.no_lhp}>
                       {r.no_lhp}
                       {!r.tarif_ada && <span className="ml-1 text-amber-400" title="Tarif stapel belum diisi">*</span>}
+                      {menungguLhp(r.no_lhp) && <span className="badge badge-amber ml-1">Menunggu persetujuan</span>}
                     </td>
                     <td className="text-xs">{fmtTgl(r.tanggal_lhp)}</td>
                     <td className="num font-mono text-xs">{r.tumpukan}</td>
@@ -230,6 +239,7 @@ export function TabPSDH() {
                     <td className="font-mono text-xs truncate" style={kl.td('no_lhp')} title={r.no_lhp}>
                       {r.no_lhp}
                       {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Sebagian spesies/sortimen belum diisi tarifnya">*</span>}
+                      {menungguLhp(r.no_lhp) && <span className="badge badge-amber ml-1">Menunggu persetujuan</span>}
                     </td>
                     <td className="text-xs">{fmtTgl(r.tanggal_lhp)}</td>
                     <td className="num font-mono text-xs">{r.batang}</td>
@@ -332,6 +342,12 @@ export function TabPSDH() {
         </div>
       )}
 
+      {unggahMenunggu > 0 && (
+        <div className="card p-3 border-amber-500/50 bg-amber-500/10 text-xs text-amber-300">
+          <b>{unggahMenunggu} unggahan Excel tarif/pembayaran PSDH/DR</b> menunggu persetujuan. Data belum berubah sampai disetujui.
+        </div>
+      )}
+
       {stapelModal && <ModalStapel baris={stapelModal}
                   onClose={() => setStapelModal(null)} onSaved={() => { setStapelModal(null); load() }} />}
       {unggah && <ModalUnggahTarif onClose={() => setUnggah(false)} onSaved={() => { setUnggah(false); load() }} />}
@@ -378,11 +394,12 @@ function ModalStapel({ baris, onClose, onSaved }: { baris: Rec; onClose: () => v
   const simpan = async () => {
     setSaving(true)
     try {
-      await api.put('/laporan/psdh/stapel', {
+      const { data: hasil } = await api.put('/laporan/psdh/stapel', {
         no_lhp: baris.no_lhp, ...form,
         psdh_rp: angka(form.psdh_rp), dr_nilai: angka(form.dr_nilai), kurs_usd: angka(form.kurs_usd),
       })
-      toast.success('Tarif & pembayaran stapel tersimpan')
+      if (hasil?.menunggu_persetujuan) toast('Diajukan — menunggu persetujuan', { icon: '⏳' })
+      else toast.success('Tarif & pembayaran stapel tersimpan')
       onSaved()
     } catch (e) { tampilGalat(e, 'Gagal simpan') }
     finally { setSaving(false) }
@@ -487,13 +504,14 @@ function InputLHPModal({ onClose, onSaved, initialLhp = '' }: { onClose: () => v
       const pesan: string[] = []
       if (ubahTarif) {
         const r = await simpanTarifLhp(noLhp, detail.rows, tarif)
-        pesan.push(`tarif ${r.disimpan} baris${r.dihapus ? `, ${r.dihapus} dihapus` : ''}`)
+        pesan.push(r.menunggu_persetujuan ? 'tarif menunggu persetujuan' : `tarif ${r.disimpan} baris${r.dihapus ? `, ${r.dihapus} dihapus` : ''}`)
       }
       if (ubahBilling) {
         const { data } = await api.post('/laporan/psdh/input-lhp', { no_lhp: noLhp, ...form })
-        pesan.push(`billing ${data.updated} batang`)
+        pesan.push(data.menunggu_persetujuan ? 'billing menunggu persetujuan' : `billing ${data.updated} batang`)
       }
-      toast.success(`Tersimpan: ${pesan.join(' · ')}`)
+      if (pesan.some(p => p.includes('menunggu'))) toast(`Diajukan: ${pesan.join(' · ')}`, { icon: '⏳' })
+      else toast.success(`Tersimpan: ${pesan.join(' · ')}`)
       onSaved()
     } catch(e) { tampilGalat(e, 'Gagal simpan') }
     finally { setSaving(false) }

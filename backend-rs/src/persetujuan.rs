@@ -99,7 +99,7 @@ const BACA_SAJA: &[&str] = &[
 /// `?uji=1` hanya dihormati handler unggah Pengukuran (pratinjau tanpa tulis). Flag lain
 /// tak dibaca handler mana pun, jadi tak boleh melewati persetujuan.
 fn hanya_uji(path: &str, query: Option<&str>) -> bool {
-    path == "/api/pengukuran/upload"
+    matches!(path, "/api/pengukuran/upload" | "/api/laporan/psdh/tarif-lhp/upload")
         && query.unwrap_or("").split('&').any(|kv| {
             let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
             k == "uji" && !matches!(v, "" | "0" | "false")
@@ -1049,6 +1049,8 @@ mod tests {
         // flag lain atau rute lain tak boleh melewati persetujuan
         assert!(!hanya_uji(p, Some("cek=1")));
         assert!(!hanya_uji("/api/lhc", Some("uji=1")));
+        assert!(hanya_uji("/api/laporan/psdh/tarif-lhp/upload", Some("uji=1")));
+        assert!(!hanya_uji("/api/laporan/psdh/tarif-lhp/upload", None));
         assert!(!hanya_uji("/api/lhc", Some("preview=1&dry_run=1")));
     }
 

@@ -1,7 +1,7 @@
 {
   "id": "data-ukur",
   "nama": "Data Ukur Kayu Bulat",
-  "versi": "1.2.4",
+  "versi": "1.2.5",
   "pembuat": "Tim PUHH",
   "deskripsi": "Input data ukur lapangan",
   "layanan": ["penyimpanan", "lhc", "master", "pengajuan:pengukuran", "info"]

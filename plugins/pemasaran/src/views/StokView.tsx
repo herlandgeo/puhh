@@ -7,9 +7,13 @@ import {
 } from '../domain/pemasaran'
 import { Kartu, Kosong, Pesan, useMuat } from '../ui'
 
+type Mulai = 30 | 40
+
 export default function StokView() {
   const [cari, setCari] = useState('')
-  const { data, galat, memuat, muatUlang } = useMuat(() => api.stok(500), [])
+  // filter diameter: 40 cm up (bawaan, dengan 30–39 cm terpisah) atau 30 cm up (gabungan)
+  const [min, setMin] = useState<Mulai>(DIAMETER_MIN)
+  const { data, galat, memuat, muatUlang } = useMuat(() => api.stok(500, min), [min])
   const batang = useMemo(() => (data ? saringBatang(data.batang, cari) : []), [data, cari])
 
   if (galat) return <Pesan jenis="galat">{galat} <button className="btn tipis" onClick={muatUlang}>Muat ulang</button></Pesan>
@@ -18,20 +22,32 @@ export default function StokView() {
 
   return (
     <div className="tampil">
+      <div className="baris-alat">
+        <label className="pilih-tahun">Mulai diameter
+          <select className="input" value={min} onChange={e => setMin(Number(e.target.value) === 30 ? 30 : 40)}>
+            <option value={40}>{DIAMETER_MIN} cm up</option>
+            <option value={30}>30 cm up</option>
+          </select>
+        </label>
+        {memuat && <span className="redup">Memuat…</span>}
+      </div>
+
       <section className="blok">
-        <h3>Stok {DIAMETER_MIN} cm up</h3>
-        <p className="catatan">Potongan bucking ikut stok bila diameter induknya ≥ {DIAMETER_MIN} cm.</p>
+        <h3>Stok {min} cm up</h3>
+        <p className="catatan">Potongan bucking ikut stok bila diameter induknya ≥ {min} cm.</p>
         <StokBagian total={data.total} kelas={lengkapiKelas(data.per_kelas)} kelompok={data.per_kelompok} />
       </section>
 
-      <section className="blok">
-        <h3>Stok 30–39 cm <span className="redup">(terpisah dari total {DIAMETER_MIN} cm up)</span></h3>
-        <StokBagian total={data.kelas_30.total} kelas={data.kelas_30.per_kelas} kelompok={data.kelas_30.per_kelompok} />
-      </section>
+      {min === DIAMETER_MIN && (
+        <section className="blok">
+          <h3>Stok 30–39 cm <span className="redup">(terpisah dari total {DIAMETER_MIN} cm up)</span></h3>
+          <StokBagian total={data.kelas_30.total} kelas={data.kelas_30.per_kelas} kelompok={data.kelas_30.per_kelompok} />
+        </section>
+      )}
 
       <section className="blok">
         <div className="baris-alat">
-          <h3>Daftar batang {DIAMETER_MIN} cm up <span className="redup">({data.batang.length} dari {fmtAngka(data.total.batang, 0)}, urut volume)</span></h3>
+          <h3>Daftar batang {min} cm up <span className="redup">({data.batang.length} dari {fmtAngka(data.total.batang, 0)}, urut volume)</span></h3>
           <div className="dorong" />
           <input className="input" placeholder="Cari ID, barcode, No. LHP" value={cari} onChange={e => setCari(e.target.value)} />
           <button className="btn" onClick={muatUlang}>Muat ulang</button>

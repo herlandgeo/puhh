@@ -1079,7 +1079,8 @@ mod tests {
     fn baris_pengukuran_hanya_kolom_templat() {
         let v = baris_pengukuran(&json!({"id_batang": "C1", "panjang": 8.5, "volume": "2,42"})).unwrap();
         assert_eq!(v.len(), crate::unggah_pengukuran::KEYS.len());
-        assert_eq!((v[0].as_str(), v[8].as_str(), v[12].as_str()), ("C1", "8.5", "2,42"));
+        // indeks mengikuti KEYS (petak_lapangan di 4 menggeser panjang → 9, volume → 13)
+        assert_eq!((v[0].as_str(), v[9].as_str(), v[13].as_str()), ("C1", "8.5", "2,42"));
         assert!(baris_pengukuran(&json!({"id_batang": "C1", "status_lhp": "SUDAH_LHP"})).is_err());
         assert!(baris_pengukuran(&json!(["x"])).is_err());
     }

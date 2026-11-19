@@ -64,13 +64,29 @@ pub fn unduh_boleh(jalur: &str) -> bool {
         if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
 }
 
+/// Jalur `/api/preview?target=…` untuk pratinjau berkas unduhan (tombol Pratinjau aplikasi utama).
+/// `target` dikodekan supaya `?`, `=`, `&` di dalamnya tidak terbaca sebagai parameter milik `/api/preview`.
+fn kode_target(t: &str) -> String {
+    t.replace('%', "%25").replace('?', "%3F").replace('=', "%3D").replace('&', "%26")
+}
+
 /// Ambil berkas: pratinjau HTML dikembalikan sebagai teks; berkas lain dalam base64 beserta namanya.
+/// Pratinjau = `jalur: "/api/preview"` + `target` (jalur unduhan yang juga harus lolos `unduh_boleh`).
 pub async fn unduh(s: &AppState, u: &AuthUser, a: &Value) -> Result<Value, ApiError> {
     use base64::Engine;
     let jalur = a.get("jalur").and_then(Value::as_str).unwrap_or("");
-    if !unduh_boleh(jalur) {
+    let jalur = if jalur == "/api/preview" {
+        let target = a.get("target").and_then(Value::as_str).unwrap_or("");
+        if !unduh_boleh(target) {
+            return Err(ApiError::new(StatusCode::FORBIDDEN, "Berkas ini tidak tersedia untuk plugin Pemasaran"));
+        }
+        format!("/api/preview?target={}", kode_target(target))
+    } else if unduh_boleh(jalur) {
+        jalur.to_string()
+    } else {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Berkas ini tidak tersedia untuk plugin Pemasaran"));
-    }
+    };
+    let jalur = jalur.as_str();
     let (kode, tipe, isi) = persetujuan::ambil_sebagai(s, &u.0, Method::GET, jalur, None, Vec::new())
         .await
         .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, &e))?;
@@ -177,19 +193,24 @@ async fn ringkas_rentang(s: &AppState, min: f64, maks: f64) -> Result<Value, Api
 /// Stok ≥ 40 cm (utama, dengan daftar batang) dan stok 30–39 cm (terpisah, tanpa daftar).
 pub async fn stok(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     let batas = a.get("batas").and_then(Value::as_i64).unwrap_or(500).clamp(1, 2000);
-    let utama = ringkas_rentang(s, DIAMETER_MIN, TANPA_BATAS).await?;
+    // `min` = mulai diameter: hanya 30 atau 40 (bawaan); nilai lain diabaikan
+    let min = match a.get("min").and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|t| t.parse().ok()))) {
+        Some(m) if m == 30.0 => 30.0,
+        _ => DIAMETER_MIN,
+    };
+    let utama = ringkas_rentang(s, min, TANPA_BATAS).await?;
     let kelas_30 = ringkas_rentang(s, 30.0, DIAMETER_MIN).await?;
     let daftar = db::semua(
         &s.pool,
         sqlx::query(&format!(
             "SELECT * FROM ({SQL_STOK}) s ORDER BY volume DESC NULLS LAST, id LIMIT {batas}"
         ))
-        .bind(DIAMETER_MIN)
+        .bind(min)
         .bind(TANPA_BATAS),
     )
     .await?;
     Ok(json!({
-        "diameter_min": DIAMETER_MIN,
+        "diameter_min": min,
         "total": utama["total"],
         "per_kelompok": utama["per_kelompok"],
         "per_kelas": utama["per_kelas"],
@@ -300,6 +321,14 @@ mod tests {
         assert!(!unduh_boleh("/api/laporan/bap/preview"));
         assert!(!unduh_boleh("/api/master/jenis"));
         assert!(!unduh_boleh("/api/customer/3/po"));
+    }
+
+    #[test]
+    fn pratinjau_hanya_untuk_berkas_unduhan() {
+        assert!(unduh_boleh("/api/laporan/rekap-bulanan/download?tahun=2026&bulan=10"));
+        assert!(!unduh_boleh("/api/preview"));
+        assert!(!unduh_boleh("/api/customer"));
+        assert_eq!(kode_target("/api/x?a=1&b=2"), "/api/x%3Fa%3D1%26b%3D2");
     }
 
     #[test]

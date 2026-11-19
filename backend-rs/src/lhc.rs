@@ -90,10 +90,32 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 
 // ── rekap: kelompok jenis × kelas diameter × sortimen ──────
 
+/// Penyaring rekap: blok, kelompok, kelas diameter, sortimen (sama dengan daftar `/lhc`).
+/// `dengan_blok = false` dipakai ringkasan per blok, yang selalu menampilkan semua blok.
+fn where_rekap(p: &mut Param, a: &HashMap<String, String>, dengan_blok: bool) -> String {
+    let kelas = sql_kelas_expr("diameter_cm");
+    let sortimen = sql_sortimen_expr("diameter_cm");
+    let mut w = Vec::new();
+    if dengan_blok && !arg(a, "blok").is_empty() {
+        w.push(format!("kode_blok={}", p.ikat_str(arg(a, "blok"))));
+    }
+    if !arg(a, "kelompok").is_empty() {
+        w.push(format!("kelompok_jenis={}", p.ikat_str(arg(a, "kelompok"))));
+    }
+    if !arg(a, "kel_diam").is_empty() {
+        w.push(format!("({kelas})={}", p.ikat_str(arg(a, "kel_diam"))));
+    }
+    if !arg(a, "sortimen").is_empty() {
+        w.push(format!("({sortimen})={}", p.ikat_str(arg(a, "sortimen"))));
+    }
+    if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) }
+}
+
 async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let blok = arg(&a, "blok");
     let mut p = Param::default();
-    let w = if blok.is_empty() { String::new() } else { format!("WHERE kode_blok={}", p.ikat_str(blok)) };
+    let w = where_rekap(&mut p, &a, true);
+    let mut pb = Param::default();
+    let wb = where_rekap(&mut pb, &a, false);
     let kelas = sql_kelas_expr("diameter_cm");
     let sortimen = sql_sortimen_expr("diameter_cm");
 
@@ -148,7 +170,7 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          GROUP BY jenis, kelompok_jenis, ({sortimen})
          ORDER BY pohon DESC LIMIT 20"
     );
-    // ringkasan per blok selalu tanpa filter blok
+    // ringkasan per blok selalu semua blok (filter blok tidak berlaku), filter lain tetap
     let sql_blok_sum = format!(
         "SELECT kode_blok, COUNT(*) AS pohon, COALESCE(SUM(volume_m3),0) AS volume,
                 COUNT(DISTINCT id_petak) AS jumlah_petak, COUNT(DISTINCT jenis) AS jumlah_jenis,
@@ -159,13 +181,12 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
                 COUNT(*) FILTER(WHERE ({sortimen}) = 'KBK') AS kbk,
                 COUNT(*) FILTER(WHERE ({sortimen}) = 'KBS') AS kbs,
                 COUNT(*) FILTER(WHERE ({sortimen}) = 'KB')  AS kb
-         FROM t_lhc
+         FROM t_lhc {wb}
          GROUP BY kode_blok ORDER BY {}",
         sql_urut_blok("kode_blok", None)
     );
 
     // 7 kueri serentak: basis data jauh, jumlah perjalanan yang menentukan waktu tunggu.
-    let tanpa = Param::default();
     let (summary, per_kelompok, per_kel_diam, per_sortimen, per_blok, per_jenis, per_blok_summary) = tokio::try_join!(
         db::semua(&s.pool, p.kueri(&sql_summary)),
         db::daftar(&s.pool, p.kueri(&sql_kel)),
@@ -173,7 +194,7 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         db::daftar(&s.pool, p.kueri(&sql_sort)),
         db::daftar(&s.pool, p.kueri(&sql_blok)),
         db::daftar(&s.pool, p.kueri(&sql_jenis)),
-        db::daftar(&s.pool, tanpa.kueri(&sql_blok_sum)),
+        db::daftar(&s.pool, pb.kueri(&sql_blok_sum)),
     )?;
     Ok(Json(json!({
         "summary": summary.into_iter().next().map(Value::Object).unwrap_or(Value::Null),

@@ -60,7 +60,9 @@ export type Berkas =
 
 export const api = {
   unduh: (jalur: string) => panggil<Berkas>('pemasaran.unduh', { jalur }),
-  stok: (batas = 500) => panggil<StokData>('pemasaran.stok', { batas }),
+  /** Pratinjau HTML berkas unduhan (sama dengan tombol Pratinjau aplikasi utama). */
+  pratinjau: (target: string) => panggil<Berkas>('pemasaran.unduh', { jalur: '/api/preview', target }),
+  stok: (batas = 500, min = 40) => panggil<StokData>('pemasaran.stok', { batas, min }),
   ajukan: (metode: 'POST' | 'PUT', jalur: string, badan: Record<string, unknown>) =>
     panggil<Diajukan>('pemasaran.ajukan', { metode, jalur, badan }),
 
@@ -89,6 +91,13 @@ export async function bukaBerkasDiTab(jalur: string): Promise<void> {
   const b = await api.unduh(jalur)
   if ('teks' in b) throw new Error('Yang diterima pratinjau, bukan berkas PDF')
   bukaDiTab({ base64: b.base64, tipe: b.tipe })
+}
+
+/** Buka pratinjau HTML berkas unduhan di tab baru lewat induk aplikasi. */
+export async function bukaPratinjauDiTab(target: string): Promise<void> {
+  const b = await api.pratinjau(target)
+  if (!('teks' in b)) throw new Error('Pratinjau tidak tersedia untuk berkas ini')
+  bukaDiTab({ teks: b.teks, tipe: 'text/html' })
 }
 
 /** Ambil pratinjau HTML dari server (BAP). */
