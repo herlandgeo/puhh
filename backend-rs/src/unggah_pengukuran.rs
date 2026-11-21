@@ -486,15 +486,25 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
         );
     }
 
-    // pohon di LHC (barcode huruf besar → isian pertama)
+    // pohon di LHC (barcode huruf besar → isian pertama); hanya barcode yang ada di berkas, bukan seluruh t_lhc
+    let bc_berkas: Vec<String> = mentah
+        .iter()
+        .flat_map(|m| m.pasangan.iter())
+        .filter(|(k, _)| norm_key(k) == "id_barcode")
+        .map(|(_, v)| crate::unggah::buang_akhiran_angka(v.py_str().trim()).to_uppercase())
+        .filter(|b| !b.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let mut lhc: HashMap<String, PohonLhc> = HashMap::new();
     for r in db::semua(
         &s.pool,
         sqlx::query(
             "SELECT TRIM(id_barcode) AS bc, TRIM(COALESCE(kode_blok,'')) AS blok, TRIM(COALESCE(id_petak,'')) AS petak,
                     COALESCE(no_pohon::text,'') AS no_pohon, TRIM(COALESCE(jenis,'')) AS jenis
-             FROM t_lhc WHERE id_barcode IS NOT NULL AND TRIM(id_barcode) <> ''",
-        ),
+             FROM t_lhc WHERE id_barcode IS NOT NULL AND UPPER(TRIM(id_barcode)) = ANY($1)",
+        )
+        .bind(&bc_berkas),
     )
     .await?
     {
@@ -771,52 +781,35 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
         );
     }
 
-    // sisipan per baris (tanpa transaksi, seperti Flask)
+    // Sisipan berkelompok: satu perjalanan per ≤1000 baris (DB jauh: per baris = menit → frontend timeout
+    // padahal data tetap masuk). ON CONFLICT tanpa target ikut melewati id_barcode ganda; yang dilewati
+    // dihitung duplikat lewat rows_affected. Kelompok yang galat diulang per baris supaya galatnya terperinci.
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let (mut berhasil, mut duplikat) = (0i64, 0i64);
-    for r in &baris_ok {
+    for kelompok in baris_ok.chunks(1000) {
         let mut p = Param::default();
-        let angka = |p: &mut Param, v: f64| format!("{}::numeric", p.ikat(Some(repr_float(v))));
-        let opsi = |p: &mut Param, v: Option<f64>| format!("{}::numeric", p.ikat(v.map(repr_float)));
-        let sql_i = format!(
-            "INSERT INTO t_lhc_pengukuran
-               (id_kayu, id_barcode, tanggal_pengukuran, kode_blok, petak, petak_lapangan, jenis, kelompok_jenis, no_pohon,
-                panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, kelompok_diameter, keterangan,
-                kontraktor, gr, pct_gr, vol_gr, kode_tpn)
-             VALUES ({}, {}, {}::date, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
-             ON CONFLICT (id_kayu) DO NOTHING",
-            p.ikat(Some(r.id_kayu.clone())),
-            p.ikat(r.id_barcode.clone()),
-            p.ikat(Some(r.tanggal.clone())),
-            p.ikat(Some(r.kode_blok.clone())),
-            p.ikat(Some(r.petak.clone())),
-            p.ikat(r.petak_lapangan.clone()),
-            p.ikat(Some(r.jenis.clone())),
-            p.ikat(Some(r.kelompok_jenis.clone())),
-            p.ikat(Some(r.no_pohon.clone())),
-            angka(&mut p, r.panjang),
-            angka(&mut p, r.d_pangkal),
-            angka(&mut p, r.d_ujung),
-            angka(&mut p, r.d_rata),
-            angka(&mut p, r.volume),
-            p.ikat(Some(r.kelompok_diameter.to_string())),
-            p.ikat(r.keterangan.clone()),
-            p.ikat(Some(r.kontraktor.clone())),
-            opsi(&mut p, r.gr),
-            opsi(&mut p, r.pct_gr),
-            opsi(&mut p, r.vol_gr),
-            p.ikat(r.kode_tpn.clone()),
-        );
-        match p.kueri(&sql_i).execute(&mut *c).await {
-            // rowcount tidak diperiksa: ON CONFLICT DO NOTHING tetap dihitung berhasil (seperti Flask)
-            Ok(_) => berhasil += 1,
-            Err(e) => {
-                let teks = teks_galat_psycopg(&e);
-                let kecil = teks.to_lowercase();
-                if kecil.contains("unique") || kecil.contains("duplicate") {
-                    duplikat += 1;
-                } else {
-                    baris_err.push(json!({ "baris": "-", "id_batang": r.id_kayu, "error": [teks] }));
+        let nilai: Vec<String> = kelompok.iter().map(|r| nilai_baris(&mut p, r)).collect();
+        let sql_k = format!("{SQL_SISIP}{} ON CONFLICT DO NOTHING", nilai.join(","));
+        if let Ok(h) = p.kueri(&sql_k).execute(&mut *c).await {
+            let masuk = h.rows_affected() as i64;
+            berhasil += masuk;
+            duplikat += kelompok.len() as i64 - masuk;
+            continue;
+        }
+        for r in kelompok {
+            let mut p = Param::default();
+            let sql_i = format!("{SQL_SISIP}{} ON CONFLICT DO NOTHING", nilai_baris(&mut p, r));
+            match p.kueri(&sql_i).execute(&mut *c).await {
+                Ok(h) if h.rows_affected() == 0 => duplikat += 1,
+                Ok(_) => berhasil += 1,
+                Err(e) => {
+                    let teks = teks_galat_psycopg(&e);
+                    let kecil = teks.to_lowercase();
+                    if kecil.contains("unique") || kecil.contains("duplicate") {
+                        duplikat += 1;
+                    } else {
+                        baris_err.push(json!({ "baris": "-", "id_batang": r.id_kayu, "error": [teks] }));
+                    }
                 }
             }
         }
@@ -841,5 +834,40 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
             "detail_error": baris_err.iter().take(20).collect::<Vec<_>>(),
             "pesan": pesan,
         }),
+    )
+}
+
+const SQL_SISIP: &str = "INSERT INTO t_lhc_pengukuran
+   (id_kayu, id_barcode, tanggal_pengukuran, kode_blok, petak, petak_lapangan, jenis, kelompok_jenis, no_pohon,
+    panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, kelompok_diameter, keterangan,
+    kontraktor, gr, pct_gr, vol_gr, kode_tpn) VALUES ";
+
+/// Satu `( … )` VALUES untuk sebuah baris (parameter diikat ke `p`; 21 per baris, 1000 baris < batas 65535).
+fn nilai_baris(p: &mut Param, r: &BarisOk) -> String {
+    let angka = |p: &mut Param, v: f64| format!("{}::numeric", p.ikat(Some(repr_float(v))));
+    let opsi = |p: &mut Param, v: Option<f64>| format!("{}::numeric", p.ikat(v.map(repr_float)));
+    format!(
+        "({}, {}, {}::date, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
+        p.ikat(Some(r.id_kayu.clone())),
+        p.ikat(r.id_barcode.clone()),
+        p.ikat(Some(r.tanggal.clone())),
+        p.ikat(Some(r.kode_blok.clone())),
+        p.ikat(Some(r.petak.clone())),
+        p.ikat(r.petak_lapangan.clone()),
+        p.ikat(Some(r.jenis.clone())),
+        p.ikat(Some(r.kelompok_jenis.clone())),
+        p.ikat(Some(r.no_pohon.clone())),
+        angka(p, r.panjang),
+        angka(p, r.d_pangkal),
+        angka(p, r.d_ujung),
+        angka(p, r.d_rata),
+        angka(p, r.volume),
+        p.ikat(Some(r.kelompok_diameter.to_string())),
+        p.ikat(r.keterangan.clone()),
+        p.ikat(Some(r.kontraktor.clone())),
+        opsi(p, r.gr),
+        opsi(p, r.pct_gr),
+        opsi(p, r.vol_gr),
+        p.ikat(r.kode_tpn.clone()),
     )
 }

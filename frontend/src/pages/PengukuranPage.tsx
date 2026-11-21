@@ -74,7 +74,8 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
     const fd = new FormData()
     fd.append('file', file)
     try {
-      const { data } = await api.post('/pengukuran/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      // berkas besar ke DB jauh bisa > 60 dtk bawaan; timeout di klien tak membatalkan sisipan di server
+      const { data } = await api.post('/pengukuran/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600000 })
       setResult({ ok: true, ...data })
     } catch (err) {
       const d = err.response?.data || {}
