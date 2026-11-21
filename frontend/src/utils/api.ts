@@ -103,6 +103,8 @@ function _pesanStatus(status: number): string {
   if (status === 401) return 'Sesi berakhir. Silakan masuk lagi.'
   if (status === 403) return 'Anda tidak punya izin untuk tindakan ini.'
   if (status === 404) return 'Data yang diminta tidak ditemukan.'
+  // 405 = rute belum ada di server yang berjalan (biner backend lama)
+  if (status === 405) return 'Fitur ini belum tersedia di server. Perbarui atau mulai ulang server, lalu coba lagi.'
   if (status === 413) return 'Berkas terlalu besar.'
   if (status === 429) return 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.'
   if (status >= 500) return 'Server sedang bermasalah. Coba lagi sebentar lagi.'
