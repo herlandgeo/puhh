@@ -91,6 +91,7 @@ pub fn modul_jalur(path: &str) -> Option<&'static str> {
 const BACA_SAJA: &[&str] = &[
     "/api/pengukuran/buku-ukur/lookup",
     "/api/pengukuran/cari-bulk",
+    "/api/lhp/cari-bulk",
     "/api/penarikan/klaim/resolve",
     "/api/laporan/sipashut/lapor/resolve",
     "/api/afkir-kb/resolve",

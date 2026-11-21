@@ -930,6 +930,145 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 }
 
 // ══════════════════════════════════════════════════════
+// INPUT / HAPUS LHP PER ID BATANG
+// ══════════════════════════════════════════════════════
+const pisahId = (t: string): string[] =>
+  [...new Set(t.split(/[\n,;\t]+/).map(s => s.trim().toUpperCase()).filter(Boolean))]
+
+function PanelIdBatangLHP({ mode, onClose, onSuccess }: { mode: 'input' | 'hapus'; onClose: () => void; onSuccess: () => void }) {
+  const confirmDialog = useConfirm()
+  const [teks, setTeks]       = useState('')
+  const [noLhp, setNoLhp]     = useState('')
+  const [tgl, setTgl]         = useState('')
+  const [cek, setCek]         = useState<Rec | null>(null)   // hasil cari (mode hapus)
+  const [hasil, setHasil]     = useState<Rec | null>(null)
+  const [loading, setLoading] = useState(false)
+  const ids = pisahId(teks)
+  const hapus = mode === 'hapus'
+  const warna = hapus ? 'var(--c-danger)' : 'var(--c-accent)'
+
+  const doInput = async () => {
+    if (!ids.length) { toast.error('Masukkan minimal 1 ID Batang'); return }
+    if (!noLhp.trim()) { toast.error('No. LHP wajib diisi'); return }
+    if (!tgl) { toast.error('Tanggal LHP wajib diisi'); return }
+    setLoading(true)
+    try {
+      const { data, status } = await api.post('/lhp/input-id', { ids, no_lhp: noLhp.trim(), tanggal_lhp: tgl },
+        { validateStatus: s => s < 500 })
+      if (status === 202) return
+      setHasil(data)
+      if ((data.inserted || 0) > 0) { toast.success(data.pesan); onSuccess(); setTeks('') }
+      else toast.error(data.error || data.pesan || 'Tidak ada data yang disimpan')
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') } finally { setLoading(false) }
+  }
+
+  const doCari = async () => {
+    if (!ids.length) { toast.error('Masukkan minimal 1 ID Batang'); return }
+    setLoading(true)
+    try {
+      const { data } = await api.post('/lhp/cari-bulk', { id_list: ids })
+      setCek(data); setHasil(null)
+    } catch (e) { tampilGalat(e, 'Gagal mencari') } finally { setLoading(false) }
+  }
+
+  const bisaHapus: Rec[] = (cek?.found || []).filter((r: Rec) => !r.alasan_tolak)
+  const doHapus = async () => {
+    if (!bisaHapus.length) return
+    const ok = await confirmDialog({
+      title: 'Hapus Data LHP',
+      message: `Hapus permanen ${bisaHapus.length} batang dari LHP? Data pengukurannya kembali "Belum LHP" sehingga bisa diinput ulang.`,
+      confirmText: `Hapus ${bisaHapus.length} Batang`,
+    })
+    if (!ok) return
+    setLoading(true)
+    try {
+      const { data, status } = await api.delete('/lhp/hapus-bulk', { data: { id_list: bisaHapus.map(r => r.id_kayu) } })
+      if (status === 202) return
+      setHasil({ inserted: 0, error_detail: data.ditolak || [] })
+      toast.success(`${data.terhapus} batang dihapus`)
+      setCek(null); setTeks(''); onSuccess()
+    } catch (e) { tampilGalat(e, 'Gagal menghapus') } finally { setLoading(false) }
+  }
+
+  return (
+    <div className="card overflow-hidden" style={{ border: `1.5px solid ${warna}` }}>
+      <div className="flex items-center justify-between px-4 py-2.5" style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)' }}>
+        <span className="font-semibold text-sm flex items-center gap-2" style={{ color: warna }}>
+          {hapus ? <><Trash2 size={14}/> Hapus Data LHP — Input ID Batang</> : <><Plus size={14}/> Input LHP — ID Batang, No. LHP & Tanggal</>}
+        </span>
+        <button onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"><X size={15}/></button>
+      </div>
+      <div className="p-4 space-y-3">
+        <div>
+          <label className="label">ID Batang <span className="font-normal" style={{ color: 'var(--c-text3)' }}>— ketik / tempel, pisah baris baru atau koma ({ids.length} ID)</span></label>
+          <textarea className="input font-mono text-xs" rows={5} value={teks} placeholder={'A001\nA002, A003'}
+            onChange={e => { setTeks(e.target.value); setCek(null) }} style={{ resize: 'vertical' }}/>
+          {!hapus && <p className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>ID harus ada di Data Pengukuran dan belum LHP; data lain (jenis, ukuran, volume, blok) diambil dari pengukuran.</p>}
+        </div>
+
+        {!hapus && (
+          <div className="flex flex-wrap gap-3 items-end">
+            <div><label className="label">No. LHP *</label>
+              <input className="input font-mono" value={noLhp} onChange={e => setNoLhp(e.target.value)}/></div>
+            <div><label className="label">Tanggal LHP *</label>
+              <input type="date" className="input" value={tgl} onChange={e => setTgl(e.target.value)}/></div>
+            <button onClick={doInput} disabled={loading || !ids.length} className="btn btn-primary btn-sm">
+              {loading ? <><RefreshCw size={12} className="animate-spin"/> Menyimpan…</> : <><Save size={12}/> Simpan {ids.length || ''} Batang</>}
+            </button>
+          </div>
+        )}
+
+        {hapus && (
+          <div className="flex gap-2">
+            <button onClick={doCari} disabled={loading || !ids.length} className="btn btn-secondary btn-sm">
+              {loading && !cek ? <><RefreshCw size={12} className="animate-spin"/> Mencari…</> : <><Search size={12}/> Periksa</>}
+            </button>
+            {cek && (
+              <button onClick={doHapus} disabled={loading || !bisaHapus.length} className="btn btn-danger btn-sm">
+                <Trash2 size={12}/> Hapus {bisaHapus.length} Batang
+              </button>
+            )}
+          </div>
+        )}
+
+        {hapus && cek && (
+          <div className="rounded-lg overflow-auto" style={{ border: '1px solid var(--c-border)', maxHeight: 280 }}>
+            <table className="tbl">
+              <thead><tr><th>ID Batang</th><th>No. LHP</th><th>Tanggal</th><th>Jenis</th><th className="num">Volume (m³)</th><th>Status</th><th>Keterangan</th></tr></thead>
+              <tbody>
+                {cek.found.map((r: Rec) => (
+                  <tr key={r.id_kayu}>
+                    <td className="font-mono font-bold">{r.id_kayu}</td><td>{r.no_lhp || '-'}</td><td>{r.tanggal_lhp || '-'}</td>
+                    <td>{r.jenis || '-'}</td><td className="num">{fmtV(r.volume_m3)}</td><td>{r.status_baris}</td>
+                    <td style={{ color: r.alasan_tolak ? 'var(--c-danger)' : 'var(--c-success)' }}>{r.alasan_tolak || 'Bisa dihapus'}</td>
+                  </tr>
+                ))}
+                {cek.not_found.map((id: string) => (
+                  <tr key={id}><td className="font-mono font-bold">{id}</td><td colSpan={6} style={{ color: 'var(--c-text3)' }}>Tidak ditemukan di LHP</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {hasil && hasil.error_detail?.length > 0 && (
+          <div>
+            <div className="text-xs font-bold mb-1" style={{ color: 'var(--c-danger)' }}>{hasil.error_detail.length} ID tidak diproses:</div>
+            <div className="space-y-1 max-h-48 overflow-y-auto">
+              {hasil.error_detail.map((e: Rec, i: number) => (
+                <div key={i} className="text-xs px-2 py-1 rounded" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--c-danger)' }}>
+                  <span className="font-bold font-mono">{e.id_batang}</span>: {e.error}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ══════════════════════════════════════════════════════
 // PANEL STOK KAYU
 // ══════════════════════════════════════════════════════
 function StokKayuPanel() {
@@ -2178,7 +2317,8 @@ export default function LHPPage() {
   const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
   const [showGenerate, setShowGenerate] = useState(false)
   const [showUpload,   setShowUpload]   = useState(false)
-  const [tab,          setTab]          = useTabUrl('data', ['data','rekap','stok','stapel_lhp','bucking'])
+  const [panelId,      setPanelId]      = useState<'input' | 'hapus' | null>(null)
+  const [tab,         setTab]          = useTabUrl('data', ['data','rekap','stok','stapel_lhp','bucking'])
   const [lhcCount, setLhcCount] = useState(0)
   const [stats, setStats] = useState<Rec | null>(null)
   const [showHistory,  setShowHistory]  = useState(false)
@@ -2233,6 +2373,8 @@ export default function LHPPage() {
                aksi: () => setShowGenerate(true) },
       kecil: [
         { ikon: Upload, teks: 'Unggah Excel', aksi: () => setShowUpload(true) },
+        { ikon: Plus, teks: 'Input per ID batang', aksi: () => { setTab('data'); setPanelId('input') } },
+        { ikon: Trash2, teks: 'Hapus per ID batang', aksi: () => { setTab('data'); setPanelId('hapus') } },
       ] },
     { label: 'Cetak & Ekspor',
       render: <TombolPratinjau target={() => `/api/lhp/export?${qsFilter(filter)}`}/> },
@@ -2364,6 +2506,10 @@ export default function LHPPage() {
       {tab === 'stapel_lhp' && <StapelLHPPanel canEdit={hasRole('operator')} />}
 
       {tab === 'data' && <>
+      {panelId && (
+        <PanelIdBatangLHP key={panelId} mode={panelId} onClose={() => setPanelId(null)}
+          onSuccess={() => { load(1); api.get('/lhp/rekap', { params: { status: 'semua' } }).then(r => setStats(r.data?.summary)).catch(() => {}) }} />
+      )}
 
       {/* Banner LHC pending */}
       {lhcCount > 0 && (

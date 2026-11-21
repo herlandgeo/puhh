@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/pengukuran/buku-ukur", get(bu_daftar).post(bu_buat))
         .route("/api/pengukuran/buku-ukur/batch", post(bu_batch))
         .route("/api/pengukuran/buku-ukur/rekap", get(bu_rekap))
+        .route("/api/pengukuran/buku-ukur/rekap-no", get(bu_rekap_no))
         .route("/api/pengukuran/buku-ukur/lookup", post(bu_lookup))
         .route("/api/pengukuran/buku-ukur/{id}", put(bu_ubah).delete(bu_hapus))
         .route("/api/pengukuran/set-tpn", put(set_tpn))
@@ -52,7 +53,7 @@ fn salah(pesan: &str) -> Hasil {
 }
 
 /// Iterasi `x or []` seperti Python: kosong/hilang → []; list → unsur; teks → karakternya.
-fn daftar_item(v: Option<&Value>) -> Result<Vec<Value>, ApiError> {
+pub(crate) fn daftar_item(v: Option<&Value>) -> Result<Vec<Value>, ApiError> {
     Ok(match v {
         None => vec![],
         Some(Value::Array(a)) => a.clone(),
@@ -63,7 +64,7 @@ fn daftar_item(v: Option<&Value>) -> Result<Vec<Value>, ApiError> {
 }
 
 /// `[str(x).strip() for x in lst if str(x).strip()]`.
-fn teks_bersih(items: &[Value]) -> Vec<String> {
+pub(crate) fn teks_bersih(items: &[Value]) -> Vec<String> {
     items
         .iter()
         .map(|v| str_py(v).trim().to_string())
@@ -600,30 +601,72 @@ async fn bu_rekap(_u: AuthUser, State(s): State<AppState>) -> Hasil {
 
 async fn bu_lookup(_u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     let ids = teks_bersih(&daftar_item(d.get("ids"))?);
-    let mut hasil = Vec::new();
-    for raw in &ids {
-        let base = buang_akhiran_potongan(raw);
-        let baris = db::semua(
-            &s.pool,
-            sqlx::query(
-                "SELECT id_kayu, id_barcode, jenis, kelompok_jenis, kode_blok, petak,
+    if ids.len() > 2000 {
+        return salah("Maksimal 2000 ID per pencarian");
+    }
+    let base: Vec<String> = ids.iter().map(|x| buang_akhiran_potongan(x)).collect();
+    // satu kueri untuk seluruh daftar (dulu satu kueri per ID → lambat & kehabisan waktu)
+    let rows = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT u.n, p.id_kayu, p.id_barcode, p.jenis, p.kelompok_jenis, p.kode_blok, p.petak,
+                    p.volume_m3, p.diameter_rata_cm, p.panjang_m, p.status_lhp, p.tanggal_pengukuran, p.kontraktor
+             FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS u(raw, base, n)
+             LEFT JOIN LATERAL (
+                 SELECT id_kayu, id_barcode, jenis, kelompok_jenis, kode_blok, petak,
                         ROUND(volume_m3::numeric, 2) AS volume_m3,
                         ROUND(diameter_rata_cm::numeric,2) AS diameter_rata_cm,
                         panjang_m, status_lhp, tanggal_pengukuran, kontraktor
                  FROM t_lhc_pengukuran
-                 WHERE id_kayu = $1 OR id_kayu = $2 OR id_barcode = $3 OR id_barcode = $4
-                 LIMIT 1",
-            )
-            .bind(raw)
-            .bind(&base)
-            .bind(raw)
-            .bind(&base),
+                 WHERE id_kayu = u.raw OR id_kayu = u.base OR id_barcode = u.raw OR id_barcode = u.base
+                 LIMIT 1
+             ) p ON true
+             ORDER BY u.n",
         )
-        .await?;
-        let data = baris.first().cloned().map(Value::Object).unwrap_or(Value::Null);
-        hasil.push(json!({ "id_cari": raw, "ditemukan": !data.is_null(), "data": data }));
-    }
+        .bind(&ids)
+        .bind(&base),
+    )
+    .await?;
+    let hasil: Vec<Value> = ids
+        .iter()
+        .zip(rows)
+        .map(|(raw, mut r)| {
+            r.remove("n");
+            let ada = r.get("id_kayu").is_some_and(|v| !v.is_null());
+            json!({ "id_cari": raw, "ditemukan": ada, "data": if ada { Value::Object(r) } else { Value::Null } })
+        })
+        .collect();
     berhasil(StatusCode::OK, Value::Array(hasil))
+}
+
+/// Rekap per No. Buku Ukur: satu baris per nomor (ID batang ganda dihitung sekali).
+async fn bu_rekap_no(_u: AuthUser, State(s): State<AppState>) -> Hasil {
+    let rows = db::daftar(
+        &s.pool,
+        sqlx::query(
+            "WITH bu AS (
+                 SELECT DISTINCT ON (LOWER(id_batang)) id_batang, no_buku_ukur, tanggal
+                 FROM t_buku_ukur ORDER BY LOWER(id_batang), id DESC
+             )
+             SELECT bu.no_buku_ukur, MIN(bu.tanggal) AS tanggal_awal, MAX(bu.tanggal) AS tanggal_akhir,
+                    COUNT(*) AS batang,
+                    COUNT(p.id_kayu) AS ada_pengukuran,
+                    COUNT(*) FILTER (WHERE p.status_lhp = 'SUDAH_LHP') AS sudah_lhp,
+                    COUNT(*) FILTER (WHERE COALESCE(p.status_lhp, 'BELUM_LHP') <> 'SUDAH_LHP') AS belum_lhp,
+                    COALESCE(SUM(p.volume_m3), 0) AS volume,
+                    COALESCE(SUM(p.volume_m3) FILTER (WHERE p.kelompok_jenis = 'Meranti'), 0) AS volume_meranti,
+                    COALESCE(SUM(p.volume_m3) FILTER (WHERE p.kelompok_jenis = 'RC'), 0) AS volume_rc
+             FROM bu
+             LEFT JOIN LATERAL (
+                 SELECT id_kayu, status_lhp, volume_m3, kelompok_jenis FROM t_lhc_pengukuran
+                 WHERE LOWER(id_kayu) = LOWER(bu.id_batang) LIMIT 1
+             ) p ON true
+             GROUP BY bu.no_buku_ukur
+             ORDER BY MAX(bu.tanggal) DESC NULLS LAST, bu.no_buku_ukur",
+        ),
+    )
+    .await?;
+    berhasil(StatusCode::OK, rows)
 }
 
 async fn bu_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
@@ -688,49 +731,37 @@ async fn bu_batch(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Ha
         None => None,
     };
 
+    // Satu pernyataan untuk seluruh daftar (dulu 3 kueri per ID: permintaan kehabisan waktu di
+    // peramban sementara server terus menyimpan → "gagal" padahal data masuk). 1 batang cukup
+    // 1 entri buku ukur; ID yang sudah ada / ganda di daftar dilewati (bukan galat).
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let (mut inserted, mut skipped) = (0usize, 0usize);
-    let mut errors: Vec<Value> = Vec::new();
-    for id in &ids {
-        // 1 batang cukup 1 entri buku ukur; ID yang sudah ada dilewati (bukan galat)
-        let ada = db::satu(&mut c, sqlx::query("SELECT 1 FROM t_buku_ukur WHERE LOWER(id_batang)=LOWER($1)").bind(id)).await?;
-        if ada.is_some() {
-            skipped += 1;
-            continue;
-        }
-        let status = status_bu(&mut c, id).await?;
-        let hasil = sqlx::query(
-            "INSERT INTO t_buku_ukur (id_batang, no_buku_ukur, tanggal, status, keterangan)
-             VALUES ($1, $2, $3::date, $4, $5) RETURNING id",
-        )
-        .bind(id)
-        .bind(&no)
-        .bind(&tanggal)
-        .bind(status)
-        .bind(&keterangan)
-        .fetch_one(&mut *c)
-        .await;
-        match hasil {
-            Ok(_) => inserted += 1,
-            Err(e) => {
-                let msg = e.to_string().to_lowercase();
-                if msg.contains("unique") || msg.contains("duplicate") {
-                    skipped += 1;
-                } else {
-                    errors.push(json!({ "id_batang": id, "error": ramah_sqlx(&e) }));
-                }
-            }
-        }
-    }
+    let hasil = sqlx::query(
+        "WITH x AS (SELECT DISTINCT ON (LOWER(i)) i FROM unnest($1::text[]) i ORDER BY LOWER(i))
+         INSERT INTO t_buku_ukur (id_batang, no_buku_ukur, tanggal, status, keterangan)
+         SELECT x.i, $2, $3::date,
+                CASE WHEN EXISTS (SELECT 1 FROM t_lhc_pengukuran p WHERE p.id_kayu = x.i AND p.status_lhp = 'SUDAH_LHP')
+                     THEN 'sudah_lhp' ELSE 'belum_lhp' END,
+                $4
+         FROM x
+         WHERE NOT EXISTS (SELECT 1 FROM t_buku_ukur b WHERE LOWER(b.id_batang) = LOWER(x.i))
+         ON CONFLICT DO NOTHING
+         RETURNING id",
+    )
+    .bind(&ids)
+    .bind(&no)
+    .bind(&tanggal)
+    .bind(&keterangan)
+    .fetch_all(&mut *c)
+    .await;
+    let inserted = match hasil {
+        Ok(r) => r.len(),
+        Err(e) => return berhasil(StatusCode::BAD_REQUEST, json!({ "error": ramah_sqlx(&e) })),
+    };
+    let skipped = ids.len() - inserted;
     let status = if inserted > 0 { StatusCode::CREATED } else { StatusCode::OK };
-    let detail: Vec<Value> = errors.iter().take(10).cloned().collect();
     berhasil(
         status,
-        json!({
-            "ok": errors.is_empty(),
-            "inserted": inserted, "skipped": skipped, "errors": errors.len(),
-            "error_detail": detail,
-        }),
+        json!({ "ok": true, "inserted": inserted, "skipped": skipped, "errors": 0, "error_detail": [] }),
     )
 }
 

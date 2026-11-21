@@ -872,6 +872,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
   const [pages,   setPages]   = useState(1)
   const [loading, setLoading] = useState(false)
   const [rekap,   setRekap]   = useState<Rec | null>(null)
+  const [rekapNo, setRekapNo] = useState<Rec[]>([])
   const [filters, setFilters] = useState({ q: '', status: '', bulan: '', per_page: 50 })
   const [inputQ,  setInputQ]  = useState('')
   const [form,    setForm]    = useState<Rec | null>(null)
@@ -891,12 +892,13 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
         apiParams.tgl_sampai = `${filters.bulan}-${String(lastDay).padStart(2,'0')}`
         delete apiParams.bulan
       }
-      const [r1, r2] = await Promise.all([
+      const [r1, r2, r3] = await Promise.all([
         api.get('/pengukuran/buku-ukur', { params: apiParams }),
         api.get('/pengukuran/buku-ukur/rekap'),
+        api.get('/pengukuran/buku-ukur/rekap-no'),
       ])
       setRows(r1.data.data); setTotal(r1.data.total)
-      setPages(r1.data.total_pages); setRekap(r2.data)
+      setPages(r1.data.total_pages); setRekap(r2.data); setRekapNo(r3.data || [])
     } catch {} finally { setLoading(false) }
   }, [page, filters])
 
@@ -1016,6 +1018,27 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
             </div>
           ))}
         </div>
+      )}
+
+      {/* ── Rekap per No. Buku Ukur (klik baris = saring daftar) ── */}
+      {rekapNo.length > 0 && (
+        <TabelAtribut
+          judul="Rekap per No. Buku Ukur (klik ganda untuk menyaring daftar)"
+          kolom={[
+            { kunci: 'no_buku_ukur', label: 'No. Buku Ukur', lebar: 300,
+              render: (r: Rec) => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_buku_ukur}</span> },
+            { kunci: 'tanggal_awal', label: 'Tanggal', lebar: 170,
+              nilai: (r: Rec) => r.tanggal_awal === r.tanggal_akhir ? (r.tanggal_awal || '-') : `${r.tanggal_awal || '…'} s/d ${r.tanggal_akhir || '…'}` },
+            { kunci: 'batang', label: 'Batang', lebar: 75, num: true, nilai: (r: Rec) => Number(r.batang) || 0, format: fmt, jumlah: true },
+            { kunci: 'sudah_lhp', label: 'Sudah LHP', lebar: 85, num: true, nilai: (r: Rec) => Number(r.sudah_lhp) || 0, format: fmt, jumlah: true },
+            { kunci: 'belum_lhp', label: 'Belum LHP', lebar: 85, num: true, nilai: (r: Rec) => Number(r.belum_lhp) || 0, format: fmt, jumlah: true },
+            { kunci: 'volume_meranti', label: 'Vol. Meranti (m³)', lebar: 115, num: true, nilai: (r: Rec) => Number(r.volume_meranti) || 0, format: fmtV, jumlah: true },
+            { kunci: 'volume_rc', label: 'Vol. RC (m³)', lebar: 100, num: true, nilai: (r: Rec) => Number(r.volume_rc) || 0, format: fmtV, jumlah: true },
+            { kunci: 'volume', label: 'Volume (m³)', lebar: 100, num: true, nilai: (r: Rec) => Number(r.volume) || 0, format: fmtV, jumlah: true },
+          ]}
+          baris={rekapNo} kunciBaris="no_buku_ukur"
+          onKlikGanda={(r: Rec) => { setInputQ(r.no_buku_ukur); setFilters(f => ({ ...f, q: r.no_buku_ukur })); setPage(1) }}
+        />
       )}
 
       {/* ── Cari ID Batang (multi-input lookup) ── */}
