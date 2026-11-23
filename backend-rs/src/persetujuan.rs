@@ -100,7 +100,7 @@ const BACA_SAJA: &[&str] = &[
 /// `?uji=1` hanya dihormati handler unggah Pengukuran (pratinjau tanpa tulis). Flag lain
 /// tak dibaca handler mana pun, jadi tak boleh melewati persetujuan.
 fn hanya_uji(path: &str, query: Option<&str>) -> bool {
-    matches!(path, "/api/pengukuran/upload" | "/api/laporan/psdh/tarif-lhp/upload")
+    matches!(path, "/api/pengukuran/upload" | "/api/laporan/psdh/tarif-lhp/upload" | "/api/laporan/psdh/tarif-lhp")
         && query.unwrap_or("").split('&').any(|kv| {
             let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
             k == "uji" && !matches!(v, "" | "0" | "false")
@@ -587,6 +587,8 @@ async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> 
     if !(t || st || milik) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Bukan peninjau/penyetuju modul ini"));
     }
+    // telaah tanpa tulis (`?uji=1`) atas data yang ditahan, selama belum diputuskan
+    let telaah = if matches!(b.status.as_str(), "menunggu" | "ditinjau" | "gagal") { telaah(&s, &b).await } else { None };
     // unggahan Excel/CSV ditahan sebagai multipart: tampilkan isinya, bukan hanya nama berkas
     let isi_berkas = match b.content_type.clone() {
         Some(ct) if ct.starts_with("multipart/") => {
@@ -610,6 +612,7 @@ async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> 
     Ok(Json(json!({
         "data": rows.into_iter().next(),
         "isi_berkas": isi_berkas,
+        "telaah": telaah,
         "boleh_tinjau": t && b.status == "menunggu" && !alur.peninjau.is_empty(),
         "boleh_setuju": st && (b.status == "ditinjau" || b.status == "gagal" || (b.status == "menunggu" && (alur.peninjau.is_empty() || u.role() == "superadmin"))),
         "boleh_tolak": (t || st) && matches!(b.status.as_str(), "menunggu" | "ditinjau" | "gagal"),
@@ -778,8 +781,28 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
     }
 }
 
+/// Jalur yang punya pemeriksaan `?uji=1` tanpa tulis; hasilnya jadi bahan review di layar persetujuan.
+const BISA_DITELAAH: &[&str] = &["/api/laporan/psdh/tarif-lhp", "/api/laporan/psdh/tarif-lhp/upload"];
+
+async fn telaah(s: &AppState, b: &Baris) -> Option<Value> {
+    let (dasar, query) = b.jalur.split_once('?').unwrap_or((b.jalur.as_str(), ""));
+    if !BISA_DITELAAH.contains(&dasar) {
+        return None;
+    }
+    let jalur = if query.is_empty() { format!("{dasar}?uji=1") } else { format!("{dasar}?{query}&uji=1") };
+    match putar_ke(s, b, &jalur).await {
+        Ok((200, v)) => Some(v),
+        Ok((_, v)) => Some(json!({ "galat": v.get("error").cloned().unwrap_or(v) })),
+        Err(e) => Some(json!({ "galat": e })),
+    }
+}
+
 /// Putar ulang permintaan asli sebagai pengaju.
 async fn putar(s: &AppState, b: &Baris) -> Result<(u16, Value), String> {
+    putar_ke(s, b, &b.jalur).await
+}
+
+async fn putar_ke(s: &AppState, b: &Baris, jalur: &str) -> Result<(u16, Value), String> {
     let router = ROUTER.get().ok_or("router belum siap")?.clone();
     let uid = b.diajukan_oleh.ok_or("pengaju tidak dikenal")?;
     let akun: Option<(String, Option<String>, String, String)> =
@@ -796,7 +819,7 @@ async fn putar(s: &AppState, b: &Baris) -> Result<(u16, Value), String> {
     let nm = nm.unwrap_or_else(|| username.clone());
     let (token, _) = jwt::issue(&s.cfg, TokenKind::Access, &Identity { user_id: uid as i64, username: &username, nama: &nm, role: &role }, false);
     let metode = Method::from_bytes(b.metode.as_bytes()).map_err(|e| e.to_string())?;
-    let mut rb = Request::builder().method(metode).uri(&b.jalur).header(header::AUTHORIZATION, format!("Bearer {token}"));
+    let mut rb = Request::builder().method(metode).uri(jalur).header(header::AUTHORIZATION, format!("Bearer {token}"));
     if let Some(ct) = &b.content_type {
         rb = rb.header(header::CONTENT_TYPE, ct);
     }
@@ -1076,6 +1099,9 @@ mod tests {
         assert!(hanya_uji("/api/laporan/psdh/tarif-lhp/upload", Some("uji=1")));
         assert!(!hanya_uji("/api/laporan/psdh/tarif-lhp/upload", None));
         assert!(!hanya_uji("/api/lhc", Some("preview=1&dry_run=1")));
+        // telaah input tarif per LHP (PUT ?uji=1) tanpa tulis; tanpa uji tetap ditahan
+        assert!(hanya_uji("/api/laporan/psdh/tarif-lhp", Some("uji=1")));
+        assert!(!hanya_uji("/api/laporan/psdh/tarif-lhp", None));
     }
 
     #[test]

@@ -257,7 +257,7 @@ async fn ubah_satu(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Hanya superadmin yang bisa mengedit data ukur"));
     }
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
-    let Some(lhp_diubah) = ubah_ukur(&mut tx, id, &d).await? else {
+    let Some(lhp_diubah) = ubah_ukur(&mut tx, id, &d, None).await? else {
         return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Data tidak ditemukan" }));
     };
     tx.commit().await.map_err(db::galat_db)?;
@@ -267,7 +267,13 @@ async fn ubah_satu(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
 /// Inti edit data ukur (dipakai juga edit LHP yang berasal dari pengukuran): tulis kolom `KOLOM_UBAH`
 /// yang dikirim, hitung ulang volume/vol GR/kelas, lalu salin ke batang LHP-nya.
 /// `None` = pengukuran tidak ada; `Some(n)` = jumlah batang LHP yang ikut diperbarui.
-pub(crate) async fn ubah_ukur(tx: &mut sqlx::PgConnection, id: i32, d: &Map<String, Value>) -> Result<Option<u64>, ApiError> {
+/// `lhp_pilih` = batang LHP yang sedang diedit (dari layar LHP); `None` = cari pasangannya sendiri.
+pub(crate) async fn ubah_ukur(
+    tx: &mut sqlx::PgConnection,
+    id: i32,
+    d: &Map<String, Value>,
+    lhp_pilih: Option<&str>,
+) -> Result<Option<u64>, ApiError> {
     let mut p = Param::default();
     let mut sets = Vec::new();
     for (k, cast) in KOLOM_UBAH {
@@ -291,18 +297,34 @@ pub(crate) async fn ubah_ukur(tx: &mut sqlx::PgConnection, id: i32, d: &Map<Stri
     }
     let lhp: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT l.status_baris::text, p.id_kayu, l.id_kayu FROM t_lhc_pengukuran p
-         LEFT JOIN t_lhp_batang l ON l.sumber_pengukuran_id = p.id OR l.id_kayu = p.id_lhp_kayu
-         WHERE p.id=$1 ORDER BY (l.status_baris::text = 'VOID') LIMIT 1",
+         LEFT JOIN t_lhp_batang l ON CASE WHEN $2::text IS NULL THEN
+                (l.sumber_pengukuran_id = p.id OR l.id_kayu = p.id_lhp_kayu OR l.id_barcode = p.id_barcode)
+              ELSE l.id_kayu = $2 END
+         WHERE p.id=$1
+         ORDER BY (l.status_baris::text = 'VOID'), (l.id_kayu = p.id_lhp_kayu) DESC LIMIT 1",
     )
     .bind(id)
+    .bind(lhp_pilih)
     .fetch_optional(&mut *tx)
     .await
     .map_err(db::galat_db)?;
     let Some((status, id_ukur, id_lhp)) = lhp else { return Ok(None) };
-    if let Some(st) = status.filter(|st| !matches!(st.as_str(), "AKTIF" | "VOID")) {
+    if let Some(st) = status.as_ref().filter(|st| !matches!(st.as_str(), "AKTIF" | "VOID")) {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang LHP-nya berstatus {st}, data ukur tidak bisa diubah")));
     }
-    let lhp_diubah = if sets.is_empty() { 0 } else { tulis_ukur(tx, id, p, sets).await? };
+    // tautan pengukuran → LHP bisa kosong (VOID lalu diinput ulang): pulihkan supaya ganti ID ikut
+    if let (Some(l), Some("AKTIF")) = (&id_lhp, status.as_deref()) {
+        sqlx::query(
+            "UPDATE t_lhc_pengukuran SET id_lhp_kayu=$2, status_lhp='SUDAH_LHP'
+             WHERE id=$1 AND id_lhp_kayu IS DISTINCT FROM $2",
+        )
+        .bind(id)
+        .bind(l)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+    }
+    let lhp_diubah = if sets.is_empty() { 0 } else { tulis_ukur(tx, id, id_lhp.as_deref(), p, sets).await? };
     if let Some(baru) = id_baru {
         let lama: Vec<String> = [id_ukur, id_lhp].into_iter().flatten().collect();
         ganti_id_kayu(tx, &lama, &baru).await?;
@@ -317,17 +339,19 @@ pub(crate) async fn ganti_id_kayu(tx: &mut sqlx::PgConnection, lama: &[String], 
     if lama.iter().all(|l| l == baru) {
         return Ok(());
     }
-    let bentrok: Option<(i32,)> = sqlx::query_as(
-        "SELECT 1 FROM t_lhp_batang WHERE UPPER(id_kayu)=$2 AND NOT id_kayu=ANY($1)
-         UNION ALL SELECT 1 FROM t_lhc_pengukuran WHERE UPPER(id_kayu)=$2 AND NOT id_kayu=ANY($1) LIMIT 1",
+    let bentrok: Option<(String,)> = sqlx::query_as(
+        "SELECT 'LHP (status '||status_baris::text||', barcode '||COALESCE(id_barcode,'-')||')'
+           FROM t_lhp_batang WHERE UPPER(id_kayu)=$2 AND NOT id_kayu=ANY($1)
+         UNION ALL SELECT 'Pengukuran (barcode '||COALESCE(id_barcode,'-')||')'
+           FROM t_lhc_pengukuran WHERE UPPER(id_kayu)=$2 AND NOT id_kayu=ANY($1) LIMIT 1",
     )
     .bind(lama)
     .bind(baru)
     .fetch_optional(&mut *tx)
     .await
     .map_err(db::galat_db)?;
-    if bentrok.is_some() {
-        return Err(ApiError::new(StatusCode::CONFLICT, &format!("ID Batang {baru} sudah dipakai batang lain")));
+    if let Some((di,)) = bentrok {
+        return Err(ApiError::new(StatusCode::CONFLICT, &format!("ID Batang {baru} sudah dipakai di {di}")));
     }
     sqlx::query(
         "WITH l AS (UPDATE t_lhp_batang SET id_kayu=$2, updated_at=NOW() WHERE id_kayu=ANY($1) RETURNING 1),
@@ -350,7 +374,7 @@ pub(crate) async fn ganti_id_kayu(tx: &mut sqlx::PgConnection, lama: &[String], 
 }
 
 /// Tulis kolom ukur, hitung ulang volume/vol GR/kelas, salin ke batang LHP. Kembali: jumlah batang LHP.
-async fn tulis_ukur(tx: &mut sqlx::PgConnection, id: i32, mut p: Param, sets: Vec<String>) -> Result<u64, ApiError> {
+async fn tulis_ukur(tx: &mut sqlx::PgConnection, id: i32, id_lhp: Option<&str>, mut p: Param, sets: Vec<String>) -> Result<u64, ApiError> {
     let n_id = p.ikat(Some(id.to_string()));
     let sql_upd = format!("UPDATE t_lhc_pengukuran SET {} WHERE id={n_id}::int", sets.join(","));
     let galat = |e: sqlx::Error| db::galat_db(e);
@@ -378,10 +402,10 @@ async fn tulis_ukur(tx: &mut sqlx::PgConnection, id: i32, mut p: Param, sets: Ve
                 volume_m3=p.volume_m3, pct_gr=COALESCE(p.pct_gr,0), vol_gr=COALESCE(p.vol_gr,0),
                 kontraktor=p.kontraktor, updated_at=NOW()
          FROM t_lhc_pengukuran p
-         WHERE p.id=$1 AND (l.sumber_pengukuran_id=p.id OR l.id_kayu=p.id_lhp_kayu)
-           AND l.status_baris::text IN ('AKTIF','VOID')"
+         WHERE p.id=$1 AND l.id_kayu=$2 AND l.status_baris::text IN ('AKTIF','VOID')"
     ))
     .bind(id)
+    .bind(id_lhp)
     .execute(&mut *tx)
     .await
     .map_err(galat)?

@@ -695,8 +695,9 @@ pub(crate) async fn tulis_tarif(
 /// dr_mata_uang, kurs_usd, keterangan}]}: simpan tarif satuan yang tertera di LHP. Hanya
 /// kombinasi spesies × sortimen yang ada di LHP itu yang diterima; baris dengan PSDH & DR kosong
 /// MENGHAPUS tarif kombinasi tersebut. Semua dalam satu transaksi (gagal satu = batal semua).
-async fn tarif_lhp_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+async fn tarif_lhp_simpan(u: AuthUser, State(s): State<AppState>, Query(a): Q, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
+    let uji = matches!(arg(&a, "uji"), "1" | "true");
     let no_lhp = crate::py::strip_atau_kosong(d.get("no_lhp"))?;
     if no_lhp.is_empty() {
         return galat(StatusCode::BAD_REQUEST, "no_lhp wajib");
@@ -749,6 +750,9 @@ async fn tarif_lhp_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Bada
         }
     }
 
+    if uji {
+        return jawab(StatusCode::OK, crate::lap_psdh::telaah_isian(&s, &no_lhp, &isi).await?);
+    }
     let oleh = u.0.username.clone();
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let (mut disimpan, mut dihapus) = (0u64, 0u64);

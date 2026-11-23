@@ -20,7 +20,8 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import DaftarLangkah from '../components/DaftarLangkah'
 import { useConfirm } from '../components/ConfirmModal'
 import { useStatusHalaman } from '../components/BarStatus'
-import { fmtTglSlashJam } from '../utils/fmt'
+import { fmtTglSlashJam, fmtInt, fmtNum, fmtRp, fmtTgl, fmtVol } from '../utils/fmt'
+import KpiStrip, { type ItemKpi } from '../components/KpiStrip'
 import { NAMA_MODUL, STATUS_PERSETUJUAN } from '../config/persetujuan'
 import type { Rec } from '../types/data'
 
@@ -214,6 +215,79 @@ function IsiBerkas({ isi }: { isi: { judul: string[]; baris: string[][]; total: 
   )
 }
 
+const WARNA_STATUS: Record<string, string> = { baru: 'badge-teal', ubah: 'badge-blue', sama: '', hapus: '' }
+const tarifTeks = (t: Rec | null | undefined) => !t ? '—'
+  : `PSDH ${fmtRp(t.psdh_rp)} · DR ${t.dr_mata_uang === 'USD' ? `US$ ${fmtNum(t.dr_nilai, 2)}${t.kurs_usd ? ` × ${fmtRp(t.kurs_usd)}` : ''}` : fmtRp(t.dr_nilai)}`
+
+/** Telaah tarif PSDH/DR (backend `?uji=1`, tanpa tulis): angka yang dicocokkan dengan dokumen LHP lapangan. */
+function TelaahTarif({ t }: { t: Rec }) {
+  if (t.galat) return <div className="p-2 rounded" style={{ background: 'var(--c-surface2)', color: '#b91c1c' }}>
+    Pemeriksaan gagal: {typeof t.galat === 'string' ? t.galat : JSON.stringify(t.galat)}</div>
+  const r: Rec = t.ringkas || {}
+  const baris: Rec[] = t.baris || []
+  const galat: Rec[] = t.errors || []
+  const bayar: Rec[] = t.bayar || []
+  const kpi: ItemKpi[] = [
+    { label: 'No. LHP', nilai: fmtInt(r.lhp), sub: r.tanggal_lhp ? fmtTgl(r.tanggal_lhp) : undefined },
+    { label: 'Batang', nilai: fmtInt(r.batang), sub: r.lhp_batang != null ? `isi LHP ${fmtInt(r.lhp_batang)}` : undefined },
+    { label: 'Volume (m³)', nilai: fmtVol(r.volume_m3), sub: r.lhp_volume_m3 != null ? `isi LHP ${fmtVol(r.lhp_volume_m3)}` : undefined },
+    { label: 'Estimasi PSDH', nilai: fmtRp(r.estimasi_psdh), sub: r.estimasi_psdh_lama != null ? `sebelumnya ${fmtRp(r.estimasi_psdh_lama)}` : undefined },
+    { label: 'Estimasi DR', nilai: fmtRp(r.estimasi_dr), sub: r.estimasi_dr_lama != null ? `sebelumnya ${fmtRp(r.estimasi_dr_lama)}` : undefined },
+    { label: 'Total PSDH + DR', nilai: fmtRp(Number(r.estimasi_psdh || 0) + Number(r.estimasi_dr || 0)) },
+    { label: 'Baris', nilai: `${fmtInt(r.baru)} baru · ${fmtInt(r.ubah)} ubah`,
+      sub: `${fmtInt(r.sama)} sama${r.dihapus ? ` · ${fmtInt(r.dihapus)} dihapus` : ''}${r.dilewati ? ` · ${fmtInt(r.dilewati)} dilewati` : ''}${galat.length ? ` · ${galat.length} galat` : ''}` },
+  ]
+  return (
+    <div className="space-y-2">
+      <KpiStrip items={kpi} />
+      {galat.length > 0 && (
+        <div className="p-2 rounded space-y-0.5" style={{ background: 'var(--c-surface2)', color: '#b91c1c' }}>
+          <b>{galat.length} baris bermasalah — bila disetujui, tidak ada yang disimpan:</b>
+          {galat.slice(0, 50).map((g, i) => <div key={i}>Baris {g.row ?? '-'} · {g.no_lhp} {g.jenis}: {g.error}</div>)}
+        </div>
+      )}
+      <div className="max-h-80 overflow-auto border rounded" style={{ borderColor: 'var(--c-border)' }}>
+        <table className="tbl">
+          <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
+            <tr><th>#</th><th>No. LHP</th><th>Jenis</th><th>Sortimen</th><th className="num">Batang</th><th className="num">Volume (m³)</th>
+              <th>Tarif diajukan</th><th>Tarif sebelumnya</th><th className="num">Estimasi PSDH</th><th className="num">Estimasi DR</th>
+              <th className="num">Jumlah</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {baris.map((b, i) => (
+              <tr key={i}>
+                <td>{i + 1}</td><td>{b.no_lhp}</td><td>{b.jenis}</td><td>{b.sortimen}</td>
+                <td className="num">{fmtInt(b.batang)}</td><td className="num">{fmtVol(b.volume_m3)}</td>
+                <td>{b.status === 'hapus' ? 'dihapus' : tarifTeks(b)}</td><td>{tarifTeks(b.lama)}</td>
+                <td className="num">{fmtRp(b.estimasi_psdh)}</td><td className="num">{fmtRp(b.estimasi_dr)}</td>
+                <td className="num">{fmtRp(Number(b.estimasi_psdh || 0) + Number(b.estimasi_dr || 0))}</td>
+                <td><span className={`badge ${WARNA_STATUS[b.status] || ''}`}>{b.status}</span></td>
+              </tr>
+            ))}
+            {baris.length === 0 && <tr><td colSpan={12}>Belum ada data</td></tr>}
+          </tbody>
+          <tfoot>
+            <tr className="font-semibold">
+              <td colSpan={4}>Total</td><td className="num">{fmtInt(r.batang)}</td><td className="num">{fmtVol(r.volume_m3)}</td>
+              <td colSpan={2} /><td className="num">{fmtRp(r.estimasi_psdh)}</td><td className="num">{fmtRp(r.estimasi_dr)}</td>
+              <td className="num">{fmtRp(Number(r.estimasi_psdh || 0) + Number(r.estimasi_dr || 0))}</td><td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {bayar.length > 0 && (
+        <table className="tbl">
+          <thead><tr><th>No. LHP</th><th>NTPN PSDH</th><th>Tanggal bayar PSDH</th><th>NTPN DR</th><th>Tanggal bayar DR</th><th>Status</th></tr></thead>
+          <tbody>{bayar.map((b, i) => (
+            <tr key={i}><td>{b.no_lhp}</td><td>{b.baru?.ntpn_psdh || '—'}</td><td>{b.baru?.tanggal_psdh ? fmtTgl(b.baru.tanggal_psdh) : '—'}</td>
+              <td>{b.baru?.ntpn_dr || '—'}</td><td>{b.baru?.tanggal_dr ? fmtTgl(b.baru.tanggal_dr) : '—'}</td><td>{b.status}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
 function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () => void; onBerubah: () => void }) {
   const [d, setD] = useState<Rec | null>(null)
   const [catatan, setCatatan] = useState('')
@@ -253,6 +327,13 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
           <div style={{ color: 'var(--c-text2)' }}>
             {p.berkas && <span className="inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas} ({Math.round((p.ukuran || 0) / 1024)} KB)</span>}
           </div>
+
+          {d!.telaah && (
+            <div>
+              <div className="font-semibold mb-1">Review tarif PSDH/DR (dihitung dari data LHP saat ini, belum disimpan)</div>
+              <TelaahTarif t={d!.telaah} />
+            </div>
+          )}
 
           <div>
             <div className="font-semibold mb-1">Isi data yang diajukan</div>

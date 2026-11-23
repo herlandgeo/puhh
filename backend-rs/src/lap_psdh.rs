@@ -420,6 +420,72 @@ fn tgl_sel(s: &Sel, nama: &str) -> Result<Option<NaiveDate>, String> {
     hasil.map(Some).ok_or_else(|| format!("{nama} '{}' bukan tanggal (dd/mm/yyyy)", s.py_str()))
 }
 
+/// Telaah isian tarif satu No. LHP TANPA menulis (dipakai `PUT /laporan/psdh/tarif-lhp?uji=1` dan
+/// layar persetujuan): per spesies x sortimen batang, volume, tarif baru vs lama, estimasi PSDH/DR.
+pub(crate) async fn telaah_isian(s: &AppState, no_lhp: &str, isi: &[IsiTarif]) -> Result<Value, ApiError> {
+    let grup = muat_grup(s, Some(&[no_lhp.to_string()])).await?;
+    let lama_t = TarifLhp::muat(s, None).await?;
+    let mut baris = Vec::new();
+    let (mut t_btg, mut t_vol, mut t_ep, mut t_ed, mut t_ep_lama, mut t_ed_lama) = (0i64, 0f64, 0i64, 0i64, 0i64, 0i64);
+    let (mut n_baru, mut n_ubah, mut n_sama, mut n_hapus) = (0, 0, 0, 0);
+    for x in isi {
+        let (mut vol, mut btg) = (0f64, 0i64);
+        for g in grup.iter().filter(|g| g.sortimen == x.sortimen && g.jenis.as_deref().map(norm_jenis) == Some(norm_jenis(&x.jenis))) {
+            vol += g.vol;
+            btg += g.batang;
+        }
+        let lama = lama_t.cari(no_lhp, Some(&x.jenis), &x.sortimen);
+        let hapus = x.psdh.is_none() && x.dr.is_none();
+        let status = match lama {
+            _ if hapus => {
+                n_hapus += 1;
+                "hapus"
+            }
+            None => {
+                n_baru += 1;
+                "baru"
+            }
+            Some(t) if sama_tarif(t, x) => {
+                n_sama += 1;
+                "sama"
+            }
+            Some(_) => {
+                n_ubah += 1;
+                "ubah"
+            }
+        };
+        let t = Tarif { psdh: x.psdh.unwrap_or(0.0), dr_nilai: x.dr.unwrap_or(0.0), dr_mata_uang: x.mata.clone(), kurs: x.kurs };
+        let (ep, ed, ed_usd) = if hapus { (0, 0, None) } else { estimasi(vol, &t) };
+        let (ep_l, ed_l, _) = lama.map(|l| estimasi(vol, l)).unwrap_or((0, 0, None));
+        t_btg += btg;
+        t_vol += vol;
+        t_ep += ep;
+        t_ed += ed;
+        t_ep_lama += ep_l;
+        t_ed_lama += ed_l;
+        baris.push(json!({
+            "no_lhp": no_lhp, "jenis": x.jenis, "sortimen": x.sortimen, "batang": btg, "volume_m3": vol,
+            "psdh_rp": x.psdh, "dr_nilai": x.dr, "dr_mata_uang": x.mata, "kurs_usd": x.kurs,
+            "estimasi_psdh": ep, "estimasi_dr": ed, "estimasi_dr_usd": ed_usd, "status": status,
+            "lama": lama.map(|l| json!({ "psdh_rp": l.psdh, "dr_nilai": l.dr_nilai, "dr_mata_uang": l.dr_mata_uang, "kurs_usd": l.kurs })),
+        }));
+    }
+    // seluruh isi LHP (termasuk spesies yang tidak diisi) untuk dicocokkan dengan dokumen lapangan
+    let lhp_btg: i64 = grup.iter().map(|g| g.batang).sum();
+    let lhp_vol: f64 = grup.iter().map(|g| g.vol).sum();
+    Ok(json!({
+        "ok": true, "uji": true, "baris": baris, "errors": [],
+        "ringkas": {
+            "lhp": 1, "baru": n_baru, "ubah": n_ubah, "sama": n_sama, "dihapus": n_hapus,
+            "batang": t_btg, "volume_m3": t_vol,
+            "estimasi_psdh": t_ep, "estimasi_dr": t_ed, "estimasi_total": t_ep + t_ed,
+            "estimasi_psdh_lama": t_ep_lama, "estimasi_dr_lama": t_ed_lama,
+            "lhp_batang": lhp_btg, "lhp_volume_m3": lhp_vol,
+            "tanggal_lhp": grup.iter().find_map(|g| g.tgl).map(|d| d.format("%Y-%m-%d").to_string()),
+        },
+    }))
+}
+
 fn sama_tarif(t: &Tarif, x: &IsiTarif) -> bool {
     let dekat = |a: f64, b: f64| (a - b).abs() < 0.005;
     dekat(t.psdh, x.psdh.unwrap_or(0.0))
@@ -532,10 +598,12 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
             sah.entry(k).or_insert(g);
         }
     }
-    let mut vol_kunci: HashMap<(String, String, String), f64> = HashMap::new();
+    let mut vol_kunci: HashMap<(String, String, String), (f64, i64)> = HashMap::new();
     for g in &grup {
         if let Some(j) = &g.jenis {
-            *vol_kunci.entry((g.no_lhp.clone(), norm_jenis(j), g.sortimen.clone())).or_default() += g.vol;
+            let e = vol_kunci.entry((g.no_lhp.clone(), norm_jenis(j), g.sortimen.clone())).or_default();
+            e.0 += g.vol;
+            e.1 += g.batang;
         }
     }
     let tarif_lama = TarifLhp::muat(&s, None).await?;
@@ -628,11 +696,11 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
                 "ubah"
             }
         };
-        let vol = vol_kunci.get(&kunci).copied().unwrap_or(0.0);
+        let (vol, btg) = vol_kunci.get(&kunci).copied().unwrap_or((0.0, 0));
         let t = Tarif { psdh: isi.psdh.unwrap_or(0.0), dr_nilai: isi.dr.unwrap_or(0.0), dr_mata_uang: isi.mata.clone(), kurs: isi.kurs };
         let (ep, ed, _) = estimasi(vol, &t);
         hasil.push(json!({
-            "row": m.row, "no_lhp": m.no_lhp, "jenis": isi.jenis, "sortimen": isi.sortimen, "volume_m3": vol,
+            "row": m.row, "no_lhp": m.no_lhp, "jenis": isi.jenis, "sortimen": isi.sortimen, "batang": btg, "volume_m3": vol,
             "psdh_rp": isi.psdh, "dr_nilai": isi.dr, "dr_mata_uang": isi.mata, "kurs_usd": isi.kurs,
             "estimasi_psdh": ep, "estimasi_dr": ed, "status": status,
             "lama": lama.map(|l| json!({ "psdh_rp": l.psdh, "dr_nilai": l.dr_nilai, "dr_mata_uang": l.dr_mata_uang, "kurs_usd": l.kurs })),
@@ -658,6 +726,9 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
         "lhp": siap.iter().map(|x| x.0.as_str()).collect::<HashSet<_>>().len(),
         "estimasi_psdh": hasil.iter().filter_map(|h| h["estimasi_psdh"].as_i64()).sum::<i64>(),
         "estimasi_dr": hasil.iter().filter_map(|h| h["estimasi_dr"].as_i64()).sum::<i64>(),
+        "estimasi_total": hasil.iter().map(|h| h["estimasi_psdh"].as_i64().unwrap_or(0) + h["estimasi_dr"].as_i64().unwrap_or(0)).sum::<i64>(),
+        "batang": hasil.iter().filter_map(|h| h["batang"].as_i64()).sum::<i64>(),
+        "volume_m3": hasil.iter().filter_map(|h| h["volume_m3"].as_f64()).sum::<f64>(),
     });
     if uji {
         return jawab(StatusCode::OK, json!({ "ok": errors.is_empty(), "uji": true, "baris": hasil, "bayar": bayar_baris, "errors": errors, "ringkas": ringkas }));

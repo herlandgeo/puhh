@@ -613,7 +613,9 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
             return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang berstatus {status}, data ukur/ID tidak bisa diubah")));
         }
         let pid: Option<(i32, Option<String>)> = sqlx::query_as(
-            "SELECT id, id_kayu FROM t_lhc_pengukuran WHERE id=$1 OR id_lhp_kayu=$2 ORDER BY (id=$1) DESC LIMIT 1",
+            "SELECT id, id_kayu FROM t_lhc_pengukuran
+             WHERE id=$1 OR id_lhp_kayu=$2 OR id_barcode=(SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=$2)
+             ORDER BY (id=$1) DESC, (id_lhp_kayu=$2) DESC LIMIT 1",
         )
         .bind(sumber)
         .bind(&id)
@@ -622,7 +624,7 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
         .map_err(galat)?;
         id_ukur = pid.as_ref().and_then(|(_, k)| k.clone());
         if let Some(pid) = pid.filter(|_| !ukur.is_empty()).map(|(p, _)| p) {
-            crate::pengukuran::ubah_ukur(&mut tx, pid, &ukur).await?;
+            crate::pengukuran::ubah_ukur(&mut tx, pid, &ukur, Some(&id)).await?;
             ikut_pengukuran = true;
         }
     }

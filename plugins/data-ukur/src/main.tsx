@@ -91,6 +91,7 @@ function StatusPakai({ s, draf }: { s?: string | null; draf?: string[] }) {
 /** Pemeriksaan satu baris ukur (formulir & unggah Excel memakai aturan yang sama). Kosong = sah. */
 function periksaUkur(u: Ukur, semua: Baris[], idSendiri?: string): string {
   if (!u.id_batang?.trim()) return 'No. batang wajib diisi'
+  if (/\s/.test(u.id_batang.trim())) return `No. batang "${u.id_batang.trim()}" tidak boleh memakai spasi`
   if (!/^\d{4}-\d{2}-\d{2}$/.test(u.tanggal || '')) return 'Tanggal wajib diisi (dd/mm/yyyy)'
   if (!(angka(u.p_kotor) || angka(u.p_bersih))) return 'Panjang wajib diisi'
   if (!angka(u.dp_kotor) || !angka(u.du_kotor)) return 'Diameter pangkal & ujung (kotor) wajib diisi'
