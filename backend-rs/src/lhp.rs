@@ -39,6 +39,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/lhp/next-id", get(next_id))
         .route("/api/lhp/lhc-pending", get(lhc_pending))
         .route("/api/lhp/{id}", get(detail).put(ubah).delete(void))
+        .route("/api/lhp/{id}/pulihkan", post(pulihkan))
         // harus mendahului {id}
         .route("/api/lhp/stok", get(stok))
 }
@@ -565,28 +566,10 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
     berhasil(StatusCode::CREATED, json!({ "ok": true, "batang": batang }))
 }
 
-/// Jenis kolom yang boleh diubah lewat PUT → cast SQL.
-fn cast_kolom(k: &str) -> &'static str {
-    match k {
-        "panjang_m" | "diameter_pangkal_cm" | "diameter_ujung_cm" | "diameter_rata_cm" | "volume_m3" | "gr" | "pct_gr" | "vol_gr" => "::numeric",
-        "no_urut" | "no_pohon" => "::int",
-        "tahun_produksi" => "::smallint",
-        _ => "",
-    }
-}
+/// Kolom LHP yang boleh diubah lewat PUT (data ukur mengikuti Pengukuran).
+const EDITABLE: [&str; 2] = ["no_lhp", "tanggal_lhp"];
 
-const EDITABLE: [&str; 21] = [
-    "jenis", "kelompok_jenis", "petak", "kode_blok", "tahun_rkt", "panjang_m", "diameter_pangkal_cm", "diameter_ujung_cm",
-    "diameter_rata_cm", "volume_m3", "gr", "pct_gr", "vol_gr", "keterangan", "sortimen", "kontraktor", "tpk_hutan",
-    "no_urut", "no_pohon", "id_barcode", "tahun_produksi",
-];
-
-/// `float(row[k])` untuk kolom NUMERIC (None bila NULL → TypeError di Python).
-fn dari_baris(row: &Baris, k: &str) -> Option<f64> {
-    row.get(k).and_then(Value::as_str).and_then(|t| t.parse().ok())
-}
-
-async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(mut d): Badan) -> Hasil {
+async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {
     u.butuh_edit()?;
     let id = id.to_uppercase();
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -596,32 +579,16 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
     if lama.get("status_baris").and_then(Value::as_str) == Some("TERJUAL") && !matches!(u.role(), "admin" | "superadmin") {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Batang sudah terjual, butuh role admin"));
     }
-    let errs = validasi(&d, true)?;
-    if !errs.is_empty() {
-        return berhasil(StatusCode::BAD_REQUEST, json!({ "error": "Validasi gagal", "detail": errs }));
-    }
-    let mut tambahan: Vec<String> = vec![];
-    // volume dihitung ulang bila ukuran berubah dan volume tidak dikirim
-    if (d.contains_key("diameter_rata_cm") || d.contains_key("panjang_m")) && !d.contains_key("volume_m3") {
-        let dr = match d.get("diameter_rata_cm") { Some(v) => fl(Some(v))?, None => dari_baris(&lama, "diameter_rata_cm").ok_or_else(galat_500)? };
-        let pj = match d.get("panjang_m") { Some(v) => fl(Some(v))?, None => dari_baris(&lama, "panjang_m").ok_or_else(galat_500)? };
-        d.insert("volume_m3".into(), json!(hitung_volume(dr, pj)));
-        tambahan.push("volume_m3".into());
-    }
-    if d.contains_key("pct_gr") || d.contains_key("volume_m3") {
-        let vol = match d.get("volume_m3") { Some(v) => fl(Some(v))?, None => dari_baris(&lama, "volume_m3").ok_or_else(galat_500)? };
-        let pct = match d.get("pct_gr") { Some(v) => fl(Some(v))?, None => dari_baris(&lama, "pct_gr").unwrap_or(0.0) };
-        if !d.contains_key("vol_gr") {
-            tambahan.push("vol_gr".into());
-        }
-        d.insert("vol_gr".into(), json!(bulat2(vol * pct / 100.0)));
+    // Data ukur mengikuti Pengukuran (edit di sana); LHP hanya No. LHP & tanggalnya.
+    if let Some(k) = d.keys().find(|k| !EDITABLE.contains(&k.as_str())) {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Kolom {k} tidak bisa diubah di LHP — edit data ukur di Pengukuran")));
     }
     let mut p = Param::default();
     let mut sets = Vec::new();
     for f in EDITABLE {
         if d.contains_key(f) {
-            let n = p.ikat(skalar(d.get(f))?);
-            sets.push(format!("{f}={n}{}", cast_kolom(f)));
+            let n = p.ikat(skalar(d.get(f))?.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()));
+            sets.push(format!("{f}={n}{}", if f == "tanggal_lhp" { "::date" } else { "" }));
         }
     }
     if sets.is_empty() {
@@ -630,10 +597,18 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
     let n_id = p.ikat(Some(id.clone()));
     let sql_upd = format!("UPDATE t_lhp_batang SET {}, updated_at=NOW() WHERE id_kayu={n_id}", sets.join(","));
     db::jalankan(&mut c, p.kueri(&sql_upd)).await?;
+    // tanggal LHP di pengukuran asalnya ikut
+    db::jalankan(
+        &mut c,
+        sqlx::query(
+            "UPDATE t_lhc_pengukuran p SET tgl_lhp=l.tanggal_lhp FROM t_lhp_batang l
+             WHERE l.id_kayu=$1 AND p.id=l.sumber_pengukuran_id AND p.id_lhp_kayu=l.id_kayu",
+        )
+        .bind(&id),
+    )
+    .await?;
     let baru = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id)).await?;
-    let mut res = Json(json!({ "ok": true, "batang": baru })).into_response();
-    res.extensions_mut().insert(crate::aktivitas::KolomTambahan(tambahan));
-    Ok(res)
+    Ok(Json(json!({ "ok": true, "batang": baru })).into_response())
 }
 
 async fn void(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {
@@ -669,6 +644,37 @@ async fn void(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
         .await?;
     }
     Ok(Json(json!({ "ok": true, "pesan": format!("Batang {id} di-void") })).into_response())
+}
+
+/// Kembalikan batang VOID ke AKTIF (superadmin): penanda `[VOID: …]` dibuang dari keterangan dan
+/// pengukuran asalnya ditautkan lagi bila belum dipakai batang lain.
+async fn pulihkan(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) -> Hasil {
+    if u.role() != "superadmin" {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Hanya superadmin yang bisa memulihkan batang VOID"));
+    }
+    let id = id.to_uppercase();
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let r = db::satu(
+        &mut c,
+        sqlx::query(
+            "WITH b AS (
+                UPDATE t_lhp_batang SET status_baris='AKTIF',
+                    keterangan=NULLIF(TRIM(regexp_replace(COALESCE(keterangan,''), '\\s*\\[VOID:[^\\]]*\\]', '', 'g')), ''),
+                    updated_at=NOW()
+                WHERE id_kayu=$1 AND status_baris='VOID'
+                RETURNING id_kayu, sumber_pengukuran_id, tanggal_lhp),
+             p AS (
+                UPDATE t_lhc_pengukuran p SET status_lhp='SUDAH_LHP', id_lhp_kayu=b.id_kayu, tgl_lhp=b.tanggal_lhp
+                FROM b WHERE p.id=b.sumber_pengukuran_id AND p.id_lhp_kayu IS NULL)
+             SELECT id_kayu FROM b",
+        )
+        .bind(&id),
+    )
+    .await?;
+    if r.is_none() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Batang tidak ditemukan atau statusnya bukan VOID"));
+    }
+    Ok(Json(json!({ "ok": true, "pesan": format!("Batang {id} dipulihkan ke AKTIF") })).into_response())
 }
 
 async fn batch(u: AuthUser, State(s): State<AppState>, Badan(body): Badan) -> Hasil {

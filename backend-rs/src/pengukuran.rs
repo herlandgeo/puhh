@@ -38,7 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/pengukuran/cari-bulk", post(cari_bulk))
         .route("/api/pengukuran/hapus-bulk", delete(hapus_bulk))
         .route("/api/pengukuran/hapus-blok", delete(hapus_blok))
-        .route("/api/pengukuran/{id}", delete(hapus_satu))
+        .route("/api/pengukuran/{id}", put(ubah_satu).delete(hapus_satu))
 }
 
 type Hasil = Result<Response, ApiError>;
@@ -239,6 +239,92 @@ async fn hapus_satu(
         eprintln!("Gagal menulis audit_log: {e}");
     }
     berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+/// Kolom pengukuran yang boleh diedit → cast SQL.
+const KOLOM_UBAH: [(&str, &str); 14] = [
+    ("id_barcode", ""), ("tanggal_pengukuran", "::date"), ("kode_blok", ""), ("petak", ""), ("jenis", ""),
+    ("kelompok_jenis", ""), ("no_pohon", ""), ("panjang_m", "::numeric"), ("diameter_pangkal_cm", "::numeric"),
+    ("diameter_ujung_cm", "::numeric"), ("diameter_rata_cm", "::numeric"), ("pct_gr", "::numeric"),
+    ("keterangan", ""), ("kontraktor", ""),
+];
+
+/// Edit data ukur satu pengukuran (superadmin). Volume (SNI Brereton, sama dengan unggah), vol growong
+/// dan kelas diameter dihitung ulang, lalu batang LHP hasil pengukuran ini ikut diperbarui — LHP
+/// tidak mengedit ukuran sendiri. Ditolak bila batang LHP-nya sudah terjual/dibucking/afkir.
+async fn ubah_satu(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+    if u.role() != "superadmin" {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Hanya superadmin yang bisa mengedit data ukur"));
+    }
+    let mut p = Param::default();
+    let mut sets = Vec::new();
+    for (k, cast) in KOLOM_UBAH {
+        let Some(v) = d.get(k) else { continue };
+        let teks = match v {
+            Value::Null => None,
+            Value::String(t) => Some(t.trim().to_string()).filter(|t| !t.is_empty()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Nilai {k} tidak sah"))),
+        };
+        let n = p.ikat(teks);
+        sets.push(format!("{k}={n}{cast}"));
+    }
+    if sets.is_empty() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Tidak ada field yang diubah"));
+    }
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let lhp: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT l.status_baris::text FROM t_lhc_pengukuran p
+         LEFT JOIN t_lhp_batang l ON l.sumber_pengukuran_id = p.id OR l.id_kayu = p.id_lhp_kayu
+         WHERE p.id=$1 ORDER BY (l.status_baris::text = 'VOID') LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db::galat_db)?;
+    let Some((status,)) = lhp else {
+        return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Data tidak ditemukan" }));
+    };
+    if let Some(st) = status.filter(|st| !matches!(st.as_str(), "AKTIF" | "VOID")) {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang LHP-nya berstatus {st}, data ukur tidak bisa diubah")));
+    }
+    let n_id = p.ikat(Some(id.to_string()));
+    let sql_upd = format!("UPDATE t_lhc_pengukuran SET {} WHERE id={n_id}::int", sets.join(","));
+    let galat = |e: sqlx::Error| db::galat_db(e);
+    p.kueri(&sql_upd).execute(&mut *tx).await.map_err(galat)?;
+    let kelas = crate::diameter::sql_kelas_expr("diameter_rata_cm");
+    sqlx::query(&format!(
+        "UPDATE t_lhc_pengukuran SET
+            volume_m3 = ROUND(0.7854 * POWER(TRUNC(COALESCE(diameter_rata_cm,0), 2), 2) * COALESCE(panjang_m,0) / 10000, 2),
+            vol_gr = ROUND(ROUND(0.7854 * POWER(TRUNC(COALESCE(diameter_rata_cm,0), 2), 2) * COALESCE(panjang_m,0) / 10000, 2)
+                           * COALESCE(pct_gr,0) / 100, 2),
+            kelompok_diameter = {kelas}
+         WHERE id=$1"
+    ))
+    .bind(id)
+    .execute(&mut *tx)
+    .await
+    .map_err(galat)?;
+    let sortimen = crate::diameter::sql_sortimen_expr("p.diameter_rata_cm");
+    let lhp_diubah = sqlx::query(&format!(
+        "UPDATE t_lhp_batang l SET sortimen = COALESCE(NULLIF({sortimen}, ''), l.sortimen), id_barcode=p.id_barcode, kode_blok=p.kode_blok, petak=p.petak, jenis=p.jenis,
+                kelompok_jenis=p.kelompok_jenis,
+                no_pohon = CASE WHEN TRIM(p.no_pohon::text) ~ '^-?[0-9]+$' THEN TRIM(p.no_pohon::text)::int END,
+                panjang_m=COALESCE(p.panjang_m,0), diameter_pangkal_cm=COALESCE(p.diameter_pangkal_cm,0),
+                diameter_ujung_cm=COALESCE(p.diameter_ujung_cm,0), diameter_rata_cm=COALESCE(p.diameter_rata_cm,0),
+                volume_m3=p.volume_m3, pct_gr=COALESCE(p.pct_gr,0), vol_gr=COALESCE(p.vol_gr,0),
+                kontraktor=p.kontraktor, updated_at=NOW()
+         FROM t_lhc_pengukuran p
+         WHERE p.id=$1 AND (l.sumber_pengukuran_id=p.id OR l.id_kayu=p.id_lhp_kayu)
+           AND l.status_baris::text IN ('AKTIF','VOID')"
+    ))
+    .bind(id)
+    .execute(&mut *tx)
+    .await
+    .map_err(galat)?
+    .rows_affected();
+    tx.commit().await.map_err(galat)?;
+    berhasil(StatusCode::OK, json!({ "ok": true, "lhp_diperbarui": lhp_diubah }))
 }
 
 async fn set_tpn(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {

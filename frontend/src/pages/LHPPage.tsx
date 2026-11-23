@@ -930,6 +930,63 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 }
 
 // ══════════════════════════════════════════════════════
+// EDIT NO. LHP & TANGGAL SATU BATANG (superadmin) — data ukur diedit di Pengukuran
+// ══════════════════════════════════════════════════════
+const KOLOM_EDIT: [keyof LhpBatang, string, string?][] = [
+  ['no_lhp', 'No. LHP'], ['tanggal_lhp', 'Tanggal LHP', 'date'],
+]
+
+function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClose: () => void; onSuccess: () => void }) {
+  const awal = Object.fromEntries(KOLOM_EDIT.map(([k]) => [k, batang[k] == null ? '' : String(batang[k]).slice(0, k === 'tanggal_lhp' ? 10 : undefined)]))
+  const [form, setForm] = useState<Record<string, string>>(awal)
+  const [simpan, setSimpan] = useState(false)
+
+  async function kirim(e: FormEvent) {
+    e.preventDefault()
+    const ubah = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== awal[k]).map(([k, v]) => [k, v === '' ? null : v]))
+    if (!Object.keys(ubah).length) { onClose(); return }
+    setSimpan(true)
+    try {
+      await api.put(`/lhp/${batang.id_kayu}`, ubah)
+      toast.success(`Batang ${batang.id_kayu} diperbarui`)
+      onSuccess(); onClose()
+    } catch { /* toast galat dari api.ts */ } finally { setSimpan(false) }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
+      <form onSubmit={kirim} className="w-full max-w-2xl rounded-2xl overflow-hidden"
+        style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
+        <div className="flex items-center justify-between px-6 py-4"
+          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
+          <div>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Edit Batang {batang.id_kayu}</h2>
+            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Data ukur diedit di menu Pengukuran — LHP ikut otomatis</p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+        </div>
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
+          {KOLOM_EDIT.map(([k, label, tipe]) => (
+            <label key={k} className="text-xs space-y-1" style={{ color:'var(--c-text2)' }}>
+              <span>{label}</span>
+              <input className="input w-full" value={form[k]} type={tipe || 'text'}
+                onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}/>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
+          <button type="button" onClick={onClose} className="btn btn-secondary">Batal</button>
+          <button type="submit" disabled={simpan} className="btn btn-primary">
+            {simpan ? <RefreshCw size={14} className="animate-spin"/> : <Save size={14}/>} Simpan
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+// ══════════════════════════════════════════════════════
 // INPUT / HAPUS LHP PER ID BATANG
 // ══════════════════════════════════════════════════════
 const pisahId = (t: string): string[] =>
@@ -2323,6 +2380,8 @@ export default function LHPPage() {
   const [stats, setStats] = useState<Rec | null>(null)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
+  const [editRec,      setEditRec]      = useState<LhpBatang | null>(null)
+  const konfirmasi = useConfirm()
 
   // Stats KPI (semua status non-void)
   useEffect(() => {
@@ -2458,11 +2517,18 @@ export default function LHPPage() {
     { kunci: 'kelompok_diameter', label: 'Kel. Diam', lebar: 85 },
     { kunci: 'status_baris', label: 'Status', lebar: 90, render: (r: any) => <BadgeStatus val={r.status_baris}/> },
     { kunci: 'sumber', label: 'Sumber', lebar: 75, nilai: (r: any) => (r.sumber_lhc_id ? 'dari LHC' : 'manual') },
-    { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+    { kunci: 'aksi', label: 'Aksi', lebar: 95, urut: false, salin: false, nilai: () => '',
       render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
-          {hasRole('admin') && r.status_baris !== 'TERJUAL' && (
+          {hasRole('superadmin') && (
+            <button onClick={() => setEditRec(r)} className="ta-alat" title="Edit No. LHP & tanggal"><Edit2 size={12}/></button>
+          )}
+          {hasRole('superadmin') && r.status_baris === 'VOID' && (
+            <button onClick={() => handlePulihkan(r.id_kayu)} className="ta-alat" title="Pulihkan ke AKTIF"
+              style={{ color:'var(--c-success)' }}><RefreshCw size={12}/></button>
+          )}
+          {hasRole('admin') && r.status_baris !== 'TERJUAL' && r.status_baris !== 'VOID' && (
             <button onClick={() => handleVoid(r.id_kayu)} className="ta-alat" title="Void" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
           )}
         </span>) },
@@ -2473,6 +2539,15 @@ export default function LHPPage() {
     if (alasan === null) return
     try {
       await api.delete(`/lhp/${id_kayu}`, { data: { alasan } })
+      load(pg.page)
+    } catch {}
+  }
+
+  async function handlePulihkan(id_kayu: string) {
+    if (!await konfirmasi({ title: 'Pulihkan batang', message: `Kembalikan batang ${id_kayu} dari VOID ke AKTIF?`, variant: 'info' })) return
+    try {
+      await api.post(`/lhp/${id_kayu}/pulihkan`)
+      toast.success(`Batang ${id_kayu} kembali AKTIF`)
       load(pg.page)
     } catch {}
   }
@@ -2542,6 +2617,7 @@ export default function LHPPage() {
                 perHal={perPage} onPerHal={setPerPage} />}
       />
          </>}
+      {editRec && <ModalEditLHP batang={editRec} onClose={() => setEditRec(null)} onSuccess={() => load(pg.page)} />}
       {showHistory && historyRec && (
         <HistoryModal tabel="t_lhp_batang" recordId={historyRec.id_kayu}
           label={historyRec.id_kayu} onClose={() => setShowHistory(false)} />

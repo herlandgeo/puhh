@@ -44,6 +44,19 @@ export interface BapRow {
   pihak_pertama: string | null; pihak_kedua: string | null; jumlah_batang: number; total_volume_m3: Angka; status: string | null
 }
 
+/** Detail BA dari Laporan BAP (`/api/laporan/bap/{id_ba}`, JSON yang sama dengan layar aplikasi). */
+export interface BapDetail {
+  no_ba: string; nomor_ba: string | null; jenis_ba: string | null; tanggal_ba: string | null; status: string | null
+  kode_tpk: string | null; pihak_pertama: string | null; no_reg_ganisph: string | null; pihak_kedua: string | null
+  pembeli: string | null; no_skshhk: string | null; total_batang: Angka; total_volume: Angka
+  perihal: string | null; alamat_pembeli: string | null; tujuan_pembeli: string | null; lokasi_bongkar: string | null
+  batang: {
+    id_kayu: string | null; id_barcode: string | null; jenis: string | null; kelompok_jenis: string | null
+    diameter_pangkal_cm: Angka | null; diameter_ujung_cm: Angka | null; diameter_rata_cm: Angka | null
+    panjang_m: Angka | null; volume_m3: Angka | null; keterangan: string | null
+  }[]
+}
+
 export interface PengajuanSaya {
   id: number; modul: string; ringkasan: string; status: string; diajukan_pada: string
   diputus_nama: string | null; catatan: string | null; hasil_status: number | null
@@ -73,6 +86,7 @@ export const api = {
   rekap: (tahun: number) => panggil<RekapData>('pemasaran.baca', { jalur: `/api/penjualan/rekap?tahun=${tahun}` }),
   nominal: (tahun: number) => panggil<NominalData>('pemasaran.baca', { jalur: `/api/laporan/nominal-penjualan?tahun=${tahun}` }),
   bap: () => panggil<BapRow[]>('pemasaran.baca', { jalur: '/api/laporan/bap' }),
+  bapDetail: (idBa: string) => panggil<BapDetail>('pemasaran.baca', { jalur: `/api/laporan/bap/${encodeURIComponent(idBa)}` }),
   /** PDF dari data laporan yang tampil di layar (isinya dikirim apa adanya) */
   pdf: (laporan: LaporanPemasaran) => panggil<Berkas>('pemasaran.pdf', { laporan }),
   rekapPo: (idBuyer: number) => panggil<{ per_po: PoRealisasi[] }>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/rekap_po` }),
@@ -98,13 +112,6 @@ export async function bukaPratinjauDiTab(target: string): Promise<void> {
   const b = await api.pratinjau(target)
   if (!('teks' in b)) throw new Error('Pratinjau tidak tersedia untuk berkas ini')
   bukaDiTab({ teks: b.teks, tipe: 'text/html' })
-}
-
-/** Ambil pratinjau HTML dari server (BAP). */
-export async function ambilPratinjauHtml(jalur: string): Promise<string> {
-  const b = await api.unduh(jalur)
-  if (!('teks' in b)) throw new Error('Pratinjau tidak tersedia untuk berkas ini')
-  return b.teks
 }
 
 /** Unduh PDF laporan pemasaran (isi = data yang tampil di layar). */

@@ -246,8 +246,8 @@ pub(crate) async fn daftar_skshhk(s: &AppState, tgl_dari: &str, tgl_ke: &str) ->
                     MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
                     MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
              FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
-             LEFT JOIN t_dr_psdh d ON d.id_barcode_ref IN(
-                 SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=p.id_kayu AND id_barcode IS NOT NULL)
+             -- l = satu-satunya batang id_kayu ini (PK); dulu subkueri berkorelasi = nested loop penjualan × billing
+             LEFT JOIN t_dr_psdh d ON d.id_barcode_ref = l.id_barcode
              WHERE {}
              GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,({SORTIMEN}),l.no_lhp
              ORDER BY p.tanggal_skshhk DESC,p.no_skshhk,l.kelompok_jenis,l.jenis,l.no_lhp",

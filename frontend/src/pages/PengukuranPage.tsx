@@ -1720,6 +1720,71 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
 
 const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
 
+// Edit data ukur (superadmin). Volume, vol GR & kelas diameter dihitung ulang server, dan batang
+// LHP hasil pengukuran ini ikut diperbarui.
+const KOLOM_UKUR: [keyof Pengukuran, string, string?][] = [
+  ['id_barcode', 'ID Barcode'], ['tanggal_pengukuran', 'Tanggal pengukuran', 'date'], ['kode_blok', 'Blok'],
+  ['petak', 'Petak'], ['no_pohon', 'No. Pohon'], ['jenis', 'Jenis'], ['kelompok_jenis', 'Kelompok jenis'],
+  ['panjang_m', 'Panjang (m)', 'number'], ['diameter_pangkal_cm', 'Diameter pangkal (cm)', 'number'],
+  ['diameter_ujung_cm', 'Diameter ujung (cm)', 'number'], ['diameter_rata_cm', 'Diameter rata (cm)', 'number'],
+  ['pct_gr', '% GR', 'number'], ['kontraktor', 'Kontraktor'], ['keterangan', 'Keterangan'],
+]
+
+function ModalEditPengukuran({ row, onClose, onSuccess }: { row: Pengukuran; onClose: () => void; onSuccess: () => void }) {
+  const awal = Object.fromEntries(KOLOM_UKUR.map(([k, , t]) => {
+    const v = row[k] == null ? '' : String(row[k])
+    return [k, t === 'date' ? v.slice(0, 10) : v]
+  }))
+  const [form, setForm] = useState<Record<string, string>>(awal)
+  const [simpan, setSimpan] = useState(false)
+
+  async function kirim(e: FormEvent) {
+    e.preventDefault()
+    const ubah = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== awal[k]).map(([k, v]) => [k, v === '' ? null : v]))
+    if (!Object.keys(ubah).length) { onClose(); return }
+    setSimpan(true)
+    try {
+      const { data } = await api.put(`/pengukuran/${row.id}`, ubah)
+      toast.success(data?.lhp_diperbarui ? `Pengukuran & batang LHP ${row.id_lhp_kayu || ''} diperbarui` : 'Pengukuran diperbarui')
+      onSuccess(); onClose()
+    } catch { /* toast galat dari api.ts */ } finally { setSimpan(false) }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
+      <form onSubmit={kirim} className="w-full max-w-2xl rounded-2xl overflow-hidden"
+        style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
+        <div className="flex items-center justify-between px-6 py-4"
+          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
+          <div>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Edit Pengukuran {row.id_kayu}</h2>
+            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
+              Volume dihitung ulang otomatis{row.id_lhp_kayu ? ` · batang LHP ${row.id_lhp_kayu} ikut diperbarui` : ''}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+        </div>
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
+          {KOLOM_UKUR.map(([k, label, tipe]) => (
+            <label key={k} className="text-xs space-y-1" style={{ color:'var(--c-text2)' }}>
+              <span>{label}</span>
+              <input className="input w-full" value={form[k]} type={tipe || 'text'} step={tipe === 'number' ? 'any' : undefined}
+                onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}/>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
+          <button type="button" onClick={onClose} className="btn btn-secondary">Batal</button>
+          <button type="submit" disabled={simpan} className="btn btn-primary">
+            {simpan ? <RefreshCw size={14} className="animate-spin"/> : <Save size={14}/>} Simpan
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 export default function PengukuranPage() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
@@ -1739,6 +1804,7 @@ export default function PengukuranPage() {
   const [opts, setOpts]             = useState<{ blok: string[]; kontraktor: string[]; tahun: string[]; tpn: Rec[] }>({ blok: [], kontraktor: [], tahun: [], tpn: [] })
   const [setTpnRow, setSetTpnRow]   = useState<Rec | null>(null)   // baris yang sedang diatur TPn-nya
   const [riwayatRow, setRiwayatRow] = useState<Rec | null>(null)   // baris yang riwayatnya dibuka
+  const [editRow, setEditRow]       = useState<Pengukuran | null>(null)
 
   useEffect(() => {
     api.get('/pengukuran/options').then(r => setOpts(r.data)).catch(() => {})
@@ -1922,6 +1988,9 @@ export default function PengukuranPage() {
       render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => setRiwayatRow(r)} title="Riwayat perubahan" className="ta-alat"><History size={12}/></button>
+          {hasRole('superadmin') && (
+            <button onClick={() => setEditRow(r)} title="Edit data ukur" className="ta-alat"><Edit2 size={12}/></button>
+          )}
           <button onClick={() => setSetTpnRow(r)} title="Setel TPn" className="ta-alat"><MapPin size={12}/></button>
           <button onClick={() => doDelete(r.id)} title="Hapus" className="ta-alat" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
         </span>) },
@@ -1984,6 +2053,10 @@ export default function PengukuranPage() {
             kaki={<Halaman hal={page} jumlahHal={pages} total={total} onHal={setPage}
                     perHal={filters.per_page} onPerHal={n => { setFilters(f=>({...f,per_page:n})); setPage(1) }} />}
           />
+
+            {editRow && (
+              <ModalEditPengukuran row={editRow} onClose={() => setEditRow(null)} onSuccess={() => fetchData(page)}/>
+            )}
 
             {riwayatRow && (
               <HistoryModal tabel="t_lhc_pengukuran" recordId={riwayatRow.id}

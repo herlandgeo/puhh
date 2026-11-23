@@ -1,14 +1,14 @@
-/** Berita Acara (BAP) draft: klik baris untuk melihat detail BA di pop-up. */
+/** Berita Acara (BAP): daftar & detail diambil dari hasil Laporan BAP (JSON), bukan dirender ulang
+ *  dari dokumen Word. Pratinjau cetak hanya dibuka bila diminta. */
 import { useMemo, useState } from 'react'
-import { ambilPratinjauHtml, api, type BapRow } from '../api'
-import { bersihkanHtml } from '../html'
+import { api, bukaPratinjauDiTab, type BapDetail, type BapRow } from '../api'
 import { fmtAngka, fmtTgl } from '../domain/pemasaran'
 import { Kosong, Modal, Pesan, useMuat } from '../ui'
 
 export default function BapView() {
   const { data, galat, memuat, muatUlang } = useMuat(() => api.bap(), [])
   const [cari, setCari] = useState('')
-  const [detail, setDetail] = useState<{ judul: string; html: string } | null>(null)
+  const [detail, setDetail] = useState<BapDetail | null>(null)
   const [sibuk, setSibuk] = useState<string | null>(null)
   const [kabar, setKabar] = useState<string | null>(null)
 
@@ -21,12 +21,20 @@ export default function BapView() {
   async function bukaDetail(b: BapRow) {
     setSibuk(b.id_ba); setKabar(null)
     try {
-      const html = await ambilPratinjauHtml(`/api/laporan/bap/${encodeURIComponent(b.id_ba)}/preview`)
-      setDetail({ judul: b.nomor_ba ?? b.id_ba, html: bersihkanHtml(html) })
+      setDetail(await api.bapDetail(b.id_ba))
     } catch (e) {
       setKabar(e instanceof Error ? e.message : 'Detail BA gagal dibuka')
     } finally {
       setSibuk(null)
+    }
+  }
+
+  async function pratinjau(idBa: string) {
+    setKabar(null)
+    try {
+      await bukaPratinjauDiTab(`/api/laporan/bap/${encodeURIComponent(idBa)}/preview`)
+    } catch (e) {
+      setKabar(e instanceof Error ? e.message : 'Pratinjau gagal dibuka')
     }
   }
 
@@ -68,10 +76,63 @@ export default function BapView() {
       </div>
 
       {detail && (
-        <Modal judul={`Detail BA ${detail.judul}`} onTutup={() => setDetail(null)}>
-          <div className="pratinjau-html" dangerouslySetInnerHTML={{ __html: detail.html }} />
+        <Modal judul={`Detail BA ${detail.nomor_ba ?? detail.no_ba}`} onTutup={() => setDetail(null)}>
+          <DetailBa ba={detail} onPratinjau={() => pratinjau(detail.no_ba)} />
         </Modal>
       )}
+    </div>
+  )
+}
+
+function DetailBa({ ba, onPratinjau }: { ba: BapDetail; onPratinjau: () => void }) {
+  const bapb = ba.jenis_ba === 'PENGUKURAN_BERSAMA'
+  const info: [string, string | null][] = [
+    ['No. BA', ba.no_ba], ['Nomor dokumen', ba.nomor_ba], ['Tanggal', fmtTgl(ba.tanggal_ba)],
+    ['Jenis', bapb ? 'BA Pengukuran Bersama' : 'BA Serah Terima Kayu'], ['Status', ba.status],
+    ['Pihak 1 (GANISPH)', ba.pihak_pertama], ['Pihak 2 (Penerima)', ba.pihak_kedua], ['Pembeli', ba.pembeli],
+    ['No. SKSHHK', ba.no_skshhk], ['Total batang', fmtAngka(ba.total_batang, 0)],
+    ['Total volume', `${fmtAngka(ba.total_volume)} m³`], ['Perihal', ba.perihal],
+    ['Alamat tujuan', ba.alamat_pembeli], ['Tujuan', ba.tujuan_pembeli], ['Lokasi bongkar', ba.lokasi_bongkar],
+  ]
+  return (
+    <div className="tampil">
+      <div className="baris-alat">
+        <div className="dorong" />
+        <button className="btn tipis" onClick={onPratinjau}>Pratinjau &amp; cetak</button>
+      </div>
+      <div className="tabel-wadah">
+        <table className="tabel bebas">
+          <tbody>
+            {info.map(([l, v]) => <tr key={l}><th>{l}</th><td>{v || '—'}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      <div className="tabel-wadah">
+        <table className="tabel">
+          <thead>
+            <tr>
+              <th className="num">#</th><th>ID Barcode</th><th>Jenis</th><th>Kelompok</th>
+              {bapb && <><th className="num">Ø pangkal</th><th className="num">Ø ujung</th></>}
+              <th className="num">Ø rata (cm)</th><th className="num">Panjang (m)</th><th className="num">Volume (m³)</th><th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ba.batang.map((b, i) => (
+              <tr key={i}>
+                <td className="num">{i + 1}</td>
+                <td className="mono">{b.id_barcode || b.id_kayu || '—'}</td>
+                <td>{b.jenis ?? '—'}</td>
+                <td>{b.kelompok_jenis ?? '—'}</td>
+                {bapb && <><td className="num">{fmtAngka(b.diameter_pangkal_cm, 0)}</td><td className="num">{fmtAngka(b.diameter_ujung_cm, 0)}</td></>}
+                <td className="num">{fmtAngka(b.diameter_rata_cm, 0)}</td>
+                <td className="num">{fmtAngka(b.panjang_m, 0)}</td>
+                <td className="num">{fmtAngka(b.volume_m3)}</td>
+                <td>{b.keterangan ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
