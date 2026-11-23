@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/master/tpn/template", get(templat_tpn))
         .route("/api/master/tpn/upload", post(unggah_tpn).layer(batas.clone()))
         .route("/api/master/rencana-operasional/template", get(templat_renop))
+        .route("/api/master/rencana-operasional/export", get(ekspor_renop))
         .route("/api/master/rencana-operasional/upload", post(unggah_renop).layer(batas))
 }
 
@@ -463,6 +464,65 @@ async fn templat_renop(_u: AuthUser) -> Hasil {
         tulis(ws2, i as u32, 1, V::T(b), &F::new("DIN Light", 10.0)).map_err(e)?;
     }
     lampiran(simpan(wb).map_err(e)?, "PUHH_Template_Rencana_Operasional.xlsx")
+}
+
+/// Ekspor Rencana Operasional. Susunan kolom = templat unggah, jadi berkasnya bisa diedit lalu
+/// diunggah ulang (baris Total tanpa Tahun dilewati saat unggah).
+async fn ekspor_renop(_u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
+    let tahun: Option<i32> = a.get("tahun").and_then(|t| t.trim().parse().ok());
+    let mut q = sqlx::query(
+        "SELECT tahun, kode_blok, petak, bulan_penebangan, bulan_pengukuran, bulan_lhp,
+                luas_ha::float AS luas_ha, pohon, volume_m3::float AS volume_m3, kode_kontraktor, keterangan
+         FROM m_rencana_operasional WHERE ($1::int IS NULL OR tahun=$1)
+         ORDER BY tahun DESC, kode_blok, petak",
+    );
+    q = q.bind(tahun);
+    let Value::Array(rows) = db::daftar(&s.pool, q).await? else { return Err(galat_500()) };
+    let e = galat_xlsx;
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    ws.set_name("Rencana Operasional").map_err(e)?;
+    margin_bawaan(ws);
+    let hdr = F::lap("DIN Light", 11.0).tebal().latar(0x8FAADC).rata(FormatAlign::Center).bungkus().garis();
+    let sel = F::lap("DIN Light", 10.0).garis();
+    let total = F::lap("DIN Light", 10.0).tebal().latar(0xFFF2CC).garis();
+    for (i, (_, label, _, _)) in RENOP_KOLOM.iter().enumerate() {
+        tulis(ws, 0, i as u16, V::T(label), &hdr).map_err(e)?;
+        ws.set_column_width(i as u16, (label.chars().count() as f64 + 4.0).max(12.0)).map_err(e)?;
+    }
+    ws.set_column_width(1, 24).map_err(e)?;
+    ws.set_row_height(0, 30).map_err(e)?;
+    ws.set_freeze_panes(1, 0).map_err(e)?;
+    let mut jumlah = [0f64; 3];
+    for (r, row) in rows.iter().enumerate() {
+        let r = r as u32 + 1;
+        for (c, (k, _, _, _)) in RENOP_KOLOM.iter().enumerate() {
+            let v = row.get(*k).unwrap_or(&Value::Null);
+            let teks;
+            let isi = match v {
+                Value::Number(n) => V::N(n.as_f64().unwrap_or(0.0)),
+                Value::String(t) => { teks = t.clone(); V::T(&teks) }
+                _ => V::K,
+            };
+            if let (Some(j), Value::Number(n)) = ([6usize, 7, 8].iter().position(|x| *x == c), v) {
+                jumlah[j] += n.as_f64().unwrap_or(0.0);
+            }
+            tulis(ws, r, c as u16, isi, &sel).map_err(e)?;
+        }
+    }
+    let rt = rows.len() as u32 + 1;
+    for c in 0..RENOP_KOLOM.len() as u16 {
+        tulis(ws, rt, c, if c == 1 { V::T("Total") } else { V::K }, &total).map_err(e)?;
+    }
+    for (j, (c, huruf)) in [(6u16, "G"), (7, "H"), (8, "I")].into_iter().enumerate() {
+        let rumus = format!("SUM({huruf}2:{huruf}{rt})");
+        tulis(ws, rt, c, V::RN(&rumus, jumlah[j]), &total).map_err(e)?;
+    }
+    let nama = match tahun {
+        Some(t) => format!("PUHH_Rencana_Operasional_{t}.xlsx"),
+        None => "PUHH_Rencana_Operasional.xlsx".to_string(),
+    };
+    lampiran(simpan(wb).map_err(e)?, &nama)
 }
 
 async fn unggah_renop(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {

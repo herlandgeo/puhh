@@ -580,11 +580,16 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
     u.butuh_edit()?;
     let id = id.to_uppercase();
     let adalah_ukur = |k: &str| UKUR.iter().any(|(f, _)| *f == k);
-    if let Some(k) = d.keys().find(|k| !EDITABLE.contains(&k.as_str()) && !adalah_ukur(k) && *k != "keterangan") {
+    if let Some(k) = d.keys().find(|k| !EDITABLE.contains(&k.as_str()) && !adalah_ukur(k) && !matches!(k.as_str(), "keterangan" | "id_kayu")) {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Kolom {k} tidak bisa diubah di LHP")));
     }
     let ukur: Map<String, Value> = d.iter().filter(|(k, _)| adalah_ukur(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
-    if (!ukur.is_empty() || d.contains_key("keterangan")) && u.role() != "superadmin" {
+    let id_baru = match d.get("id_kayu") {
+        None => None,
+        Some(Value::String(t)) if !t.trim().is_empty() => Some(t.trim().to_uppercase()),
+        Some(_) => return Err(ApiError::new(StatusCode::BAD_REQUEST, "ID Batang tidak boleh kosong")),
+    };
+    if (!ukur.is_empty() || d.contains_key("keterangan") || id_baru.is_some()) && u.role() != "superadmin" {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Data ukur hanya bisa diubah superadmin"));
     }
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
@@ -602,19 +607,21 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Batang sudah terjual, butuh role admin"));
     }
     let mut ikut_pengukuran = false;
-    if !ukur.is_empty() {
+    let mut id_ukur = None;
+    if !ukur.is_empty() || id_baru.is_some() {
         if !matches!(status.as_str(), "AKTIF" | "VOID") {
-            return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang berstatus {status}, data ukur tidak bisa diubah")));
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang berstatus {status}, data ukur/ID tidak bisa diubah")));
         }
-        let pid: Option<(i32,)> = sqlx::query_as(
-            "SELECT id FROM t_lhc_pengukuran WHERE id=$1 OR id_lhp_kayu=$2 ORDER BY (id=$1) DESC LIMIT 1",
+        let pid: Option<(i32, Option<String>)> = sqlx::query_as(
+            "SELECT id, id_kayu FROM t_lhc_pengukuran WHERE id=$1 OR id_lhp_kayu=$2 ORDER BY (id=$1) DESC LIMIT 1",
         )
         .bind(sumber)
         .bind(&id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(galat)?;
-        if let Some((pid,)) = pid {
+        id_ukur = pid.as_ref().and_then(|(_, k)| k.clone());
+        if let Some(pid) = pid.filter(|_| !ukur.is_empty()).map(|(p, _)| p) {
             crate::pengukuran::ubah_ukur(&mut tx, pid, &ukur).await?;
             ikut_pengukuran = true;
         }
@@ -639,7 +646,7 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
             }
         }
     }
-    if sets.is_empty() && !ikut_pengukuran {
+    if sets.is_empty() && !ikut_pengukuran && id_baru.is_none() {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Tidak ada field yang diubah"));
     }
     if !sets.is_empty() {
@@ -672,6 +679,15 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
     .execute(&mut *tx)
     .await
     .map_err(galat)?;
+    // ganti ID paling akhir: semua UPDATE di atas masih memakai ID lama
+    let id = match id_baru {
+        Some(baru) => {
+            let lama: Vec<String> = std::iter::once(id).chain(id_ukur).collect();
+            crate::pengukuran::ganti_id_kayu(&mut tx, &lama, &baru).await?;
+            baru
+        }
+        None => id,
+    };
     tx.commit().await.map_err(galat)?;
     let baru = db::semua(&s.pool, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id)).await?.into_iter().next();
     Ok(Json(json!({ "ok": true, "batang": baru, "ikut_pengukuran": ikut_pengukuran })).into_response())

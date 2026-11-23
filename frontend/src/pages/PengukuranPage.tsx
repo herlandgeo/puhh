@@ -1723,7 +1723,7 @@ const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','6
 // Edit data ukur (superadmin). Volume, vol GR & kelas diameter dihitung ulang server, dan batang
 // LHP hasil pengukuran ini ikut diperbarui.
 const KOLOM_UKUR: [keyof Pengukuran, string, string?][] = [
-  ['id_barcode', 'ID Barcode'], ['tanggal_pengukuran', 'Tanggal pengukuran', 'date'], ['kode_blok', 'Blok'],
+  ['id_kayu', 'ID Batang'], ['id_barcode', 'ID Barcode'], ['tanggal_pengukuran', 'Tanggal pengukuran', 'date'], ['kode_blok', 'Blok'],
   ['petak', 'Petak'], ['no_pohon', 'No. Pohon'], ['jenis', 'Jenis'], ['kelompok_jenis', 'Kelompok jenis'],
   ['panjang_m', 'Panjang (m)', 'number'], ['diameter_pangkal_cm', 'Diameter pangkal (cm)', 'number'],
   ['diameter_ujung_cm', 'Diameter ujung (cm)', 'number'], ['diameter_rata_cm', 'Diameter rata (cm)', 'number'],

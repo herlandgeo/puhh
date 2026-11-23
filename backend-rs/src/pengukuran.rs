@@ -241,7 +241,7 @@ async fn hapus_satu(
     berhasil(StatusCode::OK, json!({ "ok": true }))
 }
 
-/// Kolom pengukuran yang boleh diedit → cast SQL.
+/// Kolom pengukuran yang boleh diedit → cast SQL (`id_kayu` ditangani terpisah: `ganti_id_kayu`).
 const KOLOM_UBAH: [(&str, &str); 14] = [
     ("id_barcode", ""), ("tanggal_pengukuran", "::date"), ("kode_blok", ""), ("petak", ""), ("jenis", ""),
     ("kelompok_jenis", ""), ("no_pohon", ""), ("panjang_m", "::numeric"), ("diameter_pangkal_cm", "::numeric"),
@@ -281,11 +281,16 @@ pub(crate) async fn ubah_ukur(tx: &mut sqlx::PgConnection, id: i32, d: &Map<Stri
         let n = p.ikat(teks);
         sets.push(format!("{k}={n}{cast}"));
     }
-    if sets.is_empty() {
+    let id_baru = match d.get("id_kayu") {
+        None => None,
+        Some(Value::String(t)) if !t.trim().is_empty() => Some(t.trim().to_uppercase()),
+        Some(_) => return Err(ApiError::new(StatusCode::BAD_REQUEST, "ID Batang tidak boleh kosong")),
+    };
+    if sets.is_empty() && id_baru.is_none() {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Tidak ada field yang diubah"));
     }
-    let lhp: Option<(Option<String>,)> = sqlx::query_as(
-        "SELECT l.status_baris::text FROM t_lhc_pengukuran p
+    let lhp: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT l.status_baris::text, p.id_kayu, l.id_kayu FROM t_lhc_pengukuran p
          LEFT JOIN t_lhp_batang l ON l.sumber_pengukuran_id = p.id OR l.id_kayu = p.id_lhp_kayu
          WHERE p.id=$1 ORDER BY (l.status_baris::text = 'VOID') LIMIT 1",
     )
@@ -293,10 +298,59 @@ pub(crate) async fn ubah_ukur(tx: &mut sqlx::PgConnection, id: i32, d: &Map<Stri
     .fetch_optional(&mut *tx)
     .await
     .map_err(db::galat_db)?;
-    let Some((status,)) = lhp else { return Ok(None) };
+    let Some((status, id_ukur, id_lhp)) = lhp else { return Ok(None) };
     if let Some(st) = status.filter(|st| !matches!(st.as_str(), "AKTIF" | "VOID")) {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang LHP-nya berstatus {st}, data ukur tidak bisa diubah")));
     }
+    let lhp_diubah = if sets.is_empty() { 0 } else { tulis_ukur(tx, id, p, sets).await? };
+    if let Some(baru) = id_baru {
+        let lama: Vec<String> = [id_ukur, id_lhp].into_iter().flatten().collect();
+        ganti_id_kayu(tx, &lama, &baru).await?;
+    }
+    Ok(Some(lhp_diubah))
+}
+
+/// Ganti ID batang (salah ketik) di pengukuran, batang LHP-nya, dan tabel yang merujuknya. Satu
+/// pernyataan: FK `t_scan_log` (NO ACTION) baru diperiksa setelah induk & anak sama-sama pindah.
+/// Hanya dipanggil untuk batang AKTIF/VOID, jadi penjualan/bucking/produksi tak perlu diikutkan.
+pub(crate) async fn ganti_id_kayu(tx: &mut sqlx::PgConnection, lama: &[String], baru: &str) -> Result<(), ApiError> {
+    if lama.iter().all(|l| l == baru) {
+        return Ok(());
+    }
+    let bentrok: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM t_lhp_batang WHERE UPPER(id_kayu)=$2 AND NOT id_kayu=ANY($1)
+         UNION ALL SELECT 1 FROM t_lhc_pengukuran WHERE UPPER(id_kayu)=$2 AND NOT id_kayu=ANY($1) LIMIT 1",
+    )
+    .bind(lama)
+    .bind(baru)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db::galat_db)?;
+    if bentrok.is_some() {
+        return Err(ApiError::new(StatusCode::CONFLICT, &format!("ID Batang {baru} sudah dipakai batang lain")));
+    }
+    sqlx::query(
+        "WITH l AS (UPDATE t_lhp_batang SET id_kayu=$2, updated_at=NOW() WHERE id_kayu=ANY($1) RETURNING 1),
+              s AS (UPDATE t_scan_log SET id_kayu=$2 WHERE id_kayu=ANY($1) RETURNING 1),
+              p AS (UPDATE t_lhc_pengukuran SET
+                      id_kayu = CASE WHEN id_kayu=ANY($1) THEN $2 ELSE id_kayu END,
+                      id_lhp_kayu = CASE WHEN id_lhp_kayu=ANY($1) THEN $2 ELSE id_lhp_kayu END
+                    WHERE id_kayu=ANY($1) OR id_lhp_kayu=ANY($1) RETURNING 1),
+              b AS (UPDATE t_buku_ukur SET id_batang=$2 WHERE id_batang=ANY($1) RETURNING 1),
+              k AS (UPDATE t_klaim_penarikan SET id_kayu=$2 WHERE id_kayu=ANY($1) RETURNING 1),
+              sp AS (UPDATE t_lapor_sipashut SET id_kayu=$2 WHERE id_kayu=ANY($1) RETURNING 1)
+         SELECT 1",
+    )
+    .bind(lama)
+    .bind(baru)
+    .execute(&mut *tx)
+    .await
+    .map_err(db::galat_db)?;
+    Ok(())
+}
+
+/// Tulis kolom ukur, hitung ulang volume/vol GR/kelas, salin ke batang LHP. Kembali: jumlah batang LHP.
+async fn tulis_ukur(tx: &mut sqlx::PgConnection, id: i32, mut p: Param, sets: Vec<String>) -> Result<u64, ApiError> {
     let n_id = p.ikat(Some(id.to_string()));
     let sql_upd = format!("UPDATE t_lhc_pengukuran SET {} WHERE id={n_id}::int", sets.join(","));
     let galat = |e: sqlx::Error| db::galat_db(e);
@@ -332,7 +386,7 @@ pub(crate) async fn ubah_ukur(tx: &mut sqlx::PgConnection, id: i32, d: &Map<Stri
     .await
     .map_err(galat)?
     .rows_affected();
-    Ok(Some(lhp_diubah))
+    Ok(lhp_diubah)
 }
 
 async fn set_tpn(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {

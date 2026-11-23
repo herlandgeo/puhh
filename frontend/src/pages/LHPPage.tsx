@@ -930,11 +930,14 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 }
 
 // ══════════════════════════════════════════════════════
-// EDIT SATU BATANG (superadmin). Data ukur batang yang berasal dari Pengukuran ditulis ke
-// pengukurannya lalu disalin ke LHP, jadi keduanya selalu sama.
+// EDIT SATU BATANG (superadmin). LHP hanya mengisi ID Batang, No. LHP & tanggal; data ukur batang
+// yang berasal dari Pengukuran diedit di Pengukuran lalu disalin ke LHP, jadi keduanya selalu sama.
 // ══════════════════════════════════════════════════════
-const KOLOM_EDIT: [keyof LhpBatang, string, string?][] = [
-  ['no_lhp', 'No. LHP'], ['tanggal_lhp', 'Tanggal LHP', 'date'],
+const KOLOM_LHP: [keyof LhpBatang, string, string?][] = [
+  ['id_kayu', 'ID Batang'], ['no_lhp', 'No. LHP'], ['tanggal_lhp', 'Tanggal LHP', 'date'],
+]
+// Hanya untuk batang tanpa pengukuran asal (tidak ada tempat lain untuk mengeditnya).
+const KOLOM_UKUR_LHP: [keyof LhpBatang, string, string?][] = [
   ['id_barcode', 'ID Barcode'], ['kode_blok', 'Blok'], ['petak', 'Petak'], ['no_pohon', 'No. Pohon'],
   ['jenis', 'Jenis'], ['kelompok_jenis', 'Kelompok jenis'], ['panjang_m', 'Panjang (m)', 'number'],
   ['diameter_pangkal_cm', 'Diameter pangkal (cm)', 'number'], ['diameter_ujung_cm', 'Diameter ujung (cm)', 'number'],
@@ -943,6 +946,7 @@ const KOLOM_EDIT: [keyof LhpBatang, string, string?][] = [
 ]
 
 function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClose: () => void; onSuccess: () => void }) {
+  const KOLOM_EDIT = batang.sumber_pengukuran_id ? KOLOM_LHP : [...KOLOM_LHP, ...KOLOM_UKUR_LHP]
   const awal = Object.fromEntries(KOLOM_EDIT.map(([k]) => [k, batang[k] == null ? '' : String(batang[k]).slice(0, k === 'tanggal_lhp' ? 10 : undefined)]))
   const [form, setForm] = useState<Record<string, string>>(awal)
   const [simpan, setSimpan] = useState(false)
@@ -954,8 +958,9 @@ function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClo
     setSimpan(true)
     try {
       const { data } = await api.put(`/lhp/${batang.id_kayu}`, ubah)
+      const idBaru = data?.batang?.id_kayu || batang.id_kayu
       toast.success(data?.ikut_pengukuran
-        ? `Batang ${batang.id_kayu} & data pengukurannya diperbarui` : `Batang ${batang.id_kayu} diperbarui`)
+        ? `Batang ${idBaru} & data pengukurannya diperbarui` : `Batang ${idBaru} diperbarui`)
       onSuccess(); onClose()
     } catch { /* toast galat dari api.ts */ } finally { setSimpan(false) }
   }
@@ -970,7 +975,9 @@ function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClo
           <div>
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Edit Batang {batang.id_kayu}</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-              Volume dihitung ulang otomatis{batang.sumber_pengukuran_id ? ' · data pengukuran asalnya ikut diperbarui' : ''}
+              {batang.sumber_pengukuran_id
+                ? 'Data ukur diedit di menu Pengukuran · ID Batang ikut diganti di pengukurannya'
+                : 'Volume dihitung ulang otomatis'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>

@@ -47,6 +47,16 @@ export function TabRencanaOp() {
     } catch { toast.error('Gagal mengunduh template') }
   }
 
+  const ekspor = async () => {
+    try {
+      const res = await api.get('/master/rencana-operasional/export', { params: { tahun }, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = `PUHH_Rencana_Operasional_${tahun}.xlsx`; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengekspor') }
+  }
+
   const pilihBerkas = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''            // supaya berkas sama bisa dipilih lagi
@@ -128,6 +138,10 @@ export function TabRencanaOp() {
         <button className="btn btn-secondary btn-sm" onClick={unduhTemplate}
           title="Unduh template Excel untuk diisi lalu diunggah">
           <Download size={13} /> Template
+        </button>
+        <button className="btn btn-secondary btn-sm" onClick={ekspor}
+          title="Ekspor rencana tahun ini ke Excel (bisa diedit lalu diunggah lagi)">
+          <Download size={13} /> Ekspor
         </button>
         {canEdit && (
           <label className="btn btn-secondary btn-sm" style={{ cursor: unggah ? 'wait' : 'pointer' }}
