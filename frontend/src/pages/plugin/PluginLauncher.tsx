@@ -210,7 +210,12 @@ function StatusPohon({ c }: { c?: Rec }) {
     : c.status === 'lhp' ? ['badge-amber', `Pohon sudah di LHP (${c.lhp.length})`]
     : c.status === 'pengukuran' ? ['badge-amber', `Pohon sudah diukur (${c.pengukuran.length})`]
     : ['badge-green', 'Belum digunakan']
-  return <span className={`badge ${kls} whitespace-nowrap`} title={rinci || 'Belum ada di Pengukuran maupun LHP'}>{teks}</span>
+  return <span className="inline-flex gap-1">
+    <span className={`badge ${kls} whitespace-nowrap`} title={rinci || 'Belum ada di Pengukuran maupun LHP'}>{teks}</span>
+    {c.jenis_salah && <span className="badge badge-red whitespace-nowrap"
+      title="Jenis harus persis sama dengan Master > Jenis Kayu (huruf besar/kecil)">
+      {c.jenis_saran ? `Jenis → ${c.jenis_saran}` : 'Jenis tak ada di master'}</span>}
+  </span>
 }
 
 const JUDUL_KOLOM: Record<string, string> = {
@@ -281,6 +286,8 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
                 {n('pengukuran') > 0 && <span className="badge badge-amber">{n('pengukuran')} pohon sudah diukur (potongan lain?)</span>}
                 {n('lhp') > 0 && <span className="badge badge-amber">{n('lhp')} pohon sudah di LHP</span>}
                 {n('bentrok') > 0 && <span className="badge badge-red">{n('bentrok')} bentrok — tidak bisa masuk</span>}
+                {cek.some(c => c.jenis_salah) && <span className="badge badge-red">
+                  {cek.filter(c => c.jenis_salah).length} jenis tidak sesuai master — tidak bisa masuk</span>}
               </div>
             )
           })()}

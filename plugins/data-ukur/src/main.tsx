@@ -106,11 +106,22 @@ function periksaUkur(u: Ukur, semua: Baris[], idSendiri?: string): string {
 }
 
 /** Lengkapi data pohon dari salinan LHC (barcode wajib terdaftar bila diisi). */
-async function lengkapiLhc(u: Ukur): Promise<Ukur | string> {
+/** Jenis harus PERSIS sama dengan Master > Jenis Kayu (huruf besar/kecil), sama dengan pemeriksaan server. */
+function cekJenis(jenis: string | null | undefined, master: [string, string][]): string {
+  const j = (jenis || '').trim()
+  if (!j || !master.length || master.some(([n]) => n.trim() === j)) return ''
+  const saran = master.find(([n]) => n.trim().toLowerCase() === j.toLowerCase())
+  return saran ? `Jenis "${j}" tidak sama dengan master (huruf besar/kecil) — seharusnya "${saran[0].trim()}"`
+    : `Jenis "${j}" tidak ada di Master > Jenis Kayu`
+}
+
+async function lengkapiLhc(u: Ukur, masterJenis: [string, string][] = []): Promise<Ukur | string> {
   if (!u.id_barcode?.trim()) return { ...u, ...TANPA_POHON }
   const p = await puhh.lhc.ambil(u.id_barcode.trim()).catch(() => null)
   if (!p) return `Barcode ${u.id_barcode} tidak ada di LHC tersimpan (sinkronkan bloknya dulu)`
   const hasil = { ...u, ...dariPohon(p) }
+  const gJenis = cekJenis(hasil.jenis, masterJenis)
+  if (gJenis) return gJenis
   const { bentrok } = cekPakai(hasil)
   return bentrok || hasil
 }
@@ -524,7 +535,7 @@ function FormUkur({ awal, semua, master, isian, tutup, tersimpan }: {
     setGalat('')
     const g = periksaUkur({ ...f, id_batang: f.id_batang.trim() }, semua, awal.id)
     if (g) return setGalat(g)
-    const lengkap = await lengkapiLhc({ ...f, id_batang: f.id_batang.trim(), status: 'draf' })
+    const lengkap = await lengkapiLhc({ ...f, id_batang: f.id_batang.trim(), status: 'draf' }, master.jenis)
     if (typeof lengkap === 'string') return setGalat(lengkap)
     const info = cekPakai(lengkap).info
     if (info && !confirm(`${info}.\n\nTetap simpan?`)) return
@@ -757,7 +768,7 @@ function UnggahExcel({ semua, master, tutup, tersimpan }: { semua: Baris[]; mast
         let g = periksaUkur(u, sudah)
         let data = u
         if (!g) {
-          const l = await lengkapiLhc(u)
+          const l = await lengkapiLhc(u, master.jenis)
           if (typeof l === 'string') g = l
           else data = l
         }

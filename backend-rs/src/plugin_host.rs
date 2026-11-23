@@ -895,8 +895,17 @@ async fn cek_pemakaian(s: &AppState, baris: &[Value]) -> Result<Vec<Value>, ApiE
     .fetch_all(&s.pool)
     .await
     .map_err(db::galat_db)?;
+    // jenis harus PERSIS sama dengan Master > Jenis Kayu (huruf besar/kecil ikut dicek)
+    let master_jenis: Vec<String> = sqlx::query_scalar("SELECT nama_jenis FROM m_jenis_kayu WHERE status='Aktif'")
+        .persistent(false)
+        .fetch_all(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
     Ok((0..baris.len())
         .map(|i| {
+            let jenis = t(&baris[i], "jenis");
+            let jenis_salah = !master_jenis.iter().any(|m| m.trim() == jenis);
+            let jenis_saran = master_jenis.iter().find(|m| m.trim().eq_ignore_ascii_case(&jenis)).map(|m| m.trim().to_string());
             let dasar = &pohon[i];
             let pada = |asal: &str| -> Vec<String> {
                 rows.iter()
@@ -911,7 +920,8 @@ async fn cek_pemakaian(s: &AppState, baris: &[Value]) -> Result<Vec<Value>, ApiE
             // lokasi data yang sudah ada, untuk pesan bentrok (barcode dulu, lalu No. Batang)
             let lokasi = baris_sama.or(baris_id).map(|r| if r.0 == "ukur" { format!("Pengukuran blok {} petak {}", r.3, r.4) } else { "LHP".to_string() });
             let status = if sama || id_dipakai { "bentrok" } else if !lhp.is_empty() { "lhp" } else if !ukur.is_empty() { "pengukuran" } else { "belum" };
-            json!({ "status": status, "barcode_sama": sama, "id_batang_dipakai": id_dipakai, "lokasi": lokasi, "pengukuran": ukur, "lhp": lhp })
+            json!({ "status": status, "barcode_sama": sama, "id_batang_dipakai": id_dipakai, "lokasi": lokasi, "pengukuran": ukur, "lhp": lhp,
+                    "jenis_salah": jenis_salah, "jenis_saran": jenis_saran })
         })
         .collect())
 }
@@ -925,17 +935,28 @@ async fn periksa_lengkap(s: &AppState, u: &AuthUser, baris: &[Value]) -> Result<
     let bentrok: Vec<Value> = baris
         .iter()
         .zip(&cek)
-        .filter(|(_, c)| c["status"] == "bentrok")
+        .filter(|(_, c)| c["status"] == "bentrok" || c["jenis_salah"] == true)
         .map(|(b, c)| {
-            let lok = c["lokasi"].as_str().unwrap_or("Pengukuran/LHP");
-            let alasan = if c["barcode_sama"] == true { format!("barcode batang sudah ada di {lok}") } else { format!("No. Batang sudah ada di {lok}") };
-            json!({ "id_batang": b.get("id_batang"), "error": [format!("{} ({})", alasan, b.get("id_barcode").and_then(Value::as_str).unwrap_or(""))] })
+            let mut err = Vec::new();
+            if c["status"] == "bentrok" {
+                let lok = c["lokasi"].as_str().unwrap_or("Pengukuran/LHP");
+                let alasan = if c["barcode_sama"] == true { format!("barcode batang sudah ada di {lok}") } else { format!("No. Batang sudah ada di {lok}") };
+                err.push(format!("{} ({})", alasan, b.get("id_barcode").and_then(Value::as_str).unwrap_or("")));
+            }
+            if c["jenis_salah"] == true {
+                let jenis = b.get("jenis").and_then(Value::as_str).unwrap_or("").trim();
+                err.push(match c["jenis_saran"].as_str() {
+                    Some(m) => format!("Jenis \"{jenis}\" tidak sama dengan master (huruf besar/kecil) — seharusnya \"{m}\""),
+                    None => format!("Jenis \"{jenis}\" tidak ada di Master > Jenis Kayu"),
+                });
+            }
+            json!({ "id_batang": b.get("id_batang"), "error": err })
         })
         .collect();
     if !bentrok.is_empty() {
         if let Some(m) = hasil.as_object_mut() {
             m.insert("ok".into(), json!(false));
-            m.insert("error".into(), json!(format!("{} baris bentrok dengan data yang sudah ada", bentrok.len())));
+            m.insert("error".into(), json!(format!("{} baris bentrok dengan data yang sudah ada / jenis tidak sesuai master", bentrok.len())));
             let mut d = m.get("detail_error").and_then(Value::as_array).cloned().unwrap_or_default();
             d.extend(bentrok);
             m.insert("detail_error".into(), json!(d));
