@@ -77,14 +77,15 @@ async fn main() {
         })
         .statement_cache_capacity(0);
 
-    // Pool koneksi dijaga ramping agar tidak melebihi batas 15 client Supabase session pooler
-    // (dipakai bersama semua instance). Default 5; naikkan lewat DB_MAX_KONEKSI bila batas
-    // proyek Supabase mengizinkan (lihat .env.example).
+    // Jatah session pooler Supabase (Pool Size, bawaan 15) dibagi SEMUA instance (tiap desktop +
+    // HF Space). Transaction pooler (6543) tidak bisa: sqlx gagal acak "prepared statement does not
+    // exist" (diuji 2026-11-23). Jadi tiap instance memegang sedikit koneksi dan melepas semuanya
+    // setelah 15 dtk menganggur. DB_MAX_KONEKSI menimpa bawaan 3.
     let maks_koneksi: u32 = std::env::var("DB_MAX_KONEKSI")
         .ok()
         .and_then(|v| v.trim().parse().ok())
         .filter(|n| (1..=50).contains(n))
-        .unwrap_or(5);
+        .unwrap_or(3);
     let pool = PgPoolOptions::new()
         // batas waktu query umum: satu laporan yang macet tidak menahan koneksi selamanya.
         // Query Editor & Asisten AI memasang batas sendiri yang lebih rapat (transaksi READ ONLY).
@@ -95,8 +96,8 @@ async fn main() {
             })
         })
         .max_connections(maks_koneksi)
-        .min_connections(1)
-        .idle_timeout(Duration::from_secs(60))
+        .min_connections(0)
+        .idle_timeout(Duration::from_secs(15))
         // koneksi lama (mis. sebelum laptop tidur / Wi-Fi berganti) dibuang lebih cepat dan diuji
         // dulu sebelum dipakai; sisanya ditangani `db::ulang_bila_putus`
         .max_lifetime(Duration::from_secs(600))
