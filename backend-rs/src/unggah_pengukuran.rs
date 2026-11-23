@@ -10,7 +10,7 @@ use crate::guard::{ApiError, AuthUser};
 use crate::py::{bulat2, float_py, galat_500, repr_float};
 use crate::unggah::{buka_aktif, Sel};
 use axum::{
-    extract::{DefaultBodyLimit, Multipart, State},
+    extract::{DefaultBodyLimit, Multipart, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::post,
@@ -394,8 +394,10 @@ fn teks_galat_psycopg(e: &sqlx::Error) -> String {
 
 // ── endpoint ───────────────────────────────────────────────
 
-async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
+async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>, mut mp: Multipart) -> Hasil {
     u.butuh_role("operator")?;
+    // `?uji=1` dilepas alur persetujuan (persetujuan::hanya_uji), jadi WAJIB benar-benar tanpa tulis
+    let uji = crate::persetujuan::nilai_uji(a.get("uji").map(String::as_str).unwrap_or(""));
 
     // field `file` (nama berkas boleh kosong: itu "Format file tidak didukung", bukan "tidak ditemukan")
     let mut berkas: Option<(String, Vec<u8>)> = None;
@@ -425,7 +427,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         Baca::Galat(v, st) => return jawab(st, v),
         Baca::Ok { judul, baris } => (judul, baris),
     };
-    proses(&s, &u, judul, mentah, false).await
+    proses(&s, &u, judul, mentah, uji).await
 }
 
 /// Satu baris teks berjudul (dipakai plugin Data Ukur saat pengajuan disetujui).

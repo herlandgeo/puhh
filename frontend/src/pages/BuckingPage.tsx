@@ -738,7 +738,8 @@ export default function BuckingPage({ embedded = false }) {
       render: <TombolPratinjau target={() => `/api/bucking/export?${qsFilter(filter)}`}/> },
   ], [embedded, tab, filter])
 
-  usePanelSamping(embedded ? false : (
+  // tertanam = panel milik induk; tab Rekap punya isinya sendiri → panel disembunyikan
+  usePanelSamping(embedded ? false : tab !== 'data' ? null : (
     <>
       <GrupPanel label="Pencarian">
         <input className="input" placeholder="ID potongan, batang induk…"
@@ -772,7 +773,7 @@ export default function BuckingPage({ embedded = false }) {
         </GrupPanel>
       )}
     </>
-  ), [embedded, inputQ, filter, stats])
+  ), [embedded, tab, inputQ, filter, stats])
 
   useStatusHalaman(embedded ? false : `${fmt(pagination.total)} potongan · halaman ${page} dari ${pagination.total_pages}`,
     [embedded, pagination, page])

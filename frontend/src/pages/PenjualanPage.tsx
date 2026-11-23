@@ -2,7 +2,7 @@
  * PenjualanPage.jsx - Transaksi Penjualan Kayu Bulat
  * Terintegrasi dengan m_customer (no kontrak, PO)
  */
-import React, { useEffect, useState, useCallback, type FormEvent, type ReactNode, type CSSProperties } from 'react'
+import React, { useEffect, useState, useCallback, useRef, type FormEvent, type ReactNode, type CSSProperties } from 'react'
 import { useTabUrl } from '../hooks/useTabUrl'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
@@ -1819,12 +1819,16 @@ export default function PenjualanPage() {
   }
 
 
+  const urutMuat = useRef(0)
   const load = useCallback(async (page=1) => {
+    // isian Tujuan memuat ulang tiap ketikan → abaikan jawaban lama yang datang belakangan
+    const ke = ++urutMuat.current
     setLoading(true)
     try {
       const {data} = await api.get<DaftarHalaman<PenjualanRow>>('/penjualan', {params:{page,per_page:perPage,...filter}})
+      if (ke !== urutMuat.current) return
       setRows(data.data); setPg(data.pagination)
-    } catch {} finally { setLoading(false) }
+    } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
   useEffect(() => {
@@ -1842,7 +1846,8 @@ export default function PenjualanPage() {
   useEffect(() => { load(1) }, [load])
 
   // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
-  usePanelSamping(
+  // panel hanya untuk tab Data: tab rekap & stapel punya penyaringnya sendiri
+  usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
         <input className="input" placeholder="ID batang, SKSHHK, pembeli…"
@@ -1884,14 +1889,17 @@ export default function PenjualanPage() {
         </button>
       </GrupPanel>
 
-      <GrupPanel label="Ringkasan">
-        <RingkasPanel label="Baris tampil" nilai={fmtN(pg.total)} />
-        <RingkasPanel label="Volume" nilai={`${fmtV(stats?.summary?.total_volume)} m³`} tebal />
+      <GrupPanel label="Hasil penyaring">
+        <RingkasPanel label="Baris tampil" nilai={fmtN(pg.total)} tebal />
+      </GrupPanel>
+      <GrupPanel label="Keseluruhan (tanpa penyaring)">
+        <RingkasPanel label="Volume" nilai={`${fmtV(stats?.summary?.total_volume)} m³`} />
         <RingkasPanel label="SKSHHK" nilai={fmtN(stats?.summary?.total_skshhk)} />
         <RingkasPanel label="Pembeli" nilai={fmtN(stats?.summary?.total_pembeli)} />
       </GrupPanel>
-    </>,
-    [inputQ, filter, stats, pg.total])
+    </>
+  ) : null,
+    [tab, inputQ, filter, stats, pg.total])
 
   // Perintah halaman dikirim ke pita di kepala layar, bukan digambar sendiri
   // di badan halaman.

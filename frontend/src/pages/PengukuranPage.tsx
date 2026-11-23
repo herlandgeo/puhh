@@ -417,7 +417,9 @@ function rekapBulanOptions() {
 }
 const REKAP_BULAN_OPTS = rekapBulanOptions()
 
-function RekapPanel({ blokFilter }: { blokFilter: string }) {
+function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: string[] }) {
+  // blok dipilih di sini (panel kiri hanya untuk tab Data); awalnya ikut pilihan tab Data
+  const [blok,       setBlok]      = useState(blokFilter)
   const [rekap,      setRekap]     = useState<Rec | null>(null)
   const [loading,    setLoading]   = useState(true)
   const [mode,       setMode]      = useState('bulan')   // 'bulan' | 'rentang'
@@ -427,7 +429,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
   const [kelompok,   setKelompok]  = useState('')
 
   const buildParams = useCallback(() => {
-    const params: Rec = { blok: blokFilter }
+    const params: Rec = { blok }
     if (kelompok) params.kelompok = kelompok
     if (mode === 'bulan' && bulan) {
       const [y, m] = bulan.split('-')
@@ -439,7 +441,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
       if (tglSampai) params.tgl_sampai = tglSampai
     }
     return params
-  }, [blokFilter, mode, bulan, tglDari, tglSampai, kelompok])
+  }, [blok, mode, bulan, tglDari, tglSampai, kelompok])
 
   const load = useCallback(() => {
     setLoading(true)
@@ -452,10 +454,10 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
   useEffect(() => { load() }, [load])
 
   const handleReset = () => {
-    setBulan(''); setTglDari(''); setTglSampai(''); setKelompok('')
+    setBulan(''); setTglDari(''); setTglSampai(''); setKelompok(''); setBlok('')
   }
 
-  const hasFilter = bulan || tglDari || tglSampai || kelompok
+  const hasFilter = bulan || tglDari || tglSampai || kelompok || blok
   const s = rekap?.summary
 
   return (
@@ -464,6 +466,10 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
       <div className="card p-4 space-y-3">
         {/* Mode toggle */}
         <div className="flex items-center gap-3 flex-wrap">
+          <select className="input w-auto text-sm" value={blok} onChange={e => setBlok(e.target.value)}>
+            <option value="">Semua blok RKT</option>
+            {blokOpts.map(b => <option key={b} value={b}>{b}</option>)}
+          </select>
           <div className="flex gap-1 rounded-lg overflow-hidden text-xs" style={{ border: '1px solid var(--c-border)' }}>
             {[['bulan','Per Bulan'],['rentang','Rentang Tanggal']].map(([val, lbl]) => (
               <button key={val} onClick={() => setMode(val)}
@@ -1862,7 +1868,8 @@ export default function PengukuranPage() {
       render: <TombolPratinjau target={() => `/api/pengukuran/export?${qsFilter(filters)}`}/> },
   ], [tab, page, hasRole, showHapusPanel, filters])
 
-  usePanelSamping(
+  // panel hanya untuk tab Data: Rekap, Buku Ukur & Stapel punya penyaringnya sendiri
+  usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
         <input className="input" placeholder="ID, jenis, petak, blok…"
@@ -1939,8 +1946,9 @@ export default function PengukuranPage() {
         <RingkasPanel label="Baris" nilai={fmt(total)} tebal />
         <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
       </GrupPanel>
-    </>,
-    [inputQ, filters, opts, total, page, pages, quickTahun, quickBulan])
+    </>
+  ) : null,
+    [tab, inputQ, filters, opts, total, page, pages, quickTahun, quickBulan])
 
   useStatusHalaman(`${fmt(total)} baris · halaman ${page} dari ${pages}`, [total, page, pages])
 
@@ -2013,7 +2021,7 @@ export default function PengukuranPage() {
       )}
 
       {/* ── TAB REKAP ── */}
-      {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} />}
+      {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} blokOpts={opts.blok || []} />}
 
       {/* ── TAB BUKU UKUR ── */}
       {tab === 'buku_ukur' && <BukuUkurPanel canEdit={hasRole('operator')} />}

@@ -98,7 +98,8 @@ fn saring_dasar(a: &HashMap<String, String>, p: &mut Param, w: &mut Vec<String>)
         w.push(format!("kelompok_jenis={}", p.ikat_str(kelompok)));
     }
     if !kel_d.is_empty() {
-        w.push(format!("kelompok_diameter={}", p.ikat_str(kel_d)));
+        // kelas diderive dari diameter asli (kolom tersimpan bisa basi), sama dengan daftar LHP
+        w.push(format!("({})={}", crate::diameter::sql_kelas_expr("diameter_rata_cm"), p.ikat_str(kel_d)));
     }
     if !kontraktor.is_empty() {
         w.push(format!("COALESCE(TRIM(kontraktor),'')={}", p.ikat_str(kontraktor)));

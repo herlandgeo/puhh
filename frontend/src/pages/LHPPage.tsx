@@ -2388,6 +2388,9 @@ export default function LHPPage() {
   const [perPage, setPerPage] = useState(50)
   const [loading, setLoading] = useState(true)
   const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
+  // teks cari baru dipakai saat Enter/Cari (sama dengan layar lain), bukan tiap ketikan
+  const [inputQ, setInputQ] = useState('')
+  const urutMuat = useRef(0)
   const [showGenerate, setShowGenerate] = useState(false)
   const [showUpload,   setShowUpload]   = useState(false)
   const [panelId,      setPanelId]      = useState<'input' | 'hapus' | null>(null)
@@ -2417,12 +2420,15 @@ export default function LHPPage() {
   }, [])
 
   const load = useCallback(async (page = 1) => {
+    // penyaring berganti cepat → jawaban lama yang datang belakangan tak boleh menimpa yang baru
+    const ke = ++urutMuat.current
     setLoading(true)
     try {
       const { data } = await api.get<DaftarHalaman<LhpBatang>>('/lhp', { params: { page, per_page:perPage, ...filter } })
+      if (ke !== urutMuat.current) return
       setRows(data.data)
       setPg(data.pagination)
-    } catch {} finally { setLoading(false) }
+    } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
   useEffect(() => { load(1) }, [load])
@@ -2456,12 +2462,16 @@ export default function LHPPage() {
   ], [tab, pg.page, hasRole, lhcCount, filter])
 
   // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
-  usePanelSamping(
+  // panel hanya untuk tab Data: tab lain punya penyaringnya sendiri di isi halaman
+  usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
         <input className="input" placeholder="ID batang, barcode, no. LHP…"
-          value={filter.q} onChange={e => setFilter(f => ({ ...f, q: e.target.value }))}
-          onKeyDown={e => e.key === 'Enter' && load(1)} />
+          value={inputQ} onChange={e => setInputQ(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') setFilter(f => ({ ...f, q: inputQ.trim() })) }} />
+        <button className="btn btn-primary btn-sm" onClick={() => setFilter(f => ({ ...f, q: inputQ.trim() }))}>
+          <Search size={13} /> Cari
+        </button>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filter.blok, filter.kelompok, filter.status !== 'AKTIF' ? 1 : 0].filter(Boolean).length}>
         <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Blok</label>
@@ -2496,12 +2506,14 @@ export default function LHPPage() {
         <input className="input" type="date" value={filter.tgl_sampai}
           onChange={e => setFilter(f=>({...f,tgl_sampai:e.target.value}))}/>
         <button className="btn btn-secondary btn-sm"
-          onClick={() => setFilter({q:'',blok:'',kelompok:'',status:'AKTIF',sort:'id_kayu',dir:'asc',tgl_dari:'',tgl_sampai:''})}>
+          onClick={() => { setInputQ(''); setFilter({q:'',blok:'',kelompok:'',status:'AKTIF',sort:'id_kayu',dir:'asc',tgl_dari:'',tgl_sampai:''}) }}>
           Bersihkan penyaring
         </button>
       </GrupPanel>
-      <GrupPanel label="Ringkasan">
-        <RingkasPanel label="Baris tampil" nilai={fmt(pg.total)} />
+      <GrupPanel label="Hasil penyaring">
+        <RingkasPanel label="Baris tampil" nilai={fmt(pg.total)} tebal />
+      </GrupPanel>
+      <GrupPanel label="Keseluruhan (tanpa penyaring)">
         <RingkasPanel label="Batang LHP" nilai={fmt(stats?.total_batang)} />
         <RingkasPanel label="Jumlah LHP" nilai={fmt(stats?.jumlah_lhp)} />
         <RingkasPanel label="Vol. Meranti" nilai={`${fmtV(stats?.meranti_volume)} m³`} />
@@ -2509,8 +2521,9 @@ export default function LHPPage() {
         <RingkasPanel label="Volume" nilai={`${fmtV(stats?.total_volume)} m³`} tebal />
         <RingkasPanel label="Belum LHP" nilai={fmt(lhcCount)} />
       </GrupPanel>
-    </>,
-    [filter, blokOpts, pg.total, stats, lhcCount, load])
+    </>
+  ) : null,
+    [tab, inputQ, filter, blokOpts, pg.total, stats, lhcCount, load])
 
   useStatusHalaman(
     `${fmt(pg.total)} baris · ${fmtV(stats?.total_volume)} m³` +
@@ -2631,13 +2644,13 @@ export default function LHPPage() {
 
       <TabelAtribut
         chip={[
-          { label: 'Cari', nilai: filter.q, hapus: () => setFilter(f => ({ ...f, q: '' })) },
+          { label: 'Cari', nilai: filter.q, hapus: () => { setInputQ(''); setFilter(f => ({ ...f, q: '' })) } },
           { label: 'Blok', nilai: filter.blok, hapus: () => setFilter(f => ({ ...f, blok: '' })) },
           { label: 'Kelompok', nilai: filter.kelompok, hapus: () => setFilter(f => ({ ...f, kelompok: '' })) },
           { label: 'Status', nilai: filter.status !== 'AKTIF' && (filter.status || 'semua'), hapus: () => setFilter(f => ({ ...f, status: 'AKTIF' })) },
           { label: 'Tanggal LHP', nilai: (filter.tgl_dari || filter.tgl_sampai) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_sampai || '…'}`,
             hapus: () => setFilter(f => ({ ...f, tgl_dari: '', tgl_sampai: '' })) },
-        ]} bersihkan={() => setFilter({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })}
+        ]} bersihkan={() => { setInputQ(''); setFilter({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' }) }}
        
         judul={`Data LHP — ${filter.status && filter.status !== 'semua' ? filter.status.toLowerCase() : 'semua status'}`}
         kolom={kolom} baris={rows} kunciBaris="id_kayu"

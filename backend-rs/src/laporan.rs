@@ -697,7 +697,7 @@ pub(crate) async fn tulis_tarif(
 /// MENGHAPUS tarif kombinasi tersebut. Semua dalam satu transaksi (gagal satu = batal semua).
 async fn tarif_lhp_simpan(u: AuthUser, State(s): State<AppState>, Query(a): Q, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
-    let uji = matches!(arg(&a, "uji"), "1" | "true");
+    let uji = crate::persetujuan::nilai_uji(arg(&a, "uji"));
     let no_lhp = crate::py::strip_atau_kosong(d.get("no_lhp"))?;
     if no_lhp.is_empty() {
         return galat(StatusCode::BAD_REQUEST, "no_lhp wajib");

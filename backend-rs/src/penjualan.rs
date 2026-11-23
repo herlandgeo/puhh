@@ -729,6 +729,133 @@ async fn sisip_penjualan(
     Ok(hasil)
 }
 
+/// `resolve_stok` untuk banyak ID dengan DUA kueri (bukan 2–4 per ID): basis data jauh, satu
+/// perjalanan 0,5–2,5 dtk. Pesan & urutan pencarian (LHP dulu, lalu potongan) sama dengan `resolve_stok`.
+async fn resolve_stok_banyak(s: &AppState, ids: &[String]) -> Result<Vec<Result<(Baris, bool), String>>, ApiError> {
+    let daftar = serde_json::to_string(ids).map_err(|_| galat_500())?;
+    let mut p = Param::default();
+    let a = p.ikat_str(&daftar);
+    let lhp = baris(
+        s,
+        &p,
+        &format!(
+            "SELECT l.id_kayu, l.id_barcode, l.volume_m3, l.status_baris::text AS status_baris,
+                    EXISTS(SELECT 1 FROM t_penjualan j WHERE j.id_kayu=l.id_kayu AND j.is_bucking=FALSE) AS terjual
+             FROM t_lhp_batang l
+             WHERE l.id_kayu IN (SELECT jsonb_array_elements_text({a}::jsonb))
+                OR l.id_barcode IN (SELECT jsonb_array_elements_text({a}::jsonb))"
+        ),
+    )
+    .await?;
+    let mut p = Param::default();
+    let a = p.ikat_str(&daftar);
+    let pot = baris(
+        s,
+        &p,
+        &format!(
+            "SELECT bk.id_potongan AS id_kayu, bk.id_barcode_potongan AS id_barcode, bk.volume_m3, bk.status::text AS status_baris,
+                    EXISTS(SELECT 1 FROM t_penjualan j WHERE j.id_kayu=bk.id_potongan AND j.is_bucking=TRUE) AS terjual
+             FROM t_bucking bk
+             WHERE bk.id_potongan IN (SELECT jsonb_array_elements_text({a}::jsonb))
+                OR bk.id_barcode_potongan IN (SELECT jsonb_array_elements_text({a}::jsonb))"
+        ),
+    )
+    .await?;
+    let teks = |r: &Baris, k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    // ID persis lebih dulu, baru barcode
+    let cari = |rows: &[Baris], id: &str| {
+        rows.iter().find(|r| teks(r, "id_kayu") == id).or_else(|| rows.iter().find(|r| teks(r, "id_barcode") == id)).cloned()
+    };
+    let bersih = |mut r: Baris| {
+        r.remove("id_barcode");
+        r.remove("terjual");
+        r
+    };
+    Ok(ids
+        .iter()
+        .map(|id| {
+            if let Some(r) = cari(&lhp, id) {
+                let status = teks(&r, "status_baris");
+                if status != "AKTIF" {
+                    return Err(format!("Status batang '{status}'"));
+                }
+                if r.get("terjual").and_then(Value::as_bool).unwrap_or(false) {
+                    return Err("Sudah terjual".into());
+                }
+                return Ok((bersih(r), false));
+            }
+            if let Some(r) = cari(&pot, id) {
+                let status = teks(&r, "status_baris");
+                if status != "AKTIF" {
+                    return Err(format!("Potongan status '{status}'"));
+                }
+                if r.get("terjual").and_then(Value::as_bool).unwrap_or(false) {
+                    return Err("Potongan sudah terjual".into());
+                }
+                return Ok((bersih(r), true));
+            }
+            Err("ID tidak ditemukan di LHP maupun Bucking".into())
+        })
+        .collect())
+}
+
+/// Satu baris siap jual: (indeks, id masukan, id_db, volume, keterangan, is_bucking).
+type Siap = (usize, String, String, f64, Option<String>, bool);
+
+/// Semua baris siap jual dalam SATU pernyataan (INSERT + tandai TERJUAL) di satu transaksi.
+/// Galat (mis. indeks unik karena batang dijual orang lain bersamaan) = tidak ada yang tersimpan;
+/// pemanggil lalu mengulang per batang supaya hasilnya sama dengan jalur lama.
+async fn sisip_banyak(
+    s: &AppState,
+    u: &AuthUser,
+    d: &Map<String, Value>,
+    siap: &[Siap],
+    uid: i32,
+    cust: &(Option<String>, Option<String>),
+) -> Result<(), ApiError> {
+    let isi: Vec<Value> = siap
+        .iter()
+        .map(|(_, _, id, vol, ket, bck)| json!({ "id_kayu": id, "vol": repr_float(*vol), "ket": ket, "bck": bck }))
+        .collect();
+    let mut p = Param::default();
+    let tujuan = match d.get("tujuan_skshhk") {
+        Some(v) => sql(Some(v)),
+        None => sql(d.get("pembeli")),
+    };
+    let rec = p.ikat_str(&Value::Array(isi).to_string());
+    let v = [
+        p.ikat(sql(d.get("no_skshhk"))),
+        p.ikat(sql(d.get("no_dkb"))),
+        p.ikat(sql(d.get("tanggal_skshhk"))),
+        p.ikat(sql(d.get("pembeli"))),
+        p.ikat(tujuan),
+        p.ikat(sql(d.get("po_perjanjian"))),
+        p.ikat_str(&uid.to_string()),
+        p.ikat(sql(d.get("alat_angkut"))),
+        p.ikat(sql(d.get("jenis_kendaraan"))),
+        p.ikat(cust.0.clone()),
+        p.ikat(cust.1.clone()),
+    ];
+    // CTE yang mengubah data selalu dijalankan sekali walau tak dirujuk SELECT akhir
+    let q = format!(
+        "WITH u AS (SELECT * FROM jsonb_to_recordset({rec}::jsonb) AS x(id_kayu text, vol text, ket text, bck boolean)),
+         ins AS (
+           INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,pembeli,tujuan_skshhk,volume_jual,keterangan,po_perjanjian,
+                                   is_bucking,created_by,alat_angkut,jenis_kendaraan,id_customer,kode_pembeli)
+           SELECT u.id_kayu, {}, {}, {}::date, {}, {}, u.vol::numeric, u.ket, {}, u.bck, {}::int, {}, {}, {}::int, {} FROM u
+           RETURNING id_kayu, is_bucking),
+         b AS (UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW()
+               WHERE id_kayu IN (SELECT id_kayu FROM ins WHERE NOT is_bucking)),
+         k AS (UPDATE t_bucking SET status='TERJUAL',updated_at=NOW()
+               WHERE id_potongan IN (SELECT id_kayu FROM ins WHERE is_bucking))
+         SELECT COUNT(*) FROM ins",
+        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10]
+    );
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    p.kueri(&q).execute(&mut *tx).await.map_err(db::galat_db)?;
+    tx.commit().await.map_err(db::galat_db)
+}
+
 fn angka_volume(rec: &Baris) -> f64 {
     angka_num(rec, "volume_m3")
 }
@@ -758,40 +885,61 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
             }
         }
         let cust = resolve_customer(&s, &d).await?;
-        let (mut inserted, mut errors): (Vec<String>, Vec<Value>) = (Vec::new(), Vec::new());
+        let (mut inserted, mut errors): (Vec<(usize, String)>, Vec<(usize, Value)>) = (Vec::new(), Vec::new());
+        let mut masuk: Vec<(usize, String, &Map<String, Value>)> = Vec::new();
         for (i, item) in batang.iter().enumerate() {
             let Value::Object(item) = item else { return Err(galat_500()) };
             let id_kayu = strip_atau_kosong(item.get("id_kayu"))?.to_uppercase();
             if id_kayu.is_empty() {
-                errors.push(json!({ "index": i, "error": "id_kayu kosong" }));
+                errors.push((i, json!({ "index": i, "error": "id_kayu kosong" })));
                 continue;
             }
-            let (rec, is_bck) = match resolve_stok(&s, &id_kayu).await? {
+            masuk.push((i, id_kayu, item));
+        }
+        let ids: Vec<String> = masuk.iter().map(|(_, id, _)| id.clone()).collect();
+        let hasil_stok = resolve_stok_banyak(&s, &ids).await?;
+        let mut siap: Vec<Siap> = Vec::new();
+        for ((i, id_kayu, item), stok) in masuk.into_iter().zip(hasil_stok) {
+            let (rec, is_bck) = match stok {
                 Ok(x) => x,
                 Err(m) => {
-                    errors.push(json!({ "index": i, "id_kayu": id_kayu, "error": m }));
+                    errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
                     continue;
                 }
             };
             let id_db = rec.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
             let vol = float_atau(item.get("volume_jual"), angka_volume(&rec)).map_err(|_| galat_500())?;
             if let Some(m) = volume_melebihi(&rec, vol) {
-                errors.push(json!({ "index": i, "id_kayu": id_kayu, "error": m }));
+                errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
                 continue;
             }
             let ket = match item.get("keterangan") {
                 Some(v) => sql(Some(v)),
                 None => Some("Penjualan".to_string()),
             };
-            let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
-            match sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, false).await {
-                Ok(_) => {
-                    tx.commit().await.map_err(db::galat_db)?;
-                    inserted.push(id_db);
+            siap.push((i, id_kayu, id_db, vol, ket, is_bck));
+        }
+        if !siap.is_empty() {
+            if sisip_banyak(&s, &u, &d, &siap, uid, &cust).await.is_ok() {
+                inserted.extend(siap.iter().map(|(i, _, id_db, ..)| (*i, id_db.clone())));
+            } else {
+                // jalur lama per batang: yang bentrok (dijual bersamaan / ID kembar) dilaporkan satu-satu
+                for (i, id_kayu, id_db, vol, ket, is_bck) in siap {
+                    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+                    match sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, false).await {
+                        Ok(_) => {
+                            tx.commit().await.map_err(db::galat_db)?;
+                            inserted.push((i, id_db));
+                        }
+                        Err(e) => errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": ramah_sqlx(&e) }))),
+                    }
                 }
-                Err(e) => errors.push(json!({ "index": i, "id_kayu": id_kayu, "error": ramah_sqlx(&e) })),
             }
         }
+        inserted.sort_by_key(|x| x.0);
+        errors.sort_by_key(|x| x.0);
+        let inserted: Vec<String> = inserted.into_iter().map(|x| x.1).collect();
+        let errors: Vec<Value> = errors.into_iter().map(|x| x.1).collect();
         let ok = errors.is_empty();
         let n = inserted.len();
         return jawab(

@@ -513,7 +513,7 @@ async fn ambil_berkas(mp: &mut Multipart) -> Result<Option<Vec<u8>>, ApiError> {
 
 async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Multipart) -> Hasil {
     u.butuh_role("operator")?;
-    let uji = matches!(arg(&a, "uji"), "1" | "true");
+    let uji = crate::persetujuan::nilai_uji(arg(&a, "uji"));
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
         return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };

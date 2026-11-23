@@ -72,7 +72,16 @@ fn periksa_ai(sql: &str) -> Option<String> {
     if let Some(e) = periksa(sql) {
         return Some(e.to_string());
     }
+    // nama tabel tersamar: `U&"mfuser"` = m_user
+    if sql.to_uppercase().contains("U&") {
+        return Some("Penulisan nama ber-escape Unicode (U&) tidak diizinkan untuk asisten".into());
+    }
     for k in kata(sql) {
+        // fungsi yang menjalankan SQL dari teks (`query_to_xml('select * from m'||'_user',…)`, `ts_stat`)
+        // akan melewati pemeriksaan nama tabel di bawah
+        if k.contains("XML") || k == "TS_STAT" || k == "TS_REWRITE" {
+            return Some(format!("Fungsi '{}' tidak diizinkan untuk asisten", k.to_lowercase()));
+        }
         if RAHASIA.contains(&k.as_str()) || ["PASSWORD", "TOKEN", "SECRET", "API_KEY"].iter().any(|r| k.contains(r)) {
             return Some(format!("Akses ke '{}' tidak diizinkan untuk asisten", k.to_lowercase()));
         }
@@ -1195,6 +1204,12 @@ mod tests {
     #[test]
     fn sql_tulis_dan_rahasia_ditolak() {
         assert!(periksa_ai("SELECT * FROM t_penjualan").is_none());
+        // tabel rahasia lewat SQL dinamis / nama ber-escape
+        assert!(periksa_ai("SELECT query_to_xml('select * from m'||'_user', true, false, '')").is_some());
+        assert!(periksa_ai("SELECT table_to_xml('t_app'||'_config', true, false, '')").is_some());
+        assert!(periksa_ai("SELECT * FROM ts_stat('select to_tsvector(x) from m'||'_user')").is_some());
+        assert!(periksa_ai("SELECT * FROM U&\"m\\005fuser\"").is_some());
+        assert!(periksa_ai("SELECT SUM(volume_m3) AS \"Total Volume\" FROM t_lhp_batang").is_none());
         assert!(periksa_ai("DELETE FROM t_penjualan").is_some());
         assert!(periksa_ai("SELECT 1; DROP TABLE x").is_some());
         assert!(periksa_ai("WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x").is_some());

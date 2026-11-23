@@ -103,8 +103,13 @@ fn hanya_uji(path: &str, query: Option<&str>) -> bool {
     matches!(path, "/api/pengukuran/upload" | "/api/laporan/psdh/tarif-lhp/upload" | "/api/laporan/psdh/tarif-lhp")
         && query.unwrap_or("").split('&').any(|kv| {
             let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
-            k == "uji" && !matches!(v, "" | "0" | "false")
+            k == "uji" && nilai_uji(v)
         })
+}
+
+/// Satu aturan `uji` untuk middleware DAN handler: beda aturan = celah lewati persetujuan.
+pub fn nilai_uji(v: &str) -> bool {
+    matches!(v, "1" | "true")
 }
 
 /// Penanda permintaan yang sedang diputar ulang setelah disetujui (melewati `tahan`).
@@ -268,7 +273,8 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     } else {
         match semua_alur(&s.pool).await {
             Ok(m) => m.get(modul).map(|a| a.aktif).unwrap_or(false),
-            Err(_) => false,
+            // jangan lepas tanpa persetujuan saat daftar alur tak terbaca (DB tersendat)
+            Err(e) => return e.into_response(),
         }
     };
     if !aktif {
@@ -1092,6 +1098,9 @@ mod tests {
         assert!(hanya_uji(p, Some("uji=1")));
         assert!(hanya_uji(p, Some("a=b&uji=true")));
         assert!(!hanya_uji(p, Some("uji=0")));
+        // nilai yang tak dianggap uji oleh handler tak boleh dilepas
+        assert!(!hanya_uji(p, Some("uji=ya")));
+        assert!(!hanya_uji(p, Some("uji=2")));
         assert!(!hanya_uji(p, None));
         // flag lain atau rute lain tak boleh melewati persetujuan
         assert!(!hanya_uji(p, Some("cek=1")));
