@@ -220,7 +220,7 @@ export function RingkasanPoKo({ daftar, items, hasil }: { daftar: PoKo[]; items:
           {baris.map(b => {
             const kurang = b.sisa < -1e-6
             return (
-              <tr key={`${b.po}|${b.kel}`} style={{ opacity: b.dipakai ? 1 : 0.55, background: kurang ? 'var(--c-danger-bg,#fee2e2)' : undefined }}>
+              <tr key={`${b.po}|${b.kel}`} style={{ opacity: b.dipakai ? 1 : 0.55, background: kurang ? 'var(--c-danger-bg,var(--t-merah-bg2))' : undefined }}>
                 <td className="font-mono">{b.po}</td>
                 <td>{namaKel(b.kel)}</td>
                 <td className="num font-mono">{fmtV(b.produksi)}</td>

@@ -284,7 +284,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
         {results.map((item: Rec) => (
           <div key={item.id_kayu} className="card p-3 flex flex-col items-center gap-2"
-            style={{border: item.error ? '1px solid #fca5a5' : '1px solid var(--c-border)'}}>
+            style={{border: item.error ? '1px solid var(--t-merah-garis)' : '1px solid var(--c-border)'}}>
             {item.error ? (
               <>
                 <div className="w-full h-24 rounded-lg flex items-center justify-center"

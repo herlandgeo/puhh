@@ -139,7 +139,7 @@ export default function LandingPage() {
             ? { backgroundImage: 'linear-gradient(180deg, rgba(15,40,70,.25) 0%, rgba(15,40,70,.9) 100%), url(' + config.photo_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' }
             : undefined}>
             <div className="st-hero-sapa">{user ? 'Selamat datang kembali' : 'Selamat datang'}</div>
-            <h1>{user ? 'Halo, ' + (user.nama || user.username) : 'Selamat datang di PUHH&amp;IN'}</h1>
+            <h1>{user ? 'Halo, ' + (user.nama || user.username) : 'Selamat datang di PUHH&IN'}</h1>
             <p>Atlas modul penatausahaan hasil hutan: cruising, produksi, penjualan SKSHHK, laporan pajak, dan peta spasial. Pilih modul untuk mulai bekerja.</p>
             <div className="st-cari">
               <Search size={14} />

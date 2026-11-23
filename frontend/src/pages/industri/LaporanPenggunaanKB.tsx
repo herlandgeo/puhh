@@ -176,7 +176,7 @@ export default function LaporanPenggunaanKB() {
                       muatDaftar()
                     } catch { /* toast dari api.js */ }
                   }}>
-                  <Trash2 size={12} style={{ color: '#b91c1c' }} />
+                  <Trash2 size={12} style={{ color: 'var(--t-merah-tx)' }} />
                 </button>
               </div>
             ))}

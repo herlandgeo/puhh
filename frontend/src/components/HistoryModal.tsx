@@ -20,9 +20,9 @@ interface EntriRiwayat {
 }
 
 const AKSI_STYLE: Record<Aksi, { label: string; bg: string; color: string; border: string }> = {
-  INSERT: { label: 'Dibuat',     bg: '#dcfce7', color: '#15803d', border: '#86efac' },
-  UPDATE: { label: 'Diperbarui', bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
-  DELETE: { label: 'Dihapus',    bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
+  INSERT: { label: 'Dibuat',     bg: 'var(--t-hijau-bg2)', color: 'var(--t-hijau-tx2)', border: 'var(--t-hijau-garis)' },
+  UPDATE: { label: 'Diperbarui', bg: 'var(--t-biru-bg2)', color: 'var(--t-biru-tx2)', border: 'var(--t-biru-garis)' },
+  DELETE: { label: 'Dihapus',    bg: 'var(--t-merah-bg2)', color: 'var(--t-merah-tx)', border: 'var(--t-merah-garis)' },
 }
 
 // nama kolom basis data → istilah yang dipakai sehari-hari di layar

@@ -16,10 +16,10 @@ const WordEditorModal  = lazy(() => import('../../components/TemplateEditorModal
   .then(m => ({ default: m.WordEditorModal })))
 
 const JENIS_COLOR: Record<string, Rec> = {
-  LMKB:  { bg:'#dcfce7', color:'#15803d' },
-  BAP:   { bg:'#dbeafe', color:'#1d4ed8' },
-  Rekap: { bg:'#fef9c3', color:'#854d0e' },
-  Industri: { bg:'#f3e8ff', color:'#7e22ce' },
+  LMKB:  { bg:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' },
+  BAP:   { bg:'var(--t-biru-bg2)', color:'var(--t-biru-tx2)' },
+  Rekap: { bg:'var(--t-kuning-bg)', color:'var(--t-kuning-tx)' },
+  Industri: { bg:'var(--t-ungu-bg2)', color:'var(--t-ungu-tx)' },
 }
 
 // ── Daftar placeholder Jinja2 per jenis template ─────────────
@@ -281,7 +281,7 @@ function PlaceholderCheatSheet() {
           {/* Loop blocks */}
           {group.loops.map((lp, idx) => (
             <div key={idx} className="p-3 rounded mb-2" style={{ background:'#fef3c7', border:'1px solid #fcd34d' }}>
-              <div className="font-semibold text-xs mb-1" style={{ color:'#92400e' }}>
+              <div className="font-semibold text-xs mb-1" style={{ color:'var(--t-oranye-tx)' }}>
                 🔁 {lp.judul}
               </div>
               <div className="text-xs mb-2" style={{ color:'#78350f' }}>{lp.deskripsi}</div>
@@ -302,8 +302,8 @@ function PlaceholderCheatSheet() {
                   <button key={f.tag} onClick={() => handleCopy(f.tag)}
                     className="flex items-center gap-2 p-1.5 rounded text-left hover:bg-opacity-50"
                     style={{ background:'#fff', border:'1px solid #fcd34d' }}>
-                    <Copy size={10} style={{ color:'#92400e', flexShrink:0 }}/>
-                    <code className="text-xs font-mono" style={{ color:'#92400e' }}>{f.tag}</code>
+                    <Copy size={10} style={{ color:'var(--t-oranye-tx)', flexShrink:0 }}/>
+                    <code className="text-xs font-mono" style={{ color:'var(--t-oranye-tx)' }}>{f.tag}</code>
                     <span className="text-xs flex-1 truncate" style={{ color:'#78350f' }}>{f.desc}</span>
                   </button>
                 ))}
@@ -311,7 +311,7 @@ function PlaceholderCheatSheet() {
             </div>
           ))}
 
-          <div className="text-xs mt-3 p-2 rounded" style={{ background:'#fee2e2', color:'#991b1b', border:'1px solid #fecaca' }}>
+          <div className="text-xs mt-3 p-2 rounded" style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx2)', border:'1px solid #fecaca' }}>
             ⚠ <b>Wajib:</b> Ketik <code>{'{{ var }}'}</code> dalam satu kali ketik di Word. Jika ada bold/italic/font berbeda di tengah <code>{'{{'}</code>...<code>{'}}'}</code>, sistem gagal parse. Solusi: select keseluruhan tag → Format → reset jadi format seragam.
           </div>
         </div>
@@ -386,7 +386,7 @@ function AliasManager() {
   return (
     <div className="p-3 rounded mb-3" style={{ background:'#fef3c7', border:'1px solid #fcd34d' }}>
       <div className="flex items-center justify-between mb-2">
-        <div className="text-xs font-semibold" style={{ color:'#92400e' }}>
+        <div className="text-xs font-semibold" style={{ color:'var(--t-oranye-tx)' }}>
           🏷 Alias Custom - Definisikan nama variable sendiri
         </div>
         <button onClick={handleCek} disabled={checking}
@@ -404,13 +404,13 @@ function AliasManager() {
       {/* Form tambah alias */}
       <div className="grid grid-cols-12 gap-2 mb-2 items-end">
         <div className="col-span-3">
-          <label className="text-xs block mb-1" style={{ color:'#92400e' }}>Nama Alias</label>
+          <label className="text-xs block mb-1" style={{ color:'var(--t-oranye-tx)' }}>Nama Alias</label>
           <input type="text" value={newName} onChange={e => setNewName(e.target.value)}
             placeholder="total_btg_10d"
             className="input text-xs w-full font-mono"/>
         </div>
         <div className="col-span-7">
-          <label className="text-xs block mb-1" style={{ color:'#92400e' }}>Sumber (variable / ekspresi)</label>
+          <label className="text-xs block mb-1" style={{ color:'var(--t-oranye-tx)' }}>Sumber (variable / ekspresi)</label>
           <input type="text" value={newSrc} onChange={e => setNewSrc(e.target.value)}
             placeholder="batang_d10  ATAU  batang_d50_n + batang_d60_n"
             className="input text-xs w-full font-mono"/>
@@ -447,15 +447,15 @@ function AliasManager() {
                 {preview && (
                   <span className="text-xs px-2 py-0.5 rounded font-mono"
                     style={{
-                      background: isError ? '#fee2e2' : '#dcfce7',
-                      color: isError ? '#991b1b' : '#166534',
+                      background: isError ? 'var(--t-merah-bg2)' : 'var(--t-hijau-bg2)',
+                      color: isError ? 'var(--t-merah-tx2)' : 'var(--t-hijau-tx)',
                     }}>
                     = {val === undefined ? '(undefined)' : String(val)}
                   </span>
                 )}
                 <button onClick={() => handleDelete(name)}
                   className="btn btn-sm px-2"
-                  style={{ background:'#fee2e2', color:'#991b1b', border:'1px solid #fca5a5', fontSize:10 }}>
+                  style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx2)', border:'1px solid var(--t-merah-garis)', fontSize:10 }}>
                   <Trash2 size={11}/>
                 </button>
               </div>
@@ -670,9 +670,9 @@ function CustomVarBuilder() {
       {/* Hasil preview */}
       {preview && selectedVar && (
         <div className="p-2 rounded text-xs" style={{
-          background: dataTersedia ? '#dcfce7' : '#fee2e2',
-          border: `1px solid ${dataTersedia ? '#86efac' : '#fca5a5'}`,
-          color:  dataTersedia ? '#166534' : '#991b1b',
+          background: dataTersedia ? 'var(--t-hijau-bg2)' : 'var(--t-merah-bg2)',
+          border: `1px solid ${dataTersedia ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`,
+          color:  dataTersedia ? 'var(--t-hijau-tx)' : 'var(--t-merah-tx2)',
         }}>
           <div className="font-semibold mb-1">
             {dataTersedia
@@ -933,7 +933,7 @@ export function TabTemplateFiles() {
             </thead>
             <tbody>
               {filtered.map(f => {
-                const jc = JENIS_COLOR[f.jenis] || { bg:'#f1f5f9', color:'#64748b' }
+                const jc = JENIS_COLOR[f.jenis] || { bg:'var(--t-abu-bg)', color:'var(--t-abu-tx2)' }
                 return (
                   <tr key={f.key}>
                     <td>
@@ -952,9 +952,9 @@ export function TabTemplateFiles() {
                     </td>
                     <td>
                       {f.mode === 'file'
-                        ? <span className="flex items-center gap-1 text-xs" style={{ color:'#15803d' }}><CheckCircle size={11}/>File</span>
+                        ? <span className="flex items-center gap-1 text-xs" style={{ color:'var(--t-hijau-tx2)' }}><CheckCircle size={11}/>File</span>
                         : f.mode === 'hybrid'
-                          ? <span className="flex items-center gap-1 text-xs" style={{ color:'#b45309' }}>
+                          ? <span className="flex items-center gap-1 text-xs" style={{ color:'var(--t-oranye-tx2)' }}>
                               <Wand2 size={11}/>Hybrid
                             </span>
                           : <span className="flex items-center gap-1 text-xs" style={{ color:'#7c3aed' }}>
@@ -1074,7 +1074,7 @@ export function TabTemplateFiles() {
                               </button>
                             </div>
                           )}
-                          <div className="text-xs" style={{ color: f.ada ? '#15803d' : '#b45309', fontSize:10 }}>
+                          <div className="text-xs" style={{ color: f.ada ? 'var(--t-hijau-tx2)' : 'var(--t-oranye-tx2)', fontSize:10 }}>
                             {f.ada
                               ? <><CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>Template file aktif</>
                               : <><AlertCircle size={9} style={{ display:'inline', marginRight:2 }}/>Pakai kode (klik Edit untuk set default)</>
@@ -1155,11 +1155,11 @@ export function TabTemplateFiles() {
         <h4 className="font-semibold text-xs mb-2" style={{ color:'var(--c-text2)' }}>KETERANGAN MODE</h4>
         <div className="grid grid-cols-3 gap-3 text-xs" style={{ color:'var(--c-text2)' }}>
           <div>
-            <span className="font-semibold" style={{ color:'#15803d' }}>File</span> - File fisik disimpan di server.
+            <span className="font-semibold" style={{ color:'var(--t-hijau-tx2)' }}>File</span> - File fisik disimpan di server.
             Klik <b>Edit</b> untuk buka editor browser, atau <b>Unggah</b> untuk ganti file. Contoh: template LMKB Excel.
           </div>
           <div>
-            <span className="font-semibold" style={{ color:'#b45309' }}>Hybrid</span> - Sistem generate template dasar otomatis (sekali klik <b>Edit</b>), lalu dapat diedit di browser atau di Word/Excel desktop. File yang diupload/disimpan menjadi template aktif.
+            <span className="font-semibold" style={{ color:'var(--t-oranye-tx2)' }}>Hybrid</span> - Sistem generate template dasar otomatis (sekali klik <b>Edit</b>), lalu dapat diedit di browser atau di Word/Excel desktop. File yang diupload/disimpan menjadi template aktif.
           </div>
           <div>
             <span className="font-semibold" style={{ color:'#7c3aed' }}>Kode (Auto-generate)</span> - Dokumen dibuat

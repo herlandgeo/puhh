@@ -77,7 +77,7 @@ export function TabKirimEmail() {
       {/* Status konfigurasi */}
       {emailStatus===false && (
         <div className="card p-4 flex items-center justify-between gap-3"
-          style={{background:'var(--c-danger-bg)',border:'1px solid #fca5a5'}}>
+          style={{background:'var(--c-danger-bg)',border:'1px solid var(--t-merah-garis)'}}>
           <div className="flex items-center gap-2 text-sm" style={{color:'var(--c-danger)'}}>
             <AlertCircle size={15}/> Konfigurasi email belum diatur. Email tidak dapat dikirim.
           </div>
@@ -178,7 +178,7 @@ export function TabKirimEmail() {
           <div className="px-3 py-2.5 rounded-xl text-sm flex items-start gap-2"
             style={{background:msg.ok?'var(--c-success-bg)':'var(--c-danger-bg)',
                     color:msg.ok?'var(--c-success)':'var(--c-danger)',
-                    border:`1px solid ${msg.ok?'#86efac':'#fca5a5'}`}}>
+                    border:`1px solid ${msg.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}`}}>
             {msg.ok?<CheckCircle2 size={14} className="flex-shrink-0 mt-0.5"/>:<AlertCircle size={14} className="flex-shrink-0 mt-0.5"/>}
             {msg.text}
           </div>
@@ -334,7 +334,7 @@ function EmailConfigModal({ onClose }: { onClose: () => void }) {
               <div className="px-3 py-2 rounded-xl text-sm flex items-center gap-2"
                 style={{background:msg.ok?'var(--c-success-bg)':'var(--c-danger-bg)',
                         color:msg.ok?'var(--c-success)':'var(--c-danger)',
-                        border:`1px solid ${msg.ok?'#86efac':'#fca5a5'}`}}>
+                        border:`1px solid ${msg.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}`}}>
                 {msg.ok?<CheckCircle2 size={14}/>:<AlertCircle size={14}/>} {msg.text}
               </div>
             )}

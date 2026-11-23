@@ -88,7 +88,7 @@ function ResultTable({ rows, count, elapsed, dipotong }: { rows: Rec[]; count: n
         <CheckCircle2 size={12} style={{ color: 'var(--c-success)' }}/>
         <span style={{ color: 'var(--c-text2)' }}>
           <strong style={{ color: 'var(--c-text)' }}>{fmt(count)}</strong> baris
-          {dipotong && <span className="ml-2" style={{ color: 'var(--c-warning, #b45309)' }}>• dipotong: hanya {fmt(count)} baris pertama ditampilkan (batas layar)</span>}
+          {dipotong && <span className="ml-2" style={{ color: 'var(--c-warning, var(--t-oranye-tx2))' }}>• dipotong: hanya {fmt(count)} baris pertama ditampilkan (batas layar)</span>}
           {elapsed != null && <span className="ml-2" style={{ color: 'var(--c-text3)' }}>• {elapsed}ms</span>}
         </span>
       </div>
@@ -213,7 +213,7 @@ export default function QueryEditorPage() {
           </h1>
           <p className="text-xs mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--c-text2)' }}>
             <span className="px-1.5 py-0.5 rounded text-[10px] font-bold"
-              style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
+              style={{ background: 'var(--t-merah-bg)', color: 'var(--t-merah-tx2)', border: '1px solid var(--t-merah-garis)' }}>
               SUPERADMIN ONLY
             </span>
             Hanya SELECT · Ctrl+Enter untuk eksekusi · Max {fmt(limit)} baris
@@ -298,7 +298,7 @@ export default function QueryEditorPage() {
 
           {/* Info bar */}
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
-            style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
+            style={{ background: 'var(--t-oranye-bg)', border: '1px solid var(--t-kuning-garis2)', color: 'var(--t-oranye-tx)' }}>
             <Info size={12}/>
             Hanya statement SELECT yang diizinkan. Kata kunci INSERT, UPDATE, DELETE, DROP, dll. diblokir otomatis.
           </div>
@@ -306,7 +306,7 @@ export default function QueryEditorPage() {
           {/* Error */}
           {error && (
             <div className="flex items-start gap-2 p-3 rounded-xl text-sm"
-              style={{ background: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b' }}>
+              style={{ background: 'var(--t-merah-bg)', border: '1px solid var(--t-merah-garis)', color: 'var(--t-merah-tx2)' }}>
               <AlertCircle size={15} className="flex-shrink-0 mt-0.5"/>
               <div>
                 <div className="font-bold text-xs mb-0.5">Query Error</div>

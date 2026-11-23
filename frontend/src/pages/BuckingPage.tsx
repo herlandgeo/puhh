@@ -24,11 +24,11 @@ import { tinggiVh } from '../utils/tinggi'
 import { usePopupTutup } from '../hooks/usePopupTutup'
 function BadgeStatus({ val }: { val: string }) {
   const map: Record<string, Rec> = {
-    AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac' },
-    TERJUAL: { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd' },
-    VOID:    { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5' },
+    AKTIF:   { bg:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'var(--t-hijau-garis)' },
+    TERJUAL: { bg:'var(--t-biru-bg)', color:'var(--t-biru-tx)', border:'var(--t-biru-garis)' },
+    VOID:    { bg:'var(--t-merah-bg)', color:'var(--t-merah-tx2)', border:'var(--t-merah-garis)' },
   }
-  const s = map[val] || { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1' }
+  const s = map[val] || { bg:'var(--t-abu-bg)', color:'var(--t-abu-tx)', border:'var(--t-abu-garis)' }
   return <span className="badge text-xs" style={{ background:s.bg, color:s.color, border:`1px solid ${s.border}` }}>{val}</span>
 }
 
@@ -253,7 +253,7 @@ function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any
           {result && (
             <div className="rounded-xl p-4" style={{
               background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-              border: `1px solid ${result.ok ? '#86efac' : '#fca5a5'}`
+              border: `1px solid ${result.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`
             }}>
               <div className="flex items-center gap-2 font-bold text-sm"
                 style={{ color: result.ok ? 'var(--c-success)' : 'var(--c-danger)' }}>
@@ -340,7 +340,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
 
           {/* Aturan */}
           <div className="rounded-xl p-3 text-xs space-y-1"
-            style={{ background:'#fef9c3', border:'1px solid #fde047', color:'#854d0e' }}>
+            style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
             <div className="font-bold">⚠️ Aturan:</div>
             <div>• Kolom wajib: <strong>No. Batang Induk, Panjang, D. Rata-rata</strong></div>
             <div>• Volume kosong = dihitung otomatis dari D. Rata × Panjang</div>
@@ -375,7 +375,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
           {result && (
             <div className="rounded-xl p-4 space-y-3"
               style={{ background: result.ok?'var(--c-success-bg)':'var(--c-danger-bg)',
-                       border:`1px solid ${result.ok?'#86efac':'#fca5a5'}` }}>
+                       border:`1px solid ${result.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}` }}>
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color: result.ok?'var(--c-success)':'var(--c-danger)' }}>
@@ -742,24 +742,24 @@ export default function BuckingPage({ embedded = false }) {
   usePanelSamping(embedded ? false : tab !== 'data' ? null : (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="ID potongan, batang induk…"
+        <input aria-label="Pencarian" className="input" placeholder="ID potongan, batang induk…"
           value={inputQ} onChange={e => setInputQ(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && cari()}/>
         <button className="btn btn-primary btn-sm" onClick={cari}><Search size={13}/> Cari</button>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filter.status, filter.tgl_dari, filter.tgl_sampai].filter(Boolean).length}>
-        <select className="input" value={filter.status}
+        <select aria-label="Status" className="input" value={filter.status}
           onChange={e => { setFilter(f=>({...f,status:e.target.value})); setPage(1) }}>
           <option value="">Semua status</option>
           <option value="AKTIF">Aktif</option>
           <option value="TERJUAL">Terjual</option>
           <option value="VOID">Void</option>
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari tanggal</label>
-        <input className="input" type="date" value={filter.tgl_dari}
+        <label className="pf-label">Dari tanggal</label>
+        <input aria-label="Dari tanggal" className="input" type="date" value={filter.tgl_dari}
           onChange={e => { setFilter(f=>({...f,tgl_dari:e.target.value})); setPage(1) }}/>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai tanggal</label>
-        <input className="input" type="date" value={filter.tgl_sampai}
+        <label className="pf-label">Sampai tanggal</label>
+        <input aria-label="Sampai tanggal" className="input" type="date" value={filter.tgl_sampai}
           onChange={e => { setFilter(f=>({...f,tgl_sampai:e.target.value})); setPage(1) }}/>
         <button className="btn btn-secondary btn-sm" onClick={bersihkan}>Bersihkan penyaring</button>
       </GrupPanel>

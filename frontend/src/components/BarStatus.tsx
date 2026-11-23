@@ -84,13 +84,13 @@ export default function BarStatus({ layar: layarPaksa, kanan }: { layar?: string
 
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>{kanan}</span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-        {statusServer === 'tersambung' && <><Wifi size={12} style={{ color: '#15803d' }} /> Tersambung</>}
+        {statusServer === 'tersambung' && <><Wifi size={12} style={{ color: 'var(--t-hijau-tx2)' }} /> Tersambung</>}
         {statusServer === 'cek' && <><Wifi size={12} style={{ color: 'var(--c-text3)' }} /> Memeriksa…</>}
         {statusServer === 'basisdata' && <><WifiOff size={12} style={{ color: 'var(--c-danger)' }} /> Basis data bermasalah</>}
         {statusServer === 'putus' && <><WifiOff size={12} style={{ color: 'var(--c-danger)' }} /> Server tak terjangkau</>}
       </span>
       {tersimpan && (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#b45309' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--t-oranye-tx2)' }}>
           <Clock size={12} /> data tersimpan {tersimpan.toLocaleTimeString('id-ID',
             { hour: '2-digit', minute: '2-digit' })}
         </span>

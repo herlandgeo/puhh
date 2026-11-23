@@ -96,7 +96,7 @@ export default function PluginHost() {
   return (
     <div className="p-2 flex flex-col gap-1">
       {hal.offline && (
-        <div className="text-[11px] flex items-center gap-1 px-2" style={{ color: 'var(--c-warning, #b45309)' }}>
+        <div className="text-[11px] flex items-center gap-1 px-2" style={{ color: 'var(--c-warning, var(--t-oranye-tx2))' }}>
           <WifiOff size={12} /> Server tidak terjangkau — plugin dibuka dari salinan di perangkat.
         </div>
       )}

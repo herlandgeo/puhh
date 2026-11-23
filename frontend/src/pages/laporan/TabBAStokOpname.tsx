@@ -137,7 +137,7 @@ export function TabBAStokOpname() {
         </div>
       </div>
       {berubah && (
-        <div className="text-xs px-1" style={{ color: 'var(--c-warn, #b45309)' }}>
+        <div className="text-xs px-1" style={{ color: 'var(--c-warn, var(--t-oranye-tx2))' }}>
           Ada perubahan isian yang belum disimpan — Pratinjau & Ekspor memakai isian tersimpan.
         </div>
       )}

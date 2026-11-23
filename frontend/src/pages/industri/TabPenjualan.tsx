@@ -208,7 +208,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
 
       {/* Stok siap jual — cegah bingung "stok tidak cukup" */}
       <div className="rounded-lg p-2.5 mb-3 flex items-center gap-3 flex-wrap"
-        style={{ background: stokKurang ? 'var(--c-danger-bg,#fee2e2)' : 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
+        style={{ background: stokKurang ? 'var(--c-danger-bg,var(--t-merah-bg2))' : 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text2)' }}>STOK SIAP JUAL</span>
         <span className="font-mono font-bold text-sm" style={{ color: stokKurang ? 'var(--c-danger)' : 'var(--c-accent)' }}>
           {fmtV(stokTersedia)} m³

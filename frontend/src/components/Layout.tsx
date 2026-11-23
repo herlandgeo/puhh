@@ -251,7 +251,7 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
                 {t(item.label)}
                 {item.badge && (
                   <span className="ml-auto text-[9px] px-1 rounded"
-                    style={{ background: '#fef2f2', color: '#991b1b' }}>{item.badge}</span>
+                    style={{ background: 'var(--t-merah-bg)', color: 'var(--t-merah-tx2)' }}>{item.badge}</span>
                 )}
               </NavLink>
             )
@@ -472,8 +472,8 @@ function KeteranganLayar({ layar }: { layar: string }) {
   return (
     <>
       <div style={{ fontSize: 12, color: 'var(--c-text2)', lineHeight: 1.5 }}>
-        Layar <b style={{ color: 'var(--c-text)' }}>{layar}</b> belum punya
-        penyaring sendiri di panel ini. Penyaringnya ada di atas tabel.
+        Penyaring untuk tampilan <b style={{ color: 'var(--c-text)' }}>{layar}</b> ini
+        ada di atas tabel, bukan di panel.
       </div>
       {tetangga.length > 1 && (
         <div>
@@ -510,15 +510,16 @@ function PanelPenyaring({ atas, buka, onTutup, judul = 'Penyaring', bawaan = nul
   const isi = useIsiPanel()
   if (!buka) return null
   return (
-    <aside className="hidden md:flex flex-col" style={{
+    <aside className="hidden md:flex flex-col" aria-label={judul} style={{
       position: 'fixed', top: atas, left: 0, bottom: 24, width: 250, zIndex: 35,
       background: 'var(--c-side-bg)', borderRight: '1px solid var(--c-border)',
     }}>
       <div style={{ height: 26, display: 'flex', alignItems: 'center', gap: 6,
                     padding: '0 8px', borderBottom: '1px solid var(--c-border)' }}>
         <b style={{ fontSize: 11.5, color: 'var(--c-text)' }}>{judul}</b>
-        <button onClick={onTutup} title="Tutup panel"
-          style={{ marginLeft: 'auto', color: 'var(--c-text3)', background: 'transparent' }}>
+        <button type="button" onClick={onTutup} title="Tutup panel" aria-label="Tutup panel penyaring"
+          style={{ marginLeft: 'auto', color: 'var(--c-text3)', background: 'transparent',
+                   width: 24, height: 24, display: 'grid', placeItems: 'center', borderRadius: 4 }}>
           <X size={13} />
         </button>
       </div>
@@ -738,8 +739,9 @@ function IsiLayout() {
         </NavLink>
 
         {vw >= 768 && (
-          <button onClick={() => setPanelBuka(b => !b)} style={topbarIcon}
-            title={panelBuka ? 'Tutup panel penyaring' : 'Buka panel penyaring'}>
+          <button type="button" onClick={() => setPanelBuka(b => !b)} style={topbarIcon}
+            title={panelBuka ? 'Tutup panel penyaring' : 'Buka panel penyaring'}
+            aria-label={panelBuka ? 'Tutup panel penyaring' : 'Buka panel penyaring'} aria-expanded={panelBuka}>
             {panelBuka ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
         )}

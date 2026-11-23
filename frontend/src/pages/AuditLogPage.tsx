@@ -207,28 +207,28 @@ export default function AuditLogPage() {
     <>
       <GrupPanel label="Pencarian">
         <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input className="input" placeholder="Record ID / tabel…" value={inputQ} onChange={e => setInputQ(e.target.value)}/>
+          <input aria-label="Pencarian" className="input" placeholder="Record ID / tabel…" value={inputQ} onChange={e => setInputQ(e.target.value)}/>
           <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
         </form>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filters.tabel, filters.aksi, filters.tgl_dari, filters.tgl_sampai].filter(Boolean).length}>
-        <select className="input" value={filters.tabel}
+        <select aria-label="Tabel" className="input" value={filters.tabel}
           onChange={e => setFilters(f => ({ ...f, tabel: e.target.value }))}>
           <option value="">Semua tabel</option>
           {tables.map(t => <option key={t.tabel} value={t.tabel}>{t.tabel} ({t.jumlah})</option>)}
         </select>
-        <select className="input" value={filters.aksi}
+        <select aria-label="Aksi" className="input" value={filters.aksi}
           onChange={e => setFilters(f => ({ ...f, aksi: e.target.value }))}>
           <option value="">Semua aksi</option>
           <option value="INSERT">Insert</option>
           <option value="UPDATE">Update</option>
           <option value="DELETE">Delete</option>
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari</label>
-        <input type="date" className="input" value={filters.tgl_dari}
+        <label className="pf-label">Dari</label>
+        <input aria-label="Dari tanggal" type="date" className="input" value={filters.tgl_dari}
           onChange={e => setFilters(f => ({ ...f, tgl_dari: e.target.value }))}/>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai</label>
-        <input type="date" className="input" value={filters.tgl_sampai}
+        <label className="pf-label">Sampai</label>
+        <input aria-label="Sampai tanggal" type="date" className="input" value={filters.tgl_sampai}
           onChange={e => setFilters(f => ({ ...f, tgl_sampai: e.target.value }))}/>
       </GrupPanel>
       {stats && (

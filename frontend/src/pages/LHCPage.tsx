@@ -25,22 +25,22 @@ import Spinner from '../components/Spinner'
 import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Badges ───────────────────────────────────────────────
 const KEL_DIAM_C: Record<string, Rec> = {
-  '10-19 cm': {bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'},
-  '20-29 cm': {bg:'#fefce8',tx:'#854d0e',bd:'#fde047'},
-  '30-39 cm': {bg:'#eff6ff',tx:'#1d4ed8',bd:'#93c5fd'},
-  '40-49 cm': {bg:'#f0fdf4',tx:'#15803d',bd:'#86efac'},
-  '50-59 cm': {bg:'#fff7ed',tx:'#c2410c',bd:'#fdba74'},
-  '60 cm Up': {bg:'#fdf4ff',tx:'#7e22ce',bd:'#d8b4fe'},
+  '10-19 cm': {bg:'var(--t-abu-bg)',tx:'var(--t-abu-tx)',bd:'var(--t-abu-garis)'},
+  '20-29 cm': {bg:'var(--t-kuning-bg2)',tx:'var(--t-kuning-tx)',bd:'var(--t-kuning-garis)'},
+  '30-39 cm': {bg:'var(--t-biru-bg)',tx:'var(--t-biru-tx2)',bd:'var(--t-biru-garis)'},
+  '40-49 cm': {bg:'var(--t-hijau-bg)',tx:'var(--t-hijau-tx2)',bd:'var(--t-hijau-garis)'},
+  '50-59 cm': {bg:'var(--t-oranye-bg2)',tx:'var(--t-oranye-tx3)',bd:'var(--t-oranye-garis2)'},
+  '60 cm Up': {bg:'var(--t-fuchsia-bg)',tx:'var(--t-ungu-tx)',bd:'var(--t-ungu-garis)'},
 }
 const BadgeDiam = ({v}: { v: any }) => {
-  const c = KEL_DIAM_C[v]||{bg:'#f1f5f9',tx:'#475569',bd:'#cbd5e1'}
+  const c = KEL_DIAM_C[v]||{bg:'var(--t-abu-bg)',tx:'var(--t-abu-tx)',bd:'var(--t-abu-garis)'}
   return <span className="badge text-xs" style={{background:c.bg,color:c.tx,border:`1px solid ${c.bd}`}}>{v||'-'}</span>
 }
 const BadgeJenis = ({v}: { v: any }) => v==='Meranti'
   ? <span className="badge badge-teal text-xs">{v}</span>
   : <span className="badge badge-blue text-xs">{v}</span>
 const BadgeSortimen = ({v}: { v: any }) => {
-  const c = v==='KB'?{bg:'#f0fdf4',tx:'#166534'}:v==='KBK'?{bg:'#fef9c3',tx:'#92400e'}:v==='KBS'?{bg:'#ecfdf5',tx:'#065f46'}:{bg:'#f1f5f9',tx:'#475569'}
+  const c = v==='KB'?{bg:'var(--t-hijau-bg)',tx:'var(--t-hijau-tx)'}:v==='KBK'?{bg:'var(--t-kuning-bg)',tx:'var(--t-oranye-tx)'}:v==='KBS'?{bg:'var(--t-hijau-bg3)',tx:'var(--t-hijau-tx4)'}:{bg:'var(--t-abu-bg)',tx:'var(--t-abu-tx)'}
   return <span className="badge text-xs" style={{background:c.bg,color:c.tx}}>{v||'-'}</span>
 }
 
@@ -140,8 +140,8 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
           </button>
 
           {/* Info auto-generate */}
-          <div className="rounded-xl p-3.5" style={{background:'#fffbeb',border:'1px solid #fde068'}}>
-            <div className="text-xs font-bold mb-2" style={{color:'#92400e'}}>⚡ Auto-generate setelah upload:</div>
+          <div className="rounded-xl p-3.5" style={{background:'var(--t-oranye-bg)',border:'1px solid #fde068'}}>
+            <div className="text-xs font-bold mb-2" style={{color:'var(--t-oranye-tx)'}}>⚡ Auto-generate setelah upload:</div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{color:'#78350f'}}>
               <span>• Kelompok Jenis (Meranti / RC)</span>
               <span>• Volume = ¼πD²T × FE (jika kosong)</span>
@@ -160,7 +160,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               className="rounded-xl border-2 border-dashed p-7 text-center cursor-pointer transition-all"
               style={{
                 borderColor: dragging?'var(--c-accent)':file?'var(--c-success)':'var(--c-border)',
-                background:  dragging?'var(--c-accent3)':file?'#f0fdf4':'var(--c-surface2)',
+                background:  dragging?'var(--c-accent3)':file?'var(--t-hijau-bg)':'var(--c-surface2)',
                 transform: dragging?'scale(1.01)':'scale(1)',
               }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
@@ -188,7 +188,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
           {/* ── Hasil upload ── */}
           {result && (
             <div className="rounded-xl overflow-hidden"
-              style={{border:`2px solid ${isOk && !hasWarn?'#86efac':hasWarn?'#fde047':'#fca5a5'}`}}>
+              style={{border:`2px solid ${isOk && !hasWarn?'var(--t-hijau-garis)':hasWarn?'var(--t-kuning-garis)':'var(--t-merah-garis)'}`}}>
               {/* Status bar */}
               <div className="px-4 py-3 flex items-center gap-3"
                 style={{background: isOk && !hasWarn?'var(--c-success)':hasWarn?'#d97706':'var(--c-danger)'}}>
@@ -222,7 +222,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                   </div>
                   {result.detail_error.map((e: Rec,i: number)=>(
                     <div key={i} className="flex items-start gap-2 text-xs px-3 py-2 rounded-lg"
-                      style={{background:'#fef2f2',color:'#991b1b'}}>
+                      style={{background:'var(--t-merah-bg)',color:'var(--t-merah-tx2)'}}>
                       <XCircle size={12} className="flex-shrink-0 mt-0.5"/>
                       <div>
                         {e.baris && e.baris!=='-' && <span className="font-bold">Baris {e.baris} </span>}
@@ -318,7 +318,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 
         {/* Header */}
         <div className="px-6 py-5 flex items-center justify-between"
-          style={{background:'#fef2f2',borderBottom:'2px solid #fca5a5'}}>
+          style={{background:'var(--t-merah-bg)',borderBottom:'2px solid var(--t-merah-garis)'}}>
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl flex items-center justify-center"
               style={{background:'var(--c-danger)',color:'#fff'}}>
@@ -328,7 +328,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
               <h2 className="font-display font-bold text-base" style={{color:'var(--c-danger)'}}>
                 Hapus Data per Blok
               </h2>
-              <p className="text-xs mt-0.5" style={{color:'#b91c1c'}}>
+              <p className="text-xs mt-0.5" style={{color:'var(--t-merah-tx)'}}>
                 Data yang dihapus tidak dapat dikembalikan
               </p>
             </div>
@@ -361,7 +361,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
                     className="w-full text-left p-3.5 rounded-xl transition-all"
                     style={{
                       background: selected?.kode_blok===b.kode_blok
-                        ? '#fef2f2' : 'var(--c-surface2)',
+                        ? 'var(--t-merah-bg)' : 'var(--c-surface2)',
                       border: `2px solid ${selected?.kode_blok===b.kode_blok
                         ? 'var(--c-danger)' : 'var(--c-border)'}`,
                     }}>
@@ -396,7 +396,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 
           {/* Konfirmasi - muncul saat blok dipilih */}
           {selected && (
-            <div className="rounded-xl p-4" style={{background:'#fef2f2',border:'1px solid #fca5a5'}}>
+            <div className="rounded-xl p-4" style={{background:'var(--t-merah-bg)',border:'1px solid var(--t-merah-garis)'}}>
               <div className="flex items-start gap-2 mb-3">
                 <AlertTriangle size={16} style={{color:'var(--c-danger)'}} className="flex-shrink-0 mt-0.5"/>
                 <div className="text-sm font-semibold" style={{color:'var(--c-danger)'}}>
@@ -719,34 +719,34 @@ export default function LHCPage() {
     <>
       <GrupPanel label="Pencarian">
         <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input className="input" placeholder="Cari jenis, petak, no pohon…"
+          <input aria-label="Pencarian" className="input" placeholder="Cari jenis, petak, no pohon…"
             value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
           <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
         </form>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filters.tahun, filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
-        <select className="input" value={filters.tahun}
+        <select aria-label="Tahun" className="input" value={filters.tahun}
           onChange={e=>{setFilters(f=>({...f,tahun:e.target.value}));setPage(1)}}>
           <option value="">Semua tahun</option>
           {TAHUN_OPTS.map(t=><option key={t} value={String(t)}>{t}</option>)}
         </select>
-        <select className="input" value={filters.blok}
+        <select aria-label="Blok" className="input" value={filters.blok}
           onChange={e=>{setFilters(f=>({...f,blok:e.target.value}));setPage(1)}}>
           <option value="">Semua blok</option>
           {bloks.map(b=><option key={b} value={b}>{b}</option>)}
         </select>
-        <select className="input" value={filters.kelompok}
+        <select aria-label="Kelompok jenis" className="input" value={filters.kelompok}
           onChange={e=>{setFilters(f=>({...f,kelompok:e.target.value}));setPage(1)}}>
           <option value="">Semua kelompok</option>
           <option value="Meranti">Meranti</option>
           <option value="RC">RC</option>
         </select>
-        <select className="input" value={filters.kel_diam}
+        <select aria-label="Kelas diameter" className="input" value={filters.kel_diam}
           onChange={e=>{setFilters(f=>({...f,kel_diam:e.target.value}));setPage(1)}}>
           <option value="">Semua kelas diameter</option>
           {KEL_DIAM_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
         </select>
-        <select className="input" value={filters.sortimen}
+        <select aria-label="Sortimen" className="input" value={filters.sortimen}
           onChange={e=>{setFilters(f=>({...f,sortimen:e.target.value}));setPage(1)}}>
           <option value="">Semua sortimen</option>
           {SORTIMEN_OPTS.map(k=><option key={k} value={k}>{k}</option>)}

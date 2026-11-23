@@ -28,12 +28,12 @@ const ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin', 'industri
 const MATRIX_ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin']
 
 const ROLE_CFG: Record<string, { bg: string; color: string; border: string; label: string; level: number }> = {
-  viewer:     { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:'Viewer',     level:1 },
-  monitor:    { bg:'#ecfeff', color:'#155e75', border:'#67e8f9', label:'Viewer/Monitor', level:1 },
-  operator:   { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'Operator',   level:2 },
-  admin:      { bg:'#fefce8', color:'#854d0e', border:'#fde047', label:'Admin',      level:3 },
-  superadmin: { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5', label:'Superadmin', level:4 },
-  industri:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'Industri',   level:0 },
+  viewer:     { bg:'var(--t-abu-bg)', color:'var(--t-abu-tx)', border:'var(--t-abu-garis)', label:'Viewer',     level:1 },
+  monitor:    { bg:'var(--t-cyan-bg)', color:'var(--t-cyan-tx)', border:'var(--t-cyan-garis)', label:'Viewer/Monitor', level:1 },
+  operator:   { bg:'var(--t-biru-bg)', color:'var(--t-biru-tx)', border:'var(--t-biru-garis)', label:'Operator',   level:2 },
+  admin:      { bg:'var(--t-kuning-bg2)', color:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)', label:'Admin',      level:3 },
+  superadmin: { bg:'var(--t-merah-bg)', color:'var(--t-merah-tx2)', border:'var(--t-merah-garis)', label:'Superadmin', level:4 },
+  industri:   { bg:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'var(--t-hijau-garis)', label:'Industri',   level:0 },
 }
 
 const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; operator: boolean; admin: boolean; superadmin: boolean; note?: string }[] }[] = [
@@ -367,8 +367,8 @@ function TabHakAkses() {
           title={val ? 'Klik untuk cabut akses' : 'Klik untuk beri akses'}
           style={{
             width: 22, height: 22, borderRadius: 5, border: '2px solid',
-            borderColor: val ? '#16a34a' : '#cbd5e1',
-            background: val ? '#dcfce7' : 'transparent',
+            borderColor: val ? '#16a34a' : 'var(--t-abu-garis)',
+            background: val ? 'var(--t-hijau-bg2)' : 'transparent',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             margin: '0 auto', cursor: 'pointer', transition: 'all 0.15s',
           }}>
@@ -588,15 +588,15 @@ export default function UserPage() {
   usePanelSamping(tab === 'pengguna' ? (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="Username, nama, jabatan…" value={q} onChange={e => setQ(e.target.value)} />
+        <input aria-label="Pencarian" className="input" placeholder="Username, nama, jabatan…" value={q} onChange={e => setQ(e.target.value)} />
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={(filterStatus !== 'semua' ? 1 : 0) + (filterRole ? 1 : 0)}>
-        <select className="input" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+        <select aria-label="Status" className="input" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
           <option value="semua">Semua status</option>
           <option value="aktif">Aktif</option>
           <option value="nonaktif">Nonaktif</option>
         </select>
-        <select className="input" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
+        <select aria-label="Role" className="input" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
           <option value="">Semua role</option>
           {ROLES.map(r => <option key={r} value={r}>{ROLE_CFG[r].label}</option>)}
         </select>
@@ -625,7 +625,7 @@ export default function UserPage() {
     { kunci: 'status', label: 'Status', lebar: 85,
       render: (r: AkunUser) => (
         <span className={`badge ${r.status === 'Aktif' ? 'badge-green' : ''}`}
-          style={r.status !== 'Aktif' ? { background:'#f1f5f9', color:'#475569', border:'1px solid #cbd5e1' } : {}}>
+          style={r.status !== 'Aktif' ? { background:'var(--t-abu-bg)', color:'var(--t-abu-tx)', border:'1px solid var(--t-abu-garis)' } : {}}>
           {r.status}
         </span>) },
     isSuper && { kunci: 'online', label: 'Online', lebar: 150, urut: false,

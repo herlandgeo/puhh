@@ -43,11 +43,11 @@ function useBlokOptions() {
 
 function BadgeStatus({ val }: { val: any }) {
   const map: Record<string, Rec> = {
-    AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'AKTIF' },
-    TERJUAL: { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'TERJUAL' },
-    VOID:    { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5', label:'VOID' },
+    AKTIF:   { bg:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'var(--t-hijau-garis)', label:'AKTIF' },
+    TERJUAL: { bg:'var(--t-biru-bg)', color:'var(--t-biru-tx)', border:'var(--t-biru-garis)', label:'TERJUAL' },
+    VOID:    { bg:'var(--t-merah-bg)', color:'var(--t-merah-tx2)', border:'var(--t-merah-garis)', label:'VOID' },
   }
-  const s = map[val] || { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:val }
+  const s = map[val] || { bg:'var(--t-abu-bg)', color:'var(--t-abu-tx)', border:'var(--t-abu-garis)', label:val }
   return <span className="badge text-xs" style={{ background:s.bg, color:s.color, border:`1px solid ${s.border}` }}>{s.label}</span>
 }
 function BadgeKelompok({ val }: { val: any }) {
@@ -57,8 +57,8 @@ function BadgeKelompok({ val }: { val: any }) {
 }
 function BadgeLhc({ val }: { val: any }) {
   return val==='SUDAH_LHP'
-    ? <span className="badge text-xs" style={{ background:'#f0fdf4', color:'#166534', border:'1px solid #86efac' }}>✓ LHP</span>
-    : <span className="badge text-xs" style={{ background:'#fef9c3', color:'#854d0e', border:'1px solid #fde047' }}>Belum LHP</span>
+    ? <span className="badge text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'1px solid var(--t-hijau-garis)' }}>✓ LHP</span>
+    : <span className="badge text-xs" style={{ background:'var(--t-kuning-bg)', color:'var(--t-kuning-tx)', border:'1px solid var(--t-kuning-garis)' }}>Belum LHP</span>
 }
 
 // ══════════════════════════════════════════════════════
@@ -346,7 +346,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
               <div className="rounded-xl p-5 text-center"
                 style={{
                   background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-                  border: `1px solid ${result.ok ? '#86efac' : '#fca5a5'}`
+                  border: `1px solid ${result.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`
                 }}>
                 {result.ok
                   ? <CheckCircle2 size={40} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
@@ -455,12 +455,12 @@ function RekapLHPPanel() {
 
 
   const KEL_DIAM_COLOR: Record<string, Rec> = {
-    '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
-    '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
-    '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
-    '40-49 cm': { bg:'#f0fdf4', text:'#15803d', border:'#86efac' },
-    '50-59 cm': { bg:'#fff7ed', text:'#c2410c', border:'#fdba74' },
-    '60 cm Up': { bg:'#fdf4ff', text:'#7e22ce', border:'#d8b4fe' },
+    '10-19 cm': { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' },
+    '20-29 cm': { bg:'var(--t-kuning-bg2)', text:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)' },
+    '30-39 cm': { bg:'var(--t-biru-bg)', text:'var(--t-biru-tx2)', border:'var(--t-biru-garis)' },
+    '40-49 cm': { bg:'var(--t-hijau-bg)', text:'var(--t-hijau-tx2)', border:'var(--t-hijau-garis)' },
+    '50-59 cm': { bg:'var(--t-oranye-bg2)', text:'var(--t-oranye-tx3)', border:'var(--t-oranye-garis2)' },
+    '60 cm Up': { bg:'var(--t-fuchsia-bg)', text:'var(--t-ungu-tx)', border:'var(--t-ungu-garis)' },
   }
 
   return (
@@ -640,7 +640,7 @@ function RekapLHPPanel() {
                   ) : (() => {
                     const tot = rekap.per_diameter?.reduce((a: number,r: Rec)=>a+Number(r.batang),0)||0
                     return rekap.per_diameter?.map((r: Rec,i: number) => {
-                      const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
+                      const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                       return (
                         <tr key={i}>
                           <td><span className="badge text-xs" style={{ background:c.bg, color:c.text, border:`1px solid ${c.border}` }}>{r.kelompok_diameter}</span></td>
@@ -846,7 +846,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
             </div>
           </button>
           <div className="rounded-xl p-3 text-xs space-y-1"
-            style={{ background:'#fef9c3', border:'1px solid #fde047', color:'#854d0e' }}>
+            style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
             <div className="font-bold">⚠️ Aturan validasi:</div>
             <div>• Template: 3 kolom - <strong>ID Batang · No. LHP · Tanggal LHP</strong></div>
             <div>• ID Batang harus ada di Data Pengukuran (contoh: K1, A001, dsb)</div>
@@ -877,7 +877,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
           )}
           {result && (
             <div className="rounded-xl p-4 space-y-3"
-              style={{ background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)', border:`1px solid ${result.ok?'#86efac':'#fca5a5'}` }}>
+              style={{ background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)', border:`1px solid ${result.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}` }}>
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color: result.ok?'var(--c-success)':'var(--c-danger)' }}>
@@ -1199,12 +1199,12 @@ function StokKayuPanel() {
 
 
   const KEL_DIAM_COLOR: Record<string, Rec> = {
-    '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
-    '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
-    '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
-    '40-49 cm': { bg:'#f0fdf4', text:'#15803d', border:'#86efac' },
-    '50-59 cm': { bg:'#fff7ed', text:'#c2410c', border:'#fdba74' },
-    '60 cm Up': { bg:'#fdf4ff', text:'#7e22ce', border:'#d8b4fe' },
+    '10-19 cm': { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' },
+    '20-29 cm': { bg:'var(--t-kuning-bg2)', text:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)' },
+    '30-39 cm': { bg:'var(--t-biru-bg)', text:'var(--t-biru-tx2)', border:'var(--t-biru-garis)' },
+    '40-49 cm': { bg:'var(--t-hijau-bg)', text:'var(--t-hijau-tx2)', border:'var(--t-hijau-garis)' },
+    '50-59 cm': { bg:'var(--t-oranye-bg2)', text:'var(--t-oranye-tx3)', border:'var(--t-oranye-garis2)' },
+    '60 cm Up': { bg:'var(--t-fuchsia-bg)', text:'var(--t-ungu-tx)', border:'var(--t-ungu-garis)' },
   }
 
   const s = data?.summary
@@ -1273,7 +1273,7 @@ function StokKayuPanel() {
                         </div>
                         {Object.keys(KEL_DIAM_COLOR).map(k => {
                           const aktif = dipilih.includes(k)
-                          const c = KEL_DIAM_COLOR[k] || { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' }
+                          const c = KEL_DIAM_COLOR[k] || { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' }
                           return (
                             <label key={k}
                               className="flex items-center gap-2 cursor-pointer select-none"
@@ -1471,7 +1471,7 @@ function StokKayuPanel() {
                     Tidak ada stok batang utuh
                   </td></tr>
                 ) : data.batang?.map((r: Rec,i: number) => {
-                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
+                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                   return (
                     <tr key={i}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</td>
@@ -1560,7 +1560,7 @@ function StokKayuPanel() {
                     Tidak ada stok potongan bucking
                   </td></tr>
                 ) : data.potongan?.map((r: Rec,i: number) => {
-                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
+                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                   return (
                     <tr key={i}>
                       <td className="font-mono font-bold text-xs" style={{ color:'#7c3aed' }}>{r.id_potongan}</td>
@@ -1623,14 +1623,14 @@ function StokKayuPanel() {
                 <tr>
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Jenis</th>
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Diameter</th>
-                  <th colSpan={2} className="ctr text-xs" style={{ background:'#f0fdf4', color:'#166534', borderBottom:'2px solid #86efac' }}>Batang Utuh</th>
+                  <th colSpan={2} className="ctr text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', borderBottom:'2px solid var(--t-hijau-garis)' }}>Batang Utuh</th>
                   <th colSpan={2} className="ctr text-xs" style={{ background:'#fdf4ff', color:'#7e22ce', borderBottom:'2px solid #d8b4fe' }}>Potongan Bucking</th>
                   <th colSpan={2} className="ctr text-xs" style={{ borderBottom:'2px solid var(--c-border)' }}>Total</th>
                   <th rowSpan={2} className="num" style={{ verticalAlign:'bottom' }}>%</th>
                 </tr>
                 <tr>
-                  <th className="num text-xs" style={{ background:'#f0fdf4', color:'#166534' }}>Btg</th>
-                  <th className="num text-xs" style={{ background:'#f0fdf4', color:'#166534' }}>Vol (m³)</th>
+                  <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Btg</th>
+                  <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Vol (m³)</th>
                   <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Pot</th>
                   <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Vol (m³)</th>
                   <th className="num text-xs">Btg+Pot</th>
@@ -1658,14 +1658,14 @@ function StokKayuPanel() {
                           {kel==='Meranti'?<span className="badge badge-teal">Meranti</span>:<span className="badge badge-blue">RC</span>}
                         </td>}
                         <td><span className="badge text-xs" style={{
-                          background: KEL_DIAM_COLOR[r.kel_diam]?.bg||'#f1f5f9',
-                          color: KEL_DIAM_COLOR[r.kel_diam]?.text||'#475569',
-                          border: `1px solid ${KEL_DIAM_COLOR[r.kel_diam]?.border||'#cbd5e1'}`
+                          background: KEL_DIAM_COLOR[r.kel_diam]?.bg||'var(--t-abu-bg)',
+                          color: KEL_DIAM_COLOR[r.kel_diam]?.text||'var(--t-abu-tx)',
+                          border: `1px solid ${KEL_DIAM_COLOR[r.kel_diam]?.border||'var(--t-abu-garis)'}`
                         }}>{r.kel_diam||'-'}</span></td>
-                        <td className="num font-mono text-xs" style={{ color:'#166534' }}>{fmt(r.batang)}</td>
-                        <td className="num font-mono text-xs" style={{ color:'#166534' }}>{fmtV(r.vol_batang)}</td>
-                        <td className="num font-mono text-xs" style={{ color:'#7e22ce' }}>{fmt(r.potongan)}</td>
-                        <td className="num font-mono text-xs" style={{ color:'#7e22ce' }}>{fmtV(r.vol_potongan)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-hijau-tx)' }}>{fmt(r.batang)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-hijau-tx)' }}>{fmtV(r.vol_batang)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-ungu-tx)' }}>{fmt(r.potongan)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-ungu-tx)' }}>{fmtV(r.vol_potongan)}</td>
                         <td className="num font-mono font-bold">{fmt(Number(r.batang||0)+Number(r.potongan||0))}</td>
                         <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(rv)}</td>
                         <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
@@ -1677,10 +1677,10 @@ function StokKayuPanel() {
                   const sv = sVB+sVP
                   out.push(<tr key={`${kel}-sub`} style={{ background:'var(--c-surface2)', fontWeight:700, borderTop:'1px solid var(--c-border)' }}>
                     <td className="text-xs uppercase font-bold" style={{ color:'var(--c-text2)' }}>Total {kel}</td>
-                    <td className="num font-mono" style={{ color:'#166534' }}>{fmt(sB)}</td>
-                    <td className="num font-mono" style={{ color:'#166534' }}>{fmtV(sVB)}</td>
-                    <td className="num font-mono" style={{ color:'#7e22ce' }}>{fmt(sP)}</td>
-                    <td className="num font-mono" style={{ color:'#7e22ce' }}>{fmtV(sVP)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-hijau-tx)' }}>{fmt(sB)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-hijau-tx)' }}>{fmtV(sVB)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-ungu-tx)' }}>{fmt(sP)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-ungu-tx)' }}>{fmtV(sVP)}</td>
                     <td className="num font-mono font-bold">{fmt(sB+sP)}</td>
                     <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(sv)}</td>
                     <td className="num font-mono" style={{ color:'var(--c-text2)' }}>{totalVol>0?((sv/totalVol)*100).toFixed(1)+'%':'-'}</td>
@@ -1692,10 +1692,10 @@ function StokKayuPanel() {
                 }),{b:0,vb:0,p:0,vp:0})
                 out.push(<tr key="gt" style={{ background:'var(--c-accent3)', fontWeight:700, borderTop:'2px solid var(--c-accent2)' }}>
                   <td className="font-bold text-xs uppercase" style={{ color:'var(--c-accent)' }}>TOTAL KESELURUHAN</td>
-                  <td className="num font-mono font-bold" style={{ color:'#166534' }}>{fmt(gt.b)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#166534' }}>{fmtV(gt.vb)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#7e22ce' }}>{fmt(gt.p)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#7e22ce' }}>{fmtV(gt.vp)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-hijau-tx)' }}>{fmt(gt.b)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-hijau-tx)' }}>{fmtV(gt.vb)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-tx)' }}>{fmt(gt.p)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-tx)' }}>{fmtV(gt.vp)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmt(gt.b+gt.p)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(gt.vb+gt.vp)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>100%</td>
@@ -2466,7 +2466,7 @@ export default function LHPPage() {
   usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="ID batang, barcode, no. LHP…"
+        <input aria-label="Pencarian" className="input" placeholder="ID batang, barcode, no. LHP…"
           value={inputQ} onChange={e => setInputQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') setFilter(f => ({ ...f, q: inputQ.trim() })) }} />
         <button className="btn btn-primary btn-sm" onClick={() => setFilter(f => ({ ...f, q: inputQ.trim() }))}>
@@ -2474,22 +2474,22 @@ export default function LHPPage() {
         </button>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filter.blok, filter.kelompok, filter.status !== 'AKTIF' ? 1 : 0].filter(Boolean).length}>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Blok</label>
-        <select className="input" value={filter.blok}
+        <label className="pf-label">Blok</label>
+        <select aria-label="Blok" className="input" value={filter.blok}
           onChange={e => setFilter(f => ({ ...f, blok: e.target.value }))}>
           <option value="">Semua blok</option>
           {(blokOpts || []).map(b => <option key={b} value={b}>{b}</option>)}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Kelompok jenis</label>
-        <select className="input" value={filter.kelompok}
+        <label className="pf-label">Kelompok jenis</label>
+        <select aria-label="Kelompok jenis" className="input" value={filter.kelompok}
           onChange={e => setFilter(f => ({ ...f, kelompok: e.target.value }))}>
           <option value="">Semua kelompok</option>
           <option value="Meranti">Meranti</option>
           <option value="RC">Rimba Campuran</option>
           <option value="KI">Kayu Indah</option>
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Status</label>
-        <select className="input" value={filter.status}
+        <label className="pf-label">Status</label>
+        <select aria-label="Status" className="input" value={filter.status}
           onChange={e => setFilter(f => ({ ...f, status: e.target.value }))}>
           <option value="AKTIF">Aktif</option>
           <option value="TERJUAL">Terjual</option>
@@ -2499,11 +2499,11 @@ export default function LHPPage() {
         </select>
       </GrupPanel>
       <GrupPanel label="Tanggal LHP" aktif={(filter.tgl_dari || filter.tgl_sampai) ? 1 : 0}>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari</label>
-        <input className="input" type="date" value={filter.tgl_dari}
+        <label className="pf-label">Dari</label>
+        <input aria-label="Dari tanggal" className="input" type="date" value={filter.tgl_dari}
           onChange={e => setFilter(f=>({...f,tgl_dari:e.target.value}))}/>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai</label>
-        <input className="input" type="date" value={filter.tgl_sampai}
+        <label className="pf-label">Sampai</label>
+        <input aria-label="Sampai tanggal" className="input" type="date" value={filter.tgl_sampai}
           onChange={e => setFilter(f=>({...f,tgl_sampai:e.target.value}))}/>
         <button className="btn btn-secondary btn-sm"
           onClick={() => { setInputQ(''); setFilter({q:'',blok:'',kelompok:'',status:'AKTIF',sort:'id_kayu',dir:'asc',tgl_dari:'',tgl_sampai:''}) }}>
@@ -2633,9 +2633,9 @@ export default function LHPPage() {
       {/* Banner LHC pending */}
       {lhcCount > 0 && (
         <div className="rounded-xl p-3.5 flex items-center gap-3"
-          style={{ background:'#fffbeb', border:'1px solid #fde68a' }}>
+          style={{ background:'var(--t-oranye-bg)', border:'1px solid var(--t-kuning-garis2)' }}>
           <AlertCircle size={18} style={{ color:'#d97706' }} className="flex-shrink-0"/>
-          <div className="text-sm" style={{ color:'#92400e' }}>
+          <div className="text-sm" style={{ color:'var(--t-oranye-tx)' }}>
             Ada <strong>{lhcCount} data Pengukuran</strong> yang belum dibuatkan LHP.
             Klik <strong>"Buat LHP"</strong> untuk memprosesnya.
           </div>

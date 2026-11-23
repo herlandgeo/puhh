@@ -481,8 +481,8 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
           title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">Saldo Awal</span>)}</> },
     { kunci: 'kode_tpk', label: 'Lokasi TPK', lebar: 150, nilai: r => namaTpk(daftar, r.kode_tpk),
       render: r => <span className="badge" style={r.kode_tpk === 'TPKO-KM1'
-        ? { background: '#ede9fe', color: '#6d28d9', border: '1px solid #c4b5fd' }
-        : { background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7' }}>{namaTpk(daftar, r.kode_tpk)}</span> },
+        ? { background: 'var(--t-ungu-bg3)', color: 'var(--t-ungu-tx3)', border: '1px solid var(--t-ungu-garis2)' }
+        : { background: 'var(--t-hijau-bg3)', color: 'var(--t-hijau-tx3)', border: '1px solid var(--t-hijau-garis2)' }}>{namaTpk(daftar, r.kode_tpk)}</span> },
     { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
     { kunci: 'bahan_baku_m3', label: 'Bahan Baku (m³)', lebar: 115, num: true, nilai: r => Number(r.bahan_baku_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Bahan baku' },
     { kunci: 'hasil_count', label: 'Set Ukuran', lebar: 80, num: true, format: v => fmtN(v) },

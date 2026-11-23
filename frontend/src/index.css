@@ -254,8 +254,10 @@ body {
 .btn:disabled { opacity: 0.42; cursor: not-allowed; transform: none !important; }
 
 /* ── Input ── */
+/* lebar bawaan berbobot nol (:where) supaya kelas Tailwind w-auto/w-36/… di isian tetap berlaku
+   (dulu .input {width:100%} menimpa ±70 pemakaian lebar eksplisit) */
+:where(.input) { width: 100%; }
 .input {
-  width: 100%;
   background: var(--c-surface);
   border: 1.5px solid var(--c-border);
   color: var(--c-text);
@@ -545,8 +547,11 @@ html, body { overflow-x: hidden; }
   --c-border2:   #bcc7d4;
 
   --c-text:      #2f3a48;
-  --c-text2:     #627188;
-  --c-text3:     #677180;
+  /* ≥ 4,5:1 di atas --c-bg (#eef1f5) untuk teks 11–12,5 px (dulu 4,37 / 4,36) */
+  --c-text2:     #5a6880;
+  --c-text3:     #5f6977;
+  /* garis isian: ≥ 3:1 di atas permukaan supaya batas kolom isian terlihat (WCAG 1.4.11) */
+  --c-border-isian: #8592a3;
 
   /* aksen: navy PUHH untuk aksi utama, biru untuk sorotan & ikon */
   --c-accent:    #1e3a5f;
@@ -582,6 +587,7 @@ html, body { overflow-x: hidden; }
   --c-text:      #e8e9eb;
   --c-text2:     #a8acb3;
   --c-text3:     #8a8f96;
+  --c-border-isian: #70747c;
   --c-accent:    #60a5fa;
   --c-accent2:   #3b82f6;
   --c-accent3:   rgba(59,130,246,.18);
@@ -623,6 +629,7 @@ html, body { overflow-x: hidden; }
 /* ── Isian: tinggi seragam dengan tombol ── */
 .input {
   border-width: 1px;
+  border-color: var(--c-border-isian);
   border-radius: 5px;
   padding: 5px 9px;
   font-size: 12.5px;
@@ -1050,3 +1057,58 @@ aside label { font-size: 11px; color: var(--c-text2); }
 :root[data-theme="dark"] .lk-aktif .lk-bulat { background: #3b82f6; border-color: #3b82f6; }
 :root[data-theme="dark"] .lk-aktif .lk-label { color: #60a5fa; }
 @media (prefers-reduced-motion: reduce) { .lk-aktif .lk-bulat { animation: none; } .lk-isi, .lk-bulat, .lk-label { transition: none; } }
+
+/* ── Panel penyaring: label isian (dulu gaya sebaris di tiap halaman) ── */
+.pf-label { font-size: 11.5px; color: var(--c-text2); }
+.input:disabled { opacity: .55; cursor: not-allowed; }
+/* garis isian makin tegas saat ditunjuk (aturan lama memakai --c-border2 yang kini lebih pucat) */
+.input:hover:not(:focus):not(:disabled) { border-color: var(--c-text3); }
+
+/* ════════════════════════════════════════════════════════════════════
+   WARNA SEMANTIK HALAMAN (--t-*) — pengganti hex terang yang dulu ditulis
+   langsung di style={{…}} (kelompok Meranti/RC, status, pesan). Tema terang =
+   hex aslinya persis; tema gelap = rona tipis + teks terang, supaya tidak ada
+   "pulau putih" di layar gelap. Warna baru di halaman: pakai token ini.
+   ════════════════════════════════════════════════════════════════════ */
+:root {
+  --t-hijau-bg: #f0fdf4;  --t-hijau-bg2: #dcfce7;  --t-hijau-tx: #166534;  --t-hijau-tx2: #15803d;  --t-hijau-garis: #86efac;
+  --t-biru-bg:  #eff6ff;  --t-biru-bg2:  #dbeafe;  --t-biru-tx:  #1e40af;  --t-biru-tx2:  #1d4ed8;  --t-biru-garis:  #93c5fd;
+  --t-merah-bg: #fef2f2;  --t-merah-bg2: #fee2e2;  --t-merah-tx: #b91c1c;  --t-merah-tx2: #991b1b;  --t-merah-garis: #fca5a5;
+  --t-abu-bg:   #f1f5f9;  --t-abu-tx:    #475569;  --t-abu-garis:  #cbd5e1;
+  --t-kuning-bg:#fef9c3;  --t-kuning-tx: #854d0e;  --t-kuning-garis:#fde047;
+  --t-oranye-bg:#fffbeb;  --t-oranye-bg2:#fff7ed;  --t-oranye-tx:#92400e;  --t-oranye-tx2:#b45309;  --t-oranye-garis:#fcd34d;
+  --t-ungu-bg:  #faf5ff;  --t-ungu-bg2:  #f3e8ff;  --t-ungu-tx:  #7e22ce;  --t-ungu-tx2:  #6b21a8;  --t-ungu-garis:  #d8b4fe;
+  --t-hijau-bg3:#ecfdf5;  --t-hijau-tx3: #047857;  --t-hijau-garis2:#6ee7b7;
+  --t-kuning-tx2:#a16207;
+  --t-oranye-bg3:#fed7aa; --t-oranye-tx3:#c2410c;  --t-oranye-garis2:#fdba74;
+  --t-ungu-bg3: #ede9fe;  --t-ungu-tx3:  #6d28d9;  --t-ungu-garis2: #c4b5fd;
+  --t-cyan-bg:  #ecfeff;  --t-cyan-tx:   #155e75;  --t-cyan-garis:  #67e8f9;
+  --t-kuning-bg2:#fefce8; --t-kuning-bg3:#fef3c7; --t-kuning-garis2:#fde68a;
+  --t-fuchsia-bg:#fdf4ff;
+  --t-abu-bg2:  #f8fafc;  --t-abu-tx2:   #64748b;  --t-abu-tx3:   #94a3b8;  --t-abu-garis2: #e2e8f0;
+  --t-hijau-tx4:#065f46;
+  --t-sky-bg:   #f0f9ff;  --t-sky-bg2:   #e0f2fe;  --t-sky-tx:    #0369a1;  --t-sky-garis:  #7dd3fc;
+  --t-netral-bg:#e5e7eb;  --t-netral-tx: #4b5563;  --t-netral-garis:#d1d5db;
+  --t-teal-bg:  #e0f2f1;  --t-merah-bg0: #fff5f5;
+}
+:root[data-theme="dark"] {
+  --t-hijau-bg: rgba(34,197,94,.12);  --t-hijau-bg2: rgba(34,197,94,.2);   --t-hijau-tx: #86efac;  --t-hijau-tx2: #4ade80;  --t-hijau-garis: rgba(34,197,94,.45);
+  --t-biru-bg:  rgba(59,130,246,.12); --t-biru-bg2:  rgba(59,130,246,.2);  --t-biru-tx:  #93c5fd;  --t-biru-tx2:  #60a5fa;  --t-biru-garis:  rgba(59,130,246,.45);
+  --t-merah-bg: rgba(239,68,68,.12);  --t-merah-bg2: rgba(239,68,68,.2);   --t-merah-tx: #fca5a5;  --t-merah-tx2: #f87171;  --t-merah-garis: rgba(239,68,68,.45);
+  --t-abu-bg:   rgba(148,163,184,.1); --t-abu-tx:    #cbd5e1;  --t-abu-garis:  rgba(148,163,184,.35);
+  --t-kuning-bg:rgba(234,179,8,.12);  --t-kuning-tx: #fde68a;  --t-kuning-garis:rgba(234,179,8,.45);
+  --t-oranye-bg:rgba(249,115,22,.1);  --t-oranye-bg2:rgba(249,115,22,.16); --t-oranye-tx:#fdba74;  --t-oranye-tx2:#fb923c;  --t-oranye-garis:rgba(249,115,22,.45);
+  --t-ungu-bg:  rgba(168,85,247,.12); --t-ungu-bg2:  rgba(168,85,247,.2);  --t-ungu-tx:  #d8b4fe;  --t-ungu-tx2:  #c084fc;  --t-ungu-garis:  rgba(168,85,247,.45);
+  --t-hijau-bg3:rgba(16,185,129,.12); --t-hijau-tx3: #6ee7b7;  --t-hijau-garis2:rgba(16,185,129,.45);
+  --t-kuning-tx2:#fde047;
+  --t-oranye-bg3:rgba(249,115,22,.2); --t-oranye-tx3:#fdba74;  --t-oranye-garis2:rgba(249,115,22,.5);
+  --t-ungu-bg3: rgba(139,92,246,.14); --t-ungu-tx3:  #c4b5fd;  --t-ungu-garis2: rgba(139,92,246,.45);
+  --t-cyan-bg:  rgba(6,182,212,.12);  --t-cyan-tx:   #67e8f9;  --t-cyan-garis:  rgba(6,182,212,.45);
+  --t-kuning-bg2:rgba(234,179,8,.1);  --t-kuning-bg3:rgba(245,158,11,.16); --t-kuning-garis2:rgba(245,158,11,.45);
+  --t-fuchsia-bg:rgba(217,70,239,.12);
+  --t-abu-bg2:  rgba(148,163,184,.06); --t-abu-tx2:  #a8b3c2;  --t-abu-tx3:   #94a3b8;  --t-abu-garis2: rgba(148,163,184,.25);
+  --t-hijau-tx4:#6ee7b7;
+  --t-sky-bg:   rgba(14,165,233,.08); --t-sky-bg2:   rgba(14,165,233,.16); --t-sky-tx: #7dd3fc; --t-sky-garis: rgba(14,165,233,.45);
+  --t-netral-bg:rgba(156,163,175,.16); --t-netral-tx: #d1d5db; --t-netral-garis: rgba(156,163,175,.4);
+  --t-teal-bg:  rgba(20,184,166,.14);  --t-merah-bg0: rgba(239,68,68,.08);
+}

@@ -99,7 +99,7 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
               style={{
                 background: msg.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
                 color:      msg.ok ? 'var(--c-success)'    : 'var(--c-danger)',
-                border:     `1px solid ${msg.ok ? '#86efac' : '#fca5a5'}`,
+                border:     `1px solid ${msg.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`,
               }}>
               {msg.ok ? <CheckCircle2 size={15} className="flex-shrink-0 mt-0.5"/> : <AlertCircle size={15} className="flex-shrink-0 mt-0.5"/>}
               {msg.text}
@@ -266,7 +266,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
                 <div className="px-3 py-2 rounded-xl text-sm flex items-center gap-2"
                   style={{background:msg.ok?'var(--c-success-bg)':'var(--c-danger-bg)',
                           color:msg.ok?'var(--c-success)':'var(--c-danger)',
-                          border:`1px solid ${msg.ok?'#86efac':'#fca5a5'}`}}>
+                          border:`1px solid ${msg.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}`}}>
                   {msg.ok ? <CheckCircle2 size={14}/> : <AlertCircle size={14}/>} {msg.text}
                 </div>
               )}
@@ -588,7 +588,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {errMsg && (
-            <div className="rounded-xl p-3 text-sm font-semibold" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid #fca5a5'}}>
+            <div className="rounded-xl p-3 text-sm font-semibold" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid var(--t-merah-garis)'}}>
               ✗ {errMsg}
             </div>
           )}
@@ -819,7 +819,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
             </div>
           </button>
           <div className="rounded-xl p-3 text-xs space-y-1"
-            style={{ background:'#fef9c3', border:'1px solid #fde047', color:'#854d0e' }}>
+            style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
             <div className="font-bold">⚠️ Aturan:</div>
             <div>• Kolom wajib: <strong>ID Batang, No.SKSHHK, Tanggal, Pembeli</strong></div>
             <div>• Batang harus berstatus AKTIF di Data LHP</div>
@@ -845,7 +845,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
           )}
           {result && (
             <div className="rounded-xl p-4 space-y-3"
-              style={{ background:result.ok?'var(--c-success-bg)':'var(--c-danger-bg)', border:`1px solid ${result.ok?'#86efac':'#fca5a5'}` }}>
+              style={{ background:result.ok?'var(--c-success-bg)':'var(--c-danger-bg)', border:`1px solid ${result.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}` }}>
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color:result.ok?'var(--c-success)':'var(--c-danger)' }}>
@@ -868,7 +868,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
                   <div className="space-y-1 max-h-32 overflow-y-auto">
                     {result.skipped_detail.map((e: Rec,i: number) => (
                       <div key={i} className="text-xs px-2 py-1 rounded"
-                        style={{ background:'rgba(217,119,6,0.08)', color:'#92400e' }}>
+                        style={{ background:'rgba(217,119,6,0.08)', color:'var(--t-oranye-tx)' }}>
                         <span className="font-bold">{e.id_kayu}:</span> {e.alasan}
                       </div>
                     ))}
@@ -936,15 +936,19 @@ function RekapPenjualan() {
     <div className="space-y-4">
       {/* Filter */}
       <div className="card p-4">
-        <div className="flex flex-wrap gap-3">
-          <input className="input w-auto" type="month" placeholder="Bulan" value={filters.bulan}
-            onChange={e => setFilters(f=>({...f,bulan:e.target.value}))}/>
-          <input className="input w-auto" type="date" placeholder="Dari" value={filters.tgl_dari}
-            onChange={e => setFilters(f=>({...f,tgl_dari:e.target.value}))}/>
-          <input className="input w-auto" type="date" placeholder="Sampai" value={filters.tgl_ke}
-            onChange={e => setFilters(f=>({...f,tgl_ke:e.target.value}))}/>
-          <input className="input" style={{maxWidth:200}} placeholder="Filter pembeli…" value={filters.pembeli}
-            onChange={e => setFilters(f=>({...f,pembeli:e.target.value}))}/>
+        <div className="flex flex-wrap gap-3 items-end">
+          <label className="flex flex-col gap-0.5"><span className="pf-label">Bulan</span>
+            <input className="input w-auto" type="month" value={filters.bulan}
+              onChange={e => setFilters(f=>({...f,bulan:e.target.value}))}/></label>
+          <label className="flex flex-col gap-0.5"><span className="pf-label">atau dari tanggal</span>
+            <input className="input w-auto" type="date" value={filters.tgl_dari}
+              onChange={e => setFilters(f=>({...f,tgl_dari:e.target.value}))}/></label>
+          <label className="flex flex-col gap-0.5"><span className="pf-label">sampai tanggal</span>
+            <input className="input w-auto" type="date" value={filters.tgl_ke}
+              onChange={e => setFilters(f=>({...f,tgl_ke:e.target.value}))}/></label>
+          <label className="flex flex-col gap-0.5"><span className="pf-label">Pembeli</span>
+            <input className="input" style={{maxWidth:200}} placeholder="Semua pembeli" value={filters.pembeli}
+              onChange={e => setFilters(f=>({...f,pembeli:e.target.value}))}/></label>
           <button className="btn btn-primary btn-sm" onClick={() => load(filters)}><Search size={13}/> Terapkan</button>
           <button className="btn btn-secondary btn-sm" onClick={() => { const f={tgl_dari:'',tgl_ke:'',pembeli:'',bulan:''}; setFilters(f); load(f) }}>Reset</button>
         </div>
@@ -1025,15 +1029,15 @@ function RekapPenjualan() {
                     {typeof rekap.per_pembeli?.[0]?.jml_skshhk !== 'undefined' && (
                       <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
                     )}
-                    <th colSpan={2} className="ctr text-xs" style={{background:'#f0fdf4',color:'#166534',borderBottom:'2px solid #86efac'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'#eff6ff',color:'#1e40af',borderBottom:'2px solid #93c5fd'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
-                    <th className="num text-xs" style={{background:'#f0fdf4',color:'#166534'}}>Batang</th>
-                    <th className="num text-xs" style={{background:'#f0fdf4',color:'#166534'}}>Volume m³</th>
-                    <th className="num text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>Batang</th>
-                    <th className="num text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>Volume m³</th>
+                    <th className="num text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>Batang</th>
+                    <th className="num text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>Volume m³</th>
+                    <th className="num text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>Batang</th>
+                    <th className="num text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>Volume m³</th>
                     <th className="num text-xs">Batang</th>
                     <th className="num text-xs">Volume m³</th>
                   </tr>
@@ -1047,10 +1051,10 @@ function RekapPenjualan() {
                       {typeof r.jml_skshhk !== 'undefined' && (
                         <td className="num font-mono">{fmtN(r.jml_skshhk)}</td>
                       )}
-                      <td className="num font-mono text-xs" style={{background:'#f0fdf4',color:'#166534'}}>{fmtN(r.meranti_batang||0)}</td>
-                      <td className="num font-mono font-bold text-xs" style={{background:'#f0fdf4',color:'#166534'}}>{fmtV(r.meranti_volume)}</td>
-                      <td className="num font-mono text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>{fmtN(r.rc_batang||0)}</td>
-                      <td className="num font-mono font-bold text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>{fmtV(r.rc_volume)}</td>
+                      <td className="num font-mono text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>{fmtN(r.meranti_batang||0)}</td>
+                      <td className="num font-mono font-bold text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>{fmtV(r.meranti_volume)}</td>
+                      <td className="num font-mono text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>{fmtN(r.rc_batang||0)}</td>
+                      <td className="num font-mono font-bold text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>{fmtV(r.rc_volume)}</td>
                       <td className="num font-mono font-bold">{fmtN(r.batang)}</td>
                       <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</td>
                     </tr>
@@ -1061,10 +1065,10 @@ function RekapPenjualan() {
                         Total {rekap.per_pembeli?.length} Pembeli
                       </td>
                       {typeof rekap.per_pembeli?.[0]?.jml_skshhk !== 'undefined' && <td/>}
-                      <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
-                      <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'var(--t-biru-tx)'}}>{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'var(--t-biru-tx)'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
                       <td className="num font-mono font-bold">{fmtN(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.batang||0),0))}</td>
                       <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_pembeli?.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0))}</td>
                     </tr>
@@ -1083,15 +1087,15 @@ function RekapPenjualan() {
                   <tr>
                     <th rowSpan={2} style={{verticalAlign:'bottom'}}>Blok RKT</th>
                     <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'#f0fdf4',color:'#166534',borderBottom:'2px solid #86efac'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'#eff6ff',color:'#1e40af',borderBottom:'2px solid #93c5fd'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
-                    <th className="num text-xs" style={{background:'#f0fdf4',color:'#166534'}}>Batang</th>
-                    <th className="num text-xs" style={{background:'#f0fdf4',color:'#166534'}}>Volume m³</th>
-                    <th className="num text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>Batang</th>
-                    <th className="num text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>Volume m³</th>
+                    <th className="num text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>Batang</th>
+                    <th className="num text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>Volume m³</th>
+                    <th className="num text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>Batang</th>
+                    <th className="num text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>Volume m³</th>
                     <th className="num text-xs">Batang</th>
                     <th className="num text-xs">Volume m³</th>
                   </tr>
@@ -1110,10 +1114,10 @@ function RekapPenjualan() {
                           <div className="text-xs" style={{color:'var(--c-text3)'}}>{pct}% dari total</div>
                         </td>
                         <td className="num font-mono">{fmtN(r.jml_skshhk)}</td>
-                        <td className="num font-mono text-xs" style={{background:'#f0fdf4',color:'#166534'}}>{fmtN(r.meranti_batang||0)}</td>
-                        <td className="num font-mono font-bold text-xs" style={{background:'#f0fdf4',color:'#166534'}}>{fmtV(r.meranti_volume)}</td>
-                        <td className="num font-mono text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>{fmtN(r.rc_batang||0)}</td>
-                        <td className="num font-mono font-bold text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>{fmtV(r.rc_volume)}</td>
+                        <td className="num font-mono text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>{fmtN(r.meranti_batang||0)}</td>
+                        <td className="num font-mono font-bold text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>{fmtV(r.meranti_volume)}</td>
+                        <td className="num font-mono text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>{fmtN(r.rc_batang||0)}</td>
+                        <td className="num font-mono font-bold text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>{fmtV(r.rc_volume)}</td>
                         <td className="num font-mono font-bold">{fmtN(r.batang)}</td>
                         <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</td>
                       </tr>
@@ -1123,10 +1127,10 @@ function RekapPenjualan() {
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
                       <td className="text-xs uppercase" style={{color:'var(--c-text2)'}}>Total {rekap.per_blok?.length} Blok</td>
                       <td className="num font-mono">{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
-                      <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
-                      <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
-                      <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
+                      <td className="num font-mono text-xs" style={{color:'var(--t-biru-tx)'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
+                      <td className="num font-mono font-bold text-xs" style={{color:'var(--t-biru-tx)'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
                       <td className="num font-mono font-bold">{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.batang||0),0))}</td>
                       <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0))}</td>
                     </tr>
@@ -1172,15 +1176,15 @@ function RekapPenjualan() {
                     <th rowSpan={2} style={{verticalAlign:'bottom'}}>No. PO / Perjanjian</th>
                     <th rowSpan={2} style={{verticalAlign:'bottom'}}>Pembeli</th>
                     <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'#f0fdf4',color:'#166534',borderBottom:'2px solid #86efac'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'#eff6ff',color:'#1e40af',borderBottom:'2px solid #93c5fd'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
-                    <th className="num text-xs" style={{background:'#f0fdf4',color:'#166534'}}>Batang</th>
-                    <th className="num text-xs" style={{background:'#f0fdf4',color:'#166534'}}>Volume m³</th>
-                    <th className="num text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>Batang</th>
-                    <th className="num text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>Volume m³</th>
+                    <th className="num text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>Batang</th>
+                    <th className="num text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>Volume m³</th>
+                    <th className="num text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>Batang</th>
+                    <th className="num text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>Volume m³</th>
                     <th className="num text-xs">Batang</th>
                     <th className="num text-xs">Volume m³</th>
                   </tr>
@@ -1191,10 +1195,10 @@ function RekapPenjualan() {
                       <td className="text-xs font-mono font-bold" style={{color:'var(--c-accent)',maxWidth:200}}>{r.po_perjanjian||'-'}</td>
                       <td className="text-xs">{r.pembeli}</td>
                       <td className="num font-mono">{fmtN(r.jml_skshhk)}</td>
-                      <td className="num font-mono text-xs" style={{background:'#f0fdf4',color:'#166534'}}>{fmtN(r.meranti_batang||0)}</td>
-                      <td className="num font-mono font-bold text-xs" style={{background:'#f0fdf4',color:'#166534'}}>{fmtV(r.meranti_volume)}</td>
-                      <td className="num font-mono text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>{fmtN(r.rc_batang||0)}</td>
-                      <td className="num font-mono font-bold text-xs" style={{background:'#eff6ff',color:'#1e40af'}}>{fmtV(r.rc_volume)}</td>
+                      <td className="num font-mono text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>{fmtN(r.meranti_batang||0)}</td>
+                      <td className="num font-mono font-bold text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>{fmtV(r.meranti_volume)}</td>
+                      <td className="num font-mono text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>{fmtN(r.rc_batang||0)}</td>
+                      <td className="num font-mono font-bold text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)'}}>{fmtV(r.rc_volume)}</td>
                       <td className="num font-mono font-bold">{fmtN(r.batang)}</td>
                       <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(r.volume)}</td>
                     </tr>
@@ -1204,10 +1208,10 @@ function RekapPenjualan() {
                       Total {rekap.per_po?.length} PO/Perjanjian
                     </td>
                     <td className="num font-mono">{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
-                    <td className="num font-mono text-xs" style={{color:'#166534'}}>{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
-                    <td className="num font-mono font-bold text-xs" style={{color:'#166534'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
-                    <td className="num font-mono text-xs" style={{color:'#1e40af'}}>{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
-                    <td className="num font-mono font-bold text-xs" style={{color:'#1e40af'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
+                    <td className="num font-mono text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
+                    <td className="num font-mono font-bold text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
+                    <td className="num font-mono text-xs" style={{color:'var(--t-biru-tx)'}}>{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+(r.rc_batang||0),0))}</td>
+                    <td className="num font-mono font-bold text-xs" style={{color:'var(--t-biru-tx)'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.rc_volume||0),0))}</td>
                     <td className="num font-mono font-bold">{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.batang||0),0))}</td>
                     <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.volume||0),0))}</td>
                   </tr>
@@ -1405,8 +1409,8 @@ function RekapSKSHHK() {
                       <td style={{padding:'5px 8px',borderRight:'1px solid var(--c-border)'}}>{r.jenis_kayu}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',color:bks?'#2563eb':'var(--c-text3)'}}>{bks||'-'}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bks?'#2563eb':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bks?fmtV4(vks):'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bkb?'#1d4ed8':'var(--c-text3)'}}>{bkb||'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bkb?'#1d4ed8':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bkb?fmtV4(vkb):'-'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)'}}>{bkb||'-'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bkb?fmtV4(vkb):'-'}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',fontWeight:700}}>{tb}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',fontWeight:700,color:'var(--c-accent)'}}>{fmtV4(tv)}</td>
                     </tr>
@@ -1418,9 +1422,9 @@ function RekapSKSHHK() {
                     TOTAL
                   </td>
                   <td style={{padding:'6px 8px',textAlign:'right',color:'#2563eb'}}>{totals.batang_kbs??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'#2563eb',borderRight:'1px solid #cbd5e1'}}>{fmtV4(totals.volume_kbs)}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',color:'#1d4ed8'}}>{totals.batang_kbb??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'#1d4ed8',borderRight:'1px solid #cbd5e1'}}>{fmtV4(totals.volume_kbb)}</td>
+                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'#2563eb',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbs)}</td>
+                  <td style={{padding:'6px 8px',textAlign:'right',color:'var(--t-biru-tx2)'}}>{totals.batang_kbb??0}</td>
+                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--t-biru-tx2)',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbb)}</td>
                   <td style={{padding:'6px 8px',textAlign:'right'}}>{totals.total_batang??0}</td>
                   <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--c-accent)'}}>{fmtV4(totals.total_volume)}</td>
                 </tr>
@@ -1850,7 +1854,7 @@ export default function PenjualanPage() {
   usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="ID batang, SKSHHK, pembeli…"
+        <input aria-label="Pencarian" className="input" placeholder="ID batang, SKSHHK, pembeli…"
           value={inputQ} onChange={e => setInputQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') setFilter(f => ({ ...f, q: inputQ })) }} />
         <button className="btn btn-primary btn-sm" onClick={() => setFilter(f => ({ ...f, q: inputQ }))}>
@@ -1859,23 +1863,23 @@ export default function PenjualanPage() {
       </GrupPanel>
 
       <GrupPanel label="Periode" aktif={(filter.tgl_dari || filter.tgl_ke) ? 1 : 0}>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari</label>
-        <input type="date" className="input" value={filter.tgl_dari}
+        <label className="pf-label">Dari</label>
+        <input aria-label="Dari tanggal" type="date" className="input" value={filter.tgl_dari}
           onChange={e => setFilter(f => ({ ...f, tgl_dari: e.target.value }))} />
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai</label>
-        <input type="date" className="input" value={filter.tgl_ke}
+        <label className="pf-label">Sampai</label>
+        <input aria-label="Sampai tanggal" type="date" className="input" value={filter.tgl_ke}
           onChange={e => setFilter(f => ({ ...f, tgl_ke: e.target.value }))} />
       </GrupPanel>
 
       <GrupPanel label="Pembeli & tujuan" aktif={[filter.pembeli, filter.tujuan].filter(Boolean).length}>
-        <select className="input" value={filter.pembeli}
+        <select aria-label="Pembeli" className="input" value={filter.pembeli}
           onChange={e => setFilter(f => ({ ...f, pembeli: e.target.value }))}>
           <option value="">Semua pembeli</option>
           {(stats?.per_pembeli || []).map((x: Rec) => (
             <option key={x.pembeli} value={x.pembeli}>{x.pembeli}</option>
           ))}
         </select>
-        <input className="input" list="daftar-tujuan-skshhk" placeholder="Semua tujuan"
+        <input aria-label="Tujuan" className="input" list="daftar-tujuan-skshhk" placeholder="Semua tujuan"
           value={filter.tujuan} onChange={e => setFilter(f => ({ ...f, tujuan: e.target.value }))} />
         <datalist id="daftar-tujuan-skshhk">
           {(stats?.per_tujuan || []).map((t: Rec) => (

@@ -27,16 +27,16 @@ import Spinner from '../components/Spinner'
 import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR: Record<string, Rec> = {
-  '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
-  '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
-  '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
-  '40-49 cm': { bg:'#f0fdf4', text:'#15803d', border:'#86efac' },
-  '50-59 cm': { bg:'#fff7ed', text:'#c2410c', border:'#fdba74' },
-  '60 cm Up': { bg:'#fdf4ff', text:'#7e22ce', border:'#d8b4fe' },
+  '10-19 cm': { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' },
+  '20-29 cm': { bg:'var(--t-kuning-bg2)', text:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)' },
+  '30-39 cm': { bg:'var(--t-biru-bg)', text:'var(--t-biru-tx2)', border:'var(--t-biru-garis)' },
+  '40-49 cm': { bg:'var(--t-hijau-bg)', text:'var(--t-hijau-tx2)', border:'var(--t-hijau-garis)' },
+  '50-59 cm': { bg:'var(--t-oranye-bg2)', text:'var(--t-oranye-tx3)', border:'var(--t-oranye-garis2)' },
+  '60 cm Up': { bg:'var(--t-fuchsia-bg)', text:'var(--t-ungu-tx)', border:'var(--t-ungu-garis)' },
 }
 
 function BadgeKelDiam({ val }: { val: any }) {
-  const c = KEL_DIAM_COLOR[val] || { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' }
+  const c = KEL_DIAM_COLOR[val] || { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' }
   return (
     <span className="badge text-xs" style={{ background: c.bg, color: c.text, border:`1px solid ${c.border}` }}>
       {val || '-'}
@@ -123,8 +123,8 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
 
           {/* Info auto-detect */}
           <div className="rounded-xl p-3 space-y-2"
-            style={{ background:'#fffbeb', border:'1px solid #fde68a' }}>
-            <div className="text-xs font-bold" style={{ color:'#92400e' }}>⚡ Auto-generate saat upload:</div>
+            style={{ background:'var(--t-oranye-bg)', border:'1px solid var(--t-kuning-garis2)' }}>
+            <div className="text-xs font-bold" style={{ color:'var(--t-oranye-tx)' }}>⚡ Auto-generate saat upload:</div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{ color:'#78350f' }}>
               <div>• <b>Kelompok Jenis</b> - dari nama jenis kayu</div>
               <div>• <b>KBK</b> - diameter 10-19 cm</div>
@@ -174,7 +174,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
             <div className="rounded-xl p-4 space-y-3"
               style={{
                 background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-                border: `1px solid ${result.ok ? '#86efac' : '#fca5a5'}`
+                border: `1px solid ${result.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`
               }}>
               <div className="flex items-center gap-2">
                 {result.ok
@@ -207,7 +207,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                   <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1">
                     {result.duplikat_ids.map((id: string,i: number) => (
                       <span key={i} className="font-mono text-xs px-2 py-0.5 rounded"
-                        style={{ background:'rgba(217,119,6,0.1)', color:'#92400e', border:'1px solid #fde68a' }}>
+                        style={{ background:'rgba(217,119,6,0.1)', color:'var(--t-oranye-tx)', border:'1px solid var(--t-kuning-garis2)' }}>
                         {id}
                       </span>
                     ))}
@@ -984,11 +984,11 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
 
   const StatusBadge = ({ v }: { v: any }) => v === 'sudah_lhp'
     ? <span className="badge badge-teal text-xs">Sudah LHP</span>
-    : <span className="badge text-xs" style={{ background: '#fffbeb', color: '#854d0e', border: '1px solid #fde68a' }}>Belum LHP</span>
+    : <span className="badge text-xs" style={{ background: 'var(--t-oranye-bg)', color: 'var(--t-kuning-tx)', border: '1px solid var(--t-kuning-garis2)' }}>Belum LHP</span>
 
   const LookupBadge = ({ ditemukan }: { ditemukan: any }) => ditemukan
     ? <span className="badge badge-teal text-xs"><CheckCircle2 size={10}/> Ditemukan</span>
-    : <span className="badge text-xs" style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fca5a5' }}><XCircle size={10}/> Tidak Ditemukan</span>
+    : <span className="badge text-xs" style={{ background: 'var(--t-merah-bg)', color: '#dc2626', border: '1px solid var(--t-merah-garis)' }}><XCircle size={10}/> Tidak Ditemukan</span>
 
   return (
     <div className="space-y-4">
@@ -999,7 +999,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
             {rekap.total_lhp ? ` (${Math.round(rekap.total / rekap.total_lhp * 100)}%)` : ''}</span>
           <span>Sisa belum masuk buku ukur: <b style={{ color: '#d97706' }}>{Math.max(0, (rekap.total_lhp || 0) - (rekap.total || 0))}</b> batang</span>
           {rekap.duplikat > 0 && (
-            <span style={{ color: '#b45309' }}>
+            <span style={{ color: 'var(--t-oranye-tx2)' }}>
               ⚠ {rekap.duplikat} baris duplikat terdeteksi (dari {rekap.baris_tersimpan} baris tersimpan) — sudah diabaikan dari perhitungan
             </span>
           )}
@@ -1109,7 +1109,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
                       {item.data
                         ? item.data.status_lhp === 'SUDAH_LHP'
                           ? <span className="badge badge-teal text-xs">Sudah LHP</span>
-                          : <span className="badge text-xs" style={{ background: '#fffbeb', color: '#854d0e', border: '1px solid #fde68a' }}>Belum LHP</span>
+                          : <span className="badge text-xs" style={{ background: 'var(--t-oranye-bg)', color: 'var(--t-kuning-tx)', border: '1px solid var(--t-kuning-garis2)' }}>Belum LHP</span>
                         : <span className="text-xs" style={{ color: 'var(--c-text3)' }}>-</span>}
                     </td>
                     {canEdit && (
@@ -1519,7 +1519,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
               {uploadResult && (
                 <div className="rounded-xl p-4"
                   style={{ background: uploadResult.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-                    border:`1px solid ${uploadResult.ok ? '#86efac' : '#fca5a5'}` }}>
+                    border:`1px solid ${uploadResult.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}` }}>
                   <div className="flex items-center gap-2 font-bold text-sm"
                     style={{ color: uploadResult.ok ? 'var(--c-success)' : 'var(--c-danger)' }}>
                     {uploadResult.ok ? <CheckCircle2 size={18}/> : <XCircle size={18}/>}
@@ -1872,7 +1872,7 @@ export default function PengukuranPage() {
   usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="ID, jenis, petak, blok…"
+        <input aria-label="Pencarian" className="input" placeholder="ID, jenis, petak, blok…"
           value={inputQ} onChange={e => setInputQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') { setFilters(f => ({ ...f, q: inputQ })); setPage(1) } }} />
         <button className="btn btn-primary btn-sm" onClick={() => { setFilters(f => ({ ...f, q: inputQ })); setPage(1) }}>
@@ -1880,28 +1880,28 @@ export default function PengukuranPage() {
         </button>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filters.blok, filters.kelompok, filters.kel_diam, filters.kontraktor, filters.tpn, filters.belum_buku_ukur, filters.belum_lhp].filter(Boolean).length}>
-        <select className="input" value={filters.blok}
+        <select aria-label="Blok" className="input" value={filters.blok}
           onChange={e => { setFilters(f => ({ ...f, blok: e.target.value })); setPage(1) }}>
           <option value="">Semua blok RKT</option>
           {(opts.blok || []).map(b => <option key={b} value={b}>{b}</option>)}
         </select>
-        <select className="input" value={filters.kelompok}
+        <select aria-label="Kelompok jenis" className="input" value={filters.kelompok}
           onChange={e => { setFilters(f=>({...f,kelompok:e.target.value})); setPage(1) }}>
           <option value="">Semua kelompok</option>
           <option value="Meranti">Meranti</option>
           <option value="RC">RC</option>
         </select>
-        <select className="input" value={filters.kel_diam}
+        <select aria-label="Kelas diameter" className="input" value={filters.kel_diam}
           onChange={e => { setFilters(f=>({...f,kel_diam:e.target.value})); setPage(1) }}>
           <option value="">Semua kelas diameter</option>
           {KEL_DIAM_OPTS.map(k => <option key={k} value={k}>{k}</option>)}
         </select>
-        <select className="input" value={filters.kontraktor}
+        <select aria-label="Kontraktor" className="input" value={filters.kontraktor}
           onChange={e => { setFilters(f => ({ ...f, kontraktor: e.target.value })); setPage(1) }}>
           <option value="">Semua kontraktor</option>
           {(opts.kontraktor || []).map(k => <option key={k} value={k}>{k}</option>)}
         </select>
-        <select className="input" value={filters.tpn}
+        <select aria-label="TPn" className="input" value={filters.tpn}
           title="TPn tempat kayu dikumpulkan (master TPn)"
           onChange={e => { setFilters(f=>({...f,tpn:e.target.value})); setPage(1) }}>
           <option value="">Semua TPn</option>
@@ -1924,21 +1924,21 @@ export default function PengukuranPage() {
         </label>
       </GrupPanel>
       <GrupPanel label="Tanggal ukur" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
-        <select className="input" value={quickTahun}
+        <select aria-label="Tahun ukur" className="input" value={quickTahun}
           onChange={e => { const t = e.target.value; setQuickTahun(t); setQuickBulan(''); applyQuickDate(t, '') }}>
           <option value="">Semua tahun</option>
           {(opts.tahun || []).map(t => <option key={t} value={t}>{t}</option>)}
         </select>
-        <select className="input" value={quickBulan} disabled={!quickTahun}
+        <select aria-label="Bulan ukur" className="input" value={quickBulan} disabled={!quickTahun}
           onChange={e => { const b = e.target.value; setQuickBulan(b); applyQuickDate(quickTahun, b) }}
           style={{ opacity: quickTahun ? 1 : 0.45 }}>
           <option value="">Semua bulan</option>
           {BULAN_OPTS.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>atau rentang</label>
-        <input type="date" className="input" value={filters.tgl_dari}
+        <label className="pf-label">atau rentang</label>
+        <input aria-label="Dari tanggal" type="date" className="input" value={filters.tgl_dari}
           onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_dari: e.target.value })); setPage(1) }} />
-        <input type="date" className="input" value={filters.tgl_sampai}
+        <input aria-label="Sampai tanggal" type="date" className="input" value={filters.tgl_sampai}
           onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_sampai: e.target.value })); setPage(1) }} />
         <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
       </GrupPanel>
@@ -2124,7 +2124,7 @@ function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any;
               ))}
             </select>
             {!daftar.length && (
-              <div className="text-xs mt-1" style={{ color:'var(--c-warn, #b45309)' }}>
+              <div className="text-xs mt-1" style={{ color:'var(--c-warn, var(--t-oranye-tx2))' }}>
                 Master TPn masih kosong — isi dulu lewat Master &gt; TPn.
               </div>
             )}

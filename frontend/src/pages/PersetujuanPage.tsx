@@ -221,7 +221,7 @@ const tarifTeks = (t: Rec | null | undefined) => !t ? '—'
 
 /** Telaah tarif PSDH/DR (backend `?uji=1`, tanpa tulis): angka yang dicocokkan dengan dokumen LHP lapangan. */
 function TelaahTarif({ t }: { t: Rec }) {
-  if (t.galat) return <div className="p-2 rounded" style={{ background: 'var(--c-surface2)', color: '#b91c1c' }}>
+  if (t.galat) return <div className="p-2 rounded" style={{ background: 'var(--c-surface2)', color: 'var(--t-merah-tx)' }}>
     Pemeriksaan gagal: {typeof t.galat === 'string' ? t.galat : JSON.stringify(t.galat)}</div>
   const r: Rec = t.ringkas || {}
   const baris: Rec[] = t.baris || []
@@ -241,7 +241,7 @@ function TelaahTarif({ t }: { t: Rec }) {
     <div className="space-y-2">
       <KpiStrip items={kpi} />
       {galat.length > 0 && (
-        <div className="p-2 rounded space-y-0.5" style={{ background: 'var(--c-surface2)', color: '#b91c1c' }}>
+        <div className="p-2 rounded space-y-0.5" style={{ background: 'var(--c-surface2)', color: 'var(--t-merah-tx)' }}>
           <b>{galat.length} baris bermasalah — bila disetujui, tidak ada yang disimpan:</b>
           {galat.slice(0, 50).map((g, i) => <div key={i}>Baris {g.row ?? '-'} · {g.no_lhp} {g.jenis}: {g.error}</div>)}
         </div>
