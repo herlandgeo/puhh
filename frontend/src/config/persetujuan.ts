@@ -7,7 +7,11 @@ export const NAMA_MODUL: Record<string, string> = {
   penarikan: 'Penarikan Kayu',
   plugin: 'Plugin',
   sipashut: 'Laporan (SIPASHUT/Luasan/Harian)',
+  psdh: 'Laporan PSDH/DR',
   master: 'Master Data',
+  industri: 'Portal Industri',
+  pemasaran: 'Pemasaran',
+  admin: 'Input admin',
 }
 
 export const STATUS_PERSETUJUAN: Record<string, [kelas: string, label: string]> = {

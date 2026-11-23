@@ -50,6 +50,12 @@ pub fn nama_kelas_psycopg(e: &sqlx::Error) -> &'static str {
 /// `ramah(e)` untuk galat basis data; mencatat galat asli ke log.
 pub fn ramah_sqlx(e: &sqlx::Error) -> String {
     eprintln!("Galat: {e}");
+    // galat buatan aplikasi di tengah transaksi (mis. status batang berubah): pesannya sudah ramah
+    if let sqlx::Error::Protocol(m) = e {
+        if m.starts_with("Batang ") || m.starts_with("Potongan ") {
+            return m.clone();
+        }
+    }
     let kode = e.as_database_error().and_then(|d| d.code().map(|c| c.to_string()));
     match kode {
         Some(k) => dari_sqlstate(&k).to_string(),

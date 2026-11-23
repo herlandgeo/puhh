@@ -222,8 +222,12 @@ async fn simpan(
         return salah(StatusCode::BAD_REQUEST, "Minimal 1 potongan");
     }
 
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let Some(batang) = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id_kayu)).await? else {
+    // satu transaksi + kunci baris induk: penjualan/afkir batang yang sama menunggu sampai selesai,
+    // dan putus koneksi di tengah tidak meninggalkan potongan AKTIF dengan induk yang masih AKTIF
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
+    let Some(batang) =
+        db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1 FOR UPDATE").bind(&id_kayu)).await?
+    else {
         return salah(StatusCode::NOT_FOUND, "Batang tidak ditemukan");
     };
     let status = batang.get("status_baris").and_then(Value::as_str).unwrap_or("");
@@ -318,13 +322,18 @@ async fn simpan(
             pr.ikat(sql(p.get("keterangan"))),
             pr.ikat(Some(uid.to_string())),
         );
+        // SAVEPOINT: satu potongan gagal tidak membatalkan potongan lain (perilaku lama per potongan)
+        db::jalankan(&mut c, sqlx::query("SAVEPOINT pot")).await?;
         if let Err(e) = pr.kueri(&sql_ins).execute(&mut *c).await {
+            db::jalankan(&mut c, sqlx::query("ROLLBACK TO SAVEPOINT pot")).await?;
             tambah_galat(&mut galat, &ramah_sqlx(&e));
             continue;
         }
+        db::jalankan(&mut c, sqlx::query("RELEASE SAVEPOINT pot")).await?;
         masuk.push(id_potongan.clone());
         // audit_log manual; gagal menulis jejak tidak membatalkan potongan
         let baru = json!({ "id_batang_induk": id_kayu, "id_potongan": id_potongan, "volume_m3": u_.volume });
+        db::jalankan(&mut c, sqlx::query("SAVEPOINT aud")).await?;
         if let Err(e) = sqlx::query(
             "INSERT INTO audit_log(tabel, record_id, aksi, data_lama, data_baru, user_id, ip_address)
              VALUES('t_bucking', $1, 'INSERT', NULL, $2::jsonb, $3, $4)",
@@ -337,15 +346,18 @@ async fn simpan(
         .await
         {
             eprintln!("Gagal menulis audit_log: {e}");
+            db::jalankan(&mut c, sqlx::query("ROLLBACK TO SAVEPOINT aud")).await?;
         }
     }
 
     if !masuk.is_empty() {
         db::jalankan(
             &mut c,
-            sqlx::query("UPDATE t_lhp_batang SET status_baris='DIBUCKING', updated_at=now() WHERE id_kayu=$1").bind(&id_kayu),
+            sqlx::query("UPDATE t_lhp_batang SET status_baris='DIBUCKING', updated_at=now() WHERE id_kayu=$1 AND status_baris IN ('AKTIF','DIBUCKING')")
+                .bind(&id_kayu),
         )
         .await?;
+        c.commit().await.map_err(db::galat_db)?;
     }
     let status = if masuk.is_empty() { StatusCode::BAD_REQUEST } else { StatusCode::CREATED };
     Ok((

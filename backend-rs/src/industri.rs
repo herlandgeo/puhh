@@ -580,13 +580,13 @@ pub type StokJenis = BTreeMap<String, (BTreeMap<String, f64>, f64)>;
 /// (`lap_lmkb_industri`) dan Tab Rekap. `jenis` = batasi satu jenis produksi.
 pub type PerJenisKel = BTreeMap<(String, String), f64>;
 
-pub async fn keluar_olahan(s: &AppState, tpk: Option<&str>, jenis: Option<&str>) -> Result<(PerJenisKel, PerJenisKel), ApiError> {
+pub async fn keluar_olahan(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis: Option<&str>) -> Result<(PerJenisKel, PerJenisKel), ApiError> {
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
     let tp = p.ikat(tpk.map(String::from));
     let jn = p.ikat(jenis.map(String::from));
-    let jual = baris(
-        s,
+    let jual = baris_di(
+        &mut *c,
         &p,
         &format!(
             "SELECT jenis, kel, COALESCE(SUM(v),0)::float AS v FROM (
@@ -604,8 +604,8 @@ pub async fn keluar_olahan(s: &AppState, tpk: Option<&str>, jenis: Option<&str>)
         ),
     )
     .await?;
-    let dkds = baris(
-        s,
+    let dkds = baris_di(
+        &mut *c,
         &p,
         &format!(
             "SELECT i.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kel,
@@ -624,13 +624,13 @@ pub async fn keluar_olahan(s: &AppState, tpk: Option<&str>, jenis: Option<&str>)
 }
 
 /// Volume produksi s.d. kini per (jenis, kelompok).
-pub async fn produksi_olahan(s: &AppState, tpk: Option<&str>, jenis: Option<&str>) -> Result<PerJenisKel, ApiError> {
+pub async fn produksi_olahan(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis: Option<&str>) -> Result<PerJenisKel, ApiError> {
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
     let tp = p.ikat(tpk.map(String::from));
     let jn = p.ikat(jenis.map(String::from));
-    let prod = baris(
-        s,
+    let prod = baris_di(
+        &mut *c,
         &p,
         &format!(
             "SELECT p.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kel,
@@ -647,9 +647,9 @@ pub async fn produksi_olahan(s: &AppState, tpk: Option<&str>, jenis: Option<&str
 }
 
 /// Stok bersih per jenis: per_kelompok (kelompok yang pernah diproduksi, tanpa `'-'`) dan total.
-pub async fn stok_bersih(s: &AppState, tpk: Option<&str>, jenis: Option<&str>) -> Result<StokJenis, ApiError> {
-    let prod = produksi_olahan(s, tpk, jenis).await?;
-    let (jual, dkds) = keluar_olahan(s, tpk, jenis).await?;
+pub async fn stok_bersih(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis: Option<&str>) -> Result<StokJenis, ApiError> {
+    let prod = produksi_olahan(&mut *c, tpk, jenis).await?;
+    let (jual, dkds) = keluar_olahan(&mut *c, tpk, jenis).await?;
     let mut out = StokJenis::new();
     let jenis_semua: BTreeSet<&String> = prod.keys().chain(jual.keys()).chain(dkds.keys()).map(|k| &k.0).collect();
     for j in jenis_semua {
@@ -667,8 +667,29 @@ pub async fn stok_bersih(s: &AppState, tpk: Option<&str>, jenis: Option<&str>) -
 }
 
 /// `_stok_produk_semua(tpk)`: stok produk SELURUH jenis sekaligus (jenis tanpa data = nol).
-pub async fn stok_produk_semua(s: &AppState, tpk: Option<&str>) -> Result<StokJenis, ApiError> {
-    let mut st = stok_bersih(s, tpk, None).await?;
+/// Kueri baca di koneksi tertentu (mis. koneksi transaksi penulis yang memegang kunci stok).
+pub(crate) async fn baris_di(c: &mut sqlx::PgConnection, p: &Param, q: &str) -> Result<Vec<Baris>, ApiError> {
+    db::semua_di(c, p.kueri(q)).await
+}
+
+/// Kunci bersama SEMUA penulis stok kayu olahan (penjualan olahan, DKDS buat/ubah). Diambil di awal
+/// transaksi, SEBELUM cek stok: tanpa ini dua simpan serentak sama-sama lolos cek lalu stok minus.
+pub(crate) async fn kunci_stok_olahan(c: &mut sqlx::PgConnection) -> Result<(), ApiError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('sipuhh_stok_olahan'))")
+        .persistent(false)
+        .execute(c)
+        .await
+        .map_err(db::galat_db)?;
+    Ok(())
+}
+
+/// Koneksi baca biasa dari pool (layar ringkasan yang tak menulis).
+pub(crate) async fn koneksi(s: &AppState) -> Result<sqlx::pool::PoolConnection<sqlx::Postgres>, ApiError> {
+    s.pool.acquire().await.map_err(db::galat_db)
+}
+
+pub async fn stok_produk_semua(c: &mut sqlx::PgConnection, tpk: Option<&str>) -> Result<StokJenis, ApiError> {
+    let mut st = stok_bersih(c, tpk, None).await?;
     Ok(JENIS_PRODUKSI.iter().map(|j| (j.to_string(), st.remove(*j).unwrap_or_default())).collect())
 }
 
@@ -682,7 +703,7 @@ pub fn stok_ke_json(st: &StokJenis) -> Value {
 
 async fn stok_produk(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
-    let st = stok_produk_semua(&s, tpk_arg(&a).as_deref()).await?;
+    let st = stok_produk_semua(&mut *koneksi(&s).await?, tpk_arg(&a).as_deref()).await?;
     jawab(StatusCode::OK, stok_ke_json(&st))
 }
 
@@ -724,7 +745,7 @@ async fn produksi_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q)
         ),
     )
     .await?;
-    let stok = stok_produk_semua(&s, tpk.as_deref()).await?;
+    let stok = stok_produk_semua(&mut *koneksi(&s).await?, tpk.as_deref()).await?;
     let mut out = Map::new();
     for j in JENIS_PRODUKSI {
         let mut r: Baris = rows

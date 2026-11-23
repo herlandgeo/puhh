@@ -194,15 +194,15 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     );
 
     // 7 kueri serentak: basis data jauh, jumlah perjalanan yang menentukan waktu tunggu.
-    let (summary, per_kelompok, per_kel_diam, per_sortimen, per_blok, per_jenis, per_blok_summary) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_summary)),
-        db::daftar(&s.pool, p.kueri(&sql_kel)),
-        db::daftar(&s.pool, p.kueri(&sql_diam)),
-        db::daftar(&s.pool, p.kueri(&sql_sort)),
-        db::daftar(&s.pool, p.kueri(&sql_blok)),
-        db::daftar(&s.pool, p.kueri(&sql_jenis)),
-        db::daftar(&s.pool, pb.kueri(&sql_blok_sum)),
-    )?;
+    // satu perjalanan, satu koneksi (dulu try_join paralel menyita seluruh pool)
+    let mut h = db::banyak(&s.pool, &[(&sql_summary, &p), (&sql_kel, &p), (&sql_diam, &p), (&sql_sort, &p), (&sql_blok, &p), (&sql_jenis, &p), (&sql_blok_sum, &pb)]).await?.into_iter();
+    let summary = h.next().unwrap_or_default();
+    let per_kelompok = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_kel_diam = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_sortimen = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_blok = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_jenis = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_blok_summary = db::jadi_daftar(h.next().unwrap_or_default());
     Ok(Json(json!({
         "summary": summary.into_iter().next().map(Value::Object).unwrap_or(Value::Null),
         "per_kelompok": per_kelompok,

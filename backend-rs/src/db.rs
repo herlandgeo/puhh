@@ -396,6 +396,62 @@ pub async fn semua_banyak(c: &mut PgConnection, sqls: &[&str]) -> Result<Vec<Vec
     Ok(hasil)
 }
 
+/// Nilai `Param` menjadi literal SQL ber-dollar-quote (`$v$…$v$`): tanpa aturan escape sama sekali,
+/// jadi isi pengguna tak bisa keluar dari literal (tag dipilih yang tak muncul di isinya). NULL apa adanya.
+fn literal(v: Option<&str>) -> String {
+    let Some(v) = v else { return "NULL".into() };
+    // tag sah = kemunculan pertamanya di `isi + tag` tepat di akhir (isi tak bisa menutup lebih awal,
+    // termasuk isi yang berakhiran "$v")
+    let mut n = 0u32;
+    loop {
+        let tag = if n == 0 { "$v$".to_string() } else { format!("$v{n}$") };
+        if format!("{v}{tag}").find(&tag) == Some(v.len()) {
+            return format!("{tag}{v}{tag}");
+        }
+        n += 1;
+    }
+}
+
+/// SQL ber-placeholder `$n` + `Param` → SQL berliteral (satu kali lintas, isi yang disisipkan tidak
+/// dipindai ulang). Hanya untuk `banyak`: protokol simple-query tidak bisa mengikat parameter.
+pub fn sisipkan(sql: &str, p: &Param) -> String {
+    let b = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len() + 64);
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'$' && i + 1 < b.len() && b[i + 1].is_ascii_digit() {
+            let mut j = i + 1;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            let n: usize = sql[i + 1..j].parse().unwrap_or(0);
+            if n >= 1 && n <= p.0.len() {
+                out.push_str(&literal(p.0[n - 1].as_deref()));
+                i = j;
+                continue;
+            }
+        }
+        let ch = sql[i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// Banyak SELECT berparameter dalam SATU perjalanan & SATU koneksi (basis data jauh, pool kecil):
+/// pengganti `try_join!` paralel yang memakai satu koneksi pool per kueri.
+pub async fn banyak(pool: &PgPool, kueri: &[(&str, &Param)]) -> Result<Vec<Vec<Baris>>, ApiError> {
+    let sqls: Vec<String> = kueri.iter().map(|(q, p)| sisipkan(q, p)).collect();
+    let rujukan: Vec<&str> = sqls.iter().map(String::as_str).collect();
+    let mut c = pool.acquire().await.map_err(galat_db)?;
+    semua_banyak(&mut c, &rujukan).await
+}
+
+/// Bentuk `daftar` (JSON array) dari hasil `banyak`.
+pub fn jadi_daftar(v: Vec<Baris>) -> Value {
+    Value::Array(v.into_iter().map(Value::Object).collect())
+}
+
 /// `execute(...)` → rowcount.
 pub async fn jalankan(c: &mut PgConnection, q: Query<'_, Postgres, PgArguments>) -> Result<u64, ApiError> {
     Ok(q.execute(c).await.map_err(galat_db)?.rows_affected())
@@ -475,5 +531,34 @@ mod uji_wib {
         let utc = chrono::Utc::now().date_naive();
         let wib = hari_ini_wib();
         assert!(wib == utc || wib == utc.succ_opt().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod uji_sisipkan {
+    use super::*;
+
+    #[test]
+    fn literal_tidak_bisa_keluar() {
+        let mut p = Param::default();
+        let a = p.ikat_str("x' OR 1=1 --");
+        let b = p.ikat(None);
+        let c = p.ikat_str("$v$; DROP TABLE t; $v$");
+        let q = sisipkan(&format!("SELECT {a}, {b}::text, {c}, $9"), &p);
+        assert_eq!(q, "SELECT $v$x' OR 1=1 --$v$, NULL::text, $v1$$v$; DROP TABLE t; $v$$v1$, $9");
+        // isi yang memuat "$1" tidak diganti ulang
+        let mut p = Param::default();
+        let a = p.ikat_str("$1$2");
+        assert_eq!(sisipkan(&format!("SELECT {a}"), &p), "SELECT $v$$1$2$v$");
+        // isi berakhiran "$v" akan menutup "$v$" terlalu awal → tag lain
+        let mut p = Param::default();
+        let a = p.ikat_str("x$v");
+        assert_eq!(sisipkan(&format!("SELECT {a}"), &p), "SELECT $v1$x$v$v1$");
+        // $10 bukan $1 + "0"
+        let mut p = Param::default();
+        for i in 1..=10 {
+            p.ikat_str(&i.to_string());
+        }
+        assert_eq!(sisipkan("$10,$1", &p), "$v$10$v$,$v$1$v$");
     }
 }

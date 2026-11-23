@@ -594,16 +594,16 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ORDER BY kode_blok, petak"
     );
 
-    let (summary, per_kelompok, kel_diam, per_blok, per_jenis, per_bulan, per_kontraktor, per_petak) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_summary)),
-        db::daftar(&s.pool, p.kueri(&sql_kelompok)),
-        db::daftar(&s.pool, p.kueri(&sql_kel_diam)),
-        db::daftar(&s.pool, p.kueri(&sql_blok)),
-        db::daftar(&s.pool, p.kueri(&sql_jenis)),
-        db::daftar(&s.pool, p.kueri(&sql_bulan)),
-        db::daftar(&s.pool, p.kueri(&sql_kontraktor)),
-        db::daftar(&s.pool, p.kueri(&sql_petak)),
-    )?;
+    // satu perjalanan, satu koneksi (dulu try_join paralel menyita seluruh pool)
+    let mut h = db::banyak(&s.pool, &[(&sql_summary, &p), (&sql_kelompok, &p), (&sql_kel_diam, &p), (&sql_blok, &p), (&sql_jenis, &p), (&sql_bulan, &p), (&sql_kontraktor, &p), (&sql_petak, &p)]).await?.into_iter();
+    let summary = h.next().unwrap_or_default();
+    let per_kelompok = db::jadi_daftar(h.next().unwrap_or_default());
+    let kel_diam = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_blok = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_jenis = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_bulan = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_kontraktor = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_petak = db::jadi_daftar(h.next().unwrap_or_default());
     berhasil(
         StatusCode::OK,
         json!({

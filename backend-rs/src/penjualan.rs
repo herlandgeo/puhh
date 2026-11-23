@@ -721,11 +721,15 @@ async fn sisip_penjualan(
     let mut pu = Param::default();
     let k = pu.ikat_str(id_db);
     let sql_u = if is_bck {
-        format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k}")
+        format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k} AND status='AKTIF'")
     } else {
-        format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k}")
+        format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k} AND status_baris='AKTIF'")
     };
-    pu.kueri(&sql_u).execute(&mut *tx).await?;
+    // cek stok terjadi sebelum transaksi: batang bisa dibucking/diafkir di sela-selanya
+    if pu.kueri(&sql_u).execute(&mut *tx).await?.rows_affected() != 1 {
+        let jenis = if is_bck { "Potongan" } else { "Batang" };
+        return Err(sqlx::Error::Protocol(format!("{jenis} {id_db} sudah tidak AKTIF (dijual, dibucking, atau diafkir bersamaan). Muat ulang lalu periksa.")));
+    }
     Ok(hasil)
 }
 
@@ -845,14 +849,19 @@ async fn sisip_banyak(
            SELECT u.id_kayu, {}, {}, {}::date, {}, {}, u.vol::numeric, u.ket, {}, u.bck, {}::int, {}, {}, {}::int, {} FROM u
            RETURNING id_kayu, is_bucking),
          b AS (UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW()
-               WHERE id_kayu IN (SELECT id_kayu FROM ins WHERE NOT is_bucking)),
+               WHERE id_kayu IN (SELECT id_kayu FROM ins WHERE NOT is_bucking) AND status_baris='AKTIF' RETURNING 1),
          k AS (UPDATE t_bucking SET status='TERJUAL',updated_at=NOW()
-               WHERE id_potongan IN (SELECT id_kayu FROM ins WHERE is_bucking))
-         SELECT COUNT(*) FROM ins",
+               WHERE id_potongan IN (SELECT id_kayu FROM ins WHERE is_bucking) AND status='AKTIF' RETURNING 1)
+         SELECT (SELECT COUNT(*) FROM ins) = (SELECT COUNT(*) FROM b) + (SELECT COUNT(*) FROM k) AS cocok",
         v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10]
     );
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
-    p.kueri(&q).execute(&mut *tx).await.map_err(db::galat_db)?;
+    let cocok: bool = sqlx::Row::try_get(&p.kueri(&q).fetch_one(&mut *tx).await.map_err(db::galat_db)?, "cocok")
+        .map_err(db::galat_db)?;
+    if !cocok {
+        // ada batang yang berubah status di sela cek & simpan: batalkan, jalur per batang melaporkannya
+        return Err(galat_500());
+    }
     tx.commit().await.map_err(db::galat_db)
 }
 
@@ -974,7 +983,12 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
         None => Some("Penjualan".to_string()),
     };
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
-    let hasil = sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, true).await.map_err(db::galat_db)?;
+    let hasil = match sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, true).await {
+        Ok(h) => h,
+        // status batang berubah di sela cek & simpan (dibucking/diafkir/dijual orang lain): 400 berpesan
+        Err(e @ sqlx::Error::Protocol(_)) => return galat(StatusCode::BAD_REQUEST, &ramah_sqlx(&e)),
+        Err(e) => return Err(db::galat_db(e)),
+    };
     tx.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::CREATED, json!({ "ok": true, "transaksi": hasil }))
 }
@@ -1234,11 +1248,14 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
             let mut q = Param::default();
             let k = q.ikat_str(&id_kayu);
             let sql_u = if is_bck {
-                format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k}")
+                format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k} AND status='AKTIF'")
             } else {
-                format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k}")
+                format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k} AND status_baris='AKTIF'")
             };
-            q.kueri(&sql_u).execute(&mut *tx).await?;
+            if q.kueri(&sql_u).execute(&mut *tx).await?.rows_affected() != 1 {
+                let jenis = if is_bck { "Potongan" } else { "Batang" };
+                return Err(sqlx::Error::Protocol(format!("{jenis} {id_kayu} sudah tidak AKTIF (dijual, dibucking, atau diafkir bersamaan). Muat ulang lalu periksa.")));
+            }
             Ok::<(), sqlx::Error>(())
         }
         .await;

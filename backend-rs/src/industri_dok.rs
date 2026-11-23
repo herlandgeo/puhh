@@ -533,11 +533,11 @@ async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
 
 /// `_stok_produk_detail(jenis, tpk)`: (per_kelompok, total) satu jenis = produksi − penjualan − DKDS.
 async fn stok_produk_detail(
-    s: &AppState,
+    c: &mut PgConnection,
     jenis: &str,
     tpk: Option<&str>,
 ) -> Result<(BTreeMap<String, f64>, f64), ApiError> {
-    Ok(crate::industri::stok_bersih(s, tpk, Some(jenis)).await?.remove(jenis).unwrap_or_default())
+    Ok(crate::industri::stok_bersih(c, tpk, Some(jenis)).await?.remove(jenis).unwrap_or_default())
 }
 
 struct ItemJual {
@@ -654,7 +654,10 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
     }
 
     let tpk_jual = tpk_pilih(d.get("kode_tpk"), Some(&jenis)).unwrap_or_default();
-    let (per_kelompok, total) = stok_produk_detail(&s, &jenis, Some(&tpk_jual)).await?;
+    // cek stok di dalam transaksi penulis, di bawah kunci stok bersama (lihat kunci_stok_olahan)
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
+    kunci_stok_olahan(&mut c).await?;
+    let (per_kelompok, total) = stok_produk_detail(&mut c, &jenis, Some(&tpk_jual)).await?;
     if !items.is_empty() {
         let mut per_kel: Vec<(Option<String>, f64)> = Vec::new();
         for i in &items {
@@ -705,9 +708,8 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
     }
 
     let nilai = harga.filter(|h| *h != 0.0).map(|h| bulat2(vol * h));
-    // Satu transaksi + kunci per industri: sisa No. Po.KO diperiksa dan dialokasikan tanpa bisa
+    // Transaksi yang sama + kunci per industri: sisa No. Po.KO diperiksa dan dialokasikan tanpa bisa
     // didahului penjualan lain yang sedang disimpan bersamaan.
-    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
     crate::industri_poko::pastikan(&mut c).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('sipuhh_penjualan_olahan_po'))")
         .persistent(false)
@@ -1005,9 +1007,9 @@ async fn dkds_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
 
 /// `stok_olahan(tpk=)`: {jenis: (per_kelompok, total)} siap kirim = produksi − penjualan − DKDS.
 /// Kelompok yang hanya muncul di pengeluaran ikut tampil (negatif) supaya selisihnya terlihat.
-pub async fn stok_olahan(s: &AppState, tpk: Option<&str>) -> Result<StokJenis, ApiError> {
-    let pm = crate::industri::produksi_olahan(s, tpk, None).await?;
-    let (jm, km) = crate::industri::keluar_olahan(s, tpk, None).await?;
+pub async fn stok_olahan(c: &mut PgConnection, tpk: Option<&str>) -> Result<StokJenis, ApiError> {
+    let pm = crate::industri::produksi_olahan(&mut *c, tpk, None).await?;
+    let (jm, km) = crate::industri::keluar_olahan(&mut *c, tpk, None).await?;
     let semua: std::collections::BTreeSet<_> = pm.keys().chain(jm.keys()).chain(km.keys()).cloned().collect();
     let mut out = StokJenis::new();
     for key in semua {
@@ -1025,7 +1027,7 @@ pub async fn stok_olahan(s: &AppState, tpk: Option<&str>) -> Result<StokJenis, A
 
 async fn dkds_stok(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
-    let st = stok_olahan(&s, tpk_arg(&a).as_deref()).await?;
+    let st = stok_olahan(&mut *koneksi(&s).await?, tpk_arg(&a).as_deref()).await?;
     jawab(StatusCode::OK, stok_ke_json(&st))
 }
 
@@ -1104,7 +1106,7 @@ fn dkds_items(payload: Option<&Value>) -> Result<(Vec<ItemDkds>, f64), ApiError>
 
 /// `_cek_stok_dkds`: pesan galat bila volume melebihi stok di TPK asal.
 async fn cek_stok_dkds(
-    s: &AppState,
+    c: &mut PgConnection,
     items: &[ItemDkds],
     exclude: Option<i32>,
     tpk: Option<&str>,
@@ -1117,12 +1119,12 @@ async fn cek_stok_dkds(
             None => butuh.push((key, bulat(0.0 + it.7, 4))),
         }
     }
-    let mut stok = stok_olahan(s, tpk).await?;
+    let mut stok = stok_olahan(&mut *c, tpk).await?;
     if let Some(did) = exclude {
         let mut p = Param::default();
         let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
-        let rows = baris(
-            s,
+        let rows = baris_di(
+            &mut *c,
             &p,
             &format!(
                 "SELECT jenis_produksi AS jenis, COALESCE(kelompok_jenis,'-') AS kel, COALESCE(SUM(volume_m3),0)::float AS v
@@ -1205,10 +1207,12 @@ async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         return galat(StatusCode::BAD_REQUEST, "Minimal 1 rincian produk (volume/berat) wajib diisi");
     }
     let tpk = tpk_pilih(d.get("kode_tpk"), Some(&items[0].0)).unwrap_or_default();
-    if let Some(m) = cek_stok_dkds(&s, &items, None, Some(&tpk)).await? {
+    // cek stok di dalam transaksi, di bawah kunci stok bersama (DKDS ganda / serentak dengan penjualan)
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    kunci_stok_olahan(&mut tx).await?;
+    if let Some(m) = cek_stok_dkds(&mut tx, &items, None, Some(&tpk)).await? {
         return galat(StatusCode::BAD_REQUEST, &m);
     }
-    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let v = [
         p.ikat_str(INDUSTRI_NAMA),
@@ -1266,8 +1270,10 @@ async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>,
     let dipilih = tpk_pilih(d.get("kode_tpk"), None);
     let tpk = dipilih.clone().or_else(|| t(&head, "kode_tpk").map(String::from));
     let (items, total) = dkds_items(d.get("items"))?;
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    kunci_stok_olahan(&mut tx).await?;
     if !items.is_empty() {
-        if let Some(m) = cek_stok_dkds(&s, &items, Some(did), tpk.as_deref()).await? {
+        if let Some(m) = cek_stok_dkds(&mut tx, &items, Some(did), tpk.as_deref()).await? {
             return galat(StatusCode::BAD_REQUEST, &m);
         }
     }
@@ -1290,7 +1296,6 @@ async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>,
     if let Some(x) = &dipilih {
         sets.push(format!("kode_tpk={}", p.ikat_str(x)));
     }
-    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     if !sets.is_empty() {
         let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
         sql_jalan(&mut tx, &p, &format!("UPDATE t_dkds SET {} WHERE id={i}::int AND industri_nama={nama}", sets.join(", "))).await?;

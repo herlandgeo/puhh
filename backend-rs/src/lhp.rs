@@ -166,12 +166,12 @@ async fn statistik(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         "SELECT kelompok_diameter, COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric, 2) AS volume
          FROM t_lhp_batang {w} GROUP BY kelompok_diameter ORDER BY {URUT_KELAS}"
     );
-    let (sm, per_blok, per_kel, per_diam) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_sum)),
-        db::daftar(&s.pool, p.kueri(&sql_blok)),
-        db::daftar(&s.pool, p.kueri(&sql_kel)),
-        db::daftar(&s.pool, p.kueri(&sql_diam)),
-    )?;
+    // satu perjalanan, satu koneksi (dulu try_join paralel menyita seluruh pool)
+    let mut h = db::banyak(&s.pool, &[(&sql_sum, &p), (&sql_blok, &p), (&sql_kel, &p), (&sql_diam, &p)]).await?.into_iter();
+    let sm = h.next().unwrap_or_default();
+    let per_blok = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_kel = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_diam = db::jadi_daftar(h.next().unwrap_or_default());
     Ok(Json(json!({
         "summary": sm.into_iter().next().map(Value::Object).unwrap_or(Value::Null),
         "per_blok": per_blok, "per_kelompok": per_kel, "per_diameter": per_diam,
@@ -289,16 +289,16 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         sql_urut_sortimen_lhp("no_lhp")
     );
     let tanpa = Param::default();
-    let (summary, per_no_lhp, per_blok, per_kel, per_diam, per_bulan, per_kon, no_lhp_list) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_sum)),
-        db::daftar(&s.pool, p.kueri(&sql_no_lhp)),
-        db::daftar(&s.pool, p.kueri(&sql_blok)),
-        db::daftar(&s.pool, p.kueri(&sql_kel)),
-        db::daftar(&s.pool, p.kueri(&sql_diam)),
-        db::daftar(&s.pool, p.kueri(&sql_bulan)),
-        db::daftar(&s.pool, p.kueri(&sql_kon)),
-        db::daftar(&s.pool, tanpa.kueri(&sql_daftar)),
-    )?;
+    // satu perjalanan, satu koneksi (dulu try_join paralel menyita seluruh pool)
+    let mut h = db::banyak(&s.pool, &[(&sql_sum, &p), (&sql_no_lhp, &p), (&sql_blok, &p), (&sql_kel, &p), (&sql_diam, &p), (&sql_bulan, &p), (&sql_kon, &p), (&sql_daftar, &tanpa)]).await?.into_iter();
+    let summary = h.next().unwrap_or_default();
+    let per_no_lhp = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_blok = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_kel = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_diam = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_bulan = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_kon = db::jadi_daftar(h.next().unwrap_or_default());
+    let no_lhp_list = db::jadi_daftar(h.next().unwrap_or_default());
     Ok(Json(json!({
         "summary": summary.into_iter().next().map(Value::Object).unwrap_or(Value::Null),
         "per_no_lhp": per_no_lhp, "per_blok": per_blok, "per_kelompok": per_kel,
@@ -1078,19 +1078,19 @@ async fn stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         + &sql_urut_sortimen_lhp("no_lhp") + ", no_lhp";
 
     let tanpa = Param::default();
-    let (sum_b, sum_p, jenis_b, jenis_p, per_blok, kontraktor, kon_diam, batang, potongan, kel_diam, no_lhp) = tokio::try_join!(
-        db::semua(&s.pool, pb.kueri(&sql_sum_b)),
-        db::semua(&s.pool, pp.kueri(&sql_sum_p)),
-        db::daftar(&s.pool, pb.kueri(&sql_jenis_b)),
-        db::daftar(&s.pool, pp.kueri(&sql_jenis_p)),
-        db::daftar(&s.pool, pc.kueri(&sql_blok)),
-        db::daftar(&s.pool, pl.kueri(&sql_kontraktor)),
-        db::daftar(&s.pool, pl.kueri(&sql_kon_diam)),
-        db::daftar(&s.pool, pbr.kueri(&sql_batang)),
-        db::daftar(&s.pool, ppr.kueri(&sql_potongan)),
-        db::daftar(&s.pool, pc.kueri(&sql_kel_diam)),
-        db::daftar(&s.pool, tanpa.kueri(&sql_nolhp)),
-    )?;
+    // satu perjalanan, satu koneksi (dulu try_join paralel menyita seluruh pool)
+    let mut h = db::banyak(&s.pool, &[(&sql_sum_b, &pb), (&sql_sum_p, &pp), (&sql_jenis_b, &pb), (&sql_jenis_p, &pp), (&sql_blok, &pc), (&sql_kontraktor, &pl), (&sql_kon_diam, &pl), (&sql_batang, &pbr), (&sql_potongan, &ppr), (&sql_kel_diam, &pc), (&sql_nolhp, &tanpa)]).await?.into_iter();
+    let sum_b = h.next().unwrap_or_default();
+    let sum_p = h.next().unwrap_or_default();
+    let jenis_b = db::jadi_daftar(h.next().unwrap_or_default());
+    let jenis_p = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_blok = db::jadi_daftar(h.next().unwrap_or_default());
+    let kontraktor = db::jadi_daftar(h.next().unwrap_or_default());
+    let kon_diam = db::jadi_daftar(h.next().unwrap_or_default());
+    let batang = db::jadi_daftar(h.next().unwrap_or_default());
+    let potongan = db::jadi_daftar(h.next().unwrap_or_default());
+    let kel_diam = db::jadi_daftar(h.next().unwrap_or_default());
+    let no_lhp = db::jadi_daftar(h.next().unwrap_or_default());
 
     let sb = sum_b.into_iter().next().unwrap_or_default();
     let sp = sum_p.into_iter().next().unwrap_or_default();

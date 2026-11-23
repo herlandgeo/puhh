@@ -20,6 +20,9 @@ pub const SQL: &[&str] = &[
         diubah_oleh  INTEGER,
         diubah_pada  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )",
+    // PSDH/DR (tarif & billing pajak) wajib menunggu persetujuan secara bawaan; superadmin tetap bisa
+    // mematikan / menentukan peninjau-penyetuju di Master → Alur Persetujuan (baris yang ada tak diubah)
+    "INSERT INTO m_persetujuan_alur (modul, aktif) VALUES ('psdh', TRUE) ON CONFLICT (modul) DO NOTHING",
     "CREATE TABLE IF NOT EXISTS t_persetujuan (
         id             SERIAL PRIMARY KEY,
         modul          TEXT NOT NULL,
@@ -141,6 +144,7 @@ pub const SQL_ASISTEN: &str =
     // Tanpa hak CREATE ROLE/GRANT, blok ini tidak berbuat apa-apa dan asisten menolak jalan.
     "DO $$
     DECLARE t TEXT;
+    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_wa_config', 't_remember_token'];
     BEGIN
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asisten_baca') THEN
@@ -148,7 +152,7 @@ pub const SQL_ASISTEN: &str =
         END IF;
         GRANT USAGE ON SCHEMA public TO asisten_baca;
         GRANT SELECT ON ALL TABLES IN SCHEMA public TO asisten_baca;
-        FOREACH t IN ARRAY ARRAY['m_user', 't_app_config', 'm_wa_config', 't_remember_token'] LOOP
+        FOREACH t IN ARRAY rahasia LOOP
           IF to_regclass(t) IS NOT NULL THEN
             EXECUTE format('REVOKE ALL ON %I FROM asisten_baca', t);
           END IF;
@@ -158,6 +162,27 @@ pub const SQL_ASISTEN: &str =
         RAISE WARNING 'asisten_baca belum siap: %', SQLERRM;
         RAISE EXCEPTION 'asisten_baca belum siap';
       END;
+      -- RLS di SEMUA tabel public: tanpa RLS, tabel terbuka lewat REST API Supabase (anon key).
+      -- Aplikasi tersambung sebagai pemilik/postgres (melewati RLS), jadi tidak terpengaruh.
+      -- asisten_baca TIDAK melewati RLS: tanpa policy ia melihat 0 baris (dulu jawaban asisten
+      -- untuk t_lhp_batang/t_penjualan selalu kosong) → policy SELECT khusus role itu, kecuali
+      -- tabel rahasia. Per tabel & tak fatal: tabel milik role lain cukup dilewati.
+      -- pengaman: hanya tabel yang tetap terbaca aplikasi setelah RLS menyala (akun aplikasi
+      -- pemiliknya, atau ber-BYPASSRLS/superuser) — selain itu menyalakan RLS = aplikasi lihat 0 baris
+      FOR t IN SELECT c.relname FROM pg_class c
+               WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p')
+                 AND (pg_has_role(c.relowner, 'USAGE')
+                      OR (SELECT rolbypassrls OR rolsuper FROM pg_roles WHERE rolname = current_user)) LOOP
+        BEGIN
+          EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+          IF NOT (t = ANY(rahasia)) AND NOT EXISTS (
+               SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename=t AND policyname='asisten_baca_lihat') THEN
+            EXECUTE format('CREATE POLICY asisten_baca_lihat ON %I FOR SELECT TO asisten_baca USING (true)', t);
+          END IF;
+        EXCEPTION WHEN OTHERS THEN
+          RAISE WARNING 'RLS %: %', t, SQLERRM;
+        END;
+      END LOOP;
     END $$";
 
 static SIAP: AtomicBool = AtomicBool::new(false);

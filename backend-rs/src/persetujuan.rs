@@ -47,6 +47,7 @@ pub const MODUL: &[(&str, &str, &str)] = &[
     ("penarikan", "Penarikan Kayu", "Penarikan, tidak diukur, klaim, unggah"),
     ("plugin", "Plugin", "Pengajuan dari plugin aplikasi (mis. Data Ukur)"),
     ("sipashut", "Laporan: SIPASHUT, Luasan Petak, Kegiatan Harian", "Lapor per batang, realisasi luasan petak, catatan kegiatan harian"),
+    ("psdh", "Laporan: PSDH/DR", "Tarif PSDH/DR per No. LHP & stapel, billing/NTPN, unggah tarif Excel"),
     ("master", "Master Data", "Semua tab Master Data"),
     ("industri", "Portal Industri", "Input, ubah & hapus data Portal Industri (produksi, penjualan, DKDS, dokumen). Pengajuan admin diputus peninjau/penyetuju di sini"),
     ("pemasaran", "Pemasaran", "Kontrak buyers & harga kayu dari plugin Pemasaran (buyers baru, PO/kontrak, harga per kelompok). Diputus penyetuju yang ditentukan, mis. Manager Pemasaran"),
@@ -74,6 +75,9 @@ pub fn modul_jalur(path: &str) -> Option<&'static str> {
         Some("stapel")
     } else if ada("/api/penarikan") {
         Some("penarikan")
+    } else if ada("/api/laporan/psdh") {
+        // dulu tak bermodul: input operator langsung tertulis tanpa persetujuan (hanya admin yang ditahan)
+        Some("psdh")
     } else if ada("/api/laporan/sipashut/lapor") || ada("/api/laporan/sipashut/luas-petak") || ada("/api/laporan-harian") {
         Some("sipashut")
     } else if ada("/api/master") {
@@ -1033,6 +1037,10 @@ mod tests {
         assert_eq!(modul_jalur("/api/afkir-kb"), Some("lhp"));
         assert_eq!(modul_jalur("/api/laporan/sipashut/lapor/A1"), Some("sipashut"));
         assert_eq!(modul_jalur("/api/laporan/sipashut/download"), None);
+        assert_eq!(modul_jalur("/api/laporan/psdh/tarif-lhp"), Some("psdh"));
+        assert_eq!(modul_jalur("/api/laporan/psdh/input-lhp"), Some("psdh"));
+        assert_eq!(modul_jalur("/api/laporan/psdh/stapel"), Some("psdh"));
+        assert_eq!(modul_jalur("/api/laporan/psdhx"), None);
         assert_eq!(modul_jalur("/api/laporan-harian/catatan"), Some("sipashut"));
         assert_eq!(modul_jalur("/api/master/dokumen-iso"), Some("master"));
         assert_eq!(modul_jalur("/api/penjualan"), None);
