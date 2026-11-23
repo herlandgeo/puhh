@@ -930,10 +930,16 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 }
 
 // ══════════════════════════════════════════════════════
-// EDIT NO. LHP & TANGGAL SATU BATANG (superadmin) — data ukur diedit di Pengukuran
+// EDIT SATU BATANG (superadmin). Data ukur batang yang berasal dari Pengukuran ditulis ke
+// pengukurannya lalu disalin ke LHP, jadi keduanya selalu sama.
 // ══════════════════════════════════════════════════════
 const KOLOM_EDIT: [keyof LhpBatang, string, string?][] = [
   ['no_lhp', 'No. LHP'], ['tanggal_lhp', 'Tanggal LHP', 'date'],
+  ['id_barcode', 'ID Barcode'], ['kode_blok', 'Blok'], ['petak', 'Petak'], ['no_pohon', 'No. Pohon'],
+  ['jenis', 'Jenis'], ['kelompok_jenis', 'Kelompok jenis'], ['panjang_m', 'Panjang (m)', 'number'],
+  ['diameter_pangkal_cm', 'Diameter pangkal (cm)', 'number'], ['diameter_ujung_cm', 'Diameter ujung (cm)', 'number'],
+  ['diameter_rata_cm', 'Diameter rata (cm)', 'number'], ['pct_gr', '% GR', 'number'],
+  ['kontraktor', 'Kontraktor'], ['keterangan', 'Keterangan'],
 ]
 
 function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClose: () => void; onSuccess: () => void }) {
@@ -947,8 +953,9 @@ function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClo
     if (!Object.keys(ubah).length) { onClose(); return }
     setSimpan(true)
     try {
-      await api.put(`/lhp/${batang.id_kayu}`, ubah)
-      toast.success(`Batang ${batang.id_kayu} diperbarui`)
+      const { data } = await api.put(`/lhp/${batang.id_kayu}`, ubah)
+      toast.success(data?.ikut_pengukuran
+        ? `Batang ${batang.id_kayu} & data pengukurannya diperbarui` : `Batang ${batang.id_kayu} diperbarui`)
       onSuccess(); onClose()
     } catch { /* toast galat dari api.ts */ } finally { setSimpan(false) }
   }
@@ -962,7 +969,9 @@ function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClo
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Edit Batang {batang.id_kayu}</h2>
-            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Data ukur diedit di menu Pengukuran — LHP ikut otomatis</p>
+            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
+              Volume dihitung ulang otomatis{batang.sumber_pengukuran_id ? ' · data pengukuran asalnya ikut diperbarui' : ''}
+            </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
@@ -970,7 +979,7 @@ function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClo
           {KOLOM_EDIT.map(([k, label, tipe]) => (
             <label key={k} className="text-xs space-y-1" style={{ color:'var(--c-text2)' }}>
               <span>{label}</span>
-              <input className="input w-full" value={form[k]} type={tipe || 'text'}
+              <input className="input w-full" value={form[k]} type={tipe || 'text'} step={tipe === 'number' ? 'any' : undefined}
                 onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}/>
             </label>
           ))}
@@ -2522,11 +2531,15 @@ export default function LHPPage() {
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
           {hasRole('superadmin') && (
-            <button onClick={() => setEditRec(r)} className="ta-alat" title="Edit No. LHP & tanggal"><Edit2 size={12}/></button>
+            <button onClick={() => setEditRec(r)} className="ta-alat" title="Edit batang"><Edit2 size={12}/></button>
           )}
           {hasRole('superadmin') && r.status_baris === 'VOID' && (
             <button onClick={() => handlePulihkan(r.id_kayu)} className="ta-alat" title="Pulihkan ke AKTIF"
               style={{ color:'var(--c-success)' }}><RefreshCw size={12}/></button>
+          )}
+          {hasRole('superadmin') && r.status_baris === 'VOID' && (
+            <button onClick={() => handleHapusVoid(r.id_kayu)} className="ta-alat" title="Hapus permanen"
+              style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
           )}
           {hasRole('admin') && r.status_baris !== 'TERJUAL' && r.status_baris !== 'VOID' && (
             <button onClick={() => handleVoid(r.id_kayu)} className="ta-alat" title="Void" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
@@ -2540,6 +2553,17 @@ export default function LHPPage() {
     try {
       await api.delete(`/lhp/${id_kayu}`, { data: { alasan } })
       load(pg.page)
+    } catch {}
+  }
+
+  // Hapus permanen (bukan void) supaya ID bisa diinput ulang; pengukuran asalnya kembali "belum LHP".
+  async function handleHapusVoid(id_kayu: string) {
+    if (!await konfirmasi({ title: 'Hapus permanen', variant: 'danger', confirmText: 'Ya, hapus',
+      message: `Hapus batang ${id_kayu} secara permanen? Pengukuran asalnya kembali berstatus belum LHP.` })) return
+    try {
+      const { data } = await api.delete('/lhp/hapus-bulk', { data: { id_list: [id_kayu] } })
+      if (data?.terhapus) { toast.success(`Batang ${id_kayu} dihapus permanen`); load(pg.page) }
+      else toast.error(data?.ditolak?.[0]?.error || `Batang ${id_kayu} tidak bisa dihapus`)
     } catch {}
   }
 

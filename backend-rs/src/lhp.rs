@@ -566,49 +566,115 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
     berhasil(StatusCode::CREATED, json!({ "ok": true, "batang": batang }))
 }
 
-/// Kolom LHP yang boleh diubah lewat PUT (data ukur mengikuti Pengukuran).
+/// Kolom LHP yang boleh diubah lewat PUT oleh operator/superadmin.
 const EDITABLE: [&str; 2] = ["no_lhp", "tanggal_lhp"];
+/// Data ukur (superadmin saja). Batang yang berasal dari Pengukuran diubah LEWAT pengukurannya
+/// (`pengukuran::ubah_ukur`), jadi Pengukuran & LHP selalu sama; tanpa pengukuran asal diubah langsung.
+const UKUR: [(&str, &str); 12] = [
+    ("id_barcode", ""), ("kode_blok", ""), ("petak", ""), ("jenis", ""), ("kelompok_jenis", ""), ("no_pohon", ""),
+    ("panjang_m", "::numeric"), ("diameter_pangkal_cm", "::numeric"), ("diameter_ujung_cm", "::numeric"),
+    ("diameter_rata_cm", "::numeric"), ("pct_gr", "::numeric"), ("kontraktor", ""),
+];
 
 async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {
     u.butuh_edit()?;
     let id = id.to_uppercase();
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let Some(lama) = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id)).await? else {
+    let adalah_ukur = |k: &str| UKUR.iter().any(|(f, _)| *f == k);
+    if let Some(k) = d.keys().find(|k| !EDITABLE.contains(&k.as_str()) && !adalah_ukur(k) && *k != "keterangan") {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Kolom {k} tidak bisa diubah di LHP")));
+    }
+    let ukur: Map<String, Value> = d.iter().filter(|(k, _)| adalah_ukur(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    if (!ukur.is_empty() || d.contains_key("keterangan")) && u.role() != "superadmin" {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Data ukur hanya bisa diubah superadmin"));
+    }
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let galat = |e: sqlx::Error| db::galat_db(e);
+    let lama: Option<(String, Option<i32>)> =
+        sqlx::query_as("SELECT status_baris::text, sumber_pengukuran_id FROM t_lhp_batang WHERE id_kayu=$1 FOR UPDATE")
+            .bind(&id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(galat)?;
+    let Some((status, sumber)) = lama else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "ID tidak ditemukan"));
     };
-    if lama.get("status_baris").and_then(Value::as_str) == Some("TERJUAL") && !matches!(u.role(), "admin" | "superadmin") {
+    if status == "TERJUAL" && !matches!(u.role(), "admin" | "superadmin") {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Batang sudah terjual, butuh role admin"));
     }
-    // Data ukur mengikuti Pengukuran (edit di sana); LHP hanya No. LHP & tanggalnya.
-    if let Some(k) = d.keys().find(|k| !EDITABLE.contains(&k.as_str())) {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Kolom {k} tidak bisa diubah di LHP — edit data ukur di Pengukuran")));
+    let mut ikut_pengukuran = false;
+    if !ukur.is_empty() {
+        if !matches!(status.as_str(), "AKTIF" | "VOID") {
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang berstatus {status}, data ukur tidak bisa diubah")));
+        }
+        let pid: Option<(i32,)> = sqlx::query_as(
+            "SELECT id FROM t_lhc_pengukuran WHERE id=$1 OR id_lhp_kayu=$2 ORDER BY (id=$1) DESC LIMIT 1",
+        )
+        .bind(sumber)
+        .bind(&id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(galat)?;
+        if let Some((pid,)) = pid {
+            crate::pengukuran::ubah_ukur(&mut tx, pid, &ukur).await?;
+            ikut_pengukuran = true;
+        }
     }
     let mut p = Param::default();
     let mut sets = Vec::new();
-    for f in EDITABLE {
-        if d.contains_key(f) {
-            let n = p.ikat(skalar(d.get(f))?.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()));
-            sets.push(format!("{f}={n}{}", if f == "tanggal_lhp" { "::date" } else { "" }));
+    for f in EDITABLE.iter().chain(&["keterangan"]) {
+        if d.contains_key(*f) {
+            let n = p.ikat(skalar(d.get(*f))?.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()));
+            sets.push(format!("{f}={n}{}", if *f == "tanggal_lhp" { "::date" } else { "" }));
         }
     }
-    if sets.is_empty() {
+    if !ikut_pengukuran {
+        for (f, cast) in UKUR {
+            if ukur.contains_key(f) {
+                let n = p.ikat(skalar(ukur.get(f))?.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()));
+                sets.push(if f == "no_pohon" {
+                    format!("no_pohon=CASE WHEN {n} ~ '^-?[0-9]+$' THEN {n}::int END")
+                } else {
+                    format!("{f}={n}{cast}")
+                });
+            }
+        }
+    }
+    if sets.is_empty() && !ikut_pengukuran {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Tidak ada field yang diubah"));
     }
-    let n_id = p.ikat(Some(id.clone()));
-    let sql_upd = format!("UPDATE t_lhp_batang SET {}, updated_at=NOW() WHERE id_kayu={n_id}", sets.join(","));
-    db::jalankan(&mut c, p.kueri(&sql_upd)).await?;
+    if !sets.is_empty() {
+        let n_id = p.ikat(Some(id.clone()));
+        let sql_upd = format!("UPDATE t_lhp_batang SET {}, updated_at=NOW() WHERE id_kayu={n_id}", sets.join(","));
+        p.kueri(&sql_upd).execute(&mut *tx).await.map_err(galat)?;
+    }
+    if !ikut_pengukuran && !ukur.is_empty() {
+        // tanpa pengukuran asal: hitung ulang di LHP dengan rumus yang sama (SNI, D rata dipotong 2 desimal)
+        let sortimen = crate::diameter::sql_sortimen_expr("diameter_rata_cm");
+        sqlx::query(&format!(
+            "UPDATE t_lhp_batang SET
+                volume_m3 = ROUND(0.7854 * POWER(TRUNC(COALESCE(diameter_rata_cm,0), 2), 2) * COALESCE(panjang_m,0) / 10000, 2),
+                vol_gr = ROUND(ROUND(0.7854 * POWER(TRUNC(COALESCE(diameter_rata_cm,0), 2), 2) * COALESCE(panjang_m,0) / 10000, 2)
+                               * COALESCE(pct_gr,0) / 100, 2),
+                sortimen = COALESCE(NULLIF({sortimen}, ''), sortimen)
+             WHERE id_kayu=$1"
+        ))
+        .bind(&id)
+        .execute(&mut *tx)
+        .await
+        .map_err(galat)?;
+    }
     // tanggal LHP di pengukuran asalnya ikut
-    db::jalankan(
-        &mut c,
-        sqlx::query(
-            "UPDATE t_lhc_pengukuran p SET tgl_lhp=l.tanggal_lhp FROM t_lhp_batang l
-             WHERE l.id_kayu=$1 AND p.id=l.sumber_pengukuran_id AND p.id_lhp_kayu=l.id_kayu",
-        )
-        .bind(&id),
+    sqlx::query(
+        "UPDATE t_lhc_pengukuran p SET tgl_lhp=l.tanggal_lhp FROM t_lhp_batang l
+         WHERE l.id_kayu=$1 AND p.id=l.sumber_pengukuran_id AND p.id_lhp_kayu=l.id_kayu",
     )
-    .await?;
-    let baru = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id)).await?;
-    Ok(Json(json!({ "ok": true, "batang": baru })).into_response())
+    .bind(&id)
+    .execute(&mut *tx)
+    .await
+    .map_err(galat)?;
+    tx.commit().await.map_err(galat)?;
+    let baru = db::semua(&s.pool, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id)).await?.into_iter().next();
+    Ok(Json(json!({ "ok": true, "batang": baru, "ikut_pengukuran": ikut_pengukuran })).into_response())
 }
 
 async fn void(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {

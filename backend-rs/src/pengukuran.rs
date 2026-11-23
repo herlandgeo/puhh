@@ -256,6 +256,18 @@ async fn ubah_satu(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
     if u.role() != "superadmin" {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Hanya superadmin yang bisa mengedit data ukur"));
     }
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let Some(lhp_diubah) = ubah_ukur(&mut tx, id, &d).await? else {
+        return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Data tidak ditemukan" }));
+    };
+    tx.commit().await.map_err(db::galat_db)?;
+    berhasil(StatusCode::OK, json!({ "ok": true, "lhp_diperbarui": lhp_diubah }))
+}
+
+/// Inti edit data ukur (dipakai juga edit LHP yang berasal dari pengukuran): tulis kolom `KOLOM_UBAH`
+/// yang dikirim, hitung ulang volume/vol GR/kelas, lalu salin ke batang LHP-nya.
+/// `None` = pengukuran tidak ada; `Some(n)` = jumlah batang LHP yang ikut diperbarui.
+pub(crate) async fn ubah_ukur(tx: &mut sqlx::PgConnection, id: i32, d: &Map<String, Value>) -> Result<Option<u64>, ApiError> {
     let mut p = Param::default();
     let mut sets = Vec::new();
     for (k, cast) in KOLOM_UBAH {
@@ -272,7 +284,6 @@ async fn ubah_satu(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
     if sets.is_empty() {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Tidak ada field yang diubah"));
     }
-    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let lhp: Option<(Option<String>,)> = sqlx::query_as(
         "SELECT l.status_baris::text FROM t_lhc_pengukuran p
          LEFT JOIN t_lhp_batang l ON l.sumber_pengukuran_id = p.id OR l.id_kayu = p.id_lhp_kayu
@@ -282,9 +293,7 @@ async fn ubah_satu(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
     .fetch_optional(&mut *tx)
     .await
     .map_err(db::galat_db)?;
-    let Some((status,)) = lhp else {
-        return berhasil(StatusCode::NOT_FOUND, json!({ "error": "Data tidak ditemukan" }));
-    };
+    let Some((status,)) = lhp else { return Ok(None) };
     if let Some(st) = status.filter(|st| !matches!(st.as_str(), "AKTIF" | "VOID")) {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Batang LHP-nya berstatus {st}, data ukur tidak bisa diubah")));
     }
@@ -323,8 +332,7 @@ async fn ubah_satu(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
     .await
     .map_err(galat)?
     .rows_affected();
-    tx.commit().await.map_err(galat)?;
-    berhasil(StatusCode::OK, json!({ "ok": true, "lhp_diperbarui": lhp_diubah }))
+    Ok(Some(lhp_diubah))
 }
 
 async fn set_tpn(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
