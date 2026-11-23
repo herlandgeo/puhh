@@ -132,6 +132,11 @@ pub const SQL: &[&str] = &[
         UNIQUE (id_kayu, is_bucking)
     )",
     "CREATE INDEX IF NOT EXISTS ix_afkir_kb_batang ON t_afkir_kb_batang (afkir_id)",
+];
+
+// Dipisah dari `SQL`: gagal tetap (akun DB tanpa hak CREATE ROLE) dulu membuat seluruh skema
+// dijalankan ulang di setiap permintaan (akses_user/semua_alur), mengunci tabel & menghabiskan pool.
+pub const SQL_ASISTEN: &str =
     // Role baca-saja untuk SQL Asisten AI (asisten.rs `baca`): SELECT umum, tanpa tabel rahasia.
     // Tanpa hak CREATE ROLE/GRANT, blok ini tidak berbuat apa-apa dan asisten menolak jalan.
     "DO $$
@@ -153,19 +158,25 @@ pub const SQL: &[&str] = &[
         RAISE WARNING 'asisten_baca belum siap: %', SQLERRM;
         RAISE EXCEPTION 'asisten_baca belum siap';
       END;
-    END $$",
-];
+    END $$";
 
 static SIAP: AtomicBool = AtomicBool::new(false);
+static ASISTEN: AtomicBool = AtomicBool::new(false);
+// satu pelari saja: permintaan serentak saat mulai tidak ikut menjalankan DDL bersamaan
+static KUNCI: std::sync::LazyLock<tokio::sync::Mutex<()>> = std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 /// Jalankan skema sekali per proses (pernyataan satu per satu: `ALTER TYPE … ADD VALUE` tidak boleh
 /// dipakai dalam transaksi yang sama dengan pemakaiannya).
 /// Role baca asisten sudah terpasang (lihat entri `asisten_baca` di `SQL`).
 pub fn siap() -> bool {
-    SIAP.load(Ordering::Relaxed)
+    ASISTEN.load(Ordering::Relaxed)
 }
 
 pub async fn pastikan(pool: &PgPool) {
+    if SIAP.load(Ordering::Relaxed) {
+        return;
+    }
+    let _k = KUNCI.lock().await;
     if SIAP.load(Ordering::Relaxed) {
         return;
     }
@@ -177,6 +188,11 @@ pub async fn pastikan(pool: &PgPool) {
         }
     }
     if !gagal {
+        // role asisten dicoba sekali per proses: gagal = hak DB kurang, mengulang tak menolong
+        match sqlx::raw_sql(SQL_ASISTEN).execute(pool).await {
+            Ok(_) => ASISTEN.store(true, Ordering::Relaxed),
+            Err(e) => crate::db::catat_galat(&format!("skema 0064: {e}")),
+        }
         SIAP.store(true, Ordering::Relaxed);
     }
 }
