@@ -830,10 +830,11 @@ async fn bu_rekap_no(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                     COALESCE(SUM(p.volume_m3) FILTER (WHERE p.kelompok_jenis = 'Meranti'), 0) AS volume_meranti,
                     COALESCE(SUM(p.volume_m3) FILTER (WHERE p.kelompok_jenis = 'RC'), 0) AS volume_rc
              FROM bu
-             LEFT JOIN LATERAL (
-                 SELECT id_kayu, status_lhp, volume_m3, kelompok_jenis FROM t_lhc_pengukuran
-                 WHERE LOWER(id_kayu) = LOWER(bu.id_batang) LIMIT 1
-             ) p ON true
+             -- join hash sekali (dulu LATERAL LOWER() per baris = seq scan × 10 rb → > 60 dtk di Supabase)
+             LEFT JOIN (
+                 SELECT DISTINCT ON (LOWER(id_kayu)) LOWER(id_kayu) AS k, id_kayu, status_lhp, volume_m3, kelompok_jenis
+                 FROM t_lhc_pengukuran ORDER BY LOWER(id_kayu), id
+             ) p ON p.k = LOWER(bu.id_batang)
              GROUP BY bu.no_buku_ukur
              ORDER BY MAX(bu.tanggal) DESC NULLS LAST, bu.no_buku_ukur",
         ),

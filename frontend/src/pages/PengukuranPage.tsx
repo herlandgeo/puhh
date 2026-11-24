@@ -993,6 +993,12 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
 
   return (
     <div className="space-y-4">
+      {loading && <div className="ld-bar" />}
+      {loading && !rekap && (
+        <div className="card p-3 flex items-center gap-2 text-xs" style={{ color: 'var(--c-text2)' }}>
+          <Spinner size={14} /> Memuat Buku Ukur…
+        </div>
+      )}
       {/* ── Info kualitas data & cakupan terhadap LHP ── */}
       {rekap && (rekap.total_lhp != null) && (
         <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs" style={{ color: 'var(--c-text2)' }}>
@@ -1978,21 +1984,21 @@ export default function PengukuranPage() {
   }
 
   const kolom: (Kolom<Pengukuran> | false)[] = [
-    { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
+    { kunci: 'id_kayu', label: 'ID Batang', lebar: 135,
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'tanggal_pengukuran', label: 'Tanggal Ukur', lebar: 110 },
-    { kunci: 'kode_blok', label: 'Blok RKT', lebar: 150 },
+    { kunci: 'kode_blok', label: 'Blok RKT', lebar: 180 },
     { kunci: 'petak', label: 'Petak', lebar: 70 },
     { kunci: 'kode_tpn', label: 'TPn', lebar: 75,
       render: (r: any) => r.kode_tpn ? <span className="badge badge-teal">{r.kode_tpn}</span> : '' },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
     { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: (r: any) => <BadgeKelompok val={r.kelompok_jenis}/> },
-    { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
-    { kunci: 'no_pohon', label: 'No Pohon', lebar: 75, num: true },
-    { kunci: 'panjang_m', label: 'Panjang', lebar: 70, num: true, format: fmtD },
-    { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 75, num: true, format: fmtD },
-    { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 70, num: true, format: fmtD },
-    { kunci: 'diameter_rata_cm', label: 'D.Rata', lebar: 70, num: true, format: fmtD },
+    { kunci: 'id_barcode', label: 'ID Barcode', lebar: 235 },
+    { kunci: 'no_pohon', label: 'No Pohon', lebar: 80, num: true },
+    { kunci: 'panjang_m', label: 'Panjang', lebar: 75, num: true, format: fmtD },
+    { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 85, num: true, format: fmtD },
+    { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 78, num: true, format: fmtD },
+    { kunci: 'diameter_rata_cm', label: 'D.Rata', lebar: 75, num: true, format: fmtD },
     { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: (r: any) => Number(r.volume_m3) || 0,
       format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'kelompok_diameter', label: 'Kel. Diameter', lebar: 100, render: (r: any) => <BadgeKelDiam val={r.kelompok_diameter}/> },
@@ -2000,7 +2006,7 @@ export default function PengukuranPage() {
     { kunci: 'pct_gr', label: '% GR', lebar: 60, num: true, format: (v: any) => v != null ? fmtD(v) + '%' : '' },
     { kunci: 'vol_gr', label: 'Vol GR', lebar: 75, num: true, nilai: (r: any) => r.vol_gr != null ? Number(r.vol_gr) : null,
       format: (v: any) => v != null ? fmtV(v) : '', jumlah: true, labelJumlah: 'Vol GR' },
-    { kunci: 'keterangan', label: 'Ket.', lebar: 120 },
+    { kunci: 'keterangan', label: 'Ket.', lebar: 140 },
     hasRole('operator') && { kunci: 'aksi', label: 'Aksi', lebar: 95, urut: false, salin: false, nilai: () => '',
       render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
