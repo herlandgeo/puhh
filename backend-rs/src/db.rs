@@ -258,6 +258,10 @@ pub const HEADER_PUTUS: &str = "x-sipuhh-db-putus";
 
 pub fn galat_db(e: sqlx::Error) -> ApiError {
     eprintln!("galat DB: {e}");
+    // RAISE EXCEPTION aturan bisnis dari trigger kita (mis. LHP wajib Buku Ukur): pesannya untuk pengguna
+    if let Some(d) = e.as_database_error().filter(|d| d.code().as_deref() == Some("P0001")) {
+        return ApiError::new(StatusCode::BAD_REQUEST, d.message());
+    }
     catat_galat(&e.to_string());
     // hanya untuk pengembangan lokal: SIPUHH_DEBUG_DB=1 menampilkan pesan asli
     if std::env::var("SIPUHH_DEBUG_DB").as_deref() == Ok("1") {

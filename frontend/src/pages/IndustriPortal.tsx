@@ -7,7 +7,7 @@
  * berkas 2.700 baris; dipecah supaya orang kedua bisa mengerjakan satu tab
  * tanpa membaca semuanya, dan tiap tab terunduh hanya saat dibuka.
  */
-import { useState, useEffect, useRef, lazy, Suspense, type ReactNode } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
 import KontrolZoom from '../components/KontrolZoom'
 import { useZoom, ZOOM_MAX, ZOOM_MIN } from '../hooks/useZoom'
 import { useNavigate } from 'react-router-dom'
@@ -171,7 +171,7 @@ export default function IndustriPortal() {
       {/* Area kerja abu-abu + lembar */}
       <TpkCtx.Provider value={{ tpk, daftar: daftarTpk }}>
       <div className="wd-kerja" ref={kerjaRef}>
-        <div className="wd-kertas" role="tabpanel" style={{ zoom: zoom / 100 }}>
+        <div className="wd-kertas" role="tabpanel" style={{ zoom: zoom / 100, maxWidth: 1500 / (zoom / 100), '--zm': zoom / 100 } as CSSProperties}>
           {tpk && (
             <div className="mb-3 rounded px-3 py-2 text-xs flex items-center gap-2"
               style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: '#0369a1' }}>

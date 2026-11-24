@@ -135,6 +135,58 @@ pub const SQL: &[&str] = &[
         UNIQUE (id_kayu, is_bucking)
     )",
     "CREATE INDEX IF NOT EXISTS ix_afkir_kb_batang ON t_afkir_kb_batang (afkir_id)",
+    // Batang LHP baru wajib sudah ada di Buku Ukur (LHP lama dibiarkan: hanya INSERT yang diperiksa).
+    // Pesan P0001 diteruskan apa adanya ke pengguna oleh `db::galat_db` / `galat::ramah_sqlx`.
+    "CREATE OR REPLACE FUNCTION sipuhh_lhp_wajib_bu() RETURNS trigger LANGUAGE plpgsql AS $f$
+     BEGIN
+       IF NOT EXISTS (SELECT 1 FROM t_buku_ukur WHERE id_batang = NEW.id_kayu OR UPPER(id_batang) = UPPER(NEW.id_kayu)) THEN
+         RAISE EXCEPTION 'Batang % belum diinput di Buku Ukur. Input Buku Ukur dulu sebelum masuk LHP.', NEW.id_kayu
+           USING ERRCODE = 'P0001';
+       END IF;
+       RETURN NEW;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_lhp_wajib_bu ON t_lhp_batang",
+    "CREATE TRIGGER trg_lhp_wajib_bu BEFORE INSERT ON t_lhp_batang FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_wajib_bu()",
+    // status_lhp Pengukuran selalu mengikuti LHP, apa pun jalur input LHP-nya (dulu input LHP
+    // manual/batch tidak menandai pengukurannya → batang tampil 'belum LHP' padahal ada di LHP & stok).
+    "CREATE OR REPLACE FUNCTION sipuhh_lhp_sinkron_ukur() RETURNS trigger LANGUAGE plpgsql AS $f$
+     BEGIN
+       IF NEW.status_baris <> 'VOID' THEN
+         UPDATE t_lhc_pengukuran SET status_lhp = 'SUDAH_LHP',
+                id_lhp_kayu = COALESCE(id_lhp_kayu, NEW.id_kayu), tgl_lhp = COALESCE(tgl_lhp, NEW.tanggal_lhp)
+          WHERE (id_kayu = NEW.id_kayu OR id_barcode = NEW.id_barcode) AND status_lhp IS DISTINCT FROM 'SUDAH_LHP';
+       ELSIF TG_OP = 'UPDATE' AND OLD.status_baris <> 'VOID' THEN
+         UPDATE t_lhc_pengukuran p SET status_lhp = 'BELUM_LHP', id_lhp_kayu = NULL, tgl_lhp = NULL
+          WHERE (p.id_kayu = NEW.id_kayu OR p.id_barcode = NEW.id_barcode) AND p.status_lhp = 'SUDAH_LHP'
+            AND NOT EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.status_baris <> 'VOID' AND l.id_kayu <> NEW.id_kayu
+                              AND (l.id_kayu = p.id_kayu OR l.id_barcode = p.id_barcode));
+       END IF;
+       RETURN NULL;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_lhp_sinkron_ukur ON t_lhp_batang",
+    "CREATE TRIGGER trg_lhp_sinkron_ukur AFTER INSERT OR UPDATE OF status_baris ON t_lhp_batang
+       FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_sinkron_ukur()",
+    // pengukuran yang diinput SETELAH batangnya ada di LHP
+    "CREATE OR REPLACE FUNCTION sipuhh_ukur_ikut_lhp() RETURNS trigger LANGUAGE plpgsql AS $f$
+     DECLARE l record;
+     BEGIN
+       SELECT id_kayu, tanggal_lhp INTO l FROM t_lhp_batang
+        WHERE status_baris <> 'VOID' AND (id_kayu = NEW.id_kayu OR id_barcode = NEW.id_barcode) LIMIT 1;
+       IF FOUND THEN
+         NEW.status_lhp := 'SUDAH_LHP';
+         NEW.id_lhp_kayu := COALESCE(NEW.id_lhp_kayu, l.id_kayu);
+         NEW.tgl_lhp := COALESCE(NEW.tgl_lhp, l.tanggal_lhp);
+       END IF;
+       RETURN NEW;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_ukur_ikut_lhp ON t_lhc_pengukuran",
+    "CREATE TRIGGER trg_ukur_ikut_lhp BEFORE INSERT ON t_lhc_pengukuran FOR EACH ROW EXECUTE FUNCTION sipuhh_ukur_ikut_lhp()",
+    // perbaiki data lama yang terlanjur tidak sinkron (idempoten, hanya baris yang berbeda)
+    "UPDATE t_lhc_pengukuran p SET status_lhp = 'SUDAH_LHP',
+            id_lhp_kayu = COALESCE(p.id_lhp_kayu, l.id_kayu), tgl_lhp = COALESCE(p.tgl_lhp, l.tanggal_lhp)
+       FROM t_lhp_batang l
+      WHERE l.status_baris <> 'VOID' AND (l.id_kayu = p.id_kayu OR l.id_barcode = p.id_barcode)
+        AND p.status_lhp IS DISTINCT FROM 'SUDAH_LHP'",
 ];
 
 // Dipisah dari `SQL`: gagal tetap (akun DB tanpa hak CREATE ROLE) dulu membuat seluruh skema

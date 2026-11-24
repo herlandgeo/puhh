@@ -68,15 +68,21 @@ export function TabPSDH() {
         const { data } = await api.get('/laporan/psdh/stapel')
         setStapel(data)
       } else {
-        const { data } = await api.get('/laporan/psdh/lhp-list')
+        // LHP stapel ikut tampil di daftar per No. LHP (tarifnya tetap di t_psdh_stapel)
+        const [{ data }, st] = await Promise.all([
+          api.get('/laporan/psdh/lhp-list'),
+          api.get('/laporan/psdh/stapel').catch(() => null),
+        ])
         setLhp(data)
+        if (st) setStapel(st.data)
       }
     } catch {} finally { setLoading(false) }
   }
   useEffect(() => { load() }, [mode, filter])
 
   // Baris LHP terfilter status (client-side).
-  const lhpRows = (lhp || []).filter((r: Rec) =>
+  const lhpSemua: Rec[] = lhp ? [...(lhp as Rec[]), ...((stapel?.rows || []) as Rec[]).map((r: Rec) => ({ ...r, stapel: true, tarif_lengkap: !!r.tarif_ada }))] : []
+  const lhpRows = lhpSemua.filter((r: Rec) =>
     (!tahun || String(new Date(r.tanggal_lhp).getFullYear()) === tahun) &&
     (!filter.status || (filter.status === 'Belum'
       ? (r.status_psdh === 'Belum' || r.status_dr === 'Belum')
@@ -86,7 +92,7 @@ export function TabPSDH() {
     dr: a.dr + (r.estimasi_dr || 0),
     belum: a.belum + (r.status_psdh === 'Belum' ? 1 : 0),
   }), { vol: 0, psdh: 0, dr: 0, belum: 0 })
-  const lhpBelumTarif = (lhp || []).filter((r: Rec) => r.tarif_lengkap === false).length
+  const lhpBelumTarif = lhpSemua.filter((r: Rec) => r.tarif_lengkap === false).length
 
   const isLhp = mode === 'lhp'
   const isStapel = mode === 'stapel'
@@ -259,15 +265,16 @@ export function TabPSDH() {
                   <tr key={i}>
                     <td className="font-mono text-xs truncate" style={kl.td('no_lhp')} title={r.no_lhp}>
                       {r.no_lhp}
+                      {r.stapel && <span className="badge badge-blue ml-1">Stapel</span>}
                       {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Sebagian spesies/sortimen belum diisi tarifnya">*</span>}
                       {menungguLhp(r.no_lhp) && <span className="badge badge-amber ml-1">Menunggu persetujuan</span>}
                     </td>
                     <td className="text-xs">{fmtTgl(r.tanggal_lhp)}</td>
-                    <td className="num font-mono text-xs">{r.batang}</td>
+                    <td className="num font-mono text-xs">{r.stapel ? `${r.tumpukan} tumpukan` : r.batang}</td>
                     <td className="num font-mono text-xs">{fmtVol(r.volume_m3)}</td>
                     <td className="text-xs">
                       <span className={`badge ${r.tarif_lengkap ? 'badge-green' : r.tarif_terisi > 0 ? 'badge-amber' : 'badge-red'}`}>
-                        {r.tarif_lengkap ? 'Lengkap' : r.tarif_terisi > 0 ? `${r.tarif_terisi}/${r.tarif_grup}` : 'Belum diisi'}
+                        {r.tarif_lengkap ? 'Lengkap' : !r.stapel && r.tarif_terisi > 0 ? `${r.tarif_terisi}/${r.tarif_grup}` : 'Belum diisi'}
                       </span>
                     </td>
                     <td className="num font-mono text-xs">{fmtRp(r.estimasi_psdh)}</td>
@@ -276,7 +283,7 @@ export function TabPSDH() {
                     <td>{menungguLhp(r.no_lhp) ? <span className="badge badge-amber">Menunggu persetujuan</span> : <StatusBayar status={r.status_dr} ntpn={r.ntpn_dr} tanggal={r.tanggal_dr} />}</td>
                     {hasRole('operator') && (
                       <td className="ctr">
-                        <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setLhpModal(r.no_lhp)}
+                        <button className="btn btn-secondary btn-sm p-1.5" onClick={() => r.stapel ? setStapelModal(r) : setLhpModal(r.no_lhp)}
                           disabled={!!kunciLhp(r.no_lhp)} title={judulKunci(kunciLhp(r.no_lhp)) || 'Tarif & bayar'}>
                           <Receipt size={12}/>
                         </button>

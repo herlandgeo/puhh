@@ -690,9 +690,9 @@ async fn bu_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         w.push(format!("(b.id_batang ILIKE {n} OR b.no_buku_ukur ILIKE {n})"));
     }
     if status == "sudah_lhp" {
-        w.push("COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP'".to_string());
+        w.push("(COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(b.id_batang) AND l.status_baris <> 'VOID'))".to_string());
     } else if !status.is_empty() {
-        w.push("COALESCE(p.status_lhp, 'BELUM_LHP') != 'SUDAH_LHP'".to_string());
+        w.push("NOT (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(b.id_batang) AND l.status_baris <> 'VOID'))".to_string());
     }
     if !tgl_dari.is_empty() {
         w.push(format!("b.tanggal>={}::date", p.ikat_str(tgl_dari)));
@@ -712,7 +712,7 @@ async fn bu_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         "SELECT * FROM (
             SELECT DISTINCT ON (LOWER(b.id_batang))
                    b.id, b.id_batang, b.no_buku_ukur, b.tanggal, b.keterangan, b.created_at,
-                   CASE WHEN COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP'
+                   CASE WHEN (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(b.id_batang) AND l.status_baris <> 'VOID'))
                         THEN 'sudah_lhp' ELSE 'belum_lhp' END AS status
             {base} {wstr}
             ORDER BY LOWER(b.id_batang), b.id DESC
@@ -738,8 +738,8 @@ async fn bu_rekap(_u: AuthUser, State(s): State<AppState>) -> Hasil {
             sqlx::query(
                 "WITH bu AS (SELECT DISTINCT LOWER(id_batang) AS idb FROM t_buku_ukur)
                  SELECT COUNT(*) AS total,
-                        COUNT(*) FILTER (WHERE COALESCE(p.status_lhp, 'BELUM_LHP') = 'SUDAH_LHP') AS sudah_lhp,
-                        COUNT(*) FILTER (WHERE COALESCE(p.status_lhp, 'BELUM_LHP') != 'SUDAH_LHP') AS belum_lhp
+                        COUNT(*) FILTER (WHERE (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(bu.idb) AND l.status_baris <> 'VOID'))) AS sudah_lhp,
+                        COUNT(*) FILTER (WHERE NOT (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(bu.idb) AND l.status_baris <> 'VOID'))) AS belum_lhp
                  FROM bu LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = bu.idb",
             ),
         ),
@@ -824,8 +824,8 @@ async fn bu_rekap_no(_u: AuthUser, State(s): State<AppState>) -> Hasil {
              SELECT bu.no_buku_ukur, MIN(bu.tanggal) AS tanggal_awal, MAX(bu.tanggal) AS tanggal_akhir,
                     COUNT(*) AS batang,
                     COUNT(p.id_kayu) AS ada_pengukuran,
-                    COUNT(*) FILTER (WHERE p.status_lhp = 'SUDAH_LHP') AS sudah_lhp,
-                    COUNT(*) FILTER (WHERE COALESCE(p.status_lhp, 'BELUM_LHP') <> 'SUDAH_LHP') AS belum_lhp,
+                    COUNT(*) FILTER (WHERE (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(bu.id_batang) AND l.status_baris <> 'VOID'))) AS sudah_lhp,
+                    COUNT(*) FILTER (WHERE NOT (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(bu.id_batang) AND l.status_baris <> 'VOID'))) AS belum_lhp,
                     COALESCE(SUM(p.volume_m3), 0) AS volume,
                     COALESCE(SUM(p.volume_m3) FILTER (WHERE p.kelompok_jenis = 'Meranti'), 0) AS volume_meranti,
                     COALESCE(SUM(p.volume_m3) FILTER (WHERE p.kelompok_jenis = 'RC'), 0) AS volume_rc

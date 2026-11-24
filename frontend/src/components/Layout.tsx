@@ -946,7 +946,12 @@ function IsiLayout() {
       } as CSSProperties}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main"
-          style={zoom !== 100 ? { zoom: zoom / 100 } : undefined}>
+          style={zoom !== 100 ? {
+            zoom: zoom / 100,
+            // max-width 1400 ikut di-zoom: dibagi faktor zoom supaya lebar tampilnya tetap,
+            // jadi zoom out = tabel lebih lebar (lebih banyak kolom terlihat)
+            maxWidth: 1400 / (zoom / 100),
+          } : undefined}>
           <ErrorBoundary level="page">
             <PenundaanSaya />
             <Outlet />
