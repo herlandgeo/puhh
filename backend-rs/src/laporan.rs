@@ -343,49 +343,45 @@ async fn simpan_billing(
     nomor_elhp: Option<String>,
     perbarui_elhp: bool,
 ) -> Result<usize, ApiError> {
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let mut n = 0usize;
-    for b in barcodes {
-        let mut q = Param::default();
-        let bc = q.ikat_str(b);
-        let ada = baris1(s, &q, &format!("SELECT id FROM t_dr_psdh WHERE id_barcode_ref={bc}")).await?;
-        let mut p = Param::default();
-        let v = [
-            p.ikat(sql(d.get("kode_billing_psdh"))),
-            p.ikat(sql(d.get("ntpn_psdh"))),
-            p.ikat(sql(d.get("tanggal_psdh"))),
-            p.ikat(sql(d.get("kode_billing_dr"))),
-            p.ikat(sql(d.get("ntpn_dr"))),
-            p.ikat(sql(d.get("tanggal_dr"))),
-        ];
-        if ada.is_some() {
-            let elhp = if perbarui_elhp { format!(", nomor_elhp={}", p.ikat(nomor_elhp.clone())) } else { String::new() };
-            let k = p.ikat_str(b);
-            db::jalankan(
-                &mut c,
-                p.kueri(&format!(
-                    "UPDATE t_dr_psdh SET kode_billing_psdh={},ntpn_psdh={},tanggal_psdh={}::date,
-                            kode_billing_dr={},ntpn_dr={},tanggal_dr={}::date{elhp} WHERE id_barcode_ref={k}",
-                    v[0], v[1], v[2], v[3], v[4], v[5]
-                )),
-            )
-            .await?;
-        } else {
-            let el = p.ikat(nomor_elhp.clone());
-            let k = p.ikat_str(b);
-            db::jalankan(
-                &mut c,
-                p.kueri(&format!(
-                    "INSERT INTO t_dr_psdh(kode_billing_psdh,ntpn_psdh,tanggal_psdh,kode_billing_dr,ntpn_dr,tanggal_dr,nomor_elhp,id_barcode_ref)
-                     VALUES({},{},{}::date,{},{},{}::date,{el},{k})",
-                    v[0], v[1], v[2], v[3], v[4], v[5]
-                )),
-            )
-            .await?;
-        }
-        n += 1;
-    }
-    Ok(n)
+    // dua kueri untuk semua batang dalam satu transaksi: dulu 2 kueri PER batang (ratusan perjalanan ke
+    // Supabase) melewati batas tunggu peramban, sehingga persetujuan tampak "gagal" padahal tetap tertulis
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let mut p = Param::default();
+    let v = [
+        p.ikat(sql(d.get("kode_billing_psdh"))),
+        p.ikat(sql(d.get("ntpn_psdh"))),
+        p.ikat(sql(d.get("tanggal_psdh"))),
+        p.ikat(sql(d.get("kode_billing_dr"))),
+        p.ikat(sql(d.get("ntpn_dr"))),
+        p.ikat(sql(d.get("tanggal_dr"))),
+    ];
+    let el = p.ikat(nomor_elhp);
+    let bc = p.ikat_str(&json!(barcodes).to_string());
+    let daftar = format!("SELECT DISTINCT jsonb_array_elements_text({bc}::jsonb)");
+    let ganti = p.ikat_str(if perbarui_elhp { "true" } else { "false" });
+    db::jalankan(
+        &mut tx,
+        p.kueri(&format!(
+            "UPDATE t_dr_psdh SET kode_billing_psdh={},ntpn_psdh={},tanggal_psdh=NULLIF({},'')::date,
+                    kode_billing_dr={},ntpn_dr={},tanggal_dr=NULLIF({},'')::date,
+                    nomor_elhp = CASE WHEN {ganti}::bool THEN {el} ELSE nomor_elhp END
+             WHERE id_barcode_ref IN ({daftar})",
+            v[0], v[1], v[2], v[3], v[4], v[5]
+        )),
+    )
+    .await?;
+    db::jalankan(
+        &mut tx,
+        p.kueri(&format!(
+            "INSERT INTO t_dr_psdh(kode_billing_psdh,ntpn_psdh,tanggal_psdh,kode_billing_dr,ntpn_dr,tanggal_dr,nomor_elhp,id_barcode_ref)
+             SELECT {},{},NULLIF({},'')::date,{},{},NULLIF({},'')::date,{el},b FROM ({daftar}) x(b)
+             WHERE NOT EXISTS (SELECT 1 FROM t_dr_psdh t WHERE t.id_barcode_ref = x.b)",
+            v[0], v[1], v[2], v[3], v[4], v[5]
+        )),
+    )
+    .await?;
+    tx.commit().await.map_err(db::galat_db)?;
+    Ok(barcodes.len())
 }
 
 async fn psdh_input(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {

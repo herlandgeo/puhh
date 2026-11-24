@@ -146,10 +146,12 @@ fn sel(
     tulis(ws, r1 - 1, col - 1, v, &g)
 }
 
+/// Urutan tulis: rincian jenis → Sub Total kelompok → Jumlah kontraktor (total di BAWAH rinciannya).
 enum Jenis {
-    Jumlah { no: usize, kontraktor: String },
+    Jumlah { kontraktor: String },
     Sub { kontraktor: String, lbl: String },
-    Detail { kontraktor: String, lbl: String, jenis: String, kelas: Vec<(i64, f64)> },
+    /// `no` = nomor kontraktor, hanya di baris pertama kontraktornya; `kel_awal` = baris pertama kelompok.
+    Detail { no: Option<usize>, kel_awal: bool, kontraktor: String, lbl: String, jenis: String, kelas: Vec<(i64, f64)> },
 }
 
 fn lbl_kelompok(k: &str) -> String {
@@ -182,12 +184,12 @@ fn susun(rows: &[Baris]) -> Vec<Jenis> {
     }
     let mut keluar = Vec::new();
     for (no, (kontraktor, kelompok)) in data.into_iter().enumerate() {
-        keluar.push(Jenis::Jumlah { no: no + 1, kontraktor: kontraktor.clone() });
+        let mut nomor = Some(no + 1);
         let mut urut_kj: Vec<(&String, &BTreeMap<String, PerKelas>)> = kelompok.iter().collect();
         urut_kj.sort_by(|a, b| (urut_kelompok(a.0), a.0).cmp(&(urut_kelompok(b.0), b.0)));
         for (kj, jenis_map) in urut_kj {
             let lbl = lbl_kelompok(kj);
-            keluar.push(Jenis::Sub { kontraktor: kontraktor.clone(), lbl: lbl.clone() });
+            let mut kel_awal = true;
             let mut urut_jn: Vec<(&String, &PerKelas)> = jenis_map.iter().collect();
             urut_jn.sort_by(|a, b| {
                 let (ba, bb): (i64, i64) = (a.1.values().map(|x| x.0).sum(), b.1.values().map(|x| x.0).sum());
@@ -195,9 +197,12 @@ fn susun(rows: &[Baris]) -> Vec<Jenis> {
             });
             for (jn, per_kelas) in urut_jn {
                 let kelas: Vec<(i64, f64)> = KELAS_ORDER.iter().map(|k| per_kelas.get(*k).copied().unwrap_or((0, 0.0))).collect();
-                keluar.push(Jenis::Detail { kontraktor: kontraktor.clone(), lbl: lbl.clone(), jenis: jn.clone(), kelas });
+                keluar.push(Jenis::Detail { no: nomor.take(), kel_awal, kontraktor: kontraktor.clone(), lbl: lbl.clone(), jenis: jn.clone(), kelas });
+                kel_awal = false;
             }
+            keluar.push(Jenis::Sub { kontraktor: kontraktor.clone(), lbl: lbl.clone() });
         }
+        keluar.push(Jenis::Jumlah { kontraktor: kontraktor.clone() });
     }
     keluar
 }
@@ -400,28 +405,31 @@ fn tulis_rekap_kontraktor(daftar: &[Jenis], info_filter: &str) -> Result<Vec<u8>
     let mut r = r_awal;
     for item in daftar {
         match item {
-            Jenis::Jumlah { no, kontraktor } => {
-                sel(ws, r, 1, V::N(*no as f64), true, 9.0, Center, Some(KUNING), None, None, false, 0, true)?;
-                sel(ws, r, 2, V::T(kontraktor), true, 9.0, Left, Some(KUNING), None, None, false, 0, true)?;
-                sel(ws, r, COL_KELOMPOK, V::T("Jumlah"), true, 9.0, Left, Some(KUNING), None, None, false, 0, true)?;
-                sel(ws, r, COL_JENIS, V::K, false, 9.0, Left, Some(KUNING), None, None, false, 0, true)?;
+            Jenis::Jumlah { kontraktor } => {
+                sel(ws, r, 1, V::K, false, 9.0, Left, Some(KUNING), None, None, false, 0, false)?;
+                let g = F::lap("DIN Light", 9.0).tebal().latar(KUNING).garis_warna(0x000000).rata(Left);
+                gabung(ws, r - 1, 1, r - 1, COL_JENIS - 1, V::T(&format!("Jumlah {kontraktor}")), &g)?;
                 kunci(ws, r, Some(kontraktor), None, "JUMLAH")?;
-                sumifs(ws, r, KUNING, true, false, true)?;
-                total_baris(ws, r, KUNING, true, true)?;
+                sumifs(ws, r, KUNING, true, false, false)?;
+                total_baris(ws, r, KUNING, true, false)?;
             }
             Jenis::Sub { kontraktor, lbl } => {
                 sel(ws, r, 1, V::K, false, 9.0, Left, Some(BIRU_MD), None, None, false, 0, false)?;
                 sel(ws, r, 2, V::K, false, 9.0, Left, Some(BIRU_MD), None, None, false, 0, false)?;
-                sel(ws, r, COL_KELOMPOK, V::T(lbl), true, 9.0, Left, Some(BIRU_MD), None, None, false, 0, false)?;
-                sel(ws, r, COL_JENIS, V::T("Sub Total"), true, 9.0, Left, Some(BIRU_MD), None, None, false, 0, false)?;
+                let g = F::lap("DIN Light", 9.0).tebal().latar(BIRU_MD).garis_warna(0x000000).rata(Left);
+                gabung(ws, r - 1, COL_KELOMPOK - 1, r - 1, COL_JENIS - 1, V::T(&format!("Sub Total {lbl}")), &g)?;
                 kunci(ws, r, Some(kontraktor), Some(lbl), "SUBTOTAL")?;
                 sumifs(ws, r, BIRU_MD, true, true, false)?;
                 total_baris(ws, r, BIRU_MD, true, false)?;
             }
-            Jenis::Detail { kontraktor, lbl, jenis, kelas } => {
-                for col in 1..=COL_KELOMPOK {
-                    sel(ws, r, col, V::K, false, 9.0, Left, None, None, None, false, 0, false)?;
-                }
+            Jenis::Detail { no, kel_awal, kontraktor, lbl, jenis, kelas } => {
+                // nomor & nama kontraktor di baris pertamanya, kelompok di baris pertama kelompoknya
+                // (garis atas sedang menandai awal kontraktor baru)
+                let awal = no.is_some();
+                let nomor = no.map_or(V::K, |n| V::N(n as f64));
+                sel(ws, r, 1, nomor, awal, 9.0, Center, None, None, None, false, 0, awal)?;
+                sel(ws, r, 2, if awal { V::T(kontraktor) } else { V::K }, awal, 9.0, Left, None, None, None, true, 0, awal)?;
+                sel(ws, r, COL_KELOMPOK, if *kel_awal { V::T(lbl) } else { V::K }, false, 9.0, Left, None, None, None, false, 0, awal)?;
                 sel(ws, r, COL_JENIS, V::T(jenis), false, 9.0, Left, None, None, None, false, 1, false)?;
                 for (i, (b, v)) in kelas.iter().enumerate() {
                     let ca = COL_KELAS_0 + (i as u16) * 2;
@@ -861,4 +869,30 @@ fn tulis_rekap_daftar(
     }
     ws.set_freeze_panes(6, 0)?;
     simpan(wb)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn rekap_kontraktor_total_di_bawah_rincian() {
+        let b = |k: &str, kj: &str, jn: &str, kls: &str, n: i64| {
+            json!({"kontraktor": k, "kelompok_jenis": kj, "jenis": jn, "kelas_diameter": kls, "batang": n, "volume": n as f64 * 1.5})
+                .as_object().unwrap().clone()
+        };
+        let rows = vec![b("A", "Meranti", "Meranti Merah", "30-39 cm", 2), b("A", "Meranti", "Meranti Putih", "40-49 cm", 1),
+                        b("A", "RC", "Kapur", "50-59 cm", 3), b("B", "RC", "Kapur", "60 cm Up", 1)];
+        let d = susun(&rows);
+        let jenis: Vec<String> = d.iter().map(|x| match x {
+            Jenis::Detail { no, kel_awal, jenis, .. } => format!("D{}{}{}", no.map_or(String::new(), |n| n.to_string()), if *kel_awal { "*" } else { "" }, jenis),
+            Jenis::Sub { lbl, .. } => format!("S {lbl}"),
+            Jenis::Jumlah { kontraktor } => format!("J {kontraktor}"),
+        }).collect();
+        assert_eq!(jenis, ["D1*Meranti Merah", "DMeranti Putih", "S Meranti", "D*Kapur", "S Rimba Campuran", "J A",
+                           "D2*Kapur", "S Rimba Campuran", "J B"]);
+        let x = tulis_rekap_kontraktor(&d, "Semua data").unwrap();
+        if let Ok(p) = std::env::var("REKAP_KTR_OUT") { std::fs::write(p, &x).unwrap(); }
+    }
 }

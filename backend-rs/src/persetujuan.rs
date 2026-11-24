@@ -151,6 +151,114 @@ fn admin_ditahan(path: &str) -> bool {
     path.starts_with("/api/") && !ADMIN_LEWAT.iter().any(|p| ada_di(path, p)) && !baca_saja(path)
 }
 
+// ── kunci data yang sedang diajukan ──────────────────────────
+
+/// Kolom penanda sasaran, urut dari yang paling spesifik; yang pertama ada dipakai.
+const KUNCI_SASARAN: &[&str] = &["id_kayu", "id_barcode", "id_potongan", "no_lhp", "no_skshhk", "no_dokumen"];
+/// Penanda sasaran dari `badan_json` (hanya objek) tanpa memuat badan besar.
+const KUNCI_SQL: &str = "CASE WHEN jsonb_typeof(t.badan_json) = 'object' THEN jsonb_strip_nulls(jsonb_build_object(
+    'id_kayu', t.badan_json->>'id_kayu', 'id_barcode', t.badan_json->>'id_barcode', 'id_potongan', t.badan_json->>'id_potongan',
+    'no_lhp', t.badan_json->>'no_lhp', 'no_skshhk', t.badan_json->>'no_skshhk', 'no_dokumen', t.badan_json->>'no_dokumen')) END";
+const STATUS_TERBUKA: &str = "t.status IN ('menunggu','ditinjau','gagal','diproses')";
+
+/// Sasaran sebuah tulisan: `K:<penanda>=<nilai>` dari isi, dan `P:<jalur>` bila jalurnya memuat id
+/// (mis. PUT/DELETE `/api/lhp/12`). Dua tulisan bersasaran sama dalam satu modul = data yang sama.
+fn sasaran(metode: &str, jalur: &str, d: Option<&Map<String, Value>>) -> Vec<String> {
+    let path = jalur.split('?').next().unwrap_or(jalur);
+    let mut k = Vec::new();
+    if metode != "POST" && path.split('/').skip(3).any(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())) {
+        k.push(format!("P:{path}"));
+    }
+    if let Some(o) = d {
+        let teks = |v: &Value| match v {
+            Value::String(x) if !x.trim().is_empty() => Some(x.trim().to_string()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        };
+        if let Some((key, v)) = KUNCI_SASARAN.iter().find_map(|key| o.get(*key).and_then(teks).map(|v| (key, v))) {
+            k.push(format!("K:{key}={v}"));
+        }
+    }
+    k
+}
+
+pub(crate) struct Terbuka {
+    id: i32,
+    modul: String,
+    oleh: Option<i32>,
+    nama: String,
+    kunci: Vec<String>,
+}
+
+type CacheTerbuka = Option<(Instant, std::sync::Arc<Vec<Terbuka>>)>;
+static TERBUKA: Mutex<CacheTerbuka> = Mutex::new(None);
+
+fn buang_terbuka() {
+    if let Ok(mut c) = TERBUKA.lock() {
+        *c = None;
+    }
+}
+
+/// Pengajuan yang belum diputus (singgahan 10 dtk, dibuang saat pengajuan dicatat/diputus di proses ini).
+async fn terbuka_semua(pool: &sqlx::PgPool) -> Result<std::sync::Arc<Vec<Terbuka>>, ApiError> {
+    if let Ok(c) = TERBUKA.lock() {
+        if let Some((t, v)) = c.as_ref() {
+            if t.elapsed() < Duration::from_secs(10) {
+                return Ok(v.clone());
+            }
+        }
+    }
+    crate::skema_tambahan::pastikan(pool).await;
+    type R = (i32, String, String, String, Option<Value>, Option<i32>, Option<String>);
+    let rows: Vec<R> = sqlx::query_as(&format!(
+        "SELECT t.id, t.modul, t.metode, t.jalur, {KUNCI_SQL}, t.diajukan_oleh, t.diajukan_nama FROM t_persetujuan t WHERE {STATUS_TERBUKA}"
+    ))
+    .persistent(false)
+    .fetch_all(pool)
+    .await
+    .map_err(db::galat_db)?;
+    let v = std::sync::Arc::new(
+        rows.into_iter()
+            .map(|(id, modul, metode, jalur, kunci, oleh, nama)| Terbuka {
+                id,
+                modul,
+                oleh,
+                nama: nama.unwrap_or_default(),
+                kunci: sasaran(&metode, &jalur, kunci.as_ref().and_then(Value::as_object)),
+            })
+            .collect::<Vec<_>>(),
+    );
+    if let Ok(mut c) = TERBUKA.lock() {
+        *c = Some((Instant::now(), v.clone()));
+    }
+    Ok(v)
+}
+
+/// GET `/api/persetujuan/terbuka?awalan=/api/laporan/psdh`: pengajuan yang belum diputus untuk jalur
+/// berawalan itu, terlihat SEMUA pengguna (status "menunggu persetujuan" di layar data). Tanpa badan.
+async fn terbuka(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    let awalan = a.get("awalan").cloned().unwrap_or_default();
+    if !awalan.starts_with("/api/") {
+        return Err(salah("awalan wajib, mis. /api/laporan/psdh"));
+    }
+    let rows = db::semua(
+        &s.pool,
+        sqlx::query(&format!(
+            "SELECT t.id, t.modul, t.ringkasan, t.metode, split_part(t.jalur, '?', 1) AS jalur, t.status,
+                    t.diajukan_oleh, t.diajukan_nama, t.diajukan_pada, {KUNCI_SQL} AS kunci,
+                    (t.diajukan_oleh IS NOT DISTINCT FROM $2) AS milik
+               FROM t_persetujuan t
+              WHERE {STATUS_TERBUKA} AND left(t.jalur, length($1)) = $1
+              ORDER BY t.diajukan_pada DESC LIMIT 500"
+        ))
+        .bind(&awalan)
+        .bind(uid_angka(&u)),
+    )
+    .await?;
+    Ok(Json(json!({ "data": rows, "superadmin": u.role() == "superadmin" })).into_response())
+}
+
 static ROUTER: OnceLock<Router> = OnceLock::new();
 
 /// Dipanggil `main` dengan router lengkap (beserta seluruh lapisannya) untuk pemutaran ulang.
@@ -258,6 +366,36 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     // superadmin langsung; role tanpa hak tulis dibiarkan ditolak handler-nya seperti biasa
     if role == "superadmin" || role_level(&role) < role_level("operator") {
         return next.run(Request::from_parts(parts, body)).await;
+    }
+    // data yang sedang menunggu persetujuan pengajuan orang lain terkunci sampai diputus
+    let mut body = body;
+    if admin_ditahan(&path) {
+        let modul_k = modul_jalur(&path).unwrap_or(MODUL_ADMIN);
+        let uid: Option<i32> = claims.sub.parse().ok();
+        let daftar = match terbuka_semua(&s.pool).await {
+            Ok(d) => d,
+            Err(e) => return e.into_response(),
+        };
+        let calon: Vec<&Terbuka> = daftar.iter().filter(|t| t.modul == modul_k && t.oleh != uid).collect();
+        if !calon.is_empty() {
+            let b = match to_bytes(body, 60 * 1024 * 1024).await {
+                Ok(b) => b,
+                Err(_) => return galat(StatusCode::PAYLOAD_TOO_LARGE, "Berkas terlalu besar"),
+            };
+            let json_ct = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").contains("json");
+            let d: Option<Value> = if json_ct { serde_json::from_slice(&b).ok() } else { None };
+            let k = sasaran(parts.method.as_str(), &path, d.as_ref().and_then(Value::as_object));
+            if let Some(t) = calon.iter().find(|t| t.kunci.iter().any(|x| k.contains(x))) {
+                return galat(
+                    StatusCode::CONFLICT,
+                    &format!(
+                        "Data ini sedang menunggu persetujuan (pengajuan No. {} oleh {}). Terkunci sampai disetujui atau ditolak.",
+                        t.id, t.nama
+                    ),
+                );
+            }
+            body = Body::from(b);
+        }
     }
     // admin: SEMUA tulis ditahan (alur aktif atau tidak); hanya superadmin yang memutusnya
     let admin = role == "admin";
@@ -404,6 +542,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/persetujuan", get(daftar))
         .route("/api/persetujuan/peran", get(peran_saya))
+        .route("/api/persetujuan/terbuka", get(terbuka))
         .route("/api/persetujuan/alur", get(alur_baca).put(alur_simpan))
         .route("/api/persetujuan/{id}", get(detail))
         .route("/api/persetujuan/{id}/tinjau", post(tinjau))
@@ -698,6 +837,7 @@ async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bada
     if n == 0 {
         return Err(salah("Pengajuan sudah diputus"));
     }
+    buang_terbuka();
     Ok(Json(json!({ "ok": true })).into_response())
 }
 
@@ -722,6 +862,7 @@ async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> H
     if n == 0 {
         return Err(salah("Pengajuan sudah diputus"));
     }
+    buang_terbuka();
     Ok(Json(json!({ "ok": true })).into_response())
 }
 
@@ -779,6 +920,7 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
     .execute(&s.pool)
     .await
     .map_err(db::galat_db)?;
+    buang_terbuka();
     if ok {
         Ok(Json(json!({ "ok": true, "http": kode, "hasil": hasil })).into_response())
     } else {
@@ -969,6 +1111,7 @@ pub async fn catat(pool: &sqlx::PgPool, c: Catatan) -> Result<i32, sqlx::Error> 
     .persistent(false)
     .fetch_one(pool)
     .await?;
+    buang_terbuka();
     Ok(id)
 }
 
@@ -1119,6 +1262,22 @@ mod tests {
         // telaah input tarif per LHP (PUT ?uji=1) tanpa tulis; tanpa uji tetap ditahan
         assert!(hanya_uji("/api/laporan/psdh/tarif-lhp", Some("uji=1")));
         assert!(!hanya_uji("/api/laporan/psdh/tarif-lhp", None));
+    }
+
+    #[test]
+    fn persetujuan_sasaran_kunci() {
+        let o = |v: Value| v.as_object().unwrap().clone();
+        // tarif & billing PSDH satu LHP: sasaran sama walau jalurnya beda
+        let a = sasaran("PUT", "/api/laporan/psdh/tarif-lhp", Some(&o(json!({"no_lhp": " L-1 ", "tarif": []}))));
+        let b = sasaran("POST", "/api/laporan/psdh/input-lhp", Some(&o(json!({"no_lhp": "L-1"}))));
+        assert_eq!(a, vec!["K:no_lhp=L-1".to_string()]);
+        assert_eq!(a, b);
+        // LHP lain tidak terkunci; jalur tanpa id tidak menjadi sasaran sendiri
+        assert_ne!(a, sasaran("PUT", "/api/laporan/psdh/tarif-lhp", Some(&o(json!({"no_lhp": "L-2"})))));
+        // penanda paling spesifik dipakai; ubah/hapus ber-id memakai jalurnya
+        assert_eq!(sasaran("PUT", "/api/lhp/12", Some(&o(json!({"id_kayu": "A1", "no_lhp": "L"})))), vec!["P:/api/lhp/12", "K:id_kayu=A1"]);
+        assert_eq!(sasaran("DELETE", "/api/lhp/12", None), vec!["P:/api/lhp/12"]);
+        assert!(sasaran("POST", "/api/lhp/upload", None).is_empty());
     }
 
     #[test]

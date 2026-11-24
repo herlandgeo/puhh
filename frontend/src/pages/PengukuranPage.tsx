@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type FormEvent, type DragEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTabUrl } from '../hooks/useTabUrl'
 import {
   Upload, Download, Search, Trash2, RefreshCw, FileText,
@@ -1803,7 +1804,15 @@ export default function PengukuranPage() {
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
   // ?belum_lhp=1 (dari lonceng notifikasi) langsung menyaring batang yang belum masuk LHP
-  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
+  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai: new URLSearchParams(window.location.search).get('tgl_sampai') || '', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
+  // tautan lonceng diklik saat halaman ini sudah terbuka: komponen tidak dipasang ulang, baca lagi URL-nya
+  const [urlParams] = useSearchParams()
+  const urlBelumLhp = urlParams.get('belum_lhp'), urlTglSampai = urlParams.get('tgl_sampai')
+  useEffect(() => {
+    if (urlBelumLhp !== '1') return
+    setFilters(f => ({ ...f, belum_lhp: '1', tgl_sampai: urlTglSampai || f.tgl_sampai }))
+    setPage(1)
+  }, [urlBelumLhp, urlTglSampai])
   const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')

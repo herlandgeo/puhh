@@ -303,11 +303,13 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
     if (jenis === 'batal' && !await konfirmasi({ title: 'Batalkan pengajuan?', message: 'Pengajuan ini tidak akan diproses.', confirmText: 'Batalkan', variant: 'danger' })) return
     setSibuk(jenis)
     try {
-      await api.post(`/persetujuan/${id}/${jenis}`, { catatan })
+      // pemutaran ulang data besar bisa lama: batas 60 dtk bawaan memberi kesan "gagal" padahal tetap masuk
+      await api.post(`/persetujuan/${id}/${jenis}`, { catatan }, { timeout: 300000 })
       toast.success({ tinjau: 'Ditandai sudah ditinjau', setujui: 'Disetujui — data sudah masuk', tolak: 'Pengajuan ditolak', batal: 'Pengajuan dibatalkan' }[jenis])
       onBerubah()
-    } catch (e) {
-      if (e.response?.data?.hasil) muat()
+    } catch {
+      // baca ulang status sebenarnya (jawaban bisa terputus walau server sudah menyetujui)
+      muat()
     } finally { setSibuk('') }
   }
 

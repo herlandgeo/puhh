@@ -68,7 +68,10 @@ export function susunNotif(d: JawabanNotif): Notif[] {
     })
   }
   if (d.ukur_lama) n.push({
-    id: `ukur-lama-${d.ukur_lama}`, level: 'warning', ke: '/pengukuran?belum_lhp=1',
+    // tanggal ≤ hari ini − 31 (WIB) = kriteria hitungan server (`< hari ini − 30`); tanpa batas ini batang
+    // lama tenggelam di bawah batang baru yang juga belum LHP
+    id: `ukur-lama-${d.ukur_lama}`, level: 'warning',
+    ke: `/pengukuran?belum_lhp=1&tgl_sampai=${new Date(Date.now() + 7 * 3600e3 - 31 * 864e5).toISOString().slice(0, 10)}`,
     judul: `${fmtNum(d.ukur_lama, 0)} batang Pengukuran > 30 hari belum masuk LHP`, isi: 'Periksa dan buat LHP-nya.',
   })
   if (d.lhp_tanpa_tarif) n.push({

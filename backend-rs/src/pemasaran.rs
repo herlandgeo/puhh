@@ -147,50 +147,25 @@ SELECT k.id_potongan, 'bucking', induk.kelompok_jenis, induk.no_lhp, k.id_barcod
 /// Batas atas "tanpa batas" untuk rentang 40 cm up.
 const TANPA_BATAS: f64 = 1.0e9;
 
-/// Ringkasan satu rentang diameter: total, per kelompok jenis, dan per kelas diameter.
-async fn ringkas_rentang(s: &AppState, min: f64, maks: f64) -> Result<Value, ApiError> {
-    let per_kelompok = db::semua(
-        &s.pool,
-        sqlx::query(&format!(
-            "SELECT COALESCE(kelompok_jenis,'-') AS kelompok_jenis, asal, COUNT(*)::bigint AS batang,
-                    COALESCE(SUM(volume),0)::float8 AS volume
-               FROM ({SQL_STOK}) s GROUP BY 1, 2 ORDER BY 1, 2"
-        ))
-        .bind(min)
-        .bind(maks),
+/// Ringkasan satu rentang diameter (`lo`/`hi` = placeholder batas): total, per kelompok jenis, per kelas.
+fn sql_ringkas(lo: &str, hi: &str) -> String {
+    let src = format!("({}) s", SQL_STOK.replace("$1", lo).replace("$2", hi));
+    format!(
+        "json_build_object(
+           'total', (SELECT json_build_object('batang', COUNT(*), 'volume', COALESCE(SUM(volume),0)::float8,
+                                              'dari_bucking', COUNT(*) FILTER (WHERE asal = 'bucking')) FROM {src}),
+           'per_kelompok', (SELECT COALESCE(json_agg(x ORDER BY x.kelompok_jenis, x.asal), '[]'::json) FROM (
+               SELECT COALESCE(kelompok_jenis,'-') AS kelompok_jenis, asal, COUNT(*)::bigint AS batang,
+                      COALESCE(SUM(volume),0)::float8 AS volume FROM {src} GROUP BY 1, 2) x),
+           'per_kelas', (SELECT COALESCE(json_agg(x ORDER BY x.kelas), '[]'::json) FROM (
+               SELECT CASE WHEN diameter >= 60 THEN '60 cm up' WHEN diameter >= 50 THEN '50-59 cm'
+                           WHEN diameter >= 40 THEN '40-49 cm' ELSE '30-39 cm' END AS kelas,
+                      COUNT(*)::bigint AS batang, COALESCE(SUM(volume),0)::float8 AS volume FROM {src} GROUP BY 1) x))"
     )
-    .await?;
-    let per_kelas = db::semua(
-        &s.pool,
-        sqlx::query(&format!(
-            "SELECT CASE WHEN diameter >= 60 THEN '60 cm up' WHEN diameter >= 50 THEN '50-59 cm'
-                         WHEN diameter >= 40 THEN '40-49 cm' ELSE '30-39 cm' END AS kelas,
-                    COUNT(*)::bigint AS batang, COALESCE(SUM(volume),0)::float8 AS volume
-               FROM ({SQL_STOK}) s GROUP BY 1 ORDER BY 1"
-        ))
-        .bind(min)
-        .bind(maks),
-    )
-    .await?;
-    let total = db::semua(
-        &s.pool,
-        sqlx::query(&format!(
-            "SELECT COUNT(*)::bigint AS batang, COALESCE(SUM(volume),0)::float8 AS volume,
-                    COUNT(*) FILTER (WHERE asal = 'bucking')::bigint AS dari_bucking
-               FROM ({SQL_STOK}) s"
-        ))
-        .bind(min)
-        .bind(maks),
-    )
-    .await?;
-    Ok(json!({
-        "total": total.into_iter().next().map(Value::Object).unwrap_or(json!({})),
-        "per_kelompok": per_kelompok,
-        "per_kelas": per_kelas,
-    }))
 }
 
 /// Stok ≥ 40 cm (utama, dengan daftar batang) dan stok 30–39 cm (terpisah, tanpa daftar).
+/// SATU kueri: dulu 7 perjalanan berurutan ke basis data jauh membuat dashboard plugin terasa berat.
 pub async fn stok(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     let batas = a.get("batas").and_then(Value::as_i64).unwrap_or(500).clamp(1, 2000);
     // `min` = mulai diameter: hanya 30 atau 40 (bawaan); nilai lain diabaikan
@@ -198,17 +173,22 @@ pub async fn stok(s: &AppState, a: &Value) -> Result<Value, ApiError> {
         Some(m) if m == 30.0 => 30.0,
         _ => DIAMETER_MIN,
     };
-    let utama = ringkas_rentang(s, min, TANPA_BATAS).await?;
-    let kelas_30 = ringkas_rentang(s, 30.0, DIAMETER_MIN).await?;
-    let daftar = db::semua(
-        &s.pool,
-        sqlx::query(&format!(
-            "SELECT * FROM ({SQL_STOK}) s ORDER BY volume DESC NULLS LAST, id LIMIT {batas}"
-        ))
+    let sql = format!(
+        "SELECT {} AS utama, {} AS kelas_30,
+                (SELECT COALESCE(json_agg(d), '[]'::json) FROM (
+                    SELECT * FROM ({SQL_STOK}) s ORDER BY volume DESC NULLS LAST, id LIMIT {batas}) d) AS batang",
+        sql_ringkas("$1", "$2"),
+        sql_ringkas("$3", "$4"),
+    );
+    let (utama, kelas_30, daftar): (Value, Value, Value) = sqlx::query_as(&sql)
         .bind(min)
-        .bind(TANPA_BATAS),
-    )
-    .await?;
+        .bind(TANPA_BATAS)
+        .bind(30.0f64)
+        .bind(DIAMETER_MIN)
+        .persistent(false)
+        .fetch_one(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
     Ok(json!({
         "diameter_min": min,
         "total": utama["total"],

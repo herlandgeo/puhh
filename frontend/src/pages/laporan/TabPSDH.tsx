@@ -25,6 +25,16 @@ function cocokLhp(ringkasan: unknown, no: string) {
   return ' ·,('.includes(sebelum) && ' ,)'.includes(sesudah)
 }
 
+/** Pengajuan untuk No. LHP ini: penanda `no_lhp` di isi pengajuan, atau (cadangan) ringkasannya. */
+function cocokPengajuan(p: Rec, no: string) {
+  return p.kunci?.no_lhp != null ? String(p.kunci.no_lhp).trim() === no : cocokLhp(p.ringkasan, no)
+}
+const ambilPengajuanPsdh = () =>
+  api.get('/persetujuan/terbuka', { params: { awalan: '/api/laporan/psdh' }, silent: true })
+    .then(r => (r.data?.data || []) as Rec[])
+
+const judulKunci = (p?: Rec) => p ? `Terkunci: menunggu persetujuan pengajuan No. ${p.id} oleh ${p.diajukan_nama || '-'}` : undefined
+
 export function TabPSDH() {
   const { hasRole } = useAuth()
   const [mode,    setMode]    = useState('lhp')   // 'lhp' (produksi) | 'skshhk' (penjualan) | 'stapel'
@@ -37,18 +47,19 @@ export function TabPSDH() {
   const [lhpModal, setLhpModal] = useState<boolean | string | null>(null)  // null | true | no_lhp string
   const [tahun, setTahun] = useState('')          // filter tahun LHP (mode per LHP & ekspor)
   const [unggah, setUnggah] = useState(false)
-  // pengajuan PSDH/DR milik saya yang belum diputus; baris LHP dicocokkan dari ringkasan `no_lhp=…`
+  // pengajuan PSDH/DR (siapa pun pengajunya) yang belum diputus: tampil "Menunggu persetujuan" untuk semua
   const [pending, setPending] = useState<Rec[]>([])
-  const menungguLhp = (no: string) => pending.some((p: Rec) => cocokLhp(p.ringkasan, no))
+  const pengajuanLhp = (no: string) => pending.filter((p: Rec) => cocokPengajuan(p, no))
+  const menungguLhp = (no: string) => pengajuanLhp(no).length > 0
+  // terkunci = diajukan orang lain; pengaju sendiri & superadmin tetap boleh membuka
+  const kunciLhp = (no: string) => hasRole('superadmin') ? undefined : pengajuanLhp(no).find((p: Rec) => !p.milik)
   const unggahMenunggu = pending.filter((p: Rec) => String(p.jalur || '').includes('/tarif-lhp/upload')).length
   // kolom teks panjang bisa digeser lebarnya (No. LHP bisa sampai ±50 karakter)
   const kl = useLebarKolom('psdh', { no_lhp: 340, no_skshhk: 150, pembeli: 200 })
 
   const load = async () => {
     setLoading(true)
-    api.get('/persetujuan', { params: { lingkup: 'saya', status: 'terbuka' } })
-      .then(r => setPending((r.data?.data || []).filter((p: Rec) => String(p.jalur || '').startsWith('/api/laporan/psdh'))))
-      .catch(() => {})
+    ambilPengajuanPsdh().then(setPending).catch(() => {})
     try {
       if (mode === 'skshhk') {
         const { data } = await api.get('/laporan/psdh', { params: filter })
@@ -150,14 +161,14 @@ export function TabPSDH() {
           </button>
         ))}
         <div className="ml-auto flex flex-wrap gap-2">
-          {hasRole('operator') && !isStapel && (
+          {hasRole('operator') && (
             <>
               <button className="btn btn-primary btn-sm" onClick={() => setLhpModal(true)}>
                 <Receipt size={13}/> Tarif & Bayar per LHP
               </button>
-              <button className="btn btn-secondary btn-sm" onClick={() => setUnggah(true)} title="Isi tarif banyak LHP sekaligus lewat Excel">
+              {!isStapel && <button className="btn btn-secondary btn-sm" onClick={() => setUnggah(true)} title="Isi tarif banyak LHP sekaligus lewat Excel">
                 <Upload size={13}/> Unggah Excel
-              </button>
+              </button>}
             </>
           )}
           <TombolPratinjau judul="Pratinjau laporan & rekap PSDH/DR per LHP"
@@ -215,7 +226,8 @@ export function TabPSDH() {
                     <td>{menungguLhp(r.no_lhp) ? <span className="badge badge-amber">Menunggu persetujuan</span> : <StatusBayar status={r.status_dr} ntpn={r.ntpn_dr} tanggal={r.tanggal_dr} />}</td>
                     {hasRole('operator') && (
                       <td className="ctr">
-                        <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setStapelModal(r)}>
+                        <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setStapelModal(r)}
+                          disabled={!!kunciLhp(r.no_lhp)} title={judulKunci(kunciLhp(r.no_lhp)) || 'Tarif & bayar'}>
                           <Receipt size={12}/>
                         </button>
                       </td>
@@ -264,7 +276,8 @@ export function TabPSDH() {
                     <td>{menungguLhp(r.no_lhp) ? <span className="badge badge-amber">Menunggu persetujuan</span> : <StatusBayar status={r.status_dr} ntpn={r.ntpn_dr} tanggal={r.tanggal_dr} />}</td>
                     {hasRole('operator') && (
                       <td className="ctr">
-                        <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setLhpModal(r.no_lhp)}>
+                        <button className="btn btn-secondary btn-sm p-1.5" onClick={() => setLhpModal(r.no_lhp)}
+                          disabled={!!kunciLhp(r.no_lhp)} title={judulKunci(kunciLhp(r.no_lhp)) || 'Tarif & bayar'}>
                           <Receipt size={12}/>
                         </button>
                       </td>
@@ -362,7 +375,12 @@ export function TabPSDH() {
       {unggah && <ModalUnggahTarif onClose={() => setUnggah(false)} onSaved={() => { setUnggah(false); load() }} />}
       {lhpModal && <InputLHPModal
                   initialLhp={typeof lhpModal === 'string' ? lhpModal : ''}
-                  onClose={()=>setLhpModal(null)} onSaved={()=>{setLhpModal(null);load()}} onDiajukan={load} />}
+                  onClose={()=>setLhpModal(null)} onSaved={()=>{setLhpModal(null);load()}} onDiajukan={load}
+                  onStapel={(b: Rec) => {
+                    const k = kunciLhp(b.no_lhp)
+                    if (k) return toast.error(judulKunci(k)!)
+                    setLhpModal(null); setStapelModal(b)
+                  }} />}
     </div>
   )
 }
@@ -481,9 +499,11 @@ const tglIso = (v: unknown) => {
 }
 
 /** Tarif satuan (per spesies × sortimen) + billing/NTPN satu No. LHP. */
-function InputLHPModal({ onClose, onSaved, onDiajukan, initialLhp = '' }: { onClose: () => void; onSaved: () => void; onDiajukan: () => void; initialLhp?: string }) {
+function InputLHPModal({ onClose, onSaved, onDiajukan, onStapel, initialLhp = '' }: { onClose: () => void; onSaved: () => void; onDiajukan: () => void; onStapel: (baris: Rec) => void; initialLhp?: string }) {
   const { hasRole } = useAuth()
   const [lhpList, setLhpList] = useState<Rec[]>([])
+  const [stapelList, setStapelList] = useState<Rec[]>([])
+  const [kunciOrang, setKunciOrang] = useState<Rec | undefined>()
   const [noLhp,   setNoLhp]   = useState(initialLhp)
   const { detail, tarif, setTarif, awal, memuat, muat } = useRincianLhp(noLhp)
   const [saving,  setSaving]  = useState(false)
@@ -492,7 +512,14 @@ function InputLHPModal({ onClose, onSaved, onDiajukan, initialLhp = '' }: { onCl
 
   useEffect(() => {
     api.get('/laporan/psdh/lhp-list').then(r => setLhpList(r.data)).catch(() => {})
+    api.get('/laporan/psdh/stapel').then(r => setStapelList(r.data?.rows || [])).catch(() => {})
   }, [])
+  // LHP stapel punya isian sendiri (satu tarif per LHP stapel): buka modal stapel
+  const pilihLhp = (no: string) => {
+    const st = stapelList.find(x => x.no_lhp === no)
+    if (st) onStapel(st)
+    else setNoLhp(no)
+  }
   useEffect(() => {
     const b = detail?.billing || {}
     const f = {
@@ -510,11 +537,13 @@ function InputLHPModal({ onClose, onSaved, onDiajukan, initialLhp = '' }: { onCl
   useEffect(() => {
     if (!detail || !noLhp) return
     let aktif = true
-    api.get('/persetujuan', { params: { lingkup: 'saya', status: 'terbuka' } }).then(async ({ data }) => {
-      const daftar: Rec[] = data?.data || []
-      const t = daftar.find(p => p.jalur === '/api/laporan/psdh/tarif-lhp' && cocokLhp(p.ringkasan, noLhp))
-      const b = daftar.find(p => p.jalur === '/api/laporan/psdh/input-lhp' && cocokLhp(p.ringkasan, noLhp))
+    ambilPengajuanPsdh().then(async semua => {
+      const lhpIni = semua.filter(p => cocokPengajuan(p, noLhp))
       if (!aktif) return
+      setKunciOrang(hasRole('superadmin') ? undefined : lhpIni.find(p => !p.milik))
+      const daftar = lhpIni.filter(p => p.milik)
+      const t = daftar.find(p => p.jalur === '/api/laporan/psdh/tarif-lhp')
+      const b = daftar.find(p => p.jalur === '/api/laporan/psdh/input-lhp')
       if (!t && !b) { setTahan(null); return }
       const [dt, db] = await Promise.all([
         t ? api.get('/persetujuan/' + t.id) : null,
@@ -601,15 +630,31 @@ function InputLHPModal({ onClose, onSaved, onDiajukan, initialLhp = '' }: { onCl
     <Modal open title="Tarif & Pembayaran PSDH/DR per No. LHP" onClose={onClose} width="max-w-6xl">
       <div className="space-y-3">
         <Field label="No. LHP *">
-          <select className="input font-mono text-sm" value={noLhp} onChange={e => setNoLhp(e.target.value)}>
+          <select className="input font-mono text-sm" value={noLhp} onChange={e => pilihLhp(e.target.value)}>
             <option value="">- Pilih No. LHP - (spesies, sortimen & volume ditarik otomatis)</option>
             {lhpList.map(l => (
               <option key={l.no_lhp} value={l.no_lhp}>
                 {l.no_lhp} · {l.batang} batang · {fmtVol(l.volume_m3)} m³ · tarif {l.tarif_terisi}/{l.tarif_grup} · PSDH {l.status_psdh}
               </option>
             ))}
+            {stapelList.length > 0 && (
+              <optgroup label="LHP Stapel Meter">
+                {stapelList.map(l => (
+                  <option key={'st-' + l.no_lhp} value={l.no_lhp}>
+                    {l.no_lhp} · stapel {l.tumpukan} tumpukan · {fmtVol(l.volume_m3)} m³ · PSDH {l.status_psdh}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </Field>
+
+        {kunciOrang && (
+          <div className="card p-3 border-amber-500/50 bg-amber-500/10 text-xs text-amber-300">
+            <b>Terkunci — menunggu persetujuan.</b> LHP ini sedang diajukan oleh <b>{kunciOrang.diajukan_nama || '-'}</b> (pengajuan No. {kunciOrang.id}).
+            Isian bisa diubah lagi setelah pengajuan itu disetujui atau ditolak.
+          </div>
+        )}
 
         {tahan && (
           <div className="card p-3 border-amber-500/50 bg-amber-500/10 text-xs text-amber-300 flex flex-wrap items-center gap-2">
@@ -650,7 +695,7 @@ function InputLHPModal({ onClose, onSaved, onDiajukan, initialLhp = '' }: { onCl
 
         <div className="flex justify-end gap-2 pt-1 border-t border-[var(--c-border)]">
           <button className="btn btn-secondary" onClick={onClose}>Batal</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving || !detail || !!tahan || (!ubahTarif && !ubahBilling)}>
+          <button className="btn btn-primary" onClick={handleSave} disabled={saving || !detail || !!tahan || !!kunciOrang || (!ubahTarif && !ubahBilling)}>
             {saving ? <><Spinner size={14}/> Menyimpan…</> : 'Simpan'}
           </button>
         </div>
