@@ -98,7 +98,7 @@ nano .env
 
 Isi `.env`:
 ```env
-DB_PASSWORD=GantiPasswordKuat123
+DB_PASSWORD=
 SECRET_KEY=random-string-panjang-32-karakter
 JWT_SECRET_KEY=random-string-lain-32-karakter
 CORS_ORIGINS=http://localhost,https://domain-anda.com
