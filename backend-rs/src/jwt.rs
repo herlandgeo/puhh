@@ -47,6 +47,10 @@ pub struct Claims {
     pub nama: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
+    /// Hanya di memori: `true` bila permintaan ini pemutaran pengajuan yang sudah disetujui
+    /// (lihat persetujuan::putar). Tak pernah ditulis ke token, jadi klien tak bisa memalsukannya.
+    #[serde(skip)]
+    pub diputar: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -89,6 +93,7 @@ pub fn issue(cfg: &Config, kind: TokenKind, who: &Identity, with_csrf: bool) -> 
         username: Some(who.username.into()),
         nama: Some(who.nama.into()),
         role: Some(who.role.into()),
+        diputar: false,
     };
     let token = encode(
         &Header::new(Algorithm::HS256),

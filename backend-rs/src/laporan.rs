@@ -201,38 +201,7 @@ async fn pembeli(_u: AuthUser, State(s): State<AppState>) -> Hasil {
 
 async fn psdh_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let (tgl_dari, tgl_ke, status) = (arg(&a, "tgl_dari"), arg(&a, "tgl_ke"), arg(&a, "status"));
-    let mut p = Param::default();
-    let mut w = vec!["p.is_bucking=FALSE".to_string()];
-    if !tgl_dari.is_empty() {
-        w.push(format!("p.tanggal_skshhk>={}::date", p.ikat_str(tgl_dari)));
-    }
-    if !tgl_ke.is_empty() {
-        w.push(format!("p.tanggal_skshhk<={}::date", p.ikat_str(tgl_ke)));
-    }
-    // Dipecah juga per No. LHP: batang satu SKSHHK bisa berasal dari beberapa LHP yang tarif
-    // satuannya berbeda. Hasilnya digabung lagi per SKSHHK × spesies × sortimen di bawah.
-    let pecahan = baris(
-        &s,
-        &p,
-        &format!(
-            "SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
-                    ({SORTIMEN}) AS sortimen, COALESCE(l.no_lhp,'') AS no_lhp,
-                    COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume_m3,
-                    MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
-                    MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
-                    MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
-             FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
-             LEFT JOIN t_dr_psdh d ON d.id_barcode_ref IN(
-                 SELECT id_barcode FROM t_lhp_batang WHERE id_kayu=p.id_kayu AND id_barcode IS NOT NULL)
-             WHERE {}
-             GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,({SORTIMEN}),l.no_lhp
-             ORDER BY p.tanggal_skshhk DESC,p.no_skshhk,l.kelompok_jenis,l.jenis,l.no_lhp",
-            w.join(" AND ")
-        ),
-    )
-    .await?;
-    let tarif = TarifLhp::muat(&s, None).await?;
-    let mut rows = gabung_per_skshhk(pecahan, &tarif);
+    let mut rows = daftar_skshhk(&s, tgl_dari, tgl_ke).await?;
     if !status.is_empty() {
         rows.retain(|r| r.get("status_psdh").and_then(Value::as_str) == Some(status));
     }
@@ -251,6 +220,43 @@ async fn psdh_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
             "rows": rows,
         }),
     )
+}
+
+/// Baris PSDH/DR per SKSHHK × spesies × sortimen (tarif per No. LHP asal batang, billing ikut LHP).
+/// Dipakai layar (`/laporan/psdh`) dan lembar Excel "Per SKSHHK (Penjualan)".
+pub(crate) async fn daftar_skshhk(s: &AppState, tgl_dari: &str, tgl_ke: &str) -> Result<Vec<Baris>, ApiError> {
+    let mut p = Param::default();
+    let mut w = vec!["p.is_bucking=FALSE".to_string()];
+    if !tgl_dari.is_empty() {
+        w.push(format!("p.tanggal_skshhk>={}::date", p.ikat_str(tgl_dari)));
+    }
+    if !tgl_ke.is_empty() {
+        w.push(format!("p.tanggal_skshhk<={}::date", p.ikat_str(tgl_ke)));
+    }
+    // Dipecah juga per No. LHP: batang satu SKSHHK bisa berasal dari beberapa LHP yang tarif
+    // satuannya berbeda. Hasilnya digabung lagi per SKSHHK × spesies × sortimen di bawah.
+    let pecahan = baris(
+        s,
+        &p,
+        &format!(
+            "SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
+                    ({SORTIMEN}) AS sortimen, COALESCE(l.no_lhp,'') AS no_lhp,
+                    COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume_m3,
+                    MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
+                    MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
+                    MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
+             FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
+             -- l = satu-satunya batang id_kayu ini (PK); dulu subkueri berkorelasi = nested loop penjualan × billing
+             LEFT JOIN t_dr_psdh d ON d.id_barcode_ref = l.id_barcode
+             WHERE {}
+             GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,({SORTIMEN}),l.no_lhp
+             ORDER BY p.tanggal_skshhk DESC,p.no_skshhk,l.kelompok_jenis,l.jenis,l.no_lhp",
+            w.join(" AND ")
+        ),
+    )
+    .await?;
+    let tarif = TarifLhp::muat(s, None).await?;
+    Ok(gabung_per_skshhk(pecahan, &tarif))
 }
 
 /// Gabungkan pecahan (SKSHHK × spesies × sortimen × No. LHP) jadi satu baris per SKSHHK × spesies ×
@@ -337,49 +343,45 @@ async fn simpan_billing(
     nomor_elhp: Option<String>,
     perbarui_elhp: bool,
 ) -> Result<usize, ApiError> {
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let mut n = 0usize;
-    for b in barcodes {
-        let mut q = Param::default();
-        let bc = q.ikat_str(b);
-        let ada = baris1(s, &q, &format!("SELECT id FROM t_dr_psdh WHERE id_barcode_ref={bc}")).await?;
-        let mut p = Param::default();
-        let v = [
-            p.ikat(sql(d.get("kode_billing_psdh"))),
-            p.ikat(sql(d.get("ntpn_psdh"))),
-            p.ikat(sql(d.get("tanggal_psdh"))),
-            p.ikat(sql(d.get("kode_billing_dr"))),
-            p.ikat(sql(d.get("ntpn_dr"))),
-            p.ikat(sql(d.get("tanggal_dr"))),
-        ];
-        if ada.is_some() {
-            let elhp = if perbarui_elhp { format!(", nomor_elhp={}", p.ikat(nomor_elhp.clone())) } else { String::new() };
-            let k = p.ikat_str(b);
-            db::jalankan(
-                &mut c,
-                p.kueri(&format!(
-                    "UPDATE t_dr_psdh SET kode_billing_psdh={},ntpn_psdh={},tanggal_psdh={}::date,
-                            kode_billing_dr={},ntpn_dr={},tanggal_dr={}::date{elhp} WHERE id_barcode_ref={k}",
-                    v[0], v[1], v[2], v[3], v[4], v[5]
-                )),
-            )
-            .await?;
-        } else {
-            let el = p.ikat(nomor_elhp.clone());
-            let k = p.ikat_str(b);
-            db::jalankan(
-                &mut c,
-                p.kueri(&format!(
-                    "INSERT INTO t_dr_psdh(kode_billing_psdh,ntpn_psdh,tanggal_psdh,kode_billing_dr,ntpn_dr,tanggal_dr,nomor_elhp,id_barcode_ref)
-                     VALUES({},{},{}::date,{},{},{}::date,{el},{k})",
-                    v[0], v[1], v[2], v[3], v[4], v[5]
-                )),
-            )
-            .await?;
-        }
-        n += 1;
-    }
-    Ok(n)
+    // dua kueri untuk semua batang dalam satu transaksi: dulu 2 kueri PER batang (ratusan perjalanan ke
+    // Supabase) melewati batas tunggu peramban, sehingga persetujuan tampak "gagal" padahal tetap tertulis
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let mut p = Param::default();
+    let v = [
+        p.ikat(sql(d.get("kode_billing_psdh"))),
+        p.ikat(sql(d.get("ntpn_psdh"))),
+        p.ikat(sql(d.get("tanggal_psdh"))),
+        p.ikat(sql(d.get("kode_billing_dr"))),
+        p.ikat(sql(d.get("ntpn_dr"))),
+        p.ikat(sql(d.get("tanggal_dr"))),
+    ];
+    let el = p.ikat(nomor_elhp);
+    let bc = p.ikat_str(&json!(barcodes).to_string());
+    let daftar = format!("SELECT DISTINCT jsonb_array_elements_text({bc}::jsonb)");
+    let ganti = p.ikat_str(if perbarui_elhp { "true" } else { "false" });
+    db::jalankan(
+        &mut tx,
+        p.kueri(&format!(
+            "UPDATE t_dr_psdh SET kode_billing_psdh={},ntpn_psdh={},tanggal_psdh=NULLIF({},'')::date,
+                    kode_billing_dr={},ntpn_dr={},tanggal_dr=NULLIF({},'')::date,
+                    nomor_elhp = CASE WHEN {ganti}::bool THEN {el} ELSE nomor_elhp END
+             WHERE id_barcode_ref IN ({daftar})",
+            v[0], v[1], v[2], v[3], v[4], v[5]
+        )),
+    )
+    .await?;
+    db::jalankan(
+        &mut tx,
+        p.kueri(&format!(
+            "INSERT INTO t_dr_psdh(kode_billing_psdh,ntpn_psdh,tanggal_psdh,kode_billing_dr,ntpn_dr,tanggal_dr,nomor_elhp,id_barcode_ref)
+             SELECT {},{},NULLIF({},'')::date,{},{},NULLIF({},'')::date,{el},b FROM ({daftar}) x(b)
+             WHERE NOT EXISTS (SELECT 1 FROM t_dr_psdh t WHERE t.id_barcode_ref = x.b)",
+            v[0], v[1], v[2], v[3], v[4], v[5]
+        )),
+    )
+    .await?;
+    tx.commit().await.map_err(db::galat_db)?;
+    Ok(barcodes.len())
 }
 
 async fn psdh_input(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
@@ -434,7 +436,9 @@ async fn psdh_lhp_daftar(_u: AuthUser, State(s): State<AppState>) -> Hasil {
         &kosong,
         "SELECT l.no_lhp,
                 CASE WHEN MAX(d.ntpn_psdh) IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_psdh,
-                CASE WHEN MAX(d.ntpn_dr)   IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_dr
+                CASE WHEN MAX(d.ntpn_dr)   IS NOT NULL THEN 'Bayar' ELSE 'Belum' END AS status_dr,
+                MAX(d.ntpn_psdh) AS ntpn_psdh, TO_CHAR(MAX(d.tanggal_psdh), 'YYYY-MM-DD') AS tanggal_psdh,
+                MAX(d.ntpn_dr) AS ntpn_dr, TO_CHAR(MAX(d.tanggal_dr), 'YYYY-MM-DD') AS tanggal_dr
          FROM t_lhp_batang l LEFT JOIN t_dr_psdh d ON d.id_barcode_ref=l.id_barcode
          WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID' GROUP BY l.no_lhp",
     )
@@ -484,6 +488,7 @@ async fn psdh_lhp_daftar(_u: AuthUser, State(s): State<AppState>) -> Hasil {
         let a = &acc[&no];
         let b = st.get(&no);
         let status = |k: &str| b.and_then(|m| m.get(k)).and_then(Value::as_str).unwrap_or("Belum").to_string();
+        let teks = |k: &str| b.and_then(|m| m.get(k)).cloned().unwrap_or(Value::Null);
         keluar.push((
             a.tgl.clone(),
             no.clone(),
@@ -492,6 +497,8 @@ async fn psdh_lhp_daftar(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                 "volume_m3": bulat2(a.vol), "estimasi_psdh": a.psdh, "estimasi_dr": a.dr,
                 "tarif_lengkap": a.terisi == a.grup, "tarif_terisi": a.terisi, "tarif_grup": a.grup,
                 "status_psdh": status("status_psdh"), "status_dr": status("status_dr"),
+                "ntpn_psdh": teks("ntpn_psdh"), "tanggal_psdh": teks("tanggal_psdh"),
+                "ntpn_dr": teks("ntpn_dr"), "tanggal_dr": teks("tanggal_dr"),
             }),
         ));
     }
@@ -684,8 +691,9 @@ pub(crate) async fn tulis_tarif(
 /// dr_mata_uang, kurs_usd, keterangan}]}: simpan tarif satuan yang tertera di LHP. Hanya
 /// kombinasi spesies × sortimen yang ada di LHP itu yang diterima; baris dengan PSDH & DR kosong
 /// MENGHAPUS tarif kombinasi tersebut. Semua dalam satu transaksi (gagal satu = batal semua).
-async fn tarif_lhp_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+async fn tarif_lhp_simpan(u: AuthUser, State(s): State<AppState>, Query(a): Q, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
+    let uji = crate::persetujuan::nilai_uji(arg(&a, "uji"));
     let no_lhp = crate::py::strip_atau_kosong(d.get("no_lhp"))?;
     if no_lhp.is_empty() {
         return galat(StatusCode::BAD_REQUEST, "no_lhp wajib");
@@ -738,6 +746,9 @@ async fn tarif_lhp_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Bada
         }
     }
 
+    if uji {
+        return jawab(StatusCode::OK, crate::lap_psdh::telaah_isian(&s, &no_lhp, &isi).await?);
+    }
     let oleh = u.0.username.clone();
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let (mut disimpan, mut dihapus) = (0u64, 0u64);
@@ -850,5 +861,39 @@ mod tests {
         assert_eq!(angka_tarif(Some(&json!("17920.5")), "PSDH"), Ok(Some(17920.5)));
         assert!(angka_tarif(Some(&json!(-1)), "PSDH").is_err());
         assert!(angka_tarif(Some(&json!("abc")), "PSDH").is_err());
+    }
+}
+
+#[cfg(test)]
+mod uji_estimasi {
+    use super::{estimasi, Tarif, KURS_USD};
+
+    fn rp(psdh: f64, dr: f64) -> Tarif {
+        Tarif { psdh, dr_nilai: dr, dr_mata_uang: "IDR".into(), kurs: None }
+    }
+
+    #[test]
+    fn bulat_ke_rupiah_genap_terdekat() {
+        // 2,5 -> 2 (ties-to-even), 3,5 -> 4, 2,6 -> 3
+        assert_eq!(estimasi(2.5, &rp(1.0, 0.0)).0, 2);
+        assert_eq!(estimasi(3.5, &rp(1.0, 0.0)).0, 4);
+        assert_eq!(estimasi(2.6, &rp(1.0, 0.0)).0, 3);
+    }
+
+    #[test]
+    fn dr_usd_pakai_kurs_atau_bawaan() {
+        let t = Tarif { psdh: 10.0, dr_nilai: 0.5, dr_mata_uang: "USD".into(), kurs: None };
+        let (psdh, dr_rp, dr_usd) = estimasi(4.0, &t);
+        assert_eq!(psdh, 40);
+        assert_eq!(dr_rp, (4.0 * 0.5 * KURS_USD) as i64);
+        assert_eq!(dr_usd, Some(2.0));
+        // kurs 0 atau kosong memakai kurs bawaan, bukan nol
+        let t0 = Tarif { kurs: Some(0.0), ..t };
+        assert_eq!(estimasi(4.0, &t0).1, dr_rp);
+    }
+
+    #[test]
+    fn volume_nol_tidak_menghasilkan_biaya() {
+        assert_eq!(estimasi(0.0, &rp(5000.0, 3000.0)), (0, 0, None));
     }
 }

@@ -5,7 +5,8 @@
 //! biru `8FAADC`, baris total kuning `FFF2CC`, garis tipis abu-abu.
 
 use crate::auth::AppState;
-use crate::dash_laporan::{ambil, label_bulan, n, nama_berkas, pct, periode, Data};
+use serde_json::Value;
+use crate::dash_laporan::{ambil, kunci_12_bulan, n, nama_berkas, pct, periode, Data};
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{cd_lampiran, f, fmt_ribu, t};
 use crate::py::galat_500;
@@ -119,21 +120,24 @@ fn total(sel: Vec<String>) -> Baris {
     Baris { sel, total: true }
 }
 
-struct Pdf<'a> {
+struct Pdf {
     doc: PdfDocumentReference,
     halaman: Vec<(PdfPageIndex, PdfLayerIndex)>,
     fr: IndirectFontRef,
     fb: IndirectFontRef,
     y: f64,
-    d: &'a Data,
+    /// judul kop (baris tengah atas) dan baris periode di bawahnya
+    kop: String,
+    baris_periode: String,
 }
 
-impl<'a> Pdf<'a> {
-    fn baru(d: &'a Data) -> Result<Pdf<'a>, printpdf::Error> {
-        let (doc, p, l) = PdfDocument::new(format!("Laporan PUHH {} {}", d.nama_bulan(), d.tahun), mm(LEBAR), mm(TINGGI), "Lapisan 1");
+impl Pdf {
+    /// `judul_doc` = metadata PDF; `kop` = judul tengah kop; `baris_periode` = keterangan di bawah kop.
+    fn baru(judul_doc: &str, kop: &str, baris_periode: &str) -> Result<Pdf, printpdf::Error> {
+        let (doc, p, l) = PdfDocument::new(judul_doc, mm(LEBAR), mm(TINGGI), "Lapisan 1");
         let fr = doc.add_builtin_font(BuiltinFont::Helvetica)?;
         let fb = doc.add_builtin_font(BuiltinFont::HelveticaBold)?;
-        let mut s = Pdf { doc, halaman: vec![(p, l)], fr, fb, y: TINGGI - ATAS, d };
+        let mut s = Pdf { doc, halaman: vec![(p, l)], fr, fb, y: TINGGI - ATAS, kop: kop.to_string(), baris_periode: baris_periode.to_string() };
         s.hiasan();
         Ok(s)
     }
@@ -184,16 +188,82 @@ impl<'a> Pdf<'a> {
 
     /// Kop (atas) dan kaki (bawah) tiap halaman.
     fn hiasan(&self) {
-        let d = self.d;
         self.teks(MARGIN, TINGGI - 34.0, "PT ITCI KARTIKA UTAMA", 12.0, true);
-        self.tengah(TINGGI - 34.0, "LAPORAN OPERASIONAL PUHH", 11.0, true);
-        self.tengah(TINGGI - 48.0, &format!("Periode: {} {}  |  Dibuat: {}", d.nama_bulan(), d.tahun, d.generated_at), 8.0, false);
+        self.tengah(TINGGI - 34.0, &self.kop, 11.0, true);
+        self.tengah(TINGGI - 48.0, &self.baris_periode, 8.0, false);
         self.garis(MARGIN, TINGGI - 58.0, LEBAR - MARGIN, TINGGI - 58.0, 0.8, 0x8FAADC);
         self.garis(MARGIN, 30.0, LEBAR - MARGIN, 30.0, 0.5, 0xD1D5DB);
         self.teks(MARGIN, 18.0, "PUHH&IN - PT. ITCI Kartika Utama", 7.0, false);
         self.tengah(18.0, "Dokumen ini dibuat otomatis dari sistem", 7.0, false);
         let hal = format!("Hal. {}", self.halaman.len());
         self.teks(LEBAR - MARGIN - lebar_teks(&hal, 7.0, false), 18.0, &hal, 7.0, false);
+    }
+
+    /// Teks rata tengah pada koordinat x.
+    fn teks_tengah(&self, x: f64, y: f64, s: &str, ukuran: f64) {
+        self.teks(x - lebar_teks(s, ukuran, false) / 2.0, y, s, ukuran, false);
+    }
+
+    /// Grafik batang vertikal: nilai di atas batang, label di bawah sumbu.
+    fn bagan_batang(&mut self, judul: &str, data: &[(String, f64, u32)]) {
+        self.judul(judul);
+        const TINGGI_PLOT: f64 = 100.0;
+        if self.y - (TINGGI_PLOT + 30.0) < BAWAH {
+            self.halaman_baru();
+        }
+        let atas = self.y - 12.0;
+        let dasar = atas - TINGGI_PLOT;
+        let (x0, x1) = (MARGIN + 50.0, LEBAR - MARGIN);
+        let maks = data.iter().map(|d| d.1).fold(0.0f64, f64::max).max(1e-9);
+        self.garis(x0, dasar, x1, dasar, 0.6, 0x9CA3AF);
+        let slot = (x1 - x0) / data.len().max(1) as f64;
+        let lebar_bar = (slot * 0.5).min(56.0);
+        for (k, (lab, nilai, warna)) in data.iter().enumerate() {
+            let cx = x0 + slot * (k as f64 + 0.5);
+            let tinggi = *nilai / maks * TINGGI_PLOT;
+            self.kotak(cx - lebar_bar / 2.0, dasar, lebar_bar, tinggi.max(0.5), Some(*warna));
+            self.teks_tengah(cx, dasar + tinggi + 3.0, &v(*nilai), 7.0);
+            self.teks_tengah(cx, dasar - 10.0, lab, 7.0);
+        }
+        self.y = dasar - 22.0;
+    }
+
+    /// Grafik garis beberapa seri dengan garis bantu; legenda di kanan.
+    fn bagan_garis(&mut self, judul: &str, labels: &[String], seri: &[(&str, &[f64], u32)]) {
+        self.judul(judul);
+        const TINGGI_PLOT: f64 = 100.0;
+        if self.y - (TINGGI_PLOT + 40.0) < BAWAH {
+            self.halaman_baru();
+        }
+        let atas = self.y - 12.0;
+        let dasar = atas - TINGGI_PLOT;
+        let (x0, x1) = (MARGIN + 50.0, LEBAR - MARGIN - 130.0);
+        let maks = seri.iter().flat_map(|s| s.1.iter()).fold(0.0f64, |a, b| a.max(*b)).max(1e-9);
+        for g in 0..=4 {
+            let y = dasar + TINGGI_PLOT * g as f64 / 4.0;
+            self.garis(x0, y, x1, y, 0.3, 0xE5E7EB);
+            self.teks(MARGIN, y - 2.5, &v(maks * g as f64 / 4.0), 7.0, false);
+        }
+        let n = labels.len().max(1) as f64;
+        let x_of = |j: usize| x0 + (x1 - x0) * (j as f64 + 0.5) / n;
+        for (j, lab) in labels.iter().enumerate() {
+            self.teks_tengah(x_of(j), dasar - 10.0, lab, 7.0);
+        }
+        for (_, nilai, warna) in seri {
+            let titik: Vec<(f64, f64)> = nilai.iter().enumerate().map(|(j, x)| (x_of(j), dasar + *x / maks * TINGGI_PLOT)).collect();
+            for w in titik.windows(2) {
+                self.garis(w[0].0, w[0].1, w[1].0, w[1].1, 1.6, *warna);
+            }
+            for (x, y) in &titik {
+                self.kotak(x - 1.8, y - 1.8, 3.6, 3.6, Some(*warna));
+            }
+        }
+        for (k, (nama, _, warna)) in seri.iter().enumerate() {
+            let y = atas - 8.0 - k as f64 * 14.0;
+            self.kotak(x1 + 20.0, y - 3.0, 9.0, 9.0, Some(*warna));
+            self.teks(x1 + 34.0, y, nama, 8.0, false);
+        }
+        self.y = dasar - 22.0;
     }
 
     fn judul(&mut self, s: &str) {
@@ -271,12 +341,33 @@ fn id_pct(x: f64, d: usize) -> String {
     id(x, d)
 }
 
+/// Label bulan singkat: "Jan 2026" dari kunci `2026-01`.
+fn singkat(kunci: &str) -> String {
+    const NAMA: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    let (y, m) = kunci.split_once('-').unwrap_or((kunci, "1"));
+    format!("{} {y}", NAMA[m.parse::<usize>().unwrap_or(1).clamp(1, 12) - 1])
+}
+
+/// Warna kelompok jenis, sama dengan dashboard (Meranti/RC/KI).
+fn warna_kelompok(k: &str) -> u32 {
+    match k {
+        "Meranti" => 0x0D7A6E,
+        "RC" => 0x1A6FC4,
+        "KI" => 0xD97706,
+        _ => 0x64748B,
+    }
+}
+
 fn kol(l: f64, kanan: bool) -> Kol {
     Kol { lebar: l, kanan }
 }
 
 fn susun(d: &Data) -> Result<Vec<u8>, printpdf::Error> {
-    let mut p = Pdf::baru(d)?;
+    let mut p = Pdf::baru(
+        &format!("Laporan PUHH {} {}", d.nama_bulan(), d.tahun),
+        "LAPORAN OPERASIONAL PUHH",
+        &format!("Periode: {} {}  |  Dibuat: {}", d.nama_bulan(), d.tahun, d.generated_at),
+    )?;
     let (lhp, lhc, pb, pt, bck, bckb) = (&d.lhp, &d.lhc, &d.pb, &d.pt, &d.bck, &d.bckb);
     let nm = d.nama_bulan();
 
@@ -299,6 +390,18 @@ fn susun(d: &Data) -> Result<Vec<u8>, printpdf::Error> {
         &["INDIKATOR", "NILAI", "SATUAN", "INDIKATOR", "NILAI", "SATUAN"],
         &kpi,
     );
+
+    // grafik batang: stok aktif per kelompok jenis (angka sama dengan KPI & kartu di dashboard)
+    let mut kel: Vec<(String, f64, u32)> = Vec::new();
+    for r in &d.stok_jenis {
+        let k = t(r, "kelompok_jenis").unwrap_or("-").to_string();
+        let vol = f(r, "volume");
+        match kel.iter().position(|x| x.0 == k) {
+            Some(i) => kel[i].1 += vol,
+            None => kel.push((k.clone(), vol, warna_kelompok(&k))),
+        }
+    }
+    p.bagan_batang("STOK AKTIF PER KELOMPOK JENIS (m³)", &kel);
 
     // ── Halaman 2: LHP ───────────────────────────────────────
     p.halaman_baru();
@@ -383,16 +486,25 @@ fn susun(d: &Data) -> Result<Vec<u8>, printpdf::Error> {
         &rows,
     );
 
-    p.judul("TREND PENJUALAN PER BULAN (Log + Bucking)");
+    // 12 bulan yang berakhir pada bulan laporan; bulan tanpa data = 0
+    let kunci = kunci_12_bulan(d.tahun, d.bulan);
+    let labels: Vec<String> = kunci.iter().map(|k| singkat(k)).collect();
+    let peta: HashMap<&str, &crate::industri::Baris> = d.trend12.iter().filter_map(|r| t(r, "bulan_key").map(|k| (k, r))).collect();
+    let peta_lhp: HashMap<&str, &crate::industri::Baris> = d.trend12_lhp.iter().filter_map(|r| t(r, "bulan_key").map(|k| (k, r))).collect();
+    let jual: Vec<f64> = kunci.iter().map(|k| peta.get(k.as_str()).map_or(0.0, |r| f(r, "volume"))).collect();
+    let lhp: Vec<f64> = kunci.iter().map(|k| peta_lhp.get(k.as_str()).map_or(0.0, |r| f(r, "volume"))).collect();
+    p.bagan_garis("TREND 12 BULAN: LHP vs PENJUALAN (m³)", &labels, &[("LHP", lhp.as_slice(), 0x1A6FC4), ("Penjualan", jual.as_slice(), 0xD97706)]);
     let mut rows: Vec<Baris> = Vec::new();
     let mut tb = [0.0f64; 5];
-    for r in &d.bulanan {
-        let k = ["batang", "volume", "skshhk", "vol_meranti", "vol_rc"];
-        let nilai: [f64; 5] = std::array::from_fn(|x| f(r, k[x]));
+    let kosong = crate::industri::Baris::new();
+    let kolom_k = ["batang", "volume", "skshhk", "vol_meranti", "vol_rc"];
+    for (k, label) in kunci.iter().zip(&labels) {
+        let r = peta.get(k.as_str()).copied().unwrap_or(&kosong);
+        let nilai: [f64; 5] = std::array::from_fn(|x| f(r, kolom_k[x]));
         for x in 0..5 {
             tb[x] += nilai[x];
         }
-        rows.push(baris(vec![label_bulan(r), i(nilai[0]), v(nilai[1]), i(nilai[2]), v(nilai[3]), v(nilai[4]), format!("{}%", id_pct(pct(nilai[3], nilai[1]), 1))]));
+        rows.push(baris(vec![label.clone(), i(nilai[0]), v(nilai[1]), i(nilai[2]), v(nilai[3]), v(nilai[4]), format!("{}%", id_pct(pct(nilai[3], nilai[1]), 1))]));
     }
     rows.push(total(vec!["TOTAL".into(), i(tb[0]), v(tb[1]), i(tb[2]), v(tb[3]), v(tb[4]), format!("{}%", id_pct(pct(tb[3], tb[1]), 1))]));
     let mut kolom = vec![kol(1.4, false)];
@@ -401,15 +513,29 @@ fn susun(d: &Data) -> Result<Vec<u8>, printpdf::Error> {
 
     // ── Halaman 4: stok & bucking ────────────────────────────
     p.halaman_baru();
-    p.judul("STOK AKTIF PER JENIS KAYU");
-    let total_v: f64 = d.stok.iter().map(|x| f(x, "volume")).sum();
-    let total_b: i64 = d.stok.iter().map(|x| n(x, "batang")).sum();
+    p.judul("STOK AKTIF PER KELOMPOK JENIS & JENIS KAYU (LHP aktif + bucking belum terjual)");
+    let total_v: f64 = d.stok_jenis.iter().map(|x| f(x, "volume")).sum();
+    let total_b: i64 = d.stok_jenis.iter().map(|x| n(x, "batang")).sum();
     let mut rows: Vec<Baris> = Vec::new();
-    for (no, r) in d.stok.iter().enumerate() {
+    let (mut no, mut sb, mut sv) = (0usize, 0i64, 0.0f64);
+    let mut prev: Option<String> = None;
+    for r in &d.stok_jenis {
+        let grp = t(r, "kelompok_jenis").unwrap_or("-").to_string();
+        if let Some(pg) = prev.clone().filter(|pg| *pg != grp) {
+            rows.push(total(vec![String::new(), format!("SUBTOTAL {pg}"), String::new(), i(sb as f64), v(sv), format!("{}%", id_pct(pct(sv, total_v), 1))]));
+            (sb, sv) = (0, 0.0);
+        }
+        no += 1;
+        sb += n(r, "batang");
+        sv += f(r, "volume");
         rows.push(baris(vec![
-            (no + 1).to_string(), t(r, "jenis").unwrap_or("").to_string(), t(r, "kelompok_jenis").unwrap_or("").to_string(),
-            i(f(r, "batang")), v(f(r, "volume")), format!("{}%", id_pct(pct(f(r, "volume"), total_v), 1)),
+            no.to_string(), t(r, "jenis").unwrap_or("").to_string(), grp.clone(),
+            i(n(r, "batang") as f64), v(f(r, "volume")), format!("{}%", id_pct(pct(f(r, "volume"), total_v), 1)),
         ]));
+        prev = Some(grp);
+    }
+    if let Some(pg) = &prev {
+        rows.push(total(vec![String::new(), format!("SUBTOTAL {pg}"), String::new(), i(sb as f64), v(sv), format!("{}%", id_pct(pct(sv, total_v), 1))]));
     }
     rows.push(total(vec![String::new(), "TOTAL".into(), String::new(), i(total_b as f64), v(total_v), "100%".into()]));
     p.tabel(
@@ -444,4 +570,127 @@ pub async fn pdf(_u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMa
         bytes,
     )
         .into_response())
+}
+
+// ── Laporan Pemasaran (plugin Pemasaran) ─────────────────────
+//
+// Isinya = data yang tampil di layar plugin (dikirim plugin apa adanya, lihat pemasaran.rs `pdf`),
+// jadi PDF dan Excel memuat angka yang sama. Bentuk JSON:
+//   { tahun, dibuat, stok40: {batang, volume, dari_bucking, kelas[], kelompok[]},
+//     stok30: {...sama...}, bulan[{bulan, volume}], nominal {volume, nominal, rencana},
+//     buyer[{buyer, nominal_jt, rencana_jt}], pembeli[{pembeli, meranti, rc}] }
+
+fn pn(x: &Value, k: &str) -> f64 {
+    x.get(k)
+        .and_then(|y| y.as_f64().or_else(|| y.as_str().and_then(|s| s.replace(',', ".").parse().ok())))
+        .unwrap_or(0.0)
+}
+
+fn ps(x: &Value, k: &str) -> String {
+    x.get(k).and_then(Value::as_str).unwrap_or("-").to_string()
+}
+
+fn pdaftar<'b>(x: &'b Value, k: &str) -> Vec<&'b Value> {
+    x.get(k).and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
+}
+
+/// Blok stok satu rentang diameter: judul, KPI, tabel kelas, dan tabel kelompok jenis.
+fn blok_stok(p: &mut Pdf, judul: &str, stok: &Value, warna_bagan: u32) {
+    p.judul(judul);
+    let kelas: Vec<&Value> = pdaftar(stok, "kelas");
+    let bagan: Vec<(String, f64, u32)> = kelas.iter().map(|k| (ps(k, "kelas"), pn(k, "volume"), warna_bagan)).collect();
+    p.tabel(
+        &[kol(2.0, false), kol(1.0, true), kol(1.2, true)],
+        &["KELAS DIAMETER", "BATANG", "VOLUME (m³)"],
+        &kelas.iter().map(|k| baris(vec![ps(k, "kelas"), i(pn(k, "batang")), v(pn(k, "volume"))])).collect::<Vec<_>>(),
+    );
+    if !bagan.is_empty() && bagan.iter().any(|b| b.1 > 0.0) {
+        p.bagan_batang("VOLUME PER KELAS DIAMETER (m³)", &bagan);
+    }
+    p.judul("PER KELOMPOK JENIS");
+    let kelompok: Vec<&Value> = pdaftar(stok, "kelompok");
+    let mut rows: Vec<Baris> = kelompok
+        .iter()
+        .map(|k| {
+            let vol = pn(k, "volume");
+            let total_vol = pn(stok, "volume");
+            let porsi = if total_vol > 0.0 { vol / total_vol * 100.0 } else { 0.0 };
+            baris(vec![ps(k, "kelompok"), i(pn(k, "batang_utuh")), i(pn(k, "dari_bucking")), i(pn(k, "batang")), v(vol), format!("{}%", id_pct(porsi, 1))])
+        })
+        .collect();
+    rows.push(total(vec![
+        "JUMLAH".into(),
+        i(pn(stok, "batang") - pn(stok, "dari_bucking")),
+        i(pn(stok, "dari_bucking")),
+        i(pn(stok, "batang")),
+        v(pn(stok, "volume")),
+        "100%".into(),
+    ]));
+    p.tabel(
+        &[kol(2.0, false), kol(1.2, true), kol(1.2, true), kol(1.2, true), kol(1.4, true), kol(1.0, true)],
+        &["KELOMPOK JENIS", "BATANG UTUH", "DARI BUCKING", "TOTAL BATANG", "VOLUME (m³)", "PORSI"],
+        &rows,
+    );
+}
+
+/// PDF laporan pemasaran dari data yang tampil di plugin.
+pub fn susun_pemasaran(laporan: &Value) -> Result<Vec<u8>, printpdf::Error> {
+    let tahun = laporan.get("tahun").and_then(Value::as_i64).unwrap_or(0);
+    let mut p = Pdf::baru(
+        &format!("Laporan Pemasaran {tahun}"),
+        "LAPORAN PEMASARAN",
+        &format!("Periode: Tahun {tahun}  |  Dibuat: {}", ps(laporan, "dibuat")),
+    )?;
+    let s40 = laporan.get("stok40").cloned().unwrap_or(Value::Null);
+    let s30 = laporan.get("stok30").cloned().unwrap_or(Value::Null);
+    let nom = laporan.get("nominal").cloned().unwrap_or(Value::Null);
+
+    // ── halaman 1: ringkasan & stok ≥ 40 cm ───────────────────
+    p.judul("RINGKASAN");
+    p.tabel(
+        &[kol(2.6, false), kol(1.2, true), kol(0.8, false)],
+        &["INDIKATOR", "NILAI", "SATUAN"],
+        &[
+            baris(vec!["Stok 40 cm up - batang".into(), i(pn(&s40, "batang")), "batang".into()]),
+            baris(vec!["Stok 40 cm up - volume".into(), v(pn(&s40, "volume")), "m³".into()]),
+            baris(vec!["Stok 30-39 cm - batang".into(), i(pn(&s30, "batang")), "batang".into()]),
+            baris(vec!["Stok 30-39 cm - volume".into(), v(pn(&s30, "volume")), "m³".into()]),
+            baris(vec![format!("Penjualan {tahun} - volume"), v(pn(&nom, "volume")), "m³".into()]),
+            baris(vec![format!("Penjualan {tahun} - nominal"), i(pn(&nom, "nominal")), "Rp".into()]),
+            baris(vec!["Nilai rencana (sisa kontrak x harga)".into(), i(pn(&nom, "rencana")), "Rp".into()]),
+        ],
+    );
+    blok_stok(&mut p, "STOK 40 CM UP", &s40, 0x2563EB);
+
+    // ── halaman 2: stok 30-39 cm (terpisah dari total 40 cm up) ─
+    p.halaman_baru();
+    blok_stok(&mut p, "STOK 30-39 CM (TERPISAH DARI TOTAL 40 CM UP)", &s30, 0x94A3B8);
+
+    // ── halaman 3: penjualan, nominal, pembeli ────────────────
+    p.halaman_baru();
+    p.judul(&format!("PENJUALAN PER BULAN ({tahun})"));
+    let bulan: Vec<&Value> = pdaftar(laporan, "bulan");
+    let mut rows: Vec<Baris> = bulan.iter().map(|b| baris(vec![ps(b, "bulan"), v(pn(b, "volume"))])).collect();
+    rows.push(total(vec!["TOTAL".into(), v(bulan.iter().map(|b| pn(b, "volume")).sum())]));
+    p.tabel(&[kol(2.0, false), kol(1.4, true)], &["BULAN", "VOLUME (m³)"], &rows);
+
+    p.judul("NOMINAL PER BUYER (juta Rp)");
+    let buyer: Vec<&Value> = pdaftar(laporan, "buyer");
+    p.tabel(
+        &[kol(3.0, false), kol(1.2, true), kol(1.2, true)],
+        &["BUYER", "NOMINAL (JUTA RP)", "RENCANA (JUTA RP)"],
+        &buyer.iter().map(|b| baris(vec![ps(b, "buyer"), id(pn(b, "nominal_jt"), 2), id(pn(b, "rencana_jt"), 2)])).collect::<Vec<_>>(),
+    );
+
+    p.judul("VOLUME PER PEMBELI (m³)");
+    let pembeli: Vec<&Value> = pdaftar(laporan, "pembeli");
+    p.tabel(
+        &[kol(3.0, false), kol(1.2, true), kol(1.2, true), kol(1.2, true)],
+        &["PEMBELI", "MERANTI", "RC", "TOTAL"],
+        &pembeli
+            .iter()
+            .map(|b| baris(vec![ps(b, "pembeli"), v(pn(b, "meranti")), v(pn(b, "rc")), v(pn(b, "meranti") + pn(b, "rc"))]))
+            .collect::<Vec<_>>(),
+    );
+    p.doc.save_to_bytes()
 }

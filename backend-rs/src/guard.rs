@@ -35,7 +35,12 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(self.body)).into_response()
+        let putus = self.body.get("db_putus").and_then(|v| v.as_bool()).unwrap_or(false);
+        let mut r = (self.status, Json(self.body)).into_response();
+        if putus {
+            r.headers_mut().insert(crate::db::HEADER_PUTUS, axum::http::HeaderValue::from_static("1"));
+        }
+        r
     }
 }
 
@@ -122,7 +127,9 @@ where
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
         let cfg = Arc::<Config>::from_ref(state);
-        autentikasi(parts, &cfg, TokenKind::Access).map(AuthUser)
+        let mut c = autentikasi(parts, &cfg, TokenKind::Access)?;
+        c.diputar = parts.extensions.get::<crate::persetujuan::Diputar>().is_some();
+        Ok(AuthUser(c))
     }
 }
 
@@ -141,7 +148,8 @@ where
 /// `ROLE_LEVEL` dari `utils/auth_helper.py`. `industri` sengaja tidak ada → level 0.
 pub fn role_level(role: &str) -> u8 {
     match role {
-        "viewer" => 1,
+        // monitor = viewer + baca audit log & daftar user; level 1 → tak bisa input/ubah/hapus
+        "viewer" | "monitor" => 1,
         "operator" => 2,
         "admin" => 3,
         "superadmin" => 4,
@@ -167,14 +175,15 @@ impl AuthUser {
 }
 
 impl AuthUser {
-    /// Padanan `edit_required()`: admin diblokir, minimal operator.
+    /// Padanan `edit_required()`: admin diblokir, minimal operator. Pengecualian: pemutaran pengajuan
+    /// admin yang sudah disetujui superadmin (`diputar`), supaya ubah/hapus admin bisa masuk.
     pub fn butuh_edit(&self) -> Result<(), ApiError> {
         let role = self.0.role.as_deref().unwrap_or("viewer");
         let tolak = |msg: &str| ApiError {
             status: StatusCode::FORBIDDEN,
             body: json!({ "error": msg, "role_anda": role }),
         };
-        if role == "admin" {
+        if role == "admin" && !self.0.diputar {
             return Err(tolak("Admin tidak diizinkan mengubah atau menghapus data"));
         }
         if role_level(role) < role_level("operator") {
@@ -222,5 +231,67 @@ pub async fn guard_industri(
         return ApiError::new(StatusCode::FORBIDDEN, "Akses ditolak untuk akun industri")
             .into_response();
     }
+    if industri_tulis_diblokir(parts.uri.path(), &parts.method, role.as_deref()) {
+        return ApiError::new(StatusCode::FORBIDDEN, "Akun monitor hanya dapat melihat Portal Industri")
+            .into_response();
+    }
     next.run(Request::from_parts(parts, body)).await
+}
+
+/// Rute POST di Portal Industri yang sebenarnya hanya membaca (lookup & pratinjau unggahan).
+const INDUSTRI_POST_BACA: [&str; 2] = ["/api/industri/bahan-baku/resolve", "/api/industri/produksi/baca-hasil"];
+
+/// Monitor boleh membuka Portal Industri tapi tidak menulis: selain GET/HEAD dan POST baca-saja, ditolak.
+pub fn industri_tulis_diblokir(path: &str, metode: &Method, role: Option<&str>) -> bool {
+    role == Some("monitor")
+        && path.starts_with("/api/industri")
+        && method_tulis(metode)
+        && !INDUSTRI_POST_BACA.contains(&path)
+}
+
+#[cfg(test)]
+mod uji_monitor_industri {
+    use super::*;
+
+    #[test]
+    fn monitor_hanya_baca_di_portal() {
+        let m = |s: &str| Method::from_bytes(s.as_bytes()).unwrap();
+        assert!(!industri_tulis_diblokir("/api/industri/rekap", &Method::GET, Some("monitor")));
+        assert!(!industri_tulis_diblokir("/api/industri/bahan-baku/resolve", &Method::POST, Some("monitor")));
+        assert!(industri_tulis_diblokir("/api/industri/produksi", &Method::POST, Some("monitor")));
+        assert!(industri_tulis_diblokir("/api/industri/produksi/3", &m("DELETE"), Some("monitor")));
+        assert!(!industri_tulis_diblokir("/api/industri/produksi", &Method::POST, Some("operator")));
+        assert!(!industri_tulis_diblokir("/api/penjualan", &Method::POST, Some("monitor")));
+    }
+}
+
+#[cfg(test)]
+mod uji_edit_diputar {
+    use super::*;
+    use crate::jwt::Claims;
+
+    fn akun(role: &str, diputar: bool) -> AuthUser {
+        AuthUser(Claims {
+            fresh: false,
+            iat: 0,
+            jti: String::new(),
+            kind: "access".into(),
+            sub: "1".into(),
+            nbf: 0,
+            csrf: None,
+            exp: u64::MAX,
+            username: Some("u".into()),
+            nama: Some("u".into()),
+            role: Some(role.into()),
+            diputar,
+        })
+    }
+
+    #[test]
+    fn admin_hanya_lolos_saat_diputar_setelah_disetujui() {
+        assert!(akun("admin", false).butuh_edit().is_err());
+        assert!(akun("admin", true).butuh_edit().is_ok());
+        assert!(akun("operator", false).butuh_edit().is_ok());
+        assert!(akun("viewer", true).butuh_edit().is_err());
+    }
 }

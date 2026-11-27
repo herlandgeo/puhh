@@ -50,12 +50,17 @@ export interface PenjualanOlahanRow {
   kode_pembeli: string | null
   pembeli: string | null
   no_dokumen: string | null
+  no_dko?: string | null
   volume_m3: number
   berat_ton: number
   harga_satuan: number | null
   nilai: number
   tujuan_bongkar: string | null
   alamat_bongkar: string | null
+  alat_angkut?: string | null
+  jenis_kendaraan?: string | null
+  identitas_alat_angkut?: string | null
+  nama_driver?: string | null
   keterangan: string | null
   created_by: string | number | null
   kode_tpk: string | null

@@ -8,7 +8,8 @@ import {
   Users, Shield, ChevronDown, Check, Minus, Lock,
   Activity, Clock, UserCheck, UserX, Eye, EyeOff, AlertCircle, Wifi } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
+import AksesModulForm from '../components/AksesModulForm'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
@@ -22,14 +23,17 @@ import type { AkunUser, UserOnline } from '../types/entities'
 import { ALL_NAV } from '../config/nav'
 import Spinner from '../components/Spinner'
 /* ─── Constants ──────────────────────────────────────────── */
-const ROLES = ['viewer', 'operator', 'admin', 'superadmin', 'industri']
+const ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin', 'industri']
+// Kolom matriks Hak Akses (monitor = kolom sendiri di m_role_permission, migrasi 0067)
+const MATRIX_ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin']
 
 const ROLE_CFG: Record<string, { bg: string; color: string; border: string; label: string; level: number }> = {
-  viewer:     { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:'Viewer',     level:1 },
-  operator:   { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'Operator',   level:2 },
-  admin:      { bg:'#fefce8', color:'#854d0e', border:'#fde047', label:'Admin',      level:3 },
-  superadmin: { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5', label:'Superadmin', level:4 },
-  industri:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'Industri',   level:0 },
+  viewer:     { bg:'var(--t-abu-bg)', color:'var(--t-abu-tx)', border:'var(--t-abu-garis)', label:'Viewer',     level:1 },
+  monitor:    { bg:'var(--t-cyan-bg)', color:'var(--t-cyan-tx)', border:'var(--t-cyan-garis)', label:'Viewer/Monitor', level:1 },
+  operator:   { bg:'var(--t-biru-bg)', color:'var(--t-biru-tx)', border:'var(--t-biru-garis)', label:'Operator',   level:2 },
+  admin:      { bg:'var(--t-kuning-bg2)', color:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)', label:'Admin',      level:3 },
+  superadmin: { bg:'var(--t-merah-bg)', color:'var(--t-merah-tx2)', border:'var(--t-merah-garis)', label:'Superadmin', level:4 },
+  industri:   { bg:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'var(--t-hijau-garis)', label:'Industri',   level:0 },
 }
 
 const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; operator: boolean; admin: boolean; superadmin: boolean; note?: string }[] }[] = [
@@ -208,6 +212,7 @@ function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; 
             {form.role === 'operator' && 'Dapat input data, tidak bisa edit/hapus'}
             {form.role === 'admin'    && 'Dapat lihat semua, tidak bisa edit/hapus (audit trail)'}
             {form.role === 'viewer'   && 'Hanya bisa melihat data, tidak bisa input'}
+            {form.role === 'monitor'  && 'Bisa melihat semua data dan riwayat (audit log, daftar user), tidak bisa input, ubah, atau hapus'}
             {form.role === 'superadmin' && 'Akses penuh ke semua fitur termasuk edit/hapus'}
           </p>
         </div>
@@ -325,7 +330,7 @@ function TabHakAkses() {
       setPerms(p => p.map(r => r.feature_key === featureKey ? { ...r, [col]: !cur } : r))
       toast.success('Hak akses diperbarui')
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(e, 'Gagal menyimpan')
     } finally { setSaving(null) }
   }
 
@@ -362,8 +367,8 @@ function TabHakAkses() {
           title={val ? 'Klik untuk cabut akses' : 'Klik untuk beri akses'}
           style={{
             width: 22, height: 22, borderRadius: 5, border: '2px solid',
-            borderColor: val ? '#16a34a' : '#cbd5e1',
-            background: val ? '#dcfce7' : 'transparent',
+            borderColor: val ? '#16a34a' : 'var(--t-abu-garis)',
+            background: val ? 'var(--t-hijau-bg2)' : 'transparent',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             margin: '0 auto', cursor: 'pointer', transition: 'all 0.15s',
           }}>
@@ -390,6 +395,7 @@ function TabHakAkses() {
             { role: 'superadmin', width: 'w-48',   label: 'Superadmin', desc: 'Akses penuh + manajemen user'          },
             { role: 'admin',      width: 'w-64',   label: 'Admin',      desc: 'Pantau data, tidak bisa edit/hapus'    },
             { role: 'operator',   width: 'w-80',   label: 'Operator',   desc: 'Input + edit/hapus data operasional'   },
+            { role: 'monitor',    width: 'w-full', label: 'Viewer/Monitor', desc: 'Lihat semua data + riwayat (audit log, daftar user), tanpa input/ubah/hapus' },
             { role: 'viewer',     width: 'w-full', label: 'Viewer',     desc: 'Hanya lihat data (read-only)'          },
           ].map(({ role, width, label, desc }) => {
             const cfg = ROLE_CFG[role]
@@ -429,7 +435,7 @@ function TabHakAkses() {
             <thead>
               <tr>
                 <th className="text-left py-3 px-4 w-64">Fitur / Aksi</th>
-                {ROLES.map(r => (
+                {MATRIX_ROLES.map(r => (
                   <th key={r} className="text-center py-3 px-3 min-w-[90px]">
                     <RoleBadge role={r}/>
                   </th>
@@ -438,13 +444,13 @@ function TabHakAkses() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} className="text-center py-10">
+                <tr><td colSpan={MATRIX_ROLES.length + 1} className="text-center py-10">
                   <Spinner size={24} className="ld-tengah" />
                 </td></tr>
               ) : Object.entries(groups).map(([group, groupRows]) => (
                 <>
                   <tr key={group} style={{ background: 'var(--c-surface2)' }}>
-                    <td colSpan={5} className="py-2 px-4 font-display font-bold text-xs uppercase tracking-widest"
+                    <td colSpan={MATRIX_ROLES.length + 1} className="py-2 px-4 font-display font-bold text-xs uppercase tracking-widest"
                       style={{ color: 'var(--c-text2)' }}>
                       {group}
                     </td>
@@ -455,6 +461,7 @@ function TabHakAkses() {
                         {row.feature_label}
                       </td>
                       <Cell row={row} col="viewer"/>
+                      <Cell row={row} col="monitor"/>
                       <Cell row={row} col="operator"/>
                       <Cell row={row} col="admin_role"/>
                       <Cell row={row} col="superadmin"/>
@@ -484,6 +491,7 @@ export default function UserPage() {
   const [q, setQ]               = useState('')
   const [form, setForm]         = useState<(Partial<AkunUser> & { password?: string }) | null>(null)
   const [pwUser, setPwUser]     = useState<AkunUser | null>(null)
+  const [aksesUser, setAksesUser] = useState<AkunUser | null>(null)
   // Siapa yang sedang online (superadmin saja): diperbarui tiap 30 detik
   const [online, setOnline]     = useState<Record<number, UserOnline>>({})
   useEffect(() => {
@@ -580,15 +588,15 @@ export default function UserPage() {
   usePanelSamping(tab === 'pengguna' ? (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="Username, nama, jabatan…" value={q} onChange={e => setQ(e.target.value)} />
+        <input aria-label="Pencarian" className="input" placeholder="Username, nama, jabatan…" value={q} onChange={e => setQ(e.target.value)} />
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={(filterStatus !== 'semua' ? 1 : 0) + (filterRole ? 1 : 0)}>
-        <select className="input" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+        <select aria-label="Status" className="input" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
           <option value="semua">Semua status</option>
           <option value="aktif">Aktif</option>
           <option value="nonaktif">Nonaktif</option>
         </select>
-        <select className="input" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
+        <select aria-label="Role" className="input" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
           <option value="">Semua role</option>
           {ROLES.map(r => <option key={r} value={r}>{ROLE_CFG[r].label}</option>)}
         </select>
@@ -617,7 +625,7 @@ export default function UserPage() {
     { kunci: 'status', label: 'Status', lebar: 85,
       render: (r: AkunUser) => (
         <span className={`badge ${r.status === 'Aktif' ? 'badge-green' : ''}`}
-          style={r.status !== 'Aktif' ? { background:'#f1f5f9', color:'#475569', border:'1px solid #cbd5e1' } : {}}>
+          style={r.status !== 'Aktif' ? { background:'var(--t-abu-bg)', color:'var(--t-abu-tx)', border:'1px solid var(--t-abu-garis)' } : {}}>
           {r.status}
         </span>) },
     isSuper && { kunci: 'online', label: 'Online', lebar: 150, urut: false,
@@ -657,6 +665,7 @@ export default function UserPage() {
           {/* Form */}
           {form   && <UserForm initial={form.id ? form : null} isSuper={isSuper} onSave={handleSave} onClose={() => setForm(null)}/>}
           {pwUser && <PasswordForm user={pwUser} onClose={() => setPwUser(null)}/>}
+          {aksesUser && <AksesModulForm userId={aksesUser.id} username={aksesUser.username} onClose={() => setAksesUser(null)}/>}
 
           <TabelAtribut
             chip={[

@@ -281,7 +281,7 @@ fn sama_pengguna(u: &AuthUser) -> AuthUser {
 }
 
 fn hari_ini() -> chrono::NaiveDate {
-    chrono::Local::now().date_naive()
+    crate::db::hari_ini_wib()
 }
 
 /// Baris batang SKSHHK untuk rekap (kueri sama di email laporan & email penjualan).
@@ -433,11 +433,7 @@ async fn kirim_laporan(
                 Err(r) => return Ok(r),
             };
             let nomor = no_ba.rsplit('-').next().unwrap_or(&no_ba).to_string();
-            let nama = if bastk {
-                format!("No. {nomor} - ITCI.FRM.PUH.01.09.00 - Form Berita Acara Serah Terima Kayu.docx")
-            } else {
-                format!("No. {nomor} - ITCI.FRM.PUH.01.10.00 - Form Berita Acara Pengukuran Bersama.docx")
-            };
+            let nama = crate::bap::nama_berkas_bap(&s, &nomor, bastk).await;
             let tgl: String = match ba.get("tgl") {
                 Some(Value::String(t)) => t.chars().take(10).collect(),
                 _ => "None".into(),

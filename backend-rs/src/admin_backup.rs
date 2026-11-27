@@ -1,9 +1,12 @@
-//! `GET /api/admin/backup` — padanan `backup_data` di `routes/admin.py`: ZIP berisi
-//! `csv/<tabel>.csv` per tabel public (berisi data), `sipuhh_data_<YYYYMMDD>.db` (SQLite, semua
-//! kolom TEXT) dan, bila `pg_dump` bisa dijalankan, `sipuhh_dump_<YYYYMMDD>.sql` (--data-only).
+//! `GET /api/admin/backup` — ZIP berisi:
+//! - `csv/<tabel>.csv`: SEMUA baris tiap tabel public (dibaca per bagian, tidak dibatasi jumlah),
+//! - `sipuhh_dump_<YYYYMMDD>.sql` (`pg_dump --data-only`) bila `pg_dump` bisa dijalankan,
+//! - `LAPORAN_BACKUP.txt`: jumlah baris per tabel, tabel yang gagal/dilewati, dan ada-tidaknya dump.
+//!
 //! Nilai sel = `str(v)` Python, sama dengan Flask (lihat `admin_query::teks_py`).
+//! Pemulihan penuh = dump SQL; CSV adalah salinan data per tabel.
 
-use crate::admin_query::{csv_teks, nama_kolom, teks_py};
+use crate::admin_query::csv_bagian;
 use crate::auth::AppState;
 use crate::db;
 use crate::guard::{ApiError, AuthUser};
@@ -16,6 +19,7 @@ use axum::{
     routing::get,
     Router,
 };
+use futures::TryStreamExt;
 use sqlx::postgres::PgRow;
 use std::io::Write;
 use std::time::Duration;
@@ -24,23 +28,43 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/api/admin/backup", get(cadangkan))
 }
 
-const BATAS_BAWAAN: i64 = 50000;
+/// Tabel yang sengaja tak dicadangkan (arsip lama, `LARGE_TABLE_LIMIT` = 0 di versi Flask).
+const DILEWATI: &[&str] = &["t_lhc_backup"];
+/// Baris per bagian yang dibaca dari basis data (memori tetap kecil walau tabel besar).
+const BAGIAN: usize = 2000;
 
-/// `LARGE_TABLE_LIMIT`: 0 = dilewati.
-fn batas(tabel: &str) -> i64 {
-    match tabel {
-        "t_lhc" => 10000,
-        "t_lhc_backup" => 0,
-        "audit_log" => 5000,
-        _ => BATAS_BAWAAN,
-    }
+#[derive(Default)]
+struct Laporan {
+    tabel: Vec<(String, i64)>,
+    dilewati: Vec<String>,
+    gagal: Vec<(String, String)>,
+    dump: bool,
 }
 
-struct Tabel {
-    nama: String,
-    kolom: Vec<String>,
-    csv: String,
-    baris: Vec<Vec<Option<String>>>,
+/// Isi `LAPORAN_BACKUP.txt`. Fungsi murni supaya bisa diuji.
+fn laporan_teks(lap: &Laporan, waktu: &str) -> String {
+    let mut o = format!("Laporan backup SIPUHH\r\nDibuat: {waktu}\r\n\r\n");
+    let total: i64 = lap.tabel.iter().map(|(_, n)| n).sum();
+    o.push_str(&format!("Tabel dicadangkan ({} tabel, {total} baris):\r\n", lap.tabel.len()));
+    for (t, n) in &lap.tabel {
+        o.push_str(&format!("  {t}: {n} baris\r\n"));
+    }
+    if !lap.dilewati.is_empty() {
+        o.push_str(&format!("\r\nTabel dilewati (sengaja): {}\r\n", lap.dilewati.join(", ")));
+    }
+    if !lap.gagal.is_empty() {
+        o.push_str("\r\nTabel GAGAL dan TIDAK ada di ZIP ini:\r\n");
+        for (t, why) in &lap.gagal {
+            o.push_str(&format!("  {t}: {why}\r\n"));
+        }
+    }
+    o.push_str(if lap.dump {
+        "\r\nSQL dump: ADA (sipuhh_dump_*.sql) — pemulihan lengkap bisa memakai file ini.\r\n"
+    } else {
+        "\r\nSQL dump: TIDAK ADA. ZIP ini berisi data CSV saja. Untuk cadangan lengkap \
+         gunakan scripts/backup_db.py (pg_dump di kontainer).\r\n"
+    });
+    o
 }
 
 async fn cadangkan(u: AuthUser, State(s): State<AppState>) -> Result<Response, ApiError> {
@@ -54,43 +78,44 @@ async fn cadangkan(u: AuthUser, State(s): State<AppState>) -> Result<Response, A
     .await
     .map_err(db::galat_db)?;
 
-    let mut data = Vec::new();
-    {
-        let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
-        for t in nama_tabel {
-            let n = batas(&t);
-            if n == 0 {
-                continue;
+    let hari = hari_ini().format("%Y%m%d").to_string();
+    let waktu = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let dump = pg_dump().await;
+    let opsi = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let mut lap = Laporan { dump: dump.is_some(), ..Default::default() };
+    let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
+    for t in nama_tabel {
+        if DILEWATI.contains(&t.as_str()) {
+            lap.dilewati.push(t);
+            continue;
+        }
+        match tulis_tabel(&mut z, &mut c, &t, opsi).await {
+            Ok(n) => lap.tabel.push((t, n)),
+            Err(e) => {
+                eprintln!("Backup: tabel {t} gagal: {e}");
+                lap.gagal.push((t, e.to_string()));
             }
-            let sql = format!("SELECT * FROM \"{}\" LIMIT {n}", t.replace('"', "\"\""));
-            let rows: Vec<PgRow> = match sqlx::query(&sql).persistent(false).fetch_all(&mut *c).await {
-                Ok(r) => r,
-                Err(e) => {
-                    eprintln!("Backup: tabel {t} dilewati: {e}");
-                    continue;
-                }
-            };
-            let Some(pertama) = rows.first() else { continue };
-            let kol = nama_kolom(pertama);
-            data.push(Tabel {
-                kolom: kol.iter().map(|(k, _)| k.clone()).collect(),
-                csv: csv_teks(&rows),
-                baris: rows.iter().map(|r| teks_py(r, &kol)).collect(),
-                nama: t,
-            });
         }
     }
-
-    let hari = hari_ini().format("%Y%m%d").to_string();
-    let dump = pg_dump().await;
-    let h = hari.clone();
-    let isi = tokio::task::spawn_blocking(move || susun_zip(&data, &h, dump.as_deref()))
-        .await
-        .map_err(|_| galat_500())?
-        .map_err(|e| {
+    drop(c);
+    let galat = |e: zip::result::ZipError| {
+        eprintln!("Backup ZIP gagal: {e}");
+        galat_500()
+    };
+    if let Some(d) = dump {
+        z.start_file(format!("sipuhh_dump_{hari}.sql"), opsi).map_err(galat)?;
+        z.write_all(&d).map_err(|e| {
             eprintln!("Backup ZIP gagal: {e}");
             galat_500()
         })?;
+    }
+    z.start_file("LAPORAN_BACKUP.txt", opsi).map_err(galat)?;
+    z.write_all(laporan_teks(&lap, &waktu).as_bytes()).map_err(|e| {
+        eprintln!("Backup ZIP gagal: {e}");
+        galat_500()
+    })?;
+    let isi = z.finish().map_err(galat)?.into_inner();
     Ok((
         [
             (header::CONTENT_TYPE, "application/zip".to_string()),
@@ -101,47 +126,46 @@ async fn cadangkan(u: AuthUser, State(s): State<AppState>) -> Result<Response, A
         .into_response())
 }
 
-fn susun_zip(data: &[Tabel], hari: &str, dump: Option<&[u8]>) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
-    let mut buf = std::io::Cursor::new(Vec::new());
-    {
-        let mut z = zip::ZipWriter::new(&mut buf);
-        let opsi = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-        for t in data {
-            z.start_file(format!("csv/{}.csv", t.nama), opsi)?;
-            z.write_all(t.csv.as_bytes())?;
+/// Tulis satu tabel ke ZIP per bagian. Tabel kosong tidak menghasilkan berkas. Mengembalikan jumlah baris.
+async fn tulis_tabel(
+    z: &mut zip::ZipWriter<std::io::Cursor<Vec<u8>>>,
+    c: &mut sqlx::pool::PoolConnection<sqlx::Postgres>,
+    tabel: &str,
+    opsi: zip::write::SimpleFileOptions,
+) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
+    let sql = format!("SELECT * FROM \"{}\"", tabel.replace('"', "\"\""));
+    let mut aliran = sqlx::query(&sql).persistent(false).fetch(&mut **c);
+    let mut buf: Vec<PgRow> = Vec::with_capacity(BAGIAN);
+    let mut n: i64 = 0;
+    let mut mulai = false;
+    while let Some(r) = aliran.try_next().await? {
+        buf.push(r);
+        n += 1;
+        if buf.len() == BAGIAN {
+            tulis_bagian(z, tabel, opsi, &mut buf, &mut mulai)?;
         }
-        match sqlite(data) {
-            Ok(db) => {
-                z.start_file(format!("sipuhh_data_{hari}.db"), opsi)?;
-                z.write_all(&db)?;
-            }
-            Err(e) => eprintln!("SQLite backup gagal: {e}"),
-        }
-        if let Some(d) = dump {
-            z.start_file(format!("sipuhh_dump_{hari}.sql"), opsi)?;
-            z.write_all(d)?;
-        }
-        z.finish()?;
     }
-    Ok(buf.into_inner())
+    tulis_bagian(z, tabel, opsi, &mut buf, &mut mulai)?;
+    Ok(n)
 }
 
-/// SQLite di memori: tiap tabel = kolom TEXT semua, nilai `str(v)` / NULL.
-fn sqlite(data: &[Tabel]) -> rusqlite::Result<Vec<u8>> {
-    let mut sc = rusqlite::Connection::open_in_memory()?;
-    let tx = sc.transaction()?;
-    for t in data {
-        let kutip = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
-        let defs = t.kolom.iter().map(|c| format!("{} TEXT", kutip(c))).collect::<Vec<_>>().join(", ");
-        tx.execute(&format!("CREATE TABLE {} ({defs})", kutip(&t.nama)), [])?;
-        let tanda = vec!["?"; t.kolom.len()].join(", ");
-        let mut st = tx.prepare(&format!("INSERT INTO {} VALUES ({tanda})", kutip(&t.nama)))?;
-        for b in &t.baris {
-            st.execute(rusqlite::params_from_iter(b.iter()))?;
-        }
+fn tulis_bagian(
+    z: &mut zip::ZipWriter<std::io::Cursor<Vec<u8>>>,
+    tabel: &str,
+    opsi: zip::write::SimpleFileOptions,
+    buf: &mut Vec<PgRow>,
+    mulai: &mut bool,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if buf.is_empty() {
+        return Ok(());
     }
-    tx.commit()?;
-    Ok(sc.serialize(rusqlite::DatabaseName::Main)?.to_vec())
+    if !*mulai {
+        z.start_file(format!("csv/{tabel}.csv"), opsi)?;
+    }
+    z.write_all(csv_bagian(buf, !*mulai).as_bytes())?;
+    *mulai = true;
+    buf.clear();
+    Ok(())
 }
 
 /// `unquote()` Python (UTF-8, `%` tak sah dibiarkan).
@@ -264,9 +288,19 @@ mod tests {
     }
 
     #[test]
-    fn sqlite_berisi() {
-        let t = Tabel { nama: "t".into(), kolom: vec!["a".into(), "b".into()], csv: String::new(), baris: vec![vec![Some("1".into()), None]] };
-        let b = sqlite(&[t]).unwrap();
-        assert!(b.starts_with(b"SQLite format 3\0"));
+    fn laporan_menyebut_tabel_gagal_dan_dump() {
+        let lap = Laporan {
+            tabel: vec![("t_lhc".into(), 224311), ("audit_log".into(), 51113)],
+            dilewati: vec!["t_lhc_backup".into()],
+            gagal: vec![("rahasia".into(), "permission denied".into())],
+            dump: false,
+        };
+        let t = laporan_teks(&lap, "2026-11-16 10:00:00");
+        assert!(t.contains("t_lhc: 224311 baris") && t.contains("audit_log: 51113 baris"));
+        assert!(t.contains("(2 tabel, 275424 baris)"));
+        assert!(t.contains("GAGAL") && t.contains("rahasia: permission denied"));
+        assert!(t.contains("t_lhc_backup") && t.contains("TIDAK ADA"));
+        let ada = Laporan { dump: true, ..Default::default() };
+        assert!(laporan_teks(&ada, "x").contains("SQL dump: ADA"));
     }
 }

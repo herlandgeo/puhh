@@ -1,0 +1,88 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "PUHH&IN — Tur untuk Pengembang Baru",
+  "description": "Jalur satu permintaan dari layar React sampai PostgreSQL: backend Rust, lapisan middleware, basis data jauh, penjualan & stok, laporan, dan kemasan desktop Tauri.",
+  "steps": [
+    {
+      "directory": "backend-rs/src",
+      "title": "Backend = Rust (axum + sqlx)",
+      "description": "Semua API, unduhan, pratinjau, dan pengisian templat dilayani dari sini sejak 2026-11-05. Folder `backend/` (Flask) hanya acuan paritas — fitur baru TIDAK ditulis di sana. Satu modul ≈ satu area layar (`penjualan.rs`, `laporan.rs`, `industri*.rs`, `lap_*.rs` untuk laporan Excel)."
+    },
+    {
+      "file": "backend-rs/src/main.rs",
+      "line": 98,
+      "title": "Pool DB yang sengaja ramping",
+      "description": "Basis data = Supabase session pooler (batas 15 client untuk SEMUA pengguna). Maka `min 0`, idle 15 dtk, `test_before_acquire`. Implikasi: yang mahal bukan eksekusi kueri (±9 ms) tetapi perjalanan jaringan (0,5–2,5 dtk) — kurangi JUMLAH kueri per layar, bukan menambah indeks.\n\nGotcha: transaction pooler 6543 tidak bisa dipakai (prepared statement acak hilang)."
+    },
+    {
+      "file": "backend-rs/src/main.rs",
+      "line": 122,
+      "title": "Skema tambahan dibuat saat mulai",
+      "description": "Sebagian migrasi baru (0059–0064) tidak lewat Alembic saja: Rust memasang trigger/tabel sekali di latar belakang (`kontraktor_baku::pastikan`, `skema_tambahan::pastikan`). Kalau menambah tabel, cek dulu apakah polanya Alembic, Rust, atau keduanya."
+    },
+    {
+      "file": "backend-rs/src/main.rs",
+      "line": 214,
+      "title": "Urutan lapisan middleware",
+      "description": "Baca dari BAWAH ke atas (lapisan terakhir = paling luar): CORS → `guard_industri` (role industri hanya boleh /api/industri) → `akses::guard_akses` → `persetujuan::tahan` → `ulang_bila_putus` → `catat_aktivitas` (audit) → router. `statis::layani` menjadi fallback: frontend React disajikan oleh biner yang sama.\n\nGotcha: menyisipkan lapisan baru di posisi salah bisa membuat tulis yang DITAHAN persetujuan tetap tercatat audit."
+    },
+    {
+      "file": "backend-rs/src/guard.rs",
+      "line": 118,
+      "title": "AuthUser — siapa yang memanggil",
+      "description": "Extractor JWT (cookie + CSRF identik dengan Flask). Handler cukup menerima `u: AuthUser`; pemeriksaan peran/izin dipanggil eksplisit (`butuh_izin`, `butuh_industri` di baris 198). Role `industri` sengaja di luar hierarki level, jadi pemeriksaan level otomatis menolaknya."
+    },
+    {
+      "file": "backend-rs/src/persetujuan.rs",
+      "line": 229,
+      "title": "Alur persetujuan: tulis bisa DITAHAN",
+      "description": "Bila modul aktif (`modul_jalur`, baris 65), POST/PUT/DELETE non-superadmin disimpan ke `t_persetujuan` dan dijawab 202. Saat disetujui, permintaan asli DIPUTAR ULANG lewat router yang sama — jadi validasi handler Anda tetap berlaku.\n\nImplikasi: handler tulis jangan berasumsi dipanggil 'sekarang' oleh pengguna di layar; bisa jadi diputar ulang beberapa jam kemudian."
+    },
+    {
+      "file": "backend-rs/src/db.rs",
+      "line": 343,
+      "title": "Koneksi tulis & transaksi",
+      "description": "Semua tulis wajib lewat `koneksi_tulis` / `transaksi` (baris 354): keduanya mengisi `sipuhh.user_id` sehingga trigger audit tahu pelakunya. Baris 379 `semua_banyak` = banyak SELECT dalam SATU perjalanan jaringan — pola untuk layar ringkasan seperti dashboard."
+    },
+    {
+      "file": "backend-rs/src/db.rs",
+      "line": 280,
+      "title": "Koneksi putus sesaat",
+      "description": "Galat jaringan (`galat_koneksi`, baris 241) → 503 + header `x-sipuhh-db-putus`; GET/HEAD diulang otomatis, tulis TIDAK (supaya tidak dobel)."
+    },
+    {
+      "file": "backend-rs/src/penjualan.rs",
+      "line": 573,
+      "title": "resolve_stok — inti integritas penjualan",
+      "description": "`t_penjualan.id_kayu` TIDAK punya FK: kolom ini menampung batang LHP utuh ATAU potongan bucking (`is_bucking`). Fungsi ini menerima id atau barcode lalu mengembalikan id kanonik dari DB — selalu pakai id itu untuk INSERT, bukan masukan pengguna.\n\nGotcha: jangan menambah FK ke `t_lhp_batang` pada kolom ini; potongan bucking akan tertolak."
+    },
+    {
+      "file": "backend-rs/src/laporan.rs",
+      "line": 64,
+      "title": "Laporan: contoh tarif PSDH/DR per No. LHP",
+      "description": "Estimasi = volume × tarif dari `t_tarif_psdh_lhp`; tanpa tarif → KOSONG, tidak ditebak. Laporan Excel ada di `lap_*.rs` dengan gaya seragam (`industri_xlsx::F::lap`) dan total sebagai RUMUS Excel. Kelas diameter/sortimen selalu diturunkan dari `diameter_rata_cm`, bukan kolom tersimpan."
+    },
+    {
+      "file": "frontend/src/utils/api.ts",
+      "line": 154,
+      "title": "Frontend: satu pintu API",
+      "description": "Semua halaman memakai `api.get/post/...` dari berkas ini: auto-refresh JWT, CSRF, toast galat, dan pengenalan jawaban 202 persetujuan (`menungguPersetujuan`) yang meredam toast 'berhasil'. Halaman ada di `pages/`, format angka/tanggal HANYA dari `utils/fmt.ts`."
+    },
+    {
+      "file": "frontend/src/config/nav.ts",
+      "line": 55,
+      "title": "Navigasi & Ctrl+K dari satu daftar",
+      "description": "`NAV_ITEMS` + `canSeeNav` (baris 175) membangun pita atas DAN palet perintah Ctrl+K. Layar baru = tambah entri di sini; jangan menulis daftar kedua. Halaman mengisi pita/panel/bar status lewat `usePitaHalaman`, `usePanelSamping`, `useStatusHalaman`."
+    },
+    {
+      "file": "frontend/src-tauri/src/lib.rs",
+      "line": 109,
+      "title": "Desktop: Tauri + sidecar Rust",
+      "description": "Installer Windows menjalankan biner backend yang sama sebagai sidecar di port 5000, mengirim `SIPUHH_PARENT_PID` supaya sidecar mati bersama jendela. Folder data tulis = `lokasi::dir_data()` (app_data), bukan folder instalasi.\n\nGotcha: rilis wajib urut 5 langkah di CLAUDE.md (build frontend → cargo release → salin sidecar → tauri build); melewatkan satu langkah = perubahan tidak ikut terpasang."
+    },
+    {
+      "title": "Langkah berikutnya",
+      "description": "Anda kini bisa menelusuri satu tulis penjualan dari `PenjualanPage.tsx` → `api.ts` → middleware `main.rs` → `penjualan.rs` → transaksi `db.rs`. Untuk mencoba: VS Code task **Dev: semua** (DB uji lokal, bukan produksi), lalu `cargo test` di `backend-rs/` dan `npm run typecheck && npm test` di `frontend/`."
+    }
+  ]
+}

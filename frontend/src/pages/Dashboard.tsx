@@ -109,15 +109,17 @@ export default function Dashboard() {
   usePanelSamping(
     <>
       <GrupPanel label="Periode" aktif={(fTahun ? 1 : 0) + (fBulan ? 1 : 0)}>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Tahun</label>
-        <select className="input" value={fTahun} onChange={e => setFTahun(e.target.value)}>
+        <label className="pf-label">Tahun</label>
+        <select aria-label="Tahun" className="input" value={fTahun}
+          onChange={e => { setFTahun(e.target.value); if (!e.target.value) setFBulan('') }}>
           <option value="">Semua tahun</option>
           {Array.from({ length: 8 }, (_, i) => new Date().getFullYear() - i).map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Bulan</label>
-        <select className="input" value={fBulan} onChange={e => setFBulan(e.target.value)}>
+        <label className="pf-label">Bulan</label>
+        <select aria-label="Bulan" className="input" value={fBulan} disabled={!fTahun} title={fTahun ? '' : 'Pilih tahun dulu'}
+          onChange={e => setFBulan(e.target.value)}>
           <option value="">Semua bulan</option>
           {BULAN_NAMES.slice(1).map((b, i) => <option key={i + 1} value={i + 1}>{b}</option>)}
         </select>
@@ -165,7 +167,7 @@ export default function Dashboard() {
       <div className="card overflow-hidden">
         <ChipFilter
           chip={[
-            { label: 'Tahun', nilai: fTahun, hapus: () => setFTahun('') },
+            { label: 'Tahun', nilai: fTahun, hapus: () => { setFTahun(''); setFBulan('') } },
             { label: 'Bulan', nilai: fBulan && BULAN_NAMES[+fBulan], hapus: () => setFBulan('') },
           ]}
           bersihkan={() => { setFTahun(''); setFBulan('') }} />

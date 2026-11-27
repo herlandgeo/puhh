@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { ClipboardCheck, FileSpreadsheet, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import { fmtInt, fmtRp, fmtVol } from '../../utils/fmt'
 import { tahunOptions } from '../../utils/tahun'
 import { unduhBerkas } from '../../utils/preview'
@@ -94,7 +94,7 @@ export function TabBAStokOpname() {
       await api.put('/laporan/ba-stok-opname', { tahun, isian })
       toast.success(`Isian BA Stok Opname ${tahun} disimpan`)
       await load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan isian') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan isian') }
     finally { setSimpan(false) }
   }
 
@@ -137,7 +137,7 @@ export function TabBAStokOpname() {
         </div>
       </div>
       {berubah && (
-        <div className="text-xs px-1" style={{ color: 'var(--c-warn, #b45309)' }}>
+        <div className="text-xs px-1" style={{ color: 'var(--c-warn, var(--t-oranye-tx2))' }}>
           Ada perubahan isian yang belum disimpan — Pratinjau & Ekspor memakai isian tersimpan.
         </div>
       )}

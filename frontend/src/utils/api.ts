@@ -1,7 +1,11 @@
 import axios, { type AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import toast from 'react-hot-toast'
-import { playSuccessSound } from './sound'
+import { playSuccessSound, playErrorSound, playPendingSound } from './sound'
 import { IS_MOBILE } from '../mobile/platform'
+import { nasibRefresh } from './sesi'
+import { pesanGalat } from './galat'
+
+export { pesanGalat }
 
 // Opsi tambahan per permintaan, mis. api.get(url, { silent: true }).
 declare module 'axios' {
@@ -99,6 +103,8 @@ function _pesanStatus(status: number): string {
   if (status === 401) return 'Sesi berakhir. Silakan masuk lagi.'
   if (status === 403) return 'Anda tidak punya izin untuk tindakan ini.'
   if (status === 404) return 'Data yang diminta tidak ditemukan.'
+  // 405 = rute belum ada di server yang berjalan (biner backend lama)
+  if (status === 405) return 'Fitur ini belum tersedia di server. Perbarui atau mulai ulang server, lalu coba lagi.'
   if (status === 413) return 'Berkas terlalu besar.'
   if (status === 429) return 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.'
   if (status >= 500) return 'Server sedang bermasalah. Coba lagi sebentar lagi.'
@@ -123,10 +129,30 @@ async function _extractError(err: AxiosError<DataGalat>): Promise<string> {
 // ── De-duplikasi toast (cegah spam kalau banyak request gagal bareng) ──
 let _lastToast = { msg: '', at: 0 }
 function _toastError(msg: string) {
+  playErrorSound()   // bunyi gagal (input/ekspor/unduh)
   const now = Date.now()
   if (msg === _lastToast.msg && now - _lastToast.at < 1500) return
   _lastToast = { msg, at: now }
   toast.error(msg)
+}
+
+/** Toast galat di halaman. Permintaan biasa sudah ditampilkan interceptor → tak perlu diulang. */
+export function tampilGalat(e: any, cadangan: string): void {
+  if (!e?.config || e.config.silent) _toastError(pesanGalat(e, cadangan))
+}
+
+// ── Alur persetujuan (backend persetujuan.rs) ───────────────────────────────
+// Tulis ke modul beralur persetujuan dijawab 202 {menunggu_persetujuan:true}: datanya BELUM masuk.
+// Halaman yang memanggil biasanya langsung menulis toast "Berhasil disimpan" — toast sukses itu
+// diredam sebentar supaya pengguna tidak mengira datanya sudah tersimpan.
+let _redamSuksesHingga = 0
+const _toastSuksesAsli = toast.success
+toast.success = ((pesan: Parameters<typeof toast.success>[0], opsi?: Parameters<typeof toast.success>[1]) =>
+  Date.now() < _redamSuksesHingga ? '' : _toastSuksesAsli(pesan, opsi)) as typeof toast.success
+
+/** True bila jawaban berarti "ditahan menunggu persetujuan" (data belum masuk). */
+export function menungguPersetujuan(res?: AxiosResponse | null): boolean {
+  return res?.status === 202 && !!(res.data as { menunggu_persetujuan?: boolean } | undefined)?.menunggu_persetujuan
 }
 
 // ── Notifikasi sukses otomatis: download file & upload file ──────────────────
@@ -142,10 +168,27 @@ function _toastOk(msg: string) {
   playSuccessSound()   // bunyi notifikasi sukses (upload/download/export)
 }
 
+// POST yang hanya mencari/memeriksa (bukan input) tidak berbunyi
+const BUKAN_INPUT = /\/(resolve|lookup|cari-bulk|ringkas-volume|preview|periksa|pratinjau-uji)([/?]|$)|\/auth\/|[?&]uji=1/
+
 function _notifySukses(res: AxiosResponse) {
   const cfg: Partial<InternalAxiosRequestConfig> = res.config || {}
-  if (cfg.silent || cfg.noSuccessToast) return
   const method = (cfg.method || 'get').toLowerCase()
+  if (menungguPersetujuan(res)) {
+    _redamSuksesHingga = Date.now() + 3000
+    playPendingSound()
+    window.dispatchEvent(new Event('sipuhh:tahan'))   // PenundaanSaya memuat ulang daftar
+    toast((res.data as { pesan?: string }).pesan || 'Dikirim untuk persetujuan', { icon: '⏳', duration: 6000 })
+    return
+  }
+  if (cfg.silent) return
+  // bunyi sukses untuk setiap input (simpan/ubah/hapus) — toast-nya urusan halaman
+  if (MUTATING.includes(method) && !(typeof FormData !== 'undefined' && cfg.data instanceof FormData)
+      && !BUKAN_INPUT.test(cfg.url || '')) playSuccessSound()
+  if (cfg.noSuccessToast) {
+    if (cfg.responseType === 'blob') playSuccessSound()
+    return
+  }
 
   // Download: response bertipe blob & benar-benar berisi file (bukan JSON error)
   if (cfg.responseType === 'blob' && res.data instanceof Blob && res.data.size > 0) {
@@ -251,11 +294,19 @@ api.interceptors.response.use(
       waitQueue    = []
       refreshing   = false
       return api(orig)
-    } catch {
-      // Probe "am I logged in?" (/auth/me) tak boleh memaksa redirect - dipakai
-      // di halaman publik (landing). Cukup reject → useAuth set user=null.
-      if (!orig.url?.includes('/auth/me')) redirectToLogin()
-      return Promise.reject(err)
+    } catch (rfErr) {
+      if (nasibRefresh(rfErr?.response?.status) === 'login') {
+        // Probe "am I logged in?" (/auth/me) tak boleh memaksa redirect - dipakai
+        // di halaman publik (landing). Cukup reject → useAuth set user=null.
+        if (!orig.url?.includes('/auth/me')) redirectToLogin()
+        return Promise.reject(err)
+      }
+      // Refresh tak terjawab (offline / server tak terjangkau): JANGAN usir ke login.
+      // Tandai `sesiTertahan` supaya useAuth tetap memakai sesi tersimpan (plugin offline).
+      refreshing = false
+      waitQueue.forEach(p => p.reject(err))
+      waitQueue = []
+      return Promise.reject(Object.assign(err, { sesiTertahan: true }))
     }
   }
 )

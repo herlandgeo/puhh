@@ -1,0 +1,275 @@
+//! Skema migrasi 0064 (alembic `0064_persetujuan_afkir.py` berisi SQL yang sama). Rust juga
+//! menjalankannya sendiri saat mulai dan sebelum handler yang memakainya, supaya DB yang belum
+//! dimigrasi tetap jalan:
+//!   * `m_persetujuan_alur` — per modul: aktif?, peninjau (user id[]), penyetuju (user id[]);
+//!   * `t_persetujuan` — permintaan tulis yang ditahan menunggu review/persetujuan + riwayatnya;
+//!   * `t_penjualan_olahan` / `t_dkds` — identitas alat angkut & nama pengemudi; `t_dkds.jenis_dokumen`
+//!     (DKDS | AFKIR: kayu olahan afkir dicatat lewat dokumen yang sama, ikut mengurangi stok);
+//!   * `t_afkir_kb` (+ `_batang`) — DKDS / Afkir kayu bulat di aplikasi utama; batang/potongannya
+//!     berstatus `AFKIR` (nilai baru enum `status_batang`) sehingga keluar dari stok.
+
+use sqlx::PgPool;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub const SQL: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS m_persetujuan_alur (
+        modul        TEXT PRIMARY KEY,
+        aktif        BOOLEAN NOT NULL DEFAULT FALSE,
+        peninjau     INTEGER[] NOT NULL DEFAULT '{}',
+        penyetuju    INTEGER[] NOT NULL DEFAULT '{}',
+        diubah_oleh  INTEGER,
+        diubah_pada  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )",
+    // PSDH/DR (tarif & billing pajak) wajib menunggu persetujuan secara bawaan; superadmin tetap bisa
+    // mematikan / menentukan peninjau-penyetuju di Master → Alur Persetujuan (baris yang ada tak diubah)
+    "INSERT INTO m_persetujuan_alur (modul, aktif) VALUES ('psdh', TRUE) ON CONFLICT (modul) DO NOTHING",
+    "CREATE TABLE IF NOT EXISTS t_persetujuan (
+        id             SERIAL PRIMARY KEY,
+        modul          TEXT NOT NULL,
+        ringkasan      TEXT NOT NULL,
+        metode         TEXT NOT NULL,
+        jalur          TEXT NOT NULL,
+        content_type   TEXT,
+        badan          BYTEA,
+        badan_json     JSONB,
+        berkas         TEXT,
+        status         TEXT NOT NULL DEFAULT 'menunggu'
+                       CHECK (status IN ('menunggu','ditinjau','diproses','disetujui','ditolak','dibatalkan','gagal')),
+        diajukan_oleh  INTEGER,
+        diajukan_nama  TEXT,
+        diajukan_pada  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        ditinjau_oleh  INTEGER,
+        ditinjau_nama  TEXT,
+        ditinjau_pada  TIMESTAMPTZ,
+        diputus_oleh   INTEGER,
+        diputus_nama   TEXT,
+        diputus_pada   TIMESTAMPTZ,
+        catatan        TEXT,
+        hasil_status   INTEGER,
+        hasil          JSONB,
+        riwayat        JSONB NOT NULL DEFAULT '[]'::jsonb
+    )",
+    // input admin ditahan dan hanya superadmin yang memutusnya (lihat persetujuan::tahan)
+    "ALTER TABLE t_persetujuan ADD COLUMN IF NOT EXISTS diajukan_role TEXT",
+    // pembatasan akses per user (akses.rs): akses_terbatas = hanya modul di m_user_modul yang boleh
+    "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS akses_terbatas BOOLEAN NOT NULL DEFAULT FALSE",
+    "CREATE TABLE IF NOT EXISTS m_user_modul (
+        user_id INTEGER NOT NULL REFERENCES m_user(id) ON DELETE CASCADE,
+        modul   TEXT NOT NULL,
+        PRIMARY KEY (user_id, modul))",
+    // hak tulis Portal Industri (input/ubah/hapus); bawaan admin & superadmin. DO NOTHING: pilihan matriks tak ditimpa
+    "INSERT INTO m_role_permission
+       (feature_key, feature_label, feature_group, viewer, operator, admin_role, superadmin,
+        is_locked, lock_note, sort_order)
+     VALUES ('portal_industri_tulis', 'Input, Ubah & Hapus Portal Industri', 'Portal Industri',
+             FALSE, FALSE, TRUE, TRUE, FALSE, NULL, 79)
+     ON CONFLICT (feature_key) DO NOTHING",
+    // status 'diproses' (kunci penyetuju, lihat persetujuan::setujui) belum ada di CHECK versi lama:
+    // database yang sudah ada diperbarui di sini (idempoten; tabel plugin bila sudah dibuat)
+    "DO $$ BEGIN
+       IF to_regclass('t_persetujuan') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_constraint
+            WHERE conname = 't_persetujuan_status_check' AND pg_get_constraintdef(oid) LIKE '%diproses%') THEN
+         ALTER TABLE t_persetujuan DROP CONSTRAINT IF EXISTS t_persetujuan_status_check;
+         ALTER TABLE t_persetujuan ADD CONSTRAINT t_persetujuan_status_check CHECK (status IN
+            ('menunggu','ditinjau','diproses','disetujui','ditolak','dibatalkan','gagal'));
+       END IF;
+       IF to_regclass('t_plugin_pengajuan') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_constraint
+            WHERE conname = 't_plugin_pengajuan_status_check' AND pg_get_constraintdef(oid) LIKE '%diproses%') THEN
+         ALTER TABLE t_plugin_pengajuan DROP CONSTRAINT IF EXISTS t_plugin_pengajuan_status_check;
+         ALTER TABLE t_plugin_pengajuan ADD CONSTRAINT t_plugin_pengajuan_status_check CHECK (status IN
+            ('diajukan','ditinjau','diproses','disetujui','ditolak'));
+       END IF;
+     END $$",
+    "CREATE INDEX IF NOT EXISTS ix_persetujuan_status ON t_persetujuan (status, modul)",
+    "CREATE INDEX IF NOT EXISTS ix_persetujuan_pengaju ON t_persetujuan (diajukan_oleh, diajukan_pada DESC)",
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS nama_driver TEXT",
+    "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
+    "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
+    // petak lapangan: isian manual (Data Ukur / unggah Pengukuran), terpisah dari `petak` yang diambil dari LHC
+    "ALTER TABLE t_lhc_pengukuran ADD COLUMN IF NOT EXISTS petak_lapangan TEXT",
+    "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS jenis_dokumen TEXT NOT NULL DEFAULT 'DKDS'",
+    "ALTER TYPE status_batang ADD VALUE IF NOT EXISTS 'AFKIR'",
+    "ALTER TYPE role_user ADD VALUE IF NOT EXISTS 'monitor'",
+    "CREATE TABLE IF NOT EXISTS t_ba_skshhk (
+        no_skshhk TEXT PRIMARY KEY,
+        sk_nomor TEXT NOT NULL DEFAULT '',
+        sk_tanggal DATE,
+        tpk TEXT NOT NULL DEFAULT '',
+        tgl_pemeriksaan DATE,
+        tgl_diterima DATE,
+        sesuai BOOLEAN NOT NULL DEFAULT TRUE,
+        ganisph_id INTEGER REFERENCES m_petugas(id) ON DELETE SET NULL,
+        petugas_id INTEGER REFERENCES m_petugas(id) ON DELETE SET NULL,
+        diubah TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )",
+    "CREATE TABLE IF NOT EXISTS t_afkir_kb (
+        id                     SERIAL PRIMARY KEY,
+        jenis_dokumen          TEXT NOT NULL DEFAULT 'AFKIR' CHECK (jenis_dokumen IN ('DKDS','AFKIR')),
+        no_dokumen             TEXT NOT NULL UNIQUE,
+        tanggal                DATE NOT NULL,
+        kode_tpk               TEXT,
+        penerima               TEXT,
+        tujuan                 TEXT,
+        alat_angkut            TEXT,
+        jenis_kendaraan        TEXT,
+        identitas_alat_angkut  TEXT,
+        nama_driver            TEXT,
+        alasan                 TEXT,
+        keterangan             TEXT,
+        created_by             TEXT,
+        created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )",
+    "CREATE TABLE IF NOT EXISTS t_afkir_kb_batang (
+        id                SERIAL PRIMARY KEY,
+        afkir_id          INTEGER NOT NULL REFERENCES t_afkir_kb(id) ON DELETE CASCADE,
+        id_kayu           TEXT NOT NULL,
+        is_bucking        BOOLEAN NOT NULL DEFAULT FALSE,
+        id_barcode        TEXT,
+        no_lhp            TEXT,
+        jenis             TEXT,
+        kelompok_jenis    TEXT,
+        diameter_rata_cm  NUMERIC(10,2),
+        panjang_m         NUMERIC(10,2),
+        volume_m3         NUMERIC(14,4) NOT NULL DEFAULT 0,
+        UNIQUE (id_kayu, is_bucking)
+    )",
+    "CREATE INDEX IF NOT EXISTS ix_afkir_kb_batang ON t_afkir_kb_batang (afkir_id)",
+    // Batang LHP baru wajib sudah ada di Buku Ukur (LHP lama dibiarkan: hanya INSERT yang diperiksa).
+    // Pesan P0001 diteruskan apa adanya ke pengguna oleh `db::galat_db` / `galat::ramah_sqlx`.
+    "CREATE OR REPLACE FUNCTION sipuhh_lhp_wajib_bu() RETURNS trigger LANGUAGE plpgsql AS $f$
+     BEGIN
+       IF NOT EXISTS (SELECT 1 FROM t_buku_ukur WHERE id_batang = NEW.id_kayu OR UPPER(id_batang) = UPPER(NEW.id_kayu)) THEN
+         RAISE EXCEPTION 'Batang % belum diinput di Buku Ukur. Input Buku Ukur dulu sebelum masuk LHP.', NEW.id_kayu
+           USING ERRCODE = 'P0001';
+       END IF;
+       RETURN NEW;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_lhp_wajib_bu ON t_lhp_batang",
+    "CREATE TRIGGER trg_lhp_wajib_bu BEFORE INSERT ON t_lhp_batang FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_wajib_bu()",
+    // status_lhp Pengukuran selalu mengikuti LHP, apa pun jalur input LHP-nya (dulu input LHP
+    // manual/batch tidak menandai pengukurannya → batang tampil 'belum LHP' padahal ada di LHP & stok).
+    "CREATE OR REPLACE FUNCTION sipuhh_lhp_sinkron_ukur() RETURNS trigger LANGUAGE plpgsql AS $f$
+     BEGIN
+       IF NEW.status_baris <> 'VOID' THEN
+         UPDATE t_lhc_pengukuran SET status_lhp = 'SUDAH_LHP',
+                id_lhp_kayu = COALESCE(id_lhp_kayu, NEW.id_kayu), tgl_lhp = COALESCE(tgl_lhp, NEW.tanggal_lhp)
+          WHERE (id_kayu = NEW.id_kayu OR id_barcode = NEW.id_barcode) AND status_lhp IS DISTINCT FROM 'SUDAH_LHP';
+       ELSIF TG_OP = 'UPDATE' AND OLD.status_baris <> 'VOID' THEN
+         UPDATE t_lhc_pengukuran p SET status_lhp = 'BELUM_LHP', id_lhp_kayu = NULL, tgl_lhp = NULL
+          WHERE (p.id_kayu = NEW.id_kayu OR p.id_barcode = NEW.id_barcode) AND p.status_lhp = 'SUDAH_LHP'
+            AND NOT EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.status_baris <> 'VOID' AND l.id_kayu <> NEW.id_kayu
+                              AND (l.id_kayu = p.id_kayu OR l.id_barcode = p.id_barcode));
+       END IF;
+       RETURN NULL;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_lhp_sinkron_ukur ON t_lhp_batang",
+    "CREATE TRIGGER trg_lhp_sinkron_ukur AFTER INSERT OR UPDATE OF status_baris ON t_lhp_batang
+       FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_sinkron_ukur()",
+    // pengukuran yang diinput SETELAH batangnya ada di LHP
+    "CREATE OR REPLACE FUNCTION sipuhh_ukur_ikut_lhp() RETURNS trigger LANGUAGE plpgsql AS $f$
+     DECLARE l record;
+     BEGIN
+       SELECT id_kayu, tanggal_lhp INTO l FROM t_lhp_batang
+        WHERE status_baris <> 'VOID' AND (id_kayu = NEW.id_kayu OR id_barcode = NEW.id_barcode) LIMIT 1;
+       IF FOUND THEN
+         NEW.status_lhp := 'SUDAH_LHP';
+         NEW.id_lhp_kayu := COALESCE(NEW.id_lhp_kayu, l.id_kayu);
+         NEW.tgl_lhp := COALESCE(NEW.tgl_lhp, l.tanggal_lhp);
+       END IF;
+       RETURN NEW;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_ukur_ikut_lhp ON t_lhc_pengukuran",
+    "CREATE TRIGGER trg_ukur_ikut_lhp BEFORE INSERT ON t_lhc_pengukuran FOR EACH ROW EXECUTE FUNCTION sipuhh_ukur_ikut_lhp()",
+    // perbaiki data lama yang terlanjur tidak sinkron (idempoten, hanya baris yang berbeda)
+    "UPDATE t_lhc_pengukuran p SET status_lhp = 'SUDAH_LHP',
+            id_lhp_kayu = COALESCE(p.id_lhp_kayu, l.id_kayu), tgl_lhp = COALESCE(p.tgl_lhp, l.tanggal_lhp)
+       FROM t_lhp_batang l
+      WHERE l.status_baris <> 'VOID' AND (l.id_kayu = p.id_kayu OR l.id_barcode = p.id_barcode)
+        AND p.status_lhp IS DISTINCT FROM 'SUDAH_LHP'",
+];
+
+// Dipisah dari `SQL`: gagal tetap (akun DB tanpa hak CREATE ROLE) dulu membuat seluruh skema
+// dijalankan ulang di setiap permintaan (akses_user/semua_alur), mengunci tabel & menghabiskan pool.
+pub const SQL_ASISTEN: &str =
+    // Role baca-saja untuk SQL Asisten AI (asisten.rs `baca`): SELECT umum, tanpa tabel rahasia.
+    // Tanpa hak CREATE ROLE/GRANT, blok ini tidak berbuat apa-apa dan asisten menolak jalan.
+    "DO $$
+    DECLARE t TEXT;
+    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_wa_config', 't_remember_token'];
+    BEGIN
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asisten_baca') THEN
+          CREATE ROLE asisten_baca NOLOGIN;
+        END IF;
+        GRANT USAGE ON SCHEMA public TO asisten_baca;
+        GRANT SELECT ON ALL TABLES IN SCHEMA public TO asisten_baca;
+        FOREACH t IN ARRAY rahasia LOOP
+          IF to_regclass(t) IS NOT NULL THEN
+            EXECUTE format('REVOKE ALL ON %I FROM asisten_baca', t);
+          END IF;
+        END LOOP;
+        GRANT asisten_baca TO CURRENT_USER;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'asisten_baca belum siap: %', SQLERRM;
+        RAISE EXCEPTION 'asisten_baca belum siap';
+      END;
+      -- RLS di SEMUA tabel public: tanpa RLS, tabel terbuka lewat REST API Supabase (anon key).
+      -- Aplikasi tersambung sebagai pemilik/postgres (melewati RLS), jadi tidak terpengaruh.
+      -- asisten_baca TIDAK melewati RLS: tanpa policy ia melihat 0 baris (dulu jawaban asisten
+      -- untuk t_lhp_batang/t_penjualan selalu kosong) → policy SELECT khusus role itu, kecuali
+      -- tabel rahasia. Per tabel & tak fatal: tabel milik role lain cukup dilewati.
+      -- pengaman: hanya tabel yang tetap terbaca aplikasi setelah RLS menyala (akun aplikasi
+      -- pemiliknya, atau ber-BYPASSRLS/superuser) — selain itu menyalakan RLS = aplikasi lihat 0 baris
+      FOR t IN SELECT c.relname FROM pg_class c
+               WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p')
+                 AND (pg_has_role(c.relowner, 'USAGE')
+                      OR (SELECT rolbypassrls OR rolsuper FROM pg_roles WHERE rolname = current_user)) LOOP
+        BEGIN
+          EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+          IF NOT (t = ANY(rahasia)) AND NOT EXISTS (
+               SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename=t AND policyname='asisten_baca_lihat') THEN
+            EXECUTE format('CREATE POLICY asisten_baca_lihat ON %I FOR SELECT TO asisten_baca USING (true)', t);
+          END IF;
+        EXCEPTION WHEN OTHERS THEN
+          RAISE WARNING 'RLS %: %', t, SQLERRM;
+        END;
+      END LOOP;
+    END $$";
+
+static SIAP: AtomicBool = AtomicBool::new(false);
+static ASISTEN: AtomicBool = AtomicBool::new(false);
+// satu pelari saja: permintaan serentak saat mulai tidak ikut menjalankan DDL bersamaan
+static KUNCI: std::sync::LazyLock<tokio::sync::Mutex<()>> = std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+
+/// Jalankan skema sekali per proses (pernyataan satu per satu: `ALTER TYPE … ADD VALUE` tidak boleh
+/// dipakai dalam transaksi yang sama dengan pemakaiannya).
+/// Role baca asisten sudah terpasang (lihat entri `asisten_baca` di `SQL`).
+pub fn siap() -> bool {
+    ASISTEN.load(Ordering::Relaxed)
+}
+
+pub async fn pastikan(pool: &PgPool) {
+    if SIAP.load(Ordering::Relaxed) {
+        return;
+    }
+    let _k = KUNCI.lock().await;
+    if SIAP.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut gagal = false;
+    for q in SQL {
+        if let Err(e) = sqlx::raw_sql(q).execute(pool).await {
+            gagal = true;
+            crate::db::catat_galat(&format!("skema 0064: {e}"));
+        }
+    }
+    if !gagal {
+        // role asisten dicoba sekali per proses: gagal = hak DB kurang, mengulang tak menolong
+        match sqlx::raw_sql(SQL_ASISTEN).execute(pool).await {
+            Ok(_) => ASISTEN.store(true, Ordering::Relaxed),
+            Err(e) => crate::db::catat_galat(&format!("skema 0064: {e}")),
+        }
+        SIAP.store(true, Ordering::Relaxed);
+    }
+}

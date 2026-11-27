@@ -5,6 +5,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Hammer, Boxes, Scissors, type LucideIcon } from 'lucide-react'
 import { KartuMuat } from '../../components/LayarMuat'
+import { useAuth } from '../../hooks/useAuth'
 import type { Rec } from '../../types/data'
 
 export interface Rentang { dari?: string; ke?: string }
@@ -17,6 +18,9 @@ export const TpkCtx = createContext<{ tpk: string; daftar: Rec[] }>({ tpk: '', d
 export const useTpk = () => useContext(TpkCtx)
 
 export const TPK_SIMPAN = 'sipuhh_industri_tpk'
+
+// Monitor hanya melihat Portal Industri: tombol tulis dinonaktifkan (server tetap menolak POST/PUT/DELETE).
+export const useBisaTulis = () => useAuth().user?.role !== 'monitor'
 
 // TPK bawaan menurut jenis produk: gergajian di TPK Industri, serpih/chipper di TPKO.
 export const tpkBawaan = (jenis: string) => (jenis === 'gergajian' ? 'TPK-IND-KM41' : 'TPKO-KM1')
@@ -106,4 +110,31 @@ export function Kpi({ label, value, icon: Icon, color, sub }: {
 
 export function Loading() {
   return <KartuMuat />
+}
+
+/** Pilihan isian angkutan (bisa diketik bebas lewat datalist). */
+export const ALAT_ANGKUT_OPT = ['Angkutan Darat', 'Angkutan Sungai', 'Angkutan Laut']
+export const JENIS_KENDARAAN_OPT = ['TRUCK', 'TRUCK FUSO', 'LOGGING', 'PICK UP', 'PONTON', 'TONGKANG', 'KAPAL']
+
+/**
+ * Empat isian angkutan bersama untuk Penjualan olahan & DKDS/Afkir (migrasi 0064):
+ * alat angkut (moda), jenis kendaraan, identitas alat angkut (No. polisi/lambung), nama pengemudi.
+ * Dirender sebagai sel-sel grid milik form induknya.
+ */
+export function IsianAngkut({ h, set }: { h: Rec; set: (k: string, v: string) => void }) {
+  const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
+  return (
+    <>
+      <div><label style={lbl}>Alat Angkut</label>
+        <input className="input" list="opsi-alat-angkut" value={h.alat_angkut || ''} onChange={e => set('alat_angkut', e.target.value)} placeholder="Darat / Sungai / Laut…" />
+        <datalist id="opsi-alat-angkut">{ALAT_ANGKUT_OPT.map(k => <option key={k} value={k} />)}</datalist></div>
+      <div><label style={lbl}>Jenis Kendaraan</label>
+        <input className="input" list="opsi-jenis-kendaraan" value={h.jenis_kendaraan || ''} onChange={e => set('jenis_kendaraan', e.target.value.toUpperCase())} placeholder="TRUCK / TONGKANG…" />
+        <datalist id="opsi-jenis-kendaraan">{JENIS_KENDARAAN_OPT.map(k => <option key={k} value={k} />)}</datalist></div>
+      <div><label style={lbl}>Identitas Alat Angkut</label>
+        <input className="input font-mono" value={h.identitas_alat_angkut || ''} onChange={e => set('identitas_alat_angkut', e.target.value.toUpperCase())} placeholder="No. polisi / nama kapal…" /></div>
+      <div><label style={lbl}>Nama Pengemudi</label>
+        <input className="input" value={h.nama_driver || ''} onChange={e => set('nama_driver', e.target.value)} placeholder="Driver / nakhoda…" /></div>
+    </>
+  )
 }

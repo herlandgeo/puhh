@@ -52,10 +52,11 @@ fn jenis_nomor(tpk: &str) -> &'static str {
     }
 }
 
-fn form_kode(tpk: &str) -> &'static str {
+/// Kunci Master → Dokumen ISO untuk LMKB per TPK.
+fn kunci_iso(tpk: &str) -> &'static str {
     match tpk {
-        "TPK-ANT-KM0" => "ITCI.FRM.PUH.01.05.00",
-        _ => "ITCI.FRM.PUH.01.03.00",
+        "TPK-ANT-KM0" => "lmkb_antara",
+        _ => "lmkb_hutan",
     }
 }
 
@@ -331,8 +332,15 @@ pub(crate) async fn unduh(
         None => None,
     };
 
+    let iso = crate::dokumen_iso::ambil(&s.pool, kunci_iso(&tpk)).await;
+    let iso_stapel = crate::dokumen_iso::ambil(&s.pool, "lmkb_stapel").await;
     let ws = book.get_sheet_by_name_mut(&nama_sheet).map_err(|_| galat_500())?;
     tmpl::logo_tinggi(ws, 2.14, tmpl::RASIO_BANNER_BULAT);
+    // kop ISO templat (X2 Nomor, X3 Tanggal Terbit, X4 Revisi; halaman stapel X45:X47) dari master
+    crate::dokumen_iso::isi_kop_templat(ws, 24, 2, &iso, crate::dokumen_iso::FormatTgl::Serial, false);
+    if tmpl::nilai(ws, 22, 45).trim() == "Nomor" {
+        crate::dokumen_iso::isi_kop_templat(ws, 24, 45, &iso_stapel, crate::dokumen_iso::FormatTgl::Serial, false);
+    }
     let periode = format!("{} {tahun}", BULAN_ID[bulan as usize]);
     tmpl::teks(ws, 5, 6, &periode);
     tmpl::teks(ws, 5, 49, &periode);
@@ -464,7 +472,7 @@ pub(crate) async fn unduh(
     }
 
     let bytes = tmpl::simpan(&book)?;
-    let nama_file = format!("{bulan:02}. {} - Laporan Mutasi Kayu Bulat {}.xlsx", form_kode(&tpk), lokasi(&tpk));
+    let nama_file = format!("{bulan:02}. {}Laporan Mutasi Kayu Bulat {}.xlsx", crate::dokumen_iso::awalan_berkas(&iso.no_register), lokasi(&tpk));
     Ok(([(header::CONTENT_TYPE, MIME.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama_file))], bytes).into_response())
 }
 

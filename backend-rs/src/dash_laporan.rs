@@ -7,10 +7,9 @@
 
 use crate::auth::AppState;
 use crate::dashboard::round_py;
-use crate::db::Param;
 use crate::diameter::sql_kelas_expr;
 use crate::guard::{ApiError, AuthUser};
-use crate::industri::{baris, baris1, cd_lampiran, f, t, Baris};
+use crate::industri::{cd_lampiran, f, t, Baris};
 use crate::industri_xlsx::{gabung, tulis, F, V};
 use crate::py::galat_500;
 use axum::{
@@ -52,6 +51,17 @@ pub struct Data {
     pub pembeli: Vec<Baris>,
     pub bulanan: Vec<Baris>,
     pub stok: Vec<Baris>,
+    /// stok aktif per kelompok & jenis (LHP AKTIF + bucking belum terjual), sama dengan KPI dashboard
+    pub stok_jenis: Vec<Baris>,
+    /// penjualan & LHP per bulan untuk 12 bulan yang berakhir pada bulan laporan
+    pub trend12: Vec<Baris>,
+    pub trend12_lhp: Vec<Baris>,
+}
+
+/// 12 kunci bulan `YYYY-MM` (urut naik) yang berakhir pada bulan laporan.
+pub fn kunci_12_bulan(tahun: i32, bulan: usize) -> Vec<String> {
+    let akhir = tahun * 12 + (bulan as i32 - 1);
+    (akhir - 11..=akhir).map(|x| format!("{}-{:02}", x.div_euclid(12), x.rem_euclid(12) + 1)).collect()
 }
 
 impl Data {
@@ -90,11 +100,6 @@ fn hari_terakhir(tahun: i32, bulan: usize) -> u32 {
     NaiveDate::from_ymd_opt(ty, tm, 1).and_then(|d| d.pred_opt()).map(|d| d.day()).unwrap_or(28)
 }
 
-/// Kueri tanpa parameter dengan SQL milik sendiri (menghindari pinjaman sementara di `try_join!`).
-async fn q(s: &AppState, sql: String) -> Result<Vec<Baris>, ApiError> {
-    baris(s, &Param::default(), &sql).await
-}
-
 /// `get_report_data` (hanya bagian yang dipakai laporan; `stok_akhir` & `lhp_per_tahun` tidak dirender).
 pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiError> {
     let tgl_awal = format!("{tahun}-{bulan:02}-01");
@@ -102,13 +107,11 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
     let skrg = Utc::now().naive_utc() + Duration::hours(8);
     let generated_at = format!("{:02} {} {}, {} WITA", skrg.day(), BULAN_EN[skrg.month() as usize], skrg.year(), skrg.format("%H:%M"));
 
-    let p0 = Param::default();
     let kelas_lhp = sql_kelas_expr("diameter_rata_cm");
     let kelas_bck = sql_kelas_expr("l.diameter_rata_cm");
     let sudah_jual = "EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)";
 
-    let mut pa = Param::default();
-    let (a1, a2) = (pa.ikat_str(&tgl_awal), pa.ikat_str(&tgl_akhir));
+    let (a1, a2) = (format!("'{tgl_awal}'"), format!("'{tgl_akhir}'"));
     let sql_pb = format!(
         "SELECT COUNT(*) AS batang, ROUND(COALESCE(SUM(volume_jual),0)::numeric,2)::float AS volume,
                 COUNT(*) FILTER(WHERE is_bucking=FALSE) AS batang_log,
@@ -118,8 +121,7 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
                 COUNT(DISTINCT no_skshhk) AS skshhk, COUNT(DISTINCT pembeli) AS pembeli
          FROM t_penjualan WHERE tanggal_skshhk BETWEEN {a1}::date AND {a2}::date"
     );
-    let mut pb2 = Param::default();
-    let (b1, b2) = (pb2.ikat_str(&tgl_awal), pb2.ikat_str(&tgl_akhir));
+    let (b1, b2) = (format!("'{tgl_awal}'"), format!("'{tgl_akhir}'"));
     let sql_bckb = format!(
         "SELECT COUNT(*) AS total_potongan, ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,2)::float AS vol_potongan,
                 COUNT(DISTINCT b.id_batang_induk) AS batang_dibucking,
@@ -128,8 +130,14 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
          WHERE b.tanggal_bucking BETWEEN {b1}::date AND {b2}::date"
     );
 
-    let (lhp, bck_stok, lhc, pb, pt, bckb, bck, kelas, bck_kelas, blok, bck_blok, pembeli, bulanan, stok) = tokio::try_join!(
-        baris1(s, &p0, "SELECT COUNT(*) AS total_batang,
+    // trend 12 bulan berakhir pada bulan laporan (bukan semua tahun)
+    let kunci12 = kunci_12_bulan(tahun, bulan);
+    // tanggal dari angka tahun & bulan (bukan masukan pengguna), jadi aman disisipkan langsung
+    let (m1, m2) = (format!("'{}-01'", kunci12[0]), format!("'{tgl_akhir}'"));
+
+    // satu perjalanan, satu koneksi (dulu try_join paralel menyita ketiga koneksi pool)
+    let sqls: Vec<String> = vec![
+        ("SELECT COUNT(*) AS total_batang,
                 ROUND(COALESCE(SUM(volume_m3),0)::numeric,2)::float AS total_volume,
                 COUNT(*) FILTER(WHERE status_baris='AKTIF') AS stok_lhp_batang,
                 ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric,2)::float AS stok_lhp_volume,
@@ -138,26 +146,26 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
                 COUNT(DISTINCT kode_blok) AS jumlah_blok, COUNT(DISTINCT jenis) AS jumlah_jenis,
                 ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='Meranti'),0)::numeric,2)::float AS vol_meranti,
                 ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE kelompok_jenis='RC'),0)::numeric,2)::float AS vol_rc
-             FROM t_lhp_batang"),
-        baris1(s, &p0, "SELECT COUNT(*) AS stok_bck_batang, ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,2)::float AS stok_bck_volume
-             FROM t_bucking b WHERE NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)"),
-        baris1(s, &p0, "SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE status_lhp='BELUM_LHP') AS belum_lhp,
+             FROM t_lhp_batang").to_string(),
+        ("SELECT COUNT(*) AS stok_bck_batang, ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,2)::float AS stok_bck_volume
+             FROM t_bucking b WHERE NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)").to_string(),
+        ("SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE status_lhp='BELUM_LHP') AS belum_lhp,
                 ROUND(COALESCE(SUM(volume_m3),0)::numeric,2)::float AS volume, COUNT(DISTINCT kode_blok) AS blok
-             FROM t_lhc_pengukuran"),
-        baris1(s, &pa, &sql_pb),
-        baris1(s, &p0, "SELECT COUNT(*) AS batang, ROUND(COALESCE(SUM(volume_jual),0)::numeric,2)::float AS volume,
+             FROM t_lhc_pengukuran").to_string(),
+        (sql_pb).to_string(),
+        ("SELECT COUNT(*) AS batang, ROUND(COALESCE(SUM(volume_jual),0)::numeric,2)::float AS volume,
                 COUNT(*) FILTER(WHERE is_bucking=FALSE) AS batang_log,
                 ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=FALSE),0)::numeric,2)::float AS volume_log,
                 COUNT(*) FILTER(WHERE is_bucking=TRUE) AS batang_bck,
                 ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE is_bucking=TRUE),0)::numeric,2)::float AS volume_bck,
                 COUNT(DISTINCT no_skshhk) AS skshhk, COUNT(DISTINCT pembeli) AS pembeli
-             FROM t_penjualan WHERE tanggal_skshhk IS NOT NULL"),
-        baris1(s, &pb2, &sql_bckb),
-        baris1(s, &p0, "SELECT COUNT(*) AS total_potongan, ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,2)::float AS vol_potongan,
+             FROM t_penjualan WHERE tanggal_skshhk IS NOT NULL").to_string(),
+        (sql_bckb).to_string(),
+        ("SELECT COUNT(*) AS total_potongan, ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,2)::float AS vol_potongan,
                 COUNT(DISTINCT b.id_batang_induk) AS batang_dibucking,
                 ROUND(COALESCE(SUM(lp.volume_m3),0)::numeric,2)::float AS vol_lhp_induk
-             FROM t_bucking b JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk"),
-        q(s, format!(
+             FROM t_bucking b JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk").to_string(),
+        (format!(
             "SELECT kelompok_jenis, ({kelas_lhp}) AS kelas, COUNT(*) AS total_batang,
                     ROUND(SUM(volume_m3)::numeric,2)::float AS total_volume,
                     COUNT(*) FILTER(WHERE status_baris='AKTIF') AS stok_batang,
@@ -167,16 +175,16 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
                     COUNT(*) FILTER(WHERE status_baris='DIBUCKING') AS bucking_batang,
                     ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='DIBUCKING'),0)::numeric,2)::float AS bucking_volume_induk,
                     COUNT(*) FILTER(WHERE gr>0) AS batang_gr
-             FROM t_lhp_batang GROUP BY kelompok_jenis, kelas ORDER BY kelompok_jenis, kelas")),
-        q(s, format!(
+             FROM t_lhp_batang GROUP BY kelompok_jenis, kelas ORDER BY kelompok_jenis, kelas")).to_string(),
+        (format!(
             "SELECT l.kelompok_jenis, ({kelas_bck}) AS kelas,
                     ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,2)::float AS bck_vol_potongan,
                     COUNT(*) FILTER(WHERE NOT {sudah_jual}) AS bck_stok_batang,
                     ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE NOT {sudah_jual}),0)::numeric,2)::float AS bck_stok_volume,
                     COUNT(*) FILTER(WHERE {sudah_jual}) AS bck_terjual_batang,
                     ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE {sudah_jual}),0)::numeric,2)::float AS bck_terjual_volume
-             FROM t_bucking b JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk GROUP BY l.kelompok_jenis, kelas")),
-        baris(s, &p0, "SELECT kode_blok, COUNT(*) AS total_batang, ROUND(SUM(volume_m3)::numeric,2)::float AS total_volume,
+             FROM t_bucking b JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk GROUP BY l.kelompok_jenis, kelas")).to_string(),
+        ("SELECT kode_blok, COUNT(*) AS total_batang, ROUND(SUM(volume_m3)::numeric,2)::float AS total_volume,
                     COUNT(*) FILTER(WHERE status_baris='AKTIF') AS stok_batang,
                     ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='AKTIF'),0)::numeric,2)::float AS stok_volume,
                     COUNT(*) FILTER(WHERE status_baris='TERJUAL') AS terjual_batang,
@@ -184,15 +192,15 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
                     COUNT(*) FILTER(WHERE status_baris='DIBUCKING') AS bucking_batang,
                     ROUND(COALESCE(SUM(volume_m3) FILTER(WHERE status_baris='DIBUCKING'),0)::numeric,2)::float AS bucking_volume_induk,
                     COUNT(DISTINCT jenis) AS jumlah_jenis
-             FROM t_lhp_batang GROUP BY kode_blok ORDER BY kode_blok"),
-        q(s, format!(
+             FROM t_lhp_batang GROUP BY kode_blok ORDER BY kode_blok").to_string(),
+        (format!(
             "SELECT l.kode_blok, ROUND(COALESCE(SUM(b.volume_m3),0)::numeric,2)::float AS bck_vol_potongan,
                     COUNT(*) FILTER(WHERE NOT {sudah_jual}) AS bck_stok_batang,
                     ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE NOT {sudah_jual}),0)::numeric,2)::float AS bck_stok_volume,
                     COUNT(*) FILTER(WHERE {sudah_jual}) AS bck_terjual_batang,
                     ROUND(COALESCE(SUM(b.volume_m3) FILTER(WHERE {sudah_jual}),0)::numeric,2)::float AS bck_terjual_volume
-             FROM t_bucking b JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk GROUP BY l.kode_blok")),
-        baris(s, &p0, "SELECT pembeli, COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric,2)::float AS volume,
+             FROM t_bucking b JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk GROUP BY l.kode_blok")).to_string(),
+        ("SELECT pembeli, COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric,2)::float AS volume,
                     COUNT(DISTINCT no_skshhk) AS skshhk,
                     ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='Meranti'),0)::numeric,2)::float AS vol_meranti,
                     ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='RC'),0)::numeric,2)::float AS vol_rc,
@@ -204,8 +212,8 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
                 SELECT p.pembeli, p.volume_jual, p.no_skshhk, p.tanggal_skshhk, l.kelompok_jenis AS kj
                 FROM t_penjualan p JOIN t_bucking b ON b.id_potongan = p.id_kayu
                 JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk WHERE p.is_bucking = TRUE
-             ) pj GROUP BY pembeli ORDER BY volume DESC"),
-        baris(s, &p0, "SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan_key, TO_CHAR(tanggal_skshhk,'MM/YYYY') AS label,
+             ) pj GROUP BY pembeli ORDER BY volume DESC").to_string(),
+        ("SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan_key, TO_CHAR(tanggal_skshhk,'MM/YYYY') AS label,
                     COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric,2)::float AS volume,
                     COUNT(DISTINCT no_skshhk) AS skshhk,
                     ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE kj='Meranti'),0)::numeric,2)::float AS vol_meranti,
@@ -219,10 +227,61 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
                 FROM t_penjualan p JOIN t_bucking b ON b.id_potongan = p.id_kayu
                 JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
                 WHERE p.is_bucking = TRUE AND p.tanggal_skshhk IS NOT NULL
-             ) pj GROUP BY TO_CHAR(tanggal_skshhk,'YYYY-MM'), TO_CHAR(tanggal_skshhk,'MM/YYYY') ORDER BY bulan_key"),
-        baris(s, &p0, "SELECT jenis, kelompok_jenis, COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric,2)::float AS volume
-             FROM t_lhp_batang WHERE status_baris = 'AKTIF' GROUP BY jenis, kelompok_jenis ORDER BY volume DESC LIMIT 25"),
-    )?;
+             ) pj GROUP BY TO_CHAR(tanggal_skshhk,'YYYY-MM'), TO_CHAR(tanggal_skshhk,'MM/YYYY') ORDER BY bulan_key").to_string(),
+        ("SELECT jenis, kelompok_jenis, COUNT(*) AS batang, ROUND(SUM(volume_m3)::numeric,2)::float AS volume
+             FROM t_lhp_batang WHERE status_baris = 'AKTIF' GROUP BY jenis, kelompok_jenis ORDER BY volume DESC LIMIT 25").to_string(),
+        ("SELECT jenis, kelompok_jenis, SUM(batang)::bigint AS batang, ROUND(SUM(volume)::numeric,2)::float AS volume
+             FROM (
+                SELECT jenis, kelompok_jenis, COUNT(*) AS batang, SUM(volume_m3) AS volume
+                FROM t_lhp_batang WHERE status_baris = 'AKTIF' GROUP BY jenis, kelompok_jenis
+                UNION ALL
+                SELECT lp.jenis, lp.kelompok_jenis, COUNT(*) AS batang, SUM(b.volume_m3) AS volume
+                FROM t_bucking b JOIN t_lhp_batang lp ON lp.id_kayu = b.id_batang_induk
+                WHERE NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)
+                GROUP BY lp.jenis, lp.kelompok_jenis
+             ) s GROUP BY jenis, kelompok_jenis ORDER BY kelompok_jenis, volume DESC").to_string(),
+        (format!(
+            "SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan_key, COUNT(*) AS batang,
+                    ROUND(SUM(volume)::numeric,2)::float AS volume, COUNT(DISTINCT no_skshhk) AS skshhk,
+                    ROUND(COALESCE(SUM(volume) FILTER(WHERE kj='Meranti'),0)::numeric,2)::float AS vol_meranti,
+                    ROUND(COALESCE(SUM(volume) FILTER(WHERE kj='RC'),0)::numeric,2)::float AS vol_rc
+             FROM (
+                SELECT p.tanggal_skshhk, p.volume_jual AS volume, p.no_skshhk, l.kelompok_jenis AS kj, p.id_kayu
+                FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu = p.id_kayu
+                WHERE p.is_bucking = FALSE AND p.tanggal_skshhk BETWEEN {m1}::date AND {m2}::date
+                UNION ALL
+                SELECT p.tanggal_skshhk, p.volume_jual AS volume, p.no_skshhk, l.kelompok_jenis AS kj, p.id_kayu
+                FROM t_penjualan p JOIN t_bucking b ON b.id_potongan = p.id_kayu
+                JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
+                WHERE p.is_bucking = TRUE AND p.tanggal_skshhk BETWEEN {m1}::date AND {m2}::date
+             ) pj GROUP BY TO_CHAR(tanggal_skshhk,'YYYY-MM') ORDER BY 1")).to_string(),
+        (format!(
+            "SELECT TO_CHAR(tanggal_lhp,'YYYY-MM') AS bulan_key, COUNT(*) AS batang,
+                    ROUND(COALESCE(SUM(volume_m3),0)::numeric,2)::float AS volume
+             FROM t_lhp_batang WHERE tanggal_lhp BETWEEN {m1}::date AND {m2}::date AND status_baris <> 'VOID'
+             GROUP BY 1 ORDER BY 1")).to_string(),
+    ];
+    let mut c = s.pool.acquire().await.map_err(crate::db::galat_db)?;
+    let rujukan: Vec<&str> = sqls.iter().map(String::as_str).collect();
+    let mut h = crate::db::semua_banyak(&mut c, &rujukan).await?.into_iter();
+    drop(c);
+    let lhp = h.next().unwrap_or_default().into_iter().next();
+    let bck_stok = h.next().unwrap_or_default().into_iter().next();
+    let lhc = h.next().unwrap_or_default().into_iter().next();
+    let pb = h.next().unwrap_or_default().into_iter().next();
+    let pt = h.next().unwrap_or_default().into_iter().next();
+    let bckb = h.next().unwrap_or_default().into_iter().next();
+    let bck = h.next().unwrap_or_default().into_iter().next();
+    let kelas = h.next().unwrap_or_default();
+    let bck_kelas = h.next().unwrap_or_default();
+    let blok = h.next().unwrap_or_default();
+    let bck_blok = h.next().unwrap_or_default();
+    let pembeli = h.next().unwrap_or_default();
+    let bulanan = h.next().unwrap_or_default();
+    let stok = h.next().unwrap_or_default();
+    let stok_jenis = h.next().unwrap_or_default();
+    let trend12 = h.next().unwrap_or_default();
+    let trend12_lhp = h.next().unwrap_or_default();
 
     let mut lhp = lhp.unwrap_or_default();
     let bck_stok = bck_stok.unwrap_or_default();
@@ -269,6 +328,9 @@ pub async fn ambil(s: &AppState, tahun: i32, bulan: usize) -> Result<Data, ApiEr
         pembeli,
         bulanan,
         stok,
+        stok_jenis,
+        trend12,
+        trend12_lhp,
     })
 }
 

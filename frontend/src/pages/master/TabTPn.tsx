@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2, Save, Info, Download, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -34,7 +34,7 @@ export function TabTPn() {
       if (d._edit) await api.put(`/master/tpn/${d.kode_tpn}`, d)
       else         await api.post('/master/tpn', d)
       toast.success('TPn tersimpan'); setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
   const hapus = async (r: Rec) => {
     if (!(await confirmDialog({ title:'Hapus TPn', message:`Hapus "${r.nama_tpn}"?`, confirmText:'Ya, Hapus' }))) return
@@ -61,7 +61,7 @@ export function TabTPn() {
       toast.success(`TPn: ${data.baru} baru, ${data.diperbarui} diperbarui`)
       if (data.galat?.length) toast.error(data.galat[0])
       load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal mengunggah') }
+    } catch (e) { tampilGalat(e, 'Gagal mengunggah') }
   }
 
   return (
@@ -121,7 +121,7 @@ export function TabTPn() {
     { kunci: 'blok_petak', label: 'Blok/Petak', lebar: 200, nilai: r => r.kode_blok ? `${r.kode_blok}${r.petak?' / '+r.petak:''}` : '' },
     { kunci: 'lokasi', label: 'Lokasi', lebar: 180 },
     { kunci: 'kapasitas_m3', label: 'Kapasitas m³', lebar: 100, num: true, format: v => v ? fmt(v) : '' },
-    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'var(--t-abu-bg)',color:'var(--t-abu-tx2)'}}>Nonaktif</span> },
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button></span>) },
   ]}

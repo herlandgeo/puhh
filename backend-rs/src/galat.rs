@@ -50,8 +50,16 @@ pub fn nama_kelas_psycopg(e: &sqlx::Error) -> &'static str {
 /// `ramah(e)` untuk galat basis data; mencatat galat asli ke log.
 pub fn ramah_sqlx(e: &sqlx::Error) -> String {
     eprintln!("Galat: {e}");
+    // galat buatan aplikasi di tengah transaksi (mis. status batang berubah): pesannya sudah ramah
+    if let sqlx::Error::Protocol(m) = e {
+        if m.starts_with("Batang ") || m.starts_with("Potongan ") {
+            return m.clone();
+        }
+    }
     let kode = e.as_database_error().and_then(|d| d.code().map(|c| c.to_string()));
     match kode {
+        // RAISE EXCEPTION aturan bisnis dari trigger kita (mis. LHP wajib Buku Ukur)
+        Some(k) if k == "P0001" => e.as_database_error().map(|d| d.message().to_string()).unwrap_or_default(),
         Some(k) => dari_sqlstate(&k).to_string(),
         // psycopg2.Error tanpa pgcode (mis. putus koneksi) → pesan umum basis data
         None => "Basis data menolak permintaan ini.".to_string(),

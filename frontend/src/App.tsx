@@ -30,6 +30,10 @@ const MapPage = lazy(() => import('./pages/MapPage'))
 const StapelPage = lazy(() => import('./pages/StapelPage'))
 const PenarikanPage = lazy(() => import('./pages/PenarikanPage'))
 const IndustriPortal = lazy(() => import('./pages/IndustriPortal'))
+const PluginLauncher = lazy(() => import('./pages/plugin/PluginLauncher'))
+const PersetujuanPage = lazy(() => import('./pages/PersetujuanPage'))
+const AfkirKbPage = lazy(() => import('./pages/AfkirKbPage'))
+const PluginHost = lazy(() => import('./pages/plugin/PluginHost'))
 // Tampilan ponsel dimuat terpisah: pada build web ia tidak pernah diunduh,
 // jadi pustaka peta dan seluruh layar ponsel tidak membebani pembukaan pertama.
 const MobileApp = lazy(() => import('./mobile/MobileApp'))
@@ -38,9 +42,7 @@ const MobileApp = lazy(() => import('./mobile/MobileApp'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 // Purwarupa gaya antarmuka; tanpa data nyata, tidak masuk menu. Hapus berkas
 // dan baris ini kalau gayanya tidak jadi dipakai.
-const ContohGaya = lazy(() => import('./pages/ContohGaya'))
-const PratinjauKerangka = lazy(() => import('./pages/PratinjauKerangka'))
-const PratinjauPortal = lazy(() => import('./pages/PratinjauKerangka').then(m => ({ default: m.PratinjauPortal })))
+const PratinjauPortal = lazy(() => import('./pages/PratinjauPortal').then(m => ({ default: m.PratinjauPortal })))
 
 function DbOfflineBanner() {
   const status = useStatusServer()
@@ -121,21 +123,7 @@ function AppRoutes() {
     <Routes>
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
-      <Route path="/contoh-gaya" element={<ContohGaya />} />
       <Route path="/pratinjau-portal" element={<PratinjauPortal />} />
-      <Route path="/pratinjau-kerangka" element={<PratinjauKerangka />}>
-        <Route index element={
-          <div className="p-4">
-            <div className="card p-4">Isi halaman contoh — kerangka di sekitarnya yang sedang diperiksa.</div>
-          </div>} />
-        {/* Halaman asli dimuat tanpa masuk, untuk memeriksa pita & panelnya.
-            API tetap menolak tanpa token, jadi tabelnya kosong. */}
-        <Route path="dashboard"  element={<Dashboard />} />
-        <Route path="penjualan"  element={<PenjualanPage />} />
-        <Route path="lhp"        element={<LHPPage />} />
-        <Route path="pengukuran" element={<PengukuranPage />} />
-        <Route path="map"        element={<MapPage />} />
-      </Route>
       <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
 
       {/* Portal Industri - terpisah dari app internal. Masuk: akun industri, superadmin, atau role
@@ -168,6 +156,10 @@ function AppRoutes() {
         <Route path="query-editor"     element={<ProtectedRoute perm="view_query_editor"><QueryEditorPage /></ProtectedRoute>} />
         <Route path="landing-settings" element={<ProtectedRoute perm="view_landing_settings"><LandingSettingsPage /></ProtectedRoute>} />
         <Route path="pengaturan"       element={<ProtectedRoute perm="view_app_config"><PengaturanPage /></ProtectedRoute>} />
+        <Route path="plugin"           element={<PluginLauncher />} />
+        <Route path="persetujuan"      element={<ProtectedRoute minRole="viewer"><PersetujuanPage /></ProtectedRoute>} />
+        <Route path="afkir-kb"         element={<ProtectedRoute minRole="viewer"><AfkirKbPage /></ProtectedRoute>} />
+        <Route path="plugin/:id"       element={<PluginHost />} />
         <Route path="akses-industri"   element={<ProtectedRoute perm="portal_industri"><Navigate to="/industri" replace /></ProtectedRoute>} />
       </Route>
 

@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useCallback, useRef, type CSSProperties, type ChangeEvent } from 'react'
 import { useTabUrl } from '../hooks/useTabUrl'
 import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp, type LucideIcon } from 'lucide-react'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import toast from 'react-hot-toast'
 import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
 import Spinner, { Modal, EmptyState } from '../components/Spinner'
 import KpiStrip from '../components/KpiStrip'
+import KartuRekap, { persen, jumlahKolom } from '../components/KartuRekap'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import { tahunOptions } from '../utils/tahun'
@@ -190,25 +191,25 @@ export default function PenarikanPage() {
   usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Periode" aktif={[tahun, bulan, tglDari, tglKe].filter(Boolean).length}>
-        <select className="input" value={tahun} onChange={e => setTahun(e.target.value)}>
+        <select aria-label="Tahun" className="input" value={tahun} onChange={e => setTahun(e.target.value)}>
           <option value="">Semua tahun</option>
           {tahunOptions().map(y => <option key={y}>{y}</option>)}
         </select>
-        <select className="input" value={bulan} onChange={e => setBulan(e.target.value)}>
+        <select aria-label="Bulan" className="input" value={bulan} onChange={e => setBulan(e.target.value)}>
           <option value="">Semua bulan</option>
           {BULAN_NM.slice(1).map((nm, i) => <option key={i+1} value={i+1}>{nm}</option>)}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Tanggal dari</label>
-        <input type="date" className="input" value={tglDari} onChange={e => setTglDari(e.target.value)} />
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Tanggal ke</label>
-        <input type="date" className="input" value={tglKe} onChange={e => setTglKe(e.target.value)} />
+        <label className="pf-label">Tanggal dari</label>
+        <input aria-label="Dari tanggal" type="date" className="input" value={tglDari} onChange={e => setTglDari(e.target.value)} />
+        <label className="pf-label">Tanggal ke</label>
+        <input aria-label="Sampai tanggal" type="date" className="input" value={tglKe} onChange={e => setTglKe(e.target.value)} />
       </GrupPanel>
       <GrupPanel label="Lokasi" aktif={[blok, petak].filter(Boolean).length}>
-        <select className="input" value={blok} onChange={e => setBlok(e.target.value)}>
+        <select aria-label="Blok" className="input" value={blok} onChange={e => setBlok(e.target.value)}>
           <option value="">Semua blok RKT</option>
           {blokList.map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
         </select>
-        <input className="input" list="filter-petak-tarik" placeholder="Semua petak"
+        <input aria-label="Petak" className="input" list="filter-petak-tarik" placeholder="Semua petak"
           value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
         <datalist id="filter-petak-tarik">
           {petakList.map(p => <option key={p} value={p} />)}
@@ -307,11 +308,11 @@ export default function PenarikanPage() {
 // Sisa belum klaim dihitung dari total batang terukur dikurangi klaim
 // kumulatif, jadi selalu sejalan dengan rekap penarikan & pengukuran.
 const WARNA_UMUR: Record<string, Rec> = {
-  '0-30 hari':          { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' },
-  '31-60 hari':         { background:'#fef9c3', color:'#a16207', border:'1px solid #fde047' },
-  '61-90 hari':         { background:'#fed7aa', color:'#c2410c', border:'1px solid #fdba74' },
-  'Lebih dari 90 hari': { background:'#fee2e2', color:'#b91c1c', border:'1px solid #fca5a5' },
-  'Tanpa tanggal':      { background:'#e5e7eb', color:'#4b5563', border:'1px solid #d1d5db' },
+  '0-30 hari':          { background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)', border:'1px solid var(--t-hijau-garis)' },
+  '31-60 hari':         { background:'var(--t-kuning-bg)', color:'var(--t-kuning-tx2)', border:'1px solid var(--t-kuning-garis)' },
+  '61-90 hari':         { background:'var(--t-oranye-bg3)', color:'var(--t-oranye-tx3)', border:'1px solid var(--t-oranye-garis2)' },
+  'Lebih dari 90 hari': { background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)', border:'1px solid var(--t-merah-garis)' },
+  'Tanpa tanggal':      { background:'var(--t-netral-bg)', color:'var(--t-netral-tx)', border:'1px solid var(--t-netral-garis)' },
 }
 
 function TrackingKlaim({ blokList }: { blokList: any }) {
@@ -377,7 +378,7 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
               { label: 'Total Terukur', val: fmtInt(t.ukur_batang),
                 sub: `${fmtN2(t.ukur_volume)} m³`, color: 'var(--c-accent)' },
               { label: 'Sudah Klaim', val: fmtInt(t.klaim_batang),
-                sub: `${fmtN2(t.klaim_volume)} m³`, color: '#15803d' },
+                sub: `${fmtN2(t.klaim_volume)} m³`, color: 'var(--t-hijau-tx2)' },
               { label: 'Belum Klaim', val: fmtInt(t.belum_batang),
                 sub: `${fmtN2(t.belum_volume)} m³`, color: '#b45309' },
               { label: 'Tercapai', val: `${fmtN2(persen)}%`,
@@ -435,7 +436,7 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
                   <td style={tdNum}>{p.petak}</td>
                   <td style={tdNum}>{fmtInt(p.kumulatif_batang)}</td>
                   <td style={tdNum}>{fmtN2(p.kumulatif_volume)}</td>
-                  <td style={{ ...tdNum, fontWeight:700, color: p.sisa_batang > 0 ? '#b45309' : '#15803d' }}>
+                  <td style={{ ...tdNum, fontWeight:700, color: p.sisa_batang > 0 ? 'var(--t-oranye-tx2)' : 'var(--t-hijau-tx2)' }}>
                     {fmtInt(p.sisa_batang)}
                   </td>
                   <td style={{ ...tdNum, fontWeight:700 }}>{fmtN2(p.sisa_volume)}</td>
@@ -525,11 +526,11 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
 // lewat ID Barcode (bukan kode petak, karena LHC tanpa anak petak); jumlah
 // pohon & volume rencana dari Rencana Operasional yang sudah beranak petak.
 const WARNA_STATUS: Record<string, Rec> = {
-  'OK':          { background:'#dcfce7', color:'#15803d', border:'1px solid #86efac' },
-  'PERIKSA':     { background:'#fef3c7', color:'#b45309', border:'1px solid #fcd34d' },
-  'LEBIH':       { background:'#fee2e2', color:'#b91c1c', border:'1px solid #fca5a5' },
-  'DATA KURANG': { background:'#e5e7eb', color:'#4b5563', border:'1px solid #d1d5db' },
-  'BELUM MULAI': { background:'#e0f2fe', color:'#0369a1', border:'1px solid #7dd3fc' },
+  'OK':          { background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)', border:'1px solid var(--t-hijau-garis)' },
+  'PERIKSA':     { background:'var(--t-kuning-bg3)', color:'var(--t-oranye-tx2)', border:'1px solid var(--t-oranye-garis)' },
+  'LEBIH':       { background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)', border:'1px solid var(--t-merah-garis)' },
+  'DATA KURANG': { background:'var(--t-netral-bg)', color:'var(--t-netral-tx)', border:'1px solid var(--t-netral-garis)' },
+  'BELUM MULAI': { background:'var(--t-sky-bg2)', color:'var(--t-sky-tx)', border:'1px solid var(--t-sky-garis)' },
 }
 
 function NeracaPetak({ blokList }: { blokList: any }) {
@@ -710,7 +711,7 @@ function NeracaPetak({ blokList }: { blokList: any }) {
                 </tr>
               ))}
               {total && tampil.length > 0 && (
-                <tr style={{ background: '#e0f2f1', fontWeight: 700 }}>
+                <tr style={{ background: 'var(--t-teal-bg)', fontWeight: 700 }}>
                   <td colSpan={2} style={{ ...td, textAlign: 'center', fontWeight: 700 }}>Total</td>
                   <td style={{ ...tdNum, borderLeft: grsTb, fontWeight: 700 }}>{fmtN2(total.luas_ha)}</td>
                   <td style={{ ...tdNum, fontWeight: 700 }}>{fmtInt(total.ren_pohon)}</td>
@@ -810,7 +811,7 @@ function PanelTidakDiukur({ canEdit, confirm }: { canEdit?: boolean; confirm: an
       else         await api.post('/penarikan/tidak-diukur', form)
       toast.success('Data tidak diukur tersimpan')
       setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
 
   const hapus = async (r: any) => {
@@ -983,7 +984,7 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }: { n
         Petak
         {opt.sumber === 'data_lapangan' && (
           <span title="Master Rencana Operasional masih kosong, daftar diambil dari petak yang sudah ada datanya"
-            style={{ marginLeft: 6, fontSize: 10, color: '#b45309' }}>• bukan dari Rencana Op.</span>
+            style={{ marginLeft: 6, fontSize: 10, color: 'var(--t-oranye-tx2)' }}>• bukan dari Rencana Op.</span>
         )}
       </label>
       <div ref={ref} style={{ position: 'relative' }}>
@@ -1259,7 +1260,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
                   </td>
                 </tr>
               ))}
-              <tr style={{ background:'#e0f2f1', fontWeight:700 }}>
+              <tr style={{ background:'var(--t-teal-bg)', fontWeight:700 }}>
                 <td colSpan={2} style={{ ...td, textAlign:'center', fontWeight:700 }}>Total</td>
                 <td style={{ ...tdNum, borderLeft:grsTb, fontWeight:700 }}>{fmtInt(jml(rows, 'klaim_pohon'))}</td>
                 <td style={{ ...tdNum, fontWeight:700 }}>{fmtInt(jml(rows, 'klaim_batang'))}</td>
@@ -1398,6 +1399,15 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
   const [fKe, setFKe]         = useState('')
   const [fq, setFq]           = useState('')
   const [loading, setLoading] = useState(false)
+  const [rk, setRk] = useState<Rec | null>(null)
+
+  const loadRekap = async () => {
+    try {
+      const { data } = await api.get('/penarikan/klaim/rekap',
+        { params: { kode_blok: fBlok, petak: fPetak, q: fq, tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam }, silent: true })
+      setRk(data)
+    } catch { setRk(null) }
+  }
 
   const loadList = async () => {
     setLoading(true)
@@ -1406,6 +1416,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
         { params: { kode_blok: fBlok, petak: fPetak, q: fq,
                     tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam } })
       setList(data.data || []); setTotVol(data.total_volume || 0)
+      loadRekap()
     } catch { toast.error('Gagal memuat daftar klaim') }
     finally { setLoading(false) }
   }
@@ -1421,7 +1432,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
     try {
       const { data } = await api.post('/penarikan/klaim/resolve', { ids })
       setHasil(data.data || [])
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses') }
+    } catch (e) { tampilGalat(e, 'Gagal memproses') }
     finally { setResolving(false) }
   }
 
@@ -1435,7 +1446,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
       const { data } = await api.post('/penarikan/klaim', { ids, tanggal_klaim: tanggal, keterangan: ket })
       toast.success(`${data.tersimpan} batang ditandai sudah klaim`)
       setTeks(''); setHasil(null); setKet(''); loadList()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan klaim') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan klaim') }
     finally { setSaving(false) }
   }
 
@@ -1445,13 +1456,118 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
   }
 
   const StatusBadge = ({ s }: { s: string }) => s === 'sudah'
-    ? <span className="badge" style={{ background:'#dcfce7', color:'#15803d' }}>Sudah Klaim Penarikan</span>
+    ? <span className="badge" style={{ background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' }}>Sudah Klaim Penarikan</span>
     : s === 'belum'
       ? <span className="badge" style={{ background:'#fef3c7', color:'#b45309' }}>Belum Klaim Penarikan</span>
-      : <span className="badge" style={{ background:'#fee2e2', color:'#b91c1c' }}>Tidak Ditemukan</span>
+      : <span className="badge" style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)' }}>Tidak Ditemukan</span>
 
   return (
     <div className="space-y-4">
+      {/* Rekapitulasi klaim pembayaran: mengikuti penyaring daftar di bawah */}
+      {rk?.total && (
+        <div className="space-y-4">
+          <KpiStrip items={[
+            { label: 'Batang diklaim', nilai: fmtInt(rk.total.batang), sub: fmtInt(rk.total.blok) + ' blok · ' + fmtInt(rk.total.petak) + ' petak', warna: 'var(--c-accent)' },
+            { label: 'Volume diklaim', nilai: fmtN2(rk.total.volume) + ' m³', sub: 'batang yang sudah diklaim', warna: 'var(--c-accent)' },
+            { label: 'Periode klaim', nilai: fmtInt((rk.per_periode || []).length), sub: 'bulan dengan klaim' },
+            { label: 'Kontraktor', nilai: fmtInt((rk.per_kontraktor || []).length), sub: 'tercatat pada klaim' },
+          ]} />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <KartuRekap judul="Per periode klaim" catatan={fmtInt((rk.per_periode || []).length) + ' bulan'}>
+              <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
+                <table className="tbl">
+                  <thead><tr><th>Periode</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">%</th></tr></thead>
+                  <tbody>
+                    {(rk.per_periode || []).length === 0
+                      ? <tr><td colSpan={4} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada klaim</td></tr>
+                      : (rk.per_periode || []).map((r: Rec) => (
+                        <tr key={r.periode}>
+                          <td className="text-xs">{namaPeriode(r.periode)}</td>
+                          <td className="num font-mono">{fmtInt(r.batang)}</td>
+                          <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtN2(r.volume)}</td>
+                          <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), jumlahKolom(rk.per_periode || [], 'volume'))}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  {(rk.per_periode || []).length > 0 && (
+                    <tfoot>
+                      <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                        <td className="text-xs uppercase">Total</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_periode, 'batang'))}</td>
+                        <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtN2(jumlahKolom(rk.per_periode, 'volume'))}</td>
+                        <td className="num font-mono">100%</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </KartuRekap>
+
+            <KartuRekap judul="Per kontraktor" catatan={fmtInt((rk.per_kontraktor || []).length) + ' kontraktor'}>
+              <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
+                <table className="tbl">
+                  <thead><tr><th>Kontraktor</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">%</th></tr></thead>
+                  <tbody>
+                    {(rk.per_kontraktor || []).length === 0
+                      ? <tr><td colSpan={4} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada klaim</td></tr>
+                      : (rk.per_kontraktor || []).map((r: Rec) => (
+                        <tr key={r.kontraktor}>
+                          <td className="text-xs">{r.kontraktor}</td>
+                          <td className="num font-mono">{fmtInt(r.batang)}</td>
+                          <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtN2(r.volume)}</td>
+                          <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), jumlahKolom(rk.per_kontraktor || [], 'volume'))}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  {(rk.per_kontraktor || []).length > 0 && (
+                    <tfoot>
+                      <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                        <td className="text-xs uppercase">Total</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_kontraktor, 'batang'))}</td>
+                        <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtN2(jumlahKolom(rk.per_kontraktor, 'volume'))}</td>
+                        <td className="num font-mono">100%</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </KartuRekap>
+
+            <KartuRekap judul="Per blok RKT" catatan={fmtInt((rk.per_blok || []).length) + ' blok'}>
+              <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
+                <table className="tbl">
+                  <thead><tr><th>Blok RKT</th><th className="num">Petak</th><th className="num">Batang</th><th className="num">Volume (m³)</th><th className="num">%</th></tr></thead>
+                  <tbody>
+                    {(rk.per_blok || []).length === 0
+                      ? <tr><td colSpan={5} className="text-center py-6" style={{ color: 'var(--c-text2)' }}>Belum ada klaim</td></tr>
+                      : (rk.per_blok || []).map((r: Rec) => (
+                        <tr key={r.kode_blok}>
+                          <td className="font-mono text-xs font-bold" style={{ color: 'var(--c-accent)' }}>{r.kode_blok}</td>
+                          <td className="num font-mono text-xs">{fmtInt(r.petak)}</td>
+                          <td className="num font-mono">{fmtInt(r.batang)}</td>
+                          <td className="num font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtN2(r.volume)}</td>
+                          <td className="num font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{persen(Number(r.volume), jumlahKolom(rk.per_blok || [], 'volume'))}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  {(rk.per_blok || []).length > 0 && (
+                    <tfoot>
+                      <tr style={{ background: 'var(--c-surface2)', fontWeight: 700 }}>
+                        <td className="text-xs uppercase">Total</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_blok, 'petak'))}</td>
+                        <td className="num font-mono">{fmtInt(jumlahKolom(rk.per_blok, 'batang'))}</td>
+                        <td className="num font-mono" style={{ color: 'var(--c-accent)' }}>{fmtN2(jumlahKolom(rk.per_blok, 'volume'))}</td>
+                        <td className="num font-mono">100%</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </KartuRekap>
+          </div>
+        </div>
+      )}
+
       {/* Input generate */}
       {canEdit && (
         <div className="card p-4 space-y-3">
@@ -1470,7 +1586,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
               </button>
               {hasil && (
                 <div className="text-xs mt-2 text-[var(--c-text2)]">
-                  {hasil.length} baris · <b style={{ color:'#b45309' }}>{belum.length} belum klaim</b>
+                  {hasil.length} baris · <b style={{ color:'var(--t-oranye-tx2)' }}>{belum.length} belum klaim</b>
                 </div>
               )}
             </div>
@@ -1623,9 +1739,9 @@ const FIELD_LABELS: Record<string, string> = {
   keterangan: 'Keterangan', no_bap: 'No. BAP', kode_kontraktor: 'Kontraktor',
 }
 const AKSI_STYLE: Record<string, Rec> = {
-  INSERT: { label: 'Dibuat',     bg: '#dcfce7', color: '#15803d', border: '#86efac' },
-  UPDATE: { label: 'Diperbarui', bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
-  DELETE: { label: 'Dihapus',   bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
+  INSERT: { label: 'Dibuat',     bg: 'var(--t-hijau-bg2)', color: 'var(--t-hijau-tx2)', border: 'var(--t-hijau-garis)' },
+  UPDATE: { label: 'Diperbarui', bg: 'var(--t-biru-bg2)', color: 'var(--t-biru-tx2)', border: 'var(--t-biru-garis)' },
+  DELETE: { label: 'Dihapus',   bg: 'var(--t-merah-bg2)', color: 'var(--t-merah-tx)', border: 'var(--t-merah-garis)' },
 }
 
 function HistoryEntry({ log }: { log: any }) {
@@ -1825,7 +1941,7 @@ function FormModal({ rec, kontraktorList, onClose, onSaved }: { rec: Rec | null;
               <div>Rencana Volume<br/><b style={{ color:'var(--c-text)' }}>{rencana.volume_m3 != null ? `${fmtN2(rencana.volume_m3)} m³` : '-'}</b></div>
             </div>
           ) : (
-            <div className="text-xs" style={{ color: form.id_petak ? '#b45309' : 'var(--c-text3)' }}>
+            <div className="text-xs" style={{ color: form.id_petak ? 'var(--t-oranye-tx2)' : 'var(--c-text3)' }}>
               {form.id_petak
                 ? 'Petak ini belum ada di Rencana Operasional. Isi dulu lewat Master Data → Rencana Operasional agar blok, luas, dan volume terisi sendiri.'
                 : 'Pilih petak lebih dulu.'}

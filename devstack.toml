@@ -1,0 +1,38 @@
+name = "sipuhh"
+
+# Pengganti docker compose untuk dev lokal: DB tetap Supabase remote (DATABASE_URL di backend/.env).
+# Catatan: jangan `npm run dev` di folder ini -- '&' pada nama folder merusak shim .bin npm di Windows.
+
+[[setup]]
+name = "venv backend"
+cwd = "backend"
+unless = ".venv"
+run = "python -m venv .venv"
+
+[[setup]]
+name = "pip install"
+cwd = "backend"
+watch = ["requirements.txt"]
+run = ".venv/${BIN}/python -m pip install -r requirements.txt -q"
+
+[[setup]]
+name = "npm install"
+cwd = "frontend"
+unless = "node_modules"
+watch = ["package-lock.json"]
+run = "npm install --no-audit --no-fund"
+
+[service.backend]
+cwd = "backend"
+cmd = ".venv/${BIN}/python run_server.py"
+health = "http://127.0.0.1:5000/api/health"
+health_timeout = 60
+url = "http://127.0.0.1:5000"
+
+[service.frontend]
+cwd = "frontend"
+cmd = "node node_modules/vite/bin/vite.js --host localhost --port 80 --strictPort"
+depends_on = ["backend"]
+health = "http://localhost/"
+health_timeout = 60
+url = "http://localhost"

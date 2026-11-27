@@ -1,7 +1,6 @@
 //! `/api/stapel-meter/*` JSON — padanan `routes/stapel_meter.py`: pengukuran, LHP, penjualan,
 //! stok per petak, rekap & ringkasan.
 //!
-//! Tetap di Flask: `/template` dan `/upload` (Excel).
 //! Tiga tabel terpisah (jangan tertukar): `t_stapel_meter` = pengukuran lapangan,
 //! `t_stapel_meter_lhp` = yang sudah masuk LHP, `t_penjualan_stapel` = penjualan.
 //! Jejak audit hanya dari trigger DB (`_audit` di Flask tidak pernah dipanggil).

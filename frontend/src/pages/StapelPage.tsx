@@ -9,7 +9,7 @@ import {
   Download, FileSpreadsheet, QrCode, X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
@@ -89,14 +89,14 @@ function TabPengukuran() {
         toast.success(`Tersimpan · ID: ${data.id_stapel}`)
       }
       setForm(null); load(1); setPage(1)
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
   const handleDelete = async (row: Rec) => {
     if (!await confirmDialog({ title: 'Hapus Data Stapel', message: `Hapus tumpukan ${row.id_stapel || `#${row.id}`}?`, confirmText: 'Hapus', variant: 'danger' })) return
     try { await api.delete(`/stapel-meter/${row.id}`); toast.success('Dihapus'); load(page) }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
+    catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
   const vsm  = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '-'
@@ -278,14 +278,14 @@ function TabLHP() {
       if (f.id) { await api.put(`/stapel-meter/lhp/${f.id}`, f); toast.success('LHP diperbarui') }
       else       { await api.post('/stapel-meter/lhp', f); toast.success('LHP disimpan') }
       setForm(null); load(1); setPage(1)
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
   const handleDelete = async (row: Rec) => {
     if (!await confirmDialog({ title: 'Hapus LHP', message: `Hapus LHP ${row.no_lhp}?`, confirmText: 'Hapus', variant: 'danger' })) return
     try { await api.delete(`/stapel-meter/lhp/${row.id}`); toast.success('Dihapus'); load(page) }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
+    catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
   return (
@@ -434,14 +434,14 @@ function TabPenjualan() {
       if (f.id) { await api.put(`/stapel-meter/penjualan/${f.id}`, f); toast.success('Penjualan diperbarui') }
       else       { await api.post('/stapel-meter/penjualan', f); toast.success('Penjualan disimpan') }
       setForm(null); load(1); setPage(1)
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
   const handleDelete = async (row: Rec) => {
     if (!await confirmDialog({ title: 'Hapus Penjualan', message: `Hapus penjualan ${row.no_skshhk}?`, confirmText: 'Hapus', variant: 'danger' })) return
     try { await api.delete(`/stapel-meter/penjualan/${row.id}`); toast.success('Dihapus'); load(page) }
-    catch (e) { toast.error(e.response?.data?.error || 'Gagal menghapus') }
+    catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
   return (

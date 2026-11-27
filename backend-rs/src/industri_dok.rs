@@ -465,6 +465,7 @@ async fn jual_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
 
 async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
     let jenis = arg(&a, "jenis");
     let page = arg_int(&a, "page", 1)?.max(1);
     let per_page = arg_int(&a, "per_page", 50)?.max(10).min(200);
@@ -504,11 +505,14 @@ async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
                     MAX(p.tanggal) AS tanggal, MIN(p.jenis_produksi) AS jenis_produksi,
                     CASE WHEN COUNT(DISTINCT p.kelompok_jenis) = 1 THEN MIN(p.kelompok_jenis) END AS kelompok_jenis,
                     MIN(p.kode_pembeli) AS kode_pembeli, MIN(p.pembeli) AS pembeli, MAX(p.no_dokumen) AS no_dokumen,
+                    STRING_AGG(DISTINCT NULLIF(TRIM(p.no_dko),''), ', ') AS no_dko,
                     ROUND(SUM(p.volume_m3)::numeric,4)::float AS volume_m3,
                     ROUND(SUM(p.berat_ton)::numeric,4)::float AS berat_ton,
                     MAX(p.harga_satuan)::float AS harga_satuan,
                     ROUND(SUM(p.nilai)::numeric,2)::float AS nilai,
                     MIN(p.tujuan_bongkar) AS tujuan_bongkar, MIN(p.alamat_bongkar) AS alamat_bongkar,
+                    MIN(p.alat_angkut) AS alat_angkut, MIN(p.jenis_kendaraan) AS jenis_kendaraan,
+                    MIN(p.identitas_alat_angkut) AS identitas_alat_angkut, MIN(p.nama_driver) AS nama_driver,
                     STRING_AGG(DISTINCT NULLIF(TRIM(p.keterangan),''), ' | ') AS keterangan,
                     MIN(p.created_by) AS created_by, MIN(p.kode_tpk) AS kode_tpk, MAX(p.created_at) AS created_at,
                     COUNT(*)::int AS jml_dokumen,
@@ -529,11 +533,11 @@ async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
 
 /// `_stok_produk_detail(jenis, tpk)`: (per_kelompok, total) satu jenis = produksi − penjualan − DKDS.
 async fn stok_produk_detail(
-    s: &AppState,
+    c: &mut PgConnection,
     jenis: &str,
     tpk: Option<&str>,
 ) -> Result<(BTreeMap<String, f64>, f64), ApiError> {
-    Ok(crate::industri::stok_bersih(s, tpk, Some(jenis)).await?.remove(jenis).unwrap_or_default())
+    Ok(crate::industri::stok_bersih(c, tpk, Some(jenis)).await?.remove(jenis).unwrap_or_default())
 }
 
 struct ItemJual {
@@ -546,6 +550,8 @@ struct ItemJual {
     volume: f64,
     berat: Option<f64>,
     no_po_ko: Option<String>,
+    /// No. Po.KO terpilih (urutan = urutan alokasi)
+    po: Vec<String>,
     keterangan: Option<String>,
 }
 
@@ -594,7 +600,11 @@ fn item_jual(raw: Option<&Value>, jenis: &str) -> (Vec<ItemJual>, Option<String>
             keping: if nol(keping) { None } else { keping.map(|k| k.trunc() as i64) },
             volume: bulat(v, 4),
             berat: num(r.get("berat_ton")),
-            no_po_ko: teks_lunak(r.get("no_po_ko")),
+            no_po_ko: {
+                let po = crate::industri_poko::pilihan_item(r);
+                if po.is_empty() { None } else { Some(po.join(", ")) }
+            },
+            po: crate::industri_poko::pilihan_item(r),
             keterangan: teks_lunak(r.get("keterangan")),
         });
     }
@@ -603,6 +613,7 @@ fn item_jual(raw: Option<&Value>, jenis: &str) -> (Vec<ItemJual>, Option<String>
 
 async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_industri(&s.pool).await?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
     let jenis = strip_atau_kosong(d.get("jenis_produksi"))?.to_lowercase();
     if !JENIS_PRODUKSI.contains(&jenis.as_str()) {
         return galat(StatusCode::BAD_REQUEST, "jenis_produksi harus gergajian/chipper/serpih");
@@ -643,7 +654,10 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
     }
 
     let tpk_jual = tpk_pilih(d.get("kode_tpk"), Some(&jenis)).unwrap_or_default();
-    let (per_kelompok, total) = stok_produk_detail(&s, &jenis, Some(&tpk_jual)).await?;
+    // cek stok di dalam transaksi penulis, di bawah kunci stok bersama (lihat kunci_stok_olahan)
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
+    kunci_stok_olahan(&mut c).await?;
+    let (per_kelompok, total) = stok_produk_detail(&mut c, &jenis, Some(&tpk_jual)).await?;
     if !items.is_empty() {
         let mut per_kel: Vec<(Option<String>, f64)> = Vec::new();
         for i in &items {
@@ -689,8 +703,29 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         );
     }
 
+    if items.is_empty() {
+        return galat(StatusCode::BAD_REQUEST, "Isi minimal 1 set ukuran beserta No. Po.KO-nya");
+    }
+
     let nilai = harga.filter(|h| *h != 0.0).map(|h| bulat2(vol * h));
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // Transaksi yang sama + kunci per industri: sisa No. Po.KO diperiksa dan dialokasikan tanpa bisa
+    // didahului penjualan lain yang sedang disimpan bersamaan.
+    crate::industri_poko::pastikan(&mut c).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('sipuhh_penjualan_olahan_po'))")
+        .persistent(false)
+        .execute(&mut *c)
+        .await
+        .map_err(db::galat_db)?;
+    let peta = crate::industri_poko::peta_po(&mut c, &jenis, &tpk_jual).await?;
+    let mut pakai = HashMap::new();
+    let mut alok: Vec<Vec<(String, f64)>> = Vec::new();
+    for (n, i) in items.iter().enumerate() {
+        let label = format!("Set ukuran ke-{}", n + 1);
+        match crate::industri_poko::alokasi(&peta, &mut pakai, &i.po, i.kelompok_jenis.as_deref().unwrap_or(""), i.volume, &label) {
+            Ok(a) => alok.push(a),
+            Err(m) => return galat(StatusCode::BAD_REQUEST, &m),
+        }
+    }
     let mut p = Param::default();
     let v = [
         p.ikat_str(INDUSTRI_NAMA),
@@ -712,6 +747,7 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         p.ikat(opsi(&d, "keterangan")?),
         p.ikat(username(&u)),
         p.ikat_str(&tpk_jual),
+        p.ikat(opsi(&d, "no_dko")?),
     ];
     let row = sql_satu(
         &mut c,
@@ -720,16 +756,25 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
             "INSERT INTO t_penjualan_olahan
                 (industri_nama, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli, no_dokumen, no_dkds,
                  volume_m3, berat_ton, harga_satuan, nilai, tujuan_bongkar, alamat_bongkar, alat_angkut,
-                 jenis_kendaraan, keterangan, created_by, kode_tpk)
+                 jenis_kendaraan, keterangan, created_by, kode_tpk, no_dko)
              VALUES ({}, {}::date, {}, {}, {}, {}, {}, {}, {}::numeric, {}::numeric, {}::numeric, {}::numeric,
-                     {}, {}, {}, {}, {}, {}, {}) RETURNING id",
+                     {}, {}, {}, {}, {}, {}, {}, {}) RETURNING id",
             v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
-            v[16], v[17], v[18]
+            v[16], v[17], v[18], v[19]
         ),
     )
     .await?;
     let id = row.get("id").cloned().unwrap_or(Value::Null);
-    for i in &items {
+    // identitas alat angkut & pengemudi (kolom migrasi 0064)
+    sqlx::query("UPDATE t_penjualan_olahan SET identitas_alat_angkut=$2, nama_driver=$3 WHERE id=$1")
+        .bind(id.as_i64().unwrap_or(0) as i32)
+        .bind(opsi(&d, "identitas_alat_angkut")?)
+        .bind(opsi(&d, "nama_driver")?)
+        .persistent(false)
+        .execute(&mut *c)
+        .await
+        .map_err(db::galat_db)?;
+    for (i, alokasi_item) in items.iter().zip(&alok) {
         let mut p = Param::default();
         let w = [
             p.ikat_str(&id.to_string()),
@@ -745,7 +790,7 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
             p.ikat(i.no_po_ko.clone()),
             p.ikat(i.keterangan.clone()),
         ];
-        sql_jalan(
+        let r_item = sql_satu(
             &mut c,
             &p,
             &format!(
@@ -753,27 +798,51 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
                     (penjualan_id, industri_nama, kelompok_jenis, jenis_kayu, tebal_cm, lebar_cm, panjang_m,
                      jumlah_keping, volume_m3, berat_ton, no_po_ko, keterangan)
                  VALUES ({}::int, {}, {}, {}, {}::numeric, {}::numeric, {}::numeric, {}::int, {}::numeric,
-                         {}::numeric, {}, {})",
+                         {}::numeric, {}, {}) RETURNING id",
                 w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]
             ),
         )
         .await?;
+        let item_id = r_item.get("id").cloned().unwrap_or(Value::Null).to_string();
+        for (po, v) in alokasi_item {
+            let mut p = Param::default();
+            let a = [
+                p.ikat_str(&id.to_string()),
+                p.ikat_str(&item_id),
+                p.ikat_str(INDUSTRI_NAMA),
+                p.ikat_str(po),
+                p.ikat(i.kelompok_jenis.clone()),
+                p.ikat_str(&ft(*v)),
+            ];
+            sql_jalan(
+                &mut c,
+                &p,
+                &format!(
+                    "INSERT INTO t_penjualan_olahan_po (penjualan_id, item_id, industri_nama, no_po_ko, kelompok_jenis, volume_m3)
+                     VALUES ({}::int, {}::int, {}, {}, {}, {}::numeric)",
+                    a[0], a[1], a[2], a[3], a[4], a[5]
+                ),
+            )
+            .await?;
+        }
     }
+    c.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::CREATED, json!({ "ok": true, "id": id, "nilai": nilai, "volume_m3": vol, "item": items.len() }))
 }
 
 async fn jual_detail(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32>) -> Hasil {
     u.butuh_industri(&s.pool).await?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
     let mut p = Param::default();
     let (id, nama) = (p.ikat_str(&sid.to_string()), p.ikat_str(INDUSTRI_NAMA));
     let Some(mut head) = baris1(
         &s,
         &p,
         &format!(
-            "SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli, no_dokumen, no_dkds,
+            "SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli, no_dokumen, no_dkds, no_dko,
                     volume_m3::float AS volume_m3, berat_ton::float AS berat_ton, harga_satuan::float AS harga_satuan,
                     nilai::float AS nilai, tujuan_bongkar, alamat_bongkar, alat_angkut, jenis_kendaraan, keterangan,
-                    created_by, created_at, kode_tpk
+                    identitas_alat_angkut, nama_driver, created_by, created_at, kode_tpk
              FROM t_penjualan_olahan WHERE id={id}::int AND industri_nama={nama}"
         ),
     )
@@ -897,6 +966,7 @@ pub fn jenis_label(j: &str) -> String {
 
 async fn dkds_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
     let tpk = tpk_arg(&a);
     let mut p = Param::default();
     let mut w = vec![format!("d.industri_nama={}", p.ikat_str(INDUSTRI_NAMA))];
@@ -920,6 +990,7 @@ async fn dkds_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
         &p,
         &format!(
             "SELECT d.id, d.no_dkds, d.tanggal, d.penerima, d.tujuan, d.alat_angkut, d.jenis_kendaraan, d.no_skshhk,
+                    d.jenis_dokumen, d.identitas_alat_angkut, d.nama_driver,
                     d.keterangan, d.kode_tpk, COUNT(i.id)::int AS n_item,
                     COALESCE(STRING_AGG(DISTINCT i.jenis_produksi, ', '), '') AS jenis,
                     ROUND(COALESCE(SUM(i.volume_m3),0)::numeric,4)::float AS volume_m3,
@@ -936,9 +1007,9 @@ async fn dkds_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
 
 /// `stok_olahan(tpk=)`: {jenis: (per_kelompok, total)} siap kirim = produksi − penjualan − DKDS.
 /// Kelompok yang hanya muncul di pengeluaran ikut tampil (negatif) supaya selisihnya terlihat.
-pub async fn stok_olahan(s: &AppState, tpk: Option<&str>) -> Result<StokJenis, ApiError> {
-    let pm = crate::industri::produksi_olahan(s, tpk, None).await?;
-    let (jm, km) = crate::industri::keluar_olahan(s, tpk, None).await?;
+pub async fn stok_olahan(c: &mut PgConnection, tpk: Option<&str>) -> Result<StokJenis, ApiError> {
+    let pm = crate::industri::produksi_olahan(&mut *c, tpk, None).await?;
+    let (jm, km) = crate::industri::keluar_olahan(&mut *c, tpk, None).await?;
     let semua: std::collections::BTreeSet<_> = pm.keys().chain(jm.keys()).chain(km.keys()).cloned().collect();
     let mut out = StokJenis::new();
     for key in semua {
@@ -956,7 +1027,7 @@ pub async fn stok_olahan(s: &AppState, tpk: Option<&str>) -> Result<StokJenis, A
 
 async fn dkds_stok(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
-    let st = stok_olahan(&s, tpk_arg(&a).as_deref()).await?;
+    let st = stok_olahan(&mut *koneksi(&s).await?, tpk_arg(&a).as_deref()).await?;
     jawab(StatusCode::OK, stok_ke_json(&st))
 }
 
@@ -983,6 +1054,7 @@ pub async fn detail_dkds(s: &AppState, id: i32) -> Result<Option<(Baris, Vec<Bar
 
 async fn dkds_detail(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>) -> Hasil {
     u.butuh_industri(&s.pool).await?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
     match detail_dkds(&s, did).await? {
         Some((h, i)) => jawab(StatusCode::OK, json!({ "header": h, "items": i })),
         None => galat(StatusCode::NOT_FOUND, "DKDS tidak ditemukan"),
@@ -1034,7 +1106,7 @@ fn dkds_items(payload: Option<&Value>) -> Result<(Vec<ItemDkds>, f64), ApiError>
 
 /// `_cek_stok_dkds`: pesan galat bila volume melebihi stok di TPK asal.
 async fn cek_stok_dkds(
-    s: &AppState,
+    c: &mut PgConnection,
     items: &[ItemDkds],
     exclude: Option<i32>,
     tpk: Option<&str>,
@@ -1047,12 +1119,12 @@ async fn cek_stok_dkds(
             None => butuh.push((key, bulat(0.0 + it.7, 4))),
         }
     }
-    let mut stok = stok_olahan(s, tpk).await?;
+    let mut stok = stok_olahan(&mut *c, tpk).await?;
     if let Some(did) = exclude {
         let mut p = Param::default();
         let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
-        let rows = baris(
-            s,
+        let rows = baris_di(
+            &mut *c,
             &p,
             &format!(
                 "SELECT jenis_produksi AS jenis, COALESCE(kelompok_jenis,'-') AS kel, COALESCE(SUM(volume_m3),0)::float AS v
@@ -1116,6 +1188,7 @@ async fn sisip_item_dkds(c: &mut PgConnection, did: i64, it: &ItemDkds) -> Resul
 
 async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_industri(&s.pool).await?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
     let no = strip_atau_kosong(d.get("no_dkds"))?;
     let tanggal = strip_atau_kosong(d.get("tanggal"))?;
     if no.is_empty() {
@@ -1134,10 +1207,12 @@ async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         return galat(StatusCode::BAD_REQUEST, "Minimal 1 rincian produk (volume/berat) wajib diisi");
     }
     let tpk = tpk_pilih(d.get("kode_tpk"), Some(&items[0].0)).unwrap_or_default();
-    if let Some(m) = cek_stok_dkds(&s, &items, None, Some(&tpk)).await? {
+    // cek stok di dalam transaksi, di bawah kunci stok bersama (DKDS ganda / serentak dengan penjualan)
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    kunci_stok_olahan(&mut tx).await?;
+    if let Some(m) = cek_stok_dkds(&mut tx, &items, None, Some(&tpk)).await? {
         return galat(StatusCode::BAD_REQUEST, &m);
     }
-    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let v = [
         p.ikat_str(INDUSTRI_NAMA),
@@ -1165,6 +1240,16 @@ async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
     )
     .await?;
     let did = row.get("id").and_then(Value::as_i64).unwrap_or(0);
+    // DKDS atau AFKIR (kayu olahan afkir), identitas alat angkut & pengemudi (migrasi 0064)
+    sqlx::query("UPDATE t_dkds SET jenis_dokumen=$2, identitas_alat_angkut=$3, nama_driver=$4 WHERE id=$1")
+        .bind(did as i32)
+        .bind(jenis_dokumen_dkds(&d))
+        .bind(opsi(&d, "identitas_alat_angkut")?)
+        .bind(opsi(&d, "nama_driver")?)
+        .persistent(false)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
     for it in &items {
         sisip_item_dkds(&mut tx, did, it).await?;
     }
@@ -1174,6 +1259,7 @@ async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
 
 async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>, Badan(d): Badan) -> Hasil {
     u.butuh_industri(&s.pool).await?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
     let mut p = Param::default();
     let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
     let Some(head) =
@@ -1184,14 +1270,20 @@ async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>,
     let dipilih = tpk_pilih(d.get("kode_tpk"), None);
     let tpk = dipilih.clone().or_else(|| t(&head, "kode_tpk").map(String::from));
     let (items, total) = dkds_items(d.get("items"))?;
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    kunci_stok_olahan(&mut tx).await?;
     if !items.is_empty() {
-        if let Some(m) = cek_stok_dkds(&s, &items, Some(did), tpk.as_deref()).await? {
+        if let Some(m) = cek_stok_dkds(&mut tx, &items, Some(did), tpk.as_deref()).await? {
             return galat(StatusCode::BAD_REQUEST, &m);
         }
     }
     let mut p = Param::default();
     let mut sets: Vec<String> = Vec::new();
-    for fld in ["no_dkds", "tanggal", "penerima", "tujuan", "alamat_tujuan", "alat_angkut", "jenis_kendaraan", "no_skshhk", "keterangan"] {
+    if d.contains_key("jenis_dokumen") {
+        sets.push(format!("jenis_dokumen={}", p.ikat_str(&jenis_dokumen_dkds(&d))));
+    }
+    for fld in ["no_dkds", "tanggal", "penerima", "tujuan", "alamat_tujuan", "alat_angkut", "jenis_kendaraan", "no_skshhk", "keterangan",
+                "identitas_alat_angkut", "nama_driver"] {
         if d.contains_key(fld) {
             let v = opsi(&d, fld)?;
             if fld == "tanggal" && v.is_none() {
@@ -1204,7 +1296,6 @@ async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>,
     if let Some(x) = &dipilih {
         sets.push(format!("kode_tpk={}", p.ikat_str(x)));
     }
-    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     if !sets.is_empty() {
         let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
         sql_jalan(&mut tx, &p, &format!("UPDATE t_dkds SET {} WHERE id={i}::int AND industri_nama={nama}", sets.join(", "))).await?;
@@ -1219,6 +1310,14 @@ async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>,
     }
     tx.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::OK, json!({ "ok": true, "id": did, "volume_m3": total }))
+}
+
+/// `jenis_dokumen` DKDS (bawaan) atau AFKIR.
+fn jenis_dokumen_dkds(d: &Map<String, Value>) -> String {
+    match d.get("jenis_dokumen").and_then(Value::as_str).map(|x| x.trim().to_uppercase()) {
+        Some(x) if x == "AFKIR" => "AFKIR".into(),
+        _ => "DKDS".into(),
+    }
 }
 
 async fn dkds_hapus(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>) -> Hasil {

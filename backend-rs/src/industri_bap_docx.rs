@@ -5,7 +5,6 @@
 //! footer, ukuran kertas & margin tetap; seluruh badan dibuang lalu ditulis ulang dengan XML yang
 //! sama dengan keluaran python-docx (lebar kolom bawaan = lebar blok / jumlah kolom, `tcW` per sel,
 //! run kosong tanpa `w:t`, `w:tblBorders` ditempel di akhir `w:tblPr`).
-//! Pratinjau (`/preview`) tetap di Flask (render HTML `cetak_html_service`).
 
 use crate::auth::AppState;
 use crate::db::Param;

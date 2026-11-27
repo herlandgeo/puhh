@@ -263,6 +263,37 @@ pub fn gabung(ws: &mut Worksheet, r1: u32, c1: u16, r2: u32, c2: u16, v: V, g: &
     tulis(ws, r1, c1, v, g)
 }
 
+/// `gabung` yang juga menerima rentang satu sel (merge_range satu sel = galat).
+pub fn gabung_aman(ws: &mut Worksheet, r1: u32, c1: u16, r2: u32, c2: u16, v: V, g: &F) -> Result<(), XlsxError> {
+    if r1 == r2 && c1 == c2 {
+        tulis(ws, r1, c1, v, g)
+    } else {
+        gabung(ws, r1, c1, r2, c2, v, g)
+    }
+}
+
+/// Baris kop berisi judul di TENGAH halaman + No. Register Dokumen ISO di kolom `reg_awal..=akhir`.
+/// Rentang judul simetris terhadap lebar kolom (`dokumen_iso::rentang_tengah`); sel kosong di kiri dan
+/// di antara judul–register diberi gaya `kosong` (mis. latar navy pada DKB).
+#[allow(clippy::too_many_arguments)]
+pub fn kop_judul_register(
+    ws: &mut Worksheet, r: u32, lebar: &[f64], reg_awal: u16, akhir: u16,
+    judul: &str, g_judul: &F, no_reg: &str, g_reg: &F, kosong: Option<&F>,
+) -> Result<(), XlsxError> {
+    let (s, e) = crate::dokumen_iso::rentang_tengah(&lebar[..=akhir as usize], reg_awal as usize, 34.0);
+    let (s, e) = (s as u16, e as u16);
+    if let Some(k) = kosong {
+        if s > 0 {
+            gabung_aman(ws, r, 0, r, s - 1, V::K, k)?;
+        }
+        if e + 1 < reg_awal {
+            gabung_aman(ws, r, e + 1, r, reg_awal - 1, V::K, k)?;
+        }
+    }
+    gabung_aman(ws, r, s, r, e, V::T(judul), g_judul)?;
+    gabung_aman(ws, r, reg_awal, r, akhir, V::T(no_reg), g_reg)
+}
+
 pub fn simpan(mut wb: Workbook) -> Result<Vec<u8>, XlsxError> {
     wb.save_to_buffer()
 }
@@ -477,20 +508,24 @@ pub fn dkds_xlsx(head: &Baris, items: &[Baris]) -> Result<Vec<u8>, XlsxError> {
     ws.set_screen_gridlines(false);
     const NC: u16 = 10;
     let font = "DIN Light";
-    gabung(ws, 0, 0, 0, NC - 1, V::T("DAFTAR KAYU DALAM SKSHHK (DKDS) - KAYU OLAHAN"), &F::new(font, 12.0).tebal().rata(FormatAlign::Center).warna(NAVY))?;
+    // jenis_dokumen AFKIR (migrasi 0064): kayu olahan afkir dicatat lewat dokumen yang sama
+    let afkir = t(head, "jenis_dokumen") == Some("AFKIR");
+    let judul = if afkir { "DAFTAR KAYU OLAHAN AFKIR" } else { "DAFTAR KAYU DALAM SKSHHK (DKDS) - KAYU OLAHAN" };
+    gabung(ws, 0, 0, 0, NC - 1, V::T(judul), &F::new(font, 12.0).tebal().rata(FormatAlign::Center).warna(NAVY))?;
     gabung(ws, 1, 0, 1, NC - 1, V::T(crate::industri::INDUSTRI_NAMA), &F::new(font, 10.0).rata(FormatAlign::Center))?;
 
     let ambil = |k: &str| t(head, k).filter(|x| !x.is_empty()).map(String::from);
-    let angkut: Vec<String> = ["jenis_kendaraan", "alat_angkut"].iter().filter_map(|k| ambil(k)).collect();
+    let angkut: Vec<String> = ["alat_angkut", "jenis_kendaraan", "identitas_alat_angkut"].iter().filter_map(|k| ambil(k)).collect();
     let angkut = angkut.join(" / ");
     let tgl = head.get("tanggal").map(tgl_atau_iso).filter(|x| !x.is_empty()).unwrap_or_else(|| "-".into());
     let info: Vec<(&str, String)> = vec![
-        ("No. DKDS", ambil("no_dkds").unwrap_or_else(|| "-".into())),
+        (if afkir { "No. Dokumen" } else { "No. DKDS" }, ambil("no_dkds").unwrap_or_else(|| "-".into())),
         ("Tanggal", tgl),
         ("No. SKSHHK", ambil("no_skshhk").unwrap_or_else(|| "-".into())),
         ("Penerima", ambil("penerima").unwrap_or_else(|| "-".into())),
         ("Tujuan", ambil("tujuan").unwrap_or_else(|| "-".into())),
         ("Alat Angkut", if angkut.is_empty() { "-".into() } else { angkut }),
+        ("Pengemudi", ambil("nama_driver").unwrap_or_else(|| "-".into())),
     ];
     let mut r: u32 = 3;
     for (k, v) in &info {
@@ -679,7 +714,13 @@ const P_BARIS_DATA: usize = 38;
 const P_PER_HALAMAN: usize = P_BARIS_DATA * 2;
 
 /// `buat_penggunaan_kb_xlsx`: ITCI.FRM.IND.01.09.00.
-pub fn penggunaan_kb_xlsx(tanggal: &str, rows: &[BarisKb], ganis: Option<&Baris>, judul_tambahan: &str) -> Result<Vec<u8>, XlsxError> {
+pub fn penggunaan_kb_xlsx(
+    tanggal: &str,
+    rows: &[BarisKb],
+    ganis: Option<&Baris>,
+    judul_tambahan: &str,
+    iso: &crate::dokumen_iso::Dok,
+) -> Result<Vec<u8>, XlsxError> {
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name("Penggunaan BB")?;
@@ -705,7 +746,9 @@ pub fn penggunaan_kb_xlsx(tanggal: &str, rows: &[BarisKb], ganis: Option<&Baris>
     let mut breaks: Vec<u32> = Vec::new();
     for h in 0..hal {
         let o = h as u32 * blok;
-        tulis(ws, o, if dua_kolom { 10 } else { 4 }, V::T("ITCI.FRM.IND.01.09.00"), &dl.clone().rata(FormatAlign::Right))?;
+        if !iso.no_register.is_empty() {
+            tulis(ws, o, if dua_kolom { 10 } else { 4 }, V::T(&iso.no_register), &dl.clone().rata(FormatAlign::Right))?;
+        }
         pasang_logo(ws, o, 1, 196, 76, 0, 4)?;
 
         let tabel_awal = o + 8; // baris 0-based dari Excel o+9
@@ -800,6 +843,7 @@ pub fn kayu_diterima_xlsx(
     staff_nama: Option<&str>,
     staff_jabatan: Option<&str>,
     staff_reg: Option<&str>,
+    iso: &crate::dokumen_iso::Dok,
 ) -> Result<Vec<u8>, XlsxError> {
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
@@ -841,11 +885,19 @@ pub fn kayu_diterima_xlsx(
         };
         gabung(ws, o + 4, 6, o + 4, 9, V::T(&format!("Nomor : {nomor}          Tanggal : {tgl_ba}")), &dl.clone().rata(FormatAlign::Center).garis())?;
 
+        // kop ISO dari Master → Dokumen ISO (revisi angka tetap ditulis sebagai angka)
+        let terbit = iso.tgl_terbit.map(crate::dokumen_iso::tgl_panjang).unwrap_or_default();
+        let tgl_revisi = iso.tgl_revisi.map(crate::dokumen_iso::tgl_panjang).unwrap_or_default();
+        let revisi = match iso.revisi.as_deref() {
+            Some(r) if r.parse::<f64>().is_ok() && !r.starts_with('0') || r == "0" => V::N(r.parse::<f64>().unwrap_or(0.0)),
+            Some(r) => V::T(r),
+            None => V::T(""),
+        };
         let kop_kanan: [(&str, V); 4] = [
-            ("Nomor", V::T("ITCI.FRM.IND.01.07.00")),
-            ("Tanggal Terbit", V::T("02 Januari 2025")),
-            ("Revisi", V::N(0.0)),
-            ("Tanggal Revisi", V::T("02 Januari 2025")),
+            ("Nomor", V::T(&iso.no_register)),
+            ("Tanggal Terbit", V::T(&terbit)),
+            ("Revisi", revisi),
+            ("Tanggal Revisi", V::T(&tgl_revisi)),
         ];
         for (i, (label, nilai)) in kop_kanan.into_iter().enumerate() {
             let r = o + 1 + i as u32;

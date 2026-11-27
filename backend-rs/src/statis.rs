@@ -7,7 +7,7 @@
 use axum::{
     body::Body,
     extract::Request,
-    http::{header, Method, StatusCode},
+    http::{header, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -71,7 +71,12 @@ pub async fn layani(req: Request) -> Response {
         }
     }
     match kirim(&dist.join("index.html"), kepala) {
-        Some(r) => r,
+        Some(mut r) => {
+            if noindex_untuk(&jalur) {
+                r.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
+            }
+            r
+        }
         None => Json(json!({ "status": "SIPUHH v2 Backend", "frontend": "belum di-build" })).into_response(),
     }
 }
@@ -92,4 +97,23 @@ fn percent_decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Halaman login tidak masuk indeks mesin pencari. `robots.txt` mengizinkan crawl ke `/login`
+/// supaya header ini terbaca (crawl yang diblokir tidak pernah melihat `noindex`).
+pub fn noindex_untuk(jalur: &str) -> bool {
+    jalur.trim_end_matches('/') == "/login"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::noindex_untuk;
+
+    #[test]
+    fn hanya_login_yang_noindex() {
+        assert!(noindex_untuk("/login"));
+        assert!(noindex_untuk("/login/"));
+        assert!(!noindex_untuk("/"));
+        assert!(!noindex_untuk("/dashboard"));
+    }
 }

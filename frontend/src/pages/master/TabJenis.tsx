@@ -130,7 +130,7 @@ export function TabJenis() {
               kolom={[
     { kunci: 'kode_jenis', label: 'Kode', lebar: 90 },
     { kunci: 'nama_jenis', label: 'Nama Jenis', lebar: 220 },
-    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'var(--t-abu-bg)',color:'var(--t-abu-tx2)'}}>Nonaktif</span> },
     isSuper && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true,_origKode:r.kode_jenis})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
   ]}

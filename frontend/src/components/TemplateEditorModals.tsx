@@ -890,18 +890,18 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
             {/* Row/col ops */}
             <button onClick={addRow} title="Tambah baris"
               className="flex items-center gap-1 px-2 py-1 rounded text-xs"
-              style={{ background:'#dbeafe', color:'#1d4ed8' }}>
+              style={{ background:'var(--t-biru-bg2)', color:'var(--t-biru-tx2)' }}>
               <Plus size={11}/> Baris
             </button>
             <button onClick={addCol} title="Tambah kolom"
               className="flex items-center gap-1 px-2 py-1 rounded text-xs"
-              style={{ background:'#dcfce7', color:'#15803d' }}>
+              style={{ background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' }}>
               <Plus size={11}/> Kolom
             </button>
             {selCell && (
               <button onClick={() => deleteRow(selCell.r)}
                 className="flex items-center gap-1 px-2 py-1 rounded text-xs"
-                style={{ background:'#fee2e2', color:'#b91c1c' }}>
+                style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)' }}>
                 <Trash2 size={11}/> Hapus Baris {(selCell.r ?? 0) + 1}
               </button>
             )}
@@ -999,7 +999,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                         onClick={() => setBorderStyle(bs.v)}
                         title={bs.label}
                         style={{ border: borderStyle===bs.v ? '2px solid #3b82f6' : '1px solid var(--c-border)',
-                          borderRadius:4, padding:'4px 8px', background: borderStyle===bs.v ? '#dbeafe' : 'var(--c-surface)',
+                          borderRadius:4, padding:'4px 8px', background: borderStyle===bs.v ? 'var(--t-biru-bg2)' : 'var(--c-surface)',
                           cursor:'pointer', display:'flex', flexDirection:'column', alignItems:'center', gap:2, minWidth:40 }}>
                         <div style={{ width:32, height:0, borderTop: bs.css }}/>
                         <span style={{ fontSize:9, color:'var(--c-text2)' }}>{bs.label}</span>
@@ -1024,7 +1024,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
 
                   {/* Preset garis */}
                   <div className="text-xs font-semibold mb-1" style={{color:'var(--c-text2)'}}>
-                    Terapkan ke {selEnd ? 'Range' : 'Sel'} {!selCell && <span style={{color:'#b91c1c'}}>(pilih sel dulu)</span>}:
+                    Terapkan ke {selEnd ? 'Range' : 'Sel'} {!selCell && <span style={{color:'var(--t-merah-tx)'}}>(pilih sel dulu)</span>}:
                   </div>
                   <div className="grid gap-1 mb-2" style={{gridTemplateColumns:'repeat(3,1fr)'}}>
                     {[
@@ -1043,8 +1043,8 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                         disabled={!selCell}
                         style={{ fontSize:10, padding:'3px 4px', borderRadius:4, cursor: selCell ? 'pointer' : 'default',
                           border:'1px solid var(--c-border)', textAlign:'center',
-                          background: mode==='clear' ? (selCell ? '#fef2f2' : 'var(--c-surface)') : 'var(--c-surface)',
-                          color: mode==='clear' ? '#b91c1c' : (selCell ? 'var(--c-text)' : 'var(--c-text2)'),
+                          background: mode==='clear' ? (selCell ? 'var(--t-merah-bg)' : 'var(--c-surface)') : 'var(--c-surface)',
+                          color: mode==='clear' ? 'var(--t-merah-tx)' : (selCell ? 'var(--c-text)' : 'var(--c-text2)'),
                           opacity: selCell ? 1 : 0.4 }}
                         onMouseEnter={e => { if(selCell) e.currentTarget.style.background = mode==='clear' ? '#fce7e7' : 'var(--c-surface2)' }}
                         onMouseLeave={e => { e.currentTarget.style.background = mode==='clear' ? (selCell ? '#fef2f2' : 'var(--c-surface)') : 'var(--c-surface)' }}>
@@ -1056,14 +1056,14 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                   <div style={{borderTop:'1px solid var(--c-border)', paddingTop:6, display:'flex', gap:4}}>
                     <button onClick={applyAutoBorders}
                       style={{ flex:1, fontSize:10, padding:'3px 6px', borderRadius:4, cursor:'pointer',
-                        border:'1px solid var(--c-border)', background:'#f0fdf4', color:'#065f46' }}
+                        border:'1px solid var(--c-border)', background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx4)' }}
                       onMouseEnter={e => e.currentTarget.style.background='#dcfce7'}
                       onMouseLeave={e => e.currentTarget.style.background='#f0fdf4'}>
                       Otomatis (sel berisi data)
                     </button>
                     <button onClick={() => { clearAllBorders(); setShowBorderMenu(false) }}
                       style={{ flex:1, fontSize:10, padding:'3px 6px', borderRadius:4, cursor:'pointer',
-                        border:'1px solid #fca5a5', background:'#fef2f2', color:'#b91c1c' }}
+                        border:'1px solid var(--t-merah-garis)', background:'var(--t-merah-bg)', color:'var(--t-merah-tx)' }}
                       onMouseEnter={e => e.currentTarget.style.background='#fee2e2'}
                       onMouseLeave={e => e.currentTarget.style.background='#fef2f2'}>
                       Hapus Semua (sheet)
@@ -1078,8 +1078,8 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
               onClick={mergeCells}
               disabled={!selEnd}
               title="Gabungkan sel yang dipilih - pilih range dengan Shift+Klik dulu"
-              style={{ ...tbBtn(false, !selEnd), background: selEnd ? '#dbeafe' : undefined,
-                color: selEnd ? '#1d4ed8' : undefined }}>
+              style={{ ...tbBtn(false, !selEnd), background: selEnd ? 'var(--t-biru-bg2)' : undefined,
+                color: selEnd ? 'var(--t-biru-tx2)' : undefined }}>
               ⊞ Gabung
             </button>
             <button
@@ -1153,7 +1153,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                   ].map(([fmt, lbl]) => (
                     <button key={fmt} onClick={() => applyFmt({ numfmt: fmt })} disabled={!selCell}
                       className="w-full text-left px-2 py-0.5 text-xs rounded"
-                      style={{ background: selMeta.numfmt===fmt ? '#dbeafe' : 'transparent',
+                      style={{ background: selMeta.numfmt===fmt ? 'var(--t-biru-bg2)' : 'transparent',
                         border:'none', cursor: selCell ? 'pointer' : 'default',
                         color: selCell ? 'var(--c-text)' : 'var(--c-text2)' }}
                       onMouseEnter={e => { if(selCell) e.currentTarget.style.background='var(--c-surface2)' }}
@@ -1206,7 +1206,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                 onClick={() => { setShowTemplateMenu(v => !v); setShowBorderMenu(false) }}
                 title="Isi dari template preset"
                 style={{ ...tbBtn(false, false), display:'flex', alignItems:'center', gap:4,
-                  background:'#fef3c7', color:'#92400e', borderColor:'#fde68a' }}>
+                  background:'var(--t-kuning-bg3)', color:'var(--t-oranye-tx)', borderColor:'var(--t-kuning-garis2)' }}>
                 Buat Template ▾
               </button>
               {showTemplateMenu && (
@@ -1252,7 +1252,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
             onClick={() => { setShowBorderMenu(false); setShowTemplateMenu(false) }}>
             <span className="text-xs font-mono flex-shrink-0 px-2 py-0.5 rounded"
               style={{ background:'var(--c-surface)', border:'1px solid var(--c-border)',
-                color: selEnd ? '#1d4ed8' : 'var(--c-text2)', minWidth:60, textAlign:'center' }}>
+                color: selEnd ? 'var(--t-biru-tx2)' : 'var(--c-text2)', minWidth:60, textAlign:'center' }}>
               {selRangeLabel()}
             </span>
             <span className="text-xs flex-shrink-0 italic" style={{ color:'var(--c-text2)' }}>fx</span>
@@ -1294,7 +1294,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                 <thead>
                   <tr>
                     <th style={{ width:36, minWidth:36, position:'sticky', top:0, left:0, zIndex:3,
-                      background:'#f1f5f9', border:'1px solid #e2e8f0', fontSize:10, color:'#94a3b8' }}/>
+                      background:'var(--t-abu-bg)', border:'1px solid var(--t-abu-garis2)', fontSize:10, color:'var(--t-abu-tx3)' }}/>
                     {Array.from({ length:numCols }, (_, ci) => (
                       <th key={ci}
                         onClick={e => {
@@ -1310,9 +1310,9 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                         }}
                         style={{ position:'sticky', top:0, zIndex:2,
                           width: colWidths[ci] || 100,
-                          background: isInSelRange(0, ci) ? '#dbeafe' : '#f1f5f9',
+                          background: isInSelRange(0, ci) ? 'var(--t-biru-bg2)' : 'var(--t-abu-bg)',
                           border:'1px solid #e2e8f0',
-                          fontSize:10, color:'#475569', fontWeight:600,
+                          fontSize:10, color:'var(--t-abu-tx)', fontWeight:600,
                           padding:'2px 0', textAlign:'center', userSelect:'none', cursor:'pointer' }}>
                         <div style={{ position:'relative', display:'flex', alignItems:'center', justifyContent:'center' }}>
                           {_colLetter(ci)}
@@ -1337,7 +1337,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                         style={{ width:36, minWidth:36, textAlign:'center', fontSize:10,
                           color:'#94a3b8', border:'1px solid #e2e8f0', userSelect:'none',
                           cursor:'pointer', padding:'1px',
-                          background: isInSelRange(ri, 0) ? '#dbeafe' : (selCell?.r === ri ? '#dcfce7' : '#f8fafc'),
+                          background: isInSelRange(ri, 0) ? 'var(--t-biru-bg2)' : (selCell?.r === ri ? 'var(--t-hijau-bg2)' : '#f8fafc'),
                           position:'sticky', left:0, zIndex:1 }}>
                         {ri + 1}
                       </td>
@@ -1427,7 +1427,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                   Variabel Template
                 </div>
                 <div className="px-3 py-1.5 text-xs flex-shrink-0"
-                  style={{ background:'#f0fdf4', color:'#166534', borderBottom:'1px solid #bbf7d0' }}>
+                  style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', borderBottom:'1px solid #bbf7d0' }}>
                   Klik variabel → sisipkan ke sel aktif
                 </div>
                 <div style={{ flex:1, overflowY:'auto' }}>
@@ -1446,7 +1446,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                           onMouseEnter={e => e.currentTarget.style.background='#f0fdf4'}
                           onMouseLeave={e => e.currentTarget.style.background='transparent'}>
                           <div style={{ fontFamily:'monospace', fontSize:11, color:'#065f46',
-                            background:'#dcfce7', display:'inline-block',
+                            background:'var(--t-hijau-bg2)', display:'inline-block',
                             padding:'1px 6px', borderRadius:3, marginBottom:2 }}>
                             {`{{ ${item.name} }}`}
                           </div>
@@ -1583,26 +1583,26 @@ function TipTapToolbar({ editor }: { editor: any }) {
         title="Sisipkan tabel"
         onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
         className="flex items-center gap-1 px-2 py-1 rounded text-xs"
-        style={{ background: '#dbeafe', color: '#1d4ed8' }}>
+        style={{ background: 'var(--t-biru-bg2)', color: 'var(--t-biru-tx2)' }}>
         <Table size={12} /> Tabel
       </button>
       {editor.isActive('table') && (
         <>
           <button onClick={() => editor.chain().focus().addRowAfter().run()}
             className="px-1.5 py-1 rounded text-xs"
-            style={{ background: '#dcfce7', color: '#15803d' }} title="Tambah baris">+ Baris</button>
+            style={{ background: 'var(--t-hijau-bg2)', color: 'var(--t-hijau-tx2)' }} title="Tambah baris">+ Baris</button>
           <button onClick={() => editor.chain().focus().addColumnAfter().run()}
             className="px-1.5 py-1 rounded text-xs"
-            style={{ background: '#dcfce7', color: '#15803d' }} title="Tambah kolom">+ Kolom</button>
+            style={{ background: 'var(--t-hijau-bg2)', color: 'var(--t-hijau-tx2)' }} title="Tambah kolom">+ Kolom</button>
           <button onClick={() => editor.chain().focus().deleteRow().run()}
             className="px-1.5 py-1 rounded text-xs"
-            style={{ background: '#fee2e2', color: '#b91c1c' }} title="Hapus baris">- Baris</button>
+            style={{ background: 'var(--t-merah-bg2)', color: 'var(--t-merah-tx)' }} title="Hapus baris">- Baris</button>
           <button onClick={() => editor.chain().focus().deleteColumn().run()}
             className="px-1.5 py-1 rounded text-xs"
-            style={{ background: '#fee2e2', color: '#b91c1c' }} title="Hapus kolom">- Kolom</button>
+            style={{ background: 'var(--t-merah-bg2)', color: 'var(--t-merah-tx)' }} title="Hapus kolom">- Kolom</button>
           <button onClick={() => editor.chain().focus().deleteTable().run()}
             className="px-1.5 py-1 rounded text-xs"
-            style={{ background: '#fee2e2', color: '#b91c1c' }} title="Hapus tabel"><Trash2 size={11}/></button>
+            style={{ background: 'var(--t-merah-bg2)', color: 'var(--t-merah-tx)' }} title="Hapus tabel"><Trash2 size={11}/></button>
         </>
       )}
 
@@ -1730,7 +1730,7 @@ export function WordEditorModal({ file, onClose, onSaved }: { file: any; onClose
 
       {/* Variables reference banner */}
       <div className="flex items-start gap-2 mx-4 mt-3 mb-1 flex-shrink-0 p-3 rounded-lg text-xs"
-        style={{ background: '#fef9c3', color: '#92400e', border: '1px solid #fde68a' }}>
+        style={{ background: 'var(--t-kuning-bg)', color: 'var(--t-oranye-tx)', border: '1px solid var(--t-kuning-garis2)' }}>
         <Info size={13} className="flex-shrink-0 mt-0.5" />
         <div>
           <strong>Placeholder variabel:</strong> teks dalam <code>{'{{ kurung ganda }}'}</code> akan diisi otomatis saat mencetak.

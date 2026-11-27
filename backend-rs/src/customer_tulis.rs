@@ -177,6 +177,7 @@ fn galat_validasi(e: String) -> ApiError {
 // ── PO ─────────────────────────────────────────────────────
 
 async fn simpan_po_blok(u: AuthUser, State(s): State<AppState>, Path((id, po)): Path<(i32, i32)>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
     if !po_milik(&mut c, id, po).await? {
@@ -224,6 +225,7 @@ async fn simpan_po_blok(u: AuthUser, State(s): State<AppState>, Path((id, po)): 
 }
 
 async fn tambah_po(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_customer WHERE id=$1").bind(id)).await?.is_none() {
@@ -333,6 +335,7 @@ async fn validasi_blok_pp(c: &mut sqlx::PgConnection, blok: &Value, vm: Option<&
 }
 
 async fn tambah_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, po)): Path<(i32, i32)>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if !po_milik(&mut c, id, po).await? {
@@ -388,6 +391,7 @@ const KOLOM_PP: [(&str, &str); 6] = [
 ];
 
 async fn edit_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, pp)): Path<(i32, i32)>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let Some(saat_ini) = db::satu(
@@ -433,6 +437,7 @@ async fn edit_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, pp)
 }
 
 async fn delete_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, pp)): Path<(i32, i32)>) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_customer_perpanjangan WHERE id=$1 AND id_customer=$2").bind(pp).bind(id))
@@ -456,6 +461,7 @@ const KOLOM_CUSTOMER: [(&str, &str); 21] = [
 ];
 
 async fn tambah_customer(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     for (f, l) in [("kode_customer", "Kode Customer"), ("nama_customer", "Nama Customer")] {
         if !benar(d.get(f)) {
@@ -533,6 +539,7 @@ async fn delete_customer(u: AuthUser, State(s): State<AppState>, Path(id): Path<
 // ── LOKASI ─────────────────────────────────────────────────
 
 async fn tambah_lokasi(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_customer WHERE id=$1").bind(id)).await?.is_none() {

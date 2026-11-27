@@ -1,6 +1,5 @@
 //! `/api/lhc/*` JSON — padanan `routes/lhc.py`: daftar berhalaman, rekap, daftar blok, hapus.
 //!
-//! Tetap di Flask: `/template` (unduh xlsx) dan `/upload` (impor CSV/Excel).
 //! Kelas diameter & sortimen dihitung dari `diameter_cm` (`diameter.rs`), bukan kolom tersimpan.
 
 use crate::aktivitas::ip_klien;
@@ -48,6 +47,10 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     if !arg(&a, "kelompok").is_empty() {
         w.push(format!("kelompok_jenis={}", p.ikat_str(arg(&a, "kelompok"))));
     }
+    // tahun = tahun tanggal LHC (bukan tahun RKT)
+    if !arg(&a, "tahun").is_empty() {
+        w.push(format!("EXTRACT(YEAR FROM tanggal_lhc)::text={}", p.ikat_str(arg(&a, "tahun"))));
+    }
     // filter memakai kelas/sortimen hasil hitung, jadi penulisan lama yang berbeda tetap tersaring
     if !arg(&a, "kel_diam").is_empty() {
         w.push(format!("({kelas})={}", p.ikat_str(arg(&a, "kel_diam"))));
@@ -91,10 +94,35 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 
 // ── rekap: kelompok jenis × kelas diameter × sortimen ──────
 
+/// Penyaring rekap: blok, kelompok, kelas diameter, sortimen (sama dengan daftar `/lhc`).
+/// `dengan_blok = false` dipakai ringkasan per blok, yang selalu menampilkan semua blok.
+fn where_rekap(p: &mut Param, a: &HashMap<String, String>, dengan_blok: bool) -> String {
+    let kelas = sql_kelas_expr("diameter_cm");
+    let sortimen = sql_sortimen_expr("diameter_cm");
+    let mut w = Vec::new();
+    if dengan_blok && !arg(a, "blok").is_empty() {
+        w.push(format!("kode_blok={}", p.ikat_str(arg(a, "blok"))));
+    }
+    if !arg(a, "kelompok").is_empty() {
+        w.push(format!("kelompok_jenis={}", p.ikat_str(arg(a, "kelompok"))));
+    }
+    if !arg(a, "tahun").is_empty() {
+        w.push(format!("EXTRACT(YEAR FROM tanggal_lhc)::text={}", p.ikat_str(arg(a, "tahun"))));
+    }
+    if !arg(a, "kel_diam").is_empty() {
+        w.push(format!("({kelas})={}", p.ikat_str(arg(a, "kel_diam"))));
+    }
+    if !arg(a, "sortimen").is_empty() {
+        w.push(format!("({sortimen})={}", p.ikat_str(arg(a, "sortimen"))));
+    }
+    if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) }
+}
+
 async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let blok = arg(&a, "blok");
     let mut p = Param::default();
-    let w = if blok.is_empty() { String::new() } else { format!("WHERE kode_blok={}", p.ikat_str(blok)) };
+    let w = where_rekap(&mut p, &a, true);
+    let mut pb = Param::default();
+    let wb = where_rekap(&mut pb, &a, false);
     let kelas = sql_kelas_expr("diameter_cm");
     let sortimen = sql_sortimen_expr("diameter_cm");
 
@@ -149,7 +177,7 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          GROUP BY jenis, kelompok_jenis, ({sortimen})
          ORDER BY pohon DESC LIMIT 20"
     );
-    // ringkasan per blok selalu tanpa filter blok
+    // ringkasan per blok selalu semua blok (filter blok tidak berlaku), filter lain tetap
     let sql_blok_sum = format!(
         "SELECT kode_blok, COUNT(*) AS pohon, COALESCE(SUM(volume_m3),0) AS volume,
                 COUNT(DISTINCT id_petak) AS jumlah_petak, COUNT(DISTINCT jenis) AS jumlah_jenis,
@@ -160,22 +188,21 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
                 COUNT(*) FILTER(WHERE ({sortimen}) = 'KBK') AS kbk,
                 COUNT(*) FILTER(WHERE ({sortimen}) = 'KBS') AS kbs,
                 COUNT(*) FILTER(WHERE ({sortimen}) = 'KB')  AS kb
-         FROM t_lhc
+         FROM t_lhc {wb}
          GROUP BY kode_blok ORDER BY {}",
         sql_urut_blok("kode_blok", None)
     );
 
     // 7 kueri serentak: basis data jauh, jumlah perjalanan yang menentukan waktu tunggu.
-    let tanpa = Param::default();
-    let (summary, per_kelompok, per_kel_diam, per_sortimen, per_blok, per_jenis, per_blok_summary) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_summary)),
-        db::daftar(&s.pool, p.kueri(&sql_kel)),
-        db::daftar(&s.pool, p.kueri(&sql_diam)),
-        db::daftar(&s.pool, p.kueri(&sql_sort)),
-        db::daftar(&s.pool, p.kueri(&sql_blok)),
-        db::daftar(&s.pool, p.kueri(&sql_jenis)),
-        db::daftar(&s.pool, tanpa.kueri(&sql_blok_sum)),
-    )?;
+    // satu perjalanan, satu koneksi (dulu try_join paralel menyita seluruh pool)
+    let mut h = db::banyak(&s.pool, &[(&sql_summary, &p), (&sql_kel, &p), (&sql_diam, &p), (&sql_sort, &p), (&sql_blok, &p), (&sql_jenis, &p), (&sql_blok_sum, &pb)]).await?.into_iter();
+    let summary = h.next().unwrap_or_default();
+    let per_kelompok = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_kel_diam = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_sortimen = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_blok = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_jenis = db::jadi_daftar(h.next().unwrap_or_default());
+    let per_blok_summary = db::jadi_daftar(h.next().unwrap_or_default());
     Ok(Json(json!({
         "summary": summary.into_iter().next().map(Value::Object).unwrap_or(Value::Null),
         "per_kelompok": per_kelompok,

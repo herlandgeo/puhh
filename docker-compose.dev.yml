@@ -20,18 +20,17 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── Flask Backend ───────────────────────────────────────
+  # ── Backend Rust (satu-satunya backend) ───────────────
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: ./backend-rs
     container_name: sipuhh_backend
     restart: unless-stopped
     environment:
       DATABASE_URL:    postgresql://sipuhh_user:${DB_PASSWORD:?DB_PASSWORD wajib di-set di .env}@db:5432/sipuhh
       SECRET_KEY:      ${SECRET_KEY:?SECRET_KEY wajib di-set di .env}
       JWT_SECRET_KEY:  ${JWT_SECRET_KEY:?JWT_SECRET_KEY wajib di-set di .env}
-      FLASK_ENV:       ${FLASK_ENV:-production}
+      RS_PORT:         "5000"
       FONNTE_TOKEN:    ${FONNTE_TOKEN:-}
       CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost,http://localhost:3000}
     volumes:
@@ -42,7 +41,6 @@ services:
         condition: service_healthy
     expose:
       - "5000"
-    command: flask run --host=0.0.0.0 --port=5000 --debug
 
   # ── Nginx reverse proxy ─────────────────────────────────
   nginx:

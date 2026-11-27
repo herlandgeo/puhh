@@ -4,7 +4,7 @@
  */
 import React, { useState, useEffect, type ReactNode } from 'react'
 import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
 import Spinner, { EmptyState } from '../../components/Spinner'
@@ -72,9 +72,10 @@ function SipashutTableHead() {
 // ── Baris data per kategori (4 sub-baris: Jumlah + 3 jenis) ────────────────────
 function SipashutKatRows({ kat, isTotal }: { kat: Rec; isTotal?: boolean }) {
   const TIPE_BG: Record<string, string> = {
-    lhp:       '#dbeeff',
-    penjualan: '#fff0f0',
-    bucking:   '#fff8ed',
+    // token tema: di tema gelap jadi rona tipis (dulu sel terang + teks terang tak terbaca)
+    lhp:       'var(--t-biru-bg2)',
+    penjualan: 'var(--t-merah-bg)',
+    bucking:   'var(--t-oranye-bg2)',
   }
   const TIPE_BADGE: Record<string, Rec> = {
     lhp:       { bg:'#1a6bb5', label:'LHP' },
@@ -84,7 +85,7 @@ function SipashutKatRows({ kat, isTotal }: { kat: Rec; isTotal?: boolean }) {
   const bdr = 'border-b border-r border-[var(--c-border)]'
 
   const badge = TIPE_BADGE[kat.tipe] || { bg:'#444', label:kat.tipe }
-  const katBg = isTotal ? '#fef9ec' : (TIPE_BG[kat.tipe] || '#fff')
+  const katBg = isTotal ? 'var(--t-oranye-bg)' : (TIPE_BG[kat.tipe] || 'var(--c-surface)')
 
   return (
     <>
@@ -280,9 +281,9 @@ function RealisasiPerPetak() {
     const grsKiri = { borderLeft: '2px solid var(--c-border)' }
     const thSub   = { fontSize: 9, fontWeight: 700, letterSpacing: '.02em' }
     const RINGKAS = [
-      { key: 'bln_lalu', keyBtg: 'bln_lalu_btg', judul: 'Bln Lalu',    bg: '#fefce8', bgHead: '#fef9c3' },
-      { key: 'bln_ini',  keyBtg: 'bln_ini_btg',  judul: 'Bln Ini',     bg: '#f0fdf4', bgHead: '#dcfce7' },
-      { key: 'sd',       keyBtg: 'sd_btg',       judul: 's.d Bln Ini', bg: '#f0f9ff', bgHead: '#e0f2fe' },
+      { key: 'bln_lalu', keyBtg: 'bln_lalu_btg', judul: 'Bln Lalu',    bg: 'var(--t-kuning-bg2)', bgHead: 'var(--t-kuning-bg)' },
+      { key: 'bln_ini',  keyBtg: 'bln_ini_btg',  judul: 'Bln Ini',     bg: 'var(--t-hijau-bg)', bgHead: 'var(--t-hijau-bg2)' },
+      { key: 'sd',       keyBtg: 'sd_btg',       judul: 's.d Bln Ini', bg: 'var(--t-sky-bg)', bgHead: 'var(--t-sky-bg2)' },
     ]
     const NKOL = 2 + 12 * 2 + RINGKAS.length * 2
 
@@ -359,10 +360,10 @@ function RealisasiPerPetak() {
                 </tr>
               ))}
               {sec.rows.length>0 && (
-                <tr style={{ background:'#e0f2f1', fontWeight:700 }}>
-                  <td style={{ position:'sticky', left:0, zIndex:1, background:'#e0f2f1' }}>TOTAL</td>
+                <tr style={{ background:'var(--t-teal-bg)', fontWeight:700 }}>
+                  <td style={{ position:'sticky', left:0, zIndex:1, background:'var(--t-teal-bg)' }}>TOTAL</td>
                   <td style={{ position:'sticky', left:120, zIndex:1,
-                               background:'#e0f2f1', ...grsKiri }}></td>
+                               background:'var(--t-teal-bg)', ...grsKiri }}></td>
                   {Array.from({length:12},(_,m)=>(
                     <React.Fragment key={m}>
                       {selAngka(sec.total.batang[m+1], sec.total.bulan[m+1], '#e0f2f1', true)}
@@ -453,7 +454,7 @@ function LuasanPerPetak() {
     try {
       await api.post('/laporan/sipashut/luas-petak/realisasi', fRl)
       toast.success('Realisasi ditambahkan'); setFRl({ kode_blok:'', petak:'', tanggal: today, luas_ha:'' }); loadRekap()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
   }
   const tot = rows.reduce((a, r) => ({
     ren: a.ren + (r.luas_rencana||0), lalu: a.lalu + (r.r_lalu||0),
@@ -518,7 +519,7 @@ function LuasanPerPetak() {
                 <tr><td colSpan={8} className="text-center py-8 text-[var(--c-text2)]">Belum ada data luasan.</td></tr>
               ) : <>
                 {rows.map((r, i) => (
-                  <tr key={i} style={r.melebihi ? { background:'#fff5f5' } : undefined}>
+                  <tr key={i} style={r.melebihi ? { background:'var(--t-merah-bg0)' } : undefined}>
                     <td className="text-xs">{r.kode_blok}</td>
                     <td className="text-xs">{r.petak}</td>
                     <td className="num font-mono text-xs">{r.luas_rencana ? fmtVol(r.luas_rencana) : '-'}</td>
@@ -527,9 +528,9 @@ function LuasanPerPetak() {
                     <td className="num font-mono text-xs">{fmtVol(r.r_sd)}</td>
                     <td className="num font-mono text-xs" style={{ color: r.sisa < 0 ? '#dc2626' : 'var(--c-text)' }}>{r.luas_rencana ? fmtVol(r.sisa) : '-'}</td>
                     <td>{r.melebihi
-                      ? <span className="badge" style={{ background:'#fee2e2', color:'#b91c1c' }}>Melebihi Rencana</span>
-                      : (r.luas_rencana ? <span className="badge" style={{ background:'#dcfce7', color:'#15803d' }}>Dalam Rencana</span>
-                          : <span className="badge" style={{ background:'#f1f5f9', color:'#64748b' }}>Rencana belum di-set</span>)}</td>
+                      ? <span className="badge" style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)' }}>Melebihi Rencana</span>
+                      : (r.luas_rencana ? <span className="badge" style={{ background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' }}>Dalam Rencana</span>
+                          : <span className="badge" style={{ background:'var(--t-abu-bg)', color:'var(--t-abu-tx2)' }}>Rencana belum di-set</span>)}</td>
                   </tr>
                 ))}
                 <tr className="font-bold" style={{ background:'var(--c-surface2)' }}>
@@ -599,7 +600,7 @@ function SipashutPelaporan() {
     try {
       const { data } = await api.post('/laporan/sipashut/lapor/resolve', { ids })
       setHasil(data.data || [])
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses') }
+    } catch (e) { tampilGalat(e, 'Gagal memproses') }
     finally { setResolving(false) }
   }
 
@@ -613,7 +614,7 @@ function SipashutPelaporan() {
         { ids: belum.map((r: Rec) => r.id_kayu), tanggal_lapor: tanggal, keterangan: ket })
       toast.success(`${data.tersimpan} batang ditandai sudah dilaporkan`)
       setTeks(''); setHasil(null); setKet(''); loadList(); loadRekap()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
@@ -623,10 +624,10 @@ function SipashutPelaporan() {
   }
 
   const Badge = ({ s }: { s: string }) => s === 'sudah'
-    ? <span className="badge" style={{ background:'#dcfce7', color:'#15803d' }}>Sudah Dilaporkan</span>
+    ? <span className="badge" style={{ background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' }}>Sudah Dilaporkan</span>
     : s === 'belum'
-      ? <span className="badge" style={{ background:'#fef3c7', color:'#b45309' }}>Belum Dilaporkan</span>
-      : <span className="badge" style={{ background:'#fee2e2', color:'#b91c1c' }}>Tidak Ditemukan</span>
+      ? <span className="badge" style={{ background:'var(--t-kuning-bg3)', color:'var(--t-oranye-tx2)' }}>Belum Dilaporkan</span>
+      : <span className="badge" style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)' }}>Tidak Ditemukan</span>
 
   const totR = rekap.reduce((a, r) => ({
     bl: a.bl + r.btg_lalu, vbl: a.vbl + r.vol_lalu,
@@ -1026,13 +1027,13 @@ function TabPemanenan() {
                   )}
                   {(data.unmatched || []).length > 0 && (
                     <>
-                      <tr style={{background:'#FFF4CE', fontWeight:600}}>
-                        <td colSpan={15} style={{color:'#996600'}}>
+                      <tr style={{background:'var(--t-kuning-bg)', fontWeight:600}}>
+                        <td colSpan={15} style={{color:'var(--t-kuning-tx)'}}>
                           LHP Tanpa Match LHC ({data.unmatched.length} barcode)
                         </td>
                       </tr>
                       {data.unmatched.map((u: Rec, i: number) => (
-                        <tr key={`u-${i}`} style={{background:'#FFF4CE'}}>
+                        <tr key={`u-${i}`} style={{background:'var(--t-kuning-bg)'}}>
                           <td>{i+1}</td>
                           <td className="font-mono text-[10px]">{u.id_barcode}</td>
                           <td colSpan={9}></td>

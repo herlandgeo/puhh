@@ -1,14 +1,19 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
 import api from '../utils/api'
+import { nasibRefresh } from '../utils/sesi'
 
-// Diekspor supaya halaman pratinjau kerangka (/pratinjau-kerangka) bisa
+// Diekspor supaya halaman pratinjau portal (/pratinjau-portal) bisa
 // memasang pengguna tiruan tanpa menyentuh sesi sungguhan.
 export interface Pengguna {
   id: number
   username: string
   nama: string
-  role: 'viewer' | 'operator' | 'admin' | 'superadmin' | 'industri'
+  role: 'viewer' | 'monitor' | 'operator' | 'admin' | 'superadmin' | 'industri'
   permissions?: string[]
+  /** plugin aplikasi yang boleh dipakai (Pengaturan → Plugin Aplikasi) */
+  plugins?: string[]
+  /** pembatasan per user oleh superadmin: null = tanpa batas, daftar = hanya kunci modul ini */
+  akses_modul?: string[] | null
   [k: string]: unknown
 }
 type Remember = { selector?: string; validator?: string } | null | undefined
@@ -20,13 +25,16 @@ export interface NilaiAuth {
   quickLogin: (t: { selector: string; validator: string }) => Promise<HasilLogin>
   logout: () => Promise<void>
   hasRole: (...roles: string[]) => boolean
+  /** muat ulang data akun (izin, plugin) tanpa memuat ulang halaman */
+  segarkan: () => Promise<void>
   can: (featureKey: string) => boolean
 }
 
 export const AuthCtx = createContext<NilaiAuth | null>(null)
 const TOKEN_KEY = 'sipuhh_token'
 const saveToken  = (t?: string) => { try { if (t) localStorage.setItem(TOKEN_KEY, t) } catch {} }
-const clearToken = ()  => { try { localStorage.removeItem(TOKEN_KEY) } catch {} }
+const ME_KEY = 'sipuhh_me'
+const clearToken = ()  => { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(ME_KEY) } catch {} }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user,    setUser]    = useState<Pengguna | null>(null)
@@ -39,11 +47,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       return
     }
+    // Sesi terakhir yang tersimpan langsung dipakai supaya layar pertama tidak menunggu perjalanan
+    // ke basis data (/auth/me 0,5–2,5 dtk ke Supabase); /auth/me tetap dijalankan dan menimpanya.
+    // Token tak sah → 401 → user dikosongkan dan diarahkan ke login seperti biasa.
+    let tersimpan: Pengguna | null = null
+    try { tersimpan = JSON.parse(localStorage.getItem(ME_KEY) || 'null') } catch {}
+    if (tersimpan?.id) { setUser(tersimpan); setLoading(false) }
     try {
-      const { data } = await api.get('/auth/me')
+      const { data } = await api.get('/auth/me', { silent: true })
       setUser(data)
-    } catch {
-      setUser(null)
+      try { localStorage.setItem(ME_KEY, JSON.stringify(data)) } catch {}
+    } catch (e) {
+      // Server/DB tak terjangkau (bukan 401) → pakai sesi terakhir supaya plugin offline tetap bisa
+      // dibuka; API yang butuh basis data tetap menolak sendiri.
+      // `sesiTertahan`: refresh tak terjawab (offline) → sesi tersimpan tetap dipakai
+      const kode = e?.response?.status
+      let simpan: Pengguna | null = null
+      if (e?.sesiTertahan || nasibRefresh(kode) === 'tahan') {
+        try { simpan = JSON.parse(localStorage.getItem(ME_KEY) || 'null') } catch {}
+      }
+      setUser(simpan)
     } finally {
       setLoading(false)
     }
@@ -60,10 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (document.hidden) return
       api.post('/auth/ping', { halaman: window.location.pathname }, { silent: true }).catch(() => {})
     }
-    denyut()
+    // denyut pertama ditunda: jangan berebut koneksi dengan kueri layar pertama
+    const awal = setTimeout(denyut, 8_000)
     const t = setInterval(denyut, 60_000)
     document.addEventListener('visibilitychange', denyut)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', denyut) }
+    return () => { clearTimeout(awal); clearInterval(t); document.removeEventListener('visibilitychange', denyut) }
   }, [user?.id])
 
   const login = async (username: string, password: string): Promise<HasilLogin> => {
@@ -91,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hasRole = (...roles: string[]) => {
     if (!user) return false
-    const lvl: Record<string, number> = { viewer:1, operator:2, admin:3, superadmin:4 }
+    const lvl: Record<string, number> = { viewer:1, monitor:1, operator:2, admin:3, superadmin:4 }
     return roles.some(r => (lvl[user.role] || 0) >= (lvl[r] || 99))
   }
 
@@ -104,11 +128,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthCtx.Provider value={{ user, loading, login, quickLogin, logout, hasRole, can }}>
+    <AuthCtx.Provider value={{ user, loading, login, quickLogin, logout, hasRole, can, segarkan: loadMe }}>
       {children}
     </AuthCtx.Provider>
   )
 }
 
-// Selalu di dalam <AuthProvider> (App.jsx) atau penyedia tiruan (/pratinjau-kerangka).
+// Selalu di dalam <AuthProvider> (App.jsx) atau penyedia tiruan (/pratinjau-portal).
 export const useAuth = () => useContext(AuthCtx) as NilaiAuth

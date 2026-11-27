@@ -145,7 +145,7 @@ export default function TabTrend() {
                     {r.produksi ? fmtT(r.produksi) : '-'}
                   </td>
                   <td className="num font-mono">{r.produksi_kali || '-'}</td>
-                  <td className="num font-mono" style={{ color: '#b45309' }}>
+                  <td className="num font-mono" style={{ color: 'var(--t-oranye-tx2)' }}>
                     {r.jual ? fmtT(r.jual) : '-'}
                   </td>
                   <td className="num font-mono">

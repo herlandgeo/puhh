@@ -1,14 +1,16 @@
 //! Tarif PSDH/DR per No. LHP — templat & unggah Excel, serta laporan/rekap Excel.
 //!
 //! - `GET  /api/laporan/psdh/tarif-lhp/template?lingkup=belum|semua&tahun=&no_lhp=` — satu baris per
-//!   No. LHP × spesies × sortimen (batang & volume terisi, tarif tersimpan ikut ditulis).
+//!   No. LHP × spesies × sortimen (batang & volume terisi, tarif tersimpan ikut ditulis) + NTPN &
+//!   tanggal bayar PSDH/DR (berlaku per No. LHP; sel kosong = tidak diubah).
 //! - `POST /api/laporan/psdh/tarif-lhp/upload[?uji=1]` — `uji=1` hanya memeriksa (tidak menulis) dan
 //!   mengembalikan status tiap baris (baru/ubah/sama) + estimasi; tanpa `uji` semua baris ditulis dalam
 //!   satu transaksi, dan BILA ADA SATU GALAT TIDAK ADA YANG DITULIS. Baris dengan PSDH & DR kosong
 //!   dilewati (tidak menghapus tarif — menghapus hanya lewat layar).
 //! - `GET  /api/laporan/psdh/download?tahun=&status=Belum|Bayar&no_lhp=` — laporan 3 lembar bergaya
 //!   seragam (kop berlogo, header 8FAADC, total FFF2CC, total = rumus SUM/SUMIFS): Rekap per LHP,
-//!   Rincian per LHP, Rekap per Spesies (+ ringkasan kelompok × sortimen). Dipakai juga untuk pratinjau.
+//!   Rincian per LHP, Rekap per Spesies (+ ringkasan kelompok × sortimen), Per SKSHHK (Penjualan)
+//!   (+ rekap per pembeli, SUMIFS) dan Stapel (per No. LHP stapel). Dipakai juga untuk pratinjau.
 
 use crate::auth::AppState;
 use crate::db::{self, Param};
@@ -110,6 +112,15 @@ fn tgl_teks(d: Option<NaiveDate>) -> String {
     d.map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default()
 }
 
+/// "NTPN … (tgl …)" untuk judul grup rincian; kosong = "belum bayar".
+fn bayar_teks(ntpn: &str, tgl: &str) -> String {
+    match (ntpn.is_empty(), tgl.is_empty()) {
+        (true, _) => "belum bayar".into(),
+        (false, true) => format!("NTPN {ntpn}"),
+        (false, false) => format!("NTPN {ntpn} tgl {tgl}"),
+    }
+}
+
 fn galat_xlsx(x: XlsxError) -> ApiError {
     eprintln!("Galat Excel PSDH/DR: {x}");
     galat_500()
@@ -177,7 +188,7 @@ fn cetak_akhir(ws: &mut Worksheet, akhir_baris: u32, akhir_kolom: u16, baris_hea
 
 // ── templat ─────────────────────────────────────────────────
 
-const KOL_TEMPLAT: [(&str, f64); 12] = [
+const KOL_TEMPLAT: [(&str, f64); 16] = [
     ("No. LHP", 40.0),
     ("Tanggal LHP", 12.0),
     ("Spesies", 24.0),
@@ -189,8 +200,71 @@ const KOL_TEMPLAT: [(&str, f64); 12] = [
     ("DR /m³", 11.0),
     ("Mata Uang DR", 11.0),
     ("Kurs USD", 10.0),
+    ("NTPN PSDH", 20.0),
+    ("Tanggal Bayar PSDH", 12.0),
+    ("NTPN DR", 20.0),
+    ("Tanggal Bayar DR", 12.0),
     ("Keterangan", 24.0),
 ];
+
+/// Kolom (0-based) isian pembayaran di templat; pembayaran berlaku per No. LHP.
+const KOL_BAYAR: u16 = 11;
+
+/// NTPN & tanggal bayar per No. LHP yang tersimpan: [ntpn_psdh, tgl_psdh, ntpn_dr, tgl_dr].
+#[derive(Clone, Default, PartialEq, Debug)]
+struct Bayar {
+    ntpn_psdh: Option<String>,
+    tgl_psdh: Option<NaiveDate>,
+    ntpn_dr: Option<String>,
+    tgl_dr: Option<NaiveDate>,
+}
+
+impl Bayar {
+    fn kosong(&self) -> bool {
+        *self == Bayar::default()
+    }
+    /// Isian `self` (kosong = tidak diubah) di atas nilai `lama`.
+    fn timpa(&self, lama: &Bayar) -> Bayar {
+        Bayar {
+            ntpn_psdh: self.ntpn_psdh.clone().or_else(|| lama.ntpn_psdh.clone()),
+            tgl_psdh: self.tgl_psdh.or(lama.tgl_psdh),
+            ntpn_dr: self.ntpn_dr.clone().or_else(|| lama.ntpn_dr.clone()),
+            tgl_dr: self.tgl_dr.or(lama.tgl_dr),
+        }
+    }
+    fn json(&self) -> Value {
+        let t = |d: Option<NaiveDate>| d.map(|d| d.format("%Y-%m-%d").to_string());
+        json!({ "ntpn_psdh": self.ntpn_psdh, "tanggal_psdh": t(self.tgl_psdh), "ntpn_dr": self.ntpn_dr, "tanggal_dr": t(self.tgl_dr) })
+    }
+}
+
+async fn muat_bayar(s: &AppState, no_lhp: Option<&[String]>) -> Result<HashMap<String, Bayar>, ApiError> {
+    let rows = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT l.no_lhp, MAX(d.ntpn_psdh) AS ntpn_psdh, MAX(d.tanggal_psdh)::text AS tgl_psdh,
+                    MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr)::text AS tgl_dr
+             FROM t_lhp_batang l JOIN t_dr_psdh d ON d.id_barcode_ref = l.id_barcode
+             WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID'
+               AND ($1::text[] IS NULL OR l.no_lhp = ANY($1)) GROUP BY l.no_lhp",
+        )
+        .bind(no_lhp.map(|v| v.to_vec())),
+    )
+    .await?;
+    let teks = |r: &serde_json::Map<String, Value>, k: &str| {
+        r.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(String::from)
+    };
+    let tgl = |r: &serde_json::Map<String, Value>, k: &str| {
+        teks(r, k).and_then(|t| NaiveDate::parse_from_str(t.get(..10).unwrap_or(""), "%Y-%m-%d").ok())
+    };
+    Ok(rows
+        .iter()
+        .filter_map(|r| {
+            let no = teks(r, "no_lhp")?;
+            Some((no, Bayar { ntpn_psdh: teks(r, "ntpn_psdh"), tgl_psdh: tgl(r, "tgl_psdh"), ntpn_dr: teks(r, "ntpn_dr"), tgl_dr: tgl(r, "tgl_dr") }))
+        })
+        .collect())
+}
 
 async fn templat(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let no_lhp = arg(&a, "no_lhp").trim().to_string();
@@ -202,6 +276,7 @@ async fn templat(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil 
         return galat(StatusCode::NOT_FOUND, "No. LHP tidak ditemukan");
     }
     let tarif = TarifLhp::muat(&s, filter.as_ref().map(|v| v[0].as_str())).await?;
+    let bayar = muat_bayar(&s, filter.as_deref()).await?;
 
     let e = galat_xlsx;
     let mut wb = Workbook::new();
@@ -213,14 +288,16 @@ async fn templat(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil 
     tulis(
         ws, 1, 0,
         V::T("Isi kolom PSDH (Rp/m³), DR /m³, Mata Uang DR (IDR/USD) dan Kurs (khusus USD, kosong = 16.000) sesuai harga satuan di dokumen LHP. \
-              JANGAN ubah kolom No. LHP, Spesies, dan Sortimen. Baris yang PSDH & DR-nya kosong dilewati saat diunggah."),
+              NTPN & Tanggal Bayar (dd/mm/yyyy) berlaku untuk SELURUH No. LHP: cukup isi satu baris per LHP, baris lain boleh kosong \
+              (bila diisi harus sama); sel kosong = tidak diubah. JANGAN ubah kolom No. LHP, Spesies, dan Sortimen. \
+              Baris yang PSDH & DR-nya kosong tidak mengubah tarif."),
         &f(9.0).miring().warna(0x666666),
     )
     .map_err(e)?;
     let r_hdr = 3u32;
     ws.set_row_height(r_hdr, 30).map_err(e)?;
     for (i, (h, w)) in KOL_TEMPLAT.iter().enumerate() {
-        let gaya = if (7..=10).contains(&i) { hdr().latar(TOTAL) } else { hdr() };
+        let gaya = if (7..=14).contains(&i) { hdr().latar(TOTAL) } else { hdr() };
         tulis(ws, r_hdr, i as u16, V::T(h), &gaya).map_err(e)?;
         ws.set_column_width(i as u16, *w).map_err(e)?;
     }
@@ -262,7 +339,13 @@ async fn templat(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil 
                     tulis(ws, r, 10, V::K, &sel()).map_err(e)?;
                 }
             }
-            tulis(ws, r, 11, V::K, &sel()).map_err(e)?;
+            let b = bayar.get(&no).cloned().unwrap_or_default();
+            let tengah = sel().rata(FormatAlign::Center);
+            tulis(ws, r, KOL_BAYAR, V::T(b.ntpn_psdh.as_deref().unwrap_or("")), &sel()).map_err(e)?;
+            tulis(ws, r, KOL_BAYAR + 1, V::T(&tgl_teks(b.tgl_psdh)), &tengah).map_err(e)?;
+            tulis(ws, r, KOL_BAYAR + 2, V::T(b.ntpn_dr.as_deref().unwrap_or("")), &sel()).map_err(e)?;
+            tulis(ws, r, KOL_BAYAR + 3, V::T(&tgl_teks(b.tgl_dr)), &tengah).map_err(e)?;
+            tulis(ws, r, KOL_BAYAR + 4, V::K, &sel()).map_err(e)?;
         }
     }
     if r > r_hdr {
@@ -297,6 +380,112 @@ fn angka_sel(s: &Sel, nama: &str) -> Result<Option<f64>, String> {
     }
 }
 
+/// Teks NTPN dari sel: kosong → None; maks. 50 karakter (kolom `t_dr_psdh`).
+fn ntpn_sel(s: &Sel, nama: &str) -> Result<Option<String>, String> {
+    let t = match s {
+        Sel::Kosong => return Ok(None),
+        Sel::Int(n) => n.to_string(),
+        Sel::Float(f) if f.fract() == 0.0 && f.abs() < 1e17 => format!("{}", *f as i64),
+        x => x.teks_strip(),
+    };
+    let t = t.trim().to_string();
+    if t.is_empty() || t == "-" {
+        return Ok(None);
+    }
+    if t.chars().count() > 50 {
+        return Err(format!("{nama} maks. 50 karakter"));
+    }
+    Ok(Some(t))
+}
+
+/// Tanggal dari sel: tanggal Excel, angka seri, atau teks dd/mm/yyyy · yyyy-mm-dd · dd-mm-yyyy.
+fn tgl_sel(s: &Sel, nama: &str) -> Result<Option<NaiveDate>, String> {
+    let seri = |n: f64| {
+        NaiveDate::from_ymd_opt(1899, 12, 30).and_then(|d| d.checked_add_signed(chrono::Duration::days(n.trunc() as i64)))
+    };
+    let hasil = match s {
+        Sel::Kosong => return Ok(None),
+        Sel::Tgl(dt) => Some(dt.date()),
+        Sel::Int(n) if *n > 20000 && *n < 80000 => seri(*n as f64),
+        Sel::Float(f) if *f > 20000.0 && *f < 80000.0 => seri(*f),
+        x => {
+            let t = x.teks_strip();
+            if t.is_empty() || t == "-" {
+                return Ok(None);
+            }
+            let t = t.get(..10).unwrap_or(&t).to_string();
+            ["%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y"].iter().find_map(|f| NaiveDate::parse_from_str(&t, f).ok())
+        }
+    };
+    hasil.map(Some).ok_or_else(|| format!("{nama} '{}' bukan tanggal (dd/mm/yyyy)", s.py_str()))
+}
+
+/// Telaah isian tarif satu No. LHP TANPA menulis (dipakai `PUT /laporan/psdh/tarif-lhp?uji=1` dan
+/// layar persetujuan): per spesies x sortimen batang, volume, tarif baru vs lama, estimasi PSDH/DR.
+pub(crate) async fn telaah_isian(s: &AppState, no_lhp: &str, isi: &[IsiTarif]) -> Result<Value, ApiError> {
+    let grup = muat_grup(s, Some(&[no_lhp.to_string()])).await?;
+    let lama_t = TarifLhp::muat(s, None).await?;
+    let mut baris = Vec::new();
+    let (mut t_btg, mut t_vol, mut t_ep, mut t_ed, mut t_ep_lama, mut t_ed_lama) = (0i64, 0f64, 0i64, 0i64, 0i64, 0i64);
+    let (mut n_baru, mut n_ubah, mut n_sama, mut n_hapus) = (0, 0, 0, 0);
+    for x in isi {
+        let (mut vol, mut btg) = (0f64, 0i64);
+        for g in grup.iter().filter(|g| g.sortimen == x.sortimen && g.jenis.as_deref().map(norm_jenis) == Some(norm_jenis(&x.jenis))) {
+            vol += g.vol;
+            btg += g.batang;
+        }
+        let lama = lama_t.cari(no_lhp, Some(&x.jenis), &x.sortimen);
+        let hapus = x.psdh.is_none() && x.dr.is_none();
+        let status = match lama {
+            _ if hapus => {
+                n_hapus += 1;
+                "hapus"
+            }
+            None => {
+                n_baru += 1;
+                "baru"
+            }
+            Some(t) if sama_tarif(t, x) => {
+                n_sama += 1;
+                "sama"
+            }
+            Some(_) => {
+                n_ubah += 1;
+                "ubah"
+            }
+        };
+        let t = Tarif { psdh: x.psdh.unwrap_or(0.0), dr_nilai: x.dr.unwrap_or(0.0), dr_mata_uang: x.mata.clone(), kurs: x.kurs };
+        let (ep, ed, ed_usd) = if hapus { (0, 0, None) } else { estimasi(vol, &t) };
+        let (ep_l, ed_l, _) = lama.map(|l| estimasi(vol, l)).unwrap_or((0, 0, None));
+        t_btg += btg;
+        t_vol += vol;
+        t_ep += ep;
+        t_ed += ed;
+        t_ep_lama += ep_l;
+        t_ed_lama += ed_l;
+        baris.push(json!({
+            "no_lhp": no_lhp, "jenis": x.jenis, "sortimen": x.sortimen, "batang": btg, "volume_m3": vol,
+            "psdh_rp": x.psdh, "dr_nilai": x.dr, "dr_mata_uang": x.mata, "kurs_usd": x.kurs,
+            "estimasi_psdh": ep, "estimasi_dr": ed, "estimasi_dr_usd": ed_usd, "status": status,
+            "lama": lama.map(|l| json!({ "psdh_rp": l.psdh, "dr_nilai": l.dr_nilai, "dr_mata_uang": l.dr_mata_uang, "kurs_usd": l.kurs })),
+        }));
+    }
+    // seluruh isi LHP (termasuk spesies yang tidak diisi) untuk dicocokkan dengan dokumen lapangan
+    let lhp_btg: i64 = grup.iter().map(|g| g.batang).sum();
+    let lhp_vol: f64 = grup.iter().map(|g| g.vol).sum();
+    Ok(json!({
+        "ok": true, "uji": true, "baris": baris, "errors": [],
+        "ringkas": {
+            "lhp": 1, "baru": n_baru, "ubah": n_ubah, "sama": n_sama, "dihapus": n_hapus,
+            "batang": t_btg, "volume_m3": t_vol,
+            "estimasi_psdh": t_ep, "estimasi_dr": t_ed, "estimasi_total": t_ep + t_ed,
+            "estimasi_psdh_lama": t_ep_lama, "estimasi_dr_lama": t_ed_lama,
+            "lhp_batang": lhp_btg, "lhp_volume_m3": lhp_vol,
+            "tanggal_lhp": grup.iter().find_map(|g| g.tgl).map(|d| d.format("%Y-%m-%d").to_string()),
+        },
+    }))
+}
+
 fn sama_tarif(t: &Tarif, x: &IsiTarif) -> bool {
     let dekat = |a: f64, b: f64| (a - b).abs() < 0.005;
     dekat(t.psdh, x.psdh.unwrap_or(0.0))
@@ -324,7 +513,7 @@ async fn ambil_berkas(mp: &mut Multipart) -> Result<Option<Vec<u8>>, ApiError> {
 
 async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Multipart) -> Hasil {
     u.butuh_role("operator")?;
-    let uji = matches!(arg(&a, "uji"), "1" | "true");
+    let uji = crate::persetujuan::nilai_uji(arg(&a, "uji"));
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
         return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
@@ -340,6 +529,12 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
         return galat(StatusCode::BAD_REQUEST, "Kolom 'No. LHP' tidak ditemukan — pakai templat dari tombol Unduh templat");
     };
 
+    // kolom 1-based menurut judulnya; templat lama (Keterangan di kolom 12) tetap terbaca
+    let judul: Vec<String> = (1..=30).map(|c| lembar.sel(r_hdr, c).teks_strip().to_lowercase()).collect();
+    let kol = |nama: &str| judul.iter().position(|j| j == nama).map(|i| i as u32 + 1);
+    let k_bayar = [kol("ntpn psdh"), kol("tanggal bayar psdh"), kol("ntpn dr"), kol("tanggal bayar dr")];
+    let k_ket = kol("keterangan").unwrap_or(12);
+
     struct Mentah {
         row: u32,
         no_lhp: String,
@@ -349,6 +544,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
         dr: Result<Option<f64>, String>,
         mata: Result<String, String>,
         kurs: Result<Option<f64>, String>,
+        bayar: Result<Bayar, String>,
         ket: Option<String>,
     }
     let mut mentah = Vec::new();
@@ -358,7 +554,22 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
         if no_lhp.is_empty() && jenis.is_empty() {
             continue;
         }
-        let ket = lembar.sel(r, 12).teks_strip();
+        let ket = lembar.sel(r, k_ket).teks_strip();
+        let sel_k = |k: Option<u32>| k.map(|c| lembar.sel(r, c)).unwrap_or(Sel::Kosong);
+        let bayar = (|| -> Result<Bayar, String> {
+            let hasil = [
+                ntpn_sel(&sel_k(k_bayar[0]), "NTPN PSDH").map(|v| (v, None)),
+                tgl_sel(&sel_k(k_bayar[1]), "Tanggal Bayar PSDH").map(|v| (None, v)),
+                ntpn_sel(&sel_k(k_bayar[2]), "NTPN DR").map(|v| (v, None)),
+                tgl_sel(&sel_k(k_bayar[3]), "Tanggal Bayar DR").map(|v| (None, v)),
+            ];
+            let galat: Vec<String> = hasil.iter().filter_map(|h| h.as_ref().err().cloned()).collect();
+            if !galat.is_empty() {
+                return Err(galat.join("; "));
+            }
+            let v: Vec<(Option<String>, Option<NaiveDate>)> = hasil.into_iter().map(Result::unwrap).collect();
+            Ok(Bayar { ntpn_psdh: v[0].0.clone(), tgl_psdh: v[1].1, ntpn_dr: v[2].0.clone(), tgl_dr: v[3].1 })
+        })();
         mentah.push(Mentah {
             row: r,
             no_lhp,
@@ -368,6 +579,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
             dr: angka_sel(&lembar.sel(r, 9), "DR"),
             mata: mata_uang(&lembar.sel(r, 10).teks_strip()),
             kurs: angka_sel(&lembar.sel(r, 11), "Kurs"),
+            bayar,
             ket: if ket.is_empty() { None } else { Some(ket) },
         });
     }
@@ -386,13 +598,18 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
             sah.entry(k).or_insert(g);
         }
     }
-    let mut vol_kunci: HashMap<(String, String, String), f64> = HashMap::new();
+    let mut vol_kunci: HashMap<(String, String, String), (f64, i64)> = HashMap::new();
     for g in &grup {
         if let Some(j) = &g.jenis {
-            *vol_kunci.entry((g.no_lhp.clone(), norm_jenis(j), g.sortimen.clone())).or_default() += g.vol;
+            let e = vol_kunci.entry((g.no_lhp.clone(), norm_jenis(j), g.sortimen.clone())).or_default();
+            e.0 += g.vol;
+            e.1 += g.batang;
         }
     }
     let tarif_lama = TarifLhp::muat(&s, None).await?;
+    let bayar_lama = muat_bayar(&s, Some(&daftar)).await?;
+    // isian pembayaran per No. LHP (nilai tak kosong di baris-baris satu LHP wajib sama)
+    let mut bayar_isi: BTreeMap<String, (u32, Bayar)> = BTreeMap::new();
 
     let mut errors: Vec<Value> = Vec::new();
     let mut siap: Vec<(String, IsiTarif)> = Vec::new();
@@ -418,14 +635,39 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
             errors.push(salah(format!("{} · {} ganda di berkas", m.jenis, m.sortimen)));
             continue;
         }
-        let (psdh, dr, mata, kurs) = match (m.psdh, m.dr, m.mata, m.kurs) {
-            (Ok(p), Ok(d), Ok(mu), Ok(k)) => (p, d, mu, k),
-            (p, d, mu, k) => {
-                let pesan = [p.err(), d.err(), mu.err(), k.err()].into_iter().flatten().collect::<Vec<_>>().join("; ");
+        let (psdh, dr, mata, kurs, bayar) = match (m.psdh, m.dr, m.mata, m.kurs, m.bayar) {
+            (Ok(p), Ok(d), Ok(mu), Ok(k), Ok(b)) => (p, d, mu, k, b),
+            (p, d, mu, k, b) => {
+                let pesan = [p.err(), d.err(), mu.err(), k.err(), b.err()].into_iter().flatten().collect::<Vec<_>>().join("; ");
                 errors.push(salah(pesan));
                 continue;
             }
         };
+        if !bayar.kosong() {
+            let e = bayar_isi.entry(m.no_lhp.clone()).or_insert((m.row, Bayar::default()));
+            let mut bentrok: Vec<&str> = Vec::new();
+            macro_rules! gabung_isian {
+                ($f:ident, $nama:expr) => {
+                    match (&e.1.$f, &bayar.$f) {
+                        (Some(a), Some(b)) if a != b => bentrok.push($nama),
+                        (None, Some(b)) => e.1.$f = Some(b.clone()),
+                        _ => {}
+                    }
+                };
+            }
+            gabung_isian!(ntpn_psdh, "NTPN PSDH");
+            gabung_isian!(tgl_psdh, "Tanggal Bayar PSDH");
+            gabung_isian!(ntpn_dr, "NTPN DR");
+            gabung_isian!(tgl_dr, "Tanggal Bayar DR");
+            if !bentrok.is_empty() {
+                let pertama = e.0;
+                errors.push(salah(format!(
+                    "{} berbeda dengan baris {pertama} (pembayaran berlaku untuk seluruh No. LHP, isi sama atau kosongkan)",
+                    bentrok.join(", ")
+                )));
+                continue;
+            }
+        }
         if psdh.is_none() && dr.is_none() {
             n_lewat += 1;
             continue;
@@ -454,25 +696,42 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
                 "ubah"
             }
         };
-        let vol = vol_kunci.get(&kunci).copied().unwrap_or(0.0);
+        let (vol, btg) = vol_kunci.get(&kunci).copied().unwrap_or((0.0, 0));
         let t = Tarif { psdh: isi.psdh.unwrap_or(0.0), dr_nilai: isi.dr.unwrap_or(0.0), dr_mata_uang: isi.mata.clone(), kurs: isi.kurs };
         let (ep, ed, _) = estimasi(vol, &t);
         hasil.push(json!({
-            "row": m.row, "no_lhp": m.no_lhp, "jenis": isi.jenis, "sortimen": isi.sortimen, "volume_m3": vol,
+            "row": m.row, "no_lhp": m.no_lhp, "jenis": isi.jenis, "sortimen": isi.sortimen, "batang": btg, "volume_m3": vol,
             "psdh_rp": isi.psdh, "dr_nilai": isi.dr, "dr_mata_uang": isi.mata, "kurs_usd": isi.kurs,
             "estimasi_psdh": ep, "estimasi_dr": ed, "status": status,
             "lama": lama.map(|l| json!({ "psdh_rp": l.psdh, "dr_nilai": l.dr_nilai, "dr_mata_uang": l.dr_mata_uang, "kurs_usd": l.kurs })),
         }));
         siap.push((m.no_lhp, isi));
     }
+    // pembayaran yang benar-benar berubah dibanding yang tersimpan
+    let mut bayar_baris: Vec<Value> = Vec::new();
+    let mut bayar_tulis: Vec<(String, Bayar)> = Vec::new();
+    for (no, (_, isi)) in &bayar_isi {
+        let lama = bayar_lama.get(no).cloned().unwrap_or_default();
+        let baru = isi.timpa(&lama);
+        if baru == lama {
+            continue;
+        }
+        bayar_baris.push(json!({ "no_lhp": no, "baru": baru.json(), "lama": lama.json(),
+                                 "status": if lama.kosong() { "baru" } else { "ubah" } }));
+        bayar_tulis.push((no.clone(), isi.clone()));
+    }
     let ringkas = json!({
         "baru": n_baru, "ubah": n_ubah, "sama": n_sama, "dilewati": n_lewat, "galat": errors.len(),
+        "bayar_lhp": bayar_tulis.len(),
         "lhp": siap.iter().map(|x| x.0.as_str()).collect::<HashSet<_>>().len(),
         "estimasi_psdh": hasil.iter().filter_map(|h| h["estimasi_psdh"].as_i64()).sum::<i64>(),
         "estimasi_dr": hasil.iter().filter_map(|h| h["estimasi_dr"].as_i64()).sum::<i64>(),
+        "estimasi_total": hasil.iter().map(|h| h["estimasi_psdh"].as_i64().unwrap_or(0) + h["estimasi_dr"].as_i64().unwrap_or(0)).sum::<i64>(),
+        "batang": hasil.iter().filter_map(|h| h["batang"].as_i64()).sum::<i64>(),
+        "volume_m3": hasil.iter().filter_map(|h| h["volume_m3"].as_f64()).sum::<f64>(),
     });
     if uji {
-        return jawab(StatusCode::OK, json!({ "ok": errors.is_empty(), "uji": true, "baris": hasil, "errors": errors, "ringkas": ringkas }));
+        return jawab(StatusCode::OK, json!({ "ok": errors.is_empty(), "uji": true, "baris": hasil, "bayar": bayar_baris, "errors": errors, "ringkas": ringkas }));
     }
     if !errors.is_empty() {
         return jawab(
@@ -486,8 +745,33 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp: Mul
     for (no, isi) in &siap {
         ditulis += tulis_tarif(&mut tx, no, isi, &oleh).await?;
     }
+    // NTPN/tanggal bayar ke semua batang LHP (sel kosong = nilai lama dipertahankan), sama dengan
+    // tombol Tarif & Bayar per LHP: baris t_dr_psdh yang belum ada dibuat (nomor_elhp = No. LHP).
+    for (no, b) in &bayar_tulis {
+        sqlx::query(
+            "UPDATE t_dr_psdh d SET ntpn_psdh=COALESCE($2, d.ntpn_psdh), tanggal_psdh=COALESCE($3, d.tanggal_psdh),
+                                    ntpn_dr=COALESCE($4, d.ntpn_dr), tanggal_dr=COALESCE($5, d.tanggal_dr)
+             FROM t_lhp_batang l
+             WHERE l.id_barcode = d.id_barcode_ref AND l.no_lhp = $1 AND l.status_baris <> 'VOID'",
+        )
+        .bind(no).bind(&b.ntpn_psdh).bind(b.tgl_psdh).bind(&b.ntpn_dr).bind(b.tgl_dr)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+        sqlx::query(
+            "INSERT INTO t_dr_psdh (id_barcode_ref, nomor_elhp, ntpn_psdh, tanggal_psdh, ntpn_dr, tanggal_dr)
+             SELECT DISTINCT l.id_barcode, l.no_lhp, $2, $3, $4, $5
+             FROM t_lhp_batang l
+             WHERE l.no_lhp = $1 AND l.status_baris <> 'VOID' AND l.id_barcode IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM t_dr_psdh d WHERE d.id_barcode_ref = l.id_barcode)",
+        )
+        .bind(no).bind(&b.ntpn_psdh).bind(b.tgl_psdh).bind(&b.ntpn_dr).bind(b.tgl_dr)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+    }
     tx.commit().await.map_err(db::galat_db)?;
-    jawab(StatusCode::OK, json!({ "ok": true, "ditulis": ditulis, "ringkas": ringkas }))
+    jawab(StatusCode::OK, json!({ "ok": true, "ditulis": ditulis, "bayar_ditulis": bayar_tulis.len(), "ringkas": ringkas }))
 }
 
 // ── laporan / rekap ─────────────────────────────────────────
@@ -508,6 +792,8 @@ struct Lhp {
     status_dr: bool,
     ntpn_psdh: String,
     ntpn_dr: String,
+    tgl_psdh: String,
+    tgl_dr: String,
 }
 
 impl Lhp {
@@ -526,16 +812,17 @@ async fn muat_laporan(s: &AppState, a: &HashMap<String, String>) -> Result<(Vec<
     let bayar = baris(
         s,
         &Param::default(),
-        "SELECT l.no_lhp, MAX(d.ntpn_psdh) AS ntpn_psdh, MAX(d.ntpn_dr) AS ntpn_dr
+        "SELECT l.no_lhp, MAX(d.ntpn_psdh) AS ntpn_psdh, MAX(d.ntpn_dr) AS ntpn_dr,
+                TO_CHAR(MAX(d.tanggal_psdh), 'DD/MM/YYYY') AS tgl_psdh, TO_CHAR(MAX(d.tanggal_dr), 'DD/MM/YYYY') AS tgl_dr
          FROM t_lhp_batang l LEFT JOIN t_dr_psdh d ON d.id_barcode_ref=l.id_barcode
          WHERE l.no_lhp IS NOT NULL AND l.status_baris <> 'VOID' GROUP BY l.no_lhp",
     )
     .await?;
-    let bayar: HashMap<String, (String, String)> = bayar
+    let bayar: HashMap<String, (String, String, String, String)> = bayar
         .iter()
         .filter_map(|b| {
             let t = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-            Some((b.get("no_lhp")?.as_str()?.to_string(), (t("ntpn_psdh"), t("ntpn_dr"))))
+            Some((b.get("no_lhp")?.as_str()?.to_string(), (t("ntpn_psdh"), t("ntpn_dr"), t("tgl_psdh"), t("tgl_dr"))))
         })
         .collect();
     let mut out = Vec::new();
@@ -543,7 +830,7 @@ async fn muat_laporan(s: &AppState, a: &HashMap<String, String>) -> Result<(Vec<
         if tahun.is_some_and(|t| tgl.map(|d| d.format("%Y").to_string()) != Some(t.to_string())) {
             continue;
         }
-        let (np, nd) = bayar.get(&no).cloned().unwrap_or_default();
+        let (np, nd, tp, td) = bayar.get(&no).cloned().unwrap_or_default();
         let (sp, sd) = (!np.is_empty(), !nd.is_empty());
         match status {
             "Belum" if sp && sd => continue,
@@ -564,7 +851,7 @@ async fn muat_laporan(s: &AppState, a: &HashMap<String, String>) -> Result<(Vec<
                 Rinci { g, tarif: t, psdh, dr }
             })
             .collect();
-        out.push(Lhp { no, tgl, rinci, status_psdh: sp, status_dr: sd, ntpn_psdh: np, ntpn_dr: nd });
+        out.push(Lhp { no, tgl, rinci, status_psdh: sp, status_dr: sd, ntpn_psdh: np, ntpn_dr: nd, tgl_psdh: tp, tgl_dr: td });
     }
     let mut ket = Vec::new();
     if let Some(t) = tahun {
@@ -593,14 +880,15 @@ fn opsi(ws: &mut Worksheet, r: u32, c: u16, v: Option<f64>, g: &F) -> Result<(),
 
 /// Lembar 1 — satu baris per No. LHP.
 fn lembar_rekap(ws: &mut Worksheet, d: &[Lhp], ket: &str) -> Result<(), XlsxError> {
-    const AKHIR: u16 = 12;
+    const AKHIR: u16 = 14;
     ws.set_name("Rekap per LHP")?;
     let rh = kop(ws, AKHIR, "REKAPITULASI ESTIMASI PSDH & DANA REBOISASI PER No. LHP", ket)?;
     ws.set_row_height(rh, 30)?;
-    let kolom: [(&str, f64); 13] = [
+    let kolom: [(&str, f64); 15] = [
         ("No", 12.0), ("No. LHP", 40.0), ("Tanggal LHP", 11.0), ("Batang", 8.0), ("Volume (m³)", 11.0),
         ("Est. PSDH (Rp)", 15.0), ("Est. DR (Rp)", 15.0), ("Jumlah PSDH + DR (Rp)", 16.0), ("Tarif", 11.0),
-        ("Status PSDH", 9.0), ("NTPN PSDH", 18.0), ("Status DR", 9.0), ("NTPN DR", 18.0),
+        ("Status PSDH", 9.0), ("NTPN PSDH", 18.0), ("Tanggal Bayar PSDH", 11.0),
+        ("Status DR", 9.0), ("NTPN DR", 18.0), ("Tanggal Bayar DR", 11.0),
     ];
     for (i, (h, w)) in kolom.iter().enumerate() {
         tulis(ws, rh, i as u16, V::T(h), &hdr())?;
@@ -623,8 +911,10 @@ fn lembar_rekap(ws: &mut Worksheet, d: &[Lhp], ket: &str) -> Result<(), XlsxErro
         tulis(ws, r, 8, V::T(&label), &sel().rata(FormatAlign::Center))?;
         tulis(ws, r, 9, V::T(if l.status_psdh { "Lunas" } else { "Belum" }), &sel().rata(FormatAlign::Center))?;
         tulis(ws, r, 10, V::T(&l.ntpn_psdh), &sel())?;
-        tulis(ws, r, 11, V::T(if l.status_dr { "Lunas" } else { "Belum" }), &sel().rata(FormatAlign::Center))?;
-        tulis(ws, r, 12, V::T(&l.ntpn_dr), &sel())?;
+        tulis(ws, r, 11, V::T(&l.tgl_psdh), &sel().rata(FormatAlign::Center))?;
+        tulis(ws, r, 12, V::T(if l.status_dr { "Lunas" } else { "Belum" }), &sel().rata(FormatAlign::Center))?;
+        tulis(ws, r, 13, V::T(&l.ntpn_dr), &sel())?;
+        tulis(ws, r, 14, V::T(&l.tgl_dr), &sel().rata(FormatAlign::Center))?;
     }
     r += 1;
     gabung(ws, r, 0, r, 2, V::T(&format!("TOTAL ({} LHP)", d.len())), &tot().rata(FormatAlign::Center))?;
@@ -667,7 +957,13 @@ fn lembar_rincian(ws: &mut Worksheet, d: &[Lhp], ket: &str) -> Result<(), XlsxEr
         r += 1;
         gabung(
             ws, r, 0, r, AKHIR,
-            V::T(&format!("No. LHP: {}   ·   Tanggal: {}", l.no, tgl_teks(l.tgl))),
+            V::T(&format!(
+                "No. LHP: {}   ·   Tanggal: {}   ·   PSDH: {}   ·   DR: {}",
+                l.no,
+                tgl_teks(l.tgl),
+                bayar_teks(&l.ntpn_psdh, &l.tgl_psdh),
+                bayar_teks(&l.ntpn_dr, &l.tgl_dr)
+            )),
             &f(9.0).tebal().garis().rata(FormatAlign::Left),
         )?;
         let awal = r + 1;
@@ -843,8 +1139,211 @@ fn lembar_spesies(ws: &mut Worksheet, d: &[Lhp], ket: &str) -> Result<(), XlsxEr
     cetak_akhir(ws, r, AKHIR, rh)
 }
 
+/// Tanggal dari JSON (ISO `YYYY-MM-DD…` atau tanggal HTTP `Mon, 10 Mar 2025 …`) → dd/mm/yyyy.
+fn tgl_json(v: Option<&Value>) -> (Option<NaiveDate>, String) {
+    let t = v.and_then(Value::as_str).unwrap_or("").trim();
+    let d = t
+        .get(..10)
+        .and_then(|x| NaiveDate::parse_from_str(x, "%Y-%m-%d").ok())
+        .or_else(|| t.get(5..16).and_then(|x| NaiveDate::parse_from_str(x, "%d %b %Y").ok()));
+    (d, d.map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default())
+}
+
+fn status_teks(lunas: bool) -> &'static str {
+    if lunas {
+        "Lunas"
+    } else {
+        "Belum"
+    }
+}
+
+/// Lembar 4 — per SKSHHK × spesies × sortimen (penjualan), tarif dari LHP asal batang; + rekap per pembeli.
+fn lembar_skshhk(ws: &mut Worksheet, rows: &[serde_json::Map<String, Value>], ket: &str) -> Result<(), XlsxError> {
+    const AKHIR: u16 = 17;
+    ws.set_name("Per SKSHHK (Penjualan)")?;
+    let rh = kop(ws, AKHIR, "ESTIMASI PSDH & DANA REBOISASI PER SKSHHK (PENJUALAN)", ket)?;
+    ws.set_row_height(rh, 30)?;
+    let kolom: [(&str, f64); 18] = [
+        ("No", 12.0), ("No. SKSHHK", 22.0), ("Tanggal", 11.0), ("Pembeli", 26.0), ("Kelompok", 10.0), ("Spesies", 20.0),
+        ("Sortimen", 9.0), ("Batang", 8.0), ("Volume (m³)", 11.0), ("Est. PSDH (Rp)", 15.0), ("Est. DR (Rp)", 15.0),
+        ("Jumlah (Rp)", 15.0), ("Status PSDH", 9.0), ("NTPN PSDH", 18.0), ("Tanggal Bayar PSDH", 11.0),
+        ("Status DR", 9.0), ("NTPN DR", 18.0), ("Tanggal Bayar DR", 11.0),
+    ];
+    for (i, (h, w)) in kolom.iter().enumerate() {
+        tulis(ws, rh, i as u16, V::T(h), &hdr())?;
+        ws.set_column_width(i as u16, *w)?;
+    }
+    let teks = |r: &serde_json::Map<String, Value>, k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let mut r = rh;
+    for (i, x) in rows.iter().enumerate() {
+        r += 1;
+        let tengah = sel().rata(FormatAlign::Center);
+        tulis(ws, r, 0, V::N((i + 1) as f64), &tengah)?;
+        tulis(ws, r, 1, V::T(&teks(x, "no_skshhk")), &sel())?;
+        tulis(ws, r, 2, V::T(&tgl_json(x.get("tanggal_skshhk")).1), &tengah)?;
+        tulis(ws, r, 3, V::T(&teks(x, "pembeli")), &sel())?;
+        tulis(ws, r, 4, V::T(&teks(x, "kelompok_jenis")), &sel())?;
+        tulis(ws, r, 5, V::T(&teks(x, "jenis")), &sel())?;
+        tulis(ws, r, 6, V::T(&teks(x, "sortimen")), &tengah)?;
+        tulis(ws, r, 7, V::N(x.get("jumlah_batang").and_then(Value::as_f64).unwrap_or(0.0)), &sel().angka(FMT_INT))?;
+        tulis(ws, r, 8, V::N(x.get("volume_m3").and_then(Value::as_f64).unwrap_or(0.0)), &sel().angka(FMT_VOL))?;
+        opsi(ws, r, 9, x.get("estimasi_psdh_idr").and_then(Value::as_f64), &sel().angka(FMT_RP))?;
+        opsi(ws, r, 10, x.get("estimasi_dr_idr").and_then(Value::as_f64), &sel().angka(FMT_RP))?;
+        tulis(ws, r, 11, V::R(&format!("=SUM(J{n}:K{n})", n = r + 1)), &sel().angka(FMT_RP))?;
+        tulis(ws, r, 12, V::T(status_teks(!teks(x, "ntpn_psdh").is_empty())), &tengah)?;
+        tulis(ws, r, 13, V::T(&teks(x, "ntpn_psdh")), &sel())?;
+        tulis(ws, r, 14, V::T(&tgl_json(x.get("tanggal_psdh")).1), &tengah)?;
+        tulis(ws, r, 15, V::T(status_teks(!teks(x, "ntpn_dr").is_empty())), &tengah)?;
+        tulis(ws, r, 16, V::T(&teks(x, "ntpn_dr")), &sel())?;
+        tulis(ws, r, 17, V::T(&tgl_json(x.get("tanggal_dr")).1), &tengah)?;
+    }
+    let (awal, akhir) = (rh + 2, r + 1); // baris Excel data pertama & terakhir
+    r += 1;
+    gabung(ws, r, 0, r, 6, V::T(&format!("GRAND TOTAL ({} baris)", rows.len())), &tot().rata(FormatAlign::Center))?;
+    for (c, fm) in [(7u16, FMT_INT), (8, FMT_VOL), (9, FMT_RP), (10, FMT_RP), (11, FMT_RP)] {
+        let h = huruf(c);
+        let rumus = if rows.is_empty() { "=0".to_string() } else { format!("=SUM({h}{awal}:{h}{akhir})") };
+        tulis(ws, r, c, V::R(&rumus), &tot().angka(fm))?;
+    }
+    for c in 12..=AKHIR {
+        tulis(ws, r, c, V::K, &tot())?;
+    }
+
+    // Rekap per pembeli (SUMIFS ke kolom detail di atas; kolom angka sejajar dengan detail)
+    let mut pembeli: Vec<String> = rows.iter().map(|x| teks(x, "pembeli")).collect();
+    pembeli.sort();
+    pembeli.dedup();
+    r += 2;
+    gabung(ws, r, 0, r, 11, V::T("REKAP PER PEMBELI"), &f(10.0).tebal().rata(FormatAlign::Left))?;
+    r += 1;
+    tulis(ws, r, 0, V::T("No"), &hdr())?;
+    gabung(ws, r, 1, r, 6, V::T("Pembeli"), &hdr())?;
+    for (c, h) in [(7u16, "Batang"), (8, "Volume (m³)"), (9, "Est. PSDH (Rp)"), (10, "Est. DR (Rp)"), (11, "Jumlah (Rp)")] {
+        tulis(ws, r, c, V::T(h), &hdr())?;
+    }
+    let r_ring = r + 2;
+    for (i, nama) in pembeli.iter().enumerate() {
+        r += 1;
+        tulis(ws, r, 0, V::N((i + 1) as f64), &sel().rata(FormatAlign::Center))?;
+        gabung(ws, r, 1, r, 6, V::T(if nama.is_empty() { "(tanpa nama)" } else { nama }), &sel().rata(FormatAlign::Left))?;
+        for (c, fm) in [(7u16, FMT_INT), (8, FMT_VOL), (9, FMT_RP), (10, FMT_RP)] {
+            let h = huruf(c);
+            let rumus = format!("=SUMIFS(${h}${awal}:${h}${akhir},$D${awal}:$D${akhir},$B{})", r + 1);
+            tulis(ws, r, c, V::R(&rumus), &sel().angka(fm))?;
+        }
+        tulis(ws, r, 11, V::R(&format!("=SUM(J{n}:K{n})", n = r + 1)), &sel().angka(FMT_RP))?;
+    }
+    let n_pembeli = pembeli.len();
+    r += 1;
+    gabung(ws, r, 0, r, 6, V::T(&format!("TOTAL ({n_pembeli} pembeli)")), &tot().rata(FormatAlign::Center))?;
+    for (c, fm) in [(7u16, FMT_INT), (8, FMT_VOL), (9, FMT_RP), (10, FMT_RP), (11, FMT_RP)] {
+        let h = huruf(c);
+        let rumus = if n_pembeli == 0 { "=0".to_string() } else { format!("=SUM({h}{r_ring}:{h}{})", r) };
+        tulis(ws, r, c, V::R(&rumus), &tot().angka(fm))?;
+    }
+    let catatan = r + 1;
+    gabung(
+        ws, catatan, 0, catatan, AKHIR,
+        V::T("Catatan: estimasi per SKSHHK = Σ volume batang × tarif satuan No. LHP asal batangnya (batang dari LHP yang tarifnya belum diisi tidak ikut dihitung). Status Lunas = NTPN LHP asal sudah dicatat."),
+        &f(8.0).warna(0x666666).bungkus(),
+    )?;
+    ws.set_row_height(catatan, 24)?;
+    cetak_akhir(ws, catatan, AKHIR, rh)
+}
+
+/// Lembar 5 — kayu stapel per No. LHP stapel (tarif & billing dari `t_psdh_stapel`).
+fn lembar_stapel(ws: &mut Worksheet, d: &[crate::lap_psdh_stapel::Stapel], ket: &str) -> Result<(), XlsxError> {
+    const AKHIR: u16 = 17;
+    ws.set_name("Stapel")?;
+    let rh = kop(ws, AKHIR, "ESTIMASI PSDH & DANA REBOISASI KAYU STAPEL PER No. LHP", ket)?;
+    ws.set_row_height(rh, 30)?;
+    let kolom: [(&str, f64); 18] = [
+        ("No", 12.0), ("No. LHP Stapel", 40.0), ("Tanggal LHP", 11.0), ("Tumpukan", 9.0), ("Volume (m³)", 11.0),
+        ("Tarif PSDH (Rp/m³)", 12.0), ("Tarif DR /m³", 11.0), ("Mata Uang DR", 9.0), ("Kurs USD", 9.0),
+        ("Est. PSDH (Rp)", 15.0), ("Est. DR (Rp)", 15.0), ("Jumlah (Rp)", 15.0), ("Status PSDH", 9.0), ("NTPN PSDH", 18.0),
+        ("Tanggal Bayar PSDH", 11.0), ("Status DR", 9.0), ("NTPN DR", 18.0), ("Tanggal Bayar DR", 11.0),
+    ];
+    for (i, (h, w)) in kolom.iter().enumerate() {
+        tulis(ws, rh, i as u16, V::T(h), &hdr())?;
+        ws.set_column_width(i as u16, *w)?;
+    }
+    let mut r = rh;
+    for (i, x) in d.iter().enumerate() {
+        r += 1;
+        let tengah = sel().rata(FormatAlign::Center);
+        tulis(ws, r, 0, V::N((i + 1) as f64), &tengah)?;
+        tulis(ws, r, 1, V::T(&x.no), &sel())?;
+        tulis(ws, r, 2, V::T(&tgl_teks(x.tgl)), &tengah)?;
+        tulis(ws, r, 3, V::N(x.tumpukan as f64), &sel().angka(FMT_INT))?;
+        tulis(ws, r, 4, V::N(x.vol), &sel().angka(FMT_VOL))?;
+        opsi(ws, r, 5, x.tarif.as_ref().map(|t| t.psdh), &sel().angka(FMT_TARIF))?;
+        opsi(ws, r, 6, x.tarif.as_ref().map(|t| t.dr_nilai), &sel().angka(FMT_TARIF))?;
+        tulis(ws, r, 7, V::T(x.tarif.as_ref().map(|t| t.dr_mata_uang.as_str()).unwrap_or("")), &tengah)?;
+        let kurs = x.tarif.as_ref().filter(|t| t.dr_mata_uang == "USD").map(|t| t.kurs.unwrap_or(crate::laporan::KURS_USD));
+        opsi(ws, r, 8, kurs, &sel().angka(FMT_TARIF))?;
+        opsi(ws, r, 9, x.psdh.map(|v| v as f64), &sel().angka(FMT_RP))?;
+        opsi(ws, r, 10, x.dr.map(|v| v as f64), &sel().angka(FMT_RP))?;
+        tulis(ws, r, 11, V::R(&format!("=SUM(J{n}:K{n})", n = r + 1)), &sel().angka(FMT_RP))?;
+        tulis(ws, r, 12, V::T(status_teks(x.lunas_psdh())), &tengah)?;
+        tulis(ws, r, 13, V::T(&x.ntpn_psdh), &sel())?;
+        tulis(ws, r, 14, V::T(&tgl_teks(x.tgl_psdh)), &tengah)?;
+        tulis(ws, r, 15, V::T(status_teks(x.lunas_dr())), &tengah)?;
+        tulis(ws, r, 16, V::T(&x.ntpn_dr), &sel())?;
+        tulis(ws, r, 17, V::T(&tgl_teks(x.tgl_dr)), &tengah)?;
+    }
+    r += 1;
+    gabung(ws, r, 0, r, 2, V::T(&format!("TOTAL ({} LHP)", d.len())), &tot().rata(FormatAlign::Center))?;
+    for c in 3..=AKHIR {
+        let fm = match c {
+            3 => Some(FMT_INT),
+            4 => Some(FMT_VOL),
+            9..=11 => Some(FMT_RP),
+            _ => None,
+        };
+        match fm {
+            Some(fm) => {
+                let h = huruf(c);
+                let rumus = if d.is_empty() { "=0".to_string() } else { format!("=SUM({h}{}:{h}{})", rh + 2, r) };
+                tulis(ws, r, c, V::R(&rumus), &tot().angka(fm))?;
+            }
+            None => tulis(ws, r, c, V::K, &tot())?,
+        }
+    }
+    let catatan = r + 1;
+    gabung(
+        ws, catatan, 0, catatan, AKHIR,
+        V::T("Catatan: kayu stapel (t_stapel_meter_lhp, Rimba Campuran) dihitung terpisah dari batang. Estimasi = volume × tarif satuan No. LHP stapel; LHP tanpa tarif tidak ikut dihitung. Status Lunas = NTPN sudah dicatat."),
+        &f(8.0).warna(0x666666).bungkus(),
+    )?;
+    ws.set_row_height(catatan, 24)?;
+    cetak_akhir(ws, catatan, AKHIR, rh)
+}
+
 async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let (d, ket) = muat_laporan(&s, &a).await?;
+    let status = arg(&a, "status");
+    let saring = |p: bool, q: bool| match status {
+        "Belum" => !(p && q),
+        "Bayar" => p && q,
+        _ => true,
+    };
+    let no_lhp = arg(&a, "no_lhp").trim().to_string();
+    // Per SKSHHK: tahun = tahun SKSHHK; tidak disertakan bila dicetak untuk satu No. LHP saja.
+    let skshhk = if no_lhp.is_empty() {
+        let (dari, ke) = tahun_arg(&a).map(|t| (format!("{t}-01-01"), format!("{t}-12-31"))).unwrap_or_default();
+        let mut v = crate::laporan::daftar_skshhk(&s, &dari, &ke).await?;
+        v.retain(|x| {
+            let lunas = |k: &str| x.get(k).and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty());
+            saring(lunas("ntpn_psdh"), lunas("ntpn_dr"))
+        });
+        v.reverse();
+        v.sort_by_key(|x| (tgl_json(x.get("tanggal_skshhk")).0, x.get("no_skshhk").and_then(Value::as_str).unwrap_or("").to_string()));
+        Some(v)
+    } else {
+        None
+    };
+    let mut stapel = crate::lap_psdh_stapel::muat(&s, tahun_arg(&a), &no_lhp).await?;
+    stapel.retain(|x| saring(x.lunas_psdh(), x.lunas_dr()));
     let tgl = hari_ini();
     let ket = format!("{ket}   |   Dicetak: {} {} {}", tgl.format("%d"), BULAN_ID[chrono::Datelike::month(&tgl) as usize], tgl.format("%Y"));
     let e = galat_xlsx;
@@ -852,6 +1351,10 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     lembar_rekap(wb.add_worksheet(), &d, &ket).map_err(e)?;
     lembar_rincian(wb.add_worksheet(), &d, &ket).map_err(e)?;
     lembar_spesies(wb.add_worksheet(), &d, &ket).map_err(e)?;
+    if let Some(v) = &skshhk {
+        lembar_skshhk(wb.add_worksheet(), v, &ket).map_err(e)?;
+    }
+    lembar_stapel(wb.add_worksheet(), &stapel, &ket).map_err(e)?;
     let mut nama = "Laporan_PSDH_DR_per_LHP".to_string();
     if let Some(t) = tahun_arg(&a) {
         nama.push_str(&format!("_{t}"));
@@ -876,6 +1379,34 @@ mod tests {
         assert_eq!(angka_sel(&Sel::Teks("10125".into()), "PSDH"), Ok(Some(10125.0)));
         assert!(angka_sel(&Sel::Float(-1.0), "PSDH").is_err());
         assert!(angka_sel(&Sel::Teks("abc".into()), "PSDH").is_err());
+    }
+
+    #[test]
+    fn ntpn_dan_tanggal_bayar_dari_sel() {
+        assert_eq!(ntpn_sel(&Sel::Kosong, "NTPN"), Ok(None));
+        assert_eq!(ntpn_sel(&Sel::Teks(" - ".into()), "NTPN"), Ok(None));
+        assert_eq!(ntpn_sel(&Sel::Teks(" A1B2C3 ".into()), "NTPN"), Ok(Some("A1B2C3".into())));
+        // NTPN yang diketik angka di Excel tidak boleh jadi "1.2e15"
+        assert_eq!(ntpn_sel(&Sel::Float(1234567890123456.0), "NTPN"), Ok(Some("1234567890123456".into())));
+        assert!(ntpn_sel(&Sel::Teks("X".repeat(51)), "NTPN").is_err());
+
+        let d = |y, m, h| Some(NaiveDate::from_ymd_opt(y, m, h).unwrap());
+        assert_eq!(tgl_sel(&Sel::Kosong, "Tgl"), Ok(None));
+        assert_eq!(tgl_sel(&Sel::Teks("05/03/2026".into()), "Tgl"), Ok(d(2026, 3, 5)));
+        assert_eq!(tgl_sel(&Sel::Teks("2026-03-05".into()), "Tgl"), Ok(d(2026, 3, 5)));
+        assert_eq!(tgl_sel(&Sel::Int(46086), "Tgl"), Ok(d(2026, 3, 5)));
+        assert!(tgl_sel(&Sel::Teks("31/02/2026".into()), "Tgl").is_err());
+    }
+
+    #[test]
+    fn bayar_kosong_tidak_menimpa() {
+        let lama = Bayar { ntpn_psdh: Some("L".into()), tgl_dr: NaiveDate::from_ymd_opt(2026, 1, 2), ..Default::default() };
+        let isi = Bayar { ntpn_dr: Some("B".into()), ..Default::default() };
+        let baru = isi.timpa(&lama);
+        assert_eq!(baru.ntpn_psdh.as_deref(), Some("L"));
+        assert_eq!(baru.ntpn_dr.as_deref(), Some("B"));
+        assert_eq!(baru.tgl_dr, lama.tgl_dr);
+        assert!(Bayar::default().kosong());
     }
 
     #[test]

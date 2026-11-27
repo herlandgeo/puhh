@@ -1,0 +1,25 @@
+name: Uji Backend Rust
+
+# Backend produksi = backend-rs (Flask sudah dihapus). Uji unit + uji kompatibilitas (fixture JSON)
+# berjalan tanpa basis data dan tanpa Python.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'backend-rs/**'
+      - '.github/workflows/test-rust.yml'
+  pull_request:
+    paths:
+      - 'backend-rs/**'
+  workflow_dispatch:
+
+jobs:
+  cargo-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-rs
+    steps:
+      - uses: actions/checkout@v4
+      - name: Uji
+        run: cargo test --locked

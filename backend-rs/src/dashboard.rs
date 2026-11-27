@@ -124,13 +124,13 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         )
     } else {
         "SELECT
-            COUNT(*) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',CURRENT_DATE))    AS bulan_batang,
-            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',CURRENT_DATE)),0)::numeric,2)   AS bulan_volume,
-            COUNT(DISTINCT no_skshhk) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',CURRENT_DATE)) AS bulan_skshhk,
-            COUNT(*) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM CURRENT_DATE))      AS tahun_batang,
-            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM CURRENT_DATE)),0)::numeric,2)      AS tahun_volume,
-            COUNT(DISTINCT no_skshhk) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM CURRENT_DATE))    AS tahun_skshhk,
-            COUNT(DISTINCT pembeli)  FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM CURRENT_DATE))     AS tahun_pembeli,
+            COUNT(*) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Jakarta')::date))    AS bulan_batang,
+            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Jakarta')::date)),0)::numeric,2)   AS bulan_volume,
+            COUNT(DISTINCT no_skshhk) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Jakarta')::date)) AS bulan_skshhk,
+            COUNT(*) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date))      AS tahun_batang,
+            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date)),0)::numeric,2)      AS tahun_volume,
+            COUNT(DISTINCT no_skshhk) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date))    AS tahun_skshhk,
+            COUNT(DISTINCT pembeli)  FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date))     AS tahun_pembeli,
             COUNT(*)                                                                                       AS total_batang,
             ROUND(COALESCE(SUM(volume_jual),0)::numeric,2)                                                AS total_volume,
             COUNT(DISTINCT no_skshhk)                                                                     AS total_skshhk
@@ -141,12 +141,12 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
     let sql_trend_jual = "SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan, COUNT(*) AS batang,
                ROUND(COALESCE(SUM(volume_jual),0)::numeric,2) AS volume
         FROM t_penjualan
-        WHERE tanggal_skshhk >= (CURRENT_DATE - INTERVAL '11 months')::date
+        WHERE tanggal_skshhk >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '11 months')::date
         GROUP BY 1 ORDER BY 1";
     let sql_trend_lhp = "SELECT TO_CHAR(tanggal_lhp,'YYYY-MM') AS bulan, COUNT(*) AS batang,
                ROUND(COALESCE(SUM(volume_m3),0)::numeric,2) AS volume
         FROM t_lhp_batang
-        WHERE tanggal_lhp >= (CURRENT_DATE - INTERVAL '11 months')::date
+        WHERE tanggal_lhp >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '11 months')::date
           AND status_baris <> 'VOID'
         GROUP BY 1 ORDER BY 1";
     let belum_terjual = "NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu=b.id_potongan AND p.is_bucking=TRUE)";
@@ -239,22 +239,18 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
          GROUP BY p.kelompok_jenis"
     );
 
+    // 14 kueri dalam SATU perjalanan (dulu 14 perjalanan berurutan: 7–35 dtk ke Supabase)
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
-    let q = sqlx::query;
-    let lhp = db::semua_di(&mut c, q(&sql_lhp)).await?;
-    let bck = db::semua_di(&mut c, q(&sql_bck)).await?;
-    let lhc = db::semua_di(&mut c, q(&sql_lhc)).await?;
-    let jp = db::semua_di(&mut c, q(&sql_jual)).await?;
-    let trend_jual = db::semua_di(&mut c, q(sql_trend_jual)).await?;
-    let trend_lhp = db::semua_di(&mut c, q(sql_trend_lhp)).await?;
-    let stok_kel = db::semua_di(&mut c, q(&sql_kel)).await?;
-    let stok_diam = db::semua_di(&mut c, q(&sql_diam)).await?;
-    let top = db::semua_di(&mut c, q(&sql_top)).await?;
-    let stok_blok = db::semua_di(&mut c, q(&sql_blok)).await?;
-    let lhc_side = db::semua_di(&mut c, q(&sql_lhc_side)).await?;
-    let lhp_side = db::semua_di(&mut c, q(&sql_lhp_side)).await?;
-    let lhc_kel = db::semua_di(&mut c, q(&sql_lhc_kel)).await?;
-    let lhp_kel = db::semua_di(&mut c, q(&sql_lhp_kel)).await?;
+    let mut h = db::semua_banyak(
+        &mut c,
+        &[&sql_lhp, &sql_bck, &sql_lhc, &sql_jual, sql_trend_jual, sql_trend_lhp, &sql_kel, &sql_diam, &sql_top, &sql_blok,
+          &sql_lhc_side, &sql_lhp_side, &sql_lhc_kel, &sql_lhp_kel],
+    )
+    .await?
+    .into_iter();
+    let mut ambil = || h.next().unwrap_or_default();
+    let (lhp, bck, lhc, jp, trend_jual, trend_lhp, stok_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
+    let (stok_diam, top, stok_blok, lhc_side, lhp_side, lhc_kel, lhp_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
     let (lhp, bck, lhc, lhc_side, lhp_side) = (pertama(lhp), pertama(bck), pertama(lhc), pertama(lhc_side), pertama(lhp_side));
     let g = |m: &Baris, k: &str| m.get(k).cloned().unwrap_or(Value::Null);
 
@@ -414,7 +410,7 @@ pub(crate) async fn hitung_trend(
         w.push(format!("EXTRACT(MONTH FROM tanggal_skshhk) = {m}"));
     }
     if tahun.is_none() && bulan.is_none() {
-        w.push(format!("tanggal_skshhk >= (CURRENT_DATE - INTERVAL '{weeks_back} weeks')::date"));
+        w.push(format!("tanggal_skshhk >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '{weeks_back} weeks')::date"));
     }
     let w = w.join(" AND ");
     let sql_minggu = format!(

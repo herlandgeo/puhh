@@ -13,6 +13,7 @@ import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { usePitaHalaman } from '../../components/PitaPerintah'
+import { useBisaTulis } from './kerangka'
 import { useConfirm } from '../../components/ConfirmModal'
 
 const JENIS_LABEL: Record<string, string> = { gergajian: 'Kayu Gergajian', serpih: 'Kayu Serpih', chipper: 'Kayu Chipper' }
@@ -20,6 +21,7 @@ const JENIS_LABEL: Record<string, string> = { gergajian: 'Kayu Gergajian', serpi
 import { fmtTgl, fmtVol4 as fmtVol, fmtInt as fmtN } from '../../utils/fmt'
 
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 export default function TabBAPIndustri() {
   const konfirmasi = useConfirm()
   const [rows, setRows] = useState<Rec[]>([])
@@ -55,9 +57,10 @@ export default function TabBAPIndustri() {
   }
 
   // Perintah tab ini tampil di pita (gaya Word), bukan di badan lembar
+  const bisaTulis = useBisaTulis()
   usePitaHalaman([{
     label: 'BAP Olahan',
-    utama: { ikon: Plus, teks: 'Buat\nBAP', aksi: () => setForm({}) },
+    utama: bisaTulis && { ikon: Plus, teks: 'Buat\nBAP', aksi: () => setForm({}) },
     kecil: [{ ikon: RefreshCw, teks: 'Muat ulang', aksi: muat, nonaktif: loading }],
   }], [loading])
 
@@ -114,11 +117,11 @@ export default function TabBAPIndustri() {
                       target={`/api/industri/bap-olahan/${encodeURIComponent(r.id_ba)}/preview`}/>
                     {r.status === 'Draft' && (<>
                       <button className="btn btn-secondary btn-sm" title="Sunting BAP"
-                        onClick={() => setForm({ ...r, _edit: true })}>
+                        disabled={!bisaTulis} onClick={() => setForm({ ...r, _edit: true })}>
                         <Pencil size={12} />
                       </button>
                       <button className="btn btn-secondary btn-sm" title="Hapus BAP"
-                        onClick={() => hapus(r)}>
+                        disabled={!bisaTulis} onClick={() => hapus(r)}>
                         <Trash2 size={12} />
                       </button>
                     </>)}
@@ -144,6 +147,7 @@ export default function TabBAPIndustri() {
 
 /** Form buat/sunting BAP: pilih penjualan olahan, nomor BA, dan para pihak. */
 function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: () => void; onSaved: () => void }) {
+  usePopupTutup(onClose)
   const sunting = !!awal._edit
   const [daftar, setDaftar] = useState<Rec[]>([])
   const [petugas, setPetugas] = useState<Rec[]>([])
@@ -214,7 +218,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: '#0b1220cc' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card w-full max-w-2xl max-h-[90vh] overflow-auto">

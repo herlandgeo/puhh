@@ -3,6 +3,7 @@
 //! Juga quick-login + token perangkat (`t_remember_token`, pola selector/validator).
 //! Manajemen user ada di `user.rs`.
 
+use crate::aktivitas::ip_pembatas;
 use crate::config::Config;
 use crate::guard::{ApiError, AuthUser, RefreshUser};
 use crate::py::Badan;
@@ -29,13 +30,6 @@ pub struct AppState {
     pub pool: PgPool,
     pub cfg: Arc<Config>,
     pub limiter: Arc<Limiter>,
-    pub proxy: Arc<crate::proxy::Proxy>,
-}
-
-impl FromRef<AppState> for Arc<crate::proxy::Proxy> {
-    fn from_ref(s: &AppState) -> Self {
-        s.proxy.clone()
-    }
 }
 
 impl FromRef<AppState> for Arc<Config> {
@@ -53,8 +47,12 @@ impl Limiter {
     }
     /// true = boleh lanjut.
     pub fn izinkan(&self, rute: &'static str, ip: IpAddr, maks: usize, jendela: Duration) -> bool {
-        let mut m = self.0.lock().unwrap();
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let sekarang = Instant::now();
+        // buang kunci yang semua catatannya sudah lewat jendela (tanpa ini peta tumbuh terus)
+        if m.len() > 1024 {
+            m.retain(|_, v| v.last().is_some_and(|t| sekarang.duration_since(*t) < jendela));
+        }
         let hit = m.entry((ip, rute)).or_default();
         hit.retain(|t| sekarang.duration_since(*t) < jendela);
         if hit.len() >= maks {
@@ -124,6 +122,7 @@ pub async fn user_permissions(pool: &PgPool, role: &str) -> Result<Vec<String>, 
     let sql = match role {
         "superadmin" => "SELECT feature_key FROM m_role_permission",
         "viewer" => "SELECT feature_key FROM m_role_permission WHERE viewer = TRUE",
+        "monitor" => "SELECT feature_key FROM m_role_permission WHERE monitor = TRUE",
         "operator" => "SELECT feature_key FROM m_role_permission WHERE operator = TRUE",
         "admin" => "SELECT feature_key FROM m_role_permission WHERE admin_role = TRUE",
         _ => return Ok(vec![]), // di luar matrix (mis. 'industri')
@@ -214,9 +213,10 @@ async fn jadi_akun(st: &AppState, r: Option<sqlx::postgres::PgRow>) -> Result<Op
     let role: String = r.get("role");
     let hash: String = r.get::<Option<String>, _>("password_hash").unwrap_or_default();
     let permissions = user_permissions(&st.pool, &role).await.map_err(galat_db)?;
+    let plugins = crate::plugin_app::plugin_user(&st.pool, &id.to_string(), &role).await;
     let payload = json!({
         "id": id, "username": username, "nama": nama, "jabatan": jabatan,
-        "role": role, "permissions": permissions,
+        "role": role, "permissions": permissions, "plugins": plugins,
     });
     Ok(Some((Akun { id, username, nama, role, payload }, hash)))
 }
@@ -254,7 +254,7 @@ async fn login(
     jar: CookieJar,
     Badan(d): Badan,
 ) -> Result<Response, ApiError> {
-    if !st.limiter.izinkan("login", addr.ip(), 10, Duration::from_secs(300)) {
+    if !st.limiter.izinkan("login", ip_pembatas(&headers, addr), 10, Duration::from_secs(300)) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "Terlalu banyak percobaan login. Coba lagi dalam 5 menit.",
@@ -287,6 +287,13 @@ async fn login(
             let h = h.clone();
             tokio::task::spawn_blocking(move || bcrypt::verify(pw, &h).unwrap_or(false)).await.unwrap_or(false)
         }
+        // akun tak dikenal: tetap bayar biaya bcrypt supaya waktu jawaban tidak membocorkan nama akun
+        (None, Some(pw)) => tokio::task::spawn_blocking(move || {
+            let _ = bcrypt::verify(pw, &HASH_PALSU);
+            false
+        })
+        .await
+        .unwrap_or(false),
         _ => false,
     };
     let Some((akun, _)) = akun.filter(|_| cocok) else {
@@ -307,14 +314,19 @@ async fn login(
     Ok((jar, Json(body)).into_response())
 }
 
+/// Hash bcrypt cadangan (cost sama dengan akun asli), dihitung sekali saat pertama dibutuhkan.
+static HASH_PALSU: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| bcrypt::hash("tidak-dipakai", 12).unwrap_or_default());
+
 /// Tukar token perangkat (selector + validator) dengan sesi JWT, tanpa password.
 async fn quick_login(
     State(st): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
     Badan(d): Badan,
 ) -> Result<Response, ApiError> {
-    if !st.limiter.izinkan("quick-login", addr.ip(), 20, Duration::from_secs(300)) {
+    if !st.limiter.izinkan("quick-login", ip_pembatas(&headers, addr), 20, Duration::from_secs(300)) {
         return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi dalam 5 menit."));
     }
     let selector = teks_badan(&d, "selector")?.trim().to_string();
@@ -427,18 +439,50 @@ async fn logout(State(st): State<AppState>, jar: CookieJar) -> Response {
     (jar, Json(json!({ "ok": true, "pesan": "Logout berhasil" }))).into_response()
 }
 
+/// Satu perjalanan ke basis data: akun + izin + plugin (dulu 3–6 kueri berurutan; /auth/me menahan
+/// layar pertama). Bila tabel plugin belum ada (DB lama) → jalur lama yang membuatnya.
+const SQL_ME: &str = "
+SELECT u.id, u.username, u.nama, u.jabatan, u.no_hp, u.role, u.status, u.last_login,
+       ARRAY(SELECT p.feature_key FROM m_role_permission p
+              WHERE CASE u.role::text WHEN 'superadmin' THEN TRUE WHEN 'viewer' THEN p.viewer
+                                      WHEN 'monitor' THEN p.monitor
+                                      WHEN 'operator' THEN p.operator WHEN 'admin' THEN p.admin_role ELSE FALSE END
+              ORDER BY p.feature_key COLLATE \"C\")::text[] AS _izin,
+       ARRAY(SELECT a.id FROM m_plugin_app a
+              WHERE u.role::text = 'superadmin'
+                 OR EXISTS (SELECT 1 FROM m_plugin_akses k WHERE k.plugin_id = a.id AND k.user_id = u.id)
+              ORDER BY a.nama)::text[] AS _plugin
+  FROM m_user u WHERE u.id = $1";
+
 async fn me(State(st): State<AppState>, AuthUser(c): AuthUser) -> Result<Response, ApiError> {
     let id: i32 = c
         .sub
         .parse()
         .map_err(|_| ApiError::new(StatusCode::UNAUTHORIZED, "Token tidak valid"))?;
+    match sqlx::query(SQL_ME).bind(id).persistent(false).fetch_optional(&st.pool).await {
+        Ok(Some(r)) => {
+            let mut user = crate::db::baris_ke_json(&r);
+            let izin = user.remove("_izin").unwrap_or(json!([]));
+            let plugin = user.remove("_plugin").unwrap_or(json!([]));
+            user.insert("permissions".into(), izin);
+            user.insert("plugins".into(), plugin);
+            // null = tanpa pembatasan; daftar = hanya modul ini (akses.rs)
+            let batas = crate::akses::akses_user(&st.pool, id).await?;
+            user.insert("akses_modul".into(), batas.map_or(Value::Null, |s| json!(s.into_iter().collect::<Vec<_>>())));
+            return Ok(Json(Value::Object(user)).into_response());
+        }
+        Ok(None) => return Err(ApiError::new(StatusCode::NOT_FOUND, "User tidak ditemukan")),
+        // 42P01 = tabel plugin belum ada → jalur lama di bawah (membuat tabelnya)
+        Err(e) if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("42P01") => {}
+        Err(e) => return Err(crate::db::galat_db(e)),
+    }
     let row = sqlx::query(
         "SELECT id, username, nama, jabatan, no_hp, role, status, last_login FROM m_user WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&st.pool)
     .await
-    .map_err(galat_db)?;
+    .map_err(crate::db::galat_db)?;
     let Some(r) = row else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "User tidak ditemukan"));
     };
@@ -447,6 +491,7 @@ async fn me(State(st): State<AppState>, AuthUser(c): AuthUser) -> Result<Respons
     let role = user.get("role").and_then(Value::as_str).unwrap_or("").to_string();
     let permissions = user_permissions(&st.pool, &role).await.unwrap_or_default();
     user.insert("permissions".into(), json!(permissions));
+    user.insert("plugins".into(), json!(crate::plugin_app::plugin_user(&st.pool, &id.to_string(), &role).await));
     Ok(Json(Value::Object(user)).into_response())
 }
 

@@ -218,8 +218,11 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
         None => None,
     };
 
+    let iso = crate::dokumen_iso::ambil(&s.pool, "rekap_mutasi").await;
     let ws = book.get_sheet_by_name_mut(&sn).map_err(|_| galat_500())?;
     tmpl::logo_tinggi(ws, 2.14, tmpl::RASIO_BANNER_BULAT);
+    // kop ISO templat (L3 Nomor, L4 Tanggal Terbit, L5 Revisi, L6 Tanggal Revisi) dari master
+    crate::dokumen_iso::isi_kop_templat(ws, 12, 3, &iso, crate::dokumen_iso::FormatTgl::Garis, true);
     if ws.get_column_dimension("C").map(|c| c.get_width()).filter(|w| *w > 0.0 && *w < 25.0).is_some() {
         ws.get_column_dimension_mut("C").set_width(25.0);
     }
@@ -389,6 +392,6 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<R
     }
 
     let bytes = tmpl::simpan(&book)?;
-    let nama = format!("{bulan:02}. ITCI.FRM.PUH.01.14.00 - Daftar dan Rekapitulasi Mutasi Kayu Bulat.xlsx");
+    let nama = format!("{bulan:02}. {}Daftar dan Rekapitulasi Mutasi Kayu Bulat.xlsx", crate::dokumen_iso::awalan_berkas(&iso.no_register));
     Ok(([(header::CONTENT_TYPE, MIME.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], bytes).into_response())
 }

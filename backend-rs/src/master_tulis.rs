@@ -9,7 +9,6 @@
 //! bukan per jenis × tabel. Hasilnya sama karena `nama_jenis` unik tanpa memandang huruf;
 //! jumlah perjalanan ke Supabase turun dari ±8×N jadi 8.
 //!
-//! Tetap di Flask: unggah/templat Excel (`/tarif-psdh/upload`, `/tpn/upload`,
 //! `/rencana-operasional/upload`, dan `/template`-nya).
 
 use crate::auth::AppState;
@@ -113,6 +112,7 @@ fn pesan_jenis_hutan() -> String {
 }
 
 async fn tambah_blok(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let kode = teks_strip(&d, "kode_blok");
     let nama = teks_strip(&d, "nama_blok");
@@ -153,6 +153,7 @@ async fn tambah_blok(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) ->
 }
 
 async fn edit_blok(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_blok_rkt WHERE kode_blok=$1").bind(&kode)).await?.is_none() {
@@ -210,8 +211,7 @@ fn tahun_blok(kode: &str) -> String {
         }
     }
     let Some(mut tahun) = terakhir else {
-        use chrono::Datelike;
-        return chrono::Local::now().year().to_string();
+        return crate::db::hari_ini_wib().format("%Y").to_string();
     };
     if blok_co(&kode.to_uppercase()) {
         tahun += 1;
@@ -236,6 +236,7 @@ fn jenis_blok(kode: &str) -> &'static str {
 }
 
 async fn sync_blok(u: AuthUser, State(s): State<AppState>) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     // Blok master harus mencakup semua blok yang dipakai data lapangan & rencana.
     let gabung = ["t_lhc", "t_lhc_pengukuran", "t_lhp_batang", "m_rencana_operasional"]
@@ -287,6 +288,7 @@ const PROP_KELOMPOK: [(&str, &str); 8] = [
 ];
 
 async fn tambah_jenis(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     wajib(&d, &[("kode_jenis", "Kode"), ("nama_jenis", "Nama"), ("kelompok", "Kelompok")])?;
     if !matches!(d["kelompok"].as_str(), Some("Meranti") | Some("RC")) {
@@ -318,6 +320,7 @@ async fn tambah_jenis(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
 }
 
 async fn edit_jenis(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     // Edit jenis (termasuk KODE & KELOMPOK) HANYA superadmin: kelompok merambat ke transaksi.
     if u.0.role.as_deref().unwrap_or("") != "superadmin" {
@@ -389,6 +392,7 @@ async fn edit_jenis(u: AuthUser, State(s): State<AppState>, Path(kode): Path<Str
 }
 
 async fn sync_kelompok(u: AuthUser, State(s): State<AppState>) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     if u.0.role.as_deref().unwrap_or("") != "superadmin" {
         return galat(StatusCode::FORBIDDEN, "Hanya superadmin yang boleh menyinkron kelompok");
@@ -416,6 +420,7 @@ async fn sync_kelompok(u: AuthUser, State(s): State<AppState>) -> Hasil {
 }
 
 async fn sync_jenis_dari_pengukuran(u: AuthUser, State(s): State<AppState>) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let baru = db::semua_di(
@@ -469,6 +474,7 @@ async fn sync_jenis_dari_pengukuran(u: AuthUser, State(s): State<AppState>) -> H
 // ── TARIF PSDH/DR ──────────────────────────────────────────
 
 async fn upsert_tarif_psdh(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let kode = teks_strip(&d, "kode_jenis");
     let sortimen = teks_strip(&d, "sortimen").to_uppercase();
@@ -527,6 +533,7 @@ async fn upsert_tarif_psdh(u: AuthUser, State(s): State<AppState>, Badan(d): Bad
 }
 
 async fn hapus_per_id(u: &AuthUser, s: &AppState, tabel: &str, id: i64) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let n = db::jalankan(&mut c, sqlx::query(&format!("DELETE FROM {tabel} WHERE id=$1")).bind(id as i32)).await?;
@@ -543,6 +550,7 @@ async fn delete_tarif_psdh(u: AuthUser, State(s): State<AppState>, Path(id): Pat
 // ── LUAS PETAK ─────────────────────────────────────────────
 
 async fn upsert_luas_petak(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let blok = teks_strip(&d, "kode_blok");
     let petak = teks_strip(&d, "petak");
@@ -582,6 +590,7 @@ async fn delete_luas_petak(u: AuthUser, State(s): State<AppState>, Path(id): Pat
 // ── TPK ────────────────────────────────────────────────────
 
 async fn tambah_tpk(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     wajib(&d, &[("kode_tpk", "Kode TPK"), ("nama_tpk", "Nama TPK")])?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -607,6 +616,7 @@ async fn tambah_tpk(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> 
 }
 
 async fn edit_tpk(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_tpk WHERE kode_tpk=$1").bind(&kode)).await?.is_none() {
@@ -633,6 +643,7 @@ async fn edit_tpk(u: AuthUser, State(s): State<AppState>, Path(kode): Path<Strin
 // ── TPn ────────────────────────────────────────────────────
 
 async fn tambah_tpn(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     wajib(&d, &[("kode_tpn", "Kode TPn"), ("nama_tpn", "Nama TPn")])?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -660,6 +671,7 @@ async fn tambah_tpn(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> 
 }
 
 async fn edit_tpn(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_tpn WHERE kode_tpn=$1").bind(&kode)).await?.is_none() {
@@ -686,6 +698,7 @@ async fn edit_tpn(u: AuthUser, State(s): State<AppState>, Path(kode): Path<Strin
 }
 
 async fn delete_tpn(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::jalankan(&mut c, sqlx::query("DELETE FROM m_tpn WHERE kode_tpn=$1").bind(&kode)).await? == 0 {
@@ -697,6 +710,7 @@ async fn delete_tpn(u: AuthUser, State(s): State<AppState>, Path(kode): Path<Str
 // ── KONTRAKTOR ─────────────────────────────────────────────
 
 async fn tambah_kontraktor(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     wajib(&d, &[("kode_kontraktor", "Kode"), ("nama_kontraktor", "Nama")])?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -721,6 +735,7 @@ async fn tambah_kontraktor(u: AuthUser, State(s): State<AppState>, Badan(d): Bad
 }
 
 async fn edit_kontraktor(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let (mut p, mut sets) = (Param::default(), Vec::new());
     for (f, cast) in [("nama_kontraktor", ""), ("no_kontrak", ""), ("status", "::status_aktif")] {
@@ -741,6 +756,7 @@ async fn edit_kontraktor(u: AuthUser, State(s): State<AppState>, Path(kode): Pat
 // ── PETUGAS ────────────────────────────────────────────────
 
 async fn tambah_petugas(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     wajib(&d, &[("nama", "Nama"), ("jabatan", "Jabatan"), ("jenis", "Jenis")])?;
     if !matches!(d["jenis"].as_str(), Some("pimpinan") | Some("ganisph") | Some("petugas")) {
@@ -761,6 +777,7 @@ async fn tambah_petugas(u: AuthUser, State(s): State<AppState>, Badan(d): Badan)
 }
 
 async fn edit_petugas(u: AuthUser, State(s): State<AppState>, Path(id): Path<i64>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let id = id as i32;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -786,6 +803,7 @@ async fn edit_petugas(u: AuthUser, State(s): State<AppState>, Path(id): Path<i64
 }
 
 async fn delete_petugas(u: AuthUser, State(s): State<AppState>, Path(id): Path<i64>) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let id = id as i32;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -832,6 +850,7 @@ pub(crate) async fn kode_kontraktor(c: &mut sqlx::PgConnection, v: Option<&Value
 }
 
 async fn tambah_rencana_op(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     wajib(&d, &[("tahun", "Tahun"), ("kode_blok", "Blok"), ("petak", "Petak")])?;
     let Some(tahun) = int_py(d.get("tahun")) else {
@@ -878,6 +897,7 @@ async fn tambah_rencana_op(u: AuthUser, State(s): State<AppState>, Badan(d): Bad
 }
 
 async fn edit_rencana_op(u: AuthUser, State(s): State<AppState>, Path(id): Path<i64>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let id = id as i32;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;

@@ -128,9 +128,9 @@ export function TabPetugas() {
           kolom={[
     { kunci: 'nama', label: 'Nama', lebar: 200 },
     { kunci: 'jabatan', label: 'Jabatan', lebar: 200 },
-    { kunci: 'jenis', label: 'Jenis', lebar: 90, render: r => <span className={`badge ${r.jenis==='pimpinan' ? 'badge-teal' : r.jenis==='ganisph' ? 'badge-yellow' : ''}`} style={r.jenis==='petugas'?{background:'#f1f5f9',color:'#64748b'}:{}}>{r.jenis}</span> },
+    { kunci: 'jenis', label: 'Jenis', lebar: 90, render: r => <span className={`badge ${r.jenis==='pimpinan' ? 'badge-teal' : r.jenis==='ganisph' ? 'badge-yellow' : ''}`} style={r.jenis==='petugas'?{background:'var(--t-abu-bg)',color:'var(--t-abu-tx2)'}:{}}>{r.jenis}</span> },
     { kunci: 'no_reg', label: 'No. Reg', lebar: 130 },
-    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'var(--t-abu-bg)',color:'var(--t-abu-tx2)'}}>Nonaktif</span> },
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button>{r.status==='Aktif' && <button onClick={()=>handleDelete(r.id)} className="ta-alat" title="Hapus" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>}</span>) },
   ]}

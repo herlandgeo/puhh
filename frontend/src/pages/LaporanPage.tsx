@@ -18,6 +18,7 @@ import { TabStapelMeter } from './laporan/TabStapelMeter'
 import { TabSasaranMutu } from './laporan/TabSasaranMutu'
 import { TabHarian } from './laporan/TabHarian'
 import { TabBAStokOpname } from './laporan/TabBAStokOpname'
+import { TabBASKSHHK } from './laporan/TabBASKSHHK'
 
 const TAB_GROUPS = [
   { id:'wajib', title:'Wajib Pemerintah',
@@ -28,6 +29,7 @@ const TAB_GROUPS = [
       { id:'psdh',     label:'PSDH/DR',  icon: Receipt,       desc:'Hitungan PNBP per jenis & sortimen' },
       { id:'bap',      label:'BAP',      icon: ClipboardList, desc:'Berita Acara Pemeriksaan' },
       { id:'ba_so',    label:'BA Stok Opname', icon: ClipboardCheck, desc:'BA Pemeriksaan Stock Opname (ITCI.FRM.PUH.01.12.00)' },
+      { id:'ba_skshhk', label:'BA SKSHHK', icon: ClipboardCheck, desc:'BA Penerbitan & Pemeriksaan SKSHHK + Lampiran (ITCI.FRM.PUH.01.07.00 / 01.08.00)' },
     ]},
   { id:'internal', title:'Internal',
     desc:'Rekap untuk kebutuhan manajemen',
@@ -89,6 +91,7 @@ export default function LaporanPage() {
       {tab === 'stapel'       && <TabStapelMeter />}
       {tab === 'harian'       && <TabHarian />}
       {tab === 'ba_so'        && <TabBAStokOpname />}
+      {tab === 'ba_skshhk'    && <TabBASKSHHK />}
     </div>
   )
 }

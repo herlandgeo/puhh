@@ -105,7 +105,7 @@ const SECT_LETTER: &str = "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/>\
      <w:pgMar w:top=\"1418\" w:right=\"1134\" w:bottom=\"1418\" w:left=\"1701\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>";
 
 /// Kemas `document.xml` menjadi berkas .docx (kertas Letter tegak).
-fn kemas(isi_body: &str) -> Result<Vec<u8>, ApiError> {
+pub(crate) fn kemas(isi_body: &str) -> Result<Vec<u8>, ApiError> {
     kemas_dengan(isi_body, SECT_LETTER)
 }
 

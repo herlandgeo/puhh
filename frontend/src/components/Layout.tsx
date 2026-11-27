@@ -1,23 +1,30 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav, bolehMasuk, type ItemNav } from '../config/nav'
+import { t } from '../utils/bahasa'
 import type { NilaiAuth } from '../hooks/useAuth'
 import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
-import { useState, useEffect, useRef, type ReactNode, type CSSProperties } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
+// panel Asisten AI dimuat hanya saat dibuka
+const AsistenAI = lazy(() => import('./AsistenAI'))
 import toast from 'react-hot-toast'
 import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
+import { useNotifikasi } from '../hooks/useNotifikasi'
+import { suaraAktif, aturSuara, playNotifSound } from '../utils/sound'
+import { fmtTglSlashJam } from '../utils/fmt'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
 import BarStatus, { StatusProvider } from './BarStatus'
+import PenundaanSaya from './PenundaanSaya'
 import KontrolZoom from './KontrolZoom'
 import { useZoom } from '../hooks/useZoom'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
@@ -110,7 +117,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           )}
           {!!results?.lhp?.length && (
             <div className="mb-1">
-              <div className="dropdown-section">LHP</div>
+              <div className="dropdown-section">{t('LHP')}</div>
               {results.lhp.map(r => (
                 <button key={r.id_kayu} onClick={() => go('/lhp')}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[var(--c-surface2)] transition-colors">
@@ -125,7 +132,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           )}
           {!!results?.penjualan?.length && (
             <div className="mb-1">
-              <div className="dropdown-section">Penjualan</div>
+              <div className="dropdown-section">{t('Penjualan')}</div>
               {results.penjualan.map(r => (
                 <button key={r.id} onClick={() => go('/penjualan')}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[var(--c-surface2)] transition-colors">
@@ -140,7 +147,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
           )}
           {!!results?.customer?.length && (
             <div>
-              <div className="dropdown-section">Pembeli</div>
+              <div className="dropdown-section">{t('Pembeli')}</div>
               {results.customer.map(r => (
                 <button key={r.id} onClick={() => go('/customer')}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[var(--c-surface2)] transition-colors">
@@ -214,7 +221,7 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
         <div className="dropdown-menu">
           {overflowItems.length > 0 && (
             <>
-              <div className="dropdown-section">Menu Utama</div>
+              <div className="dropdown-section">{t('Menu Utama')}</div>
               {overflowItems.map(item => {
                 if (item.onlyRoles && !item.onlyRoles.includes(user?.role ?? '')) return null
                 if (item.perm ? !can(item.perm) : (item.minRole && !hasRole(item.minRole))) return null
@@ -225,11 +232,11 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
                     onClick={() => setOpen(false)}
                     className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}>
                     <item.icon size={14} />
-                    {item.label}
+                    {t(item.label)}
                   </NavLink>
                 )
               })}
-              <div className="dropdown-section">Administrasi</div>
+              <div className="dropdown-section">{t('Pengaturan')}</div>
             </>
           )}
           {ADMIN_ITEMS.map(item => {
@@ -241,10 +248,10 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
                 onClick={() => setOpen(false)}
                 className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}>
                 <item.icon size={14} />
-                {item.label}
+                {t(item.label)}
                 {item.badge && (
                   <span className="ml-auto text-[9px] px-1 rounded"
-                    style={{ background: '#fef2f2', color: '#991b1b' }}>{item.badge}</span>
+                    style={{ background: 'var(--t-merah-bg)', color: 'var(--t-merah-tx2)' }}>{item.badge}</span>
                 )}
               </NavLink>
             )
@@ -302,7 +309,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }: {
                   transition: 'all 0.12s',
                 }}>
                 <item.icon size={15} />
-                {item.label}
+                {t(item.label)}
               </NavLink>
             )
           })}
@@ -343,7 +350,7 @@ function LiveClock() {
  * sama tingginya untuk semua halaman, dan ruang kiri bebas dipakai panel
  * penyaring. Sumbernya tetap config/nav.js beserta aturan hak aksesnya.
  */
-function PitaNavigasi() {
+function PitaNavigasi({ tugas }: { tugas: number }) {
   const { hasRole, can, user } = useAuth()
   const location = useLocation()
   const grupHalaman = useGrupHalaman().filter((g): g is Grup => !!g)
@@ -377,7 +384,7 @@ function PitaNavigasi() {
           Beranda
         </NavLink>
         {grup.map((g, i) => (
-          <button key={g.judul} onClick={() => setTab(i)}
+          <button key={t(g.judul)} onClick={() => setTab(i)}
             style={{ height: 24, padding: '0 13px', fontSize: 12.5,
                      fontWeight: i === tab ? 700 : 500,
                      color: i === tab ? 'var(--c-accent)' : 'var(--c-text2)',
@@ -385,7 +392,7 @@ function PitaNavigasi() {
                      border: `1px solid ${i === tab ? 'var(--c-border)' : 'transparent'}`,
                      borderBottom: `1px solid ${i === tab ? 'var(--c-surface)' : 'transparent'}`,
                      borderRadius: '5px 5px 0 0', cursor: 'pointer' }}>
-            {g.judul}
+            {t(g.judul)}
           </button>
         ))}
       </div>
@@ -405,7 +412,7 @@ function PitaNavigasi() {
                                    : location.pathname.startsWith(it.to)
               return (
                 <NavLink key={it.to} to={it.to}
-                  title={bolehMasuk(it, { user, can }) ? it.label : `${it.label} — belum diberi akses (Pengaturan → Hak Akses)`}
+                  title={bolehMasuk(it, { user, can }) ? it.label : `${t(it.label)} — belum diberi akses (Pengaturan → Hak Akses)`}
                   style={{
                     width: 72, minWidth: 60, height: 54, flexShrink: 1,
                     display: 'flex', flexDirection: 'column',
@@ -423,17 +430,25 @@ function PitaNavigasi() {
                     {!bolehMasuk(it, { user, can }) && (
                       <Lock size={10} style={{ position: 'absolute', right: -6, bottom: -3, color: 'var(--c-text2)' }} />
                     )}
+                    {it.to === '/persetujuan' && tugas > 0 && (
+                      <span title={`${tugas} pengajuan menunggu tindakan Anda`}
+                        style={{ position: 'absolute', top: -7, right: -9, minWidth: 16, height: 16, padding: '0 4px',
+                                 borderRadius: 8, background: '#dc2626', color: '#fff', fontSize: 9.5,
+                                 fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>
+                        {tugas > 9 ? '9+' : tugas}
+                      </span>
+                    )}
                   </span>
                   <span style={{ padding: '0 2px', width: '100%', overflow: 'hidden',
                                  display: '-webkit-box', WebkitLineClamp: 2,
-                                 WebkitBoxOrient: 'vertical' }}>{it.label}</span>
+                                 WebkitBoxOrient: 'vertical' }}>{t(it.label)}</span>
                 </NavLink>
               )
             })}
           </div>
           <div style={{ textAlign: 'center', fontSize: 10.5, color: 'var(--c-text3)',
                         padding: '1px 0 3px' }}>
-            {isi.judul}
+            {t(isi.judul)}
           </div>
         </div>
 
@@ -457,13 +472,13 @@ function KeteranganLayar({ layar }: { layar: string }) {
   return (
     <>
       <div style={{ fontSize: 12, color: 'var(--c-text2)', lineHeight: 1.5 }}>
-        Layar <b style={{ color: 'var(--c-text)' }}>{layar}</b> belum punya
-        penyaring sendiri di panel ini. Penyaringnya ada di atas tabel.
+        Penyaring untuk tampilan <b style={{ color: 'var(--c-text)' }}>{layar}</b> ini
+        ada di atas tabel, bukan di panel.
       </div>
       {tetangga.length > 1 && (
         <div>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text)', margin: '2px 0 4px' }}>
-            {kelompok?.title || 'Layar lain'}
+            {t(kelompok?.title || 'Layar lain')}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {tetangga.map(it => (
@@ -474,7 +489,7 @@ function KeteranganLayar({ layar }: { layar: string }) {
                            ? 'var(--c-side-active-text)' : 'var(--c-text)',
                          background: location.pathname.startsWith(it.to)
                            ? 'var(--c-side-active)' : 'transparent' }}>
-                <it.icon size={14} style={{ color: 'var(--c-accent)' }} /> {it.label}
+                <it.icon size={14} style={{ color: 'var(--c-accent)' }} /> {t(it.label)}
               </NavLink>
             ))}
           </div>
@@ -495,15 +510,16 @@ function PanelPenyaring({ atas, buka, onTutup, judul = 'Penyaring', bawaan = nul
   const isi = useIsiPanel()
   if (!buka) return null
   return (
-    <aside className="hidden md:flex flex-col" style={{
+    <aside className="hidden md:flex flex-col" aria-label={judul} style={{
       position: 'fixed', top: atas, left: 0, bottom: 24, width: 250, zIndex: 35,
       background: 'var(--c-side-bg)', borderRight: '1px solid var(--c-border)',
     }}>
       <div style={{ height: 26, display: 'flex', alignItems: 'center', gap: 6,
                     padding: '0 8px', borderBottom: '1px solid var(--c-border)' }}>
         <b style={{ fontSize: 11.5, color: 'var(--c-text)' }}>{judul}</b>
-        <button onClick={onTutup} title="Tutup panel"
-          style={{ marginLeft: 'auto', color: 'var(--c-text3)', background: 'transparent' }}>
+        <button type="button" onClick={onTutup} title="Tutup panel" aria-label="Tutup panel penyaring"
+          style={{ marginLeft: 'auto', color: 'var(--c-text3)', background: 'transparent',
+                   width: 24, height: 24, display: 'grid', placeItems: 'center', borderRadius: 4 }}>
           <X size={13} />
         </button>
       </div>
@@ -546,6 +562,7 @@ function IsiLayout() {
   const [poAlerts,     setPoAlerts]     = useState<PeringatanPo[]>([])
   const [showAlerts,   setShowAlerts]   = useState(false)
   const [showSearch,   setShowSearch]   = useState(false)
+  const [showAsisten,  setShowAsisten]  = useState(false)
   const [showMobile,   setShowMobile]   = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isOnline,     setIsOnline]     = useState(navigator.onLine)
@@ -574,13 +591,23 @@ function IsiLayout() {
         const list: PeringatanPo[] = r.data?.alerts || []
         setPoAlerts(list)
         poN = list.length
+        // toast hanya saat ada PO kritis yang BELUM pernah diberitahukan (bukan tiap buka/refresh);
+        // lonceng tetap menampilkan jumlahnya. Bila sudah tidak ada yang kritis, pengingat direset.
         const danger = list.filter(a => a.level === 'danger')
-        if (danger.length > 0) {
+        const sig = danger.map(a => a.id).sort((x, y) => x - y).join(',')
+        if (!danger.length) localStorage.removeItem('sipuhh_po_kritis')
+        else if (localStorage.getItem('sipuhh_po_kritis') !== sig) {
+          localStorage.setItem('sipuhh_po_kritis', sig)
           toast.error(`${danger.length} Kontrak/PO kritis: deadline/volume hampir habis`, { duration: 6000 })
         }
       }).catch(() => {}),
     ]).then(() => setAlertCount(stokN + poN))
   }, [])
+
+  // pengajuan plugin & pengingat data (GET /api/notifikasi, tiap 2 menit)
+  const notif = useNotifikasi(!!user)
+  const [suara, setSuara] = useState(suaraAktif)
+  const jumlahLonceng = alertCount + notif.belum
 
   useEffect(() => {
     if (!showAlerts) return
@@ -610,7 +637,7 @@ function IsiLayout() {
   const { updateInfo, dismiss: dismissUpdate } = useUpdateCheck()
   const vw = useViewportWidth()
 
-  const ROLE_LABEL: Record<string, string> = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
+  const ROLE_LABEL: Record<string, string> = { viewer: 'Viewer', monitor: 'Viewer/Monitor', operator: 'Operator', admin: 'Admin', superadmin: 'Superadmin' }
   const initial = user?.nama?.charAt(0)?.toUpperCase() || '?'
 
   const bannerH = (!isOnline || dataTersimpan) ? 30 : 0
@@ -712,8 +739,9 @@ function IsiLayout() {
         </NavLink>
 
         {vw >= 768 && (
-          <button onClick={() => setPanelBuka(b => !b)} style={topbarIcon}
-            title={panelBuka ? 'Tutup panel penyaring' : 'Buka panel penyaring'}>
+          <button type="button" onClick={() => setPanelBuka(b => !b)} style={topbarIcon}
+            title={panelBuka ? 'Tutup panel penyaring' : 'Buka panel penyaring'}
+            aria-label={panelBuka ? 'Tutup panel penyaring' : 'Buka panel penyaring'} aria-expanded={panelBuka}>
             {panelBuka ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
         )}
@@ -735,6 +763,12 @@ function IsiLayout() {
                borderRadius: 4, padding: '0 4px', fontSize: 10.5 }}>Ctrl+K</kbd>
         </button>
 
+        {/* Asisten AI (hanya baca) */}
+        <button onClick={() => setShowAsisten(o => !o)} title="Asisten AI (hanya baca)"
+          style={{ ...topbarIcon, color: showAsisten ? 'var(--c-accent)' : topbarIcon.color }}>
+          <Sparkles size={15} />
+        </button>
+
         {/* Pencarian isi data (dokumen, batang, SKSHHK) */}
         <button onClick={() => setShowSearch(true)} title="Cari data (/)" style={topbarIcon}>
           <Database size={15} />
@@ -746,12 +780,12 @@ function IsiLayout() {
 
         {/* Lonceng peringatan kontrak/PO */}
         <div ref={alertMenuRef} style={{ position: 'relative' }}>
-          <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o => !o)} title="Peringatan">
+          <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o => !o)} title="Notifikasi">
             <Bell size={16} />
-            {alertCount > 0 && (
+            {jumlahLonceng > 0 && (
               <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
                 style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
-                {alertCount > 9 ? '9+' : alertCount}
+                {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
             )}
           </button>
@@ -761,7 +795,48 @@ function IsiLayout() {
               overflowY: 'auto', background: 'var(--c-surface)', border: '1px solid var(--c-border)',
               borderRadius: 6, boxShadow: 'var(--shadow-md)', zIndex: 1000,
             }}>
-              <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)',
+              <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)', display: 'flex', alignItems: 'center',
+                            fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>
+                <span style={{ flex: 1 }}>Notifikasi ({notif.daftar.length})</span>
+                <button onClick={() => { const v = !suara; aturSuara(v); setSuara(v); if (v) playNotifSound() }}
+                  title={suara ? 'Matikan suara notifikasi & input' : 'Hidupkan suara notifikasi & input'}
+                  style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, marginRight: 8,
+                           color: suara ? 'var(--c-accent)' : 'var(--c-text3)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                  {suara ? <Volume2 size={13} /> : <VolumeX size={13} />} Suara
+                </button>
+                {notif.belum > 0 && (
+                  <button onClick={() => notif.tandaiDibaca(notif.daftar.map(n => n.id))}
+                    style={{ fontSize: 11, fontWeight: 400, color: 'var(--c-accent)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                    Tandai semua dibaca
+                  </button>
+                )}
+              </div>
+              {notif.daftar.length === 0 && (
+                <div style={{ padding: 12, fontSize: 12, color: 'var(--c-text3)', textAlign: 'center' }}>
+                  Tidak ada notifikasi baru.
+                </div>
+              )}
+              {notif.daftar.map(n => {
+                const warna = { info: '#2563eb', warning: '#d97706', danger: '#dc2626', success: '#16a34a' }[n.level]
+                const baru = !notif.dibaca.has(n.id)
+                return (
+                  <button key={n.id}
+                    onClick={() => { notif.tandaiDibaca([n.id]); setShowAlerts(false); navigate(n.ke) }}
+                    style={{
+                      display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px',
+                      background: baru ? 'var(--c-surface2)' : 'transparent', border: 'none',
+                      borderBottom: '1px solid var(--c-border)', cursor: 'pointer', borderLeft: `3px solid ${warna}`,
+                    }}>
+                    <div style={{ fontSize: 12, fontWeight: baru ? 600 : 500, color: 'var(--c-text)', display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {baru && <span style={{ width: 6, height: 6, borderRadius: 3, background: warna, flexShrink: 0 }} />}
+                      {n.judul}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--c-text2)', marginTop: 2 }}>{n.isi}</div>
+                    {n.waktu && <div style={{ fontSize: 10, color: 'var(--c-text3)', marginTop: 2 }}>{fmtTglSlashJam(n.waktu)}</div>}
+                  </button>
+                )
+              })}
+              <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)',
                             fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>
                 Peringatan Kontrak/PO ({poAlerts.length})
               </div>
@@ -832,7 +907,7 @@ function IsiLayout() {
       </header>
 
       {/* ── Pita navigasi (desktop) ── */}
-      {vw >= 768 && <PitaNavigasi />}
+      {vw >= 768 && <PitaNavigasi tugas={notif.tugas} />}
 
       {/* ── Panel penyaring dok kiri ── */}
       <PanelPenyaring atas={bannerH + tinggiKepala} buka={panelBuka && vw >= 768}
@@ -871,14 +946,25 @@ function IsiLayout() {
       } as CSSProperties}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
         <div key={location?.pathname || 'page'} className="page-enter app-main"
-          style={zoom !== 100 ? { zoom: zoom / 100 } : undefined}>
+          style={zoom !== 100 ? {
+            zoom: zoom / 100,
+            // max-width 1400 ikut di-zoom: dibagi faktor zoom supaya lebar tampilnya tetap,
+            // jadi zoom out = tabel lebih lebar (lebih banyak kolom terlihat)
+            maxWidth: 1400 / (zoom / 100),
+          } : undefined}>
           <ErrorBoundary level="page">
+            <PenundaanSaya />
             <Outlet />
           </ErrorBoundary>
         </div>
       </main>
 
       <CariPerintah />
+      {showAsisten && (
+        <Suspense fallback={null}>
+          <AsistenAI atas={bannerH + 36} onClose={() => setShowAsisten(false)} />
+        </Suspense>
+      )}
       <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}

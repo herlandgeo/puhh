@@ -7,8 +7,10 @@ import { useTpk, namaTpk, JENIS_META } from './kerangka'
 
 import type { Rec } from '../../types/data'
 import type { ReactNode } from 'react'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 // Rincian satu dokumen penjualan: kepala dokumen + seluruh set ukurannya.
 export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: () => void }) {
+  usePopupTutup(onClose)
   const { daftar } = useTpk()
   const h = d.header || {}
   const items = d.items || []
@@ -26,6 +28,7 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
       ['Tanggal', tgl(h.tanggal)],
       ['No. Dokumen', h.no_dokumen || '-'],
       ['No. DKDS', h.no_dkds || '-'],
+      ['No. DKO', h.no_dko || '-'],
       ['TPK', namaTpk(daftar, h.kode_tpk)],
       ['Jenis Produk', JENIS_META[h.jenis_produksi]?.label || h.jenis_produksi || '-'],
       ['Kelompok Jenis', h.kelompok_jenis
@@ -39,6 +42,8 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
       ['Alamat Loka Bongkar', h.alamat_bongkar || '-'],
       ['Alat Angkut', h.alat_angkut || '-'],
       ['Jenis Kendaraan', h.jenis_kendaraan || '-'],
+      ['Identitas Alat Angkut', h.identitas_alat_angkut || '-'],
+      ['Nama Pengemudi', h.nama_driver || '-'],
     ]],
     ['Volume & Nilai', [
       ['Volume Dokumen', h.volume_m3 != null ? `${fmtV(h.volume_m3)} m³` : '-'],
@@ -55,7 +60,7 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
   ]
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-4xl w-full max-h-[85vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}>

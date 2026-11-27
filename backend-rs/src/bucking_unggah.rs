@@ -244,7 +244,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         ids.dedup();
         let mut p = Param::default();
         let ph: Vec<String> = ids.iter().map(|i| p.ikat_str(i)).collect();
-        p.kueri(&format!("UPDATE t_lhp_batang SET status_baris='DIBUCKING', updated_at=now() WHERE id_kayu IN ({})", ph.join(",")))
+        p.kueri(&format!("UPDATE t_lhp_batang SET status_baris='DIBUCKING', updated_at=now() WHERE id_kayu IN ({}) AND status_baris IN ('AKTIF','DIBUCKING')", ph.join(",")))
             .execute(&mut *c)
             .await
             .map_err(db::galat_db)?;

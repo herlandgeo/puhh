@@ -1,7 +1,6 @@
 //! Padanan `catat_aktivitas` (`utils/audit_helper.py`, dipasang `after_request` di `app.py`):
 //! setiap permintaan tulis yang BERHASIL dan dilayani Rust dicatat ke `audit_log`
-//! (`tabel='api'`). Permintaan yang diteruskan ke Flask tidak dicatat di sini — Flask
-//! mencatatnya sendiri, jadi tidak ada catatan ganda.
+//! (`tabel='api'`).
 
 use crate::auth::AppState;
 use crate::guard::autentikasi;
@@ -17,10 +16,6 @@ use axum::{
 use serde_json::{json, Map, Value};
 use std::net::SocketAddr;
 
-/// Penanda jawaban hasil proxy ke Flask.
-#[derive(Clone, Copy)]
-pub struct Diteruskan;
-
 /// Kunci yang DITAMBAHKAN handler ke badan JSON permintaan. Di Flask ringkasan aktivitas dibuat
 /// sesudah view berjalan dan membaca objek `request.get_json()` yang sama (sudah dimutasi view),
 /// sehingga kunci hasil hitungan (mis. `volume_m3`, `vol_gr` pada PUT LHP) ikut tercatat.
@@ -34,22 +29,59 @@ const LEWATI: [&str; 11] = [
     "/api/pengukuran/buku-ukur/lookup", "/api/penarikan/klaim/resolve",
     "/api/laporan/sipashut/lapor/resolve",
 ];
-const RAHASIA: [&str; 8] = ["password", "password_baru", "password_lama", "token", "validator",
-    "secret", "github_token", "fonnte_token"];
+const RAHASIA: [&str; 9] = ["password", "password_baru", "password_lama", "token", "validator",
+    "secret", "github_token", "fonnte_token", "api_key"];
 const PENANDA: [&str; 12] = ["id", "id_kayu", "no_skshhk", "no_ba", "no_lhp", "kode_blok", "petak",
     "kode_tpk", "kode_tpn", "username", "tanggal", "penjualan_id"];
 /// Badan JSON lebih besar dari ini tidak diringkas (hanya untuk badan yang dibaca Rust).
 const BATAS_RINGKAS: usize = 2 * 1024 * 1024;
 
-/// `get_client_ip()`.
+/// Header penerus IP hanya dipercaya bila ada proxy tepercaya di depan server (`SIPUHH_PROXY=1`,
+/// mis. Hugging Face Space / nginx). Tanpa proxy, klien bisa memalsukan header ini.
+fn proxy_tepercaya() -> bool {
+    static P: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *P.get_or_init(|| std::env::var("SIPUHH_PROXY").is_ok_and(|v| v.trim() == "1"))
+}
+
+/// `get_client_ip()`. Entri TERAKHIR `X-Forwarded-For` = yang ditambahkan proxy sendiri
+/// (entri pertama dibuat klien dan bisa dipalsukan).
 pub fn ip_klien(h: &HeaderMap, alamat: Option<SocketAddr>) -> Option<String> {
-    if let Some(v) = h.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        return Some(v.split(',').next().unwrap_or("").trim().to_string());
-    }
-    if let Some(v) = h.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-        return Some(v.to_string());
+    if proxy_tepercaya() {
+        if let Some(ip) = h
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit(',').next())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(ip.to_string());
+        }
+        if let Some(v) = h.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+            return Some(v.trim().to_string());
+        }
     }
     alamat.map(|a| a.ip().to_string())
+}
+
+/// IP untuk pembatas laju (login): sama dengan `ip_klien`, dalam bentuk alamat.
+pub fn ip_pembatas(h: &HeaderMap, alamat: SocketAddr) -> std::net::IpAddr {
+    ip_klien(h, Some(alamat)).and_then(|s| s.parse().ok()).unwrap_or(alamat.ip())
+}
+
+#[cfg(test)]
+mod uji_ip {
+    use super::ip_klien;
+    use axum::http::HeaderMap;
+    use std::net::SocketAddr;
+
+    #[test]
+    fn tanpa_proxy_pakai_alamat_soket() {
+        // SIPUHH_PROXY tidak diset di lingkungan uji: header klien diabaikan
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", "1.2.3.4".parse().unwrap());
+        let a: SocketAddr = "10.0.0.5:4000".parse().unwrap();
+        assert_eq!(ip_klien(&h, Some(a)).as_deref(), Some("10.0.0.5"));
+    }
 }
 
 /// `json.dumps(obj, ensure_ascii=False)` — pemisah `", "` dan `": "` (menentukan panjang).
@@ -152,7 +184,7 @@ pub async fn catat_aktivitas(State(s): State<AppState>, req: Request, next: Next
         }
     }
     let status = res.status().as_u16();
-    if res.extensions().get::<Diteruskan>().is_some() || status >= 400 {
+    if status >= 400 {
         return res;
     }
 

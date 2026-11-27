@@ -8,10 +8,10 @@
 import { useState, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { Copy, CalendarRange, Eraser, Download, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import Spinner, { Modal } from '../../components/Spinner'
 import { unduhBerkas } from '../../utils/preview'
-import { fmtVol, fmtRp, fmtNum } from '../../utils/fmt'
+import { fmtVol, fmtRp, fmtNum, fmtTglSlash } from '../../utils/fmt'
 import type { Rec } from '../../types/data'
 
 export interface IsiTarif { psdh_rp: string; dr_nilai: string; dr_mata_uang: string; kurs_usd: string }
@@ -53,7 +53,7 @@ export async function simpanTarifLhp(noLhp: string, rows: Rec[], tarif: PetaTari
              dr_mata_uang: t.dr_mata_uang, kurs_usd: t.dr_mata_uang === 'USD' ? t.kurs_usd : '' }
   })
   const { data } = await api.put('/laporan/psdh/tarif-lhp', { no_lhp: noLhp, tarif: daftar })
-  return data as { disimpan: number; dihapus: number }
+  return data as { disimpan: number; dihapus: number; menunggu_persetujuan?: boolean }
 }
 
 /** Bulat ke rupiah dengan aturan yang sama dengan backend (ties-to-even). */
@@ -128,7 +128,7 @@ export function TabelTarifLhp({ noLhp, rows, tarif, setTarif, bisaEdit, lhpList 
       const { data } = await api.get('/laporan/psdh/lhp-detail', { params: { no_lhp: salinDari } })
       const sumber = tarifDariRincian(data.rows.filter((r: Rec) => r.tarif_source === 'lhp'))
       terapkan(sumber, true, salinDari)
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memuat tarif LHP sumber') }
+    } catch (e) { tampilGalat(e, 'Gagal memuat tarif LHP sumber') }
     finally { setSibuk(false) }
   }
 
@@ -266,7 +266,7 @@ export function useRincianLhp(noLhp: string) {
       const t = tarifDariRincian(data.rows)
       setDetail(data); setTarif(t); setAwal(t)
       return data as Rec
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memuat rincian LHP'); return null }
+    } catch (e) { tampilGalat(e, 'Gagal memuat rincian LHP'); return null }
     finally { setMemuat(false) }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -330,8 +330,14 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
     setSibuk('simpan')
     try {
       const { data } = await kirim(berkas, false)
+      if (data.menunggu_persetujuan) {
+        toast('Unggahan diajukan — menunggu persetujuan', { icon: '⏳' })
+        onSaved()
+        return
+      }
       const r = data.ringkas
-      toast.success(`Tarif tersimpan: ${r.baru} baru · ${r.ubah} diubah · ${r.lhp} LHP`)
+      toast.success(`Tersimpan: ${r.baru} tarif baru · ${r.ubah} diubah · ${r.lhp} LHP`
+        + (r.bayar_lhp ? ` · pembayaran ${r.bayar_lhp} LHP` : ''))
       onSaved()
     } catch (e) { setGalatSimpan(e.response?.data?.errors || null) }
     finally { setSibuk('') }
@@ -339,7 +345,8 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
 
   const r = hasil?.ringkas
   const galat: Rec[] = galatSimpan || hasil?.errors || []
-  const adaPerubahan = !!r && (r.baru + r.ubah) > 0
+  const adaPerubahan = !!r && (r.baru + r.ubah + (r.bayar_lhp || 0)) > 0
+  const bayar: Rec[] = hasil?.bayar || []
   const baris: Rec[] = (hasil?.baris || []).filter((b: Rec) => b.status !== 'sama')
   const pilihanLingkup: [string, string][] = [...(noLhp ? [['lhp', 'LHP ini saja'] as [string, string]] : []), ['belum', 'LHP belum lengkap'], ['semua', 'Semua LHP']]
 
@@ -368,7 +375,8 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
           </div>
           <div className="text-[11px]" style={{ color: 'var(--c-text2)' }}>
             Templat sudah berisi No. LHP, spesies, sortimen, batang &amp; volume (tarif yang sudah ada ikut tertulis).
-            Isi kolom PSDH, DR, Mata Uang &amp; Kurs; jangan ubah No. LHP, Spesies, Sortimen. Baris tanpa PSDH &amp; DR dilewati.
+            Isi kolom PSDH, DR, Mata Uang &amp; Kurs; jangan ubah No. LHP, Spesies, Sortimen. Baris tanpa PSDH &amp; DR tidak mengubah tarif.
+            NTPN &amp; Tanggal Bayar (dd/mm/yyyy) berlaku untuk seluruh No. LHP — cukup isi satu baris per LHP; sel kosong = tidak diubah.
           </div>
         </div>
 
@@ -391,6 +399,7 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
               <span className="badge badge-amber">{r.ubah} diubah</span>
               <span className="badge badge-gray">{r.sama} sama</span>
               <span className="badge badge-gray">{r.dilewati} dilewati (kosong)</span>
+              {!!r.bayar_lhp && <span className="badge badge-teal">pembayaran {r.bayar_lhp} LHP</span>}
               <span className={`badge ${galat.length ? 'badge-red' : 'badge-green'}`}>{galat.length} galat</span>
               <span className="ml-auto">{r.lhp} LHP · Est. PSDH <b>{fmtRp(r.estimasi_psdh)}</b> · Est. DR <b>{fmtRp(r.estimasi_dr)}</b></span>
             </div>
@@ -443,7 +452,36 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
                 </table>
               </div>
             )}
-            {!galat.length && !adaPerubahan && <div className="text-xs" style={{ color: 'var(--c-text2)' }}>Tidak ada perubahan: semua tarif di berkas sama dengan yang tersimpan.</div>}
+            {bayar.length > 0 && (
+              <div className="border rounded overflow-auto max-h-40" style={{ borderColor: 'var(--c-border)' }}>
+                <table className="tbl">
+                  <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
+                    <tr><th>Status</th><th>No. LHP</th><th>NTPN PSDH</th><th>Tanggal Bayar PSDH</th><th>NTPN DR</th><th>Tanggal Bayar DR</th></tr>
+                  </thead>
+                  <tbody>
+                    {bayar.map((b, i) => {
+                      const [kls, lbl] = STATUS_BADGE[b.status] || ['badge-gray', b.status]
+                      const sel = (k: string, tgl = false) => {
+                        const baru = b.baru?.[k], lama = b.lama?.[k]
+                        const t = (v: string | null) => (v ? (tgl ? fmtTglSlash(v) : v) : '-')
+                        return <>{lama && lama !== baru && <span style={{ color: 'var(--c-text3)', textDecoration: 'line-through' }}>{t(lama)} </span>}{t(baru)}</>
+                      }
+                      return (
+                        <tr key={i}>
+                          <td><span className={`badge ${kls}`}>{lbl}</span></td>
+                          <td className="font-mono text-xs">{b.no_lhp}</td>
+                          <td className="font-mono text-xs">{sel('ntpn_psdh')}</td>
+                          <td className="text-xs">{sel('tanggal_psdh', true)}</td>
+                          <td className="font-mono text-xs">{sel('ntpn_dr')}</td>
+                          <td className="text-xs">{sel('tanggal_dr', true)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {!galat.length && !adaPerubahan && <div className="text-xs" style={{ color: 'var(--c-text2)' }}>Tidak ada perubahan: semua tarif &amp; pembayaran di berkas sama dengan yang tersimpan.</div>}
             {galat.length > 0 && <div className="text-xs" style={{ color: 'var(--c-danger)' }}>Perbaiki baris bermasalah di Excel lalu pilih berkasnya lagi. Selama masih ada galat, tidak ada yang disimpan.</div>}
           </div>
         )}
@@ -451,7 +489,7 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
         <div className="flex justify-end gap-2 pt-1 border-t border-[var(--c-border)]">
           <button className="btn btn-secondary" onClick={onClose}>Tutup</button>
           <button className="btn btn-primary" onClick={simpan} disabled={!!sibuk || !r || galat.length > 0 || !adaPerubahan}>
-            {sibuk === 'simpan' ? <><Spinner size={14}/> Menyimpan…</> : `Simpan ${r ? r.baru + r.ubah : 0} tarif`}
+            {sibuk === 'simpan' ? <><Spinner size={14}/> Menyimpan…</> : `Simpan ${r ? r.baru + r.ubah : 0} tarif${r?.bayar_lhp ? ` + pembayaran ${r.bayar_lhp} LHP` : ''}`}
           </button>
         </div>
       </div>

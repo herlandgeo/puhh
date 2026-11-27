@@ -118,7 +118,7 @@ export function TabBlok() {
     { kunci: 'lhc_belum', label: 'Belum LHP', lebar: 80, num: true, nilai: r => Number(r.lhc_belum)||0, format: v => fmt(v), jumlah: true },
     { kunci: 'lhp_total', label: 'LHP', lebar: 70, num: true, nilai: r => Number(r.lhp_total)||0, format: v => fmt(v), jumlah: true },
     { kunci: 'lhp_volume', label: 'Vol LHP (m³)', lebar: 100, num: true, nilai: r => Number(r.lhp_volume)||0, format: fmtV, jumlah: true, labelJumlah: 'Vol LHP' },
-    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+    { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'var(--t-abu-bg)',color:'var(--t-abu-tx2)'}}>Nonaktif</span> },
     hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
       render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
   ]}

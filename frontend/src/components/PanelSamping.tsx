@@ -58,8 +58,8 @@ export function GrupPanel({ label, anak, children, bawaanBuka = true, aktif = 0 
   const [buka, setBuka] = useState(bawaanBuka)
   return (
     <div>
-      <button onClick={() => setBuka(b => !b)}
-        style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%',
+      <button type="button" onClick={() => setBuka(b => !b)} aria-expanded={buka}
+        style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', minHeight: 24,
                  fontSize: 11.5, fontWeight: 700, color: 'var(--c-text)',
                  background: 'transparent', marginBottom: 4 }}>
         {buka ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {label}

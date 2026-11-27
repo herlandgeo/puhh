@@ -7,7 +7,7 @@ import { useState, useEffect, Fragment, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
@@ -21,6 +21,7 @@ import { fmtVol as fmtV, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } 
 import type { Rec } from '../types/data'
 import type { Customer, CustomerPo } from '../types/entities'
 import { tinggiVh } from '../utils/tinggi'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Form Customer (hanya info dasar) ─────────────────────
 const emptyForm = () => ({
   kode_customer:'', nama_customer:'',
@@ -32,6 +33,7 @@ const emptyForm = () => ({
 })
 
 function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSave: (...args: any[]) => any; onClose: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [form, setForm]       = useState(initial ? {...initial} : emptyForm())
   const [loading, setLoading] = useState(false)
   const [tab, setTab]         = useState('identitas')
@@ -55,7 +57,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
   ]
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
       <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
@@ -143,7 +145,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
 
           {tab === 'pic' && (
             <>
-              <div className="rounded-xl p-3 text-xs" style={{background:'#eff6ff',border:'1px solid #bfdbfe',color:'#1e40af'}}>
+              <div className="rounded-xl p-3 text-xs" style={{background:'var(--t-biru-bg)',border:'1px solid #bfdbfe',color:'var(--t-biru-tx)'}}>
                 PIC = contact person dari pihak pembeli
               </div>
               <div>
@@ -215,7 +217,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
       if (form.id) await api.put(`/customer/${customerId}/perpanjangan/${form.id}`, form)
       else         await api.post(`/customer/${customerId}/po/${poId}/perpanjangan`, form)
       toast.success('Perpanjangan tersimpan'); setForm(null); load(); onChanged?.()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
@@ -332,10 +334,10 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                   <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>
                     {fmtTgl(r.tgl_mulai)} - {fmtTgl(r.tgl_berakhir)}
                     {sisa != null && (sisa < 0
-                      ? <span className="ml-2 badge" style={{background:'#fee2e2',color:'#b91c1c'}}>Berakhir</span>
+                      ? <span className="ml-2 badge" style={{background:'var(--t-merah-bg2)',color:'var(--t-merah-tx)'}}>Berakhir</span>
                       : sisa <= 30
                         ? <span className="ml-2 badge" style={{background:'#fef3c7',color:'#b45309'}}>{sisa} hari lagi</span>
-                        : <span className="ml-2 badge" style={{background:'#dcfce7',color:'#15803d'}}>{sisa} hari lagi</span>)}
+                        : <span className="ml-2 badge" style={{background:'var(--t-hijau-bg2)',color:'var(--t-hijau-tx2)'}}>{sisa} hari lagi</span>)}
                   </div>
                   {(Number(r.volume_meranti_m3) > 0 || Number(r.volume_rc_m3) > 0) && (
                     <div className="text-xs mt-1 font-mono" style={{color:'#7c3aed'}}>
@@ -408,7 +410,7 @@ function BlokPO({ blok, setBlok, opsi, kontrak, denganHarga = true, batasNama = 
   return (
     <div className="pt-3 mt-1 space-y-2" style={{borderTop:'1px dashed var(--c-border)'}}>
       <div className="flex items-center justify-between">
-        <div className="text-xs font-semibold uppercase tracking-wide" style={{color:'#b45309'}}>{judul}</div>
+        <div className="text-xs font-semibold uppercase tracking-wide" style={{color:'var(--t-oranye-tx2)'}}>{judul}</div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBlok([...blok, emptyBlok()])}>
           <Plus size={12}/> Tambah Blok
         </button>
@@ -637,7 +639,7 @@ function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'#0369a1'}}>✓ SELESAI</span>
   )
   if (warn === 'kritis') return (
-    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#fee2e2',color:'#dc2626'}}>
+    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-merah-bg2)',color:'#dc2626'}}>
       <AlertCircle size={10}/> KRITIS {pct != null ? pct+'%' : ''}
     </span>
   )
@@ -999,7 +1001,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                   {po.blok?.length > 0 && (
                     <tr style={{background:'var(--c-surface2)'}}>
                       <td colSpan={canEdit ? 20 : 19} style={{padding:'6px 10px 10px'}}>
-                        <div className="text-xs font-semibold mb-1.5" style={{color:'#b45309'}}>
+                        <div className="text-xs font-semibold mb-1.5" style={{color:'var(--t-oranye-tx2)'}}>
                           Rincian per blok · <span className="font-mono">{po.no_po_kontrak}</span>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -1054,7 +1056,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                                   <div className="flex items-baseline justify-between text-[11px] font-semibold pt-0.5"
                                     style={{borderTop:'1px solid var(--c-border)'}}>
                                     <span>Pemasukan blok</span>
-                                    <span className="font-mono" style={{color:'#15803d'}}>{fmtRp(b.pemasukan)}</span>
+                                    <span className="font-mono" style={{color:'var(--t-hijau-tx2)'}}>{fmtRp(b.pemasukan)}</span>
                                   </div>
                                 </div>
                               )}
@@ -1063,7 +1065,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                         </div>
                         {po.pemasukan_blok > 0 && (
                           <div className="text-xs mt-2 text-right font-semibold" style={{color:'var(--c-text2)'}}>
-                            Total pemasukan dari rincian blok: <span className="font-mono" style={{color:'#15803d'}}>{fmtRp(po.pemasukan_blok)}</span>
+                            Total pemasukan dari rincian blok: <span className="font-mono" style={{color:'var(--t-hijau-tx2)'}}>{fmtRp(po.pemasukan_blok)}</span>
                           </div>
                         )}
                       </td>
@@ -1196,7 +1198,7 @@ export default function CustomerPage() {
     <>
       <GrupPanel label="Pencarian">
         <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input className="input" placeholder="Nama atau kode pembeli…" value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
+          <input aria-label="Pencarian" className="input" placeholder="Nama atau kode pembeli…" value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
           <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
           <button type="button" onClick={()=>{setInputQ('');setSearch('');load('')}} className="btn btn-secondary btn-sm">Reset</button>
         </form>
@@ -1217,7 +1219,7 @@ export default function CustomerPage() {
     { kunci: 'status', label: 'Status', lebar: 80,
       render: (r: any) => r.status === 'Aktif'
         ? <span className="badge badge-teal">Aktif</span>
-        : <span className="badge" style={{background:'#f1f5f9',color:'#64748b'}}>Nonaktif</span> },
+        : <span className="badge" style={{background:'var(--t-abu-bg)',color:'var(--t-abu-tx2)'}}>Nonaktif</span> },
     { kunci: 'no_iui', label: 'No. IUI', lebar: 150 },
     { kunci: 'no_hp', label: 'No. HP', lebar: 120 },
     { kunci: 'email', label: 'Email', lebar: 180 },

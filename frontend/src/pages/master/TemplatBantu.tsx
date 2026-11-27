@@ -10,6 +10,7 @@ import api from '../../utils/api'
 import { fmtTglSlashJam } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import type { Rec } from '../../types/data'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 
 /** Templat Word yang diisi otomatis (bisa diperiksa & diuji). */
 export const BISA_DIPERIKSA = ['bap/BAP_BASTK.docx', 'bap/BAP_BAPB.docx', 'rekap/Rekap_SKSHHK.docx']
@@ -30,8 +31,9 @@ interface BaRingkas { id_ba?: string; nomor_ba?: string; perihal?: string }
 const kode = (k: string) => k.replace('/', '__')
 
 function Kerangka({ judul, onClose, children, lebar = 'max-w-6xl' }: { judul: string; onClose: () => void; children: React.ReactNode; lebar?: string }) {
+  usePopupTutup(onClose)
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className={`relative card w-full ${lebar} shadow-2xl flex flex-col`} style={{ maxHeight: '92vh' }}>
         <div className="flex items-center gap-2 px-4 py-2" style={{ borderBottom: '1px solid var(--c-border)' }}>
@@ -48,7 +50,7 @@ function DaftarSaran({ judul, isi }: { judul: string; isi: { label: string; sara
   if (!isi.length) return null
   return (
     <div className="mb-3">
-      <div className="text-xs font-semibold mb-1" style={{ color: '#b45309' }}>{judul}</div>
+      <div className="text-xs font-semibold mb-1" style={{ color: 'var(--t-oranye-tx2)' }}>{judul}</div>
       <ul className="text-xs space-y-1">
         {isi.map(x => (
           <li key={x.label}>
@@ -67,7 +69,7 @@ function PanelLaporan({ lap }: { lap: Laporan }) {
   return (
     <div className="text-xs">
       <div className="flex items-center gap-2 mb-3 p-2 rounded"
-        style={{ background: lap.ok ? '#dcfce7' : '#fee2e2', color: lap.ok ? '#15803d' : '#b91c1c' }}>
+        style={{ background: lap.ok ? 'var(--t-hijau-bg2)' : 'var(--t-merah-bg2)', color: lap.ok ? 'var(--t-hijau-tx2)' : 'var(--t-merah-tx)' }}>
         {lap.ok ? <CheckCircle size={16} /> : <XCircle size={16} />}
         <b>{lap.ok ? 'Templat siap dipakai' : 'Ada yang perlu diperbaiki'}</b>
       </div>
@@ -79,9 +81,9 @@ function PanelLaporan({ lap }: { lap: Laporan }) {
       )}
       {lap.galat.length > 0 && (
         <div className="mb-3">
-          <div className="font-semibold mb-1" style={{ color: '#b91c1c' }}>Galat penulisan</div>
+          <div className="font-semibold mb-1" style={{ color: 'var(--t-merah-tx)' }}>Galat penulisan</div>
           {lap.galat.map((g, i) => (
-            <div key={i} className="mb-1 p-2 rounded" style={{ background: '#fef2f2', border: '1px solid #fecaca' }}>
+            <div key={i} className="mb-1 p-2 rounded" style={{ background: 'var(--t-merah-bg)', border: '1px solid #fecaca' }}>
               <div><b>{g.bagian}:</b> {g.pesan}</div>
               {g.konteks && <div className="mt-1 font-mono" style={{ color: 'var(--c-text2)' }}>“{g.konteks}”</div>}
             </div>
@@ -100,7 +102,7 @@ function PanelLaporan({ lap }: { lap: Laporan }) {
           <div className="flex flex-wrap gap-1">
             {lap.dipakai.map(v => (
               <code key={v} className="px-1 rounded"
-                style={{ background: lap.tak_dikenal.some(t => t.nama === v) ? '#fee2e2' : 'var(--c-surface2)' }}>{v}</code>
+                style={{ background: lap.tak_dikenal.some(t => t.nama === v) ? 'var(--t-merah-bg2)' : 'var(--c-surface2)' }}>{v}</code>
             ))}
           </div>
         </div>
@@ -230,7 +232,7 @@ export function UnggahPeriksaModal({ file, tersimpan, onClose, onSaved }: {
           <div className="flex-1 min-w-0 relative" style={{ background: '#e9eef3' }}>
             {proses && <div className="absolute top-2 right-3 text-xs flex items-center gap-1"><RefreshCw size={12} className="animate-spin" /> Membuat pratinjau…</div>}
             {galatPratinjau ? (
-              <div className="p-4 text-xs flex items-start gap-2" style={{ color: '#b91c1c' }}>
+              <div className="p-4 text-xs flex items-start gap-2" style={{ color: 'var(--t-merah-tx)' }}>
                 <AlertTriangle size={16} /> <span>{galatPratinjau}</span>
               </div>
             ) : html ? (
@@ -242,7 +244,7 @@ export function UnggahPeriksaModal({ file, tersimpan, onClose, onSaved }: {
 
       {!tersimpan && (
         <div className="flex items-center gap-2 px-4 py-2 justify-end" style={{ borderTop: '1px solid var(--c-border)', background: 'var(--c-surface2)' }}>
-          {lap && !lap.ok && <span className="text-xs mr-auto" style={{ color: '#b45309' }}>Masih ada catatan — tetap bisa disimpan, tapi periksa hasil cetaknya.</span>}
+          {lap && !lap.ok && <span className="text-xs mr-auto" style={{ color: 'var(--t-oranye-tx2)' }}>Masih ada catatan — tetap bisa disimpan, tapi periksa hasil cetaknya.</span>}
           <button className="btn btn-secondary btn-sm" onClick={onClose}>Batal</button>
           <button className="btn btn-primary btn-sm flex items-center gap-1" disabled={!berkas || simpan} onClick={simpanBerkas}>
             {simpan ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />} Simpan sebagai templat

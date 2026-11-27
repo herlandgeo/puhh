@@ -8,7 +8,7 @@ import {
   FileSpreadsheet, Calendar, History, ChevronDown,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import BuckingPage from './BuckingPage'
 import HistoryModal from '../components/HistoryModal'
@@ -33,6 +33,7 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 import type { Rec } from '../types/data'
 import type { LhpBatang, DaftarHalaman } from '../types/entities'
 import Spinner from '../components/Spinner'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // Daftar blok LENGKAP dari data nyata (LHP+pengukuran) — bukan hardcode.
 function useBlokOptions() {
   const [blok, setBlok] = useState<string[]>([])
@@ -42,11 +43,11 @@ function useBlokOptions() {
 
 function BadgeStatus({ val }: { val: any }) {
   const map: Record<string, Rec> = {
-    AKTIF:   { bg:'#f0fdf4', color:'#166534', border:'#86efac', label:'AKTIF' },
-    TERJUAL: { bg:'#eff6ff', color:'#1e40af', border:'#93c5fd', label:'TERJUAL' },
-    VOID:    { bg:'#fef2f2', color:'#991b1b', border:'#fca5a5', label:'VOID' },
+    AKTIF:   { bg:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'var(--t-hijau-garis)', label:'AKTIF' },
+    TERJUAL: { bg:'var(--t-biru-bg)', color:'var(--t-biru-tx)', border:'var(--t-biru-garis)', label:'TERJUAL' },
+    VOID:    { bg:'var(--t-merah-bg)', color:'var(--t-merah-tx2)', border:'var(--t-merah-garis)', label:'VOID' },
   }
-  const s = map[val] || { bg:'#f1f5f9', color:'#475569', border:'#cbd5e1', label:val }
+  const s = map[val] || { bg:'var(--t-abu-bg)', color:'var(--t-abu-tx)', border:'var(--t-abu-garis)', label:val }
   return <span className="badge text-xs" style={{ background:s.bg, color:s.color, border:`1px solid ${s.border}` }}>{s.label}</span>
 }
 function BadgeKelompok({ val }: { val: any }) {
@@ -56,14 +57,15 @@ function BadgeKelompok({ val }: { val: any }) {
 }
 function BadgeLhc({ val }: { val: any }) {
   return val==='SUDAH_LHP'
-    ? <span className="badge text-xs" style={{ background:'#f0fdf4', color:'#166534', border:'1px solid #86efac' }}>✓ LHP</span>
-    : <span className="badge text-xs" style={{ background:'#fef9c3', color:'#854d0e', border:'1px solid #fde047' }}>Belum LHP</span>
+    ? <span className="badge text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'1px solid var(--t-hijau-garis)' }}>✓ LHP</span>
+    : <span className="badge text-xs" style={{ background:'var(--t-kuning-bg)', color:'var(--t-kuning-tx)', border:'1px solid var(--t-kuning-garis)' }}>Belum LHP</span>
 }
 
 // ══════════════════════════════════════════════════════
 // MODAL GENERATE DARI LHC
 // ══════════════════════════════════════════════════════
 function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [step, setStep]         = useState(1)   // 1=filter&pilih, 2=konfig, 3=hasil
   const [loading, setLoading]   = useState(false)
   const [data, setData]         = useState<Rec[]>([])
@@ -140,7 +142,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
   const totalVolPilih = selectedRows.reduce((a,r) => a + Number(r.volume_m3||0), 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.6)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -344,7 +346,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
               <div className="rounded-xl p-5 text-center"
                 style={{
                   background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-                  border: `1px solid ${result.ok ? '#86efac' : '#fca5a5'}`
+                  border: `1px solid ${result.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`
                 }}>
                 {result.ok
                   ? <CheckCircle2 size={40} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
@@ -453,12 +455,12 @@ function RekapLHPPanel() {
 
 
   const KEL_DIAM_COLOR: Record<string, Rec> = {
-    '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
-    '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
-    '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
-    '40-49 cm': { bg:'#f0fdf4', text:'#15803d', border:'#86efac' },
-    '50-59 cm': { bg:'#fff7ed', text:'#c2410c', border:'#fdba74' },
-    '60 cm Up': { bg:'#fdf4ff', text:'#7e22ce', border:'#d8b4fe' },
+    '10-19 cm': { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' },
+    '20-29 cm': { bg:'var(--t-kuning-bg2)', text:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)' },
+    '30-39 cm': { bg:'var(--t-biru-bg)', text:'var(--t-biru-tx2)', border:'var(--t-biru-garis)' },
+    '40-49 cm': { bg:'var(--t-hijau-bg)', text:'var(--t-hijau-tx2)', border:'var(--t-hijau-garis)' },
+    '50-59 cm': { bg:'var(--t-oranye-bg2)', text:'var(--t-oranye-tx3)', border:'var(--t-oranye-garis2)' },
+    '60 cm Up': { bg:'var(--t-fuchsia-bg)', text:'var(--t-ungu-tx)', border:'var(--t-ungu-garis)' },
   }
 
   return (
@@ -638,7 +640,7 @@ function RekapLHPPanel() {
                   ) : (() => {
                     const tot = rekap.per_diameter?.reduce((a: number,r: Rec)=>a+Number(r.batang),0)||0
                     return rekap.per_diameter?.map((r: Rec,i: number) => {
-                      const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
+                      const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                       return (
                         <tr key={i}>
                           <td><span className="badge text-xs" style={{ background:c.bg, color:c.text, border:`1px solid ${c.border}` }}>{r.kelompok_diameter}</span></td>
@@ -785,6 +787,7 @@ function RekapLHPPanel() {
 }
 
 function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [result,  setResult]  = useState<Rec | null>(null)
@@ -820,7 +823,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-2xl rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -843,7 +846,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
             </div>
           </button>
           <div className="rounded-xl p-3 text-xs space-y-1"
-            style={{ background:'#fef9c3', border:'1px solid #fde047', color:'#854d0e' }}>
+            style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
             <div className="font-bold">⚠️ Aturan validasi:</div>
             <div>• Template: 3 kolom - <strong>ID Batang · No. LHP · Tanggal LHP</strong></div>
             <div>• ID Batang harus ada di Data Pengukuran (contoh: K1, A001, dsb)</div>
@@ -874,7 +877,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
           )}
           {result && (
             <div className="rounded-xl p-4 space-y-3"
-              style={{ background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)', border:`1px solid ${result.ok?'#86efac':'#fca5a5'}` }}>
+              style={{ background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)', border:`1px solid ${result.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}` }}>
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color: result.ok?'var(--c-success)':'var(--c-danger)' }}>
@@ -921,6 +924,218 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
           </button>}
           {result?.ok && <button onClick={() => { onSuccess(); onClose() }} className="btn btn-primary"><Layers size={14}/> Lihat Data LHP</button>}
         </div>
+      </div>
+    </div>
+  )
+}
+
+// ══════════════════════════════════════════════════════
+// EDIT SATU BATANG (superadmin). LHP hanya mengisi ID Batang, No. LHP & tanggal; data ukur batang
+// yang berasal dari Pengukuran diedit di Pengukuran lalu disalin ke LHP, jadi keduanya selalu sama.
+// ══════════════════════════════════════════════════════
+const KOLOM_LHP: [keyof LhpBatang, string, string?][] = [
+  ['id_kayu', 'ID Batang'], ['no_lhp', 'No. LHP'], ['tanggal_lhp', 'Tanggal LHP', 'date'],
+]
+// Hanya untuk batang tanpa pengukuran asal (tidak ada tempat lain untuk mengeditnya).
+const KOLOM_UKUR_LHP: [keyof LhpBatang, string, string?][] = [
+  ['id_barcode', 'ID Barcode'], ['kode_blok', 'Blok'], ['petak', 'Petak'], ['no_pohon', 'No. Pohon'],
+  ['jenis', 'Jenis'], ['kelompok_jenis', 'Kelompok jenis'], ['panjang_m', 'Panjang (m)', 'number'],
+  ['diameter_pangkal_cm', 'Diameter pangkal (cm)', 'number'], ['diameter_ujung_cm', 'Diameter ujung (cm)', 'number'],
+  ['diameter_rata_cm', 'Diameter rata (cm)', 'number'], ['pct_gr', '% GR', 'number'],
+  ['kontraktor', 'Kontraktor'], ['keterangan', 'Keterangan'],
+]
+
+function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClose: () => void; onSuccess: () => void }) {
+  const KOLOM_EDIT = batang.sumber_pengukuran_id ? KOLOM_LHP : [...KOLOM_LHP, ...KOLOM_UKUR_LHP]
+  const awal = Object.fromEntries(KOLOM_EDIT.map(([k]) => [k, batang[k] == null ? '' : String(batang[k]).slice(0, k === 'tanggal_lhp' ? 10 : undefined)]))
+  const [form, setForm] = useState<Record<string, string>>(awal)
+  const [simpan, setSimpan] = useState(false)
+
+  async function kirim(e: FormEvent) {
+    e.preventDefault()
+    const ubah = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== awal[k]).map(([k, v]) => [k, v === '' ? null : v]))
+    if (!Object.keys(ubah).length) { onClose(); return }
+    setSimpan(true)
+    try {
+      const { data } = await api.put(`/lhp/${batang.id_kayu}`, ubah)
+      const idBaru = data?.batang?.id_kayu || batang.id_kayu
+      toast.success(data?.ikut_pengukuran
+        ? `Batang ${idBaru} & data pengukurannya diperbarui` : `Batang ${idBaru} diperbarui`)
+      onSuccess(); onClose()
+    } catch { /* toast galat dari api.ts */ } finally { setSimpan(false) }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
+      <form onSubmit={kirim} className="w-full max-w-2xl rounded-2xl overflow-hidden"
+        style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
+        <div className="flex items-center justify-between px-6 py-4"
+          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
+          <div>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Edit Batang {batang.id_kayu}</h2>
+            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
+              {batang.sumber_pengukuran_id
+                ? 'Data ukur diedit di menu Pengukuran · ID Batang ikut diganti di pengukurannya'
+                : 'Volume dihitung ulang otomatis'}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+        </div>
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
+          {KOLOM_EDIT.map(([k, label, tipe]) => (
+            <label key={k} className="text-xs space-y-1" style={{ color:'var(--c-text2)' }}>
+              <span>{label}</span>
+              <input className="input w-full" value={form[k]} type={tipe || 'text'} step={tipe === 'number' ? 'any' : undefined}
+                onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}/>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
+          <button type="button" onClick={onClose} className="btn btn-secondary">Batal</button>
+          <button type="submit" disabled={simpan} className="btn btn-primary">
+            {simpan ? <RefreshCw size={14} className="animate-spin"/> : <Save size={14}/>} Simpan
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+// ══════════════════════════════════════════════════════
+// INPUT / HAPUS LHP PER ID BATANG
+// ══════════════════════════════════════════════════════
+const pisahId = (t: string): string[] =>
+  [...new Set(t.split(/[\n,;\t]+/).map(s => s.trim().toUpperCase()).filter(Boolean))]
+
+function PanelIdBatangLHP({ mode, onClose, onSuccess }: { mode: 'input' | 'hapus'; onClose: () => void; onSuccess: () => void }) {
+  const confirmDialog = useConfirm()
+  const [teks, setTeks]       = useState('')
+  const [noLhp, setNoLhp]     = useState('')
+  const [tgl, setTgl]         = useState('')
+  const [cek, setCek]         = useState<Rec | null>(null)   // hasil cari (mode hapus)
+  const [hasil, setHasil]     = useState<Rec | null>(null)
+  const [loading, setLoading] = useState(false)
+  const ids = pisahId(teks)
+  const hapus = mode === 'hapus'
+  const warna = hapus ? 'var(--c-danger)' : 'var(--c-accent)'
+
+  const doInput = async () => {
+    if (!ids.length) { toast.error('Masukkan minimal 1 ID Batang'); return }
+    if (!noLhp.trim()) { toast.error('No. LHP wajib diisi'); return }
+    if (!tgl) { toast.error('Tanggal LHP wajib diisi'); return }
+    setLoading(true)
+    try {
+      const { data, status } = await api.post('/lhp/input-id', { ids, no_lhp: noLhp.trim(), tanggal_lhp: tgl },
+        { validateStatus: s => s < 500 })
+      if (status === 202) return
+      setHasil(data)
+      if ((data.inserted || 0) > 0) { toast.success(data.pesan); onSuccess(); setTeks('') }
+      else toast.error(data.error || data.pesan || 'Tidak ada data yang disimpan')
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') } finally { setLoading(false) }
+  }
+
+  const doCari = async () => {
+    if (!ids.length) { toast.error('Masukkan minimal 1 ID Batang'); return }
+    setLoading(true)
+    try {
+      const { data } = await api.post('/lhp/cari-bulk', { id_list: ids })
+      setCek(data); setHasil(null)
+    } catch (e) { tampilGalat(e, 'Gagal mencari') } finally { setLoading(false) }
+  }
+
+  const bisaHapus: Rec[] = (cek?.found || []).filter((r: Rec) => !r.alasan_tolak)
+  const doHapus = async () => {
+    if (!bisaHapus.length) return
+    const ok = await confirmDialog({
+      title: 'Hapus Data LHP',
+      message: `Hapus permanen ${bisaHapus.length} batang dari LHP? Data pengukurannya kembali "Belum LHP" sehingga bisa diinput ulang.`,
+      confirmText: `Hapus ${bisaHapus.length} Batang`,
+    })
+    if (!ok) return
+    setLoading(true)
+    try {
+      const { data, status } = await api.delete('/lhp/hapus-bulk', { data: { id_list: bisaHapus.map(r => r.id_kayu) } })
+      if (status === 202) return
+      setHasil({ inserted: 0, error_detail: data.ditolak || [] })
+      toast.success(`${data.terhapus} batang dihapus`)
+      setCek(null); setTeks(''); onSuccess()
+    } catch (e) { tampilGalat(e, 'Gagal menghapus') } finally { setLoading(false) }
+  }
+
+  return (
+    <div className="card overflow-hidden" style={{ border: `1.5px solid ${warna}` }}>
+      <div className="flex items-center justify-between px-4 py-2.5" style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)' }}>
+        <span className="font-semibold text-sm flex items-center gap-2" style={{ color: warna }}>
+          {hapus ? <><Trash2 size={14}/> Hapus Data LHP — Input ID Batang</> : <><Plus size={14}/> Input LHP — ID Batang, No. LHP & Tanggal</>}
+        </span>
+        <button onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"><X size={15}/></button>
+      </div>
+      <div className="p-4 space-y-3">
+        <div>
+          <label className="label">ID Batang <span className="font-normal" style={{ color: 'var(--c-text3)' }}>— ketik / tempel, pisah baris baru atau koma ({ids.length} ID)</span></label>
+          <textarea className="input font-mono text-xs" rows={5} value={teks} placeholder={'A001\nA002, A003'}
+            onChange={e => { setTeks(e.target.value); setCek(null) }} style={{ resize: 'vertical' }}/>
+          {!hapus && <p className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>ID harus ada di Data Pengukuran dan belum LHP; data lain (jenis, ukuran, volume, blok) diambil dari pengukuran.</p>}
+        </div>
+
+        {!hapus && (
+          <div className="flex flex-wrap gap-3 items-end">
+            <div><label className="label">No. LHP *</label>
+              <input className="input font-mono" value={noLhp} onChange={e => setNoLhp(e.target.value)}/></div>
+            <div><label className="label">Tanggal LHP *</label>
+              <input type="date" className="input" value={tgl} onChange={e => setTgl(e.target.value)}/></div>
+            <button onClick={doInput} disabled={loading || !ids.length} className="btn btn-primary btn-sm">
+              {loading ? <><RefreshCw size={12} className="animate-spin"/> Menyimpan…</> : <><Save size={12}/> Simpan {ids.length || ''} Batang</>}
+            </button>
+          </div>
+        )}
+
+        {hapus && (
+          <div className="flex gap-2">
+            <button onClick={doCari} disabled={loading || !ids.length} className="btn btn-secondary btn-sm">
+              {loading && !cek ? <><RefreshCw size={12} className="animate-spin"/> Mencari…</> : <><Search size={12}/> Periksa</>}
+            </button>
+            {cek && (
+              <button onClick={doHapus} disabled={loading || !bisaHapus.length} className="btn btn-danger btn-sm">
+                <Trash2 size={12}/> Hapus {bisaHapus.length} Batang
+              </button>
+            )}
+          </div>
+        )}
+
+        {hapus && cek && (
+          <div className="rounded-lg overflow-auto" style={{ border: '1px solid var(--c-border)', maxHeight: 280 }}>
+            <table className="tbl">
+              <thead><tr><th>ID Batang</th><th>No. LHP</th><th>Tanggal</th><th>Jenis</th><th className="num">Volume (m³)</th><th>Status</th><th>Keterangan</th></tr></thead>
+              <tbody>
+                {cek.found.map((r: Rec) => (
+                  <tr key={r.id_kayu}>
+                    <td className="font-mono font-bold">{r.id_kayu}</td><td>{r.no_lhp || '-'}</td><td>{r.tanggal_lhp || '-'}</td>
+                    <td>{r.jenis || '-'}</td><td className="num">{fmtV(r.volume_m3)}</td><td>{r.status_baris}</td>
+                    <td style={{ color: r.alasan_tolak ? 'var(--c-danger)' : 'var(--c-success)' }}>{r.alasan_tolak || 'Bisa dihapus'}</td>
+                  </tr>
+                ))}
+                {cek.not_found.map((id: string) => (
+                  <tr key={id}><td className="font-mono font-bold">{id}</td><td colSpan={6} style={{ color: 'var(--c-text3)' }}>Tidak ditemukan di LHP</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {hasil && hasil.error_detail?.length > 0 && (
+          <div>
+            <div className="text-xs font-bold mb-1" style={{ color: 'var(--c-danger)' }}>{hasil.error_detail.length} ID tidak diproses:</div>
+            <div className="space-y-1 max-h-48 overflow-y-auto">
+              {hasil.error_detail.map((e: Rec, i: number) => (
+                <div key={i} className="text-xs px-2 py-1 rounded" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--c-danger)' }}>
+                  <span className="font-bold font-mono">{e.id_batang}</span>: {e.error}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -984,12 +1199,12 @@ function StokKayuPanel() {
 
 
   const KEL_DIAM_COLOR: Record<string, Rec> = {
-    '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
-    '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
-    '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
-    '40-49 cm': { bg:'#f0fdf4', text:'#15803d', border:'#86efac' },
-    '50-59 cm': { bg:'#fff7ed', text:'#c2410c', border:'#fdba74' },
-    '60 cm Up': { bg:'#fdf4ff', text:'#7e22ce', border:'#d8b4fe' },
+    '10-19 cm': { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' },
+    '20-29 cm': { bg:'var(--t-kuning-bg2)', text:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)' },
+    '30-39 cm': { bg:'var(--t-biru-bg)', text:'var(--t-biru-tx2)', border:'var(--t-biru-garis)' },
+    '40-49 cm': { bg:'var(--t-hijau-bg)', text:'var(--t-hijau-tx2)', border:'var(--t-hijau-garis)' },
+    '50-59 cm': { bg:'var(--t-oranye-bg2)', text:'var(--t-oranye-tx3)', border:'var(--t-oranye-garis2)' },
+    '60 cm Up': { bg:'var(--t-fuchsia-bg)', text:'var(--t-ungu-tx)', border:'var(--t-ungu-garis)' },
   }
 
   const s = data?.summary
@@ -1058,7 +1273,7 @@ function StokKayuPanel() {
                         </div>
                         {Object.keys(KEL_DIAM_COLOR).map(k => {
                           const aktif = dipilih.includes(k)
-                          const c = KEL_DIAM_COLOR[k] || { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' }
+                          const c = KEL_DIAM_COLOR[k] || { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' }
                           return (
                             <label key={k}
                               className="flex items-center gap-2 cursor-pointer select-none"
@@ -1256,7 +1471,7 @@ function StokKayuPanel() {
                     Tidak ada stok batang utuh
                   </td></tr>
                 ) : data.batang?.map((r: Rec,i: number) => {
-                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
+                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                   return (
                     <tr key={i}>
                       <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</td>
@@ -1345,7 +1560,7 @@ function StokKayuPanel() {
                     Tidak ada stok potongan bucking
                   </td></tr>
                 ) : data.potongan?.map((r: Rec,i: number) => {
-                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'#f1f5f9',text:'#475569',border:'#cbd5e1'}
+                  const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                   return (
                     <tr key={i}>
                       <td className="font-mono font-bold text-xs" style={{ color:'#7c3aed' }}>{r.id_potongan}</td>
@@ -1408,14 +1623,14 @@ function StokKayuPanel() {
                 <tr>
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Jenis</th>
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Diameter</th>
-                  <th colSpan={2} className="ctr text-xs" style={{ background:'#f0fdf4', color:'#166534', borderBottom:'2px solid #86efac' }}>Batang Utuh</th>
+                  <th colSpan={2} className="ctr text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', borderBottom:'2px solid var(--t-hijau-garis)' }}>Batang Utuh</th>
                   <th colSpan={2} className="ctr text-xs" style={{ background:'#fdf4ff', color:'#7e22ce', borderBottom:'2px solid #d8b4fe' }}>Potongan Bucking</th>
                   <th colSpan={2} className="ctr text-xs" style={{ borderBottom:'2px solid var(--c-border)' }}>Total</th>
                   <th rowSpan={2} className="num" style={{ verticalAlign:'bottom' }}>%</th>
                 </tr>
                 <tr>
-                  <th className="num text-xs" style={{ background:'#f0fdf4', color:'#166534' }}>Btg</th>
-                  <th className="num text-xs" style={{ background:'#f0fdf4', color:'#166534' }}>Vol (m³)</th>
+                  <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Btg</th>
+                  <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Vol (m³)</th>
                   <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Pot</th>
                   <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Vol (m³)</th>
                   <th className="num text-xs">Btg+Pot</th>
@@ -1443,14 +1658,14 @@ function StokKayuPanel() {
                           {kel==='Meranti'?<span className="badge badge-teal">Meranti</span>:<span className="badge badge-blue">RC</span>}
                         </td>}
                         <td><span className="badge text-xs" style={{
-                          background: KEL_DIAM_COLOR[r.kel_diam]?.bg||'#f1f5f9',
-                          color: KEL_DIAM_COLOR[r.kel_diam]?.text||'#475569',
-                          border: `1px solid ${KEL_DIAM_COLOR[r.kel_diam]?.border||'#cbd5e1'}`
+                          background: KEL_DIAM_COLOR[r.kel_diam]?.bg||'var(--t-abu-bg)',
+                          color: KEL_DIAM_COLOR[r.kel_diam]?.text||'var(--t-abu-tx)',
+                          border: `1px solid ${KEL_DIAM_COLOR[r.kel_diam]?.border||'var(--t-abu-garis)'}`
                         }}>{r.kel_diam||'-'}</span></td>
-                        <td className="num font-mono text-xs" style={{ color:'#166534' }}>{fmt(r.batang)}</td>
-                        <td className="num font-mono text-xs" style={{ color:'#166534' }}>{fmtV(r.vol_batang)}</td>
-                        <td className="num font-mono text-xs" style={{ color:'#7e22ce' }}>{fmt(r.potongan)}</td>
-                        <td className="num font-mono text-xs" style={{ color:'#7e22ce' }}>{fmtV(r.vol_potongan)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-hijau-tx)' }}>{fmt(r.batang)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-hijau-tx)' }}>{fmtV(r.vol_batang)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-ungu-tx)' }}>{fmt(r.potongan)}</td>
+                        <td className="num font-mono text-xs" style={{ color:'var(--t-ungu-tx)' }}>{fmtV(r.vol_potongan)}</td>
                         <td className="num font-mono font-bold">{fmt(Number(r.batang||0)+Number(r.potongan||0))}</td>
                         <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(rv)}</td>
                         <td className="num text-xs font-mono" style={{ color:'var(--c-text2)' }}>
@@ -1462,10 +1677,10 @@ function StokKayuPanel() {
                   const sv = sVB+sVP
                   out.push(<tr key={`${kel}-sub`} style={{ background:'var(--c-surface2)', fontWeight:700, borderTop:'1px solid var(--c-border)' }}>
                     <td className="text-xs uppercase font-bold" style={{ color:'var(--c-text2)' }}>Total {kel}</td>
-                    <td className="num font-mono" style={{ color:'#166534' }}>{fmt(sB)}</td>
-                    <td className="num font-mono" style={{ color:'#166534' }}>{fmtV(sVB)}</td>
-                    <td className="num font-mono" style={{ color:'#7e22ce' }}>{fmt(sP)}</td>
-                    <td className="num font-mono" style={{ color:'#7e22ce' }}>{fmtV(sVP)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-hijau-tx)' }}>{fmt(sB)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-hijau-tx)' }}>{fmtV(sVB)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-ungu-tx)' }}>{fmt(sP)}</td>
+                    <td className="num font-mono" style={{ color:'var(--t-ungu-tx)' }}>{fmtV(sVP)}</td>
                     <td className="num font-mono font-bold">{fmt(sB+sP)}</td>
                     <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(sv)}</td>
                     <td className="num font-mono" style={{ color:'var(--c-text2)' }}>{totalVol>0?((sv/totalVol)*100).toFixed(1)+'%':'-'}</td>
@@ -1477,10 +1692,10 @@ function StokKayuPanel() {
                 }),{b:0,vb:0,p:0,vp:0})
                 out.push(<tr key="gt" style={{ background:'var(--c-accent3)', fontWeight:700, borderTop:'2px solid var(--c-accent2)' }}>
                   <td className="font-bold text-xs uppercase" style={{ color:'var(--c-accent)' }}>TOTAL KESELURUHAN</td>
-                  <td className="num font-mono font-bold" style={{ color:'#166534' }}>{fmt(gt.b)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#166534' }}>{fmtV(gt.vb)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#7e22ce' }}>{fmt(gt.p)}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#7e22ce' }}>{fmtV(gt.vp)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-hijau-tx)' }}>{fmt(gt.b)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-hijau-tx)' }}>{fmtV(gt.vb)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-tx)' }}>{fmt(gt.p)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-tx)' }}>{fmtV(gt.vp)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmt(gt.b+gt.p)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(gt.vb+gt.vp)}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>100%</td>
@@ -1959,7 +2174,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
       }
       setForm(null); load(1); loadSummary()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(err, 'Gagal menyimpan')
     } finally { setSaving(false) }
   }
 
@@ -2173,13 +2388,19 @@ export default function LHPPage() {
   const [perPage, setPerPage] = useState(50)
   const [loading, setLoading] = useState(true)
   const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
+  // teks cari baru dipakai saat Enter/Cari (sama dengan layar lain), bukan tiap ketikan
+  const [inputQ, setInputQ] = useState('')
+  const urutMuat = useRef(0)
   const [showGenerate, setShowGenerate] = useState(false)
   const [showUpload,   setShowUpload]   = useState(false)
-  const [tab,          setTab]          = useTabUrl('data', ['data','rekap','stok','stapel_lhp','bucking'])
+  const [panelId,      setPanelId]      = useState<'input' | 'hapus' | null>(null)
+  const [tab,         setTab]          = useTabUrl('data', ['data','rekap','stok','stapel_lhp','bucking'])
   const [lhcCount, setLhcCount] = useState(0)
   const [stats, setStats] = useState<Rec | null>(null)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
+  const [editRec,      setEditRec]      = useState<LhpBatang | null>(null)
+  const konfirmasi = useConfirm()
 
   // Stats KPI (semua status non-void)
   useEffect(() => {
@@ -2199,12 +2420,15 @@ export default function LHPPage() {
   }, [])
 
   const load = useCallback(async (page = 1) => {
+    // penyaring berganti cepat → jawaban lama yang datang belakangan tak boleh menimpa yang baru
+    const ke = ++urutMuat.current
     setLoading(true)
     try {
       const { data } = await api.get<DaftarHalaman<LhpBatang>>('/lhp', { params: { page, per_page:perPage, ...filter } })
+      if (ke !== urutMuat.current) return
       setRows(data.data)
       setPg(data.pagination)
-    } catch {} finally { setLoading(false) }
+    } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
   useEffect(() => { load(1) }, [load])
@@ -2230,36 +2454,42 @@ export default function LHPPage() {
                aksi: () => setShowGenerate(true) },
       kecil: [
         { ikon: Upload, teks: 'Unggah Excel', aksi: () => setShowUpload(true) },
+        { ikon: Plus, teks: 'Input per ID batang', aksi: () => { setTab('data'); setPanelId('input') } },
+        { ikon: Trash2, teks: 'Hapus per ID batang', aksi: () => { setTab('data'); setPanelId('hapus') } },
       ] },
     { label: 'Cetak & Ekspor',
       render: <TombolPratinjau target={() => `/api/lhp/export?${qsFilter(filter)}`}/> },
   ], [tab, pg.page, hasRole, lhcCount, filter])
 
   // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
-  usePanelSamping(
+  // panel hanya untuk tab Data: tab lain punya penyaringnya sendiri di isi halaman
+  usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="ID batang, barcode, no. LHP…"
-          value={filter.q} onChange={e => setFilter(f => ({ ...f, q: e.target.value }))}
-          onKeyDown={e => e.key === 'Enter' && load(1)} />
+        <input aria-label="Pencarian" className="input" placeholder="ID batang, barcode, no. LHP…"
+          value={inputQ} onChange={e => setInputQ(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') setFilter(f => ({ ...f, q: inputQ.trim() })) }} />
+        <button className="btn btn-primary btn-sm" onClick={() => setFilter(f => ({ ...f, q: inputQ.trim() }))}>
+          <Search size={13} /> Cari
+        </button>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filter.blok, filter.kelompok, filter.status !== 'AKTIF' ? 1 : 0].filter(Boolean).length}>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Blok</label>
-        <select className="input" value={filter.blok}
+        <label className="pf-label">Blok</label>
+        <select aria-label="Blok" className="input" value={filter.blok}
           onChange={e => setFilter(f => ({ ...f, blok: e.target.value }))}>
           <option value="">Semua blok</option>
           {(blokOpts || []).map(b => <option key={b} value={b}>{b}</option>)}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Kelompok jenis</label>
-        <select className="input" value={filter.kelompok}
+        <label className="pf-label">Kelompok jenis</label>
+        <select aria-label="Kelompok jenis" className="input" value={filter.kelompok}
           onChange={e => setFilter(f => ({ ...f, kelompok: e.target.value }))}>
           <option value="">Semua kelompok</option>
           <option value="Meranti">Meranti</option>
           <option value="RC">Rimba Campuran</option>
           <option value="KI">Kayu Indah</option>
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Status</label>
-        <select className="input" value={filter.status}
+        <label className="pf-label">Status</label>
+        <select aria-label="Status" className="input" value={filter.status}
           onChange={e => setFilter(f => ({ ...f, status: e.target.value }))}>
           <option value="AKTIF">Aktif</option>
           <option value="TERJUAL">Terjual</option>
@@ -2269,19 +2499,21 @@ export default function LHPPage() {
         </select>
       </GrupPanel>
       <GrupPanel label="Tanggal LHP" aktif={(filter.tgl_dari || filter.tgl_sampai) ? 1 : 0}>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Dari</label>
-        <input className="input" type="date" value={filter.tgl_dari}
+        <label className="pf-label">Dari</label>
+        <input aria-label="Dari tanggal" className="input" type="date" value={filter.tgl_dari}
           onChange={e => setFilter(f=>({...f,tgl_dari:e.target.value}))}/>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>Sampai</label>
-        <input className="input" type="date" value={filter.tgl_sampai}
+        <label className="pf-label">Sampai</label>
+        <input aria-label="Sampai tanggal" className="input" type="date" value={filter.tgl_sampai}
           onChange={e => setFilter(f=>({...f,tgl_sampai:e.target.value}))}/>
         <button className="btn btn-secondary btn-sm"
-          onClick={() => setFilter({q:'',blok:'',kelompok:'',status:'AKTIF',sort:'id_kayu',dir:'asc',tgl_dari:'',tgl_sampai:''})}>
+          onClick={() => { setInputQ(''); setFilter({q:'',blok:'',kelompok:'',status:'AKTIF',sort:'id_kayu',dir:'asc',tgl_dari:'',tgl_sampai:''}) }}>
           Bersihkan penyaring
         </button>
       </GrupPanel>
-      <GrupPanel label="Ringkasan">
-        <RingkasPanel label="Baris tampil" nilai={fmt(pg.total)} />
+      <GrupPanel label="Hasil penyaring">
+        <RingkasPanel label="Baris tampil" nilai={fmt(pg.total)} tebal />
+      </GrupPanel>
+      <GrupPanel label="Keseluruhan (tanpa penyaring)">
         <RingkasPanel label="Batang LHP" nilai={fmt(stats?.total_batang)} />
         <RingkasPanel label="Jumlah LHP" nilai={fmt(stats?.jumlah_lhp)} />
         <RingkasPanel label="Vol. Meranti" nilai={`${fmtV(stats?.meranti_volume)} m³`} />
@@ -2289,8 +2521,9 @@ export default function LHPPage() {
         <RingkasPanel label="Volume" nilai={`${fmtV(stats?.total_volume)} m³`} tebal />
         <RingkasPanel label="Belum LHP" nilai={fmt(lhcCount)} />
       </GrupPanel>
-    </>,
-    [filter, blokOpts, pg.total, stats, lhcCount, load])
+    </>
+  ) : null,
+    [tab, inputQ, filter, blokOpts, pg.total, stats, lhcCount, load])
 
   useStatusHalaman(
     `${fmt(pg.total)} baris · ${fmtV(stats?.total_volume)} m³` +
@@ -2313,11 +2546,22 @@ export default function LHPPage() {
     { kunci: 'kelompok_diameter', label: 'Kel. Diam', lebar: 85 },
     { kunci: 'status_baris', label: 'Status', lebar: 90, render: (r: any) => <BadgeStatus val={r.status_baris}/> },
     { kunci: 'sumber', label: 'Sumber', lebar: 75, nilai: (r: any) => (r.sumber_lhc_id ? 'dari LHC' : 'manual') },
-    { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+    { kunci: 'aksi', label: 'Aksi', lebar: 95, urut: false, salin: false, nilai: () => '',
       render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
-          {hasRole('admin') && r.status_baris !== 'TERJUAL' && (
+          {hasRole('superadmin') && (
+            <button onClick={() => setEditRec(r)} className="ta-alat" title="Edit batang"><Edit2 size={12}/></button>
+          )}
+          {hasRole('superadmin') && r.status_baris === 'VOID' && (
+            <button onClick={() => handlePulihkan(r.id_kayu)} className="ta-alat" title="Pulihkan ke AKTIF"
+              style={{ color:'var(--c-success)' }}><RefreshCw size={12}/></button>
+          )}
+          {hasRole('superadmin') && r.status_baris === 'VOID' && (
+            <button onClick={() => handleHapusVoid(r.id_kayu)} className="ta-alat" title="Hapus permanen"
+              style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
+          )}
+          {hasRole('admin') && r.status_baris !== 'TERJUAL' && r.status_baris !== 'VOID' && (
             <button onClick={() => handleVoid(r.id_kayu)} className="ta-alat" title="Void" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
           )}
         </span>) },
@@ -2328,6 +2572,26 @@ export default function LHPPage() {
     if (alasan === null) return
     try {
       await api.delete(`/lhp/${id_kayu}`, { data: { alasan } })
+      load(pg.page)
+    } catch {}
+  }
+
+  // Hapus permanen (bukan void) supaya ID bisa diinput ulang; pengukuran asalnya kembali "belum LHP".
+  async function handleHapusVoid(id_kayu: string) {
+    if (!await konfirmasi({ title: 'Hapus permanen', variant: 'danger', confirmText: 'Ya, hapus',
+      message: `Hapus batang ${id_kayu} secara permanen? Pengukuran asalnya kembali berstatus belum LHP.` })) return
+    try {
+      const { data } = await api.delete('/lhp/hapus-bulk', { data: { id_list: [id_kayu] } })
+      if (data?.terhapus) { toast.success(`Batang ${id_kayu} dihapus permanen`); load(pg.page) }
+      else toast.error(data?.ditolak?.[0]?.error || `Batang ${id_kayu} tidak bisa dihapus`)
+    } catch {}
+  }
+
+  async function handlePulihkan(id_kayu: string) {
+    if (!await konfirmasi({ title: 'Pulihkan batang', message: `Kembalikan batang ${id_kayu} dari VOID ke AKTIF?`, variant: 'info' })) return
+    try {
+      await api.post(`/lhp/${id_kayu}/pulihkan`)
+      toast.success(`Batang ${id_kayu} kembali AKTIF`)
       load(pg.page)
     } catch {}
   }
@@ -2361,13 +2625,17 @@ export default function LHPPage() {
       {tab === 'stapel_lhp' && <StapelLHPPanel canEdit={hasRole('operator')} />}
 
       {tab === 'data' && <>
+      {panelId && (
+        <PanelIdBatangLHP key={panelId} mode={panelId} onClose={() => setPanelId(null)}
+          onSuccess={() => { load(1); api.get('/lhp/rekap', { params: { status: 'semua' } }).then(r => setStats(r.data?.summary)).catch(() => {}) }} />
+      )}
 
       {/* Banner LHC pending */}
       {lhcCount > 0 && (
         <div className="rounded-xl p-3.5 flex items-center gap-3"
-          style={{ background:'#fffbeb', border:'1px solid #fde68a' }}>
+          style={{ background:'var(--t-oranye-bg)', border:'1px solid var(--t-kuning-garis2)' }}>
           <AlertCircle size={18} style={{ color:'#d97706' }} className="flex-shrink-0"/>
-          <div className="text-sm" style={{ color:'#92400e' }}>
+          <div className="text-sm" style={{ color:'var(--t-oranye-tx)' }}>
             Ada <strong>{lhcCount} data Pengukuran</strong> yang belum dibuatkan LHP.
             Klik <strong>"Buat LHP"</strong> untuk memprosesnya.
           </div>
@@ -2376,13 +2644,13 @@ export default function LHPPage() {
 
       <TabelAtribut
         chip={[
-          { label: 'Cari', nilai: filter.q, hapus: () => setFilter(f => ({ ...f, q: '' })) },
+          { label: 'Cari', nilai: filter.q, hapus: () => { setInputQ(''); setFilter(f => ({ ...f, q: '' })) } },
           { label: 'Blok', nilai: filter.blok, hapus: () => setFilter(f => ({ ...f, blok: '' })) },
           { label: 'Kelompok', nilai: filter.kelompok, hapus: () => setFilter(f => ({ ...f, kelompok: '' })) },
           { label: 'Status', nilai: filter.status !== 'AKTIF' && (filter.status || 'semua'), hapus: () => setFilter(f => ({ ...f, status: 'AKTIF' })) },
           { label: 'Tanggal LHP', nilai: (filter.tgl_dari || filter.tgl_sampai) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_sampai || '…'}`,
             hapus: () => setFilter(f => ({ ...f, tgl_dari: '', tgl_sampai: '' })) },
-        ]} bersihkan={() => setFilter({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })}
+        ]} bersihkan={() => { setInputQ(''); setFilter({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' }) }}
        
         judul={`Data LHP — ${filter.status && filter.status !== 'semua' ? filter.status.toLowerCase() : 'semua status'}`}
         kolom={kolom} baris={rows} kunciBaris="id_kayu"
@@ -2393,6 +2661,7 @@ export default function LHPPage() {
                 perHal={perPage} onPerHal={setPerPage} />}
       />
          </>}
+      {editRec && <ModalEditLHP batang={editRec} onClose={() => setEditRec(null)} onSuccess={() => load(pg.page)} />}
       {showHistory && historyRec && (
         <HistoryModal tabel="t_lhp_batang" recordId={historyRec.id_kayu}
           label={historyRec.id_kayu} onClose={() => setShowHistory(false)} />

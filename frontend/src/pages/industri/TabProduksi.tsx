@@ -4,7 +4,7 @@
  */
 import { useState, useEffect, type ChangeEvent } from 'react'
 import { useAuth } from '../../hooks/useAuth'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, Upload, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
@@ -12,11 +12,12 @@ import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
-import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, type Rentang } from './kerangka'
+import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, useBisaTulis, type Rentang } from './kerangka'
 import LaporanPenggunaanKB from './LaporanPenggunaanKB'
 
 import type { Rec } from '../../types/data'
 import type { DaftarHalaman, ProduksiRow } from '../../types/industri'
+import { usePopupTutup } from '../../hooks/usePopupTutup'
 export default function TabProduksi() {
   const { tpk } = useTpk()
   const [jenis, setJenis] = useState('gergajian')
@@ -71,6 +72,7 @@ export default function TabProduksi() {
 }
 
 function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }) {
+  const bisaTulis = useBisaTulis()
   const { tpk, daftar } = useTpk()
   const m = JENIS_META[jenis]
   // TPK produksi: ikut pilihan portal bila ada, selain itu bawaan jenisnya
@@ -108,7 +110,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
       const valid = (r.data.groups || []).reduce((a: number, g: Rec) => a + g.count, 0)
       if (valid) toast.success(`${valid} batang valid`)
       else toast.error('Tidak ada batang valid')
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal memproses ID batang') }
+    } catch (e) { tampilGalat(e, 'Gagal memproses ID batang') }
     finally { setResolving(false) }
   }
 
@@ -199,7 +201,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
       toast.success(`Produksi ${m.label} tersimpan`)
       setBahanText(''); setGroups(null); setInvalid([]); setHasil([blankHasil()]); setKeterangan('')
       onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
@@ -390,7 +392,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
             {rendemen != null ? `${rendemen.toFixed(2)}%` : '-'}
           </span>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>
+        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving || !bisaTulis}>
           {saving ? <RefreshCw size={13} className="animate-spin" /> : <><Save size={13} /> Simpan Produksi</>}
         </button>
       </div>
@@ -407,6 +409,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
 }) {
   const konfirmasi = useConfirm()
   const { tpk, daftar } = useTpk()
+  const bisaTulis = useBisaTulis()
   const [d, setD] = useState<DaftarHalaman<ProduksiRow> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -478,8 +481,8 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
           title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">Saldo Awal</span>)}</> },
     { kunci: 'kode_tpk', label: 'Lokasi TPK', lebar: 150, nilai: r => namaTpk(daftar, r.kode_tpk),
       render: r => <span className="badge" style={r.kode_tpk === 'TPKO-KM1'
-        ? { background: '#ede9fe', color: '#6d28d9', border: '1px solid #c4b5fd' }
-        : { background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7' }}>{namaTpk(daftar, r.kode_tpk)}</span> },
+        ? { background: 'var(--t-ungu-bg3)', color: 'var(--t-ungu-tx3)', border: '1px solid var(--t-ungu-garis2)' }
+        : { background: 'var(--t-hijau-bg3)', color: 'var(--t-hijau-tx3)', border: '1px solid var(--t-hijau-garis2)' }}>{namaTpk(daftar, r.kode_tpk)}</span> },
     { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
     { kunci: 'bahan_baku_m3', label: 'Bahan Baku (m³)', lebar: 115, num: true, nilai: r => Number(r.bahan_baku_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Bahan baku' },
     { kunci: 'hasil_count', label: 'Set Ukuran', lebar: 80, num: true, format: v => fmtN(v) },
@@ -491,7 +494,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
       render: r => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button className="ta-alat" onClick={() => lihat(r.id)} title="Rincian bahan & hasil"><Eye size={12} /></button>
-          <button className="ta-alat" disabled={del === r.id} onClick={() => hapus(r.id)} title="Hapus" style={{ color: 'var(--c-danger)' }}>
+          <button className="ta-alat" disabled={del === r.id || !bisaTulis} onClick={() => hapus(r.id)} title="Hapus" style={{ color: 'var(--c-danger)' }}>
             {del === r.id ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
           </button>
         </span>) },
@@ -516,6 +519,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
 }
 
 function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d: Rec; onClose: () => void; onSaved: () => void }) {
+  usePopupTutup(onClose)
   const isGerg = jenis === 'gergajian'
   const { user } = useAuth()
   const isSuper = user?.role === 'superadmin'
@@ -565,12 +569,12 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d:
         : { volume_olahan_m3: h.volume_olahan_m3, berat_ton: h.berat_ton, keterangan: h.keterangan })
       await api.put(`/industri/produksi/${d.id}`, { tanggal, keterangan, hasil })
       toast.success('Produksi diperbarui'); onSaved()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan') }
+    } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
     finally { setSaving(false) }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={onClose}>
       <div className="card p-4 max-w-3xl w-full max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Detail Produksi #{d.id}</span>

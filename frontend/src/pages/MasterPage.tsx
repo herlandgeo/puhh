@@ -1,5 +1,5 @@
 import { useTabUrl } from '../hooks/useTabUrl'
-import { Layers, TreePine, Building2, Users, Truck, FileText, Receipt, MapPin, CalendarDays } from 'lucide-react'
+import { Layers, TreePine, Building2, Users, Truck, FileText, Receipt, MapPin, CalendarDays, FileBadge, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { usePanelSamping, GrupPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
@@ -12,8 +12,10 @@ import { TabLuasPetak } from './master/TabLuasPetak'
 import { TabTPK } from './master/TabTPK'
 import { TabTPn } from './master/TabTPn'
 import { TabKontraktor } from './master/TabKontraktor'
+import { TabDokumenIso } from './master/TabDokumenIso'
 import { TabPetugas } from './master/TabPetugas'
 import { TabTemplate } from './master/TabTemplate'
+import { TabAlurPersetujuan } from './master/TabAlurPersetujuan'
 
 const TABS = [
   { id:'blok',       label:'Blok RKT',        icon:Layers },
@@ -25,12 +27,14 @@ const TABS = [
   { id:'tpk',        label:'TPK',              icon:Building2 },
   { id:'tpn',        label:'TPn',              icon:MapPin },
   { id:'kontraktor', label:'Kontraktor',       icon:Truck },
+  { id:'dokiso',     label:'Dokumen ISO',      icon:FileBadge },
   { id:'petugas',    label:'Pimpinan & Petugas', icon:Users },
   { id:'template',   label:'Template Laporan', icon:FileText, minRole:'superadmin' },
+  { id:'persetujuan', label:'Alur Persetujuan', icon:ShieldCheck, minRole:'superadmin' },
 ]
 export default function MasterPage() {
   const { hasRole } = useAuth()
-  const [tab, setTab] = useTabUrl('blok', ['blok','jenis','tarif','luaspetak','batespetak','rencanaop','tpk','tpn','kontraktor','petugas','template'])
+  const [tab, setTab] = useTabUrl('blok', ['blok','jenis','tarif','luaspetak','batespetak','rencanaop','tpk','tpn','kontraktor','dokiso','petugas','template','persetujuan'])
   const visibleTabs = TABS.filter(t => !t.minRole || hasRole(t.minRole))
   const aktif = visibleTabs.find(t => t.id === tab)
 
@@ -73,8 +77,10 @@ export default function MasterPage() {
           {tab === 'tpk'        && <TabTPK />}
           {tab === 'tpn'        && <TabTPn />}
           {tab === 'kontraktor' && <TabKontraktor />}
+          {tab === 'dokiso' && <TabDokumenIso />}
           {tab === 'petugas'    && <TabPetugas />}
           {tab === 'template'   && <TabTemplate />}
+          {tab === 'persetujuan' && hasRole('superadmin') && <TabAlurPersetujuan />}
         </div>
       </div>
     </div>

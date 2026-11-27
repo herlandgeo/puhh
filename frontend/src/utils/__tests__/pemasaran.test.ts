@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest'
+import {
+  angka, badanPo, bangunLaporan, fmtTgl, lengkapiKelas, nilaiRencana, persenTercapai, ringkasKontrak, ringkasPerKelompok, saringBatang,
+  sisaKontrak, validasiBuyer, validasiHarga, validasiPo,
+  type PoInput, type PoRealisasi, type StokBatang, type StokData,
+} from '../../../../plugins/pemasaran/src/domain/pemasaran'
+
+const PO_KOSONG: PoInput = {
+  no_po_kontrak: 'PO-1', tgl_mulai: '2026-01-01', tgl_berakhir: '2026-12-31',
+  volume_meranti_m3: '100', volume_rc_m3: '50', harga_meranti_rp: '2500000', harga_rc_rp: '1800000', harga_ki_rp: '',
+}
+
+describe('stok ≥ 40 cm', () => {
+  it('kelas diameter selalu tiga baris (40-49, 50-59, 60 up), kelas kosong = nol', () => {
+    expect(lengkapiKelas([{ kelas: '60 cm up', batang: 5, volume: '7.5' }])).toEqual([
+      { kelas: '40-49 cm', batang: 0, volume: 0 },
+      { kelas: '50-59 cm', batang: 0, volume: 0 },
+      { kelas: '60 cm up', batang: 5, volume: 7.5 },
+    ])
+  })
+  it('menggabungkan batang utuh dan bucking per kelompok jenis', () => {
+    const hasil = ringkasPerKelompok([
+      { kelompok_jenis: 'Meranti', asal: 'batang', batang: 4, volume: '10.5' },
+      { kelompok_jenis: 'Meranti', asal: 'bucking', batang: 2, volume: 3 },
+      { kelompok_jenis: 'RC', asal: 'batang', batang: 1, volume: 2 },
+    ])
+    expect(hasil).toEqual([
+      { kelompok: 'Meranti', batang: 6, batangUtuh: 4, dariBucking: 2, volume: 13.5 },
+      { kelompok: 'RC', batang: 1, batangUtuh: 1, dariBucking: 0, volume: 2 },
+    ])
+  })
+
+  it('menyaring batang tanpa membedakan huruf, dan kosong = semua', () => {
+    const rows: StokBatang[] = [
+      { id: 'A1', asal: 'batang', kelompok_jenis: 'Meranti', no_lhp: 'LHP-9', id_barcode: 'BC-77', diameter: 45, volume: 1 },
+      { id: 'B2', asal: 'bucking', kelompok_jenis: 'RC', no_lhp: null, id_barcode: null, diameter: 40, volume: 1 },
+    ]
+    expect(saringBatang(rows, '')).toHaveLength(2)
+    expect(saringBatang(rows, 'bc-7')).toEqual([rows[0]])
+    expect(saringBatang(rows, 'lhp-9')).toEqual([rows[0]])
+    expect(saringBatang(rows, 'tidakada')).toEqual([])
+  })
+})
+
+describe('validasi buyer & kontrak', () => {
+  it('buyer wajib kode dan nama', () => {
+    expect(validasiBuyer({ kode_customer: ' ', nama_customer: '' })).toEqual({
+      kode_customer: 'Kode buyer wajib diisi', nama_customer: 'Nama buyer wajib diisi',
+    })
+    expect(validasiBuyer({ kode_customer: 'PB-9', nama_customer: 'PT X' })).toEqual({})
+  })
+
+  it('PO valid tanpa galat (harga KI kosong dianggap 0)', () => {
+    expect(validasiPo(PO_KOSONG)).toEqual({})
+  })
+
+  it('PO menolak nomor kosong, harga negatif, dan berakhir sebelum mulai', () => {
+    const g = validasiPo({ ...PO_KOSONG, no_po_kontrak: '', harga_rc_rp: '-1', tgl_berakhir: '2025-06-01' })
+    expect(g.no_po_kontrak).toBeDefined()
+    expect(g.harga_rc_rp).toBe('Harus angka ≥ 0')
+    expect(g.tgl_berakhir).toBe('Tanggal berakhir sebelum tanggal mulai')
+  })
+
+  it('perubahan harga harus angka ≥ 0 dan tidak boleh kosong', () => {
+    expect(validasiHarga({ harga_meranti_rp: '1000', harga_rc_rp: '0', harga_ki_rp: '500,5' })).toEqual({})
+    const g = validasiHarga({ harga_meranti_rp: '', harga_rc_rp: '-3', harga_ki_rp: 'abc' })
+    expect(Object.keys(g).sort()).toEqual(['harga_ki_rp', 'harga_meranti_rp', 'harga_rc_rp'])
+  })
+
+  it('badan PO: kosong jadi 0, koma jadi titik, keterangan kosong jadi null', () => {
+    expect(badanPo({ ...PO_KOSONG, volume_rc_m3: '12,5', harga_ki_rp: '' })).toEqual({
+      no_po_kontrak: 'PO-1', tgl_mulai: '2026-01-01', tgl_berakhir: '2026-12-31',
+      volume_meranti_m3: 100, volume_rc_m3: 12.5, harga_meranti_rp: 2500000, harga_rc_rp: 1800000, harga_ki_rp: 0,
+      keterangan: null,
+    })
+  })
+})
+
+describe('format', () => {
+  it('angka dari teks dan tanggal', () => {
+    expect(angka('12,75')).toBe(12.75)
+    expect(angka(null)).toBe(0)
+    expect(angka('bukan')).toBe(0)
+    expect(fmtTgl('2026-03-10')).toBe('10 Mar 2026')
+    expect(fmtTgl('2026-03-10T08:00:00Z')).toBe('10 Mar 2026')
+    expect(fmtTgl(null)).toBe('—')
+    expect(fmtTgl('Tue, 27 Oct 2026 00:00:00 GMT')).toBe('27 Okt 2026')
+  })
+})
+
+describe('realisasi & rencana kontrak', () => {
+  const po: PoRealisasi = {
+    id: 1, no_po_kontrak: 'PO-1', tgl_mulai: null, tgl_berakhir: null, status_po: 'Aktif',
+    volume_kontrak_meranti: 100, volume_meranti: 40, volume_kontrak_rc: 50, volume_rc: 60,
+    harga_meranti_rp: 2000, harga_rc_rp: 1000, pemasukan_blok: '150000',
+  }
+
+  it('sisa tidak pernah negatif dan persen dibatasi 0–100', () => {
+    expect(sisaKontrak(100, 40)).toBe(60)
+    expect(sisaKontrak(50, 60)).toBe(0)
+    expect(persenTercapai(40, 100)).toBe(40)
+    expect(persenTercapai(150, 100)).toBe(100)
+    expect(persenTercapai(10, 0)).toBe(0)
+  })
+
+  it('nilai rencana = sisa Meranti × harga + sisa RC × harga (RC sudah lewat kontrak → 0)', () => {
+    expect(nilaiRencana(po)).toBe(60 * 2000 + 0)
+  })
+
+  it('ringkasan kontrak menjumlah semua PO', () => {
+    const r = ringkasKontrak([po, { ...po, id: 2, volume_kontrak_meranti: 10, volume_meranti: 0, volume_kontrak_rc: 0, volume_rc: 0, pemasukan_blok: 0 }])
+    expect(r.kontrak).toBe(100 + 50 + 10)
+    expect(r.realisasi).toBe(40 + 60)
+    expect(r.sisa).toBe(60 + 0 + 10)
+    expect(r.pemasukan).toBe(150000)
+    expect(r.rencana).toBe(120000 + 20000)
+    expect(r.persen).toBeCloseTo((100 / 160) * 100, 6)
+  })
+})
+
+describe('laporan pemasaran (PDF & Excel dari data yang tampil)', () => {
+  const stok = {
+    diameter_min: 40, total: { batang: 10, volume: '100', dari_bucking: 2 },
+    per_kelompok: [{ kelompok_jenis: 'RC', asal: 'batang', batang: 10, volume: 100 }],
+    per_kelas: [{ kelas: '40-49 cm', batang: 10, volume: 100 }],
+    batang: [], batas: 500,
+    kelas_30: { total: { batang: 0, volume: 0, dari_bucking: 0 }, per_kelompok: [], per_kelas: [] },
+  } as unknown as StokData
+
+  it('bulan hanya tahun terpilih (12 bulan, nol bila kosong) dan buyer top 8 urut nominal', () => {
+    const l = bangunLaporan({
+      tahun: 2026, dibuat: 'x', stok,
+      bulan: [{ bulan: '2026-03', volume: 5 }, { bulan: '2025-03', volume: 99 }],
+      nominal: {
+        grand_total_vol: 5, grand_total_nominal: 1000000, grand_total_rencana: 2000000,
+        customers: [
+          { customer: 'B', total_nominal: 1000000, total_rencana: 500000 },
+          { customer: 'A', total_nominal: 3000000, total_rencana: 0 },
+        ],
+      },
+      pembeli: [{ pembeli: 'A', meranti_volume: 1, rc_volume: 2, volume: 3 }],
+    })
+    expect(l.bulan).toHaveLength(12)
+    expect(l.bulan[2]).toEqual({ bulan: 'Mar', volume: 5 })
+    expect(l.bulan[0].volume).toBe(0)
+    expect(l.buyer[0]).toEqual({ buyer: 'A', nominal_jt: 3, rencana_jt: 0 })
+    expect(l.nominal.nominal).toBe(1000000)
+    expect(l.pembeli[0]).toEqual({ pembeli: 'A', meranti: 1, rc: 2 })
+  })
+
+  it('stok 40 cm up dan 30-39 cm dipisah; 30-39 tetap ada walau kosong', () => {
+    const l = bangunLaporan({ tahun: 2026, dibuat: 'x', stok, bulan: [], nominal: { grand_total_vol: 0, grand_total_nominal: 0, grand_total_rencana: 0, customers: [] }, pembeli: [] })
+    expect(l.stok40.batang).toBe(10)
+    expect(l.stok40.dari_bucking).toBe(2)
+    expect(l.stok30.kelas).toEqual([{ kelas: '30-39 cm', batang: 0, volume: 0 }])
+    expect(l.stok40.kelompok[0]).toEqual({ kelompok: 'RC', batang_utuh: 10, dari_bucking: 0, batang: 10, volume: 100 })
+  })
+})
+
+import { buatExcelBase64 } from '../../../../plugins/pemasaran/src/ekspor'
+
+describe('Excel laporan pemasaran', () => {
+  it('menghasilkan berkas xlsx (zip) dengan enam sheet', async () => {
+    const l = bangunLaporan({
+      tahun: 2026, dibuat: 'x',
+      stok: { diameter_min: 40, total: { batang: 1, volume: 2, dari_bucking: 0 }, per_kelompok: [], per_kelas: [], batang: [], batas: 1,
+        kelas_30: { total: { batang: 0, volume: 0, dari_bucking: 0 }, per_kelompok: [], per_kelas: [] } } as unknown as StokData,
+      bulan: [], nominal: { grand_total_vol: 0, grand_total_nominal: 0, grand_total_rencana: 0, customers: [] }, pembeli: [],
+    })
+    const b64 = buatExcelBase64(l)
+    expect(b64.startsWith('UEsD')).toBe(true)
+    const isi = atob(b64)
+    for (const nama of ['Ringkasan', 'Stok 40 cm up', 'Stok 30-39 cm', 'Penjualan per bulan', 'Nominal per buyer', 'Volume per pembeli']) {
+      expect(isi.includes(nama)).toBe(true)
+    }
+  })
+})
+

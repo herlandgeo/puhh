@@ -4,7 +4,7 @@
 import { useState, useEffect, type ChangeEvent } from 'react'
 import { Plus, Edit2, Trash2, Download, Upload, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -45,6 +45,16 @@ export function TabRencanaOp() {
       a.href = url; a.download = 'PUHH_Template_Rencana_Operasional.xlsx'; a.click()
       URL.revokeObjectURL(url)
     } catch { toast.error('Gagal mengunduh template') }
+  }
+
+  const ekspor = async () => {
+    try {
+      const res = await api.get('/master/rencana-operasional/export', { params: { tahun }, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = `PUHH_Rencana_Operasional_${tahun}.xlsx`; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Gagal mengekspor') }
   }
 
   const pilihBerkas = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -105,7 +115,7 @@ export function TabRencanaOp() {
       if (f.id) await api.put(`/master/rencana-operasional/${f.id}`, body)
       else      await api.post('/master/rencana-operasional', body)
       toast.success('Rencana tersimpan'); setForm(null); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal simpan') }
+    } catch (e) { tampilGalat(e, 'Gagal simpan') }
   }
 
   const hapus = async (r: Rec) => {
@@ -128,6 +138,10 @@ export function TabRencanaOp() {
         <button className="btn btn-secondary btn-sm" onClick={unduhTemplate}
           title="Unduh template Excel untuk diisi lalu diunggah">
           <Download size={13} /> Template
+        </button>
+        <button className="btn btn-secondary btn-sm" onClick={ekspor}
+          title="Ekspor rencana tahun ini ke Excel (bisa diedit lalu diunggah lagi)">
+          <Download size={13} /> Ekspor
         </button>
         {canEdit && (
           <label className="btn btn-secondary btn-sm" style={{ cursor: unggah ? 'wait' : 'pointer' }}

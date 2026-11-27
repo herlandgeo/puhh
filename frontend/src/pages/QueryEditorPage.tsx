@@ -8,7 +8,7 @@ import {
   Terminal, AlertCircle, CheckCircle2, X, Info
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat, pesanGalat } from '../utils/api'
 
 import { fmtInt as fmt } from '../utils/fmt'
 
@@ -68,7 +68,7 @@ function TableBrowser({ tables, onSelect }: { tables: Rec[]; onSelect: (t: strin
 }
 
 /* ── Result Table ─────────────────────────────────────────── */
-function ResultTable({ rows, count, elapsed }: { rows: Rec[]; count: number; elapsed: number | null }) {
+function ResultTable({ rows, count, elapsed, dipotong }: { rows: Rec[]; count: number; elapsed: number | null; dipotong: boolean }) {
   if (!rows) return null
 
   if (rows.length === 0) return (
@@ -88,6 +88,7 @@ function ResultTable({ rows, count, elapsed }: { rows: Rec[]; count: number; ela
         <CheckCircle2 size={12} style={{ color: 'var(--c-success)' }}/>
         <span style={{ color: 'var(--c-text2)' }}>
           <strong style={{ color: 'var(--c-text)' }}>{fmt(count)}</strong> baris
+          {dipotong && <span className="ml-2" style={{ color: 'var(--c-warning, var(--t-oranye-tx2))' }}>• dipotong: hanya {fmt(count)} baris pertama ditampilkan (batas layar)</span>}
           {elapsed != null && <span className="ml-2" style={{ color: 'var(--c-text3)' }}>• {elapsed}ms</span>}
         </span>
       </div>
@@ -131,6 +132,7 @@ export default function QueryEditorPage() {
   const [error,     setError]   = useState<string | null>(null)
   const [loading,   setLoading] = useState(false)
   const [elapsed,   setElapsed] = useState<number | null>(null)
+  const [dipotong,  setDipotong] = useState(false)
   const [tables,    setTables]  = useState<Rec[]>([])
   const [exporting, setExporting] = useState(false)
   const [limit,     setLimit]   = useState(5000)
@@ -149,9 +151,10 @@ export default function QueryEditorPage() {
     try {
       const { data } = await api.post('/admin/query', { sql, limit })
       setResult(data.rows)
+      setDipotong(!!data.dipotong)
       setElapsed(Date.now() - t0)
     } catch (err) {
-      setError(err.response?.data?.error || 'Query gagal')
+      setError(pesanGalat(err, 'Query gagal'))
     } finally { setLoading(false) }
   }
 
@@ -172,7 +175,7 @@ export default function QueryEditorPage() {
       }
       toast.success('File berhasil didownload')
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Ekspor gagal')
+      tampilGalat(err, 'Ekspor gagal')
     } finally { setExporting(false) }
   }
 
@@ -210,7 +213,7 @@ export default function QueryEditorPage() {
           </h1>
           <p className="text-xs mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--c-text2)' }}>
             <span className="px-1.5 py-0.5 rounded text-[10px] font-bold"
-              style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
+              style={{ background: 'var(--t-merah-bg)', color: 'var(--t-merah-tx2)', border: '1px solid var(--t-merah-garis)' }}>
               SUPERADMIN ONLY
             </span>
             Hanya SELECT · Ctrl+Enter untuk eksekusi · Max {fmt(limit)} baris
@@ -295,7 +298,7 @@ export default function QueryEditorPage() {
 
           {/* Info bar */}
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
-            style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
+            style={{ background: 'var(--t-oranye-bg)', border: '1px solid var(--t-kuning-garis2)', color: 'var(--t-oranye-tx)' }}>
             <Info size={12}/>
             Hanya statement SELECT yang diizinkan. Kata kunci INSERT, UPDATE, DELETE, DROP, dll. diblokir otomatis.
           </div>
@@ -303,7 +306,7 @@ export default function QueryEditorPage() {
           {/* Error */}
           {error && (
             <div className="flex items-start gap-2 p-3 rounded-xl text-sm"
-              style={{ background: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b' }}>
+              style={{ background: 'var(--t-merah-bg)', border: '1px solid var(--t-merah-garis)', color: 'var(--t-merah-tx2)' }}>
               <AlertCircle size={15} className="flex-shrink-0 mt-0.5"/>
               <div>
                 <div className="font-bold text-xs mb-0.5">Query Error</div>
@@ -323,7 +326,7 @@ export default function QueryEditorPage() {
                 <div className="text-sm">Menjalankan query…</div>
               </div>
             ) : result ? (
-              <ResultTable rows={result} count={result.length} elapsed={elapsed}/>
+              <ResultTable rows={result} count={result.length} elapsed={elapsed} dipotong={dipotong}/>
             ) : !error ? (
               <div className="flex flex-col items-center justify-center h-full" style={{ color: 'var(--c-text3)' }}>
                 <Database size={32} className="mb-3" style={{ color: 'var(--c-border)' }}/>

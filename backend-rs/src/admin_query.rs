@@ -30,7 +30,7 @@ pub fn router() -> Router<AppState> {
 
 type Hasil = Result<Response, ApiError>;
 
-const BATAS_WAKTU_MS: u32 = 15000;
+pub(crate) const BATAS_WAKTU_MS: u32 = 15000;
 
 /// `_FORBIDDEN`: kata utuh, tanpa membedakan huruf besar/kecil.
 const TERLARANG: [&str; 45] = [
@@ -46,7 +46,7 @@ const AWALAN_BOLEH_KOSONG: [&str; 3] = ["PG_SLEEP", "PG_ADVISORY", "DBLINK"];
 const AWALAN_BEREKOR: [&str; 2] = ["PG_READ_", "LO_"];
 
 /// Kata (`\w+` Python) dalam teks, huruf besar. `\bKATA\b` cocok ⇔ salah satu kata sama persis.
-fn kata(s: &str) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn kata(s: &str) -> impl Iterator<Item = String> + '_ {
     s.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|k| !k.is_empty()).map(str::to_uppercase)
 }
 
@@ -63,7 +63,7 @@ fn ada_limit(s: &str) -> bool {
 }
 
 /// `_safe_sql`.
-fn periksa(sql: &str) -> Option<&'static str> {
+pub(crate) fn periksa(sql: &str) -> Option<&'static str> {
     let s = sql.trim();
     if s.is_empty() {
         return Some("Query kosong");
@@ -81,7 +81,7 @@ fn periksa(sql: &str) -> Option<&'static str> {
 }
 
 /// `_bersihkan_sql`.
-fn bersihkan(sql: &str) -> String {
+pub(crate) fn bersihkan(sql: &str) -> String {
     sql.trim().trim_end_matches(';').trim_end().to_string()
 }
 
@@ -118,7 +118,7 @@ fn siapkan(d: &Map<String, Value>, bawaan: i64, atas: i64) -> Result<String, Api
 }
 
 /// `_pesan_query`: pesan utama Postgres untuk superadmin, atau pesan batas waktu.
-fn pesan(e: &sqlx::Error) -> String {
+pub(crate) fn pesan(e: &sqlx::Error) -> String {
     if let Some(d) = e.as_database_error() {
         if d.code().as_deref() == Some("57014") {
             return format!("Query dihentikan: melewati batas {} detik.", BATAS_WAKTU_MS / 1000);
@@ -128,19 +128,26 @@ fn pesan(e: &sqlx::Error) -> String {
     crate::galat::ramah_sqlx(e)
 }
 
-async fn baca_di(c: &mut sqlx::PgConnection, sql: &str) -> Result<Vec<PgRow>, sqlx::Error> {
+/// Pagar baris di sisi basis data: SQL dibungkus `SELECT * FROM (…) LIMIT n`, jadi hanya `n`
+/// baris yang dikirim walau SQL asli memuat kata `LIMIT` di subkueri (tak ada batas luar).
+pub(crate) fn bungkus_batas(sql: &str, maks: u32) -> String {
+    format!("SELECT * FROM ({sql}\n) AS _q LIMIT {maks}")
+}
+
+async fn baca_di(c: &mut sqlx::PgConnection, sql: &str, maks: u32) -> Result<Vec<PgRow>, sqlx::Error> {
     sqlx::query("SET TRANSACTION READ ONLY").execute(&mut *c).await?;
     sqlx::query("SELECT set_config('statement_timeout', $1, true)")
         .bind(BATAS_WAKTU_MS.to_string())
         .execute(&mut *c)
         .await?;
-    sqlx::query(sql).persistent(false).fetch_all(&mut *c).await
+    let kueri = bungkus_batas(sql, maks);
+    sqlx::query(&kueri).persistent(false).fetch_all(&mut *c).await
 }
 
 /// `_jalankan_baca_saja`.
-async fn baca_saja(s: &AppState, sql: &str) -> Result<Vec<PgRow>, ApiError> {
+pub(crate) async fn baca_saja(s: &AppState, sql: &str, maks: u32) -> Result<Vec<PgRow>, ApiError> {
     let mut tx = s.pool.begin().await.map_err(db::galat_db)?;
-    let hasil = baca_di(&mut tx, sql).await;
+    let hasil = baca_di(&mut tx, sql, maks).await;
     let _ = tx.rollback().await;
     hasil.map_err(|e| salah(&pesan(&e)))
 }
@@ -148,8 +155,12 @@ async fn baca_saja(s: &AppState, sql: &str) -> Result<Vec<PgRow>, ApiError> {
 async fn jalankan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("superadmin")?;
     let sql = siapkan(&d, 5000, 10000)?;
-    let rows: Vec<Baris> = baca_saja(&s, &sql).await?.iter().map(db::baris_ke_json).collect();
-    Ok(Json(json!({ "ok": true, "count": rows.len(), "rows": rows, "sql": sql })).into_response())
+    const MAKS_LAYAR: u32 = 10_000;
+    let mentah = baca_saja(&s, &sql, MAKS_LAYAR).await?;
+    // baris tepat sebanyak batas = kemungkinan besar masih ada sisanya: beri tahu layar
+    let dipotong = mentah.len() >= MAKS_LAYAR as usize;
+    let rows: Vec<Baris> = mentah.iter().map(db::baris_ke_json).collect();
+    Ok(Json(json!({ "ok": true, "count": rows.len(), "rows": rows, "sql": sql, "dipotong": dipotong })).into_response())
 }
 
 /// Nama kolom unik menurut urutan pertama muncul (`rows[0].keys()` dari RealDictCursor).
@@ -167,7 +178,7 @@ pub(crate) fn nama_kolom(row: &PgRow) -> Vec<(String, usize)> {
 async fn ekspor(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("superadmin")?;
     let sql = siapkan(&d, 50000, 50000)?;
-    let rows = baca_saja(&s, &sql).await?;
+    let rows = baca_saja(&s, &sql, 50000).await?;
     if d.get("format").and_then(Value::as_str) == Some("csv") {
         return Ok((
             [
@@ -215,19 +226,26 @@ pub(crate) fn teks_py(r: &PgRow, kol: &[(String, usize)]) -> Vec<Option<String>>
 
 /// Isi `csv.writer` Python (tanpa BOM); kosong bila tidak ada baris.
 pub(crate) fn csv_teks(rows: &[PgRow]) -> String {
+    csv_bagian(rows, true)
+}
+
+/// CSV untuk sebagian baris (dipakai backup yang membaca per bagian). `kepala`: tulis baris judul.
+pub(crate) fn csv_bagian(rows: &[PgRow], kepala: bool) -> String {
     let mut o = String::new();
     let Some(pertama) = rows.first() else { return o };
     let kol = nama_kolom(pertama);
     let tunggal = kol.len() == 1;
     let baris = |sel: Vec<String>| sel.iter().map(|t| sel_csv(t, tunggal)).collect::<Vec<_>>().join(",") + "\r\n";
-    o.push_str(&baris(kol.iter().map(|(n, _)| n.clone()).collect()));
+    if kepala {
+        o.push_str(&baris(kol.iter().map(|(n, _)| n.clone()).collect()));
+    }
     for r in rows {
         o.push_str(&baris(teks_py(r, &kol).into_iter().map(Option::unwrap_or_default).collect()));
     }
     o
 }
 
-fn csv(rows: &[PgRow]) -> Vec<u8> {
+pub(crate) fn csv(rows: &[PgRow]) -> Vec<u8> {
     format!("\u{feff}{}", csv_teks(rows)).into_bytes()
 }
 
@@ -259,6 +277,12 @@ fn xlsx(rows: &[PgRow]) -> Result<Vec<u8>, XlsxError> {
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name("Query Result")?;
+    isi_lembar(ws, rows)?;
+    simpan(wb)
+}
+
+/// Hasil SELECT ke satu lembar (judul kolom di baris 1, tipe angka/tanggal dipertahankan).
+pub(crate) fn isi_lembar(ws: &mut rust_xlsxwriter::Worksheet, rows: &[PgRow]) -> Result<(), XlsxError> {
     if let Some(pertama) = rows.first() {
         let kol = nama_kolom(pertama);
         let kepala = F::lap("DIN Light", 10.0).tebal().latar(0x0D7A6E).warna(0xFFFFFF).rata(FormatAlign::Center).format();
@@ -327,7 +351,7 @@ fn xlsx(rows: &[PgRow]) -> Result<Vec<u8>, XlsxError> {
             }
         }
     }
-    simpan(wb)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -357,6 +381,14 @@ mod tests {
         assert_eq!(sel_csv("x\"y", false), "\"x\"\"y\"");
         assert_eq!(sel_csv("", true), "\"\"");
         assert_eq!(sel_csv("", false), "");
+    }
+
+    #[test]
+    fn bungkus_batas_selalu_memasang_limit_luar() {
+        // LIMIT di subkueri tak boleh mematikan batas luar
+        let q = bungkus_batas("SELECT * FROM t WHERE x IN (SELECT x FROM u LIMIT 5)", 100);
+        assert!(q.starts_with("SELECT * FROM (SELECT * FROM t"));
+        assert!(q.ends_with(") AS _q LIMIT 100"));
     }
 }
 

@@ -13,10 +13,11 @@ import TombolPratinjau from '../../components/TombolPratinjau'
 // angka di kartu ini mengikuti formulir cetaknya: volume 2 desimal
 import { fmtVol as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
-import { useTpk, pTpk } from './kerangka'
+import { useTpk, pTpk, useBisaTulis } from './kerangka'
 import type { Rec } from '../../types/data'
 
 export default function LaporanPenggunaanKB() {
+  const bisaTulis = useBisaTulis()
   const { tpk } = useTpk()
   const hariIni = new Date().toISOString().slice(0, 10)
   const [tanggal, setTanggal] = useState(hariIni)
@@ -120,7 +121,7 @@ export default function LaporanPenggunaanKB() {
             ))}
           </select>
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={simpanKet} disabled={simpan}>
+        <button className="btn btn-secondary btn-sm" onClick={simpanKet} disabled={simpan || !bisaTulis}>
           {simpan ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />} Simpan
         </button>
         <TombolPratinjau target={urlUnduh} judul="Pratinjau & cetak laporan harian" />
@@ -162,7 +163,7 @@ export default function LaporanPenggunaanKB() {
                     {t.ttd_nama ? ` · ${t.ttd_nama}` : ''}
                   </span>
                 </button>
-                <button title="Hapus keterangan tersimpan (data produksinya tetap)"
+                <button title="Hapus keterangan tersimpan (data produksinya tetap)" disabled={!bisaTulis}
                   onClick={async () => {
                     const ok = await konfirmasi({
                       title: 'Hapus keterangan laporan',
@@ -175,7 +176,7 @@ export default function LaporanPenggunaanKB() {
                       muatDaftar()
                     } catch { /* toast dari api.js */ }
                   }}>
-                  <Trash2 size={12} style={{ color: '#b91c1c' }} />
+                  <Trash2 size={12} style={{ color: 'var(--t-merah-tx)' }} />
                 </button>
               </div>
             ))}

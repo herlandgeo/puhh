@@ -598,6 +598,7 @@ async fn unduh(_u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) 
         }
     }
     let bytes = tmpl::simpan(&book)?;
-    let nama = format!("No. {} - ITCI.FRM.PUH.01.10.00 - Lampiran Form BA Pengukuran Bersama.xlsx", no_urut_dari_no_ba(&id));
+    let no_iso = crate::dokumen_iso::no_register(&s.pool, "bap_lampiran").await;
+    let nama = format!("No. {} - {}Lampiran Form BA Pengukuran Bersama.xlsx", no_urut_dari_no_ba(&id), crate::dokumen_iso::awalan_berkas(&no_iso));
     Ok(([(header::CONTENT_TYPE, MIME_XLSX.to_string()), (header::CONTENT_DISPOSITION, cd_lampiran(&nama))], bytes).into_response())
 }

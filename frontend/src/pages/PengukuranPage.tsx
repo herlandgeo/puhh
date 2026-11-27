@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type FormEvent, type DragEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTabUrl } from '../hooks/useTabUrl'
 import {
   Upload, Download, Search, Trash2, RefreshCw, FileText,
@@ -7,7 +8,7 @@ import {
   Calendar, Building2, BookOpen, Plus, Edit2, Save, Layers, MapPin, History, Ruler
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../utils/api'
+import api, { tampilGalat } from '../utils/api'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
@@ -24,18 +25,19 @@ import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
 import type { Rec } from '../types/data'
 import type { DaftarDatar, Pengukuran, StapelMeter } from '../types/entities'
 import Spinner from '../components/Spinner'
+import { usePopupTutup } from '../hooks/usePopupTutup'
 // ── Warna kelompok diameter ───────────────────────────────
 const KEL_DIAM_COLOR: Record<string, Rec> = {
-  '10-19 cm': { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' },
-  '20-29 cm': { bg:'#fefce8', text:'#854d0e', border:'#fde047' },
-  '30-39 cm': { bg:'#eff6ff', text:'#1d4ed8', border:'#93c5fd' },
-  '40-49 cm': { bg:'#f0fdf4', text:'#15803d', border:'#86efac' },
-  '50-59 cm': { bg:'#fff7ed', text:'#c2410c', border:'#fdba74' },
-  '60 cm Up': { bg:'#fdf4ff', text:'#7e22ce', border:'#d8b4fe' },
+  '10-19 cm': { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' },
+  '20-29 cm': { bg:'var(--t-kuning-bg2)', text:'var(--t-kuning-tx)', border:'var(--t-kuning-garis)' },
+  '30-39 cm': { bg:'var(--t-biru-bg)', text:'var(--t-biru-tx2)', border:'var(--t-biru-garis)' },
+  '40-49 cm': { bg:'var(--t-hijau-bg)', text:'var(--t-hijau-tx2)', border:'var(--t-hijau-garis)' },
+  '50-59 cm': { bg:'var(--t-oranye-bg2)', text:'var(--t-oranye-tx3)', border:'var(--t-oranye-garis2)' },
+  '60 cm Up': { bg:'var(--t-fuchsia-bg)', text:'var(--t-ungu-tx)', border:'var(--t-ungu-garis)' },
 }
 
 function BadgeKelDiam({ val }: { val: any }) {
-  const c = KEL_DIAM_COLOR[val] || { bg:'#f1f5f9', text:'#475569', border:'#cbd5e1' }
+  const c = KEL_DIAM_COLOR[val] || { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' }
   return (
     <span className="badge text-xs" style={{ background: c.bg, color: c.text, border:`1px solid ${c.border}` }}>
       {val || '-'}
@@ -52,6 +54,7 @@ function BadgeKelompok({ val }: { val: any }) {
 // UPLOAD MODAL
 // ══════════════════════════════════════════════════════════
 function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [dragging, setDragging] = useState(false)
   const [file,     setFile]     = useState<File | null>(null)
   const [loading,  setLoading]  = useState(false)
@@ -72,7 +75,8 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
     const fd = new FormData()
     fd.append('file', file)
     try {
-      const { data } = await api.post('/pengukuran/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      // berkas besar ke DB jauh bisa > 60 dtk bawaan; timeout di klien tak membatalkan sisipan di server
+      const { data } = await api.post('/pengukuran/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600000 })
       setResult({ ok: true, ...data })
     } catch (err) {
       const d = err.response?.data || {}
@@ -88,7 +92,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
       <div className="w-full max-w-xl rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -120,8 +124,8 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
 
           {/* Info auto-detect */}
           <div className="rounded-xl p-3 space-y-2"
-            style={{ background:'#fffbeb', border:'1px solid #fde68a' }}>
-            <div className="text-xs font-bold" style={{ color:'#92400e' }}>⚡ Auto-generate saat upload:</div>
+            style={{ background:'var(--t-oranye-bg)', border:'1px solid var(--t-kuning-garis2)' }}>
+            <div className="text-xs font-bold" style={{ color:'var(--t-oranye-tx)' }}>⚡ Auto-generate saat upload:</div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{ color:'#78350f' }}>
               <div>• <b>Kelompok Jenis</b> - dari nama jenis kayu</div>
               <div>• <b>KBK</b> - diameter 10-19 cm</div>
@@ -171,7 +175,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
             <div className="rounded-xl p-4 space-y-3"
               style={{
                 background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-                border: `1px solid ${result.ok ? '#86efac' : '#fca5a5'}`
+                border: `1px solid ${result.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`
               }}>
               <div className="flex items-center gap-2">
                 {result.ok
@@ -204,7 +208,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                   <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1">
                     {result.duplikat_ids.map((id: string,i: number) => (
                       <span key={i} className="font-mono text-xs px-2 py-0.5 rounded"
-                        style={{ background:'rgba(217,119,6,0.1)', color:'#92400e', border:'1px solid #fde68a' }}>
+                        style={{ background:'rgba(217,119,6,0.1)', color:'var(--t-oranye-tx)', border:'1px solid var(--t-kuning-garis2)' }}>
                         {id}
                       </span>
                     ))}
@@ -304,7 +308,7 @@ function HapusBulkPanel({ onSuccess, onClose }: { onSuccess: (...args: any[]) =>
       setInputVal('')
       onSuccess()
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Gagal menghapus data')
+      tampilGalat(e, 'Gagal menghapus data')
     } finally { setLoading(false) }
   }
 
@@ -414,7 +418,9 @@ function rekapBulanOptions() {
 }
 const REKAP_BULAN_OPTS = rekapBulanOptions()
 
-function RekapPanel({ blokFilter }: { blokFilter: string }) {
+function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: string[] }) {
+  // blok dipilih di sini (panel kiri hanya untuk tab Data); awalnya ikut pilihan tab Data
+  const [blok,       setBlok]      = useState(blokFilter)
   const [rekap,      setRekap]     = useState<Rec | null>(null)
   const [loading,    setLoading]   = useState(true)
   const [mode,       setMode]      = useState('bulan')   // 'bulan' | 'rentang'
@@ -424,7 +430,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
   const [kelompok,   setKelompok]  = useState('')
 
   const buildParams = useCallback(() => {
-    const params: Rec = { blok: blokFilter }
+    const params: Rec = { blok }
     if (kelompok) params.kelompok = kelompok
     if (mode === 'bulan' && bulan) {
       const [y, m] = bulan.split('-')
@@ -436,7 +442,7 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
       if (tglSampai) params.tgl_sampai = tglSampai
     }
     return params
-  }, [blokFilter, mode, bulan, tglDari, tglSampai, kelompok])
+  }, [blok, mode, bulan, tglDari, tglSampai, kelompok])
 
   const load = useCallback(() => {
     setLoading(true)
@@ -449,10 +455,10 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
   useEffect(() => { load() }, [load])
 
   const handleReset = () => {
-    setBulan(''); setTglDari(''); setTglSampai(''); setKelompok('')
+    setBulan(''); setTglDari(''); setTglSampai(''); setKelompok(''); setBlok('')
   }
 
-  const hasFilter = bulan || tglDari || tglSampai || kelompok
+  const hasFilter = bulan || tglDari || tglSampai || kelompok || blok
   const s = rekap?.summary
 
   return (
@@ -461,6 +467,10 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
       <div className="card p-4 space-y-3">
         {/* Mode toggle */}
         <div className="flex items-center gap-3 flex-wrap">
+          <select className="input w-auto text-sm" value={blok} onChange={e => setBlok(e.target.value)}>
+            <option value="">Semua blok RKT</option>
+            {blokOpts.map(b => <option key={b} value={b}>{b}</option>)}
+          </select>
           <div className="flex gap-1 rounded-lg overflow-hidden text-xs" style={{ border: '1px solid var(--c-border)' }}>
             {[['bulan','Per Bulan'],['rentang','Rentang Tanggal']].map(([val, lbl]) => (
               <button key={val} onClick={() => setMode(val)}
@@ -690,6 +700,54 @@ function RekapPanel({ blokFilter }: { blokFilter: string }) {
         </div>
       )}
 
+      {/* Rekap Per Petak */}
+      {rekap.per_petak?.length > 0 && (
+        <div className="card overflow-hidden">
+          <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
+            style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>
+            Rekapitulasi Per Petak
+          </div>
+          <div className="overflow-x-auto">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Blok RKT</th><th>Petak</th>
+                  <th className="num">Batang</th><th className="num">Meranti</th><th className="num">RC</th>
+                  <th className="num">Jml Jenis</th><th className="num">Volume (m³)</th><th className="num">%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rekap.per_petak.map((r: Rec, i: number) => (
+                  <tr key={r.kode_blok + '|' + r.petak + '|' + i}>
+                    <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.kode_blok}</td>
+                    <td className="font-mono text-xs">{r.petak}</td>
+                    <td className="num font-mono font-bold">{fmt(r.batang)}</td>
+                    <td className="num font-mono">{fmt(r.meranti_batang)}</td>
+                    <td className="num font-mono">{fmt(r.rc_batang)}</td>
+                    <td className="num">{r.jenis}</td>
+                    <td className="num font-mono">{fmtV(r.volume)}</td>
+                    <td className="num font-mono text-xs" style={{ color:'var(--c-text2)' }}>
+                      {(() => { const t = rekap.per_petak.reduce((a: number, x: Rec) => a + Number(x.volume || 0), 0); return t > 0 ? ((Number(r.volume || 0) / t) * 100).toFixed(1) + '%' : '-' })()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{ background:'var(--c-surface2)', fontWeight:700 }}>
+                  <td className="text-xs uppercase" colSpan={2}>Total</td>
+                  <td className="num font-mono">{fmt(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.batang || 0), 0))}</td>
+                  <td className="num font-mono">{fmt(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.meranti_batang || 0), 0))}</td>
+                  <td className="num font-mono">{fmt(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.rc_batang || 0), 0))}</td>
+                  <td></td>
+                  <td className="num font-mono">{fmtV(rekap.per_petak.reduce((a: number, r: Rec) => a + Number(r.volume || 0), 0))}</td>
+                  <td className="num font-mono">100%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Rekap Per Bulan */}
         <div className="card overflow-hidden">
@@ -822,6 +880,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
   const [pages,   setPages]   = useState(1)
   const [loading, setLoading] = useState(false)
   const [rekap,   setRekap]   = useState<Rec | null>(null)
+  const [rekapNo, setRekapNo] = useState<Rec[]>([])
   const [filters, setFilters] = useState({ q: '', status: '', bulan: '', per_page: 50 })
   const [inputQ,  setInputQ]  = useState('')
   const [form,    setForm]    = useState<Rec | null>(null)
@@ -841,12 +900,13 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
         apiParams.tgl_sampai = `${filters.bulan}-${String(lastDay).padStart(2,'0')}`
         delete apiParams.bulan
       }
-      const [r1, r2] = await Promise.all([
+      const [r1, r2, r3] = await Promise.all([
         api.get('/pengukuran/buku-ukur', { params: apiParams }),
         api.get('/pengukuran/buku-ukur/rekap'),
+        api.get('/pengukuran/buku-ukur/rekap-no'),
       ])
       setRows(r1.data.data); setTotal(r1.data.total)
-      setPages(r1.data.total_pages); setRekap(r2.data)
+      setPages(r1.data.total_pages); setRekap(r2.data); setRekapNo(r3.data || [])
     } catch {} finally { setLoading(false) }
   }, [page, filters])
 
@@ -863,7 +923,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
       const { data } = await api.post('/pengukuran/buku-ukur/lookup', { ids })
       setLookupResults(data)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal mencari data')
+      tampilGalat(err, 'Gagal mencari data')
     } finally { setLookupLoading(false) }
   }
 
@@ -881,7 +941,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
       setLookupResults(null); setLookupText(''); setBatchForm({ no_buku_ukur: '', tanggal: '' })
       load(1)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menambahkan batch')
+      tampilGalat(err, 'Gagal menambahkan batch')
     } finally { setAddingBatch(false) }
   }
 
@@ -912,7 +972,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
       }
       load(1)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(err, 'Gagal menyimpan')
     } finally { setSaving(false) }
   }
 
@@ -925,14 +985,20 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
 
   const StatusBadge = ({ v }: { v: any }) => v === 'sudah_lhp'
     ? <span className="badge badge-teal text-xs">Sudah LHP</span>
-    : <span className="badge text-xs" style={{ background: '#fffbeb', color: '#854d0e', border: '1px solid #fde68a' }}>Belum LHP</span>
+    : <span className="badge text-xs" style={{ background: 'var(--t-oranye-bg)', color: 'var(--t-kuning-tx)', border: '1px solid var(--t-kuning-garis2)' }}>Belum LHP</span>
 
   const LookupBadge = ({ ditemukan }: { ditemukan: any }) => ditemukan
     ? <span className="badge badge-teal text-xs"><CheckCircle2 size={10}/> Ditemukan</span>
-    : <span className="badge text-xs" style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fca5a5' }}><XCircle size={10}/> Tidak Ditemukan</span>
+    : <span className="badge text-xs" style={{ background: 'var(--t-merah-bg)', color: '#dc2626', border: '1px solid var(--t-merah-garis)' }}><XCircle size={10}/> Tidak Ditemukan</span>
 
   return (
     <div className="space-y-4">
+      {loading && <div className="ld-bar" />}
+      {loading && !rekap && (
+        <div className="card p-3 flex items-center gap-2 text-xs" style={{ color: 'var(--c-text2)' }}>
+          <Spinner size={14} /> Memuat Buku Ukur…
+        </div>
+      )}
       {/* ── Info kualitas data & cakupan terhadap LHP ── */}
       {rekap && (rekap.total_lhp != null) && (
         <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs" style={{ color: 'var(--c-text2)' }}>
@@ -940,7 +1006,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
             {rekap.total_lhp ? ` (${Math.round(rekap.total / rekap.total_lhp * 100)}%)` : ''}</span>
           <span>Sisa belum masuk buku ukur: <b style={{ color: '#d97706' }}>{Math.max(0, (rekap.total_lhp || 0) - (rekap.total || 0))}</b> batang</span>
           {rekap.duplikat > 0 && (
-            <span style={{ color: '#b45309' }}>
+            <span style={{ color: 'var(--t-oranye-tx2)' }}>
               ⚠ {rekap.duplikat} baris duplikat terdeteksi (dari {rekap.baris_tersimpan} baris tersimpan) — sudah diabaikan dari perhitungan
             </span>
           )}
@@ -966,6 +1032,27 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
             </div>
           ))}
         </div>
+      )}
+
+      {/* ── Rekap per No. Buku Ukur (klik baris = saring daftar) ── */}
+      {rekapNo.length > 0 && (
+        <TabelAtribut
+          judul="Rekap per No. Buku Ukur (klik ganda untuk menyaring daftar)"
+          kolom={[
+            { kunci: 'no_buku_ukur', label: 'No. Buku Ukur', lebar: 300,
+              render: (r: Rec) => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_buku_ukur}</span> },
+            { kunci: 'tanggal_awal', label: 'Tanggal', lebar: 170,
+              nilai: (r: Rec) => r.tanggal_awal === r.tanggal_akhir ? (r.tanggal_awal || '-') : `${r.tanggal_awal || '…'} s/d ${r.tanggal_akhir || '…'}` },
+            { kunci: 'batang', label: 'Batang', lebar: 75, num: true, nilai: (r: Rec) => Number(r.batang) || 0, format: fmt, jumlah: true },
+            { kunci: 'sudah_lhp', label: 'Sudah LHP', lebar: 85, num: true, nilai: (r: Rec) => Number(r.sudah_lhp) || 0, format: fmt, jumlah: true },
+            { kunci: 'belum_lhp', label: 'Belum LHP', lebar: 85, num: true, nilai: (r: Rec) => Number(r.belum_lhp) || 0, format: fmt, jumlah: true },
+            { kunci: 'volume_meranti', label: 'Vol. Meranti (m³)', lebar: 115, num: true, nilai: (r: Rec) => Number(r.volume_meranti) || 0, format: fmtV, jumlah: true },
+            { kunci: 'volume_rc', label: 'Vol. RC (m³)', lebar: 100, num: true, nilai: (r: Rec) => Number(r.volume_rc) || 0, format: fmtV, jumlah: true },
+            { kunci: 'volume', label: 'Volume (m³)', lebar: 100, num: true, nilai: (r: Rec) => Number(r.volume) || 0, format: fmtV, jumlah: true },
+          ]}
+          baris={rekapNo} kunciBaris="no_buku_ukur"
+          onKlikGanda={(r: Rec) => { setInputQ(r.no_buku_ukur); setFilters(f => ({ ...f, q: r.no_buku_ukur })); setPage(1) }}
+        />
       )}
 
       {/* ── Cari ID Batang (multi-input lookup) ── */}
@@ -1029,7 +1116,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
                       {item.data
                         ? item.data.status_lhp === 'SUDAH_LHP'
                           ? <span className="badge badge-teal text-xs">Sudah LHP</span>
-                          : <span className="badge text-xs" style={{ background: '#fffbeb', color: '#854d0e', border: '1px solid #fde68a' }}>Belum LHP</span>
+                          : <span className="badge text-xs" style={{ background: 'var(--t-oranye-bg)', color: 'var(--t-kuning-tx)', border: '1px solid var(--t-kuning-garis2)' }}>Belum LHP</span>
                         : <span className="text-xs" style={{ color: 'var(--c-text3)' }}>-</span>}
                     </td>
                     {canEdit && (
@@ -1325,7 +1412,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
       }
       setForm(null); load(1)
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Gagal menyimpan')
+      tampilGalat(err, 'Gagal menyimpan')
     } finally { setSaving(false) }
   }
 
@@ -1404,7 +1491,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
 
       {/* Upload modal */}
       {showUpload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
           <div className="w-full max-w-md rounded-2xl overflow-hidden"
             style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
@@ -1439,7 +1526,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
               {uploadResult && (
                 <div className="rounded-xl p-4"
                   style={{ background: uploadResult.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-                    border:`1px solid ${uploadResult.ok ? '#86efac' : '#fca5a5'}` }}>
+                    border:`1px solid ${uploadResult.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}` }}>
                   <div className="flex items-center gap-2 font-bold text-sm"
                     style={{ color: uploadResult.ok ? 'var(--c-success)' : 'var(--c-danger)' }}>
                     {uploadResult.ok ? <CheckCircle2 size={18}/> : <XCircle size={18}/>}
@@ -1646,6 +1733,71 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
 
 const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
 
+// Edit data ukur (superadmin). Volume, vol GR & kelas diameter dihitung ulang server, dan batang
+// LHP hasil pengukuran ini ikut diperbarui.
+const KOLOM_UKUR: [keyof Pengukuran, string, string?][] = [
+  ['id_kayu', 'ID Batang'], ['id_barcode', 'ID Barcode'], ['tanggal_pengukuran', 'Tanggal pengukuran', 'date'], ['kode_blok', 'Blok'],
+  ['petak', 'Petak'], ['no_pohon', 'No. Pohon'], ['jenis', 'Jenis'], ['kelompok_jenis', 'Kelompok jenis'],
+  ['panjang_m', 'Panjang (m)', 'number'], ['diameter_pangkal_cm', 'Diameter pangkal (cm)', 'number'],
+  ['diameter_ujung_cm', 'Diameter ujung (cm)', 'number'], ['diameter_rata_cm', 'Diameter rata (cm)', 'number'],
+  ['pct_gr', '% GR', 'number'], ['kontraktor', 'Kontraktor'], ['keterangan', 'Keterangan'],
+]
+
+function ModalEditPengukuran({ row, onClose, onSuccess }: { row: Pengukuran; onClose: () => void; onSuccess: () => void }) {
+  const awal = Object.fromEntries(KOLOM_UKUR.map(([k, , t]) => {
+    const v = row[k] == null ? '' : String(row[k])
+    return [k, t === 'date' ? v.slice(0, 10) : v]
+  }))
+  const [form, setForm] = useState<Record<string, string>>(awal)
+  const [simpan, setSimpan] = useState(false)
+
+  async function kirim(e: FormEvent) {
+    e.preventDefault()
+    const ubah = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== awal[k]).map(([k, v]) => [k, v === '' ? null : v]))
+    if (!Object.keys(ubah).length) { onClose(); return }
+    setSimpan(true)
+    try {
+      const { data } = await api.put(`/pengukuran/${row.id}`, ubah)
+      toast.success(data?.lhp_diperbarui ? `Pengukuran & batang LHP ${row.id_lhp_kayu || ''} diperbarui` : 'Pengukuran diperbarui')
+      onSuccess(); onClose()
+    } catch { /* toast galat dari api.ts */ } finally { setSimpan(false) }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
+      <form onSubmit={kirim} className="w-full max-w-2xl rounded-2xl overflow-hidden"
+        style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
+        <div className="flex items-center justify-between px-6 py-4"
+          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
+          <div>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Edit Pengukuran {row.id_kayu}</h2>
+            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
+              Volume dihitung ulang otomatis{row.id_lhp_kayu ? ` · batang LHP ${row.id_lhp_kayu} ikut diperbarui` : ''}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+        </div>
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
+          {KOLOM_UKUR.map(([k, label, tipe]) => (
+            <label key={k} className="text-xs space-y-1" style={{ color:'var(--c-text2)' }}>
+              <span>{label}</span>
+              <input className="input w-full" value={form[k]} type={tipe || 'text'} step={tipe === 'number' ? 'any' : undefined}
+                onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}/>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
+          <button type="button" onClick={onClose} className="btn btn-secondary">Batal</button>
+          <button type="submit" disabled={simpan} className="btn btn-primary">
+            {simpan ? <RefreshCw size={14} className="animate-spin"/> : <Save size={14}/>} Simpan
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 export default function PengukuranPage() {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
@@ -1657,13 +1809,23 @@ export default function PengukuranPage() {
   const [pages, setPages]     = useState(1)
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
-  const [filters, setFilters] = useState({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai:'', belum_buku_ukur:'', belum_lhp:'', per_page:50 })
+  // ?belum_lhp=1 (dari lonceng notifikasi) langsung menyaring batang yang belum masuk LHP
+  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai: new URLSearchParams(window.location.search).get('tgl_sampai') || '', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
+  // tautan lonceng diklik saat halaman ini sudah terbuka: komponen tidak dipasang ulang, baca lagi URL-nya
+  const [urlParams] = useSearchParams()
+  const urlBelumLhp = urlParams.get('belum_lhp'), urlTglSampai = urlParams.get('tgl_sampai')
+  useEffect(() => {
+    if (urlBelumLhp !== '1') return
+    setFilters(f => ({ ...f, belum_lhp: '1', tgl_sampai: urlTglSampai || f.tgl_sampai }))
+    setPage(1)
+  }, [urlBelumLhp, urlTglSampai])
   const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')
   const [opts, setOpts]             = useState<{ blok: string[]; kontraktor: string[]; tahun: string[]; tpn: Rec[] }>({ blok: [], kontraktor: [], tahun: [], tpn: [] })
   const [setTpnRow, setSetTpnRow]   = useState<Rec | null>(null)   // baris yang sedang diatur TPn-nya
   const [riwayatRow, setRiwayatRow] = useState<Rec | null>(null)   // baris yang riwayatnya dibuka
+  const [editRow, setEditRow]       = useState<Pengukuran | null>(null)
 
   useEffect(() => {
     api.get('/pengukuran/options').then(r => setOpts(r.data)).catch(() => {})
@@ -1721,10 +1883,11 @@ export default function PengukuranPage() {
       render: <TombolPratinjau target={() => `/api/pengukuran/export?${qsFilter(filters)}`}/> },
   ], [tab, page, hasRole, showHapusPanel, filters])
 
-  usePanelSamping(
+  // panel hanya untuk tab Data: Rekap, Buku Ukur & Stapel punya penyaringnya sendiri
+  usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Pencarian">
-        <input className="input" placeholder="ID, jenis, petak, blok…"
+        <input aria-label="Pencarian" className="input" placeholder="ID, jenis, petak, blok…"
           value={inputQ} onChange={e => setInputQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') { setFilters(f => ({ ...f, q: inputQ })); setPage(1) } }} />
         <button className="btn btn-primary btn-sm" onClick={() => { setFilters(f => ({ ...f, q: inputQ })); setPage(1) }}>
@@ -1732,28 +1895,28 @@ export default function PengukuranPage() {
         </button>
       </GrupPanel>
       <GrupPanel label="Penyaring" aktif={[filters.blok, filters.kelompok, filters.kel_diam, filters.kontraktor, filters.tpn, filters.belum_buku_ukur, filters.belum_lhp].filter(Boolean).length}>
-        <select className="input" value={filters.blok}
+        <select aria-label="Blok" className="input" value={filters.blok}
           onChange={e => { setFilters(f => ({ ...f, blok: e.target.value })); setPage(1) }}>
           <option value="">Semua blok RKT</option>
           {(opts.blok || []).map(b => <option key={b} value={b}>{b}</option>)}
         </select>
-        <select className="input" value={filters.kelompok}
+        <select aria-label="Kelompok jenis" className="input" value={filters.kelompok}
           onChange={e => { setFilters(f=>({...f,kelompok:e.target.value})); setPage(1) }}>
           <option value="">Semua kelompok</option>
           <option value="Meranti">Meranti</option>
           <option value="RC">RC</option>
         </select>
-        <select className="input" value={filters.kel_diam}
+        <select aria-label="Kelas diameter" className="input" value={filters.kel_diam}
           onChange={e => { setFilters(f=>({...f,kel_diam:e.target.value})); setPage(1) }}>
           <option value="">Semua kelas diameter</option>
           {KEL_DIAM_OPTS.map(k => <option key={k} value={k}>{k}</option>)}
         </select>
-        <select className="input" value={filters.kontraktor}
+        <select aria-label="Kontraktor" className="input" value={filters.kontraktor}
           onChange={e => { setFilters(f => ({ ...f, kontraktor: e.target.value })); setPage(1) }}>
           <option value="">Semua kontraktor</option>
           {(opts.kontraktor || []).map(k => <option key={k} value={k}>{k}</option>)}
         </select>
-        <select className="input" value={filters.tpn}
+        <select aria-label="TPn" className="input" value={filters.tpn}
           title="TPn tempat kayu dikumpulkan (master TPn)"
           onChange={e => { setFilters(f=>({...f,tpn:e.target.value})); setPage(1) }}>
           <option value="">Semua TPn</option>
@@ -1776,21 +1939,21 @@ export default function PengukuranPage() {
         </label>
       </GrupPanel>
       <GrupPanel label="Tanggal ukur" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
-        <select className="input" value={quickTahun}
+        <select aria-label="Tahun ukur" className="input" value={quickTahun}
           onChange={e => { const t = e.target.value; setQuickTahun(t); setQuickBulan(''); applyQuickDate(t, '') }}>
           <option value="">Semua tahun</option>
           {(opts.tahun || []).map(t => <option key={t} value={t}>{t}</option>)}
         </select>
-        <select className="input" value={quickBulan} disabled={!quickTahun}
+        <select aria-label="Bulan ukur" className="input" value={quickBulan} disabled={!quickTahun}
           onChange={e => { const b = e.target.value; setQuickBulan(b); applyQuickDate(quickTahun, b) }}
           style={{ opacity: quickTahun ? 1 : 0.45 }}>
           <option value="">Semua bulan</option>
           {BULAN_OPTS.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <label style={{ fontSize: 11.5, color: 'var(--c-text2)' }}>atau rentang</label>
-        <input type="date" className="input" value={filters.tgl_dari}
+        <label className="pf-label">atau rentang</label>
+        <input aria-label="Dari tanggal" type="date" className="input" value={filters.tgl_dari}
           onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_dari: e.target.value })); setPage(1) }} />
-        <input type="date" className="input" value={filters.tgl_sampai}
+        <input aria-label="Sampai tanggal" type="date" className="input" value={filters.tgl_sampai}
           onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_sampai: e.target.value })); setPage(1) }} />
         <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
       </GrupPanel>
@@ -1798,8 +1961,9 @@ export default function PengukuranPage() {
         <RingkasPanel label="Baris" nilai={fmt(total)} tebal />
         <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
       </GrupPanel>
-    </>,
-    [inputQ, filters, opts, total, page, pages, quickTahun, quickBulan])
+    </>
+  ) : null,
+    [tab, inputQ, filters, opts, total, page, pages, quickTahun, quickBulan])
 
   useStatusHalaman(`${fmt(total)} baris · halaman ${page} dari ${pages}`, [total, page, pages])
 
@@ -1820,21 +1984,21 @@ export default function PengukuranPage() {
   }
 
   const kolom: (Kolom<Pengukuran> | false)[] = [
-    { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
+    { kunci: 'id_kayu', label: 'ID Batang', lebar: 135,
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'tanggal_pengukuran', label: 'Tanggal Ukur', lebar: 110 },
-    { kunci: 'kode_blok', label: 'Blok RKT', lebar: 150 },
+    { kunci: 'kode_blok', label: 'Blok RKT', lebar: 180 },
     { kunci: 'petak', label: 'Petak', lebar: 70 },
     { kunci: 'kode_tpn', label: 'TPn', lebar: 75,
       render: (r: any) => r.kode_tpn ? <span className="badge badge-teal">{r.kode_tpn}</span> : '' },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
     { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: (r: any) => <BadgeKelompok val={r.kelompok_jenis}/> },
-    { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
-    { kunci: 'no_pohon', label: 'No Pohon', lebar: 75, num: true },
-    { kunci: 'panjang_m', label: 'Panjang', lebar: 70, num: true, format: fmtD },
-    { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 75, num: true, format: fmtD },
-    { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 70, num: true, format: fmtD },
-    { kunci: 'diameter_rata_cm', label: 'D.Rata', lebar: 70, num: true, format: fmtD },
+    { kunci: 'id_barcode', label: 'ID Barcode', lebar: 235 },
+    { kunci: 'no_pohon', label: 'No Pohon', lebar: 80, num: true },
+    { kunci: 'panjang_m', label: 'Panjang', lebar: 75, num: true, format: fmtD },
+    { kunci: 'diameter_pangkal_cm', label: 'D.Pangkal', lebar: 85, num: true, format: fmtD },
+    { kunci: 'diameter_ujung_cm', label: 'D.Ujung', lebar: 78, num: true, format: fmtD },
+    { kunci: 'diameter_rata_cm', label: 'D.Rata', lebar: 75, num: true, format: fmtD },
     { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 95, num: true, nilai: (r: any) => Number(r.volume_m3) || 0,
       format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'kelompok_diameter', label: 'Kel. Diameter', lebar: 100, render: (r: any) => <BadgeKelDiam val={r.kelompok_diameter}/> },
@@ -1842,11 +2006,14 @@ export default function PengukuranPage() {
     { kunci: 'pct_gr', label: '% GR', lebar: 60, num: true, format: (v: any) => v != null ? fmtD(v) + '%' : '' },
     { kunci: 'vol_gr', label: 'Vol GR', lebar: 75, num: true, nilai: (r: any) => r.vol_gr != null ? Number(r.vol_gr) : null,
       format: (v: any) => v != null ? fmtV(v) : '', jumlah: true, labelJumlah: 'Vol GR' },
-    { kunci: 'keterangan', label: 'Ket.', lebar: 120 },
+    { kunci: 'keterangan', label: 'Ket.', lebar: 140 },
     hasRole('operator') && { kunci: 'aksi', label: 'Aksi', lebar: 95, urut: false, salin: false, nilai: () => '',
       render: (r: any) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => setRiwayatRow(r)} title="Riwayat perubahan" className="ta-alat"><History size={12}/></button>
+          {hasRole('superadmin') && (
+            <button onClick={() => setEditRow(r)} title="Edit data ukur" className="ta-alat"><Edit2 size={12}/></button>
+          )}
           <button onClick={() => setSetTpnRow(r)} title="Setel TPn" className="ta-alat"><MapPin size={12}/></button>
           <button onClick={() => doDelete(r.id)} title="Hapus" className="ta-alat" style={{ color:'var(--c-danger)' }}><Trash2 size={12}/></button>
         </span>) },
@@ -1869,7 +2036,7 @@ export default function PengukuranPage() {
       )}
 
       {/* ── TAB REKAP ── */}
-      {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} />}
+      {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} blokOpts={opts.blok || []} />}
 
       {/* ── TAB BUKU UKUR ── */}
       {tab === 'buku_ukur' && <BukuUkurPanel canEdit={hasRole('operator')} />}
@@ -1910,6 +2077,10 @@ export default function PengukuranPage() {
                     perHal={filters.per_page} onPerHal={n => { setFilters(f=>({...f,per_page:n})); setPage(1) }} />}
           />
 
+            {editRow && (
+              <ModalEditPengukuran row={editRow} onClose={() => setEditRow(null)} onSuccess={() => fetchData(page)}/>
+            )}
+
             {riwayatRow && (
               <HistoryModal tabel="t_lhc_pengukuran" recordId={riwayatRow.id}
                 label={riwayatRow.id_kayu} onClose={() => setRiwayatRow(null)}/>
@@ -1930,6 +2101,7 @@ export default function PengukuranPage() {
 
 /** Setel TPn satu baris pengukuran; pilihannya dari master TPn. */
 function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any; onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
+  usePopupTutup(onClose)
   const [kode, setKode] = useState(row.kode_tpn || '')
   const [simpan, setSimpan] = useState(false)
 
@@ -1943,7 +2115,7 @@ function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any;
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'#0b1220cc' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card w-full max-w-md">
@@ -1967,7 +2139,7 @@ function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any;
               ))}
             </select>
             {!daftar.length && (
-              <div className="text-xs mt-1" style={{ color:'var(--c-warn, #b45309)' }}>
+              <div className="text-xs mt-1" style={{ color:'var(--c-warn, var(--t-oranye-tx2))' }}>
                 Master TPn masih kosong — isi dulu lewat Master &gt; TPn.
               </div>
             )}

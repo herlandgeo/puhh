@@ -1,0 +1,25 @@
+# Deploy di Synology NAS (Container Manager → Project) — menggantikan HF Space.
+# Image = Dockerfile di root (Rust + frontend). Isi .env di folder project:
+#   DATABASE_URL=postgresql://...   (database Supabase yang sama dengan produksi)
+#   JWT_SECRET_KEY=<64 karakter acak>   (harus SAMA dengan server lama, agar sesi tidak putus)
+#   CORS_ORIGINS=https://domain-anda   (opsional)
+# Port 5000/5001 dipakai DSM — jangan dipakai di sini.
+
+services:
+  puhh:
+    build: .
+    image: puhh-nas:3.0.6
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      RS_HOST: "0.0.0.0"
+      DATABASE_URL: ${DATABASE_URL:?isi DATABASE_URL di .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?isi JWT_SECRET_KEY di .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      BACKUP_DIR: /backup
+    volumes:
+      # Berkas unggahan (foto/audio landing, TTD rekap) — harus dipasang agar tidak hilang saat image dibangun ulang
+      - ./data/uploads:/app/uploads
+      - ./data/backup:/backup

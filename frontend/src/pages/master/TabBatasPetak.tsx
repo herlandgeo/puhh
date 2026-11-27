@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Trash2, RefreshCw, FileText, Upload, File, MapPin } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { tampilGalat } from '../../utils/api'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
 import type { Rec } from '../../types/data'
@@ -80,7 +80,7 @@ export function TabBatasPetak() {
       if (data.reprojected && data.reprojected !== 'wgs84')
         toast(`Koordinat ${data.reprojected} → dikonversi ke WGS84`, { icon: '🗺️' })
       setPending([]); setFields([]); load()
-    } catch (e) { toast.error(e.response?.data?.error || 'Gagal upload GeoJSON') }
+    } catch (e) { tampilGalat(e, 'Gagal upload GeoJSON') }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = '' }
   }
 

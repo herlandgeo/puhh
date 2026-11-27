@@ -721,16 +721,162 @@ async fn sisip_penjualan(
     let mut pu = Param::default();
     let k = pu.ikat_str(id_db);
     let sql_u = if is_bck {
-        format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k}")
+        format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k} AND status='AKTIF'")
     } else {
-        format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k}")
+        format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k} AND status_baris='AKTIF'")
     };
-    pu.kueri(&sql_u).execute(&mut *tx).await?;
+    // cek stok terjadi sebelum transaksi: batang bisa dibucking/diafkir di sela-selanya
+    if pu.kueri(&sql_u).execute(&mut *tx).await?.rows_affected() != 1 {
+        let jenis = if is_bck { "Potongan" } else { "Batang" };
+        return Err(sqlx::Error::Protocol(format!("{jenis} {id_db} sudah tidak AKTIF (dijual, dibucking, atau diafkir bersamaan). Muat ulang lalu periksa.")));
+    }
     Ok(hasil)
+}
+
+/// `resolve_stok` untuk banyak ID dengan DUA kueri (bukan 2–4 per ID): basis data jauh, satu
+/// perjalanan 0,5–2,5 dtk. Pesan & urutan pencarian (LHP dulu, lalu potongan) sama dengan `resolve_stok`.
+async fn resolve_stok_banyak(s: &AppState, ids: &[String]) -> Result<Vec<Result<(Baris, bool), String>>, ApiError> {
+    let daftar = serde_json::to_string(ids).map_err(|_| galat_500())?;
+    let mut p = Param::default();
+    let a = p.ikat_str(&daftar);
+    let lhp = baris(
+        s,
+        &p,
+        &format!(
+            "SELECT l.id_kayu, l.id_barcode, l.volume_m3, l.status_baris::text AS status_baris,
+                    EXISTS(SELECT 1 FROM t_penjualan j WHERE j.id_kayu=l.id_kayu AND j.is_bucking=FALSE) AS terjual
+             FROM t_lhp_batang l
+             WHERE l.id_kayu IN (SELECT jsonb_array_elements_text({a}::jsonb))
+                OR l.id_barcode IN (SELECT jsonb_array_elements_text({a}::jsonb))"
+        ),
+    )
+    .await?;
+    let mut p = Param::default();
+    let a = p.ikat_str(&daftar);
+    let pot = baris(
+        s,
+        &p,
+        &format!(
+            "SELECT bk.id_potongan AS id_kayu, bk.id_barcode_potongan AS id_barcode, bk.volume_m3, bk.status::text AS status_baris,
+                    EXISTS(SELECT 1 FROM t_penjualan j WHERE j.id_kayu=bk.id_potongan AND j.is_bucking=TRUE) AS terjual
+             FROM t_bucking bk
+             WHERE bk.id_potongan IN (SELECT jsonb_array_elements_text({a}::jsonb))
+                OR bk.id_barcode_potongan IN (SELECT jsonb_array_elements_text({a}::jsonb))"
+        ),
+    )
+    .await?;
+    let teks = |r: &Baris, k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    // ID persis lebih dulu, baru barcode
+    let cari = |rows: &[Baris], id: &str| {
+        rows.iter().find(|r| teks(r, "id_kayu") == id).or_else(|| rows.iter().find(|r| teks(r, "id_barcode") == id)).cloned()
+    };
+    let bersih = |mut r: Baris| {
+        r.remove("id_barcode");
+        r.remove("terjual");
+        r
+    };
+    Ok(ids
+        .iter()
+        .map(|id| {
+            if let Some(r) = cari(&lhp, id) {
+                let status = teks(&r, "status_baris");
+                if status != "AKTIF" {
+                    return Err(format!("Status batang '{status}'"));
+                }
+                if r.get("terjual").and_then(Value::as_bool).unwrap_or(false) {
+                    return Err("Sudah terjual".into());
+                }
+                return Ok((bersih(r), false));
+            }
+            if let Some(r) = cari(&pot, id) {
+                let status = teks(&r, "status_baris");
+                if status != "AKTIF" {
+                    return Err(format!("Potongan status '{status}'"));
+                }
+                if r.get("terjual").and_then(Value::as_bool).unwrap_or(false) {
+                    return Err("Potongan sudah terjual".into());
+                }
+                return Ok((bersih(r), true));
+            }
+            Err("ID tidak ditemukan di LHP maupun Bucking".into())
+        })
+        .collect())
+}
+
+/// Satu baris siap jual: (indeks, id masukan, id_db, volume, keterangan, is_bucking).
+type Siap = (usize, String, String, f64, Option<String>, bool);
+
+/// Semua baris siap jual dalam SATU pernyataan (INSERT + tandai TERJUAL) di satu transaksi.
+/// Galat (mis. indeks unik karena batang dijual orang lain bersamaan) = tidak ada yang tersimpan;
+/// pemanggil lalu mengulang per batang supaya hasilnya sama dengan jalur lama.
+async fn sisip_banyak(
+    s: &AppState,
+    u: &AuthUser,
+    d: &Map<String, Value>,
+    siap: &[Siap],
+    uid: i32,
+    cust: &(Option<String>, Option<String>),
+) -> Result<(), ApiError> {
+    let isi: Vec<Value> = siap
+        .iter()
+        .map(|(_, _, id, vol, ket, bck)| json!({ "id_kayu": id, "vol": repr_float(*vol), "ket": ket, "bck": bck }))
+        .collect();
+    let mut p = Param::default();
+    let tujuan = match d.get("tujuan_skshhk") {
+        Some(v) => sql(Some(v)),
+        None => sql(d.get("pembeli")),
+    };
+    let rec = p.ikat_str(&Value::Array(isi).to_string());
+    let v = [
+        p.ikat(sql(d.get("no_skshhk"))),
+        p.ikat(sql(d.get("no_dkb"))),
+        p.ikat(sql(d.get("tanggal_skshhk"))),
+        p.ikat(sql(d.get("pembeli"))),
+        p.ikat(tujuan),
+        p.ikat(sql(d.get("po_perjanjian"))),
+        p.ikat_str(&uid.to_string()),
+        p.ikat(sql(d.get("alat_angkut"))),
+        p.ikat(sql(d.get("jenis_kendaraan"))),
+        p.ikat(cust.0.clone()),
+        p.ikat(cust.1.clone()),
+    ];
+    // CTE yang mengubah data selalu dijalankan sekali walau tak dirujuk SELECT akhir
+    let q = format!(
+        "WITH u AS (SELECT * FROM jsonb_to_recordset({rec}::jsonb) AS x(id_kayu text, vol text, ket text, bck boolean)),
+         ins AS (
+           INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,pembeli,tujuan_skshhk,volume_jual,keterangan,po_perjanjian,
+                                   is_bucking,created_by,alat_angkut,jenis_kendaraan,id_customer,kode_pembeli)
+           SELECT u.id_kayu, {}, {}, {}::date, {}, {}, u.vol::numeric, u.ket, {}, u.bck, {}::int, {}, {}, {}::int, {} FROM u
+           RETURNING id_kayu, is_bucking),
+         b AS (UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW()
+               WHERE id_kayu IN (SELECT id_kayu FROM ins WHERE NOT is_bucking) AND status_baris='AKTIF' RETURNING 1),
+         k AS (UPDATE t_bucking SET status='TERJUAL',updated_at=NOW()
+               WHERE id_potongan IN (SELECT id_kayu FROM ins WHERE is_bucking) AND status='AKTIF' RETURNING 1)
+         SELECT (SELECT COUNT(*) FROM ins) = (SELECT COUNT(*) FROM b) + (SELECT COUNT(*) FROM k) AS cocok",
+        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10]
+    );
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let cocok: bool = sqlx::Row::try_get(&p.kueri(&q).fetch_one(&mut *tx).await.map_err(db::galat_db)?, "cocok")
+        .map_err(db::galat_db)?;
+    if !cocok {
+        // ada batang yang berubah status di sela cek & simpan: batalkan, jalur per batang melaporkannya
+        return Err(galat_500());
+    }
+    tx.commit().await.map_err(db::galat_db)
 }
 
 fn angka_volume(rec: &Baris) -> f64 {
     angka_num(rec, "volume_m3")
+}
+
+/// Volume jual tak boleh melebihi volume batang/potongan asal. Dipakai `tambah` dan `ubah`
+/// supaya aturan yang sama berlaku di keduanya. `None` = aman.
+fn volume_melebihi(asal: &Baris, minta: f64) -> Option<String> {
+    if !asal.get("volume_m3").is_some_and(|x| !x.is_null()) {
+        return None;
+    }
+    let maks = angka_num(asal, "volume_m3");
+    (minta > maks + 0.0001).then(|| format!("Volume jual {minta:.4} m³ melebihi volume batang ({maks:.4} m³)."))
 }
 
 async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
@@ -748,36 +894,61 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
             }
         }
         let cust = resolve_customer(&s, &d).await?;
-        let (mut inserted, mut errors): (Vec<String>, Vec<Value>) = (Vec::new(), Vec::new());
+        let (mut inserted, mut errors): (Vec<(usize, String)>, Vec<(usize, Value)>) = (Vec::new(), Vec::new());
+        let mut masuk: Vec<(usize, String, &Map<String, Value>)> = Vec::new();
         for (i, item) in batang.iter().enumerate() {
             let Value::Object(item) = item else { return Err(galat_500()) };
             let id_kayu = strip_atau_kosong(item.get("id_kayu"))?.to_uppercase();
             if id_kayu.is_empty() {
-                errors.push(json!({ "index": i, "error": "id_kayu kosong" }));
+                errors.push((i, json!({ "index": i, "error": "id_kayu kosong" })));
                 continue;
             }
-            let (rec, is_bck) = match resolve_stok(&s, &id_kayu).await? {
+            masuk.push((i, id_kayu, item));
+        }
+        let ids: Vec<String> = masuk.iter().map(|(_, id, _)| id.clone()).collect();
+        let hasil_stok = resolve_stok_banyak(&s, &ids).await?;
+        let mut siap: Vec<Siap> = Vec::new();
+        for ((i, id_kayu, item), stok) in masuk.into_iter().zip(hasil_stok) {
+            let (rec, is_bck) = match stok {
                 Ok(x) => x,
                 Err(m) => {
-                    errors.push(json!({ "index": i, "id_kayu": id_kayu, "error": m }));
+                    errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
                     continue;
                 }
             };
             let id_db = rec.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
             let vol = float_atau(item.get("volume_jual"), angka_volume(&rec)).map_err(|_| galat_500())?;
+            if let Some(m) = volume_melebihi(&rec, vol) {
+                errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
+                continue;
+            }
             let ket = match item.get("keterangan") {
                 Some(v) => sql(Some(v)),
                 None => Some("Penjualan".to_string()),
             };
-            let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
-            match sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, false).await {
-                Ok(_) => {
-                    tx.commit().await.map_err(db::galat_db)?;
-                    inserted.push(id_db);
+            siap.push((i, id_kayu, id_db, vol, ket, is_bck));
+        }
+        if !siap.is_empty() {
+            if sisip_banyak(&s, &u, &d, &siap, uid, &cust).await.is_ok() {
+                inserted.extend(siap.iter().map(|(i, _, id_db, ..)| (*i, id_db.clone())));
+            } else {
+                // jalur lama per batang: yang bentrok (dijual bersamaan / ID kembar) dilaporkan satu-satu
+                for (i, id_kayu, id_db, vol, ket, is_bck) in siap {
+                    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+                    match sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, false).await {
+                        Ok(_) => {
+                            tx.commit().await.map_err(db::galat_db)?;
+                            inserted.push((i, id_db));
+                        }
+                        Err(e) => errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": ramah_sqlx(&e) }))),
+                    }
                 }
-                Err(e) => errors.push(json!({ "index": i, "id_kayu": id_kayu, "error": ramah_sqlx(&e) })),
             }
         }
+        inserted.sort_by_key(|x| x.0);
+        errors.sort_by_key(|x| x.0);
+        let inserted: Vec<String> = inserted.into_iter().map(|x| x.1).collect();
+        let errors: Vec<Value> = errors.into_iter().map(|x| x.1).collect();
         let ok = errors.is_empty();
         let n = inserted.len();
         return jawab(
@@ -803,13 +974,21 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
     };
     let id_db = rec.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
     let vol = float_atau(d.get("volume_jual"), angka_volume(&rec)).map_err(|_| galat_500())?;
+    if let Some(m) = volume_melebihi(&rec, vol) {
+        return galat(StatusCode::BAD_REQUEST, &m);
+    }
     let cust = resolve_customer(&s, &d).await?;
     let ket = match d.get("keterangan") {
         Some(v) => sql(Some(v)),
         None => Some("Penjualan".to_string()),
     };
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
-    let hasil = sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, true).await.map_err(db::galat_db)?;
+    let hasil = match sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, true).await {
+        Ok(h) => h,
+        // status batang berubah di sela cek & simpan (dibucking/diafkir/dijual orang lain): 400 berpesan
+        Err(e @ sqlx::Error::Protocol(_)) => return galat(StatusCode::BAD_REQUEST, &ramah_sqlx(&e)),
+        Err(e) => return Err(db::galat_db(e)),
+    };
     tx.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::CREATED, json!({ "ok": true, "transaksi": hasil }))
 }
@@ -834,17 +1013,8 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan
         } else {
             baris1(&s, &q, &format!("SELECT volume_m3 FROM t_lhp_batang WHERE id_kayu={k}")).await?
         };
-        if let Some(asal) = asal {
-            if asal.get("volume_m3").is_some_and(|x| !x.is_null()) {
-                let maks = angka_num(&asal, "volume_m3");
-                let minta = float_py(Some(v)).unwrap_or(0.0);
-                if minta > maks + 0.0001 {
-                    return galat(
-                        StatusCode::BAD_REQUEST,
-                        &format!("Volume jual {minta:.4} m³ melebihi volume batang ({maks:.4} m³)."),
-                    );
-                }
-            }
+        if let Some(m) = asal.and_then(|a| volume_melebihi(&a, float_py(Some(v)).unwrap_or(0.0))) {
+            return galat(StatusCode::BAD_REQUEST, &m);
         }
     }
     let mut p = Param::default();
@@ -1078,11 +1248,14 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
             let mut q = Param::default();
             let k = q.ikat_str(&id_kayu);
             let sql_u = if is_bck {
-                format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k}")
+                format!("UPDATE t_bucking SET status='TERJUAL',updated_at=NOW() WHERE id_potongan={k} AND status='AKTIF'")
             } else {
-                format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k}")
+                format!("UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW() WHERE id_kayu={k} AND status_baris='AKTIF'")
             };
-            q.kueri(&sql_u).execute(&mut *tx).await?;
+            if q.kueri(&sql_u).execute(&mut *tx).await?.rows_affected() != 1 {
+                let jenis = if is_bck { "Potongan" } else { "Batang" };
+                return Err(sqlx::Error::Protocol(format!("{jenis} {id_kayu} sudah tidak AKTIF (dijual, dibucking, atau diafkir bersamaan). Muat ulang lalu periksa.")));
+            }
             Ok::<(), sqlx::Error>(())
         }
         .await;
@@ -1112,4 +1285,55 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
             "debug_tgl_sample": tgl_sample, "debug_tgl_type": tgl_type, "pesan": pesan,
         }),
     )
+}
+
+#[cfg(test)]
+mod uji_validasi {
+    use super::{validasi_jual, volume_melebihi};
+    use serde_json::{json, Map, Value};
+
+    fn lengkap() -> Map<String, Value> {
+        json!({ "id_kayu": "A1", "no_skshhk": "S-1", "tanggal_skshhk": "2026-11-16", "pembeli": "PT X", "volume_jual": 1.5 })
+            .as_object()
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn data_lengkap_lolos() {
+        assert!(validasi_jual(&lengkap(), false).is_empty());
+    }
+
+    #[test]
+    fn field_wajib_kosong_ditolak() {
+        let mut d = lengkap();
+        d.remove("pembeli");
+        d.insert("no_skshhk".into(), json!(""));
+        assert_eq!(validasi_jual(&d, false).len(), 2);
+    }
+
+    #[test]
+    fn ubah_sebagian_tidak_wajibkan_field_wajib() {
+        let d = Map::new();
+        assert!(validasi_jual(&d, true).is_empty());
+    }
+
+    #[test]
+    fn volume_harus_positif_dan_angka() {
+        let mut d = lengkap();
+        d.insert("volume_jual".into(), json!(0));
+        assert_eq!(validasi_jual(&d, false), vec!["Volume jual harus > 0".to_string()]);
+        d.insert("volume_jual".into(), json!("abc"));
+        assert_eq!(validasi_jual(&d, false), vec!["Volume jual harus angka".to_string()]);
+    }
+
+    #[test]
+    fn volume_jual_tak_melebihi_batang() {
+        let asal = json!({ "volume_m3": 2.0 }).as_object().unwrap().clone();
+        assert!(volume_melebihi(&asal, 2.0).is_none());
+        assert!(volume_melebihi(&asal, 2.00005).is_none());
+        assert!(volume_melebihi(&asal, 50.0).is_some());
+        let tanpa = json!({ "volume_m3": null }).as_object().unwrap().clone();
+        assert!(volume_melebihi(&tanpa, 50.0).is_none());
+    }
 }
