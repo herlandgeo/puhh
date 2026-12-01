@@ -55,9 +55,19 @@ mod induk {
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
-    // Sidecar terpasang: `.env` disalin Tauri ke samping berkas ini (lihat tauri.conf.json → resources).
+    // Desktop: kunci basis data tidak ikut installer, dipasang terpisah di %ProgramData% (installer.nsh).
+    if sipuhh_rs::sistem::desktop() {
+        if let Some(d) = std::env::var_os("ProgramData") {
+            let _ = dotenvy::from_path(std::path::Path::new(&d).join("PUHHIN").join("sipuhh.env"));
+        }
+    }
+    // Instalasi lama: `.env` di samping berkas ini.
     if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
         let _ = dotenvy::from_path(dir.join("sipuhh.env"));
+    }
+    // Kunci JWT desktop dibuat sendiri: yang memegang satu komputer tak bisa memalsukan sesi di server lain.
+    if sipuhh_rs::sistem::desktop() {
+        std::env::set_var("JWT_SECRET_KEY", sipuhh_rs::config::kunci_jwt_lokal(lokasi::dir_data()));
     }
     induk::awasi();
     let cfg = Config::from_env().unwrap_or_else(|e| {

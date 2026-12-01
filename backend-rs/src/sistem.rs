@@ -129,6 +129,14 @@ fn buka_di_peramban(url: &str) -> std::io::Result<()> {
 mod uji_tautan {
     use super::tautan_aman;
     #[test]
+    fn installer_berkunci_ditolak() {
+        for t in ["v3.0.6", "3.0.5", "v3.0.3_", "", "rilis"] {
+            assert!(super::memuat_kunci(t), "{t}");
+        }
+        assert!(!super::memuat_kunci("v3.0.7") && !super::memuat_kunci("v3.1.0") && !super::memuat_kunci("v4.0.0"));
+    }
+
+    #[test]
     fn hanya_https_bersih() {
         assert!(tautan_aman("https://github.com/o/r/releases/download/v3.0.3/PUHH&IN_3.0.3_x64-setup.exe"));
         assert!(!tautan_aman("http://contoh.com"));
@@ -369,6 +377,12 @@ async fn unduh_aset(api_url: &str, token: Option<&str>) -> Result<Vec<u8>, Strin
     Ok(resp.bytes().await.map_err(|e| e.to_string())?.to_vec())
 }
 
+/// Installer sampai 3.0.6 memuat kunci basis data & JWT: jangan pernah dibagikan lewat server.
+/// Versi yang tak terbaca (0.0.0) ikut ditolak.
+fn memuat_kunci(tag: &str) -> bool {
+    angka_versi(tag) <= (3, 0, 6)
+}
+
 /// Berkas pemasang rilis terbaru, diteruskan server ke pengguna yang sudah login.
 /// Token GitHub tetap di server; peramban tidak pernah menerimanya.
 async fn unduh_pembaruan(_u: AuthUser, State(s): State<AppState>) -> Response {
@@ -380,6 +394,9 @@ async fn unduh_pembaruan(_u: AuthUser, State(s): State<AppState>) -> Response {
             return jawab(StatusCode::BAD_GATEWAY, json!({ "error": alasan_gagal(&e) }));
         }
     };
+    if memuat_kunci(rel.get("tag_name").and_then(Value::as_str).unwrap_or("")) {
+        return jawab(StatusCode::FORBIDDEN, json!({ "error": "Rilis ini tidak dibagikan lagi karena alasan keamanan. Hubungi administrator." }));
+    }
     let Some(aset) = cari_aset(&rel, AKHIRAN_PEMASANG) else {
         return jawab(StatusCode::NOT_FOUND, json!({ "error": "Rilis terbaru belum melampirkan berkas pemasang" }));
     };
