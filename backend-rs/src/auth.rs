@@ -203,22 +203,21 @@ struct Akun {
 
 const SQL_AKUN: &str = "SELECT id, username, nama, jabatan, role::text AS role, password_hash FROM m_user";
 
-/// Baris akun → (Akun, password_hash).
-async fn jadi_akun(st: &AppState, r: Option<sqlx::postgres::PgRow>) -> Result<Option<(Akun, String)>, ApiError> {
+/// Baris akun → Akun. Mengambil koneksi dari pool: pemanggil tidak boleh sedang memegang koneksi.
+async fn jadi_akun(st: &AppState, r: Option<sqlx::postgres::PgRow>) -> Result<Option<Akun>, ApiError> {
     let Some(r) = r else { return Ok(None) };
     let id: i32 = r.get("id");
     let username: String = r.get("username");
     let nama: String = r.get("nama");
     let jabatan: Option<String> = r.get("jabatan");
     let role: String = r.get("role");
-    let hash: String = r.get::<Option<String>, _>("password_hash").unwrap_or_default();
     let permissions = user_permissions(&st.pool, &role).await.map_err(galat_db)?;
     let plugins = crate::plugin_app::plugin_user(&st.pool, &id.to_string(), &role).await;
     let payload = json!({
         "id": id, "username": username, "nama": nama, "jabatan": jabatan,
         "role": role, "permissions": permissions, "plugins": plugins,
     });
-    Ok(Some((Akun { id, username, nama, role, payload }, hash)))
+    Ok(Some(Akun { id, username, nama, role, payload }))
 }
 
 /// Token access + refresh, cookie, dan `last_login`.
@@ -272,19 +271,17 @@ async fn login(
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Username dan password wajib diisi"));
     }
 
-    // Tanpa token: sipuhh.user_id dikosongkan (koneksi pool bisa membawa milik pemakai lain).
-    let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
+    // Jangan memegang koneksi selama bcrypt / kueri izin: pool hanya 3, login serentak saling mengunci.
     let row = sqlx::query(&format!("{SQL_AKUN} WHERE username = $1 AND status = 'Aktif'"))
         .bind(&username)
-        .fetch_optional(&mut *c)
+        .fetch_optional(&st.pool)
         .await
         .map_err(galat_db)?;
-    let akun = jadi_akun(&st, row).await?;
 
     // bcrypt sengaja berat → jangan di thread async.
-    let cocok = match (&akun, password) {
-        (Some((_, h)), Some(pw)) => {
-            let h = h.clone();
+    let cocok = match (&row, password) {
+        (Some(r), Some(pw)) => {
+            let h = r.get::<Option<String>, _>("password_hash").unwrap_or_default();
             tokio::task::spawn_blocking(move || bcrypt::verify(pw, &h).unwrap_or(false)).await.unwrap_or(false)
         }
         // akun tak dikenal: tetap bayar biaya bcrypt supaya waktu jawaban tidak membocorkan nama akun
@@ -296,10 +293,12 @@ async fn login(
         .unwrap_or(false),
         _ => false,
     };
-    let Some((akun, _)) = akun.filter(|_| cocok) else {
+    let Some(akun) = jadi_akun(&st, row.filter(|_| cocok)).await? else {
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Username atau password salah"));
     };
 
+    // Tanpa token: sipuhh.user_id dikosongkan (koneksi pool bisa membawa milik pemakai lain).
+    let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
     let (jar, access) = mulai_sesi(&st, &mut c, jar, &akun).await?;
     let device = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
     // Gagal membuat token perangkat tidak menggagalkan login (Flask: remember = None).
@@ -336,13 +335,12 @@ async fn quick_login(
     }
     let tolak = |m: &str| Err(ApiError::new(StatusCode::UNAUTHORIZED, m));
 
-    let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
     let row = sqlx::query(
         "SELECT t.id, t.user_id, t.validator_hash, (t.expires_at <= NOW()) AS kadaluarsa
          FROM t_remember_token t WHERE t.selector=$1",
     )
     .bind(&selector)
-    .fetch_optional(&mut *c)
+    .fetch_optional(&st.pool)
     .await
     .map_err(galat_db)?;
     let Some(row) = row else { return tolak("Sesi tersimpan tidak valid") };
@@ -353,20 +351,23 @@ async fn quick_login(
     }
     let hapus = "DELETE FROM t_remember_token WHERE id=$1";
     if row.get::<Option<bool>, _>("kadaluarsa").unwrap_or(false) {
+        let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
         sqlx::query(hapus).bind(tid).execute(&mut *c).await.map_err(galat_db)?;
         return tolak("Sesi tersimpan sudah berakhir");
     }
     let uid: Option<i32> = row.get("user_id");
     let row = sqlx::query(&format!("{SQL_AKUN} WHERE id = $1 AND status = 'Aktif'"))
         .bind(uid)
-        .fetch_optional(&mut *c)
+        .fetch_optional(&st.pool)
         .await
         .map_err(galat_db)?;
-    let Some((akun, _)) = jadi_akun(&st, row).await? else {
+    let Some(akun) = jadi_akun(&st, row).await? else {
+        let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
         sqlx::query(hapus).bind(tid).execute(&mut *c).await.map_err(galat_db)?;
         return tolak("Akun tidak aktif");
     };
 
+    let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
     let (jar, access) = mulai_sesi(&st, &mut c, jar, &akun).await?;
     // Rotasi validator tiap dipakai + perpanjang masa berlaku (sliding).
     let baru = validator_baru();
@@ -410,12 +411,27 @@ async fn refresh(
     let id: i64 = c.sub.parse().map_err(|_| {
         ApiError::new(StatusCode::UNAUTHORIZED, "Token tidak valid")
     })?;
-    let who = Identity {
-        user_id: id,
-        username: c.username.as_deref().unwrap_or(""),
-        nama: c.nama.as_deref().unwrap_or(""),
-        role: c.role.as_deref().unwrap_or("viewer"),
+    // Klaim refresh berumur 30 hari: status, role, dan nama diambil ulang dari m_user.
+    let kueri = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT username, nama, role::text FROM m_user WHERE id = $1 AND status = 'Aktif'",
+    )
+    .bind(id)
+    .persistent(false)
+    .fetch_optional(&st.pool);
+    let hasil = tokio::time::timeout(Duration::from_secs(8), kueri).await.unwrap_or(Err(sqlx::Error::PoolTimedOut));
+    let (username, nama, role) = match hasil {
+        Ok(Some(a)) => a,
+        Ok(None) => return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Akun tidak aktif")),
+        // shortcut: desktop tanpa jaringan (plugin lapangan) tetap memakai klaim lama, jadi pencabutan akun
+        // baru berlaku saat refresh online; hapus bila sidecar tak lagi memegang kunci JWT (audit kelompok D).
+        Err(e) if crate::db::galat_koneksi(&e) && crate::sistem::desktop() => (
+            c.username.clone().unwrap_or_default(),
+            c.nama.clone().unwrap_or_default(),
+            c.role.clone().unwrap_or_else(|| "viewer".into()),
+        ),
+        Err(e) => return Err(crate::db::galat_db(e)),
     };
+    let who = Identity { user_id: id, username: &username, nama: &nama, role: &role };
     let (access, ac) = issue(&st.cfg, TokenKind::Access, &who, true);
     let jar = pasang_access(&st.cfg, jar, access.clone(), ac.csrf);
     Ok((jar, Json(json!({ "ok": true, "access_token": access }))).into_response())

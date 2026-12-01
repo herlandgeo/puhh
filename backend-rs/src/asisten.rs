@@ -58,8 +58,8 @@ const MAKS_TEKS_HASIL: usize = 40_000;
 /// Kata (seperti `admin_query::kata`, huruf besar) yang membuat SQL asisten ditolak walau SELECT:
 /// tabel/kolom rahasia dan katalog/pengaturan server. Ditambah: kata apa pun yang memuat
 /// PASSWORD / TOKEN / SECRET / API_KEY.
-const RAHASIA: [&str; 14] = [
-    "M_USER", "T_APP_CONFIG", "M_APP_CONFIG", "M_WA_CONFIG", "PG_SHADOW", "PG_AUTHID", "PG_USER", "PG_ROLES",
+const RAHASIA: [&str; 16] = [
+    "M_USER", "T_APP_CONFIG", "M_APP_CONFIG", "M_WA_CONFIG", "M_EMAIL_CONFIG", "T_PERSETUJUAN", "PG_SHADOW", "PG_AUTHID", "PG_USER", "PG_ROLES",
     "PG_STAT_ACTIVITY", "PG_SETTINGS", "PG_FILE_SETTINGS", "PG_HBA_FILE_RULES", "CURRENT_SETTING", "INET_SERVER_ADDR",
 ];
 
@@ -572,6 +572,12 @@ async fn plugin_hapus(u: AuthUser, State(s): State<AppState>, Path(id): Path<Str
 
 /// Jalankan SELECT di transaksi READ ONLY (selalu rollback), argumen di-bind sebagai teks.
 async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, String> {
+    let rows = baca_mentah(s, sql, args, MAKS_AMBIL_KUERI).await?;
+    Ok(rows.iter().map(db::baris_ke_json).collect())
+}
+
+/// Satu-satunya jalan SQL asisten ke basis data (role `asisten_baca`).
+async fn baca_mentah(s: &AppState, sql: &str, args: &[String], maks: u32) -> Result<Vec<sqlx::postgres::PgRow>, String> {
     // fail closed: tanpa role baca terbatas, SQL dari model tidak dijalankan sama sekali
     if !crate::skema_tambahan::siap() {
         return Err("Asisten AI belum siap (role baca basis data belum terpasang). Hubungi superadmin.".into());
@@ -585,7 +591,7 @@ async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, St
             .bind(BATAS_WAKTU_MS.to_string())
             .execute(&mut *tx)
             .await?;
-        let kueri = crate::admin_query::bungkus_batas(sql, MAKS_AMBIL_KUERI);
+        let kueri = crate::admin_query::bungkus_batas(sql, maks);
         let mut q = sqlx::query(&kueri).persistent(false);
         for a in args {
             q = q.bind(a);
@@ -594,7 +600,7 @@ async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, St
     }
     .await;
     let _ = tx.rollback().await;
-    hasil.map(|r| r.iter().map(db::baris_ke_json).collect()).map_err(|e| pesan(&e))
+    hasil.map_err(|e| pesan(&e))
 }
 
 fn tambah_limit(sql: &str) -> String {
@@ -707,9 +713,9 @@ async fn alat_berkas(s: &AppState, uid: &str, input: &Value) -> Result<(String, 
         if let Some(e) = periksa_ai(&sql) {
             return Err(format!("lembar {}: {e}", i + 1));
         }
-        let rows = crate::admin_query::baca_saja(s, &sql, MAKS_BARIS_BERKAS as u32 + 1)
+        let rows = baca_mentah(s, &sql, &[], MAKS_BARIS_BERKAS as u32 + 1)
             .await
-            .map_err(|e| format!("lembar {}: {}", i + 1, e.body.get("error").and_then(Value::as_str).unwrap_or("kueri gagal")))?;
+            .map_err(|e| format!("lembar {}: {e}", i + 1))?;
         if rows.len() > MAKS_BARIS_BERKAS {
             return Err(format!("lembar {}: lebih dari {MAKS_BARIS_BERKAS} baris — persempit kueri", i + 1));
         }
@@ -1214,6 +1220,8 @@ mod tests {
         assert!(periksa_ai("SELECT 1; DROP TABLE x").is_some());
         assert!(periksa_ai("WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x").is_some());
         assert!(periksa_ai("SELECT value FROM t_app_config").is_some());
+        assert!(periksa_ai("SELECT smtp_pass FROM m_email_config").is_some());
+        assert!(periksa_ai("SELECT badan_json FROM t_persetujuan").is_some());
         assert!(periksa_ai("SELECT password_hash FROM m_user").is_some());
         assert!(periksa_ai("SELECT github_token FROM x").is_some());
         assert!(periksa_ai("SELECT current_setting('x')").is_some());

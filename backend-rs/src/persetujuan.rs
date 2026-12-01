@@ -105,10 +105,12 @@ const BACA_SAJA: &[&str] = &[
 /// tak dibaca handler mana pun, jadi tak boleh melewati persetujuan.
 fn hanya_uji(path: &str, query: Option<&str>) -> bool {
     matches!(path, "/api/pengukuran/upload" | "/api/laporan/psdh/tarif-lhp/upload" | "/api/laporan/psdh/tarif-lhp")
-        && query.unwrap_or("").split('&').any(|kv| {
-            let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
-            k == "uji" && nilai_uji(v)
-        })
+        // dekoder yang SAMA dengan handler: `uji=1&uji=0` / `%75ji=0` terbaca sama di keduanya
+        && format!("/?{}", query.unwrap_or(""))
+            .parse::<axum::http::Uri>()
+            .ok()
+            .and_then(|u| Query::<HashMap<String, String>>::try_from_uri(&u).ok())
+            .is_some_and(|Query(q)| q.get("uji").is_some_and(|v| nilai_uji(v)))
 }
 
 /// Satu aturan `uji` untuk middleware DAN handler: beda aturan = celah lewati persetujuan.
@@ -1249,6 +1251,10 @@ mod tests {
         assert!(hanya_uji(p, Some("uji=1")));
         assert!(hanya_uji(p, Some("a=b&uji=true")));
         assert!(!hanya_uji(p, Some("uji=0")));
+        // kunci ganda / tersandi: handler memakai nilai terakhir, middleware wajib sama
+        assert!(!hanya_uji(p, Some("uji=1&uji=0")));
+        assert!(!hanya_uji(p, Some("uji=1&%75ji=0")));
+        assert!(!hanya_uji(p, Some("uji=1&uji=")));
         // nilai yang tak dianggap uji oleh handler tak boleh dilepas
         assert!(!hanya_uji(p, Some("uji=ya")));
         assert!(!hanya_uji(p, Some("uji=2")));

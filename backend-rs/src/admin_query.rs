@@ -145,7 +145,7 @@ async fn baca_di(c: &mut sqlx::PgConnection, sql: &str, maks: u32) -> Result<Vec
 }
 
 /// `_jalankan_baca_saja`.
-pub(crate) async fn baca_saja(s: &AppState, sql: &str, maks: u32) -> Result<Vec<PgRow>, ApiError> {
+async fn baca_saja(s: &AppState, sql: &str, maks: u32) -> Result<Vec<PgRow>, ApiError> {
     let mut tx = s.pool.begin().await.map_err(db::galat_db)?;
     let hasil = baca_di(&mut tx, sql, maks).await;
     let _ = tx.rollback().await;

@@ -196,7 +196,7 @@ pub const SQL_ASISTEN: &str =
     // Tanpa hak CREATE ROLE/GRANT, blok ini tidak berbuat apa-apa dan asisten menolak jalan.
     "DO $$
     DECLARE t TEXT;
-    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_wa_config', 't_remember_token'];
+    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_app_config', 'm_wa_config', 'm_email_config', 't_persetujuan', 't_remember_token'];
     BEGIN
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asisten_baca') THEN

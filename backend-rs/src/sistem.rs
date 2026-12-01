@@ -33,13 +33,18 @@ pub fn router() -> Router<AppState> {
         .route("/api/sistem/unduh-pembaruan", get(unduh_pembaruan))
 }
 
+/// Berjalan sebagai sidecar desktop Tauri.
+pub fn desktop() -> bool {
+    std::env::var("SIPUHH_PARENT_PID").is_ok_and(|v| !v.trim().is_empty())
+}
+
 /// Aplikasi desktop: buka tautan https di peramban bawaan Windows. WebView Tauri mengabaikan
 /// `target="_blank"` dan halaman (dimuat dari 127.0.0.1) tak punya akses API Tauri, jadi sidecar —
 /// yang berjalan di komputer pengguna sendiri — yang membukanya. Hanya aktif bila backend dijalankan
 /// sebagai sidecar desktop (`SIPUHH_PARENT_PID`); di server (HF/container) → 404 dan peramban
 /// membuka tautannya sendiri (`window.open`).
 async fn buka_tautan(_u: AuthUser, Json(b): Json<Value>) -> Response {
-    if std::env::var("SIPUHH_PARENT_PID").map_or(true, |v| v.trim().is_empty()) {
+    if !desktop() {
         return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
     }
     let url = b.get("url").and_then(Value::as_str).unwrap_or("").trim();
@@ -57,7 +62,7 @@ async fn buka_tautan(_u: AuthUser, Json(b): Json<Value>) -> Response {
 /// berkas sistem. Hanya desktop (\`SIPUHH_PARENT_PID\`), seperti \`buka_tautan\`; di web → 404.
 async fn buka_berkas(_u: AuthUser, Json(b): Json<Value>) -> Response {
     use base64::Engine as _;
-    if std::env::var("SIPUHH_PARENT_PID").map_or(true, |v| v.trim().is_empty()) {
+    if !desktop() {
         return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
     }
     let Some(ext) = ekstensi_pratinjau(b.get("tipe").and_then(Value::as_str).unwrap_or("")) else {
