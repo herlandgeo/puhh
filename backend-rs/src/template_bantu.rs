@@ -307,6 +307,9 @@ async fn pratinjau_uji(
         Err(r) => return Ok(r),
     };
     // penanda dikonversi seperti saat unggah
+    if let Err(e) = crate::unggah::periksa_zip(&isi) {
+        return galat(StatusCode::BAD_REQUEST, &format!("Berkas tidak bisa dipakai: {e}"));
+    }
     let isi = crate::template_marker::konversi_docx(&isi).map(|x| x.0).unwrap_or(isi);
     let (ctx, label) = match j {
         Jenis::Bap { bastk } => {

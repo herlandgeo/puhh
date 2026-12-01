@@ -602,6 +602,7 @@ fn tambah_hdrftr(isi: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
 
 /// `convert_docx_markers(path)`: (berkas baru, statistik). Err(TERUSKAN) = serahkan ke Flask.
 pub fn konversi_docx(blob: &[u8]) -> Result<(Vec<u8>, Statistik), String> {
+    crate::unggah::periksa_zip(blob)?;
     let mut z = zip::ZipArchive::new(Cursor::new(blob)).map_err(|e| e.to_string())?;
     let mut isi: Vec<(String, Vec<u8>)> = Vec::new();
     for i in 0..z.len() {
@@ -792,6 +793,12 @@ async fn unggah(u: AuthUser, Path(nama): Path<String>, req: Request) -> Result<R
     let akhiran = target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     if ext != akhiran.to_lowercase() {
         return Ok(galat(StatusCode::BAD_REQUEST, &format!("Ekstensi harus '{akhiran}', dikirim '{ext}'")));
+    }
+    // sebelum ditulis: templat tersimpan dibuka pengguna lain (pratinjau, unduhan)
+    if matches!(ext.as_str(), ".docx" | ".xlsx") {
+        if let Err(e) = crate::unggah::periksa_zip(&isi) {
+            return Ok(galat(StatusCode::BAD_REQUEST, &format!("Berkas tidak bisa dipakai: {e}")));
+        }
     }
     if let Some(d) = target.parent() {
         let _ = std::fs::create_dir_all(d);
