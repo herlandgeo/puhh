@@ -5,7 +5,7 @@ SHA-256: `46a2a50bdded36abe1429cfcb28b34d8023b105d16945de10e48dc25888f39f7`
 
 ## Sebelum menerbitkan
 
-1. Cadangkan basis data produksi dengan `pg_dump` (`scripts/backup_db.ps1` masih memanggil container lama). Versi ini menambah kolom `m_user.sesi_sejak`
+1. Cadangkan basis data produksi (`scripts/backup_db.ps1`, hasil di `backups/sipuhh`). Versi ini menambah kolom `m_user.sesi_sejak`
    dan CHECK `ck_wajar_*` / `ck_tgl_*` saat pertama kali dijalankan.
 2. Periksa Master > Hak Akses. Sekarang ditegakkan server: peran tanpa centang kehilangan fungsinya
    (unduhan LMKB, BAP, SIPASHUT, Rekap SKSHHK, Pemanenan, PSDH/DR, Trend; tulis penjualan, penarikan, dst.).

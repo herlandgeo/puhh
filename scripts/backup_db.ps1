@@ -1,12 +1,12 @@
 ﻿<#
 backup_db.ps1 - Wrapper backup DB untuk Windows Task Scheduler.
-Memanggil script pg_dump DI DALAM container (pg_dump + DATABASE_URL ada di sana).
-Hasil .sql.gz tersimpan di .\backups (bind-mount ./backups:/backup di compose),
-lalu disalin ke folder cermin di luar folder proyek.
+Menjalankan backend\scripts\backup_db.py (pg_dump yang terpasang di Windows; DATABASE_URL
+produksi dari backend\.env). Hasil .sql.gz tersimpan di .\backups\sipuhh, lalu disalin ke
+folder cermin di luar folder proyek. Tanpa container.
 
 Registrasi sekali (Task Scheduler, tiap hari 02:00) - jalankan di PowerShell:
 
-  $repo = "D:\ARSARI\ITCIKU\PUHH DAN PHH\PUHH\DATABASE PUHH\sipuhh_v2"
+  $repo = "D:\ARSARI\ITCIKU\PUHH DAN PHH\PUHH\DATABASE PUHH\PUHH&IN"
   $aksi    = New-ScheduledTaskAction -Execute "powershell.exe" `
              -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$repo\scripts\backup_db.ps1`"" `
              -WorkingDirectory $repo
@@ -27,7 +27,6 @@ bila tidak diisi, dipakai D:\SIPUHH_Backup.
 #>
 
 $ErrorActionPreference = "Stop"
-$container = "sipuhh_backend"
 $simpanCermin = 14          # berkas terbaru yang disimpan di folder cermin
 
 # Folder log di samping backups
@@ -41,20 +40,20 @@ function Write-Log($msg) {
     "$ts  $msg" | Tee-Object -FilePath $logFile -Append
 }
 
-# Podman (pengganti Docker Desktop). Task Scheduler bisa jalan tanpa PATH Podman -> pakai path terpasang.
-$podman = (Get-Command podman -ErrorAction SilentlyContinue).Source
-if (-not $podman) { $podman = "$env:LOCALAPPDATA\Programs\Podman\podman.exe" }
-
-# Pastikan container jalan
-$running = & $podman ps --filter "name=$container" --filter "status=running" --format "{{.Names}}"
-if ($running -ne $container) {
-    Write-Log "GAGAL: container '$container' tidak berjalan"
+$python = Join-Path $repoRoot "backend\.venv\Scripts\python.exe"
+if (-not (Test-Path $python)) { $python = (Get-Command python -ErrorAction SilentlyContinue).Source }
+if (-not $python) {
+    Write-Log "GAGAL: python tidak ditemukan"
     exit 1
 }
 
-Write-Log "mulai backup via podman exec $container"
-& $podman exec $container python scripts/backup_db.py
+Write-Log "mulai backup (pg_dump)"
+$env:BACKUP_DIR = Join-Path $logDir "sipuhh"
+# log python keluar lewat stderr; di bawah "Stop" PowerShell 5.1 menganggapnya galat
+$ErrorActionPreference = "Continue"
+& $python (Join-Path $repoRoot "backend\scripts\backup_db.py") 2>&1 | ForEach-Object { Write-Log "$_" }
 $code = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
 
 if ($code -ne 0) {
     Write-Log "GAGAL (exit $code)"

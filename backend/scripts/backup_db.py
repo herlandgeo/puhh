@@ -2,12 +2,12 @@
 """
 backup_db.py — Backup PostgreSQL terjadwal (pg_dump → gzip → rotasi).
 
-Dijalankan DI DALAM container (pg_dump + DATABASE_URL tersedia di sana):
-    docker exec sipuhh_backend python scripts/backup_db.py
+Dijalankan langsung (Windows: lewat scripts/backup_db.ps1) atau di dalam container.
 
 Env:
     DATABASE_URL   wajib (Supabase pooler, sslmode require)
     BACKUP_DIR     direktori output (default /backup) — mount ke host agar persist
+    PG_DUMP        jalur pg_dump bila tidak ada di PATH (Windows: dicari di Program Files)
     BACKUP_KEEP    jumlah file disimpan, sisanya dirotasi (default 14, 0 = simpan semua)
 
 Output: BACKUP_DIR/sipuhh_YYYYMMDD_HHMMSS.sql.gz (plain SQL, restore via psql).
@@ -17,10 +17,12 @@ import os
 import sys
 import gzip
 import glob
+import re
+import shutil
 import logging
 import datetime
 import subprocess
-from urllib.parse import urlparse, unquote
+from urllib.parse import parse_qs, urlparse, unquote
 
 try:
     from dotenv import load_dotenv
@@ -50,21 +52,37 @@ def rotate():
             log.warning("gagal hapus %s: %s", f, e)
 
 
+def cari_pg_dump():
+    """PG_DUMP → PATH → versi terbaru di Program Files (Task Scheduler tak punya PATH PostgreSQL)."""
+    ada = os.environ.get("PG_DUMP") or shutil.which("pg_dump")
+    if ada:
+        return ada
+    pola = os.path.join(os.environ.get("ProgramFiles", ""), "PostgreSQL", "*", "bin", "pg_dump.exe")
+    versi = lambda f: int((re.search(r"PostgreSQL.(\d+)", f) or [0, 0])[1])
+    return max(glob.glob(pola), key=versi, default=None)
+
+
 def main():
     if not DB_URL:
         log.error("DATABASE_URL kosong — set di .env")
         return 2
 
+    pg_dump = cari_pg_dump()
+    if not pg_dump:
+        log.error("pg_dump tidak ditemukan — pasang PostgreSQL atau isi PG_DUMP")
+        return 2
+
     os.makedirs(BACKUP_DIR, exist_ok=True)
     p   = urlparse(DB_URL)
     ts  = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    out = os.path.join(BACKUP_DIR, f"sipuhh_{ts}.sql.gz")
+    jadi = os.path.join(BACKUP_DIR, f"sipuhh_{ts}.sql.gz")
+    out = jadi + ".part"  # nama akhir hanya untuk dump yang lengkap
 
     env = os.environ.copy()
     env["PGPASSWORD"] = unquote(p.password or "")
-    env["PGSSLMODE"]  = "require"
+    env["PGSSLMODE"]  = parse_qs(p.query).get("sslmode", ["require"])[0]  # dari URL; bawaan wajib SSL
     args = [
-        "pg_dump",
+        pg_dump,
         f"--host={p.hostname}",
         f"--port={p.port or 5432}",
         f"--username={unquote(p.username or '')}",
@@ -74,13 +92,15 @@ def main():
         "--no-privileges",
     ]
 
-    log.info("mulai pg_dump → %s", out)
+    log.info("mulai %s -> %s", pg_dump, jadi)
+    ekor = b""
     try:
         with gzip.open(out, "wb") as gz:
             proc = subprocess.Popen(args, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, env=env)
             for chunk in iter(lambda: proc.stdout.read(65536), b""):
                 gz.write(chunk)
+                ekor = (ekor + chunk)[-500:]
             proc.stdout.close()
             err = proc.stderr.read().decode(errors="replace")
             rc  = proc.wait()
@@ -94,13 +114,13 @@ def main():
         _cleanup(out)
         return 1
 
-    size = os.path.getsize(out) if os.path.exists(out) else 0
-    if size < 200:  # sanity: dump kosong/korup
-        log.error("dump terlalu kecil (%s byte) — dianggap gagal", size)
+    if b"PostgreSQL database dump complete" not in ekor:
+        log.error("dump tidak lengkap — dianggap gagal")
         _cleanup(out)
         return 1
 
-    log.info("sukses %s (%.1f KB)", os.path.basename(out), size / 1024)
+    os.replace(out, jadi)
+    log.info("sukses %s (%.1f KB)", os.path.basename(jadi), os.path.getsize(jadi) / 1024)
     rotate()
     return 0
 

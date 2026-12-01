@@ -433,12 +433,12 @@ podman exec sipuhh_backend sh -c "cd /app && python -m pytest"
 
 ## Backup Database Terjadwal
 
-DB = Supabase remote (pooler). Backup via `pg_dump` **di dalam container** (pg_dump 17 + `DATABASE_URL` ada di sana), output `.sql.gz` di-rotasi.
+DB = Supabase remote (pooler). Backup via `pg_dump` yang terpasang di Windows (PostgreSQL 18; `DATABASE_URL` dari `backend/.env`), output `.sql.gz` di-rotasi.
 
 - Script: `backend/scripts/backup_db.py` — `pg_dump --no-owner --no-privileges` → gzip → simpan `BACKUP_DIR/sipuhh_YYYYMMDD_HHMMSS.sql.gz`, rotasi simpan `BACKUP_KEEP` terbaru (default 14). Exit 0/1/2.
 - Persist ke host: compose mount `./backups:/backup` + env `BACKUP_DIR`/`BACKUP_KEEP`. File muncul di `./backups/` (gitignored).
-- Manual: `podman exec sipuhh_backend python scripts/backup_db.py`
-- Terjadwal (Windows host): `scripts/backup_db.ps1` (wrapper `podman exec` + log ke `backups/backup.log`). Registrasi sekali via Task Scheduler — perintah `schtasks /Create` ada di header `.ps1` (default harian 02:00).
+- Manual: `powershell -ExecutionPolicy Bypass -File scripts/backup_db.ps1`
+- Terjadwal (Windows host): `scripts/backup_db.ps1` (menjalankan `backup_db.py` tanpa container + log ke `backups/backup.log`). Registrasi sekali via Task Scheduler — perintah `schtasks /Create` ada di header `.ps1` (default harian 02:00).
 - **Restore**: `gunzip -c backups/sipuhh/sipuhh_*.sql.gz | psql "<DATABASE_URL>"` (pakai psql ≥15; dump pg_dump 17 berisi `\restrict`/`\unrestrict`). Atau via `podman compose exec`.
 - **Catatan:** `pg_dump --data-only` TIDAK dipakai (dump penuh schema+data agar self-contained). Setelah recreate container (`podman compose up -d backend`) mount/env baru aktif.
 
