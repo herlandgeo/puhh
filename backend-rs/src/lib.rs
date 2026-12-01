@@ -3,6 +3,7 @@ pub mod afkir_kb;
 pub mod persetujuan;
 pub mod skema_tambahan;
 pub mod admin_backup;
+pub mod beban;
 pub mod admin_berkas;
 pub mod admin_query;
 pub mod asisten;

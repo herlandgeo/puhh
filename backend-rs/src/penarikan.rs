@@ -512,6 +512,9 @@ async fn detail_rencana_petak(_u: AuthUser, State(s): State<AppState>, Query(a):
 /// `request.get_json().get(k) or []` lalu iterasi: list → unsur; teks → satu unsur; objek → kuncinya.
 fn daftar_ids(d: &Map<String, Value>, kunci: &str) -> Result<Vec<Value>, ApiError> {
     Ok(match d.get(kunci) {
+        Some(Value::Array(a)) if a.len() > crate::py::MAKS_ID => {
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Maksimal {} ID sekali kirim", crate::py::MAKS_ID)))
+        }
         Some(Value::Array(a)) => a.clone(),
         Some(Value::String(t)) if !t.is_empty() => vec![Value::String(t.clone())],
         Some(Value::Object(o)) => o.keys().map(|k| Value::String(k.clone())).collect(),

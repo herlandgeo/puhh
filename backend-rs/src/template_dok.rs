@@ -111,8 +111,10 @@ async fn baca_html(_u: AuthUser, Path(nama): Path<String>) -> Hasil {
     }
 }
 
-async fn simpan_html(u: AuthUser, Path(nama): Path<String>, Badan(d): Badan) -> Hasil {
+async fn simpan_html(u: AuthUser, Path(nama): Path<String>, req: axum::extract::Request) -> Hasil {
     u.butuh_role("superadmin")?;
+    // badan (sampai 50 MB) baru diurai setelah role lolos
+    let Badan(d) = <Badan as axum::extract::FromRequest<()>>::from_request(req, &()).await?;
     let Some(b) = cari_berkas(&nama) else {
         return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal");
     };

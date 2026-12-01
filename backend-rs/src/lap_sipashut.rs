@@ -709,7 +709,7 @@ async fn resolve_batang(s: &AppState, id: &str) -> Result<Option<Baris>, ApiErro
 }
 
 /// `ids = d.get("ids") or []` → daftar `str(raw or "").strip()` tanpa kosong/duplikat.
-fn daftar_ids(d: &Map<String, Value>) -> Vec<String> {
+fn daftar_ids(d: &Map<String, Value>) -> Result<Vec<String>, ApiError> {
     let ids: Vec<Value> = match d.get("ids") {
         v if !benar(v) => Vec::new(),
         Some(Value::String(t)) => vec![Value::String(t.clone())],
@@ -726,12 +726,15 @@ fn daftar_ids(d: &Map<String, Value>) -> Vec<String> {
         }
         out.push(i);
     }
-    out
+    if out.len() > crate::py::MAKS_ID {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Maksimal {} ID sekali kirim", crate::py::MAKS_ID)));
+    }
+    Ok(out)
 }
 
 async fn lapor_resolve(_u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     let mut out = Vec::new();
-    for i in daftar_ids(&d) {
+    for i in daftar_ids(&d)? {
         let Some(b) = resolve_batang(&s, &i).await? else {
             out.push(json!({ "input": i, "found": false, "status": null, "pesan": "Tidak ditemukan di LHP" }));
             continue;
@@ -783,7 +786,7 @@ async fn lapor_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
 
 async fn lapor_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
-    let ids = daftar_ids(&d);
+    let ids = daftar_ids(&d)?;
     let tanggal = {
         let t = strip_atau_kosong(d.get("tanggal_lapor"))?;
         if t.is_empty() { hari_ini().format("%Y-%m-%d").to_string() } else { t }
@@ -793,13 +796,17 @@ async fn lapor_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> 
         if t.is_empty() { None } else { Some(t) }
     };
     let user = u.0.sub.clone();
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let (mut tersimpan, mut dilewati) = (0i64, Vec::new());
+    // cari semua dulu: jangan memegang koneksi tulis sambil meminta koneksi lain dari pool
+    let mut batang = Vec::new();
     for i in ids {
-        let Some(b) = resolve_batang(&s, &i).await? else {
-            dilewati.push(json!({ "input": i, "alasan": "tidak ditemukan" }));
-            continue;
-        };
+        match resolve_batang(&s, &i).await? {
+            Some(b) => batang.push((i, b)),
+            None => dilewati.push(json!({ "input": i, "alasan": "tidak ditemukan" })),
+        }
+    }
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    for (i, b) in batang {
         let mut p = Param::default();
         let txt = |b: &Baris, k: &str| b.get(k).and_then(Value::as_str).map(String::from);
         let v = [

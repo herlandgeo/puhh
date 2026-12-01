@@ -170,11 +170,24 @@ fn bulat1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 
+/// Terakhir kali basis data menjawab. Rute ini publik: tanpa singgahan, siapa pun bisa menghabiskan pool.
+static SEHAT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+fn baru_saja_sehat() -> bool {
+    SEHAT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() < Duration::from_secs(5))
+}
+
 /// Publik: hanya status, tanpa angka usaha (jumlah batang/penjualan) dan tanpa nama berkas.
 /// Pemantauan cukup tahu server & basis data hidup; rincian hanya lewat jalur berotentikasi.
 async fn ping(State(s): State<AppState>) -> Response {
+    if baru_saja_sehat() {
+        return jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "version": "3.0" }));
+    }
     match db::semua(&s.pool, sqlx::query("SELECT 1 AS ok")).await {
-        Ok(_) => jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "version": "3.0" })),
+        Ok(_) => {
+            *SEHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+            jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "version": "3.0" }))
+        }
         Err(e) => {
             eprintln!("ping gagal: {e:?}");
             jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "status": "error" }))
@@ -183,10 +196,15 @@ async fn ping(State(s): State<AppState>) -> Response {
 }
 
 async fn health(State(s): State<AppState>) -> Response {
+    if baru_saja_sehat() {
+        let ts = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.6f+00:00").to_string();
+        return jawab(StatusCode::OK, json!({ "status": "ok", "db": "connected", "ts": ts }));
+    }
     match sqlx::query("SELECT NOW() AS ts").fetch_one(&s.pool).await {
         Ok(row) => {
             use sqlx::Row;
             let ts: chrono::DateTime<chrono::Utc> = row.get("ts");
+            *SEHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
             let ts = ts.format("%Y-%m-%d %H:%M:%S%.6f+00:00").to_string();
             jawab(StatusCode::OK, json!({ "status": "ok", "db": "connected", "ts": ts }))
         }

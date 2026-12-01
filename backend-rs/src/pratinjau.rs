@@ -138,6 +138,12 @@ pub fn buat_halaman(dokumen: &[(String, Vec<u8>)], judul: &str, unduhan: &[(Stri
         .replace("§ISI§", &isi))
 }
 
+/// `buat_halaman` di thread terpisah: berkas besar tak boleh menahan thread server.
+async fn buat_di_latar(dok: &[(String, Vec<u8>)], judul: &str, unduhan: &[(String, String)]) -> Result<String, String> {
+    let (d, j, u) = (dok.to_vec(), judul.to_string(), unduhan.to_vec());
+    tokio::task::spawn_blocking(move || buat_halaman(&d, &j, &u)).await.unwrap_or_else(|e| Err(e.to_string()))
+}
+
 fn html(isi: String) -> Response {
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], isi).into_response()
 }
@@ -274,7 +280,7 @@ async fn pratinjau(
         return pdf_inline(&dok, &format!("{dasar}.pdf")).await;
     }
     let unduhan = [(label.to_string(), target.clone())];
-    match buat_halaman(&dok, &dasar, &unduhan) {
+    match buat_di_latar(&dok, &dasar, &unduhan).await {
         Ok(h) => html(h),
         Err(e) => {
             eprintln!("Renderer cetak gagal ({e}), pakai tampilan sederhana");
@@ -348,7 +354,7 @@ async fn pratinjau_bap(
         ("Unduh BAPB (Word)".to_string(), format!("{url}/bapb")),
         ("Unduh Lampiran (Excel)".to_string(), format!("{url}/lampiran")),
     ];
-    match buat_halaman(&dok, &judul, &unduhan) {
+    match buat_di_latar(&dok, &judul, &unduhan).await {
         Ok(h) => html(h),
         Err(e) => {
             eprintln!("Renderer cetak BAP gagal ({e}), pakai tampilan sederhana");
@@ -382,7 +388,7 @@ async fn pratinjau_bap_olahan(
         ("Unduh BAST".to_string(), format!("/api/industri/bap-olahan/{id}/download")),
         ("Unduh BAPB".to_string(), format!("/api/industri/bap-olahan/{id}/bapb")),
     ];
-    match buat_halaman(&dok, &format!("BAP {nomor}"), &unduhan) {
+    match buat_di_latar(&dok, &format!("BAP {nomor}"), &unduhan).await {
         Ok(h) => html(h),
         Err(e) => galat(StatusCode::INTERNAL_SERVER_ERROR, &format!("Gagal membuat pratinjau: {e}")),
     }

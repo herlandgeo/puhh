@@ -181,7 +181,16 @@ pub async fn guard_akses(State(s): State<AppState>, req: Request, next: Next) ->
                 Some(x) if !diizinkan(k.and_then(|k| k.batas).as_ref(), &x) => {
                     ApiError::new(StatusCode::FORBIDDEN, "Akses ke modul ini dibatasi superadmin.").into_response()
                 }
-                _ => next.run(Request::from_parts(parts, body)).await,
+                _ => {
+                    // matriks Hak Akses; pemutaran pengajuan sudah diputus penyetuju
+                    if parts.extensions.get::<crate::persetujuan::Diputar>().is_none() {
+                        let role = claims.role.as_deref().unwrap_or("");
+                        if let Err(e) = crate::izin::periksa_jalur(&s.pool, role, &parts.method, &path).await {
+                            return e.into_response();
+                        }
+                    }
+                    next.run(Request::from_parts(parts, body)).await
+                }
             }
         }
         // desktop tanpa jaringan: plugin punya izin tersimpannya sendiri (plugin_host::izin)

@@ -202,6 +202,7 @@ async fn kb_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         ),
     )
     .await?;
+    drop(c); // kembalikan dulu: kueri berikut memakai koneksi pool lain
     let dokumen = ket_penggunaan_kb(&s, tanggal, Some(&tpk)).await?;
     jawab(StatusCode::OK, json!({ "ok": true, "dokumen": dokumen }))
 }
@@ -402,6 +403,7 @@ async fn terima_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) 
         ),
     )
     .await?;
+    drop(c); // kembalikan dulu: kueri berikut memakai koneksi pool lain
     jawab(StatusCode::OK, json!({ "ok": true, "dokumen": ket_daftar_terima(&s, &no).await? }))
 }
 

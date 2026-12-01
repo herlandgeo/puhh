@@ -230,5 +230,6 @@ async fn ubah_izin(u: AuthUser, State(s): State<AppState>, Path(fitur): Path<Str
         sets.join(", ")
     );
     db::jalankan(&mut c, p.kueri(&sql_upd)).await?;
+    crate::izin::buang_matriks();
     Ok(Json(json!({ "ok": true })).into_response())
 }

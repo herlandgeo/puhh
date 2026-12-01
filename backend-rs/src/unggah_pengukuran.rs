@@ -271,10 +271,14 @@ pub(crate) struct Mentah {
 
 fn buat_dict(judul: &[String], nilai: Vec<Sel>) -> Vec<(String, Sel)> {
     let mut d: Vec<(String, Sel)> = Vec::new();
+    let mut letak: HashMap<&str, usize> = HashMap::new();
     for (h, v) in judul.iter().zip(nilai) {
-        match d.iter_mut().find(|(k, _)| k == h) {
-            Some((_, lama)) => *lama = v,
-            None => d.push((h.clone(), v)),
+        match letak.get(h.as_str()) {
+            Some(i) => d[*i].1 = v,
+            None => {
+                letak.insert(h, d.len());
+                d.push((h.clone(), v));
+            }
         }
     }
     d
@@ -810,7 +814,8 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
                     if kecil.contains("unique") || kecil.contains("duplicate") {
                         duplikat += 1;
                     } else {
-                        baris_err.push(json!({ "baris": "-", "id_batang": r.id_kayu, "error": [teks] }));
+                        // pesan mentah PostgreSQL (DETAIL/HINT) hanya ke log
+                        baris_err.push(json!({ "baris": "-", "id_batang": r.id_kayu, "error": [crate::galat::ramah_sqlx(&e)] }));
                     }
                 }
             }

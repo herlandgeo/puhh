@@ -223,6 +223,8 @@ async fn main() {
     // frontend React dari dist; /api tak dikenal → 404 JSON
     let api = api.fallback(statis::layani);
     let app = api
+        // laporan/pratinjau/unggahan berat tidak boleh berjalan terlalu banyak sekaligus
+        .layer(middleware::from_fn(sipuhh_rs::beban::batasi))
         // jejak audit_log untuk setiap tulis yang berhasil
         .layer(middleware::from_fn_with_state(state.clone(), catat_aktivitas))
         // GET yang gagal karena koneksi DB putus sesaat diulang otomatis

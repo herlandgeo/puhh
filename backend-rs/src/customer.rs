@@ -373,6 +373,7 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
         return Err(tidak_ada("Tidak ditemukan"));
     };
     let nama = crate::py::sql(Some(&cust["nama_customer"]));
+    drop(c); // kembalikan dulu: kueri berikut memakai koneksi pool lain
 
     let sql_pos = "SELECT po.id, po.no_po_kontrak,
                po.volume_meranti_m3 AS volume_meranti_awal,
@@ -634,24 +635,27 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     )
     .await?;
     let sql_sold = format!(
-        "SELECT ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+        "SELECT p.po_perjanjian AS po,
+                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
                     WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS v_meranti,
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
                     WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS v_rc
-         {JOIN_KELOMPOK} WHERE p.po_perjanjian = $1"
+         {JOIN_KELOMPOK} WHERE p.po_perjanjian = ANY($1) GROUP BY p.po_perjanjian"
     );
-    let terjual = futures::future::try_join_all(pos.iter().map(|po| {
-        let no = crate::py::sql(Some(&po["no_po_kontrak"]));
-        let sql = &sql_sold;
-        async move { db::semua(pool, sqlx::query(sql).bind(no)).await }
-    }))
-    .await?;
+    // satu kueri untuk semua PO (dulu satu kueri per PO sekaligus, menghabiskan pool)
+    let nomor: Vec<String> = pos.iter().filter_map(|po| crate::py::sql(Some(&po["no_po_kontrak"]))).collect();
+    let per_po: HashMap<String, db::Baris> = db::semua(pool, sqlx::query(&sql_sold).bind(nomor))
+        .await?
+        .into_iter()
+        .filter_map(|r| Some((r.get("po")?.as_str()?.to_string(), r)))
+        .collect();
 
     let hari_ini = crate::db::hari_ini_wib();
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
-    for (po, sold) in pos.iter().zip(terjual) {
-        let sold = sold.into_iter().next().unwrap_or_default();
-        let (vm, vr) = (f0(&sold["v_meranti"]), f0(&sold["v_rc"]));
+    for po in &pos {
+        let sold = crate::py::sql(Some(&po["no_po_kontrak"])).and_then(|n| per_po.get(&n));
+        let jual = |k: &str| sold.and_then(|r| r.get(k)).map(f0).unwrap_or(0.0);
+        let (vm, vr) = (jual("v_meranti"), jual("v_rc"));
         let (km, kr) = (f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]));
         // _vol_fully_used
         if !(km == 0.0 && kr == 0.0) && (km == 0.0 || vm >= km) && (kr == 0.0 || vr >= kr) {

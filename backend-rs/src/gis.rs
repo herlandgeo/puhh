@@ -157,6 +157,9 @@ async fn simpan_koordinat(u: AuthUser, State(s): State<AppState>, Badan(d): Bada
     u.butuh_role("operator")?;
     let titik = match d.get("points") {
         v if !truthy(v) => return galat(StatusCode::BAD_REQUEST, "Data kosong"),
+        Some(Value::Array(a)) if a.len() > crate::py::MAKS_ID => {
+            return galat(StatusCode::BAD_REQUEST, &format!("Maksimal {} titik sekali kirim", crate::py::MAKS_ID))
+        }
         Some(Value::Array(a)) => a.clone(),
         _ => return Err(galat_500()),
     };

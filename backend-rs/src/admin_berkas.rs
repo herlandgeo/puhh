@@ -56,7 +56,8 @@ fn mime(ext: &str) -> &'static str {
 }
 
 /// `send_from_directory`: jalur di luar folder (`..`, absolut) → 404.
-async fn sajikan(Path(nama): Path<String>) -> Response {
+/// Publik hanya foto/audio halaman depan (`landing…`); berkas lain (mis. gambar tanda tangan) wajib masuk.
+async fn sajikan(masuk: Result<AuthUser, ApiError>, Path(nama): Path<String>) -> Response {
     let rel = std::path::Path::new(&nama);
     let aman = rel.components().all(|c| matches!(c, Component::Normal(_)));
     // halaman 404 bawaan Werkzeug (send_from_directory → NotFound)
@@ -71,6 +72,11 @@ async fn sajikan(Path(nama): Path<String>) -> Response {
     };
     if !aman || nama.contains('\\') || nama.contains(':') {
         return tak_ada();
+    }
+    if !nama.starts_with("landing") {
+        if let Err(e) = masuk {
+            return e.into_response();
+        }
     }
     let p = dir_uploads().join(rel);
     match tokio::fs::read(&p).await {

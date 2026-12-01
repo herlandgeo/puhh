@@ -677,6 +677,9 @@ async fn alat_sql(s: &AppState, input: &Value) -> Result<(String, String), Strin
 // ── berkas unduhan buatan asisten ───────────────────────────
 
 const MAKS_BARIS_BERKAS: usize = 100_000;
+const MAKS_GUDANG: usize = 150 * 1024 * 1024;
+/// Percakapan yang berjalan bersamaan (tiap putaran bisa memakai koneksi 15 dtk).
+static CHAT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 const UMUR_BERKAS: Duration = Duration::from_secs(3600);
 
 struct Berkas {
@@ -750,6 +753,16 @@ async fn alat_berkas(s: &AppState, uid: &str, input: &Value) -> Result<(String, 
     {
         let mut g = gudang().lock().unwrap_or_else(|e| e.into_inner());
         g.retain(|_, b| b.dibuat.elapsed() < UMUR_BERKAS);
+        // di memori: batasi ukuran total dan jumlah per pengguna, yang terlama dibuang
+        while g.values().map(|b| b.isi.len()).sum::<usize>() + ukuran > MAKS_GUDANG
+            || g.values().filter(|b| b.uid == uid).count() >= 10
+        {
+            let milik = g.values().filter(|b| b.uid == uid).count() >= 10;
+            let Some(tua) = g.iter().filter(|(_, b)| !milik || b.uid == uid).min_by_key(|(_, b)| b.dibuat).map(|(k, _)| k.clone()) else {
+                break;
+            };
+            g.remove(&tua);
+        }
         g.insert(id.clone(), Berkas { uid: uid.into(), nama: nama_lengkap.clone(), mime, isi, dibuat: std::time::Instant::now() });
     }
     let ringkas: Vec<String> = hasil.iter().map(|(n, r)| format!("{n}: {} baris", r.len())).collect();
@@ -1112,6 +1125,12 @@ async fn chat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
     if !cfg.siap() {
         return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Asisten AI belum diaktifkan oleh superadmin."));
     }
+    if !s.limiter.izinkan("asisten", u.uid(), 30, Duration::from_secs(300)) {
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak pertanyaan. Coba lagi dalam 5 menit."));
+    }
+    let _izin = tokio::time::timeout(Duration::from_secs(30), CHAT.acquire())
+        .await
+        .map_err(|_| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Asisten sedang melayani pengguna lain. Coba lagi sebentar."))?;
     let riwayat = d.get("pesan").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut teks_riwayat: Vec<(String, String)> = Vec::new();
     for m in riwayat.iter().rev().take(30).rev() {

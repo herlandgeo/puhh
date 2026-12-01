@@ -352,7 +352,7 @@ async fn unggah_tpn(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -
         let kapasitas = if kap.is_empty() { None } else { float_py(Some(&Value::String(kap.replace(',', ".")))).map(crate::py::repr_float) };
         let mut p = Param::default();
         let kd = p.ikat_str(&kode);
-        let ada = baris(&s, &p, &format!("SELECT 1 FROM m_tpn WHERE kode_tpn={kd}")).await?;
+        let ada = crate::industri::baris_di(&mut c, &p, &format!("SELECT 1 FROM m_tpn WHERE kode_tpn={kd}")).await?;
         let mut p = Param::default();
         let v = [
             p.ikat_str(&nama),

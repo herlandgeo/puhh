@@ -136,6 +136,9 @@ async fn tambah_blok(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) ->
         return galat(StatusCode::CONFLICT, "Kode blok sudah ada (huruf besar/kecil tidak dibedakan)");
     }
     let tahun = teks_atau_none(&d, "tahun_rkt");
+    if tahun.as_deref().is_some_and(tahun_panjang) {
+        return salah("Tahun RKT tidak valid");
+    }
     let r = db::satu(
         &mut c,
         sqlx::query(
@@ -152,9 +155,17 @@ async fn tambah_blok(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) ->
     dibuat(json!({ "ok": true, "data": baris(r) }))
 }
 
+/// Angka tahun dipakai sebagai kunci urut (int) di semua daftar blok: terlalu panjang = daftar gagal total.
+fn tahun_panjang(t: &str) -> bool {
+    t.chars().filter(char::is_ascii_digit).count() > 8
+}
+
 async fn edit_blok(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
+    if teks_atau_none(&d, "tahun_rkt").as_deref().is_some_and(tahun_panjang) {
+        return salah("Tahun RKT tidak valid");
+    }
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_blok_rkt WHERE kode_blok=$1").bind(&kode)).await?.is_none() {
         return galat(StatusCode::NOT_FOUND, "Blok tidak ditemukan");

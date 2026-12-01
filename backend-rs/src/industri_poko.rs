@@ -178,13 +178,9 @@ pub fn pilihan_item(r: &serde_json::Map<String, Value>) -> Vec<String> {
         _ => r.get("no_po_ko").and_then(Value::as_str).unwrap_or("").split(',').map(|x| x.trim().to_string()).collect(),
     };
     v.retain(|x| !x.is_empty());
-    let mut unik = Vec::new();
-    for x in v {
-        if !unik.contains(&x) {
-            unik.push(x);
-        }
-    }
-    unik
+    let mut sudah = std::collections::HashSet::new();
+    v.retain(|x| sudah.insert(x.clone()));
+    v
 }
 
 async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Result<Response, ApiError> {

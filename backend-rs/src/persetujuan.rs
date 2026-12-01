@@ -118,6 +118,9 @@ pub fn nilai_uji(v: &str) -> bool {
     matches!(v, "1" | "true")
 }
 
+/// Pengajuan belum diputus terbanyak per pengguna.
+const MAKS_TERBUKA: usize = 300;
+
 /// Penanda permintaan yang sedang diputar ulang setelah disetujui (melewati `tahan`).
 #[derive(Clone, Copy)]
 pub(crate) struct Diputar;
@@ -380,7 +383,8 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     }
     // superadmin langsung; role tanpa hak tulis dibiarkan ditolak handler-nya seperti biasa, kecuali
     // viewer/monitor yang diberi izin tulis Portal Industri: mereka ikut alur seperti operator
-    let tulis_portal = ada_di(&path, "/api/industri") && role_level(&role) > 0;
+    // ... dan akun industri sendiri (level 0)
+    let tulis_portal = ada_di(&path, "/api/industri") && (role_level(&role) > 0 || role == "industri");
     if role == "superadmin" || (role_level(&role) < role_level("operator") && !tulis_portal) {
         return next.run(Request::from_parts(parts, body)).await;
     }
@@ -422,7 +426,7 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
         }
         modul_jalur(&path).unwrap_or(MODUL_ADMIN)
     } else {
-        match modul_jalur(&path) {
+        match modul_jalur(&path).filter(|_| !baca_saja(&path)) {
             Some(m) => m,
             None => return next.run(Request::from_parts(parts, body)).await,
         }
@@ -438,6 +442,16 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     };
     if !aktif {
         return next.run(Request::from_parts(parts, body)).await;
+    }
+    // satu pengguna tak boleh menumpuk pengajuan (badannya disimpan di basis data)
+    match terbuka_semua(&s.pool).await {
+        Ok(d) => {
+            let uid: Option<i32> = claims.sub.parse().ok();
+            if d.iter().filter(|t| t.oleh.is_some() && t.oleh == uid).count() >= MAKS_TERBUKA {
+                return galat(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak pengajuan Anda yang belum diputus. Tunggu diputus atau batalkan sebagian.");
+            }
+        }
+        Err(e) => return e.into_response(),
     }
     let badan = match to_bytes(body, 60 * 1024 * 1024).await {
         Ok(b) => b,

@@ -74,6 +74,9 @@ async fn sudah_dipakai(s: &AppState, row: &Baris) -> Result<bool, ApiError> {
 /// Elemen `ids`: tiap nilai → `str(raw or "").strip()`.
 fn daftar_id(v: Option<&Value>) -> Result<Vec<String>, ApiError> {
     match v {
+        Some(Value::Array(a)) if a.len() > crate::py::MAKS_ID => {
+            Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Maksimal {} ID sekali kirim", crate::py::MAKS_ID)))
+        }
         Some(Value::Array(a)) => Ok(a.iter().map(|x| if benar(Some(x)) { str_py(x).trim().to_string() } else { String::new() }).collect()),
         Some(Value::String(x)) => Ok(vec![x.trim().to_string()]),
         x if !benar(x) => Ok(vec![]),
