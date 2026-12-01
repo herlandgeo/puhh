@@ -1,12 +1,12 @@
 <#
 pantau.ps1 - Pemeriksaan kesehatan SIPUHH, dijalankan terjadwal.
 
-Memeriksa empat hal yang kalau diam-diam rusak baru ketahuan saat sudah
+Memeriksa tiga hal yang kalau diam-diam rusak baru ketahuan saat sudah
 merepotkan:
-  1. container Docker berjalan dan sehat
-  2. aplikasi menjawab (/api/health/rinci)
-  3. backup basis data tidak basi (lebih tua dari 36 jam)
-  4. ruang kosong disk tempat backup
+  1. server web menjawab dan tersambung ke basis data (/api/health)
+  2. backup basis data tidak basi (lebih tua dari 36 jam)
+  3. ruang kosong disk tempat backup
+Alamat server: environment variable SIPUHH_PANTAU_URL; bila kosong dipakai HF Space.
 
 Hasilnya ditulis ke backups\pantau.log. Bila ada masalah dan FONNTE_TOKEN
 beserta WA_PENGAWAS diisi di .env, satu pesan WhatsApp dikirim. Tanpa itu
@@ -14,7 +14,7 @@ skrip tetap berjalan; catatannya ada di log.
 
 Registrasi sekali (tiap 30 menit):
 
-  $repo = "D:\ARSARI\ITCIKU\PUHH DAN PHH\PUHH\DATABASE PUHH\sipuhh_v2"
+  $repo = "D:\ARSARI\ITCIKU\PUHH DAN PHH\PUHH\DATABASE PUHH\PUHH&IN"
   $aksi    = New-ScheduledTaskAction -Execute "powershell.exe" `
              -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$repo\scripts\pantau.ps1`"" `
              -WorkingDirectory $repo
@@ -30,7 +30,10 @@ Uji manual:  powershell -ExecutionPolicy Bypass -File scripts\pantau.ps1
 $ErrorActionPreference = "Continue"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $logFile  = Join-Path $repoRoot "backups\pantau.log"
-$alamat   = "http://localhost/api/health/rinci"
+$alamat   = $env:SIPUHH_PANTAU_URL
+if (-not $alamat) { $alamat = "https://herlan96-puhh.hf.space/api/health" }
+$batasBackupJam = 36
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $jedaUlangMenit = 180      # masalah yang sama tidak dikabari berulang-ulang
 
 if (-not (Test-Path (Split-Path $logFile))) {
@@ -44,41 +47,30 @@ function Write-Log($pesan) {
 
 $masalah = @()
 
-# 1. container ------------------------------------------------------------
-try {
-    $container = docker ps --filter "name=sipuhh_" --format "{{.Names}}|{{.Status}}"
-    foreach ($nama in @("sipuhh_backend", "sipuhh_nginx")) {
-        $baris = $container | Where-Object { $_ -like "$nama|*" }
-        if (-not $baris) {
-            $masalah += "container $nama tidak berjalan"
-        } elseif ($baris -like "*unhealthy*") {
-            $masalah += "container $nama unhealthy"
-        }
-    }
-} catch {
-    $masalah += "tidak bisa memeriksa Docker: $($_.Exception.Message)"
-}
-
-# 2-3. aplikasi & backup --------------------------------------------------
+# 1. server web -----------------------------------------------------------
 $ringkas = ""
 try {
-    $jawab = Invoke-RestMethod -Uri $alamat -TimeoutSec 20
-    $ringkas = "db=$($jawab.basis_data.status) backup=$($jawab.backup.status)"
-    if ($jawab.basis_data.status -ne "ok") {
-        $masalah += "basis data: $($jawab.basis_data.pesan)"
-    }
-    if ($jawab.backup.status -eq "basi") {
-        $masalah += "backup terakhir $($jawab.backup.umur_jam) jam lalu ($($jawab.backup.berkas))"
-    } elseif ($jawab.backup.status -ne "ok") {
-        $masalah += "backup: $($jawab.backup.status)"
-    } else {
-        $ringkas += " ($($jawab.backup.berkas), $($jawab.backup.umur_jam) jam)"
-    }
+    # HF Space yang tidur butuh waktu bangun
+    $jawab = Invoke-RestMethod -Uri $alamat -TimeoutSec 90
+    $ringkas = "web=$($jawab.status) db=$($jawab.db)"
+    if ($jawab.status -ne "ok") { $masalah += "server web: status $($jawab.status), basis data $($jawab.db)" }
 } catch {
-    $masalah += "aplikasi tidak menjawab di $alamat"
+    $masalah += "server web tidak menjawab di $alamat"
 }
 
-# 4. ruang disk -----------------------------------------------------------
+# 2. backup ---------------------------------------------------------------
+$terbaru = Get-ChildItem (Join-Path $repoRoot "backups\sipuhh") -Filter "*.sql.gz" -ErrorAction SilentlyContinue |
+           Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $terbaru) {
+    $masalah += "backup: belum ada berkas"
+} else {
+    $umurJam = [math]::Round(((Get-Date) - $terbaru.LastWriteTime).TotalHours, 1)
+    $ringkas += " backup=$($terbaru.Name) ($umurJam jam)"
+    # umur sengaja tidak ikut di pesan: pesan yang sama tidak dikirim berulang
+    if ($umurJam -gt $batasBackupJam) { $masalah += "backup lebih dari $batasBackupJam jam ($($terbaru.Name))" }
+}
+
+# 3. ruang disk -----------------------------------------------------------
 try {
     $drive = (Get-Item $repoRoot).PSDrive.Name
     $sisaGB = [math]::Round((Get-PSDrive $drive).Free / 1GB, 1)
