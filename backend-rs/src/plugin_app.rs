@@ -191,19 +191,12 @@ pub fn baca_paket(isi: &[u8]) -> Result<Paket, String> {
     Ok(Paket { manifest, id, nama, versi, layanan, html, ikon })
 }
 
-/// CSP disisipkan paling awal di `<head>`: tanpa jaringan sama sekali, skrip/gaya hanya dari dalam berkas.
+/// CSP disisipkan di byte pertama (mencari `<head` bisa dikelabui komentar): tanpa jaringan sama sekali, skrip/gaya hanya dari dalam berkas.
 pub fn sisipkan_csp(html: &str) -> String {
     const META: &str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; \
 style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; \
 form-action 'none'; base-uri 'none'\">";
-    let kecil = html.to_ascii_lowercase();
-    if let Some(i) = kecil.find("<head") {
-        if let Some(j) = kecil[i..].find('>') {
-            let p = i + j + 1;
-            return format!("{}{META}{}", &html[..p], &html[p..]);
-        }
-    }
-    format!("<!doctype html><html><head>{META}</head><body>{html}</body></html>")
+    format!("<!doctype html>{META}{}", html.trim_start_matches('\u{feff}'))
 }
 
 // ── cache lokal (offline) ────────────────────────────────────
@@ -602,6 +595,8 @@ mod tests {
         let i_kita = h.find("connect-src 'none'").unwrap();
         let i_mereka = h.find("default-src *").unwrap();
         assert!(i_kita < i_mereka);
-        assert!(sisipkan_csp("<p>tanpa head</p>").starts_with("<!doctype html><html><head><meta"));
+        for x in ["<p>tanpa head</p>", "<!--<head>--><script>fetch(1)</script>", "<!doctype html><html><head></head></html>"] {
+            assert!(sisipkan_csp(x).starts_with("<!doctype html><meta http-equiv=\"Content-Security-Policy\""));
+        }
     }
 }

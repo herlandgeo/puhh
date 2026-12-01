@@ -3,6 +3,7 @@ import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { gisGet, metaGet } from './store'
 import { pullMasters } from './sync'
+import { escHtml } from '../utils/htmlAman'
 
 import type { Rec } from '../types/data'
 // Peta lapangan: tile OSM (online, ter-cache), overlay GeoJSON proyek (cache lokal),
@@ -61,10 +62,10 @@ export default function MobilePeta({ online }: { online: boolean }) {
             // Popup: semua atribut fitur → info lokasi.
             const rows = Object.entries(p)
               .filter(([k, v]) => v != null && v !== '' && !k.startsWith('_') && !/^(fid|objectid)$/i.test(k))
-              .map(([k, v]) => `<div><b>${k}</b>: ${v}</div>`).join('')
-            ly.bindPopup(`<div style="font-size:12px;max-width:220px">${lbl ? `<div style="font-weight:700;margin-bottom:3px">${lbl}</div>` : ''}${rows || 'Tanpa atribut'}</div>`)
+              .map(([k, v]) => `<div><b>${escHtml(k)}</b>: ${escHtml(v)}</div>`).join('')
+            ly.bindPopup(`<div style="font-size:12px;max-width:220px">${lbl ? `<div style="font-weight:700;margin-bottom:3px">${escHtml(lbl)}</div>` : ''}${rows || 'Tanpa atribut'}</div>`)
             // Label petak (permanen) di tengah fitur.
-            if (lbl && 'getBounds' in ly) ly.bindTooltip(String(lbl), { permanent: true, direction: 'center', className: 'petak-lbl', opacity: 0.9 })
+            if (lbl && 'getBounds' in ly) ly.bindTooltip(escHtml(lbl), { permanent: true, direction: 'center', className: 'petak-lbl', opacity: 0.9 })
           },
         }).addTo(grup)
         gl.eachLayer(l => { try { if ('getBounds' in l) bounds.push(...boundsToArr((l as L.Polygon).getBounds())) } catch {} })

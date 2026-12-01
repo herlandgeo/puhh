@@ -7,6 +7,7 @@ import * as L from 'leaflet'
 import { LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import api from '../utils/api'
 import { fmtVol, fmtInt } from '../utils/fmt'
+import { escHtml } from '../utils/htmlAman'
 import { tahunOptions } from '../utils/tahun'
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
@@ -232,11 +233,11 @@ export default function MapPage() {
       const nama = f.properties?.[key] ?? '-'
       const luas = geo.luas_key ? f.properties?.[geo.luas_key] : null
       // Label TIDAK permanen di sini; perbaruiLabel() yang membukanya sesuai skala & viewport.
-      lyr.bindTooltip(String(nama), { direction: 'center', className: 'petak-label', sticky: true })
+      lyr.bindTooltip(escHtml(nama), { direction: 'center', className: 'petak-label', sticky: true })
       lyr.bindPopup(`
         <div style="font-family:sans-serif;min-width:190px">
-          <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${nama}</div>
-          <div style="font-size:11px;color:#64748b;margin-bottom:6px">${rec.kode_blok || ''}${luas != null && luas !== '' ? ` · Luas: ${luas}` : ''}</div>
+          <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${escHtml(nama)}</div>
+          <div style="font-size:11px;color:#64748b;margin-bottom:6px">${escHtml(rec.kode_blok || '')}${luas != null && luas !== '' ? ` · Luas: ${escHtml(luas)}` : ''}</div>
           <table style="font-size:12px;border-collapse:collapse;width:100%">
             <tr><td style="color:#d97706">● Pengukuran</td><td style="text-align:right"><b>${fmtVol(rec.ukur_vol||0)}</b> m³ / ${fmtInt(rec.ukur_btg||0)} btg</td></tr>
             <tr><td style="color:#2563eb">● LHP</td><td style="text-align:right"><b>${fmtVol(rec.lhp_vol||0)}</b> m³ / ${fmtInt(rec.lhp_btg||0)} btg</td></tr>
