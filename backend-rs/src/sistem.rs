@@ -18,7 +18,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub const APP_VERSION: &str = "3.0.6";
+pub const APP_VERSION: &str = "3.0.7";
 
 pub fn router() -> Router<AppState> {
     Router::new()
