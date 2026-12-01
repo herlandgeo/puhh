@@ -58,7 +58,8 @@ const MAKS_TEKS_HASIL: usize = 40_000;
 /// Kata (seperti `admin_query::kata`, huruf besar) yang membuat SQL asisten ditolak walau SELECT:
 /// tabel/kolom rahasia dan katalog/pengaturan server. Ditambah: kata apa pun yang memuat
 /// PASSWORD / TOKEN / SECRET / API_KEY.
-const RAHASIA: [&str; 16] = [
+const RAHASIA: [&str; 19] = [
+    "AUDIT_LOG", "T_PLUGIN_PENGAJUAN", "T_PLUGIN_PENGAJUAN_BARIS",
     "M_USER", "T_APP_CONFIG", "M_APP_CONFIG", "M_WA_CONFIG", "M_EMAIL_CONFIG", "T_PERSETUJUAN", "PG_SHADOW", "PG_AUTHID", "PG_USER", "PG_ROLES",
     "PG_STAT_ACTIVITY", "PG_SETTINGS", "PG_FILE_SETTINGS", "PG_HBA_FILE_RULES", "CURRENT_SETTING", "INET_SERVER_ADDR",
 ];

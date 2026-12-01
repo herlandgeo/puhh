@@ -188,7 +188,7 @@ fn bandingkan(lama: &Value, baru: &Value) -> Vec<Value> {
 }
 
 /// Sengaja TANPA izin `lihat_audit`: riwayat satu dokumen yang sedang dibuka pengguna.
-async fn riwayat_dokumen(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+async fn riwayat_dokumen(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let tabel = a.get("tabel").map(|v| v.trim()).unwrap_or_default().to_string();
     let record_id = a.get("record_id").map(|v| v.trim()).unwrap_or_default().to_string();
     if tabel.is_empty() || record_id.is_empty() {
@@ -196,6 +196,18 @@ async fn riwayat_dokumen(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
     }
     if label_tabel(&tabel).is_none() && !tabel.starts_with("t_") && !tabel.starts_with("m_") {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Nama tabel tidak dikenal"));
+    }
+    // tanpa izin audit: hanya dokumen yang layarnya punya tombol Riwayat, dan modulnya boleh dibuka
+    let modul = match tabel.as_str() {
+        "t_lhp_batang" | "t_bucking" => Some("lhp"),
+        "t_lhc_pengukuran" => Some("pengukuran"),
+        "t_penjualan" => Some("penjualan"),
+        _ => None,
+    };
+    match modul {
+        Some(m) if crate::akses::boleh(&s.pool, &u, m).await? => {}
+        Some(_) => return Err(ApiError::new(StatusCode::FORBIDDEN, "Akses ke modul ini dibatasi superadmin.")),
+        None => u.butuh_izin(&s.pool, IZIN).await?,
     }
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
     let rows = db::semua_di(

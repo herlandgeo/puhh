@@ -20,7 +20,7 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, PgPool, Row};
 use std::{
     collections::HashMap,
-    net::{IpAddr, SocketAddr},
+    net::SocketAddr,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -39,26 +39,35 @@ impl FromRef<AppState> for Arc<Config> {
 }
 
 /// Pembatas laju per IP per rute di memori (seperti `extensions.limiter` + `@limiter.limit`).
-pub struct Limiter(Mutex<HashMap<(IpAddr, &'static str), Vec<Instant>>>);
+pub struct Limiter(Mutex<HashMap<(String, &'static str), Vec<Instant>>>);
 
 impl Limiter {
     pub fn new() -> Self {
         Self(Mutex::new(HashMap::new()))
     }
     /// true = boleh lanjut.
-    pub fn izinkan(&self, rute: &'static str, ip: IpAddr, maks: usize, jendela: Duration) -> bool {
+    pub fn izinkan(&self, rute: &'static str, kunci: impl ToString, maks: usize, jendela: Duration) -> bool {
+        self.periksa(rute, kunci.to_string(), maks, jendela, true)
+    }
+    /// Seperti `izinkan` tanpa menambah hitungan (dipakai bersama `izinkan` saat percobaan gagal).
+    pub fn masih(&self, rute: &'static str, kunci: impl ToString, maks: usize, jendela: Duration) -> bool {
+        self.periksa(rute, kunci.to_string(), maks, jendela, false)
+    }
+    fn periksa(&self, rute: &'static str, kunci: String, maks: usize, jendela: Duration, catat: bool) -> bool {
         let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let sekarang = Instant::now();
         // buang kunci yang semua catatannya sudah lewat jendela (tanpa ini peta tumbuh terus)
         if m.len() > 1024 {
             m.retain(|_, v| v.last().is_some_and(|t| sekarang.duration_since(*t) < jendela));
         }
-        let hit = m.entry((ip, rute)).or_default();
+        let hit = m.entry((kunci, rute)).or_default();
         hit.retain(|t| sekarang.duration_since(*t) < jendela);
         if hit.len() >= maks {
             return false;
         }
-        hit.push(sekarang);
+        if catat {
+            hit.push(sekarang);
+        }
         true
     }
 }
@@ -253,7 +262,9 @@ async fn login(
     jar: CookieJar,
     Badan(d): Badan,
 ) -> Result<Response, ApiError> {
-    if !st.limiter.izinkan("login", ip_pembatas(&headers, addr), 10, Duration::from_secs(300)) {
+    // Batas per IP longgar: di belakang proxy tanpa SIPUHH_PROXY semua pengguna tampak satu IP, dan batas
+    // ketat membuat siapa pun bisa mengunci login semua orang. Penebakan sandi dibatasi per akun di bawah.
+    if !st.limiter.izinkan("login", ip_pembatas(&headers, addr), 100, Duration::from_secs(300)) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "Terlalu banyak percobaan login. Coba lagi dalam 5 menit.",
@@ -269,6 +280,13 @@ async fn login(
     };
     if username.is_empty() || password.as_deref() == Some("") {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Username dan password wajib diisi"));
+    }
+    let kunci_akun: String = username.chars().take(100).collect();
+    if !st.limiter.masih("login-akun", &kunci_akun, 10, Duration::from_secs(300)) {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Terlalu banyak percobaan login. Coba lagi dalam 5 menit.",
+        ));
     }
 
     // Jangan memegang koneksi selama bcrypt / kueri izin: pool hanya 3, login serentak saling mengunci.
@@ -294,6 +312,7 @@ async fn login(
         _ => false,
     };
     let Some(akun) = jadi_akun(&st, row.filter(|_| cocok)).await? else {
+        st.limiter.izinkan("login-akun", &kunci_akun, 10, Duration::from_secs(300));
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Username atau password salah"));
     };
 
@@ -325,7 +344,7 @@ async fn quick_login(
     jar: CookieJar,
     Badan(d): Badan,
 ) -> Result<Response, ApiError> {
-    if !st.limiter.izinkan("quick-login", ip_pembatas(&headers, addr), 20, Duration::from_secs(300)) {
+    if !st.limiter.izinkan("quick-login", ip_pembatas(&headers, addr), 100, Duration::from_secs(300)) {
         return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi dalam 5 menit."));
     }
     let selector = teks_badan(&d, "selector")?.trim().to_string();
@@ -390,7 +409,15 @@ async fn quick_login(
 }
 
 /// Cabut token perangkat (tombol ✕ pada daftar akun tersimpan).
-async fn forget_device(State(st): State<AppState>, Badan(d): Badan) -> Result<Response, ApiError> {
+async fn forget_device(
+    State(st): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Badan(d): Badan,
+) -> Result<Response, ApiError> {
+    if !st.limiter.izinkan("forget-device", ip_pembatas(&headers, addr), 60, Duration::from_secs(300)) {
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi dalam 5 menit."));
+    }
     let selector = teks_badan(&d, "selector")?.trim().to_string();
     if !selector.is_empty() {
         let mut c = crate::db::koneksi_tulis(&st.pool, "").await?;
@@ -412,15 +439,26 @@ async fn refresh(
         ApiError::new(StatusCode::UNAUTHORIZED, "Token tidak valid")
     })?;
     // Klaim refresh berumur 30 hari: status, role, dan nama diambil ulang dari m_user.
-    let kueri = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT username, nama, role::text FROM m_user WHERE id = $1 AND status = 'Aktif'",
+    let kueri = || sqlx::query_as::<_, (String, String, String, i64)>(
+        "SELECT username, nama, role::text, COALESCE(EXTRACT(EPOCH FROM sesi_sejak), 0)::bigint
+           FROM m_user WHERE id = $1 AND status = 'Aktif'",
     )
     .bind(id)
     .persistent(false)
     .fetch_optional(&st.pool);
-    let hasil = tokio::time::timeout(Duration::from_secs(8), kueri).await.unwrap_or(Err(sqlx::Error::PoolTimedOut));
+    let batas = Duration::from_secs(8);
+    let mut hasil = tokio::time::timeout(batas, kueri()).await.unwrap_or(Err(sqlx::Error::PoolTimedOut));
+    // kolom sesi_sejak belum ada (basis data belum dimigrasi)
+    if hasil.as_ref().err().and_then(|e| e.as_database_error()).and_then(|d| d.code()).as_deref() == Some("42703") {
+        crate::skema_tambahan::pastikan(&st.pool).await;
+        hasil = tokio::time::timeout(batas, kueri()).await.unwrap_or(Err(sqlx::Error::PoolTimedOut));
+    }
     let (username, nama, role) = match hasil {
-        Ok(Some(a)) => a,
+        // sandi diganti setelah token refresh ini terbit
+        Ok(Some(a)) if crate::akses::sesi_dicabut(c.iat, a.3) => {
+            return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Sesi sudah dicabut, silakan login ulang"))
+        }
+        Ok(Some((u, n, r, _))) => (u, n, r),
         Ok(None) => return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Akun tidak aktif")),
         // shortcut: desktop tanpa jaringan (plugin lapangan) tetap memakai klaim lama, jadi pencabutan akun
         // baru berlaku saat refresh online; hapus bila sidecar tak lagi memegang kunci JWT (audit kelompok D).

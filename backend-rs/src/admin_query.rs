@@ -42,7 +42,7 @@ const TERLARANG: [&str; 45] = [
 ];
 /// Pola berawalan: `PG_SLEEP\w*`, `PG_ADVISORY\w*`, `DBLINK\w*` (boleh tanpa ekor) dan
 /// `PG_READ_\w+`, `LO_\w+` (wajib berekor).
-const AWALAN_BOLEH_KOSONG: [&str; 3] = ["PG_SLEEP", "PG_ADVISORY", "DBLINK"];
+const AWALAN_BOLEH_KOSONG: [&str; 4] = ["PG_SLEEP", "PG_ADVISORY", "PG_TRY_ADVISORY", "DBLINK"];
 const AWALAN_BEREKOR: [&str; 2] = ["PG_READ_", "LO_"];
 
 /// Kata (`\w+` Python) dalam teks, huruf besar. `\bKATA\b` cocok ⇔ salah satu kata sama persis.

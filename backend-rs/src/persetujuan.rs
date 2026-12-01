@@ -65,7 +65,7 @@ pub fn admin_khusus_sa(diajukan_role: Option<&str>, modul: &str) -> bool {
 /// Modul sebuah jalur API (None = tidak lewat alur persetujuan).
 pub fn modul_jalur(path: &str) -> Option<&'static str> {
     let ada = |p: &str| path == p || path.starts_with(&format!("{p}/"));
-    if ada("/api/lhc") {
+    if ada("/api/lhc") || ada("/api/gis/save-koordinat") {
         Some("lhc")
     } else if ada("/api/pengukuran") {
         Some("pengukuran")
@@ -136,7 +136,7 @@ const ADMIN_LEWAT: &[&str] = &[
 /// Akhiran POST yang hanya membaca (pencarian, pratinjau, uji kirim) dan tak pernah ditahan.
 const ADMIN_BACA_AKHIR: &[&str] = &[
     "/resolve", "/lookup", "/cari-bulk", "/baca-hasil", "/ringkas-volume", "/periksa", "/pratinjau-uji",
-    "/parse-shp", "/test", "/models",
+    "/test", "/models",
 ];
 
 fn ada_di(path: &str, p: &str) -> bool {
@@ -165,8 +165,21 @@ const STATUS_TERBUKA: &str = "t.status IN ('menunggu','ditinjau','gagal','dipros
 
 /// Sasaran sebuah tulisan: `K:<penanda>=<nilai>` dari isi, dan `P:<jalur>` bila jalurnya memuat id
 /// (mis. PUT/DELETE `/api/lhp/12`). Dua tulisan bersasaran sama dalam satu modul = data yang sama.
+/// Bentuk baku jalur: persen didekode, id `05`/`+5` = `5`, tanpa beda huruf. Handler menerima semua
+/// bentuk itu, jadi tanpa ini kunci data bisa dilewati dengan menulis id secara lain.
+fn jalur_baku(path: &str) -> String {
+    path.split('/')
+        .map(|s| {
+            let d = crate::pratinjau::unquote(s);
+            let d = d.trim();
+            d.parse::<i64>().map(|n| n.to_string()).unwrap_or_else(|_| d.to_lowercase())
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn sasaran(metode: &str, jalur: &str, d: Option<&Map<String, Value>>) -> Vec<String> {
-    let path = jalur.split('?').next().unwrap_or(jalur);
+    let path = jalur_baku(jalur.split('?').next().unwrap_or(jalur));
     let mut k = Vec::new();
     if metode != "POST" && path.split('/').skip(3).any(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())) {
         k.push(format!("P:{path}"));
@@ -365,8 +378,10 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
             return galat(StatusCode::FORBIDDEN, "Akun ini tidak diizinkan mengubah data Portal Industri");
         }
     }
-    // superadmin langsung; role tanpa hak tulis dibiarkan ditolak handler-nya seperti biasa
-    if role == "superadmin" || role_level(&role) < role_level("operator") {
+    // superadmin langsung; role tanpa hak tulis dibiarkan ditolak handler-nya seperti biasa, kecuali
+    // viewer/monitor yang diberi izin tulis Portal Industri: mereka ikut alur seperti operator
+    let tulis_portal = ada_di(&path, "/api/industri") && role_level(&role) > 0;
+    if role == "superadmin" || (role_level(&role) < role_level("operator") && !tulis_portal) {
         return next.run(Request::from_parts(parts, body)).await;
     }
     // data yang sedang menunggu persetujuan pengajuan orang lain terkunci sampai diputus
@@ -384,8 +399,8 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
                 Ok(b) => b,
                 Err(_) => return galat(StatusCode::PAYLOAD_TOO_LARGE, "Berkas terlalu besar"),
             };
-            let json_ct = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").contains("json");
-            let d: Option<Value> = if json_ct { serde_json::from_slice(&b).ok() } else { None };
+            // Content-Type tidak dipercaya: handler membaca JSON apa pun jenis yang ditulis pengirim
+            let d: Option<Value> = serde_json::from_slice(&b).ok();
             let k = sasaran(parts.method.as_str(), &path, d.as_ref().and_then(Value::as_object));
             if let Some(t) = calon.iter().find(|t| t.kunci.iter().any(|x| k.contains(x))) {
                 return galat(
@@ -430,12 +445,16 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     };
     let ct = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(String::from);
     let jalur = parts.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or(path.clone());
-    let json_badan: Option<Value> = if ct.as_deref().unwrap_or("").contains("json") && badan.len() <= 4 * 1024 * 1024 {
-        serde_json::from_slice(&badan).ok()
-    } else {
-        None
-    };
-    let berkas = nama_berkas(&badan, ct.as_deref());
+    // yang dilihat penyetuju harus sama dengan yang dijalankan handler: JSON dibaca apa pun Content-Type-nya
+    let json_badan: Option<Value> = serde_json::from_slice(&badan).ok();
+    if json_badan.is_some() && badan.len() > 4 * 1024 * 1024 {
+        return galat(StatusCode::PAYLOAD_TOO_LARGE, "Data terlalu besar untuk diajukan. Pecah menjadi beberapa pengajuan.");
+    }
+    let bagian = bagian_berkas(&badan, ct.as_deref().unwrap_or(""));
+    if bagian.len() > 1 {
+        return galat(StatusCode::BAD_REQUEST, "Ajukan satu berkas saja per pengajuan");
+    }
+    let berkas = bagian.into_iter().next().map(|x| x.0);
     let ringkasan = ringkas(&parts.method, &path, json_badan.as_ref(), berkas.as_deref());
     let uid: Option<i32> = claims.sub.parse().ok();
     let nama = claims.nama.clone().or(claims.username.clone()).unwrap_or_default();
@@ -448,7 +467,7 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
             jalur: jalur.clone(),
             content_type: ct.clone(),
             badan: badan.to_vec(),
-            badan_json: json_badan.clone(),
+            badan_json: json_badan.clone().map(samarkan),
             berkas: berkas.clone(),
             diajukan_oleh: uid,
             diajukan_nama: nama.clone(),
@@ -474,16 +493,63 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     }
 }
 
-/// `filename="…"` pertama di badan multipart.
-fn nama_berkas(b: &[u8], ct: Option<&str>) -> Option<String> {
-    if !ct.unwrap_or("").starts_with("multipart/") {
-        return None;
+/// Rahasia tidak disimpan terbaca di `badan_json` (hanya untuk ditampilkan; pemutaran memakai `badan`).
+fn samarkan(v: Value) -> Value {
+    match v {
+        Value::Object(o) => Value::Object(
+            o.into_iter()
+                .map(|(k, v)| {
+                    let kecil = k.to_lowercase();
+                    let rahasia = ["password", "smtp_pass", "token", "secret", "api_key"].iter().any(|r| kecil.contains(r));
+                    let v = if rahasia && !v.is_null() { json!("••••••") } else { samarkan(v) };
+                    (k, v)
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.into_iter().map(samarkan).collect()),
+        v => v,
     }
-    let awal = &b[..b.len().min(64 * 1024)];
-    let teks = String::from_utf8_lossy(awal);
-    let i = teks.find("filename=\"")? + 10;
-    let j = teks[i..].find('"')?;
-    Some(teks[i..i + j].to_string())
+}
+
+/// Bagian berkas (nama, isi) di badan multipart, menurut kepala tiap bagian — bukan mencari
+/// `filename=` di seluruh badan, yang bisa dipalsukan lewat isian teks sebelum berkasnya.
+fn bagian_berkas(badan: &[u8], ct: &str) -> Vec<(String, Vec<u8>)> {
+    fn cari(h: &[u8], n: &[u8]) -> Option<usize> {
+        h.windows(n.len()).position(|w| w == n)
+    }
+    let kecil = ct.to_ascii_lowercase();
+    let Some(i) = kecil.find("boundary=").filter(|_| kecil.trim_start().starts_with("multipart/")) else { return vec![] };
+    let batas = ct[i + 9..].split(';').next().unwrap_or("").trim().trim_matches('"');
+    if batas.is_empty() {
+        return vec![];
+    }
+    let pemisah = format!("\r\n--{batas}").into_bytes();
+    let mut out = Vec::new();
+    // bagian pertama tak diawali CRLF
+    let mut sisa = match cari(badan, &pemisah[2..]) {
+        Some(p) => &badan[p + pemisah.len() - 2..],
+        None => return out,
+    };
+    while let Some(h) = cari(sisa, b"\r\n\r\n") {
+        if sisa.starts_with(b"--") {
+            break;
+        }
+        let kepala = String::from_utf8_lossy(&sisa[..h]).into_owned();
+        let isi = &sisa[h + 4..];
+        let akhir = cari(isi, &pemisah).unwrap_or(isi.len());
+        if kepala.to_lowercase().contains("filename") {
+            let nama = kepala
+                .find("filename=\"")
+                .and_then(|i| kepala[i + 10..].find('"').map(|j| kepala[i + 10..i + 10 + j].to_string()))
+                .unwrap_or_else(|| "berkas".into());
+            out.push((nama, isi[..akhir].to_vec()));
+        }
+        if akhir + pemisah.len() > isi.len() {
+            break;
+        }
+        sisa = &isi[akhir + pemisah.len()..];
+    }
+    out
 }
 
 const PENANDA: &[&str] = &[
@@ -718,19 +784,6 @@ async fn muat(s: &AppState, id: i32) -> Result<Baris, ApiError> {
     })
 }
 
-/// Isi (`filename`, bytes) berkas pertama dari badan multipart yang ditahan.
-fn berkas_badan(badan: &[u8], ct: &str) -> Option<(String, Vec<u8>)> {
-    fn cari(h: &[u8], n: &[u8]) -> Option<usize> {
-        h.windows(n.len()).position(|w| w == n)
-    }
-    let nama = nama_berkas(badan, Some(ct))?;
-    let batas = ct.split("boundary=").nth(1)?.split(';').next()?.trim().trim_matches('"');
-    let p = cari(badan, b"filename=\"")?;
-    let awal = p + cari(&badan[p..], b"\r\n\r\n")? + 4;
-    let akhir = awal + cari(&badan[awal..], format!("\r\n--{batas}").as_bytes())?;
-    Some((nama, badan[awal..akhir].to_vec()))
-}
-
 async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     let mut b = muat(&s, id).await?;
     let (t, st) = peran_pengajuan(&s.pool, &u, &b).await?;
@@ -745,7 +798,7 @@ async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> 
         Some(ct) if ct.starts_with("multipart/") => {
             let badan = std::mem::take(&mut b.badan);
             tokio::task::spawn_blocking(move || {
-                berkas_badan(&badan, &ct).and_then(|(nama, bytes)| crate::unggah_pengukuran::pratinjau_berkas(&nama, &bytes))
+                bagian_berkas(&badan, &ct).into_iter().next().and_then(|(nama, bytes)| crate::unggah_pengukuran::pratinjau_berkas(&nama, &bytes))
             })
             .await
             .ok()
@@ -1168,10 +1221,10 @@ mod tests {
     #[test]
     fn berkas_dari_badan_multipart() {
         let badan = b"--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\nContent-Type: text/csv\r\n\r\nno;nama\r\n1;x\r\n--XX--\r\n";
-        let (nama, isi) = berkas_badan(badan, "multipart/form-data; boundary=XX").unwrap();
+        let (nama, isi) = bagian_berkas(badan, "multipart/form-data; boundary=XX").remove(0);
         assert_eq!(nama, "a.csv");
         assert_eq!(isi, b"no;nama\r\n1;x");
-        assert!(berkas_badan(b"tanpa berkas", "multipart/form-data; boundary=XX").is_none());
+        assert!(bagian_berkas(b"tanpa berkas", "multipart/form-data; boundary=XX").is_empty());
     }
 
     #[test]
@@ -1246,6 +1299,26 @@ mod tests {
     }
 
     #[test]
+    fn berkas_multipart_dari_kepala_bagian() {
+        let ct = "multipart/form-data; boundary=XX";
+        let satu = "--XX\r\nContent-Disposition: form-data; name=\"catatan\"\r\n\r\nfilename=\"palsu.xlsx\"\r\n\r\nA\r\n--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"asli.xlsx\"\r\n\r\nISI\r\n--XX--\r\n";
+        assert_eq!(bagian_berkas(satu.as_bytes(), ct), vec![("asli.xlsx".to_string(), b"ISI".to_vec())]);
+        let dua = satu.replace("name=\"catatan\"", "name=\"x\"; filename=\"a.xlsx\"");
+        assert_eq!(bagian_berkas(dua.as_bytes(), ct).len(), 2);
+        assert!(bagian_berkas(b"{}", "application/json").is_empty());
+        assert_eq!(samarkan(json!({"a": [{"smtp_pass": "x"}], "no_lhp": "L1"})), json!({"a": [{"smtp_pass": "••••••"}], "no_lhp": "L1"}));
+    }
+
+    #[test]
+    fn kunci_jalur_tak_bisa_ditulis_lain() {
+        let a = sasaran("PUT", "/api/penjualan/5", None);
+        for x in ["/api/penjualan/05", "/api/penjualan/%35", "/api/penjualan/+5", "/api/penjualan/5?x=1"] {
+            assert_eq!(sasaran("PUT", x, None), a, "{x}");
+        }
+        assert_ne!(sasaran("PUT", "/api/penjualan/6", None), a);
+    }
+
+    #[test]
     fn persetujuan_uji_dilewati() {
         let p = "/api/pengukuran/upload";
         assert!(hanya_uji(p, Some("uji=1")));
@@ -1293,7 +1366,5 @@ mod tests {
         assert!(r.starts_with("Tambah lhp"));
         assert!(r.contains("no_lhp=LHP-1"));
         assert!(r.contains("items: 3 item"));
-        let b = b"--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"lhc.xlsx\"\r\n";
-        assert_eq!(nama_berkas(b, Some("multipart/form-data; boundary=x")).as_deref(), Some("lhc.xlsx"));
     }
 }

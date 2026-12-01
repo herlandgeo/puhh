@@ -484,6 +484,14 @@ async fn rekap_skshhk(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
 
 /// Satu bidang `csv.writer` Python (QUOTE_MINIMAL).
 pub(crate) fn csv_bidang(v: &str) -> String {
+    // teks berawalan = + - @ dijalankan Excel sebagai rumus
+    let aman;
+    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) && v.parse::<f64>().is_err() {
+        aman = format!("'{v}");
+        aman.as_str()
+    } else {
+        v
+    };
     if v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r') || v.starts_with(' ') && false {
         format!("\"{}\"", v.replace('"', "\"\""))
     } else {

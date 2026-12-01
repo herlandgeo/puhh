@@ -979,10 +979,33 @@ async fn ke_pengukuran(s: &AppState, u: &AuthUser, baris: &[Value], uji: bool) -
     Ok((st, serde_json::from_slice(&badan).unwrap_or(Value::Null)))
 }
 
+/// Aturan sama dengan alur persetujuan: pengajuan sendiri tak bisa diperiksa/disetujui sendiri, dan
+/// pengajuan admin hanya diputus superadmin.
+async fn bukan_milik_sendiri(s: &AppState, u: &AuthUser, kepala: &db::Baris) -> Result<(), ApiError> {
+    if u.role() == "superadmin" {
+        return Ok(());
+    }
+    let oleh = kepala.get("diajukan_oleh").and_then(Value::as_i64);
+    if oleh.map(|v| v.to_string()).as_deref() == Some(u.uid().as_str()) {
+        return Err(salah("Pengajuan sendiri tidak bisa diperiksa atau disetujui sendiri"));
+    }
+    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM m_user WHERE id=$1")
+        .bind(oleh.unwrap_or(0) as i32)
+        .persistent(false)
+        .fetch_optional(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+    if crate::persetujuan::admin_khusus_sa(role.as_deref(), "plugin") {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Pengajuan admin hanya diputus superadmin"));
+    }
+    Ok(())
+}
+
 async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     // penyetuju juga boleh memeriksa ulang (Setujui mensyaratkan status ditinjau)
     butuh_peran(&s, &u, true, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
+    bukan_milik_sendiri(&s, &u, &kepala).await?;
     let (kode, hasil) = periksa_lengkap(&s, &u, &baris).await?;
     if kepala.get("status").and_then(Value::as_str) == Some("diajukan") {
         let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -1003,6 +1026,7 @@ async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
 async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     butuh_peran(&s, &u, false, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
+    bukan_milik_sendiri(&s, &u, &kepala).await?;
     match kepala.get("status").and_then(Value::as_str).unwrap_or("") {
         "ditinjau" => {}
         "diajukan" => return Err(salah("Periksa (review) pengajuan ini dulu sebelum menyetujui")),

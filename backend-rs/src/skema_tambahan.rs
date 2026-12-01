@@ -53,6 +53,8 @@ pub const SQL: &[&str] = &[
     "ALTER TABLE t_persetujuan ADD COLUMN IF NOT EXISTS diajukan_role TEXT",
     // pembatasan akses per user (akses.rs): akses_terbatas = hanya modul di m_user_modul yang boleh
     "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS akses_terbatas BOOLEAN NOT NULL DEFAULT FALSE",
+    // token yang terbit sebelum saat ini tidak berlaku (diisi saat ganti sandi, lihat akses.rs)
+    "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS sesi_sejak TIMESTAMPTZ",
     "CREATE TABLE IF NOT EXISTS m_user_modul (
         user_id INTEGER NOT NULL REFERENCES m_user(id) ON DELETE CASCADE,
         modul   TEXT NOT NULL,
@@ -224,6 +226,22 @@ pub const SQL: &[&str] = &[
            RAISE WARNING 'ck_wajar %.%: %', r.tabel, r.kolom, SQLERRM;
          END;
        END LOOP;
+       -- tanggal 'infinity' atau di luar jangkauan membuat setiap pembaca baris itu gagal
+       FOR r IN SELECT c.table_name AS tabel, c.column_name AS kolom FROM information_schema.columns c
+                  JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name
+                 WHERE c.table_schema='public' AND c.data_type='date' AND t.table_type='BASE TABLE' AND c.table_name ~ '^[mt]_'
+       LOOP
+         BEGIN
+           CONTINUE WHEN EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass(quote_ident(r.tabel))
+                                    AND conname = left('ck_tgl_' || r.tabel || '_' || r.kolom, 63));
+           EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I WHERE NOT (%I BETWEEN ''1900-01-01'' AND ''2200-12-31''))', r.tabel, r.kolom) INTO ada;
+           CONTINUE WHEN ada;
+           EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (%I BETWEEN ''1900-01-01'' AND ''2200-12-31'')',
+                          r.tabel, left('ck_tgl_' || r.tabel || '_' || r.kolom, 63), r.kolom);
+         EXCEPTION WHEN OTHERS THEN
+           RAISE WARNING 'ck_tgl %.%: %', r.tabel, r.kolom, SQLERRM;
+         END;
+       END LOOP;
      END $$",
 ];
 
@@ -234,7 +252,7 @@ pub const SQL_ASISTEN: &str =
     // Tanpa hak CREATE ROLE/GRANT, blok ini tidak berbuat apa-apa dan asisten menolak jalan.
     "DO $$
     DECLARE t TEXT;
-    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_app_config', 'm_wa_config', 'm_email_config', 't_persetujuan', 't_remember_token'];
+    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_app_config', 'm_wa_config', 'm_email_config', 't_persetujuan', 't_remember_token', 'audit_log', 't_plugin_pengajuan', 't_plugin_pengajuan_baris'];
     BEGIN
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asisten_baca') THEN

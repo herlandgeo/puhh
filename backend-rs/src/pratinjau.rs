@@ -168,7 +168,7 @@ async fn ambil(target: &str, kepala: &HeaderMap) -> Result<(u16, HeaderMap, Vec<
 }
 
 /// `urllib.parse.unquote` (UTF-8, byte rusak → U+FFFD).
-fn unquote(s: &str) -> String {
+pub(crate) fn unquote(s: &str) -> String {
     let b = s.as_bytes();
     let mut o = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -203,6 +203,17 @@ const TIPE_OFFICE: [&str; 4] = [
     "application/msword",
 ];
 
+/// Jalur yang BENAR-BENAR diminta (setelah `.`/`..`/tab dirapikan pustaka URL) harus di bawah /api/
+/// dan bukan pratinjau lagi: `/api/./preview?...` dulu memanggil dirinya sendiri ribuan kali.
+fn target_aman(target: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(&format!("http://127.0.0.1{target}")) else { return false };
+    let jalur = unquote(u.path()).to_lowercase();
+    u.host_str() == Some("127.0.0.1")
+        && jalur.starts_with("/api/")
+        && !jalur.starts_with("/api/preview")
+        && !jalur.split('/').any(|s| s == "." || s == "..")
+}
+
 async fn pratinjau(
     _u: AuthUser,
     State(_s): State<AppState>,
@@ -214,7 +225,7 @@ async fn pratinjau(
     if !target.starts_with("/api/") || target.starts_with("/api//") {
         return galat(StatusCode::BAD_REQUEST, "target harus path internal /api/...");
     }
-    if target.contains("://") || target.starts_with("/api/preview") {
+    if target.contains("://") || !target_aman(&target) {
         return galat(StatusCode::BAD_REQUEST, "target tidak diizinkan");
     }
     // Tanpa LibreOffice pratinjau tetap dilayani (jalur HTML); versi PDF tidak.
@@ -380,6 +391,16 @@ async fn pratinjau_bap_olahan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn target_pratinjau() {
+        for t in ["/api/laporan/psdh/download?tahun=2026", "/api/laporan/bap/4-BA 1/download", "/api/industri/skshhk/KB%2F1/download"] {
+            assert!(super::target_aman(t), "{t}");
+        }
+        for t in ["/api/preview?target=x", "/api/./preview", "/api/x/../preview", "/api/%2e/preview", "/api/pre	view", "/api/../x", "/api/%70review"] {
+            assert!(!super::target_aman(t), "{t}");
+        }
+    }
 
     #[test]
     fn templat_lengkap() {

@@ -9,6 +9,7 @@
 use crate::auth::AppState;
 use crate::db::{self, Baris, Param};
 use crate::guard::{ApiError, AuthUser};
+use crate::pratinjau_docx::esc;
 use crate::py::{benar, galat_500, int_py, sql, str_py, strip_atau_kosong, Badan};
 use axum::{
     extract::{Path, Query, State},
@@ -250,7 +251,7 @@ async fn simpan_config_penjualan(u: AuthUser, State(s): State<AppState>, Badan(d
 const FOOTER: &str = "<br><p style=\"color:#64748b;font-size:12px\">&#8212;<br>\nDikirim otomatis oleh Sistem SIPUHH v2<br>PT. ITCI Kartika Utama</p>";
 
 fn badan_html(isi: &str, catatan: &str) -> String {
-    let cat = if catatan.is_empty() { String::new() } else { format!("<p><b>Catatan:</b> {catatan}</p>") };
+    let cat = if catatan.is_empty() { String::new() } else { format!("<p><b>Catatan:</b> {}</p>", esc(catatan)) };
     format!("<html><body style=\"font-family:Arial,sans-serif;color:#1e293b;font-size:14px\">{isi}{cat}{FOOTER}</body></html>")
 }
 
@@ -355,7 +356,7 @@ async fn kirim_laporan(
                 badan_html(
                     &format!(
                         "<p>Bersama ini kami lampirkan <b>Laporan LMKB</b>:</p>{}",
-                        tabel(&[("Periode", format!("<b>{nb} {tahun}</b>")), ("TPK", tpk.clone())])
+                        tabel(&[("Periode", format!("<b>{nb} {tahun}</b>")), ("TPK", esc(&tpk))])
                     ),
                     &catatan,
                 ),
@@ -393,7 +394,7 @@ async fn kirim_laporan(
                     &format!(
                         "<p>Bersama ini kami lampirkan <b>Rekap Penjualan</b>:</p>{}",
                         tabel(&[
-                            ("Periode", format!("<b>{dari} s/d {sampai}</b>")),
+                            ("Periode", format!("<b>{} s/d {}</b>", esc(&dari), esc(&sampai))),
                             ("Pembeli", pembeli.clone().unwrap_or_else(|| "Semua".into())),
                         ])
                     ),
@@ -447,7 +448,7 @@ async fn kirim_laporan(
                     &format!(
                         "<p>Bersama ini kami lampirkan <b>Berita Acara</b>:</p>{}",
                         tabel(&[
-                            ("No. BA", format!("<b>{no_ba}</b>")),
+                            ("No. BA", format!("<b>{}</b>", esc(&no_ba))),
                             ("Tanggal", tgl),
                             ("Pihak II", ba.get("pihak_kedua").map(str_py).unwrap_or_else(|| "-".into())),
                             ("Jml Batang", format!("<b>{jml} batang</b>")),
@@ -478,8 +479,8 @@ async fn kirim_laporan(
                     &format!(
                         "<p>Bersama ini kami lampirkan <b>Rekap SKSHHK</b>:</p>{}",
                         tabel(&[
-                            ("No. SKSHHK", format!("<b>{no}</b>")),
-                            ("Pembeli", format!("<b>{pembeli}</b>")),
+                            ("No. SKSHHK", format!("<b>{}</b>", esc(&no))),
+                            ("Pembeli", format!("<b>{}</b>", esc(&pembeli))),
                             ("Total Vol", format!("<b>{} m&sup3;</b>", ribuan_en(total_volume(&rows), 4))),
                         ])
                     ),
@@ -523,16 +524,17 @@ async fn kirim_skshhk(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
     let baris_dkb = if dkb.is_empty() {
         String::new()
     } else {
-        format!("<tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">No. DKB</td><td>{dkb}</td></tr>")
+        format!("<tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">No. DKB</td><td>{}</td></tr>", esc(&dkb))
     };
-    let catatan_html = if catatan.is_empty() { String::new() } else { format!("<p><b>Catatan:</b> {catatan}</p>") };
+    let catatan_html = if catatan.is_empty() { String::new() } else { format!("<p><b>Catatan:</b> {}</p>", esc(&catatan)) };
+    let (no_h, pembeli_h, tgl_h) = (esc(&no), esc(&pembeli), esc(&tgl_id));
     let html = format!(
         "\n    <html><body style=\"font-family:Arial,sans-serif;color:#1e293b;font-size:14px\">\n      <p>Yth. Bapak/Ibu,</p>\n      \
          <p>Bersama email ini kami sampaikan <b>Rekap Penjualan (SKSHHK)</b> dengan rincian sebagai berikut:</p>\n      \
          <table style=\"border-collapse:collapse;margin:12px 0\">\n        \
-         <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">No. SKSHHK</td>\n            <td style=\"padding:4px 0\"><b>{no}</b></td></tr>\n        \
-         <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Pembeli</td>\n            <td style=\"padding:4px 0\"><b>{pembeli}</b></td></tr>\n        \
-         <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Tanggal</td>\n            <td style=\"padding:4px 0\">{tgl_id}</td></tr>\n        \
+         <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">No. SKSHHK</td>\n            <td style=\"padding:4px 0\"><b>{no_h}</b></td></tr>\n        \
+         <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Pembeli</td>\n            <td style=\"padding:4px 0\"><b>{pembeli_h}</b></td></tr>\n        \
+         <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Tanggal</td>\n            <td style=\"padding:4px 0\">{tgl_h}</td></tr>\n        \
          <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Jumlah Batang</td>\n            <td style=\"padding:4px 0\"><b>{} batang</b></td></tr>\n        \
          <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Total Volume</td>\n            <td style=\"padding:4px 0\"><b>{} m³</b></td></tr>\n        \
          {baris_dkb}\n      </table>\n      {catatan_html}\n      <p>Dokumen rekap terlampir dalam format Word (.docx).</p>\n      <br>\n      \

@@ -8,7 +8,7 @@
 //! ("DrawingML support is incomplete") tetap ditampilkan.
 
 use crate::dashboard::round_py;
-use crate::pratinjau_docx::{baca_zip, esc, float_py, pf, Galat, EMU_MM, PT_MM};
+use crate::pratinjau_docx::{baca_zip, css_aman, esc, float_py, pf, Galat, EMU_MM, PT_MM};
 use base64::Engine;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use regex::Regex;
@@ -224,7 +224,7 @@ fn teks_rich(n: Node) -> String {
 fn warna(n: Option<Node>) -> Option<String> {
     let n = n?;
     if let Some(rgb) = n.attribute("rgb") {
-        return (rgb.len() == 8).then(|| format!("#{}", &rgb[2..]));
+        return (rgb.len() == 8 && rgb.bytes().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", &rgb[2..]));
     }
     if n.attribute("theme").is_some() || n.attribute("indexed").is_some() {
         return None;
@@ -1199,7 +1199,7 @@ fn css_sel(g: &Gaya, garis: &[Option<String>; 4], n: &Nilai, skala: f64) -> Stri
     let mut o: Vec<String> = Vec::new();
     let f = &g.font;
     if let Some(nm) = f.nama.as_ref().filter(|x| !x.is_empty()) {
-        o.push(format!("font-family:'{nm}',sans-serif"));
+        o.push(format!("font-family:'{}',sans-serif", css_aman(nm)));
     }
     if let Some(sz) = f.ukuran.filter(|x| *x != 0.0) {
         o.push(format!("font-size:{}pt", pf(round_py(sz * skala, 2))));

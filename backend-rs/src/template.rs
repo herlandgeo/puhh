@@ -677,7 +677,10 @@ async fn metadata_variabel(_u: AuthUser) -> Hasil {
     .into_response())
 }
 
-async fn pratinjau_variabel(_u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
+async fn pratinjau_variabel(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Hasil {
+    if !crate::akses::boleh(&s.pool, &u, "laporan").await? {
+        return galat(StatusCode::FORBIDDEN, "Akses ke modul ini dibatasi superadmin.");
+    }
     let no_ba = a.get("no_ba").map(|x| x.trim().to_string()).unwrap_or_default();
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
     // tanggal_ba sebagai teks = str(date) Python

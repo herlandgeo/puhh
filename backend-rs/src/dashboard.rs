@@ -351,7 +351,7 @@ async fn alert(_u: AuthUser) -> Json<Value> {
     Json(json!({ "total": 0, "alerts": [] }))
 }
 
-async fn global_search(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+async fn global_search(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let q = a.get("q").map(|v| v.trim()).unwrap_or_default();
     if q.chars().count() < 2 {
         return Ok(Json(json!({ "lhp": [], "penjualan": [], "customer": [] })));
@@ -377,7 +377,14 @@ async fn global_search(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
              WHERE nama_customer ILIKE $1 OR kode_customer ILIKE $1
              ORDER BY nama_customer LIMIT 6").bind(&like)),
     )?;
-    Ok(Json(json!({ "lhp": lhp, "penjualan": jual, "customer": cust })))
+    // pengguna terbatas: hanya bagian dari modul yang boleh dibukanya
+    let mut hasil = json!({ "lhp": lhp, "penjualan": jual, "customer": cust });
+    for (bagian, modul) in [("lhp", "lhp"), ("penjualan", "penjualan"), ("customer", "pembeli")] {
+        if !crate::akses::boleh(p, &u, modul).await? {
+            hasil[bagian] = json!([]);
+        }
+    }
+    Ok(Json(hasil))
 }
 
 // ── Trend penjualan mingguan × pembeli ─────────────────────

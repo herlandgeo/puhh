@@ -68,7 +68,8 @@ fn laporan_teks(lap: &Laporan, waktu: &str) -> String {
 }
 
 async fn cadangkan(u: AuthUser, State(s): State<AppState>) -> Result<Response, ApiError> {
-    u.butuh_izin(&s.pool, "backup_database").await?;
+    // berisi hash sandi & rahasia semua akun: matriks hak akses (operator pun bisa dicentang) tak cukup
+    u.butuh_role("superadmin")?;
     let nama_tabel: Vec<String> = sqlx::query_scalar(
         "SELECT table_name::text FROM information_schema.tables
          WHERE table_schema='public' AND table_type='BASE TABLE'

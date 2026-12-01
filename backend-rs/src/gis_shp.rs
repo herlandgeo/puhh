@@ -400,6 +400,9 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Re
     let nama = dasar.replace(".shp", "").trim().to_string();
     let nama = if nama.is_empty() { "Layer SHP".to_string() } else { nama };
 
+    if crate::gis::nama_petak(&nama) {
+        return Ok(galat(StatusCode::BAD_REQUEST, "Nama layer ini dipakai batas petak. Pakai nama lain."));
+    }
     let shapes = match baca_shp(&raw) {
         Ok(x) => x,
         Err(e) => return Ok(galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca SHP: {e}"))),

@@ -20,6 +20,11 @@ pub const EMU_MM: f64 = 25.4 / 914400.0;
 pub type Galat = String;
 
 /// `html.escape(s)` (quote=True).
+/// Nilai dari dokumen untuk disisipkan ke atribut `style`: hanya karakter nama font/warna.
+pub fn css_aman(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric() || " -_.,#".contains(*c)).take(80).collect()
+}
+
 pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -337,7 +342,7 @@ fn gaya_run(rpr: Option<Node>) -> Result<String, Galat> {
         }
     }
     if let Some(a) = cari(rpr, "rFonts").and_then(|r| wa(r, "ascii")).filter(|x| !x.is_empty()) {
-        g.push(format!("font-family:'{a}',sans-serif"));
+        g.push(format!("font-family:'{}',sans-serif", css_aman(a)));
     }
     match status(rpr, "b") {
         Some(true) => g.push("font-weight:700".into()),
@@ -355,7 +360,7 @@ fn gaya_run(rpr: Option<Node>) -> Result<String, Galat> {
         }
     }
     if let Some(c) = cari(rpr, "color").and_then(|c| wa(c, "val")).filter(|v| !v.is_empty() && *v != "auto") {
-        g.push(format!("color:#{c}"));
+        g.push(format!("color:#{}", css_aman(c)));
     }
     if let Some(va) = cari(rpr, "vertAlign") {
         match wa(va, "val") {
@@ -480,7 +485,7 @@ fn garis_sel(tcpr: Node) -> Result<String, Galat> {
             let tebal = tebal_sz(el, false)?;
             let warna = match wa(el, "color").unwrap_or("auto") {
                 "auto" => "#000".to_string(),
-                w => format!("#{w}"),
+                w => format!("#{}", css_aman(w)),
             };
             g.push(format!("border-{sisi}:{tebal:.1}pt solid {warna}"));
         }
@@ -644,7 +649,7 @@ fn tabel(tbl: Node, k: &Konteks) -> Result<String, Galat> {
                 }
                 if let Some(sh) = cari(tcpr, "shd") {
                     if let Some(f) = wa(sh, "fill").filter(|f| *f != "auto") {
-                        gaya.push(format!("background:#{f}"));
+                        gaya.push(format!("background:#{}", css_aman(f)));
                     }
                 }
                 let tepi = garis_sel(tcpr)?;

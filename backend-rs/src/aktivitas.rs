@@ -23,7 +23,8 @@ use std::net::SocketAddr;
 #[derive(Clone, Default)]
 pub struct KolomTambahan(pub Vec<String>);
 
-const LEWATI: [&str; 11] = [
+const LEWATI: [&str; 12] = [
+    "/api/auth/forget-device", // tanpa login: jangan biarkan orang luar menulis audit_log
     "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/quick-login", "/api/auth/ping",
     "/api/preview", "/api/qr/generate-batch", "/api/pengukuran/cari-bulk",
     "/api/pengukuran/buku-ukur/lookup", "/api/penarikan/klaim/resolve",
@@ -191,7 +192,7 @@ pub async fn catat_aktivitas(State(s): State<AppState>, req: Request, next: Next
     let mut r = ringkas(data).unwrap_or_default();
     r.insert("_metode".into(), json!(metode.as_str()));
     r.insert("_status".into(), json!(status));
-    let rekam: String = jalur.chars().take(200).collect();
+    let rekam: String = jalur.chars().take(50).collect(); // audit_log.record_id VARCHAR(50)
     let pool = s.pool.clone();
     // Jejak audit tidak boleh memperlambat atau menggagalkan jawaban yang sudah berhasil.
     tokio::spawn(async move {

@@ -22,10 +22,10 @@ use std::time::{Duration, Instant};
 
 /// (kunci, nama tampilan, awalan jalur API). Jalur dicocokkan per segmen (`/api/lhp` juga `/api/lhp/3`).
 pub const MODUL: &[(&str, &str, &[&str])] = &[
-    ("dashboard", "Dashboard", &["/api/dashboard"]),
+    ("dashboard", "Dashboard", &["/api/dashboard", "/api/mobile/beranda"]),
     ("lhc", "LHC", &["/api/lhc"]),
     ("pengukuran", "Pengukuran", &["/api/pengukuran"]),
-    ("lhp", "LHP & Stok (termasuk bucking & DKDS)", &["/api/lhp", "/api/bucking", "/api/afkir-kb"]),
+    ("lhp", "LHP & Stok (termasuk bucking & DKDS)", &["/api/lhp", "/api/bucking", "/api/afkir-kb", "/api/mobile/batang-cache"]),
     ("stapel", "Stapel Meter", &["/api/stapel-meter"]),
     ("penarikan", "Penarikan Kayu", &["/api/penarikan"]),
     ("penjualan", "Penjualan", &["/api/penjualan"]),
@@ -36,15 +36,33 @@ pub const MODUL: &[(&str, &str, &[&str])] = &[
     ("industri", "Portal Industri", &["/api/industri"]),
     ("pembeli", "Pembeli (customer & kontrak)", &["/api/customer"]),
     ("master", "Master Data", &["/api/master"]),
-    ("pengguna", "Manajemen User", &["/api/auth/user"]),
+    ("pengguna", "Manajemen User", &["/api/auth/user", "/api/auth/users", "/api/auth/online"]),
     ("audit", "Audit Log", &["/api/audit"]),
     ("pengaturan", "Pengaturan Sistem", &["/api/admin", "/api/template", "/api/asisten"]),
 ];
 
 const TTL: Duration = Duration::from_secs(20);
 
-type Cache = HashMap<i32, (Instant, Option<HashSet<String>>)>;
+/// Keadaan akun terkini di basis data (token akses sendiri berlaku 8 jam).
+#[derive(Clone)]
+struct Keadaan {
+    aktif: bool,
+    role: String,
+    /// Token yang terbit sebelum saat ini (detik epoch) tidak berlaku; diisi saat ganti sandi.
+    sesi_sejak: i64,
+    batas: Option<HashSet<String>>,
+}
+
+type Cache = HashMap<i32, (Instant, Option<Keadaan>)>;
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+/// Selisih jam antar-komputer yang ditoleransi (jam desktop vs server lain).
+pub const TOLERANSI_JAM: i64 = 300;
+
+/// Token terbit (`iat`) sebelum sesi dicabut?
+pub fn sesi_dicabut(iat: u64, sesi_sejak: i64) -> bool {
+    (iat as i64) + TOLERANSI_JAM < sesi_sejak
+}
 
 fn ada_di(path: &str, p: &str) -> bool {
     path == p || path.starts_with(&format!("{p}/"))
@@ -70,7 +88,8 @@ pub fn diizinkan(batas: Option<&HashSet<String>>, kunci: &str) -> bool {
     }
 }
 
-fn buang_cache(uid: i32) {
+/// Panggil setelah status, role, sandi, atau batas akses user berubah.
+pub fn buang_cache(uid: i32) {
     if let Ok(mut c) = CACHE.lock() {
         if let Some(m) = c.as_mut() {
             m.remove(&uid);
@@ -80,6 +99,19 @@ fn buang_cache(uid: i32) {
 
 /// Batas akses user, dari cache 20 detik bila masih segar.
 pub async fn akses_user(pool: &sqlx::PgPool, uid: i32) -> Result<Option<HashSet<String>>, ApiError> {
+    Ok(keadaan(pool, uid).await?.and_then(|k| k.batas))
+}
+
+/// Modul `kunci` boleh dibuka user ini? (untuk handler yang melayani data beberapa modul sekaligus)
+pub async fn boleh(pool: &sqlx::PgPool, u: &AuthUser, kunci: &str) -> Result<bool, ApiError> {
+    if u.role() == "superadmin" {
+        return Ok(true);
+    }
+    let Ok(uid) = u.0.sub.parse::<i32>() else { return Ok(false) };
+    Ok(diizinkan(akses_user(pool, uid).await?.as_ref(), kunci))
+}
+
+async fn keadaan(pool: &sqlx::PgPool, uid: i32) -> Result<Option<Keadaan>, ApiError> {
     if let Ok(c) = CACHE.lock() {
         if let Some((t, v)) = c.as_ref().and_then(|m| m.get(&uid)) {
             if t.elapsed() < TTL {
@@ -87,20 +119,30 @@ pub async fn akses_user(pool: &sqlx::PgPool, uid: i32) -> Result<Option<HashSet<
             }
         }
     }
-    crate::skema_tambahan::pastikan(pool).await;
-    let baris: Option<(bool, Vec<String>)> = sqlx::query_as(
-        "SELECT u.akses_terbatas, ARRAY(SELECT modul FROM m_user_modul WHERE user_id = u.id)
+    let kueri = || sqlx::query_as::<_, (bool, Vec<String>, String, String, i64)>(
+        "SELECT u.akses_terbatas, ARRAY(SELECT modul FROM m_user_modul WHERE user_id = u.id), u.status::text, u.role::text,
+                COALESCE(EXTRACT(EPOCH FROM u.sesi_sejak), 0)::bigint
            FROM m_user u WHERE u.id = $1",
     )
     .bind(uid)
     .persistent(false)
-    .fetch_optional(pool)
-    .await
+    .fetch_optional(pool);
+    // skema dipasang hanya bila kolomnya belum ada (42703): ALTER TABLE bisa lama menunggu tabel yang
+    // sedang dipakai, dan jalur ini dilewati setiap permintaan
+    let baris = match kueri().await {
+        Err(e) if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("42703") => {
+            crate::skema_tambahan::pastikan(pool).await;
+            kueri().await
+        }
+        r => r,
+    }
     .map_err(db::galat_db)?;
-    let hasil = match baris {
-        Some((true, modul)) => Some(modul.into_iter().collect::<HashSet<String>>()),
-        _ => None,
-    };
+    let hasil = baris.map(|(terbatas, modul, status, role, sesi_sejak)| Keadaan {
+        aktif: status == "Aktif",
+        role,
+        sesi_sejak,
+        batas: terbatas.then(|| modul.into_iter().collect::<HashSet<String>>()),
+    });
     if let Ok(mut c) = CACHE.lock() {
         c.get_or_insert_with(HashMap::new).insert(uid, (Instant::now(), hasil.clone()));
     }
@@ -115,19 +157,40 @@ pub async fn guard_akses(State(s): State<AppState>, req: Request, next: Next) ->
         // tanpa token yang valid, handler yang menolak seperti biasa
         Err(_) => return next.run(Request::from_parts(parts, body)).await,
     };
-    if claims.role.as_deref() == Some("superadmin") {
+    let Ok(uid) = claims.sub.parse::<i32>() else {
+        return ApiError::new(StatusCode::UNAUTHORIZED, "Token tidak valid").into_response();
+    };
+    let path = parts.uri.path().to_string();
+    // denyut & layanan lokal tak perlu menunggu basis data (akunnya diperiksa di permintaan lain)
+    if matches!(path.as_str(), "/api/auth/ping" | "/api/auth/logout") || path.starts_with("/api/sistem/buka-") {
         return next.run(Request::from_parts(parts, body)).await;
     }
-    let Some(kunci) = modul_path(parts.uri.path()) else {
-        return next.run(Request::from_parts(parts, body)).await;
-    };
-    let Ok(uid) = claims.sub.parse::<i32>() else {
-        return next.run(Request::from_parts(parts, body)).await;
-    };
-    match akses_user(&s.pool, uid).await {
-        Ok(batas) if diizinkan(batas.as_ref(), &kunci) => next.run(Request::from_parts(parts, body)).await,
-        Ok(_) => ApiError::new(StatusCode::FORBIDDEN, "Akses ke modul ini dibatasi superadmin.").into_response(),
-        Err(e) => e.into_response(),
+    let superadmin = claims.role.as_deref() == Some("superadmin");
+    let kunci = modul_path(&path).filter(|_| !superadmin);
+    match keadaan(&s.pool, uid).await {
+        Ok(k) => {
+            // akun dinonaktifkan/dihapus, role berubah, atau sandi diganti: 401 → peramban memperbarui
+            // token (role baru) atau kembali ke login. Tanpa ini token lama berlaku sampai 8 jam.
+            let sah = k.as_ref().is_some_and(|k| {
+                k.aktif && Some(k.role.as_str()) == claims.role.as_deref() && !sesi_dicabut(claims.iat, k.sesi_sejak)
+            });
+            if !sah {
+                return ApiError::new(StatusCode::UNAUTHORIZED, "Sesi sudah tidak berlaku, silakan login ulang").into_response();
+            }
+            match kunci {
+                Some(x) if !diizinkan(k.and_then(|k| k.batas).as_ref(), &x) => {
+                    ApiError::new(StatusCode::FORBIDDEN, "Akses ke modul ini dibatasi superadmin.").into_response()
+                }
+                _ => next.run(Request::from_parts(parts, body)).await,
+            }
+        }
+        // desktop tanpa jaringan: plugin punya izin tersimpannya sendiri (plugin_host::izin)
+        Err(_) if crate::sistem::desktop() && (path.starts_with("/api/plugin-host/") || path.starts_with("/api/plugin-app")) => {
+            next.run(Request::from_parts(parts, body)).await
+        }
+        Err(e) if kunci.is_some() => e.into_response(),
+        // jalur tanpa modul tetap jalan bila basis data tersendat (handlernya melapor sendiri)
+        Err(_) => next.run(Request::from_parts(parts, body)).await,
     }
 }
 

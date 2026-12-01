@@ -30,7 +30,30 @@ pub fn waktu_http(t: NaiveDateTime) -> String {
     t.format(HTTP_DATE).to_string()
 }
 
+/// Tanggal/waktu yang bisa diwakili chrono. 'infinity' dan tahun ekstrem membuat dekoder sqlx panik.
+fn waktu_wajar(row: &PgRow, i: usize) -> bool {
+    use sqlx::{TypeInfo, ValueRef};
+    let Ok(raw) = row.try_get_raw(i) else { return true };
+    if raw.is_null() || raw.format() == sqlx::postgres::PgValueFormat::Text {
+        return true; // format teks: gagal urai = galat biasa, tidak panik
+    }
+    let tipe = raw.type_info().name().to_string();
+    let Ok(b) = raw.as_bytes() else { return true };
+    const HARI: i64 = 2_900_000; // ±7.900 tahun dari 2000-01-01
+    match (tipe.as_str(), b.len()) {
+        ("DATE", 4) => (i32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i64).abs() < HARI,
+        ("TIMESTAMP" | "TIMESTAMPTZ", 8) => {
+            let us = i64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+            us.unsigned_abs() < (HARI as u64) * 86_400_000_000
+        }
+        _ => true,
+    }
+}
+
 fn nilai(row: &PgRow, i: usize) -> Value {
+    if !waktu_wajar(row, i) {
+        return Value::Null;
+    }
     let raw = match row.try_get_raw(i) {
         Ok(r) => r,
         Err(_) => return Value::Null,
@@ -162,6 +185,10 @@ pub fn baris_ke_json_str_py(row: &PgRow) -> Baris {
                 t.format("%Y-%m-%d %H:%M:%S%.6f").to_string()
             }
         };
+        if !waktu_wajar(row, i) {
+            m.insert(c.name().to_string(), Value::Null);
+            continue;
+        }
         let v = match tipe.as_str() {
             "DATE" => row.try_get::<Option<NaiveDate>, _>(i).ok().flatten().map(|d| Value::String(d.to_string())),
             "TIMESTAMP" => row.try_get::<Option<NaiveDateTime>, _>(i).ok().flatten().map(|t| Value::String(teks_waktu(t))),
@@ -182,7 +209,7 @@ pub fn baris_ke_json_str_py(row: &PgRow) -> Baris {
 pub fn baris_ke_json_iso(row: &PgRow) -> Baris {
     let mut m = Map::with_capacity(row.columns().len());
     for (i, c) in row.columns().iter().enumerate() {
-        if row.try_get_raw(i).map(|r| r.is_null()).unwrap_or(true) {
+        if row.try_get_raw(i).map(|r| r.is_null()).unwrap_or(true) || !waktu_wajar(row, i) {
             m.insert(c.name().to_string(), Value::Null);
             continue;
         }
