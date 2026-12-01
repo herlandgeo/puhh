@@ -470,12 +470,42 @@ async fn produksi_ubah(u: AuthUser, State(s): State<AppState>, Path(pid): Path<i
 
 async fn produksi_hapus(u: AuthUser, State(s): State<AppState>, Path(pid): Path<i32>) -> Hasil {
     u.butuh_industri(&s.pool).await?;
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // hasil yang sudah dijual/dikirim tak boleh dihapus: stok jadi minus dan batangnya bisa dipakai lagi
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
+    crate::industri::kunci_stok_olahan(&mut c).await?;
     let mut p = Param::default();
     let (i, nama) = (p.ikat_str(&pid.to_string()), p.ikat_str(INDUSTRI_NAMA));
+    let hasil: Vec<(String, Option<String>, Option<String>, Option<String>, f64)> = {
+        let q = format!(
+            "SELECT p.jenis_produksi::text, p.kode_tpk::text, h.kelompok_jenis::text, NULLIF(TRIM(h.no_po_ko),''), COALESCE(h.volume_olahan_m3,0)::float8
+               FROM t_produksi p JOIN t_produksi_hasil h ON h.produksi_id = p.id WHERE p.id={i}::int AND p.industri_nama={nama}"
+        );
+        let mut k = sqlx::query_as(&q);
+        for v in &p.0 {
+            k = k.bind(v.clone());
+        }
+        k.persistent(false).fetch_all(&mut *c).await.map_err(db::galat_db)?
+    };
     let n = db::jalankan(&mut c, p.kueri(&format!("DELETE FROM t_produksi WHERE id={i}::int AND industri_nama={nama}"))).await?;
     if n == 0 {
         return galat(StatusCode::NOT_FOUND, "Data tidak ditemukan");
     }
+    if let Some((jenis, tpk, ..)) = hasil.first() {
+        let stok = crate::industri_dok::stok_olahan(&mut c, tpk.as_deref()).await?;
+        let (per, total) = stok.get(jenis).cloned().unwrap_or_default();
+        crate::industri_poko::pastikan(&mut c).await?;
+        let po = crate::industri_poko::peta_po(&mut c, jenis, tpk.as_deref().unwrap_or("")).await?;
+        let minus = total < -1e-6
+            || hasil.iter().any(|(_, _, kel, no_po, _)| {
+                kel.as_ref().and_then(|k| per.get(k)).is_some_and(|x| *x < -1e-6)
+                    || no_po.as_ref().is_some_and(|x| {
+                        crate::industri_poko::sisa(&po, &Default::default(), x, kel.as_deref().unwrap_or("")) < -1e-6
+                    })
+            });
+        if minus {
+            return galat(StatusCode::CONFLICT, "Hasil produksi ini sudah terjual atau dikirim (DKDS). Hapus penjualan/DKDS-nya dulu.");
+        }
+    }
+    c.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::OK, json!({ "ok": true }))
 }

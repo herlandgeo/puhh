@@ -917,7 +917,14 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
                 }
             };
             let id_db = rec.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
-            let vol = float_atau(item.get("volume_jual"), angka_volume(&rec)).map_err(|_| galat_500())?;
+            let vol = match float_atau(item.get("volume_jual"), angka_volume(&rec)) {
+                Ok(v) if !benar(item.get("volume_jual")) || (0.0 < v && v < 1e9) => v,
+                x => {
+                    let m = if x.is_ok() { "Volume jual harus > 0" } else { "Volume jual harus angka" };
+                    errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
+                    continue;
+                }
+            };
             if let Some(m) = volume_melebihi(&rec, vol) {
                 errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
                 continue;

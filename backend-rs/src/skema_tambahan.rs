@@ -187,6 +187,44 @@ pub const SQL: &[&str] = &[
        FROM t_lhp_batang l
       WHERE l.status_baris <> 'VOID' AND (l.id_kayu = p.id_kayu OR l.id_barcode = p.id_barcode)
         AND p.status_lhp IS DISTINCT FROM 'SUDAH_LHP'",
+    // Angka stok/volume tak boleh negatif atau NaN, apa pun jalur tulisnya (layar, unggah Excel, plugin).
+    // Dipasang sekali per kolom, dan hanya bila data lama sudah bersih: kalau tidak, mengubah baris lama
+    // akan ditolak. Gagal tidak fatal (dicoba lagi saat server mulai berikutnya).
+    "DO $$
+     DECLARE r RECORD; ada BOOLEAN;
+     BEGIN
+       PERFORM set_config('lock_timeout', '5s', true); -- jangan menahan antrean bila tabel sedang dipakai
+       FOR r IN SELECT * FROM (VALUES
+         ('t_lhp_batang','volume_m3',1e9), ('t_lhp_batang','panjang_m',1e9), ('t_lhp_batang','diameter_rata_cm',1e9),
+         ('t_lhc_pengukuran','volume_m3',1e9), ('t_lhc_pengukuran','panjang_m',1e9), ('t_lhc_pengukuran','diameter_rata_cm',1e9),
+         ('t_bucking','volume_m3',1e9), ('t_bucking','panjang_m',1e9), ('t_bucking','diameter_rata_cm',1e9),
+         ('t_penjualan','volume_jual',1e9),
+         ('t_stapel_meter','volume_konversi',1e9), ('t_stapel_meter','konversi',1e9),
+         ('t_stapel_meter_lhp','total_volume',1e9), ('t_penjualan_stapel','volume',1e9),
+         ('t_dkds_item','volume_m3',1e9), ('t_dkds_item','berat_ton',1e9), ('t_dkds_item','jumlah_keping',1e6),
+         ('t_produksi_hasil','volume_olahan_m3',1e9), ('t_produksi_hasil','berat_ton',1e9), ('t_produksi_hasil','jumlah_keping',1e6),
+         ('t_penjualan_olahan','volume_m3',1e9), ('t_penjualan_olahan','berat_ton',1e9), ('t_penjualan_olahan','harga_satuan',1e15),
+         ('t_penjualan_olahan_item','volume_m3',1e9), ('t_penjualan_olahan_item','berat_ton',1e9), ('t_penjualan_olahan_item','jumlah_keping',1e6),
+         ('t_penjualan_olahan_po','volume_m3',1e9)) AS x(tabel, kolom, maks)
+       LOOP
+         BEGIN
+           CONTINUE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns
+                                      WHERE table_schema='public' AND table_name=r.tabel AND column_name=r.kolom)
+             OR EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass(r.tabel)
+                                      AND conname = 'ck_wajar_' || r.tabel || '_' || r.kolom);
+           -- NaN di PostgreSQL lebih besar dari semua angka, jadi batas atas sekaligus menolaknya
+           EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I WHERE NOT (%I >= 0 AND %I <= %s))', r.tabel, r.kolom, r.kolom, r.maks) INTO ada;
+           IF ada THEN
+             RAISE WARNING 'ck_wajar %.%: data lama belum bersih', r.tabel, r.kolom;
+             CONTINUE;
+           END IF;
+           EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (%I >= 0 AND %I <= %s)',
+                          r.tabel, 'ck_wajar_' || r.tabel || '_' || r.kolom, r.kolom, r.kolom, r.maks);
+         EXCEPTION WHEN OTHERS THEN
+           RAISE WARNING 'ck_wajar %.%: %', r.tabel, r.kolom, SQLERRM;
+         END;
+       END LOOP;
+     END $$",
 ];
 
 // Dipisah dari `SQL`: gagal tetap (akun DB tanpa hak CREATE ROLE) dulu membuat seluruh skema

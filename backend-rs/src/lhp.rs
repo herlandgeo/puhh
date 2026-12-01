@@ -698,12 +698,20 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
 async fn void(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {
     u.butuh_edit()?;
     let id = id.to_uppercase();
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let Some(lama) = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id)).await? else {
+    // baris dikunci: penjualan/bucking batang yang sama menunggu sampai VOID selesai
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
+    let Some(lama) = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1 FOR UPDATE").bind(&id)).await? else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "ID tidak ditemukan"));
     };
-    if lama.get("status_baris").and_then(Value::as_str) == Some("TERJUAL") {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Batang sudah terjual, tidak bisa dihapus"));
+    let tolak = match lama.get("status_baris").and_then(Value::as_str) {
+        Some("TERJUAL") => Some("Batang sudah terjual, tidak bisa dihapus"),
+        Some("DIBUCKING") => Some("Batang sudah dibucking. Hapus potongannya dulu."),
+        Some("AFKIR") => Some("Batang sudah masuk dokumen DKDS/Afkir. Hapus dari dokumennya dulu."),
+        Some("VOID") => Some("Batang sudah VOID"),
+        _ => None,
+    };
+    if let Some(m) = tolak {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, m));
     }
     // alasan null → '||NULL||' menjadikan keterangan NULL (sama dengan Flask)
     let alasan = if d.contains_key("alasan") { skalar(d.get("alasan"))? } else { Some(String::new()) };
@@ -727,6 +735,7 @@ async fn void(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
         )
         .await?;
     }
+    c.commit().await.map_err(db::galat_db)?;
     Ok(Json(json!({ "ok": true, "pesan": format!("Batang {id} di-void") })).into_response())
 }
 

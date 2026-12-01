@@ -276,7 +276,7 @@ async fn agg_hhok(s: &AppState, sampai: Option<NaiveDate>, dari: NaiveDate, ke: 
         &p,
         &format!(
             "SELECT pr.jenis_produksi, COALESCE(h.kelompok_jenis,'RC') AS kelompok,
-                    COALESCE(SUM(h.jumlah_keping),0)::int AS pcs,
+                    COALESCE(SUM(h.jumlah_keping),0)::bigint AS pcs,
                     ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS m3,
                     ROUND(COALESCE(SUM(h.berat_ton),0)::numeric,4)::float AS ton
              FROM t_produksi_hasil h
@@ -327,7 +327,7 @@ async fn agg_hhok(s: &AppState, sampai: Option<NaiveDate>, dari: NaiveDate, ke: 
         &p,
         &format!(
             "SELECT i.jenis_produksi, COALESCE(i.kelompok_jenis,'RC') AS kelompok,
-                    COALESCE(SUM(i.jumlah_keping),0)::int AS pcs,
+                    COALESCE(SUM(i.jumlah_keping),0)::bigint AS pcs,
                     ROUND(COALESCE(SUM(i.volume_m3),0)::numeric,4)::float AS m3,
                     ROUND(COALESCE(SUM(i.berat_ton),0)::numeric,4)::float AS ton
              FROM t_dkds_item i

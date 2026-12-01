@@ -262,6 +262,10 @@ pub fn galat_db(e: sqlx::Error) -> ApiError {
     if let Some(d) = e.as_database_error().filter(|d| d.code().as_deref() == Some("P0001")) {
         return ApiError::new(StatusCode::BAD_REQUEST, d.message());
     }
+    // CHECK basis data (mis. volume negatif): kesalahan isian, bukan gangguan server
+    if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23514") {
+        return ApiError::new(StatusCode::BAD_REQUEST, "Ada isian yang nilainya tidak sesuai aturan.");
+    }
     catat_galat(&e.to_string());
     // hanya untuk pengembangan lokal: SIPUHH_DEBUG_DB=1 menampilkan pesan asli
     if std::env::var("SIPUHH_DEBUG_DB").as_deref() == Ok("1") {

@@ -53,27 +53,38 @@ SELECT k.id_potongan, TRUE, k.id_barcode_potongan, b.no_lhp, b.jenis, b.kelompok
   FROM t_bucking k JOIN t_lhp_batang b ON b.id_kayu = k.id_batang_induk
  WHERE k.id_potongan = ANY($1) OR k.id_barcode_potongan = ANY($1)";
 
-fn daftar_id(d: &Map<String, Value>) -> Vec<String> {
+const MAKS_ID: usize = 5000;
+
+fn daftar_id(d: &Map<String, Value>) -> Result<Vec<String>, ApiError> {
     let mut v: Vec<String> = match d.get("ids") {
         Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).collect(),
         Some(Value::String(s)) => s.split(|c: char| c == ',' || c == '\n' || c == ';' || c == '\t').map(|x| x.trim().to_string()).collect(),
         _ => vec![],
     };
     v.retain(|x| !x.is_empty());
-    v
+    if v.len() > MAKS_ID {
+        return Err(salah(&format!("Maksimal {MAKS_ID} ID sekali kirim")));
+    }
+    Ok(v)
 }
 
 /// Periksa daftar ID batang/potongan/barcode: valid hanya bila ditemukan, AKTIF, dan tidak ganda.
-async fn periksa(s: &AppState, ids: &[String]) -> Result<(Vec<Value>, Vec<Value>), ApiError> {
-    let rows = db::semua(&s.pool, sqlx::query(SQL_CARI).bind(ids)).await?;
+/// Memakai koneksi pemanggil: `buat` sudah memegang transaksi, koneksi kedua dari pool 3 = saling mengunci.
+async fn periksa(c: &mut sqlx::PgConnection, ids: &[String]) -> Result<(Vec<Value>, Vec<Value>), ApiError> {
+    let rows = db::semua_di(c, sqlx::query(SQL_CARI).bind(ids)).await?;
+    let mut peta: HashMap<String, &db::Baris> = HashMap::new();
+    for r in &rows {
+        for k in ["id_kayu", "id_barcode"] {
+            if let Some(x) = r.get(k).and_then(Value::as_str) {
+                peta.entry(x.to_ascii_lowercase()).or_insert(r);
+            }
+        }
+    }
     let mut valid = Vec::new();
     let mut invalid = Vec::new();
     let mut sudah = std::collections::HashSet::new();
     for id in ids {
-        let cocok = rows.iter().find(|r| {
-            [r.get("id_kayu"), r.get("id_barcode")].iter().any(|v| v.and_then(Value::as_str).is_some_and(|x| x.eq_ignore_ascii_case(id)))
-        });
-        match cocok {
+        match peta.get(&id.to_ascii_lowercase()) {
             None => invalid.push(json!({ "id": id, "alasan": "tidak ditemukan" })),
             Some(r) => {
                 let kunci = format!("{}|{}", r["id_kayu"], r["is_bucking"]);
@@ -84,7 +95,7 @@ async fn periksa(s: &AppState, ids: &[String]) -> Result<(Vec<Value>, Vec<Value>
                     let alasan = if st == "DIBUCKING" { "sudah dibucking — masukkan potongannya".to_string() } else { format!("status {st}") };
                     invalid.push(json!({ "id": id, "alasan": alasan }));
                 } else {
-                    let mut o: Map<String, Value> = r.clone().into_iter().collect();
+                    let mut o: Map<String, Value> = (*r).clone().into_iter().collect();
                     o.insert("input".into(), json!(id));
                     valid.push(Value::Object(o));
                 }
@@ -97,8 +108,9 @@ async fn periksa(s: &AppState, ids: &[String]) -> Result<(Vec<Value>, Vec<Value>
 async fn resolve(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("viewer")?;
     crate::skema_tambahan::pastikan(&s.pool).await;
-    let ids = daftar_id(&d);
-    let (valid, invalid) = periksa(&s, &ids).await?;
+    let ids = daftar_id(&d)?;
+    let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
+    let (valid, invalid) = periksa(&mut c, &ids).await?;
     let vol: f64 = valid.iter().filter_map(|v| v["volume_m3"].as_f64()).sum();
     Ok(Json(json!({ "valid": valid, "invalid": invalid, "volume_m3": vol })).into_response())
 }
@@ -166,14 +178,14 @@ async fn buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
     let jenis = jenis_dok(&d)?;
     let no = teks(&d, "no_dokumen").ok_or_else(|| salah("No. dokumen wajib diisi"))?;
     let tgl = teks(&d, "tanggal").ok_or_else(|| salah("Tanggal wajib diisi"))?;
-    let ids = daftar_id(&d);
+    let ids = daftar_id(&d)?;
     if ids.is_empty() {
         return Err(salah("Masukkan minimal satu ID batang/potongan"));
     }
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     // kunci supaya dua dokumen tidak memakai batang yang sama bersamaan
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('sipuhh_afkir_kb'))").persistent(false).execute(&mut *tx).await.map_err(db::galat_db)?;
-    let (valid, invalid) = periksa(&s, &ids).await?;
+    let (valid, invalid) = periksa(&mut tx, &ids).await?;
     if !invalid.is_empty() {
         return Ok((StatusCode::BAD_REQUEST, Json(json!({ "error": format!("{} ID tidak bisa dipakai", invalid.len()), "invalid": invalid }))).into_response());
     }
@@ -231,18 +243,22 @@ async fn buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
         })?;
         if bk { potong.push(idk) } else { utuh.push(idk) }
     }
-    sqlx::query("UPDATE t_lhp_batang SET status_baris='AFKIR', updated_at=NOW() WHERE id_kayu = ANY($1) AND status_baris='AKTIF'")
+    let n_utuh = sqlx::query("UPDATE t_lhp_batang SET status_baris='AFKIR', updated_at=NOW() WHERE id_kayu = ANY($1) AND status_baris='AKTIF'")
         .bind(&utuh)
         .persistent(false)
         .execute(&mut *tx)
         .await
         .map_err(db::galat_db)?;
-    sqlx::query("UPDATE t_bucking SET status='AFKIR', updated_at=NOW() WHERE id_potongan = ANY($1) AND status='AKTIF'")
+    let n_potong = sqlx::query("UPDATE t_bucking SET status='AFKIR', updated_at=NOW() WHERE id_potongan = ANY($1) AND status='AKTIF'")
         .bind(&potong)
         .persistent(false)
         .execute(&mut *tx)
         .await
         .map_err(db::galat_db)?;
+    // status berubah di sela cek & simpan (dijual/dibucking orang lain): batalkan seluruh dokumen
+    if n_utuh.rows_affected() as usize != utuh.len() || n_potong.rows_affected() as usize != potong.len() {
+        return Err(ApiError::new(StatusCode::CONFLICT, "Ada batang yang baru saja dijual, dibucking, atau diafkir. Muat ulang lalu periksa."));
+    }
     tx.commit().await.map_err(db::galat_db)?;
     let vol: f64 = valid.iter().filter_map(|v| v["volume_m3"].as_f64()).sum();
     Ok((StatusCode::CREATED, Json(json!({ "ok": true, "id": aid, "batang": valid.len(), "volume_m3": vol }))).into_response())

@@ -145,6 +145,9 @@ pub fn int_py(v: Option<&Value>) -> Option<i64> {
 }
 
 /// `float(v)` Python; None bila Python melempar galat.
+///
+/// Beda disengaja dengan Python: "nan"/"inf" ditolak. NaN lolos semua perbandingan batas (stok, volume)
+/// dan meracuni setiap SUM laporan.
 pub fn float_py(v: Option<&Value>) -> Option<f64> {
     match v? {
         Value::Bool(b) => Some(*b as i64 as f64),
@@ -152,6 +155,7 @@ pub fn float_py(v: Option<&Value>) -> Option<f64> {
         Value::String(s) => s.trim().replace('_', "").parse().ok(),
         _ => None,
     }
+    .filter(|x| x.is_finite())
 }
 
 /// Galat yang di Flask berupa exception tak tertangkap (halaman 500 bawaan).
@@ -215,6 +219,9 @@ mod tests {
         assert_eq!(int_py(Some(&json!("2025.0"))), None);
         assert_eq!(int_py(Some(&json!(null))), None);
         assert_eq!(float_py(Some(&json!("1,5"))), None);
+        for x in ["nan", "NaN", "inf", "-Infinity", "1e999"] {
+            assert_eq!(float_py(Some(&json!(x))), None, "{x}");
+        }
         assert_eq!(float_py(Some(&json!(" 1.5 "))), Some(1.5));
         assert!(!benar(Some(&json!(0))));
         assert!(!benar(Some(&json!(""))));

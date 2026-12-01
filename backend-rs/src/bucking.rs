@@ -155,7 +155,7 @@ fn fl(v: Option<&Value>) -> Result<f64, &'static str> {
     match v.unwrap() {
         Value::Bool(b) => Ok(*b as i64 as f64),
         Value::Number(n) => Ok(n.as_f64().unwrap_or(0.0)),
-        Value::String(t) => t.trim().replace('_', "").parse::<f64>().map_err(|_| ANGKA),
+        Value::String(_) => crate::py::float_py(v).ok_or(ANGKA),
         _ => Err(GENERIK),
     }
 }
@@ -221,6 +221,9 @@ async fn simpan(
     if potongan.is_empty() {
         return salah(StatusCode::BAD_REQUEST, "Minimal 1 potongan");
     }
+    if potongan.len() > 200 {
+        return salah(StatusCode::BAD_REQUEST, "Maksimal 200 potongan sekali simpan");
+    }
 
     // satu transaksi + kunci baris induk: penjualan/afkir batang yang sama menunggu sampai selesai,
     // dan putus koneksi di tengah tidak meninggalkan potongan AKTIF dengan induk yang masih AKTIF
@@ -274,6 +277,11 @@ async fn simpan(
         };
         if u_.d_rata <= 0.0 || u_.panjang <= 0.0 {
             tambah_galat(&mut galat, "Diameter dan panjang wajib diisi");
+            continue;
+        }
+        // volume negatif mengurangi total potongan: batas volume induk bisa dilewati
+        if u_.volume < 0.0 || u_.d_pangkal < 0.0 || u_.d_ujung < 0.0 {
+            tambah_galat(&mut galat, "Ukuran dan volume tidak boleh negatif");
             continue;
         }
         match sqlx::query("SELECT 1 FROM t_bucking WHERE id_potongan=$1").bind(&id_potongan).fetch_optional(&mut *c).await {
@@ -383,20 +391,33 @@ async fn hapus(
     Path(id): Path<i32>,
 ) -> Hasil {
     u.butuh_edit()?;
-    let pot = sqlx::query("SELECT * FROM t_bucking WHERE id=$1").bind(id).fetch_optional(&s.pool).await.map_err(db::galat_db)?;
+    // kunci induk dulu lalu potongan (urutan sama dengan simpan): penjualan/afkir potongan yang sama menunggu
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    sqlx::query("SELECT 1 FROM t_lhp_batang WHERE id_kayu = (SELECT id_batang_induk FROM t_bucking WHERE id=$1) FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+    let pot = sqlx::query("SELECT *, status::text AS status_teks FROM t_bucking WHERE id=$1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
     let Some(pot) = pot else {
         return salah(StatusCode::NOT_FOUND, "Potongan tidak ditemukan");
     };
     use sqlx::Row;
-    let status: String = pot.try_get("status").unwrap_or_default();
+    let status: String = pot.try_get("status_teks").map_err(db::galat_db)?;
     if status == "TERJUAL" {
         return salah(StatusCode::BAD_REQUEST, "Potongan sudah terjual");
+    }
+    if status == "AFKIR" {
+        return salah(StatusCode::BAD_REQUEST, "Potongan sudah masuk dokumen DKDS/Afkir. Hapus dari dokumennya dulu.");
     }
     let induk: String = pot.try_get("id_batang_induk").map_err(db::galat_db)?;
     let id_potongan: String = pot.try_get("id_potongan").map_err(db::galat_db)?;
 
     // DELETE + (bila induk tak punya potongan lagi) kembalikan status induk — satu transaksi
-    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     sqlx::query("DELETE FROM t_bucking WHERE id=$1").bind(id).execute(&mut *tx).await.map_err(db::galat_db)?;
     let sisa: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM t_bucking WHERE id_batang_induk=$1")
         .bind(&induk)
@@ -404,7 +425,7 @@ async fn hapus(
         .await
         .map_err(db::galat_db)?;
     if sisa == 0 {
-        sqlx::query("UPDATE t_lhp_batang SET status_baris='AKTIF', updated_at=now() WHERE id_kayu=$1")
+        sqlx::query("UPDATE t_lhp_batang SET status_baris='AKTIF', updated_at=now() WHERE id_kayu=$1 AND status_baris='DIBUCKING'")
             .bind(&induk)
             .execute(&mut *tx)
             .await
@@ -413,12 +434,14 @@ async fn hapus(
     tx.commit().await.map_err(db::galat_db)?;
 
     let uid: Option<i32> = u.0.sub.parse().ok();
+    let mut lama = db::baris_ke_json_str_py(&pot);
+    lama.remove("status_teks");
     if let Err(e) = sqlx::query(
         "INSERT INTO audit_log(tabel, record_id, aksi, data_lama, data_baru, user_id, ip_address)
          VALUES('t_bucking', $1, 'DELETE', $2::jsonb, NULL, $3, $4)",
     )
     .bind(&id_potongan)
-    .bind(Value::Object(db::baris_ke_json_str_py(&pot)).to_string())
+    .bind(Value::Object(lama).to_string())
     .bind(uid)
     .bind(ip_klien(&headers, Some(addr)))
     .execute(&s.pool)
