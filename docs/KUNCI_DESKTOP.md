@@ -22,6 +22,21 @@ Sejak versi setelah 3.0.6 installer TIDAK memuat kunci. Tiap komputer membaca
 4. Di Supabase ganti sandi basis data; buat JWT_SECRET_KEY dan SECRET_KEY baru (64 karakter acak).
 5. Pada saat yang sama perbarui: `backend/.env`, rahasia HF Space / `.env` NAS, dan
    `C:\ProgramData\PUHHIN\sipuhh.env` di tiap komputer. Desktop yang belum diperbarui terputus.
+   Bagian komputer pembangun dikerjakan `scripts\ganti_kunci.ps1` (PowerShell Administrator, setelah sandi
+   Supabase di-reset): menguji sandi baru dengan psql dulu (gagal = tidak ada yang diubah), menulis
+   `backend\.env` (salinan lama `.env.lama-<waktu>`), `sipuhh.env` komputer ini, berkas untuk komputer lain
+   di `%USERPROFILE%\kunci-puhh\`, lalu menyalin `DATABASE_URL` dan `JWT_SECRET_KEY` untuk rahasia HF
+   ke clipboard. Salin ulang nilai dari `backend\.env` dengan
+   `(Select-String -Path backend\.env -Pattern '^JWT_SECRET_KEY=(.+)').Matches[0].Groups[1].Value | Set-Clipboard`.
+
+   **Blokir Supabase (`ECIRCUITBREAKER too many authentication failures`)**: begitu sandi diganti, semua
+   klien yang masih memakai sandi lama (HF Space, desktop yang terbuka) terus mencoba, dan pooler menolak
+   SEMUA sambungan baru, termasuk yang sandinya benar. Karena itu, SEBELUM reset sandi: Pause HF Space dan
+   tutup PUHH&IN di semua komputer. Bila terlanjur terblokir: hentikan sumbernya (Logs > Pooler di Supabase
+   menunjukkan IP-nya), tunggu; pada 2026-12-02 lepas sekitar 10 menit setelah sumbernya berhenti. HF yang
+   rahasianya salah tempel juga menahan blokir: periksa `/api/health` (`db: connected`) setelah Restart.
+   Desktop yang belum diberi `sipuhh.env` baru jangan dibuka.
+
 6. Ganti juga token Fonnte, sandi SMTP, token GitHub, dan kunci API Asisten AI (tersimpan di basis data,
    jadi bisa dibaca oleh siapa pun yang pernah memegang sandi basis data), serta sandi akun superadmin.
 7. Hapus baris `SIPUHH_DEBUG_DB=1` dari semua `.env` produksi (menampilkan galat basis data mentah).
