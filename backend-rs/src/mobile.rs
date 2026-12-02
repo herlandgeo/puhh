@@ -29,7 +29,7 @@ async fn batang_cache(_u: AuthUser, State(s): State<AppState>) -> Hasil {
             "SELECT id_kayu, id_barcode, kelompok_jenis, jenis,
                     diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm,
                     panjang_m, volume_m3, kode_blok, no_lhp, status_baris::text,
-                    NULL::text AS id_induk
+                    NULL::text AS id_induk, FALSE AS terjual
              FROM t_lhp_batang
              WHERE status_baris IN ('AKTIF', 'DIBUCKING')
 
@@ -40,7 +40,8 @@ async fn batang_cache(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                     bk.diameter_pangkal_cm, bk.diameter_ujung_cm, bk.diameter_rata_cm,
                     bk.panjang_m, bk.volume_m3, lb.kode_blok, lb.no_lhp,
                     'POTONGAN'::text AS status_baris,
-                    bk.id_batang_induk AS id_induk
+                    bk.id_batang_induk AS id_induk,
+                    EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = bk.id_potongan AND p.is_bucking) AS terjual
              FROM t_bucking bk
              JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
              WHERE bk.status = 'AKTIF'
@@ -76,11 +77,22 @@ async fn beranda(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                (SELECT COALESCE(json_agg(t ORDER BY t.tgl), '[]'::json) FROM (
                   SELECT tanggal_skshhk::text AS tgl, SUM(volume_jual)::float AS vol
                   FROM t_penjualan WHERE tanggal_skshhk >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date - 6 GROUP BY 1) t) AS trend7,
+               (SELECT COALESCE(json_agg(k ORDER BY k.kelompok), '[]'::json) FROM (
+                  SELECT COALESCE(kelompok_jenis, '-') AS kelompok, COUNT(*) AS batang, SUM(volume_m3)::float AS vol FROM (
+                    SELECT kelompok_jenis, volume_m3 FROM t_lhp_batang WHERE status_baris = 'AKTIF'
+                    UNION ALL
+                    SELECT lb.kelompok_jenis, b.volume_m3 FROM t_bucking b JOIN t_lhp_batang lb ON lb.id_kayu = b.id_batang_induk
+                     WHERE b.status = 'AKTIF' AND NOT EXISTS (
+                       SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)) s
+                  GROUP BY 1) k) AS stok_kelompok,
+               -- SKSHHK bulan ini + 7 hari terakhir (batang grafik bisa diklik walau melewati awal bulan)
                (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
                   SELECT no_skshhk, MAX(pembeli) AS pembeli, SUM(volume_jual)::float AS vol,
                          COUNT(*) AS batang, MAX(tanggal_skshhk)::text AS tgl
-                  FROM t_penjualan WHERE tanggal_skshhk IS NOT NULL AND no_skshhk IS NOT NULL
-                  GROUP BY no_skshhk ORDER BY MAX(tanggal_skshhk) DESC, no_skshhk DESC LIMIT 5) x) AS terbaru",
+                  FROM t_penjualan WHERE no_skshhk IS NOT NULL AND tanggal_skshhk >= LEAST(
+                      DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Jakarta')::date)::date,
+                      (NOW() AT TIME ZONE 'Asia/Jakarta')::date - 6)
+                  GROUP BY no_skshhk ORDER BY MAX(tanggal_skshhk) DESC, no_skshhk DESC LIMIT 500) x) AS terbaru",
         ),
     )
     .await?;

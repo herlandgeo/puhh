@@ -88,6 +88,15 @@ IN=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-r
   --ks-key-alias puhh --key-pass pass:puhh12345 --out PUHH-Mobile-arm64.apk aligned.apk
 ```
 
+**Folder `PUHH&IN` (tanda `&`) merusak skrip .bat/.cmd** (2026-12-02). Yang dipakai:
+- frontend: `node node_modules/vite/bin/vite.js build --mode mobile --outDir dist-mobile --emptyOutDir`, lalu
+  `node node_modules/@tauri-apps/cli/tauri.js android build --apk --target aarch64 --config '{"build":{"beforeBuildCommand":""}}'`
+- `gen/android/gradlew.bat`: baris `set DIRNAME/APP_HOME/CLASSPATH` dikutip (`set "X=…"`).
+- `gen/android/buildSrc/.../BuildTask.kt`: memanggil `node <frontend>/node_modules/@tauri-apps/cli/tauri.js`, bukan `npm run -- tauri`.
+  Kedua tambalan ada di `gen/` (tidak di git): ulangi bila `tauri android init` dijalankan lagi.
+- `JAVA_HOME` harus menunjuk JDK yang ada (mis. `C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot`).
+- `adb install -r PUHH-Mobile-arm64.apk` memasang di atas versi lama tanpa menghapus data.
+
 **Keystore wajib sama** untuk tiap update (beda signature → HP tolak, harus uninstall).
 
 ## Catatan

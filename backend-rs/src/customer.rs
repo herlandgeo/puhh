@@ -624,6 +624,8 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         None => 85.0,
         Some(v) => v.trim().parse().map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "pct harus angka"))?,
     };
+    // semua=1 (app HP, menu Kontrak): semua PO aktif beserta realisasinya, termasuk yang sudah penuh / tanpa peringatan.
+    let semua = a.get("semua").is_some_and(|v| v == "1");
     let pool = &s.pool;
     let pos = db::semua(
         pool,
@@ -685,7 +687,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         let (vm, vr) = (round_py(vm, 2), round_py(vr, 2));
         let (km, kr) = (f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]));
         // _vol_fully_used
-        if !(km == 0.0 && kr == 0.0) && (km == 0.0 || vm >= km) && (kr == 0.0 || vr >= kr) {
+        if !semua && !(km == 0.0 && kr == 0.0) && (km == 0.0 || vm >= km) && (kr == 0.0 || vr >= kr) {
             continue;
         }
         let pm = if km != 0.0 { vm / km * 100.0 } else { 0.0 };
@@ -715,7 +717,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
             alasan.push(format!("RC {pr:.1}% terpakai"));
             level = if pr >= 95.0 { Some("danger") } else { level.or(Some("warning")) };
         }
-        if alasan.is_empty() {
+        if alasan.is_empty() && !semua {
             continue;
         }
         let urut0 = if level == Some("danger") { 0 } else { 1 };
@@ -723,6 +725,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
             "id": po["id"], "id_customer": po["id_customer"], "nama_customer": po["nama_customer"],
             "no_po_kontrak": po["no_po_kontrak"],
             "tgl_berakhir": akhir.map(|d| d.format("%Y-%m-%d").to_string()),
+            "tgl_mulai": tanggal(&po["tgl_mulai"]).map(|d| d.format("%Y-%m-%d").to_string()),
             "hari_tersisa": sisa,
             "pct_meranti": round_py(pm, 1), "pct_rc": round_py(pr, 1),
             "volume_kontrak_meranti": Some(km).filter(|v| *v != 0.0),

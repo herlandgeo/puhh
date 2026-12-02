@@ -1,7 +1,7 @@
 import axios, { type AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import toast from 'react-hot-toast'
 import { playSuccessSound, playErrorSound, playPendingSound } from './sound'
-import { IS_MOBILE } from '../mobile/platform'
+import { IS_MOBILE, getIngat, setIngat } from '../mobile/platform'
 import { nasibRefresh } from './sesi'
 import { pesanGalat } from './galat'
 
@@ -82,17 +82,31 @@ api.interceptors.request.use(config => {
   return config
 })
 
+// App HP tak punya cookie refresh: token akses (8 jam) ditukar dengan token perangkat dari login
+// (/auth/quick-login, 90 hari, validator diputar tiap pakai). Tanpa token perangkat = 401 → login ulang.
+async function segarkanHp() {
+  const ingat = getIngat()
+  if (!ingat) throw Object.assign(new Error('Tanpa token perangkat'), { response: { status: 401 } })
+  const rf = await axios.post(API_ORIGIN + '/api/auth/quick-login', ingat, { timeout: 15000 })
+  setIngat(rf.data?.remember)
+  if (rf.data?.user) { try { localStorage.setItem('sipuhh_user', JSON.stringify(rf.data.user)) } catch {} }
+  return rf
+}
+
 // Fungsi redirect ke login - bersihkan semua antrian dulu, lalu stop total
 function redirectToLogin() {
   refreshing = false
   waitQueue.forEach(p => p.reject(new Error('Session habis')))
   waitQueue = []
-  try { localStorage.removeItem(TOKEN_KEY) } catch {}
+  let adaSesi = false
+  try { adaSesi = !!localStorage.getItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY) } catch {}
   if (IS_MOBILE) {
     // App mobile tak punya route /login (shell mandiri) → reload ke root,
     // MobileApp akan menampilkan layar login karena token sudah dihapus.
-    try { localStorage.removeItem('sipuhh_user') } catch {}
-    window.location.reload()
+    try { localStorage.removeItem('sipuhh_user'); localStorage.removeItem('sipuhh_ingat') } catch {}
+    // Tanpa sesi = sudah di layar login: reload di sini membuat 401 berikutnya (mis. cek pembaruan)
+    // memuat ulang tanpa henti (layar berkedip putih).
+    if (adaSesi) window.location.reload()
   } else {
     window.location.href = '/login'
   }
@@ -284,7 +298,7 @@ api.interceptors.response.use(
     refreshing  = true
 
     try {
-      const rf = await axios.post('/api/auth/refresh', {}, {
+      const rf = IS_MOBILE ? await segarkanHp() : await axios.post('/api/auth/refresh', {}, {
         withCredentials: true,
         headers: { 'X-CSRF-TOKEN': getCookie('csrf_refresh_token') || '' },
       })

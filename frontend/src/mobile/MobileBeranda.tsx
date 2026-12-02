@@ -1,8 +1,10 @@
-import { useEffect, useState, useCallback, type CSSProperties } from 'react'
-import api from '../utils/api'
+import { useEffect, useState, useCallback } from 'react'
+import { Boxes, Scissors, ShoppingCart, Map as IkonPeta } from 'lucide-react'
+import api, { API_ORIGIN } from '../utils/api'
 import { metaGet, metaSet } from './store'
-import { fmtVol, fmtInt } from '../utils/fmt'
+import { fmtVol, fmtInt, fmtTgl } from '../utils/fmt'
 import type { SkshhkRingkas } from './notifikasi'
+import type { SubKayu } from './MobileKayu'
 
 export interface DataBeranda {
   stok_batang: number
@@ -14,6 +16,8 @@ export interface DataBeranda {
   jual_bulan_ini: number
   skshhk_bulan_ini: number
   trend7: { tgl: string; vol: number }[]
+  stok_kelompok?: { kelompok: string; batang: number; vol: number }[]
+  /** SKSHHK bulan ini + 7 hari terakhir, terbaru dulu. */
   terbaru: SkshhkRingkas[]
 }
 
@@ -56,33 +60,35 @@ export function useBeranda(online: boolean) {
 
 function Kartu({ label, nilai, sub, warna }: { label: string; nilai: string; sub?: string; warna?: string }) {
   return (
-    <div style={S.kartu}>
-      <div style={S.kLabel}>{label}</div>
-      <div style={{ ...S.kNilai, color: warna || '#0f172a' }}>{nilai}</div>
-      {sub && <div style={S.kSub}>{sub}</div>}
+    <div className="hp-kartu">
+      <div className="hp-k-label">{label}</div>
+      <div className="hp-k-nilai" style={warna ? { color: warna } : undefined}>{nilai}</div>
+      {sub && <div className="hp-k-sub">{sub}</div>}
     </div>
   )
 }
 
-/** Batang 7 hari terakhir (volume jual per hari). Hari tanpa penjualan tetap digambar setinggi 0. */
-function Tren({ titik }: { titik: { tgl: string; vol: number }[] }) {
+const tglKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Batang 7 hari terakhir; ketuk batang = tampilkan SKSHHK hari itu. */
+function Tren({ titik, pilih, onPilih }: { titik: { tgl: string; vol: number }[]; pilih: string; onPilih: (t: string) => void }) {
   const hari: { tgl: string; vol: number }[] = []
   for (let i = 6; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i)
-    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const k = tglKey(d)
     hari.push({ tgl: k, vol: titik.find(t => t.tgl === k)?.vol || 0 })
   }
   const maks = Math.max(1, ...hari.map(h => h.vol))
   const nama = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 96 }}>
+    <div className="hp-tren">
       {hari.map(h => (
-        <div key={h.tgl} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <div style={{ fontSize: 9, color: 'var(--t-abu-tx2)', height: 11 }}>{h.vol ? fmtVol(h.vol) : ''}</div>
-          <div style={{ width: '100%', height: Math.max(3, (h.vol / maks) * 56), borderRadius: 4,
-                        background: h.vol ? 'linear-gradient(180deg,#2d6a9f,#16294a)' : '#e2e8f0' }} />
-          <div style={{ fontSize: 10, color: 'var(--t-abu-tx3)' }}>{nama[new Date(h.tgl + 'T00:00:00').getDay()]}</div>
-        </div>
+        <button key={h.tgl} type="button" aria-pressed={pilih === h.tgl} onClick={() => onPilih(pilih === h.tgl ? '' : h.tgl)}
+          aria-label={`${fmtTgl(h.tgl)}: ${fmtVol(h.vol)} m³`}>
+          <span className="hp-tren-n">{h.vol ? fmtVol(h.vol) : ''}</span>
+          <span className="hp-tren-b" style={{ height: Math.max(3, (h.vol / maks) * 56) }} data-isi={h.vol ? '1' : undefined} />
+          <span className="hp-tren-h">{nama[new Date(h.tgl + 'T00:00:00').getDay()]}</span>
+        </button>
       ))}
     </div>
   )
@@ -97,84 +103,176 @@ function umur(ts: string) {
   return j < 24 ? `${j} jam lalu` : `${Math.round(j / 24)} hari lalu`
 }
 
-export default function MobileBeranda({ data, waktu, galat, muat, online, antrean, onSinkron, onBuka }: {
+function DaftarSkshhk({ isi }: { isi: SkshhkRingkas[] }) {
+  if (!isi.length) return <div className="hp-k-sub">Belum ada penjualan.</div>
+  return (
+    <div className="hp-daftar">
+      {isi.map(s => (
+        <div key={s.no_skshhk} className="hp-baris">
+          <div style={{ minWidth: 0 }}>
+            <b>{s.no_skshhk}</b>
+            <span>{s.pembeli || '-'}</span>
+          </div>
+          <div className="num" style={{ flexShrink: 0 }}>
+            <b>{fmtVol(s.vol)} m³</b>
+            <span>{fmtInt(s.batang)} batang · {s.tgl.slice(5).split('-').reverse().join('/')}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const AWAL_TAMPIL = 20
+
+function Ringkasan({ data, waktu, galat, muat, online, antrean, onSinkron }: {
   data: DataBeranda | null; waktu: string; galat: boolean; muat: boolean; online: boolean
-  antrean: number; onSinkron: () => void; onBuka: (tab: string) => void
+  antrean: number; onSinkron: () => void
 }) {
+  const [hari, setHari] = useState('')
+  const [cara, setCara] = useState<'daftar' | 'pembeli'>('daftar')
+  const [semua, setSemua] = useState(false)
   if (!data) {
     return (
       <div style={{ padding: 14, display: 'grid', gap: 10 }} role="status" aria-live="polite">
         {[0, 1, 2].map(i => <div key={i} className="ld-baris" style={{ height: 86, borderRadius: 12 }} />)}
-        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--t-abu-tx2)' }}>
-          {online ? (galat ? 'Gagal memuat. Tarik ke bawah atau ketuk Sinkron.' : 'Memuat ringkasan…') : 'Offline - belum ada ringkasan tersimpan.'}
+        <div className="hp-k-sub" style={{ textAlign: 'center' }}>
+          {online ? (galat ? 'Gagal memuat. Ketuk Sinkron untuk mencoba lagi.' : 'Memuat ringkasan…') : 'Offline - belum ada ringkasan tersimpan.'}
         </div>
       </div>
     )
   }
+  const awalBulan = tglKey(new Date()).slice(0, 8) + '01'
+  const jual = data.terbaru || []
+  const bulanIni = jual.filter(s => s.tgl >= awalBulan)
+  const perHari = hari ? jual.filter(s => s.tgl === hari) : []
+  const perPembeli = Object.values(bulanIni.reduce((a: Record<string, { nama: string; n: number; batang: number; vol: number }>, s) => {
+    const k = s.pembeli || '-'
+    a[k] ??= { nama: k, n: 0, batang: 0, vol: 0 }
+    a[k].n++; a[k].batang += Number(s.batang) || 0; a[k].vol += Number(s.vol) || 0
+    return a
+  }, {})).sort((x, y) => y.vol - x.vol)
+  const kel = data.stok_kelompok || []
+  const maksKel = Math.max(1, ...kel.map(k => k.vol))
+
   return (
     <div style={{ padding: 14, display: 'grid', gap: 12 }}>
-      <div style={S.status}>
+      <div className="hp-k-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
         <span>{muat ? 'Memperbarui…' : waktu ? `Diperbarui ${umur(waktu)}` : ''}{!online && ' · offline'}</span>
         {galat && <span style={{ color: 'var(--t-oranye-tx2)' }}>Gagal memperbarui</span>}
       </div>
 
-      <div style={S.grid}>
+      <div className="hp-grid2">
         <Kartu label="Stok batang" nilai={fmtInt(data.stok_batang)} sub={`${fmtVol(data.stok_volume)} m³`} />
-        <Kartu label="Jual hari ini" nilai={`${fmtVol(data.jual_hari_ini)} m³`} sub={`${data.skshhk_hari_ini} SKSHHK`} warna="#0a7566" />
+        <Kartu label="Jual hari ini" nilai={`${fmtVol(data.jual_hari_ini)} m³`} sub={`${data.skshhk_hari_ini} SKSHHK`} warna="var(--t-teal-kuat)" />
         <Kartu label="Jual bulan ini" nilai={`${fmtVol(data.jual_bulan_ini)} m³`} sub={`${data.skshhk_bulan_ini} SKSHHK`} />
         <Kartu label="Bucking hari ini" nilai={fmtInt(data.bucking_hari_ini)} sub={`${fmtInt(data.dibucking_batang)} batang dibucking`} />
       </div>
 
-      <div style={S.blok}>
-        <div style={S.bJudul}>Penjualan 7 hari (m³)</div>
-        <Tren titik={data.trend7 || []} />
-      </div>
-
       {antrean > 0 && (
-        <button style={S.antre} onClick={onSinkron}>
+        <button type="button" className="hp-antre" onClick={onSinkron}>
           {antrean} kiriman menunggu · {online ? 'ketuk untuk kirim' : 'menunggu sinyal'}
         </button>
       )}
 
-      <div style={S.blok}>
-        <div style={S.bJudul}>SKSHHK terbaru</div>
-        {(data.terbaru || []).length === 0 && <div style={{ fontSize: 12, color: 'var(--t-abu-tx3)' }}>Belum ada penjualan.</div>}
-        {(data.terbaru || []).map(s => (
-          <div key={s.no_skshhk} style={S.baris}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{s.no_skshhk}</div>
-              <div style={S.ellips}>{s.pembeli || '-'}</div>
+      {kel.length > 0 && (
+        <div className="hp-kartu">
+          <div className="hp-judul">Stok per kelompok jenis</div>
+          {kel.map(k => (
+            <div key={k.kelompok} className="hp-batang">
+              <div><b>{k.kelompok}</b><span>{fmtVol(k.vol)} m³ · {fmtInt(k.batang)} batang</span></div>
+              <i style={{ width: `${(k.vol / maksKel) * 100}%` }} />
             </div>
-            <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{fmtVol(s.vol)} m³</div>
-              <div style={{ fontSize: 11, color: 'var(--t-abu-tx3)' }}>{s.batang} batang · {s.tgl.slice(5).split('-').reverse().join('/')}</div>
-            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="hp-kartu">
+        <div className="hp-judul">Penjualan 7 hari (m³) <span>ketuk batang untuk SKSHHK</span></div>
+        <Tren titik={data.trend7 || []} pilih={hari} onPilih={setHari} />
+        {hari && (
+          <div style={{ marginTop: 10 }} aria-live="polite">
+            <div className="hp-judul">SKSHHK {fmtTgl(hari)} · {perHari.length}</div>
+            <DaftarSkshhk isi={perHari} />
           </div>
-        ))}
+        )}
       </div>
 
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button style={S.aksi} onClick={() => onBuka('bucking')}>🪓 Bucking</button>
-        <button style={S.aksi} onClick={() => onBuka('penjualan')}>📦 Kirim jual</button>
-        <button style={S.aksi} onClick={() => onBuka('peta')}>🗺️ Peta</button>
+      <div className="hp-kartu">
+        <div className="hp-judul">
+          SKSHHK bulan ini · {bulanIni.length}
+          <span>{fmtVol(bulanIni.reduce((a, s) => a + (Number(s.vol) || 0), 0))} m³</span>
+        </div>
+        <div className="hp-chip" role="group" aria-label="Tampilan SKSHHK" style={{ marginBottom: 8 }}>
+          <button type="button" aria-pressed={cara === 'daftar'} onClick={() => setCara('daftar')}>Daftar</button>
+          <button type="button" aria-pressed={cara === 'pembeli'} onClick={() => setCara('pembeli')}>Per pembeli</button>
+        </div>
+        {cara === 'daftar' ? (
+          <>
+            <DaftarSkshhk isi={semua ? bulanIni : bulanIni.slice(0, AWAL_TAMPIL)} />
+            {!semua && bulanIni.length > AWAL_TAMPIL && (
+              <button type="button" className="hp-tautan" onClick={() => setSemua(true)}>Tampilkan semua ({bulanIni.length})</button>
+            )}
+          </>
+        ) : (
+          <div className="hp-daftar">
+            {perPembeli.map(p => (
+              <div key={p.nama} className="hp-baris">
+                <div style={{ minWidth: 0 }}><b>{p.nama}</b><span>{p.n} SKSHHK</span></div>
+                <div className="num" style={{ flexShrink: 0 }}><b>{fmtVol(p.vol)} m³</b><span>{fmtInt(p.batang)} batang</span></div>
+              </div>
+            ))}
+            {!perPembeli.length && <div className="hp-k-sub">Belum ada penjualan.</div>}
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-const S: Record<string, CSSProperties> = {
-  status: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--t-abu-tx2)' },
-  grid:   { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
-  kartu:  { background: '#fff', borderRadius: 12, padding: '12px 12px 10px', border: '1px solid #e2e8f0' },
-  kLabel: { fontSize: 11, color: 'var(--t-abu-tx2)', fontWeight: 600, letterSpacing: '.02em' },
-  kNilai: { fontSize: 22, fontWeight: 800, marginTop: 4, lineHeight: 1.1 },
-  kSub:   { fontSize: 11, color: 'var(--t-abu-tx3)', marginTop: 3 },
-  blok:   { background: '#fff', borderRadius: 12, padding: 12, border: '1px solid #e2e8f0' },
-  bJudul: { fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 10 },
-  baris:  { display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderTop: '1px solid #f1f5f9' },
-  ellips: { fontSize: 11, color: 'var(--t-abu-tx2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '58vw' },
-  antre:  { padding: '11px 12px', borderRadius: 12, border: '1px solid #fcd34d', background: '#fffbeb', color: '#92400e',
-            fontSize: 12, fontWeight: 600, textAlign: 'left' },
-  aksi:   { flex: 1, padding: '12px 4px', borderRadius: 12, border: '1px solid #cbd5e1', background: '#fff',
-            fontSize: 12, fontWeight: 600, color: '#16294a' },
+export type TabHp = 'beranda' | 'kayu' | 'kontrak' | 'peta'
+
+/** Foto latar halaman depan (Pengaturan Landing), disimpan supaya hero tetap berfoto saat offline. */
+function useFotoLanding(online: boolean) {
+  const [foto, setFoto] = useState('')
+  useEffect(() => { metaGet('landing_foto').then((f: string | null) => f && setFoto(f)).catch(() => {}) }, [])
+  useEffect(() => {
+    if (!online) return
+    api.get('/admin/landing-config', { silent: true }).then(r => {
+      const u: string = r.data?.photo_url || ''
+      const penuh = u && u.startsWith('/') ? API_ORIGIN + u : u
+      setFoto(penuh); metaSet('landing_foto', penuh).catch(() => {})
+    }).catch(() => {})
+  }, [online])
+  return foto
+}
+
+const PINTAS: { tab: TabHp; sub?: SubKayu; label: string; Icon: typeof Scissors }[] = [
+  { tab: 'kayu', sub: 'stok',      label: 'Stok',      Icon: Boxes },
+  { tab: 'kayu', sub: 'bucking',   label: 'Bucking',   Icon: Scissors },
+  { tab: 'kayu', sub: 'penjualan', label: 'Penjualan', Icon: ShoppingCart },
+  { tab: 'peta',                   label: 'Peta',      Icon: IkonPeta },
+]
+
+export default function MobileBeranda(p: {
+  data: DataBeranda | null; waktu: string; galat: boolean; muat: boolean; ambil?: () => void
+  online: boolean; antrean: number; onSinkron: () => void; onBuka: (tab: TabHp, sub?: SubKayu) => void; nama: string
+}) {
+  const foto = useFotoLanding(p.online)
+  return (
+    <div>
+      <section className="hp-hero" style={foto ? { backgroundImage:
+        `linear-gradient(180deg, rgba(15,33,56,.55) 0%, rgba(15,33,56,.92) 100%), url("${foto}")` } : undefined}>
+        <div className="hp-hero-sapa">Selamat datang, {p.nama}</div>
+        <h1>Setiap batang punya jejak, <em>setiap petak punya data.</em></h1>
+        <div className="hp-pintas">
+          {PINTAS.map(({ tab, sub, label, Icon }) => (
+            <button key={label} type="button" onClick={() => p.onBuka(tab, sub)}><Icon size={20} aria-hidden />{label}</button>
+          ))}
+        </div>
+      </section>
+      <Ringkasan data={p.data} waktu={p.waktu} galat={p.galat} muat={p.muat} online={p.online}
+        antrean={p.antrean} onSinkron={p.onSinkron} />
+    </div>
+  )
 }

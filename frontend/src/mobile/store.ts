@@ -57,6 +57,7 @@ export async function batangReplaceAll(rows: Rec[]): Promise<number> {
   return rows.length
 }
 export function batangCount(): Promise<number> { return tx('batang', 'readonly', s => reqP(s.count())) }
+export function batangAll(): Promise<Rec[]> { return tx('batang', 'readonly', s => reqP(s.getAll())) }
 export async function batangFind(idOrBarcode: string | null | undefined): Promise<Rec | null> {
   const key = (idOrBarcode || '').trim().toUpperCase()
   if (!key) return null

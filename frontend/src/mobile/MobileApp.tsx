@@ -1,31 +1,36 @@
 import { useEffect, useState, useCallback, type CSSProperties } from 'react'
 import MobileLogin from './MobileLogin'
-import { getUser, getToken, clearAuth, IS_MOBILE } from './platform'
+import { getUser, getToken, getIngat, clearAuth, IS_MOBILE } from './platform'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
-import { syncAll } from './sync'
+import { syncAll, type Progres } from './sync'
 import { outboxPendingCount } from './store'
-import MobileBucking from './MobileBucking'
-import MobileKirimPenjualan from './MobileKirimPenjualan'
+import MobileKayu, { type SubKayu } from './MobileKayu'
 import MobilePeta from './MobilePeta'
-import MobileBeranda, { useBeranda } from './MobileBeranda'
+import MobileKontrak from './MobileKontrak'
+import MobileBeranda, { useBeranda, type TabHp } from './MobileBeranda'
+import { Home, Boxes, Handshake, Map as IkonPeta, Bell, RefreshCw, LogOut, type LucideIcon } from 'lucide-react'
 import { susunNotifikasi, waktuDibaca, tandaiDibaca, type Notifikasi } from './notifikasi'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 
-const TABS = [
-  { key: 'beranda',   label: 'Beranda',    icon: '🏠' },
-  { key: 'bucking',   label: 'Bucking',    icon: '🪓' },
-  { key: 'penjualan', label: 'Kirim Jual', icon: '📦' },
-  { key: 'peta',      label: 'Peta',       icon: '🗺️' },
+// Nama & ikon sama dengan desktop (config/nav.ts) supaya pengguna mengenali menunya.
+const TABS: { key: TabHp; label: string; Icon: LucideIcon }[] = [
+  { key: 'beranda',   label: 'Beranda',   Icon: Home },
+  { key: 'kayu',      label: 'Kayu',      Icon: Boxes },
+  { key: 'kontrak',   label: 'Kontrak',   Icon: Handshake },
+  { key: 'peta',      label: 'Peta',      Icon: IkonPeta },
 ]
 
 export default function MobileApp() {
   const [user, setUser]   = useState(() => (getToken() ? getUser() : null))
-  const [tab, setTab]     = useState('beranda')
+  const [tab, setTab]     = useState<TabHp>('beranda')
+  const [sub, setSub]     = useState<SubKayu>('stok')
+  const buka = useCallback((t: TabHp, s?: SubKayu) => { setTab(t); if (s) setSub(s) }, [])
   // navigator.onLine tak andal di Android WebView → di mobile default true.
   const [online, setOnline] = useState(IS_MOBILE ? true : navigator.onLine)
   const [queue, setQueue] = useState(0)     // jumlah antrean outbox (diisi fase sync)
   const [syncing, setSyncing] = useState(false)
+  const [progres, setProgres] = useState<Progres | null>(null)
   const beranda = useBeranda(online && !!user)
   const { updateInfo, dismiss: tutupPembaruan } = useUpdateCheck()
   const [notif, setNotif]   = useState<Notifikasi[]>([])
@@ -71,13 +76,18 @@ export default function MobileApp() {
   // Auto-sinkron saat kembali online & ada antrean
   useEffect(() => { if (online && user && queue > 0) doSync()   }, [online]) // eslint-disable-line
 
-  const logout = () => { clearAuth(); setUser(null) }
+  const logout = () => {
+    // Cabut token perangkat di server (tanpa menunggu: offline pun tetap keluar).
+    const ingat = getIngat()
+    if (ingat) api.post('/auth/forget-device', { selector: ingat.selector }, { silent: true }).catch(() => {})
+    clearAuth(); setUser(null)
+  }
 
   const doSync = useCallback(async () => {
     if (!online || syncing) return
     setSyncing(true)
     try {
-      const r = await syncAll()
+      const r = await syncAll(setProgres)
       refreshQueue()
       const parts = []
       if (r.flush) parts.push(`terkirim ${r.flush.sent}${r.flush.failed ? `, gagal ${r.flush.failed}` : ''}`)
@@ -85,7 +95,7 @@ export default function MobileApp() {
       toast.success('Sinkron selesai: ' + (parts.join(' · ') || 'tidak ada antrean'))
     } catch (e) {
       toast.error('Sinkron gagal: ' + (e?.message || 'error'))
-    } finally { setSyncing(false) }
+    } finally { setSyncing(false); setProgres(null) }
   }, [online, syncing, refreshQueue])
 
   // Dipanggil layar setelah menaruh item ke outbox: refresh badge + kirim bila online.
@@ -98,28 +108,29 @@ export default function MobileApp() {
 
   return (
     <div style={S.app}>
-      <header style={S.header}>
-        <div>
-          <div style={S.hTitle}>PUHH&amp;IN</div>
-          <div style={S.hUser}>{user.nama || user.username} · {user.role}</div>
+      <header className="hp-kepala">
+        <img src="/puhh-logo.png" alt="" />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <b>PUHH&amp;IN</b>
+          <span>{user.nama || user.username} · {user.role}</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ ...S.dot, background: online ? '#22c55e' : '#ef4444' }} />
-          <span style={S.hStatus}>{online ? 'Online' : 'Offline'}</span>
-          <button style={S.bel} onClick={() => setPanel(true)} aria-label={`Notifikasi${jumlahBaru ? `, ${jumlahBaru} baru` : ''}`}>
-            🔔{jumlahBaru > 0 && <span style={S.lencana}>{jumlahBaru > 9 ? '9+' : jumlahBaru}</span>}
-          </button>
-          <button style={S.syncBtn} onClick={doSync} disabled={!online || syncing}>
-            {syncing ? '…' : `Sinkron${queue ? ` (${queue})` : ''}`}
-          </button>
-          <button style={S.logout} onClick={logout}>Keluar</button>
-        </div>
+        <span className="hp-titik" style={{ background: online ? '#22c55e' : '#ef4444' }} role="img" aria-label={online ? 'Online' : 'Offline'} />
+        <button className="hp-ikon" onClick={() => setPanel(true)} aria-label={`Notifikasi${jumlahBaru ? `, ${jumlahBaru} baru` : ''}`}>
+          <Bell size={20} aria-hidden />{jumlahBaru > 0 && <span className="hp-angka">{jumlahBaru > 9 ? '9+' : jumlahBaru}</span>}
+        </button>
+        <button className="hp-ikon" onClick={doSync} disabled={!online || syncing}
+          aria-label={`Sinkron${queue ? `, ${queue} antrean` : ''}`} title="Sinkron">
+          <RefreshCw size={20} aria-hidden className={syncing ? 'hp-putar' : undefined} />
+          {queue > 0 && <span className="hp-angka">{queue > 9 ? '9+' : queue}</span>}
+        </button>
+        <button className="hp-ikon" onClick={logout} aria-label="Keluar" title="Keluar"><LogOut size={20} aria-hidden /></button>
       </header>
+      {progres && <BilahProgres p={progres} />}
 
       <main style={{ ...S.main, ...(tab === 'peta' ? { position: 'relative' } : {}) }}>
-        {tab === 'beranda'   && <MobileBeranda {...beranda} online={online} antrean={queue} onSinkron={doSync} onBuka={setTab} />}
-        {tab === 'bucking'   && <MobileBucking online={online} afterQueue={afterQueue} />}
-        {tab === 'penjualan' && <MobileKirimPenjualan online={online} afterQueue={afterQueue} />}
+        {tab === 'beranda'   && <MobileBeranda {...beranda} online={online} antrean={queue} onSinkron={doSync} onBuka={buka} nama={user.nama || user.username} />}
+        {tab === 'kayu'      && <MobileKayu online={online} afterQueue={afterQueue} sub={sub} onSub={setSub} />}
+        {tab === 'kontrak'   && <MobileKontrak online={online} />}
         {tab === 'peta'      && <MobilePeta online={online} />}
       </main>
 
@@ -139,7 +150,8 @@ export default function MobileApp() {
                 onClick={() => {
                   setPanel(false)
                   if (n.id.startsWith('pembaruan-') && updateInfo) window.open(updateInfo.unduh || updateInfo.url, '_blank')
-                  else if (n.buka) setTab(n.buka)
+                  else if (n.buka === 'beranda') buka('beranda')
+                  else if (n.buka) buka('kayu', n.buka)
                 }}>
                 <span style={{ ...S.titik, background: n.tingkat === 'galat' ? '#ef4444' : n.tingkat === 'peringatan' ? '#f59e0b' : '#2d6a9f' }} />
                 <span style={{ minWidth: 0, textAlign: 'left' }}>
@@ -153,13 +165,11 @@ export default function MobileApp() {
         </div>
       )}
 
-      <nav style={S.nav}>
-        {TABS.map(t => (
-          <button key={t.key} onClick={() => setTab(t.key)}
-            style={{ ...S.navBtn, color: tab === t.key ? '#2d6a9f' : 'var(--t-abu-tx2)',
-                     fontWeight: tab === t.key ? 700 : 500 }}>
-            <span style={{ fontSize: 22 }}>{t.icon}</span>
-            <span style={{ fontSize: 11 }}>{t.label}</span>
+      <nav className="hp-nav" aria-label="Menu utama">
+        {TABS.map(({ key, label, Icon }) => (
+          <button key={key} onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}>
+            <Icon size={22} aria-hidden strokeWidth={tab === key ? 2.4 : 1.8} />
+            <span>{label}</span>
           </button>
         ))}
       </nav>
@@ -167,32 +177,24 @@ export default function MobileApp() {
   )
 }
 
+/** Kemajuan sinkron/unduh: batang + persen + langkah yang sedang berjalan. */
+export function BilahProgres({ p }: { p: Progres }) {
+  return (
+    <div className="hp-progres" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct} aria-valuetext={`${p.pct}% · ${p.teks}`}>
+      <div className="hp-progres-tx"><b>{p.pct}%</b><span>{p.teks}</span></div>
+      <i><i style={{ width: `${p.pct}%` }} /></i>
+    </div>
+  )
+}
+
 const S: Record<string, CSSProperties> = {
-  app:    { minHeight: '100vh', height: '100vh', display: 'flex', flexDirection: 'column', background: '#f1f5f9', overflowX: 'hidden' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            padding: '10px 14px', paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',
-            background: '#16294a', color: '#fff', flexShrink: 0 },
-  hTitle: { fontSize: 15, fontWeight: 800 },
-  hUser:  { fontSize: 11, color: '#9db4d4' },
-  hStatus:{ fontSize: 11, color: '#cbd5e1' },
-  dot:    { width: 9, height: 9, borderRadius: '50%', display: 'inline-block' },
-  syncBtn:{ fontSize: 12, padding: '6px 10px', borderRadius: 8, border: 'none',
-            background: '#2d6a9f', color: '#fff' },
-  logout: { fontSize: 12, padding: '6px 8px', borderRadius: 8, border: '1px solid #33507a',
-            background: 'transparent', color: '#cbd5e1' },
+  app:    { minHeight: '100vh', height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--c-bg)', color: 'var(--c-text)', overflowX: 'hidden' },
   main:   { flex: 1, overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch' },
-  nav:    { display: 'flex', borderTop: '1px solid #e2e8f0', background: '#fff',
-            paddingBottom: 'env(safe-area-inset-bottom, 0px)', flexShrink: 0 },
-  bel:    { position: 'relative', fontSize: 16, padding: '4px 6px', border: 'none', background: 'transparent', lineHeight: 1 },
-  lencana:{ position: 'absolute', top: -3, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: '#ef4444',
-            color: '#fff', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 3px' },
   tirai:  { position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 50, display: 'flex', alignItems: 'flex-end' },
-  lembar: { width: '100%', maxHeight: '75vh', overflowY: 'auto', background: '#fff', borderRadius: '16px 16px 0 0',
+  lembar: { width: '100%', maxHeight: '75vh', overflowY: 'auto', background: 'var(--c-surface)', borderRadius: '16px 16px 0 0',
             padding: '14px 14px calc(env(safe-area-inset-bottom, 0px) + 14px)' },
   lHead:  { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  item:   { display: 'flex', gap: 10, width: '100%', padding: '10px 4px', border: 'none', borderTop: '1px solid #f1f5f9', background: 'transparent' },
+  item:   { display: 'flex', gap: 10, width: '100%', padding: '10px 4px', border: 'none', borderTop: '1px solid var(--t-abu-bg)', background: 'transparent' },
   titik:  { width: 9, height: 9, borderRadius: '50%', marginTop: 5, flexShrink: 0 },
-  tautan: { border: 'none', background: 'transparent', color: '#2d6a9f', fontSize: 12, fontWeight: 600, padding: '8px 0' },
-  navBtn: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-            padding: '10px 0', border: 'none', background: 'transparent' },
+  tautan: { border: 'none', background: 'transparent', color: 'var(--c-blue)', fontSize: 12, fontWeight: 600, padding: '8px 0' },
 }
