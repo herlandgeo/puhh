@@ -133,6 +133,34 @@ export interface PoRealisasi {
   id: number; no_po_kontrak: string; tgl_mulai: string | null; tgl_berakhir: string | null; status_po: string | null
   volume_kontrak_meranti: Angka; volume_meranti: Angka; volume_kontrak_rc: Angka; volume_rc: Angka
   harga_meranti_rp: Angka; harga_rc_rp: Angka; pemasukan_blok: Angka
+  blok?: BlokRealisasi[]
+}
+
+/** Rincian blok PO; `ada_di_po=false` = blok yang hanya ada di perpanjangan (kuotanya terpisah dari PO awal). */
+export interface BlokRealisasi {
+  kode_blok: string; ada_di_po: boolean
+  volume_meranti_m3: Angka; terjual_meranti: Angka; volume_rc_m3: Angka; terjual_rc: Angka
+  harga_meranti_rp: Angka; harga_rc_rp: Angka; pemasukan: Angka
+}
+
+/** Blok khusus perpanjangan jadi baris kuota sendiri (server tidak menghitungnya ke realisasi PO awal),
+ *  supaya penjualan blok lain bernomor kontrak sama tidak terhitung "lebih" dan totalnya tetap lengkap. */
+export function pisahBlokPerpanjangan(rows: PoRealisasi[]): PoRealisasi[] {
+  return rows.flatMap(p => {
+    const ext = (p.blok ?? []).filter(b => !b.ada_di_po)
+    const pemasukanExt = ext.reduce((s, b) => s + angka(b.pemasukan), 0)
+    return [
+      { ...p, pemasukan_blok: angka(p.pemasukan_blok) - pemasukanExt },
+      ...ext.map(b => ({
+        ...p, no_po_kontrak: `${p.no_po_kontrak} · ${b.kode_blok} (perpanjangan)`, blok: [],
+        volume_kontrak_meranti: b.volume_meranti_m3, volume_meranti: b.terjual_meranti,
+        volume_kontrak_rc: b.volume_rc_m3, volume_rc: b.terjual_rc,
+        harga_meranti_rp: angka(b.harga_meranti_rp) || p.harga_meranti_rp,
+        harga_rc_rp: angka(b.harga_rc_rp) || p.harga_rc_rp,
+        pemasukan_blok: b.pemasukan,
+      })),
+    ]
+  })
 }
 
 /** Sisa kontrak (tidak pernah negatif): kontrak dikurangi realisasi. */
