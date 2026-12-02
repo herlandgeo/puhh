@@ -58,7 +58,7 @@ export function TabSasaranMutu() {
   return (
     <div className="space-y-4">
       {/* Header filter */}
-      <div className="card p-4 flex items-end gap-4 flex-wrap">
+      <div className="bf p-4 flex flex-wrap items-end gap-3">
         <div>
           <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
           <select className="input text-sm" style={{ width: 100 }}

@@ -142,14 +142,14 @@ export function TabKirimEmail() {
               <input type="date" className="input" value={tglKe} onChange={e=>setTglKe(e.target.value)}/></div>
             <div className="col-span-2"><label className="label">Pembeli <span style={{color:'var(--c-text3)',fontWeight:400}}>(kosong = semua)</span></label>
               <select className="input" value={pembeli} onChange={e=>setPembeli(e.target.value)}>
-                <option value="">- Semua Pembeli -</option>
+                <option value="">Semua pembeli</option>
                 {pembeliList.map(p=><option key={p} value={p}>{p}</option>)}</select></div>
           </div>
         )}
         {jenis==='bap' && (
           <div><label className="label">No. Berita Acara</label>
             <select className="input font-mono" value={noBA} onChange={e=>setNoBA(e.target.value)}>
-              <option value="">- Pilih No. BA -</option>
+              <option value="">— Pilih No. BA —</option>
               {baList.map(b=>(
                 <option key={b.no_ba} value={b.no_ba}>{b.no_ba} · {b.pihak_kedua||'-'} · {b.tanggal_ba?.slice(0,10)||''}</option>
               ))}</select></div>
@@ -158,7 +158,7 @@ export function TabKirimEmail() {
           <div className="space-y-2">
             <label className="label">No. SKSHHK</label>
             <select className="input font-mono" value={noSKSHHK} onChange={e=>setNoSKSHHK(e.target.value)}>
-              <option value="">- Pilih dari daftar -</option>
+              <option value="">— Pilih dari daftar —</option>
               {skshhkList.map(s=><option key={s} value={s}>{s}</option>)}
             </select>
             <input className="input font-mono text-sm" placeholder="atau ketik langsung…"

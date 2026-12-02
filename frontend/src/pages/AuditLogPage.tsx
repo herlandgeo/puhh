@@ -12,6 +12,7 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
@@ -147,7 +148,6 @@ export default function AuditLogPage() {
   const [filters, setFilters] = useState({
     q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50,
   })
-  const [inputQ, setInputQ] = useState('')
 
   const load = async (pg = page) => {
     setLoading(true)
@@ -167,10 +167,8 @@ export default function AuditLogPage() {
   }, [])
   useEffect(() => { load(1) }, [filters])
 
-  const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f => ({ ...f, q: inputQ })) }
   const resetFilter = () => {
     setFilters({ q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
-    setInputQ('')
   }
 
   const loadDetail = async (id: string) => {
@@ -205,32 +203,21 @@ export default function AuditLogPage() {
 
   usePanelSamping(
     <>
-      <GrupPanel label="Pencarian">
-        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input aria-label="Pencarian" className="input" placeholder="Record ID / tabel…" value={inputQ} onChange={e => setInputQ(e.target.value)}/>
-          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
-        </form>
+      <GrupPanel label="Pencarian" aktif={filters.q ? 1 : 0}>
+        <KotakCari value={filters.q} onCari={v => setFilters(f => ({ ...f, q: v }))} placeholder="Record ID / tabel…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.tabel, filters.aksi, filters.tgl_dari, filters.tgl_sampai].filter(Boolean).length}>
-        <select aria-label="Tabel" className="input" value={filters.tabel}
-          onChange={e => setFilters(f => ({ ...f, tabel: e.target.value }))}>
-          <option value="">Semua tabel</option>
-          {tables.map(t => <option key={t.tabel} value={t.tabel}>{t.tabel} ({t.jumlah})</option>)}
-        </select>
-        <select aria-label="Aksi" className="input" value={filters.aksi}
-          onChange={e => setFilters(f => ({ ...f, aksi: e.target.value }))}>
-          <option value="">Semua aksi</option>
-          <option value="INSERT">Insert</option>
-          <option value="UPDATE">Update</option>
-          <option value="DELETE">Delete</option>
-        </select>
-        <label className="pf-label">Dari</label>
-        <input aria-label="Dari tanggal" type="date" className="input" value={filters.tgl_dari}
-          onChange={e => setFilters(f => ({ ...f, tgl_dari: e.target.value }))}/>
-        <label className="pf-label">Sampai</label>
-        <input aria-label="Sampai tanggal" type="date" className="input" value={filters.tgl_sampai}
-          onChange={e => setFilters(f => ({ ...f, tgl_sampai: e.target.value }))}/>
+      <GrupPanel label="Periode" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
+        <RentangTanggal dari={filters.tgl_dari} sampai={filters.tgl_sampai}
+          onDari={v => setFilters(f => ({ ...f, tgl_dari: v }))} onSampai={v => setFilters(f => ({ ...f, tgl_sampai: v }))} />
       </GrupPanel>
+      <GrupPanel label="Tabel & aksi" aktif={[filters.tabel, filters.aksi].filter(Boolean).length}>
+        <PilihSaring label="Tabel" semua="Semua tabel" value={filters.tabel} onChange={v => setFilters(f => ({ ...f, tabel: v }))}
+          opsi={tables.map(t => ({ value: t.tabel, label: `${t.tabel} (${t.jumlah})` }))} />
+        <PilihSaring label="Aksi" semua="Semua aksi" value={filters.aksi} onChange={v => setFilters(f => ({ ...f, aksi: v }))}
+          opsi={[{ value: 'INSERT', label: 'Insert' }, { value: 'UPDATE', label: 'Update' }, { value: 'DELETE', label: 'Delete' }]} />
+      </GrupPanel>
+      <TombolBersihkan onClick={resetFilter}
+        aktif={[filters.q, filters.tabel, filters.aksi, filters.tgl_dari || filters.tgl_sampai].filter(Boolean).length} />
       {stats && (
         <GrupPanel label="Ringkasan">
           <RingkasPanel label="Hari ini" nilai={fmtInt(stats.hari_ini)} />
@@ -241,7 +228,7 @@ export default function AuditLogPage() {
         </GrupPanel>
       )}
     </>,
-    [inputQ, filters, tables, stats])
+    [filters, tables, stats])
 
   useStatusHalaman(`${fmtInt(pagination.total)} log · halaman ${page} dari ${pagination.total_pages}`, [pagination, page])
 
@@ -271,7 +258,7 @@ export default function AuditLogPage() {
       ]} />
       <TabelAtribut
         chip={[
-          { label: 'Cari', nilai: filters.q, hapus: () => { setInputQ(''); setFilters(f => ({ ...f, q: '' })) } },
+          { label: 'Cari', nilai: filters.q, hapus: () => setFilters(f => ({ ...f, q: '' })) },
           { label: 'Tabel', nilai: filters.tabel, hapus: () => setFilters(f => ({ ...f, tabel: '' })) },
           { label: 'Aksi', nilai: filters.aksi, hapus: () => setFilters(f => ({ ...f, aksi: '' })) },
           { label: 'Tanggal', nilai: (filters.tgl_dari || filters.tgl_sampai) && `${filters.tgl_dari || '…'} s/d ${filters.tgl_sampai || '…'}`,

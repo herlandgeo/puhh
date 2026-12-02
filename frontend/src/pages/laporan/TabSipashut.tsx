@@ -385,7 +385,7 @@ function RealisasiPerPetak() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 flex flex-wrap items-end gap-3">
+      <div className="bf p-4 flex flex-wrap items-end gap-3">
         <div>
           <label className="label">Tahun</label>
           <select className="input" value={tahun} onChange={e=>setTahun(Number(e.target.value))}>
@@ -483,7 +483,7 @@ function LuasanPerPetak() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <div><label style={lbl}>Blok</label>
               <select className="input text-sm" value={fRl.kode_blok} onChange={e => setFRl(s=>({...s,kode_blok:e.target.value}))}>
-                <option value="">- Blok -</option>{blokOpts.map(b => <option key={b}>{b}</option>)}
+                <option value="">— Pilih blok —</option>{blokOpts.map(b => <option key={b}>{b}</option>)}
               </select></div>
             <div><label style={lbl}>Petak</label><input className="input text-sm" value={fRl.petak} onChange={e => setFRl(s=>({...s,petak:e.target.value}))} placeholder="Petak" /></div>
             <div><label style={lbl}>Tanggal</label><input type="date" className="input text-sm" value={fRl.tanggal} onChange={e => setFRl(s=>({...s,tanggal:e.target.value}))} /></div>
@@ -804,7 +804,7 @@ function TabSIPASHUTMain() {
   return (
     <div className="space-y-4">
       {/* ── Filter - sama seperti LMKB ── */}
-      <div className="card p-3 flex flex-wrap gap-3 items-end">
+      <div className="bf p-3 flex flex-wrap items-end gap-3">
         <div>
           <label className="block text-xs text-[var(--c-text2)] mb-1">Tahun</label>
           <input type="number" className="input w-24" value={tahun}
@@ -935,7 +935,7 @@ function TabPemanenan() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-3 flex flex-wrap gap-3 items-end">
+      <div className="bf p-3 flex flex-wrap items-end gap-3">
         <div>
           <label className="block text-xs text-[var(--c-text2)] mb-1">Tahun</label>
           <input type="number" className="input w-24" value={tahun}

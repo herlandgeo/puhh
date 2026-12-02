@@ -149,6 +149,8 @@ pub const SQL: &[&str] = &[
      END $f$",
     "DROP TRIGGER IF EXISTS trg_lhp_wajib_bu ON t_lhp_batang",
     "CREATE TRIGGER trg_lhp_wajib_bu BEFORE INSERT ON t_lhp_batang FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_wajib_bu()",
+    // trigger di atas mencari id_batang = x OR UPPER(id_batang) = UPPER(x): tanpa indeks ini setiap batang LHP membaca seluruh Buku Ukur
+    "CREATE INDEX IF NOT EXISTS ix_buku_ukur_id_batang_upper ON t_buku_ukur (UPPER(id_batang))",
     // status_lhp Pengukuran selalu mengikuti LHP, apa pun jalur input LHP-nya (dulu input LHP
     // manual/batch tidak menandai pengukurannya → batang tampil 'belum LHP' padahal ada di LHP & stok).
     "CREATE OR REPLACE FUNCTION sipuhh_lhp_sinkron_ukur() RETURNS trigger LANGUAGE plpgsql AS $f$

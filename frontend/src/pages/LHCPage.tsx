@@ -14,6 +14,7 @@ import KartuRekap, { persen, jumlahKolom } from '../components/KartuRekap'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, TombolBersihkan, OPSI_KELOMPOK, OPSI_SORTIMEN, OPSI_KELAS_DIAMETER, OPSI_TAHUN, labelOpsi } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 
 // ── Format helpers ───────────────────────────────────────
@@ -656,9 +657,8 @@ function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; ke
 // ══════════════════════════════════════════════════════════
 // MAIN PAGE
 // ══════════════════════════════════════════════════════════
-const TAHUN_OPTS = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i)
-const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
-const SORTIMEN_OPTS = ['KB','KBK','KBS','Kayu Bakar','Limbah']
+// LHC (rencana tebang) juga mengenal sortimen Kayu Bakar & Limbah
+const SORTIMEN_LHC = [...OPSI_SORTIMEN, 'Kayu Bakar', 'Limbah']
 
 export default function LHCPage() {
   const { hasRole }                       = useAuth()
@@ -673,7 +673,6 @@ export default function LHCPage() {
   const [showHapusBlok, setShowHapusBlok] = useState(false)
   const [toast, setToast]                 = useState('')
   const [filters, setFilters]             = useState({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50})
-  const [inputQ, setInputQ]               = useState('')
   const [bloks, setBloks]                 = useState<string[]>([])
 
   useEffect(() => {
@@ -692,8 +691,7 @@ export default function LHCPage() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
-  const resetFilter = () => { setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50}); setInputQ(''); setPage(1) }
+  const resetFilter = () => { setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50}); setPage(1) }
 
   const doDelete = async (id: string) => {
     if (!await confirmDialog({ title: 'Hapus Data Pohon', message: 'Hapus data pohon ini?', confirmText: 'Ya, Hapus' })) return
@@ -715,50 +713,31 @@ export default function LHCPage() {
       ] },
   ], [tab, fetchData])
 
+  const setF = (k: string) => (v: string) => { setFilters(f => ({ ...f, [k]: v })); setPage(1) }
+  const nAktif = [filters.q, filters.tahun, filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length
   usePanelSamping(
     <>
-      <GrupPanel label="Pencarian">
-        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input aria-label="Pencarian" className="input" placeholder="Cari jenis, petak, no pohon…"
-            value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
-          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
-        </form>
+      <GrupPanel label="Pencarian" aktif={filters.q ? 1 : 0}>
+        <KotakCari value={filters.q} onCari={setF('q')} placeholder="Cari jenis, petak, no pohon…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.tahun, filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
-        <select aria-label="Tahun" className="input" value={filters.tahun}
-          onChange={e=>{setFilters(f=>({...f,tahun:e.target.value}));setPage(1)}}>
-          <option value="">Semua tahun</option>
-          {TAHUN_OPTS.map(t=><option key={t} value={String(t)}>{t}</option>)}
-        </select>
-        <select aria-label="Blok" className="input" value={filters.blok}
-          onChange={e=>{setFilters(f=>({...f,blok:e.target.value}));setPage(1)}}>
-          <option value="">Semua blok</option>
-          {bloks.map(b=><option key={b} value={b}>{b}</option>)}
-        </select>
-        <select aria-label="Kelompok jenis" className="input" value={filters.kelompok}
-          onChange={e=>{setFilters(f=>({...f,kelompok:e.target.value}));setPage(1)}}>
-          <option value="">Semua kelompok</option>
-          <option value="Meranti">Meranti</option>
-          <option value="RC">RC</option>
-        </select>
-        <select aria-label="Kelas diameter" className="input" value={filters.kel_diam}
-          onChange={e=>{setFilters(f=>({...f,kel_diam:e.target.value}));setPage(1)}}>
-          <option value="">Semua kelas diameter</option>
-          {KEL_DIAM_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
-        </select>
-        <select aria-label="Sortimen" className="input" value={filters.sortimen}
-          onChange={e=>{setFilters(f=>({...f,sortimen:e.target.value}));setPage(1)}}>
-          <option value="">Semua sortimen</option>
-          {SORTIMEN_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
-        </select>
-        <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
+      <GrupPanel label="Periode" aktif={filters.tahun ? 1 : 0}>
+        <PilihSaring label="Tahun" semua="Semua tahun" value={filters.tahun} onChange={setF('tahun')} opsi={OPSI_TAHUN} />
       </GrupPanel>
+      <GrupPanel label="Lokasi" aktif={filters.blok ? 1 : 0}>
+        <PilihSaring label="Blok" semua="Semua blok" value={filters.blok} onChange={setF('blok')} opsi={bloks} />
+      </GrupPanel>
+      <GrupPanel label="Kayu" aktif={[filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
+        <PilihSaring label="Kelompok" semua="Semua kelompok" value={filters.kelompok} onChange={setF('kelompok')} opsi={OPSI_KELOMPOK} />
+        <PilihSaring label="Sortimen" semua="Semua sortimen" value={filters.sortimen} onChange={setF('sortimen')} opsi={SORTIMEN_LHC} />
+        <PilihSaring label="Kelas diameter" semua="Semua kelas diameter" value={filters.kel_diam} onChange={setF('kel_diam')} opsi={OPSI_KELAS_DIAMETER} />
+      </GrupPanel>
+      <TombolBersihkan onClick={resetFilter} aktif={nAktif} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Pohon" nilai={fmtN(total)} tebal />
         <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
       </GrupPanel>
     </>,
-    [inputQ, filters, total, page, pages])
+    [filters, total, page, pages, bloks])
 
   useStatusHalaman(`${fmtN(total)} pohon · halaman ${page} dari ${pages}`, [total, page, pages])
 
@@ -824,8 +803,9 @@ export default function LHCPage() {
       {tab==='data' && (
         <TabelAtribut
           chip={[
-            { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
-            { label: 'Kelompok', nilai: filters.kelompok, hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
+            { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setPage(1) } },
+            { label: 'Blok', nilai: filters.blok, hapus: () => setF('blok')('') },
+            { label: 'Kelompok', nilai: filters.kelompok && labelOpsi(OPSI_KELOMPOK, filters.kelompok), hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
             { label: 'Kelas diameter', nilai: filters.kel_diam, hapus: () => { setFilters(f => ({ ...f, kel_diam: '' })); setPage(1) } },
             { label: 'Tahun', nilai: filters.tahun, hapus: () => { setFilters(f => ({ ...f, tahun: '' })); setPage(1) } },
             { label: 'Sortimen', nilai: filters.sortimen, hapus: () => { setFilters(f => ({ ...f, sortimen: '' })); setPage(1) } },

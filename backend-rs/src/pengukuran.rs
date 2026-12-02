@@ -101,6 +101,10 @@ fn saring_dasar(a: &HashMap<String, String>, p: &mut Param, w: &mut Vec<String>)
         // kelas diderive dari diameter asli (kolom tersimpan bisa basi), sama dengan daftar LHP
         w.push(format!("({})={}", crate::diameter::sql_kelas_expr("diameter_rata_cm"), p.ikat_str(kel_d)));
     }
+    let sortimen = arg(a, "sortimen");
+    if !sortimen.is_empty() {
+        w.push(format!("({})={}", crate::diameter::sql_sortimen_expr("diameter_rata_cm"), p.ikat_str(sortimen)));
+    }
     if !kontraktor.is_empty() {
         w.push(format!("COALESCE(TRIM(kontraktor),'')={}", p.ikat_str(kontraktor)));
     }
@@ -134,6 +138,10 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     }
     if belum_buku {
         w.push("id_kayu NOT IN (SELECT id_batang FROM t_buku_ukur WHERE id_batang IS NOT NULL)".to_string());
+    }
+    if matches!(arg(&a, "ada_buku_ukur"), "1" | "true") {
+        // sama dengan pemeriksaan trigger trg_lhp_wajib_bu (tak peka huruf)
+        w.push("EXISTS (SELECT 1 FROM t_buku_ukur b WHERE UPPER(b.id_batang) = UPPER(id_kayu))".to_string());
     }
     if !search.is_empty() {
         let n = p.ikat(Some(format!("%{search}%")));

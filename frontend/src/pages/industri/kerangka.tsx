@@ -52,14 +52,14 @@ export function FilterTanggal({ nilai, onUbah, label = 'Periode' }: {
   ]
   const aktif = nilai.dari || nilai.ke
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div className="flex flex-wrap items-end gap-2" role="group" aria-label={label}>
       <div>
-        <label className="label">{label} — dari</label>
+        <label className="label">Dari tanggal</label>
         <input type="date" className="input" value={nilai.dari || ''}
           onChange={e => onUbah({ ...nilai, dari: e.target.value })} />
       </div>
       <div>
-        <label className="label">sampai</label>
+        <label className="label">Sampai tanggal</label>
         <input type="date" className="input" value={nilai.ke || ''}
           onChange={e => onUbah({ ...nilai, ke: e.target.value })} />
       </div>

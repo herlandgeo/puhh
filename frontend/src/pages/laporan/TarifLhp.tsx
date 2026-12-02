@@ -166,7 +166,7 @@ export function TabelTarifLhp({ noLhp, rows, tarif, setTarif, bisaEdit, lhpList 
       {bisaEdit && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <select className="input w-auto max-w-80 text-xs font-mono" value={salinDari} onChange={e => setSalinDari(e.target.value)}>
-            <option value="">- Salin tarif dari LHP lain -</option>
+            <option value="">— Salin tarif dari LHP lain —</option>
             {sumberSalin.map(l => <option key={l.no_lhp} value={l.no_lhp}>{l.no_lhp}</option>)}
           </select>
           <button className="btn btn-secondary btn-sm" onClick={salin} disabled={!salinDari || sibuk}><Copy size={13}/> Salin</button>
@@ -364,7 +364,7 @@ export function ModalUnggahTarif({ onClose, onSaved, noLhp = '' }: { onClose: ()
             {lingkup !== 'lhp' && (
               <label className="flex items-center gap-1">Tahun LHP
                 <select className="input w-auto text-xs py-1" value={tahun} onChange={e => setTahun(e.target.value)}>
-                  <option value="">Semua</option>
+                  <option value="">Semua tahun</option>
                   {Array.from({ length: 6 }, (_, i) => tahunIni - i).map(y => <option key={y} value={y}>{y}</option>)}
                 </select>
               </label>

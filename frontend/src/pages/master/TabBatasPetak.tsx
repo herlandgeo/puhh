@@ -195,14 +195,14 @@ export function TabBatasPetak() {
                   <div>
                     <label className="label">Field Luas (opsional)</label>
                     <select className="input" value={luasField} onChange={e => setLuasField(e.target.value)}>
-                      <option value="">- Tidak ada -</option>
+                      <option value="">— Tidak ada —</option>
                       {fields.map(k => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="label">Field Blok (opsional, untuk filter)</label>
                     <select className="input" value={blokField} onChange={e => setBlokField(e.target.value)}>
-                      <option value="">- Tidak ada -</option>
+                      <option value="">— Tidak ada —</option>
                       {fields.map(k => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </div>

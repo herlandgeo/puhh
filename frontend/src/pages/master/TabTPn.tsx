@@ -92,7 +92,7 @@ export function TabTPn() {
               <input className="input" value={form.nama_tpn} onChange={e=>setForm(f=>({...f,nama_tpn:e.target.value}))}/></div>
             <div><label className="label">Blok RKT</label>
               <select className="input" value={form.kode_blok||''} onChange={e=>setForm(f=>({...f,kode_blok:e.target.value}))}>
-                <option value="">- Blok -</option>{blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
+                <option value="">— Pilih blok —</option>{blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
               </select></div>
             <div><label className="label">Petak</label>
               <input className="input" value={form.petak||''} onChange={e=>setForm(f=>({...f,petak:e.target.value}))}/></div>

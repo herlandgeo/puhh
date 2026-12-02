@@ -41,11 +41,11 @@ export function TabNominal() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 flex flex-wrap items-end gap-3">
+      <div className="bf p-4 flex flex-wrap items-end gap-3">
         <div>
           <label className="label">Tahun <span className="font-normal" style={{color:'var(--c-text3)'}}>(opsional)</span></label>
           <select className="input" value={tahun} onChange={e=>setTahun(e.target.value)}>
-            <option value="">Semua Tahun</option>
+            <option value="">Semua tahun</option>
             {TAHUN_OPT.map(y=><option key={y} value={y}>{y}</option>)}
           </select>
         </div>

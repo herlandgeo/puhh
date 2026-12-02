@@ -115,7 +115,7 @@ export default function LaporanPenggunaanKB() {
           <label className="label">Tanda tangan (GANISPH)</label>
           <select className="input" style={{ minWidth: 190 }} value={ttdId}
             onChange={e => setTtdId(e.target.value)}>
-            <option value="">— pilih petugas —</option>
+            <option value="">— Pilih petugas —</option>
             {petugas.map(p => (
               <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>
             ))}

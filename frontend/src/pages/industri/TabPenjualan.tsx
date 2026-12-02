@@ -256,7 +256,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
         <div className="md:col-span-2">
           <label style={lbl}>Pembeli *</label>
           <select className="input" value={f.kode_pembeli} onChange={e => set('kode_pembeli', e.target.value)}>
-            <option value="">- Pilih Pembeli -</option>
+            <option value="">— Pilih pembeli —</option>
             {pembeli.map(p => <option key={p.kode_pembeli} value={p.kode_pembeli}>{p.nama_pembeli}</option>)}
           </select>
         </div>
@@ -357,7 +357,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
                   <div><label style={lbl}>Kelompok</label>
                     <select className="input" value={x.kelompok_jenis}
                       onChange={e => setI(i, 'kelompok_jenis', e.target.value)}>
-                      <option value="">- Semua -</option>
+                      <option value="">Semua kelompok</option>
                       {KELOMPOK_OPT.map(k => <option key={k} value={k}>{k === 'RC' ? 'Rimba Campuran' : k}</option>)}
                     </select></div>
                   <div className="md:col-span-2"><label style={lbl}>No. Po.KO *</label>

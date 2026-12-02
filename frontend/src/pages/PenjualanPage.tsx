@@ -19,6 +19,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import { useConfirm } from '../components/ConfirmModal'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
@@ -1803,7 +1804,6 @@ export default function PenjualanPage() {
   const [modal,   setModal]           = useState<Rec | 'tambah' | 'upload' | null>(null) // null | 'tambah' | 'upload' | {skshhk: no}
   const [initialIds, setInitialIds]   = useState('')
   const [initialExtra, setInitialExtra] = useState<Rec | null>(null)
-  const [inputQ,  setInputQ]          = useState('')
   const [tab,     setTab]             = useTabUrl('data', ['data','rekap','rekap_skshhk','stapel_jual'])
   // KPI memakan ruang layar; tabel yang dikerjakan operator lebih dulu.
   const [showEmailCfg, setShowEmailCfg] = useState(false)
@@ -1853,45 +1853,32 @@ export default function PenjualanPage() {
   // panel hanya untuk tab Data: tab rekap & stapel punya penyaringnya sendiri
   usePanelSamping(tab === 'data' ? (
     <>
-      <GrupPanel label="Pencarian">
-        <input aria-label="Pencarian" className="input" placeholder="ID batang, SKSHHK, pembeli…"
-          value={inputQ} onChange={e => setInputQ(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') setFilter(f => ({ ...f, q: inputQ })) }} />
-        <button className="btn btn-primary btn-sm" onClick={() => setFilter(f => ({ ...f, q: inputQ }))}>
-          <Search size={13} /> Cari
-        </button>
+      <GrupPanel label="Pencarian" aktif={filter.q ? 1 : 0}>
+        <KotakCari value={filter.q} onCari={v => setFilter(f => ({ ...f, q: v }))} placeholder="ID batang, SKSHHK, pembeli…" />
       </GrupPanel>
 
       <GrupPanel label="Periode" aktif={(filter.tgl_dari || filter.tgl_ke) ? 1 : 0}>
-        <label className="pf-label">Dari</label>
-        <input aria-label="Dari tanggal" type="date" className="input" value={filter.tgl_dari}
-          onChange={e => setFilter(f => ({ ...f, tgl_dari: e.target.value }))} />
-        <label className="pf-label">Sampai</label>
-        <input aria-label="Sampai tanggal" type="date" className="input" value={filter.tgl_ke}
-          onChange={e => setFilter(f => ({ ...f, tgl_ke: e.target.value }))} />
+        <RentangTanggal dari={filter.tgl_dari} sampai={filter.tgl_ke}
+          onDari={v => setFilter(f => ({ ...f, tgl_dari: v }))} onSampai={v => setFilter(f => ({ ...f, tgl_ke: v }))} />
       </GrupPanel>
 
       <GrupPanel label="Pembeli & tujuan" aktif={[filter.pembeli, filter.tujuan].filter(Boolean).length}>
-        <select aria-label="Pembeli" className="input" value={filter.pembeli}
-          onChange={e => setFilter(f => ({ ...f, pembeli: e.target.value }))}>
-          <option value="">Semua pembeli</option>
-          {(stats?.per_pembeli || []).map((x: Rec) => (
-            <option key={x.pembeli} value={x.pembeli}>{x.pembeli}</option>
-          ))}
-        </select>
-        <input aria-label="Tujuan" className="input" list="daftar-tujuan-skshhk" placeholder="Semua tujuan"
-          value={filter.tujuan} onChange={e => setFilter(f => ({ ...f, tujuan: e.target.value }))} />
+        <PilihSaring label="Pembeli" semua="Semua pembeli" value={filter.pembeli}
+          onChange={v => setFilter(f => ({ ...f, pembeli: v }))}
+          opsi={(stats?.per_pembeli || []).map((x: Rec) => String(x.pembeli))} />
+        <label className="pf-medan">
+          <span className="pf-label">Tujuan</span>
+          <input className="input" list="daftar-tujuan-skshhk" placeholder="Semua tujuan"
+            value={filter.tujuan} onChange={e => setFilter(f => ({ ...f, tujuan: e.target.value }))} />
+        </label>
         <datalist id="daftar-tujuan-skshhk">
           {(stats?.per_tujuan || []).map((t: Rec) => (
             <option key={t.tujuan} value={t.tujuan}>{`${t.batang} batang · ${t.volume} m³`}</option>
           ))}
         </datalist>
-        <button className="btn btn-secondary btn-sm"
-          onClick={() => { setInputQ(''); setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '',
-                                                      tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' }) }}>
-          Bersihkan penyaring
-        </button>
       </GrupPanel>
+      <TombolBersihkan aktif={[filter.q, filter.tgl_dari || filter.tgl_ke, filter.pembeli, filter.tujuan].filter(Boolean).length}
+        onClick={() => setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '', tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' })} />
 
       <GrupPanel label="Hasil penyaring">
         <RingkasPanel label="Baris tampil" nilai={fmtN(pg.total)} tebal />
@@ -1903,7 +1890,7 @@ export default function PenjualanPage() {
       </GrupPanel>
     </>
   ) : null,
-    [tab, inputQ, filter, stats, pg.total])
+    [tab, filter, stats, pg.total])
 
   // Perintah halaman dikirim ke pita di kepala layar, bukan digambar sendiri
   // di badan halaman.
@@ -2023,12 +2010,12 @@ export default function PenjualanPage() {
           klik ganda → detail SKSHHK, Salin → tempel ke Excel/Word. */}
       <TabelAtribut
         chip={[
-          { label: 'Cari', nilai: filter.q, hapus: () => { setInputQ(''); setFilter(f => ({ ...f, q: '' })) } },
+          { label: 'Cari', nilai: filter.q, hapus: () => { setFilter(f => ({ ...f, q: '' })) } },
           { label: 'Tanggal', nilai: (filter.tgl_dari || filter.tgl_ke) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_ke || '…'}`,
             hapus: () => setFilter(f => ({ ...f, tgl_dari: '', tgl_ke: '' })) },
           { label: 'Pembeli', nilai: filter.pembeli, hapus: () => setFilter(f => ({ ...f, pembeli: '' })) },
           { label: 'Tujuan', nilai: filter.tujuan, hapus: () => setFilter(f => ({ ...f, tujuan: '' })) },
-        ]} bersihkan={() => { setInputQ(''); setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '', tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' }) }}
+        ]} bersihkan={() => { setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '', tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' }) }}
        
         judul={`Penjualan — hal ${pg.page}/${pg.total_pages || 1}`}
         kolom={kolomJual} baris={rows} kunciBaris="id"

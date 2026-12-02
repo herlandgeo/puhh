@@ -71,7 +71,7 @@ export default function TabDKDS() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 flex flex-wrap items-end gap-3">
+      <div className="bf p-4 flex flex-wrap items-end gap-3">
         <div><label style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }}>Tahun</label>
           <select className="input" value={tahun} onChange={e => setTahun(+e.target.value)}>
             {tahunOptions().map(y => <option key={y}>{y}</option>)}

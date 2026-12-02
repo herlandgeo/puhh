@@ -16,6 +16,7 @@ import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
@@ -587,20 +588,17 @@ export default function UserPage() {
 
   usePanelSamping(tab === 'pengguna' ? (
     <>
-      <GrupPanel label="Pencarian">
-        <input aria-label="Pencarian" className="input" placeholder="Username, nama, jabatan…" value={q} onChange={e => setQ(e.target.value)} />
+      <GrupPanel label="Pencarian" aktif={q ? 1 : 0}>
+        <KotakCari value={q} onCari={setQ} placeholder="Username, nama, jabatan…" tunda={150} />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={(filterStatus !== 'semua' ? 1 : 0) + (filterRole ? 1 : 0)}>
-        <select aria-label="Status" className="input" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
-          <option value="semua">Semua status</option>
-          <option value="aktif">Aktif</option>
-          <option value="nonaktif">Nonaktif</option>
-        </select>
-        <select aria-label="Role" className="input" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
-          <option value="">Semua role</option>
-          {ROLES.map(r => <option key={r} value={r}>{ROLE_CFG[r].label}</option>)}
-        </select>
+      <GrupPanel label="Status" aktif={(filterStatus !== 'semua' ? 1 : 0) + (filterRole ? 1 : 0)}>
+        <PilihSaring label="Status akun" semua="Semua status" value={filterStatus === 'semua' ? '' : filterStatus}
+          onChange={v => setFilterStatus(v || 'semua')} opsi={[{ value: 'aktif', label: 'Aktif' }, { value: 'nonaktif', label: 'Nonaktif' }]} />
+        <PilihSaring label="Role" semua="Semua role" value={filterRole} onChange={setFilterRole}
+          opsi={ROLES.map(r => ({ value: r, label: ROLE_CFG[r].label }))} />
       </GrupPanel>
+      <TombolBersihkan aktif={[q, filterStatus !== 'semua', filterRole].filter(Boolean).length}
+        onClick={() => { setQ(''); setFilterStatus('semua'); setFilterRole('') }} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Total user" nilai={stats.total} />
         <RingkasPanel label="Aktif" nilai={stats.aktif} tebal />

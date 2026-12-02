@@ -161,12 +161,12 @@ export function TabRencanaOp() {
               <input type="number" className="input" value={form.tahun} onChange={e => setForm(f => ({ ...f, tahun: +e.target.value }))} /></div>
             <div className="md:col-span-2"><label style={lbl}>Blok *</label>
               <select className="input" value={form.kode_blok} onChange={e => setForm(f => ({ ...f, kode_blok: e.target.value, petak_base: '' }))}>
-                <option value="">- Pilih Blok (LHC) -</option>
+                <option value="">— Pilih blok (LHC) —</option>
                 {bd.blok.map(b => <option key={b} value={b}>{b}</option>)}
               </select></div>
             <div><label style={lbl}>Petak *</label>
               <select className="input" value={form.petak_base} onChange={e => setForm(f => ({ ...f, petak_base: e.target.value }))} disabled={!form.kode_blok}>
-                <option value="">- Petak -</option>
+                <option value="">— Pilih petak —</option>
                 {petakOpt.map(p => <option key={p} value={p}>{p}</option>)}
               </select></div>
             <div><label style={lbl}>Anak Petak</label>
@@ -194,7 +194,7 @@ export function TabRencanaOp() {
             <div className="md:col-span-2"><label style={lbl}>Kontraktor</label>
               <select className="input" value={form.kode_kontraktor}
                 onChange={e => setForm(f => ({ ...f, kode_kontraktor: e.target.value }))}>
-                <option value="">- Pilih Kontraktor -</option>
+                <option value="">— Pilih kontraktor —</option>
                 {kontraktorList.filter(k => k.status !== 'Nonaktif').map(k => (
                   <option key={k.kode_kontraktor} value={k.kode_kontraktor}>{k.nama_kontraktor}</option>
                 ))}

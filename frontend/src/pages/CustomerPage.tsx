@@ -14,6 +14,7 @@ import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
 import { fmtVol as fmtV, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
@@ -1118,7 +1119,6 @@ export default function CustomerPage() {
   const [rows,     setRows]       = useState<Customer[]>([])
   const [loading,  setLoading]    = useState(true)
   const [modal,    setModal]      = useState<Rec | 'tambah' | null>(null)
-  const [inputQ,       setInputQ]     = useState('')
   const [search,       setSearch]     = useState('')
   const [expanded,     setExpanded]   = useState<number | null>(null)
   const [showNonaktif, setShowNonaktif] = useState(false)
@@ -1183,7 +1183,6 @@ export default function CustomerPage() {
     } catch {}
   }
 
-  const applySearch = (e: FormEvent) => { e.preventDefault(); setSearch(inputQ); load(inputQ, showNonaktif) }
 
   usePitaHalaman([
     { label: 'Data',
@@ -1196,19 +1195,23 @@ export default function CustomerPage() {
 
   usePanelSamping(
     <>
-      <GrupPanel label="Pencarian">
-        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input aria-label="Pencarian" className="input" placeholder="Nama atau kode pembeli…" value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
-          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
-          <button type="button" onClick={()=>{setInputQ('');setSearch('');load('')}} className="btn btn-secondary btn-sm">Reset</button>
-        </form>
+      <GrupPanel label="Pencarian" aktif={search ? 1 : 0}>
+        <KotakCari value={search} onCari={v => { setSearch(v); load(v, showNonaktif) }} placeholder="Nama atau kode pembeli…" />
       </GrupPanel>
+      <GrupPanel label="Status" aktif={showNonaktif ? 1 : 0}>
+        <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color:'var(--c-text2)' }}>
+          <input type="checkbox" checked={showNonaktif} onChange={() => setShowNonaktif(v => !v)}/>
+          Tampilkan pembeli nonaktif
+        </label>
+      </GrupPanel>
+      <TombolBersihkan aktif={[search, showNonaktif].filter(Boolean).length}
+        onClick={() => { setSearch(''); setShowNonaktif(false); load('', false) }} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Pembeli" nilai={rows.length} tebal />
         <RingkasPanel label="Aktif" nilai={rows.filter(r => r.status === 'Aktif').length} />
       </GrupPanel>
     </>,
-    [inputQ, rows, showNonaktif])
+    [search, rows, showNonaktif])
 
   useStatusHalaman(`${rows.length} pembeli` + (expanded ? ' · 1 dibuka' : ''), [rows.length, expanded])
 
@@ -1253,9 +1256,9 @@ export default function CustomerPage() {
       {/* Tabel atribut customer; baris terpilih dirinci di panel bawah */}
       <TabelAtribut
         chip={[
-          { label: 'Cari', nilai: search, hapus: () => { setInputQ(''); setSearch(''); load('', showNonaktif) } },
+          { label: 'Cari', nilai: search, hapus: () => { setSearch(''); load('', showNonaktif) } },
           { label: 'Nonaktif', nilai: showNonaktif && 'ikut tampil', hapus: () => setShowNonaktif(false) },
-        ]}
+        ]} bersihkan={() => { setSearch(''); setShowNonaktif(false); load('', false) }}
        
         judul="Pembeli"
         kolom={kolom} baris={rows} kunciBaris="id"

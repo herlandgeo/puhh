@@ -618,7 +618,7 @@ function CustomVarBuilder() {
             <div className="col-span-3">
               <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Variabel A</label>
               <select value={exprA} onChange={e => setExprA(e.target.value)} className="input text-xs w-full font-mono">
-                <option value="">- pilih -</option>
+                <option value="">— Pilih —</option>
                 {allMathVars.map(v => <option key={v.name} value={v.name}>{v.name} ({v.desc})</option>)}
               </select>
             </div>
@@ -634,7 +634,7 @@ function CustomVarBuilder() {
             <div className="col-span-3">
               <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Variabel B</label>
               <select value={exprB} onChange={e => setExprB(e.target.value)} className="input text-xs w-full font-mono">
-                <option value="">- pilih -</option>
+                <option value="">— Pilih —</option>
                 {allMathVars.map(v => <option key={v.name} value={v.name}>{v.name} ({v.desc})</option>)}
               </select>
             </div>

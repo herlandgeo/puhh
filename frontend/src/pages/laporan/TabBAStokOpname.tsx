@@ -105,7 +105,7 @@ export function TabBAStokOpname() {
 
   return (
     <div className="space-y-3">
-      <div className="card p-3 flex flex-wrap gap-3 items-end">
+      <div className="bf p-3 flex flex-wrap items-end gap-3">
         <Field label="Tahun Stock Opname">
           <select className="input text-sm" style={{ width: 110 }} value={tahun}
             onChange={e => {

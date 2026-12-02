@@ -13,6 +13,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 
 import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
@@ -741,28 +742,20 @@ export default function BuckingPage({ embedded = false }) {
   // tertanam = panel milik induk; tab Rekap punya isinya sendiri → panel disembunyikan
   usePanelSamping(embedded ? false : tab !== 'data' ? null : (
     <>
-      <GrupPanel label="Pencarian">
-        <input aria-label="Pencarian" className="input" placeholder="ID potongan, batang induk…"
-          value={inputQ} onChange={e => setInputQ(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && cari()}/>
-        <button className="btn btn-primary btn-sm" onClick={cari}><Search size={13}/> Cari</button>
+      <GrupPanel label="Pencarian" aktif={filter.q ? 1 : 0}>
+        <KotakCari value={filter.q} onCari={v => { setInputQ(v); setFilter(f => ({ ...f, q: v })); setPage(1) }} placeholder="ID potongan, batang induk…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filter.status, filter.tgl_dari, filter.tgl_sampai].filter(Boolean).length}>
-        <select aria-label="Status" className="input" value={filter.status}
-          onChange={e => { setFilter(f=>({...f,status:e.target.value})); setPage(1) }}>
-          <option value="">Semua status</option>
-          <option value="AKTIF">Aktif</option>
-          <option value="TERJUAL">Terjual</option>
-          <option value="VOID">Void</option>
-        </select>
-        <label className="pf-label">Dari tanggal</label>
-        <input aria-label="Dari tanggal" className="input" type="date" value={filter.tgl_dari}
-          onChange={e => { setFilter(f=>({...f,tgl_dari:e.target.value})); setPage(1) }}/>
-        <label className="pf-label">Sampai tanggal</label>
-        <input aria-label="Sampai tanggal" className="input" type="date" value={filter.tgl_sampai}
-          onChange={e => { setFilter(f=>({...f,tgl_sampai:e.target.value})); setPage(1) }}/>
-        <button className="btn btn-secondary btn-sm" onClick={bersihkan}>Bersihkan penyaring</button>
+      <GrupPanel label="Periode" aktif={(filter.tgl_dari || filter.tgl_sampai) ? 1 : 0}>
+        <RentangTanggal dari={filter.tgl_dari} sampai={filter.tgl_sampai}
+          onDari={v => { setFilter(f => ({ ...f, tgl_dari: v })); setPage(1) }}
+          onSampai={v => { setFilter(f => ({ ...f, tgl_sampai: v })); setPage(1) }} />
       </GrupPanel>
+      <GrupPanel label="Status" aktif={filter.status ? 1 : 0}>
+        <PilihSaring label="Status potongan" semua="Semua status" value={filter.status}
+          onChange={v => { setFilter(f => ({ ...f, status: v })); setPage(1) }}
+          opsi={[{ value: 'AKTIF', label: 'Aktif' }, { value: 'TERJUAL', label: 'Terjual' }, { value: 'VOID', label: 'Void' }]} />
+      </GrupPanel>
+      <TombolBersihkan onClick={bersihkan} aktif={[filter.q, filter.status, filter.tgl_dari || filter.tgl_sampai].filter(Boolean).length} />
       {stats && (
         <GrupPanel label="Ringkasan">
           <RingkasPanel label="Batang dibucking" nilai={fmt(stats.total_batang_dibucking)} />
@@ -773,7 +766,7 @@ export default function BuckingPage({ embedded = false }) {
         </GrupPanel>
       )}
     </>
-  ), [embedded, tab, inputQ, filter, stats])
+  ), [embedded, tab, filter, stats])
 
   useStatusHalaman(embedded ? false : `${fmt(pagination.total)} potongan · halaman ${page} dari ${pagination.total_pages}`,
     [embedded, pagination, page])

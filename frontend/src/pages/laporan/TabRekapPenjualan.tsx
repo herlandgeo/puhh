@@ -44,7 +44,7 @@ export function TabRekapPenjualan() {
         <div className="text-sm font-semibold text-[var(--c-text2)] uppercase tracking-wider">
           Filter Rekap Penjualan
         </div>
-        <div className="flex flex-wrap gap-3 items-end">
+        <div className="bf p-3 flex flex-wrap items-end gap-3">
           <div>
             <label className="label">Tanggal Dari</label>
             <input type="date" className="input w-36"
@@ -58,7 +58,7 @@ export function TabRekapPenjualan() {
           <div>
             <label className="label">Pembeli</label>
             <select className="input w-56" value={pembeli} onChange={e => setPembeli(e.target.value)}>
-              <option value="">- Semua Pembeli -</option>
+              <option value="">Semua pembeli</option>
               {pembelihList.map(p => (
                 <option key={p} value={p}>{p}</option>
               ))}
@@ -76,7 +76,7 @@ export function TabRekapPenjualan() {
             <div className="text-xs mb-1" style={{ color: 'var(--c-text3)' }}>GANISPH</div>
             <select className="input w-auto text-xs" value={ttd.ttd_ganisph_id}
               onChange={e => setTtd(t => ({ ...t, ttd_ganisph_id: e.target.value }))}>
-              <option value="">- Otomatis (pertama aktif) -</option>
+              <option value="">— Otomatis (pertama aktif) —</option>
               {ganisphList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}
@@ -86,7 +86,7 @@ export function TabRekapPenjualan() {
             <div className="text-xs mb-1" style={{ color: 'var(--c-text3)' }}>Kasie / Pimpinan</div>
             <select className="input w-auto text-xs" value={ttd.ttd_kasie_id}
               onChange={e => setTtd(t => ({ ...t, ttd_kasie_id: e.target.value }))}>
-              <option value="">- Otomatis (pertama aktif) -</option>
+              <option value="">— Otomatis (pertama aktif) —</option>
               {pimpinanList.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}</option>
               ))}

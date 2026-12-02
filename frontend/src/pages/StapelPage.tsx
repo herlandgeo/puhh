@@ -16,6 +16,7 @@ import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, TombolBersihkan, OPSI_KELOMPOK } from '../components/Saring'
 import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 const KELOMPOK = ['Meranti', 'RC']
@@ -40,7 +41,37 @@ const BULAN_OPTS = bulanOptions()
 /* ══════════════════════════════════════════════════════
    TAB 1 - Pengukuran Stapel
 ══════════════════════════════════════════════════════ */
-function TabPengukuran() {
+/** Penyaring tab stapel di panel kiri (pola baku) + ringkasan stapel yang sama di semua tab. */
+function usePanelStapel(rekap: Rec | null, q: string, setQ: (v: string) => void, bulan: string, setBulan: (v: string) => void,
+                        cari: string, kelompok?: { v: string; set: (v: string) => void }) {
+  const nAktif = [q, bulan, kelompok?.v].filter(Boolean).length
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian" aktif={q ? 1 : 0}>
+        <KotakCari value={q} onCari={setQ} placeholder={cari} />
+      </GrupPanel>
+      <GrupPanel label="Periode" aktif={bulan ? 1 : 0}>
+        <PilihSaring label="Bulan" semua="Semua bulan" value={bulan} onChange={setBulan} opsi={BULAN_OPTS.map(o => ({ value: o.val, label: o.lbl }))} />
+      </GrupPanel>
+      {kelompok && (
+        <GrupPanel label="Kayu" aktif={kelompok.v ? 1 : 0}>
+          <PilihSaring label="Kelompok" semua="Semua kelompok" value={kelompok.v} onChange={kelompok.set} opsi={OPSI_KELOMPOK.slice(0, 2)} />
+        </GrupPanel>
+      )}
+      <TombolBersihkan aktif={nAktif} onClick={() => { setQ(''); setBulan(''); kelompok?.set('') }} />
+      {rekap && (
+        <GrupPanel label="Ringkasan stapel">
+          <RingkasPanel label="Volume SM" nilai={`${fmtV2(rekap.summary?.total_volume_sm)} m³`} />
+          <RingkasPanel label="Volume konversi" nilai={`${fmtV2(rekap.summary?.total_volume_konversi)} m³`} />
+          <RingkasPanel label="Total LHP" nilai={`${fmtV2(rekap.summary?.total_lhp_volume)} m³`} tebal />
+          <RingkasPanel label="Total terjual" nilai={`${fmtV2(rekap.summary?.total_jual_volume)} m³`} tebal />
+        </GrupPanel>
+      )}
+    </>,
+    [rekap, q, bulan, kelompok?.v])
+}
+
+function TabPengukuran({ rekap }: { rekap: Rec | null }) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
@@ -102,27 +133,12 @@ function TabPengukuran() {
   const vsm  = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '-'
   const vkov = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi) * parseFloat(f.konversi || 0.63)).toFixed(2) : '-'
 
+  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari ID, jenis, keterangan…', { v: kelompok, set: setKelompok })
   return (
     <div className="space-y-4">
       {/* Filter bar */}
       <div className="card p-3 flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 rounded-lg overflow-hidden" style={{ border: '1px solid var(--c-border)' }}>
-          {['', ...KELOMPOK].map(k => (
-            <button key={k} onClick={() => setKelompok(k)}
-              className={`px-3 py-1.5 text-xs font-medium transition-colors ${kelompok === k ? 'bg-[var(--c-accent)] text-white' : 'text-[var(--c-text2)] hover:text-[var(--c-text)]'}`}>
-              {k || 'Semua'}
-            </button>
-          ))}
-        </div>
-        <select className="input w-auto text-sm" value={bulan} onChange={e => { setBulan(e.target.value); setPage(1) }}>
-          <option value="">- Semua Bulan -</option>
-          {BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
-        </select>
-        <div className="flex-1 min-w-[180px] relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--c-text3)' }}/>
-          <input className="input pl-8 text-sm" placeholder="Cari ID, jenis, keterangan…"
-            value={q} onChange={e => setQ(e.target.value)}/>
-        </div>
+        <div className="flex-1"/>
         {canEdit && (
           <button onClick={() => initForm()} className="btn btn-primary btn-sm">
             <Plus size={13}/> Input Tumpukan
@@ -238,7 +254,7 @@ function TabPengukuran() {
 /* ══════════════════════════════════════════════════════
    TAB 2 - LHP Stapel
 ══════════════════════════════════════════════════════ */
-function TabLHP() {
+function TabLHP({ rekap }: { rekap: Rec | null }) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
@@ -288,18 +304,11 @@ function TabLHP() {
     catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
+  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari No LHP, tumpukkan, petak…')
   return (
     <div className="space-y-4">
       <div className="card p-3 flex flex-wrap items-center gap-2">
-        <select className="input w-auto text-sm" value={bulan} onChange={e => { setBulan(e.target.value); setPage(1) }}>
-          <option value="">- Semua Bulan -</option>
-          {BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
-        </select>
-        <div className="flex-1 min-w-[180px] relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--c-text3)' }}/>
-          <input className="input pl-8 text-sm" placeholder="Cari No LHP, tumpukkan, petak…"
-            value={q} onChange={e => setQ(e.target.value)}/>
-        </div>
+        <div className="flex-1"/>
         {canEdit && <button onClick={() => initForm()} className="btn btn-primary btn-sm"><Plus size={13}/> Tambah LHP</button>}
         <button onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/>
@@ -382,7 +391,7 @@ function TabLHP() {
 /* ══════════════════════════════════════════════════════
    TAB 3 - Penjualan / PO Stapel
 ══════════════════════════════════════════════════════ */
-function TabPenjualan() {
+function TabPenjualan({ rekap }: { rekap: Rec | null }) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
@@ -444,18 +453,11 @@ function TabPenjualan() {
     catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
+  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari No SKSHHK, PO, tujuan, jenis…')
   return (
     <div className="space-y-4">
       <div className="card p-3 flex flex-wrap items-center gap-2">
-        <select className="input w-auto text-sm" value={bulan} onChange={e => { setBulan(e.target.value); setPage(1) }}>
-          <option value="">- Semua Bulan -</option>
-          {BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
-        </select>
-        <div className="flex-1 min-w-[180px] relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--c-text3)' }}/>
-          <input className="input pl-8 text-sm" placeholder="Cari No SKSHHK, PO, tujuan, jenis…"
-            value={q} onChange={e => setQ(e.target.value)}/>
-        </div>
+        <div className="flex-1"/>
         {canEdit && <button onClick={() => initForm()} className="btn btn-primary btn-sm"><Plus size={13}/> Tambah PO</button>}
         <button onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/>
@@ -621,14 +623,7 @@ export default function StapelPage() {
       ) },
   ], [tab])
 
-  usePanelSamping(rekap ? (
-    <GrupPanel label="Ringkasan stapel">
-      <RingkasPanel label="Volume SM" nilai={`${fmtV2(rekap.summary?.total_volume_sm)} m³`} />
-      <RingkasPanel label="Volume konversi" nilai={`${fmtV2(rekap.summary?.total_volume_konversi)} m³`} />
-      <RingkasPanel label="Total LHP" nilai={`${fmtV2(rekap.summary?.total_lhp_volume)} m³`} tebal />
-      <RingkasPanel label="Total terjual" nilai={`${fmtV2(rekap.summary?.total_jual_volume)} m³`} tebal />
-    </GrupPanel>
-  ) : null, [rekap])
+
 
   useStatusHalaman(`Stapel meter · ${TABS.find(t => t.id === tab)?.label}`, [tab])
 
@@ -642,9 +637,9 @@ export default function StapelPage() {
           { label: 'Total Terjual', warna: '#16a34a', nilai: `${fmtV2(rekap.summary?.total_jual_volume)} m³` },
         ]} />
       )}
-      {tab === 'pengukuran' && <TabPengukuran />}
-      {tab === 'lhp'        && <TabLHP />}
-      {tab === 'penjualan'  && <TabPenjualan />}
+      {tab === 'pengukuran' && <TabPengukuran rekap={rekap} />}
+      {tab === 'lhp'        && <TabLHP rekap={rekap} />}
+      {tab === 'penjualan'  && <TabPenjualan rekap={rekap} />}
     </div>
   )
 }

@@ -75,7 +75,7 @@ function TarifPerLhp() {
       <div className="flex items-center gap-2 flex-wrap">
         <label className="flex items-center gap-1 text-xs">Tahun LHP
           <select className="input w-auto text-xs py-1" value={tahun} onChange={e => setTahun(e.target.value)}>
-            <option value="">Semua</option>
+            <option value="">Semua tahun</option>
             {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
@@ -239,9 +239,9 @@ function TarifTahunan() {
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
-          <label className="text-xs" style={{ color:'var(--c-text2)' }}>Filter Tahun</label>
+          <label className="text-xs" style={{ color:'var(--c-text2)' }}>Tahun</label>
           <select className="input w-auto" value={tahun} onChange={e => setTahun(e.target.value)}>
-            <option value="">Semua</option>
+            <option value="">Semua tahun</option>
             {Array.from({ length: 8 }, (_, i) => thisYear - i + 1).map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </div>
@@ -274,7 +274,7 @@ function TarifTahunan() {
             <div>
               <label className="label">Jenis Kayu *</label>
               <select className="input" value={form.kode_jenis} onChange={e => setForm(f => ({ ...f, kode_jenis: e.target.value }))}>
-                <option value="">- Pilih -</option>
+                <option value="">— Pilih —</option>
                 {jenisList.map(j => <option key={j.kode_jenis} value={j.kode_jenis}>{j.nama_jenis} ({j.kelompok})</option>)}
               </select>
             </div>

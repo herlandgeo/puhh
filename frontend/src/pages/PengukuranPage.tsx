@@ -13,6 +13,7 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan, OPSI_KELOMPOK, OPSI_SORTIMEN, OPSI_KELAS_DIAMETER, labelOpsi } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
@@ -1731,7 +1732,6 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
   )
 }
 
-const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
 
 // Edit data ukur (superadmin). Volume, vol GR & kelas diameter dihitung ulang server, dan batang
 // LHP hasil pengukuran ini ikut diperbarui.
@@ -1810,7 +1810,7 @@ export default function PengukuranPage() {
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
   // ?belum_lhp=1 (dari lonceng notifikasi) langsung menyaring batang yang belum masuk LHP
-  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai: new URLSearchParams(window.location.search).get('tgl_sampai') || '', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
+  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', sortimen:'', tgl_dari:'', tgl_sampai: new URLSearchParams(window.location.search).get('tgl_sampai') || '', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
   // tautan lonceng diklik saat halaman ini sudah terbuka: komponen tidak dipasang ulang, baca lagi URL-nya
   const [urlParams] = useSearchParams()
   const urlBelumLhp = urlParams.get('belum_lhp'), urlTglSampai = urlParams.get('tgl_sampai')
@@ -1819,7 +1819,6 @@ export default function PengukuranPage() {
     setFilters(f => ({ ...f, belum_lhp: '1', tgl_sampai: urlTglSampai || f.tgl_sampai }))
     setPage(1)
   }, [urlBelumLhp, urlTglSampai])
-  const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')
   const [opts, setOpts]             = useState<{ blok: string[]; kontraktor: string[]; tahun: string[]; tpn: Rec[] }>({ blok: [], kontraktor: [], tahun: [], tpn: [] })
@@ -1884,92 +1883,61 @@ export default function PengukuranPage() {
   ], [tab, page, hasRole, showHapusPanel, filters])
 
   // panel hanya untuk tab Data: Rekap, Buku Ukur & Stapel punya penyaringnya sendiri
+  const setF = (k: string) => (v: string) => { setFilters(f => ({ ...f, [k]: v })); setPage(1) }
+  const setTgl = (k: 'tgl_dari' | 'tgl_sampai') => (v: string) => { setQuickTahun(''); setQuickBulan(''); setF(k)(v) }
+  const nAktif = [filters.q, filters.blok, filters.tpn, filters.kelompok, filters.sortimen, filters.kel_diam, filters.kontraktor,
+    filters.belum_buku_ukur, filters.belum_lhp, filters.tgl_dari || filters.tgl_sampai].filter(Boolean).length
+  // panel hanya untuk tab Data: Rekap, Buku Ukur & Stapel punya penyaringnya sendiri
   usePanelSamping(tab === 'data' ? (
     <>
-      <GrupPanel label="Pencarian">
-        <input aria-label="Pencarian" className="input" placeholder="ID, jenis, petak, blok…"
-          value={inputQ} onChange={e => setInputQ(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') { setFilters(f => ({ ...f, q: inputQ })); setPage(1) } }} />
-        <button className="btn btn-primary btn-sm" onClick={() => { setFilters(f => ({ ...f, q: inputQ })); setPage(1) }}>
-          <Search size={13}/> Cari
-        </button>
+      <GrupPanel label="Pencarian" aktif={filters.q ? 1 : 0}>
+        <KotakCari value={filters.q} onCari={setF('q')} placeholder="ID, jenis, petak, blok…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.blok, filters.kelompok, filters.kel_diam, filters.kontraktor, filters.tpn, filters.belum_buku_ukur, filters.belum_lhp].filter(Boolean).length}>
-        <select aria-label="Blok" className="input" value={filters.blok}
-          onChange={e => { setFilters(f => ({ ...f, blok: e.target.value })); setPage(1) }}>
-          <option value="">Semua blok RKT</option>
-          {(opts.blok || []).map(b => <option key={b} value={b}>{b}</option>)}
-        </select>
-        <select aria-label="Kelompok jenis" className="input" value={filters.kelompok}
-          onChange={e => { setFilters(f=>({...f,kelompok:e.target.value})); setPage(1) }}>
-          <option value="">Semua kelompok</option>
-          <option value="Meranti">Meranti</option>
-          <option value="RC">RC</option>
-        </select>
-        <select aria-label="Kelas diameter" className="input" value={filters.kel_diam}
-          onChange={e => { setFilters(f=>({...f,kel_diam:e.target.value})); setPage(1) }}>
-          <option value="">Semua kelas diameter</option>
-          {KEL_DIAM_OPTS.map(k => <option key={k} value={k}>{k}</option>)}
-        </select>
-        <select aria-label="Kontraktor" className="input" value={filters.kontraktor}
-          onChange={e => { setFilters(f => ({ ...f, kontraktor: e.target.value })); setPage(1) }}>
-          <option value="">Semua kontraktor</option>
-          {(opts.kontraktor || []).map(k => <option key={k} value={k}>{k}</option>)}
-        </select>
-        <select aria-label="TPn" className="input" value={filters.tpn}
-          title="TPn tempat kayu dikumpulkan (master TPn)"
-          onChange={e => { setFilters(f=>({...f,tpn:e.target.value})); setPage(1) }}>
-          <option value="">Semua TPn</option>
-          <option value="-">TPn belum diisi</option>
-          {(opts.tpn || []).map(t => (
-            <option key={t.kode_tpn} value={t.kode_tpn}>
-              {t.kode_tpn}{t.nama_tpn ? ` — ${t.nama_tpn}` : ''}
-            </option>
-          ))}
-        </select>
+      <GrupPanel label="Periode" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
+        <PilihSaring label="Tahun ukur" semua="Semua tahun" value={quickTahun} opsi={opts.tahun || []}
+          onChange={t => { setQuickTahun(t); setQuickBulan(''); applyQuickDate(t, '') }} />
+        {quickTahun && (
+          <PilihSaring label="Bulan" semua="Semua bulan" value={quickBulan} opsi={BULAN_OPTS.map(([value, label]) => ({ value, label }))}
+            onChange={b => { setQuickBulan(b); applyQuickDate(quickTahun, b) }} />
+        )}
+        <RentangTanggal dari={filters.tgl_dari} sampai={filters.tgl_sampai} onDari={setTgl('tgl_dari')} onSampai={setTgl('tgl_sampai')} />
+      </GrupPanel>
+      <GrupPanel label="Lokasi" aktif={[filters.blok, filters.tpn].filter(Boolean).length}>
+        <PilihSaring label="Blok" semua="Semua blok" value={filters.blok} onChange={setF('blok')} opsi={opts.blok || []} />
+        <PilihSaring label="TPn" semua="Semua TPn" value={filters.tpn} onChange={setF('tpn')}
+          opsi={[{ value: '-', label: 'TPn belum diisi' },
+            ...(opts.tpn || []).map(t => ({ value: t.kode_tpn, label: `${t.kode_tpn}${t.nama_tpn ? ` — ${t.nama_tpn}` : ''}` }))]} />
+      </GrupPanel>
+      <GrupPanel label="Kayu" aktif={[filters.kelompok, filters.sortimen, filters.kel_diam].filter(Boolean).length}>
+        <PilihSaring label="Kelompok" semua="Semua kelompok" value={filters.kelompok} onChange={setF('kelompok')} opsi={OPSI_KELOMPOK} />
+        <PilihSaring label="Sortimen" semua="Semua sortimen" value={filters.sortimen} onChange={setF('sortimen')} opsi={OPSI_SORTIMEN} />
+        <PilihSaring label="Kelas diameter" semua="Semua kelas diameter" value={filters.kel_diam} onChange={setF('kel_diam')} opsi={OPSI_KELAS_DIAMETER} />
+      </GrupPanel>
+      <GrupPanel label="Status" aktif={[filters.kontraktor, filters.belum_buku_ukur, filters.belum_lhp].filter(Boolean).length}>
+        <PilihSaring label="Kontraktor" semua="Semua kontraktor" value={filters.kontraktor} onChange={setF('kontraktor')} opsi={opts.kontraktor || []} />
         <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color:'var(--c-text2)' }}>
-          <input type="checkbox" checked={!!filters.belum_buku_ukur}
-            onChange={() => { setFilters(f=>({...f, belum_buku_ukur: f.belum_buku_ukur ? '' : '1'})); setPage(1) }}/>
+          <input type="checkbox" checked={!!filters.belum_buku_ukur} onChange={() => setF('belum_buku_ukur')(filters.belum_buku_ukur ? '' : '1')}/>
           Belum buku ukur
         </label>
         <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color:'var(--c-text2)' }}>
-          <input type="checkbox" checked={!!filters.belum_lhp}
-            onChange={() => { setFilters(f=>({...f, belum_lhp: f.belum_lhp ? '' : '1'})); setPage(1) }}/>
+          <input type="checkbox" checked={!!filters.belum_lhp} onChange={() => setF('belum_lhp')(filters.belum_lhp ? '' : '1')}/>
           Belum LHP
         </label>
       </GrupPanel>
-      <GrupPanel label="Tanggal ukur" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
-        <select aria-label="Tahun ukur" className="input" value={quickTahun}
-          onChange={e => { const t = e.target.value; setQuickTahun(t); setQuickBulan(''); applyQuickDate(t, '') }}>
-          <option value="">Semua tahun</option>
-          {(opts.tahun || []).map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select aria-label="Bulan ukur" className="input" value={quickBulan} disabled={!quickTahun}
-          onChange={e => { const b = e.target.value; setQuickBulan(b); applyQuickDate(quickTahun, b) }}
-          style={{ opacity: quickTahun ? 1 : 0.45 }}>
-          <option value="">Semua bulan</option>
-          {BULAN_OPTS.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <label className="pf-label">atau rentang</label>
-        <input aria-label="Dari tanggal" type="date" className="input" value={filters.tgl_dari}
-          onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_dari: e.target.value })); setPage(1) }} />
-        <input aria-label="Sampai tanggal" type="date" className="input" value={filters.tgl_sampai}
-          onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_sampai: e.target.value })); setPage(1) }} />
-        <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
-      </GrupPanel>
+      <TombolBersihkan onClick={resetFilter} aktif={nAktif} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Baris" nilai={fmt(total)} tebal />
         <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
       </GrupPanel>
     </>
   ) : null,
-    [tab, inputQ, filters, opts, total, page, pages, quickTahun, quickBulan])
+    [tab, filters, opts, total, page, pages, quickTahun, quickBulan])
 
   useStatusHalaman(`${fmt(total)} baris · halaman ${page} dari ${pages}`, [total, page, pages])
 
   function resetFilter() {
-    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tpn:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
-    setInputQ(''); setQuickTahun(''); setQuickBulan(''); setPage(1)
+    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',kontraktor:'',tpn:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
+    setQuickTahun(''); setQuickBulan(''); setPage(1)
   }
   async function doDelete(id: string) {
     if (!await confirmDialog({ title: 'Hapus Data', message: 'Hapus data ini?', confirmText: 'Ya, Hapus' })) return
@@ -2057,9 +2025,10 @@ export default function PengukuranPage() {
 
           <TabelAtribut
             chip={[
-              { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
+              { label: 'Cari', nilai: filters.q, hapus: () => setF('q')('') },
               { label: 'Blok', nilai: filters.blok, hapus: () => { setFilters(f => ({ ...f, blok: '' })); setPage(1) } },
-              { label: 'Kelompok', nilai: filters.kelompok, hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
+              { label: 'Sortimen', nilai: filters.sortimen, hapus: () => setF('sortimen')('') },
+              { label: 'Kelompok', nilai: filters.kelompok && labelOpsi(OPSI_KELOMPOK, filters.kelompok), hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
               { label: 'Kelas diameter', nilai: filters.kel_diam, hapus: () => { setFilters(f => ({ ...f, kel_diam: '' })); setPage(1) } },
               { label: 'Kontraktor', nilai: filters.kontraktor, hapus: () => { setFilters(f => ({ ...f, kontraktor: '' })); setPage(1) } },
               { label: 'TPn', nilai: filters.tpn === '-' ? 'belum diisi' : filters.tpn, hapus: () => { setFilters(f => ({ ...f, tpn: '' })); setPage(1) } },

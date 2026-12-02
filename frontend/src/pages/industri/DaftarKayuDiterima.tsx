@@ -164,7 +164,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: st
                   jabatan_staff: p?.jabatan || f.jabatan_staff,
                 }))
               }}>
-              <option value="">— ketik sendiri —</option>
+              <option value="">— Ketik sendiri —</option>
               {petugas.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}
@@ -186,7 +186,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: st
           <div>
             <label className="label">Tanda tangan (GANISPH)</label>
             <select className="input" value={form.ttd_id} onChange={isi('ttd_id')}>
-              <option value="">— pilih petugas —</option>
+              <option value="">— Pilih petugas —</option>
               {petugas.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>
               ))}

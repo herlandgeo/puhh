@@ -36,7 +36,7 @@ export function TabRekapBulanan() {
         <div className="text-sm font-semibold text-[var(--c-text2)] uppercase tracking-wider">
           Rekap Penjualan & Stok Kayu Bulanan (11 Sheet)
         </div>
-        <div className="flex flex-wrap gap-3 items-end">
+        <div className="bf p-3 flex flex-wrap items-end gap-3">
           <div>
             <label className="label">Tahun</label>
             <select className="input w-24" value={tahun} onChange={e => setTahun(+e.target.value)}>
@@ -52,7 +52,7 @@ export function TabRekapBulanan() {
           <div>
             <label className="label">Tanda Tangan (opsional)</label>
             <select className="input w-72 text-xs" value={ttdId} onChange={e => setTtdId(e.target.value)}>
-              <option value="">- Default: Subrata / Plt Manager Pemasaran -</option>
+              <option value="">— Bawaan: Subrata / Plt Manager Pemasaran —</option>
               {petugas.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}

@@ -13,6 +13,7 @@ import { tahunOptions } from '../utils/tahun'
 import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import ChipFilter from '../components/ChipFilter'
@@ -191,30 +192,24 @@ export default function PenarikanPage() {
   usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Periode" aktif={[tahun, bulan, tglDari, tglKe].filter(Boolean).length}>
-        <select aria-label="Tahun" className="input" value={tahun} onChange={e => setTahun(e.target.value)}>
-          <option value="">Semua tahun</option>
-          {tahunOptions().map(y => <option key={y}>{y}</option>)}
-        </select>
-        <select aria-label="Bulan" className="input" value={bulan} onChange={e => setBulan(e.target.value)}>
-          <option value="">Semua bulan</option>
-          {BULAN_NM.slice(1).map((nm, i) => <option key={i+1} value={i+1}>{nm}</option>)}
-        </select>
-        <label className="pf-label">Tanggal dari</label>
-        <input aria-label="Dari tanggal" type="date" className="input" value={tglDari} onChange={e => setTglDari(e.target.value)} />
-        <label className="pf-label">Tanggal ke</label>
-        <input aria-label="Sampai tanggal" type="date" className="input" value={tglKe} onChange={e => setTglKe(e.target.value)} />
+        <PilihSaring label="Tahun" semua="Semua tahun" value={String(tahun ?? "")} onChange={setTahun} opsi={tahunOptions().map(String)} />
+        <PilihSaring label="Bulan" semua="Semua bulan" value={bulan} onChange={setBulan}
+          opsi={BULAN_NM.slice(1).map((nm, i) => ({ value: String(i + 1), label: nm }))} />
+        <RentangTanggal dari={tglDari} sampai={tglKe} onDari={setTglDari} onSampai={setTglKe} />
       </GrupPanel>
       <GrupPanel label="Lokasi" aktif={[blok, petak].filter(Boolean).length}>
-        <select aria-label="Blok" className="input" value={blok} onChange={e => setBlok(e.target.value)}>
-          <option value="">Semua blok RKT</option>
-          {blokList.map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
-        </select>
-        <input aria-label="Petak" className="input" list="filter-petak-tarik" placeholder="Semua petak"
-          value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
+        <PilihSaring label="Blok" semua="Semua blok" value={blok} onChange={setBlok} opsi={blokList.map(b => String(b.kode_blok))} />
+        <label className="pf-medan">
+          <span className="pf-label">Petak</span>
+          <input className="input" list="filter-petak-tarik" placeholder="Semua petak"
+            value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
+        </label>
         <datalist id="filter-petak-tarik">
           {petakList.map(p => <option key={p} value={p} />)}
         </datalist>
       </GrupPanel>
+      <TombolBersihkan aktif={[tahun, bulan, tglDari || tglKe, blok, petak].filter(Boolean).length}
+        onClick={() => { setTahun(''); setBulan(''); setTglDari(''); setTglKe(''); setBlok(''); setPetak('') }} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Total record" nilai={fmtInt(total)} />
         <RingkasPanel label="Total pohon" nilai={fmtInt(totalPohon)} tebal />
@@ -350,17 +345,17 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
         <ChipFilter chip={[{ label: 'Blok', nilai: blok, hapus: () => setBlok('') }]} />
         <div className="flex flex-wrap gap-3 items-end">
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
+            <label className="pf-label block mb-1">Tahun</label>
             <select className="input text-sm" style={{ width: 90 }}
               value={tahun} onChange={e => setTahun(e.target.value)}>
               {tahunOptions().map(y => <option key={y}>{y}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+            <label className="pf-label block mb-1">Blok</label>
             <select className="input text-sm" style={{ width: 220 }}
               value={blok} onChange={e => setBlok(e.target.value)}>
-              <option value="">Semua Blok</option>
+              <option value="">Semua blok</option>
               {blokList.map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
@@ -585,30 +580,30 @@ function NeracaPetak({ blokList }: { blokList: any }) {
         ]} />
         <div className="flex flex-wrap gap-3 items-end">
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
+            <label className="pf-label block mb-1">Tahun</label>
             <select className="input text-sm" style={{ width: 90 }}
               value={tahun} onChange={e => setTahun(e.target.value)}>
               {tahunOptions().map(y => <option key={y}>{y}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+            <label className="pf-label block mb-1">Blok</label>
             <select className="input text-sm" style={{ width: 220 }}
               value={blok} onChange={e => setBlok(e.target.value)}>
-              <option value="">Semua Blok</option>
+              <option value="">Semua blok</option>
               {blokList.map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Petak</label>
-            <input className="input text-sm" style={{ width: 150 }} placeholder="Semua Petak"
+            <label className="pf-label block mb-1">Petak</label>
+            <input className="input text-sm" style={{ width: 150 }} placeholder="Semua petak"
               value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Status</label>
+            <label className="pf-label block mb-1">Status</label>
             <select className="input text-sm" style={{ width: 150 }}
               value={status} onChange={e => setStatus(e.target.value)}>
-              <option value="">Semua Status</option>
+              <option value="">Semua status</option>
               {Object.keys(WARNA_STATUS).map(k =>
                 <option key={k} value={k}>{k}{hitung[k] ? ` (${hitung[k]})` : ''}</option>)}
             </select>
