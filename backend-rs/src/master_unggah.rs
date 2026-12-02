@@ -147,10 +147,10 @@ async fn unggah_tarif(u: AuthUser, State(s): State<AppState>, mut mp: Multipart)
     u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     let Ok(lembar) = buka_aktif(&bytes) else {
-        return galat(StatusCode::BAD_REQUEST, "File bukan Excel (.xlsx) valid");
+        return galat(StatusCode::BAD_REQUEST, "Berkas bukan Excel (.xlsx) valid");
     };
     // baris header: kolom A diawali "kode"
     let mut header_row: Option<u32> = None;
@@ -295,7 +295,7 @@ async fn unggah_tpn(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -
     u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     let lembar = match buka_aktif(&bytes) {
         Ok(l) => l,
@@ -529,10 +529,10 @@ async fn unggah_renop(u: AuthUser, State(s): State<AppState>, mut mp: Multipart)
     u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File belum dipilih");
+        return galat(StatusCode::BAD_REQUEST, "Berkas belum dipilih");
     };
     let Ok(lembar) = buka(&bytes, "Rencana Operasional") else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak bisa dibaca. Pastikan berformat .xlsx");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak bisa dibaca. Pastikan berformat .xlsx");
     };
     let mut judul: HashMap<&str, u32> = HashMap::new();
     for i in 1..=lembar.max_kolom() {

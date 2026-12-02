@@ -69,7 +69,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
           <h2 className="font-display font-bold text-lg" style={{color:'var(--c-text)'}}>
             {isEdit ? 'Edit Pembeli' : 'Tambah Pembeli Baru'}
           </h2>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
         </div>
 
         {/* Tabs */}
@@ -237,7 +237,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
     <div className="space-y-3">
       {/* Akumulasi volume kontrak kayu batang perbatang */}
       <div className="rounded-xl p-3 text-xs" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
-        <div className="font-semibold uppercase tracking-wide mb-2" style={{color:'#7c3aed'}}>
+        <div className="font-semibold uppercase tracking-wide mb-2" style={{color:'var(--t-ungu-kuat)'}}>
           Akumulasi Volume Kayu Batang Perbatang
         </div>
         <table className="w-full" style={{fontFamily:'monospace'}}>
@@ -250,8 +250,8 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
             <tr><td style={{color:'var(--c-text2)'}}>Kontrak awal</td>
               <td className="text-right">{fmtM3(awalM)}</td><td className="text-right">{fmtM3(awalR)}</td></tr>
             <tr><td style={{color:'var(--c-text2)'}}>+ Perpanjangan ({rows.length})</td>
-              <td className="text-right" style={{color:'#0369a1'}}>{fmtM3(tambahM)}</td>
-              <td className="text-right" style={{color:'#0369a1'}}>{fmtM3(tambahR)}</td></tr>
+              <td className="text-right" style={{color:'var(--t-sky-tx)'}}>{fmtM3(tambahM)}</td>
+              <td className="text-right" style={{color:'var(--t-sky-tx)'}}>{fmtM3(tambahR)}</td></tr>
             <tr style={{borderTop:'1px solid var(--c-border)',fontWeight:700}}>
               <td style={{color:'var(--c-text)'}}>Total kontrak</td>
               <td className="text-right">{fmtM3(awalM + tambahM)}</td>
@@ -286,7 +286,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
               <input type="date" className="input" value={form.tgl_berakhir||''} onChange={e=>set('tgl_berakhir',e.target.value)}/>
             </div>
           </div>
-          <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'#7c3aed'}}>
+          <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'var(--t-ungu-kuat)'}}>
             Volume Kayu Batang Perbatang (tambahan)
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -337,11 +337,11 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                     {sisa != null && (sisa < 0
                       ? <span className="ml-2 badge" style={{background:'var(--t-merah-bg2)',color:'var(--t-merah-tx)'}}>Berakhir</span>
                       : sisa <= 30
-                        ? <span className="ml-2 badge" style={{background:'#fef3c7',color:'#b45309'}}>{sisa} hari lagi</span>
+                        ? <span className="ml-2 badge" style={{background:'var(--t-kuning-bg3)',color:'var(--t-oranye-tx2)'}}>{sisa} hari lagi</span>
                         : <span className="ml-2 badge" style={{background:'var(--t-hijau-bg2)',color:'var(--t-hijau-tx2)'}}>{sisa} hari lagi</span>)}
                   </div>
                   {(Number(r.volume_meranti_m3) > 0 || Number(r.volume_rc_m3) > 0) && (
-                    <div className="text-xs mt-1 font-mono" style={{color:'#7c3aed'}}>
+                    <div className="text-xs mt-1 font-mono" style={{color:'var(--t-ungu-kuat)'}}>
                       + Meranti {fmtM3(r.volume_meranti_m3)} m³ · + RC {fmtM3(r.volume_rc_m3)} m³
                     </div>
                   )}
@@ -361,7 +361,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                   {r.keterangan && <div className="text-xs mt-1" style={{color:'var(--c-text2)'}}>{r.keterangan}</div>}
                 </div>
                 <div className="flex gap-1 shrink-0">
-                  <button onClick={()=>setForm({ ...r, tgl_mulai: r.tgl_mulai?.slice(0,10)||'', tgl_berakhir: r.tgl_berakhir?.slice(0,10)||'',
+                  <button aria-label="Ubah" title="Ubah" onClick={()=>setForm({ ...r, tgl_mulai: r.tgl_mulai?.slice(0,10)||'', tgl_berakhir: r.tgl_berakhir?.slice(0,10)||'',
                                                    volume_meranti_m3: r.volume_meranti_m3 ?? '', volume_rc_m3: r.volume_rc_m3 ?? '',
                                                    blok: (r.blok || []).map((b: Rec) => ({
                                                      kode_blok: b.kode_blok, volume_meranti_m3: b.volume_meranti_m3 ?? '',
@@ -370,7 +370,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                                                      harga_ki_rp: b.harga_ki_rp || '',
                                                      keterangan: b.keterangan || '' })) })}
                     className="btn btn-secondary btn-sm px-2"><Edit2 size={11}/></button>
-                  <button onClick={()=>hapus(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={11}/></button>
+                  <button aria-label="Hapus" title="Hapus" onClick={()=>hapus(r)} className="btn btn-secondary btn-sm px-2"><Trash2 size={11}/></button>
                 </div>
               </div>
             )
@@ -533,13 +533,13 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
         <span className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-accent)'}}>
           {initial?.id ? 'Edit' : 'Tambah'} No. PO / Kontrak
         </span>
-        <button onClick={onClose} style={{color:'var(--c-text3)'}}><X size={14}/></button>
+        <button aria-label="Tutup" title="Tutup" onClick={onClose} style={{color:'var(--c-text3)'}}><X size={14}/></button>
       </div>
       <div>
         <label className="label">No. PO / Kontrak <span className="text-red-400">*</span></label>
         <input className="input" value={form.no_po_kontrak} onChange={e=>set('no_po_kontrak',e.target.value)} placeholder="Nomor PO atau Nomor Kontrak"/>
       </div>
-      <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'#7c3aed'}}>
+      <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'var(--t-ungu-kuat)'}}>
         Volume Kayu Batang Perbatang
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -552,7 +552,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="0.0001" min="0" value={form.volume_rc_m3} onChange={e=>set('volume_rc_m3',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'#16a34a'}}>
+      <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'var(--c-success)'}}>
         Volume Stapel Meter
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -565,7 +565,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="0.0001" min="0" value={form.volume_stapel_rc_m3} onChange={e=>set('volume_stapel_rc_m3',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'#d97706'}}>
+      <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'var(--c-warn)'}}>
         Harga per Kelompok (Rp/m³)
       </div>
       <div className="grid grid-cols-3 gap-3">
@@ -611,7 +611,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
       {/* Perpanjangan kontrak - hanya untuk PO yang sudah tersimpan */}
       {initial?.id ? (
         <div className="pt-3 mt-1" style={{borderTop:'1px dashed var(--c-border)'}}>
-          <div className="text-xs font-semibold uppercase tracking-wide mb-2" style={{color:'#0369a1'}}>
+          <div className="text-xs font-semibold uppercase tracking-wide mb-2" style={{color:'var(--t-sky-tx)'}}>
             Perpanjangan Kontrak
           </div>
           <PerpanjanganManager customerId={customerId} poId={initial.id} onChanged={onRefresh}
@@ -637,15 +637,15 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
 // ── Status badge ──────────────────────────────────────────
 function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
   if (warn === 'selesai') return (
-    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'#0369a1'}}>✓ SELESAI</span>
+    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
   )
   if (warn === 'kritis') return (
-    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-merah-bg2)',color:'#dc2626'}}>
+    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-merah-bg2)',color:'var(--c-danger)'}}>
       <AlertCircle size={10}/> KRITIS {pct != null ? pct+'%' : ''}
     </span>
   )
   if (warn === 'hampir') return (
-    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#fef3c7',color:'#d97706'}}>
+    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-kuning-bg3)',color:'var(--c-warn)'}}>
       <AlertTriangle size={10}/> HAMPIR {pct != null ? pct+'%' : ''}
     </span>
   )
@@ -656,7 +656,7 @@ function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
 }
 
 function Bar({ pct, warn }: { pct: number; warn?: string }) {
-  const color = warn==='selesai' ? '#0369a1' : warn==='kritis' ? '#dc2626' : warn==='hampir' ? '#f59e0b' : '#10b981'
+  const color = warn==='selesai' ? 'var(--t-sky-tx)' : warn==='kritis' ? 'var(--c-danger)' : warn==='hampir' ? '#f59e0b' : '#10b981'
   return (
     <div style={{background:'var(--c-border)',borderRadius:9999,height:4,marginTop:3,overflow:'hidden'}}>
       <div style={{width:`${Math.min(pct??0,100)}%`,height:'100%',background:color,borderRadius:9999}}/>
@@ -758,11 +758,11 @@ function LokasiManager({ customerId, canCreate, canEdit }: { customerId: any; ca
                       </div>
                       {canEdit && (
                         <div className="flex gap-1 flex-shrink-0">
-                          <button className="btn btn-secondary btn-sm px-1.5 py-0.5"
+                          <button aria-label="Ubah" title="Ubah" className="btn btn-secondary btn-sm px-1.5 py-0.5"
                             onClick={() => setForm({ ...loc })}>
                             <Edit2 size={10}/>
                           </button>
-                          <button className="btn btn-danger btn-sm px-1.5 py-0.5"
+                          <button aria-label="Hapus" title="Hapus" className="btn btn-danger btn-sm px-1.5 py-0.5"
                             onClick={() => handleDelete(loc)}>
                             <Trash2 size={10}/>
                           </button>
@@ -894,18 +894,18 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                 <th style={{padding:'7px 10px',textAlign:'left',color:'var(--c-text2)',fontWeight:600,whiteSpace:'nowrap'}}>No. PO / Kontrak</th>
                 <th style={{padding:'7px 10px',textAlign:'right',color:'var(--c-text2)',fontWeight:600}}>SKSHHK</th>
                 <th style={{padding:'7px 10px',textAlign:'right',color:'var(--c-text2)',fontWeight:600}}>Batang</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#7c3aed',fontWeight:600}}>Terjual M</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#7c3aed',fontWeight:600}}>Kontrak M</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#7c3aed',fontWeight:600}}>Sisa M</th>
-                <th style={{padding:'7px 10px',textAlign:'center',color:'#7c3aed',fontWeight:600}}>Status M</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#0891b2',fontWeight:600}}>Terjual RC</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#0891b2',fontWeight:600}}>Kontrak RC</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#0891b2',fontWeight:600}}>Sisa RC</th>
-                <th style={{padding:'7px 10px',textAlign:'center',color:'#0891b2',fontWeight:600}}>Status RC</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#16a34a',fontWeight:600}}>Stapel M</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#16a34a',fontWeight:600}}>K.Stapel M</th>
-                <th style={{padding:'7px 10px',textAlign:'right',color:'#16a34a',fontWeight:600}}>Sisa S.M</th>
-                <th style={{padding:'7px 10px',textAlign:'center',color:'#16a34a',fontWeight:600}}>Sts S.M</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontWeight:600}}>Terjual M</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontWeight:600}}>Kontrak M</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontWeight:600}}>Sisa M</th>
+                <th style={{padding:'7px 10px',textAlign:'center',color:'var(--t-ungu-kuat)',fontWeight:600}}>Status M</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontWeight:600}}>Terjual RC</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontWeight:600}}>Kontrak RC</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontWeight:600}}>Sisa RC</th>
+                <th style={{padding:'7px 10px',textAlign:'center',color:'var(--t-cyan-kuat)',fontWeight:600}}>Status RC</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--c-success)',fontWeight:600}}>Stapel M</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--c-success)',fontWeight:600}}>K.Stapel M</th>
+                <th style={{padding:'7px 10px',textAlign:'right',color:'var(--c-success)',fontWeight:600}}>Sisa S.M</th>
+                <th style={{padding:'7px 10px',textAlign:'center',color:'var(--c-success)',fontWeight:600}}>Sts S.M</th>
                 <th style={{padding:'7px 10px',textAlign:'right',color:'#059669',fontWeight:600}}>Stapel RC</th>
                 <th style={{padding:'7px 10px',textAlign:'right',color:'#059669',fontWeight:600}}>K.Stapel RC</th>
                 <th style={{padding:'7px 10px',textAlign:'right',color:'#059669',fontWeight:600}}>Sisa S.RC</th>
@@ -940,9 +940,9 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                   <tr id={`po-row-${po.id}`} style={{borderTop:'1px solid var(--c-border)',background:rowBg,opacity:selesai?0.75:1}}>
                     <td style={{padding:'6px 10px',fontFamily:'monospace',color:'var(--c-text)',maxWidth:200}}>
                       <div className="truncate">{po.no_po_kontrak}</div>
-                      {selesai && <div className="text-xs" style={{color:'#0369a1'}}>Selesai</div>}
+                      {selesai && <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>Selesai</div>}
                       {!selesai && po.tgl_perpanjangan
-                        ? <div className="text-xs" style={{color:'#0369a1'}}>
+                        ? <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>
                             s/d {fmtTgl(po.tgl_perpanjangan)} <span style={{color:'var(--c-text3)'}}>(perpanjangan)</span>
                           </div>
                         : (po.tgl_berakhir && !selesai &&
@@ -951,33 +951,33 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.jml_skshhk}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.batang}</td>
                     {/* Meranti */}
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'#7c3aed',fontFamily:'monospace',fontWeight:600}}>{fmtV(vm)}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontFamily:'monospace',fontWeight:600}}>{fmtV(vm)}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
                       title={po.tambah_meranti ? `awal ${fmtV(po.volume_kontrak_meranti_awal)} + perpanjangan ${fmtV(po.tambah_meranti)}` : undefined}>
                       {km ? fmtV(km) : '-'}
-                      {po.tambah_meranti > 0 && <div style={{fontSize:10,color:'#0369a1'}}>+{fmtV(po.tambah_meranti)} perpanjangan</div>}
+                      {po.tambah_meranti > 0 && <div style={{fontSize:10,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_meranti)} perpanjangan</div>}
                     </td>
-                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sm!=null&&sm<0 ? '#dc2626' : 'var(--c-text)'}}>
+                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sm!=null&&sm<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
                       {sm != null ? fmtV(sm) : '-'}
                       {km > 0 && <Bar pct={po.pct_meranti} warn={wm}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wm} pct={selesai ? null : po.pct_meranti}/></td>
                     {/* RC */}
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'#0891b2',fontFamily:'monospace',fontWeight:600}}>{fmtV(vr)}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontFamily:'monospace',fontWeight:600}}>{fmtV(vr)}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
                       title={po.tambah_rc ? `awal ${fmtV(po.volume_kontrak_rc_awal)} + perpanjangan ${fmtV(po.tambah_rc)}` : undefined}>
                       {kr ? fmtV(kr) : '-'}
-                      {po.tambah_rc > 0 && <div style={{fontSize:10,color:'#0369a1'}}>+{fmtV(po.tambah_rc)} perpanjangan</div>}
+                      {po.tambah_rc > 0 && <div style={{fontSize:10,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_rc)} perpanjangan</div>}
                     </td>
-                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sr!=null&&sr<0 ? '#dc2626' : 'var(--c-text)'}}>
+                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sr!=null&&sr<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
                       {sr != null ? fmtV(sr) : '-'}
                       {kr > 0 && <Bar pct={po.pct_rc} warn={wr}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wr} pct={selesai ? null : po.pct_rc}/></td>
                     {/* Stapel Meranti */}
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'#16a34a',fontFamily:'monospace',fontWeight:600}}>{vsm > 0 ? fmtV(vsm) : '-'}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-success)',fontFamily:'monospace',fontWeight:600}}>{vsm > 0 ? fmtV(vsm) : '-'}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{ksm ? fmtV(ksm) : '-'}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: ssm!=null&&ssm<0 ? '#dc2626' : 'var(--c-text)'}}>
+                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: ssm!=null&&ssm<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
                       {ssm != null ? fmtV(ssm) : '-'}
                       {ksm > 0 && <Bar pct={po.pct_stapel_meranti} warn={wsm}/>}
                     </td>
@@ -985,7 +985,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                     {/* Stapel RC */}
                     <td style={{padding:'6px 10px',textAlign:'right',color:'#059669',fontFamily:'monospace',fontWeight:600}}>{vsr > 0 ? fmtV(vsr) : '-'}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{ksr ? fmtV(ksr) : '-'}</td>
-                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: ssr!=null&&ssr<0 ? '#dc2626' : 'var(--c-text)'}}>
+                    <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: ssr!=null&&ssr<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
                       {ssr != null ? fmtV(ssr) : '-'}
                       {ksr > 0 && <Bar pct={po.pct_stapel_rc} warn={wsr}/>}
                     </td>
@@ -993,8 +993,8 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                     {canEdit && (
                       <td style={{padding:'6px 10px',textAlign:'center'}}>
                         <div className="flex items-center justify-center gap-1">
-                          <button onClick={()=>setFormPO({...po, volume_meranti_m3: po.volume_kontrak_meranti_awal ?? '', volume_rc_m3: po.volume_kontrak_rc_awal ?? '', volume_stapel_meranti_m3: po.volume_kontrak_stapel_meranti ?? '', volume_stapel_rc_m3: po.volume_kontrak_stapel_rc ?? '', harga_meranti_rp: po.harga_meranti_rp || '', harga_rc_rp: po.harga_rc_rp || '', harga_ki_rp: po.harga_ki_rp || ''})} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={11}/></button>
-                          <button onClick={()=>handleDelete(po)} className="btn btn-danger btn-sm px-1.5"><Trash2 size={11}/></button>
+                          <button aria-label="Ubah" title="Ubah" onClick={()=>setFormPO({...po, volume_meranti_m3: po.volume_kontrak_meranti_awal ?? '', volume_rc_m3: po.volume_kontrak_rc_awal ?? '', volume_stapel_meranti_m3: po.volume_kontrak_stapel_meranti ?? '', volume_stapel_rc_m3: po.volume_kontrak_stapel_rc ?? '', harga_meranti_rp: po.harga_meranti_rp || '', harga_rc_rp: po.harga_rc_rp || '', harga_ki_rp: po.harga_ki_rp || ''})} className="btn btn-secondary btn-sm px-1.5"><Edit2 size={11}/></button>
+                          <button aria-label="Hapus" title="Hapus" onClick={()=>handleDelete(po)} className="btn btn-danger btn-sm px-1.5"><Trash2 size={11}/></button>
                         </div>
                       </td>
                     )}
@@ -1010,7 +1010,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                             <div key={b.kode_blok} className="rounded-lg px-2.5 py-1.5"
                               style={{border:'1px solid var(--c-border)',background:'var(--c-surface)',minWidth:240}}>
                               <div className="font-mono font-bold text-xs" title={b.nama_blok || ''}>{b.kode_blok}
-                                {b.ada_di_po === false && <span className="ml-1.5 font-sans font-normal" style={{color:'#0369a1'}}>(dari perpanjangan)</span>}
+                                {b.ada_di_po === false && <span className="ml-1.5 font-sans font-normal" style={{color:'var(--t-sky-tx)'}}>(dari perpanjangan)</span>}
                               </div>
                               {([['Meranti','meranti'],['RC','rc'],['KI','ki']] as [string,string][]).map(([lbl,k]) => {
                                 if (!b[`volume_${k}_m3`] && !b[`terjual_${k}`] && !b[`harga_${k}_rp`]) return null
@@ -1078,27 +1078,27 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
               {/* Baris total */}
               <tr style={{borderTop:'2px solid var(--c-border)',background:'var(--c-surface2)',fontWeight:700}}>
                 <td colSpan={3} style={{padding:'6px 10px',fontSize:11,color:'var(--c-text2)'}}>TOTAL</td>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'#7c3aed',fontFamily:'monospace',fontSize:11}}>{fmtV(totalM)}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontFamily:'monospace',fontSize:11}}>{fmtV(totalM)}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKM ? fmtV(totalKM) : '-'}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKM&&(totalKM-totalM)<0?'#dc2626':'var(--c-text)'}}>
+                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKM&&(totalKM-totalM)<0?'var(--c-danger)':'var(--c-text)'}}>
                   {totalKM ? fmtV(totalKM - totalM) : '-'}
                 </td>
                 <td/>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'#0891b2',fontFamily:'monospace',fontSize:11}}>{fmtV(totalR)}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontFamily:'monospace',fontSize:11}}>{fmtV(totalR)}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKR ? fmtV(totalKR) : '-'}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKR&&(totalKR-totalR)<0?'#dc2626':'var(--c-text)'}}>
+                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKR&&(totalKR-totalR)<0?'var(--c-danger)':'var(--c-text)'}}>
                   {totalKR ? fmtV(totalKR - totalR) : '-'}
                 </td>
                 <td/>{/* status RC */}
-                <td style={{padding:'6px 10px',textAlign:'right',color:'#16a34a',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSM > 0 ? fmtV(totalSM) : '-'}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-success)',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSM > 0 ? fmtV(totalSM) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKSM ? fmtV(totalKSM) : '-'}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKSM&&(totalKSM-totalSM)<0?'#dc2626':'var(--c-text)',fontWeight:700}}>
+                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKSM&&(totalKSM-totalSM)<0?'var(--c-danger)':'var(--c-text)',fontWeight:700}}>
                   {totalKSM ? fmtV(totalKSM - totalSM) : '-'}
                 </td>
                 <td/>{/* status SM */}
                 <td style={{padding:'6px 10px',textAlign:'right',color:'#059669',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSR > 0 ? fmtV(totalSR) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKSR ? fmtV(totalKSR) : '-'}</td>
-                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKSR&&(totalKSR-totalSR)<0?'#dc2626':'var(--c-text)',fontWeight:700}}>
+                <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKSR&&(totalKSR-totalSR)<0?'var(--c-danger)':'var(--c-text)',fontWeight:700}}>
                   {totalKSR ? fmtV(totalKSR - totalSR) : '-'}
                 </td>
                 <td/>{/* status SR */}
@@ -1148,7 +1148,7 @@ export default function CustomerPage() {
         if (target) {
           target.scrollIntoView({ behavior:'smooth', block:'center' })
           target.style.transition = 'box-shadow 0.3s'
-          target.style.boxShadow = '0 0 0 3px #dc2626'
+          target.style.boxShadow = '0 0 0 3px var(--c-danger)'
           setTimeout(() => { target.style.boxShadow = '' }, 2500)
         }
       }, 300)
@@ -1242,7 +1242,7 @@ export default function CustomerPage() {
     <div className="page-enter space-y-3">
       <KpiStrip memuat={loading} items={[
         { label: 'Pembeli', ikon: Users, warna: 'var(--c-accent2)', nilai: rows.length, sub: showNonaktif ? 'termasuk nonaktif' : 'aktif' },
-        { label: 'Aktif', warna: '#16a34a', nilai: rows.filter(r => r.status === 'Aktif').length },
+        { label: 'Aktif', warna: 'var(--c-success)', nilai: rows.filter(r => r.status === 'Aktif').length },
         { label: 'Nonaktif', nilai: rows.filter(r => r.status !== 'Aktif').length },
       ]} />
       {modal && (

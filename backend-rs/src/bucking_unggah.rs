@@ -83,11 +83,11 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
     u.butuh_role("operator")?;
     let uid: i32 = u.0.sub.parse().map_err(|_| galat_500())?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     let lembar = match buka_aktif(&bytes) {
         Ok(l) => l,
-        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("File tidak valid. {GENERIK}")),
+        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("Berkas tidak valid. {GENERIK}")),
     };
     let lebar = lembar.max_kolom();
     let tinggi = lembar.max_row.max(1);

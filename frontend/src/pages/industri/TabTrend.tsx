@@ -15,8 +15,8 @@ import type { Rec } from '../../types/data'
 // bahan baku masuk -> diolah -> produknya dijual.
 const SERI_TREND = [
   { key: 'masuk',    nama: 'Kayu Masuk',       warna: '#2D6A9F' },
-  { key: 'produksi', nama: 'Hasil Produksi',   warna: '#0d9488' },
-  { key: 'jual',     nama: 'Penjualan Olahan', warna: '#b45309' },
+  { key: 'produksi', nama: 'Hasil Produksi',   warna: 'var(--t-teal-kuat)' },
+  { key: 'jual',     nama: 'Penjualan Olahan', warna: 'var(--t-oranye-tx2)' },
 ]
 
 export default function TabTrend() {
@@ -99,11 +99,11 @@ export default function TabTrend() {
                 <Bar dataKey="masuk" name="Kayu Masuk" fill="#2D6A9F" radius={[4, 4, 0, 0]} />
               )}
               {seri.includes('produksi') && (
-                <Bar dataKey="produksi" name="Hasil Produksi" fill="#0d9488" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="produksi" name="Hasil Produksi" fill="var(--t-teal-kuat)" radius={[4, 4, 0, 0]} />
               )}
               {seri.includes('jual') && (
                 <Line type="monotone" dataKey="jual" name="Penjualan Olahan"
-                  stroke="#b45309" strokeWidth={2.2} dot={{ r: 3 }} />
+                  stroke="var(--t-oranye-tx2)" strokeWidth={2.2} dot={{ r: 3 }} />
               )}
             </ComposedChart>
           </ResponsiveContainer>
@@ -141,7 +141,7 @@ export default function TabTrend() {
                   <td className="font-mono text-xs font-semibold">{r.bulan}</td>
                   <td className="num font-mono">{r.masuk ? fmtT(r.masuk) : '-'}</td>
                   <td className="num font-mono">{r.skshhk || '-'}</td>
-                  <td className="num font-mono" style={{ color: '#0d9488' }}>
+                  <td className="num font-mono" style={{ color: 'var(--t-teal-kuat)' }}>
                     {r.produksi ? fmtT(r.produksi) : '-'}
                   </td>
                   <td className="num font-mono">{r.produksi_kali || '-'}</td>

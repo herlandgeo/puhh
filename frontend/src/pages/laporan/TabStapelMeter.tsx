@@ -45,12 +45,12 @@ export function TabStapelMeter() {
           {[
             { l:'Total Volume SM',        v: fmtV2(rekap.summary?.total_volume_sm)       + ' m³', c:'var(--c-accent)' },
             { l:'Volume Setelah Konversi', v: fmtV2(rekap.summary?.total_volume_konversi) + ' m³', c:'var(--c-blue)' },
-            { l:'Volume LHP Stapel',      v: fmtV2(rekap.summary?.total_lhp_volume)      + ' m³', c:'#d97706' },
+            { l:'Volume LHP Stapel',      v: fmtV2(rekap.summary?.total_lhp_volume)      + ' m³', c:'var(--c-warn)' },
             { l:'Volume Terjual Stapel',  v: fmtV2(rekap.summary?.total_jual_volume)     + ' m³', c:'#22c55e' },
           ].map(({ l, v, c }) => (
             <div key={l} className="card p-3 flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                style={{ background: c + '18', color: c }}>
+                style={{ background:`color-mix(in srgb, ${c} 9%, transparent)`, color: c }}>
                 <BarChart2 size={15}/>
               </div>
               <div>

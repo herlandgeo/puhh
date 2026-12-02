@@ -209,21 +209,21 @@ pub(crate) async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasi
 async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
     u.butuh_role("operator")?;
     let Some((nama, bytes)) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     if !(nama.ends_with(".xlsx") || nama.ends_with(".xls")) {
-        return galat(StatusCode::BAD_REQUEST, "Hanya file .xlsx yang didukung");
+        return galat(StatusCode::BAD_REQUEST, "Hanya berkas .xlsx yang didukung");
     }
 
     let lembar = match buka_aktif(&bytes) {
         Ok(l) => l,
-        Err(e) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca file: {e}")),
+        Err(e) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca berkas: {e}")),
     };
     let lebar = lembar.max_kolom();
     let tinggi = lembar.max_row.max(1);
     let baris_sel = |r: u32| -> Vec<Sel> { (1..=lebar).map(|c| lembar.sel(r, c)).collect() };
     if tinggi < 2 {
-        return galat(StatusCode::BAD_REQUEST, "File kosong atau tidak punya data");
+        return galat(StatusCode::BAD_REQUEST, "Berkas kosong atau tidak punya data");
     }
 
     // header di 10 baris pertama

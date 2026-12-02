@@ -77,7 +77,7 @@ pub async fn layani(req: Request) -> Response {
             }
             r
         }
-        None => Json(json!({ "status": "SIPUHH v2 Backend", "frontend": "belum di-build" })).into_response(),
+        None => Json(json!({ "status": "PUHH&IN Backend", "frontend": "belum di-build" })).into_response(),
     }
 }
 

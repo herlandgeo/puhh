@@ -299,7 +299,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
 
         {draf && (
           <div className="rounded-lg p-2.5 mb-2 flex items-center gap-3 flex-wrap text-xs"
-            style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: '#0369a1' }}>
+            style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: 'var(--t-sky-tx)' }}>
             <span className="font-bold">Draf tertahan</span>
             <span>disimpan {new Date(draf.waktu).toLocaleString('id-ID')} · belum masuk basis data</span>
             <button className="btn btn-secondary btn-sm ml-auto" onClick={() => {
@@ -348,7 +348,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
                     <span className="text-xs font-mono font-bold flex-1" style={{ color: 'var(--c-accent)' }}>
                       {fmtV(volItem(x))}
                     </span>
-                    <button className="btn btn-secondary btn-sm" onClick={() => rmI(i)}
+                    <button aria-label="Hapus baris" title="Hapus baris" className="btn btn-secondary btn-sm" onClick={() => rmI(i)}
                       disabled={items.length <= 1}><X size={13} /></button>
                   </div>
                 </div>
@@ -464,7 +464,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
       <div className="overflow-x-auto">
         <KpiStrip items={[
           { label: 'Transaksi', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: fmtN(rows.length) },
-          { label: 'Volume Terjual', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_m3) || 0), 0))} m³`, warna: '#dc2626' },
+          { label: 'Volume Terjual', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_m3) || 0), 0))} m³`, warna: 'var(--c-danger)' },
         ]} />
         <TabelAtribut
           judul="Penjualan produk olahan" kunciBaris="id" kosong="Belum ada penjualan produk"

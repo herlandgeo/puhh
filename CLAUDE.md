@@ -587,6 +587,7 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 | **Caching layer** | Tidak ada Redis/cache — semua query PostgreSQL langsung, laporan besar bisa lambat | `routes/laporan.py`, `services/report_service.py` |
 | **Async task queue** | Tidak ada Celery/RQ — export laporan besar berjalan synchronous, bisa timeout | `routes/laporan.py` |
 | **Rekap per blok/petak** | Belum ada rekap volume per blok RKT tersendiri | — |
+| **Halaman depan: versi mobile** | Hero satu layar penuh (`.st-layar`, 2026-12-02) baru diperiksa di desktop. Belum dicek di layar < 768 px: tinggi `calc(100vh - 62px)` (bar alamat HP mengubah `vh` → pertimbangkan `svh`), judul `clamp`, dua tombol membungkus, panel kategori 250 px di samping atlas. Latar = foto Pengaturan Landing (`assets/banners/landing-puhh/`), posisi `center right` | `pages/LandingPage.tsx`, blok `st-layar` di akhir `index.css` |
 | **Notifikasi WA otomatis** | Fonnte terintegrasi untuk QR scan tapi belum ada notifikasi otomatis untuk penjualan/laporan | `routes/qr.py` |
 
 ### ❌ Belum Dikerjakan

@@ -89,7 +89,7 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
         <>
           <div className="kpi-sel">
             <Kpi label="Stok Bahan Baku" value={`${fmtV(totBahan)} m³`} icon={Package} color="var(--c-accent)" />
-            <Kpi label="Stok Produk Olahan" value={`${fmtV(totProd)} m³`} icon={Boxes} color="#0d9488" />
+            <Kpi label="Stok Produk Olahan" value={`${fmtV(totProd)} m³`} icon={Boxes} color="var(--t-teal-kuat)" />
           </div>
 
           {/* Stok bahan baku per kelompok */}

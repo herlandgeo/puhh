@@ -261,9 +261,9 @@ export default function MapPage() {
           <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${escHtml(nama)}</div>
           <div style="font-size:11px;color:#64748b;margin-bottom:6px">${escHtml(blokFitur[Number(k)] || rec.kode_blok || '')}${luas != null && luas !== '' ? ` · Luas: ${escHtml(luas)}` : ''}</div>
           <table style="font-size:12px;border-collapse:collapse;width:100%">
-            <tr><td style="color:#d97706">● Pengukuran</td><td style="text-align:right"><b>${fmtVol(rec.ukur_vol||0)}</b> m³ / ${fmtInt(rec.ukur_btg||0)} btg</td></tr>
-            <tr><td style="color:#2563eb">● LHP</td><td style="text-align:right"><b>${fmtVol(rec.lhp_vol||0)}</b> m³ / ${fmtInt(rec.lhp_btg||0)} btg</td></tr>
-            <tr><td style="color:#16a34a">● Penjualan</td><td style="text-align:right"><b>${fmtVol(rec.jual_vol||0)}</b> m³ / ${fmtInt(rec.jual_btg||0)} btg</td></tr>
+            <tr><td style="color:#d97706">● Pengukuran</td><td style="text-align:right"><b>${fmtVol(rec.ukur_vol||0)}</b> m³ / ${fmtInt(rec.ukur_btg||0)} batang</td></tr>
+            <tr><td style="color:#2563eb">● LHP</td><td style="text-align:right"><b>${fmtVol(rec.lhp_vol||0)}</b> m³ / ${fmtInt(rec.lhp_btg||0)} batang</td></tr>
+            <tr><td style="color:#16a34a">● Penjualan</td><td style="text-align:right"><b>${fmtVol(rec.jual_vol||0)}</b> m³ / ${fmtInt(rec.jual_btg||0)} batang</td></tr>
           </table>
         </div>`)
       lyr.on({
@@ -499,7 +499,7 @@ export default function MapPage() {
               <Upload size={34} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
               <div className="font-bold text-sm mb-1" style={{ color: 'var(--c-text)' }}>Batas petak belum diunggah</div>
               <p className="text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
-                Unggah file <b>GeoJSON</b> batas petak di Master Data untuk menampilkan peta monitoring.
+                Unggah berkas <b>GeoJSON</b> batas petak di Master Data untuk menampilkan peta monitoring.
               </p>
               <Link to="/master" className="btn btn-primary btn-sm"><Layers size={13} /> Buka Master Data</Link>
             </div>

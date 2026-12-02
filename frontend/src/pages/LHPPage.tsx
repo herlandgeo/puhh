@@ -660,7 +660,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel LHP</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Data harus cocok 100% dengan Data Pengukuran</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 space-y-4">
           <button onClick={doTemplate}
@@ -696,7 +696,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
               ) : (
                 <>
                   <Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih file Excel LHP</div>
+                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas Excel LHP</div>
                   <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>.xlsx saja</div>
                 </>
               )}
@@ -717,7 +717,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     ['Insert Baru', result.inserted||0, 'var(--c-success)'],
-                    ['Dilewati (duplikat)', result.skipped||0, '#d97706'],
+                    ['Dilewati (duplikat)', result.skipped||0, 'var(--c-warn)'],
                     ['Error', result.errors||0, 'var(--c-danger)'],
                   ].map(([l,v,c])=>(
                     <div key={l} className="text-center p-2 rounded-lg" style={{ background:'rgba(255,255,255,0.7)' }}>
@@ -807,7 +807,7 @@ function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClo
                 : 'Volume dihitung ulang otomatis'}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
           {KOLOM_EDIT.map(([k, label, tipe]) => (
@@ -896,7 +896,7 @@ function PanelIdBatangLHP({ mode, onClose, onSuccess }: { mode: 'input' | 'hapus
         <span className="font-semibold text-sm flex items-center gap-2" style={{ color: warna }}>
           {hapus ? <><Trash2 size={14}/> Hapus Data LHP — Input ID Batang</> : <><Plus size={14}/> Input LHP — ID Batang, No. LHP & Tanggal</>}
         </span>
-        <button onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"><X size={15}/></button>
+        <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"><X size={15}/></button>
       </div>
       <div className="p-4 space-y-3">
         <div>
@@ -1154,7 +1154,7 @@ function StokKayuPanel() {
             <Search size={13}/> Terapkan
           </button>
           <button className="btn btn-secondary btn-sm" onClick={resetFilter}>Reset</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => load(filter, pageB, pageP)}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={() => load(filter, pageB, pageP)}>
             <RefreshCw size={13}/>
           </button>
           <TombolPratinjau
@@ -1206,27 +1206,27 @@ function StokKayuPanel() {
             <div className="flex gap-4 mt-2 pt-2" style={{ borderTop:'1px solid var(--c-border)' }}>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Batang Utuh</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#0d9488' }}>{fmt(s.batang_utuh?.total_batang)}</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--t-teal-kuat)' }}>{fmt(s.batang_utuh?.total_batang)}</div>
               </div>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Potongan</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#7c3aed' }}>{fmt(s.potongan?.total_potongan)}</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(s.potongan?.total_potongan)}</div>
               </div>
             </div>
           </div>
           {/* Total semua volume */}
           <div className="card p-4">
             <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Volume Total Stok Kayu</div>
-            <div className="font-bold font-mono text-2xl" style={{ color:'#0d9488' }}>{fmtV(s.grand_total_volume)}</div>
+            <div className="font-bold font-mono text-2xl" style={{ color:'var(--t-teal-kuat)' }}>{fmtV(s.grand_total_volume)}</div>
             <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>m³ (batang + potongan)</div>
             <div className="flex gap-4 mt-2 pt-2" style={{ borderTop:'1px solid var(--c-border)' }}>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Batang Utuh</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#0d9488' }}>{fmtV(s.batang_utuh?.total_volume)} m³</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--t-teal-kuat)' }}>{fmtV(s.batang_utuh?.total_volume)} m³</div>
               </div>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Potongan</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#2563eb' }}>{fmtV(s.potongan?.total_volume)} m³</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--c-blue)' }}>{fmtV(s.potongan?.total_volume)} m³</div>
               </div>
             </div>
           </div>
@@ -1331,7 +1331,7 @@ function StokKayuPanel() {
           {data.pagination?.batang?.total_pages > 1 && (
             <div className="flex items-center justify-center gap-2 p-4"
               style={{ borderTop:'1px solid var(--c-border)' }}>
-              <button className="page-btn" disabled={pageB<=1}
+              <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={pageB<=1}
                 onClick={() => { setPageB(p=>p-1); load(filter, pageB-1, pageP) }}>
                 <ChevronLeft size={14}/>
               </button>
@@ -1341,7 +1341,7 @@ function StokKayuPanel() {
                 return <button key={p} className={`page-btn ${pageB===p?'active':''}`}
                   onClick={() => { setPageB(p); load(filter, p, pageP) }}>{p}</button>
               })}
-              <button className="page-btn" disabled={pageB>=data.pagination.batang.total_pages}
+              <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={pageB>=data.pagination.batang.total_pages}
                 onClick={() => { setPageB(p=>p+1); load(filter, pageB+1, pageP) }}>
                 <ChevronRight size={14}/>
               </button>
@@ -1390,7 +1390,7 @@ function StokKayuPanel() {
                   const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                   return (
                     <tr key={i}>
-                      <td className="font-mono font-bold text-xs" style={{ color:'#7c3aed' }}>{r.id_potongan}</td>
+                      <td className="font-mono font-bold text-xs" style={{ color:'var(--t-ungu-kuat)' }}>{r.id_potongan}</td>
                       <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.id_batang_induk}</td>
                       <td className="text-xs">{r.jenis||'-'}</td>
                       <td>
@@ -1403,7 +1403,7 @@ function StokKayuPanel() {
                       <td className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>{r.tanggal_bucking||'-'}</td>
                       <td className="num font-mono">{fmtD(r.panjang_m)}</td>
                       <td className="num font-mono font-bold">{fmtD(r.diameter_rata_cm)}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(r.volume_m3)}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.volume_m3)}</td>
                       <td>
                         <span className="text-xs badge" style={{ background:c.bg, color:c.text, border:`1px solid ${c.border}` }}>
                           {r.kelompok_diameter||'-'}
@@ -1418,7 +1418,7 @@ function StokKayuPanel() {
           {data.pagination?.potongan?.total_pages > 1 && (
             <div className="flex items-center justify-center gap-2 p-4"
               style={{ borderTop:'1px solid var(--c-border)' }}>
-              <button className="page-btn" disabled={pageP<=1}
+              <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={pageP<=1}
                 onClick={() => { setPageP(p=>p-1); load(filter, pageB, pageP-1) }}>
                 <ChevronLeft size={14}/>
               </button>
@@ -1428,7 +1428,7 @@ function StokKayuPanel() {
                 return <button key={p} className={`page-btn ${pageP===p?'active':''}`}
                   onClick={() => { setPageP(p); load(filter, pageB, p) }}>{p}</button>
               })}
-              <button className="page-btn" disabled={pageP>=data.pagination.potongan.total_pages}
+              <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={pageP>=data.pagination.potongan.total_pages}
                 onClick={() => { setPageP(p=>p+1); load(filter, pageB, pageP+1) }}>
                 <ChevronRight size={14}/>
               </button>
@@ -1574,7 +1574,7 @@ function StokKayuPanel() {
                         ? <span className="badge badge-teal">Meranti</span>
                         : <span className="badge badge-blue">RC</span>}</td>
                       <td className="num font-mono font-bold">{fmt(r.potongan)}</td>
-                      <td className="num font-mono" style={{ color:'#7c3aed' }}>{fmtV(r.volume)}</td>
+                      <td className="num font-mono" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.volume)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1607,8 +1607,8 @@ function StokKayuPanel() {
                       <td className="font-mono text-xs">{r.nama_blok || (r.kode_blok||'-')}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
                       <td className="num font-mono" style={{ color:'var(--c-accent)' }}>{fmtV(r.vol_batang)}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(r.potongan)}</td>
-                      <td className="num font-mono" style={{ color:'#7c3aed' }}>{fmtV(r.vol_potongan)}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(r.potongan)}</td>
+                      <td className="num font-mono" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.vol_potongan)}</td>
                       <td className="num font-mono font-bold" style={{ color:'var(--c-text)' }}>
                         {fmtV(Number(r.vol_batang||0)+Number(r.vol_potongan||0))}
                       </td>
@@ -1619,8 +1619,8 @@ function StokKayuPanel() {
                       <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>TOTAL</td>
                       <td className="num font-mono font-bold">{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0),0))}</td>
                       <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
                       <td className="num font-mono font-bold">{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
                     </tr>
                   )}
@@ -1639,8 +1639,8 @@ function StokKayuPanel() {
             <span className="font-bold text-sm" style={{ color:'var(--c-text2)' }}>Stok Stapel Meter per Lokasi / Petak</span>
             <div className="flex gap-4 text-xs font-mono" style={{ color:'var(--c-text3)' }}>
               <span>LHP: <strong style={{ color:'var(--c-accent)' }}>{fmtV(stapelStok.total_lhp)} m³</strong></span>
-              <span>Terjual: <strong style={{ color:'#dc2626' }}>{fmtV(stapelStok.total_jual)} m³</strong></span>
-              <span>Sisa: <strong style={{ color:'#16a34a' }}>{fmtV(stapelStok.stok_sisa)} m³</strong></span>
+              <span>Terjual: <strong style={{ color:'var(--c-danger)' }}>{fmtV(stapelStok.total_jual)} m³</strong></span>
+              <span>Sisa: <strong style={{ color:'var(--c-success)' }}>{fmtV(stapelStok.stok_sisa)} m³</strong></span>
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -1875,7 +1875,7 @@ function StokKayuPanel() {
                       Kontraktor: {ktk}
                     </div>
                     <div className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                      Total: {fmt(totalBatang)} btg &nbsp;·&nbsp; {fmtV(totalVol)} m³
+                      Total: {fmt(totalBatang)} batang &nbsp;·&nbsp; {fmtV(totalVol)} m³
                     </div>
                   </div>
                   {Object.entries(jenisList).map(([jenis, blokRows]) => {
@@ -1890,7 +1890,7 @@ function StokKayuPanel() {
                             ? <span className="badge badge-teal">Meranti</span>
                             : <span className="badge badge-blue">{jenis}</span>}
                           <span className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>
-                            {fmt(jBatang)} btg &nbsp;·&nbsp; {fmtV(jVol)} m³
+                            {fmt(jBatang)} batang &nbsp;·&nbsp; {fmtV(jVol)} m³
                           </span>
                         </div>
                         <div className="overflow-x-auto">
@@ -1911,8 +1911,8 @@ function StokKayuPanel() {
                                   <td className="font-mono text-xs">{r.nama_blok || r.kode_blok || '-'}</td>
                                   <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
                                   <td className="num font-mono" style={{ color:'var(--c-accent)' }}>{fmtV(r.vol_batang)}</td>
-                                  <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(r.potongan)}</td>
-                                  <td className="num font-mono" style={{ color:'#7c3aed' }}>{fmtV(r.vol_potongan)}</td>
+                                  <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(r.potongan)}</td>
+                                  <td className="num font-mono" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.vol_potongan)}</td>
                                   <td className="num font-mono font-bold">
                                     {fmtV(Number(r.vol_batang||0)+Number(r.vol_potongan||0))}
                                   </td>
@@ -1922,8 +1922,8 @@ function StokKayuPanel() {
                                 <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Subtotal</td>
                                 <td className="num font-mono font-bold">{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0),0))}</td>
                                 <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0),0))}</td>
-                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
-                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
+                                <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
+                                <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
                                 <td className="num font-mono font-bold">{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
                               </tr>
                             </tbody>
@@ -2022,7 +2022,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
           {[
             { label:'Total LHP',      val: Number(sm.total_lhp).toLocaleString('id-ID'),     sub:'entri',      c:'var(--c-accent)' },
             { label:'Nomor LHP',      val: Number(sm.total_no_lhp).toLocaleString('id-ID'),  sub:'no. LHP',    c:'#0284c7' },
-            { label:'Total Volume',   val: fmtV2(sm.total_volume),                           sub:'m³ stapel',  c:'#16a34a' },
+            { label:'Total Volume',   val: fmtV2(sm.total_volume),                           sub:'m³ stapel',  c:'var(--c-success)' },
           ].map(({ label, val, sub, c }) => (
             <div key={label} className="card p-4">
               <div className="text-xs font-semibold mb-1" style={{ color:'var(--c-text2)' }}>{label}</div>
@@ -2052,7 +2052,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                   <tr key={i}>
                     <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp || '-'}</td>
                     <td className="num font-mono">{Number(r.tumpukkan).toLocaleString('id-ID')}</td>
-                    <td className="num font-mono font-bold" style={{ color:'#16a34a' }}>{fmtV2(r.volume)}</td>
+                    <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV2(r.volume)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -2069,7 +2069,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
             <input className="input pl-9 text-sm" placeholder="Cari No LHP, tumpukkan, lokasi…"
               value={inputQ} onChange={e => setInputQ(e.target.value)}/>
           </div>
-          <button type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
+          <button aria-label="Cari" title="Cari" type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
         </form>
         {canEdit && (
           <button onClick={() => setForm({ ...emptyForm })} className="btn btn-primary btn-sm">
@@ -2085,7 +2085,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
             <div className="font-display font-bold text-sm" style={{ color:'var(--c-accent)' }}>
               <Layers size={15} className="inline mr-1.5"/>{form.id ? 'Edit' : 'Tambah'} LHP Stapel Meter
             </div>
-            <button onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
+            <button aria-label="Tutup" title="Tutup" onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
@@ -2175,11 +2175,11 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
-                        <button onClick={() => setForm({ ...r, total_volume: String(r.total_volume) })}
+                        <button aria-label="Ubah" title="Ubah" onClick={() => setForm({ ...r, total_volume: String(r.total_volume) })}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>
@@ -2193,13 +2193,13 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
         </div>
         {pages > 1 && (
           <div className="flex items-center justify-center gap-2 p-4" style={{ borderTop:'1px solid var(--c-border)' }}>
-            <button className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
+            <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
             {Array.from({ length: Math.min(7, pages) }, (_, i) => {
               const tp = pages; const pp = page
               let p = tp <= 7 || pp <= 4 ? i + 1 : pp >= tp - 3 ? tp - 6 + i : pp - 3 + i
               return <button key={p} className={`page-btn ${page === p ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
             })}
-            <button className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
+            <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
           </div>
         )}
       </div>
@@ -2405,9 +2405,9 @@ export default function LHPPage() {
       <KpiStrip items={[
         { label: 'Total Batang', ikon: Package, warna: 'var(--c-accent2)', nilai: fmt(stats?.total_batang), sub: 'semua produksi' },
         { label: 'Total Volume', nilai: `${fmtV(stats?.total_volume)} m³`, sub: 'diproduksi' },
-        { label: 'Jumlah LHP', warna: '#d97706', nilai: fmt(stats?.jumlah_lhp), sub: 'dokumen LHP' },
-        { label: 'Vol. Meranti', warna: '#0d9488', nilai: `${fmtV(stats?.meranti_volume)} m³` },
-        { label: 'Vol. RC', warna: '#2563eb', nilai: `${fmtV(stats?.rc_volume)} m³` },
+        { label: 'Jumlah LHP', warna: 'var(--c-warn)', nilai: fmt(stats?.jumlah_lhp), sub: 'dokumen LHP' },
+        { label: 'Vol. Meranti', warna: 'var(--t-teal-kuat)', nilai: `${fmtV(stats?.meranti_volume)} m³` },
+        { label: 'Vol. RC', warna: 'var(--c-blue)', nilai: `${fmtV(stats?.rc_volume)} m³` },
       ]} />
       {showUpload && (
         <UploadLHPModal
@@ -2438,7 +2438,7 @@ export default function LHPPage() {
       {lhcCount > 0 && (
         <div className="rounded-xl p-3.5 flex items-center gap-3"
           style={{ background:'var(--t-oranye-bg)', border:'1px solid var(--t-kuning-garis2)' }}>
-          <AlertCircle size={18} style={{ color:'#d97706' }} className="flex-shrink-0"/>
+          <AlertCircle size={18} style={{ color:'var(--c-warn)' }} className="flex-shrink-0"/>
           <div className="text-sm" style={{ color:'var(--t-oranye-tx)' }}>
             Ada <strong>{lhcCount} data Pengukuran</strong> yang belum dibuatkan LHP.
             Klik <strong>"Buat LHP"</strong> untuk memprosesnya.

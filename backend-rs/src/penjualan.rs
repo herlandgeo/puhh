@@ -1146,14 +1146,14 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         }
     }
     let Some((nama, bytes)) = berkas else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     if !(nama.ends_with(".xlsx") || nama.ends_with(".xls")) {
-        return galat(StatusCode::BAD_REQUEST, "Hanya file .xlsx yang didukung");
+        return galat(StatusCode::BAD_REQUEST, "Hanya berkas .xlsx yang didukung");
     }
     let lembar = match buka_aktif(&bytes) {
         Ok(l) => l,
-        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca file. {}", crate::galat::GENERIK)),
+        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca berkas. {}", crate::galat::GENERIK)),
     };
     let lebar = lembar.max_kolom();
     let tinggi = lembar.max_row.max(1);

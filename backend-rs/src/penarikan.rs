@@ -1880,10 +1880,10 @@ async fn unggah_penarikan(u: AuthUser, State(s): State<AppState>, mut mp: Multip
     use crate::unggah::{buka, int_float_py, tgl_py, Sel};
     u.butuh_role("operator")?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return salah("File belum dipilih");
+        return salah("Berkas belum dipilih");
     };
     let Ok(lembar) = buka(&bytes, "Penarikan") else {
-        return salah("File tidak bisa dibaca. Pastikan berformat .xlsx");
+        return salah("Berkas tidak bisa dibaca. Pastikan berformat .xlsx");
     };
     let judul = peta_judul(&lembar, &KOLOM_UNGGAH_TARIK);
     let kurang: Vec<&str> = KOLOM_UNGGAH_TARIK
@@ -2037,10 +2037,10 @@ async fn unggah_tidak_diukur(u: AuthUser, State(s): State<AppState>, mut mp: Mul
     use crate::unggah::{buka, int_float_py, tgl_py, Sel};
     u.butuh_role("operator")?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return salah("File belum dipilih");
+        return salah("Berkas belum dipilih");
     };
     let Ok(lembar) = buka(&bytes, "Tidak Diukur") else {
-        return salah("File tidak bisa dibaca. Pastikan berformat .xlsx");
+        return salah("Berkas tidak bisa dibaca. Pastikan berformat .xlsx");
     };
     let judul = peta_judul(&lembar, &KOLOM_UNGGAH_TDK);
     let kurang: Vec<&str> = KOLOM_UNGGAH_TDK

@@ -76,7 +76,7 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
             <Mail size={16} style={{color:'var(--c-accent)'}}/>
             <span className="font-display font-bold" style={{color:'var(--c-text)'}}>Kirim Laporan via Email</span>
           </div>
-          <button onClick={onClose} className="p-1 rounded" style={{color:'var(--c-text2)'}}><X size={16}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1 rounded" style={{color:'var(--c-text2)'}}><X size={16}/></button>
         </div>
         <div className="p-5 space-y-4">
           <div className="text-xs px-3 py-2 rounded-lg font-mono font-bold"
@@ -181,7 +181,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
             <Settings size={16} style={{color:'var(--c-accent)'}}/>
             <span className="font-display font-bold" style={{color:'var(--c-text)'}}>Konfigurasi Email SMTP</span>
           </div>
-          <button onClick={onClose} className="p-1 rounded" style={{color:'var(--c-text2)'}}><X size={16}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1 rounded" style={{color:'var(--c-text2)'}}><X size={16}/></button>
         </div>
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {loading ? (
@@ -308,7 +308,7 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
             <h2 className="font-display font-bold text-lg" style={{color:'var(--c-text)'}}>Detail SKSHHK</h2>
             <p className="font-mono text-xs mt-0.5" style={{color:'var(--c-accent)'}}>{no_skshhk}</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
         </div>
         <div className="flex-1 overflow-y-auto p-5">
           {loading ? (
@@ -584,7 +584,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
               ))}
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -805,9 +805,9 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel Penjualan</h2>
-            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch input penjualan dari file Excel</p>
+            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch input penjualan dari berkas Excel</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 space-y-4">
           <button onClick={doTemplate}
@@ -839,7 +839,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>{(file.size/1024).toFixed(1)} KB · Klik untuk ganti</div></>
               ) : (
                 <><Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih file Excel</div>
+                <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas Excel</div>
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>.xlsx saja</div></>
               )}
             </div>
@@ -855,7 +855,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
               </div>
               {result.ok && (
                 <div className="grid grid-cols-3 gap-2">
-                  {[['Berhasil',result.inserted,'var(--c-success)'],['Dilewati',result.skipped||0,'#d97706'],['Error',result.errors,'var(--c-danger)']].map(([l,v,c])=>(
+                  {[['Berhasil',result.inserted,'var(--c-success)'],['Dilewati',result.skipped||0,'var(--c-warn)'],['Error',result.errors,'var(--c-danger)']].map(([l,v,c])=>(
                     <div key={l} className="text-center p-2 rounded-lg" style={{ background:'rgba(255,255,255,0.7)' }}>
                       <div className="font-bold text-lg font-mono" style={{ color:c }}>{v}</div>
                       <div className="text-xs" style={{ color:'var(--c-text2)' }}>{l}</div>
@@ -865,7 +865,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
               )}
               {result.skipped_detail?.length > 0 && (
                 <div>
-                  <div className="text-xs font-bold mb-1" style={{ color:'#d97706' }}>Dilewati ({result.skipped_detail.length} ditampilkan):</div>
+                  <div className="text-xs font-bold mb-1" style={{ color:'var(--c-warn)' }}>Dilewati ({result.skipped_detail.length} ditampilkan):</div>
                   <div className="space-y-1 max-h-32 overflow-y-auto">
                     {result.skipped_detail.map((e: Rec,i: number) => (
                       <div key={i} className="text-xs px-2 py-1 rounded"
@@ -1352,7 +1352,7 @@ function RekapSKSHHK() {
             <div className="text-sm" style={{color:'var(--c-text2)'}}>Memuat data…</div>
           </div>
         ) : rows.length === 0 ? (
-          <div className="p-10 text-center text-sm" style={{color:'var(--c-text2)'}}>Tidak ada data untuk filter ini.</div>
+          <div className="p-10 text-center text-sm" style={{color:'var(--c-text2)'}}>Belum ada data yang cocok dengan penyaring.</div>
         ) : (
           <div className="overflow-x-auto">
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:11}}>
@@ -1403,13 +1403,13 @@ function RekapSKSHHK() {
                       <td style={{padding:'5px 8px',textAlign:'center'}}>
                         <span style={{display:'inline-block',padding:'1px 6px',borderRadius:9999,fontSize:10,fontWeight:600,
                           background:r.kelompok_jenis==='Meranti'?'#ede9fe':'#e0f2fe',
-                          color:r.kelompok_jenis==='Meranti'?'#6d28d9':'#0369a1'}}>
+                          color:r.kelompok_jenis==='Meranti'?'#6d28d9':'var(--t-sky-tx)'}}>
                           {r.kelompok_jenis}
                         </span>
                       </td>
                       <td style={{padding:'5px 8px',borderRight:'1px solid var(--c-border)'}}>{r.jenis_kayu}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bks?'#2563eb':'var(--c-text3)'}}>{bks||'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bks?'#2563eb':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bks?fmtV4(vks):'-'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',color:bks?'var(--c-blue)':'var(--c-text3)'}}>{bks||'-'}</td>
+                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bks?'var(--c-blue)':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bks?fmtV4(vks):'-'}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)'}}>{bkb||'-'}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bkb?fmtV4(vkb):'-'}</td>
                       <td style={{padding:'5px 8px',textAlign:'right',fontWeight:700}}>{tb}</td>
@@ -1422,8 +1422,8 @@ function RekapSKSHHK() {
                   <td colSpan={5} style={{padding:'6px 10px',fontSize:11,color:'#1e3a5f',textAlign:'center',fontWeight:700}}>
                     TOTAL
                   </td>
-                  <td style={{padding:'6px 8px',textAlign:'right',color:'#2563eb'}}>{totals.batang_kbs??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'#2563eb',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbs)}</td>
+                  <td style={{padding:'6px 8px',textAlign:'right',color:'var(--c-blue)'}}>{totals.batang_kbs??0}</td>
+                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--c-blue)',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbs)}</td>
                   <td style={{padding:'6px 8px',textAlign:'right',color:'var(--t-biru-tx2)'}}>{totals.batang_kbb??0}</td>
                   <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--t-biru-tx2)',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbb)}</td>
                   <td style={{padding:'6px 8px',textAlign:'right'}}>{totals.total_batang??0}</td>
@@ -1552,8 +1552,8 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
           {[
             { label:'Total Transaksi', val: fmtN(sm.total_transaksi,0),     sub:'transaksi',  c:'var(--c-accent)' },
             { label:'Total SKSHHK',    val: fmtN(sm.total_skshhk,0),        sub:'dokumen',    c:'#0284c7' },
-            { label:'Total Volume',    val: fmtV(sm.total_volume),          sub:'m³ terjual', c:'#16a34a' },
-            { label:'Total Pembeli',   val: fmtN(sm.total_pembeli,0),       sub:'tujuan',     c:'#d97706' },
+            { label:'Total Volume',    val: fmtV(sm.total_volume),          sub:'m³ terjual', c:'var(--c-success)' },
+            { label:'Total Pembeli',   val: fmtN(sm.total_pembeli,0),       sub:'tujuan',     c:'var(--c-warn)' },
           ].map(({ label, val, sub, c }) => (
             <div key={label} className="card p-4">
               <div className="text-xs font-semibold mb-1" style={{ color:'var(--c-text2)' }}>{label}</div>
@@ -1583,7 +1583,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                   <tr key={i}>
                     <td className="font-medium text-sm">{r.jenis}</td>
                     <td className="num font-mono">{fmtN(r.transaksi,0)}</td>
-                    <td className="num font-mono font-bold" style={{ color:'#16a34a' }}>{fmtV(r.volume)}</td>
+                    <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV(r.volume)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1600,7 +1600,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
             <input className="input pl-9 text-sm" placeholder="Cari No SKSHHK, DKB, PO, tujuan…"
               value={inputQ} onChange={e => setInputQ(e.target.value)}/>
           </div>
-          <button type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
+          <button aria-label="Cari" title="Cari" type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
         </form>
         {canEdit && (
           <button onClick={() => setForm({ ...emptyForm })} className="btn btn-primary btn-sm">
@@ -1616,7 +1616,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
             <div className="font-display font-bold text-sm" style={{ color:'var(--c-accent)' }}>
               <Layers size={15} className="inline mr-1.5"/>{form.id ? 'Edit' : 'Input'} Penjualan Stapel Meter
             </div>
-            <button onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
+            <button aria-label="Tutup" title="Tutup" onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
           </div>
 
           {/* Customer */}
@@ -1760,11 +1760,11 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
-                        <button onClick={() => setForm({ ...r, volume: String(r.volume), no_po: r.no_po||'', alamat: r.alamat||'', lokasi_bongkar: r.lokasi_bongkar||'' })}
+                        <button aria-label="Ubah" title="Ubah" onClick={() => setForm({ ...r, volume: String(r.volume), no_po: r.no_po||'', alamat: r.alamat||'', lokasi_bongkar: r.lokasi_bongkar||'' })}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>
@@ -1778,13 +1778,13 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
         </div>
         {pages > 1 && (
           <div className="flex items-center justify-center gap-2 p-4" style={{ borderTop:'1px solid var(--c-border)' }}>
-            <button className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
+            <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
             {Array.from({ length: Math.min(7, pages) }, (_, i) => {
               const tp = pages; const pp = page
               let p = tp <= 7 || pp <= 4 ? i + 1 : pp >= tp - 3 ? tp - 6 + i : pp - 3 + i
               return <button key={p} className={`page-btn ${page === p ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
             })}
-            <button className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
+            <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
           </div>
         )}
       </div>
@@ -1958,7 +1958,7 @@ export default function PenjualanPage() {
           <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
           {hasRole('admin') && (
-            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'#dc2626'}}><Trash2 size={12}/></button>
+            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
           )}
         </span>) },
   ]
@@ -1997,8 +1997,8 @@ export default function PenjualanPage() {
       <KpiStrip items={[
         { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual' },
         { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
-        { label: 'SKSHHK', warna: '#7c3aed', nilai: fmtN(stats?.summary?.total_skshhk), sub: 'dokumen' },
-        { label: 'Pembeli Aktif', warna: '#d97706', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli' },
+        { label: 'SKSHHK', warna: 'var(--t-ungu-kuat)', nilai: fmtN(stats?.summary?.total_skshhk), sub: 'dokumen' },
+        { label: 'Pembeli Aktif', warna: 'var(--c-warn)', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli' },
       ]} />
 
       {tab === 'rekap'        && <RekapPenjualan />}

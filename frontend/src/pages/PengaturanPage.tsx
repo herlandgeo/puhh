@@ -151,7 +151,7 @@ export default function PengaturanPage() {
             <div className="text-xs rounded px-3 py-2"
               style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
               {hasilCek.galat ? (
-                <span style={{ color: 'var(--c-danger, #dc2626)' }}>{hasilCek.galat}</span>
+                <span style={{ color: 'var(--c-danger, var(--c-danger))' }}>{hasilCek.galat}</span>
               ) : baru ? (
                 <span>
                   Versi baru <b>v{t!.versi}</b> tersedia — banner pembaruan sudah ditampilkan di atas.{' '}

@@ -737,13 +737,13 @@ fn galat(st: StatusCode, m: &str) -> Response {
 
 async fn konversi(u: AuthUser, Path(nama): Path<String>) -> Result<Response, ApiError> {
     u.butuh_role("superadmin")?;
-    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal")) };
+    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal")) };
     if b.tipe != "docx" {
         return Ok(galat(StatusCode::BAD_REQUEST, "Konversi marker hanya untuk .docx"));
     }
     let target = jalur(b);
     if !target.exists() {
-        return Ok(galat(StatusCode::NOT_FOUND, &format!("File '{}' tidak ada", nama_berkas(b.key))));
+        return Ok(galat(StatusCode::NOT_FOUND, &format!("Berkas '{}' tidak ada", nama_berkas(b.key))));
     }
     let data = std::fs::read(&target).map_err(|_| crate::py::galat_500())?;
     match konversi_docx(&data) {
@@ -763,9 +763,9 @@ async fn konversi(u: AuthUser, Path(nama): Path<String>) -> Result<Response, Api
 
 async fn unggah(u: AuthUser, Path(nama): Path<String>, req: Request) -> Result<Response, ApiError> {
     u.butuh_role("superadmin")?;
-    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal")) };
+    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal")) };
     if !matches!(b.mode, "file" | "hybrid") {
-        return Ok(galat(StatusCode::BAD_REQUEST, "Mode file ini tidak mendukung upload"));
+        return Ok(galat(StatusCode::BAD_REQUEST, "Mode berkas ini tidak mendukung unggah"));
     }
     let mut mp = <Multipart as axum::extract::FromRequest<()>>::from_request(req, &()).await.map_err(|_| crate::py::galat_500())?;
     let mut berkas: Option<(String, Vec<u8>)> = None;
@@ -778,7 +778,7 @@ async fn unggah(u: AuthUser, Path(nama): Path<String>, req: Request) -> Result<R
     }
     let Some((fnama, isi)) = berkas else { return Ok(galat(StatusCode::BAD_REQUEST, "Field 'file' tidak ada")) };
     if fnama.is_empty() {
-        return Ok(galat(StatusCode::BAD_REQUEST, "File kosong"));
+        return Ok(galat(StatusCode::BAD_REQUEST, "Berkas kosong"));
     }
     // Path(filename).suffix: bagian setelah titik terakhir nama (bukan bila nama diawali titik saja)
     let dasar = fnama.rsplit(['/', '\\']).next().unwrap_or(&fnama);

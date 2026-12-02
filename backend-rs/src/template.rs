@@ -85,19 +85,19 @@ const BERKAS: [Berkas; 14] = [
     f("lmkb_industri/SURAT_PENGANTAR_INDUSTRI.docx", "Surat Pengantar Industri", "docx", "Industri",
       "Surat pengantar laporan Portal Industri"),
     h("bap/BAP_BASTK.docx", "BAP Serah Terima Kayu (BASTK)", "docx", "BAP",
-      "Template Word BAP BASTK - edit di Word lalu upload. Fallback ke kode jika belum ada file.",
+      "Template Word BAP BASTK - edit di Word lalu unggah. Fallback ke kode jika belum ada berkas.",
       Some("ITCI.FRM.PUH.01.09.00"), "bap_bastk"),
     h("bap/BAP_BAPB.docx", "BAP Pengukuran Bersama (BAPB)", "docx", "BAP",
-      "Template Word BAP BAPB - edit di Word lalu upload. Fallback ke kode jika belum ada file.",
+      "Template Word BAP BAPB - edit di Word lalu unggah. Fallback ke kode jika belum ada berkas.",
       Some("ITCI.FRM.PUH.01.10.00"), "bap_bapb"),
     h("bap/Lampiran_BAPB.xlsx", "Lampiran BAPB (Daftar Batang)", "xlsx", "BAP",
-      "Template Excel Lampiran BAPB - edit di Excel lalu upload. Fallback ke kode jika belum ada file.",
+      "Template Excel Lampiran BAPB - edit di Excel lalu unggah. Fallback ke kode jika belum ada berkas.",
       Some("ITCI.FRM.PUH.01.10.00"), "lampiran_bapb"),
     h("rekap/Rekap_Penjualan.xlsx", "Rekap Penjualan Kayu Bulat", "xlsx", "Rekap",
-      "Template Excel Rekap Penjualan - edit styling di Excel lalu upload. Fallback ke kode jika belum ada file.",
+      "Template Excel Rekap Penjualan - edit styling di Excel lalu unggah. Fallback ke kode jika belum ada berkas.",
       None, "rekap_penjualan"),
     h("rekap/Rekap_SKSHHK.docx", "Rekap SKSHHK (Word)", "docx", "Rekap",
-      "Template Word Rekap SKSHHK - edit di Word lalu upload. Fallback ke kode jika belum ada file.",
+      "Template Word Rekap SKSHHK - edit di Word lalu unggah. Fallback ke kode jika belum ada berkas.",
       None, "rekap_skshhk"),
 ];
 
@@ -180,11 +180,11 @@ fn mime(nama: &str) -> &'static str {
 
 async fn unduh_berkas(_u: AuthUser, Path(nama): Path<String>) -> Hasil {
     let Some(b) = cari_berkas(&nama) else {
-        return galat(StatusCode::NOT_FOUND, "File tidak ditemukan");
+        return galat(StatusCode::NOT_FOUND, "Berkas tidak ditemukan");
     };
     let nm = nama_berkas(b.key);
     let Ok(isi) = std::fs::read(jalur(b)) else {
-        return galat(StatusCode::NOT_FOUND, &format!("File '{nm}' belum ada di server"));
+        return galat(StatusCode::NOT_FOUND, &format!("Berkas '{nm}' belum ada di server"));
     };
     Ok((
         [
@@ -418,7 +418,7 @@ async fn simpan_email_config(u: AuthUser, State(s): State<AppState>, Badan(d): B
     let bawaan_benar = |k: &str| if d.contains_key(k) { benar(d.get(k)) } else { true };
     let (tls, aktif) = (bawaan_benar("use_tls"), bawaan_benar("aktif"));
     let ket = if d.contains_key("keterangan") { sql(d.get("keterangan")) } else { Some(String::new()) };
-    let dari = if d.contains_key("from_name") { sql(d.get("from_name")) } else { Some("SIPUHH ITCI".into()) };
+    let dari = if d.contains_key("from_name") { sql(d.get("from_name")) } else { Some("PUHH&IN ITCI".into()) };
     let port = int_py(d.get("smtp_port")).ok_or_else(galat_500)?.to_string();
     let pass = benar(d.get("smtp_pass")).then(|| sql(d.get("smtp_pass"))).flatten();
 

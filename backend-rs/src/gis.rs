@@ -607,7 +607,7 @@ fn deteksi_petak_luas(props0: &Map<String, Value>, req_petak: &str, req_luas: &s
 // ── batas petak: unggah / hapus ──────────────────────────────
 
 fn gagal_baca() -> ApiError {
-    ApiError::new(StatusCode::BAD_REQUEST, "File bukan JSON valid (cek format / encoding)")
+    ApiError::new(StatusCode::BAD_REQUEST, "Berkas bukan JSON valid (cek format / encoding)")
 }
 
 fn nonkosong(v: Option<&String>) -> Option<&str> {

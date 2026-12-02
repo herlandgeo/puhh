@@ -314,7 +314,7 @@ fn baca_excel(bytes: &[u8]) -> Baca {
         }
     }
     if judul.is_empty() {
-        return galat_400("Tidak ditemukan baris header di file Excel. Gunakan template yang disediakan.");
+        return galat_400("Tidak ditemukan baris header di berkas Excel. Gunakan template yang disediakan.");
     }
     let mut baris = Vec::new();
     for r in (baris_header + 1)..=tinggi {
@@ -337,13 +337,13 @@ fn baca_csv(bytes: &[u8]) -> Baca {
     let pemisah = if baris_pertama.matches(';').count() > baris_pertama.matches(',').count() { b';' } else { b',' };
     // baris pertama kosong → csv.reader menghasilkan [] → fieldnames kosong
     if isi.starts_with('\n') || isi.starts_with('\r') || isi.is_empty() {
-        return galat_400("File CSV kosong");
+        return galat_400("Berkas CSV kosong");
     }
     let mut pembaca = csv::ReaderBuilder::new().delimiter(pemisah).has_headers(false).flexible(true).from_reader(isi.as_bytes());
     let mut rekaman = pembaca.records();
     let judul: Vec<String> = match rekaman.next() {
         Some(Ok(r)) => r.iter().map(String::from).collect(),
-        _ => return galat_400("File CSV kosong"),
+        _ => return galat_400("Berkas CSV kosong"),
     };
     let mut baris = Vec::new();
     for r in rekaman.flatten() {
@@ -416,7 +416,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         }
     }
     let Some((nama, bytes)) = berkas else {
-        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "File tidak ditemukan" }));
+        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Berkas tidak ditemukan" }));
     };
     let nama = nama.to_lowercase();
 
@@ -425,7 +425,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
     } else if nama.ends_with(".csv") {
         baca_csv(&bytes)
     } else {
-        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Format file tidak didukung. Gunakan .xlsx atau .csv" }));
+        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Format berkas tidak didukung. Gunakan .xlsx atau .csv" }));
     };
     let (judul, mentah) = match bacaan {
         Baca::Galat(v, st) => return jawab(st, v),
@@ -475,7 +475,7 @@ pub(crate) fn judul_templat() -> Vec<String> {
 /// mengembalikan `{ok, uji, valid, gagal, detail_error, id_sudah_ada}` tanpa menulis apa pun.
 pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, mentah: Vec<Mentah>, uji: bool) -> Hasil {
     if mentah.is_empty() {
-        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "File tidak mengandung data (hanya header)" }));
+        return jawab(StatusCode::BAD_REQUEST, json!({ "error": "Berkas tidak mengandung data (hanya header)" }));
     }
 
     // header wajib

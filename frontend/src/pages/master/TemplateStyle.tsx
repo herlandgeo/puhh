@@ -480,7 +480,7 @@ export function TabTemplateStyle() {
                 {tplMeta?.tipe === 'docx' && (
                   <p className="text-xs text-center" style={{ color:'var(--c-text2)' }}>
                     Untuk template Word yang diupload, tambahkan <code>{'{{judul}}'}</code>,&nbsp;
-                    <code>{'{{intro}}'}</code>, <code>{'{{col_no}}'}</code> dll. di file .docx agar mengikuti editor ini.
+                    <code>{'{{intro}}'}</code>, <code>{'{{col_no}}'}</code> dll. di berkas .docx agar mengikuti editor ini.
                   </p>
                 )}
               </>
@@ -642,7 +642,7 @@ export function TabTemplateStyle() {
               {tplMeta?.tipe === 'xlsx' ? (
                 <>
                   <div>• Konten &amp; style langsung diterapkan saat cetak/download Excel</div>
-                  <div>• Tidak perlu upload file - semua dikontrol dari editor ini</div>
+                  <div>• Tidak perlu mengunggah berkas - semua dikontrol dari editor ini</div>
                 </>
               ) : (
                 <>

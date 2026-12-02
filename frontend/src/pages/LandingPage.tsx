@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useEffect, useState, useMemo } from 'react'
 import {
-  LogIn, LayoutDashboard, Search, X, Leaf,
+  LogIn, LayoutDashboard, Search, X, Leaf, ChevronDown,
   TreePine, Ruler, Package, Scissors, ShoppingCart, Layers, Tractor,
   FileText, Map, Factory, Database, Building2, QrCode, History, UserCog,
 } from 'lucide-react'
@@ -11,11 +11,11 @@ import { useAuth } from '../hooks/useAuth'
 import type { Rec } from '../types/data'
 /* ── Kategori (facet) ─────────────────────────────────────── */
 const CATS = [
-  { id: 'produksi',  label: 'Produksi & Inventaris', color: '#16A34A' },
+  { id: 'produksi',  label: 'Produksi & Inventaris', color: 'var(--c-success)' },
   { id: 'penjualan', label: 'Penjualan & Distribusi', color: '#E0961C' },
-  { id: 'laporan',   label: 'Laporan & Pajak',        color: '#2563EB' },
-  { id: 'peta',      label: 'Peta & Spasial',         color: '#0D9488' },
-  { id: 'industri',  label: 'Portal Industri',        color: '#7C3AED' },
+  { id: 'laporan',   label: 'Laporan & Pajak',        color: 'var(--c-blue)' },
+  { id: 'peta',      label: 'Peta & Spasial',         color: 'var(--t-teal-kuat)' },
+  { id: 'industri',  label: 'Portal Industri',        color: 'var(--t-ungu-kuat)' },
   { id: 'admin',     label: 'Administrasi',           color: '#475569' },
 ]
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]))
@@ -45,7 +45,7 @@ function ModuleCard({ m, href }: { m: Rec; href: string }) {
   const Icon = m.icon
   return (
     <Link to={href} className="st-ubin">
-      <span className="ik" style={{ background: `${c.color}1f`, color: c.color }}><Icon size={17} /></span>
+      <span className="ik" style={{ background: `color-mix(in srgb, ${c.color} 12%, transparent)`, color: c.color }}><Icon size={17} /></span>
       <span style={{ minWidth: 0 }}>
         <span className="jd">{m.title} <span className="tg">{c.label.split(' ')[0]}</span></span>
         <span className="ds" style={{ display: 'block' }}>{m.desc}</span>
@@ -82,6 +82,7 @@ export default function LandingPage() {
   }, [q, sel])
 
   const hrefFor = (m: Rec) => user ? m.to : '/login'
+  const keAtlas = () => document.getElementById('atlas')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
   return (
     <div className="st-app">
@@ -98,6 +99,22 @@ export default function LandingPage() {
         )}
       </header>
       <div className="st-tabdok"><span><Leaf size={12} style={{ color: 'var(--c-accent2)' }} /> Beranda</span></div>
+
+      {/* Hero satu layar penuh (latar = foto landing dari Pengaturan Landing); atlas modul di bawahnya */}
+      <section className="st-layar" style={config.photo_url ? { backgroundImage: 'linear-gradient(90deg, rgba(15,33,56,.92) 0%, rgba(15,33,56,.75) 40%, rgba(15,33,56,0) 70%), url(' + config.photo_url + ')' } : undefined}>
+        <div className="st-layar-isi">
+          <div className="st-hero-sapa">{user ? 'Selamat datang kembali, ' + (user.nama || user.username) : 'Selamat datang di PUHH&IN'}</div>
+          <h1>Setiap batang punya jejak,<br /><em>setiap petak punya data.</em></h1>
+          <p>Penatausahaan hasil hutan PT. ITCI Kartika Utama: cruising, pengukuran dan LHP, penjualan SKSHHK, laporan pajak, hingga peta spasial.</p>
+          <div className="st-layar-aksi">
+            <button type="button" onClick={keAtlas} className="st-layar-utama"><ChevronDown size={18} /> Buka modul</button>
+            {user
+              ? <Link to="/dashboard" className="st-layar-kedua"><LayoutDashboard size={16} /> Dashboard</Link>
+              : <Link to="/login" className="st-layar-kedua"><LogIn size={16} /> Masuk</Link>}
+          </div>
+        </div>
+        <button type="button" onClick={keAtlas} className="st-layar-gulir" aria-label="Gulir ke daftar modul" title="Gulir ke daftar modul"><ChevronDown size={22} /></button>
+      </section>
 
       <div className="st-badan">
         {/* Panel katalog */}
@@ -135,22 +152,15 @@ export default function LandingPage() {
 
         {/* Isi */}
         <main className="st-utama">
-          <section className="st-hero" style={config.photo_url
-            ? { backgroundImage: 'linear-gradient(180deg, rgba(15,40,70,.25) 0%, rgba(15,40,70,.9) 100%), url(' + config.photo_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' }
-            : undefined}>
-            <div className="st-hero-sapa">{user ? 'Selamat datang kembali' : 'Selamat datang'}</div>
-            <h1>{user ? 'Halo, ' + (user.nama || user.username) : 'Selamat datang di PUHH&IN'}</h1>
-            <p>Atlas modul penatausahaan hasil hutan: cruising, produksi, penjualan SKSHHK, laporan pajak, dan peta spasial. Pilih modul untuk mulai bekerja.</p>
-            <div className="st-cari">
+          <div className="st-cari st-cari-atlas" id="atlas">
               <Search size={14} />
               <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cari modul… (mis. LHP, penjualan, laporan)" />
               {q && (
-                <button onClick={() => setQ('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}>
+                <button aria-label="Bersihkan pencarian" title="Bersihkan pencarian" onClick={() => setQ('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--t-abu-tx3)' }}>
                   <X size={14} />
                 </button>
               )}
             </div>
-          </section>
 
           <div style={{ fontSize: 12, color: 'var(--c-text2)' }}>
             <b style={{ color: 'var(--c-text)' }}>{shown.length}</b> modul{sel.size > 0 && ` · ${sel.size} filter`}

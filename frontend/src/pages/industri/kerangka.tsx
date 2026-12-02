@@ -77,9 +77,9 @@ export function FilterTanggal({ nilai, onUbah, label = 'Periode' }: {
 
 // ─── Produksi Kayu Olahan ───────────────────────────────────────────────────
 export const JENIS_META: Record<JenisProduksi | string, { label: string; icon: LucideIcon; color: string; desc: string }> = {
-  gergajian: { label: 'Kayu Gergajian', icon: Hammer,   color: '#b45309', desc: 'Kayu bulat digergaji jadi papan/balok' },
-  chipper:   { label: 'Chipper',        icon: Boxes,    color: '#0d9488', desc: 'Kayu diproses mesin chipper jadi serpih' },
-  serpih:    { label: 'Serpih Kayu',    icon: Scissors, color: '#7c3aed', desc: 'Produksi serpih kayu' },
+  gergajian: { label: 'Kayu Gergajian', icon: Hammer,   color: 'var(--t-oranye-tx2)', desc: 'Kayu bulat digergaji jadi papan/balok' },
+  chipper:   { label: 'Chipper',        icon: Boxes,    color: 'var(--t-teal-kuat)', desc: 'Kayu diproses mesin chipper jadi serpih' },
+  serpih:    { label: 'Serpih Kayu',    icon: Scissors, color: 'var(--t-ungu-kuat)', desc: 'Produksi serpih kayu' },
 }
 
 export const KELOMPOK_OPT = ['Meranti', 'RC']

@@ -209,7 +209,7 @@ pub fn pesan_scan(id_kayu: &str, aksi: &str, jenis: &str, kode_tpk: &str, petuga
     let ikon = if aksi == "MASUK" { "🔵" } else { "🟡" };
     format!(
         "{ikon} *SCAN KAYU - {aksi}*\n━━━━━━━━━━━━━━━━━━\nID Kayu : *{id_kayu}*\nJenis   : {jenis}\nTPK     : {kode_tpk}\n\
-         Petugas : {petugas}\nWaktu   : {waktu}\n━━━━━━━━━━━━━━━━━━\n_SIPUHH · PT. ITCI Kartika Utama_"
+         Petugas : {petugas}\nWaktu   : {waktu}\n━━━━━━━━━━━━━━━━━━\n_PUHH&IN · PT. ITCI Kartika Utama_"
     )
 }
 
@@ -865,7 +865,7 @@ async fn wa_test(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Has
     if nomor.is_empty() {
         return tolak("Nomor tujuan wajib diisi");
     }
-    let h = kirim_wa(&nomor, "✅ Test pesan dari SIPUHH v2 - PT. ITCI Kartika Utama", &token).await;
+    let h = kirim_wa(&nomor, "✅ Pesan uji dari PUHH&IN - PT. ITCI Kartika Utama", &token).await;
     Ok(Json(h).into_response())
 }
 
@@ -1268,7 +1268,7 @@ mod tests {
         let p = pesan_scan("A1", "KELUAR", "Meranti", "TPK-X", "Budi", "05/11/2026 08:00");
         assert!(p.starts_with("🟡 *SCAN KAYU - KELUAR*\n"));
         assert!(p.contains("\nID Kayu : *A1*\nJenis   : Meranti\nTPK     : TPK-X\nPetugas : Budi\nWaktu   : 05/11/2026 08:00\n"));
-        assert!(p.ends_with("_SIPUHH · PT. ITCI Kartika Utama_"));
+        assert!(p.ends_with("_PUHH&IN · PT. ITCI Kartika Utama_"));
     }
 
     #[test]

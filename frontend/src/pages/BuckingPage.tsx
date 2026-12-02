@@ -128,7 +128,7 @@ function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any
             </h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Pecah 1 batang LHP menjadi beberapa potongan</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -219,7 +219,7 @@ function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any
                         Potongan {idInduk}.{urut}
                       </div>
                       {potongan.length > 2 && (
-                        <button onClick={() => hapusPotongan(i)} className="btn btn-danger btn-sm px-2">
+                        <button aria-label="Hapus" title="Hapus" onClick={() => hapusPotongan(i)} className="btn btn-danger btn-sm px-2">
                           <Trash2 size={12}/>
                         </button>
                       )}
@@ -323,9 +323,9 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel Bucking</h2>
-            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch bucking dari file Excel</p>
+            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch bucking dari berkas Excel</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 space-y-4">
           {/* Download template */}
@@ -365,7 +365,7 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
               ) : (
                 <>
                   <Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih file Excel</div>
+                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas Excel</div>
                   <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>.xlsx saja</div>
                 </>
               )}
@@ -806,8 +806,8 @@ export default function BuckingPage({ embedded = false }) {
           { label: 'Batang Dibucking', ikon: Scissors, warna: 'var(--c-accent2)', nilai: fmt(stats.total_batang_dibucking) },
           { label: 'Total Potongan', nilai: fmt(stats.total_potongan) },
           { label: 'Total Volume', nilai: `${fmtV(stats.total_volume)} m³` },
-          { label: 'Potongan Aktif', warna: '#16a34a', nilai: fmt(stats.potongan_aktif) },
-          { label: 'Potongan Terjual', warna: '#7c3aed', nilai: fmt(stats.potongan_terjual) },
+          { label: 'Potongan Aktif', warna: 'var(--c-success)', nilai: fmt(stats.potongan_aktif) },
+          { label: 'Potongan Terjual', warna: 'var(--t-ungu-kuat)', nilai: fmt(stats.potongan_terjual) },
         ]} />
       )}
       {showManual && <ModalBucking onClose={() => setShowManual(false)} onSuccess={onRefresh}/>}

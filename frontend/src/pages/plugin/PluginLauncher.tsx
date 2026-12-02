@@ -176,7 +176,7 @@ function ReviewPengajuan() {
             </div>
             <BarProses status={p.status} ringkas />
             <RiwayatPengajuan p={p} />
-            {p.catatan && <div className="text-xs" style={{ color: 'var(--c-danger, #dc2626)' }}>Catatan: {p.catatan}</div>}
+            {p.catatan && <div className="text-xs" style={{ color: 'var(--c-danger, var(--c-danger))' }}>Catatan: {p.catatan}</div>}
             {p.hasil_pesan && <div className="text-xs" style={{ color: 'var(--c-text2)' }}>{p.hasil_pesan}</div>}
           </div>
         ))}
@@ -271,7 +271,7 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
           </div>
           <RiwayatPengajuan p={d.pengajuan} />
           {d.pengajuan.catatan && (
-            <div className="text-xs p-2 rounded" style={{ color: 'var(--c-danger, #dc2626)', background: 'var(--c-surface2)' }}>
+            <div className="text-xs p-2 rounded" style={{ color: 'var(--c-danger, var(--c-danger))', background: 'var(--c-surface2)' }}>
               <b>Catatan:</b> {d.pengajuan.catatan}
             </div>
           )}

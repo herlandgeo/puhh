@@ -240,7 +240,7 @@ function EmailConfigModal({ onClose }: { onClose: () => void }) {
             <Settings size={16} style={{color:'var(--c-accent)'}}/>
             <span className="font-display font-bold" style={{color:'var(--c-text)'}}>Konfigurasi Email SMTP</span>
           </div>
-          <button onClick={onClose} className="p-1 rounded" style={{color:'var(--c-text2)'}}><X size={16}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1 rounded" style={{color:'var(--c-text2)'}}><X size={16}/></button>
         </div>
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {loading?<div className="text-center py-8"><Spinner size={20}/></div>:(<>

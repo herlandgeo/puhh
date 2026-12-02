@@ -68,7 +68,7 @@ export default function TabKayuMasuk() {
         <KpiStrip items={[
           { label: 'SKSHHK', ikon: Package, warna: 'var(--c-accent2)', nilai: fmtN(rows.length), sub: 'dokumen masuk' },
           { label: 'Batang', nilai: fmtN(rows.reduce((a: number, r: Rec) => a + (Number(r.batang) || 0), 0)) },
-          { label: 'Volume', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume) || 0), 0))} m³`, warna: '#2563eb' },
+          { label: 'Volume', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume) || 0), 0))} m³`, warna: 'var(--c-blue)' },
         ]} />
         <TabelAtribut
           judul="Kayu masuk — per SKSHHK" kunciBaris="no_skshhk" kosong="Belum ada kayu masuk"
@@ -159,7 +159,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
       <div className="flex items-center gap-2 mb-3">
         <ArrowRightLeft size={16} style={{ color: 'var(--c-accent)' }} />
         <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Pindah Kayu Masuk antar TPK</span>
-        <button className="btn btn-secondary btn-sm ml-auto" onClick={() => { setBuka(false); setHasil(null); onBatal() }}>
+        <button aria-label="Batal" title="Batal" className="btn btn-secondary btn-sm ml-auto" onClick={() => { setBuka(false); setHasil(null); onBatal() }}>
           <X size={13} />
         </button>
       </div>
@@ -194,7 +194,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
       </div>
       {hasil?.lewat?.length > 0 && (
         <div className="rounded-lg p-2.5 mt-3 text-xs"
-          style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e' }}>
+          style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
           <div className="font-bold">{hasil?.dipindah} dipindah · {hasil?.lewat.length} dilewati</div>
           <ul className="mt-1 space-y-0.5">
             {hasil?.lewat.slice(0, 30).map((x: Rec, i: number) => <li key={i}>• {x.id}: {x.alasan}</li>)}

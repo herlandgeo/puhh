@@ -154,10 +154,10 @@ async fn uji_template(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
     let Some(cfg) = konfigurasi_aktif(&s).await? else {
         return galat(StatusCode::SERVICE_UNAVAILABLE, "Konfigurasi SMTP belum diatur atau tidak aktif");
     };
-    let html = "<html><body><p>Ini adalah <b>email test</b> dari sistem SIPUHH v2.</p>\
+    let html = "<html><body><p>Ini adalah <b>email uji</b> dari sistem PUHH&amp;IN.</p>\
                 <p>Konfigurasi SMTP berhasil dan email dapat terkirim.</p>\
                 <p style='color:#64748b;font-size:12px'>- PT. ITCI Kartika Utama</p></body></html>";
-    match kirim(&cfg, &ke, "Test Email - SIPUHH v2", html, None, 10).await {
+    match kirim(&cfg, &ke, "Uji Email - PUHH&IN", html, None, 10).await {
         Ok(()) => Ok(Json(json!({ "ok": true, "pesan": format!("Email test berhasil dikirim ke {ke}") })).into_response()),
         Err(GagalKirim::Autentikasi) => galat(StatusCode::BAD_GATEWAY, "Autentikasi gagal - cek username/password SMTP"),
         Err(GagalKirim::Sambung) => galat(
@@ -174,8 +174,8 @@ async fn uji_penjualan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) 
     if ke.is_empty() {
         return Err(ApiError { status: StatusCode::BAD_REQUEST, body: json!({ "ok": false, "error": "Alamat email wajib diisi" }) });
     }
-    let html = "<p>Ini adalah pesan test dari <b>Sistem SIPUHH v2</b> - PT. ITCI Kartika Utama.</p>";
-    Ok(Json(match kirim_dengan_config(&s, &ke, "✅ Test Email dari SIPUHH v2", html, None).await? {
+    let html = "<p>Ini adalah pesan uji dari <b>Sistem PUHH&amp;IN</b> - PT. ITCI Kartika Utama.</p>";
+    Ok(Json(match kirim_dengan_config(&s, &ke, "✅ Uji Email dari PUHH&IN", html, None).await? {
         Ok(()) => json!({ "ok": true }),
         Err(e) => json!({ "ok": false, "error": e }),
     })
@@ -228,7 +228,7 @@ async fn simpan_config_penjualan(u: AuthUser, State(s): State<AppState>, Badan(d
                 .map(|(k, cast)| {
                     let b = match *k {
                         "smtp_port" => Some("587"),
-                        "from_name" => Some("SIPUHH ITCI"),
+                        "from_name" => Some("PUHH&IN ITCI"),
                         "use_tls" | "aktif" => Some("true"),
                         _ => None,
                     };
@@ -248,7 +248,7 @@ async fn simpan_config_penjualan(u: AuthUser, State(s): State<AppState>, Badan(d
 
 // ── kirim laporan ─────────────────────────────────────────────────────────
 
-const FOOTER: &str = "<br><p style=\"color:#64748b;font-size:12px\">&#8212;<br>\nDikirim otomatis oleh Sistem SIPUHH v2<br>PT. ITCI Kartika Utama</p>";
+const FOOTER: &str = "<br><p style=\"color:#64748b;font-size:12px\">&#8212;<br>\nDikirim otomatis oleh Sistem PUHH&amp;IN<br>PT. ITCI Kartika Utama</p>";
 
 fn badan_html(isi: &str, catatan: &str) -> String {
     let cat = if catatan.is_empty() { String::new() } else { format!("<p><b>Catatan:</b> {}</p>", esc(catatan)) };
@@ -538,7 +538,7 @@ async fn kirim_skshhk(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
          <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Jumlah Batang</td>\n            <td style=\"padding:4px 0\"><b>{} batang</b></td></tr>\n        \
          <tr><td style=\"padding:4px 12px 4px 0;color:#64748b\">Total Volume</td>\n            <td style=\"padding:4px 0\"><b>{} m³</b></td></tr>\n        \
          {baris_dkb}\n      </table>\n      {catatan_html}\n      <p>Dokumen rekap terlampir dalam format Word (.docx).</p>\n      <br>\n      \
-         <p style=\"color:#64748b;font-size:12px\">-<br>\n      Dikirim otomatis oleh Sistem SIPUHH v2<br>\n      PT. ITCI Kartika Utama</p>\n    </body></html>\n    ",
+         <p style=\"color:#64748b;font-size:12px\">-<br>\n      Dikirim otomatis oleh Sistem PUHH&amp;IN<br>\n      PT. ITCI Kartika Utama</p>\n    </body></html>\n    ",
         rows.len(),
         ribuan_en(total_volume(&rows), 4),
     );
@@ -568,7 +568,7 @@ mod tests {
         cfg.insert("smtp_user".into(), json!("u"));
         cfg.insert("smtp_pass".into(), json!("p"));
         cfg.insert("from_email".into(), json!("a@b.c"));
-        cfg.insert("from_name".into(), json!("SIPUHH ITCI"));
+        cfg.insert("from_name".into(), json!("PUHH&IN ITCI"));
         cfg.insert("use_tls".into(), json!(true));
         let h = kirim(&cfg, "x@y.z", "t", "<p>x</p>", None, 3).await;
         assert!(matches!(h, Err(GagalKirim::Sambung) | Err(GagalKirim::Lain(_))), "{h:?}");

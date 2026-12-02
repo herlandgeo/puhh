@@ -143,7 +143,7 @@ async fn bucking_ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
     .collect();
     let info = if judul_filter.is_empty() { "Semua data".to_string() } else { judul_filter.join("  |  ") };
 
-    gabung(ws, 0, 0, 0, 18, V::T("DATA BUCKING - SIPUHH"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
+    gabung(ws, 0, 0, 0, 18, V::T("DATA BUCKING - PUHH&IN"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
     gabung(
         ws, 1, 0, 1, 18,
         V::T(&format!("Dicetak: {}  |  Filter: {info}", tgl_dmy(hari_ini(), "-"))),

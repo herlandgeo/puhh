@@ -1091,6 +1091,8 @@ aside label { font-size: 11px; color: var(--c-text2); }
   --t-sky-bg:   #f0f9ff;  --t-sky-bg2:   #e0f2fe;  --t-sky-tx:    #0369a1;  --t-sky-garis:  #7dd3fc;
   --t-netral-bg:#e5e7eb;  --t-netral-tx: #4b5563;  --t-netral-garis:#d1d5db;
   --t-teal-bg:  #e0f2f1;  --t-merah-bg0: #fff5f5;
+  /* warna kuat (angka/ikon/garis status) yang belum punya padanan --c-* */
+  --t-ungu-kuat: #7c3aed; --t-cyan-kuat: #0891b2; --t-teal-kuat: #0d9488;
 }
 :root[data-theme="dark"] {
   --t-hijau-bg: rgba(34,197,94,.12);  --t-hijau-bg2: rgba(34,197,94,.2);   --t-hijau-tx: #86efac;  --t-hijau-tx2: #4ade80;  --t-hijau-garis: rgba(34,197,94,.45);
@@ -1112,4 +1114,42 @@ aside label { font-size: 11px; color: var(--c-text2); }
   --t-sky-bg:   rgba(14,165,233,.08); --t-sky-bg2:   rgba(14,165,233,.16); --t-sky-tx: #7dd3fc; --t-sky-garis: rgba(14,165,233,.45);
   --t-netral-bg:rgba(156,163,175,.16); --t-netral-tx: #d1d5db; --t-netral-garis: rgba(156,163,175,.4);
   --t-teal-bg:  rgba(20,184,166,.14);  --t-merah-bg0: rgba(239,68,68,.08);
+  --t-ungu-kuat: #a78bfa; --t-cyan-kuat: #22d3ee; --t-teal-kuat: #2dd4bf;
 }
+
+/* ── Isian berikon (ikon absolute di kiri + pl-*) ──
+   .input / aside .input / .bf .input ditulis setelah utilitas Tailwind sehingga menimpa pl-*,
+   teks lalu jatuh di bawah ikon. Spesifisitas 0,2,0 di akhir berkas mengembalikan padding kirinya. */
+.input.pl-6  { padding-left: 1.5rem; }
+.input.pl-7  { padding-left: 1.75rem; }
+.input.pl-8  { padding-left: 2rem; }
+.input.pl-9  { padding-left: 2.25rem; }
+.input.pl-10 { padding-left: 2.5rem; }
+
+/* ── Fokus kotak "Cari di tabel" (TabelAtribut): isiannya tanpa garis, jadi wadahnya yang menandai fokus ── */
+.ta-cari:focus-within { border-color: var(--c-blue); box-shadow: 0 0 0 2px var(--c-accent3); }
+
+/* ── Halaman depan: hero satu layar penuh, atlas modul di bawahnya ──
+   Tinggi = layar dikurangi bar judul (36) + tab dokumen (26). Latar default = navy aplikasi bila foto landing belum diisi. */
+.st-layar { position: relative; flex-shrink: 0; min-height: calc(100vh - 62px); display: flex; align-items: center; color: #fff; overflow: hidden;
+            background: linear-gradient(120deg, #132a46 0%, #1e3a5f 60%, #24527f 100%); background-size: cover; background-position: center right; }
+.st-layar-isi { width: min(1280px, 100%); padding: 48px clamp(24px, 8vw, 160px); display: flex; flex-direction: column; gap: 18px; }
+.st-layar .st-hero-sapa { font-size: 13px; margin: 0; }
+.st-layar h1 { font-size: clamp(32px, 3.6vw, 56px); text-wrap: balance; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; margin: 0; }
+.st-layar h1 em { font-style: normal; color: #86efac; }
+.st-layar p { font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: rgba(255,255,255,.86); max-width: 720px; margin: 0; }
+.st-layar-aksi { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.st-layar-utama, .st-layar-kedua { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 7px;
+            font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.st-layar-utama { background: #fff; color: #1e3a5f; border: 0; }
+.st-layar-utama:hover { background: #e8eef6; }
+.st-layar-kedua { color: #fff; border: 1px solid rgba(255,255,255,.55); background: rgba(255,255,255,.06); }
+.st-layar-kedua:hover { background: rgba(255,255,255,.16); }
+.st-layar-gulir { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); color: rgba(255,255,255,.8);
+            width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; animation: st-gulir 2s ease-in-out infinite; }
+.st-layar-gulir:hover { color: #fff; background: rgba(255,255,255,.12); }
+@keyframes st-gulir { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 6px); } }
+@media (prefers-reduced-motion: reduce) { .st-layar-gulir { animation: none; } }
+/* kotak cari atlas kini di latar halaman (dulu di atas hero gelap) */
+.st-cari-atlas { scroll-margin-top: 12px; }
+.st-cari-atlas input { background: var(--c-surface); color: var(--c-text); border-color: var(--c-border-isian, var(--c-border)); }

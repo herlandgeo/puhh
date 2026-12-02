@@ -133,7 +133,7 @@ export default function MobileApp() {
                 <button style={S.tautan} onClick={() => setPanel(false)}>Tutup</button>
               </span>
             </div>
-            {notif.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Tidak ada notifikasi.</div>}
+            {notif.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: 'var(--t-abu-tx3)', fontSize: 13 }}>Tidak ada notifikasi.</div>}
             {notif.map(n => (
               <button key={n.id} style={{ ...S.item, opacity: n.baru ? 1 : .6 }}
                 onClick={() => {
@@ -144,7 +144,7 @@ export default function MobileApp() {
                 <span style={{ ...S.titik, background: n.tingkat === 'galat' ? '#ef4444' : n.tingkat === 'peringatan' ? '#f59e0b' : '#2d6a9f' }} />
                 <span style={{ minWidth: 0, textAlign: 'left' }}>
                   <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{n.judul}</span>
-                  <span style={{ display: 'block', fontSize: 12, color: '#64748b' }}>{n.isi}</span>
+                  <span style={{ display: 'block', fontSize: 12, color: 'var(--t-abu-tx2)' }}>{n.isi}</span>
                 </span>
               </button>
             ))}
@@ -156,7 +156,7 @@ export default function MobileApp() {
       <nav style={S.nav}>
         {TABS.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            style={{ ...S.navBtn, color: tab === t.key ? '#2d6a9f' : '#64748b',
+            style={{ ...S.navBtn, color: tab === t.key ? '#2d6a9f' : 'var(--t-abu-tx2)',
                      fontWeight: tab === t.key ? 700 : 500 }}>
             <span style={{ fontSize: 22 }}>{t.icon}</span>
             <span style={{ fontSize: 11 }}>{t.label}</span>

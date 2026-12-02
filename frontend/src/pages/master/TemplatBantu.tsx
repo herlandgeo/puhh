@@ -54,7 +54,7 @@ function DaftarSaran({ judul, isi }: { judul: string; isi: { label: string; sara
       <ul className="text-xs space-y-1">
         {isi.map(x => (
           <li key={x.label}>
-            <code className="px-1 rounded" style={{ background: '#fef3c7' }}>{x.label}</code>
+            <code className="px-1 rounded" style={{ background: 'var(--t-kuning-bg3)' }}>{x.label}</code>
             {x.saran.length > 0
               ? <span style={{ color: 'var(--c-text2)' }}> → maksudnya {x.saran.map((s, i) => <span key={s}>{i ? ' / ' : ''}<code>{s}</code></span>)}?</span>
               : <span style={{ color: 'var(--c-text2)' }}> — tidak ada nama yang mirip</span>}
@@ -310,7 +310,7 @@ export function RiwayatModal({ file, onClose, onRestored }: { file: Rec; onClose
                   <td className="ctr">
                     <div className="flex gap-1 justify-center">
                       <button className="btn btn-secondary btn-sm px-2" title="Unduh versi ini" onClick={() => unduh(v)}><Download size={13} /></button>
-                      <button className="btn btn-sm px-2 flex items-center gap-1" style={{ background: '#b45309', color: '#fff', border: 'none', fontSize: 11 }}
+                      <button className="btn btn-sm px-2 flex items-center gap-1" style={{ background: 'var(--t-oranye-tx2)', color: '#fff', border: 'none', fontSize: 11 }}
                         disabled={kerja === v.id} onClick={() => pulihkan(v)} title="Jadikan templat aktif">
                         {kerja === v.id ? <RefreshCw size={12} className="animate-spin" /> : <RotateCcw size={12} />} Kembalikan
                       </button>

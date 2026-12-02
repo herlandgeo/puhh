@@ -118,7 +118,7 @@ export default function MobilePeta({ online }: { online: boolean }) {
       <div ref={elRef} style={{ position: 'absolute', inset: 0 }} />
       <div style={ov.bar}>
         <button style={ov.btn} onClick={unduh} disabled={busy}>{busy ? '…' : '⬇ Unduh Peta'}</button>
-        <button style={{ ...ov.btn, background: follow ? '#2563eb' : '#475569' }} onClick={() => setFollow(f => !f)}>
+        <button style={{ ...ov.btn, background: follow ? 'var(--c-blue)' : '#475569' }} onClick={() => setFollow(f => !f)}>
           {follow ? '📍 Ikuti' : '📍 Bebas'}
         </button>
         <button style={{ ...ov.btn, background: labels ? '#16294a' : '#475569' }} onClick={() => setLabels(v => !v)}>

@@ -100,7 +100,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
             <div style={s.volRow}>
               <span>Vol induk: <b>{nf(volInduk)}</b></span>
               <span>Terpakai: <b>{nf(volAda)}</b></span>
-              <span style={{ color: lebih ? '#dc2626' : '#16a34a' }}>Sisa: <b>{nf(sisa)}</b></span>
+              <span style={{ color: lebih ? 'var(--c-danger)' : 'var(--c-success)' }}>Sisa: <b>{nf(sisa)}</b></span>
             </div>
           </div>
 
@@ -130,7 +130,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
           <button style={s.addBtn} onClick={addPot}>+ Tambah Potongan</button>
 
           <div style={s.footer}>
-            <span>Total baru: <b style={{ color: lebih ? '#dc2626' : '#0f172a' }}>{nf(totalBaru)} m³</b></span>
+            <span>Total baru: <b style={{ color: lebih ? 'var(--c-danger)' : '#0f172a' }}>{nf(totalBaru)} m³</b></span>
             <button style={{ ...s.saveBtn, opacity: busy || lebih ? .5 : 1 }} disabled={busy || lebih} onClick={simpan}>
               {busy ? 'Menyimpan…' : 'Simpan Bucking'}
             </button>
@@ -151,16 +151,16 @@ const s: Record<string, CSSProperties> = {
   dateLbl: { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, fontSize: 12, color: '#475569', fontWeight: 600 },
   dateInput: { padding: '12px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1', boxSizing: 'border-box' },
   bTitle: { fontWeight: 800, fontSize: 15 },
-  bMeta: { fontSize: 12, color: '#64748b' },
+  bMeta: { fontSize: 12, color: 'var(--t-abu-tx2)' },
   volRow: { display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 13 },
   pot: { marginTop: 10, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, boxSizing: 'border-box' },
   potHead: { display: 'flex', alignItems: 'center', gap: 8 },
   potVol: { marginLeft: 'auto', fontSize: 13, color: '#0f766e', fontWeight: 700 },
   del: { flexShrink: 0, border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: 6, width: 26, height: 26 },
   potGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 },
-  lbl: { fontSize: 11, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 },
+  lbl: { fontSize: 11, color: 'var(--t-abu-tx2)', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 },
   in2: { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '11px', fontSize: 16, borderRadius: 8, border: '1px solid #cbd5e1' },
-  addBtn: { width: '100%', marginTop: 10, padding: 12, borderRadius: 10, border: '1px dashed #94a3b8', background: '#f8fafc', color: '#334155', fontWeight: 600 },
+  addBtn: { width: '100%', marginTop: 10, padding: 12, borderRadius: 10, border: '1px dashed var(--t-abu-tx3)', background: '#f8fafc', color: '#334155', fontWeight: 600 },
   footer: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
-  saveBtn: { padding: '14px 20px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
+  saveBtn: { padding: '14px 20px', borderRadius: 10, border: 'none', background: 'var(--c-success)', color: '#fff', fontWeight: 800, fontSize: 16 },
 }

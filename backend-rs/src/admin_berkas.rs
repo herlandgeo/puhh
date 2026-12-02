@@ -130,7 +130,7 @@ fn salah(msg: &str) -> Hasil {
 async fn unggah_landing(u: AuthUser, s: AppState, mut mp: Multipart, foto: bool) -> Hasil {
     u.butuh_role("superadmin")?;
     let Some((nama, isi)) = ambil_file(&mut mp).await? else {
-        return salah("File tidak ada");
+        return salah("Berkas tidak ada");
     };
     let ext = ekstensi(&nama);
     let (boleh, pesan, awalan, kunci) = if foto {
@@ -158,7 +158,7 @@ async fn unggah_audio(u: AuthUser, State(s): State<AppState>, mp: Multipart) -> 
 pub(crate) async fn unggah_ttd(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
     u.butuh_role("admin")?;
     let Some((nama, isi)) = ambil_file(&mut mp).await? else {
-        return salah("File tidak ada");
+        return salah("Berkas tidak ada");
     };
     let ext = ekstensi(&nama);
     if !GAMBAR.contains(&ext.as_str()) {

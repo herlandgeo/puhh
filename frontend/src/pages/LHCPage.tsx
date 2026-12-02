@@ -59,7 +59,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
   const handleFile = (f: any) => {
     if (!f) return
     if (!f.name.toLowerCase().match(/\.(xlsx|xls|csv)$/)) {
-      toast.error('File harus .xlsx, .xls, atau .csv'); return
+      toast.error('Berkas harus .xlsx, .xls, atau .csv'); return
     }
     setFile(f); setResult(null)
   }
@@ -107,7 +107,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
 
         {/* ── Header ── */}
         <div className="px-6 py-5" style={{background:'linear-gradient(135deg,var(--c-accent),#0fa896)',position:'relative'}}>
-          <button onClick={onClose}
+          <button aria-label="Tutup" title="Tutup" onClick={onClose}
             className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center"
             style={{background:'rgba(255,255,255,0.2)',color:'#fff'}}>
             <X size={16}/>
@@ -178,9 +178,9 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                 <div className="space-y-2">
                   <Upload size={32} className="mx-auto" style={{color:'var(--c-text3)'}}/>
                   <div className="font-bold text-sm" style={{color:'var(--c-text)'}}>
-                    Drag & drop file Excel atau CSV di sini
+                    Seret & lepas berkas Excel atau CSV di sini
                   </div>
-                  <div className="text-xs" style={{color:'var(--c-text2)'}}>atau klik untuk pilih file</div>
+                  <div className="text-xs" style={{color:'var(--c-text2)'}}>atau klik untuk pilih berkas</div>
                 </div>
               )}
             </div>
@@ -192,7 +192,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               style={{border:`2px solid ${isOk && !hasWarn?'var(--t-hijau-garis)':hasWarn?'var(--t-kuning-garis)':'var(--t-merah-garis)'}`}}>
               {/* Status bar */}
               <div className="px-4 py-3 flex items-center gap-3"
-                style={{background: isOk && !hasWarn?'var(--c-success)':hasWarn?'#d97706':'var(--c-danger)'}}>
+                style={{background: isOk && !hasWarn?'var(--c-success)':hasWarn?'var(--c-warn)':'var(--c-danger)'}}>
                 {isOk
                   ? <CheckCircle2 size={20} color="#fff"/>
                   : <XCircle      size={20} color="#fff"/>}
@@ -229,7 +229,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                         {e.baris && e.baris!=='-' && <span className="font-bold">Baris {e.baris} </span>}
                         {e.no_pohon && <span>[Pohon {e.no_pohon}] </span>}
                         {e.id_barcode && (
-                          <span className="font-mono font-bold" style={{color:'#dc2626'}}>
+                          <span className="font-mono font-bold" style={{color:'var(--c-danger)'}}>
                             📌 {e.id_barcode} -{' '}
                           </span>
                         )}
@@ -334,7 +334,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center"
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center"
             style={{background:'rgba(239,68,68,0.1)',color:'var(--c-danger)'}}>
             <X size={16}/>
           </button>
@@ -473,7 +473,7 @@ function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; ke
       <div className="text-sm" style={{ color: 'var(--c-text2)' }}>Memuat rekapitulasi…</div>
     </div>
   )
-  if (galat) return <div className="card p-4 text-sm" style={{ color: 'var(--c-danger, #dc2626)' }}>{galat}</div>
+  if (galat) return <div className="card p-4 text-sm" style={{ color: 'var(--c-danger, var(--c-danger))' }}>{galat}</div>
   if (!rekap) return null
 
   const s = rekap.summary
@@ -495,8 +495,8 @@ function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; ke
     <div className="space-y-4">
       <KpiStrip items={[
         { label: 'Total volume', nilai: fmtV(s?.total_volume) + ' m³', sub: fmtN(s?.total_pohon) + ' pohon', warna: 'var(--c-accent)' },
-        { label: 'Meranti', nilai: fmtV(s?.meranti_volume) + ' m³', sub: fmtN(s?.meranti_pohon) + ' pohon', warna: '#0d9488' },
-        { label: 'RC', nilai: fmtV(s?.rc_volume) + ' m³', sub: fmtN(s?.rc_pohon) + ' pohon', warna: '#2563eb' },
+        { label: 'Meranti', nilai: fmtV(s?.meranti_volume) + ' m³', sub: fmtN(s?.meranti_pohon) + ' pohon', warna: 'var(--t-teal-kuat)' },
+        { label: 'RC', nilai: fmtV(s?.rc_volume) + ' m³', sub: fmtN(s?.rc_pohon) + ' pohon', warna: 'var(--c-blue)' },
         { label: 'Rata-rata diameter', nilai: fmtD(s?.avg_diameter) + ' cm', sub: 'tinggi ' + fmtD(s?.avg_tinggi) + ' m · FE ' + fmtD(s?.avg_fe) },
         { label: 'Cakupan', nilai: fmtN(s?.jumlah_blok) + ' blok', sub: fmtN(s?.jumlah_jenis) + ' jenis' },
       ]} />
@@ -774,8 +774,8 @@ export default function LHCPage() {
       <KpiStrip memuat={loading} items={[
         { label: 'Total Pohon', ikon: TreePine, warna: 'var(--c-accent2)', nilai: fmtN(total), sub: 'sesuai penyaring' },
         { label: 'Volume (halaman ini)', nilai: `${fmtV(volHal)} m³`, sub: `${data.length} pohon tampil` },
-        { label: 'Meranti', warna: '#0d9488', nilai: fmtN(bagian.Meranti || 0), sub: 'pohon di halaman' },
-        { label: 'RC', warna: '#2563eb', nilai: fmtN(bagian.RC || 0), sub: 'pohon di halaman' },
+        { label: 'Meranti', warna: 'var(--t-teal-kuat)', nilai: fmtN(bagian.Meranti || 0), sub: 'pohon di halaman' },
+        { label: 'RC', warna: 'var(--c-blue)', nilai: fmtN(bagian.RC || 0), sub: 'pohon di halaman' },
       ]} />
       {/* Modals */}
       {showUpload && (

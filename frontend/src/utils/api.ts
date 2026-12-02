@@ -194,14 +194,14 @@ function _notifySukses(res: AxiosResponse) {
   if (cfg.responseType === 'blob' && res.data instanceof Blob && res.data.size > 0) {
     const tipe = res.data.type || ''
     if (!tipe.includes('application/json')) {
-      _toastOk('File berhasil diunduh')
+      _toastOk('Berkas berhasil diunduh')
       return
     }
   }
   // Upload: request mengirim FormData (file)
   if (MUTATING.includes(method) && typeof FormData !== 'undefined'
       && cfg.data instanceof FormData) {
-    _toastOk('File berhasil diunggah')
+    _toastOk('Berkas berhasil diunggah')
   }
 }
 

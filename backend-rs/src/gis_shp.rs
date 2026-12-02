@@ -405,7 +405,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Re
         }
     }
     let Some((nama_berkas, raw)) = berkas else {
-        return Ok(galat(StatusCode::BAD_REQUEST, "File tidak ditemukan"));
+        return Ok(galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan"));
     };
     let dasar = nama_form.filter(|x| !x.is_empty()).or(Some(nama_berkas).filter(|x| !x.is_empty())).unwrap_or_else(|| "layer".into());
     let nama = dasar.replace(".shp", "").trim().to_string();

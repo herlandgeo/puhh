@@ -189,7 +189,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
       {unik.length > 0 && (
         <div style={s.vol}>
           Total volume: <b>{vol.total.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m³</b>
-          {' '}<span style={{ color: '#94a3b8', fontWeight: 400 }}>({vol.found}/{unik.length} batang di cache{vol.found < unik.length ? ' — sisanya potongan/belum sinkron' : ''})</span>
+          {' '}<span style={{ color: 'var(--t-abu-tx3)', fontWeight: 400 }}>({vol.found}/{unik.length} batang di cache{vol.found < unik.length ? ' — sisanya potongan/belum sinkron' : ''})</span>
         </div>
       )}
       {dupCount > 0 && <div style={s.dup}>⚠ {dupCount} ID sudah ada di batch pending — akan dilewati saat simpan.</div>}
@@ -207,7 +207,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
         ? <div style={s.pEmpty}>Belum ada batch pending. Yang sudah masuk penjualan otomatis hilang dari daftar.</div>
         : pending.map((b, i) => (
           <div key={b._local ? `L${b.local_id}` : b.id} style={s.pItem} onClick={() => openDetail(b)}>
-            <div style={{ ...s.pNum, background: b._local ? '#d97706' : '#2d6a9f' }}>{i + 1}</div>
+            <div style={{ ...s.pNum, background: b._local ? 'var(--c-warn)' : '#2d6a9f' }}>{i + 1}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={s.pName}>{b.nama}</div>
               <div style={s.pMeta}>{(b.ids_kayu || []).length} batang{b.pembeli ? ` · ${b.pembeli}` : ''}{b.jenis_kendaraan ? ` · ${b.jenis_kendaraan}` : ''}</div>
@@ -277,7 +277,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
 
 const s: Record<string, CSSProperties> = {
   h: { margin: '4px 0 6px', fontSize: 18 },
-  note: { fontSize: 12, color: '#64748b', marginBottom: 12 },
+  note: { fontSize: 12, color: 'var(--t-abu-tx2)', marginBottom: 12 },
   lbl: { display: 'block', fontSize: 12, color: '#475569', margin: '10px 0 4px', fontWeight: 600 },
   input: { width: '100%', boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },
   area: { width: '100%', boxSizing: 'border-box', padding: '12px', fontSize: 15, fontFamily: 'monospace', borderRadius: 10, border: '1px solid #cbd5e1' },
@@ -288,14 +288,14 @@ const s: Record<string, CSSProperties> = {
   vol: { marginTop: 4, fontSize: 13, color: '#0f172a' },
   pHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '20px 0 8px', fontSize: 14, fontWeight: 800, color: '#1e293b' },
   refresh: { fontSize: 12, padding: '5px 10px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155' },
-  pEmpty: { fontSize: 12, color: '#94a3b8', padding: '8px 2px' },
+  pEmpty: { fontSize: 12, color: 'var(--t-abu-tx3)', padding: '8px 2px' },
   pItem: { display: 'flex', gap: 10, alignItems: 'flex-start', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, marginBottom: 8 },
   pNum: { flexShrink: 0, width: 26, height: 26, borderRadius: '50%', background: '#2d6a9f', color: '#fff', fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   pName: { fontWeight: 700, fontSize: 14, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  pMeta: { fontSize: 12, color: '#64748b' },
-  pChev: { flexShrink: 0, alignSelf: 'center', color: '#94a3b8', fontSize: 24, fontWeight: 700 },
-  badgeLocal: { display: 'inline-block', background: '#fef3c7', color: '#92400e', borderRadius: 6, padding: '1px 6px', fontSize: 11, fontWeight: 700 },
-  dup: { marginTop: 6, padding: '8px 10px', background: '#fef3c7', color: '#92400e', borderRadius: 8, fontSize: 13 },
+  pMeta: { fontSize: 12, color: 'var(--t-abu-tx2)' },
+  pChev: { flexShrink: 0, alignSelf: 'center', color: 'var(--t-abu-tx3)', fontSize: 24, fontWeight: 700 },
+  badgeLocal: { display: 'inline-block', background: 'var(--t-kuning-bg3)', color: '#92400e', borderRadius: 6, padding: '1px 6px', fontSize: 11, fontWeight: 700 },
+  dup: { marginTop: 6, padding: '8px 10px', background: 'var(--t-kuning-bg3)', color: '#92400e', borderRadius: 8, fontSize: 13 },
   ov: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 'calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)', boxSizing: 'border-box' },
   modal: { background: '#fff', width: '100%', maxWidth: 460, maxHeight: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', borderRadius: 16, padding: 18, boxSizing: 'border-box' },
@@ -303,14 +303,14 @@ const s: Record<string, CSSProperties> = {
   mMeta: { fontSize: 13, color: '#475569' },
   mStat: { display: 'flex', gap: 12, margin: '14px 0' },
   mStatN: { fontSize: 22, fontWeight: 800, color: '#2d6a9f' },
-  mStatL: { fontSize: 11, color: '#64748b' },
+  mStatL: { fontSize: 11, color: 'var(--t-abu-tx2)' },
   mIdsHead: { fontSize: 12, fontWeight: 700, color: '#475569', margin: '4px 0 6px' },
   mIds: { display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: '30vh', overflowY: 'auto' },
   mId: { fontSize: 12, fontFamily: 'monospace', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 6, padding: '4px 8px', color: '#0f172a' },
   mBtns: { display: 'flex', gap: 8, marginTop: 16 },
   mEdit: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700, fontSize: 15 },
-  mDel: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 700, fontSize: 15 },
+  mDel: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: 'var(--c-danger)', color: '#fff', fontWeight: 700, fontSize: 15 },
   mClose: { flex: 1, padding: 13, borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: 15 },
   msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
-  saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
+  saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: 'var(--c-success)', color: '#fff', fontWeight: 800, fontSize: 16 },
 }

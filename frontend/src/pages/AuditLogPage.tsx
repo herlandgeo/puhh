@@ -18,9 +18,9 @@ import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 import type { Rec } from '../types/data'
 import { usePopupTutup } from '../hooks/usePopupTutup'
 const AKSI_STYLE: Record<string, { bg: string; color: string; border: string; icon: LucideIcon; label: string }> = {
-  INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Insert' },
-  UPDATE: { bg:'rgba(59,142,246,0.10)', color:'#60aaff', border:'rgba(59,142,246,0.25)', icon: Pencil, label:'Update' },
-  DELETE: { bg:'rgba(255,69,112,0.10)', color:'#ff4570', border:'rgba(255,69,112,0.25)', icon: Trash2, label:'Delete' },
+  INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Dibuat' },
+  UPDATE: { bg:'rgba(59,142,246,0.10)', color:'#60aaff', border:'rgba(59,142,246,0.25)', icon: Pencil, label:'Diperbarui' },
+  DELETE: { bg:'rgba(255,69,112,0.10)', color:'#ff4570', border:'rgba(255,69,112,0.25)', icon: Trash2, label:'Dihapus' },
 }
 
 function AksiBadge({ aksi }: { aksi: string }) {
@@ -70,7 +70,7 @@ function DetailModal({ entry, onClose }: { entry: Rec; onClose: () => void }) {
               <AksiBadge aksi={entry.aksi}/>
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded hover:bg-[var(--c-surface2)]">
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded hover:bg-[var(--c-surface2)]">
             <X size={16}/>
           </button>
         </div>
@@ -214,7 +214,7 @@ export default function AuditLogPage() {
         <PilihSaring label="Tabel" semua="Semua tabel" value={filters.tabel} onChange={v => setFilters(f => ({ ...f, tabel: v }))}
           opsi={tables.map(t => ({ value: t.tabel, label: `${t.tabel} (${t.jumlah})` }))} />
         <PilihSaring label="Aksi" semua="Semua aksi" value={filters.aksi} onChange={v => setFilters(f => ({ ...f, aksi: v }))}
-          opsi={[{ value: 'INSERT', label: 'Insert' }, { value: 'UPDATE', label: 'Update' }, { value: 'DELETE', label: 'Delete' }]} />
+          opsi={[{ value: 'INSERT', label: 'Dibuat' }, { value: 'UPDATE', label: 'Diperbarui' }, { value: 'DELETE', label: 'Dihapus' }]} />
       </GrupPanel>
       <TombolBersihkan onClick={resetFilter}
         aktif={[filters.q, filters.tabel, filters.aksi, filters.tgl_dari || filters.tgl_sampai].filter(Boolean).length} />
@@ -252,9 +252,9 @@ export default function AuditLogPage() {
       <KpiStrip items={[
         { label: 'Hari Ini', ikon: Activity, warna: '#0d7a6e', nilai: fmtInt(stats?.hari_ini || 0) },
         { label: '7 Hari', warna: '#1a6fc4', nilai: fmtInt(stats?.minggu_ini || 0) },
-        { label: 'Total Insert', warna: '#16a34a', nilai: fmtInt(stats?.total_insert || 0) },
-        { label: 'Total Update', warna: '#1e40af', nilai: fmtInt(stats?.total_update || 0) },
-        { label: 'Total Delete', warna: '#dc2626', nilai: fmtInt(stats?.total_delete || 0) },
+        { label: 'Dibuat', warna: 'var(--c-success)', nilai: fmtInt(stats?.total_insert || 0) },
+        { label: 'Diperbarui', warna: '#1e40af', nilai: fmtInt(stats?.total_update || 0) },
+        { label: 'Dihapus', warna: 'var(--c-danger)', nilai: fmtInt(stats?.total_delete || 0) },
       ]} />
       <TabelAtribut
         chip={[

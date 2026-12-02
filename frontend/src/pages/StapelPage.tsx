@@ -144,7 +144,7 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
             <Plus size={13}/> Input Tumpukan
           </button>
         )}
-        <button onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
+        <button aria-label="Muat ulang" title="Muat ulang" onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/>
         </button>
       </div>
@@ -156,7 +156,7 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
             <h3 className="font-display font-bold text-sm" style={{ color: 'var(--c-accent)' }}>
               {form.id ? `Edit Tumpukan ${form.id_stapel}` : 'Input Tumpukan Baru'}
             </h3>
-            <button onClick={() => setForm(null)} style={{ color: 'var(--c-text3)' }}><X size={15}/></button>
+            <button aria-label="Tutup" title="Tutup" onClick={() => setForm(null)} style={{ color: 'var(--c-text3)' }}><X size={15}/></button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
@@ -310,7 +310,7 @@ function TabLHP({ rekap }: { rekap: Rec | null }) {
       <div className="card p-3 flex flex-wrap items-center gap-2">
         <div className="flex-1"/>
         {canEdit && <button onClick={() => initForm()} className="btn btn-primary btn-sm"><Plus size={13}/> Tambah LHP</button>}
-        <button onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
+        <button aria-label="Muat ulang" title="Muat ulang" onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/>
         </button>
       </div>
@@ -321,7 +321,7 @@ function TabLHP({ rekap }: { rekap: Rec | null }) {
             <h3 className="font-display font-bold text-sm" style={{ color: 'var(--c-accent)' }}>
               {form.id ? 'Edit LHP' : 'Tambah LHP Stapel'}
             </h3>
-            <button onClick={() => setForm(null)} style={{ color: 'var(--c-text3)' }}><X size={15}/></button>
+            <button aria-label="Tutup" title="Tutup" onClick={() => setForm(null)} style={{ color: 'var(--c-text3)' }}><X size={15}/></button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
@@ -459,7 +459,7 @@ function TabPenjualan({ rekap }: { rekap: Rec | null }) {
       <div className="card p-3 flex flex-wrap items-center gap-2">
         <div className="flex-1"/>
         {canEdit && <button onClick={() => initForm()} className="btn btn-primary btn-sm"><Plus size={13}/> Tambah PO</button>}
-        <button onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
+        <button aria-label="Muat ulang" title="Muat ulang" onClick={() => load(page)} className="btn btn-secondary btn-sm" disabled={loading}>
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''}/>
         </button>
       </div>
@@ -470,7 +470,7 @@ function TabPenjualan({ rekap }: { rekap: Rec | null }) {
             <h3 className="font-display font-bold text-sm" style={{ color: 'var(--c-accent)' }}>
               {form.id ? 'Edit Penjualan' : 'Tambah Penjualan / PO Stapel'}
             </h3>
-            <button onClick={() => setForm(null)} style={{ color: 'var(--c-text3)' }}><X size={15}/></button>
+            <button aria-label="Tutup" title="Tutup" onClick={() => setForm(null)} style={{ color: 'var(--c-text3)' }}><X size={15}/></button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
@@ -633,8 +633,8 @@ export default function StapelPage() {
         <KpiStrip items={[
           { label: 'Total Volume SM', ikon: Layers, warna: 'var(--c-accent2)', nilai: `${fmtV2(rekap.summary?.total_volume_sm)} m³` },
           { label: 'Volume Konversi', nilai: `${fmtV2(rekap.summary?.total_volume_konversi)} m³` },
-          { label: 'Total LHP', warna: '#d97706', nilai: `${fmtV2(rekap.summary?.total_lhp_volume)} m³` },
-          { label: 'Total Terjual', warna: '#16a34a', nilai: `${fmtV2(rekap.summary?.total_jual_volume)} m³` },
+          { label: 'Total LHP', warna: 'var(--c-warn)', nilai: `${fmtV2(rekap.summary?.total_lhp_volume)} m³` },
+          { label: 'Total Terjual', warna: 'var(--c-success)', nilai: `${fmtV2(rekap.summary?.total_jual_volume)} m³` },
         ]} />
       )}
       {tab === 'pengukuran' && <TabPengukuran rekap={rekap} />}

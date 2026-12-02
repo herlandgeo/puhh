@@ -22,7 +22,7 @@ const SARAN_BAWAAN = [
   'Berapa stok batang aktif per kelompok jenis?',
   'Rekap penjualan bulan ini per pembeli (batang & volume)',
   'No. LHP mana yang tarif PSDH/DR-nya belum diisi?',
-  'Buat file Excel daftar SKSHHK bulan ini beserta volumenya',
+  'Buat berkas Excel daftar SKSHHK bulan ini beserta volumenya',
   'Bagaimana cara menambah data penjualan?',
 ]
 
@@ -181,7 +181,7 @@ export default function AsistenAI({ onClose, atas = 36 }: { onClose: () => void;
               <div className="rounded-md px-2.5 py-1.5" style={{
                 maxWidth: p.role === 'user' ? '85%' : '100%',
                 background: p.role === 'user' ? 'var(--c-accent)' : p.galat ? 'rgba(220,38,38,.08)' : 'var(--c-surface2)',
-                color: p.role === 'user' ? '#fff' : p.galat ? '#dc2626' : 'var(--c-text)',
+                color: p.role === 'user' ? '#fff' : p.galat ? 'var(--c-danger)' : 'var(--c-text)',
                 border: p.role === 'user' ? 'none' : '1px solid var(--c-border)' }}>
                 {p.role === 'user' ? <div className="text-[12.5px] whitespace-pre-wrap">{p.teks}</div> : <Markdown teks={p.teks} />}
                 {!!p.berkas?.length && (

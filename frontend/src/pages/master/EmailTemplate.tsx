@@ -11,7 +11,7 @@ const JENIS_EMAIL_INFO: Record<string, { label: string; color: string; vars: str
   lmkb:         { label:'LMKB', color:'#15803d', vars:'{bulan} {tahun} {tpk}' },
   bap:          { label:'BAP',  color:'#1d4ed8', vars:'{nomor} {tanggal} {pembeli} {jumlah_batang}' },
   rekap:        { label:'Rekap Penjualan', color:'#854d0e', vars:'{tgl_dari} {tgl_ke} {pembeli}' },
-  rekap_skshhk: { label:'Rekap SKSHHK', color:'#7c3aed', vars:'{no_skshhk} {pembeli} {total_vol}' },
+  rekap_skshhk: { label:'Rekap SKSHHK', color:'var(--t-ungu-kuat)', vars:'{no_skshhk} {pembeli} {total_vol}' },
 }
 export function TabEmailTemplate() {
   const [grouped, setGrouped] = useState<Rec>({})
@@ -59,7 +59,7 @@ export function TabEmailTemplate() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4" style={{ borderLeft:'3px solid #0891b2' }}>
+      <div className="card p-4" style={{ borderLeft:'3px solid var(--t-cyan-kuat)' }}>
         <p className="text-xs" style={{ color:'var(--c-text2)' }}>
           Atur subject dan body email untuk setiap jenis laporan yang dikirim.
           Variabel dalam kurung kurawal <code className="px-1 rounded" style={{ background:'var(--c-surface2)' }}>{'{ }'}</code> akan diganti otomatis oleh sistem saat email dikirim.

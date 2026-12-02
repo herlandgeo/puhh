@@ -254,7 +254,7 @@ export default function PenarikanPage() {
       {tab === 'data' && <>
       <KpiStrip memuat={loading} items={[
         { label: 'Total Record', ikon: Tractor, warna: 'var(--c-accent2)', nilai: fmtInt(total), sub: 'sesuai penyaring' },
-        { label: 'Total Pohon Ditarik', warna: '#2563eb', nilai: fmtInt(totalPohon) },
+        { label: 'Total Pohon Ditarik', warna: 'var(--c-blue)', nilai: fmtInt(totalPohon) },
         { label: 'Total Tebangan', nilai: fmtInt(rows.reduce((a, r) => a + (r.jumlah_tebangan || 0), 0)) },
         { label: 'Luas (ha)', nilai: fmtVol(rows.reduce((a, r) => a + (Number(r.luas_ha) || 0), 0)) },
       ]} />
@@ -359,7 +359,7 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
               {blokList.map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
@@ -375,7 +375,7 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
               { label: 'Sudah Klaim', val: fmtInt(t.klaim_batang),
                 sub: `${fmtN2(t.klaim_volume)} m³`, color: 'var(--t-hijau-tx2)' },
               { label: 'Belum Klaim', val: fmtInt(t.belum_batang),
-                sub: `${fmtN2(t.belum_volume)} m³`, color: '#b45309' },
+                sub: `${fmtN2(t.belum_volume)} m³`, color: 'var(--t-oranye-tx2)' },
               { label: 'Tercapai', val: `${fmtN2(persen)}%`,
                 sub: 'dari batang terukur', color: 'var(--c-blue)' },
             ].map(s => (
@@ -608,7 +608,7 @@ function NeracaPetak({ blokList }: { blokList: any }) {
                 <option key={k} value={k}>{k}{hitung[k] ? ` (${hitung[k]})` : ''}</option>)}
             </select>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
           <TombolPratinjau
@@ -829,7 +829,7 @@ function PanelTidakDiukur({ canEdit, confirm }: { canEdit?: boolean; confirm: an
           </span>
         </span>
         <div className="flex gap-2">
-          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
           <button className="btn btn-secondary btn-sm" onClick={unduhTemplate}
@@ -1163,7 +1163,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
       a.href = url
       a.download = `PUHH_Belum_Klaim_Penarikan_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click(); URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
+      toast.success('Berkas berhasil diunduh')
     } catch { toast.error('Gagal mengunduh daftar belum klaim') }
     finally { setDlBelum(false) }
   }
@@ -1453,7 +1453,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
   const StatusBadge = ({ s }: { s: string }) => s === 'sudah'
     ? <span className="badge" style={{ background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' }}>Sudah Klaim Penarikan</span>
     : s === 'belum'
-      ? <span className="badge" style={{ background:'#fef3c7', color:'#b45309' }}>Belum Klaim Penarikan</span>
+      ? <span className="badge" style={{ background:'var(--t-kuning-bg3)', color:'var(--t-oranye-tx2)' }}>Belum Klaim Penarikan</span>
       : <span className="badge" style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)' }}>Tidak Ditemukan</span>
 
   return (
@@ -1713,7 +1713,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
                   <td className="text-xs">{fmtTgl(r.tanggal_klaim)}</td>
                   <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
                   {canEdit && (
-                    <td><button className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>
+                    <td><button aria-label="Hapus" title="Hapus" className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>
                   )}
                 </tr>
               ))}
@@ -1760,7 +1760,7 @@ function HistoryEntry({ log }: { log: any }) {
   }
 
   return (
-    <div className="rounded border" style={{ borderColor: st.border, background: st.bg + '66' }}>
+    <div className="rounded border" style={{ borderColor: st.border, background:`color-mix(in srgb, ${st.bg} 40%, transparent)` }}>
       <div className="flex items-center gap-2 px-3 py-2 cursor-pointer select-none"
         onClick={() => changes.length > 0 && setOpen(o => !o)}>
         <span className="text-xs font-bold px-2 py-0.5 rounded"
@@ -1782,9 +1782,9 @@ function HistoryEntry({ log }: { log: any }) {
           {changes.map(c => (
             <div key={c.field} className="grid text-xs" style={{ gridTemplateColumns: '120px 1fr 16px 1fr' }}>
               <span className="font-medium" style={{ color: 'var(--c-text2)' }}>{c.field}</span>
-              <span className="font-mono line-through" style={{ color: '#dc2626' }}>{String(c.lama)}</span>
+              <span className="font-mono line-through" style={{ color: 'var(--c-danger)' }}>{String(c.lama)}</span>
               <span className="text-center" style={{ color: 'var(--c-text2)' }}>→</span>
-              <span className="font-mono font-bold" style={{ color: '#16a34a' }}>{String(c.baru)}</span>
+              <span className="font-mono font-bold" style={{ color: 'var(--c-success)' }}>{String(c.baru)}</span>
             </div>
           ))}
         </div>

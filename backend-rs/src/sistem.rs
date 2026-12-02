@@ -270,7 +270,7 @@ async fn health_rinci(_u: AuthUser, State(s): State<AppState>) -> Response {
 
 /// Publik: tidak memuat repo/token GitHub.
 async fn versi() -> Response {
-    jawab(StatusCode::OK, json!({ "app": "SIPUHH", "version": APP_VERSION, "company": "PT. ITCI Kartika Utama" }))
+    jawab(StatusCode::OK, json!({ "app": "PUHH&IN", "version": APP_VERSION, "company": "PT. ITCI Kartika Utama" }))
 }
 
 /// Ringan: dipakai frontend untuk deteksi online/offline.

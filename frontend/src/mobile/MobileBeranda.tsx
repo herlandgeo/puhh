@@ -78,10 +78,10 @@ function Tren({ titik }: { titik: { tgl: string; vol: number }[] }) {
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 96 }}>
       {hari.map(h => (
         <div key={h.tgl} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <div style={{ fontSize: 9, color: '#64748b', height: 11 }}>{h.vol ? fmtVol(h.vol) : ''}</div>
+          <div style={{ fontSize: 9, color: 'var(--t-abu-tx2)', height: 11 }}>{h.vol ? fmtVol(h.vol) : ''}</div>
           <div style={{ width: '100%', height: Math.max(3, (h.vol / maks) * 56), borderRadius: 4,
                         background: h.vol ? 'linear-gradient(180deg,#2d6a9f,#16294a)' : '#e2e8f0' }} />
-          <div style={{ fontSize: 10, color: '#94a3b8' }}>{nama[new Date(h.tgl + 'T00:00:00').getDay()]}</div>
+          <div style={{ fontSize: 10, color: 'var(--t-abu-tx3)' }}>{nama[new Date(h.tgl + 'T00:00:00').getDay()]}</div>
         </div>
       ))}
     </div>
@@ -105,7 +105,7 @@ export default function MobileBeranda({ data, waktu, galat, muat, online, antrea
     return (
       <div style={{ padding: 14, display: 'grid', gap: 10 }} role="status" aria-live="polite">
         {[0, 1, 2].map(i => <div key={i} className="ld-baris" style={{ height: 86, borderRadius: 12 }} />)}
-        <div style={{ textAlign: 'center', fontSize: 12, color: '#64748b' }}>
+        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--t-abu-tx2)' }}>
           {online ? (galat ? 'Gagal memuat. Tarik ke bawah atau ketuk Sinkron.' : 'Memuat ringkasan…') : 'Offline - belum ada ringkasan tersimpan.'}
         </div>
       </div>
@@ -115,7 +115,7 @@ export default function MobileBeranda({ data, waktu, galat, muat, online, antrea
     <div style={{ padding: 14, display: 'grid', gap: 12 }}>
       <div style={S.status}>
         <span>{muat ? 'Memperbarui…' : waktu ? `Diperbarui ${umur(waktu)}` : ''}{!online && ' · offline'}</span>
-        {galat && <span style={{ color: '#b45309' }}>Gagal memperbarui</span>}
+        {galat && <span style={{ color: 'var(--t-oranye-tx2)' }}>Gagal memperbarui</span>}
       </div>
 
       <div style={S.grid}>
@@ -138,7 +138,7 @@ export default function MobileBeranda({ data, waktu, galat, muat, online, antrea
 
       <div style={S.blok}>
         <div style={S.bJudul}>SKSHHK terbaru</div>
-        {(data.terbaru || []).length === 0 && <div style={{ fontSize: 12, color: '#94a3b8' }}>Belum ada penjualan.</div>}
+        {(data.terbaru || []).length === 0 && <div style={{ fontSize: 12, color: 'var(--t-abu-tx3)' }}>Belum ada penjualan.</div>}
         {(data.terbaru || []).map(s => (
           <div key={s.no_skshhk} style={S.baris}>
             <div style={{ minWidth: 0 }}>
@@ -147,7 +147,7 @@ export default function MobileBeranda({ data, waktu, galat, muat, online, antrea
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 600 }}>{fmtVol(s.vol)} m³</div>
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>{s.batang} btg · {s.tgl.slice(5).split('-').reverse().join('/')}</div>
+              <div style={{ fontSize: 11, color: 'var(--t-abu-tx3)' }}>{s.batang} batang · {s.tgl.slice(5).split('-').reverse().join('/')}</div>
             </div>
           </div>
         ))}
@@ -163,16 +163,16 @@ export default function MobileBeranda({ data, waktu, galat, muat, online, antrea
 }
 
 const S: Record<string, CSSProperties> = {
-  status: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b' },
+  status: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--t-abu-tx2)' },
   grid:   { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
   kartu:  { background: '#fff', borderRadius: 12, padding: '12px 12px 10px', border: '1px solid #e2e8f0' },
-  kLabel: { fontSize: 11, color: '#64748b', fontWeight: 600, letterSpacing: '.02em' },
+  kLabel: { fontSize: 11, color: 'var(--t-abu-tx2)', fontWeight: 600, letterSpacing: '.02em' },
   kNilai: { fontSize: 22, fontWeight: 800, marginTop: 4, lineHeight: 1.1 },
-  kSub:   { fontSize: 11, color: '#94a3b8', marginTop: 3 },
+  kSub:   { fontSize: 11, color: 'var(--t-abu-tx3)', marginTop: 3 },
   blok:   { background: '#fff', borderRadius: 12, padding: 12, border: '1px solid #e2e8f0' },
   bJudul: { fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 10 },
   baris:  { display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderTop: '1px solid #f1f5f9' },
-  ellips: { fontSize: 11, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '58vw' },
+  ellips: { fontSize: 11, color: 'var(--t-abu-tx2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '58vw' },
   antre:  { padding: '11px 12px', borderRadius: 12, border: '1px solid #fcd34d', background: '#fffbeb', color: '#92400e',
             fontSize: 12, fontWeight: 600, textAlign: 'left' },
   aksi:   { flex: 1, padding: '12px 4px', borderRadius: 12, border: '1px solid #cbd5e1', background: '#fff',

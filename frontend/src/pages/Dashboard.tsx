@@ -24,11 +24,11 @@ import { KartuMuat } from '../components/LayarMuat'
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
 const C = {
-  teal:'#0d7a6e', blue:'#1a6fc4', amber:'#d97706', red:'#dc2626',
-  slate:'#475569', violet:'#7c3aed',
+  teal:'#0d7a6e', blue:'#1a6fc4', amber:'var(--c-warn)', red:'var(--c-danger)',
+  slate:'#475569', violet:'var(--t-ungu-kuat)',
 }
 
-const KELOMPOK_COLOR: Record<string, string> = { Meranti:'#0d7a6e', RC:'#1a6fc4', KI:'#d97706' }
+const KELOMPOK_COLOR: Record<string, string> = { Meranti:'#0d7a6e', RC:'#1a6fc4', KI:'var(--c-warn)' }
 
 export default function Dashboard() {
   const nav = useNavigate()
@@ -259,7 +259,7 @@ export default function Dashboard() {
                 <tbody>
                   {data.stok_kelompok.map((r: Rec,i: number)=>(
                     <tr key={i}>
-                      <td><span className="badge" style={{ background:KELOMPOK_COLOR[r.kelompok_jenis]+'22', color:KELOMPOK_COLOR[r.kelompok_jenis] }}>{r.kelompok_jenis}</span></td>
+                      <td><span className="badge" style={{ background:`color-mix(in srgb, ${KELOMPOK_COLOR[r.kelompok_jenis]} 13%, transparent)`, color:KELOMPOK_COLOR[r.kelompok_jenis] }}>{r.kelompok_jenis}</span></td>
                       <td className="num font-mono">{fmt(r.batang)}</td>
                       <td className="num font-mono">{fmtV(r.volume)}</td>
                     </tr>
@@ -399,7 +399,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
               const pct = sL > 0 ? (sS/sL)*100 : 0
               return (
                 <tr key={i}>
-                  <td><span className="badge" style={{ background:(KELOMPOK_COLOR[r.kelompok_jenis]||C.slate)+'22', color:KELOMPOK_COLOR[r.kelompok_jenis]||C.slate }}>{r.kelompok_jenis||'-'}</span></td>
+                  <td><span className="badge" style={{ background:`color-mix(in srgb, ${(KELOMPOK_COLOR[r.kelompok_jenis]||C.slate)} 13%, transparent)`, color:KELOMPOK_COLOR[r.kelompok_jenis]||C.slate }}>{r.kelompok_jenis||'-'}</span></td>
                   <td className="num font-mono">{fmt(r.lhc_pohon)}</td>
                   <td className="num font-mono">{fmt(r.lhp_batang)}</td>
                   <td className="num font-mono">{fmtV(r.lhc_volume)}</td>
