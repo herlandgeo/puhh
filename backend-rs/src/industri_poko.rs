@@ -54,7 +54,7 @@ pub const SQL_SKEMA: &[&str] = &[
 ];
 
 pub async fn pastikan(c: &mut PgConnection) -> Result<(), ApiError> {
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return Ok(());
     }
     for q in SQL_SKEMA {

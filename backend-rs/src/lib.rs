@@ -54,6 +54,7 @@ pub mod master_unggah;
 pub mod py;
 pub mod qr;
 pub mod sistem;
+pub mod aktivasi;
 pub mod stapel;
 pub mod stapel_unggah;
 pub mod penjualan;

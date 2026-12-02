@@ -306,11 +306,11 @@ pub fn siap() -> bool {
 }
 
 pub async fn pastikan(pool: &PgPool) {
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return;
     }
     let _k = KUNCI.lock().await;
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return;
     }
     let mut gagal = false;

@@ -91,6 +91,9 @@ pub async fn pastikan(pool: &PgPool) {
             .persistent(false)
             .fetch_optional(pool)
             .await;
+    if crate::db::skema_dikelola_server() {
+        return;
+    }
     match ada {
         Ok(Some(_)) => return,
         Ok(None) => {}

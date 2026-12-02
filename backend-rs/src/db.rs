@@ -597,3 +597,16 @@ mod uji_sisipkan {
         assert_eq!(sisipkan("$10,$1", &p), "$v$10$v$,$v$1$v$");
     }
 }
+
+/// Akun basis data terbatas (`puhh_desktop`, aktivasi perangkat) tidak boleh mengubah struktur:
+/// tabel/kolom/trigger dipasang oleh server (HF) dan komputer pembangun yang tersambung sebagai pemilik.
+static SKEMA_SERVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn skema_dikelola_server() -> bool {
+    SKEMA_SERVER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Dipanggil sekali saat mulai, dari nama akun di `DATABASE_URL` (pooler Supabase: `puhh_desktop.<ref>`).
+pub fn atur_akun_db(user: &str) {
+    SKEMA_SERVER.store(user.starts_with("puhh_desktop"), std::sync::atomic::Ordering::Relaxed);
+}

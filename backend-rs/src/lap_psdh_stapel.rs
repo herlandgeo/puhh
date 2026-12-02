@@ -27,7 +27,7 @@ static SIAP: AtomicBool = AtomicBool::new(false);
 /// `CREATE TABLE IF NOT EXISTS` sekali per proses (sama dengan migrasi 0059, tanpa trigger audit),
 /// supaya layar tidak galat bila migrasi belum dijalankan di server.
 async fn pastikan_tabel(s: &AppState) -> Result<(), ApiError> {
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return Ok(());
     }
     sqlx::query(

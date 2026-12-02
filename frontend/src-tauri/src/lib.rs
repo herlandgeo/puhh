@@ -74,21 +74,6 @@ fn splash_js() -> String {
     )
 }
 
-/// Layar bila `sipuhh.env` belum dipasang di komputer ini.
-fn tanpa_env_js(lokasi: &str) -> String {
-    let teks = serde_json::to_string(lokasi).unwrap_or_default();
-    format!(
-        r##"(function () {{
-  document.body.style.cssText = 'margin:0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;background:#fff;color:#334';
-  var k = document.createElement('div');
-  k.style.cssText = 'max-width:560px;padding:32px;line-height:1.6';
-  k.innerHTML = '<h2 style="margin:0 0 8px">Berkas pengaturan belum dipasang</h2><p>Minta berkas <b>sipuhh.env</b> ke administrator, letakkan di lokasi berikut, lalu buka ulang aplikasi:</p><code style="user-select:all"></code>';
-  k.querySelector('code').textContent = {teks};
-  document.body.replaceChildren(k);
-}})();"##
-    )
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -120,17 +105,8 @@ pub fn run() {
             let sumber = app.path().resource_dir().expect("folder sumber daya aplikasi");
             let data = app.path().app_data_dir().expect("folder data aplikasi");
 
-            // Kunci basis data tidak ikut installer: berkasnya dipasang terpisah (lihat installer.nsh).
-            let env_mesin = std::path::PathBuf::from(std::env::var_os("ProgramData").unwrap_or_default())
-                .join("PUHHIN")
-                .join("sipuhh.env");
-            if !env_mesin.is_file() && !sumber.join("sipuhh.env").is_file() {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.eval(&tanpa_env_js(&env_mesin.to_string_lossy()));
-                    let _ = window.show();
-                }
-                return Ok(());
-            }
+            // Kunci basis data tidak ikut installer: tanpa kunci, sidecar sendiri menyajikan
+            // formulir aktivasi di port yang sama (backend-rs/src/aktivasi.rs).
             let (_rx_rs, rs) = app
                 .shell()
                 .sidecar("sipuhh-backend-rs")

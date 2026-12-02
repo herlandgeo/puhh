@@ -104,7 +104,7 @@ pub const SQL_TABEL: [&str; 3] = [
 
 /// Tabel dibuat bila belum ada (sama dengan migrasi 0060).
 pub async fn pastikan_tabel(pool: &PgPool) -> Result<(), ApiError> {
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return Ok(());
     }
     for sql in SQL_TABEL {
