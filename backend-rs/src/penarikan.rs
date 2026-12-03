@@ -528,7 +528,8 @@ fn teks_input(v: &Value) -> String {
     if benar(Some(v)) { str_py(v).trim().to_string() } else { String::new() }
 }
 
-/// `_resolve_batang`: batang di t_lhp_batang (id_kayu atau id_barcode) dengan kontraktor dari pengukuran.
+/// `_resolve_batang`: batang di t_lhp_batang (id_kayu atau id_barcode) dengan kontraktor dari pengukuran;
+/// bila belum di LHP, diambil dari t_lhc_pengukuran.
 async fn resolve_batang(c: &mut sqlx::PgConnection, input: &str) -> Result<Option<Baris>, ApiError> {
     db::satu(
         c,
@@ -542,12 +543,28 @@ async fn resolve_batang(c: &mut sqlx::PgConnection, input: &str) -> Result<Optio
                      ) AS kontraktor
               FROM t_lhp_batang l
               WHERE l.id_kayu = $1 OR l.id_barcode = $1
+              UNION ALL
+              -- batang yang sudah diukur tapi belum masuk LHP tetap bisa diklaim
+              SELECT p.id_kayu, p.id_barcode, p.kelompok_jenis, p.jenis,
+                     p.kode_blok, p.petak, p.volume_m3::float, p.kontraktor
+              FROM t_lhc_pengukuran p
+              WHERE (p.id_kayu = $1 OR p.id_barcode = $1)
+                AND NOT EXISTS (SELECT 1 FROM t_lhp_batang l
+                                WHERE l.id_kayu = $1 OR l.id_barcode = $1)
               LIMIT 1",
         )
         .bind(input),
     )
     .await
 }
+
+/// Batang sebuah klaim (alias `l`): dari LHP, atau dari Pengukuran bila belum di-LHP.
+const KLAIM_BATANG: &str = "LEFT JOIN LATERAL (
+        SELECT no_pohon, diameter_rata_cm, 1 AS urut FROM t_lhp_batang WHERE id_kayu = k.id_kayu
+        UNION ALL
+        SELECT NULLIF(REGEXP_REPLACE(COALESCE(no_pohon,''),'[^0-9]','','g'),'')::int,
+               diameter_rata_cm, 2 FROM t_lhc_pengukuran WHERE id_kayu = k.id_kayu
+        ORDER BY urut LIMIT 1) l ON true";
 
 /// `_filter_klaim` (alias `k.`, `l.`): daftar syarat WHERE dan parameternya.
 fn saring_klaim(blok: &str, petak: &str, q: &str, tgl_dr: &str, tgl_ke: &str, diameter: &str, p: &mut Param) -> Vec<String> {
@@ -595,7 +612,7 @@ async fn klaim_resolve(_u: AuthUser, State(s): State<AppState>, Badan(d): Badan)
             continue;
         }
         let Some(b) = resolve_batang(&mut c, &i).await? else {
-            out.push(json!({ "input": i, "found": false, "status": null, "pesan": "Tidak ditemukan di LHP" }));
+            out.push(json!({ "input": i, "found": false, "status": null, "pesan": "Tidak ditemukan di LHP maupun Pengukuran" }));
             continue;
         };
         let id_kayu = b.get("id_kayu").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -634,13 +651,13 @@ async fn klaim_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
         "SELECT k.id, k.id_kayu, k.id_barcode, k.kelompok_jenis, k.jenis, k.kode_blok, k.petak, k.kontraktor,
                 l.no_pohon, k.volume_m3::float AS volume_m3, k.tanggal_klaim, k.keterangan, k.created_at
          FROM t_klaim_penarikan k
-         LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu
+         {KLAIM_BATANG}
          {wstr}
          ORDER BY k.tanggal_klaim DESC, k.id DESC LIMIT 1000"
     );
     let sql_tot = format!(
         "SELECT COUNT(*) AS n, ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS vol
-         FROM t_klaim_penarikan k LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu {wstr}"
+         FROM t_klaim_penarikan k {KLAIM_BATANG} {wstr}"
     );
     let (rows, tot) = tokio::try_join!(db::daftar(&s.pool, p.kueri(&sql_rows)), db::semua(&s.pool, p.kueri(&sql_tot)))?;
     let t = tot.first().cloned().unwrap_or_default();
@@ -823,9 +840,9 @@ async fn ambil_neraca(
                    COUNT(*) FILTER (WHERE p.id_barcode ~ '[.][0-9]+$')::int AS potongan,
                    ROUND(SUM(p.volume_m3)::numeric,2)::float AS ukur_vol,
                    COUNT(*) FILTER (
-                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu))::int AS klaim_batang,
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = COALESCE(p.id_lhp_kayu, p.id_kayu)))::int AS klaim_batang,
                    ROUND(COALESCE(SUM(p.volume_m3) FILTER (
-                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu)),0)::numeric,2)::float
+                       WHERE EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = COALESCE(p.id_lhp_kayu, p.id_kayu))),0)::numeric,2)::float
                                           AS klaim_vol
             FROM t_lhc_pengukuran p
             WHERE {wuk}
@@ -1213,7 +1230,7 @@ async fn klaim_rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Query<Ha
         &mut p,
     );
     let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
-    let dari = "FROM t_klaim_penarikan k LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu";
+    let dari = format!("FROM t_klaim_penarikan k {KLAIM_BATANG}");
     let sql_total = format!(
         "SELECT COUNT(*) AS batang, ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS volume,
                 COUNT(DISTINCT k.kode_blok) AS blok, COUNT(DISTINCT k.petak) AS petak
@@ -1329,7 +1346,7 @@ async fn klaim_tracking(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
                     MIN(p.tanggal_pengukuran) AS tertua
              FROM t_lhc_pengukuran p
              WHERE {wuk}
-               AND NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu)
+               AND NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = COALESCE(p.id_lhp_kayu, p.id_kayu))
              GROUP BY 1"
         )),
     )
@@ -1406,7 +1423,7 @@ async fn klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> R
         "SELECT k.id_kayu, k.id_barcode, k.kode_blok, k.petak, k.jenis,
                 l.no_pohon, k.volume_m3::float AS volume_m3, k.tanggal_klaim, k.keterangan
          FROM t_klaim_penarikan k
-         LEFT JOIN t_lhp_batang l ON l.id_kayu = k.id_kayu
+         {KLAIM_BATANG}
          {wstr}
          ORDER BY k.kode_blok, k.petak, l.no_pohon, k.id_kayu"
     );
@@ -1590,7 +1607,7 @@ async fn belum_klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q
     let mut p = Param::default();
     let mut w = vec![
         "p.petak IS NOT NULL".to_string(),
-        "NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_lhp_kayu)".to_string(),
+        "NOT EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = COALESCE(p.id_lhp_kayu, p.id_kayu))".to_string(),
     ];
     if !tahun.is_empty() {
         // int(tahun): teks bukan angka → ValueError (500)
