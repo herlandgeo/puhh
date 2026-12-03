@@ -525,7 +525,8 @@ function PanelPenyaring({ atas, buka, onTutup, judul = 'Penyaring', bawaan = nul
           <X size={13} />
         </button>
       </div>
-      <div style={{ flex: 1, overflow: 'auto', padding: 8, display: 'flex',
+      {/* ps-isi: anak tidak boleh menyusut, kalau tidak tombol terpotong saat isi lebih tinggi dari panel */}
+      <div className="ps-isi" style={{ flex: 1, overflow: 'auto', padding: 8, display: 'flex',
                     flexDirection: 'column', gap: 10 }}>
         {isi || bawaan}
       </div>

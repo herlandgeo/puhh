@@ -1061,6 +1061,7 @@ aside label { font-size: 11px; color: var(--c-text2); }
 /* ── Panel penyaring: label isian (dulu gaya sebaris di tiap halaman) ── */
 .pf-label { font-size: 11.5px; color: var(--c-text2); }
 .pf-medan { display: flex; flex-direction: column; gap: 2px; }
+.ps-isi > * { flex-shrink: 0; }
 .input:disabled { opacity: .55; cursor: not-allowed; }
 /* garis isian makin tegas saat ditunjuk (aturan lama memakai --c-border2 yang kini lebih pucat) */
 .input:hover:not(:focus):not(:disabled) { border-color: var(--c-text3); }
