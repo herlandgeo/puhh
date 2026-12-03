@@ -25,6 +25,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/penarikan", get(daftar).post(buat))
         .route("/api/penarikan/petak-list", get(petak_list))
+        .route("/api/penarikan/rekap-bulanan", get(rekap_bulanan))
         .route("/api/penarikan/lhc-summary", get(lhc_summary))
         .route("/api/penarikan/kelas-diameter", get(kelas_diameter))
         .route("/api/penarikan/petak-rencana", get(petak_rencana))
@@ -162,6 +163,38 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         StatusCode::OK,
         json!({ "total": total, "page": page, "per_page": per_page, "data": rows }),
     )
+}
+
+/// Rekap penarikan per blok × petak × bulan (YYYY-MM); layar memutarnya jadi kolom bulan.
+/// Penyaring: `tahun`, `tgl_dari`, `tgl_ke`, `kode_blok`.
+async fn rekap_bulanan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let mut p = Param::default();
+    let mut w = vec!["p.tanggal IS NOT NULL".to_string()];
+    if !arg(&a, "kode_blok").is_empty() {
+        w.push(format!("p.kode_blok = {}", p.ikat_str(arg(&a, "kode_blok"))));
+    }
+    if !arg(&a, "tahun").is_empty() {
+        w.push(format!("EXTRACT(YEAR FROM p.tanggal) = {}::int", p.ikat_str(arg(&a, "tahun"))));
+    }
+    if !arg(&a, "tgl_dari").is_empty() {
+        w.push(format!("p.tanggal >= {}::date", p.ikat_str(arg(&a, "tgl_dari"))));
+    }
+    if !arg(&a, "tgl_ke").is_empty() {
+        w.push(format!("p.tanggal <= {}::date", p.ikat_str(arg(&a, "tgl_ke"))));
+    }
+    let sql = format!(
+        "SELECT p.kode_blok, MAX(b.nama_blok) AS nama_blok, UPPER(TRIM(p.id_petak)) AS id_petak,
+                TO_CHAR(p.tanggal, 'YYYY-MM') AS bulan,
+                COALESCE(SUM(p.jumlah_pohon),0)::int AS pohon, COALESCE(SUM(p.jumlah_tebangan),0)::int AS tebangan,
+                COALESCE(SUM(p.volume_m3),0)::float8 AS volume
+         FROM t_penarikan_kayu p LEFT JOIN m_blok_rkt b ON b.kode_blok = p.kode_blok
+         WHERE {}
+         GROUP BY p.kode_blok, UPPER(TRIM(p.id_petak)), TO_CHAR(p.tanggal, 'YYYY-MM')
+         ORDER BY p.kode_blok, 3, 4",
+        w.join(" AND ")
+    );
+    let rows = db::daftar(&s.pool, p.kueri(&sql)).await?;
+    berhasil(StatusCode::OK, json!({ "data": rows }))
 }
 
 // ── petak & ringkasan LHC ──────────────────────────────────
