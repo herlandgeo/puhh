@@ -492,11 +492,11 @@ table.banding{width:100%;border-collapse:separate;border-spacing:0;background:#f
     <div class="batang b3"><span>.03</span></div>
     <div class="potong" style="left:318px"></div><div class="potong" style="left:618px"></div>
     <div class="idp" style="left:70px">…0796370.01 · AKTIF</div><div class="idp" style="left:370px">…0796370.02 · AKTIF</div><div class="idp" style="left:665px">…0796370.03 · AKTIF</div>
-    <div class="catatan-bucking sorot">Batang induk <b>keluar dari stok</b>, tiga potongannya <b>masuk stok</b>. Volume total tetap berasal dari LHP yang sama.</div>
+    <div class="catatan-bucking sorot">Batang induk <b>keluar dari stok</b>, tiga potongannya <b>masuk stok</b> pada tanggal bucking. Beda volume induk dan potongan dicatat sebagai <b>selisih bucking</b>.</div>
   </div>
   <div class="isi" style="margin-top:20px">
-    <div class="kol"><div class="kartu"><h3><span class="ikon o">1</span>Induk berstatus DIBUCKING</h3><p>Batang induk keluar dari stok aktif. Volumenya tetap tercatat di LHP asal.</p></div></div>
-    <div class="kol"><div class="kartu"><h3><span class="ikon">2</span>Potongan masuk stok</h3><p>Diameter dan volume potongan diukur sendiri; jenis, blok, dan LHP ikut induknya.</p></div></div>
+    <div class="kol"><div class="kartu"><h3><span class="ikon o">1</span>Induk berstatus DIBUCKING</h3><p>Batang induk keluar dari stok aktif. Volumenya tetap tercatat di LHP asal (dasar PSDH/DR).</p></div></div>
+    <div class="kol"><div class="kartu"><h3><span class="ikon">2</span>Potongan masuk stok</h3><p>Diameter dan volume potongan diukur sendiri; jenis, blok, dan LHP ikut induknya. Potongan keluar stok pada SKSHHK-nya masing-masing.</p></div></div>
     <div class="kol"><div class="kartu"><h3><span class="ikon b">3</span>Pencocokan barcode</h3><p>Akhiran <b>.NN</b> dibuang saat mencocokkan potongan ke pohon di LHC.</p></div></div>
   </div>
   <div class="kaki"><span>Alur PUHH hulu–hilir</span></div>
@@ -635,6 +635,38 @@ table.banding{width:100%;border-collapse:separate;border-spacing:0;background:#f
   <div class="kaki"><span>Alur PUHH hulu–hilir</span></div>
 </section>
 
+<section class="slide" data-tahap="6" aria-label="Kayu stapel">
+  <div class="label">Hulu <span>· Tahap 4–7 · Kayu stapel</span></div>
+  <h2>Kayu stapel: diukur per tumpukan, bukan per batang</h2>
+  <p class="sub">Kayu berukuran kecil ditumpuk dan diukur sebagai satu tumpukan dalam stapel meter (sm), lalu dikonversi ke m³. Tidak ada barcode per batang.</p>
+  <div class="rantai" style="margin-top:20px">
+    <div class="tahap hulu"><div class="no">1</div><b>Ukur tumpukan</b><small>P × L × T, faktor konversi</small></div>
+    <div class="tahap"><div class="no">2</div><b>LHP stapel</b><small>Masuk stok &amp; dasar PSDH/DR per No. LHP</small></div>
+    <div class="tahap hilir"><div class="no">3</div><b>Jual</b><small>SKSHHK, mengurangi stok stapel</small></div>
+  </div>
+  <div class="isi" style="margin-top:20px">
+    <div class="kol">
+      <div class="kartu"><h3><span class="ikon b">sm</span>Rumus dan konversi</h3>
+        <p class="besar">Volume tumpukan (sm) = P × L × T</p>
+        <p class="besar">Volume (m³) = sm × 0,63</p>
+        <p>P, L, T dalam meter. Faktor konversi bawaan <b>0,63</b> (bisa diubah per tumpukan); hasil dibulatkan 2 desimal.</p>
+        <p style="margin-top:10px">Contoh 4,00 × 4,80 × 3,20 = <b>61,44 sm</b> × 0,63 → <b style="font-size:24px;color:var(--hijau)"><span data-angka="38.71" data-des="2">38,71</span> m³</b></p></div>
+      <div class="sorot">Stok stapel = <b>Σ volume LHP stapel − Σ terjual</b>, bukan dari pengukuran lapangan. Di laporan dicatat sebagai <b>Rimba Campuran</b>; penjualan dialokasikan ke LHP stapel tertua dulu.</div>
+    </div>
+    <div class="kol">
+      <table class="banding rapat">
+        <tr><th>Stapel (data PUHH&amp;IN)</th><th>Jumlah</th><th>Volume</th></tr>
+        <tr><td>Pengukuran lapangan</td><td>52 tumpukan</td><td>3.107,84 sm → 1.957,97 m³</td></tr>
+        <tr><td>Sudah masuk LHP</td><td>25 LHP</td><td>1.804,39 m³</td></tr>
+        <tr class="hlr"><td>Terjual (SKSHHK)</td><td>2 dokumen</td><td>14,03 m³</td></tr>
+        <tr class="uang"><td><b>Stok stapel</b></td><td>1.804,39 − 14,03</td><td><b>1.790,36 m³</b></td></tr>
+      </table>
+      <p class="catatan">Selisih pengukuran dan LHP (153,58 m³) = tumpukan yang belum di-LHP-kan, belum menjadi stok.</p>
+    </div>
+  </div>
+  <div class="kaki"><span>Alur PUHH hulu–hilir</span></div>
+</section>
+
 <section class="slide berfoto" data-tahap="7" aria-label="Tahap 7 Pengangkutan">
   <div class="label" style="color:var(--biru)">Hilir <span>· Tahap 7</span></div>
   <h2>Pengangkutan: setiap truk membawa SKSHHK</h2>
@@ -686,20 +718,55 @@ table.banding{width:100%;border-collapse:separate;border-spacing:0;background:#f
   <div class="kaki"><span>Alur PUHH hulu–hilir</span></div>
 </section>
 
+<section class="slide" data-tahap="8" aria-label="Hitungan industri dan rendemen">
+  <div class="label" style="color:var(--biru)">Hilir <span>· Tahap 8 · Produksi olahan</span></div>
+  <h2>Industri: menghitung hasil olahan dan rendemen</h2>
+  <p class="sub">Setiap produksi mencatat batang bahan baku yang dipakai dan ukuran produk yang dihasilkan. Rendemen dihitung dari keduanya.</p>
+  <div class="rumus" style="margin-top:22px">
+    <div class="kotak a"><small>Hasil gergajian</small><b><span data-angka="101.85" data-des="2">101,85</span> m³</b><span>11 kali produksi</span></div>
+    <div class="op">÷</div>
+    <div class="kotak"><small>Bahan baku kayu bulat</small><b><span data-angka="241.56" data-des="2">241,56</span> m³</b><span>134 batang</span></div>
+    <div class="op">=</div>
+    <div class="kotak m"><small>Rendemen</small><b><span data-angka="42.16" data-des="2">42,16</span> %</b><span>Σ hasil ÷ Σ bahan × 100</span></div>
+  </div>
+  <div class="isi" style="margin-top:20px">
+    <div class="kol">
+      <div class="kartu"><h3><span class="ikon b">V</span>Volume kayu gergajian</h3>
+        <p class="besar">V = T/100 × L/100 × P × keping</p>
+        <p>T, L dalam cm; P dalam m; V dalam m³ (4 desimal).</p>
+        <p style="margin-top:8px">Contoh 3,5 cm × 5,5 cm × 4 m × 291 keping → <b style="font-size:22px;color:var(--hijau)">2,2407 m³</b></p>
+        <p style="margin-top:8px">Chipper / serpih: volume (m³) dan berat (ton) diisi langsung.</p></div>
+      <div class="kartu"><h3><span class="ikon o">!</span>Aturan bahan baku</h3><p>Hanya batang yang masuk industri lewat SKSHHK; volume diambil dari data LHP/potongan. Satu batang <b>habis sekali pakai</b>. Rendemen tidak disimpan, selalu dihitung ulang.</p></div>
+    </div>
+    <div class="kol">
+      <table class="banding rapat">
+        <tr><th>Produk (m³)</th><th>Produksi</th><th>Jual</th><th>DKDS</th><th>Stok</th></tr>
+        <tr><td>Gergajian</td><td>101,8478</td><td>73,1915</td><td>0</td><td><b>28,6563</b></td></tr>
+        <tr><td>Serpih</td><td>845,2800</td><td>0</td><td>17,0000</td><td><b>828,2800</b></td></tr>
+      </table>
+      <div class="sorot" style="margin-top:14px">Stok produk olahan = <b>produksi − penjualan olahan − DKDS</b>, sama dengan persediaan akhir <b>LMHHOK</b>.</div>
+      <p class="catatan">Data Portal Industri s/d 7 Okt 2026. Produksi serpih dicatat tanpa batang bahan baku, sehingga rendemennya tidak dihitung.</p>
+    </div>
+  </div>
+  <div class="kaki"><span>Alur PUHH hulu–hilir</span></div>
+</section>
+
 <section class="slide" data-tahap="8" aria-label="Pelaporan dan mutasi">
   <div class="label" style="color:var(--biru)">Hilir <span>· Tahap 8 · Pelaporan</span></div>
   <h2>Satu rumus yang harus selalu cocok</h2>
   <p class="sub">Laporan mutasi bulanan (LMKB, LMHHOK) dan BA Stok Opname tahunan berpegang pada persamaan ini. Bila tidak cocok, ada batang yang tercatat ganda atau terlewat.</p>
   <div class="rumus" style="margin-top:30px">
-    <div class="kotak"><small>Stok awal 1 Jan 2026</small><b><span data-angka="5978">5.978</span> btg</b><span><span data-angka="11586.74" data-des="2">11.586,74</span> m³</span></div>
+    <div class="kotak"><small>Stok awal 1 Jan 2026</small><b><span data-angka="5980">5.980</span> btg</b><span><span data-angka="11588.23" data-des="2">11.588,23</span> m³</span></div>
     <div class="op">+</div>
     <div class="kotak m"><small>Masuk · LHP 2026</small><b><span data-angka="11830">11.830</span> btg</b><span><span data-angka="7224.79" data-des="2">7.224,79</span> m³</span></div>
     <div class="op">−</div>
-    <div class="kotak k"><small>Keluar · SKSHHK 2026</small><b><span data-angka="3060">3.060</span> btg</b><span><span data-angka="5663.96" data-des="2">5.663,96</span> m³</span></div>
+    <div class="kotak k"><small>Keluar · SKSHHK 2026</small><b><span data-angka="3409">3.409</span> btg</b><span><span data-angka="5624.20" data-des="2">5.624,20</span> m³</span></div>
+    <div class="op">−</div>
+    <div class="kotak k"><small>Selisih bucking</small><b>−393 btg</b><span>3,89 m³</span></div>
     <div class="op">=</div>
-    <div class="kotak a"><small>Stok 30 Nov 2026</small><b><span data-angka="14748">14.748</span> btg</b><span><span data-angka="13147.57" data-des="2">13.147,57</span> m³</span></div>
+    <div class="kotak a"><small>Stok 30 Nov 2026</small><b><span data-angka="14794">14.794</span> btg</b><span><span data-angka="13184.93" data-des="2">13.184,93</span> m³</span></div>
   </div>
-  <p class="catatan" style="margin-top:10px">Angka: data PUHH&amp;IN tahun 2026 (data terakhir 30 Nov 2026, belum BA Stok Opname). Stok awal = stok akhir BA Stok Opname 2025. Batang = kayu bulat ber-LHP; m³ termasuk stapel (keluar stapel 14,03 m³). Batang yang dibucking dihitung sebagai batang induknya.</p>
+  <p class="catatan" style="margin-top:10px">Angka: data PUHH&amp;IN 2026 (data terakhir 30 Nov 2026, belum BA Stok Opname); stok akhir = stok di aplikasi (batang + potongan AKTIF). m³ termasuk stapel (stok awal 1.804,39; keluar 14,03; stok akhir 1.790,36 m³). Batang yang dibucking keluar pada tanggal bucking dan potongannya masuk; <b>selisih bucking</b> = batang induk − potongannya (negatif: potongan lebih banyak dari induknya). Aturan ini membuat stok awal 2 btg / 1,49 m³ lebih besar dari BA Stok Opname 2025 yang dibuat manual.</p>
   <div class="isi" style="margin-top:18px">
     <div class="kol"><div class="kartu"><h3>LMKB</h3><p>Mutasi kayu bulat bulanan per TPK: hutan, antara, dan stapel.</p></div></div>
     <div class="kol"><div class="kartu"><h3>LMHHOK</h3><p>Mutasi hasil hutan olahan di industri, per jenis produk.</p></div></div>
