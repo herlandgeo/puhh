@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { batangAll, metaGet } from './store'
 import { fmtVol, fmtInt, fmtTglSlashJam } from '../utils/fmt'
 import MobileBucking from './MobileBucking'
@@ -99,8 +99,9 @@ function Stok({ onBucking }: { onBucking: () => void }) {
 
       <div className="hp-cari">
         <Search size={16} aria-hidden />
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cari ID, barcode, No. LHP, blok…"
+        <input type="search" enterKeyHint="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari ID, barcode, No. LHP, blok…"
           aria-label="Cari stok" autoCapitalize="characters" />
+        {q && <button type="button" aria-label="Hapus pencarian" onClick={() => setQ('')}><X size={16} /></button>}
       </div>
       <div className="hp-chip" role="group" aria-label="Kelompok jenis">
         {['', ...kelompok].map(k => (

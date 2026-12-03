@@ -42,6 +42,8 @@ interface PeringatanPo {
   id_customer: number
   nama_customer: string
   no_po_kontrak: string
+  /** blok khusus perpanjangan (kuota sendiri); null = PO induk */
+  blok?: string | null
   tgl_berakhir?: string | null
   level: 'danger' | 'warning'
   reasons: string[]
@@ -846,7 +848,7 @@ function IsiLayout() {
                 </div>
               )}
               {poAlerts.map(a => (
-                <button key={a.id}
+                <button key={`${a.id}-${a.blok ?? ''}`}
                   onClick={() => { setShowAlerts(false); navigate(`/customer?cust=${a.id_customer}&po=${a.id}`) }}
                   style={{
                     display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px',
@@ -856,7 +858,7 @@ function IsiLayout() {
                   }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>{a.nama_customer}</div>
                   <div style={{ fontSize: 11, color: 'var(--c-text2)', marginTop: 2 }}>
-                    {a.no_po_kontrak}
+                    {a.no_po_kontrak}{a.blok ? ` · Blok ${a.blok}` : ''}
                     {a.tgl_berakhir && (
                       <span style={{ color: 'var(--c-text3)' }}>
                         {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import api from '../utils/api'
 import { metaGet, metaSet } from './store'
 import { fmtVol, fmtInt, fmtTgl } from '../utils/fmt'
@@ -9,6 +9,8 @@ interface Kontrak {
   id: number
   nama_customer: string
   no_po_kontrak: string
+  /** blok khusus perpanjangan (kuota sendiri); null = PO induk */
+  blok?: string | null
   tgl_mulai?: string | null
   tgl_berakhir: string | null
   hari_tersisa: number | null
@@ -56,8 +58,8 @@ export default function MobileKontrak({ online }: { online: boolean }) {
     return (isi || [])
       .filter(k => saring === 'semua' || (saring === 'hampir' ? pctMaks(k) >= AMBANG
         : k.hari_tersisa != null && k.hari_tersisa <= HARI_DEKAT))
-      .filter(k => !kw || `${k.nama_customer} ${k.no_po_kontrak}`.toLowerCase().includes(kw))
-      .sort((a, b) => a.nama_customer.localeCompare(b.nama_customer) || a.no_po_kontrak.localeCompare(b.no_po_kontrak))
+      .filter(k => !kw || `${k.nama_customer} ${k.no_po_kontrak} ${k.blok || ''}`.toLowerCase().includes(kw))
+      .sort((a, b) => a.nama_customer.localeCompare(b.nama_customer) || a.no_po_kontrak.localeCompare(b.no_po_kontrak) || (a.blok || '').localeCompare(b.blok || ''))
   }, [isi, saring, q])
 
   if (!isi) return (
@@ -87,7 +89,8 @@ export default function MobileKontrak({ online }: { online: boolean }) {
 
       <div className="hp-cari">
         <Search size={16} aria-hidden />
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cari pembeli atau No. PO…" aria-label="Cari kontrak" />
+        <input type="search" enterKeyHint="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari pembeli atau No. PO…" aria-label="Cari kontrak" />
+        {q && <button type="button" aria-label="Hapus pencarian" onClick={() => setQ('')}><X size={16} /></button>}
       </div>
       <div className="hp-chip" role="group" aria-label="Saring kontrak">
         <button type="button" aria-pressed={saring === 'semua'} onClick={() => setSaring('semua')}>Semua ({isi.length})</button>
@@ -96,12 +99,13 @@ export default function MobileKontrak({ online }: { online: boolean }) {
       </div>
 
       {tampil.map(k => (
-        <div key={k.id} className="hp-kartu">
+        <div key={`${k.id}-${k.blok || ''}`} className="hp-kartu">
           <div className="hp-judul" style={{ marginBottom: 2 }}>
-            <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-text)', minWidth: 0, overflowWrap: 'anywhere' }}>{k.nama_customer}</span>
+            <b style={{ fontSize: 14, minWidth: 0, overflowWrap: 'anywhere' }}>{k.nama_customer}</b>
             <SisaHari n={k.hari_tersisa} />
           </div>
           <div className="hp-k-sub" style={{ marginTop: 0, marginBottom: 8 }}>
+            {k.blok && <div style={{ color: 'var(--t-sky-tx)', fontWeight: 600 }}>Blok {k.blok} · perpanjangan (kuota sendiri)</div>}
             {k.no_po_kontrak} · {k.tgl_mulai ? `${fmtTgl(k.tgl_mulai)} – ` : 's/d '}{k.tgl_berakhir ? fmtTgl(k.tgl_berakhir) : '-'}
           </div>
           {k.volume_kontrak_meranti ? <Realisasi label="Meranti" jual={k.volume_terjual_meranti} kontrak={k.volume_kontrak_meranti} /> : null}

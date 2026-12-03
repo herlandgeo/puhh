@@ -366,6 +366,15 @@ const JOIN_KELOMPOK: &str = "
     LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
     LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk";
 
+/// Tambahan volume sebuah perpanjangan (`pp`) di luar blok khusus perpanjangan: kuota blok itu
+/// dihitung sebagai baris sendiri, jadi tidak ikut kuota PO induk.
+fn pp_tambah(k: &str) -> String {
+    format!("GREATEST(COALESCE(pp.volume_{k}_m3,0) - COALESCE((SELECT SUM(eb.volume_{k}_m3)
+               FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id
+                AND NOT EXISTS (SELECT 1 FROM m_customer_po_blok b WHERE b.id_po = pp.id_po
+                                AND LOWER(TRIM(b.kode_blok)) = LOWER(TRIM(eb.kode_blok)))),0), 0)")
+}
+
 /// Kode blok (huruf kecil) yang hanya ada di rincian perpanjangan PO (kuotanya terpisah dari kontrak awal).
 fn blok_khusus_pp(blok_by_po: &HashMap<i64, Vec<Blok>>, id_po: i64) -> Vec<String> {
     blok_by_po.get(&id_po).into_iter().flatten().filter(|b| !b.ada_di_po)
@@ -393,9 +402,10 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
                po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
                (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id) AS tgl_perpanjangan
         FROM m_customer_po po
-        LEFT JOIN (SELECT id_po, SUM(volume_meranti_m3) AS tambah_meranti, SUM(volume_rc_m3) AS tambah_rc
-                   FROM m_customer_perpanjangan GROUP BY id_po) pv ON pv.id_po = po.id
-        WHERE po.id_customer=$1 ORDER BY po.created_at";
+        LEFT JOIN (SELECT pp.id_po, SUM({tm}) AS tambah_meranti, SUM({tr}) AS tambah_rc
+                   FROM m_customer_perpanjangan pp GROUP BY pp.id_po) pv ON pv.id_po = po.id
+        WHERE po.id_customer=$1 ORDER BY po.created_at"
+        .replace("{tm}", &pp_tambah("meranti")).replace("{tr}", &pp_tambah("rc"));
     let sql_blok = SQL_LIST_BLOK.replace("{kondisi}", "b.id_po IN (SELECT id FROM m_customer_po WHERE id_customer=$1)");
     let sql_ext = "SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
                    eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp, pp.id AS id_pp, pp.judul
@@ -417,7 +427,7 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
          {JOIN_KELOMPOK} {syarat_cust} ORDER BY p.tanggal_skshhk NULLS LAST, p.id"
     );
     let (pos, blok_rows, ext_rows) = tokio::try_join!(
-        db::semua(pool, sqlx::query(sql_pos).bind(id)),
+        db::semua(pool, sqlx::query(&sql_pos).bind(id)),
         db::semua(pool, sqlx::query(&sql_blok).bind(id)),
         db::semua(pool, sqlx::query(sql_ext).bind(id)),
     )?;
@@ -627,24 +637,22 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     // semua=1 (app HP, menu Kontrak): semua PO aktif beserta realisasinya, termasuk yang sudah penuh / tanpa peringatan.
     let semua = a.get("semua").is_some_and(|v| v == "1");
     let pool = &s.pool;
-    let pos = db::semua(
-        pool,
-        sqlx::query(
-            "SELECT po.id, po.id_customer, po.no_po_kontrak,
-               COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM(pp.volume_meranti_m3)
-                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_meranti_m3,
-               COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM(pp.volume_rc_m3)
-                   FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_rc_m3,
-               po.tgl_mulai, po.status, c.nama_customer,
-               COALESCE(GREATEST(po.tgl_berakhir,
-                        (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id)),
-                        po.tgl_berakhir) AS tgl_berakhir
-             FROM m_customer_po po
-             JOIN m_customer c ON c.id = po.id_customer
-             WHERE po.status = 'Aktif'",
-        ),
-    )
-    .await?;
+    let sql_pos = format!(
+        "SELECT po.id, po.id_customer, po.no_po_kontrak,
+           COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM({tm})
+               FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_meranti_m3,
+           COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM({tr})
+               FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_rc_m3,
+           po.tgl_mulai, po.status, c.nama_customer,
+           COALESCE(GREATEST(po.tgl_berakhir,
+                    (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id)),
+                    po.tgl_berakhir) AS tgl_berakhir
+         FROM m_customer_po po
+         JOIN m_customer c ON c.id = po.id_customer
+         WHERE po.status = 'Aktif'",
+        tm = pp_tambah("meranti"),
+        tr = pp_tambah("rc"),
+    );
     let sql_sold = format!(
         "SELECT p.po_perjanjian AS po, LOWER(TRIM(COALESCE(lb.kode_blok, l.kode_blok))) AS blok,
                 COALESCE(SUM(p.volume_jual) FILTER(
@@ -653,21 +661,26 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
                     WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::float8      AS v_rc
          {JOIN_KELOMPOK} WHERE p.po_perjanjian = ANY($1) GROUP BY 1, 2"
     );
-    // blok yang hanya ada di rincian perpanjangan: kuota sendiri, bukan realisasi kontrak awal (sama dengan rekap_po)
-    let sql_blok = "SELECT pp.id_po, LOWER(TRIM(eb.kode_blok)) AS blok FROM m_customer_perpanjangan_blok eb
+    // blok yang hanya ada di rincian perpanjangan: kuota sendiri, jadi entri sendiri (sama dengan rekap_po)
+    let sql_blok = "SELECT pp.id_po, MIN(eb.kode_blok) AS kode_blok, LOWER(TRIM(eb.kode_blok)) AS blok,
+                           COALESCE(SUM(eb.volume_meranti_m3),0)::float8 AS km, COALESCE(SUM(eb.volume_rc_m3),0)::float8 AS kr,
+                           MAX(pp.tgl_berakhir) AS tgl_berakhir
+                    FROM m_customer_perpanjangan_blok eb
                     JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
                     WHERE NOT EXISTS (SELECT 1 FROM m_customer_po_blok b
-                                      WHERE b.id_po = pp.id_po AND LOWER(TRIM(b.kode_blok)) = LOWER(TRIM(eb.kode_blok)))";
+                                      WHERE b.id_po = pp.id_po AND LOWER(TRIM(b.kode_blok)) = LOWER(TRIM(eb.kode_blok)))
+                    GROUP BY 1, 3 ORDER BY 1, 2";
+    let pos = db::semua(pool, sqlx::query(&sql_pos)).await?;
     // satu kueri untuk semua PO (dulu satu kueri per PO sekaligus, menghabiskan pool)
     let nomor: Vec<String> = pos.iter().filter_map(|po| crate::py::sql(Some(&po["no_po_kontrak"]))).collect();
     let (rows, blok_rows) = tokio::try_join!(
         db::semua(pool, sqlx::query(&sql_sold).bind(nomor)),
         db::semua(pool, sqlx::query(sql_blok)),
     )?;
-    let mut blok_po: HashMap<i64, Vec<String>> = HashMap::new();
-    for b in blok_rows {
-        if let (Some(i), Some(k)) = (b["id_po"].as_i64(), b["blok"].as_str()) {
-            blok_po.entry(i).or_default().push(k.to_string());
+    let mut blok_po: HashMap<i64, Vec<&db::Baris>> = HashMap::new();
+    for b in &blok_rows {
+        if let Some(i) = b["id_po"].as_i64() {
+            blok_po.entry(i).or_default().push(b);
         }
     }
 
@@ -675,64 +688,71 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for po in &pos {
         let no = crate::py::sql(Some(&po["no_po_kontrak"]));
-        let blok = blok_po.get(&po["id"].as_i64().unwrap_or(0));
+        let ext = blok_po.get(&po["id"].as_i64().unwrap_or(0)).map(|v| v.as_slice()).unwrap_or(&[]);
+        let jual_po = rows.iter().filter(|r| r["po"].as_str() == no.as_deref());
+        // PO induk: penjualan selain blok khusus perpanjangan
         let (mut vm, mut vr) = (0.0, 0.0);
-        for r in rows.iter().filter(|r| r["po"].as_str() == no.as_deref()) {
-            if blok.is_some_and(|b| b.iter().any(|k| Some(k.as_str()) == r["blok"].as_str())) {
-                continue;
-            }
+        for r in jual_po.clone().filter(|r| !ext.iter().any(|b| b["blok"].as_str() == r["blok"].as_str())) {
             vm += f0(&r["v_meranti"]);
             vr += f0(&r["v_rc"]);
         }
-        let (vm, vr) = (round_py(vm, 2), round_py(vr, 2));
-        let (km, kr) = (f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]));
-        // _vol_fully_used
-        if !semua && !(km == 0.0 && kr == 0.0) && (km == 0.0 || vm >= km) && (kr == 0.0 || vr >= kr) {
-            continue;
+        let mut satuan = vec![(Value::Null, f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]), vm, vr, tanggal(&po["tgl_berakhir"]))];
+        for b in ext {
+            let r = jual_po.clone().find(|r| r["blok"].as_str() == b["blok"].as_str());
+            let jual = |k: &str| r.map(|r| f0(&r[k])).unwrap_or(0.0);
+            satuan.push((b["kode_blok"].clone(), f0(&b["km"]), f0(&b["kr"]), jual("v_meranti"), jual("v_rc"), tanggal(&b["tgl_berakhir"])));
         }
-        let pm = if km != 0.0 { vm / km * 100.0 } else { 0.0 };
-        let pr = if kr != 0.0 { vr / kr * 100.0 } else { 0.0 };
-        let akhir = tanggal(&po["tgl_berakhir"]);
-        let sisa = akhir.map(|d| (d - hari_ini).num_days());
-        let sd = akhir.map(|d| format!(" (s/d {})", d.format("%d/%m/%Y"))).unwrap_or_default();
-        let mut alasan = Vec::new();
-        let mut level: Option<&str> = None;
-        if let Some(n) = sisa {
-            if n < 0 {
-                alasan.push(format!("Kontrak/PO sudah lewat {} hari{sd}", n.abs()));
-                level = Some("danger");
-            } else if n <= 3 {
-                alasan.push(format!("Kontrak/PO berakhir {n} hari lagi{sd}"));
-                level = Some("danger");
-            } else if n <= days {
-                alasan.push(format!("Kontrak/PO berakhir {n} hari lagi{sd}"));
-                level = level.or(Some("warning"));
+        for (blok, km, kr, vm, vr, akhir) in satuan {
+            let (vm, vr) = (round_py(vm, 2), round_py(vr, 2));
+            // _vol_fully_used
+            if !semua && !(km == 0.0 && kr == 0.0) && (km == 0.0 || vm >= km) && (kr == 0.0 || vr >= kr) {
+                continue;
             }
+            let pm = if km != 0.0 { vm / km * 100.0 } else { 0.0 };
+            let pr = if kr != 0.0 { vr / kr * 100.0 } else { 0.0 };
+            let sisa = akhir.map(|d| (d - hari_ini).num_days());
+            let sd = akhir.map(|d| format!(" (s/d {})", d.format("%d/%m/%Y"))).unwrap_or_default();
+            let mut alasan = Vec::new();
+            let mut level: Option<&str> = None;
+            if let Some(n) = sisa {
+                if n < 0 {
+                    alasan.push(format!("Kontrak/PO sudah lewat {} hari{sd}", n.abs()));
+                    level = Some("danger");
+                } else if n <= 3 {
+                    alasan.push(format!("Kontrak/PO berakhir {n} hari lagi{sd}"));
+                    level = Some("danger");
+                } else if n <= days {
+                    alasan.push(format!("Kontrak/PO berakhir {n} hari lagi{sd}"));
+                    level = level.or(Some("warning"));
+                }
+            }
+            if pm >= ambang {
+                alasan.push(format!("Meranti {pm:.1}% terpakai"));
+                level = if pm >= 95.0 { Some("danger") } else { level.or(Some("warning")) };
+            }
+            if pr >= ambang {
+                alasan.push(format!("RC {pr:.1}% terpakai"));
+                level = if pr >= 95.0 { Some("danger") } else { level.or(Some("warning")) };
+            }
+            if alasan.is_empty() && !semua {
+                continue;
+            }
+            let urut0 = if level == Some("danger") { 0 } else { 1 };
+            alerts.push((urut0, sisa.unwrap_or(9999), json!({
+                "id": po["id"], "id_customer": po["id_customer"], "nama_customer": po["nama_customer"],
+                "no_po_kontrak": po["no_po_kontrak"],
+                // blok khusus perpanjangan (null = PO induk)
+                "blok": blok,
+                "tgl_berakhir": akhir.map(|d| d.format("%Y-%m-%d").to_string()),
+                "tgl_mulai": tanggal(&po["tgl_mulai"]).map(|d| d.format("%Y-%m-%d").to_string()),
+                "hari_tersisa": sisa,
+                "pct_meranti": round_py(pm, 1), "pct_rc": round_py(pr, 1),
+                "volume_kontrak_meranti": Some(km).filter(|v| *v != 0.0),
+                "volume_kontrak_rc": Some(kr).filter(|v| *v != 0.0),
+                "volume_terjual_meranti": vm, "volume_terjual_rc": vr,
+                "level": level, "reasons": alasan,
+            })));
         }
-        if pm >= ambang {
-            alasan.push(format!("Meranti {pm:.1}% terpakai"));
-            level = if pm >= 95.0 { Some("danger") } else { level.or(Some("warning")) };
-        }
-        if pr >= ambang {
-            alasan.push(format!("RC {pr:.1}% terpakai"));
-            level = if pr >= 95.0 { Some("danger") } else { level.or(Some("warning")) };
-        }
-        if alasan.is_empty() && !semua {
-            continue;
-        }
-        let urut0 = if level == Some("danger") { 0 } else { 1 };
-        alerts.push((urut0, sisa.unwrap_or(9999), json!({
-            "id": po["id"], "id_customer": po["id_customer"], "nama_customer": po["nama_customer"],
-            "no_po_kontrak": po["no_po_kontrak"],
-            "tgl_berakhir": akhir.map(|d| d.format("%Y-%m-%d").to_string()),
-            "tgl_mulai": tanggal(&po["tgl_mulai"]).map(|d| d.format("%Y-%m-%d").to_string()),
-            "hari_tersisa": sisa,
-            "pct_meranti": round_py(pm, 1), "pct_rc": round_py(pr, 1),
-            "volume_kontrak_meranti": Some(km).filter(|v| *v != 0.0),
-            "volume_kontrak_rc": Some(kr).filter(|v| *v != 0.0),
-            "volume_terjual_meranti": vm, "volume_terjual_rc": vr,
-            "level": level, "reasons": alasan,
-        })));
     }
     alerts.sort_by_key(|a| (a.0, a.1)); // stabil, sama dengan list.sort Python
     let n = alerts.len();

@@ -635,6 +635,37 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
 }
 
 // ── Status badge ──────────────────────────────────────────
+/** Baris blok yang hanya ada di perpanjangan PO (mis. TPTJ): kuota & realisasinya terpisah dari PO induk. */
+function BarisBlokExt({ b, selesai, canEdit }: { b: Rec; selesai: boolean; canEdit?: boolean }) {
+  const sel = (k: string, warna: string) => {
+    const jual = Number(b[`terjual_${k}`]) || 0, kontrak = Number(b[`volume_${k}_m3`]) || 0
+    const sisa = kontrak ? kontrak - jual : null
+    return <>
+      <td style={{padding:'6px 10px',textAlign:'right',color:warna,fontFamily:'monospace',fontWeight:600}}>{fmtV(jual)}</td>
+      <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}>{kontrak ? fmtV(kontrak) : '-'}</td>
+      <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sisa!=null&&sisa<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
+        {sisa != null ? fmtV(sisa) : '-'}
+        {kontrak > 0 && <Bar pct={b[`pct_${k}`]} warn={b[`warning_${k}`]}/>}
+      </td>
+      <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={b[`warning_${k}`]} pct={selesai ? null : b[`pct_${k}`]}/></td>
+    </>
+  }
+  return (
+    <tr style={{borderTop:'1px dashed var(--c-border)',background:'var(--t-sky-bg)',opacity:selesai?0.75:1}}>
+      <td style={{padding:'6px 10px 6px 22px',color:'var(--c-text)'}} title={b.nama_blok || ''}>
+        <div className="font-mono font-semibold">↳ {b.kode_blok}</div>
+        <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>Blok perpanjangan · kuota sendiri</div>
+      </td>
+      <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text3)'}}>-</td>
+      <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text3)'}}>-</td>
+      {sel('meranti', 'var(--t-ungu-kuat)')}
+      {sel('rc', 'var(--t-cyan-kuat)')}
+      <td colSpan={8} style={{padding:'6px 10px',color:'var(--c-text3)',textAlign:'center'}}>-</td>
+      {canEdit && <td/>}
+    </tr>
+  )
+}
+
 function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
   if (warn === 'selesai') return (
     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
@@ -848,10 +879,13 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
     } catch {}
   }
 
-  const totalM   = rows.reduce((s,r) => s + (Number(r.volume_meranti)||0),               0)
-  const totalR   = rows.reduce((s,r) => s + (Number(r.volume_rc)||0),                    0)
-  const totalKM  = rows.reduce((s,r) => s + (Number(r.volume_kontrak_meranti)||0),        0)
-  const totalKR  = rows.reduce((s,r) => s + (Number(r.volume_kontrak_rc)||0),             0)
+  // blok yang hanya ada di perpanjangan: kuota sendiri, tampil sebagai baris di bawah PO-nya
+  const blokExt = (po: Rec): Rec[] => (po.blok || []).filter((b: Rec) => b.ada_di_po === false)
+  const jmlExt  = (k: string) => rows.reduce((s,r) => s + blokExt(r).reduce((t,b) => t + (Number(b[k])||0), 0), 0)
+  const totalM   = rows.reduce((s,r) => s + (Number(r.volume_meranti)||0),               0) + jmlExt('terjual_meranti')
+  const totalR   = rows.reduce((s,r) => s + (Number(r.volume_rc)||0),                    0) + jmlExt('terjual_rc')
+  const totalKM  = rows.reduce((s,r) => s + (Number(r.volume_kontrak_meranti)||0),        0) + jmlExt('volume_meranti_m3')
+  const totalKR  = rows.reduce((s,r) => s + (Number(r.volume_kontrak_rc)||0),             0) + jmlExt('volume_rc_m3')
   const totalSM  = rows.reduce((s,r) => s + (Number(r.volume_stapel_meranti)||0),         0)
   const totalSR  = rows.reduce((s,r) => s + (Number(r.volume_stapel_rc)||0),              0)
   const totalKSM = rows.reduce((s,r) => s + (Number(r.volume_kontrak_stapel_meranti)||0), 0)
@@ -941,6 +975,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                     <td style={{padding:'6px 10px',fontFamily:'monospace',color:'var(--c-text)',maxWidth:200}}>
                       <div className="truncate">{po.no_po_kontrak}</div>
                       {selesai && <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>Selesai</div>}
+                      {blokExt(po).length > 0 && <div className="text-xs font-sans" style={{color:'var(--c-text3)'}}>tanpa blok perpanjangan di bawah</div>}
                       {!selesai && po.tgl_perpanjangan
                         ? <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>
                             s/d {fmtTgl(po.tgl_perpanjangan)} <span style={{color:'var(--c-text3)'}}>(perpanjangan)</span>
@@ -999,6 +1034,9 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                       </td>
                     )}
                   </tr>
+                  {blokExt(po).map((b: Rec) => (
+                    <BarisBlokExt key={b.kode_blok} b={b} selesai={selesai} canEdit={canEdit} />
+                  ))}
                   {po.blok?.length > 0 && (
                     <tr style={{background:'var(--c-surface2)'}}>
                       <td colSpan={canEdit ? 20 : 19} style={{padding:'6px 10px 10px'}}>

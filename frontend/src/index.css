@@ -1193,7 +1193,7 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .hp-hero h1 { margin: 8px 0 0; font-size: 24px; line-height: 1.2; font-weight: 800; text-wrap: balance; }
 .hp-hero h1 em { font-style: normal; color: #86efac; }
 .hp-pintas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
-.hp-pintas button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+.hp-pintas button { min-width: 0; padding: 6px 2px; overflow-wrap: anywhere; text-align: center; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
   border: 1px solid rgba(255,255,255,.28); border-radius: 12px; background: rgba(255,255,255,.1); color: #fff; font-size: 12.5px; font-weight: 600; }
 .hp-pintas button:active { background: rgba(255,255,255,.2); }
 
@@ -1206,14 +1206,15 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .hp-k-label { font-size: 12px; font-weight: 600; color: var(--t-abu-tx2); }
 .hp-k-nilai { font-size: 22px; font-weight: 800; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .hp-k-sub { font-size: 12px; color: var(--t-abu-tx2); margin-top: 3px; }
-.hp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.hp-judul { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; font-size: 13px; font-weight: 700; }
-.hp-judul span { font-size: 11.5px; font-weight: 500; color: var(--t-abu-tx2); }
+.hp-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; }
+.hp-judul { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; margin-bottom: 10px; font-size: 13px; font-weight: 700; }
+.hp-judul span { margin-left: auto; text-align: right; font-size: 11.5px; font-weight: 500; color: var(--t-abu-tx2); }
 .hp-antre { padding: 12px; border-radius: 12px; text-align: left; font-size: 13px; font-weight: 600;
   border: 1px solid var(--t-oranye-garis); background: var(--t-oranye-bg); color: var(--t-oranye-tx); }
 .hp-batang { position: relative; padding: 7px 0 9px; }
-.hp-batang div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
-.hp-batang span { color: var(--t-abu-tx2); font-variant-numeric: tabular-nums; }
+.hp-batang div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; font-size: 13px; }
+.hp-batang div > b { white-space: nowrap; }
+.hp-batang span { margin-left: auto; text-align: right; color: var(--t-abu-tx2); font-variant-numeric: tabular-nums; }
 .hp-batang i { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: var(--c-blue); min-width: 4px; }
 .hp-tren { display: flex; align-items: flex-end; gap: 4px; height: 104px; }
 .hp-tren button { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px;
@@ -1229,13 +1230,25 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .hp-baris b { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
 .hp-baris span { display: block; font-size: 12px; color: var(--t-abu-tx2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hp-baris .num { text-align: right; font-variant-numeric: tabular-nums; }
-.hp-chip { display: flex; flex-wrap: wrap; gap: 6px; }
+.hp-chip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; }
+.hp-chip::-webkit-scrollbar { display: none; }
+.hp-kartu .hp-chip { margin: 0; padding: 0; }
+.hp-chip button { flex-shrink: 0; white-space: nowrap; }
 .hp-chip button { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--c-border); background: var(--c-surface);
   color: var(--c-text); font-size: 13px; font-weight: 600; }
 .hp-chip button[aria-pressed="true"] { background: var(--c-blue); border-color: var(--c-blue); color: #fff; }
-.hp-cari { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 46px; border: 1px solid var(--c-border);
-  border-radius: 12px; background: var(--c-surface); color: var(--t-abu-tx2); }
-.hp-cari input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--c-text); font-size: 16px; }
+.hp-cari { display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; height: 48px; border: 1px solid var(--c-border);
+  border-radius: 12px; background: var(--c-surface); color: var(--t-abu-tx2); box-sizing: border-box; }
+.hp-cari:focus-within { border-color: var(--c-blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-blue) 22%, transparent); }
+.hp-cari svg { flex-shrink: 0; }
+/* WebView Android memberi input gaya bawaan (latar, garis, padding, tinggi): dinolkan supaya rata dengan ikon */
+.hp-cari input { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; box-shadow: none;
+  -webkit-appearance: none; appearance: none; border-radius: 0; background: transparent; color: var(--c-text); font-size: 15px; line-height: normal; }
+.hp-cari input:focus-visible { outline: 0; }
+.hp-cari input::placeholder { color: var(--t-abu-tx2); opacity: 1; }
+.hp-cari input::-webkit-search-cancel-button { display: none; }
+.hp-cari button { flex-shrink: 0; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 999px;
+  background: transparent; color: var(--t-abu-tx2); }
 .hp-kosong { padding: 28px 16px; text-align: center; font-size: 13px; color: var(--t-abu-tx2); }
 .hp-tabel { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .hp-tabel th { font-weight: 600; color: var(--t-abu-tx2); text-align: left; padding: 5px 2px; border-bottom: 1px solid var(--c-border); }
