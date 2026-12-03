@@ -33,6 +33,29 @@ pub fn dir_uploads() -> PathBuf {
     crate::lokasi::dir_uploads()
 }
 
+/// Folder uploads hanya ada di komputer yang mengunggah, padahal URL-nya (t_app_config) dibaca semua
+/// komputer: isi unggahan juga disimpan di `t_berkas_bersama`. Berkas yang belum ada di sini diambil dari
+/// sana lalu disalin ke folder lokal. Nama berkas unik per unggahan (`simpan`), jadi salinan tak pernah basi.
+pub async fn pastikan_lokal(pool: &sqlx::PgPool, nama: &str) -> Option<PathBuf> {
+    let p = dir_uploads().join(nama);
+    if p.is_file() {
+        return Some(p);
+    }
+    let isi: Vec<u8> = sqlx::query_scalar("SELECT isi FROM t_berkas_bersama WHERE nama=$1")
+        .bind(nama)
+        .fetch_optional(pool)
+        .await
+        .ok()??;
+    let _ = tokio::fs::create_dir_all(dir_uploads()).await;
+    tokio::fs::write(&p, &isi).await.ok()?;
+    Some(p)
+}
+
+/// `landing_photo.jpg` (lama) dan `landing_photo-<waktu>.jpg` milik awalan `landing_photo`.
+fn milik_awalan(nama: &str, awalan: &str) -> bool {
+    nama.strip_prefix(awalan).is_some_and(|r| r.starts_with('.') || r.starts_with('-'))
+}
+
 /// `_ext(filename)`.
 fn ekstensi(nama: &str) -> String {
     nama.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default()
@@ -57,7 +80,7 @@ fn mime(ext: &str) -> &'static str {
 
 /// `send_from_directory`: jalur di luar folder (`..`, absolut) → 404.
 /// Publik hanya foto/audio halaman depan (`landing…`); berkas lain (mis. gambar tanda tangan) wajib masuk.
-async fn sajikan(masuk: Result<AuthUser, ApiError>, Path(nama): Path<String>) -> Response {
+async fn sajikan(masuk: Result<AuthUser, ApiError>, State(s): State<AppState>, Path(nama): Path<String>) -> Response {
     let rel = std::path::Path::new(&nama);
     let aman = rel.components().all(|c| matches!(c, Component::Normal(_)));
     // halaman 404 bawaan Werkzeug (send_from_directory → NotFound)
@@ -78,9 +101,9 @@ async fn sajikan(masuk: Result<AuthUser, ApiError>, Path(nama): Path<String>) ->
             return e.into_response();
         }
     }
-    let p = dir_uploads().join(rel);
+    let Some(p) = pastikan_lokal(&s.pool, &nama).await else { return tak_ada() };
     match tokio::fs::read(&p).await {
-        Ok(isi) if p.is_file() => ([(header::CONTENT_TYPE, mime(&ekstensi(&nama)))], isi).into_response(),
+        Ok(isi) => ([(header::CONTENT_TYPE, mime(&ekstensi(&nama)))], isi).into_response(),
         _ => tak_ada(),
     }
 }
@@ -98,12 +121,24 @@ async fn ambil_file(mp: &mut Multipart) -> Result<Option<(String, Vec<u8>)>, Api
     Ok(hasil)
 }
 
-/// Simpan `<awalan>.<ext>` di uploads, hapus versi lama berekstensi lain → URL publiknya.
-async fn simpan(awalan: &str, ext: &str, isi: &[u8]) -> Result<String, ApiError> {
+/// Simpan `<awalan>-<waktu>.<ext>` di uploads + `t_berkas_bersama`, hapus versi lama → URL publiknya.
+async fn simpan(pool: &sqlx::PgPool, awalan: &str, ext: &str, isi: &[u8]) -> Result<String, ApiError> {
     let dir = dir_uploads();
     tokio::fs::create_dir_all(&dir).await.map_err(|_| galat_500())?;
-    hapus_awalan(awalan).await;
-    let nama = format!("{awalan}.{ext}");
+    hapus_awalan(pool, awalan).await;
+    let waktu = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let nama = format!("{awalan}-{waktu}.{ext}");
+    sqlx::query(
+        "INSERT INTO t_berkas_bersama (nama, isi) VALUES ($1, $2) ON CONFLICT (nama) DO UPDATE SET isi = EXCLUDED.isi, diubah = NOW()",
+    )
+    .bind(&nama)
+    .bind(isi)
+    .execute(pool)
+    .await
+    .map_err(|e| {
+        db::catat_galat(&format!("simpan berkas bersama {nama}: {e}"));
+        galat_500()
+    })?;
     tokio::fs::write(dir.join(&nama), isi).await.map_err(|e| {
         eprintln!("Gagal menyimpan {nama}: {e}");
         galat_500()
@@ -111,11 +146,14 @@ async fn simpan(awalan: &str, ext: &str, isi: &[u8]) -> Result<String, ApiError>
     Ok(format!("/api/admin/uploads/{nama}"))
 }
 
-async fn hapus_awalan(awalan: &str) {
+async fn hapus_awalan(pool: &sqlx::PgPool, awalan: &str) {
+    let lama: Vec<String> = sqlx::query_scalar("SELECT nama FROM t_berkas_bersama").fetch_all(pool).await.unwrap_or_default();
+    for n in lama.iter().filter(|n| milik_awalan(n, awalan)) {
+        let _ = sqlx::query("DELETE FROM t_berkas_bersama WHERE nama=$1").bind(n).execute(pool).await;
+    }
     let Ok(mut rd) = tokio::fs::read_dir(dir_uploads()).await else { return };
-    let pola = format!("{awalan}.");
     while let Ok(Some(e)) = rd.next_entry().await {
-        if e.file_name().to_string_lossy().starts_with(&pola) {
+        if milik_awalan(&e.file_name().to_string_lossy(), awalan) {
             if let Err(err) = tokio::fs::remove_file(e.path()).await {
                 eprintln!("Gagal hapus berkas lama '{}': {err}", e.file_name().to_string_lossy());
             }
@@ -141,7 +179,7 @@ async fn unggah_landing(u: AuthUser, s: AppState, mut mp: Multipart, foto: bool)
     if !boleh.contains(&ext.as_str()) {
         return salah(pesan);
     }
-    let url = simpan(awalan, &ext, &isi).await?;
+    let url = simpan(&s.pool, awalan, &ext, &isi).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     db::jalankan(&mut c, sqlx::query("UPDATE t_app_config SET value=$1, updated_at=NOW() WHERE key=$2").bind(&url).bind(kunci)).await?;
     Ok(Json(json!({ "ok": true, "url": url })).into_response())
@@ -164,7 +202,7 @@ pub(crate) async fn unggah_ttd(u: AuthUser, State(s): State<AppState>, mut mp: M
     if !GAMBAR.contains(&ext.as_str()) {
         return salah("Format gambar tidak didukung (jpg/png/webp/gif)");
     }
-    let url = simpan("rekap_ttd_signature", &ext, &isi).await?;
+    let url = simpan(&s.pool, "rekap_ttd_signature", &ext, &isi).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     db::jalankan(
         &mut c,
@@ -180,7 +218,7 @@ pub(crate) async fn unggah_ttd(u: AuthUser, State(s): State<AppState>, mut mp: M
 
 pub(crate) async fn hapus_ttd(u: AuthUser, State(s): State<AppState>) -> Hasil {
     u.butuh_role("admin")?;
-    hapus_awalan("rekap_ttd_signature").await;
+    hapus_awalan(&s.pool, "rekap_ttd_signature").await;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     db::jalankan(&mut c, sqlx::query("DELETE FROM t_app_config WHERE key='rekap_ttd_signature'")).await?;
     Ok(Json(json!({ "ok": true })).into_response())
@@ -195,5 +233,8 @@ mod tests {
         assert_eq!(ekstensi("Foto.JPG"), "jpg");
         assert_eq!(ekstensi("tanpa"), "");
         assert_eq!(mime("mp3"), "audio/mpeg");
+        assert!(milik_awalan("landing_photo.jpg", "landing_photo"));
+        assert!(milik_awalan("landing_photo-1796000000000.png", "landing_photo"));
+        assert!(!milik_awalan("landing_photox.jpg", "landing_photo"));
     }
 }

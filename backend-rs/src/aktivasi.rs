@@ -20,6 +20,13 @@ pub fn berkas() -> std::path::PathBuf {
     crate::lokasi::dir_data().join("sipuhh.env")
 }
 
+/// Penanda "Reset aktivasi" (Pengaturan, superadmin): pembukaan berikutnya selalu meminta aktivasi,
+/// apa pun `sipuhh.env` yang ada (berkas di ProgramData/Program Files tak bisa dihapus tanpa hak admin).
+/// Dihapus setelah aktivasi berhasil.
+pub fn penanda_ulang() -> std::path::PathBuf {
+    crate::lokasi::dir_data().join("aktivasi_ulang")
+}
+
 /// `postgresql://user@host…` + sandi → `postgresql://user:<sandi ter-encode>@host…`.
 pub fn susun_url(templat: &str, sandi: &str) -> Option<String> {
     let (skema, sisa) = templat.trim().split_once("://")?;
@@ -40,6 +47,9 @@ pub fn susun_url(templat: &str, sandi: &str) -> Option<String> {
 /// Perlu aktivasi? `Some(alasan)` bila belum ada URL atau sandinya DITOLAK server (28P01).
 /// Galat lain (offline, blokir sementara) = jalan terus seperti biasa, supaya mode offline tetap ada.
 pub async fn perlu(url: Option<&str>) -> Option<&'static str> {
+    if penanda_ulang().exists() {
+        return Some("Aktivasi diulang. Masukkan data basis data.");
+    }
     let Some(url) = url.filter(|u| !u.trim().is_empty()) else {
         return Some("Komputer ini belum diaktifkan.");
     };
@@ -136,6 +146,7 @@ async fn simpan(State(st): State<Bersama>, Form(isi): Form<Isian>) -> Html<Strin
     if let Err(e) = tulis {
         return Html(formulir(alasan, Some(&format!("Sandi benar, tetapi gagal menyimpan: {e}")), coba));
     }
+    let _ = std::fs::remove_file(penanda_ulang());
     if let Some(k) = st.lock().unwrap_or_else(|e| e.into_inner()).kirim.take() {
         let _ = k.send(url);
     }

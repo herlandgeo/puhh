@@ -31,6 +31,31 @@ pub fn router() -> Router<AppState> {
         .route("/api/sistem/buka-tautan", axum::routing::post(buka_tautan))
         .route("/api/sistem/buka-berkas", axum::routing::post(buka_berkas))
         .route("/api/sistem/unduh-pembaruan", get(unduh_pembaruan))
+        .route("/api/sistem/aktivasi", get(aktivasi_info).post(reset_aktivasi))
+}
+
+/// Desktop saja (web → 404, tombol Reset aktivasi disembunyikan).
+async fn aktivasi_info(_u: AuthUser) -> Response {
+    if !desktop() {
+        return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
+    }
+    jawab(StatusCode::OK, json!({ "desktop": true, "diulang": crate::aktivasi::penanda_ulang().exists() }))
+}
+
+/// Reset aktivasi komputer ini: pembukaan berikutnya meminta alamat/sandi basis data lagi
+/// (`aktivasi::perlu`). Superadmin saja: setelah ini aplikasi tak bisa dipakai tanpa sandi.
+async fn reset_aktivasi(u: AuthUser) -> Response {
+    if !desktop() {
+        return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
+    }
+    if let Err(e) = u.butuh_role("superadmin") {
+        return e.into_response();
+    }
+    let p = crate::aktivasi::penanda_ulang();
+    match p.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&p, b"1")) {
+        Ok(()) => jawab(StatusCode::OK, json!({ "ok": true })),
+        Err(e) => jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": format!("Gagal menyimpan penanda: {e}") })),
+    }
 }
 
 /// Berjalan sebagai sidecar desktop Tauri.
