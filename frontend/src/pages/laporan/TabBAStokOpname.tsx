@@ -105,7 +105,7 @@ export function TabBAStokOpname() {
 
   return (
     <div className="space-y-3">
-      <div className="card p-3 flex flex-wrap gap-3 items-end">
+      <div className="bf p-3 flex flex-wrap items-end gap-3">
         <Field label="Tahun Stock Opname">
           <select className="input text-sm" style={{ width: 110 }} value={tahun}
             onChange={e => {
@@ -150,7 +150,7 @@ export function TabBAStokOpname() {
         { label: 'Belum di-LHP-kan', nilai: vol(r.belum_lhp), sub: pcs(r.belum_lhp) },
         { label: 'Tunggakan PSDH+DR', nilai: fmtRp(tunggakan),
           sub: r.psdh.lhp_tanpa_tarif.length ? `${r.psdh.lhp_tanpa_tarif.length} LHP belum bertarif` : 'semua LHP bertarif',
-          warna: r.psdh.lhp_tanpa_tarif.length ? '#d97706' : undefined },
+          warna: r.psdh.lhp_tanpa_tarif.length ? 'var(--c-warn)' : undefined },
       ] : []} />
 
       {loading && !data ? (
@@ -193,7 +193,7 @@ export function TabBAStokOpname() {
             <div className="px-3 py-2 text-xs space-y-1" style={{ color: 'var(--c-text2)' }}>
               <div>PSDH: kewajiban {fmtRp(r.psdh.kewajiban_psdh)} · bayar {fmtRp(r.psdh.bayar_psdh)} — DR: kewajiban {fmtRp(r.psdh.kewajiban_dr)} · bayar {fmtRp(r.psdh.bayar_dr)}</div>
               {r.psdh.lhp_tanpa_tarif.length > 0 && (
-                <div style={{ color: '#d97706' }}>
+                <div style={{ color: 'var(--c-warn)' }}>
                   {r.psdh.lhp_tanpa_tarif.length} No. LHP {tahun} belum diisi tarifnya (Laporan → PSDH/DR → Tarif & Bayar per LHP); belum ikut dihitung.
                 </div>
               )}

@@ -26,7 +26,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         },
         success: { iconTheme: { primary: '#57a659', secondary: '#163f1a' } },
         error:   {
-          iconTheme: { primary: '#dc2626', secondary: '#fff' },
+          iconTheme: { primary: 'var(--c-danger)', secondary: '#fff' },
           duration: 6000,
           style: {
             background: 'var(--c-danger-bg)',

@@ -173,7 +173,7 @@ export default function QueryEditorPage() {
         const a = document.createElement('a'); a.href = url; a.download = 'PUHH_Query_Result.xlsx'; a.click()
         URL.revokeObjectURL(url)
       }
-      toast.success('File berhasil didownload')
+      toast.success('Berkas berhasil diunduh')
     } catch (err) {
       tampilGalat(err, 'Ekspor gagal')
     } finally { setExporting(false) }
@@ -233,7 +233,7 @@ export default function QueryEditorPage() {
               </button>
               <button onClick={() => doExport('xlsx')} disabled={exporting}
                 className="btn btn-secondary btn-sm gap-1.5"
-                style={{ color: '#16a34a', borderColor: '#16a34a' }}>
+                style={{ color: 'var(--c-success)', borderColor: 'var(--c-success)' }}>
                 <FileSpreadsheet size={12}/> Excel
               </button>
             </>
@@ -312,7 +312,7 @@ export default function QueryEditorPage() {
                 <div className="font-bold text-xs mb-0.5">Query Error</div>
                 <div className="font-mono text-xs break-all">{error}</div>
               </div>
-              <button onClick={() => setError(null)} className="ml-auto flex-shrink-0">
+              <button aria-label="Tutup pesan galat" title="Tutup pesan galat" onClick={() => setError(null)} className="ml-auto flex-shrink-0">
                 <X size={14}/>
               </button>
             </div>

@@ -12,14 +12,15 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
 import { usePopupTutup } from '../hooks/usePopupTutup'
 const AKSI_STYLE: Record<string, { bg: string; color: string; border: string; icon: LucideIcon; label: string }> = {
-  INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Insert' },
-  UPDATE: { bg:'rgba(59,142,246,0.10)', color:'#60aaff', border:'rgba(59,142,246,0.25)', icon: Pencil, label:'Update' },
-  DELETE: { bg:'rgba(255,69,112,0.10)', color:'#ff4570', border:'rgba(255,69,112,0.25)', icon: Trash2, label:'Delete' },
+  INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Dibuat' },
+  UPDATE: { bg:'rgba(59,142,246,0.10)', color:'#60aaff', border:'rgba(59,142,246,0.25)', icon: Pencil, label:'Diperbarui' },
+  DELETE: { bg:'rgba(255,69,112,0.10)', color:'#ff4570', border:'rgba(255,69,112,0.25)', icon: Trash2, label:'Dihapus' },
 }
 
 function AksiBadge({ aksi }: { aksi: string }) {
@@ -69,7 +70,7 @@ function DetailModal({ entry, onClose }: { entry: Rec; onClose: () => void }) {
               <AksiBadge aksi={entry.aksi}/>
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded hover:bg-[var(--c-surface2)]">
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded hover:bg-[var(--c-surface2)]">
             <X size={16}/>
           </button>
         </div>
@@ -147,7 +148,6 @@ export default function AuditLogPage() {
   const [filters, setFilters] = useState({
     q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50,
   })
-  const [inputQ, setInputQ] = useState('')
 
   const load = async (pg = page) => {
     setLoading(true)
@@ -167,10 +167,8 @@ export default function AuditLogPage() {
   }, [])
   useEffect(() => { load(1) }, [filters])
 
-  const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f => ({ ...f, q: inputQ })) }
   const resetFilter = () => {
     setFilters({ q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
-    setInputQ('')
   }
 
   const loadDetail = async (id: string) => {
@@ -205,32 +203,21 @@ export default function AuditLogPage() {
 
   usePanelSamping(
     <>
-      <GrupPanel label="Pencarian">
-        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input aria-label="Pencarian" className="input" placeholder="Record ID / tabel…" value={inputQ} onChange={e => setInputQ(e.target.value)}/>
-          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
-        </form>
+      <GrupPanel label="Pencarian" aktif={filters.q ? 1 : 0}>
+        <KotakCari value={filters.q} onCari={v => setFilters(f => ({ ...f, q: v }))} placeholder="Record ID / tabel…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.tabel, filters.aksi, filters.tgl_dari, filters.tgl_sampai].filter(Boolean).length}>
-        <select aria-label="Tabel" className="input" value={filters.tabel}
-          onChange={e => setFilters(f => ({ ...f, tabel: e.target.value }))}>
-          <option value="">Semua tabel</option>
-          {tables.map(t => <option key={t.tabel} value={t.tabel}>{t.tabel} ({t.jumlah})</option>)}
-        </select>
-        <select aria-label="Aksi" className="input" value={filters.aksi}
-          onChange={e => setFilters(f => ({ ...f, aksi: e.target.value }))}>
-          <option value="">Semua aksi</option>
-          <option value="INSERT">Insert</option>
-          <option value="UPDATE">Update</option>
-          <option value="DELETE">Delete</option>
-        </select>
-        <label className="pf-label">Dari</label>
-        <input aria-label="Dari tanggal" type="date" className="input" value={filters.tgl_dari}
-          onChange={e => setFilters(f => ({ ...f, tgl_dari: e.target.value }))}/>
-        <label className="pf-label">Sampai</label>
-        <input aria-label="Sampai tanggal" type="date" className="input" value={filters.tgl_sampai}
-          onChange={e => setFilters(f => ({ ...f, tgl_sampai: e.target.value }))}/>
+      <GrupPanel label="Periode" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
+        <RentangTanggal dari={filters.tgl_dari} sampai={filters.tgl_sampai}
+          onDari={v => setFilters(f => ({ ...f, tgl_dari: v }))} onSampai={v => setFilters(f => ({ ...f, tgl_sampai: v }))} />
       </GrupPanel>
+      <GrupPanel label="Tabel & aksi" aktif={[filters.tabel, filters.aksi].filter(Boolean).length}>
+        <PilihSaring label="Tabel" semua="Semua tabel" value={filters.tabel} onChange={v => setFilters(f => ({ ...f, tabel: v }))}
+          opsi={tables.map(t => ({ value: t.tabel, label: `${t.tabel} (${t.jumlah})` }))} />
+        <PilihSaring label="Aksi" semua="Semua aksi" value={filters.aksi} onChange={v => setFilters(f => ({ ...f, aksi: v }))}
+          opsi={[{ value: 'INSERT', label: 'Dibuat' }, { value: 'UPDATE', label: 'Diperbarui' }, { value: 'DELETE', label: 'Dihapus' }]} />
+      </GrupPanel>
+      <TombolBersihkan onClick={resetFilter}
+        aktif={[filters.q, filters.tabel, filters.aksi, filters.tgl_dari || filters.tgl_sampai].filter(Boolean).length} />
       {stats && (
         <GrupPanel label="Ringkasan">
           <RingkasPanel label="Hari ini" nilai={fmtInt(stats.hari_ini)} />
@@ -241,7 +228,7 @@ export default function AuditLogPage() {
         </GrupPanel>
       )}
     </>,
-    [inputQ, filters, tables, stats])
+    [filters, tables, stats])
 
   useStatusHalaman(`${fmtInt(pagination.total)} log · halaman ${page} dari ${pagination.total_pages}`, [pagination, page])
 
@@ -265,13 +252,13 @@ export default function AuditLogPage() {
       <KpiStrip items={[
         { label: 'Hari Ini', ikon: Activity, warna: '#0d7a6e', nilai: fmtInt(stats?.hari_ini || 0) },
         { label: '7 Hari', warna: '#1a6fc4', nilai: fmtInt(stats?.minggu_ini || 0) },
-        { label: 'Total Insert', warna: '#16a34a', nilai: fmtInt(stats?.total_insert || 0) },
-        { label: 'Total Update', warna: '#1e40af', nilai: fmtInt(stats?.total_update || 0) },
-        { label: 'Total Delete', warna: '#dc2626', nilai: fmtInt(stats?.total_delete || 0) },
+        { label: 'Dibuat', warna: 'var(--c-success)', nilai: fmtInt(stats?.total_insert || 0) },
+        { label: 'Diperbarui', warna: '#1e40af', nilai: fmtInt(stats?.total_update || 0) },
+        { label: 'Dihapus', warna: 'var(--c-danger)', nilai: fmtInt(stats?.total_delete || 0) },
       ]} />
       <TabelAtribut
         chip={[
-          { label: 'Cari', nilai: filters.q, hapus: () => { setInputQ(''); setFilters(f => ({ ...f, q: '' })) } },
+          { label: 'Cari', nilai: filters.q, hapus: () => setFilters(f => ({ ...f, q: '' })) },
           { label: 'Tabel', nilai: filters.tabel, hapus: () => setFilters(f => ({ ...f, tabel: '' })) },
           { label: 'Aksi', nilai: filters.aksi, hapus: () => setFilters(f => ({ ...f, aksi: '' })) },
           { label: 'Tanggal', nilai: (filters.tgl_dari || filters.tgl_sampai) && `${filters.tgl_dari || '…'} s/d ${filters.tgl_sampai || '…'}`,

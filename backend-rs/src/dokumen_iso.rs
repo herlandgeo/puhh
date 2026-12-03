@@ -99,7 +99,7 @@ pub const SQL_TABEL: &[&str] = &[
 ];
 
 pub async fn pastikan_tabel(pool: &PgPool) -> Result<(), ApiError> {
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return Ok(());
     }
     for sql in SQL_TABEL {

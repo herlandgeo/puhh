@@ -153,7 +153,7 @@ export function TabPSDH() {
         {(isLhp || isStapel) && (
           <label className="flex items-center gap-1 text-xs">Tahun LHP
             <select className="input w-auto text-xs py-1" value={tahun} onChange={e => setTahun(e.target.value)}>
-              <option value="">Semua</option>
+              <option value="">Semua tahun</option>
               {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(y => <option key={y} value={y}>{y}</option>)}
             </select>
           </label>

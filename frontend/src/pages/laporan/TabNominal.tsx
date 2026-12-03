@@ -41,11 +41,11 @@ export function TabNominal() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 flex flex-wrap items-end gap-3">
+      <div className="bf p-4 flex flex-wrap items-end gap-3">
         <div>
           <label className="label">Tahun <span className="font-normal" style={{color:'var(--c-text3)'}}>(opsional)</span></label>
           <select className="input" value={tahun} onChange={e=>setTahun(e.target.value)}>
-            <option value="">Semua Tahun</option>
+            <option value="">Semua tahun</option>
             {TAHUN_OPT.map(y=><option key={y} value={y}>{y}</option>)}
           </select>
         </div>
@@ -94,12 +94,12 @@ export function TabNominal() {
                     {c.pos.map((po: Rec, pi: number)=>(
                       <React.Fragment key={pi}>
                         <tr>
-                          <td className="text-xs" style={{paddingLeft:20, fontStyle:'italic', color: po.matched?'var(--c-text2)':'#dc2626'}} colSpan={2}>
+                          <td className="text-xs" style={{paddingLeft:20, fontStyle:'italic', color: po.matched?'var(--c-text2)':'var(--c-danger)'}} colSpan={2}>
                             {po.no_po}
                             {po.status && po.status!=='-' && (
                               <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] not-italic font-semibold" style={{
                                 background: po.status==='Aktif'?'#dcfce7':po.status==='Selesai'?'#e0e7ff':'#f1f5f9',
-                                color: po.status==='Aktif'?'#166534':po.status==='Selesai'?'#3730a3':'#64748b'
+                                color: po.status==='Aktif'?'#166534':po.status==='Selesai'?'#3730a3':'var(--t-abu-tx2)'
                               }}>{po.status}</span>
                             )}
                           </td>

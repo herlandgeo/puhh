@@ -192,7 +192,7 @@ async fn ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         }
     }
     let info = if bagian.is_empty() { "Semua data".to_string() } else { bagian.join("  |  ") };
-    gabung(ws, 0, 0, 0, 23, V::T("DATA LHP - SIPUHH"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
+    gabung(ws, 0, 0, 0, 23, V::T("DATA LHP - PUHH&IN"), &F::lap("DIN Light", 12.0).tebal().warna(0x1E3A5F)).map_err(e)?;
     gabung(ws, 1, 0, 1, 23, V::T(&format!("Dicetak: {}  |  Filter: {info}", dmy("-"))), &F::lap("DIN Light", 9.0).miring().warna(0x666666)).map_err(e)?;
     gabung(ws, 2, 0, 2, 23, V::T(&format!("Total: {} batang", rows.len())), &F::lap("DIN Light", 9.0).warna(0x444444)).map_err(e)?;
     ws.set_row_height(0, 20).map_err(e)?;

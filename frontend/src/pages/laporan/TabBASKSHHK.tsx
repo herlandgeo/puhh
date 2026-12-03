@@ -97,10 +97,10 @@ export function TabBASKSHHK() {
 
   return (
     <div className="space-y-3">
-      <div className="card p-3 flex flex-wrap gap-3 items-end">
+      <div className="bf p-3 flex flex-wrap items-end gap-3">
         <Field label="No. SKSHHK">
           <select className="input text-sm" style={{ width: 280 }} value={pilih} onChange={e => setPilih(e.target.value)}>
-            {daftar.length === 0 && <option value="">— belum ada SKSHHK —</option>}
+            {daftar.length === 0 && <option value="">— Belum ada SKSHHK —</option>}
             {daftar.map(r => (
               <option key={r.no_skshhk} value={r.no_skshhk}>
                 {r.no_skshhk} · {r.tanggal ? r.tanggal.slice(0, 10) : '-'}{r.sudah_isi ? '' : ' (belum diisi)'}
@@ -167,14 +167,14 @@ export function TabBASKSHHK() {
             <Field label="GANISPH PKB – P2SKSHHKB">
               <select className="input text-sm" value={isian.ganisph_id ?? ''} disabled={!bisaUbah}
                 onChange={e => ubah('ganisph_id', e.target.value ? Number(e.target.value) : null)}>
-                <option value="">— pilih GANISPH —</option>
+                <option value="">— Pilih GANISPH —</option>
                 {ganisph.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` (${p.no_reg})` : ''}</option>)}
               </select>
             </Field>
             <Field label="Petugas pemeriksa">
               <select className="input text-sm" value={isian.petugas_id ?? ''} disabled={!bisaUbah}
                 onChange={e => ubah('petugas_id', e.target.value ? Number(e.target.value) : null)}>
-                <option value="">— pilih petugas —</option>
+                <option value="">— Pilih petugas —</option>
                 {pemeriksa.map(p => <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` (${p.no_reg})` : ''}</option>)}
               </select>
             </Field>

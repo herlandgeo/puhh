@@ -71,7 +71,7 @@ export default function TabDKDS() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 flex flex-wrap items-end gap-3">
+      <div className="bf p-4 flex flex-wrap items-end gap-3">
         <div><label style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }}>Tahun</label>
           <select className="input" value={tahun} onChange={e => setTahun(+e.target.value)}>
             {tahunOptions().map(y => <option key={y}>{y}</option>)}
@@ -119,8 +119,8 @@ export default function TabDKDS() {
                   <td className="font-semibold">{r.jenis_label}</td>
                   <td>{r.kelompok === 'RC' ? 'Rimba Campuran' : r.kelompok}</td>
                   <td className="num font-mono">{fmtV(r.saldo_awal)}</td>
-                  <td className="num font-mono" style={{ color: '#16a34a' }}>{fmtV(r.masuk)}</td>
-                  <td className="num font-mono" style={{ color: '#dc2626' }}>{fmtV(r.keluar)}</td>
+                  <td className="num font-mono" style={{ color: 'var(--c-success)' }}>{fmtV(r.masuk)}</td>
+                  <td className="num font-mono" style={{ color: 'var(--c-danger)' }}>{fmtV(r.keluar)}</td>
                   <td className="num font-mono font-bold">{fmtV(r.saldo_akhir)}</td>
                   <td className="num font-mono">{r.n_dkds}</td>
                 </tr>
@@ -174,7 +174,7 @@ export default function TabDKDS() {
                         label={null}
                         judul="Pratinjau & cetak DKDS (tab baru)"
                         target={`/api/industri/dkds/${d.id}/download`}/>
-                      <button className="btn btn-secondary btn-sm" disabled={!bisaTulis} onClick={() => hapus(d)}><Trash2 size={12} /></button>
+                      <button aria-label="Hapus" title="Hapus" className="btn btn-secondary btn-sm" disabled={!bisaTulis} onClick={() => hapus(d)}><Trash2 size={12} /></button>
                     </div>
                   </td>
                 </tr>
@@ -261,7 +261,7 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>
             {edit ? 'Edit DKDS' : 'Buat DKDS Kayu Olahan'}
           </span>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+          <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
         </div>
 
         <div className="rounded-lg p-2.5 mb-3 flex flex-wrap items-center gap-3 text-xs"
@@ -336,7 +336,7 @@ function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: ()
                     <td><input type="number" step="0.0001" className="input font-mono" value={it.volume_m3 ?? ''}
                       onChange={e => setI(i, 'volume_m3', e.target.value)} placeholder={gerg ? 'auto' : '0'} title={gerg ? 'Kosongkan = hitung dari dimensi' : ''} /></td>
                     <td>{gerg ? '-' : <input type="number" step="0.0001" className="input font-mono" value={it.berat_ton ?? ''} onChange={e => setI(i, 'berat_ton', e.target.value)} />}</td>
-                    <td><button className="btn btn-secondary btn-sm" onClick={() => rmI(i)} disabled={items.length <= 1}><X size={12} /></button></td>
+                    <td><button aria-label="Hapus baris" title="Hapus baris" className="btn btn-secondary btn-sm" onClick={() => rmI(i)} disabled={items.length <= 1}><X size={12} /></button></td>
                   </tr>
                 )
               })}
@@ -375,7 +375,7 @@ function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSa
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>{h.jenis_dokumen === 'AFKIR' ? 'Kayu Afkir' : 'DKDS'} {h.no_dkds}</span>
           <div className="flex gap-2">
             <button className="btn btn-secondary btn-sm" disabled={!bisaTulis} onClick={() => setEdit(true)}><Edit2 size={13} /> Edit</button>
-            <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+            <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
           </div>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs mb-3" style={{ color: 'var(--c-text2)' }}>

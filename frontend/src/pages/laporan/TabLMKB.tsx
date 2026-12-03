@@ -92,7 +92,7 @@ export function TabLMKB() {
     <div className="space-y-4">
       {/* Filter + Download */}
       <div className="card p-3 space-y-3">
-        <div className="flex flex-wrap gap-3 items-end">
+        <div className="bf p-3 flex flex-wrap items-end gap-3">
           <div>
             <label className="label">Tahun</label>
             <select className="input w-24" value={tahun} onChange={e=>setTahun(+e.target.value)}>
@@ -129,21 +129,21 @@ export function TabLMKB() {
               <div>
                 <label className="label text-[10px]">GANISPH PKB (kiri)</label>
                 <select className="input text-xs" value={ttdGanisph} onChange={e=>setTtdGanisph(e.target.value)}>
-                  <option value="">- Pilih -</option>
+                  <option value="">— Pilih —</option>
                   {(ganisph.length ? ganisph : petugas).map(p=><option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` - No. Reg. ${p.no_reg}` : ''}</option>)}
                 </select>
               </div>
               <div>
                 <label className="label text-[10px]">Kasie. PUHH &amp; PHH (kanan)</label>
                 <select className="input text-xs" value={ttdKasie} onChange={e=>setTtdKasie(e.target.value)}>
-                  <option value="">- Pilih -</option>
+                  <option value="">— Pilih —</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
               </div>
               <div>
                 <label className="label text-[10px]">Manager / GM Operasi</label>
                 <select className="input text-xs" value={ttdManager} onChange={e=>setTtdManager(e.target.value)}>
-                  <option value="">- Pilih -</option>
+                  <option value="">— Pilih —</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
                 <p className="text-[9px] mt-0.5" style={{color:'var(--c-text3)'}}>Hanya dipakai Surat Pengantar</p>

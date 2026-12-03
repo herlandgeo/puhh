@@ -89,6 +89,10 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         let ph: Vec<String> = kel.iter().map(|k| p.ikat_str(k)).collect();
         w.push(format!("({}) IN ({})", sql_kelas_expr("diameter_rata_cm"), ph.join(",")));
     }
+    if !arg(&a, "sortimen").is_empty() {
+        // dari diameter, bukan kolom sortimen (data lama tersimpan 'KB' semua)
+        w.push(format!("({})={}", crate::diameter::sql_sortimen_expr("diameter_rata_cm"), p.ikat_str(arg(&a, "sortimen"))));
+    }
     let status = a.get("status").map(String::as_str).unwrap_or("AKTIF");
     if !status.is_empty() && status != "semua" {
         w.push(format!("status_baris={}::text::status_batang", p.ikat(Some(status.to_uppercase()))));
@@ -698,12 +702,20 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
 async fn void(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Badan(d): Badan) -> Hasil {
     u.butuh_edit()?;
     let id = id.to_uppercase();
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let Some(lama) = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1").bind(&id)).await? else {
+    // baris dikunci: penjualan/bucking batang yang sama menunggu sampai VOID selesai
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
+    let Some(lama) = db::satu(&mut c, sqlx::query("SELECT * FROM t_lhp_batang WHERE id_kayu=$1 FOR UPDATE").bind(&id)).await? else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "ID tidak ditemukan"));
     };
-    if lama.get("status_baris").and_then(Value::as_str) == Some("TERJUAL") {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Batang sudah terjual, tidak bisa dihapus"));
+    let tolak = match lama.get("status_baris").and_then(Value::as_str) {
+        Some("TERJUAL") => Some("Batang sudah terjual, tidak bisa dihapus"),
+        Some("DIBUCKING") => Some("Batang sudah dibucking. Hapus potongannya dulu."),
+        Some("AFKIR") => Some("Batang sudah masuk dokumen DKDS/Afkir. Hapus dari dokumennya dulu."),
+        Some("VOID") => Some("Batang sudah VOID"),
+        _ => None,
+    };
+    if let Some(m) = tolak {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, m));
     }
     // alasan null → '||NULL||' menjadikan keterangan NULL (sama dengan Flask)
     let alasan = if d.contains_key("alasan") { skalar(d.get("alasan"))? } else { Some(String::new()) };
@@ -727,6 +739,7 @@ async fn void(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>, Ba
         )
         .await?;
     }
+    c.commit().await.map_err(db::galat_db)?;
     Ok(Json(json!({ "ok": true, "pesan": format!("Batang {id} di-void") })).into_response())
 }
 
@@ -1424,9 +1437,35 @@ async fn generate_dari_lhc(u: AuthUser, State(s): State<AppState>, Badan(d): Bad
     generate(&u, &s, ids, gen, false).await
 }
 
+/// Pengukuran → LHP memakai jalur yang sama dengan Unggah/Input ID (`lhp_unggah::simpan`): ID batang
+/// pengukuran dipertahankan (Buku Ukur memakai ID itu), cukup No. LHP + tanggal, satu kueri untuk semua.
 async fn generate_dari_pengukuran(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
     let ids = ambil_ids(&d, "pengukuran_ids", "pengukuran_ids tidak boleh kosong")?;
-    let gen = gen_dari_body(&d, true)?;
-    generate(&u, &s, ids, gen, true).await
+    let no_lhp = d.get("no_lhp").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let tgl = d.get("tanggal_lhp").and_then(Value::as_str).and_then(|t| chrono::NaiveDate::parse_from_str(t.trim(), "%Y-%m-%d").ok());
+    if no_lhp.is_empty() {
+        return berhasil(StatusCode::BAD_REQUEST, json!({ "error": "No. LHP wajib diisi" }));
+    }
+    let Some(tgl) = tgl else {
+        return berhasil(StatusCode::BAD_REQUEST, json!({ "error": "Tanggal LHP wajib diisi (YYYY-MM-DD)" }));
+    };
+    let rows = sqlx::query("SELECT UPPER(id_kayu) AS k FROM t_lhc_pengukuran WHERE id = ANY($1) AND id_kayu IS NOT NULL")
+        .bind(&ids)
+        .fetch_all(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+    let items = rows
+        .iter()
+        .map(|r| crate::lhp_unggah::Item {
+            baris: None,
+            id: r.get("k"),
+            no_lhp: Some(no_lhp.clone()),
+            tgl: Some(tgl.format("%Y-%m-%d").to_string()),
+        })
+        .collect::<Vec<_>>();
+    if items.is_empty() {
+        return berhasil(StatusCode::BAD_REQUEST, json!({ "error": "Data Pengukuran tidak ditemukan" }));
+    }
+    crate::lhp_unggah::simpan(&s, &u, items).await
 }

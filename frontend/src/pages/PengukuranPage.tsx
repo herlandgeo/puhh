@@ -13,6 +13,7 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan, OPSI_KELOMPOK, OPSI_SORTIMEN, OPSI_KELAS_DIAMETER, labelOpsi } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
@@ -63,7 +64,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
 
   const handleFile = (f: any) => {
     if (!f) return
-    if (!f.name.toLowerCase().match(/\.(xlsx|xls|csv)$/)) { toast.error('File harus .xlsx atau .csv'); return }
+    if (!f.name.toLowerCase().match(/\.(xlsx|xls|csv)$/)) { toast.error('Berkas harus .xlsx atau .csv'); return }
     setFile(f); setResult(null)
   }
 
@@ -104,7 +105,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Data Pengukuran</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Format CSV · Auto-detect kelompok jenis & kelompok diameter</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
 
         <div className="p-6 space-y-4">
@@ -163,8 +164,8 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               ) : (
                 <>
                   <Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Drag & drop file Excel atau CSV di sini</div>
-                  <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>atau klik untuk pilih file (.xlsx / .csv)</div>
+                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Seret & lepas berkas Excel atau CSV di sini</div>
+                  <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>atau klik untuk pilih berkas (.xlsx / .csv)</div>
                 </>
               )}
             </div>
@@ -323,7 +324,7 @@ function HapusBulkPanel({ onSuccess, onClose }: { onSuccess: (...args: any[]) =>
             Hapus Data Pengukuran - Input ID Batang
           </span>
         </div>
-        <button onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"
+        <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"
           style={{ color:'var(--c-danger)' }}><X size={15}/></button>
       </div>
 
@@ -377,7 +378,7 @@ function HapusBulkPanel({ onSuccess, onClose }: { onSuccess: (...args: any[]) =>
                   style={{ borderBottom: i < queue.length-1 ? '1px solid var(--c-border)' : 'none',
                            background:'var(--c-surface)' }}>
                   <span className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{id}</span>
-                  <button onClick={() => hapusDariQueue(id)}
+                  <button aria-label="Hapus dari antrean" title="Hapus dari antrean" onClick={() => hapusDariQueue(id)}
                     className="p-0.5 rounded hover:opacity-70 flex-shrink-0" style={{ color:'var(--c-danger)' }}>
                     <X size={13}/>
                   </button>
@@ -528,13 +529,13 @@ function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: st
         {[
           { l:'Total Batang',  v:fmt(s?.total_batang),       icon:TreePine,  c:'var(--c-accent)' },
           { l:'Total Volume',  v:fmtV(s?.total_volume)+' m³',icon:BarChart2, c:'var(--c-blue)' },
-          { l:'Meranti',       v:fmtV(s?.meranti_volume)+' m³',icon:TrendingUp,c:'#0d9488' },
-          { l:'RC',            v:fmtV(s?.rc_volume)+' m³',   icon:TrendingUp, c:'#2563eb' },
+          { l:'Meranti',       v:fmtV(s?.meranti_volume)+' m³',icon:TrendingUp,c:'var(--t-teal-kuat)' },
+          { l:'RC',            v:fmtV(s?.rc_volume)+' m³',   icon:TrendingUp, c:'var(--c-blue)' },
           { l:'Jml Jenis',     v:fmt(s?.jumlah_jenis),       icon:FileText,  c:'var(--c-warn)' },
         ].map(({ l,v,icon:Icon,c }) => (
           <div key={l} className="card p-3 flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-              style={{ background:c+'18', color:c }}>
+              style={{ background:`color-mix(in srgb, ${c} 9%, transparent)`, color:c }}>
               <Icon size={15}/>
             </div>
             <div>
@@ -929,7 +930,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
 
   const doAddBatch = async () => {
     const foundIds = (lookupResults || []).filter((r: Rec) => r.ditemukan).map((r: Rec) => r.data.id_kayu)
-    if (!foundIds.length) { toast.error('Tidak ada data yang ditemukan'); return }
+    if (!foundIds.length) { toast.error('Tidak ada batang yang ditemukan'); return }
     if (!batchForm.no_buku_ukur) { toast.error('No. Buku Ukur wajib diisi'); return }
     if (!batchForm.tanggal)      { toast.error('Tanggal wajib diisi'); return }
     setAddingBatch(true)
@@ -989,7 +990,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
 
   const LookupBadge = ({ ditemukan }: { ditemukan: any }) => ditemukan
     ? <span className="badge badge-teal text-xs"><CheckCircle2 size={10}/> Ditemukan</span>
-    : <span className="badge text-xs" style={{ background: 'var(--t-merah-bg)', color: '#dc2626', border: '1px solid var(--t-merah-garis)' }}><XCircle size={10}/> Tidak Ditemukan</span>
+    : <span className="badge text-xs" style={{ background: 'var(--t-merah-bg)', color: 'var(--c-danger)', border: '1px solid var(--t-merah-garis)' }}><XCircle size={10}/> Tidak Ditemukan</span>
 
   return (
     <div className="space-y-4">
@@ -1004,7 +1005,7 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
         <div className="card p-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs" style={{ color: 'var(--c-text2)' }}>
           <span>Cakupan Buku Ukur: <b style={{ color: 'var(--c-text)' }}>{rekap.total}</b> dari <b style={{ color: 'var(--c-text)' }}>{rekap.total_lhp}</b> batang LHP
             {rekap.total_lhp ? ` (${Math.round(rekap.total / rekap.total_lhp * 100)}%)` : ''}</span>
-          <span>Sisa belum masuk buku ukur: <b style={{ color: '#d97706' }}>{Math.max(0, (rekap.total_lhp || 0) - (rekap.total || 0))}</b> batang</span>
+          <span>Sisa belum masuk buku ukur: <b style={{ color: 'var(--c-warn)' }}>{Math.max(0, (rekap.total_lhp || 0) - (rekap.total || 0))}</b> batang</span>
           {rekap.duplikat > 0 && (
             <span style={{ color: 'var(--t-oranye-tx2)' }}>
               ⚠ {rekap.duplikat} baris duplikat terdeteksi (dari {rekap.baris_tersimpan} baris tersimpan) — sudah diabaikan dari perhitungan
@@ -1018,11 +1019,11 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
         <div className="grid grid-cols-3 gap-3">
           {[
             { l: 'Total Buku Ukur (batang unik)', v: rekap.total, c: 'var(--c-accent)' },
-            { l: 'Sudah LHP',       v: rekap.sudah_lhp,   c: '#16a34a' },
-            { l: 'Belum LHP',       v: rekap.belum_lhp,   c: '#d97706' },
+            { l: 'Sudah LHP',       v: rekap.sudah_lhp,   c: 'var(--c-success)' },
+            { l: 'Belum LHP',       v: rekap.belum_lhp,   c: 'var(--c-warn)' },
           ].map(({ l, v, c }) => (
             <div key={l} className="card p-3 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: c + '18', color: c }}>
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background:`color-mix(in srgb, ${c} 9%, transparent)`, color: c }}>
                 <BookOpen size={14}/>
               </div>
               <div>
@@ -1135,8 +1136,8 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
             </table>
             <div className="px-4 py-2 text-xs flex gap-4" style={{ borderTop: '1px solid var(--c-border)', color: 'var(--c-text3)' }}>
               <span>Total: {lookupResults.length}</span>
-              <span style={{ color: '#16a34a' }}>Ditemukan: {lookupResults.filter((r: Rec) => r.ditemukan).length}</span>
-              <span style={{ color: '#dc2626' }}>Tidak Ditemukan: {lookupResults.filter((r: Rec) => !r.ditemukan).length}</span>
+              <span style={{ color: 'var(--c-success)' }}>Ditemukan: {lookupResults.filter((r: Rec) => r.ditemukan).length}</span>
+              <span style={{ color: 'var(--c-danger)' }}>Tidak Ditemukan: {lookupResults.filter((r: Rec) => !r.ditemukan).length}</span>
             </div>
           </div>
 
@@ -1288,10 +1289,10 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
                       onChange={e => setEditRow(d => ({ ...d, keterangan: e.target.value }))}/></td>
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
-                        <button onClick={doSave} disabled={saving} className="btn btn-primary btn-sm px-2">
+                        <button aria-label="Simpan" title="Simpan" onClick={doSave} disabled={saving} className="btn btn-primary btn-sm px-2">
                           <Save size={11}/>
                         </button>
-                        <button onClick={() => setEditRow(null)} className="btn btn-secondary btn-sm px-2">
+                        <button aria-label="Batal" title="Batal" onClick={() => setEditRow(null)} className="btn btn-secondary btn-sm px-2">
                           <X size={11}/>
                         </button>
                       </div>
@@ -1307,10 +1308,10 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
                     {canEdit && (
                       <td className="ctr">
                         <div className="flex gap-1 justify-center">
-                          <button onClick={() => setEditRow({ ...r })} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-accent)' }}>
+                          <button aria-label="Ubah" title="Ubah" onClick={() => setEditRow({ ...r })} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-accent)' }}>
                             <Edit2 size={12}/>
                           </button>
-                          <button onClick={() => doDelete(r.id)} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-danger)' }}>
+                          <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)} className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color: 'var(--c-danger)' }}>
                             <Trash2 size={12}/>
                           </button>
                         </div>
@@ -1324,12 +1325,12 @@ function BukuUkurPanel({ canEdit }: { canEdit?: boolean }) {
         </div>
         {pages > 1 && (
           <div className="flex items-center justify-center gap-2 p-4" style={{ borderTop: '1px solid var(--c-border)' }}>
-            <button className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
+            <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
             {Array.from({ length: Math.min(7, pages) }, (_, i) => {
               let p = pages <= 7 ? i + 1 : page <= 4 ? i + 1 : page >= pages - 3 ? pages - 6 + i : page - 3 + i
               return <button key={p} className={`page-btn ${page === p ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
             })}
-            <button className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
+            <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
           </div>
         )}
       </div>
@@ -1452,12 +1453,12 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
           {[
             { l:'Volume SM',        v: fmtV(rekap.summary?.total_volume_sm) + ' m³',        c:'var(--c-accent)' },
             { l:'Volume Konversi',  v: fmtV(rekap.summary?.total_volume_konversi) + ' m³',  c:'var(--c-blue)' },
-            { l:'Volume LHP',       v: fmtV(rekap.summary?.total_lhp_volume) + ' m³',       c:'#d97706' },
+            { l:'Volume LHP',       v: fmtV(rekap.summary?.total_lhp_volume) + ' m³',       c:'var(--c-warn)' },
             { l:'Volume Terjual',   v: fmtV(rekap.summary?.total_jual_volume) + ' m³',      c:'#22c55e' },
           ].map(({ l, v, c }) => (
             <div key={l} className="card p-3 flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                style={{ background: c + '18', color: c }}>
+                style={{ background:`color-mix(in srgb, ${c} 9%, transparent)`, color: c }}>
                 <BarChart2 size={15}/>
               </div>
               <div>
@@ -1477,7 +1478,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
             <input className="input pl-9 text-sm" placeholder="Cari jenis…"
               value={inputQ} onChange={e => setInputQ(e.target.value)}/>
           </div>
-          <button type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
+          <button aria-label="Cari" title="Cari" type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
         </form>
         {canEdit && <>
           <button onClick={doTemplate} className="btn btn-secondary btn-sm"><Download size={13}/> Template</button>
@@ -1498,7 +1499,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
             <div className="flex items-center justify-between px-6 py-4"
               style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
               <div className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Stapel Meter</div>
-              <button onClick={() => setShowUpload(false)} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+              <button aria-label="Tutup" title="Tutup" onClick={() => setShowUpload(false)} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
             </div>
             <div className="p-6 space-y-4">
               <button onClick={doTemplate}
@@ -1520,7 +1521,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
                     ? <><CheckCircle2 size={32} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
                         <div className="font-bold text-sm" style={{ color:'var(--c-success)' }}>{uploadFile.name}</div></>
                     : <><Upload size={32} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                        <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih file .xlsx</div></>}
+                        <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas .xlsx</div></>}
                 </div>
               )}
               {uploadResult && (
@@ -1554,7 +1555,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
             <div className="font-display font-bold text-sm" style={{ color:'var(--c-accent)' }}>
               <Layers size={15} className="inline mr-1.5"/>{form.id ? 'Edit' : 'Tambah'} Data Stapel Meter
             </div>
-            <button onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
+            <button aria-label="Tutup" title="Tutup" onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
@@ -1671,11 +1672,11 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
-                        <button onClick={() => setForm({ ...r, panjang: String(r.panjang), lebar: String(r.lebar), tinggi: String(r.tinggi), konversi: String(r.konversi) })}
+                        <button aria-label="Ubah" title="Ubah" onClick={() => setForm({ ...r, panjang: String(r.panjang), lebar: String(r.lebar), tinggi: String(r.tinggi), konversi: String(r.konversi) })}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>
@@ -1689,13 +1690,13 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
         </div>
         {pages > 1 && (
           <div className="flex items-center justify-center gap-2 p-4" style={{ borderTop:'1px solid var(--c-border)' }}>
-            <button className="page-btn" disabled={page <= 1} onClick={() => { setPage(p => p - 1) }}><ChevronLeft size={14}/></button>
+            <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={page <= 1} onClick={() => { setPage(p => p - 1) }}><ChevronLeft size={14}/></button>
             {Array.from({ length: Math.min(7, pages) }, (_, i) => {
               const tp = pages; const pp = page
               let p = tp <= 7 || pp <= 4 ? i + 1 : pp >= tp - 3 ? tp - 6 + i : pp - 3 + i
               return <button key={p} className={`page-btn ${page === p ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
             })}
-            <button className="page-btn" disabled={page >= pages} onClick={() => { setPage(p => p + 1) }}><ChevronRight size={14}/></button>
+            <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={page >= pages} onClick={() => { setPage(p => p + 1) }}><ChevronRight size={14}/></button>
           </div>
         )}
       </div>
@@ -1731,7 +1732,6 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
   )
 }
 
-const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
 
 // Edit data ukur (superadmin). Volume, vol GR & kelas diameter dihitung ulang server, dan batang
 // LHP hasil pengukuran ini ikut diperbarui.
@@ -1776,7 +1776,7 @@ function ModalEditPengukuran({ row, onClose, onSuccess }: { row: Pengukuran; onC
               Volume dihitung ulang otomatis{row.id_lhp_kayu ? ` · batang LHP ${row.id_lhp_kayu} ikut diperbarui` : ''}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
           {KOLOM_UKUR.map(([k, label, tipe]) => (
@@ -1810,7 +1810,7 @@ export default function PengukuranPage() {
   const [showUpload,    setShowUpload]    = useState(false)
   const [showHapusPanel, setShowHapusPanel] = useState(false)
   // ?belum_lhp=1 (dari lonceng notifikasi) langsung menyaring batang yang belum masuk LHP
-  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', tgl_dari:'', tgl_sampai: new URLSearchParams(window.location.search).get('tgl_sampai') || '', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
+  const [filters, setFilters] = useState(() => ({ q:'', blok:'', kelompok:'', kel_diam:'', kontraktor:'', tpn:'', sortimen:'', tgl_dari:'', tgl_sampai: new URLSearchParams(window.location.search).get('tgl_sampai') || '', belum_buku_ukur:'', belum_lhp: new URLSearchParams(window.location.search).get('belum_lhp') === '1' ? '1' : '', per_page:50 }))
   // tautan lonceng diklik saat halaman ini sudah terbuka: komponen tidak dipasang ulang, baca lagi URL-nya
   const [urlParams] = useSearchParams()
   const urlBelumLhp = urlParams.get('belum_lhp'), urlTglSampai = urlParams.get('tgl_sampai')
@@ -1819,7 +1819,6 @@ export default function PengukuranPage() {
     setFilters(f => ({ ...f, belum_lhp: '1', tgl_sampai: urlTglSampai || f.tgl_sampai }))
     setPage(1)
   }, [urlBelumLhp, urlTglSampai])
-  const [inputQ, setInputQ]         = useState('')
   const [quickTahun, setQuickTahun] = useState('')
   const [quickBulan, setQuickBulan] = useState('')
   const [opts, setOpts]             = useState<{ blok: string[]; kontraktor: string[]; tahun: string[]; tpn: Rec[] }>({ blok: [], kontraktor: [], tahun: [], tpn: [] })
@@ -1884,92 +1883,61 @@ export default function PengukuranPage() {
   ], [tab, page, hasRole, showHapusPanel, filters])
 
   // panel hanya untuk tab Data: Rekap, Buku Ukur & Stapel punya penyaringnya sendiri
+  const setF = (k: string) => (v: string) => { setFilters(f => ({ ...f, [k]: v })); setPage(1) }
+  const setTgl = (k: 'tgl_dari' | 'tgl_sampai') => (v: string) => { setQuickTahun(''); setQuickBulan(''); setF(k)(v) }
+  const nAktif = [filters.q, filters.blok, filters.tpn, filters.kelompok, filters.sortimen, filters.kel_diam, filters.kontraktor,
+    filters.belum_buku_ukur, filters.belum_lhp, filters.tgl_dari || filters.tgl_sampai].filter(Boolean).length
+  // panel hanya untuk tab Data: Rekap, Buku Ukur & Stapel punya penyaringnya sendiri
   usePanelSamping(tab === 'data' ? (
     <>
-      <GrupPanel label="Pencarian">
-        <input aria-label="Pencarian" className="input" placeholder="ID, jenis, petak, blok…"
-          value={inputQ} onChange={e => setInputQ(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') { setFilters(f => ({ ...f, q: inputQ })); setPage(1) } }} />
-        <button className="btn btn-primary btn-sm" onClick={() => { setFilters(f => ({ ...f, q: inputQ })); setPage(1) }}>
-          <Search size={13}/> Cari
-        </button>
+      <GrupPanel label="Pencarian" aktif={filters.q ? 1 : 0}>
+        <KotakCari value={filters.q} onCari={setF('q')} placeholder="ID, jenis, petak, blok…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.blok, filters.kelompok, filters.kel_diam, filters.kontraktor, filters.tpn, filters.belum_buku_ukur, filters.belum_lhp].filter(Boolean).length}>
-        <select aria-label="Blok" className="input" value={filters.blok}
-          onChange={e => { setFilters(f => ({ ...f, blok: e.target.value })); setPage(1) }}>
-          <option value="">Semua blok RKT</option>
-          {(opts.blok || []).map(b => <option key={b} value={b}>{b}</option>)}
-        </select>
-        <select aria-label="Kelompok jenis" className="input" value={filters.kelompok}
-          onChange={e => { setFilters(f=>({...f,kelompok:e.target.value})); setPage(1) }}>
-          <option value="">Semua kelompok</option>
-          <option value="Meranti">Meranti</option>
-          <option value="RC">RC</option>
-        </select>
-        <select aria-label="Kelas diameter" className="input" value={filters.kel_diam}
-          onChange={e => { setFilters(f=>({...f,kel_diam:e.target.value})); setPage(1) }}>
-          <option value="">Semua kelas diameter</option>
-          {KEL_DIAM_OPTS.map(k => <option key={k} value={k}>{k}</option>)}
-        </select>
-        <select aria-label="Kontraktor" className="input" value={filters.kontraktor}
-          onChange={e => { setFilters(f => ({ ...f, kontraktor: e.target.value })); setPage(1) }}>
-          <option value="">Semua kontraktor</option>
-          {(opts.kontraktor || []).map(k => <option key={k} value={k}>{k}</option>)}
-        </select>
-        <select aria-label="TPn" className="input" value={filters.tpn}
-          title="TPn tempat kayu dikumpulkan (master TPn)"
-          onChange={e => { setFilters(f=>({...f,tpn:e.target.value})); setPage(1) }}>
-          <option value="">Semua TPn</option>
-          <option value="-">TPn belum diisi</option>
-          {(opts.tpn || []).map(t => (
-            <option key={t.kode_tpn} value={t.kode_tpn}>
-              {t.kode_tpn}{t.nama_tpn ? ` — ${t.nama_tpn}` : ''}
-            </option>
-          ))}
-        </select>
+      <GrupPanel label="Periode" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
+        <PilihSaring label="Tahun ukur" semua="Semua tahun" value={quickTahun} opsi={opts.tahun || []}
+          onChange={t => { setQuickTahun(t); setQuickBulan(''); applyQuickDate(t, '') }} />
+        {quickTahun && (
+          <PilihSaring label="Bulan" semua="Semua bulan" value={quickBulan} opsi={BULAN_OPTS.map(([value, label]) => ({ value, label }))}
+            onChange={b => { setQuickBulan(b); applyQuickDate(quickTahun, b) }} />
+        )}
+        <RentangTanggal dari={filters.tgl_dari} sampai={filters.tgl_sampai} onDari={setTgl('tgl_dari')} onSampai={setTgl('tgl_sampai')} />
+      </GrupPanel>
+      <GrupPanel label="Lokasi" aktif={[filters.blok, filters.tpn].filter(Boolean).length}>
+        <PilihSaring label="Blok" semua="Semua blok" value={filters.blok} onChange={setF('blok')} opsi={opts.blok || []} />
+        <PilihSaring label="TPn" semua="Semua TPn" value={filters.tpn} onChange={setF('tpn')}
+          opsi={[{ value: '-', label: 'TPn belum diisi' },
+            ...(opts.tpn || []).map(t => ({ value: t.kode_tpn, label: `${t.kode_tpn}${t.nama_tpn ? ` — ${t.nama_tpn}` : ''}` }))]} />
+      </GrupPanel>
+      <GrupPanel label="Kayu" aktif={[filters.kelompok, filters.sortimen, filters.kel_diam].filter(Boolean).length}>
+        <PilihSaring label="Kelompok" semua="Semua kelompok" value={filters.kelompok} onChange={setF('kelompok')} opsi={OPSI_KELOMPOK} />
+        <PilihSaring label="Sortimen" semua="Semua sortimen" value={filters.sortimen} onChange={setF('sortimen')} opsi={OPSI_SORTIMEN} />
+        <PilihSaring label="Kelas diameter" semua="Semua kelas diameter" value={filters.kel_diam} onChange={setF('kel_diam')} opsi={OPSI_KELAS_DIAMETER} />
+      </GrupPanel>
+      <GrupPanel label="Status" aktif={[filters.kontraktor, filters.belum_buku_ukur, filters.belum_lhp].filter(Boolean).length}>
+        <PilihSaring label="Kontraktor" semua="Semua kontraktor" value={filters.kontraktor} onChange={setF('kontraktor')} opsi={opts.kontraktor || []} />
         <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color:'var(--c-text2)' }}>
-          <input type="checkbox" checked={!!filters.belum_buku_ukur}
-            onChange={() => { setFilters(f=>({...f, belum_buku_ukur: f.belum_buku_ukur ? '' : '1'})); setPage(1) }}/>
+          <input type="checkbox" checked={!!filters.belum_buku_ukur} onChange={() => setF('belum_buku_ukur')(filters.belum_buku_ukur ? '' : '1')}/>
           Belum buku ukur
         </label>
         <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color:'var(--c-text2)' }}>
-          <input type="checkbox" checked={!!filters.belum_lhp}
-            onChange={() => { setFilters(f=>({...f, belum_lhp: f.belum_lhp ? '' : '1'})); setPage(1) }}/>
+          <input type="checkbox" checked={!!filters.belum_lhp} onChange={() => setF('belum_lhp')(filters.belum_lhp ? '' : '1')}/>
           Belum LHP
         </label>
       </GrupPanel>
-      <GrupPanel label="Tanggal ukur" aktif={(filters.tgl_dari || filters.tgl_sampai) ? 1 : 0}>
-        <select aria-label="Tahun ukur" className="input" value={quickTahun}
-          onChange={e => { const t = e.target.value; setQuickTahun(t); setQuickBulan(''); applyQuickDate(t, '') }}>
-          <option value="">Semua tahun</option>
-          {(opts.tahun || []).map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select aria-label="Bulan ukur" className="input" value={quickBulan} disabled={!quickTahun}
-          onChange={e => { const b = e.target.value; setQuickBulan(b); applyQuickDate(quickTahun, b) }}
-          style={{ opacity: quickTahun ? 1 : 0.45 }}>
-          <option value="">Semua bulan</option>
-          {BULAN_OPTS.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <label className="pf-label">atau rentang</label>
-        <input aria-label="Dari tanggal" type="date" className="input" value={filters.tgl_dari}
-          onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_dari: e.target.value })); setPage(1) }} />
-        <input aria-label="Sampai tanggal" type="date" className="input" value={filters.tgl_sampai}
-          onChange={e => { setQuickTahun(''); setQuickBulan(''); setFilters(f => ({ ...f, tgl_sampai: e.target.value })); setPage(1) }} />
-        <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
-      </GrupPanel>
+      <TombolBersihkan onClick={resetFilter} aktif={nAktif} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Baris" nilai={fmt(total)} tebal />
         <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
       </GrupPanel>
     </>
   ) : null,
-    [tab, inputQ, filters, opts, total, page, pages, quickTahun, quickBulan])
+    [tab, filters, opts, total, page, pages, quickTahun, quickBulan])
 
   useStatusHalaman(`${fmt(total)} baris · halaman ${page} dari ${pages}`, [total, page, pages])
 
   function resetFilter() {
-    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',kontraktor:'',tpn:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
-    setInputQ(''); setQuickTahun(''); setQuickBulan(''); setPage(1)
+    setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',kontraktor:'',tpn:'',tgl_dari:'',tgl_sampai:'',belum_buku_ukur:'',belum_lhp:'',per_page:50})
+    setQuickTahun(''); setQuickBulan(''); setPage(1)
   }
   async function doDelete(id: string) {
     if (!await confirmDialog({ title: 'Hapus Data', message: 'Hapus data ini?', confirmText: 'Ya, Hapus' })) return
@@ -2057,9 +2025,10 @@ export default function PengukuranPage() {
 
           <TabelAtribut
             chip={[
-              { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
+              { label: 'Cari', nilai: filters.q, hapus: () => setF('q')('') },
               { label: 'Blok', nilai: filters.blok, hapus: () => { setFilters(f => ({ ...f, blok: '' })); setPage(1) } },
-              { label: 'Kelompok', nilai: filters.kelompok, hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
+              { label: 'Sortimen', nilai: filters.sortimen, hapus: () => setF('sortimen')('') },
+              { label: 'Kelompok', nilai: filters.kelompok && labelOpsi(OPSI_KELOMPOK, filters.kelompok), hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
               { label: 'Kelas diameter', nilai: filters.kel_diam, hapus: () => { setFilters(f => ({ ...f, kel_diam: '' })); setPage(1) } },
               { label: 'Kontraktor', nilai: filters.kontraktor, hapus: () => { setFilters(f => ({ ...f, kontraktor: '' })); setPage(1) } },
               { label: 'TPn', nilai: filters.tpn === '-' ? 'belum diisi' : filters.tpn, hapus: () => { setFilters(f => ({ ...f, tpn: '' })); setPage(1) } },
@@ -2122,7 +2091,7 @@ function ModalSetTpn({ row, daftar, onClose, onSaved }: { row: Rec; daftar: any;
         <div className="px-5 py-3 flex items-center justify-between"
           style={{ borderBottom:'1px solid var(--c-border)' }}>
           <b className="font-display text-sm">SETEL TPn</b>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={13}/></button>
+          <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={13}/></button>
         </div>
         <div className="p-5 space-y-3">
           <div className="text-xs" style={{ color:'var(--c-text2)' }}>

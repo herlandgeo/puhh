@@ -87,6 +87,14 @@ fn teks_atau(d: &Map<String, Value>, k: &str, bawaan: &str) -> Result<String, Ap
 }
 
 /// `[str(i).strip().upper() for i in d.get('ids', []) if str(i).strip()]`.
+/// Gambar QR & pencocokan ID dibuat per ID.
+fn batas_ids(v: Vec<String>) -> Result<Vec<String>, ApiError> {
+    if v.len() > crate::py::MAKS_ID {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Maksimal {} ID sekali kirim", crate::py::MAKS_ID)));
+    }
+    Ok(v)
+}
+
 fn ids_upper(v: Option<&Value>) -> Result<Vec<String>, ApiError> {
     let mentah: Vec<String> = match v {
         None => Vec::new(),
@@ -95,7 +103,8 @@ fn ids_upper(v: Option<&Value>) -> Result<Vec<String>, ApiError> {
         Some(Value::Object(o)) => o.keys().cloned().collect(),
         _ => return Err(galat_500()),
     };
-    Ok(mentah.iter().map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()).collect())
+    let v: Vec<String> = mentah.iter().map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()).collect();
+    batas_ids(v)
 }
 
 // ── QR & WhatsApp (services/qr_service.py) ────────────────────────────────
@@ -200,7 +209,7 @@ pub fn pesan_scan(id_kayu: &str, aksi: &str, jenis: &str, kode_tpk: &str, petuga
     let ikon = if aksi == "MASUK" { "🔵" } else { "🟡" };
     format!(
         "{ikon} *SCAN KAYU - {aksi}*\n━━━━━━━━━━━━━━━━━━\nID Kayu : *{id_kayu}*\nJenis   : {jenis}\nTPK     : {kode_tpk}\n\
-         Petugas : {petugas}\nWaktu   : {waktu}\n━━━━━━━━━━━━━━━━━━\n_SIPUHH · PT. ITCI Kartika Utama_"
+         Petugas : {petugas}\nWaktu   : {waktu}\n━━━━━━━━━━━━━━━━━━\n_PUHH&IN · PT. ITCI Kartika Utama_"
     )
 }
 
@@ -504,7 +513,8 @@ async fn scan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
         None => String::new(),
     };
     if let Some(token) = token.filter(|t| !t.is_empty()) {
-        if !target.is_empty() {
+        // nomor bebas + token perusahaan: batasi supaya tak jadi pengirim pesan massal
+        if !target.is_empty() && s.limiter.izinkan("wa-scan", u.uid(), 60, std::time::Duration::from_secs(300)) {
             let jenis = match batang.get("jenis") {
                 Some(Value::String(j)) => j.clone(),
                 _ => "None".into(),
@@ -563,7 +573,7 @@ fn ids_pindah(v: Option<&Value>) -> Result<Vec<String>, ApiError> {
         Some(Value::Object(o)) => o.keys().cloned().collect(),
         _ => return Err(galat_500()),
     };
-    Ok(mentah.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+    batas_ids(mentah.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
 }
 
 async fn pindah_tpk(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
@@ -595,12 +605,15 @@ async fn pindah_tpk(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> 
             .bind(&besar),
     )
     .await?;
-    let cocok_batang = |u: &str| {
-        batang.iter().find(|b| {
-            teks(b, "id_kayu").map(|x| x.to_uppercase()).as_deref() == Some(u)
-                || teks(b, "id_barcode").map(|x| x.to_uppercase()).as_deref() == Some(u)
-        })
-    };
+    let mut peta_batang: HashMap<String, &Baris> = HashMap::new();
+    for b in &batang {
+        for k in ["id_kayu", "id_barcode"] {
+            if let Some(x) = teks(b, k) {
+                peta_batang.entry(x.to_uppercase()).or_insert(b);
+            }
+        }
+    }
+    let cocok_batang = |u: &str| peta_batang.get(u).copied();
     let sisa: Vec<String> = besar.iter().filter(|u| cocok_batang(u).is_none()).cloned().collect();
     let mut potongan: Vec<Baris> = Vec::new();
     let mut induk_map: HashMap<String, Baris> = HashMap::new();
@@ -852,7 +865,7 @@ async fn wa_test(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Has
     if nomor.is_empty() {
         return tolak("Nomor tujuan wajib diisi");
     }
-    let h = kirim_wa(&nomor, "✅ Test pesan dari SIPUHH v2 - PT. ITCI Kartika Utama", &token).await;
+    let h = kirim_wa(&nomor, "✅ Pesan uji dari PUHH&IN - PT. ITCI Kartika Utama", &token).await;
     Ok(Json(h).into_response())
 }
 
@@ -1146,7 +1159,9 @@ async fn detail_batch(_u: AuthUser, State(s): State<AppState>, Path(bid): Path<i
     };
     let (temu, aktif) = cari_banyak(&mut c, &ids).await?;
     drop(c);
-    let items: Vec<Value> = ids.iter().map(|id| kartu(id, temu.get(id), &aktif)).collect::<Result<_, _>>()?;
+    // batch lama bisa tersimpan sebelum ada batas
+    let items: Vec<Value> =
+        ids.iter().take(crate::py::MAKS_ID).map(|id| kartu(id, temu.get(id), &aktif)).collect::<Result<_, _>>()?;
     Ok(Json(json!({ "batch": batch, "items": items })).into_response())
 }
 
@@ -1253,7 +1268,7 @@ mod tests {
         let p = pesan_scan("A1", "KELUAR", "Meranti", "TPK-X", "Budi", "05/11/2026 08:00");
         assert!(p.starts_with("🟡 *SCAN KAYU - KELUAR*\n"));
         assert!(p.contains("\nID Kayu : *A1*\nJenis   : Meranti\nTPK     : TPK-X\nPetugas : Budi\nWaktu   : 05/11/2026 08:00\n"));
-        assert!(p.ends_with("_SIPUHH · PT. ITCI Kartika Utama_"));
+        assert!(p.ends_with("_PUHH&IN · PT. ITCI Kartika Utama_"));
     }
 
     #[test]

@@ -235,7 +235,7 @@ export default function PengaturanAsisten() {
                           {q.nama}({q.parameter.join(', ')})</div>)}</td>
                         <td>{p.saran.length}</td>
                         <td className="ctr">
-                          <button className="btn btn-secondary btn-sm p-1.5" onClick={() => hapus(p)}><Trash2 size={12} /></button>
+                          <button aria-label="Hapus" title="Hapus" className="btn btn-secondary btn-sm p-1.5" onClick={() => hapus(p)}><Trash2 size={12} /></button>
                         </td>
                       </tr>
                     ))}

@@ -200,9 +200,9 @@ function TabScan({ user }: { user: Pengguna | null }) {
         ) : (
           <>
             <div className="grid grid-cols-3 gap-2 text-center">
-              {[['Berpindah', hasil.ringkas.berhasil, '#15803d'],
-                ['Dilewati',  hasil.ringkas.dilewati, '#b45309'],
-                ['Gagal',     hasil.ringkas.gagal,    '#b91c1c']].map(([l, n, c]) => (
+              {[['Berpindah', hasil.ringkas.berhasil, 'var(--t-hijau-tx2)'],
+                ['Dilewati',  hasil.ringkas.dilewati, 'var(--t-oranye-tx2)'],
+                ['Gagal',     hasil.ringkas.gagal,    'var(--t-merah-tx)']].map(([l, n, c]) => (
                 <div key={l} className="card p-2">
                   <div className="text-xs" style={{ color: 'var(--c-text3)' }}>{l}</div>
                   <div className="font-bold text-lg" style={{ color: c }}>{n}</div>
@@ -213,9 +213,9 @@ function TabScan({ user }: { user: Pengguna | null }) {
               Tujuan: <b style={{ color: 'var(--c-accent)' }}>{hasil.nama_tujuan}</b>
               {' · '}Volume berpindah: <b>{fmtV(hasil.ringkas.volume_m3)}</b> m³
             </div>
-            <Baris judul="Berpindah" data={hasil.berhasil} warna="#15803d" />
-            <Baris judul="Dilewati"  data={hasil.dilewati} warna="#b45309" />
-            <Baris judul="Gagal"     data={hasil.gagal}    warna="#b91c1c" />
+            <Baris judul="Berpindah" data={hasil.berhasil} warna="var(--t-hijau-tx2)" />
+            <Baris judul="Dilewati"  data={hasil.dilewati} warna="var(--t-oranye-tx2)" />
+            <Baris judul="Gagal"     data={hasil.gagal}    warna="var(--t-merah-tx)" />
           </>
         )}
       </div>
@@ -428,13 +428,13 @@ function PanelPending({ refreshSignal }: { refreshSignal: number }) {
                     onChange={e=>setEditNama(e.target.value)}
                     onKeyDown={e=>e.key==='Enter'&&simpanNama(b.id)}
                     autoFocus/>
-                  <button onClick={()=>simpanNama(b.id)} className="btn btn-primary btn-sm px-2"><Check size={13}/></button>
-                  <button onClick={()=>setEditId(null)} className="btn btn-secondary btn-sm px-2"><X size={13}/></button>
+                  <button aria-label="Simpan" title="Simpan" onClick={()=>simpanNama(b.id)} className="btn btn-primary btn-sm px-2"><Check size={13}/></button>
+                  <button aria-label="Batal" title="Batal" onClick={()=>setEditId(null)} className="btn btn-secondary btn-sm px-2"><X size={13}/></button>
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-sm truncate" style={{color:'var(--c-text)'}}>{b.nama}</span>
-                  <button onClick={e=>{e.stopPropagation();setEditId(b.id);setEditNama(b.nama)}}
+                  <button aria-label="Ubah" title="Ubah" onClick={e=>{e.stopPropagation();setEditId(b.id);setEditNama(b.nama)}}
                     className="p-1 rounded opacity-40 hover:opacity-100 flex-shrink-0" style={{color:'var(--c-text2)'}}>
                     <Edit2 size={11}/>
                   </button>
@@ -464,7 +464,7 @@ function PanelPending({ refreshSignal }: { refreshSignal: number }) {
                   <button onClick={()=>setKonfirm(null)} className="btn btn-secondary btn-sm px-2">Batal</button>
                 </div>
               ) : (
-                <button onClick={e=>{e.stopPropagation();setKonfirm(b.id)}}
+                <button aria-label="Hapus" title="Hapus" onClick={e=>{e.stopPropagation();setKonfirm(b.id)}}
                   className="p-1.5 rounded-lg opacity-40 hover:opacity-100" style={{color:'var(--c-danger)'}}>
                   <Trash2 size={14}/>
                 </button>
@@ -657,7 +657,7 @@ function TabGenerateQR() {
               : <><Layers size={14}/> Buat {uniqueIds.length>0?`${uniqueIds.length} QR`:'QR'}</>}
           </button>
           {results.length > 0 && (
-            <button onClick={()=>{setResults([]);setRawInput('');setSavedMsg('')}} className="btn btn-secondary px-3">
+            <button aria-label="Bersihkan hasil" title="Bersihkan hasil" onClick={()=>{setResults([]);setRawInput('');setSavedMsg('')}} className="btn btn-secondary px-3">
               <X size={14}/>
             </button>
           )}

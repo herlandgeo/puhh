@@ -115,7 +115,7 @@ export default function LaporanPenggunaanKB() {
           <label className="label">Tanda tangan (GANISPH)</label>
           <select className="input" style={{ minWidth: 190 }} value={ttdId}
             onChange={e => setTtdId(e.target.value)}>
-            <option value="">— pilih petugas —</option>
+            <option value="">— Pilih petugas —</option>
             {petugas.map(p => (
               <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>
             ))}
@@ -136,7 +136,7 @@ export default function LaporanPenggunaanKB() {
         <span><b style={{ color: 'var(--c-text)' }}>{fmtV(rk.volume_m3 || 0)}</b> m³</span>
         {(rk.per_jenis || []).map((j: Rec) => (
           <span key={j.jenis_produksi} style={{ textTransform: 'capitalize' }}>
-            {j.jenis_produksi}: {fmtN(j.batang)} btg · {fmtV(j.volume_m3)} m³
+            {j.jenis_produksi}: {fmtN(j.batang)} batang · {fmtV(j.volume_m3)} m³
           </span>
         ))}
       </div>
@@ -159,7 +159,7 @@ export default function LaporanPenggunaanKB() {
                   <FileText size={12} style={{ color: 'var(--c-accent)' }} />
                   <b>{t.tanggal}</b>
                   <span style={{ color: 'var(--c-text3)' }}>
-                    {fmtN(t.batang)} btg · {fmtV(t.volume_m3)} m³
+                    {fmtN(t.batang)} batang · {fmtV(t.volume_m3)} m³
                     {t.ttd_nama ? ` · ${t.ttd_nama}` : ''}
                   </span>
                 </button>

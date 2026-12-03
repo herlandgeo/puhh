@@ -218,6 +218,9 @@ async fn buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
     let [panjang, lebar, tinggi] = ukuran;
     // float(d.get("konversi") or 0.63): bukan angka → ValueError (500)
     let konversi = if benar(d.get("konversi")) { float_py(d.get("konversi")).ok_or_else(crate::py::galat_500)? } else { 0.63 };
+    if konversi <= 0.0 {
+        return salah("Konversi harus > 0");
+    }
     let volume_sm = bulat2(panjang * lebar * tinggi);
     let volume_konversi = bulat2(volume_sm * konversi);
     let uid = u.0.sub.parse::<i32>().ok().map(|n| n.to_string());
@@ -284,6 +287,9 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan
     let Some(panjang) = float_atau_baris(&d, &row, "panjang") else { return salah("Panjang harus angka") };
     let Some(lebar) = float_atau_baris(&d, &row, "lebar") else { return salah("Lebar harus angka") };
     let Some(tinggi) = float_atau_baris(&d, &row, "tinggi") else { return salah("Tinggi harus angka") };
+    if [panjang, lebar, tinggi, konversi].iter().any(|x| *x <= 0.0) {
+        return salah("Panjang, lebar, tinggi, dan konversi harus > 0");
+    }
     let volume_sm = bulat2(panjang * lebar * tinggi);
     let volume_konversi = bulat2(volume_sm * konversi);
 

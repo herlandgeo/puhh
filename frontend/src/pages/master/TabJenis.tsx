@@ -111,7 +111,7 @@ export function TabJenis() {
             </div>
           </div>
           {form._edit && (
-            <div className="mt-3 text-xs px-3 py-2 rounded-lg" style={{ background:'#fef3c7', color:'#92400e', border:'1px solid #fcd34d' }}>
+            <div className="mt-3 text-xs px-3 py-2 rounded-lg" style={{ background:'var(--t-kuning-bg3)', color:'#92400e', border:'1px solid #fcd34d' }}>
               ⚠ Mengubah <b>Kelompok</b> akan diterapkan ke <b>semua data</b> (LHC, Pengukuran, LHP, Penjualan, Stapel, dll) untuk jenis ini. Hanya superadmin.
             </div>
           )}

@@ -54,7 +54,7 @@ export default function TabProduksi() {
                 {key !== 'gergajian' && r.berat_ton ? ` · ${fmtT(r.berat_ton)} ton` : ''}
               </div>
               {r.saldo_awal > 0 && (
-                <div className="text-xs mt-0.5" style={{ color: '#0369a1' }}>
+                <div className="text-xs mt-0.5" style={{ color: 'var(--t-sky-tx)' }}>
                   termasuk saldo awal {fmtV(r.saldo_awal)} m³
                 </div>
               )}
@@ -277,7 +277,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
         )}
         {invalid.length > 0 && (
           <div className="rounded-lg p-3 mt-3" style={{ background: 'rgba(220,38,38,.08)', border: '1px solid rgba(220,38,38,.3)' }}>
-            <div className="text-xs font-bold mb-1" style={{ color: '#dc2626' }}>{invalid.length} ID tidak dipakai:</div>
+            <div className="text-xs font-bold mb-1" style={{ color: 'var(--c-danger)' }}>{invalid.length} ID tidak dipakai:</div>
             <div className="text-xs font-mono" style={{ color: 'var(--c-text2)' }}>
               {invalid.map((v, i) => <div key={i}>{v.id} - {v.reason}</div>)}
             </div>
@@ -310,7 +310,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
 
         {lewat && (lewat.baris.length > 0 || lewat.kosong > 0) && (
           <div className="rounded-lg p-3 mb-2 text-xs"
-            style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e' }}>
+            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
             <div className="flex items-start justify-between gap-2">
               <div className="font-bold">
                 {lewat.dibaca} baris terbaca · {lewat.baris.length + lewat.kosong} dilewati
@@ -360,7 +360,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
                       placeholder={autoVol(h) ? fmtV(autoVol(h)) : 'auto'} title="Kosongkan = otomatis dari dimensi" /></div>
                   <div className="flex items-center gap-1">
                     <span className="text-xs font-mono font-bold flex-1" style={{ color: m.color }}>{fmtV(rowVol(h))}</span>
-                    <button className="btn btn-secondary btn-sm" onClick={() => rmH(i)} disabled={hasil.length <= 1}><X size={13} /></button>
+                    <button aria-label="Hapus baris" title="Hapus baris" className="btn btn-secondary btn-sm" onClick={() => rmH(i)} disabled={hasil.length <= 1}><X size={13} /></button>
                   </div>
                 </div>
               ) : (
@@ -388,7 +388,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
         <div className="text-xs" style={{ color: 'var(--c-text2)' }}>
           Vol olahan: <span className="font-mono font-bold" style={{ color: m.color }}>{fmtV(totalOlahan)} m³</span>
           <span className="mx-2">·</span>
-          Rendemen: <span className="font-mono font-bold" style={{ color: rendemen != null && rendemen <= 100 ? '#0d9488' : '#dc2626' }}>
+          Rendemen: <span className="font-mono font-bold" style={{ color: rendemen != null && rendemen <= 100 ? 'var(--t-teal-kuat)' : 'var(--c-danger)' }}>
             {rendemen != null ? `${rendemen.toFixed(2)}%` : '-'}
           </span>
         </div>
@@ -470,14 +470,14 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
         <KpiStrip items={[
           { label: `Produksi ${m.label}`, ikon: m.icon, warna: m.color, nilai: fmtN(rows.length), sub: 'kegiatan' },
           { label: 'Bahan Baku', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
-          { label: 'Vol Olahan', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_olahan_m3) || 0), 0))} m³`, warna: '#0d9488' },
+          { label: 'Vol Olahan', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_olahan_m3) || 0), 0))} m³`, warna: 'var(--t-teal-kuat)' },
         ]} />
         <TabelAtribut
           judul={`Produksi ${m.label}`} kunciBaris="id" kosong={`Belum ada produksi ${m.label}`}
           kolom={[
     { kunci: 'tanggal', label: 'Tanggal', lebar: 150, nilai: r => r.tanggal,
       render: r => <>{r.tanggal ? fmtTgl(r.tanggal) : ''}{r.saldo_awal && (
-        <span className="badge ml-1.5" style={{ background: '#e0f2fe', color: '#0369a1', border: '1px solid #7dd3fc' }}
+        <span className="badge ml-1.5" style={{ background: '#e0f2fe', color: 'var(--t-sky-tx)', border: '1px solid #7dd3fc' }}
           title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">Saldo Awal</span>)}</> },
     { kunci: 'kode_tpk', label: 'Lokasi TPK', lebar: 150, nilai: r => namaTpk(daftar, r.kode_tpk),
       render: r => <span className="badge" style={r.kode_tpk === 'TPKO-KM1'
@@ -488,7 +488,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
     { kunci: 'hasil_count', label: 'Set Ukuran', lebar: 80, num: true, format: v => fmtN(v) },
     { kunci: 'volume_olahan_m3', label: 'Vol Olahan (m³)', lebar: 115, num: true, nilai: r => Number(r.volume_olahan_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Olahan' },
     !isGerg && { kunci: 'berat_ton', label: 'Berat (ton)', lebar: 90, num: true, format: v => v ? fmtT(v) : '' },
-    { kunci: 'rendemen', label: 'Rendemen', lebar: 85, num: true, render: r => <span style={{ color: r.rendemen != null && r.rendemen <= 100 ? '#0d9488' : '#dc2626' }}>{r.rendemen != null ? `${fmtT(r.rendemen)}%` : ''}</span> },
+    { kunci: 'rendemen', label: 'Rendemen', lebar: 85, num: true, render: r => <span style={{ color: r.rendemen != null && r.rendemen <= 100 ? 'var(--t-teal-kuat)' : 'var(--c-danger)' }}>{r.rendemen != null ? `${fmtT(r.rendemen)}%` : ''}</span> },
     { kunci: 'keterangan', label: 'Keterangan', lebar: 170 },
     { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
       render: r => (
@@ -582,7 +582,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d:
             {isSuper && isGerg && !edit && (
               <button className="btn btn-secondary btn-sm" onClick={() => setEdit(true)}><Edit2 size={13} /> Edit</button>
             )}
-            <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+            <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
           </div>
         </div>
 
@@ -641,7 +641,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d:
                       <td><input type="number" step="0.01" className="input font-mono" value={h.panjang_m ?? ''} onChange={e => setR(i, 'panjang_m', e.target.value)} /></td>
                       <td><input type="number" className="input font-mono" value={h.jumlah_keping ?? ''} onChange={e => setR(i, 'jumlah_keping', e.target.value)} /></td>
                       <td><input type="number" step="0.0001" className="input font-mono" value={h.volume_olahan_m3 ?? ''} onChange={e => setR(i, 'volume_olahan_m3', e.target.value)} placeholder="auto" title="Kosongkan = otomatis dari dimensi" /></td>
-                      <td><button className="btn btn-secondary btn-sm" onClick={() => rmR(i)} disabled={rows.length <= 1}><X size={13} /></button></td>
+                      <td><button aria-label="Hapus baris" title="Hapus baris" className="btn btn-secondary btn-sm" onClick={() => rmR(i)} disabled={rows.length <= 1}><X size={13} /></button></td>
                     </>
                   ) : (
                     <>

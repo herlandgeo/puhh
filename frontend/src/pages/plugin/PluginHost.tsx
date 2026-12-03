@@ -17,18 +17,8 @@ import { ArrowLeft, WifiOff } from 'lucide-react'
 import api from '../../utils/api'
 import LayarMuat from '../../components/LayarMuat'
 import { tinggiVh } from '../../utils/tinggi'
+import { sisipkanCsp } from '../../utils/htmlAman'
 import toast from 'react-hot-toast'
-
-/** CSP untuk HTML yang dibuka di tab baru: tanpa skrip, tanpa jaringan (skrip dari isi dokumen tak berjalan). */
-const CSP_HTML = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:">'
-
-/** Sisipkan CSP tepat setelah <head>; dokumen tanpa <head> diberi di depan. */
-function sisipkanCsp(html: string): string {
-  const i = html.search(/<head[^>]*>/i)
-  if (i < 0) return CSP_HTML + html
-  const akhir = html.indexOf('>', i) + 1
-  return html.slice(0, akhir) + CSP_HTML + html.slice(akhir)
-}
 
 interface Halaman { manifest: { id: string; nama: string; versi: string }; html: string; offline: boolean }
 
@@ -54,12 +44,15 @@ export default function PluginHost() {
       // jadi induk yang membuka; HTML diberi CSP ketat supaya skrip dari isinya tak berjalan.
       if (m?.puhh === 'buka' && (typeof m.base64 === 'string' || typeof m.teks === 'string')) {
         // desktop: WebView tak membuka blob lewat window.open, jadi sidecar yang membuka berkasnya
-        const isiKirim = typeof m.base64 === 'string' ? { base64: m.base64 } : { teks: String(m.teks) }
-        if (await api.post('/sistem/buka-berkas', { ...isiKirim, tipe: m.tipe }, { silent: true }).then(() => true, () => false)) return
-        const bagian = typeof m.base64 === 'string'
+        // tipe TIDAK diambil dari plugin: biner selalu PDF, teks selalu HTML ber-CSP (blob seasal dengan aplikasi)
+        const pdf = typeof m.base64 === 'string'
+        const tipe = pdf ? 'application/pdf' : 'text/html'
+        const teks = pdf ? '' : sisipkanCsp(String(m.teks))
+        if (await api.post('/sistem/buka-berkas', { ...(pdf ? { base64: m.base64 } : { teks }), tipe }, { silent: true }).then(() => true, () => false)) return
+        const bagian = pdf
           ? [Uint8Array.from(atob(m.base64), c => c.charCodeAt(0))]
-          : [sisipkanCsp(String(m.teks))]
-        const url = URL.createObjectURL(new Blob(bagian, { type: String(m.tipe || 'application/octet-stream') }))
+          : [teks]
+        const url = URL.createObjectURL(new Blob(bagian, { type: tipe }))
         // pesan dari iframe tak membawa klik pengguna, jadi peramban bisa memblokir pop-up:
         // bila diblokir, pemberitahuan berisi tombol yang membukanya dengan klik
         if (!window.open(url, '_blank')) {

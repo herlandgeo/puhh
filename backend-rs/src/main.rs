@@ -55,16 +55,41 @@ mod induk {
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
-    // Sidecar terpasang: `.env` disalin Tauri ke samping berkas ini (lihat tauri.conf.json → resources).
+    // Desktop: kunci basis data tidak ikut installer. Urutan: hasil aktivasi di folder data pengguna
+    // Windows, lalu berkas per mesin di %ProgramData% (dipasang manual, cara lama).
+    if sipuhh_rs::sistem::desktop() {
+        let _ = dotenvy::from_path(sipuhh_rs::aktivasi::berkas());
+        if let Some(d) = std::env::var_os("ProgramData") {
+            let _ = dotenvy::from_path(std::path::Path::new(&d).join("PUHHIN").join("sipuhh.env"));
+        }
+    }
+    // Instalasi lama: `.env` di samping berkas ini.
     if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
         let _ = dotenvy::from_path(dir.join("sipuhh.env"));
+    }
+    // Kunci JWT desktop dibuat sendiri: yang memegang satu komputer tak bisa memalsukan sesi di server lain.
+    if sipuhh_rs::sistem::desktop() {
+        std::env::set_var("JWT_SECRET_KEY", sipuhh_rs::config::kunci_jwt_lokal(lokasi::dir_data()));
     }
     induk::awasi();
     let cfg = Config::from_env().unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
     });
-    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+    // Port 5001 supaya tidak bentrok dengan Flask (5000) saat dijalankan berdampingan.
+    let port: u16 = std::env::var("RS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5001);
+    // RS_HOST=0.0.0.0 di container (port yang dipublikasikan tidak sampai ke loopback container).
+    let host: std::net::IpAddr = std::env::var("RS_HOST").ok().and_then(|h| h.parse().ok()).unwrap_or([127, 0, 0, 1].into());
+    let addr = SocketAddr::from((host, port));
+
+    let mut db_url = std::env::var("DATABASE_URL").ok().filter(|u| !u.trim().is_empty());
+    // Desktop tanpa kunci / sandinya ditolak → formulir aktivasi di port aplikasi sampai berhasil.
+    if sipuhh_rs::sistem::desktop() {
+        if let Some(alasan) = sipuhh_rs::aktivasi::perlu(db_url.as_deref()).await {
+            db_url = Some(sipuhh_rs::aktivasi::jalankan(addr, alasan).await);
+        }
+    }
+    let db_url = db_url.unwrap_or_else(|| {
         eprintln!("DATABASE_URL wajib di-set");
         std::process::exit(1);
     });
@@ -76,6 +101,7 @@ async fn main() {
             std::process::exit(1);
         })
         .statement_cache_capacity(0);
+    sipuhh_rs::db::atur_akun_db(db_opts.get_username());
 
     // Jatah session pooler Supabase (Pool Size, bawaan 15) dibagi SEMUA instance (tiap desktop +
     // HF Space). Transaction pooler (6543) tidak bisa: sqlx gagal acak "prepared statement does not
@@ -213,6 +239,8 @@ async fn main() {
     // frontend React dari dist; /api tak dikenal → 404 JSON
     let api = api.fallback(statis::layani);
     let app = api
+        // laporan/pratinjau/unggahan berat tidak boleh berjalan terlalu banyak sekaligus
+        .layer(middleware::from_fn(sipuhh_rs::beban::batasi))
         // jejak audit_log untuk setiap tulis yang berhasil
         .layer(middleware::from_fn_with_state(state.clone(), catat_aktivitas))
         // GET yang gagal karena koneksi DB putus sesaat diulang otomatis
@@ -226,11 +254,6 @@ async fn main() {
         // paling luar: preflight CORS dijawab sebelum penjaga auth
         .layer(middleware::from_fn(cors::lapisan));
 
-    // Port 5001 supaya tidak bentrok dengan Flask (5000) saat dijalankan berdampingan.
-    let port: u16 = std::env::var("RS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5001);
-    // RS_HOST=0.0.0.0 di container (port yang dipublikasikan tidak sampai ke loopback container).
-    let host: std::net::IpAddr = std::env::var("RS_HOST").ok().and_then(|h| h.parse().ok()).unwrap_or([127, 0, 0, 1].into());
-    let addr = SocketAddr::from((host, port));
     // router lengkap untuk memutar ulang permintaan yang disetujui
     sipuhh_rs::persetujuan::pasang_router(app.clone());
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");

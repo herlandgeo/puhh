@@ -53,6 +53,8 @@ pub const SQL: &[&str] = &[
     "ALTER TABLE t_persetujuan ADD COLUMN IF NOT EXISTS diajukan_role TEXT",
     // pembatasan akses per user (akses.rs): akses_terbatas = hanya modul di m_user_modul yang boleh
     "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS akses_terbatas BOOLEAN NOT NULL DEFAULT FALSE",
+    // token yang terbit sebelum saat ini tidak berlaku (diisi saat ganti sandi, lihat akses.rs)
+    "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS sesi_sejak TIMESTAMPTZ",
     "CREATE TABLE IF NOT EXISTS m_user_modul (
         user_id INTEGER NOT NULL REFERENCES m_user(id) ON DELETE CASCADE,
         modul   TEXT NOT NULL,
@@ -147,6 +149,8 @@ pub const SQL: &[&str] = &[
      END $f$",
     "DROP TRIGGER IF EXISTS trg_lhp_wajib_bu ON t_lhp_batang",
     "CREATE TRIGGER trg_lhp_wajib_bu BEFORE INSERT ON t_lhp_batang FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_wajib_bu()",
+    // trigger di atas mencari id_batang = x OR UPPER(id_batang) = UPPER(x): tanpa indeks ini setiap batang LHP membaca seluruh Buku Ukur
+    "CREATE INDEX IF NOT EXISTS ix_buku_ukur_id_batang_upper ON t_buku_ukur (UPPER(id_batang))",
     // status_lhp Pengukuran selalu mengikuti LHP, apa pun jalur input LHP-nya (dulu input LHP
     // manual/batch tidak menandai pengukurannya → batang tampil 'belum LHP' padahal ada di LHP & stok).
     "CREATE OR REPLACE FUNCTION sipuhh_lhp_sinkron_ukur() RETURNS trigger LANGUAGE plpgsql AS $f$
@@ -187,6 +191,60 @@ pub const SQL: &[&str] = &[
        FROM t_lhp_batang l
       WHERE l.status_baris <> 'VOID' AND (l.id_kayu = p.id_kayu OR l.id_barcode = p.id_barcode)
         AND p.status_lhp IS DISTINCT FROM 'SUDAH_LHP'",
+    // Angka stok/volume tak boleh negatif atau NaN, apa pun jalur tulisnya (layar, unggah Excel, plugin).
+    // Dipasang sekali per kolom, dan hanya bila data lama sudah bersih: kalau tidak, mengubah baris lama
+    // akan ditolak. Gagal tidak fatal (dicoba lagi saat server mulai berikutnya).
+    "DO $$
+     DECLARE r RECORD; ada BOOLEAN;
+     BEGIN
+       PERFORM set_config('lock_timeout', '5s', true); -- jangan menahan antrean bila tabel sedang dipakai
+       FOR r IN SELECT * FROM (VALUES
+         ('t_lhp_batang','volume_m3',1e9), ('t_lhp_batang','panjang_m',1e9), ('t_lhp_batang','diameter_rata_cm',1e9),
+         ('t_lhc_pengukuran','volume_m3',1e9), ('t_lhc_pengukuran','panjang_m',1e9), ('t_lhc_pengukuran','diameter_rata_cm',1e9),
+         ('t_bucking','volume_m3',1e9), ('t_bucking','panjang_m',1e9), ('t_bucking','diameter_rata_cm',1e9),
+         ('t_penjualan','volume_jual',1e9),
+         ('t_stapel_meter','volume_konversi',1e9), ('t_stapel_meter','konversi',1e9),
+         ('t_stapel_meter_lhp','total_volume',1e9), ('t_penjualan_stapel','volume',1e9),
+         ('t_dkds_item','volume_m3',1e9), ('t_dkds_item','berat_ton',1e9), ('t_dkds_item','jumlah_keping',1e6),
+         ('t_produksi_hasil','volume_olahan_m3',1e9), ('t_produksi_hasil','berat_ton',1e9), ('t_produksi_hasil','jumlah_keping',1e6),
+         ('t_penjualan_olahan','volume_m3',1e9), ('t_penjualan_olahan','berat_ton',1e9), ('t_penjualan_olahan','harga_satuan',1e15),
+         ('t_penjualan_olahan_item','volume_m3',1e9), ('t_penjualan_olahan_item','berat_ton',1e9), ('t_penjualan_olahan_item','jumlah_keping',1e6),
+         ('t_penjualan_olahan_po','volume_m3',1e9)) AS x(tabel, kolom, maks)
+       LOOP
+         BEGIN
+           CONTINUE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns
+                                      WHERE table_schema='public' AND table_name=r.tabel AND column_name=r.kolom)
+             OR EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass(r.tabel)
+                                      AND conname = 'ck_wajar_' || r.tabel || '_' || r.kolom);
+           -- NaN di PostgreSQL lebih besar dari semua angka, jadi batas atas sekaligus menolaknya
+           EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I WHERE NOT (%I >= 0 AND %I <= %s))', r.tabel, r.kolom, r.kolom, r.maks) INTO ada;
+           IF ada THEN
+             RAISE WARNING 'ck_wajar %.%: data lama belum bersih', r.tabel, r.kolom;
+             CONTINUE;
+           END IF;
+           EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (%I >= 0 AND %I <= %s)',
+                          r.tabel, 'ck_wajar_' || r.tabel || '_' || r.kolom, r.kolom, r.kolom, r.maks);
+         EXCEPTION WHEN OTHERS THEN
+           RAISE WARNING 'ck_wajar %.%: %', r.tabel, r.kolom, SQLERRM;
+         END;
+       END LOOP;
+       -- tanggal 'infinity' atau di luar jangkauan membuat setiap pembaca baris itu gagal
+       FOR r IN SELECT c.table_name AS tabel, c.column_name AS kolom FROM information_schema.columns c
+                  JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name
+                 WHERE c.table_schema='public' AND c.data_type='date' AND t.table_type='BASE TABLE' AND c.table_name ~ '^[mt]_'
+       LOOP
+         BEGIN
+           CONTINUE WHEN EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass(quote_ident(r.tabel))
+                                    AND conname = left('ck_tgl_' || r.tabel || '_' || r.kolom, 63));
+           EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I WHERE NOT (%I BETWEEN ''1900-01-01'' AND ''2200-12-31''))', r.tabel, r.kolom) INTO ada;
+           CONTINUE WHEN ada;
+           EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (%I BETWEEN ''1900-01-01'' AND ''2200-12-31'')',
+                          r.tabel, left('ck_tgl_' || r.tabel || '_' || r.kolom, 63), r.kolom);
+         EXCEPTION WHEN OTHERS THEN
+           RAISE WARNING 'ck_tgl %.%: %', r.tabel, r.kolom, SQLERRM;
+         END;
+       END LOOP;
+     END $$",
 ];
 
 // Dipisah dari `SQL`: gagal tetap (akun DB tanpa hak CREATE ROLE) dulu membuat seluruh skema
@@ -196,7 +254,7 @@ pub const SQL_ASISTEN: &str =
     // Tanpa hak CREATE ROLE/GRANT, blok ini tidak berbuat apa-apa dan asisten menolak jalan.
     "DO $$
     DECLARE t TEXT;
-    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_wa_config', 't_remember_token'];
+    DECLARE rahasia TEXT[] := ARRAY['m_user', 't_app_config', 'm_app_config', 'm_wa_config', 'm_email_config', 't_persetujuan', 't_remember_token', 'audit_log', 't_plugin_pengajuan', 't_plugin_pengajuan_baris'];
     BEGIN
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asisten_baca') THEN
@@ -250,11 +308,11 @@ pub fn siap() -> bool {
 }
 
 pub async fn pastikan(pool: &PgPool) {
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return;
     }
     let _k = KUNCI.lock().await;
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return;
     }
     let mut gagal = false;

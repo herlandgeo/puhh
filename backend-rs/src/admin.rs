@@ -100,16 +100,19 @@ const IZIN_CONFIG: &str = "view_app_config";
 
 async fn github_baca(u: AuthUser, State(s): State<AppState>) -> Hasil {
     u.butuh_izin(&s.pool, IZIN_CONFIG).await?;
+    let sa = u.role() == "superadmin";
     let cfg = konfigurasi(&s, "SELECT key, value FROM t_app_config WHERE key IN ('github_repo','github_token')").await?;
     Ok(Json(json!({
         "github_repo": ambil(&cfg, "github_repo"),
-        "github_token": ambil(&cfg, "github_token"),
+        // token hanya untuk superadmin
+        "github_token": if sa { ambil(&cfg, "github_token") } else { json!("") },
     }))
     .into_response())
 }
 
 async fn github_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_izin(&s.pool, IZIN_CONFIG).await?;
+    // sumber pembaruan menentukan installer yang dipasang SEMUA komputer
+    u.butuh_role("superadmin")?;
     // (data.get(k) or "").strip(): nilai bukan teks yang "benar" → AttributeError (500)
     let strip = |k: &str| -> Result<String, ApiError> {
         match d.get(k) {
@@ -227,5 +230,6 @@ async fn ubah_izin(u: AuthUser, State(s): State<AppState>, Path(fitur): Path<Str
         sets.join(", ")
     );
     db::jalankan(&mut c, p.kueri(&sql_upd)).await?;
+    crate::izin::buang_matriks();
     Ok(Json(json!({ "ok": true })).into_response())
 }

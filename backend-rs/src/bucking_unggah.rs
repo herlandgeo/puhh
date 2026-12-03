@@ -4,7 +4,7 @@ use crate::auth::AppState;
 use crate::db::{self, Param};
 use crate::galat::{ramah_sqlx, GENERIK};
 use crate::guard::{ApiError, AuthUser};
-use crate::industri::{baris, bulat, galat, jawab, Hasil};
+use crate::industri::{baris_di, bulat, galat, jawab, Hasil};
 use crate::py::{float_py, galat_500, repr_float};
 use crate::unggah::{buka_aktif, Sel};
 use axum::{
@@ -59,6 +59,22 @@ fn hitung_volume(d_rata: f64, panjang: f64) -> f64 {
     if d_rata > 0.0 { crate::py::bulat2(d_rata * d_rata * 0.7854 / 10000.0 * panjang) } else { 0.0 }
 }
 
+/// Sisipkan potongan (kolom urut sesuai daftar di bawah) dalam satu pernyataan.
+async fn sisip(c: &mut sqlx::PgConnection, baris: &[&Vec<Option<String>>]) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO t_bucking(id_batang_induk, id_potongan, id_barcode_potongan, no_urut_potongan, tanggal_bucking, panjang_m,
+                               diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, keterangan, status, created_by)
+         SELECT x->>0, x->>1, x->>2, (x->>3)::int, (x->>4)::date, (x->>5)::numeric, (x->>6)::numeric, (x->>7)::numeric,
+                (x->>8)::numeric, (x->>9)::numeric, x->>10, 'AKTIF', (x->>11)::int
+           FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS t(x, n) ORDER BY n",
+    )
+    .bind(json!(baris).to_string())
+    .persistent(false)
+    .execute(c)
+    .await
+    .map(|_| ())
+}
+
 fn pos(x: Option<f64>) -> bool {
     x.is_some_and(|v| v != 0.0)
 }
@@ -67,11 +83,11 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
     u.butuh_role("operator")?;
     let uid: i32 = u.0.sub.parse().map_err(|_| galat_500())?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     let lembar = match buka_aktif(&bytes) {
         Ok(l) => l,
-        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("File tidak valid. {GENERIK}")),
+        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("Berkas tidak valid. {GENERIK}")),
     };
     let lebar = lembar.max_kolom();
     let tinggi = lembar.max_row.max(1);
@@ -113,9 +129,12 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
     semua.dedup();
     let daftar_ph = |p: &mut Param| semua.iter().map(|i| p.ikat_str(i)).collect::<Vec<_>>().join(",");
 
+    // satu transaksi + kunci induk (urut id): batang yang sama tak bisa dijual/dibucking di sela unggahan
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let ph = daftar_ph(&mut p);
-    let batang_map: HashMap<String, crate::industri::Baris> = baris(&s, &p, &format!("SELECT * FROM t_lhp_batang WHERE id_kayu IN ({ph})"))
+    let batang_map: HashMap<String, crate::industri::Baris> =
+        baris_di(&mut c, &p, &format!("SELECT * FROM t_lhp_batang WHERE id_kayu IN ({ph}) ORDER BY id_kayu FOR UPDATE"))
         .await?
         .into_iter()
         .map(|b| (b.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string(), b))
@@ -124,8 +143,8 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
     let ph = daftar_ph(&mut p);
     let mut urut_map: HashMap<String, i64> = HashMap::new();
     let mut vol_ada_map: HashMap<String, f64> = HashMap::new();
-    for r in baris(
-        &s,
+    for r in baris_di(
+        &mut c,
         &p,
         &format!(
             "SELECT id_batang_induk, MAX(no_urut_potongan) AS n, COALESCE(SUM(volume_m3),0) AS vol FROM t_bucking
@@ -140,18 +159,18 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
     }
     let mut p = Param::default();
     let ph = daftar_ph(&mut p);
-    let mut existing: HashSet<String> = baris(&s, &p, &format!("SELECT id_potongan FROM t_bucking WHERE id_batang_induk IN ({ph})"))
+    let mut existing: HashSet<String> = baris_di(&mut c, &p, &format!("SELECT id_potongan FROM t_bucking WHERE id_batang_induk IN ({ph})"))
         .await?
         .iter()
         .filter_map(|r| r.get("id_potongan").and_then(Value::as_str).map(String::from))
         .collect();
 
     let super_admin = u.0.role.as_deref() == Some("superadmin");
-    let mut inserted: Vec<String> = Vec::new();
+    let mut inserted = 0usize;
     let mut errors: Vec<Value> = Vec::new();
     let mut counter: HashMap<String, i64> = HashMap::new();
     let mut vol_counter: HashMap<String, f64> = HashMap::new();
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let mut siap: Vec<(u32, String, Vec<Option<String>>)> = Vec::new();
 
     for r in &excel {
         let kid = &r.id_induk;
@@ -194,6 +213,12 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
             None => hitung_volume(d_rata, panjang),
         };
 
+        // volume negatif mengurangi total potongan: batas volume induk bisa dilewati
+        if volume < 0.0 || panjang < 0.0 || d_rata < 0.0 || d_pangkal < 0.0 || d_ujung < 0.0 {
+            errors.push(json!({ "baris": r.baris, "id_induk": kid, "error": "Ukuran dan volume tidak boleh negatif" }));
+            continue;
+        }
+
         if existing.contains(&id_potongan) {
             errors.push(json!({ "baris": r.baris, "id_induk": kid, "error": format!("{id_potongan} sudah ada, data duplikat") }));
             continue;
@@ -211,46 +236,68 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         vol_counter.insert(kid.clone(), vol_tambahan + volume);
         existing.insert(id_potongan.clone());
 
-        let mut p = Param::default();
-        let v = [
-            p.ikat_str(kid),
-            p.ikat_str(&id_potongan),
-            p.ikat_str(&id_barcode_pot),
-            p.ikat_str(&urut.to_string()),
-            p.ikat(r.tgl.clone()),
-            p.ikat_str(&repr_float(panjang)),
-            p.ikat_str(&repr_float(d_pangkal)),
-            p.ikat_str(&repr_float(d_ujung)),
-            p.ikat_str(&repr_float(d_rata)),
-            p.ikat_str(&repr_float(volume)),
-            p.ikat(r.keterangan.clone()),
-            p.ikat_str(&uid.to_string()),
-        ];
-        let sql_ins = format!(
-            "INSERT INTO t_bucking(id_batang_induk, id_potongan, id_barcode_potongan, no_urut_potongan, tanggal_bucking, panjang_m,
-                                   diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, keterangan, status, created_by)
-             VALUES({}, {}, {}, {}::int, {}::date, {}::numeric, {}::numeric, {}::numeric, {}::numeric, {}::numeric, {}, 'AKTIF', {}::int)",
-            v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]
-        );
-        match p.kueri(&sql_ins).execute(&mut *c).await {
-            Ok(_) => inserted.push(id_potongan),
-            Err(e) => errors.push(json!({ "baris": r.baris, "id_induk": kid, "error": ramah_sqlx(&e) })),
+        siap.push((
+            r.baris,
+            kid.clone(),
+            vec![
+                Some(kid.clone()),
+                Some(id_potongan),
+                Some(id_barcode_pot),
+                Some(urut.to_string()),
+                r.tgl.clone(),
+                Some(repr_float(panjang)),
+                Some(repr_float(d_pangkal)),
+                Some(repr_float(d_ujung)),
+                Some(repr_float(d_rata)),
+                Some(repr_float(volume)),
+                r.keterangan.clone(),
+                Some(uid.to_string()),
+            ],
+        ));
+    }
+
+    // Semua baris dalam satu pernyataan (basis data jauh); bila ada yang ditolak, ulang per baris dengan
+    // savepoint supaya baris lain tetap tersimpan dan galatnya dilaporkan per baris.
+    let mut induk: Vec<&str> = Vec::new();
+    if !siap.is_empty() {
+        let semua_isi: Vec<&Vec<Option<String>>> = siap.iter().map(|x| &x.2).collect();
+        db::jalankan(&mut c, sqlx::query("SAVEPOINT pot")).await?;
+        if sisip(&mut c, &semua_isi).await.is_ok() {
+            induk.extend(siap.iter().map(|x| x.1.as_str()));
+            inserted = siap.len();
+        } else {
+            db::jalankan(&mut c, sqlx::query("ROLLBACK TO SAVEPOINT pot")).await?;
+            for (baris, kid, isi) in &siap {
+                db::jalankan(&mut c, sqlx::query("SAVEPOINT pot")).await?;
+                match sisip(&mut c, &[isi]).await {
+                    Ok(()) => {
+                        inserted += 1;
+                        induk.push(kid);
+                    }
+                    Err(e) => {
+                        errors.push(json!({ "baris": baris, "id_induk": kid, "error": ramah_sqlx(&e) }));
+                        db::jalankan(&mut c, sqlx::query("ROLLBACK TO SAVEPOINT pot")).await?;
+                    }
+                }
+            }
         }
     }
 
-    if !inserted.is_empty() {
-        let mut ids: Vec<&str> = inserted.iter().map(|p| p.split('.').next().unwrap_or("")).collect();
-        ids.sort_unstable();
-        ids.dedup();
+    if inserted > 0 {
+        // induk dari baris yang tersimpan, bukan dari memotong ID potongan: ID batang boleh bertitik
+        induk.sort_unstable();
+        induk.dedup();
         let mut p = Param::default();
-        let ph: Vec<String> = ids.iter().map(|i| p.ikat_str(i)).collect();
-        p.kueri(&format!("UPDATE t_lhp_batang SET status_baris='DIBUCKING', updated_at=now() WHERE id_kayu IN ({}) AND status_baris IN ('AKTIF','DIBUCKING')", ph.join(",")))
-            .execute(&mut *c)
-            .await
-            .map_err(db::galat_db)?;
+        let ph: Vec<String> = induk.iter().map(|i| p.ikat_str(i)).collect();
+        db::jalankan(
+            &mut c,
+            p.kueri(&format!("UPDATE t_lhp_batang SET status_baris='DIBUCKING', updated_at=now() WHERE id_kayu IN ({}) AND status_baris IN ('AKTIF','DIBUCKING')", ph.join(","))),
+        )
+        .await?;
+        c.commit().await.map_err(db::galat_db)?;
     }
     jawab(
         StatusCode::OK,
-        json!({ "ok": !inserted.is_empty(), "inserted": inserted.len(), "errors": errors.len(), "error_detail": errors.iter().take(20).collect::<Vec<_>>() }),
+        json!({ "ok": inserted > 0, "inserted": inserted, "errors": errors.len(), "error_detail": errors.iter().take(20).collect::<Vec<_>>() }),
     )
 }

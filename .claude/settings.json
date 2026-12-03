@@ -1,0 +1,7 @@
+{
+  "enabledPlugins": {
+    "ui-ux-pro-max@ui-ux-pro-max-skill": true,
+    "supabase@claude-plugins-official": true,
+    "claude-security@claude-plugins-official": true
+  }
+}

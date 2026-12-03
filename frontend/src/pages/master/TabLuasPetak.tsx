@@ -58,7 +58,7 @@ export function TabLuasPetak() {
             <div>
               <label className="label">Blok *</label>
               <select className="input" value={form.kode_blok} onChange={e => setForm(f=>({...f,kode_blok:e.target.value}))}>
-                <option value="">- Blok -</option>
+                <option value="">— Pilih blok —</option>
                 {blokList.map(b => <option key={b.kode_blok} value={b.kode_blok}>{b.kode_blok}</option>)}
               </select>
             </div>

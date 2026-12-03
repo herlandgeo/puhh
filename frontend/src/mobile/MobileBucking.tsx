@@ -83,7 +83,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
     <div style={{ padding: 14, paddingBottom: 40 }}>
       <h2 style={s.h}>Bucking</h2>
       <div style={s.row}>
-        <input style={s.input} placeholder="ID / Barcode batang induk" autoCapitalize="characters"
+        <input style={s.input} placeholder="ID / Barcode batang induk" aria-label="ID atau barcode batang induk" autoCapitalize="characters"
           value={idInduk} onChange={e => setIdInduk(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && cari()} />
         <button style={s.btn} onClick={cari}>Cari</button>
@@ -100,7 +100,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
             <div style={s.volRow}>
               <span>Vol induk: <b>{nf(volInduk)}</b></span>
               <span>Terpakai: <b>{nf(volAda)}</b></span>
-              <span style={{ color: lebih ? '#dc2626' : '#16a34a' }}>Sisa: <b>{nf(sisa)}</b></span>
+              <span style={{ color: lebih ? 'var(--c-danger)' : 'var(--c-success)' }}>Sisa: <b>{nf(sisa)}</b></span>
             </div>
           </div>
 
@@ -113,7 +113,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
               <div style={s.potHead}>
                 <b>Potongan {i + 1}</b>
                 <span style={s.potVol}>{nf(volPot(p))} m³</span>
-                <button style={s.del} onClick={() => delPot(i)}>✕</button>
+                <button style={s.del} onClick={() => delPot(i)} aria-label={`Hapus potongan ${i + 1}`} title="Hapus potongan">✕</button>
               </div>
               <div style={s.potGrid}>
                 <label style={s.lbl}>Ø Pangkal
@@ -121,7 +121,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
                 <label style={s.lbl}>Ø Ujung
                   <input style={s.in2} type="number" inputMode="decimal" value={p.dUjung} onChange={e => setPot(i, 'dUjung', e.target.value)} /></label>
                 <label style={s.lbl}>Ø Rata
-                  <input style={{ ...s.in2, background: '#f1f5f9' }} value={diameterRata(null, p.dPangkal, p.dUjung) || ''} readOnly /></label>
+                  <input style={{ ...s.in2, background: 'var(--t-abu-bg)' }} aria-label="Diameter rata (otomatis)" value={diameterRata(null, p.dPangkal, p.dUjung) || ''} readOnly /></label>
                 <label style={s.lbl}>Panjang (m)
                   <input style={s.in2} type="number" inputMode="decimal" value={p.panjang} onChange={e => setPot(i, 'panjang', e.target.value)} /></label>
               </div>
@@ -130,7 +130,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
           <button style={s.addBtn} onClick={addPot}>+ Tambah Potongan</button>
 
           <div style={s.footer}>
-            <span>Total baru: <b style={{ color: lebih ? '#dc2626' : '#0f172a' }}>{nf(totalBaru)} m³</b></span>
+            <span>Total baru: <b style={{ color: lebih ? 'var(--c-danger)' : 'var(--c-text)' }}>{nf(totalBaru)} m³</b></span>
             <button style={{ ...s.saveBtn, opacity: busy || lebih ? .5 : 1 }} disabled={busy || lebih} onClick={simpan}>
               {busy ? 'Menyimpan…' : 'Simpan Bucking'}
             </button>
@@ -144,23 +144,23 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
 const s: Record<string, CSSProperties> = {
   h: { margin: '4px 0 12px', fontSize: 18 },
   row: { display: 'flex', gap: 8, width: '100%' },
-  input: { flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },
+  input: { flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)' },
   btn: { flexShrink: 0, whiteSpace: 'nowrap', padding: '0 18px', borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700 },
-  msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
-  card: { marginTop: 12, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12 },
-  dateLbl: { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, fontSize: 12, color: '#475569', fontWeight: 600 },
-  dateInput: { padding: '12px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1', boxSizing: 'border-box' },
+  msg: { marginTop: 10, padding: '8px 10px', background: 'var(--t-biru-bg)', color: 'var(--t-biru-tx)', borderRadius: 8, fontSize: 13 },
+  card: { marginTop: 12, background: 'var(--c-surface)', border: '1px solid var(--t-abu-garis2)', borderRadius: 12, padding: 12 },
+  dateLbl: { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, fontSize: 12, color: 'var(--t-abu-tx)', fontWeight: 600 },
+  dateInput: { padding: '12px', fontSize: 16, borderRadius: 10, border: '1px solid var(--t-abu-garis)', boxSizing: 'border-box', background: 'var(--c-surface)', color: 'var(--c-text)' },
   bTitle: { fontWeight: 800, fontSize: 15 },
-  bMeta: { fontSize: 12, color: '#64748b' },
+  bMeta: { fontSize: 12, color: 'var(--t-abu-tx2)' },
   volRow: { display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 13 },
-  pot: { marginTop: 10, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, boxSizing: 'border-box' },
+  pot: { marginTop: 10, background: 'var(--c-surface)', border: '1px solid var(--t-abu-garis2)', borderRadius: 12, padding: 10, boxSizing: 'border-box' },
   potHead: { display: 'flex', alignItems: 'center', gap: 8 },
-  potVol: { marginLeft: 'auto', fontSize: 13, color: '#0f766e', fontWeight: 700 },
-  del: { flexShrink: 0, border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: 6, width: 26, height: 26 },
+  potVol: { marginLeft: 'auto', fontSize: 13, color: 'var(--t-teal-kuat)', fontWeight: 700 },
+  del: { flexShrink: 0, border: 'none', background: 'var(--t-merah-bg2)', color: 'var(--t-merah-tx)', borderRadius: 6, width: 26, height: 26 },
   potGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 },
-  lbl: { fontSize: 11, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 },
-  in2: { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '11px', fontSize: 16, borderRadius: 8, border: '1px solid #cbd5e1' },
-  addBtn: { width: '100%', marginTop: 10, padding: 12, borderRadius: 10, border: '1px dashed #94a3b8', background: '#f8fafc', color: '#334155', fontWeight: 600 },
+  lbl: { fontSize: 11, color: 'var(--t-abu-tx2)', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 },
+  in2: { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '11px', fontSize: 16, borderRadius: 8, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)' },
+  addBtn: { width: '100%', marginTop: 10, padding: 12, borderRadius: 10, border: '1px dashed var(--t-abu-tx3)', background: 'var(--t-abu-bg2)', color: 'var(--c-text)', fontWeight: 600 },
   footer: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
-  saveBtn: { padding: '14px 20px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
+  saveBtn: { padding: '14px 20px', borderRadius: 10, border: 'none', background: 'var(--c-success)', color: '#fff', fontWeight: 800, fontSize: 16 },
 }

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import api from '../utils/api'
-import { setToken, setUser } from './platform'
+import { setToken, setUser, setIngat } from './platform'
 
 import type { Rec } from '../types/data'
 // Login mobile: simpan access_token (Bearer) + user ke localStorage.
@@ -18,6 +18,7 @@ export default function MobileLogin({ onLogin }: { onLogin: (u: Rec) => void }) 
       if (!data?.access_token) throw new Error('Token tidak diterima')
       setToken(data.access_token)
       setUser(data.user)
+      setIngat(data.remember)
       onLogin(data.user)
     } catch (e2) {
       const detail = e2?.response
@@ -33,11 +34,11 @@ export default function MobileLogin({ onLogin }: { onLogin: (u: Rec) => void }) 
         <img src="/puhh-logo.png" alt="PUHH" style={{ height: 64, margin: '0 auto 12px', display: 'block' }} />
         <h1 style={styles.title}>PUHH&amp;IN Mobile</h1>
         <form onSubmit={submit} style={{ marginTop: 20 }}>
-          <input style={styles.input} placeholder="Username" autoCapitalize="none"
+          <input style={styles.input} placeholder="Username" aria-label="Username" autoComplete="username" autoCapitalize="none"
             value={username} onChange={e => setUsername(e.target.value)} />
-          <input style={styles.input} type="password" placeholder="Password"
+          <input style={styles.input} type="password" placeholder="Password" aria-label="Password" autoComplete="current-password"
             value={password} onChange={e => setPassword(e.target.value)} />
-          {err && <div style={styles.err}>{err}</div>}
+          {err && <div style={styles.err} role="alert">{err}</div>}
           <button style={styles.btn} disabled={busy || !username || !password}>
             {busy ? 'Masuk…' : 'Masuk'}
           </button>

@@ -20,7 +20,7 @@ function F({ label, children, span2 = false }: { label: string; children: ReactN
 export function TabEmailConfig() {
   const EMPTY = {
     smtp_host:'', smtp_port:'587', smtp_user:'', smtp_pass:'',
-    from_name:'PUHH ITCI', from_email:'', use_tls:true, aktif:true, keterangan:''
+    from_name:'PUHH&IN ITCI', from_email:'', use_tls:true, aktif:true, keterangan:''
   }
   const [form, setForm]     = useState(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -66,7 +66,7 @@ export function TabEmailConfig() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4" style={{ borderLeft:'3px solid #0891b2' }}>
+      <div className="card p-4" style={{ borderLeft:'3px solid var(--t-cyan-kuat)' }}>
         <p className="text-xs" style={{ color:'var(--c-text2)' }}>
           Konfigurasi server SMTP untuk pengiriman email laporan (LMKB, BAP, Rekap Penjualan).
           Password tidak ditampilkan - kosongkan jika tidak ingin mengubah password.
@@ -74,7 +74,7 @@ export function TabEmailConfig() {
       </div>
 
       <div className="card p-4">
-        <h4 className="font-semibold text-sm mb-4 flex items-center gap-2" style={{ color:'#0891b2' }}>
+        <h4 className="font-semibold text-sm mb-4 flex items-center gap-2" style={{ color:'var(--t-cyan-kuat)' }}>
           <Settings size={14}/> Server SMTP
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -101,7 +101,7 @@ export function TabEmailConfig() {
           <F label="Nama Pengirim">
             <input className="input" value={form.from_name}
               onChange={e=>setForm(f=>({...f,from_name:e.target.value}))}
-              placeholder="PUHH ITCI"/>
+              placeholder="PUHH&amp;IN ITCI"/>
           </F>
           <F label="Email Pengirim (From) *">
             <input className="input" value={form.from_email}
@@ -140,7 +140,7 @@ export function TabEmailConfig() {
       </div>
 
       <div className="card p-4">
-        <h4 className="font-semibold text-sm mb-3 flex items-center gap-2" style={{ color:'#0891b2' }}>
+        <h4 className="font-semibold text-sm mb-3 flex items-center gap-2" style={{ color:'var(--t-cyan-kuat)' }}>
           <Upload size={14}/> Test Kirim Email
         </h4>
         <div className="flex gap-2">
@@ -171,19 +171,19 @@ export function TabEmailConfig() {
             <div className="font-semibold mb-1">Gmail</div>
             <div>Host: smtp.gmail.com</div>
             <div>Port: 587 (TLS)</div>
-            <div className="mt-1" style={{ color:'#d97706' }}>Aktifkan App Password di Google Account</div>
+            <div className="mt-1" style={{ color:'var(--c-warn)' }}>Aktifkan App Password di Google Account</div>
           </div>
           <div className="card p-3" style={{ background:'var(--c-surface2)' }}>
             <div className="font-semibold mb-1">Outlook / Office 365</div>
             <div>Host: smtp.office365.com</div>
             <div>Port: 587 (TLS)</div>
-            <div className="mt-1" style={{ color:'#d97706' }}>Gunakan email & password Office 365</div>
+            <div className="mt-1" style={{ color:'var(--c-warn)' }}>Gunakan email & password Office 365</div>
           </div>
           <div className="card p-3" style={{ background:'var(--c-surface2)' }}>
             <div className="font-semibold mb-1">Server Custom</div>
             <div>Host: mail.domain.com</div>
             <div>Port: 465 (SSL) atau 587 (TLS)</div>
-            <div className="mt-1" style={{ color:'#d97706' }}>Tanyakan ke IT/hosting provider</div>
+            <div className="mt-1" style={{ color:'var(--c-warn)' }}>Tanyakan ke IT/hosting provider</div>
           </div>
         </div>
       </div>

@@ -276,7 +276,7 @@ pub(crate) fn periksa_docx(isi: &[u8], dikenal: &BTreeSet<String>) -> Value {
 
 async fn periksa(u: AuthUser, State(s): State<AppState>, Path(nama): Path<String>, req: Request) -> Hasil {
     u.butuh_role("superadmin")?;
-    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal") };
+    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal") };
     let Some(j) = jenis(b) else {
         return galat(StatusCode::BAD_REQUEST, "Pemeriksaan isi hanya untuk templat Word yang diisi otomatis (BAP & Rekap SKSHHK)");
     };
@@ -300,13 +300,16 @@ async fn pratinjau_uji(
     req: Request,
 ) -> Hasil {
     u.butuh_role("superadmin")?;
-    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal") };
+    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal") };
     let Some(j) = jenis(b) else { return galat(StatusCode::BAD_REQUEST, "Pratinjau uji hanya untuk templat BAP & Rekap SKSHHK") };
     let isi = match sumber(b, req).await? {
         Ok(x) => x,
         Err(r) => return Ok(r),
     };
     // penanda dikonversi seperti saat unggah
+    if let Err(e) = crate::unggah::periksa_zip(&isi) {
+        return galat(StatusCode::BAD_REQUEST, &format!("Berkas tidak bisa dipakai: {e}"));
+    }
     let isi = crate::template_marker::konversi_docx(&isi).map(|x| x.0).unwrap_or(isi);
     let (ctx, label) = match j {
         Jenis::Bap { bastk } => {
@@ -472,7 +475,7 @@ fn id_sah(key: &str, id: &str) -> bool {
 }
 
 async fn daftar_riwayat(_u: AuthUser, Path(nama): Path<String>) -> Hasil {
-    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal") };
+    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal") };
     let v: Vec<Value> = versi(b.key)
         .into_iter()
         .map(|id| {
@@ -488,7 +491,7 @@ async fn daftar_riwayat(_u: AuthUser, Path(nama): Path<String>) -> Hasil {
 }
 
 async fn unduh_riwayat(_u: AuthUser, Path((nama, id)): Path<(String, String)>) -> Hasil {
-    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal") };
+    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal") };
     if !id_sah(b.key, &id) {
         return galat(StatusCode::NOT_FOUND, "Versi tidak ditemukan");
     }
@@ -506,7 +509,7 @@ async fn unduh_riwayat(_u: AuthUser, Path((nama, id)): Path<(String, String)>) -
 
 async fn pulihkan_riwayat(u: AuthUser, Path((nama, id)): Path<(String, String)>) -> Hasil {
     u.butuh_role("superadmin")?;
-    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal") };
+    let Some(b) = cari_berkas(&nama) else { return galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal") };
     if !id_sah(b.key, &id) {
         return galat(StatusCode::NOT_FOUND, "Versi tidak ditemukan");
     }

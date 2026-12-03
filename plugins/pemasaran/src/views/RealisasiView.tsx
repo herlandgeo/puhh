@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Buyer } from '../api'
-import { angka, fmtAngka, fmtRp, fmtTgl, nilaiRencana, persenTercapai, ringkasKontrak, sisaKontrak, type PoRealisasi } from '../domain/pemasaran'
+import { angka, fmtAngka, fmtRp, fmtTgl, nilaiRencana, persenTercapai, pisahBlokPerpanjangan, ringkasKontrak, sisaKontrak, type PoRealisasi } from '../domain/pemasaran'
 import { Kartu, Kosong, Pesan, useMuat } from '../ui'
 
 export default function RealisasiView() {
@@ -28,7 +28,7 @@ export default function RealisasiView() {
 
 function Kontrak({ idBuyer }: { idBuyer: number }) {
   const { data, galat, memuat, muatUlang } = useMuat(() => api.rekapPo(idBuyer), [idBuyer])
-  const po = useMemo(() => data?.per_po ?? [], [data])
+  const po = useMemo(() => pisahBlokPerpanjangan(data?.per_po ?? []), [data])
   const ringkas = useMemo(() => ringkasKontrak(po), [po])
   const grafik = useMemo(() => po.map((p: PoRealisasi) => ({
     po: p.no_po_kontrak,
@@ -92,7 +92,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
           </tbody>
         </table>
       </div>
-      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini. Rencana = volume kontrak yang belum terjual × harga PO per kelompok.</p>
+      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga PO per kelompok.</p>
     </>
   )
 }

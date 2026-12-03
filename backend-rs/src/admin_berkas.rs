@@ -56,7 +56,8 @@ fn mime(ext: &str) -> &'static str {
 }
 
 /// `send_from_directory`: jalur di luar folder (`..`, absolut) → 404.
-async fn sajikan(Path(nama): Path<String>) -> Response {
+/// Publik hanya foto/audio halaman depan (`landing…`); berkas lain (mis. gambar tanda tangan) wajib masuk.
+async fn sajikan(masuk: Result<AuthUser, ApiError>, Path(nama): Path<String>) -> Response {
     let rel = std::path::Path::new(&nama);
     let aman = rel.components().all(|c| matches!(c, Component::Normal(_)));
     // halaman 404 bawaan Werkzeug (send_from_directory → NotFound)
@@ -71,6 +72,11 @@ async fn sajikan(Path(nama): Path<String>) -> Response {
     };
     if !aman || nama.contains('\\') || nama.contains(':') {
         return tak_ada();
+    }
+    if !nama.starts_with("landing") {
+        if let Err(e) = masuk {
+            return e.into_response();
+        }
     }
     let p = dir_uploads().join(rel);
     match tokio::fs::read(&p).await {
@@ -124,7 +130,7 @@ fn salah(msg: &str) -> Hasil {
 async fn unggah_landing(u: AuthUser, s: AppState, mut mp: Multipart, foto: bool) -> Hasil {
     u.butuh_role("superadmin")?;
     let Some((nama, isi)) = ambil_file(&mut mp).await? else {
-        return salah("File tidak ada");
+        return salah("Berkas tidak ada");
     };
     let ext = ekstensi(&nama);
     let (boleh, pesan, awalan, kunci) = if foto {
@@ -152,7 +158,7 @@ async fn unggah_audio(u: AuthUser, State(s): State<AppState>, mp: Multipart) -> 
 pub(crate) async fn unggah_ttd(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
     u.butuh_role("admin")?;
     let Some((nama, isi)) = ambil_file(&mut mp).await? else {
-        return salah("File tidak ada");
+        return salah("Berkas tidak ada");
     };
     let ext = ekstensi(&nama);
     if !GAMBAR.contains(&ext.as_str()) {

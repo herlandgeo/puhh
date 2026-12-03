@@ -141,11 +141,11 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         }
     }
     let Some((nama, bytes)) = berkas else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     let nama = nama.to_lowercase();
     if !(nama.ends_with(".xlsx") || nama.ends_with(".xls")) {
-        return galat(StatusCode::BAD_REQUEST, "Hanya file .xlsx/.xls yang didukung");
+        return galat(StatusCode::BAD_REQUEST, "Hanya berkas .xlsx/.xls yang didukung");
     }
     let lembar = buka_aktif(&bytes).map_err(|_| galat_500())?;
     let mut col_map: HashMap<&'static str, u32> = HashMap::new();

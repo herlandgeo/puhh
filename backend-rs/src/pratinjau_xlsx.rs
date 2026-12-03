@@ -8,7 +8,7 @@
 //! ("DrawingML support is incomplete") tetap ditampilkan.
 
 use crate::dashboard::round_py;
-use crate::pratinjau_docx::{baca_zip, esc, float_py, pf, Galat, EMU_MM, PT_MM};
+use crate::pratinjau_docx::{baca_zip, css_aman, esc, float_py, pf, Galat, EMU_MM, PT_MM};
 use base64::Engine;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use regex::Regex;
@@ -102,6 +102,8 @@ fn format_durasi(fmt: Option<&str>) -> bool {
 enum Nilai {
     Kosong,
     Teks(String),
+    /// isi `<f>` ("=..."); hanya ini yang dihitung — teks biasa berawalan '=' adalah masukan pengguna
+    Rumus(String),
     /// angka + apakah int Python
     Angka(f64, bool),
     Bool(bool),
@@ -222,7 +224,7 @@ fn teks_rich(n: Node) -> String {
 fn warna(n: Option<Node>) -> Option<String> {
     let n = n?;
     if let Some(rgb) = n.attribute("rgb") {
-        return (rgb.len() == 8).then(|| format!("#{}", &rgb[2..]));
+        return (rgb.len() == 8 && rgb.bytes().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", &rgb[2..]));
     }
     if n.attribute("theme").is_some() || n.attribute("indexed").is_some() {
         return None;
@@ -553,7 +555,7 @@ fn baca_lembar(berkas: &HashMap<String, Vec<u8>>, path: &str, judul: &str, berba
                     if f.attribute("t") == Some("array") {
                         Nilai::Waktu(String::new()) // ArrayFormula: bukan str/angka
                     } else {
-                        Nilai::Teks(teks_f)
+                        Nilai::Rumus(teks_f)
                     }
                 } else if t == "inlineStr" {
                     match el(c, "is") {
@@ -772,6 +774,11 @@ fn baca_buku(blob: &[u8]) -> Result<Buku, Galat> {
 
 // ── rumus ───────────────────────────────────────────────────
 
+/// Sel terbanyak dalam satu rentang rumus pratinjau.
+const MAKS_RENTANG: i64 = 1_048_576;
+/// Tanda kurung/tanda unari bertingkat terbanyak (pengurai rekursif, tumpukan terbatas).
+const MAKS_TINGKAT: u32 = 64;
+
 struct Hitung<'a> {
     lb: &'a Lembar,
     memo: HashMap<(i64, i64), f64>,
@@ -803,7 +810,7 @@ impl<'a> Hitung<'a> {
         }
         self.memo.insert(kunci, 0.0);
         let hasil = match self.nilai_mentah(kunci.0, kunci.1).cloned() {
-            Some(Nilai::Teks(t)) if t.starts_with('=') => match self.hitung(&t, dalam + 1) {
+            Some(Nilai::Rumus(t)) => match self.hitung(&t, dalam + 1) {
                 Some(x) => x,
                 // rumus yang tak dikenal penghitung (COUNTA, IF, …): pakai hasil tersimpannya
                 None => self.lb.sel.get(&kunci).and_then(|s| s.simpan.as_ref()).and_then(|(_, v)| float_py(v)).unwrap_or(0.0),
@@ -815,25 +822,30 @@ impl<'a> Hitung<'a> {
         hasil
     }
 
-    fn daftar_sel(bagian: &str) -> Vec<String> {
+    /// `None` = rentang melebihi batas: rumusnya jatuh ke hasil tersimpan.
+    fn daftar_sel(bagian: &str) -> Option<Vec<String>> {
         if let Some((a1, sisa)) = bagian.split_once(':') {
             let a2 = sisa.split(':').next().unwrap_or("");
-            let (Some((k1, b1)), Some((k2, b2))) = (penuh(re_sel(), a1), penuh(re_sel(), a2)) else { return vec![] };
+            let (Some((k1, b1)), Some((k2, b2))) = (penuh(re_sel(), a1), penuh(re_sel(), a2)) else { return Some(vec![]) };
+            let sisi = |a: i64, b: i64| b.saturating_sub(a).saturating_add(1).max(0);
+            if sisi(kol_ke_angka(&k1), kol_ke_angka(&k2)).saturating_mul(sisi(b1, b2)) > MAKS_RENTANG {
+                return None;
+            }
             let mut o = Vec::new();
             for kol in kol_ke_angka(&k1)..=kol_ke_angka(&k2) {
                 for bar in b1..=b2 {
                     o.push(format!("{}{}", angka_ke_kol(kol), bar));
                 }
             }
-            return o;
+            return Some(o);
         }
-        if penuh(re_sel(), bagian).is_some() { vec![bagian.to_string()] } else { vec![] }
+        Some(if penuh(re_sel(), bagian).is_some() { vec![bagian.to_string()] } else { vec![] })
     }
 
-    fn jumlah(&mut self, teks: &str, dalam: u32) -> f64 {
+    fn jumlah(&mut self, teks: &str, dalam: u32) -> Option<f64> {
         let mut total = 0.0;
         for bagian in teks.split(',') {
-            let sel = Self::daftar_sel(bagian);
+            let sel = Self::daftar_sel(bagian)?;
             if !sel.is_empty() {
                 // total += sum(...): subtotal rentang dihitung sendiri dulu
                 let mut sub = 0.0;
@@ -845,14 +857,14 @@ impl<'a> Hitung<'a> {
                 total += x;
             }
         }
-        total
+        Some(total)
     }
 
     fn teks_sel(&self, rf: &str) -> String {
         let Some((kol, bar)) = penuh(re_sel(), rf) else { return rf.trim_matches('"').trim().to_lowercase() };
         match self.nilai_mentah(bar, kol_ke_angka(&kol)) {
             None | Some(Nilai::Kosong) => String::new(),
-            Some(Nilai::Teks(t)) | Some(Nilai::Waktu(t)) => t.trim().to_lowercase(),
+            Some(Nilai::Teks(t)) | Some(Nilai::Rumus(t)) | Some(Nilai::Waktu(t)) => t.trim().to_lowercase(),
             Some(Nilai::Angka(x, int)) => (if *int { format!("{}", *x as i128) } else { pf(*x) }).to_lowercase(),
             Some(Nilai::Bool(b)) => (if *b { "true" } else { "false" }).into(),
         }
@@ -861,11 +873,11 @@ impl<'a> Hitung<'a> {
     fn jumlah_bersyarat(&mut self, nama: &str, isi: &str, dalam: u32) -> Option<f64> {
         let arg: Vec<&str> = isi.split(',').collect();
         if nama == "SUMIFS" && arg.len() >= 5 && arg.len() % 2 == 1 {
-            let sel_jumlah = Self::daftar_sel(arg[0]);
+            let sel_jumlah = Self::daftar_sel(arg[0])?;
             let mut pasangan = Vec::new();
             let mut k = 1;
             while k < arg.len() {
-                let sel_s = Self::daftar_sel(arg[k]);
+                let sel_s = Self::daftar_sel(arg[k])?;
                 if sel_s.len() != sel_jumlah.len() {
                     return None;
                 }
@@ -887,7 +899,7 @@ impl<'a> Hitung<'a> {
         } else {
             return None;
         };
-        let (sel_jumlah, sel_syarat) = (Self::daftar_sel(r_jumlah), Self::daftar_sel(r_syarat));
+        let (sel_jumlah, sel_syarat) = (Self::daftar_sel(r_jumlah)?, Self::daftar_sel(r_syarat)?);
         if sel_syarat.is_empty() || (nama != "COUNTIF" && sel_jumlah.len() != sel_syarat.len()) {
             return None;
         }
@@ -930,7 +942,7 @@ impl<'a> Hitung<'a> {
             let isi = m[2].to_string();
             let (a, b) = (m.get(0).unwrap().start(), m.get(0).unwrap().end());
             let hasil = match nama.as_str() {
-                "SUM" => self.jumlah(&isi, dalam),
+                "SUM" => self.jumlah(&isi, dalam)?,
                 "SUMIFS" | "SUMIF" | "COUNTIF" => self.jumlah_bersyarat(&nama, &isi, dalam)?,
                 _ => {
                     let (x, n) = match isi.rsplit_once(',') {
@@ -983,11 +995,12 @@ fn bulat_py(x: f64, n: i32) -> f64 {
 struct Ekspresi {
     t: Vec<char>,
     i: usize,
+    tingkat: u32,
 }
 
 impl Ekspresi {
     fn baru(s: &str) -> Ekspresi {
-        Ekspresi { t: s.chars().filter(|c| *c != ' ').collect(), i: 0 }
+        Ekspresi { t: s.chars().filter(|c| *c != ' ').collect(), i: 0, tingkat: 0 }
     }
     fn nilai(mut self) -> Option<f64> {
         let v = self.jumlah()?;
@@ -1038,7 +1051,17 @@ impl Ekspresi {
             }
         }
     }
+    /// Semua rekursi pengurai (kurung, unari, pangkat) melewati fungsi ini.
     fn unari(&mut self) -> Option<f64> {
+        self.tingkat += 1;
+        if self.tingkat > MAKS_TINGKAT {
+            return None;
+        }
+        let v = self.unari_isi();
+        self.tingkat -= 1;
+        v
+    }
+    fn unari_isi(&mut self) -> Option<f64> {
         if self.lihat("-") {
             self.i += 1;
             return Some(-self.unari()?);
@@ -1137,7 +1160,7 @@ static RE_DESIMAL: OnceLock<Regex> = OnceLock::new();
 fn teks_tampil(n: &Nilai, gaya: &Gaya, h: &mut Hitung, simpan: Option<&(String, String)>) -> String {
     let (v, int) = match n {
         Nilai::Kosong => return String::new(),
-        Nilai::Teks(t) if t.starts_with('=') => match h.hitung(t, 0) {
+        Nilai::Rumus(t) => match h.hitung(t, 0) {
             Some(x) => (x, false),
             None => match simpan {
                 Some((t, v)) if t == "str" || t == "e" => return v.clone(),
@@ -1176,7 +1199,7 @@ fn css_sel(g: &Gaya, garis: &[Option<String>; 4], n: &Nilai, skala: f64) -> Stri
     let mut o: Vec<String> = Vec::new();
     let f = &g.font;
     if let Some(nm) = f.nama.as_ref().filter(|x| !x.is_empty()) {
-        o.push(format!("font-family:'{nm}',sans-serif"));
+        o.push(format!("font-family:'{}',sans-serif", css_aman(nm)));
     }
     if let Some(sz) = f.ukuran.filter(|x| *x != 0.0) {
         o.push(format!("font-size:{}pt", pf(round_py(sz * skala, 2))));
@@ -1455,11 +1478,29 @@ mod tests {
         assert_eq!(Ekspresi::baru("2**3").nilai(), Some(8.0));
         assert_eq!(Ekspresi::baru("0.0(2)").nilai(), None);
         assert_eq!(Ekspresi::baru("007").nilai(), None);
+        // rekursi & rentang dibatasi (dulu: tumpukan meluap / memori habis)
+        for awal in ["(", "-", "2**"] {
+            assert_eq!(Ekspresi::baru(&format!("{}1", awal.repeat(200_000))).nilai(), None);
+        }
+        assert_eq!(Ekspresi::baru(&format!("{}1{}", "(".repeat(40), ")".repeat(40))).nilai(), Some(1.0));
+        assert_eq!(Hitung::daftar_sel("A1:ZZZ99999999"), None);
+        assert_eq!(Hitung::daftar_sel("A1:B9223372036854775807"), None);
+        assert_eq!(Hitung::daftar_sel("A1:B2").unwrap().len(), 4);
         assert_eq!(angka_id(1234567.891, 2), "1.234.567,89");
         assert_eq!(angka_id(-0.5, 0), "-0");
         assert_eq!(geser_rumus("=SUM(A1:B2)+$C$3+D$4", 2, 1), "=SUM(B3:C4)+$C$3+E$4");
         assert_eq!(dari_excel(45000.5, false).unwrap(), "2023-03-15 12:00:00");
         assert_eq!(dari_excel(0.25, false).unwrap(), "06:00:00");
     }
-}
 
+    #[test]
+    fn teks_berawalan_sama_dengan_bukan_rumus() {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        ws.write_string(0, 0, "=1111+1111").unwrap();
+        ws.write_string(1, 0, "=SUM(A1:ZZZ99999999)").unwrap();
+        ws.write_formula(2, 0, "=3333+3333").unwrap();
+        let h = xlsx_ke_html(&wb.save_to_buffer().unwrap(), "").unwrap();
+        assert!(h.contains("=1111+1111") && h.contains("=SUM(A1:ZZZ99999999)") && h.contains("6.666"));
+    }
+}

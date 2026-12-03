@@ -602,6 +602,7 @@ fn tambah_hdrftr(isi: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
 
 /// `convert_docx_markers(path)`: (berkas baru, statistik). Err(TERUSKAN) = serahkan ke Flask.
 pub fn konversi_docx(blob: &[u8]) -> Result<(Vec<u8>, Statistik), String> {
+    crate::unggah::periksa_zip(blob)?;
     let mut z = zip::ZipArchive::new(Cursor::new(blob)).map_err(|e| e.to_string())?;
     let mut isi: Vec<(String, Vec<u8>)> = Vec::new();
     for i in 0..z.len() {
@@ -736,13 +737,13 @@ fn galat(st: StatusCode, m: &str) -> Response {
 
 async fn konversi(u: AuthUser, Path(nama): Path<String>) -> Result<Response, ApiError> {
     u.butuh_role("superadmin")?;
-    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal")) };
+    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal")) };
     if b.tipe != "docx" {
         return Ok(galat(StatusCode::BAD_REQUEST, "Konversi marker hanya untuk .docx"));
     }
     let target = jalur(b);
     if !target.exists() {
-        return Ok(galat(StatusCode::NOT_FOUND, &format!("File '{}' tidak ada", nama_berkas(b.key))));
+        return Ok(galat(StatusCode::NOT_FOUND, &format!("Berkas '{}' tidak ada", nama_berkas(b.key))));
     }
     let data = std::fs::read(&target).map_err(|_| crate::py::galat_500())?;
     match konversi_docx(&data) {
@@ -762,9 +763,9 @@ async fn konversi(u: AuthUser, Path(nama): Path<String>) -> Result<Response, Api
 
 async fn unggah(u: AuthUser, Path(nama): Path<String>, req: Request) -> Result<Response, ApiError> {
     u.butuh_role("superadmin")?;
-    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal")) };
+    let Some(b) = cari_berkas(&nama) else { return Ok(galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal")) };
     if !matches!(b.mode, "file" | "hybrid") {
-        return Ok(galat(StatusCode::BAD_REQUEST, "Mode file ini tidak mendukung upload"));
+        return Ok(galat(StatusCode::BAD_REQUEST, "Mode berkas ini tidak mendukung unggah"));
     }
     let mut mp = <Multipart as axum::extract::FromRequest<()>>::from_request(req, &()).await.map_err(|_| crate::py::galat_500())?;
     let mut berkas: Option<(String, Vec<u8>)> = None;
@@ -777,7 +778,7 @@ async fn unggah(u: AuthUser, Path(nama): Path<String>, req: Request) -> Result<R
     }
     let Some((fnama, isi)) = berkas else { return Ok(galat(StatusCode::BAD_REQUEST, "Field 'file' tidak ada")) };
     if fnama.is_empty() {
-        return Ok(galat(StatusCode::BAD_REQUEST, "File kosong"));
+        return Ok(galat(StatusCode::BAD_REQUEST, "Berkas kosong"));
     }
     // Path(filename).suffix: bagian setelah titik terakhir nama (bukan bila nama diawali titik saja)
     let dasar = fnama.rsplit(['/', '\\']).next().unwrap_or(&fnama);
@@ -792,6 +793,12 @@ async fn unggah(u: AuthUser, Path(nama): Path<String>, req: Request) -> Result<R
     let akhiran = target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     if ext != akhiran.to_lowercase() {
         return Ok(galat(StatusCode::BAD_REQUEST, &format!("Ekstensi harus '{akhiran}', dikirim '{ext}'")));
+    }
+    // sebelum ditulis: templat tersimpan dibuka pengguna lain (pratinjau, unduhan)
+    if matches!(ext.as_str(), ".docx" | ".xlsx") {
+        if let Err(e) = crate::unggah::periksa_zip(&isi) {
+            return Ok(galat(StatusCode::BAD_REQUEST, &format!("Berkas tidak bisa dipakai: {e}")));
+        }
     }
     if let Some(d) = target.parent() {
         let _ = std::fs::create_dir_all(d);

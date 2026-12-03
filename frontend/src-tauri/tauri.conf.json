@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PUHH&IN",
-  "version": "3.0.6",
+  "version": "3.0.8",
   "identifier": "com.itci.puhh",
   "build": {
     "frontendDist": "../dist",
@@ -43,7 +43,6 @@
       "binaries/sipuhh-backend-rs"
     ],
     "resources": {
-      "../../backend/.env": "sipuhh.env",
       "../../backend/templates/bap/": "backend/templates/bap/",
       "../../backend/templates/lmkb/": "backend/templates/lmkb/",
       "../../backend/templates/lmkb_industri/": "backend/templates/lmkb_industri/",

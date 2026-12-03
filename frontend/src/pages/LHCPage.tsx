@@ -14,6 +14,7 @@ import KartuRekap, { persen, jumlahKolom } from '../components/KartuRekap'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, TombolBersihkan, OPSI_KELOMPOK, OPSI_SORTIMEN, OPSI_KELAS_DIAMETER, OPSI_TAHUN, labelOpsi } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 
 // ── Format helpers ───────────────────────────────────────
@@ -58,7 +59,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
   const handleFile = (f: any) => {
     if (!f) return
     if (!f.name.toLowerCase().match(/\.(xlsx|xls|csv)$/)) {
-      toast.error('File harus .xlsx, .xls, atau .csv'); return
+      toast.error('Berkas harus .xlsx, .xls, atau .csv'); return
     }
     setFile(f); setResult(null)
   }
@@ -106,7 +107,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
 
         {/* ── Header ── */}
         <div className="px-6 py-5" style={{background:'linear-gradient(135deg,var(--c-accent),#0fa896)',position:'relative'}}>
-          <button onClick={onClose}
+          <button aria-label="Tutup" title="Tutup" onClick={onClose}
             className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center"
             style={{background:'rgba(255,255,255,0.2)',color:'#fff'}}>
             <X size={16}/>
@@ -177,9 +178,9 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                 <div className="space-y-2">
                   <Upload size={32} className="mx-auto" style={{color:'var(--c-text3)'}}/>
                   <div className="font-bold text-sm" style={{color:'var(--c-text)'}}>
-                    Drag & drop file Excel atau CSV di sini
+                    Seret & lepas berkas Excel atau CSV di sini
                   </div>
-                  <div className="text-xs" style={{color:'var(--c-text2)'}}>atau klik untuk pilih file</div>
+                  <div className="text-xs" style={{color:'var(--c-text2)'}}>atau klik untuk pilih berkas</div>
                 </div>
               )}
             </div>
@@ -191,7 +192,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               style={{border:`2px solid ${isOk && !hasWarn?'var(--t-hijau-garis)':hasWarn?'var(--t-kuning-garis)':'var(--t-merah-garis)'}`}}>
               {/* Status bar */}
               <div className="px-4 py-3 flex items-center gap-3"
-                style={{background: isOk && !hasWarn?'var(--c-success)':hasWarn?'#d97706':'var(--c-danger)'}}>
+                style={{background: isOk && !hasWarn?'var(--c-success)':hasWarn?'var(--c-warn)':'var(--c-danger)'}}>
                 {isOk
                   ? <CheckCircle2 size={20} color="#fff"/>
                   : <XCircle      size={20} color="#fff"/>}
@@ -228,7 +229,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
                         {e.baris && e.baris!=='-' && <span className="font-bold">Baris {e.baris} </span>}
                         {e.no_pohon && <span>[Pohon {e.no_pohon}] </span>}
                         {e.id_barcode && (
-                          <span className="font-mono font-bold" style={{color:'#dc2626'}}>
+                          <span className="font-mono font-bold" style={{color:'var(--c-danger)'}}>
                             📌 {e.id_barcode} -{' '}
                           </span>
                         )}
@@ -333,7 +334,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center"
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center"
             style={{background:'rgba(239,68,68,0.1)',color:'var(--c-danger)'}}>
             <X size={16}/>
           </button>
@@ -472,7 +473,7 @@ function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; ke
       <div className="text-sm" style={{ color: 'var(--c-text2)' }}>Memuat rekapitulasi…</div>
     </div>
   )
-  if (galat) return <div className="card p-4 text-sm" style={{ color: 'var(--c-danger, #dc2626)' }}>{galat}</div>
+  if (galat) return <div className="card p-4 text-sm" style={{ color: 'var(--c-danger, var(--c-danger))' }}>{galat}</div>
   if (!rekap) return null
 
   const s = rekap.summary
@@ -494,8 +495,8 @@ function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; ke
     <div className="space-y-4">
       <KpiStrip items={[
         { label: 'Total volume', nilai: fmtV(s?.total_volume) + ' m³', sub: fmtN(s?.total_pohon) + ' pohon', warna: 'var(--c-accent)' },
-        { label: 'Meranti', nilai: fmtV(s?.meranti_volume) + ' m³', sub: fmtN(s?.meranti_pohon) + ' pohon', warna: '#0d9488' },
-        { label: 'RC', nilai: fmtV(s?.rc_volume) + ' m³', sub: fmtN(s?.rc_pohon) + ' pohon', warna: '#2563eb' },
+        { label: 'Meranti', nilai: fmtV(s?.meranti_volume) + ' m³', sub: fmtN(s?.meranti_pohon) + ' pohon', warna: 'var(--t-teal-kuat)' },
+        { label: 'RC', nilai: fmtV(s?.rc_volume) + ' m³', sub: fmtN(s?.rc_pohon) + ' pohon', warna: 'var(--c-blue)' },
         { label: 'Rata-rata diameter', nilai: fmtD(s?.avg_diameter) + ' cm', sub: 'tinggi ' + fmtD(s?.avg_tinggi) + ' m · FE ' + fmtD(s?.avg_fe) },
         { label: 'Cakupan', nilai: fmtN(s?.jumlah_blok) + ' blok', sub: fmtN(s?.jumlah_jenis) + ' jenis' },
       ]} />
@@ -656,9 +657,8 @@ function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; ke
 // ══════════════════════════════════════════════════════════
 // MAIN PAGE
 // ══════════════════════════════════════════════════════════
-const TAHUN_OPTS = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i)
-const KEL_DIAM_OPTS = ['10-19 cm','20-29 cm','30-39 cm','40-49 cm','50-59 cm','60 cm Up']
-const SORTIMEN_OPTS = ['KB','KBK','KBS','Kayu Bakar','Limbah']
+// LHC (rencana tebang) juga mengenal sortimen Kayu Bakar & Limbah
+const SORTIMEN_LHC = [...OPSI_SORTIMEN, 'Kayu Bakar', 'Limbah']
 
 export default function LHCPage() {
   const { hasRole }                       = useAuth()
@@ -673,7 +673,6 @@ export default function LHCPage() {
   const [showHapusBlok, setShowHapusBlok] = useState(false)
   const [toast, setToast]                 = useState('')
   const [filters, setFilters]             = useState({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50})
-  const [inputQ, setInputQ]               = useState('')
   const [bloks, setBloks]                 = useState<string[]>([])
 
   useEffect(() => {
@@ -692,8 +691,7 @@ export default function LHCPage() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  const applySearch = (e: FormEvent) => { e.preventDefault(); setFilters(f=>({...f,q:inputQ})); setPage(1) }
-  const resetFilter = () => { setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50}); setInputQ(''); setPage(1) }
+  const resetFilter = () => { setFilters({q:'',blok:'',kelompok:'',kel_diam:'',sortimen:'',tahun:'',per_page:50}); setPage(1) }
 
   const doDelete = async (id: string) => {
     if (!await confirmDialog({ title: 'Hapus Data Pohon', message: 'Hapus data pohon ini?', confirmText: 'Ya, Hapus' })) return
@@ -715,50 +713,31 @@ export default function LHCPage() {
       ] },
   ], [tab, fetchData])
 
+  const setF = (k: string) => (v: string) => { setFilters(f => ({ ...f, [k]: v })); setPage(1) }
+  const nAktif = [filters.q, filters.tahun, filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length
   usePanelSamping(
     <>
-      <GrupPanel label="Pencarian">
-        <form onSubmit={applySearch} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <input aria-label="Pencarian" className="input" placeholder="Cari jenis, petak, no pohon…"
-            value={inputQ} onChange={e=>setInputQ(e.target.value)}/>
-          <button type="submit" className="btn btn-primary btn-sm"><Search size={13}/> Cari</button>
-        </form>
+      <GrupPanel label="Pencarian" aktif={filters.q ? 1 : 0}>
+        <KotakCari value={filters.q} onCari={setF('q')} placeholder="Cari jenis, petak, no pohon…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filters.tahun, filters.blok, filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
-        <select aria-label="Tahun" className="input" value={filters.tahun}
-          onChange={e=>{setFilters(f=>({...f,tahun:e.target.value}));setPage(1)}}>
-          <option value="">Semua tahun</option>
-          {TAHUN_OPTS.map(t=><option key={t} value={String(t)}>{t}</option>)}
-        </select>
-        <select aria-label="Blok" className="input" value={filters.blok}
-          onChange={e=>{setFilters(f=>({...f,blok:e.target.value}));setPage(1)}}>
-          <option value="">Semua blok</option>
-          {bloks.map(b=><option key={b} value={b}>{b}</option>)}
-        </select>
-        <select aria-label="Kelompok jenis" className="input" value={filters.kelompok}
-          onChange={e=>{setFilters(f=>({...f,kelompok:e.target.value}));setPage(1)}}>
-          <option value="">Semua kelompok</option>
-          <option value="Meranti">Meranti</option>
-          <option value="RC">RC</option>
-        </select>
-        <select aria-label="Kelas diameter" className="input" value={filters.kel_diam}
-          onChange={e=>{setFilters(f=>({...f,kel_diam:e.target.value}));setPage(1)}}>
-          <option value="">Semua kelas diameter</option>
-          {KEL_DIAM_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
-        </select>
-        <select aria-label="Sortimen" className="input" value={filters.sortimen}
-          onChange={e=>{setFilters(f=>({...f,sortimen:e.target.value}));setPage(1)}}>
-          <option value="">Semua sortimen</option>
-          {SORTIMEN_OPTS.map(k=><option key={k} value={k}>{k}</option>)}
-        </select>
-        <button type="button" onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan penyaring</button>
+      <GrupPanel label="Periode" aktif={filters.tahun ? 1 : 0}>
+        <PilihSaring label="Tahun" semua="Semua tahun" value={filters.tahun} onChange={setF('tahun')} opsi={OPSI_TAHUN} />
       </GrupPanel>
+      <GrupPanel label="Lokasi" aktif={filters.blok ? 1 : 0}>
+        <PilihSaring label="Blok" semua="Semua blok" value={filters.blok} onChange={setF('blok')} opsi={bloks} />
+      </GrupPanel>
+      <GrupPanel label="Kayu" aktif={[filters.kelompok, filters.kel_diam, filters.sortimen].filter(Boolean).length}>
+        <PilihSaring label="Kelompok" semua="Semua kelompok" value={filters.kelompok} onChange={setF('kelompok')} opsi={OPSI_KELOMPOK} />
+        <PilihSaring label="Sortimen" semua="Semua sortimen" value={filters.sortimen} onChange={setF('sortimen')} opsi={SORTIMEN_LHC} />
+        <PilihSaring label="Kelas diameter" semua="Semua kelas diameter" value={filters.kel_diam} onChange={setF('kel_diam')} opsi={OPSI_KELAS_DIAMETER} />
+      </GrupPanel>
+      <TombolBersihkan onClick={resetFilter} aktif={nAktif} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Pohon" nilai={fmtN(total)} tebal />
         <RingkasPanel label="Halaman" nilai={`${page} / ${pages}`} />
       </GrupPanel>
     </>,
-    [inputQ, filters, total, page, pages])
+    [filters, total, page, pages, bloks])
 
   useStatusHalaman(`${fmtN(total)} pohon · halaman ${page} dari ${pages}`, [total, page, pages])
 
@@ -795,8 +774,8 @@ export default function LHCPage() {
       <KpiStrip memuat={loading} items={[
         { label: 'Total Pohon', ikon: TreePine, warna: 'var(--c-accent2)', nilai: fmtN(total), sub: 'sesuai penyaring' },
         { label: 'Volume (halaman ini)', nilai: `${fmtV(volHal)} m³`, sub: `${data.length} pohon tampil` },
-        { label: 'Meranti', warna: '#0d9488', nilai: fmtN(bagian.Meranti || 0), sub: 'pohon di halaman' },
-        { label: 'RC', warna: '#2563eb', nilai: fmtN(bagian.RC || 0), sub: 'pohon di halaman' },
+        { label: 'Meranti', warna: 'var(--t-teal-kuat)', nilai: fmtN(bagian.Meranti || 0), sub: 'pohon di halaman' },
+        { label: 'RC', warna: 'var(--c-blue)', nilai: fmtN(bagian.RC || 0), sub: 'pohon di halaman' },
       ]} />
       {/* Modals */}
       {showUpload && (
@@ -824,8 +803,9 @@ export default function LHCPage() {
       {tab==='data' && (
         <TabelAtribut
           chip={[
-            { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setInputQ(''); setPage(1) } },
-            { label: 'Kelompok', nilai: filters.kelompok, hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
+            { label: 'Cari', nilai: filters.q, hapus: () => { setFilters(f => ({ ...f, q: '' })); setPage(1) } },
+            { label: 'Blok', nilai: filters.blok, hapus: () => setF('blok')('') },
+            { label: 'Kelompok', nilai: filters.kelompok && labelOpsi(OPSI_KELOMPOK, filters.kelompok), hapus: () => { setFilters(f => ({ ...f, kelompok: '' })); setPage(1) } },
             { label: 'Kelas diameter', nilai: filters.kel_diam, hapus: () => { setFilters(f => ({ ...f, kel_diam: '' })); setPage(1) } },
             { label: 'Tahun', nilai: filters.tahun, hapus: () => { setFilters(f => ({ ...f, tahun: '' })); setPage(1) } },
             { label: 'Sortimen', nilai: filters.sortimen, hapus: () => { setFilters(f => ({ ...f, sortimen: '' })); setPage(1) } },

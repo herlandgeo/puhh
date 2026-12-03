@@ -10,7 +10,7 @@ import { TabEmailConfig } from './EmailConfig'
 import { TabEmailTemplate } from './EmailTemplate'
 
 const SUB_TABS = [
-  { id:'files',   label:'File Template',       icon:File },
+  { id:'files',   label:'Berkas Template',       icon:File },
   { id:'style',   label:'Editor Style',        icon:Wand2 },
   { id:'config',  label:'Konfigurasi Laporan', icon:Settings },
   { id:'email',   label:'Konfigurasi Email',   icon:Upload },

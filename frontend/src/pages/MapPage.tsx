@@ -7,6 +7,7 @@ import * as L from 'leaflet'
 import { LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import api from '../utils/api'
 import { fmtVol, fmtInt } from '../utils/fmt'
+import { escHtml } from '../utils/htmlAman'
 import { tahunOptions } from '../utils/tahun'
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut from '../components/TabelAtribut'
@@ -82,28 +83,51 @@ export default function MapPage() {
   const [sel, setSel] = useState(() => new Set<string>())
   const TAHUN_OPT = tahunOptions()
 
-  // Blok dari geojson (_blok) + fallback data monitoring.
-  const blokList = useMemo(() => {
-    const s = new Set<string>()
-    if (geo?.geojson) geo.geojson.features.forEach((f: Rec) => { const b = f.properties?._blok; if (b != null && b !== '') s.add(String(b)) })
-    Object.values(mon).forEach(r => { if (r.kode_blok && r.kode_blok !== '-') s.add(r.kode_blok) })
-    return [...s].sort()
+  // Semua blok master (yang belum ada realisasi ikut tampil) + blok di geojson/data yang tak ada di master.
+  const [blokMaster, setBlokMaster] = useState<string[]>([])
+  useEffect(() => {
+    api.get('/master/dropdown').then(r => setBlokMaster((r.data?.blok || []).map((b: Rec) => String(b.value)))).catch(() => {})
+  }, [])
+
+  // Blok tiap fitur: _blok geojson → blok data realisasinya → blok terbanyak di berkas batas petak
+  // yang sama (_src), supaya petak tanpa realisasi tidak hilang saat disaring per blok.
+  const blokFitur = useMemo(() => {
+    const hasil: string[] = []
+    if (!geo?.geojson) return hasil
+    const key = geo.petak_key
+    const hitung = new Map<string, Map<string, number>>()
+    geo.geojson.features.forEach((f: Rec, i: number) => {
+      const pr = f.properties || {}
+      const b = pr._blok != null && pr._blok !== '' ? String(pr._blok) : (mon[norm(pr[key])]?.kode_blok || '')
+      hasil[i] = b && b !== '-' ? b : ''
+      if (hasil[i]) {
+        const m = hitung.get(String(pr._src)) ?? new Map<string, number>()
+        m.set(hasil[i], (m.get(hasil[i]) || 0) + 1)
+        hitung.set(String(pr._src), m)
+      }
+    })
+    geo.geojson.features.forEach((f: Rec, i: number) => {
+      if (hasil[i]) return
+      const m = hitung.get(String(f.properties?._src))
+      if (m) hasil[i] = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0]
+    })
+    return hasil
   }, [geo, mon])
+
+  const blokList = useMemo(() => [...new Set([...blokMaster, ...blokFitur.filter(Boolean)])].sort(), [blokMaster, blokFitur])
 
   // Fitur yang ditampilkan (filter blok + search), dengan kunci = urutan asli di geojson.
   const shown = useMemo(() => {
     if (!geo?.geojson) return []
     const key = geo.petak_key
     const kw = q.trim().toLowerCase()
-    return geo.geojson.features.map((f: Rec, i: number): Fitur => ({ f, k: String(i) })).filter(({ f }: Fitur) => {
+    return geo.geojson.features.map((f: Rec, i: number): Fitur => ({ f, k: String(i) })).filter(({ f }: Fitur, i: number) => {
       const nm = String(f.properties?.[key] ?? '')
-      const rec = mon[norm(nm)]
-      const fblok = f.properties?._blok != null && f.properties._blok !== '' ? String(f.properties._blok) : (rec?.kode_blok || '')
-      if (blok && fblok !== blok) return false
+      if (blok && blokFitur[i] !== blok) return false
       if (kw && !nm.toLowerCase().includes(kw)) return false
       return true
     })
-  }, [geo, mon, blok, q])
+  }, [geo, blokFitur, blok, q])
 
   // Baris tabel atribut — satu baris per petak yang tampil di peta.
   const rows = useMemo(() => {
@@ -112,16 +136,15 @@ export default function MapPage() {
     return shown.map(({ f, k }: Fitur) => {
       const nm = String(f.properties?.[key] ?? '-')
       const rec = mon[norm(nm)] || {}
-      const fblok = f.properties?._blok != null && f.properties._blok !== '' ? String(f.properties._blok) : (rec.kode_blok || '')
       return {
-        _k: k, petak: nm, blok: fblok,
+        _k: k, petak: nm, blok: blokFitur[Number(k)] || '',
         luas: geo.luas_key ? f.properties?.[geo.luas_key] : null,
         ukur_vol: rec.ukur_vol || 0, ukur_btg: rec.ukur_btg || 0,
         lhp_vol:  rec.lhp_vol  || 0, lhp_btg:  rec.lhp_btg  || 0,
         jual_vol: rec.jual_vol || 0, jual_btg: rec.jual_btg || 0,
       }
     })
-  }, [shown, mon, geo])
+  }, [shown, mon, geo, blokFitur])
 
   /* ── Init map + basemaps ── */
   useEffect(() => {
@@ -232,15 +255,15 @@ export default function MapPage() {
       const nama = f.properties?.[key] ?? '-'
       const luas = geo.luas_key ? f.properties?.[geo.luas_key] : null
       // Label TIDAK permanen di sini; perbaruiLabel() yang membukanya sesuai skala & viewport.
-      lyr.bindTooltip(String(nama), { direction: 'center', className: 'petak-label', sticky: true })
+      lyr.bindTooltip(escHtml(nama), { direction: 'center', className: 'petak-label', sticky: true })
       lyr.bindPopup(`
         <div style="font-family:sans-serif;min-width:190px">
-          <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${nama}</div>
-          <div style="font-size:11px;color:#64748b;margin-bottom:6px">${rec.kode_blok || ''}${luas != null && luas !== '' ? ` · Luas: ${luas}` : ''}</div>
+          <div style="font-weight:700;font-size:13px;margin-bottom:2px">Petak ${escHtml(nama)}</div>
+          <div style="font-size:11px;color:#64748b;margin-bottom:6px">${escHtml(blokFitur[Number(k)] || rec.kode_blok || '')}${luas != null && luas !== '' ? ` · Luas: ${escHtml(luas)}` : ''}</div>
           <table style="font-size:12px;border-collapse:collapse;width:100%">
-            <tr><td style="color:#d97706">● Pengukuran</td><td style="text-align:right"><b>${fmtVol(rec.ukur_vol||0)}</b> m³ / ${fmtInt(rec.ukur_btg||0)} btg</td></tr>
-            <tr><td style="color:#2563eb">● LHP</td><td style="text-align:right"><b>${fmtVol(rec.lhp_vol||0)}</b> m³ / ${fmtInt(rec.lhp_btg||0)} btg</td></tr>
-            <tr><td style="color:#16a34a">● Penjualan</td><td style="text-align:right"><b>${fmtVol(rec.jual_vol||0)}</b> m³ / ${fmtInt(rec.jual_btg||0)} btg</td></tr>
+            <tr><td style="color:#d97706">● Pengukuran</td><td style="text-align:right"><b>${fmtVol(rec.ukur_vol||0)}</b> m³ / ${fmtInt(rec.ukur_btg||0)} batang</td></tr>
+            <tr><td style="color:#2563eb">● LHP</td><td style="text-align:right"><b>${fmtVol(rec.lhp_vol||0)}</b> m³ / ${fmtInt(rec.lhp_btg||0)} batang</td></tr>
+            <tr><td style="color:#16a34a">● Penjualan</td><td style="text-align:right"><b>${fmtVol(rec.jual_vol||0)}</b> m³ / ${fmtInt(rec.jual_btg||0)} batang</td></tr>
           </table>
         </div>`)
       lyr.on({
@@ -476,7 +499,7 @@ export default function MapPage() {
               <Upload size={34} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }} />
               <div className="font-bold text-sm mb-1" style={{ color: 'var(--c-text)' }}>Batas petak belum diunggah</div>
               <p className="text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
-                Unggah file <b>GeoJSON</b> batas petak di Master Data untuk menampilkan peta monitoring.
+                Unggah berkas <b>GeoJSON</b> batas petak di Master Data untuk menampilkan peta monitoring.
               </p>
               <Link to="/master" className="btn btn-primary btn-sm"><Layers size={13} /> Buka Master Data</Link>
             </div>

@@ -228,7 +228,7 @@ function ModalCatatan({ awal, onClose, onSaved }: { awal: Rec; onClose: () => vo
         <div className="px-5 py-3 flex items-center justify-between"
           style={{ borderBottom: '1px solid var(--c-border)' }}>
           <b className="font-display text-sm">CATATAN KEGIATAN HARIAN</b>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={13} /></button>
+          <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={13} /></button>
         </div>
         <div className="p-5 grid grid-cols-2 gap-3">
           <div>

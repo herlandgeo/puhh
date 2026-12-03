@@ -76,7 +76,7 @@ export function TabBatasPetak() {
       if (luasField)  fd.append('luas_key', luasField)
       if (blokField)  fd.append('blok_key', blokField)
       const { data } = await api.post('/gis/petak-geojson', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-      toast.success(`${data.added} petak dari ${pending.length} file · total ${data.count} (nama: ${data.petak_key || '?'}${data.luas_key ? `, luas: ${data.luas_key}` : ''})`)
+      toast.success(`${data.added} petak dari ${pending.length} berkas · total ${data.count} (nama: ${data.petak_key || '?'}${data.luas_key ? `, luas: ${data.luas_key}` : ''})`)
       if (data.reprojected && data.reprojected !== 'wgs84')
         toast(`Koordinat ${data.reprojected} → dikonversi ke WGS84`, { icon: '🗺️' })
       setPending([]); setFields([]); load()
@@ -93,7 +93,7 @@ export function TabBatasPetak() {
   const hapusLayer = async (lid: Rec, name: string) => {
     if (!await konfirmasi({ title: 'Hapus berkas',
         message: `Hapus berkas "${name}"?`, confirmText: 'Ya, hapus' })) return
-    try { await api.delete(`/gis/petak-geojson/${lid}`); toast.success('File dihapus'); load() } catch {}
+    try { await api.delete(`/gis/petak-geojson/${lid}`); toast.success('Berkas dihapus'); load() } catch {}
   }
 
   return (
@@ -103,7 +103,7 @@ export function TabBatasPetak() {
         <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Batas Petak (GeoJSON)</span>
       </div>
       <p className="text-xs mb-4" style={{ color: 'var(--c-text2)' }}>
-        Upload file <b>.geojson / .json</b> (FeatureCollection poligon petak). Dipakai di <b>Monitoring Spasial</b> untuk peta
+        Unggah berkas <b>.geojson / .json</b> (FeatureCollection poligon petak). Dipakai di <b>Monitoring Spasial</b> untuk peta
         monitoring realisasi Pengukuran / LHP / Penjualan per petak. Properti nama petak dideteksi otomatis
         (petak / no_petak / nama). Nilai properti harus cocok dengan kode petak di data (mis. B01, AAB42).
       </p>
@@ -112,7 +112,7 @@ export function TabBatasPetak() {
         <div className="rounded-lg p-3 mb-3" style={{ background: 'var(--c-success-bg)', border: '1px solid var(--c-success)' }}>
           <div className="text-sm font-semibold" style={{ color: 'var(--c-success)' }}>✓ Batas petak termuat</div>
           <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>
-            <b>{info.count}</b> petak dari <b>{info.layers?.length || 0}</b> file (terpisah)
+            <b>{info.count}</b> petak dari <b>{info.layers?.length || 0}</b> berkas (terpisah)
           </div>
 
           {info.layers?.length > 0 && (
@@ -125,7 +125,7 @@ export function TabBatasPetak() {
                     </span>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-mono" style={{ color: 'var(--c-text3)' }}>{lyr.count} petak</span>
-                      {canEdit && <button onClick={() => hapusLayer(lyr.id, lyr.name)} title="Hapus file ini"
+                      {canEdit && <button onClick={() => hapusLayer(lyr.id, lyr.name)} title="Hapus berkas ini"
                         className="p-1 rounded" style={{ color: 'var(--c-danger)' }}><Trash2 size={12} /></button>}
                     </div>
                   </div>
@@ -151,7 +151,7 @@ export function TabBatasPetak() {
         </div>
       ) : (
         <div className="rounded-lg p-3 mb-3 text-xs" style={{ background: 'var(--c-surface2)', border: '1px dashed var(--c-border)', color: 'var(--c-text2)' }}>
-          Belum ada batas petak. Upload GeoJSON untuk mengaktifkan peta monitoring.
+          Belum ada batas petak. Unggah berkas GeoJSON untuk mengaktifkan peta monitoring.
         </div>
       )}
 
@@ -163,14 +163,14 @@ export function TabBatasPetak() {
               {CRS_OPT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             <p className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>
-              Pilih sesuai proyeksi file ArcGIS Anda. Kaltim umumnya <b>UTM 50S</b>. Bila ragu, coba <b>Auto</b> lalu cek posisi di peta.
+              Pilih sesuai proyeksi berkas ArcGIS Anda. Kaltim umumnya <b>UTM 50S</b>. Bila ragu, coba <b>Auto</b> lalu cek posisi di peta.
             </p>
           </div>
           <div className="flex gap-2 items-center flex-wrap">
             <input ref={fileRef} type="file" multiple accept=".geojson,.json,application/geo+json,application/json"
               className="hidden" onChange={e => pickFiles(e.target.files)} />
             <button className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()}>
-              <Upload size={13} /> Pilih File (bisa banyak)
+              <Upload size={13} /> Pilih Berkas (bisa banyak)
             </button>
             {info && <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={{ color: 'var(--c-text2)' }}>
               <input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />
@@ -182,7 +182,7 @@ export function TabBatasPetak() {
           {pending.length > 0 && (
             <div className="mt-3 rounded-lg p-3" style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
               <div className="text-xs font-semibold mb-2" style={{ color: 'var(--c-text)' }}>
-                {pending.length} file dipilih: <span style={{ color: 'var(--c-text2)' }}>{pending.map(f => f.name).join(', ')}</span>
+                {pending.length} berkas dipilih: <span style={{ color: 'var(--c-text2)' }}>{pending.map(f => f.name).join(', ')}</span>
               </div>
               {fields.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -195,20 +195,20 @@ export function TabBatasPetak() {
                   <div>
                     <label className="label">Field Luas (opsional)</label>
                     <select className="input" value={luasField} onChange={e => setLuasField(e.target.value)}>
-                      <option value="">- Tidak ada -</option>
+                      <option value="">— Tidak ada —</option>
                       {fields.map(k => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="label">Field Blok (opsional, untuk filter)</label>
                     <select className="input" value={blokField} onChange={e => setBlokField(e.target.value)}>
-                      <option value="">- Tidak ada -</option>
+                      <option value="">— Tidak ada —</option>
                       {fields.map(k => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </div>
                 </div>
               ) : (
-                <p className="text-xs" style={{ color: 'var(--c-warn)' }}>Tak bisa baca properti file (field akan dideteksi otomatis di server).</p>
+                <p className="text-xs" style={{ color: 'var(--c-warn)' }}>Tak bisa baca properti berkas (field akan dideteksi otomatis di server).</p>
               )}
               <div className="flex gap-2 mt-3">
                 <button className="btn btn-primary btn-sm" disabled={uploading} onClick={doUpload}>

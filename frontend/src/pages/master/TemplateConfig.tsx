@@ -42,9 +42,9 @@ export function TabTemplateConfig() {
 
   const grupColor: Record<string, string> = {
     'Perusahaan':    'var(--c-accent)',
-    'Penandatangan': '#7c3aed',
-    'Format':        '#d97706',
-    'Template Email':'#0891b2',
+    'Penandatangan': 'var(--t-ungu-kuat)',
+    'Format':        'var(--c-warn)',
+    'Template Email':'var(--t-cyan-kuat)',
   }
 
   // Tampilkan hanya grup non-email di tab ini

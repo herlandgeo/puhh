@@ -75,7 +75,11 @@ fn baca_shp(raw: &[u8]) -> Result<Vec<Shape>, String> {
         }
         let _rec = f.i32_be()?;
         let panjang = f.i32_be()?;
-        let next = (f.pos as i64 + 2 * panjang as i64).max(0) as usize;
+        // rekaman wajib maju: panjang negatif memutar balik pembaca dan mengulang rekaman yang sama
+        if panjang < 2 {
+            return Err("panjang rekaman tidak sah".into());
+        }
+        let next = f.pos + 2 * panjang as usize;
         let jenis = f.i32_le()?;
         let mut shape = Shape { jenis, parts: vec![], points: vec![] };
         if [3, 5, 8, 13, 15, 18, 23, 25, 28, 31].contains(&jenis) {
@@ -115,6 +119,13 @@ fn baca_shp(raw: &[u8]) -> Result<Vec<Shape>, String> {
         }
         if jenis == 11 {
             f.f64_le()?;
+        }
+        // irisan tumpang tindih melipatgandakan titik; ring sangat banyak = pemeriksaan kuadratik
+        let sah = shape.parts.windows(2).all(|w| w[0] <= w[1])
+            && shape.parts.iter().all(|p| *p >= 0 && *p as usize <= shape.points.len())
+            && shape.parts.len() <= 5_000;
+        if !sah {
+            return Err("susunan bagian geometri tidak sah".into());
         }
         f.pos = next;
         hasil.push(shape);
@@ -394,12 +405,15 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Re
         }
     }
     let Some((nama_berkas, raw)) = berkas else {
-        return Ok(galat(StatusCode::BAD_REQUEST, "File tidak ditemukan"));
+        return Ok(galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan"));
     };
     let dasar = nama_form.filter(|x| !x.is_empty()).or(Some(nama_berkas).filter(|x| !x.is_empty())).unwrap_or_else(|| "layer".into());
     let nama = dasar.replace(".shp", "").trim().to_string();
     let nama = if nama.is_empty() { "Layer SHP".to_string() } else { nama };
 
+    if crate::gis::nama_petak(&nama) {
+        return Ok(galat(StatusCode::BAD_REQUEST, "Nama layer ini dipakai batas petak. Pakai nama lain."));
+    }
     let shapes = match baca_shp(&raw) {
         Ok(x) => x,
         Err(e) => return Ok(galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca SHP: {e}"))),

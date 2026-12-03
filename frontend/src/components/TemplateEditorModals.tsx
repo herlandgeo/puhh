@@ -93,7 +93,7 @@ function ModalShell({ title, subtitle, tipe, onClose, children, saving, loading 
                 : <Save size={14} />}
               {saving ? 'Menyimpan…' : loading ? 'Memuat…' : saveLabel}
             </button>
-            <button onClick={handleClose} className="p-1.5 rounded hover:bg-white/20 text-white">
+            <button aria-label="Tutup" title="Tutup" onClick={handleClose} className="p-1.5 rounded hover:bg-white/20 text-white">
               <X size={18} />
             </button>
           </div>
@@ -105,7 +105,7 @@ function ModalShell({ title, subtitle, tipe, onClose, children, saving, loading 
             <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
             <span className="flex-1">{error}</span>
             {onClearError && (
-              <button onClick={onClearError} className="flex-shrink-0 hover:opacity-70 ml-2">
+              <button aria-label="Tutup pesan galat" title="Tutup pesan galat" onClick={onClearError} className="flex-shrink-0 hover:opacity-70 ml-2">
                 <X size={14} />
               </button>
             )}
@@ -508,7 +508,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
           wbRef.current = null
         }
       } catch (e) {
-        setError('Gagal memuat file template: ' + (e.message || e))
+        setError('Gagal memuat berkas template: ' + (e.message || e))
       } finally {
         setLoading(false)
         // Tandai bahwa load awal sudah selesai - perubahan sheets setelah ini dianggap user edit
@@ -829,7 +829,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
       })
 
       const buf  = XLSX.write(wb, { bookType:'xlsx', type:'array', cellStyles: true })
-      if (!buf || buf.byteLength < 100) throw new Error('File xlsx gagal dibuat (ukuran terlalu kecil)')
+      if (!buf || buf.byteLength < 100) throw new Error('Berkas xlsx gagal dibuat (ukuran terlalu kecil)')
 
       const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
       const fd   = new FormData()
@@ -839,7 +839,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 60000, noSuccessToast: true,
       })
-      if (!data.ok) throw new Error(data.error || 'Server menolak file')
+      if (!data.ok) throw new Error(data.error || 'Server menolak berkas')
       setIsDirty(false)
       setSavedOk(true)
       onSaved(data.pesan || 'Template berhasil disimpan')
@@ -872,7 +872,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
   return (
     <ModalShell
       title={`✏ Edit Template: ${file.label}`}
-      subtitle={`${file.nama_file} - ${file.ada ? 'Edit & simpan ke server' : 'File baru'}`}
+      subtitle={`${file.nama_file} - ${file.ada ? 'Edit & simpan ke server' : 'Berkas baru'}`}
       tipe="xlsx" onClose={onClose} saving={saving} loading={loading} onSave={handleSave}
       isDirty={isDirty} savedOk={savedOk} error={error} onClearError={() => setError(null)}
     >
@@ -968,7 +968,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
               background:'var(--c-surface)', fontSize:11, cursor:'pointer',
               opacity: selCell ? 1 : 0.4 }}>
               <span style={{ background:`#${selMeta.bg || 'e2e8f0'}`, width:12, height:12,
-                borderRadius:2, border:'1px solid #94a3b8', display:'inline-block' }}/>
+                borderRadius:2, border:'1px solid var(--t-abu-tx3)', display:'inline-block' }}/>
               <input type="color"
                 value={selMeta.bg ? `#${selMeta.bg}` : '#ffffff'}
                 onChange={e => selCell && applyFmt({bg: e.target.value.replace('#','')})}
@@ -1335,7 +1335,7 @@ export function ExcelEditorModal({ file, onClose, onSaved }: { file: any; onClos
                           else { setSelCell(newSel); setSelEnd(newEnd) }
                         }}
                         style={{ width:36, minWidth:36, textAlign:'center', fontSize:10,
-                          color:'#94a3b8', border:'1px solid #e2e8f0', userSelect:'none',
+                          color:'var(--t-abu-tx3)', border:'1px solid #e2e8f0', userSelect:'none',
                           cursor:'pointer', padding:'1px',
                           background: isInSelRange(ri, 0) ? 'var(--t-biru-bg2)' : (selCell?.r === ri ? 'var(--t-hijau-bg2)' : '#f8fafc'),
                           position:'sticky', left:0, zIndex:1 }}>
@@ -1715,7 +1715,7 @@ export function WordEditorModal({ file, onClose, onSaved }: { file: any; onClose
   return (
     <ModalShell
       title={`✏ Edit Template: ${file.label}`}
-      subtitle={`File: ${file.nama_file} - ${file.tipe === 'docx' ? 'Word Document (.docx)' : ''}`}
+      subtitle={`Berkas: ${file.nama_file} - ${file.tipe === 'docx' ? 'Word Document (.docx)' : ''}`}
       tipe="docx"
       onClose={onClose}
       saving={saving}

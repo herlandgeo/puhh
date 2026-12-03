@@ -43,7 +43,7 @@ struct Laporan {
 
 /// Isi `LAPORAN_BACKUP.txt`. Fungsi murni supaya bisa diuji.
 fn laporan_teks(lap: &Laporan, waktu: &str) -> String {
-    let mut o = format!("Laporan backup SIPUHH\r\nDibuat: {waktu}\r\n\r\n");
+    let mut o = format!("Laporan backup PUHH&IN\r\nDibuat: {waktu}\r\n\r\n");
     let total: i64 = lap.tabel.iter().map(|(_, n)| n).sum();
     o.push_str(&format!("Tabel dicadangkan ({} tabel, {total} baris):\r\n", lap.tabel.len()));
     for (t, n) in &lap.tabel {
@@ -59,7 +59,7 @@ fn laporan_teks(lap: &Laporan, waktu: &str) -> String {
         }
     }
     o.push_str(if lap.dump {
-        "\r\nSQL dump: ADA (sipuhh_dump_*.sql) — pemulihan lengkap bisa memakai file ini.\r\n"
+        "\r\nSQL dump: ADA (sipuhh_dump_*.sql) — pemulihan lengkap bisa memakai berkas ini.\r\n"
     } else {
         "\r\nSQL dump: TIDAK ADA. ZIP ini berisi data CSV saja. Untuk cadangan lengkap \
          gunakan scripts/backup_db.py (pg_dump di kontainer).\r\n"
@@ -68,7 +68,8 @@ fn laporan_teks(lap: &Laporan, waktu: &str) -> String {
 }
 
 async fn cadangkan(u: AuthUser, State(s): State<AppState>) -> Result<Response, ApiError> {
-    u.butuh_izin(&s.pool, "backup_database").await?;
+    // berisi hash sandi & rahasia semua akun: matriks hak akses (operator pun bisa dicentang) tak cukup
+    u.butuh_role("superadmin")?;
     let nama_tabel: Vec<String> = sqlx::query_scalar(
         "SELECT table_name::text FROM information_schema.tables
          WHERE table_schema='public' AND table_type='BASE TABLE'

@@ -13,17 +13,27 @@ use axum::{
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
+/// Isi daftar terbanyak dalam satu badan JSON.
+pub const MAKS_DAFTAR: usize = 10_000;
+/// Isi daftar terbanyak untuk pencarian yang menanyai basis data per ID.
+pub const MAKS_ID: usize = 3_000;
+
 /// Badan permintaan JSON = `request.get_json() or {}` (bukan objek / rusak → `{}`).
 pub struct Badan(pub Map<String, Value>);
 
 impl<S: Send + Sync> FromRequest<S> for Badan {
-    type Rejection = std::convert::Infallible;
+    type Rejection = ApiError;
     async fn from_request(req: Request, s: &S) -> Result<Self, Self::Rejection> {
         let b = Bytes::from_request(req, s).await.unwrap_or_default();
-        Ok(Badan(match serde_json::from_slice::<Value>(&b) {
+        let m = match serde_json::from_slice::<Value>(&b) {
             Ok(Value::Object(m)) => m,
             _ => Map::new(),
-        }))
+        };
+        // banyak handler mengolah daftar ini satu per satu
+        if m.values().any(|v| v.as_array().is_some_and(|a| a.len() > MAKS_DAFTAR)) {
+            return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, &format!("Maksimal {MAKS_DAFTAR} baris sekali kirim")));
+        }
+        Ok(Badan(m))
     }
 }
 
@@ -145,6 +155,9 @@ pub fn int_py(v: Option<&Value>) -> Option<i64> {
 }
 
 /// `float(v)` Python; None bila Python melempar galat.
+///
+/// Beda disengaja dengan Python: "nan"/"inf" ditolak. NaN lolos semua perbandingan batas (stok, volume)
+/// dan meracuni setiap SUM laporan.
 pub fn float_py(v: Option<&Value>) -> Option<f64> {
     match v? {
         Value::Bool(b) => Some(*b as i64 as f64),
@@ -152,6 +165,7 @@ pub fn float_py(v: Option<&Value>) -> Option<f64> {
         Value::String(s) => s.trim().replace('_', "").parse().ok(),
         _ => None,
     }
+    .filter(|x| x.is_finite())
 }
 
 /// Galat yang di Flask berupa exception tak tertangkap (halaman 500 bawaan).
@@ -215,6 +229,9 @@ mod tests {
         assert_eq!(int_py(Some(&json!("2025.0"))), None);
         assert_eq!(int_py(Some(&json!(null))), None);
         assert_eq!(float_py(Some(&json!("1,5"))), None);
+        for x in ["nan", "NaN", "inf", "-Infinity", "1e999"] {
+            assert_eq!(float_py(Some(&json!(x))), None, "{x}");
+        }
         assert_eq!(float_py(Some(&json!(" 1.5 "))), Some(1.5));
         assert!(!benar(Some(&json!(0))));
         assert!(!benar(Some(&json!(""))));

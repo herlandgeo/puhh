@@ -104,6 +104,9 @@ pub fn run() {
             // mengunci berkas programnya saat pemasangan ulang.
             let sumber = app.path().resource_dir().expect("folder sumber daya aplikasi");
             let data = app.path().app_data_dir().expect("folder data aplikasi");
+
+            // Kunci basis data tidak ikut installer: tanpa kunci, sidecar sendiri menyajikan
+            // formulir aktivasi di port yang sama (backend-rs/src/aktivasi.rs).
             let (_rx_rs, rs) = app
                 .shell()
                 .sidecar("sipuhh-backend-rs")

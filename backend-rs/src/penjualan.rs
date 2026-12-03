@@ -484,6 +484,14 @@ async fn rekap_skshhk(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
 
 /// Satu bidang `csv.writer` Python (QUOTE_MINIMAL).
 pub(crate) fn csv_bidang(v: &str) -> String {
+    // teks berawalan = + - @ dijalankan Excel sebagai rumus
+    let aman;
+    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) && v.parse::<f64>().is_err() {
+        aman = format!("'{v}");
+        aman.as_str()
+    } else {
+        v
+    };
     if v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r') || v.starts_with(' ') && false {
         format!("\"{}\"", v.replace('"', "\"\""))
     } else {
@@ -917,7 +925,14 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
                 }
             };
             let id_db = rec.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
-            let vol = float_atau(item.get("volume_jual"), angka_volume(&rec)).map_err(|_| galat_500())?;
+            let vol = match float_atau(item.get("volume_jual"), angka_volume(&rec)) {
+                Ok(v) if !benar(item.get("volume_jual")) || (0.0 < v && v < 1e9) => v,
+                x => {
+                    let m = if x.is_ok() { "Volume jual harus > 0" } else { "Volume jual harus angka" };
+                    errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
+                    continue;
+                }
+            };
             if let Some(m) = volume_melebihi(&rec, vol) {
                 errors.push((i, json!({ "index": i, "id_kayu": id_kayu, "error": m })));
                 continue;
@@ -1131,14 +1146,14 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         }
     }
     let Some((nama, bytes)) = berkas else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     if !(nama.ends_with(".xlsx") || nama.ends_with(".xls")) {
-        return galat(StatusCode::BAD_REQUEST, "Hanya file .xlsx yang didukung");
+        return galat(StatusCode::BAD_REQUEST, "Hanya berkas .xlsx yang didukung");
     }
     let lembar = match buka_aktif(&bytes) {
         Ok(l) => l,
-        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca file. {}", crate::galat::GENERIK)),
+        Err(_) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca berkas. {}", crate::galat::GENERIK)),
     };
     let lebar = lembar.max_kolom();
     let tinggi = lembar.max_row.max(1);

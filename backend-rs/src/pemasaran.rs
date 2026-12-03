@@ -200,6 +200,15 @@ pub async fn stok(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     }))
 }
 
+fn laporan_wajar(v: &Value, dalam: usize) -> bool {
+    match v {
+        Value::String(t) => t.len() <= 300,
+        Value::Array(a) => dalam < 6 && a.len() <= 2_000 && a.iter().all(|x| laporan_wajar(x, dalam + 1)),
+        Value::Object(o) => dalam < 6 && o.len() <= 100 && o.values().all(|x| laporan_wajar(x, dalam + 1)),
+        _ => true,
+    }
+}
+
 /// Laporan PDF dari data yang tampil di plugin (isinya dikirim plugin; tidak ada kueri tambahan).
 pub async fn pdf(_s: &AppState, a: &Value) -> Result<Value, ApiError> {
     use base64::Engine;
@@ -208,8 +217,15 @@ pub async fn pdf(_s: &AppState, a: &Value) -> Result<Value, ApiError> {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Data laporan tidak lengkap"));
     }
     let tahun = laporan.get("tahun").and_then(Value::as_i64).unwrap_or(0);
-    let bytes = crate::dash_pdf::susun_pemasaran(&laporan)
-        .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "PDF laporan pemasaran gagal dibuat"))?;
+    // isi dikirim plugin apa adanya: batasi jumlah baris dan panjang teksnya
+    if !laporan_wajar(&laporan, 0) {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Data laporan terlalu besar"));
+    }
+    let bytes = tokio::task::spawn_blocking(move || crate::dash_pdf::susun_pemasaran(&laporan))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or_else(|| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "PDF laporan pemasaran gagal dibuat"))?;
     Ok(json!({
         "tipe": "application/pdf",
         "nama": format!("laporan-pemasaran-{tahun}.pdf"),

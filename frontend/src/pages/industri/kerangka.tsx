@@ -52,14 +52,14 @@ export function FilterTanggal({ nilai, onUbah, label = 'Periode' }: {
   ]
   const aktif = nilai.dari || nilai.ke
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div className="flex flex-wrap items-end gap-2" role="group" aria-label={label}>
       <div>
-        <label className="label">{label} — dari</label>
+        <label className="label">Dari tanggal</label>
         <input type="date" className="input" value={nilai.dari || ''}
           onChange={e => onUbah({ ...nilai, dari: e.target.value })} />
       </div>
       <div>
-        <label className="label">sampai</label>
+        <label className="label">Sampai tanggal</label>
         <input type="date" className="input" value={nilai.ke || ''}
           onChange={e => onUbah({ ...nilai, ke: e.target.value })} />
       </div>
@@ -77,9 +77,9 @@ export function FilterTanggal({ nilai, onUbah, label = 'Periode' }: {
 
 // ─── Produksi Kayu Olahan ───────────────────────────────────────────────────
 export const JENIS_META: Record<JenisProduksi | string, { label: string; icon: LucideIcon; color: string; desc: string }> = {
-  gergajian: { label: 'Kayu Gergajian', icon: Hammer,   color: '#b45309', desc: 'Kayu bulat digergaji jadi papan/balok' },
-  chipper:   { label: 'Chipper',        icon: Boxes,    color: '#0d9488', desc: 'Kayu diproses mesin chipper jadi serpih' },
-  serpih:    { label: 'Serpih Kayu',    icon: Scissors, color: '#7c3aed', desc: 'Produksi serpih kayu' },
+  gergajian: { label: 'Kayu Gergajian', icon: Hammer,   color: 'var(--t-oranye-tx2)', desc: 'Kayu bulat digergaji jadi papan/balok' },
+  chipper:   { label: 'Chipper',        icon: Boxes,    color: 'var(--t-teal-kuat)', desc: 'Kayu diproses mesin chipper jadi serpih' },
+  serpih:    { label: 'Serpih Kayu',    icon: Scissors, color: 'var(--t-ungu-kuat)', desc: 'Produksi serpih kayu' },
 }
 
 export const KELOMPOK_OPT = ['Meranti', 'RC']

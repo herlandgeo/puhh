@@ -42,6 +42,8 @@ interface PeringatanPo {
   id_customer: number
   nama_customer: string
   no_po_kontrak: string
+  /** blok khusus perpanjangan (kuota sendiri); null = PO induk */
+  blok?: string | null
   tgl_berakhir?: string | null
   level: 'danger' | 'warning'
   reasons: string[]
@@ -97,7 +99,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
             <div className="w-4 h-4 border-2 rounded-full animate-spin"
               style={{ borderColor: 'var(--c-accent)', borderTopColor: 'transparent' }} />
           )}
-          <button onClick={onClose}
+          <button aria-label="Tutup" title="Tutup" onClick={onClose}
             className="p-1 rounded-lg hover:bg-[var(--c-surface3)]"
             style={{ color: 'var(--c-text3)' }}>
             <X size={14} />
@@ -284,7 +286,7 @@ function MobileDrawer({ onClose, hasRole, can, userRole }: {
             </div>
             <span className="font-display font-bold text-base tracking-widest text-white">PUHH&amp;IN</span>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg"
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg"
             style={{ color: 'rgba(255,255,255,0.50)' }}>
             <X size={16} />
           </button>
@@ -433,7 +435,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                     {it.to === '/persetujuan' && tugas > 0 && (
                       <span title={`${tugas} pengajuan menunggu tindakan Anda`}
                         style={{ position: 'absolute', top: -7, right: -9, minWidth: 16, height: 16, padding: '0 4px',
-                                 borderRadius: 8, background: '#dc2626', color: '#fff', fontSize: 9.5,
+                                 borderRadius: 8, background: 'var(--c-danger)', color: '#fff', fontSize: 9.5,
                                  fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>
                         {tugas > 9 ? '9+' : tugas}
                       </span>
@@ -694,7 +696,7 @@ function IsiLayout() {
       {!isOnline && (
         <div style={{
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
-          background: '#b45309', color: '#fff',
+          background: 'var(--t-oranye-tx2)', color: '#fff',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           gap: 6, fontSize: 12, fontWeight: 600, padding: '5px 0',
           letterSpacing: '0.04em',
@@ -784,7 +786,7 @@ function IsiLayout() {
             <Bell size={16} />
             {jumlahLonceng > 0 && (
               <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
-                style={{ background: '#dc2626', color: '#fff', transform: 'translate(30%, -30%)' }}>
+                style={{ background: 'var(--c-danger)', color: '#fff', transform: 'translate(30%, -30%)' }}>
                 {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
             )}
@@ -817,7 +819,7 @@ function IsiLayout() {
                 </div>
               )}
               {notif.daftar.map(n => {
-                const warna = { info: '#2563eb', warning: '#d97706', danger: '#dc2626', success: '#16a34a' }[n.level]
+                const warna = { info: 'var(--c-blue)', warning: 'var(--c-warn)', danger: 'var(--c-danger)', success: 'var(--c-success)' }[n.level]
                 const baru = !notif.dibaca.has(n.id)
                 return (
                   <button key={n.id}
@@ -846,24 +848,24 @@ function IsiLayout() {
                 </div>
               )}
               {poAlerts.map(a => (
-                <button key={a.id}
+                <button key={`${a.id}-${a.blok ?? ''}`}
                   onClick={() => { setShowAlerts(false); navigate(`/customer?cust=${a.id_customer}&po=${a.id}`) }}
                   style={{
                     display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px',
                     borderBottom: '1px solid var(--c-border)', background: 'transparent',
                     border: 'none', cursor: 'pointer',
-                    borderLeft: `3px solid ${a.level === 'danger' ? '#dc2626' : '#d97706'}`,
+                    borderLeft: `3px solid ${a.level === 'danger' ? 'var(--c-danger)' : 'var(--c-warn)'}`,
                   }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text)' }}>{a.nama_customer}</div>
                   <div style={{ fontSize: 11, color: 'var(--c-text2)', marginTop: 2 }}>
-                    {a.no_po_kontrak}
+                    {a.no_po_kontrak}{a.blok ? ` · Blok ${a.blok}` : ''}
                     {a.tgl_berakhir && (
                       <span style={{ color: 'var(--c-text3)' }}>
                         {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 11, color: a.level === 'danger' ? '#dc2626' : '#d97706', marginTop: 3 }}>
+                  <div style={{ fontSize: 11, color: a.level === 'danger' ? 'var(--c-danger)' : 'var(--c-warn)', marginTop: 3 }}>
                     {a.reasons.join(' · ')}
                   </div>
                 </button>

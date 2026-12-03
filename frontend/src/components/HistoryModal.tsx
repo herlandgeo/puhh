@@ -60,7 +60,7 @@ function HistoryEntry({ log }: { log: EntriRiwayat }) {
   const summaryData = log.aksi === 'DELETE' ? log.data_lama : null
 
   return (
-    <div className="rounded border" style={{ borderColor: st.border, background: st.bg + '44' }}>
+    <div className="rounded border" style={{ borderColor: st.border, background:`color-mix(in srgb, ${st.bg} 27%, transparent)` }}>
       <div className="flex items-center gap-2 px-3 py-2 cursor-pointer select-none"
         onClick={() => canExpand && setOpen(o => !o)}>
         <span className="text-xs font-bold px-2 py-0.5 rounded"
@@ -84,9 +84,9 @@ function HistoryEntry({ log }: { log: EntriRiwayat }) {
             <div key={c.field} className="grid gap-1"
               style={{ gridTemplateColumns: '140px 1fr 16px 1fr' }}>
               <span className="font-medium truncate" style={{ color: 'var(--c-text2)' }}>{labelKolom(c.field)}</span>
-              <span className="font-mono line-through truncate" style={{ color: '#dc2626' }}>{fmtVal(c.lama)}</span>
+              <span className="font-mono line-through truncate" style={{ color: 'var(--c-danger)' }}>{fmtVal(c.lama)}</span>
               <span className="text-center" style={{ color: 'var(--c-text2)' }}>→</span>
-              <span className="font-mono font-bold truncate" style={{ color: '#16a34a' }}>{fmtVal(c.baru)}</span>
+              <span className="font-mono font-bold truncate" style={{ color: 'var(--c-success)' }}>{fmtVal(c.baru)}</span>
             </div>
           ))}
           {summaryData && (

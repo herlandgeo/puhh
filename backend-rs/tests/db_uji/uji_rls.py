@@ -20,7 +20,7 @@ c.execute("select count(*) filter (where not relrowsecurity) from pg_class "
 print('tabel tanpa RLS:', c.fetchone()[0])
 c.execute("select count(*) from pg_policies where policyname='asisten_baca_lihat'")
 print('policy asisten:', c.fetchone()[0])
-TABEL = ['t_lhp_batang', 't_penjualan', 't_dkds', 't_persetujuan', 'm_user', 't_remember_token']
+TABEL = ['t_lhp_batang', 't_penjualan', 't_dkds', 't_persetujuan', 'm_email_config', 'm_user', 't_remember_token']
 for peran in (None, 'asisten_baca'):
     hasil = []
     for t in TABEL:

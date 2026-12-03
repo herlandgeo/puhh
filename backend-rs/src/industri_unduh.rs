@@ -148,10 +148,10 @@ async fn baca_hasil(u: AuthUser, State(s): State<AppState>, Query(a): Q, mut mp:
     let kolom = judul_hasil(&jenis);
 
     let Some(bytes) = berkas else {
-        return galat(StatusCode::BAD_REQUEST, "File belum dipilih");
+        return galat(StatusCode::BAD_REQUEST, "Berkas belum dipilih");
     };
     let Ok(lembar) = buka(&bytes, "Set Ukuran") else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak bisa dibaca. Pastikan berformat .xlsx");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak bisa dibaca. Pastikan berformat .xlsx");
     };
 
     // judul dicocokkan longgar: judul templat atau nama kuncinya

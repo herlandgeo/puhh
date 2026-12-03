@@ -64,7 +64,7 @@ export default function LandingSettingsPage() {
 
   const handlePhotoChange = (f: File | null | undefined) => {
     if (!f) return
-    if (!f.type.startsWith('image/')) { toast.error('File harus berupa gambar'); return }
+    if (!f.type.startsWith('image/')) { toast.error('Berkas harus berupa gambar'); return }
     setPhotoFile(f)
     const reader = new FileReader()
     reader.onload = () => setPreview(reader.result as string)
@@ -117,7 +117,7 @@ export default function LandingSettingsPage() {
               </div>
               <div className="relative rounded-xl overflow-hidden" style={{ height: 180 }}>
                 <img src={previewPhoto} alt="Pratinjau" className="w-full h-full object-cover"/>
-                <button onClick={() => { setPhotoFile(null); setPreview(null) }}
+                <button aria-label="Hapus foto" title="Hapus foto" onClick={() => { setPhotoFile(null); setPreview(null) }}
                   className="absolute top-2 right-2 p-1 rounded-full text-white"
                   style={{ background: 'rgba(0,0,0,0.5)' }}>
                   <X size={14}/>
@@ -169,7 +169,7 @@ export default function LandingSettingsPage() {
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold"
                   style={{
                     background: config.audio_enabled ? '#dcfce7' : '#f1f5f9',
-                    color: config.audio_enabled ? '#16a34a' : '#64748b',
+                    color: config.audio_enabled ? 'var(--c-success)' : 'var(--t-abu-tx2)',
                   }}>
                   {config.audio_enabled
                     ? <><Volume2 size={12}/> Aktif</>
@@ -187,7 +187,7 @@ export default function LandingSettingsPage() {
             style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' }}>
             <div className="font-bold">Lagu yang dikonfigurasi:</div>
             <div>🎵 Backstreet Boys - Shape Of My Heart</div>
-            <div style={{ color: '#3b82f6', opacity: 0.8 }}>Unggah file MP3 dari koleksi lokal Anda</div>
+            <div style={{ color: '#3b82f6', opacity: 0.8 }}>Unggah berkas MP3 dari koleksi lokal Anda</div>
           </div>
 
           {/* Upload audio */}
@@ -199,7 +199,7 @@ export default function LandingSettingsPage() {
               onChange={e => setAudioFile(e.target.files?.[0] ?? null)}/>
             <Music size={24} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }}/>
             <div className="text-sm font-medium" style={{ color: 'var(--c-text)' }}>
-              {audioFile ? audioFile.name : 'Klik untuk pilih file audio'}
+              {audioFile ? audioFile.name : 'Klik untuk pilih berkas audio'}
             </div>
             <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>MP3, OGG, WAV, M4A</div>
           </div>

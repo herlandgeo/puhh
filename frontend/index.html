@@ -2,6 +2,8 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
+  <!-- iframe plugin tidak boleh berpindah ke situs luar (membawa data keluar lewat alamatnya) -->
+  <meta http-equiv="Content-Security-Policy" content="frame-src 'self' blob:; object-src 'none'; base-uri 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>PUHH&amp;IN</title>
   <meta name="description" content="PUHH&amp;IN: sistem informasi produksi dan penjualan kayu." />

@@ -430,7 +430,9 @@ async fn edit_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, pp)
         db::jalankan(&mut c, p.kueri(&format!("UPDATE m_customer_perpanjangan SET {} WHERE id={w}::int", sets.join(",")))).await?;
     }
     if ada_blok {
+        drop(c); // tulis_blok membuka transaksinya sendiri dari pool yang sama
         tulis_blok(&s, &u.uid(), "m_customer_perpanjangan_blok", "id_perpanjangan", pp, &bersih.unwrap_or_default()).await?;
+        c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     }
     let r = db::satu(&mut c, sqlx::query("SELECT * FROM m_customer_perpanjangan WHERE id=$1").bind(pp)).await?;
     ok_json(json!({ "ok": true, "data": baris(r) }))
@@ -460,6 +462,15 @@ const KOLOM_CUSTOMER: [(&str, &str); 21] = [
     ("status", ""), ("keterangan", ""),
 ];
 
+/// Status di luar enum merusak view `m_pembeli` (dropdown pembeli semua layar).
+fn status_sah(d: &D) -> Result<(), ApiError> {
+    match d.get("status").filter(|v| !v.is_null()) {
+        None => Ok(()),
+        Some(Value::String(t)) if t == "Aktif" || t == "Nonaktif" => Ok(()),
+        _ => Err(galat_validasi("Status harus Aktif atau Nonaktif".into())),
+    }
+}
+
 async fn tambah_customer(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
@@ -468,6 +479,7 @@ async fn tambah_customer(u: AuthUser, State(s): State<AppState>, Badan(d): Badan
             return galat(StatusCode::BAD_REQUEST, &format!("{l} wajib diisi"));
         }
     }
+    status_sah(&d)?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_customer WHERE kode_customer=$1").bind(sql(d.get("kode_customer")))).await?.is_some() {
         return galat(StatusCode::CONFLICT, "Kode customer sudah ada");
@@ -492,6 +504,7 @@ async fn tambah_customer(u: AuthUser, State(s): State<AppState>, Badan(d): Badan
 
 async fn edit_customer(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
     u.butuh_role("superadmin")?;
+    status_sah(&d)?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_customer WHERE id=$1").bind(id)).await?.is_none() {
         return galat(StatusCode::NOT_FOUND, "Tidak ditemukan");

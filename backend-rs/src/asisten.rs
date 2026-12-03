@@ -58,8 +58,9 @@ const MAKS_TEKS_HASIL: usize = 40_000;
 /// Kata (seperti `admin_query::kata`, huruf besar) yang membuat SQL asisten ditolak walau SELECT:
 /// tabel/kolom rahasia dan katalog/pengaturan server. Ditambah: kata apa pun yang memuat
 /// PASSWORD / TOKEN / SECRET / API_KEY.
-const RAHASIA: [&str; 14] = [
-    "M_USER", "T_APP_CONFIG", "M_APP_CONFIG", "M_WA_CONFIG", "PG_SHADOW", "PG_AUTHID", "PG_USER", "PG_ROLES",
+const RAHASIA: [&str; 19] = [
+    "AUDIT_LOG", "T_PLUGIN_PENGAJUAN", "T_PLUGIN_PENGAJUAN_BARIS",
+    "M_USER", "T_APP_CONFIG", "M_APP_CONFIG", "M_WA_CONFIG", "M_EMAIL_CONFIG", "T_PERSETUJUAN", "PG_SHADOW", "PG_AUTHID", "PG_USER", "PG_ROLES",
     "PG_STAT_ACTIVITY", "PG_SETTINGS", "PG_FILE_SETTINGS", "PG_HBA_FILE_RULES", "CURRENT_SETTING", "INET_SERVER_ADDR",
 ];
 
@@ -572,6 +573,12 @@ async fn plugin_hapus(u: AuthUser, State(s): State<AppState>, Path(id): Path<Str
 
 /// Jalankan SELECT di transaksi READ ONLY (selalu rollback), argumen di-bind sebagai teks.
 async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, String> {
+    let rows = baca_mentah(s, sql, args, MAKS_AMBIL_KUERI).await?;
+    Ok(rows.iter().map(db::baris_ke_json).collect())
+}
+
+/// Satu-satunya jalan SQL asisten ke basis data (role `asisten_baca`).
+async fn baca_mentah(s: &AppState, sql: &str, args: &[String], maks: u32) -> Result<Vec<sqlx::postgres::PgRow>, String> {
     // fail closed: tanpa role baca terbatas, SQL dari model tidak dijalankan sama sekali
     if !crate::skema_tambahan::siap() {
         return Err("Asisten AI belum siap (role baca basis data belum terpasang). Hubungi superadmin.".into());
@@ -585,7 +592,7 @@ async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, St
             .bind(BATAS_WAKTU_MS.to_string())
             .execute(&mut *tx)
             .await?;
-        let kueri = crate::admin_query::bungkus_batas(sql, MAKS_AMBIL_KUERI);
+        let kueri = crate::admin_query::bungkus_batas(sql, maks);
         let mut q = sqlx::query(&kueri).persistent(false);
         for a in args {
             q = q.bind(a);
@@ -594,7 +601,7 @@ async fn baca(s: &AppState, sql: &str, args: &[String]) -> Result<Vec<Baris>, St
     }
     .await;
     let _ = tx.rollback().await;
-    hasil.map(|r| r.iter().map(db::baris_ke_json).collect()).map_err(|e| pesan(&e))
+    hasil.map_err(|e| pesan(&e))
 }
 
 fn tambah_limit(sql: &str) -> String {
@@ -670,6 +677,9 @@ async fn alat_sql(s: &AppState, input: &Value) -> Result<(String, String), Strin
 // ── berkas unduhan buatan asisten ───────────────────────────
 
 const MAKS_BARIS_BERKAS: usize = 100_000;
+const MAKS_GUDANG: usize = 150 * 1024 * 1024;
+/// Percakapan yang berjalan bersamaan (tiap putaran bisa memakai koneksi 15 dtk).
+static CHAT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 const UMUR_BERKAS: Duration = Duration::from_secs(3600);
 
 struct Berkas {
@@ -707,9 +717,9 @@ async fn alat_berkas(s: &AppState, uid: &str, input: &Value) -> Result<(String, 
         if let Some(e) = periksa_ai(&sql) {
             return Err(format!("lembar {}: {e}", i + 1));
         }
-        let rows = crate::admin_query::baca_saja(s, &sql, MAKS_BARIS_BERKAS as u32 + 1)
+        let rows = baca_mentah(s, &sql, &[], MAKS_BARIS_BERKAS as u32 + 1)
             .await
-            .map_err(|e| format!("lembar {}: {}", i + 1, e.body.get("error").and_then(Value::as_str).unwrap_or("kueri gagal")))?;
+            .map_err(|e| format!("lembar {}: {e}", i + 1))?;
         if rows.len() > MAKS_BARIS_BERKAS {
             return Err(format!("lembar {}: lebih dari {MAKS_BARIS_BERKAS} baris — persempit kueri", i + 1));
         }
@@ -743,6 +753,16 @@ async fn alat_berkas(s: &AppState, uid: &str, input: &Value) -> Result<(String, 
     {
         let mut g = gudang().lock().unwrap_or_else(|e| e.into_inner());
         g.retain(|_, b| b.dibuat.elapsed() < UMUR_BERKAS);
+        // di memori: batasi ukuran total dan jumlah per pengguna, yang terlama dibuang
+        while g.values().map(|b| b.isi.len()).sum::<usize>() + ukuran > MAKS_GUDANG
+            || g.values().filter(|b| b.uid == uid).count() >= 10
+        {
+            let milik = g.values().filter(|b| b.uid == uid).count() >= 10;
+            let Some(tua) = g.iter().filter(|(_, b)| !milik || b.uid == uid).min_by_key(|(_, b)| b.dibuat).map(|(k, _)| k.clone()) else {
+                break;
+            };
+            g.remove(&tua);
+        }
         g.insert(id.clone(), Berkas { uid: uid.into(), nama: nama_lengkap.clone(), mime, isi, dibuat: std::time::Instant::now() });
     }
     let ringkas: Vec<String> = hasil.iter().map(|(n, r)| format!("{n}: {} baris", r.len())).collect();
@@ -1105,6 +1125,12 @@ async fn chat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
     if !cfg.siap() {
         return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Asisten AI belum diaktifkan oleh superadmin."));
     }
+    if !s.limiter.izinkan("asisten", u.uid(), 30, Duration::from_secs(300)) {
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak pertanyaan. Coba lagi dalam 5 menit."));
+    }
+    let _izin = tokio::time::timeout(Duration::from_secs(30), CHAT.acquire())
+        .await
+        .map_err(|_| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Asisten sedang melayani pengguna lain. Coba lagi sebentar."))?;
     let riwayat = d.get("pesan").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut teks_riwayat: Vec<(String, String)> = Vec::new();
     for m in riwayat.iter().rev().take(30).rev() {
@@ -1214,6 +1240,8 @@ mod tests {
         assert!(periksa_ai("SELECT 1; DROP TABLE x").is_some());
         assert!(periksa_ai("WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x").is_some());
         assert!(periksa_ai("SELECT value FROM t_app_config").is_some());
+        assert!(periksa_ai("SELECT smtp_pass FROM m_email_config").is_some());
+        assert!(periksa_ai("SELECT badan_json FROM t_persetujuan").is_some());
         assert!(periksa_ai("SELECT password_hash FROM m_user").is_some());
         assert!(periksa_ai("SELECT github_token FROM x").is_some());
         assert!(periksa_ai("SELECT current_setting('x')").is_some());

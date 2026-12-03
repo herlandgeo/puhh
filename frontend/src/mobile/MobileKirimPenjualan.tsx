@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import toast from 'react-hot-toast'
 import { useConfirm } from '../components/ConfirmModal'
 import api from '../utils/api'
+import { fmtVol, fmtTglSlashJam } from '../utils/fmt'
 import { outboxAdd, metaGet, batangFind, potonganByInduk, outboxAll, outboxRemove, outboxUpdate } from './store'
 
 import type { Rec } from '../types/data'
@@ -128,7 +129,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
     if (!baru.length) { setMsg('Semua ID sudah ada di batch pending — tidak bisa diinput lagi'); return }
     setBusy(true); setMsg('')
     try {
-      const namaBatch = nama.trim() || `Lapangan ${new Date().toLocaleString('id-ID')}`
+      const namaBatch = nama.trim() || `Lapangan ${fmtTglSlashJam(new Date().toISOString())}`
       await outboxAdd('penjualan', {
         ids: baru,
         nama: namaBatch,
@@ -155,41 +156,41 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
         QR &amp; Scan (Generate QR) untuk diproses dari desktop.</p>
 
       <label style={s.lbl}>Nama batch (opsional)</label>
-      <input style={s.input} value={nama} onChange={e => setNama(e.target.value)}
+      <input style={s.input} aria-label="Nama batch" value={nama} onChange={e => setNama(e.target.value)}
         placeholder="mis. Petak 12 blok CO-2025" />
 
       <label style={s.lbl}>Pembeli</label>
-      <input style={s.input} list="pembeli-list" value={pembeli}
+      <input style={s.input} aria-label="Pembeli" list="pembeli-list" value={pembeli}
         onChange={e => setPembeli(e.target.value)} placeholder="Pilih / ketik pembeli" />
       <datalist id="pembeli-list">
         {pembeliList.map(p => <option key={p} value={p} />)}
       </datalist>
 
       <label style={s.lbl}>Tujuan</label>
-      <input style={s.input} value={tujuan} onChange={e => setTujuan(e.target.value)}
+      <input style={s.input} aria-label="Tujuan" value={tujuan} onChange={e => setTujuan(e.target.value)}
         placeholder="mis. Industri KM 41 / TPK Antasari" />
 
       <label style={s.lbl}>Identitas Alat Angkut</label>
-      <input style={s.input} value={alat} onChange={e => setAlat(e.target.value)}
+      <input style={s.input} aria-label="Identitas alat angkut" value={alat} onChange={e => setAlat(e.target.value)}
         placeholder="No. polisi / nama alat angkut" autoCapitalize="characters" />
 
       <label style={s.lbl}>Jenis Kendaraan</label>
       <div style={s.chips}>
         {KENDARAAN.map(k => (
-          <button key={k} type="button" onClick={() => setKendaraan(kendaraan === k ? '' : k)}
+          <button key={k} type="button" aria-pressed={kendaraan === k} onClick={() => setKendaraan(kendaraan === k ? '' : k)}
             style={{ ...s.chip, ...(kendaraan === k ? s.chipOn : {}) }}>{k}</button>
         ))}
       </div>
 
       <label style={s.lbl}>ID / Barcode batang (pisah spasi / baris / koma)</label>
-      <textarea style={s.area} rows={7} value={teks} onChange={e => setTeks(e.target.value)}
+      <textarea style={s.area} rows={7} aria-label="ID atau barcode batang" value={teks} onChange={e => setTeks(e.target.value)}
         placeholder={'A1\nA2\n1907A01ITCI0000000000797541'} />
 
       <div style={s.count}>{unik.length} ID unik{ids.length !== unik.length ? ` (${ids.length - unik.length} duplikat diabaikan)` : ''}</div>
       {unik.length > 0 && (
         <div style={s.vol}>
-          Total volume: <b>{vol.total.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m³</b>
-          {' '}<span style={{ color: '#94a3b8', fontWeight: 400 }}>({vol.found}/{unik.length} batang di cache{vol.found < unik.length ? ' — sisanya potongan/belum sinkron' : ''})</span>
+          Total volume: <b>{fmtVol(vol.total)} m³</b>
+          {' '}<span style={{ color: 'var(--t-abu-tx3)', fontWeight: 400 }}>({vol.found}/{unik.length} batang di cache{vol.found < unik.length ? ' — sisanya potongan/belum sinkron' : ''})</span>
         </div>
       )}
       {dupCount > 0 && <div style={s.dup}>⚠ {dupCount} ID sudah ada di batch pending — akan dilewati saat simpan.</div>}
@@ -206,15 +207,16 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
       {pending.length === 0
         ? <div style={s.pEmpty}>Belum ada batch pending. Yang sudah masuk penjualan otomatis hilang dari daftar.</div>
         : pending.map((b, i) => (
-          <div key={b._local ? `L${b.local_id}` : b.id} style={s.pItem} onClick={() => openDetail(b)}>
-            <div style={{ ...s.pNum, background: b._local ? '#d97706' : '#2d6a9f' }}>{i + 1}</div>
+          <div key={b._local ? `L${b.local_id}` : b.id} style={s.pItem} role="button" tabIndex={0} onClick={() => openDetail(b)}
+            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(b))}>
+            <div style={{ ...s.pNum, background: b._local ? 'var(--c-warn)' : '#2d6a9f' }}>{i + 1}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={s.pName}>{b.nama}</div>
               <div style={s.pMeta}>{(b.ids_kayu || []).length} batang{b.pembeli ? ` · ${b.pembeli}` : ''}{b.jenis_kendaraan ? ` · ${b.jenis_kendaraan}` : ''}</div>
               <div style={s.pMeta}>
                 {b._local
                   ? <span style={s.badgeLocal}>{b.status === 'ERROR' ? '⚠ gagal kirim' : '⏳ antre (belum sinkron)'}</span>
-                  : (b.created_at ? new Date(b.created_at).toLocaleString('id-ID') : '')}
+                  : (b.created_at ? fmtTglSlashJam(b.created_at) : '')}
               </div>
             </div>
             <div style={s.pChev}>›</div>
@@ -223,7 +225,7 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
 
       {detail && (
         <div style={s.ov} onClick={() => { setDetail(null); setEdit(null) }}>
-          <div style={s.modal} onClick={e => e.stopPropagation()}>
+          <div style={s.modal} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={edit ? 'Ubah batch' : 'Detail batch'}>
             {!edit ? (
               <>
                 <div style={s.mTitle}>{detail.nama}</div>
@@ -232,34 +234,34 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
                 {(detail.jenis_kendaraan || detail.alat_angkut) && <div style={s.mMeta}>Angkut: {detail.jenis_kendaraan || '-'}{detail.alat_angkut ? ` · ${detail.alat_angkut}` : ''}</div>}
                 <div style={s.mStat}>
                   <div><div style={s.mStatN}>{(detail.ids_kayu || []).length}</div><div style={s.mStatL}>Total Batang</div></div>
-                  <div><div style={s.mStatN}>{dVol.total.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div><div style={s.mStatL}>Volume (m³)</div></div>
+                  <div><div style={s.mStatN}>{fmtVol(dVol.total)}</div><div style={s.mStatL}>Volume (m³)</div></div>
                 </div>
                 <div style={s.mIdsHead}>ID Batang ({(detail.ids_kayu || []).length})</div>
                 <div style={s.mIds}>{(detail.ids_kayu || []).map((id: string) => <div key={id} style={s.mId}>{id}</div>)}</div>
                 <div style={s.mBtns}>
-                  <button style={s.mEdit} onClick={() => startEdit(detail)} disabled={dBusy}>✎ Edit</button>
+                  <button style={s.mEdit} onClick={() => startEdit(detail)} disabled={dBusy}>✎ Ubah</button>
                   <button style={s.mDel} onClick={() => delBatch(detail)} disabled={dBusy}>🗑 Hapus</button>
                   <button style={s.mClose} onClick={() => setDetail(null)}>Tutup</button>
                 </div>
               </>
             ) : (
               <>
-                <div style={s.mTitle}>Edit Batch</div>
+                <div style={s.mTitle}>Ubah Batch</div>
                 <label style={s.lbl}>Nama</label>
-                <input style={s.input} value={edit.nama} onChange={e => setEdit(v => ({ ...v, nama: e.target.value }))} />
+                <input style={s.input} aria-label="Nama batch" value={edit.nama} onChange={e => setEdit(v => ({ ...v, nama: e.target.value }))} />
                 <label style={s.lbl}>Pembeli</label>
-                <input style={s.input} list="pembeli-list" value={edit.pembeli} onChange={e => setEdit(v => ({ ...v, pembeli: e.target.value }))} />
+                <input style={s.input} aria-label="Pembeli" list="pembeli-list" value={edit.pembeli} onChange={e => setEdit(v => ({ ...v, pembeli: e.target.value }))} />
                 <label style={s.lbl}>Tujuan</label>
-                <input style={s.input} value={edit.tujuan} onChange={e => setEdit(v => ({ ...v, tujuan: e.target.value }))} />
+                <input style={s.input} aria-label="Tujuan" value={edit.tujuan} onChange={e => setEdit(v => ({ ...v, tujuan: e.target.value }))} />
                 <label style={s.lbl}>Identitas Alat Angkut</label>
-                <input style={s.input} value={edit.alat_angkut} onChange={e => setEdit(v => ({ ...v, alat_angkut: e.target.value.toUpperCase() }))} />
+                <input style={s.input} aria-label="Identitas alat angkut" value={edit.alat_angkut} onChange={e => setEdit(v => ({ ...v, alat_angkut: e.target.value.toUpperCase() }))} />
                 <label style={s.lbl}>Jenis Kendaraan</label>
                 <div style={s.chips}>{KENDARAAN.map(k => (
-                  <button key={k} type="button" onClick={() => setEdit(v => ({ ...v, jenis_kendaraan: v?.jenis_kendaraan === k ? '' : k }))}
+                  <button key={k} type="button" aria-pressed={edit.jenis_kendaraan === k} onClick={() => setEdit(v => ({ ...v, jenis_kendaraan: v?.jenis_kendaraan === k ? '' : k }))}
                     style={{ ...s.chip, ...(edit.jenis_kendaraan === k ? s.chipOn : {}) }}>{k}</button>
                 ))}</div>
                 <label style={s.lbl}>ID / Barcode Batang (pisah spasi / baris / koma)</label>
-                <textarea style={s.area} rows={5} value={edit.ids}
+                <textarea style={s.area} rows={5} aria-label="ID atau barcode batang" value={edit.ids}
                   onChange={e => setEdit(v => ({ ...v, ids: e.target.value }))} />
                 <div style={s.count}>{[...new Set((edit.ids || '').split(/[\s,;]+/).map((x: Rec) => x.trim().toUpperCase()).filter(Boolean))].length} ID unik</div>
                 <div style={s.mBtns}>
@@ -277,40 +279,40 @@ export default function MobileKirimPenjualan({ online, afterQueue }: { online: b
 
 const s: Record<string, CSSProperties> = {
   h: { margin: '4px 0 6px', fontSize: 18 },
-  note: { fontSize: 12, color: '#64748b', marginBottom: 12 },
-  lbl: { display: 'block', fontSize: 12, color: '#475569', margin: '10px 0 4px', fontWeight: 600 },
-  input: { width: '100%', boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid #cbd5e1' },
-  area: { width: '100%', boxSizing: 'border-box', padding: '12px', fontSize: 15, fontFamily: 'monospace', borderRadius: 10, border: '1px solid #cbd5e1' },
+  note: { fontSize: 12, color: 'var(--t-abu-tx2)', marginBottom: 12 },
+  lbl: { display: 'block', fontSize: 12, color: 'var(--t-abu-tx)', margin: '10px 0 4px', fontWeight: 600 },
+  input: { width: '100%', boxSizing: 'border-box', padding: '13px', fontSize: 16, borderRadius: 10, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)' },
+  area: { width: '100%', boxSizing: 'border-box', padding: '12px', fontSize: 15, fontFamily: 'monospace', borderRadius: 10, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)' },
   chips: { display: 'flex', gap: 8, flexWrap: 'wrap' },
-  chip: { flex: 1, minWidth: 90, padding: '12px 8px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: 13 },
+  chip: { flex: 1, minWidth: 90, padding: '12px 8px', borderRadius: 10, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)', fontWeight: 700, fontSize: 13 },
   chipOn: { background: '#2d6a9f', color: '#fff', borderColor: '#2d6a9f' },
-  count: { marginTop: 8, fontSize: 13, color: '#0f766e', fontWeight: 700 },
-  vol: { marginTop: 4, fontSize: 13, color: '#0f172a' },
-  pHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '20px 0 8px', fontSize: 14, fontWeight: 800, color: '#1e293b' },
-  refresh: { fontSize: 12, padding: '5px 10px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155' },
-  pEmpty: { fontSize: 12, color: '#94a3b8', padding: '8px 2px' },
-  pItem: { display: 'flex', gap: 10, alignItems: 'flex-start', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, marginBottom: 8 },
+  count: { marginTop: 8, fontSize: 13, color: 'var(--t-teal-kuat)', fontWeight: 700 },
+  vol: { marginTop: 4, fontSize: 13, color: 'var(--c-text)' },
+  pHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '20px 0 8px', fontSize: 14, fontWeight: 800, color: 'var(--c-text)' },
+  refresh: { fontSize: 12, padding: '5px 10px', borderRadius: 8, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)' },
+  pEmpty: { fontSize: 12, color: 'var(--t-abu-tx3)', padding: '8px 2px' },
+  pItem: { display: 'flex', gap: 10, alignItems: 'flex-start', background: 'var(--c-surface)', border: '1px solid var(--t-abu-garis2)', borderRadius: 10, padding: 10, marginBottom: 8 },
   pNum: { flexShrink: 0, width: 26, height: 26, borderRadius: '50%', background: '#2d6a9f', color: '#fff', fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  pName: { fontWeight: 700, fontSize: 14, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  pMeta: { fontSize: 12, color: '#64748b' },
-  pChev: { flexShrink: 0, alignSelf: 'center', color: '#94a3b8', fontSize: 24, fontWeight: 700 },
-  badgeLocal: { display: 'inline-block', background: '#fef3c7', color: '#92400e', borderRadius: 6, padding: '1px 6px', fontSize: 11, fontWeight: 700 },
-  dup: { marginTop: 6, padding: '8px 10px', background: '#fef3c7', color: '#92400e', borderRadius: 8, fontSize: 13 },
+  pName: { fontWeight: 700, fontSize: 14, color: 'var(--c-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  pMeta: { fontSize: 12, color: 'var(--t-abu-tx2)' },
+  pChev: { flexShrink: 0, alignSelf: 'center', color: 'var(--t-abu-tx3)', fontSize: 24, fontWeight: 700 },
+  badgeLocal: { display: 'inline-block', background: 'var(--t-kuning-bg3)', color: 'var(--t-oranye-tx)', borderRadius: 6, padding: '1px 6px', fontSize: 11, fontWeight: 700 },
+  dup: { marginTop: 6, padding: '8px 10px', background: 'var(--t-kuning-bg3)', color: 'var(--t-oranye-tx)', borderRadius: 8, fontSize: 13 },
   ov: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 'calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)', boxSizing: 'border-box' },
-  modal: { background: '#fff', width: '100%', maxWidth: 460, maxHeight: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', borderRadius: 16, padding: 18, boxSizing: 'border-box' },
-  mTitle: { fontSize: 18, fontWeight: 800, color: '#0f172a', marginBottom: 4 },
-  mMeta: { fontSize: 13, color: '#475569' },
+  modal: { background: 'var(--c-surface)', width: '100%', maxWidth: 460, maxHeight: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', borderRadius: 16, padding: 18, boxSizing: 'border-box' },
+  mTitle: { fontSize: 18, fontWeight: 800, color: 'var(--c-text)', marginBottom: 4 },
+  mMeta: { fontSize: 13, color: 'var(--t-abu-tx)' },
   mStat: { display: 'flex', gap: 12, margin: '14px 0' },
-  mStatN: { fontSize: 22, fontWeight: 800, color: '#2d6a9f' },
-  mStatL: { fontSize: 11, color: '#64748b' },
-  mIdsHead: { fontSize: 12, fontWeight: 700, color: '#475569', margin: '4px 0 6px' },
+  mStatN: { fontSize: 22, fontWeight: 800, color: 'var(--c-blue)' },
+  mStatL: { fontSize: 11, color: 'var(--t-abu-tx2)' },
+  mIdsHead: { fontSize: 12, fontWeight: 700, color: 'var(--t-abu-tx)', margin: '4px 0 6px' },
   mIds: { display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: '30vh', overflowY: 'auto' },
-  mId: { fontSize: 12, fontFamily: 'monospace', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 6, padding: '4px 8px', color: '#0f172a' },
+  mId: { fontSize: 12, fontFamily: 'monospace', background: 'var(--t-abu-bg)', border: '1px solid var(--t-abu-garis2)', borderRadius: 6, padding: '4px 8px', color: 'var(--c-text)' },
   mBtns: { display: 'flex', gap: 8, marginTop: 16 },
   mEdit: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: '#2d6a9f', color: '#fff', fontWeight: 700, fontSize: 15 },
-  mDel: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 700, fontSize: 15 },
-  mClose: { flex: 1, padding: 13, borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: 15 },
-  msg: { marginTop: 10, padding: '8px 10px', background: '#eff6ff', color: '#1e3a5f', borderRadius: 8, fontSize: 13 },
-  saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: 16 },
+  mDel: { flex: 1, padding: 13, borderRadius: 10, border: 'none', background: 'var(--c-danger)', color: '#fff', fontWeight: 700, fontSize: 15 },
+  mClose: { flex: 1, padding: 13, borderRadius: 10, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)', fontWeight: 700, fontSize: 15 },
+  msg: { marginTop: 10, padding: '8px 10px', background: 'var(--t-biru-bg)', color: 'var(--t-biru-tx)', borderRadius: 8, fontSize: 13 },
+  saveBtn: { width: '100%', marginTop: 16, padding: '15px', borderRadius: 10, border: 'none', background: 'var(--c-success)', color: '#fff', fontWeight: 800, fontSize: 16 },
 }

@@ -213,11 +213,11 @@ function SipashutGrandCards({ summary }: { summary: Rec }) {
               style={{borderTop:'1px solid var(--c-border)'}}>
               <div className="flex justify-between">
                 <span>KBK ≤19 cm (10-19)</span>
-                <span>{fmtSBz(j.KBK?.btg)} btg · {fmtSVz(j.KBK?.vol)} m³</span>
+                <span>{fmtSBz(j.KBK?.btg)} batang · {fmtSVz(j.KBK?.vol)} m³</span>
               </div>
               <div className="flex justify-between">
                 <span>Grand Total KBS-KB60</span>
-                <span>{fmtSBz(j.grand_btg)} btg · {fmtSVz(j.grand_vol)} m³</span>
+                <span>{fmtSBz(j.grand_btg)} batang · {fmtSVz(j.grand_vol)} m³</span>
               </div>
             </div>
           </div>
@@ -385,7 +385,7 @@ function RealisasiPerPetak() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 flex flex-wrap items-end gap-3">
+      <div className="bf p-4 flex flex-wrap items-end gap-3">
         <div>
           <label className="label">Tahun</label>
           <select className="input" value={tahun} onChange={e=>setTahun(Number(e.target.value))}>
@@ -406,9 +406,9 @@ function RealisasiPerPetak() {
       : !data ? null : (
         <>
           <Section title={`A1. Realisasi Pengukuran — Ø ≥ 20 cm (m³) — ${data.tahun}`}  sec={data.pengukuran.k20}   color="#0d7a6e" />
-          <Section title={`A2. Realisasi Pengukuran — Ø 10-19 cm (m³) — ${data.tahun}`} sec={data.pengukuran.k1019} color="#b45309" />
-          <Section title={`B1. Realisasi LHP — Ø ≥ 20 cm (m³) — ${data.tahun}`}          sec={data.lhp.k20}          color="#2563eb" />
-          <Section title={`B2. Realisasi LHP — Ø 10-19 cm (m³) — ${data.tahun}`}         sec={data.lhp.k1019}        color="#b45309" />
+          <Section title={`A2. Realisasi Pengukuran — Ø 10-19 cm (m³) — ${data.tahun}`} sec={data.pengukuran.k1019} color="var(--t-oranye-tx2)" />
+          <Section title={`B1. Realisasi LHP — Ø ≥ 20 cm (m³) — ${data.tahun}`}          sec={data.lhp.k20}          color="var(--c-blue)" />
+          <Section title={`B2. Realisasi LHP — Ø 10-19 cm (m³) — ${data.tahun}`}         sec={data.lhp.k1019}        color="var(--t-oranye-tx2)" />
         </>
       )}
       <p className="text-xs" style={{color:'var(--c-text3)'}}>
@@ -467,7 +467,7 @@ function LuasanPerPetak() {
   return (
     <div className="space-y-4">
       {nMelebihi > 0 && (
-        <div className="card p-3 border-l-4 flex items-start gap-2" style={{ borderColor:'#dc2626', background:'rgba(220,38,38,.06)' }}>
+        <div className="card p-3 border-l-4 flex items-start gap-2" style={{ borderColor:'var(--c-danger)', background:'rgba(220,38,38,.06)' }}>
           <AlertCircle size={16} className="text-red-600 mt-0.5" />
           <div className="text-xs text-red-700"><b>{nMelebihi} petak melebihi luas rencana</b> - realisasi s.d bulan ini &gt; rencana. Cek baris merah di tabel.</div>
         </div>
@@ -483,7 +483,7 @@ function LuasanPerPetak() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <div><label style={lbl}>Blok</label>
               <select className="input text-sm" value={fRl.kode_blok} onChange={e => setFRl(s=>({...s,kode_blok:e.target.value}))}>
-                <option value="">- Blok -</option>{blokOpts.map(b => <option key={b}>{b}</option>)}
+                <option value="">— Pilih blok —</option>{blokOpts.map(b => <option key={b}>{b}</option>)}
               </select></div>
             <div><label style={lbl}>Petak</label><input className="input text-sm" value={fRl.petak} onChange={e => setFRl(s=>({...s,petak:e.target.value}))} placeholder="Petak" /></div>
             <div><label style={lbl}>Tanggal</label><input type="date" className="input text-sm" value={fRl.tanggal} onChange={e => setFRl(s=>({...s,tanggal:e.target.value}))} /></div>
@@ -504,7 +504,7 @@ function LuasanPerPetak() {
             <select className="input text-sm" style={{ width:90 }} value={tahun} onChange={e => setTahun(+e.target.value)}>
               {tahunOptions().map(y => <option key={y}>{y}</option>)}
             </select>
-            <button className="btn btn-secondary btn-sm" onClick={loadRekap} disabled={loading}><RefreshCw size={13} className={loading?'animate-spin':''} /></button>
+            <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={loadRekap} disabled={loading}><RefreshCw size={13} className={loading?'animate-spin':''} /></button>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -526,7 +526,7 @@ function LuasanPerPetak() {
                     <td className="num font-mono text-xs">{fmtVol(r.r_lalu)}</td>
                     <td className="num font-mono text-xs font-bold">{fmtVol(r.r_ini)}</td>
                     <td className="num font-mono text-xs">{fmtVol(r.r_sd)}</td>
-                    <td className="num font-mono text-xs" style={{ color: r.sisa < 0 ? '#dc2626' : 'var(--c-text)' }}>{r.luas_rencana ? fmtVol(r.sisa) : '-'}</td>
+                    <td className="num font-mono text-xs" style={{ color: r.sisa < 0 ? 'var(--c-danger)' : 'var(--c-text)' }}>{r.luas_rencana ? fmtVol(r.sisa) : '-'}</td>
                     <td>{r.melebihi
                       ? <span className="badge" style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)' }}>Melebihi Rencana</span>
                       : (r.luas_rencana ? <span className="badge" style={{ background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' }}>Dalam Rencana</span>
@@ -753,7 +753,7 @@ function SipashutPelaporan() {
           <div className="flex gap-2 items-center">
             <input className="input text-sm" style={{ width:170 }} placeholder="Cari ID/jenis…" value={fq}
               onChange={e => setFq(e.target.value)} onKeyDown={e => e.key==='Enter' && loadList()} />
-            <button className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}><RefreshCw size={13} className={loading?'animate-spin':''} /></button>
+            <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}><RefreshCw size={13} className={loading?'animate-spin':''} /></button>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -771,7 +771,7 @@ function SipashutPelaporan() {
                   <td className="num font-mono text-xs">{r.volume_m3 != null ? fmtVol(r.volume_m3) : '-'}</td>
                   <td className="text-xs">{fmtTgl(r.tanggal_lapor)}</td>
                   <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
-                  {canEdit && <td><button className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>}
+                  {canEdit && <td><button aria-label="Hapus" title="Hapus" className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>}
                 </tr>
               ))}
             </tbody>
@@ -804,7 +804,7 @@ function TabSIPASHUTMain() {
   return (
     <div className="space-y-4">
       {/* ── Filter - sama seperti LMKB ── */}
-      <div className="card p-3 flex flex-wrap gap-3 items-end">
+      <div className="bf p-3 flex flex-wrap items-end gap-3">
         <div>
           <label className="block text-xs text-[var(--c-text2)] mb-1">Tahun</label>
           <input type="number" className="input w-24" value={tahun}
@@ -935,7 +935,7 @@ function TabPemanenan() {
 
   return (
     <div className="space-y-4">
-      <div className="card p-3 flex flex-wrap gap-3 items-end">
+      <div className="bf p-3 flex flex-wrap items-end gap-3">
         <div>
           <label className="block text-xs text-[var(--c-text2)] mb-1">Tahun</label>
           <input type="number" className="input w-24" value={tahun}

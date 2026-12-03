@@ -17,6 +17,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan, OPSI_KELOMPOK, OPSI_SORTIMEN, OPSI_KELAS_DIAMETER, labelOpsi } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 import { useConfirm } from '../components/ConfirmModal'
 
@@ -66,353 +67,178 @@ function BadgeLhc({ val }: { val: any }) {
 // ══════════════════════════════════════════════════════
 function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: any[]) => any; onSuccess: (...args: any[]) => any }) {
   usePopupTutup(onClose)
-  const [step, setStep]         = useState(1)   // 1=filter&pilih, 2=konfig, 3=hasil
-  const [loading, setLoading]   = useState(false)
-  const [data, setData]         = useState<Rec[]>([])
-  const [summary, setSummary]   = useState<Rec[]>([])
-  const [selected, setSelected] = useState(new Set())
-  const [blokFilter, setBlokFilter] = useState('')
-  const [blokList, setBlokList] = useState<Rec[]>([])
-  const [result, setResult]     = useState<Rec | null>(null)
-  const [konfig, setKonfig]     = useState({
-    no_lhp: '',
-    tanggal_lhp: new Date().toISOString().slice(0,10),
-    tahun_produksi: new Date().getFullYear(),
-    tpk_hutan: 'TPK-HTN-KM88',
-    prefix_id: `A${String(new Date().getFullYear()).slice(2)}`,
-    kontraktor: '',
-  })
+  const [loading, setLoading]     = useState(false)
+  const [menyimpan, setMenyimpan] = useState(false)
+  const [data, setData]           = useState<Rec[]>([])
+  const [selected, setSelected]   = useState(new Set<number>())
+  const [blokList, setBlokList]   = useState<Rec[]>([])
+  const [result, setResult]       = useState<Rec | null>(null)
+  // hanya batang belum LHP yang sudah ada di Buku Ukur (syarat trigger LHP) yang ditawarkan
+  const [saring, setSaring]       = useState({ blok: '', sortimen: '', kelompok: '', q: '' })
+  const [noLhp, setNoLhp]         = useState('')
+  const [tanggal, setTanggal]     = useState(new Date().toISOString().slice(0, 10))
 
-  // Load blok list dari master
-  useEffect(() => {
-    api.get('/master/dropdown').then(r => setBlokList(r.data.blok || [])).catch(()=>{})
-    loadLHC()
-  }, [])
+  useEffect(() => { api.get('/master/dropdown').then(r => setBlokList(r.data.blok || [])).catch(() => {}) }, [])
 
-  const [cariPengukuran, setCariPengukuran] = useState('')
-
-  const loadLHC = async (blok='', cari='') => {
-    setLoading(true)
+  const muat = async (f = saring) => {
+    setLoading(true); setSelected(new Set())
     try {
-      const { data: res } = await api.get('/pengukuran', {
-        params: { blok, q: cari, per_page: 200, kelompok: '' }
-      })
-      // Load semua halaman
-      let allData = res.data || []
-      const totalPages = res.total_pages || 1
-      for (let p = 2; p <= Math.min(totalPages, 50); p++) {
-        const { data: r2 } = await api.get('/pengukuran', {
-          params: { blok, q: cari, per_page: 200, page: p }
-        })
-        allData = [...allData, ...(r2.data || [])]
+      const params = { ...f, belum_lhp: 1, ada_buku_ukur: 1, per_page: 200 }
+      const { data: res } = await api.get('/pengukuran', { params })
+      let semua: Rec[] = res.data || []
+      for (let p = 2; p <= Math.min(res.total_pages || 1, 50); p++) {
+        const { data: r2 } = await api.get('/pengukuran', { params: { ...params, page: p } })
+        semua = semua.concat(r2.data || [])
       }
-      setData(allData.filter((r: Rec) => r.status_lhp === 'BELUM_LHP' || !r.status_lhp))
-      setSummary([])
+      setData(semua)
     } catch {} finally { setLoading(false) }
   }
+  useEffect(() => { muat() }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggleAll = () => {
-    if (selected.size === data.length) setSelected(new Set())
-    else setSelected(new Set(data.map(r => r.id)))
+  const ubahSaring = (k: string, v: string) => {
+    const f = { ...saring, [k]: v }
+    setSaring(f)
+    if (k !== 'q') muat(f)
   }
-  const toggle = (id: string) => {
-    const s = new Set(selected)
-    s.has(id) ? s.delete(id) : s.add(id)
-    setSelected(s)
-  }
+  const toggleAll = () => setSelected(selected.size === data.length ? new Set() : new Set(data.map(r => r.id)))
+  const toggle = (id: number) => { const s = new Set(selected); if (s.has(id)) s.delete(id); else s.add(id); setSelected(s) }
 
-  const doGenerate = async () => {
-    if (selected.size === 0) return
-    setLoading(true)
+  const simpan = async () => {
+    if (!selected.size || !noLhp.trim() || !tanggal) return
+    setMenyimpan(true)
     try {
-      const { data: res } = await api.post('/lhp/generate-dari-pengukuran', {
-        pengukuran_ids: [...selected],
-        ...konfig,
-      })
+      const { data: res } = await api.post('/lhp/generate-dari-pengukuran',
+        { pengukuran_ids: [...selected], no_lhp: noLhp.trim(), tanggal_lhp: tanggal },
+        { timeout: 600000, validateStatus: s => s < 500 })
       setResult(res)
-      setStep(3)
+      if ((res.inserted || 0) > 0) muat()
     } catch (err) {
-      setResult({ ok:false, pesan: err.response?.data?.error || 'Gagal generate' })
-      setStep(3)
-    } finally { setLoading(false) }
+      setResult({ pesan: err.response?.data?.error || 'Gagal membuat LHP' })
+    } finally { setMenyimpan(false) }
   }
 
-  // Rekap yang dipilih
-  const selectedRows  = data.filter(r => selected.has(r.id))
-  const totalVolPilih = selectedRows.reduce((a,r) => a + Number(r.volume_m3||0), 0)
+  const volPilih = data.filter(r => selected.has(r.id)).reduce((a, r) => a + Number(r.volume_m3 || 0), 0)
+  const siap = selected.size > 0 && noLhp.trim() !== '' && tanggal !== ''
+  const sukses = (result?.inserted || 0) > 0
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.6)', backdropFilter:'blur(6px)' }}>
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
+      <div className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
-
-        {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
-            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>
-              Buat LHP dari Data Pengukuran
-            </h2>
+            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Buat LHP dari Data Pengukuran</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>
-              Pilih Data Pengukuran yang akan dibuatkan Laporan Hasil Produksi (LHP)
+              Hanya batang yang belum LHP dan sudah diinput di Buku Ukur. ID batang tetap sama dengan Pengukuran.
             </p>
           </div>
-          {/* Step indicator */}
-          <div className="flex items-center gap-2 text-xs">
-            {['Pilih Data','Konfigurasi','Selesai'].map((s,i) => (
-              <div key={i} className="flex items-center gap-1">
-                <div className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs"
-                  style={{
-                    background: step>i+1?'var(--c-accent)': step===i+1?'var(--c-accent)':'var(--c-surface2)',
-                    color: step>=i+1?'#fff':'var(--c-text3)',
-                    border: `2px solid ${step>=i+1?'var(--c-accent)':'var(--c-border)'}`
-                  }}>
-                  {step>i+1?'✓':i+1}
-                </div>
-                <span style={{ color: step===i+1?'var(--c-accent)':'var(--c-text3)' }}>{s}</span>
-                {i<2 && <ArrowRight size={12} style={{ color:'var(--c-text3)' }}/>}
-              </div>
-            ))}
+          <button onClick={onClose} className="p-1.5 rounded-lg" aria-label="Tutup" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-3">
+          <div className="bf flex gap-2 flex-wrap items-center">
+            <select className="input w-auto" aria-label="Blok" value={saring.blok} onChange={e => ubahSaring('blok', e.target.value)}>
+              <option value="">Semua Blok</option>
+              {blokList.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
+            </select>
+            <select className="input w-auto" aria-label="Sortimen" value={saring.sortimen} onChange={e => ubahSaring('sortimen', e.target.value)}>
+              <option value="">Semua Sortimen</option>
+              <option value="KBK">KBK (10-19 cm)</option>
+              <option value="KBS">KBS (20-29 cm)</option>
+              <option value="KB">KB (30 cm ke atas)</option>
+            </select>
+            <select className="input w-auto" aria-label="Kelompok jenis" value={saring.kelompok} onChange={e => ubahSaring('kelompok', e.target.value)}>
+              <option value="">Semua Kelompok</option>
+              <option value="Meranti">Meranti</option>
+              <option value="RC">Rimba Campuran</option>
+              <option value="KI">Kayu Indah</option>
+            </select>
+            <input className="input flex-1 min-w-[180px]" placeholder="Cari ID batang, jenis, petak…"
+              value={saring.q} onChange={e => ubahSaring('q', e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && muat()}/>
+            <button className="btn btn-secondary btn-sm" onClick={() => muat()}><Search size={13}/> Cari</button>
           </div>
-        </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto">
-
-          {/* ── STEP 1: Pilih data ── */}
-          {step === 1 && (
-            <div className="p-5 space-y-4">
-              {/* Filter */}
-              <div className="flex gap-3 flex-wrap">
-                <select className="input w-auto flex-1"
-                  value={blokFilter}
-                  onChange={e => { setBlokFilter(e.target.value); loadLHC(e.target.value, cariPengukuran) }}>
-                  <option value="">Semua Blok RKT</option>
-                  {blokList.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
-                </select>
-                <input className="input flex-1" placeholder="Cari no batang / ID barcode..."
-                  value={cariPengukuran}
-                  onChange={e => setCariPengukuran(e.target.value)}
-                  onKeyDown={e => e.key==='Enter' && loadLHC(blokFilter, cariPengukuran)}/>
-                <button className="btn btn-primary btn-sm" onClick={() => loadLHC(blokFilter, cariPengukuran)}>
-                  <Search size={13}/> Cari
-                </button>
-                <button className="btn btn-secondary btn-sm" onClick={() => { setCariPengukuran(''); loadLHC(blokFilter, '') }}>
-                  <RefreshCw size={13}/> Muat ulang
-                </button>
-              </div>
-
-              {/* Summary per blok */}
-              {summary.length > 0 && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                  {summary.filter(s => s.belum_lhp > 0).slice(0,4).map((s,i) => (
-                    <div key={i} className="rounded-xl p-3 cursor-pointer transition-all"
-                      style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}
-                      onClick={() => { setBlokFilter(s.kode_blok); loadLHC(s.kode_blok) }}>
-                      <div className="text-xs font-bold truncate" style={{ color:'var(--c-text)' }}>
-                        {s.kode_blok}
-                      </div>
-                      <div className="text-lg font-bold font-mono" style={{ color:'var(--c-accent)' }}>{s.belum_lhp}</div>
-                      <div className="text-xs" style={{ color:'var(--c-text2)' }}>belum LHP</div>
-                    </div>
-                  ))}
-                </div>
+          <div className="rounded-xl overflow-hidden" style={{ border:'1px solid var(--c-border)' }}>
+            <div className="flex items-center justify-between px-4 py-2.5"
+              style={{ background:'var(--c-surface2)', borderBottom:'1px solid var(--c-border)' }}>
+              <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold" style={{ color:'var(--c-text)' }}>
+                <input type="checkbox" checked={selected.size === data.length && data.length > 0} onChange={toggleAll} className="w-4 h-4"/>
+                Pilih semua ({fmt(data.length, 0)} batang)
+              </label>
+              {selected.size > 0 && (
+                <span className="text-xs font-semibold" style={{ color:'var(--c-accent)' }}>
+                  {fmt(selected.size, 0)} batang dipilih · {fmtV(volPilih)} m³
+                </span>
               )}
-
-              {/* Tabel pilih */}
-              <div className="rounded-xl overflow-hidden" style={{ border:'1px solid var(--c-border)' }}>
-                <div className="flex items-center justify-between px-4 py-2.5"
-                  style={{ background:'var(--c-surface2)', borderBottom:'1px solid var(--c-border)' }}>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold"
-                    style={{ color:'var(--c-text)' }}>
-                    <input type="checkbox" checked={selected.size===data.length && data.length>0}
-                      onChange={toggleAll} className="w-4 h-4 accent-teal-600"/>
-                    Pilih Semua ({data.length})
-                  </label>
-                  {selected.size > 0 && (
-                    <div className="text-xs font-semibold px-3 py-1 rounded-full"
-                      style={{ background:'var(--c-accent3)', color:'var(--c-accent)' }}>
-                      {selected.size} dipilih · {fmtV(totalVolPilih)} m³
-                    </div>
-                  )}
-                </div>
-                <div className="overflow-x-auto max-h-64">
-                  {loading ? (
-                    <div className="p-8 text-center">
-                      <Spinner size={28} className="ld-tengah mb-2" />
-                      <div className="text-sm" style={{ color:'var(--c-text2)' }}>Memuat data LHC…</div>
-                    </div>
-                  ) : data.length === 0 ? (
-                    <div className="p-8 text-center">
-                      <CheckCircle2 size={28} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
-                      <div className="text-sm font-semibold" style={{ color:'var(--c-text2)' }}>Semua data LHC sudah jadi LHP</div>
-                    </div>
-                  ) : (
-                    <table className="tbl">
-                      <thead>
-                        <tr>
-                          <th className="w-8"></th>
-                          <th>ID Batang LHC</th>
-                          <th>Blok / Petak</th>
-                          <th>Jenis</th>
-                          <th>Kelompok</th>
-                          <th className="num">D.Rata (cm)</th>
-                          <th className="num">Panjang (m)</th>
-                          <th className="num">Volume m³</th>
-                          <th>Kel. Diam</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.map(r => (
-                          <tr key={r.id} className={selected.has(r.id)?'selected':''} onClick={() => toggle(r.id)}
-                            style={{ cursor:'pointer', background: selected.has(r.id)?'var(--c-accent3)':'' }}>
-                            <td onClick={e=>e.stopPropagation()}>
-                              <input type="checkbox" checked={selected.has(r.id)}
-                                onChange={() => toggle(r.id)} className="w-4 h-4 accent-teal-600"/>
-                            </td>
-                            <td className="font-mono text-xs font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</td>
-                            <td className="text-xs">
-                              <div className="font-medium">{(r.kode_blok||'')}</div>
-                              <div style={{ color:'var(--c-text2)' }}>Petak {r.petak}</div>
-                            </td>
-                            <td className="text-xs font-medium">{r.jenis}</td>
-                            <td><BadgeKelompok val={r.kelompok_jenis}/></td>
-                            <td className="num font-mono">{fmtD(r.diameter_rata_cm)}</td>
-                            <td className="num font-mono">{fmtD(r.panjang_m)}</td>
-                            <td className="num font-mono font-bold">{fmtV(r.volume_m3)}</td>
-                            <td><span className="text-xs" style={{ color:'var(--c-text2)' }}>{r.kelompok_diameter}</span></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
             </div>
-          )}
-
-          {/* ── STEP 2: Konfigurasi ── */}
-          {step === 2 && (
-            <div className="p-6 space-y-4 max-w-lg mx-auto">
-              <div className="rounded-xl p-4" style={{ background:'var(--c-accent3)', border:'1px solid var(--c-accent2)' }}>
-                <div className="text-sm font-bold" style={{ color:'var(--c-accent)' }}>
-                  {selected.size} batang dipilih · Volume: {fmtV(totalVolPilih)} m³
-                </div>
-              </div>
-              <div className="space-y-3">
-                <div>
-		  <div>
-                  <label className="label">No. LHP *</label>
-                  <input className="input" placeholder="Contoh: LHP-2025-001"
-                    value={konfig.no_lhp}
-                    onChange={e => setKonfig(k=>({...k,no_lhp:e.target.value}))}/>
-                </div>
-                <div>
-                  <label className="label">Tanggal LHP *</label>
-                  <input className="input" type="date" value={konfig.tanggal_lhp}
-                    onChange={e => setKonfig(k=>({...k,tanggal_lhp:e.target.value}))}/>
-                </div>
-                  <label className="label">Tahun Produksi *</label>
-                  <input className="input" type="number" value={konfig.tahun_produksi}
-                    onChange={e => setKonfig(k=>({...k,tahun_produksi:+e.target.value}))}/>
-                </div>
-                <div>
-                  <label className="label">Prefix ID Kayu *</label>
-                  <input className="input" value={konfig.prefix_id}
-                    onChange={e => setKonfig(k=>({...k,prefix_id:e.target.value.toUpperCase()}))}/>
-                  <p className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>
-                    Contoh: A25 → ID kayu: A250001, A250002, …
-                  </p>
-                </div>
-                <div>
-                  <label className="label">TPK Hutan</label>
-                  <input className="input" value={konfig.tpk_hutan}
-                    onChange={e => setKonfig(k=>({...k,tpk_hutan:e.target.value}))}/>
-                </div>
-                <div>
-                  <label className="label">Kontraktor</label>
-                  <input className="input" placeholder="Nama kontraktor (opsional)"
-                    value={konfig.kontraktor}
-                    onChange={e => setKonfig(k=>({...k,kontraktor:e.target.value}))}/>
-                </div>
-              </div>
+            <div className="overflow-auto max-h-72">
+              {loading ? (
+                <div className="p-8 text-center"><Spinner size={28} className="ld-tengah" /></div>
+              ) : data.length === 0 ? (
+                <div className="p-8 text-center text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
+              ) : (
+                <table className="tbl">
+                  <thead><tr>
+                    <th className="w-8"></th><th>ID Batang</th><th>Blok / Petak</th><th>Jenis</th><th>Kelompok</th>
+                    <th className="num">Diameter (cm)</th><th className="num">Panjang (m)</th><th className="num">Volume (m³)</th><th>Kelas Diameter</th>
+                  </tr></thead>
+                  <tbody>
+                    {data.map(r => (
+                      <tr key={r.id} onClick={() => toggle(r.id)}
+                        style={{ cursor:'pointer', background: selected.has(r.id) ? 'var(--c-accent3)' : '' }}>
+                        <td onClick={e => e.stopPropagation()}>
+                          <input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} className="w-4 h-4"/>
+                        </td>
+                        <td className="font-mono text-xs font-bold">{r.id_kayu}</td>
+                        <td className="text-xs">{r.kode_blok} · Petak {r.petak}</td>
+                        <td className="text-xs">{r.jenis}</td>
+                        <td><BadgeKelompok val={r.kelompok_jenis}/></td>
+                        <td className="num">{fmtD(r.diameter_rata_cm)}</td>
+                        <td className="num">{fmtD(r.panjang_m)}</td>
+                        <td className="num">{fmtV(r.volume_m3)}</td>
+                        <td className="text-xs">{r.kelompok_diameter}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
-          )}
+          </div>
 
-          {/* ── STEP 3: Hasil ── */}
-          {step === 3 && result && (
-            <div className="p-6 space-y-4">
-              <div className="rounded-xl p-5 text-center"
-                style={{
-                  background: result.ok ? 'var(--c-success-bg)' : 'var(--c-danger-bg)',
-                  border: `1px solid ${result.ok ? 'var(--t-hijau-garis)' : 'var(--t-merah-garis)'}`
-                }}>
-                {result.ok
-                  ? <CheckCircle2 size={40} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
-                  : <XCircle size={40} className="mx-auto mb-2" style={{ color:'var(--c-danger)' }}/>}
-                <div className="font-bold text-base" style={{ color: result.ok?'var(--c-success)':'var(--c-danger)' }}>
-                  {result.pesan}
-                </div>
-              </div>
-              {result.ok && result.data?.length > 0 && (
-                <div className="rounded-xl overflow-hidden" style={{ border:'1px solid var(--c-border)' }}>
-                  <div className="px-4 py-2.5 font-bold text-xs uppercase tracking-wide"
-                    style={{ background:'var(--c-surface2)', color:'var(--c-text2)' }}>
-                    Data LHP yang berhasil dibuat
-                  </div>
-                  <div className="overflow-x-auto max-h-48">
-                    <table className="tbl">
-                      <thead><tr><th>ID LHP (Baru)</th><th>Jenis</th></tr></thead>
-                      <tbody>
-                        {result.data.map((r: Rec,i: number) => (
-                          <tr key={i}>
-                            <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</td>
-                            <td className="text-xs">{r.jenis}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-              {result.errors?.length > 0 && (
-                <div className="space-y-1">
-                  {result.errors.map((e: Rec,i: number) => (
-                    <div key={i} className="text-xs px-3 py-1.5 rounded-lg" style={{ background:'var(--c-danger-bg)', color:'var(--c-danger)' }}>
-                      LHC #{e.lhc_id}: {e.error}
-                    </div>
-                  ))}
-                </div>
-              )}
+          {result && (
+            <div className="rounded-xl p-3 space-y-1 text-sm"
+              style={{ background: sukses ? 'var(--c-success-bg)' : 'var(--c-danger-bg)', color: sukses ? 'var(--c-success)' : 'var(--c-danger)' }}>
+              <div className="font-semibold">{result.pesan || result.error}</div>
+              {(result.error_detail || []).slice(0, 20).map((e: Rec, i: number) => (
+                <div key={i} className="text-xs">{e.id_batang}: {e.error}</div>
+              ))}
             </div>
           )}
         </div>
 
-        {/* Footer */}
-        <div className="flex justify-between px-6 py-4 flex-shrink-0"
+        <div className="flex flex-wrap items-end gap-3 px-6 py-4 flex-shrink-0"
           style={{ borderTop:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
-          <button onClick={onClose} className="btn btn-secondary">Tutup</button>
-          <div className="flex gap-2">
-            {step === 1 && (
-              <button onClick={() => setStep(2)} disabled={selected.size===0} className="btn btn-primary">
-                Lanjut Konfigurasi <ArrowRight size={14}/>
-              </button>
-            )}
-            {step === 2 && (
-              <>
-                <button onClick={() => setStep(1)} className="btn btn-secondary">← Kembali</button>
-                <button onClick={doGenerate} disabled={loading} className="btn btn-primary">
-                  {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><FileCheck size={14}/> Buat LHP</>}
-                </button>
-              </>
-            )}
-            {step === 3 && result?.ok && (
-              <button onClick={() => { onSuccess(); onClose() }} className="btn btn-primary">
-                <Layers size={14}/> Lihat Data LHP
-              </button>
-            )}
+          <div>
+            <label className="label">No. LHP *</label>
+            <input className="input" placeholder="Contoh: LHP-2025-001" value={noLhp} onChange={e => setNoLhp(e.target.value)}/>
           </div>
+          <div>
+            <label className="label">Tanggal LHP *</label>
+            <input className="input" type="date" value={tanggal} onChange={e => setTanggal(e.target.value)}/>
+          </div>
+          <div className="flex-1"/>
+          <button onClick={onClose} className="btn btn-secondary">Tutup</button>
+          {sukses && (
+            <button onClick={() => { onSuccess(); onClose() }} className="btn btn-secondary"><Layers size={14}/> Lihat Data LHP</button>
+          )}
+          <button onClick={simpan} disabled={!siap || menyimpan} className="btn btn-primary">
+            {menyimpan
+              ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</>
+              : <><FileCheck size={14}/> Buat LHP ({fmt(selected.size, 0)} batang)</>}
+          </button>
         </div>
       </div>
     </div>
@@ -805,8 +631,9 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
     setLoading(true)
     const fd = new FormData(); fd.append('file', file)
     try {
+      // ribuan batang ke DB jauh bisa > 60 dtk bawaan (sama dengan unggah Pengukuran)
       const { data } = await api.post('/lhp/upload', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600000,
         validateStatus: s => s < 500
       })
       if (data.ok || (data.inserted||0) > 0) {
@@ -833,7 +660,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
             <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel LHP</h2>
             <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Data harus cocok 100% dengan Data Pengukuran</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 space-y-4">
           <button onClick={doTemplate}
@@ -869,7 +696,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
               ) : (
                 <>
                   <Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih file Excel LHP</div>
+                  <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas Excel LHP</div>
                   <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>.xlsx saja</div>
                 </>
               )}
@@ -890,7 +717,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     ['Insert Baru', result.inserted||0, 'var(--c-success)'],
-                    ['Dilewati (duplikat)', result.skipped||0, '#d97706'],
+                    ['Dilewati (duplikat)', result.skipped||0, 'var(--c-warn)'],
                     ['Error', result.errors||0, 'var(--c-danger)'],
                   ].map(([l,v,c])=>(
                     <div key={l} className="text-center p-2 rounded-lg" style={{ background:'rgba(255,255,255,0.7)' }}>
@@ -980,7 +807,7 @@ function ModalEditLHP({ batang, onClose, onSuccess }: { batang: LhpBatang; onClo
                 : 'Volume dihitung ulang otomatis'}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" type="button" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
           {KOLOM_EDIT.map(([k, label, tipe]) => (
@@ -1069,7 +896,7 @@ function PanelIdBatangLHP({ mode, onClose, onSuccess }: { mode: 'input' | 'hapus
         <span className="font-semibold text-sm flex items-center gap-2" style={{ color: warna }}>
           {hapus ? <><Trash2 size={14}/> Hapus Data LHP — Input ID Batang</> : <><Plus size={14}/> Input LHP — ID Batang, No. LHP & Tanggal</>}
         </span>
-        <button onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"><X size={15}/></button>
+        <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1 rounded-lg opacity-60 hover:opacity-100"><X size={15}/></button>
       </div>
       <div className="p-4 space-y-3">
         <div>
@@ -1327,7 +1154,7 @@ function StokKayuPanel() {
             <Search size={13}/> Terapkan
           </button>
           <button className="btn btn-secondary btn-sm" onClick={resetFilter}>Reset</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => load(filter, pageB, pageP)}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={() => load(filter, pageB, pageP)}>
             <RefreshCw size={13}/>
           </button>
           <TombolPratinjau
@@ -1379,27 +1206,27 @@ function StokKayuPanel() {
             <div className="flex gap-4 mt-2 pt-2" style={{ borderTop:'1px solid var(--c-border)' }}>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Batang Utuh</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#0d9488' }}>{fmt(s.batang_utuh?.total_batang)}</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--t-teal-kuat)' }}>{fmt(s.batang_utuh?.total_batang)}</div>
               </div>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Potongan</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#7c3aed' }}>{fmt(s.potongan?.total_potongan)}</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(s.potongan?.total_potongan)}</div>
               </div>
             </div>
           </div>
           {/* Total semua volume */}
           <div className="card p-4">
             <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color:'var(--c-text2)' }}>Volume Total Stok Kayu</div>
-            <div className="font-bold font-mono text-2xl" style={{ color:'#0d9488' }}>{fmtV(s.grand_total_volume)}</div>
+            <div className="font-bold font-mono text-2xl" style={{ color:'var(--t-teal-kuat)' }}>{fmtV(s.grand_total_volume)}</div>
             <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>m³ (batang + potongan)</div>
             <div className="flex gap-4 mt-2 pt-2" style={{ borderTop:'1px solid var(--c-border)' }}>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Batang Utuh</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#0d9488' }}>{fmtV(s.batang_utuh?.total_volume)} m³</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--t-teal-kuat)' }}>{fmtV(s.batang_utuh?.total_volume)} m³</div>
               </div>
               <div>
                 <div className="text-xs" style={{ color:'var(--c-text3)' }}>Potongan</div>
-                <div className="font-mono font-bold text-sm" style={{ color:'#2563eb' }}>{fmtV(s.potongan?.total_volume)} m³</div>
+                <div className="font-mono font-bold text-sm" style={{ color:'var(--c-blue)' }}>{fmtV(s.potongan?.total_volume)} m³</div>
               </div>
             </div>
           </div>
@@ -1504,7 +1331,7 @@ function StokKayuPanel() {
           {data.pagination?.batang?.total_pages > 1 && (
             <div className="flex items-center justify-center gap-2 p-4"
               style={{ borderTop:'1px solid var(--c-border)' }}>
-              <button className="page-btn" disabled={pageB<=1}
+              <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={pageB<=1}
                 onClick={() => { setPageB(p=>p-1); load(filter, pageB-1, pageP) }}>
                 <ChevronLeft size={14}/>
               </button>
@@ -1514,7 +1341,7 @@ function StokKayuPanel() {
                 return <button key={p} className={`page-btn ${pageB===p?'active':''}`}
                   onClick={() => { setPageB(p); load(filter, p, pageP) }}>{p}</button>
               })}
-              <button className="page-btn" disabled={pageB>=data.pagination.batang.total_pages}
+              <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={pageB>=data.pagination.batang.total_pages}
                 onClick={() => { setPageB(p=>p+1); load(filter, pageB+1, pageP) }}>
                 <ChevronRight size={14}/>
               </button>
@@ -1563,7 +1390,7 @@ function StokKayuPanel() {
                   const c = KEL_DIAM_COLOR[r.kelompok_diameter]||{bg:'var(--t-abu-bg)',text:'var(--t-abu-tx)',border:'var(--t-abu-garis)'}
                   return (
                     <tr key={i}>
-                      <td className="font-mono font-bold text-xs" style={{ color:'#7c3aed' }}>{r.id_potongan}</td>
+                      <td className="font-mono font-bold text-xs" style={{ color:'var(--t-ungu-kuat)' }}>{r.id_potongan}</td>
                       <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.id_batang_induk}</td>
                       <td className="text-xs">{r.jenis||'-'}</td>
                       <td>
@@ -1576,7 +1403,7 @@ function StokKayuPanel() {
                       <td className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>{r.tanggal_bucking||'-'}</td>
                       <td className="num font-mono">{fmtD(r.panjang_m)}</td>
                       <td className="num font-mono font-bold">{fmtD(r.diameter_rata_cm)}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(r.volume_m3)}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.volume_m3)}</td>
                       <td>
                         <span className="text-xs badge" style={{ background:c.bg, color:c.text, border:`1px solid ${c.border}` }}>
                           {r.kelompok_diameter||'-'}
@@ -1591,7 +1418,7 @@ function StokKayuPanel() {
           {data.pagination?.potongan?.total_pages > 1 && (
             <div className="flex items-center justify-center gap-2 p-4"
               style={{ borderTop:'1px solid var(--c-border)' }}>
-              <button className="page-btn" disabled={pageP<=1}
+              <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={pageP<=1}
                 onClick={() => { setPageP(p=>p-1); load(filter, pageB, pageP-1) }}>
                 <ChevronLeft size={14}/>
               </button>
@@ -1601,7 +1428,7 @@ function StokKayuPanel() {
                 return <button key={p} className={`page-btn ${pageP===p?'active':''}`}
                   onClick={() => { setPageP(p); load(filter, pageB, p) }}>{p}</button>
               })}
-              <button className="page-btn" disabled={pageP>=data.pagination.potongan.total_pages}
+              <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={pageP>=data.pagination.potongan.total_pages}
                 onClick={() => { setPageP(p=>p+1); load(filter, pageB, pageP+1) }}>
                 <ChevronRight size={14}/>
               </button>
@@ -1747,7 +1574,7 @@ function StokKayuPanel() {
                         ? <span className="badge badge-teal">Meranti</span>
                         : <span className="badge badge-blue">RC</span>}</td>
                       <td className="num font-mono font-bold">{fmt(r.potongan)}</td>
-                      <td className="num font-mono" style={{ color:'#7c3aed' }}>{fmtV(r.volume)}</td>
+                      <td className="num font-mono" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.volume)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1780,8 +1607,8 @@ function StokKayuPanel() {
                       <td className="font-mono text-xs">{r.nama_blok || (r.kode_blok||'-')}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
                       <td className="num font-mono" style={{ color:'var(--c-accent)' }}>{fmtV(r.vol_batang)}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(r.potongan)}</td>
-                      <td className="num font-mono" style={{ color:'#7c3aed' }}>{fmtV(r.vol_potongan)}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(r.potongan)}</td>
+                      <td className="num font-mono" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.vol_potongan)}</td>
                       <td className="num font-mono font-bold" style={{ color:'var(--c-text)' }}>
                         {fmtV(Number(r.vol_batang||0)+Number(r.vol_potongan||0))}
                       </td>
@@ -1792,8 +1619,8 @@ function StokKayuPanel() {
                       <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>TOTAL</td>
                       <td className="num font-mono font-bold">{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0),0))}</td>
                       <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
-                      <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
+                      <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
                       <td className="num font-mono font-bold">{fmtV(data.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
                     </tr>
                   )}
@@ -1812,8 +1639,8 @@ function StokKayuPanel() {
             <span className="font-bold text-sm" style={{ color:'var(--c-text2)' }}>Stok Stapel Meter per Lokasi / Petak</span>
             <div className="flex gap-4 text-xs font-mono" style={{ color:'var(--c-text3)' }}>
               <span>LHP: <strong style={{ color:'var(--c-accent)' }}>{fmtV(stapelStok.total_lhp)} m³</strong></span>
-              <span>Terjual: <strong style={{ color:'#dc2626' }}>{fmtV(stapelStok.total_jual)} m³</strong></span>
-              <span>Sisa: <strong style={{ color:'#16a34a' }}>{fmtV(stapelStok.stok_sisa)} m³</strong></span>
+              <span>Terjual: <strong style={{ color:'var(--c-danger)' }}>{fmtV(stapelStok.total_jual)} m³</strong></span>
+              <span>Sisa: <strong style={{ color:'var(--c-success)' }}>{fmtV(stapelStok.stok_sisa)} m³</strong></span>
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -2048,7 +1875,7 @@ function StokKayuPanel() {
                       Kontraktor: {ktk}
                     </div>
                     <div className="text-xs font-mono" style={{ color:'var(--c-text2)' }}>
-                      Total: {fmt(totalBatang)} btg &nbsp;·&nbsp; {fmtV(totalVol)} m³
+                      Total: {fmt(totalBatang)} batang &nbsp;·&nbsp; {fmtV(totalVol)} m³
                     </div>
                   </div>
                   {Object.entries(jenisList).map(([jenis, blokRows]) => {
@@ -2063,7 +1890,7 @@ function StokKayuPanel() {
                             ? <span className="badge badge-teal">Meranti</span>
                             : <span className="badge badge-blue">{jenis}</span>}
                           <span className="text-xs font-mono" style={{ color:'var(--c-text3)' }}>
-                            {fmt(jBatang)} btg &nbsp;·&nbsp; {fmtV(jVol)} m³
+                            {fmt(jBatang)} batang &nbsp;·&nbsp; {fmtV(jVol)} m³
                           </span>
                         </div>
                         <div className="overflow-x-auto">
@@ -2084,8 +1911,8 @@ function StokKayuPanel() {
                                   <td className="font-mono text-xs">{r.nama_blok || r.kode_blok || '-'}</td>
                                   <td className="num font-mono font-bold">{fmt(r.batang_utuh)}</td>
                                   <td className="num font-mono" style={{ color:'var(--c-accent)' }}>{fmtV(r.vol_batang)}</td>
-                                  <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(r.potongan)}</td>
-                                  <td className="num font-mono" style={{ color:'#7c3aed' }}>{fmtV(r.vol_potongan)}</td>
+                                  <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(r.potongan)}</td>
+                                  <td className="num font-mono" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(r.vol_potongan)}</td>
                                   <td className="num font-mono font-bold">
                                     {fmtV(Number(r.vol_batang||0)+Number(r.vol_potongan||0))}
                                   </td>
@@ -2095,8 +1922,8 @@ function StokKayuPanel() {
                                 <td className="text-xs uppercase" style={{ color:'var(--c-text2)' }}>Subtotal</td>
                                 <td className="num font-mono font-bold">{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.batang_utuh||0),0))}</td>
                                 <td className="num font-mono font-bold" style={{ color:'var(--c-accent)' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0),0))}</td>
-                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
-                                <td className="num font-mono font-bold" style={{ color:'#7c3aed' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
+                                <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmt(blokRows.reduce((a: number,r: Rec)=>a+Number(r.potongan||0),0))}</td>
+                                <td className="num font-mono font-bold" style={{ color:'var(--t-ungu-kuat)' }}>{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_potongan||0),0))}</td>
                                 <td className="num font-mono font-bold">{fmtV(blokRows.reduce((a: number,r: Rec)=>a+Number(r.vol_batang||0)+Number(r.vol_potongan||0),0))}</td>
                               </tr>
                             </tbody>
@@ -2195,7 +2022,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
           {[
             { label:'Total LHP',      val: Number(sm.total_lhp).toLocaleString('id-ID'),     sub:'entri',      c:'var(--c-accent)' },
             { label:'Nomor LHP',      val: Number(sm.total_no_lhp).toLocaleString('id-ID'),  sub:'no. LHP',    c:'#0284c7' },
-            { label:'Total Volume',   val: fmtV2(sm.total_volume),                           sub:'m³ stapel',  c:'#16a34a' },
+            { label:'Total Volume',   val: fmtV2(sm.total_volume),                           sub:'m³ stapel',  c:'var(--c-success)' },
           ].map(({ label, val, sub, c }) => (
             <div key={label} className="card p-4">
               <div className="text-xs font-semibold mb-1" style={{ color:'var(--c-text2)' }}>{label}</div>
@@ -2225,7 +2052,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                   <tr key={i}>
                     <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp || '-'}</td>
                     <td className="num font-mono">{Number(r.tumpukkan).toLocaleString('id-ID')}</td>
-                    <td className="num font-mono font-bold" style={{ color:'#16a34a' }}>{fmtV2(r.volume)}</td>
+                    <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV2(r.volume)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -2242,7 +2069,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
             <input className="input pl-9 text-sm" placeholder="Cari No LHP, tumpukkan, lokasi…"
               value={inputQ} onChange={e => setInputQ(e.target.value)}/>
           </div>
-          <button type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
+          <button aria-label="Cari" title="Cari" type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
         </form>
         {canEdit && (
           <button onClick={() => setForm({ ...emptyForm })} className="btn btn-primary btn-sm">
@@ -2258,7 +2085,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
             <div className="font-display font-bold text-sm" style={{ color:'var(--c-accent)' }}>
               <Layers size={15} className="inline mr-1.5"/>{form.id ? 'Edit' : 'Tambah'} LHP Stapel Meter
             </div>
-            <button onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
+            <button aria-label="Tutup" title="Tutup" onClick={() => setForm(null)} className="p-1 rounded" style={{ color:'var(--c-text2)' }}><X size={15}/></button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
@@ -2348,11 +2175,11 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
-                        <button onClick={() => setForm({ ...r, total_volume: String(r.total_volume) })}
+                        <button aria-label="Ubah" title="Ubah" onClick={() => setForm({ ...r, total_volume: String(r.total_volume) })}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>
@@ -2366,13 +2193,13 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
         </div>
         {pages > 1 && (
           <div className="flex items-center justify-center gap-2 p-4" style={{ borderTop:'1px solid var(--c-border)' }}>
-            <button className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
+            <button aria-label="Halaman sebelumnya" title="Halaman sebelumnya" className="page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14}/></button>
             {Array.from({ length: Math.min(7, pages) }, (_, i) => {
               const tp = pages; const pp = page
               let p = tp <= 7 || pp <= 4 ? i + 1 : pp >= tp - 3 ? tp - 6 + i : pp - 3 + i
               return <button key={p} className={`page-btn ${page === p ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
             })}
-            <button className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
+            <button aria-label="Halaman berikutnya" title="Halaman berikutnya" className="page-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14}/></button>
           </div>
         )}
       </div>
@@ -2387,9 +2214,7 @@ export default function LHPPage() {
   const [pg,      setPg]      = useState({ page:1, per_page:50, total:0, total_pages:1 })
   const [perPage, setPerPage] = useState(50)
   const [loading, setLoading] = useState(true)
-  const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
-  // teks cari baru dipakai saat Enter/Cari (sama dengan layar lain), bukan tiap ketikan
-  const [inputQ, setInputQ] = useState('')
+  const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', sortimen:'', kelompok_diameter:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
   const urutMuat = useRef(0)
   const [showGenerate, setShowGenerate] = useState(false)
   const [showUpload,   setShowUpload]   = useState(false)
@@ -2463,53 +2288,32 @@ export default function LHPPage() {
 
   // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
   // panel hanya untuk tab Data: tab lain punya penyaringnya sendiri di isi halaman
+  const KOSONG_LHP = { q:'', blok:'', kelompok:'', sortimen:'', kelompok_diameter:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' }
+  const setF = (k: string) => (v: string) => setFilter(f => ({ ...f, [k]: v }))
+  const nAktif = [filter.q, filter.blok, filter.kelompok, filter.sortimen, filter.kelompok_diameter,
+    filter.status !== 'AKTIF', filter.tgl_dari || filter.tgl_sampai].filter(Boolean).length
   usePanelSamping(tab === 'data' ? (
     <>
-      <GrupPanel label="Pencarian">
-        <input aria-label="Pencarian" className="input" placeholder="ID batang, barcode, no. LHP…"
-          value={inputQ} onChange={e => setInputQ(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') setFilter(f => ({ ...f, q: inputQ.trim() })) }} />
-        <button className="btn btn-primary btn-sm" onClick={() => setFilter(f => ({ ...f, q: inputQ.trim() }))}>
-          <Search size={13} /> Cari
-        </button>
+      <GrupPanel label="Pencarian" aktif={filter.q ? 1 : 0}>
+        <KotakCari value={filter.q} onCari={v => setF('q')(v.trim())} placeholder="ID batang, barcode, no. LHP…" />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={[filter.blok, filter.kelompok, filter.status !== 'AKTIF' ? 1 : 0].filter(Boolean).length}>
-        <label className="pf-label">Blok</label>
-        <select aria-label="Blok" className="input" value={filter.blok}
-          onChange={e => setFilter(f => ({ ...f, blok: e.target.value }))}>
-          <option value="">Semua blok</option>
-          {(blokOpts || []).map(b => <option key={b} value={b}>{b}</option>)}
-        </select>
-        <label className="pf-label">Kelompok jenis</label>
-        <select aria-label="Kelompok jenis" className="input" value={filter.kelompok}
-          onChange={e => setFilter(f => ({ ...f, kelompok: e.target.value }))}>
-          <option value="">Semua kelompok</option>
-          <option value="Meranti">Meranti</option>
-          <option value="RC">Rimba Campuran</option>
-          <option value="KI">Kayu Indah</option>
-        </select>
-        <label className="pf-label">Status</label>
-        <select aria-label="Status" className="input" value={filter.status}
-          onChange={e => setFilter(f => ({ ...f, status: e.target.value }))}>
-          <option value="AKTIF">Aktif</option>
-          <option value="TERJUAL">Terjual</option>
-          <option value="DIBUCKING">Dibucking</option>
-          <option value="VOID">Void</option>
-          <option value="semua">Semua status</option>
-        </select>
+      <GrupPanel label="Periode" aktif={(filter.tgl_dari || filter.tgl_sampai) ? 1 : 0}>
+        <RentangTanggal dari={filter.tgl_dari} sampai={filter.tgl_sampai} onDari={setF('tgl_dari')} onSampai={setF('tgl_sampai')} />
       </GrupPanel>
-      <GrupPanel label="Tanggal LHP" aktif={(filter.tgl_dari || filter.tgl_sampai) ? 1 : 0}>
-        <label className="pf-label">Dari</label>
-        <input aria-label="Dari tanggal" className="input" type="date" value={filter.tgl_dari}
-          onChange={e => setFilter(f=>({...f,tgl_dari:e.target.value}))}/>
-        <label className="pf-label">Sampai</label>
-        <input aria-label="Sampai tanggal" className="input" type="date" value={filter.tgl_sampai}
-          onChange={e => setFilter(f=>({...f,tgl_sampai:e.target.value}))}/>
-        <button className="btn btn-secondary btn-sm"
-          onClick={() => { setInputQ(''); setFilter({q:'',blok:'',kelompok:'',status:'AKTIF',sort:'id_kayu',dir:'asc',tgl_dari:'',tgl_sampai:''}) }}>
-          Bersihkan penyaring
-        </button>
+      <GrupPanel label="Lokasi" aktif={filter.blok ? 1 : 0}>
+        <PilihSaring label="Blok" semua="Semua blok" value={filter.blok} onChange={setF('blok')} opsi={blokOpts || []} />
       </GrupPanel>
+      <GrupPanel label="Kayu" aktif={[filter.kelompok, filter.sortimen, filter.kelompok_diameter].filter(Boolean).length}>
+        <PilihSaring label="Kelompok" semua="Semua kelompok" value={filter.kelompok} onChange={setF('kelompok')} opsi={OPSI_KELOMPOK} />
+        <PilihSaring label="Sortimen" semua="Semua sortimen" value={filter.sortimen} onChange={setF('sortimen')} opsi={OPSI_SORTIMEN} />
+        <PilihSaring label="Kelas diameter" semua="Semua kelas diameter" value={filter.kelompok_diameter} onChange={setF('kelompok_diameter')} opsi={OPSI_KELAS_DIAMETER} />
+      </GrupPanel>
+      <GrupPanel label="Status" aktif={filter.status !== 'AKTIF' ? 1 : 0}>
+        <PilihSaring label="Status batang" semua="Semua status" value={filter.status === 'semua' ? '' : filter.status}
+          onChange={v => setF('status')(v || 'semua')}
+          opsi={[{ value: 'AKTIF', label: 'Aktif' }, { value: 'TERJUAL', label: 'Terjual' }, { value: 'DIBUCKING', label: 'Dibucking' }, { value: 'VOID', label: 'Void' }]} />
+      </GrupPanel>
+      <TombolBersihkan onClick={() => setFilter(KOSONG_LHP)} aktif={nAktif} />
       <GrupPanel label="Hasil penyaring">
         <RingkasPanel label="Baris tampil" nilai={fmt(pg.total)} tebal />
       </GrupPanel>
@@ -2523,7 +2327,7 @@ export default function LHPPage() {
       </GrupPanel>
     </>
   ) : null,
-    [tab, inputQ, filter, blokOpts, pg.total, stats, lhcCount, load])
+    [tab, filter, blokOpts, pg.total, stats, lhcCount, load])
 
   useStatusHalaman(
     `${fmt(pg.total)} baris · ${fmtV(stats?.total_volume)} m³` +
@@ -2601,9 +2405,9 @@ export default function LHPPage() {
       <KpiStrip items={[
         { label: 'Total Batang', ikon: Package, warna: 'var(--c-accent2)', nilai: fmt(stats?.total_batang), sub: 'semua produksi' },
         { label: 'Total Volume', nilai: `${fmtV(stats?.total_volume)} m³`, sub: 'diproduksi' },
-        { label: 'Jumlah LHP', warna: '#d97706', nilai: fmt(stats?.jumlah_lhp), sub: 'dokumen LHP' },
-        { label: 'Vol. Meranti', warna: '#0d9488', nilai: `${fmtV(stats?.meranti_volume)} m³` },
-        { label: 'Vol. RC', warna: '#2563eb', nilai: `${fmtV(stats?.rc_volume)} m³` },
+        { label: 'Jumlah LHP', warna: 'var(--c-warn)', nilai: fmt(stats?.jumlah_lhp), sub: 'dokumen LHP' },
+        { label: 'Vol. Meranti', warna: 'var(--t-teal-kuat)', nilai: `${fmtV(stats?.meranti_volume)} m³` },
+        { label: 'Vol. RC', warna: 'var(--c-blue)', nilai: `${fmtV(stats?.rc_volume)} m³` },
       ]} />
       {showUpload && (
         <UploadLHPModal
@@ -2634,7 +2438,7 @@ export default function LHPPage() {
       {lhcCount > 0 && (
         <div className="rounded-xl p-3.5 flex items-center gap-3"
           style={{ background:'var(--t-oranye-bg)', border:'1px solid var(--t-kuning-garis2)' }}>
-          <AlertCircle size={18} style={{ color:'#d97706' }} className="flex-shrink-0"/>
+          <AlertCircle size={18} style={{ color:'var(--c-warn)' }} className="flex-shrink-0"/>
           <div className="text-sm" style={{ color:'var(--t-oranye-tx)' }}>
             Ada <strong>{lhcCount} data Pengukuran</strong> yang belum dibuatkan LHP.
             Klik <strong>"Buat LHP"</strong> untuk memprosesnya.
@@ -2644,13 +2448,15 @@ export default function LHPPage() {
 
       <TabelAtribut
         chip={[
-          { label: 'Cari', nilai: filter.q, hapus: () => { setInputQ(''); setFilter(f => ({ ...f, q: '' })) } },
-          { label: 'Blok', nilai: filter.blok, hapus: () => setFilter(f => ({ ...f, blok: '' })) },
-          { label: 'Kelompok', nilai: filter.kelompok, hapus: () => setFilter(f => ({ ...f, kelompok: '' })) },
+          { label: 'Cari', nilai: filter.q, hapus: () => setF('q')('') },
+          { label: 'Blok', nilai: filter.blok, hapus: () => setF('blok')('') },
+          { label: 'Kelompok', nilai: filter.kelompok && labelOpsi(OPSI_KELOMPOK, filter.kelompok), hapus: () => setF('kelompok')('') },
+          { label: 'Sortimen', nilai: filter.sortimen, hapus: () => setF('sortimen')('') },
+          { label: 'Kelas diameter', nilai: filter.kelompok_diameter, hapus: () => setF('kelompok_diameter')('') },
           { label: 'Status', nilai: filter.status !== 'AKTIF' && (filter.status || 'semua'), hapus: () => setFilter(f => ({ ...f, status: 'AKTIF' })) },
           { label: 'Tanggal LHP', nilai: (filter.tgl_dari || filter.tgl_sampai) && `${filter.tgl_dari || '…'} s/d ${filter.tgl_sampai || '…'}`,
             hapus: () => setFilter(f => ({ ...f, tgl_dari: '', tgl_sampai: '' })) },
-        ]} bersihkan={() => { setInputQ(''); setFilter({ q:'', blok:'', kelompok:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' }) }}
+        ]} bersihkan={() => setFilter(KOSONG_LHP)}
        
         judul={`Data LHP — ${filter.status && filter.status !== 'semua' ? filter.status.toLowerCase() : 'semua status'}`}
         kolom={kolom} baris={rows} kunciBaris="id_kayu"

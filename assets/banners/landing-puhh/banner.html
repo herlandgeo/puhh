@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Banner hero landing PUHH&amp;IN</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  Sumber banner hero landing PUHH&IN (1920×600). Buka dengan #<gaya>-<teks>, mis. #navy-teks, #hutan-latar.
+  gaya: navy | hutan | foto ; teks: teks (lengkap) | latar (tanpa teks, untuk Pengaturan Landing).
+  Warna = token aplikasi (frontend/src/index.css): navy #1e3a5f, biru #2563eb, hijau #16a34a.
+-->
+<style>
+  :root { --navy:#1e3a5f; --navy2:#24527f; --navy-gelap:#132a46; --biru:#2563eb; --biru-muda:#93c5fd; --hijau:#16a34a; --hijau-muda:#86efac; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #e5e7eb; font-family: 'Poppins', 'Segoe UI', sans-serif; }
+  .banner { position: relative; width: 1920px; height: 600px; overflow: hidden; color: #fff; display: none; }
+  .banner.tampil { display: block; }
+  /* zona aman: isi penting di tengah ±80 % (192 px dari tepi kiri/kanan) */
+  .isi { position: absolute; left: 192px; top: 0; bottom: 0; width: 980px; display: flex; flex-direction: column; justify-content: center; gap: 22px; z-index: 2; }
+  .latar .isi { display: none; }
+  .merek { display: flex; align-items: center; gap: 16px; }
+  .merek img { width: 64px; height: 64px; }
+  .merek b { font-size: 30px; font-weight: 700; letter-spacing: .01em; }
+  .merek span { display: block; font-size: 15px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,255,255,.72); }
+  h1 { font-size: 58px; line-height: 1.12; font-weight: 700; letter-spacing: -.01em; }
+  h1 em { font-style: normal; color: var(--biru-muda); }
+  .sub { font-size: 21px; line-height: 1.55; color: rgba(255,255,255,.86); max-width: 860px; }
+  .cta { align-self: flex-start; display: inline-flex; align-items: center; gap: 12px; height: 56px; padding: 0 30px; border-radius: 8px;
+         background: #fff; color: var(--navy); font-size: 19px; font-weight: 600; }
+  .cta::after { content: '→'; font-size: 22px; }
+
+  /* ── A. Minimalis navy ── */
+  .navy { background: linear-gradient(120deg, var(--navy-gelap) 0%, var(--navy) 55%, var(--navy2) 100%); }
+  .navy .titik { position: absolute; right: 0; top: 0; width: 760px; height: 600px; opacity: .35;
+                 background-image: radial-gradient(rgba(147,197,253,.55) 1.6px, transparent 1.8px); background-size: 28px 28px;
+                 -webkit-mask-image: linear-gradient(90deg, transparent, #000 55%); mask-image: linear-gradient(90deg, transparent, #000 55%); }
+  .navy .garis { position: absolute; left: 0; top: 0; width: 10px; height: 100%; background: var(--biru); }
+  .navy .logo-besar { position: absolute; right: 230px; top: 50%; width: 360px; height: 360px; transform: translateY(-50%); opacity: .95;
+                      filter: drop-shadow(0 18px 40px rgba(0,0,0,.35)); }
+  .navy.teks .logo-besar { right: 200px; width: 300px; height: 300px; opacity: .9; }
+
+  /* ── B. Geometris hutan: lingkar tahun kayu + petak blok ── */
+  .hutan { background: linear-gradient(135deg, #10263f 0%, var(--navy) 60%, #1d4a46 100%); }
+  .hutan .cincin { position: absolute; width: 900px; height: 900px; right: -140px; top: -150px; border-radius: 50%;
+                   background: repeating-radial-gradient(circle at 48% 52%, rgba(134,239,172,.22) 0 2px, transparent 2px 26px, rgba(147,197,253,.16) 26px 27px, transparent 27px 44px); }
+  .hutan .cincin2 { position: absolute; width: 520px; height: 520px; right: 470px; bottom: -330px; border-radius: 50%;
+                    background: repeating-radial-gradient(circle, rgba(134,239,172,.18) 0 2px, transparent 2px 30px); }
+  .hutan .petak { position: absolute; right: 250px; top: 120px; display: grid; grid-template-columns: repeat(6, 54px); gap: 8px; transform: rotate(-8deg); }
+  .hutan .petak i { display: block; height: 54px; border: 1.5px solid rgba(255,255,255,.28); border-radius: 4px; }
+  .hutan .petak i.isi1 { background: rgba(22,163,74,.55); border-color: rgba(134,239,172,.8); }
+  .hutan .petak i.isi2 { background: rgba(37,99,235,.5); border-color: rgba(147,197,253,.8); }
+  .hutan h1 em { color: var(--hijau-muda); }
+  .hutan.teks .petak { right: 150px; opacity: .85; }
+
+  /* ── C. Foto + teks ── */
+  .foto { background: url('../../../backend/uploads/landing_photo.jpeg') center 40% / cover no-repeat; }
+  .foto .tirai { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(19,42,70,.96) 0%, rgba(19,42,70,.9) 46%, rgba(19,42,70,.45) 66%, rgba(19,42,70,.08) 88%, rgba(19,42,70,0) 100%); }
+  .foto.latar .tirai { background: linear-gradient(180deg, rgba(19,42,70,0) 0%, rgba(19,42,70,.25) 100%); }
+  .foto .bingkai { position: absolute; right: 192px; bottom: 60px; display: flex; gap: 10px; z-index: 2; }
+  .foto .bingkai span { padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.35);
+                        backdrop-filter: blur(6px); font-size: 16px; font-weight: 500; }
+  .foto.latar .bingkai { display: none; }
+</style>
+</head>
+<body>
+
+<section class="banner navy" id="navy">
+  <div class="garis"></div><div class="titik"></div>
+  <img class="logo-besar" src="../../../frontend/public/puhh-logo.png" alt="">
+  <div class="isi">
+    <div class="merek"><img src="../../../frontend/public/puhh-logo.png" alt="Logo PUHH&amp;IN"><div><b>PUHH&amp;IN</b><span>PT. ITCI Kartika Utama</span></div></div>
+    <h1>Hasil hutan tercatat,<br><em>dari pohon sampai pajak.</em></h1>
+    <p class="sub">LHC · Pengukuran · LHP · Penjualan SKSHHK · PSDH/DR, dalam satu aplikasi dan satu sumber data.</p>
+    <span class="cta">Masuk ke PUHH&amp;IN</span>
+  </div>
+</section>
+
+<section class="banner hutan" id="hutan">
+  <div class="cincin"></div><div class="cincin2"></div>
+  <div class="petak">
+    <i></i><i class="isi1"></i><i class="isi1"></i><i></i><i class="isi2"></i><i></i>
+    <i class="isi1"></i><i class="isi1"></i><i class="isi2"></i><i class="isi1"></i><i></i><i class="isi1"></i>
+    <i></i><i class="isi2"></i><i class="isi1"></i><i class="isi1"></i><i class="isi1"></i><i></i>
+    <i class="isi1"></i><i></i><i class="isi1"></i><i class="isi2"></i><i class="isi1"></i><i class="isi1"></i>
+    <i></i><i class="isi1"></i><i></i><i class="isi1"></i><i></i><i class="isi2"></i>
+  </div>
+  <div class="isi">
+    <div class="merek"><img src="../../../frontend/public/puhh-logo.png" alt="Logo PUHH&amp;IN"><div><b>PUHH&amp;IN</b><span>Penatausahaan Hasil Hutan</span></div></div>
+    <h1>Setiap batang punya jejak,<br><em>setiap petak punya data.</em></h1>
+    <p class="sub">Dari cruising di blok RKT, pengukuran dan LHP, hingga SKSHHK dan setoran PSDH/DR.</p>
+    <span class="cta">Masuk ke PUHH&amp;IN</span>
+  </div>
+</section>
+
+<section class="banner foto" id="foto">
+  <div class="tirai"></div>
+  <div class="isi">
+    <div class="merek"><img src="../../../frontend/public/puhh-logo.png" alt="Logo PUHH&amp;IN"><div><b>PUHH&amp;IN</b><span>PT. ITCI Kartika Utama</span></div></div>
+    <h1>Kayu dari hutan,<br><em>tercatat sampai tujuan.</em></h1>
+    <p class="sub">Produksi, penjualan, stok, dan laporan wajib pemerintah, dalam satu tempat.</p>
+    <span class="cta">Masuk ke PUHH&amp;IN</span>
+  </div>
+  <div class="bingkai"><span>LHC</span><span>LHP</span><span>SKSHHK</span><span>PSDH/DR</span></div>
+</section>
+
+<script>
+  // #navy-teks / #navy-latar … ; tanpa hash: semua banner versi berteks bertumpuk
+  function tampil() {
+    const [g, t] = location.hash.slice(1).split('-');
+    document.querySelectorAll('.banner').forEach(b => {
+      const pilih = !g || b.id === g;
+      b.classList.toggle('tampil', pilih);
+      b.classList.toggle('latar', pilih && t === 'latar');
+      b.classList.toggle('teks', pilih && t !== 'latar');
+      b.style.marginBottom = g ? '0' : '24px';
+    });
+  }
+  addEventListener('hashchange', tampil); tampil();
+</script>
+</body>
+</html>

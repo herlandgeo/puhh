@@ -304,13 +304,13 @@ fn baca_csv(bytes: &[u8]) -> Baca {
     let baris_pertama = isi.split('\n').next().unwrap_or("");
     let pemisah = if baris_pertama.matches(';').count() > baris_pertama.matches(',').count() { b';' } else { b',' };
     if isi.starts_with('\n') || isi.starts_with('\r') || isi.is_empty() {
-        return Baca::Salah(json!({ "error": "File kosong" }), StatusCode::BAD_REQUEST);
+        return Baca::Salah(json!({ "error": "Berkas kosong" }), StatusCode::BAD_REQUEST);
     }
     let mut pembaca = csv::ReaderBuilder::new().delimiter(pemisah).has_headers(false).flexible(true).from_reader(isi.as_bytes());
     let mut rekaman = pembaca.records();
     let judul: Vec<String> = match rekaman.next() {
         Some(Ok(r)) => r.iter().map(String::from).collect(),
-        _ => return Baca::Salah(json!({ "error": "File kosong" }), StatusCode::BAD_REQUEST),
+        _ => return Baca::Salah(json!({ "error": "Berkas kosong" }), StatusCode::BAD_REQUEST),
     };
     let mut baris = Vec::new();
     for r in rekaman.flatten() {
@@ -431,7 +431,7 @@ async fn ambil_berkas(mp: &mut Multipart) -> Result<Option<(String, Vec<u8>)>, A
 async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
     u.butuh_role("operator")?;
     let Some((nama, bytes)) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     let nama = nama.to_lowercase();
     let bacaan = if nama.ends_with(".xlsx") || nama.ends_with(".xls") {
@@ -446,7 +446,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         Baca::Ok { judul, baris } => (judul, baris),
     };
     if mentah.is_empty() {
-        return galat(StatusCode::BAD_REQUEST, "File tidak mengandung data");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak mengandung data");
     }
 
     let hmap: HashMap<&str, String> = judul.iter().map(|h| (h.as_str(), norm_key(h))).collect();
@@ -612,7 +612,7 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
         return jawab(
             StatusCode::UNPROCESSABLE_ENTITY,
             json!({
-                "error": format!("{} ID Barcode duplikat dalam file", dup_file.len()),
+                "error": format!("{} ID Barcode duplikat dalam berkas", dup_file.len()),
                 "detail_error": dup_file.iter().take(20).collect::<Vec<_>>(),
                 "berhasil": 0, "gagal": dup_file.len(), "total_baris": rows_ok.len(), "ok": false,
             }),

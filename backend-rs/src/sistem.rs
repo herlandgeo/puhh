@@ -18,7 +18,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub const APP_VERSION: &str = "3.0.6";
+pub const APP_VERSION: &str = "3.0.8";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -33,13 +33,18 @@ pub fn router() -> Router<AppState> {
         .route("/api/sistem/unduh-pembaruan", get(unduh_pembaruan))
 }
 
+/// Berjalan sebagai sidecar desktop Tauri.
+pub fn desktop() -> bool {
+    std::env::var("SIPUHH_PARENT_PID").is_ok_and(|v| !v.trim().is_empty())
+}
+
 /// Aplikasi desktop: buka tautan https di peramban bawaan Windows. WebView Tauri mengabaikan
 /// `target="_blank"` dan halaman (dimuat dari 127.0.0.1) tak punya akses API Tauri, jadi sidecar —
 /// yang berjalan di komputer pengguna sendiri — yang membukanya. Hanya aktif bila backend dijalankan
 /// sebagai sidecar desktop (`SIPUHH_PARENT_PID`); di server (HF/container) → 404 dan peramban
 /// membuka tautannya sendiri (`window.open`).
 async fn buka_tautan(_u: AuthUser, Json(b): Json<Value>) -> Response {
-    if std::env::var("SIPUHH_PARENT_PID").map_or(true, |v| v.trim().is_empty()) {
+    if !desktop() {
         return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
     }
     let url = b.get("url").and_then(Value::as_str).unwrap_or("").trim();
@@ -57,7 +62,7 @@ async fn buka_tautan(_u: AuthUser, Json(b): Json<Value>) -> Response {
 /// berkas sistem. Hanya desktop (\`SIPUHH_PARENT_PID\`), seperti \`buka_tautan\`; di web → 404.
 async fn buka_berkas(_u: AuthUser, Json(b): Json<Value>) -> Response {
     use base64::Engine as _;
-    if std::env::var("SIPUHH_PARENT_PID").map_or(true, |v| v.trim().is_empty()) {
+    if !desktop() {
         return jawab(StatusCode::NOT_FOUND, json!({ "error": "Hanya untuk aplikasi desktop" }));
     }
     let Some(ext) = ekstensi_pratinjau(b.get("tipe").and_then(Value::as_str).unwrap_or("")) else {
@@ -124,6 +129,14 @@ fn buka_di_peramban(url: &str) -> std::io::Result<()> {
 mod uji_tautan {
     use super::tautan_aman;
     #[test]
+    fn installer_berkunci_ditolak() {
+        for t in ["v3.0.6", "3.0.5", "v3.0.3_", "", "rilis"] {
+            assert!(super::memuat_kunci(t), "{t}");
+        }
+        assert!(!super::memuat_kunci("v3.0.7") && !super::memuat_kunci("v3.1.0") && !super::memuat_kunci("v4.0.0"));
+    }
+
+    #[test]
     fn hanya_https_bersih() {
         assert!(tautan_aman("https://github.com/o/r/releases/download/v3.0.3/PUHH&IN_3.0.3_x64-setup.exe"));
         assert!(!tautan_aman("http://contoh.com"));
@@ -157,11 +170,24 @@ fn bulat1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 
+/// Terakhir kali basis data menjawab. Rute ini publik: tanpa singgahan, siapa pun bisa menghabiskan pool.
+static SEHAT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+fn baru_saja_sehat() -> bool {
+    SEHAT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() < Duration::from_secs(5))
+}
+
 /// Publik: hanya status, tanpa angka usaha (jumlah batang/penjualan) dan tanpa nama berkas.
 /// Pemantauan cukup tahu server & basis data hidup; rincian hanya lewat jalur berotentikasi.
 async fn ping(State(s): State<AppState>) -> Response {
+    if baru_saja_sehat() {
+        return jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "version": "3.0" }));
+    }
     match db::semua(&s.pool, sqlx::query("SELECT 1 AS ok")).await {
-        Ok(_) => jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "version": "3.0" })),
+        Ok(_) => {
+            *SEHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+            jawab(StatusCode::OK, json!({ "status": "ok", "db": "PostgreSQL", "version": "3.0" }))
+        }
         Err(e) => {
             eprintln!("ping gagal: {e:?}");
             jawab(StatusCode::INTERNAL_SERVER_ERROR, json!({ "status": "error" }))
@@ -170,10 +196,15 @@ async fn ping(State(s): State<AppState>) -> Response {
 }
 
 async fn health(State(s): State<AppState>) -> Response {
+    if baru_saja_sehat() {
+        let ts = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.6f+00:00").to_string();
+        return jawab(StatusCode::OK, json!({ "status": "ok", "db": "connected", "ts": ts }));
+    }
     match sqlx::query("SELECT NOW() AS ts").fetch_one(&s.pool).await {
         Ok(row) => {
             use sqlx::Row;
             let ts: chrono::DateTime<chrono::Utc> = row.get("ts");
+            *SEHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
             let ts = ts.format("%Y-%m-%d %H:%M:%S%.6f+00:00").to_string();
             jawab(StatusCode::OK, json!({ "status": "ok", "db": "connected", "ts": ts }))
         }
@@ -239,7 +270,7 @@ async fn health_rinci(_u: AuthUser, State(s): State<AppState>) -> Response {
 
 /// Publik: tidak memuat repo/token GitHub.
 async fn versi() -> Response {
-    jawab(StatusCode::OK, json!({ "app": "SIPUHH", "version": APP_VERSION, "company": "PT. ITCI Kartika Utama" }))
+    jawab(StatusCode::OK, json!({ "app": "PUHH&IN", "version": APP_VERSION, "company": "PT. ITCI Kartika Utama" }))
 }
 
 /// Ringan: dipakai frontend untuk deteksi online/offline.
@@ -364,6 +395,12 @@ async fn unduh_aset(api_url: &str, token: Option<&str>) -> Result<Vec<u8>, Strin
     Ok(resp.bytes().await.map_err(|e| e.to_string())?.to_vec())
 }
 
+/// Installer sampai 3.0.6 memuat kunci basis data & JWT: jangan pernah dibagikan lewat server.
+/// Versi yang tak terbaca (0.0.0) ikut ditolak.
+fn memuat_kunci(tag: &str) -> bool {
+    angka_versi(tag) <= (3, 0, 6)
+}
+
 /// Berkas pemasang rilis terbaru, diteruskan server ke pengguna yang sudah login.
 /// Token GitHub tetap di server; peramban tidak pernah menerimanya.
 async fn unduh_pembaruan(_u: AuthUser, State(s): State<AppState>) -> Response {
@@ -375,6 +412,9 @@ async fn unduh_pembaruan(_u: AuthUser, State(s): State<AppState>) -> Response {
             return jawab(StatusCode::BAD_GATEWAY, json!({ "error": alasan_gagal(&e) }));
         }
     };
+    if memuat_kunci(rel.get("tag_name").and_then(Value::as_str).unwrap_or("")) {
+        return jawab(StatusCode::FORBIDDEN, json!({ "error": "Rilis ini tidak dibagikan lagi karena alasan keamanan. Hubungi administrator." }));
+    }
     let Some(aset) = cari_aset(&rel, AKHIRAN_PEMASANG) else {
         return jawab(StatusCode::NOT_FOUND, json!({ "error": "Rilis terbaru belum melampirkan berkas pemasang" }));
     };

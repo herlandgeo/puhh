@@ -255,11 +255,14 @@ pub async fn izin(u: &AuthUser, s: &AppState, plugin: &str) -> Result<(), ApiErr
     match cek {
         Some(Ok(Ok(daftar))) => {
             let boleh = daftar.iter().any(|p| p == plugin);
-            let _ = c.execute(
+            // yang ditolak hanya memperbarui baris yang sudah ada (id sembarang tak menambah baris)
+            let sql = if boleh {
                 "INSERT INTO izin(user_id, plugin_id, boleh, waktu) VALUES (?1, ?2, ?3, datetime('now'))
-                 ON CONFLICT(user_id, plugin_id) DO UPDATE SET boleh=?3, waktu=datetime('now')",
-                params![uid, plugin, boleh as i64],
-            );
+                 ON CONFLICT(user_id, plugin_id) DO UPDATE SET boleh=?3, waktu=datetime('now')"
+            } else {
+                "UPDATE izin SET boleh=?3, waktu=datetime('now') WHERE user_id=?1 AND plugin_id=?2"
+            };
+            let _ = c.execute(sql, params![uid, plugin, boleh as i64]);
             if boleh {
                 Ok(())
             } else {
@@ -269,6 +272,11 @@ pub async fn izin(u: &AuthUser, s: &AppState, plugin: &str) -> Result<(), ApiErr
         lain => {
             if lain.is_some() {
                 tandai_offline();
+            }
+            // izin tersimpan hanya untuk perangkat pengguna sendiri; di server bersama, basis data lambat
+            // tidak boleh menghidupkan lagi izin yang sudah dicabut
+            if !crate::sistem::desktop() {
+                return Err(tak_terjangkau());
             }
             let simpan: Option<i64> = c
                 .query_row(
@@ -335,7 +343,7 @@ pub const SQL_TABEL: [&str; 3] = [
 ];
 
 pub async fn pastikan_tabel(pool: &sqlx::PgPool) -> Result<(), ApiError> {
-    if SIAP.load(Ordering::Relaxed) {
+    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
         return Ok(());
     }
     for sql in SQL_TABEL {
@@ -766,12 +774,18 @@ async fn kirim(s: &AppState, u: &AuthUser, plugin: &str, a: &Value) -> Result<Va
         .sum();
     let uid = u.uid();
     let mut tx = db::transaksi(&s.pool, &uid).await?;
-    let urut: i64 = sqlx::query_scalar("SELECT COUNT(*) + 1 FROM t_plugin_pengajuan WHERE diajukan_pada::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date")
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(db::galat_db)?;
+    // nomor dari yang terbesar hari ini (bukan jumlah baris: menarik pengajuan membuat nomor bentrok)
+    let hari = chrono::Utc::now().format("%Y%m%d").to_string();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('sipuhh_plugin_nomor'))").execute(&mut *tx).await.map_err(db::galat_db)?;
+    let urut: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(substring(no_pengajuan from '-([0-9]{1,9})$')::bigint), 0) + 1 FROM t_plugin_pengajuan WHERE split_part(no_pengajuan, '-', 2) = $1",
+    )
+    .bind(&hari)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db::galat_db)?;
     let awalan: String = plugin.split('-').filter_map(|w| w.chars().next()).collect::<String>().to_uppercase();
-    let no = format!("{}-{}-{:04}", if awalan.is_empty() { "PL".into() } else { awalan }, chrono::Utc::now().format("%Y%m%d"), urut);
+    let no = format!("{}-{}-{:04}", if awalan.is_empty() { "PL".into() } else { awalan }, hari, urut);
     let pid: i32 = sqlx::query_scalar(
         "INSERT INTO t_plugin_pengajuan (plugin_id, tujuan, no_pengajuan, jumlah, volume, diajukan_oleh, diajukan_nama)
          VALUES ($1, $2, $3, $4, ROUND($5::numeric, 2), NULLIF($6, '')::int, $7) RETURNING id",
@@ -786,16 +800,17 @@ async fn kirim(s: &AppState, u: &AuthUser, plugin: &str, a: &Value) -> Result<Va
     .fetch_one(&mut *tx)
     .await
     .map_err(db::galat_db)?;
-    for (i, b) in baris.iter().enumerate() {
-        sqlx::query("INSERT INTO t_plugin_pengajuan_baris (pengajuan_id, urut, ref_id, data) VALUES ($1, $2, $3, $4)")
-            .bind(pid)
-            .bind(i as i32 + 1)
-            .bind(refs[i].clone())
-            .bind(b)
-            .execute(&mut *tx)
-            .await
-            .map_err(db::galat_db)?;
-    }
+    // satu pernyataan: 5000 perjalanan ke basis data jauh menahan satu dari tiga koneksi
+    sqlx::query(
+        "INSERT INTO t_plugin_pengajuan_baris (pengajuan_id, urut, ref_id, data)
+         SELECT $1, n::int, x->>'r', x->'d' FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS t(x, n)",
+    )
+    .bind(pid)
+    .bind(json!(baris.iter().zip(&refs).map(|(d, r)| json!({ "r": r, "d": d })).collect::<Vec<_>>()).to_string())
+    .persistent(false)
+    .execute(&mut *tx)
+    .await
+    .map_err(db::galat_db)?;
     tx.commit().await.map_err(db::galat_db)?;
     Ok(json!({ "id": pid, "no_pengajuan": no, "jumlah": baris.len() }))
 }
@@ -979,10 +994,33 @@ async fn ke_pengukuran(s: &AppState, u: &AuthUser, baris: &[Value], uji: bool) -
     Ok((st, serde_json::from_slice(&badan).unwrap_or(Value::Null)))
 }
 
+/// Aturan sama dengan alur persetujuan: pengajuan sendiri tak bisa diperiksa/disetujui sendiri, dan
+/// pengajuan admin hanya diputus superadmin.
+async fn bukan_milik_sendiri(s: &AppState, u: &AuthUser, kepala: &db::Baris) -> Result<(), ApiError> {
+    if u.role() == "superadmin" {
+        return Ok(());
+    }
+    let oleh = kepala.get("diajukan_oleh").and_then(Value::as_i64);
+    if oleh.map(|v| v.to_string()).as_deref() == Some(u.uid().as_str()) {
+        return Err(salah("Pengajuan sendiri tidak bisa diperiksa atau disetujui sendiri"));
+    }
+    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM m_user WHERE id=$1")
+        .bind(oleh.unwrap_or(0) as i32)
+        .persistent(false)
+        .fetch_optional(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+    if crate::persetujuan::admin_khusus_sa(role.as_deref(), "plugin") {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Pengajuan admin hanya diputus superadmin"));
+    }
+    Ok(())
+}
+
 async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     // penyetuju juga boleh memeriksa ulang (Setujui mensyaratkan status ditinjau)
     butuh_peran(&s, &u, true, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
+    bukan_milik_sendiri(&s, &u, &kepala).await?;
     let (kode, hasil) = periksa_lengkap(&s, &u, &baris).await?;
     if kepala.get("status").and_then(Value::as_str) == Some("diajukan") {
         let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
@@ -1003,6 +1041,7 @@ async fn periksa(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
 async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
     butuh_peran(&s, &u, false, true).await?;
     let (kepala, baris) = muat(&s, id).await?;
+    bukan_milik_sendiri(&s, &u, &kepala).await?;
     match kepala.get("status").and_then(Value::as_str).unwrap_or("") {
         "ditinjau" => {}
         "diajukan" => return Err(salah("Periksa (review) pengajuan ini dulu sebelum menyetujui")),

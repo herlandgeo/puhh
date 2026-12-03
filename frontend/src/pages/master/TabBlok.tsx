@@ -85,7 +85,7 @@ export function TabBlok() {
               <label className="label">Jenis Hutan</label>
               <select className="input" value={form.jenis_hutan ?? ''} onChange={e=>setForm(f=>({...f,jenis_hutan:e.target.value}))}>
                 {/* Blok lama yang belum punya jenis tampil kosong, tidak diam-diam berubah jadi THPB */}
-                {!form.jenis_hutan && <option value="">— belum diisi —</option>}
+                {!form.jenis_hutan && <option value="">— Belum diisi —</option>}
                 <option>THPB</option><option>TPTJ</option><option>HTI</option>
               </select>
             </div>

@@ -59,11 +59,11 @@ async fn ambil_berkas(mp: &mut Multipart) -> Result<Option<(String, Vec<u8>)>, A
 }
 
 /// Satu baris masukan: baris Excel (None untuk input ketik), ID batang (huruf besar), No. LHP, tanggal ISO.
-struct Item {
-    baris: Option<u32>,
-    id: String,
-    no_lhp: Option<String>,
-    tgl: Option<String>,
+pub(crate) struct Item {
+    pub(crate) baris: Option<u32>,
+    pub(crate) id: String,
+    pub(crate) no_lhp: Option<String>,
+    pub(crate) tgl: Option<String>,
 }
 
 fn galat_item(it: &Item, pesan: &str) -> Value {
@@ -75,7 +75,7 @@ fn galat_item(it: &Item, pesan: &str) -> Value {
 
 /// Periksa lalu tulis semua item dalam satu transaksi. Item bermasalah dilaporkan per baris dan
 /// tidak ditulis; item lain tetap masuk. Galat basis data → tidak ada yang tersimpan.
-async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
+pub(crate) async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
     let uid: i32 = u.0.sub.parse().map_err(|_| galat_500())?;
     let mut errors: Vec<Value> = Vec::new();
     let mut skipped = 0i64;
@@ -100,21 +100,22 @@ async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
                 EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = u.kid) AS dup,
                 EXISTS (SELECT 1 FROM t_lhc_pengukuran p WHERE p.id_kayu = u.kid AND p.status_lhp = 'BELUM_LHP') AS siap,
                 EXISTS (SELECT 1 FROM t_lhc_pengukuran p JOIN t_lhp_batang l ON l.id_barcode = p.id_barcode
-                        WHERE p.id_kayu = u.kid AND p.status_lhp = 'BELUM_LHP') AS barcode_dup
+                        WHERE p.id_kayu = u.kid AND p.status_lhp = 'BELUM_LHP') AS barcode_dup,
+                EXISTS (SELECT 1 FROM t_buku_ukur b WHERE b.id_batang = u.kid OR UPPER(b.id_batang) = u.kid) AS bu
          FROM unnest($1::text[]) AS u(kid)",
     )
     .bind(&ids)
     .fetch_all(&mut *tx)
     .await
     .map_err(db::galat_db)?;
-    let status: HashMap<String, (bool, bool, bool)> = cek
+    let status: HashMap<String, (bool, bool, bool, bool)> = cek
         .iter()
-        .map(|r| (r.get::<String, _>("kid"), (r.get("dup"), r.get("siap"), r.get("barcode_dup"))))
+        .map(|r| (r.get::<String, _>("kid"), (r.get("dup"), r.get("siap"), r.get("barcode_dup"), r.get("bu"))))
         .collect();
 
     let (mut k_id, mut k_lhp, mut k_tgl) = (Vec::new(), Vec::new(), Vec::new());
     for it in &unik {
-        let (dup, siap, bc) = status.get(&it.id).copied().unwrap_or((false, false, false));
+        let (dup, siap, bc, bu) = status.get(&it.id).copied().unwrap_or((false, false, false, false));
         if dup {
             errors.push(galat_item(it, "ID Batang sudah ada di LHP (duplikat tidak diizinkan)"));
             skipped += 1;
@@ -122,6 +123,9 @@ async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
             errors.push(galat_item(it, "ID Batang tidak ditemukan di Data Pengukuran atau sudah jadi LHP"));
         } else if bc {
             errors.push(galat_item(it, "ID Barcode batang ini sudah ada di LHP"));
+        } else if !bu {
+            // dicek di sini supaya satu batang tanpa Buku Ukur tidak menggagalkan seluruh unggahan (trigger trg_lhp_wajib_bu)
+            errors.push(galat_item(it, "Belum diinput di Buku Ukur"));
         } else {
             k_id.push(it.id.clone());
             k_lhp.push(it.no_lhp.clone());
@@ -133,7 +137,7 @@ async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
     if !k_id.is_empty() {
         let now = chrono::Local::now().naive_local().format("%Y-%m-%d %H:%M:%S%.6f").to_string();
         let tahun = db::hari_ini_wib().year().to_string();
-        let tulis = sqlx::query(
+        let sql_tulis = format!(
             "WITH x AS (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS u(kid, nlhp, tglhp)),
              src AS (
                  SELECT DISTINCT ON (p.id_kayu) x.kid, x.nlhp, x.tglhp, p.*
@@ -144,14 +148,14 @@ async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
                  INSERT INTO t_lhp_batang
                    (id_kayu, id_barcode, tahun_produksi, kode_blok, tpk_hutan, petak, jenis, kelompok_jenis, no_pohon,
                     panjang_m, diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, gr, pct_gr, vol_gr,
-                    keterangan, sortimen, no_lhp, tanggal_lhp, status_baris, sumber_pengukuran_id, created_by)
-                 SELECT kid, id_barcode, $4::smallint, kode_blok, 'TPK-HTN-KM88', petak, jenis, kelompok_jenis,
+                    keterangan, sortimen, kontraktor, no_lhp, tanggal_lhp, status_baris, sumber_pengukuran_id, created_by)
+                 SELECT kid, id_barcode, COALESCE(EXTRACT(YEAR FROM tglhp::date)::smallint, $4::smallint), kode_blok, 'TPK-HTN-KM88', petak, jenis, kelompok_jenis,
                         CASE WHEN TRIM(no_pohon::text) ~ '^-?[0-9]+$' THEN TRIM(no_pohon::text)::int END,
                         COALESCE(panjang_m, 0), COALESCE(diameter_pangkal_cm, 0), COALESCE(diameter_ujung_cm, 0),
                         COALESCE(diameter_rata_cm, 0),
                         COALESCE(NULLIF(volume_m3, 0),
                                  ROUND((PI() * POWER(COALESCE(diameter_rata_cm, 0) / 200.0, 2) * COALESCE(panjang_m, 0))::numeric, 2)),
-                        0, 0, 0, keterangan, 'KB', NULLIF(nlhp, ''), tglhp::date, 'AKTIF', id, $5::int
+                        0, 0, 0, keterangan, {sortimen}, kontraktor, NULLIF(nlhp, ''), tglhp::date, 'AKTIF', id, $5::int
                  FROM src
                  RETURNING id_kayu, sumber_pengukuran_id
              )
@@ -159,7 +163,9 @@ async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
              SET status_lhp = 'SUDAH_LHP', id_lhp_kayu = ins.id_kayu, tgl_lhp = $6::timestamp, created_by_lhp = $5::int
              FROM ins WHERE p.id = ins.sumber_pengukuran_id
              RETURNING p.id",
-        )
+            sortimen = crate::diameter::sql_sortimen_expr("COALESCE(diameter_rata_cm, 0)"),
+        );
+        let tulis = sqlx::query(&sql_tulis)
         .bind(&k_id)
         .bind(&k_lhp)
         .bind(&k_tgl)
@@ -203,21 +209,21 @@ async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasil {
 async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Hasil {
     u.butuh_role("operator")?;
     let Some((nama, bytes)) = ambil_berkas(&mut mp).await? else {
-        return galat(StatusCode::BAD_REQUEST, "File tidak ditemukan");
+        return galat(StatusCode::BAD_REQUEST, "Berkas tidak ditemukan");
     };
     if !(nama.ends_with(".xlsx") || nama.ends_with(".xls")) {
-        return galat(StatusCode::BAD_REQUEST, "Hanya file .xlsx yang didukung");
+        return galat(StatusCode::BAD_REQUEST, "Hanya berkas .xlsx yang didukung");
     }
 
     let lembar = match buka_aktif(&bytes) {
         Ok(l) => l,
-        Err(e) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca file: {e}")),
+        Err(e) => return galat(StatusCode::BAD_REQUEST, &format!("Gagal membaca berkas: {e}")),
     };
     let lebar = lembar.max_kolom();
     let tinggi = lembar.max_row.max(1);
     let baris_sel = |r: u32| -> Vec<Sel> { (1..=lebar).map(|c| lembar.sel(r, c)).collect() };
     if tinggi < 2 {
-        return galat(StatusCode::BAD_REQUEST, "File kosong atau tidak punya data");
+        return galat(StatusCode::BAD_REQUEST, "Berkas kosong atau tidak punya data");
     }
 
     // header di 10 baris pertama

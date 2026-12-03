@@ -81,7 +81,7 @@ export default function TabBAPIndustri() {
             <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2"
               style={{ color: 'var(--c-text2)' }} />
             <input className="input pl-7 text-sm" style={{ width: 240 }} value={cari}
-              placeholder="Cari no. BA / dokumen / pembeli"
+              placeholder="Cari no. BA, dokumen, pembeli…"
               onChange={e => setCari(e.target.value)} />
           </div>
         </div>
@@ -227,14 +227,14 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
           <b className="font-display text-sm">
             {sunting ? 'SUNTING BAP KAYU OLAHAN' : 'BUAT BAP PENJUALAN KAYU OLAHAN'}
           </b>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={13} /></button>
+          <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={13} /></button>
         </div>
         <div className="p-5 grid grid-cols-2 gap-3">
           <div className="col-span-2">
             <label className="label">Penjualan Kayu Olahan</label>
             <select className="input" value={f.penjualan_id} disabled={sunting}
               onChange={e => ubah('penjualan_id', e.target.value)}>
-              <option value="">- Pilih penjualan -</option>
+              <option value="">— Pilih penjualan —</option>
               {daftar.map(s => (
                 <option key={s.id} value={s.id} disabled={s.ada_bap && !sunting}>
                   {fmtTgl(s.tanggal)} — {s.no_dokumen || 'tanpa no. dokumen'} — {s.pembeli}
@@ -258,7 +258,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
             <label className="label">No. Kontrak / PO (master)</label>
             <select className="input" value={f.no_kontrak}
               onChange={e => ubah('no_kontrak', e.target.value)}>
-              <option value="">- Pilih kontrak -</option>
+              <option value="">— Pilih kontrak —</option>
               {kontrak.map(k => (
                 <option key={k.no_kontrak} value={k.no_kontrak}>
                   {k.no_kontrak}{k.pemilik ? ` — ${k.pemilik}` : ''}
@@ -286,7 +286,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
                 const p = pimpinan.find(x => String(x.id) === e.target.value)
                 setF(v => ({ ...v, pihak_pertama: p?.nama || '', jabatan_pertama: p?.jabatan || '' }))
               }}>
-              <option value="">- Pilih pimpinan -</option>
+              <option value="">— Pilih pimpinan —</option>
               {pimpinan.map(p => (
                 <option key={p.id} value={p.id}>{p.nama} — {p.jabatan}</option>
               ))}
@@ -306,7 +306,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
                 const p = petugas.find(x => String(x.id) === e.target.value)
                 ubah('petugas_industri', p?.nama || '')
               }}>
-              <option value="">- Pilih petugas -</option>
+              <option value="">— Pilih petugas —</option>
               {petugas.map(p => (
                 <option key={p.id} value={p.id}>{p.nama} — {p.jabatan}</option>
               ))}
@@ -320,7 +320,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
                 const p = ganis.find(x => String(x.id) === e.target.value)
                 setF(v => ({ ...v, ganis_pkgr: p?.nama || '', no_reg_ganis_pkgr: p?.no_reg || '' }))
               }}>
-              <option value="">- Pilih GANIS -</option>
+              <option value="">— Pilih GANIS —</option>
               {ganis.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` — ${p.no_reg}` : ''}</option>
               ))}

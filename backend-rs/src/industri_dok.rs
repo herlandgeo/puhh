@@ -202,6 +202,7 @@ async fn kb_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         ),
     )
     .await?;
+    drop(c); // kembalikan dulu: kueri berikut memakai koneksi pool lain
     let dokumen = ket_penggunaan_kb(&s, tanggal, Some(&tpk)).await?;
     jawab(StatusCode::OK, json!({ "ok": true, "dokumen": dokumen }))
 }
@@ -402,6 +403,7 @@ async fn terima_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) 
         ),
     )
     .await?;
+    drop(c); // kembalikan dulu: kueri berikut memakai koneksi pool lain
     jawab(StatusCode::OK, json!({ "ok": true, "dokumen": ket_daftar_terima(&s, &no).await? }))
 }
 
@@ -659,6 +661,13 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
     kunci_stok_olahan(&mut c).await?;
     let (per_kelompok, total) = stok_produk_detail(&mut c, &jenis, Some(&tpk_jual)).await?;
     if !items.is_empty() {
+        // set berkelompok dan tanpa kelompok memakai stok yang sama
+        if vol > total + 1e-6 {
+            return galat(
+                StatusCode::BAD_REQUEST,
+                &format!("Stok {jenis} tidak cukup — tersedia {} m³, diminta {} m³.", fmt_ribu(total, 4), fmt_ribu(vol, 4)),
+            );
+        }
         let mut per_kel: Vec<(Option<String>, f64)> = Vec::new();
         for i in &items {
             match per_kel.iter_mut().find(|x| x.0 == i.kelompok_jenis) {
@@ -995,7 +1004,7 @@ async fn dkds_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
                     COALESCE(STRING_AGG(DISTINCT i.jenis_produksi, ', '), '') AS jenis,
                     ROUND(COALESCE(SUM(i.volume_m3),0)::numeric,4)::float AS volume_m3,
                     ROUND(COALESCE(SUM(i.berat_ton),0)::numeric,4)::float AS berat_ton,
-                    COALESCE(SUM(i.jumlah_keping),0)::int AS keping
+                    COALESCE(SUM(i.jumlah_keping),0)::bigint AS keping
              FROM t_dkds d LEFT JOIN t_dkds_item i ON i.dkds_id = d.id
              WHERE {} GROUP BY d.id ORDER BY d.tanggal DESC, d.id DESC",
             w.join(" AND ")
@@ -1095,6 +1104,10 @@ fn dkds_items(payload: Option<&Value>) -> Result<(Vec<ItemDkds>, f64), ApiError>
         }
         let vol = bulat(vol.unwrap_or(0.0), 4);
         let berat = num(it.get("berat_ton"));
+        // volume negatif menambah stok: lolos karena berat terisi
+        if vol < 0.0 || berat.is_some_and(|b| b < 0.0) || keping.is_some_and(|k| !(0..=1_000_000).contains(&k)) {
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, "Volume, berat, dan jumlah keping DKDS tidak boleh negatif (keping maks. 1.000.000)"));
+        }
         if vol <= 0.0 && berat.map(|b| b == 0.0).unwrap_or(true) {
             continue;
         }
@@ -1142,6 +1155,13 @@ async fn cek_stok_dkds(
             e.1 = bulat(e.1 + f(&r, "v"), 4);
         }
     }
+    // rincian tanpa kelompok dan berkelompok memakai stok yang sama: jumlahnya per jenis ikut dibatasi
+    let mut per_jenis: BTreeMap<String, f64> = BTreeMap::new();
+    for ((jenis, _), vol) in &butuh {
+        let e = per_jenis.entry(jenis.clone()).or_insert(0.0);
+        *e = bulat(*e + vol, 4);
+    }
+    butuh.extend(per_jenis.into_iter().map(|(j, v)| ((j, "-".to_string()), v)));
     for ((jenis, kel), vol) in butuh {
         let (per, total) = stok.get(&jenis).cloned().unwrap_or_default();
         let tersedia = if kel != "-" { per.get(&kel).copied().unwrap_or(0.0) } else { total };
@@ -1154,6 +1174,24 @@ async fn cek_stok_dkds(
         }
     }
     Ok(None)
+}
+
+/// Rincian DKDS yang sudah tersimpan (cukup kolom untuk cek stok).
+async fn item_tersimpan(c: &mut PgConnection, did: i32) -> Result<Vec<ItemDkds>, ApiError> {
+    let mut p = Param::default();
+    let i = p.ikat_str(&did.to_string());
+    let rows = baris_di(
+        &mut *c,
+        &p,
+        &format!("SELECT jenis_produksi, kelompok_jenis, COALESCE(volume_m3,0)::float AS v FROM t_dkds_item WHERE dkds_id={i}::int"),
+    )
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            (t(r, "jenis_produksi").unwrap_or("").to_string(), t(r, "kelompok_jenis").map(String::from), None, None, None, None, None, f(r, "v"), None, None)
+        })
+        .collect())
 }
 
 async fn sisip_item_dkds(c: &mut PgConnection, did: i64, it: &ItemDkds) -> Result<(), ApiError> {
@@ -1260,20 +1298,28 @@ async fn dkds_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
 async fn dkds_ubah(u: AuthUser, State(s): State<AppState>, Path(did): Path<i32>, Badan(d): Badan) -> Hasil {
     u.butuh_industri(&s.pool).await?;
     crate::skema_tambahan::pastikan(&s.pool).await;
-    let mut p = Param::default();
-    let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
-    let Some(head) =
-        baris1(&s, &p, &format!("SELECT id, kode_tpk FROM t_dkds WHERE id={i}::int AND industri_nama={nama}")).await?
-    else {
-        return galat(StatusCode::NOT_FOUND, "DKDS tidak ditemukan");
-    };
     let dipilih = tpk_pilih(d.get("kode_tpk"), None);
-    let tpk = dipilih.clone().or_else(|| t(&head, "kode_tpk").map(String::from));
     let (items, total) = dkds_items(d.get("items"))?;
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     kunci_stok_olahan(&mut tx).await?;
-    if !items.is_empty() {
-        if let Some(m) = cek_stok_dkds(&mut tx, &items, Some(did), tpk.as_deref()).await? {
+    let mut p = Param::default();
+    let (i, nama) = (p.ikat_str(&did.to_string()), p.ikat_str(INDUSTRI_NAMA));
+    let Some(head) = baris_di(&mut tx, &p, &format!("SELECT id, kode_tpk FROM t_dkds WHERE id={i}::int AND industri_nama={nama}"))
+        .await?
+        .into_iter()
+        .next()
+    else {
+        return galat(StatusCode::NOT_FOUND, "DKDS tidak ditemukan");
+    };
+    let tpk_lama = t(&head, "kode_tpk").map(String::from);
+    let tpk = dipilih.clone().or_else(|| tpk_lama.clone());
+    let pindah = tpk != tpk_lama;
+    // pindah TPK tanpa mengirim rincian: rincian tersimpan diperiksa terhadap stok TPK tujuan
+    let diperiksa = if items.is_empty() && pindah { item_tersimpan(&mut tx, did).await? } else { items.clone() };
+    if !diperiksa.is_empty() {
+        // volume DKDS ini hanya dikembalikan ke stok TPK asalnya
+        let kecuali = (!pindah).then_some(did);
+        if let Some(m) = cek_stok_dkds(&mut tx, &diperiksa, kecuali, tpk.as_deref()).await? {
             return galat(StatusCode::BAD_REQUEST, &m);
         }
     }
@@ -1525,7 +1571,7 @@ async fn bap_tersedia(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
         &format!(
             "SELECT o.id, o.tanggal, o.no_dokumen, o.pembeli, o.jenis_produksi, o.kelompok_jenis, o.tujuan_bongkar,
                     o.kode_tpk, ROUND(COALESCE(o.volume_m3,0)::numeric,4)::float AS volume_m3,
-                    (SELECT COALESCE(SUM(i.jumlah_keping),0)::int FROM t_penjualan_olahan_item i WHERE i.penjualan_id = o.id) AS keping,
+                    (SELECT COALESCE(SUM(i.jumlah_keping),0)::bigint FROM t_penjualan_olahan_item i WHERE i.penjualan_id = o.id) AS keping,
                     EXISTS (SELECT 1 FROM t_ba_detail d JOIN t_berita_acara b ON b.id = d.id_ba
                             WHERE d.id_kayu = 'OLAHAN-' || o.id AND b.jenis_ba = {j}) AS ada_bap
              FROM t_penjualan_olahan o WHERE o.industri_nama = {nama}{w}

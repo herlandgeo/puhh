@@ -2,6 +2,7 @@
 // yang SUDAH diketahui aplikasi - antrean kirim, umur cache, pembaruan, dan SKSHHK baru -
 // lalu ditandai "sudah dibaca" lewat satu cap waktu di penyimpanan lokal.
 import { outboxAll, metaGet, metaSet } from './store'
+import { fmtVol } from '../utils/fmt'
 import type { InfoPembaruan } from '../hooks/useUpdateCheck'
 
 export type Tingkat = 'info' | 'peringatan' | 'galat'
@@ -26,7 +27,7 @@ export async function waktuDibaca(): Promise<string> {
 }
 export function tandaiDibaca(ts = new Date().toISOString()) { return metaSet(KUNCI_DIBACA, ts) }
 
-/** `terbaru` = lima SKSHHK terakhir dari /mobile/beranda; yang tanggalnya >= hari terakhir dibaca dianggap baru. */
+/** `terbaru` = SKSHHK dari /mobile/beranda (terbaru dulu), hanya lima pertama yang dicantumkan; yang tanggalnya >= hari terakhir dibaca dianggap baru. */
 export async function susunNotifikasi(opsi: {
   online: boolean
   pembaruan: InfoPembaruan | null
@@ -69,10 +70,10 @@ export async function susunNotifikasi(opsi: {
   // SKSHHK terbaru selalu dicantumkan (lima terakhir); hanya yang lebih baru dari hari terakhir
   // dibaca yang menambah lencana - cap waktunya hari, jadi yang terbit di hari yang sama tak dihitung ulang.
   const hariBaca = opsi.hariDibaca.slice(0, 10)
-  for (const s of opsi.terbaru) {
+  for (const s of opsi.terbaru.slice(0, 5)) {
     hasil.push({ id: 'jual-' + s.no_skshhk, tingkat: 'info', baru: !hariBaca || s.tgl > hariBaca, buka: 'beranda',
       judul: `SKSHHK ${s.no_skshhk}`,
-      isi: `${s.pembeli || '-'} · ${s.batang} btg · ${s.vol.toFixed(2).replace('.', ',')} m³ · ${s.tgl}` })
+      isi: `${s.pembeli || '-'} · ${s.batang} batang · ${fmtVol(s.vol)} m³ · ${s.tgl}` })
   }
   return hasil
 }

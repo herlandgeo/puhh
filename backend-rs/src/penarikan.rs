@@ -512,6 +512,9 @@ async fn detail_rencana_petak(_u: AuthUser, State(s): State<AppState>, Query(a):
 /// `request.get_json().get(k) or []` lalu iterasi: list → unsur; teks → satu unsur; objek → kuncinya.
 fn daftar_ids(d: &Map<String, Value>, kunci: &str) -> Result<Vec<Value>, ApiError> {
     Ok(match d.get(kunci) {
+        Some(Value::Array(a)) if a.len() > crate::py::MAKS_ID => {
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Maksimal {} ID sekali kirim", crate::py::MAKS_ID)))
+        }
         Some(Value::Array(a)) => a.clone(),
         Some(Value::String(t)) if !t.is_empty() => vec![Value::String(t.clone())],
         Some(Value::Object(o)) => o.keys().map(|k| Value::String(k.clone())).collect(),
@@ -1877,10 +1880,10 @@ async fn unggah_penarikan(u: AuthUser, State(s): State<AppState>, mut mp: Multip
     use crate::unggah::{buka, int_float_py, tgl_py, Sel};
     u.butuh_role("operator")?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return salah("File belum dipilih");
+        return salah("Berkas belum dipilih");
     };
     let Ok(lembar) = buka(&bytes, "Penarikan") else {
-        return salah("File tidak bisa dibaca. Pastikan berformat .xlsx");
+        return salah("Berkas tidak bisa dibaca. Pastikan berformat .xlsx");
     };
     let judul = peta_judul(&lembar, &KOLOM_UNGGAH_TARIK);
     let kurang: Vec<&str> = KOLOM_UNGGAH_TARIK
@@ -2034,10 +2037,10 @@ async fn unggah_tidak_diukur(u: AuthUser, State(s): State<AppState>, mut mp: Mul
     use crate::unggah::{buka, int_float_py, tgl_py, Sel};
     u.butuh_role("operator")?;
     let Some(bytes) = ambil_berkas(&mut mp).await? else {
-        return salah("File belum dipilih");
+        return salah("Berkas belum dipilih");
     };
     let Ok(lembar) = buka(&bytes, "Tidak Diukur") else {
-        return salah("File tidak bisa dibaca. Pastikan berformat .xlsx");
+        return salah("Berkas tidak bisa dibaca. Pastikan berformat .xlsx");
     };
     let judul = peta_judul(&lembar, &KOLOM_UNGGAH_TDK);
     let kurang: Vec<&str> = KOLOM_UNGGAH_TDK

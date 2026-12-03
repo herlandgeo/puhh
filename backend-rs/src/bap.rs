@@ -459,6 +459,17 @@ async fn sunting(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>,
     if txt(&ba, "status").as_deref() != Some("Draft") {
         return galat(StatusCode::BAD_REQUEST, "Hanya BAP berstatus Draft yang bisa disunting");
     }
+    // aturan sama dengan hapus: hanya pembuatnya atau superadmin
+    if u.role() != "superadmin" {
+        let mut p = Param::default();
+        let i = p.ikat_str(&id);
+        let oleh = baris1(&s, &p, &format!("SELECT created_by FROM t_berita_acara WHERE no_ba={i}"))
+            .await?
+            .and_then(|r| r.get("created_by").and_then(Value::as_i64));
+        if oleh != u.0.sub.parse().ok() {
+            return jawab(StatusCode::FORBIDDEN, json!({ "error": "BAP ini dibuat pengguna lain. Hanya pembuatnya (atau superadmin) yang bisa menyunting." }));
+        }
+    }
     for (f, lbl) in [("pihak_pertama", "Pihak Pertama"), ("pihak_kedua", "Pihak Kedua")] {
         if d.contains_key(f) && strip_atau_kosong(d.get(f).filter(|_| true)).is_err() {
             return Err(galat_500());

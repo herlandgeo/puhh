@@ -34,23 +34,23 @@ export default function TabMonitoring() {
         <Kpi label="Stok Bahan Baku" value={`${fmtV(d.stok_bahan_baku)} m³`} icon={Package}
           color="var(--c-accent)" sub="kayu bulat siap olah" />
         <Kpi label="Stok Produk Olahan" value={`${fmtV(d.stok_produk)} m³`} icon={Boxes}
-          color="#0d9488" sub="siap jual, termasuk saldo awal" />
+          color="var(--t-teal-kuat)" sub="siap jual, termasuk saldo awal" />
         <Kpi label="Produksi Bulan Ini" value={`${fmtV(prod.bulan_ini)} m³`} icon={Hammer}
-          color="#b45309" sub={namaBulan} />
+          color="var(--t-oranye-tx2)" sub={namaBulan} />
         <Kpi label="Total Produksi" value={`${fmtV(prod.total)} m³`} icon={Layers}
-          color="#7c3aed" sub={prod.rendemen != null ? `rendemen ${fmtT(prod.rendemen)}%` : 'rendemen -'} />
+          color="var(--t-ungu-kuat)" sub={prod.rendemen != null ? `rendemen ${fmtT(prod.rendemen)}%` : 'rendemen -'} />
       </div>
 
       {/* Penjualan & kayu masuk */}
       <div className="kpi-sel">
         <Kpi label="Penjualan Bulan Ini" value={`${fmtV(jual.bulan_ini)} m³`} icon={ShoppingCart}
-          color="#dc2626" sub={namaBulan} />
+          color="var(--c-danger)" sub={namaBulan} />
         <Kpi label="Nilai Penjualan" value={rp(jual.total_nilai)} icon={TrendingUp}
           color="#059669" sub={`total ${fmtV(jual.total_volume)} m³`} />
         <Kpi label="Total Kayu Masuk" value={`${fmtV(s.total_volume)} m³`} icon={Warehouse}
-          color="#2563eb" sub={`${fmtN(s.total_batang)} batang`} />
+          color="var(--c-blue)" sub={`${fmtN(s.total_batang)} batang`} />
         <Kpi label="Dokumen SKSHHK" value={fmtN(s.total_skshhk)} icon={FileText}
-          color="#0369a1" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '-'} />
+          color="var(--t-sky-tx)" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '-'} />
       </div>
 
       <MonitoringPerTpk tpkList={tpk ? [tpk] : daftar.map(t => t.kode_tpk)} />
@@ -146,7 +146,7 @@ function MonitoringPerTpk({ tpkList }: { tpkList: string[] }) {
                         <tr key={t.kode + j}>
                           <td></td>
                           <td style={{ color: JENIS_META[j].color, fontWeight: 600 }}>{JENIS_META[j].label}</td>
-                          <td className="num font-mono" style={{ color: '#0369a1' }}>{r.saldo_awal ? fmtV(r.saldo_awal) : '-'}</td>
+                          <td className="num font-mono" style={{ color: 'var(--t-sky-tx)' }}>{r.saldo_awal ? fmtV(r.saldo_awal) : '-'}</td>
                           <td className="num font-mono">{r.volume_olahan ? fmtV(r.volume_olahan) : '-'}</td>
                           <td className="num font-mono">{jl.volume ? fmtV(jl.volume) : '-'}</td>
                           <td className="num font-mono font-bold">{fmtV(r.stok)}</td>

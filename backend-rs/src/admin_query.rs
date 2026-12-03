@@ -42,7 +42,7 @@ const TERLARANG: [&str; 45] = [
 ];
 /// Pola berawalan: `PG_SLEEP\w*`, `PG_ADVISORY\w*`, `DBLINK\w*` (boleh tanpa ekor) dan
 /// `PG_READ_\w+`, `LO_\w+` (wajib berekor).
-const AWALAN_BOLEH_KOSONG: [&str; 3] = ["PG_SLEEP", "PG_ADVISORY", "DBLINK"];
+const AWALAN_BOLEH_KOSONG: [&str; 4] = ["PG_SLEEP", "PG_ADVISORY", "PG_TRY_ADVISORY", "DBLINK"];
 const AWALAN_BEREKOR: [&str; 2] = ["PG_READ_", "LO_"];
 
 /// Kata (`\w+` Python) dalam teks, huruf besar. `\bKATA\b` cocok ⇔ salah satu kata sama persis.
@@ -145,7 +145,7 @@ async fn baca_di(c: &mut sqlx::PgConnection, sql: &str, maks: u32) -> Result<Vec
 }
 
 /// `_jalankan_baca_saja`.
-pub(crate) async fn baca_saja(s: &AppState, sql: &str, maks: u32) -> Result<Vec<PgRow>, ApiError> {
+async fn baca_saja(s: &AppState, sql: &str, maks: u32) -> Result<Vec<PgRow>, ApiError> {
     let mut tx = s.pool.begin().await.map_err(db::galat_db)?;
     let hasil = baca_di(&mut tx, sql, maks).await;
     let _ = tx.rollback().await;

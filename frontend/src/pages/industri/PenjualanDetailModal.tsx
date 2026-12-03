@@ -68,7 +68,7 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
           <span className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>
             Detail Penjualan #{h.id}
           </span>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
+          <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={14} /></button>
         </div>
 
         {bagian.map(([judul, isi]) => (
@@ -181,7 +181,7 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
 
         {items.length > 0 && Math.abs(totalVol - (Number(h.volume_m3) || 0)) > 1e-4 && (
           <div className="mt-3 rounded-lg p-2.5 text-xs"
-            style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e' }}>
+            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
             Volume pada dokumen {fmtV(h.volume_m3)} m³ berbeda dengan jumlah set ukurannya
             {' '}({fmtV(totalVol)} m³).
           </div>

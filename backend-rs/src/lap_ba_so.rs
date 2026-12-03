@@ -69,7 +69,7 @@ fn angka_longgar<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Erro
             let t = s.trim().replace(' ', "");
             // "1.787,26" (Indonesia) atau "1787.26"
             let t = if t.contains(',') { t.replace('.', "").replace(',', ".") } else { t };
-            t.parse().ok()
+            t.parse().ok().filter(|x: &f64| x.is_finite())
         }
         _ => None,
     })

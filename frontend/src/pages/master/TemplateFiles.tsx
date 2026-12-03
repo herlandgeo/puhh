@@ -27,7 +27,7 @@ const PLACEHOLDER_GROUPS = [
   {
     id: 'bap',
     label: 'BAP BASTK & BAPB (.docx)',
-    note: 'Pakai di file Word template. Ketik {{ var }} dalam satu run (jangan split format).',
+    note: 'Pakai di berkas Word template. Ketik {{ var }} dalam satu run (jangan split format).',
     sections: [
       {
         judul: '📅 Tanggal (pilih format)',
@@ -209,12 +209,12 @@ function PlaceholderCheatSheet() {
   const group = PLACEHOLDER_GROUPS.find(g => g.id === activeGroup) || PLACEHOLDER_GROUPS[0]
 
   return (
-    <div className="card overflow-hidden" style={{ borderLeft:'3px solid #0891b2' }}>
+    <div className="card overflow-hidden" style={{ borderLeft:'3px solid var(--t-cyan-kuat)' }}>
       <button onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between p-3 text-left hover:bg-opacity-50"
         style={{ background: open ? '#ecfeff' : 'transparent' }}>
         <div className="flex items-center gap-2">
-          <Code size={14} style={{ color:'#0891b2' }}/>
+          <Code size={14} style={{ color:'var(--t-cyan-kuat)' }}/>
           <span className="font-semibold text-sm" style={{ color:'#0e7490' }}>
             Cheat Sheet Placeholder Jinja2
           </span>
@@ -232,7 +232,7 @@ function PlaceholderCheatSheet() {
               <button key={g.id} onClick={() => setActiveGroup(g.id)}
                 className="px-3 py-1 rounded text-xs font-medium"
                 style={{
-                  background: activeGroup === g.id ? '#0891b2' : 'var(--c-surface2)',
+                  background: activeGroup === g.id ? 'var(--t-cyan-kuat)' : 'var(--c-surface2)',
                   color:      activeGroup === g.id ? '#fff' : 'var(--c-text2)',
                 }}>{g.label}</button>
             ))}
@@ -254,7 +254,7 @@ function PlaceholderCheatSheet() {
                     className="flex items-center gap-2 p-2 rounded text-left hover:bg-opacity-50 transition-colors"
                     style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}
                     title={`Klik untuk salin: ${it.tag}`}>
-                    <Copy size={11} style={{ color:'#0891b2', flexShrink:0 }}/>
+                    <Copy size={11} style={{ color:'var(--t-cyan-kuat)', flexShrink:0 }}/>
                     <code className="text-xs font-mono" style={{ color:'#0e7490' }}>{it.tag}</code>
                     <span className="text-xs flex-1 truncate" style={{ color:'var(--c-text2)' }}>{it.desc}</span>
                     <span className="text-xs font-mono opacity-60 truncate" style={{ maxWidth:140 }}>{it.contoh}</span>
@@ -269,7 +269,7 @@ function PlaceholderCheatSheet() {
                   className="flex items-center gap-2 p-2 rounded text-left hover:bg-opacity-50 transition-colors"
                   style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}
                   title={`Klik untuk salin: ${it.tag}`}>
-                  <Copy size={11} style={{ color:'#0891b2', flexShrink:0 }}/>
+                  <Copy size={11} style={{ color:'var(--t-cyan-kuat)', flexShrink:0 }}/>
                   <code className="text-xs font-mono" style={{ color:'#0e7490' }}>{it.tag}</code>
                   <span className="text-xs flex-1 truncate" style={{ color:'var(--c-text2)' }}>{it.desc}</span>
                   <span className="text-xs font-mono opacity-60 truncate" style={{ maxWidth:120 }}>{it.contoh}</span>
@@ -280,7 +280,7 @@ function PlaceholderCheatSheet() {
 
           {/* Loop blocks */}
           {group.loops.map((lp, idx) => (
-            <div key={idx} className="p-3 rounded mb-2" style={{ background:'#fef3c7', border:'1px solid #fcd34d' }}>
+            <div key={idx} className="p-3 rounded mb-2" style={{ background:'var(--t-kuning-bg3)', border:'1px solid #fcd34d' }}>
               <div className="font-semibold text-xs mb-1" style={{ color:'var(--t-oranye-tx)' }}>
                 🔁 {lp.judul}
               </div>
@@ -384,7 +384,7 @@ function AliasManager() {
   if (loading) return <div className="text-xs p-2">Memuat alias...</div>
 
   return (
-    <div className="p-3 rounded mb-3" style={{ background:'#fef3c7', border:'1px solid #fcd34d' }}>
+    <div className="p-3 rounded mb-3" style={{ background:'var(--t-kuning-bg3)', border:'1px solid #fcd34d' }}>
       <div className="flex items-center justify-between mb-2">
         <div className="text-xs font-semibold" style={{ color:'var(--t-oranye-tx)' }}>
           🏷 Alias Custom - Definisikan nama variable sendiri
@@ -439,7 +439,7 @@ function AliasManager() {
                 style={{ background:'#fff', border:'1px solid #fcd34d' }}>
                 <button onClick={() => handleCopy(name)}
                   className="flex items-center gap-1 px-2 py-1 rounded text-xs font-mono"
-                  style={{ background:'#fef3c7', border:'1px solid #fcd34d', color:'#92400e' }}>
+                  style={{ background:'var(--t-kuning-bg3)', border:'1px solid #fcd34d', color:'#92400e' }}>
                   <Copy size={10}/> {`{{ ${name} }}`}
                 </button>
                 <span className="text-xs opacity-60">←</span>
@@ -453,7 +453,7 @@ function AliasManager() {
                     = {val === undefined ? '(undefined)' : String(val)}
                   </span>
                 )}
-                <button onClick={() => handleDelete(name)}
+                <button aria-label="Hapus" title="Hapus" onClick={() => handleDelete(name)}
                   className="btn btn-sm px-2"
                   style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx2)', border:'1px solid var(--t-merah-garis)', fontSize:10 }}>
                   <Trash2 size={11}/>
@@ -564,11 +564,11 @@ function CustomVarBuilder() {
   return (
     <div className="p-3 rounded mb-3" style={{ background:'#f0f9ff', border:'1px solid #bae6fd' }}>
       <div className="flex items-center justify-between mb-2">
-        <div className="text-xs font-semibold" style={{ color:'#0369a1' }}>
+        <div className="text-xs font-semibold" style={{ color:'var(--t-sky-tx)' }}>
           🛠 Variable Builder - Pilih & Cek Data
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs flex items-center gap-1" style={{ color:'#0369a1' }}>
+          <label className="text-xs flex items-center gap-1" style={{ color:'var(--t-sky-tx)' }}>
             <input type="checkbox" checked={exprMode} onChange={e => setExprMode(e.target.checked)}/>
             <b>Mode Ekspresi (penjumlahan)</b>
           </label>
@@ -580,14 +580,14 @@ function CustomVarBuilder() {
           {/* Row 1: kategori + search */}
           <div className="grid grid-cols-2 gap-2 mb-2">
             <div>
-              <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Kategori</label>
+              <label className="text-xs block mb-1" style={{ color:'var(--t-sky-tx)' }}>Kategori</label>
               <select value={kategori} onChange={e => { setKategori(e.target.value); setVarName(''); setSearch('') }}
                 className="input text-xs w-full">
                 {meta.kategori.map((k: string) => <option key={k} value={k}>{k} ({meta.variables[k].length})</option>)}
               </select>
             </div>
             <div>
-              <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Cari variabel</label>
+              <label className="text-xs block mb-1" style={{ color:'var(--t-sky-tx)' }}>Cari variabel</label>
               <input type="text" value={search} onChange={e => setSearch(e.target.value)}
                 placeholder="ketik nama/deskripsi..." className="input text-xs w-full"/>
             </div>
@@ -595,7 +595,7 @@ function CustomVarBuilder() {
 
           {/* Row 2: pilih variabel */}
           <div className="mb-2">
-            <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Pilih Variabel ({filtered.length} hasil)</label>
+            <label className="text-xs block mb-1" style={{ color:'var(--t-sky-tx)' }}>Pilih Variabel ({filtered.length} hasil)</label>
             <select value={varName} onChange={e => setVarName(e.target.value)} size={6}
               className="input text-xs w-full font-mono">
               {filtered.map((v: any) => (
@@ -609,21 +609,21 @@ function CustomVarBuilder() {
       )}
 
       {exprMode && (
-        <div className="p-2 rounded mb-2" style={{ background:'#fff', border:'1px dashed #0369a1' }}>
-          <div className="text-xs mb-2 italic" style={{ color:'#0369a1' }}>
+        <div className="p-2 rounded mb-2" style={{ background:'#fff', border:'1px dashed var(--t-sky-tx)' }}>
+          <div className="text-xs mb-2 italic" style={{ color:'var(--t-sky-tx)' }}>
             Hasil: <code>{`{{ var1 ${exprOp} var2 }}`}</code> - pakai variabel angka (otomatis suffix _n).
             Contoh: batang Ø50-59 + Ø≥60.
           </div>
           <div className="grid grid-cols-7 gap-2 items-end">
             <div className="col-span-3">
-              <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Variabel A</label>
+              <label className="text-xs block mb-1" style={{ color:'var(--t-sky-tx)' }}>Variabel A</label>
               <select value={exprA} onChange={e => setExprA(e.target.value)} className="input text-xs w-full font-mono">
-                <option value="">- pilih -</option>
+                <option value="">— Pilih —</option>
                 {allMathVars.map(v => <option key={v.name} value={v.name}>{v.name} ({v.desc})</option>)}
               </select>
             </div>
             <div>
-              <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Op</label>
+              <label className="text-xs block mb-1" style={{ color:'var(--t-sky-tx)' }}>Op</label>
               <select value={exprOp} onChange={e => setExprOp(e.target.value)} className="input text-xs w-full">
                 <option value="+">+</option>
                 <option value="-">−</option>
@@ -632,9 +632,9 @@ function CustomVarBuilder() {
               </select>
             </div>
             <div className="col-span-3">
-              <label className="text-xs block mb-1" style={{ color:'#0369a1' }}>Variabel B</label>
+              <label className="text-xs block mb-1" style={{ color:'var(--t-sky-tx)' }}>Variabel B</label>
               <select value={exprB} onChange={e => setExprB(e.target.value)} className="input text-xs w-full font-mono">
-                <option value="">- pilih -</option>
+                <option value="">— Pilih —</option>
                 {allMathVars.map(v => <option key={v.name} value={v.name}>{v.name} ({v.desc})</option>)}
               </select>
             </div>
@@ -645,10 +645,10 @@ function CustomVarBuilder() {
       {/* Row 3: tag preview + tombol */}
       <div className="flex items-center gap-2 p-2 rounded mb-2" style={{ background:'#fff', border:'1px solid #bae6fd' }}>
         <code className="text-xs font-mono flex-1" style={{ color:'#0c4a6e' }}>{tag || '(pilih variabel)'}</code>
-        {selectedVar && <span className="text-xs" style={{ color:'#0369a1' }}>{selectedVar.desc}</span>}
+        {selectedVar && <span className="text-xs" style={{ color:'var(--t-sky-tx)' }}>{selectedVar.desc}</span>}
         <button onClick={handleCopy} disabled={!tag}
           className="btn btn-sm flex items-center gap-1"
-          style={{ background:'#0369a1', color:'#fff', border:'none', fontSize:11 }}>
+          style={{ background:'var(--t-sky-tx)', color:'#fff', border:'none', fontSize:11 }}>
           <Copy size={11}/> Salin
         </button>
       </div>
@@ -689,7 +689,7 @@ function CustomVarBuilder() {
       {/* Loop info */}
       {meta.loops && meta.loops.length > 0 && (
         <details className="mt-2 text-xs">
-          <summary className="cursor-pointer font-semibold" style={{ color:'#0369a1' }}>
+          <summary className="cursor-pointer font-semibold" style={{ color:'var(--t-sky-tx)' }}>
             🔁 Loop tabel batang ({meta.loops[0].fields.length} field)
           </summary>
           <div className="mt-2 p-2 rounded" style={{ background:'#fff', border:'1px solid #bae6fd' }}>
@@ -700,7 +700,7 @@ function CustomVarBuilder() {
               {[meta.loops[0].syntax_start, meta.loops[0].syntax_end].map(s => (
                 <button key={s} onClick={() => navigator.clipboard.writeText(s).then(() => toast.success(`Disalin: ${s}`))}
                   className="px-2 py-1 rounded font-mono text-xs"
-                  style={{ background:'#fef3c7', border:'1px solid #fcd34d', color:'#92400e' }}>
+                  style={{ background:'var(--t-kuning-bg3)', border:'1px solid #fcd34d', color:'#92400e' }}>
                   <Copy size={9} style={{ display:'inline', marginRight:2 }}/>{s}
                 </button>
               ))}
@@ -710,7 +710,7 @@ function CustomVarBuilder() {
                 <button key={f.tag} onClick={() => navigator.clipboard.writeText(f.tag).then(() => toast.success(`Disalin: ${f.tag}`))}
                   className="flex items-center gap-2 p-1.5 rounded text-left"
                   style={{ background:'var(--c-surface2)', border:'1px solid var(--c-border)' }}>
-                  <Copy size={10} style={{ color:'#0891b2' }}/>
+                  <Copy size={10} style={{ color:'var(--t-cyan-kuat)' }}/>
                   <code className="text-xs font-mono" style={{ color:'#0e7490' }}>{f.tag}</code>
                   <span className="text-xs flex-1 truncate" style={{ color:'var(--c-text2)' }}>{f.desc}</span>
                 </button>
@@ -800,7 +800,7 @@ export function TabTemplateFiles() {
   const handleConvertMarkers = async (f: any) => {
     if (!(await confirmDialog({
       title: 'Konversi Marker?',
-      message: `Sistem akan ubah marker [NOMOR_BA], [PEMBELI], [B_NO], dll di file '${f.label}' menjadi Jinja2 placeholder.\n\nLanjutkan?`,
+      message: `Sistem akan ubah marker [NOMOR_BA], [PEMBELI], [B_NO], dll di berkas '${f.label}' menjadi Jinja2 placeholder.\n\nLanjutkan?`,
       confirmText: 'Ya, Konversi',
       variant: 'info',
     }))) return
@@ -874,9 +874,9 @@ export function TabTemplateFiles() {
       <div className="grid grid-cols-4 gap-3">
         {[
           { label:'Total Template',           val: files.length,                                                       color:'var(--c-accent)' },
-          { label:'File Aktif (Editable)',     val: files.filter(f=>f.ada).length,                                      color:'#15803d' },
-          { label:'Perlu Dibuat (Default)',   val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'#b45309' },
-          { label:'Pakai Kode Fallback',      val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'#7c3aed' },
+          { label:'Berkas Aktif (Editable)',     val: files.filter(f=>f.ada).length,                                      color:'#15803d' },
+          { label:'Perlu Dibuat (Default)',   val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'var(--t-oranye-tx2)' },
+          { label:'Pakai Kode Fallback',      val: files.filter(f=>f.mode==='hybrid'&&!f.ada).length,                  color:'var(--t-ungu-kuat)' },
         ].map(s => (
           <div key={s.label} className="card p-3 text-center">
             <div className="text-2xl font-bold font-mono" style={{ color: s.color }}>{s.val}</div>
@@ -902,7 +902,7 @@ export function TabTemplateFiles() {
             onClick={handleGenerateAll}
             disabled={generating === '__all__'}
             className="btn btn-sm flex items-center gap-1.5 px-3"
-            style={{ background:'#b45309', color:'#fff', border:'none', fontSize:12 }}
+            style={{ background:'var(--t-oranye-tx2)', color:'#fff', border:'none', fontSize:12 }}
             title="Buat template default dari kode untuk semua yang belum ada file-nya">
             {generating === '__all__'
               ? <RefreshCw size={12} className="animate-spin"/>
@@ -922,7 +922,7 @@ export function TabTemplateFiles() {
             <thead>
               <tr>
                 <th>Label / Keterangan</th>
-                <th>Nama File</th>
+                <th>Nama Berkas</th>
                 <th>Jenis</th>
                 <th>Tipe</th>
                 <th>Mode</th>
@@ -952,12 +952,12 @@ export function TabTemplateFiles() {
                     </td>
                     <td>
                       {f.mode === 'file'
-                        ? <span className="flex items-center gap-1 text-xs" style={{ color:'var(--t-hijau-tx2)' }}><CheckCircle size={11}/>File</span>
+                        ? <span className="flex items-center gap-1 text-xs" style={{ color:'var(--t-hijau-tx2)' }}><CheckCircle size={11}/>Berkas</span>
                         : f.mode === 'hybrid'
                           ? <span className="flex items-center gap-1 text-xs" style={{ color:'var(--t-oranye-tx2)' }}>
                               <Wand2 size={11}/>Hybrid
                             </span>
-                          : <span className="flex items-center gap-1 text-xs" style={{ color:'#7c3aed' }}>
+                          : <span className="flex items-center gap-1 text-xs" style={{ color:'var(--t-ungu-kuat)' }}>
                               <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
                               Kode
                             </span>
@@ -987,7 +987,7 @@ export function TabTemplateFiles() {
                           </div>
                           <div className="flex items-center gap-1">
                             <button onClick={() => setUnggahModal({ file: f, tersimpan: false })}
-                              title={f.ada ? 'Ganti template (unggah file baru)' : 'Unggah template'}
+                              title={f.ada ? 'Ganti template (unggah berkas baru)' : 'Unggah template'}
                               className="btn btn-primary btn-sm px-2">
                               <Upload size={12}/>
                             </button>
@@ -1007,10 +1007,10 @@ export function TabTemplateFiles() {
                               onClick={() => handleGenerate(f)}
                               disabled={generating === f.key}
                               title={f.ada
-                                ? 'Buat ulang: buat ulang template dasar (akan menimpa file lama)'
+                                ? 'Buat ulang: buat ulang template dasar (akan menimpa berkas lama)'
                                 : 'Buat template dasar dengan placeholder variabel'}
                               className="btn btn-sm px-2 flex items-center gap-1"
-                              style={{ background:'#b45309', color:'#fff', border:'none', fontSize:11 }}>
+                              style={{ background:'var(--t-oranye-tx2)', color:'#fff', border:'none', fontSize:11 }}>
                               {generating === f.key
                                 ? <RefreshCw size={11} className="animate-spin"/>
                                 : <Wand2 size={11}/>}
@@ -1026,9 +1026,9 @@ export function TabTemplateFiles() {
                             )}
                             {f.ada && f.tipe === 'docx' && (
                               <button onClick={() => handleConvertMarkers(f)}
-                                title="Konversi marker [NAMA] → {{ var }} pada file template yang sudah ada"
+                                title="Konversi marker [NAMA] → {{ var }} pada berkas template yang sudah ada"
                                 className="btn btn-sm px-2 flex items-center gap-1"
-                                style={{ background:'#0891b2', color:'#fff', border:'none', fontSize:11 }}>
+                                style={{ background:'var(--t-cyan-kuat)', color:'#fff', border:'none', fontSize:11 }}>
                                 <Code size={11}/> Konversi
                               </button>
                             )}
@@ -1050,8 +1050,8 @@ export function TabTemplateFiles() {
                             </button>
                             <button onClick={() => setUnggahModal({ file: f, tersimpan: false })}
                               title={f.ada
-                                ? 'Unggah file dari komputer — diperiksa & dipratinjau dulu sebelum mengganti templat'
-                                : 'Unggah file template dari komputer'}
+                                ? 'Unggah berkas dari komputer — diperiksa & dipratinjau dulu sebelum mengganti templat'
+                                : 'Unggah berkas template dari komputer'}
                               className="btn btn-primary btn-sm flex items-center gap-1 flex-1 justify-center"
                               style={{ fontSize:11 }}>
                               <Upload size={11}/>
@@ -1076,7 +1076,7 @@ export function TabTemplateFiles() {
                           )}
                           <div className="text-xs" style={{ color: f.ada ? 'var(--t-hijau-tx2)' : 'var(--t-oranye-tx2)', fontSize:10 }}>
                             {f.ada
-                              ? <><CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>Template file aktif</>
+                              ? <><CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>Berkas template aktif</>
                               : <><AlertCircle size={9} style={{ display:'inline', marginRight:2 }}/>Pakai kode (klik Edit untuk set default)</>
                             }
                           </div>
@@ -1110,7 +1110,7 @@ export function TabTemplateFiles() {
               <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#4f46e5', fontSize:10 }}>1</div>
               <div>
                 <div className="font-semibold">Klik Edit</div>
-                <div style={{ color:'#6d28d9' }}>Tombol <b style={{ background:'#4f46e5', color:'#fff', padding:'0 4px', borderRadius:2 }}>✏ Edit</b> di baris template.<br/>Jika belum ada file, sistem generate otomatis.</div>
+                <div style={{ color:'#6d28d9' }}>Tombol <b style={{ background:'#4f46e5', color:'#fff', padding:'0 4px', borderRadius:2 }}>✏ Edit</b> di baris template.<br/>Jika belum ada berkas, sistem membuatnya otomatis.</div>
               </div>
             </div>
             <div style={{ color:'#a5b4fc', fontSize:16, alignSelf:'center' }}>→</div>
@@ -1135,18 +1135,18 @@ export function TabTemplateFiles() {
         <div className="p-2 rounded text-xs" style={{ background:'var(--c-surface2)', color:'var(--c-text2)', border:'1px solid var(--c-border)' }}>
           <div className="font-semibold mb-1" style={{ color:'var(--c-text)' }}>Cara Manual (Lanjutan) - untuk edit di Word/Excel desktop:</div>
           <div className="flex items-center gap-2">
-            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#b45309', fontSize:10 }}>Buat</span>
-            <span style={{ color:'#94a3b8' }}>→</span>
-            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#0369a1', fontSize:10 }}>DL</span>
-            <span style={{ color:'#94a3b8' }}>→</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'var(--t-oranye-tx2)', fontSize:10 }}>Buat</span>
+            <span style={{ color:'var(--t-abu-tx3)' }}>→</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'var(--t-sky-tx)', fontSize:10 }}>DL</span>
+            <span style={{ color:'var(--t-abu-tx3)' }}>→</span>
             <span>Edit di Word/Excel desktop — tulis penanda seperti <code>[Nama Pembeli]</code>, <code>[Volume Meranti 30-39]</code></span>
-            <span style={{ color:'#94a3b8' }}>→</span>
+            <span style={{ color:'var(--t-abu-tx3)' }}>→</span>
             <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#15803d', fontSize:10 }}>Unggah</span>
             <span>(diperiksa + pratinjau data sungguhan sebelum disimpan)</span>
           </div>
           <div className="mt-1">Daftar semua penanda: tombol <b>Daftar Penanda (Word)</b>. Versi lama tersimpan otomatis — tombol <b>Riwayat</b> untuk mengembalikan.</div>
         </div>
-        <div className="mt-2 text-xs p-2 rounded" style={{ background:'#fef3c7', color:'#92400e' }}>
+        <div className="mt-2 text-xs p-2 rounded" style={{ background:'var(--t-kuning-bg3)', color:'#92400e' }}>
           <b>Tips:</b> Jangan hapus/ubah teks <code>{'{{ variabel }}'}</code> - diisi otomatis saat cetak. Ubah hanya format, font, warna, dan tata letak.
         </div>
       </div>
@@ -1155,14 +1155,14 @@ export function TabTemplateFiles() {
         <h4 className="font-semibold text-xs mb-2" style={{ color:'var(--c-text2)' }}>KETERANGAN MODE</h4>
         <div className="grid grid-cols-3 gap-3 text-xs" style={{ color:'var(--c-text2)' }}>
           <div>
-            <span className="font-semibold" style={{ color:'var(--t-hijau-tx2)' }}>File</span> - File fisik disimpan di server.
+            <span className="font-semibold" style={{ color:'var(--t-hijau-tx2)' }}>Berkas</span> - Berkas fisik disimpan di server.
             Klik <b>Edit</b> untuk buka editor browser, atau <b>Unggah</b> untuk ganti file. Contoh: template LMKB Excel.
           </div>
           <div>
             <span className="font-semibold" style={{ color:'var(--t-oranye-tx2)' }}>Hybrid</span> - Sistem generate template dasar otomatis (sekali klik <b>Edit</b>), lalu dapat diedit di browser atau di Word/Excel desktop. File yang diupload/disimpan menjadi template aktif.
           </div>
           <div>
-            <span className="font-semibold" style={{ color:'#7c3aed' }}>Kode (Auto-generate)</span> - Dokumen dibuat
+            <span className="font-semibold" style={{ color:'var(--t-ungu-kuat)' }}>Kode (Auto-generate)</span> - Dokumen dibuat
             langsung dari kode program. Format diatur via Konfigurasi Laporan.
           </div>
         </div>

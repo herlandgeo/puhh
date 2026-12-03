@@ -38,6 +38,12 @@ pub fn router() -> Router<AppState> {
 
 const PREFIX_PETAK: &str = "petak::";
 const LAYER_PETAK_LAMA: &str = "batas_petak";
+
+/// Nama layer milik batas petak (hanya admin).
+pub(crate) fn nama_petak(nama: &str) -> bool {
+    nama.starts_with(PREFIX_PETAK) || nama == LAYER_PETAK_LAMA
+}
+
 const KANDIDAT_PETAK: [&str; 8] = ["petak", "no_petak", "nama_petak", "nama", "kode_petak", "id_petak", "blok_petak", "label"];
 const KANDIDAT_LUAS: [&str; 10] = ["luas", "luas_ha", "luas_m2", "area", "area_ha", "shape_area", "shape__area", "st_area", "hektar", "ha"];
 const KANDIDAT_BLOK: [&str; 6] = ["blok", "blok_rkt", "kode_blok", "nama_blok", "rkt", "blok_rk"];
@@ -151,6 +157,9 @@ async fn simpan_koordinat(u: AuthUser, State(s): State<AppState>, Badan(d): Bada
     u.butuh_role("operator")?;
     let titik = match d.get("points") {
         v if !truthy(v) => return galat(StatusCode::BAD_REQUEST, "Data kosong"),
+        Some(Value::Array(a)) if a.len() > crate::py::MAKS_ID => {
+            return galat(StatusCode::BAD_REQUEST, &format!("Maksimal {} titik sekali kirim", crate::py::MAKS_ID))
+        }
         Some(Value::Array(a)) => a.clone(),
         _ => return Err(galat_500()),
     };
@@ -238,8 +247,14 @@ async fn ubah_style(u: AuthUser, State(s): State<AppState>, Path(id): Path<i64>,
 
 async fn hapus_layer(u: AuthUser, State(s): State<AppState>, Path(id): Path<i64>) -> Hasil {
     u.butuh_role("operator")?;
-    if !ada_layer(&s, id).await? {
+    let mut p = Param::default();
+    let i = p.ikat_str(&id.to_string());
+    let Some(l) = baris1(&s, &p, &format!("SELECT name FROM t_gis_layers WHERE id={i}::int")).await? else {
         return galat(StatusCode::NOT_FOUND, "Layer tidak ditemukan");
+    };
+    // batas petak dikelola admin (petak_hapus_*), bukan lewat rute layer umum
+    if nama_petak(l.get("name").and_then(Value::as_str).unwrap_or("")) {
+        u.butuh_role("admin")?;
     }
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
@@ -592,7 +607,7 @@ fn deteksi_petak_luas(props0: &Map<String, Value>, req_petak: &str, req_luas: &s
 // ── batas petak: unggah / hapus ──────────────────────────────
 
 fn gagal_baca() -> ApiError {
-    ApiError::new(StatusCode::BAD_REQUEST, "File bukan JSON valid (cek format / encoding)")
+    ApiError::new(StatusCode::BAD_REQUEST, "Berkas bukan JSON valid (cek format / encoding)")
 }
 
 fn nonkosong(v: Option<&String>) -> Option<&str> {

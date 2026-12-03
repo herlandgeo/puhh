@@ -13,6 +13,7 @@ import { tahunOptions } from '../utils/tahun'
 import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
+import { PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import { useStatusHalaman } from '../components/BarStatus'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import ChipFilter from '../components/ChipFilter'
@@ -191,30 +192,24 @@ export default function PenarikanPage() {
   usePanelSamping(tab === 'data' ? (
     <>
       <GrupPanel label="Periode" aktif={[tahun, bulan, tglDari, tglKe].filter(Boolean).length}>
-        <select aria-label="Tahun" className="input" value={tahun} onChange={e => setTahun(e.target.value)}>
-          <option value="">Semua tahun</option>
-          {tahunOptions().map(y => <option key={y}>{y}</option>)}
-        </select>
-        <select aria-label="Bulan" className="input" value={bulan} onChange={e => setBulan(e.target.value)}>
-          <option value="">Semua bulan</option>
-          {BULAN_NM.slice(1).map((nm, i) => <option key={i+1} value={i+1}>{nm}</option>)}
-        </select>
-        <label className="pf-label">Tanggal dari</label>
-        <input aria-label="Dari tanggal" type="date" className="input" value={tglDari} onChange={e => setTglDari(e.target.value)} />
-        <label className="pf-label">Tanggal ke</label>
-        <input aria-label="Sampai tanggal" type="date" className="input" value={tglKe} onChange={e => setTglKe(e.target.value)} />
+        <PilihSaring label="Tahun" semua="Semua tahun" value={String(tahun ?? "")} onChange={setTahun} opsi={tahunOptions().map(String)} />
+        <PilihSaring label="Bulan" semua="Semua bulan" value={bulan} onChange={setBulan}
+          opsi={BULAN_NM.slice(1).map((nm, i) => ({ value: String(i + 1), label: nm }))} />
+        <RentangTanggal dari={tglDari} sampai={tglKe} onDari={setTglDari} onSampai={setTglKe} />
       </GrupPanel>
       <GrupPanel label="Lokasi" aktif={[blok, petak].filter(Boolean).length}>
-        <select aria-label="Blok" className="input" value={blok} onChange={e => setBlok(e.target.value)}>
-          <option value="">Semua blok RKT</option>
-          {blokList.map(b => <option key={b.kode_blok}>{b.kode_blok}</option>)}
-        </select>
-        <input aria-label="Petak" className="input" list="filter-petak-tarik" placeholder="Semua petak"
-          value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
+        <PilihSaring label="Blok" semua="Semua blok" value={blok} onChange={setBlok} opsi={blokList.map(b => String(b.kode_blok))} />
+        <label className="pf-medan">
+          <span className="pf-label">Petak</span>
+          <input className="input" list="filter-petak-tarik" placeholder="Semua petak"
+            value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
+        </label>
         <datalist id="filter-petak-tarik">
           {petakList.map(p => <option key={p} value={p} />)}
         </datalist>
       </GrupPanel>
+      <TombolBersihkan aktif={[tahun, bulan, tglDari || tglKe, blok, petak].filter(Boolean).length}
+        onClick={() => { setTahun(''); setBulan(''); setTglDari(''); setTglKe(''); setBlok(''); setPetak('') }} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Total record" nilai={fmtInt(total)} />
         <RingkasPanel label="Total pohon" nilai={fmtInt(totalPohon)} tebal />
@@ -259,7 +254,7 @@ export default function PenarikanPage() {
       {tab === 'data' && <>
       <KpiStrip memuat={loading} items={[
         { label: 'Total Record', ikon: Tractor, warna: 'var(--c-accent2)', nilai: fmtInt(total), sub: 'sesuai penyaring' },
-        { label: 'Total Pohon Ditarik', warna: '#2563eb', nilai: fmtInt(totalPohon) },
+        { label: 'Total Pohon Ditarik', warna: 'var(--c-blue)', nilai: fmtInt(totalPohon) },
         { label: 'Total Tebangan', nilai: fmtInt(rows.reduce((a, r) => a + (r.jumlah_tebangan || 0), 0)) },
         { label: 'Luas (ha)', nilai: fmtVol(rows.reduce((a, r) => a + (Number(r.luas_ha) || 0), 0)) },
       ]} />
@@ -350,21 +345,21 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
         <ChipFilter chip={[{ label: 'Blok', nilai: blok, hapus: () => setBlok('') }]} />
         <div className="flex flex-wrap gap-3 items-end">
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
+            <label className="pf-label block mb-1">Tahun</label>
             <select className="input text-sm" style={{ width: 90 }}
               value={tahun} onChange={e => setTahun(e.target.value)}>
               {tahunOptions().map(y => <option key={y}>{y}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+            <label className="pf-label block mb-1">Blok</label>
             <select className="input text-sm" style={{ width: 220 }}
               value={blok} onChange={e => setBlok(e.target.value)}>
-              <option value="">Semua Blok</option>
+              <option value="">Semua blok</option>
               {blokList.map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
@@ -380,7 +375,7 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
               { label: 'Sudah Klaim', val: fmtInt(t.klaim_batang),
                 sub: `${fmtN2(t.klaim_volume)} m³`, color: 'var(--t-hijau-tx2)' },
               { label: 'Belum Klaim', val: fmtInt(t.belum_batang),
-                sub: `${fmtN2(t.belum_volume)} m³`, color: '#b45309' },
+                sub: `${fmtN2(t.belum_volume)} m³`, color: 'var(--t-oranye-tx2)' },
               { label: 'Tercapai', val: `${fmtN2(persen)}%`,
                 sub: 'dari batang terukur', color: 'var(--c-blue)' },
             ].map(s => (
@@ -585,35 +580,35 @@ function NeracaPetak({ blokList }: { blokList: any }) {
         ]} />
         <div className="flex flex-wrap gap-3 items-end">
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Tahun</label>
+            <label className="pf-label block mb-1">Tahun</label>
             <select className="input text-sm" style={{ width: 90 }}
               value={tahun} onChange={e => setTahun(e.target.value)}>
               {tahunOptions().map(y => <option key={y}>{y}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Blok RKT</label>
+            <label className="pf-label block mb-1">Blok</label>
             <select className="input text-sm" style={{ width: 220 }}
               value={blok} onChange={e => setBlok(e.target.value)}>
-              <option value="">Semua Blok</option>
+              <option value="">Semua blok</option>
               {blokList.map((b: Rec) => <option key={b.kode_blok}>{b.kode_blok}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Petak</label>
-            <input className="input text-sm" style={{ width: 150 }} placeholder="Semua Petak"
+            <label className="pf-label block mb-1">Petak</label>
+            <input className="input text-sm" style={{ width: 150 }} placeholder="Semua petak"
               value={petak} onChange={e => setPetak(e.target.value.toUpperCase())} />
           </div>
           <div>
-            <label className="text-xs text-[var(--c-text2)] block mb-1">Status</label>
+            <label className="pf-label block mb-1">Status</label>
             <select className="input text-sm" style={{ width: 150 }}
               value={status} onChange={e => setStatus(e.target.value)}>
-              <option value="">Semua Status</option>
+              <option value="">Semua status</option>
               {Object.keys(WARNA_STATUS).map(k =>
                 <option key={k} value={k}>{k}{hitung[k] ? ` (${hitung[k]})` : ''}</option>)}
             </select>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
           <TombolPratinjau
@@ -834,7 +829,7 @@ function PanelTidakDiukur({ canEdit, confirm }: { canEdit?: boolean; confirm: an
           </span>
         </span>
         <div className="flex gap-2">
-          <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
           <button className="btn btn-secondary btn-sm" onClick={unduhTemplate}
@@ -1168,7 +1163,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
       a.href = url
       a.download = `PUHH_Belum_Klaim_Penarikan_${new Date().toISOString().slice(0,10)}.xlsx`
       a.click(); URL.revokeObjectURL(url)
-      toast.success('File berhasil diunduh')
+      toast.success('Berkas berhasil diunduh')
     } catch { toast.error('Gagal mengunduh daftar belum klaim') }
     finally { setDlBelum(false) }
   }
@@ -1458,7 +1453,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
   const StatusBadge = ({ s }: { s: string }) => s === 'sudah'
     ? <span className="badge" style={{ background:'var(--t-hijau-bg2)', color:'var(--t-hijau-tx2)' }}>Sudah Klaim Penarikan</span>
     : s === 'belum'
-      ? <span className="badge" style={{ background:'#fef3c7', color:'#b45309' }}>Belum Klaim Penarikan</span>
+      ? <span className="badge" style={{ background:'var(--t-kuning-bg3)', color:'var(--t-oranye-tx2)' }}>Belum Klaim Penarikan</span>
       : <span className="badge" style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)' }}>Tidak Ditemukan</span>
 
   return (
@@ -1718,7 +1713,7 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
                   <td className="text-xs">{fmtTgl(r.tanggal_klaim)}</td>
                   <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
                   {canEdit && (
-                    <td><button className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>
+                    <td><button aria-label="Hapus" title="Hapus" className="btn btn-secondary btn-sm px-2" onClick={() => batal(r)}><Trash2 size={13} /></button></td>
                   )}
                 </tr>
               ))}
@@ -1765,7 +1760,7 @@ function HistoryEntry({ log }: { log: any }) {
   }
 
   return (
-    <div className="rounded border" style={{ borderColor: st.border, background: st.bg + '66' }}>
+    <div className="rounded border" style={{ borderColor: st.border, background:`color-mix(in srgb, ${st.bg} 40%, transparent)` }}>
       <div className="flex items-center gap-2 px-3 py-2 cursor-pointer select-none"
         onClick={() => changes.length > 0 && setOpen(o => !o)}>
         <span className="text-xs font-bold px-2 py-0.5 rounded"
@@ -1787,9 +1782,9 @@ function HistoryEntry({ log }: { log: any }) {
           {changes.map(c => (
             <div key={c.field} className="grid text-xs" style={{ gridTemplateColumns: '120px 1fr 16px 1fr' }}>
               <span className="font-medium" style={{ color: 'var(--c-text2)' }}>{c.field}</span>
-              <span className="font-mono line-through" style={{ color: '#dc2626' }}>{String(c.lama)}</span>
+              <span className="font-mono line-through" style={{ color: 'var(--c-danger)' }}>{String(c.lama)}</span>
               <span className="text-center" style={{ color: 'var(--c-text2)' }}>→</span>
-              <span className="font-mono font-bold" style={{ color: '#16a34a' }}>{String(c.baru)}</span>
+              <span className="font-mono font-bold" style={{ color: 'var(--c-success)' }}>{String(c.baru)}</span>
             </div>
           ))}
         </div>

@@ -16,6 +16,7 @@ import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
+import { KotakCari, PilihSaring, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
 import type { Rec } from '../types/data'
@@ -132,7 +133,7 @@ function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; 
   }
   const strength = pwStrength(form.password)
   const strengthLabel = ['', 'Lemah', 'Cukup', 'Kuat', 'Sangat Kuat'][strength]
-  const strengthColor = ['', '#ef4444', '#f59e0b', '#22c55e', '#16a34a'][strength]
+  const strengthColor = ['', '#ef4444', '#f59e0b', '#22c55e', 'var(--c-success)'][strength]
 
   const submit = async () => {
     if (!isEdit && (!form.username || !form.password || !form.nama))
@@ -352,7 +353,7 @@ function TabHakAkses() {
       return (
         <td className="text-center py-2.5 px-3">
           {val
-            ? <Check size={15} style={{ color: '#16a34a', margin: '0 auto' }}/>
+            ? <Check size={15} style={{ color: 'var(--c-success)', margin: '0 auto' }}/>
             : <Minus size={13} style={{ color: '#cbd5e1', margin: '0 auto' }}/>
           }
         </td>
@@ -367,7 +368,7 @@ function TabHakAkses() {
           title={val ? 'Klik untuk cabut akses' : 'Klik untuk beri akses'}
           style={{
             width: 22, height: 22, borderRadius: 5, border: '2px solid',
-            borderColor: val ? '#16a34a' : 'var(--t-abu-garis)',
+            borderColor: val ? 'var(--c-success)' : 'var(--t-abu-garis)',
             background: val ? 'var(--t-hijau-bg2)' : 'transparent',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             margin: '0 auto', cursor: 'pointer', transition: 'all 0.15s',
@@ -375,7 +376,7 @@ function TabHakAkses() {
           {isSaving
             ? <RefreshCw size={10} style={{ color: 'var(--c-text3)', animation: 'spin 1s linear infinite' }}/>
             : val
-              ? <Check size={11} style={{ color: '#16a34a' }}/>
+              ? <Check size={11} style={{ color: 'var(--c-success)' }}/>
               : null
           }
         </button>
@@ -473,7 +474,7 @@ function TabHakAkses() {
           </table>
         </div>
         <div className="px-4 py-2.5 text-xs flex items-center gap-3" style={{ color: 'var(--c-text3)', borderTop: '1px solid var(--c-border)' }}>
-          {isSuper && <span className="flex items-center gap-1"><Check size={11} style={{ color: '#16a34a' }}/> = Klik untuk toggle akses (semua kolom dapat diubah)</span>}
+          {isSuper && <span className="flex items-center gap-1"><Check size={11} style={{ color: 'var(--c-success)' }}/> = Klik untuk toggle akses (semua kolom dapat diubah)</span>}
         </div>
       </div>
     </div>
@@ -587,20 +588,17 @@ export default function UserPage() {
 
   usePanelSamping(tab === 'pengguna' ? (
     <>
-      <GrupPanel label="Pencarian">
-        <input aria-label="Pencarian" className="input" placeholder="Username, nama, jabatan…" value={q} onChange={e => setQ(e.target.value)} />
+      <GrupPanel label="Pencarian" aktif={q ? 1 : 0}>
+        <KotakCari value={q} onCari={setQ} placeholder="Username, nama, jabatan…" tunda={150} />
       </GrupPanel>
-      <GrupPanel label="Penyaring" aktif={(filterStatus !== 'semua' ? 1 : 0) + (filterRole ? 1 : 0)}>
-        <select aria-label="Status" className="input" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
-          <option value="semua">Semua status</option>
-          <option value="aktif">Aktif</option>
-          <option value="nonaktif">Nonaktif</option>
-        </select>
-        <select aria-label="Role" className="input" value={filterRole} onChange={e => setFilterRole(e.target.value)}>
-          <option value="">Semua role</option>
-          {ROLES.map(r => <option key={r} value={r}>{ROLE_CFG[r].label}</option>)}
-        </select>
+      <GrupPanel label="Status" aktif={(filterStatus !== 'semua' ? 1 : 0) + (filterRole ? 1 : 0)}>
+        <PilihSaring label="Status akun" semua="Semua status" value={filterStatus === 'semua' ? '' : filterStatus}
+          onChange={v => setFilterStatus(v || 'semua')} opsi={[{ value: 'aktif', label: 'Aktif' }, { value: 'nonaktif', label: 'Nonaktif' }]} />
+        <PilihSaring label="Role" semua="Semua role" value={filterRole} onChange={setFilterRole}
+          opsi={ROLES.map(r => ({ value: r, label: ROLE_CFG[r].label }))} />
       </GrupPanel>
+      <TombolBersihkan aktif={[q, filterStatus !== 'semua', filterRole].filter(Boolean).length}
+        onClick={() => { setQ(''); setFilterStatus('semua'); setFilterRole('') }} />
       <GrupPanel label="Ringkasan">
         <RingkasPanel label="Total user" nilai={stats.total} />
         <RingkasPanel label="Aktif" nilai={stats.aktif} tebal />
@@ -632,8 +630,8 @@ export default function UserPage() {
       nilai: (r: AkunUser) => online[r.id] ? 'ya' : '',
       render: (r: AkunUser) => online[r.id] ? (
         <span className="flex items-center gap-1.5" title={`Denyut terakhir ${online[r.id].detik_lalu} dtk lalu`}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#16a34a', boxShadow: '0 0 0 3px rgba(22,163,74,.22)' }} />
-          <b style={{ color: '#16a34a', fontSize: 11.5 }}>Online</b>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--c-success)', boxShadow: '0 0 0 3px rgba(22,163,74,.22)' }} />
+          <b style={{ color: 'var(--c-success)', fontSize: 11.5 }}>Online</b>
           <span style={{ color: 'var(--c-text3)', fontSize: 11 }}>{namaLayar(online[r.id].last_halaman)}</span>
         </span>
       ) : <span style={{ color: 'var(--c-text3)', fontSize: 11 }}>—</span> },
@@ -652,8 +650,8 @@ export default function UserPage() {
   return (
     <div className="page-enter space-y-3">
       <KpiStrip items={[
-        { label: 'User Aktif', ikon: Users, warna: '#16a34a', nilai: stats.aktif, sub: `dari ${stats.total} user` },
-        isSuper && { label: 'Online Sekarang', ikon: Wifi, warna: '#16a34a', nilai: Object.keys(online).length, sub: 'aktif dalam 3 menit' },
+        { label: 'User Aktif', ikon: Users, warna: 'var(--c-success)', nilai: stats.aktif, sub: `dari ${stats.total} user` },
+        isSuper && { label: 'Online Sekarang', ikon: Wifi, warna: 'var(--c-success)', nilai: Object.keys(online).length, sub: 'aktif dalam 3 menit' },
         { label: 'Nonaktif', nilai: stats.nonaktif },
         { label: 'Admin Aktif', warna: ROLE_CFG.admin.color, nilai: stats.byRole.find(b => b.role === 'admin')?.count || 0 },
         { label: 'Superadmin Aktif', warna: ROLE_CFG.superadmin.color, nilai: stats.byRole.find(b => b.role === 'superadmin')?.count || 0 },

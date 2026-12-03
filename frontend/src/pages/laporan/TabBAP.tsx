@@ -71,7 +71,7 @@ export function TabBAP() {
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <div className="relative">
-            <input className="input pl-8 text-sm" style={{width:260}} placeholder="Cari No. BA / perihal / pembeli…"
+            <input className="input pl-8 text-sm" style={{width:260}} placeholder="Cari no. BA, perihal, pembeli…"
               value={q} onChange={e=>setQ(e.target.value)} />
             <span style={{position:'absolute',left:9,top:'50%',transform:'translateY(-50%)',color:'var(--c-text3)'}}>🔍</span>
           </div>
@@ -286,7 +286,7 @@ function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba:
                 setForm(f => ({ ...f, [field]: e.target.value }))
               }
             }}>
-            <option value="">- Pilih -</option>
+            <option value="">— Pilih —</option>
             {opts.map((o: Rec) => (
               <option key={o.id} value={o.nilai}>{o.nilai}{o.label && o.label !== o.nilai ? ` (${o.label})` : ''}</option>
             ))}
@@ -377,7 +377,7 @@ function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba:
                 if (g) setForm(f=>({...f, pihak_pertama: g.nama, no_reg_ganisph: g.no_reg||''}))
                 else   setForm(f=>({...f, pihak_pertama: '', no_reg_ganisph: ''}))
               }}>
-              <option value="">- Pilih dari Master GANISPH -</option>
+              <option value="">— Pilih dari master GANISPH —</option>
               {ganisphList.map(g => (
                 <option key={g.id} value={g.id}>{g.nama} ({g.jabatan})</option>
               ))}
@@ -395,7 +395,7 @@ function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba:
         <Field label="Pihak Kedua - Pembeli/Penerima *">
           <div className="space-y-1">
             <select className="input" value={selCust?.value || ''} onChange={handleCustChange}>
-              <option value="">- Pilih dari Master Pembeli -</option>
+              <option value="">— Pilih dari master pembeli —</option>
               {customers.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
@@ -616,7 +616,7 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }: { ba: Rec; onClose: (
                       const g = ganisph.find(x => x.id === parseInt(e.target.value))
                       if (g) setF(x => ({ ...x, pihak_pertama: g.nama, no_reg_ganisph: g.no_reg || '' }))
                     }}>
-                    <option value="">- Pilih dari Master GANISPH -</option>
+                    <option value="">— Pilih dari master GANISPH —</option>
                     {ganisph.map(g => <option key={g.id} value={g.id}>{g.nama} ({g.jabatan})</option>)}
                   </select>
                 )}

@@ -189,7 +189,7 @@ async fn ubah_user(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
         return galat(StatusCode::NOT_FOUND, "User tidak ditemukan");
     };
     // akun pemanggil sudah tak ada di DB → Flask TypeError (500)
-    let sekarang = db::satu(&mut c, sqlx::query("SELECT role FROM m_user WHERE id=$1").bind(saya))
+    let sekarang = db::satu(&mut c, sqlx::query("SELECT role FROM m_user WHERE id=$1 AND status='Aktif'").bind(saya))
         .await?
         .ok_or_else(galat_server)?;
     let lvl = |b: &db::Baris| role_level(b.get("role").and_then(Value::as_str).unwrap_or(""));
@@ -197,8 +197,12 @@ async fn ubah_user(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
         return galat(StatusCode::FORBIDDEN, "Tidak boleh edit user dengan role sama atau lebih tinggi");
     }
 
-    let mut boleh: Vec<(&str, &str)> = vec![("nama", ""), ("jabatan", ""), ("no_hp", ""), ("status", "::text::status_aktif")];
-    if u.role() == "superadmin" {
+    let mut boleh: Vec<(&str, &str)> = vec![("nama", ""), ("jabatan", ""), ("no_hp", "")];
+    // role & status milik sendiri tak bisa diubah sendiri; role pemanggil dari basis data, bukan token
+    if saya != id {
+        boleh.push(("status", "::text::status_aktif"));
+    }
+    if saya != id && sekarang.get("role").and_then(Value::as_str) == Some("superadmin") {
         boleh.push(("role", "::text::role_user"));
         if d.contains_key("role") && !role_sah(d.get("role")) {
             return galat(StatusCode::BAD_REQUEST, &pesan_role());
@@ -218,6 +222,7 @@ async fn ubah_user(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
     let n = p.ikat(Some(id.to_string()));
     let sql_upd = format!("UPDATE m_user SET {}, updated_at=NOW() WHERE id={n}::int", sets.join(", "));
     db::jalankan(&mut c, p.kueri(&sql_upd)).await?;
+    crate::akses::buang_cache(id);
     let user = db::satu(
         &mut c,
         sqlx::query("SELECT id, username, nama, jabatan, no_hp, role, status FROM m_user WHERE id=$1").bind(id),
@@ -231,7 +236,11 @@ async fn ganti_password(u: AuthUser, State(s): State<AppState>, Path(id): Path<i
     if saya != id && u.role() != "superadmin" {
         return galat(StatusCode::FORBIDDEN, "Hanya superadmin yang bisa ganti password orang lain");
     }
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    if saya == id && !s.limiter.izinkan("ganti-password", id, 10, std::time::Duration::from_secs(300)) {
+        return galat(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi dalam 5 menit.");
+    }
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    let mut c = db::transaksi(&s.pool, &u.uid()).await?;
 
     // Password lama hanya diperiksa saat mengganti password sendiri.
     if saya == id {
@@ -268,9 +277,16 @@ async fn ganti_password(u: AuthUser, State(s): State<AppState>, Path(id): Path<i
     let hash = hash_password(baru.and_then(Value::as_str).ok_or_else(galat_server)?).await?;
     db::jalankan(
         &mut c,
-        sqlx::query("UPDATE m_user SET password_hash=$1, updated_at=NOW() WHERE id=$2").bind(hash).bind(id),
+        sqlx::query("UPDATE m_user SET password_hash=$1, updated_at=NOW(), sesi_sejak=to_timestamp($3) WHERE id=$2")
+            .bind(hash)
+            .bind(id)
+            .bind(crate::jwt::now() as f64),
     )
     .await?;
+    // perangkat tersimpan ikut dicabut: sandi sering diganti karena bocor
+    db::jalankan(&mut c, sqlx::query("DELETE FROM t_remember_token WHERE user_id=$1").bind(id)).await?;
+    c.commit().await.map_err(db::galat_db)?;
+    crate::akses::buang_cache(id);
     Ok(Json(json!({ "ok": true, "pesan": "Password berhasil diubah" })).into_response())
 }
 
@@ -285,6 +301,7 @@ async fn nonaktifkan_user(u: AuthUser, State(s): State<AppState>, Path(id): Path
         sqlx::query("UPDATE m_user SET status='Nonaktif', updated_at=NOW() WHERE id=$1").bind(id),
     )
     .await?;
+    crate::akses::buang_cache(id);
     Ok(Json(json!({ "ok": true, "pesan": "User dinonaktifkan" })).into_response())
 }
 

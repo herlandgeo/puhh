@@ -127,7 +127,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: st
           <button className="btn btn-primary btn-sm" onClick={unduh} disabled={dl || !rows.length}>
             {dl ? <RefreshCw size={13} className="animate-spin" /> : <Download size={13} />} Unduh
           </button>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}><X size={13} /></button>
+          <button aria-label="Tutup" title="Tutup" className="btn btn-secondary btn-sm" onClick={onClose}><X size={13} /></button>
         </div>
 
         <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -164,7 +164,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: st
                   jabatan_staff: p?.jabatan || f.jabatan_staff,
                 }))
               }}>
-              <option value="">— ketik sendiri —</option>
+              <option value="">— Ketik sendiri —</option>
               {petugas.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.nama}{p.jabatan ? ` · ${p.jabatan}` : ''}
@@ -186,7 +186,7 @@ export default function DaftarKayuDiterima({ noSkshhk, onClose }: { noSkshhk: st
           <div>
             <label className="label">Tanda tangan (GANISPH)</label>
             <select className="input" value={form.ttd_id} onChange={isi('ttd_id')}>
-              <option value="">— pilih petugas —</option>
+              <option value="">— Pilih petugas —</option>
               {petugas.map(p => (
                 <option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` · ${p.no_reg}` : ''}</option>
               ))}

@@ -69,19 +69,19 @@ fn tulis(key: &str, target: &std::path::Path, isi: &[u8], pesan: String) -> Hasi
 async fn bangkitkan(u: AuthUser, Path(nama): Path<String>, Badan(d): Badan) -> Hasil {
     u.butuh_role("superadmin")?;
     let Some(b) = cari_berkas(&nama) else {
-        return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal");
+        return galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal");
     };
     if b.mode != "hybrid" {
-        return galat(StatusCode::BAD_REQUEST, &format!("File '{}' tidak mendukung generate (mode: {})", b.key, b.mode));
+        return galat(StatusCode::BAD_REQUEST, &format!("Berkas '{}' tidak bisa dibuat otomatis (mode: {})", b.key, b.mode));
     }
     let Some(gen) = b.generator else {
-        return galat(StatusCode::BAD_REQUEST, "Tidak ada generator untuk file ini");
+        return galat(StatusCode::BAD_REQUEST, "Tidak ada generator untuk berkas ini");
     };
     let target = jalur(b);
     if target.exists() && !benar(d.get("overwrite")) {
         return Ok((
             StatusCode::CONFLICT,
-            Json(json!({ "error": "File template sudah ada. Kirim {\"overwrite\": true} untuk menimpa.", "ada": true })),
+            Json(json!({ "error": "Berkas template sudah ada. Kirim {\"overwrite\": true} untuk menimpa.", "ada": true })),
         )
             .into_response());
     }
@@ -95,7 +95,7 @@ async fn bangkitkan(u: AuthUser, Path(nama): Path<String>, Badan(d): Badan) -> H
 
 async fn baca_html(_u: AuthUser, Path(nama): Path<String>) -> Hasil {
     let Some(b) = cari_berkas(&nama) else {
-        return galat(StatusCode::NOT_FOUND, "Key file tidak dikenal");
+        return galat(StatusCode::NOT_FOUND, "Kunci berkas tidak dikenal");
     };
     if b.tipe != "docx" {
         return galat(StatusCode::BAD_REQUEST, "Endpoint ini hanya untuk template .docx");
@@ -111,16 +111,18 @@ async fn baca_html(_u: AuthUser, Path(nama): Path<String>) -> Hasil {
     }
 }
 
-async fn simpan_html(u: AuthUser, Path(nama): Path<String>, Badan(d): Badan) -> Hasil {
+async fn simpan_html(u: AuthUser, Path(nama): Path<String>, req: axum::extract::Request) -> Hasil {
     u.butuh_role("superadmin")?;
+    // badan (sampai 50 MB) baru diurai setelah role lolos
+    let Badan(d) = <Badan as axum::extract::FromRequest<()>>::from_request(req, &()).await?;
     let Some(b) = cari_berkas(&nama) else {
-        return galat(StatusCode::BAD_REQUEST, "Key file tidak dikenal");
+        return galat(StatusCode::BAD_REQUEST, "Kunci berkas tidak dikenal");
     };
     if b.tipe != "docx" {
         return galat(StatusCode::BAD_REQUEST, "Endpoint ini hanya untuk template .docx");
     }
     if b.mode != "hybrid" {
-        return galat(StatusCode::BAD_REQUEST, "Mode file ini tidak mendukung editor HTML");
+        return galat(StatusCode::BAD_REQUEST, "Mode berkas ini tidak mendukung editor HTML");
     }
     let html = match d.get("html") {
         Some(Value::String(s)) => s.trim().to_string(),
