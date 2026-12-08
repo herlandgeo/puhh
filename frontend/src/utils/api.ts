@@ -68,8 +68,10 @@ function _pasangProgres(config: InternalAxiosRequestConfig) {
   // unduhan: server menyusun berkasnya dulu, belum ada byte yang bisa dihitung
   toast.loading(unggah ? 'Mengunggah… 0%' : 'Menyiapkan berkas…', { id })
   const lapor = (e: { loaded: number; total?: number }) => { toast.loading(teksProgres(arah, e.loaded, e.total), { id }) }
-  if (unggah) config.onUploadProgress = lapor
-  else config.onDownloadProgress = lapor
+  // pemanggil boleh membawa pendengar sendiri (mis. tab pratinjau): keduanya dijalankan
+  const kunci = unggah ? 'onUploadProgress' : 'onDownloadProgress'
+  const milikPemanggil = config[kunci]
+  config[kunci] = e => { lapor(e); milikPemanggil?.(e) }
 }
 function _tutupProgres(config?: { _toastProgres?: string }) {
   if (config?._toastProgres) toast.dismiss(config._toastProgres)
