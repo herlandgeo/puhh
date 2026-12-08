@@ -536,9 +536,33 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
     }))
     .await?;
 
+    // penjualan kayu olahan Portal Industri yang memilih PO ini (satu kueri untuk semua PO)
+    let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
+    let olahan_rows = db::semua(
+        pool,
+        sqlx::query(
+            "SELECT id_po_customer AS id, jenis_produksi,
+                    ROUND(COALESCE(SUM(volume_m3),0)::numeric, 4)::float8 AS volume,
+                    ROUND(COALESCE(SUM(nilai),0)::numeric, 2)::float8 AS nilai,
+                    COUNT(DISTINCT COALESCE(NULLIF(TRIM(no_dokumen),''), 'ID:' || id))::int AS dokumen
+               FROM t_penjualan_olahan WHERE id_po_customer = ANY($1)
+              GROUP BY 1, 2 ORDER BY 1, 2",
+        )
+        .bind(&id_pos),
+    )
+    .await
+    .unwrap_or_default(); // kolom belum ada (skema belum dipasang) = belum ada penjualan olahan
+    let mut olahan: HashMap<i64, Vec<Value>> = HashMap::new();
+    for r in olahan_rows {
+        olahan.entry(r.get("id").and_then(Value::as_i64).unwrap_or(0)).or_default().push(Value::Object(r));
+    }
+
     let mut result = Vec::new();
     let (mut total_m, mut total_r) = (0.0f64, 0.0f64);
     for (po, (sold, stapel)) in pos.iter().zip(per_po) {
+        let jual_olahan = olahan.remove(&po["id"].as_i64().unwrap_or(0)).unwrap_or_default();
+        let olahan_volume: f64 = jual_olahan.iter().map(|r| f0(&r["volume"])).fold(0.0, |a, b| a + b);
+        let olahan_nilai: f64 = jual_olahan.iter().map(|r| f0(&r["nilai"])).fold(0.0, |a, b| a + b);
         let sold = sold.into_iter().next().unwrap_or_default();
         let stapel = stapel.into_iter().next().unwrap_or_default();
         let (vm, vr) = (f0(&sold["volume_meranti"]), f0(&sold["volume_rc"]));
@@ -609,6 +633,8 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             "jml_skshhk": sold.get("jml_skshhk").cloned().unwrap_or(Value::Null),
             "batang": sold.get("batang").cloned().unwrap_or(Value::Null),
             "volume_meranti": vm, "volume_rc": vr,
+            "olahan": jual_olahan,
+            "olahan_volume": round_py(olahan_volume, 4), "olahan_nilai": round_py(olahan_nilai, 2),
             "volume_stapel_meranti": vsm, "volume_stapel_rc": vsr, "volume_stapel": vs,
             "pct_meranti": pm, "warning_meranti": warn(pm, st),
             "pct_rc": pr, "warning_rc": warn(pr, st),

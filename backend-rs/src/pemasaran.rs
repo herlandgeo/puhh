@@ -131,18 +131,20 @@ pub fn ajukan_boleh(metode: &str, jalur: &str) -> bool {
         && (jalur == "/api/customer" || jalur.starts_with("/api/customer/"))
 }
 
-/// Batang & potongan stok dengan diameter dalam [$1, $2): batang AKTIF utuh, ditambah potongan bucking
-/// AKTIF bila induknya juga dalam rentang itu.
+/// Batang & potongan stok dengan diameter dalam ($1, $2]: batang AKTIF utuh + potongan bucking AKTIF,
+/// masing-masing menurut diameternya SENDIRI — sama dengan Stok Kayu LHP (`lhp::stok`, `sql_kelas_expr`:
+/// ≤39 = 30-39 cm, jadi "40 up" = diameter > 39). Dulu potongan dipilih menurut diameter induknya,
+/// sehingga total plugin berbeda dari stok LHP.
 const SQL_STOK: &str = "
 SELECT b.id_kayu AS id, 'batang' AS asal, b.kelompok_jenis, b.no_lhp, b.id_barcode,
        b.diameter_rata_cm::float8 AS diameter, b.volume_m3::float8 AS volume
   FROM t_lhp_batang b
- WHERE b.status_baris = 'AKTIF' AND b.diameter_rata_cm >= $1 AND b.diameter_rata_cm < $2
+ WHERE b.status_baris = 'AKTIF' AND b.diameter_rata_cm > $1 AND b.diameter_rata_cm <= $2
 UNION ALL
 SELECT k.id_potongan, 'bucking', induk.kelompok_jenis, induk.no_lhp, k.id_barcode_potongan,
        k.diameter_rata_cm::float8, k.volume_m3::float8
   FROM t_bucking k JOIN t_lhp_batang induk ON induk.id_kayu = k.id_batang_induk
- WHERE k.status = 'AKTIF' AND induk.diameter_rata_cm >= $1 AND induk.diameter_rata_cm < $2";
+ WHERE k.status = 'AKTIF' AND k.diameter_rata_cm > $1 AND k.diameter_rata_cm <= $2";
 
 /// Batas atas "tanpa batas" untuk rentang 40 cm up.
 const TANPA_BATAS: f64 = 1.0e9;
@@ -158,8 +160,8 @@ fn sql_ringkas(lo: &str, hi: &str) -> String {
                SELECT COALESCE(kelompok_jenis,'-') AS kelompok_jenis, asal, COUNT(*)::bigint AS batang,
                       COALESCE(SUM(volume),0)::float8 AS volume FROM {src} GROUP BY 1, 2) x),
            'per_kelas', (SELECT COALESCE(json_agg(x ORDER BY x.kelas), '[]'::json) FROM (
-               SELECT CASE WHEN diameter >= 60 THEN '60 cm up' WHEN diameter >= 50 THEN '50-59 cm'
-                           WHEN diameter >= 40 THEN '40-49 cm' ELSE '30-39 cm' END AS kelas,
+               SELECT CASE WHEN diameter > 59 THEN '60 cm up' WHEN diameter > 49 THEN '50-59 cm'
+                           WHEN diameter > 39 THEN '40-49 cm' ELSE '30-39 cm' END AS kelas,
                       COUNT(*)::bigint AS batang, COALESCE(SUM(volume),0)::float8 AS volume FROM {src} GROUP BY 1) x))"
     )
 }
@@ -181,10 +183,11 @@ pub async fn stok(s: &AppState, a: &Value) -> Result<Value, ApiError> {
         sql_ringkas("$3", "$4"),
     );
     let (utama, kelas_30, daftar): (Value, Value, Value) = sqlx::query_as(&sql)
-        .bind(min)
+        // batas bawah eksklusif = kelas mulai − 1 (kelas 40-49 = diameter > 39)
+        .bind(min - 1.0)
         .bind(TANPA_BATAS)
-        .bind(30.0f64)
-        .bind(DIAMETER_MIN)
+        .bind(29.0f64)
+        .bind(DIAMETER_MIN - 1.0)
         .persistent(false)
         .fetch_one(&s.pool)
         .await

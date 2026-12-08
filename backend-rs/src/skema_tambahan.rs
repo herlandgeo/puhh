@@ -88,6 +88,11 @@ pub const SQL: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS t_berkas_bersama (nama TEXT PRIMARY KEY, isi BYTEA NOT NULL, diubah TIMESTAMPTZ NOT NULL DEFAULT NOW())",
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS nama_driver TEXT",
+    // penjualan kayu olahan terhubung ke PO/Kontrak pembeli (Master → Pembeli, plugin Pemasaran);
+    // no_po_customer = salinan nomor saat transaksi
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS id_po_customer INTEGER REFERENCES m_customer_po(id) ON DELETE SET NULL",
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS no_po_customer TEXT",
+    "CREATE INDEX IF NOT EXISTS ix_penjualan_olahan_po_customer ON t_penjualan_olahan (id_po_customer)",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
     // petak lapangan: isian manual (Data Ukur / unggah Pengukuran), terpisah dari `petak` yang diambil dari LHC

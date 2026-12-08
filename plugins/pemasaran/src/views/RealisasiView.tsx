@@ -73,6 +73,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
               <th className="num">Kontrak M/RC (m³)</th><th className="num">Realisasi M/RC (m³)</th>
               <th className="num">Sisa M/RC (m³)</th><th className="num">% tercapai</th>
               <th className="num">Rencana (Rp)</th><th className="num">Pemasukan</th>
+              <th className="num">Kayu olahan (m³)</th>
             </tr>
           </thead>
           <tbody>
@@ -87,12 +88,13 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
                 <td className="num">{fmtAngka(persenTercapai(angka(p.volume_meranti) + angka(p.volume_rc), angka(p.volume_kontrak_meranti) + angka(p.volume_kontrak_rc)), 1)}%</td>
                 <td className="num">{fmtRp(nilaiRencana(p))}</td>
                 <td className="num">{fmtRp(p.pemasukan_blok)}</td>
+                <td className="num">{angka(p.olahan_volume) ? fmtAngka(p.olahan_volume) : '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga PO per kelompok.</p>
+      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga PO per kelompok. Kayu olahan = penjualan Portal Industri yang memilih PO ini; tidak mengurangi kuota kayu bulat.</p>
     </>
   )
 }
