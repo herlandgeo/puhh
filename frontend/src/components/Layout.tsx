@@ -1,6 +1,7 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { PRIMARY_NAV, ADMIN_ITEMS, ALL_NAV, NAV_GROUPS, canSeeNav, bolehMasuk, type ItemNav } from '../config/nav'
+import { ruangKerja } from '../config/bagian'
 import { t } from '../utils/bahasa'
 import type { NilaiAuth } from '../hooks/useAuth'
 import {
@@ -358,9 +359,11 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
   const grupHalaman = useGrupHalaman().filter((g): g is Grup => !!g)
   const allow = (it: ItemNav) => canSeeNav(it, { user, can, hasRole })
 
-  const grup = NAV_GROUPS
-    .map(g => ({ judul: g.title || 'Dashboard', items: g.items.filter(allow) }))
-    .filter(g => g.items.length)
+  // tab pertama = ruang kerja bagian user; tab lain tetap ada
+  const grup = [
+    { judul: user?.bagian || '', items: ruangKerja(user?.bagian).filter(allow) },
+    ...NAV_GROUPS.map(g => ({ judul: g.title || 'Dashboard', items: g.items.filter(allow) })),
+  ].filter(g => g.items.length)
 
   // tab yang terbuka mengikuti layar yang sedang dibuka, sampai diganti sendiri
   const grupAktif = grup.findIndex(g =>

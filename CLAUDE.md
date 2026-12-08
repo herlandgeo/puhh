@@ -287,6 +287,7 @@ Dokumen DKDS atau AFKIR berisi batang LHP utuh / potongan bucking (sekali pakai)
 ### Bagian user & harga perpanjangan (3.0.12)
 - **Bagian** (`m_bagian` {nama, terbatas, modul[]}, `m_user.bagian`; `akses.rs`, `/api/bagian`, UI `components/AksesBagian.tsx` di User → Hak Akses; bagian user diatur lewat tombol perisai). Batasan milik user (`akses_terbatas`) mengalahkan batasan bagian; role tetap menentukan hak tulis.
 - **Harga perpanjangan** (`m_customer_perpanjangan.harga_meranti_rp/harga_rc_rp`): berlaku untuk volume tambahannya, setelah volume sebelumnya habis (`lap_nominal::hitung`). Penjualan dari blok yang dirinci tetap memakai harga blok.
+- **Ruang kerja per bagian** (`config/bagian.ts`: menu + antrean per nama bagian; `components/RuangKerja.tsx` di Dashboard; tab pita pertama): hitungan antrean = `GET /api/tugas` (`notifikasi.rs`, satu kueri). `belum_klaim` masih menghitung seluruh data lama (batas tanggal belum diputuskan).
 - Tanggal dari API berbentuk `Fri, 05 Dec 2025 00:00:00 GMT`: isian tanggal pakai `tglInput`, jangan `slice(0,10)`.
 
 ### Suara (`utils/sound.ts`)

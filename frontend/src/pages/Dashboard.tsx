@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import RuangKerja from '../components/RuangKerja'
 import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -171,6 +172,7 @@ export default function Dashboard() {
             { label: 'Bulan', nilai: fBulan && BULAN_NAMES[+fBulan], hapus: () => setFBulan('') },
           ]}
           bersihkan={() => { setFTahun(''); setFBulan('') }} />
+        <RuangKerja/>
         <KpiStrip items={[
           { label: 'Stok Aktif', ikon: TreePine, warna: C.teal, nilai: `${fmtV(k.stok_volume)} m³`,
             sub: `${fmt(k.stok_batang)} batang`, aksi: () => nav('/lhp') },
