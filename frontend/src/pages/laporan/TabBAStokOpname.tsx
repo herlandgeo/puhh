@@ -26,7 +26,7 @@ interface Isian {
 }
 interface Jumlah { pcs: number; vol: number; vol_batang: number; vol_non_batang: number }
 interface Ringkasan {
-  so_awal: Jumlah; lhp: Jumlah; keluar: Jumlah; stok_akhir: Jumlah; belum_lhp: Jumlah
+  so_awal: Jumlah; lhp: Jumlah; keluar: Jumlah; bucking: Jumlah; stok_akhir: Jumlah; belum_lhp: Jumlah
   stok_akhir_lama: Jumlah; stok_akhir_baru: Jumlah
   per_tpk: { kode_tpk: string; nama_tpk: string; stok: Jumlah }[]
   psdh: { kewajiban_psdh: number; kewajiban_dr: number; bayar_psdh: number; bayar_dr: number; volume_lhp: number; lhp_tanpa_tarif: string[] }
@@ -169,11 +169,12 @@ export function TabBAStokOpname() {
                   [`Stok SO per 31 Des ${tahun - 1}`, r.so_awal],
                   [`Penambahan LHP ${tahun}`, r.lhp],
                   [`Pengurangan SKSHHK ${tahun}`, r.keluar],
+                  [`Selisih bucking ${tahun} (induk − potongan)`, r.bucking],
                   [`Stok per 31 Des ${tahun} — produksi s/d ${tahun - 1}`, r.stok_akhir_lama],
                   [`Stok per 31 Des ${tahun} — produksi ${tahun}`, r.stok_akhir_baru],
                   [`Stok per 31 Des ${tahun}`, r.stok_akhir],
                 ] as [string, Jumlah][]).map(([l, j], i) => (
-                  <tr key={i} style={i === 5 ? { fontWeight: 700 } : undefined}>
+                  <tr key={i} style={i === 6 ? { fontWeight: 700 } : undefined}>
                     <td className="text-xs">{l}</td>
                     <td className="num font-mono text-xs">{fmtInt(j.pcs)}</td>
                     <td className="num font-mono text-xs">{fmtVol(j.vol_batang)}</td>
@@ -197,7 +198,7 @@ export function TabBAStokOpname() {
                   {r.psdh.lhp_tanpa_tarif.length} No. LHP {tahun} belum diisi tarifnya (Laporan → PSDH/DR → Tarif & Bayar per LHP); belum ikut dihitung.
                 </div>
               )}
-              <div>Batang yang di-bucking dihitung sebagai batang induk (volume LHP) dan keluar pada SKSHHK pertama potongannya.</div>
+              <div>Stok = stok aplikasi (batang + potongan aktif). Batang yang di-bucking keluar pada tanggal bucking dan potongannya masuk; selisihnya tercatat sebagai &quot;Selisih bucking&quot;.</div>
             </div>
           </div>
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { bahasaAktif, simpanBahasa, type Bahasa } from '../utils/bahasa'
-import { Download, Database, Shield, Github, Save, RefreshCw, Blocks } from 'lucide-react'
+import { Download, Database, Shield, Github, Save, RefreshCw, Blocks, KeyRound } from 'lucide-react'
+import { useConfirm } from '../components/ConfirmModal'
 import { Link } from 'react-router-dom'
 import api from '../utils/api'
 import toast from 'react-hot-toast'
@@ -23,6 +24,27 @@ export default function PengaturanPage() {
   const [githubSaving,    setGithubSaving]    = useState(false)
   const [checkingUpdate,  setCheckingUpdate]  = useState(false)
   const [hasilCek,        setHasilCek]        = useState<(JawabanCek & { waktu: Date }) | null>(null)
+  // Reset aktivasi: hanya aplikasi desktop (web → 404 → null, kartu tidak tampil).
+  const [aktivasi,        setAktivasi]        = useState<{ diulang: boolean } | null>(null)
+  const konfirmasi = useConfirm()
+
+  useEffect(() => {
+    if (!hasRole('superadmin')) return
+    api.get('/sistem/aktivasi', { silent: true }).then(r => setAktivasi(r.data)).catch(() => {})
+  }, [])
+
+  const handleResetAktivasi = async () => {
+    if (!await konfirmasi({
+      title: 'Reset aktivasi komputer ini?',
+      message: 'Saat aplikasi dibuka lagi, alamat dan sandi basis data akan diminta ulang. Tanpa sandi itu aplikasi tidak bisa dipakai di komputer ini.',
+      confirmText: 'Reset aktivasi', variant: 'danger',
+    })) return
+    try {
+      await api.post('/sistem/aktivasi', {})
+      setAktivasi({ diulang: true })
+      toast.success('Aktivasi direset. Tutup lalu buka lagi aplikasi untuk mengaktifkan ulang.', { duration: 8000 })
+    } catch { /* toast galat dari api.ts */ }
+  }
 
   useEffect(() => {
     if (!hasRole('admin')) return
@@ -228,6 +250,29 @@ export default function PengaturanPage() {
               </p>
             </>
           )}
+        </div>
+      )}
+
+      {/* Aktivasi perangkat (desktop, superadmin) */}
+      {aktivasi && (
+        <div className="card p-4 space-y-3">
+          <div className="flex items-center gap-2 font-semibold text-sm">
+            <KeyRound size={15} style={{ color: 'var(--c-accent)' }} />
+            Aktivasi Perangkat
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="text-[var(--c-text2)]">
+              {aktivasi.diulang
+                ? 'Aktivasi sudah direset. Tutup lalu buka lagi aplikasi untuk memasukkan alamat dan sandi basis data.'
+                : 'Minta ulang alamat dan sandi basis data di komputer ini, mis. setelah sandi Supabase diganti atau komputer berpindah tangan.'}
+            </span>
+            <div className="flex-1" />
+            {!aktivasi.diulang && (
+              <button className="btn btn-secondary btn-sm gap-1.5" onClick={handleResetAktivasi}>
+                <KeyRound size={12}/> Reset aktivasi
+              </button>
+            )}
+          </div>
         </div>
       )}
 

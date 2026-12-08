@@ -1,0 +1,22 @@
+Foto dari Wikimedia Commons (lisensi bebas, wajib atribusi)
+w_hutan.jpg | File:Borndipt.JPG | T. R. Shankar Raman | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:Borndipt.JPG
+w_industri.jpg | File:Sandakan Sabah Sawmill-20.jpg | CEphoto, Uwe Aranas | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Sandakan_Sabah_Sawmill-20.jpg
+w_jalan.jpg | File:Logging road East Kalimantan 2005.jpg | Aidenvironment, 2005 | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Logging_road_East_Kalimantan_2005.jpg
+w_log.jpg | File:Logs DSC 9204.JPG | T. R. Shankar Raman | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Logs_DSC_9204.JPG
+w_meranti.jpg | File:Shorea, East Kalimantan, Indonesia.jpg | Ati bachtiar | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Shorea,_East_Kalimantan,_Indonesia.jpg
+w_tpk.jpg | File:District-Tawau Sabah Logging-Camp-01.jpg | CEphoto, Uwe Aranas | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:District-Tawau_Sabah_Logging-Camp-01.jpg
+w_truk.jpg | File:District-Tawau Sabah Logging-Trucks-01.jpg | CEphoto, Uwe Aranas | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:District-Tawau_Sabah_Logging-Trucks-01.jpg
+
+--- Dokumen, tangkapan layar, dan aturan (ditambahkan 3 Des 2026) ---
+d_skshhk_format.png | Format SKSHH Kayu Bulat | Lampiran XVIII Permen LHK No. 8 Tahun 2021 | peraturan (bukan objek hak cipta) | https://sipnbp.phl.kehutanan.go.id/v2/peraturan/2021pmlhk008_menlhk_06102021121117.pdf (hal. 905)
+s_billing.jpg | Kewajiban PSDH/DR, billing, NTPN (Program Latih) | Kementerian Kehutanan | panduan resmi | https://sipnbp.phl.kehutanan.go.id/v2/tutorial/manual_guide_sipnbp_v2_2020_2023.pdf (hal. 20)
+s_login.jpg | Halaman masuk SIPUHH | Kementerian Kehutanan | tangkapan layar 3 Des 2026 | https://www.sipuhh.net/auth/login
+s_menu.jpg, s_lhc.jpg, s_bukuukur.jpg | Tutorial New SIPUHH Menu Baru (akun uji) | Admin SIPUHH | panduan resmi | https://www.sipuhh.net/download/TUTORIAL_PERENCANAAN_PKKNK.pdf
+b_label.jpg | Contoh cetak label QR kayu bulat (data uji) | kanal YouTube | thumbnail video | https://www.youtube.com/watch?v=fQ7mOBvSm8U
+b_bontos.jpg | Label SIPUHH PVC di bontos kayu | codeshop.co.id | foto artikel | https://codeshop.co.id/blog/perhutani-kembangkan-barcode-pada-kayu-jati-menggunakan-label-sipuhh-pvc
+b_tumpuk.jpg | Label barcode pada bontos kayu (potongan kolase) | Scanindo Interprinting | foto promosi | https://www.scanindointerprinting.com/bahan-label-sticker-barcode/label-barcode-log-kayu-semi-karet
+d_skshhk_contoh.jpg | Contoh SKSHHK bertanda CONTOH | Kompasiana (Awaludin Hadiprabowo) | foto artikel | https://www.kompasiana.com/awaludinhadiprabowo/5cc83f7a95760e2fbb5d2bb3/dokumen-untuk-pengolahan-kayu-hasil-hutan
+d_dkb.jpg | Blanko Daftar Kayu Bulat | Scribd | dokumen publik | https://id.scribd.com/document/504788403/DAFTAR-KAYU-BULAT
+d_bukuukur.jpg | Blanko Buku Ukur Kayu Bulat Kecil | Scribd | dokumen publik | https://id.scribd.com/doc/140379248/Buku-Ukur-Kayu-Bulat-Kecil
+Aturan: Permenhut No. 23 Tahun 2025 | https://peraturan.bpk.go.id/Details/334454/permenhut-no-23-tahun-2025
+Catatan: gambar non-CC hanya untuk pelatihan internal dengan menyebut sumber; jangan diterbitkan ulang tanpa izin pemiliknya.

@@ -239,15 +239,28 @@ pub(crate) async fn daftar_skshhk(s: &AppState, tgl_dari: &str, tgl_ke: &str) ->
         s,
         &p,
         &format!(
-            "SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
+            // PSDH/DR dibayar per LHP, tetapi baris t_dr_psdh sering hanya ada untuk sebagian batang LHP
+            // (mis. dulu diisi per SKSHHK): batang tanpa baris memakai pembayaran LHP-nya, sama dengan
+            // status di tab Per No. LHP (psdh_lhp_daftar).
+            "WITH bl AS (
+               SELECT l.no_lhp, MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
+                      MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
+                      MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
+               FROM t_lhp_batang l JOIN t_dr_psdh d ON d.id_barcode_ref = l.id_barcode
+               WHERE l.status_baris <> 'VOID' GROUP BY l.no_lhp)
+             SELECT p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,
                     ({SORTIMEN}) AS sortimen, COALESCE(l.no_lhp,'') AS no_lhp,
                     COUNT(*) AS jumlah_batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume_m3,
-                    MAX(d.kode_billing_psdh) AS kode_billing_psdh, MAX(d.ntpn_psdh) AS ntpn_psdh,
-                    MAX(d.tanggal_psdh) AS tanggal_psdh, MAX(d.kode_billing_dr) AS kode_billing_dr,
-                    MAX(d.ntpn_dr) AS ntpn_dr, MAX(d.tanggal_dr) AS tanggal_dr
+                    COALESCE(MAX(d.kode_billing_psdh), MAX(bl.kode_billing_psdh)) AS kode_billing_psdh,
+                    COALESCE(MAX(d.ntpn_psdh), MAX(bl.ntpn_psdh)) AS ntpn_psdh,
+                    COALESCE(MAX(d.tanggal_psdh), MAX(bl.tanggal_psdh)) AS tanggal_psdh,
+                    COALESCE(MAX(d.kode_billing_dr), MAX(bl.kode_billing_dr)) AS kode_billing_dr,
+                    COALESCE(MAX(d.ntpn_dr), MAX(bl.ntpn_dr)) AS ntpn_dr,
+                    COALESCE(MAX(d.tanggal_dr), MAX(bl.tanggal_dr)) AS tanggal_dr
              FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu
              -- l = satu-satunya batang id_kayu ini (PK); dulu subkueri berkorelasi = nested loop penjualan × billing
              LEFT JOIN t_dr_psdh d ON d.id_barcode_ref = l.id_barcode
+             LEFT JOIN bl ON bl.no_lhp = l.no_lhp
              WHERE {}
              GROUP BY p.no_skshhk,p.tanggal_skshhk,p.pembeli,p.no_dkb,l.kelompok_jenis,l.jenis,({SORTIMEN}),l.no_lhp
              ORDER BY p.tanggal_skshhk DESC,p.no_skshhk,l.kelompok_jenis,l.jenis,l.no_lhp",

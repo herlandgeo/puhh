@@ -41,7 +41,7 @@ export default function PenarikanPage() {
   const { hasRole } = useAuth()
   const confirm = useConfirm()
   const canEdit = hasRole('operator')
-  const [tab, setTab] = useTabUrl('data', ['data','klaim','neraca','rekap','tracking'])   // tersimpan di ?tab=
+  const [tab, setTab] = useTabUrl('data', ['data','perpetak','klaim','neraca','rekap','tracking'])   // tersimpan di ?tab=
 
   const now = new Date()
   const [tahun,    setTahun]    = useState<number | string>(now.getFullYear())
@@ -147,6 +147,21 @@ export default function PenarikanPage() {
     } catch { toast.error('Gagal menghapus') }
   }
 
+  // ── Hapus semua (superadmin): kosongkan sebelum unggah ulang ─────
+  const handleHapusSemua = async () => {
+    const ok = await confirm({
+      title: 'Hapus Semua Data Penarikan',
+      message: 'SEMUA data penarikan kayu (semua tahun, blok, dan petak, bukan hanya yang tampil) akan dihapus. Salinannya disimpan di Audit Log. Lanjutkan?',
+      confirmText: 'Hapus semua', variant: 'danger',
+    })
+    if (!ok) return
+    try {
+      const { data } = await api.post('/penarikan/hapus-semua', { konfirmasi: 'HAPUS' })
+      toast.success(`${fmtInt(data.dihapus)} data penarikan dihapus`)
+      load()
+    } catch (e) { tampilGalat(e, 'Gagal menghapus') }
+  }
+
   // ── Download BAP ──────────────────────────────────────────────────
   const handleDownloadBAP = async () => {
     try {
@@ -165,7 +180,7 @@ export default function PenarikanPage() {
   }
 
   const TAB_TARIK: [string, string, LucideIcon][] = [
-    ['data', 'Data\npenarikan', Tractor], ['rekap', 'Rekap tarik\n& ukur', FileSpreadsheet],
+    ['data', 'Data\npenarikan', Tractor], ['perpetak', 'Rekap per\npetak', TrendingUp], ['rekap', 'Rekap tarik\n& ukur', FileSpreadsheet],
     ['neraca', 'Neraca &\nselisih', Scale], ['klaim', 'Klaim\npembayaran', Wallet],
     ['tracking', 'Tracking\nklaim', TrendingUp],
   ]
@@ -184,6 +199,7 @@ export default function PenarikanPage() {
         { ikon: Download, teks: 'Template Excel', aksi: unduhTemplate },
         canEdit && { ikon: Upload, teks: unggah ? 'Mengunggah…' : 'Unggah Excel', aksi: () => inputBerkas.current?.click(), nonaktif: unggah },
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: load },
+        hasRole('superadmin') && { ikon: Trash2, teks: 'Hapus semua', aksi: handleHapusSemua },
       ] },
     tab === 'data' && { label: 'Dokumen',
       utama: { ikon: FileSpreadsheet, teks: 'Buat\nBAP', aksi: handleDownloadBAP } },
@@ -246,6 +262,7 @@ export default function PenarikanPage() {
     <div className="page-enter space-y-3">
       <input ref={inputBerkas} type="file" accept=".xlsx" hidden disabled={unggah} onChange={pilihBerkas} />
 
+      {tab === 'perpetak' && <RekapBulananPetak blokList={blokList} />}
       {tab === 'rekap' && <RekapPenarikanPengukuran blokList={blokList} />}
       {tab === 'neraca' && <NeracaPetak blokList={blokList} />}
       {tab === 'tracking' && <TrackingKlaim blokList={blokList} />}
@@ -526,6 +543,90 @@ const WARNA_STATUS: Record<string, Rec> = {
   'LEBIH':       { background:'var(--t-merah-bg2)', color:'var(--t-merah-tx)', border:'1px solid var(--t-merah-garis)' },
   'DATA KURANG': { background:'var(--t-netral-bg)', color:'var(--t-netral-tx)', border:'1px solid var(--t-netral-garis)' },
   'BELUM MULAI': { background:'var(--t-sky-bg2)', color:'var(--t-sky-tx)', border:'1px solid var(--t-sky-garis)' },
+}
+
+// ─── Rekap per petak × bulan ──────────────────────────────────
+const NILAI_REKAP: Record<string, string> = { pohon: 'Penarikan (pohon)', tebangan: 'Tebangan (pohon)', volume: 'Volume (m³)' }
+
+function RekapBulananPetak({ blokList }: { blokList: Rec[] }) {
+  const [tahun, setTahun]     = useState<number | string>(new Date().getFullYear())
+  const [tglDari, setTglDari] = useState('')
+  const [tglKe, setTglKe]     = useState('')
+  const [blok, setBlok]       = useState('')
+  const [nilai, setNilai]     = useState('pohon')
+  const [data, setData]       = useState<Rec[]>([])
+  const [loading, setLoading] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/penarikan/rekap-bulanan',
+        { params: { tahun, tgl_dari: tglDari, tgl_ke: tglKe, kode_blok: blok } })
+      setData(data.data || [])
+    } catch (e) { tampilGalat(e, 'Gagal memuat rekap') }
+    finally { setLoading(false) }
+  }, [tahun, tglDari, tglKe, blok])
+  useEffect(() => { load() }, [load])
+
+  // kolom bulan: satu tahun penuh bila hanya tahun dipilih, selain itu dari bulan awal s/d akhir rentang/data
+  const bulan: string[] = (() => {
+    const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`
+    if (tahun && !tglDari && !tglKe) return Array.from({ length: 12 }, (_, i) => ym(+tahun, i + 1))
+    const ada = data.map(r => String(r.bulan)).sort()
+    const awal = (tglDari || ada[0] || '').slice(0, 7), akhir = (tglKe || ada[ada.length - 1] || '').slice(0, 7)
+    const hasil: string[] = []
+    if (!awal || !akhir) return hasil
+    let [y, m] = awal.split('-').map(Number)
+    while (ym(y, m) <= akhir && hasil.length < 240) {
+      hasil.push(ym(y, m))
+      if (m === 12) { y++; m = 1 } else m++
+    }
+    return hasil
+  })()
+  const satuTahun = new Set(bulan.map(b => b.slice(0, 4))).size <= 1
+
+  const baris: Rec[] = Object.values(data.reduce((acc: Record<string, Rec>, r) => {
+    const k = `${r.kode_blok}|${r.id_petak}`
+    const b = acc[k] ||= { kode_blok: r.kode_blok, nama_blok: r.nama_blok, id_petak: r.id_petak, total: 0 }
+    const v = Number(r[nilai] || 0)
+    b[r.bulan] = (b[r.bulan] || 0) + v
+    b.total += v
+    return acc
+  }, {}))
+  const fmt = (v: any) => v ? (nilai === 'volume' ? fmtVol(v) : fmtInt(v)) : ''
+
+  const kolom: Kolom<Rec>[] = [
+    { kunci: 'kode_blok', label: 'Blok RKT', lebar: 170, nilai: r => r.nama_blok || r.kode_blok },
+    { kunci: 'id_petak', label: 'Petak', lebar: 75 },
+    ...bulan.map(b => ({ kunci: b, label: `${BULAN_NM[+b.slice(5)].slice(0, 3)}${satuTahun ? '' : ' ' + b.slice(0, 4)}`,
+      lebar: 70, num: true, jumlah: true, nilai: (r: Rec) => r[b] ?? null, format: fmt })),
+    { kunci: 'total', label: 'Total', lebar: 85, num: true, jumlah: true, format: fmt },
+  ]
+
+  return (
+    <div className="space-y-3">
+      <div className="bf">
+        <ChipFilter bersihkan={() => { setTahun(''); setTglDari(''); setTglKe(''); setBlok('') }} chip={[
+          { label: 'Tahun', nilai: tahun, hapus: () => setTahun('') },
+          { label: 'Tanggal', nilai: (tglDari || tglKe) && `${tglDari || '…'} s/d ${tglKe || '…'}`, hapus: () => { setTglDari(''); setTglKe('') } },
+          { label: 'Blok', nilai: blok, hapus: () => setBlok('') },
+        ]} />
+        <div className="flex flex-wrap gap-3 items-end">
+          <PilihSaring label="Tahun" semua="Semua tahun" value={String(tahun ?? '')} onChange={setTahun} opsi={tahunOptions().map(String)} />
+          <RentangTanggal dari={tglDari} sampai={tglKe} onDari={setTglDari} onSampai={setTglKe} />
+          <PilihSaring label="Blok" semua="Semua blok" value={blok} onChange={setBlok} opsi={blokList.map(b => String(b.kode_blok))} />
+          <label className="pf-medan">
+            <span className="pf-label">Nilai</span>
+            <select className="input" value={nilai} onChange={e => setNilai(e.target.value)}>
+              {Object.entries(NILAI_REKAP).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </label>
+          <button className="btn btn-secondary btn-sm" onClick={load}><RefreshCw size={13} /> Muat ulang</button>
+        </div>
+      </div>
+      <TabelAtribut kolom={kolom} baris={baris} memuat={loading} kunciBaris={(r: Rec) => `${r.kode_blok}|${r.id_petak}`} />
+    </div>
+  )
 }
 
 function NeracaPetak({ blokList }: { blokList: any }) {

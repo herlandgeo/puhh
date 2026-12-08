@@ -8,15 +8,16 @@
 //!   BA (I–V, VIII–IX, tanda tangan), VI (jumlah keseluruhan), VII (stok per lokasi), Stock (mutasi
 //!   bulanan per tahun produksi × TPK), PSDH-DR (per triwulan), dan daftar pemeriksa persediaan per TPK.
 //!
-//! Konvensi hitungan (dicocokkan dengan BA SO 2025 yang dibuat manual): satuan = BATANG LHP. Batang
-//! yang di-bucking tetap dihitung sebagai batang induknya (volume LHP) dan keluar dari stok pada
-//! SKSHHK PERTAMA yang memuat potongannya (sisa potongan yang belum terjual tidak dihitung lagi —
-//! sama dengan BA SO 2025: stok Meranti produksi 2024 = 70 batang / 108,30 m³). Dengan begitu
-//! stok awal + LHP − SKSHHK = stok akhir tanpa kolom penyesuaian, dan volumenya sama dengan dasar
-//! PSDH/DR. Tahun produksi = tahun tanggal LHP. Kayu non batang per batang = stapel
+//! Konvensi hitungan (keputusan pengguna 2026-12-04): stok = stok aplikasi (batang + potongan AKTIF).
+//! LHP dihitung per batang induk (sama dengan dokumen LHP dan dasar PSDH/DR). Batang yang di-bucking
+//! keluar pada tanggal bucking dan potongannya masuk pada tanggal itu; selisihnya (induk − potongan,
+//! bisa negatif) ditulis di kolom pengurangan "DKDS / Kayu Afkir / Selisih Bucking", lalu potongan
+//! keluar pada SKSHHK-nya sendiri. Jadi stok awal + LHP − SKSHHK − selisih = stok akhir. (Sebelumnya
+//! induk keluar utuh pada SKSHHK potongan pertama, cocok dengan BA SO 2025 manual tetapi beda dengan
+//! stok aplikasi.) Tahun produksi = tahun tanggal LHP. Kayu non batang per batang = stapel
 //! (`t_stapel_meter_lhp`, Rimba Campuran); penjualan stapel dialokasikan FIFO ke LHP stapel tertua.
 //! Penjualan bertujuan TPK (mis. "TPK Antara KM 0") = "Tujuan ke TPK Antara", selainnya "ke PBPHH".
-//! DKDS/kayu afkir kayu bulat tidak dicatat sistem → nihil. PSDH/DR dari tarif per No. LHP
+//! DKDS/kayu afkir kayu bulat belum diikutkan (hanya selisih bucking). PSDH/DR dari tarif per No. LHP
 //! (`t_tarif_psdh_lhp`) dan billing `t_dr_psdh`; LHP tanpa tarif tidak ikut dijumlah (diberi catatan).
 
 use crate::auth::AppState;
@@ -55,6 +56,8 @@ const N2: &str = "#,##0.00;-#,##0.00;\"-\"";
 const KEL: [&str; 3] = ["Meranti", "Rimba campuran", "Kayu Indah"];
 const KEL_PSDH: [&str; 3] = ["Meranti", "R Camp", "Kayu Indah"];
 const SORT: [&str; 3] = ["KB", "KBS", "KBK"];
+/// Kolom pengurangan selain SKSHHK (DKDS/afkir belum dicatat; selisih bucking, lihat `Data::bucking`).
+const LBL_LAIN: &str = "Berdasarkan DKDS / Kayu Afkir / Selisih Bucking";
 const BULAN: [&str; 13] =
     ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "Nopember", "Desember"];
 const BULAN_TGL: [&str; 13] =
@@ -289,6 +292,12 @@ struct Btg {
     sortimen: String,
     keluar: Option<NaiveDate>,
     tujuan: String,
+    /// Masuk stok: tanggal LHP; untuk potongan = tanggal bucking.
+    masuk: NaiveDate,
+    /// Potongan bucking: bukan penambahan LHP, masuk lewat selisih bucking.
+    potong: bool,
+    /// Batang induk yang di-bucking: `keluar` = tanggal bucking, bukan SKSHHK.
+    dibucking: bool,
 }
 
 struct Lot {
@@ -299,6 +308,13 @@ struct Lot {
     tgl: NaiveDate,
     vol: f64,
     keluar: Vec<(NaiveDate, f64, String)>,
+}
+
+impl Btg {
+    /// Keluar berdasarkan SKSHHK pada periode (induk yang di-bucking keluar lewat selisih bucking).
+    fn keluar_skshhk(&self, dari: NaiveDate, ke: NaiveDate) -> bool {
+        !self.dibucking && self.keluar.is_some_and(|k| k >= dari && k <= ke)
+    }
 }
 
 impl Lot {
@@ -380,26 +396,38 @@ async fn muat(s: &AppState, y: i32) -> Result<Data, ApiError> {
         s,
         &p,
         &format!(
+            // Stok = stok aplikasi: batang induk yang di-bucking keluar pada tanggal bucking, potongannya
+            // masuk pada tanggal itu dan keluar pada SKSHHK-nya sendiri (selisih bucking, lihat `Data::bucking`).
             "WITH jb AS (
-                SELECT p.id_kayu, MAX(p.tanggal_skshhk) AS tgl,
+                SELECT p.id_kayu, p.is_bucking, MAX(p.tanggal_skshhk) AS tgl,
                        MAX(COALESCE(NULLIF(TRIM(p.tujuan_skshhk),''), p.pembeli, '')) AS tujuan
-                FROM t_penjualan p WHERE p.is_bucking = FALSE GROUP BY p.id_kayu),
-             jp AS (
-                SELECT b.id_batang_induk AS id_kayu, MIN(p.tanggal_skshhk) AS tgl,
-                       MAX(COALESCE(NULLIF(TRIM(p.tujuan_skshhk),''), p.pembeli, '')) AS tujuan
-                FROM t_bucking b JOIN t_penjualan p ON p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
-                GROUP BY b.id_batang_induk)
+                FROM t_penjualan p GROUP BY p.id_kayu, p.is_bucking),
+             bk AS (
+                SELECT id_batang_induk AS id_kayu, MIN(tanggal_bucking) AS tgl
+                FROM t_bucking WHERE COALESCE(status,'') <> 'VOID' GROUP BY id_batang_induk)
              SELECT EXTRACT(YEAR FROM l.tanggal_lhp)::int AS thn, COALESCE(l.kode_blok,'') AS blok,
                     COALESCE(l.tpk_hutan,'') AS tpk, COALESCE(l.kelompok_jenis,'') AS kel, COALESCE(l.jenis,'') AS jenis,
                     COALESCE(l.id_barcode, l.id_kayu) AS barcode, l.panjang_m::float8 AS pjg, l.diameter_rata_cm::float8 AS dia,
-                    COALESCE(l.volume_m3,0)::float8 AS vol, l.tanggal_lhp::text AS lhp, COALESCE(l.no_lhp,'') AS no_lhp,
-                    ({SORTIMEN}) AS sortimen,
-                    (CASE l.status_baris::text WHEN 'TERJUAL' THEN jb.tgl
-                          WHEN 'DIBUCKING' THEN jp.tgl END)::text AS keluar,
-                    CASE l.status_baris::text WHEN 'DIBUCKING' THEN jp.tujuan ELSE jb.tujuan END AS tujuan
-             FROM t_lhp_batang l LEFT JOIN jb ON jb.id_kayu = l.id_kayu LEFT JOIN jp ON jp.id_kayu = l.id_kayu
+                    COALESCE(l.volume_m3,0)::float8 AS vol, l.tanggal_lhp::text AS lhp, l.tanggal_lhp::text AS masuk,
+                    COALESCE(l.no_lhp,'') AS no_lhp, ({SORTIMEN}) AS sortimen, FALSE AS potong,
+                    (l.status_baris::text = 'DIBUCKING' AND bk.tgl IS NOT NULL) AS dibucking,
+                    (CASE WHEN l.status_baris::text = 'TERJUAL' THEN jb.tgl
+                          WHEN l.status_baris::text = 'DIBUCKING' THEN bk.tgl END)::text AS keluar,
+                    CASE WHEN l.status_baris::text = 'DIBUCKING' THEN '' ELSE jb.tujuan END AS tujuan
+             FROM t_lhp_batang l LEFT JOIN jb ON jb.id_kayu = l.id_kayu AND NOT jb.is_bucking LEFT JOIN bk ON bk.id_kayu = l.id_kayu
              WHERE l.status_baris::text <> 'VOID' AND l.tanggal_lhp IS NOT NULL AND l.tanggal_lhp <= {t}::date
-             ORDER BY l.tanggal_lhp, l.no_lhp, l.id_barcode"
+             UNION ALL
+             SELECT EXTRACT(YEAR FROM l.tanggal_lhp)::int, COALESCE(l.kode_blok,''),
+                    COALESCE(l.tpk_hutan,''), COALESCE(l.kelompok_jenis,''), COALESCE(l.jenis,''),
+                    COALESCE(b.id_barcode_potongan, b.id_potongan), b.panjang_m::float8, b.diameter_rata_cm::float8,
+                    COALESCE(b.volume_m3,0)::float8, l.tanggal_lhp::text, b.tanggal_bucking::text,
+                    COALESCE(l.no_lhp,''), ({SORTIMEN}), TRUE, FALSE,
+                    (CASE WHEN b.status = 'TERJUAL' THEN jb.tgl END)::text, jb.tujuan
+             FROM t_bucking b JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
+             LEFT JOIN jb ON jb.id_kayu = b.id_potongan AND jb.is_bucking
+             WHERE COALESCE(b.status,'') <> 'VOID' AND b.tanggal_bucking IS NOT NULL
+               AND l.status_baris::text = 'DIBUCKING' AND l.tanggal_lhp IS NOT NULL AND l.tanggal_lhp <= {t}::date
+             ORDER BY 10, 12, 6"
         ),
     )
     .await?;
@@ -489,6 +517,9 @@ async fn muat(s: &AppState, y: i32) -> Result<Data, ApiError> {
                 sortimen: teks(r, "sortimen"),
                 keluar: tgl(&teks(r, "keluar")),
                 tujuan: teks(r, "tujuan"),
+                masuk: tgl(&teks(r, "masuk")).unwrap_or(lhp),
+                potong: r.get("potong").and_then(Value::as_bool).unwrap_or(false),
+                dibucking: r.get("dibucking").and_then(Value::as_bool).unwrap_or(false),
             })
         })
         .collect();
@@ -568,7 +599,7 @@ async fn muat(s: &AppState, y: i32) -> Result<Data, ApiError> {
 impl Data {
     fn stok(&self, d: NaiveDate, fb: impl Fn(&Btg) -> bool, fl: impl Fn(&Lot) -> bool) -> Jml {
         let mut j = Jml::default();
-        for b in self.btg.iter().filter(|b| b.lhp <= d && b.keluar.is_none_or(|k| k > d) && fb(b)) {
+        for b in self.btg.iter().filter(|b| b.masuk <= d && b.keluar.is_none_or(|k| k > d) && fb(b)) {
             j.pcs[b.kel] += 1.0;
             j.vol[b.kel] += b.vol;
         }
@@ -580,7 +611,7 @@ impl Data {
 
     fn lhp(&self, dari: NaiveDate, ke: NaiveDate, fb: impl Fn(&Btg) -> bool, fl: impl Fn(&Lot) -> bool) -> Jml {
         let mut j = Jml::default();
-        for b in self.btg.iter().filter(|b| b.lhp >= dari && b.lhp <= ke && fb(b)) {
+        for b in self.btg.iter().filter(|b| !b.potong && b.lhp >= dari && b.lhp <= ke && fb(b)) {
             j.pcs[b.kel] += 1.0;
             j.vol[b.kel] += b.vol;
         }
@@ -594,7 +625,7 @@ impl Data {
     fn keluar(&self, dari: NaiveDate, ke: NaiveDate, antara: Option<bool>, fb: impl Fn(&Btg) -> bool, fl: impl Fn(&Lot) -> bool) -> Jml {
         let cocok = |t: &str| antara.is_none_or(|a| ke_antara(t) == a);
         let mut j = Jml::default();
-        for b in self.btg.iter().filter(|b| b.keluar.is_some_and(|k| k >= dari && k <= ke) && cocok(&b.tujuan) && fb(b)) {
+        for b in self.btg.iter().filter(|b| b.keluar_skshhk(dari, ke) && cocok(&b.tujuan) && fb(b)) {
             j.pcs[b.kel] += 1.0;
             j.vol[b.kel] += b.vol;
         }
@@ -602,6 +633,25 @@ impl Data {
             for k in l.keluar.iter().filter(|k| k.0 >= dari && k.0 <= ke && cocok(&k.2)) {
                 j.nb[1] += k.1;
             }
+        }
+        j
+    }
+
+    /// Selisih bucking (pengurangan lain-lain): batang induk yang di-bucking pada periode ini dikurangi
+    /// potongannya yang masuk. Bisa negatif (potongan lebih banyak dari induknya). Dengan ini
+    /// SO awal + LHP − SKSHHK − selisih = stok akhir = stok aplikasi (batang + potongan AKTIF).
+    fn bucking(&self, dari: NaiveDate, ke: NaiveDate, fb: impl Fn(&Btg) -> bool) -> Jml {
+        let mut j = Jml::default();
+        for b in self.btg.iter().filter(|b| fb(b)) {
+            let tanda = if b.dibucking && b.keluar.is_some_and(|k| k >= dari && k <= ke) {
+                1.0
+            } else if b.potong && b.masuk >= dari && b.masuk <= ke {
+                -1.0
+            } else {
+                continue;
+            };
+            j.pcs[b.kel] += tanda;
+            j.vol[b.kel] += tanda * b.vol;
         }
         j
     }
@@ -696,7 +746,7 @@ fn hitung_psdh(d: &Data) -> Psdh {
     // grup No. LHP × spesies × kelompok × sortimen (volume dibulatkan per grup, sama dengan laporan PSDH/DR)
     let mut grup: BTreeMap<(String, String, usize, usize), f64> = BTreeMap::new();
     let mut tgl_lhp: HashMap<String, NaiveDate> = HashMap::new();
-    for b in d.btg.iter().filter(|b| b.thn == d.y && !b.no_lhp.is_empty()) {
+    for b in d.btg.iter().filter(|b| !b.potong && b.thn == d.y && !b.no_lhp.is_empty()) {
         let si = match b.sortimen.as_str() {
             "KBS" => 1,
             "KBK" => 2,
@@ -756,6 +806,7 @@ async fn ringkasan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     let (so, yy) = (d.so_awal(), d.y);
     let lhp = d.lhp(d.awal, d.akhir, |_| true, |_| true);
     let keluar = d.keluar(d.awal, d.akhir, None, |_| true, |_| true);
+    let bucking = d.bucking(d.awal, d.akhir, |_| true);
     let akhir = d.stok(d.akhir, |_| true, |_| true);
     let ps = hitung_psdh(&d);
     let tot = ps.total();
@@ -774,7 +825,7 @@ async fn ringkasan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
             "tahun": y, "isian": isian, "tersimpan": tersimpan,
             "tahun_lama": d.tahun_lama(),
             "ringkasan": {
-                "so_awal": so.json(), "lhp": lhp.json(), "keluar": keluar.json(), "stok_akhir": akhir.json(),
+                "so_awal": so.json(), "lhp": lhp.json(), "keluar": keluar.json(), "bucking": bucking.json(), "stok_akhir": akhir.json(),
                 "stok_akhir_lama": d.stok(d.akhir, |b| b.thn < yy, |l| l.thn < yy).json(),
                 "stok_akhir_baru": d.stok(d.akhir, |b| b.thn == yy, |l| l.thn == yy).json(),
                 "belum_lhp": d.tpn.json(), "per_tpk": per_tpk,
@@ -1173,7 +1224,7 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &st
     tulis(b.ws, b.r, 2, V::T("a."), &f())?;
     b.paragraf(3, "Pengeluaran Kayu Bulat berdasarkan Surat Keterangan Sah Hasil Hutan Kayu (SKSHHK) :", &f())?;
     let mut thn_keluar: BTreeSet<i32> = BTreeSet::new();
-    for x in d.btg.iter().filter(|x| x.keluar.is_some_and(|k| k >= d.awal && k <= d.akhir)) {
+    for x in d.btg.iter().filter(|x| x.keluar_skshhk(d.awal, d.akhir)) {
         thn_keluar.insert(x.thn);
     }
     for l in &d.lot {
@@ -1189,7 +1240,7 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &st
         let t = *t;
         let n1 = format!("{}.", i1 + 1);
         b.judul(3, &n1, &format!("Pengeluaran Kayu Bulat Produksi Tahun {t}"), false)?;
-        let mut blok: BTreeSet<String> = d.btg.iter().filter(|x| x.thn == t && x.keluar.is_some_and(|k| k >= d.awal && k <= d.akhir)).map(|x| x.blok.clone()).collect();
+        let mut blok: BTreeSet<String> = d.btg.iter().filter(|x| x.thn == t && x.keluar_skshhk(d.awal, d.akhir)).map(|x| x.blok.clone()).collect();
         blok.extend(d.lot.iter().filter(|l| l.thn == t && l.keluar.iter().any(|k| k.0 >= d.awal && k.0 <= d.akhir)).map(|l| l.blok.clone()));
         let mut blok: Vec<String> = blok.into_iter().collect();
         blok.sort_by_key(|k| (k.is_empty(), k.to_uppercase().contains("-CO"), k.clone()));
@@ -1199,7 +1250,7 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &st
             let mut tpk: BTreeSet<String> = d
                 .btg
                 .iter()
-                .filter(|x| x.thn == t && &x.blok == bk && x.keluar.is_some_and(|k| k >= d.awal && k <= d.akhir))
+                .filter(|x| x.thn == t && &x.blok == bk && x.keluar_skshhk(d.awal, d.akhir))
                 .map(|x| x.tpk.clone())
                 .collect();
             tpk.extend(d.lot.iter().filter(|l| l.thn == t && &l.blok == bk && l.keluar.iter().any(|k| k.0 >= d.awal && k.0 <= d.akhir)).map(|l| l.tpk.clone()));
@@ -1219,7 +1270,7 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &st
                         let mut daftar_t: BTreeSet<String> = d
                             .btg
                             .iter()
-                            .filter(|x| x.thn == t && &x.blok == bk && &x.tpk == tk && x.keluar.is_some_and(|k| k >= d.awal && k <= d.akhir) && ke_antara(&x.tujuan))
+                            .filter(|x| x.thn == t && &x.blok == bk && &x.tpk == tk && x.keluar_skshhk(d.awal, d.akhir) && ke_antara(&x.tujuan))
                             .map(|x| x.tujuan.clone())
                             .collect();
                         daftar_t.retain(|x| !x.is_empty());
@@ -1238,6 +1289,18 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &st
     b.paragraf(3, "Pengeluaran Kayu Bulat berdasarkan Daftar Kayu Digunakan Sendiri (DKDS) / Kayu Afkir :", &f())?;
     b.paragraf(3, "Nihil", &f())?;
     b.kosong(1);
+    let sb = d.bucking(d.awal, d.akhir, |_| true);
+    if !sb.kosong() {
+        b.jaga(TINGGI_TABEL + 40.0);
+        tulis(b.ws, b.r, 2, V::T("c."), &f())?;
+        b.paragraf(
+            3,
+            "Selisih Bucking (batang induk yang dipotong dikurangi potongannya yang masuk stok; angka negatif = potongan lebih banyak dari batang induknya) :",
+            &f(),
+        )?;
+        b.periode(&periode)?;
+        b.tabel_jenis(&sb, "")?;
+    }
 
     // VIII. PSDH-DR
     b.jaga(16.0 * TINGGI_BAWAAN);
@@ -1354,7 +1417,8 @@ fn lembar_vi(wb: &mut Workbook, d: &Data) -> Result<(), XlsxError> {
     let lhp = d.lhp(d.awal, d.akhir, |_| true, |_| true);
     let lama_k = d.keluar(d.awal, d.akhir, None, |b| b.thn < y, |l| l.thn < y);
     let baru_k = d.keluar(d.awal, d.akhir, None, |b| b.thn == y, |l| l.thn == y);
-    let nol = Jml::default();
+    let lama_b = d.bucking(d.awal, d.akhir, |b| b.thn < y);
+    let baru_b = d.bucking(d.awal, d.akhir, |b| b.thn == y);
 
     let h = f().garis().rata(FormatAlign::Center).bungkus();
     let c = f().garis();
@@ -1401,7 +1465,7 @@ fn lembar_vi(wb: &mut Workbook, d: &Data) -> Result<(), XlsxError> {
         gabung(ws, r0 + 2, base, r0 + 2, base + 3, V::T("Pengurangan"), &h)?;
         gabung(ws, r0 + 2, base + 4, r0 + 3, base + 5, V::T("Stok Kayu Bulat"), &h)?;
         gabung(ws, r0 + 3, base, r0 + 3, base + 1, V::T("Berdasarkan SKSHHK"), &h)?;
-        gabung(ws, r0 + 3, base + 2, r0 + 3, base + 3, V::T("Berdasarkan DKDS / Kayu Afkir"), &h)?;
+        gabung(ws, r0 + 3, base + 2, r0 + 3, base + 3, V::T(LBL_LAIN), &h)?;
     }
     gabung(ws, r0, 15, r0 + 3, 16, V::T(&format!("Stock Kayu Bulat per 31 Desember {y}")), &h)?;
     for k in 0..7u16 {
@@ -1414,13 +1478,13 @@ fn lembar_vi(wb: &mut Workbook, d: &Data) -> Result<(), XlsxError> {
     let geser = (r0 + 5) - t1;
     let r_akhir2 = isi_tabel_vi(ws, r0 + 5, &[
         Kol::Data(3, lama_k),
-        Kol::Data(5, nol),
+        Kol::Data(5, lama_b),
         Kol::Rumus(7, Box::new(move |r| {
             let rt = r - geser;
             (format!("={}-({}+{})", sel(rt, 3), sel(r, 3), sel(r, 5)), format!("={}-({}+{})", sel(rt, 4), sel(r, 4), sel(r, 6)))
         }), stok_lama),
         Kol::Data(9, baru_k),
-        Kol::Data(11, nol),
+        Kol::Data(11, baru_b),
         Kol::Rumus(13, Box::new(move |r| {
             let rt = r - geser;
             (format!("={}-({}+{})", sel(rt, 7), sel(r, 9), sel(r, 11)), format!("={}-({}+{})", sel(rt, 8), sel(r, 10), sel(r, 12)))
@@ -1728,7 +1792,7 @@ fn lembar_stock(wb: &mut Workbook, d: &Data, isi: &Isian, tba: NaiveDate) -> Res
             r += 1;
             let mut baris_jumlah = vec![];
             let mut total_b = Jml::default();
-            for (lbl, antara) in [("Berdasarkan SKSHHK ke TPK Antara", Some(true)), ("Berdasarkan SKSHHK ke PBPHH", Some(false)), ("Berdasarkan DKDS / Kayu Afkir", None)] {
+            for (lbl, antara) in [("Berdasarkan SKSHHK ke TPK Antara", Some(true)), ("Berdasarkan SKSHHK ke PBPHH", Some(false)), (LBL_LAIN, None)] {
                 sub(ws, r, lbl)?;
                 r += 1;
                 let awal = r;
@@ -1737,7 +1801,7 @@ fn lembar_stock(wb: &mut Workbook, d: &Data, isi: &Isian, tba: NaiveDate) -> Res
                     let (dm, km) = rentang_bulan(y, m);
                     let j = match antara {
                         Some(a) => d.keluar(dm, km, Some(a), fb, fl),
-                        None => Jml::default(),
+                        None => d.bucking(dm, km, fb),
                     };
                     baris_jml(ws, r, Some(m as usize), BULAN[m as usize], &j, &c)?;
                     bln.push(j);

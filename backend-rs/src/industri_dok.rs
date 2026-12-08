@@ -25,7 +25,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/industri/kayu-diterima", get(terima_baca).post(terima_simpan))
         .route("/api/industri/bahan-baku/mutasi", get(bahan_mutasi))
         .route("/api/industri/penjualan-olahan/ringkasan", get(jual_ringkasan))
+        .route("/api/industri/po-pembeli", get(po_pembeli))
         .route("/api/industri/penjualan-olahan", get(jual_daftar).post(jual_buat))
+        .route("/api/industri/penjualan-olahan/po", axum::routing::put(jual_ubah_po))
         .route("/api/industri/penjualan-olahan/{sid}", get(jual_detail).delete(jual_hapus))
         .route("/api/industri/dkds", get(dkds_daftar).post(dkds_buat))
         .route("/api/industri/dkds/stok", get(dkds_stok))
@@ -465,6 +467,24 @@ async fn jual_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     jawab(StatusCode::OK, Value::Object(out))
 }
 
+/// GET `/api/industri/po-pembeli?kode_pembeli=` — PO/Kontrak pembeli (Master → Pembeli) untuk penjualan olahan.
+async fn po_pembeli(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    u.butuh_industri(&s.pool).await?;
+    let kode = arg(&a, "kode_pembeli").trim().to_string();
+    let rows = db::daftar(
+        &s.pool,
+        sqlx::query(
+            "SELECT po.id, po.no_po_kontrak, po.tgl_mulai, po.tgl_berakhir, po.status
+               FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
+              WHERE c.kode_customer = $1
+              ORDER BY (po.status = 'Aktif') DESC, po.tgl_berakhir DESC NULLS LAST, po.id DESC",
+        )
+        .bind(kode),
+    )
+    .await?;
+    jawab(StatusCode::OK, rows)
+}
+
 async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
     crate::skema_tambahan::pastikan(&s.pool).await;
@@ -507,6 +527,7 @@ async fn jual_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
                     MAX(p.tanggal) AS tanggal, MIN(p.jenis_produksi) AS jenis_produksi,
                     CASE WHEN COUNT(DISTINCT p.kelompok_jenis) = 1 THEN MIN(p.kelompok_jenis) END AS kelompok_jenis,
                     MIN(p.kode_pembeli) AS kode_pembeli, MIN(p.pembeli) AS pembeli, MAX(p.no_dokumen) AS no_dokumen,
+                    STRING_AGG(DISTINCT NULLIF(TRIM(p.no_po_customer),''), ', ') AS no_po_customer,
                     STRING_AGG(DISTINCT NULLIF(TRIM(p.no_dko),''), ', ') AS no_dko,
                     ROUND(SUM(p.volume_m3)::numeric,4)::float AS volume_m3,
                     ROUND(SUM(p.berat_ton)::numeric,4)::float AS berat_ton,
@@ -633,6 +654,35 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         return galat(StatusCode::BAD_REQUEST, "Pembeli tidak ditemukan");
     };
     let harga = num(d.get("harga_satuan"));
+    // PO/Kontrak pembeli (opsional): harus milik pembeli yang dipilih
+    let id_po_masuk = match d.get("id_po_customer") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) if t.trim().is_empty() => None,
+        Some(Value::Number(n)) => Some(n.as_i64().and_then(|x| i32::try_from(x).ok())),
+        Some(Value::String(t)) => Some(t.trim().parse::<i32>().ok()),
+        Some(_) => Some(None),
+    };
+    let po_customer: Option<(i32, String)> = match id_po_masuk {
+        None => None,
+        Some(x) => {
+            let Some(id_po) = x else {
+                return galat(StatusCode::BAD_REQUEST, "No. PO/Kontrak tidak sah");
+            };
+            let r: Option<(String,)> = sqlx::query_as(
+                "SELECT po.no_po_kontrak FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
+                  WHERE po.id = $1 AND c.kode_customer = $2",
+            )
+            .bind(id_po)
+            .bind(&kode)
+            .fetch_optional(&s.pool)
+            .await
+            .map_err(db::galat_db)?;
+            match r {
+                Some((no,)) => Some((id_po, no)),
+                None => return galat(StatusCode::BAD_REQUEST, "No. PO/Kontrak bukan milik pembeli yang dipilih"),
+            }
+        }
+    };
 
     let (items, pesan) = item_jual(d.get("items"), &jenis);
     if let Some(m) = pesan {
@@ -775,10 +825,14 @@ async fn jual_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
     .await?;
     let id = row.get("id").cloned().unwrap_or(Value::Null);
     // identitas alat angkut & pengemudi (kolom migrasi 0064)
-    sqlx::query("UPDATE t_penjualan_olahan SET identitas_alat_angkut=$2, nama_driver=$3 WHERE id=$1")
+    sqlx::query(
+        "UPDATE t_penjualan_olahan SET identitas_alat_angkut=$2, nama_driver=$3, id_po_customer=$4, no_po_customer=$5 WHERE id=$1",
+    )
         .bind(id.as_i64().unwrap_or(0) as i32)
         .bind(opsi(&d, "identitas_alat_angkut")?)
         .bind(opsi(&d, "nama_driver")?)
+        .bind(po_customer.as_ref().map(|x| x.0))
+        .bind(po_customer.as_ref().map(|x| x.1.clone()))
         .persistent(false)
         .execute(&mut *c)
         .await
@@ -851,7 +905,7 @@ async fn jual_detail(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32
             "SELECT id, tanggal, jenis_produksi, kelompok_jenis, kode_pembeli, pembeli, no_dokumen, no_dkds, no_dko,
                     volume_m3::float AS volume_m3, berat_ton::float AS berat_ton, harga_satuan::float AS harga_satuan,
                     nilai::float AS nilai, tujuan_bongkar, alamat_bongkar, alat_angkut, jenis_kendaraan, keterangan,
-                    identitas_alat_angkut, nama_driver, created_by, created_at, kode_tpk
+                    identitas_alat_angkut, nama_driver, created_by, created_at, kode_tpk, id_po_customer, no_po_customer
              FROM t_penjualan_olahan WHERE id={id}::int AND industri_nama={nama}"
         ),
     )
@@ -946,6 +1000,54 @@ async fn jual_detail(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32
             "ids": ids, "jml_dokumen": saudara.len(),
         }),
     )
+}
+
+/// Superadmin mengisi/mengganti PO penjualan yang sudah tersimpan (semua baris satu dokumen sekaligus).
+/// `id_po_customer` null = lepas PO. Volume & stok tidak disentuh.
+async fn jual_ubah_po(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("superadmin")?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    let mut ids: Vec<i32> = d
+        .get("ids")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|x| x.as_i64().and_then(|n| i32::try_from(n).ok())).collect())
+        .unwrap_or_default();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return galat(StatusCode::BAD_REQUEST, "Penjualan belum dipilih");
+    }
+    let id_po = match d.get("id_po_customer") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.as_i64().and_then(|n| i32::try_from(n).ok()) {
+            Some(n) => Some(n),
+            None => return galat(StatusCode::BAD_REQUEST, "No. PO/Kontrak tidak sah"),
+        },
+    };
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let sql = if id_po.is_some() {
+        "UPDATE t_penjualan_olahan j SET id_po_customer = po.id, no_po_customer = po.no_po_kontrak
+           FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
+          WHERE po.id = $3 AND c.kode_customer = j.kode_pembeli AND j.id = ANY($1) AND j.industri_nama = $2"
+    } else {
+        "UPDATE t_penjualan_olahan SET id_po_customer = NULL, no_po_customer = NULL
+          WHERE id = ANY($1) AND industri_nama = $2 AND $3::int IS NULL"
+    };
+    let n = sqlx::query(sql)
+        .bind(&ids)
+        .bind(INDUSTRI_NAMA)
+        .bind(id_po)
+        .persistent(false)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?
+        .rows_affected();
+    // sebagian baris tak cocok = batalkan semua (transaksi dibuang)
+    if n != ids.len() as u64 {
+        return galat(StatusCode::BAD_REQUEST, "PO bukan milik pembeli penjualan ini, atau penjualan tidak ditemukan");
+    }
+    tx.commit().await.map_err(db::galat_db)?;
+    jawab(StatusCode::OK, json!({ "ok": true, "diubah": n }))
 }
 
 async fn jual_hapus(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32>) -> Hasil {

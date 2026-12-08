@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  angka, badanPo, bangunLaporan, fmtTgl, lengkapiKelas, nilaiRencana, persenTercapai, pisahBlokPerpanjangan, ringkasKontrak, ringkasPerKelompok, saringBatang,
+  angka, badanPerpanjangan, badanPo, bangunLaporan, poKeInput, ppKeInput, validasiPerpanjangan, fmtTgl, lengkapiKelas, nilaiRencana, persenTercapai, pisahBlokPerpanjangan, ringkasKontrak, ringkasPerKelompok, saringBatang,
   sisaKontrak, validasiBuyer, validasiHarga, validasiPo,
   type PoInput, type PoRealisasi, type StokBatang, type StokData,
 } from '../../../../plugins/pemasaran/src/domain/pemasaran'
@@ -115,6 +115,22 @@ describe('realisasi & rencana kontrak', () => {
     expect(r.pemasukan).toBe(150000)
     expect(r.rencana).toBe(120000 + 20000)
     expect(r.persen).toBeCloseTo((100 / 160) * 100, 6)
+  })
+})
+
+describe('ubah PO & perpanjangan', () => {
+  it('PO tersimpan jadi isian formulir lalu badan yang sama', () => {
+    const i = poKeInput({ no_po_kontrak: 'PO-9', tgl_mulai: '2026-01-01T00:00:00', tgl_berakhir: null,
+      volume_meranti_m3: '100.50', volume_rc_m3: null, harga_meranti_rp: 2500000, harga_rc_rp: '0', harga_ki_rp: null, keterangan: null })
+    expect(i.tgl_mulai).toBe('2026-01-01')
+    expect(i.volume_rc_m3).toBe('')
+    expect(badanPo(i)).toMatchObject({ volume_meranti_m3: 100.5, volume_rc_m3: 0, harga_meranti_rp: 2500000, tgl_berakhir: null })
+  })
+  it('perpanjangan: judul wajib, volume ≥ 0, tanggal urut; badan tanpa blok', () => {
+    const g = validasiPerpanjangan({ ...ppKeInput(), volume_rc_m3: '-1', tgl_mulai: '2026-05-01', tgl_berakhir: '2026-04-01' })
+    expect(Object.keys(g).sort()).toEqual(['judul', 'tgl_berakhir', 'volume_rc_m3'])
+    const b = badanPerpanjangan({ ...ppKeInput(), judul: ' Addendum I ', volume_meranti_m3: '50,5' })
+    expect(b).toEqual({ judul: 'Addendum I', tgl_mulai: null, tgl_berakhir: null, volume_meranti_m3: 50.5, volume_rc_m3: 0, keterangan: null })
   })
 })
 

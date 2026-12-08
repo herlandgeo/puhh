@@ -62,7 +62,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   const { tpk, daftar } = useTpk()
   const today = new Date().toISOString().slice(0, 10)
   const blank = () => ({
-    tanggal: today, jenis_produksi: 'gergajian', kode_pembeli: '',
+    tanggal: today, jenis_produksi: 'gergajian', kode_pembeli: '', id_po_customer: '',
     kode_tpk: tpk || tpkBawaan('gergajian'),
     no_dokumen: '', no_dko: '', harga_satuan: '',
     tujuan_bongkar: '', alamat_bongkar: '', keterangan: '',
@@ -136,6 +136,13 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
     loadStok()
   }, [])
   useEffect(() => { loadPoko() }, [f.jenis_produksi, f.kode_tpk])
+  // PO/Kontrak pembeli dari Master → Pembeli (terhubung ke rekap PO & plugin Pemasaran)
+  const [poPembeli, setPoPembeli] = useState<Rec[]>([])
+  useEffect(() => {
+    if (!f.kode_pembeli) { setPoPembeli([]); return }
+    api.get<Rec[]>('/industri/po-pembeli', { params: { kode_pembeli: f.kode_pembeli } })
+      .then(r => setPoPembeli(r.data || [])).catch(() => setPoPembeli([]))
+  }, [f.kode_pembeli])
 
   const isGerg = f.jenis_produksi === 'gergajian'
 
@@ -255,13 +262,23 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
         </div>
         <div className="md:col-span-2">
           <label style={lbl}>Pembeli *</label>
-          <select className="input" value={f.kode_pembeli} onChange={e => set('kode_pembeli', e.target.value)}>
+          <select className="input" value={f.kode_pembeli} onChange={e => setF(x => ({ ...x, kode_pembeli: e.target.value, id_po_customer: '' }))}>
             <option value="">— Pilih pembeli —</option>
             {pembeli.map(p => <option key={p.kode_pembeli} value={p.kode_pembeli}>{p.nama_pembeli}</option>)}
           </select>
         </div>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+        <div className="md:col-span-2"><label style={lbl}>No. PO/Kontrak Pembeli</label>
+          <select className="input" value={f.id_po_customer} disabled={!f.kode_pembeli}
+            onChange={e => set('id_po_customer', e.target.value)}>
+            <option value="">{!f.kode_pembeli ? '— Pilih pembeli dulu —' : poPembeli.length ? '— Tanpa PO/Kontrak —' : 'Pembeli belum punya PO/Kontrak'}</option>
+            {poPembeli.map(p => (
+              <option key={p.id} value={p.id}>
+                {p.no_po_kontrak}{p.tgl_berakhir ? ` · s/d ${fmtTgl(p.tgl_berakhir)}` : ''}{p.status && p.status !== 'Aktif' ? ` (${p.status})` : ''}
+              </option>
+            ))}
+          </select></div>
         <div><label style={lbl}>No. Dokumen</label>
           <input className="input" value={f.no_dokumen} onChange={e => set('no_dokumen', e.target.value)} placeholder="Nota/Faktur…" /></div>
         <div><label style={lbl}>No. DKO</label>
@@ -473,6 +490,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
     { kunci: 'jenis_produksi', label: 'Jenis', lebar: 110, format: v => JENIS_META[v]?.label || v },
     { kunci: 'no_dokumen', label: 'No. Dok', lebar: 140 },
     { kunci: 'no_dko', label: 'No. DKO', lebar: 130 },
+    { kunci: 'no_po_customer', label: 'No. PO/Kontrak', lebar: 140 },
     { kunci: 'pembeli', label: 'Pembeli', lebar: 200, nilai: r => r.pembeli || r.kode_pembeli || '' },
     { kunci: 'tujuan_bongkar', label: 'Tujuan Bongkar', lebar: 180 },
     { kunci: 'jenis_kendaraan', label: 'Kendaraan', lebar: 100 },
@@ -505,7 +523,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
           <RefreshCw size={22} className="animate-spin" style={{ color: '#fff' }} />
         </div>
       )}
-      {rinci && <PenjualanDetailModal d={rinci} onClose={() => setRinci(null)} />}
+      {rinci && <PenjualanDetailModal d={rinci} onClose={() => setRinci(null)} onChanged={onChanged} />}
     </div>
   )
 }

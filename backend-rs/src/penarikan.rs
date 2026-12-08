@@ -25,6 +25,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/penarikan", get(daftar).post(buat))
         .route("/api/penarikan/petak-list", get(petak_list))
+        .route("/api/penarikan/rekap-bulanan", get(rekap_bulanan))
         .route("/api/penarikan/lhc-summary", get(lhc_summary))
         .route("/api/penarikan/kelas-diameter", get(kelas_diameter))
         .route("/api/penarikan/petak-rencana", get(petak_rencana))
@@ -46,6 +47,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/tidak-diukur/upload", post(unggah_tidak_diukur).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
         .route("/api/penarikan/rekap-pengukuran/belum-klaim", get(belum_klaim_export))
         .route("/api/penarikan/klaim/{id_kayu}", delete(klaim_hapus))
+        .route("/api/penarikan/hapus-semua", post(hapus_semua))
         .route("/api/penarikan/{id}", put(ubah).delete(hapus))
         .route("/api/penarikan/{id}/history", get(riwayat))
 }
@@ -162,6 +164,38 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         StatusCode::OK,
         json!({ "total": total, "page": page, "per_page": per_page, "data": rows }),
     )
+}
+
+/// Rekap penarikan per blok × petak × bulan (YYYY-MM); layar memutarnya jadi kolom bulan.
+/// Penyaring: `tahun`, `tgl_dari`, `tgl_ke`, `kode_blok`.
+async fn rekap_bulanan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let mut p = Param::default();
+    let mut w = vec!["p.tanggal IS NOT NULL".to_string()];
+    if !arg(&a, "kode_blok").is_empty() {
+        w.push(format!("p.kode_blok = {}", p.ikat_str(arg(&a, "kode_blok"))));
+    }
+    if !arg(&a, "tahun").is_empty() {
+        w.push(format!("EXTRACT(YEAR FROM p.tanggal) = {}::int", p.ikat_str(arg(&a, "tahun"))));
+    }
+    if !arg(&a, "tgl_dari").is_empty() {
+        w.push(format!("p.tanggal >= {}::date", p.ikat_str(arg(&a, "tgl_dari"))));
+    }
+    if !arg(&a, "tgl_ke").is_empty() {
+        w.push(format!("p.tanggal <= {}::date", p.ikat_str(arg(&a, "tgl_ke"))));
+    }
+    let sql = format!(
+        "SELECT p.kode_blok, MAX(b.nama_blok) AS nama_blok, UPPER(TRIM(p.id_petak)) AS id_petak,
+                TO_CHAR(p.tanggal, 'YYYY-MM') AS bulan,
+                COALESCE(SUM(p.jumlah_pohon),0)::int AS pohon, COALESCE(SUM(p.jumlah_tebangan),0)::int AS tebangan,
+                COALESCE(SUM(p.volume_m3),0)::float8 AS volume
+         FROM t_penarikan_kayu p LEFT JOIN m_blok_rkt b ON b.kode_blok = p.kode_blok
+         WHERE {}
+         GROUP BY p.kode_blok, UPPER(TRIM(p.id_petak)), TO_CHAR(p.tanggal, 'YYYY-MM')
+         ORDER BY p.kode_blok, 3, 4",
+        w.join(" AND ")
+    );
+    let rows = db::daftar(&s.pool, p.kueri(&sql)).await?;
+    berhasil(StatusCode::OK, json!({ "data": rows }))
 }
 
 // ── petak & ringkasan LHC ──────────────────────────────────
@@ -420,6 +454,29 @@ async fn hapus(u: AuthUser, State(s): State<AppState>, ConnectInfo(addr): Connec
     let uid = u.0.sub.parse::<i32>().ok();
     catat_audit(&mut c, "DELETE", id, Some(&lama_iso), None, uid, &addr.ip().to_string()).await?;
     berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+/// POST `/api/penarikan/hapus-semua` {konfirmasi:"HAPUS"} (superadmin): kosongkan Laporan Penarikan
+/// sebelum unggah ulang. Semua baris yang dihapus disimpan di satu audit_log (data_lama) untuk pemulihan.
+async fn hapus_semua(u: AuthUser, State(s): State<AppState>, ConnectInfo(addr): ConnectInfo<SocketAddr>, Json(d): Json<Map<String, Value>>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    if d.get("konfirmasi").and_then(Value::as_str) != Some("HAPUS") {
+        return salah("Ketik HAPUS untuk konfirmasi");
+    }
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // satu pernyataan = atomik: hapus + salinan audit sekaligus
+    let n: i64 = sqlx::query_scalar(
+        "WITH d AS (DELETE FROM t_penarikan_kayu RETURNING *),
+              a AS (INSERT INTO audit_log(tabel, record_id, aksi, data_lama, user_id, ip_address)
+                    SELECT 't_penarikan_kayu', 'SEMUA', 'DELETE', jsonb_agg(to_jsonb(d)), $1, $2 FROM d HAVING COUNT(*) > 0)
+         SELECT COUNT(*) FROM d",
+    )
+    .bind(u.0.sub.parse::<i32>().ok())
+    .bind(addr.ip().to_string())
+    .fetch_one(&mut *c)
+    .await
+    .map_err(db::galat_db)?;
+    berhasil(StatusCode::OK, json!({ "ok": true, "dihapus": n }))
 }
 
 // ── riwayat ────────────────────────────────────────────────

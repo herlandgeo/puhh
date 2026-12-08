@@ -1,16 +1,25 @@
 /**
  * Pembeli (master buyers) & kontrak. Semua input di sini DIAJUKAN, bukan langsung tersimpan:
  * tiap pengajuan menunggu persetujuan superadmin / penyetuju yang ditentukan (Manager Pemasaran).
+ * Sama dengan Master Data → Pembeli: buyer & PO bisa diubah, perpanjangan/addendum ditampilkan & bisa dibuat/diubah.
  */
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Buyer, type Diajukan, type Po } from '../api'
 import {
-  angka, badanPo, fmtAngka, fmtRp, fmtTgl, validasiBuyer, validasiHarga, validasiPo,
-  type BuyerInput, type Galat, type HargaInput, type PoInput,
+  angka, badanPerpanjangan, badanPo, fmtAngka, fmtRp, fmtTgl, poKeInput, ppKeInput, validasiBuyer, validasiPerpanjangan, validasiPo,
+  type BuyerInput, type Galat, type Perpanjangan, type PerpanjanganInput, type PoInput,
 } from '../domain/pemasaran'
 import { Kosong, Pesan, useMuat } from '../ui'
 
-type Mode = { tipe: 'buyer-baru' } | { tipe: 'po-baru' } | { tipe: 'harga'; po: Po } | null
+type Mode =
+  | { tipe: 'buyer-baru' } | { tipe: 'buyer-ubah' } | { tipe: 'po-baru' } | { tipe: 'po-ubah'; po: Po }
+  | { tipe: 'pp'; po: Po; pp?: Perpanjangan }
+  | null
+
+const KUNCI_BUYER: (keyof BuyerInput)[] = [
+  'kode_customer', 'nama_customer', 'alamat', 'kota', 'provinsi', 'nama_pic', 'jabatan_pic', 'hp_pic', 'email',
+  'no_npwp', 'no_siup', 'no_iui', 'no_kontrak', 'tgl_kontrak', 'tgl_kontrak_berakhir',
+]
 
 export default function KontrakView() {
   const [cari, setCari] = useState('')
@@ -19,6 +28,13 @@ export default function KontrakView() {
   const [kabar, setKabar] = useState<Diajukan | null>(null)
   const buyers = useMuat(() => api.buyers(), [])
   const po = useMuat(() => (pilih ? api.po(pilih.id) : Promise.resolve([] as Po[])), [pilih?.id])
+  // semua perpanjangan/addendum tiap PO buyer terpilih
+  const pp = useMuat(
+    () => (pilih && po.data?.length
+      ? Promise.all(po.data.map(p => api.perpanjangan(pilih.id, p.id).then(r => [p.id, r] as const))).then(x => new Map(x))
+      : Promise.resolve(new Map<number, Perpanjangan[]>())),
+    [po.data],
+  )
 
   const daftar = useMemo(() => {
     const q = cari.trim().toLowerCase()
@@ -27,13 +43,14 @@ export default function KontrakView() {
   }, [buyers.data, cari])
 
   const setelahAjuan = (d: Diajukan) => { setKabar(d); setMode(null) }
+  const buka = (m: Mode) => { setKabar(null); setMode(m) }
 
   return (
     <div className="dua-kolom">
       <aside className="panel-kiri">
         <div className="baris-alat">
           <input className="input" placeholder="Cari buyer" value={cari} onChange={e => setCari(e.target.value)} />
-          <button className="btn utama" onClick={() => { setKabar(null); setMode({ tipe: 'buyer-baru' }) }}>+ Buyer</button>
+          <button className="btn utama" onClick={() => buka({ tipe: 'buyer-baru' })}>+ Buyer</button>
         </div>
         {buyers.galat && <Pesan jenis="galat">{buyers.galat}</Pesan>}
         <ul className="daftar-buyer">
@@ -59,8 +76,13 @@ export default function KontrakView() {
                 <h2>{pilih.nama_customer}</h2>
                 <div className="redup">{pilih.kode_customer} · {[pilih.alamat, pilih.kota, pilih.provinsi].filter(Boolean).join(', ') || 'alamat belum diisi'}</div>
               </div>
-              <button className="btn utama" onClick={() => { setKabar(null); setMode({ tipe: 'po-baru' }) }}>+ PO / kontrak</button>
+              <div className="baris-alat">
+                <button className="btn" onClick={() => buka({ tipe: 'buyer-ubah' })}>Ubah buyer</button>
+                <button className="btn utama" onClick={() => buka({ tipe: 'po-baru' })}>+ PO / kontrak</button>
+              </div>
             </div>
+
+            {mode?.tipe === 'buyer-ubah' && <FormBuyer awal={pilih} onSelesai={setelahAjuan} onBatal={() => setMode(null)} />}
 
             <dl className="info-buyer">
               <Info label="PIC" nilai={[pilih.nama_pic, pilih.jabatan_pic, pilih.hp_pic].filter(Boolean).join(' · ')} />
@@ -72,10 +94,12 @@ export default function KontrakView() {
             </dl>
 
             {mode?.tipe === 'po-baru' && <FormPo onSelesai={setelahAjuan} onBatal={() => setMode(null)} idBuyer={pilih.id} />}
-            {mode?.tipe === 'harga' && <FormHarga po={mode.po} idBuyer={pilih.id} onSelesai={setelahAjuan} onBatal={() => setMode(null)} />}
+            {mode?.tipe === 'po-ubah' && <FormPo po={mode.po} onSelesai={setelahAjuan} onBatal={() => setMode(null)} idBuyer={pilih.id} />}
+            {mode?.tipe === 'pp' && <FormPerpanjangan po={mode.po} pp={mode.pp} idBuyer={pilih.id} onSelesai={setelahAjuan} onBatal={() => setMode(null)} />}
 
-            <h3>PO / kontrak & harga</h3>
+            <h3>PO / kontrak, perpanjangan & harga</h3>
             {po.galat && <Pesan jenis="galat">{po.galat}</Pesan>}
+            {pp.galat && <Pesan jenis="galat">Perpanjangan: {pp.galat}</Pesan>}
             {po.data && po.data.length === 0 ? <Kosong>Belum ada PO/kontrak untuk buyer ini.</Kosong> : (
               <div className="tabel-wadah">
                 <table className="tabel">
@@ -88,18 +112,46 @@ export default function KontrakView() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(po.data ?? []).map(p => (
-                      <tr key={p.id}>
-                        <td className="mono">{p.no_po_kontrak}</td>
-                        <td>{fmtTgl(p.tgl_mulai)} – {fmtTgl(p.tgl_berakhir)}</td>
-                        <td className="num">{fmtAngka(p.volume_meranti_m3)}</td>
-                        <td className="num">{fmtAngka(p.volume_rc_m3)}</td>
-                        <td className="num">{fmtRp(p.harga_meranti_rp)}</td>
-                        <td className="num">{fmtRp(p.harga_rc_rp)}</td>
-                        <td className="num">{fmtRp(p.harga_ki_rp)}</td>
-                        <td><button className="btn tipis" onClick={() => { setKabar(null); setMode({ tipe: 'harga', po: p }) }}>Ubah harga</button></td>
-                      </tr>
-                    ))}
+                    {(po.data ?? []).map(p => {
+                      const daftarPp = pp.data?.get(p.id) ?? []
+                      const tm = daftarPp.reduce((s, x) => s + angka(x.volume_meranti_m3), 0)
+                      const tr = daftarPp.reduce((s, x) => s + angka(x.volume_rc_m3), 0)
+                      return (
+                        <Fragment key={p.id}>
+                          <tr>
+                            <td className="mono"><b>{p.no_po_kontrak}</b></td>
+                            <td>{fmtTgl(p.tgl_mulai)} – {fmtTgl(p.tgl_berakhir)}</td>
+                            <td className="num">{fmtAngka(p.volume_meranti_m3)}</td>
+                            <td className="num">{fmtAngka(p.volume_rc_m3)}</td>
+                            <td className="num">{fmtRp(p.harga_meranti_rp)}</td>
+                            <td className="num">{fmtRp(p.harga_rc_rp)}</td>
+                            <td className="num">{fmtRp(p.harga_ki_rp)}</td>
+                            <td>
+                              <button className="btn tipis" onClick={() => buka({ tipe: 'po-ubah', po: p })}>Ubah PO</button>{' '}
+                              <button className="btn tipis" onClick={() => buka({ tipe: 'pp', po: p })}>+ Perpanjangan</button>
+                            </td>
+                          </tr>
+                          {daftarPp.map(x => (
+                            <tr key={`pp-${x.id}`}>
+                              <td>↳ {x.judul}{x.keterangan ? <span className="redup"> · {x.keterangan}</span> : null}</td>
+                              <td>{fmtTgl(x.tgl_mulai)} – {fmtTgl(x.tgl_berakhir)}</td>
+                              <td className="num">+{fmtAngka(x.volume_meranti_m3)}</td>
+                              <td className="num">+{fmtAngka(x.volume_rc_m3)}</td>
+                              <td className="redup" colSpan={3}>{x.blok?.length ? `Blok: ${x.blok.map(b => b.kode_blok).join(', ')}` : ''}</td>
+                              <td><button className="btn tipis" onClick={() => buka({ tipe: 'pp', po: p, pp: x })}>Ubah</button></td>
+                            </tr>
+                          ))}
+                          {daftarPp.length > 0 && (
+                            <tr className="redup">
+                              <td colSpan={2}>Total kontrak (awal + perpanjangan)</td>
+                              <td className="num"><b>{fmtAngka(angka(p.volume_meranti_m3) + tm)}</b></td>
+                              <td className="num"><b>{fmtAngka(angka(p.volume_rc_m3) + tr)}</b></td>
+                              <td colSpan={4}></td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -131,29 +183,48 @@ function Kirim({ galat, kirim, onBatal, teks }: { galat: string | null; kirim: b
   )
 }
 
-function FormBuyer({ onSelesai, onBatal }: { onSelesai: (d: Diajukan) => void; onBatal: () => void }) {
-  const [i, setI] = useState<BuyerInput>({ kode_customer: '', nama_customer: '' })
-  const [galat, setGalat] = useState<Galat>({})
+/** Kirim pengajuan + keadaan kirim/pesan galat yang sama untuk semua formulir. */
+function useAjukan(onSelesai: (d: Diajukan) => void) {
   const [kirim, setKirim] = useState(false)
   const [pesan, setPesan] = useState<string | null>(null)
-  const ubah = (k: keyof BuyerInput) => (e: { target: { value: string } }) => setI({ ...i, [k]: e.target.value })
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    const g = validasiBuyer(i)
-    setGalat(g)
-    if (Object.keys(g).length) return
+  const ajukan = async (metode: 'POST' | 'PUT', jalur: string, badan: Record<string, unknown>) => {
     setKirim(true); setPesan(null)
     try {
-      onSelesai(await api.ajukan('POST', '/api/customer', { ...i }))
+      onSelesai(await api.ajukan(metode, jalur, badan))
     } catch (err) {
       setPesan(err instanceof Error ? err.message : 'Gagal mengajukan')
     } finally { setKirim(false) }
   }
+  return { kirim, pesan, ajukan }
+}
+
+function FormBuyer({ awal, onSelesai, onBatal }: { awal?: Buyer; onSelesai: (d: Diajukan) => void; onBatal: () => void }) {
+  const [i, setI] = useState<BuyerInput>(() => {
+    if (!awal) return { kode_customer: '', nama_customer: '' }
+    const o: Record<string, string> = {}
+    for (const k of KUNCI_BUYER) o[k] = String(awal[k] ?? '').slice(0, k.startsWith('tgl_') ? 10 : undefined)
+    return o as unknown as BuyerInput
+  })
+  const [galat, setGalat] = useState<Galat>({})
+  const { kirim, pesan, ajukan } = useAjukan(onSelesai)
+  const ubah = (k: keyof BuyerInput) => (e: { target: { value: string } }) => setI({ ...i, [k]: e.target.value })
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const g = validasiBuyer(i)
+    setGalat(g)
+    if (Object.keys(g).length) return
+    if (awal) {
+      // tanggal kosong dikirim null, bukan teks kosong
+      const badan: Record<string, unknown> = { ...i }
+      for (const k of ['tgl_kontrak', 'tgl_kontrak_berakhir'] as const) badan[k] = i[k] || null
+      void ajukan('PUT', `/api/customer/${awal.id}`, badan)
+    } else void ajukan('POST', '/api/customer', { ...i })
+  }
 
   return (
     <form className="formulir" onSubmit={submit}>
-      <h3>Buyer baru</h3>
+      <h3>{awal ? `Ubah buyer — ${awal.nama_customer}` : 'Buyer baru'}</h3>
       <div className="isi-grid">
         <Medan label="Kode buyer *" galat={galat.kode_customer}><input className="input" value={i.kode_customer} onChange={ubah('kode_customer')} placeholder="PB-…" /></Medan>
         <Medan label="Nama buyer *" galat={galat.nama_customer}><input className="input" value={i.nama_customer} onChange={ubah('nama_customer')} /></Medan>
@@ -168,44 +239,42 @@ function FormBuyer({ onSelesai, onBatal }: { onSelesai: (d: Diajukan) => void; o
         <Medan label="SIUP"><input className="input" value={i.no_siup ?? ''} onChange={ubah('no_siup')} /></Medan>
         <Medan label="IUI"><input className="input" value={i.no_iui ?? ''} onChange={ubah('no_iui')} /></Medan>
         <Medan label="No. kontrak"><input className="input" value={i.no_kontrak ?? ''} onChange={ubah('no_kontrak')} /></Medan>
-        <Medan label="Tgl kontrak"><input type="date" className="input" value={i.tgl_kontrak ?? ''} onChange={ubah('tgl_kontrak')} /></Medan>
-        <Medan label="Tgl kontrak berakhir"><input type="date" className="input" value={i.tgl_kontrak_berakhir ?? ''} onChange={ubah('tgl_kontrak_berakhir')} /></Medan>
+        <Medan label="Tanggal kontrak"><input type="date" className="input" value={i.tgl_kontrak ?? ''} onChange={ubah('tgl_kontrak')} /></Medan>
+        <Medan label="Tanggal kontrak berakhir"><input type="date" className="input" value={i.tgl_kontrak_berakhir ?? ''} onChange={ubah('tgl_kontrak_berakhir')} /></Medan>
       </div>
-      <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks="Ajukan buyer" />
+      <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks={awal ? 'Ajukan perubahan buyer' : 'Ajukan buyer'} />
     </form>
   )
 }
 
-function FormPo({ idBuyer, onSelesai, onBatal }: { idBuyer: number; onSelesai: (d: Diajukan) => void; onBatal: () => void }) {
-  const [i, setI] = useState<PoInput>({
+/** PO baru, atau ubah PO tersimpan (nomor, masa, volume awal, harga, keterangan). */
+function FormPo({ idBuyer, po, onSelesai, onBatal }: { idBuyer: number; po?: Po; onSelesai: (d: Diajukan) => void; onBatal: () => void }) {
+  const [i, setI] = useState<PoInput>(() => po ? poKeInput(po) : {
     no_po_kontrak: '', tgl_mulai: '', tgl_berakhir: '', volume_meranti_m3: '', volume_rc_m3: '',
     harga_meranti_rp: '', harga_rc_rp: '', harga_ki_rp: '', keterangan: '',
   })
   const [galat, setGalat] = useState<Galat>({})
-  const [kirim, setKirim] = useState(false)
-  const [pesan, setPesan] = useState<string | null>(null)
+  const { kirim, pesan, ajukan } = useAjukan(onSelesai)
   const ubah = (k: keyof PoInput) => (e: { target: { value: string } }) => setI({ ...i, [k]: e.target.value })
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault()
     const g = validasiPo(i)
     setGalat(g)
     if (Object.keys(g).length) return
-    setKirim(true); setPesan(null)
-    try {
-      onSelesai(await api.ajukan('POST', `/api/customer/${idBuyer}/po`, badanPo(i)))
-    } catch (err) {
-      setPesan(err instanceof Error ? err.message : 'Gagal mengajukan')
-    } finally { setKirim(false) }
+    void (po
+      ? ajukan('PUT', `/api/customer/${idBuyer}/po/${po.id}`, badanPo(i))
+      : ajukan('POST', `/api/customer/${idBuyer}/po`, badanPo(i)))
   }
 
   return (
     <form className="formulir" onSubmit={submit}>
-      <h3>PO / kontrak baru</h3>
+      <h3>{po ? `Ubah PO / kontrak — ${po.no_po_kontrak}` : 'PO / kontrak baru'}</h3>
+      {po && <p className="catatan">Volume di sini = volume AWAL PO. Tambahan volume lewat tombol + Perpanjangan.</p>}
       <div className="isi-grid">
         <Medan label="No. PO/Kontrak *" galat={galat.no_po_kontrak}><input className="input" value={i.no_po_kontrak} onChange={ubah('no_po_kontrak')} /></Medan>
-        <Medan label="Tgl mulai"><input type="date" className="input" value={i.tgl_mulai} onChange={ubah('tgl_mulai')} /></Medan>
-        <Medan label="Tgl berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={i.tgl_berakhir} onChange={ubah('tgl_berakhir')} /></Medan>
+        <Medan label="Tanggal mulai"><input type="date" className="input" value={i.tgl_mulai} onChange={ubah('tgl_mulai')} /></Medan>
+        <Medan label="Tanggal berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={i.tgl_berakhir} onChange={ubah('tgl_berakhir')} /></Medan>
         <Medan label="Volume Meranti (m³)" galat={galat.volume_meranti_m3}><input className="input" inputMode="decimal" value={i.volume_meranti_m3} onChange={ubah('volume_meranti_m3')} /></Medan>
         <Medan label="Volume RC (m³)" galat={galat.volume_rc_m3}><input className="input" inputMode="decimal" value={i.volume_rc_m3} onChange={ubah('volume_rc_m3')} /></Medan>
         <Medan label="Harga Meranti (Rp/m³)" galat={galat.harga_meranti_rp}><input className="input" inputMode="decimal" value={i.harga_meranti_rp} onChange={ubah('harga_meranti_rp')} /></Medan>
@@ -213,44 +282,43 @@ function FormPo({ idBuyer, onSelesai, onBatal }: { idBuyer: number; onSelesai: (
         <Medan label="Harga KI (Rp/m³)" galat={galat.harga_ki_rp}><input className="input" inputMode="decimal" value={i.harga_ki_rp} onChange={ubah('harga_ki_rp')} /></Medan>
         <Medan label="Keterangan"><input className="input" value={i.keterangan ?? ''} onChange={ubah('keterangan')} /></Medan>
       </div>
-      <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks="Ajukan PO" />
+      <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks={po ? 'Ajukan perubahan PO' : 'Ajukan PO'} />
     </form>
   )
 }
 
-function FormHarga({ po, idBuyer, onSelesai, onBatal }: { po: Po; idBuyer: number; onSelesai: (d: Diajukan) => void; onBatal: () => void }) {
-  const [i, setI] = useState<HargaInput>({
-    harga_meranti_rp: String(angka(po.harga_meranti_rp)), harga_rc_rp: String(angka(po.harga_rc_rp)), harga_ki_rp: String(angka(po.harga_ki_rp)),
-  })
+/** Perpanjangan/addendum baru atau ubah: menambah masa & volume kontrak PO. */
+function FormPerpanjangan({ idBuyer, po, pp, onSelesai, onBatal }: {
+  idBuyer: number; po: Po; pp?: Perpanjangan; onSelesai: (d: Diajukan) => void; onBatal: () => void
+}) {
+  const [i, setI] = useState<PerpanjanganInput>(() => ppKeInput(pp))
   const [galat, setGalat] = useState<Galat>({})
-  const [kirim, setKirim] = useState(false)
-  const [pesan, setPesan] = useState<string | null>(null)
-  const ubah = (k: keyof HargaInput) => (e: { target: { value: string } }) => setI({ ...i, [k]: e.target.value })
+  const { kirim, pesan, ajukan } = useAjukan(onSelesai)
+  const ubah = (k: keyof PerpanjanganInput) => (e: { target: { value: string } }) => setI({ ...i, [k]: e.target.value })
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault()
-    const g = validasiHarga(i)
+    const g = validasiPerpanjangan(i)
     setGalat(g)
     if (Object.keys(g).length) return
-    setKirim(true); setPesan(null)
-    try {
-      onSelesai(await api.ajukan('PUT', `/api/customer/${idBuyer}/po/${po.id}`, {
-        harga_meranti_rp: angka(i.harga_meranti_rp), harga_rc_rp: angka(i.harga_rc_rp), harga_ki_rp: angka(i.harga_ki_rp),
-      }))
-    } catch (err) {
-      setPesan(err instanceof Error ? err.message : 'Gagal mengajukan')
-    } finally { setKirim(false) }
+    void (pp
+      ? ajukan('PUT', `/api/customer/${idBuyer}/perpanjangan/${pp.id}`, badanPerpanjangan(i))
+      : ajukan('POST', `/api/customer/${idBuyer}/po/${po.id}/perpanjangan`, badanPerpanjangan(i)))
   }
 
   return (
     <form className="formulir" onSubmit={submit}>
-      <h3>Ubah harga — {po.no_po_kontrak}</h3>
+      <h3>{pp ? `Ubah perpanjangan — ${pp.judul}` : `Perpanjangan / addendum baru — ${po.no_po_kontrak}`}</h3>
+      <p className="catatan">Volume = TAMBAHAN di atas volume PO. Tanggal berakhir ikut memperpanjang masa berlaku PO. Harga per m³ diubah lewat Ubah PO.</p>
       <div className="isi-grid">
-        <Medan label="Harga Meranti (Rp/m³)" galat={galat.harga_meranti_rp}><input className="input" inputMode="decimal" value={i.harga_meranti_rp} onChange={ubah('harga_meranti_rp')} /></Medan>
-        <Medan label="Harga RC (Rp/m³)" galat={galat.harga_rc_rp}><input className="input" inputMode="decimal" value={i.harga_rc_rp} onChange={ubah('harga_rc_rp')} /></Medan>
-        <Medan label="Harga KI (Rp/m³)" galat={galat.harga_ki_rp}><input className="input" inputMode="decimal" value={i.harga_ki_rp} onChange={ubah('harga_ki_rp')} /></Medan>
+        <Medan label="Judul *" galat={galat.judul}><input className="input" value={i.judul} onChange={ubah('judul')} placeholder="Addendum I" /></Medan>
+        <Medan label="Tanggal mulai"><input type="date" className="input" value={i.tgl_mulai} onChange={ubah('tgl_mulai')} /></Medan>
+        <Medan label="Tanggal berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={i.tgl_berakhir} onChange={ubah('tgl_berakhir')} /></Medan>
+        <Medan label="Tambahan Meranti (m³)" galat={galat.volume_meranti_m3}><input className="input" inputMode="decimal" value={i.volume_meranti_m3} onChange={ubah('volume_meranti_m3')} /></Medan>
+        <Medan label="Tambahan RC (m³)" galat={galat.volume_rc_m3}><input className="input" inputMode="decimal" value={i.volume_rc_m3} onChange={ubah('volume_rc_m3')} /></Medan>
+        <Medan label="Keterangan"><input className="input" value={i.keterangan} onChange={ubah('keterangan')} /></Medan>
       </div>
-      <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks="Ajukan perubahan harga" />
+      <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks={pp ? 'Ajukan perubahan perpanjangan' : 'Ajukan perpanjangan'} />
     </form>
   )
 }

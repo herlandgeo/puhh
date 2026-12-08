@@ -132,8 +132,7 @@ pub async fn path_tanda_tangan(s: &crate::auth::AppState) -> Option<PathBuf> {
         return None;
     }
     let nama = nilai.rsplit('/').next()?.to_string();
-    let p = crate::lokasi::dir_uploads().join(nama);
-    p.exists().then_some(p)
+    crate::admin_berkas::pastikan_lokal(&s.pool, &nama).await
 }
 
 /// umya-spreadsheet tidak mengenal `shrinkToFit`: tambahkan atribut itu pada setiap `<alignment>`

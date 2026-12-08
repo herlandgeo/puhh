@@ -84,8 +84,15 @@ pub const SQL: &[&str] = &[
      END $$",
     "CREATE INDEX IF NOT EXISTS ix_persetujuan_status ON t_persetujuan (status, modul)",
     "CREATE INDEX IF NOT EXISTS ix_persetujuan_pengaju ON t_persetujuan (diajukan_oleh, diajukan_pada DESC)",
+    // isi unggahan foto/audio landing & TTD rekap untuk semua komputer (admin_berkas::pastikan_lokal)
+    "CREATE TABLE IF NOT EXISTS t_berkas_bersama (nama TEXT PRIMARY KEY, isi BYTEA NOT NULL, diubah TIMESTAMPTZ NOT NULL DEFAULT NOW())",
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS nama_driver TEXT",
+    // penjualan kayu olahan terhubung ke PO/Kontrak pembeli (Master → Pembeli, plugin Pemasaran);
+    // no_po_customer = salinan nomor saat transaksi
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS id_po_customer INTEGER REFERENCES m_customer_po(id) ON DELETE SET NULL",
+    "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS no_po_customer TEXT",
+    "CREATE INDEX IF NOT EXISTS ix_penjualan_olahan_po_customer ON t_penjualan_olahan (id_po_customer)",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
     // petak lapangan: isian manual (Data Ukur / unggah Pengukuran), terpisah dari `petak` yang diambil dari LHC
@@ -149,6 +156,22 @@ pub const SQL: &[&str] = &[
      END $f$",
     "DROP TRIGGER IF EXISTS trg_lhp_wajib_bu ON t_lhp_batang",
     "CREATE TRIGGER trg_lhp_wajib_bu BEFORE INSERT ON t_lhp_batang FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_wajib_bu()",
+    // Sortimen LHP selalu dari diameter (≤19 KBK, ≤29 KBS, selebihnya KB), apa pun jalur input-nya:
+    // beberapa jalur dulu menyimpan bawaan 'KB' sehingga batang 10-19 cm tercetak KB.
+    "CREATE OR REPLACE FUNCTION sipuhh_lhp_sortimen() RETURNS trigger LANGUAGE plpgsql AS $f$
+     BEGIN
+       IF NEW.diameter_rata_cm IS NOT NULL THEN
+         NEW.sortimen := CASE WHEN NEW.diameter_rata_cm <= 19 THEN 'KBK' WHEN NEW.diameter_rata_cm <= 29 THEN 'KBS' ELSE 'KB' END;
+       END IF;
+       RETURN NEW;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_lhp_sortimen ON t_lhp_batang",
+    "CREATE TRIGGER trg_lhp_sortimen BEFORE INSERT OR UPDATE OF diameter_rata_cm, sortimen ON t_lhp_batang
+       FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_sortimen()",
+    // rapikan data lama (idempoten: hanya baris yang berbeda)
+    "UPDATE t_lhp_batang SET sortimen = CASE WHEN diameter_rata_cm <= 19 THEN 'KBK' WHEN diameter_rata_cm <= 29 THEN 'KBS' ELSE 'KB' END
+      WHERE diameter_rata_cm IS NOT NULL
+        AND sortimen IS DISTINCT FROM CASE WHEN diameter_rata_cm <= 19 THEN 'KBK' WHEN diameter_rata_cm <= 29 THEN 'KBS' ELSE 'KB' END",
     // trigger di atas mencari id_batang = x OR UPPER(id_batang) = UPPER(x): tanpa indeks ini setiap batang LHP membaca seluruh Buku Ukur
     "CREATE INDEX IF NOT EXISTS ix_buku_ukur_id_batang_upper ON t_buku_ukur (UPPER(id_batang))",
     // status_lhp Pengukuran selalu mengikuti LHP, apa pun jalur input LHP-nya (dulu input LHP
@@ -244,6 +267,34 @@ pub const SQL: &[&str] = &[
            RAISE WARNING 'ck_tgl %.%: %', r.tabel, r.kolom, SQLERRM;
          END;
        END LOOP;
+     END $$",
+    // Supabase Advisor: "Function Search Path Mutable" (fungsi trigger aplikasi) dan "SECURITY DEFINER
+    // Function" (rls_auto_enable buatan Supabase, bisa dipanggil anon/authenticated lewat REST RPC).
+    // Fungsi trigger tetap jalan: hak EXECUTE tak diperiksa untuk trigger/event trigger.
+    "DO $$ DECLARE f record; BEGIN
+       FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'public' AND (p.proname LIKE 'sipuhh\\_%' OR p.proname = 'fn_set_updated_at')
+                  AND NOT EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, '{}')) c WHERE c LIKE 'search_path=%')
+       LOOP
+         BEGIN
+           EXECUTE format('ALTER FUNCTION %s SET search_path = public, pg_temp', f.sig);
+         EXCEPTION WHEN OTHERS THEN RAISE WARNING 'search_path %: %', f.sig, SQLERRM;
+         END;
+       END LOOP;
+       IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+         BEGIN
+           REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC;
+           IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+             REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM anon, authenticated;
+           END IF;
+         EXCEPTION WHEN OTHERS THEN RAISE WARNING 'rls_auto_enable: %', SQLERRM;
+         END;
+       END IF;
+       -- \"Duplicate Index\": ux_klaim_id_kayu (migrasi 0035) = constraint UNIQUE t_klaim_penarikan_id_kayu_key
+       IF to_regclass('public.ux_klaim_id_kayu') IS NOT NULL
+          AND to_regclass('public.t_klaim_penarikan_id_kayu_key') IS NOT NULL THEN
+         DROP INDEX public.ux_klaim_id_kayu;
+       END IF;
      END $$",
 ];
 
