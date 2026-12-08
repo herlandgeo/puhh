@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/industri/penjualan-olahan/ringkasan", get(jual_ringkasan))
         .route("/api/industri/po-pembeli", get(po_pembeli))
         .route("/api/industri/penjualan-olahan", get(jual_daftar).post(jual_buat))
+        .route("/api/industri/penjualan-olahan/po", axum::routing::put(jual_ubah_po))
         .route("/api/industri/penjualan-olahan/{sid}", get(jual_detail).delete(jual_hapus))
         .route("/api/industri/dkds", get(dkds_daftar).post(dkds_buat))
         .route("/api/industri/dkds/stok", get(dkds_stok))
@@ -999,6 +1000,54 @@ async fn jual_detail(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32
             "ids": ids, "jml_dokumen": saudara.len(),
         }),
     )
+}
+
+/// Superadmin mengisi/mengganti PO penjualan yang sudah tersimpan (semua baris satu dokumen sekaligus).
+/// `id_po_customer` null = lepas PO. Volume & stok tidak disentuh.
+async fn jual_ubah_po(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("superadmin")?;
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    let mut ids: Vec<i32> = d
+        .get("ids")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|x| x.as_i64().and_then(|n| i32::try_from(n).ok())).collect())
+        .unwrap_or_default();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return galat(StatusCode::BAD_REQUEST, "Penjualan belum dipilih");
+    }
+    let id_po = match d.get("id_po_customer") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.as_i64().and_then(|n| i32::try_from(n).ok()) {
+            Some(n) => Some(n),
+            None => return galat(StatusCode::BAD_REQUEST, "No. PO/Kontrak tidak sah"),
+        },
+    };
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let sql = if id_po.is_some() {
+        "UPDATE t_penjualan_olahan j SET id_po_customer = po.id, no_po_customer = po.no_po_kontrak
+           FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
+          WHERE po.id = $3 AND c.kode_customer = j.kode_pembeli AND j.id = ANY($1) AND j.industri_nama = $2"
+    } else {
+        "UPDATE t_penjualan_olahan SET id_po_customer = NULL, no_po_customer = NULL
+          WHERE id = ANY($1) AND industri_nama = $2 AND $3::int IS NULL"
+    };
+    let n = sqlx::query(sql)
+        .bind(&ids)
+        .bind(INDUSTRI_NAMA)
+        .bind(id_po)
+        .persistent(false)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?
+        .rows_affected();
+    // sebagian baris tak cocok = batalkan semua (transaksi dibuang)
+    if n != ids.len() as u64 {
+        return galat(StatusCode::BAD_REQUEST, "PO bukan milik pembeli penjualan ini, atau penjualan tidak ditemukan");
+    }
+    tx.commit().await.map_err(db::galat_db)?;
+    jawab(StatusCode::OK, json!({ "ok": true, "diubah": n }))
 }
 
 async fn jual_hapus(u: AuthUser, State(s): State<AppState>, Path(sid): Path<i32>) -> Hasil {

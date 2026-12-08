@@ -2,6 +2,10 @@
  * Rincian satu dokumen penjualan produk olahan: kepala dokumen + set ukuran.
  */
 import { X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import api from '../../utils/api'
+import { useAuth } from '../../hooks/useAuth'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, namaTpk, JENIS_META } from './kerangka'
 
@@ -9,7 +13,7 @@ import type { Rec } from '../../types/data'
 import type { ReactNode } from 'react'
 import { usePopupTutup } from '../../hooks/usePopupTutup'
 // Rincian satu dokumen penjualan: kepala dokumen + seluruh set ukurannya.
-export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: () => void }) {
+export default function PenjualanDetailModal({ d, onClose, onChanged }: { d: Rec; onClose: () => void; onChanged: () => void }) {
   usePopupTutup(onClose)
   const { daftar } = useTpk()
   const h = d.header || {}
@@ -22,6 +26,33 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
   const tgl = (v: any) => (v ? new Date(v).toLocaleDateString('id-ID') : '-')
   const waktu = (v: any) => (v ? new Date(v).toLocaleString('id-ID') : '-')
 
+  const superadmin = useAuth().hasRole('superadmin')
+  const [daftarPo, setDaftarPo] = useState<Rec[]>([])
+  const [idPo, setIdPo] = useState<string>(String(h.id_po_customer || ''))
+  const [menyimpan, setMenyimpan] = useState(false)
+  useEffect(() => {
+    if (!superadmin || !h.kode_pembeli) return
+    api.get('/industri/po-pembeli', { params: { kode_pembeli: h.kode_pembeli } })
+      .then(r => setDaftarPo(r.data || [])).catch(() => {})
+  }, [superadmin, h.kode_pembeli])
+  const simpanPo = async () => {
+    setMenyimpan(true)
+    try {
+      await api.put('/industri/penjualan-olahan/po', { ids: d.ids || [h.id], id_po_customer: idPo ? Number(idPo) : null })
+      toast.success('No. PO/Kontrak disimpan'); onChanged(); onClose()
+    } catch { /* pesan galat sudah ditampilkan api.ts */ } finally { setMenyimpan(false) }
+  }
+  const ubahPo = () => (
+    <div className="flex gap-1">
+      <select className="input" aria-label="No. PO/Kontrak" value={idPo} onChange={e => setIdPo(e.target.value)}>
+        <option value="">— Tanpa PO —</option>
+        {daftarPo.map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak} ({p.status})</option>)}
+      </select>
+      <button className="btn btn-primary btn-sm" onClick={simpanPo}
+        disabled={menyimpan || idPo === String(h.id_po_customer || '')}>Simpan</button>
+    </div>
+  )
+
   // Seluruh keterangan dokumen, dikelompokkan supaya mudah dibaca.
   const bagian: [string, [string, ReactNode][]][] = [
     ['Dokumen', [
@@ -29,7 +60,7 @@ export default function PenjualanDetailModal({ d, onClose }: { d: Rec; onClose: 
       ['No. Dokumen', h.no_dokumen || '-'],
       ['No. DKDS', h.no_dkds || '-'],
       ['No. DKO', h.no_dko || '-'],
-      ['No. PO/Kontrak', h.no_po_customer || '-'],
+      ['No. PO/Kontrak', superadmin && h.kode_pembeli ? ubahPo() : (h.no_po_customer || '-')],
       ['TPK', namaTpk(daftar, h.kode_tpk)],
       ['Jenis Produk', JENIS_META[h.jenis_produksi]?.label || h.jenis_produksi || '-'],
       ['Kelompok Jenis', h.kelompok_jenis

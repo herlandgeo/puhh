@@ -523,7 +523,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
           <RefreshCw size={22} className="animate-spin" style={{ color: '#fff' }} />
         </div>
       )}
-      {rinci && <PenjualanDetailModal d={rinci} onClose={() => setRinci(null)} />}
+      {rinci && <PenjualanDetailModal d={rinci} onClose={() => setRinci(null)} onChanged={onChanged} />}
     </div>
   )
 }
