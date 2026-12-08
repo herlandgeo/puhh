@@ -190,7 +190,7 @@ export interface PoRealisasi {
   volume_kontrak_meranti: Angka; volume_meranti: Angka; volume_kontrak_rc: Angka; volume_rc: Angka
   harga_meranti_rp: Angka; harga_rc_rp: Angka; pemasukan_blok: Angka
   blok?: BlokRealisasi[]
-  /** penjualan kayu olahan Portal Industri yang memilih PO ini (terpisah dari kuota kayu bulat) */
+  /** penjualan kayu olahan Portal Industri yang memilih PO ini (bagian Meranti/RC sudah termasuk volume_meranti/volume_rc) */
   olahan_volume?: Angka; olahan_nilai?: Angka
 }
 

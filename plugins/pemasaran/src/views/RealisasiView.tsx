@@ -94,7 +94,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
           </tbody>
         </table>
       </div>
-      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga PO per kelompok. Kayu olahan = penjualan Portal Industri yang memilih PO ini; tidak mengurangi kuota kayu bulat.</p>
+      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga PO per kelompok. Realisasi sudah termasuk kayu olahan Portal Industri (Meranti/RC) yang memilih PO ini; kolom Kayu olahan menunjukkan volumenya.</p>
     </>
   )
 }

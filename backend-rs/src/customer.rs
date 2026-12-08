@@ -536,36 +536,17 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
     }))
     .await?;
 
-    // penjualan kayu olahan Portal Industri yang memilih PO ini (satu kueri untuk semua PO)
     let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
-    let olahan_rows = db::semua(
-        pool,
-        sqlx::query(
-            "SELECT id_po_customer AS id, jenis_produksi,
-                    ROUND(COALESCE(SUM(volume_m3),0)::numeric, 4)::float8 AS volume,
-                    ROUND(COALESCE(SUM(nilai),0)::numeric, 2)::float8 AS nilai,
-                    COUNT(DISTINCT COALESCE(NULLIF(TRIM(no_dokumen),''), 'ID:' || id))::int AS dokumen
-               FROM t_penjualan_olahan WHERE id_po_customer = ANY($1)
-              GROUP BY 1, 2 ORDER BY 1, 2",
-        )
-        .bind(&id_pos),
-    )
-    .await
-    .unwrap_or_default(); // kolom belum ada (skema belum dipasang) = belum ada penjualan olahan
-    let mut olahan: HashMap<i64, Vec<Value>> = HashMap::new();
-    for r in olahan_rows {
-        olahan.entry(r.get("id").and_then(Value::as_i64).unwrap_or(0)).or_default().push(Value::Object(r));
-    }
+    let olahan = olahan_per_po(pool, &id_pos).await;
 
     let mut result = Vec::new();
     let (mut total_m, mut total_r) = (0.0f64, 0.0f64);
     for (po, (sold, stapel)) in pos.iter().zip(per_po) {
-        let jual_olahan = olahan.remove(&po["id"].as_i64().unwrap_or(0)).unwrap_or_default();
-        let olahan_volume: f64 = jual_olahan.iter().map(|r| f0(&r["volume"])).fold(0.0, |a, b| a + b);
-        let olahan_nilai: f64 = jual_olahan.iter().map(|r| f0(&r["nilai"])).fold(0.0, |a, b| a + b);
+        let o = olahan.get(&po["id"].as_i64().unwrap_or(0)).copied().unwrap_or_default();
         let sold = sold.into_iter().next().unwrap_or_default();
         let stapel = stapel.into_iter().next().unwrap_or_default();
-        let (vm, vr) = (f0(&sold["volume_meranti"]), f0(&sold["volume_rc"]));
+        // realisasi kontrak = kayu bulat + kayu olahan Portal Industri yang memilih PO ini
+        let (vm, vr) = (round_py(f0(&sold["volume_meranti"]) + o.meranti, 2), round_py(f0(&sold["volume_rc"]) + o.rc, 2));
         let (vsm, vsr, vs) = (f0(&stapel["volume_stapel_meranti"]), f0(&stapel["volume_stapel_rc"]), f0(&stapel["volume_stapel"]));
         total_m += vm;
         total_r += vr;
@@ -633,8 +614,8 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             "jml_skshhk": sold.get("jml_skshhk").cloned().unwrap_or(Value::Null),
             "batang": sold.get("batang").cloned().unwrap_or(Value::Null),
             "volume_meranti": vm, "volume_rc": vr,
-            "olahan": jual_olahan,
-            "olahan_volume": round_py(olahan_volume, 4), "olahan_nilai": round_py(olahan_nilai, 2),
+            "olahan_meranti": round_py(o.meranti, 4), "olahan_rc": round_py(o.rc, 4),
+            "olahan_volume": round_py(o.total, 4), "olahan_nilai": round_py(o.nilai, 2),
             "volume_stapel_meranti": vsm, "volume_stapel_rc": vsr, "volume_stapel": vs,
             "pct_meranti": pm, "warning_meranti": warn(pm, st),
             "pct_rc": pr, "warning_rc": warn(pr, st),
@@ -647,6 +628,49 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
         "total_rc": round_py(total_r, 2),
         "per_po": result,
     })))
+}
+
+#[derive(Clone, Copy, Default)]
+struct Olahan {
+    meranti: f64,
+    rc: f64,
+    total: f64,
+    nilai: f64,
+}
+
+/// Penjualan kayu olahan per PO, satu kueri. Kelompok diambil per set ukuran (kepala dokumen bila tak ada
+/// rincian); KI / tanpa kelompok hanya masuk `total`, tidak ke realisasi Meranti/RC.
+async fn olahan_per_po(pool: &sqlx::PgPool, id_pos: &[i32]) -> HashMap<i64, Olahan> {
+    let rows = db::semua(
+        pool,
+        sqlx::query(
+            "SELECT j.id_po_customer AS id, COALESCE(NULLIF(i.kelompok_jenis,''), j.kelompok_jenis) AS kel,
+                    COALESCE(SUM(COALESCE(i.volume_m3, j.volume_m3)),0)::float8 AS volume,
+                    COALESCE(SUM(COALESCE(i.volume_m3, j.volume_m3) * COALESCE(j.harga_satuan,0)),0)::float8 AS nilai
+               FROM t_penjualan_olahan j LEFT JOIN t_penjualan_olahan_item i ON i.penjualan_id = j.id
+              WHERE j.id_po_customer = ANY($1) GROUP BY 1, 2",
+        )
+        .bind(id_pos.to_vec()),
+    )
+    .await
+    .unwrap_or_else(|e| {
+        // kolom belum ada (skema belum dipasang) = belum ada penjualan olahan
+        eprintln!("realisasi olahan tidak terbaca: {}", e.body);
+        Vec::new()
+    });
+    let mut peta: HashMap<i64, Olahan> = HashMap::new();
+    for r in rows {
+        let o = peta.entry(r["id"].as_i64().unwrap_or(0)).or_default();
+        let v = f0(&r["volume"]);
+        match r["kel"].as_str().unwrap_or("") {
+            "Meranti" => o.meranti += v,
+            "RC" => o.rc += v,
+            _ => {}
+        }
+        o.total += v;
+        o.nilai += f0(&r["nilai"]);
+    }
+    peta
 }
 
 // ── peringatan PO ──────────────────────────────────────────
@@ -710,6 +734,8 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         }
     }
 
+    let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
+    let olahan = olahan_per_po(pool, &id_pos).await;
     let hari_ini = crate::db::hari_ini_wib();
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for po in &pos {
@@ -722,6 +748,9 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
             vm += f0(&r["v_meranti"]);
             vr += f0(&r["v_rc"]);
         }
+        let o = olahan.get(&po["id"].as_i64().unwrap_or(0)).copied().unwrap_or_default();
+        vm += o.meranti;
+        vr += o.rc;
         let mut satuan = vec![(Value::Null, f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]), vm, vr, tanggal(&po["tgl_berakhir"]))];
         for b in ext {
             let r = jual_po.clone().find(|r| r["blok"].as_str() == b["blok"].as_str());

@@ -976,7 +976,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                       <div className="truncate">{po.no_po_kontrak}</div>
                       {selesai && <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>Selesai</div>}
                       {blokExt(po).length > 0 && <div className="text-xs font-sans" style={{color:'var(--c-text3)'}}>tanpa blok perpanjangan di bawah</div>}
-                      {Number(po.olahan_volume) > 0 && <div className="text-xs font-sans" style={{color:'var(--c-text3)'}} title="Penjualan kayu olahan Portal Industri dengan PO ini; tidak mengurangi kuota kayu bulat">Kayu olahan: {fmtV(po.olahan_volume)} m³</div>}
+                      {Number(po.olahan_volume) > 0 && <div className="text-xs font-sans" style={{color:'var(--c-text3)'}} title="Penjualan kayu olahan Portal Industri dengan PO ini; Meranti/RC sudah dihitung di realisasi, kelompok lain tidak">termasuk kayu olahan: Meranti {fmtV(po.olahan_meranti)} · RC {fmtV(po.olahan_rc)} m³</div>}
                       {!selesai && po.tgl_perpanjangan
                         ? <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>
                             s/d {fmtTgl(po.tgl_perpanjangan)} <span style={{color:'var(--c-text3)'}}>(perpanjangan)</span>
