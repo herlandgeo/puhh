@@ -147,6 +147,21 @@ export default function PenarikanPage() {
     } catch { toast.error('Gagal menghapus') }
   }
 
+  // ── Hapus semua (superadmin): kosongkan sebelum unggah ulang ─────
+  const handleHapusSemua = async () => {
+    const ok = await confirm({
+      title: 'Hapus Semua Data Penarikan',
+      message: 'SEMUA data penarikan kayu (semua tahun, blok, dan petak, bukan hanya yang tampil) akan dihapus. Salinannya disimpan di Audit Log. Lanjutkan?',
+      confirmText: 'Hapus semua', variant: 'danger',
+    })
+    if (!ok) return
+    try {
+      const { data } = await api.post('/penarikan/hapus-semua', { konfirmasi: 'HAPUS' })
+      toast.success(`${fmtInt(data.dihapus)} data penarikan dihapus`)
+      load()
+    } catch (e) { tampilGalat(e, 'Gagal menghapus') }
+  }
+
   // ── Download BAP ──────────────────────────────────────────────────
   const handleDownloadBAP = async () => {
     try {
@@ -184,6 +199,7 @@ export default function PenarikanPage() {
         { ikon: Download, teks: 'Template Excel', aksi: unduhTemplate },
         canEdit && { ikon: Upload, teks: unggah ? 'Mengunggah…' : 'Unggah Excel', aksi: () => inputBerkas.current?.click(), nonaktif: unggah },
         { ikon: RefreshCw, teks: 'Muat ulang', aksi: load },
+        hasRole('superadmin') && { ikon: Trash2, teks: 'Hapus semua', aksi: handleHapusSemua },
       ] },
     tab === 'data' && { label: 'Dokumen',
       utama: { ikon: FileSpreadsheet, teks: 'Buat\nBAP', aksi: handleDownloadBAP } },

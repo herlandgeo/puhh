@@ -47,6 +47,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penarikan/tidak-diukur/upload", post(unggah_tidak_diukur).layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
         .route("/api/penarikan/rekap-pengukuran/belum-klaim", get(belum_klaim_export))
         .route("/api/penarikan/klaim/{id_kayu}", delete(klaim_hapus))
+        .route("/api/penarikan/hapus-semua", post(hapus_semua))
         .route("/api/penarikan/{id}", put(ubah).delete(hapus))
         .route("/api/penarikan/{id}/history", get(riwayat))
 }
@@ -453,6 +454,29 @@ async fn hapus(u: AuthUser, State(s): State<AppState>, ConnectInfo(addr): Connec
     let uid = u.0.sub.parse::<i32>().ok();
     catat_audit(&mut c, "DELETE", id, Some(&lama_iso), None, uid, &addr.ip().to_string()).await?;
     berhasil(StatusCode::OK, json!({ "ok": true }))
+}
+
+/// POST `/api/penarikan/hapus-semua` {konfirmasi:"HAPUS"} (superadmin): kosongkan Laporan Penarikan
+/// sebelum unggah ulang. Semua baris yang dihapus disimpan di satu audit_log (data_lama) untuk pemulihan.
+async fn hapus_semua(u: AuthUser, State(s): State<AppState>, ConnectInfo(addr): ConnectInfo<SocketAddr>, Json(d): Json<Map<String, Value>>) -> Hasil {
+    u.butuh_role("superadmin")?;
+    if d.get("konfirmasi").and_then(Value::as_str) != Some("HAPUS") {
+        return salah("Ketik HAPUS untuk konfirmasi");
+    }
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // satu pernyataan = atomik: hapus + salinan audit sekaligus
+    let n: i64 = sqlx::query_scalar(
+        "WITH d AS (DELETE FROM t_penarikan_kayu RETURNING *),
+              a AS (INSERT INTO audit_log(tabel, record_id, aksi, data_lama, user_id, ip_address)
+                    SELECT 't_penarikan_kayu', 'SEMUA', 'DELETE', jsonb_agg(to_jsonb(d)), $1, $2 FROM d HAVING COUNT(*) > 0)
+         SELECT COUNT(*) FROM d",
+    )
+    .bind(u.0.sub.parse::<i32>().ok())
+    .bind(addr.ip().to_string())
+    .fetch_one(&mut *c)
+    .await
+    .map_err(db::galat_db)?;
+    berhasil(StatusCode::OK, json!({ "ok": true, "dihapus": n }))
 }
 
 // ── riwayat ────────────────────────────────────────────────

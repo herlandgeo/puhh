@@ -4,7 +4,15 @@
 
 use crate::auth::AppState;
 use crate::db::Param;
-use crate::diameter::{sql_kelas_expr, KELAS_ORDER};
+use crate::diameter::{sql_kelas_expr, sql_sortimen_expr, KELAS_ORDER};
+
+// kelas & sortimen dari diameter aktual (kolom tersimpan bisa basi: data lama tersimpan 'KB' semua)
+fn kelas_lhp() -> String {
+    format!("COALESCE(NULLIF({}, ''), kelompok_diameter)", sql_kelas_expr("diameter_rata_cm"))
+}
+fn sortimen_lhp() -> String {
+    format!("COALESCE(NULLIF({}, ''), sortimen)", sql_sortimen_expr("diameter_rata_cm"))
+}
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{baris, cd_lampiran, hari_ini, Baris, Hasil, Q};
 use crate::industri_xlsx::{gabung, margin_bawaan, simpan, tulis, F, V, MIME_XLSX};
@@ -157,10 +165,12 @@ async fn ekspor(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         &format!(
             "SELECT id_kayu, id_barcode, tahun_produksi, kode_blok, petak, jenis, kelompok_jenis, no_pohon, panjang_m,
                     diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, gr, pct_gr, vol_gr,
-                    kelompok_diameter, sortimen, kontraktor, no_lhp, tanggal_lhp::text AS tanggal_lhp,
+                    {KEL} AS kelompok_diameter, {SORT} AS sortimen, kontraktor, no_lhp, tanggal_lhp::text AS tanggal_lhp,
                     status_baris::text AS status_baris, keterangan, created_at
              FROM t_lhp_batang WHERE {} ORDER BY kode_blok, {ORDER_ID}, id_kayu",
-            w.join(" AND ")
+            w.join(" AND "),
+            KEL = kelas_lhp(),
+            SORT = sortimen_lhp(),
         ),
     )
     .await?;
@@ -320,10 +330,12 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
         &format!(
             "SELECT id_kayu, id_barcode, tahun_produksi, kode_blok, petak, jenis, kelompok_jenis, no_pohon, panjang_m,
                     diameter_pangkal_cm, diameter_ujung_cm, diameter_rata_cm, volume_m3, gr, pct_gr, vol_gr,
-                    kelompok_diameter, sortimen, kontraktor, no_lhp, tanggal_lhp::text AS tanggal_lhp,
+                    {KEL} AS kelompok_diameter, {SORT} AS sortimen, kontraktor, no_lhp, tanggal_lhp::text AS tanggal_lhp,
                     status_baris::text AS status_baris, keterangan
              FROM t_lhp_batang WHERE {} ORDER BY kode_blok, {ORDER_ID}, id_kayu",
-            wb_c.join(" AND ")
+            wb_c.join(" AND "),
+            KEL = kelas_lhp(),
+            SORT = sortimen_lhp(),
         ),
     )
     .await?;
@@ -334,9 +346,10 @@ async fn ekspor_stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
             "SELECT b.id_potongan, b.id_barcode_potongan, b.id_batang_induk, b.no_urut_potongan, b.panjang_m,
                     b.diameter_pangkal_cm, b.diameter_ujung_cm, b.diameter_rata_cm, b.volume_m3, b.status::text AS status,
                     b.tanggal_bucking::text AS tanggal_bucking, b.keterangan, l.jenis, l.kelompok_jenis, l.kode_blok, l.petak,
-                    l.no_lhp, l.no_pohon, l.kelompok_diameter, l.id_barcode AS barcode_induk
+                    l.no_lhp, l.no_pohon, COALESCE(NULLIF({}, ''), l.kelompok_diameter) AS kelompok_diameter, l.id_barcode AS barcode_induk
              FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
              WHERE {} ORDER BY b.id_batang_induk, b.no_urut_potongan",
+            sql_kelas_expr("b.diameter_rata_cm"),
             wp_c.join(" AND ")
         ),
     )

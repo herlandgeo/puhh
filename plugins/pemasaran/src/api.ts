@@ -3,7 +3,7 @@
  * Bentuk jawaban mengikuti endpoint JSON aplikasi yang dibaca lewat layanan `pemasaran`.
  */
 import { bukaDiTab, panggil, unduhBiner } from './puhh'
-import type { Angka, BuyerInput, LaporanPemasaran, PoRealisasi, StokData } from './domain/pemasaran'
+import type { Angka, BuyerInput, LaporanPemasaran, Perpanjangan, PoRealisasi, StokData } from './domain/pemasaran'
 
 export interface Buyer extends BuyerInput {
   id: number; status: string | null; nilai_kontrak: Angka; volume_kontrak_meranti_m3: Angka
@@ -81,6 +81,8 @@ export const api = {
 
   buyers: () => panggil<Buyer[]>('pemasaran.baca', { jalur: '/api/customer' }),
   po: (idBuyer: number) => panggil<Po[]>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/po` }),
+  perpanjangan: (idBuyer: number, idPo: number) =>
+    panggil<Perpanjangan[]>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/po/${idPo}/perpanjangan` }),
   psdh: (tglDari: string, tglKe: string) =>
     panggil<PsdhData>('pemasaran.baca', { jalur: `/api/laporan/psdh?tgl_dari=${tglDari}&tgl_ke=${tglKe}` }),
   rekap: (tahun: number) => panggil<RekapData>('pemasaran.baca', { jalur: `/api/penjualan/rekap?tahun=${tahun}` }),

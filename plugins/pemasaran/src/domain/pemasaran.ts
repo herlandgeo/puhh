@@ -126,6 +126,62 @@ export function badanPo(i: PoInput): Record<string, unknown> {
   }
 }
 
+/** Isi formulir dari PO tersimpan (untuk Ubah PO): angka jadi teks, kosong tetap kosong. */
+export function poKeInput(p: {
+  no_po_kontrak: string; tgl_mulai: string | null; tgl_berakhir: string | null
+  volume_meranti_m3: Angka; volume_rc_m3: Angka; harga_meranti_rp: Angka; harga_rc_rp: Angka; harga_ki_rp: Angka
+  keterangan: string | null
+}): PoInput {
+  const t = (v: Angka) => (v === null || v === '' ? '' : String(angka(v)))
+  return {
+    no_po_kontrak: p.no_po_kontrak ?? '', tgl_mulai: (p.tgl_mulai ?? '').slice(0, 10), tgl_berakhir: (p.tgl_berakhir ?? '').slice(0, 10),
+    volume_meranti_m3: t(p.volume_meranti_m3), volume_rc_m3: t(p.volume_rc_m3),
+    harga_meranti_rp: t(p.harga_meranti_rp), harga_rc_rp: t(p.harga_rc_rp), harga_ki_rp: t(p.harga_ki_rp),
+    keterangan: p.keterangan ?? '',
+  }
+}
+
+// ── Perpanjangan / addendum kontrak ────────────────────────────
+
+/** Satu perpanjangan PO (`/api/customer/{id}/po/{po}/perpanjangan`): menambah masa & volume kontrak. */
+export interface Perpanjangan {
+  id: number; id_po: number; judul: string; tgl_mulai: string | null; tgl_berakhir: string | null
+  volume_meranti_m3: Angka; volume_rc_m3: Angka; keterangan: string | null
+  blok?: { kode_blok: string; volume_meranti_m3: Angka; volume_rc_m3: Angka }[]
+}
+
+export interface PerpanjanganInput {
+  judul: string; tgl_mulai: string; tgl_berakhir: string; volume_meranti_m3: string; volume_rc_m3: string; keterangan: string
+}
+
+export function ppKeInput(p?: Perpanjangan): PerpanjanganInput {
+  const t = (v: Angka) => (v === null || v === '' ? '' : String(angka(v)))
+  return {
+    judul: p?.judul ?? '', tgl_mulai: (p?.tgl_mulai ?? '').slice(0, 10), tgl_berakhir: (p?.tgl_berakhir ?? '').slice(0, 10),
+    volume_meranti_m3: p ? t(p.volume_meranti_m3) : '', volume_rc_m3: p ? t(p.volume_rc_m3) : '', keterangan: p?.keterangan ?? '',
+  }
+}
+
+export function validasiPerpanjangan(i: PerpanjanganInput): Galat {
+  const g: Galat = {}
+  if (!i.judul.trim()) g.judul = 'Judul wajib diisi (mis. Addendum I)'
+  for (const k of ['volume_meranti_m3', 'volume_rc_m3'] as const) {
+    const v = i[k].trim() === '' ? 0 : Number(i[k].replace(',', '.'))
+    if (!Number.isFinite(v) || v < 0) g[k] = 'Harus angka ≥ 0'
+  }
+  if (i.tgl_mulai && i.tgl_berakhir && i.tgl_berakhir < i.tgl_mulai) g.tgl_berakhir = 'Tanggal berakhir sebelum tanggal mulai'
+  return g
+}
+
+/** Badan tulis perpanjangan (kosong = 0 / null). Tanpa `blok`: rincian blok tersimpan tidak diubah. */
+export function badanPerpanjangan(i: PerpanjanganInput): Record<string, unknown> {
+  const n = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
+  return {
+    judul: i.judul.trim(), tgl_mulai: i.tgl_mulai || null, tgl_berakhir: i.tgl_berakhir || null,
+    volume_meranti_m3: n(i.volume_meranti_m3), volume_rc_m3: n(i.volume_rc_m3), keterangan: i.keterangan.trim() || null,
+  }
+}
+
 // ── Realisasi & rencana kontrak ────────────────────────────────
 
 /** Satu PO dari rekap kontrak (layanan `pemasaran.baca` → /api/customer/{id}/rekap_po). */

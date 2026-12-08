@@ -297,7 +297,9 @@ fn set_dari(d: &D, kolom: &[(&str, &str)], p: &mut Param) -> Vec<String> {
 }
 
 async fn edit_po(u: AuthUser, State(s): State<AppState>, Path((id, po)): Path<(i32, i32)>, Badan(d): Badan) -> Hasil {
-    u.butuh_role("superadmin")?;
+    // operator/admin ber-izin boleh mengubah (plugin Pemasaran memutar ulang pengajuan atas nama pengaju); hapus tetap superadmin
+    u.butuh_role("operator")?;
+    u.butuh_izin(&s.pool, IZIN).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if !po_milik(&mut c, id, po).await? {
         return galat(StatusCode::NOT_FOUND, "Tidak ditemukan");
@@ -503,7 +505,9 @@ async fn tambah_customer(u: AuthUser, State(s): State<AppState>, Badan(d): Badan
 }
 
 async fn edit_customer(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
-    u.butuh_role("superadmin")?;
+    // operator/admin ber-izin boleh mengubah (plugin Pemasaran memutar ulang pengajuan atas nama pengaju); hapus tetap superadmin
+    u.butuh_role("operator")?;
+    u.butuh_izin(&s.pool, IZIN).await?;
     status_sah(&d)?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_customer WHERE id=$1").bind(id)).await?.is_none() {

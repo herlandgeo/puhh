@@ -151,6 +151,22 @@ pub const SQL: &[&str] = &[
      END $f$",
     "DROP TRIGGER IF EXISTS trg_lhp_wajib_bu ON t_lhp_batang",
     "CREATE TRIGGER trg_lhp_wajib_bu BEFORE INSERT ON t_lhp_batang FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_wajib_bu()",
+    // Sortimen LHP selalu dari diameter (≤19 KBK, ≤29 KBS, selebihnya KB), apa pun jalur input-nya:
+    // beberapa jalur dulu menyimpan bawaan 'KB' sehingga batang 10-19 cm tercetak KB.
+    "CREATE OR REPLACE FUNCTION sipuhh_lhp_sortimen() RETURNS trigger LANGUAGE plpgsql AS $f$
+     BEGIN
+       IF NEW.diameter_rata_cm IS NOT NULL THEN
+         NEW.sortimen := CASE WHEN NEW.diameter_rata_cm <= 19 THEN 'KBK' WHEN NEW.diameter_rata_cm <= 29 THEN 'KBS' ELSE 'KB' END;
+       END IF;
+       RETURN NEW;
+     END $f$",
+    "DROP TRIGGER IF EXISTS trg_lhp_sortimen ON t_lhp_batang",
+    "CREATE TRIGGER trg_lhp_sortimen BEFORE INSERT OR UPDATE OF diameter_rata_cm, sortimen ON t_lhp_batang
+       FOR EACH ROW EXECUTE FUNCTION sipuhh_lhp_sortimen()",
+    // rapikan data lama (idempoten: hanya baris yang berbeda)
+    "UPDATE t_lhp_batang SET sortimen = CASE WHEN diameter_rata_cm <= 19 THEN 'KBK' WHEN diameter_rata_cm <= 29 THEN 'KBS' ELSE 'KB' END
+      WHERE diameter_rata_cm IS NOT NULL
+        AND sortimen IS DISTINCT FROM CASE WHEN diameter_rata_cm <= 19 THEN 'KBK' WHEN diameter_rata_cm <= 29 THEN 'KBS' ELSE 'KB' END",
     // trigger di atas mencari id_batang = x OR UPPER(id_batang) = UPPER(x): tanpa indeks ini setiap batang LHP membaca seluruh Buku Ukur
     "CREATE INDEX IF NOT EXISTS ix_buku_ukur_id_batang_upper ON t_buku_ukur (UPPER(id_batang))",
     // status_lhp Pengukuran selalu mengikuti LHP, apa pun jalur input LHP-nya (dulu input LHP
