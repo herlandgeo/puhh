@@ -546,7 +546,7 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
         let sold = sold.into_iter().next().unwrap_or_default();
         let stapel = stapel.into_iter().next().unwrap_or_default();
         // realisasi kontrak = kayu bulat + kayu olahan Portal Industri yang memilih PO ini
-        let (vm, vr) = (round_py(f0(&sold["volume_meranti"]) + o.meranti, 2), round_py(f0(&sold["volume_rc"]) + o.rc, 2));
+        let (vm, vr) = (round_py(f0(&sold["volume_meranti"]) + o.meranti, 4), round_py(f0(&sold["volume_rc"]) + o.rc, 4));
         let (vsm, vsr, vs) = (f0(&stapel["volume_stapel_meranti"]), f0(&stapel["volume_stapel_rc"]), f0(&stapel["volume_stapel"]));
         total_m += vm;
         total_r += vr;
@@ -624,8 +624,8 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
         }));
     }
     Ok(Json(json!({
-        "total_meranti": round_py(total_m, 2),
-        "total_rc": round_py(total_r, 2),
+        "total_meranti": round_py(total_m, 4),
+        "total_rc": round_py(total_r, 4),
         "per_po": result,
     })))
 }

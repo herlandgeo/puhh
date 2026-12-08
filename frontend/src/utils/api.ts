@@ -4,6 +4,7 @@ import { playSuccessSound, playErrorSound, playPendingSound } from './sound'
 import { IS_MOBILE, getIngat, setIngat } from '../mobile/platform'
 import { nasibRefresh } from './sesi'
 import { pesanGalat } from './galat'
+import { teksProgres, type Arah } from './progres'
 
 export { pesanGalat }
 
@@ -14,6 +15,10 @@ declare module 'axios' {
     silent?: boolean
     /** tanpa toast sukses; toast galat tetap tampil */
     noSuccessToast?: boolean
+    /** tampilkan persen unduh walau `silent` (mis. berkas plugin) */
+    progres?: boolean
+    /** internal: id toast persen unggah/unduh */
+    _toastProgres?: string
     /** internal: permintaan ini sudah dicoba ulang setelah refresh token */
     _retry?: boolean
   }
@@ -52,6 +57,24 @@ function getCookie(name: string): string | null {
   return m ? decodeURIComponent(m[m.length - 1]) : null
 }
 
+// ── Persen unggah/unduh: berlaku untuk semua berkas (blob = unduh, FormData = unggah) ──
+let _nomorProgres = 0
+function _pasangProgres(config: InternalAxiosRequestConfig) {
+  const unggah = typeof FormData !== 'undefined' && config.data instanceof FormData
+  if (!config.progres && (config.silent || (!unggah && config.responseType !== 'blob'))) return
+  const arah: Arah = unggah ? 'unggah' : 'unduh'
+  const id = `progres-${++_nomorProgres}`
+  config._toastProgres = id
+  // unduhan: server menyusun berkasnya dulu, belum ada byte yang bisa dihitung
+  toast.loading(unggah ? 'Mengunggah… 0%' : 'Menyiapkan berkas…', { id })
+  const lapor = (e: { loaded: number; total?: number }) => { toast.loading(teksProgres(arah, e.loaded, e.total), { id }) }
+  if (unggah) config.onUploadProgress = lapor
+  else config.onDownloadProgress = lapor
+}
+function _tutupProgres(config?: { _toastProgres?: string }) {
+  if (config?._toastProgres) toast.dismiss(config._toastProgres)
+}
+
 // ── Request interceptor: CSRF header + timeout blob + blokir write saat offline ──
 api.interceptors.request.use(config => {
   if (config.responseType === 'blob') {
@@ -79,6 +102,7 @@ api.interceptors.request.use(config => {
       if (csrf) config.headers['X-CSRF-TOKEN'] = csrf
     }
   }
+  _pasangProgres(config)
   return config
 })
 
@@ -258,12 +282,14 @@ function _periksaUsia(res: AxiosResponse) {
 
 api.interceptors.response.use(
   res => {
+    _tutupProgres(res.config)
     try { _notifySukses(res) } catch {}
     try { _periksaUsia(res) } catch {}
     return res
   },
   async (err: AxiosError<DataGalat> & GalatOffline) => {
     const orig = (err.config || {}) as InternalAxiosRequestConfig
+    _tutupProgres(orig)
 
     // Offline write block - tampilkan toast, jangan retry
     if (err.isOfflineBlock) {

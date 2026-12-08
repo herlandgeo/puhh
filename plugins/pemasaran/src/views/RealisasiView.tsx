@@ -30,6 +30,9 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
   const { data, galat, memuat, muatUlang } = useMuat(() => api.rekapPo(idBuyer), [idBuyer])
   const po = useMemo(() => pisahBlokPerpanjangan(data?.per_po ?? []), [data])
   const ringkas = useMemo(() => ringkasKontrak(po), [po])
+  // realisasi yang memuat kayu olahan ditulis 4 desimal
+  const des = (p: PoRealisasi) => (angka(p.olahan_volume) ? 4 : 2)
+  const desimal = po.some(p => angka(p.olahan_volume)) ? 4 : 2
   const grafik = useMemo(() => po.map((p: PoRealisasi) => ({
     po: p.no_po_kontrak,
     kontrak: angka(p.volume_kontrak_meranti) + angka(p.volume_kontrak_rc),
@@ -44,8 +47,8 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
     <>
       <div className="kartu-baris">
         <Kartu label="Kontrak" nilai={`${fmtAngka(ringkas.kontrak)} m³`} sub={`${po.length} PO/kontrak`} />
-        <Kartu label="Realisasi" nilai={`${fmtAngka(ringkas.realisasi)} m³`} sub={`${fmtAngka(ringkas.persen, 1)}% tercapai`} />
-        <Kartu label="Sisa kontrak" nilai={`${fmtAngka(ringkas.sisa)} m³`} sub="belum terjual" />
+        <Kartu label="Realisasi" nilai={`${fmtAngka(ringkas.realisasi, desimal)} m³`} sub={`${fmtAngka(ringkas.persen, 1)}% tercapai`} />
+        <Kartu label="Sisa kontrak" nilai={`${fmtAngka(ringkas.sisa, desimal)} m³`} sub="belum terjual" />
         <Kartu label="Pemasukan" nilai={fmtRp(ringkas.pemasukan)} sub="dari penjualan kontrak" />
         <Kartu label="Rencana" nilai={fmtRp(ringkas.rencana)} sub="nilai sisa × harga kontrak" />
       </div>
@@ -57,7 +60,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
             <XAxis dataKey="po" fontSize={10} interval={0} angle={-20} textAnchor="end" height={70} />
             <YAxis fontSize={11} />
-            <Tooltip formatter={(v: number) => `${fmtAngka(v)} m³`} />
+            <Tooltip formatter={(v: number) => `${fmtAngka(v, desimal)} m³`} />
             <Legend />
             <Bar dataKey="kontrak" name="Kontrak" fill="#94a3b8" />
             <Bar dataKey="realisasi" name="Realisasi" fill="#2563eb" />
@@ -83,12 +86,12 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
                 <td>{fmtTgl(p.tgl_mulai)} – {fmtTgl(p.tgl_berakhir)}</td>
                 <td>{p.status_po ?? '—'}</td>
                 <td className="num">{fmtAngka(p.volume_kontrak_meranti)} / {fmtAngka(p.volume_kontrak_rc)}</td>
-                <td className="num">{fmtAngka(p.volume_meranti)} / {fmtAngka(p.volume_rc)}</td>
-                <td className="num">{fmtAngka(sisaKontrak(p.volume_kontrak_meranti, p.volume_meranti))} / {fmtAngka(sisaKontrak(p.volume_kontrak_rc, p.volume_rc))}</td>
+                <td className="num">{fmtAngka(p.volume_meranti, des(p))} / {fmtAngka(p.volume_rc, des(p))}</td>
+                <td className="num">{fmtAngka(sisaKontrak(p.volume_kontrak_meranti, p.volume_meranti), des(p))} / {fmtAngka(sisaKontrak(p.volume_kontrak_rc, p.volume_rc), des(p))}</td>
                 <td className="num">{fmtAngka(persenTercapai(angka(p.volume_meranti) + angka(p.volume_rc), angka(p.volume_kontrak_meranti) + angka(p.volume_kontrak_rc)), 1)}%</td>
                 <td className="num">{fmtRp(nilaiRencana(p))}</td>
                 <td className="num">{fmtRp(p.pemasukan_blok)}</td>
-                <td className="num">{angka(p.olahan_volume) ? fmtAngka(p.olahan_volume) : '—'}</td>
+                <td className="num">{angka(p.olahan_volume) ? fmtAngka(p.olahan_volume, 4) : '—'}</td>
               </tr>
             ))}
           </tbody>

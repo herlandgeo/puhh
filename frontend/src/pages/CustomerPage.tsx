@@ -17,7 +17,7 @@ import { useStatusHalaman } from '../components/BarStatus'
 import { KotakCari, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
-import { fmtVol as fmtV, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
+import { fmtVol as fmtV, fmtVol4, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { Customer, CustomerPo } from '../types/entities'
@@ -882,6 +882,8 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
   // blok yang hanya ada di perpanjangan: kuota sendiri, tampil sebagai baris di bawah PO-nya
   const blokExt = (po: Rec): Rec[] => (po.blok || []).filter((b: Rec) => b.ada_di_po === false)
   const jmlExt  = (k: string) => rows.reduce((s,r) => s + blokExt(r).reduce((t,b) => t + (Number(b[k])||0), 0), 0)
+  // realisasi yang memuat kayu olahan ditulis 4 desimal (angka olahan berketelitian 4 desimal)
+  const fmtTotal = rows.some(r => Number(r.olahan_volume) > 0) ? fmtVol4 : fmtV
   const totalM   = rows.reduce((s,r) => s + (Number(r.volume_meranti)||0),               0) + jmlExt('terjual_meranti')
   const totalR   = rows.reduce((s,r) => s + (Number(r.volume_rc)||0),                    0) + jmlExt('terjual_rc')
   const totalKM  = rows.reduce((s,r) => s + (Number(r.volume_kontrak_meranti)||0),        0) + jmlExt('volume_meranti_m3')
@@ -962,6 +964,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                 const sr  = kr  ? kr  - vr  : null
                 const ssm = ksm ? ksm - vsm : null
                 const ssr = ksr ? ksr - vsr : null
+                const fmtR = Number(po.olahan_volume) > 0 ? fmtVol4 : fmtV
                 const wm  = po.warning_meranti
                 const wr  = po.warning_rc
                 const wsm = po.warning_stapel_meranti
@@ -976,7 +979,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                       <div className="truncate">{po.no_po_kontrak}</div>
                       {selesai && <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>Selesai</div>}
                       {blokExt(po).length > 0 && <div className="text-xs font-sans" style={{color:'var(--c-text3)'}}>tanpa blok perpanjangan di bawah</div>}
-                      {Number(po.olahan_volume) > 0 && <div className="text-xs font-sans" style={{color:'var(--c-text3)'}} title="Penjualan kayu olahan Portal Industri dengan PO ini; Meranti/RC sudah dihitung di realisasi, kelompok lain tidak">termasuk kayu olahan: Meranti {fmtV(po.olahan_meranti)} · RC {fmtV(po.olahan_rc)} m³</div>}
+                      {Number(po.olahan_volume) > 0 && <div className="text-xs font-sans" style={{color:'var(--c-text3)'}} title="Penjualan kayu olahan Portal Industri dengan PO ini; Meranti/RC sudah dihitung di realisasi, kelompok lain tidak">termasuk kayu olahan: Meranti {fmtVol4(po.olahan_meranti)} · RC {fmtVol4(po.olahan_rc)} m³</div>}
                       {!selesai && po.tgl_perpanjangan
                         ? <div className="text-xs" style={{color:'var(--t-sky-tx)'}}>
                             s/d {fmtTgl(po.tgl_perpanjangan)} <span style={{color:'var(--c-text3)'}}>(perpanjangan)</span>
@@ -987,26 +990,26 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.jml_skshhk}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)'}}>{po.batang}</td>
                     {/* Meranti */}
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontFamily:'monospace',fontWeight:600}}>{fmtV(vm)}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontFamily:'monospace',fontWeight:600}}>{fmtR(vm)}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
                       title={po.tambah_meranti ? `awal ${fmtV(po.volume_kontrak_meranti_awal)} + perpanjangan ${fmtV(po.tambah_meranti)}` : undefined}>
                       {km ? fmtV(km) : '-'}
                       {po.tambah_meranti > 0 && <div style={{fontSize:10,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_meranti)} perpanjangan</div>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sm!=null&&sm<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
-                      {sm != null ? fmtV(sm) : '-'}
+                      {sm != null ? fmtR(sm) : '-'}
                       {km > 0 && <Bar pct={po.pct_meranti} warn={wm}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wm} pct={selesai ? null : po.pct_meranti}/></td>
                     {/* RC */}
-                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontFamily:'monospace',fontWeight:600}}>{fmtV(vr)}</td>
+                    <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontFamily:'monospace',fontWeight:600}}>{fmtR(vr)}</td>
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
                       title={po.tambah_rc ? `awal ${fmtV(po.volume_kontrak_rc_awal)} + perpanjangan ${fmtV(po.tambah_rc)}` : undefined}>
                       {kr ? fmtV(kr) : '-'}
                       {po.tambah_rc > 0 && <div style={{fontSize:10,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_rc)} perpanjangan</div>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sr!=null&&sr<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
-                      {sr != null ? fmtV(sr) : '-'}
+                      {sr != null ? fmtR(sr) : '-'}
                       {kr > 0 && <Bar pct={po.pct_rc} warn={wr}/>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'center'}}><StatusBadge warn={wr} pct={selesai ? null : po.pct_rc}/></td>
@@ -1117,16 +1120,16 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
               {/* Baris total */}
               <tr style={{borderTop:'2px solid var(--c-border)',background:'var(--c-surface2)',fontWeight:700}}>
                 <td colSpan={3} style={{padding:'6px 10px',fontSize:11,color:'var(--c-text2)'}}>TOTAL</td>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontFamily:'monospace',fontSize:11}}>{fmtV(totalM)}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-ungu-kuat)',fontFamily:'monospace',fontSize:11}}>{fmtTotal(totalM)}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKM ? fmtV(totalKM) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKM&&(totalKM-totalM)<0?'var(--c-danger)':'var(--c-text)'}}>
-                  {totalKM ? fmtV(totalKM - totalM) : '-'}
+                  {totalKM ? fmtTotal(totalKM - totalM) : '-'}
                 </td>
                 <td/>
-                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontFamily:'monospace',fontSize:11}}>{fmtV(totalR)}</td>
+                <td style={{padding:'6px 10px',textAlign:'right',color:'var(--t-cyan-kuat)',fontFamily:'monospace',fontSize:11}}>{fmtTotal(totalR)}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace',fontSize:11}}>{totalKR ? fmtV(totalKR) : '-'}</td>
                 <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontSize:11,color:totalKR&&(totalKR-totalR)<0?'var(--c-danger)':'var(--c-text)'}}>
-                  {totalKR ? fmtV(totalKR - totalR) : '-'}
+                  {totalKR ? fmtTotal(totalKR - totalR) : '-'}
                 </td>
                 <td/>{/* status RC */}
                 <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-success)',fontFamily:'monospace',fontSize:11,fontWeight:700}}>{totalSM > 0 ? fmtV(totalSM) : '-'}</td>
