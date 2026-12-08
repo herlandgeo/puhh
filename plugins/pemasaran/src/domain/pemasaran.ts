@@ -192,6 +192,8 @@ export interface PoRealisasi {
   blok?: BlokRealisasi[]
   /** penjualan kayu olahan Portal Industri yang memilih PO ini (bagian Meranti/RC sudah termasuk volume_meranti/volume_rc) */
   olahan_volume?: Angka; olahan_nilai?: Angka
+  /** nominal seluruh penjualan PO ini (termasuk kayu olahan) dan harga yang berlaku per kelompok */
+  pemasukan?: Angka; harga_meranti_efektif?: Angka; harga_rc_efektif?: Angka
 }
 
 /** Rincian blok PO; `ada_di_po=false` = blok yang hanya ada di perpanjangan (kuotanya terpisah dari PO awal). */
@@ -208,7 +210,11 @@ export function pisahBlokPerpanjangan(rows: PoRealisasi[]): PoRealisasi[] {
     const ext = (p.blok ?? []).filter(b => !b.ada_di_po)
     const pemasukanExt = ext.reduce((s, b) => s + angka(b.pemasukan), 0)
     return [
-      { ...p, pemasukan_blok: angka(p.pemasukan_blok) - pemasukanExt },
+      {
+        ...p, pemasukan_blok: angka(p.pemasukan ?? p.pemasukan_blok) - pemasukanExt,
+        harga_meranti_rp: p.harga_meranti_efektif ?? p.harga_meranti_rp,
+        harga_rc_rp: p.harga_rc_efektif ?? p.harga_rc_rp,
+      },
       ...ext.map(b => ({
         ...p, no_po_kontrak: `${p.no_po_kontrak} · ${b.kode_blok} (perpanjangan)`, blok: [], olahan_volume: 0, olahan_nilai: 0,
         volume_kontrak_meranti: b.volume_meranti_m3, volume_meranti: b.terjual_meranti,

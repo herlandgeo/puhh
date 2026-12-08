@@ -539,6 +539,17 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
     let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
     let olahan = olahan_per_po(pool, &id_pos).await;
 
+    // pemasukan & harga per PO = hitungan nominal yang sama dengan Laporan Nominal (harga PO / blok / berjenjang)
+    let nominal = crate::lap_nominal::hitung(&s, None, None).await?;
+    let nominal_po: HashMap<String, &Value> = nominal["customers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["id_customer"].as_i64() == Some(id as i64))
+        .flat_map(|c| c["pos"].as_array().into_iter().flatten())
+        .map(|p| (p["no_po"].as_str().unwrap_or("").trim().to_lowercase(), p))
+        .collect();
+
     let mut result = Vec::new();
     let (mut total_m, mut total_r) = (0.0f64, 0.0f64);
     for (po, (sold, stapel)) in pos.iter().zip(per_po) {
@@ -590,7 +601,27 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             rincian.push(Value::Object(item));
         }
 
-        result.push(json!({
+        // harga yang berlaku: harga kepala PO; bila kosong, rata-rata penjualan; bila belum terjual, harga blok/perpanjangan
+        let hitungan = nominal_po.get(&kunci_po);
+        let efektif = |kel: &str, k: &str| -> f64 {
+            let kepala = f0(&po[&format!("harga_{k}_rp")]);
+            let terjual = hitungan
+                .and_then(|p| p["items"].as_array())
+                .and_then(|a| a.iter().find(|i| i["kelompok"].as_str() == Some(kel)))
+                .map_or(0.0, |i| f0(&i["harga"]));
+            let blok = rincian
+                .iter()
+                .flat_map(|b| b[format!("harga_tahap_{k}")].as_array().into_iter().flatten())
+                .map(f0)
+                .filter(|h| *h > 0.0)
+                .last()
+                .unwrap_or(0.0);
+            [kepala, terjual, blok].into_iter().find(|h| *h > 0.0).unwrap_or(0.0)
+        };
+        let (harga_m, harga_r) = (efektif("Meranti", "meranti"), efektif("RC", "rc"));
+        let pemasukan = hitungan.map_or(0.0, |p| f0(&p["total_nominal"])) + o.nilai;
+
+        let mut baris_po = json!({
             "id": po["id"],
             "no_po_kontrak": po["no_po_kontrak"],
             "status_po": st,
@@ -621,7 +652,11 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             "pct_rc": pr, "warning_rc": warn(pr, st),
             "pct_stapel_meranti": psm, "warning_stapel_meranti": warn(psm, st),
             "pct_stapel_rc": psr, "warning_stapel_rc": warn(psr, st),
-        }));
+        });
+        baris_po["harga_meranti_efektif"] = json!(harga_m);
+        baris_po["harga_rc_efektif"] = json!(harga_r);
+        baris_po["pemasukan"] = json!(round_py(pemasukan, 2));
+        result.push(baris_po);
     }
     Ok(Json(json!({
         "total_meranti": round_py(total_m, 4),

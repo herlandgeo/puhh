@@ -75,7 +75,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
               <th>No. PO/Kontrak</th><th>Masa berlaku</th><th>Status</th>
               <th className="num">Kontrak M/RC (m³)</th><th className="num">Realisasi M/RC (m³)</th>
               <th className="num">Sisa M/RC (m³)</th><th className="num">% tercapai</th>
-              <th className="num">Rencana (Rp)</th><th className="num">Pemasukan</th>
+              <th className="num">Harga M/RC (Rp/m³)</th><th className="num">Rencana (Rp)</th><th className="num">Pemasukan</th>
               <th className="num">Kayu olahan (m³)</th>
             </tr>
           </thead>
@@ -89,6 +89,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
                 <td className="num">{fmtAngka(p.volume_meranti, des(p))} / {fmtAngka(p.volume_rc, des(p))}</td>
                 <td className="num">{fmtAngka(sisaKontrak(p.volume_kontrak_meranti, p.volume_meranti), des(p))} / {fmtAngka(sisaKontrak(p.volume_kontrak_rc, p.volume_rc), des(p))}</td>
                 <td className="num">{fmtAngka(persenTercapai(angka(p.volume_meranti) + angka(p.volume_rc), angka(p.volume_kontrak_meranti) + angka(p.volume_kontrak_rc)), 1)}%</td>
+                <td className="num">{fmtRp(p.harga_meranti_rp)} / {fmtRp(p.harga_rc_rp)}</td>
                 <td className="num">{fmtRp(nilaiRencana(p))}</td>
                 <td className="num">{fmtRp(p.pemasukan_blok)}</td>
                 <td className="num">{angka(p.olahan_volume) ? fmtAngka(p.olahan_volume, 4) : '—'}</td>
@@ -97,7 +98,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
           </tbody>
         </table>
       </div>
-      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga PO per kelompok. Realisasi sudah termasuk kayu olahan Portal Industri (Meranti/RC) yang memilih PO ini; kolom Kayu olahan menunjukkan volumenya.</p>
+      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga yang berlaku. Pemasukan = nominal seluruh penjualan PO ini. Realisasi sudah termasuk kayu olahan Portal Industri (Meranti/RC) yang memilih PO ini; kolom Kayu olahan menunjukkan volumenya.</p>
     </>
   )
 }
