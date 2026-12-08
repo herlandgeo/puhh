@@ -17,7 +17,7 @@ import { useStatusHalaman } from '../components/BarStatus'
 import { KotakCari, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
-import { fmtVol as fmtV, fmtVol4, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek } from '../utils/fmt'
+import { fmtVol as fmtV, fmtVol4, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek, tglInput } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { Customer, CustomerPo } from '../types/entities'
@@ -301,6 +301,14 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                 onChange={e=>set('volume_rc_m3',e.target.value)} placeholder="0"/>
             </div>
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            {([['harga_meranti_rp', 'Meranti'], ['harga_rc_rp', 'RC']] as const).map(([k, nama]) => (
+              <div key={k}>
+                <label className="label">Harga baru {nama} (Rp/m³)</label>
+                <input className="input" type="number" min="0" value={form[k] ?? ''} onChange={e=>set(k,e.target.value)} placeholder="harga awal PO"/>
+              </div>
+            ))}
+          </div>
           <BlokPO blok={form.blok || []} setBlok={b => set('blok', b)} opsi={opsiBlok}
             kontrak={{ meranti: angka(form.volume_meranti_m3), rc: angka(form.volume_rc_m3) }}
             batasNama="perpanjangan" judul="Rincian Blok Tambahan"
@@ -342,7 +350,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                   </div>
                   {(Number(r.volume_meranti_m3) > 0 || Number(r.volume_rc_m3) > 0) && (
                     <div className="text-xs mt-1 font-mono" style={{color:'var(--t-ungu-kuat)'}}>
-                      + Meranti {fmtM3(r.volume_meranti_m3)} m³ · + RC {fmtM3(r.volume_rc_m3)} m³
+                      + Meranti {fmtM3(r.volume_meranti_m3)} m³{r.harga_meranti_rp > 0 ? ` @${fmtRp(r.harga_meranti_rp)}` : ''} · + RC {fmtM3(r.volume_rc_m3)} m³{r.harga_rc_rp > 0 ? ` @${fmtRp(r.harga_rc_rp)}` : ''}
                     </div>
                   )}
                   {r.blok?.length > 0 && (
@@ -361,7 +369,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
                   {r.keterangan && <div className="text-xs mt-1" style={{color:'var(--c-text2)'}}>{r.keterangan}</div>}
                 </div>
                 <div className="flex gap-1 shrink-0">
-                  <button aria-label="Ubah" title="Ubah" onClick={()=>setForm({ ...r, tgl_mulai: r.tgl_mulai?.slice(0,10)||'', tgl_berakhir: r.tgl_berakhir?.slice(0,10)||'',
+                  <button aria-label="Ubah" title="Ubah" onClick={()=>setForm({ ...r, tgl_mulai: tglInput(r.tgl_mulai), tgl_berakhir: tglInput(r.tgl_berakhir),
                                                    volume_meranti_m3: r.volume_meranti_m3 ?? '', volume_rc_m3: r.volume_rc_m3 ?? '',
                                                    blok: (r.blok || []).map((b: Rec) => ({
                                                      kode_blok: b.kode_blok, volume_meranti_m3: b.volume_meranti_m3 ?? '',
@@ -481,6 +489,8 @@ function BlokPO({ blok, setBlok, opsi, kontrak, denganHarga = true, batasNama = 
 function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customerId: any; initial: Rec | null; onSaved: (...args: any[]) => any; onClose: (...args: any[]) => any; onRefresh: (...args: any[]) => any }) {
   const [form, setForm]   = useState<Rec>(initial ? {
     ...initial,
+    tgl_mulai:                tglInput(initial.tgl_mulai),
+    tgl_berakhir:             tglInput(initial.tgl_berakhir),
     volume_meranti_m3:        initial.volume_meranti_m3        ?? '',
     volume_rc_m3:             initial.volume_rc_m3             ?? '',
     volume_stapel_meranti_m3: initial.volume_stapel_meranti_m3 ?? '',

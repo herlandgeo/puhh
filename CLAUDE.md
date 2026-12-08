@@ -284,6 +284,11 @@ Middleware `persetujuan::tahan` (lapisan di luar `catat_aktivitas`): POST/PUT/PA
 ### DKDS / Afkir kayu bulat (`backend-rs/src/afkir_kb.rs`, `pages/AfkirKbPage.tsx`, rute `/afkir-kb`)
 Dokumen DKDS atau AFKIR berisi batang LHP utuh / potongan bucking (sekali pakai). Batang/potongan → status `AFKIR` (keluar dari stok `AKTIF`, tak bisa dijual); hapus dokumen → kembali `AKTIF`. Hanya AKTIF yang boleh masuk (DIBUCKING → masukkan potongannya). `POST /api/afkir-kb/resolve {ids}` (baca saja), `GET/POST /api/afkir-kb`, `GET/PUT/DELETE /api/afkir-kb/{id}`. **Belum** dipakai laporan mutasi (LMKB/BA SO masih menganggap DKDS kayu bulat nihil) — stok akhir per status AKTIF sudah benar, kolom keluar "lain-lain" belum.
 
+### Bagian user & harga perpanjangan (3.0.12)
+- **Bagian** (`m_bagian` {nama, terbatas, modul[]}, `m_user.bagian`; `akses.rs`, `/api/bagian`, UI `components/AksesBagian.tsx` di User → Hak Akses; bagian user diatur lewat tombol perisai). Batasan milik user (`akses_terbatas`) mengalahkan batasan bagian; role tetap menentukan hak tulis.
+- **Harga perpanjangan** (`m_customer_perpanjangan.harga_meranti_rp/harga_rc_rp`): berlaku untuk volume tambahannya, setelah volume sebelumnya habis (`lap_nominal::hitung`). Penjualan dari blok yang dirinci tetap memakai harga blok.
+- Tanggal dari API berbentuk `Fri, 05 Dec 2025 00:00:00 GMT`: isian tanggal pakai `tglInput`, jangan `slice(0,10)`.
+
 ### Suara (`utils/sound.ts`)
 Sukses (setiap tulis non-silent + unggah/unduh), gagal (setiap toast galat dari `api.ts`), tertunda (202 persetujuan), notifikasi (id belum-dibaca baru di lonceng, `useNotifikasi`). POST pencarian (`BUKAN_INPUT` di `api.ts`) tidak berbunyi. Matikan/hidupkan: tombol **Suara** di panel lonceng (`localStorage['sipuhh_suara']`).
 

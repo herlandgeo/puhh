@@ -97,7 +97,7 @@ async fn daftar_user(u: AuthUser, State(s): State<AppState>) -> Hasil {
         &s.pool,
         sqlx::query(
             "SELECT id, username, nama, jabatan, no_hp, role, status,
-                    last_login, created_at
+                    last_login, created_at, to_jsonb(m_user)->>'bagian' AS bagian
              FROM m_user ORDER BY role, nama",
         ),
     )

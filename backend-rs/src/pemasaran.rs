@@ -26,6 +26,7 @@ const BACA: &[&str] = &[
     "/api/laporan/psdh",
     "/api/laporan/nominal-penjualan",
     "/api/laporan/rekap-bulanan/preview",
+    "/api/master/blok",
     "/api/penjualan/rekap",
     "/api/penjualan/rekap_skshhk",
     "/api/penjualan/stats",
@@ -296,6 +297,7 @@ mod tests {
     #[test]
     fn baca_hanya_jalur_data_bukan_berkas() {
         assert!(baca_boleh("/api/customer"));
+        assert!(baca_boleh("/api/master/blok"));
         assert!(baca_boleh("/api/customer/3/po?x=1"));
         assert!(baca_boleh("/api/laporan/psdh?tgl_dari=2026-01-01"));
         assert!(baca_boleh("/api/penjualan/rekap?tahun=2026"));

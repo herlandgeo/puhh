@@ -29,6 +29,7 @@ export type StatusAktif = 'Aktif' | 'Nonaktif'
 
 /** GET /auth/users */
 export interface AkunUser {
+  bagian?: Teks
   id: number
   username: string
   nama: string

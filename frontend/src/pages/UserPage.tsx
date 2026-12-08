@@ -10,6 +10,7 @@ import {
 import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
 import AksesModulForm from '../components/AksesModulForm'
+import AksesBagian from '../components/AksesBagian'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
@@ -619,6 +620,7 @@ export default function UserPage() {
         </span>) },
     { kunci: 'username', label: 'Username', lebar: 110 },
     { kunci: 'jabatan', label: 'Jabatan', lebar: 170 },
+    { kunci: 'bagian', label: 'Bagian', lebar: 160 },
     { kunci: 'role', label: 'Role', lebar: 110, render: (r: AkunUser) => <RoleBadge role={r.role}/> },
     { kunci: 'status', label: 'Status', lebar: 85,
       render: (r: AkunUser) => (
@@ -640,6 +642,7 @@ export default function UserPage() {
       render: (r: AkunUser) => (
         <span className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button onClick={() => setForm(r)} title="Edit user" className="ta-alat"><Edit2 size={12}/></button>
+          {r.role !== 'superadmin' && <button onClick={() => setAksesUser(r)} title="Bagian & akses modul" className="ta-alat"><Shield size={12}/></button>}
           <button onClick={() => setPwUser(r)} title="Reset password" className="ta-alat" style={{ color:'#f59e0b' }}><Key size={12}/></button>
           {r.status === 'Aktif' && r.id !== user?.id && (
             <button onClick={() => handleDelete(r)} title="Nonaktifkan" className="ta-alat" style={{ color:'#ef4444' }}><Trash2 size={12}/></button>
@@ -656,7 +659,7 @@ export default function UserPage() {
         { label: 'Admin Aktif', warna: ROLE_CFG.admin.color, nilai: stats.byRole.find(b => b.role === 'admin')?.count || 0 },
         { label: 'Superadmin Aktif', warna: ROLE_CFG.superadmin.color, nilai: stats.byRole.find(b => b.role === 'superadmin')?.count || 0 },
       ]} />
-      {tab === 'hakakses' && <TabHakAkses />}
+      {tab === 'hakakses' && <>{isSuper && <AksesBagian />}<TabHakAkses /></>}
 
       {tab === 'pengguna' && (
         <>

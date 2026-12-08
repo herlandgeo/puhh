@@ -817,10 +817,10 @@ const FMT_ANGKA2: &str = "#,##0.00;-#,##0.00;\"-\"";
 const PG_HEADER: u32 = 0x8FAADC;
 const PG_TURQUOISE: u32 = 0x000000;
 const PG_TOTAL: u32 = 0xFFF2CC;
-const PG_NCOL: u16 = 20;
+const PG_NCOL: u16 = 21;
 
 /// (judul kolom, lebar)
-const KOLOM_PG: [(&str, f64); 20] = [
+const KOLOM_PG: [(&str, f64); 21] = [
     ("No", 4.0),
     ("ID Batang", 16.0),
     ("Tgl Ukur", 12.0),
@@ -840,6 +840,7 @@ const KOLOM_PG: [(&str, f64); 20] = [
     ("GR (m³)", 9.0),
     ("% GR", 7.0),
     ("Vol GR\n(m³)", 10.0),
+    ("Kontraktor", 28.0),
     ("Keterangan", 20.0),
 ];
 
@@ -914,7 +915,8 @@ pub fn pengukuran_xlsx(rows: &[Map<String, Value>], info: &str, tgl: &str) -> Re
         angka_atau_kosong(ws, r0, 16, ang("gr"), kanan)?;
         angka_atau_kosong(ws, r0, 17, ang("pct_gr"), kanan)?;
         angka_atau_kosong(ws, r0, 18, ang("vol_gr").map(bulat2), kanan)?;
-        tulis_teks(ws, r0, 19, &teks_baris(x, "keterangan"), &biasa)?;
+        tulis_teks(ws, r0, 19, &teks_baris(x, "kontraktor"), &biasa)?;
+        tulis_teks(ws, r0, 20, &teks_baris(x, "keterangan"), &biasa)?;
     }
 
     // ── TOTAL: rumus SUM kolom Volume ────────────────────

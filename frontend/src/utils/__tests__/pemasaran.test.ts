@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  angka, badanPerpanjangan, badanPo, bangunLaporan, poKeInput, ppKeInput, validasiPerpanjangan, fmtTgl, lengkapiKelas, nilaiRencana, persenTercapai, pisahBlokPerpanjangan, ringkasKontrak, ringkasPerKelompok, saringBatang,
+  angka, badanPerpanjangan, badanPo, bangunLaporan, poKeInput, ppKeInput, validasiPerpanjangan, tglInput, fmtTgl, lengkapiKelas, nilaiRencana, persenTercapai, pisahBlokPerpanjangan, ringkasKontrak, ringkasPerKelompok, saringBatang,
   sisaKontrak, validasiBuyer, validasiHarga, validasiPo,
   type PoInput, type PoRealisasi, type StokBatang, type StokData,
 } from '../../../../plugins/pemasaran/src/domain/pemasaran'
@@ -126,11 +126,32 @@ describe('ubah PO & perpanjangan', () => {
     expect(i.volume_rc_m3).toBe('')
     expect(badanPo(i)).toMatchObject({ volume_meranti_m3: 100.5, volume_rc_m3: 0, harga_meranti_rp: 2500000, tgl_berakhir: null })
   })
-  it('perpanjangan: judul wajib, volume ≥ 0, tanggal urut; badan tanpa blok', () => {
+  it('perpanjangan: judul wajib, volume ≥ 0, tanggal urut; badan membawa blok', () => {
     const g = validasiPerpanjangan({ ...ppKeInput(), volume_rc_m3: '-1', tgl_mulai: '2026-05-01', tgl_berakhir: '2026-04-01' })
     expect(Object.keys(g).sort()).toEqual(['judul', 'tgl_berakhir', 'volume_rc_m3'])
     const b = badanPerpanjangan({ ...ppKeInput(), judul: ' Addendum I ', volume_meranti_m3: '50,5' })
-    expect(b).toEqual({ judul: 'Addendum I', tgl_mulai: null, tgl_berakhir: null, volume_meranti_m3: 50.5, volume_rc_m3: 0, keterangan: null })
+    expect(b).toEqual({ judul: 'Addendum I', tgl_mulai: null, tgl_berakhir: null, volume_meranti_m3: 50.5, volume_rc_m3: 0, keterangan: null, harga_meranti_rp: null, harga_rc_rp: null, blok: [] })
+  })
+  it('tanggal server (RFC) jadi isian tanggal; harga baru butuh volume tambahan', () => {
+    expect(tglInput('Fri, 05 Dec 2025 00:00:00 GMT')).toBe('2025-12-05')
+    expect(tglInput('2025-12-05T00:00:00')).toBe('2025-12-05')
+    expect(tglInput(null)).toBe('')
+    const i = { ...ppKeInput(), judul: 'A', harga_meranti_rp: '748000' }
+    expect(Object.keys(validasiPerpanjangan(i))).toEqual(['harga_meranti_rp'])
+    expect(badanPerpanjangan({ ...i, volume_meranti_m3: '10' }).harga_meranti_rp).toBe(748000)
+  })
+  it('tarif per blok: dibaca, divalidasi, dikirim', () => {
+    const i = ppKeInput({
+      id: 1, id_po: 2, judul: 'A', tgl_mulai: null, tgl_berakhir: null, volume_meranti_m3: '100.0000', volume_rc_m3: null, keterangan: null,
+      blok: [{ kode_blok: 'TPTJ', volume_meranti_m3: '60.0000', harga_meranti_rp: '2500000', harga_rc_rp: null }],
+    })
+    expect(validasiPerpanjangan(i)).toEqual({})
+    expect(badanPerpanjangan(i).blok).toEqual([{
+      kode_blok: 'TPTJ', keterangan: null, volume_meranti_m3: 60, volume_rc_m3: null, volume_ki_m3: null,
+      harga_meranti_rp: 2500000, harga_rc_rp: null, harga_ki_rp: null,
+    }])
+    i.blok[0].volume_meranti_m3 = '101'
+    expect(validasiPerpanjangan(i).blok).toContain('Meranti')
   })
 })
 

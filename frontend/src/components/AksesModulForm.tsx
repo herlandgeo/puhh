@@ -7,17 +7,18 @@ import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
 
 interface Pilihan { kunci: string; nama: string }
-interface AksesUser { terbatas: boolean; modul: string[]; pilihan: Pilihan[] }
+interface AksesUser { terbatas: boolean; modul: string[]; pilihan: Pilihan[]; bagian: string | null; daftar_bagian: string[] }
 
 export default function AksesModulForm({ userId, username, onClose }: { userId: number; username: string; onClose: () => void }) {
   const [data, setData] = useState<AksesUser | null>(null)
   const [terbatas, setTerbatas] = useState(false)
   const [pilih, setPilih] = useState<Set<string>>(new Set())
   const [kirim, setKirim] = useState(false)
+  const [bagian, setBagian] = useState('')
 
   useEffect(() => {
     api.get<AksesUser>(`/user/${userId}/akses`)
-      .then(r => { setData(r.data); setTerbatas(r.data.terbatas); setPilih(new Set(r.data.modul)) })
+      .then(r => { setData(r.data); setTerbatas(r.data.terbatas); setPilih(new Set(r.data.modul)); setBagian(r.data.bagian ?? '') })
       .catch(e => { tampilGalat(e, 'Gagal memuat akses user'); onClose() })
   }, [userId, onClose])
 
@@ -35,8 +36,8 @@ export default function AksesModulForm({ userId, username, onClose }: { userId: 
   async function simpan() {
     setKirim(true)
     try {
-      await api.put(`/user/${userId}/akses`, { terbatas, modul: [...pilih] })
-      toast.success(terbatas ? `Akses ${username} dibatasi (${pilih.size} modul)` : `Akses ${username} tanpa batas`)
+      await api.put(`/user/${userId}/akses`, { terbatas, modul: [...pilih], bagian })
+      toast.success(terbatas ? `Akses ${username} dibatasi (${pilih.size} modul)` : bagian ? `${username} mengikuti akses bagian ${bagian}` : `Akses ${username} tanpa batas`)
       onClose()
     } catch (e) {
       tampilGalat(e, 'Gagal menyimpan akses')
@@ -51,12 +52,19 @@ export default function AksesModulForm({ userId, username, onClose }: { userId: 
         <div className="font-semibold text-sm">Akses modul — <span className="font-mono">{username}</span></div>
         {!data ? <div className="text-xs" style={{ color: 'var(--c-text2)' }}>Memuat…</div> : (
           <>
+            <div>
+              <label className="label">Bagian</label>
+              <select className="input" value={bagian} onChange={e => setBagian(e.target.value)}>
+                <option value="">— Tanpa bagian —</option>
+                {data.daftar_bagian.map(b => <option key={b}>{b}</option>)}
+              </select>
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={terbatas} onChange={e => setTerbatas(e.target.checked)} />
-              Batasi akses (hanya modul yang dicentang)
+              Batasi khusus user ini (menggantikan akses bagiannya)
             </label>
             <p className="text-xs" style={{ color: 'var(--c-text2)' }}>
-              Batasan ini tambahan dari hak role: user tetap hanya bisa melakukan yang diizinkan Hak Akses. Jika dimatikan, user tanpa batas.
+              Batasan ini tambahan dari hak role: user tetap hanya bisa melakukan yang diizinkan Hak Akses. Jika dimatikan, user mengikuti akses bagiannya (tanpa bagian = tanpa batas).
             </p>
             <div className={terbatas ? '' : 'opacity-50 pointer-events-none'}>
               <div className="text-xs font-semibold mb-1">Modul aplikasi</div>

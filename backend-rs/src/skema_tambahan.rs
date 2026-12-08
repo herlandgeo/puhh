@@ -59,6 +59,14 @@ pub const SQL: &[&str] = &[
         user_id INTEGER NOT NULL REFERENCES m_user(id) ON DELETE CASCADE,
         modul   TEXT NOT NULL,
         PRIMARY KEY (user_id, modul))",
+    // bagian/departemen: modul yang boleh dibuka seluruh anggotanya (akses.rs). Bawaan tanpa batas.
+    "CREATE TABLE IF NOT EXISTS m_bagian (
+        nama     TEXT PRIMARY KEY,
+        terbatas BOOLEAN NOT NULL DEFAULT FALSE,
+        modul    TEXT[] NOT NULL DEFAULT '{}')",
+    "INSERT INTO m_bagian (nama) VALUES ('PUHH & PHH'), ('Pemasaran'), ('Pemanfaatan Hasil Hutan'),
+        ('Management'), ('Perencanaan Hutan') ON CONFLICT (nama) DO NOTHING",
+    "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS bagian TEXT REFERENCES m_bagian(nama) ON UPDATE CASCADE ON DELETE SET NULL",
     // hak tulis Portal Industri (input/ubah/hapus); bawaan admin & superadmin. DO NOTHING: pilihan matriks tak ditimpa
     "INSERT INTO m_role_permission
        (feature_key, feature_label, feature_group, viewer, operator, admin_role, superadmin,
@@ -93,6 +101,9 @@ pub const SQL: &[&str] = &[
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS id_po_customer INTEGER REFERENCES m_customer_po(id) ON DELETE SET NULL",
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS no_po_customer TEXT",
     "CREATE INDEX IF NOT EXISTS ix_penjualan_olahan_po_customer ON t_penjualan_olahan (id_po_customer)",
+    // harga baru per perpanjangan, berlaku untuk volume tambahannya (lap_nominal::hitung)
+    "ALTER TABLE m_customer_perpanjangan ADD COLUMN IF NOT EXISTS harga_meranti_rp NUMERIC(16,2) CHECK (harga_meranti_rp >= 0)",
+    "ALTER TABLE m_customer_perpanjangan ADD COLUMN IF NOT EXISTS harga_rc_rp NUMERIC(16,2) CHECK (harga_rc_rp >= 0)",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
     // petak lapangan: isian manual (Data Ukur / unggah Pengukuran), terpisah dari `petak` yang diambil dari LHC
