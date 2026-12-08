@@ -29,7 +29,7 @@
 import {
   LayoutDashboard, TreePine, Ruler, Package, Layers, Tractor,
   ShoppingCart, QrCode, FileText, Map, Building2, Database,
-  Factory, UserCog, History, Settings, Terminal, Image, Blocks, PackageX, ClipboardCheck,
+  Factory, UserCog, History, Settings, Terminal, Image, Blocks, PackageX, ClipboardCheck, Route,
   type LucideIcon,
 } from 'lucide-react'
 import type { NilaiAuth } from '../hooks/useAuth'
@@ -75,6 +75,9 @@ export const NAV_ITEMS: ItemNav[] = [
   // DKDS / Afkir kayu bulat (afkir_kb.rs): batang keluar dari stok tanpa penjualan
   { to: '/afkir-kb', modul: 'lhp',  icon: PackageX,     label: 'DKDS / Afkir Kayu',
     group: 'Penjualan', area: 'primary', priority: 3, minRole: 'viewer' },
+  // Riwayat satu kayu dari LHC sampai terjual (lacak.rs)
+  { to: '/lacak-kayu', modul: 'lhp', icon: Route, label: 'Lacak Kayu',
+    group: 'Penjualan', area: 'primary', priority: 4, minRole: 'viewer' },
   { to: '/scan', modul: 'qr',      icon: QrCode,       label: 'QR & Scan',
     group: 'Penjualan', area: 'admin', onlyRoles: ['operator', 'superadmin'] },
 

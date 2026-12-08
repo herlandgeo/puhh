@@ -4,9 +4,9 @@ import { NAV_ITEMS, type ItemNav } from './nav'
 export const RUANG_KERJA: Record<string, { tugas: string; rute: string[] }> = {
   'Perencanaan Hutan': { tugas: 'Cruising, blok RKT, dan peta', rute: ['/lhc', '/map', '/master', '/laporan'] },
   'Pemanfaatan Hasil Hutan': { tugas: 'Pengukuran, penarikan, stapel, dan bucking', rute: ['/pengukuran', '/penarikan', '/stapel', '/lhp', '/scan'] },
-  'PUHH & PHH': { tugas: 'LHP, penjualan (SKSHHK), PSDH/DR, dan laporan', rute: ['/lhp', '/penjualan', '/afkir-kb', '/pengukuran', '/laporan'] },
-  'Pemasaran': { tugas: 'Pembeli, kontrak, stok, dan penjualan', rute: ['/customer', '/plugin', '/penjualan', '/lhp', '/industri'] },
-  'Management': { tugas: 'Ringkasan, persetujuan, dan laporan', rute: ['/dashboard', '/persetujuan', '/laporan', '/map'] },
+  'PUHH & PHH': { tugas: 'LHP, penjualan (SKSHHK), PSDH/DR, dan laporan', rute: ['/lhp', '/penjualan', '/afkir-kb', '/pengukuran', '/laporan', '/lacak-kayu'] },
+  'Pemasaran': { tugas: 'Pembeli, kontrak, stok, dan penjualan', rute: ['/customer', '/plugin', '/penjualan', '/lhp', '/industri', '/lacak-kayu'] },
+  'Management': { tugas: 'Ringkasan, persetujuan, dan laporan', rute: ['/dashboard', '/persetujuan', '/laporan', '/map', '/lacak-kayu'] },
 }
 
 /** Antrean "menunggu" (hitungan dari GET /api/tugas); `rute` = layar untuk mengerjakannya. */
