@@ -424,14 +424,14 @@ pub(crate) fn sql_rekap_skshhk(w: &str) -> String {
     format!(
         "SELECT TO_CHAR(p.tanggal_skshhk,'YYYY-MM-DD') AS tanggal, p.pembeli AS customer, p.no_skshhk,
                 COALESCE(lb.kelompok_jenis, lbb.kelompok_jenis) AS kelompok_jenis,
-                COUNT(*) FILTER(WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 20
-                                  AND COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) < 30) AS batang_kbs,
+                COUNT(*) FILTER(WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) > 19
+                                  AND COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) <= 29) AS batang_kbs,
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                    WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 20
-                      AND COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) < 30),0)::numeric, 2) AS volume_kbs,
-                COUNT(*) FILTER(WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 30) AS batang_kbb,
+                    WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) > 19
+                      AND COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) <= 29),0)::numeric, 2) AS volume_kbs,
+                COUNT(*) FILTER(WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) > 29) AS batang_kbb,
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                    WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) >= 30),0)::numeric, 2) AS volume_kbb,
+                    WHERE COALESCE(lb.diameter_rata_cm, lbb.diameter_rata_cm) > 29),0)::numeric, 2) AS volume_kbb,
                 COUNT(*) AS total_batang, ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS total_volume
          FROM t_penjualan p
          LEFT JOIN t_lhp_batang lb  ON lb.id_kayu=p.id_kayu AND p.is_bucking=FALSE

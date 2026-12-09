@@ -178,7 +178,12 @@ async fn buat_user(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         return galat(StatusCode::CONFLICT, "Username sudah dipakai");
     }
     let bagian = bagian_sah(&mut c, d.get("bagian")).await?;
-    let hash = hash_password(teks(&d, "password")?).await?;
+    let pw = teks(&d, "password")?;
+    // sama dengan setup & ganti password: layar saja tidak cukup
+    if pw.chars().count() < 8 {
+        return galat(StatusCode::BAD_REQUEST, "Password minimal 8 karakter");
+    }
+    let hash = hash_password(pw).await?;
     let mut p = Param::default();
     let mut sql_ins = format!(
         "INSERT INTO m_user (username, nama, jabatan, no_hp, password_hash, role)

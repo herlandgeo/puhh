@@ -882,4 +882,25 @@ mod tests {
         assert_eq!(alokasi_berurutan(0.0, 3.0, &[(None, 50.0, Label::Awal)]), vec![(Label::Awal, 3.0, 150.0)]);
         assert!(alokasi_berurutan(0.0, 0.0, &t).is_empty());
     }
+
+    fn ext(id: i64, vol: f64, harga: f64) -> Ext {
+        Ext { id, judul: Value::Null, vol: [vol, 0.0, 0.0], harga: [harga, 0.0, 0.0] }
+    }
+
+    #[test]
+    fn tahap_berjenjang_dan_nominal() {
+        // tanpa perpanjangan: satu tahap tak terbatas, harga blok mengalahkan harga PO
+        assert_eq!(susun_tahap(0, 100.0, 10.0, 120.0, &[]), vec![(None, 120.0, Label::Awal)]);
+        // perpanjangan tanpa harga ikut harga awal; perpanjangan kelompok lain diabaikan
+        let e = [ext(1, 5.0, 0.0), ext(2, 5.0, 300.0), Ext { id: 3, judul: Value::Null, vol: [0.0, 9.0, 0.0], harga: [0.0; 3] }];
+        let t = susun_tahap(0, 100.0, 10.0, 0.0, &e);
+        assert_eq!(t, vec![(Some(10.0), 100.0, Label::Awal), (Some(5.0), 100.0, Label::Pp(1)), (Some(5.0), 300.0, Label::Pp(2))]);
+        // blok yang hanya ada di perpanjangan: tidak punya tahap awal
+        assert_eq!(susun_tahap(0, 100.0, 0.0, 0.0, &e)[0].2, Label::Pp(1));
+        // nominal satu tahun = jumlah nominal per bulan (sebelum = volume bulan-bulan lalu)
+        let nominal = |seb: f64, vol: f64| alokasi_berurutan(seb, vol, &t).iter().map(|x| x.2).sum::<f64>();
+        let setahun = nominal(0.0, 22.0); // 10@100 + 5@100 + 5@300 + 2 kelebihan @300
+        assert_eq!(setahun, 1000.0 + 500.0 + 1500.0 + 600.0);
+        assert_eq!(nominal(0.0, 12.0) + nominal(12.0, 10.0), setahun);
+    }
 }

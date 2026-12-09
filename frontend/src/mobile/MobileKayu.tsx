@@ -30,8 +30,8 @@ export default function MobileKayu({ online, afterQueue, sub, onSub }: {
 }
 
 const SORTIMEN = ['KB', 'KBS', 'KBK'] as const
-// Sama dengan backend utils/diameter: ≤19 KBK, 20-29 KBS, ≥30 KB.
-const sortimenDari = (d: unknown) => { const n = Number(d) || 0; return n >= 30 ? 'KB' : n >= 20 ? 'KBS' : 'KBK' }
+// Sama dengan backend diameter.rs: ≤19 KBK, ≤29 KBS, selebihnya KB (19,5 cm = KBS).
+const sortimenDari = (d: unknown) => { const n = Number(d) || 0; return n > 29 ? 'KB' : n > 19 ? 'KBS' : 'KBK' }
 const MAKS_BARIS = 100
 
 /** Stok dari cache lapangan (batang AKTIF + potongan bucking belum terjual); tetap jalan tanpa sinyal. */

@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react'
 import {
   Plus, Edit2, Trash2, Key, Search, RefreshCw,
   Users, Shield, ChevronDown, Check, Minus, Lock,
-  Activity, Clock, UserCheck, UserX, Eye, EyeOff, AlertCircle, Wifi } from 'lucide-react'
+  Activity, Clock, UserCheck, UserX, Eye, EyeOff, Wifi } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
 import AksesModulForm from '../components/AksesModulForm'
@@ -37,46 +37,6 @@ const ROLE_CFG: Record<string, { bg: string; color: string; border: string; labe
   superadmin: { bg:'var(--t-merah-bg)', color:'var(--t-merah-tx2)', border:'var(--t-merah-garis)', label:'Superadmin', level:4 },
   industri:   { bg:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', border:'var(--t-hijau-garis)', label:'Industri',   level:0 },
 }
-
-const PERMISSIONS: { group: string; rows: { label: string; viewer: boolean; operator: boolean; admin: boolean; superadmin: boolean; note?: string }[] }[] = [
-  { group: 'Data & Stok',
-    rows: [
-      { label: 'Lihat Dashboard & Stok',      viewer:true,  operator:true,  admin:true,  superadmin:true  },
-      { label: 'Lihat Data LHC / LHP / BCK',  viewer:true,  operator:true,  admin:true,  superadmin:true  },
-      { label: 'Lihat Data Penjualan',         viewer:true,  operator:true,  admin:true,  superadmin:true  },
-      { label: 'Input LHC (Unggah / Manual)',  viewer:false, operator:true,  admin:true,  superadmin:true  },
-      { label: 'Input LHP & Bucking',          viewer:false, operator:true,  admin:true,  superadmin:true  },
-      { label: 'Input Penjualan',              viewer:false, operator:true,  admin:true,  superadmin:true  },
-    ]
-  },
-  { group: 'Edit & Hapus',
-    rows: [
-      { label: 'Edit Data LHC / LHP / BCK',   viewer:false, operator:true,  admin:false, superadmin:true },
-      { label: 'Edit / Batal Penjualan',       viewer:false, operator:true,  admin:false, superadmin:true },
-      { label: 'Hapus Potongan Bucking',       viewer:false, operator:true,  admin:false, superadmin:true  },
-      { label: 'Void Batang LHP',              viewer:false, operator:true,  admin:false, superadmin:true  },
-    ]
-  },
-  { group: 'Laporan & Master',
-    rows: [
-      { label: 'Buat LMKB / BAP / SIPASHUT', viewer:false, operator:true, admin:true, superadmin:true },
-      { label: 'Unduh PSDH / DR',           viewer:false, operator:true,  admin:true,  superadmin:true  },
-      { label: 'Kirim Email Laporan',          viewer:false, operator:true,  admin:true,  superadmin:true  },
-      { label: 'Master Data (Jenis, Blok…)',   viewer:false, operator:false, admin:true,  superadmin:true  },
-      { label: 'Master Pembeli',              viewer:false, operator:false, admin:true,  superadmin:true  },
-    ]
-  },
-  { group: 'Administrasi',
-    rows: [
-      { label: 'Lihat Audit Log',              viewer:false, operator:false, admin:true,  superadmin:true  },
-      { label: 'Ekspor Audit Log',             viewer:false, operator:false, admin:true,  superadmin:true  },
-      { label: 'Lihat Daftar User',            viewer:false, operator:false, admin:true,  superadmin:true  },
-      { label: 'Tambah / Edit User',           viewer:false, operator:false, admin:false, superadmin:true  },
-      { label: 'Reset Password User',          viewer:false, operator:false, admin:false, superadmin:true  },
-      { label: 'Nonaktifkan User',             viewer:false, operator:false, admin:false, superadmin:true  },
-    ]
-  },
-]
 
 /* ─── Helpers ────────────────────────────────────────────── */
 function timeAgo(dateStr: any) {
@@ -116,6 +76,9 @@ function RoleBadge({ role }: { role: string }) {
 /* ─── Sub-components ─────────────────────────────────────── */
 function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; isSuper: boolean; onSave: (d: Rec) => Promise<void>; onClose: () => void }) {
   const isEdit = !!initial?.id
+  // server tidak mengubah role/status akun sendiri; jangan tawarkan
+  const { user: saya } = useAuth()
+  const akunSendiri = isEdit && initial?.id === saya?.id
   const [form, setForm] = useState(initial ? { ...initial, password:'', bagian:initial.bagian || '' } : {
     username:'', nama:'', jabatan:'', no_hp:'', password:'', role:'operator', status:'Aktif', bagian:''
   })
@@ -213,7 +176,7 @@ function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; 
 
         <div>
           <label className="label">Role *</label>
-          <select className="input" value={form.role} disabled={isEdit && !isSuper}
+          <select className="input" value={form.role} disabled={(isEdit && !isSuper) || akunSendiri}
             onChange={e => set('role', e.target.value)}>
             {ROLES.map(r => <option key={r} value={r}>{ROLE_CFG[r].label}</option>)}
           </select>
@@ -239,7 +202,7 @@ function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; 
           </div>
         )}
 
-        {isEdit && (
+        {isEdit && !akunSendiri && (
           <div>
             <label className="label">Status</label>
             <select className="input" value={form.status} onChange={e => set('status', e.target.value)}>
@@ -312,34 +275,16 @@ function TabHakAkses() {
   const [perms, setPerms]     = useState<Rec[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving]   = useState<string | null>(null)
-  const [isStatic, setIsStatic] = useState(false)
+  const [galat, setGalat]     = useState('')
 
   const load = async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/admin/permissions')
-      if (data && data.length > 0) {
-        setPerms(data)
-      } else {
-        throw new Error('empty')
-      }
-    } catch {
-      // Fallback static - migration belum dijalankan atau API tidak tersedia
-      const staticPerms = PERMISSIONS.flatMap(({ group, rows }) =>
-        rows.map((r: Rec, i: number) => ({
-          feature_key:   group.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '_' + i,
-          feature_label: r.label,
-          feature_group: group,
-          viewer:        r.viewer,
-          operator:      r.operator,
-          admin_role:    r.admin,
-          superadmin:    r.superadmin,
-          is_locked:     !!r.note,
-          lock_note:     r.note || null,
-        }))
-      )
-      setPerms(staticPerms)
-      setIsStatic(true)
+      const { data } = await api.get('/admin/permissions', { silent: true })
+      setPerms(data || []); setGalat('')
+    } catch (e) {
+      // tampilkan galat, bukan matriks contoh: superadmin tak boleh mengira hak akses tersimpan
+      setPerms([]); setGalat(e.response?.data?.error || 'Gagal memuat matriks hak akses')
     } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
@@ -363,16 +308,16 @@ function TabHakAkses() {
     return acc
   }, {})
 
-  const DB_COLS = ['viewer', 'operator', 'admin_role', 'superadmin']
-
   const Cell = ({ row, col }: { row: Rec; col: string }) => {
     const val     = row[col]
     const key     = row.feature_key + col
     const isSaving = saving === key
 
-    if (!isSuper || isStatic) {
+    // superadmin selalu lolos di server; admin pada baris terkunci diblokir di kode (butuh_edit)
+    const terkunci = col === 'superadmin' || (col === 'admin_role' && row.is_locked)
+    if (!isSuper || terkunci) {
       return (
-        <td className="text-center py-2.5 px-3">
+        <td className="text-center py-2.5 px-3" title={terkunci ? (col === 'superadmin' ? 'Superadmin selalu punya akses' : row.lock_note || 'Terkunci') : undefined}>
           {val
             ? <Check size={15} style={{ color: 'var(--c-success)', margin: '0 auto' }}/>
             : <Minus size={13} style={{ color: '#cbd5e1', margin: '0 auto' }}/>
@@ -440,13 +385,7 @@ function TabHakAkses() {
 
       {/* Permissions Matrix */}
       <div className="card overflow-hidden">
-        {isStatic && isSuper && (
-          <div className="px-4 py-2.5 text-xs flex items-center gap-2 font-medium"
-            style={{ background: 'var(--c-warn-bg)', color: 'var(--c-warn)', borderBottom: '1px solid var(--c-warn)' }}>
-            <AlertCircle size={12}/> Mode baca saja - jalankan <code className="font-mono">flask db upgrade</code> (migrasi 0008) lalu muat ulang untuk mengaktifkan toggle
-          </div>
-        )}
-        {!isStatic && isSuper && (
+        {isSuper && (
           <div className="px-4 py-2.5 text-xs flex items-center gap-2 font-medium"
             style={{ background: 'var(--c-accent3)', color: 'var(--c-accent)', borderBottom: '1px solid var(--c-accent2)' }}>
             <Shield size={12}/> Mode Superadmin - klik centang untuk ubah hak akses per role
@@ -469,6 +408,8 @@ function TabHakAkses() {
                 <tr><td colSpan={MATRIX_ROLES.length + 1} className="text-center py-10">
                   <Spinner size={24} className="ld-tengah" />
                 </td></tr>
+              ) : galat ? (
+                <tr><td colSpan={MATRIX_ROLES.length + 1} className="text-center py-8" style={{ color: 'var(--c-danger)' }}>{galat}</td></tr>
               ) : Object.entries(groups).map(([group, groupRows]) => (
                 <>
                   <tr key={group} style={{ background: 'var(--c-surface2)' }}>
@@ -495,7 +436,7 @@ function TabHakAkses() {
           </table>
         </div>
         <div className="px-4 py-2.5 text-xs flex items-center gap-3" style={{ color: 'var(--c-text3)', borderTop: '1px solid var(--c-border)' }}>
-          {isSuper && <span className="flex items-center gap-1"><Check size={11} style={{ color: 'var(--c-success)' }}/> = Klik untuk toggle akses (semua kolom dapat diubah)</span>}
+          {isSuper && <span className="flex items-center gap-1"><Check size={11} style={{ color: 'var(--c-success)' }}/> = Klik untuk ubah akses. Kolom Superadmin, dan kolom Admin pada fitur yang terkunci, tidak bisa diubah.</span>}
         </div>
       </div>
     </div>
