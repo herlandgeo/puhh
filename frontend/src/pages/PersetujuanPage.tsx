@@ -162,6 +162,25 @@ const LABEL_AKSI: Record<string, string> = {
   dibatalkan: 'Dibatalkan pengaju', gagal: 'Disetujui, tetapi gagal dimasukkan',
 }
 
+const LABEL_KOLOM: Record<string, string> = {
+  nama_customer: 'Nama Pembeli', kode_customer: 'Kode Pembeli', id_customer: 'ID Pembeli', alamat: 'Alamat', email: 'Email',
+  telepon: 'Telepon', npwp: 'NPWP', kontak: 'Kontak', no_po_kontrak: 'No. PO/Kontrak', no_po: 'No. PO/Kontrak',
+  tgl_mulai: 'Tanggal Mulai', tgl_berakhir: 'Tanggal Berakhir', status: 'Status', keterangan: 'Keterangan',
+  kode_blok: 'Blok', nama_blok: 'Nama Blok', blok: 'Rincian per Blok',
+  harga_meranti_rp: 'Harga Kel. Meranti (Rp.)', harga_rc_rp: 'Harga Kel. Rimba Campuran (Rp.)', harga_ki_rp: 'Harga Kel. Kayu Indah (Rp.)',
+  volume_meranti_m3: 'Volume Kel. Meranti (m³)', volume_rc_m3: 'Volume Kel. Rimba Campuran (m³)', volume_ki_m3: 'Volume Kel. Kayu Indah (m³)',
+  volume_stapel_meranti_m3: 'Volume Stapel Meranti (m³)', volume_stapel_rc_m3: 'Volume Stapel Rimba Campuran (m³)',
+  volume_m3: 'Volume (m³)', total_volume_m3: 'Total Volume (m³)',
+}
+/** Nama kolom data → judul baku; kolom yang belum dikenal dirapikan dari namanya (harga_x_rp → Harga X (Rp.)). */
+function labelKolom(k: string): string {
+  if (LABEL_KOLOM[k]) return LABEL_KOLOM[k]
+  const satuan = k.endsWith('_rp') ? ' (Rp.)' : k.endsWith('_m3') ? ' (m³)' : ''
+  const kata = k.replace(/_(rp|m3)$/, '').split('_').filter(Boolean)
+    .map(w => ({ tgl: 'Tanggal', no: 'No.', id: 'ID', rc: 'Rimba Campuran', ki: 'Kayu Indah' } as Record<string, string>)[w] ?? w[0].toUpperCase() + w.slice(1))
+  return kata.join(' ') + satuan
+}
+
 /** Isi badan JSON: objek → tabel kunci/nilai; daftar objek → tabel baris. */
 function IsiData({ data }: { data: unknown }) {
   if (data == null) return <div style={{ color: 'var(--c-text3)' }}>Tanpa isi</div>
@@ -174,14 +193,14 @@ function IsiData({ data }: { data: unknown }) {
     <div className="space-y-2">
       {kepala && kepala.length > 0 && (
         <table className="tbl"><tbody>
-          {kepala.map(([k, v]) => <tr key={k}><td className="font-mono" style={{ width: 200 }}>{k}</td><td>{teks(v)}</td></tr>)}
+          {kepala.map(([k, v]) => <tr key={k}><td style={{ width: 240 }}>{labelKolom(k)}</td><td>{teks(v)}</td></tr>)}
         </tbody></table>
       )}
       {daftar && (
         <div className="max-h-72 overflow-auto border rounded" style={{ borderColor: 'var(--c-border)' }}>
           <table className="tbl">
             <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
-              <tr><th>#</th>{kolom.map(k => <th key={k}>{k}</th>)}</tr>
+              <tr><th>#</th>{kolom.map(k => <th key={k}>{labelKolom(k)}</th>)}</tr>
             </thead>
             <tbody>{daftar.slice(0, 500).map((r, i) => (
               <tr key={i}><td>{i + 1}</td>{kolom.map(k => <td key={k}>{teks((r as Rec)?.[k])}</td>)}</tr>
@@ -357,10 +376,11 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
             </ol>
           </div>
 
-          {p.hasil != null && (
-            <div className="border rounded p-2" style={{ borderColor: p.status === 'gagal' ? 'var(--c-danger)' : 'var(--c-border)' }}>
-              <div className="font-semibold">Hasil saat dimasukkan</div>
-              <div className="break-all">{p.hasil.error || p.hasil.message || p.hasil.pesan || JSON.stringify(p.hasil).slice(0, 600)}</div>
+          {/* jawaban mentah server tidak ditampilkan: hanya pesan galat saat gagal dimasukkan */}
+          {p.status === 'gagal' && p.hasil != null && (
+            <div className="border rounded p-2" style={{ borderColor: 'var(--c-danger)' }}>
+              <div className="font-semibold">Gagal dimasukkan</div>
+              <div className="break-all">{p.hasil.error || p.hasil.message || p.hasil.pesan || 'Server menolak data ini.'}</div>
             </div>
           )}
 

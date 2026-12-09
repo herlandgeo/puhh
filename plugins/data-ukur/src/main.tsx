@@ -274,8 +274,13 @@ function App() {
     const peta = new Map(daftar.map(p => [p.id, p]))
     let berubah = false
     for (const b of d) {
-      if (b.data.status !== 'diajukan' || !b.data.pengajuan_id) continue
+      if (!b.data.pengajuan_id) continue
       const p = peta.get(b.data.pengajuan_id)
+      // baris yang sudah masuk hanya berubah bila superadmin mengembalikannya ke draf (status 'ditolak')
+      if (b.data.status === 'masuk' && p?.status === 'ditolak') {
+        await puhh.simpan.tulis(KOL, { ...b.data, status: 'draf', catatan_review: p.catatan }, b.id); berubah = true; continue
+      }
+      if (b.data.status !== 'diajukan') continue
       const baru: Ukur | null = !p ? { ...b.data, status: 'draf', pengajuan_id: null, no_pengajuan: null }
         : p.status === 'ditolak' ? { ...b.data, status: 'draf', catatan_review: p.catatan }
         : p.status === 'disetujui' ? { ...b.data, status: 'masuk' } : null
