@@ -2,7 +2,7 @@
 // pemisah ribuan bukan selera: 2 desimal untuk volume layar, 4 desimal untuk
 // LMKB dan Portal Industri. Uji ini menjaga aturan itu tidak bergeser diam-diam.
 import { describe, it, expect } from 'vitest'
-import { fmtAngka, fmtVol, fmtVol4, fmtNum, fmtDiam, fmtInt, fmtRp,
+import { fmtBulan, fmtAngka, fmtVol, fmtVol4, fmtNum, fmtDiam, fmtInt, fmtRp,
          fmtTgl, fmtTglJam, fmtTglSlash, fmtTglSlashJam, fmtTglHari, fmtKoord } from '../fmt'
 
 describe('fmtAngka', () => {
@@ -86,5 +86,16 @@ describe('fmtKoord', () => {
   it('enam angka di belakang koma', () => {
     expect(fmtKoord(116.8)).toBe('116.800000')
     expect(fmtKoord(null)).toBe('-')
+  })
+})
+
+describe('fmtBulan', () => {
+  it('YYYY-MM jadi nama bulan pendek', () => {
+    expect(fmtBulan('2026-11')).toBe('Nov 2026')
+    expect(fmtBulan('2026-01-15')).toBe('Jan 2026')
+  })
+  it('kosong = "-", bentuk lain apa adanya', () => {
+    expect(fmtBulan(null)).toBe('-')
+    expect(fmtBulan('Triwulan 1')).toBe('Triwulan 1')
   })
 })

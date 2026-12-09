@@ -772,9 +772,9 @@ export default function BuckingPage({ embedded = false }) {
     [embedded, pagination, page])
 
   const kolom: (Kolom<BuckingRow> | false)[] = [
-    { kunci: 'id_potongan', label: 'ID Potongan', lebar: 110,
+    { kunci: 'id_potongan', label: 'ID Potongan', lebar: 110, sorot: 'batang',
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_potongan}</span> },
-    { kunci: 'id_batang_induk', label: 'Batang Induk', lebar: 100 },
+    { kunci: 'id_batang_induk', label: 'Batang Induk', lebar: 100, sorot: 'batang' },
     { kunci: 'id_barcode_potongan', label: 'ID Barcode', lebar: 200 },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },

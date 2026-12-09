@@ -9,6 +9,7 @@ import { fmtVol, fmtTglSlash } from '../../utils/fmt'
 import type { Rec } from '../../types/data'
 
 import Spinner from '../../components/Spinner'
+import SorotLhp from '../../components/KartuLhp'
 export function TabStapelMeter() {
   const fmtV2   = fmtVol
   const fmtTgl2 = fmtTglSlash
@@ -159,7 +160,7 @@ export function TabStapelMeter() {
                 : <>
                   {lhpData.data.map((r: Rec) => (
                     <tr key={r.id}>
-                      <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp}</td>
+                      <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}><SorotLhp no={r.no_lhp} /></td>
                       <td className="font-mono text-xs">{fmtTgl2(r.tanggal)}</td>
                       <td className="text-xs">{r.tumpukkan || '-'}</td>
                       <td className="text-xs">{r.lokasi_petak || '-'}</td>

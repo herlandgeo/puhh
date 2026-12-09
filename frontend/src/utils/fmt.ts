@@ -56,6 +56,12 @@ export const fmtTgl = (str: Waktu): string => {
   } catch { return String(str) }
 }
 
+// Format bulan dari 'YYYY-MM' (TO_CHAR SQL): 'Nov 2026'
+export const fmtBulan = (ym: Waktu): string => {
+  const m = /^(\d{4})-(\d{2})/.exec(String(ym ?? ''))
+  return m ? `${BLN[+m[2]]} ${m[1]}` : (ym ? String(ym) : '-')
+}
+
 // Format tanggal+jam: 10 Mar 2026 14:32
 export const fmtTglJam = (str: Waktu): string => {
   if (!str) return '-'

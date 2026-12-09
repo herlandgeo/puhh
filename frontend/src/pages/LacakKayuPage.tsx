@@ -7,6 +7,8 @@ import { useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import api, { tampilGalat } from '../utils/api'
 import Spinner from '../components/Spinner'
+import SorotLhp from '../components/KartuLhp'
+import SorotPo from '../components/KartuPo'
 import { useStatusHalaman } from '../components/BarStatus'
 import { fmtTgl, fmtTglSlashJam, fmtVol, fmtDiam } from '../utils/fmt'
 import type { Rec } from '../types/data'
@@ -66,7 +68,9 @@ export default function LacakKayuPage() {
             <table className="tbl whitespace-nowrap">
               <thead><tr>{t.kol.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
               <tbody>{hasil![t.k].map((r, n) => (
-                <tr key={n}>{t.kol.map(([k, , j]) => <td key={k} className={j === 'vol' || j === 'diam' ? 'num' : ''}>{tampil(r[k], j)}</td>)}</tr>
+                <tr key={n}>{t.kol.map(([k, , j]) => <td key={k} className={j === 'vol' || j === 'diam' ? 'num' : ''}>
+                  {k === 'no_lhp' ? <SorotLhp no={r[k]}>{tampil(r[k], j)}</SorotLhp>
+                    : k === 'po_perjanjian' ? <SorotPo no={r[k]}>{tampil(r[k], j)}</SorotPo> : tampil(r[k], j)}</td>)}</tr>
               ))}</tbody>
             </table>
           </div>

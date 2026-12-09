@@ -1267,3 +1267,54 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .hp-progres > i { display: block; height: 6px; border-radius: 3px; background: var(--c-surface2); overflow: hidden; }
 .hp-progres > i > i { display: block; height: 100%; background: var(--c-blue); transition: width .25s ease-out; }
 @media (prefers-reduced-motion: reduce) { .hp-putar { animation: none; } }
+
+/* ── KARTU SOROT (components/KartuSorot.tsx, KartuBatang.tsx): ringkasan kode yang disorot ── */
+.sorot { cursor: help; border-bottom: 1px dotted var(--c-border2); outline-offset: 2px; border-radius: 2px; }
+.sorot:hover, .sorot:focus-visible { border-bottom-color: var(--c-accent); }
+.sorot:focus-visible { outline: 2px solid var(--c-blue); }
+.kartu-sorot {
+  position: fixed; z-index: 60; padding: 12px 14px; border-radius: 6px;
+  background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-border);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, .14); font-size: 12px; line-height: 1.4;
+  animation: ks-muncul .14s ease-out; overflow-y: auto; overscroll-behavior: contain;
+}
+@keyframes ks-muncul { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .kartu-sorot { animation: none; } }
+.ks-kepala { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.ks-sub { color: var(--c-text2); margin: 2px 0 8px; }
+.ks-blok { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.ks-kosong { color: var(--c-text2); padding: 6px 0; }
+.ks-sel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; margin: 0 0 10px;
+  padding: 8px 0; border-top: 1px solid var(--c-border); border-bottom: 1px solid var(--c-border); }
+.ks-sel dt { color: var(--c-text3); font-size: 10.5px; }
+.ks-sel dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ks-jalur { list-style: none; margin: 0 0 10px; padding: 0; }
+.ks-langkah { position: relative; display: grid; grid-template-columns: 14px 54px 1fr auto; align-items: baseline;
+  gap: 6px; padding: 2px 0; color: var(--c-text3); }
+.ks-langkah::before { content: ''; position: absolute; left: 4px; top: 13px; bottom: -6px; width: 1px; background: var(--c-border); }
+.ks-langkah:last-child::before { display: none; }
+.ks-titik { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--c-border2); background: var(--c-surface);
+  position: relative; top: 1px; }
+.ks-langkah[data-aktif] { color: var(--c-text); }
+.ks-langkah[data-aktif] .ks-titik { background: var(--c-accent); border-color: var(--c-accent); }
+.ks-judul { font-weight: 600; }
+.ks-isi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ks-tgl { color: var(--c-text2); font-size: 11px; white-space: nowrap; }
+.ks-buka { width: 100%; justify-content: center; }
+.ks-potong { word-break: break-all; }
+.ks-status { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.ks-tabel { width: 100%; border-collapse: collapse; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.ks-tabel th { text-align: left; font-weight: 600; font-size: 10.5px; color: var(--c-text3); padding: 3px 4px; border-bottom: 1px solid var(--c-border); }
+.ks-tabel td { padding: 3px 4px; border-bottom: 1px solid var(--c-border); }
+.ks-tabel .num { text-align: right; }
+.ks-tabel tfoot td { font-weight: 700; background: var(--c-surface2); border-bottom: 0; }
+.ks-tombol { display: flex; gap: 6px; }
+.ks-tombol .btn { flex: 1; justify-content: center; }
+.ks-real { margin: 0 0 8px; }
+.ks-real-kepala { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.ks-real-kepala span { color: var(--c-text2); }
+.ks-bilah { height: 6px; border-radius: 3px; background: var(--c-surface2); overflow: hidden; margin: 3px 0 2px; }
+.ks-bilah > i { display: block; height: 100%; border-radius: 3px; }
+.ks-real-sisa { color: var(--c-text3); font-size: 11px; }
+.ks-alasan { margin: 0 0 8px; padding: 6px 8px 6px 22px; border-radius: 5px; background: var(--c-warn-bg); color: var(--c-warn); font-size: 11px; }
+.ks-alasan.ks-bahaya { background: var(--c-danger-bg, var(--c-warn-bg)); color: var(--c-danger); }

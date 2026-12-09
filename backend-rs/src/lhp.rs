@@ -36,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/lhp/generate-dari-pengukuran", post(generate_dari_pengukuran))
         .route("/api/lhp/stats", get(statistik))
         .route("/api/lhp/rekap", get(rekap))
+        .route("/api/lhp/ringkas", get(ringkas))
         .route("/api/lhp/next-id", get(next_id))
         .route("/api/lhp/lhc-pending", get(lhc_pending))
         .route("/api/lhp/{id}", get(detail).put(ubah).delete(void))
@@ -72,7 +73,8 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let cari = arg(&a, "q").trim();
     if !cari.is_empty() {
         let n = p.ikat(Some(format!("%{cari}%")));
-        w.push(format!("(id_kayu ILIKE {n} OR jenis ILIKE {n} OR petak ILIKE {n})"));
+        // sesuai petunjuk kotak cari: ID batang, barcode, No. LHP (+ jenis, petak)
+        w.push(format!("(id_kayu ILIKE {n} OR id_barcode ILIKE {n} OR no_lhp ILIKE {n} OR jenis ILIKE {n} OR petak ILIKE {n})"));
     }
     if !arg(&a, "blok").is_empty() {
         w.push(format!("kode_blok={}", p.ikat_str(arg(&a, "blok"))));
@@ -184,6 +186,52 @@ async fn statistik(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
 }
 
 // ── rekap ──────────────────────────────────────────────────
+
+/// Ringkasan satu No. LHP untuk kartu sorot: kelompok × sortimen (dari diameter), status batang,
+/// kelengkapan tarif PSDH/DR, dan pembayaran (NTPN). LHP stapel ikut dari `t_stapel_meter_lhp`.
+/// SATU kueri (basis data jauh).
+fn sql_ringkas() -> String {
+    format!(
+        "WITH b AS (SELECT * FROM t_lhp_batang WHERE no_lhp = $1 AND status_baris <> 'VOID'),
+              -- grup tarif sama dengan laporan PSDH/DR (jenis × kelompok × sortimen)
+              g AS (SELECT DISTINCT jenis, kelompok_jenis, LOWER(TRIM(jenis)) AS j, {srt} AS s FROM b)
+         SELECT json_build_object(
+           'no_lhp', $1::text,
+           'tanggal', (SELECT MIN(tanggal_lhp) FROM b),
+           'batang', (SELECT COUNT(*) FROM b),
+           'volume', (SELECT COALESCE(SUM(volume_m3), 0) FROM b),
+           'blok', (SELECT COALESCE(json_agg(DISTINCT kode_blok), '[]') FROM b WHERE COALESCE(kode_blok, '') <> ''),
+           'tpk', (SELECT COALESCE(json_agg(DISTINCT tpk_hutan), '[]') FROM b WHERE COALESCE(tpk_hutan, '') <> ''),
+           'kontraktor', (SELECT COALESCE(json_agg(DISTINCT kontraktor), '[]') FROM b WHERE COALESCE(kontraktor, '') <> ''),
+           'grup', (SELECT COALESCE(json_agg(x ORDER BY x.kelompok, x.sortimen), '[]') FROM (
+               SELECT COALESCE(kelompok_jenis, '-') AS kelompok, {srt} AS sortimen, COUNT(*) AS batang,
+                      COALESCE(SUM(volume_m3), 0) AS volume
+                 FROM b GROUP BY 1, 2) x),
+           'status', (SELECT COALESCE(json_object_agg(st, n), '{{}}') FROM (
+               SELECT status_baris::text AS st, COUNT(*) AS n FROM b GROUP BY 1) x),
+           'tarif_grup', (SELECT COUNT(*) FROM g),
+           'tarif_terisi', (SELECT COUNT(*) FROM g WHERE EXISTS (SELECT 1 FROM t_tarif_psdh_lhp t
+               WHERE t.no_lhp = $1 AND LOWER(TRIM(t.jenis)) = g.j AND t.sortimen = g.s)),
+           'ntpn_psdh', (SELECT COUNT(*) FROM b WHERE EXISTS (SELECT 1 FROM t_dr_psdh d
+               WHERE d.id_barcode_ref = b.id_barcode AND COALESCE(d.ntpn_psdh, '') <> '')),
+           'ntpn_dr', (SELECT COUNT(*) FROM b WHERE EXISTS (SELECT 1 FROM t_dr_psdh d
+               WHERE d.id_barcode_ref = b.id_barcode AND COALESCE(d.ntpn_dr, '') <> '')),
+           'stapel', (SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE json_build_object(
+               'baris', COUNT(*), 'volume', COALESCE(SUM(total_volume), 0)) END
+               FROM t_stapel_meter_lhp WHERE no_lhp = $1))",
+        srt = crate::diameter::sql_sortimen_expr("diameter_rata_cm"),
+    )
+}
+
+async fn ringkas(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<Response, ApiError> {
+    let no = arg(&a, "no").trim().to_string();
+    if no.is_empty() || no.len() > 200 {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Isi No. LHP"));
+    }
+    let (v,): (Value,) = sqlx::query_as(&sql_ringkas()).bind(&no).persistent(false)
+        .fetch_one(&s.pool).await.map_err(db::galat_db)?;
+    Ok(Json(v).into_response())
+}
 
 async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let mut p = Param::default();

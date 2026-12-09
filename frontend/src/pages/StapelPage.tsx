@@ -367,7 +367,7 @@ function TabLHP({ rekap }: { rekap: Rec | null }) {
       <TabelAtribut
         judul="LHP stapel" kunciBaris="id"
         kolom={[
-    { kunci: 'no_lhp', label: 'No LHP', lebar: 140, render: r => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_lhp}</span> },
+    { kunci: 'no_lhp', label: 'No LHP', lebar: 140, sorot: 'lhp', render: r => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_lhp}</span> },
     { kunci: 'tanggal', label: 'Tanggal', lebar: 90, format: fmtTgl },
     { kunci: 'tumpukkan', label: 'Tumpukkan', lebar: 110 },
     { kunci: 'lokasi_petak', label: 'Lokasi Petak', lebar: 120 },
@@ -569,7 +569,7 @@ function TabPenjualan({ rekap }: { rekap: Rec | null }) {
         judul="Penjualan / PO stapel" kunciBaris="id"
         kolom={[
     { kunci: 'no_skshhk', label: 'No SKSHHK', lebar: 150, render: r => <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{r.no_skshhk}</span> },
-    { kunci: 'no_po', label: 'No PO', lebar: 120 },
+    { kunci: 'no_po', label: 'No PO', lebar: 120, sorot: 'po' },
     { kunci: 'tanggal', label: 'Tanggal', lebar: 90, format: fmtTgl },
     { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => r.kelompok_jenis ? (
         <span className="badge"

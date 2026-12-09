@@ -11,6 +11,7 @@ import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { TabelTarifLhp, useRincianLhp, tarifBerubah, kunciTarif, simpanTarifLhp, ModalUnggahTarif, urlLaporanPsdh } from './TarifLhp'
 import TombolPratinjau from '../../components/TombolPratinjau'
+import SorotLhp from '../../components/KartuLhp'
 import { unduhBerkas } from '../../utils/preview'
 import { useLebarKolom } from '../../hooks/useLebarKolom'
 
@@ -214,8 +215,8 @@ export function TabPSDH() {
                   <tr><td colSpan={11}><EmptyState/></td></tr>
                 ) : stapelRows.map((r: Rec) => (
                   <tr key={r.no_lhp}>
-                    <td className="font-mono text-xs truncate" style={kl.td('no_lhp')} title={r.no_lhp}>
-                      {r.no_lhp}
+                    <td className="font-mono text-xs truncate" style={kl.td('no_lhp')}>
+                      <SorotLhp no={r.no_lhp} />
                       {!r.tarif_ada && <span className="ml-1 text-amber-400" title="Tarif stapel belum diisi">*</span>}
                       {menungguLhp(r.no_lhp) && <span className="badge badge-amber ml-1">Menunggu persetujuan</span>}
                     </td>
@@ -263,8 +264,8 @@ export function TabPSDH() {
                   <tr><td colSpan={10}><EmptyState/></td></tr>
                 ) : lhpRows.map((r: Rec,i: number) => (
                   <tr key={i}>
-                    <td className="font-mono text-xs truncate" style={kl.td('no_lhp')} title={r.no_lhp}>
-                      {r.no_lhp}
+                    <td className="font-mono text-xs truncate" style={kl.td('no_lhp')}>
+                      <SorotLhp no={r.no_lhp} />
                       {r.stapel && <span className="badge badge-blue ml-1">Stapel</span>}
                       {r.tarif_lengkap === false && <span className="ml-1 text-amber-400" title="Sebagian spesies/sortimen belum diisi tarifnya">*</span>}
                       {menungguLhp(r.no_lhp) && <span className="badge badge-amber ml-1">Menunggu persetujuan</span>}
