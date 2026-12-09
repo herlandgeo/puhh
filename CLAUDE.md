@@ -326,17 +326,28 @@ Laporan → Wajib Pemerintah → **BA Stok Opname**. `GET /api/laporan/ba-stok-o
 - PSDH/DR = volume grup LHP × tarif per No. LHP (`TarifLhp`, sama dengan laporan PSDH/DR); realisasi = LHP yang sudah ber-NTPN (`t_dr_psdh`). LHP tanpa tarif tidak dijumlah dan dicatat.
 - Lembar BA memakai `Ba::jaga` (perkiraan tinggi baris) supaya tabel tidak terbelah antar halaman.
 
-### Rekap Bulanan (`lap_rekap_bulanan.rs` + helper `lap_rekap_bulanan.rs`) — aturan periode & konsistensi
+### Rekap Bulanan (`backend-rs/src/lap_rekap_bulanan.rs`) — aturan periode & konsistensi
 
-Endpoint `backend-rs/src/laporan.rs` `/rekap-bulanan/download?tahun=&bulan=&ttd_id=` (+ `/preview`). 11 sheet meniru file referensi "Laporan Penjualan & Stok Kayu (Bulan X 20YY).xlsx". Nama sheet: `Penj_*_1..3`, `Jual_Per_Diameter_4`, `Jual_Per_Tahun_5`, `Jual_Per_Mitra_Kayu_Bulat_6`, `Jual_Per_Mitra_Stapelmeter_7`, `Jual_PerTahun_Prod_8`, `Stok_Kayu_Jenis_Diameter_9`, `Prod_Ukur_10`, `Prod_LHP_11`.
+Endpoint `/api/laporan/rekap-bulanan/download?tahun=&bulan=&ttd_id=` (+ `/preview`). 11 sheet meniru file referensi "Laporan Penjualan & Stok Kayu (Bulan X 20YY).xlsx". Diverifikasi terhadap kode + DB uji 2026-12-10 (stok = status AKTIF, Grand Total jual sama di semua lembar untuk Nov 2026 & Des 2025).
 
-> **Catatan:** generator 8-sheet lama (`Tabel_1..8`) sudah dihapus. Aturan di bawah ditulis untuk penomoran lama `Tabel_N`; pemetaannya ke sheet 11 belum diverifikasi ulang — cek saat mengubah logika.
+| Sheet | Isi | Periode jual |
+|---|---|---|
+| `Penj_<Bln>_<yy>_1` | per pembeli (industri dulu) + stok per tahun produksi | bulan itu saja |
+| `Penj_Jan_<Bln>_<yy>_2` | idem | 1 Jan – akhir bulan |
+| `Penj_Th_Sampai_<Bln>_<yy>_3` | idem | seluruh waktu s/d akhir bulan |
+| `Jual_Per_Diameter_4` | Meranti/RC × 6 kelas diameter: jual, stok | seluruh waktu s/d akhir bulan |
+| `Jual_Per_Tahun_5` | per **tahun transaksi** (`jual_tahun`) × kelompok, kolom Industri | idem |
+| `Jual_Per_Mitra_Kayu_Bulat_6` | per Buyer / PO: jual, PO, sisa; stok global satu blok di bawah | idem |
+| `Jual_Per_Mitra_Stapelmeter_7` | stapel per Buyer → PO | idem |
+| `Jual_PerTahun_Prod_8` | per **tahun produksi** (`prod_tahun` = tahun `tanggal_lhp`) × blok: industri, jual, stok | idem |
+| `Stok_Kayu_Jenis_Diameter_9` | stok per jenis × diameter | posisi akhir bulan |
+| `Prod_Ukur_10`, `Prod_LHP_11` | produksi pengukuran / LHP blok RKT tahun itu (+ RKT-CO tahun lalu): s/d bulan lalu & bulan ini | — |
 
-- **Semua angka KUMULATIF year-to-date** s/d akhir bulan terpilih (penjualan & stok), BUKAN satu bulan. kueri penjualan di `ambil_data` memfilter `tanggal <= akhir_bulan` (jangan `DATE_TRUNC('month')=bulan`).
-- **Grand Total jual WAJIB identik** antar sheet penjualan (lama: Tabel_1, Tabel_2, Tabel_4). Sumber bug klasik: (a) sheet per-diameter lupa kelas 10-19 cm (KBK) → pakai `KELAS6 = ["10-19 cm"]+KELAS5` (`lap_rekap_bulanan.rs`); (b) akumulasi sub/grand dari nilai RAW, `round()` hanya saat tulis sel — jangan `sub += round(x)` (drift ±0.1).
-- **Tabel_3** ("Tahun Penjualan") group per **tahun transaksi** = `jual_tahun` (`EXTRACT(YEAR FROM tanggal_skshhk)`), BUKAN tahun produksi. Kolom "Industri" = pembeli IUI PT. ITCI Kartika Utama (`INDUSTRI_KEYWORDS`). **Tabel_6** ("Tahun Produksi") tetap pakai `_prod_tahun` (tahun `tanggal_lhp`).
-- **Tabel_8 (Stapel)** 6 kolom (Penjualan | Stok | Total | PO/Kontrak | Sisa), layout meniru referensi: grup **Buyer → PO** (buyer header, lalu PO sub-header, Meranti/RC, Sub Total). Baris HANYA PO customer terdaftar di `m_customer_po` kuota stapel >0; penjualan `tujuan` bebas tak ditampilkan. Group jual by **customer** (kueri stapel JOIN `m_customer` via `id_customer`, BUKAN field `tujuan` yang sering salah). Stok stapel BUKAN per-PO: stok global = LHP gross (dari `t_stapel_meter_lhp`, BUKAN `t_stapel_meter` pengukuran) − total jual tampil, ditaruh di baris RC tiap PO + Sub Total; **Grand Total stok dihitung SEKALI** (bukan jumlah per-PO). Total keseluruhan = penjualan + stok global = LHP gross.
-- **Bucking/potongan WAJIB ikut dua sisi.** Jual: kueri penjualan sudah handle via `is_bucking` (join `t_bucking`). Stok = batang `t_lhp_batang` AKTIF **+ UNION** potongan `t_bucking` `status='AKTIF'` (batang DIBUCKING keluar dari stok, potongan aktif gantinya — pakai diameter/volume potongan, kelompok/jenis/blok/tahun dari batang induk). Jangan baca `t_lhp_batang` saja untuk stok kalau ada bucking.
+- Lembar 1–2 SENGAJA bukan kumulatif penuh; lembar 3–9 kumulatif **sejak awal data** sampai akhir bulan (filter `tanggal_skshhk <= akhir_bulan`, bukan sejak 1 Januari). Jangan ganti dengan `DATE_TRUNC('month')`.
+- **Grand Total jual WAJIB identik** di lembar 3, 4, 5, 6, 8 (semua dari `ambil_data`, kecuali lembar 3 dari `jual_buyer`). Kelas 10-19 cm wajib ada (`KELAS6`); total ditulis sebagai rumus `SUM` atas sel, `volume_jual` tersimpan 2 desimal sehingga tidak ada selisih pembulatan. Batang tanpa diameter tidak masuk kelas mana pun di lembar 4 (saat ini 0 baris).
+- Kolom "Industri" = pembeli IUI PT. ITCI Kartika Utama (`is_industri`, kata kunci sama dengan Portal Industri).
+- **Stapel (lembar 7)**: hanya PO terdaftar di `m_customer_po` dengan kuota stapel > 0; penjualan dikelompokkan per customer (`id_customer`), `tujuan` hanya cadangan nama. Stok = Σ `t_stapel_meter_lhp.total_volume` − jual RC pada PO yang tampil, ditaruh di baris RC; Grand Total stok diambil sekali. Batas yang diketahui: LHP stapel dianggap Rimba Campuran semua, jadi jual stapel Meranti dan jual tanpa PO terdaftar TIDAK mengurangi stok (di DB uji per 2026-12-10 keduanya nol).
+- **Stok** = batang non-VOID yang belum terjual/di-bucking pada tanggal itu **+** potongan bucking yang belum terjual (diameter/volume potongan, kelompok/jenis/blok/tahun dari induk). Hasilnya sama dengan status AKTIF bila dihitung untuk hari ini. Batang/potongan AFKIR belum dikecualikan (DKDS kayu bulat baru ada di 3.0.12; saat ini 0 baris).
 
 ### Kelas diameter & sortimen — wajib derive dari `diameter_rata_cm`
 
