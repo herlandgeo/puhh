@@ -1,8 +1,9 @@
 // ── Spinner ────────────────────────────────────
 import { createPortal } from 'react-dom'
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { usePopupTutup } from '../hooks/usePopupTutup'
+import { useJebakFokus } from '../hooks/useJebakFokus'
 import type { LucideIcon } from 'lucide-react'
 
 export default function Spinner({ size = 24, className = '' }: { size?: number; className?: string }) {
@@ -52,14 +53,16 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg' }: {
   width?: string
 }) {
   const idJudul = useId()
+  const kotak = useRef<HTMLDivElement>(null)
   usePopupTutup(onClose, open)
+  useJebakFokus(kotak, open)
   if (!open) return null
   // Portal ke body: kebal terhadap ancestor ber-transform (mis. animasi page-enter)
   // yang membuat position:fixed ter-anchor ke halaman, bukan viewport.
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-labelledby={idJudul} className={`relative card w-full ${width} max-h-[90vh] flex flex-col shadow-2xl`}>
+      <div ref={kotak} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={idJudul} className={`relative card w-full ${width} max-h-[90vh] flex flex-col shadow-2xl`}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--c-border)] flex-shrink-0">
           <h2 id={idJudul} className="font-display font-bold text-lg tracking-wide text-[var(--c-text)]">{title}</h2>
           <button onClick={onClose} aria-label="Tutup" className="text-[var(--c-text2)] hover:text-[var(--c-text)] text-lg leading-none">✕</button>
@@ -85,8 +88,11 @@ export function EmptyState({ msg = 'Belum ada data' }: { msg?: ReactNode }) {
 export function Field({ label, children, hint }: { label: ReactNode; children?: ReactNode; hint?: ReactNode }) {
   return (
     <div>
-      <label className="label">{label}</label>
-      {children}
+      {/* label membungkus kontrol: terikat tanpa id, klik label memfokuskan isian */}
+      <label className="block">
+        <span className="label">{label}</span>
+        {children}
+      </label>
       {hint && <p className="text-[11px] text-[var(--c-text2)] mt-1">{hint}</p>}
     </div>
   )

@@ -673,7 +673,7 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }: { ba: Rec; onClose: (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               {info.map(([l, v]) => (
                 <div key={l} className="bg-forest-900/40 rounded p-2">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--c-text2)]">{l}</div>
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--c-text2)]">{l}</div>
                   <div className="font-medium mt-0.5 break-words">{v || '-'}</div>
                 </div>
               ))}
@@ -682,9 +682,9 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }: { ba: Rec; onClose: (
               {lokasi.map(([l, v]) => (
                 <div key={l} className="bg-forest-900/40 rounded p-2">
                   <div className="flex items-center justify-between">
-                    <div className="text-[10px] uppercase tracking-wider text-[var(--c-text2)]">{l}</div>
+                    <div className="text-[11px] uppercase tracking-wider text-[var(--c-text2)]">{l}</div>
                     {bisaEdit && (
-                      <button className="text-[10px] underline text-[var(--c-accent)]" onClick={ubahCepat}>
+                      <button className="text-[11px] underline text-[var(--c-accent)]" onClick={ubahCepat}>
                         ubah
                       </button>
                     )}

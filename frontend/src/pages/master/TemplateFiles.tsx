@@ -455,7 +455,7 @@ function AliasManager() {
                 )}
                 <button aria-label="Hapus" title="Hapus" onClick={() => handleDelete(name)}
                   className="btn btn-sm px-2"
-                  style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx2)', border:'1px solid var(--t-merah-garis)', fontSize:10 }}>
+                  style={{ background:'var(--t-merah-bg2)', color:'var(--t-merah-tx2)', border:'1px solid var(--t-merah-garis)', fontSize:11 }}>
                   <Trash2 size={11}/>
                 </button>
               </div>
@@ -1074,7 +1074,7 @@ export function TabTemplateFiles() {
                               </button>
                             </div>
                           )}
-                          <div className="text-xs" style={{ color: f.ada ? 'var(--t-hijau-tx2)' : 'var(--t-oranye-tx2)', fontSize:10 }}>
+                          <div className="text-xs" style={{ color: f.ada ? 'var(--t-hijau-tx2)' : 'var(--t-oranye-tx2)', fontSize:11 }}>
                             {f.ada
                               ? <><CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>Berkas template aktif</>
                               : <><AlertCircle size={9} style={{ display:'inline', marginRight:2 }}/>Pakai kode (klik Edit untuk set default)</>
@@ -1107,7 +1107,7 @@ export function TabTemplateFiles() {
           </div>
           <div className="flex items-start gap-6" style={{ color:'#4f46e5' }}>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#4f46e5', fontSize:10 }}>1</div>
+              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#4f46e5', fontSize:11 }}>1</div>
               <div>
                 <div className="font-semibold">Klik Edit</div>
                 <div style={{ color:'#6d28d9' }}>Tombol <b style={{ background:'#4f46e5', color:'#fff', padding:'0 4px', borderRadius:2 }}>✏ Edit</b> di baris template.<br/>Jika belum ada berkas, sistem membuatnya otomatis.</div>
@@ -1115,7 +1115,7 @@ export function TabTemplateFiles() {
             </div>
             <div style={{ color:'#a5b4fc', fontSize:16, alignSelf:'center' }}>→</div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#4f46e5', fontSize:10 }}>2</div>
+              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#4f46e5', fontSize:11 }}>2</div>
               <div>
                 <div className="font-semibold">Edit di Browser</div>
                 <div style={{ color:'#6d28d9' }}>Editor Word (.docx) atau Spreadsheet (.xlsx)<br/>langsung di halaman ini.</div>
@@ -1123,7 +1123,7 @@ export function TabTemplateFiles() {
             </div>
             <div style={{ color:'#a5b4fc', fontSize:16, alignSelf:'center' }}>→</div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#15803d', fontSize:10 }}>✓</div>
+              <div className="rounded-full w-5 h-5 flex items-center justify-center font-bold text-white flex-shrink-0" style={{ background:'#15803d', fontSize:11 }}>✓</div>
               <div>
                 <div className="font-semibold">Simpan</div>
                 <div style={{ color:'#6d28d9' }}>Klik <b>Simpan</b> di editor -<br/>template langsung aktif di server.</div>
@@ -1135,13 +1135,13 @@ export function TabTemplateFiles() {
         <div className="p-2 rounded text-xs" style={{ background:'var(--c-surface2)', color:'var(--c-text2)', border:'1px solid var(--c-border)' }}>
           <div className="font-semibold mb-1" style={{ color:'var(--c-text)' }}>Cara Manual (Lanjutan) - untuk edit di Word/Excel desktop:</div>
           <div className="flex items-center gap-2">
-            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'var(--t-oranye-tx2)', fontSize:10 }}>Buat</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'var(--t-oranye-tx2)', fontSize:11 }}>Buat</span>
             <span style={{ color:'var(--t-abu-tx3)' }}>→</span>
-            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'var(--t-sky-tx)', fontSize:10 }}>DL</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'var(--t-sky-tx)', fontSize:11 }}>DL</span>
             <span style={{ color:'var(--t-abu-tx3)' }}>→</span>
             <span>Edit di Word/Excel desktop — tulis penanda seperti <code>[Nama Pembeli]</code>, <code>[Volume Meranti 30-39]</code></span>
             <span style={{ color:'var(--t-abu-tx3)' }}>→</span>
-            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#15803d', fontSize:10 }}>Unggah</span>
+            <span className="px-1 py-0 rounded text-white font-bold" style={{ background:'#15803d', fontSize:11 }}>Unggah</span>
             <span>(diperiksa + pratinjau data sungguhan sebelum disimpan)</span>
           </div>
           <div className="mt-1">Daftar semua penanda: tombol <b>Daftar Penanda (Word)</b>. Versi lama tersimpan otomatis — tombol <b>Riwayat</b> untuk mengembalikan.</div>

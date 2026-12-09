@@ -85,7 +85,7 @@ export function TabRekapBulanan() {
               <li><b>10. Prod Pengukuran</b> · Pengukuran per Blok: s/d bln lalu · bln ini · s/d</li>
               <li><b>11. Prod LHP</b> · LHP per Blok: s/d bln lalu · bln ini · s/d</li>
             </ul>
-            <div className="text-[10px] text-[var(--c-text3)] mt-2">
+            <div className="text-[11px] text-[var(--c-text3)] mt-2">
               Setiap sheet dilengkapi blok TTD "Dibuat Oleh".
             </div>
           </div>

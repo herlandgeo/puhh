@@ -480,8 +480,8 @@ export default function MapPage() {
               <ResponsiveContainer width="100%" height={170}>
                 <LineChart data={chartData} margin={{ top: 8, right: 14, bottom: 4, left: -8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)" />
-                  <XAxis dataKey="petak" tick={{ fontSize: 9, fill: 'var(--c-text2)' }} interval={0} angle={-32} textAnchor="end" height={44} />
-                  <YAxis tick={{ fontSize: 10, fill: 'var(--c-text2)' }} width={40} />
+                  <XAxis dataKey="petak" tick={{ fontSize: 11, fill: 'var(--c-text2)' }} interval={0} angle={-32} textAnchor="end" height={44} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--c-text2)' }} width={40} />
                   <RTooltip formatter={(v) => [`${fmtVol(v)} m³`, M.label]} />
                   <Line type="monotone" dataKey="vol" stroke={M.base} strokeWidth={2.5} dot={{ r: 3, fill: M.base }} activeDot={{ r: 5 }} />
                 </LineChart>

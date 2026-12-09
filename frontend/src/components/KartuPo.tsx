@@ -47,7 +47,7 @@ function Masa({ po }: { po: Po }) {
   const [kelas, teks] = h == null ? ['', 'Tanpa tanggal berakhir']
     : h < 0 ? ['badge-red', `Lewat ${fmtInt(-h)} hari`]
     : h <= 30 ? ['badge-amber', `${fmtInt(h)} hari lagi`] : ['badge-teal', `${fmtInt(h)} hari lagi`]
-  return <span className={`badge ${kelas}`}>{teks}</span>
+  return kelas ? <span className={`badge ${kelas}`}>{teks}</span> : <span className="ks-tgl">{teks}</span>
 }
 
 export function KartuPo({ no }: { no: string }) {

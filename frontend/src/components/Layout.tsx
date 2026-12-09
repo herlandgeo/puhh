@@ -168,11 +168,11 @@ function SearchModal({ onClose }: { onClose: () => void }) {
         <div className="px-4 py-2 text-xs flex gap-4"
           style={{ borderTop: '1px solid var(--c-border)', color: 'var(--c-text3)' }}>
           <span>
-            <kbd className="px-1.5 py-0.5 rounded font-mono text-[10px]"
+            <kbd className="px-1.5 py-0.5 rounded font-mono text-[11px]"
               style={{ background: 'var(--c-surface3)', border: '1px solid var(--c-border2)' }}>Esc</kbd> tutup
           </span>
           <span>
-            <kbd className="px-1.5 py-0.5 rounded font-mono text-[10px]"
+            <kbd className="px-1.5 py-0.5 rounded font-mono text-[11px]"
               style={{ background: 'var(--c-surface3)', border: '1px solid var(--c-border2)' }}>/</kbd> buka
           </span>
         </div>
@@ -253,7 +253,7 @@ function AdminDropdown({ overflowItems = [] }: { overflowItems?: ItemNav[] }) {
                 <item.icon size={14} />
                 {t(item.label)}
                 {item.badge && (
-                  <span className="ml-auto text-[9px] px-1 rounded"
+                  <span className="ml-auto text-[11px] px-1 rounded"
                     style={{ background: 'var(--t-merah-bg)', color: 'var(--t-merah-tx2)' }}>{item.badge}</span>
                 )}
               </NavLink>
@@ -383,7 +383,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
         {/* Beranda = halaman depan aplikasi, seperti tombol Project di
             RustGIS yang membuka halaman awal. Dashboard ada di tab pita. */}
         <NavLink to="/" title="Beranda — halaman depan"
-          style={{ background: '#b84a2c', color: '#fff', height: 22, padding: '0 13px',
+          style={{ background: '#b84a2c', color: '#fff', height: 24, padding: '0 13px',
                    borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8,
                    display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
           Beranda
@@ -422,7 +422,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                     width: 72, minWidth: 60, height: 54, flexShrink: 1,
                     display: 'flex', flexDirection: 'column',
                     alignItems: 'center', justifyContent: 'center', gap: 2,
-                    borderRadius: 6, fontSize: 10.5, lineHeight: 1.1, textAlign: 'center',
+                    borderRadius: 6, fontSize: 11, lineHeight: 1.1, textAlign: 'center',
                     textDecoration: 'none', overflow: 'hidden',
                     color: aktif ? 'var(--c-side-active-text)' : 'var(--c-text)',
                     background: aktif ? 'var(--c-side-active)' : 'transparent',
@@ -437,9 +437,9 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                     )}
                     {it.to === '/persetujuan' && tugas > 0 && (
                       <span title={`${tugas} pengajuan menunggu tindakan Anda`}
-                        style={{ position: 'absolute', top: -7, right: -9, minWidth: 16, height: 16, padding: '0 4px',
-                                 borderRadius: 8, background: 'var(--c-danger)', color: '#fff', fontSize: 9.5,
-                                 fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>
+                        style={{ position: 'absolute', top: -7, right: -9, minWidth: 17, height: 17, padding: '0 4px',
+                                 borderRadius: 8, background: 'var(--c-danger)', color: '#fff', fontSize: 11,
+                                 fontWeight: 700, lineHeight: '17px', textAlign: 'center' }}>
                         {tugas > 9 ? '9+' : tugas}
                       </span>
                     )}
@@ -451,7 +451,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
               )
             })}
           </div>
-          <div style={{ textAlign: 'center', fontSize: 10.5, color: 'var(--c-text3)',
+          <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--c-text3)',
                         padding: '1px 0 3px' }}>
             {t(isi.judul)}
           </div>
@@ -762,11 +762,11 @@ function IsiLayout() {
         {/* Cari perintah — jalur yang sama dengan Ctrl+K */}
         <button onClick={() => window.dispatchEvent(new Event('puhh:cari-perintah'))}
           title="Cari perintah (Ctrl+K)" className="flex items-center gap-2"
-          style={{ padding: '3px 9px', borderRadius: 5, color: 'var(--c-text2)',
+          style={{ padding: '3px 9px', minHeight: 24, borderRadius: 5, color: 'var(--c-text2)',
                    background: 'var(--c-surface)', border: '1px solid var(--c-border)', fontSize: 12 }}>
           <Search size={14} /><span className="hidden lg:inline">Cari perintah</span>
           <kbd className="hidden xl:inline" style={{ border: '1px solid var(--c-border)',
-               borderRadius: 4, padding: '0 4px', fontSize: 10.5 }}>Ctrl+K</kbd>
+               borderRadius: 4, padding: '0 4px', fontSize: 11 }}>Ctrl+K</kbd>
         </button>
 
         {/* Asisten AI (hanya baca) */}
@@ -789,7 +789,7 @@ function IsiLayout() {
           <button className="relative" style={topbarIcon} onClick={() => setShowAlerts(o => !o)} title="Notifikasi">
             <Bell size={16} />
             {jumlahLonceng > 0 && (
-              <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
+              <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[11px] font-bold flex items-center justify-center"
                 style={{ background: 'var(--c-danger)', color: '#fff', transform: 'translate(30%, -30%)' }}>
                 {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
@@ -838,7 +838,7 @@ function IsiLayout() {
                       {n.judul}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--c-text2)', marginTop: 2 }}>{n.isi}</div>
-                    {n.waktu && <div style={{ fontSize: 10, color: 'var(--c-text3)', marginTop: 2 }}>{fmtTglSlashJam(n.waktu)}</div>}
+                    {n.waktu && <div style={{ fontSize: 11, color: 'var(--c-text3)', marginTop: 2 }}>{fmtTglSlashJam(n.waktu)}</div>}
                   </button>
                 )
               })}
@@ -884,13 +884,13 @@ function IsiLayout() {
             style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 5px',
                      borderRadius: 5, border: 'none', cursor: 'pointer',
                      background: showUserMenu ? 'var(--c-surface)' : 'transparent' }}>
-            <div className="w-6 h-6 rounded flex items-center justify-center text-[10px] font-bold text-white"
+            <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold text-white"
               style={{ background: 'var(--c-accent)' }}>{initial}</div>
             <div className="hidden sm:block text-left">
               <div className="text-[11px] font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
                 {user?.nama?.split(' ')[0] || user?.username}
               </div>
-              <div className="text-[10px] mt-0.5" style={{ color: 'var(--c-text3)' }}>
+              <div className="text-[11px] mt-0.5" style={{ color: 'var(--c-text3)' }}>
                 {ROLE_LABEL[user?.role ?? ''] || user?.role}
               </div>
             </div>
@@ -901,7 +901,7 @@ function IsiLayout() {
               <div className="px-3 py-2.5 mb-1" style={{ borderBottom: '1px solid var(--c-border)' }}>
                 <div className="text-sm font-semibold" style={{ color: 'var(--c-text)' }}>{user?.nama}</div>
                 <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--c-text3)' }}>@{user?.username}</div>
-                <span className="badge badge-teal mt-2" style={{ fontSize: 10 }}>{ROLE_LABEL[user?.role ?? '']}</span>
+                <span className="badge badge-teal mt-2" style={{ fontSize: 11 }}>{ROLE_LABEL[user?.role ?? '']}</span>
               </div>
               <button className="dropdown-item" style={{ color: 'var(--c-danger)' }}
                 onClick={() => { setShowUserMenu(false); logout() }}>

@@ -29,7 +29,8 @@ const WARNA_STATUS: Record<string, string> = { AKTIF: 'badge-teal', TERJUAL: 'ba
 function Bayar({ judul, n, total }: { judul: string; n: number; total: number }) {
   const [kelas, teks] = n >= total && total > 0 ? ['badge-teal', 'Lunas']
     : n > 0 ? ['badge-amber', `${fmtInt(n)}/${fmtInt(total)} batang`] : ['', 'Belum bayar']
-  return <div><dt>{judul}</dt><dd><span className={`badge ${kelas}`}>{teks}</span></dd></div>
+  // keadaan netral = teks biasa; pil hanya untuk keadaan yang perlu menonjol
+  return <div><dt>{judul}</dt><dd>{kelas ? <span className={`badge ${kelas}`}>{teks}</span> : teks}</dd></div>
 }
 
 export function KartuLhp({ no }: { no: string }) {

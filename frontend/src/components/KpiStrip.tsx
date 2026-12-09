@@ -91,14 +91,22 @@ export default function KpiStrip({ items = [], memuat = false, className = '' }:
         const Ikon = it.ikon
         const rincian = (it.rincian ?? []).filter((r): r is RincianKpi => !!r && r.baris.length > 0)
         const nilai = it.nilai ?? '-'
+        const bersorot = rincian.length > 0 && !memuat
+        const judulAksi = it.judul || `Buka ${typeof it.label === 'string' ? it.label : ''}`.trim()
+        const kepala = (
+          <>
+            {Ikon && <Ikon size={12} style={{ color: it.warna || 'var(--c-accent2)' }} />}
+            {it.label}
+          </>
+        )
         const isi = (
           <>
-            <div className="k">
-              {Ikon && <Ikon size={12} style={{ color: it.warna || 'var(--c-accent2)' }} />}
-              {it.label}
-            </div>
+            {/* sel ber-aksi + rincian: tombolnya hanya label, supaya pemicu kartu tidak bersarang di dalam tombol */}
+            {it.aksi && bersorot
+              ? <button type="button" className="k kpi-label-aksi" onClick={e => { e.stopPropagation(); it.aksi?.() }} title={judulAksi}>{kepala}</button>
+              : <div className="k">{kepala}</div>}
             <div className="v" style={it.warna ? { color: it.warna } : undefined}>
-              {rincian.length > 0 && !memuat
+              {bersorot
                 ? <Sorot label={typeof it.label === 'string' ? `Rincian ${it.label}` : 'Rincian'}
                     isi={() => <KartuRincian label={it.label} rincian={rincian} />}>{nilai}</Sorot>
                 : nilai}
@@ -106,8 +114,9 @@ export default function KpiStrip({ items = [], memuat = false, className = '' }:
             {it.sub && <div className="s">{it.sub}</div>}
           </>
         )
+        if (it.aksi && bersorot) return <div key={i} className="kpi-aksi" onClick={it.aksi}>{isi}</div>
         return it.aksi
-          ? <button key={i} type="button" className="kpi-aksi" onClick={it.aksi} title={it.judul || `Buka ${it.label}`}>{isi}</button>
+          ? <button key={i} type="button" className="kpi-aksi" onClick={it.aksi} title={judulAksi}>{isi}</button>
           : <div key={i}>{isi}</div>
       })}
     </div>

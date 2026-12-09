@@ -116,8 +116,8 @@ export function TabHarian() {
             </tr>
             <tr>
               {KOLOM.map(([k]) => [
-                <th key={k + 'b'} className="num text-[10px]">Btg</th>,
-                <th key={k + 'v'} className="num text-[10px]">m³</th>,
+                <th key={k + 'b'} className="num text-[11px]">Btg</th>,
+                <th key={k + 'v'} className="num text-[11px]">m³</th>,
               ])}
             </tr>
           </thead>

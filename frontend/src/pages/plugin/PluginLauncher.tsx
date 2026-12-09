@@ -122,11 +122,11 @@ function PluginSaya() {
                   : <div className="flex items-center justify-center rounded-xl" style={{ width: 56, height: 56, background: 'var(--c-surface2)' }}>
                       <Blocks size={28} style={{ color: 'var(--c-accent)' }} /></div>}
                 <div className="font-semibold text-xs leading-tight">{p.nama}</div>
-                <div className="text-[10px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
+                <div className="text-[11px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
                 {p.deskripsi && <div className="text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--c-text2)' }}>{p.deskripsi}</div>}
                 {p.di_perangkat === false
-                  ? <div className="text-[10px] flex items-center gap-1" style={{ color: 'var(--c-text3)' }}><HardDriveDownload size={11} /> Sedang dipasang ke perangkat…</div>
-                  : <div className="text-[10px] flex items-center gap-1" style={{ color: 'var(--c-success)' }}><CheckCircle2 size={11} /> Terpasang di perangkat · bisa offline</div>}
+                  ? <div className="text-[11px] flex items-center gap-1" style={{ color: 'var(--c-text3)' }}><HardDriveDownload size={11} /> Sedang dipasang ke perangkat…</div>
+                  : <div className="text-[11px] flex items-center gap-1" style={{ color: 'var(--c-success)' }}><CheckCircle2 size={11} /> Terpasang di perangkat · bisa offline</div>}
               </Link>
             ))}
           </div>

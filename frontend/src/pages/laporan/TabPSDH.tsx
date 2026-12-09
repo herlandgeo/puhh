@@ -142,7 +142,7 @@ export function TabPSDH() {
             ['Est. DR',        sum ? fmtRp(sum.estimasi_dr) : '…', false],
           ].map(([l,v,warn]) => (
             <div key={l} className={`card p-3 ${warn?'border-amber-500/40':''}`}>
-              <div className="text-[10px] uppercase tracking-widest text-[var(--c-text2)]">{l}</div>
+              <div className="text-[11px] uppercase tracking-widest text-[var(--c-text2)]">{l}</div>
               <div className={`font-display font-bold text-lg mt-0.5 ${warn?'text-amber-400':''}`}>{v}</div>
             </div>
           ))}
@@ -397,8 +397,8 @@ function StatusBayar({ status, ntpn, tanggal }: { status: string; ntpn?: string 
   return (
     <div className="leading-tight">
       <span className={`badge ${status==='Bayar'?'badge-green':'badge-red'}`}>{status}</span>
-      {ntpn && <div className="font-mono text-[10px] mt-0.5" style={{ color:'var(--c-text2)' }} title="NTPN">{ntpn}</div>}
-      {tanggal && <div className="text-[10px]" style={{ color:'var(--c-text2)' }} title="Tanggal bayar">{fmtTgl(tanggal)}</div>}
+      {ntpn && <div className="font-mono text-[11px] mt-0.5" style={{ color:'var(--c-text2)' }} title="NTPN">{ntpn}</div>}
+      {tanggal && <div className="text-[11px]" style={{ color:'var(--c-text2)' }} title="Tanggal bayar">{fmtTgl(tanggal)}</div>}
     </div>
   )
 }

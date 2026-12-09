@@ -1004,7 +1004,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
                       title={po.tambah_meranti ? `awal ${fmtV(po.volume_kontrak_meranti_awal)} + perpanjangan ${fmtV(po.tambah_meranti)}` : undefined}>
                       {km ? fmtV(km) : '-'}
-                      {po.tambah_meranti > 0 && <div style={{fontSize:10,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_meranti)} perpanjangan</div>}
+                      {po.tambah_meranti > 0 && <div style={{fontSize:11,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_meranti)} perpanjangan</div>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sm!=null&&sm<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
                       {sm != null ? fmtR(sm) : '-'}
@@ -1016,7 +1016,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                     <td style={{padding:'6px 10px',textAlign:'right',color:'var(--c-text2)',fontFamily:'monospace'}}
                       title={po.tambah_rc ? `awal ${fmtV(po.volume_kontrak_rc_awal)} + perpanjangan ${fmtV(po.tambah_rc)}` : undefined}>
                       {kr ? fmtV(kr) : '-'}
-                      {po.tambah_rc > 0 && <div style={{fontSize:10,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_rc)} perpanjangan</div>}
+                      {po.tambah_rc > 0 && <div style={{fontSize:11,color:'var(--t-sky-tx)'}}>+{fmtV(po.tambah_rc)} perpanjangan</div>}
                     </td>
                     <td style={{padding:'6px 10px',textAlign:'right',fontFamily:'monospace',fontWeight:600,color: sr!=null&&sr<0 ? 'var(--c-danger)' : 'var(--c-text)'}}>
                       {sr != null ? fmtR(sr) : '-'}
@@ -1087,7 +1087,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
                               })}
                               {(b.tahap_jual || []).length > 0 && (
                                 <div className="mt-1.5 pt-1.5 space-y-0.5" style={{borderTop:'1px dashed var(--c-border)'}}>
-                                  <div className="text-[10px] uppercase tracking-wide" style={{color:'var(--c-text3)'}}>
+                                  <div className="text-[11px] uppercase tracking-wide" style={{color:'var(--c-text3)'}}>
                                     Penjualan per tahap (menurut tanggal)
                                   </div>
                                   {b.tahap_jual.map((t: Rec, i: number) => (

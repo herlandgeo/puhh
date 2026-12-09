@@ -36,7 +36,7 @@ function TableBrowser({ tables, onSelect }: { tables: Rec[]; onSelect: (t: strin
               : <ChevronRight size={11} style={{ color: 'var(--c-text3)', flexShrink: 0 }}/>}
             <Table2 size={11} style={{ color: 'var(--c-accent)', flexShrink: 0 }}/>
             <span className="font-mono truncate flex-1">{t.name}</span>
-            <span className="text-[10px] flex-shrink-0" style={{ color: 'var(--c-text3)' }}>
+            <span className="text-[11px] flex-shrink-0" style={{ color: 'var(--c-text3)' }}>
               {t.col_count}
             </span>
           </button>
@@ -48,7 +48,7 @@ function TableBrowser({ tables, onSelect }: { tables: Rec[]; onSelect: (t: strin
                   className="w-full flex items-center gap-2 px-2 py-1 text-[11px] hover:bg-[var(--c-surface2)] text-left rounded"
                   style={{ color: 'var(--c-text2)' }}>
                   <span className="font-mono flex-1">{c.name}</span>
-                  <span className="text-[9px] flex-shrink-0" style={{ color: 'var(--c-text3)' }}>
+                  <span className="text-[11px] flex-shrink-0" style={{ color: 'var(--c-text3)' }}>
                     {c.type?.replace('character varying', 'varchar').slice(0, 12)}
                   </span>
                 </button>
@@ -212,7 +212,7 @@ export default function QueryEditorPage() {
             <Terminal size={20}/> Query Editor
           </h1>
           <p className="text-xs mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--c-text2)' }}>
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold"
+            <span className="px-1.5 py-0.5 rounded text-[11px] font-bold"
               style={{ background: 'var(--t-merah-bg)', color: 'var(--t-merah-tx2)', border: '1px solid var(--t-merah-garis)' }}>
               SUPERADMIN ONLY
             </span>

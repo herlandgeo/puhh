@@ -349,7 +349,7 @@ function TrackingKlaim({ blokList }: { blokList: any }) {
   const persen = t && t.ukur_batang ? (t.klaim_batang / t.ukur_batang * 100) : 0
 
   const grs   = '1px solid var(--c-border)'
-  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 11, fontWeight: 700,
                   textAlign: 'center', background: 'var(--c-surface2)',
                   color: 'var(--c-text2)', whiteSpace: 'nowrap' }
   const td: CSSProperties    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
@@ -656,7 +656,7 @@ function NeracaPetak({ blokList }: { blokList: any }) {
 
   const grs   = '1px solid var(--c-border)'
   const grsTb = '2px solid var(--c-border)'
-  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 11, fontWeight: 700,
                   textAlign: 'center', background: 'var(--c-surface2)',
                   color: 'var(--c-text2)', whiteSpace: 'nowrap' }
   const td: CSSProperties    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
@@ -1080,7 +1080,7 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }: { n
         Petak
         {opt.sumber === 'data_lapangan' && (
           <span title="Master Rencana Operasional masih kosong, daftar diambil dari petak yang sudah ada datanya"
-            style={{ marginLeft: 6, fontSize: 10, color: 'var(--t-oranye-tx2)' }}>• bukan dari Rencana Op.</span>
+            style={{ marginLeft: 6, fontSize: 11, color: 'var(--t-oranye-tx2)' }}>• bukan dari Rencana Op.</span>
         )}
       </label>
       <div ref={ref} style={{ position: 'relative' }}>
@@ -1114,13 +1114,13 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }: { n
                 }
               }} />
             <div className="flex items-center justify-between mb-1.5 px-1">
-              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.06em',
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em',
                              textTransform: 'uppercase', color: 'var(--c-text3)' }}>
                 {tampil.length} dari {opt.rows.length} petak
               </span>
               {dipilih.length > 0 && (
                 <button type="button" onClick={() => onChange('')}
-                  style={{ fontSize: 10, fontWeight: 600, color: 'var(--c-accent)' }}>bersihkan</button>
+                  style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-accent)' }}>bersihkan</button>
               )}
             </div>
             {tampil.length === 0 ? (
@@ -1138,7 +1138,7 @@ function PilihPetak({ nilai, onChange, tahun = '', blok = '', lebar = 190 }: { n
                     onChange={() => toggle(r.petak)} />
                   <span>{r.petak}</span>
                   {!blok && (
-                    <span style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--c-text3)' }}>
+                    <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--c-text3)' }}>
                       {r.kode_blok}
                     </span>
                   )}
@@ -1201,13 +1201,13 @@ function PilihKelasDiameter({ nilai, onChange, lebar = 170 }: { nilai: any; onCh
                         background: 'var(--c-surface)', border: '1px solid var(--c-border)',
                         boxShadow: '0 10px 24px rgba(0,0,0,.14)' }}>
             <div className="flex items-center justify-between mb-1.5 px-1">
-              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.06em',
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em',
                              textTransform: 'uppercase', color: 'var(--c-text3)' }}>
                 Pilih kelas
               </span>
               {dipilih.length > 0 && (
                 <button type="button" onClick={() => onChange('')}
-                  style={{ fontSize: 10, fontWeight: 600, color: 'var(--c-accent)' }}>bersihkan</button>
+                  style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-accent)' }}>bersihkan</button>
               )}
             </div>
             {opt.map(k => {
@@ -1297,7 +1297,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
 
   const grs   = '1px solid var(--c-border)'
   const grsTb = '2px solid var(--c-border)'
-  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 10, fontWeight: 700,
+  const th: CSSProperties    = { border: grs, padding: '6px 8px', fontSize: 11, fontWeight: 700,
                   textAlign: 'center', background: 'var(--c-surface2)',
                   color: 'var(--c-text2)', whiteSpace: 'nowrap' }
   const td: CSSProperties    = { border: grs, padding: '5px 8px', fontSize: 12, whiteSpace: 'nowrap' }
@@ -2084,7 +2084,7 @@ function FormModal({ rec, kontraktorList, onClose, onSaved }: { rec: Rec | null;
             <label className={lbl}>
               Kontraktor
               {rencana?.kode_kontraktor && (
-                <span style={{ marginLeft:6, fontSize:10, color:'var(--c-text3)' }}>
+                <span style={{ marginLeft:6, fontSize:11, color:'var(--c-text3)' }}>
                   (rencana: {rencana.nama_kontraktor || rencana.kode_kontraktor})
                 </span>
               )}

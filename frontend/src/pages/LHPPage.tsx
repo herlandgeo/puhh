@@ -1088,14 +1088,14 @@ function StokKayuPanel() {
                         boxShadow:'0 10px 24px rgba(0,0,0,.14)',
                       }}>
                         <div className="flex items-center justify-between mb-1.5 px-1">
-                          <span style={{ fontSize:10, fontWeight:700, letterSpacing:'.06em',
+                          <span style={{ fontSize:11, fontWeight:700, letterSpacing:'.06em',
                                          textTransform:'uppercase', color:'var(--c-text3)' }}>
                             Pilih kelas
                           </span>
                           {dipilih.length > 0 && (
                             <button type="button"
                               onClick={() => setFilter(f => ({ ...f, kelompok_diameter: '' }))}
-                              style={{ fontSize:10, fontWeight:600, color:'var(--c-accent)' }}>
+                              style={{ fontSize:11, fontWeight:600, color:'var(--c-accent)' }}>
                               bersihkan
                             </button>
                           )}
@@ -1770,13 +1770,13 @@ function StokKayuPanel() {
                       <tr>
                         {kelas.map((kd: string) => (
                           <React.Fragment key={kd}>
-                            <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 10 }}>Btg</th>
-                            <th style={{ ...thDsr, fontSize: 10 }}>m³</th>
+                            <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 11 }}>Btg</th>
+                            <th style={{ ...thDsr, fontSize: 11 }}>m³</th>
                           </React.Fragment>
                         ))}
-                        <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 10,
+                        <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 11,
                                      background:'var(--c-accent3)', color:'var(--c-accent)' }}>Btg</th>
-                        <th style={{ ...thDsr, fontSize: 10,
+                        <th style={{ ...thDsr, fontSize: 11,
                                      background:'var(--c-accent3)', color:'var(--c-accent)' }}>m³</th>
                       </tr>
                     </thead>
@@ -1824,7 +1824,7 @@ function StokKayuPanel() {
                       <tr>
                         <td colSpan={2}
                           style={{ ...sel, ...kolKtr, minWidth: 330, background:'var(--c-surface3)',
-                                   borderTop: grsTb, borderRight: grsTb, fontWeight: 800, fontSize: 11,
+                                   borderTop: grsTb, borderRight: grsTb, fontWeight: 700, fontSize: 11,
                                    textTransform:'uppercase', letterSpacing:'0.06em',
                                    color:'var(--c-text2)' }}>
                           Total Seluruh Kontraktor
@@ -1832,14 +1832,14 @@ function StokKayuPanel() {
                         {totKelas.map((t: Rec,ix: number) => (
                           <React.Fragment key={ix}>
                             <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb,
-                                         fontWeight: 800, background:'var(--c-surface3)' }}>{fmt(t.btg)}</td>
-                            <td style={{ ...selNo, borderTop: grsTb, fontWeight: 800,
+                                         fontWeight: 700, background:'var(--c-surface3)' }}>{fmt(t.btg)}</td>
+                            <td style={{ ...selNo, borderTop: grsTb, fontWeight: 700,
                                          color:'var(--c-accent)', background:'var(--c-surface3)' }}>{fmtV(t.vol)}</td>
                           </React.Fragment>
                         ))}
-                        <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb, fontWeight: 800,
+                        <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb, fontWeight: 700,
                                      background:'var(--c-accent3)' }}>{fmt(totSemua.btg)}</td>
-                        <td style={{ ...selNo, borderTop: grsTb, fontWeight: 800,
+                        <td style={{ ...selNo, borderTop: grsTb, fontWeight: 700,
                                      color:'var(--c-accent)', background:'var(--c-accent3)' }}>{fmtV(totSemua.vol)}</td>
                       </tr>
                     </tbody>

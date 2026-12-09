@@ -445,10 +445,10 @@ function PanelPending({ refreshSignal }: { refreshSignal: number }) {
               </div>
               {(b.pembeli || b.tujuan || b.alat_angkut || b.jenis_kendaraan) && (
                 <div className="flex flex-wrap gap-1 mt-1">
-                  {b.pembeli && <span className="badge badge-blue text-[10px]">🧑 {b.pembeli}</span>}
-                  {b.tujuan && <span className="badge text-[10px]">📍 {b.tujuan}</span>}
-                  {b.jenis_kendaraan && <span className="badge badge-teal text-[10px]">🚚 {b.jenis_kendaraan}</span>}
-                  {b.alat_angkut && <span className="badge text-[10px]">{b.alat_angkut}</span>}
+                  {b.pembeli && <span className="badge badge-blue text-[11px]">🧑 {b.pembeli}</span>}
+                  {b.tujuan && <span className="badge text-[11px]">📍 {b.tujuan}</span>}
+                  {b.jenis_kendaraan && <span className="badge badge-teal text-[11px]">🚚 {b.jenis_kendaraan}</span>}
+                  {b.alat_angkut && <span className="badge text-[11px]">{b.alat_angkut}</span>}
                 </div>
               )}
             </div>

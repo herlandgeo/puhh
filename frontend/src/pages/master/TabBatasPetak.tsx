@@ -133,7 +133,7 @@ export function TabBatasPetak() {
                     {(lyr.fields || []).map((k: string) => {
                       const isNama = k === lyr.petak_key, isLuas = k === lyr.luas_key
                       return (
-                        <span key={k} className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                        <span key={k} className="px-1.5 py-0.5 rounded text-[11px] font-semibold"
                           style={{
                             background: isNama ? 'var(--c-accent3)' : isLuas ? 'var(--c-blue3)' : 'var(--c-surface3)',
                             color: isNama ? 'var(--c-accent)' : isLuas ? 'var(--c-blue)' : 'var(--c-text2)',

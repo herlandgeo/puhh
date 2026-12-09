@@ -97,7 +97,7 @@ export function TabNominal() {
                           <td className="text-xs" style={{paddingLeft:20, fontStyle:'italic', color: po.matched?'var(--c-text2)':'var(--c-danger)'}} colSpan={2}>
                             {po.no_po}
                             {po.status && po.status!=='-' && (
-                              <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] not-italic font-semibold" style={{
+                              <span className="ml-2 px-1.5 py-0.5 rounded text-[11px] not-italic font-semibold" style={{
                                 background: po.status==='Aktif'?'#dcfce7':po.status==='Selesai'?'#e0e7ff':'#f1f5f9',
                                 color: po.status==='Aktif'?'#166534':po.status==='Selesai'?'#3730a3':'var(--t-abu-tx2)'
                               }}>{po.status}</span>
