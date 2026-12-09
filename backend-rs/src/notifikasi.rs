@@ -18,7 +18,43 @@ use serde_json::{json, Value};
 type Hasil = Result<Response, ApiError>;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/api/notifikasi", get(notifikasi))
+    Router::new().route("/api/notifikasi", get(notifikasi)).route("/api/tugas", get(tugas))
+}
+
+/// Antrean kerja untuk beranda ruang kerja (`config/bagian.ts` memilih mana yang tampil per bagian).
+const SQL_TUGAS: &str = "
+WITH ukur AS (
+  SELECT p.status_lhp = 'BELUM_LHP' AS belum_lhp,
+         EXISTS (SELECT 1 FROM t_buku_ukur b WHERE UPPER(b.id_batang) = UPPER(p.id_kayu)) AS ada_bu,
+         EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_kayu)
+           OR EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_barcode = p.id_barcode) AS diklaim
+    FROM t_lhc_pengukuran p),
+-- tanggal berakhir efektif = yang terakhir dari PO dan perpanjangannya (sama dengan po_alerts)
+po AS (SELECT akhir - (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS hari FROM (
+        SELECT GREATEST(po.tgl_berakhir, (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id)) AS akhir
+          FROM m_customer_po po WHERE po.status = 'Aktif') x
+        WHERE akhir IS NOT NULL)
+SELECT json_build_object(
+  'petak_belum_ukur', (SELECT COUNT(*) FROM (SELECT 1 FROM t_lhc l
+      LEFT JOIN (SELECT DISTINCT regexp_replace(id_barcode, '[.][0-9]+$', '') AS induk FROM t_lhc_pengukuran) p ON p.induk = l.id_barcode
+      GROUP BY l.kode_blok, l.id_petak HAVING COUNT(p.induk) = 0) x),
+  'belum_buku_ukur', (SELECT COUNT(*) FROM ukur WHERE belum_lhp AND NOT ada_bu),
+  'belum_klaim', (SELECT COUNT(*) FROM ukur WHERE NOT diklaim),
+  'siap_lhp', (SELECT COUNT(*) FROM ukur WHERE belum_lhp AND ada_bu),
+  'lhp_tanpa_tarif', (SELECT COUNT(DISTINCT b.no_lhp) FROM t_lhp_batang b
+      WHERE b.status_baris <> 'VOID' AND COALESCE(b.no_lhp, '') <> ''
+        AND NOT EXISTS (SELECT 1 FROM t_tarif_psdh_lhp t WHERE t.no_lhp = b.no_lhp)),
+  'lhp_belum_bayar', (SELECT COUNT(DISTINCT b.no_lhp) FROM t_lhp_batang b
+      WHERE b.status_baris <> 'VOID' AND COALESCE(b.no_lhp, '') <> ''
+        AND NOT EXISTS (SELECT 1 FROM t_dr_psdh d WHERE d.id_barcode_ref = b.id_barcode AND COALESCE(d.ntpn_psdh, '') <> '')),
+  'po_segera_berakhir', (SELECT COUNT(*) FROM po WHERE hari BETWEEN 0 AND 30),
+  'po_lewat', (SELECT COUNT(*) FROM po WHERE hari < 0),
+  'persetujuan', (SELECT COUNT(*) FROM t_persetujuan WHERE status IN ('menunggu','ditinjau')))";
+
+async fn tugas(_u: AuthUser, State(s): State<AppState>) -> Hasil {
+    crate::skema_tambahan::pastikan(&s.pool).await;
+    let (v,): (Value,) = sqlx::query_as(SQL_TUGAS).persistent(false).fetch_one(&s.pool).await.map_err(db::galat_db)?;
+    Ok(Json(v).into_response())
 }
 
 const SQL: &str = "

@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react'
+import { useJebakFokus } from '../hooks/useJebakFokus'
 import { AlertTriangle, AlertCircle, Info } from 'lucide-react'
 
 export type VarianKonfirmasi = 'danger' | 'warn' | 'info'
@@ -22,13 +23,17 @@ const VARIANT: Record<VarianKonfirmasi, { color: string; bg: string; icon: typeo
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Keadaan | null>(null)
+  const kotak = useRef<HTMLDivElement>(null)
+  const idJudul = useId(), idPesan = useId()
+  useJebakFokus(kotak, !!state)
 
   const confirm = useCallback<FungsiKonfirmasi>((opts) => new Promise<boolean>((resolve) => {
     const o: OpsiKonfirmasi = typeof opts === 'string' ? { message: opts } : (opts || {})
     setState({
       title:       o.title       || 'Konfirmasi',
       message:     o.message     || 'Anda yakin?',
-      confirmText: o.confirmText || 'Ya, Lanjutkan',
+      // tombol diawali kata kerja: ikut judul ("Hapus BAP?" → "Hapus BAP")
+      confirmText: o.confirmText || o.title?.replace(/\?\s*$/, '') || 'Lanjutkan',
       cancelText:  o.cancelText  || 'Batal',
       variant:     o.variant     || 'danger',
       resolve,
@@ -48,11 +53,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {state && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          onKeyDown={(e) => { if (e.key === 'Escape') close(false); if (e.key === 'Enter') close(true) }}
-          tabIndex={-1}
-          ref={el => el?.focus()}>
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(false) } }}>
           <div className="absolute inset-0 bg-black/70" onClick={() => close(false)} />
-          <div className="relative card w-full max-w-sm shadow-2xl overflow-hidden animate-in">
+          <div ref={kotak} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={idJudul} aria-describedby={idPesan}
+            className="relative card w-full max-w-sm shadow-2xl overflow-hidden animate-in">
             <div className="p-5">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
@@ -60,10 +64,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                   <Icon size={20}/>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-display font-bold text-base mb-1" style={{ color: 'var(--c-text)' }}>
+                  <h3 id={idJudul} className="font-display font-bold text-base mb-1" style={{ color: 'var(--c-text)' }}>
                     {state.title}
                   </h3>
-                  <p className="text-sm whitespace-pre-line" style={{ color: 'var(--c-text2)' }}>
+                  <p id={idPesan} className="text-sm whitespace-pre-line" style={{ color: 'var(--c-text2)' }}>
                     {state.message}
                   </p>
                 </div>
@@ -71,12 +75,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             </div>
             <div className="flex gap-2 px-5 py-3 justify-end"
               style={{ background: 'var(--c-surface2)', borderTop: '1px solid var(--c-border)' }}>
-              <button onClick={() => close(false)}
+              <button onClick={() => close(false)} data-fokus-awal={state.variant === 'danger' ? '' : undefined}
                 className="px-4 py-1.5 rounded text-sm font-medium border transition-colors"
                 style={{ borderColor: 'var(--c-border)', color: 'var(--c-text2)' }}>
                 {state.cancelText}
               </button>
-              <button onClick={() => close(true)} autoFocus
+              <button onClick={() => close(true)} data-fokus-awal={state.variant === 'danger' ? undefined : ''}
                 className={`px-4 py-1.5 rounded text-sm font-semibold transition-colors ${v.btn}`}>
                 {state.confirmText}
               </button>

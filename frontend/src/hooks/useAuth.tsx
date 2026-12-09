@@ -10,6 +10,8 @@ export interface Pengguna {
   nama: string
   role: 'viewer' | 'monitor' | 'operator' | 'admin' | 'superadmin' | 'industri'
   permissions?: string[]
+  /** bagian/departemen: menentukan ruang kerja (config/bagian.ts) */
+  bagian?: string | null
   /** plugin aplikasi yang boleh dipakai (Pengaturan → Plugin Aplikasi) */
   plugins?: string[]
   /** pembatasan per user oleh superadmin: null = tanpa batas, daftar = hanya kunci modul ini */

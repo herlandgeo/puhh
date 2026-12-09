@@ -56,6 +56,12 @@ export const fmtTgl = (str: Waktu): string => {
   } catch { return String(str) }
 }
 
+// Format bulan dari 'YYYY-MM' (TO_CHAR SQL): 'Nov 2026'
+export const fmtBulan = (ym: Waktu): string => {
+  const m = /^(\d{4})-(\d{2})/.exec(String(ym ?? ''))
+  return m ? `${BLN[+m[2]]} ${m[1]}` : (ym ? String(ym) : '-')
+}
+
 // Format tanggal+jam: 10 Mar 2026 14:32
 export const fmtTglJam = (str: Waktu): string => {
   if (!str) return '-'
@@ -116,3 +122,11 @@ export const statusBadge = (s: string): string => ({
   TERJUAL: 'badge-amber',
   VOID:    'badge-gray',
 } as Record<string, string>)[s] || 'badge-gray'
+
+/** Tanggal dari server ("Fri, 05 Dec 2025 00:00:00 GMT" atau ISO) → YYYY-MM-DD untuk input date. */
+export function tglInput(s?: string | null): string {
+  if (!s) return ''
+  if (/^\d{4}-/.test(s)) return s.slice(0, 10)
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
+}

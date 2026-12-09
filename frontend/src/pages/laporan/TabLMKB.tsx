@@ -122,31 +122,31 @@ export function TabLMKB() {
         {/* TTD Selector */}
         {(petugas.length > 0 || ganisph.length > 0) && (
           <div className="border-t border-[var(--c-border)] pt-3">
-            <p className="label mb-2 text-[10px] uppercase tracking-wide">
+            <p className="label mb-2 text-[11px] uppercase tracking-wide">
               Tanda Tangan (opsional)
             </p>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="label text-[10px]">GANISPH PKB (kiri)</label>
+                <label className="label text-[11px]">GANISPH PKB (kiri)</label>
                 <select className="input text-xs" value={ttdGanisph} onChange={e=>setTtdGanisph(e.target.value)}>
                   <option value="">— Pilih —</option>
                   {(ganisph.length ? ganisph : petugas).map(p=><option key={p.id} value={p.id}>{p.nama}{p.no_reg ? ` - No. Reg. ${p.no_reg}` : ''}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label text-[10px]">Kasie. PUHH &amp; PHH (kanan)</label>
+                <label className="label text-[11px]">Kasie. PUHH &amp; PHH (kanan)</label>
                 <select className="input text-xs" value={ttdKasie} onChange={e=>setTtdKasie(e.target.value)}>
                   <option value="">— Pilih —</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label text-[10px]">Manager / GM Operasi</label>
+                <label className="label text-[11px]">Manager / GM Operasi</label>
                 <select className="input text-xs" value={ttdManager} onChange={e=>setTtdManager(e.target.value)}>
                   <option value="">— Pilih —</option>
                   {petugas.map(p=><option key={p.id} value={p.id}>{p.nama}{p.jabatan ? ` (${p.jabatan})` : ''}</option>)}
                 </select>
-                <p className="text-[9px] mt-0.5" style={{color:'var(--c-text3)'}}>Hanya dipakai Surat Pengantar</p>
+                <p className="text-[11px] mt-0.5" style={{color:'var(--c-text3)'}}>Hanya dipakai Surat Pengantar</p>
               </div>
             </div>
           </div>
@@ -163,7 +163,7 @@ export function TabLMKB() {
                 <Printer size={12} className="flex-shrink-0"/>
                 <span className="flex flex-col leading-tight">
                   <span className="font-medium">{d.label}</span>
-                  <span className="text-[10px] opacity-70 font-normal">{d.sub}</span>
+                  <span className="text-[11px] opacity-70 font-normal">{d.sub}</span>
                 </span>
               </button>
             ))}
@@ -238,7 +238,7 @@ export function TabLMKB() {
                       )),
                       /* subtotal per kelompok */
                       <tr key={`sub-${gi}`} className="bg-forest-800/50 font-semibold border-t border-[var(--c-border)]">
-                        <td colSpan={2} className="text-right text-[10px] uppercase tracking-wider text-[var(--c-text2)] pr-3">
+                        <td colSpan={2} className="text-right text-[11px] uppercase tracking-wider text-[var(--c-text2)] pr-3">
                           Jumlah {grp.kelompok_jenis}
                         </td>
                         <td className="num font-mono">{fmtInt(grp.subtotal.saldo_awal_b)}</td>

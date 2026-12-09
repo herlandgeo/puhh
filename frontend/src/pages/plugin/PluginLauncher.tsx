@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Blocks, ClipboardCheck, CheckCircle2, XCircle, Eye, RefreshCw, WifiOff, Settings2, HardDriveDownload } from 'lucide-react'
+import { Blocks, ClipboardCheck, CheckCircle2, XCircle, Eye, RefreshCw, WifiOff, Settings2, HardDriveDownload, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../../utils/api'
@@ -122,11 +122,11 @@ function PluginSaya() {
                   : <div className="flex items-center justify-center rounded-xl" style={{ width: 56, height: 56, background: 'var(--c-surface2)' }}>
                       <Blocks size={28} style={{ color: 'var(--c-accent)' }} /></div>}
                 <div className="font-semibold text-xs leading-tight">{p.nama}</div>
-                <div className="text-[10px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
+                <div className="text-[11px]" style={{ color: 'var(--c-text2)' }}>v{p.versi}{p.pembuat ? ` · ${p.pembuat}` : ''}</div>
                 {p.deskripsi && <div className="text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--c-text2)' }}>{p.deskripsi}</div>}
                 {p.di_perangkat === false
-                  ? <div className="text-[10px] flex items-center gap-1" style={{ color: 'var(--c-text3)' }}><HardDriveDownload size={11} /> Sedang dipasang ke perangkat…</div>
-                  : <div className="text-[10px] flex items-center gap-1" style={{ color: 'var(--c-success)' }}><CheckCircle2 size={11} /> Terpasang di perangkat · bisa offline</div>}
+                  ? <div className="text-[11px] flex items-center gap-1" style={{ color: 'var(--c-text3)' }}><HardDriveDownload size={11} /> Sedang dipasang ke perangkat…</div>
+                  : <div className="text-[11px] flex items-center gap-1" style={{ color: 'var(--c-success)' }}><CheckCircle2 size={11} /> Terpasang di perangkat · bisa offline</div>}
               </Link>
             ))}
           </div>
@@ -230,6 +230,7 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
   const [catatan, setCatatan] = useState('')
   const [sibuk, setSibuk] = useState('')
   const konfirmasi = useConfirm()
+  const { user } = useAuth()
   const muat = useCallback(() => {
     api.get(`/plugin-pengajuan/${id}`).then(r => setD(r.data)).catch(() => onClose())
   }, [id, onClose])
@@ -258,6 +259,14 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
     catch (e) { tampilGalat(e, 'Gagal menolak') }
     finally { setSibuk('') }
   }
+  const kembalikan = async () => {
+    if (!await konfirmasi({ title: 'Kembalikan ke draf?', variant: 'danger', confirmText: 'Kembalikan',
+      message: `${d?.pengajuan?.jumlah} batang dari pengajuan ini akan DIHAPUS dari Pengukuran dan kembali menjadi draf di plugin pengaju. Pengaju memperbaiki lalu mengajukan ulang untuk review & persetujuan.` })) return
+    setSibuk('kembalikan')
+    try { const { data } = await api.post(`/plugin-pengajuan/${id}/kembalikan`, { catatan }); toast.success(data.pesan || 'Dikembalikan ke draf'); onBerubah() }
+    catch (e) { tampilGalat(e, 'Gagal mengembalikan') }
+    finally { setSibuk('') }
+  }
   const lolos = periksa?.ok === true
   const galatPeriksa: Rec[] = periksa?.detail_error || []
 
@@ -276,7 +285,7 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
             </div>
           )}
           {d.pengajuan.hasil?.pesan && <div className="text-xs" style={{ color: 'var(--c-text2)' }}>{d.pengajuan.hasil.pesan}</div>}
-          {(() => {
+          {terbuka && (() => {
             const cek: Rec[] = d.cek || []
             const n = (s: string) => cek.filter(c => c.status === s).length
             return (
@@ -294,10 +303,12 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
           <div className="max-h-80 overflow-auto border rounded" style={{ borderColor: 'var(--c-border)' }}>
             <table className="tbl">
               <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
-                <tr><th>#</th><th>Status pohon (saat ini)</th>{kolom.map(k => <th key={k}>{JUDUL_KOLOM[k] || k}</th>)}</tr>
+                <tr><th>#</th><th>{terbuka ? 'Status pohon (saat ini)' : 'Status'}</th>{kolom.map(k => <th key={k}>{JUDUL_KOLOM[k] || k}</th>)}</tr>
               </thead>
               <tbody>{(d.baris as Rec[]).map((b, i) => (
-                <tr key={i}><td>{i + 1}</td><td><StatusPohon c={d.cek?.[i]} /></td>
+                <tr key={i}><td>{i + 1}</td><td>{terbuka ? <StatusPohon c={d.cek?.[i]} />
+                  : status === 'disetujui' ? <span className="badge badge-green whitespace-nowrap">Masuk Pengukuran</span>
+                  : <span className="badge whitespace-nowrap">{status === 'ditolak' ? 'Tidak dimasukkan' : status}</span>}</td>
                   {kolom.map(k => <td key={k} className={k === 'id_barcode' ? 'font-mono' : ''}>{String(b[k] ?? '')}</td>)}</tr>
               ))}</tbody>
             </table>
@@ -327,6 +338,17 @@ export function ModalReview({ id, onClose, onBerubah }: { id: number; onClose: (
               <div className="flex gap-2">
                 <input className="input text-xs flex-1" value={catatan} onChange={e => setCatatan(e.target.value)} placeholder="Alasan penolakan (wajib untuk menolak)" />
                 <button className="btn btn-secondary" onClick={tolak} disabled={!!sibuk || !catatan.trim()}><XCircle size={13} /> Tolak</button>
+              </div>
+            </div>
+          )}
+          {status === 'disetujui' && user?.role === 'superadmin' && (
+            <div className="space-y-1 border-t border-[var(--c-border)] pt-2">
+              <div style={{ color: 'var(--c-text2)' }}>Salah input? Kembalikan ke pengaju sebagai draf: batangnya dihapus dari Pengukuran, lalu pengajuan perbaikan direview & disetujui ulang.</div>
+              <div className="flex gap-2">
+                <input className="input text-xs flex-1" value={catatan} onChange={e => setCatatan(e.target.value)} placeholder="Alasan pengembalian (wajib)" />
+                <button className="btn btn-secondary" onClick={kembalikan} disabled={!!sibuk || !catatan.trim()}>
+                  {sibuk === 'kembalikan' ? <Spinner size={13} /> : <Undo2 size={13} />} Kembalikan ke draf
+                </button>
               </div>
             </div>
           )}

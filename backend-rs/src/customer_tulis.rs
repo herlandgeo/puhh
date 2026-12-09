@@ -357,8 +357,9 @@ async fn tambah_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, p
         &mut c,
         sqlx::query(
             "INSERT INTO m_customer_perpanjangan
-               (id_customer, id_po, judul, tgl_mulai, tgl_berakhir, keterangan, volume_meranti_m3, volume_rc_m3)
-             VALUES ($1,$2,$3,$4::date,$5::date,$6,$7::numeric,$8::numeric) RETURNING *",
+               (id_customer, id_po, judul, tgl_mulai, tgl_berakhir, keterangan, volume_meranti_m3, volume_rc_m3,
+                harga_meranti_rp, harga_rc_rp)
+             VALUES ($1,$2,$3,$4::date,$5::date,$6,$7::numeric,$8::numeric,$9::numeric,$10::numeric) RETURNING *",
         )
         .bind(id)
         .bind(po)
@@ -367,7 +368,9 @@ async fn tambah_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, p
         .bind(&tgl_berakhir)
         .bind(sql(d.get("keterangan")))
         .bind(atau_none(&d, "volume_meranti_m3"))
-        .bind(atau_none(&d, "volume_rc_m3")),
+        .bind(atau_none(&d, "volume_rc_m3"))
+        .bind(atau_none(&d, "harga_meranti_rp"))
+        .bind(atau_none(&d, "harga_rc_rp")),
     )
     .await?;
     drop(c);
@@ -387,9 +390,10 @@ async fn tambah_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, p
     dibuat(json!({ "ok": true, "data": baris(r) }))
 }
 
-const KOLOM_PP: [(&str, &str); 6] = [
+const KOLOM_PP: [(&str, &str); 8] = [
     ("judul", ""), ("tgl_mulai", "::date"), ("tgl_berakhir", "::date"), ("keterangan", ""),
     ("volume_meranti_m3", "::numeric"), ("volume_rc_m3", "::numeric"),
+    ("harga_meranti_rp", "::numeric"), ("harga_rc_rp", "::numeric"),
 ];
 
 async fn edit_perpanjangan(u: AuthUser, State(s): State<AppState>, Path((id, pp)): Path<(i32, i32)>, Badan(d): Badan) -> Hasil {

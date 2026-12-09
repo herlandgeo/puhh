@@ -16,6 +16,7 @@
  */
 import api from './api'
 import toast from 'react-hot-toast'
+import { teksProgres } from './progres'
 
 /** Unduh berkas lewat api (JWT ikut) lalu picu simpan dari blob. */
 export async function unduhBerkas(path: string) {
@@ -118,11 +119,19 @@ function bukaTabKosong() {
       tab.document.write(
         '<title>Menyiapkan pratinjau…</title>'
         + '<body style="font:14px system-ui;padding:24px;color:#334">'
-        + 'Menyiapkan pratinjau dokumen…<br><small>Berkasnya dibuat ulang seperti '
+        + '<b id="p">Menyiapkan pratinjau dokumen…</b><br><small>Berkasnya dibuat ulang seperti '
         + 'saat diunduh, lalu ditampilkan.</small></body>')
     } catch { /* biarkan */ }
   }
   return tab
+}
+
+/** Persen unduh juga ditulis di tab pratinjau: pengguna sedang melihat tab itu, bukan aplikasinya. */
+const lapor = (tab: Window | null) => (e: { loaded: number; total?: number }) => {
+  try {
+    const el = tab?.document.getElementById('p')
+    if (el) el.textContent = teksProgres('unduh', e.loaded, e.total)
+  } catch { /* tab sudah ditutup */ }
 }
 
 async function pesanGagal(e: any) {
@@ -139,7 +148,6 @@ async function pesanGagal(e: any) {
 export async function bukaPratinjau(target: any, format = '') {
   pasangPendengar()
   const tab = bukaTabKosong()
-  const tunggu = toast.loading('Menyiapkan pratinjau…')
   try {
     const path = target.startsWith('/api/') ? target.slice(4) : target
     const resp = await api.get('/preview', {
@@ -149,6 +157,7 @@ export async function bukaPratinjau(target: any, format = '') {
       },
       responseType: 'blob',
       noSuccessToast: true,       // pratinjau bukan unduhan
+      onDownloadProgress: lapor(tab),
     })
     const tipe = resp.data?.type || 'application/pdf'
     const url  = URL.createObjectURL(new Blob([resp.data], { type: tipe }))
@@ -157,8 +166,6 @@ export async function bukaPratinjau(target: any, format = '') {
   } catch (e) {
     tab?.close()
     await pesanGagal(e)
-  } finally {
-    toast.dismiss(tunggu)
   }
 }
 
@@ -166,10 +173,9 @@ export async function bukaPratinjau(target: any, format = '') {
 export async function bukaPratinjauLangsung(path: string, judul = 'Pratinjau & Cetak') {
   pasangPendengar()
   const tab = bukaTabKosong()
-  const tunggu = toast.loading('Menyiapkan pratinjau…')
   try {
     const rel  = path.startsWith('/api/') ? path.slice(4) : path
-    const resp = await api.get(rel, { responseType: 'blob', noSuccessToast: true })
+    const resp = await api.get(rel, { responseType: 'blob', noSuccessToast: true, onDownloadProgress: lapor(tab) })
     const tipe = resp.data?.type || 'text/html'
     const url  = URL.createObjectURL(new Blob([resp.data], { type: tipe }))
     sajikan(tab, url, judul)
@@ -177,8 +183,6 @@ export async function bukaPratinjauLangsung(path: string, judul = 'Pratinjau & C
   } catch (e) {
     tab?.close()
     await pesanGagal(e)
-  } finally {
-    toast.dismiss(tunggu)
   }
 }
 

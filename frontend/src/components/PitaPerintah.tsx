@@ -94,7 +94,7 @@ export function GrupPita({ grup, akhir }: { grup: Grup; akhir?: boolean }) {
           </div>
         ))}
       </div>
-      <div style={{ textAlign: 'center', fontSize: 10.5, letterSpacing: '.02em',
+      <div style={{ textAlign: 'center', fontSize: 11, letterSpacing: '.02em',
                     color: 'var(--c-text3)', padding: '1px 0 3px' }}>
         {grup.label}
       </div>
@@ -121,7 +121,7 @@ export function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }: 
     <button onClick={aksi} title={judul || String(teks).replace('\n', ' ')} disabled={nonaktif}
       style={{ width: 68, minWidth: 56, height: 54, display: 'flex', flexDirection: 'column',
                alignItems: 'center', justifyContent: 'center',
-               gap: 2, padding: '4px 2px', borderRadius: 6, fontSize: 10.5, lineHeight: 1.1,
+               gap: 2, padding: '4px 2px', borderRadius: 6, fontSize: 11, lineHeight: 1.1,
                whiteSpace: 'pre-line', cursor: nonaktif ? 'not-allowed' : 'pointer',
                opacity: nonaktif ? .5 : 1, color: 'var(--c-text)',
                background: aktif ? 'var(--c-side-active)' : 'transparent',
@@ -135,7 +135,7 @@ export function TombolBesar({ ikon: Ikon, teks, aksi, aktif, judul, nonaktif }: 
 export function TombolKecil({ ikon: Ikon, teks, aksi, judul, nonaktif }: Tombol) {
   return (
     <button onClick={aksi} title={judul || teks} disabled={nonaktif}
-      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px',
+      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px', minHeight: 24,
                borderRadius: 5, fontSize: 11.5, color: 'var(--c-text)',
                background: 'transparent', cursor: nonaktif ? 'not-allowed' : 'pointer',
                opacity: nonaktif ? .5 : 1, whiteSpace: 'nowrap',

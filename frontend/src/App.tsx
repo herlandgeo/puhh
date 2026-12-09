@@ -33,6 +33,7 @@ const IndustriPortal = lazy(() => import('./pages/IndustriPortal'))
 const PluginLauncher = lazy(() => import('./pages/plugin/PluginLauncher'))
 const PersetujuanPage = lazy(() => import('./pages/PersetujuanPage'))
 const AfkirKbPage = lazy(() => import('./pages/AfkirKbPage'))
+const LacakKayuPage = lazy(() => import('./pages/LacakKayuPage'))
 const PluginHost = lazy(() => import('./pages/plugin/PluginHost'))
 // Tampilan ponsel dimuat terpisah: pada build web ia tidak pernah diunduh,
 // jadi pustaka peta dan seluruh layar ponsel tidak membebani pembukaan pertama.
@@ -158,6 +159,7 @@ function AppRoutes() {
         <Route path="pengaturan"       element={<ProtectedRoute perm="view_app_config"><PengaturanPage /></ProtectedRoute>} />
         <Route path="plugin"           element={<PluginLauncher />} />
         <Route path="persetujuan"      element={<ProtectedRoute minRole="viewer"><PersetujuanPage /></ProtectedRoute>} />
+        <Route path="lacak-kayu"       element={<LacakKayuPage />} />
         <Route path="afkir-kb"         element={<ProtectedRoute minRole="viewer"><AfkirKbPage /></ProtectedRoute>} />
         <Route path="plugin/:id"       element={<PluginHost />} />
         <Route path="akses-industri"   element={<ProtectedRoute perm="portal_industri"><Navigate to="/industri" replace /></ProtectedRoute>} />

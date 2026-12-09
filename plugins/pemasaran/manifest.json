@@ -1,7 +1,7 @@
 {
   "id": "pemasaran",
   "nama": "Pemasaran",
-  "versi": "1.1.8",
+  "versi": "1.1.12",
   "pembuat": "Tim PUHH",
   "deskripsi": "Stok kayu ≥ 40 cm, buyers & kontrak, laporan penjualan. Input kontrak & harga diajukan untuk persetujuan.",
   "layanan": ["info", "pemasaran"]

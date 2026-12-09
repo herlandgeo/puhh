@@ -134,11 +134,19 @@ export function poKeInput(p: {
 }): PoInput {
   const t = (v: Angka) => (v === null || v === '' ? '' : String(angka(v)))
   return {
-    no_po_kontrak: p.no_po_kontrak ?? '', tgl_mulai: (p.tgl_mulai ?? '').slice(0, 10), tgl_berakhir: (p.tgl_berakhir ?? '').slice(0, 10),
+    no_po_kontrak: p.no_po_kontrak ?? '', tgl_mulai: tglInput(p.tgl_mulai), tgl_berakhir: tglInput(p.tgl_berakhir),
     volume_meranti_m3: t(p.volume_meranti_m3), volume_rc_m3: t(p.volume_rc_m3),
     harga_meranti_rp: t(p.harga_meranti_rp), harga_rc_rp: t(p.harga_rc_rp), harga_ki_rp: t(p.harga_ki_rp),
     keterangan: p.keterangan ?? '',
   }
+}
+
+/** Tanggal dari server ("Fri, 05 Dec 2025 00:00:00 GMT" atau ISO) → YYYY-MM-DD untuk isian tanggal. */
+export function tglInput(s?: string | null): string {
+  if (!s) return ''
+  if (/^\d{4}-/.test(s)) return s.slice(0, 10)
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
 }
 
 // ── Perpanjangan / addendum kontrak ────────────────────────────
@@ -147,18 +155,35 @@ export function poKeInput(p: {
 export interface Perpanjangan {
   id: number; id_po: number; judul: string; tgl_mulai: string | null; tgl_berakhir: string | null
   volume_meranti_m3: Angka; volume_rc_m3: Angka; keterangan: string | null
-  blok?: { kode_blok: string; volume_meranti_m3: Angka; volume_rc_m3: Angka }[]
+  harga_meranti_rp?: Angka; harga_rc_rp?: Angka
+  blok?: BlokPp[]
 }
+
+/** Kolom angka satu baris rincian blok: tambahan volume dan tarif per kelompok jenis. */
+export const KOLOM_BLOK = [
+  'volume_meranti_m3', 'volume_rc_m3', 'volume_ki_m3', 'harga_meranti_rp', 'harga_rc_rp', 'harga_ki_rp',
+] as const
+export type BlokPp = { kode_blok: string; keterangan?: string | null } & Partial<Record<(typeof KOLOM_BLOK)[number], Angka>>
+export type BlokPpInput = { kode_blok: string; keterangan: string } & Record<(typeof KOLOM_BLOK)[number], string>
 
 export interface PerpanjanganInput {
   judul: string; tgl_mulai: string; tgl_berakhir: string; volume_meranti_m3: string; volume_rc_m3: string; keterangan: string
+  harga_meranti_rp: string; harga_rc_rp: string
+  blok: BlokPpInput[]
 }
 
+export const blokKosong = (): BlokPpInput => ({
+  kode_blok: '', keterangan: '', volume_meranti_m3: '', volume_rc_m3: '', volume_ki_m3: '',
+  harga_meranti_rp: '', harga_rc_rp: '', harga_ki_rp: '',
+})
+
 export function ppKeInput(p?: Perpanjangan): PerpanjanganInput {
-  const t = (v: Angka) => (v === null || v === '' ? '' : String(angka(v)))
+  const t = (v?: Angka) => (v === undefined || v === null || v === '' ? '' : String(angka(v)))
   return {
-    judul: p?.judul ?? '', tgl_mulai: (p?.tgl_mulai ?? '').slice(0, 10), tgl_berakhir: (p?.tgl_berakhir ?? '').slice(0, 10),
+    blok: blokKeInput(p?.blok ?? []),
+    judul: p?.judul ?? '', tgl_mulai: tglInput(p?.tgl_mulai), tgl_berakhir: tglInput(p?.tgl_berakhir),
     volume_meranti_m3: p ? t(p.volume_meranti_m3) : '', volume_rc_m3: p ? t(p.volume_rc_m3) : '', keterangan: p?.keterangan ?? '',
+    harga_meranti_rp: t(p?.harga_meranti_rp), harga_rc_rp: t(p?.harga_rc_rp),
   }
 }
 
@@ -170,15 +195,48 @@ export function validasiPerpanjangan(i: PerpanjanganInput): Galat {
     if (!Number.isFinite(v) || v < 0) g[k] = 'Harus angka ≥ 0'
   }
   if (i.tgl_mulai && i.tgl_berakhir && i.tgl_berakhir < i.tgl_mulai) g.tgl_berakhir = 'Tanggal berakhir sebelum tanggal mulai'
+  // sama dengan pemeriksaan server, supaya tidak baru gagal saat disetujui
+  const n = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
+  for (const [h, v] of [['harga_meranti_rp', 'volume_meranti_m3'], ['harga_rc_rp', 'volume_rc_m3']] as const) {
+    if (!(n(i[h]) >= 0)) g[h] = 'Angka ≥ 0, tanpa titik ribuan'
+    else if (n(i[h]) > 0 && !(n(i[v]) > 0)) g[h] = 'Harga baru berlaku untuk volume tambahan: isi tambahan volumenya'
+  }
+  const galatBlok = validasiBlok(i.blok, n(i.volume_meranti_m3), n(i.volume_rc_m3))
+  if (galatBlok) g.blok = galatBlok
   return g
 }
 
-/** Badan tulis perpanjangan (kosong = 0 / null). Tanpa `blok`: rincian blok tersimpan tidak diubah. */
+/** Rincian blok; batas = volume yang tidak boleh dilampaui total per blok (null = tanpa batas). */
+export function validasiBlok(blok: BlokPpInput[], batasMeranti: number | null, batasRc: number | null): string | undefined {
+  const n = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
+  const kode = blok.map(b => b.kode_blok)
+  if (kode.some(k => !k)) return 'Pilih blok pada setiap baris, atau hapus barisnya'
+  if (new Set(kode).size !== kode.length) return 'Blok yang sama ditulis dua kali'
+  if (blok.some(b => KOLOM_BLOK.some(k => !(n(b[k]) >= 0)))) return 'Volume dan harga blok harus angka ≥ 0'
+  for (const [k, nama, batas] of [['volume_meranti_m3', 'Meranti', batasMeranti], ['volume_rc_m3', 'RC', batasRc]] as const) {
+    if (batas !== null && blok.length && blok.reduce((s, b) => s + n(b[k]), 0) > batas + 1e-6) return `Total volume ${nama} per blok melebihi volume ${nama}`
+  }
+}
+
+export const blokKeInput = (blok: BlokPp[]): BlokPpInput[] => blok.map(b => ({
+  ...blokKosong(),
+  ...Object.fromEntries(KOLOM_BLOK.map(k => [k, b[k] === undefined || b[k] === null || b[k] === '' ? '' : String(angka(b[k] as Angka))])),
+  kode_blok: b.kode_blok, keterangan: b.keterangan ?? '',
+}))
+
+export const badanBlok = (blok: BlokPpInput[]) => blok.map(b => ({
+  kode_blok: b.kode_blok, keterangan: b.keterangan || null,
+  ...Object.fromEntries(KOLOM_BLOK.map(k => [k, b[k].trim() === '' ? null : Number(b[k].replace(',', '.'))])),
+}))
+
+/** Badan tulis perpanjangan (kosong = 0 / null). `blok` mengganti seluruh rincian tersimpan. */
 export function badanPerpanjangan(i: PerpanjanganInput): Record<string, unknown> {
   const n = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
   return {
     judul: i.judul.trim(), tgl_mulai: i.tgl_mulai || null, tgl_berakhir: i.tgl_berakhir || null,
     volume_meranti_m3: n(i.volume_meranti_m3), volume_rc_m3: n(i.volume_rc_m3), keterangan: i.keterangan.trim() || null,
+    harga_meranti_rp: n(i.harga_meranti_rp) || null, harga_rc_rp: n(i.harga_rc_rp) || null,
+    blok: badanBlok(i.blok),
   }
 }
 
@@ -190,8 +248,10 @@ export interface PoRealisasi {
   volume_kontrak_meranti: Angka; volume_meranti: Angka; volume_kontrak_rc: Angka; volume_rc: Angka
   harga_meranti_rp: Angka; harga_rc_rp: Angka; pemasukan_blok: Angka
   blok?: BlokRealisasi[]
-  /** penjualan kayu olahan Portal Industri yang memilih PO ini (terpisah dari kuota kayu bulat) */
+  /** penjualan kayu olahan Portal Industri yang memilih PO ini (bagian Meranti/RC sudah termasuk volume_meranti/volume_rc) */
   olahan_volume?: Angka; olahan_nilai?: Angka
+  /** nominal seluruh penjualan PO ini (termasuk kayu olahan) dan harga yang berlaku per kelompok */
+  pemasukan?: Angka; harga_meranti_efektif?: Angka; harga_rc_efektif?: Angka
 }
 
 /** Rincian blok PO; `ada_di_po=false` = blok yang hanya ada di perpanjangan (kuotanya terpisah dari PO awal). */
@@ -208,7 +268,11 @@ export function pisahBlokPerpanjangan(rows: PoRealisasi[]): PoRealisasi[] {
     const ext = (p.blok ?? []).filter(b => !b.ada_di_po)
     const pemasukanExt = ext.reduce((s, b) => s + angka(b.pemasukan), 0)
     return [
-      { ...p, pemasukan_blok: angka(p.pemasukan_blok) - pemasukanExt },
+      {
+        ...p, pemasukan_blok: angka(p.pemasukan ?? p.pemasukan_blok) - pemasukanExt,
+        harga_meranti_rp: p.harga_meranti_efektif ?? p.harga_meranti_rp,
+        harga_rc_rp: p.harga_rc_efektif ?? p.harga_rc_rp,
+      },
       ...ext.map(b => ({
         ...p, no_po_kontrak: `${p.no_po_kontrak} · ${b.kode_blok} (perpanjangan)`, blok: [], olahan_volume: 0, olahan_nilai: 0,
         volume_kontrak_meranti: b.volume_meranti_m3, volume_meranti: b.terjual_meranti,

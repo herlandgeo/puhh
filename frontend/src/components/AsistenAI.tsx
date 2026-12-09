@@ -87,7 +87,7 @@ function DaftarLangkah({ langkah }: { langkah: Langkah[] }) {
           <div><b>{l.alat}</b>{l.alasan ? ` — ${l.alasan}` : ''}
             {l.baris != null && <span> · {l.baris} baris</span>}
             {l.galat && <span className="text-red-500"> · gagal: {l.galat}</span>}</div>
-          {l.sql && <pre className="font-mono whitespace-pre-wrap break-all mt-0.5" style={{ fontSize: 10.5 }}>{l.sql}</pre>}
+          {l.sql && <pre className="font-mono whitespace-pre-wrap break-all mt-0.5" style={{ fontSize: 11 }}>{l.sql}</pre>}
         </div>
       ))}
     </div>
@@ -214,7 +214,7 @@ export default function AsistenAI({ onClose, atas = 36 }: { onClose: () => void;
             <Send size={13} />
           </button>
         </div>
-        <div className="text-[10px] mt-1" style={{ color: 'var(--c-text2)' }}>
+        <div className="text-[11px] mt-1" style={{ color: 'var(--c-text2)' }}>
           Jawaban AI bisa keliru — periksa angka penting di laporan resmi. {status?.model && <>Model: {status.provider_nama ? `${status.provider_nama} · ` : ''}{status.model}</>}
         </div>
       </div>

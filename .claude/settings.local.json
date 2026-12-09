@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(docker restart *)",
-      "Bash(python -m PyInstaller sipuhh-backend.spec --noconfirm)",
-      "Bash(echo \"EXIT:$?\")"
-    ]
-  }
-}

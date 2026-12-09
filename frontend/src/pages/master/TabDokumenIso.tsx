@@ -82,7 +82,7 @@ export function TabDokumenIso() {
 
   const kolom: (Kolom<DokumenIso> | false)[] = [
     { kunci: 'laporan', label: 'Laporan / Penggunaan', lebar: 280,
-      render: r => <span>{r.laporan}{r.bawaan && <span className="badge badge-teal ml-1" style={{ fontSize: 9 }}>Dipakai laporan</span>}</span> },
+      render: r => <span>{r.laporan}{r.bawaan && <span className="badge badge-teal ml-1" style={{ fontSize: 11 }}>Dipakai laporan</span>}</span> },
     { kunci: 'no_register', label: 'No. Register', lebar: 180, render: r => <span className="font-mono">{r.no_register || '-'}</span> },
     { kunci: 'nama_dokumen', label: 'Nama Dokumen', lebar: 250 },
     { kunci: 'revisi', label: 'Revisi', lebar: 65 },

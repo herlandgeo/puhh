@@ -85,6 +85,21 @@ async fn cek_password(pw: String, hash: String) -> bool {
         .unwrap_or(false)
 }
 
+/// `bagian` dari badan: kosong/null = tanpa bagian; selain itu wajib ada di master Bagian.
+async fn bagian_sah(c: &mut sqlx::PgConnection, v: Option<&Value>) -> Result<Option<String>, ApiError> {
+    let nama = match v {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(t)) if t.trim().is_empty() => return Ok(None),
+        Some(Value::String(t)) => t.trim().to_string(),
+        _ => return Err(ApiError::new(StatusCode::BAD_REQUEST, "Bagian tidak valid")),
+    };
+    let ada = db::satu(c, sqlx::query("SELECT 1 AS ok FROM m_bagian WHERE nama=$1").bind(&nama)).await?.is_some();
+    if !ada {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, &format!("Bagian '{nama}' tidak ada di Master → Bagian")));
+    }
+    Ok(Some(nama))
+}
+
 fn obj(r: Option<db::Baris>) -> Value {
     r.map(Value::Object).unwrap_or(Value::Null)
 }
@@ -97,7 +112,7 @@ async fn daftar_user(u: AuthUser, State(s): State<AppState>) -> Hasil {
         &s.pool,
         sqlx::query(
             "SELECT id, username, nama, jabatan, no_hp, role, status,
-                    last_login, created_at
+                    last_login, created_at, to_jsonb(m_user)->>'bagian' AS bagian
              FROM m_user ORDER BY role, nama",
         ),
     )
@@ -162,9 +177,15 @@ async fn buat_user(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
     if db::satu(&mut c, sqlx::query("SELECT id FROM m_user WHERE username=$1").bind(&username)).await?.is_some() {
         return galat(StatusCode::CONFLICT, "Username sudah dipakai");
     }
-    let hash = hash_password(teks(&d, "password")?).await?;
+    let bagian = bagian_sah(&mut c, d.get("bagian")).await?;
+    let pw = teks(&d, "password")?;
+    // sama dengan setup & ganti password: layar saja tidak cukup
+    if pw.chars().count() < 8 {
+        return galat(StatusCode::BAD_REQUEST, "Password minimal 8 karakter");
+    }
+    let hash = hash_password(pw).await?;
     let mut p = Param::default();
-    let sql_ins = format!(
+    let mut sql_ins = format!(
         "INSERT INTO m_user (username, nama, jabatan, no_hp, password_hash, role)
          VALUES ({}, {}, {}, {}, {}, {}::text::role_user)
          RETURNING id, username, nama, jabatan, role, status, created_at",
@@ -175,6 +196,13 @@ async fn buat_user(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> H
         p.ikat(Some(hash)),
         p.ikat(sql(d.get("role"))),
     );
+    // kolom bagian hanya disebut bila diisi: basis data lama tanpa kolom itu tetap bisa menambah user
+    if let Some(b) = bagian {
+        let n = p.ikat(Some(b));
+        sql_ins = sql_ins
+            .replace("password_hash, role)", "password_hash, role, bagian)")
+            .replace("::text::role_user)", &format!("::text::role_user, {n})"));
+    }
     let user = db::satu(&mut c, p.kueri(&sql_ins)).await?;
     Ok((StatusCode::CREATED, Json(json!({ "ok": true, "user": obj(user) }))).into_response())
 }
@@ -216,6 +244,11 @@ async fn ubah_user(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
             sets.push(format!("{f}={n}{cast}"));
         }
     }
+    // bagian menentukan batasan modul: hanya superadmin, seperti role
+    if d.contains_key("bagian") && sekarang.get("role").and_then(Value::as_str) == Some("superadmin") {
+        let b = bagian_sah(&mut c, d.get("bagian")).await?;
+        sets.push(format!("bagian={}", p.ikat(b)));
+    }
     if sets.is_empty() {
         return galat(StatusCode::BAD_REQUEST, "Tidak ada field yang diubah");
     }
@@ -225,7 +258,10 @@ async fn ubah_user(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, 
     crate::akses::buang_cache(id);
     let user = db::satu(
         &mut c,
-        sqlx::query("SELECT id, username, nama, jabatan, no_hp, role, status FROM m_user WHERE id=$1").bind(id),
+        sqlx::query(
+            "SELECT id, username, nama, jabatan, no_hp, role, status, to_jsonb(m_user)->>'bagian' AS bagian FROM m_user WHERE id=$1",
+        )
+        .bind(id),
     )
     .await?;
     Ok(Json(json!({ "ok": true, "user": obj(user) })).into_response())

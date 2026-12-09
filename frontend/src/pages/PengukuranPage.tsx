@@ -1952,7 +1952,7 @@ export default function PengukuranPage() {
   }
 
   const kolom: (Kolom<Pengukuran> | false)[] = [
-    { kunci: 'id_kayu', label: 'ID Batang', lebar: 135,
+    { kunci: 'id_kayu', label: 'ID Batang', lebar: 135, sorot: 'batang',
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'tanggal_pengukuran', label: 'Tanggal Ukur', lebar: 110 },
     { kunci: 'kode_blok', label: 'Blok RKT', lebar: 180 },

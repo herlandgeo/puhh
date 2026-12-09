@@ -69,7 +69,9 @@ export default function PluginHost() {
       if (!m || m.puhh !== 'rpc' || typeof m.metode !== 'string' || !/^[a-z]+\.[a-z_]+$/.test(m.metode)) return
       const balas = (isi: Record<string, unknown>) => w.postMessage({ puhh: 'hasil', id: m.id, ...isi }, '*')
       try {
-        const { data } = await api.post(`/plugin-host/${encodeURIComponent(id)}/${m.metode}`, { arg: m.arg ?? {} }, { silent: true })
+        const { data } = await api.post(`/plugin-host/${encodeURIComponent(id)}/${m.metode}`, { arg: m.arg ?? {} },
+          // unduhan berkas plugin ikut menampilkan persen
+          { silent: true, progres: /unduh|pdf/.test(String(m.metode)) })
         balas({ ok: true, data: data.data })
       } catch (err) {
         balas({ ok: false, status: err.response?.status ?? 0, error: err.response?.data?.error || 'Tidak dapat menghubungi aplikasi' })

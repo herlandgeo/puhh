@@ -101,7 +101,7 @@ function TarifPerLhp() {
       <TabelAtribut
         judul="Tarif PSDH/DR per No. LHP" kunciBaris="no_lhp"
         kolom={[
-          { kunci: 'no_lhp', label: 'No. LHP', lebar: 330 },
+          { kunci: 'no_lhp', label: 'No. LHP', lebar: 330, sorot: 'lhp' },
           { kunci: 'tanggal_lhp', label: 'Tanggal', lebar: 95, format: v => fmtTgl(v) },
           { kunci: 'batang', label: 'Batang', lebar: 70, num: true, jumlah: true },
           { kunci: 'volume_m3', label: 'Volume (m³)', lebar: 100, num: true, jumlah: true, format: v => fmtVol(v) },

@@ -80,6 +80,53 @@ pub fn tambah(a: &Peta, b: &Peta) -> Peta {
     hasil
 }
 
+/// Saldo awal batang LHP: batang yang kini AFKIR tetap stok bila dokumennya bertanggal >= `t`.
+pub fn sa_afkir_batang(t: &str) -> String {
+    format!(
+        "OR (l.status_baris::text = 'AFKIR' AND EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
+                 WHERE ab.id_kayu = l.id_kayu AND ab.is_bucking = FALSE AND a.tanggal >= {t}::date))"
+    )
+}
+
+/// Saldo awal potongan bucking: potongan yang di-afkir sebelum `t` sudah keluar.
+pub fn sa_afkir_potongan(t: &str) -> String {
+    format!(
+        "AND NOT EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
+                 WHERE ab.id_kayu = b.id_potongan AND ab.is_bucking = TRUE AND a.tanggal < {t}::date)"
+    )
+}
+
+/// Keluar lewat dokumen DKDS / Afkir kayu bulat pada bulan `tgl_awal`: (DKDS, AFKIR).
+/// Batang memakai kelas diameter batang, potongan memakai kelas potongan (kelompok dari induk).
+pub async fn keluar_afkir(s: &AppState, tgl_awal: &str, tpk: Option<&str>) -> Result<(Peta, Peta), ApiError> {
+    let (dlog, dbck) = (kelas_sql("l"), kelas_sql("b"));
+    let mut p = Param::default();
+    let t1 = p.ikat_str(tgl_awal);
+    let c1 = tpk.map(|x| format!("AND l.tpk_hutan = {}", p.ikat_str(x))).unwrap_or_default();
+    let t2 = p.ikat_str(tgl_awal);
+    let c2 = tpk.map(|x| format!("AND l.tpk_hutan = {}", p.ikat_str(x))).unwrap_or_default();
+    let rows = baris(
+        s,
+        &p,
+        &format!(
+            "SELECT jenis_dokumen, kelompok_jenis, kelas_diam, COUNT(*)::bigint AS batang, ROUND(SUM(volume)::numeric, 2)::float8 AS volume
+             FROM (
+                SELECT a.jenis_dokumen, l.kelompok_jenis, ({dlog}) AS kelas_diam, l.volume_m3 AS volume
+                FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id JOIN t_lhp_batang l ON l.id_kayu = ab.id_kayu
+                WHERE ab.is_bucking = FALSE AND DATE_TRUNC('month', a.tanggal) = DATE_TRUNC('month', {t1}::date) {c1}
+                UNION ALL
+                SELECT a.jenis_dokumen, l.kelompok_jenis, ({dbck}) AS kelas_diam, b.volume_m3
+                FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id JOIN t_bucking b ON b.id_potongan = ab.id_kayu
+                JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
+                WHERE ab.is_bucking = TRUE AND DATE_TRUNC('month', a.tanggal) = DATE_TRUNC('month', {t2}::date) {c2}
+             ) x GROUP BY jenis_dokumen, kelompok_jenis, kelas_diam"
+        ),
+    )
+    .await?;
+    let pilih = |j: &str| -> Vec<Baris> { rows.iter().filter(|r| r.get("jenis_dokumen").and_then(Value::as_str) == Some(j)).cloned().collect() };
+    Ok((ke_peta(&pilih("DKDS")), ke_peta(&pilih("AFKIR"))))
+}
+
 pub struct Mutasi {
     pub saldo: Peta,
     pub masuk: Peta,
@@ -174,6 +221,7 @@ pub async fn kumpulkan(s: &AppState, tgl_awal: &str, kode_tpk: Option<&str>) -> 
     let c = kond(&mut p);
     let t2 = p.ikat_str(tgl_awal);
     let t3 = p.ikat_str(tgl_awal);
+    let t4 = p.ikat_str(tgl_awal);
     let saldo_log = baris(
         s,
         &p,
@@ -184,8 +232,10 @@ pub async fn kumpulkan(s: &AppState, tgl_awal: &str, kode_tpk: Option<&str>) -> 
                     OR (l.status_baris = 'TERJUAL' AND EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = l.id_kayu
                           AND p.is_bucking = FALSE AND p.tanggal_skshhk >= {t2}::date))
                     OR (l.status_baris = 'DIBUCKING' AND EXISTS (SELECT 1 FROM t_bucking bk WHERE bk.id_batang_induk = l.id_kayu
-                          AND bk.tanggal_bucking >= {t3}::date)))
-             GROUP BY l.kelompok_jenis, kelas_diam"
+                          AND bk.tanggal_bucking >= {t3}::date))
+                    {af})
+             GROUP BY l.kelompok_jenis, kelas_diam",
+            af = sa_afkir_batang(&t4)
         ),
     )
     .await?;
@@ -194,6 +244,7 @@ pub async fn kumpulkan(s: &AppState, tgl_awal: &str, kode_tpk: Option<&str>) -> 
     let t1 = p.ikat_str(tgl_awal);
     let c = kond(&mut p);
     let t2 = p.ikat_str(tgl_awal);
+    let t3 = p.ikat_str(tgl_awal);
     let saldo_bck = baris(
         s,
         &p,
@@ -204,14 +255,17 @@ pub async fn kumpulkan(s: &AppState, tgl_awal: &str, kode_tpk: Option<&str>) -> 
                AND (NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)
                     OR EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
                                AND p.tanggal_skshhk >= {t2}::date))
-             GROUP BY l.kelompok_jenis, kelas_diam"
+               {af}
+             GROUP BY l.kelompok_jenis, kelas_diam",
+            af = sa_afkir_potongan(&t3)
         ),
     )
     .await?;
+    let (dkds, afkir) = keluar_afkir(s, tgl_awal, tpk).await?;
 
     Ok(Mutasi {
         masuk: tambah(&ke_peta(&masuk_lhp), &ke_peta(&masuk_bck)),
-        keluar: tambah(&ke_peta(&keluar_log), &ke_peta(&keluar_bck)),
+        keluar: tambah(&tambah(&ke_peta(&keluar_log), &ke_peta(&keluar_bck)), &tambah(&dkds, &afkir)),
         saldo: tambah(&ke_peta(&saldo_log), &ke_peta(&saldo_bck)),
     })
 }

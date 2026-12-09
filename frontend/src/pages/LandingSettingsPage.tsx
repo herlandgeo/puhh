@@ -78,7 +78,7 @@ export default function LandingSettingsPage() {
           <Image size={20}/> Pengaturan Landing Page
         </h1>
         <p className="text-xs mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--c-text2)' }}>
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold"
+          <span className="px-1.5 py-0.5 rounded text-[11px] font-bold"
             style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
             SUPERADMIN ONLY
           </span>

@@ -112,7 +112,7 @@ export default function PilihPoKo({ daftar, nilai, ubah, kelompok, hasil }: {
           : nilai.map((po, i) => {
             const a = angkaPo(daftar.find(p => p.no_po_ko === po), kelompok)
             return (
-              <span key={po} className={`badge ${kelompok && !a.ada ? 'badge-red' : 'badge-blue'} inline-flex items-center gap-1`} style={{ fontSize: 10 }}>
+              <span key={po} className={`badge ${kelompok && !a.ada ? 'badge-red' : 'badge-blue'} inline-flex items-center gap-1`} style={{ fontSize: 11 }}>
                 <b>{i + 1}</b> {po}
                 {kelompok && <span style={{ opacity: .75 }}>· sisa {fmtV(a.sisa)}</span>}
                 <X size={10} style={{ cursor: 'pointer' }} onClick={e => { e.stopPropagation(); toggle(po) }} />
@@ -126,7 +126,7 @@ export default function PilihPoKo({ daftar, nilai, ubah, kelompok, hasil }: {
           position: 'absolute', top: '100%', left: 0, zIndex: 40, marginTop: 4, minWidth: 380, maxHeight: 300, overflowY: 'auto',
           background: 'var(--c-surface)', border: '1px solid var(--c-border)', borderRadius: 6, boxShadow: 'var(--shadow-md)',
         }}>
-          <div className="px-2 py-1 text-[10px]" style={{ color: 'var(--c-text3)', borderBottom: '1px solid var(--c-border)' }}>
+          <div className="px-2 py-1 text-[11px]" style={{ color: 'var(--c-text3)', borderBottom: '1px solid var(--c-border)' }}>
             Stok per kelompok jenis (m³) · kelompok set ini: <b>{namaKel(kelompok)}</b>
           </div>
           {urut.length === 0 && (
@@ -146,13 +146,13 @@ export default function PilihPoKo({ daftar, nilai, ubah, kelompok, hasil }: {
                 <input type="checkbox" className="mt-0.5" checked={pilih >= 0} disabled={!bisa} onChange={() => toggle(p.no_po_ko)} />
                 <div className="flex-1 min-w-0">
                   <div className="font-mono">{pilih >= 0 && <b className="mr-1">{pilih + 1}.</b>}{p.no_po_ko}
-                    {!cocok && <span className="ml-1" style={{ color: 'var(--c-danger)', fontSize: 10 }}>tidak ada {namaKel(kelompok)}</span>}
+                    {!cocok && <span className="ml-1" style={{ color: 'var(--c-danger)', fontSize: 11 }}>tidak ada {namaKel(kelompok)}</span>}
                   </div>
                   <div className="flex flex-wrap gap-x-3 mt-0.5">
                     {p.per_kelompok.map(k => {
                       const aktif = k.kelompok_jenis === kelompok
                       return (
-                        <span key={k.kelompok_jenis} style={{ fontSize: 10, color: aktif ? 'var(--c-text)' : 'var(--c-text3)', fontWeight: aktif ? 600 : 400 }}>
+                        <span key={k.kelompok_jenis} style={{ fontSize: 11, color: aktif ? 'var(--c-text)' : 'var(--c-text3)', fontWeight: aktif ? 600 : 400 }}>
                           {namaKel(k.kelompok_jenis)}: produksi {fmtV(k.produksi)} · terjual {fmtV(k.terjual)} ·{' '}
                           <span style={{ color: k.sisa <= 0 ? 'var(--c-danger)' : aktif ? 'var(--c-accent)' : undefined }}>sisa {fmtV(k.sisa)}</span>
                         </span>
@@ -165,15 +165,15 @@ export default function PilihPoKo({ daftar, nilai, ubah, kelompok, hasil }: {
           })}
         </div>
       )}
-      {hasil?.salah && <div className="mt-0.5" style={{ fontSize: 10, color: 'var(--c-danger)' }}>⚠ {hasil.salah}</div>}
+      {hasil?.salah && <div className="mt-0.5" style={{ fontSize: 11, color: 'var(--c-danger)' }}>⚠ {hasil.salah}</div>}
       {hasil && !hasil.salah && nilai.length > 0 && (
-        <div className="mt-0.5" style={{ fontSize: 10, color: hasil.kurang > 0 ? 'var(--c-danger)' : 'var(--c-text3)' }}>
+        <div className="mt-0.5" style={{ fontSize: 11, color: hasil.kurang > 0 ? 'var(--c-danger)' : 'var(--c-text3)' }}>
           {hasil.kurang > 0
             ? `⚠ Sisa ${namaKel(kelompok)} di Po.KO terpilih ${fmtV(hasil.tersedia)} m³ — kurang ${fmtV(hasil.kurang)} m³`
             : hasil.alokasi.length > 0 && `Alokasi ${namaKel(kelompok)}: ${hasil.alokasi.map(([po, v]) => `${po} ${fmtV(v)}`).join(' · ')} m³`}
         </div>
       )}
-      {hasil?.kosong && <div className="mt-0.5" style={{ fontSize: 10, color: 'var(--c-danger)' }}>No. Po.KO wajib dipilih</div>}
+      {hasil?.kosong && <div className="mt-0.5" style={{ fontSize: 11, color: 'var(--c-danger)' }}>No. Po.KO wajib dipilih</div>}
     </div>
   )
 }

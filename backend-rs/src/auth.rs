@@ -210,7 +210,7 @@ struct Akun {
     payload: Value,
 }
 
-const SQL_AKUN: &str = "SELECT id, username, nama, jabatan, role::text AS role, password_hash FROM m_user";
+const SQL_AKUN: &str = "SELECT id, username, nama, jabatan, role::text AS role, password_hash, to_jsonb(m_user)->>'bagian' AS bagian FROM m_user";
 
 /// Baris akun → Akun. Mengambil koneksi dari pool: pemanggil tidak boleh sedang memegang koneksi.
 async fn jadi_akun(st: &AppState, r: Option<sqlx::postgres::PgRow>) -> Result<Option<Akun>, ApiError> {
@@ -225,6 +225,7 @@ async fn jadi_akun(st: &AppState, r: Option<sqlx::postgres::PgRow>) -> Result<Op
     let payload = json!({
         "id": id, "username": username, "nama": nama, "jabatan": jabatan,
         "role": role, "permissions": permissions, "plugins": plugins,
+        "bagian": r.get::<Option<String>, _>("bagian"),
     });
     Ok(Some(Akun { id, username, nama, role, payload }))
 }
@@ -496,7 +497,7 @@ async fn logout(State(st): State<AppState>, jar: CookieJar) -> Response {
 /// Satu perjalanan ke basis data: akun + izin + plugin (dulu 3–6 kueri berurutan; /auth/me menahan
 /// layar pertama). Bila tabel plugin belum ada (DB lama) → jalur lama yang membuatnya.
 const SQL_ME: &str = "
-SELECT u.id, u.username, u.nama, u.jabatan, u.no_hp, u.role, u.status, u.last_login,
+SELECT u.id, u.username, u.nama, u.jabatan, u.no_hp, u.role, u.status, u.last_login, to_jsonb(u)->>'bagian' AS bagian,
        ARRAY(SELECT p.feature_key FROM m_role_permission p
               WHERE CASE u.role::text WHEN 'superadmin' THEN TRUE WHEN 'viewer' THEN p.viewer
                                       WHEN 'monitor' THEN p.monitor

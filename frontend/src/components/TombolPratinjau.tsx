@@ -103,7 +103,7 @@ export default function TombolPratinjau({
           className="absolute right-0 mt-1 z-50 min-w-[230px] rounded-lg overflow-hidden"
           style={{background:'var(--c-surface)',border:'1px solid var(--c-border)',
                   boxShadow:'0 10px 24px #0003'}}>
-          <div className="px-3 py-2 text-[10px] uppercase tracking-widest"
+          <div className="px-3 py-2 text-[11px] uppercase tracking-widest"
             style={{color:'var(--c-text2)',borderBottom:'1px solid var(--c-border)'}}>
             Pilih dokumen
           </div>
@@ -114,7 +114,7 @@ export default function TombolPratinjau({
               onClick={e => { e.stopPropagation(); setBuka(false); tampilkan(p.target) }}>
               <span className="font-semibold">{p.label}</span>
               {p.judul ? (
-                <span className="block text-[10px] mt-0.5" style={{color:'var(--c-text2)'}}>
+                <span className="block text-[11px] mt-0.5" style={{color:'var(--c-text2)'}}>
                   {p.judul}
                 </span>
               ) : null}

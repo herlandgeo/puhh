@@ -499,12 +499,12 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         "WITH base AS (
             SELECT DISTINCT ON (b.id_batang_induk)
                 b.id_batang_induk, l.kelompok_jenis, l.volume_m3 AS vol_induk,
-                CASE WHEN l.diameter_rata_cm < 20 THEN '10-19 cm' WHEN l.diameter_rata_cm < 30 THEN '20-29 cm'
-                     WHEN l.diameter_rata_cm < 40 THEN '30-39 cm' WHEN l.diameter_rata_cm < 50 THEN '40-49 cm'
-                     WHEN l.diameter_rata_cm < 60 THEN '50-59 cm' ELSE '60 cm Up' END AS kel_diam,
-                CASE WHEN l.diameter_rata_cm < 20 THEN 1 WHEN l.diameter_rata_cm < 30 THEN 2
-                     WHEN l.diameter_rata_cm < 40 THEN 3 WHEN l.diameter_rata_cm < 50 THEN 4
-                     WHEN l.diameter_rata_cm < 60 THEN 5 ELSE 6 END AS urut_diam
+                CASE WHEN l.diameter_rata_cm <= 19 THEN '10-19 cm' WHEN l.diameter_rata_cm <= 29 THEN '20-29 cm'
+                     WHEN l.diameter_rata_cm <= 39 THEN '30-39 cm' WHEN l.diameter_rata_cm <= 49 THEN '40-49 cm'
+                     WHEN l.diameter_rata_cm <= 59 THEN '50-59 cm' ELSE '60 cm Up' END AS kel_diam,
+                CASE WHEN l.diameter_rata_cm <= 19 THEN 1 WHEN l.diameter_rata_cm <= 29 THEN 2
+                     WHEN l.diameter_rata_cm <= 39 THEN 3 WHEN l.diameter_rata_cm <= 49 THEN 4
+                     WHEN l.diameter_rata_cm <= 59 THEN 5 ELSE 6 END AS urut_diam
             FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
             WHERE {bw}
          ),

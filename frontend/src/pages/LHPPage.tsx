@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, type CSSProperties, type FormEvent } from 'react'
 import { useTabUrl } from '../hooks/useTabUrl'
+import { useSearchParams } from 'react-router-dom'
 import {
   Search, Plus, Download, RefreshCw, Eye, Trash2,
   FileCheck, ArrowRight, CheckCircle2, XCircle, ChevronLeft,
@@ -12,13 +13,14 @@ import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import BuckingPage from './BuckingPage'
 import HistoryModal from '../components/HistoryModal'
-import KpiStrip from '../components/KpiStrip'
+import KpiStrip, { rincianBV } from '../components/KpiStrip'
 import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan, OPSI_KELOMPOK, OPSI_SORTIMEN, OPSI_KELAS_DIAMETER, labelOpsi } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
+import SorotLhp from '../components/KartuLhp'
 import { useConfirm } from '../components/ConfirmModal'
 
 // querystring dari objek filter (nilai kosong dibuang) - dipakai semua tombol
@@ -388,7 +390,7 @@ function RekapLHPPanel() {
                     <tr><td colSpan={7} className="text-center py-6" style={{ color:'var(--c-text2)' }}>Belum ada data</td></tr>
                   ) : rekap.per_no_lhp?.map((r: Rec,i: number) => (
                     <tr key={i}>
-                      <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp||'-'}</td>
+                      <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}><SorotLhp no={r.no_lhp}>{r.no_lhp||'-'}</SorotLhp></td>
                       <td className="font-mono text-xs" style={{ color:'var(--c-text2)' }}>{r.tanggal_lhp||'-'}</td>
                       <td className="num font-mono font-bold">{fmt(r.batang)}</td>
                       <td className="num font-mono">{fmtV(r.volume)}</td>
@@ -1086,14 +1088,14 @@ function StokKayuPanel() {
                         boxShadow:'0 10px 24px rgba(0,0,0,.14)',
                       }}>
                         <div className="flex items-center justify-between mb-1.5 px-1">
-                          <span style={{ fontSize:10, fontWeight:700, letterSpacing:'.06em',
+                          <span style={{ fontSize:11, fontWeight:700, letterSpacing:'.06em',
                                          textTransform:'uppercase', color:'var(--c-text3)' }}>
                             Pilih kelas
                           </span>
                           {dipilih.length > 0 && (
                             <button type="button"
                               onClick={() => setFilter(f => ({ ...f, kelompok_diameter: '' }))}
-                              style={{ fontSize:10, fontWeight:600, color:'var(--c-accent)' }}>
+                              style={{ fontSize:11, fontWeight:600, color:'var(--c-accent)' }}>
                               bersihkan
                             </button>
                           )}
@@ -1768,13 +1770,13 @@ function StokKayuPanel() {
                       <tr>
                         {kelas.map((kd: string) => (
                           <React.Fragment key={kd}>
-                            <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 10 }}>Btg</th>
-                            <th style={{ ...thDsr, fontSize: 10 }}>m³</th>
+                            <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 11 }}>Btg</th>
+                            <th style={{ ...thDsr, fontSize: 11 }}>m³</th>
                           </React.Fragment>
                         ))}
-                        <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 10,
+                        <th style={{ ...thDsr, borderLeft: grsTb, fontSize: 11,
                                      background:'var(--c-accent3)', color:'var(--c-accent)' }}>Btg</th>
-                        <th style={{ ...thDsr, fontSize: 10,
+                        <th style={{ ...thDsr, fontSize: 11,
                                      background:'var(--c-accent3)', color:'var(--c-accent)' }}>m³</th>
                       </tr>
                     </thead>
@@ -1822,7 +1824,7 @@ function StokKayuPanel() {
                       <tr>
                         <td colSpan={2}
                           style={{ ...sel, ...kolKtr, minWidth: 330, background:'var(--c-surface3)',
-                                   borderTop: grsTb, borderRight: grsTb, fontWeight: 800, fontSize: 11,
+                                   borderTop: grsTb, borderRight: grsTb, fontWeight: 700, fontSize: 11,
                                    textTransform:'uppercase', letterSpacing:'0.06em',
                                    color:'var(--c-text2)' }}>
                           Total Seluruh Kontraktor
@@ -1830,14 +1832,14 @@ function StokKayuPanel() {
                         {totKelas.map((t: Rec,ix: number) => (
                           <React.Fragment key={ix}>
                             <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb,
-                                         fontWeight: 800, background:'var(--c-surface3)' }}>{fmt(t.btg)}</td>
-                            <td style={{ ...selNo, borderTop: grsTb, fontWeight: 800,
+                                         fontWeight: 700, background:'var(--c-surface3)' }}>{fmt(t.btg)}</td>
+                            <td style={{ ...selNo, borderTop: grsTb, fontWeight: 700,
                                          color:'var(--c-accent)', background:'var(--c-surface3)' }}>{fmtV(t.vol)}</td>
                           </React.Fragment>
                         ))}
-                        <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb, fontWeight: 800,
+                        <td style={{ ...selNo, borderLeft: grsTb, borderTop: grsTb, fontWeight: 700,
                                      background:'var(--c-accent3)' }}>{fmt(totSemua.btg)}</td>
-                        <td style={{ ...selNo, borderTop: grsTb, fontWeight: 800,
+                        <td style={{ ...selNo, borderTop: grsTb, fontWeight: 700,
                                      color:'var(--c-accent)', background:'var(--c-accent3)' }}>{fmtV(totSemua.vol)}</td>
                       </tr>
                     </tbody>
@@ -2214,7 +2216,11 @@ export default function LHPPage() {
   const [pg,      setPg]      = useState({ page:1, per_page:50, total:0, total_pages:1 })
   const [perPage, setPerPage] = useState(50)
   const [loading, setLoading] = useState(true)
-  const [filter,  setFilter]  = useState({ q:'', blok:'', kelompok:'', sortimen:'', kelompok_diameter:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
+  // `?q=` (mis. dari kartu sorot No. LHP): cari langsung, semua status
+  const [sp] = useSearchParams()
+  const qUrl = sp.get('q') ?? ''
+  const [filter,  setFilter]  = useState({ q:qUrl, blok:'', kelompok:'', sortimen:'', kelompok_diameter:'', status:qUrl ? 'semua' : 'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' })
+  useEffect(() => { if (qUrl) setFilter(f => f.q === qUrl ? f : { ...f, q: qUrl, status: 'semua' }) }, [qUrl])
   const urutMuat = useRef(0)
   const [showGenerate, setShowGenerate] = useState(false)
   const [showUpload,   setShowUpload]   = useState(false)
@@ -2222,6 +2228,7 @@ export default function LHPPage() {
   const [tab,         setTab]          = useTabUrl('data', ['data','rekap','stok','stapel_lhp','bucking'])
   const [lhcCount, setLhcCount] = useState(0)
   const [stats, setStats] = useState<Rec | null>(null)
+  const [rekapKpi, setRekapKpi] = useState<Rec | null>(null)  // per_kelompok/per_diameter/per_blok untuk rincian KPI
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
   const [editRec,      setEditRec]      = useState<LhpBatang | null>(null)
@@ -2230,7 +2237,7 @@ export default function LHPPage() {
   // Stats KPI (semua status non-void)
   useEffect(() => {
     api.get('/lhp/rekap', { params: { status: 'semua' } })
-      .then(r => setStats(r.data?.summary))
+      .then(r => { setStats(r.data?.summary); setRekapKpi(r.data) })
       .catch(() => {})
   }, [])
 
@@ -2335,7 +2342,7 @@ export default function LHPPage() {
     [pg.total, stats, filter.status])
 
   const kolom: (Kolom<LhpBatang> | false)[] = [
-    { kunci: 'id_kayu', label: 'ID Batang', lebar: 100,
+    { kunci: 'id_kayu', label: 'ID Batang', lebar: 100, sorot: 'batang',
       render: (r: any) => <span className="font-mono font-bold" style={{ color:'var(--c-accent)' }}>{r.id_kayu}</span> },
     { kunci: 'id_barcode', label: 'ID Barcode', lebar: 200 },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
@@ -2403,9 +2410,16 @@ export default function LHPPage() {
   return (
     <div className="page-enter space-y-3">
       <KpiStrip items={[
-        { label: 'Total Batang', ikon: Package, warna: 'var(--c-accent2)', nilai: fmt(stats?.total_batang), sub: 'semua produksi' },
-        { label: 'Total Volume', nilai: `${fmtV(stats?.total_volume)} m³`, sub: 'diproduksi' },
-        { label: 'Jumlah LHP', warna: 'var(--c-warn)', nilai: fmt(stats?.jumlah_lhp), sub: 'dokumen LHP' },
+        { label: 'Total Batang', ikon: Package, warna: 'var(--c-accent2)', nilai: fmt(stats?.total_batang), sub: 'semua produksi',
+          rincian: [rincianBV(rekapKpi?.per_diameter, 'kelompok_diameter', 'Kelas diameter')] },
+        { label: 'Total Volume', nilai: `${fmtV(stats?.total_volume)} m³`, sub: 'diproduksi',
+          rincian: [rincianBV(rekapKpi?.per_kelompok, 'kelompok_jenis', 'Kelompok', { nama: v => labelOpsi(OPSI_KELOMPOK, String(v ?? '')) })] },
+        { label: 'Jumlah LHP', warna: 'var(--c-warn)', nilai: fmt(stats?.jumlah_lhp), sub: 'dokumen LHP',
+          rincian: [rekapKpi?.per_blok?.length > 0 && {
+            kolom: ['Blok', 'LHP', 'Volume (m³)'],
+            baris: (rekapKpi?.per_blok as Rec[]).map(r => [String(r.blok ?? '-'), fmt(r.jumlah_lhp), fmtV(r.volume)]),
+            catatan: 'Satu LHP bisa memuat beberapa blok.',
+          }] },
         { label: 'Vol. Meranti', warna: 'var(--t-teal-kuat)', nilai: `${fmtV(stats?.meranti_volume)} m³` },
         { label: 'Vol. RC', warna: 'var(--c-blue)', nilai: `${fmtV(stats?.rc_volume)} m³` },
       ]} />

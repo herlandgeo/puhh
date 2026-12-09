@@ -29,8 +29,8 @@ function fmtSVz(v: any) { return fmtVol(n0(v)) }
 // ── Shared table header untuk SIPASHUT ─────────────────────────────────────────
 function SipashutTableHead() {
   const bdr = 'border-b border-r border-[var(--c-border)]'
-  const th  = `px-1 py-1.5 text-center text-[10px] font-semibold ${bdr}`
-  const thG = `px-1 py-1.5 text-center text-[10px] font-semibold border-b border-[var(--c-border)]`
+  const th  = `px-1 py-1.5 text-center text-[11px] font-semibold ${bdr}`
+  const thG = `px-1 py-1.5 text-center text-[11px] font-semibold border-b border-[var(--c-border)]`
   return (
     <thead>
       <tr style={{background:'#1e3a5f', color:'#fff'}}>
@@ -103,7 +103,7 @@ function SipashutKatRows({ kat, isTotal }: { kat: Rec; isTotal?: boolean }) {
                 style={{background: katBg, verticalAlign:'middle'}}>
                 <div className="flex flex-col gap-0.5">
                   <span className="inline-flex items-center gap-1">
-                    <span className="text-[9px] px-1.5 py-0.5 rounded text-white font-bold leading-none"
+                    <span className="text-[11px] px-1.5 py-0.5 rounded text-white font-bold leading-none"
                       style={{background: badge.bg}}>{badge.label}</span>
                     <span className="text-xs font-semibold leading-snug">{kat.label}</span>
                   </span>
@@ -198,18 +198,18 @@ function SipashutGrandCards({ summary }: { summary: Rec }) {
         return (
           <div key={g.tipe} className="card p-3" style={{borderLeft:`4px solid ${meta.warna}`}}>
             <p className="text-xs font-bold" style={{color: meta.warna}}>{meta.judul}</p>
-            <p className="text-[10px] text-[var(--c-text2)] mb-2">Semua blok · semua kelas diameter</p>
+            <p className="text-[11px] text-[var(--c-text2)] mb-2">Semua blok · semua kelas diameter</p>
             <div className="flex items-end justify-between gap-2">
               <div>
-                <p className="text-[10px] text-[var(--c-text2)]">Batang</p>
+                <p className="text-[11px] text-[var(--c-text2)]">Batang</p>
                 <p className="text-lg font-bold tabular-nums">{fmtSBz(j.full_btg)}</p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] text-[var(--c-text2)]">Volume (m³)</p>
+                <p className="text-[11px] text-[var(--c-text2)]">Volume (m³)</p>
                 <p className="text-lg font-bold tabular-nums">{fmtSVz(j.full_vol)}</p>
               </div>
             </div>
-            <div className="mt-2 pt-2 text-[10px] text-[var(--c-text2)] tabular-nums"
+            <div className="mt-2 pt-2 text-[11px] text-[var(--c-text2)] tabular-nums"
               style={{borderTop:'1px solid var(--c-border)'}}>
               <div className="flex justify-between">
                 <span>KBK ≤19 cm (10-19)</span>
@@ -279,7 +279,7 @@ function RealisasiPerPetak() {
   // Tiap bulan & tiap ringkasan tampil dua kolom: Btg lalu m3 (sama dgn Excel).
   const Section = ({ title, sec, color }: { title: ReactNode; sec: Rec; color: string }) => {
     const grsKiri = { borderLeft: '2px solid var(--c-border)' }
-    const thSub   = { fontSize: 9, fontWeight: 700, letterSpacing: '.02em' }
+    const thSub   = { fontSize: 11, fontWeight: 700, letterSpacing: '.02em' }
     const RINGKAS = [
       { key: 'bln_lalu', keyBtg: 'bln_lalu_btg', judul: 'Bln Lalu',    bg: 'var(--t-kuning-bg2)', bgHead: 'var(--t-kuning-bg)' },
       { key: 'bln_ini',  keyBtg: 'bln_ini_btg',  judul: 'Bln Ini',     bg: 'var(--t-hijau-bg)', bgHead: 'var(--t-hijau-bg2)' },
@@ -1001,7 +1001,7 @@ function TabPemanenan() {
                   {data.rows.map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{i+1}</td>
-                      <td className="font-mono text-[10px]">{r.id_barcode}</td>
+                      <td className="font-mono text-[11px]">{r.id_barcode}</td>
                       <td>{r.kode_blok}</td>
                       <td>{r.nama_blok}</td>
                       <td>{r.id_petak}</td>
@@ -1035,7 +1035,7 @@ function TabPemanenan() {
                       {data.unmatched.map((u: Rec, i: number) => (
                         <tr key={`u-${i}`} style={{background:'var(--t-kuning-bg)'}}>
                           <td>{i+1}</td>
-                          <td className="font-mono text-[10px]">{u.id_barcode}</td>
+                          <td className="font-mono text-[11px]">{u.id_barcode}</td>
                           <td colSpan={9}></td>
                           <td className="num">{fmtInt(u.lhp_batang)}</td>
                           <td className="num">{fmtVol(u.lhp_vol)}</td>

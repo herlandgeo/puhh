@@ -4,8 +4,10 @@ name: Uji Frontend
 # Build ikut diperiksa karena layar yang gagal dibangun tidak pernah terlihat
 # di pengembangan lokal yang memakai Vite dev server.
 on:
+  # semua branch + tag rilis: commit yang di-tag v* harus pernah diuji (rilis 3.0.10–3.0.12 lolos tanpa CI)
   push:
-    branches: [master]
+    branches: ['**']
+    tags: ['v*']   # filter paths tidak berlaku untuk push tag, jadi tag selalu diuji
     paths:
       - 'frontend/**'
       - '.github/workflows/test-frontend.yml'

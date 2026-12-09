@@ -14,7 +14,7 @@ import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import HistoryModal from '../components/HistoryModal'
-import KpiStrip from '../components/KpiStrip'
+import KpiStrip, { rincianBV } from '../components/KpiStrip'
 import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
@@ -22,9 +22,10 @@ import { useStatusHalaman } from '../components/BarStatus'
 import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import { useConfirm } from '../components/ConfirmModal'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
+import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
@@ -1193,7 +1194,7 @@ function RekapPenjualan() {
                 <tbody>
                   {rekap.per_po?.map((r: Rec,i: number) => (
                     <tr key={i}>
-                      <td className="text-xs font-mono font-bold" style={{color:'var(--c-accent)',maxWidth:200}}>{r.po_perjanjian||'-'}</td>
+                      <td className="text-xs font-mono font-bold" style={{color:'var(--c-accent)',maxWidth:200}}><SorotPo no={r.po_perjanjian}>{r.po_perjanjian||'-'}</SorotPo></td>
                       <td className="text-xs">{r.pembeli}</td>
                       <td className="num font-mono">{fmtN(r.jml_skshhk)}</td>
                       <td className="num font-mono text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)'}}>{fmtN(r.meranti_batang||0)}</td>
@@ -1370,7 +1371,7 @@ function RekapSKSHHK() {
                   ] as { label: string; cols: number; align: CSSProperties['textAlign'] }[]).map((h,i)=>(
                     <th key={i} colSpan={h.cols} style={{
                       padding:'8px 8px', textAlign:h.align, color:'#fff',
-                      fontWeight:700, fontSize:10, whiteSpace:'nowrap',
+                      fontWeight:700, fontSize:11, whiteSpace:'nowrap',
                       borderRight: i===4||i===5||i===7 ? '1px solid rgba(255,255,255,0.2)' : undefined,
                     }}>{h.label}</th>
                   ))}
@@ -1381,7 +1382,7 @@ function RekapSKSHHK() {
                     'Batang','Volume (m³)'].map((h,i)=>(
                     <th key={i} style={{
                       padding:'5px 8px', textAlign: i===0||i===2||i===3?'center':i>=5?'right':'left',
-                      color:'#cbd5e1', fontWeight:600, fontSize:10, background:'#2d4a6e',
+                      color:'#cbd5e1', fontWeight:600, fontSize:11, background:'#2d4a6e',
                       borderRight: i===4||i===6||i===8 ? '1px solid rgba(255,255,255,0.15)' : undefined,
                     }}>{h}</th>
                   ))}
@@ -1397,11 +1398,11 @@ function RekapSKSHHK() {
                   const tv  = Number(r.total_volume||0)
                   return (
                     <tr key={i} style={{background:i%2===0?undefined:'var(--c-surface2)',borderTop:'1px solid var(--c-border)'}}>
-                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:10,color:'var(--c-text2)'}}>{fmtTgl(r.tanggal)}</td>
+                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-text2)'}}>{fmtTgl(r.tanggal)}</td>
                       <td style={{padding:'5px 8px',fontWeight:500,maxWidth:180,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.customer}</td>
-                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:10,color:'var(--c-accent)'}}>{r.no_skshhk}</td>
+                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-accent)'}}>{r.no_skshhk}</td>
                       <td style={{padding:'5px 8px',textAlign:'center'}}>
-                        <span style={{display:'inline-block',padding:'1px 6px',borderRadius:9999,fontSize:10,fontWeight:600,
+                        <span style={{display:'inline-block',padding:'1px 6px',borderRadius:9999,fontSize:11,fontWeight:600,
                           background:r.kelompok_jenis==='Meranti'?'#ede9fe':'#e0f2fe',
                           color:r.kelompok_jenis==='Meranti'?'#6d28d9':'var(--t-sky-tx)'}}>
                           {r.kelompok_jenis}
@@ -1937,7 +1938,7 @@ export default function PenjualanPage() {
     [pg.total, stats])
 
   const kolomJual: (Kolom<PenjualanRow> | false)[] = [
-    { kunci: 'id_kayu', label: 'ID Batang', lebar: 150,
+    { kunci: 'id_kayu', label: 'ID Batang', lebar: 150, sorot: 'batang',
       nilai: (r: any) => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
       render: (r: any) => (
         <span className="font-mono font-bold" style={{color:'var(--c-accent)'}}>
@@ -1995,10 +1996,16 @@ export default function PenjualanPage() {
 
 
       <KpiStrip items={[
-        { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual' },
+        { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual',
+          rincian: [rincianBV(stats?.per_jenis, 'jenis', 'Jenis', { judul: (stats?.per_jenis?.length ?? 0) >= 20 ? '20 jenis teratas' : undefined, batas: 8 })] },
         { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
-        { label: 'SKSHHK', warna: 'var(--t-ungu-kuat)', nilai: fmtN(stats?.summary?.total_skshhk), sub: 'dokumen' },
-        { label: 'Pembeli Aktif', warna: 'var(--c-warn)', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli' },
+        { label: 'SKSHHK', warna: 'var(--t-ungu-kuat)', nilai: fmtN(stats?.summary?.total_skshhk), sub: 'dokumen',
+          rincian: [stats?.per_bulan?.length > 0 && {
+            judul: '6 bulan terakhir', kolom: ['Bulan', 'SKSHHK', 'Volume (m³)'],
+            baris: (stats?.per_bulan as Rec[]).slice(0, 6).map(r => [fmtBulan(r.bulan), fmtN(r.skshhk), fmtV(r.volume)]),
+          }] },
+        { label: 'Pembeli Aktif', warna: 'var(--c-warn)', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli',
+          rincian: [rincianBV(stats?.per_pembeli, 'pembeli', 'Pembeli', { batas: 6 })] },
       ]} />
 
       {tab === 'rekap'        && <RekapPenjualan />}

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import RuangKerja from '../components/RuangKerja'
 import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -13,10 +14,11 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import TombolPratinjau from '../components/TombolPratinjau'
-import KpiStrip from '../components/KpiStrip'
+import KpiStrip, { rincianBV } from '../components/KpiStrip'
+import { OPSI_KELOMPOK, labelOpsi } from '../components/Saring'
 import ChipFilter from '../components/ChipFilter'
 
-import { fmtInt as fmt, fmtVol as fmtV, fmtNum } from '../utils/fmt'
+import { fmtInt as fmt, fmtVol as fmtV, fmtNum, fmtBulan } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import Spinner from '../components/Spinner'
@@ -171,17 +173,32 @@ export default function Dashboard() {
             { label: 'Bulan', nilai: fBulan && BULAN_NAMES[+fBulan], hapus: () => setFBulan('') },
           ]}
           bersihkan={() => { setFTahun(''); setFBulan('') }} />
+        <RuangKerja/>
         <KpiStrip items={[
           { label: 'Stok Aktif', ikon: TreePine, warna: C.teal, nilai: `${fmtV(k.stok_volume)} m³`,
-            sub: `${fmt(k.stok_batang)} batang`, aksi: () => nav('/lhp') },
+            sub: `${fmt(k.stok_batang)} batang`, aksi: () => nav('/lhp'),
+            rincian: [
+              rincianBV(data.stok_kelompok, 'kelompok_jenis', 'Kelompok', { nama: v => labelOpsi(OPSI_KELOMPOK, String(v ?? '')) }),
+              rincianBV(data.stok_diameter, 'kelompok_diameter', 'Kelas diameter'),
+            ] },
           { label: 'LHP Total', ikon: Package, warna: C.blue, nilai: `${fmtV(k.lhp_total_volume)} m³`,
-            sub: `${fmt(k.lhp_total_batang)} batang · ${k.jumlah_lhp} LHP` },
+            sub: `${fmt(k.lhp_total_batang)} batang · ${k.jumlah_lhp} LHP`,
+            rincian: [{
+              kolom: ['Status batang', 'Batang'],
+              baris: ([['Aktif', k.lhp_aktif_batang], ['Terjual', k.lhp_terjual_batang], ['Dibucking', k.lhp_dibucking_batang]] as [string, number][])
+                .filter(([, n]) => Number(n) > 0).map(([l, n]) => [l, fmt(n)]),
+              total: ['Jumlah', fmt(k.lhp_total_batang)],
+              catatan: `${fmt(k.jumlah_lhp)} dokumen LHP dari ${fmt(k.jumlah_blok)} blok`,
+            }] },
           { label: filterActive ? `Penjualan ${fBulan ? BULAN_NAMES[+fBulan] + ' ' : ''}${fTahun || ''}`.trim() : 'Penjualan Bulan Ini',
             ikon: ShoppingCart, warna: C.amber, nilai: `${fmtV(p.bulan_volume)} m³`,
-            sub: `${fmt(p.bulan_batang)} batang · ${p.bulan_skshhk || 0} SKSHHK`, aksi: () => nav('/penjualan') },
+            sub: `${fmt(p.bulan_batang)} batang · ${p.bulan_skshhk || 0} SKSHHK`, aksi: () => nav('/penjualan'),
+            rincian: [rincianBV([...(data.trend_jual || [])].reverse().slice(0, 6), 'bulan', 'Bulan',
+              { judul: '6 bulan terakhir (tanpa penyaring periode)', nama: v => fmtBulan(v as string) })] },
           { label: filterActive ? 'Penjualan (periode)' : 'Penjualan Keseluruhan',
             ikon: Activity, warna: C.violet, nilai: `${fmtV(p.total_volume)} m³`,
-            sub: `${fmt(p.total_batang)} batang · ${p.total_skshhk || 0} SKSHHK · ${p.tahun_pembeli || 0} pembeli` },
+            sub: `${fmt(p.total_batang)} batang · ${p.total_skshhk || 0} SKSHHK · ${p.tahun_pembeli || 0} pembeli`,
+            rincian: [rincianBV(data.top_pembeli, 'pembeli', 'Pembeli', { judul: (data.top_pembeli?.length ?? 0) >= 10 ? '10 pembeli teratas menurut volume' : undefined, batas: 5 })] },
           { label: filterActive ? 'Bucking (periode)' : 'Stok Bucking', ikon: Scissors, warna: C.slate,
             nilai: `${fmtV(k.bck_unsold_volume)} m³`, sub: `${fmt(k.bck_unsold_batang)} batang`, aksi: () => nav('/bucking') },
         ]} />

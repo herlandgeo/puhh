@@ -140,7 +140,7 @@ export default function PenjualanDetailModal({ d, onClose, onChanged }: { d: Rec
                 <div className="font-mono font-bold text-sm" style={{ color: 'var(--c-accent)' }}>
                   {fmtV(g.volume_m3)} m³
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--c-text3)' }}>
+                <div style={{ fontSize: 11, color: 'var(--c-text3)' }}>
                   {g.jml} set ukuran{g.berat_ton ? ` · ${fmtT(g.berat_ton)} ton` : ''}
                 </div>
               </div>

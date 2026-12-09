@@ -59,6 +59,14 @@ pub const SQL: &[&str] = &[
         user_id INTEGER NOT NULL REFERENCES m_user(id) ON DELETE CASCADE,
         modul   TEXT NOT NULL,
         PRIMARY KEY (user_id, modul))",
+    // bagian/departemen: modul yang boleh dibuka seluruh anggotanya (akses.rs). Bawaan tanpa batas.
+    "CREATE TABLE IF NOT EXISTS m_bagian (
+        nama     TEXT PRIMARY KEY,
+        terbatas BOOLEAN NOT NULL DEFAULT FALSE,
+        modul    TEXT[] NOT NULL DEFAULT '{}')",
+    "INSERT INTO m_bagian (nama) VALUES ('PUHH & PHH'), ('Pemasaran'), ('Pemanfaatan Hasil Hutan'),
+        ('Management'), ('Perencanaan Hutan') ON CONFLICT (nama) DO NOTHING",
+    "ALTER TABLE m_user ADD COLUMN IF NOT EXISTS bagian TEXT REFERENCES m_bagian(nama) ON UPDATE CASCADE ON DELETE SET NULL",
     // hak tulis Portal Industri (input/ubah/hapus); bawaan admin & superadmin. DO NOTHING: pilihan matriks tak ditimpa
     "INSERT INTO m_role_permission
        (feature_key, feature_label, feature_group, viewer, operator, admin_role, superadmin,
@@ -93,6 +101,9 @@ pub const SQL: &[&str] = &[
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS id_po_customer INTEGER REFERENCES m_customer_po(id) ON DELETE SET NULL",
     "ALTER TABLE t_penjualan_olahan ADD COLUMN IF NOT EXISTS no_po_customer TEXT",
     "CREATE INDEX IF NOT EXISTS ix_penjualan_olahan_po_customer ON t_penjualan_olahan (id_po_customer)",
+    // harga baru per perpanjangan, berlaku untuk volume tambahannya (lap_nominal::hitung)
+    "ALTER TABLE m_customer_perpanjangan ADD COLUMN IF NOT EXISTS harga_meranti_rp NUMERIC(16,2) CHECK (harga_meranti_rp >= 0)",
+    "ALTER TABLE m_customer_perpanjangan ADD COLUMN IF NOT EXISTS harga_rc_rp NUMERIC(16,2) CHECK (harga_rc_rp >= 0)",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS identitas_alat_angkut TEXT",
     "ALTER TABLE t_dkds ADD COLUMN IF NOT EXISTS nama_driver TEXT",
     // petak lapangan: isian manual (Data Ukur / unggah Pengukuran), terpisah dari `petak` yang diambil dari LHC
@@ -358,12 +369,27 @@ pub fn siap() -> bool {
     ASISTEN.load(Ordering::Relaxed)
 }
 
+/// Percobaan gagal terakhir: tanpa jeda, setiap pemanggil (27 handler) mengulang ~49 DDL di belakang satu kunci.
+static GAGAL_PADA: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+const JEDA_ULANG: std::time::Duration = std::time::Duration::from_secs(300);
+
+fn masih_jeda(gagal_pada: Option<std::time::Instant>) -> bool {
+    gagal_pada.is_some_and(|t| t.elapsed() < JEDA_ULANG)
+}
+
+fn perlu_jalan() -> bool {
+    !SIAP.load(Ordering::Relaxed)
+        && !crate::db::skema_dikelola_server()
+        && !masih_jeda(GAGAL_PADA.lock().ok().and_then(|g| *g))
+}
+
 pub async fn pastikan(pool: &PgPool) {
-    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
+    if !perlu_jalan() {
         return;
     }
     let _k = KUNCI.lock().await;
-    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
+    // yang menunggu kunci tidak mengulang percobaan yang baru saja gagal
+    if !perlu_jalan() {
         return;
     }
     let mut gagal = false;
@@ -371,14 +397,38 @@ pub async fn pastikan(pool: &PgPool) {
         if let Err(e) = sqlx::raw_sql(q).execute(pool).await {
             gagal = true;
             crate::db::catat_galat(&format!("skema 0064: {e}"));
+            // koneksi putus: pernyataan berikutnya pasti gagal juga
+            if crate::db::galat_koneksi(&e) {
+                break;
+            }
         }
     }
-    if !gagal {
+    if gagal {
+        if let Ok(mut g) = GAGAL_PADA.lock() {
+            *g = Some(std::time::Instant::now());
+        }
+    } else {
         // role asisten dicoba sekali per proses: gagal = hak DB kurang, mengulang tak menolong
         match sqlx::raw_sql(SQL_ASISTEN).execute(pool).await {
             Ok(_) => ASISTEN.store(true, Ordering::Relaxed),
             Err(e) => crate::db::catat_galat(&format!("skema 0064: {e}")),
         }
         SIAP.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn gagal_baru_ditunda_gagal_lama_dicoba_lagi() {
+        assert!(!masih_jeda(None));
+        assert!(masih_jeda(Some(Instant::now())));
+        let lama = Instant::now().checked_sub(JEDA_ULANG + Duration::from_secs(1));
+        if let Some(t) = lama {
+            assert!(!masih_jeda(Some(t)));
+        }
     }
 }

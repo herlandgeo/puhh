@@ -53,7 +53,7 @@ const styles: Record<string, CSSProperties> = {
            background: '#0f2038', padding: 20 },
   card:  { width: '100%', maxWidth: 400, background: '#16294a', borderRadius: 16, padding: 28,
            boxShadow: '0 10px 40px rgba(0,0,0,.4)' },
-  title: { color: '#fff', fontSize: 22, fontWeight: 800, textAlign: 'center', margin: 0 },
+  title: { color: '#fff', fontSize: 22, fontWeight: 700, textAlign: 'center', margin: 0 },
   sub:   { color: '#9db4d4', fontSize: 13, textAlign: 'center', margin: '4px 0 0' },
   input: { width: '100%', boxSizing: 'border-box', marginBottom: 12, padding: '14px 14px',
            fontSize: 16, borderRadius: 10, border: '1px solid #2c4a6b',

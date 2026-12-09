@@ -150,7 +150,7 @@ const s: Record<string, CSSProperties> = {
   card: { marginTop: 12, background: 'var(--c-surface)', border: '1px solid var(--t-abu-garis2)', borderRadius: 12, padding: 12 },
   dateLbl: { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, fontSize: 12, color: 'var(--t-abu-tx)', fontWeight: 600 },
   dateInput: { padding: '12px', fontSize: 16, borderRadius: 10, border: '1px solid var(--t-abu-garis)', boxSizing: 'border-box', background: 'var(--c-surface)', color: 'var(--c-text)' },
-  bTitle: { fontWeight: 800, fontSize: 15 },
+  bTitle: { fontWeight: 700, fontSize: 15 },
   bMeta: { fontSize: 12, color: 'var(--t-abu-tx2)' },
   volRow: { display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 13 },
   pot: { marginTop: 10, background: 'var(--c-surface)', border: '1px solid var(--t-abu-garis2)', borderRadius: 12, padding: 10, boxSizing: 'border-box' },
@@ -162,5 +162,5 @@ const s: Record<string, CSSProperties> = {
   in2: { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '11px', fontSize: 16, borderRadius: 8, border: '1px solid var(--t-abu-garis)', background: 'var(--c-surface)', color: 'var(--c-text)' },
   addBtn: { width: '100%', marginTop: 10, padding: 12, borderRadius: 10, border: '1px dashed var(--t-abu-tx3)', background: 'var(--t-abu-bg2)', color: 'var(--c-text)', fontWeight: 600 },
   footer: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
-  saveBtn: { padding: '14px 20px', borderRadius: 10, border: 'none', background: 'var(--c-success)', color: '#fff', fontWeight: 800, fontSize: 16 },
+  saveBtn: { padding: '14px 20px', borderRadius: 10, border: 'none', background: 'var(--c-success)', color: '#fff', fontWeight: 700, fontSize: 16 },
 }

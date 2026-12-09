@@ -99,6 +99,10 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         "SELECT c.id AS id_customer, c.nama_customer AS cust, po.no_po_kontrak, COALESCE(po.status,'-') AS status,
                 COALESCE(po.harga_meranti_rp,0)::float AS hm, COALESCE(po.harga_rc_rp,0)::float AS hr,
                 COALESCE(po.harga_ki_rp,0)::float AS hk,
+                GREATEST(COALESCE(po.volume_meranti_m3,0) - COALESCE((SELECT SUM(pb.volume_meranti_m3)
+                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS am,
+                GREATEST(COALESCE(po.volume_rc_m3,0) - COALESCE((SELECT SUM(pb.volume_rc_m3)
+                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS ar,
                 (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM(pp.volume_meranti_m3)
                     FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rm,
                 (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM(pp.volume_rc_m3)
@@ -201,6 +205,43 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         });
     }
 
+    // Harga baru pada perpanjangan (tanpa blok): penjualan di luar rincian blok antre per PO —
+    // volume awal PO dengan harga PO, lalu tiap perpanjangan dengan harganya.
+    // Jatah yang sudah dirinci ke blok dikurangkan: volume itu antre di bloknya sendiri.
+    let mut pp_po: HashMap<(String, String), Vec<Ext>> = HashMap::new();
+    for b in baris(
+        s,
+        &kosong,
+        "SELECT c.nama_customer AS cust, po.no_po_kontrak,
+                GREATEST(COALESCE(pp.volume_meranti_m3,0) - COALESCE((SELECT SUM(eb.volume_meranti_m3)
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_meranti_m3,
+                GREATEST(COALESCE(pp.volume_rc_m3,0) - COALESCE((SELECT SUM(eb.volume_rc_m3)
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_rc_m3,
+                -- to_jsonb: DB yang belum dimigrasi (tanpa kolom harga) tetap jalan, harganya kosong
+                (to_jsonb(pp)->>'harga_meranti_rp')::numeric AS harga_meranti_rp,
+                (to_jsonb(pp)->>'harga_rc_rp')::numeric AS harga_rc_rp
+         FROM m_customer_perpanjangan pp JOIN m_customer_po po ON po.id = pp.id_po
+         JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id",
+    )
+    .await?
+    {
+        let (cust, po, _) = kunci_blok(&b);
+        pp_po.entry((cust, po)).or_default().push(Ext {
+            id: 0,
+            judul: Value::Null,
+            vol: per_kel(&b, "volume", "m3"),
+            harga: per_kel(&b, "harga", "rp"),
+        });
+    }
+    let berharga = |cust: &str, po: &str, kel: usize| {
+        pp_po.get(&(cust.to_string(), po.to_string())).filter(|e| e.iter().any(|e| e.vol[kel] > 0.0 && e.harga[kel] > 0.0))
+    };
+    let mut volume_awal: HashMap<(String, String), [f64; 3]> = HashMap::new();
+    for r in &po_rows {
+        let kunci = (teks(r, "cust").unwrap_or_default().trim().to_lowercase(), norm(r.get("no_po_kontrak").and_then(Value::as_str)));
+        volume_awal.insert(kunci, [f(r, "am"), f(r, "ar"), 0.0]);
+    }
+
     let mut custs: Vec<Cust> = Vec::new();
     let mut idx: HashMap<String, usize> = HashMap::new();
     let mut ambil_cust = |custs: &mut Vec<Cust>, nama: Option<&str>, cid: Option<Value>| -> usize {
@@ -266,12 +307,14 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
             Some("KI") => 2,
             _ => 1,
         };
-        let kunci = (
-            teks(sr, "cust").unwrap_or_default().trim().to_lowercase(),
-            norm(sr.get("po_raw").and_then(Value::as_str)),
-            teks(sr, "blok"),
-            kel,
-        );
+        let cust = teks(sr, "cust").unwrap_or_default().trim().to_lowercase();
+        let po = norm(sr.get("po_raw").and_then(Value::as_str));
+        let mut blok = teks(sr, "blok");
+        let kb: Kunci = (cust.clone(), po.clone(), blok.clone());
+        if !awal_blok.contains_key(&kb) && !ext_blok.contains_key(&kb) && berharga(&cust, &po, kel).is_some() {
+            blok = None;
+        }
+        let kunci = (cust, po, blok, kel);
         let i = *posisi.entry(kunci.clone()).or_insert_with(|| {
             antrean.push((kunci.clone(), Antri { cust: teks(sr, "cust"), vol: 0.0, sebelum: 0.0 }));
             antrean.len() - 1
@@ -304,7 +347,14 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         let kunci: Kunci = (ckey.clone(), pnorm.clone(), blok.clone());
         let (vol_awal, harga_blok) = awal_blok.get(&kunci).map(|(v, h)| (v[*kel], h[*kel])).unwrap_or((0.0, 0.0));
         let ext: &[Ext] = ext_blok.get(&kunci).map(Vec::as_slice).unwrap_or(&[]);
-        let tahap = susun_tahap(*kel, po.items[*kel].harga, vol_awal, harga_blok, ext);
+        let umum = !awal_blok.contains_key(&kunci) && !ext_blok.contains_key(&kunci);
+        let tahap = match berharga(ckey, pnorm, *kel).filter(|_| umum) {
+            Some(e) => {
+                let awal = volume_awal.get(&(ckey.clone(), pnorm.clone())).map_or(0.0, |v| v[*kel]);
+                susun_tahap(*kel, po.items[*kel].harga, awal, 0.0, e)
+            }
+            None => susun_tahap(*kel, po.items[*kel].harga, vol_awal, harga_blok, ext),
+        };
         let nominal = round_py(alokasi_berurutan(a.sebelum, vol, &tahap).iter().map(|x| x.2).sum::<f64>(), 2);
         if vol > 0.0 && (nominal / vol - po.items[*kel].harga).abs() > 0.005 {
             po.items[*kel].beragam = true;

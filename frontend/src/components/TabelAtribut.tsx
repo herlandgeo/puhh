@@ -28,6 +28,9 @@ import toast from 'react-hot-toast'
 import { fmtInt } from '../utils/fmt'
 import ChipFilter, { type Chip } from './ChipFilter'
 import { tinggiVh } from '../utils/tinggi'
+import SorotBatang from './KartuBatang'
+import SorotLhp from './KartuLhp'
+import SorotPo from './KartuPo'
 
 // Baris data datang dari API apa adanya; kolom membacanya lewat `kunci` atau `nilai`.
 type Baris = Record<string, any>
@@ -48,6 +51,8 @@ interface KolomDasar<R> {
   salin?: boolean
   format?: (v: any) => ReactNode
   render?: (r: R) => ReactNode
+  /** nilai sel disorot → kartu ringkasan: 'batang' = ID batang/potongan/barcode, 'lhp' = No. LHP, 'po' = No. PO/Kontrak */
+  sorot?: 'batang' | 'lhp' | 'po'
 }
 
 /**
@@ -262,9 +267,12 @@ export default function TabelAtribut<R extends object = Baris, K extends Kunci =
                   <td className="ta-nomor">{nomorAwal + i + 1}</td>
                   {kolom.map(k => {
                     const v = nilaiDari(k, r)
+                    const isi = k.render ? k.render(r) : k.format ? k.format(v) : ((v as ReactNode) ?? '')
                     return (
                       <td key={k.kunci} className={k.num ? 'num' : k.tengah ? 'ctr' : ''}>
-                        {k.render ? k.render(r) : k.format ? k.format(v) : ((v as ReactNode) ?? '')}
+                        {k.sorot === 'batang' ? <SorotBatang id={v}>{isi}</SorotBatang>
+                          : k.sorot === 'lhp' ? <SorotLhp no={v}>{isi}</SorotLhp>
+                          : k.sorot === 'po' ? <SorotPo no={v}>{isi}</SorotPo> : isi}
                       </td>
                     )
                   })}

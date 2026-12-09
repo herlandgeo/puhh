@@ -45,9 +45,10 @@ export function PilihSaring({ label, semua, value, onChange, opsi }: {
       <span className="pf-label">{label}</span>
       <select className="input" value={value} onChange={e => onChange(e.target.value)}>
         <option value="">{semua}</option>
-        {opsi.map(o => typeof o === 'string'
-          ? <option key={o} value={o}>{o}</option>
-          : <option key={o.value} value={o.value}>{o.label}</option>)}
+        {/* API ada yang mengirim angka (mis. daftar tahun): apa pun yang bukan objek dipakai apa adanya */}
+        {opsi.map(o => typeof o === 'object'
+          ? <option key={o.value} value={o.value}>{o.label}</option>
+          : <option key={o} value={o}>{o}</option>)}
       </select>
     </label>
   )

@@ -80,8 +80,12 @@ async fn toggle_audio(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     db::jalankan(
         &mut c,
-        sqlx::query("UPDATE t_app_config SET value=$1, updated_at=NOW() WHERE key='landing_audio_enabled'")
-            .bind(nilai),
+        // upsert: basis data tanpa baris ini dulu menjawab "ok" tanpa menyimpan apa-apa
+        sqlx::query(
+            "INSERT INTO t_app_config (key, value) VALUES ('landing_audio_enabled', $1)
+             ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=NOW()",
+        )
+        .bind(nilai),
     )
     .await?;
     Ok(Json(json!({ "ok": true, "enabled": enabled })).into_response())
@@ -206,15 +210,22 @@ async fn ubah_izin(u: AuthUser, State(s): State<AppState>, Path(fitur): Path<Str
     u.butuh_role("superadmin")?;
     let uid: i32 = u.0.sub.parse().map_err(|_| galat_server())?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    if db::satu(&mut c, sqlx::query("SELECT 1 FROM m_role_permission WHERE feature_key=$1").bind(&fitur))
+    let Some(baris) = db::satu(&mut c, sqlx::query("SELECT is_locked FROM m_role_permission WHERE feature_key=$1").bind(&fitur))
         .await?
-        .is_none()
-    {
+    else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Feature tidak ditemukan"));
+    };
+    // superadmin selalu lolos (butuh_izin) dan admin pada fitur terkunci diblokir di kode (butuh_edit):
+    // mencentangnya hanya membuat matriks menampilkan hak yang tidak berlaku
+    if d.contains_key("superadmin") {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Hak superadmin tidak bisa diubah"));
+    }
+    if d.contains_key("admin_role") && baris.get("is_locked").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Hak admin pada fitur ini terkunci"));
     }
     let mut p = Param::default();
     let mut sets = Vec::new();
-    for kol in ["viewer", "monitor", "operator", "admin_role", "superadmin"] {
+    for kol in ["viewer", "monitor", "operator", "admin_role"] {
         if d.contains_key(kol) {
             let n = p.ikat(Some(benar(d.get(kol)).to_string()));
             sets.push(format!("{kol}={n}::boolean"));

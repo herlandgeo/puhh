@@ -221,7 +221,7 @@ function TplPreview({ tplKey, style={}, content={} }: { tplKey: string; style?: 
         <div style={{background:hdrBg,color:hdrClr,padding:'6px 10px',fontWeight:700,fontSize:12,fontFamily:bodyFont}}>
           {content.judul||'DAFTAR KAYU BULAT - BATANG PER BATANG'}
         </div>
-        <div style={{background:'#EBF0F8',color:'#2E4057',padding:'3px 10px',fontSize:9,fontFamily:bodyFont}}>
+        <div style={{background:'#EBF0F8',color:'#2E4057',padding:'3px 10px',fontSize:11,fontFamily:bodyFont}}>
           Lampiran BA No. BAPB-KB-2026-001 - 11 April 2026 - TPK Antara KM 0
         </div>
         <div style={{overflowX:'auto'}}>
@@ -284,7 +284,7 @@ function TplPreview({ tplKey, style={}, content={} }: { tplKey: string; style?: 
         {content.judul||'BERITA ACARA'}
       </div>
       {content.sub_judul && (
-        <div style={{background:'#f8fafc',padding:'4px 12px',fontSize:9,color:'#555'}}>
+        <div style={{background:'#f8fafc',padding:'4px 12px',fontSize:11,color:'#555'}}>
           {content.sub_judul}
         </div>
       )}
@@ -408,7 +408,7 @@ export function TabTemplateStyle() {
                 border:     `1px solid ${selected === t.key ? 'transparent' : 'var(--c-border)'}`,
               }}>
               {t.label}
-              <span className="text-xs rounded px-1" style={{ background:'rgba(255,255,255,.15)', fontSize:10 }}>
+              <span className="text-xs rounded px-1" style={{ background:'rgba(255,255,255,.15)', fontSize:11 }}>
                 .{t.tipe}
               </span>
             </button>
@@ -538,7 +538,7 @@ export function TabTemplateStyle() {
                         }}>
                         <div>
                           <div className="font-medium">{r.label}</div>
-                          <div style={{ opacity:.65, fontSize:10 }}>{r.desc}</div>
+                          <div style={{ opacity:.65, fontSize:11 }}>{r.desc}</div>
                         </div>
                         <span className="rounded px-2 py-0.5 text-xs font-bold flex-shrink-0 border"
                           style={{ background:`#${style[r.key]?.bg||'FFF'}`, color:`#${style[r.key]?.color||'000'}`, borderColor:'#ccc' }}>
@@ -632,7 +632,7 @@ export function TabTemplateStyle() {
             <div className="card p-4">
               <div className="text-xs font-semibold mb-3 flex items-center gap-2" style={{ color:'var(--c-text2)' }}>
                 PREVIEW LANGSUNG
-                <span style={{ opacity:.55, fontSize:10 }}>diperbarui otomatis saat mengedit</span>
+                <span style={{ opacity:.55, fontSize:11 }}>diperbarui otomatis saat mengedit</span>
               </div>
               <TplPreview tplKey={selected} style={style} content={content}/>
             </div>

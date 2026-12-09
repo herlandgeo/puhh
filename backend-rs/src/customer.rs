@@ -24,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/customer", get(list_customer))
         .route("/api/customer/dropdown", get(dropdown))
         .route("/api/customer/po-alerts", get(po_alerts))
+        .route("/api/customer/blok-list", get(blok_list))
         .route("/api/customer/{id}", get(detail_customer))
         .route("/api/customer/{id}/rekap_po", get(rekap_po))
         .route("/api/customer/{id}/po", get(list_po))
@@ -400,7 +401,12 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
                po.volume_stapel_meranti_m3, po.volume_stapel_rc_m3,
                po.harga_meranti_rp, po.harga_rc_rp, po.harga_ki_rp,
                po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
-               (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id) AS tgl_perpanjangan
+               (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id) AS tgl_perpanjangan,
+               -- harga perpanjangan terakhir yang diisi (to_jsonb: tetap jalan di DB yang belum punya kolom harga)
+               (SELECT (to_jsonb(pp)->>'harga_meranti_rp')::numeric FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id
+                   AND (to_jsonb(pp)->>'harga_meranti_rp')::numeric > 0 ORDER BY pp.id DESC LIMIT 1) AS harga_pp_meranti,
+               (SELECT (to_jsonb(pp)->>'harga_rc_rp')::numeric FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id
+                   AND (to_jsonb(pp)->>'harga_rc_rp')::numeric > 0 ORDER BY pp.id DESC LIMIT 1) AS harga_pp_rc
         FROM m_customer_po po
         LEFT JOIN (SELECT pp.id_po, SUM({tm}) AS tambah_meranti, SUM({tr}) AS tambah_rc
                    FROM m_customer_perpanjangan pp GROUP BY pp.id_po) pv ON pv.id_po = po.id
@@ -536,36 +542,28 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
     }))
     .await?;
 
-    // penjualan kayu olahan Portal Industri yang memilih PO ini (satu kueri untuk semua PO)
     let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
-    let olahan_rows = db::semua(
-        pool,
-        sqlx::query(
-            "SELECT id_po_customer AS id, jenis_produksi,
-                    ROUND(COALESCE(SUM(volume_m3),0)::numeric, 4)::float8 AS volume,
-                    ROUND(COALESCE(SUM(nilai),0)::numeric, 2)::float8 AS nilai,
-                    COUNT(DISTINCT COALESCE(NULLIF(TRIM(no_dokumen),''), 'ID:' || id))::int AS dokumen
-               FROM t_penjualan_olahan WHERE id_po_customer = ANY($1)
-              GROUP BY 1, 2 ORDER BY 1, 2",
-        )
-        .bind(&id_pos),
-    )
-    .await
-    .unwrap_or_default(); // kolom belum ada (skema belum dipasang) = belum ada penjualan olahan
-    let mut olahan: HashMap<i64, Vec<Value>> = HashMap::new();
-    for r in olahan_rows {
-        olahan.entry(r.get("id").and_then(Value::as_i64).unwrap_or(0)).or_default().push(Value::Object(r));
-    }
+    let olahan = olahan_per_po(pool, &id_pos).await;
+
+    // pemasukan & harga per PO = hitungan nominal yang sama dengan Laporan Nominal (harga PO / blok / berjenjang)
+    let nominal = crate::lap_nominal::hitung(&s, None, None).await?;
+    let nominal_po: HashMap<String, &Value> = nominal["customers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["id_customer"].as_i64() == Some(id as i64))
+        .flat_map(|c| c["pos"].as_array().into_iter().flatten())
+        .map(|p| (p["no_po"].as_str().unwrap_or("").trim().to_lowercase(), p))
+        .collect();
 
     let mut result = Vec::new();
     let (mut total_m, mut total_r) = (0.0f64, 0.0f64);
     for (po, (sold, stapel)) in pos.iter().zip(per_po) {
-        let jual_olahan = olahan.remove(&po["id"].as_i64().unwrap_or(0)).unwrap_or_default();
-        let olahan_volume: f64 = jual_olahan.iter().map(|r| f0(&r["volume"])).fold(0.0, |a, b| a + b);
-        let olahan_nilai: f64 = jual_olahan.iter().map(|r| f0(&r["nilai"])).fold(0.0, |a, b| a + b);
+        let o = olahan.get(&po["id"].as_i64().unwrap_or(0)).copied().unwrap_or_default();
         let sold = sold.into_iter().next().unwrap_or_default();
         let stapel = stapel.into_iter().next().unwrap_or_default();
-        let (vm, vr) = (f0(&sold["volume_meranti"]), f0(&sold["volume_rc"]));
+        // realisasi kontrak = kayu bulat + kayu olahan Portal Industri yang memilih PO ini
+        let (vm, vr) = (round_py(f0(&sold["volume_meranti"]) + o.meranti, 4), round_py(f0(&sold["volume_rc"]) + o.rc, 4));
         let (vsm, vsr, vs) = (f0(&stapel["volume_stapel_meranti"]), f0(&stapel["volume_stapel_rc"]), f0(&stapel["volume_stapel"]));
         total_m += vm;
         total_r += vr;
@@ -609,7 +607,33 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             rincian.push(Value::Object(item));
         }
 
-        result.push(json!({
+        // harga yang berlaku: harga perpanjangan terakhir bila volume awal sudah habis terjual (sisa kuota memakai
+        // harga itu); selain itu harga kepala PO; bila kosong, rata-rata penjualan; bila belum terjual, harga blok
+        let hitungan = nominal_po.get(&kunci_po);
+        let efektif = |kel: &str, k: &str| -> f64 {
+            let pp = f0(&po[&format!("harga_pp_{k}")]);
+            let laku = if k == "meranti" { vm } else { vr };
+            if pp > 0.0 && laku >= f0(&po[&format!("volume_{k}_awal")]) {
+                return pp;
+            }
+            let kepala = f0(&po[&format!("harga_{k}_rp")]);
+            let terjual = hitungan
+                .and_then(|p| p["items"].as_array())
+                .and_then(|a| a.iter().find(|i| i["kelompok"].as_str() == Some(kel)))
+                .map_or(0.0, |i| f0(&i["harga"]));
+            let blok = rincian
+                .iter()
+                .flat_map(|b| b[format!("harga_tahap_{k}")].as_array().into_iter().flatten())
+                .map(f0)
+                .filter(|h| *h > 0.0)
+                .last()
+                .unwrap_or(0.0);
+            [kepala, terjual, blok].into_iter().find(|h| *h > 0.0).unwrap_or(0.0)
+        };
+        let (harga_m, harga_r) = (efektif("Meranti", "meranti"), efektif("RC", "rc"));
+        let pemasukan = hitungan.map_or(0.0, |p| f0(&p["total_nominal"])) + o.nilai;
+
+        let mut baris_po = json!({
             "id": po["id"],
             "no_po_kontrak": po["no_po_kontrak"],
             "status_po": st,
@@ -633,23 +657,76 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             "jml_skshhk": sold.get("jml_skshhk").cloned().unwrap_or(Value::Null),
             "batang": sold.get("batang").cloned().unwrap_or(Value::Null),
             "volume_meranti": vm, "volume_rc": vr,
-            "olahan": jual_olahan,
-            "olahan_volume": round_py(olahan_volume, 4), "olahan_nilai": round_py(olahan_nilai, 2),
+            "olahan_meranti": round_py(o.meranti, 4), "olahan_rc": round_py(o.rc, 4),
+            "olahan_volume": round_py(o.total, 4), "olahan_nilai": round_py(o.nilai, 2),
             "volume_stapel_meranti": vsm, "volume_stapel_rc": vsr, "volume_stapel": vs,
             "pct_meranti": pm, "warning_meranti": warn(pm, st),
             "pct_rc": pr, "warning_rc": warn(pr, st),
             "pct_stapel_meranti": psm, "warning_stapel_meranti": warn(psm, st),
             "pct_stapel_rc": psr, "warning_stapel_rc": warn(psr, st),
-        }));
+        });
+        baris_po["harga_meranti_efektif"] = json!(harga_m);
+        baris_po["harga_rc_efektif"] = json!(harga_r);
+        baris_po["pemasukan"] = json!(round_py(pemasukan, 2));
+        result.push(baris_po);
     }
     Ok(Json(json!({
-        "total_meranti": round_py(total_m, 2),
-        "total_rc": round_py(total_r, 2),
+        "total_meranti": round_py(total_m, 4),
+        "total_rc": round_py(total_r, 4),
         "per_po": result,
     })))
 }
 
+#[derive(Clone, Copy, Default)]
+struct Olahan {
+    meranti: f64,
+    rc: f64,
+    total: f64,
+    nilai: f64,
+}
+
+/// Penjualan kayu olahan per PO, satu kueri. Kelompok diambil per set ukuran (kepala dokumen bila tak ada
+/// rincian); KI / tanpa kelompok hanya masuk `total`, tidak ke realisasi Meranti/RC.
+async fn olahan_per_po(pool: &sqlx::PgPool, id_pos: &[i32]) -> HashMap<i64, Olahan> {
+    let rows = db::semua(
+        pool,
+        sqlx::query(
+            "SELECT j.id_po_customer AS id, COALESCE(NULLIF(i.kelompok_jenis,''), j.kelompok_jenis) AS kel,
+                    COALESCE(SUM(COALESCE(i.volume_m3, j.volume_m3)),0)::float8 AS volume,
+                    COALESCE(SUM(COALESCE(i.volume_m3, j.volume_m3) * COALESCE(j.harga_satuan,0)),0)::float8 AS nilai
+               FROM t_penjualan_olahan j LEFT JOIN t_penjualan_olahan_item i ON i.penjualan_id = j.id
+              WHERE j.id_po_customer = ANY($1) GROUP BY 1, 2",
+        )
+        .bind(id_pos.to_vec()),
+    )
+    .await
+    .unwrap_or_else(|e| {
+        // kolom belum ada (skema belum dipasang) = belum ada penjualan olahan
+        eprintln!("realisasi olahan tidak terbaca: {}", e.body);
+        Vec::new()
+    });
+    let mut peta: HashMap<i64, Olahan> = HashMap::new();
+    for r in rows {
+        let o = peta.entry(r["id"].as_i64().unwrap_or(0)).or_default();
+        let v = f0(&r["volume"]);
+        match r["kel"].as_str().unwrap_or("") {
+            "Meranti" => o.meranti += v,
+            "RC" => o.rc += v,
+            _ => {}
+        }
+        o.total += v;
+        o.nilai += f0(&r["nilai"]);
+    }
+    peta
+}
+
 // ── peringatan PO ──────────────────────────────────────────
+
+/// Kode blok RKT untuk pemilih blok PO (modul pembeli; `/api/master/blok` butuh modul master dan berat).
+async fn blok_list(_u: AuthUser, State(s): State<AppState>) -> Hasil {
+    let r = db::semua(&s.pool, sqlx::query("SELECT kode_blok, nama_blok FROM m_blok_rkt ORDER BY kode_blok")).await?;
+    Ok(Json(json!(r)))
+}
 
 async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let days: i64 = match a.get("days") {
@@ -710,6 +787,8 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         }
     }
 
+    let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
+    let olahan = olahan_per_po(pool, &id_pos).await;
     let hari_ini = crate::db::hari_ini_wib();
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for po in &pos {
@@ -722,6 +801,9 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
             vm += f0(&r["v_meranti"]);
             vr += f0(&r["v_rc"]);
         }
+        let o = olahan.get(&po["id"].as_i64().unwrap_or(0)).copied().unwrap_or_default();
+        vm += o.meranti;
+        vr += o.rc;
         let mut satuan = vec![(Value::Null, f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]), vm, vr, tanggal(&po["tgl_berakhir"]))];
         for b in ext {
             let r = jual_po.clone().find(|r| r["blok"].as_str() == b["blok"].as_str());
@@ -799,5 +881,26 @@ mod tests {
         // tahap tak terbatas
         assert_eq!(alokasi_berurutan(0.0, 3.0, &[(None, 50.0, Label::Awal)]), vec![(Label::Awal, 3.0, 150.0)]);
         assert!(alokasi_berurutan(0.0, 0.0, &t).is_empty());
+    }
+
+    fn ext(id: i64, vol: f64, harga: f64) -> Ext {
+        Ext { id, judul: Value::Null, vol: [vol, 0.0, 0.0], harga: [harga, 0.0, 0.0] }
+    }
+
+    #[test]
+    fn tahap_berjenjang_dan_nominal() {
+        // tanpa perpanjangan: satu tahap tak terbatas, harga blok mengalahkan harga PO
+        assert_eq!(susun_tahap(0, 100.0, 10.0, 120.0, &[]), vec![(None, 120.0, Label::Awal)]);
+        // perpanjangan tanpa harga ikut harga awal; perpanjangan kelompok lain diabaikan
+        let e = [ext(1, 5.0, 0.0), ext(2, 5.0, 300.0), Ext { id: 3, judul: Value::Null, vol: [0.0, 9.0, 0.0], harga: [0.0; 3] }];
+        let t = susun_tahap(0, 100.0, 10.0, 0.0, &e);
+        assert_eq!(t, vec![(Some(10.0), 100.0, Label::Awal), (Some(5.0), 100.0, Label::Pp(1)), (Some(5.0), 300.0, Label::Pp(2))]);
+        // blok yang hanya ada di perpanjangan: tidak punya tahap awal
+        assert_eq!(susun_tahap(0, 100.0, 0.0, 0.0, &e)[0].2, Label::Pp(1));
+        // nominal satu tahun = jumlah nominal per bulan (sebelum = volume bulan-bulan lalu)
+        let nominal = |seb: f64, vol: f64| alokasi_berurutan(seb, vol, &t).iter().map(|x| x.2).sum::<f64>();
+        let setahun = nominal(0.0, 22.0); // 10@100 + 5@100 + 5@300 + 2 kelebihan @300
+        assert_eq!(setahun, 1000.0 + 500.0 + 1500.0 + 600.0);
+        assert_eq!(nominal(0.0, 12.0) + nominal(12.0, 10.0), setahun);
     }
 }
