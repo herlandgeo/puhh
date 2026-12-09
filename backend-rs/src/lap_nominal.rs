@@ -217,7 +217,9 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
                     FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_meranti_m3,
                 GREATEST(COALESCE(pp.volume_rc_m3,0) - COALESCE((SELECT SUM(eb.volume_rc_m3)
                     FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_rc_m3,
-                pp.harga_meranti_rp, pp.harga_rc_rp
+                -- to_jsonb: DB yang belum dimigrasi (tanpa kolom harga) tetap jalan, harganya kosong
+                (to_jsonb(pp)->>'harga_meranti_rp')::numeric AS harga_meranti_rp,
+                (to_jsonb(pp)->>'harga_rc_rp')::numeric AS harga_rc_rp
          FROM m_customer_perpanjangan pp JOIN m_customer_po po ON po.id = pp.id_po
          JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id",
     )

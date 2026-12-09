@@ -81,7 +81,7 @@ export const api = {
 
   buyers: () => panggil<Buyer[]>('pemasaran.baca', { jalur: '/api/customer' }),
   po: (idBuyer: number) => panggil<Po[]>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/po` }),
-  blok: () => panggil<{ kode_blok: string }[]>('pemasaran.baca', { jalur: '/api/master/blok' }),
+  blok: () => panggil<{ kode_blok: string }[]>('pemasaran.baca', { jalur: '/api/customer/blok-list' }),
   blokPo: (idBuyer: number, idPo: number) =>
     panggil<BlokPp[]>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/po/${idPo}/blok` }),
   perpanjangan: (idBuyer: number, idPo: number) =>

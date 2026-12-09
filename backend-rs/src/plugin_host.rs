@@ -1067,7 +1067,7 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
     if klaim.rows_affected() == 0 {
         return Err(salah("Pengajuan sedang/sudah diproses penyetuju lain"));
     }
-    let (kode, hasil) = match ke_pengukuran(&s, &u, &baris, false).await {
+    let (kode, mut hasil) = match ke_pengukuran(&s, &u, &baris, false).await {
         Ok(x) => x,
         Err(e) => {
             lepas_klaim(&s, id).await;
@@ -1078,6 +1078,14 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
         lepas_klaim(&s, id).await;
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": "Gagal menulis ke Pengukuran", "hasil": hasil }))).into_response());
     }
+    // catat id baris yang ditulis: "kembalikan ke draf" hanya menghapus baris ini, bukan baris lain ber-barcode sama
+    let (bc, kayu) = kunci_baris(&baris);
+    let ids: Vec<i64> = sqlx::query_scalar(SQL_ID_PENGAJUAN)
+        .bind(&bc).bind(&kayu).persistent(false).fetch_all(&s.pool).await.map_err(db::galat_db)?;
+    if !hasil.is_object() {
+        hasil = json!({ "hasil": hasil });
+    }
+    hasil["id_pengukuran"] = json!(ids);
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     db::jalankan(
         &mut c,
@@ -1089,6 +1097,20 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
     .await?;
     Ok(Json(json!({ "ok": true, "hasil": hasil })).into_response())
 }
+
+/// Pasangan (barcode, id batang) baris pengajuan; dipakai `SQL_ID_PENGAJUAN`.
+fn kunci_baris(baris: &[Value]) -> (Vec<String>, Vec<String>) {
+    let t = |b: &Value, k: &str| b.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
+    baris
+        .iter()
+        .map(|b| (t(b, "id_barcode"), t(b, "id_batang").to_lowercase()))
+        .filter(|(bc, k)| !bc.is_empty() && !k.is_empty())
+        .unzip()
+}
+
+/// Id Pengukuran yang barcode DAN id batangnya sama dengan baris pengajuan ($1 barcode, $2 id batang huruf kecil).
+const SQL_ID_PENGAJUAN: &str = "SELECT p.id::bigint FROM t_lhc_pengukuran p
+     JOIN unnest($1::text[], $2::text[]) AS a(bc, kayu) ON TRIM(p.id_barcode) = a.bc AND LOWER(TRIM(p.id_kayu)) = a.kayu";
 
 /// Kembalikan pengajuan dari 'diproses' ke 'ditinjau' bila penulisan gagal (bisa dicoba lagi).
 async fn lepas_klaim(s: &AppState, id: i32) {
@@ -1150,8 +1172,6 @@ async fn kembalikan(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>,
     if kepala.get("status").and_then(Value::as_str) != Some("disetujui") {
         return Err(salah("Hanya pengajuan yang sudah disetujui yang bisa dikembalikan ke draf"));
     }
-    let t = |b: &Value, k: &str| b.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
-    let bc: Vec<String> = baris.iter().map(|b| t(b, "id_barcode")).filter(|x| !x.is_empty()).collect();
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     // kunci baris pengajuan: dua klik bersamaan tidak menghapus dua kali
     let st: Option<String> = sqlx::query_scalar("SELECT status FROM t_plugin_pengajuan WHERE id=$1 FOR UPDATE")
@@ -1159,26 +1179,39 @@ async fn kembalikan(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>,
     if st.as_deref() != Some("disetujui") {
         return Err(salah("Pengajuan sudah berubah status — muat ulang"));
     }
+    // hanya baris yang ditulis pengajuan ini: id tercatat saat disetujui; pengajuan lama → barcode DAN id batang harus cocok
+    let tercatat: Option<Vec<i64>> = kepala
+        .get("hasil")
+        .and_then(|h| h.get("id_pengukuran"))
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+    let ids: Vec<i64> = match tercatat {
+        Some(v) => sqlx::query_scalar("SELECT id::bigint FROM t_lhc_pengukuran WHERE id = ANY($1::bigint[])")
+            .bind(&v).persistent(false).fetch_all(&mut *tx).await.map_err(db::galat_db)?,
+        None => {
+            let (bc, kayu) = kunci_baris(&baris);
+            sqlx::query_scalar(SQL_ID_PENGAJUAN).bind(&bc).bind(&kayu).persistent(false).fetch_all(&mut *tx).await.map_err(db::galat_db)?
+        }
+    };
     let dipakai: Vec<String> = sqlx::query_scalar(
         "SELECT p.id_kayu || ' (' || CONCAT_WS(', ',
                 CASE WHEN EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.status_baris <> 'VOID' AND (l.id_kayu = p.id_kayu OR TRIM(l.id_barcode) = TRIM(p.id_barcode))) THEN 'LHP' END,
                 CASE WHEN EXISTS (SELECT 1 FROM t_buku_ukur b WHERE LOWER(b.id_batang) = LOWER(p.id_kayu)) THEN 'Buku Ukur' END,
                 CASE WHEN EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_kayu OR TRIM(k.id_barcode) = TRIM(p.id_barcode)) THEN 'Klaim' END) || ')'
            FROM t_lhc_pengukuran p
-          WHERE TRIM(p.id_barcode) = ANY($1)
+          WHERE p.id = ANY($1::bigint[])
             AND (EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.status_baris <> 'VOID' AND (l.id_kayu = p.id_kayu OR TRIM(l.id_barcode) = TRIM(p.id_barcode)))
               OR EXISTS (SELECT 1 FROM t_buku_ukur b WHERE LOWER(b.id_batang) = LOWER(p.id_kayu))
               OR EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_kayu OR TRIM(k.id_barcode) = TRIM(p.id_barcode)))
           ORDER BY 1",
     )
-    .bind(&bc).persistent(false).fetch_all(&mut *tx).await.map_err(db::galat_db)?;
+    .bind(&ids).persistent(false).fetch_all(&mut *tx).await.map_err(db::galat_db)?;
     if !dipakai.is_empty() {
         return Err(ApiError::new(StatusCode::CONFLICT, &format!(
             "{} batang sudah dipakai data lanjutan, hapus dulu dari sana: {}",
             dipakai.len(), dipakai.iter().take(20).cloned().collect::<Vec<_>>().join("; "))));
     }
-    let terhapus = sqlx::query("DELETE FROM t_lhc_pengukuran WHERE TRIM(id_barcode) = ANY($1)")
-        .bind(&bc).persistent(false).execute(&mut *tx).await.map_err(db::galat_db)?.rows_affected();
+    let terhapus = sqlx::query("DELETE FROM t_lhc_pengukuran WHERE id = ANY($1::bigint[])")
+        .bind(&ids).persistent(false).execute(&mut *tx).await.map_err(db::galat_db)?.rows_affected();
     let pesan = format!("Dikembalikan ke draf oleh superadmin; {terhapus} batang dihapus dari Pengukuran");
     sqlx::query(
         "UPDATE t_plugin_pengajuan SET status='ditolak', diputus_oleh=NULLIF($2, '')::int, diputus_pada=NOW(), catatan=$3,

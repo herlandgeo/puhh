@@ -26,7 +26,7 @@ pub const MODUL: &[(&str, &str, &[&str])] = &[
     ("dashboard", "Dashboard", &["/api/dashboard", "/api/mobile/beranda"]),
     ("lhc", "LHC", &["/api/lhc"]),
     ("pengukuran", "Pengukuran", &["/api/pengukuran"]),
-    ("lhp", "LHP & Stok (termasuk bucking & DKDS)", &["/api/lhp", "/api/bucking", "/api/afkir-kb", "/api/mobile/batang-cache"]),
+    ("lhp", "LHP & Stok (termasuk bucking & DKDS)", &["/api/lhp", "/api/bucking", "/api/afkir-kb", "/api/mobile/batang-cache", "/api/lacak-kayu"]),
     ("stapel", "Stapel Meter", &["/api/stapel-meter"]),
     ("penarikan", "Penarikan Kayu", &["/api/penarikan"]),
     ("penjualan", "Penjualan", &["/api/penjualan"]),
@@ -138,8 +138,9 @@ async fn keadaan(pool: &sqlx::PgPool, uid: i32) -> Result<Option<Keadaan>, ApiEr
         .persistent(false)
         .fetch_optional(pool);
     // skema dipasang hanya bila kolomnya belum ada (42703): ALTER TABLE bisa lama menunggu tabel yang
-    // sedang dipakai, dan jalur ini dilewati setiap permintaan
-    let belum_ada = |e: &sqlx::Error| matches!(e.as_database_error().and_then(|d| d.code()).as_deref(), Some("42703" | "42P01" | "42501"));
+    // sedang dipakai, dan jalur ini dilewati setiap permintaan. 42501 (tanpa hak baca m_bagian) TIDAK
+    // jatuh ke kueri lama: itu membuang batasan bagian diam-diam; galatnya menolak modul (gagal tertutup).
+    let belum_ada = |e: &sqlx::Error| matches!(e.as_database_error().and_then(|d| d.code()).as_deref(), Some("42703" | "42P01"));
     let baris = match kueri(SQL_KEADAAN).await {
         Err(e) if belum_ada(&e) => {
             crate::skema_tambahan::pastikan(pool).await;
@@ -154,9 +155,10 @@ async fn keadaan(pool: &sqlx::PgPool, uid: i32) -> Result<Option<Keadaan>, ApiEr
     .map_err(db::galat_db)?;
     let hasil = baris.map(|(terbatas, modul, status, role, sesi_sejak)| Keadaan {
         aktif: status == "Aktif",
+        // superadmin tak pernah dibatasi, juga lewat bagiannya (kalau tidak, menu User/Master hilang dari /auth/me)
+        batas: (terbatas && role != "superadmin").then(|| modul.into_iter().collect::<HashSet<String>>()),
         role,
         sesi_sejak,
-        batas: terbatas.then(|| modul.into_iter().collect::<HashSet<String>>()),
     });
     if let Ok(mut c) = CACHE.lock() {
         c.get_or_insert_with(HashMap::new).insert(uid, (Instant::now(), hasil.clone()));
@@ -233,7 +235,9 @@ async fn pilihan(pool: &sqlx::PgPool) -> Result<Vec<Value>, ApiError> {
 async fn baca(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Result<Response, ApiError> {
     u.butuh_role("superadmin")?;
     let baris: Option<(bool, Option<String>, Vec<String>)> = sqlx::query_as(
-        "SELECT akses_terbatas, bagian, ARRAY(SELECT modul FROM m_user_modul WHERE user_id = m_user.id) FROM m_user WHERE id = $1",
+        // to_jsonb: DB yang belum punya kolom bagian (akun desktop tak bisa memasang skema) tetap terbaca
+        "SELECT akses_terbatas, to_jsonb(m_user)->>'bagian', ARRAY(SELECT modul FROM m_user_modul WHERE user_id = m_user.id)
+           FROM m_user WHERE id = $1",
     )
         .bind(id)
         .fetch_optional(&s.pool)
@@ -242,7 +246,8 @@ async fn baca(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Re
     let Some((terbatas, bagian, modul)) = baris else {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "User tidak ditemukan"));
     };
-    let daftar = db::semua(&s.pool, sqlx::query("SELECT nama FROM m_bagian ORDER BY nama")).await?;
+    // tabel m_bagian belum ada = belum ada bagian
+    let daftar = db::semua(&s.pool, sqlx::query("SELECT nama FROM m_bagian ORDER BY nama")).await.unwrap_or_default();
     let daftar: Vec<&Value> = daftar.iter().filter_map(|r| r.get("nama")).collect();
     Ok(Json(json!({ "terbatas": terbatas, "modul": modul, "bagian": bagian, "daftar_bagian": daftar,
                     "pilihan": pilihan(&s.pool).await? })).into_response())
@@ -275,7 +280,13 @@ async fn simpan(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Jso
         .execute(&mut *tx)
         .await
         .map_err(db::galat_db)?;
-    if let Some(b) = d.get("bagian") {
+    let ada_bagian: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'm_user' AND column_name = 'bagian')",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db::galat_db)?;
+    if let Some(b) = d.get("bagian").filter(|_| ada_bagian) {
         sqlx::query("UPDATE m_user SET bagian = $2 WHERE id = $1")
             .bind(id)
             .bind(b.as_str().filter(|x| !x.is_empty()))
@@ -322,6 +333,9 @@ async fn simpan_bagian(u: AuthUser, State(s): State<AppState>, Json(d): Json<Val
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Nama bagian wajib diisi (maks. 60 huruf)"));
     }
     let pilih = modul_sah(&s.pool, &d).await?;
+    if d["terbatas"].as_bool().unwrap_or(false) && pilih.is_empty() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Bagian yang dibatasi harus boleh membuka minimal satu modul"));
+    }
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     sqlx::query(
         "INSERT INTO m_bagian (nama, terbatas, modul) VALUES ($1, $2, $3)

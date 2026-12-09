@@ -29,8 +29,11 @@ WITH ukur AS (
          EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_kayu = p.id_kayu)
            OR EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_barcode = p.id_barcode) AS diklaim
     FROM t_lhc_pengukuran p),
-po AS (SELECT tgl_berakhir - (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS hari FROM m_customer_po
-        WHERE status = 'Aktif' AND tgl_berakhir IS NOT NULL)
+-- tanggal berakhir efektif = yang terakhir dari PO dan perpanjangannya (sama dengan po_alerts)
+po AS (SELECT akhir - (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS hari FROM (
+        SELECT GREATEST(po.tgl_berakhir, (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id)) AS akhir
+          FROM m_customer_po po WHERE po.status = 'Aktif') x
+        WHERE akhir IS NOT NULL)
 SELECT json_build_object(
   'petak_belum_ukur', (SELECT COUNT(*) FROM (SELECT 1 FROM t_lhc l
       LEFT JOIN (SELECT DISTINCT regexp_replace(id_barcode, '[.][0-9]+$', '') AS induk FROM t_lhc_pengukuran) p ON p.induk = l.id_barcode

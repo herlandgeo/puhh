@@ -60,6 +60,8 @@ function getCookie(name: string): string | null {
 // ── Persen unggah/unduh: berlaku untuk semua berkas (blob = unduh, FormData = unggah) ──
 let _nomorProgres = 0
 function _pasangProgres(config: InternalAxiosRequestConfig) {
+  // permintaan yang diulang setelah token diperbarui memakai toast & pendengar yang sudah terpasang
+  if (config._toastProgres) return
   const unggah = typeof FormData !== 'undefined' && config.data instanceof FormData
   if (!config.progres && (config.silent || (!unggah && config.responseType !== 'blob'))) return
   const arah: Arah = unggah ? 'unggah' : 'unduh'

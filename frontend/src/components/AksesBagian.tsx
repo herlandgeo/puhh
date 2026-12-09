@@ -43,7 +43,11 @@ export default function AksesBagian() {
               {data.bagian.map(b => (
                 <td key={b.nama} className="text-center">
                   <input type="checkbox" aria-label={`Batasi ${b.nama}`} disabled={kirim} checked={b.terbatas}
-                    onChange={e => simpan({ ...b, terbatas: e.target.checked })} />
+                    onChange={e => simpan({
+                      ...b, terbatas: e.target.checked,
+                      // mulai dari semua modul tercentang: anggota bagian tidak langsung terkunci dari semuanya
+                      modul: e.target.checked && b.modul.length === 0 ? data.pilihan.map(p => p.kunci) : b.modul,
+                    })} />
                 </td>
               ))}
             </tr>

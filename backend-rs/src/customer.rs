@@ -24,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/customer", get(list_customer))
         .route("/api/customer/dropdown", get(dropdown))
         .route("/api/customer/po-alerts", get(po_alerts))
+        .route("/api/customer/blok-list", get(blok_list))
         .route("/api/customer/{id}", get(detail_customer))
         .route("/api/customer/{id}/rekap_po", get(rekap_po))
         .route("/api/customer/{id}/po", get(list_po))
@@ -400,7 +401,12 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
                po.volume_stapel_meranti_m3, po.volume_stapel_rc_m3,
                po.harga_meranti_rp, po.harga_rc_rp, po.harga_ki_rp,
                po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
-               (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id) AS tgl_perpanjangan
+               (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id) AS tgl_perpanjangan,
+               -- harga perpanjangan terakhir yang diisi (to_jsonb: tetap jalan di DB yang belum punya kolom harga)
+               (SELECT (to_jsonb(pp)->>'harga_meranti_rp')::numeric FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id
+                   AND (to_jsonb(pp)->>'harga_meranti_rp')::numeric > 0 ORDER BY pp.id DESC LIMIT 1) AS harga_pp_meranti,
+               (SELECT (to_jsonb(pp)->>'harga_rc_rp')::numeric FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id
+                   AND (to_jsonb(pp)->>'harga_rc_rp')::numeric > 0 ORDER BY pp.id DESC LIMIT 1) AS harga_pp_rc
         FROM m_customer_po po
         LEFT JOIN (SELECT pp.id_po, SUM({tm}) AS tambah_meranti, SUM({tr}) AS tambah_rc
                    FROM m_customer_perpanjangan pp GROUP BY pp.id_po) pv ON pv.id_po = po.id
@@ -601,9 +607,15 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             rincian.push(Value::Object(item));
         }
 
-        // harga yang berlaku: harga kepala PO; bila kosong, rata-rata penjualan; bila belum terjual, harga blok/perpanjangan
+        // harga yang berlaku: harga perpanjangan terakhir bila volume awal sudah habis terjual (sisa kuota memakai
+        // harga itu); selain itu harga kepala PO; bila kosong, rata-rata penjualan; bila belum terjual, harga blok
         let hitungan = nominal_po.get(&kunci_po);
         let efektif = |kel: &str, k: &str| -> f64 {
+            let pp = f0(&po[&format!("harga_pp_{k}")]);
+            let laku = if k == "meranti" { vm } else { vr };
+            if pp > 0.0 && laku >= f0(&po[&format!("volume_{k}_awal")]) {
+                return pp;
+            }
             let kepala = f0(&po[&format!("harga_{k}_rp")]);
             let terjual = hitungan
                 .and_then(|p| p["items"].as_array())
@@ -709,6 +721,12 @@ async fn olahan_per_po(pool: &sqlx::PgPool, id_pos: &[i32]) -> HashMap<i64, Olah
 }
 
 // ── peringatan PO ──────────────────────────────────────────
+
+/// Kode blok RKT untuk pemilih blok PO (modul pembeli; `/api/master/blok` butuh modul master dan berat).
+async fn blok_list(_u: AuthUser, State(s): State<AppState>) -> Hasil {
+    let r = db::semua(&s.pool, sqlx::query("SELECT kode_blok, nama_blok FROM m_blok_rkt ORDER BY kode_blok")).await?;
+    Ok(Json(json!(r)))
+}
 
 async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let days: i64 = match a.get("days") {
