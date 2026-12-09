@@ -163,7 +163,7 @@ async fn ambil_data(s: &AppState, tahun: i64, bulan: i64) -> Result<Data, ApiErr
     .await?;
 
     let mut p = Param::default();
-    let d: Vec<String> = (0..5).map(|_| p.ikat_str(&akhir)).collect();
+    let d: Vec<String> = (0..7).map(|_| p.ikat_str(&akhir)).collect();
     let stok = baris(
         s,
         &p,
@@ -176,17 +176,22 @@ async fn ambil_data(s: &AppState, tahun: i64, bulan: i64) -> Result<Data, ApiErr
                   AND NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = l.id_kayu AND p.is_bucking = FALSE AND p.tanggal_skshhk <= {d1}::date)
                   AND NOT EXISTS (SELECT 1 FROM t_bucking b WHERE b.id_batang_induk = l.id_kayu
                                   AND COALESCE(b.tanggal_bucking, l.tanggal_lhp, l.created_at::date) <= {d2}::date)
+                  -- DKDS/afkir kayu bulat keluar dari stok sejak tanggal dokumennya
+                  AND NOT EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
+                                  WHERE ab.id_kayu = l.id_kayu AND ab.is_bucking = FALSE AND a.tanggal <= {d5}::date)
                 UNION ALL
                 SELECT lb.kelompok_jenis, lb.jenis, bk.diameter_rata_cm AS diam, lb.tahun_rkt, lb.kode_blok,
                        EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, lb.created_at::date))::int AS prod_tahun, bk.volume_m3
                 FROM t_bucking bk JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
                 WHERE COALESCE(bk.tanggal_bucking, lb.tanggal_lhp, lb.created_at::date) <= {d3}::date
                   AND NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = bk.id_potongan AND p.is_bucking = TRUE AND p.tanggal_skshhk <= {d4}::date)
+                  AND NOT EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
+                                  WHERE ab.id_kayu = bk.id_potongan AND ab.is_bucking = TRUE AND a.tanggal <= {d6}::date)
              )
              SELECT kelompok_jenis, jenis, diam::float8 AS diam, tahun_rkt::text AS tahun_rkt, kode_blok, prod_tahun,
                     COUNT(*)::bigint AS batang, ROUND(SUM(volume_m3)::numeric, 2)::float8 AS volume
              FROM stok GROUP BY kelompok_jenis, jenis, diam, tahun_rkt, kode_blok, prod_tahun",
-            d0 = d[0], d1 = d[1], d2 = d[2], d3 = d[3], d4 = d[4]
+            d0 = d[0], d1 = d[1], d2 = d[2], d3 = d[3], d4 = d[4], d5 = d[5], d6 = d[6]
         ),
     )
     .await?;
