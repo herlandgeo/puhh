@@ -33,19 +33,14 @@ cd frontend && npm run build
 ### Dev (lokal, tanpa Docker prod)
 
 ```bash
-# Backend dev — pakai docker-compose.dev.yml (PostgreSQL lokal, flask --debug)
-podman compose -f docker-compose.dev.yml up
-
-# Backend dev — tanpa Docker (butuh DATABASE_URL di .env)
-cd backend && python run_server.py
-
-# Frontend dev — Vite dev server (HMR)
-cd frontend && npm run dev
+# Backend Rust :5001 (DB uji) + Vite :5173 — lihat juga PM2 di akhir berkas
+.\scripts\jalan.ps1 rust
+.\scripts\jalan.ps1 vite
 ```
 
-Dev URLs: backend `http://127.0.0.1:5000`, frontend (Vite proxy) `http://localhost:5173`.
+Dev URLs: backend Rust `http://127.0.0.1:5001`, frontend (Vite proxy) `http://localhost:5173`.
 
-**Dev lokal = tanpa container (cara utama di mesin Windows ini):** VS Code → `Ctrl+Shift+P` → *Tasks: Run Task* → **Dev: semua** (`.vscode/tasks.json` → `scripts/jalan.ps1 flask|rust|vite`): Flask `:5000` (venv `backend/.venv`, `flask run --debug`, **bukan** `run_server.py` — ia membunuh proses apa pun di port 5000), Rust `:5001` (`cargo run`, berdiri sendiri; `$env:SIPUHH_FLASK="1"` = jalur tak dikenal diteruskan ke Flask untuk uji paritas; **tidak** muat ulang otomatis, mulai ulang task-nya setelah ubah `backend-rs/`), Vite `:5173` (HMR, `/api` → Rust; dijalankan `node node_modules/vite/bin/vite.js` karena `&` pada nama folder merusak shim `.bin` npm). **DB bawaan = DB UJI** (`TEST_DATABASE_URL` di `backend/.env.uji`, hanya lokal); produksi (Supabase) hanya bila sengaja `$env:SIPUHH_PROD="1"`. Sejarah: dulu Podman lalu Rancher Desktop dengan compose — ditinggalkan karena kernel WSL tanpa `nft_fib_inet` (Podman tak bisa `ports:`), Docker API pipe Podman gagal, semua distro WSL berbagi satu namespace jaringan (container lama menahan port), dan port 55433 jatuh di rentang cadangan Windows. Produksi: `docker-compose.yml` service `backend` = image `backend-rs/Dockerfile` (debian trixie: pg_dump 17 + python3 untuk `scripts/backup_db.py`; nama container tetap `sipuhh_backend`, port 5000, `./backend` dipasang ke `/app`); `Dockerfile` root (HF Space/Render, dipakai app HP) = Rust + frontend + templates/assets dalam satu image. **Web produksi = HF Space saja** (`herlan96/puhh`, remote git `hf`; juga backend app HP). Deploy = commit snapshot pohon HEAD di atas `hf/main` (`git commit-tree HEAD^{tree} -p hf/main`) lalu `git push hf <sha>:main`; LFS ikut terunggah. Image diuji dulu lokal: `docker --context desktop-linux build -t puhh-hf-uji .` (konteks bawaan "ringan" tidak bisa build; Docker Desktop perlu RAM bebas beberapa GB). `docker-compose.yml` tidak dipakai di produksi saat ini.
+**Dev lokal = tanpa container (cara utama di mesin Windows ini):** VS Code → `Ctrl+Shift+P` → *Tasks: Run Task* → **Dev: semua** (`.vscode/tasks.json` → `scripts/jalan.ps1 rust|vite`): Rust `:5001` (`cargo run`; **tidak** muat ulang otomatis, mulai ulang task-nya setelah ubah `backend-rs/`), Vite `:5173` (HMR, `/api` → Rust; dijalankan `node node_modules/vite/bin/vite.js` karena `&` pada nama folder merusak shim `.bin` npm). **DB bawaan = DB UJI** (`TEST_DATABASE_URL` di `backend/.env.uji`, hanya lokal); produksi (Supabase) hanya bila sengaja `$env:SIPUHH_PROD="1"`. Sejarah: dulu Podman lalu Rancher Desktop dengan compose — ditinggalkan karena kernel WSL tanpa `nft_fib_inet` (Podman tak bisa `ports:`), Docker API pipe Podman gagal, semua distro WSL berbagi satu namespace jaringan (container lama menahan port), dan port 55433 jatuh di rentang cadangan Windows. Produksi: `docker-compose.yml` service `backend` = image `backend-rs/Dockerfile` (debian trixie: pg_dump 17 + python3 untuk `scripts/backup_db.py`; nama container tetap `sipuhh_backend`, port 5000, `./backend` dipasang ke `/app`); `Dockerfile` root (HF Space/Render, dipakai app HP) = Rust + frontend + templates/assets dalam satu image. **Web produksi = HF Space saja** (`herlan96/puhh`, remote git `hf`; juga backend app HP). Deploy = commit snapshot pohon HEAD di atas `hf/main` (`git commit-tree HEAD^{tree} -p hf/main`) lalu `git push hf <sha>:main`; LFS ikut terunggah. Image diuji dulu lokal: `docker --context desktop-linux build -t puhh-hf-uji .` (konteks bawaan "ringan" tidak bisa build; Docker Desktop perlu RAM bebas beberapa GB). `docker-compose.yml` tidak dipakai di produksi saat ini.
 
 ### Tauri Desktop Build Pipeline
 
@@ -218,14 +213,11 @@ alembic current
 
 ## Konvensi Kode
 
-### Backend
-- Semua route: `@jwt_required()`. Operasi tulis: tambah `@role_required("operator")` atau `"admin"`.
-- `role_required(min_role)` vs `edit_required()`: `role_required` cek level minimum (viewer=1, operator=2, admin=3, superadmin=4). `edit_required()` **blokir admin (=3)** secara spesifik — admin adalah supervisor, bukan editor data; hanya operator dan superadmin yang bisa PUT/DELETE data transaksi. Keduanya ada di `backend/utils/auth_helper.py`.
-- Query helpers dari `database.py`: `query(sql, params, one=False)` · `execute(sql, params)` · `execute_returning(sql, params)` · `execute_many(sql, params)` · `transaction()` context manager.
-- Export Excel via `openpyxl` langsung (bukan template). Pola: 4 baris info (rows 1-4, no fill, dark text), header rows 5-6 (navy `1E3A5F`/`2D6A9F`), data mulai row 7. Grand total fill `E0F2F1`.
+### Backend (Rust, `backend-rs/src/`)
+- Setiap handler menerima `AuthUser` (JWT wajib). Tulis: `u.butuh_role("operator"|"admin")?` atau `u.butuh_izin(&pool, "<fitur>").await?` (matriks Hak Akses `m_role_permission`, disimpan 20 dtk, `izin.rs`). `butuh_edit()` **memblokir admin (=3)** — admin adalah supervisor, bukan editor data; hanya operator dan superadmin yang bisa PUT/DELETE transaksi. Portal Industri: `butuh_industri(&pool)`. Semua di `guard.rs`/`izin.rs`.
+- Akses DB lewat `db.rs`: `semua`/`semua_di`/`satu`, `semua_banyak` (banyak SELECT dalam satu perjalanan), dan untuk tulis `koneksi_tulis(pool, uid)` / `transaksi(pool, uid)` (mengisi `sipuhh.user_id` untuk trigger audit). Operasi multi-pernyataan wajib dalam `transaksi`. Nilai ke SQL selalu di-bind (`Param`/`py::sql`), cast di SQL.
+- Laporan Excel: lihat *Gaya laporan seragam* di bawah (`F::lap`, total sebagai rumus).
 - Export dengan TTD: `ttd_ganisph_id` dan `ttd_kasie_id` sebagai query param → query `m_petugas` by ID.
-- Grouping data per No. LHP/SKSHHK: border `brd_top/brd_mid/brd_bot` (kiri+kanan saja di tengah, top di baris pertama, bottom di baris total grup).
-- Operasi multi-statement sensitif: wajib pakai `transaction()` context manager.
 
 ### Frontend
 - **Profil UI/UX = `.ux-profile.md`** (root): patokan audit (`vectorlab-ux-skills:ux-audit`) untuk gaya perkakas padat — tipografi ≥ 11 px, target 24 px desktop / 44 px app HP, WCAG 2.2 AA, daftar larangan. Baca sebelum mengubah tata letak, CSS, atau teks layar; jalankan `ux-audit` sebelum menyatakan pekerjaan UI selesai.
@@ -349,51 +341,27 @@ Endpoint `routes/laporan.py` `/rekap-bulanan/download?tahun=&bulan=&ttd_id=` (+ 
 
 ### Kelas diameter & sortimen — wajib derive dari `diameter_rata_cm`
 
-Single source of truth: `backend/utils/diameter.py`. Jangan duplikasi `CASE WHEN diameter_rata_cm <= 19 ...` di tempat lain. Helper tersedia:
-
-| Helper | Pakai |
-|---|---|
-| `kelas_from_diameter(d)` | Python: nilai numeric → `'10-19 cm'` / `'20-29 cm'` / ... / `'60 cm Up'` |
-| `sortimen_from_kelas(k)` | Python: kelas → `KBK` / `KBS` / `KB` |
-| `sortimen_from_diameter(d)` | Python: shortcut diameter → sortimen |
-| `sql_kelas_expr(col)` | SQL: CASE WHEN expression untuk SELECT/GROUP BY |
-| `sql_sortimen_expr(col)` | SQL: CASE WHEN expression untuk SELECT/GROUP BY |
-| `enrich_row(row)` | Python: overwrite `kelompok_diameter` + `sortimen` di dict in-place |
+Sumber tunggal: `backend-rs/src/diameter.rs`. Jangan menulis `CASE WHEN diameter_rata_cm ...` sendiri; pakai `sql_kelas_expr(col)` / `sql_sortimen_expr(col)` (SQL untuk SELECT/GROUP BY) dan `KELAS_ORDER`. Batasnya `<= 19` / `<= 29` / `<= 39` …, **bukan** `< 20` (diameter pecahan 19,5 = KBS). App HP (`MobileKayu.tsx`) memakai batas yang sama.
 
 **Kenapa:** kolom tersimpan `t_lhp_batang.kelompok_diameter` & `sortimen` bisa stale (mis. diameter di-edit, label lupa di-recompute). Untuk **semua hasil export** (Excel/Word/PDF) kelas & sortimen wajib derive dari `diameter_rata_cm` aktual. Aturan: ≤19 → `10-19 cm`/KBK · 20-29 → `20-29 cm`/KBS · 30-39/40-49/50-59 → `KB` · ≥60 → `60 cm Up`/KB.
 
-Sudah dipakai: `routes/penjualan.py` (DKB + Excel export), `routes/laporan.py` (PSDH), `services/report_service.py`, `services/lmkb_service.py`, `services/sipashut_service.py`, `services/rekap_penjualan_service.py`. Saat tambah laporan baru — pakai helper, jangan baca kolom tersimpan.
-
-### `run_server.py` — psutil compat
-Port cleanup pakai `psutil.net_connections(kind='inet')` (module-level), bukan `proc.connections()` per-process yang deprecated di psutil ≥6.0. Jangan kembalikan ke pola lama.
-
-### psycopg2 — escape `%` di LIKE
-Lewat `database.query()` (psycopg2 paramstyle `%s`), literal `%` dalam `LIKE` harus ditulis `%%` — kalau tidak: `IndexError: tuple index out of range`. Mis. `WHERE lower(x) LIKE '%%itci%%'`.
-
-### openpyxl Chart — Marker quirk
-`openpyxl.chart.marker.Marker` **tidak menerima** kwarg `graphicalProperties=` di `__init__`. Set sebagai atribut setelah construct:
-```python
-mk = Marker(symbol="circle", size=5)
-mk.spPr = GraphicalProperties(solidFill=hex, ln=LineProperties(solidFill=hex))
-series.marker = mk
-```
-Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Smooth line: `series.smooth = True`.
+Saat menambah laporan baru: pakai helper, jangan baca kolom tersimpan.
 
 ### Barcode matching — LHC ↔ Pengukuran ↔ LHP
 - `t_lhc.id_barcode` = format flat (mis. `1907A01ITCI0000000000796370`).
 - `t_lhc_pengukuran.id_barcode` dan `t_lhp_batang.id_barcode` = bisa flat **atau** dengan suffix `.NN` (potongan bucking).
 - Match LHC↔Pengukuran: **strip** suffix `.NN` pada sisi pengukuran/LHP: `regexp_replace(p.id_barcode, '\.\d+$', '') = lhc.id_barcode`.
-- `services/pemanenan_service.py` dan `routes/dashboard.py` (LHC vs LHP, 4 query) menerapkan pola ini. Pertahankan saat menambah laporan baru yang menggabungkan ketiganya.
+- Laporan pemanenan dan dashboard (LHC vs LHP) menerapkan pola ini. Pertahankan saat menambah laporan baru yang menggabungkan ketiganya.
 
-### `resolve_stok` & `cek_stok` — penjualan.py
+### `resolve_stok` & `cek_stok` — `backend-rs/src/penjualan.rs`
 - `resolve_stok(id_kayu)` mendukung lookup by **id_kayu OR id_barcode** (batang utuh) dan **id_potongan OR id_barcode_potongan** (bucking). Selalu pakai `id_db = rec["id_kayu"]` (canonical dari DB) untuk semua INSERT/UPDATE — jangan pakai input asli user karena bisa berupa barcode.
 - `cek_stok` endpoint: jika batang `status_baris='DIBUCKING'`, kembalikan `potongan_aktif: [{id, vol}]` + `tersedia: false`. Frontend pakai ini untuk tampilkan tombol "Ganti dengan potongan".
 
 ### QR batch → Penjualan — DIBUCKING auto-substitusi
-- `_potongan_aktif(id_kayu)` di `routes/qr.py`: query `t_bucking WHERE id_batang_induk=%s AND status='AKTIF'`.
+- Potongan aktif (`backend-rs/src/qr.rs`): query `t_bucking WHERE id_batang_induk=%s AND status='AKTIF'`.
 - `generate_qr_batch` dan `detail_batch_pending`: tambah key `potongan_aktif` ke result jika `status_baris='DIBUCKING'`.
 - `ScanPage.tsx` `kirimPenjualan` (TabGenerateQR + BatchPendingTab): expand DIBUCKING → potongan IDs via `flatMap` sebelum tulis ke `sessionStorage('sipuhh_qr_ids')`.
-- **Rust (`backend-rs/src/qr.rs`) melayani seluruh `/api/qr/*`** (Flask `routes/qr.py` tinggal cadangan). Pencarian banyak ID (generate-batch, detail batch, pindah TPK) memakai ≤ 4 kueri untuk seluruh daftar, bukan per ID; tulisan pindah TPK = satu `UPDATE … ANY` + satu `INSERT … unnest WITH ORDINALITY` (urutan KELUAR→MASUK per batang tetap). Gambar QR dibuat crate `qrcode` + `png` (koreksi M, kotak 10 px, tepi 2): ukuran sama dengan Flask, pola piksel bisa beda (mask/segmen), isi terbaca identik — dijaga uji `qr_terbaca_kembali` (dekoder `rqrr`). Excel barcode bergaya seragam (header `8FAADC`). Paritas: `python tests/paritas_qr.py` (DB uji; skenario tulis dijalankan di Flask, keadaan dipulihkan, diulang di Rust).
+- **Rust (`backend-rs/src/qr.rs`) melayani seluruh `/api/qr/*`**. Pencarian banyak ID (generate-batch, detail batch, pindah TPK) memakai ≤ 4 kueri untuk seluruh daftar, bukan per ID; tulisan pindah TPK = satu `UPDATE … ANY` + satu `INSERT … unnest WITH ORDINALITY` (urutan KELUAR→MASUK per batang tetap). Gambar QR dibuat crate `qrcode` + `png` (koreksi M, kotak 10 px, tepi 2): ukuran sama dengan Flask, pola piksel bisa beda (mask/segmen), isi terbaca identik — dijaga uji `qr_terbaca_kembali` (dekoder `rqrr`). Excel barcode bergaya seragam (header `8FAADC`). Paritas: `python tests/paritas_qr.py` (DB uji; skenario tulis dijalankan di Flask, keadaan dipulihkan, diulang di Rust).
 
 ### LMKB — perilaku kritis
 - **Keterangan & total (Excel):** `lmkb_excel_service.py` mengisi Keterangan (Z11:AA13: KBK/KBS/KB → `N pcs,` / `M m³`) sebagai **TEKS** hasil hitung Python (`_isi_keterangan`, format Indonesia), bukan rumus; sel bantu & labelnya di sebelah TTD (I35:M37 dan I59:I61) DIKOSONGKAN. Jangan tulis catatan rumus di kolom Keterangan. `_rapikan_total` menyalin format & perataan baris data ke baris Total/Grand Total/Jumlah stapel (format kolom Stock Akhir Pcs template berbeda dari total → angka bergeser). `lmkb_industri_service.py`: kolom Keterangan/KET terisi rumus (`_ket`), baris Total/Jumlah disejajarkan (`_sejajarkan`), catatan lepas 'perkiraan STOK' (AE33) dibuang.
@@ -417,9 +385,9 @@ Pakai `LineProperties(solidFill=..., w=22000)` ≈ 2.2pt untuk stroke series. Sm
 
 ## Testing
 
-> **backend-rs** (pengganti Flask bertahap, belum produksi): `cd backend-rs && python tests/gen_py_fixtures.py && cargo test` (uji kompatibilitas token/CSRF/role/guard + format JSON NUMERIC/tanggal). Paritas jawaban terhadap Flask yang sedang jalan: `python tests/paritas.py` (baca) dan `python tests/paritas_tulis.py` (tulis, hanya DB uji lokal `sipuhh_uji`, port 5433 — Flask & Rust dijalankan dengan `DATABASE_URL` dari `backend/.env.uji`); Flask :5000, Rust :5001; wajib lulus sebelum endpoint dialihkan ke Rust. Unggah shapefile (`POST /api/gis/parse-shp` → `gis_shp.rs`, padanan pyshp 2.3: hanya `.shp`, `properties` kosong, ring searah jarum jam = sisi luar, `organize_polygon_rings`; teks `t_gis_layers.geojson` = `json.dumps` Python): `python tests/paritas_shp.py` (berkas .shp sintetis dari pyshp). Berkas admin (`/api/admin/uploads/*`, unggah foto/audio landing, unggah/hapus TTD rekap → `admin_berkas.rs`, folder `backend/uploads`) & unduh Rekap SKSHHK .docx (`lap_rekap_skshhk.rs`; bila templat `rekap/Rekap_SKSHHK.docx` ada, diteruskan ke Flask/docxtpl): `python tests/paritas_berkas.py` (mencadangkan & memulihkan `uploads/` + `t_app_config`). Query editor superadmin (`/api/admin/query[/export]` → `admin_query.rs`, transaksi READ ONLY + batas 15 dtk; ekspor xlsx Rust tetap menulis kolom `timestamptz`/JSON yang membuat openpyxl Flask 500): `python tests/paritas_query.py` (`PARITAS_LAMBAT=1` ikut uji batas waktu). Backup ZIP (`/api/admin/backup` → `admin_backup.rs`: csv per tabel + SQLite via `rusqlite` bundled + `pg_dump` dari PATH bila ada): `python tests/paritas_backup.py` (`t_lhc`/`audit_log` dipotong LIMIT tanpa ORDER BY → potongannya acak, juga di Flask; dibandingkan judul + jumlah baris). Auth: `python tests/paritas_auth.py` (login dibatasi 10/5 menit per IP di Flask — jangan diulang beruntun; mulai ulang Flask untuk mengosongkan pembatas). Bila :5000 dipakai container Podman, jalankan Flask uji dengan `python -m flask --app app run --port 5010` + `PARITAS_FLASK=http://127.0.0.1:5010` dan Rust dengan `FLASK_URL=http://127.0.0.1:5010` — **jangan** `run_server.py`, ia membunuh proses apa pun di port 5000. Tulis di Rust wajib: `butuh_izin` bila Flask pakai `permission_required`, koneksi dari `db::koneksi_tulis`/`db::transaksi` (mengisi `sipuhh.user_id` untuk trigger audit), nilai ke SQL lewat `py::sql` + cast di SQL. Jalankan biner Rust dengan cwd `backend/` supaya `.env` terbaca. Dev UI lewat Rust: `VITE_API_TARGET=http://localhost:5001`.
+> **backend-rs** (satu-satunya backend sejak 2026-11-05): `cd backend-rs && cargo test --lib` (uji unit, termasuk kompatibilitas token/CSRF/role/guard dengan fixture di `tests/fixtures/` + `tests/compat.rs`). Uji terhadap DB uji lokal: skrip di `backend-rs/tests/db_uji/` (lihat README-nya: balapan jual, LHP dari pengukuran, RLS, rekap). Skrip paritas Flask (`tests/paritas*.py`) sudah dihapus bersama Flask; perilaku yang dulu diuji paritas tercatat di bagian masing-masing di berkas ini. Tulis di Rust wajib: `butuh_izin`/`butuh_role`, koneksi dari `db::koneksi_tulis`/`db::transaksi`, nilai di-bind + cast di SQL. Dev UI lewat Rust: `VITE_API_TARGET=http://localhost:5001`.
 
-> **Uji tulis TIDAK BOLEH menyentuh produksi.** Task VS Code / `scripts/jalan.ps1` bawaan memakai DB uji; `$env:SIPUHH_PROD="1"` baru menyambungkannya ke Supabase (pool hanya 15 koneksi — dua server dev bisa menghabiskannya dan pengguna sungguhan kena `EMAXCONNSESSION`). `paritas_tulis.py`/`paritas_auth.py` memanggil `pastikan_db_uji()` dan menolak jalan bila Flask atau Rust yang dituju tidak membaca DB uji (penanda acak disisipkan ke DB uji lalu harus terlihat lewat API kedua server). Token uji di-backdate 5 menit (jam Windows vs jam server bisa selisih → "token is not yet valid (iat)"). Pastikan tak ada server lain di :5000/:5001 sebelum menjalankan task (bind gagal diam-diam dan permintaan jatuh ke server itu — pernah mendarat di produksi).
+> **Uji tulis TIDAK BOLEH menyentuh produksi.** Task VS Code / `scripts/jalan.ps1` bawaan memakai DB uji; `$env:SIPUHH_PROD="1"` baru menyambungkannya ke Supabase (pool hanya 15 koneksi — dua server dev bisa menghabiskannya dan pengguna sungguhan kena `EMAXCONNSESSION`). Skrip di `backend-rs/tests/db_uji/` menolak jalan bila server yang dituju tidak membaca DB uji lokal. Token uji di-backdate 5 menit (jam Windows vs jam server bisa selisih → "token is not yet valid (iat)"). Pastikan tak ada server lain di :5000/:5001 sebelum menjalankan task (bind gagal diam-diam dan permintaan jatuh ke server itu — pernah mendarat di produksi).
 
 ### DB uji lokal (PostgreSQL 18 Windows)
 
@@ -444,21 +412,13 @@ npm test        # vitest run, uji di src/utils/__tests__/
 - Peringatan `react-hooks/exhaustive-deps` (45 sisa) dibiarkan sebagai sinyal; CI hanya gagal pada galat.
 - CI: `.github/workflows/test-frontend.yml` (lint + typecheck + uji + build) dan `test-rust.yml` (`cargo test --locked`) berjalan di **setiap push ke branch mana pun, setiap tag `v*`**, dan PR; `rilis.yml` memeriksa tag rilis. `test-backend.yml` (pytest Flask) sudah dihapus bersama Flask.
 
-### Backend — pytest
-
-Suite di `backend/tests/` (pytest). Jalankan **di dalam container** (semua dep ada di sana):
+### Backend — Rust
 
 ```bash
-# Sekali per container (pytest tidak ada di image produksi)
-podman exec sipuhh_backend pip install -r requirements-dev.txt
-# Jalankan
-podman exec sipuhh_backend sh -c "cd /app && python -m pytest"
+cd backend-rs && cargo test --lib     # uji unit (CI: cargo test --locked)
 ```
 
-- **57 test, no-DB.** `conftest.py` set env dummy + `DATABASE_URL=""` (paksa kosong, tak sentuh DB prod) sebelum import `app`; route test mock `routes.auth.query`/`execute`; decorator diuji via route sintetis `/api/_t/*` + token Bearer (CSRF off untuk test).
-- File: `test_diameter.py` (single source of truth kelas/sortimen), `test_auth_helper.py` (bcrypt + ROLE_LEVEL), `test_auth_routes.py` (login mock DB), `test_role_decorators.py` (`role_required`/`edit_required`, termasuk admin-diblokir).
-- **Integration DB** (`test_integration_db.py`) auto-skip kecuali `TEST_DATABASE_URL` di-set — arahkan ke DB test, BUKAN prod: `podman exec -e TEST_DATABASE_URL=postgresql://... sipuhh_backend sh -c "cd /app && python -m pytest tests/test_integration_db.py"`.
-- Tambah test baru: util pure → langsung; route → mock layer `database.*`; jangan andalkan DB nyata di test default.
+Uji yang butuh DB nyata ada di `backend-rs/tests/db_uji/` dan hanya boleh diarahkan ke DB uji lokal (lihat di atas). Logika murni (hitung, parser, aturan izin) diuji di modul `#[cfg(test)]` berkasnya sendiri.
 
 ---
 
@@ -667,16 +627,13 @@ Semua 10 temuan audit telah diperbaiki:
 
 | Script | Fungsi |
 |---|---|
-| `migrate_sqlite_to_postgres.py` | Migrasi data dari v1 (SQLite) ke v2 (PostgreSQL) |
-| `buat_user.py` / `3_setup_users.py` | Buat akun user |
-| `fix_penjualan_bucking.py` | Repair data penjualan bucking |
-| `patch_upload_fk.py` | Patch foreign key upload |
-| `export_itci_2026.py` | Export data ITCI 2026 ad-hoc |
-| `gen_rekap_maret.py` | Generate rekap Maret ad-hoc |
-| `init_db.sql` | Schema PostgreSQL lengkap (tanpa Alembic) |
-| `migrate_*.sql` | Migrasi SQL incremental (pengukuran, koordinat, dll.) |
-| `migrate_drop_penjualan_fk.sql` | Drop FK `t_penjualan_id_kayu_fkey` — jalankan di Supabase jika DB dibuat dari init_db.sql lama |
-| `backend/sipuhh-backend.spec` | PyInstaller spec untuk build sidecar Tauri |
+| `scripts/jalan.ps1 rust\|vite` | Dev lokal (DB uji bawaan) |
+| `scripts/restore_db_uji.ps1`, `buat_db_uji.sql` | Buat/isi ulang DB uji |
+| `scripts/backup_db.ps1` → `backend/scripts/backup_db.py` | Backup pg_dump terjadwal |
+| `scripts/cek_versi.mjs` | Periksa keempat nomor versi sama |
+| `scripts/init_db.sql` | Schema PostgreSQL lengkap (tanpa Alembic) |
+| `scripts/migrate_drop_penjualan_fk.sql` | Drop FK `t_penjualan_id_kayu_fkey` — jalankan bila DB dibuat dari init_db.sql lama |
+| `migrate_sqlite_to_postgres.py`, `buat_user.py`, `fix_penjualan_bucking.py`, `patch_upload_fk.py`, `gen_rekap_maret.py` | Skrip lama sekali pakai (Python), tidak dipakai aplikasi |
 
 ---
 
@@ -686,15 +643,13 @@ Semua 10 temuan audit telah diperbaiki:
 DATABASE_URL=postgresql://...@host:5432/dbname?sslmode=require
 SECRET_KEY=<64-char random>
 JWT_SECRET_KEY=<64-char random>
-FLASK_ENV=development|production
-FLASK_DEBUG=false
 JWT_COOKIE_SECURE=false   # true di production web
 CORS_ORIGINS=http://localhost,http://127.0.0.1
 FONNTE_TOKEN=<opsional, WhatsApp>
 COMPANY_NAME=PT. ITCI KARTIKA UTAMA
 TPK_NAME=TPK-ANT-KM88
 BACKUP_DIR=/tmp/sipuhh_backup   # direktori sementara untuk ZIP backup
-SIPUHH_DIST=<path>              # di-set otomatis oleh run_server.py saat PyInstaller bundle
+SIPUHH_DIST=<path>              # di-set otomatis oleh Tauri (lib.rs) di desktop
 ```
 
 ---

@@ -102,3 +102,10 @@ NUL
 # plugin aplikasi: penyimpanan lokal (SQLite + salinan paket) & hasil build paket
 backend/plugins/
 plugins/*/dist/
+
+# berkas kerja lokal (bukan kode): tangkapan uji, izin pribadi, dokumen presentasi/evaluasi
+.playwright-mcp/
+.claude/settings.local.json
+.claude/launch.json
+Evaluasi_2026/
+PUHH_Mobile_Panduan.pdf
