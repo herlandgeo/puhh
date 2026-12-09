@@ -1,0 +1,35 @@
+name: Periksa Rilis
+
+# Setiap tag v* harus: (1) keempat nomor versi sama dengan tag, (2) commit-nya sudah ada di master.
+# Uji Frontend & Uji Backend Rust ikut berjalan untuk tag yang sama (lihat trigger `tags` di keduanya).
+# Installer Windows tetap dibangun lokal (font berlisensi tak ada di git); unggah ke GitHub Release
+# hanya setelah ketiga workflow untuk tag itu hijau. Alur lengkap: CLAUDE.md → "Alur rilis".
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  periksa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # butuh riwayat master untuk cek leluhur
+          lfs: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Nomor versi sama dengan tag
+        run: node scripts/cek_versi.mjs "${{ github.ref_name }}"
+
+      - name: Commit tag sudah ada di master
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch origin master
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::Tag ${{ github.ref_name }} menunjuk commit yang belum di-merge ke master. Rilis hanya dari master."
+            exit 1
+          fi

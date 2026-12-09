@@ -3,8 +3,10 @@ name: Uji Backend Rust
 # Backend produksi = backend-rs (Flask sudah dihapus). Uji unit + uji kompatibilitas (fixture JSON)
 # berjalan tanpa basis data dan tanpa Python.
 on:
+  # semua branch + tag rilis: commit yang di-tag v* harus pernah diuji (rilis 3.0.10–3.0.12 lolos tanpa CI)
   push:
-    branches: [master]
+    branches: ['**']
+    tags: ['v*']   # filter paths tidak berlaku untuk push tag, jadi tag selalu diuji
     paths:
       - 'backend-rs/**'
       - '.github/workflows/test-rust.yml'
