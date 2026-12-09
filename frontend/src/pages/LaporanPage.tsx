@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useTabUrl } from '../hooks/useTabUrl'
 import { usePitaHalaman, TombolBesar } from '../components/PitaPerintah'
 import { useStatusHalaman } from '../components/BarStatus'
-import { Download, FileText, ClipboardList, ClipboardCheck, Receipt, Mail, BarChart2, Layers, Target, FileBarChart, Wallet, CalendarDays } from 'lucide-react'
+import { Download, FileText, ClipboardList, ClipboardCheck, Receipt, Mail, BarChart2, Layers, Target, FileBarChart, Wallet, CalendarDays, TrendingUp } from 'lucide-react'
 /* 12 laporan dikelompokkan menurut PERUNTUKANNYA, bukan urutan pembuatan:
    - wajib   : dokumen yang dikirim/dilaporkan ke instansi
    - internal: rekap untuk kebutuhan manajemen sendiri
@@ -19,6 +19,7 @@ import { TabSasaranMutu } from './laporan/TabSasaranMutu'
 import { TabHarian } from './laporan/TabHarian'
 import { TabBAStokOpname } from './laporan/TabBAStokOpname'
 import { TabBASKSHHK } from './laporan/TabBASKSHHK'
+import { TabRencanaRealisasi } from './laporan/TabRencanaRealisasi'
 
 const TAB_GROUPS = [
   { id:'wajib', title:'Wajib Pemerintah',
@@ -37,6 +38,7 @@ const TAB_GROUPS = [
       { id:'rekap',         label:'Rekap Penjualan',   icon: Download,    desc:'Rekap per pembeli / SKSHHK' },
       { id:'nominal',       label:'Nominal Penjualan', icon: Wallet,      desc:'Nilai rupiah penjualan' },
       { id:'rekap_bulanan', label:'Rekap Bulanan',     icon: FileBarChart,desc:'Penjualan & stok, 11 sheet' },
+      { id:'rencana',       label:'Rencana vs Realisasi', icon: TrendingUp, desc:'Rencana Operasional per blok/petak dibanding ukur, LHP, jual, stok' },
       { id:'sasaran_mutu',  label:'Sasaran Mutu',      icon: Target,      desc:'Capaian target mutu' },
       { id:'harian',        label:'Kegiatan Harian',   icon: CalendarDays,desc:'Produksi per hari + catatan lapangan' },
     ]},
@@ -49,7 +51,7 @@ const TAB_GROUPS = [
 ]
 const TABS = TAB_GROUPS.flatMap(g => g.tabs)
 export default function LaporanPage() {
-  const [tab, setTab] = useState('lmkb')
+  const [tab, setTab] = useTabUrl('lmkb', TABS.map(x => x.id))
   const g = TAB_GROUPS.find(gr => gr.tabs.some(t => t.id === tab))
   const t = TABS.find(x => x.id === tab)
 
@@ -87,6 +89,7 @@ export default function LaporanPage() {
       {tab === 'bap'      && <TabBAP   />}
       {tab === 'psdh'         && <TabPSDH  />}
       {tab === 'sasaran_mutu' && <TabSasaranMutu />}
+      {tab === 'rencana'      && <TabRencanaRealisasi />}
       {tab === 'email'        && <TabKirimEmail />}
       {tab === 'stapel'       && <TabStapelMeter />}
       {tab === 'harian'       && <TabHarian />}

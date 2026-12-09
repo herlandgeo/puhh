@@ -221,6 +221,7 @@ async fn main() {
         .merge(plugin_host::router())
         .merge(sipuhh_rs::notifikasi::router())
         .merge(sipuhh_rs::lacak::router())
+        .merge(sipuhh_rs::lap_rencana::router())
         .merge(sipuhh_rs::persetujuan::router())
         .merge(sipuhh_rs::afkir_kb::router())
         .merge(sipuhh_rs::dokumen_iso::router())
