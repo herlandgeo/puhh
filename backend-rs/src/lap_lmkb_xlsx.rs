@@ -5,7 +5,7 @@ use crate::auth::AppState;
 use crate::db::Param;
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{baris, baris1, cd_lampiran, hari_ini, Baris, Q};
-use crate::lap_lmkb::{kelas_sql, ke_peta, tambah, Peta, Sel, DIAM};
+use crate::lap_lmkb::{kelas_sql, ke_peta, keluar_afkir, sa_afkir_batang, sa_afkir_potongan, tambah, Peta, Sel, DIAM};
 use crate::py::{galat_500, int_py};
 use crate::tmpl;
 use axum::{
@@ -78,6 +78,8 @@ struct Data {
     bck: Peta,
     jual: Peta,
     ind: Peta,
+    dkds: Peta,
+    wo: Peta,
 }
 
 async fn kueri_data(s: &AppState, tgl_awal: &str, tpk: &str) -> Result<Data, ApiError> {
@@ -93,6 +95,7 @@ async fn kueri_data(s: &AppState, tgl_awal: &str, tpk: &str) -> Result<Data, Api
     let c = kond(&mut p);
     let t2 = p.ikat_str(tgl_awal);
     let t3 = p.ikat_str(tgl_awal);
+    let t4 = p.ikat_str(tgl_awal);
     let sa_log = baris(
         s,
         &p,
@@ -103,8 +106,10 @@ async fn kueri_data(s: &AppState, tgl_awal: &str, tpk: &str) -> Result<Data, Api
                     OR (l.status_baris = 'TERJUAL' AND EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = l.id_kayu
                           AND p.is_bucking = FALSE AND p.tanggal_skshhk >= {t2}::date))
                     OR (l.status_baris = 'DIBUCKING' AND EXISTS (SELECT 1 FROM t_bucking bk WHERE bk.id_batang_induk = l.id_kayu
-                          AND bk.tanggal_bucking >= {t3}::date)))
-             GROUP BY l.kelompok_jenis, kelas_diam"
+                          AND bk.tanggal_bucking >= {t3}::date))
+                    {af})
+             GROUP BY l.kelompok_jenis, kelas_diam",
+            af = sa_afkir_batang(&t4)
         ),
     )
     .await?;
@@ -113,6 +118,7 @@ async fn kueri_data(s: &AppState, tgl_awal: &str, tpk: &str) -> Result<Data, Api
     let t1 = p.ikat_str(tgl_awal);
     let c = kond(&mut p);
     let t2 = p.ikat_str(tgl_awal);
+    let t3 = p.ikat_str(tgl_awal);
     let sa_bck = baris(
         s,
         &p,
@@ -123,7 +129,9 @@ async fn kueri_data(s: &AppState, tgl_awal: &str, tpk: &str) -> Result<Data, Api
                AND (NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)
                     OR EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE
                                AND p.tanggal_skshhk >= {t2}::date))
-             GROUP BY l.kelompok_jenis, kelas_diam"
+               {af}
+             GROUP BY l.kelompok_jenis, kelas_diam",
+            af = sa_afkir_potongan(&t3)
         ),
     )
     .await?;
@@ -192,6 +200,8 @@ async fn kueri_data(s: &AppState, tgl_awal: &str, tpk: &str) -> Result<Data, Api
     let jual_bck = baris(s, &p2, &q2).await?;
     let (p3, q3) = jual_dari("", &dlog, false, IUI);
     let ind = baris(s, &p3, &q3).await?;
+    // DKDS -> kolom DKDS, dokumen AFKIR -> kolom WO (write-off) templat
+    let (dkds, wo) = keluar_afkir(s, tgl_awal, ada.then_some(tpk)).await?;
 
     Ok(Data {
         sa: tambah(&ke_peta(&sa_log), &ke_peta(&sa_bck)),
@@ -199,6 +209,8 @@ async fn kueri_data(s: &AppState, tgl_awal: &str, tpk: &str) -> Result<Data, Api
         bck: ke_peta(&bck),
         jual: tambah(&ke_peta(&jual_log), &ke_peta(&jual_bck)),
         ind: ke_peta(&ind),
+        dkds,
+        wo,
     })
 }
 
@@ -351,17 +363,21 @@ pub(crate) async fn unduh(
     for (kel, mulai) in grup {
         for (i, dm) in DIAM.iter().enumerate() {
             let baris_x = mulai + i as u32;
-            let (sa, lhp, bck, jual, ind) = if kel == "KI" {
-                (Sel::default(), Sel::default(), Sel::default(), Sel::default(), Sel::default())
+            let (sa, lhp, bck, jual, ind, dk, wo) = if kel == "KI" {
+                Default::default()
             } else {
-                (ambil(&d.sa, kel, dm), ambil(&d.lhp, kel, dm), ambil(&d.bck, kel, dm), ambil(&d.jual, kel, dm), ambil(&d.ind, kel, dm))
+                (ambil(&d.sa, kel, dm), ambil(&d.lhp, kel, dm), ambil(&d.bck, kel, dm), ambil(&d.jual, kel, dm), ambil(&d.ind, kel, dm), ambil(&d.dkds, kel, dm), ambil(&d.wo, kel, dm))
             };
-            akhir.insert((kel, dm), (sa.batang + lhp.batang + bck.batang - jual.batang - ind.batang, sa.volume + lhp.volume + bck.volume - jual.volume - ind.volume));
+            akhir.insert(
+                (kel, dm),
+                (sa.batang + lhp.batang + bck.batang - jual.batang - ind.batang - dk.batang - wo.batang,
+                 sa.volume + lhp.volume + bck.volume - jual.volume - ind.volume - dk.volume - wo.volume),
+            );
             let kolom: [(u32, f64, &str); 16] = [
                 (6, sa.batang as f64, FMT_B), (7, sa.volume, FMT_V), (8, lhp.batang as f64, FMT_B), (9, lhp.volume, FMT_V),
                 (10, bck.batang as f64, FMT_B), (11, bck.volume, FMT_V), (12, 0.0, FMT_B), (13, 0.0, FMT_V),
-                (14, jual.batang as f64, FMT_B), (15, jual.volume, FMT_V), (16, 0.0, FMT_B), (17, 0.0, FMT_V),
-                (18, 0.0, FMT_B), (19, 0.0, FMT_V), (20, ind.batang as f64, FMT_B), (21, ind.volume, FMT_V),
+                (14, jual.batang as f64, FMT_B), (15, jual.volume, FMT_V), (16, dk.batang as f64, FMT_B), (17, dk.volume, FMT_V),
+                (18, wo.batang as f64, FMT_B), (19, wo.volume, FMT_V), (20, ind.batang as f64, FMT_B), (21, ind.volume, FMT_V),
             ];
             for (c, v, f) in kolom {
                 tmpl::angka(ws, c, baris_x, v, Some(f));

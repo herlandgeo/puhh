@@ -17,7 +17,7 @@
 //! stok aplikasi.) Tahun produksi = tahun tanggal LHP. Kayu non batang per batang = stapel
 //! (`t_stapel_meter_lhp`, Rimba Campuran); penjualan stapel dialokasikan FIFO ke LHP stapel tertua.
 //! Penjualan bertujuan TPK (mis. "TPK Antara KM 0") = "Tujuan ke TPK Antara", selainnya "ke PBPHH".
-//! DKDS/kayu afkir kayu bulat belum diikutkan (hanya selisih bucking). PSDH/DR dari tarif per No. LHP
+//! DKDS/kayu afkir kayu bulat (`t_afkir_kb`) keluar pada tanggal dokumennya, di kolom pengurangan lain-lain. PSDH/DR dari tarif per No. LHP
 //! (`t_tarif_psdh_lhp`) dan billing `t_dr_psdh`; LHP tanpa tarif tidak ikut dijumlah (diberi catatan).
 
 use crate::auth::AppState;
@@ -56,7 +56,7 @@ const N2: &str = "#,##0.00;-#,##0.00;\"-\"";
 const KEL: [&str; 3] = ["Meranti", "Rimba campuran", "Kayu Indah"];
 const KEL_PSDH: [&str; 3] = ["Meranti", "R Camp", "Kayu Indah"];
 const SORT: [&str; 3] = ["KB", "KBS", "KBK"];
-/// Kolom pengurangan selain SKSHHK (DKDS/afkir belum dicatat; selisih bucking, lihat `Data::bucking`).
+/// Kolom pengurangan selain SKSHHK: DKDS/afkir (`Data::afkir`) + selisih bucking (`Data::bucking`), lihat `Data::lain`.
 const LBL_LAIN: &str = "Berdasarkan DKDS / Kayu Afkir / Selisih Bucking";
 const BULAN: [&str; 13] =
     ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "Nopember", "Desember"];
@@ -298,6 +298,8 @@ struct Btg {
     potong: bool,
     /// Batang induk yang di-bucking: `keluar` = tanggal bucking, bukan SKSHHK.
     dibucking: bool,
+    /// Masuk dokumen DKDS/Afkir: `keluar` = tanggal dokumen.
+    afkir: bool,
 }
 
 struct Lot {
@@ -313,7 +315,7 @@ struct Lot {
 impl Btg {
     /// Keluar berdasarkan SKSHHK pada periode (induk yang di-bucking keluar lewat selisih bucking).
     fn keluar_skshhk(&self, dari: NaiveDate, ke: NaiveDate) -> bool {
-        !self.dibucking && self.keluar.is_some_and(|k| k >= dari && k <= ke)
+        !self.dibucking && !self.afkir && self.keluar.is_some_and(|k| k >= dari && k <= ke)
     }
 }
 
@@ -404,7 +406,10 @@ async fn muat(s: &AppState, y: i32) -> Result<Data, ApiError> {
                 FROM t_penjualan p GROUP BY p.id_kayu, p.is_bucking),
              bk AS (
                 SELECT id_batang_induk AS id_kayu, MIN(tanggal_bucking) AS tgl
-                FROM t_bucking WHERE COALESCE(status,'') <> 'VOID' GROUP BY id_batang_induk)
+                FROM t_bucking WHERE COALESCE(status,'') <> 'VOID' GROUP BY id_batang_induk),
+             af AS (
+                SELECT ab.id_kayu, ab.is_bucking, MIN(a.tanggal) AS tgl
+                FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id GROUP BY ab.id_kayu, ab.is_bucking)
              SELECT EXTRACT(YEAR FROM l.tanggal_lhp)::int AS thn, COALESCE(l.kode_blok,'') AS blok,
                     COALESCE(l.tpk_hutan,'') AS tpk, COALESCE(l.kelompok_jenis,'') AS kel, COALESCE(l.jenis,'') AS jenis,
                     COALESCE(l.id_barcode, l.id_kayu) AS barcode, l.panjang_m::float8 AS pjg, l.diameter_rata_cm::float8 AS dia,
@@ -412,9 +417,12 @@ async fn muat(s: &AppState, y: i32) -> Result<Data, ApiError> {
                     COALESCE(l.no_lhp,'') AS no_lhp, ({SORTIMEN}) AS sortimen, FALSE AS potong,
                     (l.status_baris::text = 'DIBUCKING' AND bk.tgl IS NOT NULL) AS dibucking,
                     (CASE WHEN l.status_baris::text = 'TERJUAL' THEN jb.tgl
-                          WHEN l.status_baris::text = 'DIBUCKING' THEN bk.tgl END)::text AS keluar,
-                    CASE WHEN l.status_baris::text = 'DIBUCKING' THEN '' ELSE jb.tujuan END AS tujuan
+                          WHEN l.status_baris::text = 'DIBUCKING' THEN bk.tgl
+                          WHEN l.status_baris::text = 'AFKIR' THEN af.tgl END)::text AS keluar,
+                    CASE WHEN l.status_baris::text = 'TERJUAL' THEN jb.tujuan ELSE '' END AS tujuan,
+                    (l.status_baris::text = 'AFKIR' AND af.tgl IS NOT NULL) AS afkir
              FROM t_lhp_batang l LEFT JOIN jb ON jb.id_kayu = l.id_kayu AND NOT jb.is_bucking LEFT JOIN bk ON bk.id_kayu = l.id_kayu
+             LEFT JOIN af ON af.id_kayu = l.id_kayu AND NOT af.is_bucking
              WHERE l.status_baris::text <> 'VOID' AND l.tanggal_lhp IS NOT NULL AND l.tanggal_lhp <= {t}::date
              UNION ALL
              SELECT EXTRACT(YEAR FROM l.tanggal_lhp)::int, COALESCE(l.kode_blok,''),
@@ -422,9 +430,12 @@ async fn muat(s: &AppState, y: i32) -> Result<Data, ApiError> {
                     COALESCE(b.id_barcode_potongan, b.id_potongan), b.panjang_m::float8, b.diameter_rata_cm::float8,
                     COALESCE(b.volume_m3,0)::float8, l.tanggal_lhp::text, b.tanggal_bucking::text,
                     COALESCE(l.no_lhp,''), ({SORTIMEN}), TRUE, FALSE,
-                    (CASE WHEN b.status = 'TERJUAL' THEN jb.tgl END)::text, jb.tujuan
+                    (CASE WHEN b.status = 'TERJUAL' THEN jb.tgl WHEN b.status = 'AFKIR' THEN af.tgl END)::text,
+                    CASE WHEN b.status = 'TERJUAL' THEN jb.tujuan ELSE '' END,
+                    (b.status = 'AFKIR' AND af.tgl IS NOT NULL)
              FROM t_bucking b JOIN t_lhp_batang l ON l.id_kayu = b.id_batang_induk
              LEFT JOIN jb ON jb.id_kayu = b.id_potongan AND jb.is_bucking
+             LEFT JOIN af ON af.id_kayu = b.id_potongan AND af.is_bucking
              WHERE COALESCE(b.status,'') <> 'VOID' AND b.tanggal_bucking IS NOT NULL
                AND l.status_baris::text = 'DIBUCKING' AND l.tanggal_lhp IS NOT NULL AND l.tanggal_lhp <= {t}::date
              ORDER BY 10, 12, 6"
@@ -520,6 +531,7 @@ async fn muat(s: &AppState, y: i32) -> Result<Data, ApiError> {
                 masuk: tgl(&teks(r, "masuk")).unwrap_or(lhp),
                 potong: r.get("potong").and_then(Value::as_bool).unwrap_or(false),
                 dibucking: r.get("dibucking").and_then(Value::as_bool).unwrap_or(false),
+                afkir: r.get("afkir").and_then(Value::as_bool).unwrap_or(false),
             })
         })
         .collect();
@@ -654,6 +666,21 @@ impl Data {
             j.vol[b.kel] += tanda * b.vol;
         }
         j
+    }
+
+    /// Keluar lewat dokumen DKDS / Kayu Afkir pada periode (batang atau potongan).
+    fn afkir(&self, dari: NaiveDate, ke: NaiveDate, fb: impl Fn(&Btg) -> bool) -> Jml {
+        let mut j = Jml::default();
+        for b in self.btg.iter().filter(|b| b.afkir && b.keluar.is_some_and(|k| k >= dari && k <= ke) && fb(b)) {
+            j.pcs[b.kel] += 1.0;
+            j.vol[b.kel] += b.vol;
+        }
+        j
+    }
+
+    /// Pengurangan lain-lain (selain SKSHHK) = DKDS/afkir + selisih bucking.
+    fn lain(&self, dari: NaiveDate, ke: NaiveDate, fb: impl Fn(&Btg) -> bool + Copy) -> Jml {
+        self.afkir(dari, ke, fb).tambah(&self.bucking(dari, ke, fb))
     }
 
     fn nama_tpk(&self, kode: &str) -> String {
@@ -807,6 +834,7 @@ async fn ringkasan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     let lhp = d.lhp(d.awal, d.akhir, |_| true, |_| true);
     let keluar = d.keluar(d.awal, d.akhir, None, |_| true, |_| true);
     let bucking = d.bucking(d.awal, d.akhir, |_| true);
+    let afkir = d.afkir(d.awal, d.akhir, |_| true);
     let akhir = d.stok(d.akhir, |_| true, |_| true);
     let ps = hitung_psdh(&d);
     let tot = ps.total();
@@ -825,7 +853,7 @@ async fn ringkasan(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
             "tahun": y, "isian": isian, "tersimpan": tersimpan,
             "tahun_lama": d.tahun_lama(),
             "ringkasan": {
-                "so_awal": so.json(), "lhp": lhp.json(), "keluar": keluar.json(), "bucking": bucking.json(), "stok_akhir": akhir.json(),
+                "so_awal": so.json(), "lhp": lhp.json(), "keluar": keluar.json(), "bucking": bucking.json(), "afkir": afkir.json(), "stok_akhir": akhir.json(),
                 "stok_akhir_lama": d.stok(d.akhir, |b| b.thn < yy, |l| l.thn < yy).json(),
                 "stok_akhir_baru": d.stok(d.akhir, |b| b.thn == yy, |l| l.thn == yy).json(),
                 "belum_lhp": d.tpn.json(), "per_tpk": per_tpk,
@@ -1287,7 +1315,13 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &st
     }
     tulis(b.ws, b.r, 2, V::T("b."), &f())?;
     b.paragraf(3, "Pengeluaran Kayu Bulat berdasarkan Daftar Kayu Digunakan Sendiri (DKDS) / Kayu Afkir :", &f())?;
-    b.paragraf(3, "Nihil", &f())?;
+    let sa = d.afkir(d.awal, d.akhir, |_| true);
+    if sa.kosong() {
+        b.paragraf(3, "Nihil", &f())?;
+    } else {
+        b.periode(&periode)?;
+        b.tabel_jenis(&sa, "")?;
+    }
     b.kosong(1);
     let sb = d.bucking(d.awal, d.akhir, |_| true);
     if !sb.kosong() {
@@ -1417,8 +1451,8 @@ fn lembar_vi(wb: &mut Workbook, d: &Data) -> Result<(), XlsxError> {
     let lhp = d.lhp(d.awal, d.akhir, |_| true, |_| true);
     let lama_k = d.keluar(d.awal, d.akhir, None, |b| b.thn < y, |l| l.thn < y);
     let baru_k = d.keluar(d.awal, d.akhir, None, |b| b.thn == y, |l| l.thn == y);
-    let lama_b = d.bucking(d.awal, d.akhir, |b| b.thn < y);
-    let baru_b = d.bucking(d.awal, d.akhir, |b| b.thn == y);
+    let lama_b = d.lain(d.awal, d.akhir, |b| b.thn < y);
+    let baru_b = d.lain(d.awal, d.akhir, |b| b.thn == y);
 
     let h = f().garis().rata(FormatAlign::Center).bungkus();
     let c = f().garis();
@@ -1801,7 +1835,7 @@ fn lembar_stock(wb: &mut Workbook, d: &Data, isi: &Isian, tba: NaiveDate) -> Res
                     let (dm, km) = rentang_bulan(y, m);
                     let j = match antara {
                         Some(a) => d.keluar(dm, km, Some(a), fb, fl),
-                        None => d.bucking(dm, km, fb),
+                        None => d.lain(dm, km, fb),
                     };
                     baris_jml(ws, r, Some(m as usize), BULAN[m as usize], &j, &c)?;
                     bln.push(j);
