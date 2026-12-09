@@ -1,5 +1,5 @@
 import { useTabUrl } from '../hooks/useTabUrl'
-import { Layers, TreePine, Building2, Users, Truck, FileText, Receipt, MapPin, CalendarDays, FileBadge, ShieldCheck } from 'lucide-react'
+import { Layers, TreePine, Building2, Users, Truck, FileText, Receipt, MapPin, CalendarDays, FileBadge, ShieldCheck, Network } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { usePanelSamping, GrupPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
@@ -16,6 +16,7 @@ import { TabDokumenIso } from './master/TabDokumenIso'
 import { TabPetugas } from './master/TabPetugas'
 import { TabTemplate } from './master/TabTemplate'
 import { TabAlurPersetujuan } from './master/TabAlurPersetujuan'
+import { TabBagian } from './master/TabBagian'
 
 const TABS = [
   { id:'blok',       label:'Blok RKT',        icon:Layers },
@@ -29,12 +30,13 @@ const TABS = [
   { id:'kontraktor', label:'Kontraktor',       icon:Truck },
   { id:'dokiso',     label:'Dokumen ISO',      icon:FileBadge },
   { id:'petugas',    label:'Pimpinan & Petugas', icon:Users },
+  { id:'bagian',     label:'Bagian',           icon:Network, minRole:'superadmin' },
   { id:'template',   label:'Template Laporan', icon:FileText, minRole:'superadmin' },
   { id:'persetujuan', label:'Alur Persetujuan', icon:ShieldCheck, minRole:'superadmin' },
 ]
 export default function MasterPage() {
   const { hasRole } = useAuth()
-  const [tab, setTab] = useTabUrl('blok', ['blok','jenis','tarif','luaspetak','batespetak','rencanaop','tpk','tpn','kontraktor','dokiso','petugas','template','persetujuan'])
+  const [tab, setTab] = useTabUrl('blok', ['blok','jenis','tarif','luaspetak','batespetak','rencanaop','tpk','tpn','kontraktor','dokiso','petugas','bagian','template','persetujuan'])
   const visibleTabs = TABS.filter(t => !t.minRole || hasRole(t.minRole))
   const aktif = visibleTabs.find(t => t.id === tab)
 
@@ -79,6 +81,7 @@ export default function MasterPage() {
           {tab === 'kontraktor' && <TabKontraktor />}
           {tab === 'dokiso' && <TabDokumenIso />}
           {tab === 'petugas'    && <TabPetugas />}
+          {tab === 'bagian' && hasRole('superadmin') && <TabBagian />}
           {tab === 'template'   && <TabTemplate />}
           {tab === 'persetujuan' && hasRole('superadmin') && <TabAlurPersetujuan />}
         </div>

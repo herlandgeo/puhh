@@ -369,12 +369,27 @@ pub fn siap() -> bool {
     ASISTEN.load(Ordering::Relaxed)
 }
 
+/// Percobaan gagal terakhir: tanpa jeda, setiap pemanggil (27 handler) mengulang ~49 DDL di belakang satu kunci.
+static GAGAL_PADA: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+const JEDA_ULANG: std::time::Duration = std::time::Duration::from_secs(300);
+
+fn masih_jeda(gagal_pada: Option<std::time::Instant>) -> bool {
+    gagal_pada.is_some_and(|t| t.elapsed() < JEDA_ULANG)
+}
+
+fn perlu_jalan() -> bool {
+    !SIAP.load(Ordering::Relaxed)
+        && !crate::db::skema_dikelola_server()
+        && !masih_jeda(GAGAL_PADA.lock().ok().and_then(|g| *g))
+}
+
 pub async fn pastikan(pool: &PgPool) {
-    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
+    if !perlu_jalan() {
         return;
     }
     let _k = KUNCI.lock().await;
-    if SIAP.load(Ordering::Relaxed) || crate::db::skema_dikelola_server() {
+    // yang menunggu kunci tidak mengulang percobaan yang baru saja gagal
+    if !perlu_jalan() {
         return;
     }
     let mut gagal = false;
@@ -382,14 +397,38 @@ pub async fn pastikan(pool: &PgPool) {
         if let Err(e) = sqlx::raw_sql(q).execute(pool).await {
             gagal = true;
             crate::db::catat_galat(&format!("skema 0064: {e}"));
+            // koneksi putus: pernyataan berikutnya pasti gagal juga
+            if crate::db::galat_koneksi(&e) {
+                break;
+            }
         }
     }
-    if !gagal {
+    if gagal {
+        if let Ok(mut g) = GAGAL_PADA.lock() {
+            *g = Some(std::time::Instant::now());
+        }
+    } else {
         // role asisten dicoba sekali per proses: gagal = hak DB kurang, mengulang tak menolong
         match sqlx::raw_sql(SQL_ASISTEN).execute(pool).await {
             Ok(_) => ASISTEN.store(true, Ordering::Relaxed),
             Err(e) => crate::db::catat_galat(&format!("skema 0064: {e}")),
         }
         SIAP.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn gagal_baru_ditunda_gagal_lama_dicoba_lagi() {
+        assert!(!masih_jeda(None));
+        assert!(masih_jeda(Some(Instant::now())));
+        let lama = Instant::now().checked_sub(JEDA_ULANG + Duration::from_secs(1));
+        if let Some(t) = lama {
+            assert!(!masih_jeda(Some(t)));
+        }
     }
 }

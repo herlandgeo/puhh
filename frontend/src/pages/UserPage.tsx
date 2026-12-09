@@ -116,9 +116,16 @@ function RoleBadge({ role }: { role: string }) {
 /* ─── Sub-components ─────────────────────────────────────── */
 function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; isSuper: boolean; onSave: (d: Rec) => Promise<void>; onClose: () => void }) {
   const isEdit = !!initial?.id
-  const [form, setForm] = useState(initial ? { ...initial, password:'' } : {
-    username:'', nama:'', jabatan:'', no_hp:'', password:'', role:'operator', status:'Aktif'
+  const [form, setForm] = useState(initial ? { ...initial, password:'', bagian:initial.bagian || '' } : {
+    username:'', nama:'', jabatan:'', no_hp:'', password:'', role:'operator', status:'Aktif', bagian:''
   })
+  const [daftarBagian, setDaftarBagian] = useState<string[]>([])
+  useEffect(() => {
+    if (!isSuper) return
+    api.get<{ bagian: { nama: string }[] }>('/bagian')
+      .then(r => setDaftarBagian(r.data.bagian.map(b => b.nama)))
+      .catch(e => tampilGalat(e, 'Gagal memuat daftar bagian'))
+  }, [isSuper])
   const [loading, setLoading]   = useState(false)
   const [showPw, setShowPw]     = useState(false)
   const set = (k: string, v: any) => setForm(f => ({ ...f, [k]:v }))
@@ -218,6 +225,19 @@ function UserForm({ initial, isSuper, onSave, onClose }: { initial: Rec | null; 
             {form.role === 'superadmin' && 'Akses penuh ke semua fitur termasuk edit/hapus'}
           </p>
         </div>
+
+        {isSuper && (
+          <div>
+            <label className="label" htmlFor="user-bagian">Bagian</label>
+            <select id="user-bagian" className="input" value={form.bagian} onChange={e => set('bagian', e.target.value)}>
+              <option value="">— Tanpa bagian —</option>
+              {/* bagian lama yang sudah tak ada di master tetap tampil supaya tidak terhapus diam-diam */}
+              {form.bagian && !daftarBagian.includes(form.bagian) && <option value={form.bagian}>{form.bagian}</option>}
+              {daftarBagian.map(b => <option key={b} value={b}>{b}</option>)}
+            </select>
+            <p className="text-xs mt-1" style={{ color:'var(--c-text3)' }}>Daftar bagian diatur di Master Data → Bagian.</p>
+          </div>
+        )}
 
         {isEdit && (
           <div>
@@ -526,13 +546,13 @@ export default function UserPage() {
   const handleSave = async (d: Rec) => {
     if (d.id) {
       const payload: Rec = { nama:d.nama, jabatan:d.jabatan, no_hp:d.no_hp, status:d.status }
-      if (isSuper) payload.role = d.role
+      if (isSuper) { payload.role = d.role; payload.bagian = d.bagian || null }
       await api.put(`/auth/user/${d.id}`, payload)
       toast.success('User berhasil diubah')
     } else {
       await api.post('/auth/user', {
         username:d.username, nama:d.nama, jabatan:d.jabatan,
-        no_hp:d.no_hp, password:d.password, role:d.role,
+        no_hp:d.no_hp, password:d.password, role:d.role, bagian:d.bagian || null,
       })
       toast.success('User baru berhasil dibuat')
     }

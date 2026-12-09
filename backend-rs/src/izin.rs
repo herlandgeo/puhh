@@ -9,14 +9,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// `ROLE_COL`: role → kolom di `m_role_permission`.
-fn kolom_role(role: &str) -> Option<&'static str> {
+/// Role → indeks kolom di `Matriks` (viewer, monitor, operator, admin_role).
+fn kolom_role(role: &str) -> Option<usize> {
     match role {
-        "viewer" => Some("viewer = TRUE"),
-        "monitor" => Some("monitor = TRUE"),
-        "operator" => Some("operator = TRUE"),
-        "admin" => Some("admin_role = TRUE"),
-        "superadmin" => Some("superadmin = TRUE"),
+        "viewer" => Some(0),
+        "monitor" => Some(1),
+        "operator" => Some(2),
+        "admin" => Some(3),
         _ => None,
     }
 }
@@ -145,13 +144,11 @@ async fn matriks(pool: &PgPool) -> Result<Arc<Matriks>, ApiError> {
 /// tidak diperiksa di sini karena seluruhnya sudah menunggu persetujuan superadmin. Fitur yang belum ada
 /// di matriks (basis data lama) tidak menghalangi.
 pub async fn periksa_jalur(pool: &PgPool, role: &str, m: &Method, path: &str) -> Result<(), ApiError> {
-    let kolom = match role {
-        "viewer" => 0,
-        "monitor" => 1,
-        "operator" => 2,
-        "admin" if *m == Method::GET || *m == Method::HEAD => 3,
-        _ => return Ok(()),
-    };
+    // tulis oleh admin tidak diperiksa di sini (menunggu persetujuan superadmin)
+    if role == "admin" && *m != Method::GET && *m != Method::HEAD {
+        return Ok(());
+    }
+    let Some(kolom) = kolom_role(role) else { return Ok(()) };
     let Some(fitur) = fitur_jalur(m, path) else { return Ok(()) };
     match matriks(pool).await?.get(fitur) {
         Some(b) if !b[kolom] => Err(ditolak(fitur, role)),
@@ -181,20 +178,14 @@ impl AuthUser {
         if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) { s.clone() } else { String::new() }
     }
 
-    /// `@permission_required(feature_key)`: superadmin selalu lolos.
+    /// `@permission_required(feature_key)`: superadmin selalu lolos. Dari matriks tersimpan 20 dtk
+    /// (dulu satu kueri per panggilan); fitur yang tidak ada di matriks = ditolak.
     pub async fn butuh_izin(&self, pool: &PgPool, fitur: &str) -> Result<(), ApiError> {
         let role = self.role();
         let boleh = role == "superadmin"
             || match kolom_role(role) {
                 None => false,
-                Some(syarat) => sqlx::query(&format!(
-                    "SELECT 1 AS ok FROM m_role_permission WHERE feature_key=$1 AND {syarat}"
-                ))
-                .bind(fitur)
-                .fetch_optional(pool)
-                .await
-                .map_err(galat_db)?
-                .is_some(),
+                Some(k) => matriks(pool).await?.get(fitur).is_some_and(|b| b[k]),
             };
         if boleh {
             return Ok(());

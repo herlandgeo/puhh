@@ -1,6 +1,5 @@
 /** Akses per bagian (akses.rs): matriks modul × bagian. Berlaku untuk user yang tidak dibatasi sendiri. */
 import { useEffect, useState } from 'react'
-import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
 
 interface Bagian { nama: string; terbatas: boolean; modul: string[]; jumlah_user: number }
@@ -8,7 +7,6 @@ interface Data { bagian: Bagian[]; pilihan: { kunci: string; nama: string }[] }
 
 export default function AksesBagian() {
   const [data, setData] = useState<Data | null>(null)
-  const [baru, setBaru] = useState('')
   const [kirim, setKirim] = useState(false)
   const muat = () => api.get<Data>('/bagian').then(r => setData(r.data)).catch(e => tampilGalat(e, 'Gagal memuat bagian'))
   useEffect(() => { muat() }, [])
@@ -26,7 +24,7 @@ export default function AksesBagian() {
     <div className="card p-5 space-y-3">
       <h3 className="font-display font-bold text-sm" style={{ color: 'var(--c-text2)' }}>AKSES PER BAGIAN</h3>
       <p className="text-xs" style={{ color: 'var(--c-text2)' }}>
-        Centang <b>Batasi</b> lalu modul yang boleh dibuka bagian itu. Bagian tiap user diatur di tab Pengguna → tombol perisai.
+        Centang <b>Batasi</b> lalu modul yang boleh dibuka bagian itu. Daftar bagian ditambah/diubah di Master Data → Bagian; bagian tiap user dipilih di form user.
         Tombol input/ubah/hapus tetap mengikuti role.
       </p>
       <div className="overflow-auto">
@@ -66,17 +64,6 @@ export default function AksesBagian() {
           </tbody>
         </table>
       </div>
-      <form className="flex gap-2" onSubmit={e => {
-        e.preventDefault()
-        const nama = baru.trim()
-        if (!nama) return
-        if (data.bagian.some(b => b.nama.toLowerCase() === nama.toLowerCase())) { toast.error('Bagian sudah ada'); return }
-        setBaru('')
-        simpan({ nama, terbatas: false, modul: [] })
-      }}>
-        <input className="input" style={{ maxWidth: 260 }} placeholder="Nama bagian baru" value={baru} maxLength={60} onChange={e => setBaru(e.target.value)} />
-        <button type="submit" disabled={kirim} className="btn btn-secondary btn-sm">Tambah bagian</button>
-      </form>
     </div>
   )
 }

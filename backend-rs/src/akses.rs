@@ -355,10 +355,81 @@ async fn simpan_bagian(u: AuthUser, State(s): State<AppState>, Json(d): Json<Val
     Ok(Json(json!({ "ok": true })).into_response())
 }
 
+fn nama_bagian(v: &Value) -> Result<String, ApiError> {
+    let nama = v.as_str().unwrap_or("").trim();
+    if nama.is_empty() || nama.chars().count() > 60 {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Nama bagian wajib diisi (maks. 60 huruf)"));
+    }
+    Ok(nama.to_string())
+}
+
+fn buang_semua_cache() {
+    if let Ok(mut c) = CACHE.lock() {
+        *c = None;
+    }
+}
+
+/// Master → Bagian: tambah tanpa batasan (batasan diatur di User → Hak Akses).
+async fn tambah_bagian(u: AuthUser, State(s): State<AppState>, Json(d): Json<Value>) -> Result<Response, ApiError> {
+    u.butuh_role("superadmin")?;
+    let nama = nama_bagian(&d["nama"])?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let n = sqlx::query("INSERT INTO m_bagian (nama) VALUES ($1) ON CONFLICT (nama) DO NOTHING")
+        .bind(&nama)
+        .execute(&mut *c)
+        .await
+        .map_err(db::galat_db)?
+        .rows_affected();
+    if n == 0 {
+        return Err(ApiError::new(StatusCode::CONFLICT, "Bagian sudah ada"));
+    }
+    Ok((StatusCode::CREATED, Json(json!({ "ok": true, "nama": nama }))).into_response())
+}
+
+/// Ganti nama; `m_user.bagian` ikut lewat FK `ON UPDATE CASCADE`.
+async fn ganti_nama_bagian(u: AuthUser, State(s): State<AppState>, Path(lama): Path<String>, Json(d): Json<Value>) -> Result<Response, ApiError> {
+    u.butuh_role("superadmin")?;
+    let baru = nama_bagian(&d["nama"])?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let n = sqlx::query("UPDATE m_bagian SET nama = $2 WHERE nama = $1")
+        .bind(&lama)
+        .bind(&baru)
+        .execute(&mut *c)
+        .await
+        .map_err(|e| match e.as_database_error().and_then(|x| x.code()).as_deref() {
+            Some("23505") => ApiError::new(StatusCode::CONFLICT, "Bagian dengan nama itu sudah ada"),
+            _ => db::galat_db(e),
+        })?
+        .rows_affected();
+    if n == 0 {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Bagian tidak ditemukan"));
+    }
+    buang_semua_cache();
+    Ok(Json(json!({ "ok": true, "nama": baru })).into_response())
+}
+
+/// Hapus; user anggotanya menjadi tanpa bagian (FK `ON DELETE SET NULL`).
+async fn hapus_bagian(u: AuthUser, State(s): State<AppState>, Path(nama): Path<String>) -> Result<Response, ApiError> {
+    u.butuh_role("superadmin")?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let n = sqlx::query("DELETE FROM m_bagian WHERE nama = $1")
+        .bind(&nama)
+        .execute(&mut *c)
+        .await
+        .map_err(db::galat_db)?
+        .rows_affected();
+    if n == 0 {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Bagian tidak ditemukan"));
+    }
+    buang_semua_cache();
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/user/{id}/akses", get(baca).put(simpan))
-        .route("/api/bagian", get(daftar_bagian).put(simpan_bagian))
+        .route("/api/bagian", get(daftar_bagian).put(simpan_bagian).post(tambah_bagian))
+        .route("/api/bagian/{nama}", axum::routing::patch(ganti_nama_bagian).delete(hapus_bagian))
 }
 
 #[cfg(test)]
