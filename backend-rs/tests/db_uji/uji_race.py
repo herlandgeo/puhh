@@ -1,22 +1,14 @@
 # Uji race di DB UJI (server baru :5011): (1) dua DKDS serentak melebihi stok berdua, (2) bucking &
 # penjualan batang yang sama serentak. Data dipulihkan di akhir.
-import re, sys, time, uuid, threading
-import jwt, psycopg2, requests
+import os, sys, uuid, threading
+import requests
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _uji import sambung, header
 
 root, BASE = sys.argv[1], sys.argv[2]
-env = lambda f, k: re.search(rf'^{k}=(.+)$', open(f'{root}/{f}', encoding='utf-8').read(), re.M).group(1).strip().strip('"')
-url = env('backend/.env.uji', 'TEST_DATABASE_URL')
-assert '127.0.0.1:5433/sipuhh_uji' in url
-db = psycopg2.connect(url)
-db.autocommit = True
-c = db.cursor()
-c.execute("SELECT id, username FROM m_user WHERE role='superadmin' AND status='Aktif' LIMIT 1")
-uid, un = c.fetchone()
-t = int(time.time()) - 300
-tok = jwt.encode({'fresh': False, 'iat': t, 'jti': str(uuid.uuid4()), 'type': 'access', 'sub': str(uid), 'nbf': t,
-                  'exp': t + 3600, 'username': un, 'nama': un, 'role': 'superadmin'},
-                 env('backend/.env', 'JWT_SECRET_KEY'), algorithm='HS256')
-H = {'Authorization': f'Bearer {tok}'}
+db, c = sambung(root)
+H = header(root, c)
 
 
 def serentak(*fungsi):
@@ -40,6 +32,8 @@ print(f'(1) stok {jenis} = {stok} m³')
 dibuat = []
 try:
     if stok <= 0.02:
+        # di CI data contoh selalu punya stok olahan: dilewati = data contoh rusak
+        assert not os.environ.get('CI'), 'stok olahan kosong di data contoh CI'
         print('    LEWAT: tidak ada stok olahan di DB uji')
     else:
         vol = round(stok * 0.6, 4)  # dua kali 60% > stok, satu saja ≤ stok

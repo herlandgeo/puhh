@@ -1,0 +1,77 @@
+name: Uji Basis Data
+
+# Uji tulis terhadap PostgreSQL sungguhan: skema dibangun dari nol (init_db.sql + Alembic + DDL Rust saat
+# server menyala), diisi data contoh SINTETIS (backend-rs/tests/db_uji/seed_ci.sql), lalu skrip
+# backend-rs/tests/db_uji/ dijalankan ke server Rust: jual banyak batang, balapan DKDS & bucking-vs-jual,
+# Buat LHP dari Pengukuran, RLS role asisten. Tidak ada data produksi maupun rahasia produksi di sini.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths:
+      - 'backend-rs/**'
+      - 'backend/migrations/**'
+      - 'scripts/init_db.sql'
+      - '.github/workflows/test-db.yml'
+  pull_request:
+    paths:
+      - 'backend-rs/**'
+      - 'backend/migrations/**'
+      - 'scripts/init_db.sql'
+  workflow_dispatch:
+
+jobs:
+  uji-db:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17   # sama dengan produksi (Supabase, pg_dump 17)
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sipuhh_ci
+          TZ: UTC
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # nama basis data `sipuhh_ci` di 127.0.0.1 = satu-satunya selain sipuhh_uji yang diterima tests/db_uji/_uji.py
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/sipuhh_ci
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/sipuhh_ci
+      JWT_SECRET_KEY: kunci-uji-ci-bukan-rahasia-produksi-0123456789
+      PGPASSWORD: postgres
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil aset LFS backend
+        run: git lfs pull --include="backend-rs/assets/**"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pasang alat Python
+        run: pip install alembic sqlalchemy psycopg2-binary python-dotenv pyjwt requests
+      - name: Skema (init_db.sql + Alembic)
+        run: |
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f scripts/init_db.sql
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f scripts/migrate_drop_penjualan_fk.sql
+          cd backend && alembic stamp 0001 && alembic upgrade head
+      - name: Bangun server Rust
+        working-directory: backend-rs
+        run: cargo build --locked
+      - name: Nyalakan server (DDL Rust ikut terpasang)
+        run: |
+          RS_PORT=5011 nohup backend-rs/target/debug/sipuhh-backend-rs > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:5011/api/health && exit 0; sleep 1; done
+          cat server.log; exit 1
+      - name: Data contoh
+        run: psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f backend-rs/tests/db_uji/seed_ci.sql
+      - name: Uji jual banyak batang
+        run: python backend-rs/tests/db_uji/uji_jual_banyak.py . http://127.0.0.1:5011
+      - name: Uji balapan (DKDS ganda, bucking vs jual)
+        run: python backend-rs/tests/db_uji/uji_race.py . http://127.0.0.1:5011
+      - name: Uji Buat LHP dari Pengukuran
+        run: python backend-rs/tests/db_uji/uji_lhp_pengukuran.py . http://127.0.0.1:5011
+      - name: Uji RLS role asisten
+        run: python backend-rs/tests/db_uji/uji_rls.py .
+      - name: Log server
+        if: always()
+        run: cat server.log || true
