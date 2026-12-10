@@ -2022,8 +2022,8 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
       {sm && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {[
-            { label:'Total LHP',      val: Number(sm.total_lhp).toLocaleString('id-ID'),     sub:'entri',      c:'var(--c-accent)' },
-            { label:'Nomor LHP',      val: Number(sm.total_no_lhp).toLocaleString('id-ID'),  sub:'no. LHP',    c:'#0284c7' },
+            { label:'Total LHP',      val: fmt(sm.total_lhp),     sub:'entri',      c:'var(--c-accent)' },
+            { label:'Nomor LHP',      val: fmt(sm.total_no_lhp),  sub:'no. LHP',    c:'#0284c7' },
             { label:'Total Volume',   val: fmtV2(sm.total_volume),                           sub:'m³ stapel',  c:'var(--c-success)' },
           ].map(({ label, val, sub, c }) => (
             <div key={label} className="card p-4">
@@ -2053,7 +2053,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                 {(summary?.per_lhp || []).map((r: Rec, i: number) => (
                   <tr key={i}>
                     <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp || '-'}</td>
-                    <td className="num font-mono">{Number(r.tumpukkan).toLocaleString('id-ID')}</td>
+                    <td className="num font-mono">{fmt(r.tumpukkan)}</td>
                     <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV2(r.volume)}</td>
                   </tr>
                 ))}
@@ -2171,7 +2171,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                   <td className="text-xs">{r.tumpukkan || '-'}</td>
                   <td className="text-xs">{r.lokasi_petak || '-'}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>
-                    {r.total_volume != null ? Number(r.total_volume).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '-'}
+                    {r.total_volume != null ? fmtV(r.total_volume) : '-'}
                   </td>
                   <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {canEdit && (

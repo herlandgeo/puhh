@@ -24,6 +24,7 @@ import type { Rec } from '../types/data'
 import type { AkunUser, UserOnline } from '../types/entities'
 import { ALL_NAV } from '../config/nav'
 import Spinner from '../components/Spinner'
+import { fmtTgl } from '../utils/fmt'
 /* ─── Constants ──────────────────────────────────────────── */
 const ROLES = ['viewer', 'monitor', 'operator', 'admin', 'superadmin', 'industri']
 // Kolom matriks Hak Akses (monitor = kolom sendiri di m_role_permission, migrasi 0067)
@@ -49,7 +50,7 @@ function timeAgo(dateStr: any) {
   if (hr  < 24)  return `${hr} jam lalu`
   const day = Math.floor(hr / 24)
   if (day < 30)  return `${day} hari lalu`
-  return new Date(dateStr).toLocaleDateString('id-ID', { day:'2-digit', month:'short', year:'numeric' })
+  return fmtTgl(dateStr)
 }
 
 function Avatar({ name, role, size = 36 }: { name: string; role: string; size?: number }) {
@@ -320,7 +321,7 @@ function TabHakAkses() {
         <td className="text-center py-2.5 px-3" title={terkunci ? (col === 'superadmin' ? 'Superadmin selalu punya akses' : row.lock_note || 'Terkunci') : undefined}>
           {val
             ? <Check size={15} style={{ color: 'var(--c-success)', margin: '0 auto' }}/>
-            : <Minus size={13} style={{ color: '#cbd5e1', margin: '0 auto' }}/>
+            : <Minus size={13} style={{ color: 'var(--c-text3)', margin: '0 auto' }}/>
           }
         </td>
       )

@@ -310,7 +310,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
 
         {lewat && (lewat.baris.length > 0 || lewat.kosong > 0) && (
           <div className="rounded-lg p-3 mb-2 text-xs"
-            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
+            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid var(--t-oranye-garis)', color: 'var(--t-oranye-tx)' }}>
             <div className="flex items-start justify-between gap-2">
               <div className="font-bold">
                 {lewat.dibaca} baris terbaca · {lewat.baris.length + lewat.kosong} dilewati

@@ -25,7 +25,7 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, tglLokal } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, tglLokal, fmtBulanPanjang } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
@@ -1340,7 +1340,7 @@ function bulanOpts() {
   for (let i = 0; i < 36; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
-    opts.push({ val, lbl: d.toLocaleString('id-ID', { month: 'long', year: 'numeric' }) })
+    opts.push({ val, lbl: fmtBulanPanjang(d) })
   }
   return opts
 }
@@ -1634,11 +1634,11 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id: string) => {
-    if (!await konfirmasi({ title: 'Hapus penjualan stapel',
-        message: 'Hapus data penjualan stapel ini?', confirmText: 'Ya, hapus' })) return
+  const doDelete = async (r: Rec) => {
+    if (!await konfirmasi({ title: 'Hapus penjualan stapel', variant: 'danger',
+        message: `Hapus penjualan stapel SKSHHK ${r.no_skshhk || '-'} (${fmtV(r.volume)} m³)?`, confirmText: 'Ya, hapus' })) return
     try {
-      await api.delete(`/stapel-meter/penjualan/${id}`)
+      await api.delete(`/stapel-meter/penjualan/${r.id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
     } catch (err) { tampilGalat(err, 'Gagal hapus') }
   }
@@ -1866,7 +1866,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>

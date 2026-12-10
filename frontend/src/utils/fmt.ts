@@ -62,6 +62,11 @@ export const fmtBulan = (ym: Waktu): string => {
   return m ? `${BLN[+m[2]]} ${m[1]}` : (ym ? String(ym) : '-')
 }
 
+const BLN_PANJANG = ['','Januari','Februari','Maret','April','Mei','Juni',
+                     'Juli','Agustus','September','Oktober','November','Desember']
+// Nama bulan panjang untuk pilihan periode: 'Maret 2026'
+export const fmtBulanPanjang = (d: Date): string => `${BLN_PANJANG[d.getMonth() + 1]} ${d.getFullYear()}`
+
 // Format tanggal+jam: 10 Mar 2026 14:32
 export const fmtTglJam = (str: Waktu): string => {
   if (!str) return '-'

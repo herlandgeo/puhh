@@ -3,7 +3,7 @@ import { useTabUrl } from '../hooks/useTabUrl'
 import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp, type LucideIcon } from 'lucide-react'
 import api, { tampilGalat } from '../utils/api'
 import toast from 'react-hot-toast'
-import { fmtTgl, fmtVol, fmtInt, tglLokal } from '../utils/fmt'
+import { fmtTgl, fmtVol, fmtInt, tglLokal, fmtTglSlash, fmtTglJam } from '../utils/fmt'
 import Spinner, { Modal, EmptyState } from '../components/Spinner'
 import KpiStrip from '../components/KpiStrip'
 import KartuRekap, { persen, jumlahKolom } from '../components/KartuRekap'
@@ -26,8 +26,7 @@ const BULAN_NM = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
 
 function fmtTgl2(v: any) {
   if (!v) return '-'
-  const d = new Date(v)
-  return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return fmtTglSlash(v)
 }
 
 // angka bisa datang sebagai teks dari backend → parse dulu, aturan desimal
@@ -1844,7 +1843,7 @@ function HistoryEntry({ log }: { log: any }) {
   const [open, setOpen] = useState(false)
   const st = AKSI_STYLE[log.aksi] || AKSI_STYLE.UPDATE
   const ts = log.created_at
-    ? new Date(log.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+    ? fmtTglJam(log.created_at)
     : '-'
 
   const changes = []

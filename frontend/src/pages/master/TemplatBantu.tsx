@@ -83,7 +83,7 @@ function PanelLaporan({ lap }: { lap: Laporan }) {
         <div className="mb-3">
           <div className="font-semibold mb-1" style={{ color: 'var(--t-merah-tx)' }}>Galat penulisan</div>
           {lap.galat.map((g, i) => (
-            <div key={i} className="mb-1 p-2 rounded" style={{ background: 'var(--t-merah-bg)', border: '1px solid #fecaca' }}>
+            <div key={i} className="mb-1 p-2 rounded" style={{ background: 'var(--t-merah-bg)', border: '1px solid var(--t-merah-garis)' }}>
               <div><b>{g.bagian}:</b> {g.pesan}</div>
               {g.konteks && <div className="mt-1 font-mono" style={{ color: 'var(--c-text2)' }}>“{g.konteks}”</div>}
             </div>
@@ -229,7 +229,7 @@ export function UnggahPeriksaModal({ file, tersimpan, onClose, onSaved }: {
             {proses && !lap ? <div className="text-xs" style={{ color: 'var(--c-text2)' }}>Memeriksa…</div>
               : lap ? <PanelLaporan lap={lap} /> : null}
           </div>
-          <div className="flex-1 min-w-0 relative" style={{ background: '#e9eef3' }}>
+          <div className="flex-1 min-w-0 relative" style={{ background: 'var(--c-surface2)' }}>
             {proses && <div className="absolute top-2 right-3 text-xs flex items-center gap-1"><RefreshCw size={12} className="animate-spin" /> Membuat pratinjau…</div>}
             {galatPratinjau ? (
               <div className="p-4 text-xs flex items-start gap-2" style={{ color: 'var(--t-merah-tx)' }}>

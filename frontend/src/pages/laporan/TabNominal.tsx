@@ -122,7 +122,7 @@ export function TabNominal() {
                     ))}
                   </React.Fragment>
                 ))}
-                <tr style={{background:'var(--c-accent-bg, #e0f2f1)'}}>
+                <tr style={{background:'var(--c-accent-bg, var(--t-teal-bg))'}}>
                   <td className="font-bold" colSpan={2}>GRAND TOTAL</td>
                   <td className="num font-bold font-mono">{fmtVol(data.grand_total_rencana)}</td>
                   <td className="num font-bold font-mono">{fmtVol(data.grand_total_vol)}</td>

@@ -18,7 +18,7 @@ import { KotakCari, PilihSaring, TombolBersihkan, OPSI_KELOMPOK, OPSI_SORTIMEN, 
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 
 // ── Format helpers ───────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtDiam as fmtD, fmtKoord, fmtInt } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarDatar, LhcRow } from '../types/entities'
@@ -141,9 +141,9 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
           </button>
 
           {/* Info auto-generate */}
-          <div className="rounded-xl p-3.5" style={{background:'var(--t-oranye-bg)',border:'1px solid #fde068'}}>
+          <div className="rounded-xl p-3.5" style={{background:'var(--t-oranye-bg)',border:'1px solid var(--t-oranye-garis)'}}>
             <div className="text-xs font-bold mb-2" style={{color:'var(--t-oranye-tx)'}}>⚡ Auto-generate setelah upload:</div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{color:'#78350f'}}>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{color:'var(--t-oranye-tx)'}}>
               <span>• Kelompok Jenis (Meranti / RC)</span>
               <span>• Volume = ¼πD²T × FE (jika kosong)</span>
               <span>• Kelompok Diameter (10-19 cm - 60 cm Up)</span>
@@ -374,7 +374,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
                           {b.kode_blok}
                         </div>
                         <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>
-                          {Number(b.pohon).toLocaleString('id-ID')} pohon ·&nbsp;
+                          {fmtInt(b.pohon)} pohon ·&nbsp;
                           {Number(b.volume).toFixed(2)} m³
                           {b.tgl_awal ? ` · ${b.tgl_awal}` : ''}
                         </div>
@@ -401,7 +401,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
               <div className="flex items-start gap-2 mb-3">
                 <AlertTriangle size={16} style={{color:'var(--c-danger)'}} className="flex-shrink-0 mt-0.5"/>
                 <div className="text-sm font-semibold" style={{color:'var(--c-danger)'}}>
-                  Akan menghapus <strong>{Number(selected.pohon).toLocaleString('id-ID')} pohon</strong> dari blok{' '}
+                  Akan menghapus <strong>{fmtInt(selected.pohon)} pohon</strong> dari blok{' '}
                   <span className="font-mono">{selected.kode_blok}</span>
                 </div>
               </div>
@@ -415,7 +415,7 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
                   }}>
                   {konfirm && <span className="text-white text-xs font-bold">✓</span>}
                 </div>
-                <span className="text-sm" style={{color:'#7f1d1d'}}>
+                <span className="text-sm" style={{color:'var(--t-merah-tx2)'}}>
                   Ya, saya mengerti data ini akan dihapus permanen
                 </span>
               </label>

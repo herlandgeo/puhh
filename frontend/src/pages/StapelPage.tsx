@@ -20,7 +20,7 @@ import { KotakCari, PilihSaring, TombolBersihkan, OPSI_KELOMPOK } from '../compo
 import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 const KELOMPOK = ['Meranti', 'RC']
-import { fmtVol as fmtV2, fmtTglSlash as fmtTgl, tglLokal } from '../utils/fmt'
+import { fmtVol as fmtV2, fmtTglSlash as fmtTgl, tglLokal, fmtBulanPanjang } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { StapelMeter } from '../types/entities'
@@ -31,7 +31,7 @@ function bulanOptions() {
   for (let i = 0; i < 24; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
-    const lbl = d.toLocaleString('id-ID', { month: 'long', year: 'numeric' })
+    const lbl = fmtBulanPanjang(d)
     opts.push({ val, lbl })
   }
   return opts

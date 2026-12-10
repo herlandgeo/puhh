@@ -146,7 +146,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
 
           {tab === 'pic' && (
             <>
-              <div className="rounded-xl p-3 text-xs" style={{background:'var(--t-biru-bg)',border:'1px solid #bfdbfe',color:'var(--t-biru-tx)'}}>
+              <div className="rounded-xl p-3 text-xs" style={{background:'var(--t-biru-bg)',border:'1px solid var(--t-biru-garis)',color:'var(--t-biru-tx)'}}>
                 PIC = contact person dari pihak pembeli
               </div>
               <div>
@@ -744,7 +744,7 @@ function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
     </span>
   )
   if (pct != null) return (
-    <span className="inline-flex text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#d1fae5',color:'#065f46'}}>✓ {pct}%</span>
+    <span className="inline-flex text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-hijau-bg2)',color:'var(--t-hijau-tx4)'}}>✓ {pct}%</span>
   )
   return <span className="text-xs" style={{color:'var(--c-text3)'}}>-</span>
 }

@@ -80,9 +80,8 @@ function kolomKecil(kecil: Grup['kecil']): Tombol[][] {
 export function GrupPita({ grup, akhir }: { grup: Grup; akhir?: boolean }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
-                  minWidth: 0,
                   borderRight: akhir ? 'none' : '1px solid var(--c-border)' }}>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flex: 1 }}>
         {grup.utama && <TombolBesar {...grup.utama} />}
         {grup.render}
         {/* Tiga tombol kecil per kolom: lebih dari itu meluber keluar pita,

@@ -194,7 +194,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
       </div>
       {hasil?.lewat?.length > 0 && (
         <div className="rounded-lg p-2.5 mt-3 text-xs"
-          style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
+          style={{ background: 'var(--t-kuning-bg3)', border: '1px solid var(--t-oranye-garis)', color: 'var(--t-oranye-tx)' }}>
           <div className="font-bold">{hasil?.dipindah} dipindah · {hasil?.lewat.length} dilewati</div>
           <ul className="mt-1 space-y-0.5">
             {hasil?.lewat.slice(0, 30).map((x: Rec, i: number) => <li key={i}>• {x.id}: {x.alasan}</li>)}

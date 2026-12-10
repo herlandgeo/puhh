@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 import { RefreshCw, Plus, Trash2, Save, ShoppingCart, X, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
-import { fmtTgl, tglLokal } from '../../utils/fmt'
+import { fmtTgl, tglLokal, fmtTglSlashJam } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, IsianAngkut, useBisaTulis, type Rentang } from './kerangka'
@@ -318,7 +318,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
           <div className="rounded-lg p-2.5 mb-2 flex items-center gap-3 flex-wrap text-xs"
             style={{ background: 'var(--t-sky-bg2)', border: '1px solid var(--t-sky-garis)', color: 'var(--t-sky-tx)' }}>
             <span className="font-bold">Draf tertahan</span>
-            <span>disimpan {new Date(draf.waktu).toLocaleString('id-ID')} · belum masuk basis data</span>
+            <span>disimpan {fmtTglSlashJam(draf.waktu)} · belum masuk basis data</span>
             <button className="btn btn-secondary btn-sm ml-auto" onClick={() => {
               buangDraf(); setF(blank()); setItems([blankItem()])
             }}>

@@ -9,7 +9,7 @@ import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { usePitaHalaman } from '../../components/PitaPerintah'
 import { useConfirm } from '../../components/ConfirmModal'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT, tglLokal } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT, tglLokal, fmtTglSlash } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT, IsianAngkut, useBisaTulis } from './kerangka'
 
 import type { Rec } from '../../types/data'
@@ -160,7 +160,7 @@ export default function TabDKDS() {
                 <tr key={d.id}>
                   <td><span className={`badge ${d.jenis_dokumen === 'AFKIR' ? 'badge-amber' : 'badge-blue'}`}>{d.jenis_dokumen === 'AFKIR' ? 'Afkir' : 'DKDS'}</span></td>
                   <td className="font-mono font-semibold">{d.no_dkds}</td>
-                  <td>{d.tanggal ? new Date(d.tanggal).toLocaleDateString('id-ID') : '-'}</td>
+                  <td>{fmtTglSlash(d.tanggal)}</td>
                   <td>{namaTpk(daftar, d.kode_tpk)}</td>
                   <td>{d.penerima || '-'}</td>
                   <td>{d.tujuan || '-'}</td>
@@ -379,7 +379,7 @@ function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSa
           </div>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
-          <div>Tanggal: <b style={{ color: 'var(--c-text)' }}>{h.tanggal ? new Date(h.tanggal).toLocaleDateString('id-ID') : '-'}</b></div>
+          <div>Tanggal: <b style={{ color: 'var(--c-text)' }}>{fmtTglSlash(h.tanggal)}</b></div>
           <div>TPK Asal: <b style={{ color: 'var(--c-text)' }}>{namaTpk(daftar, h.kode_tpk)}</b></div>
           <div>No. SKSHHK: <b style={{ color: 'var(--c-text)' }}>{h.no_skshhk || '-'}</b></div>
           <div>Penerima: <b style={{ color: 'var(--c-text)' }}>{h.penerima || '-'}</b></div>

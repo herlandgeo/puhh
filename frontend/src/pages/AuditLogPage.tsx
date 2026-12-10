@@ -83,7 +83,7 @@ function DetailModal({ entry, onClose }: { entry: Rec; onClose: () => void }) {
             </div>
             <div>
               <div style={{ color:'var(--c-text3)' }}>Waktu</div>
-              <div className="font-mono">{new Date(entry.created_at).toLocaleString('id-ID')}</div>
+              <div className="font-mono">{fmtTglSlashJam(entry.created_at)}</div>
             </div>
             <div>
               <div style={{ color:'var(--c-text3)' }}>IP Address</div>
