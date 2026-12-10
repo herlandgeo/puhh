@@ -177,7 +177,14 @@ async fn dropdown(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                 json_agg(
                     json_build_object('id', p.id, 'no', p.no_po_kontrak,
                                       'tgl_mulai', p.tgl_mulai, 'tgl_berakhir', p.tgl_berakhir,
-                                      'status', p.status)
+                                      'status', p.status,
+                                      -- blok kontrak (PO + perpanjangan): dipakai memilih PO bawaan per batang
+                                      'blok', (SELECT COALESCE(json_agg(DISTINCT LOWER(TRIM(x.kode_blok))), '[]'::json)
+                                               FROM (SELECT kode_blok FROM m_customer_po_blok WHERE id_po = p.id
+                                                     UNION ALL
+                                                     SELECT eb.kode_blok FROM m_customer_perpanjangan_blok eb
+                                                     JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
+                                                     WHERE pp.id_po = p.id) x))
                     ORDER BY p.created_at
                 ) FILTER (WHERE p.id IS NOT NULL),
                 '[]'::json
@@ -367,19 +374,13 @@ const JOIN_KELOMPOK: &str = "
     LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
     LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk";
 
-/// Tambahan volume sebuah perpanjangan (`pp`) di luar blok khusus perpanjangan: kuota blok itu
-/// dihitung sebagai baris sendiri, jadi tidak ikut kuota PO induk.
+/// Tambahan volume sebuah perpanjangan (`pp`) ke kuota PO: volume kepala perpanjangan, atau jumlah blok yang
+/// hanya ada di rincian perpanjangan bila lebih besar (kepala kosong tapi bloknya diisi). Blok itu bagian dari PO.
 fn pp_tambah(k: &str) -> String {
-    format!("GREATEST(COALESCE(pp.volume_{k}_m3,0) - COALESCE((SELECT SUM(eb.volume_{k}_m3)
+    format!("GREATEST(COALESCE(pp.volume_{k}_m3,0), COALESCE((SELECT SUM(eb.volume_{k}_m3)
                FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id
                 AND NOT EXISTS (SELECT 1 FROM m_customer_po_blok b WHERE b.id_po = pp.id_po
-                                AND LOWER(TRIM(b.kode_blok)) = LOWER(TRIM(eb.kode_blok)))),0), 0)")
-}
-
-/// Kode blok (huruf kecil) yang hanya ada di rincian perpanjangan PO (kuotanya terpisah dari kontrak awal).
-fn blok_khusus_pp(blok_by_po: &HashMap<i64, Vec<Blok>>, id_po: i64) -> Vec<String> {
-    blok_by_po.get(&id_po).into_iter().flatten().filter(|b| !b.ada_di_po)
-        .filter_map(|b| b.kode_blok.as_str()).map(|k| k.trim().to_lowercase()).collect()
+                                AND LOWER(TRIM(b.kode_blok)) = LOWER(TRIM(eb.kode_blok)))),0))")
 }
 
 async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
@@ -518,9 +519,7 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
                     WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS volume_rc
          {JOIN_KELOMPOK}
-         WHERE LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1)) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))
-           -- blok yang hanya ada di rincian perpanjangan punya kuota sendiri: bukan realisasi kontrak awal
-           AND (LOWER(TRIM(COALESCE(lb.kode_blok, l.kode_blok))) <> ALL($3) OR COALESCE(lb.kode_blok, l.kode_blok) IS NULL)"
+         WHERE LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1)) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))"
     );
     let sql_stapel = "SELECT
             ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_meranti,
@@ -531,11 +530,10 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             OR (ps.id_customer IS NULL AND LOWER(TRIM(ps.tujuan)) = LOWER(TRIM($3)) AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM($2))))";
     let per_po = futures::future::try_join_all(pos.iter().map(|po| {
         let no = crate::py::sql(Some(&po["no_po_kontrak"]));
-        let blok = blok_khusus_pp(&blok_by_po, po["id"].as_i64().unwrap_or(0));
         let (sql_sold, nama) = (&sql_sold, &nama);
         async move {
             tokio::try_join!(
-                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone()).bind(blok)),
+                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone())),
                 db::semua(pool, sqlx::query(sql_stapel).bind(id).bind(no.clone()).bind(nama.clone())),
             )
         }
@@ -764,28 +762,10 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
                     WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::float8      AS v_rc
          {JOIN_KELOMPOK} WHERE p.po_perjanjian = ANY($1) GROUP BY 1, 2"
     );
-    // blok yang hanya ada di rincian perpanjangan: kuota sendiri, jadi entri sendiri (sama dengan rekap_po)
-    let sql_blok = "SELECT pp.id_po, MIN(eb.kode_blok) AS kode_blok, LOWER(TRIM(eb.kode_blok)) AS blok,
-                           COALESCE(SUM(eb.volume_meranti_m3),0)::float8 AS km, COALESCE(SUM(eb.volume_rc_m3),0)::float8 AS kr,
-                           MAX(pp.tgl_berakhir) AS tgl_berakhir
-                    FROM m_customer_perpanjangan_blok eb
-                    JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
-                    WHERE NOT EXISTS (SELECT 1 FROM m_customer_po_blok b
-                                      WHERE b.id_po = pp.id_po AND LOWER(TRIM(b.kode_blok)) = LOWER(TRIM(eb.kode_blok)))
-                    GROUP BY 1, 3 ORDER BY 1, 2";
     let pos = db::semua(pool, sqlx::query(&sql_pos)).await?;
     // satu kueri untuk semua PO (dulu satu kueri per PO sekaligus, menghabiskan pool)
     let nomor: Vec<String> = pos.iter().filter_map(|po| crate::py::sql(Some(&po["no_po_kontrak"]))).collect();
-    let (rows, blok_rows) = tokio::try_join!(
-        db::semua(pool, sqlx::query(&sql_sold).bind(nomor)),
-        db::semua(pool, sqlx::query(sql_blok)),
-    )?;
-    let mut blok_po: HashMap<i64, Vec<&db::Baris>> = HashMap::new();
-    for b in &blok_rows {
-        if let Some(i) = b["id_po"].as_i64() {
-            blok_po.entry(i).or_default().push(b);
-        }
-    }
+    let rows = db::semua(pool, sqlx::query(&sql_sold).bind(nomor)).await?;
 
     let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
     let olahan = olahan_per_po(pool, &id_pos).await;
@@ -793,23 +773,16 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for po in &pos {
         let no = crate::py::sql(Some(&po["no_po_kontrak"]));
-        let ext = blok_po.get(&po["id"].as_i64().unwrap_or(0)).map(|v| v.as_slice()).unwrap_or(&[]);
-        let jual_po = rows.iter().filter(|r| r["po"].as_str() == no.as_deref());
-        // PO induk: penjualan selain blok khusus perpanjangan
+        // realisasi PO = seluruh penjualan bernomor PO ini (blok perpanjangan termasuk, kuotanya juga)
         let (mut vm, mut vr) = (0.0, 0.0);
-        for r in jual_po.clone().filter(|r| !ext.iter().any(|b| b["blok"].as_str() == r["blok"].as_str())) {
+        for r in rows.iter().filter(|r| r["po"].as_str() == no.as_deref()) {
             vm += f0(&r["v_meranti"]);
             vr += f0(&r["v_rc"]);
         }
         let o = olahan.get(&po["id"].as_i64().unwrap_or(0)).copied().unwrap_or_default();
         vm += o.meranti;
         vr += o.rc;
-        let mut satuan = vec![(Value::Null, f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]), vm, vr, tanggal(&po["tgl_berakhir"]))];
-        for b in ext {
-            let r = jual_po.clone().find(|r| r["blok"].as_str() == b["blok"].as_str());
-            let jual = |k: &str| r.map(|r| f0(&r[k])).unwrap_or(0.0);
-            satuan.push((b["kode_blok"].clone(), f0(&b["km"]), f0(&b["kr"]), jual("v_meranti"), jual("v_rc"), tanggal(&b["tgl_berakhir"])));
-        }
+        let satuan = [(Value::Null, f0(&po["volume_meranti_m3"]), f0(&po["volume_rc_m3"]), vm, vr, tanggal(&po["tgl_berakhir"]))];
         for (blok, km, kr, vm, vr, akhir) in satuan {
             let (vm, vr) = (round_py(vm, 2), round_py(vr, 2));
             // _vol_fully_used
@@ -849,7 +822,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
             alerts.push((urut0, sisa.unwrap_or(9999), json!({
                 "id": po["id"], "id_customer": po["id_customer"], "nama_customer": po["nama_customer"],
                 "no_po_kontrak": po["no_po_kontrak"],
-                // blok khusus perpanjangan (null = PO induk)
+                // dulu: blok khusus perpanjangan jadi entri sendiri; kini selalu null (kunci dipertahankan untuk app HP lama)
                 "blok": blok,
                 "tgl_berakhir": akhir.map(|d| d.format("%Y-%m-%d").to_string()),
                 "tgl_mulai": tanggal(&po["tgl_mulai"]).map(|d| d.format("%Y-%m-%d").to_string()),

@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Buyer } from '../api'
-import { angka, fmtAngka, fmtRp, fmtTgl, nilaiRencana, persenTercapai, pisahBlokPerpanjangan, ringkasKontrak, sisaKontrak, type PoRealisasi } from '../domain/pemasaran'
+import { angka, fmtAngka, fmtRp, fmtTgl, nilaiRencana, persenTercapai, realisasiPo, ringkasKontrak, sisaKontrak, type PoRealisasi } from '../domain/pemasaran'
 import { Kartu, Kosong, Pesan, useMuat } from '../ui'
 
 export default function RealisasiView() {
@@ -28,7 +28,7 @@ export default function RealisasiView() {
 
 function Kontrak({ idBuyer }: { idBuyer: number }) {
   const { data, galat, memuat, muatUlang } = useMuat(() => api.rekapPo(idBuyer), [idBuyer])
-  const po = useMemo(() => pisahBlokPerpanjangan(data?.per_po ?? []), [data])
+  const po = useMemo(() => realisasiPo(data?.per_po ?? []), [data])
   const ringkas = useMemo(() => ringkasKontrak(po), [po])
   // realisasi yang memuat kayu olahan ditulis 4 desimal
   const des = (p: PoRealisasi) => (angka(p.olahan_volume) ? 4 : 2)

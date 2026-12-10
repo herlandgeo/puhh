@@ -207,6 +207,13 @@ export function validasiPerpanjangan(i: PerpanjanganInput): Galat {
 }
 
 /** Rincian blok; batas = volume yang tidak boleh dilampaui total per blok (null = tanpa batas). */
+/** Harga tiap blok berbeda: blok yang bervolume di suatu kelompok wajib punya harga kelompok itu sendiri. */
+export function blokTanpaHarga(blok: BlokPpInput[]): string | undefined {
+  const n = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
+  const b = blok.find(b => (['meranti', 'rc', 'ki'] as const).some(k => n(b[`volume_${k}_m3`]) > 0 && !(n(b[`harga_${k}_rp`]) > 0)))
+  return b ? `Isi harga per kelompok untuk blok ${b.kode_blok}` : undefined
+}
+
 export function validasiBlok(blok: BlokPpInput[], batasMeranti: number | null, batasRc: number | null): string | undefined {
   const n = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
   const kode = blok.map(b => b.kode_blok)
@@ -254,35 +261,21 @@ export interface PoRealisasi {
   pemasukan?: Angka; harga_meranti_efektif?: Angka; harga_rc_efektif?: Angka
 }
 
-/** Rincian blok PO; `ada_di_po=false` = blok yang hanya ada di perpanjangan (kuotanya terpisah dari PO awal). */
+/** Rincian blok PO; `ada_di_po=false` = blok yang hanya ada di perpanjangan (kuotanya termasuk kuota PO). */
 export interface BlokRealisasi {
   kode_blok: string; ada_di_po: boolean
   volume_meranti_m3: Angka; terjual_meranti: Angka; volume_rc_m3: Angka; terjual_rc: Angka
   harga_meranti_rp: Angka; harga_rc_rp: Angka; pemasukan: Angka
 }
 
-/** Blok khusus perpanjangan jadi baris kuota sendiri (server tidak menghitungnya ke realisasi PO awal),
- *  supaya penjualan blok lain bernomor kontrak sama tidak terhitung "lebih" dan totalnya tetap lengkap. */
-export function pisahBlokPerpanjangan(rows: PoRealisasi[]): PoRealisasi[] {
-  return rows.flatMap(p => {
-    const ext = (p.blok ?? []).filter(b => !b.ada_di_po)
-    const pemasukanExt = ext.reduce((s, b) => s + angka(b.pemasukan), 0)
-    return [
-      {
-        ...p, pemasukan_blok: angka(p.pemasukan ?? p.pemasukan_blok) - pemasukanExt,
-        harga_meranti_rp: p.harga_meranti_efektif ?? p.harga_meranti_rp,
-        harga_rc_rp: p.harga_rc_efektif ?? p.harga_rc_rp,
-      },
-      ...ext.map(b => ({
-        ...p, no_po_kontrak: `${p.no_po_kontrak} · ${b.kode_blok} (perpanjangan)`, blok: [], olahan_volume: 0, olahan_nilai: 0,
-        volume_kontrak_meranti: b.volume_meranti_m3, volume_meranti: b.terjual_meranti,
-        volume_kontrak_rc: b.volume_rc_m3, volume_rc: b.terjual_rc,
-        harga_meranti_rp: angka(b.harga_meranti_rp) || p.harga_meranti_rp,
-        harga_rc_rp: angka(b.harga_rc_rp) || p.harga_rc_rp,
-        pemasukan_blok: b.pemasukan,
-      })),
-    ]
-  })
+/** Baris realisasi per PO. Blok yang hanya ada di perpanjangan sudah termasuk kuota & realisasi PO
+ *  (server), jadi tidak dipecah lagi; harga = harga yang berlaku, pemasukan = seluruh pemasukan PO. */
+export function realisasiPo(rows: PoRealisasi[]): PoRealisasi[] {
+  return rows.map(p => ({
+    ...p, pemasukan_blok: angka(p.pemasukan ?? p.pemasukan_blok),
+    harga_meranti_rp: p.harga_meranti_efektif ?? p.harga_meranti_rp,
+    harga_rc_rp: p.harga_rc_efektif ?? p.harga_rc_rp,
+  }))
 }
 
 /** Sisa kontrak (tidak pernah negatif): kontrak dikurangi realisasi. */

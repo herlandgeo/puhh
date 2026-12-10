@@ -1059,7 +1059,7 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
             .into_response());
     }
     // klaim dulu: dua penyetuju yang menekan bersamaan tidak menulis dua kali
-    let klaim = sqlx::query("UPDATE t_plugin_pengajuan SET status='diproses' WHERE id=$1 AND status='ditinjau'")
+    let klaim = sqlx::query("UPDATE t_plugin_pengajuan SET status='diproses', diputus_pada=NOW() WHERE id=$1 AND status='ditinjau'")
         .bind(id)
         .execute(&s.pool)
         .await
@@ -1114,16 +1114,20 @@ const SQL_ID_PENGAJUAN: &str = "SELECT p.id::bigint FROM t_lhc_pengukuran p
 
 /// Kembalikan pengajuan dari 'diproses' ke 'ditinjau' bila penulisan gagal (bisa dicoba lagi).
 async fn lepas_klaim(s: &AppState, id: i32) {
-    let _ = sqlx::query("UPDATE t_plugin_pengajuan SET status='ditinjau' WHERE id=$1 AND status='diproses'")
+    let _ = sqlx::query("UPDATE t_plugin_pengajuan SET status='ditinjau', diputus_pada=NULL WHERE id=$1 AND status='diproses'")
         .bind(id)
         .execute(&s.pool)
         .await;
 }
 
-/// Saat server mulai: pengajuan yang tertinggal 'diproses' dikembalikan ke 'ditinjau'.
+/// Saat server mulai: pengajuan yang tertinggal 'diproses' > 15 menit dikembalikan ke 'ditinjau'
+/// (yang lebih baru mungkin sedang ditulis server lain yang berbagi DB).
 /// Penulisan Pengukuran melewati baris kembar, jadi mengulang penyetujuan tidak menggandakan data.
 pub async fn pulihkan_macet(pool: &sqlx::PgPool) {
-    if let Err(e) = sqlx::query("UPDATE t_plugin_pengajuan SET status='ditinjau' WHERE status='diproses'")
+    if let Err(e) = sqlx::query(
+        "UPDATE t_plugin_pengajuan SET status='ditinjau', diputus_pada=NULL
+          WHERE status='diproses' AND (diputus_pada IS NULL OR diputus_pada < NOW() - interval '15 minutes')",
+    )
         .execute(pool)
         .await
     {

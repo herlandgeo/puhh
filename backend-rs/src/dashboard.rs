@@ -169,20 +169,11 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
     let sql_diam = format!(
         "SELECT kelompok_diameter, SUM(batang) AS batang, ROUND(SUM(volume)::numeric,2) AS volume
         FROM (
-            SELECT kelompok_diameter, COUNT(*) AS batang, SUM(volume_m3) AS volume
+            SELECT {kel_l} AS kelompok_diameter, COUNT(*) AS batang, SUM(volume_m3) AS volume
             FROM t_lhp_batang WHERE status_baris='AKTIF' {f_lhp}
-            GROUP BY kelompok_diameter
+            GROUP BY 1
             UNION ALL
-            SELECT
-                CASE
-                    WHEN b.diameter_rata_cm <= 19 THEN '10-19 cm'
-                    WHEN b.diameter_rata_cm <= 29 THEN '20-29 cm'
-                    WHEN b.diameter_rata_cm <= 39 THEN '30-39 cm'
-                    WHEN b.diameter_rata_cm <= 49 THEN '40-49 cm'
-                    WHEN b.diameter_rata_cm <= 59 THEN '50-59 cm'
-                    ELSE '60 cm Up'
-                END,
-                COUNT(*), SUM(b.volume_m3)
+            SELECT {kel_b}, COUNT(*), SUM(b.volume_m3)
             FROM t_bucking b
             WHERE {belum_terjual} {f_bck}
             GROUP BY 1
@@ -192,7 +183,9 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
             WHEN '10-19 cm' THEN 1 WHEN '20-29 cm' THEN 2
             WHEN '30-39 cm' THEN 3 WHEN '40-49 cm' THEN 4
             WHEN '50-59 cm' THEN 5 WHEN '60 cm Up' THEN 6
-            ELSE 7 END"
+            ELSE 7 END",
+        kel_l = crate::diameter::sql_kelas_expr("diameter_rata_cm"),
+        kel_b = crate::diameter::sql_kelas_expr("b.diameter_rata_cm"),
     );
     let sql_top = format!(
         "SELECT pembeli, COUNT(*) AS batang,

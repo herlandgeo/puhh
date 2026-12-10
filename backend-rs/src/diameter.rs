@@ -19,6 +19,12 @@ pub fn sql_kelas_expr(col: &str) -> String {
     )
 }
 
+/// Urutan kelas (1–6 menurut `KELAS_ORDER`) dari kolom diameter; tanpa diameter = 99 (paling akhir).
+pub fn sql_urut_kelas(col: &str) -> String {
+    let daftar: Vec<String> = KELAS_ORDER.iter().map(|k| format!("'{k}'")).collect();
+    format!("COALESCE(array_position(ARRAY[{}], {}), 99)", daftar.join(","), sql_kelas_expr(col))
+}
+
 /// `sql_sortimen_expr(col)`: KBK (≤19) / KBS (20-29) / KB (≥30).
 pub fn sql_sortimen_expr(col: &str) -> String {
     format!(
