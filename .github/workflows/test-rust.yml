@@ -23,5 +23,8 @@ jobs:
         working-directory: backend-rs
     steps:
       - uses: actions/checkout@v4
+      # templat .docx yang di-include_bytes! disimpan di LFS; tanpa ini yang terbaca hanya berkas penunjuk
+      - name: Ambil aset LFS backend
+        run: git lfs pull --include="backend-rs/assets/**"
       - name: Uji
         run: cargo test --locked
