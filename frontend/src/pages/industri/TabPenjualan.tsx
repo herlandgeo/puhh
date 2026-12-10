@@ -24,7 +24,7 @@ export default function TabPenjualan() {
   const [rentang, setRentang] = useState<Rentang>({ dari: '', ke: '' })
   useEffect(() => {
     api.get('/industri/penjualan-olahan/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
-  }, [refreshKey])
+  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
   const onChanged = () => setRefreshKey(k => k + 1)
 
   return (
@@ -134,8 +134,8 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   useEffect(() => {
     api.get('/industri/pembeli-list').then(r => setPembeli(r.data)).catch(() => {})
     loadStok()
-  }, [])
-  useEffect(() => { loadPoko() }, [f.jenis_produksi, f.kode_tpk])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
+  useEffect(() => { loadPoko() }, [f.jenis_produksi, f.kode_tpk]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
   // PO/Kontrak pembeli dari Master → Pembeli (terhubung ke rekap PO & plugin Pemasaran)
   const [poPembeli, setPoPembeli] = useState<Rec[]>([])
   useEffect(() => {
@@ -447,7 +447,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat penjualan'))
       .finally(() => setLoading(false))
-  }, [page, refreshKey, rentang.dari, rentang.ke])
+  }, [page, refreshKey, rentang.dari, rentang.ke]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti; rentang diwakili rentang.dari/ke
 
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 

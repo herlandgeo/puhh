@@ -1492,14 +1492,15 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
   const [fDiam, setFDiam]     = useState('')     // kelas diameter, dipisah koma
   const [fDari, setFDari]     = useState('')
   const [fKe, setFKe]         = useState('')
-  const [fq, setFq]           = useState('')
+  const [fq, setFq]           = useState('')      // teks di kotak
+  const [cari, setCari]       = useState('')      // kata cari yang diterapkan (Enter / Muat)
   const [loading, setLoading] = useState(false)
   const [rk, setRk] = useState<Rec | null>(null)
 
   const loadRekap = async () => {
     try {
       const { data } = await api.get('/penarikan/klaim/rekap',
-        { params: { kode_blok: fBlok, petak: fPetak, q: fq, tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam }, silent: true })
+        { params: { kode_blok: fBlok, petak: fPetak, q: cari, tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam }, silent: true })
       setRk(data)
     } catch { setRk(null) }
   }
@@ -1508,14 +1509,16 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
     setLoading(true)
     try {
       const { data } = await api.get('/penarikan/klaim',
-        { params: { kode_blok: fBlok, petak: fPetak, q: fq,
+        { params: { kode_blok: fBlok, petak: fPetak, q: cari,
                     tgl_dari: fDari, tgl_ke: fKe, diameter: fDiam } })
       setList(data.data || []); setTotVol(data.total_volume || 0)
       loadRekap()
     } catch { toast.error('Gagal memuat daftar klaim') }
     finally { setLoading(false) }
   }
-  useEffect(() => { loadList()   }, [fBlok, fPetak, fDari, fKe, fDiam])
+  useEffect(() => { loadList()   }, [fBlok, fPetak, fDari, fKe, fDiam, cari]) // eslint-disable-line react-hooks/exhaustive-deps -- loadList hanya membaca nilai di daftar ini
+  const terapkanCari = () => { if (fq === cari) loadList(); else setCari(fq) }
+  const bersihkanCari = () => { setFq(''); setCari('') }
 
 
   const parseIds = () => teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
@@ -1740,18 +1743,18 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
             </span>
             <TombolPratinjau
               target={() => `/api/penarikan/klaim/export?${new URLSearchParams(
-                Object.entries({ kode_blok: fBlok, petak: fPetak, q: fq, tgl_dari: fDari,
+                Object.entries({ kode_blok: fBlok, petak: fPetak, q: cari, tgl_dari: fDari,
                                  tgl_ke: fKe, diameter: fDiam })
                   .filter(([, v]) => v !== '' && v != null))}`}/>
           </div>
 
           {/* Kolom filter, satu label di atas tiap kotak */}
-          <ChipFilter bersihkan={() => { setFBlok(''); setFPetak(''); setFDiam(''); setFDari(''); setFKe(''); setFq('') }} chip={[
+          <ChipFilter bersihkan={() => { setFBlok(''); setFPetak(''); setFDiam(''); setFDari(''); setFKe(''); bersihkanCari() }} chip={[
             { label: 'Blok', nilai: fBlok, hapus: () => setFBlok('') },
             { label: 'Petak', nilai: fPetak, hapus: () => setFPetak('') },
             { label: 'Diameter', nilai: fDiam, hapus: () => setFDiam('') },
             { label: 'Tanggal klaim', nilai: (fDari || fKe) && `${fDari || '…'} s/d ${fKe || '…'}`, hapus: () => { setFDari(''); setFKe('') } },
-            { label: 'Cari', nilai: fq, hapus: () => setFq('') },
+            { label: 'Cari', nilai: cari, hapus: bersihkanCari },
           ]} />
           <div className="flex flex-wrap items-end gap-3 bf-isi">
             <div>
@@ -1778,14 +1781,14 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
               <label className="text-xs text-[var(--c-text2)] block mb-1">Cari</label>
               <input className="input text-sm" style={{ width:180 }} placeholder="ID batang / barcode / jenis…"
                 value={fq} onChange={e => setFq(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && loadList()} />
+                onKeyDown={e => e.key === 'Enter' && terapkanCari()} />
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}>
+            <button className="btn btn-secondary btn-sm" onClick={terapkanCari} disabled={loading}>
               <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Muat
             </button>
-            {(fBlok || fPetak || fDiam || fDari || fKe || fq) && (
+            {(fBlok || fPetak || fDiam || fDari || fKe || fq || cari) && (
               <button className="btn btn-secondary btn-sm"
-                onClick={() => { setFBlok(''); setFPetak(''); setFDiam(''); setFDari(''); setFKe(''); setFq('') }}>
+                onClick={() => { setFBlok(''); setFPetak(''); setFDiam(''); setFDari(''); setFKe(''); bersihkanCari() }}>
                 Reset
               </button>
             )}

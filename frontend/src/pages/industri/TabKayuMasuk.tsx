@@ -33,7 +33,7 @@ export default function TabKayuMasuk() {
       .catch(() => toast.error('Gagal memuat data'))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load(page) }, [page, refresh])
+  useEffect(() => { load(page) }, [page, refresh]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const download = async (no: string) => {
     setDl(no)

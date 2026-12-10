@@ -273,7 +273,7 @@ function RealisasiPerPetak() {
     try { const { data } = await api.get('/laporan/realisasi-petak', { params: { tahun } }); setData(data) }
     catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load()   }, [tahun])
+  useEffect(() => { load()   }, [tahun]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
 
   // Tiap bulan & tiap ringkasan tampil dua kolom: Btg lalu m3 (sama dgn Excel).
@@ -445,7 +445,7 @@ function LuasanPerPetak() {
       setRows(data.rows || []); setN(data.jumlah_melebihi || 0)
     } catch { toast.error('Gagal memuat rekap luas') } finally { setLoading(false) }
   }
-  useEffect(() => { loadRekap() }, [tahun, bulan])
+  useEffect(() => { loadRekap() }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
   useEffect(() => { api.get('/master/blok').then(r => setBlokList(r.data || [])).catch(() => {}) }, [])
 
   const tambahRealisasi = async () => {
@@ -588,8 +588,8 @@ function SipashutPelaporan() {
       setRekap(data.rows || [])
     } catch {}
   }
-  useEffect(() => { loadList() }, [])
-  useEffect(() => { loadRekap() }, [tahun, bulan])
+  useEffect(() => { loadList() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali; pencarian diterapkan dengan Enter
+  useEffect(() => { loadRekap() }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const parseIds = () => teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
 

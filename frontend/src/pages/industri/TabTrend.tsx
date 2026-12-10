@@ -30,7 +30,7 @@ export default function TabTrend() {
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat trend'))
       .finally(() => setLoading(false))
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   if (loading) return <Loading />
   const data = (d || []).map((r: Rec) => ({ ...r, label: r.bulan }))

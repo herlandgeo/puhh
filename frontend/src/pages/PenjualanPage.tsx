@@ -1029,7 +1029,7 @@ function RekapPenjualan() {
     } catch {} finally { setLoading(false) }
   }
 
-  React.useEffect(() => { load() }, [])
+  React.useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
   const TH = ({title}: { title: ReactNode }) => (
     <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
@@ -1353,7 +1353,7 @@ function RekapSKSHHK() {
   const [loading,  setLoading]  = React.useState(true)
   const BULAN = bulanOpts()
 
-  const load = React.useCallback(async (f = fil) => {
+  const load = React.useCallback(async (f: typeof fil) => {
     setLoading(true)
     try {
       const params: Rec = {}
@@ -1367,7 +1367,7 @@ function RekapSKSHHK() {
     finally { setLoading(false) }
   }, [])
 
-  React.useEffect(() => { load({ bulan:'', customer:'', kelompok_jenis:'' }) }, [])
+  React.useEffect(() => { load({ bulan:'', customer:'', kelompok_jenis:'' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
   const applyFilter = () => {
     const f = { ...fil, customer: inputCust }

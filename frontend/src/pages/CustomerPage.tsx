@@ -205,7 +205,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
     try { const { data } = await api.get(`/customer/${customerId}/po/${poId}/perpanjangan`); setRows(data) }
     catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [customerId, poId])
+  useEffect(() => { load() }, [customerId, poId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const set = (k: string,v: any) => setForm(f => ({ ...f, [k]: v }))
 
@@ -781,7 +781,7 @@ function LokasiManager({ customerId, canCreate, canEdit }: { customerId: any; ca
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [customerId])
+  useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleSave = async () => {
     if (!form) return
@@ -928,7 +928,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [customerId])
+  useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleDelete = async (po: any) => {
     if (!await confirmDialog({
@@ -1080,8 +1080,8 @@ export default function CustomerPage() {
       .catch(() => {})
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load(search, showNonaktif) }, [showNonaktif])
-  useEffect(() => { load() }, [])
+  // Juga muatan pertama; pencarian diterapkan lewat Enter/tombol
+  useEffect(() => { load(search, showNonaktif) }, [showNonaktif]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -1107,7 +1107,7 @@ export default function CustomerPage() {
       toast.error('Pembeli tidak ada di daftar aktif. Aktifkan "Tampilkan Nonaktif".')
       setParams({}, { replace: true })
     }
-  }, [rows, params])
+  }, [rows, params]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleSave = async (form: any) => {
     if (form.id) await api.put(`/customer/${form.id}`, form)

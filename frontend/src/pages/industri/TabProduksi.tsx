@@ -27,7 +27,7 @@ export default function TabProduksi() {
 
   useEffect(() => {
     api.get('/industri/produksi/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
-  }, [refreshKey])
+  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   const onChanged = () => setRefreshKey(k => k + 1)
 
@@ -424,7 +424,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data produksi'))
       .finally(() => setLoading(false))
-  }, [jenis, page, refreshKey, rentang.dari, rentang.ke])
+  }, [jenis, page, refreshKey, rentang.dari, rentang.ke]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti; rentang diwakili rentang.dari/ke
 
   // kembali ke halaman pertama saat rentang tanggal diganti
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])

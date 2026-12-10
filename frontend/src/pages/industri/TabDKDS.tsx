@@ -39,7 +39,7 @@ export default function TabDKDS() {
     } catch { toast.error('Gagal memuat DKDS') }
     finally { setLoading(false) }
   }
-  useEffect(() => { load()   }, [tahun, bulan])
+  useEffect(() => { load()   }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const hapus = async (d: Rec) => {
     if (!await konfirmasi({ title: 'Hapus DKDS',

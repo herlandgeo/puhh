@@ -96,8 +96,8 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
     finally { setLoading(false) }
   }, [q, kelompok, bulan, page])
 
-  useEffect(() => { load(1); setPage(1) }, [q, kelompok, bulan])
-  useEffect(() => { load(page) }, [page])
+  // Setiap pengubah penyaring sudah mengembalikan halaman ke 1, jadi satu efek = satu permintaan.
+  useEffect(() => { load(page) }, [load]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
     tanggal: tglLokal(),
@@ -133,7 +133,7 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
   const vsm  = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '-'
   const vkov = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi) * parseFloat(f.konversi || 0.63)).toFixed(2) : '-'
 
-  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari ID, jenis, keterangan…', { v: kelompok, set: setKelompok })
+  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari ID, jenis, keterangan…', { v: kelompok, set: v => { setKelompok(v); setPage(1) } })
   return (
     <div className="space-y-4">
       {/* Filter bar */}
@@ -277,8 +277,7 @@ function TabLHP({ rekap }: { rekap: Rec | null }) {
     } catch {} finally { setLoading(false) }
   }, [q, bulan, page])
 
-  useEffect(() => { load(1); setPage(1) }, [q, bulan])
-  useEffect(() => { load(page) }, [page])
+  useEffect(() => { load(page) }, [load]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
     no_lhp: '', tanggal: tglLokal(),
@@ -415,8 +414,7 @@ function TabPenjualan({ rekap }: { rekap: Rec | null }) {
     } catch {} finally { setLoading(false) }
   }, [q, bulan, page])
 
-  useEffect(() => { load(1); setPage(1) }, [q, bulan])
-  useEffect(() => { load(page) }, [page])
+  useEffect(() => { load(page) }, [load]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   // Load list stapel meter untuk dropdown
   useEffect(() => {

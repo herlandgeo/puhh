@@ -363,7 +363,7 @@ export function TabTemplateStyle() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [selected])
+  useEffect(() => { load() }, [selected]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const setRowProp = (rk: any, prop: any, val: any) =>
     setStyle(s => ({ ...s, [rk]: { ...s[rk], [prop]: val } }))

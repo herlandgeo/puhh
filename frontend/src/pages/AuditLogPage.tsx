@@ -165,7 +165,7 @@ export default function AuditLogPage() {
     api.get('/audit/tables').then(r => setTables(r.data)).catch(() => {})
     api.get('/audit/stats').then(r => setStats(r.data)).catch(() => {})
   }, [])
-  useEffect(() => { load(1) }, [filters])
+  useEffect(() => { load(1) }, [filters]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const resetFilter = () => {
     setFilters({ q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50 })

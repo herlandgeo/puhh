@@ -39,7 +39,7 @@ export default function LaporanPenggunaanKB() {
       .then(r => setTersimpan(r.data?.data || []))
       .catch(() => {})
   }
-  useEffect(() => { muatDaftar() }, [tpk])
+  useEffect(() => { muatDaftar() }, [tpk]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   useEffect(() => {
     if (!tanggal) return

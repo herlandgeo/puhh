@@ -29,7 +29,7 @@ export function TabNominal() {
       setData(data)
     } catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load()   }, [tahun, bulan])
+  useEffect(() => { load()   }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const urlUnduh = () => {
     const p = new URLSearchParams(

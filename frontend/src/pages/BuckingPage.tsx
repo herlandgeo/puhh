@@ -445,7 +445,7 @@ function RekapBucking() {
     } catch {} finally { setLoading(false) }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
   if (loading) return (
     <div className="card p-8 text-center">

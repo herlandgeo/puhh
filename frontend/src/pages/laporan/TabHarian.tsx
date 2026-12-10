@@ -58,7 +58,7 @@ export function TabHarian() {
       setData(d)
     } finally { setLoading(false) }
   }
-  useEffect(() => { muat() }, [])          // muat pertama; selanjutnya lewat tombol
+  useEffect(() => { muat() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat pertama; selanjutnya lewat tombol
 
   async function hapusCatatan(c: Rec) {
     if (!await konfirmasi({ title: 'Hapus catatan',

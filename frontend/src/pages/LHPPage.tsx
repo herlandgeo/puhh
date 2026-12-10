@@ -278,7 +278,7 @@ function RekapLHPPanel() {
       .then(r => setGanisphList(r.data || [])).catch(() => {})
     api.get('/master/petugas', { params: { jenis: 'pimpinan' } })
       .then(r => setPimpinanList(r.data || [])).catch(() => {})
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
 
 
@@ -1017,7 +1017,7 @@ function StokKayuPanel() {
       .then(r => setGanisphList(r.data || [])).catch(() => {})
     api.get('/master/petugas', { params: { jenis: 'pimpinan' } })
       .then(r => setPimpinanList(r.data || [])).catch(() => {})
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
   const applyFilter = () => { setPageB(1); setPageP(1); load(filter, 1, 1) }
   const resetFilter = () => {

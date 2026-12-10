@@ -287,7 +287,7 @@ export default function MapPage() {
     layerRef.current = group
     try { map.fitBounds(group.getBounds(), { padding: [20, 20] }) } catch {}
     perbaruRef.current()
-  }, [shown, mon, metric, showPetak, geo, gayaFitur, maxMetrik])
+  }, [shown, mon, metric, showPetak, geo, gayaFitur, maxMetrik, blokFitur])
 
   useEffect(() => { perbaruLabel() }, [perbaruLabel])
   useEffect(() => {

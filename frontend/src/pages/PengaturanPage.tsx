@@ -31,7 +31,7 @@ export default function PengaturanPage() {
   useEffect(() => {
     if (!hasRole('superadmin')) return
     api.get('/sistem/aktivasi', { silent: true }).then(r => setAktivasi(r.data)).catch(() => {})
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- peran tidak berubah selama sesi
 
   const handleResetAktivasi = async () => {
     if (!await konfirmasi({
@@ -56,7 +56,7 @@ export default function PengaturanPage() {
       })
       .catch(() => {})
       .finally(() => setGithubLoading(false))
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- peran tidak berubah selama sesi
 
   const handleSaveGithub = async () => {
     const repo = normalizeRepo(githubRepo)

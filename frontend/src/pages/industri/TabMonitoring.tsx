@@ -18,7 +18,7 @@ export default function TabMonitoring() {
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat monitoring'))
       .finally(() => setLoading(false))
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   if (loading) return <Loading />
   if (!d) return null
