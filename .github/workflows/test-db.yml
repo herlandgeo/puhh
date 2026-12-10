@@ -53,6 +53,8 @@ jobs:
         run: |
           psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f scripts/init_db.sql
           psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f scripts/migrate_drop_penjualan_fk.sql
+          # SQLAlchemy >= 2.1 memakai psycopg (v3) untuk postgresql:// — yang terpasang psycopg2
+          export DATABASE_URL="${DATABASE_URL/postgresql:/postgresql+psycopg2:}"
           cd backend && alembic stamp 0001 && alembic upgrade head
       - name: Bangun server Rust
         working-directory: backend-rs
