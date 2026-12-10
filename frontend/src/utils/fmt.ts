@@ -123,6 +123,14 @@ export const statusBadge = (s: string): string => ({
   VOID:    'badge-gray',
 } as Record<string, string>)[s] || 'badge-gray'
 
+/** Tanggal hari ini menurut jam LOKAL → YYYY-MM-DD untuk isian tanggal.
+ *  Jangan `new Date().toISOString().slice(0,10)`: itu tanggal UTC, sehingga di WITA/WIB sebelum
+ *  pukul 08.00/07.00 isian bawaan jatuh ke hari kemarin (dokumen resmi bertanggal mundur). */
+export function hariIni(d: Date = new Date()): string {
+  const dua = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}`
+}
+
 /** Tanggal dari server ("Fri, 05 Dec 2025 00:00:00 GMT" atau ISO) → YYYY-MM-DD untuk input date. */
 export function tglInput(s?: string | null): string {
   if (!s) return ''

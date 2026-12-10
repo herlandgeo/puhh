@@ -11,7 +11,7 @@ import {
   Mail, Send, Settings, AlertCircle, Layers, Edit2, Save, FileSpreadsheet, History, Scissors
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api, { tampilGalat } from '../utils/api'
+import api, { tampilGalat, pesanGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import HistoryModal from '../components/HistoryModal'
 import KpiStrip, { rincianBV } from '../components/KpiStrip'
@@ -25,26 +25,13 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, hariIni } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
 import Spinner from '../components/Spinner'
 import { tinggiVh } from '../utils/tinggi'
 import { usePopupTutup } from '../hooks/usePopupTutup'
-// ── Toast helper ────────────────────────────────────────
-function useToast() {
-  const [msg, setMsg] = useState<Rec | null>(null)
-  const show = (text: string, type='success') => { setMsg({text,type}); setTimeout(()=>setMsg(null),4000) }
-  const Toast = () => msg ? (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl font-semibold text-sm shadow-xl"
-      style={{background:msg.type==='success'?'var(--c-success)':'var(--c-danger)',color:'#fff'}}>
-      {msg.type==='success'?'✓':'✗'} {msg.text}
-    </div>
-  ) : null
-  return { show, Toast }
-}
-
 // ── Modal Kirim Email ─────────────────────────────────────
 function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: string; defaultEmail?: string; onClose: (...args: any[]) => any }) {
   usePopupTutup(onClose)
@@ -529,12 +516,16 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
 }
 
 function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
-  usePopupTutup(onClose)
+  // Simpan sebagian berhasil: dialog tetap terbuka supaya daftar batang yang gagal terbaca.
+  // Menutup dialog dalam keadaan ini tetap memuat ulang daftar (lewat onSaved).
+  const [hasilSebagian, setHasilSebagian] = useState<string | null>(null)
+  const tutup = () => (hasilSebagian ? onSaved(hasilSebagian) : onClose())
+  usePopupTutup(tutup)
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
     no_skshhk:'', no_dkb:'',
-    tanggal_skshhk: new Date().toISOString().slice(0,10),
+    tanggal_skshhk: hariIni(),
     pembeli: initialExtra?.pembeli || '',
     tujuan_skshhk: initialExtra?.tujuan || '',
     alat_angkut: initialExtra?.alat_angkut || '',
@@ -570,20 +561,25 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 
   const handleCek = async () => {
     const ids = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
-    if (!ids.length) { setErrMsg('Masukkan minimal 1 ID kayu'); return }
+    // kepala dokumen diperiksa di sini, bukan baru saat Simpan di langkah 2
+    const kurang = [!header.id_customer && !header.pembeli.trim() && 'Pembeli',
+      !header.no_skshhk.trim() && 'No. SKSHHK', !header.tanggal_skshhk && 'Tanggal SKSHHK'].filter(Boolean)
+    if (kurang.length) { setErrMsg(`${kurang.join(', ')} wajib diisi sebelum cek stok.`); return }
+    if (!ids.length) { setErrMsg('Masukkan minimal 1 ID batang.'); return }
+    if (ids.length > 500) { setErrMsg(`Maksimal 500 ID sekaligus (terisi ${ids.length}).`); return }
+    const unik = [...new Set(ids)]
     setChecking(true); setErrMsg('')
     try {
-      const results = await Promise.all(ids.map(id =>
-        api.get(`/penjualan/cek-stok/${encodeURIComponent(id)}`, {silent:true})
-          .then(r => ({...r.data, id_kayu:id}))
-          .catch(e => ({
-            id_kayu:id, tersedia:false,
-            status: e.response?.status===404?'TIDAK_ADA':'ERROR',
-            pesan:  e.response?.data?.pesan||'ID tidak ditemukan',
-            potongan_aktif: e.response?.data?.potongan_aktif||null,
-          }))
-      ))
-      setChecked(results); setStep(2)
+      // satu permintaan untuk semua ID (basis data jauh: satu perjalanan per ID terlalu lama)
+      const {data} = await api.post<Rec[]>('/penjualan/cek-stok', {ids: unik}, {silent:true})
+      const ganda = ids.filter((id, i) => ids.indexOf(id) !== i)
+      setChecked([...data, ...[...new Set(ganda)].map(id => ({
+        id_kayu: id, tersedia: false, status: 'GANDA', pesan: 'ID ganda di daftar, hanya dihitung sekali',
+      }))])
+      setStep(2)
+    } catch (e) {
+      // gangguan jaringan/server ≠ "ID tidak ditemukan": tetap di langkah 1, daftar tidak hilang
+      setErrMsg(pesanGalat(e, 'Cek stok gagal. Periksa koneksi lalu coba lagi.'))
     } finally { setChecking(false) }
   }
 
@@ -628,11 +624,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
       })
       if (data.errors > 0) {
         const detail = (data.error_detail || []).map((e: Rec) => `${e.id_kayu}: ${e.error}`).join('\n')
-        setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal:\n${detail}`)
-        if (data.inserted > 0) {
-          onSaved(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
-          onClose()
-        }
+        setErrMsg(`${data.inserted} batang tersimpan, ${data.errors} gagal:\n${detail}`)
+        if (data.inserted > 0) setHasilSebagian(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
         return
       }
       onSaved(`${data.inserted} batang berhasil dijual - SKSHHK: ${header.no_skshhk}`)
@@ -679,13 +672,13 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
               ))}
             </div>
           </div>
-          <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
+          <button aria-label="Tutup" title="Tutup" onClick={tutup} className="p-1.5 rounded-lg" style={{color:'var(--c-text2)'}}><X size={18}/></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {errMsg && (
-            <div className="rounded-xl p-3 text-sm font-semibold" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid var(--t-merah-garis)'}}>
-              ✗ {errMsg}
+            <div role="alert" className="rounded-xl p-3 text-sm font-semibold flex gap-2 whitespace-pre-line" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid var(--t-merah-garis)'}}>
+              <XCircle size={16} className="flex-shrink-0 mt-0.5" aria-hidden="true"/><span>{errMsg}</span>
             </div>
           )}
 
@@ -771,6 +764,31 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
           {/* ── Step 2: Konfirmasi ── */}
           {step===2 && (
             <div className="space-y-4">
+              {/* Kepala dokumen yang akan disimpan: terlihat tepat sebelum Simpan */}
+              <div className="rounded-lg px-3 py-2 flex items-start gap-3 text-xs"
+                style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
+                <dl className="grid flex-1 gap-x-4 gap-y-1" style={{gridTemplateColumns:'auto 1fr auto 1fr'}}>
+                  <dt style={{color:'var(--c-text2)'}}>No. SKSHHK</dt>
+                  <dd className="font-mono font-semibold" style={{color:'var(--c-text)'}}>{header.no_skshhk}</dd>
+                  <dt style={{color:'var(--c-text2)'}}>Tanggal</dt>
+                  <dd style={{color:'var(--c-text)'}}>{fmtTgl(header.tanggal_skshhk)}</dd>
+                  <dt style={{color:'var(--c-text2)'}}>Pembeli</dt>
+                  <dd className="font-semibold" style={{color:'var(--c-text)'}}>{header.pembeli}</dd>
+                  <dt style={{color:'var(--c-text2)'}}>No. PO</dt>
+                  <dd style={{color:'var(--c-text)'}}>{header.po_perjanjian || ((selectedCust?.po_list || []).length > 1 ? 'Per batang, menurut blok' : '-')}</dd>
+                  {(header.no_dkb || header.alat_angkut) && <>
+                    <dt style={{color:'var(--c-text2)'}}>No. DKB</dt>
+                    <dd className="font-mono" style={{color:'var(--c-text)'}}>{header.no_dkb || '-'}</dd>
+                    <dt style={{color:'var(--c-text2)'}}>Alat angkut</dt>
+                    <dd style={{color:'var(--c-text)'}}>{[header.alat_angkut, header.jenis_kendaraan].filter(Boolean).join(' · ') || '-'}</dd>
+                  </>}
+                </dl>
+                {!hasilSebagian && (
+                  <button type="button" onClick={()=>setStep(1)} className="btn btn-secondary btn-sm flex-shrink-0">
+                    <Edit2 size={13}/> Ubah
+                  </button>
+                )}
+              </div>
               {/* Summary */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="card p-3 text-center">
@@ -833,15 +851,17 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 
         <div className="flex justify-between px-6 py-4 flex-shrink-0"
           style={{borderTop:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
-          {step===2
+          {hasilSebagian
+            ? <button onClick={tutup} className="btn btn-primary">Selesai</button>
+            : step===2
             ? <button onClick={()=>setStep(1)} className="btn btn-secondary">← Kembali</button>
             : <button onClick={onClose} className="btn btn-secondary">Batal</button>}
           {step===1 && (
             <button onClick={handleCek} disabled={checking||!batangInput.trim()} className="btn btn-primary">
-              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek…</>:<>Cek Stok <ArrowRight size={14}/></>}
+              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek {new Set(batangInput.split(/[\n,\s]+/).filter(Boolean).map(x=>x.toUpperCase())).size} ID…</>:<>Cek Stok <ArrowRight size={14}/></>}
             </button>
           )}
-          {step===2 && (
+          {step===2 && !hasilSebagian && (
             <button onClick={handleSimpan} disabled={saving||!tersedia.length} className="btn btn-primary">
               {saving?<><RefreshCw size={14} className="animate-spin"/> Menyimpan…</>
                      :<><ShoppingCart size={14}/> Simpan ({
@@ -1584,7 +1604,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const emptyForm = {
     id_customer: null,
     no_skshhk: '', no_dkb: '', no_po: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: hariIni(),
     tujuan: '', alamat: '', lokasi_bongkar: '',
     jenis: '', volume: '', keterangan: ''
   }
@@ -1889,8 +1909,10 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 }
 
 export default function PenjualanPage() {
-  const { hasRole }                   = useAuth()
-  const { show: toast, Toast }        = useToast()
+  const { hasRole, user }             = useAuth()
+  const konfirmasi                    = useConfirm()
+  // sama dengan butuh_edit di server: admin = pengawas, tidak boleh mengubah/menghapus transaksi
+  const bolehUbah = user?.role === 'operator' || user?.role === 'superadmin'
   const [rows,    setRows]            = useState<PenjualanRow[]>([])
   const [pg,      setPg]              = useState({page:1,total:0,total_pages:1})
   const [perPage, setPerPage]         = useState(50)
@@ -1931,8 +1953,10 @@ export default function PenjualanPage() {
     } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
+  const muatStats = useCallback(() => { api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{}) }, [])
+
   useEffect(() => {
-    api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{})
+    muatStats()
     // Cek apakah ada ID dari halaman QR
     const qrIds = sessionStorage.getItem('sipuhh_qr_ids')
     if (qrIds) {
@@ -1942,7 +1966,7 @@ export default function PenjualanPage() {
       if (ex) { try { setInitialExtra(JSON.parse(ex)) } catch {} ; sessionStorage.removeItem('sipuhh_qr_extra') }
       setModal('tambah')
     }
-  }, [])
+  }, [muatStats])
   useEffect(() => { load(1) }, [load])
 
   // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
@@ -2053,39 +2077,42 @@ export default function PenjualanPage() {
         <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
           <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
-          {hasRole('admin') && (
+          {bolehUbah && (
             <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
           )}
         </span>) },
   ]
 
   const handleBatal = async (id: string, id_kayu: any) => {
-    const alasan = window.prompt(`Alasan batal transaksi ${id_kayu}?`)
-    if (alasan===null) return
+    const ya = await konfirmasi({
+      title: 'Batalkan penjualan?',
+      message: `Penjualan batang ${id_kayu} dihapus dan batangnya kembali ke stok.`,
+      confirmText: 'Batalkan penjualan', cancelText: 'Kembali', variant: 'danger',
+    })
+    if (!ya) return
     try {
-      await api.delete(`/penjualan/${id}`, {data:{alasan}})
-      toast('Transaksi dibatalkan')
-      load(pg.page)
-    } catch(e) { toast(e.response?.data?.error||'Gagal batal','error') }
+      await api.delete(`/penjualan/${id}`)
+      toast.success('Penjualan dibatalkan')   // diredam api.ts bila ditahan untuk persetujuan
+      muatStats(); load(pg.page)
+    } catch (e) { tampilGalat(e, 'Gagal membatalkan penjualan') }
   }
 
   return (
     <div className="page-enter space-y-5">
-      <Toast/>
       {showEmailCfg && <EmailConfigModal onClose={()=>setShowEmailCfg(false)}/>}
       {modal==='tambah' && (
         <InputSKSHHKModal
           initialIds={initialIds}
           initialExtra={initialExtra}
           onClose={()=>{ setModal(null); setInitialIds(''); setInitialExtra(null) }}
-          onSaved={(msg: string)=>{ toast(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
+          onSaved={(msg: string)=>{ toast.success(msg); setModal(null); setInitialIds(''); setInitialExtra(null); muatStats(); load(1) }}
         />
       )}
       {typeof modal === 'object' && modal?.skshhk && (
-        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ setStats(null); load(1) }}/>
+        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ muatStats(); load(1) }}/>
       )}
       {modal==='upload' && (
-        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast(msg); setModal(null); load(1) }}/>
+        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast.success(msg); setModal(null); load(1) }}/>
       )}
 
 

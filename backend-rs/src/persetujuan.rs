@@ -99,6 +99,7 @@ const BACA_SAJA: &[&str] = &[
     "/api/penarikan/klaim/resolve",
     "/api/laporan/sipashut/lapor/resolve",
     "/api/afkir-kb/resolve",
+    "/api/penjualan/cek-stok",
 ];
 
 /// `?uji=1` hanya dihormati handler unggah Pengukuran (pratinjau tanpa tulis). Flag lain

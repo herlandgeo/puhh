@@ -23,12 +23,12 @@ use std::net::SocketAddr;
 #[derive(Clone, Default)]
 pub struct KolomTambahan(pub Vec<String>);
 
-const LEWATI: [&str; 12] = [
+const LEWATI: [&str; 13] = [
     "/api/auth/forget-device", // tanpa login: jangan biarkan orang luar menulis audit_log
     "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/quick-login", "/api/auth/ping",
     "/api/preview", "/api/qr/generate-batch", "/api/pengukuran/cari-bulk",
     "/api/pengukuran/buku-ukur/lookup", "/api/penarikan/klaim/resolve",
-    "/api/laporan/sipashut/lapor/resolve",
+    "/api/laporan/sipashut/lapor/resolve", "/api/penjualan/cek-stok",
 ];
 const RAHASIA: [&str; 9] = ["password", "password_baru", "password_lama", "token", "validator",
     "secret", "github_token", "fonnte_token", "api_key"];
