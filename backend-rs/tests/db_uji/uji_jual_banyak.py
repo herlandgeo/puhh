@@ -1,28 +1,13 @@
 # Uji jalur POST /api/penjualan {batang:[...]} di DB UJI lokal, lalu pulihkan keadaan.
-import json, os, re, sys, time, uuid
-import jwt, psycopg2, requests
+import json, os, sys, uuid
+import requests
 
-ROOT = sys.argv[1]
-BASE = sys.argv[2]  # mis. http://127.0.0.1:5011
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _uji import sambung, header
 
-
-def env(f, k):
-    m = re.search(rf"^{k}=(.+)$", open(os.path.join(ROOT, f), encoding="utf-8").read(), re.M)
-    return m.group(1).strip().strip('"')
-
-
-url = env("backend/.env.uji", "TEST_DATABASE_URL")
-assert "127.0.0.1:5433/sipuhh_uji" in url, "bukan DB uji"
-db = psycopg2.connect(url)
-db.autocommit = True
-c = db.cursor()
-c.execute("SELECT id FROM m_user WHERE role='superadmin' AND status='Aktif' LIMIT 1")
-uid = c.fetchone()[0]
-now = int(time.time()) - 300
-tok = jwt.encode({"fresh": False, "iat": now, "jti": str(uuid.uuid4()), "type": "access", "sub": str(uid),
-                  "nbf": now, "exp": now + 3600, "username": "uji", "nama": "uji", "role": "superadmin"},
-                 env("backend/.env", "JWT_SECRET_KEY"), algorithm="HS256")
-H = {"Authorization": f"Bearer {tok}"}
+root, BASE = sys.argv[1], sys.argv[2]
+db, c = sambung(root)
+H = header(root, c)
 
 c.execute("""SELECT id_kayu FROM t_lhp_batang l WHERE status_baris='AKTIF'
              AND NOT EXISTS(SELECT 1 FROM t_penjualan p WHERE p.id_kayu=l.id_kayu) LIMIT 3""")
@@ -53,7 +38,6 @@ try:
     c.execute("SELECT COUNT(*) FROM t_lhp_batang WHERE id_kayu=ANY(%s) AND status_baris='TERJUAL'", (batang,)); assert c.fetchone()[0] == len(batang)
     if pot:
         c.execute("SELECT status FROM t_bucking WHERE id_potongan=%s", (pot[0],)); assert c.fetchone()[0] == "TERJUAL"
-    c.execute("SELECT DISTINCT created_by FROM audit_log WHERE tabel='t_penjualan' ORDER BY 1 DESC LIMIT 1") if False else None
     # 2) dijual ulang = semua ditolak "Sudah terjual"
     r = requests.post(f"{BASE}/api/penjualan", headers=H, timeout=120,
                       json={"no_skshhk": NO + "B", "pembeli": "UJI", "tanggal_skshhk": "2026-11-23", "batang": isi})

@@ -421,7 +421,7 @@ npm test        # vitest run, uji di src/utils/__tests__/
 - `eslint.config.js` sengaja hanya memasang aturan penanda bug: `no-undef`, aturan Hooks, `no-unused-vars`, dan larangan `confirm()`/`alert()` bawaan peramban (pakai `useConfirm()` / `toast`). Aturan gaya plugin react-hooks v7 dimatikan dengan alasan tertulis di berkasnya.
 - `react/jsx-uses-vars` **wajib menyala** — tanpa itu komponen yang hanya dipakai sebagai tag JSX (mis. `<Icon />` dari prop `icon: Icon`) dilaporkan "tidak terpakai", dan menghapusnya merusak layar.
 - Peringatan `react-hooks/exhaustive-deps` (45 sisa) dibiarkan sebagai sinyal; CI hanya gagal pada galat.
-- CI: `.github/workflows/test-frontend.yml` (lint + typecheck + uji + build) dan `test-rust.yml` (`cargo test --locked`) berjalan di **setiap push ke branch mana pun, setiap tag `v*`**, dan PR; `rilis.yml` memeriksa tag rilis. `test-backend.yml` (pytest Flask) sudah dihapus bersama Flask.
+- CI: `.github/workflows/test-frontend.yml` (lint + typecheck + uji + build), `test-rust.yml` (`cargo test --locked`) dan `test-db.yml` (uji DB nyata, lihat *Backend — Rust*) berjalan di **setiap push ke branch mana pun, setiap tag `v*`**, dan PR; `rilis.yml` memeriksa tag rilis. `test-backend.yml` (pytest Flask) sudah dihapus bersama Flask.
 
 ### Backend — Rust
 
@@ -429,7 +429,7 @@ npm test        # vitest run, uji di src/utils/__tests__/
 cd backend-rs && cargo test --lib     # uji unit (CI: cargo test --locked)
 ```
 
-Uji yang butuh DB nyata ada di `backend-rs/tests/db_uji/` dan hanya boleh diarahkan ke DB uji lokal (lihat di atas). Logika murni (hitung, parser, aturan izin) diuji di modul `#[cfg(test)]` berkasnya sendiri.
+Uji yang butuh DB nyata ada di `backend-rs/tests/db_uji/` dan hanya boleh diarahkan ke DB uji lokal (lihat di atas). **CI** (`test-db.yml`, sejak 2026-12-11): skema dibangun dari nol (init_db.sql → Alembic → DDL Rust saat server menyala) di PostgreSQL 17, diisi `tests/db_uji/seed_ci.sql` (data sintetis), lalu `uji_jual_banyak`, `uji_race`, `uji_lhp_pengukuran`, `uji_rls` dijalankan. Jadi migrasi/DDL yang gagal di DB kosong juga ketahuan. Uji DB baru: data yang dibutuhkan ditambahkan ke `seed_ci.sql`. Logika murni (hitung, parser, aturan izin) diuji di modul `#[cfg(test)]` berkasnya sendiri.
 
 ---
 
@@ -593,7 +593,6 @@ Scope = `utils.industri.INDUSTRI_KEYWORDS` (`"itci kartika"`, `"iui pt. itci"`, 
 
 | Fitur | Keterangan |
 |---|---|
-| **Integration test DB nyata** | Sebagian ada di `backend-rs/tests/db_uji/` (`uji_race.py`, `uji_jual_banyak.py`, `uji_lhp_pengukuran.py`), dijalankan manual ke DB uji, belum di CI. Perlu: race-condition double-sell end-to-end, generate LHP dari LHC dengan fixture DB |
 | **Monitoring/health dashboard** | Hanya `/api/health` endpoint. Tidak ada Prometheus/Grafana atau error alerting |
 | **Multi-TPK support** | Skema support `m_tpk` tapi UI belum handle workflow multi-TPK |
 | **Versi mobile/responsive** | Frontend belum dioptimasi untuk layar kecil (< 768px) |
