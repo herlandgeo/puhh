@@ -291,10 +291,11 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
 // ── Koreksi data penjualan yang salah input (superadmin) ─────────
 function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => void; onSimpan: (noBaru: string) => void }) {
   const [customers, setCustomers] = useState<Rec[]>([])
-  const [f, setF] = useState({
+  const [awal] = useState(() => ({
     no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
     id_customer: data.id_customer ?? null as number | null, pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '',
-  })
+  }))
+  const [f, setF] = useState(awal)
   // kosong = semua baris SKSHHK
   const [pilih, setPilih] = useState<Set<number>>(new Set())
   const [simpan, setSimpan] = useState(false)
@@ -305,9 +306,15 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
 
   const kirim = async () => {
     if (!f.no_skshhk.trim() || !f.tanggal_skshhk || !f.pembeli.trim()) { toast.error('No. SKSHHK, tanggal, dan pembeli wajib diisi'); return }
+    // hanya isian yang diubah dikirim: No. PO tiap batang bisa berbeda, jangan ditimpa PO batang pertama
+    const ubah: Rec = {}
+    for (const k of ['no_skshhk', 'no_dkb', 'tanggal_skshhk', 'po_perjanjian'] as const) if (f[k] !== awal[k]) ubah[k] = f[k]
+    if (pilih.size && batang.some(b => pilih.has(b.id) && (b.po_perjanjian || '') !== f.po_perjanjian)) ubah.po_perjanjian = f.po_perjanjian
+    if (f.id_customer !== awal.id_customer || f.pembeli !== awal.pembeli) { ubah.id_customer = f.id_customer; ubah.pembeli = f.pembeli }
+    if (!Object.keys(ubah).length) { toast.error('Belum ada yang diubah'); return }
     setSimpan(true)
     try {
-      const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...f, ids: [...pilih] })
+      const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...ubah, ids: [...pilih] })
       toast.success(`${h.diubah} baris penjualan dikoreksi`)
       onSimpan(f.no_skshhk.trim())
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan koreksi') } finally { setSimpan(false) }

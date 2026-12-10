@@ -579,9 +579,12 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="0.0001" min="0" value={form.volume_stapel_rc_m3} onChange={e=>set('volume_stapel_rc_m3',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      {blok.length === 0 && <>
+      {/* harga gabungan tetap ada: dipakai penjualan dari blok di luar rincian (dibolehkan) */}
+      <>
       <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'var(--c-warn)'}}>
-        Harga per Kelompok (Rp/m³) <span className="font-normal normal-case" style={{color:'var(--c-text3)'}}>· berlaku bila PO tanpa rincian blok; tambahkan rincian blok bila harga tiap blok berbeda</span>
+        Harga per Kelompok (Rp/m³) <span className="font-normal normal-case" style={{color:'var(--c-text3)'}}>{blok.length === 0
+          ? '· berlaku bila PO tanpa rincian blok; tambahkan rincian blok bila harga tiap blok berbeda'
+          : '· untuk penjualan dari blok di luar rincian; blok yang dirinci memakai harganya sendiri'}</span>
       </div>
       <div className="grid grid-cols-3 gap-3">
         <div>
@@ -597,7 +600,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="1" min="0" value={form.harga_ki_rp} onChange={e=>set('harga_ki_rp',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      </>}
+      </>
       <BlokPO blok={blok} setBlok={setBlok} opsi={opsiBlok}
         kontrak={{ meranti: angka(form.volume_meranti_m3) + angka(initial?.tambah_meranti) - dialokasiPerpanjangan('meranti'),
                    rc:      angka(form.volume_rc_m3)      + angka(initial?.tambah_rc)      - dialokasiPerpanjangan('rc') }}/>

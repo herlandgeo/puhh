@@ -289,12 +289,10 @@ function FormPo({ idBuyer, po, onSelesai, onBatal }: { idBuyer: number; po?: Po;
         <Medan label="Tanggal berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={i.tgl_berakhir} onChange={ubah('tgl_berakhir')} /></Medan>
         <Medan label="Volume Meranti (m³)" galat={galat.volume_meranti_m3}><input className="input" inputMode="decimal" value={i.volume_meranti_m3} onChange={ubah('volume_meranti_m3')} /></Medan>
         <Medan label="Volume RC (m³)" galat={galat.volume_rc_m3}><input className="input" inputMode="decimal" value={i.volume_rc_m3} onChange={ubah('volume_rc_m3')} /></Medan>
-        {/* harga gabungan hanya untuk PO tanpa rincian blok; tiap blok punya harganya sendiri */}
-        {blok.length === 0 && <>
-        <Medan label="Harga Meranti (Rp/m³)" galat={galat.harga_meranti_rp}><input className="input" inputMode="decimal" value={i.harga_meranti_rp} onChange={ubah('harga_meranti_rp')} /></Medan>
-        <Medan label="Harga RC (Rp/m³)" galat={galat.harga_rc_rp}><input className="input" inputMode="decimal" value={i.harga_rc_rp} onChange={ubah('harga_rc_rp')} /></Medan>
-        <Medan label="Harga KI (Rp/m³)" galat={galat.harga_ki_rp}><input className="input" inputMode="decimal" value={i.harga_ki_rp} onChange={ubah('harga_ki_rp')} /></Medan>
-        </>}
+        {/* harga gabungan tetap ada: dipakai penjualan dari blok di luar rincian (blok yang dirinci memakai harganya sendiri) */}
+        <Medan label={blok.length ? 'Harga Meranti di luar rincian blok (Rp/m³)' : 'Harga Meranti (Rp/m³)'} galat={galat.harga_meranti_rp}><input className="input" inputMode="decimal" value={i.harga_meranti_rp} onChange={ubah('harga_meranti_rp')} /></Medan>
+        <Medan label={blok.length ? 'Harga RC di luar rincian blok (Rp/m³)' : 'Harga RC (Rp/m³)'} galat={galat.harga_rc_rp}><input className="input" inputMode="decimal" value={i.harga_rc_rp} onChange={ubah('harga_rc_rp')} /></Medan>
+        <Medan label={blok.length ? 'Harga KI di luar rincian blok (Rp/m³)' : 'Harga KI (Rp/m³)'} galat={galat.harga_ki_rp}><input className="input" inputMode="decimal" value={i.harga_ki_rp} onChange={ubah('harga_ki_rp')} /></Medan>
         <Medan label="Keterangan"><input className="input" value={i.keterangan ?? ''} onChange={ubah('keterangan')} /></Medan>
       </div>
       {!po && <><h3>Blok kontrak (boleh lebih dari satu)</h3><EditorBlok blok={blok} setBlok={setBlok} galat={galat.blok} /></>}

@@ -331,22 +331,47 @@ async fn ubah_skshhk(u: AuthUser, State(s): State<AppState>, Path(no): Path<Stri
     }
     let n = p.ikat_str(&no);
     let pilih = if ids.is_empty() { String::new() } else { format!(" AND id = ANY(string_to_array({}, ',')::int[])", p.ikat_str(&ids.join(","))) };
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     // Pindah ke pembeli non-industri dilarang bila batangnya sudah diolah industri.
     if d.contains_key("pembeli") && !ke_industri(d.get("pembeli")) {
-        if let Some(m) = terpakai_industri(&mut c, Some(&no), &ids).await? {
+        if let Some(m) = terpakai_industri(&mut tx, Some(&no), &ids).await? {
             return galat(StatusCode::CONFLICT, &m);
         }
     }
     let n_ubah = p
         .kueri(&format!("UPDATE t_penjualan SET {} WHERE no_skshhk={n}{pilih}", sets.join(", ")))
-        .execute(&mut *c)
+        .execute(&mut *tx)
         .await
         .map_err(db::galat_db)?
         .rows_affected();
     if n_ubah == 0 {
         return galat(StatusCode::NOT_FOUND, "Baris penjualan tidak ditemukan");
     }
+    // Nomor SKSHHK berganti: catatan industri yang memakai nomor itu ikut pindah.
+    if let Some(baru) = sql(d.get("no_skshhk")).map(|t| t.trim().to_string()).filter(|b| *b != no) {
+        sqlx::query(
+            "UPDATE t_produksi_bahan b SET no_skshhk = $2 FROM t_penjualan pj
+              WHERE b.no_skshhk = $1 AND pj.no_skshhk = $2 AND pj.id_kayu = b.id_kayu
+                AND b.is_bucking = COALESCE(pj.is_bucking, FALSE)",
+        )
+        .bind(&no)
+        .bind(&baru)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+        // header Daftar Kayu Diterima hanya pindah bila seluruh SKSHHK berganti nomor (dan nomor baru belum punya)
+        sqlx::query(
+            "UPDATE t_daftar_kayu_terima d SET no_skshhk = $2
+              WHERE d.no_skshhk = $1 AND NOT EXISTS (SELECT 1 FROM t_penjualan WHERE no_skshhk = $1)
+                AND NOT EXISTS (SELECT 1 FROM t_daftar_kayu_terima x WHERE x.industri_nama = d.industri_nama AND x.no_skshhk = $2)",
+        )
+        .bind(&no)
+        .bind(&baru)
+        .execute(&mut *tx)
+        .await
+        .map_err(db::galat_db)?;
+    }
+    tx.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::OK, json!({ "ok": true, "diubah": n_ubah }))
 }
 
