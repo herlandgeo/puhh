@@ -11,7 +11,7 @@ import { useAuth } from '../hooks/useAuth'
 import { CURRENT_VERSION, normalizeRepo, isNewer, cekPembaruanSekarang, klikPembaruan } from '../hooks/useUpdateCheck'
 import type { JawabanCek } from '../hooks/useUpdateCheck'
 import { IS_MOBILE } from '../mobile/platform'
-import { fmtTglSlashJam } from '../utils/fmt'
+import { fmtTglSlashJam, tglLokal } from '../utils/fmt'
 
 import Spinner from '../components/Spinner'
 import PengaturanAsisten from '../components/PengaturanAsisten'
@@ -99,7 +99,7 @@ export default function PengaturanPage() {
     setBackupLoading(true)
     try {
       const resp = await api.get('/admin/backup', { responseType: 'blob' })
-      const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+      const today = tglLokal().replace(/-/g, '')
       const url   = URL.createObjectURL(resp.data)
       const a     = document.createElement('a')
       a.href      = url

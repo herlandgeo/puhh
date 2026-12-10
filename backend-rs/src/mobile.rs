@@ -67,16 +67,16 @@ async fn beranda(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                  + (SELECT COALESCE(SUM(b.volume_m3), 0)::float FROM t_bucking b WHERE b.status = 'AKTIF' AND NOT EXISTS (
                       SELECT 1 FROM t_penjualan p WHERE p.id_kayu = b.id_potongan AND p.is_bucking = TRUE)) AS stok_volume,
                (SELECT COUNT(*) FROM t_lhp_batang WHERE status_baris = 'DIBUCKING') AS dibucking_batang,
-               (SELECT COUNT(*) FROM t_bucking WHERE tanggal_bucking = (NOW() AT TIME ZONE 'Asia/Jakarta')::date) AS bucking_hari_ini,
-               (SELECT COUNT(DISTINCT no_skshhk) FROM t_penjualan WHERE tanggal_skshhk = (NOW() AT TIME ZONE 'Asia/Jakarta')::date) AS skshhk_hari_ini,
-               (SELECT COALESCE(SUM(volume_jual), 0)::float FROM t_penjualan WHERE tanggal_skshhk = (NOW() AT TIME ZONE 'Asia/Jakarta')::date) AS jual_hari_ini,
+               (SELECT COUNT(*) FROM t_bucking WHERE tanggal_bucking = (NOW() AT TIME ZONE 'Asia/Makassar')::date) AS bucking_hari_ini,
+               (SELECT COUNT(DISTINCT no_skshhk) FROM t_penjualan WHERE tanggal_skshhk = (NOW() AT TIME ZONE 'Asia/Makassar')::date) AS skshhk_hari_ini,
+               (SELECT COALESCE(SUM(volume_jual), 0)::float FROM t_penjualan WHERE tanggal_skshhk = (NOW() AT TIME ZONE 'Asia/Makassar')::date) AS jual_hari_ini,
                (SELECT COALESCE(SUM(volume_jual), 0)::float FROM t_penjualan
-                  WHERE tanggal_skshhk >= DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Jakarta')::date)) AS jual_bulan_ini,
+                  WHERE tanggal_skshhk >= DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Makassar')::date)) AS jual_bulan_ini,
                (SELECT COUNT(DISTINCT no_skshhk) FROM t_penjualan
-                  WHERE tanggal_skshhk >= DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Jakarta')::date)) AS skshhk_bulan_ini,
+                  WHERE tanggal_skshhk >= DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Makassar')::date)) AS skshhk_bulan_ini,
                (SELECT COALESCE(json_agg(t ORDER BY t.tgl), '[]'::json) FROM (
                   SELECT tanggal_skshhk::text AS tgl, SUM(volume_jual)::float AS vol
-                  FROM t_penjualan WHERE tanggal_skshhk >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date - 6 GROUP BY 1) t) AS trend7,
+                  FROM t_penjualan WHERE tanggal_skshhk >= (NOW() AT TIME ZONE 'Asia/Makassar')::date - 6 GROUP BY 1) t) AS trend7,
                (SELECT COALESCE(json_agg(k ORDER BY k.kelompok), '[]'::json) FROM (
                   SELECT COALESCE(kelompok_jenis, '-') AS kelompok, COUNT(*) AS batang, SUM(volume_m3)::float AS vol FROM (
                     SELECT kelompok_jenis, volume_m3 FROM t_lhp_batang WHERE status_baris = 'AKTIF'
@@ -90,8 +90,8 @@ async fn beranda(_u: AuthUser, State(s): State<AppState>) -> Hasil {
                   SELECT no_skshhk, MAX(pembeli) AS pembeli, SUM(volume_jual)::float AS vol,
                          COUNT(*) AS batang, MAX(tanggal_skshhk)::text AS tgl
                   FROM t_penjualan WHERE no_skshhk IS NOT NULL AND tanggal_skshhk >= LEAST(
-                      DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Jakarta')::date)::date,
-                      (NOW() AT TIME ZONE 'Asia/Jakarta')::date - 6)
+                      DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Makassar')::date)::date,
+                      (NOW() AT TIME ZONE 'Asia/Makassar')::date - 6)
                   GROUP BY no_skshhk ORDER BY MAX(tanggal_skshhk) DESC, no_skshhk DESC LIMIT 500) x) AS terbaru",
         ),
     )

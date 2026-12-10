@@ -25,7 +25,7 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, tglLokal } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
@@ -541,7 +541,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
     no_skshhk:'', no_dkb:'',
-    tanggal_skshhk: new Date().toISOString().slice(0,10),
+    tanggal_skshhk: tglLokal(),
     pembeli: initialExtra?.pembeli || '',
     tujuan_skshhk: initialExtra?.tujuan || '',
     alat_angkut: initialExtra?.alat_angkut || '',
@@ -1471,7 +1471,7 @@ function RekapSKSHHK() {
                     {label:'KBB (Ø ≥ 30 cm)',  cols:2, align:'center'},
                     {label:'Total',      cols:2, align:'center'},
                   ] as { label: string; cols: number; align: CSSProperties['textAlign'] }[]).map((h,i)=>(
-                    <th key={i} colSpan={h.cols} style={{
+                    <th key={i} colSpan={h.cols} rowSpan={h.cols === 1 ? 2 : 1} style={{
                       padding:'8px 8px', textAlign:h.align, color:'#fff',
                       fontWeight:700, fontSize:11, whiteSpace:'nowrap',
                       borderRight: i===4||i===5||i===7 ? '1px solid rgba(255,255,255,0.2)' : undefined,
@@ -1479,13 +1479,12 @@ function RekapSKSHHK() {
                   ))}
                 </tr>
                 <tr style={{background:'#2d4a6e'}}>
-                  {['Tanggal','Pembeli','No. SKSHHK','Kel. Jenis','Jenis Kayu',
-                    'Batang','Vol (m³)','Batang','Vol (m³)',
+                  {['Batang','Vol (m³)','Batang','Vol (m³)',
                     'Batang','Volume (m³)'].map((h,i)=>(
                     <th key={i} style={{
-                      padding:'5px 8px', textAlign: i===0||i===2||i===3?'center':i>=5?'right':'left',
+                      padding:'5px 8px', textAlign:'right',
                       color:'#cbd5e1', fontWeight:600, fontSize:11, background:'#2d4a6e',
-                      borderRight: i===4||i===6||i===8 ? '1px solid rgba(255,255,255,0.15)' : undefined,
+                      borderRight: i===1||i===3 ? '1px solid rgba(255,255,255,0.15)' : undefined,
                     }}>{h}</th>
                   ))}
                 </tr>
@@ -1505,8 +1504,8 @@ function RekapSKSHHK() {
                       <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-accent)'}}>{r.no_skshhk}</td>
                       <td style={{padding:'5px 8px',textAlign:'center'}}>
                         <span style={{display:'inline-block',padding:'1px 6px',borderRadius:9999,fontSize:11,fontWeight:600,
-                          background:r.kelompok_jenis==='Meranti'?'#ede9fe':'#e0f2fe',
-                          color:r.kelompok_jenis==='Meranti'?'#6d28d9':'var(--t-sky-tx)'}}>
+                          background:r.kelompok_jenis==='Meranti'?'var(--t-ungu-bg2)':'var(--t-sky-bg2)',
+                          color:r.kelompok_jenis==='Meranti'?'var(--t-ungu-tx)':'var(--t-sky-tx)'}}>
                           {r.kelompok_jenis}
                         </span>
                       </td>
@@ -1521,8 +1520,8 @@ function RekapSKSHHK() {
                   )
                 })}
                 {/* Total row */}
-                <tr style={{borderTop:'2px solid #1e3a5f',background:'#f0f4f8',fontWeight:700}}>
-                  <td colSpan={5} style={{padding:'6px 10px',fontSize:11,color:'#1e3a5f',textAlign:'center',fontWeight:700}}>
+                <tr style={{borderTop:'2px solid var(--c-accent)',background:'var(--t-kuning-bg)',fontWeight:700}}>
+                  <td colSpan={5} style={{padding:'6px 10px',fontSize:11,color:'var(--c-accent)',textAlign:'center',fontWeight:700}}>
                     TOTAL
                   </td>
                   <td style={{padding:'6px 8px',textAlign:'right',color:'var(--c-blue)'}}>{totals.batang_kbs??0}</td>
@@ -1591,7 +1590,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const emptyForm = {
     id_customer: null,
     no_skshhk: '', no_dkb: '', no_po: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tglLokal(),
     tujuan: '', alamat: '', lokasi_bongkar: '',
     jenis: '', volume: '', keterangan: ''
   }

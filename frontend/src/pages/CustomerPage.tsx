@@ -731,7 +731,7 @@ function TabelRealisasi({ k, rows, aksi, tandai }: { k: KelompokRealisasi; rows:
 
 function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
   if (warn === 'selesai') return (
-    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
+    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-sky-bg2)',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
   )
   if (warn === 'kritis') return (
     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-merah-bg2)',color:'var(--c-danger)'}}>

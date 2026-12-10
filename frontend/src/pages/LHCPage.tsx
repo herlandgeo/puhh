@@ -241,7 +241,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
               )}
               {result.detail_db && (
                 <div className="px-3 py-2 text-xs font-mono break-all"
-                  style={{background:'#fff1f2',color:'#9f1239',borderTop:'1px solid #fca5a5'}}>
+                  style={{background:'var(--t-merah-bg0)',color:'var(--t-merah-tx2)',borderTop:'1px solid var(--t-merah-garis)'}}>
                   ⚙ {result.detail_db}
                 </div>
               )}

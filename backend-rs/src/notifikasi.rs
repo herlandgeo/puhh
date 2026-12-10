@@ -30,7 +30,7 @@ WITH ukur AS (
            OR EXISTS (SELECT 1 FROM t_klaim_penarikan k WHERE k.id_barcode = p.id_barcode) AS diklaim
     FROM t_lhc_pengukuran p),
 -- tanggal berakhir efektif = yang terakhir dari PO dan perpanjangannya (sama dengan po_alerts)
-po AS (SELECT akhir - (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS hari FROM (
+po AS (SELECT akhir - (NOW() AT TIME ZONE 'Asia/Makassar')::date AS hari FROM (
         SELECT GREATEST(po.tgl_berakhir, (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id)) AS akhir
           FROM m_customer_po po WHERE po.status = 'Aktif') x
         WHERE akhir IS NOT NULL)
@@ -73,7 +73,7 @@ SELECT
         AND p.diputus_pada > NOW() - INTERVAL '14 days'
       ORDER BY p.diputus_pada DESC LIMIT 20) x) AS diputus,
   CASE WHEN $3::bool THEN (SELECT COUNT(*) FROM t_lhc_pengukuran
-     WHERE status_lhp = 'BELUM_LHP' AND tanggal_pengukuran < (NOW() AT TIME ZONE 'Asia/Jakarta')::date - 30)::int END AS ukur_lama,
+     WHERE status_lhp = 'BELUM_LHP' AND tanggal_pengukuran < (NOW() AT TIME ZONE 'Asia/Makassar')::date - 30)::int END AS ukur_lama,
   CASE WHEN $3::bool THEN (SELECT COUNT(DISTINCT b.no_lhp) FROM t_lhp_batang b
      WHERE b.status_baris <> 'VOID' AND COALESCE(b.no_lhp, '') <> ''
        AND NOT EXISTS (SELECT 1 FROM t_tarif_psdh_lhp t WHERE t.no_lhp = b.no_lhp))::int END AS lhp_tanpa_tarif,

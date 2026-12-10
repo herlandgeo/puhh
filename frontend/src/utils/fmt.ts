@@ -123,6 +123,12 @@ export const statusBadge = (s: string): string => ({
   VOID:    'badge-gray',
 } as Record<string, string>)[s] || 'badge-gray'
 
+/** Tanggal kalender LOKAL (YYYY-MM-DD) dari jam perangkat. Jangan pakai `toISOString().slice(0,10)`
+ *  untuk "hari ini": itu tanggal UTC, sebelum 08.00 WITA masih tanggal kemarin. */
+export function tglLokal(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 /** Tanggal dari server ("Fri, 05 Dec 2025 00:00:00 GMT" atau ISO) → YYYY-MM-DD untuk input date. */
 export function tglInput(s?: string | null): string {
   if (!s) return ''

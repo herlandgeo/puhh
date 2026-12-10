@@ -7,7 +7,7 @@ import {
   Plus, Pencil, Trash2, Eye, X, Download, Activity, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
-import { fmtInt, fmtTglSlashJam } from '../utils/fmt'
+import { fmtInt, fmtTglSlashJam, tglLokal } from '../utils/fmt'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
@@ -186,7 +186,7 @@ export default function AuditLogPage() {
       const res = await api.get('/audit/export', { params, responseType:'blob' })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a'); a.href = url
-      a.download = `PUHH_Audit_Log_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Audit_Log_${tglLokal()}.xlsx`
       a.click(); URL.revokeObjectURL(url)
       toast.success('Ekspor berhasil')
     } catch { toast.error('Gagal export') } finally { setExporting(false) }

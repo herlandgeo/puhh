@@ -18,7 +18,7 @@ import { useConfirm } from '../../components/ConfirmModal'
 
 const JENIS_LABEL: Record<string, string> = { gergajian: 'Kayu Gergajian', serpih: 'Kayu Serpih', chipper: 'Kayu Chipper' }
 
-import { fmtTgl, fmtVol4 as fmtVol, fmtInt as fmtN } from '../../utils/fmt'
+import { fmtTgl, fmtVol4 as fmtVol, fmtInt as fmtN, tglLokal, tglInput } from '../../utils/fmt'
 
 import type { Rec } from '../../types/data'
 import { usePopupTutup } from '../../hooks/usePopupTutup'
@@ -156,8 +156,7 @@ function ModalBuatBAP({ awal = {}, onClose, onSaved }: { awal?: Rec; onClose: ()
   const [f, setF] = useState({
     penjualan_id: awal.penjualan_id || '',
     nomor_urut: String(awal.id_ba || '').split('-BAO-')[0] || '',
-    tanggal_ba: (awal.tanggal_ba ? new Date(awal.tanggal_ba) : new Date())
-      .toISOString().slice(0, 10),
+    tanggal_ba: awal.tanggal_ba ? tglInput(awal.tanggal_ba) : tglLokal(),
     pihak_pertama: awal.pihak_pertama || '', jabatan_pertama: awal.jabatan_pertama || '',
     pihak_kedua: awal.pihak_kedua || '',
     petugas_industri: awal.petugas_industri || '', ganis_pkgr: awal.ganis_pkgr || '',

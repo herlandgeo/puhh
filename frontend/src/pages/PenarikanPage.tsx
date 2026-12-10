@@ -3,7 +3,7 @@ import { useTabUrl } from '../hooks/useTabUrl'
 import { Plus, Trash2, Download, Upload, RefreshCw, Tractor, FileSpreadsheet, Edit2, History, ChevronDown, ChevronRight, Sparkles, CheckCircle2, Wallet, Save, Scale, TrendingUp, type LucideIcon } from 'lucide-react'
 import api, { tampilGalat } from '../utils/api'
 import toast from 'react-hot-toast'
-import { fmtTgl, fmtVol, fmtInt } from '../utils/fmt'
+import { fmtTgl, fmtVol, fmtInt, tglLokal } from '../utils/fmt'
 import Spinner, { Modal, EmptyState } from '../components/Spinner'
 import KpiStrip from '../components/KpiStrip'
 import KartuRekap, { persen, jumlahKolom } from '../components/KartuRekap'
@@ -173,7 +173,7 @@ export default function PenarikanPage() {
       const url  = URL.createObjectURL(res.data)
       const a    = document.createElement('a')
       a.href     = url
-      a.download = `BAP_Penarikan_${blok || 'semua'}_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `BAP_Penarikan_${blok || 'semua'}_${tglLokal()}.xlsx`
       a.click(); URL.revokeObjectURL(url)
       toast.success('BAP berhasil diunduh')
     } catch { toast.error('Gagal mengunduh BAP') }
@@ -845,7 +845,7 @@ function NeracaPetak({ blokList }: { blokList: any }) {
 // patah, gubal). Angkanya mengisi kolom TIDAK DIUKUR pada rekap dan ikut
 // mengurangi Balance.
 function PanelTidakDiukur({ canEdit, confirm }: { canEdit?: boolean; confirm: any }) {
-  const kosong = { tanggal: new Date().toISOString().slice(0, 10),
+  const kosong = { tanggal: tglLokal(),
                    id_petak: '', jenis: '', jumlah: '', keterangan: '' }
   const [list, setList]       = useState<Rec[]>([])
   const [total, setTotal]     = useState(0)
@@ -1262,7 +1262,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
       a.href = url
-      a.download = `PUHH_Belum_Klaim_Penarikan_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Belum_Klaim_Penarikan_${tglLokal()}.xlsx`
       a.click(); URL.revokeObjectURL(url)
       toast.success('Berkas berhasil diunduh')
     } catch { toast.error('Gagal mengunduh daftar belum klaim') }
@@ -1478,7 +1478,7 @@ function RekapPenarikanPengukuran({ blokList }: { blokList: any }) {
 }
 
 function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blokList: any; confirm: any }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const [teks, setTeks]       = useState('')
   const [hasil, setHasil]     = useState<Rec | null>(null)   // hasil resolve
   const [resolving, setResolving] = useState(false)
@@ -1947,7 +1947,7 @@ function FormModal({ rec, kontraktorList, onClose, onSaved }: { rec: Rec | null;
     id_petak:        rec?.id_petak        || '',
     tanggal_tebang:  rec?.tanggal_tebang  ? rec.tanggal_tebang.slice(0, 10) : '',
     jumlah_tebangan: rec?.jumlah_tebangan ?? '',
-    tanggal:         rec?.tanggal         ? rec.tanggal.slice(0, 10) : new Date().toISOString().slice(0, 10),
+    tanggal:         rec?.tanggal         ? rec.tanggal.slice(0, 10) : tglLokal(),
     jumlah_pohon:    rec?.jumlah_pohon    ?? '',
     no_bap:          rec?.no_bap          || '',
     kode_kontraktor: rec?.kode_kontraktor || '',

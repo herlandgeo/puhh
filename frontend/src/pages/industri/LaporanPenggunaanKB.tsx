@@ -11,7 +11,7 @@ import toast from 'react-hot-toast'
 import { ClipboardList, Download, RefreshCw, Save, Trash2, FileText } from 'lucide-react'
 import TombolPratinjau from '../../components/TombolPratinjau'
 // angka di kartu ini mengikuti formulir cetaknya: volume 2 desimal
-import { fmtVol as fmtV, fmtInt as fmtN } from '../../utils/fmt'
+import { fmtVol as fmtV, fmtInt as fmtN, tglLokal } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { useTpk, pTpk, useBisaTulis } from './kerangka'
 import type { Rec } from '../../types/data'
@@ -19,7 +19,7 @@ import type { Rec } from '../../types/data'
 export default function LaporanPenggunaanKB() {
   const bisaTulis = useBisaTulis()
   const { tpk } = useTpk()
-  const hariIni = new Date().toISOString().slice(0, 10)
+  const hariIni = tglLokal()
   const [tanggal, setTanggal] = useState(hariIni)
   const [ttdId, setTtdId] = useState('')
   const [petugas, setPetugas] = useState<Rec[]>([])

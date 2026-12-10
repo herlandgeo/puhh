@@ -1393,9 +1393,9 @@ async fn klaim_tracking(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
         pu.kueri(&format!(
             "SELECT CASE
                       WHEN p.tanggal_pengukuran IS NULL THEN 'Tanpa tanggal'
-                      WHEN NOW()::date - p.tanggal_pengukuran <= 30 THEN '0-30 hari'
-                      WHEN NOW()::date - p.tanggal_pengukuran <= 60 THEN '31-60 hari'
-                      WHEN NOW()::date - p.tanggal_pengukuran <= 90 THEN '61-90 hari'
+                      WHEN (NOW() AT TIME ZONE 'Asia/Makassar')::date - p.tanggal_pengukuran <= 30 THEN '0-30 hari'
+                      WHEN (NOW() AT TIME ZONE 'Asia/Makassar')::date - p.tanggal_pengukuran <= 60 THEN '31-60 hari'
+                      WHEN (NOW() AT TIME ZONE 'Asia/Makassar')::date - p.tanggal_pengukuran <= 90 THEN '61-90 hari'
                       ELSE 'Lebih dari 90 hari'
                     END AS kelompok,
                     COUNT(*)::int AS batang,

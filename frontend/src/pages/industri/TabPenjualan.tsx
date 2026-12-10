@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 import { RefreshCw, Plus, Trash2, Save, ShoppingCart, X, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
-import { fmtTgl } from '../../utils/fmt'
+import { fmtTgl, tglLokal } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, IsianAngkut, useBisaTulis, type Rentang } from './kerangka'
@@ -60,7 +60,7 @@ const DRAF_JUAL = 'sipuhh_industri_draf_jual'
 function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   const bisaTulis = useBisaTulis()
   const { tpk, daftar } = useTpk()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const blank = () => ({
     tanggal: today, jenis_produksi: 'gergajian', kode_pembeli: '', id_po_customer: '',
     kode_tpk: tpk || tpkBawaan('gergajian'),
@@ -316,7 +316,7 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
 
         {draf && (
           <div className="rounded-lg p-2.5 mb-2 flex items-center gap-3 flex-wrap text-xs"
-            style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: 'var(--t-sky-tx)' }}>
+            style={{ background: 'var(--t-sky-bg2)', border: '1px solid var(--t-sky-garis)', color: 'var(--t-sky-tx)' }}>
             <span className="font-bold">Draf tertahan</span>
             <span>disimpan {new Date(draf.waktu).toLocaleString('id-ID')} · belum masuk basis data</span>
             <button className="btn btn-secondary btn-sm ml-auto" onClick={() => {

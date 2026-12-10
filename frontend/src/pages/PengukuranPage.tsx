@@ -21,7 +21,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import HistoryModal from '../components/HistoryModal'
 
 // ── Format helpers ────────────────────────────────────────
-import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
+import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD, tglLokal } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarDatar, Pengukuran, StapelMeter } from '../types/entities'
@@ -1364,7 +1364,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
   const [uploading, setUploading] = useState(false)
 
   const emptyForm = {
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tglLokal(),
     jenis: '', panjang: '', lebar: '', tinggi: '',
     konversi: KONVERSI_DEFAULT, keterangan: ''
   }

@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 import { Package, FileSpreadsheet, Download, RefreshCw, X, ArrowRightLeft, ClipboardCheck } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
-import { fmtTgl } from '../../utils/fmt'
+import { fmtTgl, tglLokal } from '../../utils/fmt'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, Loading, useBisaTulis } from './kerangka'
 import DaftarKayuDiterima from './DaftarKayuDiterima'
@@ -113,7 +113,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
   onSelesai: () => void
 }) {
   const { daftar } = useTpk()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const [buka, setBuka] = useState(false)
   const [ids, setIds] = useState('')
   const [ke, setKe] = useState('TPKO-KM1')

@@ -31,7 +31,7 @@ function qsFilter(f: any) {
 }
 
 // ── Format helpers ──────────────────────────────────────
-import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
+import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD, tglLokal } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { LhpBatang, DaftarHalaman } from '../types/entities'
@@ -78,7 +78,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
   // hanya batang belum LHP yang sudah ada di Buku Ukur (syarat trigger LHP) yang ditawarkan
   const [saring, setSaring]       = useState({ blok: '', sortimen: '', kelompok: '', q: '' })
   const [noLhp, setNoLhp]         = useState('')
-  const [tanggal, setTanggal]     = useState(new Date().toISOString().slice(0, 10))
+  const [tanggal, setTanggal]     = useState(tglLokal())
 
   useEffect(() => { api.get('/master/dropdown').then(r => setBlokList(r.data.blok || [])).catch(() => {}) }, [])
 
@@ -1453,15 +1453,15 @@ function StokKayuPanel() {
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Jenis</th>
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Diameter</th>
                   <th colSpan={2} className="ctr text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', borderBottom:'2px solid var(--t-hijau-garis)' }}>Batang Utuh</th>
-                  <th colSpan={2} className="ctr text-xs" style={{ background:'#fdf4ff', color:'#7e22ce', borderBottom:'2px solid #d8b4fe' }}>Potongan Bucking</th>
+                  <th colSpan={2} className="ctr text-xs" style={{ background:'var(--t-fuchsia-bg)', color:'var(--t-ungu-tx)', borderBottom:'2px solid var(--t-ungu-garis)' }}>Potongan Bucking</th>
                   <th colSpan={2} className="ctr text-xs" style={{ borderBottom:'2px solid var(--c-border)' }}>Total</th>
                   <th rowSpan={2} className="num" style={{ verticalAlign:'bottom' }}>%</th>
                 </tr>
                 <tr>
                   <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Btg</th>
                   <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Vol (m³)</th>
-                  <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Pot</th>
-                  <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Vol (m³)</th>
+                  <th className="num text-xs" style={{ background:'var(--t-fuchsia-bg)', color:'var(--t-ungu-tx)' }}>Pot</th>
+                  <th className="num text-xs" style={{ background:'var(--t-fuchsia-bg)', color:'var(--t-ungu-tx)' }}>Vol (m³)</th>
                   <th className="num text-xs">Btg+Pot</th>
                   <th className="num text-xs">Vol (m³)</th>
                 </tr>
@@ -1964,7 +1964,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
   const [summary, setSummary] = useState<Rec | null>(null)
 
   const emptyForm = {
-    no_lhp: '', tanggal: new Date().toISOString().slice(0, 10),
+    no_lhp: '', tanggal: tglLokal(),
     tumpukkan: '', lokasi_petak: '', total_volume: '', keterangan: ''
   }
 

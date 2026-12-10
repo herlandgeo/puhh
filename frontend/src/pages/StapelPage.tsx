@@ -20,7 +20,7 @@ import { KotakCari, PilihSaring, TombolBersihkan, OPSI_KELOMPOK } from '../compo
 import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 
 const KELOMPOK = ['Meranti', 'RC']
-import { fmtVol as fmtV2, fmtTglSlash as fmtTgl } from '../utils/fmt'
+import { fmtVol as fmtV2, fmtTglSlash as fmtTgl, tglLokal } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { StapelMeter } from '../types/entities'
@@ -100,7 +100,7 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
   useEffect(() => { load(page) }, [page])
 
   const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tglLokal(),
     kelompok_jenis: 'Meranti', jenis: '', panjang: '', lebar: '', tinggi: '',
     konversi: 0.63, keterangan: '',
   })
@@ -281,7 +281,7 @@ function TabLHP({ rekap }: { rekap: Rec | null }) {
   useEffect(() => { load(page) }, [page])
 
   const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
-    no_lhp: '', tanggal: new Date().toISOString().slice(0, 10),
+    no_lhp: '', tanggal: tglLokal(),
     tumpukkan: '', lokasi_petak: '', total_volume: '', keterangan: '',
   })
 
@@ -428,7 +428,7 @@ function TabPenjualan({ rekap }: { rekap: Rec | null }) {
 
   const initForm = (row: Rec | null = null) => setForm(row ? { ...row } : {
     no_skshhk: '', no_dkb: '', no_po: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tglLokal(),
     tujuan: '', alamat: '', lokasi_bongkar: '',
     kelompok_jenis: 'Meranti', jenis: '', volume: '', keterangan: '',
     id_stapel_meter: '',

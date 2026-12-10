@@ -6,7 +6,7 @@ import React, { useState, useEffect, type ReactNode } from 'react'
 import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
-import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
+import { fmtVol, fmtInt, fmtTgl, fmtAngka, tglLokal } from '../../utils/fmt'
 import Spinner, { EmptyState } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -426,7 +426,7 @@ function LuasanPerPetak() {
   const { hasRole } = useAuth()
   const canEdit = hasRole('operator')
   const now = new Date()
-  const today = now.toISOString().slice(0, 10)
+  const today = tglLokal(now)
 
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
@@ -557,7 +557,7 @@ function SipashutPelaporan() {
   const confirm = useConfirm()
   const canEdit = hasRole('operator')
   const now = new Date()
-  const today = now.toISOString().slice(0, 10)
+  const today = tglLokal(now)
 
   const [teks, setTeks]       = useState('')
   const [hasil, setHasil]     = useState<Rec | null>(null)

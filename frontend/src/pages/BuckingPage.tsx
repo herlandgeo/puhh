@@ -16,7 +16,7 @@ import { useStatusHalaman } from '../components/BarStatus'
 import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, {Halaman, type Kolom } from '../components/TabelAtribut'
 
-import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
+import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD, tglLokal } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { BuckingRow, DaftarHalaman } from '../types/entities'
@@ -44,7 +44,7 @@ function ModalBucking({ onClose, onSuccess }: { onClose: (...args: any[]) => any
   const [saving,  setSaving]    = useState(false)
   const [error,   setError]     = useState('')
   const [result,  setResult]    = useState<Rec | null>(null)
-  const [tglBucking, setTglBucking] = useState(new Date().toISOString().slice(0,10))
+  const [tglBucking, setTglBucking] = useState(tglLokal())
   const [potongan, setPotongan] = useState([
     { panjang_m:'', diameter_pangkal_cm:'', diameter_ujung_cm:'', diameter_rata_cm:'', volume_m3:'', keterangan:'' },
     { panjang_m:'', diameter_pangkal_cm:'', diameter_ujung_cm:'', diameter_rata_cm:'', volume_m3:'', keterangan:'' },

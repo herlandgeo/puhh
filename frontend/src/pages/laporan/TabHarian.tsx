@@ -21,7 +21,7 @@ const KOLOM = [
   ['penarikan', 'Penarikan'], ['penjualan', 'Penjualan'], ['stapel', 'Stapel'],
 ]
 
-import { fmtInt, fmtVol, fmtTglHari as fmtTgl } from '../../utils/fmt'
+import { fmtInt, fmtVol, fmtTglHari as fmtTgl, tglLokal } from '../../utils/fmt'
 
 import type { Rec } from '../../types/data'
 import { usePopupTutup } from '../../hooks/usePopupTutup'
@@ -32,14 +32,14 @@ const fmtV = (v: any) => (v ? fmtVol(v) : '-')
 
 const awalBulan = () => {
   const d = new Date()
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10)
+  return tglLokal(new Date(d.getFullYear(), d.getMonth(), 1))
 }
 
 export function TabHarian() {
   const konfirmasi = useConfirm()
   const { hasRole } = useAuth()
   const [dari, setDari]   = useState(awalBulan())
-  const [ke, setKe]       = useState(new Date().toISOString().slice(0, 10))
+  const [ke, setKe]       = useState(tglLokal())
   const [blok, setBlok]   = useState('')
   const [data, setData]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(false)
@@ -96,7 +96,7 @@ export function TabHarian() {
           <div className="flex-1" />
           {hasRole('operator') && (
             <button className="btn btn-secondary btn-sm"
-              onClick={() => setForm({ tanggal: new Date().toISOString().slice(0, 10) })}>
+              onClick={() => setForm({ tanggal: tglLokal() })}>
               <Plus size={13} /> Catatan Kegiatan
             </button>
           )}
@@ -201,7 +201,7 @@ export function TabHarian() {
 function ModalCatatan({ awal, onClose, onSaved }: { awal: Rec; onClose: () => void; onSaved: () => void }) {
   usePopupTutup(onClose)
   const [f, setF] = useState({
-    tanggal: awal.tanggal || new Date().toISOString().slice(0, 10),
+    tanggal: awal.tanggal || tglLokal(),
     kode_blok: awal.kode_blok || '', petak: awal.petak || '',
     kegiatan: awal.kegiatan || '', cuaca: awal.cuaca || '',
     tenaga_kerja: awal.tenaga_kerja ?? '', alat: awal.alat || '',

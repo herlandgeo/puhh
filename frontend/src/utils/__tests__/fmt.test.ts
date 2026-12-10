@@ -3,7 +3,7 @@
 // LMKB dan Portal Industri. Uji ini menjaga aturan itu tidak bergeser diam-diam.
 import { describe, it, expect } from 'vitest'
 import { fmtBulan, fmtAngka, fmtVol, fmtVol4, fmtNum, fmtDiam, fmtInt, fmtRp,
-         fmtTgl, fmtTglJam, fmtTglSlash, fmtTglSlashJam, fmtTglHari, fmtKoord } from '../fmt'
+         fmtTgl, fmtTglJam, fmtTglSlash, fmtTglSlashJam, fmtTglHari, fmtKoord, tglLokal } from '../fmt'
 
 describe('fmtAngka', () => {
   it('pakai titik ribuan dan koma desimal (format Indonesia)', () => {
@@ -97,5 +97,13 @@ describe('fmtBulan', () => {
   it('kosong = "-", bentuk lain apa adanya', () => {
     expect(fmtBulan(null)).toBe('-')
     expect(fmtBulan('Triwulan 1')).toBe('Triwulan 1')
+  })
+})
+
+describe('tglLokal', () => {
+  it('memakai tanggal kalender lokal, bukan UTC', () => {
+    // 1 Des 00:30 waktu lokal: toISOString() di zona UTC+8 masih 30 Nov
+    expect(tglLokal(new Date(2026, 11, 1, 0, 30))).toBe('2026-12-01')
+    expect(tglLokal(new Date(2026, 0, 5))).toBe('2026-01-05')
   })
 })

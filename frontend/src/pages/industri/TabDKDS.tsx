@@ -9,7 +9,7 @@ import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { usePitaHalaman } from '../../components/PitaPerintah'
 import { useConfirm } from '../../components/ConfirmModal'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT, tglLokal } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT, IsianAngkut, useBisaTulis } from './kerangka'
 
 import type { Rec } from '../../types/data'
@@ -126,7 +126,7 @@ export default function TabDKDS() {
                 </tr>
               ))}
               {mut && mut.rows.length > 0 && (
-                <tr style={{ background: '#e0f2f1', fontWeight: 700 }}>
+                <tr style={{ background: 'var(--t-teal-bg)', fontWeight: 700 }}>
                   <td>TOTAL</td><td></td>
                   <td className="num font-mono">{fmtV(mut.total.awal)}</td>
                   <td className="num font-mono">{fmtV(mut.total.masuk)}</td>
@@ -218,7 +218,7 @@ function _volItem(it: Rec) {
 function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: () => void; edit?: Rec | null }) {
   usePopupTutup(onClose)
   const { tpk, daftar } = useTpk()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
     jenis_dokumen: 'DKDS', no_dkds: '', tanggal: today, penerima: '', tujuan: '', alamat_tujuan: '',
     alat_angkut: '', jenis_kendaraan: '', identitas_alat_angkut: '', nama_driver: '', no_skshhk: '', keterangan: '',
