@@ -514,6 +514,11 @@ fn fz_vol(v: f64) -> Isi {
     if b == 0.0 { Isi::Teks("-".into()) } else { Isi::Angka(b) }
 }
 
+/// Label kelas diameter (`diameter::KELAS_ORDER`) untuk batas bawah 10, 20, …, 60.
+fn label_kelas(lo: u32) -> String {
+    if lo >= 60 { "60 cm Up".to_string() } else { format!("{lo}-{} cm", lo + 9) }
+}
+
 async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let (no_lhp_f, blok, bulan) = (arg(&a, "no_lhp"), arg(&a, "blok"), arg(&a, "bulan"));
     let (tgl_dari, tgl_sampai) = (arg(&a, "tgl_dari"), arg(&a, "tgl_sampai"));
@@ -543,11 +548,9 @@ async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
         }
         w.join(" AND ")
     };
-    let kelas = |lo: u32, hi: Option<u32>, nama: &str| -> String {
-        let cond = match hi {
-            Some(h) => format!("diameter_rata_cm >= {lo} AND diameter_rata_cm < {h}"),
-            None => format!("diameter_rata_cm >= {lo}"),
-        };
+    // batas kelas = diameter.rs (<= 19, <= 29, …): 19,5 cm = 20-29 seperti LMKB/PSDH; < 10 cm masuk 10-19
+    let kelas = |lo: u32, nama: &str| -> String {
+        let cond = format!("{} = '{}'", crate::diameter::sql_kelas_expr("diameter_rata_cm"), label_kelas(lo));
         format!(
             "SUM(CASE WHEN {cond} THEN 1 ELSE 0 END) AS b_{nama},
              ROUND(SUM(CASE WHEN {cond} THEN COALESCE(volume_m3,0) ELSE 0 END)::numeric, 2) AS v_{nama}"
@@ -567,8 +570,7 @@ async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
              SELECT no_lhp, TO_CHAR(tanggal_lhp,'DD/MM/YYYY') AS tanggal_lhp, kelompok_jenis,
                     b_10, v_10, b_20, v_20, b_30, v_30, b_40, v_40, b_50, v_50, b_60, v_60, total_batang, total_volume
              FROM base ORDER BY base.tanggal_lhp NULLS LAST, {}, base.no_lhp, base.kelompok_jenis",
-            kelas(10, Some(20), "10"), kelas(20, Some(30), "20"), kelas(30, Some(40), "30"), kelas(40, Some(50), "40"),
-            kelas(50, Some(60), "50"), kelas(60, None, "60"),
+            kelas(10, "10"), kelas(20, "20"), kelas(30, "30"), kelas(40, "40"), kelas(50, "50"), kelas(60, "60"),
             sql_urut_sortimen_lhp("base.no_lhp")
         ),
     )
@@ -873,6 +875,12 @@ fn tulis_rekap_daftar(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn label_kelas_sama_dengan_diameter_rs() {
+        let label: Vec<String> = [10, 20, 30, 40, 50, 60].map(super::label_kelas).to_vec();
+        assert_eq!(label, crate::diameter::KELAS_ORDER.map(String::from).to_vec());
+    }
+
     use super::*;
     use serde_json::json;
 

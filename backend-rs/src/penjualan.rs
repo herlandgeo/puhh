@@ -319,8 +319,11 @@ async fn ubah_skshhk(u: AuthUser, State(s): State<AppState>, Path(no): Path<Stri
         let cust = resolve_customer(&s, &d).await?;
         sets.push(format!("id_customer={}::int", p.ikat(cust.0)));
         sets.push(format!("kode_pembeli={}", p.ikat(cust.1)));
+        // tujuan ikut berganti hanya bila pembeli benar-benar berganti: koreksi No. DKB saja tak boleh
+        // menghapus "TPK Antara" dari tujuan (BA Stok Opname membaca tujuan). SET membaca nilai lama.
         if let Some(v) = d.get("pembeli") {
-            sets.push(format!("tujuan_skshhk={}", p.ikat(sql(Some(v)))));
+            let b = p.ikat(sql(Some(v)).map(|t| t.trim().to_string()));
+            sets.push(format!("tujuan_skshhk=CASE WHEN pembeli IS DISTINCT FROM {b} THEN {b} ELSE tujuan_skshhk END"));
         }
     }
     if sets.is_empty() {
@@ -329,6 +332,12 @@ async fn ubah_skshhk(u: AuthUser, State(s): State<AppState>, Path(no): Path<Stri
     let n = p.ikat_str(&no);
     let pilih = if ids.is_empty() { String::new() } else { format!(" AND id = ANY(string_to_array({}, ',')::int[])", p.ikat_str(&ids.join(","))) };
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // Pindah ke pembeli non-industri dilarang bila batangnya sudah diolah industri.
+    if d.contains_key("pembeli") && !ke_industri(d.get("pembeli")) {
+        if let Some(m) = terpakai_industri(&mut c, Some(&no), &ids).await? {
+            return galat(StatusCode::CONFLICT, &m);
+        }
+    }
     let n_ubah = p
         .kueri(&format!("UPDATE t_penjualan SET {} WHERE no_skshhk={n}{pilih}", sets.join(", ")))
         .execute(&mut *c)
@@ -339,6 +348,41 @@ async fn ubah_skshhk(u: AuthUser, State(s): State<AppState>, Path(no): Path<Stri
         return galat(StatusCode::NOT_FOUND, "Baris penjualan tidak ditemukan");
     }
     jawab(StatusCode::OK, json!({ "ok": true, "diubah": n_ubah }))
+}
+
+/// Nama pembeli = IUI PT. ITCI Kartika Utama (kata kunci yang sama dengan Portal Industri).
+fn ke_industri(v: Option<&Value>) -> bool {
+    let t = v.and_then(Value::as_str).unwrap_or("").to_lowercase();
+    crate::industri::KATA_KUNCI.iter().any(|k| t.contains(k))
+}
+
+/// Pesan galat bila ada batang penjualan terpilih (SKSHHK `no` [+ `ids`], atau `ids` saja) yang sudah
+/// dikonsumsi produksi Portal Industri: membatalkan/memindah pembelinya membuat stok industri negatif.
+async fn terpakai_industri(c: &mut sqlx::PgConnection, no: Option<&str>, ids: &[String]) -> Result<Option<String>, ApiError> {
+    let mut p = Param::default();
+    let mut w: Vec<String> = Vec::new();
+    if let Some(n) = no {
+        w.push(format!("pj.no_skshhk={}", p.ikat_str(n)));
+    }
+    if !ids.is_empty() {
+        w.push(format!("pj.id = ANY(string_to_array({}, ',')::int[])", p.ikat_str(&ids.join(","))));
+    }
+    if w.is_empty() {
+        return Ok(None);
+    }
+    let r = db::semua_di(
+        c,
+        p.kueri(&format!(
+            "SELECT string_agg(DISTINCT pj.id_kayu, ', ') AS k FROM t_penjualan pj
+             JOIN t_produksi_bahan pb ON pb.id_kayu = pj.id_kayu AND pb.is_bucking = COALESCE(pj.is_bucking, FALSE)
+             WHERE {}",
+            w.join(" AND ")
+        )),
+    )
+    .await?;
+    Ok(r.first().and_then(|b| b.get("k")).and_then(Value::as_str).map(|k| {
+        format!("Batang {k} sudah dipakai produksi industri. Hapus produksi industrinya dulu.")
+    }))
 }
 
 async fn detail(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
@@ -1149,6 +1193,11 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan
     }
     let w = p.ikat_str(&id.to_string());
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    if d.contains_key("pembeli") && benar(d.get("pembeli")) && !ke_industri(d.get("pembeli")) {
+        if let Some(m) = terpakai_industri(&mut c, None, &[id.to_string()]).await? {
+            return galat(StatusCode::CONFLICT, &m);
+        }
+    }
     db::jalankan(&mut c, p.kueri(&format!("UPDATE t_penjualan SET {} WHERE id={w}::int", sets.join(", ")))).await?;
     let mut q = Param::default();
     let i = q.ikat_str(&id.to_string());
@@ -1165,6 +1214,9 @@ async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bada
     };
     let kayu = existing.get("id_kayu").and_then(Value::as_str).unwrap_or("").to_string();
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    if let Some(m) = terpakai_industri(&mut tx, None, &[id.to_string()]).await? {
+        return galat(StatusCode::CONFLICT, &m);
+    }
     let mut p = Param::default();
     let i = p.ikat_str(&id.to_string());
     db::jalankan(&mut tx, p.kueri(&format!("DELETE FROM t_penjualan WHERE id={i}::int"))).await?;
@@ -1391,6 +1443,18 @@ async fn unggah(u: AuthUser, State(s): State<AppState>, mut mp: Multipart) -> Ha
             "debug_tgl_sample": tgl_sample, "debug_tgl_type": tgl_type, "pesan": pesan,
         }),
     )
+}
+
+#[cfg(test)]
+mod uji_industri {
+    #[test]
+    fn ke_industri_mengenali_pembeli_industri() {
+        use serde_json::json;
+        assert!(super::ke_industri(Some(&json!("IUI PT. ITCI KARTIKA UTAMA"))));
+        assert!(super::ke_industri(Some(&json!("PT. ITCI Kartika Utama (IUI)"))));
+        assert!(!super::ke_industri(Some(&json!("CV Lain"))));
+        assert!(!super::ke_industri(None));
+    }
 }
 
 #[cfg(test)]

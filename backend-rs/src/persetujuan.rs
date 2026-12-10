@@ -948,13 +948,17 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
     let alur = semua_alur(&s.pool).await?.remove(&b.modul).unwrap_or_default();
     match b.status.as_str() {
         "ditinjau" | "gagal" => {}
+        // macet (server pemutar mati) boleh diambil alih; yang masih baru ditolak oleh UPDATE di bawah
+        "diproses" => {}
         "menunggu" if alur.peninjau.is_empty() || sa => {}
         "menunggu" => return Err(salah("Pengajuan ini perlu ditinjau (review) dulu oleh peninjau")),
         st => return Err(salah(&format!("Pengajuan sudah {st}"))),
     }
     // kunci: tandai sedang diproses supaya dua penyetuju tidak memutar ulang bersamaan
     // 'diproses' hanya sementara: 'disetujui' ditulis setelah data benar-benar masuk (lihat putar)
-    let n = sqlx::query("UPDATE t_persetujuan SET status='diproses' WHERE id=$1 AND status=$2")
+    let n = sqlx::query("UPDATE t_persetujuan SET status='diproses', diputus_pada=NOW()
+          WHERE id=$1 AND status=$2 AND (status <> 'diproses' OR diputus_pada IS NULL OR diputus_pada < NOW() - interval '15 minutes')",
+    )
         .bind(id)
         .bind(&b.status)
         .persistent(false)
@@ -1058,11 +1062,12 @@ async fn putar_ke(s: &AppState, b: &Baris, jalur: &str) -> Result<(u16, Value), 
 /// Saat server mulai: pengajuan yang tertinggal 'diproses' (server berhenti di tengah pemutaran)
 /// dikembalikan ke 'gagal' supaya bisa disetujui ulang. Pemutaran yang sudah sempat menulis
 /// data tidak akan terulang dobel: penjualan ditolak indeks unik, Pengukuran melewati baris kembar.
+/// Hanya yang > 15 menit: yang lebih baru mungkin sedang diputar server LAIN (HF/desktop berbagi DB).
 pub async fn pulihkan_macet(pool: &sqlx::PgPool) {
     let r = sqlx::query(
         "UPDATE t_persetujuan SET status='gagal', hasil_status=500,
                 catatan='Server berhenti saat diproses; silakan setujui ulang'
-         WHERE status='diproses'",
+         WHERE status='diproses' AND (diputus_pada IS NULL OR diputus_pada < NOW() - interval '15 minutes')",
     )
     .execute(pool)
     .await;

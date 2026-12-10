@@ -20,7 +20,7 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const INDUSTRI_NAMA: &str = "IUI PT. ITCI Kartika Utama";
-const KATA_KUNCI: [&str; 3] = ["itci kartika", "iui pt. itci", "iui itci"];
+pub(crate) const KATA_KUNCI: [&str; 3] = ["itci kartika", "iui pt. itci", "iui itci"];
 pub const JENIS_PRODUKSI: [&str; 3] = ["gergajian", "chipper", "serpih"];
 
 /// TPK Industri KM 41 — kayu gergajian; juga lokasi bawaan kayu masuk yang belum pernah dipindah.
