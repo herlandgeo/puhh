@@ -27,7 +27,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penjualan/stok-live", get(stok_live))
         .route("/api/penjualan/cek-stok/{id}", get(cek_stok))
         .route("/api/penjualan/skshhk", get(daftar_skshhk))
-        .route("/api/penjualan/skshhk/{no}", get(detail_skshhk))
+        .route("/api/penjualan/skshhk/{no}", get(detail_skshhk).put(ubah_skshhk))
         .route("/api/penjualan/export", get(ekspor_csv))
         .route("/api/penjualan/rekap", get(rekap))
         .route("/api/penjualan/rekap_skshhk", get(rekap_skshhk))
@@ -272,8 +272,11 @@ async fn detail_skshhk(_u: AuthUser, State(s): State<AppState>, Path(no): Path<S
         &p,
         &format!(
             "SELECT p.id,p.id_kayu,p.volume_jual,p.keterangan,l.jenis,l.kelompok_jenis,l.kelompok_diameter,l.diameter_rata_cm,l.panjang_m,
-                    l.kode_blok,p.pembeli,p.tanggal_skshhk,p.no_dkb
-             FROM t_penjualan p LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu WHERE p.no_skshhk={n} ORDER BY p.id"
+                    COALESCE(l.kode_blok, lb.kode_blok) AS kode_blok,p.pembeli,p.tanggal_skshhk,p.no_dkb,p.po_perjanjian,p.id_customer
+             FROM t_penjualan p LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
+             LEFT JOIN t_bucking bk ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
+             LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk
+             WHERE p.no_skshhk={n} ORDER BY p.id"
         ),
     )
     .await?;
@@ -285,9 +288,57 @@ async fn detail_skshhk(_u: AuthUser, State(s): State<AppState>, Path(no): Path<S
         StatusCode::OK,
         json!({
             "no_skshhk": no, "pembeli": pertama.get("pembeli"), "tanggal": pertama.get("tanggal_skshhk"), "no_dkb": pertama.get("no_dkb"),
+            "po_perjanjian": pertama.get("po_perjanjian"), "id_customer": pertama.get("id_customer"),
             "total_batang": rows.len(), "total_volume": bulat(total, 2), "batang": rows,
         }),
     )
+}
+
+/// Koreksi kepala penjualan yang salah input (superadmin): No. SKSHHK, No. DKB, tanggal, pembeli, No. PO
+/// untuk semua baris SKSHHK atau hanya `ids` (id t_penjualan) yang dipilih. Satu UPDATE; trigger audit mencatat isi lama.
+async fn ubah_skshhk(u: AuthUser, State(s): State<AppState>, Path(no): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("superadmin")?;
+    let ids: Vec<String> = match d.get("ids") {
+        Some(Value::Array(a)) => a.iter().filter_map(|v| int_py(Some(v))).map(|i| i.to_string()).collect(),
+        _ => Vec::new(),
+    };
+    for (f, lbl) in [("no_skshhk", "No. SKSHHK"), ("tanggal_skshhk", "Tanggal"), ("pembeli", "Pembeli")] {
+        if d.contains_key(f) && !benar(d.get(f)) {
+            return galat(StatusCode::BAD_REQUEST, &format!("{lbl} tidak boleh kosong"));
+        }
+    }
+    let mut p = Param::default();
+    let mut sets: Vec<String> = Vec::new();
+    for f in ["no_skshhk", "no_dkb", "tanggal_skshhk", "pembeli", "po_perjanjian"] {
+        if let Some(v) = d.get(f) {
+            let cast = if f == "tanggal_skshhk" { "::date" } else { "" };
+            sets.push(format!("{f}={}{cast}", p.ikat(sql(Some(v)).map(|t| t.trim().to_string()))));
+        }
+    }
+    if d.contains_key("pembeli") || d.contains_key("id_customer") {
+        let cust = resolve_customer(&s, &d).await?;
+        sets.push(format!("id_customer={}::int", p.ikat(cust.0)));
+        sets.push(format!("kode_pembeli={}", p.ikat(cust.1)));
+        if let Some(v) = d.get("pembeli") {
+            sets.push(format!("tujuan_skshhk={}", p.ikat(sql(Some(v)))));
+        }
+    }
+    if sets.is_empty() {
+        return galat(StatusCode::BAD_REQUEST, "Tidak ada field yang diubah");
+    }
+    let n = p.ikat_str(&no);
+    let pilih = if ids.is_empty() { String::new() } else { format!(" AND id = ANY(string_to_array({}, ',')::int[])", p.ikat_str(&ids.join(","))) };
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let n_ubah = p
+        .kueri(&format!("UPDATE t_penjualan SET {} WHERE no_skshhk={n}{pilih}", sets.join(", ")))
+        .execute(&mut *c)
+        .await
+        .map_err(db::galat_db)?
+        .rows_affected();
+    if n_ubah == 0 {
+        return galat(StatusCode::NOT_FOUND, "Baris penjualan tidak ditemukan");
+    }
+    jawab(StatusCode::OK, json!({ "ok": true, "diubah": n_ubah }))
 }
 
 async fn detail(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
@@ -674,6 +725,32 @@ async fn resolve_customer(s: &AppState, d: &Map<String, Value>) -> Result<(Optio
     Ok((None, None))
 }
 
+/// Penjualan baru tak boleh memakai PO/Kontrak pembeli yang sudah Selesai/Nonaktif. Nomor yang tidak
+/// terdaftar di `m_customer_po` (teks lama) dibiarkan; nomor yang juga punya PO Aktif bernomor sama lolos.
+async fn po_tidak_aktif(s: &AppState, cust: &(Option<String>, Option<String>), nomor: &[String]) -> Result<Option<String>, ApiError> {
+    let Some(cid) = cust.0.as_deref().and_then(|c| c.parse::<i32>().ok()) else { return Ok(None) };
+    let nomor: Vec<String> = nomor.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
+    if nomor.is_empty() {
+        return Ok(None);
+    }
+    let r = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT p.no_po_kontrak, p.status FROM m_customer_po p
+              WHERE p.id_customer = $1 AND LOWER(TRIM(p.no_po_kontrak)) = ANY($2) AND p.status <> 'Aktif'
+                AND NOT EXISTS (SELECT 1 FROM m_customer_po a WHERE a.id_customer = p.id_customer AND a.status = 'Aktif'
+                                AND LOWER(TRIM(a.no_po_kontrak)) = LOWER(TRIM(p.no_po_kontrak)))
+              LIMIT 1",
+        )
+        .bind(cid)
+        .bind(nomor),
+    )
+    .await?;
+    Ok(r.first().map(|b| {
+        format!("PO/Kontrak {} berstatus {} - pilih kontrak yang masih Aktif.", str_py(&b["no_po_kontrak"]), str_py(&b["status"]))
+    }))
+}
+
 /// `float(a or b)`: kosong/0 → b; galat konversi → None.
 fn float_atau(a: Option<&Value>, b: f64) -> Result<f64, ()> {
     if benar(a) { float_py(a).ok_or(()) } else { Ok(b) }
@@ -812,7 +889,8 @@ async fn resolve_stok_banyak(s: &AppState, ids: &[String]) -> Result<Vec<Result<
 }
 
 /// Satu baris siap jual: (indeks, id masukan, id_db, volume, keterangan, is_bucking).
-type Siap = (usize, String, String, f64, Option<String>, bool);
+/// (indeks, id ketikan, id_db, volume, keterangan, potongan?, No. PO khusus batang ini)
+type Siap = (usize, String, String, f64, Option<String>, bool, Option<String>);
 
 /// Semua baris siap jual dalam SATU pernyataan (INSERT + tandai TERJUAL) di satu transaksi.
 /// Galat (mis. indeks unik karena batang dijual orang lain bersamaan) = tidak ada yang tersimpan;
@@ -827,7 +905,7 @@ async fn sisip_banyak(
 ) -> Result<(), ApiError> {
     let isi: Vec<Value> = siap
         .iter()
-        .map(|(_, _, id, vol, ket, bck)| json!({ "id_kayu": id, "vol": repr_float(*vol), "ket": ket, "bck": bck }))
+        .map(|(_, _, id, vol, ket, bck, po)| json!({ "id_kayu": id, "vol": repr_float(*vol), "ket": ket, "bck": bck, "po": po }))
         .collect();
     let mut p = Param::default();
     let tujuan = match d.get("tujuan_skshhk") {
@@ -850,11 +928,11 @@ async fn sisip_banyak(
     ];
     // CTE yang mengubah data selalu dijalankan sekali walau tak dirujuk SELECT akhir
     let q = format!(
-        "WITH u AS (SELECT * FROM jsonb_to_recordset({rec}::jsonb) AS x(id_kayu text, vol text, ket text, bck boolean)),
+        "WITH u AS (SELECT * FROM jsonb_to_recordset({rec}::jsonb) AS x(id_kayu text, vol text, ket text, bck boolean, po text)),
          ins AS (
            INSERT INTO t_penjualan(id_kayu,no_skshhk,no_dkb,tanggal_skshhk,pembeli,tujuan_skshhk,volume_jual,keterangan,po_perjanjian,
                                    is_bucking,created_by,alat_angkut,jenis_kendaraan,id_customer,kode_pembeli)
-           SELECT u.id_kayu, {}, {}, {}::date, {}, {}, u.vol::numeric, u.ket, {}, u.bck, {}::int, {}, {}, {}::int, {} FROM u
+           SELECT u.id_kayu, {}, {}, {}::date, {}, {}, u.vol::numeric, u.ket, COALESCE(NULLIF(TRIM(u.po),''), {}), u.bck, {}::int, {}, {}, {}::int, {} FROM u
            RETURNING id_kayu, is_bucking),
          b AS (UPDATE t_lhp_batang SET status_baris='TERJUAL',updated_at=NOW()
                WHERE id_kayu IN (SELECT id_kayu FROM ins WHERE NOT is_bucking) AND status_baris='AKTIF' RETURNING 1),
@@ -902,6 +980,11 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
             }
         }
         let cust = resolve_customer(&s, &d).await?;
+        let mut nomor_po: Vec<String> = batang.iter().filter_map(|b| b.get("po_perjanjian").and_then(|v| sql(Some(v)))).collect();
+        nomor_po.extend(sql(d.get("po_perjanjian")));
+        if let Some(m) = po_tidak_aktif(&s, &cust, &nomor_po).await? {
+            return galat(StatusCode::BAD_REQUEST, &m);
+        }
         let (mut inserted, mut errors): (Vec<(usize, String)>, Vec<(usize, Value)>) = (Vec::new(), Vec::new());
         let mut masuk: Vec<(usize, String, &Map<String, Value>)> = Vec::new();
         for (i, item) in batang.iter().enumerate() {
@@ -941,16 +1024,21 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
                 Some(v) => sql(Some(v)),
                 None => Some("Penjualan".to_string()),
             };
-            siap.push((i, id_kayu, id_db, vol, ket, is_bck));
+            let po = item.get("po_perjanjian").and_then(|v| sql(Some(v))).filter(|t| !t.trim().is_empty());
+            siap.push((i, id_kayu, id_db, vol, ket, is_bck, po));
         }
         if !siap.is_empty() {
             if sisip_banyak(&s, &u, &d, &siap, uid, &cust).await.is_ok() {
                 inserted.extend(siap.iter().map(|(i, _, id_db, ..)| (*i, id_db.clone())));
             } else {
                 // jalur lama per batang: yang bentrok (dijual bersamaan / ID kembar) dilaporkan satu-satu
-                for (i, id_kayu, id_db, vol, ket, is_bck) in siap {
+                for (i, id_kayu, id_db, vol, ket, is_bck, po) in siap {
+                    let mut d_item = d.clone();
+                    if let Some(po) = po {
+                        d_item.insert("po_perjanjian".into(), json!(po));
+                    }
                     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
-                    match sisip_penjualan(&mut tx, &d, &id_db, vol, ket, is_bck, uid, &cust, false).await {
+                    match sisip_penjualan(&mut tx, &d_item, &id_db, vol, ket, is_bck, uid, &cust, false).await {
                         Ok(_) => {
                             tx.commit().await.map_err(db::galat_db)?;
                             inserted.push((i, id_db));
@@ -993,6 +1081,9 @@ async fn tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasi
         return galat(StatusCode::BAD_REQUEST, &m);
     }
     let cust = resolve_customer(&s, &d).await?;
+    if let Some(m) = po_tidak_aktif(&s, &cust, &sql(d.get("po_perjanjian")).into_iter().collect::<Vec<_>>()).await? {
+        return galat(StatusCode::BAD_REQUEST, &m);
+    }
     let ket = match d.get("keterangan") {
         Some(v) => sql(Some(v)),
         None => Some("Penjualan".to_string()),

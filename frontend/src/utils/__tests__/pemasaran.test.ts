@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  angka, badanPerpanjangan, badanPo, bangunLaporan, poKeInput, ppKeInput, validasiPerpanjangan, tglInput, fmtTgl, lengkapiKelas, nilaiRencana, persenTercapai, pisahBlokPerpanjangan, ringkasKontrak, ringkasPerKelompok, saringBatang,
+  angka, badanPerpanjangan, badanPo, bangunLaporan, poKeInput, ppKeInput, validasiPerpanjangan, tglInput, fmtTgl, lengkapiKelas, nilaiRencana, persenTercapai, realisasiPo, ringkasKontrak, ringkasPerKelompok, saringBatang,
   sisaKontrak, validasiBuyer, validasiHarga, validasiPo,
   type PoInput, type PoRealisasi, type StokBatang, type StokData,
 } from '../../../../plugins/pemasaran/src/domain/pemasaran'
@@ -156,23 +156,22 @@ describe('ubah PO & perpanjangan', () => {
 })
 
 describe('blok khusus perpanjangan', () => {
-  it('jadi baris kuota sendiri; tidak membuat PO awal "lebih"', () => {
+  it('sudah termasuk PO (tidak dipecah); harga efektif & pemasukan PO dipakai', () => {
     const po: PoRealisasi = {
       id: 18, no_po_kontrak: 'K-1', tgl_mulai: null, tgl_berakhir: null, status_po: 'Aktif',
-      volume_kontrak_meranti: 1000, volume_meranti: 1000, volume_kontrak_rc: 0, volume_rc: 0,
-      harga_meranti_rp: 100, harga_rc_rp: 50, pemasukan_blok: 1000,
+      volume_kontrak_meranti: 1185, volume_meranti: 1114.88, volume_kontrak_rc: 0, volume_rc: 0,
+      harga_meranti_rp: 100, harga_rc_rp: 50, pemasukan_blok: 1000, pemasukan: 1200, harga_meranti_efektif: 120,
       blok: [
         { kode_blok: 'A', ada_di_po: true, volume_meranti_m3: 1000, terjual_meranti: 1000, volume_rc_m3: null, terjual_rc: 0, harga_meranti_rp: 0, harga_rc_rp: 0, pemasukan: 900 },
         { kode_blok: 'TPTJ', ada_di_po: false, volume_meranti_m3: 185, terjual_meranti: 114.88, volume_rc_m3: null, terjual_rc: 0, harga_meranti_rp: 0, harga_rc_rp: 0, pemasukan: 100 },
       ],
     }
-    const [awal, ext] = pisahBlokPerpanjangan([po])
-    expect(sisaKontrak(awal.volume_kontrak_meranti, awal.volume_meranti)).toBe(0)
-    expect(ext.volume_kontrak_meranti).toBe(185)
-    expect(sisaKontrak(ext.volume_kontrak_meranti, ext.volume_meranti)).toBeCloseTo(70.12, 6)
-    expect(ext.harga_meranti_rp).toBe(100) // harga blok kosong = harga PO
-    expect(angka(awal.pemasukan_blok) + angka(ext.pemasukan_blok)).toBe(1000)
-    expect(ringkasKontrak([awal, ext]).kontrak).toBe(1185)
+    const hasil = realisasiPo([po])
+    expect(hasil).toHaveLength(1)
+    expect(sisaKontrak(hasil[0].volume_kontrak_meranti, hasil[0].volume_meranti)).toBeCloseTo(70.12, 6)
+    expect(hasil[0].harga_meranti_rp).toBe(120)
+    expect(hasil[0].pemasukan_blok).toBe(1200)
+    expect(ringkasKontrak(hasil).kontrak).toBe(1185)
   })
 })
 

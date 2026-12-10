@@ -25,7 +25,7 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
@@ -288,15 +288,92 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
 }
 
 // ── SKSHHK Detail Modal ──────────────────────────────────
-function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose: (...args: any[]) => any }) {
+// ── Koreksi data penjualan yang salah input (superadmin) ─────────
+function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => void; onSimpan: (noBaru: string) => void }) {
+  const [customers, setCustomers] = useState<Rec[]>([])
+  const [f, setF] = useState({
+    no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
+    id_customer: data.id_customer ?? null as number | null, pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '',
+  })
+  // kosong = semua baris SKSHHK
+  const [pilih, setPilih] = useState<Set<number>>(new Set())
+  const [simpan, setSimpan] = useState(false)
+  useEffect(() => { api.get('/customer/dropdown').then(r => setCustomers(r.data)).catch(() => {}) }, [])
+  const cust = customers.find(c => c.value === f.id_customer)
+  const batang: Rec[] = data.batang || []
+  const tukar = (id: number) => setPilih(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
+
+  const kirim = async () => {
+    if (!f.no_skshhk.trim() || !f.tanggal_skshhk || !f.pembeli.trim()) { toast.error('No. SKSHHK, tanggal, dan pembeli wajib diisi'); return }
+    setSimpan(true)
+    try {
+      const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...f, ids: [...pilih] })
+      toast.success(`${h.diubah} baris penjualan dikoreksi`)
+      onSimpan(f.no_skshhk.trim())
+    } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan koreksi') } finally { setSimpan(false) }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="text-xs rounded-lg p-2" style={{ background: 'var(--c-warn-bg, var(--c-accent3))', color: 'var(--c-text2)' }}>
+        Koreksi superadmin. Perubahan tercatat di Audit Log. Tidak mencentang batang = berlaku untuk semua {batang.length} batang SKSHHK ini.
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div><label className="label">No. SKSHHK</label>
+          <input className="input font-mono" value={f.no_skshhk} onChange={e => setF({ ...f, no_skshhk: e.target.value })} /></div>
+        <div><label className="label">No. DKB</label>
+          <input className="input font-mono" value={f.no_dkb} onChange={e => setF({ ...f, no_dkb: e.target.value })} /></div>
+        <div><label className="label">Tanggal SKSHHK</label>
+          <input type="date" className="input" value={f.tanggal_skshhk} onChange={e => setF({ ...f, tanggal_skshhk: e.target.value })} /></div>
+        <div><label className="label">Pembeli</label>
+          <select className="input" value={f.id_customer ?? ''} onChange={e => {
+            const c = customers.find(x => x.value === +e.target.value)
+            setF({ ...f, id_customer: c ? c.value : null, pembeli: c ? c.label : f.pembeli })
+          }}>
+            {!cust && <option value="">{f.pembeli || '— Pilih pembeli —'}</option>}
+            {customers.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select></div>
+        <div className="col-span-2"><label className="label">No. PO / Perjanjian</label>
+          <input className="input font-mono" list="koreksi-po" value={f.po_perjanjian} onChange={e => setF({ ...f, po_perjanjian: e.target.value })} />
+          <datalist id="koreksi-po">{(cust?.po_list || []).map((p: Rec) => <option key={p.id} value={p.no} />)}</datalist>
+          <div className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>Daftar berisi kontrak aktif; nomor kontrak lama boleh diketik.</div></div>
+      </div>
+      <div className="card overflow-hidden max-h-56 overflow-y-auto">
+        <table className="tbl">
+          <thead><tr><th style={{ width: 28 }}></th><th>ID Batang</th><th>Blok</th><th>No. PO tersimpan</th><th className="num">Volume (m³)</th></tr></thead>
+          <tbody>{batang.map(b => (
+            <tr key={b.id} onClick={() => tukar(b.id)} style={{ cursor: 'pointer' }}>
+              <td><input type="checkbox" aria-label={`Pilih ${b.id_kayu}`} checked={pilih.has(b.id)} onChange={() => tukar(b.id)} onClick={e => e.stopPropagation()} /></td>
+              <td className="font-mono text-xs">{b.id_kayu}</td>
+              <td className="font-mono text-xs">{b.kode_blok || '-'}</td>
+              <td className="font-mono text-xs">{b.po_perjanjian || '-'}</td>
+              <td className="num font-mono">{fmtV(b.volume_jual)}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <div className="flex justify-end gap-2">
+        <button className="btn btn-secondary btn-sm" onClick={onBatal}>Batal</button>
+        <button className="btn btn-primary btn-sm" disabled={simpan} onClick={kirim}>
+          {simpan ? 'Menyimpan…' : `Simpan koreksi (${pilih.size || batang.length} batang)`}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: string; onClose: (...args: any[]) => any; onUbah?: () => void }) {
   usePopupTutup(onClose)
+  const { hasRole } = useAuth()
+  const [no_skshhk, setNo]      = useState(noAwal)
   const [data, setData]         = useState<Rec | null>(null)
   const [loading, setLoading]   = useState(true)
   const [showEmail, setShowEmail] = useState(false)
+  const [koreksi, setKoreksi]   = useState(false)
+  const [muatUlang, setMuatUlang] = useState(0)
   useEffect(() => {
     api.get(`/penjualan/skshhk/${encodeURIComponent(no_skshhk)}`)
-      .then(r=>setData(r.data)).catch(()=>{}).finally(()=>setLoading(false))
-  }, [no_skshhk])
+      .then(r=>setData(r.data)).catch(()=>setData(null)).finally(()=>setLoading(false))
+  }, [no_skshhk, muatUlang])
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -316,11 +393,15 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
             <div className="text-center py-12"><Spinner size={30} className="ld-tengah" /></div>
           ) : !data ? (
             <div className="text-center py-12 text-sm" style={{color:'var(--c-text2)'}}>Data tidak ditemukan</div>
+          ) : koreksi ? (
+            <KoreksiSKSHHK data={data} onBatal={() => setKoreksi(false)}
+              onSimpan={noBaru => { setKoreksi(false); setNo(noBaru); setMuatUlang(n => n + 1); onUbah?.() }} />
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3 mb-5">
                 {[
                   ['Pembeli',    data.pembeli],
+                  ['No. PO / Perjanjian', data.po_perjanjian || '-'],
                   ['Tanggal',    fmtTgl(data.tanggal)],
                   ['No. DKB',    data.no_dkb||'-'],
                   ['Total',      `${fmtN(data.total_batang)} batang · ${fmtV(data.total_volume)} m³`],
@@ -362,8 +443,13 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
         </div>
         <div className="flex justify-between px-6 py-4 flex-shrink-0" style={{borderTop:'1px solid var(--c-border)'}}>
           <button onClick={onClose} className="btn btn-secondary">Tutup</button>
-          {data && (
+          {data && !koreksi && (
             <div className="flex gap-2">
+              {hasRole('superadmin') && (
+                <button onClick={() => setKoreksi(true)} className="btn btn-secondary btn-sm">
+                  <Edit2 size={13}/> Koreksi data
+                </button>
+              )}
               <button onClick={()=>setShowEmail(true)}
                 className="btn btn-secondary btn-sm">
                 <Mail size={13}/> Kirim Email
@@ -392,15 +478,11 @@ function SKSHHKDetailModal({ no_skshhk, onClose }: { no_skshhk: string; onClose:
 function POSelect({ customer, value, onChange }: { customer: Rec | null | undefined; value: any; onChange: (...args: any[]) => any }) {
   const [manual, setManual] = useState(false)
 
-  // Kumpulkan semua opsi PO dari customer
+  // hanya PO/Kontrak berstatus Aktif (server sudah menyaring); No. Kontrak/PO lama di kartu pembeli tidak ditawarkan
   const options: string[] = []
-  if (customer) {
-    if (customer.no_kontrak) options.push(customer.no_kontrak)
-    if (customer.no_po && customer.no_po !== customer.no_kontrak) options.push(customer.no_po)
-    ;(customer.po_list || []).forEach((p: Rec) => {
-      if (p.no && !options.includes(p.no)) options.push(p.no)
-    })
-  }
+  ;(customer?.po_list || []).forEach((p: Rec) => {
+    if (p.no && !options.includes(p.no)) options.push(p.no)
+  })
 
   // Jika tidak ada opsi, tampilkan input biasa
   if (!customer || options.length === 0) {
@@ -478,7 +560,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     if (c) {
       setHeader(h=>({...h, id_customer:+id, pembeli:c.label,
         tujuan_skshhk:c.label,
-        po_perjanjian: h.po_perjanjian || c.no_po || '',
+        // satu kontrak aktif = bawaan; lebih dari satu = dipilih per batang menurut bloknya
+        po_perjanjian: (c.po_list || []).length === 1 ? c.po_list[0].no : '',
       }))
     } else {
       setHeader(h=>({...h, id_customer:null, pembeli:'', tujuan_skshhk:''}))
@@ -514,14 +597,25 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     setStep(1)
   }
 
+  // PO bawaan per batang = satu-satunya kontrak aktif pembeli yang memuat blok batang itu; selain itu PO kepala
+  const poBatang = (r: Rec): string => {
+    const blok = String(r.batang?.kode_blok || '').trim().toLowerCase()
+    const cocok = blok ? (selectedCust?.po_list || []).filter((p: Rec) => (p.blok || []).includes(blok)) : []
+    return cocok.length === 1 ? cocok[0].no : header.po_perjanjian
+  }
+
   const handleSimpan = async () => {
     // Auto-expand DIBUCKING batang ke potongan aktifnya
     const batangList = checked.flatMap(r => {
-      if (r.tersedia) return [{id_kayu: r.id_kayu}]
+      const po_perjanjian = poBatang(r)
+      if (r.tersedia) return [{id_kayu: r.id_kayu, po_perjanjian}]
       if (r.status === 'DIBUCKING' && r.potongan_aktif?.length > 0)
-        return r.potongan_aktif.map((p: Rec) => ({id_kayu: p.id}))
+        return r.potongan_aktif.map((p: Rec) => ({id_kayu: p.id, po_perjanjian}))
       return []
     })
+    if (batangList.some(b => !b.po_perjanjian) && (selectedCust?.po_list || []).length > 0) {
+      setErrMsg('Ada batang yang bloknya tidak ada di kontrak aktif pembeli ini: pilih No. PO / Perjanjian di langkah 1.'); return
+    }
     if (!batangList.length) { setErrMsg('Tidak ada batang yang tersedia'); return }
     if (!header.no_skshhk) { setErrMsg('No. SKSHHK wajib diisi'); return }
     if (!header.pembeli)   { setErrMsg('Pembeli wajib diisi'); return }
@@ -611,8 +705,9 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
               {/* Info customer terpilih */}
               {selectedCust && (
                 <div className="rounded-xl p-3 text-xs space-y-1" style={{background:'var(--c-accent3)',border:'1px solid var(--c-accent2)'}}>
-                  {selectedCust.no_kontrak&&<div><span style={{color:'var(--c-text2)'}}>Kontrak: </span><span className="font-mono font-bold">{selectedCust.no_kontrak}</span></div>}
-                  {selectedCust.no_po&&<div><span style={{color:'var(--c-text2)'}}>PO: </span><span className="font-mono font-bold">{selectedCust.no_po}</span></div>}
+                  <div><span style={{color:'var(--c-text2)'}}>Kontrak aktif: </span>{(selectedCust.po_list || []).length
+                    ? (selectedCust.po_list as Rec[]).map(p => <span key={p.id} className="font-mono font-bold mr-2">{p.no}</span>)
+                    : <span style={{color:'var(--c-danger)'}}>tidak ada</span>}</div>
                   {selectedCust.no_iui&&<div><span style={{color:'var(--c-text2)'}}>IUI: </span><span className="font-mono">{selectedCust.no_iui}</span></div>}
                 </div>
               )}
@@ -706,7 +801,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                       <span className="font-mono font-bold text-xs" style={{color:'var(--c-text)'}}>{r.id_kayu}</span>
                       <span className="text-xs flex-1" style={{color: isDibucking?'var(--c-accent)':'var(--c-text2)'}}>
                         {r.tersedia
-                          ? `${r.batang?.jenis||''} · ${fmtV(r.batang?.volume_m3)} m³`
+                          ? `${r.batang?.jenis||''} · ${fmtV(r.batang?.volume_m3)} m³ · ${r.batang?.kode_blok||'-'} → PO ${poBatang(r)||'(belum dipilih)'}`
                           : isDibucking
                             ? `Dibucking - ${r.potongan_aktif.length} potongan aktif (akan dijual otomatis)`
                             : r.pesan}
@@ -1987,7 +2082,7 @@ export default function PenjualanPage() {
         />
       )}
       {typeof modal === 'object' && modal?.skshhk && (
-        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)}/>
+        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ setStats(null); load(1) }}/>
       )}
       {modal==='upload' && (
         <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast(msg); setModal(null); load(1) }}/>

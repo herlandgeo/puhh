@@ -6,7 +6,7 @@
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Buyer, type Diajukan, type Po } from '../api'
 import {
-  KOLOM_BLOK, angka, badanPerpanjangan, badanBlok, blokKeInput, blokKosong, tglInput, validasiBlok, badanPo, fmtAngka, fmtRp, fmtTgl, poKeInput, ppKeInput, validasiBuyer, validasiPerpanjangan, validasiPo,
+  KOLOM_BLOK, angka, badanPerpanjangan, badanBlok, blokKeInput, blokKosong, tglInput, validasiBlok, blokTanpaHarga, badanPo, fmtAngka, fmtRp, fmtTgl, poKeInput, ppKeInput, validasiBuyer, validasiPerpanjangan, validasiPo,
   type BlokPpInput, type BuyerInput, type Galat, type Perpanjangan, type PerpanjanganInput, type PoInput,
 } from '../domain/pemasaran'
 import { Kosong, Pesan, useMuat } from '../ui'
@@ -270,7 +270,7 @@ function FormPo({ idBuyer, po, onSelesai, onBatal }: { idBuyer: number; po?: Po;
     e.preventDefault()
     const g = validasiPo(i)
     const batas = (s: string) => angka(s.replace(',', '.')) || null
-    const galatBlok = validasiBlok(blok, batas(i.volume_meranti_m3), batas(i.volume_rc_m3))
+    const galatBlok = validasiBlok(blok, batas(i.volume_meranti_m3), batas(i.volume_rc_m3)) ?? blokTanpaHarga(blok)
     if (galatBlok) g.blok = galatBlok
     setGalat(g)
     if (Object.keys(g).length) return
@@ -289,9 +289,12 @@ function FormPo({ idBuyer, po, onSelesai, onBatal }: { idBuyer: number; po?: Po;
         <Medan label="Tanggal berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={i.tgl_berakhir} onChange={ubah('tgl_berakhir')} /></Medan>
         <Medan label="Volume Meranti (m³)" galat={galat.volume_meranti_m3}><input className="input" inputMode="decimal" value={i.volume_meranti_m3} onChange={ubah('volume_meranti_m3')} /></Medan>
         <Medan label="Volume RC (m³)" galat={galat.volume_rc_m3}><input className="input" inputMode="decimal" value={i.volume_rc_m3} onChange={ubah('volume_rc_m3')} /></Medan>
+        {/* harga gabungan hanya untuk PO tanpa rincian blok; tiap blok punya harganya sendiri */}
+        {blok.length === 0 && <>
         <Medan label="Harga Meranti (Rp/m³)" galat={galat.harga_meranti_rp}><input className="input" inputMode="decimal" value={i.harga_meranti_rp} onChange={ubah('harga_meranti_rp')} /></Medan>
         <Medan label="Harga RC (Rp/m³)" galat={galat.harga_rc_rp}><input className="input" inputMode="decimal" value={i.harga_rc_rp} onChange={ubah('harga_rc_rp')} /></Medan>
         <Medan label="Harga KI (Rp/m³)" galat={galat.harga_ki_rp}><input className="input" inputMode="decimal" value={i.harga_ki_rp} onChange={ubah('harga_ki_rp')} /></Medan>
+        </>}
         <Medan label="Keterangan"><input className="input" value={i.keterangan ?? ''} onChange={ubah('keterangan')} /></Medan>
       </div>
       {!po && <><h3>Blok kontrak (boleh lebih dari satu)</h3><EditorBlok blok={blok} setBlok={setBlok} galat={galat.blok} /></>}
@@ -343,7 +346,7 @@ function FormBlokPo({ idBuyer, po, onSelesai, onBatal }: { idBuyer: number; po: 
   function submit(e: FormEvent) {
     e.preventDefault()
     // batas volume diperiksa server (memperhitungkan perpanjangan)
-    const g = validasiBlok(blok, null, null)
+    const g = validasiBlok(blok, null, null) ?? blokTanpaHarga(blok)
     setGalat(g)
     if (!g) void ajukan('PUT', `/api/customer/${idBuyer}/po/${po.id}/blok`, { blok: badanBlok(blok) })
   }
@@ -351,7 +354,7 @@ function FormBlokPo({ idBuyer, po, onSelesai, onBatal }: { idBuyer: number; po: 
   return (
     <form className="formulir" onSubmit={submit}>
       <h3>Blok kontrak — {po.no_po_kontrak}</h3>
-      <p className="catatan">Boleh lebih dari satu blok. Volume dan harga per blok boleh dikosongkan.</p>
+      <p className="catatan">Boleh lebih dari satu blok. Blok yang bervolume wajib diisi harganya (harga tiap blok terpisah).</p>
       {lama.galat && <Pesan jenis="galat">{lama.galat}</Pesan>}
       {/* data lama harus termuat dulu: menyimpan daftar kosong akan menghapus blok tersimpan */}
       {lama.data && <EditorBlok blok={blok} setBlok={setBlok} galat={galat} />}
@@ -382,15 +385,17 @@ function FormPerpanjangan({ idBuyer, po, pp, onSelesai, onBatal }: {
   return (
     <form className="formulir" onSubmit={submit}>
       <h3>{pp ? `Ubah perpanjangan — ${pp.judul}` : `Perpanjangan / addendum baru — ${po.no_po_kontrak}`}</h3>
-      <p className="catatan">Volume = TAMBAHAN di atas volume PO. Tanggal berakhir ikut memperpanjang masa berlaku PO. Harga baru berlaku untuk volume tambahan, setelah volume sebelumnya habis terjual; harga kosong = harga awal PO. Rincian blok hanya bila harganya berbeda per blok.</p>
+      <p className="catatan">Volume = TAMBAHAN di atas volume PO. Tanggal berakhir ikut memperpanjang masa berlaku PO. Harga baru berlaku untuk volume tambahan, setelah volume sebelumnya habis terjual; harga kosong = harga awal PO. Bila diisi rincian blok, harga diisi per blok (harga gabungan disembunyikan).</p>
       <div className="isi-grid">
         <Medan label="Judul *" galat={galat.judul}><input className="input" value={i.judul} onChange={ubah('judul')} placeholder="Addendum I" /></Medan>
         <Medan label="Tanggal mulai"><input type="date" className="input" value={i.tgl_mulai} onChange={ubah('tgl_mulai')} /></Medan>
         <Medan label="Tanggal berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={i.tgl_berakhir} onChange={ubah('tgl_berakhir')} /></Medan>
         <Medan label="Tambahan Meranti (m³)" galat={galat.volume_meranti_m3}><input className="input" inputMode="decimal" value={i.volume_meranti_m3} onChange={ubah('volume_meranti_m3')} /></Medan>
         <Medan label="Tambahan RC (m³)" galat={galat.volume_rc_m3}><input className="input" inputMode="decimal" value={i.volume_rc_m3} onChange={ubah('volume_rc_m3')} /></Medan>
+        {i.blok.length === 0 && <>
         <Medan label="Harga baru Meranti (Rp/m³)" galat={galat.harga_meranti_rp}><input className="input" inputMode="decimal" value={i.harga_meranti_rp} onChange={ubah('harga_meranti_rp')} /></Medan>
         <Medan label="Harga baru RC (Rp/m³)" galat={galat.harga_rc_rp}><input className="input" inputMode="decimal" value={i.harga_rc_rp} onChange={ubah('harga_rc_rp')} /></Medan>
+        </>}
         <Medan label="Keterangan"><input className="input" value={i.keterangan} onChange={ubah('keterangan')} /></Medan>
       </div>
       <h3>Rincian blok (opsional)</h3>
