@@ -64,9 +64,9 @@ export function TabStapelMeter() {
       )}
 
       {/* Info */}
-      <div className="rounded-xl p-3 flex items-center gap-3" style={{ background:'#f0f9ff', border:'1px solid #bae6fd' }}>
-        <Layers size={18} style={{ color:'#0284c7' }} className="flex-shrink-0"/>
-        <div className="text-sm" style={{ color:'#0c4a6e' }}>
+      <div className="rounded-xl p-3 flex items-center gap-3" style={{ background:'var(--t-sky-bg)', border:'1px solid var(--t-sky-garis)' }}>
+        <Layers size={18} style={{ color:'var(--t-sky-tx)' }} className="flex-shrink-0"/>
+        <div className="text-sm" style={{ color:'var(--t-sky-tx)' }}>
           <strong>Stapel Meter</strong> - Volume dihitung dari dimensi tumpukan (P×L×T).
           Konversi default: <strong>0,63</strong>.
         </div>

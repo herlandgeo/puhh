@@ -90,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const t = setInterval(denyut, 60_000)
     document.addEventListener('visibilitychange', denyut)
     return () => { clearTimeout(awal); clearInterval(t); document.removeEventListener('visibilitychange', denyut) }
-  }, [user?.id])
+  }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- cukup saat akun berganti
 
   const login = async (username: string, password: string): Promise<HasilLogin> => {
     const { data } = await api.post('/auth/login', { username, password })

@@ -75,7 +75,7 @@ export function TabBASKSHHK() {
     } catch (e) { tampilGalat(e, 'Gagal memuat SKSHHK') }
   }
 
-  useEffect(() => { muatDaftar() }, [])
+  useEffect(() => { muatDaftar() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka
   useEffect(() => { muatDetail(pilih) }, [pilih])
 
   const ganisph = useMemo(() => petugas.filter(p => p.jenis === 'ganisph'), [petugas])

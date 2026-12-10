@@ -20,7 +20,7 @@ import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import { useNotifikasi } from '../hooks/useNotifikasi'
 import { suaraAktif, aturSuara, playNotifSound } from '../utils/sound'
-import { fmtTglSlashJam } from '../utils/fmt'
+import { fmtTglSlashJam, fmtTglSlash, fmtTglJam } from '../utils/fmt'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
@@ -378,19 +378,22 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
   return (
     <>
       {/* baris tab kelompok, dengan tombol Berkas di ujung kiri */}
+      {/* jendela sempit: label tab tetap satu baris, kelebihannya digulir (dulu membungkus menimpa pita) */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28,
-                    padding: '0 8px', background: 'var(--c-surface2)' }}>
+                    padding: '0 8px', background: 'var(--c-surface2)',
+                    overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'none' }}
+        onWheel={e => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY }}>
         {/* Beranda = halaman depan aplikasi, seperti tombol Project di
             RustGIS yang membuka halaman awal. Dashboard ada di tab pita. */}
         <NavLink to="/" title="Beranda — halaman depan"
           style={{ background: '#b84a2c', color: '#fff', height: 24, padding: '0 13px',
-                   borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8,
+                   borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8, flexShrink: 0,
                    display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
           Beranda
         </NavLink>
         {grup.map((g, i) => (
           <button key={t(g.judul)} onClick={() => setTab(i)}
-            style={{ height: 24, padding: '0 13px', fontSize: 12.5,
+            style={{ height: 24, padding: '0 13px', fontSize: 12.5, whiteSpace: 'nowrap', flexShrink: 0,
                      fontWeight: i === tab ? 700 : 500,
                      color: i === tab ? 'var(--c-accent)' : 'var(--c-text2)',
                      background: i === tab ? 'var(--c-surface)' : 'transparent',
@@ -403,15 +406,17 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      <div style={{ display: 'flex', alignItems: 'stretch', minHeight: 80,
+      {/* grup menyusut sampai lebar minimumnya lalu turun ke baris berikut (dulu bertumpuk);
+          tinggi pita diukur ResizeObserver, jadi isi tetap tergeser ke bawah */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', rowGap: 4, alignItems: 'stretch', minHeight: 80,
                     padding: '4px 6px 0', background: 'var(--c-surface)',
                     borderBottom: '1px solid var(--c-border)',
                     // menu tombol (mis. pilihan pratinjau) muncul ke bawah pita:
                     // jangan dipotong, tombolnya sudah menyusut agar muat
                     overflow: 'visible' }}>
         <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
-                      minWidth: 0, borderRight: '1px solid var(--c-border)' }}>
-          <div style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
+                      borderRight: '1px solid var(--c-border)' }}>
+          <div style={{ display: 'flex', gap: 6, flex: 1 }}>
             {isi.items.map(it => {
               const aktif = it.end ? location.pathname === it.to
                                    : location.pathname.startsWith(it.to)
@@ -718,8 +723,7 @@ function IsiLayout() {
           letterSpacing: '0.04em',
         }}>
           <Clock size={13} />
-          DATA TERSIMPAN - terakhir diperbarui {dataTersimpan.toLocaleString('id-ID', {
-            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}.
+          DATA TERSIMPAN - terakhir diperbarui {fmtTglJam(dataTersimpan)}.
           Muat ulang halaman setelah jaringan pulih.
         </div>
       )}
@@ -865,7 +869,7 @@ function IsiLayout() {
                     {a.no_po_kontrak}{a.blok ? ` · Blok ${a.blok}` : ''}
                     {a.tgl_berakhir && (
                       <span style={{ color: 'var(--c-text3)' }}>
-                        {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}
+                        {' '}s/d {fmtTglSlash(a.tgl_berakhir)}
                       </span>
                     )}
                   </div>

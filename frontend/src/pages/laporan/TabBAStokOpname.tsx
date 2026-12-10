@@ -62,7 +62,7 @@ export function TabBAStokOpname() {
     } catch { toast.error('Gagal memuat data BA Stok Opname') }
     finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [tahun])
+  useEffect(() => { load() }, [tahun]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
   useEffect(() => {
     api.get('/laporan/petugas', { silent: true }).then(({ data }) => setPetugas(data || [])).catch(() => {})
   }, [])

@@ -3,7 +3,7 @@ import api from '../utils/api'
 import { batangFind, outboxAdd, potonganByInduk } from './store'
 import { hitungVolume, diameterRata } from './volume'
 
-import { fmtVol as nf } from '../utils/fmt'
+import { fmtVol as nf, tglLokal } from '../utils/fmt'
 import type { Rec } from '../types/data'
 const emptyPot = () => ({ dPangkal: '', dUjung: '', panjang: '', keterangan: '' })
 
@@ -13,7 +13,7 @@ export default function MobileBucking({ online, afterQueue }: { online: boolean;
   const [batang,  setBatang]  = useState<Rec | null>(null)
   const [volAda,  setVolAda]  = useState(0)      // volume potongan existing (dari server bila online)
   const [pots,    setPots]    = useState([emptyPot()])
-  const [tgl,     setTgl]     = useState(new Date().toISOString().slice(0, 10))
+  const [tgl,     setTgl]     = useState(tglLokal())
   const [msg,     setMsg]     = useState('')
   const [busy,    setBusy]    = useState(false)
 

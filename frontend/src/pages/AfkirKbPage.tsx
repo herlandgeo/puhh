@@ -15,7 +15,7 @@ import { useConfirm } from '../components/ConfirmModal'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { useStatusHalaman } from '../components/BarStatus'
 import { useAuth } from '../hooks/useAuth'
-import { fmtTgl, fmtVol, fmtInt, fmtDiam } from '../utils/fmt'
+import { fmtTgl, fmtVol, fmtInt, fmtDiam, tglLokal } from '../utils/fmt'
 import type { Rec } from '../types/data'
 
 interface DokAfkir {
@@ -115,7 +115,7 @@ export default function AfkirKbPage() {
 
 function FormAfkir({ onClose, onSimpan }: { onClose: () => void; onSimpan: () => void }) {
   const [f, setF] = useState({
-    jenis_dokumen: 'AFKIR', no_dokumen: '', tanggal: new Date().toISOString().slice(0, 10), kode_tpk: '',
+    jenis_dokumen: 'AFKIR', no_dokumen: '', tanggal: tglLokal(), kode_tpk: '',
     penerima: '', tujuan: '', alat_angkut: '', jenis_kendaraan: '', identitas_alat_angkut: '', nama_driver: '',
     alasan: '', keterangan: '',
   })

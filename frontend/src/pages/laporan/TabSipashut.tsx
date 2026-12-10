@@ -6,7 +6,7 @@ import React, { useState, useEffect, type ReactNode } from 'react'
 import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
-import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
+import { fmtVol, fmtInt, fmtTgl, fmtAngka, tglLokal } from '../../utils/fmt'
 import Spinner, { EmptyState } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -273,7 +273,7 @@ function RealisasiPerPetak() {
     try { const { data } = await api.get('/laporan/realisasi-petak', { params: { tahun } }); setData(data) }
     catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load()   }, [tahun])
+  useEffect(() => { load()   }, [tahun]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
 
   // Tiap bulan & tiap ringkasan tampil dua kolom: Btg lalu m3 (sama dgn Excel).
@@ -426,7 +426,7 @@ function LuasanPerPetak() {
   const { hasRole } = useAuth()
   const canEdit = hasRole('operator')
   const now = new Date()
-  const today = now.toISOString().slice(0, 10)
+  const today = tglLokal(now)
 
   const [tahun, setTahun] = useState(now.getFullYear())
   const [bulan, setBulan] = useState(now.getMonth() + 1)
@@ -445,7 +445,7 @@ function LuasanPerPetak() {
       setRows(data.rows || []); setN(data.jumlah_melebihi || 0)
     } catch { toast.error('Gagal memuat rekap luas') } finally { setLoading(false) }
   }
-  useEffect(() => { loadRekap() }, [tahun, bulan])
+  useEffect(() => { loadRekap() }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
   useEffect(() => { api.get('/master/blok').then(r => setBlokList(r.data || [])).catch(() => {}) }, [])
 
   const tambahRealisasi = async () => {
@@ -557,7 +557,7 @@ function SipashutPelaporan() {
   const confirm = useConfirm()
   const canEdit = hasRole('operator')
   const now = new Date()
-  const today = now.toISOString().slice(0, 10)
+  const today = tglLokal(now)
 
   const [teks, setTeks]       = useState('')
   const [hasil, setHasil]     = useState<Rec | null>(null)
@@ -588,8 +588,8 @@ function SipashutPelaporan() {
       setRekap(data.rows || [])
     } catch {}
   }
-  useEffect(() => { loadList() }, [])
-  useEffect(() => { loadRekap() }, [tahun, bulan])
+  useEffect(() => { loadList() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali; pencarian diterapkan dengan Enter
+  useEffect(() => { loadRekap() }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const parseIds = () => teks.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
 

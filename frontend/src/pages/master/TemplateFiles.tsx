@@ -8,6 +8,7 @@ import api, { tampilGalat } from '../../utils/api'
 import { useConfirm } from '../../components/ConfirmModal'
 import type { Rec } from '../../types/data'
 import { UnggahPeriksaModal, RiwayatModal, TombolDaftarPenanda, BISA_DIPERIKSA } from './TemplatBantu'
+import { fmtTglJam } from '../../utils/fmt'
 // Editor WYSIWYG membawa tiptap + xlsx (~900 KB). Dimuat hanya saat tombol
 // Edit ditekan, supaya membuka halaman Master tidak menunggu berkas sebesar itu.
 const ExcelEditorModal = lazy(() => import('../../components/TemplateEditorModals')
@@ -792,9 +793,7 @@ export function TabTemplateFiles() {
 
   const fmtDate = (ts: any) => {
     if (!ts) return '-'
-    return new Date(ts * 1000).toLocaleString('id-ID', {
-      day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'
-    })
+    return fmtTglJam(ts * 1000)
   }
 
   const handleConvertMarkers = async (f: any) => {

@@ -25,7 +25,7 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, tglLokal, fmtBulanPanjang } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
@@ -291,10 +291,11 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
 // ── Koreksi data penjualan yang salah input (superadmin) ─────────
 function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => void; onSimpan: (noBaru: string) => void }) {
   const [customers, setCustomers] = useState<Rec[]>([])
-  const [f, setF] = useState({
+  const [awal] = useState(() => ({
     no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
     id_customer: data.id_customer ?? null as number | null, pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '',
-  })
+  }))
+  const [f, setF] = useState(awal)
   // kosong = semua baris SKSHHK
   const [pilih, setPilih] = useState<Set<number>>(new Set())
   const [simpan, setSimpan] = useState(false)
@@ -305,9 +306,15 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
 
   const kirim = async () => {
     if (!f.no_skshhk.trim() || !f.tanggal_skshhk || !f.pembeli.trim()) { toast.error('No. SKSHHK, tanggal, dan pembeli wajib diisi'); return }
+    // hanya isian yang diubah dikirim: No. PO tiap batang bisa berbeda, jangan ditimpa PO batang pertama
+    const ubah: Rec = {}
+    for (const k of ['no_skshhk', 'no_dkb', 'tanggal_skshhk', 'po_perjanjian'] as const) if (f[k] !== awal[k]) ubah[k] = f[k]
+    if (pilih.size && batang.some(b => pilih.has(b.id) && (b.po_perjanjian || '') !== f.po_perjanjian)) ubah.po_perjanjian = f.po_perjanjian
+    if (f.id_customer !== awal.id_customer || f.pembeli !== awal.pembeli) { ubah.id_customer = f.id_customer; ubah.pembeli = f.pembeli }
+    if (!Object.keys(ubah).length) { toast.error('Belum ada yang diubah'); return }
     setSimpan(true)
     try {
-      const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...f, ids: [...pilih] })
+      const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...ubah, ids: [...pilih] })
       toast.success(`${h.diubah} baris penjualan dikoreksi`)
       onSimpan(f.no_skshhk.trim())
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan koreksi') } finally { setSimpan(false) }
@@ -534,7 +541,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
     no_skshhk:'', no_dkb:'',
-    tanggal_skshhk: new Date().toISOString().slice(0,10),
+    tanggal_skshhk: tglLokal(),
     pembeli: initialExtra?.pembeli || '',
     tujuan_skshhk: initialExtra?.tujuan || '',
     alat_angkut: initialExtra?.alat_angkut || '',
@@ -1022,7 +1029,7 @@ function RekapPenjualan() {
     } catch {} finally { setLoading(false) }
   }
 
-  React.useEffect(() => { load() }, [])
+  React.useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
   const TH = ({title}: { title: ReactNode }) => (
     <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
@@ -1333,7 +1340,7 @@ function bulanOpts() {
   for (let i = 0; i < 36; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
-    opts.push({ val, lbl: d.toLocaleString('id-ID', { month: 'long', year: 'numeric' }) })
+    opts.push({ val, lbl: fmtBulanPanjang(d) })
   }
   return opts
 }
@@ -1346,7 +1353,7 @@ function RekapSKSHHK() {
   const [loading,  setLoading]  = React.useState(true)
   const BULAN = bulanOpts()
 
-  const load = React.useCallback(async (f = fil) => {
+  const load = React.useCallback(async (f: typeof fil) => {
     setLoading(true)
     try {
       const params: Rec = {}
@@ -1360,7 +1367,7 @@ function RekapSKSHHK() {
     finally { setLoading(false) }
   }, [])
 
-  React.useEffect(() => { load({ bulan:'', customer:'', kelompok_jenis:'' }) }, [])
+  React.useEffect(() => { load({ bulan:'', customer:'', kelompok_jenis:'' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
   const applyFilter = () => {
     const f = { ...fil, customer: inputCust }
@@ -1464,7 +1471,7 @@ function RekapSKSHHK() {
                     {label:'KBB (Ø ≥ 30 cm)',  cols:2, align:'center'},
                     {label:'Total',      cols:2, align:'center'},
                   ] as { label: string; cols: number; align: CSSProperties['textAlign'] }[]).map((h,i)=>(
-                    <th key={i} colSpan={h.cols} style={{
+                    <th key={i} colSpan={h.cols} rowSpan={h.cols === 1 ? 2 : 1} style={{
                       padding:'8px 8px', textAlign:h.align, color:'#fff',
                       fontWeight:700, fontSize:11, whiteSpace:'nowrap',
                       borderRight: i===4||i===5||i===7 ? '1px solid rgba(255,255,255,0.2)' : undefined,
@@ -1472,13 +1479,12 @@ function RekapSKSHHK() {
                   ))}
                 </tr>
                 <tr style={{background:'#2d4a6e'}}>
-                  {['Tanggal','Pembeli','No. SKSHHK','Kel. Jenis','Jenis Kayu',
-                    'Batang','Vol (m³)','Batang','Vol (m³)',
+                  {['Batang','Vol (m³)','Batang','Vol (m³)',
                     'Batang','Volume (m³)'].map((h,i)=>(
                     <th key={i} style={{
-                      padding:'5px 8px', textAlign: i===0||i===2||i===3?'center':i>=5?'right':'left',
+                      padding:'5px 8px', textAlign:'right',
                       color:'#cbd5e1', fontWeight:600, fontSize:11, background:'#2d4a6e',
-                      borderRight: i===4||i===6||i===8 ? '1px solid rgba(255,255,255,0.15)' : undefined,
+                      borderRight: i===1||i===3 ? '1px solid rgba(255,255,255,0.15)' : undefined,
                     }}>{h}</th>
                   ))}
                 </tr>
@@ -1498,8 +1504,8 @@ function RekapSKSHHK() {
                       <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-accent)'}}>{r.no_skshhk}</td>
                       <td style={{padding:'5px 8px',textAlign:'center'}}>
                         <span style={{display:'inline-block',padding:'1px 6px',borderRadius:9999,fontSize:11,fontWeight:600,
-                          background:r.kelompok_jenis==='Meranti'?'#ede9fe':'#e0f2fe',
-                          color:r.kelompok_jenis==='Meranti'?'#6d28d9':'var(--t-sky-tx)'}}>
+                          background:r.kelompok_jenis==='Meranti'?'var(--t-ungu-bg2)':'var(--t-sky-bg2)',
+                          color:r.kelompok_jenis==='Meranti'?'var(--t-ungu-tx)':'var(--t-sky-tx)'}}>
                           {r.kelompok_jenis}
                         </span>
                       </td>
@@ -1514,8 +1520,8 @@ function RekapSKSHHK() {
                   )
                 })}
                 {/* Total row */}
-                <tr style={{borderTop:'2px solid #1e3a5f',background:'#f0f4f8',fontWeight:700}}>
-                  <td colSpan={5} style={{padding:'6px 10px',fontSize:11,color:'#1e3a5f',textAlign:'center',fontWeight:700}}>
+                <tr style={{borderTop:'2px solid var(--c-accent)',background:'var(--t-kuning-bg)',fontWeight:700}}>
+                  <td colSpan={5} style={{padding:'6px 10px',fontSize:11,color:'var(--c-accent)',textAlign:'center',fontWeight:700}}>
                     TOTAL
                   </td>
                   <td style={{padding:'6px 8px',textAlign:'right',color:'var(--c-blue)'}}>{totals.batang_kbs??0}</td>
@@ -1584,7 +1590,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const emptyForm = {
     id_customer: null,
     no_skshhk: '', no_dkb: '', no_po: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tglLokal(),
     tujuan: '', alamat: '', lokasi_bongkar: '',
     jenis: '', volume: '', keterangan: ''
   }
@@ -1628,11 +1634,11 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id: string) => {
-    if (!await konfirmasi({ title: 'Hapus penjualan stapel',
-        message: 'Hapus data penjualan stapel ini?', confirmText: 'Ya, hapus' })) return
+  const doDelete = async (r: Rec) => {
+    if (!await konfirmasi({ title: 'Hapus penjualan stapel', variant: 'danger',
+        message: `Hapus penjualan stapel SKSHHK ${r.no_skshhk || '-'} (${fmtV(r.volume)} m³)?`, confirmText: 'Ya, hapus' })) return
     try {
-      await api.delete(`/stapel-meter/penjualan/${id}`)
+      await api.delete(`/stapel-meter/penjualan/${r.id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
     } catch (err) { tampilGalat(err, 'Gagal hapus') }
   }
@@ -1860,7 +1866,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>

@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 import { RefreshCw, Plus, Trash2, Save, ShoppingCart, X, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
-import { fmtTgl } from '../../utils/fmt'
+import { fmtTgl, tglLokal, fmtTglSlashJam } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, IsianAngkut, useBisaTulis, type Rentang } from './kerangka'
@@ -24,7 +24,7 @@ export default function TabPenjualan() {
   const [rentang, setRentang] = useState<Rentang>({ dari: '', ke: '' })
   useEffect(() => {
     api.get('/industri/penjualan-olahan/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
-  }, [refreshKey])
+  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
   const onChanged = () => setRefreshKey(k => k + 1)
 
   return (
@@ -60,7 +60,7 @@ const DRAF_JUAL = 'sipuhh_industri_draf_jual'
 function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   const bisaTulis = useBisaTulis()
   const { tpk, daftar } = useTpk()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const blank = () => ({
     tanggal: today, jenis_produksi: 'gergajian', kode_pembeli: '', id_po_customer: '',
     kode_tpk: tpk || tpkBawaan('gergajian'),
@@ -134,8 +134,8 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
   useEffect(() => {
     api.get('/industri/pembeli-list').then(r => setPembeli(r.data)).catch(() => {})
     loadStok()
-  }, [])
-  useEffect(() => { loadPoko() }, [f.jenis_produksi, f.kode_tpk])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
+  useEffect(() => { loadPoko() }, [f.jenis_produksi, f.kode_tpk]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
   // PO/Kontrak pembeli dari Master → Pembeli (terhubung ke rekap PO & plugin Pemasaran)
   const [poPembeli, setPoPembeli] = useState<Rec[]>([])
   useEffect(() => {
@@ -316,9 +316,9 @@ function PenjualanForm({ onSaved }: { onSaved: () => void }) {
 
         {draf && (
           <div className="rounded-lg p-2.5 mb-2 flex items-center gap-3 flex-wrap text-xs"
-            style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: 'var(--t-sky-tx)' }}>
+            style={{ background: 'var(--t-sky-bg2)', border: '1px solid var(--t-sky-garis)', color: 'var(--t-sky-tx)' }}>
             <span className="font-bold">Draf tertahan</span>
-            <span>disimpan {new Date(draf.waktu).toLocaleString('id-ID')} · belum masuk basis data</span>
+            <span>disimpan {fmtTglSlashJam(draf.waktu)} · belum masuk basis data</span>
             <button className="btn btn-secondary btn-sm ml-auto" onClick={() => {
               buangDraf(); setF(blank()); setItems([blankItem()])
             }}>
@@ -447,7 +447,7 @@ function PenjualanList({ refreshKey, onChanged, rentang = {}, onRentang }: {
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat penjualan'))
       .finally(() => setLoading(false))
-  }, [page, refreshKey, rentang.dari, rentang.ke])
+  }, [page, refreshKey, rentang.dari, rentang.ke]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti; rentang diwakili rentang.dari/ke
 
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
 

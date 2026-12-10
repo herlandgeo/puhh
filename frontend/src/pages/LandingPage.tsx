@@ -16,7 +16,7 @@ const CATS = [
   { id: 'laporan',   label: 'Laporan & Pajak',        color: 'var(--c-blue)' },
   { id: 'peta',      label: 'Peta & Spasial',         color: 'var(--t-teal-kuat)' },
   { id: 'industri',  label: 'Portal Industri',        color: 'var(--t-ungu-kuat)' },
-  { id: 'admin',     label: 'Administrasi',           color: '#475569' },
+  { id: 'admin',     label: 'Administrasi',           color: 'var(--t-abu-tx)' },
 ]
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]))
 

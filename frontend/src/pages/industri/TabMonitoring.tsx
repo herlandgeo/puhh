@@ -5,7 +5,7 @@ import { useState, useEffect, type CSSProperties } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, Layers, TrendingUp, FileText, Hammer, Boxes, Warehouse, ShoppingCart } from 'lucide-react'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT, fmtTglSlash } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, JENIS_META, BULAN_NAMA, Kpi, Loading } from './kerangka'
 import type { Rec } from '../../types/data'
 
@@ -18,7 +18,7 @@ export default function TabMonitoring() {
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat monitoring'))
       .finally(() => setLoading(false))
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   if (loading) return <Loading />
   if (!d) return null
@@ -50,7 +50,7 @@ export default function TabMonitoring() {
         <Kpi label="Total Kayu Masuk" value={`${fmtV(s.total_volume)} m³`} icon={Warehouse}
           color="var(--c-blue)" sub={`${fmtN(s.total_batang)} batang`} />
         <Kpi label="Dokumen SKSHHK" value={fmtN(s.total_skshhk)} icon={FileText}
-          color="var(--t-sky-tx)" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '-'} />
+          color="var(--t-sky-tx)" sub={s.tanggal_terakhir ? `terakhir ${fmtTglSlash(s.tanggal_terakhir)}` : '-'} />
       </div>
 
       <MonitoringPerTpk tpkList={tpk ? [tpk] : daftar.map(t => t.kode_tpk)} />

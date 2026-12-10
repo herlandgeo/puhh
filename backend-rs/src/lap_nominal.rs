@@ -96,19 +96,23 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
     let po_rows = baris(
         s,
         &kosong,
-        "SELECT c.id AS id_customer, c.nama_customer AS cust, po.no_po_kontrak, COALESCE(po.status,'-') AS status,
+        &format!("SELECT c.id AS id_customer, c.nama_customer AS cust, po.no_po_kontrak, COALESCE(po.status,'-') AS status,
                 COALESCE(po.harga_meranti_rp,0)::float AS hm, COALESCE(po.harga_rc_rp,0)::float AS hr,
                 COALESCE(po.harga_ki_rp,0)::float AS hk,
                 GREATEST(COALESCE(po.volume_meranti_m3,0) - COALESCE((SELECT SUM(pb.volume_meranti_m3)
                     FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS am,
                 GREATEST(COALESCE(po.volume_rc_m3,0) - COALESCE((SELECT SUM(pb.volume_rc_m3)
                     FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS ar,
-                (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM(pp.volume_meranti_m3)
+                -- rencana = kuota PO yang sama dengan layar Pembeli (blok khusus perpanjangan ikut)
+                (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM({tm})
                     FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rm,
-                (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM(pp.volume_rc_m3)
+                (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM({tr})
                     FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rr
          FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
          ORDER BY c.nama_customer, po.no_po_kontrak",
+            tm = crate::customer::pp_tambah("meranti"),
+            tr = crate::customer::pp_tambah("rc"),
+        ),
     )
     .await?;
 

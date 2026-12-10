@@ -62,6 +62,11 @@ export const fmtBulan = (ym: Waktu): string => {
   return m ? `${BLN[+m[2]]} ${m[1]}` : (ym ? String(ym) : '-')
 }
 
+const BLN_PANJANG = ['','Januari','Februari','Maret','April','Mei','Juni',
+                     'Juli','Agustus','September','Oktober','November','Desember']
+// Nama bulan panjang untuk pilihan periode: 'Maret 2026'
+export const fmtBulanPanjang = (d: Date): string => `${BLN_PANJANG[d.getMonth() + 1]} ${d.getFullYear()}`
+
 // Format tanggal+jam: 10 Mar 2026 14:32
 export const fmtTglJam = (str: Waktu): string => {
   if (!str) return '-'
@@ -122,6 +127,12 @@ export const statusBadge = (s: string): string => ({
   TERJUAL: 'badge-amber',
   VOID:    'badge-gray',
 } as Record<string, string>)[s] || 'badge-gray'
+
+/** Tanggal kalender LOKAL (YYYY-MM-DD) dari jam perangkat. Jangan pakai `toISOString().slice(0,10)`
+ *  untuk "hari ini": itu tanggal UTC, sebelum 08.00 WITA masih tanggal kemarin. */
+export function tglLokal(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 /** Tanggal dari server ("Fri, 05 Dec 2025 00:00:00 GMT" atau ISO) → YYYY-MM-DD untuk input date. */
 export function tglInput(s?: string | null): string {

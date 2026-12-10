@@ -5,7 +5,7 @@ import React, { useState, useEffect, type ChangeEvent } from 'react'
 import { Plus, Trash2, Edit2, Save, X, Printer } from 'lucide-react'
 import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
-import { fmtVol, fmtInt, fmtTgl, fmtAngka } from '../../utils/fmt'
+import { fmtVol, fmtInt, fmtTgl, fmtAngka, tglLokal, fmtTglSlashJam } from '../../utils/fmt'
 import Spinner, { Modal, EmptyState, Field } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -158,7 +158,7 @@ function BAPFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (ba:
   const [form, setForm] = useState<Record<string, string>>({
     no_skshhk:       '',
     nomor_urut:      '',
-    tanggal_ba:      new Date().toISOString().slice(0,10),
+    tanggal_ba:      tglLokal(),
     kode_tpk:        'TPK-ANT-KM0',
     pihak_pertama:   '',
     pihak_kedua:     '',
@@ -530,7 +530,7 @@ function BAPDetailModal({ ba, onClose, onSaved, canEdit }: { ba: Rec; onClose: (
     ['No. SKSHHK', ba.no_skshhk],
     ['Total Batang', fmtInt(ba.total_batang)],
     ['Total Volume', fmtVol(ba.total_volume) + ' m³'],
-    ['Dibuat', ba.created_at ? new Date(ba.created_at).toLocaleString('id-ID') : '-'],
+    ['Dibuat', fmtTglSlashJam(ba.created_at)],
   ]
   const lokasi = [
     ['Perihal', ba.perihal],

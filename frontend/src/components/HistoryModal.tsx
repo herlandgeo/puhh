@@ -9,6 +9,7 @@ import toast from 'react-hot-toast'
 import { Modal } from './Spinner'
 
 import Spinner from '../components/Spinner'
+import { fmtTglJam } from '../utils/fmt'
 type Aksi = 'INSERT' | 'UPDATE' | 'DELETE'
 interface EntriRiwayat {
   id: number | string
@@ -49,7 +50,7 @@ function HistoryEntry({ log }: { log: EntriRiwayat }) {
   const st = AKSI_STYLE[log.aksi] || AKSI_STYLE.UPDATE
 
   const ts = log.waktu
-    ? new Date(log.waktu).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+    ? fmtTglJam(log.waktu)
     : '-'
 
   const changes = (log.perubahan || []).map(p => ({ field: p.kolom, lama: p.lama, baru: p.baru }))

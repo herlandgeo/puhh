@@ -9,7 +9,7 @@ import { tahunOptions } from '../../utils/tahun'
 import TombolPratinjau from '../../components/TombolPratinjau'
 import { usePitaHalaman } from '../../components/PitaPerintah'
 import { useConfirm } from '../../components/ConfirmModal'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT, tglLokal, fmtTglSlash } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, JENIS_META, KELOMPOK_OPT, IsianAngkut, useBisaTulis } from './kerangka'
 
 import type { Rec } from '../../types/data'
@@ -39,7 +39,7 @@ export default function TabDKDS() {
     } catch { toast.error('Gagal memuat DKDS') }
     finally { setLoading(false) }
   }
-  useEffect(() => { load()   }, [tahun, bulan])
+  useEffect(() => { load()   }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const hapus = async (d: Rec) => {
     if (!await konfirmasi({ title: 'Hapus DKDS',
@@ -126,7 +126,7 @@ export default function TabDKDS() {
                 </tr>
               ))}
               {mut && mut.rows.length > 0 && (
-                <tr style={{ background: '#e0f2f1', fontWeight: 700 }}>
+                <tr style={{ background: 'var(--t-teal-bg)', fontWeight: 700 }}>
                   <td>TOTAL</td><td></td>
                   <td className="num font-mono">{fmtV(mut.total.awal)}</td>
                   <td className="num font-mono">{fmtV(mut.total.masuk)}</td>
@@ -160,7 +160,7 @@ export default function TabDKDS() {
                 <tr key={d.id}>
                   <td><span className={`badge ${d.jenis_dokumen === 'AFKIR' ? 'badge-amber' : 'badge-blue'}`}>{d.jenis_dokumen === 'AFKIR' ? 'Afkir' : 'DKDS'}</span></td>
                   <td className="font-mono font-semibold">{d.no_dkds}</td>
-                  <td>{d.tanggal ? new Date(d.tanggal).toLocaleDateString('id-ID') : '-'}</td>
+                  <td>{fmtTglSlash(d.tanggal)}</td>
                   <td>{namaTpk(daftar, d.kode_tpk)}</td>
                   <td>{d.penerima || '-'}</td>
                   <td>{d.tujuan || '-'}</td>
@@ -218,7 +218,7 @@ function _volItem(it: Rec) {
 function DKDSForm({ onClose, onSaved, edit }: { onClose: () => void; onSaved: () => void; edit?: Rec | null }) {
   usePopupTutup(onClose)
   const { tpk, daftar } = useTpk()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const [h, setH] = useState(() => edit ? { ...edit.header, tanggal: String(edit.header.tanggal || '').slice(0, 10) } : {
     jenis_dokumen: 'DKDS', no_dkds: '', tanggal: today, penerima: '', tujuan: '', alamat_tujuan: '',
     alat_angkut: '', jenis_kendaraan: '', identitas_alat_angkut: '', nama_driver: '', no_skshhk: '', keterangan: '',
@@ -379,7 +379,7 @@ function DKDSDetail({ d, onClose, onSaved }: { d: Rec; onClose: () => void; onSa
           </div>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs mb-3" style={{ color: 'var(--c-text2)' }}>
-          <div>Tanggal: <b style={{ color: 'var(--c-text)' }}>{h.tanggal ? new Date(h.tanggal).toLocaleDateString('id-ID') : '-'}</b></div>
+          <div>Tanggal: <b style={{ color: 'var(--c-text)' }}>{fmtTglSlash(h.tanggal)}</b></div>
           <div>TPK Asal: <b style={{ color: 'var(--c-text)' }}>{namaTpk(daftar, h.kode_tpk)}</b></div>
           <div>No. SKSHHK: <b style={{ color: 'var(--c-text)' }}>{h.no_skshhk || '-'}</b></div>
           <div>Penerima: <b style={{ color: 'var(--c-text)' }}>{h.penerima || '-'}</b></div>

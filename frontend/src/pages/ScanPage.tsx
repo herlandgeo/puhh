@@ -303,7 +303,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
                 <div className="text-center w-full space-y-0.5">
                   <div className="font-mono font-bold text-xs truncate" style={{color:'var(--c-accent)'}}>{item.id_kayu}</div>
                   {item.batang?.id_barcode && (
-                    <div className="font-mono truncate" style={{color:'var(--c-text3)',fontSize:'10px'}}>{item.batang.id_barcode}</div>
+                    <div className="font-mono truncate" style={{color:'var(--c-text3)',fontSize:'11px'}}>{item.batang.id_barcode}</div>
                   )}
                   <div className="text-xs" style={{color:'var(--c-text2)'}}>{item.batang?.jenis||'-'}</div>
                   <div className="text-xs font-mono" style={{color:'var(--c-text3)'}}>
@@ -311,7 +311,7 @@ function QRGrid({ results, onDownloadOne, onDownloadSemua, onKirimPenjualan, onS
                   </div>
                   {item.batang?.status_baris && (
                     <span style={{
-                      display:'inline-block',padding:'1px 7px',borderRadius:'99px',fontSize:'10px',fontWeight:700,
+                      display:'inline-block',padding:'1px 7px',borderRadius:'99px',fontSize:'11px',fontWeight:700,
                       // TERJUAL dibedakan dengan biru; hijau teal terlalu mirip
                       // dengan hijau AKTIF saat dilihat sekilas di daftar QR.
                       background: item.batang.status_baris==='AKTIF'?'var(--c-success-bg)':
