@@ -641,9 +641,7 @@ async fn ekspor_csv_inti(s: &AppState, a: &std::collections::HashMap<String, Str
     );
     let semua = p.kueri(&sql).fetch_all(&s.pool).await.map_err(db::galat_db)?;
     let mut isi = String::new();
-    if let Some(pertama) = semua.first() {
-        let pertama = db::baris_ke_json_str_py(pertama);
-        let _ = &pertama;
+    if !semua.is_empty() {
         let kolom: Vec<String> = KOLOM_CSV.iter().map(|k| k.to_string()).collect();
         isi.push_str(&csv_baris(&kolom));
         for r in &semua {
@@ -1205,7 +1203,7 @@ async fn ubah(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan
     jawab(StatusCode::OK, json!({ "ok": true, "transaksi": updated }))
 }
 
-async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Badan(d): Badan) -> Hasil {
+async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, _: Badan) -> Hasil {
     u.butuh_edit()?;
     let mut p = Param::default();
     let i = p.ikat_str(&id.to_string());
@@ -1235,7 +1233,6 @@ async fn batal(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bada
         }
     }
     tx.commit().await.map_err(db::galat_db)?;
-    let _ = d;
     jawab(StatusCode::OK, json!({ "ok": true, "pesan": format!("Transaksi dibatalkan, batang {kayu} kembali ke stok") }))
 }
 

@@ -499,12 +499,8 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         "WITH base AS (
             SELECT DISTINCT ON (b.id_batang_induk)
                 b.id_batang_induk, l.kelompok_jenis, l.volume_m3 AS vol_induk,
-                CASE WHEN l.diameter_rata_cm <= 19 THEN '10-19 cm' WHEN l.diameter_rata_cm <= 29 THEN '20-29 cm'
-                     WHEN l.diameter_rata_cm <= 39 THEN '30-39 cm' WHEN l.diameter_rata_cm <= 49 THEN '40-49 cm'
-                     WHEN l.diameter_rata_cm <= 59 THEN '50-59 cm' ELSE '60 cm Up' END AS kel_diam,
-                CASE WHEN l.diameter_rata_cm <= 19 THEN 1 WHEN l.diameter_rata_cm <= 29 THEN 2
-                     WHEN l.diameter_rata_cm <= 39 THEN 3 WHEN l.diameter_rata_cm <= 49 THEN 4
-                     WHEN l.diameter_rata_cm <= 59 THEN 5 ELSE 6 END AS urut_diam
+                {kel} AS kel_diam,
+                {urut} AS urut_diam
             FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
             WHERE {bw}
          ),
@@ -518,7 +514,9 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
                 ROUND((SUM(pot.vol_pot) - SUM(base.vol_induk))::numeric,2) AS selisih
          FROM base JOIN pot ON pot.id_batang_induk=base.id_batang_induk
          GROUP BY base.kelompok_jenis, base.kel_diam, base.urut_diam
-         ORDER BY base.kelompok_jenis, base.urut_diam"
+         ORDER BY base.kelompok_jenis, base.urut_diam",
+        kel = crate::diameter::sql_kelas_expr("l.diameter_rata_cm"),
+        urut = crate::diameter::sql_urut_kelas("l.diameter_rata_cm"),
     );
     // ringkasan per blok tidak memakai filter tanggal (sama dengan Flask)
     let sql_blok = format!(

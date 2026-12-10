@@ -1115,10 +1115,10 @@ async fn stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
                 SUM(CASE WHEN src='potongan' THEN cnt ELSE 0 END)::int   AS potongan,
                 ROUND(SUM(CASE WHEN src='potongan' THEN vol ELSE 0 END)::numeric, 2)::float AS vol_potongan
          FROM (
-            SELECT kelompok_jenis, kelompok_diameter AS kel_diam,
+            SELECT kelompok_jenis, {kel_l} AS kel_diam,
                    COUNT(*) AS cnt, COALESCE(SUM(volume_m3),0) AS vol, 'batang' AS src
             FROM t_lhp_batang WHERE {wbc}
-            GROUP BY kelompok_jenis, kelompok_diameter
+            GROUP BY kelompok_jenis, {kel_l}
             UNION ALL
             SELECT l.kelompok_jenis, {kel_b} AS kel_diam,
                    COUNT(*) AS cnt, COALESCE(SUM(b.volume_m3),0) AS vol, 'potongan' AS src
@@ -1131,7 +1131,8 @@ async fn stok(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ORDER BY kelompok_jenis,
                   CASE kel_diam WHEN '10-19 cm' THEN 1 WHEN '20-29 cm' THEN 2 WHEN '30-39 cm' THEN 3
                                 WHEN '40-49 cm' THEN 4 WHEN '50-59 cm' THEN 5 WHEN '60 cm Up' THEN 6 ELSE 99 END",
-        kel_b = "CASE WHEN b.diameter_rata_cm <= 19 THEN '10-19 cm' WHEN b.diameter_rata_cm <= 29 THEN '20-29 cm' WHEN b.diameter_rata_cm <= 39 THEN '30-39 cm' WHEN b.diameter_rata_cm <= 49 THEN '40-49 cm' WHEN b.diameter_rata_cm <= 59 THEN '50-59 cm' ELSE '60 cm Up' END",
+        kel_l = crate::diameter::sql_kelas_expr("diameter_rata_cm"),
+        kel_b = crate::diameter::sql_kelas_expr("b.diameter_rata_cm"),
     );
 
     let sql_nolhp = "SELECT * FROM (SELECT DISTINCT no_lhp, tanggal_lhp FROM t_lhp_batang WHERE no_lhp IS NOT NULL) x
