@@ -1731,9 +1731,11 @@ function KlaimPenarikan({ canEdit, blokList, confirm }: { canEdit?: boolean; blo
       )}
 
       {/* Daftar sudah klaim */}
-      <div className="card overflow-hidden">
+      {/* tanpa overflow-hidden: popup Petak/Kelas Diameter terpotong bila tabel kosong */}
+      <div className="card">
         <div className="px-4 py-3"
-          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
+          style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)',
+                   borderTopLeftRadius:'inherit', borderTopRightRadius:'inherit' }}>
           <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
             <span className="font-bold text-sm">
               Kayu Sudah Klaim Penarikan
