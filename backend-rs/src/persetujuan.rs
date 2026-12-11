@@ -703,6 +703,8 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         _ if pantau => "TRUE",
         _ => "(t.modul = ANY($2) OR t.modul = ANY($3) OR t.diajukan_oleh = $1)",
     };
+    // riwayat: kejadian terakhir (diputus/ditinjau/diajukan) paling atas; GREATEST mengabaikan NULL
+    let urut = if lingkup == "riwayat" { "GREATEST(t.diajukan_pada, t.ditinjau_pada, t.diputus_pada)" } else { "t.diajukan_pada" };
     let sql = format!(
         "SELECT {KOLOM}, octet_length(t.badan) AS ukuran FROM t_persetujuan t
          WHERE {syarat}
@@ -711,7 +713,7 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
            AND ($6 = '' OR t.modul = $6)
            AND ($8 OR t.diajukan_role IS DISTINCT FROM 'admin' OR t.modul = 'industri' OR t.diajukan_oleh = $1)
            AND ($7 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $7 || '%')
-         ORDER BY t.diajukan_pada DESC LIMIT 500"
+         ORDER BY {urut} DESC LIMIT 500"
     );
     let mut rows = db::semua(
         &s.pool,
@@ -728,7 +730,8 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
             sqlx::query(SQL_PLUGIN).bind(lihat_semua).bind(id).bind(&status).bind(&modul).bind(&cari),
         )
         .await?);
-        rows.sort_by(|x, y| y["diajukan_pada"].as_str().cmp(&x["diajukan_pada"].as_str()));
+        let kunci: fn(&db::Baris) -> Option<chrono::NaiveDateTime> = if lingkup == "riwayat" { waktu_terakhir } else { |r: &db::Baris| waktu(&r["diajukan_pada"]) };
+        rows.sort_by_key(|r| std::cmp::Reverse(kunci(r)));
         rows.truncate(500);
     }
     Ok(Json(json!({ "data": rows, "modul": modul_json() })).into_response())
@@ -752,7 +755,18 @@ WHERE ($3 = '' OR t.status = $3 OR ($3 = 'terbuka' AND t.status IN ('menunggu','
        OR ($3 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
   AND ($4 = '' OR $4 = 'plugin')
   AND ($5 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $5 || '%')
-ORDER BY t.diajukan_pada DESC LIMIT 500";
+ORDER BY GREATEST(t.diajukan_pada, t.ditinjau_pada, t.diputus_pada) DESC LIMIT 500";
+
+/// Tanggal JSON berformat HTTP (`"Fri, 30 Oct 2026 07:05:09 GMT"`) → waktu; dulu diurutkan sebagai
+/// teks sehingga urutannya mengikuti nama hari, bukan tanggal.
+fn waktu(v: &Value) -> Option<chrono::NaiveDateTime> {
+    chrono::NaiveDateTime::parse_from_str(v.as_str()?, db::HTTP_DATE).ok()
+}
+
+/// Kejadian terakhir sebuah pengajuan: diputus, ditinjau, atau diajukan (yang paling akhir).
+fn waktu_terakhir(r: &db::Baris) -> Option<chrono::NaiveDateTime> {
+    ["diajukan_pada", "ditinjau_pada", "diputus_pada"].iter().filter_map(|k| r.get(*k).and_then(waktu)).max()
+}
 
 fn modul_json() -> Value {
     let mut v: Vec<Value> = MODUL.iter().map(|(k, n, c)| json!({ "kunci": k, "nama": n, "cakupan": c })).collect();
@@ -1237,6 +1251,21 @@ pub async fn kirim_sebagai(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn riwayat_urut_tanggal_bukan_nama_hari() {
+        let b = |aju: &str, putus: Value| json!({ "diajukan_pada": aju, "ditinjau_pada": null, "diputus_pada": putus })
+            .as_object().unwrap().clone();
+        // sebagai teks urutannya Wed > Mon > Fri; yang benar = kejadian terakhir terbaru dulu
+        let mut rows = vec![
+            b("Fri, 04 Dec 2026 08:00:00 GMT", Value::Null),
+            b("Wed, 02 Dec 2026 08:00:00 GMT", json!("Mon, 07 Dec 2026 09:00:00 GMT")),
+            b("Mon, 30 Nov 2026 08:00:00 GMT", Value::Null),
+        ];
+        rows.sort_by_key(|r| std::cmp::Reverse(waktu_terakhir(r)));
+        let aju: Vec<_> = rows.iter().map(|r| r["diajukan_pada"].as_str().unwrap()[5..11].to_string()).collect();
+        assert_eq!(aju, ["02 Dec", "04 Dec", "30 Nov"]);
+    }
 
     #[test]
     fn berkas_dari_badan_multipart() {

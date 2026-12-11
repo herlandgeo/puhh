@@ -20,7 +20,7 @@ use sqlx::{
 
 pub type Baris = Map<String, Value>;
 
-const HTTP_DATE: &str = "%a, %d %b %Y %H:%M:%S GMT";
+pub const HTTP_DATE: &str = "%a, %d %b %Y %H:%M:%S GMT";
 
 pub fn tanggal_http(d: NaiveDate) -> String {
     d.and_hms_opt(0, 0, 0).unwrap().format(HTTP_DATE).to_string()
