@@ -237,13 +237,14 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
     let mut h = db::semua_banyak(
         &mut c,
         &[&sql_lhp, &sql_bck, &sql_lhc, &sql_jual, sql_trend_jual, sql_trend_lhp, &sql_kel, &sql_diam, &sql_top, &sql_blok,
-          &sql_lhc_side, &sql_lhp_side, &sql_lhc_kel, &sql_lhp_kel],
+          &sql_lhc_side, &sql_lhp_side, &sql_lhc_kel, &sql_lhp_kel, SQL_TREND_STOK],
     )
     .await?
     .into_iter();
     let mut ambil = || h.next().unwrap_or_default();
     let (lhp, bck, lhc, jp, trend_jual, trend_lhp, stok_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
     let (stok_diam, top, stok_blok, lhc_side, lhp_side, lhc_kel, lhp_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
+    let trend_stok = ambil();
     let (lhp, bck, lhc, lhc_side, lhp_side) = (pertama(lhp), pertama(bck), pertama(lhc), pertama(lhc_side), pertama(lhp_side));
     let g = |m: &Baris, k: &str| m.get(k).cloned().unwrap_or(Value::Null);
 
@@ -332,6 +333,7 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         "penjualan": penjualan,
         "trend_jual": arr(trend_jual),
         "trend_lhp": arr(trend_lhp),
+        "trend_stok": arr(trend_stok),
         "stok_kelompok": arr(stok_kel),
         "stok_diameter": arr(stok_diam),
         "top_pembeli": arr(top),
@@ -339,6 +341,35 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         "lhc_vs_lhp": { "total": total, "kelompok": kelompok.into_iter().map(|x| x.1).collect::<Vec<_>>() },
     })))
 }
+
+/// Stok akhir bulan 12 bulan terakhir: batang LHP + potongan bucking yang belum terjual/di-bucking/
+/// diafkir pada akhir bulan itu (aturan sama dengan stok `lap_rekap_bulanan`). `stok_lhp` = bagian stok
+/// yang berasal dari LHP bulan itu (tanggal LHP induk ≥ awal bulan), `stok_lama` = sisanya.
+const SQL_TREND_STOK: &str = "WITH b AS (
+        SELECT awal, (awal + INTERVAL '1 month - 1 day')::date AS akhir
+        FROM (SELECT (DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Jakarta')::date) - MAKE_INTERVAL(months => g))::date AS awal
+              FROM GENERATE_SERIES(0, 11) g) x
+    ), stok AS (
+        SELECT b.awal, COALESCE(l.tanggal_lhp, l.created_at::date) AS tgl_lhp, l.volume_m3
+        FROM b JOIN t_lhp_batang l ON l.status_baris <> 'VOID' AND COALESCE(l.tanggal_lhp, l.created_at::date) <= b.akhir
+        WHERE NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = l.id_kayu AND p.is_bucking = FALSE AND p.tanggal_skshhk <= b.akhir)
+          AND NOT EXISTS (SELECT 1 FROM t_bucking k WHERE k.id_batang_induk = l.id_kayu
+                          AND COALESCE(k.tanggal_bucking, l.tanggal_lhp, l.created_at::date) <= b.akhir)
+          AND NOT EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
+                          WHERE ab.id_kayu = l.id_kayu AND ab.is_bucking = FALSE AND a.tanggal <= b.akhir)
+        UNION ALL
+        SELECT b.awal, COALESCE(lb.tanggal_lhp, lb.created_at::date), k.volume_m3
+        FROM b JOIN t_bucking k ON TRUE JOIN t_lhp_batang lb ON lb.id_kayu = k.id_batang_induk
+        WHERE COALESCE(k.tanggal_bucking, lb.tanggal_lhp, lb.created_at::date) <= b.akhir
+          AND NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = k.id_potongan AND p.is_bucking = TRUE AND p.tanggal_skshhk <= b.akhir)
+          AND NOT EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
+                          WHERE ab.id_kayu = k.id_potongan AND ab.is_bucking = TRUE AND a.tanggal <= b.akhir)
+    )
+    SELECT TO_CHAR(b.awal, 'YYYY-MM') AS bulan,
+           ROUND(COALESCE(SUM(s.volume_m3) FILTER (WHERE s.tgl_lhp < b.awal), 0)::numeric, 2) AS stok_lama,
+           ROUND(COALESCE(SUM(s.volume_m3) FILTER (WHERE s.tgl_lhp >= b.awal), 0)::numeric, 2) AS stok_lhp
+    FROM b LEFT JOIN stok s ON s.awal = b.awal
+    GROUP BY b.awal ORDER BY b.awal";
 
 async fn alert(_u: AuthUser) -> Json<Value> {
     Json(json!({ "total": 0, "alerts": [] }))
