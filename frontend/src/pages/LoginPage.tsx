@@ -8,12 +8,12 @@ import { getLoginHistory, rememberLogin, forgetLogin, clearToken, inisial, waktu
 import type { Rec } from '../types/data'
 
 import Spinner from '../components/Spinner'
+import { tujuanSetelahMasuk } from '../utils/tujuanMasuk'
 export default function LoginPage() {
   const { login, quickLogin } = useAuth()
   const navigate   = useNavigate()
-  // ?ke=/lhp dari halaman depan: kembali ke modul yang diklik. Hanya jalur internal (bukan //host).
   const ke = useSearchParams()[0].get('ke')
-  const tujuan = (role?: string) => role === 'industri' ? '/industri' : (ke && /^\/(?![/\\])/.test(ke) ? ke : '/')
+  const tujuan = (role?: string) => tujuanSetelahMasuk(role, ke)
   const [form, setForm]       = useState({ username: '', password: '' })
   const [loading, setLoading] = useState(false)
   const [showPw,  setShowPw]  = useState(false)

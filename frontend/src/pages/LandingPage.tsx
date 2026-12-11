@@ -135,7 +135,7 @@ export default function LandingPage() {
         <aside className="st-panel">
           <div>
             <h4>Kategori {sel.size > 0 && (
-              <button onClick={() => setSel(new Set())} style={{ fontSize: 11, color: 'var(--c-accent2)', fontWeight: 600 }}>Reset</button>
+              <button type="button" onClick={() => setSel(new Set())} className="st-reset">Bersihkan</button>
             )}</h4>
             {kategori.map(c => {
               const on = sel.has(c.id)
