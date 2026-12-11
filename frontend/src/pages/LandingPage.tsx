@@ -60,6 +60,15 @@ export default function LandingPage() {
   const [q, setQ]           = useState('')
   const [sel, setSel]       = useState(new Set<string>())   // kategori terpilih
 
+  // pill navigasi mengecil setelah halaman digulir sedikit
+  const [ringkas, setRingkas] = useState(false)
+  useEffect(() => {
+    const cek = () => setRingkas(window.scrollY > 24)
+    cek()
+    window.addEventListener('scroll', cek, { passive: true })
+    return () => window.removeEventListener('scroll', cek)
+  }, [])
+
   useEffect(() => {
     api.get('/admin/landing-config').then(r => setConfig(r.data)).catch(() => {})
   }, [])
@@ -86,19 +95,20 @@ export default function LandingPage() {
 
   return (
     <div className="st-app">
-      {/* Bar judul */}
-      <header className="st-judul">
-        <img src="/puhh-logo-v4.png" alt="PUHH" />
-        <b>PUHH&amp;IN</b>
-        <span className="st-sub hidden sm:inline">Penatausahaan Hasil Hutan</span>
-        <div style={{ flex: 1 }} />
+      {/* Navigasi: kapsul melayang di atas hero, mengecil saat digulir */}
+      <header className="st-pill" data-ringkas={ringkas ? '1' : undefined}>
+        <Link to="/" className="st-pill-merek" aria-label="PUHH&IN — Beranda">
+          <img src="/puhh-logo-v4.png" alt="" />
+          <b>PUHH&amp;IN</b>
+          <span className="st-pill-sub">Penatausahaan Hasil Hutan</span>
+        </Link>
+        <button type="button" onClick={keAtlas} className="st-pill-tautan">Modul</button>
         {user ? (
-          <Link to="/dashboard" className="st-tombol"><LayoutDashboard size={14} /> Dashboard</Link>
+          <Link to="/dashboard" className="st-pill-aksi"><LayoutDashboard size={14} /> Dashboard</Link>
         ) : (
-          <Link to="/login" className="st-tombol"><LogIn size={14} /> Masuk</Link>
+          <Link to="/login" className="st-pill-aksi"><LogIn size={14} /> Masuk</Link>
         )}
       </header>
-      <div className="st-tabdok"><span><Leaf size={12} style={{ color: 'var(--c-accent2)' }} /> Beranda</span></div>
 
       {/* Hero satu layar penuh (latar = foto landing dari Pengaturan Landing); atlas modul di bawahnya */}
       <section className="st-layar" style={config.photo_url ? { backgroundImage: 'linear-gradient(90deg, rgba(15,33,56,.92) 0%, rgba(15,33,56,.75) 40%, rgba(15,33,56,0) 70%), url(' + config.photo_url + ')' } : undefined}>
