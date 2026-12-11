@@ -160,7 +160,7 @@ export default function Dashboard() {
   }
 
 
-  const trendMerged = mergeTrend(data.trend_stok || [], data.trend_jual || [])
+  const trendMerged = mergeTrend(data.trend_stok || [], data.trend_lhp || [], data.trend_jual || [])
 
 
   return (
@@ -445,15 +445,16 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
   )
 }
 
-interface BarisTrend { bulan: string; stok_lama: number; stok_lhp: number; stok_total: number; jual_vol: number }
+interface BarisTrend { bulan: string; stok_lama: number; stok_lhp: number; stok_total: number; lhp_vol: number; jual_vol: number }
 
-// Sumbu bulan = 12 bulan dari `trend_stok` (selalu lengkap); penjualan diisi 0 bila kosong.
-function mergeTrend(stok: Rec[], jual: Rec[]): BarisTrend[] {
-  const j = new Map(jual.map(r => [r.bulan, Number(r.volume || 0)]))
+// Sumbu bulan = 12 bulan dari `trend_stok` (selalu lengkap); LHP & penjualan diisi 0 bila kosong.
+function mergeTrend(stok: Rec[], lhp: Rec[], jual: Rec[]): BarisTrend[] {
+  const vol = (rows: Rec[]) => new Map(rows.map(r => [r.bulan, Number(r.volume || 0)]))
+  const l = vol(lhp), j = vol(jual)
   return stok.map(r => {
     const stok_lama = Number(r.stok_lama || 0), stok_lhp = Number(r.stok_lhp || 0)
     return { bulan: r.bulan, stok_lama, stok_lhp, stok_total: stok_lama + stok_lhp,
-             jual_vol: j.get(r.bulan) || 0 }
+             lhp_vol: l.get(r.bulan) || 0, jual_vol: j.get(r.bulan) || 0 }
   })
 }
 
@@ -462,7 +463,7 @@ function TooltipStok({ active, payload }: { active?: boolean; payload?: { payloa
   const r = payload[0].payload
   const baris: [string, number, string?][] = [
     ['Stok akhir bulan', r.stok_total],
-    ['LHP', r.stok_lhp, C.blue],
+    ['LHP masuk', r.lhp_vol, C.blue],
     ['Penjualan', r.jual_vol, C.amber],
   ]
   return (
