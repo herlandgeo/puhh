@@ -116,12 +116,6 @@ export default function LandingPage() {
           <div className="st-hero-sapa">{user ? 'Selamat datang kembali, ' + (user.nama || user.username) : 'Selamat datang di PUHH&IN'}</div>
           <h1>Setiap batang punya jejak,<br /><em>setiap petak punya data.</em></h1>
           <p>Penatausahaan hasil hutan PT. ITCI Kartika Utama: cruising, pengukuran dan LHP, penjualan SKSHHK, laporan pajak, hingga peta spasial.</p>
-          <div className="st-layar-aksi">
-            <button type="button" onClick={keAtlas} className="st-layar-utama"><ChevronDown size={18} /> Buka modul</button>
-            {user
-              ? <Link to="/dashboard" className="st-layar-kedua"><LayoutDashboard size={16} /> Dashboard</Link>
-              : <Link to="/login" className="st-layar-kedua"><LogIn size={16} /> Masuk</Link>}
-          </div>
         </div>
         <button type="button" onClick={keAtlas} className="st-layar-gulir" aria-label="Gulir ke daftar modul" title="Gulir ke daftar modul"><ChevronDown size={22} /></button>
       </section>
