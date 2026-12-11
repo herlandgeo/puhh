@@ -299,6 +299,7 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
   // kosong = semua baris SKSHHK
   const [pilih, setPilih] = useState<Set<number>>(new Set())
   const [simpan, setSimpan] = useState(false)
+  const konfirmasi = useConfirm()
   useEffect(() => { api.get('/customer/dropdown').then(r => setCustomers(r.data)).catch(() => {}) }, [])
   const cust = customers.find(c => c.value === f.id_customer)
   const batang: Rec[] = data.batang || []
@@ -306,6 +307,15 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
 
   const kirim = async () => {
     if (!f.no_skshhk.trim() || !f.tanggal_skshhk || !f.pembeli.trim()) { toast.error('No. SKSHHK, tanggal, dan pembeli wajib diisi'); return }
+    const lama: Rec = { no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
+      pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '' }
+    const label: Rec = { no_skshhk: 'No. SKSHHK', no_dkb: 'No. DKB', tanggal_skshhk: 'Tanggal', pembeli: 'Pembeli', po_perjanjian: 'No. PO' }
+    const beda = Object.keys(label).filter(k => String((f as Rec)[k] ?? '').trim() !== String(lama[k]).trim())
+      .map(k => `${label[k]}: ${lama[k] || '-'} → ${(f as Rec)[k] || '-'}`)
+    if (!beda.length) { toast.error('Belum ada yang diubah'); return }
+    if (!await konfirmasi({ title: 'Simpan koreksi?',
+        message: `${pilih.size || batang.length} baris penjualan diubah:\n${beda.join('\n')}`,
+        confirmText: 'Simpan koreksi', variant: 'warn' })) return
     setSimpan(true)
     try {
       const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...f, ids: [...pilih] })
@@ -625,8 +635,10 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
         return r.potongan_aktif.map((p: Rec) => ({id_kayu: p.id, po_perjanjian}))
       return []
     })
-    if (batangList.some(b => !b.po_perjanjian) && (selectedCust?.po_list || []).length > 0) {
-      setErrMsg('Ada batang yang bloknya tidak ada di kontrak aktif pembeli ini: pilih No. PO / Perjanjian di langkah 1.'); return
+    const tanpaPo = checked.filter(r => (r.tersedia || r.status === 'DIBUCKING') && !poBatang(r))
+    if (tanpaPo.length && (selectedCust?.po_list || []).length > 0) {
+      setErrMsg('Blok batang berikut tidak ada di kontrak aktif pembeli ini; pilih No. PO / Perjanjian di langkah 1:\n' +
+        tanpaPo.map(r => `${r.id_kayu} (blok ${r.batang?.kode_blok || '-'})`).join('\n')); return
     }
     if (!batangList.length) { setErrMsg('Tidak ada batang yang tersedia'); return }
     if (!header.no_skshhk) { setErrMsg('No. SKSHHK wajib diisi'); return }
@@ -1134,11 +1146,12 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id: string) => {
+  const doDelete = async (r: Rec) => {
     if (!await konfirmasi({ title: 'Hapus penjualan stapel',
-        message: 'Hapus data penjualan stapel ini?', confirmText: 'Ya, hapus' })) return
+        message: `Hapus penjualan stapel ${r.no_skshhk} (${fmtV2(r.volume)} m³ ke ${r.tujuan || '-'})?`,
+        confirmText: 'Hapus penjualan', variant: 'danger' })) return
     try {
-      await api.delete(`/stapel-meter/penjualan/${id}`)
+      await api.delete(`/stapel-meter/penjualan/${r.id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
     } catch (err) { tampilGalat(err, 'Gagal hapus') }
   }
@@ -1153,7 +1166,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { label:'Total Transaksi', val: fmtN(sm.total_transaksi,0),     sub:'transaksi',  c:'var(--c-accent)' },
-            { label:'Total SKSHHK',    val: fmtN(sm.total_skshhk,0),        sub:'dokumen',    c:'#0284c7' },
+            { label:'Total SKSHHK',    val: fmtN(sm.total_skshhk,0),        sub:'dokumen',    c:'var(--c-blue)' },
             { label:'Total Volume',    val: fmtV(sm.total_volume),          sub:'m³ terjual', c:'var(--c-success)' },
             { label:'Total Pembeli',   val: fmtN(sm.total_pembeli,0),       sub:'tujuan',     c:'var(--c-warn)' },
           ].map(({ label, val, sub, c }) => (
@@ -1358,7 +1371,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                   <td className="text-xs" style={{ color:'var(--c-text2)', maxWidth:120 }}>{r.alamat || '-'}</td>
                   <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi_bongkar || '-'}</td>
                   <td className="text-xs font-medium">{r.jenis}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#22c55e' }}>{fmtV2(r.volume)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV2(r.volume)}</td>
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
@@ -1366,7 +1379,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>
@@ -1543,6 +1556,15 @@ export default function PenjualanPage() {
     [pg.total, stats])
 
   const kolomJual: (Kolom<PenjualanRow> | false)[] = [
+    { kunci: 'aksi', label: 'Aksi', lebar: 96, urut: false, salin: false, nilai: () => '',
+      render: (r: any) => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail" aria-label={`Detail SKSHHK ${r.no_skshhk}`}><Eye size={12}/></button>
+          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat" aria-label={`Riwayat ${r.id_kayu}`}><History size={12}/></button>
+          {bolehUbah && (
+            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" aria-label={`Batalkan penjualan ${r.id_kayu}`} style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
+          )}
+        </span>) },
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 150, sorot: 'batang',
       nilai: (r: any) => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
       render: (r: any) => (
@@ -1558,15 +1580,6 @@ export default function PenjualanPage() {
     { kunci: 'volume_jual', label: 'Volume (m³)', lebar: 105, num: true,
       nilai: (r: any) => Number(r.volume_jual) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'kode_blok', label: 'Blok', lebar: 130 },
-    { kunci: 'aksi', label: 'Aksi', lebar: 84, urut: false, salin: false, nilai: () => '',
-      render: (r: any) => (
-        <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-          <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
-          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
-          {bolehUbah && (
-            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
-          )}
-        </span>) },
   ]
 
   const handleBatal = async (id: string, id_kayu: any) => {
