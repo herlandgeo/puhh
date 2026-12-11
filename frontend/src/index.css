@@ -821,7 +821,7 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .st-kat[data-on] { background: var(--c-side-active); color: var(--c-side-active-text); font-weight: 600; }
 .st-kat .kotak { width: 12px; height: 12px; border: 1px solid var(--c-border2); border-radius: 3px; background: var(--c-surface);
                  display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.st-kat[data-on] .kotak { background: var(--c-accent2); border-color: var(--c-accent2); }
+.st-kat[data-on] .kotak { background: var(--c-accent2); border-color: var(--c-accent2); color: #fff; }
 .st-kat .n { margin-left: auto; font-size: 11px; color: var(--c-text3); font-family: 'JetBrains Mono', monospace; }
 .st-utama { flex: 1; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .st-hero { position: relative; border-radius: 8px; padding: 34px 32px 26px; min-height: 250px; color: #fff; overflow: hidden;
@@ -1138,7 +1138,9 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .st-layar .st-hero-sapa { font-size: 13px; margin: 0; }
 .st-layar h1 { font-size: clamp(32px, 3.6vw, 56px); text-wrap: balance; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; margin: 0; }
 .st-layar h1 em { font-style: normal; color: #86efac; }
-.st-layar p { font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: rgba(255,255,255,.86); max-width: 720px; margin: 0; }
+.st-layar p { font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: rgba(255,255,255,.86); max-width: 600px; margin: 0; }
+/* Foto landing (--foto dari Pengaturan Landing): lapisan navy tetap pekat sampai ±70 % lebar, supaya teks hero tidak jatuh di bagian terang foto */
+.st-layar[data-foto] { background-image: linear-gradient(90deg, rgba(15,33,56,.92) 0%, rgba(15,33,56,.85) 45%, rgba(15,33,56,.6) 70%, rgba(15,33,56,.15) 100%), var(--foto); }
 .st-layar-aksi { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .st-layar-utama, .st-layar-kedua { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 7px;
             font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
@@ -1158,9 +1160,24 @@ aside label { font-size: 11px; color: var(--c-text2); }
   .st-layar::before { content: ''; position: absolute; inset: 0; background: rgba(15,33,56,.55); }
   .st-layar-isi { position: relative; padding: 32px 20px 76px; gap: 14px; }
   .st-layar-utama, .st-layar-kedua { flex: 1 1 140px; justify-content: center; white-space: nowrap; padding: 0 14px; }
+  /* tinggi mengikuti isi (bukan satu layar kosong); subjek foto di kanan tetap terlihat */
+  .st-layar { min-height: auto; background-position: 75% center; }
+  .st-layar-isi { padding-top: 56px; }
+  /* target sentuh HP ≥ 44 px */
+  .st-judul { height: 52px; }
+  .st-tombol { min-height: 44px; }
+  .st-cari input { min-height: 44px; }
 }
 /* kotak cari atlas kini di latar halaman (dulu di atas hero gelap) */
 .st-cari-atlas { scroll-margin-top: 12px; }
+/* chip kategori: pengganti panel kiri saat panel disembunyikan (≤ 860 px) */
+.st-chips { display: none; flex-wrap: wrap; gap: 6px; }
+.st-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 5px; font-size: 12px;
+           border: 1px solid var(--c-border); background: var(--c-surface); color: var(--c-text); }
+.st-chip .n { font-size: 11px; color: var(--c-text3); font-family: 'JetBrains Mono', monospace; }
+.st-chip[data-on] { background: var(--c-side-active); color: var(--c-side-active-text); border-color: var(--c-accent2); font-weight: 600; }
+@media (max-width: 860px) { .st-chips { display: flex; } }
+@media (max-width: 768px) { .st-chip { min-height: 44px; } .st-layar-gulir { width: 44px; height: 44px; } }
 .st-cari-atlas input { background: var(--c-surface); color: var(--c-text); border-color: var(--c-border-isian, var(--c-border)); }
 
 /* ── APP HP (src/mobile/): kepala navy, beranda ala halaman depan, atlas modul, bilah bawah ──
