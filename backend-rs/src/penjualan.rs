@@ -25,6 +25,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/penjualan", get(daftar).post(tambah))
         .route("/api/penjualan/stats", get(statistik))
         .route("/api/penjualan/stok-live", get(stok_live))
+        .route("/api/penjualan/cek-stok", post(cek_stok_banyak))
         .route("/api/penjualan/cek-stok/{id}", get(cek_stok))
         .route("/api/penjualan/skshhk", get(daftar_skshhk))
         .route("/api/penjualan/skshhk/{no}", get(detail_skshhk).put(ubah_skshhk))
@@ -251,6 +252,103 @@ async fn cek_stok(_u: AuthUser, State(s): State<AppState>, Path(id): Path<String
     let tersedia = status == "AKTIF";
     let pesan = if tersedia { "Tersedia (potongan bucking)".to_string() } else { format!("Tidak tersedia ({status})") };
     jawab(StatusCode::OK, json!({ "tersedia": tersedia, "status": status, "is_bucking": true, "pesan": pesan, "batang": pot }))
+}
+
+/// `cek_stok` untuk banyak ID dengan TIGA kueri, bukan 2–3 per ID (basis data jauh: tiap
+/// perjalanan 0,5–2,5 dtk). Isi tiap baris = jawaban `cek_stok` + `id_kayu` ketikan, urutan masukan.
+async fn cek_stok_banyak(_u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    let Some(Value::Array(a)) = d.get("ids") else {
+        return galat(StatusCode::BAD_REQUEST, "ids harus berupa daftar");
+    };
+    if a.len() > 500 {
+        return galat(StatusCode::BAD_REQUEST, "Maksimal 500 ID sekaligus");
+    }
+    let ids: Vec<String> = a.iter().filter_map(Value::as_str).map(|x| x.trim().to_uppercase()).filter(|x| !x.is_empty()).collect();
+    let daftar = serde_json::to_string(&ids).map_err(|_| galat_500())?;
+    let arr = |p: &mut Param| {
+        let a = p.ikat_str(&daftar);
+        format!("(SELECT jsonb_array_elements_text({a}::jsonb))")
+    };
+    let mut p = Param::default();
+    let x = arr(&mut p);
+    let lhp = baris(
+        &s,
+        &p,
+        &format!(
+            "SELECT l.id_kayu,l.id_barcode,l.jenis,l.kelompok_jenis,l.volume_m3,l.diameter_rata_cm,l.panjang_m,l.kode_blok,
+                    l.status_baris::text AS status_baris, p.no_skshhk,p.pembeli,p.tanggal_skshhk
+             FROM t_lhp_batang l LEFT JOIN t_penjualan p ON p.id_kayu=l.id_kayu AND p.is_bucking=FALSE
+             WHERE l.id_kayu IN {x} OR l.id_barcode IN {x}"
+        ),
+    )
+    .await?;
+    let mut p = Param::default();
+    let x = arr(&mut p);
+    let aktif = baris(
+        &s,
+        &p,
+        &format!(
+            "SELECT bk.id_batang_induk, bk.id_potongan, bk.volume_m3 FROM t_bucking bk
+             WHERE bk.status='AKTIF' AND bk.id_batang_induk IN
+                   (SELECT id_kayu FROM t_lhp_batang WHERE status_baris='DIBUCKING' AND (id_kayu IN {x} OR id_barcode IN {x}))
+             ORDER BY bk.id_batang_induk, bk.no_urut_potongan"
+        ),
+    )
+    .await?;
+    let mut p = Param::default();
+    let x = arr(&mut p);
+    let pot = baris(
+        &s,
+        &p,
+        &format!(
+            "SELECT bk.id_potongan AS id_kayu, bk.id_barcode_potongan AS id_barcode, bk.volume_m3, bk.status::text AS status_baris,
+                    bk.diameter_rata_cm, bk.panjang_m, bk.id_batang_induk, lb.jenis, lb.kelompok_jenis, lb.kode_blok,
+                    p.no_skshhk, p.pembeli, p.tanggal_skshhk
+             FROM t_bucking bk LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk
+             LEFT JOIN t_penjualan p ON p.id_kayu=bk.id_potongan AND p.is_bucking=TRUE
+             WHERE bk.id_potongan IN {x} OR bk.id_barcode_potongan IN {x}"
+        ),
+    )
+    .await?;
+    jawab(StatusCode::OK, Value::Array(susun_cek(&ids, &lhp, &aktif, &pot)))
+}
+
+/// Murni: hasil tiga kueri `cek_stok_banyak` → satu jawaban per ID, aturan sama dengan `cek_stok`.
+fn susun_cek(ids: &[String], lhp: &[Baris], aktif: &[Baris], pot: &[Baris]) -> Vec<Value> {
+    let teks = |r: &Baris, k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    // ID persis lebih dulu, baru barcode
+    let cari = |rows: &[Baris], id: &str| {
+        rows.iter().find(|r| teks(r, "id_kayu") == id).or_else(|| rows.iter().find(|r| teks(r, "id_barcode") == id)).cloned()
+    };
+    ids.iter()
+        .map(|id| {
+            if let Some(mut b) = cari(lhp, id) {
+                b.remove("id_barcode");
+                let status = teks(&b, "status_baris");
+                if status == "DIBUCKING" {
+                    let induk = teks(&b, "id_kayu");
+                    let ak: Vec<Value> = aktif
+                        .iter()
+                        .filter(|x| teks(x, "id_batang_induk") == induk)
+                        .map(|x| json!({ "id": x.get("id_potongan"), "vol": angka_num(x, "volume_m3") }))
+                        .collect();
+                    return json!({ "id_kayu": id, "tersedia": false, "status": "DIBUCKING",
+                                   "pesan": format!("Di-bucking - {} potongan tersedia", ak.len()), "potongan_aktif": ak, "batang": b });
+                }
+                let tersedia = status == "AKTIF";
+                let pesan = if tersedia { "Tersedia".to_string() } else { format!("Tidak tersedia ({status})") };
+                return json!({ "id_kayu": id, "tersedia": tersedia, "status": status, "pesan": pesan, "batang": b });
+            }
+            if let Some(mut b) = cari(pot, id) {
+                b.remove("id_barcode");
+                let status = teks(&b, "status_baris");
+                let tersedia = status == "AKTIF";
+                let pesan = if tersedia { "Tersedia (potongan bucking)".to_string() } else { format!("Tidak tersedia ({status})") };
+                return json!({ "id_kayu": id, "tersedia": tersedia, "status": status, "is_bucking": true, "pesan": pesan, "batang": b });
+            }
+            json!({ "id_kayu": id, "tersedia": false, "status": "TIDAK_ADA", "pesan": "ID tidak ditemukan" })
+        })
+        .collect()
 }
 
 async fn daftar_skshhk(_u: AuthUser, State(s): State<AppState>) -> Hasil {
@@ -1502,5 +1600,38 @@ mod uji_validasi {
         assert!(volume_melebihi(&asal, 50.0).is_some());
         let tanpa = json!({ "volume_m3": null }).as_object().unwrap().clone();
         assert!(volume_melebihi(&tanpa, 50.0).is_none());
+    }
+}
+
+#[cfg(test)]
+mod uji_cek_banyak {
+    use super::susun_cek;
+    use serde_json::{json, Value};
+
+    fn b(v: Value) -> super::Baris {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn hasil_per_id_mengikuti_urutan_dan_aturan_cek_stok() {
+        let lhp = [
+            b(json!({"id_kayu":"A1","id_barcode":"BC1","status_baris":"AKTIF","volume_m3":"1.5"})),
+            b(json!({"id_kayu":"A2","id_barcode":"BC2","status_baris":"DIBUCKING"})),
+            b(json!({"id_kayu":"A3","id_barcode":"BC3","status_baris":"TERJUAL"})),
+        ];
+        let aktif = [b(json!({"id_batang_induk":"A2","id_potongan":"A2-1","volume_m3":"0.4"}))];
+        let pot = [b(json!({"id_kayu":"P9","id_barcode":"BCP9","status_baris":"AKTIF"}))];
+        let ids: Vec<String> = ["BC1", "A2", "A3", "BCP9", "X"].iter().map(|s| s.to_string()).collect();
+        let r = susun_cek(&ids, &lhp, &aktif, &pot);
+        assert_eq!(r[0]["id_kayu"], "BC1"); // id ketikan, bukan id_db
+        assert_eq!(r[0]["tersedia"], true);
+        assert!(r[0]["batang"].get("id_barcode").is_none());
+        assert_eq!(r[1]["status"], "DIBUCKING");
+        assert_eq!(r[1]["potongan_aktif"][0]["id"], "A2-1");
+        assert_eq!(r[1]["potongan_aktif"][0]["vol"], 0.4);
+        assert_eq!(r[2]["tersedia"], false);
+        assert_eq!(r[2]["pesan"], "Tidak tersedia (TERJUAL)");
+        assert_eq!(r[3]["is_bucking"], true);
+        assert_eq!(r[4]["status"], "TIDAK_ADA");
     }
 }

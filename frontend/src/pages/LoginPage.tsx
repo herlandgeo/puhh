@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, type MouseEvent, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import toast from 'react-hot-toast'
 import { LogIn, Eye, EyeOff, ArrowLeft, Leaf, TreePine, X, UserPlus, ShoppingCart, FileText, Map } from 'lucide-react'
@@ -8,9 +8,12 @@ import { getLoginHistory, rememberLogin, forgetLogin, clearToken, inisial, waktu
 import type { Rec } from '../types/data'
 
 import Spinner from '../components/Spinner'
+import { tujuanSetelahMasuk } from '../utils/tujuanMasuk'
 export default function LoginPage() {
   const { login, quickLogin } = useAuth()
   const navigate   = useNavigate()
+  const ke = useSearchParams()[0].get('ke')
+  const tujuan = (role?: string) => tujuanSetelahMasuk(role, ke)
   const [form, setForm]       = useState({ username: '', password: '' })
   const [loading, setLoading] = useState(false)
   const [showPw,  setShowPw]  = useState(false)
@@ -43,7 +46,7 @@ export default function LoginPage() {
       const { user, remember } = await quickLogin({ selector: u.selector, validator: u.validator })
       rememberLogin(user, remember)
       toast.success(`Selamat datang, ${user?.nama || u.nama}!`)
-      navigate(user?.role === 'industri' ? '/industri' : '/', { replace: true })
+      navigate(tujuan(user?.role), { replace: true })
     } catch {
       clearToken(u.username)
       setRiwayat(getLoginHistory())
@@ -70,7 +73,7 @@ export default function LoginPage() {
       const { user: u, remember } = await login(form.username, form.password)
       rememberLogin(u, remember)       // identitas + token perangkat (BUKAN password)
       toast.success('Selamat datang!')
-      navigate(u?.role === 'industri' ? '/industri' : '/', { replace: true })
+      navigate(tujuan(u?.role), { replace: true })
     } catch (err) {
       const msg = err.response?.data?.error || 'Login gagal'
       toast.error(msg)

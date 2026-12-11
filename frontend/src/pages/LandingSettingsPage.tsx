@@ -1,8 +1,8 @@
 /**
- * LandingSettingsPage - Superadmin manages landing page photo & audio
+ * LandingSettingsPage - Superadmin mengatur foto latar halaman depan (audio sudah tidak dipakai halaman depan)
  */
 import { useState, useEffect, useRef } from 'react'
-import { Upload, Music, Image, RefreshCw, CheckCircle2, X, Volume2, VolumeX, Eye } from 'lucide-react'
+import { Upload, Image, RefreshCw, CheckCircle2, X, Eye } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
 import type { Rec } from '../types/data'
@@ -10,11 +10,9 @@ import type { Rec } from '../types/data'
 export default function LandingSettingsPage() {
   const [config,       setConfig]     = useState<Rec | null>(null)
   const [photoFile,    setPhotoFile]  = useState<File | null>(null)
-  const [audioFile,    setAudioFile]  = useState<File | null>(null)
-  const [uploading,    setUploading]  = useState({ photo: false, audio: false })
+  const [uploading,    setUploading]  = useState({ photo: false })
   const [previewPhoto, setPreview]    = useState<string | null>(null)
   const photoRef = useRef<HTMLInputElement>(null)
-  const audioRef = useRef<HTMLInputElement>(null)
 
   const load = async () => {
     try {
@@ -39,28 +37,6 @@ export default function LandingSettingsPage() {
     } finally { setUploading(u => ({ ...u, photo: false })) }
   }
 
-  const uploadAudio = async () => {
-    if (!audioFile) return
-    setUploading(u => ({ ...u, audio: true }))
-    const fd = new FormData()
-    fd.append('file', audioFile)
-    try {
-      await api.post('/admin/landing-audio', fd, { headers: { 'Content-Type': 'multipart/form-data' }, noSuccessToast: true })
-      toast.success('Audio landing page berhasil diupload')
-      setAudioFile(null)
-      load()
-    } catch (err) {
-      tampilGalat(err, 'Unggah gagal')
-    } finally { setUploading(u => ({ ...u, audio: false })) }
-  }
-
-  const toggleAudio = async (enabled: boolean) => {
-    try {
-      await api.post('/admin/landing-audio-toggle', { enabled })
-      toast.success(enabled ? 'Musik diaktifkan' : 'Musik dinonaktifkan')
-      load()
-    } catch {}
-  }
 
   const handlePhotoChange = (f: File | null | undefined) => {
     if (!f) return
@@ -82,7 +58,7 @@ export default function LandingSettingsPage() {
             style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
             SUPERADMIN ONLY
           </span>
-          Ganti foto background dan musik halaman utama
+          Ganti foto latar halaman utama
         </p>
       </div>
 
@@ -148,69 +124,6 @@ export default function LandingSettingsPage() {
           </button>
         </div>
 
-        {/* ── Musik ── */}
-        <div className="card p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Music size={16} style={{ color: 'var(--c-accent)' }}/>
-            <h2 className="font-bold text-sm" style={{ color: 'var(--c-text)' }}>Musik Background</h2>
-          </div>
-
-          {/* Status audio saat ini */}
-          {config?.audio_url && (
-            <div className="p-3 rounded-xl space-y-3"
-              style={{ background: 'var(--c-surface2)', border: '1px solid var(--c-border)' }}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm">
-                  <Music size={14} style={{ color: 'var(--c-accent)' }}/>
-                  <span style={{ color: 'var(--c-text)' }}>Musik aktif</span>
-                </div>
-                <button
-                  onClick={() => toggleAudio(!config.audio_enabled)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold"
-                  style={{
-                    background: config.audio_enabled ? '#dcfce7' : '#f1f5f9',
-                    color: config.audio_enabled ? 'var(--c-success)' : 'var(--t-abu-tx2)',
-                  }}>
-                  {config.audio_enabled
-                    ? <><Volume2 size={12}/> Aktif</>
-                    : <><VolumeX size={12}/> Nonaktif</>}
-                </button>
-              </div>
-              <audio controls className="w-full" style={{ height: 36 }}>
-                <source src={config.audio_url}/>
-              </audio>
-            </div>
-          )}
-
-          {/* Info lagu */}
-          <div className="p-3 rounded-xl text-xs space-y-1"
-            style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' }}>
-            <div className="font-bold">Lagu yang dikonfigurasi:</div>
-            <div>🎵 Backstreet Boys - Shape Of My Heart</div>
-            <div style={{ color: '#3b82f6', opacity: 0.8 }}>Unggah berkas MP3 dari koleksi lokal Anda</div>
-          </div>
-
-          {/* Upload audio */}
-          <div
-            onClick={() => audioRef.current?.click()}
-            className="rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-all"
-            style={{ borderColor: audioFile ? 'var(--c-accent)' : 'var(--c-border)' }}>
-            <input ref={audioRef} type="file" accept=".mp3,.ogg,.wav,.m4a,audio/*" className="hidden"
-              onChange={e => setAudioFile(e.target.files?.[0] ?? null)}/>
-            <Music size={24} className="mx-auto mb-2" style={{ color: 'var(--c-text3)' }}/>
-            <div className="text-sm font-medium" style={{ color: 'var(--c-text)' }}>
-              {audioFile ? audioFile.name : 'Klik untuk pilih berkas audio'}
-            </div>
-            <div className="text-xs mt-1" style={{ color: 'var(--c-text2)' }}>MP3, OGG, WAV, M4A</div>
-          </div>
-
-          <button onClick={uploadAudio} disabled={!audioFile || uploading.audio}
-            className="btn btn-primary w-full">
-            {uploading.audio
-              ? <><RefreshCw size={14} className="animate-spin"/> Mengupload…</>
-              : <><Upload size={14}/> Unggah Audio</>}
-          </button>
-        </div>
       </div>
 
       {/* Preview landing page */}
@@ -221,7 +134,6 @@ export default function LandingSettingsPage() {
         </div>
         <div className="text-xs space-y-1.5" style={{ color: 'var(--c-text2)' }}>
           <div>• Foto background akan tampil di halaman <strong>localhost</strong> (landing page) sebelum login.</div>
-          <div>• Musik akan diputar otomatis saat halaman landing dibuka (user perlu klik tombol play jika browser memblokir autoplay).</div>
           <div>• Disarankan foto beresolusi tinggi (minimal 1920×1080px) untuk tampilan optimal.</div>
           <div>• Perubahan langsung berlaku tanpa reload backend.</div>
         </div>

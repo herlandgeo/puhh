@@ -3,7 +3,7 @@ import RuangKerja from '../components/RuangKerja'
 import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Legend, ComposedChart, Line, PieChart, Pie, Cell, LabelList,
+  ResponsiveContainer, Legend, PieChart, Pie, Cell, LabelList,
 } from 'recharts'
 import {
   TreePine, ShoppingCart, Package, Scissors,
@@ -160,7 +160,7 @@ export default function Dashboard() {
   }
 
 
-  const trendMerged = mergeTrend(data.trend_lhp || [], data.trend_jual || [])
+  const trendMerged = mergeTrend(data.trend_stok || [], data.trend_lhp || [], data.trend_jual || [])
 
 
   return (
@@ -224,22 +224,34 @@ export default function Dashboard() {
 
       {/* Trend chart */}
       <div className="card p-4">
-        <div className="text-sm font-semibold uppercase tracking-wider mb-3" style={{ color:'var(--c-text2)' }}>
-          Trend 12 Bulan - LHP vs Penjualan (m³)
+        <div className="text-sm font-semibold uppercase tracking-wider mb-1" style={{ color:'var(--c-text2)' }}>
+          Trend 12 Bulan - Stok Kayu & Penjualan (m³)
+        </div>
+        <div className="text-xs mb-3" style={{ color:'var(--c-text3)' }}>
+          Stok akhir bulan termasuk potongan bucking; lapisan biru di atas = LHP bulan itu.
         </div>
         {trendMerged.length === 0 ? (
           <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <ComposedChart data={trendMerged}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)"/>
-              <XAxis dataKey="bulan" tick={TIK}/>
-              <YAxis tick={TIK}/>
-              <Tooltip formatter={(v)=>fmtV(v)+' m³'}/>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={trendMerged} barGap={8} barCategoryGap="18%" margin={{ top:18, right:8, left:0, bottom:0 }}>
+              <CartesianGrid stroke="var(--c-border)" strokeDasharray="2 4" vertical={false}/>
+              <XAxis dataKey="bulan" tick={TIK} tickLine={false} axisLine={{ stroke:'var(--c-border2)' }}
+                tickFormatter={(v)=>fmtBulan(v)}/>
+              <YAxis tick={TIK} width={56} tickLine={false} axisLine={false} tickCount={5} tickFormatter={(v)=>fmt(v)}/>
+              <Tooltip cursor={{ fill:'var(--c-blue3)' }} content={<TooltipStok/>}/>
               <Legend wrapperStyle={{ fontSize:12 }}/>
-              <Bar dataKey="lhp_vol"  name="LHP"       fill={C.teal}/>
-              <Line type="monotone" dataKey="jual_vol" name="Penjualan" stroke={C.amber} strokeWidth={2.5} dot={{ r:3 }}/>
-            </ComposedChart>
+              <Bar dataKey="stok_lama" name="Stok kayu" stackId="stok" fill={C.teal} maxBarSize={30} isAnimationActive={false}/>
+              <Bar dataKey="stok_lhp" name="LHP" stackId="stok" fill={C.blue} maxBarSize={30} isAnimationActive={false}>
+                {/* label di puncak tumpukan = total stok akhir bulan */}
+                <LabelList dataKey="stok_total" position="top" fontSize={9} fill="var(--c-text2)"
+                  formatter={(v: unknown) => fmtNum(Number(v), 2)}/>
+              </Bar>
+              <Bar dataKey="jual_vol" name="Penjualan" fill={C.amber} maxBarSize={30} isAnimationActive={false}>
+                <LabelList dataKey="jual_vol" position="top" fontSize={9} fill="var(--c-text2)"
+                  formatter={(v: unknown) => fmtNum(Number(v), 2)}/>
+              </Bar>
+            </BarChart>
           </ResponsiveContainer>
         )}
       </div>
@@ -433,15 +445,37 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
   )
 }
 
-function mergeTrend(lhp: Rec[], jual: Rec[]) {
-  const m = new Map()
-  for (const r of lhp)  m.set(r.bulan, { bulan:r.bulan, lhp_vol: Number(r.volume||0), jual_vol: 0 })
-  for (const r of jual) {
-    const x = m.get(r.bulan) || { bulan:r.bulan, lhp_vol: 0 }
-    x.jual_vol = Number(r.volume||0)
-    m.set(r.bulan, x)
-  }
-  return Array.from(m.values()).sort((a,b)=>a.bulan.localeCompare(b.bulan))
+interface BarisTrend { bulan: string; stok_lama: number; stok_lhp: number; stok_total: number; lhp_vol: number; jual_vol: number }
+
+// Sumbu bulan = 12 bulan dari `trend_stok` (selalu lengkap); LHP & penjualan diisi 0 bila kosong.
+function mergeTrend(stok: Rec[], lhp: Rec[], jual: Rec[]): BarisTrend[] {
+  const vol = (rows: Rec[]) => new Map(rows.map(r => [r.bulan, Number(r.volume || 0)]))
+  const l = vol(lhp), j = vol(jual)
+  return stok.map(r => {
+    const stok_lama = Number(r.stok_lama || 0), stok_lhp = Number(r.stok_lhp || 0)
+    return { bulan: r.bulan, stok_lama, stok_lhp, stok_total: stok_lama + stok_lhp,
+             lhp_vol: l.get(r.bulan) || 0, jual_vol: j.get(r.bulan) || 0 }
+  })
+}
+
+function TooltipStok({ active, payload }: { active?: boolean; payload?: { payload: BarisTrend }[] }) {
+  if (!active || !payload?.length) return null
+  const r = payload[0].payload
+  const baris: [string, number, string?][] = [
+    ['Stok akhir bulan', r.stok_total],
+    ['LHP masuk', r.lhp_vol, C.blue],
+    ['Penjualan', r.jual_vol, C.amber],
+  ]
+  return (
+    <div style={{ background:'var(--c-surface3)', border:'1px solid var(--c-border2)', borderRadius:6, padding:'6px 10px', fontSize:11 }}>
+      <div style={{ color:'var(--c-text)', fontWeight:600, marginBottom:2 }}>{fmtBulan(r.bulan)}</div>
+      <table><tbody>{baris.map(([lbl, v, w]) => (
+        <tr key={lbl}>
+          <td style={{ color: w || 'var(--c-text2)', whiteSpace:'pre', paddingRight:12 }}>{lbl}</td>
+          <td className="num" style={{ color:'var(--c-text)', fontVariantNumeric:'tabular-nums' }}>{fmtV(v)} m³</td>
+        </tr>))}</tbody></table>
+    </div>
+  )
 }
 
 // Baris = satu minggu (bila bulan dipilih) atau satu bulan (`bulanan` dari backend, dihitung dari

@@ -35,6 +35,9 @@
   --c-success:   #16a34a;
   --c-success-bg:#dcfce7;
   --c-danger:    #dc2626;
+  /* isi lencana berteks putih: sama di dua tema (danger/accent gelap terlalu terang untuk teks putih) */
+  --c-lencana-merah: #dc2626;
+  --c-lencana-biru:  #1e3a5f;
   --c-danger-bg: #fee2e2;
   --c-warn:      #d97706;
   --c-warn-bg:   #fef3c7;
@@ -279,8 +282,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
 
 /* ── Label ── */
 .label {
-  display: block; font-size: 11px; font-weight: 700;
-  letter-spacing: 0.07em; text-transform: uppercase;
+  display: block; font-size: 11.5px; font-weight: 600;
   color: var(--c-text2); margin-bottom: 5px;
 }
 
@@ -687,9 +689,9 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .ta-cari input { border: 0; outline: 0; background: transparent; font-size: 11.5px;
                  width: 150px; color: var(--c-text); }
 .ta-kisi { overflow: auto; position: relative; }
-.ta-kisi table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+.ta-kisi table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; }
 .ta-kisi th { position: sticky; top: 0; z-index: 2; background: var(--c-surface2);
-              color: var(--c-text); font-weight: 600; font-size: 11.5px; text-align: left;
+              color: var(--c-text); font-weight: 600; font-size: 12px; text-align: left;
               padding: 4px 8px; border-right: 1px solid var(--c-border);
               border-bottom: 1px solid var(--c-border2); white-space: nowrap; overflow: hidden;
               text-overflow: ellipsis; cursor: pointer; user-select: none; }
@@ -702,7 +704,7 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .ta-kisi td { padding: 3px 8px; border-right: 1px solid var(--c-border);
               border-bottom: 1px solid var(--c-border); white-space: nowrap; overflow: hidden;
               text-overflow: ellipsis; color: var(--c-text); background: var(--c-surface); }
-.ta-kisi td.num { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.ta-kisi td.num { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
 .ta-kisi .ta-nomor { position: sticky; left: 0; z-index: 1; text-align: right;
                      background: var(--c-surface2); color: var(--c-text3); font-size: 11px;
                      padding: 3px 6px; cursor: default; }
@@ -812,14 +814,16 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .st-badan { flex: 1; display: flex; min-height: 0; }
 .st-panel { width: 250px; flex-shrink: 0; background: var(--c-side-bg); border-right: 1px solid var(--c-border);
             padding: 8px; display: flex; flex-direction: column; gap: 10px; }
-.st-panel h4 { font-size: 11.5px; font-weight: 700; margin: 0 0 4px; color: var(--c-text); display: flex; justify-content: space-between; }
+.st-panel h4 { font-size: 11.5px; font-weight: 700; margin: 0 0 4px; color: var(--c-text); display: flex; justify-content: space-between; align-items: center; }
+.st-reset { min-height: 24px; padding: 0 8px; border-radius: 4px; font-size: 11.5px; font-weight: 600; color: var(--c-accent2); background: transparent; }
+.st-reset:hover { background: var(--c-side-hover); }
 .st-kat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border-radius: 4px;
           font-size: 12px; text-align: left; background: transparent; color: var(--c-text); }
 .st-kat:hover { background: var(--c-side-hover); }
 .st-kat[data-on] { background: var(--c-side-active); color: var(--c-side-active-text); font-weight: 600; }
 .st-kat .kotak { width: 12px; height: 12px; border: 1px solid var(--c-border2); border-radius: 3px; background: var(--c-surface);
                  display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.st-kat[data-on] .kotak { background: var(--c-accent2); border-color: var(--c-accent2); }
+.st-kat[data-on] .kotak { background: var(--c-accent2); border-color: var(--c-accent2); color: #fff; }
 .st-kat .n { margin-left: auto; font-size: 11px; color: var(--c-text3); font-family: 'JetBrains Mono', monospace; }
 .st-utama { flex: 1; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .st-hero { position: relative; border-radius: 8px; padding: 34px 32px 26px; min-height: 250px; color: #fff; overflow: hidden;
@@ -1136,7 +1140,10 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .st-layar .st-hero-sapa { font-size: 13px; margin: 0; }
 .st-layar h1 { font-size: clamp(32px, 3.6vw, 56px); text-wrap: balance; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; margin: 0; }
 .st-layar h1 em { font-style: normal; color: #86efac; }
-.st-layar p { font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: rgba(255,255,255,.86); max-width: 720px; margin: 0; }
+.st-layar p { font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: rgba(255,255,255,.86); max-width: 600px; margin: 0; }
+/* Foto landing (--foto dari Pengaturan Landing): lapisan navy tetap pekat sampai ±70 % lebar, supaya teks hero tidak jatuh di bagian terang foto */
+.st-layar[data-foto] { background-image: linear-gradient(90deg, rgba(15,33,56,.92) 0%, rgba(15,33,56,.85) 45%, rgba(15,33,56,.6) 70%, rgba(15,33,56,.15) 100%), var(--foto); }
+.st-layar-fakta { font-size: 13px; font-weight: 600; color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; }
 .st-layar-aksi { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .st-layar-utama, .st-layar-kedua { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 7px;
             font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
@@ -1145,7 +1152,7 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .st-layar-kedua { color: #fff; border: 1px solid rgba(255,255,255,.55); background: rgba(255,255,255,.06); }
 .st-layar-kedua:hover { background: rgba(255,255,255,.16); }
 .st-layar-gulir { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); color: rgba(255,255,255,.8);
-            width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; animation: st-gulir 2s ease-in-out infinite; }
+            width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; animation: st-gulir 2s ease-in-out 3; }
 .st-layar-gulir:hover { color: #fff; background: rgba(255,255,255,.12); }
 @keyframes st-gulir { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 6px); } }
 @media (prefers-reduced-motion: reduce) { .st-layar-gulir { animation: none; } }
@@ -1156,9 +1163,24 @@ aside label { font-size: 11px; color: var(--c-text2); }
   .st-layar::before { content: ''; position: absolute; inset: 0; background: rgba(15,33,56,.55); }
   .st-layar-isi { position: relative; padding: 32px 20px 76px; gap: 14px; }
   .st-layar-utama, .st-layar-kedua { flex: 1 1 140px; justify-content: center; white-space: nowrap; padding: 0 14px; }
+  /* tinggi mengikuti isi (bukan satu layar kosong); subjek foto di kanan tetap terlihat */
+  .st-layar { min-height: auto; background-position: 75% center; }
+  .st-layar-isi { padding-top: 56px; }
+  /* target sentuh HP ≥ 44 px */
+  .st-judul { height: 52px; }
+  .st-tombol { min-height: 44px; }
+  .st-cari input { min-height: 44px; }
 }
 /* kotak cari atlas kini di latar halaman (dulu di atas hero gelap) */
 .st-cari-atlas { scroll-margin-top: 12px; }
+/* chip kategori: pengganti panel kiri saat panel disembunyikan (≤ 860 px) */
+.st-chips { display: none; flex-wrap: wrap; gap: 6px; }
+.st-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 5px; font-size: 12px;
+           border: 1px solid var(--c-border); background: var(--c-surface); color: var(--c-text); }
+.st-chip .n { font-size: 11px; color: var(--c-text3); font-family: 'JetBrains Mono', monospace; }
+.st-chip[data-on] { background: var(--c-side-active); color: var(--c-side-active-text); border-color: var(--c-accent2); font-weight: 600; }
+@media (max-width: 860px) { .st-chips { display: flex; } }
+@media (max-width: 768px) { .st-chip { min-height: 44px; } .st-layar-gulir { width: 44px; height: 44px; } }
 .st-cari-atlas input { background: var(--c-surface); color: var(--c-text); border-color: var(--c-border-isian, var(--c-border)); }
 
 /* ── APP HP (src/mobile/): kepala navy, beranda ala halaman depan, atlas modul, bilah bawah ──

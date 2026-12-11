@@ -211,7 +211,7 @@ function _toastOk(msg: string) {
 }
 
 // POST yang hanya mencari/memeriksa (bukan input) tidak berbunyi
-const BUKAN_INPUT = /\/(resolve|lookup|cari-bulk|ringkas-volume|preview|periksa|pratinjau-uji)([/?]|$)|\/auth\/|[?&]uji=1/
+const BUKAN_INPUT = /\/(resolve|lookup|cari-bulk|ringkas-volume|cek-stok|preview|periksa|pratinjau-uji)([/?]|$)|\/auth\/|[?&]uji=1/
 
 function _notifySukses(res: AxiosResponse) {
   const cfg: Partial<InternalAxiosRequestConfig> = res.config || {}

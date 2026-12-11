@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, type CSSProperties } from 'react'
 import {
   LogIn, LayoutDashboard, Search, X, Leaf, ChevronDown,
   TreePine, Ruler, Package, Scissors, ShoppingCart, Layers, Tractor,
@@ -7,16 +7,17 @@ import {
 } from 'lucide-react'
 import api from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
+import { ALL_NAV, canSeeNav, bolehMasuk } from '../config/nav'
 
 import type { Rec } from '../types/data'
 /* ── Kategori (facet) ─────────────────────────────────────── */
 const CATS = [
-  { id: 'produksi',  label: 'Produksi & Inventaris', color: 'var(--c-success)' },
-  { id: 'penjualan', label: 'Penjualan & Distribusi', color: '#E0961C' },
-  { id: 'laporan',   label: 'Laporan & Pajak',        color: 'var(--c-blue)' },
-  { id: 'peta',      label: 'Peta & Spasial',         color: 'var(--t-teal-kuat)' },
-  { id: 'industri',  label: 'Portal Industri',        color: 'var(--t-ungu-kuat)' },
-  { id: 'admin',     label: 'Administrasi',           color: '#475569' },
+  { id: 'produksi',  label: 'Produksi & Inventaris', tag: 'Produksi', color: 'var(--c-success)' },
+  { id: 'penjualan', label: 'Penjualan & Distribusi', tag: 'Penjualan', color: 'var(--c-warn)' },
+  { id: 'laporan',   label: 'Laporan & Pajak', tag: 'Laporan',        color: 'var(--c-blue)' },
+  { id: 'peta',      label: 'Peta & Spasial', tag: 'Spasial',         color: 'var(--t-teal-kuat)' },
+  { id: 'industri',  label: 'Portal Industri', tag: 'Industri',        color: 'var(--t-ungu-kuat)' },
+  { id: 'admin',     label: 'Administrasi', tag: 'Admin',           color: 'var(--t-abu-tx2)' },
 ]
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]))
 
@@ -47,15 +48,19 @@ function ModuleCard({ m, href }: { m: Rec; href: string }) {
     <Link to={href} className="st-ubin">
       <span className="ik" style={{ background: `color-mix(in srgb, ${c.color} 12%, transparent)`, color: c.color }}><Icon size={17} /></span>
       <span style={{ minWidth: 0 }}>
-        <span className="jd">{m.title} <span className="tg">{c.label.split(' ')[0]}</span></span>
+        <span className="jd">{m.title} <span className="tg">{c.tag}</span></span>
         <span className="ds" style={{ display: 'block' }}>{m.desc}</span>
       </span>
     </Link>
   )
 }
 
+/* Bucking tak punya menu sendiri (tertanam di LHP), jadi ikut aturan LHP. */
+const navUntuk = (to: string) => ALL_NAV.find(n => n.to === (to === '/bucking' ? '/lhp' : to))
+
 export default function LandingPage() {
-  const { user } = useAuth()
+  const auth = useAuth()
+  const { user } = auth
   const [config, setConfig] = useState({ photo_url: '' })
   const [q, setQ]           = useState('')
   const [sel, setSel]       = useState(new Set<string>())   // kategori terpilih
@@ -68,20 +73,27 @@ export default function LandingPage() {
     const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n
   })
 
+  // Belum masuk: tampilkan semua (katalog). Sudah masuk: hanya modul yang boleh dibuka akun ini.
+  const boleh = useMemo(() => !user ? MODULES : MODULES.filter(m => {
+    const n = navUntuk(m.to)
+    return !n || (canSeeNav(n, auth) && bolehMasuk(n, auth))
+  }), [user, auth])
+
   const counts = useMemo(() => {
-    const c: Record<string, number> = {}; MODULES.forEach(m => { c[m.cat] = (c[m.cat] || 0) + 1 }); return c
-  }, [])
+    const c: Record<string, number> = {}; boleh.forEach(m => { c[m.cat] = (c[m.cat] || 0) + 1 }); return c
+  }, [boleh])
 
   const shown = useMemo(() => {
     const kw = q.trim().toLowerCase()
-    return MODULES.filter(m => {
+    return boleh.filter(m => {
       if (sel.size && !sel.has(m.cat)) return false
       if (kw && !(`${m.title} ${m.desc} ${CAT[m.cat].label}`.toLowerCase().includes(kw))) return false
       return true
     })
-  }, [q, sel])
+  }, [q, sel, boleh])
 
-  const hrefFor = (m: Rec) => user ? m.to : '/login'
+  const kategori = CATS.filter(c => counts[c.id])
+  const hrefFor = (m: Rec) => user ? m.to : '/login?ke=' + encodeURIComponent(m.to)
   const keAtlas = () => document.getElementById('atlas')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
   return (
@@ -101,11 +113,13 @@ export default function LandingPage() {
       <div className="st-tabdok"><span><Leaf size={12} style={{ color: 'var(--c-accent2)' }} /> Beranda</span></div>
 
       {/* Hero satu layar penuh (latar = foto landing dari Pengaturan Landing); atlas modul di bawahnya */}
-      <section className="st-layar" style={config.photo_url ? { backgroundImage: 'linear-gradient(90deg, rgba(15,33,56,.92) 0%, rgba(15,33,56,.75) 40%, rgba(15,33,56,0) 70%), url(' + config.photo_url + ')' } : undefined}>
+      <section className="st-layar" data-foto={config.photo_url ? '' : undefined}
+        style={config.photo_url ? { '--foto': `url(${JSON.stringify(config.photo_url)})` } as CSSProperties : undefined}>
         <div className="st-layar-isi">
           <div className="st-hero-sapa">{user ? 'Selamat datang kembali, ' + (user.nama || user.username) : 'Selamat datang di PUHH&IN'}</div>
           <h1>Setiap batang punya jejak,<br /><em>setiap petak punya data.</em></h1>
           <p>Penatausahaan hasil hutan PT. ITCI Kartika Utama: cruising, pengukuran dan LHP, penjualan SKSHHK, laporan pajak, hingga peta spasial.</p>
+          <div className="st-layar-fakta">{boleh.length} modul · {kategori.length} kategori</div>
           <div className="st-layar-aksi">
             <button type="button" onClick={keAtlas} className="st-layar-utama"><ChevronDown size={18} /> Buka modul</button>
             {user
@@ -121,14 +135,14 @@ export default function LandingPage() {
         <aside className="st-panel">
           <div>
             <h4>Kategori {sel.size > 0 && (
-              <button onClick={() => setSel(new Set())} style={{ fontSize: 11, color: 'var(--c-accent2)', fontWeight: 600 }}>Reset</button>
+              <button type="button" onClick={() => setSel(new Set())} className="st-reset">Bersihkan</button>
             )}</h4>
-            {CATS.map(c => {
+            {kategori.map(c => {
               const on = sel.has(c.id)
               return (
-                <button key={c.id} onClick={() => toggleCat(c.id)} className="st-kat" data-on={on ? '1' : undefined}>
+                <button key={c.id} type="button" onClick={() => toggleCat(c.id)} className="st-kat" data-on={on ? '1' : undefined} aria-pressed={on}>
                   <span className="kotak">
-                    {on && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4"><path d="M5 12l5 5L20 6" /></svg>}
+                    {on && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true"><path d="M5 12l5 5L20 6" /></svg>}
                   </span>
                   <span style={{ width: 8, height: 8, borderRadius: 2, background: c.color, flexShrink: 0 }} />
                   {c.label}
@@ -137,30 +151,31 @@ export default function LandingPage() {
               )
             })}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--c-text2)', lineHeight: 1.5, borderTop: '1px solid var(--c-border)', paddingTop: 8 }}>
-            <b style={{ color: 'var(--c-text)' }}>Butuh akses?</b><br />
-            Masuk dengan akun Anda untuk membuka modul.
-            {!user && (
-              <div style={{ marginTop: 6 }}>
-                <Link to="/login" style={{ color: 'var(--c-accent2)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <LogIn size={12} /> Masuk ke sistem
-                </Link>
-              </div>
-            )}
-          </div>
         </aside>
 
         {/* Isi */}
         <main className="st-utama">
           <div className="st-cari st-cari-atlas" id="atlas">
               <Search size={14} />
-              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cari modul… (mis. LHP, penjualan, laporan)" />
+              <input value={q} onChange={e => setQ(e.target.value)} aria-label="Cari modul" placeholder="Cari modul… (mis. LHP, penjualan, laporan)" />
               {q && (
                 <button aria-label="Bersihkan pencarian" title="Bersihkan pencarian" onClick={() => setQ('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--t-abu-tx3)' }}>
                   <X size={14} />
                 </button>
               )}
             </div>
+
+          <div className="st-chips" role="group" aria-label="Kategori">
+            {kategori.map(c => {
+              const on = sel.has(c.id)
+              return (
+                <button key={c.id} type="button" onClick={() => toggleCat(c.id)} className="st-chip" data-on={on ? '1' : undefined} aria-pressed={on}>
+                  <span style={{ width: 8, height: 8, borderRadius: 2, background: c.color, flexShrink: 0 }} />
+                  {c.label} <span className="n">{counts[c.id] || 0}</span>
+                </button>
+              )
+            })}
+          </div>
 
           <div style={{ fontSize: 12, color: 'var(--c-text2)' }}>
             <b style={{ color: 'var(--c-text)' }}>{shown.length}</b> modul{sel.size > 0 && ` · ${sel.size} filter`}
@@ -183,7 +198,7 @@ export default function LandingPage() {
       {/* Bar status */}
       <footer className="st-status">
         <b style={{ color: 'var(--c-text)' }}>Beranda</b>
-        <span>{shown.length} dari {MODULES.length} modul</span>
+        <span>{shown.length} dari {boleh.length} modul</span>
         <span style={{ marginLeft: 'auto' }}>{user ? `${user.nama || user.username} · ${user.role}` : 'Belum masuk'}</span>
         <span>PUHH &copy; {new Date().getFullYear()} · Kalimantan Timur</span>
       </footer>

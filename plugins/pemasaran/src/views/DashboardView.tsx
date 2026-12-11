@@ -1,6 +1,6 @@
 /** Dashboard pemasaran: stok, penjualan per bulan, nominal per buyer. PDF & Excel dibuat dari data yang sama. */
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, bukaPdfLaporan, unduhPdfLaporan, type NominalData, type RekapData } from '../api'
 import { angka, bangunLaporan, daftarTahun, DIAMETER_MIN, fmtAngka, fmtRp, lengkapiKelas, type StokData } from '../domain/pemasaran'
 import { buatExcelBase64 } from '../ekspor'
@@ -118,13 +118,13 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
           <h3>Penjualan per bulan ({tahun})</h3>
           {perBulan.every(b => b.volume === 0) ? <Kosong>Belum ada penjualan tahun {tahun}.</Kosong> : (
             <ResponsiveContainer width="100%" height={230}>
-              <LineChart data={perBulan} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+              <BarChart data={perBulan} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="bulan" fontSize={11} />
                 <YAxis fontSize={11} />
                 <Tooltip formatter={(v: number) => `${fmtAngka(v)} m³`} />
-                <Line type="monotone" dataKey="volume" name="Volume (m³)" stroke={WARNA.navy} strokeWidth={2} dot={false} />
-              </LineChart>
+                <Bar dataKey="volume" name="Volume (m³)" fill={WARNA.navy} radius={[4, 4, 0, 0]} />
+              </BarChart>
             </ResponsiveContainer>
           )}
         </section>
@@ -156,8 +156,8 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
                 <YAxis fontSize={11} />
                 <Tooltip formatter={(v: number) => `${fmtAngka(v)} m³`} />
                 <Legend />
-                <Bar dataKey="meranti" name="Meranti" stackId="v" fill={WARNA.navy} />
-                <Bar dataKey="rc" name="RC" stackId="v" fill={WARNA.abu} />
+                <Bar dataKey="meranti" name="Meranti" fill={WARNA.navy} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="rc" name="RC" fill={WARNA.abu} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}

@@ -1,10 +1,11 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom'
 import { useState, useEffect, lazy, Suspense, type ReactNode } from 'react'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { ConfirmProvider } from './components/ConfirmModal'
 import Layout               from './components/Layout'
 import LandingPage          from './pages/LandingPage'
 import LoginPage            from './pages/LoginPage'
+import { tujuanSetelahMasuk } from './utils/tujuanMasuk'
 import Spinner              from './components/Spinner'
 import LayarMuat            from './components/LayarMuat'
 import { IS_MOBILE }        from './mobile/platform'
@@ -112,6 +113,12 @@ function ProtectedRoute({ children, minRole, perm }: { children: ReactNode; minR
   return children
 }
 
+/* /login saat sudah masuk: ikut ?ke= (sama dengan LoginPage), supaya pengalihan ini tidak menimpa tujuan setelah login */
+function SudahMasuk({ role }: { role: string }) {
+  const ke = useSearchParams()[0].get('ke')
+  return <Navigate to={tujuanSetelahMasuk(role, ke, '/dashboard')} replace />
+}
+
 function AppRoutes() {
   const { user, loading, can } = useAuth()
 
@@ -125,7 +132,7 @@ function AppRoutes() {
       {/* Landing page - selalu accessible (login maupun belum) */}
       <Route path="/"      element={<LandingPage />} />
       <Route path="/pratinjau-portal" element={<PratinjauPortal />} />
-      <Route path="/login" element={user ? <Navigate to={user.role === 'industri' ? '/industri' : '/dashboard'} replace /> : <LoginPage />} />
+      <Route path="/login" element={user ? <SudahMasuk role={user.role} /> : <LoginPage />} />
 
       {/* Portal Industri - terpisah dari app internal. Masuk: akun industri, superadmin, atau role
           yang diberi izin "portal_industri" di Hak Akses; lainnya melihat AKSES DITOLAK di dalam
