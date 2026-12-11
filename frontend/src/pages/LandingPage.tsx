@@ -12,12 +12,12 @@ import { ALL_NAV, canSeeNav, bolehMasuk } from '../config/nav'
 import type { Rec } from '../types/data'
 /* ── Kategori (facet) ─────────────────────────────────────── */
 const CATS = [
-  { id: 'produksi',  label: 'Produksi & Inventaris', color: 'var(--c-success)' },
-  { id: 'penjualan', label: 'Penjualan & Distribusi', color: 'var(--c-warn)' },
-  { id: 'laporan',   label: 'Laporan & Pajak',        color: 'var(--c-blue)' },
-  { id: 'peta',      label: 'Peta & Spasial',         color: 'var(--t-teal-kuat)' },
-  { id: 'industri',  label: 'Portal Industri',        color: 'var(--t-ungu-kuat)' },
-  { id: 'admin',     label: 'Administrasi',           color: 'var(--t-abu-tx2)' },
+  { id: 'produksi',  label: 'Produksi & Inventaris', tag: 'Produksi', color: 'var(--c-success)' },
+  { id: 'penjualan', label: 'Penjualan & Distribusi', tag: 'Penjualan', color: 'var(--c-warn)' },
+  { id: 'laporan',   label: 'Laporan & Pajak', tag: 'Laporan',        color: 'var(--c-blue)' },
+  { id: 'peta',      label: 'Peta & Spasial', tag: 'Spasial',         color: 'var(--t-teal-kuat)' },
+  { id: 'industri',  label: 'Portal Industri', tag: 'Industri',        color: 'var(--t-ungu-kuat)' },
+  { id: 'admin',     label: 'Administrasi', tag: 'Admin',           color: 'var(--t-abu-tx2)' },
 ]
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]))
 
@@ -48,7 +48,7 @@ function ModuleCard({ m, href }: { m: Rec; href: string }) {
     <Link to={href} className="st-ubin">
       <span className="ik" style={{ background: `color-mix(in srgb, ${c.color} 12%, transparent)`, color: c.color }}><Icon size={17} /></span>
       <span style={{ minWidth: 0 }}>
-        <span className="jd">{m.title} <span className="tg">{c.label.split(' ')[0]}</span></span>
+        <span className="jd">{m.title} <span className="tg">{c.tag}</span></span>
         <span className="ds" style={{ display: 'block' }}>{m.desc}</span>
       </span>
     </Link>
@@ -119,6 +119,7 @@ export default function LandingPage() {
           <div className="st-hero-sapa">{user ? 'Selamat datang kembali, ' + (user.nama || user.username) : 'Selamat datang di PUHH&IN'}</div>
           <h1>Setiap batang punya jejak,<br /><em>setiap petak punya data.</em></h1>
           <p>Penatausahaan hasil hutan PT. ITCI Kartika Utama: cruising, pengukuran dan LHP, penjualan SKSHHK, laporan pajak, hingga peta spasial.</p>
+          <div className="st-layar-fakta">{boleh.length} modul · {kategori.length} kategori</div>
           <div className="st-layar-aksi">
             <button type="button" onClick={keAtlas} className="st-layar-utama"><ChevronDown size={18} /> Buka modul</button>
             {user
