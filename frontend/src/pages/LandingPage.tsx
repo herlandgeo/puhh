@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useEffect, useState, useMemo } from 'react'
 import {
-  LogIn, LayoutDashboard, Search, X, Leaf, ChevronDown,
+  LogIn, LayoutDashboard, Search, X,
   TreePine, Ruler, Package, Scissors, ShoppingCart, Layers, Tractor,
   FileText, Map, Factory, Database, Building2, QrCode, History, UserCog,
 } from 'lucide-react'
@@ -117,7 +117,6 @@ export default function LandingPage() {
           <h1>Setiap batang punya jejak,<br /><em>setiap petak punya data.</em></h1>
           <p>Penatausahaan hasil hutan PT. ITCI Kartika Utama: cruising, pengukuran dan LHP, penjualan SKSHHK, laporan pajak, hingga peta spasial.</p>
         </div>
-        <button type="button" onClick={keAtlas} className="st-layar-gulir" aria-label="Gulir ke daftar modul" title="Gulir ke daftar modul"><ChevronDown size={22} /></button>
       </section>
 
       <div className="st-badan">
