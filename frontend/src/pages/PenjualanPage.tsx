@@ -424,12 +424,6 @@ function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: 
                   </div>
                 ))}
               </div>
-              {/* Volume highlight */}
-              <div className="card p-3 mb-4" style={{background:'var(--c-accent3)',border:'1px solid var(--c-accent2)'}}>
-                <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{color:'var(--c-accent)'}}>Total Volume</div>
-                <div className="font-bold font-mono" style={{fontSize:'1.8rem',color:'var(--c-accent)'}}>{fmtV(data.total_volume)}</div>
-                <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
-              </div>
               <div className="card overflow-hidden">
                 <table className="tbl">
                   <thead>
@@ -609,14 +603,17 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
     } finally { setChecking(false) }
   }
 
-  const handleGantiPotongan = (dibuckingId: any, potongan: any) => {
-    const lines = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
-    const newLines = lines.flatMap(id =>
-      id === dibuckingId.toUpperCase() ? potongan.map((p: Rec)=>p.id) : [id]
-    )
-    setBatangInput(newLines.join('\n'))
-    setChecked([])
-    setStep(1)
+  const handleGantiPotongan = async (dibuckingId: string, potongan: Rec[]) => {
+    const idPot = potongan.map(p => String(p.id))
+    setChecking(true); setErrMsg('')
+    try {
+      const { data } = await api.post<Rec[]>('/penjualan/cek-stok', { ids: idPot }, { silent: true })
+      setChecked(c => c.flatMap(r => r.id_kayu === dibuckingId ? data : [r]))
+      const lines = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+      setBatangInput(lines.flatMap(id => id === dibuckingId.toUpperCase() ? idPot : [id]).join('\n'))
+    } catch (e) {
+      setErrMsg(pesanGalat(e, 'Cek stok potongan gagal. Periksa koneksi lalu coba lagi.'))
+    } finally { setChecking(false) }
   }
 
   // PO bawaan per batang = satu-satunya kontrak aktif pembeli yang memuat blok batang itu; selain itu PO kepala
@@ -753,6 +750,9 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                     value={header.po_perjanjian}
                     onChange={(v: any)=>setHeader(h=>({...h,po_perjanjian:v}))}
                   />
+                  <p className="text-xs mt-1" style={{color:'var(--c-text3)'}}>
+                    Batang dari blok yang hanya ada di satu kontrak aktif memakai kontrak itu; selain itu memakai PO ini.
+                  </p>
                 </div>
                 <div className="col-span-2">
                   <label className="label" htmlFor="pj-isian-13">Tujuan SKSHHK</label>
@@ -818,20 +818,11 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                 )}
               </div>
               {/* Summary */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="card p-3 text-center">
-                  <div className="font-bold text-2xl font-mono" style={{color:'var(--c-success)'}}>{tersedia.length}</div>
-                  <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Tersedia</div>
-                </div>
-                <div className="card p-3 text-center">
-                  <div className="font-bold text-2xl font-mono" style={{color:'var(--c-danger)'}}>{checked.filter(r=>r.status!=='GANDA').length-tersedia.length}</div>
-                  <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Tidak Tersedia</div>
-                </div>
-                <div className="card p-3 text-center" style={{background:'var(--c-accent3)'}}>
-                  <div className="font-bold font-mono leading-tight" style={{color:'var(--c-accent)',fontSize:'1.15rem'}}>{fmtV(totalVol)}</div>
-                  <div className="text-xs mt-0.5" style={{color:'var(--c-text2)'}}>Total m³</div>
-                </div>
-              </div>
+              <KpiStrip items={[
+                { label: 'Tersedia', nilai: fmtN(tersedia.length), sub: 'batang', warna: 'var(--c-success)' },
+                { label: 'Tidak tersedia', nilai: fmtN(checked.filter(r=>r.status!=='GANDA').length-tersedia.length), sub: 'batang', warna: 'var(--c-danger)' },
+                { label: 'Total volume', nilai: fmtV(totalVol), sub: 'm³ akan dijual', warna: 'var(--c-accent)' },
+              ]} />
               <div className="max-h-64 overflow-y-auto space-y-1 rounded-xl p-2" style={{border:'1px solid var(--c-border)'}}>
                 {checked.map((r,i)=>{
                   const isDibucking = r.status==='DIBUCKING' && r.potongan_aktif?.length>0
@@ -863,10 +854,9 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                             </span>
                           ))}
                         </div>
-                        <button onClick={()=>handleGantiPotongan(r.id_kayu, r.potongan_aktif)}
-                          className="text-xs"
-                          style={{color:'var(--c-text3)'}}>
-                          Atau ganti daftar dengan ID potongannya
+                        <button onClick={()=>handleGantiPotongan(r.id_kayu, r.potongan_aktif)} disabled={checking}
+                          className="btn btn-secondary btn-sm">
+                          Ganti baris ini dengan ID potongannya
                         </button>
                       </div>
                     )}
@@ -1163,20 +1153,12 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     <div className="space-y-4">
       {/* Summary KPI */}
       {sm && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { label:'Total Transaksi', val: fmtN(sm.total_transaksi,0),     sub:'transaksi',  c:'var(--c-accent)' },
-            { label:'Total SKSHHK',    val: fmtN(sm.total_skshhk,0),        sub:'dokumen',    c:'var(--c-blue)' },
-            { label:'Total Volume',    val: fmtV(sm.total_volume),          sub:'m³ terjual', c:'var(--c-success)' },
-            { label:'Total Pembeli',   val: fmtN(sm.total_pembeli,0),       sub:'tujuan',     c:'var(--c-warn)' },
-          ].map(({ label, val, sub, c }) => (
-            <div key={label} className="card p-4">
-              <div className="text-xs font-semibold mb-1" style={{ color:'var(--c-text2)' }}>{label}</div>
-              <div className="font-bold font-mono text-xl" style={{ color: c }}>{val}</div>
-              <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>{sub}</div>
-            </div>
-          ))}
-        </div>
+        <KpiStrip items={[
+          { label: 'Total transaksi', nilai: fmtN(sm.total_transaksi,0), sub: 'transaksi', warna: 'var(--c-accent)' },
+          { label: 'Total SKSHHK', nilai: fmtN(sm.total_skshhk,0), sub: 'dokumen', warna: 'var(--c-blue)' },
+          { label: 'Total volume', nilai: fmtV(sm.total_volume), sub: 'm³ terjual', warna: 'var(--c-success)' },
+          { label: 'Total pembeli', nilai: fmtN(sm.total_pembeli,0), sub: 'tujuan', warna: 'var(--c-warn)' },
+        ]} />
       )}
 
       {/* Per Jenis */}
@@ -1616,7 +1598,7 @@ export default function PenjualanPage() {
 
 
 
-      <KpiStrip items={[
+      {tab === 'data' && <KpiStrip items={[
         { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent)',   // accent2 di tema gelap hanya 4,0:1 nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual',
           rincian: [rincianBV(stats?.per_jenis, 'jenis', 'Jenis', { judul: (stats?.per_jenis?.length ?? 0) >= 20 ? '20 jenis teratas' : undefined, batas: 8 })] },
         { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
@@ -1627,7 +1609,7 @@ export default function PenjualanPage() {
           }] },
         { label: 'Pembeli Aktif', warna: 'var(--c-warn)', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli',
           rincian: [rincianBV(stats?.per_pembeli, 'pembeli', 'Pembeli', { batas: 6 })] },
-      ]} />
+      ]} />}
 
       {tab === 'rekap'        && <TabRekapTransaksi />}
       {tab === 'rekap_skshhk' && <TabRekapSKSHHK />}
