@@ -1599,7 +1599,8 @@ export default function PenjualanPage() {
 
 
       {tab === 'data' && <KpiStrip items={[
-        { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent)',   // accent2 di tema gelap hanya 4,0:1 nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual',
+        { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent)',   // bukan accent2: di tema gelap hanya 4,0:1
+          nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual',
           rincian: [rincianBV(stats?.per_jenis, 'jenis', 'Jenis', { judul: (stats?.per_jenis?.length ?? 0) >= 20 ? '20 jenis teratas' : undefined, batas: 8 })] },
         { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
         { label: 'SKSHHK', warna: 'var(--t-ungu-kuat)', nilai: fmtN(stats?.summary?.total_skshhk), sub: 'dokumen',

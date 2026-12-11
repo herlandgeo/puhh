@@ -279,8 +279,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
 
 /* ── Label ── */
 .label {
-  display: block; font-size: 11px; font-weight: 700;
-  letter-spacing: 0.07em; text-transform: uppercase;
+  display: block; font-size: 11.5px; font-weight: 600;
   color: var(--c-text2); margin-bottom: 5px;
 }
 
@@ -687,9 +686,9 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .ta-cari input { border: 0; outline: 0; background: transparent; font-size: 11.5px;
                  width: 150px; color: var(--c-text); }
 .ta-kisi { overflow: auto; position: relative; }
-.ta-kisi table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+.ta-kisi table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; }
 .ta-kisi th { position: sticky; top: 0; z-index: 2; background: var(--c-surface2);
-              color: var(--c-text); font-weight: 600; font-size: 11.5px; text-align: left;
+              color: var(--c-text); font-weight: 600; font-size: 12px; text-align: left;
               padding: 4px 8px; border-right: 1px solid var(--c-border);
               border-bottom: 1px solid var(--c-border2); white-space: nowrap; overflow: hidden;
               text-overflow: ellipsis; cursor: pointer; user-select: none; }
@@ -702,7 +701,7 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .ta-kisi td { padding: 3px 8px; border-right: 1px solid var(--c-border);
               border-bottom: 1px solid var(--c-border); white-space: nowrap; overflow: hidden;
               text-overflow: ellipsis; color: var(--c-text); background: var(--c-surface); }
-.ta-kisi td.num { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.ta-kisi td.num { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
 .ta-kisi .ta-nomor { position: sticky; left: 0; z-index: 1; text-align: right;
                      background: var(--c-surface2); color: var(--c-text3); font-size: 11px;
                      padding: 3px 6px; cursor: default; }
