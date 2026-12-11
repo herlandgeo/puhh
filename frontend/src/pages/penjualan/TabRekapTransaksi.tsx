@@ -1,6 +1,6 @@
 /**
  * Rekapitulasi penjualan di layar: kelompok jenis × diameter, pembeli, blok RKT, bulan, PO.
- * Dulu tab di halaman Penjualan; dipindah ke Laporan → Internal (critique 2026-12-11).
+ * Tetap tab Penjualan; dipisah ke berkas sendiri supaya PenjualanPage tidak terlalu besar.
  */
 import { useState, useEffect, type ReactNode } from 'react'
 import { Search } from 'lucide-react'

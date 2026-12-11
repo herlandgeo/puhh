@@ -160,7 +160,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
     setTesting(true); setMsg(null)
     try {
       const {data} = await api.post('/penjualan/email-test', {email: testEmail.trim()})
-      setMsg({ok: data.ok, text: data.ok ? `Test berhasil dikirim ke ${testEmail}` : data.error})
+      setMsg({ok: data.ok, text: data.ok ? `Email uji berhasil dikirim ke ${testEmail}` : data.error})
     } catch(e) {
       setMsg({ok:false, text: e.response?.data?.error||'Gagal test'})
     } finally { setTesting(false) }
@@ -254,14 +254,14 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
               <F label="Keterangan">
                 <input className="input text-sm" value={cfg.keterangan||''} onChange={e=>setCfg(c=>({...c,keterangan:e.target.value}))}/>
               </F>
-              {/* Test kirim */}
+              {/* Uji kirim */}
               <div className="rounded-xl p-3 space-y-2" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
-                <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Test Kirim Email</div>
+                <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Uji kirim email</div>
                 <div className="flex gap-2">
                   <input type="email" className="input text-sm flex-1" placeholder="Email tujuan test"
                     value={testEmail} onChange={e=>setTestEmail(e.target.value)}/>
                   <button onClick={handleTest} disabled={testing||!testEmail.trim()} className="btn btn-secondary btn-sm flex-shrink-0">
-                    {testing ? <RefreshCw size={13} className="animate-spin"/> : <><Send size={13}/> Test</>}
+                    {testing ? <RefreshCw size={13} className="animate-spin"/> : <><Send size={13}/> Kirim uji</>}
                   </button>
                 </div>
               </div>
@@ -653,7 +653,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
         if (data.inserted > 0) setHasilSebagian(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
         return
       }
-      onSaved(`${data.inserted} batang berhasil dijual - SKSHHK: ${header.no_skshhk}`)
+      onSaved(`${data.inserted} batang berhasil dijual - SKSHHK: ${header.no_skshhk}`, header.no_skshhk)
       onClose()
     } catch(e) {
       const errData = e.response?.data
@@ -665,6 +665,9 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
       }
     } finally { setSaving(false) }
   }
+
+  const daftarId = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+  const jumlahId = { semua: daftarId.length, unik: new Set(daftarId).size }
 
   const tersedia = checked.filter(r => r.tersedia || (r.status === 'DIBUCKING' && r.potongan_aktif?.length > 0))
   const totalVol = checked.reduce((a,r) => {
@@ -783,8 +786,13 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
               <div>
                 <label className="label" htmlFor="pj-isian-15">ID Batang - satu per baris atau pisah spasi/koma</label>
                 <textarea id="pj-isian-15" className="input font-mono text-xs h-28 resize-none"
-                  placeholder={'K2025001\nK2025002\nK2025003\n...'}
-                  value={batangInput} onChange={e=>setBatangInput(e.target.value)}/>
+                  placeholder={'K2025001\nK2025002\nK2025003\n...'} aria-describedby="pj-hitung-id"
+                  value={batangInput} onChange={e=>setBatangInput(e.target.value)}
+                  onKeyDown={e=>{ if (e.key==='Enter' && (e.ctrlKey||e.metaKey) && !checking) { e.preventDefault(); handleCek() } }}/>
+                <div id="pj-hitung-id" className="text-xs mt-1 flex justify-between" style={{color:'var(--c-text2)'}}>
+                  <span>{jumlahId.semua} ID{jumlahId.semua !== jumlahId.unik && ` (${jumlahId.unik} unik)`}</span>
+                  <span>Ctrl+Enter = Cek stok</span>
+                </div>
               </div>
             </div>
           )}
@@ -854,6 +862,9 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                             </span>
                           ))}
                         </div>
+                        <div className="text-xs" style={{color:'var(--c-text2)'}}>
+                          Batang ini sudah dipotong. Semua potongan aktif di atas ikut dijual saat Simpan; ganti hanya bila ingin melihat tiap potongan sebagai baris sendiri.
+                        </div>
                         <button onClick={()=>handleGantiPotongan(r.id_kayu, r.potongan_aktif)} disabled={checking}
                           className="btn btn-secondary btn-sm">
                           Ganti baris ini dengan ID potongannya
@@ -901,6 +912,16 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 // ══════════════════════════════════════════════════════════
 // MODAL UPLOAD EXCEL PENJUALAN
 // ══════════════════════════════════════════════════════════
+/** Keadaan galat muat tabel: pesan + Muat ulang (bukan tabel kosong yang menyesatkan). */
+function GalatMuat({ pesan, ulang }: { pesan: string; ulang: () => void }) {
+  return (
+    <span role="alert" className="inline-flex items-center gap-2" style={{ color:'var(--c-danger)' }}>
+      <AlertCircle size={14}/> {pesan}
+      <button type="button" className="btn btn-secondary btn-sm" onClick={ulang}><RefreshCw size={13}/> Muat ulang</button>
+    </span>
+  )
+}
+
 function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
   const dlg = useDialog()
   usePopupTutup(onClose)
@@ -940,20 +961,14 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
           <div>
             <h2 id={dlg.idJudul} className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel Penjualan</h2>
-            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch input penjualan dari berkas Excel</p>
           </div>
           <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
         <div className="p-6 space-y-4">
-          <button onClick={doTemplate}
-            className="w-full flex items-center gap-3 p-3.5 rounded-xl transition-all text-left"
-            style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
-            <Download size={20} className="flex-shrink-0"/>
-            <div>
-              <div className="font-bold text-sm">Unduh Template Excel Penjualan (.xlsx)</div>
-              <div className="text-xs opacity-75 mt-0.5">7 kolom: ID Batang · No.SKSHHK · No.DKB · Tanggal · Pembeli · Tujuan · No.PO</div>
-            </div>
-          </button>
+          <div className="flex items-center gap-3">
+            <button onClick={doTemplate} className="btn btn-secondary btn-sm flex-shrink-0"><Download size={13}/> Unduh templat</button>
+            <span className="text-xs" style={{ color:'var(--c-text2)' }}>7 kolom: ID Batang · No. SKSHHK · No. DKB · Tanggal · Pembeli · Tujuan · No. PO</span>
+          </div>
           <div className="rounded-xl p-3 text-xs space-y-1"
             style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
             <div className="font-bold flex items-center gap-1"><AlertCircle size={13}/> Aturan</div>
@@ -964,16 +979,16 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
           </div>
           {!result && (
             <div onClick={() => inputRef.current?.click()}
-              className="rounded-xl border-2 border-dashed p-8 text-center cursor-pointer"
+              className="rounded-lg border border-dashed p-5 text-center cursor-pointer"
               style={{ borderColor:file?'var(--c-success)':'var(--c-border)', background:file?'var(--c-success-bg)':'var(--c-surface2)' }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden"
                 onChange={e => { setFile(e.target.files?.[0] ?? null); setResult(null) }}/>
               {file ? (
-                <><CheckCircle2 size={36} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
+                <><CheckCircle2 size={22} className="mx-auto mb-1" style={{ color:'var(--c-success)' }}/>
                 <div className="font-bold text-sm" style={{ color:'var(--c-success)' }}>{file.name}</div>
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>{(file.size/1024).toFixed(1)} KB · Klik untuk ganti</div></>
               ) : (
-                <><Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
+                <><Upload size={22} className="mx-auto mb-1" style={{ color:'var(--c-text3)' }}/>
                 <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas Excel</div>
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>.xlsx saja</div></>
               )}
@@ -1034,7 +1049,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
             <>
               <button onClick={onClose} className="btn btn-secondary">Tutup</button>
               <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
-                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah Sekarang</>}
+                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah</>}
               </button>
             </>
           )}
@@ -1097,6 +1112,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     jenis: '', volume: '', keterangan: ''
   }
 
+  const [galatMuat, setGalatMuat] = useState('')
   const loadSummary = useCallback(async () => {
     try {
       const { data } = await api.get('/stapel-meter/penjualan/summary')
@@ -1108,8 +1124,8 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     setLoading(true)
     try {
       const { data } = await api.get('/stapel-meter/penjualan', { params: { page: pg, q, per_page: 50 } })
-      setRows(data.data); setTotal(data.pagination.total); setPages(data.pagination.total_pages)
-    } catch {} finally { setLoading(false) }
+      setRows(data.data); setTotal(data.pagination.total); setPages(data.pagination.total_pages); setGalatMuat('')
+    } catch (e) { setRows([]); setGalatMuat(pesanGalat(e, 'Data penjualan stapel gagal dimuat.')) } finally { setLoading(false) }
   }, [page, q])
 
   useEffect(() => { load(); loadSummary() }, [load, loadSummary])
@@ -1338,6 +1354,8 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                 <tr><td colSpan={COLS} className="text-center py-10">
                   <Spinner size={26} className="ld-tengah mb-2" />
                 </td></tr>
+              ) : galatMuat ? (
+                <tr><td colSpan={COLS} className="text-center py-10"><GalatMuat pesan={galatMuat} ulang={() => load(page)}/></td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={COLS} className="text-center py-12">
                   <Layers size={32} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
@@ -1423,6 +1441,7 @@ export default function PenjualanPage() {
 
 
   const urutMuat = useRef(0)
+  const [galatMuat, setGalatMuat] = useState('')
   const load = useCallback(async (page=1) => {
     // isian Tujuan memuat ulang tiap ketikan → abaikan jawaban lama yang datang belakangan
     const ke = ++urutMuat.current
@@ -1431,7 +1450,10 @@ export default function PenjualanPage() {
       const {data} = await api.get<DaftarHalaman<PenjualanRow>>('/penjualan', {params:{page,per_page:perPage,...filter}})
       if (ke !== urutMuat.current) return
       setRows(data.data); setPg(data.pagination)
-    } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
+      setGalatMuat('')
+    } catch (e) {
+      if (ke === urutMuat.current) { setRows([]); setGalatMuat(pesanGalat(e, 'Data penjualan gagal dimuat.')) }
+    } finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
   const muatStats = useCallback(() => { api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{}) }, [])
@@ -1586,14 +1608,18 @@ export default function PenjualanPage() {
           initialIds={initialIds}
           initialExtra={initialExtra}
           onClose={()=>{ setModal(null); setInitialIds(''); setInitialExtra(null) }}
-          onSaved={(msg: string)=>{ toast.success(msg); setModal(null); setInitialIds(''); setInitialExtra(null); muatStats(); load(1) }}
+          onSaved={(msg: string, no?: string)=>{
+            toast.success(t => <span className="flex items-center gap-2">{msg}
+              {no && <button className="btn btn-secondary btn-sm" onClick={()=>{ toast.dismiss(t.id); setModal({ skshhk: no }) }}>Lihat</button>}
+            </span>, { duration: 8000 })
+            setModal(null); setInitialIds(''); setInitialExtra(null); muatStats(); load(1) }}
         />
       )}
       {typeof modal === 'object' && modal?.skshhk && (
         <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ muatStats(); load(1) }}/>
       )}
       {modal==='upload' && (
-        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast.success(msg); setModal(null); load(1) }}/>
+        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast.success(msg); setModal(null); muatStats(); load(1) }}/>
       )}
 
 
@@ -1630,7 +1656,7 @@ export default function PenjualanPage() {
        
         judul={`Penjualan — hal ${pg.page}/${pg.total_pages || 1}`}
         kolom={kolomJual} baris={rows} kunciBaris="id"
-        memuat={loading} kosong="Belum ada transaksi penjualan"
+        memuat={loading} kosong={galatMuat ? <GalatMuat pesan={galatMuat} ulang={() => load(pg.page)}/> : 'Belum ada transaksi penjualan'}
         tinggi={tinggiVh(330)}
         onKlikGanda={r => setModal({ skshhk: r.no_skshhk })}
         kaki={

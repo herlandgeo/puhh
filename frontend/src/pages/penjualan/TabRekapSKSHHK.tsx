@@ -1,6 +1,6 @@
 /**
  * Rekap SKSHHK: batang & volume KBS / KBB per jenis kayu tiap SKSHHK + Excel.
- * Dulu tab di halaman Penjualan; dipindah ke Laporan → Internal (critique 2026-12-11).
+ * Tetap tab Penjualan; dipisah ke berkas sendiri supaya PenjualanPage tidak terlalu besar.
  */
 import { useState, useEffect, useCallback } from 'react'
 import { Search, RefreshCw, FileText } from 'lucide-react'

@@ -790,7 +790,7 @@ function IsiLayout() {
             <Bell size={16} />
             {jumlahLonceng > 0 && (
               <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[11px] font-bold flex items-center justify-center"
-                style={{ background: 'var(--c-danger)', color: '#fff', transform: 'translate(30%, -30%)' }}>
+                style={{ background: 'var(--c-lencana-merah)', color: '#fff', transform: 'translate(30%, -30%)' }}>
                 {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
             )}
@@ -885,7 +885,7 @@ function IsiLayout() {
                      borderRadius: 5, border: 'none', cursor: 'pointer',
                      background: showUserMenu ? 'var(--c-surface)' : 'transparent' }}>
             <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold text-white"
-              style={{ background: 'var(--c-accent)' }}>{initial}</div>
+              style={{ background: 'var(--c-lencana-biru)' }}>{initial}</div>
             <div className="hidden sm:block text-left">
               <div className="text-[11px] font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
                 {user?.nama?.split(' ')[0] || user?.username}
