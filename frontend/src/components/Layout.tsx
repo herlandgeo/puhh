@@ -8,7 +8,7 @@ import {
   LayoutDashboard, TreePine, ShoppingCart, FileText,
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
-  ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
+  ChevronDown, X, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
   WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
@@ -24,6 +24,7 @@ import { fmtTglSlashJam } from '../utils/fmt'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
+import TabBawah, { TINGGI_TAB_BAWAH } from './TabBawah'
 import BarStatus, { StatusProvider } from './BarStatus'
 import PenundaanSaya from './PenundaanSaya'
 import KontrolZoom from './KontrolZoom'
@@ -733,11 +734,6 @@ function IsiLayout() {
         height: 36, padding: '0 10px', background: 'var(--c-surface2)',
         borderBottom: '1px solid var(--c-border)',
       }}>
-        {vw < 768 && (
-          <button style={topbarIcon} onClick={() => setShowMobile(true)} title="Menu">
-            <Menu size={18} />
-          </button>
-        )}
         <NavLink to="/" className="flex items-center gap-2" style={{ textDecoration: 'none' }}>
           <img src="/puhh-logo-v4.png" alt="PUHH" style={{ width: 20, height: 20, objectFit: 'contain' }} />
           <span className="font-display font-bold tracking-widest"
@@ -943,7 +939,8 @@ function IsiLayout() {
       {/* ── Isi halaman ── */}
       <main ref={mainRef} style={{
         paddingTop: bannerH + tinggiKepala,
-        paddingBottom: 24,
+        // layar kecil: bilah tab bawah menggantikan bar status
+        paddingBottom: vw < 768 ? `calc(${TINGGI_TAB_BAWAH}px + env(safe-area-inset-bottom))` : 24,
         marginLeft: (panelBuka && vw >= 768) ? 250 : 0,
         minHeight: '100vh', transition: 'margin .15s',
         // dipakai tinggiVh() (utils/tinggi.ts): area gulir mengisi sisa layar pada zoom berapa pun
@@ -971,7 +968,9 @@ function IsiLayout() {
           <AsistenAI atas={bannerH + 36} onClose={() => setShowAsisten(false)} />
         </Suspense>
       )}
-      <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />
+      {vw < 768
+        ? <TabBawah bukaMenu={() => setShowMobile(true)} menuTerbuka={showMobile} />
+        : <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />}
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}
     </div>
