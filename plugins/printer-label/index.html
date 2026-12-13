@@ -61,7 +61,7 @@ section[hidden]{display:none}
 #tpl{min-height:300px}#out{min-height:160px}
 .vars{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
 .pv{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;max-height:640px;overflow:auto;padding:4px}
-.lb{width:230px;background:#fff;color:#000;border:1px solid #000;padding:8px;font-family:'Times New Roman',serif;text-align:center}
+.lb{width:230px;background:#fff;color:#000;border:2px solid #000;padding:8px;font-family:'Times New Roman',serif;text-align:center}
 .lb .h{display:flex;align-items:center;gap:6px}.lb .h img{width:52px;height:52px;object-fit:contain}.lb .h div{flex:1;font-weight:700;font-size:11px;line-height:1.25}
 .lb .p{font-weight:700;font-size:11px;margin:6px 0}.lb .q{display:flex;justify-content:space-between;align-items:center}
 .lb .q img,.lb .q i{width:64px;height:64px;image-rendering:pixelated;display:block}.lb .q .k{width:50px;height:50px}.lb .q i{background:#ddd}
@@ -303,7 +303,8 @@ function zplPhl(s){const d=+s.dpi,W=Math.round(s.w*d),H=Math.round(s.l*d),p=Math
   const t=(y,h,isi,x=0,w=W)=>`^FO${p(x)},${p(y)}^A0N,${p(h)},${p(h)}^FB${p(w)},1,0,C^FD${isi}^FS`;
   const lg=p(Math.min(W*.27,H*.24)),mq=Math.max(1,Math.floor(W*.27/29)),ms=Math.max(1,mq-1),qy=p(H*.32);
   const sw=p(W*.36),sh=p(H*.15),tx=lg+p(W*.04);
-  return ['^XA','^CI28',`^FO${p(W*.02)},${p(H*.02)}{{logo_kiri:${lg}x${lg}}}^FS`,
+  const g=Math.max(2,p(d*.4));
+  return ['^XA','^CI28',`^FO0,0^GB${W},${H},${g}^FS`,`^FO${p(W*.02)},${p(H*.02)}{{logo_kiri:${lg}x${lg}}}^FS`,
     t(H*.06,H*.045,'KEMENTERIAN KEHUTANAN',tx,W-tx),t(H*.115,H*.045,'REPUBLIK INDONESIA',tx,W-tx),
     t(H*.225,H*.045,'{{perusahaan}}'),
     `^FO${p(W*.04)},${qy}^BQN,2,${mq}^FDQA,{{id_barcode}}^FS`,
@@ -313,8 +314,10 @@ function zplPhl(s){const d=+s.dpi,W=Math.round(s.w*d),H=Math.round(s.l*d),p=Math
     `^FO${p((W-sw)/2)},${p(H*.76)}{{logo_svlk:${sw}x${sh}}}^FS`,
     t(H*.93,H*.032,'{{phl}}'),'^XZ'].join('\n')}
 /* Logo: gambar disimpan kecil (dataURL), diubah ke ^GFA hitam-putih saat mencetak */
+const LOGO_BAWAAN={}/*LOGO_BAWAAN*/;
+const logoAktif=()=>Object.assign({},LOGO_BAWAAN,UM.logo);
 const IMG={},GF={};
-function muatLogo(k){delete IMG[k];Object.keys(GF).forEach(x=>x.startsWith(k+':')&&delete GF[x]);const u=(UM.logo||{})[k];
+function muatLogo(k){delete IMG[k];Object.keys(GF).forEach(x=>x.startsWith(k+':')&&delete GF[x]);const u=logoAktif()[k];
   const pv=$('#pvLogo'+(k==='kiri'?'Kiri':'Svlk')),pv2=$(k==='kiri'?'#pvLogo':'#pvSvlk');
   [pv,pv2].forEach(e=>{e.hidden=!u;if(u)e.src=u});if(k==='svlk')$('#pvSvlkT').hidden=!!u;
   if(u){const im=new Image();im.onload=()=>IMG[k]=im;im.src=u}if(typeof tundaPv==='function')tundaPv()}
@@ -411,8 +414,9 @@ async function pratinjau(){const rows=parseCsv($('#csv').value)||[],el=$('#pvDaf
   if(!rows.length){el.innerHTML='<p class="note">Belum ada label. Tempel ID batang / barcode lalu tekan Ambil data.</p>';return}
   const vs=rows.slice(0,MAKS_PV).map(r=>Object.assign(vals(),r)),perlu=[...new Set(vs.flatMap(v=>[v.id_barcode,v.qr2,v.qr3]).filter(t=>t&&!(t in QRC)))];
   if(perlu.length)try{(await rpc('kayu.qr',{ids:perlu})).forEach((u,i)=>QRC[perlu[i]]=u)}catch(e){perlu.forEach(t=>QRC[t]=null)}
-  const qr=(t,k)=>QRC[t]?`<img class="${k}" src="${QRC[t]}" alt="">`:`<i class="${k}"></i>`,lg=UM.logo||{};
-  el.innerHTML=vs.map(v=>`<div class="lb"><div class="h">${lg.kiri?`<img src="${lg.kiri}" alt="">`:''}<div>KEMENTERIAN KEHUTANAN<br>REPUBLIK INDONESIA</div></div>
+  const qr=(t,k)=>QRC[t]?`<img class="${k}" src="${QRC[t]}" alt="">`:`<i class="${k}"></i>`,lg=logoAktif();
+  const kurang=['kiri','svlk'].filter(k=>!lg[k]).map(k=>k==='kiri'?'Kementerian':'SVLK');
+  el.innerHTML=(kurang.length?`<p class="note" style="width:100%">Logo ${kurang.join(' dan ')} belum ada, jadi belum tercetak. Unggah di tab Pengaturan printer → Logo label.</p>`:'')+vs.map(v=>`<div class="lb"><div class="h">${lg.kiri?`<img src="${lg.kiri}" alt="">`:''}<div>KEMENTERIAN KEHUTANAN<br>REPUBLIK INDONESIA</div></div>
     <div class="p">${esc(v.perusahaan||'')}</div><div class="q">${qr(v.id_barcode,'')}${qr(v.qr2,'k')}${qr(v.qr3,'')}</div>
     <div class="b">${esc(v.id_barcode||'')}</div>${lg.svlk?`<img class="s" src="${lg.svlk}" alt="">`:'<b>SVLK INDONESIA</b>'}<div class="f">${esc(v.phl||'')}</div></div>`).join('')
     +(rows.length>MAKS_PV?`<p class="note">Menampilkan ${MAKS_PV} dari ${rows.length} label. Semua tetap dicetak.</p>`:'')}

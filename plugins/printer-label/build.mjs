@@ -29,11 +29,19 @@ function zip(berkas) {
   return Buffer.concat([...lokal, p, e])
 }
 
+// Logo bawaan (opsional): logo-kemenhut.png & logo-svlk.png di folder ini ikut dalam paket sebagai data URL.
+import { existsSync } from 'node:fs'
+const logo = {}
+for (const [k, f] of [['kiri', 'logo-kemenhut.png'], ['svlk', 'logo-svlk.png']])
+  if (existsSync(join(DIR, f))) logo[k] = 'data:image/png;base64,' + readFileSync(join(DIR, f)).toString('base64')
+const html = readFileSync(join(DIR, 'index.html'), 'utf8').replace('{}/*LOGO_BAWAAN*/', JSON.stringify(logo))
+if (Object.keys(logo).length) console.log('Logo bawaan:', Object.keys(logo).join(', '))
+
 mkdirSync(join(DIR, '../paket'), { recursive: true })
 const keluar = join(DIR, `../paket/${manifest.id}-${manifest.versi}.puhhplugin`)
 writeFileSync(keluar, zip([
   ['manifest.json', JSON.stringify(manifest, null, 2)],
-  ['index.html', readFileSync(join(DIR, 'index.html'), 'utf8')],
+  ['index.html', html],
   ['ikon.svg', readFileSync(join(DIR, 'ikon.svg'), 'utf8')],
 ]))
 console.log(`Paket: ${keluar} (${(readFileSync(keluar).length / 1024).toFixed(0)} KB)`)
