@@ -10,6 +10,7 @@ pub mod asisten;
 pub mod plugin_app;
 pub mod akses;
 pub mod pemasaran;
+pub mod plugin_printer;
 pub mod plugin_host;
 pub mod aktivitas;
 pub mod audit;

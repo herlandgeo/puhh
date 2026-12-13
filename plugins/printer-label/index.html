@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printer Label PHH</title>
+<!-- Plugin PUHH&IN: berjalan di iframe terkurung (tanpa jaringan, tanpa localStorage).
+     Cetak = layanan `printer` (Browser Print lewat aplikasi desktop), simpanan = layanan `penyimpanan`.
+     Diadaptasi dari artifact "Panel printer label PHH". -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ec,#121210);--panel:light-dark(#ffffff,#1c1b18);--ink:light-dark(#15140f,#efece3);--mut:light-dark(#5d5a50,#a9a597);--line:light-dark(#dcd8cc,#34322c);--tag:#f5c400;--tagink:#15140f;--ok:light-dark(#1d7a3e,#5fd18a);--bad:light-dark(#b42318,#ff8a7a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,"Segoe UI",system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+button.pri{background:var(--tagink);color:#fff;border-color:var(--tagink)}
+@media (prefers-color-scheme:dark){button.pri{background:var(--tag);color:var(--tagink);border-color:var(--tag)}}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--tag);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+textarea{font-family:Consolas,"JetBrains Mono",monospace;font-size:14px;line-height:1.5}
+label{display:block;font-size:14px;font-weight:600;margin:0 0 4px;color:var(--mut)}
+code{overflow-wrap:anywhere;font-family:Consolas,"JetBrains Mono",monospace;font-size:.9em}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,28px)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.note{font-size:14px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{background:var(--tagink);color:#f5f2e8}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.top h1{font-size:clamp(28px,4vw,44px);font-weight:800}
+.top p{color:#c9c5b8;max-width:52ch;margin:12px 0 0}
+.leds{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:20px;font-size:14px}
+.led{display:flex;align-items:center;gap:8px}.led i{width:12px;height:12px;border-radius:50%;background:#55534b;box-shadow:inset 0 -2px 2px #0006}
+.led.on i{background:#4ade80;box-shadow:0 0 10px #4ade80}.led.err i{background:#f87171;box-shadow:0 0 10px #f87171}
+.tagwrap{display:flex;justify-content:center}
+.tag{width:min(340px,100%);background:var(--tag);color:var(--tagink);border-radius:6px;padding:14px;box-shadow:0 20px 40px #0008;transform:rotate(-3deg);position:relative}
+.tag::before{content:"";position:absolute;top:-10px;left:18px;right:18px;height:14px;background:linear-gradient(#2a2924,#15140f);border-radius:4px 4px 0 0}
+.tag .in{border:2px solid var(--tagink);padding:10px;text-align:center;font-family:Georgia,serif}
+.tag b{display:block;font-size:13px;letter-spacing:.02em}
+.qrs{display:flex;justify-content:center;gap:10px;margin:10px 0 6px}
+.qr{width:62px;height:62px;background:conic-gradient(var(--tagink) 25%,transparent 0 50%,var(--tagink) 0 75%,transparent 0) 0 0/12px 12px;outline:2px solid var(--tagink);outline-offset:-2px}
+.qr.s{width:48px;height:48px;align-self:center}
+.tag small{display:block;font-size:11px;font-family:Consolas,monospace;word-break:break-all}
+@media(max-width:760px){.top .wrap{grid-template-columns:1fr}.tag{transform:rotate(-2deg)}}
+
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px)}
+.tabs button{flex:none;border:0;background:transparent;border-radius:8px}
+.tabs button[aria-selected=true]{background:var(--tag);color:var(--tagink)}
+section[hidden]{display:none}
+.msg{margin-top:12px;padding:10px 14px;border-radius:8px;font-size:14px;background:light-dark(#f0eee6,#24231f)}
+.msg.ok{border-left:4px solid var(--ok)}.msg.bad{border-left:4px solid var(--bad)}
+
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+#tpl{min-height:300px}#out{min-height:160px}
+.vars{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.chip{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--tag);color:var(--tagink);font-family:Consolas,monospace;font-size:13px}
+
+.err{border-top:1px solid var(--line)}.err:first-of-type{border-top:0}
+.err summary{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:56px;cursor:pointer;font-weight:600;font-size:17px;list-style:none}
+.err summary::after{content:"+";font-size:22px;color:var(--mut)}.err[open] summary::after{content:"\2212"}
+.err .cause{color:var(--mut);margin:0 0 8px}
+.err ul{list-style:none;padding:0;margin:0 0 16px}
+.err li label{display:flex;gap:10px;align-items:flex-start;font-weight:400;color:var(--ink);font-size:16px;cursor:pointer;padding:4px 0}
+.err li input{width:20px;height:20px;min-height:0;margin-top:3px;flex:none}
+</style>
+</head>
+<body>
+
+<header class="top band">
+  <div class="wrap">
+    <div>
+      <h1>Printer Label PHH</h1>
+      <p>Hubungkan ZT411 atau 110Xi4, cetak dari template ZPL milik Anda dengan pengaturan yang tersimpan, dan perbaiki error langsung dari satu halaman.</p>
+      <div class="leds" aria-live="polite">
+        <span class="led" id="ledSvc"><i></i>Browser Print</span>
+        <span class="led" id="ledPrn"><i></i><span id="prnName">Printer belum dipilih</span></span>
+        <span class="led" id="ledSt"><i></i><span id="stTxt">Status belum dicek</span></span>
+      </div>
+    </div>
+    <div class="tagwrap" aria-hidden="true">
+      <div class="tag"><div class="in">
+        <b>KEMENTERIAN KEHUTANAN</b><b>REPUBLIK INDONESIA</b>
+        <b style="margin-top:6px" id="pvB">PT. ITCI KARTIKA UTAMA</b>
+        <div class="qrs"><span class="qr"></span><span class="qr s"></span><span class="qr"></span></div>
+        <small id="pvC">1907A01ITC0000000001226021.02</small>
+        <b style="margin-top:6px">SVLK INDONESIA</b><small id="pvD">PHL-64-01-0068</small>
+      </div></div>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Bagian plugin"><div class="wrap" role="tablist">
+  <button role="tab" data-t="hubung" aria-selected="true">Hubungkan</button>
+  <button role="tab" data-t="cetak">Cetak dari template</button>
+  <button role="tab" data-t="atur">Pengaturan printer</button>
+  <button role="tab" data-t="error">Perbaiki error</button>
+  <button role="tab" data-t="panduan">Panduan koneksi</button>
+</div></nav>
+
+<main>
+<section id="hubung" class="band"><div class="wrap grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">
+  <div class="card">
+    <h2 style="font-size:24px">Sambungkan lewat Browser Print</h2>
+    <p class="note">Zebra Browser Print harus berjalan di laptop ini (ikon Zebra di tray). Printer yang terhubung lewat USB atau LAN akan muncul di daftar.</p>
+    <div style="margin-top:12px"><label for="prnSel">Printer</label><select id="prnSel"><option value="">Belum dicari</option></select></div>
+    <div class="row" style="margin-top:14px">
+      <button class="pri" id="btnFind">Cari printer</button>
+      <button id="btnStatus">Cek status printer</button>
+      <button id="btnTest">Cetak label tes</button>
+    </div>
+    <div class="msg" id="conMsg">Belum tersambung.</div>
+  </div>
+  <div class="card">
+    <h2 style="font-size:24px">Kalau tidak tersambung</h2>
+    <ol style="padding-left:20px;margin:12px 0 0">
+      <li><b>Cetak langsung hanya di aplikasi desktop PUHH&amp;IN</b> yang terpasang di laptop yang tersambung ke printer. Di versi web, pakai tombol <b>Unduh ZPL</b>.</li>
+      <li>Pastikan Zebra Browser Print berjalan. Di pengaturannya, pilih printer default lalu klik <b>Set</b>.</li>
+      <li>Kalau Browser Print menanyakan izin sambungan, pilih <b>Yes/Accept</b>.</li>
+      <li>Kalau port 9100 dipakai program lain, Browser Print tidak bisa jalan. Tutup program itu atau restart laptop.</li>
+      <li>Tanpa Browser Print pun Anda tetap bisa menekan <b>Unduh ZPL</b> di tab Cetak dan mengirim berkasnya lewat Zebra Setup Utilities.</li>
+    </ol>
+  </div>
+</div></section>
+
+<section id="cetak" class="band" hidden><div class="wrap">
+  <div class="two">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="font-size:24px">Template ZPL</h2>
+        <span class="note">Contoh template, ganti dengan milik Anda</span></div>
+      <div class="row" style="margin:12px 0">
+        <select id="tplSel" style="flex:1 1 180px" aria-label="Template tersimpan"></select>
+        <button id="tplSave">Simpan</button><button id="tplNew">Baru</button><button id="tplDel">Hapus</button>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <input id="tplName" placeholder="Nama template" aria-label="Nama template" style="flex:1 1 200px">
+        <input type="file" id="tplFile" accept=".zpl,.prn,.txt" aria-label="Buka berkas template" style="width:auto;min-height:0;border:0;padding:0">
+      </div>
+      <textarea id="tpl" spellcheck="false" aria-label="Isi template ZPL"></textarea>
+      <p class="note">Tandai bagian yang berubah dengan <span class="chip">{{nama_kolom}}</span>. Kolom isian di kanan dibuat otomatis. File dari ZebraDesigner: pilih <i>Print to file</i> lalu buka file .prn di sini.</p>
+    </div>
+    <div class="card">
+      <h2 style="font-size:24px">Isi label</h2>
+      <div class="vars" id="vars" style="margin-top:12px"></div>
+      <div class="grid" style="margin-top:12px">
+        <div><label for="qty">Jumlah cetak per label</label><input id="qty" type="number" min="1" value="1" inputmode="numeric"></div>
+        <div><label for="useSet">Pakai pengaturan tersimpan</label><select id="useSet"><option value="1">Ya, sisipkan ke label</option><option value="0">Tidak</option></select></div>
+      </div>
+      <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Cetak massal dari CSV</summary>
+        <p class="note">Baris pertama berisi nama kolom yang sama dengan template, dipisah koma atau titik koma. Setiap baris berikutnya menjadi satu label.</p>
+        <textarea id="csv" style="min-height:120px" placeholder="kode;phl&#10;1907A01ITC0000000001226021.01;PHL-64-01-0068" aria-label="Data CSV"></textarea>
+      </details>
+      <div class="row" style="margin-top:14px">
+        <button class="pri" id="btnPrint">Cetak</button><button id="btnBuild">Lihat ZPL</button><button id="btnCopy">Unduh ZPL</button>
+      </div>
+      <div class="msg" id="prMsg">Memuat template…</div>
+      <label for="out" style="margin-top:14px">ZPL yang dikirim</label>
+      <textarea id="out" readonly spellcheck="false"></textarea>
+    </div>
+  </div>
+</div></section>
+
+<section id="atur" class="band" hidden><div class="wrap card">
+  <h2 style="font-size:24px">Pengaturan printer</h2>
+  <p class="note">Nilai ini disisipkan ke setiap label (kalau dipilih di tab Cetak), atau dikirim sekali dan disimpan permanen ke printer.</p>
+  <div class="grid" style="margin-top:14px">
+    <div><label for="sDpi">Resolusi printhead</label><select id="sDpi"><option value="8">203 dpi (8 dot/mm)</option><option value="12">300 dpi (12 dot/mm)</option></select></div>
+    <div><label for="sW">Lebar label (mm)</label><input id="sW" type="number" value="100" inputmode="decimal"></div>
+    <div><label for="sL">Panjang label (mm)</label><input id="sL" type="number" value="75" inputmode="decimal"></div>
+    <div><label for="sMedia">Jenis media</label><select id="sMedia"><option value="N">Continuous (tanpa celah)</option><option value="Y">Gap / Notch (ada celah)</option><option value="M">Mark (tanda hitam)</option></select></div>
+    <div><label for="sMethod">Metode cetak</label><select id="sMethod"><option value="T">Thermal Transfer (pakai ribbon)</option><option value="D">Direct Thermal (tanpa ribbon)</option></select></div>
+    <div><label for="sDark">Darkness (0 sampai 30)</label><input id="sDark" type="number" min="0" max="30" value="20" inputmode="numeric"></div>
+    <div><label for="sSpeed">Kecepatan cetak (ips)</label><select id="sSpeed"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <button class="pri" id="setSave">Simpan pengaturan</button><button id="setSend">Kirim dan simpan ke printer</button><button id="setCopy">Unduh ZPL pengaturan</button>
+  </div>
+  <div class="msg" id="setMsg">Pengaturan default untuk label tag kuning dengan ribbon.</div>
+</div></section>
+
+<section id="error" class="band" hidden><div class="wrap two">
+  <div class="card">
+    <h2 style="font-size:24px">Pilih masalah yang muncul</h2>
+    <p class="note">Centang langkah yang sudah dicoba. Urutannya dari penyebab yang paling sering.</p>
+    <div id="errList" style="margin-top:8px"></div>
+  </div>
+  <div class="card" style="align-self:start">
+    <h2 style="font-size:24px">Perintah cepat</h2>
+    <p class="note">Butuh sambungan Browser Print. Kalau belum tersambung, unduh perintahnya dan kirim lewat Zebra Setup Utilities.</p>
+    <div class="grid" id="quick" style="margin-top:12px"></div>
+    <div class="msg" id="qMsg">Pilih perintah.</div>
+  </div>
+</div></section>
+
+<section id="panduan" class="band" hidden><div class="wrap grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))" id="guide"></div></section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const msg=(el,t,ok)=>{const m=$(el);m.textContent=t;m.className='msg'+(ok===true?' ok':ok===false?' bad':'')};
+const tunda=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* Jembatan ke aplikasi (sama dengan plugins/data-ukur/src/puhh.ts): plugin tak punya jaringan sendiri */
+const antre=new Map();let nomor=0;
+addEventListener('message',e=>{if(e.source!==parent)return;const m=e.data;if(!m||m.puhh!=='hasil'||!antre.has(m.id))return;
+  const w=antre.get(m.id);antre.delete(m.id);clearTimeout(w.t);m.ok?w.ok(m.data):w.gagal(new Error(m.error||'Gagal'))});
+const rpc=(metode,arg={},ms=60000)=>new Promise((ok,gagal)=>{const id=++nomor;
+  const t=setTimeout(()=>{antre.delete(id);gagal(new Error('Aplikasi tidak menjawab'))},ms);
+  antre.set(id,{ok,gagal,t});parent.postMessage({puhh:'rpc',id,metode,arg},'*')});
+
+/* Simpanan: dokumen 'pengaturan/umum' + satu dokumen per template (layanan penyimpanan, per pengguna) */
+let UM={set:{},cur:0,done:{},prn:''};
+const simpanUmum=()=>rpc('penyimpanan.simpan',{koleksi:'pengaturan',id:'umum',data:UM}).catch(e=>console.warn('simpan pengaturan',e));
+const tundaTpl={};
+function simpanTpl(t,segera){clearTimeout(tundaTpl[t.id]);const kerja=()=>rpc('penyimpanan.simpan',{koleksi:'template',id:t.id,data:t})
+  .catch(e=>msg('#prMsg','Template gagal disimpan: '+e.message,false));if(segera)return kerja();tundaTpl[t.id]=setTimeout(kerja,800)}
+
+/* Tab */
+const tabs=[...document.querySelectorAll('[role=tab]')];
+function show(id){tabs.forEach(b=>{const on=b.dataset.t===id;b.setAttribute('aria-selected',on);document.getElementById(b.dataset.t).hidden=!on})}
+tabs.forEach(b=>b.addEventListener('click',()=>show(b.dataset.t)));
+
+/* Browser Print, lewat layanan printer di aplikasi desktop */
+let devices=[],device=null;
+function led(id,state){$(id).className='led'+(state?' '+state:'')}
+$('#btnFind').addEventListener('click',async()=>{
+  msg('#conMsg','Mencari printer…');
+  try{
+    const r=await rpc('printer.daftar');
+    devices=Array.isArray(r.printer)?r.printer:[];const def=r.bawaan&&r.bawaan.uid?r.bawaan:null;
+    if(def&&!devices.some(d=>d.uid===def.uid))devices.unshift(def);
+    led('#ledSvc','on');
+    if(!devices.length){msg('#conMsg','Browser Print aktif, tetapi tidak ada printer. Cek kabel, lalu set printer default di pengaturan Browser Print.',false);return}
+    $('#prnSel').innerHTML=devices.map((d,i)=>`<option value="${i}">${esc(d.name||d.uid)} (${esc(d.connection||'')})</option>`).join('');
+    const pick=devices.findIndex(d=>d.uid===(UM.prn||(def&&def.uid)));$('#prnSel').value=String(Math.max(0,pick));selectDev();
+    msg('#conMsg',devices.length+' printer ditemukan.',true);
+  }catch(e){led('#ledSvc','err');msg('#conMsg',e.message,false)}
+});
+function selectDev(){device=devices[+$('#prnSel').value]||null;$('#prnName').textContent=device?(device.name||device.uid):'Printer belum dipilih';led('#ledPrn',device?'on':'');
+  if(device&&UM.prn!==device.uid){UM.prn=device.uid;simpanUmum()}}
+$('#prnSel').addEventListener('change',selectDev);
+async function send(zpl){if(!device)throw new Error('Printer belum dipilih. Buka tab Hubungkan lalu Cari printer.');await rpc('printer.kirim',{device,data:zpl})}
+async function readBack(){await tunda(600);return (await rpc('printer.baca',{device})).teks||''}
+
+/* ~HQES: bendera error grup 2 yang paling sering */
+const ERRBITS=[[0x1,'Media habis (Media Out)'],[0x2,'Ribbon habis (Ribbon Out)'],[0x4,'Printhead terbuka (Head Open)'],[0x8,'Cutter macet'],[0x10,'Printhead terlalu panas'],[0x20,'Motor terlalu panas'],[0x40,'Printhead rusak (Head Element Bad)'],[0x80,'Printhead tidak terdeteksi']];
+$('#btnStatus').addEventListener('click',async()=>{
+  try{await send('~HQES');const r=await readBack();
+    const m=r.match(/ERRORS:\s*(\d)\s+([0-9A-Fa-f]+)\s+([0-9A-Fa-f]+)/);
+    if(!m){msg('#conMsg','Jawaban printer: '+(r||'(kosong)'));return}
+    if(m[1]==='0'){$('#stTxt').textContent='Siap, tanpa error';led('#ledSt','on');msg('#conMsg','Printer siap. Tidak ada error.',true);return}
+    const v=parseInt(m[3],16),found=ERRBITS.filter(([b])=>v&b).map(x=>x[1]);
+    $('#stTxt').textContent=found[0]||'Ada error';led('#ledSt','err');
+    msg('#conMsg','Error: '+(found.join(', ')||'kode '+m[3])+'. Lihat tab Perbaiki error.',false);
+  }catch(e){msg('#conMsg',e.message,false)}
+});
+$('#btnTest').addEventListener('click',async()=>{try{readSet();await send(setZpl(false)+'^XA^FO40,40^A0N,40,40^FDTes cetak PHH^FS^FO40,100^GB560,4,4^FS^FO40,130^A0N,28,28^FD'+new Date().toLocaleString('id-ID')+'^FS^XZ');msg('#conMsg','Label tes dikirim.',true)}catch(e){msg('#conMsg',e.message,false)}});
+
+/* Pengaturan */
+const SDEF={dpi:'8',w:100,l:75,media:'N',method:'T',dark:20,speed:'3'};
+const SF={dpi:'#sDpi',w:'#sW',l:'#sL',media:'#sMedia',method:'#sMethod',dark:'#sDark',speed:'#sSpeed'};
+let S=Object.assign({},SDEF);
+function readSet(){Object.entries(SF).forEach(([k,s])=>S[k]=$(s).value);S.dark=Math.min(30,Math.max(0,parseInt(S.dark)||0));$('#sDark').value=S.dark}
+function setLines(){const d=+S.dpi;return `^PW${Math.round(S.w*d)}^LL${Math.round(S.l*d)}^MN${S.media}^MT${S.method}^PR${S.speed}`}
+function setZpl(save){return `~SD${String(S.dark).padStart(2,'0')}^XA${setLines()}${save?'^JUS':''}^XZ`}
+$('#setSave').addEventListener('click',()=>{readSet();UM.set=Object.assign({},S);simpanUmum();msg('#setMsg','Pengaturan disimpan.',true)});
+$('#setSend').addEventListener('click',async()=>{readSet();UM.set=Object.assign({},S);simpanUmum();try{await send(setZpl(true));msg('#setMsg','Dikirim dan disimpan permanen di printer (^JUS). Lakukan kalibrasi setelah mengganti jenis media.',true)}catch(e){msg('#setMsg',e.message,false)}});
+$('#setCopy').addEventListener('click',()=>{readSet();unduh(setZpl(true),'pengaturan-printer.zpl','#setMsg')});
+
+/* Unduh berkas .zpl (iframe plugin tak boleh menulis clipboard) */
+function unduh(teks,nama,el){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([teks],{type:'text/plain'}));a.download=nama;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  msg(el,'Berkas '+nama+' diunduh. Kirim lewat Zebra Setup Utilities bila belum tersambung.',true)}
+
+/* Template */
+const SAMPLE=`^XA
+^CI28
+^FO30,20^GB740,560,3^FS
+^FO40,40^A0N,30,30^FB720,1,0,C^FDKEMENTERIAN KEHUTANAN^FS
+^FO40,75^A0N,30,30^FB720,1,0,C^FDREPUBLIK INDONESIA^FS
+^FO40,120^A0N,28,28^FB720,1,0,C^FD{{perusahaan}}^FS
+^FO70,165^BQN,2,5^FDQA,{{qr1}}^FS
+^FO320,185^BQN,2,4^FDQA,{{qr2}}^FS
+^FO530,165^BQN,2,5^FDQA,{{qr3}}^FS
+^FO40,400^A0N,24,24^FB720,1,0,C^FD{{kode}}^FS
+^FO40,450^A0N,32,32^FB720,1,0,C^FDSVLK INDONESIA^FS
+^FO40,495^A0N,22,22^FB720,1,0,C^FD{{phl}}^FS
+^XZ`;
+const SAMPLEV={perusahaan:'PT. ITCI KARTIKA UTAMA',qr1:'1907A01ITC0000000001226021.02',qr2:'PHL-64-01-0068',qr3:'https://silk.kehutanan.go.id',kode:'1907A01ITC0000000001226021.02',phl:'PHL-64-01-0068'};
+let T=[],cur=0;
+const idBaru=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const vars=z=>[...new Set([...z.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].map(m=>m[1]))];
+function renderTplSel(){$('#tplSel').innerHTML=T.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('');$('#tplSel').value=String(cur)}
+function load(){const t=T[cur];$('#tpl').value=t.zpl;$('#tplName').value=t.name;renderVars();preview()}
+function renderVars(){const t=T[cur],vs=vars($('#tpl').value);t.vals=t.vals||{};
+  $('#vars').innerHTML=vs.length?vs.map(v=>`<div><label for="v_${esc(v)}">${esc(v.replace(/_/g,' '))}</label><input id="v_${esc(v)}" data-v="${esc(v)}" value="${esc(t.vals[v]??'')}"></div>`).join(''):'<p class="note">Template ini belum punya kolom isian. Tambahkan {{nama_kolom}} di template.</p>'}
+function vals(){const o={};document.querySelectorAll('#vars [data-v]').forEach(i=>o[i.dataset.v]=i.value);return o}
+function persist(segera){const t=T[cur];t.zpl=$('#tpl').value;t.vals=vals();simpanTpl(t,segera);if(UM.cur!==cur){UM.cur=cur;simpanUmum()}}
+function preview(){const v=vals();$('#pvB').textContent=v.perusahaan||'PT. ITCI KARTIKA UTAMA';$('#pvC').textContent=v.kode||v.qr1||'';$('#pvD').textContent=v.phl||''}
+const clean=s=>String(s).replace(/[\^~]/g,' ');
+function fill(z,v,qty){let o=z.replace(/\{\{\s*([\w.-]+)\s*\}\}/g,(m,k)=>clean(v[k]??''));
+  if($('#useSet').value==='1')o=o.replace(/\^XA/i,'^XA'+setLines());
+  const q=Math.max(1,parseInt(qty)||1);o=/\^PQ/i.test(o)?o:o.replace(/\^XZ\s*$/i,`^PQ${q}^XZ`);return o}
+function parseCsv(txt){const lines=txt.trim().split(/\r?\n/).filter(Boolean);if(lines.length<2)return null;const sep=lines[0].includes(';')?';':',';
+  const head=lines[0].split(sep).map(s=>s.trim());return lines.slice(1).map(l=>{const c=l.split(sep);const o={};head.forEach((h,i)=>o[h]=(c[i]||'').trim());return o})}
+function build(){readSet();const z=$('#tpl').value,qty=$('#qty').value,rows=parseCsv($('#csv').value);
+  const pre=$('#useSet').value==='1'?`~SD${String(S.dark).padStart(2,'0')}\n`:'';
+  if(rows)return {zpl:pre+rows.map(r=>fill(z,Object.assign(vals(),r),qty)).join('\n'),n:rows.length};
+  return {zpl:pre+fill(z,vals(),qty),n:1}}
+
+$('#tplSel').addEventListener('change',()=>{persist(true);cur=+$('#tplSel').value;load();UM.cur=cur;simpanUmum()});
+$('#tpl').addEventListener('input',()=>{renderVars();persist()});
+$('#vars').addEventListener('input',()=>{persist();preview()});
+$('#tplSave').addEventListener('click',async()=>{T[cur].name=$('#tplName').value.trim()||'Tanpa nama';persist(true);renderTplSel();msg('#prMsg','Template "'+T[cur].name+'" disimpan.',true)});
+$('#tplNew').addEventListener('click',()=>{persist(true);T.push({id:idBaru(),urut:Date.now(),name:'Template baru',zpl:'^XA\n^FO50,50^A0N,40,40^FD{{teks}}^FS\n^XZ',vals:{}});cur=T.length-1;renderTplSel();load();persist(true)});
+$('#tplDel').addEventListener('click',()=>{if(T.length<2){msg('#prMsg','Minimal satu template harus ada.',false);return}
+  const [t]=T.splice(cur,1);clearTimeout(tundaTpl[t.id]);rpc('penyimpanan.hapus',{koleksi:'template',id:t.id}).catch(()=>{});
+  cur=0;renderTplSel();load();UM.cur=0;simpanUmum();msg('#prMsg','Template dihapus.')});
+$('#tplFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();
+  persist(true);T.push({id:idBaru(),urut:Date.now(),name:f.name.replace(/\.\w+$/,''),zpl:txt,vals:{}});cur=T.length-1;renderTplSel();load();persist(true);
+  msg('#prMsg',vars(txt).length?'Template dimuat.':'Template dimuat. Ganti teks yang berubah dengan {{nama_kolom}} supaya kolom isian muncul.',true);e.target.value=''});
+$('#btnBuild').addEventListener('click',()=>{const b=build();$('#out').value=b.zpl;msg('#prMsg',b.n+' label siap.')});
+$('#btnPrint').addEventListener('click',async()=>{const b=build();$('#out').value=b.zpl;try{await send(b.zpl);msg('#prMsg',b.n+' label dikirim ke '+(device.name||'printer')+'.',true)}catch(e){msg('#prMsg',e.message+' ZPL tetap bisa diunduh.',false)}});
+$('#btnCopy').addEventListener('click',()=>{const b=build();$('#out').value=b.zpl;unduh(b.zpl,(T[cur].name||'label').replace(/[^\w.-]+/g,'_')+'.zpl','#prMsg')});
+
+/* Error */
+const ERR=[
+ {t:'Media Out, label dikira habis',c:'Sensor tidak membaca label, padahal label masih ada.',s:['Pastikan label lewat di bawah pemandu media dan melewati sensor, tidak terangkat.','Geser sensor ke tengah lebar label.','Bersihkan sensor dari serbuk label dengan kuas atau udara.','Samakan Jenis media di tab Pengaturan: label polos tanpa celah = Continuous.','Kalibrasi: tahan PAUSE + CANCEL 2 detik, atau tombol Kalibrasi media di kanan.','Masih muncul setelah semua langkah: sensor atau kabelnya rusak, panggil teknisi.']},
+ {t:'Ribbon Out atau ribbon ikut keluar',c:'Ribbon habis, salah jalur, atau metode cetak Direct Thermal.',s:['Cek Metode cetak = Thermal Transfer.','Jalur ribbon: gulungan, lewat bawah printhead, naik ke spindle penggulung.','Sisi bertinta menghadap label. Putar penggulung 3 sampai 4 kali sampai kencang.','Ganti gulungan kalau memang habis.']},
+ {t:'Cetakan pudar atau bolong di satu sisi',c:'Tekanan printhead tidak rata, printhead atau platen kotor.',s:['Tutup tuas printhead sampai terkunci penuh.','Bersihkan printhead dan rol karet dengan alkohol IPA 99%.','Naikkan kenop tekanan di sisi yang pudar satu tingkat, lalu tes.','Pastikan ribbon lurus dan menutup seluruh lebar label.','Baru setelah itu naikkan darkness 2 sampai 3 tingkat dan turunkan kecepatan ke 3 ips.','Garis putih tetap di posisi sama: elemen printhead rusak, printhead perlu diganti.']},
+ {t:'Head Open',c:'Printhead belum terkunci atau sensor tuas kotor.',s:['Buka dan tutup tuas printhead sampai bunyi klik.','Cek tidak ada label atau ribbon terjepit di engsel.','Masih muncul dengan tuas terkunci: sensor head open perlu dicek teknisi.']},
+ {t:'Head Element Bad',c:'Ada titik pemanas printhead yang mati.',s:['Bersihkan printhead lalu cetak label konfigurasi.','Kalau garis putih vertikal tetap ada di pola bawah, ganti printhead.','Hindari darkness maksimal, karena mempercepat kerusakan.']},
+ {t:'Head Too Hot',c:'Printhead terlalu panas karena darkness tinggi atau cetak nonstop.',s:['Biarkan printer dingin 10 sampai 15 menit.','Turunkan darkness dan kecepatan di tab Pengaturan.','Jangan menutup ventilasi printer.']},
+ {t:'Lampu NETWORK merah',c:'Kabel LAN tidak tersambung atau printer belum dapat alamat IP.',s:['Cek kabel LAN dan colokan di router atau switch.','Di printer: Menu, Connections, Networks. Pastikan DHCP atau isi IP tetap.','Coba buka http://[IP printer] dari laptop di jaringan yang sama.','Sementara itu pakai USB.']},
+ {t:'Label bergeser atau terlewati satu',c:'Kalibrasi tidak cocok dengan panjang label.',s:['Samakan panjang label di tab Pengaturan dengan label asli.','Jalankan kalibrasi media.','Cek jenis media Gap atau Continuous sudah benar.']}
+];
+function renderErr(){$('#errList').innerHTML=ERR.map((e,i)=>`<details class="err"><summary>${e.t}</summary><p class="cause">${e.c}</p><ul>${e.s.map((s,j)=>`<li><label><input type="checkbox" data-k="${i}-${j}" ${UM.done[i+'-'+j]?'checked':''}>${s}</label></li>`).join('')}</ul></details>`).join('')}
+$('#errList').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;UM.done[k]=e.target.checked;simpanUmum()});
+const QUICK={stat:['Cek status','~HQES'],cal:['Kalibrasi media','~JC'],cfg:['Cetak label konfigurasi','~WC'],test:['Cetak label tes','TEST'],feed:['Keluarkan 1 label kosong','^XA^XZ'],reset:['Kembalikan pengaturan pabrik','^XA^JUF^XZ']};
+$('#quick').innerHTML=Object.entries(QUICK).map(([k,[n,z]])=>`<div><button style="width:100%" data-q="${k}">${n}</button><code class="note">${esc(z==='TEST'?'label tes':z)}</code></div>`).join('');
+$('#quick').addEventListener('click',async e=>{const k=e.target.dataset.q;if(!k)return;
+  if(k==='stat'){$('#btnStatus').click();msg('#qMsg','Hasil status tampil di tab Hubungkan.');return}
+  if(k==='test'){$('#btnTest').click();msg('#qMsg','Label tes dikirim, lihat tab Hubungkan untuk hasilnya.');return}
+  const z=QUICK[k][1];try{await send(z);msg('#qMsg',QUICK[k][0]+' dikirim.',true)}catch(err){msg('#qMsg',err.message+' Perintah: '+z,false)}});
+
+/* Panduan koneksi */
+const G=[
+ ['USB ke laptop','Paling cepat untuk satu laptop.',['Colok kabel USB printer ke laptop.','Pasang driver ZDesigner dari situs resmi Zebra.','Pasang Browser Print, lalu set printer USB sebagai default.','Buka tab Hubungkan dan tekan Cari printer.']],
+ ['LAN kabel','Untuk dipakai bersama beberapa laptop.',['Sambungkan kabel LAN ke router yang sama dengan laptop.','Lihat IP di Printer Info. Sebaiknya pakai IP tetap.','Tes di browser: http://[IP printer].','Browser Print akan menemukan printer jaringan. Pilih lalu Set.','Tanpa router: kabel langsung, printer 192.168.1.100 dan laptop 192.168.1.10, subnet 255.255.255.0.']],
+ ['Bluetooth ke HP','Untuk mengatur dan cek status dari HP.',['Di printer: Menu, Connections, Bluetooth, aktifkan dan Discoverable.','Pasang aplikasi Zebra Printer Setup Utility di HP.','Pasangkan printer, lalu atur, kalibrasi dan cetak tes dari aplikasi itu.']],
+ ['Wi-Fi','Hanya kalau modul Wi-Fi terpasang.',['Cek Menu, Connections, WLAN. Tidak ada menu = tidak ada modul.','Isi SSID dan kata sandi Wi-Fi kantor lewat Printer Setup Utility.','Setelah dapat IP, perlakukan seperti LAN.']]
+];
+$('#guide').innerHTML=G.map(([t,d,s])=>`<div class="card"><h2 style="font-size:22px">${t}</h2><p class="note">${d}</p><ol style="padding-left:20px;margin:8px 0 0">${s.map(x=>`<li>${x}</li>`).join('')}</ol></div>`).join('');
+
+/* Mulai: muat simpanan pengguna */
+(async()=>{
+  try{
+    const [u,ts]=await Promise.all([rpc('penyimpanan.ambil',{koleksi:'pengaturan',id:'umum'}),rpc('penyimpanan.daftar',{koleksi:'template'})]);
+    if(u&&typeof u==='object')UM=Object.assign(UM,u,{done:u.done||{},set:u.set||{}});
+    T=(ts||[]).map(d=>d.data).filter(t=>t&&t.id&&typeof t.zpl==='string').sort((a,b)=>(a.urut||0)-(b.urut||0));
+    msg('#prMsg','Isi kolom lalu tekan Cetak.');
+  }catch(e){msg('#prMsg','Simpanan tidak bisa dibaca: '+e.message,false)}
+  if(!T.length)T=[{id:'contoh',urut:0,name:'Label SVLK (contoh)',zpl:SAMPLE,vals:SAMPLEV}];
+  S=Object.assign({},SDEF,UM.set);Object.entries(SF).forEach(([k,s])=>$(s).value=S[k]);
+  cur=Math.min(Math.max(0,UM.cur|0),T.length-1);renderTplSel();load();renderErr();
+})();
+}
+</script>
+</body>
+</html>
