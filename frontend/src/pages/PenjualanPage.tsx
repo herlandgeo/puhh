@@ -285,6 +285,7 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
   // kosong = semua baris SKSHHK
   const [pilih, setPilih] = useState<Set<number>>(new Set())
   const [simpan, setSimpan] = useState(false)
+  const konfirmasi = useConfirm()
   useEffect(() => { api.get('/customer/dropdown').then(r => setCustomers(r.data)).catch(() => {}) }, [])
   const cust = customers.find(c => c.value === f.id_customer)
   const batang: Rec[] = data.batang || []
@@ -292,6 +293,14 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
 
   const kirim = async () => {
     if (!f.no_skshhk.trim() || !f.tanggal_skshhk || !f.pembeli.trim()) { toast.error('No. SKSHHK, tanggal, dan pembeli wajib diisi'); return }
+    const lama: Rec = { no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
+      pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '' }
+    const NAMA: Record<string, string> = { no_skshhk: 'No. SKSHHK', no_dkb: 'No. DKB', tanggal_skshhk: 'Tanggal', pembeli: 'Pembeli', po_perjanjian: 'No. PO' }
+    const ubah = Object.keys(NAMA).filter(k => String((f as Rec)[k] ?? '').trim() !== String(lama[k]).trim())
+      .map(k => `${NAMA[k]}: ${lama[k] || '-'} → ${(f as Rec)[k] || '-'}`)
+    if (!ubah.length) { toast.error('Belum ada yang diubah'); return }
+    if (!await konfirmasi({ title: 'Simpan koreksi?', variant: 'warn', confirmText: 'Simpan koreksi',
+      message: `${pilih.size || batang.length} batang SKSHHK ${data.no_skshhk}:\n${ubah.join('\n')}` })) return
     setSimpan(true)
     try {
       const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...f, ids: [...pilih] })
@@ -775,6 +784,16 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
           {/* ── Step 2: Konfirmasi ── */}
           {step===2 && (
             <div className="space-y-4">
+              {/* Ringkasan kepala dokumen: periksa sebelum simpan */}
+              <div className="flex items-start gap-3 rounded-lg p-3 text-xs" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
+                <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 flex-1 min-w-0">
+                  {([['No. SKSHHK', header.no_skshhk], ['No. DKB', header.no_dkb], ['Tanggal', fmtTgl(header.tanggal_skshhk)],
+                     ['Pembeli', header.pembeli], ['No. PO', header.po_perjanjian || 'per blok batang'], ['Kendaraan', header.jenis_kendaraan]] as [string, any][])
+                    .map(([k, v]) => <div key={k} className="min-w-0"><dt style={{color:'var(--c-text3)'}}>{k}</dt>
+                      <dd className="font-semibold truncate" style={{color:'var(--c-text)'}}>{v || '-'}</dd></div>)}
+                </dl>
+                <button onClick={()=>setStep(1)} className="btn btn-secondary btn-sm flex-shrink-0"><Edit2 size={13}/> Ubah</button>
+              </div>
               {/* Summary */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="card p-3 text-center">
@@ -1603,9 +1622,10 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
     } finally { setSaving(false) }
   }
 
-  const doDelete = async (id: string) => {
-    if (!await konfirmasi({ title: 'Hapus penjualan stapel',
-        message: 'Hapus data penjualan stapel ini?', confirmText: 'Ya, hapus' })) return
+  const doDelete = async (r: Rec) => {
+    if (!await konfirmasi({ title: 'Hapus penjualan stapel?', confirmText: 'Hapus penjualan stapel',
+        message: `SKSHHK ${r.no_skshhk || '-'} · ${fmtTgl(r.tanggal)} · ${fmtV(r.volume)} m³. Data dihapus permanen.` })) return
+    const id = r.id
     try {
       await api.delete(`/stapel-meter/penjualan/${id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
@@ -1835,7 +1855,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-accent)' }}>
                           <Edit2 size={12}/>
                         </button>
-                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r.id)}
+                        <button aria-label="Hapus" title="Hapus" onClick={() => doDelete(r)}
                           className="p-1.5 rounded hover:bg-[var(--c-surface2)]" style={{ color:'var(--c-danger)' }}>
                           <Trash2 size={12}/>
                         </button>
@@ -2009,6 +2029,15 @@ export default function PenjualanPage() {
     [pg.total, stats])
 
   const kolomJual: (Kolom<PenjualanRow> | false)[] = [
+    { kunci: 'aksi', label: 'Aksi', lebar: 100, urut: false, salin: false, nilai: () => '',
+      render: (r: any) => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail" aria-label="Detail"><Eye size={12}/></button>
+          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat" aria-label="Riwayat"><History size={12}/></button>
+          {bisaEdit && (
+            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" aria-label="Batalkan penjualan" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
+          )}
+        </span>) },
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 150, sorot: 'batang',
       nilai: (r: any) => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
       render: (r: any) => (
@@ -2024,15 +2053,6 @@ export default function PenjualanPage() {
     { kunci: 'volume_jual', label: 'Volume (m³)', lebar: 105, num: true,
       nilai: (r: any) => Number(r.volume_jual) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
-    { kunci: 'aksi', label: 'Aksi', lebar: 100, urut: false, salin: false, nilai: () => '',
-      render: (r: any) => (
-        <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-          <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
-          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
-          {bisaEdit && (
-            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
-          )}
-        </span>) },
   ]
 
   const handleBatal = async (id: string, id_kayu: any) => {
