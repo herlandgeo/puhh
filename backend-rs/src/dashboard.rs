@@ -124,13 +124,13 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         )
     } else {
         "SELECT
-            COUNT(*) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Jakarta')::date))    AS bulan_batang,
-            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Jakarta')::date)),0)::numeric,2)   AS bulan_volume,
-            COUNT(DISTINCT no_skshhk) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Jakarta')::date)) AS bulan_skshhk,
-            COUNT(*) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date))      AS tahun_batang,
-            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date)),0)::numeric,2)      AS tahun_volume,
-            COUNT(DISTINCT no_skshhk) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date))    AS tahun_skshhk,
-            COUNT(DISTINCT pembeli)  FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Jakarta')::date))     AS tahun_pembeli,
+            COUNT(*) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Makassar')::date))    AS bulan_batang,
+            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Makassar')::date)),0)::numeric,2)   AS bulan_volume,
+            COUNT(DISTINCT no_skshhk) FILTER(WHERE DATE_TRUNC('month',tanggal_skshhk)=DATE_TRUNC('month',(NOW() AT TIME ZONE 'Asia/Makassar')::date)) AS bulan_skshhk,
+            COUNT(*) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Makassar')::date))      AS tahun_batang,
+            ROUND(COALESCE(SUM(volume_jual) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Makassar')::date)),0)::numeric,2)      AS tahun_volume,
+            COUNT(DISTINCT no_skshhk) FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Makassar')::date))    AS tahun_skshhk,
+            COUNT(DISTINCT pembeli)  FILTER(WHERE EXTRACT(YEAR FROM tanggal_skshhk)=EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Makassar')::date))     AS tahun_pembeli,
             COUNT(*)                                                                                       AS total_batang,
             ROUND(COALESCE(SUM(volume_jual),0)::numeric,2)                                                AS total_volume,
             COUNT(DISTINCT no_skshhk)                                                                     AS total_skshhk
@@ -141,12 +141,12 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
     let sql_trend_jual = "SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan, COUNT(*) AS batang,
                ROUND(COALESCE(SUM(volume_jual),0)::numeric,2) AS volume
         FROM t_penjualan
-        WHERE tanggal_skshhk >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '11 months')::date
+        WHERE tanggal_skshhk >= ((NOW() AT TIME ZONE 'Asia/Makassar')::date - INTERVAL '11 months')::date
         GROUP BY 1 ORDER BY 1";
     let sql_trend_lhp = "SELECT TO_CHAR(tanggal_lhp,'YYYY-MM') AS bulan, COUNT(*) AS batang,
                ROUND(COALESCE(SUM(volume_m3),0)::numeric,2) AS volume
         FROM t_lhp_batang
-        WHERE tanggal_lhp >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '11 months')::date
+        WHERE tanggal_lhp >= ((NOW() AT TIME ZONE 'Asia/Makassar')::date - INTERVAL '11 months')::date
           AND status_baris <> 'VOID'
         GROUP BY 1 ORDER BY 1";
     let belum_terjual = "NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu=b.id_potongan AND p.is_bucking=TRUE)";
@@ -347,7 +347,7 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
 /// yang berasal dari LHP bulan itu (tanggal LHP induk ≥ awal bulan), `stok_lama` = sisanya.
 const SQL_TREND_STOK: &str = "WITH b AS (
         SELECT awal, (awal + INTERVAL '1 month - 1 day')::date AS akhir
-        FROM (SELECT (DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Jakarta')::date) - MAKE_INTERVAL(months => g))::date AS awal
+        FROM (SELECT (DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Makassar')::date) - MAKE_INTERVAL(months => g))::date AS awal
               FROM GENERATE_SERIES(0, 11) g) x
     ), stok AS (
         SELECT b.awal, COALESCE(l.tanggal_lhp, l.created_at::date) AS tgl_lhp, l.volume_m3
@@ -441,7 +441,7 @@ pub(crate) async fn hitung_trend(
         w.push(format!("EXTRACT(MONTH FROM tanggal_skshhk) = {m}"));
     }
     if tahun.is_none() && bulan.is_none() {
-        w.push(format!("tanggal_skshhk >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '{weeks_back} weeks')::date"));
+        w.push(format!("tanggal_skshhk >= ((NOW() AT TIME ZONE 'Asia/Makassar')::date - INTERVAL '{weeks_back} weeks')::date"));
     }
     let w = w.join(" AND ");
     let sql_minggu = format!(
