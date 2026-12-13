@@ -10,6 +10,7 @@ import {
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
   WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX,
+  ChevronUp,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
@@ -372,11 +373,41 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
   const [tab, setTab] = useState(grupAktif < 0 ? 0 : grupAktif)
   useEffect(() => { if (grupAktif >= 0) setTab(grupAktif) }, [grupAktif])
 
+  // Pita ringkas (seperti "Ciutkan Pita" di Word): hanya baris tab yang tampil; klik tab
+  // memunculkan isi pita sebagai lapisan di atas halaman (tinggi kepala tidak berubah).
+  const [ringkas, setRingkas] = useState(() => localStorage.getItem('sipuhh_pita_ringkas') === '1')
+  const [intip, setIntip] = useState(false)
+  const kotak = useRef<HTMLDivElement>(null)
+  const ubahRingkas = () => setRingkas(v => {
+    try { localStorage.setItem('sipuhh_pita_ringkas', v ? '0' : '1') } catch { /* diblokir */ }
+    return !v
+  })
+  useEffect(() => setIntip(false), [location.pathname, ringkas])
+  useEffect(() => {
+    const tekan = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key === 'F1') { e.preventDefault(); ubahRingkas() }
+      if (e.key === 'Escape') setIntip(false)
+    }
+    window.addEventListener('keydown', tekan)
+    return () => window.removeEventListener('keydown', tekan)
+  }, [])
+  useEffect(() => {
+    if (!intip) return
+    const luar = (e: MouseEvent) => { if (!kotak.current?.contains(e.target as Node)) setIntip(false) }
+    document.addEventListener('mousedown', luar)
+    return () => document.removeEventListener('mousedown', luar)
+  }, [intip])
+
   if (!grup.length) return null
   const isi = grup[Math.min(tab, grup.length - 1)]
+  const pilihTab = (i: number) => {
+    if (ringkas) setIntip(v => !(v && i === tab))
+    setTab(i)
+  }
+  const tampilIsi = !ringkas || intip
 
   return (
-    <>
+    <div ref={kotak} style={{ position: 'relative' }}>
       {/* baris tab kelompok, dengan tombol Berkas di ujung kiri */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28,
                     padding: '0 8px', background: 'var(--c-surface2)' }}>
@@ -389,7 +420,8 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
           Beranda
         </NavLink>
         {grup.map((g, i) => (
-          <button key={t(g.judul)} onClick={() => setTab(i)}
+          <button key={t(g.judul)} onClick={() => pilihTab(i)} onDoubleClick={ubahRingkas}
+            aria-expanded={ringkas ? intip && i === tab : undefined}
             style={{ height: 24, padding: '0 13px', fontSize: 12.5,
                      fontWeight: i === tab ? 700 : 500,
                      color: i === tab ? 'var(--c-accent)' : 'var(--c-text2)',
@@ -400,12 +432,23 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
             {t(g.judul)}
           </button>
         ))}
+        <button onClick={ubahRingkas} aria-pressed={ringkas}
+          title={ringkas ? 'Sematkan pita (Ctrl+F1)' : 'Ciutkan pita (Ctrl+F1)'}
+          aria-label={ringkas ? 'Sematkan pita' : 'Ciutkan pita'}
+          style={{ marginLeft: 'auto', alignSelf: 'center', width: 24, height: 24, borderRadius: 4,
+                   display: 'flex', alignItems: 'center', justifyContent: 'center',
+                   color: 'var(--c-text2)', background: 'transparent', cursor: 'pointer' }}>
+          {ringkas ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+        </button>
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      <div style={{ display: 'flex', alignItems: 'stretch', minHeight: 80,
+      {tampilIsi && <div style={{ display: 'flex', alignItems: 'stretch', minHeight: 80,
                     padding: '4px 6px 0', background: 'var(--c-surface)',
                     borderBottom: '1px solid var(--c-border)',
+                    // mode ringkas: melayang di bawah baris tab, tidak mendorong isi halaman
+                    ...(ringkas ? { position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 40,
+                                    boxShadow: 'var(--shadow-lg)' } : {}),
                     // menu tombol (mis. pilihan pratinjau) muncul ke bawah pita:
                     // jangan dipotong, tombolnya sudah menyusut agar muat
                     overflow: 'visible' }}>
@@ -460,8 +503,8 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
         {grupHalaman.map((g, i) => (
           <GrupPita key={g.label || i} grup={g} akhir={i === grupHalaman.length - 1} />
         ))}
-      </div>
-    </>
+      </div>}
+    </div>
   )
 }
 
