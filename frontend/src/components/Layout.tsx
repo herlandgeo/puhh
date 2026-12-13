@@ -438,7 +438,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                     {it.to === '/persetujuan' && tugas > 0 && (
                       <span title={`${tugas} pengajuan menunggu tindakan Anda`}
                         style={{ position: 'absolute', top: -7, right: -9, minWidth: 17, height: 17, padding: '0 4px',
-                                 borderRadius: 8, background: 'var(--c-danger)', color: '#fff', fontSize: 11,
+                                 borderRadius: 8, background: 'var(--c-danger)', color: 'var(--c-surface)', fontSize: 11,
                                  fontWeight: 700, lineHeight: '17px', textAlign: 'center' }}>
                         {tugas > 9 ? '9+' : tugas}
                       </span>
@@ -790,7 +790,7 @@ function IsiLayout() {
             <Bell size={16} />
             {jumlahLonceng > 0 && (
               <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[11px] font-bold flex items-center justify-center"
-                style={{ background: 'var(--c-danger)', color: '#fff', transform: 'translate(30%, -30%)' }}>
+                style={{ background: 'var(--c-danger)', color: 'var(--c-surface)', transform: 'translate(30%, -30%)' }}>
                 {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
             )}
@@ -884,8 +884,8 @@ function IsiLayout() {
             style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 5px',
                      borderRadius: 5, border: 'none', cursor: 'pointer',
                      background: showUserMenu ? 'var(--c-surface)' : 'transparent' }}>
-            <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold text-white"
-              style={{ background: 'var(--c-accent)' }}>{initial}</div>
+            <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold"
+              style={{ background: 'var(--c-accent)', color: 'var(--c-surface)' }}>{initial}</div>
             <div className="hidden sm:block text-left">
               <div className="text-[11px] font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
                 {user?.nama?.split(' ')[0] || user?.username}

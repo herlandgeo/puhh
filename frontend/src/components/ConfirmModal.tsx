@@ -9,11 +9,14 @@ export interface OpsiKonfirmasi {
   confirmText?: string
   cancelText?: string
   variant?: VarianKonfirmasi
+  /** label isian teks wajib (mis. alasan batal); hanya lewat useMintaAlasan */
+  isian?: string
 }
 type FungsiKonfirmasi = (opts?: string | OpsiKonfirmasi) => Promise<boolean>
-type Keadaan = Required<OpsiKonfirmasi> & { resolve: (v: boolean) => void }
+type Buka = (opts?: string | OpsiKonfirmasi) => Promise<string | false>
+type Keadaan = Required<Omit<OpsiKonfirmasi, 'isian'>> & { isian?: string; resolve: (v: string | false) => void }
 
-const ConfirmCtx = createContext<FungsiKonfirmasi | null>(null)
+const ConfirmCtx = createContext<Buka | null>(null)
 
 const VARIANT: Record<VarianKonfirmasi, { color: string; bg: string; icon: typeof Info; btn: string }> = {
   danger: { color: '#ef4444', bg: 'rgba(239,68,68,0.1)', icon: AlertTriangle, btn: 'bg-red-600 hover:bg-red-700 text-white' },
@@ -24,10 +27,12 @@ const VARIANT: Record<VarianKonfirmasi, { color: string; bg: string; icon: typeo
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Keadaan | null>(null)
   const kotak = useRef<HTMLDivElement>(null)
-  const idJudul = useId(), idPesan = useId()
+  const idJudul = useId(), idPesan = useId(), idIsian = useId()
+  const [teks, setTeks] = useState('')
   useJebakFokus(kotak, !!state)
 
-  const confirm = useCallback<FungsiKonfirmasi>((opts) => new Promise<boolean>((resolve) => {
+  const buka = useCallback<Buka>((opts) => new Promise<string | false>((resolve) => {
+    setTeks('')
     const o: OpsiKonfirmasi = typeof opts === 'string' ? { message: opts } : (opts || {})
     setState({
       title:       o.title       || 'Konfirmasi',
@@ -36,12 +41,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       confirmText: o.confirmText || o.title?.replace(/\?\s*$/, '') || 'Lanjutkan',
       cancelText:  o.cancelText  || 'Batal',
       variant:     o.variant     || 'danger',
+      isian:       o.isian,
       resolve,
     })
   }), [])
 
   const close = (val: boolean) => {
-    state?.resolve(val)
+    state?.resolve(val ? teks.trim() || '' : false)
     setState(null)
   }
 
@@ -49,7 +55,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const Icon = v.icon
 
   return (
-    <ConfirmCtx.Provider value={confirm}>
+    <ConfirmCtx.Provider value={buka}>
       {children}
       {state && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
@@ -70,18 +76,26 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                   <p id={idPesan} className="text-sm whitespace-pre-line" style={{ color: 'var(--c-text2)' }}>
                     {state.message}
                   </p>
+                  {state.isian != null && (
+                    <div className="mt-3">
+                      <label htmlFor={idIsian} className="label">{state.isian}</label>
+                      <textarea id={idIsian} className="input w-full" rows={2} value={teks} data-fokus-awal=""
+                        onChange={e => setTeks(e.target.value)} />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
             <div className="flex gap-2 px-5 py-3 justify-end"
               style={{ background: 'var(--c-surface2)', borderTop: '1px solid var(--c-border)' }}>
-              <button onClick={() => close(false)} data-fokus-awal={state.variant === 'danger' ? '' : undefined}
+              <button onClick={() => close(false)} data-fokus-awal={state.variant === 'danger' && state.isian == null ? '' : undefined}
                 className="px-4 py-1.5 rounded text-sm font-medium border transition-colors"
                 style={{ borderColor: 'var(--c-border)', color: 'var(--c-text2)' }}>
                 {state.cancelText}
               </button>
-              <button onClick={() => close(true)} data-fokus-awal={state.variant === 'danger' ? undefined : ''}
-                className={`px-4 py-1.5 rounded text-sm font-semibold transition-colors ${v.btn}`}>
+              <button onClick={() => close(true)} disabled={state.isian != null && !teks.trim()}
+                data-fokus-awal={state.variant === 'danger' || state.isian != null ? undefined : ''}
+                className={`px-4 py-1.5 rounded text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${v.btn}`}>
                 {state.confirmText}
               </button>
             </div>
@@ -92,8 +106,22 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   )
 }
 
-export function useConfirm() {
+function useBuka() {
   const ctx = useContext(ConfirmCtx)
   if (!ctx) throw new Error('useConfirm must be used inside <ConfirmProvider>')
   return ctx
+}
+
+export function useConfirm(): FungsiKonfirmasi {
+  const buka = useBuka()
+  return useCallback<FungsiKonfirmasi>(async (opts) => (await buka(opts)) !== false, [buka])
+}
+
+/** Dialog konfirmasi dengan isian teks wajib; hasil = teks, atau null bila dibatalkan. */
+export function useMintaAlasan() {
+  const buka = useBuka()
+  return useCallback(async (opts: OpsiKonfirmasi & { isian: string }) => {
+    const v = await buka(opts)
+    return v === false ? null : v
+  }, [buka])
 }

@@ -130,3 +130,9 @@ export function tglInput(s?: string | null): string {
   const d = new Date(s)
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
 }
+
+/** Tanggal hari ini (zona waktu perangkat) sebagai YYYY-MM-DD; toISOString() memakai UTC → kemarin sebelum 07:00 WIB. */
+export function hariIni(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
