@@ -1649,22 +1649,12 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   return (
     <div className="space-y-4">
       {/* Summary KPI */}
-      {sm && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { label:'Total Transaksi', val: fmtN(sm.total_transaksi,0),     sub:'transaksi',  c:'var(--c-accent)' },
-            { label:'Total SKSHHK',    val: fmtN(sm.total_skshhk,0),        sub:'dokumen',    c:'#0284c7' },
-            { label:'Total Volume',    val: fmtV(sm.total_volume),          sub:'m³ terjual', c:'var(--c-success)' },
-            { label:'Total Pembeli',   val: fmtN(sm.total_pembeli,0),       sub:'tujuan',     c:'var(--c-warn)' },
-          ].map(({ label, val, sub, c }) => (
-            <div key={label} className="card p-4">
-              <div className="text-xs font-semibold mb-1" style={{ color:'var(--c-text2)' }}>{label}</div>
-              <div className="font-bold font-mono text-xl" style={{ color: c }}>{val}</div>
-              <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>{sub}</div>
-            </div>
-          ))}
-        </div>
-      )}
+      {sm && <KpiStrip items={[
+        { label: 'Total Transaksi', nilai: fmtN(sm.total_transaksi, 0), sub: 'transaksi' },
+        { label: 'Total SKSHHK',    nilai: fmtN(sm.total_skshhk, 0),    sub: 'dokumen' },
+        { label: 'Total Volume',    nilai: `${fmtV(sm.total_volume)} m³`, sub: 'terjual', warna: 'var(--c-accent2)' },
+        { label: 'Total Pembeli',   nilai: fmtN(sm.total_pembeli, 0),   sub: 'tujuan', warna: 'var(--c-warn)' },
+      ]} />}
 
       {/* Per Jenis */}
       {summary?.per_jenis?.length > 0 && (
@@ -1938,8 +1928,9 @@ export default function PenjualanPage() {
     } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
+  const muatStats = () => { api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{}) }
   useEffect(() => {
-    api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{})
+    muatStats()
     // Cek apakah ada ID dari halaman QR
     const qrIds = sessionStorage.getItem('sipuhh_qr_ids')
     if (qrIds) {
@@ -2084,12 +2075,12 @@ export default function PenjualanPage() {
         <InputSKSHHKModal
           initialIds={initialIds}
           initialExtra={initialExtra}
-          onClose={(tersimpan: boolean)=>{ setModal(null); setInitialIds(''); setInitialExtra(null); if (tersimpan) { setStats(null); load(1) } }}
-          onSaved={(msg: string)=>{ toast.success(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
+          onClose={(tersimpan: boolean)=>{ setModal(null); setInitialIds(''); setInitialExtra(null); if (tersimpan) { setStats(null); muatStats(); load(1) } }}
+          onSaved={(msg: string)=>{ toast.success(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); muatStats(); load(1) }}
         />
       )}
       {typeof modal === 'object' && modal?.skshhk && (
-        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ setStats(null); load(1) }}/>
+        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ setStats(null); muatStats(); load(1) }}/>
       )}
       {modal==='upload' && (
         <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast.success(msg); setModal(null); load(1) }}/>
@@ -2097,7 +2088,7 @@ export default function PenjualanPage() {
 
 
 
-      <KpiStrip items={[
+      {tab === 'data' && <KpiStrip items={[
         { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual',
           rincian: [rincianBV(stats?.per_jenis, 'jenis', 'Jenis', { judul: (stats?.per_jenis?.length ?? 0) >= 20 ? '20 jenis teratas' : undefined, batas: 8 })] },
         { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
@@ -2108,7 +2099,7 @@ export default function PenjualanPage() {
           }] },
         { label: 'Pembeli Aktif', warna: 'var(--c-warn)', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli',
           rincian: [rincianBV(stats?.per_pembeli, 'pembeli', 'Pembeli', { batas: 6 })] },
-      ]} />
+      ]} />}
 
       {tab === 'rekap'        && <RekapPenjualan />}
       {tab === 'rekap_skshhk' && <RekapSKSHHK />}
