@@ -26,11 +26,11 @@ import { KartuMuat } from '../components/LayarMuat'
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
 const C = {
-  teal:'#0d7a6e', blue:'#1a6fc4', amber:'var(--c-warn)', red:'var(--c-danger)',
-  slate:'#475569', violet:'var(--t-ungu-kuat)',
+  teal:'var(--t-grafik-teal)', blue:'var(--t-grafik-biru)', amber:'var(--c-warn)', red:'var(--c-danger)',
+  slate:'var(--t-grafik-slate)', violet:'var(--t-ungu-kuat)',
 }
 
-const KELOMPOK_COLOR: Record<string, string> = { Meranti:'#0d7a6e', RC:'#1a6fc4', KI:'var(--c-warn)' }
+const KELOMPOK_COLOR: Record<string, string> = { Meranti:'var(--t-grafik-teal)', RC:'var(--t-grafik-biru)', KI:'var(--c-warn)' }
 
 export default function Dashboard() {
   const nav = useNavigate()

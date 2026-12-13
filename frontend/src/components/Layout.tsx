@@ -29,7 +29,7 @@ import PenundaanSaya from './PenundaanSaya'
 import KontrolZoom from './KontrolZoom'
 import { useZoom } from '../hooks/useZoom'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
-import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, type Grup } from './PitaPerintah'
+import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, GeserPita, type Grup } from './PitaPerintah'
 
 /** Jawaban /dashboard/search. */
 interface HasilCari {
@@ -384,10 +384,11 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
             RustGIS yang membuka halaman awal. Dashboard ada di tab pita. */}
         <NavLink to="/" title="Beranda — halaman depan"
           style={{ background: '#b84a2c', color: '#fff', height: 24, padding: '0 13px',
-                   borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8,
+                   borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8, flexShrink: 0,
                    display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
           Beranda
         </NavLink>
+        <GeserPita latar="var(--c-surface2)" gaya={{ alignItems: 'flex-end', gap: 2, height: 28 }}>
         {grup.map((g, i) => (
           <button key={t(g.judul)} onClick={() => setTab(i)}
             style={{ height: 24, padding: '0 13px', fontSize: 12.5,
@@ -396,21 +397,22 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                      background: i === tab ? 'var(--c-surface)' : 'transparent',
                      border: `1px solid ${i === tab ? 'var(--c-border)' : 'transparent'}`,
                      borderBottom: `1px solid ${i === tab ? 'var(--c-surface)' : 'transparent'}`,
-                     borderRadius: '5px 5px 0 0', cursor: 'pointer' }}>
+                     borderRadius: '5px 5px 0 0', cursor: 'pointer',
+                     flexShrink: 0, whiteSpace: 'nowrap' }}>
             {t(g.judul)}
           </button>
         ))}
+        </GeserPita>
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      <div style={{ display: 'flex', alignItems: 'stretch', minHeight: 80,
-                    padding: '4px 6px 0', background: 'var(--c-surface)',
-                    borderBottom: '1px solid var(--c-border)',
-                    // menu tombol (mis. pilihan pratinjau) muncul ke bawah pita:
-                    // jangan dipotong, tombolnya sudah menyusut agar muat
-                    overflow: 'visible' }}>
+      {/* isi lebih lebar dari layar → digeser dengan panah, tidak menyusut/turun baris.
+          Menu tarik-turun di pita (TombolPratinjau) memakai posisi fixed agar tak terpotong. */}
+      <div data-pita-geser style={{ display: 'flex', background: 'var(--c-surface)',
+                    borderBottom: '1px solid var(--c-border)' }}>
+      <GeserPita gaya={{ alignItems: 'stretch', minHeight: 80, padding: '4px 6px 0' }}>
         <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
-                      minWidth: 0, borderRight: '1px solid var(--c-border)' }}>
+                      flexShrink: 0, borderRight: '1px solid var(--c-border)' }}>
           <div style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
             {isi.items.map(it => {
               const aktif = it.end ? location.pathname === it.to
@@ -419,7 +421,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                 <NavLink key={it.to} to={it.to}
                   title={bolehMasuk(it, { user, can }) ? it.label : `${t(it.label)} — belum diberi akses (Pengaturan → Hak Akses)`}
                   style={{
-                    width: 72, minWidth: 60, height: 54, flexShrink: 1,
+                    width: 72, height: 54, flexShrink: 0,
                     display: 'flex', flexDirection: 'column',
                     alignItems: 'center', justifyContent: 'center', gap: 2,
                     borderRadius: 6, fontSize: 11, lineHeight: 1.1, textAlign: 'center',
@@ -460,6 +462,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
         {grupHalaman.map((g, i) => (
           <GrupPita key={g.label || i} grup={g} akhir={i === grupHalaman.length - 1} />
         ))}
+      </GeserPita>
       </div>
     </>
   )
