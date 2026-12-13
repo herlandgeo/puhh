@@ -64,7 +64,9 @@ export default function TombolPratinjau({
     try { await bukaPratinjau(nilai(t)) } finally { setSibuk(false) }
   }
 
-  const dasar = 'btn btn-secondary btn-sm shrink-0 inline-flex items-center justify-center gap-1'
+  // btn-primary + btn-secondary bersamaan = latar primary, teks secondary (tak terbaca di tema terang)
+  const varian = /\bbtn-primary\b/.test(kelas || '') ? 'btn-primary' : 'btn-secondary'
+  const dasar = `btn ${varian} btn-sm shrink-0 inline-flex items-center justify-center gap-1`
   const ikon = sibuk
     ? <Loader2 size={ukuran} className="animate-spin"/>
     : <Printer size={ukuran}/>
