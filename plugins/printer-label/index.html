@@ -149,8 +149,10 @@ section[hidden]{display:none}
     </div>
     <div class="card">
       <h2 style="font-size:24px">Isi label</h2>
-      <div style="margin-top:12px"><label for="cariId">Ambil dari data Pengukuran / LHC (ID batang atau barcode)</label>
-        <div class="row"><input id="cariId" style="flex:1 1 220px" placeholder="mis. S2575 atau 1907A01ITCI…" autocomplete="off"><button id="btnCari">Cari</button></div>
+      <div style="margin-top:12px"><label for="cariId">Ambil dari data Pengukuran / LHC: satu atau banyak ID batang / barcode</label>
+        <textarea id="cariId" style="min-height:90px" placeholder="S2575&#10;S2576&#10;1907A01ITCI0000000001265909" spellcheck="false" aria-describedby="cariNote"></textarea>
+        <div class="row" style="margin-top:8px"><button class="pri" id="btnCari">Ambil data</button></div>
+        <p class="note" id="cariNote">Pisahkan dengan baris baru, spasi, atau koma (bisa tempel dari Excel). Satu ID mengisi kolom di bawah; banyak ID menjadi satu label per batang. Barcode pohon mengambil semua batangnya di Pengukuran; yang belum diukur diambil dari LHC. Ctrl+Enter = Ambil data.</p>
         <div id="hasilCari"></div>
         <p class="note" id="kolomData"></p></div>
       <div class="vars" id="vars" style="margin-top:12px"></div>
@@ -159,10 +161,6 @@ section[hidden]{display:none}
         <div><label for="useSet">Pakai pengaturan tersimpan</label><select id="useSet"><option value="1">Ya, sisipkan ke label</option><option value="0">Tidak</option></select></div>
       </div>
       <details id="massal" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Cetak banyak (daftar ID / CSV)</summary>
-        <label for="banyakId">Tempel banyak ID batang / barcode (satu per baris)</label>
-        <textarea id="banyakId" style="min-height:90px" placeholder="S2575&#10;S2576&#10;1907A01ITCI0000000001265909" aria-describedby="banyakNote"></textarea>
-        <div class="row" style="margin-top:8px"><button id="btnBanyak">Ambil dari data ke CSV</button></div>
-        <p class="note" id="banyakNote">Barcode pohon mengambil semua batangnya di Pengukuran; yang belum diukur diambil dari LHC.</p>
         <p class="note">Baris pertama berisi nama kolom yang sama dengan template, dipisah koma atau titik koma. Setiap baris berikutnya menjadi satu label.</p>
         <textarea id="csv" style="min-height:120px" placeholder="kode;phl&#10;1907A01ITC0000000001226021.01;PHL-64-01-0068" aria-label="Data CSV"></textarea>
       </details>
@@ -391,19 +389,20 @@ function pakai(r){const d=teksData(r);let n=0;
   document.querySelectorAll('#vars [data-v]').forEach(i=>{if(KOLOM_DATA.includes(i.dataset.v)){i.value=d[i.dataset.v]??'';n++}});
   persist();preview();$('#hasilCari').innerHTML='';
   msg('#prMsg',n?`Isian diambil dari ${d.sumber} ${r.id_kayu||r.id_barcode} (${n} kolom).`:'Data ditemukan, tetapi template tidak memakai kolom data. Lihat keterangan di bawah kotak cari.',n>0)}
-async function cariSatu(){const v=$('#cariId').value.trim();if(!v)return;msg('#prMsg','Mencari '+v+'…');
+const daftarId=()=>[...new Set($('#cariId').value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))];
+async function ambil(){const ids=daftarId();if(ids.length>1)return cariBanyak(ids);if(ids.length)return cariSatu(ids[0])}
+async function cariSatu(v){msg('#prMsg','Mencari '+v+'…');
   try{hasil=await rpc('kayu.cari',{ids:[v]});
     if(!hasil.length){$('#hasilCari').innerHTML='';msg('#prMsg','"'+v+'" tidak ditemukan di Pengukuran maupun LHC.',false);return}
     if(hasil.length===1){pakai(hasil[0]);return}
     $('#hasilCari').innerHTML=hasil.map((r,i)=>{const d=teksData(r);return `<button class="hasil" data-i="${i}"><b>${esc(d.sumber)}</b> · ${esc(d.id_kayu||'-')} · ${esc(d.id_barcode)} · ${esc(d.jenis||'')} · Ø ${esc(d.diameter)} · ${esc(d.volume)} m³</button>`}).join('');
     msg('#prMsg',hasil.length+' data cocok. Pilih salah satu.');
   }catch(e){msg('#prMsg',e.message,false)}}
-$('#btnCari').addEventListener('click',cariSatu);
-$('#cariId').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();cariSatu()}});
+$('#btnCari').addEventListener('click',ambil);
+$('#cariId').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();ambil()}});
 $('#hasilCari').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)pakai(hasil[+b.dataset.i])});
-$('#btnBanyak').addEventListener('click',async()=>{
-  const ids=[...new Set($('#banyakId').value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))];
-  if(!ids.length){msg('#prMsg','Tempel minimal satu ID.',false);return}
+async function cariBanyak(ids){$('#hasilCari').innerHTML='';
+  if(ids.length>500){msg('#prMsg','Maks. 500 ID sekali ambil ('+ids.length+' ditempel).',false);return}
   const kolom=vars($('#tpl').value).filter(v=>KOLOM_DATA.includes(v));
   if(!kolom.length){msg('#prMsg','Template tidak memakai kolom data (mis. {{id_barcode}}), jadi CSV tidak bisa diisi.',false);return}
   msg('#prMsg','Mencari '+ids.length+' ID…');
@@ -413,8 +412,9 @@ $('#btnBanyak').addEventListener('click',async()=>{
       for(const r of(u.length?u:m)){const k=r.sumber+'|'+r.id_kayu+'|'+r.id_barcode;if(!kunci.has(k)){kunci.add(k);pakaiR.push(r)}}}
     if(!pakaiR.length){msg('#prMsg','Tidak ada ID yang ditemukan.',false);return}
     $('#csv').value=[kolom.join(';'),...pakaiR.map(r=>{const d=teksData(r);return kolom.map(k=>String(d[k]??'').replace(/;/g,',')).join(';')})].join('\n');
-    msg('#prMsg',`${pakaiR.length} label disiapkan di CSV dari ${ids.length-hilang.length} ID.`+(hilang.length?` Tidak ditemukan: ${hilang.slice(0,10).join(', ')}${hilang.length>10?' …':''}.`:''),!hilang.length);
-  }catch(e){msg('#prMsg',e.message,false)}});
+    $('#massal').open=true;
+    msg('#prMsg',`${pakaiR.length} label siap (lihat daftar di Cetak banyak), dari ${ids.length-hilang.length} ID.`+(hilang.length?` Tidak ditemukan: ${hilang.slice(0,10).join(', ')}${hilang.length>10?' …':''}.`:''),!hilang.length);
+  }catch(e){msg('#prMsg',e.message,false)}}
 
 /* Error */
 const ERR=[
