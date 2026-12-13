@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts'
-import { fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol as fmtT, fmtRp, fmtInt } from '../../utils/fmt'
 import { useTpk, pTpk, Loading } from './kerangka'
 import type { Rec } from '../../types/data'
 
@@ -30,7 +30,7 @@ export default function TabTrend() {
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat trend'))
       .finally(() => setLoading(false))
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   if (loading) return <Loading />
   const data = (d || []).map((r: Rec) => ({ ...r, label: r.bulan }))
@@ -116,7 +116,7 @@ export default function TabTrend() {
           Rincian per Bulan
           {nilai > 0 && (
             <span className="text-xs font-normal" style={{ color: 'var(--c-text2)' }}>
-              {' · '}nilai penjualan Rp {Number(nilai).toLocaleString('id-ID')}
+              {' · '}nilai penjualan {fmtRp(nilai)}
             </span>
           )}
         </div>
@@ -149,7 +149,7 @@ export default function TabTrend() {
                     {r.jual ? fmtT(r.jual) : '-'}
                   </td>
                   <td className="num font-mono">
-                    {r.jual_nilai ? Number(r.jual_nilai).toLocaleString('id-ID') : '-'}
+                    {r.jual_nilai ? fmtInt(r.jual_nilai) : '-'}
                   </td>
                 </tr>
               ))}

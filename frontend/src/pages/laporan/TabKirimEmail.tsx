@@ -10,6 +10,7 @@ import { tahunOptions } from '../../utils/tahun'
 
 import type { Rec } from '../../types/data'
 import { usePopupTutup } from '../../hooks/usePopupTutup'
+import { tglLokal } from '../../utils/fmt'
 const now0 = new Date()
 const BULAN_NM2 = ['','Januari','Februari','Maret','April','Mei','Juni',
                    'Juli','Agustus','September','Oktober','November','Desember']
@@ -33,7 +34,7 @@ export function TabKirimEmail() {
   const [bulan,     setBulan]     = useState(now0.getMonth()+1)
   const [tpk,       setTpk]       = useState('TPK-ANT-KM0')
   const [tglDari,   setTglDari]   = useState(`${now0.getFullYear()}-${String(now0.getMonth()+1).padStart(2,'0')}-01`)
-  const [tglKe,     setTglKe]     = useState(now0.toISOString().slice(0,10))
+  const [tglKe,     setTglKe]     = useState(tglLokal(now0))
   const [pembeli,   setPembeli]   = useState('')
   const [pembeliList,setPembeliList]=useState<string[]>([])
   const [noBA,      setNoBA]      = useState('')

@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import api from '../utils/api'
-import { fmtNum, fmtVol } from '../utils/fmt'
+import { fmtNum, fmtVol, tglLokal } from '../utils/fmt'
 import { playNotifSound } from '../utils/sound'
 import { NAMA_MODUL } from '../config/persetujuan'
 
@@ -71,7 +71,7 @@ export function susunNotif(d: JawabanNotif): Notif[] {
     // tanggal ≤ hari ini − 31 (WIB) = kriteria hitungan server (`< hari ini − 30`); tanpa batas ini batang
     // lama tenggelam di bawah batang baru yang juga belum LHP
     id: `ukur-lama-${d.ukur_lama}`, level: 'warning',
-    ke: `/pengukuran?belum_lhp=1&tgl_sampai=${new Date(Date.now() + 7 * 3600e3 - 31 * 864e5).toISOString().slice(0, 10)}`,
+    ke: `/pengukuran?belum_lhp=1&tgl_sampai=${tglLokal(new Date(Date.now() - 31 * 864e5))}`,
     judul: `${fmtNum(d.ukur_lama, 0)} batang Pengukuran > 30 hari belum masuk LHP`, isi: 'Periksa dan buat LHP-nya.',
   })
   if (d.lhp_tanpa_tarif) n.push({

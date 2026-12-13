@@ -29,7 +29,7 @@ export function TabNominal() {
       setData(data)
     } catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load()   }, [tahun, bulan])
+  useEffect(() => { load()   }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const urlUnduh = () => {
     const p = new URLSearchParams(
@@ -122,7 +122,7 @@ export function TabNominal() {
                     ))}
                   </React.Fragment>
                 ))}
-                <tr style={{background:'var(--c-accent-bg, #e0f2f1)'}}>
+                <tr style={{background:'var(--c-accent-bg, var(--t-teal-bg))'}}>
                   <td className="font-bold" colSpan={2}>GRAND TOTAL</td>
                   <td className="num font-bold font-mono">{fmtVol(data.grand_total_rencana)}</td>
                   <td className="num font-bold font-mono">{fmtVol(data.grand_total_vol)}</td>

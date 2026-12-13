@@ -9,7 +9,7 @@ import toast from 'react-hot-toast'
 import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, Upload, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
-import { fmtTgl } from '../../utils/fmt'
+import { fmtTgl, tglLokal } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
 import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, useBisaTulis, type Rentang } from './kerangka'
@@ -27,7 +27,7 @@ export default function TabProduksi() {
 
   useEffect(() => {
     api.get('/industri/produksi/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
-  }, [refreshKey])
+  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   const onChanged = () => setRefreshKey(k => k + 1)
 
@@ -77,7 +77,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
   const m = JENIS_META[jenis]
   // TPK produksi: ikut pilihan portal bila ada, selain itu bawaan jenisnya
   const [kodeTpk, setKodeTpk] = useState(tpk || tpkBawaan(jenis))
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const [tanggal, setTanggal] = useState(today)
   const [keterangan, setKeterangan] = useState('')
   const [bahanText, setBahanText] = useState('')
@@ -310,7 +310,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
 
         {lewat && (lewat.baris.length > 0 || lewat.kosong > 0) && (
           <div className="rounded-lg p-3 mb-2 text-xs"
-            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
+            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid var(--t-oranye-garis)', color: 'var(--t-oranye-tx)' }}>
             <div className="flex items-start justify-between gap-2">
               <div className="font-bold">
                 {lewat.dibaca} baris terbaca · {lewat.baris.length + lewat.kosong} dilewati
@@ -424,7 +424,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data produksi'))
       .finally(() => setLoading(false))
-  }, [jenis, page, refreshKey, rentang.dari, rentang.ke])
+  }, [jenis, page, refreshKey, rentang.dari, rentang.ke]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti; rentang diwakili rentang.dari/ke
 
   // kembali ke halaman pertama saat rentang tanggal diganti
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
@@ -477,7 +477,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
           kolom={[
     { kunci: 'tanggal', label: 'Tanggal', lebar: 150, nilai: r => r.tanggal,
       render: r => <>{r.tanggal ? fmtTgl(r.tanggal) : ''}{r.saldo_awal && (
-        <span className="badge ml-1.5" style={{ background: '#e0f2fe', color: 'var(--t-sky-tx)', border: '1px solid #7dd3fc' }}
+        <span className="badge ml-1.5" style={{ background: 'var(--t-sky-bg2)', color: 'var(--t-sky-tx)', border: '1px solid var(--t-sky-garis)' }}
           title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">Saldo Awal</span>)}</> },
     { kunci: 'kode_tpk', label: 'Lokasi TPK', lebar: 150, nilai: r => namaTpk(daftar, r.kode_tpk),
       render: r => <span className="badge" style={r.kode_tpk === 'TPKO-KM1'

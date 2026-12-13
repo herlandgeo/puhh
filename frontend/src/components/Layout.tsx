@@ -20,7 +20,7 @@ import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import { useNotifikasi } from '../hooks/useNotifikasi'
 import { suaraAktif, aturSuara, playNotifSound } from '../utils/sound'
-import { fmtTglSlashJam } from '../utils/fmt'
+import { fmtTglSlashJam, fmtTglSlash, fmtTglJam } from '../utils/fmt'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
@@ -721,8 +721,7 @@ function IsiLayout() {
           letterSpacing: '0.04em',
         }}>
           <Clock size={13} />
-          DATA TERSIMPAN - terakhir diperbarui {dataTersimpan.toLocaleString('id-ID', {
-            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}.
+          DATA TERSIMPAN - terakhir diperbarui {fmtTglJam(dataTersimpan)}.
           Muat ulang halaman setelah jaringan pulih.
         </div>
       )}
@@ -868,7 +867,7 @@ function IsiLayout() {
                     {a.no_po_kontrak}{a.blok ? ` · Blok ${a.blok}` : ''}
                     {a.tgl_berakhir && (
                       <span style={{ color: 'var(--c-text3)' }}>
-                        {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}
+                        {' '}s/d {fmtTglSlash(a.tgl_berakhir)}
                       </span>
                     )}
                   </div>

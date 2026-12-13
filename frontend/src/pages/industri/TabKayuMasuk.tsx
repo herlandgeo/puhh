@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 import { Package, FileSpreadsheet, Download, RefreshCw, X, ArrowRightLeft, ClipboardCheck } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
-import { fmtTgl } from '../../utils/fmt'
+import { fmtTgl, tglLokal } from '../../utils/fmt'
 import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, Loading, useBisaTulis } from './kerangka'
 import DaftarKayuDiterima from './DaftarKayuDiterima'
@@ -33,7 +33,7 @@ export default function TabKayuMasuk() {
       .catch(() => toast.error('Gagal memuat data'))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load(page) }, [page, refresh])
+  useEffect(() => { load(page) }, [page, refresh]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const download = async (no: string) => {
     setDl(no)
@@ -113,7 +113,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
   onSelesai: () => void
 }) {
   const { daftar } = useTpk()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const [buka, setBuka] = useState(false)
   const [ids, setIds] = useState('')
   const [ke, setKe] = useState('TPKO-KM1')
@@ -194,7 +194,7 @@ function PindahTpkPanel({ skshhk, onBatal, onSelesai }: {
       </div>
       {hasil?.lewat?.length > 0 && (
         <div className="rounded-lg p-2.5 mt-3 text-xs"
-          style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
+          style={{ background: 'var(--t-kuning-bg3)', border: '1px solid var(--t-oranye-garis)', color: 'var(--t-oranye-tx)' }}>
           <div className="font-bold">{hasil?.dipindah} dipindah · {hasil?.lewat.length} dilewati</div>
           <ul className="mt-1 space-y-0.5">
             {hasil?.lewat.slice(0, 30).map((x: Rec, i: number) => <li key={i}>• {x.id}: {x.alasan}</li>)}

@@ -31,7 +31,7 @@ function qsFilter(f: any) {
 }
 
 // ── Format helpers ──────────────────────────────────────
-import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
+import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD, tglLokal } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { LhpBatang, DaftarHalaman } from '../types/entities'
@@ -78,7 +78,7 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
   // hanya batang belum LHP yang sudah ada di Buku Ukur (syarat trigger LHP) yang ditawarkan
   const [saring, setSaring]       = useState({ blok: '', sortimen: '', kelompok: '', q: '' })
   const [noLhp, setNoLhp]         = useState('')
-  const [tanggal, setTanggal]     = useState(new Date().toISOString().slice(0, 10))
+  const [tanggal, setTanggal]     = useState(tglLokal())
 
   useEffect(() => { api.get('/master/dropdown').then(r => setBlokList(r.data.blok || [])).catch(() => {}) }, [])
 
@@ -278,7 +278,7 @@ function RekapLHPPanel() {
       .then(r => setGanisphList(r.data || [])).catch(() => {})
     api.get('/master/petugas', { params: { jenis: 'pimpinan' } })
       .then(r => setPimpinanList(r.data || [])).catch(() => {})
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
 
 
@@ -1017,7 +1017,7 @@ function StokKayuPanel() {
       .then(r => setGanisphList(r.data || [])).catch(() => {})
     api.get('/master/petugas', { params: { jenis: 'pimpinan' } })
       .then(r => setPimpinanList(r.data || [])).catch(() => {})
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
 
   const applyFilter = () => { setPageB(1); setPageP(1); load(filter, 1, 1) }
   const resetFilter = () => {
@@ -1453,15 +1453,15 @@ function StokKayuPanel() {
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Jenis</th>
                   <th rowSpan={2} style={{ verticalAlign:'bottom' }}>Kelompok Diameter</th>
                   <th colSpan={2} className="ctr text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)', borderBottom:'2px solid var(--t-hijau-garis)' }}>Batang Utuh</th>
-                  <th colSpan={2} className="ctr text-xs" style={{ background:'#fdf4ff', color:'#7e22ce', borderBottom:'2px solid #d8b4fe' }}>Potongan Bucking</th>
+                  <th colSpan={2} className="ctr text-xs" style={{ background:'var(--t-fuchsia-bg)', color:'var(--t-ungu-tx)', borderBottom:'2px solid var(--t-ungu-garis)' }}>Potongan Bucking</th>
                   <th colSpan={2} className="ctr text-xs" style={{ borderBottom:'2px solid var(--c-border)' }}>Total</th>
                   <th rowSpan={2} className="num" style={{ verticalAlign:'bottom' }}>%</th>
                 </tr>
                 <tr>
                   <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Btg</th>
                   <th className="num text-xs" style={{ background:'var(--t-hijau-bg)', color:'var(--t-hijau-tx)' }}>Vol (m³)</th>
-                  <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Pot</th>
-                  <th className="num text-xs" style={{ background:'#fdf4ff', color:'#7e22ce' }}>Vol (m³)</th>
+                  <th className="num text-xs" style={{ background:'var(--t-fuchsia-bg)', color:'var(--t-ungu-tx)' }}>Pot</th>
+                  <th className="num text-xs" style={{ background:'var(--t-fuchsia-bg)', color:'var(--t-ungu-tx)' }}>Vol (m³)</th>
                   <th className="num text-xs">Btg+Pot</th>
                   <th className="num text-xs">Vol (m³)</th>
                 </tr>
@@ -1964,7 +1964,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
   const [summary, setSummary] = useState<Rec | null>(null)
 
   const emptyForm = {
-    no_lhp: '', tanggal: new Date().toISOString().slice(0, 10),
+    no_lhp: '', tanggal: tglLokal(),
     tumpukkan: '', lokasi_petak: '', total_volume: '', keterangan: ''
   }
 
@@ -2022,8 +2022,8 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
       {sm && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {[
-            { label:'Total LHP',      val: Number(sm.total_lhp).toLocaleString('id-ID'),     sub:'entri',      c:'var(--c-accent)' },
-            { label:'Nomor LHP',      val: Number(sm.total_no_lhp).toLocaleString('id-ID'),  sub:'no. LHP',    c:'#0284c7' },
+            { label:'Total LHP',      val: fmt(sm.total_lhp),     sub:'entri',      c:'var(--c-accent)' },
+            { label:'Nomor LHP',      val: fmt(sm.total_no_lhp),  sub:'no. LHP',    c:'#0284c7' },
             { label:'Total Volume',   val: fmtV2(sm.total_volume),                           sub:'m³ stapel',  c:'var(--c-success)' },
           ].map(({ label, val, sub, c }) => (
             <div key={label} className="card p-4">
@@ -2053,7 +2053,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                 {(summary?.per_lhp || []).map((r: Rec, i: number) => (
                   <tr key={i}>
                     <td className="font-mono font-bold text-xs" style={{ color:'var(--c-accent)' }}>{r.no_lhp || '-'}</td>
-                    <td className="num font-mono">{Number(r.tumpukkan).toLocaleString('id-ID')}</td>
+                    <td className="num font-mono">{fmt(r.tumpukkan)}</td>
                     <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV2(r.volume)}</td>
                   </tr>
                 ))}
@@ -2171,7 +2171,7 @@ function StapelLHPPanel({ canEdit }: { canEdit?: boolean }) {
                   <td className="text-xs">{r.tumpukkan || '-'}</td>
                   <td className="text-xs">{r.lokasi_petak || '-'}</td>
                   <td className="num font-mono font-bold" style={{ color:'var(--c-blue)' }}>
-                    {r.total_volume != null ? Number(r.total_volume).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '-'}
+                    {r.total_volume != null ? fmtV(r.total_volume) : '-'}
                   </td>
                   <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.keterangan || '-'}</td>
                   {canEdit && (

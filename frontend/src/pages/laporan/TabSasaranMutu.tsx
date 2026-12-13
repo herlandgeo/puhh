@@ -44,7 +44,7 @@ export function TabSasaranMutu() {
     finally { setLoading(false) }
   }
 
-  useEffect(() => { load() }, [tahun])
+  useEffect(() => { load() }, [tahun]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const SUB_TABS = [
     { id: 'penarikan_vs_lhc',       label: 'Penarikan vs LHC' },

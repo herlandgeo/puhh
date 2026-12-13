@@ -174,7 +174,7 @@ export default function IndustriPortal() {
         <div className="wd-kertas" role="tabpanel" style={{ zoom: zoom / 100, maxWidth: 1500 / (zoom / 100), '--zm': zoom / 100 } as CSSProperties}>
           {tpk && (
             <div className="mb-3 rounded px-3 py-2 text-xs flex items-center gap-2"
-              style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', color: 'var(--t-sky-tx)' }}>
+              style={{ background: 'var(--t-sky-bg2)', border: '1px solid var(--t-sky-garis)', color: 'var(--t-sky-tx)' }}>
               <MapPin size={13} />
               Menampilkan data <b>{namaTpk(daftarTpk, tpk)}</b> saja.
               <button className="ml-auto underline" onClick={() => setTpk('')}>Tampilkan semua TPK</button>

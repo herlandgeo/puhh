@@ -82,7 +82,7 @@ export function TabRencanaOp() {
     try { const { data } = await api.get('/master/rencana-operasional', { params: { tahun } }); setRows(data) }
     catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [tahun])
+  useEffect(() => { load() }, [tahun]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
   useEffect(() => { api.get('/master/lhc-petak').then(r => setBd(r.data)).catch(() => {}) }, [])
 
   const blank = () => ({ tahun, kode_blok: '', petak_base: '', anak: '',

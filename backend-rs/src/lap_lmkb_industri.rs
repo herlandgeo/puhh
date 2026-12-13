@@ -8,6 +8,7 @@
 use crate::auth::AppState;
 use crate::dashboard::round_py;
 use crate::db::Param;
+use crate::docx_tulis::angka;
 use crate::docx_xml as dx;
 use crate::guard::{ApiError, AuthUser};
 use crate::industri::{baris, baris1, cd_lampiran, hari_ini, industri_where, Baris, Q, INDUSTRI_NAMA};
@@ -42,8 +43,6 @@ const KB_ROW_GRAND: u32 = 38;
 const KB_KELAS: [(&str, u32); 6] =
     [("10-19 cm", 1), ("20-29 cm", 2), ("30-39 cm", 3), ("40-49 cm", 4), ("50-59 cm", 5), ("60 cm Up", 6)];
 const KB_KET_COL: u32 = 20;
-const KB_KET_RUMUS: &str = "Akhir = (Awal + Penerimaan) − (Diproduksi + Penjualan + Lain + WO)";
-const HHOK_KET_RUMUS: &str = "Akhir = (Awal + Perolehan) − Pengurangan";
 /// (kunci, kolom batang, kolom volume)
 const KB_COL: [(&str, u32, u32); 7] =
     [("awal", 6, 7), ("terima", 8, 9), ("produksi", 10, 11), ("jual", 12, 13), ("lain", 14, 15), ("wo", 16, 17), ("akhir", 18, 19)];
@@ -59,8 +58,6 @@ const HHOK_ROW_TPKO: [(KunciH, u32); 10] = [
     (("serpih", "Kayu Bulat"), 22), (("serpih", "_jumlah"), 23),
     (("veneer", "Meranti"), 25), (("veneer", "RC"), 26), (("veneer", "KI"), 27), (("veneer", "_jumlah"), 28),
 ];
-const HHOK_KET_COL_IND: u32 = 34;
-const HHOK_KET_COL_TPKO: u32 = 20;
 /// Urutan kunci = urutan dict Python (menentukan urutan tulis & kolom "kosong").
 const HHOK_COL_IND: [(&str, &[u32]); 10] = [
     ("awal", &[4, 5, 6]), ("produksi", &[7, 8, 9]), ("beli", &[10, 11, 12]), ("tpko", &[13, 14, 15]),
@@ -531,12 +528,17 @@ async fn lmkb_kb(s: &AppState, tahun: i32, bulan: u32, ganis: Option<&String>, k
     tmpl::teks(ws, 5, 5, &format!("Nomor :{}", nomor("kb", bulan, tahun)));
 
     let mut grand = BarisKb::default();
+    // stok akhir per sortimen untuk Keterangan: KBK (10-19), KBS (20-29), KB (≥ 30)
+    let mut sortimen = [(0i64, 0.0f64); 3];
     for (kelompok, start) in KB_ROW_GROUP {
         let mut tot = BarisKb::default();
         for (kelas, off) in KB_KELAS {
             let d = data.get(&(kelompok.to_string(), kelas.to_string())).copied().unwrap_or_default();
             tulis_kb(ws, start + off, &d);
             tambah_kb(&mut tot, &d);
+            let i = (off as usize - 1).min(2);
+            sortimen[i].0 += d.akhir_b;
+            sortimen[i].1 += d.akhir_v;
         }
         tulis_kb(ws, start, &BarisKb::default()); // "Non Btg perbtg" selalu nol
         let trow = KB_ROW_TOTAL.iter().find(|x| x.0 == kelompok).unwrap().1;
@@ -566,15 +568,16 @@ async fn lmkb_kb(s: &AppState, tahun: i32, bulan: u32, ganis: Option<&String>, k
     }
 
     let kolom_angka = kol_kb("awal").0..=kol_kb("akhir").1;
-    for (kelompok, start) in KB_ROW_GROUP {
-        for off in 0..7 {
-            ket(ws, start + off, KB_KET_COL, KB_KET_RUMUS, 1);
-        }
+    // Keterangan = stok akhir per sortimen (seperti LMKB TPK), tanpa catatan rumus
+    for (i, label) in ["KBK", "KBS", "KB"].iter().enumerate() {
+        let (b, v) = sortimen[i];
+        let teks = format!("{label} : {} btg, {} m³", angka(Some(&json!(b)), 0), angka(Some(&json!(round_py(v, 4))), 4));
+        ket(ws, KB_ROW_GROUP[0].1 + i as u32, KB_KET_COL, &teks, 1);
+    }
+    for (kelompok, _) in KB_ROW_GROUP {
         let trow = KB_ROW_TOTAL.iter().find(|x| x.0 == kelompok).unwrap().1;
-        ket(ws, trow, KB_KET_COL, "Jumlah kelas diameter di atas", 1);
         sejajarkan(ws, trow, kolom_angka.clone(), trow - 1);
     }
-    ket(ws, KB_ROW_GRAND, KB_KET_COL, "Total Meranti + RC + KI", 1);
     sejajarkan(ws, KB_ROW_GRAND, kolom_angka, KB_ROW_TOTAL[2].1 - 1);
 
     if let Some(g) = &ganis {
@@ -588,7 +591,7 @@ async fn lmkb_kb(s: &AppState, tahun: i32, bulan: u32, ganis: Option<&String>, k
 }
 
 /// `_isi_hhok`.
-fn isi_hhok(ws: &mut Worksheet, data: &HashMap<KunciH, BarisH>, rowmap: &[(KunciH, u32)], colmap: &[(&str, &[u32])], ket_col: u32) {
+fn isi_hhok(ws: &mut Worksheet, data: &HashMap<KunciH, BarisH>, rowmap: &[(KunciH, u32)], colmap: &[(&str, &[u32])]) {
     let ada = |k: &str| colmap.iter().any(|x| x.0 == k);
     let put = |ws: &mut Worksheet, row: u32, key: &str, v: Pmt| {
         let cols = colmap.iter().find(|x| x.0 == key).unwrap().1;
@@ -667,11 +670,9 @@ fn isi_hhok(ws: &mut Worksheet, data: &HashMap<KunciH, BarisH>, rowmap: &[(Kunci
     let min = colmap.iter().map(|x| x.1[0]).min().unwrap();
     let max = colmap.iter().map(|x| *x.1.last().unwrap()).max().unwrap();
     for ((_, sub), row) in rowmap.iter().copied() {
+        // KET dibiarkan kosong seperti LMHHOK yang dilaporkan
         if sub == "_jumlah" {
-            ket(ws, row, ket_col, "Jumlah baris di atasnya", 2);
             sejajarkan(ws, row, min..=max, row - 1);
-        } else {
-            ket(ws, row, ket_col, HHOK_KET_RUMUS, 2);
         }
     }
 }
@@ -692,12 +693,12 @@ async fn lmhhok(s: &AppState, tahun: i32, bulan: u32, tpko: bool, t: Ttd) -> Res
         tmpl::teks(ws, 3, 7, &format!(":   {bln} {tahun}"));
         tmpl::teks(ws, 3, 8, &format!(":   {tahun}"));
         tmpl::teks(ws, 5, 5, &format!("Nomor :  {}", nomor("tpko", bulan, tahun)));
-        isi_hhok(ws, &data, &HHOK_ROW_TPKO, &HHOK_COL_TPKO, HHOK_KET_COL_TPKO);
+        isi_hhok(ws, &data, &HHOK_ROW_TPKO, &HHOK_COL_TPKO);
     } else {
         tmpl::teks(ws, 4, 7, &format!(":   {bln}"));
         tmpl::teks(ws, 4, 8, &format!(":   {tahun}"));
         tmpl::teks(ws, 5, 5, &format!("Nomor : {}", nomor("hhok", bulan, tahun)));
-        isi_hhok(ws, &data, &HHOK_ROW_IND, &HHOK_COL_IND, HHOK_KET_COL_IND);
+        isi_hhok(ws, &data, &HHOK_ROW_IND, &HHOK_COL_IND);
         if tmpl::nilai(ws, 31, 33) == "perkiraan STOK" {
             tmpl::kosong(ws, 31, 33);
         }

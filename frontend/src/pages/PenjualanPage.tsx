@@ -25,7 +25,7 @@ import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, hariIni } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, hariIni, fmtBulanPanjang } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
@@ -283,10 +283,11 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
 // ── Koreksi data penjualan yang salah input (superadmin) ─────────
 function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => void; onSimpan: (noBaru: string) => void }) {
   const [customers, setCustomers] = useState<Rec[]>([])
-  const [f, setF] = useState({
+  const [awal] = useState(() => ({
     no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
     id_customer: data.id_customer ?? null as number | null, pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '',
-  })
+  }))
+  const [f, setF] = useState(awal)
   // kosong = semua baris SKSHHK
   const [pilih, setPilih] = useState<Set<number>>(new Set())
   const [simpan, setSimpan] = useState(false)
@@ -301,14 +302,19 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
     const lama: Rec = { no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
       pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '' }
     const NAMA: Record<string, string> = { no_skshhk: 'No. SKSHHK', no_dkb: 'No. DKB', tanggal_skshhk: 'Tanggal', pembeli: 'Pembeli', po_perjanjian: 'No. PO' }
-    const ubah = Object.keys(NAMA).filter(k => String((f as Rec)[k] ?? '').trim() !== String(lama[k]).trim())
+    const daftarUbah = Object.keys(NAMA).filter(k => String((f as Rec)[k] ?? '').trim() !== String(lama[k]).trim())
       .map(k => `${NAMA[k]}: ${lama[k] || '-'} → ${(f as Rec)[k] || '-'}`)
-    if (!ubah.length) { toast.error('Belum ada yang diubah'); return }
+    if (!daftarUbah.length) { toast.error('Belum ada yang diubah'); return }
     if (!await konfirmasi({ title: 'Simpan koreksi?', variant: 'warn', confirmText: 'Simpan koreksi',
-      message: `${pilih.size || batang.length} batang SKSHHK ${data.no_skshhk}:\n${ubah.join('\n')}` })) return
+      message: `${pilih.size || batang.length} batang SKSHHK ${data.no_skshhk}:\n${daftarUbah.join('\n')}` })) return
+    // hanya isian yang diubah dikirim: No. PO tiap batang bisa berbeda, jangan ditimpa PO batang pertama
+    const ubah: Rec = {}
+    for (const k of ['no_skshhk', 'no_dkb', 'tanggal_skshhk', 'po_perjanjian'] as const) if (f[k] !== awal[k]) ubah[k] = f[k]
+    if (pilih.size && batang.some(b => pilih.has(b.id) && (b.po_perjanjian || '') !== f.po_perjanjian)) ubah.po_perjanjian = f.po_perjanjian
+    if (f.id_customer !== awal.id_customer || f.pembeli !== awal.pembeli) { ubah.id_customer = f.id_customer; ubah.pembeli = f.pembeli }
     setSimpan(true)
     try {
-      const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...f, ids: [...pilih] })
+      const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...ubah, ids: [...pilih] })
       toast.success(`${h.diubah} baris penjualan dikoreksi`)
       onSimpan(f.no_skshhk.trim())
     } catch (e) { toast.error(e.response?.data?.error || 'Gagal menyimpan koreksi') } finally { setSimpan(false) }
@@ -1351,7 +1357,7 @@ function bulanOpts() {
   for (let i = 0; i < 36; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
-    opts.push({ val, lbl: d.toLocaleString('id-ID', { month: 'long', year: 'numeric' }) })
+    opts.push({ val, lbl: fmtBulanPanjang(d) })
   }
   return opts
 }
@@ -1363,7 +1369,7 @@ function RekapSKSHHK() {
   const [loading,  setLoading]  = React.useState(true)
   const BULAN = bulanOpts()
 
-  const load = React.useCallback(async (f = fil) => {
+  const load = React.useCallback(async (f: typeof fil) => {
     setLoading(true)
     try {
       const params: Rec = {}
@@ -1606,7 +1612,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
         message: `SKSHHK ${r.no_skshhk || '-'} · ${fmtTgl(r.tanggal)} · ${fmtV(r.volume)} m³. Data dihapus permanen.` })) return
     const id = r.id
     try {
-      await api.delete(`/stapel-meter/penjualan/${id}`)
+      await api.delete(`/stapel-meter/penjualan/${r.id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
     } catch (err) { tampilGalat(err, 'Gagal hapus') }
   }

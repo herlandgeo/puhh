@@ -376,7 +376,7 @@ const JOIN_KELOMPOK: &str = "
 
 /// Tambahan volume sebuah perpanjangan (`pp`) ke kuota PO: volume kepala perpanjangan, atau jumlah blok yang
 /// hanya ada di rincian perpanjangan bila lebih besar (kepala kosong tapi bloknya diisi). Blok itu bagian dari PO.
-fn pp_tambah(k: &str) -> String {
+pub(crate) fn pp_tambah(k: &str) -> String {
     format!("GREATEST(COALESCE(pp.volume_{k}_m3,0), COALESCE((SELECT SUM(eb.volume_{k}_m3)
                FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id
                 AND NOT EXISTS (SELECT 1 FROM m_customer_po_blok b WHERE b.id_po = pp.id_po
