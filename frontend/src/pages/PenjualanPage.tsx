@@ -153,9 +153,9 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
     setTesting(true); setMsg(null)
     try {
       const {data} = await api.post('/penjualan/email-test', {email: testEmail.trim()})
-      setMsg({ok: data.ok, text: data.ok ? `Test berhasil dikirim ke ${testEmail}` : data.error})
+      setMsg({ok: data.ok, text: data.ok ? `Email uji terkirim ke ${testEmail}` : data.error})
     } catch(e) {
-      setMsg({ok:false, text: e.response?.data?.error||'Gagal test'})
+      setMsg({ok:false, text: e.response?.data?.error||'Gagal mengirim email uji'})
     } finally { setTesting(false) }
   }
 
@@ -247,12 +247,12 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
               </F>
               {/* Test kirim */}
               <div className="rounded-xl p-3 space-y-2" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
-                <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Test Kirim Email</div>
+                <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Uji Kirim Email</div>
                 <div className="flex gap-2">
                   <input type="email" className="input text-sm flex-1" placeholder="Email tujuan test"
                     value={testEmail} onChange={e=>setTestEmail(e.target.value)}/>
                   <button onClick={handleTest} disabled={testing||!testEmail.trim()} className="btn btn-secondary btn-sm flex-shrink-0">
-                    {testing ? <RefreshCw size={13} className="animate-spin"/> : <><Send size={13}/> Test</>}
+                    {testing ? <RefreshCw size={13} className="animate-spin"/> : <><Send size={13}/> Kirim uji</>}
                   </button>
                 </div>
               </div>
@@ -414,12 +414,6 @@ function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: 
                     <div className="font-semibold text-sm mt-0.5" style={{color:'var(--c-text)'}}>{v}</div>
                   </div>
                 ))}
-              </div>
-              {/* Volume highlight */}
-              <div className="card p-3 mb-4" style={{background:'var(--c-accent3)',border:'1px solid var(--c-accent2)'}}>
-                <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{color:'var(--c-accent)'}}>Total Volume</div>
-                <div className="font-bold font-mono" style={{fontSize:'1.8rem',color:'var(--c-accent)'}}>{fmtV(data.total_volume)}</div>
-                <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
               </div>
               <div className="card overflow-hidden">
                 <table className="tbl">
@@ -627,8 +621,10 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
         return r.potongan_aktif.map((p: Rec) => ({id_kayu: p.id, po_perjanjian}))
       return []
     })
-    if (batangList.some(b => !b.po_perjanjian) && (selectedCust?.po_list || []).length > 0) {
-      setErrMsg('Ada batang yang bloknya tidak ada di kontrak aktif pembeli ini: pilih No. PO / Perjanjian di langkah 1.'); return
+    const tanpaPo = checked.filter(r => (r.tersedia || r.potongan_aktif?.length) && !poBatang(r))
+    if (tanpaPo.length && (selectedCust?.po_list || []).length > 0) {
+      const daftar = tanpaPo.slice(0, 8).map(r => `${r.id_kayu} (blok ${r.batang?.kode_blok || '-'})`).join('\n')
+      setErrMsg(`${tanpaPo.length} batang bloknya tidak ada di kontrak aktif pembeli ini: pilih No. PO / Perjanjian di langkah 1.\n${daftar}${tanpaPo.length > 8 ? '\n…' : ''}`); return
     }
     if (!batangList.length) { setErrMsg('Tidak ada batang yang tersedia'); return }
     if (!header.no_skshhk) { setErrMsg('No. SKSHHK wajib diisi'); return }
@@ -754,6 +750,11 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                     value={header.po_perjanjian}
                     onChange={(v: any)=>setHeader(h=>({...h,po_perjanjian:v}))}
                   />
+                  {(selectedCust?.po_list || []).length > 1 && (
+                    <div className="text-xs mt-1" style={{color:'var(--c-text3)'}}>
+                      Kosongkan bila batang dari beberapa kontrak: PO tiap batang diambil dari kontrak aktif yang memuat bloknya.
+                    </div>
+                  )}
                 </div>
                 <div className="col-span-2">
                   <label htmlFor="pj-isian-12" className="label">Tujuan SKSHHK</label>
@@ -785,7 +786,12 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                 <label htmlFor="pj-isian-14" className="label">ID Batang - satu per baris atau pisah spasi/koma</label>
                 <textarea id="pj-isian-14" className="input font-mono text-xs h-28 resize-none"
                   placeholder={'K2025001\nK2025002\nK2025003\n...'}
-                  value={batangInput} onChange={e=>setBatangInput(e.target.value)}/>
+                  value={batangInput} onChange={e=>setBatangInput(e.target.value)}
+                  onKeyDown={e=>{ if (e.key==='Enter' && (e.ctrlKey||e.metaKey) && !checking) { e.preventDefault(); handleCek() } }}/>
+                <div className="text-xs mt-1 flex justify-between" style={{color:'var(--c-text3)'}}>
+                  <span>{new Set(batangInput.split(/[\n,\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean)).size} ID unik</span>
+                  <span>Ctrl+Enter = Cek Stok</span>
+                </div>
               </div>
             </div>
           )}
@@ -835,7 +841,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                         {r.tersedia
                           ? `${r.batang?.jenis||''} · ${fmtV(r.batang?.volume_m3)} m³ · ${r.batang?.kode_blok||'-'} → PO ${poBatang(r)||'(belum dipilih)'}`
                           : isDibucking
-                            ? `Dibucking - ${r.potongan_aktif.length} potongan aktif (akan dijual otomatis)`
+                            ? `Sudah dibucking: ${r.potongan_aktif.length} potongan aktifnya ikut dijual di SKSHHK ini, bukan batang induknya`
                             : r.pesan}
                       </span>
                     </div>
@@ -850,9 +856,8 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                           ))}
                         </div>
                         <button onClick={()=>handleGantiPotongan(r.id_kayu, r.potongan_aktif)}
-                          className="text-xs"
-                          style={{color:'var(--c-text3)'}}>
-                          Atau: ganti input dengan ID potongan →
+                          className="btn btn-secondary btn-sm" title="Kembali ke langkah 1; semua ID perlu dicek ulang">
+                          Ganti ID induk dengan ID potongan
                         </button>
                       </div>
                     )}
@@ -881,7 +886,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                           r.tersedia ? n+1 :
                           (r.status==='DIBUCKING'&&r.potongan_aktif?.length) ? n+r.potongan_aktif.length : n
                         , 0)
-                      } item)</>}
+                      } batang)</>}
             </button>
           )}
         </div>
@@ -985,7 +990,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
               </div>
               {result.ok && (
                 <div className="grid grid-cols-3 gap-2">
-                  {[['Berhasil',result.inserted,'var(--c-success)'],['Dilewati',result.skipped||0,'var(--c-warn)'],['Error',result.errors,'var(--c-danger)']].map(([l,v,c])=>(
+                  {[['Berhasil',result.inserted,'var(--c-success)'],['Dilewati',result.skipped||0,'var(--c-warn)'],['Gagal',result.errors,'var(--c-danger)']].map(([l,v,c])=>(
                     <div key={l} className="text-center p-2 rounded-lg" style={{ background:'rgba(255,255,255,0.7)' }}>
                       <div className="font-bold text-lg font-mono" style={{ color:c }}>{v}</div>
                       <div className="text-xs" style={{ color:'var(--c-text2)' }}>{l}</div>
@@ -1081,7 +1086,7 @@ function RekapPenjualan() {
             <input className="input" style={{maxWidth:200}} placeholder="Semua pembeli" value={filters.pembeli}
               onChange={e => setFilters(f=>({...f,pembeli:e.target.value}))}/></label>
           <button className="btn btn-primary btn-sm" onClick={() => load(filters)}><Search size={13}/> Terapkan</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => { const f={tgl_dari:'',tgl_ke:'',pembeli:'',bulan:''}; setFilters(f); load(f) }}>Reset</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => { const f={tgl_dari:'',tgl_ke:'',pembeli:'',bulan:''}; setFilters(f); load(f) }}>Bersihkan</button>
         </div>
       </div>
 
@@ -1115,7 +1120,7 @@ function RekapPenjualan() {
                     <tr key={`${kel}-${r.kel_diam}`} style={{ borderTop:i===0?'2px solid var(--c-border)':undefined }}>
                       {i===0 && <td rowSpan={items.length+1} className="align-middle font-bold"
                         style={{ borderRight:'1px solid var(--c-border)', verticalAlign:'middle' }}>
-                        {kel==='Meranti'?<span className="badge badge-teal">Meranti</span>:<span className="badge badge-blue">RC</span>}
+                        {kel==='Meranti'?<span className="badge badge-teal">Meranti</span>:<span className="badge badge-blue">Rimba Campuran</span>}
                       </td>}
                       <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>{r.kel_diam}</td>
                       <td className="num font-mono">{fmtN(r.batang)}</td>
@@ -1161,7 +1166,7 @@ function RekapPenjualan() {
                       <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
                     )}
                     <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>Rimba Campuran</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
@@ -1219,7 +1224,7 @@ function RekapPenjualan() {
                     <th rowSpan={2} style={{verticalAlign:'bottom'}}>Blok RKT</th>
                     <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
                     <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>Rimba Campuran</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
@@ -1277,7 +1282,7 @@ function RekapPenjualan() {
           <div className="card overflow-hidden">
             <TH title="Per Bulan"/>
             <table className="tbl">
-              <thead><tr><th>Bulan</th><th className="num">SKSHHK</th><th className="num">Batang</th><th className="num">Volume</th><th className="num">Meranti</th><th className="num">RC</th></tr></thead>
+              <thead><tr><th>Bulan</th><th className="num">SKSHHK</th><th className="num">Batang</th><th className="num">Volume</th><th className="num">Meranti</th><th className="num">Rimba Campuran</th></tr></thead>
               <tbody>
                 {rekap.per_bulan?.length===0 ? (
                   <tr><td colSpan={6} className="text-center py-4" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
@@ -1308,7 +1313,7 @@ function RekapPenjualan() {
                     <th rowSpan={2} style={{verticalAlign:'bottom'}}>Pembeli</th>
                     <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
                     <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>Rimba Campuran</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
@@ -1449,7 +1454,7 @@ function RekapSKSHHK() {
           <button onClick={applyFilter} disabled={loading} className="btn btn-primary btn-sm">
             {loading ? <RefreshCw size={13} className="animate-spin"/> : <Search size={13}/>} Tampilkan
           </button>
-          <button onClick={resetFilter} className="btn btn-secondary btn-sm">Reset</button>
+          <button onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan</button>
           <div className="flex-1"/>
           <button onClick={()=>window.print()} className="btn btn-secondary btn-sm" title="Cetak / PDF">
             <FileText size={13}/> PDF
