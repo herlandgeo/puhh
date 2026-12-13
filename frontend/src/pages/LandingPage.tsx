@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useEffect, useState, useMemo } from 'react'
 import {
-  LogIn, LayoutDashboard, Search, X, Leaf, ChevronDown,
+  LogIn, LayoutDashboard, Search, X,
   TreePine, Ruler, Package, Scissors, ShoppingCart, Layers, Tractor,
   FileText, Map, Factory, Database, Building2, QrCode, History, UserCog,
 } from 'lucide-react'
@@ -60,6 +60,15 @@ export default function LandingPage() {
   const [q, setQ]           = useState('')
   const [sel, setSel]       = useState(new Set<string>())   // kategori terpilih
 
+  // pill navigasi mengecil setelah halaman digulir sedikit
+  const [ringkas, setRingkas] = useState(false)
+  useEffect(() => {
+    const cek = () => setRingkas(window.scrollY > 24)
+    cek()
+    window.addEventListener('scroll', cek, { passive: true })
+    return () => window.removeEventListener('scroll', cek)
+  }, [])
+
   useEffect(() => {
     api.get('/admin/landing-config').then(r => setConfig(r.data)).catch(() => {})
   }, [])
@@ -86,19 +95,20 @@ export default function LandingPage() {
 
   return (
     <div className="st-app">
-      {/* Bar judul */}
-      <header className="st-judul">
-        <img src="/puhh-logo-v4.png" alt="PUHH" />
-        <b>PUHH&amp;IN</b>
-        <span className="st-sub hidden sm:inline">Penatausahaan Hasil Hutan</span>
-        <div style={{ flex: 1 }} />
+      {/* Navigasi: kapsul melayang di atas hero, mengecil saat digulir */}
+      <header className="st-pill" data-ringkas={ringkas ? '1' : undefined}>
+        <Link to="/" className="st-pill-merek" aria-label="PUHH&IN — Beranda">
+          <img src="/puhh-logo-v4.png" alt="" />
+          <b>PUHH&amp;IN</b>
+          <span className="st-pill-sub">Penatausahaan Hasil Hutan</span>
+        </Link>
+        <button type="button" onClick={keAtlas} className="st-pill-tautan">Modul</button>
         {user ? (
-          <Link to="/dashboard" className="st-tombol"><LayoutDashboard size={14} /> Dashboard</Link>
+          <Link to="/dashboard" className="st-pill-aksi"><LayoutDashboard size={14} /> Dashboard</Link>
         ) : (
-          <Link to="/login" className="st-tombol"><LogIn size={14} /> Masuk</Link>
+          <Link to="/login" className="st-pill-aksi"><LogIn size={14} /> Masuk</Link>
         )}
       </header>
-      <div className="st-tabdok"><span><Leaf size={12} style={{ color: 'var(--c-accent2)' }} /> Beranda</span></div>
 
       {/* Hero satu layar penuh (latar = foto landing dari Pengaturan Landing); atlas modul di bawahnya */}
       <section className="st-layar" style={config.photo_url ? { backgroundImage: 'linear-gradient(90deg, rgba(15,33,56,.92) 0%, rgba(15,33,56,.75) 40%, rgba(15,33,56,0) 70%), url(' + config.photo_url + ')' } : undefined}>
@@ -106,14 +116,7 @@ export default function LandingPage() {
           <div className="st-hero-sapa">{user ? 'Selamat datang kembali, ' + (user.nama || user.username) : 'Selamat datang di PUHH&IN'}</div>
           <h1>Setiap batang punya jejak,<br /><em>setiap petak punya data.</em></h1>
           <p>Penatausahaan hasil hutan PT. ITCI Kartika Utama: cruising, pengukuran dan LHP, penjualan SKSHHK, laporan pajak, hingga peta spasial.</p>
-          <div className="st-layar-aksi">
-            <button type="button" onClick={keAtlas} className="st-layar-utama"><ChevronDown size={18} /> Buka modul</button>
-            {user
-              ? <Link to="/dashboard" className="st-layar-kedua"><LayoutDashboard size={16} /> Dashboard</Link>
-              : <Link to="/login" className="st-layar-kedua"><LogIn size={16} /> Masuk</Link>}
-          </div>
         </div>
-        <button type="button" onClick={keAtlas} className="st-layar-gulir" aria-label="Gulir ke daftar modul" title="Gulir ke daftar modul"><ChevronDown size={22} /></button>
       </section>
 
       <div className="st-badan">

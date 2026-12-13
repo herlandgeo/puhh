@@ -1320,3 +1320,35 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .kpi-label-aksi { all: unset; padding: 4px 0; margin: -4px 0; display: flex; align-items: center; gap: 4px; cursor: pointer; border-radius: 3px; }
 .kpi-label-aksi:hover { text-decoration: underline; }
 .kpi-label-aksi:focus-visible { outline: 2px solid var(--c-accent2); outline-offset: 2px; }
+
+/* ── HALAMAN DEPAN: navigasi kapsul melayang ──────────────────────────────
+   Kaca buram selalu berbingkai (profil UX: tanpa blur tanpa garis). Hero kini setinggi layar penuh. */
+.st-layar { min-height: 100vh; }
+@supports (height: 100svh) { .st-layar { min-height: 100svh; } }
+.st-layar-isi { padding-top: 96px; }
+.st-pill { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 40;
+  width: min(760px, calc(100% - 24px)); height: 52px; padding: 0 8px 0 14px;
+  display: flex; align-items: center; gap: 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--c-surface) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-border) 80%, transparent);
+  box-shadow: 0 6px 24px rgba(15,33,56,.18);
+  backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px);
+  transition: top .2s ease, height .2s ease, width .2s ease, box-shadow .2s ease; }
+.st-pill[data-ringkas] { top: 8px; height: 42px; width: min(520px, calc(100% - 24px)); box-shadow: 0 4px 16px rgba(15,33,56,.22); }
+.st-pill-merek { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; color: var(--c-text); text-decoration: none; }
+.st-pill-merek img { width: 24px; height: 24px; object-fit: contain; flex-shrink: 0; }
+.st-pill-merek b { font-size: 13.5px; letter-spacing: .04em; }
+.st-pill-sub { font-size: 12px; color: var(--c-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-pill[data-ringkas] .st-pill-sub { display: none; }
+.st-pill-tautan { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--c-text); cursor: pointer; }
+.st-pill-tautan:hover { background: var(--c-surface2); }
+.st-pill-aksi { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; color: #fff; background: var(--c-accent); text-decoration: none; white-space: nowrap; }
+.st-pill-aksi:hover { background: #16304f; }
+:root[data-theme="dark"] .st-pill-aksi { color: #1c1d20; }
+.st-pill[data-ringkas] .st-pill-tautan, .st-pill[data-ringkas] .st-pill-aksi { height: 30px; }
+.st-pill a:focus-visible, .st-pill button:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
+@media (max-width: 640px) { .st-pill-sub { display: none; } .st-pill-tautan { padding: 0 10px; } }
+/* tanpa blur (peramban lama): latar padat supaya teks tetap terbaca di atas foto */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .st-pill { background: var(--c-surface); } }
+@media (prefers-reduced-motion: reduce) { .st-pill { transition: none; } }
