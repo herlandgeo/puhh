@@ -703,14 +703,15 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         _ => "(t.modul = ANY($2) OR t.modul = ANY($3) OR t.diajukan_oleh = $1)",
     };
     let sql = format!(
-        "SELECT {KOLOM}, octet_length(t.badan) AS ukuran FROM t_persetujuan t
+        "SELECT {KOLOM}, octet_length(t.badan) AS ukuran,
+                EXTRACT(EPOCH FROM GREATEST(t.diajukan_pada, t.ditinjau_pada, t.diputus_pada))::float8 AS urut FROM t_persetujuan t
          WHERE {syarat}
            AND ($5 = '' OR t.status = $5 OR ($5 = 'terbuka' AND t.status IN ('menunggu','ditinjau','gagal'))
                 OR ($5 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
            AND ($6 = '' OR t.modul = $6)
            AND ($8 OR t.diajukan_role IS DISTINCT FROM 'admin' OR t.modul = 'industri' OR t.diajukan_oleh = $1)
            AND ($7 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $7 || '%')
-         ORDER BY t.diajukan_pada DESC LIMIT 500"
+         ORDER BY urut DESC, t.id DESC LIMIT 500"
     );
     let mut rows = db::semua(
         &s.pool,
@@ -727,7 +728,9 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
             sqlx::query(SQL_PLUGIN).bind(lihat_semua).bind(id).bind(&status).bind(&modul).bind(&cari),
         )
         .await?);
-        rows.sort_by(|x, y| y["diajukan_pada"].as_str().cmp(&x["diajukan_pada"].as_str()));
+        // terbaru dulu menurut perubahan terakhir; `diajukan_pada` berbentuk "Fri, 05 Dec …" jadi tak bisa diurut sebagai teks
+        let k = |r: &Map<String, Value>| r["urut"].as_f64().unwrap_or(0.0);
+        rows.sort_by(|x, y| k(y).total_cmp(&k(x)));
         rows.truncate(500);
     }
     Ok(Json(json!({ "data": rows, "modul": modul_json() })).into_response())
@@ -743,7 +746,8 @@ SELECT * FROM (
          CASE p.status WHEN 'diajukan' THEN 'menunggu' ELSE p.status END AS status,
          p.diajukan_oleh, p.diajukan_nama, p.diajukan_pada,
          NULL::text AS ditinjau_nama, p.ditinjau_pada, NULL::text AS diputus_nama, p.diputus_pada,
-         p.catatan, NULL::int AS hasil_status, NULL::bigint AS ukuran
+         p.catatan, NULL::int AS hasil_status, NULL::bigint AS ukuran,
+         EXTRACT(EPOCH FROM GREATEST(p.diajukan_pada, p.ditinjau_pada, p.diputus_pada))::float8 AS urut
     FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id
    WHERE ($1::bool OR p.diajukan_oleh = $2::int)
 ) t
@@ -751,7 +755,7 @@ WHERE ($3 = '' OR t.status = $3 OR ($3 = 'terbuka' AND t.status IN ('menunggu','
        OR ($3 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
   AND ($4 = '' OR $4 = 'plugin')
   AND ($5 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $5 || '%')
-ORDER BY t.diajukan_pada DESC LIMIT 500";
+ORDER BY t.urut DESC LIMIT 500";
 
 fn modul_json() -> Value {
     let mut v: Vec<Value> = MODUL.iter().map(|(k, n, c)| json!({ "kunci": k, "nama": n, "cakupan": c })).collect();
