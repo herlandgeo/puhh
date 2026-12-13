@@ -318,23 +318,23 @@ function setLines(){const d=+S.dpi,r=n=>Math.max(0,Math.round((+n||0)*d)),L=(+S.
 /* Template Label PHL: posisi proporsional terhadap ukuran label (dot) */
 /* Tata letak Label PHL dalam pecahan label [x, y, lebar, tinggi]: dipakai ZPL DAN pratinjau supaya sama.
    Teks digambar sebagai grafik (^GFA) dengan huruf Times New Roman, karena printer tak punya font itu. */
-const TATA={logo:[.035,.035,.27,.27],kem:[.32,.07,.65,.075,1],rep:[.32,.16,.65,.075,1],pt:[.04,.33,.92,.07,1],
-  qrY:.43,qrB:.29,qrK:.2,bc:[.04,.735,.92,.05,0],svlk:[.3,.795,.4,.13],phl:[.04,.935,.92,.045,0]};
+const TATA={logo:[.015,.016,.199,.203],kem:[.298,.067,.62,.0465,1],rep:[.298,.118,.62,.0465,1],pt:[.04,.236,.92,.0465,1],
+  qrX:.051,qrY:.337,qrB:.282,qrK:.212,bc:[.04,.679,.92,.042,0],svlk:[.367,.769,.254,.153],phl:[.04,.949,.92,.034,0]};
 const dotLabel=s=>{const d=+s.dpi||8;return {W:Math.round((+s.w||76.2)*d),H:Math.round((+s.l||76.2)*d)}};
-function qrTata(W){const mq=Math.max(1,Math.floor(W*TATA.qrB/29)),ms=Math.max(1,Math.floor(W*TATA.qrK/29));
-  return {mq,ms,xs:[Math.round(W*.04),Math.round((W-ms*29)/2),Math.round(W*.96-mq*29)]}}
-function zplPhl(s){const {W,H}=dotLabel(s),p=Math.round,q=qrTata(W),qy=p(H*TATA.qrY);
+function qrTata(W,H){const mq=Math.max(1,Math.round(W*TATA.qrB/25)),ms=Math.max(1,Math.round(W*TATA.qrK/25)),p=Math.round,yb=p(H*TATA.qrY);
+  return {mq,ms,yb,ym:p(yb+(mq-ms)*25/2),xs:[p(W*TATA.qrX),p((W-ms*25)/2),p(W*(1-TATA.qrX)-mq*25)]}}
+function zplPhl(s){const {W,H}=dotLabel(s),p=Math.round,q=qrTata(W,H);
   const t=([x,y,w,h,b],isi)=>`^FO${p(x*W)},${p(y*H)}{{teks:${p(w*W)}x${p(h*H)}:${b}|${isi}}}^FS`;
   const g=([x,y,w,h],k)=>`^FO${p(x*W)},${p(y*H)}{{logo_${k}:${p(w*W)}x${p(h*H)}}}^FS`;
-  return ['^XA','^CI28',g(TATA.logo,'kiri'),t(TATA.kem,'KEMENTERIAN KEHUTANAN'),t(TATA.rep,'REPUBLIK INDONESIA'),t(TATA.pt,'{{perusahaan}}'),
-    `^FO${q.xs[0]},${qy}^BQN,2,${q.mq}^FDQA,{{id_barcode}}^FS`,
-    `^FO${q.xs[1]},${qy+p((q.mq-q.ms)*29/2)}^BQN,2,${q.ms}^FDQA,{{id_barcode}}^FS`,
-    `^FO${q.xs[2]},${qy}^BQN,2,${q.mq}^FDQA,{{id_barcode}}^FS`,
+  return ['^XA','^CI28','^FXPHL2',g(TATA.logo,'kiri'),t(TATA.kem,'KEMENTERIAN KEHUTANAN'),t(TATA.rep,'REPUBLIK INDONESIA'),t(TATA.pt,'{{perusahaan}}'),
+    `^FO${q.xs[0]},${q.yb}^BQN,2,${q.mq}^FDQA,{{id_barcode}}^FS`,
+    `^FO${q.xs[1]},${q.ym}^BQN,2,${q.ms}^FDQA,{{id_barcode}}^FS`,
+    `^FO${q.xs[2]},${q.yb}^BQN,2,${q.mq}^FDQA,{{id_barcode}}^FS`,
     t(TATA.bc,'{{id_barcode}}'),g(TATA.svlk,'svlk'),t(TATA.phl,'{{phl}}'),'^XZ'].join('\n')}
 /* Teks satu baris: Times New Roman, di tengah kotak, dirapatkan bila terlalu lebar */
 function tulis(g,x,y,w,h,teks,tebal){g.save();g.fillStyle='#000';g.font=`${tebal?'bold ':''}${h}px "Times New Roman",Times,serif`;
   g.textAlign='center';g.textBaseline='middle';const lb=g.measureText(teks).width,sx=lb>w?w/lb:1;
-  g.translate(x+w/2,y+h/2+h*.06);g.scale(sx,1);g.fillText(teks,0,0);g.restore()}
+  g.translate(x+w/2,y+h/2);g.scale(sx,1);g.fillText(teks,0,0);g.restore()}
 function keGfa(c){const w=c.width,h=c.height,px=c.getContext('2d').getImageData(0,0,w,h).data,bpr=Math.ceil(w/8);let hex='';
   for(let y=0;y<h;y++)for(let b=0;b<bpr;b++){let v=0;for(let i=0;i<8;i++){const x=b*8+i;if(x<w){const o=(y*w+x)*4;
     if(px[o+3]>127&&px[o]*.299+px[o+1]*.587+px[o+2]*.114<140)v|=128>>i}}hex+=v.toString(16).padStart(2,'0').toUpperCase()}
@@ -440,14 +440,14 @@ $('#cariId').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.me
 const QRC={},QIMG={},MAKS_PV=24;let tPv;
 const muatGb=u=>QIMG[u]||(QIMG[u]=new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=u}));
 /* Satu label sebagai gambar (titik printer), kertas kuning: sama dengan susunan ZPL Label PHL */
-async function gambarLabel(v){const {W,H}=dotLabel(S),q=qrTata(W),c=document.createElement('canvas');c.width=W;c.height=H;
+async function gambarLabel(v){const {W,H}=dotLabel(S),q=qrTata(W,H),c=document.createElement('canvas');c.width=W;c.height=H;
   const g=c.getContext('2d'),P=([x,y,w,h])=>[x*W,y*H,w*W,h*H];g.fillStyle='#f5c400';g.fillRect(0,0,W,H);
   const logo=(k,b)=>{const im=IMG[k];if(!im)return;const [x,y,w,h]=P(b),sk=Math.min(w/im.width,h/im.height);g.drawImage(im,x+(w-im.width*sk)/2,y+(h-im.height*sk)/2,im.width*sk,im.height*sk)};
   logo('kiri',TATA.logo);logo('svlk',TATA.svlk);
   for(const [b,t] of [[TATA.kem,'KEMENTERIAN KEHUTANAN'],[TATA.rep,'REPUBLIK INDONESIA'],[TATA.pt,v.perusahaan||''],[TATA.bc,v.id_barcode||''],[TATA.phl,v.phl||'']]){const [x,y,w,h]=P(b);tulis(g,x,y,w,h,t,b[4])}
-  const qy=H*TATA.qrY,qs=[[v.qr1||v.id_barcode,q.mq,0],[v.qr2||v.id_barcode,q.ms,(q.mq-q.ms)*29/2],[v.qr3||v.id_barcode,q.mq,0]];
+  const qs=[[v.qr1||v.id_barcode,q.mq,q.yb],[v.qr2||v.id_barcode,q.ms,q.ym],[v.qr3||v.id_barcode,q.mq,q.yb]];
   g.imageSmoothingEnabled=false;g.globalCompositeOperation='multiply';
-  for(let i=0;i<3;i++){const [t,m,dy]=qs[i],im=QRC[t]&&await muatGb(QRC[t]);if(im)g.drawImage(im,q.xs[i],qy+dy,m*29,m*29)}
+  for(let i=0;i<3;i++){const [t,m,y]=qs[i],im=QRC[t]&&await muatGb(QRC[t]);if(im)g.drawImage(im,q.xs[i]-2*m,y-2*m,m*29,m*29)}
   g.globalCompositeOperation='source-over';
   if(S.tepi==='1'){const lw=Math.max(2,Math.round(+S.dpi*.4));g.lineWidth=lw;g.strokeRect(lw/2,lw/2,W-lw,H-lw)}
   return c.toDataURL('image/png')}
@@ -519,7 +519,7 @@ $('#guide').innerHTML=G.map(([t,d,s])=>`<div class="panel"><header><h2>${t}</h2>
   S=Object.assign({},SDEF,UM.set);Object.entries(SF).forEach(([k,s])=>$(s).value=S[k]);muatLogo('kiri');muatLogo('svlk');
   if(!T.length)T=[{id:'phl',urut:0,name:'Label PHL',zpl:zplPhl(S),vals:SAMPLEV}];
   /* Template Label PHL buatan versi lama (font printer, isi menumpuk di tengah) diganti susunan baru */
-  T.forEach(t=>{if(/^Label PHL/.test(t.name)&&!t.zpl.includes('{{teks:')){t.zpl=zplPhl(S);t.name=`Label PHL ${S.w}x${S.l} mm`;simpanTpl(t,true)}});
+  T.forEach(t=>{if(/^Label PHL/.test(t.name)&&!t.zpl.includes('^FXPHL2')){t.zpl=zplPhl(S);t.name=`Label PHL ${S.w}x${S.l} mm`;simpanTpl(t,true)}});
   cur=Math.min(Math.max(0,UM.cur|0),T.length-1);renderTplSel();load();renderErr();
 })();
 }
