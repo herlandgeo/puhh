@@ -19,7 +19,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan, OPSI_KELOMPOK } from '../components/Saring'
 import { useConfirm, useMintaAlasan } from '../components/ConfirmModal'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
@@ -1053,7 +1053,25 @@ function RekapPenjualan() {
     } catch {} finally { setLoading(false) }
   }
 
-  React.useEffect(() => { load() }, [])
+  const kosongRekap = { tgl_dari:'', tgl_ke:'', pembeli:'', bulan:'' }
+  React.useEffect(() => { load(filters) }, [filters])  // eslint-disable-line react-hooks/exhaustive-deps
+  const aktifRekap = [filters.bulan, filters.tgl_dari || filters.tgl_ke, filters.pembeli].filter(Boolean).length
+  usePanelSamping(
+    <>
+      <GrupPanel label="Periode" aktif={(filters.bulan || filters.tgl_dari || filters.tgl_ke) ? 1 : 0}>
+        <label className="pf-medan">
+          <span className="pf-label">Bulan</span>
+          <input className="input" type="month" value={filters.bulan}
+            onChange={e => setFilters(f => ({ ...f, bulan: e.target.value }))}/>
+        </label>
+        <RentangTanggal dari={filters.tgl_dari} sampai={filters.tgl_ke}
+          onDari={v => setFilters(f => ({ ...f, tgl_dari: v }))} onSampai={v => setFilters(f => ({ ...f, tgl_ke: v }))} />
+      </GrupPanel>
+      <GrupPanel label="Pembeli" aktif={filters.pembeli ? 1 : 0}>
+        <KotakCari value={filters.pembeli} onCari={v => setFilters(f => ({ ...f, pembeli: v }))} placeholder="Semua pembeli" />
+      </GrupPanel>
+      <TombolBersihkan aktif={aktifRekap} onClick={() => setFilters(kosongRekap)} />
+    </>, [filters])
 
   const TH = ({title}: { title: ReactNode }) => (
     <div className="px-4 py-3 font-display font-bold text-sm"
@@ -1062,26 +1080,6 @@ function RekapPenjualan() {
 
   return (
     <div className="space-y-4">
-      {/* Filter */}
-      <div className="card p-4">
-        <div className="flex flex-wrap gap-3 items-end">
-          <label className="flex flex-col gap-0.5"><span className="pf-label">Bulan</span>
-            <input className="input w-auto" type="month" value={filters.bulan}
-              onChange={e => setFilters(f=>({...f,bulan:e.target.value}))}/></label>
-          <label className="flex flex-col gap-0.5"><span className="pf-label">atau dari tanggal</span>
-            <input className="input w-auto" type="date" value={filters.tgl_dari}
-              onChange={e => setFilters(f=>({...f,tgl_dari:e.target.value}))}/></label>
-          <label className="flex flex-col gap-0.5"><span className="pf-label">sampai tanggal</span>
-            <input className="input w-auto" type="date" value={filters.tgl_ke}
-              onChange={e => setFilters(f=>({...f,tgl_ke:e.target.value}))}/></label>
-          <label className="flex flex-col gap-0.5"><span className="pf-label">Pembeli</span>
-            <input className="input" style={{maxWidth:200}} placeholder="Semua pembeli" value={filters.pembeli}
-              onChange={e => setFilters(f=>({...f,pembeli:e.target.value}))}/></label>
-          <button className="btn btn-primary btn-sm" onClick={() => load(filters)}><Search size={13}/> Terapkan</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => { const f={tgl_dari:'',tgl_ke:'',pembeli:'',bulan:''}; setFilters(f); load(f) }}>Bersihkan</button>
-        </div>
-      </div>
-
       {loading ? (
         <div className="card p-8 text-center">
           <Spinner size={32} className="ld-tengah mb-2" />
@@ -1370,7 +1368,6 @@ function bulanOpts() {
 
 function RekapSKSHHK() {
   const [fil,      setFil]      = React.useState({ bulan:'', customer:'', kelompok_jenis:'' })
-  const [inputCust,setInputCust]= React.useState('')
   const [rows,     setRows]     = React.useState<Rec[]>([])
   const [totals,   setTotals]   = React.useState<Rec>({})
   const [loading,  setLoading]  = React.useState(true)
@@ -1390,16 +1387,24 @@ function RekapSKSHHK() {
     finally { setLoading(false) }
   }, [])
 
-  React.useEffect(() => { load({ bulan:'', customer:'', kelompok_jenis:'' }) }, [])
-
-  const applyFilter = () => {
-    const f = { ...fil, customer: inputCust }
-    setFil(f); load(f)
-  }
-  const resetFilter = () => {
-    const f = { bulan:'', customer:'', kelompok_jenis:'' }
-    setFil(f); setInputCust(''); load(f)
-  }
+  React.useEffect(() => { load(fil) }, [fil])  // eslint-disable-line react-hooks/exhaustive-deps
+  const aktifSks = [fil.bulan, fil.customer, fil.kelompok_jenis].filter(Boolean).length
+  usePanelSamping(
+    <>
+      <GrupPanel label="Periode" aktif={fil.bulan ? 1 : 0}>
+        <PilihSaring label="Bulan" semua="Semua bulan" value={fil.bulan}
+          onChange={v => setFil(f => ({ ...f, bulan: v }))}
+          opsi={BULAN.map(o => ({ value: o.val, label: o.lbl }))} />
+      </GrupPanel>
+      <GrupPanel label="Pembeli" aktif={fil.customer ? 1 : 0}>
+        <KotakCari value={fil.customer} onCari={v => setFil(f => ({ ...f, customer: v }))} placeholder="Nama pembeli…" />
+      </GrupPanel>
+      <GrupPanel label="Kayu" aktif={fil.kelompok_jenis ? 1 : 0}>
+        <PilihSaring label="Kelompok jenis" semua="Semua kelompok" value={fil.kelompok_jenis}
+          onChange={v => setFil(f => ({ ...f, kelompok_jenis: v }))} opsi={OPSI_KELOMPOK} />
+      </GrupPanel>
+      <TombolBersihkan aktif={aktifSks} onClick={() => setFil({ bulan:'', customer:'', kelompok_jenis:'' })} />
+    </>, [fil])
 
   // querystring rekap SKSHHK - dipakai tombol pratinjau & unduhan
   const qsRekapSks = () => {
@@ -1415,38 +1420,9 @@ function RekapSKSHHK() {
 
   return (
     <div className="space-y-4">
-      {/* Filter bar */}
-      <div className="card p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label htmlFor="pj-isian-15" className="label">Bulan</label>
-            <select id="pj-isian-15" className="input" value={fil.bulan}
-              onChange={e => setFil(f=>({...f, bulan:e.target.value}))}>
-              <option value="">- Semua Bulan -</option>
-              {BULAN.map(o=><option key={o.val} value={o.val}>{o.lbl}</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="pj-isian-16" className="label">Pembeli</label>
-            <input id="pj-isian-16" className="input" placeholder="Nama pembeli…"
-              value={inputCust} onChange={e=>setInputCust(e.target.value)}
-              onKeyDown={e=>e.key==='Enter'&&applyFilter()}/>
-          </div>
-          <div>
-            <label htmlFor="pj-isian-17" className="label">Kelompok Jenis</label>
-            <select id="pj-isian-17" className="input" value={fil.kelompok_jenis}
-              onChange={e=>setFil(f=>({...f,kelompok_jenis:e.target.value}))}>
-              <option value="">- Semua -</option>
-              <option value="Meranti">Meranti</option>
-              <option value="RC">RC</option>
-            </select>
-          </div>
-        </div>
-        <div className="flex gap-2 mt-3">
-          <button onClick={applyFilter} disabled={loading} className="btn btn-primary btn-sm">
-            {loading ? <RefreshCw size={13} className="animate-spin"/> : <Search size={13}/>} Tampilkan
-          </button>
-          <button onClick={resetFilter} className="btn btn-secondary btn-sm">Bersihkan</button>
+      <div className="bf">
+        <div className="flex gap-2 items-center">
+          <span className="text-xs" style={{color:'var(--c-text2)'}}>Penyaring ada di panel kiri</span>
           <div className="flex-1"/>
           <button onClick={()=>window.print()} className="btn btn-secondary btn-sm" title="Cetak / PDF">
             <FileText size={13}/> PDF
@@ -1557,7 +1533,6 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const [pages,     setPages]     = useState(1)
   const [loading,   setLoading]   = useState(false)
   const [q,         setQ]         = useState('')
-  const [inputQ,    setInputQ]    = useState('')
   const [form,      setForm]      = useState<Rec | null>(null)
   const [saving,    setSaving]    = useState(false)
   const [summary,   setSummary]   = useState<Rec | null>(null)
@@ -1608,7 +1583,13 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 
   useEffect(() => { load(); loadSummary() }, [load, loadSummary])
 
-  const applySearch = (e: FormEvent) => { e.preventDefault(); setQ(inputQ); setPage(1) }
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian" aktif={q ? 1 : 0}>
+        <KotakCari value={q} onCari={v => { setQ(v); setPage(1) }} placeholder="No. SKSHHK, DKB, PO, tujuan…" />
+      </GrupPanel>
+      <TombolBersihkan aktif={q ? 1 : 0} onClick={() => { setQ(''); setPage(1) }} />
+    </>, [q])
 
   const doSave = async () => {
     const d = form
@@ -1683,14 +1664,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 
       {/* Action bar */}
       <div className="flex flex-wrap gap-2 items-center">
-        <form onSubmit={applySearch} className="flex gap-2 flex-1 min-w-48">
-          <div className="relative flex-1">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color:'var(--c-text3)' }}/>
-            <input className="input pl-9 text-sm" placeholder="Cari No SKSHHK, DKB, PO, tujuan…"
-              value={inputQ} onChange={e => setInputQ(e.target.value)}/>
-          </div>
-          <button aria-label="Cari" title="Cari" type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
-        </form>
+        <div className="flex-1"/>
         {canEdit && (
           <button onClick={() => setForm({ ...emptyForm })} className="btn btn-primary btn-sm">
             <Plus size={13}/> Input Penjualan Stapel
@@ -1986,7 +1960,7 @@ export default function PenjualanPage() {
         <RingkasPanel label="Pembeli" nilai={fmtN(stats?.summary?.total_pembeli)} />
       </GrupPanel>
     </>
-  ) : null,
+  ) : false,
     [tab, filter, stats, pg.total])
 
   // Perintah halaman dikirim ke pita di kepala layar, bukan digambar sendiri
