@@ -319,7 +319,7 @@ const logoAktif=()=>Object.assign({},LOGO_BAWAAN,UM.logo);
 const IMG={},GF={};
 function muatLogo(k){delete IMG[k];Object.keys(GF).forEach(x=>x.startsWith(k+':')&&delete GF[x]);const u=logoAktif()[k];
   const pv=$('#pvLogo'+(k==='kiri'?'Kiri':'Svlk')),pv2=$(k==='kiri'?'#pvLogo':'#pvSvlk');
-  [pv,pv2].forEach(e=>{e.hidden=!u;if(u)e.src=u});if(k==='svlk')$('#pvSvlkT').hidden=!!u;
+  [pv,pv2].forEach(e=>{e.hidden=!u;if(u)e.src=u});if(k==='svlk')$('#pvSvlkT').style.display=u?'none':'';
   if(u){const im=new Image();im.onload=()=>IMG[k]=im;im.src=u}if(typeof tundaPv==='function')tundaPv()}
 function gfa(k,w,h){const im=IMG[k];if(!im||!w||!h)return '';const kc=k+':'+w+'x'+h;if(GF[kc])return GF[kc];
   const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);
