@@ -1,19 +1,19 @@
-/** Dashboard pemasaran: stok, penjualan per bulan, nominal per buyer. PDF & Excel dibuat dari data yang sama. */
+/** Dashboard pemasaran: stok, penjualan per bulan, nominal per buyer, mutasi stok. PDF & Excel dibuat dari data yang sama. */
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, bukaPdfLaporan, unduhPdfLaporan, type NominalData, type RekapData } from '../api'
-import { angka, bangunLaporan, daftarTahun, DIAMETER_MIN, fmtAngka, fmtRp, lengkapiKelas, type StokData } from '../domain/pemasaran'
+import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { api, bukaPdfLaporan, unduhPdfLaporan, type MutasiData, type NominalData, type RekapData } from '../api'
+import { angka, bangunLaporan, daftarTahun, DIAMETER_MIN, fmtAngka, fmtRp, lengkapiKelas, mutasiBulanan, nominalPerBuyer, rencanaBuyer, type StokData } from '../domain/pemasaran'
 import { buatExcelBase64 } from '../ekspor'
 import { unduhBiner } from '../puhh'
 import { Kartu, Kosong, Pesan, useMuat } from '../ui'
 
 const WARNA = { navy: '#1e3a5f', biru: '#2563eb', kuning: '#f59e0b', hijau: '#16a34a', abu: '#94a3b8' }
 
-interface Ringkas { stok: StokData; rekap: RekapData; nominal: NominalData }
+interface Ringkas { stok: StokData; rekap: RekapData; nominal: NominalData; mutasi: MutasiData }
 
 async function muatRingkas(tahun: number): Promise<Ringkas> {
-  const [stok, rekap, nominal] = await Promise.all([api.stok(1), api.rekap(tahun), api.nominal(tahun)])
-  return { stok, rekap, nominal }
+  const [stok, rekap, nominal, mutasi] = await Promise.all([api.stok(1), api.rekap(tahun), api.nominal(tahun), api.mutasi(tahun)])
+  return { stok, rekap, nominal, mutasi }
 }
 
 export default function DashboardView() {
@@ -32,6 +32,7 @@ export default function DashboardView() {
       bulan: r.rekap.per_bulan,
       nominal: r.nominal,
       pembeli: r.rekap.per_pembeli,
+      mutasi: r.mutasi.bulan,
     })
   }
 
@@ -81,10 +82,11 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
     const kunci = `${tahun}-${String(k + 1).padStart(2, '0')}`
     return { bulan: label, volume: angka(r.rekap.per_bulan.find(b => b.bulan === kunci)?.volume) }
   })
-  const perBuyer = [...r.nominal.customers]
-    .sort((a, b) => angka(b.total_nominal) - angka(a.total_nominal))
-    .slice(0, 8)
-    .map(c => ({ buyer: c.customer ?? '—', nominal: angka(c.total_nominal) / 1e6, rencana: angka(c.total_rencana) / 1e6 }))
+  const perBuyer = nominalPerBuyer(r.nominal.customers, tahun).map(b => ({ buyer: b.buyer, nominal: b.nominal_jt, rencana: b.rencana_jt }))
+  const nilaiKontrak = r.nominal.customers.reduce((s, c) => s + rencanaBuyer(c, tahun), 0)
+  const mutasi = mutasiBulanan(r.mutasi.bulan)
+  const jm = mutasi.reduce((t, m) => ({ masuk: t.masuk + m.masuk, bucking: t.bucking + m.bucking, jual: t.jual + m.jual, afkir: t.afkir + m.afkir }),
+    { masuk: 0, bucking: 0, jual: 0, afkir: 0 })
   const perPembeli = [...r.rekap.per_pembeli]
     .sort((a, b) => angka(b.volume) - angka(a.volume))
     .slice(0, 8)
@@ -97,7 +99,7 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
         <Kartu label="Stok 30–39 cm" nilai={`${fmtAngka(kelas30.volume)} m³`} sub={`${fmtAngka(kelas30.batang, 0)} batang`} />
         <Kartu label={`Penjualan ${tahun}`} nilai={`${fmtAngka(r.nominal.grand_total_vol)} m³`} sub="volume terjual" />
         <Kartu label="Nominal penjualan" nilai={fmtRp(r.nominal.grand_total_nominal)} sub="sesuai harga kontrak" />
-        <Kartu label="Nilai rencana" nilai={fmtRp(r.nominal.grand_total_rencana)} sub="sisa kontrak × harga" />
+        <Kartu label="Nilai kontrak" nilai={fmtRp(nilaiKontrak)} sub={`kuota × harga, PO berlaku ${tahun}`} />
       </div>
 
       <div className="grid-grafik">
@@ -140,10 +142,11 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
                 <Tooltip formatter={(v: number) => `Rp ${fmtAngka(v)} jt`} />
                 <Legend />
                 <Bar dataKey="nominal" name="Nominal" fill={WARNA.hijau} radius={[0, 4, 4, 0]} />
-                <Bar dataKey="rencana" name="Rencana" fill={WARNA.kuning} radius={[0, 4, 4, 0]} />
+                <Bar dataKey="rencana" name="Rencana (nilai kontrak)" fill={WARNA.kuning} radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
+          <p className="redup">Rencana = kuota kontrak × harganya (awal & tiap perpanjangan) untuk PO yang berlaku pada {tahun}.</p>
         </section>
 
         <section className="kartu-grafik">
@@ -163,6 +166,52 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
           )}
         </section>
       </div>
+
+      <section className="kartu-grafik">
+        <h3>Mutasi stok {DIAMETER_MIN} cm up ({tahun}, m³)</h3>
+        {mutasi.length === 0 ? <Kosong>Belum ada data mutasi tahun {tahun}.</Kosong> : (
+          <>
+            <ResponsiveContainer width="100%" height={250}>
+              <ComposedChart data={mutasi} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="label" fontSize={11} />
+                <YAxis fontSize={11} />
+                <Tooltip formatter={(v: number) => `${fmtAngka(v)} m³`} />
+                <Legend />
+                <Bar dataKey="masuk" name="Masuk (LHP)" fill={WARNA.hijau} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="jual" name="Terjual" fill={WARNA.kuning} radius={[4, 4, 0, 0]} />
+                <Line dataKey="akhir" name="Stok akhir" stroke={WARNA.navy} strokeWidth={2} dot={{ r: 3 }} />
+              </ComposedChart>
+            </ResponsiveContainer>
+            <div className="tabel-wadah">
+              <table className="tabel">
+                <thead>
+                  <tr>
+                    <th>Bulan</th><th className="num">Stok awal</th><th className="num">Masuk (LHP)</th>
+                    <th className="num">Bucking (±)</th><th className="num">Terjual</th><th className="num">Afkir/DKDS</th><th className="num">Stok akhir</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mutasi.map(m => (
+                    <tr key={m.bulan}>
+                      <td>{m.label}</td><td className="num">{fmtAngka(m.awal)}</td><td className="num">{fmtAngka(m.masuk)}</td>
+                      <td className="num">{fmtAngka(m.bucking)}</td><td className="num">{fmtAngka(m.jual)}</td>
+                      <td className="num">{fmtAngka(m.afkir)}</td><td className="num">{fmtAngka(m.akhir)}</td>
+                    </tr>
+                  ))}
+                  <tr className="redup">
+                    <td><b>Jumlah</b></td><td className="num"><b>{fmtAngka(mutasi[0].awal)}</b></td>
+                    <td className="num"><b>{fmtAngka(jm.masuk)}</b></td><td className="num"><b>{fmtAngka(jm.bucking)}</b></td>
+                    <td className="num"><b>{fmtAngka(jm.jual)}</b></td><td className="num"><b>{fmtAngka(jm.afkir)}</b></td>
+                    <td className="num"><b>{fmtAngka(mutasi[mutasi.length - 1].akhir)}</b></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="redup">Stok awal + masuk ± bucking − terjual − afkir = stok akhir. Bucking = volume potongan masuk dikurangi batang induk yang dipotong. Terjual menurut tanggal SKSHHK; kayu {DIAMETER_MIN} cm up menurut diameter batang/potongannya sendiri.</p>
+          </>
+        )}
+      </section>
     </>
   )
 }

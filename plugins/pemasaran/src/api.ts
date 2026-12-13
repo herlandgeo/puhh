@@ -31,12 +31,25 @@ export interface RekapData {
   summary: Record<string, Angka>; per_pembeli: RekapPembeli[]; per_bulan: RekapBulan[]
 }
 
+/** Satu PO di hitungan nominal. `total_rencana` = kuota (m³); `total_rencana_nominal` = nilai kuota (Rp). */
+export interface NominalPo {
+  no_po: string; status: string; tgl_mulai: string | null; tgl_berakhir: string | null
+  total_rencana: Angka; total_rencana_nominal?: Angka; total_vol: Angka; total_nominal: Angka
+}
 export interface NominalBuyer {
   id_customer: number; customer: string | null; total_vol: Angka; total_nominal: Angka; total_rencana: Angka
+  total_rencana_nominal?: Angka; pos?: NominalPo[]
 }
 export interface NominalData {
   customers: NominalBuyer[]; grand_total_vol: Angka; grand_total_nominal: Angka; grand_total_rencana: Angka
+  grand_total_rencana_nominal?: Angka
 }
+/** Mutasi stok bulanan per kelompok jenis (m³), layanan `pemasaran.mutasi`. */
+export interface MutasiBaris {
+  bulan: string; kelompok: string; awal: number; masuk_lhp: number; masuk_bucking: number
+  keluar_jual: number; keluar_bucking: number; keluar_afkir: number; akhir: number
+}
+export interface MutasiData { tahun: number; diameter_min: number; bulan: MutasiBaris[] }
 
 export interface BapRow {
   /** kunci pratinjau/unduhan BAP (`/api/laporan/bap/{id_ba}/preview`) */
@@ -89,6 +102,7 @@ export const api = {
   psdh: (tglDari: string, tglKe: string) =>
     panggil<PsdhData>('pemasaran.baca', { jalur: `/api/laporan/psdh?tgl_dari=${tglDari}&tgl_ke=${tglKe}` }),
   rekap: (tahun: number) => panggil<RekapData>('pemasaran.baca', { jalur: `/api/penjualan/rekap?tahun=${tahun}` }),
+  mutasi: (tahun: number, min = 40) => panggil<MutasiData>('pemasaran.mutasi', { tahun, min }),
   nominal: (tahun: number) => panggil<NominalData>('pemasaran.baca', { jalur: `/api/laporan/nominal-penjualan?tahun=${tahun}` }),
   bap: () => panggil<BapRow[]>('pemasaran.baca', { jalur: '/api/laporan/bap' }),
   bapDetail: (idBa: string) => panggil<BapDetail>('pemasaran.baca', { jalur: `/api/laporan/bap/${encodeURIComponent(idBa)}` }),

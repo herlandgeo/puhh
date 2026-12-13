@@ -204,6 +204,78 @@ pub async fn stok(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     }))
 }
 
+/// Tiap batang LHP (bukan VOID) dan potongan bucking ≥ diameter `$2` sebagai satu peristiwa masuk–keluar.
+/// Batang masuk pada tanggal LHP, keluar pada peristiwa PERTAMA: terjual, di-bucking, atau diafkir;
+/// potongan masuk pada tanggal bucking, keluar saat terjual/diafkir (aturan stok Rekap Bulanan & tren
+/// stok Dashboard). Keluar sebelum masuk (salah tanggal) dianggap pada tanggal masuk, jadi
+/// stok awal + masuk − keluar = stok akhir selalu tepat.
+const SQL_MUTASI: &str = "
+WITH b AS (
+  SELECT make_date($1::int, m, 1) AS awal, (make_date($1::int, m, 1) + INTERVAL '1 month - 1 day')::date AS akhir
+  FROM generate_series(1, 12) m WHERE make_date($1::int, m, 1) <= (NOW() AT TIME ZONE 'Asia/Makassar')::date
+), jual AS (
+  SELECT id_kayu, is_bucking, MIN(tanggal_skshhk) AS t FROM t_penjualan GROUP BY 1, 2
+), afk AS (
+  SELECT ab.id_kayu, ab.is_bucking, MIN(a.tanggal) AS t FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id GROUP BY 1, 2
+), bck AS (
+  SELECT k.id_batang_induk AS id, MIN(COALESCE(k.tanggal_bucking, l.tanggal_lhp, l.created_at::date)) AS t
+  FROM t_bucking k JOIN t_lhp_batang l ON l.id_kayu = k.id_batang_induk GROUP BY 1
+), item AS (
+  SELECT COALESCE(l.kelompok_jenis, 'RC') AS kel, l.volume_m3 AS vol, 'lhp' AS jm,
+         COALESCE(l.tanggal_lhp, l.created_at::date) AS masuk, x.t AS keluar, x.j AS jk
+  FROM t_lhp_batang l
+  LEFT JOIN jual j ON j.id_kayu = l.id_kayu AND NOT j.is_bucking
+  LEFT JOIN afk f ON f.id_kayu = l.id_kayu AND NOT f.is_bucking
+  LEFT JOIN bck ON bck.id = l.id_kayu
+  LEFT JOIN LATERAL (SELECT v.t, v.j FROM (VALUES (j.t, 'jual'), (bck.t, 'bucking'), (f.t, 'afkir')) v(t, j)
+                     WHERE v.t IS NOT NULL ORDER BY v.t LIMIT 1) x ON TRUE
+  WHERE l.status_baris <> 'VOID' AND l.diameter_rata_cm > $2
+  UNION ALL
+  SELECT COALESCE(i.kelompok_jenis, 'RC'), k.volume_m3, 'bucking',
+         COALESCE(k.tanggal_bucking, i.tanggal_lhp, i.created_at::date), x.t, x.j
+  FROM t_bucking k JOIN t_lhp_batang i ON i.id_kayu = k.id_batang_induk
+  LEFT JOIN jual j ON j.id_kayu = k.id_potongan AND j.is_bucking
+  LEFT JOIN afk f ON f.id_kayu = k.id_potongan AND f.is_bucking
+  LEFT JOIN LATERAL (SELECT v.t, v.j FROM (VALUES (j.t, 'jual'), (f.t, 'afkir')) v(t, j)
+                     WHERE v.t IS NOT NULL ORDER BY v.t LIMIT 1) x ON TRUE
+  WHERE k.diameter_rata_cm > $2
+), ev AS (
+  SELECT kel, vol, jm, masuk, CASE WHEN keluar < masuk THEN masuk ELSE keluar END AS keluar, jk FROM item
+)
+SELECT COALESCE(json_agg(r ORDER BY r.bulan, r.kelompok), '[]'::json) FROM (
+  SELECT TO_CHAR(b.awal, 'YYYY-MM') AS bulan, e.kel AS kelompok,
+         ROUND(COALESCE(SUM(e.vol) FILTER (WHERE e.masuk < b.awal AND (e.keluar IS NULL OR e.keluar >= b.awal)), 0), 2)::float8 AS awal,
+         ROUND(COALESCE(SUM(e.vol) FILTER (WHERE e.masuk BETWEEN b.awal AND b.akhir AND e.jm = 'lhp'), 0), 2)::float8 AS masuk_lhp,
+         ROUND(COALESCE(SUM(e.vol) FILTER (WHERE e.masuk BETWEEN b.awal AND b.akhir AND e.jm = 'bucking'), 0), 2)::float8 AS masuk_bucking,
+         ROUND(COALESCE(SUM(e.vol) FILTER (WHERE e.keluar BETWEEN b.awal AND b.akhir AND e.jk = 'jual'), 0), 2)::float8 AS keluar_jual,
+         ROUND(COALESCE(SUM(e.vol) FILTER (WHERE e.keluar BETWEEN b.awal AND b.akhir AND e.jk = 'bucking'), 0), 2)::float8 AS keluar_bucking,
+         ROUND(COALESCE(SUM(e.vol) FILTER (WHERE e.keluar BETWEEN b.awal AND b.akhir AND e.jk = 'afkir'), 0), 2)::float8 AS keluar_afkir,
+         ROUND(COALESCE(SUM(e.vol) FILTER (WHERE e.masuk <= b.akhir AND (e.keluar IS NULL OR e.keluar > b.akhir)), 0), 2)::float8 AS akhir
+  FROM b CROSS JOIN ev e
+  WHERE e.masuk <= b.akhir AND (e.keluar IS NULL OR e.keluar >= b.awal)
+  GROUP BY b.awal, e.kel
+) r";
+
+/// Mutasi stok bulanan (volume m³) satu tahun per kelompok jenis: stok awal, masuk (LHP, potongan
+/// bucking), keluar (terjual, di-bucking, diafkir), stok akhir. SATU kueri. `min` sama dengan `stok`.
+pub async fn mutasi(s: &AppState, a: &Value) -> Result<Value, ApiError> {
+    let tahun = a.get("tahun").and_then(Value::as_i64).filter(|t| (2000..=2200).contains(t))
+        .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "Tahun tidak sah"))?;
+    let min = match a.get("min").and_then(Value::as_f64) {
+        Some(m) if m == 30.0 => 30.0,
+        Some(m) if m == 0.0 => 0.0,
+        _ => DIAMETER_MIN,
+    };
+    let (rows,): (Value,) = sqlx::query_as(SQL_MUTASI)
+        .bind(tahun as i32)
+        .bind(if min > 0.0 { min - 1.0 } else { -1.0 })
+        .persistent(false)
+        .fetch_one(&s.pool)
+        .await
+        .map_err(db::galat_db)?;
+    Ok(json!({ "tahun": tahun, "diameter_min": min, "bulan": rows }))
+}
+
 fn laporan_wajar(v: &Value, dalam: usize) -> bool {
     match v {
         Value::String(t) => t.len() <= 300,
