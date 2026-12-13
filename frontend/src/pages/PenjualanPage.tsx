@@ -548,7 +548,6 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
   const [batangInput, setBatangInput] = useState(initialIds)
   const [checked,    setChecked]    = useState<Rec[]>([])
   const [checking,   setChecking]   = useState(false)
-  const [kemajuan,   setKemajuan]   = useState({ n: 0, N: 0 })
   const [saving,     setSaving]     = useState(false)
   const [errMsg,     setErrMsg]     = useState('')
 
@@ -577,23 +576,14 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
     if (!ids.length) { setErrMsg('Masukkan minimal 1 ID kayu'); return }
     const ganda = semua.length - ids.length
     setChecking(true); setErrMsg(ganda ? `${ganda} ID ganda dibuang (tiap batang hanya dicek dan dijual sekali).` : '')
-    setKemajuan({ n: 0, N: ids.length })
     try {
-      // shortcut: satu permintaan per ID (pool server 3 koneksi), ganti endpoint massal bila daftar sering ratusan
-      const results = await Promise.all(ids.map(id =>
-        api.get(`/penjualan/cek-stok/${encodeURIComponent(id)}`, {silent:true})
-          .finally(() => setKemajuan(k => ({ ...k, n: k.n + 1 })))
-          .then(r => ({...r.data, id_kayu:id}))
-          .catch(e => ({
-            id_kayu:id, tersedia:false,
-            status: e.response?.status===404?'TIDAK_ADA':'ERROR',
-            pesan:  e.response?.data?.pesan||'ID tidak ditemukan',
-            potongan_aktif: e.response?.data?.potongan_aktif||null,
-          }))
-      ))
-      setChecked(results); setStep(2)
-    } finally { setChecking(false) }
+      // Satu permintaan untuk semua ID (server: paling banyak 3 kueri)
+      const { data } = await api.post<{ hasil: Rec[] }>('/penjualan/cek-stok/lookup', { ids })
+      setChecked(data.hasil); setStep(2)
+    } catch { /* galat sudah ditampilkan api.ts */ } finally { setChecking(false) }
   }
+
+  const idUnik = new Set(batangInput.split(/[\n,\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean)).size
 
   const handleGantiPotongan = (dibuckingId: any, potongan: any) => {
     const lines = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
@@ -789,7 +779,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                   value={batangInput} onChange={e=>setBatangInput(e.target.value)}
                   onKeyDown={e=>{ if (e.key==='Enter' && (e.ctrlKey||e.metaKey) && !checking) { e.preventDefault(); handleCek() } }}/>
                 <div className="text-xs mt-1 flex justify-between" style={{color:'var(--c-text3)'}}>
-                  <span>{new Set(batangInput.split(/[\n,\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean)).size} ID unik</span>
+                  <span>{fmtN(idUnik)} ID unik</span>
                   <span>Ctrl+Enter = Cek Stok</span>
                 </div>
               </div>
@@ -875,7 +865,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
             : <button onClick={onClose} className="btn btn-secondary">Batal</button>}
           {step===1 && (
             <button onClick={handleCek} disabled={checking||!batangInput.trim()} className="btn btn-primary">
-              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek {kemajuan.n}/{kemajuan.N}…</>:<>Cek Stok <ArrowRight size={14}/></>}
+              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek {fmtN(idUnik)} ID…</>:<>Cek Stok <ArrowRight size={14}/></>}
             </button>
           )}
           {step===2 && (
