@@ -1899,6 +1899,12 @@ export default function PenjualanPage() {
   const [showEmailCfg, setShowEmailCfg] = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
+  const [sel, setSel] = useState<Set<number>>(() => new Set())
+  // Pilihan dibuang saat baris berganti (halaman/penyaring lain).
+  useEffect(() => { setSel(new Set()) }, [rows])
+  const barisPilih = rows.filter(r => sel.has(r.id))
+  const skshhkPilih = [...new Set(barisPilih.map(r => r.no_skshhk))]
+  const satuBaris = barisPilih.length === 1 ? barisPilih[0] : null
 
 
   // querystring filter penjualan - sama untuk unduh & pratinjau
@@ -2014,11 +2020,20 @@ export default function PenjualanPage() {
               target: () => `/api/penjualan/export-excel?${qsJual()}` },
           ]}/>
       ) },
+    tab === 'data' && { label: barisPilih.length ? `Terpilih (${barisPilih.length})` : 'Terpilih',
+      kecil: [
+        { ikon: Eye, teks: 'Detail SKSHHK', nonaktif: skshhkPilih.length !== 1,
+          judul: 'Pilih baris dari satu SKSHHK', aksi: () => setModal({ skshhk: skshhkPilih[0] }) },
+        { ikon: History, teks: 'Riwayat', nonaktif: !satuBaris, judul: 'Pilih satu baris',
+          aksi: () => { if (satuBaris) { setHistoryRec(satuBaris); setShowHistory(true) } } },
+        bisaEdit && { ikon: Trash2, teks: 'Batalkan penjualan', nonaktif: !satuBaris, judul: 'Pilih satu baris',
+          aksi: () => { if (satuBaris) handleBatal(satuBaris.id, satuBaris.id_kayu) } },
+      ] },
     hasRole('admin') && { label: 'Pengaturan',
       kecil: [
         { ikon: Settings, teks: 'Konfigurasi email', aksi: () => setShowEmailCfg(true) },
       ] },
-  ], [tab, pg.page, filter, stats])
+  ], [tab, pg.page, filter, stats, sel, rows, bisaEdit])
 
   // Angka yang sedang dilihat ditaruh di bar status bawah, supaya tidak perlu
   // dicari lagi di tengah tabel saat menggulir.
@@ -2054,7 +2069,7 @@ export default function PenjualanPage() {
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
   ]
 
-  const handleBatal = async (id: string, id_kayu: any) => {
+  const handleBatal = async (id: string | number, id_kayu: any) => {
     const alasan = await mintaAlasan({ title: `Batalkan penjualan ${id_kayu}?`, isian: 'Alasan batal',
       message: 'Batang kembali ke stok aktif.', confirmText: 'Batalkan penjualan', cancelText: 'Tutup' })
     if (alasan===null) return
@@ -2115,7 +2130,7 @@ export default function PenjualanPage() {
         ]} bersihkan={() => { setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '', tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' }) }}
        
         judul={`Penjualan — hal ${pg.page}/${pg.total_pages || 1}`}
-        kolom={kolomJual} baris={rows} kunciBaris="id"
+        kolom={kolomJual} baris={rows} kunciBaris="id" terpilih={sel} onPilih={setSel}
         memuat={loading} kosong="Belum ada transaksi penjualan"
         tinggi={tinggiVh(330)}
         onKlikGanda={r => setModal({ skshhk: r.no_skshhk })}
