@@ -405,7 +405,7 @@ function RealisasiPerPetak() {
       {loading ? <div className="card p-8 text-center"><Spinner size={28}/></div>
       : !data ? null : (
         <>
-          <Section title={`A1. Realisasi Pengukuran — Ø ≥ 20 cm (m³) — ${data.tahun}`}  sec={data.pengukuran.k20}   color="#0d7a6e" />
+          <Section title={`A1. Realisasi Pengukuran — Ø ≥ 20 cm (m³) — ${data.tahun}`}  sec={data.pengukuran.k20}   color="var(--t-grafik-teal)" />
           <Section title={`A2. Realisasi Pengukuran — Ø 10-19 cm (m³) — ${data.tahun}`} sec={data.pengukuran.k1019} color="var(--t-oranye-tx2)" />
           <Section title={`B1. Realisasi LHP — Ø ≥ 20 cm (m³) — ${data.tahun}`}          sec={data.lhp.k20}          color="var(--c-blue)" />
           <Section title={`B2. Realisasi LHP — Ø 10-19 cm (m³) — ${data.tahun}`}         sec={data.lhp.k1019}        color="var(--t-oranye-tx2)" />

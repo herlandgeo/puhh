@@ -1,0 +1,12 @@
+{
+  "id": "printer-label",
+  "nama": "Printer Label PHH",
+  "versi": "1.1.0",
+  "pembuat": "Tim PUHH",
+  "deskripsi": "Cetak label ZPL ke Zebra ZT411/110Xi4 lewat Browser Print: isian (ID batang/barcode) diambil dari Pengukuran atau LHC, cetak massal dari daftar ID/CSV, pengaturan darkness/kecepatan/media, panduan memperbaiki error. Cetak langsung hanya di aplikasi desktop.",
+  "layanan": [
+    "penyimpanan",
+    "printer",
+    "kayu"
+  ]
+}

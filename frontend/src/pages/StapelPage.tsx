@@ -228,7 +228,7 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
     { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => r.kelompok_jenis ? (
         <span className="badge"
           style={{ background: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent3)' : 'var(--c-warn-bg)',
-                   color: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)' : 'var(--c-warn)' }}>
+                   color: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)' : 'var(--t-oranye-tx)' }}>
           {r.kelompok_jenis}
         </span>) : '' },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },
@@ -572,7 +572,7 @@ function TabPenjualan({ rekap }: { rekap: Rec | null }) {
     { kunci: 'kelompok_jenis', label: 'Kelompok', lebar: 85, render: r => r.kelompok_jenis ? (
         <span className="badge"
           style={{ background: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent3)' : 'var(--c-warn-bg)',
-                   color: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)' : 'var(--c-warn)' }}>
+                   color: r.kelompok_jenis === 'Meranti' ? 'var(--c-accent)' : 'var(--t-oranye-tx)' }}>
           {r.kelompok_jenis}
         </span>) : '' },
     { kunci: 'jenis', label: 'Jenis', lebar: 130 },

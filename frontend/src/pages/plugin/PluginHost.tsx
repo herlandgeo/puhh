@@ -11,7 +11,7 @@
  *
  * SDK plugin (`plugins/<id>/src/puhh.ts`) membungkus protokol ini.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, WifiOff } from 'lucide-react'
 import api from '../../utils/api'
@@ -20,6 +20,15 @@ import { tinggiVh } from '../../utils/tinggi'
 import { sisipkanCsp } from '../../utils/htmlAman'
 import toast from 'react-hot-toast'
 
+// Tema aplikasi (<html data-theme>) diteruskan ke iframe lewat `color-scheme`, supaya
+// prefers-color-scheme di dalam plugin mengikuti tema aplikasi, bukan tema Windows.
+const ikutTema = (ubah: () => void) => {
+  const o = new MutationObserver(ubah)
+  o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () => o.disconnect()
+}
+const temaApp = () => (document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light')
+
 interface Halaman { manifest: { id: string; nama: string; versi: string }; html: string; offline: boolean }
 
 export default function PluginHost() {
@@ -27,6 +36,7 @@ export default function PluginHost() {
   const [hal, setHal] = useState<Halaman | null>(null)
   const [galat, setGalat] = useState('')
   const bingkai = useRef<HTMLIFrameElement>(null)
+  const tema = useSyncExternalStore(ikutTema, temaApp)
 
   useEffect(() => {
     setHal(null); setGalat('')
@@ -98,7 +108,7 @@ export default function PluginHost() {
       <iframe ref={bingkai} title={hal.manifest.nama} srcDoc={hal.html}
         sandbox="allow-scripts allow-forms allow-modals allow-downloads"
         className="w-full rounded border border-[var(--c-border)]"
-        style={{ height: tinggiVh(110), background: '#fff' }} />
+        style={{ height: tinggiVh(110), background: 'var(--c-bg)', colorScheme: tema }} />
     </div>
   )
 }

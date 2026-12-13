@@ -19,35 +19,25 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
-import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
-import { useConfirm } from '../components/ConfirmModal'
+import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan, OPSI_KELOMPOK } from '../components/Saring'
+import { useConfirm, useMintaAlasan } from '../components/ConfirmModal'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, tglLokal, fmtBulanPanjang } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, hariIni, fmtBulanPanjang } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
 import Spinner from '../components/Spinner'
 import { tinggiVh } from '../utils/tinggi'
 import { usePopupTutup } from '../hooks/usePopupTutup'
-// ── Toast helper ────────────────────────────────────────
-function useToast() {
-  const [msg, setMsg] = useState<Rec | null>(null)
-  const show = (text: string, type='success') => { setMsg({text,type}); setTimeout(()=>setMsg(null),4000) }
-  const Toast = () => msg ? (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl font-semibold text-sm shadow-xl"
-      style={{background:msg.type==='success'?'var(--c-success)':'var(--c-danger)',color:'#fff'}}>
-      {msg.type==='success'?'✓':'✗'} {msg.text}
-    </div>
-  ) : null
-  return { show, Toast }
-}
-
+import { useJebakFokus } from '../hooks/useJebakFokus'
 // ── Modal Kirim Email ─────────────────────────────────────
 function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: string; defaultEmail?: string; onClose: (...args: any[]) => any }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const [email,   setEmail]   = useState(defaultEmail)
   const [catatan, setCatatan] = useState('')
   const [loading, setLoading] = useState(false)
@@ -67,9 +57,9 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.6)',backdropFilter:'blur(4px)'}}>
-      <div className="w-full max-w-md rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-md rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-5 py-4"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -85,14 +75,14 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
             {no_skshhk}
           </div>
           <div>
-            <label className="label">Email Tujuan *</label>
-            <input type="email" className="input" placeholder="contoh@email.com"
+            <label htmlFor="pj-isian-1" className="label">Email Tujuan *</label>
+            <input id="pj-isian-1" type="email" className="input" placeholder="contoh@email.com"
               value={email} onChange={e=>setEmail(e.target.value)}
               onKeyDown={e=>e.key==='Enter'&&handleKirim()}/>
           </div>
           <div>
-            <label className="label">Catatan <span style={{color:'var(--c-text3)',fontWeight:400}}>(opsional)</span></label>
-            <textarea className="input resize-none" rows={3}
+            <label htmlFor="pj-isian-2" className="label">Catatan <span style={{color:'var(--c-text3)',fontWeight:400}}>(opsional)</span></label>
+            <textarea id="pj-isian-2" className="input resize-none" rows={3}
               placeholder="Catatan tambahan dalam email…"
               value={catatan} onChange={e=>setCatatan(e.target.value)}/>
           </div>
@@ -127,6 +117,8 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
 // ── Modal Konfigurasi Email (superadmin) ──────────────────
 function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const [cfg,     setCfg]     = useState({smtp_host:'',smtp_port:587,smtp_user:'',smtp_pass:'',from_name:'PUHH ITCI',from_email:'',use_tls:true,aktif:true,keterangan:''})
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
@@ -161,20 +153,20 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
     setTesting(true); setMsg(null)
     try {
       const {data} = await api.post('/penjualan/email-test', {email: testEmail.trim()})
-      setMsg({ok: data.ok, text: data.ok ? `Test berhasil dikirim ke ${testEmail}` : data.error})
+      setMsg({ok: data.ok, text: data.ok ? `Email uji terkirim ke ${testEmail}` : data.error})
     } catch(e) {
-      setMsg({ok:false, text: e.response?.data?.error||'Gagal test'})
+      setMsg({ok:false, text: e.response?.data?.error||'Gagal mengirim email uji'})
     } finally { setTesting(false) }
   }
 
   const F = ({label, children}: { label: ReactNode; children: ReactNode }) => (
-    <div><label className="label">{label}</label>{children}</div>
+    <label className="block"><span className="label">{label}</span>{children}</label>
   )
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.6)',backdropFilter:'blur(4px)'}}>
-      <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-5 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -191,7 +183,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
             <>
               {/* Preset provider */}
               <div>
-                <div className="text-xs font-semibold mb-1.5 uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Preset Provider</div>
+                <div className="text-xs font-semibold mb-1.5" style={{color:'var(--c-text2)'}}>Preset Provider</div>
                 <div className="flex gap-2">
                   {[{label:'Gmail',host:'smtp.gmail.com',port:587},{label:'Outlook',host:'smtp.office365.com',port:587},{label:'Yahoo',host:'smtp.mail.yahoo.com',port:587}].map(p=>(
                     <button key={p.label} type="button"
@@ -215,7 +207,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
                   <input className="input font-mono text-sm" placeholder="smtp.gmail.com"
                     value={cfg.smtp_host} onChange={e=>setCfg(c=>({...c,smtp_host:e.target.value.trim()}))}/>
                   {cfg.smtp_host.includes('@')&&(
-                    <div className="text-xs mt-1" style={{color:'var(--c-danger)'}}>⚠ Ini email, bukan server SMTP</div>
+                    <div className="text-xs mt-1" style={{color:'var(--c-danger)'}}><AlertCircle size={12} className="inline -mt-0.5"/> Ini email, bukan server SMTP</div>
                   )}
                 </F>
                 <F label="Port">
@@ -255,12 +247,12 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
               </F>
               {/* Test kirim */}
               <div className="rounded-xl p-3 space-y-2" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
-                <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Test Kirim Email</div>
+                <div className="text-xs font-bold" style={{color:'var(--c-text2)'}}>Uji Kirim Email</div>
                 <div className="flex gap-2">
                   <input type="email" className="input text-sm flex-1" placeholder="Email tujuan test"
                     value={testEmail} onChange={e=>setTestEmail(e.target.value)}/>
                   <button onClick={handleTest} disabled={testing||!testEmail.trim()} className="btn btn-secondary btn-sm flex-shrink-0">
-                    {testing ? <RefreshCw size={13} className="animate-spin"/> : <><Send size={13}/> Test</>}
+                    {testing ? <RefreshCw size={13} className="animate-spin"/> : <><Send size={13}/> Kirim uji</>}
                   </button>
                 </div>
               </div>
@@ -299,6 +291,7 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
   // kosong = semua baris SKSHHK
   const [pilih, setPilih] = useState<Set<number>>(new Set())
   const [simpan, setSimpan] = useState(false)
+  const konfirmasi = useConfirm()
   useEffect(() => { api.get('/customer/dropdown').then(r => setCustomers(r.data)).catch(() => {}) }, [])
   const cust = customers.find(c => c.value === f.id_customer)
   const batang: Rec[] = data.batang || []
@@ -306,12 +299,19 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
 
   const kirim = async () => {
     if (!f.no_skshhk.trim() || !f.tanggal_skshhk || !f.pembeli.trim()) { toast.error('No. SKSHHK, tanggal, dan pembeli wajib diisi'); return }
+    const lama: Rec = { no_skshhk: data.no_skshhk || '', no_dkb: data.no_dkb || '', tanggal_skshhk: tglInput(data.tanggal),
+      pembeli: data.pembeli || '', po_perjanjian: data.po_perjanjian || '' }
+    const NAMA: Record<string, string> = { no_skshhk: 'No. SKSHHK', no_dkb: 'No. DKB', tanggal_skshhk: 'Tanggal', pembeli: 'Pembeli', po_perjanjian: 'No. PO' }
+    const daftarUbah = Object.keys(NAMA).filter(k => String((f as Rec)[k] ?? '').trim() !== String(lama[k]).trim())
+      .map(k => `${NAMA[k]}: ${lama[k] || '-'} → ${(f as Rec)[k] || '-'}`)
+    if (!daftarUbah.length) { toast.error('Belum ada yang diubah'); return }
+    if (!await konfirmasi({ title: 'Simpan koreksi?', variant: 'warn', confirmText: 'Simpan koreksi',
+      message: `${pilih.size || batang.length} batang SKSHHK ${data.no_skshhk}:\n${daftarUbah.join('\n')}` })) return
     // hanya isian yang diubah dikirim: No. PO tiap batang bisa berbeda, jangan ditimpa PO batang pertama
     const ubah: Rec = {}
     for (const k of ['no_skshhk', 'no_dkb', 'tanggal_skshhk', 'po_perjanjian'] as const) if (f[k] !== awal[k]) ubah[k] = f[k]
     if (pilih.size && batang.some(b => pilih.has(b.id) && (b.po_perjanjian || '') !== f.po_perjanjian)) ubah.po_perjanjian = f.po_perjanjian
     if (f.id_customer !== awal.id_customer || f.pembeli !== awal.pembeli) { ubah.id_customer = f.id_customer; ubah.pembeli = f.pembeli }
-    if (!Object.keys(ubah).length) { toast.error('Belum ada yang diubah'); return }
     setSimpan(true)
     try {
       const { data: h } = await api.put(`/penjualan/skshhk/${encodeURIComponent(data.no_skshhk)}`, { ...ubah, ids: [...pilih] })
@@ -326,22 +326,22 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
         Koreksi superadmin. Perubahan tercatat di Audit Log. Tidak mencentang batang = berlaku untuk semua {batang.length} batang SKSHHK ini.
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div><label className="label">No. SKSHHK</label>
-          <input className="input font-mono" value={f.no_skshhk} onChange={e => setF({ ...f, no_skshhk: e.target.value })} /></div>
-        <div><label className="label">No. DKB</label>
-          <input className="input font-mono" value={f.no_dkb} onChange={e => setF({ ...f, no_dkb: e.target.value })} /></div>
-        <div><label className="label">Tanggal SKSHHK</label>
-          <input type="date" className="input" value={f.tanggal_skshhk} onChange={e => setF({ ...f, tanggal_skshhk: e.target.value })} /></div>
-        <div><label className="label">Pembeli</label>
-          <select className="input" value={f.id_customer ?? ''} onChange={e => {
+        <div><label htmlFor="pj-isian-3" className="label">No. SKSHHK</label>
+          <input id="pj-isian-3" className="input font-mono" value={f.no_skshhk} onChange={e => setF({ ...f, no_skshhk: e.target.value })} /></div>
+        <div><label htmlFor="pj-isian-4" className="label">No. DKB</label>
+          <input id="pj-isian-4" className="input font-mono" value={f.no_dkb} onChange={e => setF({ ...f, no_dkb: e.target.value })} /></div>
+        <div><label htmlFor="pj-isian-5" className="label">Tanggal SKSHHK</label>
+          <input id="pj-isian-5" type="date" className="input" value={f.tanggal_skshhk} onChange={e => setF({ ...f, tanggal_skshhk: e.target.value })} /></div>
+        <div><label htmlFor="pj-isian-6" className="label">Pembeli</label>
+          <select id="pj-isian-6" className="input" value={f.id_customer ?? ''} onChange={e => {
             const c = customers.find(x => x.value === +e.target.value)
             setF({ ...f, id_customer: c ? c.value : null, pembeli: c ? c.label : f.pembeli })
           }}>
             {!cust && <option value="">{f.pembeli || '— Pilih pembeli —'}</option>}
             {customers.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select></div>
-        <div className="col-span-2"><label className="label">No. PO / Perjanjian</label>
-          <input className="input font-mono" list="koreksi-po" value={f.po_perjanjian} onChange={e => setF({ ...f, po_perjanjian: e.target.value })} />
+        <div className="col-span-2"><label htmlFor="pj-isian-7" className="label">No. PO / Perjanjian</label>
+          <input id="pj-isian-7" className="input font-mono" list="koreksi-po" value={f.po_perjanjian} onChange={e => setF({ ...f, po_perjanjian: e.target.value })} />
           <datalist id="koreksi-po">{(cust?.po_list || []).map((p: Rec) => <option key={p.id} value={p.no} />)}</datalist>
           <div className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>Daftar berisi kontrak aktif; nomor kontrak lama boleh diketik.</div></div>
       </div>
@@ -370,6 +370,8 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
 
 function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: string; onClose: (...args: any[]) => any; onUbah?: () => void }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const { hasRole } = useAuth()
   const [no_skshhk, setNo]      = useState(noAwal)
   const [data, setData]         = useState<Rec | null>(null)
@@ -385,7 +387,7 @@ function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -418,12 +420,6 @@ function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: 
                     <div className="font-semibold text-sm mt-0.5" style={{color:'var(--c-text)'}}>{v}</div>
                   </div>
                 ))}
-              </div>
-              {/* Volume highlight */}
-              <div className="card p-3 mb-4" style={{background:'var(--c-accent3)',border:'1px solid var(--c-accent2)'}}>
-                <div className="text-xs font-bold uppercase tracking-wide mb-1" style={{color:'var(--c-accent)'}}>Total Volume</div>
-                <div className="font-bold font-mono" style={{fontSize:'1.8rem',color:'var(--c-accent)'}}>{fmtV(data.total_volume)}</div>
-                <div className="text-xs" style={{color:'var(--c-text3)'}}>m³</div>
               </div>
               <div className="card overflow-hidden">
                 <table className="tbl">
@@ -482,7 +478,7 @@ function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: 
 
 // ── Input SKSHHK Modal ───────────────────────────────────
 // ── PO Select - dropdown PO berdasarkan customer terpilih ─
-function POSelect({ customer, value, onChange }: { customer: Rec | null | undefined; value: any; onChange: (...args: any[]) => any }) {
+function POSelect({ id, customer, value, onChange }: { id?: string; customer: Rec | null | undefined; value: any; onChange: (...args: any[]) => any }) {
   const [manual, setManual] = useState(false)
 
   // hanya PO/Kontrak berstatus Aktif (server sudah menyaring); No. Kontrak/PO lama di kartu pembeli tidak ditawarkan
@@ -494,7 +490,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
   // Jika tidak ada opsi, tampilkan input biasa
   if (!customer || options.length === 0) {
     return (
-      <input className="input font-mono" placeholder="Isi manual jika ada"
+      <input id={id} className="input font-mono" placeholder="Isi manual jika ada"
         value={value} onChange={e=>onChange(e.target.value)}/>
     )
   }
@@ -502,11 +498,11 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
   if (manual) {
     return (
       <div className="flex gap-2">
-        <input className="input font-mono flex-1" placeholder="Ketik No. PO…"
+        <input id={id} className="input font-mono flex-1" placeholder="Ketik No. PO…"
           value={value} onChange={e=>onChange(e.target.value)} autoFocus/>
         <button type="button" className="btn btn-secondary btn-sm px-3 flex-shrink-0"
           onClick={()=>setManual(false)}>
-          ↩ Pilih list
+          Pilih dari daftar
         </button>
       </div>
     )
@@ -514,7 +510,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
 
   return (
     <div className="space-y-1">
-      <select className="input font-mono"
+      <select id={id} className="input font-mono"
         value={options.includes(value) ? value : ''}
         onChange={e => {
           if (e.target.value === '__manual__') { setManual(true); onChange('') }
@@ -524,7 +520,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
         {options.map(op => (
           <option key={op} value={op}>{op}</option>
         ))}
-        <option value="__manual__">✏ Ketik manual…</option>
+        <option value="__manual__">Ketik manual…</option>
       </select>
       {value && !options.includes(value) && (
         <div className="text-xs px-1" style={{color:'var(--c-text3)'}}>
@@ -535,13 +531,18 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
   )
 }
 
-function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
+function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initialExtra=null }: { onClose: (tersimpan: boolean) => void; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
+  // simpan sebagian berhasil: dialog tetap terbuka untuk baris gagal, induk dimuat ulang saat ditutup
+  const tersimpan = useRef(false)
+  const onClose = () => tutupInduk(tersimpan.current)
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
     no_skshhk:'', no_dkb:'',
-    tanggal_skshhk: tglLokal(),
+    tanggal_skshhk: hariIni(),
     pembeli: initialExtra?.pembeli || '',
     tujuan_skshhk: initialExtra?.tujuan || '',
     alat_angkut: initialExtra?.alat_angkut || '',
@@ -576,23 +577,19 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   }
 
   const handleCek = async () => {
-    const ids = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+    const semua = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+    const ids = [...new Set(semua)]
     if (!ids.length) { setErrMsg('Masukkan minimal 1 ID kayu'); return }
-    setChecking(true); setErrMsg('')
+    const ganda = semua.length - ids.length
+    setChecking(true); setErrMsg(ganda ? `${ganda} ID ganda dibuang (tiap batang hanya dicek dan dijual sekali).` : '')
     try {
-      const results = await Promise.all(ids.map(id =>
-        api.get(`/penjualan/cek-stok/${encodeURIComponent(id)}`, {silent:true})
-          .then(r => ({...r.data, id_kayu:id}))
-          .catch(e => ({
-            id_kayu:id, tersedia:false,
-            status: e.response?.status===404?'TIDAK_ADA':'ERROR',
-            pesan:  e.response?.data?.pesan||'ID tidak ditemukan',
-            potongan_aktif: e.response?.data?.potongan_aktif||null,
-          }))
-      ))
-      setChecked(results); setStep(2)
-    } finally { setChecking(false) }
+      // Satu permintaan untuk semua ID (server: paling banyak 3 kueri)
+      const { data } = await api.post<{ hasil: Rec[] }>('/penjualan/cek-stok/lookup', { ids })
+      setChecked(data.hasil); setStep(2)
+    } catch { /* galat sudah ditampilkan api.ts */ } finally { setChecking(false) }
   }
+
+  const idUnik = new Set(batangInput.split(/[\n,\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean)).size
 
   const handleGantiPotongan = (dibuckingId: any, potongan: any) => {
     const lines = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
@@ -620,8 +617,10 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
         return r.potongan_aktif.map((p: Rec) => ({id_kayu: p.id, po_perjanjian}))
       return []
     })
-    if (batangList.some(b => !b.po_perjanjian) && (selectedCust?.po_list || []).length > 0) {
-      setErrMsg('Ada batang yang bloknya tidak ada di kontrak aktif pembeli ini: pilih No. PO / Perjanjian di langkah 1.'); return
+    const tanpaPo = checked.filter(r => (r.tersedia || r.potongan_aktif?.length) && !poBatang(r))
+    if (tanpaPo.length && (selectedCust?.po_list || []).length > 0) {
+      const daftar = tanpaPo.slice(0, 8).map(r => `${r.id_kayu} (blok ${r.batang?.kode_blok || '-'})`).join('\n')
+      setErrMsg(`${tanpaPo.length} batang bloknya tidak ada di kontrak aktif pembeli ini: pilih No. PO / Perjanjian di langkah 1.\n${daftar}${tanpaPo.length > 8 ? '\n…' : ''}`); return
     }
     if (!batangList.length) { setErrMsg('Tidak ada batang yang tersedia'); return }
     if (!header.no_skshhk) { setErrMsg('No. SKSHHK wajib diisi'); return }
@@ -635,10 +634,18 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
       })
       if (data.errors > 0) {
         const detail = (data.error_detail || []).map((e: Rec) => `${e.id_kayu}: ${e.error}`).join('\n')
-        setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal:\n${detail}`)
+        setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal (baris yang berhasil sudah dibuang dari daftar):\n${detail}`)
         if (data.inserted > 0) {
-          onSaved(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
-          onClose()
+          tersimpan.current = true
+          toast.success(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk}`)
+          const sudah = new Set<string>((data.inserted_ids || []).map((x: any) => String(x).toUpperCase()))
+          const kena = (id: any) => sudah.has(String(id ?? '').toUpperCase())
+          setChecked(prev => prev.flatMap(r => {
+            if (kena(r.id_kayu) || kena(r.batang?.id_kayu)) return []
+            if (!r.potongan_aktif?.length) return [r]
+            const sisa = r.potongan_aktif.filter((p: Rec) => !kena(p.id))
+            return sisa.length ? [{ ...r, potongan_aktif: sisa }] : []
+          }))
         }
         return
       }
@@ -666,7 +673,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
-      <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -677,8 +684,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                 <div key={i} className="flex items-center gap-1.5 text-xs">
                   <div className="w-5 h-5 rounded-full flex items-center justify-center font-bold"
                     style={{background:step===i+1?'var(--c-accent)':'var(--c-border)',
-                            color:step===i+1?'#fff':'var(--c-text3)'}}>
-                    {step>i+1?'✓':i+1}
+                            color:step===i+1?'var(--c-surface)':'var(--c-text3)'}}>
+                    {step>i+1?<CheckCircle2 size={12}/>:i+1}
                   </div>
                   <span style={{color:step===i+1?'var(--c-accent)':'var(--c-text3)'}}>{s}</span>
                   {i===0&&<ArrowRight size={12} style={{color:'var(--c-text3)'}}/>}
@@ -691,8 +698,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {errMsg && (
-            <div className="rounded-xl p-3 text-sm font-semibold" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid var(--t-merah-garis)'}}>
-              ✗ {errMsg}
+            <div role="alert" className="rounded-xl p-3 text-sm font-semibold flex gap-2 whitespace-pre-line" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid var(--t-merah-garis)'}}>
+              <AlertCircle size={16} className="flex-shrink-0 mt-0.5"/><span>{errMsg}</span>
             </div>
           )}
 
@@ -701,8 +708,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
             <div className="space-y-4">
               {/* Customer */}
               <div>
-                <label className="label">Pembeli *</label>
-                <select className="input" value={header.id_customer||''} onChange={e=>handleCust(e.target.value)}>
+                <label htmlFor="pj-isian-8" className="label">Pembeli *</label>
+                <select id="pj-isian-8" className="input" value={header.id_customer||''} onChange={e=>handleCust(e.target.value)}>
                   <option value="">- Pilih pembeli -</option>
                   {customers.map(c=>(
                     <option key={c.value} value={c.value}>{c.label}</option>
@@ -720,45 +727,50 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="label">No. SKSHHK *</label>
-                  <input className="input font-mono" placeholder="KB.C.XXXXXXX"
+                  <label htmlFor="pj-isian-9" className="label">No. SKSHHK *</label>
+                  <input id="pj-isian-9" className="input font-mono" placeholder="KB.C.XXXXXXX"
                     value={header.no_skshhk} onChange={e=>setHeader(h=>({...h,no_skshhk:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">No. DKB</label>
-                  <input className="input font-mono" value={header.no_dkb} onChange={e=>setHeader(h=>({...h,no_dkb:e.target.value}))}/>
+                  <label htmlFor="pj-isian-10" className="label">No. DKB</label>
+                  <input id="pj-isian-10" className="input font-mono" value={header.no_dkb} onChange={e=>setHeader(h=>({...h,no_dkb:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">Tanggal SKSHHK *</label>
-                  <input type="date" className="input" value={header.tanggal_skshhk} onChange={e=>setHeader(h=>({...h,tanggal_skshhk:e.target.value}))}/>
+                  <label htmlFor="pj-isian-11" className="label">Tanggal SKSHHK *</label>
+                  <input id="pj-isian-11" type="date" className="input" value={header.tanggal_skshhk} onChange={e=>setHeader(h=>({...h,tanggal_skshhk:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">No. PO / Perjanjian</label>
-                  <POSelect
+                  <label htmlFor="pj-po-input" className="label">No. PO / Perjanjian</label>
+                  <POSelect id="pj-po-input"
                     customer={customers.find(c=>c.value===header.id_customer)}
                     value={header.po_perjanjian}
                     onChange={(v: any)=>setHeader(h=>({...h,po_perjanjian:v}))}
                   />
+                  {(selectedCust?.po_list || []).length > 1 && (
+                    <div className="text-xs mt-1" style={{color:'var(--c-text3)'}}>
+                      Kosongkan bila batang dari beberapa kontrak: PO tiap batang diambil dari kontrak aktif yang memuat bloknya.
+                    </div>
+                  )}
                 </div>
                 <div className="col-span-2">
-                  <label className="label">Tujuan SKSHHK</label>
-                  <input className="input" value={header.tujuan_skshhk} onChange={e=>setHeader(h=>({...h,tujuan_skshhk:e.target.value}))}/>
+                  <label htmlFor="pj-isian-12" className="label">Tujuan SKSHHK</label>
+                  <input id="pj-isian-12" className="input" value={header.tujuan_skshhk} onChange={e=>setHeader(h=>({...h,tujuan_skshhk:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">Identitas Alat Angkut</label>
-                  <input className="input" value={header.alat_angkut}
+                  <label htmlFor="pj-isian-13" className="label">Identitas Alat Angkut</label>
+                  <input id="pj-isian-13" className="input" value={header.alat_angkut}
                     onChange={e=>setHeader(h=>({...h,alat_angkut:e.target.value.toUpperCase()}))}
                     placeholder="No. polisi / nama alat angkut"/>
                 </div>
                 <div>
-                  <label className="label">Jenis Kendaraan</label>
-                  <div className="flex gap-2">
+                  <span id="pj-kendaraan" className="label">Jenis Kendaraan</span>
+                  <div className="flex gap-2" role="group" aria-labelledby="pj-kendaraan">
                     {KENDARAAN.map(k=>(
-                      <button key={k} type="button"
+                      <button key={k} type="button" aria-pressed={header.jenis_kendaraan===k}
                         onClick={()=>setHeader(h=>({...h,jenis_kendaraan: h.jenis_kendaraan===k?'':k}))}
                         className="btn btn-sm flex-1"
                         style={header.jenis_kendaraan===k
-                          ? {background:'var(--c-accent)',color:'#fff',border:'1px solid var(--c-accent)'}
+                          ? {background:'var(--c-accent)',color:'var(--c-surface)',border:'1px solid var(--c-accent)'}
                           : {background:'var(--c-surface2)',color:'var(--c-text2)',border:'1px solid var(--c-border)'}}>
                         {k}
                       </button>
@@ -767,10 +779,15 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                 </div>
               </div>
               <div>
-                <label className="label">ID Batang - satu per baris atau pisah spasi/koma</label>
-                <textarea className="input font-mono text-xs h-28 resize-none"
+                <label htmlFor="pj-isian-14" className="label">ID Batang - satu per baris atau pisah spasi/koma</label>
+                <textarea id="pj-isian-14" className="input font-mono text-xs h-28 resize-none"
                   placeholder={'K2025001\nK2025002\nK2025003\n...'}
-                  value={batangInput} onChange={e=>setBatangInput(e.target.value)}/>
+                  value={batangInput} onChange={e=>setBatangInput(e.target.value)}
+                  onKeyDown={e=>{ if (e.key==='Enter' && (e.ctrlKey||e.metaKey) && !checking) { e.preventDefault(); handleCek() } }}/>
+                <div className="text-xs mt-1 flex justify-between" style={{color:'var(--c-text3)'}}>
+                  <span>{fmtN(idUnik)} ID unik</span>
+                  <span>Ctrl+Enter = Cek Stok</span>
+                </div>
               </div>
             </div>
           )}
@@ -778,6 +795,16 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
           {/* ── Step 2: Konfirmasi ── */}
           {step===2 && (
             <div className="space-y-4">
+              {/* Ringkasan kepala dokumen: periksa sebelum simpan */}
+              <div className="flex items-start gap-3 rounded-lg p-3 text-xs" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
+                <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 flex-1 min-w-0">
+                  {([['No. SKSHHK', header.no_skshhk], ['No. DKB', header.no_dkb], ['Tanggal', fmtTgl(header.tanggal_skshhk)],
+                     ['Pembeli', header.pembeli], ['No. PO', header.po_perjanjian || 'per blok batang'], ['Kendaraan', header.jenis_kendaraan]] as [string, any][])
+                    .map(([k, v]) => <div key={k} className="min-w-0"><dt style={{color:'var(--c-text3)'}}>{k}</dt>
+                      <dd className="font-semibold truncate" style={{color:'var(--c-text)'}}>{v || '-'}</dd></div>)}
+                </dl>
+                <button onClick={()=>setStep(1)} className="btn btn-secondary btn-sm flex-shrink-0"><Edit2 size={13}/> Ubah</button>
+              </div>
               {/* Summary */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="card p-3 text-center">
@@ -810,7 +837,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                         {r.tersedia
                           ? `${r.batang?.jenis||''} · ${fmtV(r.batang?.volume_m3)} m³ · ${r.batang?.kode_blok||'-'} → PO ${poBatang(r)||'(belum dipilih)'}`
                           : isDibucking
-                            ? `Dibucking - ${r.potongan_aktif.length} potongan aktif (akan dijual otomatis)`
+                            ? `Sudah dibucking: ${r.potongan_aktif.length} potongan aktifnya ikut dijual di SKSHHK ini, bukan batang induknya`
                             : r.pesan}
                       </span>
                     </div>
@@ -825,9 +852,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                           ))}
                         </div>
                         <button onClick={()=>handleGantiPotongan(r.id_kayu, r.potongan_aktif)}
-                          className="text-xs"
-                          style={{color:'var(--c-text3)'}}>
-                          Atau: ganti input dengan ID potongan →
+                          className="btn btn-secondary btn-sm" title="Kembali ke langkah 1; semua ID perlu dicek ulang">
+                          Ganti ID induk dengan ID potongan
                         </button>
                       </div>
                     )}
@@ -845,7 +871,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
             : <button onClick={onClose} className="btn btn-secondary">Batal</button>}
           {step===1 && (
             <button onClick={handleCek} disabled={checking||!batangInput.trim()} className="btn btn-primary">
-              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek…</>:<>Cek Stok <ArrowRight size={14}/></>}
+              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek {fmtN(idUnik)} ID…</>:<>Cek Stok <ArrowRight size={14}/></>}
             </button>
           )}
           {step===2 && (
@@ -856,7 +882,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
                           r.tersedia ? n+1 :
                           (r.status==='DIBUCKING'&&r.potongan_aktif?.length) ? n+r.potongan_aktif.length : n
                         , 0)
-                      } item)</>}
+                      } batang)</>}
             </button>
           )}
         </div>
@@ -872,6 +898,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 // ══════════════════════════════════════════════════════════
 function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [result,  setResult]  = useState<Rec | null>(null)
@@ -901,30 +929,22 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
-      <div className="w-full max-w-xl rounded-2xl overflow-hidden"
+      style={{ background:'rgba(15,23,42,0.55)' }}>
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-xl rounded-md overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
-        <div className="flex items-center justify-between px-6 py-4"
+        <div className="flex items-center justify-between px-4 py-2.5"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
-          <div>
-            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel Penjualan</h2>
-            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch input penjualan dari berkas Excel</p>
-          </div>
+          <h2 className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Unggah Excel Penjualan</h2>
           <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
-        <div className="p-6 space-y-4">
-          <button onClick={doTemplate}
-            className="w-full flex items-center gap-3 p-3.5 rounded-xl transition-all text-left"
-            style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
-            <Download size={20} className="flex-shrink-0"/>
-            <div>
-              <div className="font-bold text-sm">Unduh Template Excel Penjualan (.xlsx)</div>
-              <div className="text-xs opacity-75 mt-0.5">7 kolom: ID Batang · No.SKSHHK · No.DKB · Tanggal · Pembeli · Tujuan · No.PO</div>
-            </div>
-          </button>
-          <div className="rounded-xl p-3 text-xs space-y-1"
+        <div className="p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-xs" style={{ color:'var(--c-text2)' }}>7 kolom: ID Batang · No. SKSHHK · No. DKB · Tanggal · Pembeli · Tujuan · No. PO</div>
+            <button onClick={doTemplate} className="btn btn-secondary btn-sm flex-shrink-0"><Download size={13}/> Unduh template</button>
+          </div>
+          <div className="rounded-md p-3 text-xs space-y-1"
             style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
-            <div className="font-bold">⚠️ Aturan:</div>
+            <div className="font-bold flex items-center gap-1"><AlertCircle size={13}/> Aturan</div>
             <div>• Kolom wajib: <strong>ID Batang, No.SKSHHK, Tanggal, Pembeli</strong></div>
             <div>• Batang harus berstatus AKTIF di Data LHP</div>
             <div>• Volume diambil otomatis dari data LHP</div>
@@ -932,34 +952,34 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
           </div>
           {!result && (
             <div onClick={() => inputRef.current?.click()}
-              className="rounded-xl border-2 border-dashed p-8 text-center cursor-pointer"
+              className="rounded-md border border-dashed p-4 text-center cursor-pointer"
               style={{ borderColor:file?'var(--c-success)':'var(--c-border)', background:file?'var(--c-success-bg)':'var(--c-surface2)' }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden"
                 onChange={e => { setFile(e.target.files?.[0] ?? null); setResult(null) }}/>
               {file ? (
-                <><CheckCircle2 size={36} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
+                <><CheckCircle2 size={20} className="mx-auto mb-1" style={{ color:'var(--c-success)' }}/>
                 <div className="font-bold text-sm" style={{ color:'var(--c-success)' }}>{file.name}</div>
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>{(file.size/1024).toFixed(1)} KB · Klik untuk ganti</div></>
               ) : (
-                <><Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas Excel</div>
+                <><Upload size={20} className="mx-auto mb-1" style={{ color:'var(--c-text3)' }}/>
+                <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Pilih berkas Excel</div>
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>.xlsx saja</div></>
               )}
             </div>
           )}
           {result && (
-            <div className="rounded-xl p-4 space-y-3"
+            <div className="rounded-md p-3 space-y-3"
               style={{ background:result.ok?'var(--c-success-bg)':'var(--c-danger-bg)', border:`1px solid ${result.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}` }}>
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color:result.ok?'var(--c-success)':'var(--c-danger)' }}>
-                  {result.ok ? `Unggah berhasil! ${result.inserted} batang dijual` : result.msg||'Unggah gagal'}
+                  {result.ok ? `${result.inserted} batang dijual` : result.msg||'Unggah gagal'}
                 </span>
               </div>
               {result.ok && (
                 <div className="grid grid-cols-3 gap-2">
-                  {[['Berhasil',result.inserted,'var(--c-success)'],['Dilewati',result.skipped||0,'var(--c-warn)'],['Error',result.errors,'var(--c-danger)']].map(([l,v,c])=>(
-                    <div key={l} className="text-center p-2 rounded-lg" style={{ background:'rgba(255,255,255,0.7)' }}>
+                  {[['Berhasil',result.inserted,'var(--c-success)'],['Dilewati',result.skipped||0,'var(--c-warn)'],['Gagal',result.errors,'var(--c-danger)']].map(([l,v,c])=>(
+                    <div key={l} className="text-center p-2 rounded-lg" style={{ background:'var(--c-surface)' }}>
                       <div className="font-bold text-lg font-mono" style={{ color:c }}>{v}</div>
                       <div className="text-xs" style={{ color:'var(--c-text2)' }}>{l}</div>
                     </div>
@@ -992,7 +1012,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
+        <div className="flex justify-end gap-2 px-4 py-2.5" style={{ borderTop:'1px solid var(--c-border)' }}>
           {result ? (
             <>
               <button onClick={()=>{ setResult(null); setFile(null) }} className="btn btn-secondary">Unggah Lagi</button>
@@ -1002,7 +1022,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
             <>
               <button onClick={onClose} className="btn btn-secondary">Tutup</button>
               <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
-                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah Sekarang</>}
+                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah</>}
               </button>
             </>
           )}
@@ -1029,35 +1049,33 @@ function RekapPenjualan() {
     } catch {} finally { setLoading(false) }
   }
 
-  React.useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
+  const kosongRekap = { tgl_dari:'', tgl_ke:'', pembeli:'', bulan:'' }
+  React.useEffect(() => { load(filters) }, [filters])  // eslint-disable-line react-hooks/exhaustive-deps
+  const aktifRekap = [filters.bulan, filters.tgl_dari || filters.tgl_ke, filters.pembeli].filter(Boolean).length
+  usePanelSamping(
+    <>
+      <GrupPanel label="Periode" aktif={(filters.bulan || filters.tgl_dari || filters.tgl_ke) ? 1 : 0}>
+        <label className="pf-medan">
+          <span className="pf-label">Bulan</span>
+          <input className="input" type="month" value={filters.bulan}
+            onChange={e => setFilters(f => ({ ...f, bulan: e.target.value }))}/>
+        </label>
+        <RentangTanggal dari={filters.tgl_dari} sampai={filters.tgl_ke}
+          onDari={v => setFilters(f => ({ ...f, tgl_dari: v }))} onSampai={v => setFilters(f => ({ ...f, tgl_ke: v }))} />
+      </GrupPanel>
+      <GrupPanel label="Pembeli" aktif={filters.pembeli ? 1 : 0}>
+        <KotakCari value={filters.pembeli} onCari={v => setFilters(f => ({ ...f, pembeli: v }))} placeholder="Semua pembeli" />
+      </GrupPanel>
+      <TombolBersihkan aktif={aktifRekap} onClick={() => setFilters(kosongRekap)} />
+    </>, [filters])
 
   const TH = ({title}: { title: ReactNode }) => (
-    <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
+    <div className="px-4 py-3 font-display font-bold text-sm"
       style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>{title}</div>
   )
 
   return (
     <div className="space-y-4">
-      {/* Filter */}
-      <div className="card p-4">
-        <div className="flex flex-wrap gap-3 items-end">
-          <label className="flex flex-col gap-0.5"><span className="pf-label">Bulan</span>
-            <input className="input w-auto" type="month" value={filters.bulan}
-              onChange={e => setFilters(f=>({...f,bulan:e.target.value}))}/></label>
-          <label className="flex flex-col gap-0.5"><span className="pf-label">atau dari tanggal</span>
-            <input className="input w-auto" type="date" value={filters.tgl_dari}
-              onChange={e => setFilters(f=>({...f,tgl_dari:e.target.value}))}/></label>
-          <label className="flex flex-col gap-0.5"><span className="pf-label">sampai tanggal</span>
-            <input className="input w-auto" type="date" value={filters.tgl_ke}
-              onChange={e => setFilters(f=>({...f,tgl_ke:e.target.value}))}/></label>
-          <label className="flex flex-col gap-0.5"><span className="pf-label">Pembeli</span>
-            <input className="input" style={{maxWidth:200}} placeholder="Semua pembeli" value={filters.pembeli}
-              onChange={e => setFilters(f=>({...f,pembeli:e.target.value}))}/></label>
-          <button className="btn btn-primary btn-sm" onClick={() => load(filters)}><Search size={13}/> Terapkan</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => { const f={tgl_dari:'',tgl_ke:'',pembeli:'',bulan:''}; setFilters(f); load(f) }}>Reset</button>
-        </div>
-      </div>
-
       {loading ? (
         <div className="card p-8 text-center">
           <Spinner size={32} className="ld-tengah mb-2" />
@@ -1088,7 +1106,7 @@ function RekapPenjualan() {
                     <tr key={`${kel}-${r.kel_diam}`} style={{ borderTop:i===0?'2px solid var(--c-border)':undefined }}>
                       {i===0 && <td rowSpan={items.length+1} className="align-middle font-bold"
                         style={{ borderRight:'1px solid var(--c-border)', verticalAlign:'middle' }}>
-                        {kel==='Meranti'?<span className="badge badge-teal">Meranti</span>:<span className="badge badge-blue">RC</span>}
+                        {kel==='Meranti'?<span className="badge badge-teal">Meranti</span>:<span className="badge badge-blue">Rimba Campuran</span>}
                       </td>}
                       <td className="text-xs font-mono" style={{color:'var(--c-text2)'}}>{r.kel_diam}</td>
                       <td className="num font-mono">{fmtN(r.batang)}</td>
@@ -1099,7 +1117,7 @@ function RekapPenjualan() {
                     </tr>
                   ))
                   rows.push(<tr key={`${kel}-sub`} style={{background:'var(--c-surface2)',fontWeight:700,borderTop:'1px solid var(--c-border)'}}>
-                    <td className="text-xs uppercase font-bold" style={{color:'var(--c-text2)'}}>Total {kel}</td>
+                    <td className="text-xs font-bold" style={{color:'var(--c-text2)'}}>Total {kel}</td>
                     <td className="num font-mono font-bold">{fmtN(subtotBtg)}</td>
                     <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(subtotVol)}</td>
                     <td className="num font-mono" style={{color:'var(--c-text2)'}}>{totalVol>0?((subtotVol/totalVol)*100).toFixed(1)+'%':'-'}</td>
@@ -1107,8 +1125,8 @@ function RekapPenjualan() {
                 })
                 const gt = data.reduce((a: Rec,r: Rec)=>({batang:a.batang+Number(r.batang),vol:a.vol+Number(r.volume)}),{batang:0,vol:0})
                 rows.push(<tr key="gt" style={{background:'var(--c-accent3)',fontWeight:700,borderTop:'2px solid var(--c-accent2)'}}>
-                  <td className="font-bold text-xs uppercase" style={{color:'var(--c-accent)'}}>TOTAL</td>
-                  <td className="font-bold text-xs uppercase" style={{color:'var(--c-accent)'}}>KESELURUHAN</td>
+                  <td className="font-bold text-xs" style={{color:'var(--c-accent)'}}>Total</td>
+                  <td className="font-bold text-xs" style={{color:'var(--c-accent)'}}>keseluruhan</td>
                   <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtN(gt.batang)}</td>
                   <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(gt.vol)}</td>
                   <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>100%</td>
@@ -1134,7 +1152,7 @@ function RekapPenjualan() {
                       <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
                     )}
                     <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>Rimba Campuran</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
@@ -1165,7 +1183,7 @@ function RekapPenjualan() {
                   ))}
                   {rekap.per_pembeli?.length > 0 && (
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
-                      <td className="text-xs uppercase" style={{color:'var(--c-text2)'}}>
+                      <td className="text-xs" style={{color:'var(--c-text2)'}}>
                         Total {rekap.per_pembeli?.length} Pembeli
                       </td>
                       {typeof rekap.per_pembeli?.[0]?.jml_skshhk !== 'undefined' && <td/>}
@@ -1192,7 +1210,7 @@ function RekapPenjualan() {
                     <th rowSpan={2} style={{verticalAlign:'bottom'}}>Blok RKT</th>
                     <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
                     <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>Rimba Campuran</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
@@ -1229,7 +1247,7 @@ function RekapPenjualan() {
                   })}
                   {rekap.per_blok?.length > 0 && (
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
-                      <td className="text-xs uppercase" style={{color:'var(--c-text2)'}}>Total {rekap.per_blok?.length} Blok</td>
+                      <td className="text-xs" style={{color:'var(--c-text2)'}}>Total {rekap.per_blok?.length} Blok</td>
                       <td className="num font-mono">{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
                       <td className="num font-mono text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
                       <td className="num font-mono font-bold text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
@@ -1250,7 +1268,7 @@ function RekapPenjualan() {
           <div className="card overflow-hidden">
             <TH title="Per Bulan"/>
             <table className="tbl">
-              <thead><tr><th>Bulan</th><th className="num">SKSHHK</th><th className="num">Batang</th><th className="num">Volume</th><th className="num">Meranti</th><th className="num">RC</th></tr></thead>
+              <thead><tr><th>Bulan</th><th className="num">SKSHHK</th><th className="num">Batang</th><th className="num">Volume</th><th className="num">Meranti</th><th className="num">Rimba Campuran</th></tr></thead>
               <tbody>
                 {rekap.per_bulan?.length===0 ? (
                   <tr><td colSpan={6} className="text-center py-4" style={{color:'var(--c-text2)'}}>Belum ada data</td></tr>
@@ -1281,7 +1299,7 @@ function RekapPenjualan() {
                     <th rowSpan={2} style={{verticalAlign:'bottom'}}>Pembeli</th>
                     <th rowSpan={2} className="num" style={{verticalAlign:'bottom'}}>SKSHHK</th>
                     <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-hijau-bg)',color:'var(--t-hijau-tx)',borderBottom:'2px solid var(--t-hijau-garis)'}}>Meranti</th>
-                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>RC</th>
+                    <th colSpan={2} className="ctr text-xs" style={{background:'var(--t-biru-bg)',color:'var(--t-biru-tx)',borderBottom:'2px solid var(--t-biru-garis)'}}>Rimba Campuran</th>
                     <th colSpan={2} className="ctr text-xs" style={{borderBottom:'2px solid var(--c-border)'}}>Total</th>
                   </tr>
                   <tr>
@@ -1308,7 +1326,7 @@ function RekapPenjualan() {
                     </tr>
                   ))}
                   <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
-                    <td colSpan={2} className="text-xs uppercase" style={{color:'var(--c-text2)'}}>
+                    <td colSpan={2} className="text-xs" style={{color:'var(--c-text2)'}}>
                       Total {rekap.per_po?.length} PO/Perjanjian
                     </td>
                     <td className="num font-mono">{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
@@ -1333,7 +1351,6 @@ function RekapPenjualan() {
 // ══════════════════════════════════════════════════════════
 // REKAP SKSHHK - Batang & Volume KBS / KBB per Jenis
 // ══════════════════════════════════════════════════════════
-const fmtV4 = fmtV
 
 function bulanOpts() {
   const now = new Date(), opts = []
@@ -1347,7 +1364,6 @@ function bulanOpts() {
 
 function RekapSKSHHK() {
   const [fil,      setFil]      = React.useState({ bulan:'', customer:'', kelompok_jenis:'' })
-  const [inputCust,setInputCust]= React.useState('')
   const [rows,     setRows]     = React.useState<Rec[]>([])
   const [totals,   setTotals]   = React.useState<Rec>({})
   const [loading,  setLoading]  = React.useState(true)
@@ -1367,16 +1383,24 @@ function RekapSKSHHK() {
     finally { setLoading(false) }
   }, [])
 
-  React.useEffect(() => { load({ bulan:'', customer:'', kelompok_jenis:'' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
-
-  const applyFilter = () => {
-    const f = { ...fil, customer: inputCust }
-    setFil(f); load(f)
-  }
-  const resetFilter = () => {
-    const f = { bulan:'', customer:'', kelompok_jenis:'' }
-    setFil(f); setInputCust(''); load(f)
-  }
+  React.useEffect(() => { load(fil) }, [fil])  // eslint-disable-line react-hooks/exhaustive-deps
+  const aktifSks = [fil.bulan, fil.customer, fil.kelompok_jenis].filter(Boolean).length
+  usePanelSamping(
+    <>
+      <GrupPanel label="Periode" aktif={fil.bulan ? 1 : 0}>
+        <PilihSaring label="Bulan" semua="Semua bulan" value={fil.bulan}
+          onChange={v => setFil(f => ({ ...f, bulan: v }))}
+          opsi={BULAN.map(o => ({ value: o.val, label: o.lbl }))} />
+      </GrupPanel>
+      <GrupPanel label="Pembeli" aktif={fil.customer ? 1 : 0}>
+        <KotakCari value={fil.customer} onCari={v => setFil(f => ({ ...f, customer: v }))} placeholder="Nama pembeli…" />
+      </GrupPanel>
+      <GrupPanel label="Kayu" aktif={fil.kelompok_jenis ? 1 : 0}>
+        <PilihSaring label="Kelompok jenis" semua="Semua kelompok" value={fil.kelompok_jenis}
+          onChange={v => setFil(f => ({ ...f, kelompok_jenis: v }))} opsi={OPSI_KELOMPOK} />
+      </GrupPanel>
+      <TombolBersihkan aktif={aktifSks} onClick={() => setFil({ bulan:'', customer:'', kelompok_jenis:'' })} />
+    </>, [fil])
 
   // querystring rekap SKSHHK - dipakai tombol pratinjau & unduhan
   const qsRekapSks = () => {
@@ -1392,38 +1416,9 @@ function RekapSKSHHK() {
 
   return (
     <div className="space-y-4">
-      {/* Filter bar */}
-      <div className="card p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="label">Bulan</label>
-            <select className="input" value={fil.bulan}
-              onChange={e => setFil(f=>({...f, bulan:e.target.value}))}>
-              <option value="">- Semua Bulan -</option>
-              {BULAN.map(o=><option key={o.val} value={o.val}>{o.lbl}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="label">Pembeli</label>
-            <input className="input" placeholder="Nama pembeli…"
-              value={inputCust} onChange={e=>setInputCust(e.target.value)}
-              onKeyDown={e=>e.key==='Enter'&&applyFilter()}/>
-          </div>
-          <div>
-            <label className="label">Kelompok Jenis</label>
-            <select className="input" value={fil.kelompok_jenis}
-              onChange={e=>setFil(f=>({...f,kelompok_jenis:e.target.value}))}>
-              <option value="">- Semua -</option>
-              <option value="Meranti">Meranti</option>
-              <option value="RC">RC</option>
-            </select>
-          </div>
-        </div>
-        <div className="flex gap-2 mt-3">
-          <button onClick={applyFilter} disabled={loading} className="btn btn-primary btn-sm">
-            {loading ? <RefreshCw size={13} className="animate-spin"/> : <Search size={13}/>} Tampilkan
-          </button>
-          <button onClick={resetFilter} className="btn btn-secondary btn-sm">Reset</button>
+      <div className="bf">
+        <div className="flex gap-2 items-center">
+          <span className="text-xs" style={{color:'var(--c-text2)'}}>Penyaring ada di panel kiri</span>
           <div className="flex-1"/>
           <button onClick={()=>window.print()} className="btn btn-secondary btn-sm" title="Cetak / PDF">
             <FileText size={13}/> PDF
@@ -1439,7 +1434,7 @@ function RekapSKSHHK() {
         <div className="px-5 py-3 flex items-center justify-between"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
           <div>
-            <span className="font-display font-bold text-xs uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
+            <span className="font-display font-bold text-sm" style={{color:'var(--c-text2)'}}>
               Rekap SKSHHK - KBS &amp; KBB per Jenis Kayu
             </span>
             <span className="ml-3 text-xs" style={{color:'var(--c-text3)'}}>
@@ -1458,78 +1453,51 @@ function RekapSKSHHK() {
           <div className="p-10 text-center text-sm" style={{color:'var(--c-text2)'}}>Belum ada data yang cocok dengan penyaring.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table style={{width:'100%',borderCollapse:'collapse',fontSize:11}}>
+            <table className="tbl">
               <thead>
-                <tr style={{background:'#1e3a5f'}}>
-                  {([
-                    {label:'Tanggal',     cols:1, align:'center'},
-                    {label:'Pembeli',    cols:1, align:'left'},
-                    {label:'No. SKSHHK', cols:1, align:'center'},
-                    {label:'Kel. Jenis', cols:1, align:'center'},
-                    {label:'Jenis Kayu', cols:1, align:'left'},
-                    {label:'KBS (Ø 20-29 cm)', cols:2, align:'center'},
-                    {label:'KBB (Ø ≥ 30 cm)',  cols:2, align:'center'},
-                    {label:'Total',      cols:2, align:'center'},
-                  ] as { label: string; cols: number; align: CSSProperties['textAlign'] }[]).map((h,i)=>(
-                    <th key={i} colSpan={h.cols} rowSpan={h.cols === 1 ? 2 : 1} style={{
-                      padding:'8px 8px', textAlign:h.align, color:'#fff',
-                      fontWeight:700, fontSize:11, whiteSpace:'nowrap',
-                      borderRight: i===4||i===5||i===7 ? '1px solid rgba(255,255,255,0.2)' : undefined,
-                    }}>{h.label}</th>
-                  ))}
+                <tr>
+                  <th rowSpan={2} className="ctr">Tanggal</th>
+                  <th rowSpan={2}>Pembeli</th>
+                  <th rowSpan={2} className="ctr">No. SKSHHK</th>
+                  <th rowSpan={2} className="ctr">Kelompok</th>
+                  <th rowSpan={2}>Jenis Kayu</th>
+                  <th colSpan={2} className="ctr">KBS (Ø 20-29 cm)</th>
+                  <th colSpan={2} className="ctr">KBB (Ø ≥ 30 cm)</th>
+                  <th colSpan={2} className="ctr">Total</th>
                 </tr>
-                <tr style={{background:'#2d4a6e'}}>
-                  {['Batang','Vol (m³)','Batang','Vol (m³)',
-                    'Batang','Volume (m³)'].map((h,i)=>(
-                    <th key={i} style={{
-                      padding:'5px 8px', textAlign:'right',
-                      color:'#cbd5e1', fontWeight:600, fontSize:11, background:'#2d4a6e',
-                      borderRight: i===1||i===3 ? '1px solid rgba(255,255,255,0.15)' : undefined,
-                    }}>{h}</th>
-                  ))}
+                <tr>
+                  {['Batang','Volume (m³)','Batang','Volume (m³)','Batang','Volume (m³)'].map((h,i)=>
+                    <th key={i} className="num">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r,i)=>{
                   const bks = Number(r.batang_kbs||0)
-                  const vks = Number(r.volume_kbs||0)
                   const bkb = Number(r.batang_kbb||0)
-                  const vkb = Number(r.volume_kbb||0)
-                  const tb  = Number(r.total_batang||0)
-                  const tv  = Number(r.total_volume||0)
                   return (
-                    <tr key={i} style={{background:i%2===0?undefined:'var(--c-surface2)',borderTop:'1px solid var(--c-border)'}}>
-                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-text2)'}}>{fmtTgl(r.tanggal)}</td>
-                      <td style={{padding:'5px 8px',fontWeight:500,maxWidth:180,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.customer}</td>
-                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-accent)'}}>{r.no_skshhk}</td>
-                      <td style={{padding:'5px 8px',textAlign:'center'}}>
-                        <span style={{display:'inline-block',padding:'1px 6px',borderRadius:9999,fontSize:11,fontWeight:600,
-                          background:r.kelompok_jenis==='Meranti'?'var(--t-ungu-bg2)':'var(--t-sky-bg2)',
-                          color:r.kelompok_jenis==='Meranti'?'var(--t-ungu-tx)':'var(--t-sky-tx)'}}>
-                          {r.kelompok_jenis}
-                        </span>
-                      </td>
-                      <td style={{padding:'5px 8px',borderRight:'1px solid var(--c-border)'}}>{r.jenis_kayu}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bks?'var(--c-blue)':'var(--c-text3)'}}>{bks||'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bks?'var(--c-blue)':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bks?fmtV4(vks):'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)'}}>{bkb||'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bkb?fmtV4(vkb):'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontWeight:700}}>{tb}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',fontWeight:700,color:'var(--c-accent)'}}>{fmtV4(tv)}</td>
+                    <tr key={i}>
+                      <td className="ctr font-mono">{fmtTgl(r.tanggal)}</td>
+                      <td className="truncate" style={{maxWidth:180}}>{r.customer}</td>
+                      <td className="ctr font-mono">{r.no_skshhk}</td>
+                      <td className="ctr"><span className={`badge ${r.kelompok_jenis==='Meranti'?'badge-teal':'badge-blue'}`}>{r.kelompok_jenis}</span></td>
+                      <td>{r.jenis_kayu}</td>
+                      <td className="num">{bks||'-'}</td>
+                      <td className="num font-mono">{bks?fmtV(r.volume_kbs):'-'}</td>
+                      <td className="num">{bkb||'-'}</td>
+                      <td className="num font-mono">{bkb?fmtV(r.volume_kbb):'-'}</td>
+                      <td className="num font-bold">{Number(r.total_batang||0)}</td>
+                      <td className="num font-mono font-bold">{fmtV(r.total_volume)}</td>
                     </tr>
                   )
                 })}
-                {/* Total row */}
-                <tr style={{borderTop:'2px solid var(--c-accent)',background:'var(--t-kuning-bg)',fontWeight:700}}>
-                  <td colSpan={5} style={{padding:'6px 10px',fontSize:11,color:'var(--c-accent)',textAlign:'center',fontWeight:700}}>
-                    TOTAL
-                  </td>
-                  <td style={{padding:'6px 8px',textAlign:'right',color:'var(--c-blue)'}}>{totals.batang_kbs??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--c-blue)',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbs)}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',color:'var(--t-biru-tx2)'}}>{totals.batang_kbb??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--t-biru-tx2)',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbb)}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right'}}>{totals.total_batang??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--c-accent)'}}>{fmtV4(totals.total_volume)}</td>
+                <tr className="total">
+                  <td colSpan={5} className="ctr">Total</td>
+                  <td className="num">{totals.batang_kbs??0}</td>
+                  <td className="num font-mono">{fmtV(totals.volume_kbs)}</td>
+                  <td className="num">{totals.batang_kbb??0}</td>
+                  <td className="num font-mono">{fmtV(totals.volume_kbb)}</td>
+                  <td className="num">{totals.total_batang??0}</td>
+                  <td className="num font-mono">{fmtV(totals.total_volume)}</td>
                 </tr>
               </tbody>
             </table>
@@ -1561,7 +1529,6 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const [pages,     setPages]     = useState(1)
   const [loading,   setLoading]   = useState(false)
   const [q,         setQ]         = useState('')
-  const [inputQ,    setInputQ]    = useState('')
   const [form,      setForm]      = useState<Rec | null>(null)
   const [saving,    setSaving]    = useState(false)
   const [summary,   setSummary]   = useState<Rec | null>(null)
@@ -1590,7 +1557,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const emptyForm = {
     id_customer: null,
     no_skshhk: '', no_dkb: '', no_po: '',
-    tanggal: tglLokal(),
+    tanggal: hariIni(),
     tujuan: '', alamat: '', lokasi_bongkar: '',
     jenis: '', volume: '', keterangan: ''
   }
@@ -1612,7 +1579,13 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 
   useEffect(() => { load(); loadSummary() }, [load, loadSummary])
 
-  const applySearch = (e: FormEvent) => { e.preventDefault(); setQ(inputQ); setPage(1) }
+  usePanelSamping(
+    <>
+      <GrupPanel label="Pencarian" aktif={q ? 1 : 0}>
+        <KotakCari value={q} onCari={v => { setQ(v); setPage(1) }} placeholder="No. SKSHHK, DKB, PO, tujuan…" />
+      </GrupPanel>
+      <TombolBersihkan aktif={q ? 1 : 0} onClick={() => { setQ(''); setPage(1) }} />
+    </>, [q])
 
   const doSave = async () => {
     const d = form
@@ -1635,8 +1608,9 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   }
 
   const doDelete = async (r: Rec) => {
-    if (!await konfirmasi({ title: 'Hapus penjualan stapel', variant: 'danger',
-        message: `Hapus penjualan stapel SKSHHK ${r.no_skshhk || '-'} (${fmtV(r.volume)} m³)?`, confirmText: 'Ya, hapus' })) return
+    if (!await konfirmasi({ title: 'Hapus penjualan stapel?', confirmText: 'Hapus penjualan stapel',
+        message: `SKSHHK ${r.no_skshhk || '-'} · ${fmtTgl(r.tanggal)} · ${fmtV(r.volume)} m³. Data dihapus permanen.` })) return
+    const id = r.id
     try {
       await api.delete(`/stapel-meter/penjualan/${r.id}`)
       toast.success('Data dihapus'); load(1); loadSummary()
@@ -1649,27 +1623,17 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   return (
     <div className="space-y-4">
       {/* Summary KPI */}
-      {sm && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { label:'Total Transaksi', val: fmtN(sm.total_transaksi,0),     sub:'transaksi',  c:'var(--c-accent)' },
-            { label:'Total SKSHHK',    val: fmtN(sm.total_skshhk,0),        sub:'dokumen',    c:'#0284c7' },
-            { label:'Total Volume',    val: fmtV(sm.total_volume),          sub:'m³ terjual', c:'var(--c-success)' },
-            { label:'Total Pembeli',   val: fmtN(sm.total_pembeli,0),       sub:'tujuan',     c:'var(--c-warn)' },
-          ].map(({ label, val, sub, c }) => (
-            <div key={label} className="card p-4">
-              <div className="text-xs font-semibold mb-1" style={{ color:'var(--c-text2)' }}>{label}</div>
-              <div className="font-bold font-mono text-xl" style={{ color: c }}>{val}</div>
-              <div className="text-xs mt-0.5" style={{ color:'var(--c-text3)' }}>{sub}</div>
-            </div>
-          ))}
-        </div>
-      )}
+      {sm && <KpiStrip items={[
+        { label: 'Total Transaksi', nilai: fmtN(sm.total_transaksi, 0), sub: 'transaksi' },
+        { label: 'Total SKSHHK',    nilai: fmtN(sm.total_skshhk, 0),    sub: 'dokumen' },
+        { label: 'Total Volume',    nilai: `${fmtV(sm.total_volume)} m³`, sub: 'terjual', warna: 'var(--c-accent2)' },
+        { label: 'Total Pembeli',   nilai: fmtN(sm.total_pembeli, 0),   sub: 'tujuan', warna: 'var(--c-warn)' },
+      ]} />}
 
       {/* Per Jenis */}
       {summary?.per_jenis?.length > 0 && (
         <div className="card overflow-hidden">
-          <div className="px-4 py-2.5 text-xs font-bold uppercase tracking-widest"
+          <div className="px-4 py-2.5 text-xs font-boldst"
             style={{ borderBottom:'1px solid var(--c-border)', color:'var(--c-text2)', background:'var(--c-surface2)' }}>
             Rekap Per Jenis Kayu
           </div>
@@ -1696,14 +1660,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 
       {/* Action bar */}
       <div className="flex flex-wrap gap-2 items-center">
-        <form onSubmit={applySearch} className="flex gap-2 flex-1 min-w-48">
-          <div className="relative flex-1">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color:'var(--c-text3)' }}/>
-            <input className="input pl-9 text-sm" placeholder="Cari No SKSHHK, DKB, PO, tujuan…"
-              value={inputQ} onChange={e => setInputQ(e.target.value)}/>
-          </div>
-          <button aria-label="Cari" title="Cari" type="submit" className="btn btn-secondary btn-sm"><Search size={13}/></button>
-        </form>
+        <div className="flex-1"/>
         {canEdit && (
           <button onClick={() => setForm({ ...emptyForm })} className="btn btn-primary btn-sm">
             <Plus size={13}/> Input Penjualan Stapel
@@ -1723,8 +1680,8 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 
           {/* Customer */}
           <div>
-            <label className="label">Pembeli</label>
-            <select className="input w-full" value={form.id_customer || ''} onChange={e => handleCustStapel(e.target.value)}>
+            <label htmlFor="pj-isian-18" className="label">Pembeli</label>
+            <select id="pj-isian-18" className="input w-full" value={form.id_customer || ''} onChange={e => handleCustStapel(e.target.value)}>
               <option value="">- Pilih pembeli (opsional) -</option>
               {customers.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
@@ -1742,26 +1699,26 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
           {/* Baris 1: dokumen */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="label">No SKSHHK *</label>
-              <input className="input w-full font-mono" placeholder="cth: SKSHHK-2026-001"
+              <label htmlFor="pj-isian-19" className="label">No SKSHHK *</label>
+              <input id="pj-isian-19" className="input w-full font-mono" placeholder="cth: SKSHHK-2026-001"
                 value={form.no_skshhk} onChange={e => setForm(f => ({ ...f, no_skshhk: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">No DKB</label>
-              <input className="input w-full font-mono" placeholder="Nomor DKB"
+              <label htmlFor="pj-isian-20" className="label">No DKB</label>
+              <input id="pj-isian-20" className="input w-full font-mono" placeholder="Nomor DKB"
                 value={form.no_dkb} onChange={e => setForm(f => ({ ...f, no_dkb: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">No PO / Kontrak</label>
-              <POSelect
+              <label htmlFor="pj-po-stapel" className="label">No. PO / Kontrak</label>
+              <POSelect id="pj-po-stapel"
                 customer={selectedCust}
                 value={form.no_po}
                 onChange={(v: any) => setForm(f => ({ ...f, no_po: v }))}
               />
             </div>
             <div>
-              <label className="label">Tanggal *</label>
-              <input type="date" className="input w-full" value={form.tanggal}
+              <label htmlFor="pj-isian-21" className="label">Tanggal *</label>
+              <input id="pj-isian-21" type="date" className="input w-full" value={form.tanggal}
                 onChange={e => setForm(f => ({ ...f, tanggal: e.target.value }))}/>
             </div>
           </div>
@@ -1769,18 +1726,18 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
           {/* Baris 2: tujuan & lokasi */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <div>
-              <label className="label">Tujuan / Pembeli</label>
-              <input className="input w-full" placeholder="Nama perusahaan / pembeli"
+              <label htmlFor="pj-isian-22" className="label">Tujuan / Pembeli</label>
+              <input id="pj-isian-22" className="input w-full" placeholder="Nama perusahaan / pembeli"
                 value={form.tujuan} onChange={e => setForm(f => ({ ...f, tujuan: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Alamat</label>
-              <input className="input w-full" placeholder="Alamat tujuan"
+              <label htmlFor="pj-isian-23" className="label">Alamat</label>
+              <input id="pj-isian-23" className="input w-full" placeholder="Alamat tujuan"
                 value={form.alamat} onChange={e => setForm(f => ({ ...f, alamat: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Lokasi Bongkar</label>
-              <input className="input w-full" placeholder="Lokasi / tempat bongkar"
+              <label htmlFor="pj-isian-24" className="label">Lokasi Bongkar</label>
+              <input id="pj-isian-24" className="input w-full" placeholder="Lokasi / tempat bongkar"
                 value={form.lokasi_bongkar} onChange={e => setForm(f => ({ ...f, lokasi_bongkar: e.target.value }))}/>
             </div>
           </div>
@@ -1788,18 +1745,18 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
           {/* Baris 3: kayu */}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
-              <label className="label">Jenis *</label>
-              <input className="input w-full" placeholder="cth: Meranti Merah"
+              <label htmlFor="pj-isian-25" className="label">Jenis *</label>
+              <input id="pj-isian-25" className="input w-full" placeholder="cth: Meranti Merah"
                 value={form.jenis} onChange={e => setForm(f => ({ ...f, jenis: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Volume (m³) *</label>
-              <input type="number" step="0.01" className="input w-full" placeholder="0.00"
+              <label htmlFor="pj-isian-26" className="label">Volume (m³) *</label>
+              <input id="pj-isian-26" type="number" step="0.01" className="input w-full" placeholder="0.00"
                 value={form.volume} onChange={e => setForm(f => ({ ...f, volume: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Keterangan</label>
-              <input className="input w-full" placeholder="Opsional"
+              <label htmlFor="pj-isian-27" className="label">Keterangan</label>
+              <input id="pj-isian-27" className="input w-full" placeholder="Opsional"
                 value={form.keterangan} onChange={e => setForm(f => ({ ...f, keterangan: e.target.value }))}/>
             </div>
           </div>
@@ -1858,7 +1815,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                   <td className="text-xs" style={{ color:'var(--c-text2)', maxWidth:120 }}>{r.alamat || '-'}</td>
                   <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi_bongkar || '-'}</td>
                   <td className="text-xs font-medium">{r.jenis}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#22c55e' }}>{fmtV2(r.volume)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV2(r.volume)}</td>
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">
@@ -1895,8 +1852,9 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 }
 
 export default function PenjualanPage() {
-  const { hasRole }                   = useAuth()
-  const { show: toast, Toast }        = useToast()
+  const { hasRole, user }             = useAuth()
+  const bisaEdit = hasRole('operator') && user?.role !== 'admin' // = butuh_edit backend
+  const mintaAlasan                   = useMintaAlasan()
   const [rows,    setRows]            = useState<PenjualanRow[]>([])
   const [pg,      setPg]              = useState({page:1,total:0,total_pages:1})
   const [perPage, setPerPage]         = useState(50)
@@ -1911,6 +1869,12 @@ export default function PenjualanPage() {
   const [showEmailCfg, setShowEmailCfg] = useState(false)
   const [showHistory,  setShowHistory]  = useState(false)
   const [historyRec,   setHistoryRec]   = useState<Rec | null>(null)
+  const [sel, setSel] = useState<Set<number>>(() => new Set())
+  // Pilihan dibuang saat baris berganti (halaman/penyaring lain).
+  useEffect(() => { setSel(new Set()) }, [rows])
+  const barisPilih = rows.filter(r => sel.has(r.id))
+  const skshhkPilih = [...new Set(barisPilih.map(r => r.no_skshhk))]
+  const satuBaris = barisPilih.length === 1 ? barisPilih[0] : null
 
 
   // querystring filter penjualan - sama untuk unduh & pratinjau
@@ -1937,8 +1901,9 @@ export default function PenjualanPage() {
     } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
+  const muatStats = () => { api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{}) }
   useEffect(() => {
-    api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{})
+    muatStats()
     // Cek apakah ada ID dari halaman QR
     const qrIds = sessionStorage.getItem('sipuhh_qr_ids')
     if (qrIds) {
@@ -1991,7 +1956,7 @@ export default function PenjualanPage() {
         <RingkasPanel label="Pembeli" nilai={fmtN(stats?.summary?.total_pembeli)} />
       </GrupPanel>
     </>
-  ) : null,
+  ) : false,
     [tab, filter, stats, pg.total])
 
   // Perintah halaman dikirim ke pita di kepala layar, bukan digambar sendiri
@@ -2025,11 +1990,20 @@ export default function PenjualanPage() {
               target: () => `/api/penjualan/export-excel?${qsJual()}` },
           ]}/>
       ) },
+    tab === 'data' && { label: barisPilih.length ? `Terpilih (${barisPilih.length})` : 'Terpilih',
+      kecil: [
+        { ikon: Eye, teks: 'Detail SKSHHK', nonaktif: skshhkPilih.length !== 1,
+          judul: 'Pilih baris dari satu SKSHHK', aksi: () => setModal({ skshhk: skshhkPilih[0] }) },
+        { ikon: History, teks: 'Riwayat', nonaktif: !satuBaris, judul: 'Pilih satu baris',
+          aksi: () => { if (satuBaris) { setHistoryRec(satuBaris); setShowHistory(true) } } },
+        bisaEdit && { ikon: Trash2, teks: 'Batalkan penjualan', nonaktif: !satuBaris, judul: 'Pilih satu baris',
+          aksi: () => { if (satuBaris) handleBatal(satuBaris.id, satuBaris.id_kayu) } },
+      ] },
     hasRole('admin') && { label: 'Pengaturan',
       kecil: [
         { ikon: Settings, teks: 'Konfigurasi email', aksi: () => setShowEmailCfg(true) },
       ] },
-  ], [tab, pg.page, filter, stats])
+  ], [tab, pg.page, filter, stats, sel, rows, bisaEdit])
 
   // Angka yang sedang dilihat ditaruh di bar status bawah, supaya tidak perlu
   // dicari lagi di tengah tabel saat menggulir.
@@ -2039,6 +2013,15 @@ export default function PenjualanPage() {
     [pg.total, stats])
 
   const kolomJual: (Kolom<PenjualanRow> | false)[] = [
+    { kunci: 'aksi', label: 'Aksi', lebar: 100, urut: false, salin: false, nilai: () => '',
+      render: (r: any) => (
+        <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail" aria-label="Detail"><Eye size={12}/></button>
+          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat" aria-label="Riwayat"><History size={12}/></button>
+          {bisaEdit && (
+            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" aria-label="Batalkan penjualan" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
+          )}
+        </span>) },
     { kunci: 'id_kayu', label: 'ID Batang', lebar: 150, sorot: 'batang',
       nilai: (r: any) => (r.is_bucking && r.id_kayu_bucking ? r.id_kayu_bucking : r.id_kayu),
       render: (r: any) => (
@@ -2054,49 +2037,40 @@ export default function PenjualanPage() {
     { kunci: 'volume_jual', label: 'Volume (m³)', lebar: 105, num: true,
       nilai: (r: any) => Number(r.volume_jual) || 0, format: fmtV, jumlah: true, labelJumlah: 'Volume' },
     { kunci: 'kode_blok', label: 'Blok', lebar: 150 },
-    { kunci: 'aksi', label: 'Aksi', lebar: 100, urut: false, salin: false, nilai: () => '',
-      render: (r: any) => (
-        <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-          <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
-          <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
-          {hasRole('admin') && (
-            <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
-          )}
-        </span>) },
   ]
 
-  const handleBatal = async (id: string, id_kayu: any) => {
-    const alasan = window.prompt(`Alasan batal transaksi ${id_kayu}?`)
+  const handleBatal = async (id: string | number, id_kayu: any) => {
+    const alasan = await mintaAlasan({ title: `Batalkan penjualan ${id_kayu}?`, isian: 'Alasan batal',
+      message: 'Batang kembali ke stok aktif.', confirmText: 'Batalkan penjualan', cancelText: 'Tutup' })
     if (alasan===null) return
     try {
       await api.delete(`/penjualan/${id}`, {data:{alasan}})
-      toast('Transaksi dibatalkan')
+      toast.success('Penjualan dibatalkan')
       load(pg.page)
-    } catch(e) { toast(e.response?.data?.error||'Gagal batal','error') }
+    } catch(e) { tampilGalat(e, 'Gagal membatalkan penjualan') }
   }
 
   return (
     <div className="page-enter space-y-5">
-      <Toast/>
       {showEmailCfg && <EmailConfigModal onClose={()=>setShowEmailCfg(false)}/>}
       {modal==='tambah' && (
         <InputSKSHHKModal
           initialIds={initialIds}
           initialExtra={initialExtra}
-          onClose={()=>{ setModal(null); setInitialIds(''); setInitialExtra(null) }}
-          onSaved={(msg: string)=>{ toast(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
+          onClose={(tersimpan: boolean)=>{ setModal(null); setInitialIds(''); setInitialExtra(null); if (tersimpan) { setStats(null); muatStats(); load(1) } }}
+          onSaved={(msg: string)=>{ toast.success(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); muatStats(); load(1) }}
         />
       )}
       {typeof modal === 'object' && modal?.skshhk && (
-        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ setStats(null); load(1) }}/>
+        <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ setStats(null); muatStats(); load(1) }}/>
       )}
       {modal==='upload' && (
-        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast(msg); setModal(null); load(1) }}/>
+        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast.success(msg); setModal(null); load(1) }}/>
       )}
 
 
 
-      <KpiStrip items={[
+      {tab === 'data' && <KpiStrip items={[
         { label: 'Total Volume', ikon: ShoppingCart, warna: 'var(--c-accent2)', nilai: `${fmtV(stats?.summary?.total_volume)} m³`, sub: 'terjual',
           rincian: [rincianBV(stats?.per_jenis, 'jenis', 'Jenis', { judul: (stats?.per_jenis?.length ?? 0) >= 20 ? '20 jenis teratas' : undefined, batas: 8 })] },
         { label: 'Total Transaksi', nilai: fmtN(stats?.summary?.total_transaksi), sub: 'batang / potongan' },
@@ -2107,7 +2081,7 @@ export default function PenjualanPage() {
           }] },
         { label: 'Pembeli Aktif', warna: 'var(--c-warn)', nilai: fmtN(stats?.summary?.total_pembeli), sub: 'pembeli',
           rincian: [rincianBV(stats?.per_pembeli, 'pembeli', 'Pembeli', { batas: 6 })] },
-      ]} />
+      ]} />}
 
       {tab === 'rekap'        && <RekapPenjualan />}
       {tab === 'rekap_skshhk' && <RekapSKSHHK />}
@@ -2126,7 +2100,7 @@ export default function PenjualanPage() {
         ]} bersihkan={() => { setFilter({ q: '', tgl_dari: '', tgl_ke: '', pembeli: '', tujuan: '', sort: 'tanggal_skshhk', dir: 'desc' }) }}
        
         judul={`Penjualan — hal ${pg.page}/${pg.total_pages || 1}`}
-        kolom={kolomJual} baris={rows} kunciBaris="id"
+        kolom={kolomJual} baris={rows} kunciBaris="id" terpilih={sel} onPilih={setSel}
         memuat={loading} kosong="Belum ada transaksi penjualan"
         tinggi={tinggiVh(330)}
         onKlikGanda={r => setModal({ skshhk: r.no_skshhk })}

@@ -19,9 +19,9 @@
  * punya menu sendiri). Entri bernilai null diabaikan, jadi perintah yang
  * tergantung hak akses cukup ditulis `hasRole('operator') && { … }`.
  */
-import { createContext, useContext, useEffect, useMemo, useState,
-         type DependencyList, type ReactNode } from 'react'
-import type { LucideIcon } from 'lucide-react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState,
+         type CSSProperties, type DependencyList, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
 
 export interface Tombol {
   ikon?: LucideIcon
@@ -80,8 +80,9 @@ function kolomKecil(kecil: Grup['kecil']): Tombol[][] {
 export function GrupPita({ grup, akhir }: { grup: Grup; akhir?: boolean }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
+                  flexShrink: 0,
                   borderRight: akhir ? 'none' : '1px solid var(--c-border)' }}>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flex: 1 }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
         {grup.utama && <TombolBesar {...grup.utama} />}
         {grup.render}
         {/* Tiga tombol kecil per kolom: lebih dari itu meluber keluar pita,
@@ -97,6 +98,65 @@ export function GrupPita({ grup, akhir }: { grup: Grup; akhir?: boolean }) {
                     color: 'var(--c-text3)', padding: '1px 0 3px' }}>
         {grup.label}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Baris pita yang digeser kiri-kanan bila isinya lebih lebar dari layar, alih-alih
+ * menyusutkan atau menurunkan tombol. Panah muncul hanya di sisi yang masih berisi;
+ * roda tetikus (tanpa Ctrl) ikut menggeser. `gaya` berlaku untuk baris flex di dalamnya.
+ */
+export function GeserPita({ children, gaya, latar = 'var(--c-surface)' }:
+  { children: ReactNode; gaya?: CSSProperties; latar?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [sisi, setSisi] = useState({ kiri: false, kanan: false })
+
+  // tanpa deps: isi pita berganti per halaman, lebar anak harus diamati ulang
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ukur = () => {
+      const kiri = el.scrollLeft > 1, kanan = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+      setSisi(p => (p.kiri === kiri && p.kanan === kanan ? p : { kiri, kanan }))
+    }
+    ukur()
+    const ro = new ResizeObserver(ukur)
+    ro.observe(el)
+    for (const c of Array.from(el.children)) ro.observe(c)
+    el.addEventListener('scroll', ukur, { passive: true })
+    return () => { ro.disconnect(); el.removeEventListener('scroll', ukur) }
+  })
+
+  const geser = (arah: number) => {
+    const el = ref.current
+    if (el) el.scrollBy({ left: arah * el.clientWidth * 0.7, behavior: 'smooth' })
+  }
+  const panah = (arah: -1 | 1) => (
+    <button type="button" onClick={() => geser(arah)}
+      aria-label={arah < 0 ? 'Geser pita ke kiri' : 'Geser pita ke kanan'}
+      title={arah < 0 ? 'Geser ke kiri' : 'Geser ke kanan'}
+      style={{ position: 'absolute', top: 0, bottom: 0, [arah < 0 ? 'left' : 'right']: 0, zIndex: 2,
+               width: 28, display: 'flex', alignItems: 'center',
+               justifyContent: arah < 0 ? 'flex-start' : 'flex-end', padding: '0 4px',
+               border: 'none', cursor: 'pointer', color: 'var(--c-accent)',
+               background: `linear-gradient(to ${arah < 0 ? 'right' : 'left'}, ${latar} 60%, transparent)` }}>
+      {arah < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+    </button>
+  )
+
+  return (
+    <div style={{ position: 'relative', minWidth: 0, flex: 1 }}>
+      <div ref={ref}
+        onWheel={e => {
+          const el = ref.current
+          if (el && !e.ctrlKey && e.deltaY && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY
+        }}
+        style={{ display: 'flex', overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'none', ...gaya }}>
+        {children}
+      </div>
+      {sisi.kiri && panah(-1)}
+      {sisi.kanan && panah(1)}
     </div>
   )
 }

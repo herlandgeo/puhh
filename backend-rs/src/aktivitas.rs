@@ -23,16 +23,16 @@ use std::net::SocketAddr;
 #[derive(Clone, Default)]
 pub struct KolomTambahan(pub Vec<String>);
 
-const LEWATI: [&str; 12] = [
+const LEWATI: [&str; 13] = [
     "/api/auth/forget-device", // tanpa login: jangan biarkan orang luar menulis audit_log
     "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/quick-login", "/api/auth/ping",
     "/api/preview", "/api/qr/generate-batch", "/api/pengukuran/cari-bulk",
     "/api/pengukuran/buku-ukur/lookup", "/api/penarikan/klaim/resolve",
-    "/api/laporan/sipashut/lapor/resolve",
+    "/api/laporan/sipashut/lapor/resolve", "/api/penjualan/cek-stok/lookup",
 ];
 const RAHASIA: [&str; 9] = ["password", "password_baru", "password_lama", "token", "validator",
     "secret", "github_token", "fonnte_token", "api_key"];
-const PENANDA: [&str; 12] = ["id", "id_kayu", "no_skshhk", "no_ba", "no_lhp", "kode_blok", "petak",
+const PENANDA: [&str; 13] = ["id", "id_kayu", "no_skshhk", "no_ba", "no_lhp", "kode_blok", "petak", "alasan",
     "kode_tpk", "kode_tpn", "username", "tanggal", "penjualan_id"];
 /// Badan JSON lebih besar dari ini tidak diringkas (hanya untuk badan yang dibaca Rust).
 const BATAS_RINGKAS: usize = 2 * 1024 * 1024;

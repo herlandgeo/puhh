@@ -18,9 +18,9 @@ import TabelAtribut, { Halaman } from '../components/TabelAtribut'
 import type { Rec } from '../types/data'
 import { usePopupTutup } from '../hooks/usePopupTutup'
 const AKSI_STYLE: Record<string, { bg: string; color: string; border: string; icon: LucideIcon; label: string }> = {
-  INSERT: { bg:'rgba(0,200,117,0.10)',  color:'#00c875', border:'rgba(0,200,117,0.25)',  icon: Plus,   label:'Dibuat' },
-  UPDATE: { bg:'rgba(59,142,246,0.10)', color:'#60aaff', border:'rgba(59,142,246,0.25)', icon: Pencil, label:'Diperbarui' },
-  DELETE: { bg:'rgba(255,69,112,0.10)', color:'#ff4570', border:'rgba(255,69,112,0.25)', icon: Trash2, label:'Dihapus' },
+  INSERT: { bg:'var(--t-hijau-bg)', color:'var(--t-hijau-tx2)', border:'var(--t-hijau-garis)',  icon: Plus,   label:'Dibuat' },
+  UPDATE: { bg:'var(--t-biru-bg)',  color:'var(--t-biru-tx2)',  border:'var(--t-biru-garis)', icon: Pencil, label:'Diperbarui' },
+  DELETE: { bg:'var(--t-merah-bg)', color:'var(--t-merah-tx)',  border:'var(--t-merah-garis)', icon: Trash2, label:'Dihapus' },
 }
 
 function AksiBadge({ aksi }: { aksi: string }) {
@@ -250,10 +250,10 @@ export default function AuditLogPage() {
   return (
     <div className="page-enter space-y-3">
       <KpiStrip items={[
-        { label: 'Hari Ini', ikon: Activity, warna: '#0d7a6e', nilai: fmtInt(stats?.hari_ini || 0) },
-        { label: '7 Hari', warna: '#1a6fc4', nilai: fmtInt(stats?.minggu_ini || 0) },
+        { label: 'Hari Ini', ikon: Activity, warna: 'var(--t-grafik-teal)', nilai: fmtInt(stats?.hari_ini || 0) },
+        { label: '7 Hari', warna: 'var(--t-grafik-biru)', nilai: fmtInt(stats?.minggu_ini || 0) },
         { label: 'Dibuat', warna: 'var(--c-success)', nilai: fmtInt(stats?.total_insert || 0) },
-        { label: 'Diperbarui', warna: '#1e40af', nilai: fmtInt(stats?.total_update || 0) },
+        { label: 'Diperbarui', warna: 'var(--t-biru-tx2)', nilai: fmtInt(stats?.total_update || 0) },
         { label: 'Dihapus', warna: 'var(--c-danger)', nilai: fmtInt(stats?.total_delete || 0) },
       ]} />
       <TabelAtribut

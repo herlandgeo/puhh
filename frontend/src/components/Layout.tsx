@@ -29,7 +29,7 @@ import PenundaanSaya from './PenundaanSaya'
 import KontrolZoom from './KontrolZoom'
 import { useZoom } from '../hooks/useZoom'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
-import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, type Grup } from './PitaPerintah'
+import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, GeserPita, type Grup } from './PitaPerintah'
 
 /** Jawaban /dashboard/search. */
 interface HasilCari {
@@ -378,11 +378,8 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
   return (
     <>
       {/* baris tab kelompok, dengan tombol Berkas di ujung kiri */}
-      {/* jendela sempit: label tab tetap satu baris, kelebihannya digulir (dulu membungkus menimpa pita) */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28,
-                    padding: '0 8px', background: 'var(--c-surface2)',
-                    overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'none' }}
-        onWheel={e => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY }}>
+                    padding: '0 8px', background: 'var(--c-surface2)' }}>
         {/* Beranda = halaman depan aplikasi, seperti tombol Project di
             RustGIS yang membuka halaman awal. Dashboard ada di tab pita. */}
         <NavLink to="/" title="Beranda — halaman depan"
@@ -391,32 +388,32 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                    display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
           Beranda
         </NavLink>
+        <GeserPita latar="var(--c-surface2)" gaya={{ alignItems: 'flex-end', gap: 2, height: 28 }}>
         {grup.map((g, i) => (
           <button key={t(g.judul)} onClick={() => setTab(i)}
-            style={{ height: 24, padding: '0 13px', fontSize: 12.5, whiteSpace: 'nowrap', flexShrink: 0,
+            style={{ height: 24, padding: '0 13px', fontSize: 12.5,
                      fontWeight: i === tab ? 700 : 500,
                      color: i === tab ? 'var(--c-accent)' : 'var(--c-text2)',
                      background: i === tab ? 'var(--c-surface)' : 'transparent',
                      border: `1px solid ${i === tab ? 'var(--c-border)' : 'transparent'}`,
                      borderBottom: `1px solid ${i === tab ? 'var(--c-surface)' : 'transparent'}`,
-                     borderRadius: '5px 5px 0 0', cursor: 'pointer' }}>
+                     borderRadius: '5px 5px 0 0', cursor: 'pointer',
+                     flexShrink: 0, whiteSpace: 'nowrap' }}>
             {t(g.judul)}
           </button>
         ))}
+        </GeserPita>
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      {/* grup menyusut sampai lebar minimumnya lalu turun ke baris berikut (dulu bertumpuk);
-          tinggi pita diukur ResizeObserver, jadi isi tetap tergeser ke bawah */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', rowGap: 4, alignItems: 'stretch', minHeight: 80,
-                    padding: '4px 6px 0', background: 'var(--c-surface)',
-                    borderBottom: '1px solid var(--c-border)',
-                    // menu tombol (mis. pilihan pratinjau) muncul ke bawah pita:
-                    // jangan dipotong, tombolnya sudah menyusut agar muat
-                    overflow: 'visible' }}>
+      {/* isi lebih lebar dari layar → digeser dengan panah, tidak menyusut/turun baris.
+          Menu tarik-turun di pita (TombolPratinjau) memakai posisi fixed agar tak terpotong. */}
+      <div data-pita-geser style={{ display: 'flex', background: 'var(--c-surface)',
+                    borderBottom: '1px solid var(--c-border)' }}>
+      <GeserPita gaya={{ alignItems: 'stretch', minHeight: 80, padding: '4px 6px 0' }}>
         <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
-                      borderRight: '1px solid var(--c-border)' }}>
-          <div style={{ display: 'flex', gap: 6, flex: 1 }}>
+                      flexShrink: 0, borderRight: '1px solid var(--c-border)' }}>
+          <div style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
             {isi.items.map(it => {
               const aktif = it.end ? location.pathname === it.to
                                    : location.pathname.startsWith(it.to)
@@ -424,7 +421,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                 <NavLink key={it.to} to={it.to}
                   title={bolehMasuk(it, { user, can }) ? it.label : `${t(it.label)} — belum diberi akses (Pengaturan → Hak Akses)`}
                   style={{
-                    width: 72, minWidth: 60, height: 54, flexShrink: 1,
+                    width: 72, height: 54, flexShrink: 0,
                     display: 'flex', flexDirection: 'column',
                     alignItems: 'center', justifyContent: 'center', gap: 2,
                     borderRadius: 6, fontSize: 11, lineHeight: 1.1, textAlign: 'center',
@@ -443,7 +440,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                     {it.to === '/persetujuan' && tugas > 0 && (
                       <span title={`${tugas} pengajuan menunggu tindakan Anda`}
                         style={{ position: 'absolute', top: -7, right: -9, minWidth: 17, height: 17, padding: '0 4px',
-                                 borderRadius: 8, background: 'var(--c-danger)', color: '#fff', fontSize: 11,
+                                 borderRadius: 8, background: 'var(--c-danger)', color: 'var(--c-surface)', fontSize: 11,
                                  fontWeight: 700, lineHeight: '17px', textAlign: 'center' }}>
                         {tugas > 9 ? '9+' : tugas}
                       </span>
@@ -465,6 +462,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
         {grupHalaman.map((g, i) => (
           <GrupPita key={g.label || i} grup={g} akhir={i === grupHalaman.length - 1} />
         ))}
+      </GeserPita>
       </div>
     </>
   )
@@ -794,7 +792,7 @@ function IsiLayout() {
             <Bell size={16} />
             {jumlahLonceng > 0 && (
               <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[11px] font-bold flex items-center justify-center"
-                style={{ background: 'var(--c-danger)', color: '#fff', transform: 'translate(30%, -30%)' }}>
+                style={{ background: 'var(--c-danger)', color: 'var(--c-surface)', transform: 'translate(30%, -30%)' }}>
                 {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
             )}
@@ -888,8 +886,8 @@ function IsiLayout() {
             style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 5px',
                      borderRadius: 5, border: 'none', cursor: 'pointer',
                      background: showUserMenu ? 'var(--c-surface)' : 'transparent' }}>
-            <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold text-white"
-              style={{ background: 'var(--c-accent)' }}>{initial}</div>
+            <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold"
+              style={{ background: 'var(--c-accent)', color: 'var(--c-surface)' }}>{initial}</div>
             <div className="hidden sm:block text-left">
               <div className="text-[11px] font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
                 {user?.nama?.split(' ')[0] || user?.username}

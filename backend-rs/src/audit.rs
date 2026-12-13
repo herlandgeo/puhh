@@ -123,8 +123,8 @@ async fn audit_stats(u: AuthUser, State(s): State<AppState>) -> Hasil {
         &mut c,
         sqlx::query(
             "SELECT
-                COUNT(*) FILTER(WHERE (created_at AT TIME ZONE 'Asia/Makassar')::date = (NOW() AT TIME ZONE 'Asia/Makassar')::date) AS hari_ini,
-                COUNT(*) FILTER(WHERE (created_at AT TIME ZONE 'Asia/Makassar')::date >= (NOW() AT TIME ZONE 'Asia/Makassar')::date - 7) AS minggu_ini,
+                COUNT(*) FILTER(WHERE (created_at AT TIME ZONE 'Asia/Makassar')::date = (NOW() AT TIME ZONE 'Asia/Makassar')::date)                AS hari_ini,
+                COUNT(*) FILTER(WHERE (created_at AT TIME ZONE 'Asia/Makassar')::date >= (NOW() AT TIME ZONE 'Asia/Makassar')::date - 7)    AS minggu_ini,
                 COUNT(*) FILTER(WHERE aksi='INSERT')                                      AS total_insert,
                 COUNT(*) FILTER(WHERE aksi='UPDATE')                                      AS total_update,
                 COUNT(*) FILTER(WHERE aksi='DELETE')                                      AS total_delete,
