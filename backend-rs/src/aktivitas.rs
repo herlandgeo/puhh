@@ -32,7 +32,7 @@ const LEWATI: [&str; 13] = [
 ];
 const RAHASIA: [&str; 9] = ["password", "password_baru", "password_lama", "token", "validator",
     "secret", "github_token", "fonnte_token", "api_key"];
-const PENANDA: [&str; 12] = ["id", "id_kayu", "no_skshhk", "no_ba", "no_lhp", "kode_blok", "petak",
+const PENANDA: [&str; 13] = ["id", "id_kayu", "no_skshhk", "no_ba", "no_lhp", "kode_blok", "petak", "alasan",
     "kode_tpk", "kode_tpn", "username", "tanggal", "penjualan_id"];
 /// Badan JSON lebih besar dari ini tidak diringkas (hanya untuk badan yang dibaca Rust).
 const BATAS_RINGKAS: usize = 2 * 1024 * 1024;
