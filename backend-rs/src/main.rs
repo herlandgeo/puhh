@@ -2,7 +2,7 @@ use axum::{middleware, routing::get, Json, Router};
 use serde_json::json;
 use sipuhh_rs::{
     aktivitas::catat_aktivitas,
-    admin, audit, bucking, customer, customer_tulis, dashboard,
+    admin, audit, bucking, customer, customer_tulis, dashboard, mutasi_kontrak,
     auth::{self, AppState, Limiter},
     config::Config,
     guard::guard_industri,
@@ -164,6 +164,7 @@ async fn main() {
         .merge(dashboard::router())
         .merge(customer::router())
         .merge(customer_tulis::router())
+        .merge(mutasi_kontrak::router())
         .merge(user::router())
         .merge(admin::router())
         .merge(lhc::router())

@@ -255,6 +255,8 @@ export interface PoRealisasi {
   volume_kontrak_meranti: Angka; volume_meranti: Angka; volume_kontrak_rc: Angka; volume_rc: Angka
   /** volume PO tanpa perpanjangan (kontrak awal) */
   volume_kontrak_meranti_awal?: Angka; volume_kontrak_rc_awal?: Angka
+  /** mutasi sisa kontrak bersih (masuk − keluar, m³); sudah termasuk volume_kontrak_* */
+  mutasi_meranti?: Angka; mutasi_rc?: Angka
   harga_meranti_rp: Angka; harga_rc_rp: Angka; pemasukan_blok: Angka
   blok?: BlokRealisasi[]
   /** penjualan kayu olahan Portal Industri yang memilih PO ini (bagian Meranti/RC sudah termasuk volume_meranti/volume_rc) */
@@ -311,6 +313,22 @@ export function pecahKontrak(po: PoRealisasi, pp: Perpanjangan[]): BarisKontrak[
     kontrak_meranti: angka(x.volume_meranti_m3), kontrak_rc: angka(x.volume_rc_m3), realisasi_meranti: 0, realisasi_rc: 0,
     harga_meranti: angka(x.harga_meranti_rp) || angka(po.harga_meranti_rp), harga_rc: angka(x.harga_rc_rp) || angka(po.harga_rc_rp),
   }))]
+  // mutasi sisa kontrak: masuk = baris sendiri berharga PO ini; keluar = sisa belum terjual, jadi dipotong dari baris terakhir
+  const mm = angka(po.mutasi_meranti), mr = angka(po.mutasi_rc)
+  if (mm > 0 || mr > 0) baris.push({
+    kunci: `mut-${po.id}`, label: '↳ Mutasi masuk', awal: false, tgl_mulai: null, tgl_berakhir: null,
+    kontrak_meranti: Math.max(0, mm), kontrak_rc: Math.max(0, mr), realisasi_meranti: 0, realisasi_rc: 0,
+    harga_meranti: angka(po.harga_meranti_rp), harga_rc: angka(po.harga_rc_rp),
+  })
+  const kurangi = (keluar: number, kuota: 'kontrak_meranti' | 'kontrak_rc') => {
+    for (let i = baris.length - 1; i >= 0 && keluar > 0; i--) {
+      const a = Math.min(keluar, baris[i][kuota])
+      baris[i][kuota] -= a
+      keluar -= a
+    }
+  }
+  kurangi(-mm, 'kontrak_meranti')
+  kurangi(-mr, 'kontrak_rc')
   const isi = (sisa: number, kuota: 'kontrak_meranti' | 'kontrak_rc', real: 'realisasi_meranti' | 'realisasi_rc') => {
     baris.forEach((b, i) => {
       const ambil = i === baris.length - 1 ? sisa : Math.min(sisa, b[kuota])
@@ -350,18 +368,6 @@ export function rencanaBuyer(c: { pos?: { tgl_mulai: string | null; tgl_berakhir
   return (c.pos ?? []).filter(p => poBerlaku(p, tahun)).reduce((s, p) => s + angka(p.total_rencana_nominal), 0)
 }
 
-/** Mutasi stok per bulan (semua kelompok jenis dijumlah). Bucking = potongan masuk − batang induk keluar. */
-export function mutasiBulanan(rows: { bulan: string; awal: number; masuk_lhp: number; masuk_bucking: number; keluar_jual: number; keluar_bucking: number; keluar_afkir: number; akhir: number }[]) {
-  const per = new Map<string, { bulan: string; label: string; awal: number; masuk: number; bucking: number; jual: number; afkir: number; akhir: number }>()
-  for (const r of rows) {
-    const b = per.get(r.bulan) ?? { bulan: r.bulan, label: BULAN_SINGKAT[Number(r.bulan.slice(5, 7)) - 1] ?? r.bulan, awal: 0, masuk: 0, bucking: 0, jual: 0, afkir: 0, akhir: 0 }
-    b.awal += r.awal; b.masuk += r.masuk_lhp; b.bucking += r.masuk_bucking - r.keluar_bucking
-    b.jual += r.keluar_jual; b.afkir += r.keluar_afkir; b.akhir += r.akhir
-    per.set(r.bulan, b)
-  }
-  return [...per.values()].sort((a, b) => a.bulan.localeCompare(b.bulan))
-}
-
 // ── Laporan (PDF & Excel) ──────────────────────────────────────
 
 /** Isi laporan = data yang tampil di layar Pemasaran (satu sumber untuk Excel dan PDF). */
@@ -372,7 +378,6 @@ export interface LaporanPemasaran {
   /** rencana = nilai kontrak (Rp) PO yang berlaku pada tahun itu */
   nominal: { volume: number; nominal: number; rencana: number }
   buyer: { buyer: string; nominal_jt: number; rencana_jt: number }[]
-  mutasi: ReturnType<typeof mutasiBulanan>
   pembeli: { pembeli: string; meranti: number; rc: number }[]
 }
 export interface LaporanStok {
@@ -398,7 +403,6 @@ export function bangunLaporan(i: {
   bulan: { bulan: string; volume: Angka }[]
   nominal: { grand_total_vol: Angka; grand_total_nominal: Angka; customers: { customer: string | null; total_nominal: Angka; pos?: { tgl_mulai: string | null; tgl_berakhir: string | null; total_rencana_nominal?: Angka }[] }[] }
   pembeli: { pembeli: string | null; meranti_volume: Angka; rc_volume: Angka; volume: Angka }[]
-  mutasi?: Parameters<typeof mutasiBulanan>[0]
 }): LaporanPemasaran {
   const kelas40 = lengkapiKelas(i.stok.per_kelas)
   const kelas30 = i.stok.kelas_30.per_kelas
@@ -419,7 +423,6 @@ export function bangunLaporan(i: {
       rencana: i.nominal.customers.reduce((s, c) => s + rencanaBuyer(c, i.tahun), 0),
     },
     buyer: nominalPerBuyer(i.nominal.customers, i.tahun),
-    mutasi: mutasiBulanan(i.mutasi ?? []),
     pembeli: [...i.pembeli]
       .sort((a, b) => angka(b.volume) - angka(a.volume))
       .slice(0, 8)

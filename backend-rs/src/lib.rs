@@ -21,6 +21,7 @@ pub mod auth;
 pub mod config;
 pub mod customer;
 pub mod customer_tulis;
+pub mod mutasi_kontrak;
 pub mod dashboard;
 pub mod db;
 pub mod diameter;

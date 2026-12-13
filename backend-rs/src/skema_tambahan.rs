@@ -12,6 +12,7 @@ use sqlx::PgPool;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const SQL: &[&str] = &[
+    crate::mutasi_kontrak::SQL_SKEMA,
     "CREATE TABLE IF NOT EXISTS m_persetujuan_alur (
         modul        TEXT PRIMARY KEY,
         aktif        BOOLEAN NOT NULL DEFAULT FALSE,

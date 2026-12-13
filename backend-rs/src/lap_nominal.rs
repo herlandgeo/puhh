@@ -137,13 +137,17 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
                     FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS ar,
                 -- rencana = kuota PO yang sama dengan layar Pembeli (blok khusus perpanjangan ikut)
                 (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM({tm})
-                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rm,
+                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mm})::float AS rm,
                 (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM({tr})
-                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rr
+                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mr})::float AS rr,
+                -- mutasi sisa kontrak (masuk − keluar), dinilai dengan harga PO ini
+                {mm}::float AS mm, {mr}::float AS mr
          FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
          ORDER BY c.nama_customer, po.no_po_kontrak",
             tm = crate::customer::pp_tambah("meranti"),
             tr = crate::customer::pp_tambah("rc"),
+            mm = crate::customer::mutasi_bersih("Meranti"),
+            mr = crate::customer::mutasi_bersih("RC"),
         ),
     )
     .await?;
@@ -316,7 +320,10 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         for k in 0..3 {
             items[k].harga = harga[k];
             items[k].rencana = rencana[k];
-            items[k].rencana_nominal = nilai_kuota(k, harga[k], &kp, &volume_awal, &pp_po, &awal_blok, &ext_blok);
+            // shortcut: volume mutasi keluar dinilai harga PO asal, bukan harga tahap/blok terakhirnya;
+            // cukup selama sisa yang dipindah ada di tahap berharga PO (umumnya), perhalus bila tidak
+            let mutasi = if k < 2 { f(r, ["mm", "mr"][k]) } else { 0.0 };
+            items[k].rencana_nominal = nilai_kuota(k, harga[k], &kp, &volume_awal, &pp_po, &awal_blok, &ext_blok) + mutasi * harga[k];
             tot_ren += rencana[k];
             tot_ren_rp += items[k].rencana_nominal;
         }

@@ -556,7 +556,6 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
         }
         // layanan Pemasaran (pemasaran.rs): stok ≥ 40 cm, baca data lewat akun pengguna, tulisan diajukan
         "pemasaran.stok" => crate::pemasaran::stok(&s, &arg).await?,
-        "pemasaran.mutasi" => crate::pemasaran::mutasi(&s, &arg).await?,
         "pemasaran.baca" => crate::pemasaran::baca(&s, &u, &arg).await?,
         "pemasaran.ajukan" => crate::pemasaran::ajukan(&s, &u, &arg).await?,
         "pemasaran.unduh" => crate::pemasaran::unduh(&s, &u, &arg).await?,

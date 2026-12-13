@@ -578,8 +578,7 @@ pub async fn pdf(_u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMa
 // jadi PDF dan Excel memuat angka yang sama. Bentuk JSON:
 //   { tahun, dibuat, stok40: {batang, volume, dari_bucking, kelas[], kelompok[]},
 //     stok30: {...sama...}, bulan[{bulan, volume}], nominal {volume, nominal, rencana},
-//     buyer[{buyer, nominal_jt, rencana_jt}], pembeli[{pembeli, meranti, rc}],
-//     mutasi[{label, awal, masuk, bucking, jual, afkir, akhir}] }   (rencana = nilai kontrak PO berlaku, Rp)
+//     buyer[{buyer, nominal_jt, rencana_jt}], pembeli[{pembeli, meranti, rc}] }   (rencana = nilai kontrak PO berlaku, Rp)
 
 fn pn(x: &Value, k: &str) -> f64 {
     x.get(k)
@@ -694,28 +693,5 @@ pub fn susun_pemasaran(laporan: &Value) -> Result<Vec<u8>, printpdf::Error> {
             .collect::<Vec<_>>(),
     );
 
-    let mutasi: Vec<&Value> = pdaftar(laporan, "mutasi");
-    if !mutasi.is_empty() {
-        p.halaman_baru();
-        p.judul(&format!("MUTASI STOK 40 CM UP ({tahun}, m³)"));
-        let k = ["awal", "masuk", "bucking", "jual", "afkir", "akhir"];
-        let mut rows: Vec<Baris> =
-            mutasi.iter().map(|m| baris(std::iter::once(ps(m, "label")).chain(k.iter().map(|x| v(pn(m, x)))).collect())).collect();
-        let jml = |x: &str| mutasi.iter().map(|m| pn(m, x)).sum::<f64>();
-        rows.push(total(vec![
-            "JUMLAH".into(),
-            v(pn(mutasi[0], "awal")),
-            v(jml("masuk")),
-            v(jml("bucking")),
-            v(jml("jual")),
-            v(jml("afkir")),
-            v(pn(mutasi[mutasi.len() - 1], "akhir")),
-        ]));
-        p.tabel(
-            &[kol(1.0, false), kol(1.2, true), kol(1.2, true), kol(1.2, true), kol(1.2, true), kol(1.2, true), kol(1.2, true)],
-            &["BULAN", "STOK AWAL", "MASUK (LHP)", "BUCKING (±)", "TERJUAL", "AFKIR/DKDS", "STOK AKHIR"],
-            &rows,
-        );
-    }
     p.doc.save_to_bytes()
 }

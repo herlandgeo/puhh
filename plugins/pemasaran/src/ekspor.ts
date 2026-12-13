@@ -99,14 +99,6 @@ export function buatExcelBase64(l: LaporanPemasaran): string {
     total: [], format: { 1: ANGKA_2, 2: ANGKA_2, 3: ANGKA_2 },
   }], [36, 16, 16, 16]), 'Volume per pembeli')
 
-  const mu = l.mutasi
-  const jm = (k: 'masuk' | 'bucking' | 'jual' | 'afkir') => mu.reduce((t, m) => t + m[k], 0)
-  XLSX.utils.book_append_sheet(wb, bangunSheet(`Mutasi stok 40 cm up ${l.tahun} (m³)`, [{
-    rows: [['Bulan', 'Stok awal', 'Masuk (LHP)', 'Bucking (±)', 'Terjual', 'Afkir/DKDS', 'Stok akhir'],
-      ...mu.map(m => [m.label, m.awal, m.masuk, m.bucking, m.jual, m.afkir, m.akhir]),
-      ...(mu.length ? [['Jumlah', mu[0].awal, jm('masuk'), jm('bucking'), jm('jual'), jm('afkir'), mu[mu.length - 1].akhir]] : [])],
-    total: mu.length ? [mu.length + 1] : [], format: { 1: ANGKA_2, 2: ANGKA_2, 3: ANGKA_2, 4: ANGKA_2, 5: ANGKA_2, 6: ANGKA_2 },
-  }], [12, 14, 14, 14, 14, 14, 14]), 'Mutasi stok')
 
   return XLSX.write(wb, { bookType: 'xlsx', type: 'base64' }) as string
 }

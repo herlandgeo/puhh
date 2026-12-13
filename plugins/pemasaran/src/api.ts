@@ -44,12 +44,6 @@ export interface NominalData {
   customers: NominalBuyer[]; grand_total_vol: Angka; grand_total_nominal: Angka; grand_total_rencana: Angka
   grand_total_rencana_nominal?: Angka
 }
-/** Mutasi stok bulanan per kelompok jenis (m³), layanan `pemasaran.mutasi`. */
-export interface MutasiBaris {
-  bulan: string; kelompok: string; awal: number; masuk_lhp: number; masuk_bucking: number
-  keluar_jual: number; keluar_bucking: number; keluar_afkir: number; akhir: number
-}
-export interface MutasiData { tahun: number; diameter_min: number; bulan: MutasiBaris[] }
 
 export interface BapRow {
   /** kunci pratinjau/unduhan BAP (`/api/laporan/bap/{id_ba}/preview`) */
@@ -76,6 +70,12 @@ export interface PengajuanSaya {
 }
 
 /** Hasil kirim tulisan: menunggu persetujuan (bukan langsung tersimpan). */
+/** Mutasi sisa volume kontrak ke PO lain buyer yang sama (`/api/customer/{id}/mutasi`); batal = ditandai, bukan dihapus. */
+export interface MutasiKontrak {
+  id: number; id_po_asal: number; no_po_asal: string; id_po_tujuan: number; no_po_tujuan: string
+  kelompok: 'Meranti' | 'RC'; volume_m3: number; tanggal: string; keterangan: string | null; dibuat_nama: string | null
+  dibatalkan_pada: string | null; dibatalkan_oleh: string | null; alasan_batal: string | null
+}
 export interface Diajukan { id_persetujuan: number; status: string; pesan: string }
 
 /** Berkas dari server: pratinjau HTML sebagai teks, atau berkas biner dalam base64. */
@@ -102,12 +102,12 @@ export const api = {
   psdh: (tglDari: string, tglKe: string) =>
     panggil<PsdhData>('pemasaran.baca', { jalur: `/api/laporan/psdh?tgl_dari=${tglDari}&tgl_ke=${tglKe}` }),
   rekap: (tahun: number) => panggil<RekapData>('pemasaran.baca', { jalur: `/api/penjualan/rekap?tahun=${tahun}` }),
-  mutasi: (tahun: number, min = 40) => panggil<MutasiData>('pemasaran.mutasi', { tahun, min }),
   nominal: (tahun: number) => panggil<NominalData>('pemasaran.baca', { jalur: `/api/laporan/nominal-penjualan?tahun=${tahun}` }),
   bap: () => panggil<BapRow[]>('pemasaran.baca', { jalur: '/api/laporan/bap' }),
   bapDetail: (idBa: string) => panggil<BapDetail>('pemasaran.baca', { jalur: `/api/laporan/bap/${encodeURIComponent(idBa)}` }),
   /** PDF dari data laporan yang tampil di layar (isinya dikirim apa adanya) */
   pdf: (laporan: LaporanPemasaran) => panggil<Berkas>('pemasaran.pdf', { laporan }),
+  mutasiKontrak: (idBuyer: number) => panggil<MutasiKontrak[]>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/mutasi` }),
   rekapPo: (idBuyer: number) => panggil<{ per_po: PoRealisasi[] }>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/rekap_po` }),
   pengajuan: () => panggil<{ data: PengajuanSaya[] }>('pemasaran.baca', { jalur: '/api/persetujuan?lingkup=saya&modul=pemasaran' }),
 }
