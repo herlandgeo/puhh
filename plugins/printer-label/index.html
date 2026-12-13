@@ -60,6 +60,12 @@ section[hidden]{display:none}
 @media(max-width:860px){.two{grid-template-columns:1fr}}
 #tpl{min-height:300px}#out{min-height:160px}
 .vars{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.pv{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;max-height:640px;overflow:auto;padding:4px}
+.lb{width:230px;background:#fff;color:#000;border:1px solid #000;padding:8px;font-family:'Times New Roman',serif;text-align:center}
+.lb .h{display:flex;align-items:center;gap:6px}.lb .h img{width:52px;height:52px;object-fit:contain}.lb .h div{flex:1;font-weight:700;font-size:11px;line-height:1.25}
+.lb .p{font-weight:700;font-size:11px;margin:6px 0}.lb .q{display:flex;justify-content:space-between;align-items:center}
+.lb .q img,.lb .q i{width:64px;height:64px;image-rendering:pixelated;display:block}.lb .q .k{width:50px;height:50px}.lb .q i{background:#ddd}
+.lb .b{font-size:11px;margin:6px 0 4px;word-break:break-all}.lb .s{height:34px;max-width:70%;object-fit:contain}.lb .f{font-size:9px}
 .hasil{display:block;width:100%;text-align:left;margin-top:6px;padding:8px 12px;font-weight:500;font-size:14px}
 .hasil b{font-weight:700}
 .chip{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--tag);color:var(--tagink);font-family:Consolas,monospace;font-size:13px}
@@ -151,19 +157,21 @@ section[hidden]{display:none}
       <h2 style="font-size:24px">Isi label</h2>
       <div style="margin-top:12px"><label for="cariId">Ambil dari data Pengukuran / LHC: satu atau banyak ID batang / barcode</label>
         <textarea id="cariId" style="min-height:90px" placeholder="S2575&#10;S2576&#10;1907A01ITCI0000000001265909" spellcheck="false" aria-describedby="cariNote"></textarea>
-        <div class="row" style="margin-top:8px"><button class="pri" id="btnCari">Ambil data</button></div>
-        <p class="note" id="cariNote">Pisahkan dengan baris baru, spasi, atau koma (bisa tempel dari Excel). Satu ID mengisi kolom di bawah; banyak ID menjadi satu label per batang. Barcode pohon mengambil semua batangnya di Pengukuran; yang belum diukur diambil dari LHC. Ctrl+Enter = Ambil data.</p>
-        <div id="hasilCari"></div>
+        <div class="row" style="margin-top:8px"><button class="pri" id="btnCari">Ambil data</button><button id="btnSinkron">Sinkron untuk offline</button></div>
+        <p class="note" id="stSalinan">Memeriksa salinan offline…</p>
+        <p class="note" id="cariNote">Pisahkan dengan baris baru, spasi, atau koma (bisa tempel dari Excel). Setiap batang menjadi satu label, lihat pratinjau di bawah. Barcode pohon mengambil semua batangnya di Pengukuran; yang belum diukur diambil dari LHC. Ctrl+Enter = Ambil data.</p>
         <p class="note" id="kolomData"></p></div>
       <div class="vars" id="vars" style="margin-top:12px"></div>
       <div class="grid" style="margin-top:12px">
         <div><label for="qty">Jumlah salinan (copy) per label</label><input id="qty" type="number" min="1" value="1" inputmode="numeric"></div>
         <div><label for="useSet">Pakai pengaturan tersimpan</label><select id="useSet"><option value="1">Ya, sisipkan ke label</option><option value="0">Tidak</option></select></div>
       </div>
-      <details id="massal" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Cetak banyak (daftar ID / CSV)</summary>
+      <details id="massal" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Daftar label (CSV, bisa diedit)</summary>
         <p class="note">Baris pertama berisi nama kolom yang sama dengan template, dipisah koma atau titik koma. Setiap baris berikutnya menjadi satu label.</p>
         <textarea id="csv" style="min-height:120px" placeholder="kode;phl&#10;1907A01ITC0000000001226021.01;PHL-64-01-0068" aria-label="Data CSV"></textarea>
       </details>
+      <h3 style="font-size:18px;margin-top:16px" id="pvJudul">Pratinjau label</h3>
+      <div class="pv" id="pvDaftar"><p class="note">Belum ada label. Tempel ID batang / barcode lalu tekan Ambil data.</p></div>
       <div class="row" style="margin-top:14px">
         <button class="pri" id="btnPrint">Cetak</button><button id="btnBuild">Lihat ZPL</button><button id="btnCopy">Unduh ZPL</button>
       </div>
@@ -309,7 +317,7 @@ const IMG={},GF={};
 function muatLogo(k){delete IMG[k];Object.keys(GF).forEach(x=>x.startsWith(k+':')&&delete GF[x]);const u=(UM.logo||{})[k];
   const pv=$('#pvLogo'+(k==='kiri'?'Kiri':'Svlk')),pv2=$(k==='kiri'?'#pvLogo':'#pvSvlk');
   [pv,pv2].forEach(e=>{e.hidden=!u;if(u)e.src=u});if(k==='svlk')$('#pvSvlkT').hidden=!!u;
-  if(u){const im=new Image();im.onload=()=>IMG[k]=im;im.src=u}}
+  if(u){const im=new Image();im.onload=()=>IMG[k]=im;im.src=u}if(typeof tundaPv==='function')tundaPv()}
 function gfa(k,w,h){const im=IMG[k];if(!im||!w||!h)return '';const kc=k+':'+w+'x'+h;if(GF[kc])return GF[kc];
   const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);
   const sk=Math.min(w/im.width,h/im.height),iw=im.width*sk,ih=im.height*sk;g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih);
@@ -345,12 +353,12 @@ const vars=z=>[...new Set([...z.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].map(m=>m[1
 function renderTplSel(){$('#tplSel').innerHTML=T.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('');$('#tplSel').value=String(cur)}
 function load(){const t=T[cur];$('#tpl').value=t.zpl;$('#tplName').value=t.name;renderVars();preview()}
 function renderVars(){const t=T[cur],vs=vars($('#tpl').value);t.vals=t.vals||{};
-  const kd=vs.filter(v=>KOLOM_DATA.includes(v));
-  $('#kolomData').textContent=kd.length?'Diisi dari data: '+kd.join(', ')+'.':'Template ini belum memakai kolom data. Tulis {{'+KOLOM_DATA.slice(0,4).join('}}, {{')+'}} … di template supaya terisi dari Pengukuran/LHC.';
-  $('#vars').innerHTML=vs.length?vs.map(v=>`<div><label for="v_${esc(v)}">${esc(v.replace(/_/g,' '))}</label><input id="v_${esc(v)}" data-v="${esc(v)}" value="${esc(t.vals[v]??'')}"></div>`).join(''):'<p class="note">Template ini belum punya kolom isian. Tambahkan {{nama_kolom}} di template.</p>'}
+  const kd=vs.filter(v=>KOLOM_DATA.includes(v));const isian=vs.filter(v=>!KOLOM_DATA.includes(v));
+  $('#kolomData').textContent=kd.length?'Diisi otomatis per label dari ID yang diambil: '+kd.join(', ')+'.':'Template ini belum memakai kolom data. Tulis {{'+KOLOM_DATA.slice(0,4).join('}}, {{')+'}} … di template supaya terisi dari Pengukuran/LHC.';
+  $('#vars').innerHTML=isian.length?isian.map(v=>`<div><label for="v_${esc(v)}">${esc(v.replace(/_/g,' '))}</label><input id="v_${esc(v)}" data-v="${esc(v)}" value="${esc(t.vals[v]??'')}"></div>`).join(''):'<p class="note">Template ini belum punya kolom isian. Tambahkan {{nama_kolom}} di template.</p>'}
 function vals(){const o={};document.querySelectorAll('#vars [data-v]').forEach(i=>o[i.dataset.v]=i.value);return o}
 function persist(segera){const t=T[cur];t.zpl=$('#tpl').value;t.vals=vals();simpanTpl(t,segera);if(UM.cur!==cur){UM.cur=cur;simpanUmum()}}
-function preview(){const v=vals();$('#pvB').textContent=v.perusahaan||'PT. ITCI KARTIKA UTAMA';$('#pvC').textContent=v.id_barcode||v.kode||v.qr1||'';$('#pvD').textContent=v.phl||''}
+function preview(){const v=Object.assign(vals(),(parseCsv($('#csv').value)||[])[0]||{});$('#pvB').textContent=v.perusahaan||'PT. ITCI KARTIKA UTAMA';$('#pvC').textContent=v.id_barcode||v.kode||v.qr1||'';$('#pvD').textContent=v.phl||''}
 const clean=s=>String(s).replace(/[\^~]/g,' ');
 function fill(z,v,qty){let o=z.replace(/\{\{\s*([\w.-]+)\s*\}\}/g,(m,k)=>clean(v[k]??'')).replace(/\{\{\s*logo_(kiri|svlk):(\d+)x(\d+)\s*\}\}/g,(m,k,w,h)=>gfa(k,+w,+h));
   if($('#useSet').value==='1')o=o.replace(/\^XA/i,'^XA'+setLines());
@@ -358,6 +366,7 @@ function fill(z,v,qty){let o=z.replace(/\{\{\s*([\w.-]+)\s*\}\}/g,(m,k)=>clean(v
 function parseCsv(txt){const lines=txt.trim().split(/\r?\n/).filter(Boolean);if(lines.length<2)return null;const sep=lines[0].includes(';')?';':',';
   const head=lines[0].split(sep).map(s=>s.trim());return lines.slice(1).map(l=>{const c=l.split(sep);const o={};head.forEach((h,i)=>o[h]=(c[i]||'').trim());return o})}
 function build(){readSet();const z=$('#tpl').value,qty=$('#qty').value,rows=parseCsv($('#csv').value);
+  if(!rows&&vars(z).some(k=>KOLOM_DATA.includes(k)))return {zpl:'',n:0};
   const pre=$('#useSet').value==='1'?`~SD${String(S.dark).padStart(2,'0')}\n`:'';
   if(rows)return {zpl:pre+rows.map(r=>fill(z,Object.assign(vals(),r),qty)).join('\n'),n:rows.length};
   return {zpl:pre+fill(z,vals(),qty),n:1}}
@@ -373,9 +382,9 @@ $('#tplDel').addEventListener('click',()=>{if(T.length<2){msg('#prMsg','Minimal 
 $('#tplFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();
   persist(true);T.push({id:idBaru(),urut:Date.now(),name:f.name.replace(/\.\w+$/,''),zpl:txt,vals:{}});cur=T.length-1;renderTplSel();load();persist(true);
   msg('#prMsg',vars(txt).length?'Template dimuat.':'Template dimuat. Ganti teks yang berubah dengan {{nama_kolom}} supaya kolom isian muncul.',true);e.target.value=''});
-$('#btnBuild').addEventListener('click',()=>{const b=build();$('#out').value=b.zpl;msg('#prMsg',b.n+' label siap.')});
-$('#btnPrint').addEventListener('click',async()=>{const b=build();$('#out').value=b.zpl;try{await send(b.zpl);msg('#prMsg',b.n+' label dikirim ke '+(device.name||'printer')+'.',true)}catch(e){msg('#prMsg',e.message+' ZPL tetap bisa diunduh.',false)}});
-$('#btnCopy').addEventListener('click',()=>{const b=build();$('#out').value=b.zpl;unduh(b.zpl,(T[cur].name||'label').replace(/[^\w.-]+/g,'_')+'.zpl','#prMsg')});
+$('#btnBuild').addEventListener('click',()=>{const b=build();if(!b.n){msg('#prMsg','Belum ada label: tempel ID batang / barcode lalu tekan Ambil data.',false);return}$('#out').value=b.zpl;msg('#prMsg',b.n+' label siap.')});
+$('#btnPrint').addEventListener('click',async()=>{const b=build();if(!b.n){msg('#prMsg','Belum ada label: tempel ID batang / barcode lalu tekan Ambil data.',false);return}$('#out').value=b.zpl;try{await send(b.zpl);msg('#prMsg',b.n+' label dikirim ke '+(device.name||'printer')+'.',true)}catch(e){msg('#prMsg',e.message+' ZPL tetap bisa diunduh.',false)}});
+$('#btnCopy').addEventListener('click',()=>{const b=build();if(!b.n){msg('#prMsg','Belum ada label: tempel ID batang / barcode lalu tekan Ambil data.',false);return}$('#out').value=b.zpl;unduh(b.zpl,(T[cur].name||'label').replace(/[^\w.-]+/g,'_')+'.zpl','#prMsg')});
 
 /* Ambil isian dari data Pengukuran / LHC (layanan kayu) */
 const KOLOM_DATA=['id_barcode','id_kayu','kode_blok','petak','no_pohon','jenis','kelompok_jenis','diameter','panjang','volume','tanggal','sumber'];
@@ -384,24 +393,32 @@ const teksData=r=>({...r,diameter:r.diameter==null?'':String(r.diameter).replace
   sumber:r.sumber==='lhc'?'LHC':'Pengukuran',id_kayu:r.id_kayu||'',no_pohon:r.no_pohon||''});
 const dasar=b=>String(b||'').toUpperCase().replace(/\.\d+$/,'');
 const cocok=(r,v)=>{v=v.toUpperCase();return (r.id_kayu||'').toUpperCase()===v||(r.id_barcode||'').toUpperCase()===v||dasar(r.id_barcode)===v};
-let hasil=[];
-function pakai(r){const d=teksData(r);let n=0;
-  document.querySelectorAll('#vars [data-v]').forEach(i=>{if(KOLOM_DATA.includes(i.dataset.v)){i.value=d[i.dataset.v]??'';n++}});
-  persist();preview();$('#hasilCari').innerHTML='';
-  msg('#prMsg',n?`Isian diambil dari ${d.sumber} ${r.id_kayu||r.id_barcode} (${n} kolom).`:'Data ditemukan, tetapi template tidak memakai kolom data. Lihat keterangan di bawah kotak cari.',n>0)}
+/* Salinan offline: Pengukuran + LHC disalin ke laptop; Ambil data memakainya saat tak ada koneksi */
+function tulisSalinan(st){$('#stSalinan').textContent=st.jumlah?`Salinan offline: ${st.jumlah.toLocaleString('id-ID')} batang/pohon, diperbarui ${st.waktu||'-'}.${st.offline?' Sedang offline: data diambil dari salinan.':''}`:'Belum ada salinan offline di laptop ini. Tekan Sinkron untuk offline saat online.'}
+async function sinkronKayu(diam){$('#btnSinkron').disabled=true;if(!diam)$('#stSalinan').textContent='Menyalin data Pengukuran dan LHC… (bisa beberapa puluh detik)';
+  try{const r=await rpc('kayu.sinkron',{});tulisSalinan({jumlah:r.jumlah,waktu:r.waktu})}
+  catch(e){if(!diam)$('#stSalinan').textContent='Sinkron gagal: '+e.message}finally{$('#btnSinkron').disabled=false}}
+$('#btnSinkron').addEventListener('click',()=>sinkronKayu(false));
+rpc('kayu.status',{}).then(st=>{tulisSalinan(st);if(!st.jumlah&&!st.offline)sinkronKayu(true)}).catch(()=>$('#stSalinan').textContent='');
 const daftarId=()=>[...new Set($('#cariId').value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))];
-async function ambil(){const ids=daftarId();if(ids.length>1)return cariBanyak(ids);if(ids.length)return cariSatu(ids[0])}
-async function cariSatu(v){msg('#prMsg','Mencari '+v+'…');
-  try{hasil=await rpc('kayu.cari',{ids:[v]});
-    if(!hasil.length){$('#hasilCari').innerHTML='';msg('#prMsg','"'+v+'" tidak ditemukan di Pengukuran maupun LHC.',false);return}
-    if(hasil.length===1){pakai(hasil[0]);return}
-    $('#hasilCari').innerHTML=hasil.map((r,i)=>{const d=teksData(r);return `<button class="hasil" data-i="${i}"><b>${esc(d.sumber)}</b> · ${esc(d.id_kayu||'-')} · ${esc(d.id_barcode)} · ${esc(d.jenis||'')} · Ø ${esc(d.diameter)} · ${esc(d.volume)} m³</button>`}).join('');
-    msg('#prMsg',hasil.length+' data cocok. Pilih salah satu.');
-  }catch(e){msg('#prMsg',e.message,false)}}
+function ambil(){const ids=daftarId();if(ids.length)cariBanyak(ids)}
 $('#btnCari').addEventListener('click',ambil);
 $('#cariId').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();ambil()}});
-$('#hasilCari').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)pakai(hasil[+b.dataset.i])});
-async function cariBanyak(ids){$('#hasilCari').innerHTML='';
+/* Pratinjau: kartu per label; gambar QR dari server (kayu.qr), disimpan per teks */
+const QRC={},MAKS_PV=24;let tPv;
+async function pratinjau(){const rows=parseCsv($('#csv').value)||[],el=$('#pvDaftar');
+  $('#pvJudul').textContent=rows.length?`Pratinjau label (${rows.length} label × ${Math.max(1,parseInt($('#qty').value)||1)} salinan)`:'Pratinjau label';
+  if(!rows.length){el.innerHTML='<p class="note">Belum ada label. Tempel ID batang / barcode lalu tekan Ambil data.</p>';return}
+  const vs=rows.slice(0,MAKS_PV).map(r=>Object.assign(vals(),r)),perlu=[...new Set(vs.flatMap(v=>[v.id_barcode,v.qr2,v.qr3]).filter(t=>t&&!(t in QRC)))];
+  if(perlu.length)try{(await rpc('kayu.qr',{ids:perlu})).forEach((u,i)=>QRC[perlu[i]]=u)}catch(e){perlu.forEach(t=>QRC[t]=null)}
+  const qr=(t,k)=>QRC[t]?`<img class="${k}" src="${QRC[t]}" alt="">`:`<i class="${k}"></i>`,lg=UM.logo||{};
+  el.innerHTML=vs.map(v=>`<div class="lb"><div class="h">${lg.kiri?`<img src="${lg.kiri}" alt="">`:''}<div>KEMENTERIAN KEHUTANAN<br>REPUBLIK INDONESIA</div></div>
+    <div class="p">${esc(v.perusahaan||'')}</div><div class="q">${qr(v.id_barcode,'')}${qr(v.qr2,'k')}${qr(v.qr3,'')}</div>
+    <div class="b">${esc(v.id_barcode||'')}</div>${lg.svlk?`<img class="s" src="${lg.svlk}" alt="">`:'<b>SVLK INDONESIA</b>'}<div class="f">${esc(v.phl||'')}</div></div>`).join('')
+    +(rows.length>MAKS_PV?`<p class="note">Menampilkan ${MAKS_PV} dari ${rows.length} label. Semua tetap dicetak.</p>`:'')}
+const tundaPv=()=>{clearTimeout(tPv);tPv=setTimeout(pratinjau,400)};
+['#csv','#qty','#vars'].forEach(x=>$(x).addEventListener('input',tundaPv));
+async function cariBanyak(ids){
   if(ids.length>500){msg('#prMsg','Maks. 500 ID sekali ambil ('+ids.length+' ditempel).',false);return}
   const kolom=vars($('#tpl').value).filter(v=>KOLOM_DATA.includes(v));
   if(!kolom.length){msg('#prMsg','Template tidak memakai kolom data (mis. {{id_barcode}}), jadi CSV tidak bisa diisi.',false);return}
@@ -412,8 +429,8 @@ async function cariBanyak(ids){$('#hasilCari').innerHTML='';
       for(const r of(u.length?u:m)){const k=r.sumber+'|'+r.id_kayu+'|'+r.id_barcode;if(!kunci.has(k)){kunci.add(k);pakaiR.push(r)}}}
     if(!pakaiR.length){msg('#prMsg','Tidak ada ID yang ditemukan.',false);return}
     $('#csv').value=[kolom.join(';'),...pakaiR.map(r=>{const d=teksData(r);return kolom.map(k=>String(d[k]??'').replace(/;/g,',')).join(';')})].join('\n');
-    $('#massal').open=true;
-    msg('#prMsg',`${pakaiR.length} label siap (lihat daftar di Cetak banyak), dari ${ids.length-hilang.length} ID.`+(hilang.length?` Tidak ditemukan: ${hilang.slice(0,10).join(', ')}${hilang.length>10?' …':''}.`:''),!hilang.length);
+    pratinjau();preview();
+    msg('#prMsg',`${pakaiR.length} label siap dari ${ids.length-hilang.length} ID.`+(hilang.length?` Tidak ditemukan: ${hilang.slice(0,10).join(', ')}${hilang.length>10?' …':''}.`:''),!hilang.length);
   }catch(e){msg('#prMsg',e.message,false)}}
 
 /* Error */

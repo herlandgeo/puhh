@@ -69,7 +69,7 @@ const MAKS_PENYIMPANAN_BYTE: i64 = 100 * 1024 * 1024;
 
 // ── SQLite lokal ─────────────────────────────────────────────
 
-fn lokal() -> Result<std::sync::MutexGuard<'static, Connection>, ApiError> {
+pub(crate) fn lokal() -> Result<std::sync::MutexGuard<'static, Connection>, ApiError> {
     static K: OnceLock<Result<Mutex<Connection>, String>> = OnceLock::new();
     let k = K.get_or_init(|| {
         let dir = crate::lokasi::dir_data().join("plugins");
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS dok_ukuran (
     PRIMARY KEY (plugin_id, user_id));
 ";
 
-fn galat_sqlite(e: rusqlite::Error) -> ApiError {
+pub(crate) fn galat_sqlite(e: rusqlite::Error) -> ApiError {
     ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, &format!("Penyimpanan lokal: {e}"))
 }
 
@@ -177,7 +177,7 @@ fn hapus_dok(c: &mut Connection, plugin: &str, uid: &str, k: &str, id: &str) -> 
     Ok(n)
 }
 
-fn meta(c: &Connection, k: &str) -> Option<String> {
+pub(crate) fn meta(c: &Connection, k: &str) -> Option<String> {
     c.query_row("SELECT nilai FROM meta WHERE kunci=?1", [k], |r| r.get(0)).optional().ok().flatten()
 }
 
@@ -229,7 +229,7 @@ pub fn izin_tersimpan(uid: &str) -> Vec<String> {
     st.query_map(params![uid], |r| r.get::<_, String>(0)).map(|it| it.filter_map(Result::ok).collect()).unwrap_or_default()
 }
 
-async fn online(s: &AppState) -> Result<(), ApiError> {
+pub(crate) async fn online(s: &AppState) -> Result<(), ApiError> {
     if sedang_offline() {
         return Err(tak_terjangkau());
     }
@@ -560,7 +560,7 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
         "pemasaran.ajukan" => crate::pemasaran::ajukan(&s, &u, &arg).await?,
         "pemasaran.unduh" => crate::pemasaran::unduh(&s, &u, &arg).await?,
         "pemasaran.pdf" => crate::pemasaran::pdf(&s, &arg).await?,
-        "kayu.cari" => crate::plugin_kayu::panggil(&s, &metode, &arg).await?,
+        "kayu.cari" | "kayu.qr" | "kayu.sinkron" | "kayu.status" => crate::plugin_kayu::panggil(&s, &metode, &arg).await?,
         "printer.daftar" | "printer.kirim" | "printer.baca" => crate::plugin_printer::panggil(&metode, &arg).await?,
         _ => return Err(ApiError::new(StatusCode::NOT_FOUND, &format!("Metode '{metode}' tidak dikenal"))),
     };
