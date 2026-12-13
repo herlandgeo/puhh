@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { useAuth } from '../../hooks/useAuth'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT, fmtTglSlash, fmtTglSlashJam } from '../../utils/fmt'
 import { useTpk, namaTpk, JENIS_META } from './kerangka'
 
 import type { Rec } from '../../types/data'
@@ -23,8 +23,8 @@ export default function PenjualanDetailModal({ d, onClose, onChanged }: { d: Rec
   const lbl = { fontSize: 11, fontWeight: 600, color: 'var(--c-text2)' }
   const val = { fontSize: 13, color: 'var(--c-text)' }
 
-  const tgl = (v: any) => (v ? new Date(v).toLocaleDateString('id-ID') : '-')
-  const waktu = (v: any) => (v ? new Date(v).toLocaleString('id-ID') : '-')
+  const tgl = fmtTglSlash
+  const waktu = fmtTglSlashJam
 
   const superadmin = useAuth().hasRole('superadmin')
   const [daftarPo, setDaftarPo] = useState<Rec[]>([])
@@ -213,7 +213,7 @@ export default function PenjualanDetailModal({ d, onClose, onChanged }: { d: Rec
 
         {items.length > 0 && Math.abs(totalVol - (Number(h.volume_m3) || 0)) > 1e-4 && (
           <div className="mt-3 rounded-lg p-2.5 text-xs"
-            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
+            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid var(--t-oranye-garis)', color: 'var(--t-oranye-tx)' }}>
             Volume pada dokumen {fmtV(h.volume_m3)} m³ berbeda dengan jumlah set ukurannya
             {' '}({fmtV(totalVol)} m³).
           </div>

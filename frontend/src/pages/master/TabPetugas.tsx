@@ -32,7 +32,7 @@ export function TabPetugas() {
       setRows(data)
     } catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [filter])
+  useEffect(() => { load() }, [filter]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleSave = async (d: Rec) => {
     try {

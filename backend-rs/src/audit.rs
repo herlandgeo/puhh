@@ -270,7 +270,7 @@ async fn export(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<a
     let rows = db::semua(
         &s.pool,
         p.kueri(&format!(
-            "SELECT a.id, TO_CHAR(a.created_at AT TIME ZONE 'UTC', 'DD/MM/YYYY HH24:MI:SS') AS waktu, u.username,
+            "SELECT a.id, TO_CHAR(a.created_at AT TIME ZONE 'Asia/Makassar', 'DD/MM/YYYY HH24:MI:SS') AS waktu, u.username,
                     u.nama AS user_nama, a.tabel, a.record_id, a.aksi, a.ip_address
              FROM audit_log a LEFT JOIN m_user u ON u.id = a.user_id
              {where_sql} ORDER BY a.created_at DESC LIMIT 5000"

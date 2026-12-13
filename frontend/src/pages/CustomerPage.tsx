@@ -146,7 +146,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
 
           {tab === 'pic' && (
             <>
-              <div className="rounded-xl p-3 text-xs" style={{background:'var(--t-biru-bg)',border:'1px solid #bfdbfe',color:'var(--t-biru-tx)'}}>
+              <div className="rounded-xl p-3 text-xs" style={{background:'var(--t-biru-bg)',border:'1px solid var(--t-biru-garis)',color:'var(--t-biru-tx)'}}>
                 PIC = contact person dari pihak pembeli
               </div>
               <div>
@@ -205,7 +205,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
     try { const { data } = await api.get(`/customer/${customerId}/po/${poId}/perpanjangan`); setRows(data) }
     catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [customerId, poId])
+  useEffect(() => { load() }, [customerId, poId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const set = (k: string,v: any) => setForm(f => ({ ...f, [k]: v }))
 
@@ -579,9 +579,12 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="0.0001" min="0" value={form.volume_stapel_rc_m3} onChange={e=>set('volume_stapel_rc_m3',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      {blok.length === 0 && <>
+      {/* harga gabungan tetap ada: dipakai penjualan dari blok di luar rincian (dibolehkan) */}
+      <>
       <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'var(--c-warn)'}}>
-        Harga per Kelompok (Rp/m³) <span className="font-normal normal-case" style={{color:'var(--c-text3)'}}>· berlaku bila PO tanpa rincian blok; tambahkan rincian blok bila harga tiap blok berbeda</span>
+        Harga per Kelompok (Rp/m³) <span className="font-normal normal-case" style={{color:'var(--c-text3)'}}>{blok.length === 0
+          ? '· berlaku bila PO tanpa rincian blok; tambahkan rincian blok bila harga tiap blok berbeda'
+          : '· untuk penjualan dari blok di luar rincian; blok yang dirinci memakai harganya sendiri'}</span>
       </div>
       <div className="grid grid-cols-3 gap-3">
         <div>
@@ -597,7 +600,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="1" min="0" value={form.harga_ki_rp} onChange={e=>set('harga_ki_rp',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      </>}
+      </>
       <BlokPO blok={blok} setBlok={setBlok} opsi={opsiBlok}
         kontrak={{ meranti: angka(form.volume_meranti_m3) + angka(initial?.tambah_meranti) - dialokasiPerpanjangan('meranti'),
                    rc:      angka(form.volume_rc_m3)      + angka(initial?.tambah_rc)      - dialokasiPerpanjangan('rc') }}/>
@@ -728,7 +731,7 @@ function TabelRealisasi({ k, rows, aksi, tandai }: { k: KelompokRealisasi; rows:
 
 function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
   if (warn === 'selesai') return (
-    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
+    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-sky-bg2)',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
   )
   if (warn === 'kritis') return (
     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-merah-bg2)',color:'var(--c-danger)'}}>
@@ -741,7 +744,7 @@ function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
     </span>
   )
   if (pct != null) return (
-    <span className="inline-flex text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#d1fae5',color:'#065f46'}}>✓ {pct}%</span>
+    <span className="inline-flex text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-hijau-bg2)',color:'var(--t-hijau-tx4)'}}>✓ {pct}%</span>
   )
   return <span className="text-xs" style={{color:'var(--c-text3)'}}>-</span>
 }
@@ -778,7 +781,7 @@ function LokasiManager({ customerId, canCreate, canEdit }: { customerId: any; ca
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [customerId])
+  useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleSave = async () => {
     if (!form) return
@@ -925,7 +928,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [customerId])
+  useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleDelete = async (po: any) => {
     if (!await confirmDialog({
@@ -1077,8 +1080,8 @@ export default function CustomerPage() {
       .catch(() => {})
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load(search, showNonaktif) }, [showNonaktif])
-  useEffect(() => { load() }, [])
+  // Juga muatan pertama; pencarian diterapkan lewat Enter/tombol
+  useEffect(() => { load(search, showNonaktif) }, [showNonaktif]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -1104,7 +1107,7 @@ export default function CustomerPage() {
       toast.error('Pembeli tidak ada di daftar aktif. Aktifkan "Tampilkan Nonaktif".')
       setParams({}, { replace: true })
     }
-  }, [rows, params])
+  }, [rows, params]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleSave = async (form: any) => {
     if (form.id) await api.put(`/customer/${form.id}`, form)

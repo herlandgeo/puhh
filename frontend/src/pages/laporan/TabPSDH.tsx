@@ -79,7 +79,7 @@ export function TabPSDH() {
       }
     } catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [mode, filter])
+  useEffect(() => { load() }, [mode, filter]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   // Baris LHP terfilter status (client-side).
   const lhpSemua: Rec[] = lhp ? [...(lhp as Rec[]), ...((stapel?.rows || []) as Rec[]).map((r: Rec) => ({ ...r, stapel: true, tarif_lengkap: !!r.tarif_ada }))] : []
@@ -578,7 +578,7 @@ function InputLHPModal({ onClose, onSaved, onDiajukan, onStapel, initialLhp = ''
       setTahan({ tarif: t?.id, billing: b?.id })
     }).catch(() => {})
     return () => { aktif = false }
-  }, [detail, noLhp, versi])
+  }, [detail, noLhp, versi]) // eslint-disable-line react-hooks/exhaustive-deps -- hasRole/setTarif tidak perlu memicu muat ulang
 
   const ubahTarif = tarifBerubah(awal, tarif)
   const ubahBilling = (Object.keys(form) as (keyof typeof form)[]).some(k => form[k] !== formAwal[k])

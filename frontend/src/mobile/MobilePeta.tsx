@@ -255,7 +255,7 @@ export default function MobilePeta({ online }: { online: boolean }) {
 // CSS label petak (sekali).
 if (typeof document !== 'undefined' && !document.getElementById('petak-lbl-css')) {
   const st = document.createElement('style'); st.id = 'petak-lbl-css'
-  st.textContent = '.petak-lbl{background:rgba(255,255,255,.75);border:0;box-shadow:none;color:#0f172a;font-size:10px;font-weight:700;padding:0 3px;border-radius:3px;white-space:nowrap}.petak-lbl:before{display:none}'
+  st.textContent = '.petak-lbl{background:rgba(255,255,255,.75);border:0;box-shadow:none;color:#0f172a;font-size:11px;font-weight:700;padding:0 3px;border-radius:3px;white-space:nowrap}.petak-lbl:before{display:none}'
   document.head.appendChild(st)
 }
 

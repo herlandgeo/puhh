@@ -7,7 +7,7 @@ import {
   Plus, Pencil, Trash2, Eye, X, Download, Activity, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../utils/api'
-import { fmtInt, fmtTglSlashJam } from '../utils/fmt'
+import { fmtInt, fmtTglSlashJam, tglLokal } from '../utils/fmt'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import KpiStrip from '../components/KpiStrip'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
@@ -83,7 +83,7 @@ function DetailModal({ entry, onClose }: { entry: Rec; onClose: () => void }) {
             </div>
             <div>
               <div style={{ color:'var(--c-text3)' }}>Waktu</div>
-              <div className="font-mono">{new Date(entry.created_at).toLocaleString('id-ID')}</div>
+              <div className="font-mono">{fmtTglSlashJam(entry.created_at)}</div>
             </div>
             <div>
               <div style={{ color:'var(--c-text3)' }}>IP Address</div>
@@ -165,7 +165,7 @@ export default function AuditLogPage() {
     api.get('/audit/tables').then(r => setTables(r.data)).catch(() => {})
     api.get('/audit/stats').then(r => setStats(r.data)).catch(() => {})
   }, [])
-  useEffect(() => { load(1) }, [filters])
+  useEffect(() => { load(1) }, [filters]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const resetFilter = () => {
     setFilters({ q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
@@ -186,7 +186,7 @@ export default function AuditLogPage() {
       const res = await api.get('/audit/export', { params, responseType:'blob' })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a'); a.href = url
-      a.download = `PUHH_Audit_Log_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.download = `PUHH_Audit_Log_${tglLokal()}.xlsx`
       a.click(); URL.revokeObjectURL(url)
       toast.success('Ekspor berhasil')
     } catch { toast.error('Gagal export') } finally { setExporting(false) }

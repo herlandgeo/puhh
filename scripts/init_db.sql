@@ -333,7 +333,7 @@ CREATE TABLE t_bucking (
     diameter_rata_cm    NUMERIC(8,2) NOT NULL,
     volume_m3           NUMERIC(10,4) NOT NULL,
     keterangan          TEXT,
-    status              VARCHAR(15)  NOT NULL DEFAULT 'AKTIF',
+    status              VARCHAR(15)  NOT NULL DEFAULT 'AKTIF' CHECK (status IN ('AKTIF','TERJUAL','AFKIR')),
     created_by          INTEGER REFERENCES m_user(id),
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -506,10 +506,8 @@ CREATE INDEX idx_scan_at         ON t_scan_log(scan_at DESC);
 CREATE INDEX idx_audit_tabel     ON audit_log(tabel, created_at DESC);
 
 -- LHC
-CREATE INDEX idx_t_lhc_barcode   ON t_lhc(id_barcode);
 
 -- LHC Pengukuran
-CREATE INDEX idx_lhc_pengukuran_barcode ON t_lhc_pengukuran(id_barcode);
 CREATE INDEX idx_lhc_pengukuran_blok    ON t_lhc_pengukuran(kode_blok);
 CREATE INDEX idx_lhc_pengukuran_status  ON t_lhc_pengukuran(status_lhp);
 

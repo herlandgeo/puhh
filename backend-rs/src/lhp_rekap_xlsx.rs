@@ -1,6 +1,6 @@
 //! Ekspor Excel LHP bagian rekap — padanan `routes/lhp.py` (`export_rekap_kontraktor`,
 //! `export_rekap_daftar`, `template_lhp`) dan `services/rekap_kontraktor_service.py`.
-//! Semua total berupa rumus Excel (`SUM`, `SUMIF`, `SUMIFS`).
+//! Semua total berupa rumus Excel (`SUM`, `SUMIF`) dengan hasil tersimpan.
 
 use crate::auth::AppState;
 use crate::db::Param;
@@ -111,9 +111,6 @@ const COL_KELAS_0: u16 = 5;
 const COL_TOT_BTG: u16 = COL_KELAS_0 + 12;
 const COL_TOT_VOL: u16 = COL_TOT_BTG + 1;
 const NCOL: u16 = COL_TOT_VOL;
-const COL_K_KTR: u16 = COL_TOT_VOL + 1;
-const COL_K_KEL: u16 = COL_K_KTR + 1;
-const COL_K_TIPE: u16 = COL_K_KEL + 1;
 
 /// Sel gaya `_c`: DIN Light, rata vertikal tengah, garis tipis hitam.
 #[allow(clippy::too_many_arguments)]
@@ -149,7 +146,7 @@ fn sel(
 /// Urutan tulis: rincian jenis → Sub Total kelompok → Jumlah kontraktor (total di BAWAH rinciannya).
 enum Jenis {
     Jumlah { kontraktor: String },
-    Sub { kontraktor: String, lbl: String },
+    Sub { lbl: String },
     /// `no` = nomor kontraktor, hanya di baris pertama kontraktornya; `kel_awal` = baris pertama kelompok.
     Detail { no: Option<usize>, kel_awal: bool, kontraktor: String, lbl: String, jenis: String, kelas: Vec<(i64, f64)> },
 }
@@ -200,7 +197,7 @@ fn susun(rows: &[Baris]) -> Vec<Jenis> {
                 keluar.push(Jenis::Detail { no: nomor.take(), kel_awal, kontraktor: kontraktor.clone(), lbl: lbl.clone(), jenis: jn.clone(), kelas });
                 kel_awal = false;
             }
-            keluar.push(Jenis::Sub { kontraktor: kontraktor.clone(), lbl: lbl.clone() });
+            keluar.push(Jenis::Sub { lbl: lbl.clone() });
         }
         keluar.push(Jenis::Jumlah { kontraktor: kontraktor.clone() });
     }
@@ -360,69 +357,62 @@ fn tulis_rekap_kontraktor(daftar: &[Jenis], info_filter: &str) -> Result<Vec<u8>
     tulis(ws, 5, COL_TOT_BTG - 1, V::T("Btg"), &gt2)?;
     tulis(ws, 5, COL_TOT_VOL - 1, V::T("m³"), &gt2)?;
 
-    // posisi baris (1-based)
+    // Baris rincian satu kelompok selalu bersebelahan, jadi Sub Total = SUM rentang rinciannya,
+    // Jumlah kontraktor = SUM baris Sub Total-nya, TOTAL = SUM baris Jumlah. Semua rumus membawa
+    // hasil tersimpan supaya pratinjau & penampil yang tidak menghitung ulang langsung terisi.
+    let kolom = |i: usize| COL_KELAS_0 + i as u16;
+    let fmt_i = |i: usize| if i % 2 == 0 { FMT_BTG } else { FMT_VOL };
+    let tambah = |a: &mut [f64; 12], b: &[f64; 12]| a.iter_mut().zip(b).for_each(|(x, y)| *x += y);
+    // kolom TOTAL = jumlah keenam kelas pada baris yang sama
+    let total_baris = |ws: &mut Worksheet, r: u32, nilai: &[f64; 12], fill: u32, tebal: bool, atas: bool| -> Result<(), XlsxError> {
+        for (off, col, fmt) in [(0usize, COL_TOT_BTG, FMT_BTG), (1, COL_TOT_VOL, FMT_VOL)] {
+            let refs: Vec<String> = (0..6).map(|k| format!("{}{r}", huruf(kolom(k * 2 + off)))).collect();
+            let hasil = bulat2((0..6).map(|k| nilai[k * 2 + off]).sum());
+            sel(ws, r, col, V::RN(&format!("=SUM({})", refs.join(",")), hasil), tebal, 9.0, Right, Some(fill), Some(fmt), None, false, 0, atas)?;
+        }
+        Ok(())
+    };
+    // baris ringkasan: tiap kolom kelas = rumus(kolom) dengan hasil tersimpan
+    let ringkas = |ws: &mut Worksheet, r: u32, rumus: &dyn Fn(&str) -> String, nilai: &[f64; 12], fill: u32, atas: bool| -> Result<(), XlsxError> {
+        for (i, n) in nilai.iter().enumerate() {
+            sel(ws, r, kolom(i), V::RN(&rumus(&huruf(kolom(i))), bulat2(*n)), true, 9.0, Right, Some(fill), Some(fmt_i(i)), None, false, 0, atas)?;
+        }
+        total_baris(ws, r, nilai, fill, true, atas)
+    };
+
     let r_awal: u32 = 7;
-    let r_total: u32 = r_awal + daftar.len() as u32;
-    let r_akhir = r_total - 1;
-    let (k_ktr, k_kel, k_tipe) = (huruf(COL_K_KTR), huruf(COL_K_KEL), huruf(COL_K_TIPE));
-
-    // rumus kolom TOTAL: SUMIF atas baris yang sama dengan judul "Btg"/"m³"
-    let c_awal = huruf(COL_KELAS_0);
-    let c_akhir = huruf(COL_TOT_BTG - 1);
-    let total_baris = |ws: &mut Worksheet, r: u32, fill: u32, tebal: bool, atas: bool| -> Result<(), XlsxError> {
-        let judul_r = format!("${c_awal}$6:${c_akhir}$6");
-        sel(ws, r, COL_TOT_BTG, V::R(&format!("=SUMIF({judul_r},\"Btg\",${c_awal}{r}:${c_akhir}{r})")), tebal, 9.0, Right, Some(fill), Some(FMT_BTG), None, false, 0, atas)?;
-        sel(ws, r, COL_TOT_VOL, V::R(&format!("=SUMIF({judul_r},\"m³\",${c_awal}{r}:${c_akhir}{r})")), tebal, 9.0, Right, Some(fill), Some(FMT_VOL), None, false, 0, atas)
-    };
-    // SUMIFS atas baris DETAIL; kriteria menunjuk kolom kunci pada baris ini
-    let sumifs = |ws: &mut Worksheet, r: u32, fill: u32, pakai_ktr: bool, pakai_kel: bool, atas: bool| -> Result<(), XlsxError> {
-        let mut syarat = format!("${k_tipe}${r_awal}:${k_tipe}${r_akhir},\"DETAIL\"");
-        if pakai_ktr {
-            syarat.push_str(&format!(",${k_ktr}${r_awal}:${k_ktr}${r_akhir},${k_ktr}{r}"));
-        }
-        if pakai_kel {
-            syarat.push_str(&format!(",${k_kel}${r_awal}:${k_kel}${r_akhir},${k_kel}{r}"));
-        }
-        for i in 0..KELAS_ORDER.len() as u16 {
-            for (off, fmt) in [(0u16, FMT_BTG), (1, FMT_VOL)] {
-                let col = COL_KELAS_0 + i * 2 + off;
-                let cl = huruf(col);
-                sel(ws, r, col, V::R(&format!("=SUMIFS({cl}${r_awal}:{cl}${r_akhir},{syarat})")), true, 9.0, Right, Some(fill), Some(fmt), None, false, 0, atas)?;
-            }
-        }
-        Ok(())
-    };
-    let kunci = |ws: &mut Worksheet, r: u32, ktr: Option<&str>, kel: Option<&str>, tipe: &str| -> Result<(), XlsxError> {
-        for (col, v) in [(COL_K_KTR, ktr), (COL_K_KEL, kel), (COL_K_TIPE, Some(tipe))] {
-            match v {
-                Some(t) => sel(ws, r, col, V::T(t), false, 9.0, Left, None, None, None, false, 0, false)?,
-                None => sel(ws, r, col, V::K, false, 9.0, Left, None, None, None, false, 0, false)?,
-            }
-        }
-        Ok(())
-    };
-
     let mut r = r_awal;
+    let (mut grup_awal, mut grup) = (r_awal, [0.0; 12]);
+    let (mut sub_ktr, mut ktr): (Vec<u32>, [f64; 12]) = (Vec::new(), [0.0; 12]);
+    let (mut baris_jumlah, mut total): (Vec<u32>, [f64; 12]) = (Vec::new(), [0.0; 12]);
     for item in daftar {
         match item {
             Jenis::Jumlah { kontraktor } => {
                 sel(ws, r, 1, V::K, false, 9.0, Left, Some(KUNING), None, None, false, 0, false)?;
                 let g = F::lap("DIN Light", 9.0).tebal().latar(KUNING).garis_warna(0x000000).rata(Left);
                 gabung(ws, r - 1, 1, r - 1, COL_JENIS - 1, V::T(&format!("Jumlah {kontraktor}")), &g)?;
-                kunci(ws, r, Some(kontraktor), None, "JUMLAH")?;
-                sumifs(ws, r, KUNING, true, false, false)?;
-                total_baris(ws, r, KUNING, true, false)?;
+                let refs = sub_ktr.clone();
+                ringkas(ws, r, &|cl| format!("=SUM({})", refs.iter().map(|x| format!("{cl}{x}")).collect::<Vec<_>>().join(",")), &ktr, KUNING, false)?;
+                tambah(&mut total, &ktr);
+                baris_jumlah.push(r);
+                sub_ktr.clear();
+                ktr = [0.0; 12];
             }
-            Jenis::Sub { kontraktor, lbl } => {
+            Jenis::Sub { lbl, .. } => {
                 sel(ws, r, 1, V::K, false, 9.0, Left, Some(BIRU_MD), None, None, false, 0, false)?;
                 sel(ws, r, 2, V::K, false, 9.0, Left, Some(BIRU_MD), None, None, false, 0, false)?;
                 let g = F::lap("DIN Light", 9.0).tebal().latar(BIRU_MD).garis_warna(0x000000).rata(Left);
                 gabung(ws, r - 1, COL_KELOMPOK - 1, r - 1, COL_JENIS - 1, V::T(&format!("Sub Total {lbl}")), &g)?;
-                kunci(ws, r, Some(kontraktor), Some(lbl), "SUBTOTAL")?;
-                sumifs(ws, r, BIRU_MD, true, true, false)?;
-                total_baris(ws, r, BIRU_MD, true, false)?;
+                let akhir = r - 1;
+                ringkas(ws, r, &|cl| format!("=SUM({cl}{grup_awal}:{cl}{akhir})"), &grup, BIRU_MD, false)?;
+                tambah(&mut ktr, &grup);
+                sub_ktr.push(r);
+                grup = [0.0; 12];
             }
             Jenis::Detail { no, kel_awal, kontraktor, lbl, jenis, kelas } => {
+                if *kel_awal {
+                    grup_awal = r;
+                }
                 // nomor & nama kontraktor di baris pertamanya, kelompok di baris pertama kelompoknya
                 // (garis atas sedang menandai awal kontraktor baru)
                 let awal = no.is_some();
@@ -430,35 +420,31 @@ fn tulis_rekap_kontraktor(daftar: &[Jenis], info_filter: &str) -> Result<Vec<u8>
                 sel(ws, r, 1, nomor, awal, 9.0, Center, None, None, None, false, 0, awal)?;
                 sel(ws, r, 2, if awal { V::T(kontraktor) } else { V::K }, awal, 9.0, Left, None, None, None, true, 0, awal)?;
                 sel(ws, r, COL_KELOMPOK, if *kel_awal { V::T(lbl) } else { V::K }, false, 9.0, Left, None, None, None, false, 0, awal)?;
-                sel(ws, r, COL_JENIS, V::T(jenis), false, 9.0, Left, None, None, None, false, 1, false)?;
+                sel(ws, r, COL_JENIS, V::T(jenis), false, 9.0, Left, None, None, None, false, 1, awal)?;
+                let mut nilai = [0.0; 12];
                 for (i, (b, v)) in kelas.iter().enumerate() {
-                    let ca = COL_KELAS_0 + (i as u16) * 2;
-                    let bv = if *b == 0 { V::K } else { V::N(*b as f64) };
-                    sel(ws, r, ca, bv, false, 9.0, Right, None, Some(FMT_BTG), None, false, 0, false)?;
-                    let vv = if bulat2(*v) == 0.0 { V::K } else { V::N(bulat2(*v)) };
-                    sel(ws, r, ca + 1, vv, false, 9.0, Right, None, Some(FMT_VOL), None, false, 0, false)?;
+                    nilai[i * 2] = *b as f64;
+                    nilai[i * 2 + 1] = bulat2(*v);
                 }
-                total_baris(ws, r, HIJAU_MD, false, false)?;
-                kunci(ws, r, Some(kontraktor), Some(lbl), "DETAIL")?;
+                for (i, n) in nilai.iter().enumerate() {
+                    let isi = if *n == 0.0 { V::K } else { V::N(*n) };
+                    sel(ws, r, kolom(i), isi, false, 9.0, Right, None, Some(fmt_i(i)), None, false, 0, awal)?;
+                }
+                total_baris(ws, r, &nilai, HIJAU_MD, false, awal)?;
+                tambah(&mut grup, &nilai);
             }
         }
         r += 1;
     }
 
     // baris TOTAL
+    let r_total = r;
     sel(ws, r_total, 1, V::K, false, 9.0, Left, Some(HIJAU), None, None, false, 0, false)?;
     let g_tot = F::lap("DIN Light", 9.0).tebal().latar(HIJAU).garis_warna(0x000000).rata(Left).atas_sedang().bawah_sedang(0x000000);
     gabung(ws, r_total - 1, 1, r_total - 1, COL_JENIS - 1, V::T("TOTAL SELURUH KONTRAKTOR"), &g_tot)?;
-    kunci(ws, r_total, None, None, "TOTAL")?;
-    sumifs(ws, r_total, HIJAU, false, false, true)?;
-    total_baris(ws, r_total, HIJAU, true, true)?;
+    let refs = baris_jumlah.clone();
+    ringkas(ws, r_total, &|cl| if refs.is_empty() { "=0".into() } else { format!("=SUM({})", refs.iter().map(|x| format!("{cl}{x}")).collect::<Vec<_>>().join(",")) }, &total, HIJAU, true)?;
 
-    // kolom kunci disembunyikan; label di baris 6
-    for (col, t) in [(COL_K_KTR, "_kontraktor"), (COL_K_KEL, "_kelompok"), (COL_K_TIPE, "_tipe")] {
-        sel(ws, 6, col, V::T(t), false, 7.0, Left, None, None, Some(0x999999), false, 0, false)?;
-        ws.set_column_width(col - 1, 13.0)?;
-        ws.set_column_hidden(col - 1)?;
-    }
     ws.set_column_width(0, 5.0)?;
     ws.set_column_width(1, 30.0)?;
     ws.set_column_width(COL_KELOMPOK - 1, 18.0)?;
@@ -476,7 +462,7 @@ fn tulis_rekap_kontraktor(daftar: &[Jenis], info_filter: &str) -> Result<Vec<u8>
     ws.set_paper_size(9);
     ws.set_print_fit_to_pages(1, 0);
     ws.set_margins(0.3, 0.3, 0.4, 0.4, 0.3, 0.3);
-    ws.set_print_area(0, 0, r_total - 1, COL_K_TIPE - 1)?;
+    ws.set_print_area(0, 0, r_total - 1, NCOL - 1)?;
     ws.set_repeat_rows(0, 5)?;
     simpan(wb)
 }
