@@ -32,9 +32,12 @@ import type { DaftarHalaman, PenjualanRow } from '../types/entities'
 import Spinner from '../components/Spinner'
 import { tinggiVh } from '../utils/tinggi'
 import { usePopupTutup } from '../hooks/usePopupTutup'
+import { useJebakFokus } from '../hooks/useJebakFokus'
 // ── Modal Kirim Email ─────────────────────────────────────
 function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: string; defaultEmail?: string; onClose: (...args: any[]) => any }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const [email,   setEmail]   = useState(defaultEmail)
   const [catatan, setCatatan] = useState('')
   const [loading, setLoading] = useState(false)
@@ -54,9 +57,9 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.6)',backdropFilter:'blur(4px)'}}>
-      <div className="w-full max-w-md rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-md rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-5 py-4"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -72,14 +75,14 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
             {no_skshhk}
           </div>
           <div>
-            <label className="label">Email Tujuan *</label>
-            <input type="email" className="input" placeholder="contoh@email.com"
+            <label htmlFor="pj-isian-1" className="label">Email Tujuan *</label>
+            <input id="pj-isian-1" type="email" className="input" placeholder="contoh@email.com"
               value={email} onChange={e=>setEmail(e.target.value)}
               onKeyDown={e=>e.key==='Enter'&&handleKirim()}/>
           </div>
           <div>
-            <label className="label">Catatan <span style={{color:'var(--c-text3)',fontWeight:400}}>(opsional)</span></label>
-            <textarea className="input resize-none" rows={3}
+            <label htmlFor="pj-isian-2" className="label">Catatan <span style={{color:'var(--c-text3)',fontWeight:400}}>(opsional)</span></label>
+            <textarea id="pj-isian-2" className="input resize-none" rows={3}
               placeholder="Catatan tambahan dalam email…"
               value={catatan} onChange={e=>setCatatan(e.target.value)}/>
           </div>
@@ -114,6 +117,8 @@ function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: s
 // ── Modal Konfigurasi Email (superadmin) ──────────────────
 function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const [cfg,     setCfg]     = useState({smtp_host:'',smtp_port:587,smtp_user:'',smtp_pass:'',from_name:'PUHH ITCI',from_email:'',use_tls:true,aktif:true,keterangan:''})
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
@@ -155,13 +160,13 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
   }
 
   const F = ({label, children}: { label: ReactNode; children: ReactNode }) => (
-    <div><label className="label">{label}</label>{children}</div>
+    <label className="block"><span className="label">{label}</span>{children}</label>
   )
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.6)',backdropFilter:'blur(4px)'}}>
-      <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-5 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -202,7 +207,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
                   <input className="input font-mono text-sm" placeholder="smtp.gmail.com"
                     value={cfg.smtp_host} onChange={e=>setCfg(c=>({...c,smtp_host:e.target.value.trim()}))}/>
                   {cfg.smtp_host.includes('@')&&(
-                    <div className="text-xs mt-1" style={{color:'var(--c-danger)'}}>⚠ Ini email, bukan server SMTP</div>
+                    <div className="text-xs mt-1" style={{color:'var(--c-danger)'}}><AlertCircle size={12} className="inline -mt-0.5"/> Ini email, bukan server SMTP</div>
                   )}
                 </F>
                 <F label="Port">
@@ -315,22 +320,22 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
         Koreksi superadmin. Perubahan tercatat di Audit Log. Tidak mencentang batang = berlaku untuk semua {batang.length} batang SKSHHK ini.
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div><label className="label">No. SKSHHK</label>
-          <input className="input font-mono" value={f.no_skshhk} onChange={e => setF({ ...f, no_skshhk: e.target.value })} /></div>
-        <div><label className="label">No. DKB</label>
-          <input className="input font-mono" value={f.no_dkb} onChange={e => setF({ ...f, no_dkb: e.target.value })} /></div>
-        <div><label className="label">Tanggal SKSHHK</label>
-          <input type="date" className="input" value={f.tanggal_skshhk} onChange={e => setF({ ...f, tanggal_skshhk: e.target.value })} /></div>
-        <div><label className="label">Pembeli</label>
-          <select className="input" value={f.id_customer ?? ''} onChange={e => {
+        <div><label htmlFor="pj-isian-3" className="label">No. SKSHHK</label>
+          <input id="pj-isian-3" className="input font-mono" value={f.no_skshhk} onChange={e => setF({ ...f, no_skshhk: e.target.value })} /></div>
+        <div><label htmlFor="pj-isian-4" className="label">No. DKB</label>
+          <input id="pj-isian-4" className="input font-mono" value={f.no_dkb} onChange={e => setF({ ...f, no_dkb: e.target.value })} /></div>
+        <div><label htmlFor="pj-isian-5" className="label">Tanggal SKSHHK</label>
+          <input id="pj-isian-5" type="date" className="input" value={f.tanggal_skshhk} onChange={e => setF({ ...f, tanggal_skshhk: e.target.value })} /></div>
+        <div><label htmlFor="pj-isian-6" className="label">Pembeli</label>
+          <select id="pj-isian-6" className="input" value={f.id_customer ?? ''} onChange={e => {
             const c = customers.find(x => x.value === +e.target.value)
             setF({ ...f, id_customer: c ? c.value : null, pembeli: c ? c.label : f.pembeli })
           }}>
             {!cust && <option value="">{f.pembeli || '— Pilih pembeli —'}</option>}
             {customers.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select></div>
-        <div className="col-span-2"><label className="label">No. PO / Perjanjian</label>
-          <input className="input font-mono" list="koreksi-po" value={f.po_perjanjian} onChange={e => setF({ ...f, po_perjanjian: e.target.value })} />
+        <div className="col-span-2"><label htmlFor="pj-isian-7" className="label">No. PO / Perjanjian</label>
+          <input id="pj-isian-7" className="input font-mono" list="koreksi-po" value={f.po_perjanjian} onChange={e => setF({ ...f, po_perjanjian: e.target.value })} />
           <datalist id="koreksi-po">{(cust?.po_list || []).map((p: Rec) => <option key={p.id} value={p.no} />)}</datalist>
           <div className="text-xs mt-1" style={{ color: 'var(--c-text3)' }}>Daftar berisi kontrak aktif; nomor kontrak lama boleh diketik.</div></div>
       </div>
@@ -359,6 +364,8 @@ function KoreksiSKSHHK({ data, onBatal, onSimpan }: { data: Rec; onBatal: () => 
 
 function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: string; onClose: (...args: any[]) => any; onUbah?: () => void }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const { hasRole } = useAuth()
   const [no_skshhk, setNo]      = useState(noAwal)
   const [data, setData]         = useState<Rec | null>(null)
@@ -374,7 +381,7 @@ function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -471,7 +478,7 @@ function SKSHHKDetailModal({ no_skshhk: noAwal, onClose, onUbah }: { no_skshhk: 
 
 // ── Input SKSHHK Modal ───────────────────────────────────
 // ── PO Select - dropdown PO berdasarkan customer terpilih ─
-function POSelect({ customer, value, onChange }: { customer: Rec | null | undefined; value: any; onChange: (...args: any[]) => any }) {
+function POSelect({ id, customer, value, onChange }: { id?: string; customer: Rec | null | undefined; value: any; onChange: (...args: any[]) => any }) {
   const [manual, setManual] = useState(false)
 
   // hanya PO/Kontrak berstatus Aktif (server sudah menyaring); No. Kontrak/PO lama di kartu pembeli tidak ditawarkan
@@ -483,7 +490,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
   // Jika tidak ada opsi, tampilkan input biasa
   if (!customer || options.length === 0) {
     return (
-      <input className="input font-mono" placeholder="Isi manual jika ada"
+      <input id={id} className="input font-mono" placeholder="Isi manual jika ada"
         value={value} onChange={e=>onChange(e.target.value)}/>
     )
   }
@@ -491,11 +498,11 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
   if (manual) {
     return (
       <div className="flex gap-2">
-        <input className="input font-mono flex-1" placeholder="Ketik No. PO…"
+        <input id={id} className="input font-mono flex-1" placeholder="Ketik No. PO…"
           value={value} onChange={e=>onChange(e.target.value)} autoFocus/>
         <button type="button" className="btn btn-secondary btn-sm px-3 flex-shrink-0"
           onClick={()=>setManual(false)}>
-          ↩ Pilih list
+          Pilih dari daftar
         </button>
       </div>
     )
@@ -503,7 +510,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
 
   return (
     <div className="space-y-1">
-      <select className="input font-mono"
+      <select id={id} className="input font-mono"
         value={options.includes(value) ? value : ''}
         onChange={e => {
           if (e.target.value === '__manual__') { setManual(true); onChange('') }
@@ -513,7 +520,7 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
         {options.map(op => (
           <option key={op} value={op}>{op}</option>
         ))}
-        <option value="__manual__">✏ Ketik manual…</option>
+        <option value="__manual__">Ketik manual…</option>
       </select>
       {value && !options.includes(value) && (
         <div className="text-xs px-1" style={{color:'var(--c-text3)'}}>
@@ -529,6 +536,8 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
   const tersimpan = useRef(false)
   const onClose = () => tutupInduk(tersimpan.current)
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
@@ -672,7 +681,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{background:'rgba(15,23,42,0.55)',backdropFilter:'blur(6px)'}}>
-      <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
         style={{background:'var(--c-surface)',boxShadow:'var(--shadow-lg)'}}>
         <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
@@ -684,7 +693,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                   <div className="w-5 h-5 rounded-full flex items-center justify-center font-bold"
                     style={{background:step===i+1?'var(--c-accent)':'var(--c-border)',
                             color:step===i+1?'#fff':'var(--c-text3)'}}>
-                    {step>i+1?'✓':i+1}
+                    {step>i+1?<CheckCircle2 size={12}/>:i+1}
                   </div>
                   <span style={{color:step===i+1?'var(--c-accent)':'var(--c-text3)'}}>{s}</span>
                   {i===0&&<ArrowRight size={12} style={{color:'var(--c-text3)'}}/>}
@@ -707,8 +716,8 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
             <div className="space-y-4">
               {/* Customer */}
               <div>
-                <label className="label">Pembeli *</label>
-                <select className="input" value={header.id_customer||''} onChange={e=>handleCust(e.target.value)}>
+                <label htmlFor="pj-isian-8" className="label">Pembeli *</label>
+                <select id="pj-isian-8" className="input" value={header.id_customer||''} onChange={e=>handleCust(e.target.value)}>
                   <option value="">- Pilih pembeli -</option>
                   {customers.map(c=>(
                     <option key={c.value} value={c.value}>{c.label}</option>
@@ -726,41 +735,41 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="label">No. SKSHHK *</label>
-                  <input className="input font-mono" placeholder="KB.C.XXXXXXX"
+                  <label htmlFor="pj-isian-9" className="label">No. SKSHHK *</label>
+                  <input id="pj-isian-9" className="input font-mono" placeholder="KB.C.XXXXXXX"
                     value={header.no_skshhk} onChange={e=>setHeader(h=>({...h,no_skshhk:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">No. DKB</label>
-                  <input className="input font-mono" value={header.no_dkb} onChange={e=>setHeader(h=>({...h,no_dkb:e.target.value}))}/>
+                  <label htmlFor="pj-isian-10" className="label">No. DKB</label>
+                  <input id="pj-isian-10" className="input font-mono" value={header.no_dkb} onChange={e=>setHeader(h=>({...h,no_dkb:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">Tanggal SKSHHK *</label>
-                  <input type="date" className="input" value={header.tanggal_skshhk} onChange={e=>setHeader(h=>({...h,tanggal_skshhk:e.target.value}))}/>
+                  <label htmlFor="pj-isian-11" className="label">Tanggal SKSHHK *</label>
+                  <input id="pj-isian-11" type="date" className="input" value={header.tanggal_skshhk} onChange={e=>setHeader(h=>({...h,tanggal_skshhk:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">No. PO / Perjanjian</label>
-                  <POSelect
+                  <label htmlFor="pj-po-input" className="label">No. PO / Perjanjian</label>
+                  <POSelect id="pj-po-input"
                     customer={customers.find(c=>c.value===header.id_customer)}
                     value={header.po_perjanjian}
                     onChange={(v: any)=>setHeader(h=>({...h,po_perjanjian:v}))}
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="label">Tujuan SKSHHK</label>
-                  <input className="input" value={header.tujuan_skshhk} onChange={e=>setHeader(h=>({...h,tujuan_skshhk:e.target.value}))}/>
+                  <label htmlFor="pj-isian-12" className="label">Tujuan SKSHHK</label>
+                  <input id="pj-isian-12" className="input" value={header.tujuan_skshhk} onChange={e=>setHeader(h=>({...h,tujuan_skshhk:e.target.value}))}/>
                 </div>
                 <div>
-                  <label className="label">Identitas Alat Angkut</label>
-                  <input className="input" value={header.alat_angkut}
+                  <label htmlFor="pj-isian-13" className="label">Identitas Alat Angkut</label>
+                  <input id="pj-isian-13" className="input" value={header.alat_angkut}
                     onChange={e=>setHeader(h=>({...h,alat_angkut:e.target.value.toUpperCase()}))}
                     placeholder="No. polisi / nama alat angkut"/>
                 </div>
                 <div>
-                  <label className="label">Jenis Kendaraan</label>
-                  <div className="flex gap-2">
+                  <span id="pj-kendaraan" className="label">Jenis Kendaraan</span>
+                  <div className="flex gap-2" role="group" aria-labelledby="pj-kendaraan">
                     {KENDARAAN.map(k=>(
-                      <button key={k} type="button"
+                      <button key={k} type="button" aria-pressed={header.jenis_kendaraan===k}
                         onClick={()=>setHeader(h=>({...h,jenis_kendaraan: h.jenis_kendaraan===k?'':k}))}
                         className="btn btn-sm flex-1"
                         style={header.jenis_kendaraan===k
@@ -773,8 +782,8 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                 </div>
               </div>
               <div>
-                <label className="label">ID Batang - satu per baris atau pisah spasi/koma</label>
-                <textarea className="input font-mono text-xs h-28 resize-none"
+                <label htmlFor="pj-isian-14" className="label">ID Batang - satu per baris atau pisah spasi/koma</label>
+                <textarea id="pj-isian-14" className="input font-mono text-xs h-28 resize-none"
                   placeholder={'K2025001\nK2025002\nK2025003\n...'}
                   value={batangInput} onChange={e=>setBatangInput(e.target.value)}/>
               </div>
@@ -888,6 +897,8 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
 // ══════════════════════════════════════════════════════════
 function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any }) {
   usePopupTutup(onClose)
+  const kotak = useRef<HTMLDivElement>(null)
+  useJebakFokus(kotak, true)
   const [file,    setFile]    = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [result,  setResult]  = useState<Rec | null>(null)
@@ -918,7 +929,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
-      <div className="w-full max-w-xl rounded-2xl overflow-hidden"
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-xl rounded-2xl overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
         <div className="flex items-center justify-between px-6 py-4"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
@@ -940,7 +951,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
           </button>
           <div className="rounded-xl p-3 text-xs space-y-1"
             style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
-            <div className="font-bold">⚠️ Aturan:</div>
+            <div className="font-bold flex items-center gap-1"><AlertCircle size={13}/> Aturan</div>
             <div>• Kolom wajib: <strong>ID Batang, No.SKSHHK, Tanggal, Pembeli</strong></div>
             <div>• Batang harus berstatus AKTIF di Data LHP</div>
             <div>• Volume diambil otomatis dari data LHP</div>
@@ -1411,22 +1422,22 @@ function RekapSKSHHK() {
       <div className="card p-4">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="label">Bulan</label>
-            <select className="input" value={fil.bulan}
+            <label htmlFor="pj-isian-15" className="label">Bulan</label>
+            <select id="pj-isian-15" className="input" value={fil.bulan}
               onChange={e => setFil(f=>({...f, bulan:e.target.value}))}>
               <option value="">- Semua Bulan -</option>
               {BULAN.map(o=><option key={o.val} value={o.val}>{o.lbl}</option>)}
             </select>
           </div>
           <div>
-            <label className="label">Pembeli</label>
-            <input className="input" placeholder="Nama pembeli…"
+            <label htmlFor="pj-isian-16" className="label">Pembeli</label>
+            <input id="pj-isian-16" className="input" placeholder="Nama pembeli…"
               value={inputCust} onChange={e=>setInputCust(e.target.value)}
               onKeyDown={e=>e.key==='Enter'&&applyFilter()}/>
           </div>
           <div>
-            <label className="label">Kelompok Jenis</label>
-            <select className="input" value={fil.kelompok_jenis}
+            <label htmlFor="pj-isian-17" className="label">Kelompok Jenis</label>
+            <select id="pj-isian-17" className="input" value={fil.kelompok_jenis}
               onChange={e=>setFil(f=>({...f,kelompok_jenis:e.target.value}))}>
               <option value="">- Semua -</option>
               <option value="Meranti">Meranti</option>
@@ -1712,8 +1723,8 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 
           {/* Customer */}
           <div>
-            <label className="label">Pembeli</label>
-            <select className="input w-full" value={form.id_customer || ''} onChange={e => handleCustStapel(e.target.value)}>
+            <label htmlFor="pj-isian-18" className="label">Pembeli</label>
+            <select id="pj-isian-18" className="input w-full" value={form.id_customer || ''} onChange={e => handleCustStapel(e.target.value)}>
               <option value="">- Pilih pembeli (opsional) -</option>
               {customers.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
@@ -1731,26 +1742,26 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
           {/* Baris 1: dokumen */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="label">No SKSHHK *</label>
-              <input className="input w-full font-mono" placeholder="cth: SKSHHK-2026-001"
+              <label htmlFor="pj-isian-19" className="label">No SKSHHK *</label>
+              <input id="pj-isian-19" className="input w-full font-mono" placeholder="cth: SKSHHK-2026-001"
                 value={form.no_skshhk} onChange={e => setForm(f => ({ ...f, no_skshhk: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">No DKB</label>
-              <input className="input w-full font-mono" placeholder="Nomor DKB"
+              <label htmlFor="pj-isian-20" className="label">No DKB</label>
+              <input id="pj-isian-20" className="input w-full font-mono" placeholder="Nomor DKB"
                 value={form.no_dkb} onChange={e => setForm(f => ({ ...f, no_dkb: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">No PO / Kontrak</label>
-              <POSelect
+              <label htmlFor="pj-po-stapel" className="label">No. PO / Kontrak</label>
+              <POSelect id="pj-po-stapel"
                 customer={selectedCust}
                 value={form.no_po}
                 onChange={(v: any) => setForm(f => ({ ...f, no_po: v }))}
               />
             </div>
             <div>
-              <label className="label">Tanggal *</label>
-              <input type="date" className="input w-full" value={form.tanggal}
+              <label htmlFor="pj-isian-21" className="label">Tanggal *</label>
+              <input id="pj-isian-21" type="date" className="input w-full" value={form.tanggal}
                 onChange={e => setForm(f => ({ ...f, tanggal: e.target.value }))}/>
             </div>
           </div>
@@ -1758,18 +1769,18 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
           {/* Baris 2: tujuan & lokasi */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <div>
-              <label className="label">Tujuan / Pembeli</label>
-              <input className="input w-full" placeholder="Nama perusahaan / pembeli"
+              <label htmlFor="pj-isian-22" className="label">Tujuan / Pembeli</label>
+              <input id="pj-isian-22" className="input w-full" placeholder="Nama perusahaan / pembeli"
                 value={form.tujuan} onChange={e => setForm(f => ({ ...f, tujuan: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Alamat</label>
-              <input className="input w-full" placeholder="Alamat tujuan"
+              <label htmlFor="pj-isian-23" className="label">Alamat</label>
+              <input id="pj-isian-23" className="input w-full" placeholder="Alamat tujuan"
                 value={form.alamat} onChange={e => setForm(f => ({ ...f, alamat: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Lokasi Bongkar</label>
-              <input className="input w-full" placeholder="Lokasi / tempat bongkar"
+              <label htmlFor="pj-isian-24" className="label">Lokasi Bongkar</label>
+              <input id="pj-isian-24" className="input w-full" placeholder="Lokasi / tempat bongkar"
                 value={form.lokasi_bongkar} onChange={e => setForm(f => ({ ...f, lokasi_bongkar: e.target.value }))}/>
             </div>
           </div>
@@ -1777,18 +1788,18 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
           {/* Baris 3: kayu */}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
-              <label className="label">Jenis *</label>
-              <input className="input w-full" placeholder="cth: Meranti Merah"
+              <label htmlFor="pj-isian-25" className="label">Jenis *</label>
+              <input id="pj-isian-25" className="input w-full" placeholder="cth: Meranti Merah"
                 value={form.jenis} onChange={e => setForm(f => ({ ...f, jenis: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Volume (m³) *</label>
-              <input type="number" step="0.01" className="input w-full" placeholder="0.00"
+              <label htmlFor="pj-isian-26" className="label">Volume (m³) *</label>
+              <input id="pj-isian-26" type="number" step="0.01" className="input w-full" placeholder="0.00"
                 value={form.volume} onChange={e => setForm(f => ({ ...f, volume: e.target.value }))}/>
             </div>
             <div>
-              <label className="label">Keterangan</label>
-              <input className="input w-full" placeholder="Opsional"
+              <label htmlFor="pj-isian-27" className="label">Keterangan</label>
+              <input id="pj-isian-27" className="input w-full" placeholder="Opsional"
                 value={form.keterangan} onChange={e => setForm(f => ({ ...f, keterangan: e.target.value }))}/>
             </div>
           </div>
