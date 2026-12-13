@@ -20,31 +20,18 @@ import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
 import { useStatusHalaman } from '../components/BarStatus'
 import { KotakCari, PilihSaring, RentangTanggal, TombolBersihkan } from '../components/Saring'
-import { useConfirm } from '../components/ConfirmModal'
+import { useConfirm, useMintaAlasan } from '../components/ConfirmModal'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 import SorotPo from '../components/KartuPo'
 
 // ── Format ──────────────────────────────────────────────
-import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput } from '../utils/fmt'
+import { fmtVol as fmtV, fmtNum as fmtN, fmtTglSlash as fmtTgl, fmtBulan, tglInput, hariIni } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarHalaman, PenjualanRow } from '../types/entities'
 import Spinner from '../components/Spinner'
 import { tinggiVh } from '../utils/tinggi'
 import { usePopupTutup } from '../hooks/usePopupTutup'
-// ── Toast helper ────────────────────────────────────────
-function useToast() {
-  const [msg, setMsg] = useState<Rec | null>(null)
-  const show = (text: string, type='success') => { setMsg({text,type}); setTimeout(()=>setMsg(null),4000) }
-  const Toast = () => msg ? (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl font-semibold text-sm shadow-xl"
-      style={{background:msg.type==='success'?'var(--c-success)':'var(--c-danger)',color:'#fff'}}>
-      {msg.type==='success'?'✓':'✗'} {msg.text}
-    </div>
-  ) : null
-  return { show, Toast }
-}
-
 // ── Modal Kirim Email ─────────────────────────────────────
 function KirimEmailModal({ no_skshhk, defaultEmail='', onClose }: { no_skshhk: string; defaultEmail?: string; onClose: (...args: any[]) => any }) {
   usePopupTutup(onClose)
@@ -528,13 +515,16 @@ function POSelect({ customer, value, onChange }: { customer: Rec | null | undefi
   )
 }
 
-function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }: { onClose: (...args: any[]) => any; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
+function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initialExtra=null }: { onClose: (tersimpan: boolean) => void; onSaved: (...args: any[]) => any; initialIds?: string; initialExtra?: Rec | null }) {
+  // simpan sebagian berhasil: dialog tetap terbuka untuk baris gagal, induk dimuat ulang saat ditutup
+  const tersimpan = useRef(false)
+  const onClose = () => tutupInduk(tersimpan.current)
   usePopupTutup(onClose)
   const KENDARAAN = ['TRUCK','TRUCK FUSO','LOGGING']
   const [step,     setStep]     = useState(1)
   const [header,   setHeader]   = useState({
     no_skshhk:'', no_dkb:'',
-    tanggal_skshhk: new Date().toISOString().slice(0,10),
+    tanggal_skshhk: hariIni(),
     pembeli: initialExtra?.pembeli || '',
     tujuan_skshhk: initialExtra?.tujuan || '',
     alat_angkut: initialExtra?.alat_angkut || '',
@@ -546,6 +536,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   const [batangInput, setBatangInput] = useState(initialIds)
   const [checked,    setChecked]    = useState<Rec[]>([])
   const [checking,   setChecking]   = useState(false)
+  const [kemajuan,   setKemajuan]   = useState({ n: 0, N: 0 })
   const [saving,     setSaving]     = useState(false)
   const [errMsg,     setErrMsg]     = useState('')
 
@@ -569,12 +560,17 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
   }
 
   const handleCek = async () => {
-    const ids = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+    const semua = batangInput.split(/[\n,\s]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
+    const ids = [...new Set(semua)]
     if (!ids.length) { setErrMsg('Masukkan minimal 1 ID kayu'); return }
-    setChecking(true); setErrMsg('')
+    const ganda = semua.length - ids.length
+    setChecking(true); setErrMsg(ganda ? `${ganda} ID ganda dibuang (tiap batang hanya dicek dan dijual sekali).` : '')
+    setKemajuan({ n: 0, N: ids.length })
     try {
+      // shortcut: satu permintaan per ID (pool server 3 koneksi), ganti endpoint massal bila daftar sering ratusan
       const results = await Promise.all(ids.map(id =>
         api.get(`/penjualan/cek-stok/${encodeURIComponent(id)}`, {silent:true})
+          .finally(() => setKemajuan(k => ({ ...k, n: k.n + 1 })))
           .then(r => ({...r.data, id_kayu:id}))
           .catch(e => ({
             id_kayu:id, tersedia:false,
@@ -628,10 +624,18 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
       })
       if (data.errors > 0) {
         const detail = (data.error_detail || []).map((e: Rec) => `${e.id_kayu}: ${e.error}`).join('\n')
-        setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal:\n${detail}`)
+        setErrMsg(`${data.inserted} berhasil, ${data.errors} gagal (baris yang berhasil sudah dibuang dari daftar):\n${detail}`)
         if (data.inserted > 0) {
-          onSaved(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk} (${data.errors} gagal)`)
-          onClose()
+          tersimpan.current = true
+          toast.success(`${data.inserted} batang dijual - SKSHHK: ${header.no_skshhk}`)
+          const sudah = new Set<string>((data.inserted_ids || []).map((x: any) => String(x).toUpperCase()))
+          const kena = (id: any) => sudah.has(String(id ?? '').toUpperCase())
+          setChecked(prev => prev.flatMap(r => {
+            if (kena(r.id_kayu) || kena(r.batang?.id_kayu)) return []
+            if (!r.potongan_aktif?.length) return [r]
+            const sisa = r.potongan_aktif.filter((p: Rec) => !kena(p.id))
+            return sisa.length ? [{ ...r, potongan_aktif: sisa }] : []
+          }))
         }
         return
       }
@@ -684,8 +688,8 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {errMsg && (
-            <div className="rounded-xl p-3 text-sm font-semibold" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid var(--t-merah-garis)'}}>
-              ✗ {errMsg}
+            <div role="alert" className="rounded-xl p-3 text-sm font-semibold flex gap-2 whitespace-pre-line" style={{background:'var(--c-danger-bg)',color:'var(--c-danger)',border:'1px solid var(--t-merah-garis)'}}>
+              <AlertCircle size={16} className="flex-shrink-0 mt-0.5"/><span>{errMsg}</span>
             </div>
           )}
 
@@ -838,7 +842,7 @@ function InputSKSHHKModal({ onClose, onSaved, initialIds='', initialExtra=null }
             : <button onClick={onClose} className="btn btn-secondary">Batal</button>}
           {step===1 && (
             <button onClick={handleCek} disabled={checking||!batangInput.trim()} className="btn btn-primary">
-              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek…</>:<>Cek Stok <ArrowRight size={14}/></>}
+              {checking?<><RefreshCw size={14} className="animate-spin"/> Mengecek {kemajuan.n}/{kemajuan.N}…</>:<>Cek Stok <ArrowRight size={14}/></>}
             </button>
           )}
           {step===2 && (
@@ -1326,7 +1330,6 @@ function RekapPenjualan() {
 // ══════════════════════════════════════════════════════════
 // REKAP SKSHHK - Batang & Volume KBS / KBB per Jenis
 // ══════════════════════════════════════════════════════════
-const fmtV4 = fmtV
 
 function bulanOpts() {
   const now = new Date(), opts = []
@@ -1451,79 +1454,51 @@ function RekapSKSHHK() {
           <div className="p-10 text-center text-sm" style={{color:'var(--c-text2)'}}>Belum ada data yang cocok dengan penyaring.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table style={{width:'100%',borderCollapse:'collapse',fontSize:11}}>
+            <table className="tbl">
               <thead>
-                <tr style={{background:'#1e3a5f'}}>
-                  {([
-                    {label:'Tanggal',     cols:1, align:'center'},
-                    {label:'Pembeli',    cols:1, align:'left'},
-                    {label:'No. SKSHHK', cols:1, align:'center'},
-                    {label:'Kel. Jenis', cols:1, align:'center'},
-                    {label:'Jenis Kayu', cols:1, align:'left'},
-                    {label:'KBS (Ø 20-29 cm)', cols:2, align:'center'},
-                    {label:'KBB (Ø ≥ 30 cm)',  cols:2, align:'center'},
-                    {label:'Total',      cols:2, align:'center'},
-                  ] as { label: string; cols: number; align: CSSProperties['textAlign'] }[]).map((h,i)=>(
-                    <th key={i} colSpan={h.cols} style={{
-                      padding:'8px 8px', textAlign:h.align, color:'#fff',
-                      fontWeight:700, fontSize:11, whiteSpace:'nowrap',
-                      borderRight: i===4||i===5||i===7 ? '1px solid rgba(255,255,255,0.2)' : undefined,
-                    }}>{h.label}</th>
-                  ))}
+                <tr>
+                  <th rowSpan={2} className="ctr">Tanggal</th>
+                  <th rowSpan={2}>Pembeli</th>
+                  <th rowSpan={2} className="ctr">No. SKSHHK</th>
+                  <th rowSpan={2} className="ctr">Kelompok</th>
+                  <th rowSpan={2}>Jenis Kayu</th>
+                  <th colSpan={2} className="ctr">KBS (Ø 20-29 cm)</th>
+                  <th colSpan={2} className="ctr">KBB (Ø ≥ 30 cm)</th>
+                  <th colSpan={2} className="ctr">Total</th>
                 </tr>
-                <tr style={{background:'#2d4a6e'}}>
-                  {['Tanggal','Pembeli','No. SKSHHK','Kel. Jenis','Jenis Kayu',
-                    'Batang','Vol (m³)','Batang','Vol (m³)',
-                    'Batang','Volume (m³)'].map((h,i)=>(
-                    <th key={i} style={{
-                      padding:'5px 8px', textAlign: i===0||i===2||i===3?'center':i>=5?'right':'left',
-                      color:'#cbd5e1', fontWeight:600, fontSize:11, background:'#2d4a6e',
-                      borderRight: i===4||i===6||i===8 ? '1px solid rgba(255,255,255,0.15)' : undefined,
-                    }}>{h}</th>
-                  ))}
+                <tr>
+                  {['Batang','Volume (m³)','Batang','Volume (m³)','Batang','Volume (m³)'].map((h,i)=>
+                    <th key={i} className="num">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r,i)=>{
                   const bks = Number(r.batang_kbs||0)
-                  const vks = Number(r.volume_kbs||0)
                   const bkb = Number(r.batang_kbb||0)
-                  const vkb = Number(r.volume_kbb||0)
-                  const tb  = Number(r.total_batang||0)
-                  const tv  = Number(r.total_volume||0)
                   return (
-                    <tr key={i} style={{background:i%2===0?undefined:'var(--c-surface2)',borderTop:'1px solid var(--c-border)'}}>
-                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-text2)'}}>{fmtTgl(r.tanggal)}</td>
-                      <td style={{padding:'5px 8px',fontWeight:500,maxWidth:180,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.customer}</td>
-                      <td style={{padding:'5px 8px',textAlign:'center',fontFamily:'monospace',fontSize:11,color:'var(--c-accent)'}}>{r.no_skshhk}</td>
-                      <td style={{padding:'5px 8px',textAlign:'center'}}>
-                        <span style={{display:'inline-block',padding:'1px 6px',borderRadius:9999,fontSize:11,fontWeight:600,
-                          background:r.kelompok_jenis==='Meranti'?'#ede9fe':'#e0f2fe',
-                          color:r.kelompok_jenis==='Meranti'?'#6d28d9':'var(--t-sky-tx)'}}>
-                          {r.kelompok_jenis}
-                        </span>
-                      </td>
-                      <td style={{padding:'5px 8px',borderRight:'1px solid var(--c-border)'}}>{r.jenis_kayu}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bks?'var(--c-blue)':'var(--c-text3)'}}>{bks||'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bks?'var(--c-blue)':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bks?fmtV4(vks):'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)'}}>{bkb||'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',color:bkb?'var(--t-biru-tx2)':'var(--c-text3)',borderRight:'1px solid var(--c-border)'}}>{bkb?fmtV4(vkb):'-'}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontWeight:700}}>{tb}</td>
-                      <td style={{padding:'5px 8px',textAlign:'right',fontFamily:'monospace',fontWeight:700,color:'var(--c-accent)'}}>{fmtV4(tv)}</td>
+                    <tr key={i}>
+                      <td className="ctr font-mono">{fmtTgl(r.tanggal)}</td>
+                      <td className="truncate" style={{maxWidth:180}}>{r.customer}</td>
+                      <td className="ctr font-mono">{r.no_skshhk}</td>
+                      <td className="ctr"><span className={`badge ${r.kelompok_jenis==='Meranti'?'badge-teal':'badge-blue'}`}>{r.kelompok_jenis}</span></td>
+                      <td>{r.jenis_kayu}</td>
+                      <td className="num">{bks||'-'}</td>
+                      <td className="num font-mono">{bks?fmtV(r.volume_kbs):'-'}</td>
+                      <td className="num">{bkb||'-'}</td>
+                      <td className="num font-mono">{bkb?fmtV(r.volume_kbb):'-'}</td>
+                      <td className="num font-bold">{Number(r.total_batang||0)}</td>
+                      <td className="num font-mono font-bold">{fmtV(r.total_volume)}</td>
                     </tr>
                   )
                 })}
-                {/* Total row */}
-                <tr style={{borderTop:'2px solid #1e3a5f',background:'#f0f4f8',fontWeight:700}}>
-                  <td colSpan={5} style={{padding:'6px 10px',fontSize:11,color:'#1e3a5f',textAlign:'center',fontWeight:700}}>
-                    TOTAL
-                  </td>
-                  <td style={{padding:'6px 8px',textAlign:'right',color:'var(--c-blue)'}}>{totals.batang_kbs??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--c-blue)',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbs)}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',color:'var(--t-biru-tx2)'}}>{totals.batang_kbb??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--t-biru-tx2)',borderRight:'1px solid var(--t-abu-garis)'}}>{fmtV4(totals.volume_kbb)}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right'}}>{totals.total_batang??0}</td>
-                  <td style={{padding:'6px 8px',textAlign:'right',fontFamily:'monospace',color:'var(--c-accent)'}}>{fmtV4(totals.total_volume)}</td>
+                <tr className="total">
+                  <td colSpan={5} className="ctr">Total</td>
+                  <td className="num">{totals.batang_kbs??0}</td>
+                  <td className="num font-mono">{fmtV(totals.volume_kbs)}</td>
+                  <td className="num">{totals.batang_kbb??0}</td>
+                  <td className="num font-mono">{fmtV(totals.volume_kbb)}</td>
+                  <td className="num">{totals.total_batang??0}</td>
+                  <td className="num font-mono">{fmtV(totals.total_volume)}</td>
                 </tr>
               </tbody>
             </table>
@@ -1584,7 +1559,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
   const emptyForm = {
     id_customer: null,
     no_skshhk: '', no_dkb: '', no_po: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: hariIni(),
     tujuan: '', alamat: '', lokasi_bongkar: '',
     jenis: '', volume: '', keterangan: ''
   }
@@ -1889,8 +1864,9 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
 }
 
 export default function PenjualanPage() {
-  const { hasRole }                   = useAuth()
-  const { show: toast, Toast }        = useToast()
+  const { hasRole, user }             = useAuth()
+  const bisaEdit = hasRole('operator') && user?.role !== 'admin' // = butuh_edit backend
+  const mintaAlasan                   = useMintaAlasan()
   const [rows,    setRows]            = useState<PenjualanRow[]>([])
   const [pg,      setPg]              = useState({page:1,total:0,total_pages:1})
   const [perPage, setPerPage]         = useState(50)
@@ -2053,39 +2029,39 @@ export default function PenjualanPage() {
         <span className="flex gap-1" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
           <button onClick={()=>setModal({skshhk:r.no_skshhk})} className="ta-alat" title="Detail"><Eye size={12}/></button>
           <button onClick={() => { setHistoryRec(r); setShowHistory(true) }} className="ta-alat" title="Riwayat"><History size={12}/></button>
-          {hasRole('admin') && (
+          {bisaEdit && (
             <button onClick={()=>handleBatal(r.id,r.id_kayu)} className="ta-alat" title="Batal" style={{color:'var(--c-danger)'}}><Trash2 size={12}/></button>
           )}
         </span>) },
   ]
 
   const handleBatal = async (id: string, id_kayu: any) => {
-    const alasan = window.prompt(`Alasan batal transaksi ${id_kayu}?`)
+    const alasan = await mintaAlasan({ title: `Batalkan penjualan ${id_kayu}?`, isian: 'Alasan batal',
+      message: 'Batang kembali ke stok aktif.', confirmText: 'Batalkan penjualan', cancelText: 'Tutup' })
     if (alasan===null) return
     try {
       await api.delete(`/penjualan/${id}`, {data:{alasan}})
-      toast('Transaksi dibatalkan')
+      toast.success('Penjualan dibatalkan')
       load(pg.page)
-    } catch(e) { toast(e.response?.data?.error||'Gagal batal','error') }
+    } catch(e) { tampilGalat(e, 'Gagal membatalkan penjualan') }
   }
 
   return (
     <div className="page-enter space-y-5">
-      <Toast/>
       {showEmailCfg && <EmailConfigModal onClose={()=>setShowEmailCfg(false)}/>}
       {modal==='tambah' && (
         <InputSKSHHKModal
           initialIds={initialIds}
           initialExtra={initialExtra}
-          onClose={()=>{ setModal(null); setInitialIds(''); setInitialExtra(null) }}
-          onSaved={(msg: string)=>{ toast(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
+          onClose={(tersimpan: boolean)=>{ setModal(null); setInitialIds(''); setInitialExtra(null); if (tersimpan) { setStats(null); load(1) } }}
+          onSaved={(msg: string)=>{ toast.success(msg); setModal(null); setInitialIds(''); setInitialExtra(null); setStats(null); load(1) }}
         />
       )}
       {typeof modal === 'object' && modal?.skshhk && (
         <SKSHHKDetailModal no_skshhk={modal.skshhk} onClose={()=>setModal(null)} onUbah={()=>{ setStats(null); load(1) }}/>
       )}
       {modal==='upload' && (
-        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast(msg); setModal(null); load(1) }}/>
+        <UploadSKSHHKModal onClose={()=>setModal(null)} onSaved={(msg: string)=>{ toast.success(msg); setModal(null); load(1) }}/>
       )}
 
 
