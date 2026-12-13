@@ -183,7 +183,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
             <>
               {/* Preset provider */}
               <div>
-                <div className="text-xs font-semibold mb-1.5 uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Preset Provider</div>
+                <div className="text-xs font-semibold mb-1.5" style={{color:'var(--c-text2)'}}>Preset Provider</div>
                 <div className="flex gap-2">
                   {[{label:'Gmail',host:'smtp.gmail.com',port:587},{label:'Outlook',host:'smtp.office365.com',port:587},{label:'Yahoo',host:'smtp.mail.yahoo.com',port:587}].map(p=>(
                     <button key={p.label} type="button"
@@ -247,7 +247,7 @@ function EmailConfigModal({ onClose }: { onClose: (...args: any[]) => any }) {
               </F>
               {/* Test kirim */}
               <div className="rounded-xl p-3 space-y-2" style={{background:'var(--c-surface2)',border:'1px solid var(--c-border)'}}>
-                <div className="text-xs font-bold uppercase tracking-wide" style={{color:'var(--c-text2)'}}>Uji Kirim Email</div>
+                <div className="text-xs font-bold" style={{color:'var(--c-text2)'}}>Uji Kirim Email</div>
                 <div className="flex gap-2">
                   <input type="email" className="input text-sm flex-1" placeholder="Email tujuan test"
                     value={testEmail} onChange={e=>setTestEmail(e.target.value)}/>
@@ -688,7 +688,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                 <div key={i} className="flex items-center gap-1.5 text-xs">
                   <div className="w-5 h-5 rounded-full flex items-center justify-center font-bold"
                     style={{background:step===i+1?'var(--c-accent)':'var(--c-border)',
-                            color:step===i+1?'#fff':'var(--c-text3)'}}>
+                            color:step===i+1?'var(--c-surface)':'var(--c-text3)'}}>
                     {step>i+1?<CheckCircle2 size={12}/>:i+1}
                   </div>
                   <span style={{color:step===i+1?'var(--c-accent)':'var(--c-text3)'}}>{s}</span>
@@ -774,7 +774,7 @@ function InputSKSHHKModal({ onClose: tutupInduk, onSaved, initialIds='', initial
                         onClick={()=>setHeader(h=>({...h,jenis_kendaraan: h.jenis_kendaraan===k?'':k}))}
                         className="btn btn-sm flex-1"
                         style={header.jenis_kendaraan===k
-                          ? {background:'var(--c-accent)',color:'#fff',border:'1px solid var(--c-accent)'}
+                          ? {background:'var(--c-accent)',color:'var(--c-surface)',border:'1px solid var(--c-accent)'}
                           : {background:'var(--c-surface2)',color:'var(--c-text2)',border:'1px solid var(--c-border)'}}>
                         {k}
                       </button>
@@ -933,28 +933,20 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)' }}>
-      <div ref={kotak} tabIndex={-1} className="w-full max-w-xl rounded-2xl overflow-hidden"
+      style={{ background:'rgba(15,23,42,0.55)' }}>
+      <div ref={kotak} tabIndex={-1} className="w-full max-w-xl rounded-md overflow-hidden"
         style={{ background:'var(--c-surface)', boxShadow:'var(--shadow-lg)' }}>
-        <div className="flex items-center justify-between px-6 py-4"
+        <div className="flex items-center justify-between px-4 py-2.5"
           style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
-          <div>
-            <h2 className="font-display font-bold text-lg" style={{ color:'var(--c-text)' }}>Unggah Excel Penjualan</h2>
-            <p className="text-xs mt-0.5" style={{ color:'var(--c-text2)' }}>Batch input penjualan dari berkas Excel</p>
-          </div>
+          <h2 className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Unggah Excel Penjualan</h2>
           <button aria-label="Tutup" title="Tutup" onClick={onClose} className="p-1.5 rounded-lg" style={{ color:'var(--c-text2)' }}><X size={18}/></button>
         </div>
-        <div className="p-6 space-y-4">
-          <button onClick={doTemplate}
-            className="w-full flex items-center gap-3 p-3.5 rounded-xl transition-all text-left"
-            style={{ background:'var(--c-accent3)', border:'2px dashed var(--c-accent2)', color:'var(--c-accent)' }}>
-            <Download size={20} className="flex-shrink-0"/>
-            <div>
-              <div className="font-bold text-sm">Unduh Template Excel Penjualan (.xlsx)</div>
-              <div className="text-xs opacity-75 mt-0.5">7 kolom: ID Batang · No.SKSHHK · No.DKB · Tanggal · Pembeli · Tujuan · No.PO</div>
-            </div>
-          </button>
-          <div className="rounded-xl p-3 text-xs space-y-1"
+        <div className="p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-xs" style={{ color:'var(--c-text2)' }}>7 kolom: ID Batang · No. SKSHHK · No. DKB · Tanggal · Pembeli · Tujuan · No. PO</div>
+            <button onClick={doTemplate} className="btn btn-secondary btn-sm flex-shrink-0"><Download size={13}/> Unduh template</button>
+          </div>
+          <div className="rounded-md p-3 text-xs space-y-1"
             style={{ background:'var(--t-kuning-bg)', border:'1px solid var(--t-kuning-garis)', color:'var(--t-kuning-tx)' }}>
             <div className="font-bold flex items-center gap-1"><AlertCircle size={13}/> Aturan</div>
             <div>• Kolom wajib: <strong>ID Batang, No.SKSHHK, Tanggal, Pembeli</strong></div>
@@ -964,34 +956,34 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
           </div>
           {!result && (
             <div onClick={() => inputRef.current?.click()}
-              className="rounded-xl border-2 border-dashed p-8 text-center cursor-pointer"
+              className="rounded-md border border-dashed p-4 text-center cursor-pointer"
               style={{ borderColor:file?'var(--c-success)':'var(--c-border)', background:file?'var(--c-success-bg)':'var(--c-surface2)' }}>
               <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden"
                 onChange={e => { setFile(e.target.files?.[0] ?? null); setResult(null) }}/>
               {file ? (
-                <><CheckCircle2 size={36} className="mx-auto mb-2" style={{ color:'var(--c-success)' }}/>
+                <><CheckCircle2 size={20} className="mx-auto mb-1" style={{ color:'var(--c-success)' }}/>
                 <div className="font-bold text-sm" style={{ color:'var(--c-success)' }}>{file.name}</div>
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>{(file.size/1024).toFixed(1)} KB · Klik untuk ganti</div></>
               ) : (
-                <><Upload size={36} className="mx-auto mb-2" style={{ color:'var(--c-text3)' }}/>
-                <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Klik untuk pilih berkas Excel</div>
+                <><Upload size={20} className="mx-auto mb-1" style={{ color:'var(--c-text3)' }}/>
+                <div className="font-bold text-sm" style={{ color:'var(--c-text)' }}>Pilih berkas Excel</div>
                 <div className="text-xs mt-1" style={{ color:'var(--c-text2)' }}>.xlsx saja</div></>
               )}
             </div>
           )}
           {result && (
-            <div className="rounded-xl p-4 space-y-3"
+            <div className="rounded-md p-3 space-y-3"
               style={{ background:result.ok?'var(--c-success-bg)':'var(--c-danger-bg)', border:`1px solid ${result.ok?'var(--t-hijau-garis)':'var(--t-merah-garis)'}` }}>
               <div className="flex items-center gap-2">
                 {result.ok ? <CheckCircle2 size={20} style={{ color:'var(--c-success)' }}/> : <XCircle size={20} style={{ color:'var(--c-danger)' }}/>}
                 <span className="font-bold text-sm" style={{ color:result.ok?'var(--c-success)':'var(--c-danger)' }}>
-                  {result.ok ? `Unggah berhasil! ${result.inserted} batang dijual` : result.msg||'Unggah gagal'}
+                  {result.ok ? `${result.inserted} batang dijual` : result.msg||'Unggah gagal'}
                 </span>
               </div>
               {result.ok && (
                 <div className="grid grid-cols-3 gap-2">
                   {[['Berhasil',result.inserted,'var(--c-success)'],['Dilewati',result.skipped||0,'var(--c-warn)'],['Gagal',result.errors,'var(--c-danger)']].map(([l,v,c])=>(
-                    <div key={l} className="text-center p-2 rounded-lg" style={{ background:'rgba(255,255,255,0.7)' }}>
+                    <div key={l} className="text-center p-2 rounded-lg" style={{ background:'var(--c-surface)' }}>
                       <div className="font-bold text-lg font-mono" style={{ color:c }}>{v}</div>
                       <div className="text-xs" style={{ color:'var(--c-text2)' }}>{l}</div>
                     </div>
@@ -1024,7 +1016,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-3 px-6 py-4" style={{ borderTop:'1px solid var(--c-border)' }}>
+        <div className="flex justify-end gap-2 px-4 py-2.5" style={{ borderTop:'1px solid var(--c-border)' }}>
           {result ? (
             <>
               <button onClick={()=>{ setResult(null); setFile(null) }} className="btn btn-secondary">Unggah Lagi</button>
@@ -1034,7 +1026,7 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
             <>
               <button onClick={onClose} className="btn btn-secondary">Tutup</button>
               <button onClick={doUpload} disabled={!file||loading} className="btn btn-primary">
-                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah Sekarang</>}
+                {loading ? <><RefreshCw size={14} className="animate-spin"/> Memproses…</> : <><Upload size={14}/> Unggah</>}
               </button>
             </>
           )}
@@ -1064,7 +1056,7 @@ function RekapPenjualan() {
   React.useEffect(() => { load() }, [])
 
   const TH = ({title}: { title: ReactNode }) => (
-    <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
+    <div className="px-4 py-3 font-display font-bold text-sm"
       style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)', color:'var(--c-text2)' }}>{title}</div>
   )
 
@@ -1131,7 +1123,7 @@ function RekapPenjualan() {
                     </tr>
                   ))
                   rows.push(<tr key={`${kel}-sub`} style={{background:'var(--c-surface2)',fontWeight:700,borderTop:'1px solid var(--c-border)'}}>
-                    <td className="text-xs uppercase font-bold" style={{color:'var(--c-text2)'}}>Total {kel}</td>
+                    <td className="text-xs font-bold" style={{color:'var(--c-text2)'}}>Total {kel}</td>
                     <td className="num font-mono font-bold">{fmtN(subtotBtg)}</td>
                     <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(subtotVol)}</td>
                     <td className="num font-mono" style={{color:'var(--c-text2)'}}>{totalVol>0?((subtotVol/totalVol)*100).toFixed(1)+'%':'-'}</td>
@@ -1139,8 +1131,8 @@ function RekapPenjualan() {
                 })
                 const gt = data.reduce((a: Rec,r: Rec)=>({batang:a.batang+Number(r.batang),vol:a.vol+Number(r.volume)}),{batang:0,vol:0})
                 rows.push(<tr key="gt" style={{background:'var(--c-accent3)',fontWeight:700,borderTop:'2px solid var(--c-accent2)'}}>
-                  <td className="font-bold text-xs uppercase" style={{color:'var(--c-accent)'}}>TOTAL</td>
-                  <td className="font-bold text-xs uppercase" style={{color:'var(--c-accent)'}}>KESELURUHAN</td>
+                  <td className="font-bold text-xs" style={{color:'var(--c-accent)'}}>Total</td>
+                  <td className="font-bold text-xs" style={{color:'var(--c-accent)'}}>keseluruhan</td>
                   <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtN(gt.batang)}</td>
                   <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>{fmtV(gt.vol)}</td>
                   <td className="num font-mono font-bold" style={{color:'var(--c-accent)'}}>100%</td>
@@ -1197,7 +1189,7 @@ function RekapPenjualan() {
                   ))}
                   {rekap.per_pembeli?.length > 0 && (
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
-                      <td className="text-xs uppercase" style={{color:'var(--c-text2)'}}>
+                      <td className="text-xs" style={{color:'var(--c-text2)'}}>
                         Total {rekap.per_pembeli?.length} Pembeli
                       </td>
                       {typeof rekap.per_pembeli?.[0]?.jml_skshhk !== 'undefined' && <td/>}
@@ -1261,7 +1253,7 @@ function RekapPenjualan() {
                   })}
                   {rekap.per_blok?.length > 0 && (
                     <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
-                      <td className="text-xs uppercase" style={{color:'var(--c-text2)'}}>Total {rekap.per_blok?.length} Blok</td>
+                      <td className="text-xs" style={{color:'var(--c-text2)'}}>Total {rekap.per_blok?.length} Blok</td>
                       <td className="num font-mono">{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
                       <td className="num font-mono text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtN(rekap.per_blok?.reduce((a: number,r: Rec)=>a+(r.meranti_batang||0),0))}</td>
                       <td className="num font-mono font-bold text-xs" style={{color:'var(--t-hijau-tx)'}}>{fmtV(rekap.per_blok?.reduce((a: number,r: Rec)=>a+Number(r.meranti_volume||0),0))}</td>
@@ -1340,7 +1332,7 @@ function RekapPenjualan() {
                     </tr>
                   ))}
                   <tr style={{background:'var(--c-surface2)',fontWeight:700}}>
-                    <td colSpan={2} className="text-xs uppercase" style={{color:'var(--c-text2)'}}>
+                    <td colSpan={2} className="text-xs" style={{color:'var(--c-text2)'}}>
                       Total {rekap.per_po?.length} PO/Perjanjian
                     </td>
                     <td className="num font-mono">{fmtN(rekap.per_po?.reduce((a: number,r: Rec)=>a+Number(r.jml_skshhk||0),0))}</td>
@@ -1470,7 +1462,7 @@ function RekapSKSHHK() {
         <div className="px-5 py-3 flex items-center justify-between"
           style={{borderBottom:'1px solid var(--c-border)',background:'var(--c-surface2)'}}>
           <div>
-            <span className="font-display font-bold text-xs uppercase tracking-widest" style={{color:'var(--c-text2)'}}>
+            <span className="font-display font-bold text-sm" style={{color:'var(--c-text2)'}}>
               Rekap SKSHHK - KBS &amp; KBB per Jenis Kayu
             </span>
             <span className="ml-3 text-xs" style={{color:'var(--c-text3)'}}>
@@ -1664,7 +1656,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
       {/* Per Jenis */}
       {summary?.per_jenis?.length > 0 && (
         <div className="card overflow-hidden">
-          <div className="px-4 py-2.5 text-xs font-bold uppercase tracking-widest"
+          <div className="px-4 py-2.5 text-xs font-boldst"
             style={{ borderBottom:'1px solid var(--c-border)', color:'var(--c-text2)', background:'var(--c-surface2)' }}>
             Rekap Per Jenis Kayu
           </div>
@@ -1853,7 +1845,7 @@ function PenjualanStapelPanel({ canEdit }: { canEdit?: boolean }) {
                   <td className="text-xs" style={{ color:'var(--c-text2)', maxWidth:120 }}>{r.alamat || '-'}</td>
                   <td className="text-xs" style={{ color:'var(--c-text2)' }}>{r.lokasi_bongkar || '-'}</td>
                   <td className="text-xs font-medium">{r.jenis}</td>
-                  <td className="num font-mono font-bold" style={{ color:'#22c55e' }}>{fmtV2(r.volume)}</td>
+                  <td className="num font-mono font-bold" style={{ color:'var(--c-success)' }}>{fmtV2(r.volume)}</td>
                   {canEdit && (
                     <td className="ctr">
                       <div className="flex gap-1 justify-center">

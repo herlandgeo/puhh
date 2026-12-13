@@ -747,6 +747,8 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .card.p-4:has(> .flex .label), .card.p-3:has(> .flex .label), .card.p-4:has(> form .label) {
   padding: 8px 10px; background: var(--c-surface2); }
 .card .label { font-size: 11px; font-weight: 600; color: var(--c-text2); margin-bottom: 2px; }
+/* Label isian huruf biasa, bukan kapital berjarak (audit F24) */
+.label { text-transform: none; letter-spacing: 0; font-weight: 600; }
 
 /* Kartu angka ringkas (KPI) jadi sel padat berbingkai */
 .card.p-3.text-center, .card.p-3.flex { padding: 6px 10px; }
