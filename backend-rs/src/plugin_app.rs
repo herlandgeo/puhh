@@ -52,13 +52,14 @@ type Hasil = Result<Response, ApiError>;
 const MAKS_PAKET: usize = 15 * 1024 * 1024;
 
 /// Layanan bawaan yang boleh diminta plugin (lihat `plugin_host.rs`).
-pub const LAYANAN: [(&str, &str); 7] = [
+pub const LAYANAN: [(&str, &str); 8] = [
     ("pemasaran", "Pemasaran: stok kayu ≥ 40 cm, buyers & kontrak, laporan penjualan; input kontrak & harga diajukan lewat persetujuan"),
     ("penyimpanan", "Menyimpan data plugin di perangkat (SQLite, bisa offline)"),
     ("lhc", "Membaca LHC: sinkron per blok (online) lalu cari/ambil pohon dari salinan di perangkat"),
     ("master", "Membaca master jenis kayu, TPn, dan blok"),
     ("pengajuan:pengukuran", "Mengajukan data ke Pengukuran — baru masuk setelah direview & disetujui superadmin"),
     ("info", "Membaca nama & role pengguna yang sedang masuk"),
+    ("kayu", "Membaca batang Pengukuran & pohon LHC menurut ID batang atau barcode (online)"),
     ("printer", "Mengirim ZPL ke printer Zebra lewat Browser Print di laptop ini (aplikasi desktop saja)"),
 ];
 

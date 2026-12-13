@@ -40,6 +40,8 @@ code{overflow-wrap:anywhere;font-family:Consolas,"JetBrains Mono",monospace;font
 .tag::before{content:"";position:absolute;top:-10px;left:18px;right:18px;height:14px;background:linear-gradient(#2a2924,#15140f);border-radius:4px 4px 0 0}
 .tag .in{border:2px solid var(--tagink);padding:10px;text-align:center;font-family:Georgia,serif}
 .tag b{display:block;font-size:13px;letter-spacing:.02em}
+.tag .lg{display:flex;align-items:center;gap:8px;text-align:center}.tag .lg img{width:54px;height:54px;object-fit:contain}.tag .lg div{flex:1}
+.logoPv{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:4px;border:1px solid var(--line)}
 .qrs{display:flex;justify-content:center;gap:10px;margin:10px 0 6px}
 .qr{width:62px;height:62px;background:conic-gradient(var(--tagink) 25%,transparent 0 50%,var(--tagink) 0 75%,transparent 0) 0 0/12px 12px;outline:2px solid var(--tagink);outline-offset:-2px}
 .qr.s{width:48px;height:48px;align-self:center}
@@ -58,6 +60,8 @@ section[hidden]{display:none}
 @media(max-width:860px){.two{grid-template-columns:1fr}}
 #tpl{min-height:300px}#out{min-height:160px}
 .vars{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.hasil{display:block;width:100%;text-align:left;margin-top:6px;padding:8px 12px;font-weight:500;font-size:14px}
+.hasil b{font-weight:700}
 .chip{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--tag);color:var(--tagink);font-family:Consolas,monospace;font-size:13px}
 
 .err{border-top:1px solid var(--line)}.err:first-of-type{border-top:0}
@@ -84,11 +88,11 @@ section[hidden]{display:none}
     </div>
     <div class="tagwrap" aria-hidden="true">
       <div class="tag"><div class="in">
-        <b>KEMENTERIAN KEHUTANAN</b><b>REPUBLIK INDONESIA</b>
+        <div class="lg"><img id="pvLogo" alt="" hidden><div><b>KEMENTERIAN KEHUTANAN</b><b>REPUBLIK INDONESIA</b></div></div>
         <b style="margin-top:6px" id="pvB">PT. ITCI KARTIKA UTAMA</b>
         <div class="qrs"><span class="qr"></span><span class="qr s"></span><span class="qr"></span></div>
         <small id="pvC">1907A01ITC0000000001226021.02</small>
-        <b style="margin-top:6px">SVLK INDONESIA</b><small id="pvD">PHL-64-01-0068</small>
+        <img id="pvSvlk" alt="" hidden style="display:block;margin:6px auto 0;height:44px;max-width:60%;object-fit:contain"><b id="pvSvlkT" style="margin-top:6px">SVLK INDONESIA</b><small id="pvD">PHL-64-01-0068</small>
       </div></div>
     </div>
   </div>
@@ -145,12 +149,20 @@ section[hidden]{display:none}
     </div>
     <div class="card">
       <h2 style="font-size:24px">Isi label</h2>
+      <div style="margin-top:12px"><label for="cariId">Ambil dari data Pengukuran / LHC (ID batang atau barcode)</label>
+        <div class="row"><input id="cariId" style="flex:1 1 220px" placeholder="mis. S2575 atau 1907A01ITCI…" autocomplete="off"><button id="btnCari">Cari</button></div>
+        <div id="hasilCari"></div>
+        <p class="note" id="kolomData"></p></div>
       <div class="vars" id="vars" style="margin-top:12px"></div>
       <div class="grid" style="margin-top:12px">
-        <div><label for="qty">Jumlah cetak per label</label><input id="qty" type="number" min="1" value="1" inputmode="numeric"></div>
+        <div><label for="qty">Jumlah salinan (copy) per label</label><input id="qty" type="number" min="1" value="1" inputmode="numeric"></div>
         <div><label for="useSet">Pakai pengaturan tersimpan</label><select id="useSet"><option value="1">Ya, sisipkan ke label</option><option value="0">Tidak</option></select></div>
       </div>
-      <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Cetak massal dari CSV</summary>
+      <details id="massal" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Cetak banyak (daftar ID / CSV)</summary>
+        <label for="banyakId">Tempel banyak ID batang / barcode (satu per baris)</label>
+        <textarea id="banyakId" style="min-height:90px" placeholder="S2575&#10;S2576&#10;1907A01ITCI0000000001265909" aria-describedby="banyakNote"></textarea>
+        <div class="row" style="margin-top:8px"><button id="btnBanyak">Ambil dari data ke CSV</button></div>
+        <p class="note" id="banyakNote">Barcode pohon mengambil semua batangnya di Pengukuran; yang belum diukur diambil dari LHC.</p>
         <p class="note">Baris pertama berisi nama kolom yang sama dengan template, dipisah koma atau titik koma. Setiap baris berikutnya menjadi satu label.</p>
         <textarea id="csv" style="min-height:120px" placeholder="kode;phl&#10;1907A01ITC0000000001226021.01;PHL-64-01-0068" aria-label="Data CSV"></textarea>
       </details>
@@ -175,10 +187,21 @@ section[hidden]{display:none}
     <div><label for="sMethod">Metode cetak</label><select id="sMethod"><option value="T">Thermal Transfer (pakai ribbon)</option><option value="D">Direct Thermal (tanpa ribbon)</option></select></div>
     <div><label for="sDark">Darkness (0 sampai 30)</label><input id="sDark" type="number" min="0" max="30" value="20" inputmode="numeric"></div>
     <div><label for="sSpeed">Kecepatan cetak (ips)</label><select id="sSpeed"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div>
+    <div><label for="sML">Margin kiri (mm)</label><input id="sML" type="number" step="0.5" value="0" inputmode="decimal"></div>
+    <div><label for="sMT">Margin atas (mm)</label><input id="sMT" type="number" step="0.5" value="0" inputmode="decimal"></div>
+    <div><label for="sGap">Gap antar label (mm)</label><input id="sGap" type="number" step="0.5" min="0" value="3" inputmode="decimal" aria-describedby="gapNote"></div>
   </div>
   <div class="row" style="margin-top:16px">
     <button class="pri" id="setSave">Simpan pengaturan</button><button id="setSend">Kirim dan simpan ke printer</button><button id="setCopy">Unduh ZPL pengaturan</button>
   </div>
+  <p class="note" id="gapNote">Gap ditambahkan ke panjang label hanya untuk media Continuous. Media Gap/Notch dan Mark: celah dibaca sensor printer, lakukan kalibrasi.</p>
+  <h3 style="font-size:18px;margin-top:18px">Logo label</h3>
+  <p class="note">PNG/JPG, dicetak hitam-putih. Di template ditulis <code>{{logo_kiri:LxT}}</code> dan <code>{{logo_svlk:LxT}}</code> (ukuran dalam dot).</p>
+  <div class="grid" style="margin-top:8px">
+    <div><label for="fLogoKiri">Logo kiri (Kementerian)</label><div class="row"><img id="pvLogoKiri" class="logoPv" alt="Logo kiri" hidden><input id="fLogoKiri" type="file" accept="image/*"><button id="hpLogoKiri">Hapus</button></div></div>
+    <div><label for="fLogoSvlk">Logo SVLK</label><div class="row"><img id="pvLogoSvlk" class="logoPv" alt="Logo SVLK" hidden><input id="fLogoSvlk" type="file" accept="image/*"><button id="hpLogoSvlk">Hapus</button></div></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button id="btnPhl">Buat template Label PHL dari ukuran ini</button></div>
   <div class="msg" id="setMsg">Pengaturan default untuk label tag kuning dengan ribbon.</div>
 </div></section>
 
@@ -215,7 +238,7 @@ const rpc=(metode,arg={},ms=60000)=>new Promise((ok,gagal)=>{const id=++nomor;
   antre.set(id,{ok,gagal,t});parent.postMessage({puhh:'rpc',id,metode,arg},'*')});
 
 /* Simpanan: dokumen 'pengaturan/umum' + satu dokumen per template (layanan penyimpanan, per pengguna) */
-let UM={set:{},cur:0,done:{},prn:''};
+let UM={set:{},cur:0,done:{},prn:'',logo:{}};
 const simpanUmum=()=>rpc('penyimpanan.simpan',{koleksi:'pengaturan',id:'umum',data:UM}).catch(e=>console.warn('simpan pengaturan',e));
 const tundaTpl={};
 function simpanTpl(t,segera){clearTimeout(tundaTpl[t.id]);const kerja=()=>rpc('penyimpanan.simpan',{koleksi:'template',id:t.id,data:t})
@@ -263,11 +286,49 @@ $('#btnStatus').addEventListener('click',async()=>{
 $('#btnTest').addEventListener('click',async()=>{try{readSet();await send(setZpl(false)+'^XA^FO40,40^A0N,40,40^FDTes cetak PHH^FS^FO40,100^GB560,4,4^FS^FO40,130^A0N,28,28^FD'+new Date().toLocaleString('id-ID')+'^FS^XZ');msg('#conMsg','Label tes dikirim.',true)}catch(e){msg('#conMsg',e.message,false)}});
 
 /* Pengaturan */
-const SDEF={dpi:'8',w:100,l:75,media:'N',method:'T',dark:20,speed:'3'};
-const SF={dpi:'#sDpi',w:'#sW',l:'#sL',media:'#sMedia',method:'#sMethod',dark:'#sDark',speed:'#sSpeed'};
+const SDEF={dpi:'8',w:100,l:100,media:'N',method:'T',dark:20,speed:'3',ml:0,mt:0,gap:3};
+const SF={dpi:'#sDpi',w:'#sW',l:'#sL',media:'#sMedia',method:'#sMethod',dark:'#sDark',speed:'#sSpeed',ml:'#sML',mt:'#sMT',gap:'#sGap'};
 let S=Object.assign({},SDEF);
-function readSet(){Object.entries(SF).forEach(([k,s])=>S[k]=$(s).value);S.dark=Math.min(30,Math.max(0,parseInt(S.dark)||0));$('#sDark').value=S.dark}
-function setLines(){const d=+S.dpi;return `^PW${Math.round(S.w*d)}^LL${Math.round(S.l*d)}^MN${S.media}^MT${S.method}^PR${S.speed}`}
+function readSet(){Object.entries(SF).forEach(([k,s])=>S[k]=$(s).value);['ml','mt','gap'].forEach(k=>S[k]=Math.max(k==='gap'?0:-50,+S[k]||0));S.dark=Math.min(30,Math.max(0,parseInt(S.dark)||0));$('#sDark').value=S.dark}
+function setLines(){const d=+S.dpi,r=n=>Math.max(0,Math.round((+n||0)*d)),L=(+S.l||0)+(S.media==='N'?(+S.gap||0):0);
+  return `^PW${r(S.w)}^LL${r(L)}^LH${r(S.ml)},${r(S.mt)}^MN${S.media}^MT${S.method}^PR${S.speed}`}
+/* Template Label PHL: posisi proporsional terhadap ukuran label (dot) */
+function zplPhl(s){const d=+s.dpi,W=Math.round(s.w*d),H=Math.round(s.l*d),p=Math.round;
+  const t=(y,h,isi,x=0,w=W)=>`^FO${p(x)},${p(y)}^A0N,${p(h)},${p(h)}^FB${p(w)},1,0,C^FD${isi}^FS`;
+  const lg=p(Math.min(W*.27,H*.24)),mq=Math.max(1,Math.floor(W*.27/29)),ms=Math.max(1,mq-1),qy=p(H*.32);
+  const sw=p(W*.36),sh=p(H*.15),tx=lg+p(W*.04);
+  return ['^XA','^CI28',`^FO${p(W*.02)},${p(H*.02)}{{logo_kiri:${lg}x${lg}}}^FS`,
+    t(H*.06,H*.045,'KEMENTERIAN KEHUTANAN',tx,W-tx),t(H*.115,H*.045,'REPUBLIK INDONESIA',tx,W-tx),
+    t(H*.225,H*.045,'{{perusahaan}}'),
+    `^FO${p(W*.04)},${qy}^BQN,2,${mq}^FDQA,{{id_barcode}}^FS`,
+    `^FO${p((W-ms*29)/2)},${qy+p((mq-ms)*29/2)}^BQN,2,${ms}^FDQA,{{qr2}}^FS`,
+    `^FO${p(W*.96-mq*29)},${qy}^BQN,2,${mq}^FDQA,{{qr3}}^FS`,
+    t(H*.69,H*.04,'{{id_barcode}}'),
+    `^FO${p((W-sw)/2)},${p(H*.76)}{{logo_svlk:${sw}x${sh}}}^FS`,
+    t(H*.93,H*.032,'{{phl}}'),'^XZ'].join('\n')}
+/* Logo: gambar disimpan kecil (dataURL), diubah ke ^GFA hitam-putih saat mencetak */
+const IMG={},GF={};
+function muatLogo(k){delete IMG[k];Object.keys(GF).forEach(x=>x.startsWith(k+':')&&delete GF[x]);const u=(UM.logo||{})[k];
+  const pv=$('#pvLogo'+(k==='kiri'?'Kiri':'Svlk')),pv2=$(k==='kiri'?'#pvLogo':'#pvSvlk');
+  [pv,pv2].forEach(e=>{e.hidden=!u;if(u)e.src=u});if(k==='svlk')$('#pvSvlkT').hidden=!!u;
+  if(u){const im=new Image();im.onload=()=>IMG[k]=im;im.src=u}}
+function gfa(k,w,h){const im=IMG[k];if(!im||!w||!h)return '';const kc=k+':'+w+'x'+h;if(GF[kc])return GF[kc];
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);
+  const sk=Math.min(w/im.width,h/im.height),iw=im.width*sk,ih=im.height*sk;g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih);
+  const px=g.getImageData(0,0,w,h).data,bpr=Math.ceil(w/8);let hex='';
+  for(let y=0;y<h;y++)for(let b=0;b<bpr;b++){let v=0;for(let i=0;i<8;i++){const x=b*8+i;if(x<w){const o=(y*w+x)*4;
+    if(px[o]*.299+px[o+1]*.587+px[o+2]*.114<140)v|=128>>i}}hex+=v.toString(16).padStart(2,'0').toUpperCase()}
+  return GF[kc]=`^GFA,${bpr*h},${bpr*h},${bpr},${hex}`}
+function pasangLogo(k,inp){inp.addEventListener('change',()=>{const f=inp.files[0];if(!f)return;const im=new Image();
+  im.onload=()=>{const sk=Math.min(1,400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*sk);c.height=Math.round(im.height*sk);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);
+    UM.logo=Object.assign({},UM.logo,{[k]:c.toDataURL('image/png')});simpanUmum();muatLogo(k);msg('#setMsg','Logo disimpan.',true)};
+  im.onerror=()=>msg('#setMsg','Berkas bukan gambar yang bisa dibaca.',false);im.src=URL.createObjectURL(f);inp.value=''})}
+pasangLogo('kiri',$('#fLogoKiri'));pasangLogo('svlk',$('#fLogoSvlk'));
+[['kiri','#hpLogoKiri'],['svlk','#hpLogoSvlk']].forEach(([k,b])=>$(b).addEventListener('click',()=>{UM.logo=Object.assign({},UM.logo);delete UM.logo[k];simpanUmum();muatLogo(k)}));
+$('#btnPhl').addEventListener('click',()=>{readSet();persist(true);
+  T.push({id:idBaru(),urut:Date.now(),name:`Label PHL ${S.w}x${S.l} mm`,zpl:zplPhl(S),vals:Object.assign({},SAMPLEV,vals())});cur=T.length-1;renderTplSel();load();persist(true);
+  msg('#setMsg','Template "'+T[cur].name+'" dibuat. Buka tab Cetak dari template.',true)});
 function setZpl(save){return `~SD${String(S.dark).padStart(2,'0')}^XA${setLines()}${save?'^JUS':''}^XZ`}
 $('#setSave').addEventListener('click',()=>{readSet();UM.set=Object.assign({},S);simpanUmum();msg('#setMsg','Pengaturan disimpan.',true)});
 $('#setSend').addEventListener('click',async()=>{readSet();UM.set=Object.assign({},S);simpanUmum();try{await send(setZpl(true));msg('#setMsg','Dikirim dan disimpan permanen di printer (^JUS). Lakukan kalibrasi setelah mengganti jenis media.',true)}catch(e){msg('#setMsg',e.message,false)}});
@@ -279,32 +340,21 @@ function unduh(teks,nama,el){const a=document.createElement('a');a.href=URL.crea
   msg(el,'Berkas '+nama+' diunduh. Kirim lewat Zebra Setup Utilities bila belum tersambung.',true)}
 
 /* Template */
-const SAMPLE=`^XA
-^CI28
-^FO30,20^GB740,560,3^FS
-^FO40,40^A0N,30,30^FB720,1,0,C^FDKEMENTERIAN KEHUTANAN^FS
-^FO40,75^A0N,30,30^FB720,1,0,C^FDREPUBLIK INDONESIA^FS
-^FO40,120^A0N,28,28^FB720,1,0,C^FD{{perusahaan}}^FS
-^FO70,165^BQN,2,5^FDQA,{{qr1}}^FS
-^FO320,185^BQN,2,4^FDQA,{{qr2}}^FS
-^FO530,165^BQN,2,5^FDQA,{{qr3}}^FS
-^FO40,400^A0N,24,24^FB720,1,0,C^FD{{kode}}^FS
-^FO40,450^A0N,32,32^FB720,1,0,C^FDSVLK INDONESIA^FS
-^FO40,495^A0N,22,22^FB720,1,0,C^FD{{phl}}^FS
-^XZ`;
-const SAMPLEV={perusahaan:'PT. ITCI KARTIKA UTAMA',qr1:'1907A01ITC0000000001226021.02',qr2:'PHL-64-01-0068',qr3:'https://silk.kehutanan.go.id',kode:'1907A01ITC0000000001226021.02',phl:'PHL-64-01-0068'};
+const SAMPLEV={perusahaan:'PT. ITCI KARTIKA UTAMA',id_barcode:'1907A01ITC0000000001226021.02',qr2:'PHL-64-01-0068',qr3:'https://silk.kehutanan.go.id',phl:'PHL-64-01-0068'};
 let T=[],cur=0;
 const idBaru=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const vars=z=>[...new Set([...z.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].map(m=>m[1]))];
 function renderTplSel(){$('#tplSel').innerHTML=T.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('');$('#tplSel').value=String(cur)}
 function load(){const t=T[cur];$('#tpl').value=t.zpl;$('#tplName').value=t.name;renderVars();preview()}
 function renderVars(){const t=T[cur],vs=vars($('#tpl').value);t.vals=t.vals||{};
+  const kd=vs.filter(v=>KOLOM_DATA.includes(v));
+  $('#kolomData').textContent=kd.length?'Diisi dari data: '+kd.join(', ')+'.':'Template ini belum memakai kolom data. Tulis {{'+KOLOM_DATA.slice(0,4).join('}}, {{')+'}} … di template supaya terisi dari Pengukuran/LHC.';
   $('#vars').innerHTML=vs.length?vs.map(v=>`<div><label for="v_${esc(v)}">${esc(v.replace(/_/g,' '))}</label><input id="v_${esc(v)}" data-v="${esc(v)}" value="${esc(t.vals[v]??'')}"></div>`).join(''):'<p class="note">Template ini belum punya kolom isian. Tambahkan {{nama_kolom}} di template.</p>'}
 function vals(){const o={};document.querySelectorAll('#vars [data-v]').forEach(i=>o[i.dataset.v]=i.value);return o}
 function persist(segera){const t=T[cur];t.zpl=$('#tpl').value;t.vals=vals();simpanTpl(t,segera);if(UM.cur!==cur){UM.cur=cur;simpanUmum()}}
-function preview(){const v=vals();$('#pvB').textContent=v.perusahaan||'PT. ITCI KARTIKA UTAMA';$('#pvC').textContent=v.kode||v.qr1||'';$('#pvD').textContent=v.phl||''}
+function preview(){const v=vals();$('#pvB').textContent=v.perusahaan||'PT. ITCI KARTIKA UTAMA';$('#pvC').textContent=v.id_barcode||v.kode||v.qr1||'';$('#pvD').textContent=v.phl||''}
 const clean=s=>String(s).replace(/[\^~]/g,' ');
-function fill(z,v,qty){let o=z.replace(/\{\{\s*([\w.-]+)\s*\}\}/g,(m,k)=>clean(v[k]??''));
+function fill(z,v,qty){let o=z.replace(/\{\{\s*([\w.-]+)\s*\}\}/g,(m,k)=>clean(v[k]??'')).replace(/\{\{\s*logo_(kiri|svlk):(\d+)x(\d+)\s*\}\}/g,(m,k,w,h)=>gfa(k,+w,+h));
   if($('#useSet').value==='1')o=o.replace(/\^XA/i,'^XA'+setLines());
   const q=Math.max(1,parseInt(qty)||1);o=/\^PQ/i.test(o)?o:o.replace(/\^XZ\s*$/i,`^PQ${q}^XZ`);return o}
 function parseCsv(txt){const lines=txt.trim().split(/\r?\n/).filter(Boolean);if(lines.length<2)return null;const sep=lines[0].includes(';')?';':',';
@@ -328,6 +378,43 @@ $('#tplFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!
 $('#btnBuild').addEventListener('click',()=>{const b=build();$('#out').value=b.zpl;msg('#prMsg',b.n+' label siap.')});
 $('#btnPrint').addEventListener('click',async()=>{const b=build();$('#out').value=b.zpl;try{await send(b.zpl);msg('#prMsg',b.n+' label dikirim ke '+(device.name||'printer')+'.',true)}catch(e){msg('#prMsg',e.message+' ZPL tetap bisa diunduh.',false)}});
 $('#btnCopy').addEventListener('click',()=>{const b=build();$('#out').value=b.zpl;unduh(b.zpl,(T[cur].name||'label').replace(/[^\w.-]+/g,'_')+'.zpl','#prMsg')});
+
+/* Ambil isian dari data Pengukuran / LHC (layanan kayu) */
+const KOLOM_DATA=['id_barcode','id_kayu','kode_blok','petak','no_pohon','jenis','kelompok_jenis','diameter','panjang','volume','tanggal','sumber'];
+const angka=(v,d)=>v==null||v===''?'':Number(v).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d});
+const teksData=r=>({...r,diameter:r.diameter==null?'':String(r.diameter).replace('.',','),panjang:angka(r.panjang,2),volume:angka(r.volume,2),
+  sumber:r.sumber==='lhc'?'LHC':'Pengukuran',id_kayu:r.id_kayu||'',no_pohon:r.no_pohon||''});
+const dasar=b=>String(b||'').toUpperCase().replace(/\.\d+$/,'');
+const cocok=(r,v)=>{v=v.toUpperCase();return (r.id_kayu||'').toUpperCase()===v||(r.id_barcode||'').toUpperCase()===v||dasar(r.id_barcode)===v};
+let hasil=[];
+function pakai(r){const d=teksData(r);let n=0;
+  document.querySelectorAll('#vars [data-v]').forEach(i=>{if(KOLOM_DATA.includes(i.dataset.v)){i.value=d[i.dataset.v]??'';n++}});
+  persist();preview();$('#hasilCari').innerHTML='';
+  msg('#prMsg',n?`Isian diambil dari ${d.sumber} ${r.id_kayu||r.id_barcode} (${n} kolom).`:'Data ditemukan, tetapi template tidak memakai kolom data. Lihat keterangan di bawah kotak cari.',n>0)}
+async function cariSatu(){const v=$('#cariId').value.trim();if(!v)return;msg('#prMsg','Mencari '+v+'…');
+  try{hasil=await rpc('kayu.cari',{ids:[v]});
+    if(!hasil.length){$('#hasilCari').innerHTML='';msg('#prMsg','"'+v+'" tidak ditemukan di Pengukuran maupun LHC.',false);return}
+    if(hasil.length===1){pakai(hasil[0]);return}
+    $('#hasilCari').innerHTML=hasil.map((r,i)=>{const d=teksData(r);return `<button class="hasil" data-i="${i}"><b>${esc(d.sumber)}</b> · ${esc(d.id_kayu||'-')} · ${esc(d.id_barcode)} · ${esc(d.jenis||'')} · Ø ${esc(d.diameter)} · ${esc(d.volume)} m³</button>`}).join('');
+    msg('#prMsg',hasil.length+' data cocok. Pilih salah satu.');
+  }catch(e){msg('#prMsg',e.message,false)}}
+$('#btnCari').addEventListener('click',cariSatu);
+$('#cariId').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();cariSatu()}});
+$('#hasilCari').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)pakai(hasil[+b.dataset.i])});
+$('#btnBanyak').addEventListener('click',async()=>{
+  const ids=[...new Set($('#banyakId').value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))];
+  if(!ids.length){msg('#prMsg','Tempel minimal satu ID.',false);return}
+  const kolom=vars($('#tpl').value).filter(v=>KOLOM_DATA.includes(v));
+  if(!kolom.length){msg('#prMsg','Template tidak memakai kolom data (mis. {{id_barcode}}), jadi CSV tidak bisa diisi.',false);return}
+  msg('#prMsg','Mencari '+ids.length+' ID…');
+  try{const rs=await rpc('kayu.cari',{ids});const pakaiR=[],kunci=new Set(),hilang=[];
+    for(const id of ids){const m=rs.filter(r=>cocok(r,id)),u=m.filter(r=>r.sumber==='pengukuran');
+      if(!m.length){hilang.push(id);continue}
+      for(const r of(u.length?u:m)){const k=r.sumber+'|'+r.id_kayu+'|'+r.id_barcode;if(!kunci.has(k)){kunci.add(k);pakaiR.push(r)}}}
+    if(!pakaiR.length){msg('#prMsg','Tidak ada ID yang ditemukan.',false);return}
+    $('#csv').value=[kolom.join(';'),...pakaiR.map(r=>{const d=teksData(r);return kolom.map(k=>String(d[k]??'').replace(/;/g,',')).join(';')})].join('\n');
+    msg('#prMsg',`${pakaiR.length} label disiapkan di CSV dari ${ids.length-hilang.length} ID.`+(hilang.length?` Tidak ditemukan: ${hilang.slice(0,10).join(', ')}${hilang.length>10?' …':''}.`:''),!hilang.length);
+  }catch(e){msg('#prMsg',e.message,false)}});
 
 /* Error */
 const ERR=[
@@ -366,8 +453,8 @@ $('#guide').innerHTML=G.map(([t,d,s])=>`<div class="card"><h2 style="font-size:2
     T=(ts||[]).map(d=>d.data).filter(t=>t&&t.id&&typeof t.zpl==='string').sort((a,b)=>(a.urut||0)-(b.urut||0));
     msg('#prMsg','Isi kolom lalu tekan Cetak.');
   }catch(e){msg('#prMsg','Simpanan tidak bisa dibaca: '+e.message,false)}
-  if(!T.length)T=[{id:'contoh',urut:0,name:'Label SVLK (contoh)',zpl:SAMPLE,vals:SAMPLEV}];
-  S=Object.assign({},SDEF,UM.set);Object.entries(SF).forEach(([k,s])=>$(s).value=S[k]);
+  S=Object.assign({},SDEF,UM.set);Object.entries(SF).forEach(([k,s])=>$(s).value=S[k]);muatLogo('kiri');muatLogo('svlk');
+  if(!T.length)T=[{id:'phl',urut:0,name:'Label PHL',zpl:zplPhl(S),vals:SAMPLEV}];
   cur=Math.min(Math.max(0,UM.cur|0),T.length-1);renderTplSel();load();renderErr();
 })();
 }

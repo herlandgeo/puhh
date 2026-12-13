@@ -560,6 +560,7 @@ async fn panggil(u: AuthUser, State(s): State<AppState>, Path((plugin, metode)):
         "pemasaran.ajukan" => crate::pemasaran::ajukan(&s, &u, &arg).await?,
         "pemasaran.unduh" => crate::pemasaran::unduh(&s, &u, &arg).await?,
         "pemasaran.pdf" => crate::pemasaran::pdf(&s, &arg).await?,
+        "kayu.cari" => crate::plugin_kayu::panggil(&s, &metode, &arg).await?,
         "printer.daftar" | "printer.kirim" | "printer.baca" => crate::plugin_printer::panggil(&metode, &arg).await?,
         _ => return Err(ApiError::new(StatusCode::NOT_FOUND, &format!("Metode '{metode}' tidak dikenal"))),
     };

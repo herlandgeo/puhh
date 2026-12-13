@@ -42,6 +42,7 @@ jaringan (`fetch` diblokir CSP), dan tidak membawa kode server. Satu-satunya jal
 | `lhc` | `puhh.lhc.blok()`, `.sinkron(blok[])`, `.cari({cari,petak,blok})`, `.ambil(barcode)` | sinkron butuh online; cari/ambil dari salinan di perangkat (offline) |
 | `master` | `puhh.master.jenis()`, `.tpn()` | dari salinan sinkron |
 | `pengajuan:pengukuran` | `puhh.pengajuan.kirim('pengukuran', baris, ref)`, `.daftar()`, `.tarik(id)` | data **tidak** langsung masuk: superadmin Periksa → Setujui/Tolak di menu Plugin |
+| `kayu` | `panggil('kayu.cari', {ids:[…]})` (≤ 500) | batang Pengukuran & pohon LHC menurut ID batang atau barcode (barcode pohon = semua batangnya); butuh online |
 | `printer` | `panggil('printer.daftar')`, `('printer.kirim', {device, data})`, `('printer.baca', {device})` | ZPL ke Zebra Browser Print `127.0.0.1:9100` di laptop itu; **aplikasi desktop saja** (web = 404). Contoh: `plugins/printer-label` (HTML biasa, `node build.mjs`) |
 
 Plugin **tidak bisa** menambah, mengubah, atau menghapus data utama secara langsung. Kebutuhan baru
