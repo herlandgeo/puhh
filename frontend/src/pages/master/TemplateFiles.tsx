@@ -970,31 +970,30 @@ export function TabTemplateFiles() {
                         <div className="flex flex-col gap-1 items-center">
                           <div className="flex items-center gap-1">
                             {f.ada && (
-                              <button onClick={() => handleDownload(f)} title="Unduh template"
-                                className="btn btn-secondary btn-sm px-2">
-                                <Download size={12}/>
+                              <button onClick={() => handleDownload(f)} title="Unduh templat untuk diubah di Word/Excel"
+                                className="btn btn-secondary btn-sm px-2 flex items-center gap-1" style={{ fontSize:11 }}>
+                                <Download size={11}/> Unduh
                               </button>
                             )}
                             {f.ada && (
                               <button
                                 onClick={() => setEditModal(f)}
-                                title="Edit template langsung di browser"
-                                className="btn btn-sm px-2 flex items-center gap-1"
-                                style={{ background:'#4f46e5', color:'#fff', border:'none', fontSize:11 }}>
-                                <PenLine size={11}/> Edit
+                                title="Ubah templat langsung di aplikasi"
+                                className="btn btn-secondary btn-sm px-2 flex items-center gap-1" style={{ fontSize:11 }}>
+                                <PenLine size={11}/> Ubah
                               </button>
                             )}
                           </div>
                           <div className="flex items-center gap-1">
                             <button onClick={() => setUnggahModal({ file: f, tersimpan: false })}
                               title={f.ada ? 'Ganti template (unggah berkas baru)' : 'Unggah template'}
-                              className="btn btn-primary btn-sm px-2">
-                              <Upload size={12}/>
+                              className="btn btn-primary btn-sm px-2 flex items-center gap-1" style={{ fontSize:11 }}>
+                              <Upload size={11}/> Unggah
                             </button>
                             {f.ada && (
                               <button onClick={() => setRiwayatModal(f)} title="Riwayat versi (unduh / kembalikan)"
-                                className="btn btn-secondary btn-sm px-2">
-                                <History size={12}/>
+                                className="btn btn-secondary btn-sm px-2 flex items-center gap-1" style={{ fontSize:11 }}>
+                                <History size={11}/> Riwayat
                               </button>
                             )}
                           </div>
@@ -1009,8 +1008,7 @@ export function TabTemplateFiles() {
                               title={f.ada
                                 ? 'Buat ulang: buat ulang template dasar (akan menimpa berkas lama)'
                                 : 'Buat template dasar dengan placeholder variabel'}
-                              className="btn btn-sm px-2 flex items-center gap-1"
-                              style={{ background:'var(--t-oranye-tx2)', color:'#fff', border:'none', fontSize:11 }}>
+                              className="btn btn-secondary btn-sm px-2 flex items-center gap-1" style={{ fontSize:11 }}>
                               {generating === f.key
                                 ? <RefreshCw size={11} className="animate-spin"/>
                                 : <Wand2 size={11}/>}
@@ -1021,14 +1019,13 @@ export function TabTemplateFiles() {
                                 title="Unduh template - edit di Word/Excel lalu upload kembali"
                                 className="btn btn-secondary btn-sm px-2 flex items-center gap-1"
                                 style={{ fontSize:11 }}>
-                                <Download size={11}/> DL
+                                <Download size={11}/> Unduh
                               </button>
                             )}
                             {f.ada && f.tipe === 'docx' && (
                               <button onClick={() => handleConvertMarkers(f)}
                                 title="Konversi marker [NAMA] → {{ var }} pada berkas template yang sudah ada"
-                                className="btn btn-sm px-2 flex items-center gap-1"
-                                style={{ background:'var(--t-cyan-kuat)', color:'#fff', border:'none', fontSize:11 }}>
+                                className="btn btn-secondary btn-sm px-2 flex items-center gap-1" style={{ fontSize:11 }}>
                                 <Code size={11}/> Konversi
                               </button>
                             )}
@@ -1039,14 +1036,13 @@ export function TabTemplateFiles() {
                               onClick={() => handleEditWithGenerate(f)}
                               disabled={generating === f.key}
                               title={f.ada
-                                ? 'Buka editor WYSIWYG langsung di browser'
-                                : 'Buat template default lalu buka editor WYSIWYG'}
-                              className="btn btn-sm flex items-center gap-1 flex-1 justify-center"
-                              style={{ background:'#4f46e5', color:'#fff', border:'none', fontSize:11 }}>
+                                ? 'Ubah templat langsung di aplikasi'
+                                : 'Buat templat dasar lalu ubah langsung di aplikasi'}
+                              className="btn btn-secondary btn-sm flex items-center gap-1 flex-1 justify-center" style={{ fontSize:11 }}>
                               {generating === f.key
                                 ? <RefreshCw size={11} className="animate-spin"/>
                                 : <PenLine size={11}/>}
-                              {f.ada ? 'Edit' : 'Edit (Buat Default)'}
+                              Ubah
                             </button>
                             <button onClick={() => setUnggahModal({ file: f, tersimpan: false })}
                               title={f.ada
@@ -1077,7 +1073,7 @@ export function TabTemplateFiles() {
                           <div className="text-xs" style={{ color: f.ada ? 'var(--t-hijau-tx2)' : 'var(--t-oranye-tx2)', fontSize:11 }}>
                             {f.ada
                               ? <><CheckCircle size={9} style={{ display:'inline', marginRight:2 }}/>Berkas template aktif</>
-                              : <><AlertCircle size={9} style={{ display:'inline', marginRight:2 }}/>Pakai kode (klik Edit untuk set default)</>
+                              : <><AlertCircle size={9} style={{ display:'inline', marginRight:2 }}/>Belum ada berkas: laporan dibangun dari kode</>
                             }
                           </div>
                         </div>
