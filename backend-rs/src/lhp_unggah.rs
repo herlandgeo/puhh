@@ -135,7 +135,7 @@ pub(crate) async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasi
 
     let mut inserted = 0i64;
     if !k_id.is_empty() {
-        let tahun = db::hari_ini_wib().year().to_string();
+        let tahun = db::hari_ini_wita().year().to_string();
         let sql_tulis = format!(
             "WITH x AS (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS u(kid, nlhp, tglhp)),
              src AS (

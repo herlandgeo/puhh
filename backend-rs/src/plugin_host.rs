@@ -728,7 +728,7 @@ async fn sinkron(s: &AppState, a: &Value) -> Result<Value, ApiError> {
     for n in &kontraktor {
         tx.execute("INSERT OR REPLACE INTO kontraktor VALUES (?1)", params![n]).map_err(galat_sqlite)?;
     }
-    for (k, v) in [("sinkron_waktu", chrono::Local::now().format("%Y-%m-%d %H:%M").to_string()), ("sinkron_blok", json!(blok).to_string())] {
+    for (k, v) in [("sinkron_waktu", crate::db::sekarang_wita().format("%Y-%m-%d %H:%M").to_string()), ("sinkron_blok", json!(blok).to_string())] {
         tx.execute("INSERT OR REPLACE INTO meta VALUES (?1,?2)", params![k, v]).map_err(galat_sqlite)?;
     }
     tx.commit().map_err(galat_sqlite)?;

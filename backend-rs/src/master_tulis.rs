@@ -222,7 +222,7 @@ fn tahun_blok(kode: &str) -> String {
         }
     }
     let Some(mut tahun) = terakhir else {
-        return crate::db::hari_ini_wib().format("%Y").to_string();
+        return crate::db::hari_ini_wita().format("%Y").to_string();
     };
     if blok_co(&kode.to_uppercase()) {
         tahun += 1;

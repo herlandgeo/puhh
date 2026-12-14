@@ -1244,7 +1244,7 @@ fn ambil_ids(d: &D, kunci: &str, pesan_kosong: &str) -> Result<Vec<i32>, ApiErro
 
 fn gen_dari_body(d: &D, pengukuran: bool) -> Result<Gen, ApiError> {
     let tahun = match d.get("tahun_produksi") {
-        None => crate::db::hari_ini_wib().format("%Y").to_string().parse::<i64>().map_err(|_| galat_500())?,
+        None => crate::db::hari_ini_wita().format("%Y").to_string().parse::<i64>().map_err(|_| galat_500())?,
         Some(v) => int_py(Some(v)).ok_or_else(galat_500)?,
     };
     let prefix = match d.get("prefix_id") {

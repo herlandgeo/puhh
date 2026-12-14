@@ -808,7 +808,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
 
     let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
     let olahan = olahan_per_po(pool, &id_pos).await;
-    let hari_ini = crate::db::hari_ini_wib();
+    let hari_ini = crate::db::hari_ini_wita();
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for po in &pos {
         let no = crate::py::sql(Some(&po["no_po_kontrak"]));

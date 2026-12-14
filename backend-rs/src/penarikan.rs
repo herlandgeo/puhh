@@ -727,7 +727,7 @@ async fn klaim_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
 async fn klaim_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let hari_ini = crate::db::hari_ini_wib().format("%Y-%m-%d").to_string();
+    let hari_ini = crate::db::hari_ini_wita().format("%Y-%m-%d").to_string();
     // (d.get("tanggal_klaim") or "").strip() or str(date.today())
     let tanggal = match strip_atau_kosong(d.get("tanggal_klaim"))? {
         t if t.is_empty() => hari_ini,
@@ -1507,7 +1507,7 @@ async fn klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> R
     }
     let info = bagian.join(" · ");
 
-    let sekarang = chrono::Local::now();
+    let sekarang = crate::db::hari_ini_wita();
     let tgl = sekarang.format("%d-%m-%Y").to_string();
     let bytes = crate::laporan_xlsx::klaim_xlsx(&arr, &info, crate::laporan_xlsx::JUDUL_KLAIM, &tgl).map_err(|e| {
         eprintln!("Galat Excel klaim: {e}");
@@ -1592,8 +1592,8 @@ async fn rekap_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
     }
     let info = bagian.join(" · ");
 
-    let sekarang = chrono::Local::now();
-    let tgl_ind = crate::laporan_xlsx::tgl_indonesia(sekarang.date_naive());
+    let sekarang = crate::db::hari_ini_wita();
+    let tgl_ind = crate::laporan_xlsx::tgl_indonesia(sekarang);
     let bytes = crate::laporan_xlsx::rekap_xlsx(&rows, &dibuat, &diperiksa, &info, &tgl_ind).map_err(|e| {
         eprintln!("Galat Excel rekap: {e}");
         galat_500()
@@ -1638,7 +1638,7 @@ async fn neraca_download(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -
     }
     let info = bagian.join(" · ");
 
-    let sekarang = chrono::Local::now();
+    let sekarang = crate::db::hari_ini_wita();
     let bytes = crate::laporan_xlsx::neraca_xlsx(&rows, &info, &sekarang.format("%d-%m-%Y").to_string()).map_err(|e| {
         eprintln!("Galat Excel neraca: {e}");
         galat_500()
@@ -1723,7 +1723,7 @@ async fn belum_klaim_export(_u: AuthUser, State(s): State<AppState>, Query(a): Q
     }
     let info = bagian.join(" · ");
 
-    let sekarang = chrono::Local::now();
+    let sekarang = crate::db::hari_ini_wita();
     let bytes = crate::laporan_xlsx::klaim_xlsx(
         &arr,
         &info,
