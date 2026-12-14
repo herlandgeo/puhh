@@ -1059,79 +1059,137 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
           ))}
         </div>
       )}
-      {rows.length > 1 && <MutasiKontrak customerId={customerId} pos={rows} bolehTulis={!!canCreate} onChanged={load}/>}
+      {rows.length > 0 && <MutasiKontrak customerId={customerId} pos={rows} bolehTulis={!!canCreate} onChanged={load}/>}
     </div>
   )
 }
 
 // ── Mutasi sisa kontrak ───────────────────────────────────
-// Sisa volume Meranti/RC sebuah PO dipindah ke PO lain pembeli yang sama; jejaknya tetap (batal = ditandai).
+// Sisa volume Meranti/RC satu TAHAP kontrak (kontrak awal atau perpanjangan/addendum) dipindah ke tahap lain,
+// perpanjangan baru, atau kontrak baru pembeli yang sama; jejaknya tetap (batal = ditandai). Lihat mutasi_kontrak.rs.
+const namaTahap = (noPo: string, judul?: string | null) => (judul ? `${noPo} › ${judul}` : noPo)
+const kunciTahap = (t: Rec) => `${t.id_po}:${t.id_pp ?? ''}`
+const BARU_KOSONG = { nomor: '', tgl_mulai: '', tgl_berakhir: '', harga_meranti_rp: '', harga_rc_rp: '', keterangan: '' }
+
 function MutasiKontrak({ customerId, pos, bolehTulis, onChanged }: { customerId: any; pos: Rec[]; bolehTulis: boolean; onChanged: () => void }) {
   const mintaAlasan = useMintaAlasan()
   const [rows, setRows] = useState<Rec[]>([])
+  const [tahap, setTahap] = useState<Rec[] | null>(null)
   const [form, setForm] = useState<Rec | null>(null)
+  const [baru, setBaru] = useState(BARU_KOSONG)
   const [simpan, setSimpan] = useState(false)
   const load = () => { api.get(`/customer/${customerId}/mutasi`).then(r => setRows(r.data || [])).catch(() => setRows([])) }
   useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- muat ulang hanya saat pembeli berganti
+  const buka = () => {
+    setForm({ asal: '', tujuan: '', jenis: 'ada', po_pp: '', kelompok: 'Meranti', volume_m3: '', tanggal: tglLokal(), keterangan: '' })
+    setBaru(BARU_KOSONG); setTahap(null)
+    api.get(`/customer/${customerId}/mutasi/tahap`).then(r => setTahap(r.data || [])).catch(() => setTahap([]))
+  }
 
-  const asal = pos.find(p => String(p.id) === String(form?.id_po_asal))
   const k = form?.kelompok === 'RC' ? 'rc' : 'meranti'
-  const sisa = asal ? Math.max(0, Number(asal[`volume_kontrak_${k}`] || 0) - Number(asal[`volume_${k}`] || 0)) : null
+  const asal = tahap?.find(t => kunciTahap(t) === form?.asal)
+  const sisa = asal ? Math.max(0, Number(asal[`sisa_${k}`] || 0)) : null
+  const label = (t: Rec) => `${namaTahap(t.no_po_kontrak, t.judul ?? (t.id_pp ? '' : 'Kontrak awal'))} · sisa ${fmtV(Math.max(0, Number(t[`sisa_${k}`] || 0)))} m³`
+  const ubahBaru = (kunci: keyof typeof BARU_KOSONG) => (e: { target: { value: string } }) => setBaru({ ...baru, [kunci]: e.target.value })
 
   const kirim = async (e: FormEvent) => {
-    e.preventDefault(); setSimpan(true)
+    e.preventDefault()
+    if (!form || !asal) return
+    const tujuan = tahap?.find(t => kunciTahap(t) === form.tujuan)
+    const harga = (x: string) => (x.trim() ? Number(x) : null)
+    setSimpan(true)
     try {
-      await api.post(`/customer/${customerId}/mutasi`, form)
+      await api.post(`/customer/${customerId}/mutasi`, {
+        id_po_asal: asal.id_po, id_pp_asal: asal.id_pp, kelompok: form.kelompok, volume_m3: form.volume_m3,
+        tanggal: form.tanggal, keterangan: form.keterangan, tujuan_jenis: form.jenis,
+        id_po_tujuan: form.jenis === 'ada' ? tujuan?.id_po : form.jenis === 'perpanjangan_baru' ? Number(form.po_pp) : null,
+        id_pp_tujuan: form.jenis === 'ada' ? tujuan?.id_pp ?? null : null,
+        baru: form.jenis === 'ada' ? null : { ...baru, nomor: baru.nomor.trim(), harga_meranti_rp: harga(baru.harga_meranti_rp), harga_rc_rp: harga(baru.harga_rc_rp) },
+      })
       toast.success('Mutasi kontrak tercatat'); setForm(null); load(); onChanged()
     } catch {} finally { setSimpan(false) }
   }
   const batal = async (m: Rec) => {
-    const alasan = await mintaAlasan({ title: 'Batalkan mutasi?', message: `${fmtV(m.volume_m3)} m³ ${m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'} dari ${m.no_po_asal} ke ${m.no_po_tujuan}. Riwayatnya tetap tersimpan.`, isian: 'Alasan pembatalan', confirmText: 'Batalkan mutasi' })
+    const alasan = await mintaAlasan({ title: 'Batalkan mutasi?', message: `${fmtV(m.volume_m3)} m³ ${m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'} dari ${namaTahap(m.no_po_asal, m.judul_pp_asal)} ke ${namaTahap(m.no_po_tujuan, m.judul_pp_tujuan)}. Riwayatnya tetap tersimpan.`, isian: 'Alasan pembatalan', confirmText: 'Batalkan mutasi' })
     if (!alasan) return
     try { await api.post(`/customer/${customerId}/mutasi/${m.id}/batal`, { alasan }); load(); onChanged() } catch {}
   }
+  const keteranganHarga = form?.jenis === 'perpanjangan_baru' ? ' (kosong = harga PO)' : ''
 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <span className="font-bold text-xs uppercase tracking-wide" style={{color:'var(--c-accent)'}}>Mutasi Sisa Kontrak</span>
         {bolehTulis && !form && (
-          <button onClick={() => setForm({ id_po_asal: '', id_po_tujuan: '', kelompok: 'Meranti', volume_m3: '', tanggal: tglLokal(), keterangan: '' })} className="btn btn-secondary btn-sm">
+          <button onClick={buka} className="btn btn-secondary btn-sm">
             <ArrowRightLeft size={12}/> Mutasi sisa
           </button>
         )}
       </div>
       {form && (
         <form onSubmit={kirim} className="card p-3 grid grid-cols-2 md:grid-cols-3 gap-2">
-          <div><label className="label" htmlFor="mk-asal">Dari kontrak</label>
-            <select id="mk-asal" className="input" required value={form.id_po_asal} onChange={e => setForm({ ...form, id_po_asal: e.target.value })}>
-              <option value="">— Pilih kontrak —</option>
-              {pos.map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak}</option>)}
-            </select></div>
-          <div><label className="label" htmlFor="mk-tujuan">Ke kontrak</label>
-            <select id="mk-tujuan" className="input" required value={form.id_po_tujuan} onChange={e => setForm({ ...form, id_po_tujuan: e.target.value })}>
-              <option value="">— Pilih kontrak —</option>
-              {pos.filter(p => String(p.id) !== String(form.id_po_asal)).map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak}</option>)}
-            </select></div>
           <div><label className="label" htmlFor="mk-kel">Kelompok</label>
             <select id="mk-kel" className="input" value={form.kelompok} onChange={e => setForm({ ...form, kelompok: e.target.value })}>
               <option value="Meranti">Meranti</option><option value="RC">Rimba Campuran</option>
             </select></div>
+          <div className="md:col-span-2"><label className="label" htmlFor="mk-asal">Dari kontrak / tahap</label>
+            <select id="mk-asal" className="input" required disabled={!tahap} value={form.asal} onChange={e => setForm({ ...form, asal: e.target.value })}>
+              <option value="">{tahap ? '— Pilih kontrak / tahap —' : 'Memuat…'}</option>
+              {(tahap ?? []).map(t => <option key={kunciTahap(t)} value={kunciTahap(t)}>{label(t)}</option>)}
+            </select></div>
           <div><label className="label" htmlFor="mk-vol">Volume (m³)</label>
             <input id="mk-vol" className="input" type="number" step="0.0001" min="0.0001" max={sisa ?? undefined} required value={form.volume_m3}
               onChange={e => setForm({ ...form, volume_m3: e.target.value })}/>
-            {sisa != null && <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>Sisa kontrak asal: {fmtV(sisa)} m³
+            {sisa != null && <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>Sisa tahap asal: {fmtV(sisa)} m³
               {sisa > 0 && <button type="button" className="ml-1 underline" onClick={() => setForm({ ...form, volume_m3: String(sisa) })}>pakai semua</button>}</div>}</div>
-          <div><label className="label" htmlFor="mk-tgl">Tanggal</label>
+          <div><label className="label" htmlFor="mk-tgl">Tanggal mutasi</label>
             <input id="mk-tgl" className="input" type="date" value={form.tanggal} onChange={e => setForm({ ...form, tanggal: e.target.value })}/></div>
-          <div><label className="label" htmlFor="mk-ket">Keterangan</label>
-            <input id="mk-ket" className="input" value={form.keterangan} placeholder="Mis. addendum No. …" onChange={e => setForm({ ...form, keterangan: e.target.value })}/></div>
+          <div><label className="label" htmlFor="mk-ket">Keterangan mutasi</label>
+            <input id="mk-ket" className="input" value={form.keterangan} placeholder="Mis. dasar addendum No. …" onChange={e => setForm({ ...form, keterangan: e.target.value })}/></div>
+          <fieldset className="col-span-full flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <legend className="label">Pindah ke</legend>
+            {([['ada', 'Kontrak / tahap yang ada'], ['perpanjangan_baru', 'Perpanjangan / addendum baru'], ['kontrak_baru', 'Kontrak baru']] as const).map(([n, t]) => (
+              <label key={n} className="inline-flex items-center gap-1.5" style={{minHeight: 24}}>
+                <input type="radio" name="mk-jenis" checked={form.jenis === n} onChange={() => setForm({ ...form, jenis: n })}/> {t}
+              </label>
+            ))}
+          </fieldset>
+          {form.jenis === 'ada' && (
+            <div className="md:col-span-2"><label className="label" htmlFor="mk-tujuan">Ke kontrak / tahap</label>
+              <select id="mk-tujuan" className="input" required value={form.tujuan} onChange={e => setForm({ ...form, tujuan: e.target.value })}>
+                <option value="">— Pilih kontrak / tahap —</option>
+                {(tahap ?? []).filter(t => kunciTahap(t) !== form.asal).map(t => <option key={kunciTahap(t)} value={kunciTahap(t)}>{label(t)}</option>)}
+              </select></div>
+          )}
+          {form.jenis === 'perpanjangan_baru' && (
+            <div><label className="label" htmlFor="mk-popp">PO yang diperpanjang</label>
+              <select id="mk-popp" className="input" required value={form.po_pp} onChange={e => setForm({ ...form, po_pp: e.target.value })}>
+                <option value="">— Pilih PO —</option>
+                {pos.map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak}</option>)}
+              </select></div>
+          )}
+          {form.jenis !== 'ada' && (<>
+            <div><label className="label" htmlFor="mk-nomor">{form.jenis === 'kontrak_baru' ? 'No. PO/Kontrak baru' : 'Judul / No. addendum'}</label>
+              <input id="mk-nomor" className="input" required value={baru.nomor} onChange={ubahBaru('nomor')}/></div>
+            <div><label className="label" htmlFor="mk-mulai">Tanggal mulai</label>
+              <input id="mk-mulai" className="input" type="date" value={baru.tgl_mulai} onChange={ubahBaru('tgl_mulai')}/></div>
+            <div><label className="label" htmlFor="mk-akhir">Tanggal berakhir</label>
+              <input id="mk-akhir" className="input" type="date" min={baru.tgl_mulai || undefined} value={baru.tgl_berakhir} onChange={ubahBaru('tgl_berakhir')}/></div>
+            <div><label className="label" htmlFor="mk-hm">Harga Meranti /m³{keteranganHarga}</label>
+              <input id="mk-hm" className="input" type="number" min="0" step="any" value={baru.harga_meranti_rp} onChange={ubahBaru('harga_meranti_rp')}
+                required={form.jenis === 'kontrak_baru' && k === 'meranti'}/></div>
+            <div><label className="label" htmlFor="mk-hr">Harga RC /m³{keteranganHarga}</label>
+              <input id="mk-hr" className="input" type="number" min="0" step="any" value={baru.harga_rc_rp} onChange={ubahBaru('harga_rc_rp')}
+                required={form.jenis === 'kontrak_baru' && k === 'rc'}/></div>
+            <div><label className="label" htmlFor="mk-ketbaru">Keterangan {form.jenis === 'kontrak_baru' ? 'kontrak' : 'addendum'}</label>
+              <input id="mk-ketbaru" className="input" value={baru.keterangan} onChange={ubahBaru('keterangan')}/></div>
+          </>)}
           <div className="col-span-full text-xs" style={{color:'var(--c-text2)'}}>
-            Hanya sisa yang belum terjual yang dipindah. Volume pindahan dijual dengan harga kontrak tujuan; nominal penjualan yang sudah terjadi tidak berubah.
+            Hanya sisa yang belum terjual yang dipindah. Volume pindahan dijual dengan harga tahap tujuan; nominal penjualan yang sudah terjadi tidak berubah. Kontrak atau addendum baru dibuat bersama mutasi.
           </div>
           <div className="col-span-full flex gap-2 justify-end">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setForm(null)}>Batal</button>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={simpan}><Save size={12}/> Simpan mutasi</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={simpan || !tahap}><Save size={12}/> Simpan mutasi</button>
           </div>
         </form>
       )}
@@ -1143,7 +1201,7 @@ function MutasiKontrak({ customerId, pos, bolehTulis, onChanged }: { customerId:
           <tbody>
             {rows.map(m => (
               <tr key={m.id} style={m.dibatalkan_pada ? { color: 'var(--c-text3)' } : undefined}>
-                <td>{fmtTgl(m.tanggal)}</td><td>{m.no_po_asal}</td><td>{m.no_po_tujuan}</td>
+                <td>{fmtTgl(m.tanggal)}</td><td>{namaTahap(m.no_po_asal, m.judul_pp_asal)}</td><td>{namaTahap(m.no_po_tujuan, m.judul_pp_tujuan)}</td>
                 <td>{m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'}</td><td className="num">{fmtV(m.volume_m3)}</td>
                 <td>{m.keterangan || '-'}</td><td>{m.dibuat_nama || '-'}</td>
                 <td>{m.dibatalkan_pada ? `Dibatalkan ${m.dibatalkan_oleh || ''}${m.alasan_batal ? `: ${m.alasan_batal}` : ''}` : 'Berlaku'}</td>
