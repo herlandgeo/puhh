@@ -75,6 +75,13 @@ pub const SQL: &[&str] = &[
      VALUES ('portal_industri_tulis', 'Input, Ubah & Hapus Portal Industri', 'Portal Industri',
              FALSE, FALSE, TRUE, TRUE, FALSE, NULL, 79)
      ON CONFLICT (feature_key) DO NOTHING",
+    // ubah/hapus massal SIPASHUT (salah input tanggal dsb.): bawaan hanya superadmin, role lain dicentang di Hak Akses
+    "INSERT INTO m_role_permission
+       (feature_key, feature_label, feature_group, viewer, operator, admin_role, superadmin,
+        is_locked, lock_note, sort_order)
+     VALUES ('sipashut_massal', 'Ubah & Hapus Massal SIPASHUT', 'Laporan & Export',
+             FALSE, FALSE, FALSE, TRUE, FALSE, NULL, 80)
+     ON CONFLICT (feature_key) DO NOTHING",
     // status 'diproses' (kunci penyetuju, lihat persetujuan::setujui) belum ada di CHECK versi lama:
     // database yang sudah ada diperbarui di sini (idempoten; tabel plugin bila sudah dibuat)
     "DO $$ BEGIN

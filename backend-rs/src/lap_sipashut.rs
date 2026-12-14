@@ -27,10 +27,12 @@ pub fn router() -> Router<AppState> {
         .route("/api/laporan/sipashut/download", get(sipashut_unduh))
         .route("/api/laporan/sipashut/lapor/resolve", post(lapor_resolve))
         .route("/api/laporan/sipashut/lapor", get(lapor_daftar).post(lapor_buat))
+        .route("/api/laporan/sipashut/lapor/massal", post(lapor_massal))
         .route("/api/laporan/sipashut/lapor/{id_kayu}", delete(lapor_hapus))
         .route("/api/laporan/sipashut/rekap-petak", get(rekap_petak))
         .route("/api/laporan/sipashut/luas-petak/realisasi", get(realisasi_daftar).post(realisasi_tambah))
-        .route("/api/laporan/sipashut/luas-petak/realisasi/{rid}", delete(realisasi_hapus))
+        .route("/api/laporan/sipashut/luas-petak/realisasi/massal", post(realisasi_massal))
+        .route("/api/laporan/sipashut/luas-petak/realisasi/{rid}", delete(realisasi_hapus).put(realisasi_ubah))
         .route("/api/laporan/sipashut/luas-petak/rekap", get(luas_rekap))
 }
 
@@ -694,18 +696,32 @@ async fn sipashut_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) ->
 
 // ═══ pelaporan per batang ════════════════════════════════════
 
-async fn resolve_batang(s: &AppState, id: &str) -> Result<Option<Baris>, ApiError> {
-    let mut p = Param::default();
-    let i = p.ikat_str(id);
-    baris1(
-        s,
-        &p,
-        &format!(
-            "SELECT id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak, volume_m3::float AS volume_m3
-             FROM t_lhp_batang WHERE id_kayu={i} OR id_barcode={i} LIMIT 1"
-        ),
+/// Seluruh daftar ID batang/barcode dalam SATU kueri (urut masukan; `None` = tak ada di LHP),
+/// berikut tanggal lapor bila sudah dilaporkan. Dulu 2 kueri per ID → ratusan batang makan menit di Supabase.
+async fn resolve_banyak(s: &AppState, ids: &[String]) -> Result<Vec<Option<Baris>>, ApiError> {
+    let rows = db::semua(
+        &s.pool,
+        sqlx::query(
+            "SELECT u.n, b.id_kayu, b.id_barcode, b.kelompok_jenis, b.jenis, b.kode_blok, b.petak, b.volume_m3,
+                    l.tanggal_lapor::text AS tanggal_lapor
+             FROM unnest($1::text[]) WITH ORDINALITY AS u(raw, n)
+             LEFT JOIN LATERAL (
+                 SELECT id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak, volume_m3::float AS volume_m3
+                 FROM t_lhp_batang WHERE id_kayu = u.raw OR id_barcode = u.raw LIMIT 1
+             ) b ON true
+             LEFT JOIN t_lapor_sipashut l ON l.id_kayu = b.id_kayu
+             ORDER BY u.n",
+        )
+        .bind(ids),
     )
-    .await
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|mut r| {
+            r.remove("n");
+            r.get("id_kayu").is_some_and(|v| !v.is_null()).then_some(r)
+        })
+        .collect())
 }
 
 /// `ids = d.get("ids") or []` → daftar `str(raw or "").strip()` tanpa kosong/duplikat.
@@ -733,23 +749,25 @@ fn daftar_ids(d: &Map<String, Value>) -> Result<Vec<String>, ApiError> {
 }
 
 async fn lapor_resolve(_u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    let mut out = Vec::new();
-    for i in daftar_ids(&d)? {
-        let Some(b) = resolve_batang(&s, &i).await? else {
-            out.push(json!({ "input": i, "found": false, "status": null, "pesan": "Tidak ditemukan di LHP" }));
-            continue;
-        };
-        let mut p = Param::default();
-        let k = p.ikat_str(b.get("id_kayu").and_then(Value::as_str).unwrap_or(""));
-        let sudah = baris1(&s, &p, &format!("SELECT tanggal_lapor::text AS tl FROM t_lapor_sipashut WHERE id_kayu={k}")).await?;
-        out.push(json!({
-            "input": i, "found": true, "id_kayu": b.get("id_kayu"), "id_barcode": b.get("id_barcode"),
-            "kelompok_jenis": b.get("kelompok_jenis"), "jenis": b.get("jenis"), "kode_blok": b.get("kode_blok"),
-            "petak": b.get("petak"), "volume_m3": b.get("volume_m3"),
-            "status": if sudah.is_some() { "sudah" } else { "belum" },
-            "tanggal_lapor": sudah.as_ref().and_then(|x| x.get("tl").cloned()),
-        }));
-    }
+    let ids = daftar_ids(&d)?;
+    let found = resolve_banyak(&s, &ids).await?;
+    let out: Vec<Value> = ids
+        .iter()
+        .zip(found)
+        .map(|(i, b)| match b {
+            None => json!({ "input": i, "found": false, "status": null, "pesan": "Tidak ditemukan di LHP" }),
+            Some(b) => {
+                let tl = b.get("tanggal_lapor").cloned().filter(|v| !v.is_null());
+                json!({
+                    "input": i, "found": true, "id_kayu": b.get("id_kayu"), "id_barcode": b.get("id_barcode"),
+                    "kelompok_jenis": b.get("kelompok_jenis"), "jenis": b.get("jenis"), "kode_blok": b.get("kode_blok"),
+                    "petak": b.get("petak"), "volume_m3": b.get("volume_m3"),
+                    "status": if tl.is_some() { "sudah" } else { "belum" },
+                    "tanggal_lapor": tl,
+                })
+            }
+        })
+        .collect();
     jawab(StatusCode::OK, json!({ "data": out }))
 }
 
@@ -795,48 +813,95 @@ async fn lapor_buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> 
         let t = strip_atau_kosong(d.get("keterangan"))?;
         if t.is_empty() { None } else { Some(t) }
     };
-    let user = u.0.sub.clone();
-    let (mut tersimpan, mut dilewati) = (0i64, Vec::new());
-    // cari semua dulu: jangan memegang koneksi tulis sambil meminta koneksi lain dari pool
-    let mut batang = Vec::new();
-    for i in ids {
-        match resolve_batang(&s, &i).await? {
-            Some(b) => batang.push((i, b)),
+    let found = resolve_banyak(&s, &ids).await?;
+    let mut dilewati = Vec::new();
+    let mut kayu: Vec<String> = Vec::new();
+    for (i, b) in ids.iter().zip(found) {
+        match b {
+            Some(b) => kayu.push(b.get("id_kayu").and_then(Value::as_str).unwrap_or_default().to_string()),
             None => dilewati.push(json!({ "input": i, "alasan": "tidak ditemukan" })),
         }
     }
+    // satu INSERT … SELECT untuk seluruh batang; data diambil ulang dari LHP di dalam pernyataan yang sama
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    for (i, b) in batang {
-        let mut p = Param::default();
-        let txt = |b: &Baris, k: &str| b.get(k).and_then(Value::as_str).map(String::from);
-        let v = [
-            p.ikat(txt(&b, "id_kayu")),
-            p.ikat(txt(&b, "id_barcode")),
-            p.ikat(txt(&b, "kelompok_jenis")),
-            p.ikat(txt(&b, "jenis")),
-            p.ikat(txt(&b, "kode_blok")),
-            p.ikat(txt(&b, "petak")),
-            p.ikat(float_py(b.get("volume_m3")).map(repr_float)),
-            p.ikat_str(&tanggal),
-            p.ikat(ket.clone()),
-            p.ikat_str(&user),
-        ];
-        let n = db::jalankan(
-            &mut c,
-            p.kueri(&format!(
-                "INSERT INTO t_lapor_sipashut(id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak, volume_m3, tanggal_lapor, keterangan, created_by)
-                 VALUES ({}, {}, {}, {}, {}, {}, {}::numeric, {}::date, {}, {}) ON CONFLICT (id_kayu) DO NOTHING",
-                v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]
-            )),
-        )
-        .await?;
-        if n > 0 {
-            tersimpan += 1;
-        } else {
-            dilewati.push(json!({ "input": i, "alasan": "sudah dilaporkan" }));
+    let masuk: Vec<String> = sqlx::query_scalar(
+        "INSERT INTO t_lapor_sipashut(id_kayu, id_barcode, kelompok_jenis, jenis, kode_blok, petak, volume_m3, tanggal_lapor, keterangan, created_by)
+         SELECT DISTINCT ON (b.id_kayu) b.id_kayu, b.id_barcode, b.kelompok_jenis, b.jenis, b.kode_blok, b.petak, b.volume_m3,
+                $2::date, $3, $4
+           FROM t_lhp_batang b WHERE b.id_kayu = ANY($1::text[])
+          ORDER BY b.id_kayu
+         ON CONFLICT (id_kayu) DO NOTHING RETURNING id_kayu",
+    )
+    .bind(&kayu)
+    .bind(&tanggal)
+    .bind(&ket)
+    .bind(&u.0.sub)
+    .persistent(false)
+    .fetch_all(&mut *c)
+    .await
+    .map_err(db::galat_db)?;
+    let set: HashSet<&str> = masuk.iter().map(String::as_str).collect();
+    for k in kayu.iter().filter(|k| !set.contains(k.as_str())) {
+        dilewati.push(json!({ "input": k, "alasan": "sudah dilaporkan" }));
+    }
+    jawab(StatusCode::OK, json!({ "ok": true, "tersimpan": masuk.len(), "dilewati": dilewati }))
+}
+
+/// Fitur Hak Akses untuk ubah/hapus massal; superadmin selalu boleh.
+const IZIN_MASSAL: &str = "sipashut_massal";
+
+/// `{aksi: "hapus"|"ubah", tanggal?, keterangan?}`: aksi + isian ubah yang sudah diperiksa.
+/// Ubah hanya menyentuh kolom yang dikirim (tanggal dan/atau keterangan).
+fn aksi_massal(d: &Map<String, Value>, kunci_tgl: &str) -> Result<(bool, Option<String>, Option<Option<String>>), ApiError> {
+    let aksi = strip_atau_kosong(d.get("aksi"))?;
+    let hapus = match aksi.as_str() {
+        "hapus" => true,
+        "ubah" => false,
+        _ => return Err(ApiError::new(StatusCode::BAD_REQUEST, "Aksi harus 'hapus' atau 'ubah'")),
+    };
+    let tgl = strip_atau_kosong(d.get(kunci_tgl))?;
+    let tgl = if tgl.is_empty() { None } else { Some(tgl) };
+    if let Some(t) = &tgl {
+        if NaiveDate::parse_from_str(t, "%Y-%m-%d").is_err() {
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, "Tanggal tidak valid (YYYY-MM-DD)"));
         }
     }
-    jawab(StatusCode::OK, json!({ "ok": true, "tersimpan": tersimpan, "dilewati": dilewati }))
+    let ket = match d.get("keterangan") {
+        None => None,
+        Some(_) => {
+            let t = strip_atau_kosong(d.get("keterangan"))?;
+            Some(if t.is_empty() { None } else { Some(t) })
+        }
+    };
+    if !hapus && tgl.is_none() && ket.is_none() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Isi tanggal atau keterangan baru"));
+    }
+    Ok((hapus, tgl, ket))
+}
+
+async fn lapor_massal(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_izin(&s.pool, IZIN_MASSAL).await?;
+    let ids = daftar_ids(&d)?;
+    if ids.is_empty() {
+        return galat(StatusCode::BAD_REQUEST, "Pilih minimal satu batang");
+    }
+    let (hapus, tgl, ket) = aksi_massal(&d, "tanggal_lapor")?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let q = if hapus {
+        sqlx::query("DELETE FROM t_lapor_sipashut WHERE id_kayu = ANY($1::text[])").bind(&ids)
+    } else {
+        sqlx::query(
+            "UPDATE t_lapor_sipashut SET tanggal_lapor = COALESCE($2::date, tanggal_lapor),
+                    keterangan = CASE WHEN $3 THEN $4 ELSE keterangan END
+              WHERE id_kayu = ANY($1::text[])",
+        )
+        .bind(&ids)
+        .bind(&tgl)
+        .bind(ket.is_some())
+        .bind(ket.flatten())
+    };
+    let n = q.persistent(false).execute(&mut *c).await.map_err(db::galat_db)?.rows_affected();
+    jawab(StatusCode::OK, json!({ "ok": true, "jumlah": n }))
 }
 
 async fn lapor_hapus(u: AuthUser, State(s): State<AppState>, Path(id_kayu): Path<String>) -> Hasil {
@@ -905,24 +970,38 @@ async fn rekap_petak(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
     jawab(StatusCode::OK, json!({ "tahun": t, "bulan": b, "rows": rows }))
 }
 
-async fn realisasi_tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
-    u.butuh_role("operator")?;
+/// Isian realisasi luas yang sudah diperiksa: (blok, petak, tanggal, luas, keterangan).
+/// Petak wajib ada di Master → Luas Petak untuk blok itu (nama baku dari master), supaya kode petak tidak salah ketik.
+async fn isian_realisasi(s: &AppState, d: &Map<String, Value>) -> Result<(String, String, String, f64, Option<String>), ApiError> {
     let blok = strip_atau_kosong(d.get("kode_blok"))?;
     let petak = strip_atau_kosong(d.get("petak"))?;
     if blok.is_empty() || petak.is_empty() {
-        return galat(StatusCode::BAD_REQUEST, "Blok & petak wajib diisi");
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Blok & petak wajib diisi"));
     }
     let luas = if benar(d.get("luas_ha")) {
-        match float_py(d.get("luas_ha")) {
-            Some(x) => x,
-            None => return galat(StatusCode::BAD_REQUEST, "Luas realisasi harus angka"),
-        }
+        float_py(d.get("luas_ha")).ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "Luas realisasi harus angka"))?
     } else {
         0.0
     };
     if luas <= 0.0 {
-        return galat(StatusCode::BAD_REQUEST, "Luas realisasi harus > 0");
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Luas realisasi harus > 0"));
     }
+    let baku: Option<(String, String)> = sqlx::query_as(
+        "SELECT kode_blok, petak FROM m_luas_petak
+          WHERE UPPER(TRIM(kode_blok)) = UPPER(TRIM($1)) AND UPPER(TRIM(petak)) = UPPER(TRIM($2)) LIMIT 1",
+    )
+    .bind(&blok)
+    .bind(&petak)
+    .persistent(false)
+    .fetch_optional(&s.pool)
+    .await
+    .map_err(db::galat_db)?;
+    let Some((blok, petak)) = baku else {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            &format!("Petak {petak} tidak ada di Master Data → Luas Petak untuk blok {blok}"),
+        ));
+    };
     let tanggal = {
         let t = strip_atau_kosong(d.get("tanggal"))?;
         if t.is_empty() { hari_ini().format("%Y-%m-%d").to_string() } else { t }
@@ -931,6 +1010,12 @@ async fn realisasi_tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Bada
         let t = strip_atau_kosong(d.get("keterangan"))?;
         if t.is_empty() { None } else { Some(t) }
     };
+    Ok((blok, petak, tanggal, luas, ket))
+}
+
+async fn realisasi_tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    let (blok, petak, tanggal, luas, ket) = isian_realisasi(&s, &d).await?;
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let v = [
@@ -946,6 +1031,27 @@ async fn realisasi_tambah(u: AuthUser, State(s): State<AppState>, Badan(d): Bada
     )
     .await?;
     jawab(StatusCode::CREATED, json!({ "ok": true }))
+}
+
+async fn realisasi_ubah(u: AuthUser, State(s): State<AppState>, Path(rid): Path<i32>, Badan(d): Badan) -> Hasil {
+    u.butuh_edit()?;
+    let (blok, petak, tanggal, luas, ket) = isian_realisasi(&s, &d).await?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let mut p = Param::default();
+    let v = [p.ikat_str(&blok), p.ikat_str(&petak), p.ikat_str(&tanggal), p.ikat_str(&repr_float(luas)), p.ikat(ket), p.ikat_str(&rid.to_string())];
+    let n = db::jalankan(
+        &mut c,
+        p.kueri(&format!(
+            "UPDATE t_realisasi_luas_petak SET kode_blok={}, petak={}, tanggal={}::date, luas_ha={}::numeric, keterangan={}
+              WHERE id={}::int",
+            v[0], v[1], v[2], v[3], v[4], v[5]
+        )),
+    )
+    .await?;
+    if n == 0 {
+        return galat(StatusCode::NOT_FOUND, "Tidak ditemukan");
+    }
+    jawab(StatusCode::OK, json!({ "ok": true }))
 }
 
 async fn realisasi_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
@@ -981,6 +1087,34 @@ async fn realisasi_hapus(u: AuthUser, State(s): State<AppState>, Path(rid): Path
         return galat(StatusCode::NOT_FOUND, "Tidak ditemukan");
     }
     jawab(StatusCode::OK, json!({ "ok": true }))
+}
+
+async fn realisasi_massal(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil {
+    u.butuh_izin(&s.pool, IZIN_MASSAL).await?;
+    let ids: Vec<i32> = match d.get("ids") {
+        Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_i64().or_else(|| v.as_str()?.trim().parse().ok())).map(|x| x as i32).collect(),
+        _ => Vec::new(),
+    };
+    if ids.is_empty() {
+        return galat(StatusCode::BAD_REQUEST, "Pilih minimal satu baris");
+    }
+    let (hapus, tgl, ket) = aksi_massal(&d, "tanggal")?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let q = if hapus {
+        sqlx::query("DELETE FROM t_realisasi_luas_petak WHERE id = ANY($1::int[])").bind(&ids)
+    } else {
+        sqlx::query(
+            "UPDATE t_realisasi_luas_petak SET tanggal = COALESCE($2::date, tanggal),
+                    keterangan = CASE WHEN $3 THEN $4 ELSE keterangan END
+              WHERE id = ANY($1::int[])",
+        )
+        .bind(&ids)
+        .bind(&tgl)
+        .bind(ket.is_some())
+        .bind(ket.flatten())
+    };
+    let n = q.persistent(false).execute(&mut *c).await.map_err(db::galat_db)?.rows_affected();
+    jawab(StatusCode::OK, json!({ "ok": true, "jumlah": n }))
 }
 
 async fn luas_rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
@@ -1023,4 +1157,27 @@ async fn luas_rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
         r.insert("melebihi".into(), json!(melebihi));
     }
     jawab(StatusCode::OK, json!({ "tahun": t, "bulan": b, "rows": rows, "jumlah_melebihi": lebih }))
+}
+
+#[cfg(test)]
+mod uji_massal {
+    use super::aksi_massal;
+    use serde_json::{json, Map, Value};
+
+    fn isian(v: Value) -> Map<String, Value> {
+        v.as_object().cloned().unwrap()
+    }
+
+    #[test]
+    fn aksi_massal_diperiksa() {
+        assert!(aksi_massal(&isian(json!({ "aksi": "hapus" })), "tanggal").unwrap().0);
+        let (h, t, k) = aksi_massal(&isian(json!({ "aksi": "ubah", "tanggal": "2026-12-01" })), "tanggal").unwrap();
+        assert!(!h && t.as_deref() == Some("2026-12-01") && k.is_none());
+        // keterangan kosong = dikosongkan, bukan diabaikan
+        let (_, _, k) = aksi_massal(&isian(json!({ "aksi": "ubah", "keterangan": "" })), "tanggal").unwrap();
+        assert_eq!(k, Some(None));
+        assert!(aksi_massal(&isian(json!({ "aksi": "ubah" })), "tanggal").is_err());
+        assert!(aksi_massal(&isian(json!({ "aksi": "ubah", "tanggal": "01/12/2026" })), "tanggal").is_err());
+        assert!(aksi_massal(&isian(json!({ "aksi": "lain" })), "tanggal").is_err());
+    }
 }

@@ -197,12 +197,13 @@ details.lipat>.isi{padding:0 14px 14px}
   <div class="bd stack">
     <h3>Label dan media</h3>
     <div class="fields">
-      <div><label for="sW">Lebar label (mm)</label><input id="sW" type="number" step="0.1" value="76.2" inputmode="decimal"></div>
-      <div><label for="sL">Panjang label (mm)</label><input id="sL" type="number" step="0.1" value="76.2" inputmode="decimal"></div>
+      <div><label for="sUnit">Satuan ukuran</label><select id="sUnit"><option value="mm">Milimeter (mm)</option><option value="cm">Sentimeter (cm)</option><option value="inch">Inci (inch)</option></select></div>
+      <div><label for="sW">Lebar label (<span class="sat">mm</span>)</label><input id="sW" type="number" step="0.1" value="76.2" inputmode="decimal"></div>
+      <div><label for="sL">Panjang label (<span class="sat">mm</span>)</label><input id="sL" type="number" step="0.1" value="76.2" inputmode="decimal"></div>
       <div><label for="sMedia">Jenis media</label><select id="sMedia"><option value="N">Continuous (tanpa celah)</option><option value="Y">Gap / Notch (ada celah)</option><option value="M">Mark (tanda hitam)</option></select></div>
-      <div><label for="sGap">Gap antar label (mm)</label><input id="sGap" type="number" step="0.5" min="0" value="3" inputmode="decimal" aria-describedby="gapNote"></div>
-      <div><label for="sML">Margin kiri (mm)</label><input id="sML" type="number" step="0.5" value="0" inputmode="decimal"></div>
-      <div><label for="sMT">Margin atas (mm)</label><input id="sMT" type="number" step="0.5" value="0" inputmode="decimal"></div>
+      <div><label for="sGap">Gap antar label (<span class="sat">mm</span>)</label><input id="sGap" type="number" step="0.5" min="0" value="3" inputmode="decimal" aria-describedby="gapNote"></div>
+      <div><label for="sML">Margin kiri (<span class="sat">mm</span>)</label><input id="sML" type="number" step="0.5" value="0" inputmode="decimal"></div>
+      <div><label for="sMT">Margin atas (<span class="sat">mm</span>)</label><input id="sMT" type="number" step="0.5" value="0" inputmode="decimal"></div>
       <div><label for="sTepi">Garis tepi label</label><select id="sTepi"><option value="1">Dicetak</option><option value="0">Tidak dicetak</option></select></div>
     </div>
     <p class="note" id="gapNote">Gap ditambahkan ke panjang label hanya untuk media Continuous. Media Gap/Notch dan Mark: celah dibaca sensor printer, lakukan kalibrasi.</p>
@@ -309,10 +310,25 @@ $('#btnStatus').addEventListener('click',async()=>{
 $('#btnTest').addEventListener('click',async()=>{try{readSet();await send(setZpl(false)+'^XA^FO40,40^A0N,40,40^FDTes cetak PHH^FS^FO40,100^GB560,4,4^FS^FO40,130^A0N,28,28^FD'+new Date().toLocaleString('id-ID')+'^FS^XZ');msg('#conMsg','Label tes dikirim.',true)}catch(e){msg('#conMsg',e.message,false)}});
 
 /* Pengaturan */
-const SDEF={dpi:'8',w:76.2,l:76.2,media:'N',method:'T',dark:20,speed:'3',ml:0,mt:0,gap:3,tepi:'1'};
+const SDEF={dpi:'8',w:76.2,l:76.2,media:'N',method:'T',dark:20,speed:'3',ml:0,mt:0,gap:3,tepi:'1',unit:'mm'};
 const SF={dpi:'#sDpi',w:'#sW',l:'#sL',media:'#sMedia',method:'#sMethod',dark:'#sDark',speed:'#sSpeed',ml:'#sML',mt:'#sMT',gap:'#sGap',tepi:'#sTepi'};
+/* Ukuran disimpan dalam mm (S.*); kotak isian menampilkan satuan pilihan (S.unit) */
+const SATUAN={mm:1,cm:10,inch:25.4},PANJANG=['w','l','gap','ml','mt'];
+const faktor=()=>SATUAN[S.unit]||1;
 let S=Object.assign({},SDEF);
-function readSet(){Object.entries(SF).forEach(([k,s])=>S[k]=$(s).value);['ml','mt','gap'].forEach(k=>S[k]=Math.max(k==='gap'?0:-50,+S[k]||0));S.dark=Math.min(30,Math.max(0,parseInt(S.dark)||0));$('#sDark').value=S.dark}
+function readSet(){Object.entries(SF).forEach(([k,s])=>S[k]=PANJANG.includes(k)?Math.round((+$(s).value||0)*faktor()*100)/100:$(s).value);
+  ['ml','mt','gap'].forEach(k=>S[k]=Math.max(k==='gap'?0:-50,+S[k]||0));S.dark=Math.min(30,Math.max(0,parseInt(S.dark)||0));$('#sDark').value=S.dark}
+function tulisSet(){const f=faktor(),d=S.unit==='inch'?3:2;$('#sUnit').value=S.unit;
+  Object.entries(SF).forEach(([k,s])=>$(s).value=PANJANG.includes(k)?String(Math.round((+S[k]||0)/f*10**d)/10**d):S[k]);
+  document.querySelectorAll('.sat').forEach(x=>x.textContent=S.unit);
+  PANJANG.forEach(k=>$(SF[k]).step=S.unit==='mm'?'0.1':S.unit==='cm'?'0.01':'0.001')}
+const ukuranTeks=()=>{const f=faktor(),d=S.unit==='inch'?2:1,r=v=>String(Math.round(v/f*10**d)/10**d);return `${r(+S.w)}x${r(+S.l)} ${S.unit}`};
+$('#sUnit').addEventListener('change',()=>{readSet();S.unit=$('#sUnit').value;tulisSet()});
+/* Template Label PHL buatan aplikasi (penanda ^FXPHL2, belum diubah manual) dihitung ulang dari ukuran label
+   sekarang: dulu koordinatnya beku pada ukuran saat dibuat, sehingga garis tepi ikut ukuran baru tetapi isinya tetap kecil */
+function segarkanPhl(){let ubah=false;T.forEach(t=>{if(t.otomatis===false||!t.zpl.includes('^FXPHL2'))return;const z=zplPhl(S);
+    if(t.zpl!==z){t.zpl=z;if(/^Label PHL/.test(t.name))t.name=`Label PHL ${ukuranTeks()}`;simpanTpl(t,true);ubah=true}});
+  if(ubah&&T[cur]){renderTplSel();$('#tpl').value=T[cur].zpl;$('#tplName').value=T[cur].name;renderVars()}}
 function setLines(){const d=+S.dpi,r=n=>Math.max(0,Math.round((+n||0)*d)),L=(+S.l||0)+(S.media==='N'?(+S.gap||0):0);
   return `^PW${r(S.w)}^LL${r(L)}^LH${r(S.ml)},${r(S.mt)}^MN${S.media}^MT${S.method}^PR${S.speed}`}
 /* Template Label PHL: posisi proporsional terhadap ukuran label (dot) */
@@ -361,11 +377,11 @@ function pasangLogo(k,inp){inp.addEventListener('change',()=>{const f=inp.files[
 pasangLogo('kiri',$('#fLogoKiri'));pasangLogo('svlk',$('#fLogoSvlk'));
 [['kiri','#hpLogoKiri'],['svlk','#hpLogoSvlk']].forEach(([k,b])=>$(b).addEventListener('click',()=>{UM.logo=Object.assign({},UM.logo);delete UM.logo[k];simpanUmum();muatLogo(k)}));
 $('#btnPhl').addEventListener('click',()=>{readSet();persist(true);
-  T.push({id:idBaru(),urut:Date.now(),name:`Label PHL ${S.w}x${S.l} mm`,zpl:zplPhl(S),vals:Object.assign({},SAMPLEV,vals())});cur=T.length-1;renderTplSel();load();persist(true);
+  T.push({id:idBaru(),urut:Date.now(),name:`Label PHL ${ukuranTeks()}`,zpl:zplPhl(S),otomatis:true,vals:Object.assign({},SAMPLEV,vals())});cur=T.length-1;renderTplSel();load();persist(true);
   msg('#setMsg','Template "'+T[cur].name+'" dibuat dan dipakai di tab Cetak label.',true)});
 function tepiZpl(){const d=+S.dpi,r=n=>Math.round((+n||0)*d);return `^FO0,0^GB${r(S.w)},${r(S.l)},${Math.max(2,Math.round(d*.4))}^FS`}
 function setZpl(save){return `~SD${String(S.dark).padStart(2,'0')}^XA${setLines()}${save?'^JUS':''}^XZ`}
-$('#setSave').addEventListener('click',()=>{readSet();UM.set=Object.assign({},S);simpanUmum();msg('#setMsg','Pengaturan disimpan.',true);tundaPv()});
+$('#setSave').addEventListener('click',()=>{readSet();UM.set=Object.assign({},S);simpanUmum();segarkanPhl();msg('#setMsg','Pengaturan disimpan. Template Label PHL menyesuaikan ukuran label.',true);tundaPv()});
 $('#setSend').addEventListener('click',async()=>{readSet();UM.set=Object.assign({},S);simpanUmum();try{await send(setZpl(true));msg('#setMsg','Dikirim dan disimpan permanen di printer (^JUS). Lakukan kalibrasi setelah mengganti jenis media.',true)}catch(e){msg('#setMsg',e.message,false)}});
 $('#setCopy').addEventListener('click',()=>{readSet();unduh(setZpl(true),'pengaturan-printer.zpl','#setMsg')});
 
@@ -397,14 +413,14 @@ function fill(z,v,qty){let o=z.replace(/\{\{\s*([\w.-]+)\s*\}\}/g,(m,k)=>clean(v
   const q=Math.max(1,parseInt(qty)||1);o=/\^PQ/i.test(o)?o:o.replace(/\^XZ\s*$/i,`^PQ${q}^XZ`);return o}
 function parseCsv(txt){const lines=txt.trim().split(/\r?\n/).filter(Boolean);if(lines.length<2)return null;const sep=lines[0].includes(';')?';':',';
   const head=lines[0].split(sep).map(s=>s.trim());return lines.slice(1).map(l=>{const c=l.split(sep);const o={};head.forEach((h,i)=>o[h]=(c[i]||'').trim());return o})}
-function build(){readSet();const z=$('#tpl').value,qty=$('#qty').value,rows=parseCsv($('#csv').value);
+function build(){readSet();segarkanPhl();const z=$('#tpl').value,qty=$('#qty').value,rows=parseCsv($('#csv').value);
   if(!rows&&vars(z).some(k=>KOLOM_DATA.includes(k)))return {zpl:'',n:0};
   const pre=$('#useSet').value==='1'?`~SD${String(S.dark).padStart(2,'0')}\n`:'';
   if(rows)return {zpl:pre+rows.map(r=>fill(z,Object.assign(vals(),r),qty)).join('\n'),n:rows.length};
   return {zpl:pre+fill(z,vals(),qty),n:1}}
 
 $('#tplSel').addEventListener('change',()=>{persist(true);cur=+$('#tplSel').value;load();UM.cur=cur;simpanUmum()});
-$('#tpl').addEventListener('input',()=>{renderVars();persist()});
+$('#tpl').addEventListener('input',()=>{T[cur].otomatis=false;renderVars();persist()});
 $('#vars').addEventListener('input',()=>{persist();preview()});
 $('#tplSave').addEventListener('click',async()=>{T[cur].name=$('#tplName').value.trim()||'Tanpa nama';persist(true);renderTplSel();msg('#prMsg','Template "'+T[cur].name+'" disimpan.',true)});
 $('#tplNew').addEventListener('click',()=>{persist(true);T.push({id:idBaru(),urut:Date.now(),name:'Template baru',zpl:'^XA\n^FO50,50^A0N,40,40^FD{{teks}}^FS\n^XZ',vals:{}});cur=T.length-1;renderTplSel();load();persist(true)});
@@ -463,7 +479,7 @@ async function pratinjau(){const rows=parseCsv($('#csv').value)||[],el=$('#pvDaf
     +(rows.length>MAKS_PV?`<p class="note">Menampilkan ${MAKS_PV} dari ${rows.length} label. Semua tetap dicetak.</p>`:'')}
 const tundaPv=()=>{clearTimeout(tPv);tPv=setTimeout(pratinjau,400)};
 ['#csv','#qty','#vars'].forEach(x=>$(x).addEventListener('input',tundaPv));
-['#sW','#sL','#sTepi','#sDpi'].forEach(x=>$(x).addEventListener('change',tundaPv));
+['#sW','#sL','#sTepi','#sDpi'].forEach(x=>$(x).addEventListener('change',()=>{readSet();segarkanPhl();tundaPv()}));
 async function cariBanyak(ids){
   if(ids.length>500){msg('#prMsg','Maks. 500 ID sekali ambil ('+ids.length+' ditempel).',false);return}
   const kolom=vars($('#tpl').value).filter(v=>KOLOM_DATA.includes(v));
@@ -516,10 +532,11 @@ $('#guide').innerHTML=G.map(([t,d,s])=>`<div class="panel"><header><h2>${t}</h2>
     T=(ts||[]).map(d=>d.data).filter(t=>t&&t.id&&typeof t.zpl==='string').sort((a,b)=>(a.urut||0)-(b.urut||0));
     msg('#prMsg','Isi kolom lalu tekan Cetak.');
   }catch(e){msg('#prMsg','Simpanan tidak bisa dibaca: '+e.message,false)}
-  S=Object.assign({},SDEF,UM.set);Object.entries(SF).forEach(([k,s])=>$(s).value=S[k]);muatLogo('kiri');muatLogo('svlk');
+  S=Object.assign({},SDEF,UM.set);tulisSet();muatLogo('kiri');muatLogo('svlk');
   if(!T.length)T=[{id:'phl',urut:0,name:'Label PHL',zpl:zplPhl(S),vals:SAMPLEV}];
   /* Template Label PHL buatan versi lama (font printer, isi menumpuk di tengah) diganti susunan baru */
-  T.forEach(t=>{if(/^Label PHL/.test(t.name)&&!t.zpl.includes('^FXPHL2')){t.zpl=zplPhl(S);t.name=`Label PHL ${S.w}x${S.l} mm`;simpanTpl(t,true)}});
+  T.forEach(t=>{if(/^Label PHL/.test(t.name)&&!t.zpl.includes('^FXPHL2')){t.zpl=zplPhl(S);t.name=`Label PHL ${ukuranTeks()}`;simpanTpl(t,true)}});
+  segarkanPhl();
   cur=Math.min(Math.max(0,UM.cur|0),T.length-1);renderTplSel();load();renderErr();
 })();
 }

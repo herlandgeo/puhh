@@ -3,10 +3,10 @@
  * Pelaporan per Batang, dan Pemanenan (wajib pemerintah).
  */
 import React, { useState, useEffect, type ReactNode } from 'react'
-import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { ClipboardList, RefreshCw, Trash2, AlertCircle, CheckCircle2, Pencil, X } from 'lucide-react'
 import api, { tampilGalat } from '../../utils/api'
 import toast from 'react-hot-toast'
-import { fmtVol, fmtInt, fmtTgl, fmtAngka, tglLokal } from '../../utils/fmt'
+import { fmtVol, fmtInt, fmtTgl, fmtAngka, tglLokal, tglInput } from '../../utils/fmt'
 import Spinner, { EmptyState } from '../../components/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useConfirm } from '../../components/ConfirmModal'
@@ -421,6 +421,52 @@ function RealisasiPerPetak() {
   )
 }
 
+// ── Ubah / hapus massal (salah input tanggal dsb.) ───────────────────────────
+/** Bilah tindakan untuk baris terpilih. Hanya tampil bila pengguna punya izin `sipashut_massal`
+ *  (superadmin selalu). `jalur` = endpoint POST …/massal, `kunciTgl` = nama isian tanggal di endpoint itu. */
+function AksiMassal({ ids, jalur, kunciTgl, satuan, onSelesai, onBersihkan }: {
+  ids: (string | number)[]; jalur: string; kunciTgl: string; satuan: string
+  onSelesai: () => void; onBersihkan: () => void
+}) {
+  const { can } = useAuth()
+  const confirm = useConfirm()
+  const [tgl, setTgl] = useState('')
+  const [sibuk, setSibuk] = useState(false)
+  if (!can('sipashut_massal') || ids.length === 0) return null
+  const kirim = async (aksi: 'ubah' | 'hapus') => {
+    if (aksi === 'ubah' && !tgl) return toast.error('Pilih tanggal baru dulu')
+    const ok = await confirm(aksi === 'hapus'
+      ? { title: 'Hapus massal', message: `Hapus ${ids.length} ${satuan} terpilih? Tindakan ini tidak bisa dibatalkan.`, confirmText: 'Hapus', variant: 'danger' }
+      : { title: 'Ubah tanggal massal', message: `Ubah tanggal ${ids.length} ${satuan} terpilih menjadi ${fmtTgl(tgl)}?`, confirmText: 'Ubah' })
+    if (!ok) return
+    setSibuk(true)
+    try {
+      const { data } = await api.post(jalur, { aksi, ids, [kunciTgl]: aksi === 'ubah' ? tgl : undefined })
+      if (data?.ok) toast.success(`${data.jumlah} ${satuan} ${aksi === 'hapus' ? 'dihapus' : 'diubah'}`)
+      setTgl(''); onBersihkan(); onSelesai()
+    } catch (e) { tampilGalat(e, 'Gagal memproses') } finally { setSibuk(false) }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs" style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--t-kuning-bg3)' }}>
+      <b>{ids.length} {satuan} dipilih</b>
+      <label className="flex items-center gap-1">Tanggal baru
+        <input type="date" className="input text-xs" style={{ width: 150 }} value={tgl} onChange={e => setTgl(e.target.value)} /></label>
+      <button className="btn btn-secondary btn-sm" disabled={sibuk || !tgl} onClick={() => kirim('ubah')}><Pencil size={13} /> Ubah tanggal</button>
+      <button className="btn btn-secondary btn-sm" disabled={sibuk} onClick={() => kirim('hapus')} style={{ color: 'var(--c-danger)' }}><Trash2 size={13} /> Hapus</button>
+      <button className="btn btn-secondary btn-sm" disabled={sibuk} onClick={onBersihkan}><X size={13} /> Batal pilih</button>
+    </div>
+  )
+}
+
+/** Kotak centang pilih semua / satu baris (kunci baris di `pilih`). */
+function usePilihan<K>() {
+  const [pilih, setPilih] = useState<K[]>([])
+  const ada = (k: K) => pilih.includes(k)
+  const balik = (k: K) => setPilih(p => p.includes(k) ? p.filter(x => x !== k) : [...p, k])
+  const semua = (ks: K[]) => setPilih(p => ks.length > 0 && ks.every(k => p.includes(k)) ? [] : ks)
+  return { pilih, ada, balik, semua, bersihkan: () => setPilih([]) }
+}
+
 // ── Luasan per Petak (rencana master vs realisasi + alert) ──────────────────
 function LuasanPerPetak() {
   const { hasRole } = useAuth()
@@ -433,10 +479,15 @@ function LuasanPerPetak() {
   const [rows, setRows]   = useState<Rec[]>([])
   const [nMelebihi, setN] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [blokList, setBlokList] = useState<Rec[]>([])
+  // petak baku = Master Data → Luas Petak (blok → daftar petak), supaya kode petak tidak salah ketik
+  const [masterPetak, setMasterPetak] = useState<Rec[]>([])
+  const [realList, setRealList] = useState<Rec[]>([])
+  const pilihan = usePilihan<number>()
+  const confirm = useConfirm()
 
-  // form realisasi (rencana di-set di Master Data)
-  const [fRl, setFRl] = useState({ kode_blok:'', petak:'', tanggal: today, luas_ha:'' })
+  // form realisasi (rencana di-set di Master Data); `id` terisi = mode ubah
+  const kosong = { id: 0, kode_blok:'', petak:'', tanggal: today, luas_ha:'', keterangan:'' }
+  const [fRl, setFRl] = useState(kosong)
 
   const loadRekap = async () => {
     setLoading(true)
@@ -446,15 +497,28 @@ function LuasanPerPetak() {
     } catch { toast.error('Gagal memuat rekap luas') } finally { setLoading(false) }
   }
   useEffect(() => { loadRekap() }, [tahun, bulan]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
-  useEffect(() => { api.get('/master/blok').then(r => setBlokList(r.data || [])).catch(() => {}) }, [])
+  useEffect(() => { api.get('/master/luas-petak').then(r => setMasterPetak(r.data || [])).catch(() => {}) }, [])
+  const loadReal = () => api.get('/laporan/sipashut/luas-petak/realisasi').then(r => setRealList(r.data.data || [])).catch(() => {})
+  useEffect(() => { loadReal() }, [])
+  const muatSemua = () => { loadRekap(); loadReal() }
 
-  const tambahRealisasi = async () => {
-    if (!fRl.kode_blok || !fRl.petak) return toast.error('Blok & petak wajib diisi')
+  const simpanRealisasi = async () => {
+    if (!fRl.kode_blok || !fRl.petak) return toast.error('Blok & petak wajib dipilih')
     if (!(Number(fRl.luas_ha) > 0)) return toast.error('Luas realisasi harus > 0')
     try {
-      await api.post('/laporan/sipashut/luas-petak/realisasi', fRl)
-      toast.success('Realisasi ditambahkan'); setFRl({ kode_blok:'', petak:'', tanggal: today, luas_ha:'' }); loadRekap()
+      if (fRl.id) await api.put(`/laporan/sipashut/luas-petak/realisasi/${fRl.id}`, fRl)
+      else await api.post('/laporan/sipashut/luas-petak/realisasi', fRl)
+      toast.success(fRl.id ? 'Realisasi diubah' : 'Realisasi ditambahkan'); setFRl(kosong); muatSemua()
     } catch (e) { tampilGalat(e, 'Gagal menyimpan') }
+  }
+  const ubahRealisasi = (r: Rec) => {
+    setFRl({ id: r.id, kode_blok: r.kode_blok, petak: r.petak, tanggal: tglInput(r.tanggal), luas_ha: String(r.luas_ha ?? ''), keterangan: r.keterangan || '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const hapusRealisasi = async (r: Rec) => {
+    if (!(await confirm({ title: 'Hapus realisasi', message: `Hapus realisasi ${r.kode_blok} / ${r.petak} tanggal ${fmtTgl(r.tanggal)} (${fmtVol(r.luas_ha)} ha)?`, confirmText: 'Hapus', variant: 'danger' }))) return
+    try { await api.delete(`/laporan/sipashut/luas-petak/realisasi/${r.id}`); toast.success('Realisasi dihapus'); muatSemua() }
+    catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
   const tot = rows.reduce((a, r) => ({
     ren: a.ren + (r.luas_rencana||0), lalu: a.lalu + (r.r_lalu||0),
@@ -462,7 +526,8 @@ function LuasanPerPetak() {
   }), { ren:0, lalu:0, ini:0, sd:0, sisa:0 })
 
   const lbl = { fontSize:11, fontWeight:600, color:'var(--c-text2)' }
-  const blokOpts = (blokList || []).map(b => b.kode_blok || b)
+  const blokOpts = [...new Set(masterPetak.map(m => m.kode_blok as string))]
+  const petakOpts = masterPetak.filter(m => m.kode_blok === fRl.kode_blok).map(m => m.petak as string)
 
   return (
     <div className="space-y-4">
@@ -477,19 +542,27 @@ function LuasanPerPetak() {
       {canEdit && (
         <div className="card p-4 space-y-2">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="font-bold text-sm">Tambah Realisasi Luas</div>
+            <div className="font-bold text-sm">{fRl.id ? 'Ubah Realisasi Luas' : 'Tambah Realisasi Luas'}</div>
             <span className="text-xs text-[var(--c-text3)]">Luas rencana di-set di <b>Pengaturan → Master Data → Luas Petak</b></span>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <div><label style={lbl}>Blok</label>
-              <select className="input text-sm" value={fRl.kode_blok} onChange={e => setFRl(s=>({...s,kode_blok:e.target.value}))}>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+            <div><label style={lbl} htmlFor="rl-blok">Blok</label>
+              <select id="rl-blok" className="input text-sm" value={fRl.kode_blok} onChange={e => setFRl(s=>({...s,kode_blok:e.target.value,petak:''}))}>
                 <option value="">— Pilih blok —</option>{blokOpts.map(b => <option key={b}>{b}</option>)}
               </select></div>
-            <div><label style={lbl}>Petak</label><input className="input text-sm" value={fRl.petak} onChange={e => setFRl(s=>({...s,petak:e.target.value}))} placeholder="Petak" /></div>
-            <div><label style={lbl}>Tanggal</label><input type="date" className="input text-sm" value={fRl.tanggal} onChange={e => setFRl(s=>({...s,tanggal:e.target.value}))} /></div>
-            <div><label style={lbl}>Luas (ha)</label><input type="number" step="0.0001" className="input text-sm font-mono" value={fRl.luas_ha} onChange={e => setFRl(s=>({...s,luas_ha:e.target.value}))} placeholder="0" /></div>
+            <div><label style={lbl} htmlFor="rl-petak">Petak</label>
+              <select id="rl-petak" className="input text-sm" value={fRl.petak} disabled={!fRl.kode_blok} onChange={e => setFRl(s=>({...s,petak:e.target.value}))}>
+                <option value="">{fRl.kode_blok ? (petakOpts.length ? '— Pilih petak —' : 'Belum ada petak di master') : 'Pilih blok dulu'}</option>
+                {petakOpts.map(p => <option key={p}>{p}</option>)}
+              </select></div>
+            <div><label style={lbl} htmlFor="rl-tgl">Tanggal</label><input id="rl-tgl" type="date" className="input text-sm" value={fRl.tanggal} onChange={e => setFRl(s=>({...s,tanggal:e.target.value}))} /></div>
+            <div><label style={lbl} htmlFor="rl-luas">Luas (ha)</label><input id="rl-luas" type="number" step="0.0001" className="input text-sm font-mono" value={fRl.luas_ha} onChange={e => setFRl(s=>({...s,luas_ha:e.target.value}))} placeholder="0" /></div>
+            <div><label style={lbl} htmlFor="rl-ket">Keterangan</label><input id="rl-ket" className="input text-sm" value={fRl.keterangan} onChange={e => setFRl(s=>({...s,keterangan:e.target.value}))} placeholder="Opsional" /></div>
           </div>
-          <div className="flex justify-end"><button className="btn btn-primary btn-sm" onClick={tambahRealisasi}>+ Tambah Realisasi</button></div>
+          <div className="flex justify-end gap-2">
+            {fRl.id > 0 && <button className="btn btn-secondary btn-sm" onClick={() => setFRl(kosong)}>Batal ubah</button>}
+            <button className="btn btn-primary btn-sm" onClick={simpanRealisasi}>{fRl.id ? 'Simpan perubahan' : '+ Tambah Realisasi'}</button>
+          </div>
         </div>
       )}
 
@@ -547,6 +620,42 @@ function LuasanPerPetak() {
           </table>
         </div>
       </div>
+
+      {/* Daftar realisasi yang sudah diinput: ubah / hapus satu-satu atau massal */}
+      <div className="card overflow-hidden">
+        <div className="px-4 py-3 flex items-center justify-between flex-wrap gap-2" style={{ borderBottom:'1px solid var(--c-border)', background:'var(--c-surface2)' }}>
+          <span className="font-bold text-sm">Daftar Realisasi Luas <span className="text-xs font-normal text-[var(--c-text2)]">· {realList.length} baris</span></span>
+        </div>
+        <AksiMassal ids={pilihan.pilih} jalur="/laporan/sipashut/luas-petak/realisasi/massal" kunciTgl="tanggal" satuan="baris"
+          onSelesai={muatSemua} onBersihkan={pilihan.bersihkan} />
+        <div className="overflow-x-auto max-h-96">
+          <table className="tbl">
+            <thead><tr>
+              {canEdit && <th style={{ width: 28 }}><input type="checkbox" aria-label="Pilih semua"
+                checked={realList.length > 0 && realList.every(r => pilihan.ada(r.id))} onChange={() => pilihan.semua(realList.map(r => r.id))} /></th>}
+              <th>Tanggal</th><th>Blok</th><th>Petak</th><th className="num">Luas (ha)</th><th>Keterangan</th>{canEdit && <th></th>}
+            </tr></thead>
+            <tbody>
+              {realList.length === 0 ? (
+                <tr><td colSpan={canEdit ? 7 : 5} className="text-center py-6 text-[var(--c-text2)]">Belum ada data</td></tr>
+              ) : realList.map(r => (
+                <tr key={r.id}>
+                  {canEdit && <td><input type="checkbox" aria-label={`Pilih ${r.petak}`} checked={pilihan.ada(r.id)} onChange={() => pilihan.balik(r.id)} /></td>}
+                  <td className="text-xs">{fmtTgl(r.tanggal)}</td>
+                  <td className="text-xs">{r.kode_blok}</td>
+                  <td className="text-xs">{r.petak}</td>
+                  <td className="num font-mono text-xs">{fmtVol(r.luas_ha)}</td>
+                  <td className="text-xs text-[var(--c-text2)]">{r.keterangan || '-'}</td>
+                  {canEdit && <td className="whitespace-nowrap">
+                    <button className="btn btn-secondary btn-sm px-2" aria-label="Ubah" title="Ubah" onClick={() => ubahRealisasi(r)}><Pencil size={13} /></button>{' '}
+                    <button className="btn btn-secondary btn-sm px-2" aria-label="Hapus" title="Hapus" onClick={() => hapusRealisasi(r)}><Trash2 size={13} /></button>
+                  </td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   )
 }
@@ -574,6 +683,7 @@ function SipashutPelaporan() {
   const [tahun, setTahun]     = useState(now.getFullYear())
   const [bulan, setBulan]     = useState(now.getMonth() + 1)
   const [rekap, setRekap]     = useState<Rec[]>([])
+  const pilihan = usePilihan<string>()
 
   const loadList = async () => {
     setLoading(true)
@@ -756,14 +866,20 @@ function SipashutPelaporan() {
             <button aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary btn-sm" onClick={loadList} disabled={loading}><RefreshCw size={13} className={loading?'animate-spin':''} /></button>
           </div>
         </div>
+        <AksiMassal ids={pilihan.pilih} jalur="/laporan/sipashut/lapor/massal" kunciTgl="tanggal_lapor" satuan="batang"
+          onSelesai={() => { loadList(); loadRekap() }} onBersihkan={pilihan.bersihkan} />
         <div className="overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th><th className="num">Vol (m³)</th><th>Tanggal Lapor</th><th>Ket.</th>{canEdit && <th></th>}</tr></thead>
+            <thead><tr>
+              {canEdit && <th style={{ width: 28 }}><input type="checkbox" aria-label="Pilih semua"
+                checked={list.length > 0 && list.every(r => pilihan.ada(r.id_kayu))} onChange={() => pilihan.semua(list.map(r => r.id_kayu))} /></th>}
+              <th>ID Batang</th><th>ID Barcode</th><th>Jenis</th><th>Blok/Petak</th><th className="num">Vol (m³)</th><th>Tanggal Lapor</th><th>Ket.</th>{canEdit && <th></th>}</tr></thead>
             <tbody>
               {list.length === 0 ? (
-                <tr><td colSpan={canEdit?8:7} className="text-center py-8 text-[var(--c-text2)]">Belum ada batang dilaporkan.</td></tr>
+                <tr><td colSpan={canEdit?9:7} className="text-center py-8 text-[var(--c-text2)]">Belum ada batang dilaporkan.</td></tr>
               ) : list.map(r => (
                 <tr key={r.id}>
+                  {canEdit && <td><input type="checkbox" aria-label={`Pilih ${r.id_kayu}`} checked={pilihan.ada(r.id_kayu)} onChange={() => pilihan.balik(r.id_kayu)} /></td>}
                   <td className="font-mono text-xs">{r.id_kayu}</td>
                   <td className="font-mono text-xs text-[var(--c-text2)]">{r.id_barcode || '-'}</td>
                   <td className="text-xs">{r.jenis || '-'}</td>

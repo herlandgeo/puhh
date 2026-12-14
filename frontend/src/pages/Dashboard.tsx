@@ -183,7 +183,9 @@ export default function Dashboard() {
             ] },
           { label: 'LHP Total', ikon: Package, warna: C.blue, nilai: `${fmtV(k.lhp_total_volume)} m³`,
             sub: `${fmt(k.lhp_total_batang)} batang · ${k.jumlah_lhp} LHP`,
-            rincian: [{
+            // per blok; server lama (tanpa `lhp_blok`) tetap memunculkan kartu dengan rincian per status
+            rincian: [rincianBV(data.lhp_blok, 'blok', 'Blok',
+              { judul: `${fmt(k.jumlah_lhp)} dokumen LHP dari ${fmt(k.jumlah_blok)} blok` }) ?? {
               kolom: ['Status batang', 'Batang'],
               baris: ([['Aktif', k.lhp_aktif_batang], ['Terjual', k.lhp_terjual_batang], ['Dibucking', k.lhp_dibucking_batang]] as [string, number][])
                 .filter(([, n]) => Number(n) > 0).map(([l, n]) => [l, fmt(n)]),
@@ -386,58 +388,53 @@ function StatusBar({ label, val, tot, color }: { label: string; val: number; tot
   )
 }
 
+/** LHC vs LHP per blok: pohon LHC yang batangnya sudah masuk LHP (barcode LHP tanpa akhiran .NN = barcode LHC). */
 function LhcVsLhpCard({ data }: { data: Rec }) {
   const t = data?.total || {}
-  const rows = data?.kelompok || []
-  const lhcV = Number(t.lhc_volume || 0)
-  const selisih = Number(t.selisih_volume || 0)
-  const pctSusut = lhcV > 0 ? (selisih / lhcV) * 100 : 0
+  const rows: Rec[] = data?.blok || []
+  const persen = (lhc: unknown, sel: unknown) => Number(lhc) > 0 ? (Number(sel) / Number(lhc)) * 100 : 0
+  const warna = (v: unknown) => Number(v) > 0 ? C.red : C.teal
   return (
     <div className="card p-4">
-      <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
-        <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
-          <Layers size={14} className="inline mr-1"/> LHC vs LHP <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>(LHC yang sudah masuk Pengukuran - match ID Barcode strip .NN)</span>
-        </div>
-        <div className="text-xs" style={{ color:'var(--c-text3)' }}>
-          Persentase: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>
-            {fmtNum(pctSusut, 2)}%
-          </span>
-        </div>
+      <div className="text-sm font-semibold mb-1" style={{ color:'var(--c-text)' }}>
+        <Layers size={14} className="inline mr-1"/> LHC vs LHP per Blok
       </div>
-      <KpiStrip className="mb-3" items={[
-        { label: 'Pohon (LHC)', nilai: fmt(t.lhc_pohon), warna: C.blue },
-        { label: 'Batang (LHP)', nilai: fmt(t.lhp_batang), warna: C.teal },
-        { label: 'Volume LHC', nilai: fmtV(t.lhc_volume) + ' m³', warna: C.blue },
-        { label: 'Volume LHP', nilai: fmtV(t.lhp_volume) + ' m³', warna: C.teal },
-        { label: 'Selisih', nilai: fmtV(selisih) + ' m³', warna: selisih > 0 ? C.red : C.teal },
-      ]} />
+      <div className="text-xs mb-3" style={{ color:'var(--c-text3)' }}>
+        Pohon LHC yang batangnya sudah masuk LHP. Selisih = volume LHC − volume LHP.
+      </div>
       {rows.length === 0 ? (
-        <div className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada LHC yang di-LHP-kan</div>
+        <div className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
       ) : (
         <table className="tbl text-xs">
           <thead><tr>
-            <th>Kelompok</th>
-            <th className="num">Pohon LHC</th><th className="num">Batang LHP</th>
-            <th className="num">Vol LHC (m³)</th><th className="num">Vol LHP (m³)</th>
-            <th className="num">Selisih (m³)</th><th className="num">Persentase</th>
+            <th>Blok</th>
+            <th className="num">Pohon LHC</th><th className="num">Volume LHC (m³)</th>
+            <th className="num">Batang LHP</th><th className="num">Volume LHP (m³)</th>
+            <th className="num">Selisih (m³)</th><th className="num">Selisih (%)</th>
           </tr></thead>
           <tbody>
-            {rows.map((r: Rec,i: number)=>{
-              const sL = Number(r.lhc_volume||0)
-              const sS = Number(r.selisih_volume||0)
-              const pct = sL > 0 ? (sS/sL)*100 : 0
-              return (
-                <tr key={i}>
-                  <td><span className="badge" style={{ background:`color-mix(in srgb, ${(KELOMPOK_COLOR[r.kelompok_jenis]||C.slate)} 13%, transparent)`, color:KELOMPOK_COLOR[r.kelompok_jenis]||C.slate }}>{r.kelompok_jenis||'-'}</span></td>
-                  <td className="num font-mono">{fmt(r.lhc_pohon)}</td>
-                  <td className="num font-mono">{fmt(r.lhp_batang)}</td>
-                  <td className="num font-mono">{fmtV(r.lhc_volume)}</td>
-                  <td className="num font-mono">{fmtV(r.lhp_volume)}</td>
-                  <td className="num font-mono font-bold" style={{ color: sS > 0 ? C.red : C.teal }}>{fmtV(sS)}</td>
-                  <td className="num font-mono" style={{ color: sS > 0 ? C.red : C.teal }}>{fmtNum(pct, 2)}%</td>
-                </tr>
-              )
-            })}
+            {rows.map(r => (
+              <tr key={r.blok}>
+                <td className="whitespace-nowrap">{r.blok}</td>
+                <td className="num font-mono">{fmt(r.lhc_pohon)}</td>
+                <td className="num font-mono">{fmtV(r.lhc_volume)}</td>
+                <td className="num font-mono">{fmt(r.lhp_batang)}</td>
+                <td className="num font-mono">{fmtV(r.lhp_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(r.selisih_volume) }}>{fmtV(r.selisih_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(r.selisih_volume) }}>{fmtNum(persen(r.lhc_volume, r.selisih_volume), 2)}%</td>
+              </tr>
+            ))}
+            {rows.length > 1 && (
+              <tr className="font-bold" style={{ background:'var(--c-surface2)' }}>
+                <td>Jumlah</td>
+                <td className="num font-mono">{fmt(t.lhc_pohon)}</td>
+                <td className="num font-mono">{fmtV(t.lhc_volume)}</td>
+                <td className="num font-mono">{fmt(t.lhp_batang)}</td>
+                <td className="num font-mono">{fmtV(t.lhp_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(t.selisih_volume) }}>{fmtV(t.selisih_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(t.selisih_volume) }}>{fmtNum(persen(t.lhc_volume, t.selisih_volume), 2)}%</td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}
