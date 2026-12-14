@@ -13,6 +13,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const SQL: &[&str] = &[
     crate::mutasi_kontrak::SQL_SKEMA,
+    // 0074: penjualan lama tanpa id_customer diberi id dari nama pembeli yang cocok TEPAT SATU customer
+    // (aturan `penjualan::resolve_customer`), supaya terjual per PO tetap terhitung bila nama customer
+    // diganti. Idempoten: setelah sekali jalan tak ada baris yang cocok lagi.
+    "UPDATE t_penjualan p
+   SET id_customer = c.id, kode_pembeli = COALESCE(NULLIF(TRIM(p.kode_pembeli), ''), c.kode_customer)
+  FROM (SELECT LOWER(TRIM(nama_customer)) AS n, MIN(id) AS id, MIN(kode_customer) AS kode_customer
+          FROM m_customer GROUP BY 1 HAVING COUNT(*) = 1) c
+ WHERE p.id_customer IS NULL AND LOWER(TRIM(p.pembeli)) = c.n",
     "CREATE TABLE IF NOT EXISTS m_persetujuan_alur (
         modul        TEXT PRIMARY KEY,
         aktif        BOOLEAN NOT NULL DEFAULT FALSE,
