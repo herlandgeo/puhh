@@ -675,7 +675,11 @@ pub(crate) fn pasang_logo(ws: &mut Worksheet, baris: u32, kol: u16, lebar_px: u3
     if !p.exists() {
         return Ok(());
     }
-    let dasar = Image::new(&p)?;
+    // logo rusak/pointer LFS (CI tanpa `git lfs pull` backend/assets) diperlakukan seperti logo hilang
+    let Ok(dasar) = Image::new(&p) else {
+        eprintln!("Logo tidak terbaca, laporan tanpa logo: {}", p.display());
+        return Ok(());
+    };
     let (dw, dh) = (dasar.width_dpi(), dasar.height_dpi());
     let img = dasar
         .set_width((lebar_px as f64 * dw / 96.0).round() as u32)
