@@ -9,7 +9,7 @@ import { Package, FileSpreadsheet, Download, RefreshCw, X, ArrowRightLeft, Clipb
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl, tglLokal } from '../../utils/fmt'
-import { fmtVol4 as fmtV, fmtInt as fmtN } from '../../utils/fmt'
+import { fmtVol as fmtV, fmtInt as fmtN } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, Loading, useBisaTulis } from './kerangka'
 import DaftarKayuDiterima from './DaftarKayuDiterima'
 import type { Rec } from '../../types/data'

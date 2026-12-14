@@ -287,10 +287,9 @@ function FormBuyer({ awal, onSelesai, onBatal }: { awal?: Buyer; onSelesai: (d: 
         <Medan label="NPWP"><input className="input" value={i.no_npwp ?? ''} onChange={ubah('no_npwp')} /></Medan>
         <Medan label="SIUP"><input className="input" value={i.no_siup ?? ''} onChange={ubah('no_siup')} /></Medan>
         <Medan label="IUI"><input className="input" value={i.no_iui ?? ''} onChange={ubah('no_iui')} /></Medan>
-        <Medan label="No. kontrak"><input className="input" value={i.no_kontrak ?? ''} onChange={ubah('no_kontrak')} /></Medan>
-        <Medan label="Tanggal kontrak"><input type="date" className="input" value={i.tgl_kontrak ?? ''} onChange={ubah('tgl_kontrak')} /></Medan>
-        <Medan label="Tanggal kontrak berakhir"><input type="date" className="input" value={i.tgl_kontrak_berakhir ?? ''} onChange={ubah('tgl_kontrak_berakhir')} /></Medan>
       </div>
+      {/* no. kontrak, masa & volume diisi lewat + PO/Kontrak; nilai lama buyer tetap terkirim apa adanya saat diubah */}
+      <p className="catatan">No. kontrak, masa kontrak, dan volume diisi lewat tombol + PO/Kontrak setelah buyer tersimpan.</p>
       <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks={awal ? 'Ajukan perubahan buyer' : 'Ajukan buyer'} />
     </form>
   )
@@ -350,9 +349,21 @@ function EditorBlok({ blok, setBlok, galat }: { blok: BlokPpInput[]; setBlok: (b
   const master = useMuat(() => api.blok(), [])
   const ubah = (n: number, k: keyof BlokPpInput) => (e: { target: { value: string } }) =>
     setBlok(blok.map((b, j) => (j === n ? { ...b, [k]: e.target.value } : b)))
+  const dipilih = new Set(blok.map(b => b.kode_blok))
+  // centang = tambah/buang baris blok; isian baris yang sudah ada tidak hilang
+  const centang = (kode: string) => setBlok(dipilih.has(kode) ? blok.filter(b => b.kode_blok !== kode) : [...blok, { ...blokKosong(), kode_blok: kode }])
   return (
     <>
       {master.galat && <Pesan jenis="galat">Daftar blok: {master.galat}</Pesan>}
+      {master.data && master.data.length > 0 && (
+        <fieldset className="pilih-blok">
+          <legend>Pilih blok (centang beberapa sekaligus)</legend>
+          {master.data.map(m => (
+            <label key={m.kode_blok}><input type="checkbox" checked={dipilih.has(m.kode_blok)} onChange={() => centang(m.kode_blok)} /> {m.kode_blok}</label>
+          ))}
+        </fieldset>
+      )}
+      <p className="catatan">Volume per blok boleh dikosongkan: blok itu ikut memakai volume dan harga kontrak di atas (mis. 1.000 m³ untuk beberapa blok). Isi volume & harga hanya untuk blok yang dirinci terpisah.</p>
       {blok.map((b, n) => (
         <div className="isi-grid" key={n}>
           <Medan label="Blok">
@@ -424,14 +435,15 @@ function FormPerpanjangan({ idBuyer, po, pp, onSelesai, onBatal }: {
   return (
     <form className="formulir" onSubmit={submit}>
       <h3>{pp ? `Ubah perpanjangan — ${pp.judul}` : `Perpanjangan / addendum baru — ${po.no_po_kontrak}`}</h3>
-      <p className="catatan">Volume = TAMBAHAN di atas volume PO. Tanggal berakhir ikut memperpanjang masa berlaku PO. Harga baru berlaku untuk volume tambahan, setelah volume sebelumnya habis terjual; harga kosong = harga awal PO. Bila diisi rincian blok, harga diisi per blok (harga gabungan disembunyikan).</p>
+      <p className="catatan">Volume = TAMBAHAN di atas volume PO. Tanggal berakhir ikut memperpanjang masa berlaku PO. Harga baru berlaku untuk volume tambahan, setelah volume sebelumnya habis terjual; harga kosong = harga awal PO. Blok yang volumenya dirinci diberi harga sendiri; blok tanpa volume ikut volume & harga perpanjangan ini.</p>
       <div className="isi-grid">
         <Medan label="Judul *" galat={galat.judul}><input className="input" value={i.judul} onChange={ubah('judul')} placeholder="Addendum I" /></Medan>
         <Medan label="Tanggal mulai"><input type="date" className="input" value={i.tgl_mulai} onChange={ubah('tgl_mulai')} /></Medan>
         <Medan label="Tanggal berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={i.tgl_berakhir} onChange={ubah('tgl_berakhir')} /></Medan>
         <Medan label="Tambahan Meranti (m³)" galat={galat.volume_meranti_m3}><input className="input" inputMode="decimal" value={i.volume_meranti_m3} onChange={ubah('volume_meranti_m3')} /></Medan>
         <Medan label="Tambahan RC (m³)" galat={galat.volume_rc_m3}><input className="input" inputMode="decimal" value={i.volume_rc_m3} onChange={ubah('volume_rc_m3')} /></Medan>
-        {i.blok.length === 0 && <>
+        {/* harga gabungan disembunyikan hanya bila ada blok yang dirinci volumenya (blok tanpa volume ikut harga ini) */}
+        {!i.blok.some(b => KOLOM_BLOK.slice(0, 3).some(k => angka(b[k]) > 0)) && <>
         <Medan label="Harga baru Meranti (Rp/m³)" galat={galat.harga_meranti_rp}><input className="input" inputMode="decimal" value={i.harga_meranti_rp} onChange={ubah('harga_meranti_rp')} /></Medan>
         <Medan label="Harga baru RC (Rp/m³)" galat={galat.harga_rc_rp}><input className="input" inputMode="decimal" value={i.harga_rc_rp} onChange={ubah('harga_rc_rp')} /></Medan>
         </>}

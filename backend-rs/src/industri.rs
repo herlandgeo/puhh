@@ -396,13 +396,18 @@ async fn penjualan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
 
 // ── tren bulanan ────────────────────────────────────────────
 
+/// Trend bulanan: kayu masuk (kayu bulat), bahan baku dipakai, hasil produksi, penjualan olahan.
+/// Penyaring: `tpk`, `tahun` (12 bulan lengkap), `jenis` (jenis produksi; kayu masuk tidak per jenis).
 async fn trend(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
     let tpk = tpk_arg(&a);
+    let tahun: Option<i32> = arg(&a, "tahun").trim().parse().ok().filter(|y| (2000..=2100).contains(y));
+    let jenis = Some(arg(&a, "jenis").trim()).filter(|j| JENIS_PRODUKSI.contains(j)).map(str::to_string);
+    let w_tahun = |kol: &str| tahun.map(|y| format!(" AND EXTRACT(YEAR FROM {kol}) = {y}")).unwrap_or_default();
 
     let mut p = Param::default();
     let clause = industri_where("p.pembeli", &mut p);
-    let w_lok = tpk.as_ref().map(|x| format!("AND {} = {}", lokasi_bahan("p", None), p.ikat_str(x))).unwrap_or_default();
+    let w_lok = tpk.as_ref().map(|x| format!(" AND {} = {}", lokasi_bahan("p", None), p.ikat_str(x))).unwrap_or_default();
     let masuk = baris(
         &s,
         &p,
@@ -410,14 +415,23 @@ async fn trend(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
             "SELECT TO_CHAR(p.tanggal_skshhk,'YYYY-MM') AS bulan,
                     ROUND(SUM(p.volume_jual)::numeric,4)::float AS volume,
                     COUNT(DISTINCT p.no_skshhk)::int AS skshhk
-             FROM t_penjualan p WHERE {clause} AND p.tanggal_skshhk IS NOT NULL {w_lok} GROUP BY 1"
+             FROM t_penjualan p WHERE {clause} AND p.tanggal_skshhk IS NOT NULL{w_lok}{} GROUP BY 1",
+            w_tahun("p.tanggal_skshhk")
         ),
     )
     .await?;
 
+    // penyaring jenis & TPK untuk kueri yang berpangkal di t_produksi (alias pr)
+    let w_pr = |p: &mut Param| {
+        let mut w = tpk.as_ref().map(|x| format!(" AND pr.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
+        if let Some(j) = &jenis {
+            w += &format!(" AND pr.jenis_produksi = {}", p.ikat_str(j));
+        }
+        w + &w_tahun("pr.tanggal")
+    };
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
-    let w_pr = tpk.as_ref().map(|x| format!(" AND pr.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
+    let w = w_pr(&mut p);
     let produksi = baris(
         &s,
         &p,
@@ -426,56 +440,81 @@ async fn trend(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
                     ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS volume,
                     COUNT(DISTINCT pr.id)::int AS jumlah
              FROM t_produksi pr JOIN t_produksi_hasil h ON h.produksi_id = pr.id
-             WHERE pr.industri_nama = {nama} AND pr.tanggal IS NOT NULL AND NOT pr.saldo_awal{w_pr} GROUP BY 1"
+             WHERE pr.industri_nama = {nama} AND pr.tanggal IS NOT NULL AND NOT pr.saldo_awal{w} GROUP BY 1"
+        ),
+    )
+    .await?;
+    // bahan baku yang benar-benar dipakai produksi: pembagi rendemen (bukan kayu masuk)
+    let mut p = Param::default();
+    let nama = p.ikat_str(INDUSTRI_NAMA);
+    let w = w_pr(&mut p);
+    let bahan = baris(
+        &s,
+        &p,
+        &format!(
+            "SELECT TO_CHAR(pr.tanggal,'YYYY-MM') AS bulan, ROUND(COALESCE(SUM(pb.volume_m3),0)::numeric,4)::float AS volume
+             FROM t_produksi pr JOIN t_produksi_bahan pb ON pb.produksi_id = pr.id
+             WHERE pr.industri_nama = {nama} AND pr.tanggal IS NOT NULL AND NOT pr.saldo_awal{w} GROUP BY 1"
         ),
     )
     .await?;
 
+    // penjualan: volume dari rincian set ukuran (sama dengan stok & Rekap), header bila tanpa rincian
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
-    let w_j = tpk.as_ref().map(|x| format!(" AND kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
+    let mut w_j = tpk.as_ref().map(|x| format!(" AND p.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
+    if let Some(j) = &jenis {
+        w_j += &format!(" AND p.jenis_produksi = {}", p.ikat_str(j));
+    }
     let jual = baris(
         &s,
         &p,
         &format!(
-            "SELECT TO_CHAR(tanggal,'YYYY-MM') AS bulan,
-                    ROUND(COALESCE(SUM(volume_m3),0)::numeric,4)::float AS volume,
-                    ROUND(COALESCE(SUM(nilai),0)::numeric,2)::float AS nilai, COUNT(*)::int AS jumlah
-             FROM t_penjualan_olahan WHERE industri_nama = {nama} AND tanggal IS NOT NULL{w_j} GROUP BY 1"
+            "SELECT TO_CHAR(p.tanggal,'YYYY-MM') AS bulan,
+                    ROUND(COALESCE(SUM(v.vol),0)::numeric,4)::float AS volume,
+                    ROUND(COALESCE(SUM(p.nilai),0)::numeric,2)::float AS nilai, COUNT(*)::int AS jumlah
+             FROM t_penjualan_olahan p
+             CROSS JOIN LATERAL (SELECT COALESCE((SELECT SUM(i.volume_m3) FROM t_penjualan_olahan_item i WHERE i.penjualan_id = p.id),
+                                                 p.volume_m3) AS vol) v
+             WHERE p.industri_nama = {nama} AND p.tanggal IS NOT NULL{w_j}{} GROUP BY 1",
+            w_tahun("p.tanggal")
         ),
     )
     .await?;
 
-    let mut gabung: BTreeMap<String, Baris> = BTreeMap::new();
-    let isi = |g: &mut BTreeMap<String, Baris>, r: &Baris, kunci: &[(&str, &str)]| {
-        let b = t(r, "bulan").unwrap_or("").to_string();
-        let e = g.entry(b.clone()).or_insert_with(|| {
-            let mut m = Map::new();
-            m.insert("bulan".into(), json!(b));
-            m
-        });
-        for (dari, ke) in kunci {
-            e.insert((*ke).to_string(), r.get(*dari).cloned().unwrap_or(Value::Null));
-        }
-    };
-    for r in &masuk {
-        isi(&mut gabung, r, &[("volume", "masuk"), ("skshhk", "skshhk")]);
-    }
-    for r in &produksi {
-        isi(&mut gabung, r, &[("volume", "produksi"), ("jumlah", "produksi_kali")]);
-    }
-    for r in &jual {
-        isi(&mut gabung, r, &[("volume", "jual"), ("nilai", "jual_nilai"), ("jumlah", "jual_kali")]);
-    }
     let bawaan = [
-        ("masuk", json!(0.0)), ("produksi", json!(0.0)), ("jual", json!(0.0)), ("jual_nilai", json!(0.0)),
+        ("masuk", json!(0.0)), ("bahan", json!(0.0)), ("produksi", json!(0.0)), ("jual", json!(0.0)), ("jual_nilai", json!(0.0)),
         ("skshhk", json!(0)), ("produksi_kali", json!(0)), ("jual_kali", json!(0)),
     ];
+    let kosong = |b: &str| -> Baris {
+        let mut m: Baris = bawaan.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect();
+        m.insert("bulan".into(), json!(b));
+        m
+    };
+    let mut gabung: BTreeMap<String, Baris> = BTreeMap::new();
+    // tahun dipilih: 12 bulan lengkap supaya sumbu waktu tidak melompat
+    if let Some(y) = tahun {
+        for m in 1..=12 {
+            let b = format!("{y}-{m:02}");
+            gabung.insert(b.clone(), kosong(&b));
+        }
+    }
+    let mut isi = |rows: &[Baris], kunci: &[(&str, &str)]| {
+        for r in rows {
+            let b = t(r, "bulan").unwrap_or("").to_string();
+            let e = gabung.entry(b.clone()).or_insert_with(|| kosong(&b));
+            for (dari, ke) in kunci {
+                e.insert((*ke).to_string(), r.get(*dari).cloned().unwrap_or(Value::Null));
+            }
+        }
+    };
+    isi(&masuk, &[("volume", "masuk"), ("skshhk", "skshhk")]);
+    isi(&bahan, &[("volume", "bahan")]);
+    isi(&produksi, &[("volume", "produksi"), ("jumlah", "produksi_kali")]);
+    isi(&jual, &[("volume", "jual"), ("nilai", "jual_nilai"), ("jumlah", "jual_kali")]);
     let rows: Vec<Value> = gabung
         .into_values()
-        .map(|g| {
-            let mut m: Baris = bawaan.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect();
-            m.extend(g);
+        .map(|mut m| {
             let masuk = m.get("masuk").cloned().unwrap_or(Value::Null);
             m.insert("volume".into(), masuk);
             Value::Object(m)
@@ -896,7 +935,7 @@ async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         (Some(t), Some(b)) => (t, b),
         _ => (hari.year() as i64, hari.month() as i64),
     };
-    let (mut first, mut last, mut pfirst, mut plast) = periode(tahun, bulan)?;
+    let (mut first, mut last, _, _) = periode(tahun, bulan)?;
 
     let (r_dari, r_ke) = rentang_arg(&a);
     let pakai_rentang = r_dari.is_some() || r_ke.is_some();
@@ -906,13 +945,14 @@ async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         if last < first {
             std::mem::swap(&mut first, &mut last);
         }
-        let panjang = (last - first).num_days() + 1;
-        plast = first.pred_opt().ok_or_else(galat_500)?;
-        pfirst = plast - chrono::Duration::days(panjang - 1);
     }
 
     let tpk = tpk_arg(&a);
-    let (d_first, d_last, d_pfirst, d_plast) = (tgl_teks(first), tgl_teks(last), tgl_teks(pfirst), tgl_teks(plast));
+    // "s.d bulan lalu" + "bulan ini" = "s.d bulan ini", dihitung sejak 1 Januari tahun awal periode
+    // (aturan yang sama dengan Rekap Bulanan aplikasi utama)
+    let awal = NaiveDate::from_ymd_opt(first.year(), 1, 1).ok_or_else(galat_500)?;
+    let (d_first, d_last, d_awal) = (tgl_teks(first), tgl_teks(last), tgl_teks(awal));
+    let d_sebelum = first.pred_opt().filter(|x| *x >= awal).map(tgl_teks);
 
     // stok bahan baku per kelompok
     let mut p = Param::default();
@@ -937,7 +977,6 @@ async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     // tiap kueri memakai Param sendiri: Postgres menolak parameter yang tak dirujuk
     let wp_ = |p: &mut Param| tpk.as_ref().map(|x| format!(" AND pr.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
     let wj_ = |p: &mut Param| tpk.as_ref().map(|x| format!(" AND p.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
-    let wk_ = |p: &mut Param| tpk.as_ref().map(|x| format!(" AND kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
 
     let mut p = Param::default();
     let (nama, l) = (p.ikat_str(INDUSTRI_NAMA), p.ikat_str(&d_last));
@@ -1038,38 +1077,38 @@ async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         .collect();
 
     let mut p = Param::default();
-    let (nama, l, fi, pf, pl) = (
-        p.ikat_str(INDUSTRI_NAMA), p.ikat_str(&d_last), p.ikat_str(&d_first), p.ikat_str(&d_pfirst), p.ikat_str(&d_plast),
-    );
+    let (nama, l, fi, aw) = (p.ikat_str(INDUSTRI_NAMA), p.ikat_str(&d_last), p.ikat_str(&d_first), p.ikat_str(&d_awal));
     let wp = wp_(&mut p);
     let prod_per = baris(
         &s,
         &p,
         &format!(
             "SELECT pr.jenis_produksi AS jenis,
-                    ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal BETWEEN {fi}::date AND {l}::date),0)::numeric,4)::float AS bulan_ini,
-                    ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal BETWEEN {pf}::date AND {pl}::date),0)::numeric,4)::float AS bulan_lalu,
-                    ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal <= {l}::date),0)::numeric,4)::float AS sd_bulan_ini
+                    ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal >= {fi}::date),0)::numeric,4)::float AS bulan_ini,
+                    ROUND(COALESCE(SUM(h.volume_olahan_m3) FILTER (WHERE pr.tanggal < {fi}::date),0)::numeric,4)::float AS sd_bulan_lalu,
+                    ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS sd_bulan_ini
              FROM t_produksi_hasil h JOIN t_produksi pr ON pr.id = h.produksi_id
-             WHERE h.industri_nama={nama} AND NOT pr.saldo_awal{wp} GROUP BY 1"
+             WHERE h.industri_nama={nama} AND NOT pr.saldo_awal
+               AND pr.tanggal BETWEEN {aw}::date AND {l}::date{wp} GROUP BY 1"
         ),
     )
     .await?;
     let mut p = Param::default();
-    let (nama, l, fi, pf, pl) = (
-        p.ikat_str(INDUSTRI_NAMA), p.ikat_str(&d_last), p.ikat_str(&d_first), p.ikat_str(&d_pfirst), p.ikat_str(&d_plast),
-    );
-    let wk = wk_(&mut p);
+    let (nama, l, fi, aw) = (p.ikat_str(INDUSTRI_NAMA), p.ikat_str(&d_last), p.ikat_str(&d_first), p.ikat_str(&d_awal));
+    let wk = tpk.as_ref().map(|x| format!(" AND p.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
     let jual_per = baris(
         &s,
         &p,
         &format!(
-            "SELECT jenis_produksi AS jenis,
-                    ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal BETWEEN {fi}::date AND {l}::date),0)::numeric,4)::float AS bulan_ini,
-                    ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal BETWEEN {pf}::date AND {pl}::date),0)::numeric,4)::float AS bulan_lalu,
-                    ROUND(COALESCE(SUM(volume_m3) FILTER (WHERE tanggal <= {l}::date),0)::numeric,4)::float AS sd_bulan_ini,
-                    ROUND(COALESCE(SUM(nilai) FILTER (WHERE tanggal <= {l}::date),0)::numeric,2)::float AS nilai_sd
-             FROM t_penjualan_olahan WHERE industri_nama={nama}{wk} GROUP BY 1"
+            "SELECT p.jenis_produksi AS jenis,
+                    ROUND(COALESCE(SUM(v.vol) FILTER (WHERE p.tanggal >= {fi}::date),0)::numeric,4)::float AS bulan_ini,
+                    ROUND(COALESCE(SUM(v.vol) FILTER (WHERE p.tanggal < {fi}::date),0)::numeric,4)::float AS sd_bulan_lalu,
+                    ROUND(COALESCE(SUM(v.vol),0)::numeric,4)::float AS sd_bulan_ini,
+                    ROUND(COALESCE(SUM(p.nilai),0)::numeric,2)::float AS nilai_sd
+             FROM t_penjualan_olahan p
+             CROSS JOIN LATERAL (SELECT COALESCE((SELECT SUM(i.volume_m3) FROM t_penjualan_olahan_item i WHERE i.penjualan_id = p.id),
+                                                 p.volume_m3) AS vol) v
+             WHERE p.industri_nama={nama} AND p.tanggal BETWEEN {aw}::date AND {l}::date{wk} GROUP BY 1"
         ),
     )
     .await?;
@@ -1079,7 +1118,7 @@ async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
             .map(|j| match rows.iter().find(|r| t(r, "jenis") == Some(j)) {
                 Some(r) => Value::Object(r.clone()),
                 None => {
-                    let mut m = json!({ "jenis": j, "bulan_ini": 0, "bulan_lalu": 0, "sd_bulan_ini": 0 });
+                    let mut m = json!({ "jenis": j, "bulan_ini": 0, "sd_bulan_lalu": 0, "sd_bulan_ini": 0 });
                     if dengan_nilai {
                         m["nilai_sd"] = json!(0);
                     }
@@ -1094,7 +1133,7 @@ async fn rekap(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
             "tahun": tahun, "bulan": bulan, "tpk": tpk,
             "periode": {
                 "mode": if pakai_rentang { "rentang" } else { "bulan" },
-                "dari": d_first, "sampai": d_last, "pembanding_dari": d_pfirst, "pembanding_sampai": d_plast,
+                "dari": d_first, "sampai": d_last, "awal_tahun": d_awal, "sd_lalu_sampai": d_sebelum,
             },
             "stok_bahan_baku": stok_bahan,
             "stok_produk": stok_produk,

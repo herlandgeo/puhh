@@ -6,7 +6,7 @@ import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, Boxes, MapPin } from 'lucide-react'
 import { tahunOptions } from '../../utils/tahun'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT, fmtVol as fmtKB, fmtTgl } from '../../utils/fmt'
 import { useTpk, namaTpk, pTgl, FilterTanggal, JENIS_META, BULAN_NAMA, Kpi, Loading, type Rentang } from './kerangka'
 import type { Rec } from '../../types/data'
 
@@ -68,6 +68,10 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kode, tahun, bulan, rentang.dari, rentang.ke])
 
+  const rentangAktif = Boolean(rentang.dari || rentang.ke)
+  // s.d lalu + ini = s.d ini (sejak 1 Januari), sama dengan Rekap Bulanan aplikasi utama
+  const judulIni = rentangAktif ? 'Periode Ini' : `Bulan Ini (${BULAN_NAMA[bulan]})`
+  const judulLalu = rentangAktif ? 'Sebelum Periode' : 'Bulan Lalu'
   const kelLabel = (k: string) => k === 'Meranti' ? 'Meranti' : k === 'RC' ? 'Rimba Campuran' : k
   const totBahan = (d?.stok_bahan_baku || []).reduce((a: number, r: Rec) => a + (r.stok || 0), 0)
   const totProd = (d?.stok_produk || []).reduce((a: number, r: Rec) => a + (r.stok || 0), 0)
@@ -78,17 +82,14 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
         <MapPin size={16} /> {nama}
         {d?.periode && (
           <span className="text-xs font-normal" style={{ color: 'var(--c-text2)' }}>
-            · {d.periode.dari} s/d {d.periode.sampai}
-            {d.periode.mode === 'rentang'
-              ? ` (pembanding ${d.periode.pembanding_dari} s/d ${d.periode.pembanding_sampai})`
-              : ''}
+            · periode {fmtTgl(d.periode.dari)} s.d {fmtTgl(d.periode.sampai)} · kumulatif sejak {fmtTgl(d.periode.awal_tahun)}
           </span>
         )}
       </div>
       {loading && !d ? <Loading /> : (
         <>
           <div className="kpi-sel">
-            <Kpi label="Stok Bahan Baku" value={`${fmtV(totBahan)} m³`} icon={Package} color="var(--c-accent)" />
+            <Kpi label="Stok Bahan Baku" value={`${fmtKB(totBahan)} m³`} icon={Package} color="var(--c-accent)" />
             <Kpi label="Stok Produk Olahan" value={`${fmtV(totProd)} m³`} icon={Boxes} color="var(--t-teal-kuat)" />
           </div>
 
@@ -104,9 +105,9 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
                   ) : (d?.stok_bahan_baku || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{kelLabel(r.kelompok)}</td>
-                      <td className="num font-mono">{fmtV(r.masuk)}</td>
-                      <td className="num font-mono">{fmtV(r.dipakai)}</td>
-                      <td className="num font-mono font-bold">{fmtV(r.stok)}</td>
+                      <td className="num font-mono">{fmtKB(r.masuk)}</td>
+                      <td className="num font-mono">{fmtKB(r.dipakai)}</td>
+                      <td className="num font-mono font-bold">{fmtKB(r.stok)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -144,12 +145,12 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
             <div className="px-4 py-3 font-bold" style={{ color: 'var(--c-text)' }}>Produksi (Volume Olahan m³)</div>
             <div className="overflow-x-auto">
               <table className="tbl">
-                <thead><tr><th>Jenis</th><th className="num">Bulan Lalu</th><th className="num">Bulan Ini ({BULAN_NAMA[bulan]})</th><th className="num">s.d Bulan Ini</th></tr></thead>
+                <thead><tr><th>Jenis</th><th className="num">s.d {judulLalu}</th><th className="num">{judulIni}</th><th className="num">s.d {judulIni}</th></tr></thead>
                 <tbody>
                   {(d?.produksi_periode || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{JENIS_META[r.jenis]?.label || r.jenis}</td>
-                      <td className="num font-mono">{fmtV(r.bulan_lalu)}</td>
+                      <td className="num font-mono">{fmtV(r.sd_bulan_lalu)}</td>
                       <td className="num font-mono font-bold">{fmtV(r.bulan_ini)}</td>
                       <td className="num font-mono">{fmtV(r.sd_bulan_ini)}</td>
                     </tr>
@@ -164,12 +165,12 @@ function RekapTpk({ kode, nama, tahun, bulan, rentang = {} }: {
             <div className="px-4 py-3 font-bold" style={{ color: 'var(--c-text)' }}>Penjualan Produk (Volume m³)</div>
             <div className="overflow-x-auto">
               <table className="tbl">
-                <thead><tr><th>Jenis</th><th className="num">Bulan Lalu</th><th className="num">Bulan Ini</th><th className="num">s.d Bulan Ini</th><th className="num">Nilai s.d Bulan Ini</th></tr></thead>
+                <thead><tr><th>Jenis</th><th className="num">s.d {judulLalu}</th><th className="num">{judulIni}</th><th className="num">s.d {judulIni}</th><th className="num">Nilai s.d {judulIni}</th></tr></thead>
                 <tbody>
                   {(d?.penjualan_periode || []).map((r: Rec, i: number) => (
                     <tr key={i}>
                       <td>{JENIS_META[r.jenis]?.label || r.jenis}</td>
-                      <td className="num font-mono">{fmtV(r.bulan_lalu)}</td>
+                      <td className="num font-mono">{fmtV(r.sd_bulan_lalu)}</td>
                       <td className="num font-mono font-bold">{fmtV(r.bulan_ini)}</td>
                       <td className="num font-mono">{fmtV(r.sd_bulan_ini)}</td>
                       <td className="num font-mono">{r.nilai_sd ? `Rp ${fmtN(Math.round(r.nilai_sd))}` : '-'}</td>

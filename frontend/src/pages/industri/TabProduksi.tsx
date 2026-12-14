@@ -11,7 +11,7 @@ import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
 import { fmtTgl, tglLokal } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtVol as fmtKB, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, useBisaTulis, type Rentang } from './kerangka'
 import LaporanPenggunaanKB from './LaporanPenggunaanKB'
 
@@ -254,7 +254,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
             </button>
             {groups && (
               <div className="text-xs mt-2" style={{ color: 'var(--c-text2)' }}>
-                {bahanList.length} batang · <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV(totalBahan)} m³</span>
+                {bahanList.length} batang · <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtKB(totalBahan)} m³</span>
               </div>
             )}
           </div>
@@ -268,7 +268,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
                   {g.kelompok_jenis === 'Meranti'
                     ? <span className="badge badge-teal">Meranti</span>
                     : <span className="badge badge-blue">{g.kelompok_jenis === 'RC' ? 'Rimba Campuran' : g.kelompok_jenis}</span>}
-                  <span className="text-xs font-mono font-bold" style={{ color: 'var(--c-text)' }}>{fmtV(g.total_volume)} m³</span>
+                  <span className="text-xs font-mono font-bold" style={{ color: 'var(--c-text)' }}>{fmtKB(g.total_volume)} m³</span>
                 </div>
                 <div className="text-xs" style={{ color: 'var(--c-text3)' }}>{fmtN(g.count)} batang</div>
               </div>
@@ -469,7 +469,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
       <div className="overflow-x-auto">
         <KpiStrip items={[
           { label: `Produksi ${m.label}`, ikon: m.icon, warna: m.color, nilai: fmtN(rows.length), sub: 'kegiatan' },
-          { label: 'Bahan Baku', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
+          { label: 'Bahan Baku', nilai: `${fmtKB(rows.reduce((a: number, r: Rec) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
           { label: 'Vol Olahan', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_olahan_m3) || 0), 0))} m³`, warna: 'var(--t-teal-kuat)' },
         ]} />
         <TabelAtribut
@@ -484,7 +484,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
         ? { background: 'var(--t-ungu-bg3)', color: 'var(--t-ungu-tx3)', border: '1px solid var(--t-ungu-garis2)' }
         : { background: 'var(--t-hijau-bg3)', color: 'var(--t-hijau-tx3)', border: '1px solid var(--t-hijau-garis2)' }}>{namaTpk(daftar, r.kode_tpk)}</span> },
     { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
-    { kunci: 'bahan_baku_m3', label: 'Bahan Baku (m³)', lebar: 115, num: true, nilai: r => Number(r.bahan_baku_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Bahan baku' },
+    { kunci: 'bahan_baku_m3', label: 'Bahan Baku (m³)', lebar: 115, num: true, nilai: r => Number(r.bahan_baku_m3) || 0, format: fmtKB, jumlah: true, labelJumlah: 'Bahan baku' },
     { kunci: 'hasil_count', label: 'Set Ukuran', lebar: 80, num: true, format: v => fmtN(v) },
     { kunci: 'volume_olahan_m3', label: 'Vol Olahan (m³)', lebar: 115, num: true, nilai: r => Number(r.volume_olahan_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Olahan' },
     !isGerg && { kunci: 'berat_ton', label: 'Berat (ton)', lebar: 90, num: true, format: v => v ? fmtT(v) : '' },
@@ -608,7 +608,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d:
                   <td className="text-xs">{b.kelompok_jenis || '-'}</td>
                   <td className="text-xs">{b.jenis || '-'}</td>
                   <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{b.no_skshhk || '-'}</td>
-                  <td className="num font-mono">{fmtV(b.volume_m3)}</td>
+                  <td className="num font-mono">{fmtKB(b.volume_m3)}</td>
                 </tr>
               ))}
             </tbody>
