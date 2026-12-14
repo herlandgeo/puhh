@@ -3,7 +3,8 @@
  *
  * Rencana tebang (LHC) & realisasi pengukuran per blok × petak dihitung backend untuk blok RKT tahun
  * terpilih; layar ini mengisi Kendala, Saran, dan penanda tangan (disimpan per tahun). Petak tanpa
- * realisasi pengukuran bisa tidak diikutkan (centang); persentase, Pratinjau & Ekspor ikut (`kecuali`).
+ * realisasi pengukuran bisa tidak diikutkan (centang, disimpan bersama isian per tahun); persentase, Pratinjau &
+ * Ekspor ikut pilihan di layar (`kecuali`).
  */
 import { useEffect, useState } from 'react'
 import { FileSpreadsheet, RefreshCw, Save } from 'lucide-react'
@@ -19,13 +20,13 @@ import Spinner, { Field } from '../../components/Spinner'
 
 interface Petak { petak: string; n: number; vol: number; btg: number; vol_ukur: number }
 interface Blok { kode_blok: string; label: string; petak: Petak[] }
-interface Isian { kendala: string[]; saran: string[]; ttd_gm: number | null; ttd_kasie: number | null; ttd_ganisph: number | null }
+interface Isian { kendala: string[]; saran: string[]; ttd_gm: number | null; ttd_kasie: number | null; ttd_ganisph: number | null; kecuali?: string[] }
 interface Petugas { id: number; nama: string; jabatan: string | null; jenis: string | null; no_reg: string | null }
 interface Jawaban { tahun: number; blok: Blok[]; isian: Isian; tersimpan: boolean; petugas: Petugas[] }
 type Ttd = Pick<Isian, 'ttd_gm' | 'ttd_kasie' | 'ttd_ganisph'>
 
 const url = (tahun: number, kecuali: Set<string>) =>
-  `/api/laporan/monev-puhh/download?tahun=${tahun}${kecuali.size ? `&kecuali=${encodeURIComponent([...kecuali].join(','))}` : ''}`
+  `/api/laporan/monev-puhh/download?tahun=${tahun}&kecuali=${encodeURIComponent([...kecuali].join(','))}`
 const kunci = (b: Blok, p: Petak) => `${b.kode_blok}|${p.petak}`
 // persen 2 desimal, sama dengan Excel (ROUND(a/b*100,2))
 const pct = (a: number, b: number) => (b ? fmtNum((a / b) * 100, 2) : '')
@@ -67,7 +68,7 @@ export function TabMonevPuhh() {
     try {
       const { data: d } = await api.get<Jawaban>('/laporan/monev-puhh', { params: { tahun } })
       setData(d)
-      setKecuali(new Set())
+      setKecuali(new Set(d.isian.kecuali ?? []))
       setKendala(d.isian.kendala.join('\n'))
       setSaran(d.isian.saran.join('\n'))
       setTtd({ ttd_gm: d.isian.ttd_gm, ttd_kasie: d.isian.ttd_kasie, ttd_ganisph: d.isian.ttd_ganisph })
@@ -80,7 +81,7 @@ export function TabMonevPuhh() {
   const kirim = async () => {
     setSimpan(true)
     try {
-      await api.put('/laporan/monev-puhh', { tahun, isian: { kendala: butir(kendala), saran: butir(saran), ...ttd } })
+      await api.put('/laporan/monev-puhh', { tahun, isian: { kendala: butir(kendala), saran: butir(saran), ...ttd, kecuali: [...kecuali] } })
       toast.success(`Isian Monev PUHH ${tahun} disimpan`)
       await load()
     } catch (e) { tampilGalat(e, 'Gagal menyimpan isian') }
@@ -92,7 +93,7 @@ export function TabMonevPuhh() {
   const semua = blokIkut.flatMap(b => b.petak)
   const tot = jumlah(semua)
   const tanpaUkur = (data?.blok ?? []).flatMap(b => b.petak.filter(p => p.btg <= 0).map(p => kunci(b, p)))
-  const ubahIkut = (k: string, ya: boolean) => setKecuali(s => { const n = new Set(s); if (ya) n.delete(k); else n.add(k); return n })
+  const ubahIkut = (k: string, ya: boolean) => { setKecuali(s => { const n = new Set(s); if (ya) n.delete(k); else n.add(k); return n }); setBerubah(true) }
   const pilihTtd = (k: keyof Ttd, label: string, jenis: string) => (
     <Field label={label}>
       <select className="input text-sm" value={ttd[k] ?? ''}
@@ -141,14 +142,14 @@ export function TabMonevPuhh() {
         <label className="flex items-center gap-2 text-xs px-1" style={{ minHeight: 24 }}>
           <input type="checkbox" checked={kecuali.size === 0}
             ref={el => { if (el) el.indeterminate = kecuali.size > 0 && kecuali.size < tanpaUkur.length }}
-            onChange={e => setKecuali(e.target.checked ? new Set() : new Set(tanpaUkur))} />
+            onChange={e => { setKecuali(e.target.checked ? new Set() : new Set(tanpaUkur)); setBerubah(true) }} />
           Ikutkan petak tanpa realisasi pengukuran ({fmtInt(tanpaUkur.length - kecuali.size)} dari {fmtInt(tanpaUkur.length)} petak) —
           petak yang tidak dicentang dikeluarkan dari tabel, persentase, Pratinjau & Ekspor
         </label>
       )}
       {berubah && (
         <div className="text-xs px-1" style={{ color: 'var(--c-warn)' }}>
-          Ada perubahan isian yang belum disimpan — Pratinjau & Ekspor memakai isian tersimpan.
+          Ada perubahan yang belum disimpan — Kendala, Saran & penanda tangan di Pratinjau/Ekspor memakai isian tersimpan; pilihan petak memakai yang tampil di layar.
         </div>
       )}
 

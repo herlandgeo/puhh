@@ -2,7 +2,8 @@
 //!
 //! `GET /api/laporan/monev-puhh?tahun=` (data + isian + petugas, SATU kueri), `PUT` (isian, operator+),
 //! `GET …/download?tahun=&kecuali=` (Excel dibangun dari kode, meniru formulir). `kecuali` = daftar
-//! `kode_blok|petak` dipisah koma: petak TANPA realisasi pengukuran yang tidak diikutkan (menaikkan persentase).
+//! `kode_blok|petak` dipisah koma: petak TANPA realisasi pengukuran yang tidak diikutkan (menaikkan persentase);
+//! tanpa parameter `kecuali` dipakai pilihan tersimpan (`Isian::kecuali`, per tahun).
 //! Nama blok = `m_blok_rkt.nama_blok` (kosong = kode blok).
 //! Blok = `m_blok_rkt.tahun_rkt = tahun` (RKT tahun itu + CO yang dikerjakan tahun itu).
 //! Rencana Tebang = pohon LHC per blok × petak. Pengukuran = batang `t_lhc_pengukuran` yang barcodenya
@@ -87,6 +88,8 @@ struct Isian {
     ttd_gm: Option<i64>,
     ttd_kasie: Option<i64>,
     ttd_ganisph: Option<i64>,
+    /// petak tanpa realisasi yang tidak diikutkan, kunci `kode_blok|petak`
+    kecuali: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -187,6 +190,13 @@ async fn simpan_isian(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
             return galat(StatusCode::BAD_REQUEST, "Kendala/saran terlalu panjang (≤ 50 butir, ≤ 2000 karakter per butir)");
         }
     }
+    isi.kecuali.iter_mut().for_each(|t| *t = t.trim().to_string());
+    isi.kecuali.retain(|t| !t.is_empty() && !t.contains(','));
+    isi.kecuali.sort();
+    isi.kecuali.dedup();
+    if isi.kecuali.len() > 5000 || isi.kecuali.iter().any(|t| t.chars().count() > 200) {
+        return galat(StatusCode::BAD_REQUEST, "Daftar petak dikecualikan terlalu panjang");
+    }
     let teks = serde_json::to_string(&isi).map_err(|_| galat_500())?;
     let mut p = Param::default();
     let (tk, tv) = (p.ikat_str(&format!("monev_puhh_{y}")), p.ikat_str(&teks));
@@ -205,7 +215,8 @@ async fn simpan_isian(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
 async fn unduh(_u: AuthUser, State(s): State<AppState>, axum::extract::Query(a): Q) -> Hasil {
     let y = tahun_arg(&a)?;
     let mut d = muat(&s, y).await?;
-    saring(&mut d.blok, &arg(&a, "kecuali"));
+    let kecuali = a.get("kecuali").cloned().unwrap_or_else(|| d.isian.kecuali.join(","));
+    saring(&mut d.blok, &kecuali);
     let kode_form = crate::dokumen_iso::no_register(&s.pool, KUNCI_ISO).await;
     let bytes = buat_xlsx(&d, y, &kode_form).map_err(|e| {
         eprintln!("Galat Excel Monev PUHH: {e}");
