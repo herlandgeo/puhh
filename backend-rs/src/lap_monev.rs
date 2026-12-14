@@ -1,10 +1,13 @@
 //! Laporan Monitoring dan Evaluasi Penatausahaan Hasil Hutan (formulir ITCI.FRM.PUH.01.11.00).
 //!
 //! `GET /api/laporan/monev-puhh?tahun=` (data + isian + petugas, SATU kueri), `PUT` (isian, operator+),
-//! `GET …/download?tahun=` (Excel dibangun dari kode, meniru formulir).
+//! `GET …/download?tahun=&kecuali=` (Excel dibangun dari kode, meniru formulir). `kecuali` = daftar
+//! `kode_blok|petak` dipisah koma: petak TANPA realisasi pengukuran yang tidak diikutkan (menaikkan persentase).
+//! Nama blok = `m_blok_rkt.nama_blok` (kosong = kode blok).
 //! Blok = `m_blok_rkt.tahun_rkt = tahun` (RKT tahun itu + CO yang dikerjakan tahun itu).
 //! Rencana Tebang = pohon LHC per blok × petak. Pengukuran = batang `t_lhc_pengukuran` yang barcodenya
-//! (tanpa akhiran `.NN`) cocok dengan pohon LHC petak itu, seluruh waktu. Persentase = rumus Excel.
+//! (tanpa akhiran `.NN`) cocok dengan pohon LHC petak itu, seluruh waktu. Persentase = rumus Excel
+//! `ROUND(a/b*100,2)` (angka biasa, kolomnya sudah berjudul %).
 //! Isian (kendala, saran, penanda tangan) disimpan di `t_app_config` kunci `monev_puhh_<tahun>`.
 
 use crate::auth::AppState;
@@ -29,10 +32,11 @@ const KUNCI_ISO: &str = "monev_puhh";
 const FONT: &str = "DIN Light";
 const N0: &str = "#,##0;-#,##0;\"-\"";
 const N2: &str = "#,##0.00;-#,##0.00;\"-\"";
-const PERSEN: &str = "0.0%";
+const PERSEN: &str = "0.00";
 
 const SQL: &str = r#"
-WITH b AS (SELECT kode_blok FROM m_blok_rkt WHERE TRIM(tahun_rkt) = $1::int::text),
+WITH b AS (SELECT kode_blok, COALESCE(NULLIF(TRIM(nama_blok), ''), kode_blok) AS nama_blok
+            FROM m_blok_rkt WHERE TRIM(tahun_rkt) = $1::int::text),
 lhc AS (SELECT kode_blok, UPPER(TRIM(id_petak)) AS petak, id_barcode, volume_m3
           FROM t_lhc WHERE kode_blok IN (SELECT kode_blok FROM b) AND COALESCE(TRIM(id_petak), '') <> ''),
 rt AS (SELECT kode_blok, petak, COUNT(*)::float8 AS n, COALESCE(SUM(volume_m3), 0)::float8 AS vol FROM lhc GROUP BY 1, 2),
@@ -41,9 +45,9 @@ uk AS (SELECT pohon.kode_blok, pohon.petak, COUNT(*)::float8 AS btg, COALESCE(SU
          FROM t_lhc_pengukuran p JOIN pohon ON regexp_replace(p.id_barcode, '\.\d+$', '') = pohon.id_barcode
         GROUP BY 1, 2)
 SELECT json_build_object(
-  'baris', COALESCE((SELECT json_agg(json_build_object('kode_blok', rt.kode_blok, 'petak', rt.petak, 'n', rt.n, 'vol', rt.vol,
+  'baris', COALESCE((SELECT json_agg(json_build_object('kode_blok', rt.kode_blok, 'nama_blok', b.nama_blok, 'petak', rt.petak, 'n', rt.n, 'vol', rt.vol,
                                      'btg', COALESCE(uk.btg, 0), 'vol_ukur', COALESCE(uk.vol, 0)) ORDER BY rt.kode_blok COLLATE "C", rt.petak COLLATE "C")
-                       FROM rt LEFT JOIN uk USING (kode_blok, petak)), '[]'::json),
+                       FROM rt JOIN b USING (kode_blok) LEFT JOIN uk USING (kode_blok, petak)), '[]'::json),
   'isian', (SELECT value::json FROM t_app_config WHERE key = 'monev_puhh_' || $1::text),
   'petugas', COALESCE((SELECT json_agg(json_build_object('id', id, 'nama', nama, 'jabatan', jabatan, 'jenis', jenis, 'no_reg', no_reg)
                                 ORDER BY jenis, nama) FROM m_petugas WHERE status = 'Aktif'), '[]'::json))"#;
@@ -51,6 +55,7 @@ SELECT json_build_object(
 #[derive(Deserialize)]
 struct BarisDb {
     kode_blok: String,
+    nama_blok: String,
     petak: String,
     n: f64,
     vol: f64,
@@ -103,26 +108,31 @@ struct Data {
     petugas: Vec<Petugas>,
 }
 
-/// `THPB-KUKAR-RKT-CO 2025` → `THP-B CO RKT 2025`, `TPTJ-KUKAR-RKT 2026` → `TPTJ RKT 2026` (penulisan formulir).
-fn label_blok(k: &str) -> String {
-    let mut s = k.trim().replace("-KUKAR", "");
-    if let Some(sisa) = s.strip_prefix("THPB") {
-        s = format!("THP-B{sisa}");
-    }
-    s.replace("-RKT-CO ", " CO RKT ").replace("-RKT ", " RKT ")
-}
-
 fn susun(rows: Vec<BarisDb>) -> Vec<Blok> {
     let mut out: Vec<Blok> = Vec::new();
     for r in rows {
         if out.last().map(|b| b.kode_blok != r.kode_blok).unwrap_or(true) {
-            out.push(Blok { label: label_blok(&r.kode_blok), kode_blok: r.kode_blok.clone(), petak: Vec::new() });
+            out.push(Blok { label: r.nama_blok.clone(), kode_blok: r.kode_blok.clone(), petak: Vec::new() });
         }
         if let Some(b) = out.last_mut() {
             b.petak.push(Petak { petak: r.petak, n: r.n, vol: r.vol, btg: r.btg, vol_ukur: r.vol_ukur });
         }
     }
     out
+}
+
+/// Buang petak tanpa realisasi pengukuran yang kuncinya (`kode_blok|petak`) ada di `kecuali`; blok kosong ikut hilang.
+/// Petak yang sudah diukur tidak bisa dikecualikan.
+fn saring(blok: &mut Vec<Blok>, kecuali: &str) {
+    let k: std::collections::HashSet<&str> = kecuali.split(',').map(str::trim).filter(|x| !x.is_empty()).collect();
+    if k.is_empty() {
+        return;
+    }
+    for b in blok.iter_mut() {
+        let kode = b.kode_blok.clone();
+        b.petak.retain(|p| p.btg > 0.0 || !k.contains(format!("{kode}|{}", p.petak).as_str()));
+    }
+    blok.retain(|b| !b.petak.is_empty());
 }
 
 fn tahun_arg(a: &HashMap<String, String>) -> Result<i32, ApiError> {
@@ -194,7 +204,8 @@ async fn simpan_isian(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
 
 async fn unduh(_u: AuthUser, State(s): State<AppState>, axum::extract::Query(a): Q) -> Hasil {
     let y = tahun_arg(&a)?;
-    let d = muat(&s, y).await?;
+    let mut d = muat(&s, y).await?;
+    saring(&mut d.blok, &arg(&a, "kecuali"));
     let kode_form = crate::dokumen_iso::no_register(&s.pool, KUNCI_ISO).await;
     let bytes = buat_xlsx(&d, y, &kode_form).map_err(|e| {
         eprintln!("Galat Excel Monev PUHH: {e}");
@@ -217,9 +228,9 @@ fn sel() -> F {
 /// Rumus pembagian sebagai persen (kosong bila pembaginya nol) beserta hasil tersimpannya.
 fn tulis_persen(ws: &mut Worksheet, r: u32, c: u16, a: (u32, u16, f64), b: (u32, u16, f64), g: &F) -> Result<(), XlsxError> {
     let (sa, sb) = (alamat(a.0, a.1), alamat(b.0, b.1));
-    let rumus = format!("IF(N({sb})=0,\"\",{sa}/{sb})");
+    let rumus = format!("IF(N({sb})=0,\"\",ROUND({sa}/{sb}*100,2))");
     if b.2 != 0.0 {
-        tulis(ws, r, c, V::RN(&rumus, a.2 / b.2), g)
+        tulis(ws, r, c, V::RN(&rumus, (a.2 / b.2 * 10_000.0).round() / 100.0), g)
     } else {
         tulis(ws, r, c, V::RT(&rumus, ""), g)
     }
@@ -408,16 +419,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn label_blok_formulir() {
-        assert_eq!(label_blok("THPB-KUKAR-RKT 2026"), "THP-B RKT 2026");
-        assert_eq!(label_blok("THPB-KUKAR-RKT-CO 2025"), "THP-B CO RKT 2025");
-        assert_eq!(label_blok("TPTJ-KUKAR-RKT 2026"), "TPTJ RKT 2026");
+    fn petak_tanpa_ukur_bisa_dikecualikan() {
+        let p = |petak: &str, btg: f64| BarisDb {
+            kode_blok: "B1".into(), nama_blok: "Blok 1".into(), petak: petak.into(), n: 10.0, vol: 5.0, btg, vol_ukur: btg,
+        };
+        let mut b = susun(vec![p("A", 4.0), p("B", 0.0), p("C", 0.0)]);
+        assert_eq!(b[0].label, "Blok 1");
+        saring(&mut b, "B1|B, B1|A");
+        // A sudah diukur: tetap; B dikecualikan; C tetap
+        assert_eq!(b[0].petak.iter().map(|x| x.petak.as_str()).collect::<Vec<_>>(), ["A", "C"]);
+        saring(&mut b, "B1|C");
+        assert_eq!(b[0].petak.len(), 1);
+        let mut kosong = susun(vec![p("Z", 0.0)]);
+        saring(&mut kosong, "B1|Z");
+        assert!(kosong.is_empty());
     }
 
     #[test]
     fn excel_monev_terbentuk() {
         let p = |petak: &str, btg: f64| BarisDb {
-            kode_blok: "TPTJ-KUKAR-RKT 2026".into(), petak: petak.into(), n: 302.0, vol: 747.06,
+            kode_blok: "TPTJ-KUKAR-RKT 2026".into(), nama_blok: "TPTJ-KUKAR-RKT 2026".into(), petak: petak.into(), n: 302.0, vol: 747.06,
             btg, vol_ukur: if btg > 0.0 { 390.42 } else { 0.0 },
         };
         let d = Data { blok: susun(vec![p("AK25", 213.0), p("AM25", 0.0)]), isian: Isian::default(), tersimpan: false, petugas: vec![] };

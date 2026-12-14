@@ -1364,3 +1364,6 @@ aside label { font-size: 11px; color: var(--c-text2); }
 :root:not([data-theme="dark"]) .text-green-400,
 :root:not([data-theme="dark"]) .text-green-300 { color: var(--t-hijau-tx2); }
 :root:not([data-theme="dark"]) .text-teal-400  { color: var(--c-accent); }
+
+/* Tabel yang meniru laporan Excel (mis. Monev PUHH): font laporan seragam DIN Light, menimpa font kepala & angka .tbl */
+.tbl.font-laporan, .tbl.font-laporan th, .tbl.font-laporan td { font-family: 'DIN Light', 'FF DIN', 'DIN', sans-serif; }
