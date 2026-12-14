@@ -671,7 +671,7 @@ function UploadLHPModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
             <Download size={20} className="flex-shrink-0"/>
             <div>
               <div className="font-bold text-sm">Unduh Template Excel LHP (.xlsx)</div>
-              <div className="text-xs opacity-75 mt-0.5">12 kolom · No.LHP & Tanggal LHP · Validasi otomatis vs Data Pengukuran</div>
+              <div className="text-xs opacity-75 mt-0.5">12 kolom · No.LHP & Tanggal LHP · Validasi otomatis & Data Pengukuran</div>
             </div>
           </button>
           <div className="rounded-xl p-3 text-xs space-y-1"

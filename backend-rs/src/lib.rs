@@ -51,6 +51,7 @@ pub mod mobile;
 pub mod notifikasi;
 pub mod lacak;
 pub mod lap_rencana;
+pub mod lap_monev;
 pub mod master;
 pub mod penarikan;
 pub mod pengukuran;

@@ -493,7 +493,7 @@ fn susun(d: &Data) -> Result<Vec<u8>, printpdf::Error> {
     let peta_lhp: HashMap<&str, &crate::industri::Baris> = d.trend12_lhp.iter().filter_map(|r| t(r, "bulan_key").map(|k| (k, r))).collect();
     let jual: Vec<f64> = kunci.iter().map(|k| peta.get(k.as_str()).map_or(0.0, |r| f(r, "volume"))).collect();
     let lhp: Vec<f64> = kunci.iter().map(|k| peta_lhp.get(k.as_str()).map_or(0.0, |r| f(r, "volume"))).collect();
-    p.bagan_garis("TREND 12 BULAN: LHP vs PENJUALAN (m³)", &labels, &[("LHP", lhp.as_slice(), 0x1A6FC4), ("Penjualan", jual.as_slice(), 0xD97706)]);
+    p.bagan_garis("TREND 12 BULAN: LHP & PENJUALAN (m³)", &labels, &[("LHP", lhp.as_slice(), 0x1A6FC4), ("Penjualan", jual.as_slice(), 0xD97706)]);
     let mut rows: Vec<Baris> = Vec::new();
     let mut tb = [0.0f64; 5];
     let kosong = crate::industri::Baris::new();

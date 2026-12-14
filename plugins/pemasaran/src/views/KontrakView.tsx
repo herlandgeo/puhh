@@ -4,7 +4,7 @@
  * Sama dengan Master Data → Pembeli: buyer & PO bisa diubah, perpanjangan/addendum ditampilkan & bisa dibuat/diubah.
  */
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { api, type Buyer, type Diajukan, type MutasiKontrak, type Po } from '../api'
+import { api, type Buyer, type Diajukan, type MutasiKontrak, type Po, type TahapKontrak } from '../api'
 import {
   KOLOM_BLOK, angka, badanPerpanjangan, badanBlok, blokKeInput, blokKosong, tglInput, validasiBlok, blokTanpaHarga, badanPo, fmtAngka, fmtRp, fmtTgl, poKeInput, ppKeInput, validasiBuyer, validasiPerpanjangan, validasiPo,
   type BlokPpInput, type BuyerInput, type Galat, type Perpanjangan, type PerpanjanganInput, type PoInput,
@@ -41,7 +41,7 @@ export default function KontrakView() {
   // volume bersih mutasi (masuk − keluar) per PO, mutasi batal tidak dihitung
   const bersih = (idPo: number, kel: 'Meranti' | 'RC') => (mutasi.data ?? [])
     .filter(m => !m.dibatalkan_pada && m.kelompok === kel)
-    .reduce((t, m) => t + (m.id_po_tujuan === idPo ? m.volume_m3 : m.id_po_asal === idPo ? -m.volume_m3 : 0), 0)
+    .reduce((t, m) => t + (m.id_po_tujuan === idPo ? m.volume_m3 : 0) - (m.id_po_asal === idPo ? m.volume_m3 : 0), 0)
 
   const daftar = useMemo(() => {
     const q = cari.trim().toLowerCase()
@@ -85,7 +85,7 @@ export default function KontrakView() {
               </div>
               <div className="baris-alat">
                 <button className="btn" onClick={() => buka({ tipe: 'buyer-ubah' })}>Ubah buyer</button>
-                {(po.data?.length ?? 0) > 1 && <button className="btn" onClick={() => buka({ tipe: 'mutasi' })}>Mutasi sisa kontrak</button>}
+                {(po.data?.length ?? 0) > 0 && <button className="btn" onClick={() => buka({ tipe: 'mutasi' })}>Mutasi sisa kontrak</button>}
                 <button className="btn utama" onClick={() => buka({ tipe: 'po-baru' })}>+ PO / kontrak</button>
               </div>
             </div>
@@ -93,12 +93,11 @@ export default function KontrakView() {
             {mode?.tipe === 'buyer-ubah' && <FormBuyer awal={pilih} onSelesai={setelahAjuan} onBatal={() => setMode(null)} />}
 
             <dl className="info-buyer">
-              <Info label="PIC" nilai={[pilih.nama_pic, pilih.jabatan_pic, pilih.hp_pic].filter(Boolean).join(' · ')} />
+              <Info label="PIC" nilai={[pilih.nama_pic, pilih.jabatan_pic].filter(Boolean).join(' · ')} />
+              <Info label="Kontak" nilai={[pilih.hp_pic, pilih.email].filter(Boolean).join(' · ')} />
+              <Info label="SIUP" nilai={pilih.no_siup} />
+              <Info label="IUI" nilai={pilih.no_iui} />
               <Info label="NPWP" nilai={pilih.no_npwp} />
-              <Info label="SIUP / IUI" nilai={[pilih.no_siup, pilih.no_iui].filter(Boolean).join(' / ')} />
-              <Info label="No. kontrak" nilai={pilih.no_kontrak} />
-              <Info label="Masa kontrak" nilai={`${fmtTgl(pilih.tgl_kontrak)} – ${fmtTgl(pilih.tgl_kontrak_berakhir)}`} />
-              <Info label="Volume kontrak" nilai={`Meranti ${fmtAngka(pilih.volume_kontrak_meranti_m3)} · RC ${fmtAngka(pilih.volume_kontrak_rc_m3)} m³`} />
             </dl>
 
             {mode?.tipe === 'po-baru' && <FormPo onSelesai={setelahAjuan} onBatal={() => setMode(null)} idBuyer={pilih.id} />}
@@ -194,7 +193,7 @@ export default function KontrakView() {
                   <tbody>
                     {(mutasi.data ?? []).map(m => (
                       <tr key={m.id} className={m.dibatalkan_pada ? 'redup' : ''}>
-                        <td>{fmtTgl(m.tanggal)}</td><td className="mono">{m.no_po_asal}</td><td className="mono">{m.no_po_tujuan}</td>
+                        <td>{fmtTgl(m.tanggal)}</td><td className="mono">{namaTahap(m.no_po_asal, m.judul_pp_asal)}</td><td className="mono">{namaTahap(m.no_po_tujuan, m.judul_pp_tujuan)}</td>
                         <td>{m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'}</td><td className="num">{fmtAngka(m.volume_m3)}</td>
                         <td>{m.keterangan ?? '—'}</td><td>{m.dibuat_nama ?? '—'}</td>
                         <td>{m.dibatalkan_pada ? `Dibatalkan ${m.dibatalkan_oleh ?? ''}${m.alasan_batal ? `: ${m.alasan_batal}` : ''}` : 'Berlaku'}</td>
@@ -456,58 +455,117 @@ function FormPerpanjangan({ idBuyer, po, pp, onSelesai, onBatal }: {
   )
 }
 
+/** Nama tahap kontrak: No. PO, ditambah judul perpanjangan/addendum bila tahapnya bukan kontrak awal. */
+const namaTahap = (noPo: string, judul: string | null) => (judul ? `${noPo} › ${judul}` : noPo)
+const kunciTahap = (t: { id_po: number; id_pp: number | null }) => `${t.id_po}:${t.id_pp ?? ''}`
+
+type JenisTujuan = 'ada' | 'perpanjangan_baru' | 'kontrak_baru'
+const BARU_KOSONG = { nomor: '', tgl_mulai: '', tgl_berakhir: '', harga_meranti_rp: '', harga_rc_rp: '', keterangan: '' }
+
 function FormMutasi({ idBuyer, pos, onSelesai, onBatal }: { idBuyer: number; pos: Po[]; onSelesai: (d: Diajukan) => void; onBatal: () => void }) {
-  const rekap = useMuat(() => api.rekapPo(idBuyer), [idBuyer])
-  const [i, setI] = useState({ id_po_asal: '', id_po_tujuan: '', kelompok: 'Meranti', volume_m3: '', tanggal: '', keterangan: '' })
+  const tahap = useMuat(() => api.tahapKontrak(idBuyer), [idBuyer])
+  const [i, setI] = useState({ asal: '', kelompok: 'Meranti', volume_m3: '', tanggal: '', keterangan: '', jenis: 'ada' as JenisTujuan, tujuan: '', po_pp: '' })
+  const [baru, setBaru] = useState(BARU_KOSONG)
   const [galat, setGalat] = useState<Galat>({})
   const { kirim, pesan, ajukan } = useAjukan(onSelesai)
   const ubah = (k: keyof typeof i) => (e: { target: { value: string } }) => setI({ ...i, [k]: e.target.value })
-  const asal = rekap.data?.per_po.find(p => String(p.id) === i.id_po_asal)
+  const ubahBaru = (k: keyof typeof baru) => (e: { target: { value: string } }) => setBaru({ ...baru, [k]: e.target.value })
   const k = i.kelompok === 'RC' ? 'rc' : 'meranti'
-  const sisa = asal ? Math.max(0, angka(asal[`volume_kontrak_${k}`]) - angka(asal[`volume_${k}`])) : null
+  const daftar = tahap.data ?? []
+  const asal = daftar.find(t => kunciTahap(t) === i.asal)
+  const sisa = asal ? Math.max(0, asal[`sisa_${k}`]) : null
+  const label = (t: TahapKontrak) => `${namaTahap(t.no_po_kontrak, t.judul ?? (t.id_pp ? '' : 'Kontrak awal'))} · sisa ${fmtAngka(Math.max(0, t[`sisa_${k}`]))} m³`
+  const labelBaru = i.jenis === 'kontrak_baru' ? 'kontrak' : 'perpanjangan/addendum'
 
   function submit(e: FormEvent) {
     e.preventDefault()
     const g: Galat = {}
-    if (!i.id_po_asal) g.id_po_asal = 'Pilih kontrak asal'
-    if (!i.id_po_tujuan) g.id_po_tujuan = 'Pilih kontrak tujuan'
+    if (!asal) g.asal = 'Pilih kontrak/tahap asal'
+    if (i.jenis === 'ada' && !i.tujuan) g.tujuan = 'Pilih kontrak/tahap tujuan'
+    if (i.jenis === 'ada' && i.tujuan === i.asal) g.tujuan = 'Tujuan tidak boleh sama dengan asal'
+    if (i.jenis === 'perpanjangan_baru' && !i.po_pp) g.po_pp = 'Pilih PO yang diperpanjang'
+    if (i.jenis !== 'ada') {
+      if (!baru.nomor.trim()) g.nomor = `Nomor ${labelBaru} wajib diisi`
+      if (baru.tgl_mulai && baru.tgl_berakhir && baru.tgl_berakhir < baru.tgl_mulai) g.tgl_berakhir = 'Sebelum tanggal mulai'
+      if (i.jenis === 'kontrak_baru' && !(angka(baru[`harga_${k}_rp`]) > 0)) g[`harga_${k}_rp`] = 'Harga kelompok yang dipindah wajib diisi'
+    }
     const v = angka(i.volume_m3)
     if (!(v > 0)) g.volume_m3 = 'Volume harus lebih dari 0'
-    else if (sisa != null && v > sisa + 1e-9) g.volume_m3 = `Melebihi sisa kontrak asal (${fmtAngka(sisa)} m³)`
+    else if (sisa != null && v > sisa + 1e-9) g.volume_m3 = `Melebihi sisa tahap asal (${fmtAngka(sisa)} m³)`
     setGalat(g)
-    if (Object.keys(g).length) return
-    void ajukan('POST', `/api/customer/${idBuyer}/mutasi`, { ...i, id_po_asal: Number(i.id_po_asal), id_po_tujuan: Number(i.id_po_tujuan), volume_m3: v })
+    if (Object.keys(g).length || !asal) return
+    const tujuan = daftar.find(t => kunciTahap(t) === i.tujuan)
+    const harga = (x: string) => (x.trim() ? angka(x) : null)
+    void ajukan('POST', `/api/customer/${idBuyer}/mutasi`, {
+      id_po_asal: asal.id_po, id_pp_asal: asal.id_pp, kelompok: i.kelompok, volume_m3: v, tanggal: i.tanggal, keterangan: i.keterangan,
+      tujuan_jenis: i.jenis,
+      id_po_tujuan: i.jenis === 'ada' ? tujuan?.id_po : i.jenis === 'perpanjangan_baru' ? Number(i.po_pp) : null,
+      id_pp_tujuan: i.jenis === 'ada' ? tujuan?.id_pp ?? null : null,
+      baru: i.jenis === 'ada' ? null : { ...baru, nomor: baru.nomor.trim(), harga_meranti_rp: harga(baru.harga_meranti_rp), harga_rc_rp: harga(baru.harga_rc_rp) },
+    })
   }
 
   return (
     <form className="formulir" onSubmit={submit}>
       <h3>Mutasi sisa kontrak</h3>
-      <p className="catatan">Sisa volume yang belum terjual dipindah ke kontrak lain buyer ini (mis. kontrak baru / addendum). Volume pindahan dijual dengan harga kontrak tujuan; nominal penjualan yang sudah terjadi tidak berubah. Riwayatnya tetap tersimpan.</p>
+      <p className="catatan">Sisa volume yang belum terjual pada satu tahap kontrak (kontrak awal atau perpanjangan/addendum) dipindah ke tahap lain, ke perpanjangan/addendum baru, atau ke kontrak baru. Volume pindahan dijual dengan harga tahap tujuan; nominal penjualan yang sudah terjadi tidak berubah. Kontrak atau addendum baru dibuat saat mutasi disetujui.</p>
+      {tahap.galat && <Pesan jenis="galat">Tahap kontrak: {tahap.galat}</Pesan>}
       <div className="isi-grid">
-        <Medan label="Dari kontrak *" galat={galat.id_po_asal}>
-          <select className="input" value={i.id_po_asal} onChange={ubah('id_po_asal')}>
-            <option value="">— Pilih kontrak —</option>
-            {pos.map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak}</option>)}
-          </select>
-        </Medan>
-        <Medan label="Ke kontrak *" galat={galat.id_po_tujuan}>
-          <select className="input" value={i.id_po_tujuan} onChange={ubah('id_po_tujuan')}>
-            <option value="">— Pilih kontrak —</option>
-            {pos.filter(p => String(p.id) !== i.id_po_asal).map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak}</option>)}
-          </select>
-        </Medan>
         <Medan label="Kelompok">
           <select className="input" value={i.kelompok} onChange={ubah('kelompok')}>
             <option value="Meranti">Meranti</option><option value="RC">Rimba Campuran</option>
           </select>
         </Medan>
+        <Medan label="Dari kontrak / tahap *" galat={galat.asal}>
+          <select className="input" value={i.asal} onChange={ubah('asal')} disabled={!tahap.data}>
+            <option value="">{tahap.data ? '— Pilih kontrak / tahap —' : 'Memuat…'}</option>
+            {daftar.map(t => <option key={kunciTahap(t)} value={kunciTahap(t)}>{label(t)}</option>)}
+          </select>
+        </Medan>
         <Medan label={sisa != null ? `Volume (m³) · sisa ${fmtAngka(sisa)}` : 'Volume (m³) *'} galat={galat.volume_m3}>
           <input className="input" inputMode="decimal" value={i.volume_m3} onChange={ubah('volume_m3')} />
         </Medan>
-        <Medan label="Tanggal"><input type="date" className="input" value={i.tanggal} onChange={ubah('tanggal')} /></Medan>
-        <Medan label="Keterangan"><input className="input" value={i.keterangan} onChange={ubah('keterangan')} placeholder="Mis. addendum No. …" /></Medan>
+        <Medan label="Tanggal mutasi"><input type="date" className="input" value={i.tanggal} onChange={ubah('tanggal')} /></Medan>
       </div>
-      {rekap.galat && <Pesan jenis="galat">Sisa kontrak: {rekap.galat}</Pesan>}
+      <fieldset className="pilih-blok">
+        <legend>Pindah ke</legend>
+        {([['ada', 'Kontrak / tahap yang ada'], ['perpanjangan_baru', 'Perpanjangan / addendum baru'], ['kontrak_baru', 'Kontrak baru']] as const).map(([n, t]) => (
+          <label key={n}><input type="radio" name="jenis-tujuan" checked={i.jenis === n} onChange={() => setI({ ...i, jenis: n })} /> {t}</label>
+        ))}
+      </fieldset>
+      <div className="isi-grid">
+        {i.jenis === 'ada' && (
+          <Medan label="Ke kontrak / tahap *" galat={galat.tujuan}>
+            <select className="input" value={i.tujuan} onChange={ubah('tujuan')}>
+              <option value="">— Pilih kontrak / tahap —</option>
+              {daftar.filter(t => kunciTahap(t) !== i.asal).map(t => <option key={kunciTahap(t)} value={kunciTahap(t)}>{label(t)}</option>)}
+            </select>
+          </Medan>
+        )}
+        {i.jenis === 'perpanjangan_baru' && (
+          <Medan label="PO yang diperpanjang *" galat={galat.po_pp}>
+            <select className="input" value={i.po_pp} onChange={ubah('po_pp')}>
+              <option value="">— Pilih PO —</option>
+              {pos.map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak}</option>)}
+            </select>
+          </Medan>
+        )}
+        {i.jenis !== 'ada' && (<>
+          <Medan label={i.jenis === 'kontrak_baru' ? 'No. PO/Kontrak baru *' : 'Judul / No. addendum *'} galat={galat.nomor}>
+            <input className="input" value={baru.nomor} onChange={ubahBaru('nomor')} />
+          </Medan>
+          <Medan label="Tanggal mulai"><input type="date" className="input" value={baru.tgl_mulai} onChange={ubahBaru('tgl_mulai')} /></Medan>
+          <Medan label="Tanggal berakhir" galat={galat.tgl_berakhir}><input type="date" className="input" value={baru.tgl_berakhir} onChange={ubahBaru('tgl_berakhir')} /></Medan>
+          <Medan label={`Harga Meranti /m³${i.jenis === 'perpanjangan_baru' ? ' (kosong = harga PO)' : ''}`} galat={galat.harga_meranti_rp}>
+            <input className="input" inputMode="decimal" value={baru.harga_meranti_rp} onChange={ubahBaru('harga_meranti_rp')} />
+          </Medan>
+          <Medan label={`Harga RC /m³${i.jenis === 'perpanjangan_baru' ? ' (kosong = harga PO)' : ''}`} galat={galat.harga_rc_rp}>
+            <input className="input" inputMode="decimal" value={baru.harga_rc_rp} onChange={ubahBaru('harga_rc_rp')} />
+          </Medan>
+          <Medan label={`Keterangan ${labelBaru}`}><input className="input" value={baru.keterangan} onChange={ubahBaru('keterangan')} /></Medan>
+        </>)}
+        <Medan label="Keterangan mutasi"><input className="input" value={i.keterangan} onChange={ubah('keterangan')} placeholder="Mis. dasar addendum No. …" /></Medan>
+      </div>
       <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks="Ajukan mutasi" />
     </form>
   )
@@ -524,7 +582,7 @@ function FormBatalMutasi({ idBuyer, m, onSelesai, onBatal }: { idBuyer: number; 
   }
   return (
     <form className="formulir" onSubmit={submit}>
-      <h3>Batalkan mutasi {fmtAngka(m.volume_m3)} m³ {m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'}: {m.no_po_asal} → {m.no_po_tujuan}</h3>
+      <h3>Batalkan mutasi {fmtAngka(m.volume_m3)} m³ {m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'}: {namaTahap(m.no_po_asal, m.judul_pp_asal)} → {namaTahap(m.no_po_tujuan, m.judul_pp_tujuan)}</h3>
       <p className="catatan">Mutasi ditandai batal (riwayat tetap ada); kuota kedua kontrak kembali seperti sebelum mutasi.</p>
       <Medan label="Alasan pembatalan *" galat={galat}><input className="input" value={alasan} onChange={e => setAlasan(e.target.value)} /></Medan>
       <Kirim galat={pesan} kirim={kirim} onBatal={onBatal} teks="Ajukan pembatalan" />

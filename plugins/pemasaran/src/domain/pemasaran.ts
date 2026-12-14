@@ -157,6 +157,8 @@ export interface Perpanjangan {
   volume_meranti_m3: Angka; volume_rc_m3: Angka; keterangan: string | null
   harga_meranti_rp?: Angka; harga_rc_rp?: Angka
   blok?: BlokPp[]
+  /** mutasi sisa kontrak bersih ke/dari perpanjangan ini (m³), dari server */
+  mutasi_meranti?: Angka; mutasi_rc?: Angka
 }
 
 /** Kolom angka satu baris rincian blok: tambahan volume dan tarif per kelompok jenis. */
@@ -302,7 +304,9 @@ export interface BarisKontrak {
 
 /** Pecah satu PO menjadi baris kontrak awal + tiap perpanjangan (volume kepala perpanjangan, sama dengan
  *  daftar Kontrak). Realisasi PO dialokasikan berurutan: kontrak awal dulu, lalu perpanjangan menurut
- *  urutannya; kelebihan di atas seluruh kuota masuk baris terakhir. Harga perpanjangan kosong = harga PO. */
+ *  urutannya; kelebihan di atas seluruh kuota masuk baris terakhir. Harga perpanjangan kosong = harga PO.
+ *  Mutasi sisa kontrak ditambahkan ke tahapnya: tiap perpanjangan membawa mutasinya sendiri, sisanya
+ *  (mutasi PO − Σ perpanjangan) milik kontrak awal. */
 export function pecahKontrak(po: PoRealisasi, pp: Perpanjangan[]): BarisKontrak[] {
   const baris: BarisKontrak[] = [{
     kunci: `po-${po.id}`, label: po.no_po_kontrak, awal: true, tgl_mulai: po.tgl_mulai, tgl_berakhir: po.tgl_berakhir,
@@ -310,25 +314,15 @@ export function pecahKontrak(po: PoRealisasi, pp: Perpanjangan[]): BarisKontrak[
     realisasi_meranti: 0, realisasi_rc: 0, harga_meranti: angka(po.harga_meranti_rp), harga_rc: angka(po.harga_rc_rp),
   }, ...[...pp].sort((a, b) => a.id - b.id).map(x => ({
     kunci: `pp-${x.id}`, label: `↳ ${x.judul}`, awal: false, tgl_mulai: x.tgl_mulai, tgl_berakhir: x.tgl_berakhir,
-    kontrak_meranti: angka(x.volume_meranti_m3), kontrak_rc: angka(x.volume_rc_m3), realisasi_meranti: 0, realisasi_rc: 0,
+    kontrak_meranti: Math.max(0, angka(x.volume_meranti_m3) + angka(x.mutasi_meranti)),
+    kontrak_rc: Math.max(0, angka(x.volume_rc_m3) + angka(x.mutasi_rc)), realisasi_meranti: 0, realisasi_rc: 0,
     harga_meranti: angka(x.harga_meranti_rp) || angka(po.harga_meranti_rp), harga_rc: angka(x.harga_rc_rp) || angka(po.harga_rc_rp),
   }))]
-  // mutasi sisa kontrak: masuk = baris sendiri berharga PO ini; keluar = sisa belum terjual, jadi dipotong dari baris terakhir
-  const mm = angka(po.mutasi_meranti), mr = angka(po.mutasi_rc)
-  if (mm > 0 || mr > 0) baris.push({
-    kunci: `mut-${po.id}`, label: '↳ Mutasi masuk', awal: false, tgl_mulai: null, tgl_berakhir: null,
-    kontrak_meranti: Math.max(0, mm), kontrak_rc: Math.max(0, mr), realisasi_meranti: 0, realisasi_rc: 0,
-    harga_meranti: angka(po.harga_meranti_rp), harga_rc: angka(po.harga_rc_rp),
-  })
-  const kurangi = (keluar: number, kuota: 'kontrak_meranti' | 'kontrak_rc') => {
-    for (let i = baris.length - 1; i >= 0 && keluar > 0; i--) {
-      const a = Math.min(keluar, baris[i][kuota])
-      baris[i][kuota] -= a
-      keluar -= a
-    }
-  }
-  kurangi(-mm, 'kontrak_meranti')
-  kurangi(-mr, 'kontrak_rc')
+  // mutasi kontrak awal = mutasi PO − mutasi milik perpanjangan
+  const awalM = angka(po.mutasi_meranti) - pp.reduce((t, x) => t + angka(x.mutasi_meranti), 0)
+  const awalR = angka(po.mutasi_rc) - pp.reduce((t, x) => t + angka(x.mutasi_rc), 0)
+  baris[0].kontrak_meranti = Math.max(0, baris[0].kontrak_meranti + awalM)
+  baris[0].kontrak_rc = Math.max(0, baris[0].kontrak_rc + awalR)
   const isi = (sisa: number, kuota: 'kontrak_meranti' | 'kontrak_rc', real: 'realisasi_meranti' | 'realisasi_rc') => {
     baris.forEach((b, i) => {
       const ambil = i === baris.length - 1 ? sisa : Math.min(sisa, b[kuota])

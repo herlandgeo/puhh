@@ -73,7 +73,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
       </div>
 
       <section className="kartu-grafik">
-        <h3>Kontrak vs realisasi per PO (m³)</h3>
+        <h3>Kontrak & realisasi per PO (m³)</h3>
         <ResponsiveContainer width="100%" height={240}>
           <BarChart data={grafik} margin={{ top: 8, right: 12, left: 0, bottom: 40 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />

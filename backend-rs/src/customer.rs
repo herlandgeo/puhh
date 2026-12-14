@@ -148,8 +148,13 @@ async fn list_perpanjangan(_u: AuthUser, State(s): State<AppState>, Path((_id, p
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
     let rows = db::semua_di(
         &mut c,
-        sqlx::query("SELECT * FROM m_customer_perpanjangan WHERE id_po=$1 ORDER BY tgl_berakhir DESC NULLS LAST, id DESC")
-            .bind(po),
+        sqlx::query(&format!(
+            "SELECT pp.*, ({mm})::float8 AS mutasi_meranti, ({mr})::float8 AS mutasi_rc
+               FROM m_customer_perpanjangan pp WHERE pp.id_po=$1 ORDER BY pp.tgl_berakhir DESC NULLS LAST, pp.id DESC",
+            mm = mutasi_tahap("Meranti", "pp.id_po", "pp.id"),
+            mr = mutasi_tahap("RC", "pp.id_po", "pp.id"),
+        ))
+        .bind(po),
     )
     .await?;
     let ids: Vec<i32> = rows.iter().filter_map(|r| r["id"].as_i64()).map(|i| i as i32).collect();
@@ -377,10 +382,23 @@ const JOIN_KELOMPOK: &str = "
 /// Volume bersih mutasi sisa kontrak (masuk − keluar, m³) ke PO berpaling `po` untuk satu kelompok
 /// (`Meranti`/`RC`); mutasi yang dibatalkan tidak dihitung. Lihat `mutasi_kontrak.rs`.
 pub fn mutasi_bersih(kelompok: &str) -> String {
+    // asal & tujuan bisa PO yang sama (perpanjangan berbeda): masuk dan keluar dihitung terpisah
     format!(
-        "COALESCE((SELECT SUM(CASE WHEN m.id_po_tujuan = po.id THEN m.volume_m3 ELSE -m.volume_m3 END)
+        "COALESCE((SELECT SUM(CASE WHEN m.id_po_tujuan = po.id THEN m.volume_m3 ELSE 0 END)
+                          - SUM(CASE WHEN m.id_po_asal = po.id THEN m.volume_m3 ELSE 0 END)
             FROM t_mutasi_kontrak m WHERE m.kelompok = '{kelompok}' AND m.dibatalkan_pada IS NULL
               AND po.id IN (m.id_po_asal, m.id_po_tujuan)), 0)"
+    )
+}
+
+/// Mutasi bersih satu TAHAP kontrak: `pp` = ekspresi id perpanjangan (`NULL` = kontrak awal) pada PO `po`.
+/// Masuk = `id_pp_tujuan` tahap ini, keluar = `id_pp_asal` tahap ini. Jumlah semua tahap = `mutasi_bersih`.
+pub fn mutasi_tahap(kelompok: &str, po: &str, pp: &str) -> String {
+    format!(
+        "COALESCE((SELECT SUM(CASE WHEN m.id_po_tujuan = {po} AND m.id_pp_tujuan IS NOT DISTINCT FROM {pp} THEN m.volume_m3 ELSE 0 END)
+                          - SUM(CASE WHEN m.id_po_asal = {po} AND m.id_pp_asal IS NOT DISTINCT FROM {pp} THEN m.volume_m3 ELSE 0 END)
+            FROM t_mutasi_kontrak m WHERE m.kelompok = '{kelompok}' AND m.dibatalkan_pada IS NULL
+              AND {po} IN (m.id_po_asal, m.id_po_tujuan)), 0)"
     )
 }
 

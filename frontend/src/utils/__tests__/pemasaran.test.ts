@@ -110,15 +110,18 @@ describe('realisasi & rencana kontrak', () => {
     expect(rencanaBaris(b[0])).toBe(60 * 2000)
   })
 
-  it('mutasi masuk = baris sendiri; mutasi keluar memotong kuota dari baris terakhir', () => {
+  it('mutasi masuk/keluar ikut tahapnya: kontrak awal atau perpanjangan', () => {
+    // 50 keluar dari kontrak awal (mutasi PO −50, perpanjangan tanpa mutasi)
     const pp = [{ id: 4, id_po: 1, judul: 'Addendum I', tgl_mulai: null, tgl_berakhir: null, volume_meranti_m3: 30, volume_rc_m3: 0, keterangan: null }]
     const keluar = pecahKontrak({ ...po, volume_kontrak_meranti_awal: 100, volume_kontrak_rc_awal: 0, volume_meranti: 40, volume_rc: 0, mutasi_meranti: -50 }, pp)
-    expect(keluar.map(x => x.kontrak_meranti)).toEqual([80, 0])
+    expect(keluar.map(x => x.kontrak_meranti)).toEqual([50, 30])
     expect(ringkasKontrak(keluar, 0).sisa).toBe(40)
-    const masuk = pecahKontrak({ ...po, volume_kontrak_meranti_awal: 100, volume_kontrak_rc_awal: 0, volume_meranti: 120, volume_rc: 0, mutasi_meranti: 25 }, [])
-    expect(masuk.map(x => x.label)).toEqual(['PO-1', '↳ Mutasi masuk'])
-    expect(masuk.map(x => x.realisasi_meranti)).toEqual([100, 20])
-    expect(rencanaBaris(masuk[1])).toBe(5 * 2000)
+    // 25 dari kontrak awal pindah ke addendum baru (kuota kepala 0) di PO yang sama: bersih PO 0
+    const addendum = [{ id: 7, id_po: 1, judul: 'Addendum II', tgl_mulai: null, tgl_berakhir: null, volume_meranti_m3: 0, volume_rc_m3: 0, keterangan: null, harga_meranti_rp: 3000, mutasi_meranti: 25 }]
+    const pindah = pecahKontrak({ ...po, volume_kontrak_meranti_awal: 100, volume_kontrak_rc_awal: 0, volume_meranti: 90, volume_rc: 0, mutasi_meranti: 0 }, addendum)
+    expect(pindah.map(x => x.kontrak_meranti)).toEqual([75, 25])
+    expect(pindah.map(x => x.realisasi_meranti)).toEqual([75, 15])
+    expect(rencanaBaris(pindah[1])).toBe(10 * 3000)
   })
 
   it('awal + perpanjangan dipisah seperti daftar Kontrak; realisasi diisi berurutan, lebih masuk baris terakhir', () => {

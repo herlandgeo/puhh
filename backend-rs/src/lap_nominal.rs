@@ -131,23 +131,26 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
                 po.tgl_mulai::text AS tgl_mulai, po.tgl_berakhir::text AS tgl_berakhir,
                 COALESCE(po.harga_meranti_rp,0)::float AS hm, COALESCE(po.harga_rc_rp,0)::float AS hr,
                 COALESCE(po.harga_ki_rp,0)::float AS hk,
+                -- tahap awal di luar rincian blok, ± mutasi sisa kontrak tahap awal
+                -- shortcut: dibatasi ≥ 0, jadi mutasi keluar dari PO yang seluruh kuota awalnya dirinci ke blok
+                -- tidak mengurangi rencana nominal; pindahkan ke tahap blok bila kasus itu muncul
                 GREATEST(COALESCE(po.volume_meranti_m3,0) - COALESCE((SELECT SUM(pb.volume_meranti_m3)
-                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS am,
+                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0) + {am}, 0)::float AS am,
                 GREATEST(COALESCE(po.volume_rc_m3,0) - COALESCE((SELECT SUM(pb.volume_rc_m3)
-                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS ar,
+                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0) + {ar}, 0)::float AS ar,
                 -- rencana = kuota PO yang sama dengan layar Pembeli (blok khusus perpanjangan ikut)
                 (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM({tm})
                     FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mm})::float AS rm,
                 (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM({tr})
-                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mr})::float AS rr,
-                -- mutasi sisa kontrak (masuk − keluar), dinilai dengan harga PO ini
-                {mm}::float AS mm, {mr}::float AS mr
+                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mr})::float AS rr
          FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
          ORDER BY c.nama_customer, po.no_po_kontrak",
             tm = crate::customer::pp_tambah("meranti"),
             tr = crate::customer::pp_tambah("rc"),
             mm = crate::customer::mutasi_bersih("Meranti"),
             mr = crate::customer::mutasi_bersih("RC"),
+            am = crate::customer::mutasi_tahap("Meranti", "po.id", "NULL::int"),
+            ar = crate::customer::mutasi_tahap("RC", "po.id", "NULL::int"),
         ),
     )
     .await?;
@@ -252,16 +255,20 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
     for b in baris(
         s,
         &kosong,
-        "SELECT c.nama_customer AS cust, po.no_po_kontrak,
+        &format!("SELECT c.nama_customer AS cust, po.no_po_kontrak,
+                -- ± mutasi sisa kontrak ke/dari perpanjangan ini (tahap & harganya ikut)
                 GREATEST(COALESCE(pp.volume_meranti_m3,0) - COALESCE((SELECT SUM(eb.volume_meranti_m3)
-                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_meranti_m3,
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mm}, 0) AS volume_meranti_m3,
                 GREATEST(COALESCE(pp.volume_rc_m3,0) - COALESCE((SELECT SUM(eb.volume_rc_m3)
-                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_rc_m3,
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mr}, 0) AS volume_rc_m3,
                 -- to_jsonb: DB yang belum dimigrasi (tanpa kolom harga) tetap jalan, harganya kosong
                 (to_jsonb(pp)->>'harga_meranti_rp')::numeric AS harga_meranti_rp,
                 (to_jsonb(pp)->>'harga_rc_rp')::numeric AS harga_rc_rp
          FROM m_customer_perpanjangan pp JOIN m_customer_po po ON po.id = pp.id_po
          JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id",
+            mm = crate::customer::mutasi_tahap("Meranti", "pp.id_po", "pp.id"),
+            mr = crate::customer::mutasi_tahap("RC", "pp.id_po", "pp.id"),
+        ),
     )
     .await?
     {
@@ -320,10 +327,8 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         for k in 0..3 {
             items[k].harga = harga[k];
             items[k].rencana = rencana[k];
-            // shortcut: volume mutasi keluar dinilai harga PO asal, bukan harga tahap/blok terakhirnya;
-            // cukup selama sisa yang dipindah ada di tahap berharga PO (umumnya), perhalus bila tidak
-            let mutasi = if k < 2 { f(r, ["mm", "mr"][k]) } else { 0.0 };
-            items[k].rencana_nominal = nilai_kuota(k, harga[k], &kp, &volume_awal, &pp_po, &awal_blok, &ext_blok) + mutasi * harga[k];
+            // mutasi sisa kontrak sudah ikut volume tahapnya (awal / perpanjangan), jadi dinilai harga tahap itu
+            items[k].rencana_nominal = nilai_kuota(k, harga[k], &kp, &volume_awal, &pp_po, &awal_blok, &ext_blok);
             tot_ren += rencana[k];
             tot_ren_rp += items[k].rencana_nominal;
         }

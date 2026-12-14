@@ -73,10 +73,18 @@ export interface PengajuanSaya {
 /** Mutasi sisa volume kontrak ke PO lain buyer yang sama (`/api/customer/{id}/mutasi`); batal = ditandai, bukan dihapus. */
 export interface MutasiKontrak {
   id: number; id_po_asal: number; no_po_asal: string; id_po_tujuan: number; no_po_tujuan: string
+  /** tahap: perpanjangan/addendum (null = kontrak awal) */
+  id_pp_asal: number | null; judul_pp_asal: string | null; id_pp_tujuan: number | null; judul_pp_tujuan: string | null
   kelompok: 'Meranti' | 'RC'; volume_m3: number; tanggal: string; keterangan: string | null; dibuat_nama: string | null
   dibatalkan_pada: string | null; dibatalkan_oleh: string | null; alasan_batal: string | null
 }
 export interface Diajukan { id_persetujuan: number; status: string; pesan: string }
+/** Satu tahap kontrak (kontrak awal PO atau satu perpanjangan) dengan kuota ± mutasi, terjual & sisa. */
+export interface TahapKontrak {
+  id_po: number; no_po_kontrak: string; id_pp: number | null; judul: string | null; status: string
+  tgl_mulai: string | null; tgl_berakhir: string | null; harga_meranti: number | null; harga_rc: number | null
+  kap_meranti: number; kap_rc: number; terjual_meranti: number; terjual_rc: number; sisa_meranti: number; sisa_rc: number
+}
 
 /** Berkas dari server: pratinjau HTML sebagai teks, atau berkas biner dalam base64. */
 export type Berkas =
@@ -108,6 +116,7 @@ export const api = {
   /** PDF dari data laporan yang tampil di layar (isinya dikirim apa adanya) */
   pdf: (laporan: LaporanPemasaran) => panggil<Berkas>('pemasaran.pdf', { laporan }),
   mutasiKontrak: (idBuyer: number) => panggil<MutasiKontrak[]>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/mutasi` }),
+  tahapKontrak: (idBuyer: number) => panggil<TahapKontrak[]>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/mutasi/tahap` }),
   rekapPo: (idBuyer: number) => panggil<{ per_po: PoRealisasi[] }>('pemasaran.baca', { jalur: `/api/customer/${idBuyer}/rekap_po` }),
   pengajuan: () => panggil<{ data: PengajuanSaya[] }>('pemasaran.baca', { jalur: '/api/persetujuan?lingkup=saya&modul=pemasaran' }),
 }

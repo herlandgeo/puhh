@@ -235,7 +235,7 @@ export function TabSIPASHUT() {
       <div className="flex gap-1 border-b border-[var(--c-border)]">
         {[
           {id:'sipashut',  label:'SIPASHUT (Produksi & Penjualan)'},
-          {id:'pemanenan', label:'Pemanenan (LHC vs LHP)'},
+          {id:'pemanenan', label:'Pemanenan (LHC & LHP)'},
           {id:'realisasipetak', label:'Realisasi per Petak'},
           {id:'pelaporan', label:'Pelaporan per Batang'},
           {id:'luaspetak', label:'Luasan per Petak'},
@@ -1083,7 +1083,7 @@ function TabPemanenan() {
         <>
           <div className="card mb-3 px-5 py-3"
             style={{background:'var(--c-surface2)', borderLeft:'4px solid var(--c-primary)'}}>
-            <p className="font-bold text-base tracking-wide">LAPORAN PEMANENAN - LHC vs LHP</p>
+            <p className="font-bold text-base tracking-wide">LAPORAN PEMANENAN - LHC & LHP</p>
             <p className="text-xs text-[var(--c-text2)] mt-0.5">
               PT. ITCI Kartika Utama &nbsp;·&nbsp; Tahun <span className="font-semibold text-amber-400">{data.tahun || 'Semua'}</span>
             </p>

@@ -397,7 +397,7 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
   return (
     <div className="card p-4">
       <div className="text-sm font-semibold mb-1" style={{ color:'var(--c-text)' }}>
-        <Layers size={14} className="inline mr-1"/> LHC vs LHP per Blok
+        <Layers size={14} className="inline mr-1"/> LHC & LHP per Blok
       </div>
       <div className="text-xs mb-3" style={{ color:'var(--c-text3)' }}>
         Pohon LHC yang batangnya sudah masuk LHP. Selisih = volume LHC − volume LHP.

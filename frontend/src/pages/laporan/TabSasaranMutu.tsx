@@ -47,11 +47,11 @@ export function TabSasaranMutu() {
   useEffect(() => { load() }, [tahun]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const SUB_TABS = [
-    { id: 'penarikan_vs_lhc',       label: 'Penarikan vs LHC' },
-    { id: 'lhc_vs_lhp',             label: 'LHC vs LHP' },
-    { id: 'penarikan_vs_pengukuran', label: 'Penarikan vs Pengukuran' },
-    { id: 'pengukuran_vs_lhp',       label: 'Pengukuran vs LHP' },
-    { id: 'lhc_vs_lhp_petak',        label: 'LHC vs LHP (Petak)' },
+    { id: 'penarikan_vs_lhc',       label: 'Penarikan & LHC' },
+    { id: 'lhc_vs_lhp',             label: 'LHC & LHP' },
+    { id: 'penarikan_vs_pengukuran', label: 'Penarikan & Pengukuran' },
+    { id: 'pengukuran_vs_lhp',       label: 'Pengukuran & LHP' },
+    { id: 'lhc_vs_lhp_petak',        label: 'LHC & LHP (Petak)' },
   ]
 
 
@@ -99,7 +99,7 @@ export function TabSasaranMutu() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
-            Perbandingan Data Penarikan Kayu vs Data LHC (Cruising)
+            Perbandingan Data Penarikan Kayu & Data LHC (Cruising)
             <span className="ml-2 font-normal text-xs normal-case">
               - Realisasi penarikan terhadap potensi inventarisasi
             </span>
@@ -181,7 +181,7 @@ export function TabSasaranMutu() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
-            Perbandingan Data LHC (Cruising) vs LHP (Produksi)
+            Perbandingan Data LHC (Cruising) & LHP (Produksi)
             <span className="ml-2 font-normal text-xs normal-case">
               - Realisasi produksi terhadap potensi inventarisasi
             </span>
@@ -259,7 +259,7 @@ export function TabSasaranMutu() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
-            Perbandingan Data Penarikan Kayu vs Pengukuran
+            Perbandingan Data Penarikan Kayu & Pengukuran
             <span className="ml-2 font-normal text-xs normal-case">
               - Realisasi batang terukur terhadap pohon yang ditarik, per petak
             </span>
@@ -338,7 +338,7 @@ export function TabSasaranMutu() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
-            Perbandingan Data Pengukuran vs LHP (Produksi) - Per Petak
+            Perbandingan Data Pengukuran & LHP (Produksi) - Per Petak
             <span className="ml-2 font-normal text-xs normal-case">
               - Realisasi batang LHP terhadap batang yang diukur, per petak
             </span>
@@ -417,7 +417,7 @@ export function TabSasaranMutu() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 font-display font-bold text-sm uppercase tracking-wider"
             style={{ borderBottom: '1px solid var(--c-border)', background: 'var(--c-surface2)', color: 'var(--c-text2)' }}>
-            Perbandingan LHC (Cruising) vs LHP (Produksi) - Per Petak
+            Perbandingan LHC (Cruising) & LHP (Produksi) - Per Petak
             <span className="ml-2 font-normal text-xs normal-case">
               - Realisasi batang LHP terhadap pohon LHC per petak
             </span>
