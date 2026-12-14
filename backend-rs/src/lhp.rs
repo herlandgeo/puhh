@@ -1281,7 +1281,6 @@ async fn tulis_satu(
     gen: &Gen,
     pengukuran: bool,
     uid: i32,
-    now: &str,
 ) -> Result<(), sqlx::Error> {
     let lhc_id = r.get("id").and_then(Value::as_i64).unwrap_or(0);
     let d_rata = angka_baris(r, "diameter_rata_cm");
@@ -1356,10 +1355,9 @@ async fn tulis_satu(
     let mut pu = Param::default();
     let sql_upd = format!(
         "UPDATE t_lhc_pengukuran
-         SET status_lhp='SUDAH_LHP', id_lhp_kayu={}, tgl_lhp={}::timestamp, created_by_lhp={}::int
+         SET status_lhp='SUDAH_LHP', id_lhp_kayu={}, tgl_lhp=(NOW() AT TIME ZONE 'Asia/Makassar'), created_by_lhp={}::int
          WHERE id={}::int",
         pu.ikat(Some(id_kayu.to_string())),
-        pu.ikat(Some(now.to_string())),
         pu.ikat(Some(uid.to_string())),
         pu.ikat(Some(lhc_id.to_string())),
     );
@@ -1397,7 +1395,6 @@ async fn generate(u: &AuthUser, s: &AppState, ids: Vec<i32>, gen: Gen, pengukura
         return berhasil(StatusCode::BAD_REQUEST, json!({ "error": pesan }));
     }
 
-    let now = chrono::Local::now().naive_local().format("%Y-%m-%d %H:%M:%S%.6f").to_string();
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
 
     // Kunci advisory per prefiks: FOR UPDATE di bawah tidak mengunci apa pun bila belum ada baris
@@ -1445,7 +1442,7 @@ async fn generate(u: &AuthUser, s: &AppState, ids: Vec<i32>, gen: Gen, pengukura
         }
 
         sqlx::query("SAVEPOINT sp_lhc_item").execute(&mut *tx).await.map_err(db::galat_db)?;
-        match tulis_satu(&mut tx, r, &id_kayu, &gen, pengukuran, uid, &now).await {
+        match tulis_satu(&mut tx, r, &id_kayu, &gen, pengukuran, uid).await {
             Ok(()) => {
                 sqlx::query("RELEASE SAVEPOINT sp_lhc_item").execute(&mut *tx).await.map_err(db::galat_db)?;
                 masuk.push(json!({ "lhc_id": lhc_id, "id_kayu": id_kayu, "jenis": sql(r.get("jenis")) }));

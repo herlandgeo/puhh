@@ -135,7 +135,6 @@ pub(crate) async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasi
 
     let mut inserted = 0i64;
     if !k_id.is_empty() {
-        let now = chrono::Local::now().naive_local().format("%Y-%m-%d %H:%M:%S%.6f").to_string();
         let tahun = db::hari_ini_wib().year().to_string();
         let sql_tulis = format!(
             "WITH x AS (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS u(kid, nlhp, tglhp)),
@@ -160,7 +159,7 @@ pub(crate) async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasi
                  RETURNING id_kayu, sumber_pengukuran_id
              )
              UPDATE t_lhc_pengukuran p
-             SET status_lhp = 'SUDAH_LHP', id_lhp_kayu = ins.id_kayu, tgl_lhp = $6::timestamp, created_by_lhp = $5::int
+             SET status_lhp = 'SUDAH_LHP', id_lhp_kayu = ins.id_kayu, tgl_lhp = (NOW() AT TIME ZONE 'Asia/Makassar'), created_by_lhp = $5::int
              FROM ins WHERE p.id = ins.sumber_pengukuran_id
              RETURNING p.id",
             sortimen = crate::diameter::sql_sortimen_expr("COALESCE(diameter_rata_cm, 0)"),
@@ -171,7 +170,6 @@ pub(crate) async fn simpan(s: &AppState, u: &AuthUser, items: Vec<Item>) -> Hasi
         .bind(&k_tgl)
         .bind(&tahun)
         .bind(uid.to_string())
-        .bind(&now)
         .fetch_all(&mut *tx)
         .await;
         match tulis {

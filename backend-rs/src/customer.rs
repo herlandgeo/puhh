@@ -554,7 +554,7 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
                     WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS volume_rc
          {JOIN_KELOMPOK}
-         WHERE LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1)) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))"
+         WHERE (p.id_customer = $3 OR LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1))) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))"
     );
     let sql_stapel = "SELECT
             ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_meranti,
@@ -568,7 +568,7 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
         let (sql_sold, nama) = (&sql_sold, &nama);
         async move {
             tokio::try_join!(
-                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone())),
+                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone()).bind(id)),
                 db::semua(pool, sqlx::query(sql_stapel).bind(id).bind(no.clone()).bind(nama.clone())),
             )
         }
