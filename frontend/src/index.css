@@ -1365,5 +1365,8 @@ aside label { font-size: 11px; color: var(--c-text2); }
 :root:not([data-theme="dark"]) .text-green-300 { color: var(--t-hijau-tx2); }
 :root:not([data-theme="dark"]) .text-teal-400  { color: var(--c-accent); }
 
+/* Font DIN dilayani Rust dari backend/fonts (berlisensi, tak di git); tak ada (HF) → font cadangan. */
+@font-face { font-family: 'DIN Light'; font-weight: 400; font-display: swap; src: local('FF DIN Light'), local('DIN Light'), url('/api/font/FF_DIN_Light.otf') format('opentype'); }
+@font-face { font-family: 'DIN Light'; font-weight: 700; font-display: swap; src: url('/api/font/FF_DIN_Bold.otf') format('opentype'); }
 /* Tabel yang meniru laporan Excel (mis. Monev PUHH): font laporan seragam DIN Light, menimpa font kepala & angka .tbl */
 .tbl.font-laporan, .tbl.font-laporan th, .tbl.font-laporan td { font-family: 'DIN Light', 'FF DIN', 'DIN', sans-serif; }
