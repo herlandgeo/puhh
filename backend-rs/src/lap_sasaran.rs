@@ -505,7 +505,7 @@ async fn sasaran_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
 
     // 1. Penarikan vs LHC
     sheet_tabel(
-        &mut wb, "1. Penarikan vs LHC", "SASARAN MUTU - PENARIKAN KAYU vs LHC (CRUISING)",
+        &mut wb, "1. Penarikan & LHC", "SASARAN MUTU - PENARIKAN KAYU & LHC (CRUISING)",
         &["Blok RKT", "Petak", "Luas (ha)", "Pohon LHC", "Vol LHC (m³)", "Pohon Penarikan", "Vol Penarikan (m³)", "% Pohon", "% Volume"],
         &[30.0, 10.0, 10.0, 12.0, 14.0, 16.0, 18.0, 10.0, 10.0], &label, &tgl, &b.p1,
         &|d| vec![d["nama_blok"].clone(), d["id_petak"].clone(), luas_nilai(&d["luas_ha"]), d["lhc_pohon"].clone(), r2(d, "lhc_vol"), d["tarik_pohon"].clone(), r2(d, "tarik_vol"), d["persen_pohon"].clone(), d["persen_vol"].clone()],
@@ -522,7 +522,7 @@ async fn sasaran_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     )?;
     // 2. LHC vs LHP
     sheet_tabel(
-        &mut wb, "2. LHC vs LHP", "SASARAN MUTU - LHC (CRUISING) vs LHP (PRODUKSI)",
+        &mut wb, "2. LHC & LHP", "SASARAN MUTU - LHC (CRUISING) & LHP (PRODUKSI)",
         &["Blok RKT", "Pohon LHC", "Vol LHC (m³)", "Pohon LHP", "Vol LHP (m³)", "% Pohon", "% Volume"],
         &[30.0, 12.0, 14.0, 12.0, 14.0, 10.0, 10.0], &label, &tgl, &b.p2,
         &|d| vec![d["nama_blok"].clone(), d["lhc_pohon"].clone(), r2(d, "lhc_vol"), d["lhp_pohon"].clone(), r2(d, "lhp_vol"), d["persen_pohon"].clone(), d["persen_vol"].clone()],
@@ -539,7 +539,7 @@ async fn sasaran_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     )?;
     // 3. Penarikan vs Pengukuran
     sheet_tabel(
-        &mut wb, "3. Penarikan vs Pengukuran", "SASARAN MUTU - PENARIKAN KAYU vs PENGUKURAN (Per Petak)",
+        &mut wb, "3. Penarikan & Pengukuran", "SASARAN MUTU - PENARIKAN KAYU & PENGUKURAN (Per Petak)",
         &["Blok RKT", "Petak", "Pohon Penarikan", "Vol Penarikan (m³)", "Batang Pengukuran", "Vol Pengukuran (m³)", "% Batang/Pohon", "% Volume"],
         &[30.0, 10.0, 14.0, 18.0, 16.0, 18.0, 14.0, 10.0], &label, &tgl, &b.p3,
         &|d| vec![d["nama_blok"].clone(), d["id_petak"].clone(), d["tarik_pohon"].clone(), r2(d, "tarik_vol"), d["ukur_batang"].clone(), r2(d, "ukur_vol"), d["persen_pohon"].clone(), d["persen_vol"].clone()],
@@ -557,7 +557,7 @@ async fn sasaran_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     )?;
     // 4. Pengukuran vs LHP
     sheet_tabel(
-        &mut wb, "4. Pengukuran vs LHP", "SASARAN MUTU - PENGUKURAN vs LHP (PRODUKSI) - Per Petak",
+        &mut wb, "4. Pengukuran & LHP", "SASARAN MUTU - PENGUKURAN & LHP (PRODUKSI) - Per Petak",
         &["Blok RKT", "Petak", "Batang Pengukuran", "Vol Pengukuran (m³)", "Batang LHP", "Vol LHP (m³)", "% Batang", "% Volume"],
         &[30.0, 10.0, 16.0, 18.0, 12.0, 14.0, 10.0, 10.0], &label, &tgl, &b.p4,
         &|d| vec![d["nama_blok"].clone(), d["id_petak"].clone(), d["ukur_batang"].clone(), r2(d, "ukur_vol"), d["lhp_batang"].clone(), r2(d, "lhp_vol"), d["persen_batang"].clone(), d["persen_vol"].clone()],
@@ -575,7 +575,7 @@ async fn sasaran_excel(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
     )?;
     // 5. LHC vs LHP per petak
     sheet_tabel(
-        &mut wb, "5. LHC vs LHP Per Petak", "SASARAN MUTU - LHC (CRUISING) vs LHP (PRODUKSI) - Per Petak",
+        &mut wb, "5. LHC & LHP Per Petak", "SASARAN MUTU - LHC (CRUISING) & LHP (PRODUKSI) - Per Petak",
         &["Blok RKT", "Petak", "Luas (ha)", "Pohon LHC", "Vol LHC (m³)", "Batang LHP", "Vol LHP (m³)", "% Pohon/Batang", "% Volume"],
         &[30.0, 10.0, 10.0, 12.0, 14.0, 12.0, 14.0, 14.0, 10.0], &label, &tgl, &b.p5,
         &|d| vec![d["nama_blok"].clone(), d["id_petak"].clone(), luas_nilai(&d["luas_ha"]), d["lhc_pohon"].clone(), r2(d, "lhc_vol"), d["lhp_batang"].clone(), r2(d, "lhp_vol"), d["persen_pohon"].clone(), d["persen_vol"].clone()],
@@ -653,10 +653,10 @@ async fn sheet_bulanan(wb: &mut Workbook, s: &AppState, tahun: &str, label: &str
 
     let kolom = ["Blok RKT", "Petak", "Bulan", "Batang Pengukuran", "Vol Pengukuran (m³)", "Batang LHP", "Vol LHP (m³)", "% Batang", "% Volume"];
     let ws = wb.add_worksheet();
-    ws.set_name("6. Pengukuran vs LHP Bulanan").map_err(e)?;
+    ws.set_name("6. Pengukuran & LHP Bulanan").map_err(e)?;
     margin_bawaan(ws);
     let mut l = Lembar { ws, ncols: 9, ultimo: 0 };
-    kop(&mut l, "SASARAN MUTU - PENGUKURAN vs LHP BULANAN (Per Petak)", label, tgl, &[30.0, 10.0, 10.0, 16.0, 18.0, 12.0, 14.0, 10.0, 10.0]).map_err(e)?;
+    kop(&mut l, "SASARAN MUTU - PENGUKURAN & LHP BULANAN (Per Petak)", label, tgl, &[30.0, 10.0, 10.0, 16.0, 18.0, 12.0, 14.0, 10.0, 10.0]).map_err(e)?;
     judul_kolom(&mut l, &kolom).map_err(e)?;
 
     let rata = |ci: usize| if ci == 0 { FormatAlign::Left } else if ci <= 2 { FormatAlign::Center } else { FormatAlign::Right };

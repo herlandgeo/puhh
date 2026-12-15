@@ -5,7 +5,7 @@
 //! Baris dan kolom di sini memakai nomor 1-based seperti Excel, supaya rumus mudah dicek.
 
 use crate::py::bulat2;
-use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Image, Workbook, Worksheet, XlsxError};
+use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Workbook, Worksheet, XlsxError};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -159,18 +159,11 @@ pub fn nama_sheet(blok: &str, petak: &str, dipakai: &mut HashSet<String>) -> Str
 }
 
 /// Logo di sel A1, tampil tepat LOGO_LEBAR x LOGO_TINGGI piksel (2,22 cm pada 96 dpi).
-/// rust_xlsxwriter menskalakan ukuran logis dengan DPI gambar (96/dpi): dikompensasi.
 pub(crate) fn pasang_logo(ws: &mut Worksheet) -> Result<(), XlsxError> {
-    let logo = logo_path();
-    if !logo.exists() {
-        return Ok(()); // seperti Flask: logo hilang tidak menggagalkan laporan
+    // logo hilang/rusak tidak menggagalkan laporan
+    if let Some(img) = crate::industri_xlsx::gambar(&logo_path(), LOGO_LEBAR, LOGO_TINGGI) {
+        ws.insert_image(0, 0, &img)?;
     }
-    let dasar = Image::new(&logo)?;
-    let (dpi_w, dpi_h) = (dasar.width_dpi(), dasar.height_dpi());
-    let img = dasar
-        .set_width((LOGO_LEBAR as f64 * dpi_w / 96.0).round() as u32)
-        .set_height((LOGO_TINGGI as f64 * dpi_h / 96.0).round() as u32);
-    ws.insert_image(0, 0, &img)?;
     Ok(())
 }
 

@@ -282,7 +282,7 @@ fn sama_pengguna(u: &AuthUser) -> AuthUser {
 }
 
 fn hari_ini() -> chrono::NaiveDate {
-    crate::db::hari_ini_wib()
+    crate::db::hari_ini_wita()
 }
 
 /// Baris batang SKSHHK untuk rekap (kueri sama di email laporan & email penjualan).

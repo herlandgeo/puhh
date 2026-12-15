@@ -12,6 +12,15 @@ use sqlx::PgPool;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const SQL: &[&str] = &[
+    crate::mutasi_kontrak::SQL_SKEMA,
+    // 0074: penjualan lama tanpa id_customer diberi id dari nama pembeli yang cocok TEPAT SATU customer
+    // (aturan `penjualan::resolve_customer`), supaya terjual per PO tetap terhitung bila nama customer
+    // diganti. Idempoten: setelah sekali jalan tak ada baris yang cocok lagi.
+    "UPDATE t_penjualan p
+   SET id_customer = c.id, kode_pembeli = COALESCE(NULLIF(TRIM(p.kode_pembeli), ''), c.kode_customer)
+  FROM (SELECT LOWER(TRIM(nama_customer)) AS n, MIN(id) AS id, MIN(kode_customer) AS kode_customer
+          FROM m_customer GROUP BY 1 HAVING COUNT(*) = 1) c
+ WHERE p.id_customer IS NULL AND LOWER(TRIM(p.pembeli)) = c.n",
     "CREATE TABLE IF NOT EXISTS m_persetujuan_alur (
         modul        TEXT PRIMARY KEY,
         aktif        BOOLEAN NOT NULL DEFAULT FALSE,
@@ -73,6 +82,13 @@ pub const SQL: &[&str] = &[
         is_locked, lock_note, sort_order)
      VALUES ('portal_industri_tulis', 'Input, Ubah & Hapus Portal Industri', 'Portal Industri',
              FALSE, FALSE, TRUE, TRUE, FALSE, NULL, 79)
+     ON CONFLICT (feature_key) DO NOTHING",
+    // ubah/hapus massal SIPASHUT (salah input tanggal dsb.): bawaan hanya superadmin, role lain dicentang di Hak Akses
+    "INSERT INTO m_role_permission
+       (feature_key, feature_label, feature_group, viewer, operator, admin_role, superadmin,
+        is_locked, lock_note, sort_order)
+     VALUES ('sipashut_massal', 'Ubah & Hapus Massal SIPASHUT', 'Laporan & Export',
+             FALSE, FALSE, FALSE, TRUE, FALSE, NULL, 80)
      ON CONFLICT (feature_key) DO NOTHING",
     // status 'diproses' (kunci penyetuju, lihat persetujuan::setujui) belum ada di CHECK versi lama:
     // database yang sudah ada diperbarui di sini (idempoten; tabel plugin bila sudah dibuat)

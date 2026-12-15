@@ -16,7 +16,7 @@ use axum::{
     Router,
 };
 use chrono::{Datelike, NaiveDate};
-use rust_xlsxwriter::{FormatAlign, Image, Workbook, Worksheet, XlsxError};
+use rust_xlsxwriter::{FormatAlign, Workbook, Worksheet, XlsxError};
 use serde_json::{json, Value};
 
 pub fn router() -> Router<AppState> {
@@ -411,9 +411,7 @@ pub(crate) async fn unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) 
     }
     // gambar tanda tangan opsional
     if let Some(path) = crate::tmpl::path_tanda_tangan(&s).await {
-        if let Ok(dasar) = Image::new(&path) {
-            let (dw, dh) = (dasar.width_dpi(), dasar.height_dpi());
-            let img = dasar.set_width((150.0 * dw / 96.0).round() as u32).set_height((70.0 * dh / 96.0).round() as u32);
+        if let Some(img) = crate::industri_xlsx::gambar(&path, 150, 70) {
             let _ = ws.insert_image(r_jab + 1, 1, &img);
         }
     }

@@ -56,7 +56,7 @@ function Nominal({ tahun }: { tahun: number }) {
       <div className="kartu-baris">
         <Kartu label="Volume terjual" nilai={`${fmtAngka(data.grand_total_vol)} m³`} />
         <Kartu label="Nominal penjualan" nilai={fmtRp(data.grand_total_nominal)} />
-        <Kartu label="Nilai rencana" nilai={fmtRp(data.grand_total_rencana)} sub="sesuai harga kontrak" />
+        <Kartu label="Kuota kontrak" nilai={`${fmtAngka(data.grand_total_rencana)} m³`} sub="seluruh PO (awal + perpanjangan)" />
       </div>
       {data.customers.length === 0 ? <Kosong>Belum ada penjualan tahun {tahun}.</Kosong> : (
         <div className="tabel-wadah">

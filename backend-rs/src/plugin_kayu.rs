@@ -174,7 +174,7 @@ async fn sinkron(s: &AppState) -> Result<Value, ApiError> {
             .map_err(galat_sqlite)?;
         }
     }
-    let waktu = chrono::Local::now().format("%d/%m/%Y %H:%M").to_string();
+    let waktu = crate::db::sekarang_wita().format("%d/%m/%Y %H:%M").to_string();
     tx.execute("INSERT OR REPLACE INTO meta VALUES ('kayu_sinkron', ?1)", params![waktu]).map_err(galat_sqlite)?;
     tx.commit().map_err(galat_sqlite)?;
     Ok(json!({ "jumlah": rows.len(), "waktu": waktu }))

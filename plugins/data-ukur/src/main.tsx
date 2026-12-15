@@ -37,7 +37,8 @@ const KELAS = [['10', '10–19 cm'], ['20', '20–29 cm'], ['30', '30–39 cm'],
 
 const pesan = (e: unknown) => (e instanceof GalatPuhh ? e.message : String(e))
 const fmt = (n: number, d = 2) => n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d })
-const tglHariIni = () => new Date().toISOString().slice(0, 10)
+// tanggal kalender perangkat (WITA), bukan UTC: sebelum 08.00 toISOString() masih kemarin
+const tglHariIni = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 const ub = (u: Ukur) => ukuranBersih(u as unknown as Record<string, unknown>)
 
 function barcodeBatang(dasar: string | undefined, potongan: string | undefined) {

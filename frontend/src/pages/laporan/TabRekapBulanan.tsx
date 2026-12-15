@@ -77,7 +77,7 @@ export function TabRekapBulanan() {
               <li><b>2. Penj Jan s/d Bulan</b> · Penjualan Januari s/d bulan ini per Mitra</li>
               <li><b>3. Penj s/d Bulan (Total)</b> · Penjualan kumulatif seluruh tahun</li>
               <li><b>4. Jual per Diameter</b> · Penjualan & Stok per Kelas Diameter × Kelompok</li>
-              <li><b>5. Jual per Tahun</b> · Volume Industri vs Penjualan per tahun jual</li>
+              <li><b>5. Jual per Tahun</b> · Volume Industri & Penjualan per tahun jual</li>
               <li><b>6. Jual per Mitra (Kayu Bulat)</b> · Per Mitra/PO: Jual, Stok, PO, Sisa</li>
               <li><b>7. Jual per Mitra (Stapelmeter)</b> · Stapel per Mitra/PO</li>
               <li><b>8. Jual per Tahun Produksi</b> · Per Tahun Produksi (Blok): Industri/Jual/Stok</li>

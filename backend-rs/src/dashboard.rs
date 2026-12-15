@@ -78,8 +78,7 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         }
         t
     };
-    let (f_lhp, f_lhc, f_pgk, f_bck, f_jual) =
-        (df("tanggal_lhp"), df("tanggal_lhc"), df("tanggal_pengukuran"), df("b.tanggal_bucking"), df("tanggal_skshhk"));
+    let (f_lhp, f_lhc, f_bck, f_jual) = (df("tanggal_lhp"), df("tanggal_lhc"), df("b.tanggal_bucking"), df("tanggal_skshhk"));
     let berfilter = tahun.is_some() || bulan.is_some();
 
     let sql_lhp = format!(
@@ -204,32 +203,29 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         ORDER BY {}",
         sql_urut_blok("kode_blok", None)
     );
-    // LHC (pohon) ↔ pengukuran (segmen): barcode pengukuran tanpa akhiran .NN = barcode LHC
-    let ada_ukur = r"EXISTS (SELECT 1 FROM t_lhc_pengukuran p WHERE regexp_replace(p.id_barcode, '\.\d+$', '') = lhc.id_barcode)";
-    let ada_lhc = r"EXISTS (SELECT 1 FROM t_lhc lhc WHERE lhc.id_barcode = regexp_replace(p.id_barcode, '\.\d+$', ''))";
-    let sql_lhc_side = format!(
-        "SELECT COUNT(*) AS lhc_pohon, ROUND(COALESCE(SUM(lhc.volume_m3),0)::numeric,2) AS lhc_volume
-         FROM t_lhc lhc
-         WHERE lhc.id_barcode IS NOT NULL AND lhc.id_barcode <> '' {f_lhc} AND {ada_ukur}"
+    // LHC (pohon) ↔ LHP (batang non-VOID): barcode LHP tanpa akhiran .NN = barcode LHC.
+    // Kedua sisi dikelompokkan menurut blok LHC dan disaring tanggal LHP, supaya pasangannya sama.
+    // (Dulu sisi kanan = Pengukuran yang belum tentu LHP, disaring tanggal berbeda, per kelompok jenis.)
+    let sql_lhc_blok = format!(
+        "WITH l AS (
+            SELECT regexp_replace(id_barcode, '\\.\\d+$', '') AS bc, COUNT(*) AS n, SUM(volume_m3) AS v
+              FROM t_lhp_batang
+             WHERE status_baris <> 'VOID' AND id_barcode IS NOT NULL AND id_barcode <> '' {f_lhp}
+             GROUP BY 1)
+         SELECT COALESCE(NULLIF(TRIM(lhc.kode_blok), ''), '-') AS blok, COUNT(*) AS lhc_pohon,
+                ROUND(COALESCE(SUM(lhc.volume_m3),0)::numeric,2) AS lhc_volume,
+                SUM(l.n) AS lhp_batang, ROUND(COALESCE(SUM(l.v),0)::numeric,2) AS lhp_volume
+           FROM t_lhc lhc JOIN l ON l.bc = lhc.id_barcode
+          GROUP BY 1 ORDER BY {}",
+        sql_urut_blok("COALESCE(NULLIF(TRIM(lhc.kode_blok), ''), '-')", None)
     );
-    let sql_lhp_side = format!(
-        "SELECT COUNT(*) AS lhp_batang, ROUND(COALESCE(SUM(p.volume_m3),0)::numeric,2) AS lhp_volume
-         FROM t_lhc_pengukuran p
-         WHERE p.id_barcode IS NOT NULL AND p.id_barcode <> '' {f_pgk} AND {ada_lhc}"
-    );
-    let sql_lhc_kel = format!(
-        "SELECT lhc.kelompok_jenis, COUNT(*) AS lhc_pohon,
-                ROUND(COALESCE(SUM(lhc.volume_m3),0)::numeric,2) AS lhc_volume
-         FROM t_lhc lhc
-         WHERE lhc.id_barcode IS NOT NULL AND lhc.id_barcode <> '' {f_lhc} AND {ada_ukur}
-         GROUP BY lhc.kelompok_jenis"
-    );
-    let sql_lhp_kel = format!(
-        "SELECT p.kelompok_jenis, COUNT(*) AS lhp_batang,
-                ROUND(COALESCE(SUM(p.volume_m3),0)::numeric,2) AS lhp_volume
-         FROM t_lhc_pengukuran p
-         WHERE p.id_barcode IS NOT NULL AND p.id_barcode <> '' {f_pgk} AND {ada_lhc}
-         GROUP BY p.kelompok_jenis"
+    // rincian kartu LHP Total: per blok (semua status non-VOID, penyaring periode sama dengan KPI)
+    let sql_lhp_blok = format!(
+        "SELECT COALESCE(NULLIF(TRIM(kode_blok), ''), '-') AS blok, COUNT(*) AS batang,
+                ROUND(COALESCE(SUM(volume_m3),0)::numeric,2) AS volume
+           FROM t_lhp_batang WHERE status_baris <> 'VOID' {f_lhp}
+          GROUP BY 1 ORDER BY {}",
+        sql_urut_blok("COALESCE(NULLIF(TRIM(kode_blok), ''), '-')", None)
     );
 
     // 14 kueri dalam SATU perjalanan (dulu 14 perjalanan berurutan: 7–35 dtk ke Supabase)
@@ -237,15 +233,15 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
     let mut h = db::semua_banyak(
         &mut c,
         &[&sql_lhp, &sql_bck, &sql_lhc, &sql_jual, sql_trend_jual, sql_trend_lhp, &sql_kel, &sql_diam, &sql_top, &sql_blok,
-          &sql_lhc_side, &sql_lhp_side, &sql_lhc_kel, &sql_lhp_kel, SQL_TREND_STOK],
+          &sql_lhc_blok, &sql_lhp_blok, SQL_TREND_STOK],
     )
     .await?
     .into_iter();
     let mut ambil = || h.next().unwrap_or_default();
     let (lhp, bck, lhc, jp, trend_jual, trend_lhp, stok_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
-    let (stok_diam, top, stok_blok, lhc_side, lhp_side, lhc_kel, lhp_kel) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
+    let (stok_diam, top, stok_blok, lhc_blok, lhp_blok) = (ambil(), ambil(), ambil(), ambil(), ambil());
     let trend_stok = ambil();
-    let (lhp, bck, lhc, lhc_side, lhp_side) = (pertama(lhp), pertama(bck), pertama(lhc), pertama(lhc_side), pertama(lhp_side));
+    let (lhp, bck, lhc) = (pertama(lhp), pertama(bck), pertama(lhc));
     let g = |m: &Baris, k: &str| m.get(k).cloned().unwrap_or(Value::Null);
 
     let stok_batang = i(&g(&lhp, "lhp_aktif_batang")) + i(&g(&bck, "bck_unsold_batang"));
@@ -264,45 +260,24 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         Value::Object(pertama(jp))
     };
 
-    let (lhc_v, lhp_v) = (f(&g(&lhc_side, "lhc_volume")), f(&g(&lhp_side, "lhp_volume")));
-    let total = json!({
-        "lhc_pohon": i(&g(&lhc_side, "lhc_pohon")),
-        "lhp_batang": i(&g(&lhp_side, "lhp_batang")),
-        "lhc_volume": round_py(lhc_v, 2),
-        "lhp_volume": round_py(lhp_v, 2),
-        "selisih_volume": round_py(lhc_v - lhp_v, 2),
-    });
-
-    // kel_map berurutan sisip (dict Python), lalu urut stabil lhp_volume menurun
-    let mut urut: Vec<String> = Vec::new();
-    let mut peta: HashMap<String, [f64; 4]> = HashMap::new(); // pohon, batang, vol lhc, vol lhp
-    let mut catat = |k: &Value, idx: usize, n: f64, vi: usize, v: f64| {
-        let k = k.as_str().filter(|s| !s.is_empty()).unwrap_or("-").to_string();
-        if !peta.contains_key(&k) {
-            urut.push(k.clone());
-        }
-        let e = peta.entry(k).or_insert([0.0; 4]);
-        e[idx] = n;
-        e[vi] = v;
-    };
-    for r in &lhc_kel {
-        catat(&g(r, "kelompok_jenis"), 0, i(&g(r, "lhc_pohon")) as f64, 2, f(&g(r, "lhc_volume")));
-    }
-    for r in &lhp_kel {
-        catat(&g(r, "kelompok_jenis"), 1, i(&g(r, "lhp_batang")) as f64, 3, f(&g(r, "lhp_volume")));
-    }
-    let mut kelompok: Vec<(f64, Value)> = urut
+    let mut tot = [0f64; 4]; // pohon, batang, vol lhc, vol lhp
+    let blok: Vec<Value> = lhc_blok
         .iter()
-        .map(|k| {
-            let e = peta[k];
-            let (lv, pv) = (round_py(e[2], 2), round_py(e[3], 2));
-            (pv, json!({
-                "kelompok_jenis": k, "lhc_pohon": e[0] as i64, "lhp_batang": e[1] as i64,
-                "lhc_volume": lv, "lhp_volume": pv, "selisih_volume": round_py(lv - pv, 2),
-            }))
+        .map(|r| {
+            let e = [i(&g(r, "lhc_pohon")) as f64, i(&g(r, "lhp_batang")) as f64, f(&g(r, "lhc_volume")), f(&g(r, "lhp_volume"))];
+            for k in 0..4 {
+                tot[k] += e[k];
+            }
+            json!({
+                "blok": g(r, "blok"), "lhc_pohon": e[0] as i64, "lhp_batang": e[1] as i64,
+                "lhc_volume": round_py(e[2], 2), "lhp_volume": round_py(e[3], 2), "selisih_volume": round_py(e[2] - e[3], 2),
+            })
         })
         .collect();
-    kelompok.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    let total = json!({
+        "lhc_pohon": tot[0] as i64, "lhp_batang": tot[1] as i64,
+        "lhc_volume": round_py(tot[2], 2), "lhp_volume": round_py(tot[3], 2), "selisih_volume": round_py(tot[2] - tot[3], 2),
+    });
 
     let total_batang = i(&g(&lhp, "lhp_total_batang"));
     let pct = if total_batang != 0 {
@@ -338,7 +313,8 @@ async fn overview(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil
         "stok_diameter": arr(stok_diam),
         "top_pembeli": arr(top),
         "stok_blok": arr(stok_blok),
-        "lhc_vs_lhp": { "total": total, "kelompok": kelompok.into_iter().map(|x| x.1).collect::<Vec<_>>() },
+        "lhp_blok": arr(lhp_blok),
+        "lhc_vs_lhp": { "total": total, "blok": blok },
     })))
 }
 

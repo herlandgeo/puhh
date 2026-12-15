@@ -29,6 +29,20 @@ pub fn router() -> Router<AppState> {
         .route("/api/preview", get(pratinjau))
         .route("/api/laporan/bap/{id}/preview", get(pratinjau_bap))
         .route("/api/industri/bap-olahan/{id}/preview", get(pratinjau_bap_olahan))
+        .route("/api/font/{nama}", get(font))
+}
+
+/// Font DIN untuk layar (`@font-face` di index.css). Tanpa login: peramban memuat font tanpa header
+/// Bearer. Berlisensi, jadi hanya berkas di daftar dan hanya bila ada di `backend/fonts` (desktop);
+/// HF tidak membawanya → 404 dan peramban memakai font cadangan.
+async fn font(Path(nama): Path<String>) -> Response {
+    if !matches!(nama.as_str(), "FF_DIN_Light.otf" | "FF_DIN_Regular.otf" | "FF_DIN_Bold.otf") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match std::fs::read(crate::lokasi::dir_fonts().join(&nama)) {
+        Ok(b) => ([(header::CONTENT_TYPE, "font/otf"), (header::CACHE_CONTROL, "private, max-age=604800")], b).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 const TEMPLAT: &str = include_str!("pratinjau_halaman.html");

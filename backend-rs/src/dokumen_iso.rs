@@ -74,6 +74,7 @@ pub const BAWAAN: &[Bawaan] = &[
     bt("ba_skshhk_penerbitan", "BA SKSHHK — BA Penerbitan SKSHHK (kop & nama berkas)", "Berita Acara Penerbitan SKSHHK", "ITCI.FRM.PUH.01.07.00", "00", "2025-01-02", None),
     bt("ba_skshhk_pemeriksaan", "BA SKSHHK — BA Pemeriksaan Kayu Bulat & Lampiran (kop & nama berkas)", "Berita Acara Pemeriksaan Kayu Bulat", "ITCI.FRM.PUH.01.08.00", "00", "2025-01-02", None),
     b("ba_stok_opname", "BA Stok Opname — kop & nama berkas", "Berita Acara Pemeriksaan Stock Opname", "ITCI.FRM.PUH.01.12.00"),
+    b("monev_puhh", "Laporan → Monev PUHH — kop & nama berkas", "Laporan Monitoring dan Evaluasi Penatausahaan Hasil Hutan", "ITCI.FRM.PUH.01.11.00"),
     b("industri_penggunaan_kb", "Portal Industri — Laporan Harian Penggunaan Kayu Bulat", "Laporan Harian Penggunaan Kayu Bulat", "ITCI.FRM.IND.01.09.00"),
     bt("industri_kayu_diterima", "Portal Industri — Daftar Kayu Diterima dan Diperiksa", "Daftar Kayu Diterima dan Diperiksa", "ITCI.FRM.IND.01.07.00", "0", "2025-01-02", Some("2025-01-02")),
 ];

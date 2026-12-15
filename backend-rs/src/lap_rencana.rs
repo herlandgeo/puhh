@@ -84,7 +84,7 @@ SELECT json_build_object(
 
 async fn rencana_realisasi(_u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<String, String>>) -> Result<Response, ApiError> {
     let tahun: i32 = match a.get("tahun").map(|t| t.trim()).filter(|t| !t.is_empty()) {
-        None => chrono::Local::now().format("%Y").to_string().parse().unwrap_or(2026),
+        None => crate::db::hari_ini_wita().format("%Y").to_string().parse().unwrap_or(2026),
         Some(t) => t.parse().map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "Tahun tidak sah"))?,
     };
     let (v,): (Value,) = sqlx::query_as(SQL).bind(tahun).persistent(false).fetch_one(&s.pool).await.map_err(db::galat_db)?;

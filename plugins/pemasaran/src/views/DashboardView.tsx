@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, bukaPdfLaporan, unduhPdfLaporan, type NominalData, type RekapData } from '../api'
-import { angka, bangunLaporan, daftarTahun, DIAMETER_MIN, fmtAngka, fmtRp, lengkapiKelas, type StokData } from '../domain/pemasaran'
+import { angka, bangunLaporan, daftarTahun, DIAMETER_MIN, fmtAngka, fmtRp, lengkapiKelas, nominalPerBuyer, rencanaBuyer, type StokData } from '../domain/pemasaran'
 import { buatExcelBase64 } from '../ekspor'
 import { unduhBiner } from '../puhh'
 import { Kartu, Kosong, Pesan, useMuat } from '../ui'
@@ -81,10 +81,8 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
     const kunci = `${tahun}-${String(k + 1).padStart(2, '0')}`
     return { bulan: label, volume: angka(r.rekap.per_bulan.find(b => b.bulan === kunci)?.volume) }
   })
-  const perBuyer = [...r.nominal.customers]
-    .sort((a, b) => angka(b.total_nominal) - angka(a.total_nominal))
-    .slice(0, 8)
-    .map(c => ({ buyer: c.customer ?? '—', nominal: angka(c.total_nominal) / 1e6, rencana: angka(c.total_rencana) / 1e6 }))
+  const perBuyer = nominalPerBuyer(r.nominal.customers, tahun).map(b => ({ buyer: b.buyer, nominal: b.nominal_jt, rencana: b.rencana_jt }))
+  const nilaiKontrak = r.nominal.customers.reduce((s, c) => s + rencanaBuyer(c, tahun), 0)
   const perPembeli = [...r.rekap.per_pembeli]
     .sort((a, b) => angka(b.volume) - angka(a.volume))
     .slice(0, 8)
@@ -97,7 +95,7 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
         <Kartu label="Stok 30–39 cm" nilai={`${fmtAngka(kelas30.volume)} m³`} sub={`${fmtAngka(kelas30.batang, 0)} batang`} />
         <Kartu label={`Penjualan ${tahun}`} nilai={`${fmtAngka(r.nominal.grand_total_vol)} m³`} sub="volume terjual" />
         <Kartu label="Nominal penjualan" nilai={fmtRp(r.nominal.grand_total_nominal)} sub="sesuai harga kontrak" />
-        <Kartu label="Nilai rencana" nilai={fmtRp(r.nominal.grand_total_rencana)} sub="sisa kontrak × harga" />
+        <Kartu label="Nilai kontrak" nilai={fmtRp(nilaiKontrak)} sub={`kuota × harga, PO berlaku ${tahun}`} />
       </div>
 
       <div className="grid-grafik">
@@ -140,10 +138,11 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
                 <Tooltip formatter={(v: number) => `Rp ${fmtAngka(v)} jt`} />
                 <Legend />
                 <Bar dataKey="nominal" name="Nominal" fill={WARNA.hijau} radius={[0, 4, 4, 0]} />
-                <Bar dataKey="rencana" name="Rencana" fill={WARNA.kuning} radius={[0, 4, 4, 0]} />
+                <Bar dataKey="rencana" name="Rencana (nilai kontrak)" fill={WARNA.kuning} radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
+          <p className="redup">Rencana = kuota kontrak × harganya (awal & tiap perpanjangan) untuk PO yang berlaku pada {tahun}.</p>
         </section>
 
         <section className="kartu-grafik">
@@ -163,6 +162,7 @@ function Isi({ r, tahun }: { r: Ringkas; tahun: number }) {
           )}
         </section>
       </div>
+
     </>
   )
 }

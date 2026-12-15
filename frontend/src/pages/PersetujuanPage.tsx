@@ -351,7 +351,7 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
 
           {d!.telaah && (
             <div>
-              <div className="font-semibold mb-1">Review tarif PSDH/DR (dihitung dari data LHP saat ini, belum disimpan)</div>
+              <div className="font-semibold mb-1">Review tarif PSDH/DR {['menunggu', 'ditinjau', 'gagal'].includes(p.status) ? '(dihitung dari data LHP saat ini, belum disimpan)' : '(keadaan saat diputus)'}</div>
               <TelaahTarif t={d!.telaah} />
             </div>
           )}

@@ -76,7 +76,7 @@ export function buatExcelBase64(l: LaporanPemasaran): string {
       ['Stok 30-39 cm - volume', l.stok30.volume, 'm³'],
       [`Penjualan ${l.tahun} - volume`, l.nominal.volume, 'm³'],
       [`Penjualan ${l.tahun} - nominal`, l.nominal.nominal, 'Rp'],
-      ['Nilai rencana (sisa kontrak x harga)', l.nominal.rencana, 'Rp'],
+      [`Nilai kontrak PO berlaku ${l.tahun} (kuota x harga)`, l.nominal.rencana, 'Rp'],
     ],
     total: [], format: { 1: ANGKA_2 },
   }], [36, 18, 12]), 'Ringkasan')
@@ -98,6 +98,7 @@ export function buatExcelBase64(l: LaporanPemasaran): string {
     rows: [['Pembeli', 'Meranti (m³)', 'RC (m³)', 'Total (m³)'], ...l.pembeli.map(p => [p.pembeli, p.meranti, p.rc, p.meranti + p.rc])],
     total: [], format: { 1: ANGKA_2, 2: ANGKA_2, 3: ANGKA_2 },
   }], [36, 16, 16, 16]), 'Volume per pembeli')
+
 
   return XLSX.write(wb, { bookType: 'xlsx', type: 'base64' }) as string
 }

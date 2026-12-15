@@ -493,7 +493,7 @@ fn susun(d: &Data) -> Result<Vec<u8>, printpdf::Error> {
     let peta_lhp: HashMap<&str, &crate::industri::Baris> = d.trend12_lhp.iter().filter_map(|r| t(r, "bulan_key").map(|k| (k, r))).collect();
     let jual: Vec<f64> = kunci.iter().map(|k| peta.get(k.as_str()).map_or(0.0, |r| f(r, "volume"))).collect();
     let lhp: Vec<f64> = kunci.iter().map(|k| peta_lhp.get(k.as_str()).map_or(0.0, |r| f(r, "volume"))).collect();
-    p.bagan_garis("TREND 12 BULAN: LHP vs PENJUALAN (m³)", &labels, &[("LHP", lhp.as_slice(), 0x1A6FC4), ("Penjualan", jual.as_slice(), 0xD97706)]);
+    p.bagan_garis("TREND 12 BULAN: LHP & PENJUALAN (m³)", &labels, &[("LHP", lhp.as_slice(), 0x1A6FC4), ("Penjualan", jual.as_slice(), 0xD97706)]);
     let mut rows: Vec<Baris> = Vec::new();
     let mut tb = [0.0f64; 5];
     let kosong = crate::industri::Baris::new();
@@ -578,7 +578,7 @@ pub async fn pdf(_u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMa
 // jadi PDF dan Excel memuat angka yang sama. Bentuk JSON:
 //   { tahun, dibuat, stok40: {batang, volume, dari_bucking, kelas[], kelompok[]},
 //     stok30: {...sama...}, bulan[{bulan, volume}], nominal {volume, nominal, rencana},
-//     buyer[{buyer, nominal_jt, rencana_jt}], pembeli[{pembeli, meranti, rc}] }
+//     buyer[{buyer, nominal_jt, rencana_jt}], pembeli[{pembeli, meranti, rc}] }   (rencana = nilai kontrak PO berlaku, Rp)
 
 fn pn(x: &Value, k: &str) -> f64 {
     x.get(k)
@@ -657,7 +657,7 @@ pub fn susun_pemasaran(laporan: &Value) -> Result<Vec<u8>, printpdf::Error> {
             baris(vec!["Stok 30-39 cm - volume".into(), v(pn(&s30, "volume")), "m³".into()]),
             baris(vec![format!("Penjualan {tahun} - volume"), v(pn(&nom, "volume")), "m³".into()]),
             baris(vec![format!("Penjualan {tahun} - nominal"), i(pn(&nom, "nominal")), "Rp".into()]),
-            baris(vec!["Nilai rencana (sisa kontrak x harga)".into(), i(pn(&nom, "rencana")), "Rp".into()]),
+            baris(vec![format!("Nilai kontrak PO berlaku {tahun} (kuota x harga)"), i(pn(&nom, "rencana")), "Rp".into()]),
         ],
     );
     blok_stok(&mut p, "STOK 40 CM UP", &s40, 0x2563EB);
@@ -692,5 +692,6 @@ pub fn susun_pemasaran(laporan: &Value) -> Result<Vec<u8>, printpdf::Error> {
             .map(|b| baris(vec![ps(b, "pembeli"), v(pn(b, "meranti")), v(pn(b, "rc")), v(pn(b, "meranti") + pn(b, "rc"))]))
             .collect::<Vec<_>>(),
     );
+
     p.doc.save_to_bytes()
 }

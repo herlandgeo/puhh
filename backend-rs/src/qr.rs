@@ -62,8 +62,10 @@ fn teks(b: &Baris, k: &str) -> Option<String> {
 fn atau(b: &Baris, k: &str, y: &str) -> String {
     teks(b, k).filter(|s| !s.is_empty()).unwrap_or_else(|| y.to_string())
 }
+/// Waktu UTC untuk kolom `timestamptz` (sesi DB selalu UTC). Dulu `Local`: di desktop (jam WITA)
+/// scan_at tersimpan 8 jam ke depan.
 fn sekarang() -> chrono::NaiveDateTime {
-    chrono::Local::now().naive_local()
+    chrono::Utc::now().naive_utc()
 }
 /// `datetime.isoformat()` Python.
 fn iso(t: chrono::NaiveDateTime) -> String {
@@ -953,7 +955,7 @@ async fn simpan_batch(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -
     }
     let mut nama = strip_atau_kosong(d.get("nama"))?;
     if nama.is_empty() {
-        nama = format!("Batch {}", sekarang().format("%d/%m/%Y %H:%M"));
+        nama = format!("Batch {}", db::sekarang_wita().format("%d/%m/%Y %H:%M"));
     }
     let ket = if d.contains_key("keterangan") { sql(d.get("keterangan")) } else { Some(String::new()) };
     let opsional = |k: &str| strip_atau_kosong(d.get(k)).map(|t| Some(t).filter(|t| !t.is_empty()));

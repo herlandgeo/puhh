@@ -148,8 +148,13 @@ async fn list_perpanjangan(_u: AuthUser, State(s): State<AppState>, Path((_id, p
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
     let rows = db::semua_di(
         &mut c,
-        sqlx::query("SELECT * FROM m_customer_perpanjangan WHERE id_po=$1 ORDER BY tgl_berakhir DESC NULLS LAST, id DESC")
-            .bind(po),
+        sqlx::query(&format!(
+            "SELECT pp.*, ({mm})::float8 AS mutasi_meranti, ({mr})::float8 AS mutasi_rc
+               FROM m_customer_perpanjangan pp WHERE pp.id_po=$1 ORDER BY pp.tgl_berakhir DESC NULLS LAST, pp.id DESC",
+            mm = mutasi_tahap("Meranti", "pp.id_po", "pp.id"),
+            mr = mutasi_tahap("RC", "pp.id_po", "pp.id"),
+        ))
+        .bind(po),
     )
     .await?;
     let ids: Vec<i32> = rows.iter().filter_map(|r| r["id"].as_i64()).map(|i| i as i32).collect();
@@ -374,6 +379,29 @@ const JOIN_KELOMPOK: &str = "
     LEFT JOIN t_bucking bk    ON bk.id_potongan=p.id_kayu AND p.is_bucking=TRUE
     LEFT JOIN t_lhp_batang lb ON lb.id_kayu=bk.id_batang_induk";
 
+/// Volume bersih mutasi sisa kontrak (masuk − keluar, m³) ke PO berpaling `po` untuk satu kelompok
+/// (`Meranti`/`RC`); mutasi yang dibatalkan tidak dihitung. Lihat `mutasi_kontrak.rs`.
+pub fn mutasi_bersih(kelompok: &str) -> String {
+    // asal & tujuan bisa PO yang sama (perpanjangan berbeda): masuk dan keluar dihitung terpisah
+    format!(
+        "COALESCE((SELECT SUM(CASE WHEN m.id_po_tujuan = po.id THEN m.volume_m3 ELSE 0 END)
+                          - SUM(CASE WHEN m.id_po_asal = po.id THEN m.volume_m3 ELSE 0 END)
+            FROM t_mutasi_kontrak m WHERE m.kelompok = '{kelompok}' AND m.dibatalkan_pada IS NULL
+              AND po.id IN (m.id_po_asal, m.id_po_tujuan)), 0)"
+    )
+}
+
+/// Mutasi bersih satu TAHAP kontrak: `pp` = ekspresi id perpanjangan (`NULL` = kontrak awal) pada PO `po`.
+/// Masuk = `id_pp_tujuan` tahap ini, keluar = `id_pp_asal` tahap ini. Jumlah semua tahap = `mutasi_bersih`.
+pub fn mutasi_tahap(kelompok: &str, po: &str, pp: &str) -> String {
+    format!(
+        "COALESCE((SELECT SUM(CASE WHEN m.id_po_tujuan = {po} AND m.id_pp_tujuan IS NOT DISTINCT FROM {pp} THEN m.volume_m3 ELSE 0 END)
+                          - SUM(CASE WHEN m.id_po_asal = {po} AND m.id_pp_asal IS NOT DISTINCT FROM {pp} THEN m.volume_m3 ELSE 0 END)
+            FROM t_mutasi_kontrak m WHERE m.kelompok = '{kelompok}' AND m.dibatalkan_pada IS NULL
+              AND {po} IN (m.id_po_asal, m.id_po_tujuan)), 0)"
+    )
+}
+
 /// Tambahan volume sebuah perpanjangan (`pp`) ke kuota PO: volume kepala perpanjangan, atau jumlah blok yang
 /// hanya ada di rincian perpanjangan bila lebih besar (kepala kosong tapi bloknya diisi). Blok itu bagian dari PO.
 pub(crate) fn pp_tambah(k: &str) -> String {
@@ -384,6 +412,11 @@ pub(crate) fn pp_tambah(k: &str) -> String {
 }
 
 async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> Hasil {
+    Ok(Json(rekap_po_isi(&s, id).await?))
+}
+
+/// Isi `rekap_po` (juga dipakai `mutasi_kontrak` untuk menghitung sisa kontrak asal).
+pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
     let pool = &s.pool;
     let mut c = pool.acquire().await.map_err(db::galat_db)?;
     let Some(cust) = db::satu(&mut c, sqlx::query("SELECT id, nama_customer FROM m_customer WHERE id=$1").bind(id)).await? else {
@@ -397,8 +430,9 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
                po.volume_rc_m3      AS volume_rc_awal,
                COALESCE(pv.tambah_meranti,0) AS tambah_meranti,
                COALESCE(pv.tambah_rc,0)      AS tambah_rc,
-               NULLIF(COALESCE(po.volume_meranti_m3,0) + COALESCE(pv.tambah_meranti,0), 0) AS volume_meranti_m3,
-               NULLIF(COALESCE(po.volume_rc_m3,0) + COALESCE(pv.tambah_rc,0), 0)           AS volume_rc_m3,
+               {mm} AS mutasi_meranti, {mr} AS mutasi_rc,
+               NULLIF(COALESCE(po.volume_meranti_m3,0) + COALESCE(pv.tambah_meranti,0) + {mm}, 0) AS volume_meranti_m3,
+               NULLIF(COALESCE(po.volume_rc_m3,0) + COALESCE(pv.tambah_rc,0) + {mr}, 0)           AS volume_rc_m3,
                po.volume_stapel_meranti_m3, po.volume_stapel_rc_m3,
                po.harga_meranti_rp, po.harga_rc_rp, po.harga_ki_rp,
                po.tgl_mulai, po.tgl_berakhir, po.status, po.keterangan,
@@ -412,7 +446,8 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
         LEFT JOIN (SELECT pp.id_po, SUM({tm}) AS tambah_meranti, SUM({tr}) AS tambah_rc
                    FROM m_customer_perpanjangan pp GROUP BY pp.id_po) pv ON pv.id_po = po.id
         WHERE po.id_customer=$1 ORDER BY po.created_at"
-        .replace("{tm}", &pp_tambah("meranti")).replace("{tr}", &pp_tambah("rc"));
+        .replace("{tm}", &pp_tambah("meranti")).replace("{tr}", &pp_tambah("rc"))
+        .replace("{mm}", &mutasi_bersih("Meranti")).replace("{mr}", &mutasi_bersih("RC"));
     let sql_blok = SQL_LIST_BLOK.replace("{kondisi}", "b.id_po IN (SELECT id FROM m_customer_po WHERE id_customer=$1)");
     let sql_ext = "SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
                    eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp, pp.id AS id_pp, pp.judul
@@ -519,7 +554,7 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
                 ROUND(COALESCE(SUM(p.volume_jual) FILTER(
                     WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS volume_rc
          {JOIN_KELOMPOK}
-         WHERE LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1)) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))"
+         WHERE (p.id_customer = $3 OR LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1))) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))"
     );
     let sql_stapel = "SELECT
             ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_meranti,
@@ -533,7 +568,7 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
         let (sql_sold, nama) = (&sql_sold, &nama);
         async move {
             tokio::try_join!(
-                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone())),
+                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone()).bind(id)),
                 db::semua(pool, sqlx::query(sql_stapel).bind(id).bind(no.clone()).bind(nama.clone())),
             )
         }
@@ -645,6 +680,8 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
             "volume_kontrak_rc_awal": f_atau_none(&po["volume_rc_awal"]),
             "tambah_meranti": f0(&po["tambah_meranti"]),
             "tambah_rc": f0(&po["tambah_rc"]),
+            "mutasi_meranti": f0(&po["mutasi_meranti"]),
+            "mutasi_rc": f0(&po["mutasi_rc"]),
             "volume_kontrak_stapel_meranti": f_atau_none(&po["volume_stapel_meranti_m3"]),
             "volume_kontrak_stapel_rc": f_atau_none(&po["volume_stapel_rc_m3"]),
             "harga_meranti_rp": f_atau_none(&po["harga_meranti_rp"]).unwrap_or(0.0),
@@ -668,11 +705,11 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
         baris_po["pemasukan"] = json!(round_py(pemasukan, 2));
         result.push(baris_po);
     }
-    Ok(Json(json!({
+    Ok(json!({
         "total_meranti": round_py(total_m, 4),
         "total_rc": round_py(total_r, 4),
         "per_po": result,
-    })))
+    }))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -741,9 +778,9 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     let sql_pos = format!(
         "SELECT po.id, po.id_customer, po.no_po_kontrak,
            COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM({tm})
-               FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_meranti_m3,
+               FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mm} AS volume_meranti_m3,
            COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM({tr})
-               FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) AS volume_rc_m3,
+               FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mr} AS volume_rc_m3,
            po.tgl_mulai, po.status, c.nama_customer,
            COALESCE(GREATEST(po.tgl_berakhir,
                     (SELECT MAX(pp.tgl_berakhir) FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id)),
@@ -753,6 +790,8 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
          WHERE po.status = 'Aktif'",
         tm = pp_tambah("meranti"),
         tr = pp_tambah("rc"),
+        mm = mutasi_bersih("Meranti"),
+        mr = mutasi_bersih("RC"),
     );
     let sql_sold = format!(
         "SELECT p.po_perjanjian AS po, LOWER(TRIM(COALESCE(lb.kode_blok, l.kode_blok))) AS blok,
@@ -769,7 +808,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
 
     let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
     let olahan = olahan_per_po(pool, &id_pos).await;
-    let hari_ini = crate::db::hari_ini_wib();
+    let hari_ini = crate::db::hari_ini_wita();
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for po in &pos {
         let no = crate::py::sql(Some(&po["no_po_kontrak"]));

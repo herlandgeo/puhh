@@ -1,8 +1,8 @@
 /** Realisasi & rencana penjualan per kontrak (PO) untuk satu buyer. Hanya baca. */
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Buyer } from '../api'
-import { angka, fmtAngka, fmtRp, fmtTgl, nilaiRencana, persenTercapai, realisasiPo, ringkasKontrak, sisaKontrak, type PoRealisasi } from '../domain/pemasaran'
+import { angka, fmtAngka, fmtRp, fmtTgl, pecahKontrak, persenTercapai, realisasiPo, rencanaBaris, ringkasKontrak, sisaKontrak, type BarisKontrak, type PoRealisasi } from '../domain/pemasaran'
 import { Kartu, Kosong, Pesan, useMuat } from '../ui'
 
 export default function RealisasiView() {
@@ -27,26 +27,45 @@ export default function RealisasiView() {
 }
 
 function Kontrak({ idBuyer }: { idBuyer: number }) {
-  const { data, galat, memuat, muatUlang } = useMuat(() => api.rekapPo(idBuyer), [idBuyer])
-  const po = useMemo(() => realisasiPo(data?.per_po ?? []), [data])
-  const ringkas = useMemo(() => ringkasKontrak(po), [po])
+  const { data, galat, memuat, muatUlang } = useMuat(async () => {
+    const r = await api.rekapPo(idBuyer)
+    const pp = await Promise.all(r.per_po.map(p => api.perpanjangan(idBuyer, p.id).catch(() => [])))
+    return { per_po: r.per_po, pp }
+  }, [idBuyer])
+  // tiap PO = baris kontrak awal + baris tiap perpanjangan (sama dengan daftar di menu Kontrak)
+  const kelompok = useMemo(() => (data?.per_po ?? []).map((p, i) => ({
+    po: realisasiPo([p])[0], baris: pecahKontrak(p, data?.pp[i] ?? []),
+  })), [data])
+  const semua = useMemo(() => kelompok.flatMap(k => k.baris), [kelompok])
+  const ringkas = useMemo(() => ringkasKontrak(semua, kelompok.reduce((s, k) => s + angka(k.po.pemasukan_blok), 0)), [semua, kelompok])
   // realisasi yang memuat kayu olahan ditulis 4 desimal
-  const des = (p: PoRealisasi) => (angka(p.olahan_volume) ? 4 : 2)
-  const desimal = po.some(p => angka(p.olahan_volume)) ? 4 : 2
-  const grafik = useMemo(() => po.map((p: PoRealisasi) => ({
-    po: p.no_po_kontrak,
-    kontrak: angka(p.volume_kontrak_meranti) + angka(p.volume_kontrak_rc),
-    realisasi: angka(p.volume_meranti) + angka(p.volume_rc),
-  })), [po])
+  const desimal = kelompok.some(k => angka(k.po.olahan_volume)) ? 4 : 2
+  const grafik = useMemo(() => kelompok.map(({ po, baris }) => ({
+    po: po.no_po_kontrak,
+    kontrak: baris.reduce((s, b) => s + b.kontrak_meranti + b.kontrak_rc, 0),
+    realisasi: angka(po.volume_meranti) + angka(po.volume_rc),
+  })), [kelompok])
 
   if (galat) return <Pesan jenis="galat">{galat} <button className="btn tipis" onClick={muatUlang}>Muat ulang</button></Pesan>
   if (!data) return memuat ? <Kosong>Memuat kontrak…</Kosong> : null
-  if (po.length === 0) return <Kosong>Belum ada PO/kontrak untuk buyer ini.</Kosong>
+  if (kelompok.length === 0) return <Kosong>Belum ada PO/kontrak untuk buyer ini.</Kosong>
+
+  const sel = (b: BarisKontrak, d: number) => (
+    <>
+      <td>{fmtTgl(b.tgl_mulai)} – {fmtTgl(b.tgl_berakhir)}</td>
+      <td className="num">{b.awal ? '' : '+'}{fmtAngka(b.kontrak_meranti)} / {b.awal ? '' : '+'}{fmtAngka(b.kontrak_rc)}</td>
+      <td className="num">{fmtAngka(b.realisasi_meranti, d)} / {fmtAngka(b.realisasi_rc, d)}</td>
+      <td className="num">{fmtAngka(sisaKontrak(b.kontrak_meranti, b.realisasi_meranti), d)} / {fmtAngka(sisaKontrak(b.kontrak_rc, b.realisasi_rc), d)}</td>
+      <td className="num">{fmtAngka(persenTercapai(b.realisasi_meranti + b.realisasi_rc, b.kontrak_meranti + b.kontrak_rc), 1)}%</td>
+      <td className="num">{fmtRp(b.harga_meranti)} / {fmtRp(b.harga_rc)}</td>
+      <td className="num">{fmtRp(rencanaBaris(b))}</td>
+    </>
+  )
 
   return (
     <>
       <div className="kartu-baris">
-        <Kartu label="Kontrak" nilai={`${fmtAngka(ringkas.kontrak)} m³`} sub={`${po.length} PO/kontrak`} />
+        <Kartu label="Kontrak" nilai={`${fmtAngka(ringkas.kontrak)} m³`} sub={`${kelompok.length} PO/kontrak (awal + perpanjangan)`} />
         <Kartu label="Realisasi" nilai={`${fmtAngka(ringkas.realisasi, desimal)} m³`} sub={`${fmtAngka(ringkas.persen, 1)}% tercapai`} />
         <Kartu label="Sisa kontrak" nilai={`${fmtAngka(ringkas.sisa, desimal)} m³`} sub="belum terjual" />
         <Kartu label="Pemasukan" nilai={fmtRp(ringkas.pemasukan)} sub="dari penjualan kontrak" />
@@ -54,7 +73,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
       </div>
 
       <section className="kartu-grafik">
-        <h3>Kontrak vs realisasi per PO (m³)</h3>
+        <h3>Kontrak & realisasi per PO (m³)</h3>
         <ResponsiveContainer width="100%" height={240}>
           <BarChart data={grafik} margin={{ top: 8, right: 12, left: 0, bottom: 40 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -72,7 +91,7 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
         <table className="tabel">
           <thead>
             <tr>
-              <th>No. PO/Kontrak</th><th>Masa berlaku</th><th>Status</th>
+              <th>No. PO/Kontrak</th><th>Status</th><th>Masa berlaku</th>
               <th className="num">Kontrak M/RC (m³)</th><th className="num">Realisasi M/RC (m³)</th>
               <th className="num">Sisa M/RC (m³)</th><th className="num">% tercapai</th>
               <th className="num">Harga M/RC (Rp/m³)</th><th className="num">Rencana (Rp)</th><th className="num">Pemasukan</th>
@@ -80,25 +99,42 @@ function Kontrak({ idBuyer }: { idBuyer: number }) {
             </tr>
           </thead>
           <tbody>
-            {po.map((p: PoRealisasi) => (
-              <tr key={p.id}>
-                <td className="mono">{p.no_po_kontrak}</td>
-                <td>{fmtTgl(p.tgl_mulai)} – {fmtTgl(p.tgl_berakhir)}</td>
-                <td>{p.status_po ?? '—'}</td>
-                <td className="num">{fmtAngka(p.volume_kontrak_meranti)} / {fmtAngka(p.volume_kontrak_rc)}</td>
-                <td className="num">{fmtAngka(p.volume_meranti, des(p))} / {fmtAngka(p.volume_rc, des(p))}</td>
-                <td className="num">{fmtAngka(sisaKontrak(p.volume_kontrak_meranti, p.volume_meranti), des(p))} / {fmtAngka(sisaKontrak(p.volume_kontrak_rc, p.volume_rc), des(p))}</td>
-                <td className="num">{fmtAngka(persenTercapai(angka(p.volume_meranti) + angka(p.volume_rc), angka(p.volume_kontrak_meranti) + angka(p.volume_kontrak_rc)), 1)}%</td>
-                <td className="num">{fmtRp(p.harga_meranti_rp)} / {fmtRp(p.harga_rc_rp)}</td>
-                <td className="num">{fmtRp(nilaiRencana(p))}</td>
-                <td className="num">{fmtRp(p.pemasukan_blok)}</td>
-                <td className="num">{angka(p.olahan_volume) ? fmtAngka(p.olahan_volume, 4) : '—'}</td>
-              </tr>
-            ))}
+            {kelompok.map(({ po, baris }) => {
+              const d = angka(po.olahan_volume) ? 4 : 2
+              const jumlah = ringkasKontrak(baris, angka(po.pemasukan_blok))
+              const km = baris.reduce((s, b) => s + b.kontrak_meranti, 0)
+              const kr = baris.reduce((s, b) => s + b.kontrak_rc, 0)
+              return (
+                <Fragment key={po.id}>
+                  {baris.map(b => (
+                    <tr key={b.kunci}>
+                      <td className={b.awal ? 'mono' : ''}>{b.awal ? <b>{b.label}</b> : b.label}</td>
+                      <td>{b.awal ? po.status_po ?? '—' : ''}</td>
+                      {sel(b, d)}
+                      <td className="num">{b.awal && baris.length === 1 ? fmtRp(po.pemasukan_blok) : ''}</td>
+                      <td className="num">{b.awal && baris.length === 1 && angka(po.olahan_volume) ? fmtAngka(po.olahan_volume, 4) : ''}</td>
+                    </tr>
+                  ))}
+                  {baris.length > 1 && (
+                    <tr className="redup">
+                      <td colSpan={3}>Total kontrak (awal + perpanjangan)</td>
+                      <td className="num"><b>{fmtAngka(km)} / {fmtAngka(kr)}</b></td>
+                      <td className="num"><b>{fmtAngka(po.volume_meranti, d)} / {fmtAngka(po.volume_rc, d)}</b></td>
+                      <td className="num"><b>{fmtAngka(sisaKontrak(km, po.volume_meranti), d)} / {fmtAngka(sisaKontrak(kr, po.volume_rc), d)}</b></td>
+                      <td className="num"><b>{fmtAngka(jumlah.persen, 1)}%</b></td>
+                      <td></td>
+                      <td className="num"><b>{fmtRp(jumlah.rencana)}</b></td>
+                      <td className="num"><b>{fmtRp(po.pemasukan_blok)}</b></td>
+                      <td className="num">{angka(po.olahan_volume) ? fmtAngka(po.olahan_volume, 4) : '—'}</td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>
-      <p className="redup">Realisasi dihitung dari penjualan yang tercatat terhadap PO ini; blok yang hanya ada di perpanjangan punya baris kuota sendiri. Rencana = volume kontrak yang belum terjual × harga yang berlaku. Pemasukan = nominal seluruh penjualan PO ini. Realisasi sudah termasuk kayu olahan Portal Industri (Meranti/RC) yang memilih PO ini; kolom Kayu olahan menunjukkan volumenya.</p>
+      <p className="redup">Kontrak = volume awal PO ditambah volume tiap perpanjangan, sama dengan daftar di menu Kontrak. Realisasi PO diisikan berurutan: kontrak awal dulu, lalu tiap perpanjangan; kelebihan di atas seluruh kuota tercatat di baris terakhir. Rencana = sisa volume baris itu × harganya (harga perpanjangan kosong = harga PO). Pemasukan = nominal seluruh penjualan PO ini, termasuk kayu olahan Portal Industri (Meranti/RC) yang memilih PO ini.</p>
     </>
   )
 }
