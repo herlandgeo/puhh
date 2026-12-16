@@ -80,7 +80,7 @@ async fn cadangkan(u: AuthUser, State(s): State<AppState>) -> Result<Response, A
     .map_err(db::galat_db)?;
 
     let hari = hari_ini().format("%Y%m%d").to_string();
-    let waktu = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let waktu = crate::db::sekarang_wita().format("%Y-%m-%d %H:%M:%S").to_string();
     let dump = pg_dump().await;
     let opsi = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));

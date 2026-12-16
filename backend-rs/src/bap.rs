@@ -373,16 +373,19 @@ async fn buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
         v if benar(v) => str_pakai(v),
         _ => format!("{nomor_urut}/BASTK-KB/{}/{}", tgl_obj.format("%d%m"), tgl_obj.year()),
     };
+    let perihal = format!("Serah Terima Kayu - {no_sk} - {}", txt(&batang[0], "pembeli").unwrap_or_else(|| "None".into()));
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    // nomor urut unik per tahun: dua pembuat bersamaan menunggu di sini, yang kedua melihat nomor sudah dipakai
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(format!("sipuhh_bap_{}", tgl_obj.year()))
+        .persistent(false).execute(&mut *tx).await.map_err(db::galat_db)?;
     let mut q = Param::default();
     let like = q.ikat_str(&format!("{nomor_urut}-BA-____{}", tgl_obj.year()));
-    if let Some(ada) = baris1(&s, &q, &format!("SELECT no_ba FROM t_berita_acara WHERE no_ba LIKE {like}")).await? {
+    if let Some(ada) = db::satu(&mut *tx, q.kueri(&format!("SELECT no_ba FROM t_berita_acara WHERE no_ba LIKE {like}"))).await? {
         return jawab(
             StatusCode::BAD_REQUEST,
             json!({ "error": format!("Nomor urut {nomor_urut} sudah dipakai di tahun {} (No. BA: {}). Gunakan nomor lain.", tgl_obj.year(), txt(&ada, "no_ba").unwrap_or_default()) }),
         );
     }
-    let perihal = format!("Serah Terima Kayu - {no_sk} - {}", txt(&batang[0], "pembeli").unwrap_or_else(|| "None".into()));
-    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let v = [
         p.ikat_str(&no_ba),
@@ -514,10 +517,13 @@ async fn sunting(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>,
     let no_ba_baru = format!("{urut}-BA-{}", tgl_obj.format("%d%m%Y"));
     let mut nomor_ba_baru = txt(&ba, "nomor_ba").unwrap_or_default();
     let bid = ba.get("id").and_then(Value::as_i64).unwrap_or(0);
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     if no_ba_baru != no_ba_lama {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(format!("sipuhh_bap_{}", tgl_obj.year()))
+            .persistent(false).execute(&mut *tx).await.map_err(db::galat_db)?;
         let mut q = Param::default();
         let (like, idp) = (q.ikat_str(&format!("{urut}-BA-____{}", tgl_obj.year())), q.ikat_str(&bid.to_string()));
-        if let Some(b) = baris1(&s, &q, &format!("SELECT no_ba FROM t_berita_acara WHERE no_ba LIKE {like} AND id<>{idp}::int")).await? {
+        if let Some(b) = db::satu(&mut *tx, q.kueri(&format!("SELECT no_ba FROM t_berita_acara WHERE no_ba LIKE {like} AND id<>{idp}::int"))).await? {
             return galat(
                 StatusCode::BAD_REQUEST,
                 &format!("Nomor urut {urut} sudah dipakai di tahun {} (No. BA: {}).", tgl_obj.year(), txt(&b, "no_ba").unwrap_or_default()),
@@ -527,7 +533,6 @@ async fn sunting(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>,
     }
     let lama = |k: &str| txt(&ba, k);
     let pihak1 = teks("pihak_pertama", lama("pihak_pertama"));
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let v = [
         p.ikat_str(&no_ba_baru),
@@ -545,7 +550,7 @@ async fn sunting(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>,
         p.ikat_str(&bid.to_string()),
     ];
     db::jalankan(
-        &mut c,
+        &mut *tx,
         p.kueri(&format!(
             "UPDATE t_berita_acara SET no_ba={}, nomor_ba={}, tanggal_ba={}::date, kode_tpk={}, perihal={}, pihak_pertama={},
                     petugas_p2lhp={}, pihak_kedua={}, keterangan={}, alamat_pembeli={}, tujuan_pembeli={}, lokasi_bongkar={}
@@ -554,6 +559,7 @@ async fn sunting(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>,
         )),
     )
     .await?;
+    tx.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::OK, json!({ "ok": true, "no_ba": no_ba_baru, "nomor_ba": nomor_ba_baru, "berubah_nomor": no_ba_baru != no_ba_lama }))
 }
 

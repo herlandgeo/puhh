@@ -159,10 +159,8 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ORDER BY tanggal_pengukuran DESC NULLS LAST, id DESC
          LIMIT {lim}::bigint OFFSET {off}::bigint"
     );
-    let (total_rows, rows) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_n)),
-        db::daftar(&s.pool, p2.kueri(&sql_rows))
-    )?;
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2)]).await?.into_iter();
+    let (total_rows, rows) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     let total = total_rows.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     let total_pages = if total > 0 { (total + per_page - 1) / per_page } else { 1 };
     berhasil(
@@ -728,10 +726,8 @@ async fn bu_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
          ) x
          ORDER BY x.created_at DESC LIMIT {lim}::bigint OFFSET {off}::bigint"
     );
-    let (total_rows, rows) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_n)),
-        db::daftar(&s.pool, p2.kueri(&sql_rows))
-    )?;
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2)]).await?.into_iter();
+    let (total_rows, rows) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     let total = total_rows.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     let total_pages = if total > 0 { (total + per_page - 1) / per_page } else { 1 };
     berhasil(
@@ -741,26 +737,12 @@ async fn bu_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
 }
 
 async fn bu_rekap(_u: AuthUser, State(s): State<AppState>) -> Hasil {
-    let (r, d, lhp) = tokio::try_join!(
-        db::semua(
-            &s.pool,
-            sqlx::query(
-                "WITH bu AS (SELECT DISTINCT LOWER(id_batang) AS idb FROM t_buku_ukur)
+    let mut h = db::banyak(&s.pool, &[("WITH bu AS (SELECT DISTINCT LOWER(id_batang) AS idb FROM t_buku_ukur)
                  SELECT COUNT(*) AS total,
                         COUNT(*) FILTER (WHERE (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(bu.idb) AND l.status_baris <> 'VOID'))) AS sudah_lhp,
                         COUNT(*) FILTER (WHERE NOT (COALESCE(p.status_lhp, '') = 'SUDAH_LHP' OR EXISTS (SELECT 1 FROM t_lhp_batang l WHERE l.id_kayu = UPPER(bu.idb) AND l.status_baris <> 'VOID'))) AS belum_lhp
-                 FROM bu LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = bu.idb",
-            ),
-        ),
-        db::semua(
-            &s.pool,
-            sqlx::query("SELECT COUNT(*) AS baris, COUNT(DISTINCT LOWER(id_batang)) AS unik FROM t_buku_ukur"),
-        ),
-        db::semua(
-            &s.pool,
-            sqlx::query("SELECT COUNT(*) AS n FROM t_lhp_batang WHERE status_baris <> 'VOID'"),
-        ),
-    )?;
+                 FROM bu LEFT JOIN t_lhc_pengukuran p ON LOWER(p.id_kayu) = bu.idb", &db::Param::default()), ("SELECT COUNT(*) AS baris, COUNT(DISTINCT LOWER(id_batang)) AS unik FROM t_buku_ukur", &db::Param::default()), ("SELECT COUNT(*) AS n FROM t_lhp_batang WHERE status_baris <> 'VOID'", &db::Param::default())]).await?.into_iter();
+    let (r, d, lhp) = (h.next().unwrap_or_default(), h.next().unwrap_or_default(), h.next().unwrap_or_default());
     let r = r.first().cloned().unwrap_or_default();
     let d = d.first().cloned().unwrap_or_default();
     let angka = |m: &Map<String, Value>, k: &str| m.get(k).and_then(Value::as_i64).unwrap_or(0);

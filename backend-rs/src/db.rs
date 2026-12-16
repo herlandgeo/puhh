@@ -258,7 +258,7 @@ pub fn catat_galat(teks: &str) {
         let _ = std::fs::rename(&f, dir.join("galat-db.1.log"));
     }
     if let Ok(mut h) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
-        let _ = writeln!(h, "{} {}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), teks.replace('\n', " "));
+        let _ = writeln!(h, "{} {}", sekarang_wita().format("%Y-%m-%d %H:%M:%S"), teks.replace('\n', " "));
     }
 }
 

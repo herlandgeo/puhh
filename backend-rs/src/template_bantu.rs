@@ -441,7 +441,7 @@ pub(crate) fn simpan_riwayat(key: &str, oleh: &str) {
     }
     let ext = target.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
     let oleh: String = oleh.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').take(30).collect();
-    let cap = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let cap = crate::db::sekarang_wita().format("%Y%m%d-%H%M%S").to_string();
     let mut nama = format!("{cap}__{}.{ext}", if oleh.is_empty() { "sistem" } else { &oleh });
     let mut i = 2;
     while dir.join(&nama).exists() {

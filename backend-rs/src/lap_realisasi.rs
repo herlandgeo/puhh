@@ -153,6 +153,8 @@ async fn hitung(s: &AppState, a: &HashMap<String, String>) -> Result<Data, ApiEr
     };
     let tahun = ambil("tahun", hari.year() as i64)?;
     let ba = ambil("bulan", hari.month() as i64)?.clamp(1, 12) as usize;
+    // shortcut: paralel memakai sampai 3 koneksi pool (batas 3) selama layar ini dimuat; tiap cabang berisi
+    // beberapa langkah sehingga berurutan menambah detik. Jadikan berurutan bila pengguna serentak sering antre.
     let (peng, lhp) = tokio::try_join!(
         ambil_sumber(s, "t_lhc_pengukuran", "tanggal_pengukuran", tahun, ba),
         ambil_sumber(s, "t_lhp_batang", "tanggal_lhp", tahun, ba),

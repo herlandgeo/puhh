@@ -178,7 +178,6 @@ Dev users: `admin_op` / `preview` / `herlan` · industri: `industri` / `industri
 | `scripts/cek_versi.mjs` | Periksa keempat nomor versi sama |
 | `scripts/init_db.sql` | Schema PostgreSQL lengkap (tanpa Alembic) |
 | `scripts/migrate_drop_penjualan_fk.sql` | Drop FK `t_penjualan_id_kayu_fkey` — jalankan bila DB dibuat dari init_db.sql lama |
-| `migrate_sqlite_to_postgres.py`, `buat_user.py`, `fix_penjualan_bucking.py`, `patch_upload_fk.py`, `gen_rekap_maret.py` | Skrip lama sekali pakai (Python), tidak dipakai aplikasi |
 
 ---
 

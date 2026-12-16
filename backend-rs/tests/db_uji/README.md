@@ -10,6 +10,7 @@ python backend-rs/tests/db_uji/uji_batal.py . http://127.0.0.1:5011        # bat
 python backend-rs/tests/db_uji/uji_race.py . http://127.0.0.1:5011          # DKDS ganda & bucking-vs-jual serentak
 python backend-rs/tests/db_uji/uji_rls.py .                                 # RLS semua tabel + policy asisten_baca
 python backend-rs/tests/db_uji/paritas_rekap.py .                           # rekap LHC/Pengukuran/LHP: :5001 vs :5011
+python backend-rs/tests/db_uji/uji_saring_rekap.py . http://127.0.0.1:5011 # penyaring: total daftar = rekap = ringkasan (baca saja)
 ```
 
 Butuh `pip install pyjwt psycopg2 requests`. Di Windows set `PYTHONIOENCODING=utf-8`.

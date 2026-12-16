@@ -140,19 +140,8 @@ async fn dropdown_semua(_u: AuthUser, State(s): State<AppState>) -> Hasil {
         sql_urut_blok("kode_blok", Some("tahun_rkt"))
     );
     let p = &s.pool;
-    let (blok, jenis, tpk, pembeli, kontraktor, ganisph) = tokio::try_join!(
-        db::daftar(p, sqlx::query(&blok)),
-        db::daftar(p, sqlx::query(
-            "SELECT kode_jenis AS value, nama_jenis AS label, kelompok FROM m_jenis_kayu WHERE status='Aktif' ORDER BY kelompok, nama_jenis")),
-        db::daftar(p, sqlx::query(
-            "SELECT kode_tpk AS value, nama_tpk AS label, jenis_tpk FROM m_tpk WHERE status='Aktif' ORDER BY jenis_tpk, kode_tpk")),
-        db::daftar(p, sqlx::query(
-            "SELECT kode_pembeli AS value, nama_pembeli AS label FROM m_pembeli WHERE status='Aktif' ORDER BY nama_pembeli")),
-        db::daftar(p, sqlx::query(
-            "SELECT kode_kontraktor AS value, nama_kontraktor AS label FROM m_kontraktor WHERE status='Aktif' ORDER BY nama_kontraktor")),
-        db::daftar(p, sqlx::query(
-            "SELECT id AS value, nama AS label, no_reg FROM m_petugas WHERE jenis='ganisph' AND status='Aktif' ORDER BY nama")),
-    )?;
+    let mut h = db::banyak(&s.pool, &[(&blok, &db::Param::default()), ("SELECT kode_jenis AS value, nama_jenis AS label, kelompok FROM m_jenis_kayu WHERE status='Aktif' ORDER BY kelompok, nama_jenis", &db::Param::default()), ("SELECT kode_tpk AS value, nama_tpk AS label, jenis_tpk FROM m_tpk WHERE status='Aktif' ORDER BY jenis_tpk, kode_tpk", &db::Param::default()), ("SELECT kode_pembeli AS value, nama_pembeli AS label FROM m_pembeli WHERE status='Aktif' ORDER BY nama_pembeli", &db::Param::default()), ("SELECT kode_kontraktor AS value, nama_kontraktor AS label FROM m_kontraktor WHERE status='Aktif' ORDER BY nama_kontraktor", &db::Param::default()), ("SELECT id AS value, nama AS label, no_reg FROM m_petugas WHERE jenis='ganisph' AND status='Aktif' ORDER BY nama", &db::Param::default())]).await?.into_iter();
+    let (blok, jenis, tpk, pembeli, kontraktor, ganisph) = (db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()));
     Ok(Json(json!({
         "blok": blok, "jenis": jenis, "tpk": tpk,
         "pembeli": pembeli, "kontraktor": kontraktor, "ganisph": ganisph,

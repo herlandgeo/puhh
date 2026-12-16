@@ -145,7 +145,7 @@ async fn ambil_data(s: &AppState, tahun: i64, bulan: i64) -> Result<Data, ApiErr
                     COALESCE(bk.diameter_rata_cm, l.diameter_rata_cm)::float8 AS diam,
                     COALESCE(lb.jenis, l.jenis) AS jenis, COALESCE(lb.tahun_rkt, l.tahun_rkt)::text AS tahun_rkt,
                     COALESCE(lb.kode_blok, l.kode_blok) AS kode_blok,
-                    EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, l.tanggal_lhp, lb.created_at::date, l.created_at::date))::int AS prod_tahun,
+                    EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, l.tanggal_lhp, (lb.created_at AT TIME ZONE 'Asia/Makassar')::date, (l.created_at AT TIME ZONE 'Asia/Makassar')::date))::int AS prod_tahun,
                     EXTRACT(YEAR FROM p.tanggal_skshhk)::int AS jual_tahun, COUNT(*)::bigint AS batang,
                     ROUND(SUM(p.volume_jual)::numeric, 2)::float8 AS volume
              FROM t_penjualan p
@@ -156,7 +156,7 @@ async fn ambil_data(s: &AppState, tahun: i64, bulan: i64) -> Result<Data, ApiErr
              GROUP BY p.pembeli, p.po_perjanjian, COALESCE(lb.kelompok_jenis, l.kelompok_jenis),
                       COALESCE(bk.diameter_rata_cm, l.diameter_rata_cm), COALESCE(lb.jenis, l.jenis),
                       COALESCE(lb.tahun_rkt, l.tahun_rkt), COALESCE(lb.kode_blok, l.kode_blok),
-                      EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, l.tanggal_lhp, lb.created_at::date, l.created_at::date)),
+                      EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, l.tanggal_lhp, (lb.created_at AT TIME ZONE 'Asia/Makassar')::date, (l.created_at AT TIME ZONE 'Asia/Makassar')::date)),
                       EXTRACT(YEAR FROM p.tanggal_skshhk)"
         ),
     )
@@ -170,20 +170,20 @@ async fn ambil_data(s: &AppState, tahun: i64, bulan: i64) -> Result<Data, ApiErr
         &format!(
             "WITH stok AS (
                 SELECT l.kelompok_jenis, l.jenis, l.diameter_rata_cm AS diam, l.tahun_rkt, l.kode_blok,
-                       EXTRACT(YEAR FROM COALESCE(l.tanggal_lhp, l.created_at::date))::int AS prod_tahun, l.volume_m3
+                       EXTRACT(YEAR FROM COALESCE(l.tanggal_lhp, (l.created_at AT TIME ZONE 'Asia/Makassar')::date))::int AS prod_tahun, l.volume_m3
                 FROM t_lhp_batang l
-                WHERE l.status_baris <> 'VOID' AND COALESCE(l.tanggal_lhp, l.created_at::date) <= {d0}::date
+                WHERE l.status_baris <> 'VOID' AND COALESCE(l.tanggal_lhp, (l.created_at AT TIME ZONE 'Asia/Makassar')::date) <= {d0}::date
                   AND NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = l.id_kayu AND p.is_bucking = FALSE AND p.tanggal_skshhk <= {d1}::date)
                   AND NOT EXISTS (SELECT 1 FROM t_bucking b WHERE b.id_batang_induk = l.id_kayu
-                                  AND COALESCE(b.tanggal_bucking, l.tanggal_lhp, l.created_at::date) <= {d2}::date)
+                                  AND COALESCE(b.tanggal_bucking, l.tanggal_lhp, (l.created_at AT TIME ZONE 'Asia/Makassar')::date) <= {d2}::date)
                   -- DKDS/afkir kayu bulat keluar dari stok sejak tanggal dokumennya
                   AND NOT EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
                                   WHERE ab.id_kayu = l.id_kayu AND ab.is_bucking = FALSE AND a.tanggal <= {d5}::date)
                 UNION ALL
                 SELECT lb.kelompok_jenis, lb.jenis, bk.diameter_rata_cm AS diam, lb.tahun_rkt, lb.kode_blok,
-                       EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, lb.created_at::date))::int AS prod_tahun, bk.volume_m3
+                       EXTRACT(YEAR FROM COALESCE(lb.tanggal_lhp, (lb.created_at AT TIME ZONE 'Asia/Makassar')::date))::int AS prod_tahun, bk.volume_m3
                 FROM t_bucking bk JOIN t_lhp_batang lb ON lb.id_kayu = bk.id_batang_induk
-                WHERE COALESCE(bk.tanggal_bucking, lb.tanggal_lhp, lb.created_at::date) <= {d3}::date
+                WHERE COALESCE(bk.tanggal_bucking, lb.tanggal_lhp, (lb.created_at AT TIME ZONE 'Asia/Makassar')::date) <= {d3}::date
                   AND NOT EXISTS (SELECT 1 FROM t_penjualan p WHERE p.id_kayu = bk.id_potongan AND p.is_bucking = TRUE AND p.tanggal_skshhk <= {d4}::date)
                   AND NOT EXISTS (SELECT 1 FROM t_afkir_kb_batang ab JOIN t_afkir_kb a ON a.id = ab.afkir_id
                                   WHERE ab.id_kayu = bk.id_potongan AND ab.is_bucking = TRUE AND a.tanggal <= {d6}::date)
@@ -206,7 +206,7 @@ async fn ambil_data(s: &AppState, tahun: i64, bulan: i64) -> Result<Data, ApiErr
                     COALESCE(p.volume_rc_m3, 0)::float8 AS po_rc, COALESCE(p.volume_stapel_meranti_m3, 0)::float8 AS po_stapel_meranti,
                     COALESCE(p.volume_stapel_rc_m3, 0)::float8 AS po_stapel_rc
              FROM m_customer_po p JOIN m_customer c ON c.id = p.id_customer
-             WHERE p.created_at::date <= {a}::date ORDER BY c.nama_customer, p.no_po_kontrak"
+             WHERE (p.created_at AT TIME ZONE 'Asia/Makassar')::date <= {a}::date ORDER BY c.nama_customer, p.no_po_kontrak"
         ),
     )
     .await?;

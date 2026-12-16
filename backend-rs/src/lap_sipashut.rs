@@ -217,11 +217,8 @@ pub async fn hitung(s: &AppState, tahun: i64, bulan_akhir: Option<i64>) -> Resul
          ORDER BY bk_agg.bulan, l.kelompok_jenis, kelas_diam"
     );
     let _ = &kosong;
-    let (lhp_rows, penj_rows, buck_rows) = tokio::try_join!(
-        async { db::semua(&s.pool, sqlx::query(&sql_lhp)).await },
-        async { db::semua(&s.pool, sqlx::query(&sql_penj)).await },
-        async { db::semua(&s.pool, sqlx::query(&sql_buck)).await },
-    )?;
+    let mut h = db::banyak(&s.pool, &[(&sql_lhp, &db::Param::default()), (&sql_penj, &db::Param::default()), (&sql_buck, &db::Param::default())]).await?.into_iter();
+    let (lhp_rows, penj_rows, buck_rows) = (h.next().unwrap_or_default(), h.next().unwrap_or_default(), h.next().unwrap_or_default());
 
     let mut lhp_acc = HashMap::new();
     let mut penj_acc = HashMap::new();

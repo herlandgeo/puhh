@@ -75,8 +75,7 @@ sipuhh_v2/
 │   ├── vite.config.js
 │   └── tailwind.config.js
 ├── scripts/
-│   ├── init_db.sql             # Schema PostgreSQL lengkap
-│   └── migrate_sqlite_to_postgres.py
+│   └── init_db.sql             # Schema PostgreSQL lengkap
 ├── nginx/nginx.conf
 ├── docker-compose.yml
 └── .env.example
@@ -134,14 +133,6 @@ curl -X POST http://localhost/api/auth/setup \
     "nama":      "Administrator",
     "password":  "Admin@ITCI2024!"
   }'
-```
-
-### 5. Migrasi data dari SQLite v1
-
-```bash
-docker compose exec backend python /app/../scripts/migrate_sqlite_to_postgres.py \
-  --sqlite /path/to/sipuhh.db \
-  --pg "postgresql://sipuhh_user:PASSWORD@db:5432/sipuhh"
 ```
 
 ---

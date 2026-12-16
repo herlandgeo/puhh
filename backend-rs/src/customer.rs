@@ -492,6 +492,8 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
     let mut p = db::Param::default();
     p.ikat(Some(id.to_string()));
     let kueri = [(sql_cust, &p), (sql_pos.as_str(), &p), (sql_blok.as_str(), &p), (sql_ext, &p), (sql_real.as_str(), &p), (sql_urut.as_str(), &p)];
+    // shortcut: paralel memakai sampai 3 koneksi pool (batas 3) selama layar ini dimuat; tiap cabang berisi
+    // beberapa langkah sehingga berurutan menambah detik. Jadikan berurutan bila pengguna serentak sering antre.
     let (h, olahan, nominal) = tokio::try_join!(
         db::banyak(pool, &kueri),
         async {
