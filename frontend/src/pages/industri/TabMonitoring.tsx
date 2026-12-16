@@ -87,17 +87,9 @@ function MonitoringPerTpk({ tpkList }: { tpkList: string[] }) {
 
   useEffect(() => {
     if (!tpkList.length) return
-    Promise.all(tpkList.map(async (kode: string) => {
-      const p = { params: { tpk: kode } }
-      const [sm, pr, pj, dk] = await Promise.all([
-        api.get('/industri/summary', p),
-        api.get('/industri/produksi/ringkasan', p),
-        api.get('/industri/penjualan-olahan/ringkasan', p),
-        api.get('/industri/dkds/stok', p),
-      ])
-      return { kode, summary: sm.data, produksi: pr.data, jual: pj.data, dkds: dk.data }
-    }))
-      .then(setData)
+    // satu panggilan untuk semua TPK (basis data jauh: dulu 4 panggilan per TPK)
+    api.get('/industri/monitoring-tpk', { params: { tpk: tpkList.join(',') } })
+      .then(r => setData(r.data))
       .catch(() => toast.error('Gagal memuat monitoring per TPK'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tpkList.join(',')])

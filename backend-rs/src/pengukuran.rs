@@ -125,9 +125,10 @@ fn saring_dasar(a: &HashMap<String, String>, p: &mut Param, w: &mut Vec<String>)
 
 async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let page = arg_int(&a, "page", 1)?.max(1);
-    let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 200);
-    let search = arg(&a, "q").trim();
     let belum_lhp = matches!(arg(&a, "belum_lhp"), "1" | "true" | "True");
+    // pilihan "Buat LHP dari Pengukuran" memuat semua calon sekaligus (dulu ≤ 50 halaman × 200 berurutan)
+    let per_page = arg_int(&a, "per_page", 50)?.clamp(10, if belum_lhp { 10_000 } else { 200 });
+    let search = arg(&a, "q").trim();
     let belum_buku = matches!(arg(&a, "belum_buku_ukur"), "1" | "true" | "True");
 
     let mut p = Param::default();

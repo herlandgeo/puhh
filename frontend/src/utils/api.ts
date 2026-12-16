@@ -223,6 +223,8 @@ function _notifySukses(res: AxiosResponse) {
     toast((res.data as { pesan?: string }).pesan || 'Dikirim untuk persetujuan', { icon: '⏳', duration: 6000 })
     return
   }
+  // pengajuan diputus/dibatalkan: daftar PenundaanSaya ikut diperbarui
+  if (MUTATING.includes(method) && /\/persetujuan\//.test(cfg.url || '')) window.dispatchEvent(new Event('sipuhh:tahan'))
   if (cfg.silent) return
   // bunyi sukses untuk setiap input (simpan/ubah/hapus) — toast-nya urusan halaman
   if (MUTATING.includes(method) && !(typeof FormData !== 'undefined' && cfg.data instanceof FormData)

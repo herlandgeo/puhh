@@ -52,6 +52,8 @@ export default function Dashboard() {
   }, [fTahun, fBulan])
 
   useEffect(() => { load() }, [load])
+  // kartu tren mingguan baru tampil setelah overview selesai: permintaannya dimulai sekarang, bersamaan
+  useEffect(() => { mulaiTrend({ tahun: new Date().getFullYear() }) }, [])
 
   const doDownload = async (kind: 'excel' | 'pdf') => {
     const t = fTahun ? +fTahun : new Date().getFullYear()
@@ -494,6 +496,22 @@ function agregatTrend(rows: Rec[], pembeli: string[]) {
 
 const TIK = { fontSize: 11, fill: 'var(--c-text2)' }
 
+// trend mingguan yang sudah diminta lebih dulu oleh Dashboard (dipakai sekali oleh kartu)
+let trendAwal: { kunci: string, janji: Promise<Rec> } | null = null
+function mintaTrend(params: Rec): Promise<Rec> {
+  return api.get('/dashboard/trend-jual-mingguan', { params }).then(r => r.data)
+}
+function mulaiTrend(params: Rec) {
+  const janji = mintaTrend(params)
+  janji.catch(() => {})
+  trendAwal = { kunci: JSON.stringify(params), janji }
+}
+function ambilTrend(params: Rec): Promise<Rec> {
+  const awal = trendAwal
+  trendAwal = null
+  return awal?.kunci === JSON.stringify(params) ? awal.janji : mintaTrend(params)
+}
+
 function TrendMingguanCard() {
   const now = new Date()
   const [tahun, setTahun] = useState(now.getFullYear())
@@ -507,8 +525,7 @@ function TrendMingguanCard() {
     try {
       const params: Rec = { tahun }
       if (bulan) params.bulan = bulan
-      const { data } = await api.get('/dashboard/trend-jual-mingguan', { params })
-      setD(data)
+      setD(await ambilTrend(params))
     } catch { /* noop */ }
     finally  { setLoading(false) }
   }, [tahun, bulan])

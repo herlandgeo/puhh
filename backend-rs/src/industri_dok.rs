@@ -440,7 +440,10 @@ async fn bahan_mutasi(u: AuthUser, State(s): State<AppState>) -> Hasil {
 
 async fn jual_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
-    let tpk = tpk_arg(&a);
+    jawab(StatusCode::OK, jual_ringkasan_isi(&s, tpk_arg(&a)).await?)
+}
+
+pub(crate) async fn jual_ringkasan_isi(s: &AppState, tpk: Option<String>) -> Result<Value, ApiError> {
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
     let w = tpk.as_ref().map(|x| format!(" AND kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
@@ -464,7 +467,7 @@ async fn jual_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
         });
         out.insert(j.to_string(), Value::Object(r));
     }
-    jawab(StatusCode::OK, Value::Object(out))
+    Ok(Value::Object(out))
 }
 
 /// GET `/api/industri/po-pembeli?kode_pembeli=` — PO/Kontrak pembeli (Master → Pembeli) untuk penjualan olahan.

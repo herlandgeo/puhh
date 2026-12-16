@@ -9,17 +9,28 @@ static SIDECAR: Mutex<Vec<CommandChild>> = Mutex::new(Vec::new());
 
 const PORT_PUBLIK: u16 = 5000;
 
+/// Tunggu sampai backend benar-benar menjawab `/api/rs/health` (dulu: port terbuka lalu jeda tetap 800 ms).
 fn wait_for_port(port: u16, timeout_secs: u64) -> bool {
     let addr = format!("127.0.0.1:{}", port);
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     while Instant::now() < deadline {
-        if TcpStream::connect(&addr).is_ok() {
-            std::thread::sleep(Duration::from_millis(800));
+        if sehat(&addr) {
             return true;
         }
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(100));
     }
     false
+}
+
+fn sehat(addr: &str) -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut s) = TcpStream::connect(addr) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    if s.write_all(b"GET /api/rs/health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n").is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 16];
+    matches!(s.read(&mut buf), Ok(n) if n >= 12 && buf[9..12] == *b"200")
 }
 
 /// Hentikan proses sidecar yatim dari sesi sebelumnya (Windows).
@@ -200,3 +211,28 @@ fn matikan_sidecar() {
     bersihkan_sidecar_lama();
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::sehat;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    fn server_jawab(jawab: &'static [u8]) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _ = s.read(&mut [0u8; 256]);
+            let _ = s.write_all(jawab);
+        });
+        addr
+    }
+
+    #[test]
+    fn sehat_hanya_bila_200() {
+        assert!(sehat(&server_jawab(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")));
+        assert!(!sehat(&server_jawab(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")));
+        assert!(!sehat("127.0.0.1:1"));
+    }
+}
