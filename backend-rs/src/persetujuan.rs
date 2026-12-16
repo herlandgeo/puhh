@@ -1047,7 +1047,7 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
 }
 
 /// Jalur yang punya pemeriksaan `?uji=1` tanpa tulis; hasilnya jadi bahan review di layar persetujuan.
-const BISA_DITELAAH: &[&str] = &["/api/laporan/psdh/tarif-lhp", "/api/laporan/psdh/tarif-lhp/upload"];
+const BISA_DITELAAH: &[&str] = &["/api/laporan/psdh/tarif-lhp", "/api/laporan/psdh/tarif-lhp/upload", "/api/pengukuran/upload"];
 
 /// Kunci di `badan_json` untuk salinan telaah saat diputus (telaah langsung butuh badan mentah yang lalu dihapus).
 const TELAAH: &str = "_telaah";
@@ -1076,7 +1076,8 @@ async fn telaah(s: &AppState, b: &Baris) -> Option<Value> {
     let jalur = if query.is_empty() { format!("{dasar}?uji=1") } else { format!("{dasar}?{query}&uji=1") };
     match putar_ke(s, b, &jalur).await {
         Ok((200, v)) => Some(v),
-        Ok((_, v)) => Some(json!({ "galat": v.get("error").cloned().unwrap_or(v) })),
+        // galat per baris (unggah Pengukuran) ikut dibawa supaya layar persetujuan bisa menandai barisnya
+        Ok((_, v)) => Some(json!({ "galat": v.get("error").cloned().unwrap_or(v.clone()), "detail_error": v.get("detail_error").cloned() })),
         Err(e) => Some(json!({ "galat": e })),
     }
 }
