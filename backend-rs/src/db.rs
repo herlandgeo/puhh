@@ -274,10 +274,27 @@ pub fn galat_koneksi(e: &sqlx::Error) -> bool {
             // 08xxx = connection exception; 57P01/57P02/57P03 = server dimatikan/belum siap;
             // XX000 "client_termination"/"(EMAXCONN…)" = batas Supavisor
             let kode = d.code().map(|c| c.to_string()).unwrap_or_default();
-            kode.starts_with("08") || kode.starts_with("57P") || d.message().contains("EMAXCONN")
+            kode.starts_with("08") || kode.starts_with("57P") || d.message().contains("EMAXCONN") || rencana_basi(e)
         }
         _ => false,
     }
+}
+
+/// Statement yang di-cache sqlx menjadi basi bila tabelnya diubah DDL (mis. desktop versi baru
+/// menambah kolom): Postgres menolak dengan 0A000 "cached plan must not change result type", dan
+/// akan terus menolak di koneksi itu. Saat terlihat, semua koneksi yang dibuat SEBELUM saat itu
+/// dibuang di `before_acquire` (main.rs) dan GET diulang (`galat_koneksi`) dengan koneksi baru.
+static BASI_SEJAK: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+fn rencana_basi(e: &sqlx::Error) -> bool {
+    e.as_database_error().is_some_and(|d| {
+        d.code().as_deref() == Some("0A000") && d.message().contains("cached plan must not change result type")
+    })
+}
+
+/// Koneksi berumur `umur` dibuat sebelum rencana basi terakhir terlihat → buang.
+pub fn koneksi_basi(umur: std::time::Duration) -> bool {
+    BASI_SEJAK.lock().ok().and_then(|g| *g).is_some_and(|t| umur > t.elapsed())
 }
 
 /// Header penanda jawaban 503 karena koneksi basis data putus (dibaca `ulang_bila_putus` & frontend).
@@ -285,6 +302,11 @@ pub const HEADER_PUTUS: &str = "x-sipuhh-db-putus";
 
 pub fn galat_db(e: sqlx::Error) -> ApiError {
     eprintln!("galat DB: {e}");
+    if rencana_basi(&e) {
+        if let Ok(mut g) = BASI_SEJAK.lock() {
+            *g = Some(std::time::Instant::now());
+        }
+    }
     // RAISE EXCEPTION aturan bisnis dari trigger kita (mis. LHP wajib Buku Ukur): pesannya untuk pengguna
     if let Some(d) = e.as_database_error().filter(|d| d.code().as_deref() == Some("P0001")) {
         return ApiError::new(StatusCode::BAD_REQUEST, d.message());
@@ -509,6 +531,16 @@ mod tests {
         assert_eq!(g.status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(g.body["db_putus"], false);
         assert_eq!(galat_db(io(std::io::ErrorKind::ConnectionReset)).body["db_putus"], true);
+    }
+
+    #[test]
+    fn koneksi_sebelum_rencana_basi_dibuang() {
+        use std::time::Duration;
+        *BASI_SEJAK.lock().unwrap() = Some(std::time::Instant::now() - Duration::from_secs(5));
+        assert!(koneksi_basi(Duration::from_secs(60))); // dibuat sebelum basi
+        assert!(!koneksi_basi(Duration::from_secs(1))); // dibuat sesudahnya
+        *BASI_SEJAK.lock().unwrap() = None;
+        assert!(!koneksi_basi(Duration::from_secs(60)));
     }
 
     #[test]
