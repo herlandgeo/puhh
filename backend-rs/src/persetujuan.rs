@@ -1047,13 +1047,14 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
 }
 
 /// Jalur yang punya pemeriksaan `?uji=1` tanpa tulis; hasilnya jadi bahan review di layar persetujuan.
-const BISA_DITELAAH: &[&str] = &["/api/laporan/psdh/tarif-lhp", "/api/laporan/psdh/tarif-lhp/upload"];
+const BISA_DITELAAH: &[&str] = &["/api/laporan/psdh/tarif-lhp", "/api/laporan/psdh/tarif-lhp/upload", "/api/pengukuran/upload"];
 
 /// Kunci di `badan_json` untuk salinan telaah saat diputus (telaah langsung butuh badan mentah yang lalu dihapus).
 const TELAAH: &str = "_telaah";
 
 /// Simpan telaah (mis. review tarif PSDH/DR) tepat sebelum diputus supaya rincian riwayat tetap menampilkannya.
 async fn simpan_telaah(s: &AppState, b: &Baris, id: i32) {
+    simpan_isi_berkas(s, b, id).await;
     let Some(t) = telaah(s, b).await else { return };
     let _ = sqlx::query(
         "UPDATE t_persetujuan SET badan_json = CASE WHEN badan_json IS NULL THEN jsonb_build_object($2::text, $3::jsonb)
@@ -1068,6 +1069,31 @@ async fn simpan_telaah(s: &AppState, b: &Baris, id: i32) {
     .await;
 }
 
+/// Pengajuan dari server/desktop versi lama tak membawa `_isi_berkas`: susun dari badan mentah tepat sebelum
+/// diputus (badan lalu dihapus), supaya rincian per baris tetap terbaca. Cuplikan yang sudah ada tidak ditimpa.
+async fn simpan_isi_berkas(s: &AppState, b: &Baris, id: i32) {
+    let Some(ct) = b.content_type.clone().filter(|c| c.starts_with("multipart/")) else { return };
+    let badan = b.badan.clone();
+    let isi = tokio::task::spawn_blocking(move || {
+        bagian_berkas(&badan, &ct).into_iter().next().and_then(|(n, x)| crate::unggah_pengukuran::pratinjau_berkas(&n, &x))
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(isi) = isi else { return };
+    let _ = sqlx::query(
+        "UPDATE t_persetujuan SET badan_json = CASE WHEN badan_json IS NULL THEN jsonb_build_object($2::text, $3::jsonb)
+                WHEN jsonb_typeof(badan_json) = 'object' THEN jsonb_build_object($2::text, $3::jsonb) || badan_json
+                ELSE badan_json END WHERE id = $1",
+    )
+    .bind(id)
+    .bind(ISI_BERKAS)
+    .bind(isi)
+    .persistent(false)
+    .execute(&s.pool)
+    .await;
+}
+
 async fn telaah(s: &AppState, b: &Baris) -> Option<Value> {
     let (dasar, query) = b.jalur.split_once('?').unwrap_or((b.jalur.as_str(), ""));
     if !BISA_DITELAAH.contains(&dasar) {
@@ -1076,7 +1102,8 @@ async fn telaah(s: &AppState, b: &Baris) -> Option<Value> {
     let jalur = if query.is_empty() { format!("{dasar}?uji=1") } else { format!("{dasar}?{query}&uji=1") };
     match putar_ke(s, b, &jalur).await {
         Ok((200, v)) => Some(v),
-        Ok((_, v)) => Some(json!({ "galat": v.get("error").cloned().unwrap_or(v) })),
+        // galat per baris (unggah Pengukuran) ikut dibawa supaya layar persetujuan bisa menandai barisnya
+        Ok((_, v)) => Some(json!({ "galat": v.get("error").cloned().unwrap_or(v.clone()), "detail_error": v.get("detail_error").cloned() })),
         Err(e) => Some(json!({ "galat": e })),
     }
 }

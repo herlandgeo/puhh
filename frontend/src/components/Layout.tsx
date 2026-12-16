@@ -9,7 +9,7 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX, Presentation,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
@@ -28,6 +28,7 @@ import BarStatus, { StatusProvider } from './BarStatus'
 import PenundaanSaya from './PenundaanSaya'
 import KontrolZoom from './KontrolZoom'
 import { useZoom } from '../hooks/useZoom'
+import { usePresentasi, KontrolPresentasi } from './Presentasi'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
 import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, GeserPita, type Grup } from './PitaPerintah'
 
@@ -657,7 +658,10 @@ function IsiLayout() {
   const [tinggiKepala, setTinggiKepala] = useState(ATAS_ISI)
   // Zoom isi halaman (sama dengan Portal Industri); Ctrl + roda tetikus di area isi ikut mengubahnya
   const mainRef = useRef<HTMLElement>(null)
-  const { zoom, setZoom } = useZoom(mainRef)
+  const { zoom: zoomKerja, setZoom } = useZoom(mainRef)
+  // mode presentasi: kerangka disembunyikan, zoom sendiri (tidak menimpa zoom kerja)
+  const presentasi = usePresentasi()
+  const zoom = presentasi.aktif ? presentasi.zoom : zoomKerja
   const isiPanel = useIsiPanel()
   const resetPita = useResetPita()
   const resetPanel = useResetPanel()
@@ -727,7 +731,7 @@ function IsiLayout() {
       )}
 
       {/* ── Kepala layar: bar judul + pita + tab dokumen ── */}
-      <div ref={kepalaRef} style={{
+      <div ref={kepalaRef} hidden={presentasi.aktif} style={{
         position: 'fixed', top: bannerH, left: 0, right: 0, zIndex: 40,
         background: 'var(--c-surface)',
       }}>
@@ -769,6 +773,11 @@ function IsiLayout() {
           <Search size={14} /><span className="hidden lg:inline">Cari perintah</span>
           <kbd className="hidden xl:inline" style={{ border: '1px solid var(--c-border)',
                borderRadius: 4, padding: '0 4px', fontSize: 11 }}>Ctrl+K</kbd>
+        </button>
+
+        {/* Mode presentasi: layar ini tanpa kerangka, layar penuh, alat coret */}
+        <button onClick={presentasi.mulai} title="Presentasi (F5)" aria-label="Mulai presentasi" style={topbarIcon}>
+          <Presentation size={15} />
         </button>
 
         {/* Asisten AI (hanya baca) */}
@@ -918,7 +927,7 @@ function IsiLayout() {
       {vw >= 768 && <PitaNavigasi tugas={notif.tugas} />}
 
       {/* ── Panel penyaring dok kiri ── */}
-      <PanelPenyaring atas={bannerH + tinggiKepala} buka={panelBuka && vw >= 768}
+      <PanelPenyaring atas={bannerH + tinggiKepala} buka={panelBuka && vw >= 768 && !presentasi.aktif}
         onTutup={() => setPanelBuka(false)}
         judul={isiPanel ? 'Penyaring' : 'Layar ini'}
         bawaan={<KeteranganLayar layar={layarAktif} />} />
@@ -944,12 +953,12 @@ function IsiLayout() {
 
       {/* ── Isi halaman ── */}
       <main ref={mainRef} style={{
-        paddingTop: bannerH + tinggiKepala,
-        paddingBottom: 24,
-        marginLeft: (panelBuka && vw >= 768) ? 250 : 0,
+        paddingTop: bannerH + (presentasi.aktif ? 0 : tinggiKepala),
+        paddingBottom: presentasi.aktif ? 0 : 24,
+        marginLeft: (panelBuka && vw >= 768 && !presentasi.aktif) ? 250 : 0,
         minHeight: '100vh', transition: 'margin .15s',
         // dipakai tinggiVh() (utils/tinggi.ts): area gulir mengisi sisa layar pada zoom berapa pun
-        '--kepala': `${bannerH + tinggiKepala}px`,
+        '--kepala': `${bannerH + (presentasi.aktif ? 0 : tinggiKepala)}px`,
         '--zm': zoom / 100,
       } as CSSProperties}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
@@ -973,7 +982,9 @@ function IsiLayout() {
           <AsistenAI atas={bannerH + 36} onClose={() => setShowAsisten(false)} />
         </Suspense>
       )}
-      <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />
+      {presentasi.aktif
+        ? <KontrolPresentasi atas={bannerH} zoom={presentasi.zoom} setZoom={presentasi.setZoom} keluar={presentasi.keluar} />
+        : <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />}
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}
     </div>

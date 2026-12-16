@@ -124,6 +124,7 @@ details.lipat>.isi{padding:0 14px 14px}
   <button role="tab" data-t="cetak" aria-selected="true">Cetak label</button>
   <button role="tab" data-t="hubung" aria-selected="false">Printer</button>
   <button role="tab" data-t="atur" aria-selected="false">Pengaturan</button>
+  <button role="tab" data-t="nirkabel" aria-selected="false">Wi-Fi &amp; Bluetooth</button>
   <button role="tab" data-t="error" aria-selected="false">Perbaiki error</button>
   <button role="tab" data-t="panduan" aria-selected="false">Panduan koneksi</button>
 </nav>
@@ -173,7 +174,7 @@ details.lipat>.isi{padding:0 14px 14px}
   <div class="panel">
     <header><h2>Sambungkan lewat Browser Print</h2></header>
     <div class="bd stack">
-      <p class="note">Zebra Browser Print harus berjalan di laptop ini (ikon Zebra di tray). Printer USB atau LAN muncul di daftar.</p>
+      <p class="note">Zebra Browser Print harus berjalan di laptop ini (ikon Zebra di tray). Printer USB atau LAN muncul di daftar. Printer Zebra yang sudah dipasangkan (paired) lewat Bluetooth Windows ikut muncul sebagai "Bluetooth COMx" dan bisa dipakai tanpa Browser Print.</p>
       <div><label for="prnSel">Printer</label><select id="prnSel"><option value="">Belum dicari</option></select></div>
       <div class="row"><button class="pri" id="btnFind">Cari printer</button><button id="btnStatus">Cek status</button><button id="btnTest">Cetak label tes</button></div>
       <div class="msg" id="conMsg">Belum tersambung.</div>
@@ -204,9 +205,11 @@ details.lipat>.isi{padding:0 14px 14px}
       <div><label for="sGap">Gap antar label (<span class="sat">mm</span>)</label><input id="sGap" type="number" step="0.5" min="0" value="3" inputmode="decimal" aria-describedby="gapNote"></div>
       <div><label for="sML">Margin kiri (<span class="sat">mm</span>)</label><input id="sML" type="number" step="0.5" value="0" inputmode="decimal"></div>
       <div><label for="sMT">Margin atas (<span class="sat">mm</span>)</label><input id="sMT" type="number" step="0.5" value="0" inputmode="decimal"></div>
+      <div><label for="sMR">Margin kanan (<span class="sat">mm</span>)</label><input id="sMR" type="number" step="0.5" min="0" value="0" inputmode="decimal"></div>
+      <div><label for="sMB">Margin bawah (<span class="sat">mm</span>)</label><input id="sMB" type="number" step="0.5" min="0" value="0" inputmode="decimal"></div>
       <div><label for="sTepi">Garis tepi label</label><select id="sTepi"><option value="1">Dicetak</option><option value="0">Tidak dicetak</option></select></div>
     </div>
-    <p class="note" id="gapNote">Gap ditambahkan ke panjang label hanya untuk media Continuous. Media Gap/Notch dan Mark: celah dibaca sensor printer, lakukan kalibrasi.</p>
+    <p class="note" id="gapNote">Isi label (dan garis tepinya) dicetak di dalam keempat margin: margin kanan dan bawah mengecilkan isi, margin kiri dan atas menggesernya. Gap ditambahkan ke panjang label hanya untuk media Continuous. Media Gap/Notch dan Mark: celah dibaca sensor printer, lakukan kalibrasi.</p>
   </div>
   <div class="bd stack">
     <h3>Mesin</h3>
@@ -228,6 +231,41 @@ details.lipat>.isi{padding:0 14px 14px}
     </div>
     <div class="row"><button id="btnPhl">Buat template Label PHL dari ukuran ini</button></div>
     <div class="msg" id="setMsg"></div>
+  </div>
+</div></section>
+
+<section id="nirkabel" class="pg" hidden><div class="dua">
+  <div class="panel">
+    <header><h2>Wi-Fi printer</h2><span class="note">Hanya bila modul Wi-Fi terpasang</span></header>
+    <div class="bd stack">
+      <p class="note">Perintah dikirim lewat sambungan yang sedang dipakai (biasanya USB). Setelah printer mendapat IP, tambahkan sebagai printer jaringan di Browser Print.</p>
+      <div class="fields">
+        <div><label for="wSsid">Nama Wi-Fi (SSID)</label><input id="wSsid" autocomplete="off" maxlength="32"></div>
+        <div><label for="wSec">Keamanan</label><select id="wSec"><option value="9">WPA/WPA2 Personal (kata sandi)</option><option value="1">Tanpa kata sandi</option></select></div>
+        <div><label for="wPass">Kata sandi Wi-Fi</label><input id="wPass" type="password" autocomplete="new-password" maxlength="64" aria-describedby="wPassNote"></div>
+        <div><label for="wIp">Alamat IP</label><select id="wIp"><option value="dhcp">Otomatis (DHCP)</option><option value="permanent">Tetap</option></select></div>
+        <div class="ipTetap" hidden><label for="wAddr">IP printer</label><input id="wAddr" inputmode="decimal" placeholder="192.168.1.50"></div>
+        <div class="ipTetap" hidden><label for="wMask">Subnet mask</label><input id="wMask" inputmode="decimal" value="255.255.255.0"></div>
+        <div class="ipTetap" hidden><label for="wGw">Gateway</label><input id="wGw" inputmode="decimal" placeholder="192.168.1.1"></div>
+      </div>
+      <p class="note" id="wPassNote">Kata sandi 8–63 karakter diubah menjadi kunci WPA (64 heksadesimal) di laptop ini, lalu hanya kunci itu yang dikirim. Tidak disimpan oleh plugin.</p>
+      <label class="row" style="font-weight:400;color:var(--ink)"><input type="checkbox" id="wReset" checked style="width:16px;height:16px"> Mulai ulang printer setelah dikirim (pengaturan Wi-Fi baru berlaku setelah mulai ulang)</label>
+      <div class="row"><button class="pri" id="wKirim">Kirim ke printer</button><button id="wUnduh">Unduh perintah</button><button id="wCek">Baca status Wi-Fi</button></div>
+      <div class="msg" id="wMsg"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <header><h2>Bluetooth printer</h2><span class="note">Hanya bila modul Bluetooth terpasang</span></header>
+    <div class="bd stack">
+      <div class="fields">
+        <div><label for="bAktif">Bluetooth</label><select id="bAktif"><option value="on">Aktif</option><option value="off">Mati</option></select></div>
+        <div><label for="bNama">Nama perangkat</label><input id="bNama" maxlength="17" placeholder="Mis. ZT411-TPK88"></div>
+        <div><label for="bTemu">Dapat ditemukan</label><select id="bTemu"><option value="on">Ya (untuk memasangkan)</option><option value="off">Tidak</option></select></div>
+      </div>
+      <p class="note">Setelah aktif, pasangkan printer dari Pengaturan Bluetooth Windows atau aplikasi Zebra Printer Setup Utility di HP. Matikan "Dapat ditemukan" setelah semua perangkat terpasang.</p>
+      <div class="row"><button class="pri" id="bKirim">Kirim ke printer</button><button id="bUnduh">Unduh perintah</button><button id="bCek">Baca status Bluetooth</button></div>
+      <div class="msg" id="bMsg"></div>
+    </div>
   </div>
 </div></section>
 
@@ -292,7 +330,9 @@ $('#btnFind').addEventListener('click',async()=>{
 function selectDev(){device=devices[+$('#prnSel').value]||null;$('#prnName').textContent=device?(device.name||device.uid):'Printer belum dipilih';led('#ledPrn',device?'on':'');
   if(device&&UM.prn!==device.uid){UM.prn=device.uid;simpanUmum()}}
 $('#prnSel').addEventListener('change',selectDev);
-async function send(zpl){if(!device)throw new Error('Printer belum dipilih. Buka tab Printer lalu Cari printer.');await rpc('printer.kirim',{device,data:zpl})}
+/* bila Browser Print gagal menulis, server desktop mengirim lewat driver Windows (Zebra/ZDesigner); hanya kirim, tak bisa baca */
+async function send(zpl){if(!device)throw new Error('Printer belum dipilih. Buka tab Printer lalu Cari printer.');const r=await rpc('printer.kirim',{device,data:zpl});
+  if(r&&r.lewat==='windows')msg('#conMsg',`Browser Print gagal; dikirim lewat driver Windows "${r.printer_windows}". Baca status tetap butuh Browser Print.`,true);return r}
 async function readBack(){await tunda(600);return (await rpc('printer.baca',{device})).teks||''}
 
 /* ~HQES: bendera error grup 2 yang paling sering */
@@ -310,14 +350,14 @@ $('#btnStatus').addEventListener('click',async()=>{
 $('#btnTest').addEventListener('click',async()=>{try{readSet();await send(setZpl(false)+'^XA^FO40,40^A0N,40,40^FDTes cetak PHH^FS^FO40,100^GB560,4,4^FS^FO40,130^A0N,28,28^FD'+new Date().toLocaleString('id-ID')+'^FS^XZ');msg('#conMsg','Label tes dikirim.',true)}catch(e){msg('#conMsg',e.message,false)}});
 
 /* Pengaturan */
-const SDEF={dpi:'8',w:76.2,l:76.2,media:'N',method:'T',dark:20,speed:'3',ml:0,mt:0,gap:3,tepi:'1',unit:'mm'};
-const SF={dpi:'#sDpi',w:'#sW',l:'#sL',media:'#sMedia',method:'#sMethod',dark:'#sDark',speed:'#sSpeed',ml:'#sML',mt:'#sMT',gap:'#sGap',tepi:'#sTepi'};
+const SDEF={dpi:'8',w:76.2,l:76.2,media:'N',method:'T',dark:20,speed:'3',ml:0,mt:0,mr:0,mb:0,gap:3,tepi:'1',unit:'mm'};
+const SF={dpi:'#sDpi',w:'#sW',l:'#sL',media:'#sMedia',method:'#sMethod',dark:'#sDark',speed:'#sSpeed',ml:'#sML',mt:'#sMT',mr:'#sMR',mb:'#sMB',gap:'#sGap',tepi:'#sTepi'};
 /* Ukuran disimpan dalam mm (S.*); kotak isian menampilkan satuan pilihan (S.unit) */
-const SATUAN={mm:1,cm:10,inch:25.4},PANJANG=['w','l','gap','ml','mt'];
+const SATUAN={mm:1,cm:10,inch:25.4},PANJANG=['w','l','gap','ml','mt','mr','mb'];
 const faktor=()=>SATUAN[S.unit]||1;
 let S=Object.assign({},SDEF);
 function readSet(){Object.entries(SF).forEach(([k,s])=>S[k]=PANJANG.includes(k)?Math.round((+$(s).value||0)*faktor()*100)/100:$(s).value);
-  ['ml','mt','gap'].forEach(k=>S[k]=Math.max(k==='gap'?0:-50,+S[k]||0));S.dark=Math.min(30,Math.max(0,parseInt(S.dark)||0));$('#sDark').value=S.dark}
+  ['ml','mt','mr','mb','gap'].forEach(k=>S[k]=Math.max(['ml','mt'].includes(k)?-50:0,+S[k]||0));S.dark=Math.min(30,Math.max(0,parseInt(S.dark)||0));$('#sDark').value=S.dark}
 function tulisSet(){const f=faktor(),d=S.unit==='inch'?3:2;$('#sUnit').value=S.unit;
   Object.entries(SF).forEach(([k,s])=>$(s).value=PANJANG.includes(k)?String(Math.round((+S[k]||0)/f*10**d)/10**d):S[k]);
   document.querySelectorAll('.sat').forEach(x=>x.textContent=S.unit);
@@ -336,7 +376,9 @@ function setLines(){const d=+S.dpi,r=n=>Math.max(0,Math.round((+n||0)*d)),L=(+S.
    Teks digambar sebagai grafik (^GFA) dengan huruf Times New Roman, karena printer tak punya font itu. */
 const TATA={logo:[.015,.016,.199,.203],kem:[.298,.067,.62,.0465,1],rep:[.298,.118,.62,.0465,1],pt:[.04,.236,.92,.0465,1],
   qrX:.051,qrY:.337,qrB:.282,qrK:.212,bc:[.04,.679,.92,.042,0],svlk:[.367,.769,.254,.153],phl:[.04,.949,.92,.034,0]};
-const dotLabel=s=>{const d=+s.dpi||8;return {W:Math.round((+s.w||76.2)*d),H:Math.round((+s.l||76.2)*d)}};
+/* Area isi (dot) = label dikurangi margin; margin kiri/atas negatif hanya menggeser (kalibrasi), tidak memperbesar */
+const dotLabel=s=>{const d=+s.dpi||8,m=k=>Math.max(0,+s[k]||0);
+  return {W:Math.max(8*d,Math.round(((+s.w||76.2)-m('ml')-m('mr'))*d)),H:Math.max(8*d,Math.round(((+s.l||76.2)-m('mt')-m('mb'))*d))}};
 function qrTata(W,H){const mq=Math.max(1,Math.round(W*TATA.qrB/25)),ms=Math.max(1,Math.round(W*TATA.qrK/25)),p=Math.round,yb=p(H*TATA.qrY);
   return {mq,ms,yb,ym:p(yb+(mq-ms)*25/2),xs:[p(W*TATA.qrX),p((W-ms*25)/2),p(W*(1-TATA.qrX)-mq*25)]}}
 function zplPhl(s){const {W,H}=dotLabel(s),p=Math.round,q=qrTata(W,H);
@@ -379,7 +421,7 @@ pasangLogo('kiri',$('#fLogoKiri'));pasangLogo('svlk',$('#fLogoSvlk'));
 $('#btnPhl').addEventListener('click',()=>{readSet();persist(true);
   T.push({id:idBaru(),urut:Date.now(),name:`Label PHL ${ukuranTeks()}`,zpl:zplPhl(S),otomatis:true,vals:Object.assign({},SAMPLEV,vals())});cur=T.length-1;renderTplSel();load();persist(true);
   msg('#setMsg','Template "'+T[cur].name+'" dibuat dan dipakai di tab Cetak label.',true)});
-function tepiZpl(){const d=+S.dpi,r=n=>Math.round((+n||0)*d);return `^FO0,0^GB${r(S.w)},${r(S.l)},${Math.max(2,Math.round(d*.4))}^FS`}
+function tepiZpl(){const {W,H}=dotLabel(S);return `^FO0,0^GB${W},${H},${Math.max(2,Math.round(+S.dpi*.4))}^FS`}
 function setZpl(save){return `~SD${String(S.dark).padStart(2,'0')}^XA${setLines()}${save?'^JUS':''}^XZ`}
 $('#setSave').addEventListener('click',()=>{readSet();UM.set=Object.assign({},S);simpanUmum();segarkanPhl();msg('#setMsg','Pengaturan disimpan. Template Label PHL menyesuaikan ukuran label.',true);tundaPv()});
 $('#setSend').addEventListener('click',async()=>{readSet();UM.set=Object.assign({},S);simpanUmum();try{await send(setZpl(true));msg('#setMsg','Dikirim dan disimpan permanen di printer (^JUS). Lakukan kalibrasi setelah mengganti jenis media.',true)}catch(e){msg('#setMsg',e.message,false)}});
@@ -456,8 +498,10 @@ $('#cariId').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.me
 const QRC={},QIMG={},MAKS_PV=24;let tPv;
 const muatGb=u=>QIMG[u]||(QIMG[u]=new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=u}));
 /* Satu label sebagai gambar (titik printer), kertas kuning: sama dengan susunan ZPL Label PHL */
-async function gambarLabel(v){const {W,H}=dotLabel(S),q=qrTata(W,H),c=document.createElement('canvas');c.width=W;c.height=H;
-  const g=c.getContext('2d'),P=([x,y,w,h])=>[x*W,y*H,w*W,h*H];g.fillStyle='#f5c400';g.fillRect(0,0,W,H);
+async function gambarLabel(v){const {W,H}=dotLabel(S),q=qrTata(W,H),c=document.createElement('canvas'),d=+S.dpi||8,m=k=>Math.max(0,+S[k]||0);
+  c.width=Math.round((+S.w||76.2)*d);c.height=Math.round((+S.l||76.2)*d);
+  const g=c.getContext('2d'),P=([x,y,w,h])=>[x*W,y*H,w*W,h*H];g.fillStyle='#f5c400';g.fillRect(0,0,c.width,c.height);
+  g.translate(Math.round(m('ml')*d),Math.round(m('mt')*d));
   const logo=(k,b)=>{const im=IMG[k];if(!im)return;const [x,y,w,h]=P(b),sk=Math.min(w/im.width,h/im.height);g.drawImage(im,x+(w-im.width*sk)/2,y+(h-im.height*sk)/2,im.width*sk,im.height*sk)};
   logo('kiri',TATA.logo);logo('svlk',TATA.svlk);
   for(const [b,t] of [[TATA.kem,'KEMENTERIAN KEHUTANAN'],[TATA.rep,'REPUBLIK INDONESIA'],[TATA.pt,v.perusahaan||''],[TATA.bc,v.id_barcode||''],[TATA.phl,v.phl||'']]){const [x,y,w,h]=P(b);tulis(g,x,y,w,h,t,b[4])}
@@ -515,12 +559,58 @@ $('#quick').addEventListener('click',async e=>{const k=e.target.dataset.q;if(!k)
   if(k==='test'){$('#btnTest').click();msg('#qMsg','Label tes dikirim, lihat tab Printer untuk hasilnya.');return}
   const z=QUICK[k][1];try{await send(z);msg('#qMsg',QUICK[k][0]+' dikirim.',true)}catch(err){msg('#qMsg',err.message+' Perintah: '+z,false)}});
 
+/* Wi-Fi & Bluetooth: perintah SGD (! U1 setvar) lewat Browser Print, atau diunduh untuk Zebra Setup Utilities */
+const sgd=(k,v)=>`! U1 setvar "${k}" "${v}"\r\n`;
+const IPV4=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+$('#wIp').addEventListener('change',()=>document.querySelectorAll('.ipTetap').forEach(x=>x.hidden=$('#wIp').value!=='permanent'));
+$('#wSec').addEventListener('change',()=>{$('#wPass').disabled=$('#wSec').value==='1'});
+/* kunci WPA-PSK = PBKDF2-HMAC-SHA1(sandi, SSID, 4096, 32 bita), sama dengan cara Zebra Setup Utilities */
+async function kunciPsk(sandi,ssid){if(/^[0-9a-f]{64}$/i.test(sandi))return sandi.toLowerCase();
+  if(!(crypto&&crypto.subtle))throw new Error('Peramban tidak bisa menghitung kunci WPA. Isi kunci 64 heksadesimal langsung.');
+  const e=new TextEncoder(),k=await crypto.subtle.importKey('raw',e.encode(sandi),'PBKDF2',false,['deriveBits']);
+  const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:e.encode(ssid),iterations:4096,hash:'SHA-1'},k,256);
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function perintahWifi(){const ssid=$('#wSsid').value.trim(),sec=$('#wSec').value,sandi=$('#wPass').value,ip=$('#wIp').value;
+  if(!ssid)throw new Error('Nama Wi-Fi (SSID) wajib diisi.');
+  if(/["\\]/.test(ssid+sandi))throw new Error('SSID dan kata sandi tidak boleh memuat tanda kutip (") atau garis miring terbalik (\\).');
+  let z=sgd('wlan.essid',ssid)+sgd('wlan.security',sec);
+  if(sec==='9'){if(!/^[0-9a-f]{64}$/i.test(sandi)&&(sandi.length<8||sandi.length>63))throw new Error('Kata sandi WPA harus 8–63 karakter.');
+    z+=sgd('wlan.wpa.psk',await kunciPsk(sandi,ssid))}
+  z+=sgd('wlan.ip.protocol',ip);
+  if(ip==='permanent'){const a=$('#wAddr').value.trim(),m=$('#wMask').value.trim(),g=$('#wGw').value.trim();
+    if(![a,m,g].every(x=>IPV4.test(x)))throw new Error('IP printer, subnet mask, dan gateway harus alamat IPv4, mis. 192.168.1.50.');
+    z+=sgd('wlan.ip.addr',a)+sgd('wlan.ip.netmask',m)+sgd('wlan.ip.gateway',g)}
+  return z}
+function perintahBt(){const nama=$('#bNama').value.trim();if(/["\\]/.test(nama))throw new Error('Nama perangkat tidak boleh memuat tanda kutip.');
+  return sgd('bluetooth.enable',$('#bAktif').value)+(nama?sgd('bluetooth.friendly_name',nama):'')+sgd('bluetooth.discoverable',$('#bTemu').value)}
+const RESET='! U1 do "device.reset" ""\r\n';
+$('#wKirim').addEventListener('click',async()=>{try{const reset=$('#wReset').checked;await send(await perintahWifi()+(reset?RESET:''));
+  msg('#wMsg',reset?'Pengaturan Wi-Fi dikirim. Printer dimulai ulang; tunggu ±1 menit lalu tekan Baca status Wi-Fi.':'Pengaturan Wi-Fi dikirim. Mulai ulang printer supaya berlaku.',true)}catch(e){msg('#wMsg',e.message,false)}});
+$('#wUnduh').addEventListener('click',async()=>{try{unduh(await perintahWifi()+($('#wReset').checked?RESET:''),'wifi-printer.txt','#wMsg')}catch(e){msg('#wMsg',e.message,false)}});
+$('#bKirim').addEventListener('click',async()=>{try{await send(perintahBt());msg('#bMsg','Pengaturan Bluetooth dikirim.',true)}catch(e){msg('#bMsg',e.message,false)}});
+$('#bUnduh').addEventListener('click',()=>{try{unduh(perintahBt(),'bluetooth-printer.txt','#bMsg')}catch(e){msg('#bMsg',e.message,false)}});
+/* baca satu per satu: jawaban getvar berupa "nilai"; "?" = printer tak mengenal setelan (modul tidak ada) */
+/* modul tak terpasang: firmware tetap punya setelannya, tetapi versi radio 00.00.00 / MAC nol (dicek di ZT411 tanpa Wi-Fi) */
+const tanpaModul=v=>!v||v==='?'||/^0+(\.0+)+$/.test(v)||/^(00[:-]){5}00$/.test(v);
+async function getvar(k){await send(`! U1 getvar "${k}"\r\n`);return (await readBack()).trim().replace(/^"|"$/g,'')}
+async function bacaSgd(daftar,el,modul){try{if(!device)throw new Error('Printer belum dipilih. Buka tab Printer lalu Cari printer.');const hasil=[];
+  if(modul){const vs=[];for(const k of modul.kunci)vs.push(await getvar(k));
+    if(vs.every(tanpaModul)){msg(el,modul.pesan,false);return}}
+  for(const [k,label] of daftar)hasil.push([label,await getvar(k)])
+  if(hasil.every(([,v])=>v==='?'||!v)){msg(el,'Printer tidak menjawab setelan ini: modulnya kemungkinan tidak terpasang.',false);return}
+  $(el).className='msg ok';$(el).innerHTML=hasil.map(([l,v])=>`<div><b>${esc(l)}:</b> ${esc(v==='?'?'tidak dikenal':v||'—')}</div>`).join('')}catch(e){msg(el,e.message,false)}}
+$('#wCek').addEventListener('click',()=>bacaSgd([['wlan.essid','SSID'],['wlan.associated','Tersambung'],['wlan.ip.addr','IP'],['wlan.signal_strength','Kekuatan sinyal (%)']],'#wMsg',
+  {kunci:['wlan.firmware_version','wlan.mac_addr'],pesan:'Modul Wi-Fi tidak terpasang di printer ini (versi radio 00.00.00, MAC kosong). Setelan Wi-Fi tersimpan tetapi tidak dipakai. Gunakan USB, LAN kabel, atau Bluetooth, atau pasang modul Wi-Fi ZT411.'}));
+$('#bCek').addEventListener('click',()=>bacaSgd([['bluetooth.enable','Bluetooth'],['bluetooth.friendly_name','Nama'],['bluetooth.discoverable','Dapat ditemukan'],['bluetooth.address','Alamat']],'#bMsg',
+  {kunci:['bluetooth.address'],pesan:'Modul Bluetooth tidak terpasang di printer ini (alamat Bluetooth kosong).'}));
+
 /* Panduan koneksi */
 const G=[
  ['USB ke laptop','Paling cepat untuk satu laptop.',['Colok kabel USB printer ke laptop.','Pasang driver ZDesigner dari situs resmi Zebra.','Pasang Browser Print, lalu set printer USB sebagai default.','Buka tab Printer dan tekan Cari printer.']],
  ['LAN kabel','Untuk dipakai bersama beberapa laptop.',['Sambungkan kabel LAN ke router yang sama dengan laptop.','Lihat IP di Printer Info. Sebaiknya pakai IP tetap.','Tes di browser: http://[IP printer].','Browser Print akan menemukan printer jaringan. Pilih lalu Set.','Tanpa router: kabel langsung, printer 192.168.1.100 dan laptop 192.168.1.10, subnet 255.255.255.0.']],
+ ['Bluetooth ke laptop','Tanpa kabel, jarak ±10 m.',['Di tab Wi-Fi &amp; Bluetooth, pastikan Bluetooth Aktif dan Dapat ditemukan = Ya.','Di Windows: Pengaturan, Bluetooth &amp; perangkat, Tambah perangkat, Bluetooth, pilih nama printer. Masukkan PIN/konfirmasi bila diminta.','Buka tab Printer, tekan Cari printer, pilih "Bluetooth COMx".','Cek status lalu cetak label tes. Sambungan pertama butuh 1 sampai 3 detik.']],
  ['Bluetooth ke HP','Untuk mengatur dan cek status dari HP.',['Di printer: Menu, Connections, Bluetooth, aktifkan dan Discoverable.','Pasang aplikasi Zebra Printer Setup Utility di HP.','Pasangkan printer, lalu atur, kalibrasi dan cetak tes dari aplikasi itu.']],
- ['Wi-Fi','Hanya kalau modul Wi-Fi terpasang.',['Cek Menu, Connections, WLAN. Tidak ada menu = tidak ada modul.','Isi SSID dan kata sandi Wi-Fi kantor lewat Printer Setup Utility.','Setelah dapat IP, perlakukan seperti LAN.']]
+ ['Wi-Fi','Hanya kalau modul Wi-Fi terpasang.',['Cek Menu, Connections, WLAN. Tidak ada menu = tidak ada modul.','Isi SSID dan kata sandi Wi-Fi kantor di tab Wi-Fi &amp; Bluetooth (printer tersambung USB), atau lewat Printer Setup Utility.','Setelah dapat IP, perlakukan seperti LAN.']]
 ];
 $('#guide').innerHTML=G.map(([t,d,s])=>`<div class="panel"><header><h2>${t}</h2><span class="note">${d}</span></header><div class="bd"><ol class="langkah">${s.map(x=>`<li>${x}</li>`).join('')}</ol></div></div>`).join('');
 

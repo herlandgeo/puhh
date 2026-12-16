@@ -741,8 +741,7 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
         }
         let detail: Vec<Value> = bc_err
             .iter()
-            .take(20)
-            .map(|b| json!({ "baris": b.0, "id_batang": b.1, "id_barcode": b.2, "kolom": b.3, "error": b.4 }))
+            .map(|b| json!({ "baris": b.0, "id_batang": b.1, "id_barcode": b.2, "kolom": b.3, "error": [b.4] }))
             .collect();
         return jawab(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -768,7 +767,7 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
             json!({
                 "error": "Tidak ada data valid yang bisa diimport",
                 "total_error": baris_err.len(),
-                "detail_error": baris_err.iter().take(10).collect::<Vec<_>>(),
+                "detail_error": baris_err,
             }),
         );
     }
@@ -783,7 +782,7 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
         return jawab(
             StatusCode::OK,
             json!({ "ok": baris_err.is_empty() && ada.is_empty(), "uji": true, "valid": baris_ok.len(), "gagal": baris_err.len(),
-                    "detail_error": baris_err.iter().take(50).collect::<Vec<_>>(), "id_sudah_ada": ada }),
+                    "detail_error": baris_err, "id_sudah_ada": ada }),
         );
     }
 

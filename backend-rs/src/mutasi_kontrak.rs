@@ -7,6 +7,10 @@
 //! Asal & tujuan per TAHAP: kontrak awal (`id_pp_* = NULL`) atau satu perpanjangan/addendum. Tujuan bisa
 //! tahap yang sudah ada, perpanjangan baru, atau kontrak/PO baru; yang baru dibuat dalam transaksi yang sama.
 //! Volume pindahan menambah kuota tahap tujuan dan dijual dengan harga tahap itu (`customer::mutasi_tahap`).
+//!
+//! Lintas kelompok (0075): `kelompok` = kelompok yang dikurangi di tahap asal, `kelompok_tujuan` = kelompok yang
+//! ditambah di tahap tujuan (NULL = sama). Volume dipindah 1 : 1 (m³), mis. sisa RC kontrak awal → Meranti
+//! kontrak yang sama; tahap asal & tujuan boleh sama bila kelompoknya berbeda.
 
 use crate::auth::AppState;
 use crate::customer::f0;
@@ -46,9 +50,19 @@ ALTER TABLE t_mutasi_kontrak ADD COLUMN IF NOT EXISTS id_pp_asal INTEGER REFEREN
 ALTER TABLE t_mutasi_kontrak ADD COLUMN IF NOT EXISTS id_pp_tujuan INTEGER REFERENCES m_customer_perpanjangan(id) ON DELETE SET NULL;
 ALTER TABLE t_mutasi_kontrak DROP CONSTRAINT IF EXISTS t_mutasi_kontrak_check;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 't_mutasi_kontrak_tahap_beda') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname IN ('t_mutasi_kontrak_tahap_beda','t_mutasi_kontrak_beda')) THEN
     ALTER TABLE t_mutasi_kontrak ADD CONSTRAINT t_mutasi_kontrak_tahap_beda
       CHECK (id_po_asal <> id_po_tujuan OR id_pp_asal IS DISTINCT FROM id_pp_tujuan);
+  END IF;
+END $$;
+-- 0075: lintas kelompok (sisa RC -> Meranti); tahap sama boleh bila kelompoknya berbeda
+ALTER TABLE t_mutasi_kontrak ADD COLUMN IF NOT EXISTS kelompok_tujuan TEXT CHECK (kelompok_tujuan IN ('Meranti','RC'));
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 't_mutasi_kontrak_beda') THEN
+    ALTER TABLE t_mutasi_kontrak DROP CONSTRAINT IF EXISTS t_mutasi_kontrak_tahap_beda;
+    ALTER TABLE t_mutasi_kontrak ADD CONSTRAINT t_mutasi_kontrak_beda
+      CHECK (id_po_asal <> id_po_tujuan OR id_pp_asal IS DISTINCT FROM id_pp_tujuan
+             OR COALESCE(kelompok_tujuan, kelompok) <> kelompok);
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS ix_mutasi_kontrak_asal ON t_mutasi_kontrak (id_po_asal);
@@ -70,7 +84,7 @@ pub fn router() -> Router<AppState> {
 
 const SQL_DAFTAR: &str = "SELECT m.id, m.id_po_asal, a.no_po_kontrak AS no_po_asal, m.id_po_tujuan, t.no_po_kontrak AS no_po_tujuan,
         m.id_pp_asal, pa.judul AS judul_pp_asal, m.id_pp_tujuan, pt.judul AS judul_pp_tujuan,
-        m.kelompok, m.volume_m3::float8 AS volume_m3, m.tanggal::text AS tanggal, m.keterangan,
+        m.kelompok, COALESCE(m.kelompok_tujuan, m.kelompok) AS kelompok_tujuan, m.volume_m3::float8 AS volume_m3, m.tanggal::text AS tanggal, m.keterangan,
         m.dibuat_nama, m.dibuat_pada, m.dibatalkan_pada, m.dibatalkan_oleh, m.alasan_batal
    FROM t_mutasi_kontrak m
    JOIN m_customer_po a ON a.id = m.id_po_asal
@@ -117,6 +131,8 @@ pub struct Isian {
     pub pp_asal: Option<i32>,
     pub tujuan: Tujuan,
     pub kelompok: &'static str,
+    /// kelompok yang ditambah di tahap tujuan (sama dengan `kelompok` bila tidak lintas kelompok)
+    pub kelompok_tujuan: &'static str,
     pub volume: f64,
 }
 
@@ -164,12 +180,20 @@ pub fn periksa_isian(d: &Map<String, Value>) -> Result<Isian, String> {
         return Err("Kontrak asal wajib dipilih".into());
     };
     let pp_asal = id("id_pp_asal");
+    let kel = |k: &str| match d.get(k).and_then(Value::as_str).map(str::trim) {
+        Some("Meranti") => Ok(Some("Meranti")),
+        Some("RC") => Ok(Some("RC")),
+        None | Some("") => Ok(None),
+        _ => Err("Kelompok harus Meranti atau RC".to_string()),
+    };
+    let kelompok = kel("kelompok")?.ok_or("Kelompok harus Meranti atau RC")?;
+    let kelompok_tujuan = kel("kelompok_tujuan")?.unwrap_or(kelompok);
     let tujuan = match d.get("tujuan_jenis").and_then(Value::as_str).map(str::trim).unwrap_or("ada") {
         "ada" | "" => {
             let Some(po) = id("id_po_tujuan") else { return Err("Kontrak tujuan wajib dipilih".into()) };
             let pp = id("id_pp_tujuan");
-            if po == asal && pp == pp_asal {
-                return Err("Kontrak asal dan tujuan tidak boleh sama".into());
+            if po == asal && pp == pp_asal && kelompok == kelompok_tujuan {
+                return Err("Kontrak asal dan tujuan tidak boleh sama (kecuali pindah kelompok)".into());
             }
             Tujuan::Ada { po, pp }
         }
@@ -180,14 +204,9 @@ pub fn periksa_isian(d: &Map<String, Value>) -> Result<Isian, String> {
         "kontrak_baru" => Tujuan::PoBaru(periksa_baru(d.get("baru"), "kontrak")?),
         _ => return Err("Jenis tujuan tidak dikenal".into()),
     };
-    let kelompok = match d.get("kelompok").and_then(Value::as_str).map(str::trim) {
-        Some("Meranti") => "Meranti",
-        Some("RC") => "RC",
-        _ => return Err("Kelompok harus Meranti atau RC".into()),
-    };
     let volume = d.get("volume_m3").and_then(|v| v.as_f64().or_else(|| v.as_str()?.trim().replace(',', ".").parse().ok()));
     match volume {
-        Some(v) if v.is_finite() && v > 0.0 => Ok(Isian { asal, pp_asal, tujuan, kelompok, volume: (v * 10_000.0).round() / 10_000.0 }),
+        Some(v) if v.is_finite() && v > 0.0 => Ok(Isian { asal, pp_asal, tujuan, kelompok, kelompok_tujuan, volume: (v * 10_000.0).round() / 10_000.0 }),
         _ => Err("Volume harus angka lebih dari 0".into()),
     }
 }
@@ -342,9 +361,9 @@ async fn catat(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bada
         &mut tx,
         sqlx::query(
             "INSERT INTO t_mutasi_kontrak (id_customer, id_po_asal, id_pp_asal, id_po_tujuan, id_pp_tujuan, kelompok, volume_m3,
-                                           tanggal, keterangan, dibuat_oleh, dibuat_nama)
+                                           tanggal, keterangan, dibuat_oleh, dibuat_nama, kelompok_tujuan)
              VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, COALESCE(NULLIF($8,'')::date, (NOW() AT TIME ZONE 'Asia/Makassar')::date),
-                     NULLIF($9,''), $10::int, $11)
+                     NULLIF($9,''), $10::int, $11, $12)
              RETURNING id",
         )
         .bind(id)
@@ -357,7 +376,8 @@ async fn catat(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bada
         .bind(teks_strip(&d, "tanggal"))
         .bind(teks_strip(&d, "keterangan"))
         .bind(u.uid())
-        .bind(u.0.username.clone()),
+        .bind(u.0.username.clone())
+        .bind(i.kelompok_tujuan),
     )
     .await?;
     tx.commit().await.map_err(db::galat_db)?;
@@ -410,7 +430,12 @@ mod tests {
     #[test]
     fn isian_mutasi_diperiksa() {
         let ok = periksa(json!({"id_po_asal": 3, "id_po_tujuan": "7", "kelompok": "RC", "volume_m3": "12,5"}));
-        assert_eq!(ok, Ok(Isian { asal: 3, pp_asal: None, tujuan: Tujuan::Ada { po: 7, pp: None }, kelompok: "RC", volume: 12.5 }));
+        assert_eq!(ok, Ok(Isian { asal: 3, pp_asal: None, tujuan: Tujuan::Ada { po: 7, pp: None }, kelompok: "RC", kelompok_tujuan: "RC", volume: 12.5 }));
+        // lintas kelompok: tahap sama boleh bila kelompok berbeda (sisa RC -> Meranti kontrak yang sama)
+        let x = periksa(json!({"id_po_asal": 3, "id_po_tujuan": 3, "kelompok": "RC", "kelompok_tujuan": "Meranti", "volume_m3": 2})).unwrap();
+        assert_eq!((x.kelompok, x.kelompok_tujuan), ("RC", "Meranti"));
+        assert!(periksa(json!({"id_po_asal": 3, "id_po_tujuan": 3, "kelompok": "RC", "kelompok_tujuan": "RC", "volume_m3": 2})).is_err());
+        assert!(periksa(json!({"id_po_asal": 3, "id_po_tujuan": 4, "kelompok": "RC", "kelompok_tujuan": "KI", "volume_m3": 2})).is_err());
         assert!(periksa(json!({"id_po_asal": 3, "id_po_tujuan": 3, "kelompok": "RC", "volume_m3": 1})).is_err());
         // PO sama, tahap berbeda (kontrak awal -> perpanjangan) boleh
         assert!(periksa(json!({"id_po_asal": 3, "id_po_tujuan": 3, "id_pp_tujuan": 9, "kelompok": "RC", "volume_m3": 1})).is_ok());

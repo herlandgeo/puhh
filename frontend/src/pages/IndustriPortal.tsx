@@ -10,10 +10,11 @@
 import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
 import KontrolZoom from '../components/KontrolZoom'
 import { useZoom, ZOOM_MAX, ZOOM_MIN } from '../hooks/useZoom'
+import { usePresentasi, KontrolPresentasi } from '../components/Presentasi'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import api from '../utils/api'
-import { LogOut, Package, Layers, FileSpreadsheet, TrendingUp, FileText, Hammer, Warehouse, ShoppingCart,
+import { Presentation, LogOut, Package, Layers, FileSpreadsheet, TrendingUp, FileText, Hammer, Warehouse, ShoppingCart,
          Home, MapPin, Printer, RefreshCw, Search, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
 import { TpkCtx, TPK_SIMPAN, namaTpk, Loading } from './industri/kerangka'
 import CariPerintah from '../components/CariPerintah'
@@ -97,7 +98,10 @@ export default function IndustriPortal() {
   const [muat, setMuat] = useState(0)          // naik = isi tab dipasang ulang (Muat ulang)
   // Zoom lembar; Ctrl + roda tetikus di area kerja ikut mengubahnya, seperti di Word
   const kerjaRef = useRef<HTMLDivElement>(null)
-  const { zoom, setZoom } = useZoom(kerjaRef)
+  const { zoom: zoomKerja, setZoom } = useZoom(kerjaRef)
+  // mode presentasi (sama dengan aplikasi utama): kerangka disembunyikan, zoom sendiri
+  const presentasi = usePresentasi()
+  const zoom = presentasi.aktif ? presentasi.zoom : zoomKerja
   const [tpk, setTpkState] = useState(() => {
     try { return localStorage.getItem(TPK_SIMPAN) || '' } catch { return '' }
   })
@@ -119,23 +123,23 @@ export default function IndustriPortal() {
   return (
     <StatusProvider>
     <PitaProvider>
-    <div className="wd-root" style={{ paddingBottom: 24 }}>
+    <div className="wd-root" style={{ paddingBottom: presentasi.aktif ? 0 : 24 }}>
       <CariPerintah daftar={perintah} />
-      <div className="wd-status">
+      <div className="wd-status" hidden={presentasi.aktif}>
         <BarStatus layar={namaTab} kanan={
           <KontrolZoom zoom={zoom} setZoom={setZoom} />
         } />
       </div>
 
       {/* Bar judul biru */}
-      <header className="wd-judul">
+      <header className="wd-judul" hidden={presentasi.aktif}>
         <img src="/puhh-logo.png" alt="" />
         <span className="wd-nama">Portal Industri</span>
         <button type="button" onClick={logout} title="Keluar"><LogOut size={13} /> Keluar</button>
       </header>
 
       {/* Tab pita: Beranda (ke landing page) + tab portal */}
-      <nav className="wd-tab" role="tablist" aria-label="Portal Industri">
+      <nav className="wd-tab" role="tablist" aria-label="Portal Industri" hidden={presentasi.aktif}>
         <button type="button" className="wd-file" onClick={() => navigate('/')} title="Ke halaman depan (landing page)">
           <Home size={13} />Beranda
         </button>
@@ -145,7 +149,7 @@ export default function IndustriPortal() {
       </nav>
 
       {/* Badan pita */}
-      <section className="wd-pita" aria-label="Perintah">
+      <section className="wd-pita" aria-label="Perintah" hidden={presentasi.aktif}>
         <Grup label="Lokasi">
           <MapPin size={16} style={{ color: 'var(--c-accent)' }} />
           <select className="input" style={{ width: 200, fontSize: 12 }} value={tpk}
@@ -161,6 +165,7 @@ export default function IndustriPortal() {
         <Grup label="Tampilan">
           <Tombol ikon={ZoomIn} teks="Perbesar" aksi={() => setZoom(zoom + 10)} nonaktif={zoom >= ZOOM_MAX} />
           <Tombol ikon={ZoomOut} teks="Perkecil" aksi={() => setZoom(zoom - 10)} nonaktif={zoom <= ZOOM_MIN} />
+          <Tombol ikon={Presentation} teks="Presentasi" aksi={presentasi.mulai} judul="Presentasi (F5)" />
         </Grup>
         <GrupKonteks />
         <Grup label="Perintah">
@@ -197,6 +202,9 @@ export default function IndustriPortal() {
         </div>
       </div>
       </TpkCtx.Provider>
+      {presentasi.aktif && (
+        <KontrolPresentasi atas={0} zoom={presentasi.zoom} setZoom={presentasi.setZoom} keluar={presentasi.keluar} />
+      )}
     </div>
     </PitaProvider>
     </StatusProvider>
