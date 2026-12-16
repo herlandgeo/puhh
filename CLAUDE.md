@@ -51,6 +51,7 @@ Dev URLs: backend Rust `http://127.0.0.1:5001`, frontend (Vite proxy) `http://lo
 | `backend/CLAUDE.md` | migrasi Alembic (perintah + tabel 0001–0075), backup DB, masalah yang diketahui |
 | `plugins/CLAUDE.md` | penunjuk ke aturan Plugin Aplikasi |
 | skill `rilis-desktop` (`.claude/skills/rilis-desktop/SKILL.md`) | build installer Tauri 5 langkah, alur rilis wajib, ikon |
+| skill `ukur-kecepatan` (`.claude/skills/ukur-kecepatan/`) | uji asap + kecepatan semua rute GET dengan biner rilis di DB uji, banding isi dengan versi lain (`scripts/asap.py`), uji tulis sebelum rilis |
 
 **Rilis (ringkas, wajib):** jangan tag rilis dari branch fitur — PR ke `master` + CI hijau dulu, versi di keempat berkas sama (`node scripts/cek_versi.mjs`), deploy HF dulu baru installer desktop. Rincian langkah: skill `rilis-desktop`. Setelah ubah JSX/CSS wajib `npm run build`; jangan edit `frontend/dist/`.
 
