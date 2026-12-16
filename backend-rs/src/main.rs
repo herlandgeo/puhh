@@ -99,8 +99,11 @@ async fn main() {
         .unwrap_or_else(|e| {
             eprintln!("DATABASE_URL tidak valid: {e}");
             std::process::exit(1);
-        })
-        .statement_cache_capacity(0);
+        });
+    // Cache statement bawaan sqlx (100) dipakai: tanpa cache tiap kueri = Parse, Execute, Close = 3
+    // perjalanan ke Supabase; dengan cache kueri yang berulang di koneksi yang sama = 1. Aman di
+    // session pooler (5432). Rencana basi setelah DDL ("cached plan must not change result type")
+    // ditangani `db::koneksi_basi` (before_acquire).
     sipuhh_rs::db::atur_akun_db(db_opts.get_username());
 
     // Jatah session pooler Supabase (Pool Size, bawaan 15) dibagi SEMUA instance (tiap desktop +
@@ -124,10 +127,12 @@ async fn main() {
         .max_connections(maks_koneksi)
         .min_connections(0)
         .idle_timeout(Duration::from_secs(15))
-        // koneksi lama (mis. sebelum laptop tidur / Wi-Fi berganti) dibuang lebih cepat dan diuji
-        // dulu sebelum dipakai; sisanya ditangani `db::ulang_bila_putus`
+        // koneksi lama (mis. sebelum laptop tidur / Wi-Fi berganti) dibuang lebih cepat. Tidak diuji
+        // (ping) sebelum dipakai: ping = satu perjalanan tambahan di SETIAP kueri; koneksi yang
+        // ternyata putus ditangani `db::ulang_bila_putus` (GET diulang dengan koneksi baru).
         .max_lifetime(Duration::from_secs(600))
-        .test_before_acquire(true)
+        .test_before_acquire(false)
+        .before_acquire(|_conn, meta| Box::pin(async move { Ok(!sipuhh_rs::db::koneksi_basi(meta.age)) }))
         .acquire_timeout(Duration::from_secs(15))
         .connect_lazy_with(db_opts);
 
