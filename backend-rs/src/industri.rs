@@ -65,6 +65,7 @@ pub fn galat(status: StatusCode, pesan: &str) -> Hasil {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/industri/summary", get(summary))
+        .route("/api/industri/monitoring-tpk", get(monitoring_tpk))
         .route("/api/industri/penjualan", get(penjualan))
         .route("/api/industri/trend", get(trend))
         .route("/api/industri/tpk-list", get(tpk_list))
@@ -252,36 +253,28 @@ fn halaman(a: &HashMap<String, String>) -> Result<(i64, i64), ApiError> {
 
 async fn summary(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
-    let tpk = tpk_arg(&a);
+    jawab(StatusCode::OK, summary_isi(&s, tpk_arg(&a)).await?)
+}
+
+async fn summary_isi(s: &AppState, tpk: Option<String>) -> Result<Value, ApiError> {
     let mut p = Param::default();
     let clause = industri_where("p.pembeli", &mut p);
     let w_tpk = match &tpk {
         Some(x) => format!(" AND {} = {}", lokasi_bahan("p", None), p.ikat_str(x)),
         None => String::new(),
     };
-    let sum = baris1(
-        &s,
-        &p,
-        &format!(
+    let q_sum = format!(
             "SELECT COUNT(DISTINCT p.no_skshhk) AS total_skshhk, COUNT(*) AS total_batang,
                     ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)::float AS total_volume,
                     MAX(p.tanggal_skshhk) AS tanggal_terakhir
              FROM t_penjualan p WHERE {clause}{w_tpk}"
-        ),
-    )
-    .await?
-    .unwrap_or_default();
-    let per_jenis = baris(
-        &s,
-        &p,
-        &format!(
+        );
+    let q_per = format!(
             "SELECT COALESCE(l.kelompok_jenis,'?') AS kelompok,
                     ROUND(COALESCE(SUM(p.volume_jual),0)::numeric,4)::float AS volume, COUNT(*) AS batang
              FROM t_penjualan p LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu AND p.is_bucking=FALSE
              WHERE {clause}{w_tpk} GROUP BY 1 ORDER BY volume DESC"
-        ),
-    )
-    .await?;
+        );
 
     let hari = hari_ini();
     let awal_bulan = hari.with_day(1).unwrap();
@@ -291,10 +284,7 @@ async fn summary(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let tp = tpk.as_ref().map(|x| k.ikat_str(x));
     let wp = tp.as_ref().map(|h| format!(" AND pr.kode_tpk = {h}")).unwrap_or_default();
     let wj = tp.as_ref().map(|h| format!(" AND kode_tpk = {h}")).unwrap_or_default();
-    let kpi = baris1(
-        &s,
-        &k,
-        &format!(
+    let q_kpi = format!(
             "SELECT
               (SELECT ROUND(COALESCE(SUM(pb.volume_m3),0)::numeric,4)::float
                  FROM t_produksi_bahan pb JOIN t_produksi pr ON pr.id = pb.produksi_id
@@ -314,19 +304,19 @@ async fn summary(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
                  FROM t_penjualan_olahan WHERE industri_nama={nama}{wj}) AS jual_bulan,
               (SELECT ROUND(COALESCE(SUM(nilai),0)::numeric,2)::float
                  FROM t_penjualan_olahan WHERE industri_nama={nama}{wj}) AS jual_nilai"
-        ),
-    )
-    .await?
-    .unwrap_or_default();
+        );
+    // basis data jauh: ketiga kueri dalam satu perjalanan
+    let mut h = db::banyak(&s.pool, &[(&q_sum, &p), (&q_per, &p), (&q_kpi, &k)]).await?.into_iter();
+    let sum = h.next().unwrap_or_default().into_iter().next().unwrap_or_default();
+    let per_jenis = h.next().unwrap_or_default();
+    let kpi = h.next().unwrap_or_default().into_iter().next().unwrap_or_default();
 
     let dipakai = f(&kpi, "dipakai");
     let stok_bahan = bulat(f(&sum, "total_volume") - dipakai, 4);
     let (prod_total, prod_bulan, prod_saldo) = (f(&kpi, "prod_total"), f(&kpi, "prod_bulan"), f(&kpi, "prod_saldo"));
     let (jual_total, jual_bulan, jual_nilai) = (f(&kpi, "jual_total"), f(&kpi, "jual_bulan"), f(&kpi, "jual_nilai"));
     let rendemen = if dipakai > 0.0 { json!(bulat2(prod_total / dipakai * 100.0)) } else { Value::Null };
-    jawab(
-        StatusCode::OK,
-        json!({
+    Ok(json!({
             "nama": INDUSTRI_NAMA,
             "summary": sum,
             "per_jenis": per_jenis,
@@ -336,8 +326,34 @@ async fn summary(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
             "tpk": tpk,
             "produksi": { "total": prod_total, "bulan_ini": prod_bulan, "dipakai": dipakai, "rendemen": rendemen },
             "penjualan": { "total_volume": jual_total, "bulan_ini": jual_bulan, "total_nilai": jual_nilai },
-        }),
-    )
+        }))
+}
+
+/// GET `/api/industri/monitoring-tpk?tpk=A,B` — Monitoring per TPK dalam SATU panggilan (dulu 4 panggilan
+/// per TPK: summary, produksi/ringkasan, penjualan-olahan/ringkasan, dkds/stok).
+async fn monitoring_tpk(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    u.butuh_industri(&s.pool).await?;
+    let daftar: Vec<String> =
+        arg(&a, "tpk").split(',').map(str::trim).filter(|x| TPK_PORTAL.contains(x)).map(String::from).collect();
+    let hasil = futures::future::try_join_all(daftar.into_iter().map(|k| {
+        let s = s.clone();
+        async move {
+            let tpk = Some(k.clone());
+            let (sm, pr, jl) = tokio::try_join!(
+                summary_isi(&s, tpk.clone()),
+                produksi_ringkasan_isi(&s, tpk.clone()),
+                crate::industri_dok::jual_ringkasan_isi(&s, tpk.clone()),
+            )?;
+            // kolom DKDS = stok produksi − jual − DKDS, angka yang sama dengan `stok` ringkasan produksi
+            let dkds: Map<String, Value> = JENIS_PRODUKSI
+                .iter()
+                .map(|j| (j.to_string(), json!({ "total": pr[*j]["stok"].as_f64().unwrap_or(0.0) })))
+                .collect();
+            Ok::<_, ApiError>(json!({ "kode": k, "summary": sm, "produksi": pr, "jual": jl, "dkds": dkds }))
+        }
+    }))
+    .await?;
+    jawab(StatusCode::OK, json!(hasil))
 }
 
 // ── daftar penjualan (SKSHHK masuk) ─────────────────────────
@@ -620,14 +636,19 @@ pub type StokJenis = BTreeMap<String, (BTreeMap<String, f64>, f64)>;
 pub type PerJenisKel = BTreeMap<(String, String), f64>;
 
 pub async fn keluar_olahan(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis: Option<&str>) -> Result<(PerJenisKel, PerJenisKel), ApiError> {
+    let (p, q_jual, q_dkds) = sql_keluar_olahan(tpk, jenis);
+    let jual = baris_di(&mut *c, &p, &q_jual).await?;
+    let dkds = baris_di(&mut *c, &p, &q_dkds).await?;
+    Ok((peta_olahan(&jual), peta_olahan(&dkds)))
+}
+
+/// Kueri `keluar_olahan` (penjualan, DKDS) — dipisah supaya bisa ikut satu perjalanan `db::banyak`.
+fn sql_keluar_olahan(tpk: Option<&str>, jenis: Option<&str>) -> (Param, String, String) {
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
     let tp = p.ikat(tpk.map(String::from));
     let jn = p.ikat(jenis.map(String::from));
-    let jual = baris_di(
-        &mut *c,
-        &p,
-        &format!(
+    let jual = format!(
             "SELECT jenis, kel, COALESCE(SUM(v),0)::float AS v FROM (
                 SELECT p.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kel, i.volume_m3 AS v
                 FROM t_penjualan_olahan_item i JOIN t_penjualan_olahan p ON p.id = i.penjualan_id
@@ -640,38 +661,34 @@ pub async fn keluar_olahan(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis:
                   AND ({jn}::text IS NULL OR p.jenis_produksi = {jn})
                   AND NOT EXISTS (SELECT 1 FROM t_penjualan_olahan_item i WHERE i.penjualan_id = p.id)
              ) z GROUP BY 1,2"
-        ),
-    )
-    .await?;
-    let dkds = baris_di(
-        &mut *c,
-        &p,
-        &format!(
+        );
+    let dkds = format!(
             "SELECT i.jenis_produksi AS jenis, COALESCE(i.kelompok_jenis,'-') AS kel,
                     COALESCE(SUM(i.volume_m3),0)::float AS v
              FROM t_dkds_item i JOIN t_dkds d ON d.id = i.dkds_id
              WHERE d.industri_nama={nama} AND ({tp}::text IS NULL OR d.kode_tpk = {tp})
                AND ({jn}::text IS NULL OR i.jenis_produksi = {jn})
              GROUP BY 1,2"
-        ),
-    )
-    .await?;
-    let peta = |rows: &[Baris]| -> PerJenisKel {
-        rows.iter().map(|r| ((t(r, "jenis").unwrap_or("").to_string(), t(r, "kel").unwrap_or("").to_string()), f(r, "v"))).collect()
-    };
-    Ok((peta(&jual), peta(&dkds)))
+        );
+    (p, jual, dkds)
+}
+
+fn peta_olahan(rows: &[Baris]) -> PerJenisKel {
+    rows.iter().map(|r| ((t(r, "jenis").unwrap_or("").to_string(), t(r, "kel").unwrap_or("").to_string()), f(r, "v"))).collect()
 }
 
 /// Volume produksi s.d. kini per (jenis, kelompok).
 pub async fn produksi_olahan(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis: Option<&str>) -> Result<PerJenisKel, ApiError> {
+    let (p, q) = sql_produksi_olahan(tpk, jenis);
+    Ok(peta_olahan(&baris_di(&mut *c, &p, &q).await?))
+}
+
+fn sql_produksi_olahan(tpk: Option<&str>, jenis: Option<&str>) -> (Param, String) {
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
     let tp = p.ikat(tpk.map(String::from));
     let jn = p.ikat(jenis.map(String::from));
-    let prod = baris_di(
-        &mut *c,
-        &p,
-        &format!(
+    let q = format!(
             "SELECT p.jenis_produksi AS jenis, COALESCE(h.kelompok_jenis,'-') AS kel,
                     COALESCE(SUM(h.volume_olahan_m3),0)::float AS v
              FROM t_produksi_hasil h JOIN t_produksi p ON p.id = h.produksi_id
@@ -679,16 +696,18 @@ pub async fn produksi_olahan(c: &mut sqlx::PgConnection, tpk: Option<&str>, jeni
                AND ({tp}::text IS NULL OR p.kode_tpk = {tp})
                AND ({jn}::text IS NULL OR p.jenis_produksi = {jn})
              GROUP BY 1,2"
-        ),
-    )
-    .await?;
-    Ok(prod.iter().map(|r| ((t(r, "jenis").unwrap_or("").to_string(), t(r, "kel").unwrap_or("").to_string()), f(r, "v"))).collect())
+        );
+    (p, q)
 }
 
 /// Stok bersih per jenis: per_kelompok (kelompok yang pernah diproduksi, tanpa `'-'`) dan total.
 pub async fn stok_bersih(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis: Option<&str>) -> Result<StokJenis, ApiError> {
     let prod = produksi_olahan(&mut *c, tpk, jenis).await?;
     let (jual, dkds) = keluar_olahan(&mut *c, tpk, jenis).await?;
+    Ok(susun_stok(&prod, &jual, &dkds))
+}
+
+fn susun_stok(prod: &PerJenisKel, jual: &PerJenisKel, dkds: &PerJenisKel) -> StokJenis {
     let mut out = StokJenis::new();
     let jenis_semua: BTreeSet<&String> = prod.keys().chain(jual.keys()).chain(dkds.keys()).map(|k| &k.0).collect();
     for j in jenis_semua {
@@ -700,9 +719,9 @@ pub async fn stok_bersih(c: &mut sqlx::PgConnection, tpk: Option<&str>, jenis: O
                 (key.1.clone(), bulat(v - jual.get(key).copied().unwrap_or(0.0) - dkds.get(key).copied().unwrap_or(0.0), 4))
             })
             .collect();
-        out.insert(j.clone(), (per, bulat(jumlah(&prod) - jumlah(&jual) - jumlah(&dkds), 4)));
+        out.insert(j.clone(), (per, bulat(jumlah(prod) - jumlah(jual) - jumlah(dkds), 4)));
     }
-    Ok(out)
+    out
 }
 
 /// `_stok_produk_semua(tpk)`: stok produk SELURUH jenis sekaligus (jenis tanpa data = nol).
@@ -750,14 +769,14 @@ async fn stok_produk(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
 
 async fn produksi_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_industri(&s.pool).await?;
-    let tpk = tpk_arg(&a);
+    jawab(StatusCode::OK, produksi_ringkasan_isi(&s, tpk_arg(&a)).await?)
+}
+
+async fn produksi_ringkasan_isi(s: &AppState, tpk: Option<String>) -> Result<Value, ApiError> {
     let mut p = Param::default();
     let nama = p.ikat_str(INDUSTRI_NAMA);
     let wp = tpk.as_ref().map(|x| format!(" AND pr.kode_tpk = {}", p.ikat_str(x))).unwrap_or_default();
-    let rows = baris(
-        &s,
-        &p,
-        &format!(
+    let q_rows = format!(
             "SELECT pr.jenis_produksi, COUNT(DISTINCT pr.id) AS batch,
                     ROUND(COALESCE(SUM(b.bahan),0)::numeric,4)::float AS bahan_baku,
                     ROUND(COALESCE(SUM(h.olahan),0)::numeric,4)::float AS volume_olahan,
@@ -770,21 +789,23 @@ async fn produksi_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q)
                         FROM t_produksi_hasil GROUP BY produksi_id) h ON h.produksi_id = pr.id
              WHERE pr.industri_nama = {nama} AND NOT pr.saldo_awal{wp}
              GROUP BY pr.jenis_produksi"
-        ),
-    )
-    .await?;
-    let saldo = baris(
-        &s,
-        &p,
-        &format!(
+        );
+    let q_saldo = format!(
             "SELECT pr.jenis_produksi AS jenis,
                     ROUND(COALESCE(SUM(h.volume_olahan_m3),0)::numeric,4)::float AS v
              FROM t_produksi pr JOIN t_produksi_hasil h ON h.produksi_id = pr.id
              WHERE pr.industri_nama = {nama} AND pr.saldo_awal{wp} GROUP BY 1"
-        ),
-    )
-    .await?;
-    let stok = stok_produk_semua(&mut *koneksi(&s).await?, tpk.as_deref()).await?;
+        );
+    // basis data jauh: ringkasan + saldo awal + stok (produksi, jual, DKDS) dalam satu perjalanan
+    let (pp, q_prod) = sql_produksi_olahan(tpk.as_deref(), None);
+    let (pk, q_jual, q_dkds) = sql_keluar_olahan(tpk.as_deref(), None);
+    let mut h = db::banyak(&s.pool, &[(&q_rows, &p), (&q_saldo, &p), (&q_prod, &pp), (&q_jual, &pk), (&q_dkds, &pk)])
+        .await?
+        .into_iter();
+    let mut ambil = || h.next().unwrap_or_default();
+    let (rows, saldo) = (ambil(), ambil());
+    let (prod, jual, dkds) = (peta_olahan(&ambil()), peta_olahan(&ambil()), peta_olahan(&ambil()));
+    let stok = susun_stok(&prod, &jual, &dkds);
     let mut out = Map::new();
     for j in JENIS_PRODUKSI {
         let mut r: Baris = rows
@@ -802,7 +823,7 @@ async fn produksi_ringkasan(u: AuthUser, State(s): State<AppState>, Query(a): Q)
         r.insert("stok".into(), json!(stok.get(j).map(|x| x.1).unwrap_or(0.0)));
         out.insert(j.to_string(), Value::Object(r));
     }
-    jawab(StatusCode::OK, Value::Object(out))
+    Ok(Value::Object(out))
 }
 
 async fn produksi_daftar(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {

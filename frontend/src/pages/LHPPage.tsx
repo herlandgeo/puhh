@@ -85,7 +85,8 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
   const muat = async (f = saring) => {
     setLoading(true); setSelected(new Set())
     try {
-      const params = { ...f, belum_lhp: 1, ada_buku_ukur: 1, per_page: 200 }
+      // satu permintaan (server baru menerima per_page 10.000 untuk belum_lhp); server lama tetap per 200 lewat loop
+      const params = { ...f, belum_lhp: 1, ada_buku_ukur: 1, per_page: 10000 }
       const { data: res } = await api.get('/pengukuran', { params })
       let semua: Rec[] = res.data || []
       for (let p = 2; p <= Math.min(res.total_pages || 1, 50); p++) {

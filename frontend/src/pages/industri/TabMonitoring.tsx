@@ -80,6 +80,20 @@ export default function TabMonitoring() {
   )
 }
 
+// Cara lama (server sebelum /industri/monitoring-tpk): 4 panggilan per TPK.
+function monitoringLama(tpkList: string[]): Promise<Rec[]> {
+  return Promise.all(tpkList.map(async (kode: string) => {
+    const p = { params: { tpk: kode } }
+    const [sm, pr, pj, dk] = await Promise.all([
+      api.get('/industri/summary', p),
+      api.get('/industri/produksi/ringkasan', p),
+      api.get('/industri/penjualan-olahan/ringkasan', p),
+      api.get('/industri/dkds/stok', p),
+    ])
+    return { kode, summary: sm.data, produksi: pr.data, jual: pj.data, dkds: dk.data }
+  }))
+}
+
 // Monitoring dipisah per TPK, lalu per jenis produksi di dalamnya.
 function MonitoringPerTpk({ tpkList }: { tpkList: string[] }) {
   const { daftar } = useTpk()
@@ -87,16 +101,10 @@ function MonitoringPerTpk({ tpkList }: { tpkList: string[] }) {
 
   useEffect(() => {
     if (!tpkList.length) return
-    Promise.all(tpkList.map(async (kode: string) => {
-      const p = { params: { tpk: kode } }
-      const [sm, pr, pj, dk] = await Promise.all([
-        api.get('/industri/summary', p),
-        api.get('/industri/produksi/ringkasan', p),
-        api.get('/industri/penjualan-olahan/ringkasan', p),
-        api.get('/industri/dkds/stok', p),
-      ])
-      return { kode, summary: sm.data, produksi: pr.data, jual: pj.data, dkds: dk.data }
-    }))
+    // satu panggilan untuk semua TPK (basis data jauh: dulu 4 panggilan per TPK);
+    // server lama tanpa endpoint ini (404) → cara lama
+    api.get('/industri/monitoring-tpk', { params: { tpk: tpkList.join(',') }, silent: true })
+      .then(r => r.data, e => (e.response?.status === 404 ? monitoringLama(tpkList) : Promise.reject(e)))
       .then(setData)
       .catch(() => toast.error('Gagal memuat monitoring per TPK'))
     // eslint-disable-next-line react-hooks/exhaustive-deps

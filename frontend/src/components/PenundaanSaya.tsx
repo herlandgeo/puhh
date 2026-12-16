@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Clock, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
@@ -21,13 +21,13 @@ export default function PenundaanSaya() {
   const [daftar, setDaftar] = useState<Rec[]>([])
   const [tutup, setTutup] = useState<number[]>(bacaTutup)
   const [sibuk, setSibuk] = useState<number | null>(null)
-  const lokasi = useLocation()
   const muat = useCallback(() => {
     api.get('/persetujuan', { params: { lingkup: 'saya', status: 'terbuka' }, silent: true })
       .then(r => setDaftar(((r.data?.data || []) as Rec[]).filter(p => p.modul !== 'plugin')))
       .catch(() => {})
   }, [])
-  useEffect(() => { muat() }, [muat, lokasi.pathname])
+  // basis data jauh: tidak dimuat ulang tiap pindah layar; pengajuan baru memicu 'sipuhh:tahan', sisanya tiap menit
+  useEffect(() => { muat() }, [muat])
   useEffect(() => {
     window.addEventListener('sipuhh:tahan', muat)
     const t = setInterval(muat, 60000)

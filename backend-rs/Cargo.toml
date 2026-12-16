@@ -49,6 +49,8 @@ minijinja = { version = "3.0.5", features = ["serde"] }
 lopdf = "0.47.0"
 # memutar ulang permintaan yang disetujui lewat router aplikasi (persetujuan.rs)
 tower = { version = "0.5", features = ["util"] }
+# gzip untuk web HF & app HP (desktop lewat 127.0.0.1 tak terpengaruh); sudah ada di Cargo.lock lewat reqwest
+tower-http = { version = "0.6", default-features = false, features = ["compression-gzip"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

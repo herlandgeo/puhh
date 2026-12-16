@@ -4,6 +4,7 @@ import {
   Maximize2, ZoomIn, Ruler, Package, ShoppingCart, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import * as L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import { LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import api from '../utils/api'
 import { fmtVol, fmtInt } from '../utils/fmt'

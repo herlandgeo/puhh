@@ -265,6 +265,15 @@ async fn main() {
 
     // router lengkap untuk memutar ulang permintaan yang disetujui
     sipuhh_rs::persetujuan::pasang_router(app.clone());
+    // gzip bila peramban memintanya (web HF & app HP: bundel 3,7 MB → ~1,1 MB, JSON daftar ±8×);
+    // berkas yang sudah termampat (xlsx/docx/zip/pdf/gambar) dilewati
+    use tower_http::compression::{predicate::NotForContentType, CompressionLayer, DefaultPredicate, Predicate};
+    let mampat = DefaultPredicate::new()
+        .and(NotForContentType::const_new("application/vnd.openxmlformats"))
+        .and(NotForContentType::const_new("application/zip"))
+        .and(NotForContentType::const_new("application/pdf"))
+        .and(NotForContentType::const_new("application/octet-stream"));
+    let app = app.layer(CompressionLayer::new().compress_when(mampat));
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
     println!("sipuhh-backend-rs di http://{addr}");
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
