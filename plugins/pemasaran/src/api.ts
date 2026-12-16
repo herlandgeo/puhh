@@ -75,7 +75,8 @@ export interface MutasiKontrak {
   id: number; id_po_asal: number; no_po_asal: string; id_po_tujuan: number; no_po_tujuan: string
   /** tahap: perpanjangan/addendum (null = kontrak awal) */
   id_pp_asal: number | null; judul_pp_asal: string | null; id_pp_tujuan: number | null; judul_pp_tujuan: string | null
-  kelompok: 'Meranti' | 'RC'; volume_m3: number; tanggal: string; keterangan: string | null; dibuat_nama: string | null
+  /** kelompok yang dikurangi di asal; `kelompok_tujuan` = yang ditambah di tujuan (lintas kelompok, mis. RC → Meranti) */
+  kelompok: 'Meranti' | 'RC'; kelompok_tujuan: 'Meranti' | 'RC'; volume_m3: number; tanggal: string; keterangan: string | null; dibuat_nama: string | null
   dibatalkan_pada: string | null; dibatalkan_oleh: string | null; alasan_batal: string | null
 }
 export interface Diajukan { id_persetujuan: number; status: string; pesan: string }

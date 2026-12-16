@@ -372,7 +372,7 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
             <b>{p.ringkasan}</b>
           </div>
           <div style={{ color: 'var(--c-text2)' }}>
-            {p.berkas && <span className="inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas} ({Math.round((p.ukuran || 0) / 1024)} KB)</span>}
+            {p.berkas && <span className="inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas}{p.ukuran ? ` (${Math.max(1, Math.round(p.ukuran / 1024))} KB)` : ''}</span>}
           </div>
 
           {d!.telaah && !d!.telaah.uji && !(d!.telaah.galat && p.jalur?.startsWith('/api/pengukuran')) && (
