@@ -80,9 +80,9 @@ SELECT pg_size_pretty(pg_database_size('sipuhh')) AS ukuran_database;
 ## 2. BACKUP DATABASE
 
 ### 2.1 Backup Otomatis (Pakai Script)
-```bash
-bash scripts/1_backup_database.sh
-# File tersimpan di: ./backups/sipuhh_backup_YYYYMMDD_HHMMSS.sql
+```powershell
+.\scripts\backup_db.ps1
+# File tersimpan di: .\backups\sipuhh\*.sql.gz (cara menjadwalkan: lihat kepala berkas skrip)
 ```
 
 ### 2.2 Backup Manual
@@ -114,8 +114,7 @@ Menghapus: LHP, Penjualan, Bucking, LHC, LMKB, BAP, Scan Log, Audit Log
 Mempertahankan: User, Jenis Kayu, Blok RKT (data master)
 
 ```bash
-# Langkah 1: Backup dulu
-bash scripts/1_backup_database.sh
+# Langkah 1: Backup dulu (lihat 2.1)
 
 # Langkah 2: Reset data
 docker compose exec -T db psql -U sipuhh_user sipuhh < scripts/reset_data_transaksional.sql

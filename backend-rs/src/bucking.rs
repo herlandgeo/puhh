@@ -99,7 +99,8 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ORDER BY b.id_batang_induk, b.no_urut_potongan
          LIMIT {n_lim}::bigint OFFSET {n_off}::bigint"
     );
-    let (total, rows) = tokio::try_join!(db::semua(&s.pool, p.kueri(&sql_n)), db::daftar(&s.pool, p2.kueri(&sql_rows)))?;
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2)]).await?.into_iter();
+    let (total, rows) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     let total = total.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     let total_pages = if total > 0 { (total + per_page - 1) / per_page } else { 1 };
     Ok(Json(json!({
@@ -539,13 +540,8 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          FROM {DARI} WHERE {bw} AND b.tanggal_bucking IS NOT NULL
          GROUP BY bulan ORDER BY bulan DESC"
     );
-    let (summary, per_batang, per_diam, per_blok, per_bulan) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_summary)),
-        db::daftar(&s.pool, p.kueri(&sql_batang)),
-        db::daftar(&s.pool, p.kueri(&sql_diam)),
-        db::daftar(&s.pool, p.kueri(&sql_blok)),
-        db::daftar(&s.pool, p.kueri(&sql_bulan)),
-    )?;
+    let mut h = db::banyak(&s.pool, &[(&sql_summary, &p), (&sql_batang, &p), (&sql_diam, &p), (&sql_blok, &p), (&sql_bulan, &p)]).await?.into_iter();
+    let (summary, per_batang, per_diam, per_blok, per_bulan) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()));
     Ok(Json(json!({
         "summary": summary.into_iter().next().map(Value::Object).unwrap_or(Value::Null),
         "per_batang": per_batang,

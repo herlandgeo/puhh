@@ -58,7 +58,8 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          LIMIT {n_lim}::bigint OFFSET {n_off}::bigint"
     );
 
-    let (total, rows) = tokio::try_join!(db::semua(&s.pool, p.kueri(&sql_n)), db::daftar(&s.pool, p2.kueri(&sql_rows)))?;
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2)]).await?.into_iter();
+    let (total, rows) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     let total = total.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     let total_pages = if total > 0 { (total + per_page - 1) / per_page } else { 1 };
     Ok(Json(json!({

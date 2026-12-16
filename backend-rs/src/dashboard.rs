@@ -337,10 +337,10 @@ const SQL_TREND_STOK: &str = "WITH b AS (
         FROM t_bucking GROUP BY 1
     ), s AS (
         -- batang LHP: masuk = tanggal LHP, keluar = jual / bucking / afkir paling awal
-        SELECT COALESCE(l.tanggal_lhp, l.created_at::date) AS tgl_lhp, COALESCE(l.tanggal_lhp, l.created_at::date) AS masuk,
+        SELECT COALESCE(l.tanggal_lhp, (l.created_at AT TIME ZONE 'Asia/Makassar')::date) AS tgl_lhp, COALESCE(l.tanggal_lhp, (l.created_at AT TIME ZONE 'Asia/Makassar')::date) AS masuk,
                l.volume_m3,
                LEAST(j.tgl, af.tgl, k.tgl,
-                     CASE WHEN k.ada_kosong THEN COALESCE(l.tanggal_lhp, l.created_at::date) END) AS keluar
+                     CASE WHEN k.ada_kosong THEN COALESCE(l.tanggal_lhp, (l.created_at AT TIME ZONE 'Asia/Makassar')::date) END) AS keluar
         FROM t_lhp_batang l
         LEFT JOIN jual j ON j.id_kayu = l.id_kayu AND NOT j.is_bucking
         LEFT JOIN afkir af ON af.id_kayu = l.id_kayu AND NOT af.is_bucking
@@ -348,7 +348,7 @@ const SQL_TREND_STOK: &str = "WITH b AS (
         WHERE l.status_baris <> 'VOID'
         UNION ALL
         -- potongan bucking: masuk = tanggal bucking, keluar = jual / afkir paling awal
-        SELECT COALESCE(lb.tanggal_lhp, lb.created_at::date), COALESCE(k.tanggal_bucking, lb.tanggal_lhp, lb.created_at::date),
+        SELECT COALESCE(lb.tanggal_lhp, (lb.created_at AT TIME ZONE 'Asia/Makassar')::date), COALESCE(k.tanggal_bucking, lb.tanggal_lhp, (lb.created_at AT TIME ZONE 'Asia/Makassar')::date),
                k.volume_m3, LEAST(j.tgl, af.tgl)
         FROM t_bucking k JOIN t_lhp_batang lb ON lb.id_kayu = k.id_batang_induk
         LEFT JOIN jual j ON j.id_kayu = k.id_potongan AND j.is_bucking
@@ -376,25 +376,24 @@ async fn global_search(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
     }
     let like = format!("%{q}%");
     let p = &s.pool;
-    let (lhp, jual, cust) = tokio::try_join!(
-        db::daftar(p, sqlx::query(
-            "SELECT id_kayu, jenis, kode_blok, status_baris,
+    let mut q = db::Param::default();
+    let pola = q.ikat_str(&like);
+    let sql_lhp = "SELECT id_kayu, jenis, kode_blok, status_baris,
                     ROUND(volume_m3::numeric,2) AS volume_m3, tanggal_lhp
              FROM t_lhp_batang
              WHERE id_kayu ILIKE $1 OR id_barcode ILIKE $1 OR jenis ILIKE $1
-             ORDER BY tanggal_lhp DESC NULLS LAST LIMIT 8").bind(&like)),
-        db::daftar(p, sqlx::query(
-            "SELECT p.id, p.id_kayu, p.no_skshhk, p.pembeli,
+             ORDER BY tanggal_lhp DESC NULLS LAST LIMIT 8".replace("$1", &pola);
+    let sql_jual = "SELECT p.id, p.id_kayu, p.no_skshhk, p.pembeli,
                     ROUND(p.volume_jual::numeric,2) AS volume_jual, p.tanggal_skshhk
              FROM t_penjualan p
              WHERE p.no_skshhk ILIKE $1 OR p.pembeli ILIKE $1 OR p.id_kayu ILIKE $1
-             ORDER BY p.tanggal_skshhk DESC NULLS LAST LIMIT 8").bind(&like)),
-        db::daftar(p, sqlx::query(
-            "SELECT id, nama_customer AS nama, kode_customer, kota
+             ORDER BY p.tanggal_skshhk DESC NULLS LAST LIMIT 8".replace("$1", &pola);
+    let sql_cust = "SELECT id, nama_customer AS nama, kode_customer, kota
              FROM m_customer
              WHERE nama_customer ILIKE $1 OR kode_customer ILIKE $1
-             ORDER BY nama_customer LIMIT 6").bind(&like)),
-    )?;
+             ORDER BY nama_customer LIMIT 6".replace("$1", &pola);
+    let mut h = db::banyak(p, &[(&sql_lhp, &q), (&sql_jual, &q), (&sql_cust, &q)]).await?.into_iter();
+    let (lhp, jual, cust) = (db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()));
     // pengguna terbatas: hanya bagian dari modul yang boleh dibukanya
     let mut hasil = json!({ "lhp": lhp, "penjualan": jual, "customer": cust });
     for (bagian, modul) in [("lhp", "lhp"), ("penjualan", "penjualan"), ("customer", "pembeli")] {
@@ -449,10 +448,22 @@ pub(crate) async fn hitung_trend(
                 ROUND(COALESCE(SUM(volume_jual),0)::numeric, 2)::text AS volume
          FROM t_penjualan WHERE {w} GROUP BY 1, 2 ORDER BY 1, 2"
     );
-    let (rm, rb) = tokio::try_join!(
-        async { sqlx::query(&sql_minggu).fetch_all(&s.pool).await.map_err(db::galat_db) },
-        async { sqlx::query(&sql_bulan).fetch_all(&s.pool).await.map_err(db::galat_db) },
-    )?;
+    // kedua kueri satu perjalanan, satu koneksi (penyaring hanya angka, tanpa masukan teks)
+    let (rm, rb) = {
+        use futures::TryStreamExt;
+        let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
+        let gabung = format!("{sql_minggu};\n{sql_bulan}");
+        let mut aliran = sqlx::raw_sql(&gabung).fetch_many(&mut *c);
+        let (mut rm, mut rb, mut ke) = (Vec::new(), Vec::new(), 0);
+        while let Some(x) = aliran.try_next().await.map_err(db::galat_db)? {
+            match x {
+                sqlx::Either::Left(_) => ke += 1,
+                sqlx::Either::Right(r) if ke == 0 => rm.push(r),
+                sqlx::Either::Right(r) => rb.push(r),
+            }
+        }
+        (rm, rb)
+    };
 
     // (minggu, pembeli) → (volume, batang, skshhk)
     let mut idx: HashMap<(NaiveDate, String), (f64, i64, i64)> = HashMap::new();

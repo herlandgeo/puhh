@@ -159,7 +159,8 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ORDER BY p.tanggal DESC, p.kode_blok, p.id_petak
          LIMIT {n_lim}::bigint OFFSET {n_off}::bigint"
     );
-    let (total, rows) = tokio::try_join!(db::semua(&s.pool, p.kueri(&sql_n)), db::daftar(&s.pool, p2.kueri(&sql_rows)))?;
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2)]).await?.into_iter();
+    let (total, rows) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     let pohon = total.first().and_then(|r| r.get("pohon")).and_then(Value::as_i64).unwrap_or(0);
     let total = total.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     berhasil(
@@ -718,7 +719,8 @@ async fn klaim_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
         "SELECT COUNT(*) AS n, ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS vol
          FROM t_klaim_penarikan k {KLAIM_BATANG} {wstr}"
     );
-    let (rows, tot) = tokio::try_join!(db::daftar(&s.pool, p.kueri(&sql_rows)), db::semua(&s.pool, p.kueri(&sql_tot)))?;
+    let mut h = db::banyak(&s.pool, &[(&sql_rows, &p), (&sql_tot, &p)]).await?.into_iter();
+    let (rows, tot) = (db::jadi_daftar(h.next().unwrap_or_default()), h.next().unwrap_or_default());
     let t = tot.first().cloned().unwrap_or_default();
     berhasil(
         StatusCode::OK,
@@ -1038,7 +1040,8 @@ async fn tdk_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Has
          ORDER BY t.tanggal DESC, t.id DESC"
     );
     let sql_tot = format!("SELECT COALESCE(SUM(t.jumlah),0)::int AS n FROM t_tidak_diukur t WHERE {wstr}");
-    let (rows, tot) = tokio::try_join!(db::daftar(&s.pool, p.kueri(&sql_rows)), db::semua(&s.pool, p.kueri(&sql_tot)))?;
+    let mut h = db::banyak(&s.pool, &[(&sql_rows, &p), (&sql_tot, &p)]).await?.into_iter();
+    let (rows, tot) = (db::jadi_daftar(h.next().unwrap_or_default()), h.next().unwrap_or_default());
     let n = tot.first().and_then(|r| r.get("n")).cloned().unwrap_or(Value::Null);
     berhasil(StatusCode::OK, json!({ "data": rows, "total_pohon": n }))
 }
@@ -1310,12 +1313,8 @@ async fn klaim_rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Query<Ha
                 ROUND(COALESCE(SUM(k.volume_m3),0)::numeric, 2)::float AS volume
          {dari} {wstr} GROUP BY k.kode_blok ORDER BY k.kode_blok"
     );
-    let (total, per_periode, per_kontraktor, per_blok) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_total)),
-        db::daftar(&s.pool, p.kueri(&sql_periode)),
-        db::daftar(&s.pool, p.kueri(&sql_kontraktor)),
-        db::daftar(&s.pool, p.kueri(&sql_blok)),
-    )?;
+    let mut h = db::banyak(&s.pool, &[(&sql_total, &p), (&sql_periode, &p), (&sql_kontraktor, &p), (&sql_blok, &p)]).await?.into_iter();
+    let (total, per_periode, per_kontraktor, per_blok) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()));
     berhasil(
         StatusCode::OK,
         json!({

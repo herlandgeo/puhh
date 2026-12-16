@@ -146,28 +146,16 @@ async fn github_simpan(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) 
 
 async fn daftar_tabel(u: AuthUser, State(s): State<AppState>) -> Hasil {
     u.butuh_role("superadmin")?;
-    let (tabel, kolom) = tokio::try_join!(
-        db::semua(
-            &s.pool,
-            sqlx::query(
-                "SELECT table_name,
+    let mut h = db::banyak(&s.pool, &[("SELECT table_name,
                         (SELECT COUNT(*) FROM information_schema.columns
                          WHERE table_name = t.table_name AND table_schema='public') AS col_count
                  FROM information_schema.tables t
                  WHERE table_schema='public' AND table_type='BASE TABLE'
-                 ORDER BY table_name",
-            ),
-        ),
-        db::semua(
-            &s.pool,
-            sqlx::query(
-                "SELECT table_name, column_name, data_type
+                 ORDER BY table_name", &db::Param::default()), ("SELECT table_name, column_name, data_type
                  FROM information_schema.columns
                  WHERE table_schema='public'
-                 ORDER BY table_name, ordinal_position",
-            ),
-        ),
-    )?;
+                 ORDER BY table_name, ordinal_position", &db::Param::default())]).await?.into_iter();
+    let (tabel, kolom) = (h.next().unwrap_or_default(), h.next().unwrap_or_default());
     let mut peta: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for c in kolom {
         let t = c.get("table_name").and_then(Value::as_str).unwrap_or("").to_string();

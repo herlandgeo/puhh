@@ -107,7 +107,8 @@ async fn daftar_halaman(
         "SELECT {kolom} FROM {tabel} WHERE {wstr} ORDER BY tanggal DESC, id DESC
          LIMIT {n_lim}::bigint OFFSET {n_off}::bigint"
     );
-    let (total, rows) = tokio::try_join!(db::semua(&s.pool, p.kueri(&sql_n)), db::daftar(&s.pool, p2.kueri(&sql_rows)))?;
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2)]).await?.into_iter();
+    let (total, rows) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     let total = total.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     Ok(Json(json!({
         "data": rows,
@@ -420,47 +421,23 @@ async fn hapus_lhp(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
 }
 
 async fn ringkas_lhp(_u: AuthUser, State(s): State<AppState>) -> Hasil {
-    let (sm, per) = tokio::try_join!(
-        db::semua(
-            &s.pool,
-            sqlx::query(
-                "SELECT COUNT(*) AS total_lhp, COUNT(DISTINCT no_lhp) AS total_no_lhp,
+    let mut h = db::banyak(&s.pool, &[("SELECT COUNT(*) AS total_lhp, COUNT(DISTINCT no_lhp) AS total_no_lhp,
                         COALESCE(SUM(total_volume), 0) AS total_volume
-                 FROM t_stapel_meter_lhp",
-            ),
-        ),
-        db::daftar(
-            &s.pool,
-            sqlx::query(
-                "SELECT no_lhp, COUNT(*) AS tumpukkan, SUM(total_volume) AS volume
-                 FROM t_stapel_meter_lhp GROUP BY no_lhp ORDER BY volume DESC LIMIT 10",
-            ),
-        ),
-    )?;
+                 FROM t_stapel_meter_lhp", &db::Param::default()), ("SELECT no_lhp, COUNT(*) AS tumpukkan, SUM(total_volume) AS volume
+                 FROM t_stapel_meter_lhp GROUP BY no_lhp ORDER BY volume DESC LIMIT 10", &db::Param::default())]).await?.into_iter();
+    let (sm, per) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     Ok(Json(json!({ "summary": sm.into_iter().next().map(Value::Object), "per_lhp": per })).into_response())
 }
 
 // ═══ STOK PER PETAK ════════════════════════════════════════
 
 async fn stok_petak(_u: AuthUser, State(s): State<AppState>) -> Hasil {
-    let (per_petak, tot) = tokio::try_join!(
-        db::daftar(
-            &s.pool,
-            sqlx::query(
-                "SELECT COALESCE(lokasi_petak, '(Tidak dicatat)') AS lokasi_petak,
+    let mut h = db::banyak(&s.pool, &[("SELECT COALESCE(lokasi_petak, '(Tidak dicatat)') AS lokasi_petak,
                         COUNT(*) AS jumlah_lhp, ROUND(SUM(total_volume)::numeric, 2) AS total_lhp
-                 FROM t_stapel_meter_lhp GROUP BY lokasi_petak ORDER BY lokasi_petak",
-            ),
-        ),
-        db::semua(
-            &s.pool,
-            sqlx::query(
-                "SELECT ROUND(COALESCE(SUM(total_volume),0)::numeric,2)::float8 AS total_lhp,
+                 FROM t_stapel_meter_lhp GROUP BY lokasi_petak ORDER BY lokasi_petak", &db::Param::default()), ("SELECT ROUND(COALESCE(SUM(total_volume),0)::numeric,2)::float8 AS total_lhp,
                         (SELECT ROUND(COALESCE(SUM(volume),0)::numeric,2) FROM t_penjualan_stapel)::float8 AS total_jual
-                 FROM t_stapel_meter_lhp",
-            ),
-        ),
-    )?;
+                 FROM t_stapel_meter_lhp", &db::Param::default())]).await?.into_iter();
+    let (per_petak, tot) = (db::jadi_daftar(h.next().unwrap_or_default()), h.next().unwrap_or_default());
     let t = tot.first().cloned().unwrap_or_default();
     let lhp = t.get("total_lhp").and_then(Value::as_f64).unwrap_or(0.0);
     let jual = t.get("total_jual").and_then(Value::as_f64).unwrap_or(0.0);
@@ -603,23 +580,11 @@ async fn hapus_jual(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>)
 }
 
 async fn ringkas_jual(_u: AuthUser, State(s): State<AppState>) -> Hasil {
-    let (sm, per) = tokio::try_join!(
-        db::semua(
-            &s.pool,
-            sqlx::query(
-                "SELECT COUNT(*) AS total_transaksi, COUNT(DISTINCT no_skshhk) AS total_skshhk,
+    let mut h = db::banyak(&s.pool, &[("SELECT COUNT(*) AS total_transaksi, COUNT(DISTINCT no_skshhk) AS total_skshhk,
                         COALESCE(SUM(volume), 0) AS total_volume, COUNT(DISTINCT tujuan) AS total_pembeli,
                         COUNT(DISTINCT jenis) AS total_jenis
-                 FROM t_penjualan_stapel",
-            ),
-        ),
-        db::daftar(
-            &s.pool,
-            sqlx::query(
-                "SELECT jenis, COUNT(*) AS transaksi, SUM(volume) AS volume
-                 FROM t_penjualan_stapel GROUP BY jenis ORDER BY volume DESC",
-            ),
-        ),
-    )?;
+                 FROM t_penjualan_stapel", &db::Param::default()), ("SELECT jenis, COUNT(*) AS transaksi, SUM(volume) AS volume
+                 FROM t_penjualan_stapel GROUP BY jenis ORDER BY volume DESC", &db::Param::default())]).await?.into_iter();
+    let (sm, per) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     Ok(Json(json!({ "summary": sm.into_iter().next().map(Value::Object), "per_jenis": per })).into_response())
 }

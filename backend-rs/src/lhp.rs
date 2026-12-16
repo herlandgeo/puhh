@@ -151,7 +151,8 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ORDER BY {urut}
          LIMIT {n_lim}::bigint OFFSET {n_off}::bigint"
     );
-    let (total, rows) = tokio::try_join!(db::semua(&s.pool, p.kueri(&sql_n)), db::daftar(&s.pool, p2.kueri(&sql_rows)))?;
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2)]).await?.into_iter();
+    let (total, rows) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()));
     let total = total.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     let total_pages = if total > 0 { (total + per_page - 1) / per_page } else { 1 };
     Ok(Json(json!({
@@ -406,19 +407,12 @@ async fn lhc_pending(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Ha
          LIMIT {n_lim}::bigint OFFSET {n_off}::bigint"
     );
     let tanpa = Param::default();
-    let (total, rows, summary) = tokio::try_join!(
-        db::semua(&s.pool, p.kueri(&sql_n)),
-        db::daftar(&s.pool, p2.kueri(&sql_rows)),
-        db::daftar(
-            &s.pool,
-            tanpa.kueri(
-                "SELECT kode_blok, petak, COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume,
+    let sql_ring = "SELECT kode_blok, petak, COUNT(*) AS batang, COALESCE(SUM(volume_m3),0) AS volume,
                         COUNT(*) FILTER(WHERE status_lhp='BELUM_LHP') AS belum_lhp,
                         COUNT(*) FILTER(WHERE status_lhp='SUDAH_LHP') AS sudah_lhp
-                 FROM t_lhc_pengukuran GROUP BY kode_blok, petak ORDER BY kode_blok, petak",
-            ),
-        ),
-    )?;
+                 FROM t_lhc_pengukuran GROUP BY kode_blok, petak ORDER BY kode_blok, petak";
+    let mut h = db::banyak(&s.pool, &[(&sql_n, &p), (&sql_rows, &p2), (sql_ring, &tanpa)]).await?.into_iter();
+    let (total, rows, summary) = (h.next().unwrap_or_default(), db::jadi_daftar(h.next().unwrap_or_default()), db::jadi_daftar(h.next().unwrap_or_default()));
     let total = total.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     let total_pages = if total > 0 { (total + per_page - 1) / per_page } else { 1 };
     Ok(Json(json!({

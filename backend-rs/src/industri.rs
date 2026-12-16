@@ -339,6 +339,8 @@ async fn monitoring_tpk(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
         let s = s.clone();
         async move {
             let tpk = Some(k.clone());
+            // shortcut: paralel memakai sampai 3 koneksi pool (batas 3) selama layar ini dimuat; tiap cabang berisi
+            // beberapa langkah sehingga berurutan menambah detik. Jadikan berurutan bila pengguna serentak sering antre.
             let (sm, pr, jl) = tokio::try_join!(
                 summary_isi(&s, tpk.clone()),
                 produksi_ringkasan_isi(&s, tpk.clone()),

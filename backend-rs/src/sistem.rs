@@ -260,7 +260,7 @@ fn berkas_backup(dasar: &str) -> Vec<(std::path::PathBuf, SystemTime, u64)> {
 
 /// Rincian kesehatan: hanya untuk pengguna yang sudah login (tidak lagi publik).
 async fn health_rinci(_u: AuthUser, State(s): State<AppState>) -> Response {
-    let mut hasil = json!({ "status": "ok", "waktu": chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string() });
+    let mut hasil = json!({ "status": "ok", "waktu": crate::db::sekarang_wita().format("%Y-%m-%dT%H:%M:%S").to_string() });
 
     match db::semua(&s.pool, sqlx::query("SELECT 1 AS ok")).await {
         Ok(_) => hasil["basis_data"] = json!({ "status": "ok" }),
