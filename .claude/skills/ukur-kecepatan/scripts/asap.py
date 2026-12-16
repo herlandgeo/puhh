@@ -35,6 +35,20 @@ def rute_get():
     return sorted(hasil)
 
 
+# Daftar data (lhp, bucking, penjualan, stapel-meter) membaca `bulan` sebagai YYYY-MM, seperti isian
+# bulan di layar; laporan/dashboard/LMKB/penarikan membaca angka bulan bersama `tahun`.
+BULAN_YM = ("/api/lhp", "/api/bucking", "/api/penjualan", "/api/stapel-meter")
+
+
+def param(r, th, bl):
+    if r.startswith(BULAN_YM):
+        return {"tahun": th, "bulan": f"{th}-{bl:02d}"}
+    return {"tahun": th, "bulan": bl}
+
+
+assert param("/api/lhp/rekap", 2026, 3)["bulan"] == "2026-03" and param("/api/laporan/lmkb", 2026, 3)["bulan"] == 3
+
+
 def ambil(base, r, H, q):
     t = time.perf_counter()
     try:
@@ -69,7 +83,6 @@ def main():
                       "type": "access", "sub": str(uid), "username": "uji", "nama": "uji", "role": "superadmin"},
                      env("backend/.env", "JWT_SECRET_KEY"), algorithm="HS256")
     H = {"Authorization": f"Bearer {tok}", "Accept-Encoding": "gzip"}
-    q = {"tahun": th, "bulan": bl}
 
     for base in filter(None, [o.base, o.banding]):
         v = requests.get(base + "/api/version", timeout=10)
@@ -90,7 +103,7 @@ def main():
         x0 = xact() if o.hitung_kueri else 0
         ms = []
         for _ in range(max(1, o.ulang)):
-            x, t, isi, err = ambil(o.base, r, H, q)
+            x, t, isi, err = ambil(o.base, r, H, param(r, th, bl))
             ms.append(t)
         kueri = (xact() - x0 - 1) if o.hitung_kueri else None  # -1: kueri statistik sendiri
         st = x.status_code if x is not None else 0
@@ -101,7 +114,7 @@ def main():
         if st == 0 or st >= 500:
             galat.append(b)
         if o.banding:
-            y, _, isi2, _ = ambil(o.banding, r, H, q)
+            y, _, isi2, _ = ambil(o.banding, r, H, param(r, th, bl))
             st2 = y.status_code if y is not None else 0
             if st2 != st or hashlib.sha1(isi).digest() != hashlib.sha1(isi2).digest():
                 beda.append((r, st, st2, len(isi), len(isi2)))
