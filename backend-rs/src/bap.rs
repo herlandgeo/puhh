@@ -382,7 +382,7 @@ async fn buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
         );
     }
     let perihal = format!("Serah Terima Kayu - {no_sk} - {}", txt(&batang[0], "pembeli").unwrap_or_else(|| "None".into()));
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let v = [
         p.ikat_str(&no_ba),
@@ -412,7 +412,7 @@ async fn buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
         p.ikat(if benar(d.get("tujuan_pembeli")) { sql(d.get("tujuan_pembeli")) } else { None }),
     ];
     let ba = db::semua_di(
-        &mut c,
+        &mut *tx,
         p.kueri(&format!(
             "INSERT INTO t_berita_acara(no_ba, nomor_ba, tanggal_ba, jenis_ba, perihal, pihak_pertama, pihak_kedua, total_batang, total_volume,
                                         kode_tpk, petugas_p2lhp, keterangan, status, created_by, alamat_pembeli, lokasi_bongkar, tujuan_pembeli)
@@ -433,8 +433,9 @@ async fn buat(u: AuthUser, State(s): State<AppState>, Badan(d): Badan) -> Hasil 
             p.ikat_str(&repr_float(angka(b, "volume_jual"))),
             p.ikat_str(&ket),
         );
-        db::jalankan(&mut c, p.kueri(&format!("INSERT INTO t_ba_detail(id_ba,id_kayu,volume_m3,keterangan) VALUES({i}::int,{k},{vv}::numeric,{kt})"))).await?;
+        db::jalankan(&mut *tx, p.kueri(&format!("INSERT INTO t_ba_detail(id_ba,id_kayu,volume_m3,keterangan) VALUES({i}::int,{k},{vv}::numeric,{kt})"))).await?;
     }
+    tx.commit().await.map_err(db::galat_db)?;
     jawab(
         StatusCode::CREATED,
         json!({ "ok": true, "ba": ba, "total_batang": batang.len(), "total_volume": total_vol, "pembeli": batang[0].get("pembeli").cloned().unwrap_or(Value::Null) }),
@@ -574,13 +575,14 @@ async fn hapus(u: AuthUser, State(s): State<AppState>, Path(id): Path<String>) -
         return jawab(StatusCode::FORBIDDEN, json!({ "error": "BAP ini dibuat pengguna lain. Hanya pembuatnya (atau superadmin) yang bisa menghapus." }));
     }
     let bid = ba.get("id").and_then(Value::as_i64).unwrap_or(0).to_string();
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let mut p = Param::default();
     let x = p.ikat_str(&bid);
-    db::jalankan(&mut c, p.kueri(&format!("DELETE FROM t_ba_detail WHERE id_ba={x}::int"))).await?;
+    db::jalankan(&mut *tx, p.kueri(&format!("DELETE FROM t_ba_detail WHERE id_ba={x}::int"))).await?;
     let mut p = Param::default();
     let x = p.ikat_str(&bid);
-    db::jalankan(&mut c, p.kueri(&format!("DELETE FROM t_berita_acara WHERE id={x}::int"))).await?;
+    db::jalankan(&mut *tx, p.kueri(&format!("DELETE FROM t_berita_acara WHERE id={x}::int"))).await?;
+    tx.commit().await.map_err(db::galat_db)?;
     jawab(StatusCode::OK, json!({ "ok": true, "pesan": format!("BAP {id} berhasil dihapus") }))
 }
 

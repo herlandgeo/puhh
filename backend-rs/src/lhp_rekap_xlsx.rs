@@ -507,7 +507,7 @@ fn label_kelas(lo: u32) -> String {
 
 async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     // penyaring sama dengan layar daftar & rekap LHP
-    let bangun = |p: &mut Param| -> String { crate::lhp::where_lhp(&crate::lhp::saring_lhp(&a, p, "semua", false), "") };
+    let bangun = |p: &mut Param| -> String { crate::lhp::where_lhp(&crate::lhp::saring_lhp(&a, p, "semua"), "") };
     // batas kelas = diameter.rs (<= 19, <= 29, …): 19,5 cm = 20-29 seperti LMKB/PSDH; < 10 cm masuk 10-19
     let kelas = |lo: u32, nama: &str| -> String {
         let cond = format!("{} = '{}'", crate::diameter::sql_kelas_expr("diameter_rata_cm"), label_kelas(lo));
