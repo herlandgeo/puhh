@@ -4,9 +4,9 @@
 use crate::auth::AppState;
 use crate::customer::{alokasi_berurutan, susun_tahap, Ext};
 use crate::dashboard::round_py;
-use crate::db::Param;
+use crate::db::{self, Param};
 use crate::guard::{ApiError, AuthUser};
-use crate::industri::{baris, cd_lampiran, jawab, Baris, Hasil, Q};
+use crate::industri::{cd_lampiran, jawab, Baris, Hasil, Q};
 use crate::industri_xlsx::{alamat, margin_bawaan, simpan, tulis, F, V, MIME_XLSX};
 use crate::py::{arg, galat_500, int_py};
 use axum::{
@@ -124,10 +124,7 @@ fn nilai_kuota(
 
 pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Result<Value, ApiError> {
     let kosong = Param::default();
-    let po_rows = baris(
-        s,
-        &kosong,
-        &format!("SELECT c.id AS id_customer, c.nama_customer AS cust, po.no_po_kontrak, COALESCE(po.status,'-') AS status,
+    let sql_po = format!("SELECT c.id AS id_customer, c.nama_customer AS cust, po.no_po_kontrak, COALESCE(po.status,'-') AS status,
                 po.tgl_mulai::text AS tgl_mulai, po.tgl_berakhir::text AS tgl_berakhir,
                 COALESCE(po.harga_meranti_rp,0)::float AS hm, COALESCE(po.harga_rc_rp,0)::float AS hr,
                 COALESCE(po.harga_ki_rp,0)::float AS hk,
@@ -151,9 +148,7 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
             mr = crate::customer::mutasi_bersih("RC"),
             am = crate::customer::mutasi_tahap("Meranti", "po.id", "NULL::int"),
             ar = crate::customer::mutasi_tahap("RC", "po.id", "NULL::int"),
-        ),
-    )
-    .await?;
+        );
 
     // periode: dua salinan kriteria + tanggal mulai (volume sebelum periode)
     let mut p = Param::default();
@@ -180,10 +175,7 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
     };
     let m = p.ikat_str(&mulai);
     let per2 = kriteria(&mut p);
-    let sale_rows = baris(
-        s,
-        &p,
-        &format!(
+    let sql_jual = format!(
             "WITH jual AS (
                 SELECT p.pembeli AS cust, p.po_perjanjian AS po_raw, l.kelompok_jenis AS kel, l.kode_blok AS blok,
                        p.volume_jual AS vol, p.tanggal_skshhk AS tgl
@@ -198,9 +190,37 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
                    COALESCE(ROUND(SUM(vol) FILTER (WHERE tgl < {m}::date)::numeric, 4), 0)::float AS sebelum
             FROM jual GROUP BY cust, po_raw, kel, blok
             HAVING COALESCE(SUM(vol) FILTER (WHERE {per2}), 0) > 0"
-        ),
-    )
-    .await?;
+        );
+    let sql_awal = "SELECT c.nama_customer AS cust, po.no_po_kontrak, b.kode_blok, b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3,
+                b.harga_meranti_rp, b.harga_rc_rp, b.harga_ki_rp
+         FROM m_customer_po_blok b JOIN m_customer_po po ON po.id = b.id_po JOIN m_customer c ON c.id = po.id_customer";
+    let sql_ext = "SELECT c.nama_customer AS cust, po.no_po_kontrak, eb.kode_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
+                eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp
+         FROM m_customer_perpanjangan_blok eb JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
+         JOIN m_customer_po po ON po.id = pp.id_po JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id, eb.id";
+    // Harga baru pada perpanjangan (tanpa blok): penjualan di luar rincian blok antre per PO —
+    // volume awal PO dengan harga PO, lalu tiap perpanjangan dengan harganya.
+    // Jatah yang sudah dirinci ke blok dikurangkan: volume itu antre di bloknya sendiri.
+    let sql_pp = format!("SELECT c.nama_customer AS cust, po.no_po_kontrak,
+                -- ± mutasi sisa kontrak ke/dari perpanjangan ini (tahap & harganya ikut)
+                GREATEST(COALESCE(pp.volume_meranti_m3,0) - COALESCE((SELECT SUM(eb.volume_meranti_m3)
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mm}, 0) AS volume_meranti_m3,
+                GREATEST(COALESCE(pp.volume_rc_m3,0) - COALESCE((SELECT SUM(eb.volume_rc_m3)
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mr}, 0) AS volume_rc_m3,
+                -- to_jsonb: DB yang belum dimigrasi (tanpa kolom harga) tetap jalan, harganya kosong
+                (to_jsonb(pp)->>'harga_meranti_rp')::numeric AS harga_meranti_rp,
+                (to_jsonb(pp)->>'harga_rc_rp')::numeric AS harga_rc_rp
+         FROM m_customer_perpanjangan pp JOIN m_customer_po po ON po.id = pp.id_po
+         JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id",
+            mm = crate::customer::mutasi_tahap("Meranti", "pp.id_po", "pp.id"),
+            mr = crate::customer::mutasi_tahap("RC", "pp.id_po", "pp.id"),
+        );
+    // basis data jauh: kelima kueri dalam satu perjalanan
+    let mut h = db::banyak(&s.pool, &[(&sql_po, &kosong), (&sql_jual, &p), (sql_awal, &kosong), (sql_ext, &kosong), (&sql_pp, &kosong)])
+        .await?
+        .into_iter();
+    let mut ambil = || h.next().unwrap_or_default();
+    let (po_rows, sale_rows, awal_rows, ext_rows, pp_rows) = (ambil(), ambil(), ambil(), ambil(), ambil());
 
     type Kunci = KunciBlok;
     let kunci_blok = |r: &Baris| -> Kunci {
@@ -218,28 +238,11 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         ]
     };
     let mut awal_blok: HashMap<Kunci, ([f64; 3], [f64; 3])> = HashMap::new();
-    for b in baris(
-        s,
-        &kosong,
-        "SELECT c.nama_customer AS cust, po.no_po_kontrak, b.kode_blok, b.volume_meranti_m3, b.volume_rc_m3, b.volume_ki_m3,
-                b.harga_meranti_rp, b.harga_rc_rp, b.harga_ki_rp
-         FROM m_customer_po_blok b JOIN m_customer_po po ON po.id = b.id_po JOIN m_customer c ON c.id = po.id_customer",
-    )
-    .await?
-    {
+    for b in awal_rows {
         awal_blok.insert(kunci_blok(&b), (per_kel(&b, "volume", "m3"), per_kel(&b, "harga", "rp")));
     }
     let mut ext_blok: HashMap<Kunci, Vec<Ext>> = HashMap::new();
-    for b in baris(
-        s,
-        &kosong,
-        "SELECT c.nama_customer AS cust, po.no_po_kontrak, eb.kode_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
-                eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp
-         FROM m_customer_perpanjangan_blok eb JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
-         JOIN m_customer_po po ON po.id = pp.id_po JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id, eb.id",
-    )
-    .await?
-    {
+    for b in ext_rows {
         ext_blok.entry(kunci_blok(&b)).or_default().push(Ext {
             id: 0,
             judul: Value::Null,
@@ -248,30 +251,8 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         });
     }
 
-    // Harga baru pada perpanjangan (tanpa blok): penjualan di luar rincian blok antre per PO —
-    // volume awal PO dengan harga PO, lalu tiap perpanjangan dengan harganya.
-    // Jatah yang sudah dirinci ke blok dikurangkan: volume itu antre di bloknya sendiri.
     let mut pp_po: HashMap<(String, String), Vec<Ext>> = HashMap::new();
-    for b in baris(
-        s,
-        &kosong,
-        &format!("SELECT c.nama_customer AS cust, po.no_po_kontrak,
-                -- ± mutasi sisa kontrak ke/dari perpanjangan ini (tahap & harganya ikut)
-                GREATEST(COALESCE(pp.volume_meranti_m3,0) - COALESCE((SELECT SUM(eb.volume_meranti_m3)
-                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mm}, 0) AS volume_meranti_m3,
-                GREATEST(COALESCE(pp.volume_rc_m3,0) - COALESCE((SELECT SUM(eb.volume_rc_m3)
-                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mr}, 0) AS volume_rc_m3,
-                -- to_jsonb: DB yang belum dimigrasi (tanpa kolom harga) tetap jalan, harganya kosong
-                (to_jsonb(pp)->>'harga_meranti_rp')::numeric AS harga_meranti_rp,
-                (to_jsonb(pp)->>'harga_rc_rp')::numeric AS harga_rc_rp
-         FROM m_customer_perpanjangan pp JOIN m_customer_po po ON po.id = pp.id_po
-         JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id",
-            mm = crate::customer::mutasi_tahap("Meranti", "pp.id_po", "pp.id"),
-            mr = crate::customer::mutasi_tahap("RC", "pp.id_po", "pp.id"),
-        ),
-    )
-    .await?
-    {
+    for b in pp_rows {
         let (cust, po, _) = kunci_blok(&b);
         pp_po.entry((cust, po)).or_default().push(Ext {
             id: 0,

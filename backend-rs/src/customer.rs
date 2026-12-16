@@ -421,13 +421,11 @@ async fn rekap_po(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) 
 /// Isi `rekap_po` (juga dipakai `mutasi_kontrak` untuk menghitung sisa kontrak asal).
 pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
     let pool = &s.pool;
-    let mut c = pool.acquire().await.map_err(db::galat_db)?;
-    let Some(cust) = db::satu(&mut c, sqlx::query("SELECT id, nama_customer FROM m_customer WHERE id=$1").bind(id)).await? else {
-        return Err(tidak_ada("Tidak ditemukan"));
-    };
-    let nama = crate::py::sql(Some(&cust["nama_customer"]));
-    drop(c); // kembalikan dulu: kueri berikut memakai koneksi pool lain
-
+    // Basis data jauh: seluruh kueri rekap dikirim dalam SATU perjalanan (`db::banyak`), serentak dengan
+    // hitungan nominal dan realisasi olahan. Nama pembeli dibaca di SQL supaya tak perlu kueri lebih dulu.
+    let nama = "(SELECT nama_customer FROM m_customer WHERE id=$1::int)";
+    let sql_cust = "SELECT id, nama_customer FROM m_customer WHERE id=$1::int";
+    // terjual (kayu bulat) & stapel per PO ikut di kueri PO (LATERAL), bukan dua kueri per PO
     let sql_pos = "SELECT po.id, po.no_po_kontrak,
                po.volume_meranti_m3 AS volume_meranti_awal,
                po.volume_rc_m3      AS volume_rc_awal,
@@ -444,13 +442,33 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
                (SELECT (to_jsonb(pp)->>'harga_meranti_rp')::numeric FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id
                    AND (to_jsonb(pp)->>'harga_meranti_rp')::numeric > 0 ORDER BY pp.id DESC LIMIT 1) AS harga_pp_meranti,
                (SELECT (to_jsonb(pp)->>'harga_rc_rp')::numeric FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id
-                   AND (to_jsonb(pp)->>'harga_rc_rp')::numeric > 0 ORDER BY pp.id DESC LIMIT 1) AS harga_pp_rc
+                   AND (to_jsonb(pp)->>'harga_rc_rp')::numeric > 0 ORDER BY pp.id DESC LIMIT 1) AS harga_pp_rc,
+               sold.jml_skshhk, sold.batang, sold.volume_meranti, sold.volume_rc,
+               stp.volume_stapel_meranti, stp.volume_stapel_rc, stp.volume_stapel
         FROM m_customer_po po
         LEFT JOIN (SELECT pp.id_po, SUM({tm}) AS tambah_meranti, SUM({tr}) AS tambah_rc
                    FROM m_customer_perpanjangan pp GROUP BY pp.id_po) pv ON pv.id_po = po.id
-        WHERE po.id_customer=$1 ORDER BY po.created_at"
+        LEFT JOIN LATERAL (
+            SELECT COUNT(DISTINCT p.no_skshhk) AS jml_skshhk, COUNT(*) AS batang,
+                   ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                       WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS volume_meranti,
+                   ROUND(COALESCE(SUM(p.volume_jual) FILTER(
+                       WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS volume_rc
+            {JOIN_KELOMPOK}
+            WHERE (p.id_customer = $1::int OR LOWER(TRIM(p.pembeli)) = LOWER(TRIM({nama})))
+              AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM(po.no_po_kontrak))) sold ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_meranti,
+                   ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis NOT ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_rc,
+                   ROUND(COALESCE(SUM(ps.volume),0)::numeric, 2) AS volume_stapel
+            FROM t_penjualan_stapel ps
+            WHERE ((ps.id_customer = $1::int AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM(po.no_po_kontrak)))
+                OR (ps.id_customer IS NULL AND LOWER(TRIM(ps.tujuan)) = LOWER(TRIM({nama}))
+                    AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM(po.no_po_kontrak))))) stp ON TRUE
+        WHERE po.id_customer=$1::int ORDER BY po.created_at"
         .replace("{tm}", &pp_tambah("meranti")).replace("{tr}", &pp_tambah("rc"))
-        .replace("{mm}", &mutasi_bersih("Meranti")).replace("{mr}", &mutasi_bersih("RC"));
+        .replace("{mm}", &mutasi_bersih("Meranti")).replace("{mr}", &mutasi_bersih("RC"))
+        .replace("{JOIN_KELOMPOK}", JOIN_KELOMPOK).replace("{nama}", nama);
     let sql_blok = SQL_LIST_BLOK.replace("{kondisi}", "b.id_po IN (SELECT id FROM m_customer_po WHERE id_customer=$1)");
     let sql_ext = "SELECT pp.id_po, eb.kode_blok, m.nama_blok, eb.volume_meranti_m3, eb.volume_rc_m3, eb.volume_ki_m3,
                    eb.harga_meranti_rp, eb.harga_rc_rp, eb.harga_ki_rp, pp.id AS id_pp, pp.judul
@@ -458,8 +476,8 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
             JOIN m_customer_perpanjangan pp ON pp.id = eb.id_perpanjangan
             LEFT JOIN m_blok_rkt m ON m.kode_blok = eb.kode_blok
             WHERE pp.id_customer=$1 ORDER BY pp.id_po, pp.id, eb.id";
-    let syarat_cust = "WHERE (p.id_customer=$1 OR LOWER(TRIM(p.pembeli))=LOWER(TRIM($2)))
-              AND COALESCE(TRIM(p.po_perjanjian),'') <> ''";
+    let syarat_cust = format!("WHERE (p.id_customer=$1::int OR LOWER(TRIM(p.pembeli))=LOWER(TRIM({nama})))
+              AND COALESCE(TRIM(p.po_perjanjian),'') <> ''");
     let sql_real = format!(
         "SELECT LOWER(TRIM(p.po_perjanjian)) AS po, COALESCE(lb.kode_blok, l.kode_blok) AS blok,
                 COALESCE(lb.kelompok_jenis, l.kelompok_jenis) AS kel,
@@ -471,11 +489,23 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
                 COALESCE(lb.kelompok_jenis, l.kelompok_jenis) AS kel, p.volume_jual AS vol
          {JOIN_KELOMPOK} {syarat_cust} ORDER BY p.tanggal_skshhk NULLS LAST, p.id"
     );
-    let (pos, blok_rows, ext_rows) = tokio::try_join!(
-        db::semua(pool, sqlx::query(&sql_pos).bind(id)),
-        db::semua(pool, sqlx::query(&sql_blok).bind(id)),
-        db::semua(pool, sqlx::query(sql_ext).bind(id)),
+    let mut p = db::Param::default();
+    p.ikat(Some(id.to_string()));
+    let kueri = [(sql_cust, &p), (sql_pos.as_str(), &p), (sql_blok.as_str(), &p), (sql_ext, &p), (sql_real.as_str(), &p), (sql_urut.as_str(), &p)];
+    let (h, olahan, nominal) = tokio::try_join!(
+        db::banyak(pool, &kueri),
+        async {
+            Ok(olahan_per_po(pool, "j.id_po_customer IN (SELECT id FROM m_customer_po WHERE id_customer = ANY($1))", vec![id]).await)
+        },
+        // pemasukan & harga per PO = hitungan nominal yang sama dengan Laporan Nominal (harga PO / blok / berjenjang)
+        crate::lap_nominal::hitung(s, None, None),
     )?;
+    let mut h = h.into_iter();
+    let mut ambil = || h.next().unwrap_or_default();
+    let (cust, pos, blok_rows, ext_rows, rr, ru) = (ambil(), ambil(), ambil(), ambil(), ambil(), ambil());
+    if cust.is_empty() {
+        return Err(tidak_ada("Tidak ditemukan"));
+    }
 
     // blok per PO, urut sisip; indeks (id_po, kode_blok huruf kecil)
     let mut blok_by_po: HashMap<i64, Vec<Blok>> = HashMap::new();
@@ -533,11 +563,7 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
     // realisasi per (po, blok) dan penjualan berurutan per (po, blok, kelompok)
     let mut real: HashMap<(String, String), HashMap<&str, f64>> = HashMap::new();
     let mut jual: HashMap<(String, String, &str), Vec<f64>> = HashMap::new();
-    if !blok_by_po.is_empty() {
-        let (rr, ru) = tokio::try_join!(
-            db::semua(pool, sqlx::query(&sql_real).bind(id).bind(&nama)),
-            db::semua(pool, sqlx::query(&sql_urut).bind(id).bind(&nama)),
-        )?;
+    {
         for r in rr {
             let kunci = (r["po"].as_str().unwrap_or("").to_string(), r["blok"].as_str().unwrap_or("").to_lowercase());
             *real.entry(kunci).or_default().entry(kel_normal(&r["kel"])).or_insert(0.0) += f0(&r["vol"]);
@@ -548,41 +574,6 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
         }
     }
 
-    // terjual per PO (kayu bulat + stapel) — serentak
-    let sql_sold = format!(
-        "SELECT COUNT(DISTINCT p.no_skshhk) AS jml_skshhk, COUNT(*) AS batang,
-                ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS volume_total,
-                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='Meranti'),0)::numeric, 2) AS volume_meranti,
-                ROUND(COALESCE(SUM(p.volume_jual) FILTER(
-                    WHERE COALESCE(lb.kelompok_jenis,l.kelompok_jenis)='RC'),0)::numeric, 2)      AS volume_rc
-         {JOIN_KELOMPOK}
-         WHERE (p.id_customer = $3 OR LOWER(TRIM(p.pembeli)) = LOWER(TRIM($1))) AND LOWER(TRIM(p.po_perjanjian)) = LOWER(TRIM($2))"
-    );
-    let sql_stapel = "SELECT
-            ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_meranti,
-            ROUND(COALESCE(SUM(ps.volume) FILTER(WHERE ps.jenis NOT ILIKE '%meranti%'),0)::numeric, 2) AS volume_stapel_rc,
-            ROUND(COALESCE(SUM(ps.volume),0)::numeric, 2) AS volume_stapel
-        FROM t_penjualan_stapel ps
-        WHERE ((ps.id_customer = $1 AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM($2)))
-            OR (ps.id_customer IS NULL AND LOWER(TRIM(ps.tujuan)) = LOWER(TRIM($3)) AND LOWER(TRIM(ps.no_po)) = LOWER(TRIM($2))))";
-    let per_po = futures::future::try_join_all(pos.iter().map(|po| {
-        let no = crate::py::sql(Some(&po["no_po_kontrak"]));
-        let (sql_sold, nama) = (&sql_sold, &nama);
-        async move {
-            tokio::try_join!(
-                db::semua(pool, sqlx::query(sql_sold).bind(nama.clone()).bind(no.clone()).bind(id)),
-                db::semua(pool, sqlx::query(sql_stapel).bind(id).bind(no.clone()).bind(nama.clone())),
-            )
-        }
-    }))
-    .await?;
-
-    let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
-    let olahan = olahan_per_po(pool, &id_pos).await;
-
-    // pemasukan & harga per PO = hitungan nominal yang sama dengan Laporan Nominal (harga PO / blok / berjenjang)
-    let nominal = crate::lap_nominal::hitung(&s, None, None).await?;
     let nominal_po: HashMap<String, &Value> = nominal["customers"]
         .as_array()
         .into_iter()
@@ -594,10 +585,9 @@ pub async fn rekap_po_isi(s: &AppState, id: i32) -> Result<Value, ApiError> {
 
     let mut result = Vec::new();
     let (mut total_m, mut total_r) = (0.0f64, 0.0f64);
-    for (po, (sold, stapel)) in pos.iter().zip(per_po) {
+    for po in &pos {
         let o = olahan.get(&po["id"].as_i64().unwrap_or(0)).copied().unwrap_or_default();
-        let sold = sold.into_iter().next().unwrap_or_default();
-        let stapel = stapel.into_iter().next().unwrap_or_default();
+        let (sold, stapel) = (po, po);
         // realisasi kontrak = kayu bulat + kayu olahan Portal Industri yang memilih PO ini
         let (vm, vr) = (round_py(f0(&sold["volume_meranti"]) + o.meranti, 4), round_py(f0(&sold["volume_rc"]) + o.rc, 4));
         let (vsm, vsr, vs) = (f0(&stapel["volume_stapel_meranti"]), f0(&stapel["volume_stapel_rc"]), f0(&stapel["volume_stapel"]));
@@ -725,20 +715,15 @@ struct Olahan {
 
 /// Penjualan kayu olahan per PO, satu kueri. Kelompok diambil per set ukuran (kepala dokumen bila tak ada
 /// rincian); KI / tanpa kelompok hanya masuk `total`, tidak ke realisasi Meranti/RC.
-async fn olahan_per_po(pool: &sqlx::PgPool, id_pos: &[i32]) -> HashMap<i64, Olahan> {
-    let rows = db::semua(
-        pool,
-        sqlx::query(
-            "SELECT j.id_po_customer AS id, COALESCE(NULLIF(i.kelompok_jenis,''), j.kelompok_jenis) AS kel,
+/// `kondisi` memilih penjualan (`$1` = `ids`, int[]).
+async fn olahan_per_po(pool: &sqlx::PgPool, kondisi: &str, ids: Vec<i32>) -> HashMap<i64, Olahan> {
+    let sql = "SELECT j.id_po_customer AS id, COALESCE(NULLIF(i.kelompok_jenis,''), j.kelompok_jenis) AS kel,
                     COALESCE(SUM(COALESCE(i.volume_m3, j.volume_m3)),0)::float8 AS volume,
                     COALESCE(SUM(COALESCE(i.volume_m3, j.volume_m3) * COALESCE(j.harga_satuan,0)),0)::float8 AS nilai
                FROM t_penjualan_olahan j LEFT JOIN t_penjualan_olahan_item i ON i.penjualan_id = j.id
-              WHERE j.id_po_customer = ANY($1) GROUP BY 1, 2",
-        )
-        .bind(id_pos.to_vec()),
-    )
-    .await
-    .unwrap_or_else(|e| {
+              WHERE {kondisi} GROUP BY 1, 2"
+        .replace("{kondisi}", kondisi);
+    let rows = db::semua(pool, sqlx::query(&sql).bind(ids)).await.unwrap_or_else(|e| {
         // kolom belum ada (skema belum dipasang) = belum ada penjualan olahan
         eprintln!("realisasi olahan tidak terbaca: {}", e.body);
         Vec::new()
@@ -810,7 +795,7 @@ async fn po_alerts(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
     let rows = db::semua(pool, sqlx::query(&sql_sold).bind(nomor)).await?;
 
     let id_pos: Vec<i32> = pos.iter().filter_map(|p| p["id"].as_i64()).map(|i| i as i32).collect();
-    let olahan = olahan_per_po(pool, &id_pos).await;
+    let olahan = olahan_per_po(pool, "j.id_po_customer = ANY($1)", id_pos).await;
     let hari_ini = crate::db::hari_ini_wita();
     let mut alerts: Vec<(u8, i64, Value)> = Vec::new();
     for po in &pos {
